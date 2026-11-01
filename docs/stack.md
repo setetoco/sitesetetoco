@@ -1,0 +1,52 @@
+# Stack do projeto
+
+Decisões de tecnologia. Não trocar nem adicionar ferramentas sem perguntar antes.
+
+## Ferramentas
+
+| Item do escopo | Ferramenta |
+|---|---|
+| 16 Base | Next.js 16 (>= 16.2.6, exigência do Payload) + TypeScript + pnpm + ESLint + Prettier |
+| 16/26 Núcleo + painel admin | Payload 3 (coleções, painel, permissões) |
+| 19 Visual | Tailwind 4 + shadcn/ui |
+| 18 Banco + backup | Neon (Postgres) via `@payloadcms/db-postgres` |
+| 18 Imagens | Cloudinary (plugin do Payload) |
+| 25 Login | Auth do próprio Payload (admin e clientes) |
+| 24 Carrinho e pedidos | Plugin de e-commerce do Payload |
+| 30 Validação | Zod + React Hook Form (formulários da loja) |
+| 30 Anti-robô | Cloudflare Turnstile |
+| 24/27 Pagamento | Mercado Pago (Payment Brick + Status Screen Brick) |
+| 27 Webhooks em dev | Túnel cloudflared |
+| 14 Frete | Melhor Envio (sandbox em dev) + ViaCEP |
+| 21 Busca | Plugin de busca do Payload |
+| 34 SEO | Nativo do Next.js + plugin de SEO do Payload |
+| E-mails | Resend (adaptador do Payload) + React Email |
+| 31 Testes | Vitest + Testing Library + Playwright + GitHub Actions |
+| 32 Erros | Sentry |
+| 37 Analytics | PostHog |
+
+## Não usar
+
+- Better Auth (o Payload já faz login)
+- Drizzle direto (o Payload gerencia o banco)
+- TanStack Table (o painel do Payload já tem listas)
+- Cloudflare R2 (pede cartão; usar Cloudinary)
+- Construir à mão o que uma ferramenta acima já faz
+
+## Requisitos
+
+- Node.js `^22.23.4 || >=24.22.1`
+- pnpm
+
+## Pendências (conferir ao construir)
+
+1. Maturidade do plugin de e-commerce do Payload e como ligar o Mercado Pago nele
+2. Plugin do Cloudinary (é da comunidade)
+3. Login com Google (o Payload não traz nativo)
+4. Banner de cookies (LGPD)
+5. WhatsApp/contato para atendimento
+
+## Custo
+
+- Desenvolvimento: zero (tudo local ou em plano grátis sem cartão)
+- Lançamento: hospedagem (~US$ 5/mês), domínio e emissor de nota fiscal
