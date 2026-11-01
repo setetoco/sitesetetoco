@@ -41,9 +41,11 @@ export function MobileMenu({ menu }: Props) {
     return () => window.removeEventListener('resize', handleResize)
   }, [isOpen])
 
-  useEffect(() => {
+  const [prevRoute, setPrevRoute] = useState({ pathname, searchParams })
+  if (prevRoute.pathname !== pathname || prevRoute.searchParams !== searchParams) {
+    setPrevRoute({ pathname, searchParams })
     setIsOpen(false)
-  }, [pathname, searchParams])
+  }
 
   return (
     <Sheet onOpenChange={setIsOpen} open={isOpen}>

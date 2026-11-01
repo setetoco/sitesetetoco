@@ -16,8 +16,27 @@ type Props = {
 
 export const Gallery: React.FC<Props> = ({ gallery }) => {
   const searchParams = useSearchParams()
-  const [current, setCurrent] = React.useState(0)
+  const values = Array.from(searchParams.values())
+  const variantIndex = gallery.findIndex((item) => {
+    if (!item.variantOption) return false
+
+    let variantID: DefaultDocumentIDType
+
+    if (typeof item.variantOption === 'object') {
+      variantID = item.variantOption.id
+    } else variantID = item.variantOption
+
+    return Boolean(values.find((value) => value === String(variantID)))
+  })
+
+  const [current, setCurrent] = React.useState(variantIndex !== -1 ? variantIndex : 0)
   const [api, setApi] = React.useState<CarouselApi>()
+  const [prevSearchParams, setPrevSearchParams] = React.useState(searchParams)
+
+  if (prevSearchParams !== searchParams) {
+    setPrevSearchParams(searchParams)
+    if (variantIndex !== -1) setCurrent(variantIndex)
+  }
 
   useEffect(() => {
     if (!api) {
@@ -26,26 +45,10 @@ export const Gallery: React.FC<Props> = ({ gallery }) => {
   }, [api])
 
   useEffect(() => {
-    const values = Array.from(searchParams.values())
-
-    if (values && api) {
-      const index = gallery.findIndex((item) => {
-        if (!item.variantOption) return false
-
-        let variantID: DefaultDocumentIDType
-
-        if (typeof item.variantOption === 'object') {
-          variantID = item.variantOption.id
-        } else variantID = item.variantOption
-
-        return Boolean(values.find((value) => value === String(variantID)))
-      })
-      if (index !== -1) {
-        setCurrent(index)
-        api.scrollTo(index, true)
-      }
+    if (api && variantIndex !== -1) {
+      api.scrollTo(variantIndex, true)
     }
-  }, [searchParams, api, gallery])
+  }, [searchParams, api, variantIndex])
 
   return (
     <div>

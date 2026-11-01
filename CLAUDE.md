@@ -1,3 +1,32 @@
+# Project: online store (Umbanda/Candomblé religious products)
+
+Brazilian e-commerce store. Only Brazil, prices in BRL, physical inventory.
+
+## Before building anything
+
+- Scope: read `docs/escopo.md`. Build only items from "1ª venda". Never build items from "Depois da 1ª venda".
+- Stack: read `docs/stack.md`. Do not add or replace tools without asking.
+
+## Project rules
+
+- All customer-facing text in Brazilian Portuguese. Money in BRL (R$ 1.234,56).
+- Payments: Mercado Pago will replace Stripe (via the ecommerce plugin's PaymentAdapter). Do not build new features on Stripe.
+- Secrets live in `.env`. Never print, log or commit their values.
+
+## Commands
+
+- `pnpm dev` — run locally (admin at http://localhost:3000/admin)
+- `pnpm lint` / `pnpm lint:fix` — ESLint
+- `pnpm exec tsc --noEmit` — type check
+- `pnpm test:int` — unit/integration tests (Vitest)
+- `pnpm test:e2e` — end-to-end tests (Playwright)
+- `pnpm generate:types` — run after changing collections or globals
+- `pnpm generate:importmap` — run after adding custom admin components
+
+## Done means
+
+Lint, type check and the relevant tests pass.
+
 # Claude Code
 
 This project uses the Payload CMS skill at `.claude/skills/payload/`.
