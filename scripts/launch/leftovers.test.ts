@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { envLeftovers, findLeftovers } from './leftovers.ts'
+import { envLeftovers, findLeftovers, isScanned } from './leftovers.ts'
 
 /**
  * Só a lógica do detector. A varredura do repositório (`pnpm check:launch`)
@@ -36,6 +36,31 @@ describe('detector de sobras do exemplo do Payload', () => {
   test('aponta arquivo e linha', () => {
     const found = findLeftovers('ok\n<p>Designed in Michigan</p>', 'src/Footer.tsx')
     expect(found[0]).toMatchObject({ file: 'src/Footer.tsx', line: 2 })
+  })
+
+  test.each(['.env.example', 'src/app/page.tsx', 'public/icon.svg', 'README.md'])(
+    'varre %s',
+    (file) => expect(isScanned(file)).toBe(true),
+  )
+
+  test.each(['.env', 'public/favicon.ico', 'src/payload-types.ts'])('não varre %s', (file) =>
+    expect(isScanned(file)).toBe(false),
+  )
+
+  test('exceção na própria linha com motivo só cala texto em inglês', () => {
+    expect(findLeftovers('<p>Log in</p> {/* check-launch-ok: termo do painel, fica em inglês */}', 'x.tsx')).toEqual([])
+    // Stripe e marca do Payload nunca têm exceção
+    expect(
+      findLeftovers("'stripe' // check-launch-ok: nome do adaptador antigo, só no teste", 'x.ts').map(
+        (f) => f.category,
+      ),
+    ).toEqual(['Stripe'])
+  })
+
+  test('exceção sem motivo é acusada', () => {
+    expect(findLeftovers('<p>Log in</p> // check-launch-ok:', 'x.tsx').map((f) => f.category)).toEqual([
+      'Exceção sem motivo',
+    ])
   })
 
   test('nome do site e da empresa ainda do exemplo, sem mostrar o valor', () => {

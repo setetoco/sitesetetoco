@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
+import type { ReactElement } from 'react'
 import { describe, expect, test } from 'vitest'
 
+import { FormError } from '../../src/components/forms/FormError.tsx'
 import { readRepoColorTokens } from '../../scripts/contrast/tokens.ts'
 import { TEXT_THRESHOLD, contrastRatio } from '../../scripts/contrast/wcag.ts'
 
@@ -17,6 +19,18 @@ function bridged(name: string): string {
   const hex = token ? tokens.get(token) : undefined
   if (!hex) throw new Error(`--${name} não aponta para um token de cor sólido`)
   return hex
+}
+
+/** Cor de texto (hex) de uma lista de classes: token direto (`text-foco`) ou alias da ponte (`text-error`). */
+function textColorOf(className: string): string {
+  const colors = className
+    .split(/\s+/)
+    .map((c) => /^text-([a-z0-9-]+)$/.exec(c)?.[1])
+    .filter((name): name is string => !!name)
+    .map((name) => tokens.get(name) ?? (new RegExp(`--${name}:`).test(css) ? bridged(name) : null))
+    .filter((hex): hex is string => !!hex)
+  if (colors.length !== 1) throw new Error(`esperava 1 cor de texto em "${className}"`)
+  return colors[0]!
 }
 
 describe('ponte shadcn → tokens', () => {
@@ -37,6 +51,18 @@ describe('ponte shadcn → tokens', () => {
       TEXT_THRESHOLD,
     )
   })
+
+  // FormError aparece em formulário sobre a página (base) e em painel/gaveta (cartão).
+  test.each(['superficie-base', 'superficie-cartao'])(
+    'mensagem do FormError passa 4,5:1 sobre %s',
+    (background) => {
+      const element = FormError({ message: 'Informe o e-mail' }) as ReactElement<{
+        className: string
+      }>
+      const color = textColorOf(element.props.className)
+      expect(contrastRatio(color, tokens.get(background)!)).toBeGreaterThanOrEqual(TEXT_THRESHOLD)
+    },
+  )
 
   test('texto sobre o fundo destrutivo passa 4,5:1', () => {
     expect(

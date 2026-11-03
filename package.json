@@ -84,6 +84,7 @@
     "eslint-config-next": "16.4.1",
     "fontkit": "2.0.4",
     "jsdom": "28.0.0",
+    "knip": "6.43.0",
     "png-to-ico": "3.0.2",
     "postcss": "^8.5.28",
     "prettier": "^3.4.2",

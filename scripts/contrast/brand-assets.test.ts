@@ -10,15 +10,14 @@ import { readRepoColorTokens } from './tokens.ts';
 describe('themeColor amarrado aos tokens de tokens.css', () => {
   const tokens = readRepoColorTokens();
 
-  test('themeColor do viewport = token superficie-base', () => {
-    // Arrange
+  test('themeColor do viewport vem do token superficie-base, sem hex no layout', async () => {
+    // Arrange: o layout usa o valor gerado por `pnpm brand` a partir de tokens.css
     const layout = readFileSync('src/app/(app)/layout.tsx', 'utf8');
-
-    // Act
-    const themeColor = /themeColor:\s*'(#[0-9a-fA-F]{6})'/.exec(layout)?.[1];
+    const { THEME_COLOR } = await import('../../src/app/(app)/themeColor.generated.ts');
 
     // Assert
-    expect(themeColor).toBeDefined();
-    expect(themeColor?.toLowerCase()).toBe(tokens.get('superficie-base'));
+    expect(layout).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+    expect(layout).toMatch(/themeColor: THEME_COLOR\b/);
+    expect(THEME_COLOR).toBe(tokens.get('superficie-base'));
   });
 });

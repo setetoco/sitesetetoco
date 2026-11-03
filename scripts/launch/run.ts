@@ -2,7 +2,8 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { parseEnv } from 'node:util'
 
-import { envLeftovers, findLeftovers, type Leftover } from './leftovers.ts'
+import { findEnglishUiText } from './english.ts'
+import { envLeftovers, findLeftovers, isScanned, type Leftover } from './leftovers.ts'
 
 /**
  * `pnpm check:launch`: reprova (exit 1) se alguma sobra do exemplo do Payload
@@ -23,8 +24,6 @@ const ROOT_FILES = [
   'playwright.config.ts',
   'eslint.config.mjs',
 ]
-const TEXT = /\.(?:[cm]?[jt]sx?|json|md|css|scss|svg|txt|xml|html|webmanifest)$/
-const SKIP = new Set(['src/payload-types.ts', 'src/payload-generated-schema.ts'])
 
 function filesUnder(entry: string): string[] {
   if (!existsSync(entry)) return []
@@ -33,10 +32,20 @@ function filesUnder(entry: string): string[] {
 }
 
 const files = [...ROOTS.flatMap(filesUnder), ...ROOT_FILES.filter((f) => existsSync(f))].filter(
-  (f) => TEXT.test(f) && !SKIP.has(f),
+  isScanned,
 )
 
-const found: Leftover[] = files.flatMap((file) => findLeftovers(readFileSync(file, 'utf8'), file))
+// Texto de tela em inglês: só no código da loja (src/), não nos testes.
+const isUiSource = (f: string) => f.startsWith('src/') && /\.[cm]?[jt]sx?$/.test(f)
+
+const found: Leftover[] = files.flatMap((file) => {
+  const text = readFileSync(file, 'utf8')
+  const lines = findLeftovers(text, file)
+  if (!isUiSource(file)) return lines
+  // Linha já acusada (ex.: frase exata da lista) não conta duas vezes.
+  const seen = new Set(lines.map((l) => l.line))
+  return [...lines, ...findEnglishUiText(text, file).filter((l) => !seen.has(l.line))]
+})
 if (existsSync('.env'))
   found.push(...envLeftovers(parseEnv(readFileSync('.env', 'utf8')) as Record<string, string>))
 

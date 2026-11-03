@@ -18,8 +18,9 @@ export default defineConfig({
   testDir: './tests/e2e',
   /* Fail the build on CI if you accidentally left test.only in the source code. */
   forbidOnly: !!process.env.CI,
-  /* Retry on CI only */
-  retries: process.env.CI ? 3 : 1,
+  // 1 retry só para o relatório separar "instável" de "quebrado": instável também reprova.
+  retries: 1,
+  failOnFlakyTests: true,
   /* Opt out of parallel tests on CI. */
   // One worker: parallel workers race on Payload's dev schema push against the same database.
   workers: 1,

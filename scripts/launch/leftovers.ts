@@ -63,10 +63,35 @@ const RULES: Rule[] = [
   },
 ]
 
+/**
+ * Exceção na própria linha: `check-launch-ok: <motivo>` (em comentário). Só cala
+ * texto em inglês (termo que fica em inglês de propósito); Stripe, marca do Payload,
+ * EUA e navegação do exemplo nunca têm exceção. O motivo é obrigatório (2+ palavras);
+ * sem ele, a linha reprova como "Exceção sem motivo".
+ */
+export function lineException(line: string): 'ok' | 'sem-motivo' | null {
+  const match = /check-launch-ok:(.*)$/.exec(line)
+  if (!match) return null
+  const reason = match[1]!.replace(/\*\/\s*\}?\s*$/, '').trim()
+  return reason.split(/\s+/).filter(Boolean).length >= 2 ? 'ok' : 'sem-motivo'
+}
+
+/** Arquivos de texto que a varredura lê (o .env real é lido à parte, sem mostrar valores). */
+const TEXT = /\.(?:[cm]?[jt]sx?|json|md|css|scss|svg|txt|xml|html|webmanifest)$|(?:^|\/)\.env\.example$/
+const SKIP = new Set(['src/payload-types.ts', 'src/payload-generated-schema.ts'])
+
+export const isScanned = (file: string) => TEXT.test(file) && !SKIP.has(file)
+
 export function findLeftovers(text: string, file: string): Leftover[] {
   const found: Leftover[] = []
   text.split('\n').forEach((content, i) => {
+    const exception = lineException(content)
+    if (exception === 'sem-motivo') {
+      found.push({ category: 'Exceção sem motivo', file, line: i + 1, text: content.trim() })
+      return
+    }
     for (const { category, pattern } of RULES) {
+      if (exception === 'ok' && category === 'Texto em inglês') continue
       if (pattern.test(content)) found.push({ category, file, line: i + 1, text: content.trim() })
     }
   })

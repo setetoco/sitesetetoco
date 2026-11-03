@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
-/** Fontes da loja: Inter (texto) e Lora (display) self-host; mono = pilha do sistema. */
-test('texto em Inter, display em Lora e font-sans/font-mono do template nos tokens', async ({
+/** Fontes da loja (src/app/(app)/fonts.ts) self-host: texto e título; mono = pilha do sistema. */
+test('texto na fonte de texto, display na de título e font-sans/font-mono do template nos tokens', async ({
   page,
 }) => {
   await page.goto('http://localhost:3000/design-system')
@@ -17,24 +17,29 @@ test('texto em Inter, display em Lora e font-sans/font-mono do template nos toke
       return f
     }
     const first = (list: string) => list.split(',')[0]!.trim().replace(/["']/g, '')
+    const loaded = (name: string) =>
+      [...document.fonts].some((f) => f.family.replace(/["']/g, '') === name && f.status === 'loaded')
     const root = getComputedStyle(document.documentElement)
-    const inter = first(root.getPropertyValue('--fonte-inter'))
-    const lora = first(root.getPropertyValue('--fonte-lora'))
+    const texto = first(root.getPropertyValue('--fonte-texto'))
+    const titulo = first(root.getPropertyValue('--fonte-titulo'))
     return {
       body: first(getComputedStyle(document.body).fontFamily),
       sans: first(family('font-sans')),
       display: first(family('font-display')),
       mono: first(family('font-mono')),
-      inter,
-      lora,
-      interLoaded: document.fonts.check(`16px ${inter}`),
-      loraLoaded: document.fonts.check(`16px ${lora}`),
+      texto,
+      titulo,
+      // FontFace da família carregado de fato (document.fonts.check dá true sem face nenhuma)
+      textoLoaded: loaded(texto),
+      tituloLoaded: loaded(titulo),
     }
   })
-  expect(r.body).toBe(r.inter)
-  expect(r.sans).toBe(r.inter)
-  expect(r.display).toBe(r.lora)
+  expect(r.texto).not.toBe('')
+  expect(r.titulo).not.toBe('')
+  expect(r.body).toBe(r.texto)
+  expect(r.sans).toBe(r.texto)
+  expect(r.display).toBe(r.titulo)
   expect(r.mono).toBe('ui-monospace')
-  expect(r.interLoaded).toBe(true)
-  expect(r.loraLoaded).toBe(true)
+  expect(r.textoLoaded).toBe(true)
+  expect(r.tituloLoaded).toBe(true)
 })

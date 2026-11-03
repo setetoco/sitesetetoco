@@ -5,7 +5,8 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { SelectTrigger, Select, SelectValue } from '@/components/ui/select'
+import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 
@@ -99,6 +100,80 @@ describe('controles base (shadcn) seguem o design.md', () => {
     )
     expect(classes(box)).not.toContain('disabled:opacity-50')
     expect(classes(box)).toContain('rounded-miudo')
+  })
+
+  test.each([
+    ['campo', () => <Input aria-label="Indisponível" disabled />, 'textbox'],
+    ['área de texto', () => <Textarea aria-label="Indisponível" disabled />, 'textbox'],
+    [
+      'select',
+      () => (
+        <Select disabled>
+          <SelectTrigger aria-label="Indisponível">
+            <SelectValue placeholder="Escolha" />
+          </SelectTrigger>
+        </Select>
+      ),
+      'combobox',
+    ],
+  ] as const)('%s indisponível: fundo elevado, borda tracejada e texto-desabilitado, sem opacidade', (_, ui, role) => {
+    render(ui())
+    const el = screen.getByRole(role, { name: 'Indisponível' })
+    expect(classes(el)).toEqual(
+      expect.arrayContaining([
+        'disabled:border-dashed',
+        'disabled:bg-superficie-elevada',
+        'disabled:text-texto-desabilitado',
+      ]),
+    )
+    expect(classes(el).some((c) => /(^|:)opacity-/.test(c))).toBe(false)
+  })
+
+  test('opção indisponível do select: texto-desabilitado, sem opacidade', () => {
+    render(
+      <Select open value="a">
+        <SelectTrigger aria-label="Ordem">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="a">Menor preço</SelectItem>
+          <SelectItem value="b" disabled>
+            Esgotado
+          </SelectItem>
+        </SelectContent>
+      </Select>,
+    )
+    const option = screen.getByRole('option', { name: 'Esgotado' })
+    expect(classes(option)).toContain('data-disabled:text-texto-desabilitado')
+    expect(classes(option).some((c) => /(^|:)opacity-/.test(c))).toBe(false)
+  })
+
+  test('sombras dos controles base só de token', () => {
+    render(
+      <>
+        <Input aria-label="a" />
+        <Textarea aria-label="b" />
+        <Button>Padrão</Button>
+        <Button variant="outline">Contorno</Button>
+        <Select open value="a">
+          <SelectTrigger aria-label="c">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="a">Menor preço</SelectItem>
+          </SelectContent>
+        </Select>
+      </>,
+    )
+    const all = [...document.body.querySelectorAll('[class]')].flatMap(classes)
+    const defaults = all.filter((c) => /(^|:)shadow-(2xs|xs|sm|md|lg|xl|2xl|inner)$/.test(c))
+    expect(defaults).toEqual([])
+    expect(all).toContain('shadow-sobreposto') // a lista aberta do select
+  })
+
+  test('botão sem tamanho explícito: alvo de 44 px', () => {
+    render(<Button>Entrar</Button>)
+    expect(classes(screen.getByRole('button', { name: 'Entrar' }))).toContain('min-h-11')
   })
 
   test('rótulo de controle indisponível: texto-desabilitado, sem opacidade', () => {

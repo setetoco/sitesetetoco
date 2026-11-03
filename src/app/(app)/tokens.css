@@ -162,8 +162,8 @@
 
 /* Famílias tipográficas do next/font (src/app/(app)/fonts.ts). */
 @theme inline {
-  --font-texto: var(--fonte-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--fonte-lora), ui-serif, Georgia, serif;
+  --font-texto: var(--fonte-texto), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--fonte-titulo), ui-serif, Georgia, serif;
   /* texto conferido glifo a glifo (ex.: código Pix) */
   --font-codigo: ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
 }

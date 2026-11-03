@@ -177,7 +177,7 @@ export const USAGE_PAIRS: readonly UsagePair[] = [
     kind: 'text',
   },
   {
-    name: 'erro sobre base',
+    name: 'erro sobre base (FormError: mensagem de campo)',
     foreground: 'feedback-erro-texto',
     background: 'superficie-base',
     kind: 'text',
@@ -298,7 +298,7 @@ export const USAGE_PAIRS: readonly UsagePair[] = [
     kind: 'text',
   },
   {
-    name: 'erro sobre cartão (mensagem de campo do checkout)',
+    name: 'erro sobre cartão (FormError e mensagem de campo do checkout)',
     foreground: 'feedback-erro-texto',
     background: 'superficie-cartao',
     kind: 'text',

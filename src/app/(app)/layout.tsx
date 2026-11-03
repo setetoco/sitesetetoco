@@ -8,7 +8,8 @@ import { LivePreviewListener } from '@/components/LivePreviewListener'
 import { Providers } from '@/providers'
 import { brand } from '@/lib/brand'
 import { getServerSideURL } from '@/utilities/getURL'
-import { inter, lora } from './fonts'
+import { fonteTexto, fonteTitulo } from './fonts'
+import { THEME_COLOR } from './themeColor.generated'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -26,13 +27,13 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  themeColor: '#faf7f1', // token superficie-base (metadado: o CSS não chega aqui)
+  themeColor: THEME_COLOR,
   colorScheme: 'light',
 }
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html className={`${inter.variable} ${lora.variable}`} lang="pt-BR">
+    <html className={`${fonteTexto.variable} ${fonteTitulo.variable}`} lang="pt-BR">
       <body>
         <Providers>
           <AdminBar />

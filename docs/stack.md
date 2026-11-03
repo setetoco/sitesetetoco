@@ -4,27 +4,63 @@ Decisões de tecnologia. Não trocar nem adicionar ferramentas sem perguntar ant
 
 ## Ferramentas
 
-| Item do escopo | Ferramenta |
+| Item do escopo | Ferramenta | Estado |
+|---|---|---|
+| 16 Base | Next.js 16 (>= 16.2.6, exigência do Payload) + TypeScript + pnpm + ESLint + Prettier | instalado |
+| 16/26 Núcleo + painel admin | Payload 3 (coleções, painel, permissões) | instalado |
+| 19 Visual | Tailwind 4 + shadcn/ui | instalado |
+| 18 Banco + backup | Neon (Postgres) via `@payloadcms/db-postgres` | instalado |
+| 18 Imagens | Cloudinary (plugin do Payload) | instalado |
+| 25 Login | Auth do próprio Payload (admin e clientes) | instalado |
+| 24 Carrinho e pedidos | Plugin de e-commerce do Payload | instalado |
+| 30 Validação | Zod + React Hook Form (formulários da loja) via `@hookform/resolvers` | instalado |
+| 30 Campos BR | `@brazilian-utils/brazilian-utils` (CPF com dígitos, CEP, celular com DDD válido) + `react-number-format` (máscara) | instalado |
+| 30 Anti-robô | Cloudflare Turnstile | etapa 11 |
+| 24/27 Pagamento | Mercado Pago (Payment Brick + Status Screen Brick) | adaptador na etapa 5, Bricks na 11. Hoje ainda é o Stripe do exemplo (sai na etapa 5) |
+| 27 Webhooks em dev | Túnel cloudflared | etapa 5 |
+| 14 Frete | Melhor Envio (sandbox em dev) + ViaCEP | etapa 10 |
+| 21 Busca | Plugin de busca do Payload | etapa 7 |
+| 34 SEO | Nativo do Next.js + plugin de SEO do Payload | plugin instalado; SEO técnico na etapa 18 |
+| E-mails | Resend (adaptador do Payload) + React Email | etapa 12 |
+| 31 Testes | Vitest + Testing Library + Playwright + @axe-core/playwright (acessibilidade nos e2e) + GitHub Actions | instalados; GitHub Actions na etapa 20 |
+| 31 Código morto | knip (`pnpm exec knip`; configuração em `knip.json`) | instalado |
+| 19 Contraste e marca | scripts próprios: `pnpm contrast` (`scripts/contrast/`), `pnpm brand` (`scripts/brand/`) | instalado |
+| 32 Erros | Sentry | etapa 19 |
+| 37 Analytics | PostHog | etapa 19 |
+
+## Pacotes do `package.json`
+
+Todo pacote instalado e para que serve. Pacote novo entra aqui no mesmo commit.
+
+| Pacote | Para quê |
 |---|---|
-| 16 Base | Next.js 16 (>= 16.2.6, exigência do Payload) + TypeScript + pnpm + ESLint + Prettier |
-| 16/26 Núcleo + painel admin | Payload 3 (coleções, painel, permissões) |
-| 19 Visual | Tailwind 4 + shadcn/ui |
-| 18 Banco + backup | Neon (Postgres) via `@payloadcms/db-postgres` |
-| 18 Imagens | Cloudinary (plugin do Payload) |
-| 25 Login | Auth do próprio Payload (admin e clientes) |
-| 24 Carrinho e pedidos | Plugin de e-commerce do Payload |
-| 30 Validação | Zod + React Hook Form (formulários da loja) via `@hookform/resolvers` |
-| 30 Campos BR | `@brazilian-utils/brazilian-utils` (CPF com dígitos, CEP, celular com DDD válido) + `react-number-format` (máscara) |
-| 30 Anti-robô | Cloudflare Turnstile |
-| 24/27 Pagamento | Mercado Pago (Payment Brick + Status Screen Brick) |
-| 27 Webhooks em dev | Túnel cloudflared |
-| 14 Frete | Melhor Envio (sandbox em dev) + ViaCEP |
-| 21 Busca | Plugin de busca do Payload |
-| 34 SEO | Nativo do Next.js + plugin de SEO do Payload |
-| E-mails | Resend (adaptador do Payload) + React Email |
-| 31 Testes | Vitest + Testing Library + Playwright + @axe-core/playwright (acessibilidade nos e2e) + GitHub Actions |
-| 32 Erros | Sentry |
-| 37 Analytics | PostHog |
+| `next`, `react`, `react-dom` | framework |
+| `payload`, `@payloadcms/next`, `@payloadcms/ui`, `@payloadcms/db-postgres`, `@payloadcms/richtext-lexical`, `graphql` | Payload e o banco (`graphql` é exigido pelo Payload) |
+| `@payloadcms/translations` | painel em pt-BR |
+| `@payloadcms/plugin-ecommerce` | carrinho, pedidos, variações |
+| `@payloadcms/plugin-seo` | campos de SEO |
+| `@payloadcms/plugin-form-builder` | formulários do CMS (bloco Form do exemplo) |
+| `@payloadcms/admin-bar`, `@payloadcms/live-preview-react` | barra do admin e pré-visualização ao vivo (exemplo) |
+| `@jhb.software/payload-cloudinary-plugin`, `@payloadcms/plugin-cloud-storage` | mídia no Cloudinary (o segundo é exigido pelo primeiro) |
+| `next-cloudinary` | foto da loja (`StoreImage`) |
+| `cloudinary` (dev) | testes de mídia (conferem e apagam arquivos de teste no Cloudinary) |
+| `sharp` | imagens do Payload e do `pnpm brand` |
+| `tailwindcss`, `@tailwindcss/postcss`, `postcss`, `@tailwindcss/typography`, `tw-animate-css` | estilo, texto do CMS (`prose`) e animações dos componentes shadcn |
+| `@radix-ui/react-*`, `class-variance-authority`, `clsx`, `tailwind-merge` | base dos componentes shadcn (`src/components/ui`) e `cn` |
+| `lucide-react` | ícones (só por `ui/icon`) |
+| `sonner` | toast (só por `ui/sonner`) |
+| `embla-carousel-react`, `embla-carousel-auto-scroll` | carrossel |
+| `prism-react-renderer` | bloco Code do CMS (exemplo) |
+| `react-hook-form`, `@hookform/resolvers`, `zod` | formulários e validação |
+| `@brazilian-utils/brazilian-utils`, `react-number-format` | CPF, CEP e celular |
+| `stripe`, `@stripe/stripe-js`, `@stripe/react-stripe-js` | pagamento do exemplo: **temporário, sai na etapa 5** |
+| `cross-env`, `dotenv` | variáveis de ambiente dos scripts e do Playwright |
+| `typescript`, `@types/*`, `tsx` | tipos e execução de TS (`tsx` carrega os e2e) |
+| `eslint`, `eslint-config-next`, `prettier` | lint e formatação |
+| `vitest`, `@vitejs/plugin-react`, `vite-tsconfig-paths`, `jsdom`, `@testing-library/react` | testes de unidade/integração (`test:int`, ambiente jsdom) |
+| `@playwright/test`, `@axe-core/playwright` | testes e2e e acessibilidade |
+| `knip` | código e dependência sem uso |
+| `fontkit`, `png-to-ico` (dev) | `pnpm brand` (texto do logo em contorno, favicon `.ico`) |
 
 ## Ferramentas do Claude Code (instalar na etapa indicada)
 
@@ -32,7 +68,7 @@ Decisões de tecnologia. Não trocar nem adicionar ferramentas sem perguntar ant
 |---|---|---|
 | typescript-lsp (oficial) | Erros de tipo após cada edição | Já instalado (projeto) |
 | Skill do Payload (oficial) | Boas práticas do Payload | Já instalado (projeto) |
-| frontend-design (oficial Anthropic) | Visual coerente, sem "cara de IA" | Etapa de design system |
+| frontend-design (oficial Anthropic) | Visual coerente, sem "cara de IA" | Já instalado (projeto) |
 | baseline-ui + fixing-accessibility | Acabamento de estados, espaçamentos e acessibilidade | Ao terminar cada página da loja |
 | Web Quality Skills (Addy Osmani) | Core Web Vitals, acessibilidade e SEO para Next.js | Etapas de SEO técnico e testes/performance |
 | Chrome DevTools MCP | Análise de desempenho e rede no navegador | Só na etapa de performance; desligar depois |

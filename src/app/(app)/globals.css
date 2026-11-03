@@ -54,8 +54,8 @@
   --tw-prose-headings: var(--color-texto-primario);
 
   & :where(h1):not(:where([class~='not-prose'] *)) {
-    font-size: 4rem;
-    font-weight: normal;
+    font-size: var(--text-3xl);
+    font-weight: var(--font-weight-regular);
     margin-bottom: 0.25em;
   }
 
@@ -92,7 +92,7 @@
 }
 
 @theme inline {
-  /* Famílias do template: sans = texto (Inter), mono = código. */
+  /* Famílias do template: sans = fonte de texto, mono = código. */
   --font-sans: var(--font-texto);
   --font-mono: var(--font-codigo);
   --color-background: var(--background);

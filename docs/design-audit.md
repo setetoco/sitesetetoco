@@ -1,6 +1,6 @@
 # Auditoria dos protótipos (etapa 4)
 
-Seis protótipos de `docs/prototypes/`, lidos inteiros e conferidos com `docs/design.md` e `tokens-antigo.css`. Os itens que o dono já conhecia ficaram de fora: avaliações e números inventados, "6x" × "3x sem juros", cupons diferentes e "troca em 30 dias".
+Seis protótipos de `docs/prototypes/`, lidos inteiros e conferidos com `docs/design.md` e com os tokens da época (`docs/design/referencia/tokens-antigo.css`, removido no commit `dfd4e84`; só no histórico do git). Nomes de token abaixo: os atuais (`src/app/(app)/tokens.css`). Os itens que o dono já conhecia ficaram de fora: avaliações e números inventados, "6x" × "3x sem juros", cupons diferentes e "troca em 30 dias".
 Severidade: **A** alto · **M** médio · **B** baixo. `L` = linha do protótipo.
 
 ## Problemas comuns a todas as páginas
@@ -41,7 +41,7 @@ Severidade: **A** alto · **M** médio · **B** baixo. `L` = linha do protótipo
 - **Requisitos (`.anot`, texto do dono — entram na etapa 8):**
   1. Imagem principal: alt obrigatório, `width`/`height` declarados, prioridade de carregamento (LCP) (L849).
   2. Zoom = sobreposição simples na própria página; miniaturas roláveis no celular; imagem por variante (L883).
-  3. Preço em centavos (inteiro) no dado; `tnum` sempre; **sem parcelamento** (L904).
+  3. Preço em centavos (inteiro) no dado; `tnum` sempre (L904). O "sem parcelamento" da anotação foi substituído pela regra atual: parcelas sem juros vêm só de `src/lib/payment.ts` (`docs/design.md`, Componentes 11).
   4. Variante selecionada fica na URL; a esgotada continua focável e anuncia "indisponível", não some (L931). Seletor = `radiogroup` com `aria-checked`.
   5. Aviso de segurança sempre que o produto tiver classe de risco (CDC art. 31) (L955).
   6. CTA presente e em destaque desde já; a ação real vem com o carrinho (L979).
@@ -82,7 +82,7 @@ Severidade: **A** alto · **M** médio · **B** baixo. `L` = linha do protótipo
 | Marca | "7 Toco" × "Loja 7 Toco"; tagline "artigos de umbanda" × "Artigos de Umbanda" (produto); sem tagline no checkout. |
 | Busca | "Busque por firmas, pingentes, pedras…" × "Buscar velas, guias, ervas…" (produto). |
 | Nav | "Institucional" aparece em home, categoria e carrinho, mas não em produto. A ordem das categorias no rodapé difere da do header. |
-| CTA principal | produto: pill + `acao-destaque` (#d9a644). carrinho e funil: retangular + `acao-destaque-forte` (#c08a2d), raio 10 ou 12. |
+| CTA principal | produto: pill dourado claro (#d9a644). carrinho e funil: retangular dourado (#c08a2d), raio 10 ou 12. |
 | Resumo do pedido | carrinho com coluna de 360 px; funil com 340. Entrega tem barra dourada no topo, pagamento não. h2 de 19 px × 18 px. No celular, o funil esconde subtotal e frete. |
 | Rodapé | home, categoria e carrinho: completo (faixa de confiança, redes, colunas, "Feito com axé"). produto: simples ("Compra protegida", "Atendimento com respeito ao axé"). checkout: mínimo. |
 | Card de produto | home: barra "vendidos" + nota. categoria: "Encomendar" + "Restam N". produto: sem relacionados. |
@@ -93,26 +93,26 @@ Severidade: **A** alto · **M** médio · **B** baixo. `L` = linha do protótipo
 
 > **Revisto em 2026-11-03 (design system parte A):** tokens enxutos. Sem tamanhos `*-funil` (uma escala só), sem `altura-cabecalho-funil`, `container-funil` → `container-estreito`, raios só `miudo`/`controle`/`cartao`/`pill`, `superficie-apoio` → `superficie-elevada`, cabeçalho/miniatura/selo → `superficie-inversa*`. Regras atuais: `docs/design.md`, seção Tokens.
 
-**Decisão do dono (2026-11-03): todas as recomendações abaixo aprovadas.** CTA dourado único = `acao-destaque-forte` (#c08a2d); `acao-destaque`/hover removidos (o anel de foco no escuro virou o slot `foco-inverso`). Tokens novos: `container-loja` (1240), `altura-cabecalho-funil` (64), `radius-cartao` (16, substitui `radius-cartao-funil`); `radius-controle-funil` (12) removido.
+**Decisão do dono (2026-11-03): todas as recomendações abaixo aprovadas.** CTA dourado único = `acao-destaque-forte` (#c08a2d); `acao-destaque`/hover removidos (o anel de foco no escuro virou o slot `foco-inverso`). Tokens novos: `container-loja` (1240) e `radius-cartao` (16); raios `*-funil` removidos. A revisão da parte A (acima) prevalece onde a tabela diverge: as linhas 9, 11, 12 e 15 já estão com o resultado dela.
 
 | # | Protótipo | Token atual | Decisão |
 |---|---|---|---|
 | 1 | Foco `gold-400` em fundo claro | `foco` #8a6318 | Manter o token (WCAG vale mais que o protótipo). |
-| 2 | Borda de campo `--line` 12% | `borda-enfase` #7a5636 | Manter o token (WCAG). |
+| 2 | Borda de campo `--line` 12% | `borda-enfase` #927d69 | Manter o token (WCAG). |
 | 3 | Sucesso `#2E7D5B` | `feedback-sucesso-texto` #2b7756 | Manter o token (AA). |
-| 4 | CTA dourado: `#d9a644` × `#c08a2d`; pill × retangular | dois slots | O dono escolhe a cor no `/design-system`. Forma: retangular (`radius-controle`) em toda a loja. |
+| 4 | CTA dourado: `#d9a644` × `#c08a2d`; pill × retangular | dois slots | Decidido: `acao-destaque-forte` (#c08a2d). Forma: retangular (`radius-controle`) em toda a loja. |
 | 5 | Texto corrido 15 px, altura de linha 1,6 | `text-base` 16 px, `leading-texto` 1,5 | 16 px (melhor leitura no celular). Altura de linha 1,5 ou 1,6: tanto faz. |
 | 6 | Largura máxima 1240 px (todas as páginas da loja) | `max-w-6xl` 1152 / funil 1080 | Criar token `container-loja` = 1240 px. O funil segue em 1080. |
 | 7 | Breakpoint 900 px | Tailwind `md` 768 / `lg` 1024 | Manter Tailwind (`lg` para gaveta → coluna), como pede o design.md. |
 | 8 | Easing `(.32,.72,.28,1)`, 260 ms, spring | `ease-padrao` (.4,0,.2,1), 250 ms | Manter os tokens; diferença quase invisível. Sem spring (passa do alvo). |
-| 9 | Raio de card 14 px (home, categoria) × 16 (funil); controle 10 × `padrao` 6 | `destacado` 18, `controle` 10, `padrao` 6 | Um raio de card (16) e um de controle (10). `padrao` 6 fica para miúdos. |
+| 9 | Raio de card 14 px (home, categoria) × 16 (funil); controle 10 × 6 | raios antigos 18 / 10 / 6 | Quatro raios: `cartao` 16, `controle` 10, `miudo` 6 e `pill`. |
 | 10 | Sombra flutuante `0 20px 50px .22` (mini-carrinho, mega) | `shadow-sobreposto` | Usar `shadow-sobreposto`, sem token novo. |
-| 11 | Meios-pixels fora do funil (13,5 / 12,5 / 13 / 10,5 / 9,5 px) | escala xs…3xl | Fora do funil, só a escala padrão; 9,5–10,5 → `mini`/`xs`. |
-| 12 | Header do checkout 64 px | `altura-cabecalho` 76 / móvel 60 | Criar `altura-cabecalho-funil` = 64 px (header mínimo é outro papel). |
+| 11 | Meios-pixels (13,5 / 12,5 / 13 / 10,5 / 9,5 px) | escala xs…3xl | Uma escala só para a loja toda, checkout incluído; 9,5–10,5 → `mini`/`xs`. |
+| 12 | Header do checkout 64 px | `altura-cabecalho` 76 / móvel 60 | Sem token próprio (tokens enxutos): o checkout usa as alturas de cabeçalho existentes. |
 | 13 | Coluna do resumo 360 px (carrinho) | `coluna-resumo` 340 | Uma só: 340 px. |
 | 14 | Vermelho de erro como fundo de selo de desconto/favorito | `feedback-erro-*` | Nunca usar cor de erro para promoção (desconto é "Depois da 1ª venda"). |
-| 15 | Dourado `gold-500` como fundo de miniatura, `terra-500` como fundo | sem slot | Usar `superficie-miniatura`; não criar slots só para foto provisória. |
+| 15 | Dourado `gold-500` como fundo de miniatura, `terra-500` como fundo | sem slot | Usar `superficie-inversa-realce` (miniatura sem foto); não criar slots só para foto provisória. |
 
 ## Fora dos protótipos: header e rodapé atuais do template
 
-O axe em `/design-system` acusa no header e rodapé do template: `color-contrast` (links com `text-primary/50`, textos do rodapé) e `target-size` (links do rodapé). Esses dois serão refeitos na etapa 6. Até lá, o teste de axe olha só o `<main>`.
+O axe em `/design-system` acusa no header e rodapé do template: `color-contrast` (textos do rodapé), `target-size` (links do rodapé) e `button-name` (carrinho no celular). Esses dois serão refeitos na etapa 6 (`docs/roadmap.md`). Até lá, o teste de axe olha só o `<main>`.

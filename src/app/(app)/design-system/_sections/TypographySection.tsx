@@ -19,10 +19,10 @@ export function TypographySection() {
       <div className="grid gap-8 lg:grid-cols-2">
         <div className="flex flex-col gap-4">
           <p className="font-display text-3xl leading-titulo text-texto-primario">
-            Lora para títulos: artigos de umbanda com clareza.
+            Fonte de título: artigos de umbanda com clareza.
           </p>
           <p className="max-w-prose text-base leading-texto text-texto-primario">
-            Inter para o texto corrido. Frases curtas, termo do nicho explicado na primeira vez e
+            Fonte de texto corrido. Frases curtas, termo do nicho explicado na primeira vez e
             nenhuma promessa sobre o que o produto faz espiritualmente.
           </p>
           <p className="text-base text-texto-primario">

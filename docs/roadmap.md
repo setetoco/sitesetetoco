@@ -12,16 +12,28 @@ Etapas com pagamento, dinheiro ou segurança: rodar /code-review antes do commit
 
 ## Fase B — Pagamento
 5. Adaptador Mercado Pago + webhook + túnel cloudflared (escopo 27)
+   - Sem tela de checkout nesta etapa (a tela nova é a etapa 11). Pagamento testado ponta a ponta no **sandbox do Mercado Pago**, num teste de integração do `test:net` (testes que usam a internet; os de Cloudinary e mídia também vão para ele): cria o pedido pelo adaptador, paga com cartão de teste, o webhook confirma e o pedido fica pago. Pagamento recusado também é testado.
+   - Sai o Stripe inteiro (lista em "Sobras do exemplo"), inclusive os e2e de checkout de `tests/e2e/frontend.e2e.spec.ts`; e2e de checkout voltam na etapa 11, com a tela nova.
 
 ## Fase C — Loja
 6. Home, header, footer (escopo 20) — carrossel do hero com botão de pausa (docs/design.md, Acessibilidade 9)
+   - Cabeçalho e rodapé com o `Logo` da marca (`src/components/brand/Logo.tsx`) no lugar do logo do Payload (`components/icons/logo.tsx`).
+   - axe passa a valer na página inteira, não só no `#conteudo` (`tests/e2e/design-system.e2e.spec.ts`): hoje cabeçalho e rodapé do exemplo reprovam contraste, alvo de toque e nome de botão (`docs/design-audit.md`).
+   - Bloco Banner do CMS (`src/blocks/Banner`) refeito com tokens: sai a exceção `bg-*/30` de `tests/int/no-hardcoded-color.int.spec.ts`.
 7. Catálogo, filtros, busca (escopo 21)
+   - Grade com `ProductCard` e `Skeleton` da loja: saem `ProductGridItem`, `Grid/tile`, `Grid/Label`, `shop/loading.tsx` e `LoadingSpinner` do exemplo.
+   - Nome do produto no card não pode sumir com espaçamento de texto ampliado (WCAG 1.4.12): hoje o `line-clamp-2` corta o nome.
+   - Ordenação em português (`src/lib/constants.ts`).
 8. Página de produto (escopo 22) — variação como grupo de rádio (`radiogroup`), não `Chip` com `aria-pressed`; foto principal com `StoreImage` `productMain` + `preload`
-9. Carrinho (escopo 24) — AddToCart precisa mostrar erro ao falhar (hoje falha em silêncio; usar o toast de erro); seletor de quantidade com rótulo visível (`showLabel`, Formulários 1) ou motivo escrito para usar só `aria-label` na linha do carrinho
+   - Saem `components/Media` (foto pelo `StoreImage`) e `StockIndicator` (selo pelo `Badge`).
+9. Carrinho (escopo 24) — saem `EditItemQuantityButton` e `DeleteItemButton` do exemplo (quantidade pelo `QuantitySelector`). AddToCart precisa mostrar erro ao falhar (hoje falha em silêncio; usar o toast de erro); seletor de quantidade com rótulo visível (`showLabel`, Formulários 1) ou motivo escrito para usar só `aria-label` na linha do carrinho
 10. Frete: Melhor Envio + ViaCEP (escopo 14) — tornar SKU, peso e medidas obrigatórios
 11. Checkout completo: Bricks, Zod, Turnstile (escopo 24) — Pix e parcelas só de `src/lib/payment.ts` (mesma regra da vitrine); campos BR com `BrField`; símbolo do Pix só com o arquivo oficial do BCB e as regras de `docs/design.md` (Ícones 6)
+   - e2e de checkout de volta (saíram na etapa 5 com o Stripe), agora com Bricks no sandbox.
+   - Campos pelo `Field` da loja: saem `forms/FormItem`, `forms/FormError` e `components/Message` do exemplo.
 12. E-mails de pedido: Resend + React Email (escopo 24)
 13. Conta do cliente (escopo 25)
+   - Última página do exemplo refeita. Depois dela: saem as variantes `default`, `outline`, `ghost`, `nav` e os tamanhos `default`/`clear` do `ui/button.tsx`, e os namespaces padrão do Tailwind são desligados em `tokens.css` (só tokens da loja); `tests/helpers/guarded.ts` passa a vigiar todo o `src/`.
 
 ## Fase D — Backoffice
 14. Admin: pedidos, estoque, clientes (escopo 26)
@@ -30,9 +42,9 @@ Etapas com pagamento, dinheiro ou segurança: rodar /code-review antes do commit
 ## Fase E — Qualidade
 16. Migrações do banco: trocar o ajuste automático do Payload por migrações controladas (obrigatório antes do deploy)
 17. Segurança (escopo 30) — rechecar happy-dom (alertas altos) quando o Payload atualizar o richtext-lexical
-18. SEO técnico (escopo 34)
+18. SEO técnico (escopo 34) — dados estruturados do produto (JSON-LD em `products/[slug]/page.tsx`) com o preço vindo de `src/lib/locale.ts`, sem conta própria de centavos
 19. Sentry + PostHog (escopo 32, 37)
-20. Testes E2E + CI + performance (escopo 31) — investigar teste do carrinho instável só na suíte completa; `test:int` instável (03/11/2026): 2 vezes suítes inteiras falharam no `beforeAll` com testes pulados — `tests/int/product-data.int.spec.ts` (6 pulados; `getPayload` + seed, que sobe imagens ao Cloudinary) e, na 2ª, também `tests/int/api.int.spec.ts` (1 pulado; `getPayload` com o tempo limite padrão de 10 s). A mensagem de erro não foi guardada. Não reproduziu em 8 tentativas: 5× build + `test:int` seguidos, 1× após 7 min com o banco de teste parado (descarta o Neon "dormindo"), 1× após e2e + build (a sequência da 2ª falha), 1× isolada. Suspeita restante: falha passageira de rede (Neon ou Cloudinary). Próximo passo: na CI, guardar o log completo do Vitest (artefato) para ter a mensagem quando acontecer de novo
+20. Testes E2E + CI + performance (escopo 31) — teste instável já reprova a suíte (`failOnFlakyTests` em `playwright.config.ts`): se o do carrinho, instável só na suíte completa, voltar, corrigir a causa na hora, sem esperar esta etapa; `test:int` instável (03/11/2026): 2 vezes suítes inteiras falharam no `beforeAll` com testes pulados — `tests/int/product-data.int.spec.ts` (6 pulados; `getPayload` + seed, que sobe imagens ao Cloudinary) e, na 2ª, também `tests/int/api.int.spec.ts` (1 pulado; `getPayload` com o tempo limite padrão de 10 s). A mensagem de erro não foi guardada. Não reproduziu em 8 tentativas: 5× build + `test:int` seguidos, 1× após 7 min com o banco de teste parado (descarta o Neon "dormindo"), 1× após e2e + build (a sequência da 2ª falha), 1× isolada. Suspeita restante: falha passageira de rede (Neon ou Cloudinary). Próximo passo: na CI, guardar o log completo do Vitest (artefato) para ter a mensagem quando acontecer de novo
 
 ## Fase F — Lançamento
 21. Políticas, LGPD, trocas (escopo 11, 15)
@@ -45,10 +57,10 @@ Em paralelo (dono da loja): nome e marca (6), embalagem e envio (13).
 
 ### Sobras do exemplo do Payload (remover antes do lançamento)
 
-`pnpm check:launch` (`scripts/launch/`) reprova enquanto houver alguma. Fica fora do `test:int` de propósito (hoje reprova: 191 sobras em 03/11/2026). Ele varre `src/`, `tests/`, `public/`, os arquivos de configuração da raiz e o `.env`; o que existe só no banco (menus e páginas cadastrados no painel) é conferido à mão no item 24.
+`pnpm check:launch` (`scripts/launch/`) reprova enquanto houver alguma. Fica fora do `test:int` de propósito (hoje reprova: 411 sobras em 03/11/2026; eram 191 antes do detector de texto em inglês e da varredura do `.env.example`). Ele varre `src/`, `tests/`, `public/`, os arquivos de configuração da raiz (inclusive o `.env.example`) e o `.env`; o que existe só no banco (menus e páginas cadastrados no painel) é conferido à mão no item 24.
 
 - **Stripe** (sai com o Mercado Pago, etapa 5): `@stripe/react-stripe-js`, `@stripe/stripe-js` e `stripe` no `package.json`, script `stripe-webhooks`, `stripeAdapter` em `src/plugins/index.ts`, `src/providers/index.tsx`, `src/components/checkout/*`, `src/components/forms/CheckoutForm`, aviso de chaves em `src/app/(app)/checkout/page.tsx` e no `BeforeDashboard`, transações `stripe` no seed, testes de checkout em `tests/e2e/frontend.e2e.spec.ts`, `knip.json` (ignora `stripe`), variáveis `STRIPE_*` no `.env` e no `.env.example`.
 - **Marca do Payload:** rodapé ("Crafted by Payload" + link), logo do Payload (`src/components/icons/logo.tsx`, usado no cabeçalho e no rodapé), imagem OG em `src/utilities/mergeOpenGraph.ts` e textos em `generateMeta.ts`, links para payloadcms.com e para o GitHub do exemplo (seed, `BeforeDashboard`, checkout), remetente `demo@payloadcms.com` do formulário de contato, `description` do `package.json` ("Ecommerce template for Payload"), `README.md` do exemplo, `COMPANY_NAME` ("Payload Inc."), `SITE_NAME`, `TWITTER_CREATOR` e `TWITTER_SITE` do exemplo no `.env`.
 - **Estados Unidos:** "Designed in Michigan" no rodapé, lista de estados americanos em `src/blocks/Form/State/options.ts`, USD no README.
 - **Navegação do exemplo** (seed e páginas): itens "Home", "Shop", "Account" no cabeçalho; "Admin", "Find my order", "Source Code" e "Payload" no rodapé; página "Find my order".
-- **Textos em inglês** (31 arquivos): conta, pedidos, login, criar conta, esqueci a senha, carrinho (`CartModal`, `AddToCart`), menu do celular, busca, ordenação ("Sort by"), produto (estoque, variações, relacionados), checkout, endereços, erros (`not-found`, `error`), formulários (`blocks/Form`), boas-vindas do painel (`BeforeLogin`, `BeforeDashboard`), "All rights reserved." no rodapé. As páginas da loja são refeitas nas etapas 6 a 13; o que sobrar depois disso, traduzir.
+- **Textos em inglês** (283 em 68 arquivos): `scripts/launch/english.ts` lê o código com o parser do TypeScript e acusa texto de tela (JSX, `title`/`label`/`placeholder`/`aria-label`/`alt`/`description`/`message`, `new Error`, `toast`) com palavra que só existe em inglês. Exceção na própria linha, com motivo obrigatório e só para texto em inglês (termo que fica em inglês de propósito): `// check-launch-ok: <motivo>`. Sem motivo, a linha reprova; Stripe, marca do Payload, EUA e navegação do exemplo nunca têm exceção. Inclui conta, pedidos, login, criar conta, esqueci a senha, carrinho (`CartModal`, `AddToCart`), menu do celular, busca, ordenação ("Sort by"), produto (estoque, variações, relacionados), checkout, endereços, erros (`not-found`, `error`), formulários (`blocks/Form`), boas-vindas do painel (`BeforeLogin`, `BeforeDashboard`), "All rights reserved." no rodapé. As páginas da loja são refeitas nas etapas 6 a 13; o que sobrar depois disso, traduzir.

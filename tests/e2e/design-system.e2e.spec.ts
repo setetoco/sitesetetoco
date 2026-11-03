@@ -1,6 +1,8 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 
+import { tokenColor } from '../helpers/tokens'
+
 const url = 'http://localhost:3000/design-system'
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
@@ -138,10 +140,13 @@ test.describe('/design-system', () => {
 test.describe('/design-system: comportamento visual', () => {
   test('todo controle focado mostra o anel do token foco (2px, ≥ 3:1)', async ({ page }) => {
     await page.goto(url)
-    const FOCUS = 'rgb(138, 99, 24)'
-    const FOCUS_INVERSE = 'rgb(217, 166, 68)'
+    const FOCUS = await tokenColor(page, 'foco')
+    const FOCUS_INVERSE = await tokenColor(page, 'foco-inverso')
     const seen: string[] = []
-    for (let i = 0; i < 60; i++) {
+    // Tab até sair do #conteudo: nenhum controle do fim da página fica sem conferir.
+    let entered = false
+    let left = false
+    for (let i = 0; i < 400 && !left; i++) {
       await page.keyboard.press('Tab')
       const info = await page.evaluate(() => {
         const el = document.activeElement as HTMLElement | null
@@ -156,12 +161,17 @@ test.describe('/design-system: comportamento visual', () => {
           color: s.outlineColor,
         }
       })
-      if (!info || !info.inside) continue
+      if (!info || !info.inside) {
+        left = entered
+        continue
+      }
+      entered = true
       seen.push(info.id)
       expect.soft(info.style, info.id).toBe('solid')
       expect.soft(info.width, info.id).toBeGreaterThanOrEqual(2)
       expect.soft(info.color, info.id).toBe(info.dark ? FOCUS_INVERSE : FOCUS)
     }
+    expect(left, 'o Tab percorreu o #conteudo inteiro e saiu dele').toBe(true)
     // Cobre os controles base do shadcn e os da loja.
     for (const name of [
       'BUTTON Adicionar ao carrinho',
@@ -188,7 +198,7 @@ test.describe('/design-system: comportamento visual', () => {
       const s = getComputedStyle(el)
       return { style: s.outlineStyle, width: parseFloat(s.outlineWidth), color: s.outlineColor }
     })
-    expect(ring).toEqual({ style: 'solid', width: 2, color: 'rgb(138, 99, 24)' })
+    expect(ring).toEqual({ style: 'solid', width: 2, color: await tokenColor(page, 'foco') })
   })
 
   test('campo com erro tem a mesma altura do campo normal', async ({ page }) => {
@@ -225,17 +235,18 @@ test.describe('/design-system: comportamento visual', () => {
         .getByTestId(panel)
         .getByRole('link', { name: 'Ver a loja' })
         .evaluate((el) => getComputedStyle(el).color)
-    expect(await color('light-panel')).toBe('rgb(74, 53, 39)') // acao-primaria
-    expect(await color('dark-panel')).toBe('rgb(233, 200, 124)') // destaque-texto-inverso
+    expect(await color('light-panel')).toBe(await tokenColor(page, 'acao-primaria'))
+    expect(await color('dark-panel')).toBe(await tokenColor(page, 'destaque-texto-inverso'))
   })
 
   test('no máximo 1 botão dourado (ação de compra) na tela', async ({ page }) => {
     await page.goto(url)
+    const buy = await tokenColor(page, 'acao-destaque-forte')
     const gold = await page
       .locator('#conteudo button, #conteudo a')
       .evaluateAll(
-        (els) =>
-          els.filter((el) => getComputedStyle(el).backgroundColor === 'rgb(192, 138, 45)').length,
+        (els, color) => els.filter((el) => getComputedStyle(el).backgroundColor === color).length,
+        buy,
       )
     expect(gold).toBe(1)
   })
@@ -252,7 +263,7 @@ test.describe('/design-system: comportamento visual', () => {
       const spin = icon ? getComputedStyle(icon).animationName : 'none'
       return { bg: s.backgroundColor, cursor: s.cursor, spin }
     })
-    expect(look).toEqual({ bg: 'rgb(74, 53, 39)', cursor: 'progress', spin: 'spin' }) // acao-primaria
+    expect(look).toEqual({ bg: await tokenColor(page, 'acao-primaria'), cursor: 'progress', spin: 'spin' })
   })
 
   test('botão indisponível: fundo elevado, borda tracejada e o motivo em texto', async ({
@@ -267,7 +278,7 @@ test.describe('/design-system: comportamento visual', () => {
       const s = getComputedStyle(el)
       return { bg: s.backgroundColor, border: s.borderTopStyle }
     })
-    expect(look).toEqual({ bg: 'rgb(240, 234, 223)', border: 'dashed' }) // superficie-elevada
+    expect(look).toEqual({ bg: await tokenColor(page, 'superficie-elevada'), border: 'dashed' })
   })
 
   test('chip selecionado: preenchido de marrom com texto claro e check', async ({ page }) => {
@@ -278,7 +289,11 @@ test.describe('/design-system: comportamento visual', () => {
       const s = getComputedStyle(el)
       return { bg: s.backgroundColor, color: s.color, check: !!el.querySelector('svg') }
     })
-    expect(look).toEqual({ bg: 'rgb(74, 53, 39)', color: 'rgb(250, 247, 241)', check: true })
+    expect(look).toEqual({
+      bg: await tokenColor(page, 'acao-primaria'),
+      color: await tokenColor(page, 'texto-sobre-acao'),
+      check: true,
+    })
   })
 
   test('fundo creme liso: body sem imagem, textura ou gradiente', async ({ page }) => {
@@ -421,13 +436,17 @@ test.describe('/design-system: parte C (estados, layout, ícones, fotos)', () =>
   test('fotos: a caixa tem a proporção antes e depois de carregar (nada pula)', async ({
     page,
   }) => {
-    // Rede lenta para as fotos: mede a caixa ainda sem a imagem.
+    // Segura as fotos até a primeira medida: mede a caixa sem a imagem, depois com ela.
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
     await page.route('**/_next/image**', async (route) => {
-      await new Promise((r) => setTimeout(r, 1500))
+      await held
       await route.continue()
     })
-    await page.goto(url, { waitUntil: 'domcontentloaded' })
-    const boxes = page.getByRole('region', { name: 'Fotos' }).locator('[data-slot="store-image"]')
+    await page.goto(url, { waitUntil: 'load' }) // scripts rodaram: a página já hidratou
+    const region = page.getByRole('region', { name: 'Fotos' })
+    const boxes = region.locator('[data-slot="store-image"]')
+    const photos = boxes.locator('img')
     const measure = () =>
       boxes.evaluateAll((els) =>
         els.map((el) => {
@@ -435,9 +454,19 @@ test.describe('/design-system: parte C (estados, layout, ícones, fotos)', () =>
           return Math.round((r.width / r.height) * 100) / 100
         }),
       )
+    const painted = () =>
+      photos.evaluateAll((els) =>
+        els.map((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0),
+      )
+
+    await region.scrollIntoViewIfNeeded() // foto lazy: o pedido sai agora e fica preso
+    await expect(photos).toHaveCount(3)
+    expect(await painted()).toEqual([false, false, false])
     const before = await measure()
     expect(before).toEqual([1, 1.33, 1.78])
-    await page.waitForLoadState('networkidle')
+
+    release()
+    await expect.poll(painted).toEqual([true, true, true])
     expect(await measure()).toEqual(before)
   })
 })
@@ -496,9 +525,10 @@ test.describe('/design-system: hover (com mouse)', () => {
     await page.goto(url)
     const chip = page.getByRole('button', { name: 'Guias', exact: true })
     const bg = () => chip.evaluate((el) => getComputedStyle(el).backgroundColor)
-    expect(await bg()).toBe('rgb(255, 255, 255)') // superficie-cartao
+    expect(await bg()).toBe(await tokenColor(page, 'superficie-cartao'))
+    const hover = await tokenColor(page, 'superficie-elevada')
     await chip.hover()
-    await expect.poll(bg).toBe('rgb(240, 234, 223)') // superficie-elevada
+    await expect.poll(bg).toBe(hover)
   })
 
   test('card: com mouse, o botão aparece no hover e no foco', async ({ page }) => {
@@ -520,9 +550,10 @@ test.describe('/design-system: hover (com mouse)', () => {
   test('botão marrom: hover escurece (acao-primaria-hover)', async ({ page }) => {
     await page.goto(url)
     const button = page.getByRole('button', { name: 'Calcular frete' }).first()
+    const hover = await tokenColor(page, 'acao-primaria-hover')
     await button.hover()
     await expect
       .poll(() => button.evaluate((el) => getComputedStyle(el).backgroundColor))
-      .toBe('rgb(59, 42, 30)')
+      .toBe(hover)
   })
 })

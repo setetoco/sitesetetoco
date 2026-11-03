@@ -28,9 +28,9 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 
 ## Tokens
 
-1. Cor, raio, sombra e tipografia só por token. Nada de valor solto em componente.
+1. Cor, raio, sombra e tipografia só por token. Nada de valor solto em componente. Guardas: `tests/int/no-hardcoded-color.int.spec.ts` (cor, inclusive nos e2e, que leem a cor do token por `tests/helpers/tokens.ts`) e `tests/int/no-loose-scale.int.spec.ts` (raio, sombra, tamanho, peso, altura de linha e espaçamento de letra); exceção na própria linha com `token-ok: <motivo>`.
 2. Token tem nome pelo papel (`acao-primaria`), nunca pela cor (`marrom-500`).
-3. Exceção: onde o CSS não chega (`themeColor`, imagem OG), a cor vai literal com o nome do token em comentário.
+3. Onde o CSS não chega, a cor sai do token por gerador: `themeColor` vem de `src/app/(app)/themeColor.generated.ts` (`pnpm brand`); a imagem OG segue a mesma regra quando for feita (etapa 18).
 4. Tema único (sem dark mode no MVP). O modo escuro do sistema nunca muda a loja; `dark:` só vale dentro de um bloco escuro (`.superficie-escura`).
 5. Quatro raios, só os dos protótipos: `miudo` (6 px, selo e amostra), `controle` (10 px, todo controle), `cartao` (16 px, cartão e painel) e `pill` (chip, busca).
 6. Texto corrido 16 px. Uma escala de tamanho para a loja toda, checkout incluído: xs…3xl + `mini`.

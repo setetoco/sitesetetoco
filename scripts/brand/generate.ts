@@ -200,6 +200,11 @@ export async function buildBrandAssets() {
 </svg>
 `,
     'public/icon.svg': icon,
+    // themeColor do viewport: metadado fora do CSS, então o valor vem do token aqui.
+    'src/app/(app)/themeColor.generated.ts': `// Gerado por scripts/brand/generate.ts (pnpm brand). Não editar à mão.
+/** Token superficie-base (tokens.css), para o themeColor do viewport. */
+export const THEME_COLOR = '${color('superficie-base')}'
+`,
     'src/components/brand/logoGeometry.generated.ts': `// Gerado por scripts/brand/generate.ts (pnpm brand). Não editar à mão.
 export const LOGO_GEOMETRY = ${JSON.stringify(geometry, null, 2)} as const
 `,

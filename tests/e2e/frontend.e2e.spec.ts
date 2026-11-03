@@ -331,8 +331,18 @@ test.describe('Frontend', () => {
     const closeButton = page.getByRole('button', { name: 'Fechar' }).nth(1)
     await closeButton.click()
 
+    // Só sai do admin depois que o produto foi PUBLICADO: navegar antes cancela ou atrasa o
+    // salvamento, e a vitrine abre sem ele (era o teste instável). Autosave de rascunho e
+    // `/api/products/access/:id` também são POST/PATCH: só o pedido com `_status: published` vale.
+    const saved = page.waitForResponse(
+      (r) =>
+        ['POST', 'PATCH'].includes(r.request().method()) &&
+        /\/api\/products(?:\/\d+)?$/.test(new URL(r.url()).pathname) &&
+        /"_status":"published"/.test(r.request().postData() ?? ''),
+    )
     const publishChangesButton = page.getByRole('button', { name: 'Publicar alterações' })
     await publishChangesButton.click()
+    expect((await saved).ok()).toBe(true)
 
     await page.goto(`${baseURL}/shop`)
     const newProductCard = page.locator(`a[href="/products/new-product-with-variants"]`).first()

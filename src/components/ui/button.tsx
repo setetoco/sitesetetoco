@@ -31,19 +31,19 @@ const buttonVariants = cva(
         link: 'text-acao-primaria underline underline-offset-4 hover:text-acao-primaria-hover',
         // template
         default:
-          'relative shrink-0 whitespace-nowrap rounded-md font-sans text-sm font-medium bg-primary text-primary-foreground shadow-xs hover:bg-primary/90',
+          'relative shrink-0 whitespace-nowrap rounded-controle font-sans text-sm font-medio bg-primary text-primary-foreground hover:bg-acao-primaria-hover',
         outline:
-          'relative shrink-0 whitespace-nowrap rounded-md font-sans text-sm font-medium border border-input bg-card shadow-xs hover:bg-primary-foreground',
+          'relative shrink-0 whitespace-nowrap rounded-controle font-sans text-sm font-medio border border-input bg-card hover:bg-primary-foreground',
         ghost:
-          'relative shrink-0 whitespace-nowrap rounded-md text-primary/50 hover:text-primary [&.active]:text-primary py-2 px-4 uppercase font-mono font-medium tracking-widest text-xs',
-        nav: 'relative shrink-0 whitespace-nowrap rounded-md text-primary/50 hover:text-primary [&.active]:text-primary p-0 pt-2 pb-6 uppercase font-mono font-medium tracking-widest text-xs',
+          'relative shrink-0 whitespace-nowrap rounded-controle text-texto-secundario hover:text-primary [&.active]:text-primary py-2 px-4 uppercase font-mono font-medio tracking-marcador text-xs',
+        nav: 'relative shrink-0 whitespace-nowrap rounded-controle text-texto-secundario hover:text-primary [&.active]:text-primary p-0 pt-2 pb-6 uppercase font-mono font-medio tracking-marcador text-xs',
       },
       size: {
         // alvo de toque de 44/48 px
         md: 'min-h-11 px-5 py-2 text-base',
         lg: 'min-h-12 px-6 py-2.5 text-lg',
         // template
-        default: 'h-9 px-4 py-2 has-[>svg]:px-3',
+        default: 'min-h-11 px-4 py-2 has-[>svg]:px-3',
         clear: '',
       },
     },
