@@ -1,55 +1,112 @@
-import * as React from 'react'
+'use client'
+
 import { Slot } from '@radix-ui/react-slot'
 import { cva, type VariantProps } from 'class-variance-authority'
+import { LoaderCircle } from 'lucide-react'
+import * as React from 'react'
 
 import { cn } from '@/utilities/cn'
 
+/**
+ * Único botão da loja. Código novo passa `variant` e `size` da loja:
+ * primary | highlight | secondary | link · md | lg.
+ * `default`, `outline`, `ghost`, `nav` e os tamanhos `default`/`clear`
+ * são do template e saem quando as páginas dele forem refeitas.
+ */
 const buttonVariants = cva(
-  "relative inline-flex items-center justify-center hover:cursor-pointer gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-[color,box-shadow] disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
+  'inline-flex items-center justify-center gap-2 rounded-controle font-texto font-semiforte leading-compacta transicao-suave aria-disabled:cursor-not-allowed [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*="size-"])]:size-4',
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 ',
-        destructive:
-          'bg-destructive text-white shadow-xs hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40',
+        primary:
+          'bg-acao-primaria text-texto-sobre-acao hover:bg-acao-primaria-hover active:bg-acao-primaria-ativa',
+        // CTA dourado único da loja
+        highlight:
+          'bg-acao-destaque-forte text-texto-sobre-destaque hover:bg-acao-destaque-forte-hover active:bg-acao-destaque-forte-hover',
+        secondary:
+          'border border-borda-enfase bg-superficie-cartao text-texto-primario hover:bg-superficie-elevada',
+        link: 'text-acao-primaria underline underline-offset-4 hover:text-acao-primaria-hover',
+        // template
+        default:
+          'relative shrink-0 whitespace-nowrap rounded-md font-sans text-sm font-medium bg-primary text-primary-foreground shadow-xs hover:bg-primary/90',
         outline:
-          'border border-input bg-card shadow-xs hover:bg-accent hover:bg-primary-foreground',
-        secondary: 'bg-secondary text-secondary-foreground shadow-xs hover:bg-secondary/80',
+          'relative shrink-0 whitespace-nowrap rounded-md font-sans text-sm font-medium border border-input bg-card shadow-xs hover:bg-primary-foreground',
         ghost:
-          'text-primary/50 hover:text-primary [&.active]:text-primary py-2 px-4 uppercase font-mono tracking-widest text-xs',
-        link: 'text-primary underline-offset-4 hover:underline',
-        nav: 'text-primary/50 hover:text-primary [&.active]:text-primary p-0 pt-2 pb-6 uppercase font-mono tracking-widest text-xs',
+          'relative shrink-0 whitespace-nowrap rounded-md text-primary/50 hover:text-primary [&.active]:text-primary py-2 px-4 uppercase font-mono font-medium tracking-widest text-xs',
+        nav: 'relative shrink-0 whitespace-nowrap rounded-md text-primary/50 hover:text-primary [&.active]:text-primary p-0 pt-2 pb-6 uppercase font-mono font-medium tracking-widest text-xs',
       },
       size: {
-        clear: '',
+        // alvo de toque de 44/48 px
+        md: 'min-h-11 px-5 py-2 text-base',
+        lg: 'min-h-12 px-6 py-2.5 text-lg',
+        // template
         default: 'h-9 px-4 py-2 has-[>svg]:px-3',
-        sm: 'h-8 rounded-md gap-1.5 px-3 has-[>svg]:px-2.5',
-        lg: 'h-10 rounded-md px-6 has-[>svg]:px-4',
-        icon: 'size-9',
+        clear: '',
       },
     },
-    defaultVariants: {
-      variant: 'default',
-      size: 'default',
-    },
+    compoundVariants: [{ variant: 'link', className: 'px-0' }],
+    defaultVariants: { variant: 'default', size: 'default' },
   },
 )
+
+/** Visual de ação indisponível: par validado no gate (desabilitado sobre elevada). */
+const unavailable = 'bg-superficie-elevada text-texto-desabilitado hover:bg-superficie-elevada'
 
 export type ButtonProps = React.ComponentProps<'button'> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean
+    /** Envio em andamento: bloqueia e mostra o indicador inline. */
+    pending?: boolean
   }
 
-function Button({ className, variant, size, asChild = false, ...props }: ButtonProps) {
+/**
+ * Bloqueio sempre por `aria-disabled` (o botão segue focável e anunciado):
+ * `disabled`, `aria-disabled` e `pending` bloqueiam clique e envio de formulário,
+ * e nenhuma prop desfaz o bloqueio.
+ */
+export function Button({
+  asChild = false,
+  pending = false,
+  disabled = false,
+  variant,
+  size,
+  className,
+  children,
+  onClick,
+  type,
+  'aria-disabled': ariaDisabled,
+  ...props
+}: ButtonProps) {
   const Comp = asChild ? Slot : 'button'
-
+  const blocked = pending || disabled || ariaDisabled === true || ariaDisabled === 'true'
   return (
     <Comp
       data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
       {...props}
-    />
+      type={asChild ? undefined : (type ?? 'button')}
+      className={cn(
+        buttonVariants({ variant, size }),
+        blocked && variant !== 'link' && unavailable,
+        className,
+      )}
+      aria-disabled={blocked || undefined}
+      aria-busy={pending || undefined}
+      onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
+        if (blocked) {
+          event.preventDefault()
+          return
+        }
+        onClick?.(event)
+      }}
+    >
+      {asChild ? (
+        children
+      ) : (
+        <>
+          {pending ? <LoaderCircle aria-hidden className="motion-safe:animate-spin" /> : null}
+          {children}
+        </>
+      )}
+    </Comp>
   )
 }
-
-export { Button, buttonVariants }

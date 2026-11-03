@@ -21,7 +21,7 @@ Decisões de tecnologia. Não trocar nem adicionar ferramentas sem perguntar ant
 | 21 Busca | Plugin de busca do Payload |
 | 34 SEO | Nativo do Next.js + plugin de SEO do Payload |
 | E-mails | Resend (adaptador do Payload) + React Email |
-| 31 Testes | Vitest + Testing Library + Playwright + GitHub Actions |
+| 31 Testes | Vitest + Testing Library + Playwright + @axe-core/playwright (acessibilidade nos e2e) + GitHub Actions |
 | 32 Erros | Sentry |
 | 37 Analytics | PostHog |
 

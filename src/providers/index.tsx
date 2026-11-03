@@ -3,8 +3,7 @@ import { EcommerceProvider } from '@payloadcms/plugin-ecommerce/client/react'
 import { stripeAdapterClient } from '@payloadcms/plugin-ecommerce/payments/stripe'
 import React from 'react'
 
-import { HeaderThemeProvider } from './HeaderTheme'
-import { SonnerProvider } from '@/providers/Sonner'
+import { Toaster } from '@/components/ui/sonner'
 import { currenciesConfig } from '@/lib/locale'
 
 export const Providers: React.FC<{
@@ -13,37 +12,35 @@ export const Providers: React.FC<{
   return (
     <>
       <AuthProvider>
-        <HeaderThemeProvider>
-          <SonnerProvider />
-          <EcommerceProvider
-            enableVariants={true}
-            currenciesConfig={currenciesConfig}
-            api={{
-              cartsFetchQuery: {
-                depth: 2,
-                populate: {
-                  products: {
-                    slug: true,
-                    title: true,
-                    gallery: true,
-                    inventory: true,
-                  },
-                  variants: {
-                    title: true,
-                    inventory: true,
-                  },
+        <Toaster />
+        <EcommerceProvider
+          enableVariants={true}
+          currenciesConfig={currenciesConfig}
+          api={{
+            cartsFetchQuery: {
+              depth: 2,
+              populate: {
+                products: {
+                  slug: true,
+                  title: true,
+                  gallery: true,
+                  inventory: true,
+                },
+                variants: {
+                  title: true,
+                  inventory: true,
                 },
               },
-            }}
-            paymentMethods={[
-              stripeAdapterClient({
-                publishableKey: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || '',
-              }),
-            ]}
-          >
-            {children}
-          </EcommerceProvider>
-        </HeaderThemeProvider>
+            },
+          }}
+          paymentMethods={[
+            stripeAdapterClient({
+              publishableKey: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || '',
+            }),
+          ]}
+        >
+          {children}
+        </EcommerceProvider>
       </AuthProvider>
     </>
   )

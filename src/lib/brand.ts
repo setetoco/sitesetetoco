@@ -10,9 +10,17 @@ export const brand = {
   whatsapp: null as string | null,
 } as const
 
-/** Celular/fixo brasileiro com DDD: 10 ou 11 dígitos. */
+/**
+ * Celular/fixo brasileiro com DDD (10 ou 11 dígitos), com ou sem o DDI 55.
+ * Número com `+` de outro país não vira link (a loja só atende o Brasil).
+ */
 export function buildWhatsappUrl(phone: string): string | null {
-  const digits = phone.replace(/\D/g, '')
+  const trimmed = phone.trim()
+  let digits = trimmed.replace(/\D/g, '')
+  if (trimmed.startsWith('+') && !digits.startsWith('55')) return null
+  if (digits.startsWith('55') && (digits.length === 12 || digits.length === 13)) {
+    digits = digits.slice(2)
+  }
   if (digits.length < 10 || digits.length > 11) return null
   return `https://wa.me/55${digits}`
 }

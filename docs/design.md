@@ -6,13 +6,12 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 
 - Protótipos: `docs/prototypes/` (home, categoria, produto, carrinho, checkout-entrega, checkout-pagamento)
 - Tokens do app: `src/app/(app)/tokens.css` (fonte única; ponte shadcn em `globals.css`)
-- Tokens antigos (referência): `docs/design/referencia/tokens-antigo.css`
 - Auditoria dos protótipos: `docs/design-audit.md`
-- Logo: `docs/design/logo/` · componente `src/components/brand/` · favicon: `public/icon.svg`
+- Logo: `docs/design/logo/` · componente `src/components/brand/` · favicon: `public/icon.svg` e `public/favicon.ico`
 - Marca (nome, tagline, WhatsApp): `src/lib/brand.ts`
-- Componentes base: `src/components/store/` · vitrine: `/design-system` (só em desenvolvimento)
+- Componentes base: `src/components/ui/` (shadcn: botão, campo, rótulo, toast…) e `src/components/store/` (loja) · vitrine: `/design-system` (só em desenvolvimento)
 - Fontes: `src/fonts/` (Inter + Lora via `next/font/local`, ver `FONTES.md`)
-- Gate de contraste: `pnpm contraste` (57 pares, sai com erro se algum falhar; também roda no `test:int`)
+- Gate de contraste: `pnpm contrast` (pares de uso + anel de foco; sai com erro se algo falhar; também roda no `test:int`)
 
 ## Identidade (decisão do dono)
 
@@ -30,12 +29,27 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 1. Cor, raio, sombra e tipografia só por token. Nada de valor solto em componente.
 2. Token tem nome pelo papel (`acao-primaria`), nunca pela cor (`marrom-500`).
 3. Exceção: onde o CSS não chega (`themeColor`, imagem OG), a cor vai literal com o nome do token em comentário.
-4. Tema único (sem dark mode no MVP).
+4. Tema único (sem dark mode no MVP). O modo escuro do sistema nunca muda a loja; `dark:` só vale dentro de um bloco escuro (`.superficie-escura`).
 5. CTA dourado único: `acao-destaque-forte`. Botão sempre retangular (`radius-controle`, 10 px); cartão com `radius-cartao` (16 px).
 6. Texto corrido 16 px. Fora do funil, só a escala padrão de tamanho (xs…3xl); os tamanhos `*-funil` são só do checkout.
 7. Largura máxima da loja `container-loja` (1240 px); funil `container-funil` (1080 px). Breakpoints padrão do Tailwind (sem 900 px).
 8. Cor de erro nunca como fundo de promoção ou desconto.
 9. Decisões completas e auditoria dos protótipos: `docs/design-audit.md`.
+10. Um token só existe se algum protótipo de `docs/prototypes/` usa o valor. Novo namespace de token → cadastrar em `src/utilities/tokenScales.ts`.
+
+## Nomes
+
+1. Tokens (variáveis e utilitários do CSS, como `--color-acao-primaria` e `transicao-suave`) em português.
+2. Código em inglês: arquivos, componentes, props, funções, variáveis e tipos.
+3. Texto para o cliente e mensagens (inclusive títulos de teste e saída de scripts) em português.
+
+## Componentes
+
+1. Um botão só: `src/components/ui/button.tsx`. Código novo passa `variant` (`primary`, `highlight`, `secondary`, `link`) e `size` (`md`, `lg`); as variantes `default`, `outline`, `ghost` e `nav` são do template e saem quando as páginas dele forem refeitas.
+2. Botão bloqueado usa `aria-disabled` (o botão segue focável); `disabled` vira `aria-disabled`. Bloqueado ou `pending`, o botão não dispara clique nem envia formulário.
+3. Um preço só: `src/components/store/Price.tsx`, em centavos (`cents` ou `minCents`/`maxCents`).
+4. Um toast só: `toast` de `src/components/ui/sonner.tsx` (importar `sonner` direto é erro de lint).
+5. Campo da loja (`Field`) sobre `ui/label` + `ui/input`.
 
 ## Layout
 
@@ -48,14 +62,14 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 ## Acessibilidade (WCAG 2.2 AA)
 
 1. Contraste: texto ≥ 4,5:1, borda/ícone/foco ≥ 3:1 (gate de contraste).
-2. Foco sempre visível (anel do token `foco`) e nunca escondido por header fixo ou modal.
+2. Foco sempre visível (anel do token `foco`, 2 px, opaco) e nunca escondido por header fixo ou modal. Componente não usa `outline-none` nem anel translúcido (o gate reprova).
 3. Teclado faz tudo que o mouse faz. Alvo de toque ≥ 24×24 px.
 4. HTML semântico primeiro; ARIA só quando não basta. `lang="pt-BR"`.
 5. Link "Ir para o conteúdo" em toda página, apontando para `<main id tabIndex={-1}>`.
 6. Botão só com ícone tem rótulo em PT-BR. Ícone decorativo fica oculto do leitor de tela.
 7. Estado nunca só por cor: sempre com texto.
 8. Modal/gaveta: foco entra, fundo inerte, Esc fecha, foco volta ao gatilho.
-9. Animação some ou para com `prefers-reduced-motion`. Conteúdo que se move tem pausa.
+9. Animação some ou para com `prefers-reduced-motion` (regra global em `tokens.css`; carrossel não anda sozinho). Conteúdo que se move tem pausa.
 10. Toast: `aria-live` educado (info/sucesso) ou assertivo (erro). Erro crítico não some sozinho.
 11. Tela nova passa por revisão de acessibilidade. Biblioteca acessível não tira a nossa responsabilidade (contraste, foco visível, rótulos, ordem do DOM).
 

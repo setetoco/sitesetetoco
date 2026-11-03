@@ -1,7 +1,7 @@
 import React from 'react'
 
 /** Heptagrama {7/3} "Sete Linhas" — mesma geometria de public/icon.svg. */
-export const LOGO_PATH = 'M16 3 21.64 27.71 5.84 7.89 28.67 18.89 3.33 18.89 26.16 7.89 10.36 27.71Z'
+const LOGO_PATH = 'M16 3 21.64 27.71 5.84 7.89 28.67 18.89 3.33 18.89 26.16 7.89 10.36 27.71Z'
 
 type Props = {
   className?: string
@@ -19,7 +19,9 @@ export function LogoMark({ className, title }: Props) {
       strokeWidth={1.5}
       strokeLinejoin="round"
       className={className}
-      {...(title ? { role: 'img', 'aria-label': title } : { 'aria-hidden': true, focusable: false })}
+      {...(title
+        ? { role: 'img', 'aria-label': title }
+        : { 'aria-hidden': true, focusable: false })}
     >
       {title ? <title>{title}</title> : null}
       <path d={LOGO_PATH} />

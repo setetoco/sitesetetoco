@@ -1,5 +1,5 @@
 import { OrderStatus } from '@/components/OrderStatus'
-import { Price } from '@/components/Price'
+import { Price } from '@/components/store/Price'
 import { Button } from '@/components/ui/button'
 import { Order } from '@/payload-types'
 import { formatDateTime } from '@/utilities/formatDateTime'
@@ -34,7 +34,7 @@ export const OrderItem: React.FC<Props> = ({ order }) => {
           {order.amount && (
             <>
               <span>•</span>
-              <Price as="span" amount={order.amount} currencyCode={order.currency ?? undefined} />
+              <Price as="span" cents={order.amount} />
             </>
           )}
         </p>

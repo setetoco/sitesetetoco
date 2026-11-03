@@ -11,7 +11,7 @@ import { useAuth } from '@/providers/Auth'
 import { useRouter } from 'next/navigation'
 import React, { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { toast } from 'sonner'
+import { toast } from '@/components/ui/sonner'
 
 type FormData = {
   email: string
@@ -53,7 +53,7 @@ export const AccountForm: React.FC = () => {
         if (response.ok) {
           const json = await response.json()
           setUser(json.doc)
-          toast.success('Successfully updated account.')
+          toast.success('Conta atualizada.')
           setChangePassword(false)
           reset({
             name: json.doc.name,
@@ -62,7 +62,7 @@ export const AccountForm: React.FC = () => {
             passwordConfirm: '',
           })
         } else {
-          toast.error('There was a problem updating your account.')
+          toast.error('Não foi possível atualizar a conta. Tente de novo.')
         }
       }
     },
@@ -93,7 +93,7 @@ export const AccountForm: React.FC = () => {
     <form className="max-w-xl" onSubmit={handleSubmit(onSubmit)}>
       {!changePassword ? (
         <Fragment>
-          <div className="prose dark:prose-invert mb-8">
+          <div className="prose mb-8">
             <p className="">
               {'Change your account details below, or '}
               <Button
@@ -136,7 +136,7 @@ export const AccountForm: React.FC = () => {
         </Fragment>
       ) : (
         <Fragment>
-          <div className="prose dark:prose-invert mb-8">
+          <div className="prose mb-8">
             <p>
               {'Change your password below, or '}
               <Button

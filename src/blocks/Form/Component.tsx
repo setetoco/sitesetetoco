@@ -13,13 +13,13 @@ import { fields } from './fields'
 import { getClientSideURL } from '@/utilities/getURL'
 import { DefaultDocumentIDType } from 'payload'
 
-export type Value = unknown
+type Value = unknown
 
-export interface Property {
+interface Property {
   [key: string]: Value
 }
 
-export interface Data {
+interface Data {
   [key: string]: Property | Property[]
 }
 

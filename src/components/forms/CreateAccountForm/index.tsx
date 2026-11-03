@@ -76,7 +76,7 @@ export const CreateAccountForm: React.FC = () => {
 
   return (
     <form className="max-w-lg py-4" onSubmit={handleSubmit(onSubmit)}>
-      <div className="prose dark:prose-invert mb-6">
+      <div className="prose mb-6">
         <p>
           {`This is where new customers can signup and create a new account. To manage all users, `}
           <Link href="/admin/collections/users">login to the admin dashboard</Link>.
@@ -129,7 +129,7 @@ export const CreateAccountForm: React.FC = () => {
         {loading ? 'Processing' : 'Create Account'}
       </Button>
 
-      <div className="prose dark:prose-invert mt-8">
+      <div className="prose mt-8">
         <p>
           {'Already have an account? '}
           <Link href={`/login${allParams}`}>Login</Link>

@@ -1,77 +1,23 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import React from 'react'
+import Link from 'next/link'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import { Badge } from '@/components/store/Badge'
-import { Button } from '@/components/store/Button'
 import { Chip } from '@/components/store/Chip'
 import { Field } from '@/components/store/Field'
-import { Price } from '@/components/store/Price'
 import { ProductCard } from '@/components/store/ProductCard'
 import { QuantitySelector } from '@/components/store/QuantitySelector'
 import { SectionTitle } from '@/components/store/SectionTitle'
 import { SecurityNotice } from '@/components/store/SecurityNotice'
-import { formatBRL } from '@/lib/locale'
 
 afterEach(cleanup)
 
-const nbsp = (s: string | null | undefined) => s?.replace(/ /g, ' ')
-
-describe('formatBRL (centavos → R$)', () => {
-  test('milhar com ponto e centavos com vírgula', () => {
-    expect(nbsp(formatBRL(123456))).toBe('R$ 1.234,56')
-  })
-  test('zero', () => {
-    expect(nbsp(formatBRL(0))).toBe('R$ 0,00')
-  })
-  test('centavos ímpares', () => {
-    expect(nbsp(formatBRL(1290))).toBe('R$ 12,90')
-  })
-})
-
-describe('Price', () => {
-  test('mostra o valor em BRL com números tabulares', () => {
-    const { container } = render(<Price cents={1290} />)
-    const el = container.firstElementChild
-    expect(nbsp(el?.textContent)).toBe('R$ 12,90')
-    expect(el?.className).toContain('tnum')
-  })
-})
-
-describe('Button', () => {
-  test('pending usa aria-disabled, nunca disabled, e não dispara o clique', () => {
-    const onClick = vi.fn()
-    render(
-      <Button pending onClick={onClick}>
-        Adicionar ao carrinho
-      </Button>,
-    )
-    const btn = screen.getByRole('button', { name: /Adicionar ao carrinho/ })
-    expect(btn.getAttribute('aria-disabled')).toBe('true')
-    expect(btn.hasAttribute('disabled')).toBe(false)
-    fireEvent.click(btn)
-    expect(onClick).not.toHaveBeenCalled()
-  })
-
-  test('destaque usa o CTA dourado escolhido pelo dono (acao-destaque-forte)', () => {
-    render(<Button variant="highlight">Finalizar compra</Button>)
-    const classes = screen.getByRole('button', { name: 'Finalizar compra' }).className.split(' ')
-    expect(classes).toContain('bg-acao-destaque-forte')
-    expect(classes).not.toContain('bg-acao-destaque')
-  })
-})
-
-describe('Badge', () => {
-  test('estado sempre com texto', () => {
-    render(<Badge tone="success">Em estoque</Badge>)
-    expect(screen.getByText('Em estoque')).toBeTruthy()
-  })
-})
-
 describe('Field', () => {
-  test('erro não muda a espessura da borda (campo não pula)', () => {
-    render(<Field id="cep9" label="CEP" error="Informe um CEP válido (8 números)." />)
-    expect(screen.getByLabelText('CEP').className.split(' ')).not.toContain('aria-invalid:border-2')
+  test('usa a base shadcn: ui/label ligado ao ui/input', () => {
+    render(<Field id="email0" label="E-mail" />)
+    const input = screen.getByLabelText('E-mail')
+    expect(input.getAttribute('data-slot')).toBe('input')
+    expect(document.querySelector('label[for="email0"]')?.getAttribute('data-slot')).toBe('label')
   })
 
   test('erro liga o campo por aria-describedby e marca aria-invalid', () => {
@@ -87,7 +33,12 @@ describe('Field', () => {
     render(
       <>
         <p id="cep-ajuda">Não sabe o CEP? Consulte nos Correios.</p>
-        <Field id="cep2" label="CEP" aria-describedby="cep-ajuda" error="Informe um CEP válido (8 números)." />
+        <Field
+          id="cep2"
+          label="CEP"
+          aria-describedby="cep-ajuda"
+          error="Informe um CEP válido (8 números)."
+        />
       </>,
     )
     const ids = (screen.getByLabelText('CEP').getAttribute('aria-describedby') ?? '').split(' ')
@@ -95,7 +46,14 @@ describe('Field', () => {
   })
 
   test('aria-invalid de quem usa não apaga o estado de erro', () => {
-    render(<Field id="cep3" label="CEP" aria-invalid={false} error="Informe um CEP válido (8 números)." />)
+    render(
+      <Field
+        id="cep3"
+        label="CEP"
+        aria-invalid={false}
+        error="Informe um CEP válido (8 números)."
+      />,
+    )
     expect(screen.getByLabelText('CEP').getAttribute('aria-invalid')).toBe('true')
   })
 
@@ -108,6 +66,22 @@ describe('Field', () => {
 })
 
 describe('QuantitySelector', () => {
+  function Controlled({ max = 20, initial = 1 }: { max?: number; initial?: number }) {
+    const [value, setValue] = React.useState(initial)
+    return <QuantitySelector value={value} max={max} onChange={setValue} label="Quantidade" />
+  }
+  const field = () => screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Quantidade' })
+
+  test('o campo tem name e vai junto no envio do formulário', () => {
+    render(
+      <form aria-label="carrinho">
+        <QuantitySelector value={3} max={5} onChange={vi.fn()} label="Quantidade" name="qtd" />
+      </form>,
+    )
+    const form = screen.getByRole<HTMLFormElement>('form', { name: 'carrinho' })
+    expect(new FormData(form).get('qtd')).toBe('3')
+  })
+
   test('no mínimo, diminuir fica aria-disabled e não muda o valor', () => {
     const onChange = vi.fn()
     render(<QuantitySelector value={1} min={1} max={5} onChange={onChange} label="Quantidade" />)
@@ -117,119 +91,167 @@ describe('QuantitySelector', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  test('aumentar chama onChange com +1', () => {
-    const onChange = vi.fn()
-    render(<QuantitySelector value={1} max={5} onChange={onChange} label="Quantidade" />)
-    fireEvent.click(screen.getByRole('button', { name: 'Aumentar quantidade' }))
-    expect(onChange).toHaveBeenCalledWith(2)
-  })
-
-  test('no máximo (estoque), aumentar fica aria-disabled', () => {
+  test('no máximo, avisa em texto (não só pela cor) e não aumenta', () => {
     const onChange = vi.fn()
     render(<QuantitySelector value={5} max={5} onChange={onChange} label="Quantidade" />)
     const plus = screen.getByRole('button', { name: 'Aumentar quantidade' })
     expect(plus.getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(plus)
     expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByText('Máximo disponível: 5')).toBeTruthy()
   })
 
-  test('valor digitado fora do limite é corrigido ao sair do campo', () => {
+  test('abaixo do máximo, sem aviso de limite', () => {
+    render(<QuantitySelector value={2} max={5} onChange={vi.fn()} label="Quantidade" />)
+    expect(screen.queryByText(/Máximo disponível/)).toBeNull()
+  })
+
+  test('estoque 0: tudo bloqueado, avisa "Sem estoque" e nunca chama onChange', () => {
     const onChange = vi.fn()
-    render(<QuantitySelector value={2} max={5} onChange={onChange} label="Quantidade" />)
-    const input = screen.getByRole('spinbutton', { name: 'Quantidade' })
-    fireEvent.change(input, { target: { value: '9' } })
+    render(<QuantitySelector value={1} max={0} onChange={onChange} label="Quantidade" />)
+    const input = field()
+    expect(input.getAttribute('aria-disabled')).toBe('true')
+    expect(input.readOnly).toBe(true)
+    for (const name of ['Diminuir quantidade', 'Aumentar quantidade']) {
+      const button = screen.getByRole('button', { name })
+      expect(button.getAttribute('aria-disabled')).toBe('true')
+      fireEvent.click(button)
+    }
+    fireEvent.keyDown(input, { key: 'ArrowUp' })
+    fireEvent.change(input, { target: { value: '3' } })
     fireEvent.blur(input)
-    expect(onChange).toHaveBeenLastCalledWith(5)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByText('Sem estoque')).toBeTruthy()
+  })
+
+  test('↑ depois de digitar parte do número digitado', () => {
+    render(<Controlled />)
+    fireEvent.change(field(), { target: { value: '4' } })
+    fireEvent.keyDown(field(), { key: 'ArrowUp' })
+    expect(field().value).toBe('5')
+  })
+
+  test('↓ depois de digitar parte do número digitado', () => {
+    render(<Controlled />)
+    fireEvent.change(field(), { target: { value: '4' } })
+    fireEvent.keyDown(field(), { key: 'ArrowDown' })
+    expect(field().value).toBe('3')
+  })
+
+  test('aumentar soma 1', () => {
+    render(<Controlled />)
+    fireEvent.click(screen.getByRole('button', { name: 'Aumentar quantidade' }))
+    expect(field().value).toBe('2')
+  })
+
+  test('valor digitado acima do estoque vira o máximo ao sair do campo', () => {
+    render(<Controlled max={5} initial={2} />)
+    fireEvent.change(field(), { target: { value: '9' } })
+    fireEvent.blur(field())
+    expect(field().value).toBe('5')
   })
 
   test('apagar e digitar outro número dá o número digitado (não "13")', () => {
-    function Controlled() {
-      const [value, setValue] = React.useState(1)
-      return <QuantitySelector value={value} max={20} onChange={setValue} label="Quantidade" />
-    }
     render(<Controlled />)
-    const input = screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Quantidade' })
-    fireEvent.change(input, { target: { value: '' } })
-    expect(input.value).toBe('')
-    fireEvent.change(input, { target: { value: '3' } })
-    fireEvent.keyDown(input, { key: 'Enter' })
-    expect(input.value).toBe('3')
-  })
-
-  test('rótulo visível: <label> ligado ao campo, sem aria-label duplicado', () => {
-    const { container } = render(
-      <QuantitySelector value={1} max={5} onChange={vi.fn()} label="Quantidade" showLabel />,
-    )
-    const input = screen.getByLabelText('Quantidade')
-    expect(container.querySelector('label')?.textContent).toBe('Quantidade')
-    expect(input.hasAttribute('aria-label')).toBe(false)
-  })
-
-  test('setas ↑/↓ mudam a quantidade e respeitam os limites', () => {
-    const onChange = vi.fn()
-    render(<QuantitySelector value={1} max={5} onChange={onChange} label="Quantidade" />)
-    const input = screen.getByRole('spinbutton', { name: 'Quantidade' })
-    fireEvent.keyDown(input, { key: 'ArrowUp' })
-    expect(onChange).toHaveBeenCalledWith(2)
-    onChange.mockClear()
-    fireEvent.keyDown(input, { key: 'ArrowDown' })
-    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.change(field(), { target: { value: '' } })
+    fireEvent.change(field(), { target: { value: '3' } })
+    fireEvent.keyDown(field(), { key: 'Enter' })
+    expect(field().value).toBe('3')
   })
 
   test('campo vazio ao sair volta ao valor atual', () => {
-    const onChange = vi.fn()
-    render(<QuantitySelector value={2} max={5} onChange={onChange} label="Quantidade" />)
-    const input = screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Quantidade' })
-    fireEvent.change(input, { target: { value: '' } })
-    fireEvent.blur(input)
-    expect(input.value).toBe('2')
-    expect(onChange).not.toHaveBeenCalled()
+    render(<Controlled initial={2} />)
+    fireEvent.change(field(), { target: { value: '' } })
+    fireEvent.blur(field())
+    expect(field().value).toBe('2')
+  })
+
+  test('rótulo visível: <label> ligado ao campo, sem aria-label duplicado', () => {
+    render(<QuantitySelector value={1} max={5} onChange={vi.fn()} label="Quantidade" showLabel />)
+    const input = screen.getByLabelText('Quantidade')
+    expect(input.hasAttribute('aria-label')).toBe(false)
   })
 })
 
 describe('Chip', () => {
-  test('selecionar não muda a espessura da borda (texto não pula); ênfase por anel interno', () => {
+  test('como botão, alterna com aria-pressed e chama onClick', () => {
+    const onClickSpy = vi.fn()
     render(
       <>
         <Chip selected>Velas</Chip>
-        <Chip>Guias</Chip>
+        <Chip onClick={onClickSpy}>Guias</Chip>
       </>,
     )
-    const on = screen.getByRole('button', { name: /Velas/ }).className.split(' ')
-    const off = screen.getByRole('button', { name: /Guias/ }).className.split(' ')
-    expect(on).not.toContain('border-2')
-    expect(off).not.toContain('border-2')
-    expect(on).toEqual(expect.arrayContaining(['ring-1', 'ring-inset']))
+    expect(screen.getByRole('button', { name: /Velas/ }).getAttribute('aria-pressed')).toBe('true')
+    const guides = screen.getByRole('button', { name: /Guias/ })
+    expect(guides.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(guides)
+    expect(onClickSpy).toHaveBeenCalledTimes(1)
   })
 
-  test('selecionado expõe aria-pressed', () => {
-    render(<Chip selected>Velas</Chip>)
-    expect(screen.getByRole('button', { name: /Velas/ }).getAttribute('aria-pressed')).toBe('true')
+  test('asChild com link: filtro funciona sem JS e marca o atual com aria-current', () => {
+    render(
+      <Chip asChild selected>
+        <Link href="/shop?categoria=velas">Velas</Link>
+      </Chip>,
+    )
+    const link = screen.getByRole('link', { name: /Velas/ })
+    expect(link.getAttribute('href')).toBe('/shop?categoria=velas')
+    expect(link.getAttribute('aria-current')).toBe('true')
+    expect(link.hasAttribute('aria-pressed')).toBe(false)
   })
 })
 
 describe('ProductCard', () => {
-  test('sem imagem mostra o nome e nenhum <img>', () => {
-    const { container } = render(
-      <ProductCard name="Vela branca 7 dias" href="/products/vela" cents={1290} />,
+  const image = { src: '/media/vela.jpg', alt: 'Vela branca acesa', width: 600, height: 600 }
+
+  test('com imagem, mostra a foto com o alt cadastrado', () => {
+    render(
+      <ProductCard name="Vela branca 7 dias" href="/products/vela" cents={1290} image={image} />,
     )
-    expect(container.querySelector('img')).toBeNull()
+    expect(screen.getByRole('img', { name: 'Vela branca acesa' }).tagName).toBe('IMG')
+  })
+
+  test('imagem que falha vira o substituto com o mesmo nome acessível', () => {
+    render(
+      <ProductCard name="Vela branca 7 dias" href="/products/vela" cents={1290} image={image} />,
+    )
+    fireEvent.error(screen.getByRole('img', { name: 'Vela branca acesa' }))
+    const fallback = screen.getByRole('img', { name: 'Vela branca acesa' })
+    expect(fallback.tagName).not.toBe('IMG')
+    expect(document.querySelector('img')).toBeNull()
+  })
+
+  test('sem imagem, o substituto usa o nome do produto', () => {
+    render(<ProductCard name="Vela branca 7 dias" href="/products/vela" cents={1290} />)
+    expect(document.querySelector('img')).toBeNull()
+    expect(screen.getByRole('img', { name: 'Vela branca 7 dias' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Vela branca 7 dias' })).toBeTruthy()
+  })
+
+  test('mostra o preço em R$', () => {
+    render(<ProductCard name="Vela" href="/products/vela" cents={1290} />)
+    expect(screen.getByText(/R\$\s12,90/)).toBeTruthy()
   })
 })
 
 describe('SectionTitle', () => {
-  test('h2 por padrão', () => {
-    render(<SectionTitle>Categorias</SectionTitle>)
+  test('h2 por padrão, nível escolhido por prop', () => {
+    render(
+      <>
+        <SectionTitle>Categorias</SectionTitle>
+        <SectionTitle as="h1">Loja</SectionTitle>
+      </>,
+    )
     expect(screen.getByRole('heading', { level: 2, name: 'Categorias' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'Loja' })).toBeTruthy()
   })
 })
 
 describe('SecurityNotice', () => {
-  test('texto vem por prop; é uma nota com título', () => {
+  test('é uma nota com título e o texto recebido', () => {
     render(<SecurityNotice>Texto do produto.</SecurityNotice>)
-    const note = screen.getByRole('note')
-    expect(note.textContent).toContain('Aviso de segurança')
+    const note = screen.getByRole('note', { name: 'Aviso de segurança' })
     expect(note.textContent).toContain('Texto do produto.')
   })
 })

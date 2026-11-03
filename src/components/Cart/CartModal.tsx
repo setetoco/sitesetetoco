@@ -1,6 +1,6 @@
 'use client'
 
-import { Price } from '@/components/Price'
+import { Price } from '@/components/store/Price'
 import {
   Sheet,
   SheetContent,
@@ -86,20 +86,24 @@ export function CartModal() {
                   if (isVariant) {
                     price = variant?.priceInBRL
 
-                    const imageVariant = product.gallery?.find((item: NonNullable<Product['gallery']>[number]) => {
-                      if (!item.variantOption) return false
-                      const variantOptionID =
-                        typeof item.variantOption === 'object'
-                          ? item.variantOption.id
-                          : item.variantOption
+                    const imageVariant = product.gallery?.find(
+                      (item: NonNullable<Product['gallery']>[number]) => {
+                        if (!item.variantOption) return false
+                        const variantOptionID =
+                          typeof item.variantOption === 'object'
+                            ? item.variantOption.id
+                            : item.variantOption
 
-                      const hasMatch = variant?.options?.some((option: Variant['options'][number]) => {
-                        if (typeof option === 'object') return option.id === variantOptionID
-                        else return option === variantOptionID
-                      })
+                        const hasMatch = variant?.options?.some(
+                          (option: Variant['options'][number]) => {
+                            if (typeof option === 'object') return option.id === variantOptionID
+                            else return option === variantOptionID
+                          },
+                        )
 
-                      return hasMatch
-                    })
+                        return hasMatch
+                      },
+                    )
 
                     if (imageVariant && typeof imageVariant.image === 'object') {
                       image = imageVariant.image
@@ -116,7 +120,7 @@ export function CartModal() {
                           className="z-30 flex flex-row space-x-4"
                           href={`/products/${(item.product as Product)?.slug}`}
                         >
-                          <div className="relative h-16 w-16 cursor-pointer overflow-hidden rounded-md border border-neutral-300 bg-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:bg-neutral-800">
+                          <div className="relative h-16 w-16 cursor-pointer overflow-hidden rounded-md border border-neutral-300 bg-neutral-300">
                             {image?.url && (
                               <Image
                                 alt={image?.alt || product?.title || ''}
@@ -131,7 +135,7 @@ export function CartModal() {
                           <div className="flex flex-1 flex-col text-base">
                             <span className="leading-tight">{product?.title}</span>
                             {isVariant && variant ? (
-                              <p className="text-sm text-neutral-500 dark:text-neutral-400 capitalize">
+                              <p className="text-sm text-neutral-500 capitalize">
                                 {variant.options
                                   ?.map((option: Variant['options'][number]) => {
                                     if (typeof option === 'object') return option.label
@@ -145,7 +149,8 @@ export function CartModal() {
                         <div className="flex h-16 flex-col justify-between">
                           {typeof price === 'number' && (
                             <Price
-                              amount={price}
+                              as="p"
+                              cents={price}
                               className="flex justify-end space-y-2 text-right text-sm"
                             />
                           )}
@@ -164,13 +169,14 @@ export function CartModal() {
               </ul>
 
               <div className="px-4">
-                <div className="py-4 text-sm text-neutral-500 dark:text-neutral-400">
+                <div className="py-4 text-sm text-neutral-500">
                   {typeof cart?.subtotal === 'number' && (
-                    <div className="mb-3 flex items-center justify-between border-b border-neutral-200 pb-1 pt-1 dark:border-neutral-700">
+                    <div className="mb-3 flex items-center justify-between border-b border-neutral-200 pb-1 pt-1">
                       <p>Total</p>
                       <Price
-                        amount={cart?.subtotal}
-                        className="text-right text-base text-black dark:text-white"
+                        as="p"
+                        cents={cart?.subtotal}
+                        className="text-right text-base text-black"
                       />
                     </div>
                   )}

@@ -168,7 +168,7 @@ test.describe('Frontend', () => {
     const updateButton = await page.getByRole('button', { name: 'Update Account' })
     await updateButton.click()
 
-    const successMessage = page.locator('text=Successfully updated account')
+    const successMessage = page.getByText('Conta atualizada.')
     await expect(successMessage).toBeVisible()
   })
 

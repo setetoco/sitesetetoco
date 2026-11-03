@@ -7,7 +7,7 @@ import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import clsx from 'clsx'
 import { useSearchParams } from 'next/navigation'
 import React, { useCallback, useMemo } from 'react'
-import { toast } from 'sonner'
+import { toast } from '@/components/ui/sonner'
 type Props = {
   product: Product
 }
@@ -45,7 +45,7 @@ export function AddToCart({ product }: Props) {
         product: product.id,
         variant: selectedVariant?.id ?? undefined,
       }).then(() => {
-        toast.success('Item added to cart.')
+        toast.success('Item adicionado ao carrinho.')
       })
     },
     [addItem, product, selectedVariant],

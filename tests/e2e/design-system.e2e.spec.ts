@@ -7,20 +7,30 @@ const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 test.describe('/design-system', () => {
   test('axe sem violações (WCAG 2.2 AA)', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 })
-    await page.goto(url)
+    // Espera a hidratação: o screenshot do Playwright grava caret-color inline nos campos
+    // e, se o React ainda estiver hidratando, acusa uma diferença que não é do app.
+    await page.goto(url, { waitUntil: 'networkidle' })
     await expect(page.getByRole('heading', { level: 1, name: 'Design system' })).toBeVisible()
 
     // Só o conteúdo da página: header e rodapé ainda são do template e serão
     // refeitos na etapa 6 (violações registradas em docs/design-audit.md).
-    const results = await new AxeBuilder({ page }).include('#conteudo').withTags(WCAG_TAGS).analyze()
-    expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)).toEqual([])
+    const results = await new AxeBuilder({ page })
+      .include('#conteudo')
+      .withTags(WCAG_TAGS)
+      .analyze()
+    expect(
+      results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`),
+    ).toEqual([])
 
-    await page.screenshot({ path: testInfo.outputPath('design-system-desktop.png'), fullPage: true })
+    await page.screenshot({
+      path: testInfo.outputPath('design-system-desktop.png'),
+      fullPage: true,
+    })
   })
 
   test('reflow em 320 px sem rolagem lateral', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 320, height: 800 })
-    await page.goto(url)
+    await page.goto(url, { waitUntil: 'networkidle' }) // ver o teste do axe: screenshot só após hidratar
     await expect(page.getByRole('heading', { level: 1, name: 'Design system' })).toBeVisible()
 
     const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth)
@@ -36,5 +46,141 @@ test.describe('/design-system', () => {
     await expect(skip).toBeFocused()
     await page.keyboard.press('Enter')
     await expect(page.locator('main#conteudo')).toBeFocused()
+  })
+})
+
+test.describe('/design-system: comportamento visual', () => {
+  test('todo controle focado mostra o anel do token foco (2px, ≥ 3:1)', async ({ page }) => {
+    await page.goto(url)
+    const FOCUS = 'rgb(138, 99, 24)'
+    const FOCUS_INVERSE = 'rgb(217, 166, 68)'
+    const seen: string[] = []
+    for (let i = 0; i < 60; i++) {
+      await page.keyboard.press('Tab')
+      const info = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null
+        if (!el || el === document.body) return null
+        const s = getComputedStyle(el)
+        return {
+          id: `${el.getAttribute('role') ?? el.tagName} ${el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 30)}`,
+          inside: !!el.closest('#conteudo'),
+          dark: !!el.closest('.superficie-escura'),
+          style: s.outlineStyle,
+          width: Number.parseFloat(s.outlineWidth),
+          color: s.outlineColor,
+        }
+      })
+      if (!info || !info.inside) continue
+      seen.push(info.id)
+      expect.soft(info.style, info.id).toBe('solid')
+      expect.soft(info.width, info.id).toBeGreaterThanOrEqual(2)
+      expect.soft(info.color, info.id).toBe(info.dark ? FOCUS_INVERSE : FOCUS)
+    }
+    // Cobre os controles base do shadcn e os da loja.
+    for (const name of [
+      'BUTTON Adicionar ao carrinho',
+      'INPUT',
+      'checkbox',
+      'combobox',
+      'TEXTAREA',
+    ]) {
+      expect(
+        seen.some((v) => v.startsWith(name)),
+        name,
+      ).toBe(true)
+    }
+  })
+
+  test('toast de erro focado mostra o anel do token foco', async ({ page }) => {
+    await page.goto(url, { waitUntil: 'networkidle' })
+    await page.getByRole('button', { name: 'Mostrar aviso de erro' }).click()
+    const toast = page.locator('[data-sonner-toast]').filter({ has: page.getByRole('alert') })
+    await expect(toast).toBeVisible()
+    await page.keyboard.press('Tab') // modo teclado: :focus-visible
+    await toast.focus()
+    const ring = await toast.evaluate((el) => {
+      const s = getComputedStyle(el)
+      return { style: s.outlineStyle, width: parseFloat(s.outlineWidth), color: s.outlineColor }
+    })
+    expect(ring).toEqual({ style: 'solid', width: 2, color: 'rgb(138, 99, 24)' })
+  })
+
+  test('campo com erro tem a mesma altura do campo normal', async ({ page }) => {
+    await page.goto(url)
+    const normal = await page.locator('#ds-email').boundingBox()
+    const error = await page.locator('#ds-cep').boundingBox()
+    expect(error?.height).toBe(normal?.height)
+  })
+
+  test('chip selecionado não muda de tamanho', async ({ page }) => {
+    await page.goto(url)
+    const candles = page.getByRole('button', { name: 'Velas' })
+    const guides = page.getByRole('button', { name: 'Guias' })
+    const before = await guides.boundingBox()
+    await guides.click()
+    await expect(guides).toHaveAttribute('aria-pressed', 'true')
+    const after = await guides.boundingBox()
+    expect(after?.height).toBe(before?.height)
+    await expect(candles).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  test('dark: muda a cor só dentro do bloco escuro, mesmo com o sistema em modo escuro', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.goto(url)
+    const color = (panel: string) =>
+      page
+        .getByTestId(panel)
+        .getByRole('link', { name: 'Ver a loja' })
+        .evaluate((el) => getComputedStyle(el).color)
+    expect(await color('light-panel')).toBe('rgb(74, 53, 39)') // acao-primaria
+    expect(await color('dark-panel')).toBe('rgb(233, 200, 124)') // destaque-texto-inverso
+  })
+
+  test('sem o selo de escassez "Poucas unidades"', async ({ page }) => {
+    await page.goto(url)
+    await expect(page.getByText('Poucas unidades')).toHaveCount(0)
+  })
+
+  test('movimento reduzido desliga todas as animações e transições', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto(url)
+    // Uma amostra de cada fonte de animação: tw-animate, pulse, spin, sonner e a transição dos tokens.
+    const durations = await page.evaluate(() => {
+      const samples = [
+        'animate-in fade-in-0',
+        'animate-pulse',
+        'animate-spin',
+        'transicao-suave',
+      ].map((className): HTMLElement => {
+        const el = document.createElement('div')
+        el.className = className
+        document.body.append(el)
+        return el
+      })
+      const toast = document.createElement('li')
+      toast.setAttribute('data-sonner-toast', '')
+      document.body.append(toast)
+      samples.push(toast)
+      const seconds = (v: string) =>
+        Math.max(
+          ...v
+            .split(',')
+            .map((p) => (p.trim().endsWith('ms') ? parseFloat(p) / 1000 : parseFloat(p))),
+        )
+      return samples.map((el) => {
+        const s = getComputedStyle(el)
+        return {
+          className: el.className || 'sonner',
+          animation: seconds(s.animationDuration),
+          transition: seconds(s.transitionDuration),
+        }
+      })
+    })
+    for (const d of durations) {
+      expect.soft(d.animation, `${d.className} animação`).toBeLessThanOrEqual(0.001)
+      expect.soft(d.transition, `${d.className} transição`).toBeLessThanOrEqual(0.001)
+    }
   })
 })

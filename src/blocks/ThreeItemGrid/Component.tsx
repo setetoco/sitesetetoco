@@ -7,7 +7,7 @@ import type { DefaultDocumentIDType } from 'payload'
 
 type Props = { item: Product; priority?: boolean; size: 'full' | 'half' }
 
-export const ThreeItemGridItem: React.FC<Props> = ({ item, size }) => {
+const ThreeItemGridItem: React.FC<Props> = ({ item, size }) => {
   let price = item.priceInBRL
 
   if (item.enableVariants && item.variants?.docs?.length) {

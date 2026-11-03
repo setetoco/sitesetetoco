@@ -1,0 +1,129 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import Link from 'next/link'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+
+import { Button } from '@/components/ui/button'
+
+afterEach(cleanup)
+
+function inForm(button: React.ReactNode) {
+  const onSubmit = vi.fn((e: React.FormEvent) => e.preventDefault())
+  render(<form onSubmit={onSubmit}>{button}</form>)
+  return onSubmit
+}
+
+describe('Button: bloqueio por aria-disabled', () => {
+  test('aria-disabled bloqueia o onClick', () => {
+    const onClickSpy = vi.fn()
+    render(
+      <Button aria-disabled onClick={onClickSpy}>
+        Comprar
+      </Button>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Comprar' }))
+    expect(onClickSpy).not.toHaveBeenCalled()
+  })
+
+  test('aria-disabled bloqueia o envio do formulário', () => {
+    const onSubmit = inForm(
+      <Button type="submit" aria-disabled>
+        Pagar
+      </Button>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Pagar' }))
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  test('pending: duplo clique em "Pagar" não envia', () => {
+    const onSubmit = inForm(
+      <Button type="submit" pending>
+        Pagar
+      </Button>,
+    )
+    const button = screen.getByRole('button', { name: 'Pagar' })
+    fireEvent.click(button)
+    fireEvent.click(button)
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  test('habilitado, o submit envia uma vez por clique', () => {
+    const onSubmit = inForm(<Button type="submit">Pagar</Button>)
+    fireEvent.click(screen.getByRole('button', { name: 'Pagar' }))
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+  })
+
+  test('disabled vira aria-disabled: continua focável e não recebe o atributo disabled', () => {
+    const onClickSpy = vi.fn()
+    render(
+      <Button disabled onClick={onClickSpy}>
+        Salvar
+      </Button>,
+    )
+    const button = screen.getByRole('button', { name: 'Salvar' })
+    expect(button.hasAttribute('disabled')).toBe(false)
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    button.focus()
+    expect(document.activeElement).toBe(button)
+    fireEvent.click(button)
+    expect(onClickSpy).not.toHaveBeenCalled()
+  })
+
+  test('props não desfazem o bloqueio (pending + aria-disabled={false})', () => {
+    const onClickSpy = vi.fn()
+    render(
+      <Button pending aria-disabled={false} onClick={onClickSpy}>
+        Enviar
+      </Button>,
+    )
+    const button = screen.getByRole('button', { name: 'Enviar' })
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(button)
+    expect(onClickSpy).not.toHaveBeenCalled()
+  })
+
+  test('sem type, não envia o formulário por engano', () => {
+    const onSubmit = inForm(<Button>Ver detalhes</Button>)
+    fireEvent.click(screen.getByRole('button', { name: 'Ver detalhes' }))
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+})
+
+describe('Button: carregando e asChild', () => {
+  test('pending mostra indicador e anuncia ocupado', () => {
+    render(<Button pending>Enviar</Button>)
+    const button = screen.getByRole('button', { name: 'Enviar' })
+    expect(button.getAttribute('aria-busy')).toBe('true')
+    expect(button.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+  })
+
+  test('asChild bloqueado impede a navegação do link', () => {
+    render(
+      <Button asChild aria-disabled>
+        <Link href="/checkout">Finalizar</Link>
+      </Button>,
+    )
+    const link = screen.getByRole('link', { name: 'Finalizar' })
+    expect(link.getAttribute('aria-disabled')).toBe('true')
+    expect(fireEvent.click(link)).toBe(false) // false = preventDefault
+  })
+
+  test('asChild habilitado navega e recebe as classes do botão', () => {
+    render(
+      <Button asChild variant="primary" size="md">
+        <a href="#loja">Ver loja</a>
+      </Button>,
+    )
+    const link = screen.getByRole('link', { name: 'Ver loja' })
+    expect(fireEvent.click(link)).toBe(true)
+    expect(link.className).toContain('bg-acao-primaria')
+  })
+
+  test('altura de linha do token sobrevive ao tamanho do texto', () => {
+    render(
+      <Button variant="primary" size="md">
+        Comprar
+      </Button>,
+    )
+    expect(screen.getByRole('button').className.split(' ')).toContain('leading-compacta')
+  })
+})

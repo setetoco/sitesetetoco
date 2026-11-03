@@ -40,7 +40,7 @@ export function ProductCard({ name, href, cents, image, badge, className }: Prop
             {name}
           </Link>
         </h3>
-        <Price cents={cents} className="mt-auto text-base" />
+        <Price cents={cents} className="mt-auto text-base font-semiforte text-texto-primario" />
       </div>
     </article>
   )

@@ -2,7 +2,7 @@
 
 import { Media } from '@/components/Media'
 import { Message } from '@/components/Message'
-import { Price } from '@/components/Price'
+import { Price } from '@/components/store/Price'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -22,7 +22,7 @@ import { Address, Product, Variant } from '@/payload-types'
 import { Checkbox } from '@/components/ui/checkbox'
 import { AddressItem } from '@/components/addresses/AddressItem'
 import { FormItem } from '@/components/forms/FormItem'
-import { toast } from 'sonner'
+import { toast } from '@/components/ui/sonner'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 
 const apiKey = `${process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY}`
@@ -109,7 +109,7 @@ export const CheckoutPage: React.FC = () => {
   if (cartIsEmpty && isProcessingPayment) {
     return (
       <div className="py-12 w-full items-center justify-center">
-        <div className="prose dark:prose-invert text-center max-w-none self-center mb-8">
+        <div className="prose text-center max-w-none self-center mb-8">
           <p>Processing your payment...</p>
         </div>
         <LoadingSpinner />
@@ -119,7 +119,7 @@ export const CheckoutPage: React.FC = () => {
 
   if (cartIsEmpty) {
     return (
-      <div className="prose dark:prose-invert py-12 w-full items-center">
+      <div className="prose py-12 w-full items-center">
         <p>Your cart is empty.</p>
         <Link href="/search">Continue shopping?</Link>
       </div>
@@ -131,8 +131,8 @@ export const CheckoutPage: React.FC = () => {
       <div className="basis-full lg:basis-2/3 flex flex-col gap-8 justify-stretch">
         <h2 className="font-medium text-3xl">Contact</h2>
         {!user && (
-          <div className=" bg-accent dark:bg-black rounded-lg p-4 w-full flex items-center">
-            <div className="prose dark:prose-invert">
+          <div className=" bg-accent rounded-lg p-4 w-full flex items-center">
+            <div className="prose">
               <Button asChild className="no-underline text-inherit" variant="outline">
                 <Link href="/login">Log in</Link>
               </Button>
@@ -144,7 +144,7 @@ export const CheckoutPage: React.FC = () => {
           </div>
         )}
         {user ? (
-          <div className="bg-accent dark:bg-card rounded-lg p-4 ">
+          <div className="bg-accent rounded-lg p-4 ">
             <div>
               <p>{user.email}</p>{' '}
               <p>
@@ -156,7 +156,7 @@ export const CheckoutPage: React.FC = () => {
             </div>
           </div>
         ) : (
-          <div className="bg-accent dark:bg-black rounded-lg p-4 ">
+          <div className="bg-accent rounded-lg p-4 ">
             <div>
               <p className="mb-4">Enter your email to checkout as a guest.</p>
 
@@ -372,20 +372,24 @@ export const CheckoutPage: React.FC = () => {
               if (isVariant) {
                 price = variant?.priceInBRL
 
-                const imageVariant = product.gallery?.find((item: NonNullable<Product['gallery']>[number]) => {
-                  if (!item.variantOption) return false
-                  const variantOptionID =
-                    typeof item.variantOption === 'object'
-                      ? item.variantOption.id
-                      : item.variantOption
+                const imageVariant = product.gallery?.find(
+                  (item: NonNullable<Product['gallery']>[number]) => {
+                    if (!item.variantOption) return false
+                    const variantOptionID =
+                      typeof item.variantOption === 'object'
+                        ? item.variantOption.id
+                        : item.variantOption
 
-                  const hasMatch = variant?.options?.some((option: Variant['options'][number]) => {
-                    if (typeof option === 'object') return option.id === variantOptionID
-                    else return option === variantOptionID
-                  })
+                    const hasMatch = variant?.options?.some(
+                      (option: Variant['options'][number]) => {
+                        if (typeof option === 'object') return option.id === variantOptionID
+                        else return option === variantOptionID
+                      },
+                    )
 
-                  return hasMatch
-                })
+                    return hasMatch
+                  },
+                )
 
                 if (imageVariant && typeof imageVariant.image !== 'string') {
                   image = imageVariant.image
@@ -420,7 +424,7 @@ export const CheckoutPage: React.FC = () => {
                       </div>
                     </div>
 
-                    {typeof price === 'number' && <Price amount={price} />}
+                    {typeof price === 'number' && <Price as="p" cents={price} />}
                   </div>
                 </div>
               )
@@ -430,7 +434,7 @@ export const CheckoutPage: React.FC = () => {
           <hr />
           <div className="flex justify-between items-center gap-2">
             <span className="uppercase">Total</span>{' '}
-            <Price className="text-3xl font-medium" amount={cart.subtotal || 0} />
+            <Price as="p" className="text-3xl font-medium" cents={cart.subtotal || 0} />
           </div>
         </div>
       )}

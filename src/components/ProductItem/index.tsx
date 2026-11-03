@@ -1,6 +1,6 @@
 import { Media } from '@/components/Media'
 import { OrderStatus } from '@/components/OrderStatus'
-import { Price } from '@/components/Price'
+import { Price } from '@/components/store/Price'
 import { Button } from '@/components/ui/button'
 import { Media as MediaType, Order, Product, Variant } from '@/payload-types'
 import { formatDateTime } from '@/utilities/formatDateTime'
@@ -92,9 +92,9 @@ export const ProductItem: React.FC<Props> = ({
           <div className="text-right">
             <p className="font-medium text-lg">Subtotal</p>
             <Price
+              as="p"
               className="font-mono text-primary/50 text-sm"
-              amount={itemPrice * quantity}
-              currencyCode={currencyCode}
+              cents={itemPrice * quantity}
             />
           </div>
         )}

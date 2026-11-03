@@ -8,11 +8,13 @@ import { cn } from '@/utilities/cn'
 type Props = {
   value: number
   min?: number
-  /** Estoque disponível. */
+  /** Estoque disponível. Abaixo do mínimo (ex.: 0) = sem estoque, tudo bloqueado. */
   max: number
   onChange: (value: number) => void
   /** Nome do campo (ex.: "Quantidade"). */
   label: string
+  /** Nome no envio do formulário (funciona sem JS). */
+  name?: string
   /** Mostra o rótulo acima (`<label>`); sem ele, o nome vai em aria-label. */
   showLabel?: boolean
   className?: string
@@ -22,9 +24,10 @@ const stepButton =
   'inline-flex size-11 items-center justify-center rounded-controle text-texto-primario transicao-suave hover:bg-superficie-elevada aria-disabled:cursor-not-allowed aria-disabled:text-texto-desabilitado aria-disabled:hover:bg-transparent'
 
 /**
- * `− [n] +` com limites (mínimo e estoque). Limite usa aria-disabled: o foco fica no botão.
- * O texto digitado fica num rascunho e só vira quantidade no blur ou no Enter
- * (apagar "1" e digitar "3" dá 3, não 13). Setas ↑/↓ mudam um passo.
+ * `− [n] +` com limites (mínimo e estoque). Limite usa aria-disabled (o foco fica
+ * no botão) e é dito em texto, não só pela cor. O texto digitado fica num
+ * rascunho e vira quantidade no blur, no Enter ou nas setas ↑/↓ (que partem do
+ * número digitado).
  */
 export function QuantitySelector({
   value,
@@ -32,23 +35,34 @@ export function QuantitySelector({
   max,
   onChange,
   label,
+  name,
   showLabel = false,
   className,
 }: Props) {
   const inputId = useId()
-  const clamp = (n: number) => Math.min(max, Math.max(min, n))
-  const atMin = value <= min
-  const atMax = value >= max
+  const statusId = useId()
   const [draft, setDraft] = useState<string | null>(null)
-  const step = (delta: number, blocked: boolean) => () => {
-    if (!blocked) onChange(clamp(value + delta))
+  const soldOut = max < min
+  const clamp = (n: number) => Math.min(max, Math.max(min, n))
+  const atMin = soldOut || value <= min
+  const atMax = soldOut || value >= max
+  const status = soldOut ? 'Sem estoque' : value >= max ? `Máximo disponível: ${max}` : null
+
+  /** Número digitado (se válido) ou o valor atual. */
+  const current = () => {
+    const typed = draft === null ? Number.NaN : Number.parseInt(draft, 10)
+    return Number.isNaN(typed) ? value : typed
+  }
+  const apply = (n: number) => {
+    setDraft(null)
+    if (soldOut) return
+    const next = clamp(n)
+    if (next !== value) onChange(next)
   }
   const commit = () => {
-    if (draft === null) return
-    const n = Number.parseInt(draft, 10)
-    setDraft(null)
-    if (!Number.isNaN(n) && clamp(n) !== value) onChange(clamp(n))
+    if (draft !== null) apply(current())
   }
+
   const control = (
     <div
       className={cn(
@@ -61,18 +75,22 @@ export function QuantitySelector({
         className={stepButton}
         aria-label="Diminuir quantidade"
         aria-disabled={atMin || undefined}
-        onClick={step(-1, atMin)}
+        onClick={() => !atMin && apply(value - 1)}
       >
         <Minus aria-hidden className="size-4" />
       </button>
       <input
         id={inputId}
+        name={name}
         type="number"
         inputMode="numeric"
         aria-label={showLabel ? undefined : label}
+        aria-describedby={status ? statusId : undefined}
+        aria-disabled={soldOut || undefined}
+        readOnly={soldOut}
         min={min}
-        max={max}
-        value={draft ?? value}
+        max={soldOut ? undefined : max}
+        value={soldOut ? 0 : (draft ?? value)}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={commit}
         onKeyDown={(event) => {
@@ -80,11 +98,9 @@ export function QuantitySelector({
             event.preventDefault()
             commit()
           } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-            // Passo controlado aqui (não pelo navegador): respeita estoque e avisa já.
+            // Passo controlado aqui (não pelo navegador): respeita estoque e o que foi digitado.
             event.preventDefault()
-            setDraft(null)
-            if (event.key === 'ArrowUp') step(1, atMax)()
-            else step(-1, atMin)()
+            apply(current() + (event.key === 'ArrowUp' ? 1 : -1))
           }
         }}
         className="sem-spinner-numerico tnum w-12 bg-transparent text-center text-base font-semiforte text-texto-primario"
@@ -94,19 +110,26 @@ export function QuantitySelector({
         className={stepButton}
         aria-label="Aumentar quantidade"
         aria-disabled={atMax || undefined}
-        onClick={step(1, atMax)}
+        onClick={() => !atMax && apply(value + 1)}
       >
         <Plus aria-hidden className="size-4" />
       </button>
     </div>
   )
-  if (!showLabel) return control
+  const statusText = (
+    <p id={statusId} aria-live="polite" className="min-h-5 text-sm text-texto-secundario">
+      {status}
+    </p>
+  )
   return (
-    <div className={cn('flex flex-col gap-1.5', className)}>
-      <label htmlFor={inputId} className="text-sm font-semiforte text-texto-primario">
-        {label}
-      </label>
+    <div className={cn('flex flex-col gap-1.5', showLabel && className)}>
+      {showLabel ? (
+        <label htmlFor={inputId} className="text-sm font-semiforte text-texto-primario">
+          {label}
+        </label>
+      ) : null}
       {control}
+      {statusText}
     </div>
   )
 }

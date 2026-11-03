@@ -2,31 +2,13 @@
 @import 'tw-animate-css';
 @import './tokens.css';
 
-@config '../../../tailwind.config.mjs';
+@plugin '@tailwindcss/typography';
 
-/* Sem modo escuro no site. `dark:` só vale dentro de um bloco com
-   data-theme="dark" (hero do template) — nunca pelo sistema operacional. */
-@custom-variant dark (&:is([data-theme='dark'] *));
-@custom-variant sm (@media (width >= theme(--breakpoint-sm)));
-@custom-variant md (@media (width >= theme(--breakpoint-md)));
-@custom-variant lg (@media (width >= theme(--breakpoint-lg)));
-@custom-variant xl (@media (width >= theme(--breakpoint-xl)));
-@custom-variant 2xl (@media (width >= theme(--breakpoint-2xl)));
+/* Tema único: o modo escuro do sistema nunca muda a loja. `dark:` só vale
+   dentro de um bloco escuro (`.superficie-escura`). */
+@custom-variant dark (&:where(.superficie-escura, .superficie-escura *));
 
-@layer base {
-  h1,
-  h2,
-  h3,
-  h4,
-  h5,
-  h6 {
-    font-weight: unset;
-    font-size: unset;
-  }
-}
-
-@plugin "@tailwindcss/typography";
-
+/* Classes montadas em tempo de execução pelos blocos do template. */
 @source inline("lg:col-span-4");
 @source inline("lg:col-span-6");
 @source inline("lg:col-span-8");
@@ -48,47 +30,47 @@
   --breakpoint-2xl: 86rem;
 }
 
-@layer utilities {
-  .container {
-    width: 100%;
-    margin-inline: auto;
-    padding-inline: 1rem;
-  }
-
-  @variant sm {
-    .container {
-      max-width: var(--breakpoint-sm);
-    }
-  }
-
-  @variant md {
-    .container {
-      max-width: var(--breakpoint-md);
-      padding-inline: 2rem;
-    }
-  }
-
-  @variant lg {
-    .container {
-      max-width: var(--breakpoint-lg);
-    }
-  }
-
-  @variant xl {
-    .container {
-      max-width: var(--breakpoint-xl);
-    }
-  }
-
-  @variant 2xl {
-    .container {
-      max-width: var(--breakpoint-2xl);
-    }
+@layer base {
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-weight: unset;
+    font-size: unset;
   }
 }
 
-/* Ponte shadcn → tokens (tokens.css). Tema único: sem modo escuro.
-   Nenhuma cor aqui; só referência a token. */
+/* Largura das páginas: fluida até `container-loja` (1240px), centralizada. */
+@utility container {
+  width: 100%;
+  max-width: var(--container-loja);
+  margin-inline: auto;
+  padding-inline: 1rem;
+
+  @variant md {
+    padding-inline: 2rem;
+  }
+}
+
+/* Conteúdo do CMS (prose): cores dos tokens. */
+@utility prose {
+  --tw-prose-body: var(--color-texto-primario);
+  --tw-prose-headings: var(--color-texto-primario);
+
+  & :where(h1):not(:where([class~='not-prose'] *)) {
+    font-size: 4rem;
+    font-weight: normal;
+    margin-bottom: 0.25em;
+  }
+
+  & :where(a):not(:where([class~='not-prose'] *)) {
+    color: inherit;
+  }
+}
+
+/* Ponte shadcn → tokens (tokens.css). Nenhuma cor aqui; só referência a token. */
 :root {
   --background: var(--color-superficie-base);
   --foreground: var(--color-texto-primario);
@@ -105,7 +87,7 @@
   --accent: var(--color-superficie-elevada);
   --accent-foreground: var(--color-texto-primario);
   --destructive: var(--color-feedback-erro-texto);
-  --destructive-foreground: var(--color-feedback-erro-texto);
+  --destructive-foreground: var(--color-texto-inverso);
   --border: var(--color-borda-padrao);
   --input: var(--color-borda-enfase);
   --ring: var(--color-foco);
@@ -116,6 +98,9 @@
 }
 
 @theme inline {
+  /* Famílias do template: sans = texto (Inter), mono = código. */
+  --font-sans: var(--font-texto);
+  --font-mono: var(--font-codigo);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -146,7 +131,7 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
   }
   body {
     @apply bg-background text-foreground min-h-[100vh] flex flex-col;

@@ -1,8 +1,7 @@
-# Fontes self-host — proveniência e medição (20.8 · política 16.18/19.11)
+# Fontes self-host: origem e peso
 
-Decisão de mecânica (Lote C da #20): **`next/font/local` com artefatos OFICIAIS versionados
-no repo** — determinístico (mesmo byte em todo build/CI, sem rede) contra `next/font/google`
-(download no build + versão flutuante do catálogo). Peso MEDIDO antes da pinagem (regra 19.11).
+`next/font/local` com os arquivos oficiais versionados no repo: o mesmo byte em todo build,
+sem rede e sem CDN de fonte em runtime (LGPD).
 
 | Família        | Versão | Arquivo                   | Peso medido               | Eixos                         | Origem (URL pinada por tag)                                                                    | Licença                           | SHA-256                                                            |
 | -------------- | ------ | ------------------------- | ------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------ |
@@ -11,13 +10,10 @@ no repo** — determinístico (mesmo byte em todo build/CI, sem rede) contra `ne
 
 **Total: 436.512 B = 426,3 KiB** (2 arquivos variable — 1 por família, todos os pesos).
 
-Decisões declaradas:
+Decisões:
 
-- **Itálicos NÃO versionados** (YAGNI — nenhum uso especificado na #19; entram por decisão
-  quando um consumidor real aparecer).
-- **Charset dos artefatos oficiais é maior que latin/latin-ext** (Inter inclui grego/cirílico;
-  Lora inclui cirílico). Subset fino exigiria ferramenta nova (fonttools/pyftsubset) →
-  **reportado ao gate de 5 passos (⏸ dono)** como otimização opcional (~-40–60% estimado);
-  o peso medido acima é o número honesto contra o budget 19.18 (valor numérico `[H]` → #31).
-- `font-display: swap` + `adjustFontFallback` (fallback métrico anti-CLS — 16.18) no
-  `src/app/layout.tsx`; zero CDN de fonte em runtime (LGPD 12.10).
+- **Itálicos não versionados**: nenhum uso hoje; entram quando um consumidor real aparecer.
+- **Charset maior que latin/latin-ext** (Inter traz grego/cirílico; Lora, cirílico). Um subset
+  exigiria ferramenta nova (pyftsubset); fica como otimização opcional (~40–60% menor, estimado).
+- `display: swap` + fallback métrico (`adjustFontFallback`) contra salto de layout, em
+  `src/app/(app)/fonts.ts`.

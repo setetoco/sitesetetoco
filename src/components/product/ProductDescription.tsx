@@ -3,7 +3,7 @@ import type { Product, Variant } from '@/payload-types'
 
 import { RichText } from '@/components/RichText'
 import { AddToCart } from '@/components/Cart/AddToCart'
-import { Price } from '@/components/Price'
+import { Price } from '@/components/store/Price'
 import React, { Suspense } from 'react'
 
 import { VariantSelector } from './VariantSelector'
@@ -57,9 +57,9 @@ export function ProductDescription({ product }: { product: Product }) {
         <h1 className="text-2xl font-medium">{product.title}</h1>
         <div className="uppercase font-mono">
           {hasVariants ? (
-            <Price highestAmount={highestAmount} lowestAmount={lowestAmount} />
+            <Price as="p" maxCents={highestAmount} minCents={lowestAmount} />
           ) : (
-            <Price amount={amount} />
+            <Price as="p" cents={amount} />
           )}
         </div>
       </div>

@@ -10,6 +10,23 @@ const eslintConfig = defineConfig([
       '@typescript-eslint/ban-ts-comment': 'warn',
       '@typescript-eslint/no-empty-object-type': 'warn',
       '@typescript-eslint/no-explicit-any': 'warn',
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'sonner',
+              message: "Use o toast da loja: import { toast } from '@/components/ui/sonner'.",
+            },
+          ],
+          patterns: [
+            {
+              group: ['sonner/*'],
+              message: "Use o toast da loja: import { toast } from '@/components/ui/sonner'.",
+            },
+          ],
+        },
+      ],
       '@typescript-eslint/no-unused-vars': [
         'warn',
         {
@@ -23,6 +40,10 @@ const eslintConfig = defineConfig([
         },
       ],
     },
+  },
+  {
+    files: ['src/components/ui/sonner.tsx'],
+    rules: { 'no-restricted-imports': 'off' },
   },
   {
     ignores: [

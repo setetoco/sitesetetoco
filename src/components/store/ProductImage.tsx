@@ -8,12 +8,19 @@ export type ProductImageData = { src: string; alt: string; width: number; height
 
 type Props = { image?: ProductImageData; name: string; priority?: boolean }
 
-/** Imagem 1:1. Ausente ou com falha: superfície elevada + ícone neutro + nome (nunca ícone quebrado). */
+/**
+ * Imagem 1:1. Ausente ou com falha: superfície elevada + ícone neutro + nome
+ * (nunca ícone quebrado), com o mesmo nome acessível que a foto teria.
+ */
 export function ProductImage({ image, name, priority = false }: Props) {
   const [failed, setFailed] = useState(false)
   if (!image || failed) {
     return (
-      <div className="flex aspect-square w-full flex-col items-center justify-center gap-2 bg-superficie-elevada p-4 text-center text-texto-secundario">
+      <div
+        role="img"
+        aria-label={image?.alt || name}
+        className="flex aspect-square w-full flex-col items-center justify-center gap-2 bg-superficie-elevada p-4 text-center text-texto-secundario"
+      >
         <Package aria-hidden className="size-8" />
         <span aria-hidden className="text-sm">
           {name}

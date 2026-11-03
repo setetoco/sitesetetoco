@@ -4,7 +4,7 @@ import Link from 'next/link'
 import React from 'react'
 import clsx from 'clsx'
 import { Media } from '@/components/Media'
-import { Price } from '@/components/Price'
+import { Price } from '@/components/store/Price'
 
 type Props = {
   product: Partial<Product>
@@ -53,7 +53,7 @@ export const ProductGridItem: React.FC<Props> = ({ product }) => {
 
         {typeof price === 'number' && (
           <div className="">
-            <Price amount={price} />
+            <Price as="p" cents={price} />
           </div>
         )}
       </div>

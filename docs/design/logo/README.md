@@ -31,7 +31,7 @@ mote do símbolo em 2026-07-17 (nota material em `docs/categorias/06-marca-ident
 Regras de uso (todas as variações):
 
 - **Cor via token, nunca hardcoded:** os SVGs usam `currentColor` — o consumidor aplica
-  `color: var(--color-acao-primaria)` (terracota sobre creme) ou `--color-texto-primario`
+  `color: var(--color-acao-primaria)` (marrom sobre creme) ou `--color-texto-primario`
   /`--color-texto-inverso` (versões monocromáticas). Padrão standalone = mono.
 - **Sem raster embutido**; traço proporcional ao viewBox (V1-V3: 2/24; heptagrama: 1.5/32 —
   escala uniforme em 16/24/48/96 px).

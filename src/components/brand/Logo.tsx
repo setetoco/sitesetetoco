@@ -30,7 +30,7 @@ export function Logo({ className, tone = 'default' }: Props) {
         </span>
         <span
           className={cn(
-            'text-xs tracking-wide',
+            'text-xs tracking-assinatura',
             inverse ? 'text-destaque-texto-inverso' : 'text-texto-secundario',
           )}
         >

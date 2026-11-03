@@ -1,7 +1,7 @@
 import type { Order } from '@/payload-types'
 import type { Metadata } from 'next'
 
-import { Price } from '@/components/Price'
+import { Price } from '@/components/store/Price'
 import { Button } from '@/components/ui/button'
 import { formatDateTime } from '@/utilities/formatDateTime'
 import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
@@ -146,7 +146,7 @@ export default async function Order({ params, searchParams }: PageProps) {
 
           <div className="">
             <p className="font-mono uppercase text-primary/50 mb-1 text-sm">Total</p>
-            {order.amount && <Price className="text-lg" amount={order.amount} />}
+            {order.amount && <Price as="p" className="text-lg" cents={order.amount} />}
           </div>
 
           {order.status && (

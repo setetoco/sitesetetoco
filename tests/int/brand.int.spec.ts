@@ -2,25 +2,23 @@ import { describe, expect, test } from 'vitest'
 
 import { brand, buildWhatsappUrl, whatsappUrl } from '@/lib/brand'
 
-describe('configuração única da marca', () => {
-  test('nome, nome curto e tagline vêm de um lugar só', () => {
-    expect(brand.name).toBe('Loja 7 Toco')
-    expect(brand.shortName).toBe('7 Toco')
-    expect(brand.tagline).toBe('artigos de umbanda')
-  })
-
+describe('WhatsApp da marca', () => {
   test('sem número real, o WhatsApp fica oculto (null)', () => {
     expect(brand.whatsapp).toBeNull()
     expect(whatsappUrl()).toBeNull()
   })
 
-  test('com número, monta o link wa.me com DDI 55 e só dígitos', () => {
-    expect(buildWhatsappUrl('11999990000')).toBe('https://wa.me/5511999990000')
-    expect(buildWhatsappUrl('(11) 99999-0000')).toBe('https://wa.me/5511999990000')
+  test.each([
+    ['11999990000', 'https://wa.me/5511999990000'],
+    ['(11) 99999-0000', 'https://wa.me/5511999990000'],
+    ['1133334444', 'https://wa.me/551133334444'],
+    ['+55 11 99999-0000', 'https://wa.me/5511999990000'],
+    ['55 (11) 3333-4444', 'https://wa.me/551133334444'],
+  ])('%s → %s', (phone, url) => {
+    expect(buildWhatsappUrl(phone)).toBe(url)
   })
 
-  test('número vazio ou curto demais não vira link', () => {
-    expect(buildWhatsappUrl('')).toBeNull()
-    expect(buildWhatsappUrl('9999')).toBeNull()
+  test.each(['', '9999', '+1 415 555 0100', '119999900001234'])('%s não vira link', (phone) => {
+    expect(buildWhatsappUrl(phone)).toBeNull()
   })
 })

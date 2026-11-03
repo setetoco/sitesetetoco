@@ -7,7 +7,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.ts'],
-    include: ['tests/int/**/*.int.spec.{ts,tsx}', 'scripts/contraste/**/*.test.ts'],
+    include: ['tests/int/**/*.int.spec.{ts,tsx}', 'scripts/contrast/**/*.test.ts'],
     // One file at a time: parallel files race on Payload's dev schema push against the same database.
     fileParallelism: false,
   },
