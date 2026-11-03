@@ -6,6 +6,11 @@ import { defineConfig, devices } from '@playwright/test'
  */
 import 'dotenv/config'
 
+import { loadTestEnv } from './tests/helpers/testEnv'
+
+// Use the dedicated test database from .env.test (never the dev database in .env).
+const DATABASE_URL = loadTestEnv()
+
 /**
  * See https://playwright.dev/docs/test-configuration.
  */
@@ -16,7 +21,8 @@ export default defineConfig({
   /* Retry on CI only */
   retries: process.env.CI ? 3 : 1,
   /* Opt out of parallel tests on CI. */
-  workers: process.env.CI ? 1 : undefined,
+  // One worker: parallel workers race on Payload's dev schema push against the same database.
+  workers: 1,
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
   reporter: 'html',
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
@@ -35,7 +41,9 @@ export default defineConfig({
   ],
   webServer: {
     command: 'pnpm dev',
-    reuseExistingServer: true,
+    // Never reuse a running dev server: it would be connected to the dev database.
+    reuseExistingServer: false,
+    env: { DATABASE_URL },
     url: 'http://localhost:3000',
   },
 })
