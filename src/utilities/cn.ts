@@ -3,15 +3,15 @@ import { extendTailwindMerge } from 'tailwind-merge'
 
 import { TOKEN_SCALES } from './tokenScales'
 
-const { 'grid-template-columns': gridColumns, ...themeScales } = TOKEN_SCALES
+const { 'grid-template-columns': gridColumns, 'z-index': layers, ...themeScales } = TOKEN_SCALES
 
 const twMerge = extendTailwindMerge({
   extend: {
     theme: Object.fromEntries(
       Object.entries(themeScales).map(([scale, names]) => [scale, [...names]]),
     ),
-    // `grid-cols-*` não é escala de tema no tailwind-merge: entra como grupo de classe.
-    classGroups: { 'grid-cols': [{ 'grid-cols': [...gridColumns] }] },
+    // `grid-cols-*` e `z-*` não são escala de tema no tailwind-merge: entram como grupo de classe.
+    classGroups: { 'grid-cols': [{ 'grid-cols': [...gridColumns] }], z: [{ z: [...layers] }] },
   },
   override: {
     // Tailwind 4: `text-base` só define a altura de linha se não houver `leading-*`,

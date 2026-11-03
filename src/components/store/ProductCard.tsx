@@ -9,16 +9,16 @@ import { cn } from '@/utilities/cn'
 
 import { Badge, type BadgeProps } from './Badge'
 import { Price } from './Price'
-import { ProductImage, type ProductImageData } from './ProductImage'
+import { StoreImage, type StoreImageData } from './StoreImage'
 
-export type Availability = 'available' | 'onOrder' | 'soldOut'
+type Availability = 'available' | 'onOrder' | 'soldOut'
 
 type Props = {
   name: string
   href: string
   cents: number
   category?: string
-  image?: ProductImageData
+  image?: StoreImageData
   /** Selo do produto ("Novo"…). Sob encomenda e esgotado ganham o selo próprio. */
   badge?: { label: string; tone?: BadgeProps['tone'] }
   availability?: Availability
@@ -80,12 +80,12 @@ export function ProductCard({
       )}
     >
       <div data-slot="card-media" className="relative">
-        <ProductImage image={image} name={name} />
+        <StoreImage usage="productCard" image={image} fallbackLabel={name} />
         {shownBadge ? (
           // Sem eventos: o clique no selo passa para o link do card.
           <Badge
             tone={shownBadge.tone}
-            className="pointer-events-none absolute top-2.5 left-2.5 z-20"
+            className="pointer-events-none absolute top-2.5 left-2.5 z-sobre-link"
           >
             {shownBadge.label}
           </Badge>
@@ -102,7 +102,7 @@ export function ProductCard({
             // Celular estreito: só "Adicionar" visível; o nome segue completo (WCAG 2.5.3).
             aria-label={availability === 'available' && !pending ? status.action : undefined}
             className={cn(
-              'absolute inset-x-2.5 bottom-2.5 z-20 text-sm',
+              'absolute inset-x-2.5 bottom-2.5 z-sobre-link text-sm',
               // Com mouse, aparece no hover ou no foco (como o protótipo); no toque, sempre.
               '[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100',
             )}
@@ -124,19 +124,28 @@ export function ProductCard({
             {category}
           </span>
         ) : null}
-        <h3 className="line-clamp-2 min-h-[2lh] text-sm font-medio leading-compacta text-texto-primario md:text-base">
+        {/* O corte em 2 linhas fica no span, dentro do link: o overflow:hidden dele não
+            corta o anel de foco do link (que é bloco e desenha o anel em volta das 2 linhas). */}
+        <h3 className="min-h-[2lh] text-sm font-medio leading-compacta text-texto-primario md:text-base">
           <Link
             id={nameId}
             href={href}
-            className="after:absolute after:inset-0 after:z-10 after:content-[''] hover:underline hover:underline-offset-4"
+            className="block after:absolute after:inset-0 after:z-link-esticado after:content-[''] hover:underline hover:underline-offset-4"
           >
-            {name}
+            <span className="line-clamp-2">{name}</span>
           </Link>
         </h3>
-        <Price
-          cents={cents}
-          className="mt-auto pt-1 text-base font-semiforte text-texto-primario"
-        />
+        {/* Esgotado: o preço segue visível, em texto-secundario (como produto.html). */}
+        <div className="mt-auto flex flex-col pt-1">
+          <Price
+            cents={cents}
+            className={cn(
+              'text-base font-semiforte',
+              soldOut ? 'text-texto-secundario' : 'text-texto-primario',
+            )}
+          />
+          <Price cents={cents} variant="pixShort" className="text-xs text-texto-secundario" />
+        </div>
       </div>
     </article>
   )

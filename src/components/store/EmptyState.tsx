@@ -1,7 +1,7 @@
-import { PackageOpen } from 'lucide-react'
 import React from 'react'
 
 import { cn } from '@/utilities/cn'
+import { Icon } from '@/components/ui/icon'
 
 type Props = {
   title: string
@@ -22,7 +22,10 @@ export function EmptyState({ title, children, action, as: Heading = 'h2', classN
         className,
       )}
     >
-      <PackageOpen aria-hidden className="size-10 text-texto-secundario" />
+      {/* Quadro de ícone: o ícone fica em 24 px (escala única) e o quadro dá o peso. */}
+      <span className="flex size-12 items-center justify-center rounded-pill bg-superficie-cartao text-texto-secundario">
+        <Icon name="packageOpen" size="lg" />
+      </span>
       <Heading className="font-display text-xl font-semiforte leading-titulo text-texto-primario">
         {title}
       </Heading>

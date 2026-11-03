@@ -38,12 +38,35 @@ export function QuantityDemo() {
   )
 }
 
+/** Estoque 0: tudo bloqueado e "Sem estoque" em texto. */
+export function QuantitySoldOutDemo() {
+  const [value, setValue] = useState(1)
+  return (
+    <QuantitySelector
+      value={value}
+      max={0}
+      onChange={setValue}
+      label="Quantidade (sem estoque)"
+      name="quantidade-esgotado"
+      showLabel
+    />
+  )
+}
+
+/** Filtro de múltipla escolha: cada chip liga e desliga (`aria-pressed`). */
 export function ChipDemo() {
-  const [selected, setSelected] = useState<string>('Velas')
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set(['Velas']))
+  const toggle = (label: string) =>
+    setSelected((current) => {
+      const next = new Set(current)
+      if (next.has(label)) next.delete(label)
+      else next.add(label)
+      return next
+    })
   return (
     <div className="flex flex-wrap gap-2">
       {CATEGORIES.map((label) => (
-        <Chip key={label} selected={selected === label} onClick={() => setSelected(label)}>
+        <Chip key={label} selected={selected.has(label)} onClick={() => toggle(label)}>
           {label}
         </Chip>
       ))}
@@ -137,8 +160,6 @@ export function ProductCardsDemo() {
           image={{
             src: '/api/media/file/exemplo-inexistente.webp',
             alt: 'Guia de miçangas',
-            width: 600,
-            height: 600,
           }}
           onAddToCart={fakeAdd}
         />

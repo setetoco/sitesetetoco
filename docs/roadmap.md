@@ -14,12 +14,12 @@ Etapas com pagamento, dinheiro ou segurança: rodar /code-review antes do commit
 5. Adaptador Mercado Pago + webhook + túnel cloudflared (escopo 27)
 
 ## Fase C — Loja
-6. Home, header, footer (escopo 20)
+6. Home, header, footer (escopo 20) — carrossel do hero com botão de pausa (docs/design.md, Acessibilidade 9)
 7. Catálogo, filtros, busca (escopo 21)
-8. Página de produto (escopo 22)
-9. Carrinho (escopo 24) — AddToCart precisa mostrar erro ao falhar (hoje falha em silêncio; usar o toast de erro)
+8. Página de produto (escopo 22) — variação como grupo de rádio (`radiogroup`), não `Chip` com `aria-pressed`; foto principal com `StoreImage` `productMain` + `preload`
+9. Carrinho (escopo 24) — AddToCart precisa mostrar erro ao falhar (hoje falha em silêncio; usar o toast de erro); seletor de quantidade com rótulo visível (`showLabel`, Formulários 1) ou motivo escrito para usar só `aria-label` na linha do carrinho
 10. Frete: Melhor Envio + ViaCEP (escopo 14) — tornar SKU, peso e medidas obrigatórios
-11. Checkout completo: Bricks, Zod, Turnstile (escopo 24) — Pix e parcelas só de `src/lib/payment.ts` (mesma regra da vitrine); campos BR com `BrField`
+11. Checkout completo: Bricks, Zod, Turnstile (escopo 24) — Pix e parcelas só de `src/lib/payment.ts` (mesma regra da vitrine); campos BR com `BrField`; símbolo do Pix só com o arquivo oficial do BCB e as regras de `docs/design.md` (Ícones 6)
 12. E-mails de pedido: Resend + React Email (escopo 24)
 13. Conta do cliente (escopo 25)
 

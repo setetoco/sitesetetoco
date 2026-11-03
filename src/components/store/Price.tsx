@@ -8,10 +8,11 @@ type Amount =
   | { cents?: never; minCents: number; maxCents: number; variant?: 'default' }
 
 /**
- * default: o preço · pix: com o desconto do Pix · installments: "ou 3x de …".
+ * default: o preço · pix: com o desconto do Pix e o % · pixShort: "R$ … no Pix"
+ * (card; o % fica na página do produto) · installments: "ou 3x de …".
  * Pix e parcelas vêm de src/lib/payment.ts (a mesma regra do checkout).
  */
-type Variant = 'default' | 'pix' | 'installments'
+type Variant = 'default' | 'pix' | 'pixShort' | 'installments'
 
 type Props = Amount & {
   as?: 'span' | 'p'
@@ -27,6 +28,7 @@ function label({ cents, minCents, maxCents, variant = 'default' }: Amount): stri
   if (variant === 'pix') {
     return `${formatBRL(pixPrice(cents))} no Pix (${PAYMENT.pixDiscountPercent}% de desconto)`
   }
+  if (variant === 'pixShort') return `${formatBRL(pixPrice(cents))} no Pix`
   if (variant === 'installments') {
     const plan = installmentPlan(cents)
     return plan ? `ou ${plan.count}x de ${formatBRL(plan.installmentCents)} sem juros` : null

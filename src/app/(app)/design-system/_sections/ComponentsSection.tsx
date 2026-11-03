@@ -2,21 +2,13 @@ import Link from 'next/link'
 
 import { Badge } from '@/components/store/Badge'
 import { EmptyState } from '@/components/store/EmptyState'
-import { Field } from '@/components/store/Field'
 import { Price } from '@/components/store/Price'
 import { SectionTitle } from '@/components/store/SectionTitle'
 import { SecurityNotice } from '@/components/store/SecurityNotice'
 import { ProductGridSkeleton } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
 
-import {
-  BaseControlsDemo,
-  BrFieldsDemo,
-  ChipDemo,
-  ProductCardsDemo,
-  QuantityDemo,
-  ToastDemo,
-} from './Demos'
+import { BaseControlsDemo, BrFieldsDemo, ChipDemo, ProductCardsDemo, ToastDemo } from './Demos'
 import { Section, Subsection } from './Section'
 
 export function ComponentsSection() {
@@ -56,29 +48,6 @@ export function ComponentsSection() {
         <Subsection title="Chips de filtro">
           <ChipDemo />
         </Subsection>
-
-        <Subsection title="Seletor de quantidade">
-          <QuantityDemo />
-        </Subsection>
-
-        <form className="flex flex-col gap-4" noValidate>
-          <h3 className="text-base font-semiforte text-texto-primario">Campos</h3>
-          <Field
-            id="ds-email"
-            label="E-mail"
-            type="email"
-            autoComplete="email"
-            hint="Para enviar a confirmação do pedido."
-          />
-          <Field
-            id="ds-cep"
-            label="CEP"
-            inputMode="numeric"
-            autoComplete="postal-code"
-            defaultValue="0100"
-            error="Informe um CEP válido (8 números)."
-          />
-        </form>
 
         <Subsection title="Campos brasileiros (com máscara)">
           <BrFieldsDemo />

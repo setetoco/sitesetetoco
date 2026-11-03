@@ -1,9 +1,9 @@
-import { CircleAlert } from 'lucide-react'
 import React from 'react'
 
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/utilities/cn'
+import { Icon } from '@/components/ui/icon'
 
 type ShellProps = {
   id: string
@@ -56,7 +56,7 @@ export function FieldShell({
       {children({ id, 'aria-describedby': ids, ...(error ? { 'aria-invalid': true } : {}) })}
       {error ? (
         <p id={errorId} className="flex items-start gap-1.5 text-sm text-feedback-erro-texto">
-          <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <Icon name="alert" className="mt-0.5 shrink-0" />
           <span>{error}</span>
         </p>
       ) : null}

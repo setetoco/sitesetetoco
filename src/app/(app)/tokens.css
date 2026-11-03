@@ -95,8 +95,11 @@
      salto de layout) e alimenta o scroll-padding abaixo (WCAG 2.4.11). */
   --spacing-altura-cabecalho: 4.75rem; /* 76px (desktop) */
   --spacing-altura-cabecalho-movel: 3.75rem; /* 60px */
-  /* coluna do resumo do pedido (carrinho e checkout) */
+  /* coluna do resumo do pedido (carrinho e checkout; checkout-*.html: 1fr 340px) */
   --spacing-coluna-resumo: 21.25rem; /* 340px */
+  /* espaço vertical entre seções de uma página (`gap-secao`, `mt-secao`):
+     o valor mais usado nos protótipos (margin: 8px 0 48px) */
+  --spacing-secao: 3rem; /* 48px */
 
   /* ===== RAIO (4, só os dos protótipos) ===== */
   --radius-miudo: 0.375rem; /* 6px: selo, amostra, miniatura pequena */
@@ -119,13 +122,39 @@
   /* fio claro por dentro de um bloco escuro (miniatura sobre fundo escuro) */
   --shadow-contorno-sobre-inverso: inset 0 0 0 1px rgb(250 247 241 / 0.25);
 
+  /* ===== PROPORÇÃO DE FOTO (docs/design.md, Fotos) =====
+     A caixa reserva o espaço antes da foto chegar: nada pula (CLS). */
+  --aspect-produto: 1 / 1; /* foto de produto (.p-media, galeria de produto.html) */
+  --aspect-categoria: 4 / 3; /* cartão de categoria (.fin-media de home.html) */
+  --aspect-blog: 16 / 9; /* capa de post (.b-media de home.html) */
+
   /* ===== LARGURA ===== */
   --container-loja: 77.5rem; /* 1240px: páginas da loja */
   --container-estreito: 67.5rem; /* 1080px: tarefa focada (checkout, conta) */
+  --container-leitura: 42rem; /* 672px: texto corrido (descrição do produto, .desc de produto.html) */
   --grid-template-columns-tarefa-resumo: 1fr var(--spacing-coluna-resumo); /* tarefa fluida + resumo */
   --tracking-marcador: 0.04em; /* rótulo pequeno em caixa alta (selo) */
   --tracking-codigo: 0.08em; /* CEP e código conferido glifo a glifo */
   --tracking-sobretitulo: 0.2em; /* linha pequena em caixa alta acima do título */
+
+  /* ===== CAMADAS (z-index) =====
+     Ordem única, de baixo para cima; componente usa `z-<nome>`, nunca número
+     (o teste de camadas em tests/int reprova). Valores dos protótipos,
+     com um ajuste: `menu` fica acima de modal e gaveta. Um menu só abre a
+     partir da camada ativa (o resto fica inerte), então nunca cobre o que não
+     deve; e a lista de um select dentro do modal aparece por cima dele.
+     Uma camada modal por vez: nunca abrir modal por cima de gaveta. */
+  /* locais, dentro de um cartão (.p-card de categoria.html) */
+  --z-index-link-esticado: 1; /* link do nome cobre o cartão inteiro */
+  --z-index-sobre-link: 2; /* selo e botão por cima do link (sem link em link) */
+  /* globais */
+  --z-index-fixo: 100; /* cabeçalho fixo e barra fixa do resumo no celular */
+  --z-index-sobreposicao: 200; /* fundo escurecido de gaveta e modal */
+  --z-index-gaveta: 210; /* menu do celular, filtros, minicarrinho */
+  --z-index-modal: 220; /* diálogo */
+  --z-index-menu: 230; /* lista de select, menu suspenso, sugestões da busca */
+  --z-index-toast: 300; /* aviso: acima de tudo que o cliente usa */
+  --z-index-pular-conteudo: 400; /* "Ir para o conteúdo": nada cobre (WCAG 2.4.11) */
 
   /* ===== MOVIMENTO ===== */
   --ease-padrao: cubic-bezier(0.4, 0, 0.2, 1);
@@ -226,6 +255,12 @@ html {
   }
 }
 
+/* O sonner põe o toaster em z-index 999999999 (fora de @layer, então um
+   utilitário não vence). Volta à camada do token, abaixo do link de pular. */
+[data-sonner-toaster] {
+  z-index: var(--z-index-toast);
+}
+
 /* O CSS do sonner fica fora de @layer e apaga o outline do toast focado.
    Esta regra, também fora de @layer e mais específica, devolve o anel do token. */
 [data-sonner-toaster] [data-sonner-toast]:focus-visible {
@@ -257,21 +292,6 @@ html {
 /* Preço e tabela sempre em números tabulares. */
 @utility tnum {
   font-variant-numeric: tabular-nums;
-}
-
-/* Área de toque de 44px sem aumentar o visual: uma camada invisível centrada
-   no controle. Só em controle sem vizinho interativo colado. */
-@utility alvo-toque-44 {
-  position: relative;
-
-  &::after {
-    content: '';
-    position: absolute;
-    inset-inline: 0;
-    top: 50%;
-    height: calc(var(--spacing) * 11);
-    translate: 0 -50%;
-  }
 }
 
 /* Sem as setinhas nativas do input numérico: o seletor de quantidade tem

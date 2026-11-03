@@ -1,9 +1,9 @@
 'use client'
 
-import { Minus, Plus } from 'lucide-react'
 import React, { useId, useState } from 'react'
 
 import { cn } from '@/utilities/cn'
+import { Icon } from '@/components/ui/icon'
 
 type Props = {
   value: number
@@ -77,7 +77,7 @@ export function QuantitySelector({
         aria-disabled={atMin || undefined}
         onClick={() => !atMin && apply(value - 1)}
       >
-        <Minus aria-hidden className="size-4" />
+        <Icon name="minus" />
       </button>
       <input
         id={inputId}
@@ -112,7 +112,7 @@ export function QuantitySelector({
         aria-disabled={atMax || undefined}
         onClick={() => !atMax && apply(value + 1)}
       >
-        <Plus aria-hidden className="size-4" />
+        <Icon name="plus" />
       </button>
     </div>
   )

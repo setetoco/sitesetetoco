@@ -73,31 +73,15 @@ export function ButtonsSection({ tokens }: { tokens: ReadonlyMap<string, string>
         ))}
       </ol>
 
-      <div className="grid gap-6 md:grid-cols-2">
-        <div className="flex flex-col gap-3">
-          <h3 className="text-base font-semiforte text-texto-primario">Estados</h3>
-          <p className="text-sm text-texto-secundario">
-            Carregando mantém a cor e a largura do botão. Indisponível usa fundo elevado, borda
-            tracejada e diz o motivo.
-          </p>
-          <div className="flex flex-wrap items-center gap-3">
-            <Button variant="primary" size="md" pending>
-              Calcular frete
-            </Button>
-            <Button variant="primary" size="md" disabled>
-              Esgotado
-            </Button>
+      {/* Estados (carregando, indisponível): seção Estados. */}
+      <dl className="grid max-w-leitura grid-cols-[1fr_auto] content-start gap-x-4 gap-y-1 text-sm text-texto-secundario">
+        {pairs.map(([label, fg, bg]) => (
+          <div key={label} className="contents">
+            <dt>{label}</dt>
+            <dd className="tnum font-semiforte text-texto-primario">{ratio(tokens, fg, bg)}</dd>
           </div>
-        </div>
-        <dl className="grid grid-cols-[1fr_auto] content-start gap-x-4 gap-y-1 text-sm text-texto-secundario">
-          {pairs.map(([label, fg, bg]) => (
-            <div key={label} className="contents">
-              <dt>{label}</dt>
-              <dd className="tnum font-semiforte text-texto-primario">{ratio(tokens, fg, bg)}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
+        ))}
+      </dl>
     </Section>
   )
 }

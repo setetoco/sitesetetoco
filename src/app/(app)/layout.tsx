@@ -40,7 +40,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
 
           <a
             href="#conteudo"
-            className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-controle focus:bg-superficie-cartao focus:px-4 focus:py-3 focus:font-semiforte focus:text-acao-primaria focus:shadow-sobreposto"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-pular-conteudo focus:rounded-controle focus:bg-superficie-cartao focus:px-4 focus:py-3 focus:font-semiforte focus:text-acao-primaria focus:shadow-sobreposto"
           >
             Ir para o conteúdo
           </a>

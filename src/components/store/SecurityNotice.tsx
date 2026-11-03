@@ -1,7 +1,7 @@
-import { TriangleAlert } from 'lucide-react'
 import React from 'react'
 
 import { cn } from '@/utilities/cn'
+import { Icon } from '@/components/ui/icon'
 
 type Props = {
   title?: string
@@ -21,7 +21,7 @@ export function SecurityNotice({ title = 'Aviso de segurança', children, classN
         className,
       )}
     >
-      <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0" />
+      <Icon name="warning" size="md" className="mt-0.5 shrink-0" />
       <div className="flex flex-col gap-1">
         <strong className="font-semiforte">{title}</strong>
         <div>{children}</div>

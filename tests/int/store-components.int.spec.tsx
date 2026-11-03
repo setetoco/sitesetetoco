@@ -1,5 +1,6 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import React from 'react'
+import { renderToString } from 'react-dom/server'
 import Link from 'next/link'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
@@ -257,6 +258,38 @@ describe('ProductCard', () => {
     expect(screen.getByText(/R\$\s12,90/)).toBeTruthy()
   })
 
+  test('linha pequena "R$ X no Pix" abaixo do preço (regra de src/lib/payment.ts)', () => {
+    render(<ProductCard name="Vela" href="/products/vela" cents={1290} />)
+    const price = screen.getByText('R$ 12,90')
+    const pix = screen.getByText('R$ 12,26 no Pix')
+    expect(price.compareDocumentPosition(pix) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(pix.className).toContain('text-xs')
+  })
+
+  test('esgotado: preço segue visível, em texto-secundario (como produto.html)', () => {
+    render(<ProductCard name="Vela" href="/p/vela" cents={1290} availability="soldOut" />)
+    const price = screen.getByText('R$ 12,90')
+    expect(price.className.split(' ')).toContain('text-texto-secundario')
+    expect(price.className.split(' ')).not.toContain('text-texto-primario')
+  })
+
+  test('selo nunca quebra linha ("Sob encomenda" em 1 linha)', () => {
+    render(<ProductCard name="Vela" href="/p/vela" cents={1290} availability="onOrder" />)
+    expect(screen.getByText('Sob encomenda').closest('[data-slot="badge"]')?.className).toContain(
+      'whitespace-nowrap',
+    )
+  })
+
+  test('anel de foco do nome não é cortado: o corte de 2 linhas fica dentro do link', () => {
+    render(<ProductCard name="Vela" href="/p/vela" cents={1290} />)
+    const link = screen.getByRole('link', { name: 'Vela' })
+    const heading = link.closest('h3')!
+    // overflow:hidden do line-clamp no título cortaria o outline do link (2 px para fora)
+    expect(heading.className).not.toContain('line-clamp')
+    expect(link.className.split(' ')).toContain('block')
+    expect(link.querySelector('.line-clamp-2')).not.toBeNull()
+  })
+
   test('categoria acima do nome; nome é o link esticado que cobre o card', () => {
     render(<ProductCard name="Guia de Oxóssi" category="Guias" href="/p/guia" cents={4590} />)
     const category = screen.getByText('Guias')
@@ -414,12 +447,18 @@ describe('Badge', () => {
 })
 
 describe('Carregando (skeleton)', () => {
-  test('grade de esqueletos anuncia o carregamento uma vez e esconde os blocos do leitor', () => {
+  test('grade de esqueletos anuncia o carregamento uma vez e esconde os blocos do leitor', async () => {
+    // 1º render (servidor e hidratação): a região viva existe vazia. O texto entra
+    // depois, como mudança, que é o que o leitor de tela anuncia.
+    const html = renderToString(<ProductGridSkeleton count={4} label="Carregando produtos…" />)
+    expect(html).toMatch(/role="status"[^>]*><\/[a-z]+>/)
     render(<ProductGridSkeleton count={4} label="Carregando produtos…" />)
     const status = screen.getByRole('status')
-    expect(status.getAttribute('aria-busy')).toBe('true')
-    expect(status.textContent).toContain('Carregando produtos…')
-    const cards = status.querySelectorAll('[data-slot="card-skeleton"]')
+    expect(status.textContent).toBe('') // nasce vazia também no cliente
+    await waitFor(() => expect(status.textContent).toBe('Carregando produtos…'))
+    // aria-busy cala a região: nunca nela
+    expect(status.hasAttribute('aria-busy')).toBe(false)
+    const cards = document.querySelectorAll('[data-slot="card-skeleton"]')
     expect(cards).toHaveLength(4)
     for (const card of cards) expect(card.getAttribute('aria-hidden')).toBe('true')
   })

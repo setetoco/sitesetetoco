@@ -1,0 +1,142 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeAll, describe, expect, test } from 'vitest'
+
+import { StoreImage } from '@/components/store/StoreImage'
+import { IMAGE_USAGES } from '@/lib/imageUsages'
+
+afterEach(cleanup)
+
+beforeAll(() => {
+  // Nome de nuvem fictício: o teste só confere o formato da URL.
+  process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME = 'nuvem-teste'
+})
+
+const local = { src: '/api/media/file/vela.webp', alt: 'Vela branca acesa' }
+const box = (img: HTMLElement) => img.closest('[data-slot="store-image"]')!
+
+describe('StoreImage: proporção fixa por uso', () => {
+  test.each([
+    ['productCard', 'aspect-produto'],
+    ['productMain', 'aspect-produto'],
+    ['category', 'aspect-categoria'],
+    ['blog', 'aspect-blog'],
+  ] as const)('%s → %s', (usage, aspect) => {
+    render(<StoreImage usage={usage} image={local} fallbackLabel="x" />)
+    expect(box(screen.getByRole('img')).className).toContain(aspect)
+  })
+
+  test('espaço reservado: a caixa tem a proporção e a foto preenche por cima (nada pula)', () => {
+    render(<StoreImage usage="productCard" image={local} fallbackLabel="x" />)
+    const img = screen.getByRole('img', { name: 'Vela branca acesa' })
+    expect(img.style.position).toBe('absolute')
+    expect(box(img).className).toContain('relative')
+  })
+
+  // Valores escritos à mão de propósito: a conta da largura real (1176 px de conteúdo,
+  // vão de 20 px) fica conferida aqui, não copiada da constante.
+  test.each([
+    [
+      'productCard',
+      '(min-width: 1280px) 280px, (min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw',
+    ],
+    ['productMain', '(min-width: 1280px) 600px, (min-width: 1024px) 50vw, 100vw'],
+    ['category', '(min-width: 1280px) 280px, (min-width: 1024px) 25vw, 50vw'],
+    ['blog', '(min-width: 1280px) 380px, (min-width: 1024px) 33vw, 100vw'],
+  ] as const)('sizes de %s = largura mostrada em cada faixa', (usage, sizes) => {
+    render(<StoreImage usage={usage} image={local} fallbackLabel="x" />)
+    expect(screen.getByRole('img').getAttribute('sizes')).toBe(sizes)
+  })
+
+  test('todo uso tem o sizes conferido acima', () => {
+    expect(Object.keys(IMAGE_USAGES).sort()).toEqual([
+      'blog',
+      'category',
+      'productCard',
+      'productMain',
+    ])
+  })
+
+  test('produto: inteiro na caixa, nunca cortado; categoria e blog: preenchem', () => {
+    render(<StoreImage usage="productCard" image={local} fallbackLabel="x" />)
+    expect(screen.getByRole('img').className).toContain('object-contain')
+    cleanup()
+    render(<StoreImage usage="category" image={local} fallbackLabel="x" />)
+    expect(screen.getByRole('img').className).toContain('object-cover')
+  })
+})
+
+describe('StoreImage: Cloudinary', () => {
+  test('com publicId, vem do Cloudinary em formato e qualidade automáticos', () => {
+    render(
+      <StoreImage
+        usage="productCard"
+        image={{ publicId: 'loja/vela', alt: 'Vela' }}
+        fallbackLabel="Vela"
+      />,
+    )
+    const src = screen.getByRole('img').getAttribute('src')!
+    expect(src).toMatch(/^https:\/\/res\.cloudinary\.com\/nuvem-teste\/image\/upload\//)
+    expect(src).toContain('f_auto')
+    expect(src).toContain('q_auto')
+    expect(src).not.toContain('_a=') // sem parâmetro de analytics
+  })
+
+  test('categoria e blog: o Cloudinary corta na proporção, no ponto de interesse', () => {
+    render(
+      <StoreImage
+        usage="blog"
+        image={{ publicId: 'loja/post', alt: 'Post' }}
+        fallbackLabel="Post"
+      />,
+    )
+    const src = screen.getByRole('img').getAttribute('src')!
+    expect(src).toContain('c_fill')
+    expect(src).toContain('ar_16:9')
+    expect(src).toContain('g_auto')
+  })
+
+  test('produto: o Cloudinary não corta (a foto inteira aparece)', () => {
+    render(
+      <StoreImage
+        usage="productMain"
+        image={{ publicId: 'loja/vela', alt: 'Vela' }}
+        fallbackLabel="Vela"
+      />,
+    )
+    expect(screen.getByRole('img').getAttribute('src')).not.toContain('c_fill')
+  })
+})
+
+describe('StoreImage: sem foto ou com falha', () => {
+  test('trocar de foto depois de uma falha mostra a foto nova (a falha não gruda)', () => {
+    const { rerender } = render(
+      <StoreImage usage="productMain" image={local} fallbackLabel="Vela" />,
+    )
+    fireEvent.error(screen.getByRole('img', { name: 'Vela branca acesa' }))
+    expect(document.querySelector('img')).toBeNull()
+    rerender(
+      <StoreImage
+        usage="productMain"
+        image={{ src: '/api/media/file/vela-2.webp', alt: 'Vela, outro ângulo' }}
+        fallbackLabel="Vela"
+      />,
+    )
+    expect(screen.getByRole('img', { name: 'Vela, outro ângulo' }).tagName).toBe('IMG')
+  })
+
+  test('falha vira o substituto com o mesmo nome e a mesma caixa', () => {
+    render(<StoreImage usage="productCard" image={local} fallbackLabel="Vela branca 7 dias" />)
+    fireEvent.error(screen.getByRole('img', { name: 'Vela branca acesa' }))
+    const fallback = screen.getByRole('img', { name: 'Vela branca acesa' })
+    expect(fallback.tagName).not.toBe('IMG')
+    expect(box(fallback).className).toContain('aspect-produto')
+    expect(fallback.textContent).toContain('Vela branca 7 dias')
+  })
+
+  test('sem foto: substituto com o rótulo, nunca ícone quebrado', () => {
+    render(<StoreImage usage="category" fallbackLabel="Velas" />)
+    const fallback = screen.getByRole('img', { name: 'Velas' })
+    expect(document.querySelector('img')).toBeNull()
+    expect(box(fallback).className).toContain('aspect-categoria')
+  })
+})

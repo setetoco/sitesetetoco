@@ -1,5 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
-  "ignoreDependencies": ["prettier", "sharp", "stripe"],
-  "ignoreBinaries": ["stripe"]
+  "ignoreDependencies": ["prettier", "stripe"],
+  "ignoreBinaries": ["stripe"],
+  "ignore": ["tests/e2e/screenshot.css"]
 }

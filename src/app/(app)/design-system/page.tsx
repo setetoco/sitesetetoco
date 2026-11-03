@@ -6,7 +6,11 @@ import { BrandSection } from './_sections/BrandSection'
 import { ButtonsSection } from './_sections/ButtonsSection'
 import { ColorsSection } from './_sections/ColorsSection'
 import { ComponentsSection } from './_sections/ComponentsSection'
+import { IconsSection } from './_sections/IconsSection'
+import { LayoutSection } from './_sections/LayoutSection'
+import { PhotosSection } from './_sections/PhotosSection'
 import { ShapeSection } from './_sections/ShapeSection'
+import { StatesSection } from './_sections/StatesSection'
 import { TypographySection } from './_sections/TypographySection'
 import { isDesignSystemEnabled } from './enabled'
 
@@ -21,12 +25,12 @@ export default function DesignSystemPage() {
   const tokens = readRepoColorTokens()
 
   return (
-    <div className="mx-auto flex w-full max-w-loja flex-col gap-12 px-4 py-10 md:px-8">
+    <div className="mx-auto flex w-full max-w-loja flex-col gap-secao px-4 py-10 md:px-8">
       <header className="flex flex-col gap-3">
         <h1 className="font-display text-3xl font-semiforte leading-titulo text-texto-primario">
           Design system
         </h1>
-        <p className="max-w-prose text-base text-texto-secundario">
+        <p className="max-w-leitura text-base text-texto-secundario">
           Tokens e componentes base da loja. Esta página só existe em desenvolvimento. Os valores de
           cor são lidos de <code className="font-codigo">tokens.css</code>, a mesma fonte do gate de
           contraste.
@@ -38,6 +42,10 @@ export default function DesignSystemPage() {
       <ShapeSection />
       <BrandSection />
       <ComponentsSection />
+      <StatesSection />
+      <LayoutSection />
+      <IconsSection />
+      <PhotosSection />
     </div>
   )
 }

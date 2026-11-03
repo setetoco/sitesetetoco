@@ -198,7 +198,9 @@ test.describe('/design-system: comportamento visual', () => {
     expect(error?.height).toBe(normal?.height)
   })
 
-  test('chip selecionado não muda de tamanho', async ({ page }) => {
+  test('chip selecionado não muda de altura (a largura cresce com o check, de propósito)', async ({
+    page,
+  }) => {
     await page.goto(url)
     const candles = page.getByRole('button', { name: 'Velas' })
     const guides = page.getByRole('button', { name: 'Guias' })
@@ -207,7 +209,10 @@ test.describe('/design-system: comportamento visual', () => {
     await expect(guides).toHaveAttribute('aria-pressed', 'true')
     const after = await guides.boundingBox()
     expect(after?.height).toBe(before?.height)
-    await expect(candles).toHaveAttribute('aria-pressed', 'false')
+    // filtro de múltipla escolha: o outro segue ligado; clicar de novo desliga
+    await expect(candles).toHaveAttribute('aria-pressed', 'true')
+    await guides.click()
+    await expect(guides).toHaveAttribute('aria-pressed', 'false')
   })
 
   test('dark: muda a cor só dentro do bloco escuro, mesmo com o sistema em modo escuro', async ({
@@ -255,7 +260,7 @@ test.describe('/design-system: comportamento visual', () => {
   }) => {
     await page.goto(url)
     const sold = page
-      .getByRole('region', { name: 'Botões' })
+      .getByRole('region', { name: 'Estados' })
       .getByRole('button', { name: 'Esgotado' })
     await expect(sold).toHaveAttribute('aria-disabled', 'true')
     const look = await sold.evaluate((el) => {
@@ -335,5 +340,189 @@ test.describe('/design-system: comportamento visual', () => {
       expect.soft(d.animation, `${d.className} animação`).toBeLessThanOrEqual(0.001)
       expect.soft(d.transition, `${d.className} transição`).toBeLessThanOrEqual(0.001)
     }
+  })
+})
+
+test.describe('/design-system: parte C (estados, layout, ícones, fotos)', () => {
+  test('cada componente mostra os estados que existem como prop', async ({ page }) => {
+    await page.goto(url)
+    const states = page.getByRole('region', { name: 'Estados' })
+    const expected: Record<string, string[]> = {
+      Botão: ['Padrão', 'Carregando', 'Indisponível'],
+      Chip: ['Padrão', 'Selecionado'],
+      Campo: ['Padrão', 'Erro'],
+      Quantidade: ['Padrão', 'Indisponível'],
+      'Caixa de seleção': ['Padrão', 'Selecionado', 'Indisponível'],
+      Foto: ['Padrão', 'Erro'],
+    }
+    for (const [component, labels] of Object.entries(expected)) {
+      const row = states.getByRole('group', { name: component })
+      await expect(row, component).toBeVisible()
+      await expect(row.locator('figcaption')).toHaveText(labels)
+    }
+  })
+
+  test('layout: breakpoints do Tailwind e larguras dos tokens', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(url)
+    const layout = page.getByRole('region', { name: 'Layout' })
+    for (const bp of ['sm', 'md', 'lg'])
+      await expect(layout.getByText(bp, { exact: true })).toBeVisible()
+    const width = (slot: string) =>
+      layout.locator(`[data-largura="${slot}"]`).evaluate((el) => el.getBoundingClientRect().width)
+    expect(await width('leitura')).toBe(672)
+    expect(await width('coluna-resumo')).toBe(340)
+    const gap = await layout
+      .locator('[data-espaco="secao"]')
+      .evaluate((el) => getComputedStyle(el).rowGap)
+    expect(gap).toBe('48px')
+  })
+
+  test('camadas: lista em ordem crescente, lida dos tokens', async ({ page }) => {
+    await page.goto(url)
+    const values = await page
+      .getByRole('region', { name: 'Layout' })
+      .locator('[data-camada]')
+      .evaluateAll((els) => els.map((el) => Number(el.getAttribute('data-camada'))))
+    expect(values.length).toBe(9)
+    expect(values).toEqual([...values].sort((a, b) => a - b))
+  })
+
+  test('toast na camada do token (300, não 999999999) e o link de pular acima dele', async ({
+    page,
+  }) => {
+    await page.goto(url, { waitUntil: 'networkidle' })
+    await page.getByRole('button', { name: 'Mostrar aviso de sucesso' }).click()
+    await expect(page.locator('[data-sonner-toast]')).toBeVisible()
+    const toast = await page
+      .locator('[data-sonner-toaster]')
+      .evaluate((el) => Number(getComputedStyle(el).zIndex))
+    const link = page.getByRole('link', { name: 'Ir para o conteúdo' })
+    await link.focus()
+    const skip = await link.evaluate((el) => Number(getComputedStyle(el).zIndex))
+    expect(toast).toBe(300)
+    expect(skip).toBeGreaterThan(toast)
+  })
+
+  test('ícones: todo o catálogo em 16, 20 e 24 px, mesmo traço na tela', async ({ page }) => {
+    await page.goto(url)
+    const icons = page.getByRole('region', { name: 'Ícones' }).locator('svg[data-tamanho]')
+    const info = await icons.evaluateAll((els) =>
+      els.map((el) => {
+        const px = el.getBoundingClientRect().width
+        return { px, stroke: (Number(el.getAttribute('stroke-width')) * px) / 24 }
+      }),
+    )
+    expect(info.length % 3).toBe(0)
+    expect(new Set(info.map((i) => i.px))).toEqual(new Set([16, 20, 24]))
+    for (const { stroke } of info) expect(stroke).toBeCloseTo(1.5, 5)
+  })
+
+  test('fotos: a caixa tem a proporção antes e depois de carregar (nada pula)', async ({
+    page,
+  }) => {
+    // Rede lenta para as fotos: mede a caixa ainda sem a imagem.
+    await page.route('**/_next/image**', async (route) => {
+      await new Promise((r) => setTimeout(r, 1500))
+      await route.continue()
+    })
+    await page.goto(url, { waitUntil: 'domcontentloaded' })
+    const boxes = page.getByRole('region', { name: 'Fotos' }).locator('[data-slot="store-image"]')
+    const measure = () =>
+      boxes.evaluateAll((els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect()
+          return Math.round((r.width / r.height) * 100) / 100
+        }),
+      )
+    const before = await measure()
+    expect(before).toEqual([1, 1.33, 1.78])
+    await page.waitForLoadState('networkidle')
+    expect(await measure()).toEqual(before)
+  })
+})
+
+test.describe('/design-system: listas em portal', () => {
+  test('select aberto: cada opção tem 44 px de altura (320 px)', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 })
+    await page.goto(url, { waitUntil: 'networkidle' })
+    await page.getByRole('combobox', { name: 'Entrega' }).click()
+    const options = page.getByRole('option')
+    await expect(options.first()).toBeVisible()
+    // mede depois da animação de entrada (zoom de 95%), no tamanho final
+    await page.waitForFunction(() => {
+      const list = document.querySelector('[role="listbox"]')?.closest('[data-state]')
+      return (
+        !!list && list.getAnimations({ subtree: true }).every((a) => a.playState === 'finished')
+      )
+    })
+    const heights = await options.evaluateAll((els) =>
+      els.map((el) => el.getBoundingClientRect().height),
+    )
+    expect(heights.length).toBeGreaterThan(1)
+    for (const h of heights) expect(h).toBeGreaterThanOrEqual(44)
+  })
+})
+
+test.describe('/design-system: foco não cortado', () => {
+  test('anel do link do card fica inteiro (nenhum ancestral com overflow o corta)', async ({
+    page,
+  }) => {
+    await page.goto(url)
+    const link = page.getByRole('link', { name: 'Vela de sete dias branca' })
+    await page.keyboard.press('Tab') // modo teclado
+    await link.focus()
+    const clipped = await link.evaluate((el) => {
+      const s = getComputedStyle(el)
+      const grow = parseFloat(s.outlineOffset) + parseFloat(s.outlineWidth)
+      const r = el.getBoundingClientRect()
+      const ring = { l: r.left - grow, t: r.top - grow, r: r.right + grow, b: r.bottom + grow }
+      const out: string[] = []
+      for (let a = el.parentElement; a; a = a.parentElement) {
+        const o = getComputedStyle(a)
+        if (o.overflowX === 'visible' && o.overflowY === 'visible') continue
+        const c = a.getBoundingClientRect()
+        if (ring.l < c.left || ring.t < c.top || ring.r > c.right || ring.b > c.bottom)
+          out.push(`${a.tagName}.${a.className.toString().slice(0, 40)}`)
+      }
+      return out
+    })
+    expect(clipped).toEqual([])
+  })
+})
+
+test.describe('/design-system: hover (com mouse)', () => {
+  test('chip: hover clareia o fundo; selecionado escurece', async ({ page }) => {
+    await page.goto(url)
+    const chip = page.getByRole('button', { name: 'Guias', exact: true })
+    const bg = () => chip.evaluate((el) => getComputedStyle(el).backgroundColor)
+    expect(await bg()).toBe('rgb(255, 255, 255)') // superficie-cartao
+    await chip.hover()
+    await expect.poll(bg).toBe('rgb(240, 234, 223)') // superficie-elevada
+  })
+
+  test('card: com mouse, o botão aparece no hover e no foco', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(url)
+    const card = page.locator('article').filter({ hasText: 'Vela de sete dias branca' })
+    const button = card.getByRole('button', { name: 'Adicionar ao carrinho' })
+    const opacity = () => button.evaluate((el) => getComputedStyle(el).opacity)
+    await page.mouse.move(0, 0)
+    await expect.poll(opacity).toBe('0')
+    await card.hover()
+    await expect.poll(opacity).toBe('1')
+    await page.mouse.move(0, 0)
+    await expect.poll(opacity).toBe('0')
+    await button.focus()
+    await expect.poll(opacity).toBe('1')
+  })
+
+  test('botão marrom: hover escurece (acao-primaria-hover)', async ({ page }) => {
+    await page.goto(url)
+    const button = page.getByRole('button', { name: 'Calcular frete' }).first()
+    await button.hover()
+    await expect
+      .poll(() => button.evaluate((el) => getComputedStyle(el).backgroundColor))
+      .toBe('rgb(59, 42, 30)')
   })
 })

@@ -2,10 +2,10 @@
 
 import { Slot } from '@radix-ui/react-slot'
 import { cva, type VariantProps } from 'class-variance-authority'
-import { LoaderCircle } from 'lucide-react'
 import * as React from 'react'
 
 import { cn } from '@/utilities/cn'
+import { Icon } from '@/components/ui/icon'
 
 /**
  * Único botão da loja. Código novo passa `variant` e `size` da loja:
@@ -124,7 +124,7 @@ export function Button({
             {children}
           </span>
           <span className="col-start-1 row-start-1 inline-flex items-center justify-center gap-2">
-            <LoaderCircle aria-hidden className="motion-safe:animate-spin" />
+            <Icon name="loading" className="motion-safe:animate-spin" />
             {PENDING_LABEL}
           </span>
         </span>

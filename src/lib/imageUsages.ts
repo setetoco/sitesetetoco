@@ -1,0 +1,52 @@
+import type { IconName } from '@/components/ui/icon'
+
+/**
+ * Usos da foto da loja (`StoreImage`, docs/design.md, Fotos). O uso define tudo:
+ * - proporção fixa (token `aspect-*`): a caixa reserva o espaço antes da foto
+ *   chegar, e a foto preenche por cima (`fill`). Nada pula (CLS 0).
+ * - `sizes`: a largura real mostrada em cada faixa de tela, para o navegador
+ *   baixar só o necessário. Conta com `max-w-loja` (1240) menos o respiro
+ *   lateral (2 × 32 px) = 1176 px de conteúdo, e o vão das grades (20 px).
+ * - produto: foto inteira (`contain`) sobre fundo claro, nunca cortada.
+ *   Categoria e blog: preenchem a caixa; o Cloudinary corta no ponto de
+ *   interesse (`g_auto`), então só a área mostrada trafega.
+ */
+export const IMAGE_USAGES = {
+  // grade: 2 colunas no celular, 3 a partir de md, 4 a partir de lg → (1176 − 3 × 20) / 4 ≈ 280
+  productCard: {
+    aspect: 'aspect-produto',
+    ratio: '1:1',
+    fit: 'contain',
+    icon: 'package',
+    sizes: '(min-width: 1280px) 280px, (min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw',
+  },
+  // página de produto: largura toda no celular; metade a partir de lg → 1176 / 2 ≈ 600
+  productMain: {
+    aspect: 'aspect-produto',
+    ratio: '1:1',
+    fit: 'contain',
+    icon: 'package',
+    sizes: '(min-width: 1280px) 600px, (min-width: 1024px) 50vw, 100vw',
+  },
+  // categoria (.fin-grid de home.html): 2 colunas, 4 a partir de lg → 280
+  category: {
+    aspect: 'aspect-categoria',
+    ratio: '4:3',
+    fit: 'cover',
+    icon: 'heptagram',
+    sizes: '(min-width: 1280px) 280px, (min-width: 1024px) 25vw, 50vw',
+  },
+  // blog (.blog-grid de home.html): 1 coluna, 3 a partir de lg → (1176 − 2 × 20) / 3 ≈ 380
+  blog: {
+    aspect: 'aspect-blog',
+    ratio: '16:9',
+    fit: 'cover',
+    icon: 'heptagram',
+    sizes: '(min-width: 1280px) 380px, (min-width: 1024px) 33vw, 100vw',
+  },
+} as const satisfies Record<
+  string,
+  { aspect: string; ratio: string; fit: 'contain' | 'cover'; icon: IconName; sizes: string }
+>
+
+export type ImageUsage = keyof typeof IMAGE_USAGES

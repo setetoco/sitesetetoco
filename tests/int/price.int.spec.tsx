@@ -47,6 +47,11 @@ describe('Price: variações (Pix e parcelado) da configuração única', () => 
     expect(text(container.firstElementChild)).toBe('R$ 12,26 no Pix (5% de desconto)')
   })
 
+  test('Pix curto (card): só o valor no Pix, o % fica para a página do produto', () => {
+    const { container } = render(<Price cents={1290} variant="pixShort" />)
+    expect(text(container.firstElementChild)).toBe('R$ 12,26 no Pix')
+  })
+
   test('parcelado: "ou 3x de R$ … sem juros"', () => {
     const { container } = render(<Price cents={10000} variant="installments" />)
     expect(text(container.firstElementChild)).toBe('ou 3x de R$ 33,33 sem juros')

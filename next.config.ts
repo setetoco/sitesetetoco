@@ -24,6 +24,10 @@ const nextConfig: NextConfig = {
       {
         pathname: '/api/media/file/**',
       },
+      // foto de exemplo da vitrine /design-system (ilustração, sem dado real)
+      {
+        pathname: '/design-system/**',
+      },
     ],
     qualities: [90, 100],
     remotePatterns: [

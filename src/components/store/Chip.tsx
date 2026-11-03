@@ -1,9 +1,9 @@
 import { Slot, Slottable } from '@radix-ui/react-slot'
 import { cva } from 'class-variance-authority'
-import { Check } from 'lucide-react'
 import React from 'react'
 
 import { cn } from '@/utilities/cn'
+import { Icon } from '@/components/ui/icon'
 
 /**
  * Chip de filtro, em pill (como `.var-chip` de produto.html). Selecionado:
@@ -38,7 +38,7 @@ export function Chip({ selected = false, asChild = false, className, children, .
     : { 'aria-pressed': selected, type: props.type ?? ('button' as const) }
   return (
     <Comp {...props} {...state} className={cn(chipVariants({ selected }), className)}>
-      {selected ? <Check aria-hidden className="size-4" /> : null}
+      {selected ? <Icon name="check" /> : null}
       <Slottable>{children}</Slottable>
     </Comp>
   )

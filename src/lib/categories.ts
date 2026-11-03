@@ -10,4 +10,3 @@ export const CATEGORIES = [
   'Guias',
 ] as const
 
-export type Category = (typeof CATEGORIES)[number]

@@ -86,3 +86,26 @@ describe('papéis de cor', () => {
     expect(ratio).toBeLessThan(4.5)
   })
 })
+
+describe('espaços e larguras (docs/design.md, Layout)', () => {
+  test('espaço entre seções: 48 px, o mais usado nos protótipos', () => {
+    expect(themeTokens('spacing').get('secao')).toBe('3rem')
+  })
+
+  test('larguras: loja 1240, tarefa 1080, leitura 42rem (produto.html) e resumo 340', () => {
+    const containers = themeTokens('container')
+    expect(containers.get('loja')).toBe('77.5rem')
+    expect(containers.get('estreito')).toBe('67.5rem')
+    expect(containers.get('leitura')).toBe('42rem')
+    expect(themeTokens('spacing').get('coluna-resumo')).toBe('21.25rem')
+  })
+
+  test('breakpoints: só os padrões do Tailwind (nenhum --breakpoint-* em tokens.css nem globals.css)', () => {
+    const globals = readFileSync('src/app/(app)/globals.css', 'utf8').replace(
+      /\/\*[\s\S]*?\*\//g,
+      '',
+    )
+    expect([...themeTokens('breakpoint').keys()]).toEqual([])
+    expect(globals.match(/--breakpoint-[a-z0-9-]+\s*:[^;]+/g) ?? []).toEqual([])
+  })
+})

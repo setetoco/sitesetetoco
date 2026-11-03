@@ -1,28 +1,20 @@
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import path from 'node:path'
+import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
+
+import { filesUnder, GUARDED } from '../helpers/guarded'
 
 /**
  * Cor só por token (docs/design.md, Tokens 1). Cor literal só em
- * `src/app/(app)/tokens.css`. As páginas do template ficam de fora até serem
- * refeitas; tudo o que é base (design system, ui, providers, lib) é vigiado.
+ * `src/app/(app)/tokens.css`. Pastas vigiadas: tests/helpers/guarded.ts.
  */
-const GUARDED = [
-  'src/app/(app)/globals.css',
-  'src/app/(app)/layout.tsx',
-  'src/app/(app)/design-system',
-  'src/components/store',
-  'src/components/brand',
-  'src/components/ui',
-  'src/providers',
-  'src/lib',
-  'src/utilities',
-]
 
 /** Exceções com motivo. */
 const ALLOWED = [
   // themeColor do viewport: metadado fora do CSS, amarrado ao token por scripts/contrast/brand-assets.test.ts
   /^\s*themeColor: '#[0-9a-f]{6}',/i,
+  // variantes `ghost` e `nav` do template no botão: saem quando as páginas dele forem refeitas
+  /^\s*(?:ghost:\s*)?'relative shrink-0 whitespace-nowrap rounded-md text-primary\/50 hover:text-primary/,
+  /^\s*nav: 'relative shrink-0 whitespace-nowrap rounded-md text-primary\/50/,
 ]
 
 const PALETTE =
@@ -43,6 +35,12 @@ const RULES: [string, RegExp][] = [
     'valor arbitrário',
     new RegExp(`(?<![\\w-])(?:${COLOR_UTILITY})-\\[(?![\\d.]|calc\\()[^\\]]+\\]`),
   ],
+  // texto com transparência: o gate de contraste mede o token cheio, não a mistura
+  // (text-sm/6 é tamanho/altura de linha e passa)
+  [
+    'texto com transparência',
+    /(?<![\w-])text-(?!(?:xs|sm|base|lg|xl|\dxl|mini)\/)[a-z][a-z-]*\/\d+/,
+  ],
   [
     'cor por nome',
     new RegExp(
@@ -59,12 +57,6 @@ function violations(text: string): string[] {
     .flatMap((line) =>
       RULES.filter(([, re]) => re.test(line)).map(([name]) => `${name}: ${line.trim()}`),
     )
-}
-
-function filesUnder(entry: string): string[] {
-  if (!existsSync(entry)) return []
-  if (statSync(entry).isFile()) return [entry]
-  return readdirSync(entry).flatMap((name) => filesUnder(path.join(entry, name)))
 }
 
 describe('o guarda de cor reconhece', () => {
@@ -86,6 +78,8 @@ describe('o guarda de cor reconhece', () => {
     'color: hwb(12 50% 0%);',
     'color: color-mix(in srgb, red, blue);',
     'stroke: #faf7f1;',
+    'className="text-primary/50"',
+    'className="hover:text-texto-secundario/80"',
   ])('cor solta em %s', (line) => {
     expect(violations(line)).not.toEqual([])
   })
@@ -97,6 +91,7 @@ describe('o guarda de cor reconhece', () => {
     'className="divide-borda-padrao"',
     "themeColor: '#faf7f1',",
     'className="text-sm text-balance bg-transparent"',
+    'className="text-sm/6 text-texto-primario"',
   ])('token ou valor sem cor em %s', (line) => {
     expect(violations(line)).toEqual([])
   })

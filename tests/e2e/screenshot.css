@@ -1,0 +1,4 @@
+/* Teste de foto: esconde o que não é da página (indicador do Next em dev). */
+nextjs-portal {
+  display: none !important;
+}
