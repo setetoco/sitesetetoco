@@ -13,12 +13,14 @@ export const Categories: CollectionConfig = {
   },
   admin: {
     useAsTitle: 'title',
-    group: 'Content',
+    group: 'Catálogo',
   },
+  labels: { singular: 'Categoria', plural: 'Categorias' },
   fields: [
     {
       name: 'title',
       type: 'text',
+      label: 'Nome',
       required: true,
     },
     slugField({

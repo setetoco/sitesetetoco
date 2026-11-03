@@ -75,6 +75,9 @@ export interface Config {
     users: User;
     pages: Page;
     categories: Category;
+    orixas: Orixa;
+    purposes: Purpose;
+    materials: Material;
     media: Media;
     forms: Form;
     'form-submissions': FormSubmission;
@@ -108,6 +111,9 @@ export interface Config {
     users: UsersSelect<false> | UsersSelect<true>;
     pages: PagesSelect<false> | PagesSelect<true>;
     categories: CategoriesSelect<false> | CategoriesSelect<true>;
+    orixas: OrixasSelect<false> | OrixasSelect<true>;
+    purposes: PurposesSelect<false> | PurposesSelect<true>;
+    materials: MaterialsSelect<false> | MaterialsSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
     forms: FormsSelect<false> | FormsSelect<true>;
     'form-submissions': FormSubmissionsSelect<false> | FormSubmissionsSelect<true>;
@@ -301,6 +307,11 @@ export interface Product {
   priceInBRLEnabled?: boolean | null;
   priceInBRL?: number | null;
   relatedProducts?: (number | Product)[] | null;
+  sku?: string | null;
+  weight?: number | null;
+  height?: number | null;
+  width?: number | null;
+  length?: number | null;
   meta?: {
     title?: string | null;
     /**
@@ -310,6 +321,9 @@ export interface Product {
     description?: string | null;
   };
   categories?: (number | Category)[] | null;
+  orixas?: (number | Orixa)[] | null;
+  purposes?: (number | Purpose)[] | null;
+  materials?: (number | Material)[] | null;
   /**
    * When enabled, the slug will auto-generate from the title field on save and autosave.
    */
@@ -881,10 +895,42 @@ export interface Variant {
   inventory?: number | null;
   priceInBRLEnabled?: boolean | null;
   priceInBRL?: number | null;
+  sku?: string | null;
   updatedAt: string;
   createdAt: string;
   deletedAt?: string | null;
   _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "orixas".
+ */
+export interface Orixa {
+  id: number;
+  title: string;
+  sense?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "purposes".
+ */
+export interface Purpose {
+  id: number;
+  title: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "materials".
+ */
+export interface Material {
+  id: number;
+  title: string;
+  updatedAt: string;
+  createdAt: string;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1064,6 +1110,18 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'categories';
         value: number | Category;
+      } | null)
+    | ({
+        relationTo: 'orixas';
+        value: number | Orixa;
+      } | null)
+    | ({
+        relationTo: 'purposes';
+        value: number | Purpose;
+      } | null)
+    | ({
+        relationTo: 'materials';
+        value: number | Material;
       } | null)
     | ({
         relationTo: 'media';
@@ -1364,6 +1422,34 @@ export interface CategoriesSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "orixas_select".
+ */
+export interface OrixasSelect<T extends boolean = true> {
+  title?: T;
+  sense?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "purposes_select".
+ */
+export interface PurposesSelect<T extends boolean = true> {
+  title?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "materials_select".
+ */
+export interface MaterialsSelect<T extends boolean = true> {
+  title?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "media_select".
  */
 export interface MediaSelect<T extends boolean = true> {
@@ -1561,6 +1647,7 @@ export interface VariantsSelect<T extends boolean = true> {
   inventory?: T;
   priceInBRLEnabled?: T;
   priceInBRL?: T;
+  sku?: T;
   updatedAt?: T;
   createdAt?: T;
   deletedAt?: T;
@@ -1619,6 +1706,11 @@ export interface ProductsSelect<T extends boolean = true> {
   priceInBRLEnabled?: T;
   priceInBRL?: T;
   relatedProducts?: T;
+  sku?: T;
+  weight?: T;
+  height?: T;
+  width?: T;
+  length?: T;
   meta?:
     | T
     | {
@@ -1627,6 +1719,9 @@ export interface ProductsSelect<T extends boolean = true> {
         description?: T;
       };
   categories?: T;
+  orixas?: T;
+  purposes?: T;
+  materials?: T;
   generateSlug?: T;
   slug?: T;
   updatedAt?: T;

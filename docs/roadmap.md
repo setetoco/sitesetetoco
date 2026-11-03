@@ -4,7 +4,7 @@ Ordem de construção. Trabalhar só na etapa atual (a primeira sem ✅).
 
 ## Fase A — Fundação
 1. ✅ Brasil: R$, pt-BR, fuso (escopo 16)
-2. Dados: produtos, 8 categorias, variações, estoque (escopo 7, 13, 18)
+2. ✅ Dados: produtos, 8 categorias, variações, estoque (escopo 7, 13, 18)
 3. Imagens: Cloudinary (escopo 18)
 4. Design system: tokens dos HTMLs + frontend-design (escopo 19)
 
@@ -16,7 +16,7 @@ Ordem de construção. Trabalhar só na etapa atual (a primeira sem ✅).
 7. Catálogo, filtros, busca (escopo 21)
 8. Página de produto (escopo 22)
 9. Carrinho (escopo 24)
-10. Frete: Melhor Envio + ViaCEP (escopo 14)
+10. Frete: Melhor Envio + ViaCEP (escopo 14) — tornar SKU, peso e medidas obrigatórios
 11. Checkout completo: Bricks, Zod, Turnstile (escopo 24)
 12. E-mails de pedido: Resend + React Email (escopo 24)
 13. Conta do cliente (escopo 25)

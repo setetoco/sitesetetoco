@@ -2,8 +2,8 @@ import type { CollectionSlug, GlobalSlug, Payload, PayloadRequest, File } from '
 
 import { contactFormData } from './contact-form'
 import { contactPageData } from './contact-page'
-import { productHatData } from './product-hat'
-import { productTshirtData, productTshirtVariant } from './product-tshirt'
+import { productGuiaData, productGuiaVariant } from './product-guia'
+import { productVelaData } from './product-vela'
 import { homePageData } from './home'
 import { imageHatData } from './image-hat'
 import { imageTshirtBlackData } from './image-tshirt-black'
@@ -13,6 +13,9 @@ import { Address, Transaction, VariantOption } from '@/payload-types'
 
 const collections: CollectionSlug[] = [
   'categories',
+  'orixas',
+  'purposes',
+  'materials',
   'media',
   'pages',
   'products',
@@ -27,18 +30,37 @@ const collections: CollectionSlug[] = [
   'orders',
 ]
 
-const categories = ['Accessories', 'T-Shirts', 'Hats']
-
-const sizeVariantOptions = [
-  { label: 'Small', value: 'small' },
-  { label: 'Medium', value: 'medium' },
-  { label: 'Large', value: 'large' },
-  { label: 'X Large', value: 'xlarge' },
+const categories = [
+  'Firmas',
+  'Pingentes',
+  'Aromaterapia',
+  'Pedrarias',
+  'Naturais',
+  'Chaveiros',
+  'Velas',
+  'Guias',
 ]
 
+const orixas = [
+  { title: 'Oxalá', sense: 'Fé' },
+  { title: 'Logunan', sense: 'Religião' },
+  { title: 'Ogum', sense: 'Lei' },
+  { title: 'Oxóssi', sense: 'Conhecimento' },
+  { title: 'Xangô', sense: 'Justiça' },
+  { title: 'Iansã', sense: 'Lei e Tempo' },
+  { title: 'Oxum', sense: 'Amor' },
+  { title: 'Oxumaré', sense: 'Renovação' },
+  { title: 'Obá', sense: 'Conhecimento' },
+  { title: 'Obaluaiê', sense: 'Evolução' },
+  { title: 'Nanã', sense: 'Decantação' },
+  { title: 'Iemanjá', sense: 'Geração' },
+]
+
+const purposes = ['Proteção', 'Congá', 'Iniciantes']
+
 const colorVariantOptions = [
-  { label: 'Black', value: 'black' },
-  { label: 'White', value: 'white' },
+  { label: 'Preta', value: 'preta' },
+  { label: 'Branca', value: 'branca' },
 ]
 
 const globals: GlobalSlug[] = ['header', 'footer']
@@ -146,9 +168,6 @@ export const seed = async ({
     imageTshirtBlack,
     imageTshirtWhite,
     imageHero,
-    accessoriesCategory,
-    tshirtsCategory,
-    hatsCategory,
   ] = await Promise.all([
     payload.create({
       collection: 'users',
@@ -179,51 +198,37 @@ export const seed = async ({
       data: imageHero1Data,
       file: heroBuffer,
     }),
-    ...categories.map((category) =>
-      payload.create({
-        collection: 'categories',
-        data: {
-          title: category,
-          slug: category,
-        },
-      }),
-    ),
   ])
 
-  payload.logger.info(`— Seeding variant types and options...`)
+  payload.logger.info(`— Seeding categories, orixás and purposes...`)
 
-  const sizeVariantType = await payload.create({
-    collection: 'variantTypes',
-    data: {
-      name: 'size',
-      label: 'Size',
-    },
-  })
+  const [categoryDocs, orixaDocs, purposeDocs] = await Promise.all([
+    Promise.all(
+      categories.map((title) =>
+        payload.create({ collection: 'categories', data: { title, slug: title.toLowerCase() } }),
+      ),
+    ),
+    Promise.all(orixas.map((data) => payload.create({ collection: 'orixas', data }))),
+    Promise.all(purposes.map((title) => payload.create({ collection: 'purposes', data: { title } }))),
+  ])
 
-  const sizeVariantOptionsResults: VariantOption[] = []
-
-  for (const option of sizeVariantOptions) {
-    const result = await payload.create({
-      collection: 'variantOptions',
-      data: {
-        ...option,
-        variantType: sizeVariantType.id,
-      },
-    })
-    sizeVariantOptionsResults.push(result)
+  const byTitle = <T extends { title: string }>(docs: T[], title: string): T => {
+    const doc = docs.find((item) => item.title === title)
+    if (!doc) throw new Error(`Seed: missing ${title}`)
+    return doc
   }
 
-  const [small, medium, large, xlarge] = sizeVariantOptionsResults
+  payload.logger.info(`— Seeding variant types and options...`)
 
   const colorVariantType = await payload.create({
     collection: 'variantTypes',
     data: {
-      name: 'color',
-      label: 'Color',
+      name: 'cor',
+      label: 'Cor',
     },
   })
 
-  const [black, white] = await Promise.all(
+  const [black, white]: VariantOption[] = await Promise.all(
     colorVariantOptions.map((option) => {
       return payload.create({
         collection: 'variantOptions',
@@ -237,71 +242,56 @@ export const seed = async ({
 
   payload.logger.info(`— Seeding products...`)
 
-  const productHat = await payload.create({
+  const productVela = await payload.create({
     collection: 'products',
     depth: 0,
-    data: productHatData({
+    data: productVelaData({
       galleryImage: imageHat,
       metaImage: imageHat,
-      variantTypes: [colorVariantType],
-      categories: [hatsCategory],
-      relatedProducts: [],
+      categories: [byTitle(categoryDocs, 'Velas')],
+      orixas: [byTitle(orixaDocs, 'Oxalá')],
+      purposes: [byTitle(purposeDocs, 'Congá'), byTitle(purposeDocs, 'Iniciantes')],
     }),
   })
 
-  const productTshirt = await payload.create({
+  const productGuia = await payload.create({
     collection: 'products',
     depth: 0,
-    data: productTshirtData({
+    data: productGuiaData({
       galleryImages: [
         { image: imageTshirtBlack, variantOption: black },
         { image: imageTshirtWhite, variantOption: white },
       ],
       metaImage: imageTshirtBlack,
-      contentImage: imageHero,
-      variantTypes: [colorVariantType, sizeVariantType],
-      categories: [tshirtsCategory],
-      relatedProducts: [productHat],
+      variantTypes: [colorVariantType],
+      categories: [byTitle(categoryDocs, 'Guias')],
+      orixas: [byTitle(orixaDocs, 'Oxalá'), byTitle(orixaDocs, 'Ogum')],
+      purposes: [byTitle(purposeDocs, 'Proteção')],
+      relatedProducts: [productVela],
     }),
   })
 
-  let hoodieID: number | string = productTshirt.id
-
-  if (payload.db.defaultIDType === 'text') {
-    hoodieID = `"${hoodieID}"`
-  }
-
-  const [
-    smallTshirtHoodieVariant,
-    mediumTshirtHoodieVariant,
-    largeTshirtHoodieVariant,
-    xlargeTshirtHoodieVariant,
-  ] = await Promise.all(
-    [small, medium, large, xlarge].map((variantOption) =>
-      payload.create({
-        collection: 'variants',
-        depth: 0,
-        data: productTshirtVariant({
-          product: productTshirt,
-          variantOptions: [variantOption, white],
-        }),
+  const [guiaBrancaVariant, guiaPretaVariant] = await Promise.all([
+    payload.create({
+      collection: 'variants',
+      depth: 0,
+      data: productGuiaVariant({
+        product: productGuia,
+        variantOptions: [white],
+        sku: 'GUI-MIC-BRA',
       }),
-    ),
-  )
-
-  await Promise.all(
-    [small, medium, large, xlarge].map((variantOption) =>
-      payload.create({
-        collection: 'variants',
-        depth: 0,
-        data: productTshirtVariant({
-          product: productTshirt,
-          variantOptions: [variantOption, black],
-          ...(variantOption.value === 'medium' ? { inventory: 0 } : {}),
-        }),
+    }),
+    payload.create({
+      collection: 'variants',
+      depth: 0,
+      data: productGuiaVariant({
+        product: productGuia,
+        variantOptions: [black],
+        sku: 'GUI-MIC-PRE',
+        inventory: 0,
       }),
-    ),
-  )
+    }),
+  ])
 
   payload.logger.info(`— Seeding contact form...`)
 
@@ -399,8 +389,8 @@ export const seed = async ({
       currency: 'BRL',
       items: [
         {
-          product: productTshirt.id,
-          variant: mediumTshirtHoodieVariant.id,
+          product: productGuia.id,
+          variant: guiaPretaVariant.id,
           quantity: 1,
         },
       ],
@@ -417,7 +407,7 @@ export const seed = async ({
       createdAt: oldTimestamp,
       items: [
         {
-          product: productHat.id,
+          product: productVela.id,
           quantity: 1,
         },
       ],
@@ -434,13 +424,13 @@ export const seed = async ({
       subtotal: 7499,
       items: [
         {
-          product: productTshirt.id,
-          variant: smallTshirtHoodieVariant.id,
+          product: productGuia.id,
+          variant: guiaBrancaVariant.id,
           quantity: 1,
         },
         {
-          product: productTshirt.id,
-          variant: mediumTshirtHoodieVariant.id,
+          product: productGuia.id,
+          variant: guiaPretaVariant.id,
           quantity: 1,
         },
       ],
@@ -464,13 +454,13 @@ export const seed = async ({
       shippingAddress: baseAddressBRData,
       items: [
         {
-          product: productTshirt.id,
-          variant: smallTshirtHoodieVariant.id,
+          product: productGuia.id,
+          variant: guiaBrancaVariant.id,
           quantity: 1,
         },
         {
-          product: productTshirt.id,
-          variant: mediumTshirtHoodieVariant.id,
+          product: productGuia.id,
+          variant: guiaPretaVariant.id,
           quantity: 1,
         },
       ],
@@ -488,13 +478,13 @@ export const seed = async ({
       shippingAddress: baseAddressBRData,
       items: [
         {
-          product: productTshirt.id,
-          variant: smallTshirtHoodieVariant.id,
+          product: productGuia.id,
+          variant: guiaBrancaVariant.id,
           quantity: 1,
         },
         {
-          product: productTshirt.id,
-          variant: mediumTshirtHoodieVariant.id,
+          product: productGuia.id,
+          variant: guiaPretaVariant.id,
           quantity: 1,
         },
       ],

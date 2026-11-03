@@ -128,6 +128,15 @@ export const plugins: Plugin[] = [
     },
     products: {
       productsCollectionOverride: ProductsCollection,
+      variants: {
+        variantsCollectionOverride: ({ defaultCollection }) => ({
+          ...defaultCollection,
+          fields: [
+            ...defaultCollection.fields,
+            { name: 'sku', type: 'text', label: 'SKU', unique: true, index: true },
+          ],
+        }),
+      },
     },
   }),
 ]

@@ -38,4 +38,27 @@ test.describe('Admin Panel', () => {
     const editViewArtifact = page.locator('input[name="email"]')
     await expect(editViewArtifact).toBeVisible()
   })
+
+  test('shows the catalog lists in Portuguese', async () => {
+    for (const [slug, heading] of [
+      ['categories', 'Categorias'],
+      ['orixas', 'Orixás'],
+      ['purposes', 'Finalidades'],
+      ['materials', 'Materiais'],
+    ]) {
+      await page.goto(`http://localhost:3000/admin/collections/${slug}`)
+      await expect(page.locator('h1', { hasText: heading }).first()).toBeVisible()
+    }
+  })
+
+  test('product form has shipping fields and catalog relations', async () => {
+    await page.goto('http://localhost:3000/admin/collections/products/create')
+    for (const name of ['orixas', 'purposes', 'materials']) {
+      await expect(page.locator(`#field-${name}`)).toBeVisible()
+    }
+    await page.getByRole('button', { name: 'Product Details' }).click()
+    for (const name of ['sku', 'weight', 'height', 'width', 'length']) {
+      await expect(page.locator(`input[name="${name}"]`)).toBeVisible()
+    }
+  })
 })

@@ -18,7 +18,7 @@ import {
   InlineToolbarFeature,
   lexicalEditor,
 } from '@payloadcms/richtext-lexical'
-import { DefaultDocumentIDType, Where } from 'payload'
+import { DefaultDocumentIDType, Field, Where } from 'payload'
 
 export const ProductsCollection: CollectionOverride = ({ defaultCollection }) => ({
   ...defaultCollection,
@@ -170,6 +170,22 @@ export const ProductsCollection: CollectionOverride = ({ defaultCollection }) =>
               hasMany: true,
               relationTo: 'products',
             },
+            { name: 'sku', type: 'text', label: 'SKU', unique: true, index: true },
+            {
+              type: 'collapsible',
+              label: 'Envio',
+              fields: [
+                { name: 'weight', type: 'number', label: 'Peso (g)', min: 0 },
+                {
+                  type: 'row',
+                  fields: [
+                    { name: 'height', type: 'number', label: 'Altura (cm)', min: 0 },
+                    { name: 'width', type: 'number', label: 'Largura (cm)', min: 0 },
+                    { name: 'length', type: 'number', label: 'Comprimento (cm)', min: 0 },
+                  ],
+                },
+              ],
+            },
           ],
           label: 'Product Details',
         },
@@ -210,8 +226,25 @@ export const ProductsCollection: CollectionOverride = ({ defaultCollection }) =>
         sortOptions: 'title',
       },
       hasMany: true,
+      label: 'Categorias',
       relationTo: 'categories',
     },
+    ...(
+      [
+        ['orixas', 'Orixás'],
+        ['purposes', 'Finalidades'],
+        ['materials', 'Materiais'],
+      ] as const
+    ).map(
+      ([relationTo, label]): Field => ({
+        name: relationTo,
+        type: 'relationship',
+        admin: { position: 'sidebar', sortOptions: 'title' },
+        hasMany: true,
+        label,
+        relationTo,
+      }),
+    ),
     slugField(),
   ],
 })

@@ -17,8 +17,11 @@ import { ptTranslations as ecommercePt } from '@payloadcms/plugin-ecommerce/tran
 import { fileURLToPath } from 'url'
 
 import { Categories } from '@/collections/Categories'
+import { Materials } from '@/collections/Materials'
 import { Media } from '@/collections/Media'
+import { Orixas } from '@/collections/Orixas'
 import { Pages } from '@/collections/Pages'
+import { Purposes } from '@/collections/Purposes'
 import { Users } from '@/collections/Users'
 import { Footer } from '@/globals/Footer'
 import { Header } from '@/globals/Header'
@@ -44,7 +47,7 @@ export default buildConfig({
     },
     user: Users.slug,
   },
-  collections: [Users, Pages, Categories, Media],
+  collections: [Users, Pages, Categories, Orixas, Purposes, Materials, Media],
   db: postgresAdapter({
     pool: {
       connectionString: process.env.DATABASE_URL || '',
