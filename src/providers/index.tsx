@@ -4,7 +4,6 @@ import { stripeAdapterClient } from '@payloadcms/plugin-ecommerce/payments/strip
 import React from 'react'
 
 import { HeaderThemeProvider } from './HeaderTheme'
-import { ThemeProvider } from './Theme'
 import { SonnerProvider } from '@/providers/Sonner'
 import { currenciesConfig } from '@/lib/locale'
 
@@ -12,7 +11,7 @@ export const Providers: React.FC<{
   children: React.ReactNode
 }> = ({ children }) => {
   return (
-    <ThemeProvider>
+    <>
       <AuthProvider>
         <HeaderThemeProvider>
           <SonnerProvider />
@@ -46,6 +45,6 @@ export const Providers: React.FC<{
           </EcommerceProvider>
         </HeaderThemeProvider>
       </AuthProvider>
-    </ThemeProvider>
+    </>
   )
 }

@@ -1,0 +1,60 @@
+/**
+ * Nomes próprios dos tokens de src/app/(app)/tokens.css, para o tailwind-merge
+ * agrupar as classes certas (ex.: `font-semiforte` é peso, não família).
+ * Teste `tests/int/cn.int.spec.ts` falha se esta lista divergir do tokens.css.
+ */
+export const TOKEN_SCALES = {
+  font: ['texto', 'display', 'codigo'],
+  'font-weight': ['regular', 'medio', 'semiforte', 'forte'],
+  text: [
+    'mini',
+    'selo-quantidade',
+    'nota-funil',
+    'rotulo-funil',
+    'item-resumo',
+    'conta-funil',
+    'campo-funil',
+    'corpo-funil',
+    'titulo-cartao',
+    'total-funil',
+    'display',
+  ],
+  leading: ['texto', 'titulo', 'compacta'],
+  radius: [
+    'nenhum',
+    'sutil',
+    'padrao',
+    'pill',
+    'controle',
+    'destacado',
+    'cartao-funil',
+    'controle-funil',
+    'miniatura',
+    'marcador',
+  ],
+  shadow: [
+    'plano',
+    'elevado',
+    'sobreposto',
+    'halo-destaque',
+    'cartao-funil',
+    'cta',
+    'cta-hover',
+    'opcao-escolhida',
+    'foco-campo',
+    'miniatura-resumo',
+  ],
+  spacing: [
+    'toque-minimo',
+    'altura-avisos',
+    'altura-cabecalho',
+    'altura-cabecalho-condensado',
+    'altura-cabecalho-movel',
+    'altura-cabecalho-condensado-movel',
+    'altura-nav',
+    'altura-nav-condensada',
+    'coluna-resumo',
+  ],
+  tracking: ['marcador', 'cep'],
+  ease: ['padrao', 'entrada', 'saida'],
+} as const

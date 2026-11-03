@@ -4,7 +4,7 @@ import { LIMIAR_TEXTO, LIMIAR_UI, razaoContraste } from './wcag.ts';
 
 /**
  * Gate de contraste do repo (20.7): avalia os 22 pares de uso de 19.10 sobre
- * os tokens materializados em src/app/globals.css (fonte única). Falha (exit 1)
+ * os tokens materializados em src/app/(app)/tokens.css (fonte única). Falha (exit 1)
  * se qualquer par ficar abaixo do limiar — recomendado como gate de CI (Lote F).
  * Execução: `pnpm contraste`.
  */
@@ -21,7 +21,7 @@ export function avaliarPares(tokens: ReadonlyMap<string, string>): readonly Resu
     const fundo = tokens.get(par.fundo);
     if (primeiroPlano === undefined || fundo === undefined) {
       throw new Error(
-        `par "${par.nome}": token ausente em globals.css (${par.primeiroPlano} / ${par.fundo})`,
+        `par "${par.nome}": token ausente em ${CAMINHO_TOKENS} (${par.primeiroPlano} / ${par.fundo})`,
       );
     }
     const razao = razaoContraste(primeiroPlano, fundo);

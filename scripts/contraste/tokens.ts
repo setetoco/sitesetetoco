@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 /**
- * Lê os tokens de cor MATERIALIZADOS em `src/app/globals.css` — fonte única
+ * Lê os tokens de cor MATERIALIZADOS em `src/app/(app)/tokens.css` — fonte única
  * dos valores (20.7): o script não duplica hex; mudar um token re-roda o gate.
  *
  * Endurecimento (revisão Lote C): TODA declaração `--color-*` é validada —
@@ -14,8 +14,7 @@ import { readFileSync } from 'node:fs';
  * definido sem compor o fundo, então esses slots nunca entram em pares.ts
  * (par que os referencie estoura em hexParaRgb com erro nomeado).
  */
-// Projeto novo: lê a referência antiga até os tokens irem para o app (etapa 4).
-export const CAMINHO_TOKENS = 'docs/design/referencia/tokens-antigo.css';
+export const CAMINHO_TOKENS = 'src/app/(app)/tokens.css';
 
 const PADRAO_DECLARACAO_COR = /--color-([a-z0-9-]+|\*)\s*:\s*([^;]+);/g;
 const PADRAO_HEX_6 = /^#[0-9a-fA-F]{6}$/;

@@ -5,10 +5,14 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 ## Arquivos de referência
 
 - Protótipos: `docs/prototypes/` (home, categoria, produto, carrinho, checkout-entrega, checkout-pagamento)
-- Tokens antigos: `docs/design/referencia/tokens-antigo.css` (bloco `@theme`)
-- Logo: `docs/design/logo/` · favicon: `public/icon.svg`
-- Fontes: `src/fonts/` (Inter + Lora, ver `FONTES.md`)
-- Gate de contraste: `node scripts/contraste/executar.ts` (57 pares, sai com erro se algum falhar)
+- Tokens do app: `src/app/(app)/tokens.css` (fonte única; ponte shadcn em `globals.css`)
+- Tokens antigos (referência): `docs/design/referencia/tokens-antigo.css`
+- Auditoria dos protótipos: `docs/design-audit.md`
+- Logo: `docs/design/logo/` · componente `src/components/brand/` · favicon: `public/icon.svg`
+- Marca (nome, tagline, WhatsApp): `src/lib/brand.ts`
+- Componentes base: `src/components/store/` · vitrine: `/design-system` (só em desenvolvimento)
+- Fontes: `src/fonts/` (Inter + Lora via `next/font/local`, ver `FONTES.md`)
+- Gate de contraste: `pnpm contraste` (57 pares, sai com erro se algum falhar; também roda no `test:int`)
 
 ## Identidade (decisão do dono)
 

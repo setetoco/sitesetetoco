@@ -1,6 +1,7 @@
 'use client'
 
-import type { Theme } from '@/providers/Theme/types'
+/** Tema do cabeçalho sobre o hero (escopo local, não é modo escuro do site). */
+type Theme = 'dark' | 'light'
 
 import React, { createContext, useCallback, useContext, useState } from 'react'
 

@@ -25,7 +25,7 @@
  *
  * ADR-0017 (2026-07-20, Lote 0.4): paleta marrom/dourado/creme do protótipo
  * do dono — MESMOS pares de uso (os papéis não mudaram), VALORES novos em
- * globals.css, +4 pares do papel novo "destaque" (texto sobre o CTA dourado
+ * tokens.css, +4 pares do papel novo "destaque" (texto sobre o CTA dourado
  * nos 2 estados + dourado como texto pequeno em fundo claro via gold-600).
  * O anel de foco em contexto escuro passa a ser `acao-destaque` (gold-400,
  * anel do protótipo).
@@ -44,7 +44,7 @@
  *
  * NÃO entra `borda-padrao` × `superficie-cartao` (1,17:1), e é decisão, não
  * esquecimento: essa borda é DIVISÓRIA DECORATIVA (mesma doutrina já
- * registrada no slot em globals.css). O que identifica o cartão agora é a
+ * registrada no slot em tokens.css). O que identifica o cartão agora é a
  * própria diferença de superfície (branco sobre creme), não a linha — e
  * 1.4.11 fala de informação necessária para identificar COMPONENTES e
  * ESTADOS, não de contêiner. Nenhum controle depende dela para ser percebido:
@@ -312,7 +312,7 @@ export const PARES_DE_USO: readonly ParDeUso[] = [
   },
   // Lote 0 da #21 (superfícies escuras) recalibrado no ADR-0017: sobre
   // `superficie-inversa` o anel NÃO usa `foco` (#8a6318 = 3.02:1, no limite) —
-  // globals.css troca o outline para `acao-destaque` (gold-400, anel do
+  // tokens.css troca o outline para `acao-destaque` (gold-400, anel do
   // protótipo) em `.superficie-escura`. Este par valida a COR EFETIVA do anel
   // no contexto escuro (2.4.7/1.4.11) — e, de carona, o preenchimento do CTA
   // dourado sobre superfícies escuras (mesmos tokens).

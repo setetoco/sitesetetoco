@@ -1,0 +1,116 @@
+# Auditoria dos protótipos (etapa 4)
+
+Seis protótipos de `docs/prototypes/`, lidos inteiros e conferidos com `docs/design.md` e `tokens-antigo.css`. Os itens que o dono já conhecia ficaram de fora: avaliações e números inventados, "6x" × "3x sem juros", cupons diferentes e "troca em 30 dias".
+Severidade: **A** alto · **M** médio · **B** baixo. `L` = linha do protótipo.
+
+## Problemas comuns a todas as páginas
+
+- **A** Anel de foco dourado claro (`gold-400`) sobre fundo claro: 2,07–2,21:1, abaixo do mínimo de 3:1. → usar o token `foco` (#8a6318). `gold-400` só em fundo escuro.
+- **A** Borda de campo com `--line` (12% de opacidade): 1,27–1,36:1, abaixo de 3:1. → usar o token `borda-enfase`.
+- **A** Fontes pelo Google Fonts (CDN), o que é proibido. → usar `next/font/local` (já feito nesta etapa).
+- **A** "CNPJ 00.000.000/0001-00" (ou 0000-00): dado legal inventado, bloqueia publicação.
+- **A** Gavetas fechadas (menu, filtros) continuam recebendo foco pelo Tab. → `inert` quando fechada; ao abrir, o foco entra, Esc fecha e o foco volta ao gatilho.
+- **A** O fluxo de compra não funciona sem JavaScript (formulários sem `action`, totais montados por JS).
+- **M** Cor de sucesso antiga `#2E7D5B`, que reprovava o AA. → usar o token recalibrado (#2b7756).
+- **M** Faltam ou estão errados: o link "Ir para o conteúdo" (às vezes "Pular…") e o `<main tabindex="-1">`.
+
+## Por página
+
+### home.html
+- **A** Busca em tela cheia no celular sem como fechar (L515, 1797).
+- **A** Hero (6 s) e barra de avisos (5 s) giram sem botão de pausa (L2609, 2723); `aria-live` anuncia a cada troca.
+- **A** Preço em dourado `gold-500` em cartão claro: 3,04:1 (L765).
+- **A** Texto: "Restam 4 unidades" e barra "X de Y vendidos" são escassez; "proteger a casa, o corpo e os caminhos" promete resultado espiritual; o blog prescreve ritual ("a ordem certa", "o preparo correto").
+- **M** Header condensa animando `height`/`font-size`, o que causa CLS (L99–295). O comentário "zero CLS" não confere.
+- **M** E-mail inválido na newsletter apaga o campo e põe o erro no placeholder (L2698).
+- **M** "12 Tronos" e as atribuições aos Orixás são doutrina de uma escola só, apresentada como fato. Validar com o dono.
+
+### categoria.html
+- **A** XSS refletido: `?linha=<img onerror>` executa script (L2551, 2618). Parâmetros da URL não são validados; `?disp=foo` quebra a página.
+- **A** Cada filtro ou troca de página re-renderiza por `innerHTML` e o foco cai no `<body>` (L2597).
+- **A** A gaveta de filtros não é um diálogo, e "Ver produtos" fica depois dos 12 cards na ordem do Tab (L2736, 2141).
+- **A** Toolbar estoura 320 px (410 px). O painel de filtros sticky (845 px) não cabe numa tela de 800 px.
+- **M** Dois cliques rápidos travam "Adicionar" em "Adicionado ✓". Preço sem `tnum`.
+
+### produto.html
+- **A** `role="listitem"` no `<button>` das miniaturas apaga o papel de botão (L869).
+- **A** `.escuro :focus-visible` não pega o próprio elemento: o foco no header fica em 2,12:1 (L98).
+- **A** No celular, Entrar e Carrinho ficam sem nome acessível (L308).
+- **A** Texto: "trabalhos de firmeza", "sustentação do pedido" e a seção "Como usar na tradição" são prescrição ritual. Trocar por "Uso e cuidados" + "converse com quem te orienta".
+- **M** A descrição ("uma semana acesa") contradiz o aviso CDC ("nunca deixe acesa sem supervisão").
+- **Requisitos (`.anot`, texto do dono — entram na etapa 8):**
+  1. Imagem principal: alt obrigatório, `width`/`height` declarados, prioridade de carregamento (LCP) (L849).
+  2. Zoom = sobreposição simples na própria página; miniaturas roláveis no celular; imagem por variante (L883).
+  3. Preço em centavos (inteiro) no dado; `tnum` sempre; **sem parcelamento** (L904).
+  4. Variante selecionada fica na URL; a esgotada continua focável e anuncia "indisponível", não some (L931). Seletor = `radiogroup` com `aria-checked`.
+  5. Aviso de segurança sempre que o produto tiver classe de risco (CDC art. 31) (L955).
+  6. CTA presente e em destaque desde já; a ação real vem com o carrinho (L979).
+  7. Peso e dimensões vêm da variante selecionada; país de origem é lacuna declarada (L997).
+  8. Seção editorial é só estrutura; o conteúdo real vem do dono (L1026).
+  9. Variante única: sem seletor, mesmo layout, nada muda de lugar (L1135).
+  10. Esgotado: preço visível em `texto-secundario`; CTA continua, com `aria-disabled` e foco preservado (L1169).
+  11. Sob encomenda: o rótulo do CTA muda; o prazo extra entra como microcopy quando houver dado real (L1180).
+
+### carrinho.html
+- **A** O frete escolhido é guardado pelo preço, não pelo id: abaixo de R$ 199 o resumo mostra "Grátis" e o Total sai sem o frete (L2009).
+- **A** Ao remover um item, o foco cai no `body`; "Desfazer" só aparece no toast, que some em 8 s.
+- **A** Texto: "Últimas N unidades" em vermelho (escassez), "Pemba **consagrada**", "Complete o axé" (fé como gatilho de venda).
+- **M** Contas em ponto flutuante (diferença de R$ 0,01 possível). → usar centavos inteiros.
+- **Escopo:** cupom e sugestões de produto (cross-sell) são do item 10, "Depois da 1ª venda".
+
+### checkout-entrega.html
+- **A** Pede dados pessoais (e-mail, nome, CPF) **antes** de mostrar frete e prazo (design.md, Texto 6).
+- **A** "Trocar CEP" deixa o rádio do frete marcado, mas o envio diz "Escolha uma forma de envio" (L762).
+- **A** A máscara do celular trava no hífen (L728).
+- **A** Campo com erro: a borda vermelha esconde o foco. Falta o resumo de erros no topo.
+- **A** "Ambiente 100% seguro" é promessa absoluta, quase um selo. → trocar por um fato ("Pagamento processado pelo Mercado Pago").
+- **M** "Sem número" usa `disabled`, então o campo não vai no envio.
+
+### checkout-pagamento.html
+- **A** Sem proteção contra envio duplo (risco de cobrança em dobro) (L744).
+- **A** Não existe estado de pagamento recusado ou expirado ("o que houve + o que fazer, dados preservados").
+- **A** No celular, os links do stepper ficam vazios (L252).
+- **M** O resumo no celular esconde subtotal, frete e desconto.
+- Nota: o formulário de cartão é só referência visual; o real será o Payment Brick do Mercado Pago.
+
+## Diferenças entre as páginas
+
+| Item | Diferença |
+|---|---|
+| Header | home, categoria e carrinho: header completo (WhatsApp, Favoritos, busca com `/`). produto: header diferente (busca em pill, botões com emoji, sem WhatsApp/Favoritos). checkout: header mínimo de 64 px com "Ambiente 100% seguro". |
+| Barra de avisos | 3 frases que giram (frete, cupom, 6x) × produto: "Axé com respeito · Loja em construção". |
+| Marca | "7 Toco" × "Loja 7 Toco"; tagline "artigos de umbanda" × "Artigos de Umbanda" (produto); sem tagline no checkout. |
+| Busca | "Busque por firmas, pingentes, pedras…" × "Buscar velas, guias, ervas…" (produto). |
+| Nav | "Institucional" aparece em home, categoria e carrinho, mas não em produto. A ordem das categorias no rodapé difere da do header. |
+| CTA principal | produto: pill + `acao-destaque` (#d9a644). carrinho e funil: retangular + `acao-destaque-forte` (#c08a2d), raio 10 ou 12. |
+| Resumo do pedido | carrinho com coluna de 360 px; funil com 340. Entrega tem barra dourada no topo, pagamento não. h2 de 19 px × 18 px. No celular, o funil esconde subtotal e frete. |
+| Rodapé | home, categoria e carrinho: completo (faixa de confiança, redes, colunas, "Feito com axé"). produto: simples ("Compra protegida", "Atendimento com respeito ao axé"). checkout: mínimo. |
+| Card de produto | home: barra "vendidos" + nota. categoria: "Encomendar" + "Restam N". produto: sem relacionados. |
+| Mini-carrinho | existe em home e categoria; não existe em produto e carrinho. |
+| Link de pular | "Pular para o conteúdo" (home, categoria) × "Ir para o conteúdo" (checkout) × ausente (produto). |
+
+## Conflitos de valores (protótipo × token) — decisão do dono
+
+Os componentes usam os tokens atuais até o dono decidir.
+
+| # | Protótipo | Token atual | Recomendação |
+|---|---|---|---|
+| 1 | Foco `gold-400` em fundo claro | `foco` #8a6318 | Manter o token (WCAG vale mais que o protótipo). |
+| 2 | Borda de campo `--line` 12% | `borda-enfase` #7a5636 | Manter o token (WCAG). |
+| 3 | Sucesso `#2E7D5B` | `feedback-sucesso-texto` #2b7756 | Manter o token (AA). |
+| 4 | CTA dourado: `#d9a644` × `#c08a2d`; pill × retangular | dois slots | O dono escolhe a cor no `/design-system`. Forma: retangular (`radius-controle`) em toda a loja. |
+| 5 | Texto corrido 15 px, altura de linha 1,6 | `text-base` 16 px, `leading-texto` 1,5 | 16 px (melhor leitura no celular). Altura de linha 1,5 ou 1,6: tanto faz. |
+| 6 | Largura máxima 1240 px (todas as páginas da loja) | `max-w-6xl` 1152 / funil 1080 | Criar token `container-loja` = 1240 px. O funil segue em 1080. |
+| 7 | Breakpoint 900 px | Tailwind `md` 768 / `lg` 1024 | Manter Tailwind (`lg` para gaveta → coluna), como pede o design.md. |
+| 8 | Easing `(.32,.72,.28,1)`, 260 ms, spring | `ease-padrao` (.4,0,.2,1), 250 ms | Manter os tokens; diferença quase invisível. Sem spring (passa do alvo). |
+| 9 | Raio de card 14 px (home, categoria) × 16 (funil); controle 10 × `padrao` 6 | `destacado` 18, `controle` 10, `padrao` 6 | Um raio de card (16) e um de controle (10). `padrao` 6 fica para miúdos. |
+| 10 | Sombra flutuante `0 20px 50px .22` (mini-carrinho, mega) | `shadow-sobreposto` | Usar `shadow-sobreposto`, sem token novo. |
+| 11 | Meios-pixels fora do funil (13,5 / 12,5 / 13 / 10,5 / 9,5 px) | escala xs…3xl | Fora do funil, só a escala padrão; 9,5–10,5 → `mini`/`xs`. |
+| 12 | Header do checkout 64 px | `altura-cabecalho` 76 / móvel 60 | Criar `altura-cabecalho-funil` = 64 px (header mínimo é outro papel). |
+| 13 | Coluna do resumo 360 px (carrinho) | `coluna-resumo` 340 | Uma só: 340 px. |
+| 14 | Vermelho de erro como fundo de selo de desconto/favorito | `feedback-erro-*` | Nunca usar cor de erro para promoção (desconto é "Depois da 1ª venda"). |
+| 15 | Dourado `gold-500` como fundo de miniatura, `terra-500` como fundo | sem slot | Usar `superficie-miniatura`; não criar slots só para foto provisória. |
+
+## Fora dos protótipos: header e rodapé atuais do template
+
+O axe em `/design-system` acusa no header e rodapé do template: `color-contrast` (links com `text-primary/50`, textos do rodapé) e `target-size` (links do rodapé). Esses dois serão refeitos na etapa 6. Até lá, o teste de axe olha só o `<main>`.

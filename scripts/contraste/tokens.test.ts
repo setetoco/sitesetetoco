@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { lerTokensCor } from './tokens.ts';
+import { existsSync } from 'node:fs';
+import { CAMINHO_TOKENS, lerTokensCor } from './tokens.ts';
 
 describe('lerTokensCor — endurecimento do parser (revisão Lote C)', () => {
   test('lê declarações válidas e normaliza para minúsculas', () => {
@@ -93,5 +94,12 @@ describe('lerTokensCor — endurecimento do parser (revisão Lote C)', () => {
     // Assert
     expect(tokens.has('antigo')).toBe(false);
     expect(tokens.size).toBe(1);
+  });
+});
+
+describe('fonte dos tokens', () => {
+  test('CAMINHO_TOKENS aponta para o CSS do app (não a referência antiga)', () => {
+    expect(CAMINHO_TOKENS).toBe('src/app/(app)/tokens.css');
+    expect(existsSync(CAMINHO_TOKENS)).toBe(true);
   });
 });

@@ -6,7 +6,7 @@ import { lerTokensCorDoRepo } from './tokens.ts';
 /**
  * O gate do repo, como teste (mesma avaliação do `pnpm contraste`): os 22
  * pares de 19.10 + 3 do Lote 0 da #21 + 4 do papel "destaque" (ADR-0017) +
- * 6 do chrome do cabeçalho (Onda 2) sobre os tokens REAIS de globals.css —
+ * 6 do chrome do cabeçalho (Onda 2) sobre os tokens REAIS de tokens.css —
  * 0 falhas, e os mínimos batem com o re-gate registrado nos pareceres do
  * Lote 0.4 (Ondas 1–2).
  */
