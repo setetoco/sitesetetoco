@@ -6,6 +6,7 @@ import React from 'react'
 import { HeaderThemeProvider } from './HeaderTheme'
 import { ThemeProvider } from './Theme'
 import { SonnerProvider } from '@/providers/Sonner'
+import { currenciesConfig } from '@/lib/locale'
 
 export const Providers: React.FC<{
   children: React.ReactNode
@@ -17,6 +18,7 @@ export const Providers: React.FC<{
           <SonnerProvider />
           <EcommerceProvider
             enableVariants={true}
+            currenciesConfig={currenciesConfig}
             api={{
               cartsFetchQuery: {
                 depth: 2,

@@ -11,6 +11,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import React, { Suspense } from 'react'
 import { Button } from '@/components/ui/button'
+import { BRL } from '@/lib/locale'
 import { ChevronLeftIcon } from 'lucide-react'
 import { Metadata } from 'next'
 
@@ -81,12 +82,12 @@ export default async function ProductPage({ params }: Args) {
       })
     : product.inventory! > 0
 
-  let price = product.priceInUSD
+  let price = product.priceInBRL
 
   if (product.enableVariants && product?.variants?.docs?.length) {
     price = product?.variants?.docs?.reduce((acc, variant) => {
-      if (typeof variant === 'object' && variant?.priceInUSD && acc && variant?.priceInUSD > acc) {
-        return variant.priceInUSD
+      if (typeof variant === 'object' && variant?.priceInBRL && acc && variant?.priceInBRL > acc) {
+        return variant.priceInBRL
       }
       return acc
     }, price)
@@ -101,8 +102,8 @@ export default async function ProductPage({ params }: Args) {
     offers: {
       '@type': 'AggregateOffer',
       availability: hasStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-      price: price,
-      priceCurrency: 'usd',
+      price: typeof price === 'number' ? (price / 10 ** BRL.decimals).toFixed(BRL.decimals) : undefined,
+      priceCurrency: BRL.code,
     },
   }
 
@@ -169,7 +170,7 @@ function RelatedProducts({ products }: { products: Product[] }) {
             <Link className="relative h-full w-full" href={`/products/${product.slug}`}>
               <GridTileImage
                 label={{
-                  amount: product.priceInUSD!,
+                  amount: product.priceInBRL!,
                   title: product.title,
                 }}
                 media={product.meta?.image as Media}
@@ -207,7 +208,7 @@ const queryProductBySlug = async ({ slug }: { slug: string }) => {
     populate: {
       variants: {
         title: true,
-        priceInUSD: true,
+        priceInBRL: true,
         inventory: true,
         options: true,
       },

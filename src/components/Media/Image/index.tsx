@@ -49,7 +49,9 @@ export const Image: React.FC<MediaProps> = (props) => {
 
     const filename = fullFilename
 
-    src = `${process.env.NEXT_PUBLIC_SERVER_URL}${url}`
+    // Payload returns a relative URL (/api/media/file/...), allowed by `images.localPatterns`.
+    // Prefixing the server URL makes Next 16 block it as a local IP (SSRF protection) in dev.
+    src = url ?? ''
   }
 
   // NOTE: this is used by the browser to determine which image to download at different screen sizes

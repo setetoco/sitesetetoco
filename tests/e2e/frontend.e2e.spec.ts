@@ -122,7 +122,7 @@ test.describe('Frontend', () => {
 
     const priceSort = page.getByText('Price: Low to high')
     await priceSort.click()
-    await expect(page).toHaveURL(/\/search\?sort=priceInUSD/)
+    await expect(page).toHaveURL(/\/search\?sort=priceInBRL/)
 
     await expect(title).toHaveText('Hoodie')
   })
@@ -463,8 +463,8 @@ test.describe('Frontend', () => {
         _status: 'published',
         layout: [],
         gallery: [imageID],
-        priceInUSDEnabled: true,
-        priceInUSD: 1000,
+        priceInBRLEnabled: true,
+        priceInBRL: 1000,
       },
     })
 
@@ -475,8 +475,8 @@ test.describe('Frontend', () => {
         product: productID,
         variantType: variantTypeID,
         options: [payloadVariantID],
-        priceInUSDEnabled: true,
-        priceInUSD: 1000,
+        priceInBRLEnabled: true,
+        priceInBRL: 1000,
         inventory: 50,
         _status: 'published',
       },
@@ -487,8 +487,8 @@ test.describe('Frontend', () => {
         product: productID,
         variantType: variantTypeID,
         options: [figmaVariantID],
-        priceInUSDEnabled: true,
-        priceInUSD: 1000,
+        priceInBRLEnabled: true,
+        priceInBRL: 1000,
         inventory: 50,
         _status: 'published',
       },
@@ -502,8 +502,8 @@ test.describe('Frontend', () => {
         _status: 'published',
         layout: [],
         gallery: [imageID],
-        priceInUSDEnabled: true,
-        priceInUSD: 1000,
+        priceInBRLEnabled: true,
+        priceInBRL: 1000,
       },
     })
 
@@ -515,8 +515,8 @@ test.describe('Frontend', () => {
         _status: 'published',
         layout: [],
         gallery: [imageID],
-        priceInUSDEnabled: true,
-        priceInUSD: 1000,
+        priceInBRLEnabled: true,
+        priceInBRL: 1000,
       },
     })
   }

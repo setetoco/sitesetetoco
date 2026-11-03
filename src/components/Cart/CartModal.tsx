@@ -79,12 +79,12 @@ export function CartModal() {
                       : undefined
 
                   let image = firstGalleryImage || metaImage
-                  let price = product.priceInUSD
+                  let price = product.priceInBRL
 
                   const isVariant = Boolean(variant) && typeof variant === 'object'
 
                   if (isVariant) {
-                    price = variant?.priceInUSD
+                    price = variant?.priceInBRL
 
                     const imageVariant = product.gallery?.find((item: NonNullable<Product['gallery']>[number]) => {
                       if (!item.variantOption) return false

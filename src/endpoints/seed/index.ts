@@ -43,18 +43,18 @@ const colorVariantOptions = [
 
 const globals: GlobalSlug[] = ['header', 'footer']
 
-const baseAddressUSData: Transaction['billingAddress'] = {
-  title: 'Dr.',
-  firstName: 'Otto',
-  lastName: 'Octavius',
-  phone: '1234567890',
-  company: 'Oscorp',
-  addressLine1: '123 Main St',
-  addressLine2: 'Suite 100',
-  city: 'New York',
-  state: 'NY',
-  postalCode: '10001',
-  country: 'US',
+const baseAddressBRData: Transaction['billingAddress'] = {
+  title: 'Sr.',
+  firstName: 'João',
+  lastName: 'Silva',
+  phone: '11987654321',
+  company: 'Empresa Exemplo',
+  addressLine1: 'Avenida Paulista, 1000',
+  addressLine2: 'Sala 100',
+  city: 'São Paulo',
+  state: 'SP',
+  postalCode: '01310-100',
+  country: 'BR',
 }
 
 const baseAddressUKData: Transaction['billingAddress'] = {
@@ -333,12 +333,12 @@ export const seed = async ({
 
   payload.logger.info(`— Seeding addresses...`)
 
-  const customerUSAddress = await payload.create({
+  const customerBRAddress = await payload.create({
     collection: 'addresses',
     depth: 0,
     data: {
       customer: customer.id,
-      ...(baseAddressUSData as Address),
+      ...(baseAddressBRData as Address),
     },
   })
 
@@ -356,7 +356,7 @@ export const seed = async ({
   const pendingTransaction = await payload.create({
     collection: 'transactions',
     data: {
-      currency: 'USD',
+      currency: 'BRL',
       customer: customer.id,
       paymentMethod: 'stripe',
       stripe: {
@@ -364,14 +364,14 @@ export const seed = async ({
         paymentIntentID: 'pi_123',
       },
       status: 'pending',
-      billingAddress: baseAddressUSData,
+      billingAddress: baseAddressBRData,
     },
   })
 
   const succeededTransaction = await payload.create({
     collection: 'transactions',
     data: {
-      currency: 'USD',
+      currency: 'BRL',
       customer: customer.id,
       paymentMethod: 'stripe',
       stripe: {
@@ -379,7 +379,7 @@ export const seed = async ({
         paymentIntentID: 'pi_123',
       },
       status: 'succeeded',
-      billingAddress: baseAddressUSData,
+      billingAddress: baseAddressBRData,
     },
   })
 
@@ -396,7 +396,7 @@ export const seed = async ({
     collection: 'carts',
     data: {
       customer: customer.id,
-      currency: 'USD',
+      currency: 'BRL',
       items: [
         {
           product: productTshirt.id,
@@ -413,7 +413,7 @@ export const seed = async ({
   const abandonedCart = await payload.create({
     collection: 'carts',
     data: {
-      currency: 'USD',
+      currency: 'BRL',
       createdAt: oldTimestamp,
       items: [
         {
@@ -429,7 +429,7 @@ export const seed = async ({
     collection: 'carts',
     data: {
       customer: customer.id,
-      currency: 'USD',
+      currency: 'BRL',
       purchasedAt: new Date().toISOString(),
       subtotal: 7499,
       items: [
@@ -459,9 +459,9 @@ export const seed = async ({
     collection: 'orders',
     data: {
       amount: 7499,
-      currency: 'USD',
+      currency: 'BRL',
       customer: customer.id,
-      shippingAddress: baseAddressUSData,
+      shippingAddress: baseAddressBRData,
       items: [
         {
           product: productTshirt.id,
@@ -483,9 +483,9 @@ export const seed = async ({
     collection: 'orders',
     data: {
       amount: 7499,
-      currency: 'USD',
+      currency: 'BRL',
       customer: customer.id,
-      shippingAddress: baseAddressUSData,
+      shippingAddress: baseAddressBRData,
       items: [
         {
           product: productTshirt.id,

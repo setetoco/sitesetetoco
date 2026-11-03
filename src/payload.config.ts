@@ -12,6 +12,8 @@ import {
 } from '@payloadcms/richtext-lexical'
 import path from 'path'
 import { buildConfig } from 'payload'
+import { pt } from '@payloadcms/translations/languages/pt'
+import { ptTranslations as ecommercePt } from '@payloadcms/plugin-ecommerce/translations/languages/pt'
 import { fileURLToPath } from 'url'
 
 import { Categories } from '@/collections/Categories'
@@ -20,6 +22,7 @@ import { Pages } from '@/collections/Pages'
 import { Users } from '@/collections/Users'
 import { Footer } from '@/globals/Footer'
 import { Header } from '@/globals/Header'
+import { TIME_ZONE } from '@/lib/locale'
 import { plugins } from './plugins'
 
 const filename = fileURLToPath(import.meta.url)
@@ -34,6 +37,10 @@ export default buildConfig({
       // The `BeforeDashboard` component renders the 'welcome' block that you see after logging into your admin panel.
       // Feel free to delete this at any time. Simply remove the line below and the import `BeforeDashboard` statement on line 15.
       beforeDashboard: ['@/components/BeforeDashboard#BeforeDashboard'],
+    },
+    dateFormat: 'dd/MM/yyyy HH:mm',
+    timezones: {
+      defaultTimezone: TIME_ZONE,
     },
     user: Users.slug,
   },
@@ -81,6 +88,13 @@ export default buildConfig({
   //email: nodemailerAdapter(),
   endpoints: [],
   globals: [Header, Footer],
+  i18n: {
+    fallbackLanguage: 'pt',
+    supportedLanguages: { pt },
+    translations: {
+      pt: ecommercePt,
+    },
+  },
   plugins,
   secret: process.env.PAYLOAD_SECRET || '',
   typescript: {

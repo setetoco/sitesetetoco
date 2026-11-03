@@ -1,16 +1,15 @@
-import { format } from 'date-fns'
+import { LOCALE, TIME_ZONE } from '@/lib/locale'
 
 type Props = {
   date: string
-  format?: string
+  options?: Intl.DateTimeFormatOptions
 }
 
-export const formatDateTime = ({ date, format: formatFromProps }: Props): string => {
+export const formatDateTime = ({ date, options }: Props): string => {
   if (!date) return ''
 
-  const dateFormat = formatFromProps ?? 'dd/MM/yyyy'
-
-  const formattedDate = format(new Date(date), dateFormat)
-
-  return formattedDate
+  return new Intl.DateTimeFormat(LOCALE, {
+    ...(options ?? { day: '2-digit', month: '2-digit', year: 'numeric' }),
+    timeZone: TIME_ZONE,
+  }).format(new Date(date))
 }

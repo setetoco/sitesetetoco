@@ -2,6 +2,8 @@
 import { useCurrency } from '@payloadcms/plugin-ecommerce/client/react'
 import React, { useMemo } from 'react'
 
+import { LOCALE } from '@/lib/locale'
+
 type BaseProps = {
   className?: string
   currencyCodeClassName?: string
@@ -46,7 +48,7 @@ export const Price = ({
   if (typeof amount === 'number') {
     return (
       <Element className={className} suppressHydrationWarning>
-        {formatCurrency(amount, { currency: currencyToUse })}
+        {formatCurrency(amount, { currency: currencyToUse, locale: LOCALE })}
       </Element>
     )
   }
@@ -54,7 +56,7 @@ export const Price = ({
   if (highestAmount && highestAmount !== lowestAmount) {
     return (
       <Element className={className} suppressHydrationWarning>
-        {`${formatCurrency(lowestAmount, { currency: currencyToUse })} - ${formatCurrency(highestAmount, { currency: currencyToUse })}`}
+        {`${formatCurrency(lowestAmount, { currency: currencyToUse, locale: LOCALE })} - ${formatCurrency(highestAmount, { currency: currencyToUse, locale: LOCALE })}`}
       </Element>
     )
   }
@@ -62,7 +64,7 @@ export const Price = ({
   if (lowestAmount) {
     return (
       <Element className={className} suppressHydrationWarning>
-        {`${formatCurrency(lowestAmount, { currency: currencyToUse })}`}
+        {`${formatCurrency(lowestAmount, { currency: currencyToUse, locale: LOCALE })}`}
       </Element>
     )
   }

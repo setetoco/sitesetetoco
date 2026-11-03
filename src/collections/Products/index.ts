@@ -49,7 +49,7 @@ export const ProductsCollection: CollectionOverride = ({ defaultCollection }) =>
     variants: true,
     enableVariants: true,
     gallery: true,
-    priceInUSD: true,
+    priceInBRL: true,
     inventory: true,
     meta: true,
   },
@@ -142,7 +142,12 @@ export const ProductsCollection: CollectionOverride = ({ defaultCollection }) =>
         },
         {
           fields: [
-            ...defaultCollection.fields,
+            // The plugin's `enableVariants` checkbox has no default; null breaks the admin list cell.
+            ...defaultCollection.fields.map((field) =>
+              'name' in field && field.name === 'enableVariants' && field.type === 'checkbox'
+                ? { ...field, defaultValue: false }
+                : field,
+            ),
             {
               name: 'relatedProducts',
               type: 'relationship',
