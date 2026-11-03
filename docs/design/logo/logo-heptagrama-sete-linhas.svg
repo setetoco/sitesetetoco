@@ -1,0 +1,11 @@
+<!-- Loja 7 Toco — heptagrama "Sete Linhas" (ADR-0016, 2026-07-17).
+     Estrela de 7 pontas {7/3} em stroke — referência às sete linhas da
+     Umbanda; simbologia inclusiva/equilibrada (guard ADR-0004 conferido,
+     não revogado — não restringe visualmente à linha de esquerda).
+     Substitui logo-v2-caminho-que-abre.svg como símbolo oficial.
+     Cor: currentColor (tokens no consumo).
+     STATUS: ACEITO ⏸ 2026-07-17 (decisão nominal do dono, header refinado). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+  <title>Loja 7 Toco — símbolo (heptagrama sete linhas)</title>
+  <path d="M16 3 21.64 27.71 5.84 7.89 28.67 18.89 3.33 18.89 26.16 7.89 10.36 27.71Z" />
+</svg>

@@ -1,0 +1,794 @@
+/* =============================================================================
+   Design tokens da Loja 7 Toco — materialização 20.7 (Lote C da #20).
+   Fonte dos SLOTS: 19.7 (árvore, nomes PT-BR — slot pelo papel, nunca pela
+   matiz). Fonte dos VALORES de cor: ADR-0017 (paleta marrom/dourado/creme do
+   protótipo home-v3 do dono, 2026-07-20) — supersede a terracota 19.10/19.12
+   NOS VALORES; re-gate de contraste completo executado, calibrações AA
+   registradas nos comentários dos slots.
+   REGRA PERMANENTE DO REPO: nenhum valor visual hardcoded fora destes tokens
+   (os namespaces default do Tailwind são RESETADOS — só os slots da #19 existem).
+   O script `pnpm contraste` (scripts/contraste/) lê OS VALORES DESTE ARQUIVO —
+   fonte única; mudar um hex re-roda o gate 22/22 antes de entrar.
+   Valores marcados [H] são de referência (calibráveis com medição real — #31).
+============================================================================= */
+@import 'tailwindcss';
+
+@theme {
+  /* ===== Família COR (semântica — slot pelo papel, nunca pela matiz) ===== */
+  /* Reset de namespace: só os slots da #19 viram utilitário; do default
+     sobrevivem apenas transparent/current/inherit (conferido no theme.css
+     do v4). Faltou cor num lote futuro? Criar SLOT aqui (e re-rodar o gate
+     de contraste) — NUNCA restaurar o namespace default. */
+  --color-*: initial;
+  /* superfície (cream-50 · cream-100 · brown-900 do ADR-0017) */
+  --color-superficie-base: #faf7f1;
+  --color-superficie-elevada: #f0eadf;
+  --color-superficie-inversa: #2a1d14;
+  /* CARTÃO (24-133): papel novo — o painel que se DESTACA do fundo da página
+     por diferença de superfície, não só por borda. É o `--white` do protótipo
+     aprovado (ADR-0017), que monta o carrinho em cartões brancos sobre o
+     creme; `superficie-base` é o fundo da página e por isso um painel pintado
+     com ela some. Papel, não matiz: quem quiser "branco" por gosto não tem
+     slot — este existe para o cartão sobre a base. */
+  --color-superficie-cartao: #ffffff;
+  /* APOIO (24-148): papel novo — a superfície de um elemento de apoio DENTRO
+     do cartão (o quadro do ícone de cada opção de frete, o botão secundário do
+     cupom). `superficie-elevada` é a superfície da PÁGINA elevada; sobre o
+     cartão branco ela some meio tom cedo demais e o quadro do ícone deixa de
+     se ler como quadro. É o `--brown-100` do protótipo aprovado — creme mais
+     quente que o cream-100, e por isso um valor próprio, não um arredondamento
+     do que já existia. */
+  --color-superficie-apoio: #f0e8dc;
+  /* texto (ink · ink-soft; desabilitado recalibrado à matiz marrom mantendo a
+     política conservadora 19.10 — valida a 4.5:1 sobre as duas claras) */
+  --color-texto-primario: #241b12;
+  --color-texto-secundario: #6a5a4b;
+  --color-texto-desabilitado: #71634f;
+  --color-texto-inverso: #faf7f1;
+  --color-texto-sobre-acao: #faf7f1;
+  /* ação primária (marrom brown-700/800/900 — ADR-0017; ativa = brown-900,
+     o protótipo não define estado ativo próprio) */
+  --color-acao-primaria: #4a3527;
+  --color-acao-primaria-hover: #3b2a1e;
+  --color-acao-primaria-ativa: #2a1d14;
+  /* ação desabilitada NÃO tem hex próprio (19.10): fundo = superficie-elevada
+     + texto = texto-desabilitado (par validado) — regra de componente. */
+  /* superfície do CHROME do cabeçalho (Onda 2 do Lote 0.4 — papel novo:
+     brown-700 é superfície aqui, não ação; hover = brown-600 das ações do
+     protótipo). A barra de avisos usa `superficie-inversa` (brown-900). */
+  --color-superficie-cabecalho: #4a3527;
+  --color-superficie-cabecalho-hover: #5f4633;
+  /* dourado sobre superfícies ESCURAS (Onda 2): marca (heptagrama/"7",
+     gold-400) e texto pequeno (tagline/strong, gold-300 — AA folgado no
+     escuro; em fundo claro vale `destaque-texto`/gold-600, nunca estes). */
+  --color-destaque-marca: #d9a644;
+  --color-destaque-texto-inverso: #e9c87c;
+  /* ação de DESTAQUE (CTA dourado — papel novo do ADR-0017). gold-400/300
+     NUNCA viram texto pequeno em fundo claro (reprovam AA): em superfície
+     clara o dourado como TEXTO usa o slot `destaque-texto` (gold-600). */
+  --color-acao-destaque: #d9a644;
+  --color-acao-destaque-hover: #e9c87c;
+  /* Degrau FORTE da mesma ação de destaque (24-148): o protótipo do carrinho
+     assenta o CTA sólido um passo mais fundo no dourado e usa o degrau claro
+     como HOVER — o inverso do par acima, que nasceu na home. Slot próprio em
+     vez de retunar `acao-destaque`: aquele slot pinta CTA em toda a loja, e
+     trocar o valor dele mudaria páginas que esta lane não auditou. A
+     divergência entre os dois degraus está registrada como ⏸ do dono no
+     Report da 24-148 — quando ele decidir, um dos dois slots morre. */
+  --color-acao-destaque-forte: #c08a2d;
+  --color-acao-destaque-forte-hover: #d9a644;
+  --color-texto-sobre-destaque: #2a1d14;
+  --color-destaque-texto: #8a6318;
+  /* MARGEM APERTADA REGISTRADA (B7 do parecer 24-149): este slot sobre
+     `superficie-elevada` mede 4,52:1 — 0,02 acima do piso AA. É o par do
+     "Alterar" no chip de CEP do carrinho e do preenchimento da barra do frete
+     grátis. Qualquer drift em um dos dois hexes reprova o gate; não é folga,
+     é fio de navalha calibrado. */
+  /* feedback (pares texto/fundo) — erro/sucesso do ADR-0017 (sucesso #2e7d5b
+     calibrado p/ #2b7756: 4.35:1 sobre o fundo tintado reprovava AA); aviso já
+     está na matiz dourada/quente e info é azul funcional — mantidos. */
+  --color-feedback-sucesso-texto: #2b7756;
+  --color-feedback-sucesso-fundo: #e7f2e7;
+  --color-feedback-erro-texto: #b3372f;
+  --color-feedback-erro-fundo: #faebea;
+  --color-feedback-aviso-texto: #7a4d00;
+  --color-feedback-aviso-fundo: #faf0d8;
+  --color-feedback-info-texto: #1a5a96;
+  --color-feedback-info-fundo: #e9f0f8;
+  /* borda */
+  --color-borda-padrao: #e0ddd6; /* rgba(36,27,18,.12) do protótipo COMPOSTA sobre cream-50 → sólida (o gate exige hex); divisória decorativa — não delimita componente sozinha */
+  --color-borda-enfase: #7a5636; /* funcional (campos/limites) — terra-500, validada ≥3:1 */
+  --color-borda-sobre-inverso: rgb(
+    250 247 241 / 0.16
+  ); /* divisória sobre superfícies escuras (cream-50 a 16%) — alpha por allowlist do gate; decorativa, fora dos pares */
+  /* overlay de fundo (drawer/mega/modal) = superficie-inversa a 60% */
+  --color-overlay: rgb(42 29 20 / 0.6);
+  /* foco — slot próprio (2.4.7): anel nunca improvisa cor. gold-400 do
+     protótipo reprova 3:1 sobre as claras (2.07:1) → calibrado gold-600. */
+  --color-foco: #8a6318;
+  /* ===== FUNIL — paridade pixel com o protótipo da entrega (24-212) =====
+     `docs/research/2026-08-26-checkout-entrega-prototype/`, medido por
+     getComputedStyle: o dono viu em produção que "tamanho, cor e contorno dos
+     blocos" divergiam. Slots abaixo existem para o /checkout e o
+     /checkout/pagamento (o mesmo cartão "Resumo") — papel, não gosto. */
+  /* `--line` do protótipo (rgba(36,27,18,.12)) SEM compor sobre o creme:
+     `borda-padrao` é a mesma cor já composta sobre `superficie-base` (#e0ddd6)
+     e por isso fica um tom diferente sobre o cartão branco. Translúcida por
+     allowlist do gate (mesmo regime de `borda-sobre-inverso`); DECORATIVA
+     (contorno do cartão, das opções e das divisórias do Resumo) — não
+     delimita controle sozinha e fica fora dos pares. */
+  --color-borda-funil: rgb(36 27 18 / 0.12);
+  /* gold-300 como CONTORNO/faixa decorativa sobre superfície clara (borda do
+     numeral 01/02/03 e a parada central da barra dourada do Resumo). Nunca
+     texto: como texto em fundo claro o dourado é `destaque-texto`. */
+  --color-contorno-dourado: #e9c87c;
+  /* Miniatura do item no Resumo (`.s-item .thumb`, brown-600) e o selo de
+     quantidade no canto dela (`.thumb .q`, brown-800): superfícies ESCURAS
+     que carregam texto claro (`texto-inverso`) — pares no gate. */
+  --color-superficie-miniatura: #5f4633;
+  --color-superficie-selo-quantidade: #3b2a1e;
+
+  /* ===== Família TIPOGRAFIA — escala de tamanho (xs…3xl) [H: ref. Tailwind v4] ===== */
+  --text-*: initial;
+  /* MINI (24-148): o sobrescrito de 10px do protótipo — nome da transportadora
+     e selo da opção de frete. Degrau abaixo de `xs`, que é o menor texto de
+     LEITURA da loja; este é rótulo de classificação, sempre em caixa alta e
+     sempre com um texto de tamanho normal ao lado dizendo a mesma coisa em
+     linguagem plena. Fora desse papel não se usa. */
+  --text-mini: 0.625rem;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 1.875rem;
+  /* FUNIL (24-212): a escala do protótipo da entrega anda em meios-pixels
+     (12.5 · 13 · 13.5 · 14.5 · 15 · 19 · 22 · 11 · 11.5) e nenhum degrau da
+     escala acima cai neles — cada slot é o papel que o protótipo dá ao
+     tamanho, não um número solto. */
+  --text-selo-quantidade: 0.6875rem; /* 11px — o "2" no canto da miniatura */
+  --text-nota-funil: 0.71875rem; /* 11.5px — "Seus dados estão protegidos", "Você ainda não será cobrado" */
+  --text-rotulo-funil: 0.78125rem; /* 12.5px — rótulo de campo, subtítulo do cartão, "Editar carrinho", "Trocar CEP", prazo */
+  --text-item-resumo: 0.8125rem; /* 13px — nome e preço do item no Resumo */
+  --text-conta-funil: 0.84375rem; /* 13.5px — linhas da conta e chip do CEP */
+  --text-campo-funil: 0.90625rem; /* 14.5px — texto digitado no campo e rótulo "Total" */
+  --text-corpo-funil: 0.9375rem; /* 15px — corpo do protótipo: CTA e opção de frete */
+  --text-titulo-cartao: 1.1875rem; /* 19px — h2 de cada cartão */
+  --text-total-funil: 1.375rem; /* 22px — o valor do Total, em display */
+  /* display: exclusivo do hero (direção B aprovada ⏸ 2026-07-15 — Lote 0 #21);
+     fluido por clamp, line-height própria. Slot novo de TAMANHO (a paleta de
+     COR segue os slots acima — zero matiz fora de token). */
+  --text-display: clamp(2.5rem, 1.6rem + 3.6vw, 4.5rem);
+  --text-display--line-height: 1.05;
+
+  /* ===== TIPOGRAFIA — peso (regular · medio · forte) ===== */
+  --font-weight-*: initial;
+  --font-weight-regular: 400;
+  --font-weight-medio: 500;
+  /* SEMIFORTE (24-148): o 600 do protótipo. A escala nasceu com três degraus
+     e o carrinho do dono usa QUATRO — título do resumo, rótulo de campo,
+     botão, nome do serviço, selo, preço e CTA são todos 600 lá, e todos
+     estavam saindo em 700 aqui. Um degrau inteiro de peso a mais em cada
+     texto forte dos dois blocos é diferença que se vê. */
+  --font-weight-semiforte: 600;
+  --font-weight-forte: 700;
+
+  /* ===== TIPOGRAFIA — altura de linha (texto · titulo · compacta) [H] ===== */
+  --leading-*: initial;
+  --leading-texto: 1.5;
+  --leading-titulo: 1.2;
+  --leading-compacta: 1.25;
+
+  /* ===== Família ESPAÇO — escala única em progressão + piso normativo ===== */
+  --spacing: 0.25rem; /* base da progressão (explícita — igual ao default v4) */
+  --spacing-toque-minimo: 1.5rem; /* 24×24 CSS px — piso 2.5.8 (19.6/19.7) */
+  /* alturas do chrome do cabeçalho (Onda 2 do Lote 0.4 — protótipo ADR-0017:
+     38/76/58 desktop · 60/54 mobile; reservadas por token = zero CLS) */
+  --spacing-altura-avisos: 2.375rem; /* 38px */
+  --spacing-altura-cabecalho: 4.75rem; /* 76px (desktop) */
+  --spacing-altura-cabecalho-condensado: 3.625rem; /* 58px (desktop) */
+  --spacing-altura-cabecalho-movel: 3.75rem; /* 60px */
+  --spacing-altura-cabecalho-condensado-movel: 3.375rem; /* 54px */
+  /* nav de categorias (Onda 3 — protótipo: 46px → 40px no condensado) */
+  --spacing-altura-nav: 2.875rem; /* 46px */
+  --spacing-altura-nav-condensada: 2.5rem; /* 40px */
+
+  /* ===== Família RAIO (nenhum · sutil · padrao · pill) [H: contido/sóbrio] ===== */
+  --radius-*: initial;
+  --radius-nenhum: 0;
+  --radius-sutil: 0.125rem;
+  --radius-padrao: 0.375rem;
+  --radius-pill: 9999px;
+  /* bloco destacado da home (Onda 4 — protótipo ADR-0017: hero 18px; os
+     cards de destaque adotam o mesmo raio — 1 slot, desvio dos 14px do
+     protótipo declarado) */
+  /* CONTROLE (24-148): o raio único que o protótipo do carrinho dá a TODO
+     controle do resumo e do frete (campo, botão, chip, cartão de opção,
+     esqueleto, CTA) — `--radius: 10px`. `padrao` (6px) é o raio miúdo dos
+     controles do resto da loja; este é o do protótipo aprovado para estes
+     blocos, e são coisas diferentes, não um ajuste de gosto. */
+  --radius-controle: 0.625rem;
+  --radius-destacado: 1.125rem;
+  /* FUNIL (24-212) — os quatro raios do protótipo da entrega, pelo papel:
+     cartão 16 · controle do funil 12 (CTA, opção de frete, CEP-hero, chip do
+     CEP) · miniatura 11 (thumb do Resumo, quadro do ícone da opção) ·
+     numeral 9 (o 01/02/03). `controle` (10) segue nos campos comuns. */
+  --radius-cartao-funil: 1rem;
+  --radius-controle-funil: 0.75rem;
+  --radius-miniatura: 0.6875rem;
+  --radius-marcador: 0.5625rem;
+
+  /* ===== Família SOMBRA (plano · elevado · sobreposto) [H: uso contido — 19.2] ===== */
+  --shadow-*: initial;
+  --shadow-plano: 0 0 #0000;
+  --shadow-elevado: 0 1px 3px 0 rgb(43 35 32 / 0.1), 0 1px 2px -1px rgb(43 35 32 / 0.06);
+  --shadow-sobreposto: 0 8px 24px -4px rgb(43 35 32 / 0.16), 0 3px 8px -2px rgb(43 35 32 / 0.08);
+  /* Halo de hover da busca (protótipo ADR-0017 linha 168): acao-destaque
+     gold-400 a 20% — decorativo, fora do gate de contraste. */
+  --shadow-halo-destaque: 0 0 0 4px rgb(217 166 68 / 0.2);
+  /* FUNIL (24-212) — sombras do protótipo da entrega, decorativas (fora do
+     gate). Cartão e Resumo: 2 camadas (contato + flutuação negativa).
+     CTA e opção ESCOLHIDA: halo dourado (`acao-destaque-forte` a 55/35%);
+     o anel de 1px da opção soma-se à borda dourada = contorno de 2px no
+     estado real (padrão 7: seleção por ESPESSURA, não só por matiz).
+     Foco do campo: anel dourado a 18% — é a pintura do protótipo; o anel
+     `foco` global segue por cima (2.4.7/1.4.11, ver form-checkout-entrega). */
+  --shadow-cartao-funil: 0 1px 2px rgb(59 42 30 / 0.04), 0 12px 32px -18px rgb(59 42 30 / 0.12);
+  --shadow-cta: 0 10px 24px -12px rgb(192 138 45 / 0.55);
+  --shadow-cta-hover: 0 14px 28px -12px rgb(192 138 45 / 0.6);
+  --shadow-opcao-escolhida: 0 0 0 1px #c08a2d, 0 8px 20px -12px rgb(192 138 45 / 0.35);
+  --shadow-foco-campo: 0 0 0 3px rgb(192 138 45 / 0.18);
+  --shadow-miniatura-resumo: inset 0 0 0 1px rgb(250 247 241 / 0.25);
+
+  /* ===== FUNIL — geometria da página (24-212) ===== */
+  /* Contêiner do funil: 1080px (`main#conteudo`/`.ck-header .inner` do
+     protótipo), com 20px de respiro — mais estreito que a loja (`max-w-6xl`)
+     de propósito: é uma tela de tarefa, não de vitrine. */
+  --container-funil: 67.5rem;
+  /* `.ck-grid`: tarefa fluida + conta FIXA em 340px (o Resumo não cresce com
+     a viewport — a lista de itens é curta e o Total precisa de largura
+     previsível). Substitui a 3/5·2/5 (646|418) no funil. */
+  --grid-template-columns-funil: 1fr 21.25rem;
+  --spacing-coluna-resumo: 21.25rem;
+  /* letter-spacing do numeral (.04em) e do CEP-hero (.08em) do protótipo. */
+  --tracking-marcador: 0.04em;
+  --tracking-cep: 0.08em;
+
+  /* ===== Família MOVIMENTO — easing (padrao · entrada · saida) [H] ===== */
+  --ease-*: initial;
+  --ease-padrao: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-entrada: cubic-bezier(0, 0, 0.2, 1);
+  --ease-saida: cubic-bezier(0.4, 0, 1, 1);
+}
+
+/* Famílias tipográficas vêm do next/font (self-host — 20.8); @theme inline
+   referencia as variáveis de runtime que o layout raiz define. */
+@theme inline {
+  /* Reset de namespace: mata font-sans/serif/mono default — família tipográfica
+     só existe via slot da #19 (texto · display). Os pesos (--font-weight-*)
+     definidos acima sobrevivem: namespace próprio, conferido no v4 pinado. */
+  --font-*: initial;
+  --font-texto: var(--fonte-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--fonte-lora), ui-serif, Georgia, serif;
+  /* CÓDIGO (24-208): papel novo — texto que a pessoa CONFERE glifo a glifo
+     (o BR Code do Pix copia e cola). Até aqui o painel pedia `font-mono`, que
+     NÃO EXISTE com o namespace resetado acima — o código saía em Inter (medido
+     no CSS compilado: zero ocorrências de `.font-mono`). Pilha do sistema, sem
+     fonte nova no bundle (`next/font` não entra): é um papel de leitura
+     técnica, não de marca. */
+  --font-codigo: ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
+}
+
+/* MOVIMENTO — duração (curta · media) [H] como variáveis de consumo direto,
+   com a guarda global prefers-reduced-motion (política 19.6 — acima do AA):
+   reduzir = zerar; nenhum componente anima fora destes tokens. */
+:root {
+  --duracao-curta: 150ms;
+  --duracao-media: 250ms;
+  --duracao-longa: 700ms; /* fade do carrossel do hero (Onda 4 — protótipo) */
+  --duracao-esqueleto: 1100ms; /* volta do shimmer do esqueleto de frete (protótipo `sk-shimmer 1.1s`) */
+}
+
+/**
+ * ALTO-1 (a11y, 2.4.11 — achado 24-159, remédio 24-160, cross-cutting):
+ * `scroll-padding-top` no `html` — sem ele, um alvo de scroll (radio de 20px
+ * navegado por seta, âncora `/checkout#frete`/`#entrega` do stepper) pode
+ * alinhar ao topo exato do scrollport e ficar 100% coberto pelo header
+ * sticky (`cabecalho-condensavel.tsx`, 60/54px móvel · 76/58px desktop —
+ * `--spacing-altura-cabecalho-movel`/`-condensado-movel` abaixo do degrau
+ * `md`, `--spacing-altura-cabecalho`/`-condensado` a partir dele). Usa o
+ * degrau EXPANDIDO (o MAIOR dos dois por faixa — MÉDIO-2 da revisão 24-160):
+ * para afastar o alvo de um header fixo o valor seguro é a altura máxima que
+ * o header pode ter no repouso pós-âncora, e o expandido acontece de verdade
+ * em dois cenários — âncora que aterrissa em `scrollY <= LIMIAR_CONDENSAR_PX`
+ * (90px, `cabecalho-condensavel.tsx:13` — o caso de `#identificacao`/
+ * `#entrega`) e TODO o funil sem JavaScript (`data-condensed` só muda em
+ * efeito client; sem JS o header nunca condensa). Custo: uns px de folga
+ * sobrando no estado condensado — inofensivo. Escopo desta
+ * onda: só `scroll-padding-top` (a borda do header, que a etapa frete toca
+ * de verdade); `scroll-padding-bottom` para o banner de consentimento
+ * `sticky` é decisão registrada mas FORA daqui (nota V4/24-159) — quem
+ * migra é quem tocar aquela borda. Medição real no navegador (px exatos,
+ * comportamento com/sem o banner dispensado) fica para a #31 — este remédio
+ * é a precondição já provada no código (24-159: zero `scroll-padding` no
+ * repo antes desta linha).
+ */
+html {
+  scroll-padding-top: var(--spacing-altura-cabecalho-movel);
+}
+
+@media (min-width: 768px) {
+  html {
+    scroll-padding-top: var(--spacing-altura-cabecalho);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duracao-curta: 0ms;
+    --duracao-media: 0ms;
+    --duracao-longa: 0ms;
+    --duracao-esqueleto: 0ms;
+  }
+}
+
+/* Baseline global de a11y e superfície (19.15 baseline · 19.6) */
+@layer base {
+  body {
+    background-color: var(--color-superficie-base);
+    color: var(--color-texto-primario);
+    font-family: var(--font-texto);
+    line-height: var(--leading-texto);
+  }
+
+  /* LISTA DO `<select>` (24-156, bug relatado pelo dono): a lista ABERTA é
+     desenhada pelo NAVEGADOR, não pelo documento — o Firefox no Linux compõe
+     esse popup com as cores do tema do SISTEMA. Em máquina de tema GTK escuro
+     (o caso do relato) as opções vinham com a cor de texto do sistema sobre a
+     superfície clara do controle, e o par colapsava: "tudo branco".
+     MEDIDO no build de produção, navegador real, antes de mexer: cada
+     `<option>` computava `background-color: rgba(0, 0, 0, 0)` — a página não
+     pintava superfície nenhuma e deixava a cor por conta do sistema.
+
+     Duas travas, porque são DUAS camadas distintas:
+     - `color-scheme: light` no controle manda o motor compor o WIDGET no
+       esquema claro. O `<meta name="color-scheme">` de `layout.tsx` declara o
+       esquema do DOCUMENTO; o popup não é do documento.
+     - `option` passa a pintar o par de tokens do próprio campo
+       (`texto-primario` sobre `superficie-elevada`) — par JÁ auditado no gate
+       ("texto primário sobre elevada"), zero par novo.
+     O realce da opção sob o cursor segue do navegador (`Highlight`), como em
+     qualquer `<select>` nativo — com o esquema claro fixado, é o realce claro.
+     Regra por ELEMENTO e não por classe: vale para todo `<select>` que o repo
+     vier a ter, e a falha era do elemento, não de um componente. */
+  select {
+    color-scheme: light;
+  }
+
+  /* Alto contraste do SISTEMA manda mais que a paleta (1.4.1/forced-colors):
+     ali as cores são escolha de quem usa, e fixar o esquema claro brigaria com
+     um tema de alto contraste ESCURO. Medido no Chromium, este modo já devolve
+     `color-scheme: light dark` sozinho — a guarda existe para os motores que
+     não devolvem, e custa três linhas. */
+  @media (forced-colors: active) {
+    select {
+      color-scheme: normal;
+    }
+  }
+
+  option {
+    background-color: var(--color-superficie-elevada);
+    color: var(--color-texto-primario);
+  }
+
+  /* Anel de foco SEMPRE visível (2.4.7) — token `foco`; componentes podem
+     refinar o estilo, nunca remover sem substituto equivalente. */
+  :focus-visible {
+    outline: 2px solid var(--color-foco);
+    outline-offset: 2px;
+  }
+
+  /* Foco sobre superfícies ESCURAS (Lote 0 da #21; recalibrado ADR-0017):
+     `foco` #8a6318 sobre `superficie-inversa` #2a1d14 = 3.02:1 — no limite
+     de 1.4.11 → em contexto escuro o anel usa `acao-destaque` (gold-400,
+     7.39:1 — par validado no gate; é o anel do protótipo do dono). SEM token
+     novo: a classe marca o CONTEXTO; a cor segue vindo de token. */
+  .superficie-escura :focus-visible,
+  .superficie-escura:focus-visible {
+    outline-color: var(--color-acao-destaque);
+  }
+
+  /* Ilha CLARA dentro do chrome escuro (pill de busca — Onda 2): restaura o
+     anel `foco` (gold-600 = 5.06:1 sobre cream-50); o gold-400 do contexto
+     escuro daria 2.07:1 sobre a pill clara e reprovaria 1.4.11 (achado
+     ALTO-1 da revisão da Onda 2). Especificidade 0,3,0 vence o override. */
+  .superficie-escura .foco-claro :focus-visible,
+  .superficie-escura .foco-claro:focus-visible {
+    outline-color: var(--color-foco);
+  }
+}
+
+/* Transição genérica de microinteração FORA do chrome do cabeçalho (Onda 4:
+   discos da fileira de categorias) — sempre pelos tokens; reduced-motion
+   zera as durações pela guarda global. */
+@utility transicao-suave {
+  transition-property: transform, border-color, background-color, color, opacity;
+  transition-duration: var(--duracao-media);
+  transition-timing-function: var(--ease-padrao);
+}
+
+/* Largura animada (24-141): o preenchimento da barra do frete grátis passou a
+   mudar NO CLIENTE, no clique do stepper, e sem transição ele pularia em
+   degrau. `transicao-suave` não serve porque não anima `width` — e width fica
+   FORA dela de propósito, para não ligar transição de layout em todo elemento
+   que usa a microinteração genérica. Tokens do projeto; a guarda global de
+   prefers-reduced-motion zera `--duracao-media`. */
+@utility transicao-largura {
+  transition-property: width;
+  transition-duration: var(--duracao-media);
+  transition-timing-function: var(--ease-padrao);
+}
+
+/* Fileira com scroll-snap SEM barra visível (Onda 4 — padrão do protótipo;
+   estrutural, sem valor visual). */
+@utility rolagem-sem-barra {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Spinner nativo do `input[type=number]` desligado (24-133): dentro do stepper
+   `− [n] +` do protótipo ele seria um SEGUNDO par de setas, colado no primeiro
+   e com alvo de 12 px. O controle de passo passa a ser só o do projeto — o
+   campo continua aceitando digitação e as teclas ↑/↓, que é o comportamento
+   de teclado que o spinner dava. Mesma forma do utilitário acima: propriedade
+   estrutural, nenhum valor visual novo. */
+/* Triângulo nativo do `<summary>` desligado (24-133): o protótipo abre o cupom
+   por um resumo com ícone próprio, e o marcador do navegador apareceria ANTES
+   dele, com dois símbolos disputando a mesma função. Só desenho — o estado
+   aberto/fechado continua nativo, anunciado pelo próprio `<details>`. */
+@utility sem-marcador-details {
+  list-style: none;
+  &::-webkit-details-marker {
+    display: none;
+  }
+}
+
+@utility sem-spinner-numerico {
+  -moz-appearance: textfield;
+  appearance: textfield;
+  &::-webkit-outer-spin-button,
+  &::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+}
+
+/* Entrada dos cards ao trocar o filtro dos "Mais vendidos" (Onda 6 — cardIn
+   do protótipo): fade+subida por token; reduced-motion zera a duração pela
+   guarda global (o protótipo desliga a animação — efeito equivalente). */
+@keyframes cartao-aparecer {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--spacing) * 2));
+  }
+}
+
+@utility cartao-entrada {
+  animation: cartao-aparecer var(--duracao-media) var(--ease-padrao) both;
+}
+
+/* Alvo de toque de 44px sem inchar o VISUAL (24-148): o protótipo desenha
+   controles de texto com 21px de altura ("Continuar comprando", "Alterar" do
+   chip de CEP) e um botão de 42px; empurrar a caixa para 44px mudaria o
+   espaçamento da coluna inteira. A área clicável cresce por uma camada
+   invisível centrada no controle — o pixel que a pessoa vê é o do protótipo,
+   o pixel que ela acerta com o dedo é 44. Só em controle sem vizinho
+   interativo colado (a camada fica ACIMA do que estiver ao redor). */
+@utility alvo-toque-44 {
+  position: relative;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    top: 50%;
+    height: calc(var(--spacing) * 11);
+    translate: 0 -50%;
+  }
+}
+
+/* Esqueleto das opções de frete enquanto a cotação corre (24-148 — `.sk-card`
+   do protótipo): faixa clara varrendo a superfície elevada. Só tokens; a
+   duração é `--duracao-esqueleto`, que a guarda global de reduced-motion zera
+   (o protótipo desliga a animação — efeito equivalente). O gradiente é
+   DECORATIVO e fica fora do gate de contraste: o esqueleto não carrega
+   informação, quem informa é o `aria-live` do form.
+
+   RESSALVA REGISTRADA (B8 do parecer 24-149): a cotação tem timeout de 8 s e o
+   brilho corre o tempo todo, acima dos 5 s a partir dos quais o 2.2.2 pede
+   controle de pausa. Fica como está: é indicador de CARREGAMENTO (exceção
+   reconhecida do critério, a espera não é escolha de ninguém) e o
+   reduced-motion o desliga por completo. */
+@keyframes frete-esqueleto-brilho {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@utility esqueleto-frete {
+  background: linear-gradient(
+    100deg,
+    var(--color-superficie-elevada) 40%,
+    var(--color-superficie-cartao) 50%,
+    var(--color-superficie-elevada) 60%
+  );
+  background-size: 200% 100%;
+  animation: frete-esqueleto-brilho var(--duracao-esqueleto) linear infinite;
+}
+
+/* Fundos radiais dos slides do hero (Onda 4) — SÓ tokens de superfície.
+   O protótipo cicla 5 variações (incl. terra-500, sem slot); aqui 2
+   alternadas — adaptação declarada no parecer da onda. */
+@utility fundo-hero-a {
+  background: radial-gradient(
+    80% 90% at 60% 40%,
+    var(--color-superficie-cabecalho-hover),
+    var(--color-superficie-inversa)
+  );
+}
+
+@utility fundo-hero-b {
+  background: radial-gradient(
+    80% 90% at 40% 60%,
+    var(--color-superficie-cabecalho),
+    var(--color-superficie-inversa)
+  );
+}
+
+/* MOVIMENTO do pagamento (24-208) — três utilitários, cada um comunica um
+   ESTADO (motion-foundations: guiar atenção · comunicar estado · continuidade
+   espacial; fora disso, não anima). Só tokens; a guarda global de
+   prefers-reduced-motion zera as durações e tudo colapsa para instantâneo.
+   Nenhum deles anima propriedade de layout — só `opacity`/`transform`/
+   `stroke-dashoffset`. */
+
+/* O painel do código Pix POUSA quando a Server Action devolve o código
+   (opacity + scale 0.98→1): diz "chegou aqui" sem deslocar nada em volta. */
+@keyframes painel-pousar {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+@utility painel-pousar {
+  animation: painel-pousar var(--duracao-media) var(--ease-entrada) both;
+}
+
+/* Aviso/estado ENTRA 8px do topo + fade (8px = 2 passos da progressão de
+   espaço). Usado pelo aviso D2 da revisão, pelas mensagens de estado do
+   painel e pelo chip "Código copiado." — `both` para o estado final ser o de
+   repouso mesmo com duração zero. */
+@keyframes aviso-entrar {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--spacing) * -2));
+  }
+}
+
+@utility aviso-entrada {
+  animation: aviso-entrar var(--duracao-media) var(--ease-entrada) both;
+}
+
+/* SELO de aprovação (a assinatura da 24-208): o check é DESENHADO uma vez por
+   `stroke-dashoffset` quando o pagamento é confirmado. O `<path>` declara
+   `pathLength="1"`, então dasharray/dashoffset falam em fração do traço, e o
+   estado de REPOUSO é o traço inteiro (offset 0) — sem animação (reduced-
+   motion, motor sem suporte) o check já está lá. `--duracao-longa` é o token
+   da única animação "grande" da loja (fade do hero); aqui é o único momento
+   grande do pagamento. */
+@keyframes selo-desenhar {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@utility selo-desenhar {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: selo-desenhar var(--duracao-longa) var(--ease-saida) both;
+  /* começa depois de o disco pousar (`painel-pousar`, duração média) */
+  animation-delay: var(--duracao-media);
+}
+
+/* `tnum` — regra da loja (19.11): preço e tabela SEMPRE em tabular-nums. */
+@utility tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===== FUNIL (24-212) — pinturas do protótipo da entrega que não cabem em
+   utilitário de 1 propriedade. Só tokens. ===== */
+
+/* `.card h2::before`: o quadrado do numeral 01/02/03 — gradiente creme a
+   135° escrito por extenso (o `bg-linear-*` do Tailwind interpola em oklab e
+   sai diferente do protótipo pixel a pixel). */
+@utility marcador-funil {
+  background-image: linear-gradient(
+    135deg,
+    var(--color-superficie-elevada),
+    var(--color-superficie-base)
+  );
+}
+
+/* `.ck-summary::before`: a barra dourada de 3px no topo do Resumo. O
+   `overflow: hidden` recorta a barra no raio do cartão. */
+@utility barra-dourada-topo {
+  position: relative;
+  overflow: hidden;
+  &::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    height: calc(var(--spacing) * 0.75);
+    background: linear-gradient(
+      90deg,
+      var(--color-acao-destaque-forte),
+      var(--color-contorno-dourado),
+      var(--color-acao-destaque-forte)
+    );
+  }
+}
+
+/* `body` do protótipo da entrega: dois halos radiais (dourado e terra, 7% e
+   5%) sobre o creme — decorativo, fora do gate; pintado no `<main>` do funil. */
+@utility fundo-funil {
+  background-image:
+    radial-gradient(900px 420px at 18% -8%, rgb(192 138 45 / 0.07), transparent 60%),
+    radial-gradient(700px 380px at 100% 12%, rgb(122 86 54 / 0.05), transparent 55%);
+}
+
+/* Microinteração dos controles do funil (CTA, opção de frete, campo):
+   `transicao-suave` não anima `box-shadow`, e o protótipo anima o halo. */
+@utility transicao-realce {
+  transition-property: transform, border-color, background-color, color, box-shadow;
+  transition-duration: var(--duracao-curta);
+  transition-timing-function: var(--ease-padrao);
+}
+
+/* MOVIMENTO do drawer (19.8 · 20.9): entrada/saída lateral + fade do overlay,
+   SEMPRE pelos tokens de duração/easing — a guarda prefers-reduced-motion
+   acima zera as durações e o motion colapsa para instantâneo (política 19.6).
+   Consumidos pelos atributos data-entering/data-exiting do React Aria. */
+@keyframes drawer-entrar {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes drawer-sair {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes overlay-aparecer {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes overlay-sumir {
+  to {
+    opacity: 0;
+  }
+}
+
+@utility drawer-motion {
+  &[data-entering] {
+    animation: drawer-entrar var(--duracao-media) var(--ease-entrada);
+  }
+  &[data-exiting] {
+    animation: drawer-sair var(--duracao-media) var(--ease-saida);
+  }
+}
+
+@utility drawer-overlay-motion {
+  &[data-entering] {
+    animation: overlay-aparecer var(--duracao-curta) var(--ease-entrada);
+  }
+  &[data-exiting] {
+    animation: overlay-sumir var(--duracao-curta) var(--ease-saida);
+  }
+}
+
+/* MOVIMENTO da gaveta de FILTROS (#21 Lote D — protótipo da PLP): mesma
+   disciplina do drawer acima, entrando pela DIREITA (inset right do
+   protótipo). Tokens de duração/easing; reduced-motion zera pela guarda. */
+@keyframes gaveta-direita-entrar {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes gaveta-direita-sair {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@utility gaveta-direita-motion {
+  &[data-entering] {
+    animation: gaveta-direita-entrar var(--duracao-media) var(--ease-entrada);
+  }
+  &[data-exiting] {
+    animation: gaveta-direita-sair var(--duracao-media) var(--ease-saida);
+  }
+}
+
+/* MOVIMENTO do chrome do cabeçalho (#21 Lote 0.3): transições de condensação
+   (altura/tamanho/opacidade ao rolar — `data-condensed` no wrapper `group` do
+   CabecalhoCondensavel) e microinterações (chevron do mega/drawer), SEMPRE
+   pelos tokens — a guarda prefers-reduced-motion acima zera as durações.
+   `min-height` entra na Onda 2 (Lote 0.4): a linha principal MOBILE condensa
+   por `min-h` (tokens altura-cabecalho-*-movel) — sem ela a condensação
+   mobile pularia em vez de animar. */
+@utility transicao-cabecalho {
+  transition-property:
+    height, min-height, max-height, font-size, width, opacity, transform, visibility;
+  transition-duration: var(--duracao-media);
+  transition-timing-function: var(--ease-padrao);
+}
+
+/* Sublinhado animado da nav de categorias do cabeçalho (#21 Lote 0.3) —
+   espessura derivada da progressão de espaço (metade da base = 2px);
+   inset horizontal espelha o px-4 do link. */
+@utility sublinhado-animado {
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    inset-inline: calc(var(--spacing) * 4);
+    bottom: 0;
+    height: calc(var(--spacing) / 2);
+    /* Cor parametrizável POR TOKEN via var de contexto (Onda 3: a nav clara
+       usa o dourado `destaque-texto`); sem a var, segue a cor do texto. */
+    background-color: var(--cor-sublinhado, currentColor);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform var(--duracao-curta) var(--ease-padrao);
+  }
+  &:hover::after,
+  &:focus-visible::after,
+  &[aria-expanded='true']::after {
+    transform: scaleX(1);
+  }
+}
+
+/* MOVIMENTO dos painéis do cabeçalho (mega menu e diálogo de busca — #21
+   Lote 0.3): fade + leve descida, consumido por data-entering/data-exiting
+   do React Aria (mesmo contrato do drawer acima). */
+@keyframes painel-aparecer {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--spacing) * -1));
+  }
+}
+
+@keyframes painel-sumir {
+  to {
+    opacity: 0;
+  }
+}
+
+@utility painel-motion {
+  &[data-entering] {
+    animation: painel-aparecer var(--duracao-curta) var(--ease-entrada);
+  }
+  &[data-exiting] {
+    animation: painel-sumir var(--duracao-curta) var(--ease-saida);
+  }
+}

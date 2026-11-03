@@ -1,0 +1,93 @@
+# Regras de design
+
+Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo (ADRs 0006, 0016, 0017, 0019, doc 19, `interface.md`, checklist de ética).
+
+## Arquivos de referência
+
+- Protótipos: `docs/prototypes/` (home, categoria, produto, carrinho, checkout-entrega, checkout-pagamento)
+- Tokens antigos: `docs/design/referencia/tokens-antigo.css` (bloco `@theme`)
+- Logo: `docs/design/logo/` · favicon: `public/icon.svg`
+- Fontes: `src/fonts/` (Inter + Lora, ver `FONTES.md`)
+- Gate de contraste: `node scripts/contraste/executar.ts` (57 pares, sai com erro se algum falhar)
+
+## Identidade (decisão do dono)
+
+1. Identidade visual é do dono. Skills de design ajudam em acessibilidade, layout, espaçamento e acabamento; **nunca trocam cores, marca ou estilo**.
+2. Protótipo é referência, não fonte de verdade. Em conflito, **WCAG vale mais que o protótipo**. Dados fictícios do protótipo (preços, avaliações, números, WhatsApp) não entram.
+3. Paleta: marrom (`#2A1D14`…`#5F4633`), dourado (`#C08A2D`…`#E9C87C`), creme (`#FAF7F1`/`#F0EADF`). Mudou um token → rodar o gate de contraste.
+4. Logo: heptagrama {7/3} em traço, `currentColor`, viewBox 32 + "7 Toco" em Lora + "artigos de umbanda". Nome institucional: "Loja 7 Toco".
+5. Fontes: Inter (texto) e Lora (títulos), hospedadas no próprio site (sem CDN de fontes). Preço e tabela sempre com números tabulares (`tnum`).
+6. Mood: sóbrio, acolhedor, digno, confiável. Não é premium nem luxuoso.
+7. Proibido no visual: caveiras, vermelho-e-preto agressivo, letra gótica, visual esotérico genérico, contador de urgência, escassez fabricada, pop-up agressivo, selo ou credencial inventados, símbolos só da linha de esquerda.
+8. Blocos sem dado real (mais vendidos, ofertas, depoimentos, blog, newsletter) ficam ocultos até existir o dado. Nunca avaliação ou número fictício.
+
+## Tokens
+
+1. Cor, raio, sombra e tipografia só por token. Nada de valor solto em componente.
+2. Token tem nome pelo papel (`acao-primaria`), nunca pela cor (`marrom-500`).
+3. Exceção: onde o CSS não chega (`themeColor`, imagem OG), a cor vai literal com o nome do token em comentário.
+4. Tema único (sem dark mode no MVP).
+
+## Layout
+
+1. Mobile-first. Breakpoints padrão do Tailwind.
+2. Funciona em 320 px sem rolagem lateral.
+3. Grade de cartões: 2 colunas no celular, 3–4 a partir de `md`/`lg`. Filtros: gaveta no celular, coluna lateral a partir de `lg`.
+4. Página de produto: galeria em cima no celular, imagem × info lado a lado a partir de `lg`.
+5. Carrinho e checkout: 1 coluna no celular; a partir de `lg`, tarefa + resumo lado a lado. Resumo sempre alcançável.
+
+## Acessibilidade (WCAG 2.2 AA)
+
+1. Contraste: texto ≥ 4,5:1, borda/ícone/foco ≥ 3:1 (gate de contraste).
+2. Foco sempre visível (anel do token `foco`) e nunca escondido por header fixo ou modal.
+3. Teclado faz tudo que o mouse faz. Alvo de toque ≥ 24×24 px.
+4. HTML semântico primeiro; ARIA só quando não basta. `lang="pt-BR"`.
+5. Link "Ir para o conteúdo" em toda página, apontando para `<main id tabIndex={-1}>`.
+6. Botão só com ícone tem rótulo em PT-BR. Ícone decorativo fica oculto do leitor de tela.
+7. Estado nunca só por cor: sempre com texto.
+8. Modal/gaveta: foco entra, fundo inerte, Esc fecha, foco volta ao gatilho.
+9. Animação some ou para com `prefers-reduced-motion`. Conteúdo que se move tem pausa.
+10. Toast: `aria-live` educado (info/sucesso) ou assertivo (erro). Erro crítico não some sozinho.
+11. Tela nova passa por revisão de acessibilidade. Biblioteca acessível não tira a nossa responsabilidade (contraste, foco visível, rótulos, ordem do DOM).
+
+## Formulários
+
+1. Rótulo sempre visível acima do campo. Placeholder nunca substitui rótulo.
+2. Erro abaixo do campo, com ícone + texto, ligado ao campo por `aria-describedby`.
+3. Validar no blur ou no envio, não a cada tecla.
+4. Envio com erros: resumo no topo, foco no resumo, links para os campos.
+5. Botão de envio não fica desabilitado antes da 1ª tentativa. Usar `aria-disabled` durante o envio, nunca `disabled` (o foco cai no `body`).
+6. Região `aria-live` existe desde o 1º render.
+7. Fluxo de compra funciona sem JavaScript.
+8. CEP `#####-###` com teclado numérico. `autocomplete` em e-mail, nome e endereço. Não pedir dado que não é necessário.
+
+## Estados e imagens
+
+1. Vazio: acolhe e mostra o próximo passo. Nunca beco sem saída.
+2. Carregando conteúdo → skeleton com tamanho reservado. Ação do usuário → indicador inline. Nunca os dois no mesmo bloco.
+3. Erro de pagamento: o que houve + o que fazer, dados preservados.
+4. Imagem de produto 1:1, fundo claro neutro, foto real, sem moldura pesada.
+5. Alt vem do cadastro do produto; nunca vazio nem nome de arquivo. Alt diferente por ângulo da galeria.
+6. Imagem que falhou: fundo `superficie-elevada` + ícone neutro + nome do produto. Nunca ícone de imagem quebrada.
+7. Sempre com dimensões declaradas. Imagem principal da página de produto com prioridade; o resto, lazy abaixo da dobra.
+
+## Texto para o cliente
+
+1. Posicionamento: "Confiança e clareza para a sua prática de Umbanda." A loja orienta a compra, nunca a fé.
+2. Tom: claro, acolhedor, respeitoso, confiável. Frases curtas. Termo do nicho explicado na 1ª aparição. Sem infantilizar o praticante.
+3. CTA: verbo + objeto, sem pressão ("Adicionar ao carrinho"). Vetado: "Compre já!", "Última chance", contagem regressiva.
+4. Erro: o que houve + como resolver, sem culpar ("Informe um CEP válido (8 números).").
+5. Descrever o que o produto **é** (material, tamanho, uso prático, origem), nunca o que "faz" espiritualmente.
+6. Preço, frete e prazo claros antes dos dados pessoais. Sem custo escondido, sem opção pré-marcada contra o cliente.
+7. Discrição: confirmação e e-mail não detalham conteúdo religioso além do necessário.
+8. Dúvida de prática espiritual → "converse com quem te orienta". A loja responde sobre o produto.
+
+### Bloqueia publicação (qualquer item)
+
+- Promessa ou insinuação de resultado espiritual ("garantido", "infalível", "poderoso", "resultado em X dias").
+- Prescrição ritual ou postura de autoridade religiosa.
+- Exotizar, folclorizar ou satanizar (em especial Exu/Pombagira). "Macumba/feitiço" nunca pejorativo.
+- Urgência, escassez ou medo dirigidos a quem sofre.
+- Credencial, selo, história ou dado legal inventado.
+- "Abrir caminho" fora do sentido de compra (nunca "destravar a vida").
+- Hierarquia entre linhas de direita e esquerda.

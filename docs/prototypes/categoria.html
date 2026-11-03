@@ -1,0 +1,2766 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Guias — 7 Toco · Artigos de Umbanda</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Lora:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet" />
+<style>
+/* ============================================================
+   TOKENS — single source of truth. Zero hex outside this block.
+   ============================================================ */
+:root {
+  --brown-900: #2A1D14;
+  --brown-800: #3B2A1E;
+  --brown-700: #4A3527;
+  --brown-600: #5F4633;
+  --brown-100: #F0E8DC;
+  --gold-500: #C08A2D;
+  --gold-400: #D9A644;
+  --gold-300: #E9C87C;
+  --gold-600: #8A6318;   /* dourado para TEXTO pequeno sobre fundo claro (AA) */
+  --terra-500: #7A5636;
+  --sand-100: #F0E8DC;
+  --danger: #B3372F;
+  --cream-50: #FAF7F1;
+  --cream-100: #F0EADF;
+  --ink: #241B12;
+  --ink-soft: #6A5A4B;
+  --white: #FFFFFF;
+  --line: rgba(36, 27, 18, 0.12);
+  --line-on-dark: rgba(250, 247, 241, 0.16);
+  --overlay: rgba(42, 29, 20, 0.6);
+  --success: #2E7D5B;
+
+  --font-display: "Lora", Georgia, serif;
+  --font-body: "Inter", system-ui, sans-serif;
+
+  --h-announce: 38px;
+  --h-main: 76px;
+  --h-main-condensed: 58px;
+  --h-nav: 46px;
+  --radius: 10px;
+  --radius-lg: 16px;
+  --ease: cubic-bezier(0.32, 0.72, 0.28, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.44, 1);
+  --dur: 260ms;
+  --maxw: 1240px;
+  --shadow-float: 0 20px 50px rgba(42, 29, 20, 0.22);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: var(--font-body);
+  color: var(--ink);
+  background: var(--cream-50);
+  font-size: 15px;
+  line-height: 1.6;
+}
+button { font: inherit; background: none; border: none; cursor: pointer; color: inherit; }
+a { color: inherit; text-decoration: none; }
+ul { list-style: none; }
+kbd {
+  font-family: var(--font-body);
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--cream-100);
+  color: var(--ink-soft);
+}
+:focus-visible { outline: 2px solid var(--gold-400); outline-offset: 2px; border-radius: 4px; }
+
+.skip-link {
+  position: absolute; left: 16px; top: -48px; z-index: 300;
+  background: var(--gold-400); color: var(--brown-900);
+  font-weight: 600; padding: 10px 18px;
+  border-radius: 0 0 var(--radius) var(--radius);
+  transition: top 160ms var(--ease);
+}
+.skip-link:focus { top: 0; }
+
+/* ============================================================
+   HEADER SHELL — condenses on scroll instead of hiding.
+   Heights reserved via tokens => zero CLS.
+   ============================================================ */
+.header-wrap { position: sticky; top: 0; z-index: 100; }
+
+.announce {
+  height: var(--h-announce);
+  background: var(--brown-900);
+  color: var(--cream-50);
+  display: flex; align-items: center; justify-content: center;
+  position: relative;
+  font-size: 12.5px;
+  letter-spacing: 0.01em;
+  overflow: hidden;
+  transition: height var(--dur) var(--ease);
+}
+.header-wrap.condensed .announce,
+.announce.closed { height: 0; }
+.announce .msg { display: flex; gap: 8px; opacity: 1; transition: opacity 380ms var(--ease); }
+.announce .msg.fading { opacity: 0; }
+.announce .msg strong { color: var(--gold-300); font-weight: 600; }
+.announce .close {
+  position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+  width: 26px; height: 26px; display: grid; place-items: center;
+  border-radius: 50%; opacity: 0.7;
+}
+.announce .close:hover { opacity: 1; background: var(--line-on-dark); }
+
+.header-main {
+  height: var(--h-main);
+  background: var(--brown-700);
+  border-bottom: 1px solid var(--line-on-dark);
+  transition: height var(--dur) var(--ease);
+}
+.header-wrap.condensed .header-main { height: var(--h-main-condensed); }
+.header-main .inner {
+  max-width: var(--maxw); margin: 0 auto; height: 100%;
+  padding: 0 20px;
+  display: grid; grid-template-columns: auto 1fr auto;
+  align-items: center; gap: 28px;
+}
+
+.logo { display: flex; align-items: center; gap: 10px; color: var(--cream-50); }
+.logo svg { flex: none; transition: width var(--dur) var(--ease), height var(--dur) var(--ease); }
+.logo .word {
+  font-family: var(--font-display);
+  font-size: 21px; font-weight: 600;
+  letter-spacing: 0.18em; text-transform: uppercase;
+  line-height: 1.1; white-space: nowrap;
+  transition: font-size var(--dur) var(--ease);
+}
+.logo .word .seven {
+  color: var(--gold-400);
+  font-style: italic;
+  font-size: 1.15em;
+  margin-right: 1px;
+}
+.logo .word small {
+  display: block;
+  font-family: var(--font-body);
+  font-size: 9.5px; font-weight: 500;
+  letter-spacing: 0.32em; color: var(--gold-300);
+  transition: opacity var(--dur) var(--ease), max-height var(--dur) var(--ease);
+  max-height: 14px; overflow: hidden;
+}
+.header-wrap.condensed .logo svg { width: 26px; height: 26px; }
+.header-wrap.condensed .logo .word { font-size: 17px; }
+.header-wrap.condensed .logo .word small { opacity: 0; max-height: 0; }
+
+/* Search trigger — a button styled as an input; opens the palette */
+.search-trigger {
+  max-width: 560px; width: 100%; justify-self: center;
+  display: flex; align-items: center; gap: 12px;
+  background: var(--white);
+  border-radius: 999px;
+  height: 44px;
+  padding: 0 8px 0 18px;
+  color: var(--ink-soft);
+  font-size: 14px;
+  border: 1.5px solid transparent;
+  transition: height var(--dur) var(--ease), box-shadow 160ms var(--ease), border-color 160ms var(--ease);
+  text-align: left;
+}
+.search-trigger:hover { border-color: var(--gold-400); box-shadow: 0 0 0 4px rgba(217, 166, 68, 0.2); }
+.header-wrap.condensed .search-trigger { height: 38px; }
+.search-trigger .placeholder { flex: 1; }
+.search-trigger kbd { flex: none; }
+.search-trigger .go {
+  width: 32px; height: 32px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--brown-700); color: var(--cream-50);
+  flex: none;
+}
+
+.actions { display: flex; align-items: center; gap: 6px; position: relative; }
+.action-btn {
+  display: flex; align-items: center; gap: 9px;
+  color: var(--cream-50);
+  padding: 9px 13px;
+  border-radius: var(--radius);
+  font-size: 13.5px; font-weight: 500;
+  transition: background 160ms var(--ease);
+  position: relative; white-space: nowrap;
+}
+.action-btn:hover { background: var(--brown-600); }
+.action-btn .lbl small {
+  display: block; font-weight: 400; font-size: 11.5px;
+  color: var(--brown-100); opacity: 0.85;
+}
+.cart-badge {
+  position: absolute; top: 3px; right: 5px;
+  min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 999px;
+  background: var(--gold-400); color: var(--brown-900);
+  font-size: 11px; font-weight: 600;
+  display: grid; place-items: center;
+  transition: transform 260ms var(--ease-spring);
+}
+.cart-badge.pulse { transform: scale(1.4); }
+
+/* ============================================================
+   MINI-CART popover — hover intent on desktop, click on touch
+   ============================================================ */
+.minicart {
+  position: absolute;
+  top: calc(100% + 10px); right: 0;
+  width: 340px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-float);
+  padding: 18px;
+  opacity: 0; visibility: hidden;
+  transform: translateY(8px) scale(0.98);
+  transform-origin: top right;
+  transition: opacity 200ms var(--ease), transform 240ms var(--ease-spring), visibility 0s 240ms;
+  z-index: 120;
+}
+.minicart.open {
+  opacity: 1; visibility: visible;
+  transform: translateY(0) scale(1);
+  transition: opacity 200ms var(--ease), transform 240ms var(--ease-spring), visibility 0s;
+}
+.minicart h2 {
+  font-family: var(--font-display);
+  font-size: 15px; font-weight: 600;
+  color: var(--brown-800);
+  margin-bottom: 12px;
+}
+.minicart .item {
+  display: flex; gap: 12px; align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.minicart .thumb {
+  width: 52px; height: 52px; flex: none;
+  border-radius: 8px;
+  display: grid; place-items: center;
+  color: var(--white);
+}
+.minicart .thumb.t1 { background: var(--brown-600); }
+.minicart .thumb.t2 { background: var(--gold-500); color: var(--brown-900); }
+.minicart .item .info { flex: 1; min-width: 0; }
+.minicart .item .name {
+  font-size: 13px; font-weight: 500;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.minicart .item .meta { font-size: 12px; color: var(--ink-soft); }
+.minicart .item .price { font-size: 13px; font-weight: 600; white-space: nowrap; }
+
+/* Free-shipping progress — small detail, big perceived quality */
+.ship-progress { margin: 12px 0 14px; }
+.ship-progress .label { font-size: 12px; color: var(--ink-soft); margin-bottom: 6px; }
+.ship-progress .label strong { color: var(--success); font-weight: 600; }
+.ship-progress .track {
+  height: 6px; border-radius: 999px;
+  background: var(--cream-100);
+  overflow: hidden;
+}
+.ship-progress .fill {
+  height: 100%; width: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--gold-500), var(--gold-300));
+  transition: width 600ms var(--ease);
+}
+.minicart .subtotal {
+  display: flex; justify-content: space-between;
+  font-size: 14px; font-weight: 600;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.minicart .cta {
+  display: block; width: 100%;
+  background: var(--brown-700); color: var(--cream-50);
+  text-align: center;
+  padding: 12px;
+  border-radius: 999px;
+  font-weight: 600; font-size: 14px;
+  transition: background 160ms var(--ease);
+}
+.minicart .cta:hover { background: var(--brown-800); }
+.minicart .keep { display: block; text-align: center; font-size: 13px; color: var(--ink-soft); margin-top: 10px; }
+
+/* ============================================================
+   CATEGORY NAV + mega menu with staggered reveal
+   ============================================================ */
+.cat-nav {
+  height: var(--h-nav);
+  background: var(--white);
+  border-bottom: 1px solid var(--line);
+  transition: height var(--dur) var(--ease);
+}
+.header-wrap.condensed .cat-nav { height: 40px; }
+.cat-nav .inner {
+  max-width: var(--maxw); margin: 0 auto; padding: 0 20px;
+  height: 100%; display: flex; align-items: stretch; gap: 0;
+  justify-content: space-between;
+  position: relative; /* mega panels anchor here: all open aligned */
+}
+.cat-item { display: flex; }
+.cat-link {
+  display: flex; align-items: center; gap: 6px;
+  padding: 0 16px;
+  font-size: 13.5px; font-weight: 500;
+  color: var(--ink);
+  position: relative;
+}
+.cat-link::after {
+  content: "";
+  position: absolute; left: 16px; right: 16px; bottom: 0;
+  height: 2.5px; background: var(--gold-500);
+  transform: scaleX(0); transform-origin: left;
+  transition: transform 220ms var(--ease);
+}
+.cat-item:hover .cat-link::after,
+.cat-item.open .cat-link::after,
+.cat-link:focus-visible::after { transform: scaleX(1); }
+.cat-link .chev { transition: transform 200ms var(--ease); opacity: 0.5; }
+.cat-item.open .chev { transform: rotate(180deg); }
+.mega {
+  position: absolute;
+  top: 100%; left: 0; right: 0;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  box-shadow: var(--shadow-float);
+  display: grid;
+  grid-template-columns: 1fr 1fr 280px;
+  overflow: hidden;
+  opacity: 0; visibility: hidden;
+  transform: translateY(-6px);
+  transition: opacity 180ms var(--ease), transform 220ms var(--ease), visibility 0s 220ms;
+}
+.cat-item.open .mega {
+  opacity: 1; visibility: visible; transform: translateY(0);
+  transition: opacity 180ms var(--ease), transform 220ms var(--ease), visibility 0s;
+}
+.mega .col { padding: 22px 24px; }
+.mega .col + .col { border-left: 1px solid var(--line); }
+.mega h3 {
+  font-family: var(--font-display);
+  font-size: 15px; font-weight: 600;
+  margin-bottom: 12px; color: var(--brown-800);
+}
+.mega li { opacity: 0; transform: translateY(6px); transition: opacity 240ms var(--ease), transform 240ms var(--ease); }
+.cat-item.open .mega li { opacity: 1; transform: translateY(0); }
+.cat-item.open .mega li:nth-child(1) { transition-delay: 30ms; }
+.cat-item.open .mega li:nth-child(2) { transition-delay: 60ms; }
+.cat-item.open .mega li:nth-child(3) { transition-delay: 90ms; }
+.cat-item.open .mega li:nth-child(4) { transition-delay: 120ms; }
+.cat-item.open .mega li:nth-child(5) { transition-delay: 150ms; }
+.mega li a {
+  display: block; padding: 7px 0;
+  font-size: 13.5px; color: var(--ink-soft);
+  transition: color 120ms var(--ease), padding-left 160ms var(--ease);
+}
+.mega li a:hover { color: var(--brown-800); padding-left: 6px; }
+.mega ul.duo { columns: 2; column-gap: 28px; }
+.mega ul.duo li { break-inside: avoid; }
+.mega .feature {
+  background: var(--brown-800); color: var(--cream-50);
+  padding: 22px;
+  display: flex; flex-direction: column; justify-content: flex-end;
+  min-height: 230px; position: relative;
+}
+.mega .feature .glyph { position: absolute; top: 18px; right: 18px; opacity: 0.35; }
+.mega .feature .kicker {
+  font-size: 10.5px; font-weight: 600;
+  letter-spacing: 0.22em; text-transform: uppercase;
+  color: var(--gold-300); margin-bottom: 6px;
+}
+.mega .feature p { font-family: var(--font-display); font-size: 16px; line-height: 1.35; margin-bottom: 12px; }
+.mega .feature a { font-size: 13px; font-weight: 600; color: var(--gold-300); }
+
+/* ============================================================
+   COMMAND PALETTE — search as a dedicated layer ( / or Ctrl+K )
+   ============================================================ */
+.palette-overlay {
+  position: fixed; inset: 0;
+  background: var(--overlay);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  opacity: 0; pointer-events: none;
+  transition: opacity 220ms var(--ease);
+  z-index: 200;
+}
+.palette-overlay.open { opacity: 1; pointer-events: auto; }
+.palette {
+  position: fixed;
+  top: 9vh; left: 50%;
+  transform: translateX(-50%) translateY(-12px) scale(0.985);
+  width: min(92vw, 640px);
+  background: var(--white);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-float);
+  z-index: 210;
+  opacity: 0; visibility: hidden;
+  transition: opacity 200ms var(--ease), transform 260ms var(--ease-spring), visibility 0s 260ms;
+  overflow: hidden;
+  display: flex; flex-direction: column;
+  max-height: 76vh;
+}
+.palette.open {
+  opacity: 1; visibility: visible;
+  transform: translateX(-50%) translateY(0) scale(1);
+  transition: opacity 200ms var(--ease), transform 260ms var(--ease-spring), visibility 0s;
+}
+.palette .p-head {
+  display: flex; align-items: center; gap: 12px;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.palette .p-head svg { color: var(--ink-soft); flex: none; }
+.palette .p-head input {
+  flex: 1; border: none; outline: none;
+  font: inherit; font-size: 16px; color: var(--ink);
+  background: transparent;
+}
+.palette .p-head .esc { flex: none; }
+.palette .p-body { overflow-y: auto; padding: 10px; overscroll-behavior: contain; }
+.palette .sect-label {
+  font-size: 11px; font-weight: 600;
+  letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--ink-soft);
+  padding: 10px 10px 6px;
+}
+.palette .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 10px 10px; }
+.palette .chip {
+  font-size: 13px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--cream-100);
+  color: var(--ink);
+  transition: background 140ms var(--ease);
+}
+.palette .chip:hover { background: var(--brown-100); }
+.palette .result {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+}
+.palette .result:hover,
+.palette .result[aria-selected="true"] { background: var(--brown-100); }
+.palette .result .thumb {
+  width: 44px; height: 44px; flex: none;
+  border-radius: 8px;
+  display: grid; place-items: center;
+  color: var(--white);
+  font-size: 11px; font-weight: 600;
+}
+.palette .result .thumb.c1 { background: var(--brown-600); }
+.palette .result .thumb.c2 { background: var(--gold-500); color: var(--brown-900); }
+.palette .result .thumb.c3 { background: var(--brown-800); }
+.palette .result .info { flex: 1; min-width: 0; }
+.palette .result .name { font-size: 14px; font-weight: 500; }
+.palette .result .name mark { background: var(--gold-300); border-radius: 3px; padding: 0 2px; }
+.palette .result .cat { font-size: 12px; color: var(--ink-soft); }
+.palette .result .price { font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.palette .empty { padding: 28px; text-align: center; color: var(--ink-soft); font-size: 14px; }
+.palette .p-foot {
+  display: flex; gap: 16px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--line);
+  font-size: 12px; color: var(--ink-soft);
+}
+.palette .p-foot span { display: flex; align-items: center; gap: 6px; }
+
+/* ============================================================
+   MOBILE
+   ============================================================ */
+.burger, .mobile-search, .drawer, .drawer-overlay { display: none; }
+
+@media (max-width: 900px) {
+  :root { --h-main: 60px; --h-main-condensed: 54px; }
+  .header-main .inner { grid-template-columns: auto 1fr auto; gap: 8px; padding: 0 12px; }
+  .burger {
+    display: grid; place-items: center;
+    width: 44px; height: 44px;
+    color: var(--cream-50);
+    border-radius: var(--radius);
+  }
+  .logo { justify-self: center; }
+  .logo .word { font-size: 15px; }
+  .logo .word small { display: none; }
+  .logo svg { width: 26px; height: 26px; }
+  .search-trigger { display: none; }
+  .actions .action-btn .lbl { display: none; }
+  .actions .action-btn { padding: 10px; }
+  .actions .util-btn { display: none; }
+  #accountBtn { display: none; }
+  .minicart { right: -8px; width: min(92vw, 340px); }
+
+  .mobile-search { display: block; background: var(--brown-700); padding: 0 12px 12px; }
+  .mobile-search button {
+    width: 100%;
+    display: flex; align-items: center; gap: 10px;
+    background: var(--white);
+    border-radius: 999px;
+    height: 42px;
+    padding: 0 16px;
+    color: var(--ink-soft);
+    font-size: 14px;
+    text-align: left;
+  }
+  .header-wrap.condensed .mobile-search { display: none; }
+
+  .cat-nav { display: none; }
+  .palette { top: 0; left: 0; transform: none; width: 100vw; max-height: 100dvh; height: 100dvh; border-radius: 0; }
+  .palette.open { transform: none; }
+
+  .drawer-overlay {
+    display: block;
+    position: fixed; inset: 0;
+    background: var(--overlay);
+    opacity: 0; pointer-events: none;
+    transition: opacity var(--dur) var(--ease);
+    z-index: 150;
+  }
+  .drawer-overlay.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    display: flex; flex-direction: column;
+    position: fixed; top: 0; left: 0; bottom: 0;
+    width: min(86vw, 340px);
+    background: var(--cream-50);
+    z-index: 160;
+    transform: translateX(-102%);
+    transition: transform var(--dur) var(--ease);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head {
+    background: var(--brown-700); color: var(--cream-50);
+    padding: 18px 16px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .drawer-head .t { font-family: var(--font-display); font-size: 16px; font-weight: 600; }
+  .drawer-head .x { width: 40px; height: 40px; display: grid; place-items: center; color: var(--cream-50); border-radius: var(--radius); }
+  .drawer-account {
+    display: flex; align-items: center; gap: 12px;
+    padding: 16px;
+    background: var(--white);
+    border-bottom: 1px solid var(--line);
+    font-weight: 500; font-size: 14px;
+  }
+  .drawer-account .avatar {
+    width: 38px; height: 38px; border-radius: 50%;
+    background: var(--brown-100);
+    display: grid; place-items: center;
+    color: var(--brown-700);
+  }
+  .drawer-account small { display: block; font-weight: 400; color: var(--ink-soft); font-size: 12.5px; }
+  .drawer nav { padding: 8px 0; }
+  .drawer .sect {
+    font-size: 11px; font-weight: 600;
+    letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--ink-soft);
+    padding: 14px 16px 6px;
+  }
+  .drawer .d-item {
+    width: 100%;
+    display: flex; align-items: center; gap: 12px;
+    padding: 13px 16px;
+    font-size: 14.5px; color: var(--ink);
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+  }
+  .drawer .d-item:active { background: var(--cream-100); }
+  .drawer .d-item .chev { margin-left: auto; opacity: 0.4; transition: transform 200ms var(--ease); }
+  .drawer .d-item[aria-expanded="true"] .chev { transform: rotate(180deg); }
+  .drawer .d-sub { background: var(--white); display: none; }
+  .drawer .d-sub.open { display: block; }
+  .drawer .d-sub a {
+    display: block;
+    padding: 11px 16px 11px 46px;
+    font-size: 13.5px; color: var(--ink-soft);
+    border-bottom: 1px solid var(--line);
+  }
+  .drawer-foot { margin-top: auto; padding: 18px 16px; display: flex; gap: 18px; color: var(--ink-soft); }
+}
+
+/* ============================================================
+   CATEGORY ICON ROW — the "Popular Categories" pattern.
+   Desktop: evenly spread row. Mobile: swipeable with scroll-snap.
+   ============================================================ */
+.cats { padding: 8px 0 8px; }
+.cats-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  margin-bottom: 22px;
+}
+.cats-head h2 {
+  font-family: var(--font-display);
+  font-size: 22px; font-weight: 600;
+  color: var(--brown-800);
+}
+.cats-head a {
+  font-size: 13px; font-weight: 600;
+  color: var(--ink-soft);
+  transition: color 140ms var(--ease);
+}
+.cats-head a:hover { color: var(--gold-600); }
+.cats-row {
+  display: flex; justify-content: space-between; gap: 16px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding-bottom: 4px;
+}
+.cats-row::-webkit-scrollbar { display: none; }
+.cat-tile {
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+  text-align: center;
+}
+.cat-tile .disc {
+  width: 96px; height: 96px;
+  border-radius: 50%;
+  background: var(--cream-100);
+  display: grid; place-items: center;
+  color: var(--brown-700);
+  border: 1.5px solid transparent;
+  transition: transform 220ms var(--ease-spring),
+              border-color 160ms var(--ease),
+              background 160ms var(--ease),
+              color 160ms var(--ease);
+}
+.cat-tile:hover .disc,
+.cat-tile:focus-visible .disc {
+  transform: translateY(-4px);
+  border-color: var(--gold-400);
+  color: var(--gold-500);
+}
+.cat-tile .lbl {
+  font-size: 13px; font-weight: 500;
+  color: var(--ink);
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .cats { padding-top: 4px; }
+  .cats-head h2 { font-size: 18px; }
+  .cat-tile .disc { width: 76px; height: 76px; }
+  .cat-tile .disc svg { width: 28px; height: 28px; }
+}
+
+/* ---- Demo page ---- */
+main { max-width: var(--maxw); margin: 0 auto; padding: 24px 20px 120px; }
+/* ============================================================
+   HERO — one full-width block: fixed copy + rotating Orixá visual.
+   Below it, three fixed product highlight cards.
+   ============================================================ */
+.hero {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  min-height: 400px;
+  background: var(--brown-800);
+  color: var(--cream-50);
+  border-radius: 18px;
+  overflow: hidden;
+  margin-bottom: 20px;
+}
+.hero-copy {
+  padding: 52px 48px;
+  display: flex; flex-direction: column; justify-content: center;
+  gap: 16px;
+}
+.hero-copy .kicker {
+  font-size: 11px; font-weight: 600;
+  letter-spacing: 0.24em; text-transform: uppercase;
+  color: var(--gold-300);
+}
+.hero-copy h1 {
+  font-family: var(--font-display);
+  font-size: clamp(26px, 3.4vw, 40px);
+  font-weight: 600;
+  line-height: 1.2;
+  max-width: 420px;
+}
+.hero-copy p {
+  color: var(--brown-100);
+  max-width: 400px;
+  font-size: 15px;
+}
+.hero-ctas { display: flex; align-items: center; gap: 20px; margin-top: 8px; }
+.hero-cta {
+  display: inline-block;
+  background: var(--gold-400);
+  color: var(--brown-900);
+  font-weight: 600; font-size: 14px;
+  padding: 13px 28px;
+  border-radius: 999px;
+  transition: background 160ms var(--ease), transform 200ms var(--ease-spring);
+}
+.hero-cta:hover { background: var(--gold-300); transform: translateY(-1px); }
+.hero-link { font-size: 13.5px; font-weight: 600; color: var(--gold-300); }
+
+.hero-visual { position: relative; min-height: 100%; }
+.hero-slide {
+  position: absolute; inset: 0;
+  display: grid; place-items: center;
+  opacity: 0;
+  transition: opacity 700ms var(--ease);
+}
+.hero-slide.active { opacity: 1; }
+.hero-slide .art { text-align: center; }
+.hero-slide .art svg { opacity: 0.5; }
+.hero-slide .art .nome {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 26px; font-weight: 600;
+  margin-top: 10px;
+}
+.hero-slide .art .linha {
+  display: block;
+  font-size: 10.5px; font-weight: 600;
+  letter-spacing: 0.24em; text-transform: uppercase;
+  color: var(--gold-300);
+  margin-top: 4px;
+}
+/* slide backgrounds: subtle token-only variations */
+.hero-slide:nth-child(5n+1) { background: radial-gradient(80% 90% at 60% 40%, var(--brown-600), var(--brown-800)); }
+.hero-slide:nth-child(5n+2) { background: radial-gradient(80% 90% at 40% 60%, var(--brown-700), var(--brown-900)); }
+.hero-slide:nth-child(5n+3) { background: radial-gradient(90% 80% at 60% 60%, var(--terra-500), var(--brown-800)); }
+.hero-slide:nth-child(5n+4) { background: radial-gradient(80% 90% at 50% 30%, var(--brown-600), var(--brown-900)); }
+.hero-slide:nth-child(5n+0) { background: radial-gradient(90% 90% at 45% 55%, var(--brown-700), var(--brown-800)); }
+
+/* ---- Product highlight cards ---- */
+.hero-products {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  margin-bottom: 40px;
+}
+.hp-card {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 14px;
+  border-radius: 14px;
+  padding: 24px;
+  min-height: 150px;
+}
+.hp-card.c1 { background: var(--brown-800); color: var(--cream-50); }
+.hp-card.c2 { background: var(--white); border: 1px solid var(--line); color: var(--ink); }
+.hp-card.c3 { background: var(--cream-100); color: var(--ink); }
+.hp-card .kicker {
+  font-size: 10px; font-weight: 600;
+  letter-spacing: 0.2em; text-transform: uppercase;
+  opacity: 0.7;
+  margin-bottom: 4px;
+}
+.hp-card h3 {
+  font-family: var(--font-display);
+  font-size: 17px; font-weight: 600;
+  line-height: 1.3;
+  margin-bottom: 4px;
+}
+.hp-card .preco { font-size: 13px; margin-bottom: 10px; }
+.hp-card .preco strong { color: var(--gold-500); font-size: 16px; }
+.hp-card.c1 .preco strong { color: var(--gold-300); }
+.hp-card .hp-link { font-size: 13px; font-weight: 600; }
+.hp-card.c1 .hp-link { color: var(--gold-300); }
+.hp-card.c2 .hp-link, .hp-card.c3 .hp-link { color: var(--brown-700); }
+.hp-card .disc {
+  width: 84px; height: 84px; flex: none;
+  border-radius: 50%;
+  display: grid; place-items: center;
+}
+.hp-card.c1 .disc { background: var(--brown-600); color: var(--gold-300); }
+.hp-card.c2 .disc { background: var(--cream-100); color: var(--brown-700); }
+.hp-card.c3 .disc { background: var(--white); color: var(--brown-700); }
+
+@media (max-width: 900px) {
+  .hero { grid-template-columns: 1fr; min-height: 0; }
+  .hero-copy { padding: 32px 24px 24px; }
+  .hero-visual { min-height: 230px; }
+  .hero-products { grid-template-columns: 1fr; }
+  .hp-card { min-height: 0; }
+}
+
+/* ============================================================
+   BEST SELLERS — product card row with category filter.
+   Card anatomy: media (badge + wishlist + quick-add) → category →
+   name → rating → price. Whole card is clickable via stretched link;
+   heart and quick-add sit above it (z-index), so no nested links.
+   ============================================================ */
+.bs { margin: 8px 0 48px; }
+.bs-head {
+  display: flex; align-items: center; gap: 24px;
+  margin-bottom: 20px;
+}
+.bs-head h2 {
+  font-family: var(--font-display);
+  font-size: 22px; font-weight: 600;
+  color: var(--brown-800);
+}
+.bs-tabs { display: flex; gap: 8px; flex: 1; flex-wrap: wrap; }
+.bs-tab {
+  font-size: 13px; font-weight: 500;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: var(--cream-100);
+  color: var(--ink);
+  transition: background 160ms var(--ease), color 160ms var(--ease);
+}
+.bs-tab:hover { background: var(--sand-100, var(--cream-100)); }
+.bs-tab[aria-pressed="true"] { background: var(--brown-700); color: var(--cream-50); }
+.bs-head .ver-todos {
+  font-size: 13px; font-weight: 600;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  transition: color 140ms var(--ease);
+}
+.bs-head .ver-todos:hover { color: var(--gold-600); }
+
+.bs-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+}
+.p-card {
+  position: relative;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex; flex-direction: column;
+  transition: transform 220ms var(--ease-spring), box-shadow 220ms var(--ease);
+}
+.p-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 32px rgba(42, 29, 20, 0.12);
+}
+.p-card[hidden] { display: none; }
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.p-card.entering { animation: cardIn 320ms var(--ease) both; }
+@media (prefers-reduced-motion: reduce) { .p-card.entering { animation: none; } }
+
+.p-media {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  background: radial-gradient(75% 75% at 50% 38%, var(--cream-50), var(--cream-100));
+  display: grid; place-items: center;
+  color: var(--brown-700);
+}
+.p-badge {
+  position: absolute; top: 10px; left: 10px;
+  font-size: 10.5px; font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--brown-800); color: var(--cream-50);
+  z-index: 2;
+}
+.p-badge.off { background: var(--danger); color: var(--white); }
+.p-badge.low { background: var(--cream-50); color: var(--brown-800); border: 1px solid var(--line); }
+.p-fav {
+  position: absolute; top: 8px; right: 8px;
+  width: 34px; height: 34px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  background: var(--white);
+  color: var(--ink-soft);
+  border: 1px solid var(--line);
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 160ms var(--ease), color 140ms var(--ease), transform 200ms var(--ease-spring);
+}
+.p-card:hover .p-fav, .p-fav:focus-visible, .p-fav.on { opacity: 1; }
+.p-fav.on { color: var(--danger); }
+.p-fav:active { transform: scale(1.15); }
+.p-quick {
+  position: absolute; left: 10px; right: 10px; bottom: 10px;
+  padding: 10px;
+  border-radius: 999px;
+  background: var(--gold-400); color: var(--brown-900);
+  font-size: 13px; font-weight: 600;
+  text-align: center;
+  z-index: 2;
+  opacity: 0; transform: translateY(6px);
+  transition: opacity 180ms var(--ease), transform 220ms var(--ease-spring), background 140ms var(--ease);
+}
+.p-card:hover .p-quick, .p-quick:focus-visible { opacity: 1; transform: translateY(0); }
+.p-quick:hover { background: var(--gold-300); }
+/* touch devices: no hover — keep actions always visible */
+@media (hover: none) {
+  .p-fav, .p-quick { opacity: 1; transform: none; }
+}
+
+.p-body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 5px; }
+.p-cat {
+  font-size: 10.5px; font-weight: 600;
+  letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.p-name { font-size: 14px; font-weight: 500; line-height: 1.35; }
+.p-name a { color: var(--ink); }
+/* stretched link: whole card clicks through to the product */
+.p-name a::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+.p-rating {
+  display: flex; align-items: center; gap: 5px;
+  font-size: 12.5px; color: var(--ink-soft);
+}
+.p-rating svg { color: var(--gold-500); }
+.p-price { display: flex; align-items: baseline; gap: 8px; margin-top: 3px; }
+.p-price .agora { font-size: 16px; font-weight: 600; color: var(--ink); }
+.p-price .antes { font-size: 12.5px; color: var(--ink-soft); text-decoration: line-through; }
+
+@media (max-width: 900px) {
+  .bs-head { flex-wrap: wrap; gap: 12px; }
+  .bs-head h2 { font-size: 18px; width: 100%; }
+  .bs-grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .p-body { padding: 12px; }
+}
+
+/* ============================================================
+   SHOP BY PURPOSE — the differentiator block. Organized around
+   what the customer needs, not the product taxonomy.
+   ============================================================ */
+.fin { margin: 8px 0 48px; }
+.fin-head { margin-bottom: 20px; }
+.fin-head h2 {
+  font-family: var(--font-display);
+  font-size: 22px; font-weight: 600;
+  color: var(--brown-800);
+}
+.fin-head p { font-size: 14px; color: var(--ink-soft); margin-top: 4px; }
+.fin-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+}
+.fin-card {
+  position: relative;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex; flex-direction: column;
+  transition: transform 220ms var(--ease-spring), box-shadow 220ms var(--ease);
+}
+.fin-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 32px rgba(42, 29, 20, 0.12);
+}
+.fin-media {
+  aspect-ratio: 4 / 3;
+  display: grid; place-items: center;
+  color: var(--gold-300);
+}
+.fin-card:nth-child(1) .fin-media { background: radial-gradient(80% 90% at 60% 40%, var(--brown-600), var(--brown-800)); }
+.fin-card:nth-child(2) .fin-media { background: radial-gradient(80% 90% at 40% 60%, var(--brown-700), var(--brown-900)); }
+.fin-card:nth-child(3) .fin-media { background: radial-gradient(90% 80% at 60% 60%, var(--terra-500), var(--brown-800)); }
+.fin-card:nth-child(4) .fin-media { background: radial-gradient(80% 90% at 50% 30%, var(--brown-600), var(--brown-900)); }
+.fin-body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.fin-body h3 {
+  font-family: var(--font-display);
+  font-size: 17px; font-weight: 600;
+  color: var(--brown-800);
+}
+.fin-body p { font-size: 13.5px; color: var(--ink-soft); line-height: 1.5; flex: 1; }
+.fin-link { font-size: 13px; font-weight: 600; color: var(--brown-700); margin-top: 4px; }
+.fin-card:hover .fin-link { color: var(--gold-600); }
+/* whole card clickable */
+.fin-body h3 a { color: inherit; }
+.fin-body h3 a::after { content: ""; position: absolute; inset: 0; }
+
+@media (max-width: 900px) {
+  .fin-head h2 { font-size: 18px; }
+  .fin-grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .fin-body { padding: 12px 14px 14px; }
+  .fin-body h3 { font-size: 15px; }
+}
+
+/* ============================================================
+   PRODUCT STORY — editorial block: one product, half story,
+   half visual. A breathing space between product rows.
+   ============================================================ */
+.story {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  background: var(--cream-100);
+  border-radius: 18px;
+  overflow: hidden;
+  margin: 8px 0 48px;
+  min-height: 380px;
+}
+.story-copy {
+  padding: 52px 48px;
+  display: flex; flex-direction: column; justify-content: center;
+  gap: 14px;
+}
+.story-copy .kicker {
+  font-size: 11px; font-weight: 600;
+  letter-spacing: 0.24em; text-transform: uppercase;
+  color: var(--gold-600);
+}
+.story-copy h2 {
+  font-family: var(--font-display);
+  font-size: clamp(24px, 2.8vw, 34px);
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--brown-800);
+  max-width: 420px;
+}
+.story-copy p {
+  font-size: 15px; line-height: 1.65;
+  color: var(--ink-soft);
+  max-width: 440px;
+}
+.story-copy .preco { font-size: 14px; color: var(--ink-soft); }
+.story-copy .preco strong { font-size: 18px; color: var(--ink); }
+.story-ctas { display: flex; align-items: center; gap: 20px; margin-top: 6px; }
+.story-cta {
+  display: inline-block;
+  background: var(--brown-700);
+  color: var(--cream-50);
+  font-weight: 600; font-size: 14px;
+  padding: 13px 28px;
+  border-radius: 999px;
+  transition: background 160ms var(--ease), transform 200ms var(--ease-spring);
+}
+.story-cta:hover { background: var(--brown-800); transform: translateY(-1px); }
+.story-link { font-size: 13.5px; font-weight: 600; color: var(--brown-700); }
+.story-link:hover { color: var(--gold-600); }
+.story-media {
+  position: relative;
+  display: grid; place-items: center;
+  background: radial-gradient(85% 85% at 45% 45%, var(--terra-500), var(--brown-800));
+  color: var(--gold-300);
+  min-height: 100%;
+}
+@media (max-width: 900px) {
+  .story { grid-template-columns: 1fr; }
+  .story-media { order: -1; min-height: 220px; }
+  .story-copy { padding: 28px 24px 32px; }
+}
+
+/* ============================================================
+   WEEKLY OFFERS — same card anatomy as best sellers, plus an
+   honest urgency device: units sold, never a countdown.
+   ============================================================ */
+.of { margin: 8px 0 48px; }
+.of .bs-head h2 em {
+  font-style: normal;
+  color: var(--gold-600);
+}
+.sold { margin-top: 7px; }
+.sold .track {
+  height: 5px; border-radius: 999px;
+  background: var(--cream-100);
+  overflow: hidden;
+}
+.sold .fill {
+  height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, var(--gold-500), var(--gold-300));
+}
+.sold .lbl {
+  display: block;
+  font-size: 11.5px; color: var(--ink-soft);
+  margin-top: 5px;
+}
+
+/* ============================================================
+   SOCIAL PROOF — store numbers band + customer testimonials.
+   ============================================================ */
+.social { margin: 8px 0 48px; }
+.social-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  background: var(--brown-800);
+  border-radius: 18px;
+  padding: 32px 24px;
+  margin-bottom: 20px;
+  text-align: center;
+}
+.stat .num {
+  display: block;
+  font-family: var(--font-display);
+  font-size: clamp(22px, 2.6vw, 30px);
+  font-weight: 600;
+  color: var(--gold-300);
+}
+.stat .lbl {
+  display: block;
+  font-size: 12.5px;
+  color: var(--brown-100);
+  margin-top: 4px;
+}
+.social-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+}
+.t-card {
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 22px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.t-card .stars { display: flex; gap: 2px; color: var(--gold-500); }
+.t-card blockquote {
+  font-size: 14px; line-height: 1.65;
+  color: var(--ink-soft);
+  flex: 1;
+}
+.t-card .who { font-size: 13px; font-weight: 600; color: var(--ink); }
+.t-card .who small { display: block; font-weight: 400; color: var(--ink-soft); margin-top: 2px; }
+@media (max-width: 900px) {
+  .social-stats { grid-template-columns: repeat(2, 1fr); gap: 20px 8px; padding: 24px 16px; }
+  .social-grid { grid-template-columns: 1fr; gap: 12px; }
+}
+
+/* ============================================================
+   BLOG — "Saberes do axé": 3 editorial cards. SEO + authority.
+   ============================================================ */
+.blog { margin: 8px 0 48px; }
+.blog .bs-head p { font-size: 14px; color: var(--ink-soft); margin-top: 4px; }
+.blog-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+}
+.b-card {
+  position: relative;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex; flex-direction: column;
+  transition: transform 220ms var(--ease-spring), box-shadow 220ms var(--ease);
+}
+.b-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 32px rgba(42, 29, 20, 0.12);
+}
+.b-media {
+  aspect-ratio: 16 / 9;
+  display: grid; place-items: center;
+  color: var(--gold-300);
+}
+.b-card:nth-child(1) .b-media { background: radial-gradient(80% 90% at 55% 40%, var(--brown-600), var(--brown-800)); }
+.b-card:nth-child(2) .b-media { background: radial-gradient(85% 85% at 45% 55%, var(--terra-500), var(--brown-800)); }
+.b-card:nth-child(3) .b-media { background: radial-gradient(80% 90% at 50% 45%, var(--brown-700), var(--brown-900)); }
+.b-body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.b-tag {
+  align-self: flex-start;
+  font-size: 10.5px; font-weight: 600;
+  letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--gold-600);
+}
+.b-body h3 {
+  font-family: var(--font-display);
+  font-size: 17px; font-weight: 600;
+  line-height: 1.35;
+  color: var(--brown-800);
+}
+.b-body h3 a { color: inherit; }
+.b-body h3 a::after { content: ""; position: absolute; inset: 0; }
+.b-body p { font-size: 13.5px; line-height: 1.55; color: var(--ink-soft); flex: 1; }
+.b-meta { font-size: 12px; color: var(--ink-soft); display: flex; gap: 10px; }
+
+/* ============================================================
+   NEWSLETTER — one ask, one clear reward. Dark band before footer.
+   ============================================================ */
+.news {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 24px;
+  align-items: center;
+  background: var(--brown-800);
+  border-radius: 18px;
+  padding: 44px 48px;
+  margin: 8px 0 56px;
+  overflow: hidden;
+  color: var(--cream-50);
+}
+.news .marca-dagua {
+  position: absolute; right: -30px; top: -34px;
+  opacity: 0.12;
+  pointer-events: none;
+}
+.news .kicker {
+  font-size: 11px; font-weight: 600;
+  letter-spacing: 0.24em; text-transform: uppercase;
+  color: var(--gold-300);
+}
+.news h2 {
+  font-family: var(--font-display);
+  font-size: clamp(22px, 2.6vw, 30px);
+  font-weight: 600;
+  line-height: 1.25;
+  margin-top: 8px;
+}
+.news .sub { font-size: 14px; color: var(--brown-100); margin-top: 8px; max-width: 420px; }
+.news-form { position: relative; z-index: 1; }
+.news-form form {
+  display: flex; gap: 8px;
+  background: var(--white);
+  border-radius: 999px;
+  padding: 6px;
+}
+.news-form input {
+  flex: 1;
+  border: none; outline: none;
+  background: transparent;
+  font: inherit; font-size: 14px;
+  color: var(--ink);
+  padding: 0 14px;
+  min-width: 0;
+}
+.news-form input::placeholder { color: var(--ink-soft); }
+.news-form button {
+  background: var(--gold-400);
+  color: var(--brown-900);
+  font-weight: 600; font-size: 14px;
+  padding: 12px 24px;
+  border-radius: 999px;
+  white-space: nowrap;
+  transition: background 160ms var(--ease), transform 200ms var(--ease-spring);
+}
+.news-form button:hover { background: var(--gold-300); transform: translateY(-1px); }
+.news-form .micro {
+  display: block;
+  font-size: 11.5px; color: var(--brown-100);
+  margin-top: 10px; padding-left: 6px;
+}
+.news-form .ok {
+  display: none;
+  background: var(--cream-50);
+  color: var(--brown-800);
+  border-radius: 14px;
+  padding: 16px 20px;
+  font-size: 14px; font-weight: 500;
+}
+.news-form .ok strong { color: var(--success); }
+.news-form.done form, .news-form.done .micro { display: none; }
+.news-form.done .ok { display: block; }
+
+/* ============================================================
+   FOOTER — trust strip · brand + link columns · SEO text · legal
+   ============================================================ */
+.ft { background: var(--brown-900); color: var(--cream-50); margin-top: 8px; }
+.ft-inner { max-width: var(--maxw); margin: 0 auto; padding: 0 20px; }
+.ft-trust {
+  display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  padding: 22px 0;
+  border-bottom: 1px solid var(--line-on-dark);
+  font-size: 13px; color: var(--brown-100);
+}
+.ft-trust span { display: flex; align-items: center; gap: 8px; }
+.ft-trust svg { color: var(--gold-300); flex: none; }
+.ft-main {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr 1fr;
+  gap: 32px;
+  padding: 40px 0 32px;
+}
+.ft-brand .logo-ft {
+  display: flex; align-items: center; gap: 10px;
+  color: var(--cream-50);
+}
+.ft-brand .logo-ft .word {
+  font-family: var(--font-display);
+  font-size: 18px; font-weight: 600;
+  letter-spacing: 0.18em; text-transform: uppercase;
+}
+.ft-brand .logo-ft .word .seven { color: var(--gold-400); font-style: italic; font-size: 1.15em; }
+.ft-brand p { font-size: 13.5px; line-height: 1.6; color: var(--brown-100); margin: 14px 0 18px; max-width: 280px; }
+.ft-social { display: flex; gap: 10px; }
+.ft-social a {
+  width: 38px; height: 38px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--line-on-dark);
+  color: var(--cream-50);
+  transition: border-color 160ms var(--ease), color 160ms var(--ease), transform 200ms var(--ease-spring);
+}
+.ft-social a:hover { border-color: var(--gold-400); color: var(--gold-300); transform: translateY(-2px); }
+.ft-col h3 {
+  font-size: 12px; font-weight: 600;
+  letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--gold-300);
+  margin-bottom: 14px;
+}
+.ft-col ul { display: flex; flex-direction: column; gap: 9px; }
+.ft-col a {
+  font-size: 13.5px;
+  color: var(--brown-100);
+  transition: color 140ms var(--ease), padding-left 160ms var(--ease);
+}
+.ft-col a:hover { color: var(--gold-300); padding-left: 4px; }
+.ft-pag { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.ft-pag span {
+  font-size: 11px; font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line-on-dark);
+  color: var(--brown-100);
+}
+.ft-seo {
+  border-top: 1px solid var(--line-on-dark);
+  padding: 24px 0;
+  font-size: 12.5px; line-height: 1.7;
+  color: var(--brown-100);
+  opacity: 0.85;
+}
+.ft-seo h3 { font-size: 12.5px; font-weight: 600; color: var(--cream-50); margin-bottom: 6px; }
+.ft-legal {
+  border-top: 1px solid var(--line-on-dark);
+  padding: 18px 0 26px;
+  display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  font-size: 12px; color: var(--brown-100);
+}
+@media (max-width: 900px) {
+  .news { grid-template-columns: 1fr; padding: 28px 22px; }
+  .blog-grid { grid-template-columns: 1fr; gap: 12px; }
+  .ft-main { grid-template-columns: 1fr 1fr; gap: 28px 20px; }
+  .ft-trust { flex-direction: column; gap: 12px; }
+}
+
+/* ============================================================
+   PLP — category listing: breadcrumb, sticky filters, grid,
+   sort, chips, pagination, empty state. Mobile: filter drawer.
+   ============================================================ */
+.cat-item.current .cat-link::after { transform: scaleX(1); }
+
+.crumb { font-size: 13px; color: var(--ink-soft); margin: 4px 0 18px; }
+.crumb a { color: var(--ink-soft); }
+.crumb a:hover { color: var(--gold-600); }
+.crumb [aria-current] { color: var(--ink); font-weight: 500; }
+.crumb .sep { margin: 0 7px; opacity: 0.5; }
+
+.plp-head { margin-bottom: 22px; }
+.plp-head h1 {
+  font-family: var(--font-display);
+  font-size: clamp(26px, 3vw, 34px);
+  font-weight: 600;
+  color: var(--brown-800);
+}
+.plp-head p { font-size: 14.5px; color: var(--ink-soft); margin-top: 4px; }
+
+.plp {
+  display: grid;
+  grid-template-columns: 250px 1fr;
+  gap: 28px;
+  align-items: start;
+  margin-bottom: 56px;
+}
+
+/* ---- Filtros ---- */
+.plp-filters {
+  position: sticky; top: 150px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 20px;
+}
+.f-head-mobile { display: none; }
+.f-group { border: none; padding: 0; margin: 0 0 20px; }
+.f-group legend {
+  font-family: var(--font-display);
+  font-size: 15px; font-weight: 600;
+  color: var(--brown-800);
+  margin-bottom: 10px;
+}
+.f-opt {
+  display: flex; align-items: center; gap: 9px;
+  padding: 5px 0;
+  font-size: 13.5px; color: var(--ink);
+  cursor: pointer;
+}
+.f-opt input {
+  width: 16px; height: 16px;
+  accent-color: var(--brown-700);
+  cursor: pointer;
+}
+.f-opt .n { margin-left: auto; font-size: 12px; color: var(--ink-soft); }
+.f-opt.zero { opacity: 0.45; }
+.f-clear {
+  width: 100%;
+  font-size: 13px; font-weight: 600;
+  color: var(--ink-soft);
+  padding: 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  transition: color 140ms var(--ease), border-color 140ms var(--ease);
+}
+.f-clear:hover { color: var(--danger); border-color: var(--danger); }
+.f-apply { display: none; }
+
+/* ---- Toolbar / chips / grid ---- */
+.plp-toolbar {
+  display: flex; align-items: center; gap: 16px;
+  margin-bottom: 12px;
+}
+.f-open { display: none; }
+.plp-count { font-size: 13.5px; color: var(--ink-soft); flex: 1; }
+.plp-sort {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 13px; color: var(--ink-soft);
+}
+.plp-sort select {
+  font: inherit; font-size: 13.5px;
+  color: var(--ink);
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.chips:empty { display: none; }
+.chip-f {
+  display: flex; align-items: center; gap: 7px;
+  background: var(--cream-100);
+  border-radius: 999px;
+  padding: 6px 8px 6px 14px;
+  font-size: 12.5px; color: var(--ink);
+}
+.chip-f button {
+  width: 18px; height: 18px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  color: var(--ink-soft);
+}
+.chip-f button:hover { background: var(--sand-100); color: var(--danger); }
+.chip-clear {
+  font-size: 12.5px; font-weight: 600;
+  color: var(--ink-soft);
+  align-self: center;
+  padding: 6px 10px;
+}
+.chip-clear:hover { color: var(--danger); }
+
+.plp-grid { grid-template-columns: repeat(3, 1fr); }
+.p-badge.enc { background: var(--cream-50); color: var(--brown-800); border: 1px solid var(--line); }
+
+/* ---- Vazio + paginação ---- */
+.plp-empty {
+  text-align: center;
+  padding: 64px 24px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: var(--ink-soft);
+}
+.plp-empty h2 { font-family: var(--font-display); font-size: 19px; color: var(--brown-800); margin-bottom: 8px; }
+.plp-empty button {
+  margin-top: 16px;
+  background: var(--brown-700); color: var(--cream-50);
+  font-weight: 600; font-size: 13.5px;
+  padding: 11px 24px;
+  border-radius: 999px;
+}
+.pager {
+  display: flex; justify-content: center; align-items: center; gap: 6px;
+  margin-top: 28px;
+}
+.pager button {
+  min-width: 38px; height: 38px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--white);
+  font-size: 13.5px; font-weight: 500;
+  color: var(--ink);
+  transition: border-color 140ms var(--ease), background 140ms var(--ease);
+}
+.pager button:hover:not(:disabled) { border-color: var(--brown-700); }
+.pager button[aria-current="page"] {
+  background: var(--brown-700); color: var(--cream-50);
+  border-color: var(--brown-700);
+}
+.pager button:disabled { opacity: 0.4; cursor: default; }
+
+@media (max-width: 900px) {
+  .plp { grid-template-columns: 1fr; gap: 0; }
+  .plp-grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .f-open {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--white);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 9px 16px;
+    font-size: 13.5px; font-weight: 600;
+    color: var(--ink);
+  }
+  .f-open .badge-n {
+    background: var(--brown-700); color: var(--cream-50);
+    border-radius: 999px;
+    min-width: 18px; height: 18px;
+    display: grid; place-items: center;
+    font-size: 11px;
+  }
+  .f-open .badge-n:empty { display: none; }
+  .plp-filters {
+    position: fixed; inset: 0 0 0 auto;
+    width: min(86vw, 340px);
+    border-radius: 0; border: none;
+    z-index: 170;
+    transform: translateX(102%);
+    transition: transform var(--dur) var(--ease);
+    overflow-y: auto; overscroll-behavior: contain;
+    padding-bottom: 90px;
+  }
+  .plp-filters.open { transform: translateX(0); }
+  .f-head-mobile {
+    display: flex; align-items: center; justify-content: space-between;
+    margin: -20px -20px 16px;
+    padding: 16px 16px 16px 20px;
+    background: var(--brown-700); color: var(--cream-50);
+  }
+  .f-head-mobile .t { font-family: var(--font-display); font-size: 16px; font-weight: 600; }
+  .f-head-mobile button { width: 40px; height: 40px; display: grid; place-items: center; color: var(--cream-50); }
+  .f-apply {
+    display: block;
+    position: fixed; left: auto; right: 12px; bottom: 12px;
+    width: min(86vw, 340px);
+    width: calc(min(86vw, 340px) - 24px);
+    background: var(--gold-400); color: var(--brown-900);
+    font-weight: 600; font-size: 14px;
+    padding: 14px;
+    border-radius: 999px;
+    z-index: 171;
+    transform: translateX(120%);
+    transition: transform var(--dur) var(--ease);
+  }
+  .plp-filters.open ~ .plp-results .f-apply,
+  .plp-filters.open + .plp-results .f-apply { transform: none; }
+  .f-overlay {
+    position: fixed; inset: 0;
+    background: var(--overlay);
+    opacity: 0; pointer-events: none;
+    transition: opacity var(--dur) var(--ease);
+    z-index: 165;
+  }
+  .f-overlay.open { opacity: 1; pointer-events: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+
+<a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+
+<div class="header-wrap" id="headerWrap">
+
+  <div class="announce" id="announce" role="region" aria-label="Avisos da loja">
+    <div class="msg" id="announceMsg" aria-live="polite"></div>
+    <button class="close" aria-label="Fechar aviso" id="announceClose">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+
+  <header class="header-main">
+    <div class="inner">
+
+      <button class="burger" id="burgerBtn" aria-label="Abrir menu" aria-expanded="false" aria-controls="drawer">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+
+      <a class="logo" href="#" aria-label="7 Toco — página inicial">
+        <svg width="34" height="34" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <!-- Heptagram {7/3}: the seven lines of Umbanda, drawn as one continuous stroke -->
+          <path d="M16 3 21.64 27.71 5.84 7.89 28.67 18.89 3.33 18.89 26.16 7.89 10.36 27.71Z"
+                stroke="var(--gold-400)" stroke-width="1.5" stroke-linejoin="round" fill="none"/>
+        </svg>
+        <span class="word"><span class="seven">7</span> Toco<small>artigos de umbanda</small></span>
+      </a>
+
+      <button class="search-trigger" id="searchTrigger" aria-haspopup="dialog" aria-controls="palette">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <span class="placeholder">Busque por firmas, pingentes, pedras…</span>
+        <kbd>/</kbd>
+        <span class="go" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </span>
+      </button>
+
+      <div class="actions">
+        <a class="action-btn util-btn" href="https://wa.me/5511999999999" target="_blank" rel="noopener noreferrer" aria-label="Atendimento pelo WhatsApp">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+        </a>
+        <a class="action-btn util-btn" href="#" aria-label="Favoritos">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+        </a>
+        <a class="action-btn" href="#" id="accountBtn">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/></svg>
+          <span class="lbl">Entrar<small>ou cadastrar</small></span>
+        </a>
+
+        <div id="cartWrap" style="position:relative; display:flex;">
+          <button class="action-btn" id="cartBtn" aria-expanded="false" aria-controls="minicart" aria-label="Carrinho, 2 itens">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.6"/><circle cx="17" cy="20" r="1.6"/><path d="M2 3h3l2.7 12h10.6L21 7H6"/></svg>
+            <span class="cart-badge" id="cartBadge" aria-hidden="true">2</span>
+          </button>
+
+          <div class="minicart" id="minicart" role="dialog" aria-label="Resumo do carrinho">
+            <h2>Seu carrinho</h2>
+            <div class="ship-progress">
+              <div class="label" id="shipLabel"></div>
+              <div class="track"><div class="fill" id="shipFill"></div></div>
+            </div>
+            <div class="item">
+              <div class="thumb t1" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 32 32" fill="none"><path d="M16 3l2.4 7.4L26 13l-7.6 2.6L16 23l-2.4-7.4L6 13l7.6-2.6L16 3z" fill="currentColor"/></svg>
+              </div>
+              <div class="info">
+                <div class="name">Firma de Iemanjá em cristal</div>
+                <div class="meta">1 un.</div>
+              </div>
+              <div class="price">R$ 89,90</div>
+            </div>
+            <div class="item">
+              <div class="thumb t2" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2l3 7h7l-5.5 4.5L18.5 21 12 16.5 5.5 21l2-7.5L2 9h7z"/></svg>
+              </div>
+              <div class="info">
+                <div class="name">Pingente estrela de guia folheado</div>
+                <div class="meta">1 un.</div>
+              </div>
+              <div class="price">R$ 67,90</div>
+            </div>
+            <div class="subtotal"><span>Subtotal</span><span>R$ 157,80</span></div>
+            <a class="cta" href="#">Finalizar compra</a>
+            <a class="keep" href="#">Ver carrinho completo</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="mobile-search">
+    <button id="mobileSearchTrigger" aria-haspopup="dialog" aria-controls="palette">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      Busque por firmas, pingentes…
+    </button>
+  </div>
+
+  <nav class="cat-nav" aria-label="Categorias">
+    <div class="inner">
+      <div class="cat-item has-mega">
+        <button class="cat-link" aria-expanded="false" aria-controls="mega-0">
+          Firmas
+          <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="mega" id="mega-0" role="group" aria-label="Subcategorias de Firmas">
+          <div class="col">
+            <h3>Por linha</h3>
+            <ul class="duo">
+              <li><a href="#">Firmas de Oxalá</a></li>
+              <li><a href="#">Firmas de Logunan</a></li>
+              <li><a href="#">Firmas de Ogum</a></li>
+              <li><a href="#">Firmas de Oxóssi</a></li>
+              <li><a href="#">Firmas de Xangô</a></li>
+              <li><a href="#">Firmas de Iansã</a></li>
+              <li><a href="#">Firmas de Oxum</a></li>
+              <li><a href="#">Firmas de Oxumaré</a></li>
+              <li><a href="#">Firmas de Obá</a></li>
+              <li><a href="#">Firmas de Obaluaiê</a></li>
+              <li><a href="#">Firmas de Nanã</a></li>
+              <li><a href="#">Firmas de Iemanjá</a></li>
+            </ul>
+          </div>
+          <div class="col">
+            <h3>Por material</h3>
+            <ul>
+              <li><a href="#">Cristal</a></li>
+              <li><a href="#">Porcelana</a></li>
+              <li><a href="#">Vidro artesanal</a></li>
+              <li><a href="#">Kits completos</a></li>
+              <li><a href="#">Ver todas →</a></li>
+            </ul>
+          </div>
+          <div class="feature">
+            <svg class="glyph" width="44" height="44" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 3 21.64 27.71 5.84 7.89 28.67 18.89 3.33 18.89 26.16 7.89 10.36 27.71Z" stroke="var(--gold-400)" stroke-width="1.5" stroke-linejoin="round" fill="none"/></svg>
+            <div class="kicker">Destaque da semana</div>
+            <p>Kit firmas dos Orixás em cristal lapidado</p>
+            <a href="#">Conhecer o kit →</a>
+          </div>
+        </div>
+      </div>
+      <div class="cat-item has-mega">
+        <button class="cat-link" aria-expanded="false" aria-controls="mega-1">
+          Pingentes
+          <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="mega" id="mega-1" role="group" aria-label="Subcategorias de Pingentes">
+          <div class="col">
+            <h3>Por Orixá</h3>
+            <ul class="duo">
+              <li><a href="#">Oxalá</a></li>
+              <li><a href="#">Logunan</a></li>
+              <li><a href="#">Ogum</a></li>
+              <li><a href="#">Oxóssi</a></li>
+              <li><a href="#">Xangô</a></li>
+              <li><a href="#">Iansã</a></li>
+              <li><a href="#">Oxum</a></li>
+              <li><a href="#">Oxumaré</a></li>
+              <li><a href="#">Obá</a></li>
+              <li><a href="#">Obaluaiê</a></li>
+              <li><a href="#">Nanã</a></li>
+              <li><a href="#">Iemanjá</a></li>
+            </ul>
+          </div>
+          <div class="col">
+            <h3>Por material</h3>
+            <ul>
+              <li><a href="#">Folheado a ouro</a></li>
+              <li><a href="#">Prata</a></li>
+              <li><a href="#">Aço inox</a></li>
+              <li><a href="#">Madeira</a></li>
+              <li><a href="#">Ver todos →</a></li>
+            </ul>
+          </div>
+          <div class="feature">
+            <svg class="glyph" width="44" height="44" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 3 21.64 27.71 5.84 7.89 28.67 18.89 3.33 18.89 26.16 7.89 10.36 27.71Z" stroke="var(--gold-400)" stroke-width="1.5" stroke-linejoin="round" fill="none"/></svg>
+            <div class="kicker">Mais vendido</div>
+            <p>Pingente estrela de guia folheado</p>
+            <a href="#">Ver pingente →</a>
+          </div>
+        </div>
+      </div>
+      <div class="cat-item has-mega">
+        <button class="cat-link" aria-expanded="false" aria-controls="mega-2">
+          Aromaterapia
+          <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="mega" id="mega-2" role="group" aria-label="Subcategorias de Aromaterapia">
+          <div class="col">
+            <h3>Óleos essenciais</h3>
+            <ul>
+              <li><a href="#">Alecrim</a></li>
+              <li><a href="#">Lavanda</a></li>
+              <li><a href="#">Arruda</a></li>
+              <li><a href="#">Eucalipto</a></li>
+              <li><a href="#">Lemongrass</a></li>
+            </ul>
+          </div>
+          <div class="col">
+            <h3>Defumação</h3>
+            <ul>
+              <li><a href="#">Incensos</a></li>
+              <li><a href="#">Ervas para defumar</a></li>
+              <li><a href="#">Defumadores</a></li>
+              <li><a href="#">Kits de limpeza</a></li>
+              <li><a href="#">Ver tudo →</a></li>
+            </ul>
+          </div>
+          <div class="feature">
+            <svg class="glyph" width="44" height="44" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 3 21.64 27.71 5.84 7.89 28.67 18.89 3.33 18.89 26.16 7.89 10.36 27.71Z" stroke="var(--gold-400)" stroke-width="1.5" stroke-linejoin="round" fill="none"/></svg>
+            <div class="kicker">Para começar</div>
+            <p>Kit defumação completo para 7 semanas</p>
+            <a href="#">Conhecer o kit →</a>
+          </div>
+        </div>
+      </div>
+      <div class="cat-item has-mega">
+        <button class="cat-link" aria-expanded="false" aria-controls="mega-3">
+          Pedrarias
+          <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="mega" id="mega-3" role="group" aria-label="Subcategorias de Pedrarias">
+          <div class="col">
+            <h3>Pedras</h3>
+            <ul>
+              <li><a href="#">Ametista</a></li>
+              <li><a href="#">Quartzo rosa</a></li>
+              <li><a href="#">Quartzo transparente</a></li>
+              <li><a href="#">Turmalina negra</a></li>
+              <li><a href="#">Citrino</a></li>
+            </ul>
+          </div>
+          <div class="col">
+            <h3>Formatos</h3>
+            <ul>
+              <li><a href="#">Pedra bruta</a></li>
+              <li><a href="#">Pedra rolada</a></li>
+              <li><a href="#">Pirâmides</a></li>
+              <li><a href="#">Colares e pulseiras</a></li>
+              <li><a href="#">Ver todas →</a></li>
+            </ul>
+          </div>
+          <div class="feature">
+            <svg class="glyph" width="44" height="44" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 3 21.64 27.71 5.84 7.89 28.67 18.89 3.33 18.89 26.16 7.89 10.36 27.71Z" stroke="var(--gold-400)" stroke-width="1.5" stroke-linejoin="round" fill="none"/></svg>
+            <div class="kicker">Destaque</div>
+            <p>Drusa de ametista selecionada à mão</p>
+            <a href="#">Ver pedra →</a>
+          </div>
+        </div>
+      </div>
+      <div class="cat-item has-mega">
+        <button class="cat-link" aria-expanded="false" aria-controls="mega-4">
+          Naturais
+          <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="mega" id="mega-4" role="group" aria-label="Subcategorias de Naturais">
+          <div class="col">
+            <h3>Ervas</h3>
+            <ul>
+              <li><a href="#">Arruda</a></li>
+              <li><a href="#">Guiné</a></li>
+              <li><a href="#">Alecrim</a></li>
+              <li><a href="#">Espada de São Jorge</a></li>
+              <li><a href="#">Comigo-ninguém-pode</a></li>
+            </ul>
+          </div>
+          <div class="col">
+            <h3>Banhos & sais</h3>
+            <ul>
+              <li><a href="#">Banhos prontos</a></li>
+              <li><a href="#">Sais grossos</a></li>
+              <li><a href="#">Kits de banho</a></li>
+              <li><a href="#">Sabonetes</a></li>
+              <li><a href="#">Ver tudo →</a></li>
+            </ul>
+          </div>
+          <div class="feature">
+            <svg class="glyph" width="44" height="44" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 3 21.64 27.71 5.84 7.89 28.67 18.89 3.33 18.89 26.16 7.89 10.36 27.71Z" stroke="var(--gold-400)" stroke-width="1.5" stroke-linejoin="round" fill="none"/></svg>
+            <div class="kicker">Colheita da semana</div>
+            <p>Ervas frescas selecionadas para banhos</p>
+            <a href="#">Ver ervas →</a>
+          </div>
+        </div>
+      </div>
+      <div class="cat-item has-mega">
+        <button class="cat-link" aria-expanded="false" aria-controls="mega-5">
+          Chaveiros
+          <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="mega" id="mega-5" role="group" aria-label="Subcategorias de Chaveiros">
+          <div class="col">
+            <h3>Proteção</h3>
+            <ul>
+              <li><a href="#">Figa</a></li>
+              <li><a href="#">Olho grego</a></li>
+              <li><a href="#">Ferradura</a></li>
+              <li><a href="#">Sete instrumentos</a></li>
+            </ul>
+          </div>
+          <div class="col">
+            <h3>Símbolos</h3>
+            <ul>
+              <li><a href="#">Orixás</a></li>
+              <li><a href="#">Estrela de guia</a></li>
+              <li><a href="#">Heptagrama</a></li>
+              <li><a href="#">Personalizados</a></li>
+              <li><a href="#">Ver todos →</a></li>
+            </ul>
+          </div>
+          <div class="feature">
+            <svg class="glyph" width="44" height="44" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 3 21.64 27.71 5.84 7.89 28.67 18.89 3.33 18.89 26.16 7.89 10.36 27.71Z" stroke="var(--gold-400)" stroke-width="1.5" stroke-linejoin="round" fill="none"/></svg>
+            <div class="kicker">Novidade</div>
+            <p>Chaveiro figa em madeira nobre</p>
+            <a href="#">Ver chaveiro →</a>
+          </div>
+        </div>
+      </div>
+      <div class="cat-item has-mega">
+        <button class="cat-link" aria-expanded="false" aria-controls="mega-6">
+          Velas
+          <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="mega" id="mega-6" role="group" aria-label="Subcategorias de Velas">
+          <div class="col">
+            <h3>Por cor</h3>
+            <ul>
+              <li><a href="#">Branca</a></li>
+              <li><a href="#">Azul</a></li>
+              <li><a href="#">Verde</a></li>
+              <li><a href="#">Amarela</a></li>
+              <li><a href="#">Vermelha e preta</a></li>
+            </ul>
+          </div>
+          <div class="col">
+            <h3>Tipos</h3>
+            <ul>
+              <li><a href="#">Velas de 7 dias</a></li>
+              <li><a href="#">Velas palito</a></li>
+              <li><a href="#">Velas de gel</a></li>
+              <li><a href="#">Kits de velas</a></li>
+              <li><a href="#">Ver todas →</a></li>
+            </ul>
+          </div>
+          <div class="feature">
+            <svg class="glyph" width="44" height="44" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 3 21.64 27.71 5.84 7.89 28.67 18.89 3.33 18.89 26.16 7.89 10.36 27.71Z" stroke="var(--gold-400)" stroke-width="1.5" stroke-linejoin="round" fill="none"/></svg>
+            <div class="kicker">Essencial</div>
+            <p>Kit velas de 7 dias — todas as linhas</p>
+            <a href="#">Ver kit →</a>
+          </div>
+        </div>
+      </div>
+      <div class="cat-item has-mega current">
+        <button class="cat-link" aria-expanded="false" aria-controls="mega-7">
+          Guias
+          <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="mega" id="mega-7" role="group" aria-label="Subcategorias de Guias">
+          <div class="col">
+            <h3>Por Orixá</h3>
+            <ul class="duo">
+              <li><a href="#">Oxalá</a></li>
+              <li><a href="#">Logunan</a></li>
+              <li><a href="#">Ogum</a></li>
+              <li><a href="#">Oxóssi</a></li>
+              <li><a href="#">Xangô</a></li>
+              <li><a href="#">Iansã</a></li>
+              <li><a href="#">Oxum</a></li>
+              <li><a href="#">Oxumaré</a></li>
+              <li><a href="#">Obá</a></li>
+              <li><a href="#">Obaluaiê</a></li>
+              <li><a href="#">Nanã</a></li>
+              <li><a href="#">Iemanjá</a></li>
+            </ul>
+          </div>
+          <div class="col">
+            <h3>Por material</h3>
+            <ul>
+              <li><a href="#">Cristal</a></li>
+              <li><a href="#">Louça</a></li>
+              <li><a href="#">Madeira</a></li>
+              <li><a href="#">Miçanga</a></li>
+              <li><a href="#">Ver todas →</a></li>
+            </ul>
+          </div>
+          <div class="feature">
+            <svg class="glyph" width="44" height="44" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 3 21.64 27.71 5.84 7.89 28.67 18.89 3.33 18.89 26.16 7.89 10.36 27.71Z" stroke="var(--gold-400)" stroke-width="1.5" stroke-linejoin="round" fill="none"/></svg>
+            <div class="kicker">Feita à mão</div>
+            <p>Guia de cristal montada artesanalmente</p>
+            <a href="#">Ver guia →</a>
+          </div>
+        </div>
+      </div>
+      <div class="cat-item has-mega">
+        <button class="cat-link" aria-expanded="false" aria-controls="mega-8">
+          Institucional
+          <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="mega" id="mega-8" role="group" aria-label="Subcategorias de Institucional">
+          <div class="col">
+            <h3>A loja</h3>
+            <ul>
+              <li><a href="#">Sobre a 7 Toco</a></li>
+              <li><a href="#">Nossos contatos</a></li>
+              <li><a href="#">A loja no mapa</a></li>
+              <li><a href="#">Trocas e devoluções</a></li>
+            </ul>
+          </div>
+          <div class="col">
+            <h3>Ajuda</h3>
+            <ul>
+              <li><a href="#">Dúvidas frequentes</a></li>
+              <li><a href="#">Prazos de entrega</a></li>
+              <li><a href="#">Formas de pagamento</a></li>
+              <li><a href="#">Fale no WhatsApp</a></li>
+            </ul>
+          </div>
+          <div class="feature">
+            <svg class="glyph" width="44" height="44" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 3 21.64 27.71 5.84 7.89 28.67 18.89 3.33 18.89 26.16 7.89 10.36 27.71Z" stroke="var(--gold-400)" stroke-width="1.5" stroke-linejoin="round" fill="none"/></svg>
+            <div class="kicker">Atendimento</div>
+            <p>Fale com a gente pelo WhatsApp</p>
+            <a href="#">Chamar no WhatsApp →</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </nav>
+</div>
+
+<!-- Command palette -->
+<div class="palette-overlay" id="paletteOverlay"></div>
+<div class="palette" id="palette" role="dialog" aria-modal="true" aria-label="Busca de produtos">
+  <div class="p-head">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input type="search" id="paletteInput" placeholder="O que você procura hoje?" autocomplete="off"
+           role="combobox" aria-expanded="true" aria-controls="paletteResults" aria-autocomplete="list" />
+    <kbd class="esc">esc</kbd>
+  </div>
+  <div class="p-body" id="paletteBody">
+    <div id="paletteDefault">
+      <div class="sect-label">Buscas recentes</div>
+      <div class="chips">
+        <button class="chip">firma iemanjá</button>
+        <button class="chip">ametista</button>
+        <button class="chip">óleo de alecrim</button>
+      </div>
+      <div class="sect-label">Mais buscados</div>
+      <div class="chips">
+        <button class="chip">Firmas</button>
+        <button class="chip">Pingentes</button>
+        <button class="chip">Pedras naturais</button>
+        <button class="chip">Kits</button>
+      </div>
+    </div>
+    <div id="paletteResults" role="listbox" aria-label="Resultados"></div>
+  </div>
+  <div class="p-foot">
+    <span><kbd>↑</kbd><kbd>↓</kbd> navegar</span>
+    <span><kbd>↵</kbd> abrir</span>
+    <span><kbd>esc</kbd> fechar</span>
+  </div>
+</div>
+
+<!-- Mobile drawer -->
+<div class="drawer-overlay" id="drawerOverlay"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="Menu de navegação">
+  <div class="drawer-head">
+    <span class="t">7 Toco</span>
+    <button class="x" id="drawerClose" aria-label="Fechar menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+  <a class="drawer-account" href="#">
+    <span class="avatar">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/></svg>
+    </span>
+    <span>Entrar ou cadastrar<small>Acompanhe pedidos e favoritos</small></span>
+  </a>
+  <a class="drawer-account" href="#">
+    <span class="avatar">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+    </span>
+    <span>Favoritos</span>
+  </a>
+  <nav>
+    <div class="sect">Categorias</div>
+    <button class="d-item" id="firmasToggle" aria-expanded="false" aria-controls="firmasSub">
+      Firmas
+      <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <div class="d-sub" id="firmasSub">
+      <a href="#">Firmas de Oxalá</a>
+      <a href="#">Firmas de Iemanjá</a>
+      <a href="#">Firmas de Xangô</a>
+      <a href="#">Ver todas</a>
+    </div>
+    <a class="d-item" href="#">Pingentes</a>
+    <a class="d-item" href="#">Aromaterapia</a>
+    <a class="d-item" href="#">Pedrarias</a>
+    <a class="d-item" href="#">Naturais</a>
+    <a class="d-item" href="#">Chaveiros</a>
+    <a class="d-item" href="#">Velas</a>
+    <a class="d-item" href="#">Guias</a>
+    <div class="sect">Ajuda</div>
+    <a class="d-item" href="https://wa.me/5511999999999" target="_blank" rel="noopener noreferrer">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+      WhatsApp — atendimento
+    </a>
+    <a class="d-item" href="#">Nossos contatos</a>
+    <a class="d-item" href="#">A loja no mapa</a>
+    <a class="d-item" href="#">Institucional</a>
+  </nav>
+  <div class="drawer-foot">
+    <span>Instagram</span><span>Facebook</span><span>YouTube</span>
+  </div>
+</aside>
+
+<main id="conteudo">
+
+  <nav class="crumb" aria-label="Você está aqui">
+    <a href="#">Início</a><span class="sep">/</span><span aria-current="page">Guias</span>
+  </nav>
+
+  <header class="plp-head">
+    <h1>Guias</h1>
+    <p>Montadas conta a conta, na linha do seu Orixá — cristal, louça, madeira e miçanga.</p>
+  </header>
+
+  <div class="plp">
+    <aside class="plp-filters" id="plpFilters" aria-label="Filtros de produtos">
+      <div class="f-head-mobile">
+        <span class="t">Filtrar</span>
+        <button type="button" id="fClose" aria-label="Fechar filtros">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="filterForm">
+        <fieldset class="f-group">
+          <legend>Linha</legend>
+          <div id="fLinha"></div>
+        </fieldset>
+        <fieldset class="f-group">
+          <legend>Preço</legend>
+          <div id="fPreco"></div>
+        </fieldset>
+        <fieldset class="f-group">
+          <legend>Disponibilidade</legend>
+          <div id="fDisp"></div>
+        </fieldset>
+        <button type="button" class="f-clear" id="fClear">Limpar filtros</button>
+      </form>
+    </aside>
+
+    <section class="plp-results" aria-label="Lista de produtos">
+      <div class="plp-toolbar">
+        <button type="button" class="f-open" id="fOpen" aria-expanded="false" aria-controls="plpFilters">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M7 12h10M10 18h4"/></svg>
+          Filtrar<span class="badge-n" id="fCount"></span>
+        </button>
+        <p class="plp-count" id="plpCount" aria-live="polite"></p>
+        <label class="plp-sort">Ordenar por
+          <select id="plpSort">
+            <option value="rel">Relevância</option>
+            <option value="preco-asc">Menor preço</option>
+            <option value="preco-desc">Maior preço</option>
+            <option value="avaliacoes">Mais avaliados</option>
+            <option value="nota">Melhor nota</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="chips" id="plpChips" aria-label="Filtros ativos"></div>
+      <div class="bs-grid plp-grid" id="plpGrid"></div>
+
+      <div class="plp-empty" id="plpEmpty" hidden>
+        <h2>Nenhum produto com esses filtros</h2>
+        <p>Tente remover algum filtro para ver mais opções.</p>
+        <button type="button" id="fClear2">Limpar todos os filtros</button>
+      </div>
+
+      <nav class="pager" id="plpPager" aria-label="Paginação"></nav>
+      <button type="button" class="f-apply" id="fApply">Ver produtos</button>
+    </section>
+  </div>
+  <div class="f-overlay" id="fOverlay"></div>
+</main>
+
+<!-- Bloco 11 — Footer -->
+<footer class="ft" aria-label="Rodapé">
+  <div class="ft-inner">
+
+    <div class="ft-trust">
+      <span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18h-5"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg> Frete grátis acima de R$ 199</span>
+      <span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg> Troca garantida em 30 dias</span>
+      <span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg> Pagamento 100% seguro</span>
+      <span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg> Atendimento pelo WhatsApp</span>
+    </div>
+
+    <div class="ft-main">
+      <div class="ft-brand">
+        <a class="logo-ft" href="#" aria-label="7 Toco — página inicial">
+          <svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 3 21.64 27.71 5.84 7.89 28.67 18.89 3.33 18.89 26.16 7.89 10.36 27.71Z" stroke="var(--gold-400)" stroke-width="1.5" stroke-linejoin="round"/></svg>
+          <span class="word"><span class="seven">7</span> Toco</span>
+        </a>
+        <p>Artigos de Umbanda com o cuidado que o axé pede — para todas as linhas, dos 12 Tronos, enviados para todo o Brasil.</p>
+        <div class="ft-social">
+          <a href="#" aria-label="Instagram"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="0.5" fill="currentColor"/></svg></a>
+          <a href="#" aria-label="Facebook"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg></a>
+          <a href="#" aria-label="YouTube"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17"/><path d="m10 15 5-3-5-3z"/></svg></a>
+          <a href="https://wa.me/5511999999999" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg></a>
+        </div>
+        <div class="ft-pag" aria-label="Formas de pagamento">
+          <!-- PLACEHOLDER: trocar por logos reais das bandeiras -->
+          <span>Pix</span><span>Visa</span><span>Master</span><span>Elo</span><span>Boleto</span>
+        </div>
+      </div>
+
+      <nav class="ft-col" aria-label="Categorias">
+        <h3>Categorias</h3>
+        <ul>
+          <li><a href="#">Firmas</a></li>
+          <li><a href="#">Guias</a></li>
+          <li><a href="#">Pingentes</a></li>
+          <li><a href="#">Velas</a></li>
+          <li><a href="#">Pedrarias</a></li>
+          <li><a href="#">Aromaterapia</a></li>
+          <li><a href="#">Naturais</a></li>
+          <li><a href="#">Chaveiros</a></li>
+        </ul>
+      </nav>
+
+      <nav class="ft-col" aria-label="Institucional">
+        <h3>Institucional</h3>
+        <ul>
+          <li><a href="#">Sobre a 7 Toco</a></li>
+          <li><a href="#">Nossos contatos</a></li>
+          <li><a href="#">A loja no mapa</a></li>
+          <li><a href="#">Trocas e devoluções</a></li>
+          <li><a href="#">Política de privacidade</a></li>
+          <li><a href="#">Termos de uso</a></li>
+        </ul>
+      </nav>
+
+      <nav class="ft-col" aria-label="Ajuda">
+        <h3>Ajuda</h3>
+        <ul>
+          <li><a href="#">Dúvidas frequentes</a></li>
+          <li><a href="#">Prazos de entrega</a></li>
+          <li><a href="#">Formas de pagamento</a></li>
+          <li><a href="#">Acompanhar pedido</a></li>
+          <li><a href="https://wa.me/5511999999999" target="_blank" rel="noopener noreferrer">Fale no WhatsApp</a></li>
+        </ul>
+      </nav>
+    </div>
+
+    <div class="ft-seo">
+      <h3>7 Toco — artigos de Umbanda online</h3>
+      <!-- PLACEHOLDER: revisar texto SEO com palavras-chave reais -->
+      <p>Na 7 Toco você encontra firmas, guias, pingentes, velas, pedras, ervas e tudo para o seu congá, com envio para todo o Brasil. Trabalhamos com artigos de todas as linhas e dos 12 Tronos da Umbanda — de Oxalá a Iemanjá — selecionados com cuidado e respeito ao fundamento. Compre online com pagamento seguro, troca garantida em 30 dias e atendimento pelo WhatsApp.</p>
+    </div>
+
+    <div class="ft-legal">
+      <span>© 2026 7 Toco · CNPJ 00.000.000/0001-00</span>
+      <span>Feito com axé no Brasil</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+/* ============================================================
+   1. Announcement — rotation + dismiss
+   ============================================================ */
+const messages = [
+  'Frete grátis acima de <strong>R$ 199</strong> para todo o Brasil',
+  '<strong>10% off</strong> na primeira compra com o cupom BEMVINDO',
+  'Parcele em até <strong>6x sem juros</strong> no cartão'
+];
+const msgEl = document.getElementById('announceMsg');
+const announce = document.getElementById('announce');
+let msgIdx = 0;
+msgEl.innerHTML = messages[0];
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (!reduceMotion) {
+  setInterval(() => {
+    msgEl.classList.add('fading');
+    setTimeout(() => {
+      msgIdx = (msgIdx + 1) % messages.length;
+      msgEl.innerHTML = messages[msgIdx];
+      msgEl.classList.remove('fading');
+    }, 380);
+  }, 5000);
+}
+document.getElementById('announceClose').addEventListener('click', () => {
+  announce.classList.add('closed');
+});
+
+/* ============================================================
+   2. Condensing header — shrinks past threshold, expands at top
+   ============================================================ */
+const headerWrap = document.getElementById('headerWrap');
+let ticking = false;
+window.addEventListener('scroll', () => {
+  if (ticking) return;
+  ticking = true;
+  requestAnimationFrame(() => {
+    headerWrap.classList.toggle('condensed', window.scrollY > 90);
+    ticking = false;
+  });
+}, { passive: true });
+
+/* ============================================================
+   3. Command palette ( / or Ctrl/Cmd+K )
+   ============================================================ */
+const catalog = [
+  { t: 'Firma de Iemanjá cristal', cat: 'Firmas', price: 'R$ 89,90', c: 'c1', ini: 'FI' },
+  { t: 'Firma de Oxalá porcelana', cat: 'Firmas', price: 'R$ 74,90', c: 'c3', ini: 'FO' },
+  { t: 'Pingente estrela de guia', cat: 'Pingentes', price: 'R$ 67,90', c: 'c2', ini: 'PE' },
+  { t: 'Pedra ametista bruta', cat: 'Pedrarias', price: 'R$ 39,90', c: 'c1', ini: 'AM' },
+  { t: 'Óleo essencial de alecrim', cat: 'Aromaterapia', price: 'R$ 28,50', c: 'c3', ini: 'OA' },
+  { t: 'Chaveiro proteção', cat: 'Chaveiros', price: 'R$ 19,90', c: 'c2', ini: 'CH' }
+];
+const palette = document.getElementById('palette');
+const pOverlay = document.getElementById('paletteOverlay');
+const pInput = document.getElementById('paletteInput');
+const pResults = document.getElementById('paletteResults');
+const pDefault = document.getElementById('paletteDefault');
+let pOpen = false;
+let pActive = -1;
+let paletteReturnFocus = null;
+
+function openPalette() {
+  if (pOpen) return;
+  pOpen = true;
+  paletteReturnFocus = document.activeElement;
+  palette.classList.add('open');
+  pOverlay.classList.add('open');
+  document.body.style.overflow = 'hidden';
+  pInput.value = '';
+  renderPalette('');
+  requestAnimationFrame(() => pInput.focus());
+}
+function closePalette() {
+  if (!pOpen) return;
+  pOpen = false;
+  palette.classList.remove('open');
+  pOverlay.classList.remove('open');
+  document.body.style.overflow = '';
+  if (paletteReturnFocus) paletteReturnFocus.focus();
+}
+function renderPalette(q) {
+  pActive = -1;
+  if (!q) {
+    pDefault.style.display = '';
+    pResults.innerHTML = '';
+    return;
+  }
+  pDefault.style.display = 'none';
+  const safe = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const hits = catalog.filter(i => i.t.toLowerCase().includes(q.toLowerCase()));
+  if (!hits.length) {
+    pResults.innerHTML = '<div class="empty">Nada encontrado para "' + q.replace(/</g, '&lt;') + '".<br/>Tente outra palavra ou navegue pelas categorias.</div>';
+    return;
+  }
+  pResults.innerHTML =
+    '<div class="sect-label">Produtos</div>' +
+    hits.map((i, n) =>
+      '<button class="result" role="option" id="popt-' + n + '" aria-selected="false">' +
+        '<span class="thumb ' + i.c + '" aria-hidden="true">' + i.ini + '</span>' +
+        '<span class="info"><span class="name">' + i.t.replace(new RegExp('(' + safe + ')', 'i'), '<mark>$1</mark>') + '</span>' +
+        '<span class="cat">' + i.cat + '</span></span>' +
+        '<span class="price">' + i.price + '</span>' +
+      '</button>'
+    ).join('');
+}
+pInput.addEventListener('input', () => renderPalette(pInput.value.trim()));
+pInput.addEventListener('keydown', (e) => {
+  const opts = pResults.querySelectorAll('[role="option"]');
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (!opts.length) return;
+    e.preventDefault();
+    pActive = e.key === 'ArrowDown'
+      ? (pActive + 1) % opts.length
+      : (pActive - 1 + opts.length) % opts.length;
+    opts.forEach((o, n) => o.setAttribute('aria-selected', String(n === pActive)));
+    pInput.setAttribute('aria-activedescendant', 'popt-' + pActive);
+    opts[pActive].scrollIntoView({ block: 'nearest' });
+  } else if (e.key === 'Enter' && pActive >= 0 && opts.length) {
+    opts[pActive].click();
+  }
+});
+pResults.addEventListener('click', (e) => {
+  const r = e.target.closest('.result');
+  if (r) closePalette(); /* real app: navigate to product */
+});
+document.querySelectorAll('.chip').forEach(ch =>
+  ch.addEventListener('click', () => {
+    pInput.value = ch.textContent;
+    renderPalette(ch.textContent.trim());
+    pInput.focus();
+  })
+);
+document.getElementById('searchTrigger').addEventListener('click', openPalette);
+document.getElementById('mobileSearchTrigger').addEventListener('click', openPalette);
+pOverlay.addEventListener('click', closePalette);
+document.addEventListener('keydown', (e) => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  if (!pOpen && !typing && (e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'))) {
+    e.preventDefault();
+    openPalette();
+  } else if (pOpen && e.key === 'Escape') {
+    closePalette();
+  } else if (pOpen && e.key === 'Tab') {
+    /* simple focus trap: keep focus inside the palette */
+    const f = palette.querySelectorAll('input, button, [href]');
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+});
+
+/* ============================================================
+   4. Mini-cart — hover intent (desktop) + click toggle
+   ============================================================ */
+const cartWrap = document.getElementById('cartWrap');
+const cartBtn = document.getElementById('cartBtn');
+const minicart = document.getElementById('minicart');
+const shipFill = document.getElementById('shipFill');
+const shipLabel = document.getElementById('shipLabel');
+const FREE_SHIPPING = 199;
+const subtotal = 157.80;
+let cartTimer;
+const canHover = window.matchMedia('(hover: hover)').matches;
+
+function updateShipping() {
+  const pct = Math.min(100, Math.round((subtotal / FREE_SHIPPING) * 100));
+  const missing = FREE_SHIPPING - subtotal;
+  shipLabel.innerHTML = missing > 0
+    ? 'Faltam <strong>R$ ' + missing.toFixed(2).replace('.', ',') + '</strong> para o frete grátis'
+    : '<strong>Você ganhou frete grátis!</strong>';
+  requestAnimationFrame(() => { shipFill.style.width = pct + '%'; });
+}
+function openCart() {
+  clearTimeout(cartTimer);
+  minicart.classList.add('open');
+  cartBtn.setAttribute('aria-expanded', 'true');
+  updateShipping();
+}
+function closeCart(delay = 220) {
+  clearTimeout(cartTimer);
+  cartTimer = setTimeout(() => {
+    minicart.classList.remove('open');
+    cartBtn.setAttribute('aria-expanded', 'false');
+    shipFill.style.width = '0';
+  }, delay);
+}
+if (canHover) {
+  cartWrap.addEventListener('mouseenter', openCart);
+  cartWrap.addEventListener('mouseleave', () => closeCart());
+}
+cartBtn.addEventListener('click', () =>
+  minicart.classList.contains('open') ? closeCart(0) : openCart()
+);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && minicart.classList.contains('open')) {
+    closeCart(0);
+    cartBtn.focus();
+  }
+});
+document.addEventListener('click', (e) => {
+  if (!cartWrap.contains(e.target) && minicart.classList.contains('open')) closeCart(0);
+});
+
+/* ============================================================
+   5. Mega menu — hover intent + keyboard, staggered items
+   ============================================================ */
+const megaItems = Array.from(document.querySelectorAll('.cat-item.has-mega'));
+const MEGA_CLOSE_DELAY = 180;
+megaItems.forEach((item) => {
+  const btn = item.querySelector('.cat-link');
+  let timer;
+  const open = () => {
+    clearTimeout(timer);
+    // only one panel at a time
+    megaItems.forEach((other) => {
+      if (other !== item) {
+        other.classList.remove('open');
+        other.querySelector('.cat-link').setAttribute('aria-expanded', 'false');
+      }
+    });
+    item.classList.add('open');
+    btn.setAttribute('aria-expanded', 'true');
+  };
+  const close = (delay = MEGA_CLOSE_DELAY) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      item.classList.remove('open');
+      btn.setAttribute('aria-expanded', 'false');
+    }, delay);
+  };
+  item.addEventListener('mouseenter', open);
+  item.addEventListener('mouseleave', () => close());
+  btn.addEventListener('click', () =>
+    item.classList.contains('open') ? close(0) : open()
+  );
+  item.addEventListener('focusout', (e) => {
+    if (!item.contains(e.relatedTarget)) close(0);
+  });
+  item._closeNow = () => close(0);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const openItem = megaItems.find((i) => i.classList.contains('open'));
+  if (openItem) {
+    openItem._closeNow();
+    openItem.querySelector('.cat-link').focus();
+  }
+});
+
+/* ============================================================
+   6. Drawer — focus trap, ESC, scroll lock
+   ============================================================ */
+const drawer = document.getElementById('drawer');
+const dOverlay = document.getElementById('drawerOverlay');
+const burger = document.getElementById('burgerBtn');
+const dClose = document.getElementById('drawerClose');
+let lastFocused = null;
+function openDrawer() {
+  lastFocused = document.activeElement;
+  drawer.classList.add('open');
+  dOverlay.classList.add('open');
+  burger.setAttribute('aria-expanded', 'true');
+  document.body.style.overflow = 'hidden';
+  dClose.focus();
+}
+function closeDrawer() {
+  drawer.classList.remove('open');
+  dOverlay.classList.remove('open');
+  burger.setAttribute('aria-expanded', 'false');
+  document.body.style.overflow = '';
+  if (lastFocused) lastFocused.focus();
+}
+burger.addEventListener('click', openDrawer);
+dClose.addEventListener('click', closeDrawer);
+dOverlay.addEventListener('click', closeDrawer);
+document.addEventListener('keydown', (e) => {
+  if (!drawer.classList.contains('open')) return;
+  if (e.key === 'Escape') closeDrawer();
+  if (e.key === 'Tab') {
+    const f = drawer.querySelectorAll('a[href], button:not([disabled])');
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+});
+const fTog = document.getElementById('firmasToggle');
+const fSub = document.getElementById('firmasSub');
+fTog.addEventListener('click', () => {
+  const open = fSub.classList.toggle('open');
+  fTog.setAttribute('aria-expanded', String(open));
+});
+/* ============================================================
+   PLP — data-driven listing: filters (with facet counts), sort,
+   pagination, removable chips, URL-synced state, empty state.
+   Mirrors how the real server-driven page will behave.
+   ============================================================ */
+(() => {
+  const grid = document.getElementById('plpGrid');
+  if (!grid) return;
+
+  /* PLACEHOLDER: catálogo de exemplo — a página real busca da API */
+  const PRODUCTS = [{"id": 1, "nome": "Guia de Oxalá em cristal", "linha": "Oxalá", "preco": 129.9, "antes": 155.88, "nota": 4.5, "avals": 38, "estoque": "in", "restam": null}, {"id": 2, "nome": "Guia de Logunan em louça", "linha": "Logunan", "preco": 91.9, "antes": null, "nota": 4.6, "avals": 45, "estoque": "in", "restam": null}, {"id": 3, "nome": "Guia de Ogum em madeira", "linha": "Ogum", "preco": 73.9, "antes": null, "nota": 4.7, "avals": 52, "estoque": "in", "restam": null}, {"id": 4, "nome": "Guia de Oxóssi em miçanga", "linha": "Oxóssi", "preco": 55.9, "antes": null, "nota": 4.8, "avals": 59, "estoque": "in", "restam": null}, {"id": 5, "nome": "Guia de Xangô em cristal", "linha": "Xangô", "preco": 137.9, "antes": null, "nota": 4.9, "avals": 66, "estoque": "low", "restam": 3}, {"id": 6, "nome": "Guia de Iansã em louça", "linha": "Iansã", "preco": 99.9, "antes": 119.88, "nota": 5.0, "avals": 73, "estoque": "in", "restam": null}, {"id": 7, "nome": "Guia de Oxum em madeira", "linha": "Oxum", "preco": 81.9, "antes": null, "nota": 4.5, "avals": 80, "estoque": "in", "restam": null}, {"id": 8, "nome": "Guia de Oxumaré em miçanga", "linha": "Oxumaré", "preco": 63.9, "antes": null, "nota": 4.6, "avals": 87, "estoque": "enc", "restam": null}, {"id": 9, "nome": "Guia de Obá em cristal", "linha": "Obá", "preco": 145.9, "antes": null, "nota": 4.7, "avals": 94, "estoque": "in", "restam": null}, {"id": 10, "nome": "Guia de Obaluaiê em louça", "linha": "Obaluaiê", "preco": 107.9, "antes": null, "nota": 4.8, "avals": 101, "estoque": "in", "restam": null}, {"id": 11, "nome": "Guia de Nanã em madeira", "linha": "Nanã", "preco": 89.9, "antes": 107.88, "nota": 4.9, "avals": 108, "estoque": "in", "restam": null}, {"id": 12, "nome": "Guia de Iemanjá em miçanga", "linha": "Iemanjá", "preco": 71.9, "antes": null, "nota": 5.0, "avals": 115, "estoque": "in", "restam": null}, {"id": 13, "nome": "Guia de Oxalá em cristal", "linha": "Oxalá", "preco": 129.9, "antes": null, "nota": 4.5, "avals": 122, "estoque": "in", "restam": null}, {"id": 14, "nome": "Guia de Logunan em louça", "linha": "Logunan", "preco": 91.9, "antes": null, "nota": 4.6, "avals": 129, "estoque": "low", "restam": 3}, {"id": 15, "nome": "Guia de Ogum em madeira", "linha": "Ogum", "preco": 73.9, "antes": null, "nota": 4.7, "avals": 136, "estoque": "in", "restam": null}, {"id": 16, "nome": "Guia de Oxóssi em miçanga", "linha": "Oxóssi", "preco": 55.9, "antes": 67.08, "nota": 4.8, "avals": 143, "estoque": "in", "restam": null}, {"id": 17, "nome": "Guia de Xangô em cristal", "linha": "Xangô", "preco": 137.9, "antes": null, "nota": 4.9, "avals": 150, "estoque": "enc", "restam": null}, {"id": 18, "nome": "Guia de Iansã em louça", "linha": "Iansã", "preco": 99.9, "antes": null, "nota": 5.0, "avals": 157, "estoque": "in", "restam": null}, {"id": 19, "nome": "Guia de Oxum em madeira", "linha": "Oxum", "preco": 81.9, "antes": null, "nota": 4.5, "avals": 164, "estoque": "in", "restam": null}, {"id": 20, "nome": "Guia de Oxumaré em miçanga", "linha": "Oxumaré", "preco": 63.9, "antes": null, "nota": 4.6, "avals": 171, "estoque": "in", "restam": null}, {"id": 21, "nome": "Guia de Obá em cristal", "linha": "Obá", "preco": 145.9, "antes": 175.08, "nota": 4.7, "avals": 178, "estoque": "in", "restam": null}, {"id": 22, "nome": "Guia de Obaluaiê em louça", "linha": "Obaluaiê", "preco": 107.9, "antes": null, "nota": 4.8, "avals": 185, "estoque": "in", "restam": null}, {"id": 23, "nome": "Guia de Nanã em madeira", "linha": "Nanã", "preco": 89.9, "antes": null, "nota": 4.9, "avals": 192, "estoque": "low", "restam": 3}, {"id": 24, "nome": "Guia de Iemanjá em miçanga", "linha": "Iemanjá", "preco": 71.9, "antes": null, "nota": 5.0, "avals": 199, "estoque": "in", "restam": null}, {"id": 25, "nome": "Guia de Oxalá em cristal", "linha": "Oxalá", "preco": 129.9, "antes": null, "nota": 4.5, "avals": 206, "estoque": "in", "restam": null}, {"id": 26, "nome": "Guia de Logunan em louça", "linha": "Logunan", "preco": 91.9, "antes": 110.28, "nota": 4.6, "avals": 213, "estoque": "enc", "restam": null}, {"id": 27, "nome": "Guia de Ogum em madeira", "linha": "Ogum", "preco": 73.9, "antes": null, "nota": 4.7, "avals": 220, "estoque": "in", "restam": null}];
+
+  const LINHAS = [...new Set(PRODUCTS.map(p => p.linha))];
+  const PRECOS = [
+    { id: 'ate-50', lbl: 'Até R$ 50', min: 0, max: 50 },
+    { id: '50-100', lbl: 'R$ 50 a R$ 100', min: 50, max: 100 },
+    { id: '100-200', lbl: 'R$ 100 a R$ 200', min: 100, max: 200 },
+    { id: '200-mais', lbl: 'Acima de R$ 200', min: 200, max: Infinity },
+  ];
+  const DISPS = [
+    { id: 'in', lbl: 'Em estoque' },
+    { id: 'low', lbl: 'Últimas unidades' },
+    { id: 'enc', lbl: 'Sob encomenda' },
+  ];
+  const PAGE_SIZE = 12;
+  const brl = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+  /* ---- estado (lido da URL, escrito de volta na URL) ---- */
+  const state = { linha: new Set(), preco: null, disp: new Set(), ord: 'rel', pag: 1 };
+  try {
+    const q = new URLSearchParams(location.search);
+    (q.get('linha') || '').split(',').filter(Boolean).forEach(v => state.linha.add(v));
+    if (PRECOS.some(p => p.id === q.get('preco'))) state.preco = q.get('preco');
+    (q.get('disp') || '').split(',').filter(Boolean).forEach(v => state.disp.add(v));
+    if (q.get('ord')) state.ord = q.get('ord');
+    state.pag = Math.max(1, Number(q.get('pag')) || 1);
+  } catch (_) {}
+
+  const writeURL = () => {
+    try {
+      const q = new URLSearchParams();
+      if (state.linha.size) q.set('linha', [...state.linha].join(','));
+      if (state.preco) q.set('preco', state.preco);
+      if (state.disp.size) q.set('disp', [...state.disp].join(','));
+      if (state.ord !== 'rel') q.set('ord', state.ord);
+      if (state.pag > 1) q.set('pag', String(state.pag));
+      history.replaceState(null, '', q.toString() ? '?' + q : location.pathname);
+    } catch (_) { /* file:// pode bloquear — estado segue em memória */ }
+  };
+
+  /* ---- filtragem (grupo AND, opções OR) ---- */
+  const inPreco = (p, id) => {
+    const r = PRECOS.find(x => x.id === id);
+    return p.preco >= r.min && p.preco < r.max;
+  };
+  const matches = (p, skip) => (
+    (skip === 'linha' || !state.linha.size || state.linha.has(p.linha)) &&
+    (skip === 'preco' || !state.preco || inPreco(p, state.preco)) &&
+    (skip === 'disp' || !state.disp.size || state.disp.has(p.estoque))
+  );
+
+  const sorted = (list) => {
+    const l = [...list];
+    if (state.ord === 'preco-asc') l.sort((a, b) => a.preco - b.preco);
+    if (state.ord === 'preco-desc') l.sort((a, b) => b.preco - a.preco);
+    if (state.ord === 'avaliacoes') l.sort((a, b) => b.avals - a.avals);
+    if (state.ord === 'nota') l.sort((a, b) => b.nota - a.nota);
+    return l;
+  };
+
+  /* ---- render: filtros com contagem facetada ---- */
+  const optRow = (type, name, value, label, checked, count) =>
+    '<label class="f-opt' + (count === 0 && !checked ? ' zero' : '') + '">' +
+      '<input type="' + type + '" name="' + name + '" value="' + value + '"' + (checked ? ' checked' : '') + '>' +
+      '<span>' + label + '</span><span class="n">' + count + '</span></label>';
+
+  function renderFilters() {
+    document.getElementById('fLinha').innerHTML = LINHAS.map(l =>
+      optRow('checkbox', 'linha', l, l, state.linha.has(l),
+        PRODUCTS.filter(p => p.linha === l && matches(p, 'linha')).length)).join('');
+    document.getElementById('fPreco').innerHTML = PRECOS.map(r =>
+      optRow('radio', 'preco', r.id, r.lbl, state.preco === r.id,
+        PRODUCTS.filter(p => inPreco(p, r.id) && matches(p, 'preco')).length)).join('');
+    document.getElementById('fDisp').innerHTML = DISPS.map(d =>
+      optRow('checkbox', 'disp', d.id, d.lbl, state.disp.has(d.id),
+        PRODUCTS.filter(p => p.estoque === d.id && matches(p, 'disp')).length)).join('');
+    const n = state.linha.size + (state.preco ? 1 : 0) + state.disp.size;
+    document.getElementById('fCount').textContent = n || '';
+  }
+
+  /* ---- render: chips ---- */
+  function renderChips() {
+    const chips = [];
+    state.linha.forEach(l => chips.push({ g: 'linha', v: l, lbl: l }));
+    if (state.preco) chips.push({ g: 'preco', v: state.preco, lbl: PRECOS.find(r => r.id === state.preco).lbl });
+    state.disp.forEach(d => chips.push({ g: 'disp', v: d, lbl: DISPS.find(x => x.id === d).lbl }));
+    const el = document.getElementById('plpChips');
+    el.innerHTML = chips.map(c =>
+      '<span class="chip-f">' + c.lbl +
+      '<button type="button" data-g="' + c.g + '" data-v="' + c.v + '" aria-label="Remover filtro ' + c.lbl + '">' +
+      '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>' +
+      '</button></span>').join('') +
+      (chips.length ? '<button type="button" class="chip-clear" id="chipClear">Limpar tudo</button>' : '');
+  }
+
+  /* ---- render: cards ---- */
+  const GUIA_SVG = '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5c2 3 4.5 4.5 8 4.5S18 8 20 5"/><circle cx="12" cy="14" r="1.6"/><circle cx="7.6" cy="12.2" r="1.6"/><circle cx="16.4" cy="12.2" r="1.6"/><circle cx="9.6" cy="17.4" r="1.6"/><circle cx="14.4" cy="17.4" r="1.6"/><circle cx="12" cy="20.6" r="1.6"/></svg>';
+  const STAR_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l3 7h7l-5.5 4.5 2 7.5L12 16.5 5.5 21l2-7.5L2 9h7z"/></svg>';
+
+  function badge(p) {
+    if (p.antes) {
+      const off = Math.round((1 - p.preco / p.antes) * 100);
+      return '<span class="p-badge off">-' + off + '%</span>';
+    }
+    if (p.estoque === 'low') return '<span class="p-badge low">Restam ' + p.restam + ' unidades</span>';
+    if (p.estoque === 'enc') return '<span class="p-badge enc">Sob encomenda</span>';
+    return '';
+  }
+
+  function card(p) {
+    return '<article class="p-card">' +
+      '<div class="p-media">' + badge(p) +
+      '<button type="button" class="p-fav" aria-label="Adicionar ' + p.nome + ' aos favoritos" aria-pressed="false">' +
+      '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg></button>' +
+      GUIA_SVG +
+      '<button type="button" class="p-quick">' + (p.estoque === 'enc' ? 'Encomendar' : 'Adicionar ao carrinho') + '</button>' +
+      '</div><div class="p-body">' +
+      '<span class="p-cat">Guias · ' + p.linha + '</span>' +
+      '<h3 class="p-name"><a href="#">' + p.nome + '</a></h3>' +
+      '<span class="p-rating">' + STAR_SVG + ' ' + p.nota.toFixed(1).replace('.', ',') + ' <span>(' + p.avals + ')</span></span>' +
+      '<span class="p-price"><span class="agora">' + brl(p.preco) + '</span>' +
+      (p.antes ? '<span class="antes">' + brl(p.antes) + '</span>' : '') + '</span>' +
+      '</div></article>';
+  }
+
+  /* ---- render: paginação ---- */
+  function renderPager(total) {
+    const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    state.pag = Math.min(state.pag, pages);
+    const el = document.getElementById('plpPager');
+    if (pages <= 1) { el.innerHTML = ''; return; }
+    let h = '<button type="button" data-p="' + (state.pag - 1) + '"' + (state.pag === 1 ? ' disabled' : '') + ' aria-label="Página anterior">‹</button>';
+    for (let i = 1; i <= pages; i++) {
+      h += '<button type="button" data-p="' + i + '"' + (i === state.pag ? ' aria-current="page"' : '') + '>' + i + '</button>';
+    }
+    h += '<button type="button" data-p="' + (state.pag + 1) + '"' + (state.pag === pages ? ' disabled' : '') + ' aria-label="Próxima página">›</button>';
+    el.innerHTML = h;
+  }
+
+  /* ---- render geral ---- */
+  function render() {
+    const filtered = sorted(PRODUCTS.filter(p => matches(p)));
+    const start = (state.pag - 1) * PAGE_SIZE;
+    const page = filtered.slice(start, start + PAGE_SIZE);
+
+    grid.innerHTML = page.map(card).join('');
+    document.getElementById('plpEmpty').hidden = filtered.length > 0;
+    grid.hidden = filtered.length === 0;
+
+    const c = document.getElementById('plpCount');
+    c.textContent = filtered.length === 0 ? 'Nenhum produto encontrado'
+      : filtered.length === PRODUCTS.length
+        ? PRODUCTS.length + ' produtos'
+        : filtered.length + ' de ' + PRODUCTS.length + ' produtos';
+
+    renderFilters();
+    renderChips();
+    renderPager(filtered.length);
+    writeURL();
+  }
+
+  /* ---- eventos ---- */
+  document.getElementById('filterForm').addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.name === 'linha') t.checked ? state.linha.add(t.value) : state.linha.delete(t.value);
+    if (t.name === 'disp') t.checked ? state.disp.add(t.value) : state.disp.delete(t.value);
+    if (t.name === 'preco') state.preco = t.value;
+    state.pag = 1;
+    render();
+  });
+
+  document.getElementById('plpSort').value = state.ord;
+  document.getElementById('plpSort').addEventListener('change', (e) => {
+    state.ord = e.target.value; state.pag = 1; render();
+  });
+
+  document.getElementById('plpChips').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.id === 'chipClear') return clearAll();
+    const { g, v } = b.dataset;
+    if (g === 'linha') state.linha.delete(v);
+    if (g === 'disp') state.disp.delete(v);
+    if (g === 'preco') state.preco = null;
+    state.pag = 1; render();
+  });
+
+  function clearAll() {
+    state.linha.clear(); state.disp.clear(); state.preco = null; state.pag = 1;
+    render();
+  }
+  document.getElementById('fClear').addEventListener('click', clearAll);
+  document.getElementById('fClear2').addEventListener('click', clearAll);
+
+  document.getElementById('plpPager').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-p]');
+    if (!b || b.disabled) return;
+    state.pag = Number(b.dataset.p);
+    render();
+    document.querySelector('.plp-toolbar').scrollIntoView({ block: 'start' });
+  });
+
+  /* ---- drawer de filtros (mobile) ---- */
+  const filters = document.getElementById('plpFilters');
+  const overlay = document.getElementById('fOverlay');
+  const fOpen = document.getElementById('fOpen');
+  const openF = () => { filters.classList.add('open'); overlay.classList.add('open'); fOpen.setAttribute('aria-expanded', 'true'); document.body.style.overflow = 'hidden'; };
+  const closeF = () => { filters.classList.remove('open'); overlay.classList.remove('open'); fOpen.setAttribute('aria-expanded', 'false'); document.body.style.overflow = ''; };
+  fOpen.addEventListener('click', openF);
+  document.getElementById('fClose').addEventListener('click', closeF);
+  document.getElementById('fApply').addEventListener('click', closeF);
+  overlay.addEventListener('click', closeF);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && filters.classList.contains('open')) closeF(); });
+
+  /* ---- quick-add / favoritos (o guard da home não roda nesta página) ---- */
+  document.addEventListener('click', (e) => {
+    const quick = e.target.closest('.p-quick');
+    const fav = e.target.closest('.p-fav');
+    if (quick) {
+      const b = document.getElementById('cartBadge');
+      if (b) { b.textContent = String(Number(b.textContent) + 1); b.classList.add('pulse'); setTimeout(() => b.classList.remove('pulse'), 220); }
+      const orig = quick.textContent;
+      quick.textContent = 'Adicionado ✓';
+      setTimeout(() => { quick.textContent = orig; }, 1400);
+    }
+    if (fav) {
+      const on = fav.classList.toggle('on');
+      fav.setAttribute('aria-pressed', String(on));
+      fav.querySelector('svg').setAttribute('fill', on ? 'currentColor' : 'none');
+    }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

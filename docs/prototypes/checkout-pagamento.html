@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pagamento — 7 Toco · Checkout seguro</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Lora:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet" />
+<style>
+/* ============================================================
+   TOKENS — single source of truth. Zero hex outside this block.
+   ============================================================ */
+:root {
+  --brown-900: #2A1D14;
+  --brown-800: #3B2A1E;
+  --brown-700: #4A3527;
+  --brown-600: #5F4633;
+  --brown-100: #F0E8DC;
+  --gold-500: #C08A2D;
+  --gold-400: #D9A644;
+  --gold-300: #E9C87C;
+  --gold-600: #8A6318;   /* dourado para TEXTO pequeno sobre fundo claro (AA) */
+  --terra-500: #7A5636;
+  --sand-100: #F0E8DC;
+  --danger: #B3372F;
+  --cream-50: #FAF7F1;
+  --cream-100: #F0EADF;
+  --ink: #241B12;
+  --ink-soft: #6A5A4B;
+  --white: #FFFFFF;
+  --line: rgba(36, 27, 18, 0.12);
+  --line-on-dark: rgba(250, 247, 241, 0.16);
+  --overlay: rgba(42, 29, 20, 0.6);
+  --success: #2E7D5B;
+
+  --font-display: "Lora", Georgia, serif;
+  --font-body: "Inter", system-ui, sans-serif;
+
+  --h-announce: 38px;
+  --h-main: 76px;
+  --h-main-condensed: 58px;
+  --h-nav: 46px;
+  --radius: 10px;
+  --radius-lg: 16px;
+  --ease: cubic-bezier(0.32, 0.72, 0.28, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.44, 1);
+  --dur: 260ms;
+  --maxw: 1240px;
+  --shadow-float: 0 20px 50px rgba(42, 29, 20, 0.22);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: var(--font-body);
+  color: var(--ink);
+  background: var(--cream-50);
+  font-size: 15px;
+  line-height: 1.6;
+}
+button { font: inherit; background: none; border: none; cursor: pointer; color: inherit; }
+a { color: inherit; text-decoration: none; }
+ul { list-style: none; }
+kbd {
+  font-family: var(--font-body);
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--cream-100);
+  color: var(--ink-soft);
+}
+:focus-visible { outline: 2px solid var(--gold-400); outline-offset: 2px; border-radius: 4px; }
+
+.skip-link {
+  position: absolute; left: 16px; top: -48px; z-index: 300;
+  background: var(--gold-400); color: var(--brown-900);
+  font-weight: 600; padding: 10px 18px;
+  border-radius: 0 0 var(--radius) var(--radius);
+  transition: top 160ms var(--ease);
+}
+.skip-link:focus { top: 0; }
+
+/* ============================================================
+   CHECKOUT — ETAPA PAGAMENTO (shell compartilhado com a Entrega)
+   Decisão sênior: header mínimo (logo + segurança + voltar),
+   sem nav/busca — zero distração até o pagamento.
+   Assinatura da página: CTA que muda com o método e mostra o
+   valor final exato ("Pagar R$ 171,67 em 3× no cartão").
+   ============================================================ */
+.ck-header {
+  background: var(--brown-700);
+  border-bottom: 1px solid var(--line-on-dark);
+}
+.ck-header .inner {
+  max-width: 1080px; margin: 0 auto; padding: 0 20px;
+  height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+}
+.ck-header .logo { display: flex; align-items: center; gap: 10px; color: var(--cream-50); }
+.ck-header .logo .word { font-family: var(--font-display); font-size: 19px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; }
+.ck-header .logo .seven { color: var(--gold-400); }
+.ck-header .secure { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--cream-50); opacity: 0.85; }
+.ck-header .secure svg { color: var(--gold-300); }
+.ck-header .back { font-size: 13px; color: var(--cream-50); opacity: 0.85; display: flex; align-items: center; gap: 6px; }
+.ck-header .back:hover { opacity: 1; text-decoration: underline; }
+
+/* --- Stepper ------------------------------------------------ */
+.steps {
+  max-width: 1080px; margin: 0 auto; padding: 22px 20px 8px;
+  display: flex; align-items: center; gap: 0;
+}
+.step { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--ink-soft); white-space: nowrap; }
+.step .dot {
+  width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  border: 1.5px solid var(--line); font-size: 12px; font-weight: 600; background: var(--white);
+}
+.step.done { color: var(--ink); }
+.step.done .dot { background: var(--success); border-color: var(--success); color: var(--white); }
+.step.current { color: var(--ink); font-weight: 600; }
+.step.current .dot { background: var(--gold-500); border-color: var(--gold-500); color: var(--brown-900); }
+.step a:hover { text-decoration: underline; }
+.step-line { flex: 1; height: 1.5px; background: var(--line); margin: 0 12px; min-width: 24px; }
+.step-line.done { background: var(--success); }
+
+/* --- Layout ------------------------------------------------- */
+main#conteudo { max-width: 1080px; margin: 0 auto; padding: 14px 20px 72px; }
+.ck-grid { display: grid; grid-template-columns: 1fr 340px; gap: 32px; align-items: start; }
+.ck-grid > * { min-width: 0; }
+
+.card {
+  border: 1px solid var(--line); border-radius: var(--radius-lg);
+  background: var(--white); padding: 22px; margin-bottom: 16px;
+}
+.card h2 {
+  font-family: var(--font-display); font-size: 18px; font-weight: 600;
+  display: flex; align-items: center; gap: 9px; margin-bottom: 16px;
+}
+.card h2 svg { color: var(--gold-600); flex: none; }
+
+/* --- Campos ------------------------------------------------- */
+.f-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.f-grid .full { grid-column: 1 / -1; }
+.f-row { display: grid; gap: 14px; }
+.f-row.row-num { grid-template-columns: 130px 1fr; }
+.f-row.row-city { grid-template-columns: 1fr 90px; }
+.field label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 5px; }
+.field label .opt { font-weight: 400; color: var(--ink-soft); }
+.field input, .field select {
+  width: 100%; height: 42px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  font: inherit; font-size: 14px; background: var(--cream-50); color: var(--ink);
+  transition: border-color 140ms var(--ease);
+}
+.field select { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--ink-soft) 50%), linear-gradient(135deg, var(--ink-soft) 50%, transparent 50%); background-position: calc(100% - 18px) 19px, calc(100% - 13px) 19px; background-size: 5px 5px; background-repeat: no-repeat; }
+.field input:focus-visible, .field select:focus-visible { outline: 2px solid var(--gold-400); outline-offset: 1px; }
+.field.invalid input, .field.invalid select { border-color: var(--danger); }
+.field .err { display: none; font-size: 12px; color: var(--danger); margin-top: 4px; }
+.field.invalid .err { display: block; }
+.field .hint { font-size: 12px; color: var(--ink-soft); margin-top: 4px; }
+.field .loading { display: none; font-size: 12px; color: var(--gold-600); margin-top: 4px; }
+.field.busy .loading { display: flex; align-items: center; gap: 6px; }
+.field.busy .loading::before {
+  content: ""; width: 11px; height: 11px; border-radius: 50%;
+  border: 2px solid var(--gold-300); border-top-color: var(--gold-600);
+  animation: ck-spin 700ms linear infinite;
+}
+@keyframes ck-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .field.busy .loading::before { animation: none; } }
+.check { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: 8px; cursor: pointer; }
+.check input { accent-color: var(--gold-500); width: 16px; height: 16px; }
+
+/* --- CTA ---------------------------------------------------- */
+.ck-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 4px; }
+.ck-actions .back-link { font-size: 13.5px; color: var(--ink-soft); display: flex; align-items: center; gap: 6px; }
+.ck-actions .back-link:hover { color: var(--ink); text-decoration: underline; }
+.ck-cta {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  height: 50px; padding: 0 28px; border-radius: var(--radius);
+  background: var(--gold-500); color: var(--brown-900); font-weight: 600; font-size: 15px;
+  transition: background 160ms var(--ease);
+}
+.ck-cta:hover { background: var(--gold-400); }
+
+/* --- Resumo ------------------------------------------------- */
+.ck-summary {
+  position: sticky; top: 20px;
+  border: 1px solid var(--line); border-radius: var(--radius-lg);
+  background: var(--white); padding: 20px;
+}
+.ck-summary .s-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; }
+.ck-summary h2 { font-family: var(--font-display); font-size: 18px; font-weight: 600; }
+.ck-summary .edit { font-size: 12.5px; color: var(--ink-soft); }
+.ck-summary .edit:hover { color: var(--ink); text-decoration: underline; }
+.s-item { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.s-item:last-of-type { border-bottom: none; }
+.s-item .thumb {
+  width: 48px; height: 48px; flex: none; border-radius: 8px;
+  display: grid; place-items: center; color: var(--cream-50); position: relative;
+}
+.s-item .thumb.t1 { background: var(--brown-600); }
+.s-item .thumb.t2 { background: var(--gold-500); color: var(--brown-900); }
+.s-item .thumb .q {
+  position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px;
+  border-radius: 999px; background: var(--brown-800); color: var(--cream-50);
+  font-size: 11px; font-weight: 600; display: grid; place-items: center; padding: 0 4px;
+}
+.s-item .n { font-size: 13px; font-weight: 500; line-height: 1.35; flex: 1; }
+.s-item .p { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.s-totals { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 12px; display: grid; gap: 7px; }
+.s-totals .row { display: flex; justify-content: space-between; font-size: 13.5px; }
+.s-totals .row[hidden] { display: none; }
+.s-totals .row .muted { color: var(--ink-soft); }
+.s-totals .row.free-v { color: var(--success); font-weight: 600; }
+.s-totals .grand { margin-top: 3px; padding-top: 11px; border-top: 1px solid var(--line); align-items: baseline; }
+.s-totals .grand .l { font-weight: 600; font-size: 14.5px; }
+.s-totals .grand .v { font-family: var(--font-display); font-size: 22px; font-weight: 600; }
+.ck-summary .secure {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  font-size: 11.5px; color: var(--ink-soft); margin-top: 14px;
+}
+
+/* --- Footer mínimo ------------------------------------------ */
+.ck-footer { border-top: 1px solid var(--line); margin-top: 24px; }
+.ck-footer .inner {
+  max-width: 1080px; margin: 0 auto; padding: 18px 20px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  font-size: 12px; color: var(--ink-soft);
+}
+.ck-footer .pays { display: flex; gap: 6px; }
+.ck-footer .pays span { border: 1px solid var(--line); border-radius: 5px; padding: 2px 7px; font-size: 10.5px; font-weight: 600; }
+
+/* --- Mobile ------------------------------------------------- */
+.m-summary { display: none; }
+@media (max-width: 900px) {
+  .ck-grid { grid-template-columns: 1fr; }
+  .ck-summary { display: none; }
+  .m-summary {
+    display: block; border: 1px solid var(--line); border-radius: var(--radius-lg);
+    background: var(--white); margin-bottom: 16px;
+  }
+  .m-summary summary {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 16px; cursor: pointer; list-style: none; font-size: 14px; font-weight: 500;
+  }
+  .m-summary summary::-webkit-details-marker { display: none; }
+  .m-summary summary .v { font-family: var(--font-display); font-size: 17px; font-weight: 600; }
+  .m-summary .m-body { padding: 0 16px 14px; }
+}
+@media (max-width: 640px) {
+  .ck-header .secure span { display: none; }
+  .steps { padding: 16px 14px 4px; }
+  .step span.lbl-done { display: none; }
+  main#conteudo { padding: 10px 14px 56px; }
+  .f-grid { grid-template-columns: 1fr; }
+  .ck-actions { flex-direction: column-reverse; align-items: stretch; }
+  .ck-actions .back-link { justify-content: center; }
+}
+
+
+/* ============================================================
+   PAGAMENTO — específico desta etapa
+   ============================================================ */
+.recap {
+  display: flex; align-items: flex-start; gap: 12px;
+  border: 1px solid var(--line); border-radius: var(--radius-lg);
+  background: var(--white); padding: 16px 18px; margin-bottom: 16px;
+  font-size: 13.5px;
+}
+.recap svg { color: var(--success); flex: none; margin-top: 2px; }
+.recap .r-body { flex: 1; min-width: 0; color: var(--ink-soft); line-height: 1.55; }
+.recap .r-body strong { color: var(--ink); font-weight: 600; }
+.recap .r-arrive { color: var(--gold-600); font-weight: 500; }
+.recap .edit { flex: none; font-size: 12.5px; color: var(--ink-soft); }
+.recap .edit:hover { color: var(--ink); text-decoration: underline; }
+
+/* --- Métodos: acordeão de radio cards ----------------------- */
+.pay-method { border: 1px solid var(--line); border-radius: var(--radius); background: var(--cream-50); margin-bottom: 10px; overflow: hidden; transition: border-color 160ms var(--ease); }
+.pay-method:has(input:checked) { border-color: var(--gold-500); background: var(--white); }
+.pay-method .head {
+  display: flex; align-items: center; gap: 12px; padding: 15px 16px; cursor: pointer;
+}
+.pay-method .head input { accent-color: var(--gold-500); flex: none; }
+.pay-method .head .m-icon { color: var(--brown-700); flex: none; display: grid; place-items: center; }
+.pay-method .head .m-name { font-weight: 600; font-size: 14.5px; }
+.pay-method .head .m-note { font-size: 12.5px; color: var(--ink-soft); }
+.pay-method .head .m-tag {
+  margin-left: auto; flex: none; font-size: 11px; font-weight: 600;
+  color: var(--success); border: 1px solid var(--success);
+  border-radius: 999px; padding: 2px 9px; white-space: nowrap;
+}
+.pay-panel { display: none; padding: 4px 16px 18px 44px; }
+.pay-method:has(input:checked) .pay-panel { display: block; }
+
+/* Pix */
+.pix-points { display: grid; gap: 7px; font-size: 13.5px; color: var(--ink-soft); }
+.pix-points li { display: flex; align-items: center; gap: 8px; }
+.pix-points svg { color: var(--success); flex: none; }
+.pix-result { display: none; margin-top: 14px; }
+.pix-result.show { display: grid; gap: 12px; justify-items: start; }
+.pix-qr {
+  width: 168px; height: 168px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--white); padding: 10px;
+}
+.pix-copy { display: flex; gap: 8px; width: 100%; max-width: 420px; }
+.pix-copy input {
+  flex: 1; min-width: 0; height: 40px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  font-size: 12.5px; background: var(--cream-100); color: var(--ink-soft);
+}
+.pix-copy button {
+  height: 40px; padding: 0 14px; border-radius: var(--radius); flex: none;
+  background: var(--brown-700); color: var(--cream-50); font-weight: 600; font-size: 13px;
+  transition: background 160ms var(--ease);
+}
+.pix-copy button:hover { background: var(--brown-800); }
+.pix-expire { font-size: 12px; color: var(--ink-soft); }
+
+/* Cartão */
+.card-brand {
+  position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+  font-size: 11px; font-weight: 600; letter-spacing: 0.04em; color: var(--gold-600);
+  border: 1px solid var(--line); border-radius: 5px; padding: 2px 7px; background: var(--white);
+}
+.field.has-brand { position: relative; }
+.field.has-brand input { padding-right: 92px; }
+.f-row.row-card { grid-template-columns: 1fr 1fr; }
+
+/* Boleto */
+.boleto-points { display: grid; gap: 7px; font-size: 13.5px; color: var(--ink-soft); }
+.boleto-points li { display: flex; align-items: center; gap: 8px; }
+.boleto-points svg { color: var(--ink-soft); flex: none; }
+
+@media (max-width: 640px) {
+  .pay-panel { padding-left: 16px; }
+  .recap { flex-wrap: wrap; }
+  .f-row.row-card { grid-template-columns: 1fr 1fr; }
+}
+</style>
+<body>
+
+<a class="skip-link" href="#conteudo">Ir para o conteúdo</a>
+
+<header class="ck-header">
+  <div class="inner">
+    <a class="logo" href="#" aria-label="7 Toco — página inicial">
+      <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <path d="M16 3 21.64 27.71 5.84 7.89 28.67 18.89 3.33 18.89 26.16 7.89 10.36 27.71Z"
+              stroke="var(--gold-400)" stroke-width="1.5" stroke-linejoin="round" fill="none"/>
+      </svg>
+      <span class="word"><span class="seven">7</span> Toco</span>
+    </a>
+    <div class="secure">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      <span>Ambiente 100% seguro</span>
+    </div>
+    <a class="back" href="#">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+      Voltar à entrega
+    </a>
+  </div>
+</header>
+
+<nav class="steps" aria-label="Etapas da compra">
+  <div class="step done">
+    <span class="dot" aria-hidden="true">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+    </span>
+    <a href="#"><span class="lbl-done">Carrinho</span></a>
+  </div>
+  <div class="step-line done" aria-hidden="true"></div>
+  <div class="step done">
+    <span class="dot" aria-hidden="true">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+    </span>
+    <a href="#"><span class="lbl-done">Entrega</span></a>
+  </div>
+  <div class="step-line done" aria-hidden="true"></div>
+  <div class="step current" aria-current="step">
+    <span class="dot" aria-hidden="true">3</span>
+    <span>Pagamento</span>
+  </div>
+</nav>
+
+<main id="conteudo">
+  <div class="ck-grid">
+
+    <form id="payForm" novalidate>
+
+      <details class="m-summary">
+        <summary>
+          <span>Resumo do pedido (<span id="mQty"></span>)</span>
+          <span class="v" id="mTotal"></span>
+        </summary>
+        <div class="m-body" id="mBody"></div>
+      </details>
+
+      <div class="recap">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+        <div class="r-body">
+          <!-- PLACEHOLDER: dados reais viriam da etapa anterior (sessão) -->
+          <strong>Entrega para Maria da Silva</strong><br />
+          Rua das Palmeiras, 1500 — Centro, São Paulo/SP · CEP 01310-100<br />
+          PAC · <span class="r-arrive" id="recapArrive"></span>
+        </div>
+        <a class="edit" href="#">Alterar</a>
+      </div>
+
+      <section class="card" aria-labelledby="hPag">
+        <h2 id="hPag">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+          Como você quer pagar?
+        </h2>
+
+        <div role="radiogroup" aria-label="Forma de pagamento">
+
+          <div class="pay-method">
+            <label class="head">
+              <input type="radio" name="metodo" value="pix" checked />
+              <span class="m-icon" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2 2 12l10 10 10-10Z"/><path d="M8.5 8.5 12 12l3.5 3.5M15.5 8.5 12 12l-3.5 3.5"/></svg>
+              </span>
+              <span>
+                <span class="m-name">Pix</span><br />
+                <span class="m-note">Aprovação na hora, direto no app do seu banco</span>
+              </span>
+              <!-- PLACEHOLDER: percentual real de desconto Pix a definir -->
+              <span class="m-tag">5% de desconto</span>
+            </label>
+            <div class="pay-panel">
+              <ul class="pix-points">
+                <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> O pedido é confirmado em segundos</li>
+                <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> O código aparece aqui após tocar em "Gerar código Pix"</li>
+              </ul>
+              <div class="pix-result" id="pixResult">
+                <!-- PLACEHOLDER: QR real gerado pelo Mercado Pago após criar o pedido -->
+                <svg class="pix-qr" viewBox="0 0 29 29" aria-label="QR Code Pix (demonstração)" role="img"></svg>
+                <div class="pix-copy">
+                  <input type="text" id="pixCode" readonly aria-label="Código Pix copia e cola"
+                         value="00020126580014BR.GOV.BCB.PIX0136demo-7toco-prototipo-nao-pagavel5204000053039865802BR5909SETE TOCO6009SAO PAULO" />
+                  <button type="button" id="pixCopy">Copiar código</button>
+                </div>
+                <div class="pix-expire">Este código vale por 30 minutos. Pedido reservado enquanto isso.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="pay-method">
+            <label class="head">
+              <input type="radio" name="metodo" value="cartao" />
+              <span class="m-icon" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+              </span>
+              <span>
+                <span class="m-name">Cartão de crédito</span><br />
+                <span class="m-note" id="cardNote"></span>
+              </span>
+            </label>
+            <div class="pay-panel">
+              <div class="f-grid">
+                <div class="field full has-brand">
+                  <label for="cNum">Número do cartão</label>
+                  <input id="cNum" type="text" inputmode="numeric" autocomplete="cc-number" placeholder="0000 0000 0000 0000" />
+                  <span class="card-brand" id="cBrand" hidden></span>
+                  <div class="err">Confira o número do cartão.</div>
+                </div>
+                <div class="field full">
+                  <label for="cNome">Nome impresso no cartão</label>
+                  <input id="cNome" type="text" autocomplete="cc-name" autocapitalize="characters" />
+                  <div class="err">Digite o nome como está no cartão.</div>
+                </div>
+                <div class="f-row row-card full">
+                  <div class="field">
+                    <label for="cVal">Validade</label>
+                    <input id="cVal" type="text" inputmode="numeric" autocomplete="cc-exp" placeholder="MM/AA" maxlength="5" />
+                    <div class="err">Validade inválida.</div>
+                  </div>
+                  <div class="field">
+                    <label for="cCvv">CVV</label>
+                    <input id="cCvv" type="text" inputmode="numeric" autocomplete="cc-csc" placeholder="123" maxlength="4" />
+                    <div class="err">3 ou 4 números do verso.</div>
+                  </div>
+                </div>
+                <div class="field full">
+                  <label for="cParc">Parcelas</label>
+                  <!-- PLACEHOLDER: condições reais de parcelamento vêm do gateway -->
+                  <select id="cParc" autocomplete="off"></select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="pay-method">
+            <label class="head">
+              <input type="radio" name="metodo" value="boleto" />
+              <span class="m-icon" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 5v14M8 5v14M11 5v14M15 5v14M18 5v14M21 5v14"/></svg>
+              </span>
+              <span>
+                <span class="m-name">Boleto bancário</span><br />
+                <span class="m-note">Vence em 3 dias úteis</span>
+              </span>
+            </label>
+            <div class="pay-panel">
+              <ul class="boleto-points">
+                <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> A compensação leva até 2 dias úteis após o pagamento</li>
+                <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18h-5"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg> O prazo de entrega começa a contar após a compensação</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="ck-actions">
+        <a class="back-link" href="#">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+          Voltar à entrega
+        </a>
+        <button type="submit" class="ck-cta">
+          <span class="cta-label" id="ctaLabel"></span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </button>
+      </div>
+    </form>
+
+    <aside class="ck-summary" aria-label="Resumo do pedido">
+      <div class="s-head">
+        <h2>Resumo do pedido</h2>
+        <a class="edit" href="#">Editar carrinho</a>
+      </div>
+      <div id="sItems"></div>
+      <div class="s-totals" aria-live="polite">
+        <div class="row"><span class="muted">Subtotal</span><span id="sSubtotal"></span></div>
+        <div class="row"><span class="muted">Entrega — PAC</span><span id="sShip"></span></div>
+        <div class="row free-v" id="sDiscRow" hidden><span>Desconto Pix</span><span id="sDisc"></span></div>
+        <div class="row grand"><span class="l">Total</span><span class="v" id="sTotal"></span></div>
+      </div>
+      <div class="secure">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        Processado pelo Mercado Pago — não guardamos seu cartão
+      </div>
+    </aside>
+  </div>
+</main>
+
+<footer class="ck-footer">
+  <div class="inner">
+    <span>© 2026 7 Toco · CNPJ 00.000.000/0001-00</span>
+    <div class="pays" aria-label="Formas de pagamento">
+      <!-- PLACEHOLDER: trocar por logos reais das bandeiras -->
+      <span>Pix</span><span>Visa</span><span>Master</span><span>Elo</span><span>Boleto</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+/* ============================================================
+   PAGAMENTO — total muda com o método (assinatura: o CTA diz
+   exatamente o que acontece e quanto custa), bandeira por BIN,
+   Luhn, validade, parcelas dinâmicas, Pix gerado só no submit.
+   ============================================================ */
+(() => {
+  const fmtBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+  const brl = (v) => fmtBRL.format(v);
+  const $ = (id) => document.getElementById(id);
+
+  /* PLACEHOLDER: valores viriam da sessão (carrinho + entrega) */
+  const items = [
+    { name: 'Firma de Iemanjá em cristal', qty: 1, price: 89.90, thumb: 't1',
+      icon: '<svg width="18" height="18" viewBox="0 0 32 32" fill="none"><path d="M16 3l2.4 7.4L26 13l-7.6 2.6L16 23l-2.4-7.4L6 13l7.6-2.6L16 3z" fill="currentColor"/></svg>' },
+    { name: 'Pingente estrela de guia folheado', qty: 1, price: 67.90, thumb: 't2',
+      icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2l3 7h7l-5.5 4.5L18.5 21 12 16.5 5.5 21l2-7.5L2 9h7z"/></svg>' },
+  ];
+  const subtotal = items.reduce((s, i) => s + i.price * i.qty, 0);
+  const shipping = 22.90;               /* PAC escolhido na etapa anterior */
+  const PIX_OFF = 0.05;                 /* PLACEHOLDER: % real a definir */
+  const MAX_PARC = 3;                   /* PLACEHOLDER: gateway define */
+
+  /* ---------- resumo ---------- */
+  const itemsHtml = items.map((i) => `
+    <div class="s-item">
+      <div class="thumb ${i.thumb}" aria-hidden="true">${i.icon}<span class="q">${i.qty}</span></div>
+      <div class="n">${i.name}</div>
+      <div class="p">${brl(i.price * i.qty)}</div>
+    </div>`).join('');
+  $('sItems').innerHTML = itemsHtml;
+  $('mBody').innerHTML = itemsHtml;
+  const totalQty = items.reduce((s, i) => s + i.qty, 0);
+  $('mQty').textContent = totalQty === 1 ? '1 item' : totalQty + ' itens';
+
+  /* ---------- data de chegada no recap ---------- */
+  function addBusinessDays(from, n) {
+    const d = new Date(from);
+    while (n > 0) { d.setDate(d.getDate() + 1); const w = d.getDay(); if (w !== 0 && w !== 6) n--; }
+    return d;
+  }
+  const fmtDay = new Intl.DateTimeFormat('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' });
+  $('recapArrive').textContent = 'chega até ' + fmtDay.format(addBusinessDays(Date.now(), 8));
+
+  /* ---------- método selecionado ⇄ totais + CTA ---------- */
+  const method = () => document.querySelector('input[name="metodo"]:checked').value;
+  function totals() {
+    const disc = method() === 'pix' ? subtotal * PIX_OFF : 0;
+    return { disc, total: subtotal - disc + shipping };
+  }
+  function renderTotals() {
+    const { disc, total } = totals();
+    $('sSubtotal').textContent = brl(subtotal);
+    $('sShip').textContent = brl(shipping);
+    $('sDiscRow').hidden = disc <= 0;
+    if (disc > 0) $('sDisc').textContent = '− ' + brl(disc);
+    $('sTotal').textContent = brl(total);
+    $('mTotal').textContent = brl(total);
+    const parc = +($('cParc').value || 1);
+    $('ctaLabel').textContent =
+      method() === 'pix' ? 'Gerar código Pix — ' + brl(total)
+      : method() === 'cartao' ? 'Pagar ' + brl(total) + (parc > 1 ? ' em ' + parc + '×' : '')
+      : 'Gerar boleto — ' + brl(total);
+  }
+  function renderInstallments() {
+    const total = subtotal + shipping;  /* total do cartão: sem desconto Pix */
+    const sel = $('cParc');
+    const prev = sel.value;
+    sel.innerHTML = '';
+    for (let n = 1; n <= MAX_PARC; n++) {
+      sel.insertAdjacentHTML('beforeend',
+        `<option value="${n}">${n}× de ${brl(total / n)} sem juros</option>`);
+    }
+    if (prev) sel.value = prev;
+    $('cardNote').textContent = 'Em até ' + MAX_PARC + '× de ' + brl(total / MAX_PARC) + ' sem juros';
+  }
+  document.querySelectorAll('input[name="metodo"]').forEach((r) =>
+    r.addEventListener('change', () => {
+      $('pixResult').classList.remove('show');
+      renderInstallments();
+      renderTotals();
+    }));
+  $('cParc').addEventListener('change', renderTotals);
+
+  /* ---------- cartão: máscara, BIN, Luhn, validade ---------- */
+  const digits = (v) => v.replace(/\D/g, '');
+  function brand(num) {
+    if (/^(4011|4312|4389|4576|5041|5067|509|6277|6362|6363|650|6516|6550)/.test(num)) return 'ELO';
+    if (/^(34|37)/.test(num)) return 'AMEX';
+    if (/^606282/.test(num)) return 'HIPERCARD';
+    if (/^4/.test(num)) return 'VISA';
+    if (/^(5[1-5]|2[2-7])/.test(num)) return 'MASTER';
+    return null;
+  }
+  function luhn(num) {
+    let sum = 0, dbl = false;
+    for (let i = num.length - 1; i >= 0; i--) {
+      let d = +num[i];
+      if (dbl) { d *= 2; if (d > 9) d -= 9; }
+      sum += d; dbl = !dbl;
+    }
+    return num.length >= 13 && sum % 10 === 0;
+  }
+  $('cNum').addEventListener('input', (e) => {
+    const v = digits(e.target.value).slice(0, 16);
+    e.target.value = v.replace(/(\d{4})(?=\d)/g, '$1 ');
+    const b = brand(v);
+    $('cBrand').hidden = !b;
+    if (b) $('cBrand').textContent = b;
+  });
+  $('cVal').addEventListener('input', (e) => {
+    const v = digits(e.target.value).slice(0, 4);
+    e.target.value = v.length > 2 ? v.slice(0, 2) + '/' + v.slice(2) : v;
+  });
+  $('cCvv').addEventListener('input', (e) => { e.target.value = digits(e.target.value).slice(0, 4); });
+  function validExpiry(v) {
+    const m = v.match(/^(\d{2})\/(\d{2})$/);
+    if (!m) return false;
+    const mm = +m[1], yy = 2000 + +m[2];
+    if (mm < 1 || mm > 12) return false;
+    const now = new Date();
+    return yy > now.getFullYear() || (yy === now.getFullYear() && mm >= now.getMonth() + 1);
+  }
+
+  /* ---------- validação (só os campos do método ativo) ---------- */
+  function errEl(input) {
+    const field = input.closest('.field');
+    const err = field.querySelector('.err');
+    if (err && !err.id) err.id = input.id + '-err';
+    return { field, err };
+  }
+  function setError(input) {
+    const { field, err } = errEl(input);
+    field.classList.add('invalid');
+    input.setAttribute('aria-invalid', 'true');
+    if (err) input.setAttribute('aria-describedby', err.id);
+  }
+  function clearError(input) {
+    errEl(input).field.classList.remove('invalid');
+    input.removeAttribute('aria-invalid');
+    input.removeAttribute('aria-describedby');
+  }
+  const cardRules = [
+    { el: () => $('cNum'), ok: (v) => luhn(digits(v)) },
+    { el: () => $('cNome'), ok: (v) => v.trim().length > 3 },
+    { el: () => $('cVal'), ok: validExpiry },
+    { el: () => $('cCvv'), ok: (v) => digits(v).length >= 3 },
+  ];
+  cardRules.forEach((r) => {
+    const el = r.el();
+    el.addEventListener('blur', () => { if (el.value) (r.ok(el.value) ? clearError : setError)(el); });
+    el.addEventListener('input', () => { if (r.ok(el.value)) clearError(el); });
+  });
+
+  /* ---------- QR Pix fake (padrão determinístico, não pagável) ---------- */
+  function drawFakeQr() {
+    const svg = document.querySelector('.pix-qr');
+    if (svg.childNodes.length) return;
+    let seed = 7, cells = '';
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const inFinderZone = (x, y) => (x < 8 && y < 8) || (x > 20 && y < 8) || (x < 8 && y > 20);
+    /* módulos aleatórios fora das zonas dos localizadores */
+    for (let y = 0; y < 29; y++) for (let x = 0; x < 29; x++) {
+      if (!inFinderZone(x, y) && rnd() > 0.55) {
+        cells += `<rect x="${x}" y="${y}" width="1" height="1" fill="var(--ink)"/>`;
+      }
+    }
+    /* os 3 localizadores: anel 7×7 + miolo 3×3 */
+    for (const [ox, oy] of [[0, 0], [22, 0], [0, 22]]) {
+      for (let i = 0; i < 7; i++) {
+        cells += `<rect x="${ox + i}" y="${oy}" width="1" height="1" fill="var(--ink)"/>`;
+        cells += `<rect x="${ox + i}" y="${oy + 6}" width="1" height="1" fill="var(--ink)"/>`;
+      }
+      for (let i = 1; i < 6; i++) {
+        cells += `<rect x="${ox}" y="${oy + i}" width="1" height="1" fill="var(--ink)"/>`;
+        cells += `<rect x="${ox + 6}" y="${oy + i}" width="1" height="1" fill="var(--ink)"/>`;
+      }
+      cells += `<rect x="${ox + 2}" y="${oy + 2}" width="3" height="3" fill="var(--ink)"/>`;
+    }
+    svg.innerHTML = cells;
+  }
+
+  $('pixCopy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('pixCode').value); } catch { $('pixCode').select(); document.execCommand('copy'); }
+    $('pixCopy').textContent = 'Copiado';
+    setTimeout(() => { $('pixCopy').textContent = 'Copiar código'; }, 2000);
+  });
+
+  /* ---------- submit ---------- */
+  $('payForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (method() === 'cartao') {
+      let firstBad = null;
+      cardRules.forEach((r) => {
+        const el = r.el();
+        if (!r.ok(el.value)) { setError(el); firstBad = firstBad || el; } else clearError(el);
+      });
+      if (firstBad) {
+        firstBad.focus();
+        firstBad.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        return;
+      }
+      /* PLACEHOLDER: tokenização + cobrança via Mercado Pago */
+      $('ctaLabel').textContent = 'Pagamento aprovado (protótipo)';
+      return;
+    }
+    if (method() === 'pix') {
+      /* PLACEHOLDER: pedido criado no back → QR real do Mercado Pago */
+      drawFakeQr();
+      $('pixResult').classList.add('show');
+      $('ctaLabel').textContent = 'Aguardando pagamento Pix…';
+      $('pixCopy').focus();
+      return;
+    }
+    /* PLACEHOLDER: boleto real emitido pelo gateway */
+    $('ctaLabel').textContent = 'Boleto gerado (protótipo)';
+  });
+
+  renderInstallments();
+  renderTotals();
+})();
+</script>
+</body>
+</html>

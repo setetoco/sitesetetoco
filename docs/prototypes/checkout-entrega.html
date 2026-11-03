@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Entrega — 7 Toco · Checkout seguro</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Lora:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet" />
+<style>
+/* ============================================================
+   TOKENS — single source of truth. Zero hex outside this block.
+   ============================================================ */
+:root {
+  --brown-900: #2A1D14;
+  --brown-800: #3B2A1E;
+  --brown-700: #4A3527;
+  --brown-600: #5F4633;
+  --brown-100: #F0E8DC;
+  --gold-500: #C08A2D;
+  --gold-400: #D9A644;
+  --gold-300: #E9C87C;
+  --gold-600: #8A6318;   /* dourado para TEXTO pequeno sobre fundo claro (AA) */
+  --terra-500: #7A5636;
+  --sand-100: #F0E8DC;
+  --danger: #B3372F;
+  --cream-50: #FAF7F1;
+  --cream-100: #F0EADF;
+  --ink: #241B12;
+  --ink-soft: #6A5A4B;
+  --white: #FFFFFF;
+  --line: rgba(36, 27, 18, 0.12);
+  --line-on-dark: rgba(250, 247, 241, 0.16);
+  --overlay: rgba(42, 29, 20, 0.6);
+  --success: #2E7D5B;
+
+  --font-display: "Lora", Georgia, serif;
+  --font-body: "Inter", system-ui, sans-serif;
+
+  --h-announce: 38px;
+  --h-main: 76px;
+  --h-main-condensed: 58px;
+  --h-nav: 46px;
+  --radius: 10px;
+  --radius-lg: 16px;
+  --ease: cubic-bezier(0.32, 0.72, 0.28, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.44, 1);
+  --dur: 260ms;
+  --maxw: 1240px;
+  --shadow-float: 0 20px 50px rgba(42, 29, 20, 0.22);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: var(--font-body);
+  color: var(--ink);
+  background: var(--cream-50);
+  font-size: 15px;
+  line-height: 1.6;
+}
+button { font: inherit; background: none; border: none; cursor: pointer; color: inherit; }
+a { color: inherit; text-decoration: none; }
+ul { list-style: none; }
+kbd {
+  font-family: var(--font-body);
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--cream-100);
+  color: var(--ink-soft);
+}
+:focus-visible { outline: 2px solid var(--gold-400); outline-offset: 2px; border-radius: 4px; }
+
+.skip-link {
+  position: absolute; left: 16px; top: -48px; z-index: 300;
+  background: var(--gold-400); color: var(--brown-900);
+  font-weight: 600; padding: 10px 18px;
+  border-radius: 0 0 var(--radius) var(--radius);
+  transition: top 160ms var(--ease);
+}
+.skip-link:focus { top: 0; }
+
+
+/* ============================================================
+   CHECKOUT — ETAPA ENTREGA
+   Decisão sênior: header mínimo (logo + segurança + voltar),
+   sem nav/busca — zero distração até o pagamento.
+   Assinatura da página: estimativa de chegada em DATAS reais
+   ("chega até qua., 19 de ago.") em cada opção de frete.
+   ============================================================ */
+.ck-header {
+  background: var(--brown-700);
+  border-bottom: 1px solid var(--line-on-dark);
+  position: relative;
+}
+.ck-header::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 2px;
+  background: linear-gradient(90deg, transparent, var(--gold-500) 30%, var(--gold-300) 50%, var(--gold-500) 70%, transparent);
+  opacity: 0.65;
+}
+.ck-header .inner {
+  max-width: 1080px; margin: 0 auto; padding: 0 20px;
+  height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+}
+.ck-header .logo { display: flex; align-items: center; gap: 10px; color: var(--cream-50); }
+.ck-header .logo .word { font-family: var(--font-display); font-size: 19px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; }
+.ck-header .logo .seven { color: var(--gold-400); }
+.ck-header .secure { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--cream-50); opacity: 0.85; }
+.ck-header .secure svg { color: var(--gold-300); }
+.ck-header .back { font-size: 13px; color: var(--cream-50); opacity: 0.85; display: flex; align-items: center; gap: 6px; }
+.ck-header .back:hover { opacity: 1; text-decoration: underline; }
+
+/* --- Stepper ------------------------------------------------ */
+.steps {
+  max-width: 1080px; margin: 0 auto; padding: 22px 20px 8px;
+  display: flex; align-items: center; gap: 0;
+}
+.step { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--ink-soft); white-space: nowrap; }
+.step .dot {
+  width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  border: 1.5px solid var(--line); font-size: 12px; font-weight: 600; background: var(--white);
+}
+.step.done { color: var(--ink); }
+.step.done .dot { background: var(--success); border-color: var(--success); color: var(--white); }
+.step.current { color: var(--ink); font-weight: 600; }
+.step.current .dot {
+  background: var(--gold-500); border-color: var(--gold-500); color: var(--brown-900);
+  box-shadow: 0 0 0 4px rgba(192, 138, 45, 0.16);
+}
+.step a:hover { text-decoration: underline; }
+.step-line { flex: 1; height: 1.5px; background: var(--line); margin: 0 12px; min-width: 24px; }
+.step-line.done { background: var(--success); }
+
+/* --- Layout ------------------------------------------------- */
+body {
+  background:
+    radial-gradient(900px 420px at 18% -8%, rgba(192, 138, 45, 0.07), transparent 60%),
+    radial-gradient(700px 380px at 100% 12%, rgba(122, 86, 54, 0.05), transparent 55%),
+    var(--cream-50);
+}
+body::after {
+  content: ""; position: fixed; right: -140px; bottom: -140px;
+  width: 520px; height: 520px; pointer-events: none; z-index: 0; opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3 21.64 27.71 5.84 7.89 28.67 18.89 3.33 18.89 26.16 7.89 10.36 27.71Z' fill='none' stroke='%237A5636' stroke-width='0.6'/%3E%3C/svg%3E");
+  background-size: contain; background-repeat: no-repeat;
+}
+main#conteudo { position: relative; z-index: 1; max-width: 1080px; margin: 0 auto; padding: 14px 20px 72px; }
+.ck-grid { display: grid; grid-template-columns: 1fr 340px; gap: 32px; align-items: start; }
+.ck-grid > * { min-width: 0; }
+
+#ckForm { counter-reset: sec; }
+@keyframes ck-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.card, .ck-summary { animation: ck-rise 520ms var(--ease) backwards; }
+.card:nth-of-type(1) { animation-delay: 60ms; }
+.card:nth-of-type(2) { animation-delay: 140ms; }
+.card:nth-of-type(3) { animation-delay: 220ms; }
+.ck-summary { animation-delay: 300ms; }
+.ck-opt { animation: ck-rise 420ms var(--ease) backwards; }
+.ck-opt:nth-child(1) { animation-delay: 40ms; }
+.ck-opt:nth-child(2) { animation-delay: 110ms; }
+.ck-opt:nth-child(3) { animation-delay: 180ms; }
+.ck-opt:nth-child(4) { animation-delay: 250ms; }
+@media (prefers-reduced-motion: reduce) { .card, .ck-summary, .ck-opt { animation: none; } }
+.card {
+  border: 1px solid var(--line); border-radius: 16px;
+  background: var(--white); padding: 26px; margin-bottom: 18px;
+  box-shadow: 0 1px 2px rgba(59, 42, 30, 0.04), 0 12px 32px -18px rgba(59, 42, 30, 0.12);
+}
+.card h2 {
+  font-family: var(--font-display); font-size: 19px; font-weight: 600;
+  display: flex; align-items: center; gap: 12px; margin-bottom: 20px;
+}
+.card h2::before {
+  counter-increment: sec;
+  content: "0" counter(sec);
+  flex: none; width: 30px; height: 30px; border-radius: 9px;
+  display: grid; place-items: center;
+  font-family: var(--font-body); font-size: 12px; font-weight: 700;
+  letter-spacing: 0.04em; color: var(--gold-600);
+  background: linear-gradient(135deg, var(--cream-100), var(--cream-50));
+  border: 1px solid var(--gold-300);
+}
+.card h2 svg { display: none; }
+.card .card-sub {
+  font-size: 12.5px; color: var(--ink-soft); line-height: 1.5;
+  margin: -14px 0 18px 42px;
+}
+.field .ok-msg {
+  display: none; align-items: center; gap: 5px;
+  font-size: 12px; color: var(--success); margin-top: 5px;
+}
+.field.ok .ok-msg { display: flex; }
+.field.ok input { border-color: var(--success); }
+
+/* --- Campos ------------------------------------------------- */
+.f-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.f-grid .full { grid-column: 1 / -1; }
+.f-row { display: grid; gap: 14px; }
+.f-row.row-num { grid-template-columns: 130px 1fr; }
+.f-row.row-city { grid-template-columns: 1fr 90px; }
+/* --- Endereço CEP-first: digitou o CEP, o resto se preenche --- */
+.cep-hero { max-width: 320px; }
+.cep-hero label { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 6px; }
+.cep-hero .ch-wrap { position: relative; }
+.cep-hero .ch-wrap svg {
+  position: absolute; left: 13px; top: 50%; transform: translateY(-50%);
+  color: var(--gold-600); pointer-events: none;
+}
+.cep-hero input {
+  width: 100%; height: 52px; padding: 0 13px 0 40px;
+  border: 1px solid var(--line); border-radius: 12px;
+  font: inherit; font-size: 18px; font-weight: 600; letter-spacing: 0.08em;
+  background: var(--white); color: var(--ink);
+  transition: border-color 140ms var(--ease), box-shadow 140ms var(--ease);
+}
+.cep-hero input::placeholder { font-weight: 400; letter-spacing: 0.02em; color: var(--ink-soft); opacity: 0.5; }
+.cep-hero input:hover:not(:focus) { border-color: var(--terra-500); }
+.cep-hero input:focus {
+  outline: none; border-color: var(--gold-500);
+  box-shadow: 0 0 0 3px rgba(192, 138, 45, 0.18);
+}
+.cep-hero .ch-help { font-size: 12px; color: var(--ink-soft); margin-top: 7px; }
+.cep-hero .ch-help a { color: var(--gold-600); }
+.cep-hero .ch-help a:hover { text-decoration: underline; }
+.cep-hero .err { display: none; font-size: 12px; color: var(--danger); margin-top: 6px; }
+#addrBox.cep-err .cep-hero .err { display: block; }
+#addrBox.cep-err .cep-hero input { border-color: var(--danger); }
+
+/* skeleton enquanto o ViaCEP responde */
+.addr-skel { display: none; gap: 12px; margin-top: 18px; }
+#addrBox.busy .addr-skel { display: grid; }
+.addr-skel .sk {
+  height: 44px; border-radius: 10px;
+  background: linear-gradient(100deg, var(--cream-100) 40%, var(--white) 50%, var(--cream-100) 60%);
+  background-size: 200% 100%;
+  animation: sk-addr 1.1s linear infinite;
+}
+.addr-skel .sk.short { width: 55%; }
+@keyframes sk-addr { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .addr-skel .sk { animation: none; } }
+
+/* chip de localidade confirmada + trocar CEP */
+.cep-loc {
+  display: none; align-items: center; gap: 9px;
+  padding: 11px 14px; margin-bottom: 16px;
+  border: 1px solid var(--line); border-radius: 12px;
+  background: var(--cream-100); font-size: 13.5px;
+}
+.cep-loc svg { color: var(--gold-600); flex: none; }
+.cep-loc .cl-place { font-weight: 600; }
+.cep-loc .cl-cep { color: var(--ink-soft); }
+.cep-loc .cl-change {
+  margin-left: auto; flex: none; font-size: 12.5px; font-weight: 500; color: var(--gold-600);
+}
+.cep-loc .cl-change:hover { color: var(--brown-800); text-decoration: underline; }
+#addrBox.fields .cep-hero { display: none; }
+#addrBox.fields .cep-loc { display: flex; }
+#addrBox.fields .f-grid { animation: ck-rise 380ms var(--ease); }
+#addrBox:not(.fields) .f-grid { display: none; }
+@media (prefers-reduced-motion: reduce) { #addrBox.fields .f-grid { animation: none; } }
+
+.field label {
+  display: block; font-size: 12.5px; font-weight: 600;
+  letter-spacing: 0.01em; margin-bottom: 6px;
+}
+.field label .opt { font-weight: 400; color: var(--ink-soft); }
+.field input, .field select {
+  width: 100%; height: 44px; padding: 0 13px;
+  border: 1px solid var(--line); border-radius: 10px;
+  font: inherit; font-size: 14.5px; background: var(--white); color: var(--ink);
+  transition: border-color 140ms var(--ease), box-shadow 140ms var(--ease);
+}
+.field input::placeholder { color: var(--ink-soft); opacity: 0.55; }
+.field input:hover:not(:focus), .field select:hover:not(:focus) { border-color: var(--terra-500); }
+.field select { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--ink-soft) 50%), linear-gradient(135deg, var(--ink-soft) 50%, transparent 50%); background-position: calc(100% - 18px) 19px, calc(100% - 13px) 19px; background-size: 5px 5px; background-repeat: no-repeat; }
+.field input:focus, .field select:focus {
+  outline: none; border-color: var(--gold-500);
+  box-shadow: 0 0 0 3px rgba(192, 138, 45, 0.18);
+}
+.field.invalid input, .field.invalid select { border-color: var(--danger); }
+.field .err { display: none; font-size: 12px; color: var(--danger); margin-top: 4px; }
+.field.invalid .err { display: block; }
+.field .hint { font-size: 12px; color: var(--ink-soft); margin-top: 4px; }
+.field .loading { display: none; font-size: 12px; color: var(--gold-600); margin-top: 4px; }
+.field.busy .loading { display: flex; align-items: center; gap: 6px; }
+.field.busy .loading::before {
+  content: ""; width: 11px; height: 11px; border-radius: 50%;
+  border: 2px solid var(--gold-300); border-top-color: var(--gold-600);
+  animation: ck-spin 700ms linear infinite;
+}
+@keyframes ck-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .field.busy .loading::before { animation: none; } }
+.check { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: 9px; cursor: pointer; color: var(--ink-soft); }
+.check:hover { color: var(--ink); }
+.check input { accent-color: var(--gold-500); width: 16px; height: 16px; }
+
+/* --- Opções de frete --------------------------------------- */
+.ship-wait { font-size: 13.5px; color: var(--ink-soft); padding: 4px 0; }
+.ship-err-wrap { margin-top: 10px; }
+.ck-ship { display: grid; gap: 10px; }
+.ck-opt {
+  position: relative; display: flex; align-items: center; gap: 13px; padding: 14px 16px;
+  border: 1px solid var(--line); border-radius: 12px; cursor: pointer;
+  background: var(--cream-50);
+  transition: border-color 160ms var(--ease), background 160ms var(--ease), box-shadow 160ms var(--ease), transform 160ms var(--ease);
+}
+.ck-opt:hover { border-color: var(--terra-500); transform: translateY(-1px); }
+.ck-opt:has(input:checked) {
+  border-color: var(--gold-500); background: var(--white);
+  box-shadow: 0 0 0 1px var(--gold-500), 0 8px 20px -12px rgba(192, 138, 45, 0.35);
+}
+.ck-opt:has(input:focus-visible) { outline: 2px solid var(--gold-400); outline-offset: 2px; }
+.ck-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.ck-opt .o-icon {
+  width: 40px; height: 40px; flex: none; border-radius: 11px;
+  display: grid; place-items: center;
+  background: var(--brown-100); color: var(--brown-700);
+  transition: background 160ms var(--ease), color 160ms var(--ease);
+}
+.ck-opt:has(input:checked) .o-icon { background: var(--gold-500); color: var(--brown-900); }
+.ck-opt .o-tag {
+  white-space: nowrap; font-size: 10px; font-weight: 600;
+  letter-spacing: 0.05em; text-transform: uppercase;
+  padding: 1.5px 8px; border-radius: 999px; margin-left: 7px;
+  border: 1px solid var(--line); color: var(--ink-soft); background: var(--white);
+}
+.ck-opt .o-tag.best { border-color: var(--success); color: var(--success); }
+.ck-opt .o-tag.fast { border-color: var(--gold-500); color: var(--gold-600); }
+.ck-opt .o-side { text-align: right; flex: none; }
+.ck-opt .o-was {
+  display: block; font-size: 11.5px; color: var(--ink-soft);
+  text-decoration: line-through; margin-bottom: 1px;
+}
+.ck-opt .o-check {
+  position: absolute; top: -7px; right: -7px;
+  width: 20px; height: 20px; border-radius: 50%;
+  display: none; place-items: center;
+  background: var(--gold-500); color: var(--brown-900);
+  border: 2px solid var(--white);
+}
+.ck-opt:has(input:checked) .o-check { display: grid; }
+.ck-opt .o-body { flex: 1; min-width: 0; }
+.ck-opt .o-carrier {
+  display: block; font-size: 10px; font-weight: 600;
+  letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-soft);
+}
+.ck-opt .o-name { font-weight: 600; font-size: 14px; }
+.ck-opt .o-eta { font-size: 12.5px; color: var(--ink-soft); }
+.ck-opt .o-arrive { display: block; font-size: 12.5px; color: var(--gold-600); font-weight: 500; margin-top: 2px; }
+.ck-opt .o-price { font-weight: 600; white-space: nowrap; }
+.ck-opt .o-price.free { color: var(--success); }
+
+/* --- CTA ---------------------------------------------------- */
+.ck-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 4px; }
+.ck-actions .back-link { font-size: 13.5px; color: var(--ink-soft); display: flex; align-items: center; gap: 6px; }
+.ck-actions .back-link:hover { color: var(--ink); text-decoration: underline; }
+.ck-cta {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  height: 52px; padding: 0 30px; border-radius: 12px;
+  background: var(--gold-500); color: var(--brown-900); font-weight: 600; font-size: 15px;
+  box-shadow: 0 10px 24px -12px rgba(192, 138, 45, 0.55);
+  transition: background 160ms var(--ease), transform 160ms var(--ease), box-shadow 160ms var(--ease);
+}
+.ck-cta:hover { background: var(--gold-400); transform: translateY(-1px); box-shadow: 0 14px 28px -12px rgba(192, 138, 45, 0.6); }
+.ck-cta:active { transform: translateY(0); }
+.ck-after { text-align: right; font-size: 11.5px; color: var(--ink-soft); margin-top: 9px; }
+@media (max-width: 640px) { .ck-after { text-align: center; } }
+
+/* --- Resumo ------------------------------------------------- */
+.ck-summary {
+  position: sticky; top: 20px; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 16px;
+  background: var(--white); padding: 22px;
+  box-shadow: 0 1px 2px rgba(59, 42, 30, 0.04), 0 12px 32px -18px rgba(59, 42, 30, 0.12);
+}
+.ck-summary::before {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  background: linear-gradient(90deg, var(--gold-500), var(--gold-300), var(--gold-500));
+}
+.ck-summary .s-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; }
+.ck-summary h2 { font-family: var(--font-display); font-size: 18px; font-weight: 600; }
+.ck-summary .edit { font-size: 12.5px; color: var(--ink-soft); }
+.ck-summary .edit:hover { color: var(--ink); text-decoration: underline; }
+.s-item { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.s-item:last-of-type { border-bottom: none; }
+.s-item .thumb {
+  width: 48px; height: 48px; flex: none; border-radius: 11px;
+  box-shadow: inset 0 0 0 1px rgba(250, 247, 241, 0.25);
+  display: grid; place-items: center; color: var(--cream-50); position: relative;
+}
+.s-item .thumb.t1 { background: var(--brown-600); }
+.s-item .thumb.t2 { background: var(--gold-500); color: var(--brown-900); }
+.s-item .thumb .q {
+  position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px;
+  border-radius: 999px; background: var(--brown-800); color: var(--cream-50);
+  font-size: 11px; font-weight: 600; display: grid; place-items: center; padding: 0 4px;
+}
+.s-item .n { font-size: 13px; font-weight: 500; line-height: 1.35; flex: 1; }
+.s-item .p { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.s-totals { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 12px; display: grid; gap: 7px; }
+.s-totals .row { display: flex; justify-content: space-between; font-size: 13.5px; }
+.s-totals .row[hidden] { display: none; }
+.s-totals .row .muted { color: var(--ink-soft); }
+.s-totals .row.free-v { color: var(--success); font-weight: 600; }
+.s-totals .grand { margin-top: 3px; padding-top: 11px; border-top: 1px solid var(--line); align-items: baseline; }
+.s-totals .grand .l { font-weight: 600; font-size: 14.5px; }
+.s-totals .grand .v { font-family: var(--font-display); font-size: 22px; font-weight: 600; }
+.ck-summary .secure {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  font-size: 11.5px; color: var(--ink-soft); margin-top: 14px;
+}
+
+/* --- Footer mínimo ------------------------------------------ */
+.ck-footer { border-top: 1px solid var(--line); margin-top: 24px; }
+.ck-footer .inner {
+  max-width: 1080px; margin: 0 auto; padding: 18px 20px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  font-size: 12px; color: var(--ink-soft);
+}
+.ck-footer .pays { display: flex; gap: 6px; }
+.ck-footer .pays span { border: 1px solid var(--line); border-radius: 5px; padding: 2px 7px; font-size: 10.5px; font-weight: 600; }
+
+/* --- Mobile ------------------------------------------------- */
+.m-summary { display: none; }
+@media (max-width: 900px) {
+  .ck-grid { grid-template-columns: 1fr; }
+  .ck-summary { display: none; }
+  .m-summary {
+    display: block; border: 1px solid var(--line); border-radius: var(--radius-lg);
+    background: var(--white); margin-bottom: 16px;
+  }
+  .m-summary summary {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 16px; cursor: pointer; list-style: none; font-size: 14px; font-weight: 500;
+  }
+  .m-summary summary::-webkit-details-marker { display: none; }
+  .m-summary summary .v { font-family: var(--font-display); font-size: 17px; font-weight: 600; }
+  .m-summary .m-body { padding: 0 16px 14px; }
+}
+@media (max-width: 640px) {
+  .ck-header .secure span { display: none; }
+  .steps { padding: 16px 14px 4px; }
+  .step span.lbl-done { display: none; }
+  main#conteudo { padding: 10px 14px 56px; }
+  .f-grid { grid-template-columns: 1fr; }
+  .ck-actions { flex-direction: column-reverse; align-items: stretch; }
+  .ck-actions .back-link { justify-content: center; }
+}
+</style>
+<body>
+
+<a class="skip-link" href="#conteudo">Ir para o conteúdo</a>
+
+<header class="ck-header">
+  <div class="inner">
+    <a class="logo" href="#" aria-label="7 Toco — página inicial">
+      <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <path d="M16 3 21.64 27.71 5.84 7.89 28.67 18.89 3.33 18.89 26.16 7.89 10.36 27.71Z"
+              stroke="var(--gold-400)" stroke-width="1.5" stroke-linejoin="round" fill="none"/>
+      </svg>
+      <span class="word"><span class="seven">7</span> Toco</span>
+    </a>
+    <div class="secure">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      <span>Ambiente 100% seguro</span>
+    </div>
+    <a class="back" href="#">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+      Voltar ao carrinho
+    </a>
+  </div>
+</header>
+
+<nav class="steps" aria-label="Etapas da compra">
+  <div class="step done">
+    <span class="dot" aria-hidden="true">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+    </span>
+    <a href="#"><span class="lbl-done">Carrinho</span></a>
+  </div>
+  <div class="step-line done" aria-hidden="true"></div>
+  <div class="step current" aria-current="step">
+    <span class="dot" aria-hidden="true">2</span>
+    <span>Entrega</span>
+  </div>
+  <div class="step-line" aria-hidden="true"></div>
+  <div class="step">
+    <span class="dot" aria-hidden="true">3</span>
+    <span>Pagamento</span>
+  </div>
+</nav>
+
+<main id="conteudo">
+  <div class="ck-grid">
+
+    <form id="ckForm" novalidate>
+
+      <details class="m-summary">
+        <summary>
+          <span>Resumo do pedido (<span id="mQty"></span>)</span>
+          <span class="v" id="mTotal"></span>
+        </summary>
+        <div class="m-body" id="mBody"></div>
+      </details>
+
+      <section class="card" aria-labelledby="hContato">
+        <h2 id="hContato">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/></svg>
+          Identificação
+        </h2>
+        <p class="card-sub">Usamos o e-mail para confirmar a compra e acompanhar o pedido.</p>
+        <div class="f-grid">
+          <div class="field full">
+            <label for="fEmail">E-mail</label>
+            <input id="fEmail" name="email" type="email" autocomplete="email" inputmode="email" placeholder="seu@email.com" />
+            <div class="err" role="status">Digite um e-mail válido.</div>
+            <div class="ok-msg"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> E-mail confirmado — seu pedido será vinculado a ele.</div>
+          </div>
+          <div class="field full">
+            <label for="fNome">Nome completo</label>
+            <input id="fNome" name="nome" type="text" autocomplete="name" autocapitalize="words" />
+            <div class="err" role="status">Digite seu nome e sobrenome.</div>
+          </div>
+          <div class="field">
+            <label for="fCel">Celular / WhatsApp</label>
+            <input id="fCel" name="celular" type="tel" autocomplete="tel-national" inputmode="numeric" placeholder="(11) 99999-9999" />
+            <div class="err" role="status">Digite um celular com DDD.</div>
+            <div class="hint">Usamos para avisos da entrega.</div>
+          </div>
+          <div class="field">
+            <label for="fCpf">CPF</label>
+            <input id="fCpf" name="cpf" type="text" autocomplete="off" inputmode="numeric" placeholder="000.000.000-00" />
+            <div class="err" role="status">CPF inválido — confira os números.</div>
+            <div class="hint">Obrigatório para emissão da nota fiscal.</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="hEndereco">
+        <h2 id="hEndereco">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+          Endereço de entrega
+        </h2>
+        <p class="card-sub">Informe onde o pedido deve chegar. Nada é cobrado nesta etapa.</p>
+        <div id="addrBox">
+        <div class="cep-hero">
+          <label for="fCep">Comece pelo CEP</label>
+          <div class="ch-wrap">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+            <input id="fCep" name="cep" type="text" autocomplete="postal-code" inputmode="numeric" placeholder="00000-000" maxlength="9" />
+          </div>
+          <div class="ch-help">Só o CEP — a gente preenche o resto. <a href="https://buscacepinter.correios.com.br/app/endereco/index.php" target="_blank" rel="noopener">Não sei meu CEP</a></div>
+          <div class="err" id="fCep-err" role="alert">Digite um CEP com 8 números.</div>
+        </div>
+        <!-- PLACEHOLDER: buscar endereço real via ViaCEP no projeto -->
+        <div class="addr-skel" aria-hidden="true"><div class="sk"></div><div class="sk short"></div><div class="sk"></div></div>
+        <div class="cep-loc">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+          <span><span class="cl-place" id="clPlace"></span> · <span class="cl-cep" id="clCep"></span></span>
+          <button type="button" class="cl-change" id="cepChange">Trocar CEP</button>
+        </div>
+        <div class="f-grid">
+          <div class="field full">
+            <label for="fRua">Rua / Avenida</label>
+            <input id="fRua" name="rua" type="text" autocomplete="address-line1" />
+            <div class="err" role="status">Digite a rua.</div>
+          </div>
+          <div class="f-row row-num full">
+            <div class="field">
+              <label for="fNum">Número</label>
+              <input id="fNum" name="numero" type="text" inputmode="numeric" />
+              <div class="err" role="status">Obrigatório.</div>
+              <label class="check"><input type="checkbox" id="fSemNum" /> Sem número</label>
+            </div>
+            <div class="field">
+              <label for="fCompl">Complemento <span class="opt">(opcional)</span></label>
+              <input id="fCompl" name="complemento" type="text" autocomplete="address-line2" placeholder="Apto, bloco, casa…" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="fBairro">Bairro</label>
+            <input id="fBairro" name="bairro" type="text" autocomplete="address-level3" />
+            <div class="err" role="status">Digite o bairro.</div>
+          </div>
+          <div class="f-row row-city">
+            <div class="field">
+              <label for="fCidade">Cidade</label>
+              <input id="fCidade" name="cidade" type="text" autocomplete="address-level2" />
+              <div class="err" role="status">Digite a cidade.</div>
+            </div>
+            <div class="field">
+              <label for="fUf">UF</label>
+              <select id="fUf" name="uf" autocomplete="address-level1">
+                <option value=""></option>
+              </select>
+              <div class="err" role="status">Selecione.</div>
+            </div>
+          </div>
+          <div class="field full">
+            <label for="fReceb">Quem vai receber <span class="opt">(opcional)</span></label>
+            <input id="fReceb" name="destinatario" type="text" autocapitalize="words" placeholder="Se for presente ou entrega para outra pessoa" />
+          </div>
+          <div class="field full">
+            <label for="fRef">Ponto de referência <span class="opt">(opcional)</span></label>
+            <input id="fRef" name="referencia" type="text" placeholder="Ex.: perto do mercado, portão de madeira" />
+          </div>
+        </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="hFrete">
+        <h2 id="hFrete">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18h-5"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>
+          Forma de envio
+        </h2>
+        <p class="card-sub">Todas as opções incluem código de rastreio.</p>
+        <div class="ship-wait" id="shipWait">Preencha o CEP acima para ver as opções e os prazos.</div>
+        <!-- PLACEHOLDER: cotação real dos Correios / transportadora no projeto -->
+        <div class="ck-ship" id="ckShip" role="radiogroup" aria-label="Opções de envio"></div>
+        <div class="field ship-err-wrap"><div class="err" id="shipErr" role="alert">Escolha uma forma de envio.</div></div>
+      </section>
+
+      <div class="ck-actions">
+        <a class="back-link" href="#">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+          Voltar ao carrinho
+        </a>
+        <button type="submit" class="ck-cta">
+          <span class="cta-label">Continuar para o pagamento</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </button>
+      </div>
+      <div class="ck-after">Você ainda não será cobrado nesta etapa.</div>
+    </form>
+
+    <aside class="ck-summary" aria-label="Resumo do pedido">
+      <div class="s-head">
+        <h2>Resumo do pedido</h2>
+        <a class="edit" href="#">Editar carrinho</a>
+      </div>
+      <div id="sItems"></div>
+      <div class="s-totals" aria-live="polite">
+        <div class="row"><span class="muted">Subtotal</span><span id="sSubtotal"></span></div>
+        <div class="row" id="sShipRow"><span class="muted">Entrega</span><span id="sShip">A escolher</span></div>
+        <div class="row grand"><span class="l">Total</span><span class="v" id="sTotal"></span></div>
+      </div>
+      <div class="secure">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        Seus dados estão protegidos
+      </div>
+    </aside>
+  </div>
+</main>
+
+<footer class="ck-footer">
+  <div class="inner">
+    <span>© 2026 7 Toco · CNPJ 00.000.000/0001-00</span>
+    <div class="pays" aria-label="Formas de pagamento">
+      <!-- PLACEHOLDER: trocar por logos reais das bandeiras -->
+      <span>Pix</span><span>Visa</span><span>Master</span><span>Elo</span><span>Boleto</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+/* ============================================================
+   CHECKOUT / ENTREGA — validação inline, máscaras, ViaCEP
+   simulado com loading, e frete com data real de chegada.
+   ============================================================ */
+(() => {
+  const FREE = 199;
+  const fmtBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+  const brl = (v) => fmtBRL.format(v);
+
+  /* PLACEHOLDER: itens viriam da sessão (mesmos do carrinho) */
+  const items = [
+    { name: 'Firma de Iemanjá em cristal', qty: 1, price: 89.90, thumb: 't1',
+      icon: '<svg width="18" height="18" viewBox="0 0 32 32" fill="none"><path d="M16 3l2.4 7.4L26 13l-7.6 2.6L16 23l-2.4-7.4L6 13l7.6-2.6L16 3z" fill="currentColor"/></svg>' },
+    { name: 'Pingente estrela de guia folheado', qty: 1, price: 67.90, thumb: 't2',
+      icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2l3 7h7l-5.5 4.5L18.5 21 12 16.5 5.5 21l2-7.5L2 9h7z"/></svg>' },
+  ];
+  const subtotal = items.reduce((s, i) => s + i.price * i.qty, 0);
+  let shipPrice = null;
+  let shipName = null;
+
+  const $ = (id) => document.getElementById(id);
+
+  /* ---------- resumo ---------- */
+  const itemsHtml = items.map((i) => `
+    <div class="s-item">
+      <div class="thumb ${i.thumb}" aria-hidden="true">${i.icon}<span class="q">${i.qty}</span></div>
+      <div class="n">${i.name}</div>
+      <div class="p">${brl(i.price * i.qty)}</div>
+    </div>`).join('');
+  $('sItems').innerHTML = itemsHtml;
+  $('mBody').innerHTML = itemsHtml;
+  const totalQty = items.reduce((s, i) => s + i.qty, 0);
+  $('mQty').textContent = totalQty === 1 ? '1 item' : totalQty + ' itens';
+
+  function renderTotals() {
+    $('sSubtotal').textContent = brl(subtotal);
+    const shipEl = $('sShip');
+    const shipLabel = shipEl.parentElement.querySelector('.muted');
+    shipLabel.textContent = shipName ? 'Entrega — ' + shipName : 'Entrega';
+    if (shipPrice === null) { shipEl.textContent = 'A escolher'; shipEl.parentElement.classList.remove('free-v'); }
+    else if (shipPrice === 0) { shipEl.textContent = 'Grátis'; shipEl.parentElement.classList.add('free-v'); }
+    else { shipEl.textContent = brl(shipPrice); shipEl.parentElement.classList.remove('free-v'); }
+    const total = subtotal + (shipPrice || 0);
+    $('sTotal').textContent = brl(total);
+    $('mTotal').textContent = brl(total);
+  }
+  renderTotals();
+
+  /* ---------- UFs ---------- */
+  'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'
+    .split(' ').forEach((uf) => $('fUf').insertAdjacentHTML('beforeend', `<option>${uf}</option>`));
+
+  /* ---------- máscaras ---------- */
+  const digits = (v) => v.replace(/\D/g, '');
+  $('fCep').addEventListener('input', (e) => {
+    const v = digits(e.target.value).slice(0, 8);
+    e.target.value = v.length > 5 ? v.slice(0, 5) + '-' + v.slice(5) : v;
+    if (v.length === 8) lookupCep(v);
+  });
+  $('fCel').addEventListener('input', (e) => {
+    const v = digits(e.target.value).slice(0, 11);
+    e.target.value = v.length > 6 ? `(${v.slice(0, 2)}) ${v.slice(2, 7)}-${v.slice(7)}`
+                   : v.length > 2 ? `(${v.slice(0, 2)}) ${v.slice(2)}` : v;
+  });
+  $('fCpf').addEventListener('input', (e) => {
+    const v = digits(e.target.value).slice(0, 11);
+    e.target.value = v.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
+                      .replace(/\.(\d{3})(\d{1,2})$/, '.$1-$2');
+  });
+
+  /* ---------- ViaCEP simulado ---------- */
+  const addrBox = $('addrBox');
+  let cepTimer;
+  function lookupCep(cep) {
+    addrBox.classList.remove('cep-err', 'fields');
+    addrBox.classList.add('busy');
+    addrBox.setAttribute('aria-busy', 'true');
+    clearTimeout(cepTimer);
+    cepTimer = setTimeout(() => {
+      addrBox.classList.remove('busy');
+      addrBox.removeAttribute('aria-busy');
+      /* PLACEHOLDER: resposta real do ViaCEP; demo preenche exemplo */
+      $('fRua').value = 'Rua das Palmeiras';
+      $('fBairro').value = 'Bela Vista';
+      $('fCidade').value = 'São Paulo';
+      $('fUf').value = 'SP';
+      $('clPlace').textContent = 'Bela Vista, São Paulo — SP';
+      $('clCep').textContent = 'CEP ' + $('fCep').value;
+      ['fRua', 'fBairro', 'fCidade', 'fUf'].forEach((id) => clearError($(id)));
+      addrBox.classList.add('fields');
+      if (shipPrice !== null) { shipPrice = null; renderTotals(); }
+      renderShipping();
+      $('fNum').focus();
+    }, 650);
+  }
+  $('cepChange').addEventListener('click', () => {
+    addrBox.classList.remove('fields');
+    shipPrice = null;
+    shipName = null;
+    renderTotals();
+    $('fCep').focus();
+    $('fCep').select();
+  });
+
+  /* ---------- frete com data de chegada ---------- */
+  function addBusinessDays(from, n) {
+    const d = new Date(from);
+    while (n > 0) { d.setDate(d.getDate() + 1); const w = d.getDay(); if (w !== 0 && w !== 6) n--; }
+    return d;
+  }
+  const fmtDay = new Intl.DateTimeFormat('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' });
+  function renderShipping() {
+    const free = subtotal >= FREE;
+    /* PLACEHOLDER: valores de demonstração — cotação real (Correios + Jadlog) no projeto */
+    const opts = [
+      { id: 'jadlog-package', carrier: 'Jadlog', name: '.Package', min: 6, max: 9, price: free ? 0 : 19.90 },
+      { id: 'pac', carrier: 'Correios', name: 'PAC', min: 5, max: 8, price: 22.90 },
+      { id: 'jadlog-com', carrier: 'Jadlog', name: '.Com', min: 2, max: 4, price: 29.90 },
+      { id: 'sedex', carrier: 'Correios', name: 'SEDEX', min: 1, max: 3, price: 34.90 },
+    ];
+    $('shipWait').style.display = 'none';
+    const ICONS = {
+      'jadlog-package': '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>',
+      'pac': '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18h-5"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>',
+      'jadlog-com': '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/><path d="M7 5.5 16 10"/></svg>',
+      'sedex': '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8Z"/></svg>',
+    };
+    const TAGS = {
+      'jadlog-package': ['Melhor preço', 'best'],
+      'pac': ['Econômico', ''],
+      'jadlog-com': ['Expresso', ''],
+      'sedex': ['Mais rápido', 'fast'],
+    };
+    $('ckShip').innerHTML = opts.map((o) => {
+      const arrive = fmtDay.format(addBusinessDays(Date.now(), o.max));
+      const [tag, cls] = TAGS[o.id];
+      return `
+      <label class="ck-opt">
+        <input type="radio" name="frete" value="${o.price}" data-name="${o.carrier} ${o.name}"
+               aria-label="${o.carrier} ${o.name}, ${o.min} a ${o.max} dias úteis, ${o.price === 0 ? 'grátis' : brl(o.price)}" />
+        <span class="o-icon" aria-hidden="true">${ICONS[o.id]}</span>
+        <span class="o-body">
+          <span class="o-carrier">${o.carrier}</span>
+          <span class="o-name">${o.name}</span><span class="o-tag ${cls}">${tag}</span><br />
+          <span class="o-eta">${o.min} a ${o.max} dias úteis após a postagem</span>
+          <span class="o-arrive">Chega até ${arrive}</span>
+        </span>
+        <span class="o-side">
+          ${o.price === 0 ? `<span class="o-was">${brl(19.90)}</span>` : ''}
+          <span class="o-price ${o.price === 0 ? 'free' : ''}">${o.price === 0 ? 'Grátis' : brl(o.price)}</span>
+        </span>
+        <span class="o-check" aria-hidden="true">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+        </span>
+      </label>`;
+    }).join('');
+  }
+  $('ckShip').addEventListener('change', (e) => {
+    if (e.target.name !== 'frete') return;
+    shipName = e.target.dataset.name;
+    shipPrice = parseFloat(e.target.value);
+    $('shipErr').closest('.field').classList.remove('invalid');
+    renderTotals();
+  });
+
+  /* ---------- sem número ---------- */
+  $('fSemNum').addEventListener('change', (e) => {
+    const num = $('fNum');
+    num.disabled = e.target.checked;
+    num.value = e.target.checked ? 'S/N' : '';
+    if (e.target.checked) clearError(num);
+  });
+
+  /* ---------- validação ---------- */
+  function errEl(input) {
+    const field = input.closest('.field');
+    const box = field || input.closest('.cep-hero');
+    const err = box ? box.querySelector('.err') : null;
+    if (err && !err.id) err.id = input.id + '-err';
+    return { field, err };
+  }
+  function setError(input) {
+    const { field, err } = errEl(input);
+    if (field) field.classList.add('invalid');
+    else addrBox.classList.add('cep-err');
+    input.setAttribute('aria-invalid', 'true');
+    if (err) input.setAttribute('aria-describedby', err.id);
+  }
+  function clearError(input) {
+    const { field } = errEl(input);
+    if (field) field.classList.remove('invalid');
+    else addrBox.classList.remove('cep-err');
+    input.removeAttribute('aria-invalid');
+    input.removeAttribute('aria-describedby');
+  }
+  function validCPF(v) {
+    const c = digits(v);
+    if (c.length !== 11 || /^(\d)\1+$/.test(c)) return false;
+    for (const t of [9, 10]) {
+      let s = 0;
+      for (let i = 0; i < t; i++) s += +c[i] * (t + 1 - i);
+      const d = ((s * 10) % 11) % 10;
+      if (d !== +c[t]) return false;
+    }
+    return true;
+  }
+  const rules = [
+    { el: () => $('fNome'), ok: (v) => v.trim().split(/\s+/).length >= 2 },
+    { el: () => $('fEmail'), ok: (v) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim()) },
+    { el: () => $('fCel'), ok: (v) => digits(v).length === 11 },
+    { el: () => $('fCpf'), ok: validCPF },
+    { el: () => $('fCep'), ok: (v) => digits(v).length === 8 },
+    { el: () => $('fRua'), ok: (v) => v.trim().length > 1 },
+    { el: () => $('fNum'), ok: (v) => $('fSemNum').checked || v.trim().length > 0 },
+    { el: () => $('fBairro'), ok: (v) => v.trim().length > 1 },
+    { el: () => $('fCidade'), ok: (v) => v.trim().length > 1 },
+    { el: () => $('fUf'), ok: (v) => v !== '' },
+  ];
+  rules.forEach((r) => {
+    const el = r.el();
+    el.addEventListener('blur', () => { if (el.value) (r.ok(el.value) ? clearError : setError)(el); });
+    el.addEventListener('input', () => { if (r.ok(el.value)) clearError(el); });
+  });
+  const emailRule = rules.find((r) => r.el().id === 'fEmail');
+  $('fEmail').addEventListener('blur', () => {
+    $('fEmail').closest('.field').classList.toggle('ok', !!$('fEmail').value && emailRule.ok($('fEmail').value));
+  });
+  $('fEmail').addEventListener('input', () => {
+    if (!emailRule.ok($('fEmail').value)) $('fEmail').closest('.field').classList.remove('ok');
+  });
+
+  $('ckForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (digits($('fCep').value).length === 8) addrBox.classList.add('fields');
+    let firstBad = null;
+    rules.forEach((r) => {
+      const el = r.el();
+      if (!r.ok(el.value)) { setError(el); firstBad = firstBad || el; } else clearError(el);
+    });
+    if (shipPrice === null) {
+      $('shipErr').closest('.field').classList.add('invalid');
+      firstBad = firstBad || document.querySelector('#ckShip input') || $('fCep');
+    }
+    if (firstBad) {
+      firstBad.focus();
+      firstBad.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      return;
+    }
+    /* PLACEHOLDER: avançar para a etapa de pagamento (próxima página) */
+    e.target.querySelector('.cta-label').textContent = 'Tudo certo — pagamento em breve (protótipo)';
+  });
+})();
+</script>
+</body>
+</html>

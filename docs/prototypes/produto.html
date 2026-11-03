@@ -1,0 +1,1188 @@
+<!-- @dsCard group="Páginas" -->
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PDP — proposta visual (#22 Lote B)</title>
+    <style>
+      /* ============================================================
+     TOKENS — copiados de src/app/globals.css (ADR-0017).
+     Zero valor visual fora deste bloco. Nenhum par de cor NOVO.
+     Candidato a token declarado: --largura-conteudo (1240px do
+     protótipo home-v3; conferir utilitário vigente no app antes).
+     ============================================================ */
+      :root {
+        --color-superficie-base: #faf7f1;
+        --color-superficie-elevada: #f0eadf;
+        --color-superficie-inversa: #2a1d14;
+        --color-texto-primario: #241b12;
+        --color-texto-secundario: #6a5a4b;
+        --color-texto-desabilitado: #71634f;
+        --color-texto-inverso: #faf7f1;
+        --color-texto-sobre-acao: #faf7f1;
+        --color-acao-primaria: #4a3527;
+        --color-acao-primaria-hover: #3b2a1e;
+        --color-superficie-cabecalho: #4a3527;
+        --color-superficie-cabecalho-hover: #5f4633;
+        --color-destaque-marca: #d9a644;
+        --color-destaque-texto-inverso: #e9c87c;
+        --color-acao-destaque: #d9a644;
+        --color-acao-destaque-hover: #e9c87c;
+        --color-texto-sobre-destaque: #2a1d14;
+        --color-destaque-texto: #8a6318;
+        --color-feedback-sucesso-texto: #2b7756;
+        --color-feedback-sucesso-fundo: #e7f2e7;
+        --color-feedback-erro-texto: #b3372f;
+        --color-feedback-erro-fundo: #faebea;
+        --color-feedback-aviso-texto: #7a4d00;
+        --color-feedback-aviso-fundo: #faf0d8;
+        --color-feedback-info-texto: #1a5a96;
+        --color-feedback-info-fundo: #e9f0f8;
+        --color-borda-padrao: #e0ddd6;
+        --color-borda-enfase: #7a5636;
+        --color-borda-sobre-inverso: rgb(250 247 241 / 0.16);
+        --color-foco: #8a6318;
+        --radius-sutil: 0.125rem;
+        --radius-padrao: 0.375rem;
+        --radius-pill: 9999px;
+        --radius-destacado: 1.125rem;
+        --shadow-elevado: 0 1px 3px 0 rgb(43 35 32 / 0.1), 0 1px 2px -1px rgb(43 35 32 / 0.06);
+        --shadow-sobreposto:
+          0 8px 24px -4px rgb(43 35 32 / 0.16), 0 3px 8px -2px rgb(43 35 32 / 0.08);
+        --ease-padrao: cubic-bezier(0.4, 0, 0.2, 1);
+        --duracao-curta: 150ms;
+        --duracao-media: 250ms;
+        --font-display: 'Lora', Georgia, serif;
+        --font-texto: 'Inter', system-ui, sans-serif;
+        /* candidato a token (layout): largura do conteúdo do protótipo */
+        --largura-conteudo: 1240px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        :root {
+          --duracao-curta: 0ms;
+          --duracao-media: 0ms;
+        }
+      }
+
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      body {
+        font-family: var(--font-texto);
+        color: var(--color-texto-primario);
+        background: var(--color-superficie-base);
+        font-size: 0.9375rem;
+        line-height: 1.6;
+      }
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+      button {
+        font: inherit;
+        background: none;
+        border: none;
+        cursor: pointer;
+        color: inherit;
+      }
+      ul {
+        list-style: none;
+      }
+      :focus-visible {
+        outline: 2px solid var(--color-foco);
+        outline-offset: 2px;
+      }
+      .escuro :focus-visible {
+        outline-color: var(--color-acao-destaque);
+      }
+      .tnum {
+        font-variant-numeric: tabular-nums;
+      }
+      .inner {
+        max-width: var(--largura-conteudo);
+        margin: 0 auto;
+        padding: 0 1.25rem;
+      }
+
+      /* ===== camada de ANOTAÇÃO (não é design — par info existente) ===== */
+      .anot {
+        display: inline-block;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        color: var(--color-feedback-info-texto);
+        background: var(--color-feedback-info-fundo);
+        border: 1px dashed var(--color-feedback-info-texto);
+        border-radius: var(--radius-sutil);
+        padding: 0.125rem 0.4375rem;
+        margin: 0.25rem 0;
+      }
+      .preview-head {
+        padding: 2rem 0 0.5rem;
+      }
+      .preview-head h1 {
+        font-family: var(--font-display);
+        font-size: 1.5rem;
+      }
+      .preview-head p {
+        color: var(--color-texto-secundario);
+        max-width: 46rem;
+        margin-top: 0.375rem;
+        font-size: 0.875rem;
+      }
+      .secao-titulo {
+        font-family: var(--font-display);
+        font-size: 1.125rem;
+        margin: 2.5rem 0 0.25rem;
+        padding-top: 1.5rem;
+        border-top: 1px solid var(--color-borda-padrao);
+      }
+      .secao-nota {
+        font-size: 0.8125rem;
+        color: var(--color-texto-secundario);
+        margin-bottom: 1rem;
+      }
+
+      /* ============================================================
+     HEADER SIMPLIFICADO (indicativo — app usa o header existente;
+     aqui só ancora a PDP no chrome real: avisos + principal + nav)
+     ============================================================ */
+      .avisos {
+        height: 2.375rem;
+        background: var(--color-superficie-inversa);
+        color: var(--color-texto-inverso);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.78125rem;
+      }
+      .avisos strong {
+        color: var(--color-destaque-texto-inverso);
+        font-weight: 600;
+        margin: 0 0.3125rem;
+      }
+      .cabecalho {
+        background: var(--color-superficie-cabecalho);
+        border-bottom: 1px solid var(--color-borda-sobre-inverso);
+      }
+      .cabecalho .inner {
+        height: 4.75rem;
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        align-items: center;
+        gap: 1.75rem;
+      }
+      .logo {
+        display: flex;
+        align-items: center;
+        gap: 0.625rem;
+        color: var(--color-texto-inverso);
+      }
+      .logo .hepta {
+        width: 30px;
+        height: 30px;
+        color: var(--color-destaque-marca);
+        flex: none;
+      }
+      .logo .palavra {
+        font-family: var(--font-display);
+        font-size: 1.3125rem;
+        font-weight: 600;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        line-height: 1.1;
+      }
+      .logo .palavra .sete {
+        color: var(--color-destaque-marca);
+        font-style: italic;
+        font-size: 1.15em;
+      }
+      .logo .palavra small {
+        display: block;
+        font-family: var(--font-texto);
+        font-size: 0.59375rem;
+        font-weight: 500;
+        letter-spacing: 0.32em;
+        color: var(--color-destaque-texto-inverso);
+      }
+      .busca-pill {
+        max-width: 35rem;
+        width: 100%;
+        justify-self: center;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        background: #fff;
+        border-radius: var(--radius-pill);
+        height: 2.75rem;
+        padding: 0 0.5rem 0 1.125rem;
+        color: var(--color-texto-secundario);
+        font-size: 0.875rem;
+        text-align: left;
+      }
+      .busca-pill .ir {
+        width: 2rem;
+        height: 2rem;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        margin-left: auto;
+        background: var(--color-acao-primaria);
+        color: var(--color-texto-sobre-acao);
+        font-size: 0.75rem;
+      }
+      .acoes {
+        display: flex;
+        gap: 0.375rem;
+        color: var(--color-texto-inverso);
+        font-size: 0.84375rem;
+        font-weight: 500;
+      }
+      .acoes button {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.5625rem 0.8125rem;
+        border-radius: var(--radius-padrao);
+        min-height: 2.75rem;
+        transition: background var(--duracao-curta) var(--ease-padrao);
+      }
+      .acoes button:hover {
+        background: var(--color-superficie-cabecalho-hover);
+      }
+      .nav-cat {
+        background: #fff;
+        border-bottom: 1px solid var(--color-borda-padrao);
+      }
+      .nav-cat ul {
+        display: flex;
+        justify-content: space-between;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .nav-cat ul::-webkit-scrollbar {
+        display: none;
+      }
+      .nav-cat a {
+        display: flex;
+        align-items: center;
+        height: 2.875rem;
+        padding: 0 1rem;
+        font-size: 0.84375rem;
+        font-weight: 500;
+        white-space: nowrap;
+        position: relative;
+      }
+      .nav-cat a::after {
+        content: '';
+        position: absolute;
+        left: 1rem;
+        right: 1rem;
+        bottom: 0;
+        height: 2.5px;
+        background: var(--color-destaque-texto);
+        transform: scaleX(0);
+        transform-origin: left;
+        transition: transform var(--duracao-curta) var(--ease-padrao);
+      }
+      .nav-cat a:hover::after,
+      .nav-cat a[aria-current='page']::after {
+        transform: scaleX(1);
+      }
+      @media (max-width: 900px) {
+        .cabecalho .inner {
+          height: 3.75rem;
+          gap: 0.75rem;
+        }
+        .busca-pill {
+          display: none;
+        }
+        .logo .palavra {
+          font-size: 0.9375rem;
+        }
+        .logo .palavra small {
+          display: none;
+        }
+        .acoes .rotulo {
+          display: none;
+        }
+      }
+
+      /* ============================================================
+     PDP — breadcrumb + grid galeria × coluna de compra
+     ============================================================ */
+      .crumb {
+        font-size: 0.8125rem;
+        color: var(--color-texto-secundario);
+        margin: 1.125rem 0;
+      }
+      .crumb a:hover {
+        color: var(--color-destaque-texto);
+      }
+      .crumb [aria-current='page'] {
+        color: var(--color-texto-primario);
+        font-weight: 500;
+      }
+      .crumb .sep {
+        margin: 0 0.4375rem;
+        opacity: 0.5;
+      }
+
+      .pdp {
+        display: grid;
+        grid-template-columns: 1.05fr 0.95fr;
+        gap: 2.5rem;
+        align-items: start;
+        margin-bottom: 3rem;
+      }
+
+      /* ---- Galeria (lote F) ---- */
+      .galeria {
+        position: sticky;
+        top: 1rem;
+      }
+      .g-principal {
+        position: relative;
+        aspect-ratio: 1 / 1; /* proporção declarada: 1:1 (1200×1200) — anti-CLS */
+        background: var(--color-superficie-elevada);
+        border: 1px solid var(--color-borda-padrao);
+        border-radius: var(--radius-destacado);
+        overflow: hidden;
+        display: grid;
+        place-items: center;
+        color: var(--color-texto-secundario);
+      }
+      .g-principal .ph {
+        text-align: center;
+        font-size: 0.8125rem;
+      }
+      .g-principal .ph .prop {
+        display: block;
+        font-family: var(--font-display);
+        font-size: 1.25rem;
+        color: var(--color-texto-desabilitado);
+      }
+      .g-zoom {
+        position: absolute;
+        right: 0.75rem;
+        bottom: 0.75rem;
+        width: 2.75rem;
+        height: 2.75rem;
+        display: grid;
+        place-items: center;
+        background: #fff;
+        color: var(--color-texto-secundario);
+        border: 1px solid var(--color-borda-padrao);
+        border-radius: 50%;
+        box-shadow: var(--shadow-elevado);
+        transition:
+          color var(--duracao-curta) var(--ease-padrao),
+          border-color var(--duracao-curta) var(--ease-padrao);
+      }
+      .g-zoom:hover {
+        color: var(--color-destaque-texto);
+        border-color: var(--color-borda-enfase);
+      }
+      .g-thumbs {
+        display: flex;
+        gap: 0.625rem;
+        margin-top: 0.75rem;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .g-thumbs::-webkit-scrollbar {
+        display: none;
+      }
+      .g-thumb {
+        width: 4.5rem;
+        height: 4.5rem;
+        flex: none; /* 72px ≥ alvo 44px */
+        aspect-ratio: 1 / 1;
+        background: var(--color-superficie-elevada);
+        border: 2px solid var(--color-borda-padrao);
+        border-radius: var(--radius-padrao);
+        display: grid;
+        place-items: center;
+        font-size: 0.6875rem;
+        color: var(--color-texto-secundario);
+        transition: border-color var(--duracao-curta) var(--ease-padrao);
+      }
+      .g-thumb:hover {
+        border-color: var(--color-borda-enfase);
+      }
+      .g-thumb[aria-current='true'] {
+        border-color: var(--color-borda-enfase);
+        background: #fff;
+      }
+
+      /* ---- Coluna de compra ---- */
+      .compra {
+        display: flex;
+        flex-direction: column;
+        gap: 1.125rem;
+      }
+      .c-linha {
+        font-size: 0.65625rem;
+        font-weight: 600;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: var(--color-destaque-texto);
+      }
+      .compra h1 {
+        font-family: var(--font-display);
+        font-size: clamp(1.5rem, 2.6vw, 2.125rem);
+        font-weight: 600;
+        line-height: 1.2;
+        color: var(--color-texto-primario);
+        margin-top: 0.25rem;
+      }
+      .c-badges {
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        font-size: 0.75rem;
+        font-weight: 600;
+        padding: 0.25rem 0.75rem;
+        border-radius: var(--radius-pill);
+      }
+      .badge::before {
+        content: '';
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .badge.disponivel {
+        background: var(--color-feedback-sucesso-fundo);
+        color: var(--color-feedback-sucesso-texto);
+      }
+      .badge.esgotado {
+        background: var(--color-feedback-erro-fundo);
+        color: var(--color-feedback-erro-texto);
+      }
+      .badge.sob-encomenda {
+        background: var(--color-feedback-aviso-fundo);
+        color: var(--color-feedback-aviso-texto);
+      }
+
+      .c-preco {
+        display: flex;
+        align-items: baseline;
+        gap: 0.5rem;
+      }
+      .c-preco .valor {
+        font-size: 1.875rem;
+        font-weight: 700;
+        color: var(--color-texto-primario);
+      }
+      .c-preco .unidade {
+        font-size: 0.8125rem;
+        color: var(--color-texto-secundario);
+      }
+
+      .c-variacoes legend,
+      .c-variacoes .rotulo-grupo {
+        font-size: 0.875rem;
+        font-weight: 600;
+        margin-bottom: 0.625rem;
+      }
+      .c-variacoes .rotulo-grupo span {
+        font-weight: 400;
+        color: var(--color-texto-secundario);
+      }
+      .var-opcoes {
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+      }
+      .var-chip {
+        min-height: 2.75rem; /* 44px alvo touch */
+        padding: 0 1.125rem;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        border-radius: var(--radius-pill);
+        border: 1px solid var(--color-borda-enfase);
+        background: #fff;
+        color: var(--color-texto-primario);
+        font-size: 0.84375rem;
+        font-weight: 500;
+        transition:
+          background var(--duracao-curta) var(--ease-padrao),
+          color var(--duracao-curta) var(--ease-padrao);
+      }
+      .var-chip:hover {
+        background: var(--color-superficie-elevada);
+      }
+      .var-chip[aria-checked='true'] {
+        background: var(--color-acao-primaria);
+        border-color: var(--color-acao-primaria);
+        color: var(--color-texto-sobre-acao);
+      }
+      .var-chip.indisponivel {
+        background: var(--color-superficie-elevada);
+        border: 1px dashed var(--color-borda-padrao);
+        color: var(--color-texto-desabilitado);
+      }
+      .var-chip.indisponivel:hover {
+        background: var(--color-superficie-elevada);
+      }
+      .var-chip.indisponivel small {
+        font-size: 0.6875rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+
+      /* Aviso de segurança CDC — bloco sério, par aviso existente */
+      .aviso-cdc {
+        display: flex;
+        gap: 0.75rem;
+        background: var(--color-feedback-aviso-fundo);
+        border: 1px solid var(--color-feedback-aviso-texto);
+        border-left-width: 4px;
+        border-radius: var(--radius-padrao);
+        padding: 0.875rem 1rem;
+        color: var(--color-feedback-aviso-texto);
+        font-size: 0.8125rem;
+        line-height: 1.55;
+      }
+      .aviso-cdc svg {
+        flex: none;
+        margin-top: 0.125rem;
+      }
+      .aviso-cdc strong {
+        display: block;
+        font-size: 0.8125rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        margin-bottom: 0.125rem;
+      }
+
+      .cta-carrinho {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.625rem;
+        width: 100%;
+        min-height: 3.25rem; /* 52px */
+        background: var(--color-acao-destaque);
+        color: var(--color-texto-sobre-destaque);
+        font-weight: 700;
+        font-size: 0.9375rem;
+        border-radius: var(--radius-pill);
+        transition:
+          background var(--duracao-curta) var(--ease-padrao),
+          transform var(--duracao-media) var(--ease-padrao);
+      }
+      .cta-carrinho:hover {
+        background: var(--color-acao-destaque-hover);
+        transform: translateY(-1px);
+      }
+      .cta-carrinho[aria-disabled='true'] {
+        background: var(--color-superficie-elevada);
+        color: var(--color-texto-desabilitado);
+        transform: none;
+        cursor: not-allowed;
+      }
+      .c-micro {
+        font-size: 0.75rem;
+        color: var(--color-texto-secundario);
+        text-align: center;
+        margin-top: -0.5rem;
+      }
+
+      /* Ficha comercial: material · peso · dimensões */
+      .ficha {
+        border: 1px solid var(--color-borda-padrao);
+        border-radius: var(--radius-destacado);
+        background: #fff;
+        overflow: hidden;
+      }
+      .ficha h2 {
+        font-family: var(--font-display);
+        font-size: 0.9375rem;
+        font-weight: 600;
+        padding: 0.875rem 1.125rem 0;
+      }
+      .ficha dl {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 0 1.25rem;
+        padding: 0.625rem 1.125rem 1rem;
+      }
+      .ficha dt {
+        font-size: 0.78125rem;
+        color: var(--color-texto-secundario);
+        padding: 0.4375rem 0;
+        border-bottom: 1px solid var(--color-borda-padrao);
+      }
+      .ficha dd {
+        font-size: 0.84375rem;
+        font-weight: 500;
+        text-align: right;
+        padding: 0.4375rem 0;
+        border-bottom: 1px solid var(--color-borda-padrao);
+      }
+      .ficha dt:last-of-type,
+      .ficha dd:last-of-type {
+        border-bottom: none;
+      }
+
+      /* ---- Descrição longa + tradição (largura de leitura) ---- */
+      .desc {
+        max-width: 42rem;
+        margin-bottom: 3rem;
+      }
+      .desc h2 {
+        font-family: var(--font-display);
+        font-size: 1.375rem;
+        font-weight: 600;
+        margin-bottom: 0.75rem;
+      }
+      .desc p {
+        font-size: 1rem;
+        line-height: 1.7;
+        color: var(--color-texto-secundario);
+        margin-bottom: 1rem;
+      }
+      .desc p strong {
+        color: var(--color-texto-primario);
+      }
+      .tradicao {
+        background: var(--color-superficie-elevada);
+        border-radius: var(--radius-destacado);
+        padding: 1.75rem 1.75rem 1.5rem;
+        margin-bottom: 3.5rem;
+        max-width: 42rem;
+      }
+      .tradicao .kicker {
+        font-size: 0.65625rem;
+        font-weight: 600;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: var(--color-destaque-texto);
+      }
+      .tradicao h2 {
+        font-family: var(--font-display);
+        font-size: 1.25rem;
+        margin: 0.375rem 0 0.75rem;
+      }
+      .barra-fantasma {
+        height: 0.75rem;
+        border-radius: var(--radius-pill);
+        background: var(--color-borda-padrao);
+        margin-bottom: 0.625rem;
+      }
+      .barra-fantasma.b2 {
+        width: 92%;
+      }
+      .barra-fantasma.b3 {
+        width: 78%;
+      }
+
+      @media (max-width: 900px) {
+        .pdp {
+          grid-template-columns: 1fr;
+          gap: 1.5rem;
+        }
+        .galeria {
+          position: static;
+        }
+        .c-preco .valor {
+          font-size: 1.625rem;
+        }
+      }
+
+      /* ============================================================
+     RODAPÉ SIMPLIFICADO (indicativo)
+     ============================================================ */
+      .rodape {
+        background: var(--color-superficie-inversa);
+        color: var(--color-texto-inverso);
+      }
+      .rodape .confianca {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        flex-wrap: wrap;
+        padding: 1.375rem 0;
+        border-bottom: 1px solid var(--color-borda-sobre-inverso);
+        font-size: 0.8125rem;
+      }
+      .rodape .confianca span {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .rodape .confianca svg {
+        color: var(--color-destaque-texto-inverso);
+      }
+      .rodape .legal {
+        display: flex;
+        justify-content: space-between;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+        padding: 1.125rem 0 1.625rem;
+        font-size: 0.75rem;
+        opacity: 0.85;
+      }
+
+      /* ===== Seções 2 e 3 (variante única · estados) ===== */
+      .demo-caixa {
+        background: #fff;
+        border: 1px solid var(--color-borda-padrao);
+        border-radius: var(--radius-destacado);
+        padding: 1.5rem;
+        max-width: 30rem;
+      }
+      .estados-grid {
+        display: flex;
+        gap: 1rem;
+        flex-wrap: wrap;
+        align-items: flex-start;
+      }
+      .estados-grid .demo-caixa {
+        flex: 1 1 16rem;
+        max-width: 22rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="inner preview-head">
+      <h1>PDP — proposta visual (#22 · Lote B)</h1>
+      <p>
+        Layout derivado dos 2 HTMLs de referência (ADR-0017 + protótipo de categoria). Só tokens
+        vigentes de <code>globals.css</code>; nenhum par de cor novo. Dados são semente ilustrativa
+        (<code>dev-placeholder</code>, 22.1). Anotações em azul = camada de especificação
+        (a11y/comportamento), não fazem parte do design.
+      </p>
+    </div>
+
+    <!-- ============ SEÇÃO 1 — página completa (produto multi-variante, com classe_risco) ============ -->
+    <div class="inner">
+      <h2 class="secao-titulo">
+        Seção 1 — PDP completa (multi-variante · disponível · com aviso CDC)
+      </h2>
+      <p class="secao-nota">
+        Header/rodapé abaixo são indicativos e estáticos — o app usa o chrome existente (#20/#21),
+        sem redesenho.
+      </p>
+    </div>
+
+    <header>
+      <div class="avisos">
+        Frete via Correios para todo o Brasil ·<strong>Axé com respeito</strong>· Loja em construção
+      </div>
+      <div class="cabecalho">
+        <div class="inner">
+          <a class="logo escuro" href="#">
+            <!-- Heptagrama {7/3} "Sete Linhas" — path CANÔNICO (ADR-0016; espelho de
+                 src/app/componentes/marca-loja.tsx) -->
+            <svg
+              class="hepta"
+              viewBox="0 0 32 32"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              aria-hidden="true"
+            >
+              <path
+                d="M16 3 21.64 27.71 5.84 7.89 28.67 18.89 3.33 18.89 26.16 7.89 10.36 27.71Z"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <span class="palavra"
+              ><span class="sete">7</span> Toco<small>Artigos de Umbanda</small></span
+            >
+          </a>
+          <button class="busca-pill escuro" type="button">
+            Buscar velas, guias, ervas… <span class="ir" aria-hidden="true">→</span>
+          </button>
+          <div class="acoes">
+            <button class="escuro" type="button">
+              <span aria-hidden="true">👤</span><span class="rotulo">Entrar</span>
+            </button>
+            <button class="escuro" type="button">
+              <span aria-hidden="true">🛒</span><span class="rotulo">Carrinho</span>
+            </button>
+          </div>
+        </div>
+      </div>
+      <!-- Taxonomia REAL do seed (categoria-semente.ts, ⏸ dono 2026-07-17 + ADR-0017
+           decisão 2; ordem 7.30) — nunca lista inventada -->
+      <nav class="nav-cat" aria-label="Categorias">
+        <ul class="inner">
+          <li><a href="#">Firmas</a></li>
+          <li><a href="#">Pingentes</a></li>
+          <li><a href="#">Aromaterapia</a></li>
+          <li><a href="#">Pedrarias</a></li>
+          <li><a href="#">Naturais</a></li>
+          <li><a href="#">Chaveiros</a></li>
+          <li><a href="#" aria-current="page">Velas</a></li>
+          <li><a href="#">Guias</a></li>
+        </ul>
+      </nav>
+    </header>
+
+    <main class="inner">
+      <nav class="crumb" aria-label="Trilha de navegação">
+        <a href="#">Início</a><span class="sep" aria-hidden="true">›</span> <a href="#">Velas</a
+        ><span class="sep" aria-hidden="true">›</span>
+        <span aria-current="page">Vela de 7 Dias — Branca</span>
+      </nav>
+
+      <article class="pdp">
+        <!-- Galeria (lote F) -->
+        <section class="galeria" aria-label="Imagens do produto">
+          <div class="g-principal">
+            <div class="ph">
+              <span class="prop">1 : 1</span>
+              imagem principal · 1200×1200 px
+              <br /><span class="anot"
+                >alt obrigatório (schema 22.3) · width/height explícitos (anti-CLS) · LCP:
+                prioridade alta</span
+              >
+            </div>
+            <button class="g-zoom" type="button" aria-label="Ampliar imagem">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="M21 21l-4.3-4.3M11 8v6M8 11h6" />
+              </svg>
+            </button>
+          </div>
+          <div class="g-thumbs" role="list">
+            <button
+              class="g-thumb"
+              role="listitem"
+              type="button"
+              aria-current="true"
+              aria-label="Imagem 1, selecionada"
+            >
+              1:1
+            </button>
+            <button class="g-thumb" role="listitem" type="button" aria-label="Imagem 2">1:1</button>
+            <button class="g-thumb" role="listitem" type="button" aria-label="Imagem 3">1:1</button>
+            <button class="g-thumb" role="listitem" type="button" aria-label="Imagem 4">1:1</button>
+          </div>
+          <span class="anot"
+            >zoom: overlay simples na própria página (lote F); thumbs roláveis no mobile; imagem por
+            variante = override 22.3</span
+          >
+        </section>
+
+        <!-- Coluna de compra -->
+        <section class="compra" aria-label="Informações de compra">
+          <div>
+            <p class="c-linha">Velas · Linha ritual</p>
+            <h1>Vela de 7 Dias — Branca</h1>
+          </div>
+
+          <div class="c-badges">
+            <span class="badge disponivel">Disponível</span>
+          </div>
+
+          <p class="c-preco tnum">
+            <span class="valor">R$&nbsp;24,90</span>
+            <span class="unidade">unidade · 700&nbsp;g</span>
+          </p>
+          <span class="anot"
+            >preço em centavos integer no dado; tnum sempre (19.11); SEM parcelamento (dona
+            #24/#27)</span
+          >
+
+          <fieldset class="c-variacoes" style="border: none">
+            <legend class="rotulo-grupo">Cor <span>— Branca selecionada</span></legend>
+            <!-- Padrão ARIA correto: radiogroup contém role="radio" + aria-checked
+                 (nunca aria-pressed, que é de toggle button) — implementação real no lote G -->
+            <div class="var-opcoes" role="radiogroup" aria-label="Cor da vela">
+              <button class="var-chip" type="button" role="radio" aria-checked="true" tabindex="0">
+                Branca
+              </button>
+              <button class="var-chip" type="button" role="radio" aria-checked="false" tabindex="-1">
+                Vermelha
+              </button>
+              <button
+                class="var-chip indisponivel"
+                type="button"
+                role="radio"
+                aria-checked="false"
+                aria-disabled="true"
+                tabindex="-1"
+              >
+                Verde <small>· esgotada</small>
+              </button>
+            </div>
+            <span class="anot"
+              >seleção = URL como estado (22.6, client sob Suspense); esgotada permanece focável com
+              anúncio de indisponível — não some</span
+            >
+          </fieldset>
+
+          <div class="aviso-cdc" role="note" aria-label="Aviso de segurança">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <path d="M12 3L2 21h20L12 3z" />
+              <path d="M12 10v5" />
+              <circle cx="12" cy="18" r="0.5" fill="currentColor" />
+            </svg>
+            <div>
+              <strong>Aviso de segurança</strong>
+              Produto inflamável. Nunca deixe a vela acesa sem supervisão; mantenha longe de
+              crianças, animais e materiais combustíveis. Use suporte adequado.
+              <br /><span class="anot"
+                >exibido sempre que produto tem classe_risco (guarda produto_risco_exige_aviso) ·
+                CDC art. 31</span
+              >
+            </div>
+          </div>
+
+          <button class="cta-carrinho" type="button">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <circle cx="9" cy="20" r="1.5" />
+              <circle cx="17" cy="20" r="1.5" />
+              <path d="M3 4h2l2.6 12h10.2L20 8H6" />
+            </svg>
+            Adicionar ao carrinho
+          </button>
+          <p class="c-micro">Compra segura · Mercado Pago · envio pelos Correios</p>
+          <span class="anot"
+            >CTA inerte nesta categoria — funcionalidade é dona da #24; presente e proeminente desde
+            já</span
+          >
+
+          <div class="ficha">
+            <h2>Ficha do produto</h2>
+            <dl>
+              <dt>Material</dt>
+              <dd>Parafina com pavio de algodão</dd>
+              <dt>Peso</dt>
+              <dd class="tnum">700 g</dd>
+              <dt>Dimensões</dt>
+              <dd class="tnum">8 × 8 × 14 cm</dd>
+              <dt>SKU</dt>
+              <dd class="tnum">VEL-7D-BRA</dd>
+            </dl>
+          </div>
+          <span class="anot"
+            >peso/dimensões vêm da variante selecionada; país de origem = lacuna declarada com rota
+            #23</span
+          >
+        </section>
+      </article>
+
+      <!-- Descrição longa -->
+      <section class="desc" aria-labelledby="desc-h">
+        <h2 id="desc-h">Sobre este produto</h2>
+        <p>
+          <strong>A vela de 7 dias é presença constante nos trabalhos de firmeza.</strong> Produzida
+          em parafina de queima lenta, acompanha o ciclo completo de uma semana de devoção, mantendo
+          a chama acesa como sustentação do pedido.
+        </p>
+        <p>
+          Texto de leitura em largura controlada (~65 caracteres por linha), corpo 16px, entrelinha
+          1.7 — tipografia de leitura real, não de vitrine. Conteúdo definitivo é escopo da #23;
+          este parágrafo demonstra o ritmo tipográfico.
+        </p>
+      </section>
+
+      <!-- Como usar / tradição — placeholder estrutural -->
+      <section class="tradicao" aria-labelledby="trad-h">
+        <p class="kicker">Saberes do axé</p>
+        <h2 id="trad-h">Como usar na tradição</h2>
+        <div class="barra-fantasma"></div>
+        <div class="barra-fantasma b2"></div>
+        <div class="barra-fantasma b3"></div>
+        <span class="anot"
+          >seção estrutural — conteúdo editorial real é dona da #23; bloco em superficie-elevada
+          ecoa o "story" da home</span
+        >
+      </section>
+    </main>
+
+    <footer class="rodape">
+      <div class="inner">
+        <div class="confianca">
+          <span
+            ><svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z" />
+            </svg>
+            Compra protegida</span
+          >
+          <span
+            ><svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <rect x="2" y="6" width="15" height="12" rx="2" />
+              <path d="M17 10h3l2 3v5h-5" />
+            </svg>
+            Envio para todo o Brasil</span
+          >
+          <span
+            ><svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7v5l3 3" />
+            </svg>
+            Atendimento com respeito ao axé</span
+          >
+        </div>
+        <div class="legal">
+          <span>© 2026 Loja 7 Toco · CNPJ 00.000.000/0000-00</span>
+          <span>Trocas e devoluções · Privacidade · Termos</span>
+        </div>
+      </div>
+    </footer>
+
+    <!-- ============ SEÇÃO 2 — variante única (sem seletor) ============ -->
+    <div class="inner">
+      <h2 class="secao-titulo">Seção 2 — produto de variante única (sem seletor)</h2>
+      <p class="secao-nota">
+        Mesma coluna de compra; o bloco de variações simplesmente não renderiza. Nenhum outro
+        elemento muda de posição — sem buraco visual.
+      </p>
+
+      <div class="demo-caixa">
+        <section class="compra" aria-label="Informações de compra — variante única">
+          <div>
+            <p class="c-linha">Pingentes · Metal dourado</p>
+            <h1 style="font-size: 1.5rem">Pingente Heptagrama Sete Linhas — 2&nbsp;cm</h1>
+          </div>
+          <div class="c-badges"><span class="badge disponivel">Disponível</span></div>
+          <p class="c-preco tnum">
+            <span class="valor">R$&nbsp;89,90</span><span class="unidade">peça única</span>
+          </p>
+          <button class="cta-carrinho" type="button">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <circle cx="9" cy="20" r="1.5" />
+              <circle cx="17" cy="20" r="1.5" />
+              <path d="M3 4h2l2.6 12h10.2L20 8H6" />
+            </svg>
+            Adicionar ao carrinho
+          </button>
+          <div class="ficha">
+            <h2>Ficha do produto</h2>
+            <dl>
+              <dt>Material</dt>
+              <dd>Metal com banho dourado</dd>
+              <dt>Peso</dt>
+              <dd class="tnum">450 g</dd>
+              <dt>Dimensões</dt>
+              <dd class="tnum">8 × 8 × 20 cm</dd>
+              <dt>SKU</dt>
+              <dd class="tnum">IMG-OXA-20</dd>
+            </dl>
+          </div>
+          <span class="anot"
+            >sem seletor: preço/peso/dimensões vêm direto da variante única; layout idêntico ao
+            multi-variante menos o fieldset</span
+          >
+        </section>
+      </div>
+    </div>
+
+    <!-- ============ SEÇÃO 3 — estados de disponibilidade ============ -->
+    <div class="inner" style="padding-bottom: 4rem">
+      <h2 class="secao-titulo">Seção 3 — os 3 estados de disponibilidade (badge + CTA)</h2>
+      <p class="secao-nota">
+        Pares de feedback existentes (sucesso/erro/aviso — todos AA validados no gate). CTA
+        desabilitado segue a regra 19.10: superficie-elevada + texto-desabilitado.
+      </p>
+
+      <div class="estados-grid">
+        <div class="demo-caixa">
+          <div class="c-badges"><span class="badge disponivel">Disponível</span></div>
+          <p class="c-preco tnum" style="margin: 0.75rem 0">
+            <span class="valor" style="font-size: 1.5rem">R$&nbsp;24,90</span>
+          </p>
+          <button class="cta-carrinho" type="button">Adicionar ao carrinho</button>
+        </div>
+        <div class="demo-caixa">
+          <div class="c-badges"><span class="badge esgotado">Esgotado</span></div>
+          <p class="c-preco tnum" style="margin: 0.75rem 0">
+            <span class="valor" style="font-size: 1.5rem; color: var(--color-texto-secundario)"
+              >R$&nbsp;24,90</span
+            >
+          </p>
+          <button class="cta-carrinho" type="button" aria-disabled="true">
+            Indisponível no momento
+          </button>
+          <span class="anot"
+            >preço permanece visível (texto-secundario); CTA digno, sem sumir; aria-disabled + foco
+            preservado</span
+          >
+        </div>
+        <div class="demo-caixa">
+          <div class="c-badges"><span class="badge sob-encomenda">Sob encomenda</span></div>
+          <p class="c-preco tnum" style="margin: 0.75rem 0">
+            <span class="valor" style="font-size: 1.5rem">R$&nbsp;149,90</span>
+          </p>
+          <button class="cta-carrinho" type="button">Encomendar</button>
+          <span class="anot"
+            >rótulo do CTA muda; prazo adicional entra como microcopy quando a #24 der o dado
+            real</span
+          >
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

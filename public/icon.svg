@@ -1,0 +1,16 @@
+<!-- Favicon da Loja 7 Toco — símbolo heptagrama "Sete Linhas" (ADR-0016, 2026-07-17).
+     Geometria = cópia fiel do path do ADR-0016 (heptagrama {7/3}, viewBox 32) —
+     mesma geometria de src/design/logo/logo-heptagrama-sete-linhas.svg (dona).
+     Standalone: cor FIXADA da paleta ADR-0017 (não currentColor) — marrom acao-primaria (ADR-0017)
+     #4a3527; dark-mode via prefers-color-scheme interno = progressive enhancement
+     (navegador que ignora <style> em favicon degrada para a cor única marrom,
+     visível nos dois fundos). ZERO hex fora dos tokens de globals.css. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" stroke="#4a3527" stroke-width="1.5" stroke-linejoin="round">
+  <title>Loja 7 Toco</title>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      :root { stroke: #faf7f1; } /* token texto-inverso */
+    }
+  </style>
+  <path d="M16 3 21.64 27.71 5.84 7.89 28.67 18.89 3.33 18.89 26.16 7.89 10.36 27.71Z" />
+</svg>

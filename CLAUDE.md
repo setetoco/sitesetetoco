@@ -7,6 +7,7 @@ Brazilian e-commerce store. Only Brazil, prices in BRL, physical inventory.
 - Scope: read `docs/escopo.md`. Build only items from "1ª venda". Never build items from "Depois da 1ª venda".
 - Stack: read `docs/stack.md`. Do not add or replace tools without asking.
 - Roadmap: read `docs/roadmap.md`. Work only on the current stage (first one not marked ✅).
+- Design: read `docs/design.md` before any visual, UI or customer-facing text work.
 
 ## Project rules
 
