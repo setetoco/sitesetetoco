@@ -318,7 +318,8 @@ export const CheckoutPage: React.FC = () => {
                       colorIcon: cssVariables.colors.base1000,
                       colorText: cssVariables.colors.base1000,
                       colorTextPlaceholder: '#858585',
-                      fontFamily: 'Geist, sans-serif',
+                      // O iframe do Stripe não enxerga a Inter self-host; o Stripe sai com o Mercado Pago.
+                      fontFamily: 'system-ui, sans-serif',
                       fontSizeBase: '16px',
                       fontWeightBold: '600',
                       fontWeightNormal: '500',

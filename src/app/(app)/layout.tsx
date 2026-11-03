@@ -52,11 +52,7 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html
-      className={`${inter.variable} ${lora.variable}`}
-      lang="pt-BR"
-      suppressHydrationWarning
-    >
+    <html className={`${inter.variable} ${lora.variable}`} lang="pt-BR">
       <body>
         <Providers>
           <AdminBar />

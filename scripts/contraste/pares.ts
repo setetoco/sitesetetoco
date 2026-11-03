@@ -27,7 +27,7 @@
  * do dono — MESMOS pares de uso (os papéis não mudaram), VALORES novos em
  * tokens.css, +4 pares do papel novo "destaque" (texto sobre o CTA dourado
  * nos 2 estados + dourado como texto pequeno em fundo claro via gold-600).
- * O anel de foco em contexto escuro passa a ser `acao-destaque` (gold-400,
+ * O anel de foco em contexto escuro passa a ser `foco-inverso` (gold-400,
  * anel do protótipo).
  *
  * ONDA 2 do Lote 0.4 (header igual ao protótipo): +6 pares dos papéis novos
@@ -184,18 +184,8 @@ export const PARES_DE_USO: readonly ParDeUso[] = [
   // -- ação de DESTAQUE (CTA dourado — ADR-0017): texto sobre o CTA nos dois
   //    estados + dourado como TEXTO pequeno em fundo claro (só gold-600;
   //    gold-400/300 como texto em fundo claro reprovam AA e são proibidos) --
-  {
-    nome: 'texto sobre destaque (default — ADR-0017)',
-    primeiroPlano: 'texto-sobre-destaque',
-    fundo: 'acao-destaque',
-    tipo: 'texto',
-  },
-  {
-    nome: 'texto sobre destaque (hover — ADR-0017)',
-    primeiroPlano: 'texto-sobre-destaque',
-    fundo: 'acao-destaque-hover',
-    tipo: 'texto',
-  },
+  // (2026-11-03) Os 2 pares do CTA claro (`acao-destaque` e hover) saíram:
+  // o dono escolheu o CTA único `acao-destaque-forte` — pares 24-148 abaixo.
   {
     nome: 'destaque como texto sobre base (gold-600 — ADR-0017)',
     primeiroPlano: 'destaque-texto',
@@ -312,21 +302,21 @@ export const PARES_DE_USO: readonly ParDeUso[] = [
   },
   // Lote 0 da #21 (superfícies escuras) recalibrado no ADR-0017: sobre
   // `superficie-inversa` o anel NÃO usa `foco` (#8a6318 = 3.02:1, no limite) —
-  // tokens.css troca o outline para `acao-destaque` (gold-400, anel do
+  // tokens.css troca o outline para `foco-inverso` (gold-400, anel do
   // protótipo) em `.superficie-escura`. Este par valida a COR EFETIVA do anel
   // no contexto escuro (2.4.7/1.4.11) — e, de carona, o preenchimento do CTA
   // dourado sobre superfícies escuras (mesmos tokens).
   {
-    nome: 'anel de foco sobre superfície inversa (outline = acao-destaque — ADR-0017)',
-    primeiroPlano: 'acao-destaque',
+    nome: 'anel de foco sobre superfície inversa (outline = foco-inverso — ADR-0017)',
+    primeiroPlano: 'foco-inverso',
     fundo: 'superficie-inversa',
     tipo: 'ui',
   },
   // Onda 2: o chrome do cabeçalho (brown-700) também é contexto
-  // `.superficie-escura` — o mesmo anel `acao-destaque` precisa de 3:1 aqui.
+  // `.superficie-escura` — o mesmo anel `foco-inverso` precisa de 3:1 aqui.
   {
-    nome: 'anel de foco sobre superfície do cabeçalho (outline = acao-destaque — Onda 2)',
-    primeiroPlano: 'acao-destaque',
+    nome: 'anel de foco sobre superfície do cabeçalho (outline = foco-inverso — Onda 2)',
+    primeiroPlano: 'foco-inverso',
     fundo: 'superficie-cabecalho',
     tipo: 'ui',
   },
@@ -499,8 +489,7 @@ export const PARES_DE_USO: readonly ParDeUso[] = [
   // NÃO entram (24-208), por serem o MESMO par de outra linha:
   // - `feedback-sucesso-texto` × `superficie-cartao` na frase "Pagamento
   //   confirmado" ao lado do selo — é "sucesso como texto sobre cartão".
-  // - `texto-sobre-destaque` × `acao-destaque` no check do selo — é "texto
-  //   sobre destaque (default)".
+  // - `texto-sobre-destaque` × `acao-destaque-forte` no check do selo.
   // - `feedback-*-texto` × `feedback-*-fundo` nas mensagens de estado do painel
   //   e no chip "Código copiado." — são os três "sobre fundo tintado".
   // - `texto-primario` × `superficie-elevada` no BR Code (`font-codigo`) — é
@@ -526,8 +515,8 @@ export const PARES_DE_USO: readonly ParDeUso[] = [
   // `foco` no foco) e `contorno-dourado` (borda do numeral e faixa do Resumo,
   // sem texto sobre ele).
   // NÃO entram, por serem o MESMO par de outra linha:
-  // - `texto-sobre-destaque` × `acao-destaque` no botão primário do checkout e
-  //   no marcador da etapa corrente — é "texto sobre destaque (default)".
+  // - `texto-sobre-destaque` × `acao-destaque-forte` no botão primário do checkout e
+  //   no marcador da etapa corrente.
   // - `texto-primario` × `superficie-apoio` nas linhas do endereço guardado —
   //   é a linha do botão do cupom (24-148).
   // - `texto-secundario` × `superficie-cartao` na descrição de cada etapa e no

@@ -89,11 +89,11 @@ Severidade: **A** alto · **M** médio · **B** baixo. `L` = linha do protótipo
 | Mini-carrinho | existe em home e categoria; não existe em produto e carrinho. |
 | Link de pular | "Pular para o conteúdo" (home, categoria) × "Ir para o conteúdo" (checkout) × ausente (produto). |
 
-## Conflitos de valores (protótipo × token) — decisão do dono
+## Conflitos de valores (protótipo × token) — decididos
 
-Os componentes usam os tokens atuais até o dono decidir.
+**Decisão do dono (2026-11-03): todas as recomendações abaixo aprovadas.** CTA dourado único = `acao-destaque-forte` (#c08a2d); `acao-destaque`/hover removidos (o anel de foco no escuro virou o slot `foco-inverso`). Tokens novos: `container-loja` (1240), `altura-cabecalho-funil` (64), `radius-cartao` (16, substitui `radius-cartao-funil`); `radius-controle-funil` (12) removido.
 
-| # | Protótipo | Token atual | Recomendação |
+| # | Protótipo | Token atual | Decisão |
 |---|---|---|---|
 | 1 | Foco `gold-400` em fundo claro | `foco` #8a6318 | Manter o token (WCAG vale mais que o protótipo). |
 | 2 | Borda de campo `--line` 12% | `borda-enfase` #7a5636 | Manter o token (WCAG). |

@@ -10,23 +10,23 @@ import { lerTokensCorDoRepo } from './tokens.ts';
  * 0 falhas, e os mínimos batem com o re-gate registrado nos pareceres do
  * Lote 0.4 (Ondas 1–2).
  */
-describe('gate de contraste 57/57 sobre os tokens materializados', () => {
+describe('gate de contraste 55/55 sobre os tokens materializados', () => {
   const resultados = avaliarPares(lerTokensCorDoRepo());
 
-  test('são exatamente 57 pares (45 texto + 12 ui) — 22 de 19.10 + 3 do Lote 0 #21 + 4 do ADR-0017 + 6 da Onda 2 + 2 do H3 #22 (os 2 textos do pill em hover) + 6 do papel `superficie-cartao` (24-133) + 2 da barra do frete grátis (24-138) + 5 da paridade do resumo/frete (24-148) + 2 do checkout em cartão (24-155) + 1 do "Grátis" sobre cartão selecionado/hover (B3/24-160) + 1 do texto secundário sobre apoio na revisão + 1 do anel de foco sobre apoio (24-208) + 2 da miniatura e do selo de quantidade do Resumo (24-212)', () => {
+  test('são exatamente 55 pares (43 texto + 12 ui) — o CTA dourado único (acao-destaque-forte, decisão do dono 2026-11-03) tirou os 2 pares do CTA claro', () => {
     // Assert
-    expect(PARES_DE_USO.length).toBe(57);
-    expect(PARES_DE_USO.filter((p) => p.tipo === 'texto').length).toBe(45);
+    expect(PARES_DE_USO.length).toBe(55);
+    expect(PARES_DE_USO.filter((p) => p.tipo === 'texto').length).toBe(43);
     expect(PARES_DE_USO.filter((p) => p.tipo === 'ui').length).toBe(12);
   });
 
-  test('57/57 aprovados — nenhum par abaixo do limiar (1.4.3/1.4.11)', () => {
+  test('55/55 aprovados — nenhum par abaixo do limiar (1.4.3/1.4.11)', () => {
     // Act
     const reprovados = resultados.filter((r) => !r.aprovado);
 
     // Assert
     expect(reprovados).toEqual([]);
-    expect(resultados.length).toBe(57);
+    expect(resultados.length).toBe(55);
   });
 
   test('menores razões reproduzem o re-gate ADR-0017 (paleta marrom/dourado)', () => {

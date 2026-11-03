@@ -8,12 +8,7 @@ import { QuantitySelector } from '@/components/store/QuantitySelector'
 export function QuantityDemo() {
   const [value, setValue] = useState(1)
   return (
-    <div className="flex flex-col gap-2">
-      <span id="qtd-demo" className="text-sm font-semiforte text-texto-primario">
-        Quantidade (estoque: 5)
-      </span>
-      <QuantitySelector value={value} max={5} onChange={setValue} label="Quantidade" />
-    </div>
+    <QuantitySelector value={value} max={5} onChange={setValue} label="Quantidade (estoque: 5)" showLabel />
   )
 }
 

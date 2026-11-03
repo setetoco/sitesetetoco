@@ -31,6 +31,11 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 2. Token tem nome pelo papel (`acao-primaria`), nunca pela cor (`marrom-500`).
 3. Exceção: onde o CSS não chega (`themeColor`, imagem OG), a cor vai literal com o nome do token em comentário.
 4. Tema único (sem dark mode no MVP).
+5. CTA dourado único: `acao-destaque-forte`. Botão sempre retangular (`radius-controle`, 10 px); cartão com `radius-cartao` (16 px).
+6. Texto corrido 16 px. Fora do funil, só a escala padrão de tamanho (xs…3xl); os tamanhos `*-funil` são só do checkout.
+7. Largura máxima da loja `container-loja` (1240 px); funil `container-funil` (1080 px). Breakpoints padrão do Tailwind (sem 900 px).
+8. Cor de erro nunca como fundo de promoção ou desconto.
+9. Decisões completas e auditoria dos protótipos: `docs/design-audit.md`.
 
 ## Layout
 

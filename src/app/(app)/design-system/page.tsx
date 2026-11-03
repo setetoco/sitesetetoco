@@ -17,10 +17,10 @@ import { razaoContraste } from '../../../../scripts/contraste/wcag.ts'
 import { ChipDemo, QuantityDemo } from './Demos'
 import { isDesignSystemEnabled } from './enabled'
 
-export const metadata: Metadata = {
-  title: 'Design system',
-  robots: { index: false, follow: false },
-}
+// Em produção a rota é 404 e não expõe nem o título.
+export const metadata: Metadata = isDesignSystemEnabled()
+  ? { title: 'Design system', robots: { index: false, follow: false } }
+  : { robots: { index: false, follow: false } }
 
 const COLOR_GROUPS: { title: string; prefixes: string[] }[] = [
   { title: 'Superfícies', prefixes: ['superficie-'] },
@@ -41,7 +41,7 @@ const TYPE_SCALE = [
   ['text-3xl', 'Título de página'],
 ] as const
 
-const RADII = ['rounded-sutil', 'rounded-padrao', 'rounded-controle', 'rounded-destacado', 'rounded-pill']
+const RADII = ['rounded-sutil', 'rounded-padrao', 'rounded-controle', 'rounded-cartao', 'rounded-destacado', 'rounded-pill']
 const SHADOWS = ['shadow-plano', 'shadow-elevado', 'shadow-sobreposto']
 
 function ratio(tokens: ReadonlyMap<string, string>, a: string, b: string): string {
@@ -79,12 +79,10 @@ function Swatch({ name, value }: { name: string; value: string }) {
 }
 
 function CtaOption({
-  variant,
   fill,
   hover,
   tokens,
 }: {
-  variant: 'highlight' | 'highlight-strong'
   fill: string
   hover: string
   tokens: ReadonlyMap<string, string>
@@ -98,10 +96,10 @@ function CtaOption({
         </span>
       </figcaption>
       <div className="flex flex-col gap-3">
-        <Button variant={variant} size="lg" className="w-full">
+        <Button variant="highlight" size="lg" className="w-full">
           Adicionar ao carrinho
         </Button>
-        <Button variant={variant} className="w-full">
+        <Button variant="highlight" className="w-full">
           Continuar para o pagamento
         </Button>
       </div>
@@ -130,7 +128,7 @@ export default function DesignSystemPage() {
   const entries = [...tokens.entries()]
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-12 px-4 py-10 md:px-8">
+    <div className="mx-auto flex w-full max-w-loja flex-col gap-12 px-4 py-10 md:px-8">
       <header className="flex flex-col gap-3">
         <h1 className="font-display text-3xl font-semiforte leading-titulo text-texto-primario">
           Design system
@@ -142,18 +140,13 @@ export default function DesignSystemPage() {
         </p>
       </header>
 
-      <Section id="cta" title="Escolha do botão dourado">
+      <Section id="cta" title="Botão dourado">
         <p className="max-w-prose text-base text-texto-secundario">
-          Os protótipos usam dois tons para a mesma ação. Escolha um; o outro token será removido.
+          Ação de destaque da loja (escolha do dono). O texto é identificado pela palavra, não pela
+          borda do botão.
         </p>
         <div className="grid gap-6 md:grid-cols-2">
-          <CtaOption variant="highlight" fill="acao-destaque" hover="acao-destaque-hover" tokens={tokens} />
-          <CtaOption
-            variant="highlight-strong"
-            fill="acao-destaque-forte"
-            hover="acao-destaque-forte-hover"
-            tokens={tokens}
-          />
+          <CtaOption fill="acao-destaque-forte" hover="acao-destaque-forte-hover" tokens={tokens} />
         </div>
       </Section>
 

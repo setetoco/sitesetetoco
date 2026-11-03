@@ -15,6 +15,7 @@ const twMerge = extendTailwindMerge({
       spacing: [...TOKEN_SCALES.spacing],
       tracking: [...TOKEN_SCALES.tracking],
       ease: [...TOKEN_SCALES.ease],
+      container: [...TOKEN_SCALES.container],
     },
   },
 })

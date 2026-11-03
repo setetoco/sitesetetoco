@@ -58,18 +58,10 @@
      escuro; em fundo claro vale `destaque-texto`/gold-600, nunca estes). */
   --color-destaque-marca: #d9a644;
   --color-destaque-texto-inverso: #e9c87c;
-  /* ação de DESTAQUE (CTA dourado — papel novo do ADR-0017). gold-400/300
-     NUNCA viram texto pequeno em fundo claro (reprovam AA): em superfície
-     clara o dourado como TEXTO usa o slot `destaque-texto` (gold-600). */
-  --color-acao-destaque: #d9a644;
-  --color-acao-destaque-hover: #e9c87c;
-  /* Degrau FORTE da mesma ação de destaque (24-148): o protótipo do carrinho
-     assenta o CTA sólido um passo mais fundo no dourado e usa o degrau claro
-     como HOVER — o inverso do par acima, que nasceu na home. Slot próprio em
-     vez de retunar `acao-destaque`: aquele slot pinta CTA em toda a loja, e
-     trocar o valor dele mudaria páginas que esta lane não auditou. A
-     divergência entre os dois degraus está registrada como ⏸ do dono no
-     Report da 24-148 — quando ele decidir, um dos dois slots morre. */
+  /* CTA dourado ÚNICO da loja (decisão do dono, 2026-11-03): gold-500, com
+     hover em gold-400. O degrau claro (#d9a644 como CTA) foi removido.
+     gold-400/300 NUNCA viram texto pequeno em fundo claro (reprovam AA): em
+     superfície clara o dourado como TEXTO usa `destaque-texto` (gold-600). */
   --color-acao-destaque-forte: #c08a2d;
   --color-acao-destaque-forte-hover: #d9a644;
   --color-texto-sobre-destaque: #2a1d14;
@@ -101,6 +93,9 @@
   /* foco — slot próprio (2.4.7): anel nunca improvisa cor. gold-400 do
      protótipo reprova 3:1 sobre as claras (2.07:1) → calibrado gold-600. */
   --color-foco: #8a6318;
+  /* foco sobre superfícies ESCURAS (gold-400): `foco` dá 3,02:1 sobre a
+     inversa, no limite. Usado só via `.superficie-escura`. */
+  --color-foco-inverso: #d9a644;
   /* ===== FUNIL — paridade pixel com o protótipo da entrega (24-212) =====
      `docs/research/2026-08-26-checkout-entrega-prototype/`, medido por
      getComputedStyle: o dono viu em produção que "tamanho, cor e contorno dos
@@ -182,6 +177,8 @@
   --spacing-altura-cabecalho-condensado: 3.625rem; /* 58px (desktop) */
   --spacing-altura-cabecalho-movel: 3.75rem; /* 60px */
   --spacing-altura-cabecalho-condensado-movel: 3.375rem; /* 54px */
+  /* header mínimo do checkout (decisão do dono, 2026-11-03) */
+  --spacing-altura-cabecalho-funil: 4rem; /* 64px */
   /* nav de categorias (Onda 3 — protótipo: 46px → 40px no condensado) */
   --spacing-altura-nav: 2.875rem; /* 46px */
   --spacing-altura-nav-condensada: 2.5rem; /* 40px */
@@ -191,22 +188,15 @@
   --radius-sutil: 0.125rem;
   --radius-padrao: 0.375rem;
   --radius-pill: 9999px;
-  /* bloco destacado da home (Onda 4 — protótipo ADR-0017: hero 18px; os
-     cards de destaque adotam o mesmo raio — 1 slot, desvio dos 14px do
-     protótipo declarado) */
-  /* CONTROLE (24-148): o raio único que o protótipo do carrinho dá a TODO
-     controle do resumo e do frete (campo, botão, chip, cartão de opção,
-     esqueleto, CTA) — `--radius: 10px`. `padrao` (6px) é o raio miúdo dos
-     controles do resto da loja; este é o do protótipo aprovado para estes
-     blocos, e são coisas diferentes, não um ajuste de gosto. */
+  /* CONTROLE: raio de todo controle da loja (campo, botão, CTA, chip
+     retangular, opção) — 10px. `destacado` (18) é só o bloco do hero. */
   --radius-controle: 0.625rem;
   --radius-destacado: 1.125rem;
-  /* FUNIL (24-212) — os quatro raios do protótipo da entrega, pelo papel:
-     cartão 16 · controle do funil 12 (CTA, opção de frete, CEP-hero, chip do
-     CEP) · miniatura 11 (thumb do Resumo, quadro do ícone da opção) ·
-     numeral 9 (o 01/02/03). `controle` (10) segue nos campos comuns. */
-  --radius-cartao-funil: 1rem;
-  --radius-controle-funil: 0.75rem;
+  /* Decisão do dono (2026-11-03): UM raio de cartão (16) para a loja toda e
+     UM raio de controle (`controle`, 10) — inclusive CTA e opções do funil.
+     `padrao` (6) fica para miúdos; `destacado` (18) só no bloco do hero.
+     Miniatura 11 (thumb do Resumo) · marcador 9 (numeral 01/02/03). */
+  --radius-cartao: 1rem;
   --radius-miniatura: 0.6875rem;
   --radius-marcador: 0.5625rem;
 
@@ -236,6 +226,9 @@
      protótipo), com 20px de respiro — mais estreito que a loja (`max-w-6xl`)
      de propósito: é uma tela de tarefa, não de vitrine. */
   --container-funil: 67.5rem;
+  /* Largura máxima das páginas da loja: 1240px, a de todos os protótipos
+     (decisão do dono, 2026-11-03). O funil segue em 1080. */
+  --container-loja: 77.5rem;
   /* `.ck-grid`: tarefa fluida + conta FIXA em 340px (o Resumo não cresce com
      a viewport — a lista de itens é curta e o Total precisa de largura
      previsível). Substitui a 3/5·2/5 (646|418) no funil. */
@@ -372,12 +365,12 @@ html {
 
   /* Foco sobre superfícies ESCURAS (Lote 0 da #21; recalibrado ADR-0017):
      `foco` #8a6318 sobre `superficie-inversa` #2a1d14 = 3.02:1 — no limite
-     de 1.4.11 → em contexto escuro o anel usa `acao-destaque` (gold-400,
-     7.39:1 — par validado no gate; é o anel do protótipo do dono). SEM token
-     novo: a classe marca o CONTEXTO; a cor segue vindo de token. */
+     de 1.4.11 → em contexto escuro o anel usa `foco-inverso` (gold-400,
+     7.39:1 — par validado no gate; é o anel do protótipo do dono). A classe
+     marca o CONTEXTO; a cor vem do token. */
   .superficie-escura :focus-visible,
   .superficie-escura:focus-visible {
-    outline-color: var(--color-acao-destaque);
+    outline-color: var(--color-foco-inverso);
   }
 
   /* Ilha CLARA dentro do chrome escuro (pill de busca — Onda 2): restaura o

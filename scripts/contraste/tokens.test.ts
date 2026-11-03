@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { existsSync } from 'node:fs';
-import { CAMINHO_TOKENS, lerTokensCor } from './tokens.ts';
+import { CAMINHO_TOKENS, lerTokensCor, lerTokensCorDoRepo } from './tokens.ts';
 
 describe('lerTokensCor — endurecimento do parser (revisão Lote C)', () => {
   test('lê declarações válidas e normaliza para minúsculas', () => {
@@ -98,6 +98,14 @@ describe('lerTokensCor — endurecimento do parser (revisão Lote C)', () => {
 });
 
 describe('fonte dos tokens', () => {
+  test('CTA dourado único: só acao-destaque-forte (#c08a2d); anel escuro tem slot próprio', () => {
+    const tokens = lerTokensCorDoRepo();
+    expect(tokens.get('acao-destaque-forte')).toBe('#c08a2d');
+    expect(tokens.has('acao-destaque')).toBe(false);
+    expect(tokens.has('acao-destaque-hover')).toBe(false);
+    expect(tokens.get('foco-inverso')).toBe('#d9a644');
+  });
+
   test('CAMINHO_TOKENS aponta para o CSS do app (não a referência antiga)', () => {
     expect(CAMINHO_TOKENS).toBe('src/app/(app)/tokens.css');
     expect(existsSync(CAMINHO_TOKENS)).toBe(true);

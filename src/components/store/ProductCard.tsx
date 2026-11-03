@@ -21,7 +21,7 @@ export function ProductCard({ name, href, cents, image, badge, className }: Prop
   return (
     <article
       className={cn(
-        'group relative flex h-full flex-col overflow-hidden rounded-controle bg-superficie-cartao shadow-elevado',
+        'group relative flex h-full flex-col overflow-hidden rounded-cartao bg-superficie-cartao shadow-elevado',
         className,
       )}
     >

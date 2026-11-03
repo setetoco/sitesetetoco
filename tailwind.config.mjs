@@ -102,9 +102,11 @@ export default {
           },
         },
       },
+      // Template: font-sans = Inter (next/font, src/app/(app)/fonts.ts);
+      // font-mono = pilha do sistema (mesma do token font-codigo).
       fontFamily: {
-        mono: ['var(--font-geist-mono)'],
-        sans: ['var(--font-geist-sans)'],
+        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'Liberation Mono', 'monospace'],
+        sans: ['var(--fonte-inter)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
       keyframes: {
         fadeIn: {

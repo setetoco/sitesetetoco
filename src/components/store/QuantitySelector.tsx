@@ -1,7 +1,7 @@
 'use client'
 
 import { Minus, Plus } from 'lucide-react'
-import React, { useState } from 'react'
+import React, { useId, useState } from 'react'
 
 import { cn } from '@/utilities/cn'
 
@@ -11,8 +11,10 @@ type Props = {
   /** Estoque disponível. */
   max: number
   onChange: (value: number) => void
-  /** Nome acessível do campo (ex.: "Quantidade"). */
+  /** Nome do campo (ex.: "Quantidade"). */
   label: string
+  /** Mostra o rótulo acima (`<label>`); sem ele, o nome vai em aria-label. */
+  showLabel?: boolean
   className?: string
 }
 
@@ -22,9 +24,18 @@ const stepButton =
 /**
  * `− [n] +` com limites (mínimo e estoque). Limite usa aria-disabled: o foco fica no botão.
  * O texto digitado fica num rascunho e só vira quantidade no blur ou no Enter
- * (apagar "1" e digitar "3" dá 3, não 13).
+ * (apagar "1" e digitar "3" dá 3, não 13). Setas ↑/↓ mudam um passo.
  */
-export function QuantitySelector({ value, min = 1, max, onChange, label, className }: Props) {
+export function QuantitySelector({
+  value,
+  min = 1,
+  max,
+  onChange,
+  label,
+  showLabel = false,
+  className,
+}: Props) {
+  const inputId = useId()
   const clamp = (n: number) => Math.min(max, Math.max(min, n))
   const atMin = value <= min
   const atMax = value >= max
@@ -38,11 +49,11 @@ export function QuantitySelector({ value, min = 1, max, onChange, label, classNa
     setDraft(null)
     if (!Number.isNaN(n) && clamp(n) !== value) onChange(clamp(n))
   }
-  return (
+  const control = (
     <div
       className={cn(
         'inline-flex w-fit items-center rounded-controle border border-borda-enfase bg-superficie-cartao',
-        className,
+        !showLabel && className,
       )}
     >
       <button
@@ -55,9 +66,10 @@ export function QuantitySelector({ value, min = 1, max, onChange, label, classNa
         <Minus aria-hidden className="size-4" />
       </button>
       <input
+        id={inputId}
         type="number"
         inputMode="numeric"
-        aria-label={label}
+        aria-label={showLabel ? undefined : label}
         min={min}
         max={max}
         value={draft ?? value}
@@ -67,6 +79,12 @@ export function QuantitySelector({ value, min = 1, max, onChange, label, classNa
           if (event.key === 'Enter') {
             event.preventDefault()
             commit()
+          } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+            // Passo controlado aqui (não pelo navegador): respeita estoque e avisa já.
+            event.preventDefault()
+            setDraft(null)
+            if (event.key === 'ArrowUp') step(1, atMax)()
+            else step(-1, atMin)()
           }
         }}
         className="sem-spinner-numerico tnum w-12 bg-transparent text-center text-base font-semiforte text-texto-primario"
@@ -80,6 +98,15 @@ export function QuantitySelector({ value, min = 1, max, onChange, label, classNa
       >
         <Plus aria-hidden className="size-4" />
       </button>
+    </div>
+  )
+  if (!showLabel) return control
+  return (
+    <div className={cn('flex flex-col gap-1.5', className)}>
+      <label htmlFor={inputId} className="text-sm font-semiforte text-texto-primario">
+        {label}
+      </label>
+      {control}
     </div>
   )
 }

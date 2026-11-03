@@ -26,6 +26,8 @@ describe('cn conhece os tokens do projeto', () => {
     expect(cn('shadow-elevado shadow-sobreposto')).toBe('shadow-sobreposto')
     expect(cn('min-h-toque-minimo min-h-11')).toBe('min-h-11')
     expect(cn('text-sm text-corpo-funil')).toBe('text-corpo-funil')
+    expect(cn('rounded-controle rounded-cartao')).toBe('rounded-cartao')
+    expect(cn('max-w-funil max-w-loja')).toBe('max-w-loja')
   })
 })
 

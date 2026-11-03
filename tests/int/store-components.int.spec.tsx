@@ -53,15 +53,11 @@ describe('Button', () => {
     expect(onClick).not.toHaveBeenCalled()
   })
 
-  test('variantes de destaque existem lado a lado (escolha do dono)', () => {
-    render(
-      <>
-        <Button variant="highlight">A</Button>
-        <Button variant="highlight-strong">B</Button>
-      </>,
-    )
-    expect(screen.getByRole('button', { name: 'A' }).className).toContain('bg-acao-destaque')
-    expect(screen.getByRole('button', { name: 'B' }).className).toContain('bg-acao-destaque-forte')
+  test('destaque usa o CTA dourado escolhido pelo dono (acao-destaque-forte)', () => {
+    render(<Button variant="highlight">Finalizar compra</Button>)
+    const classes = screen.getByRole('button', { name: 'Finalizar compra' }).className.split(' ')
+    expect(classes).toContain('bg-acao-destaque-forte')
+    expect(classes).not.toContain('bg-acao-destaque')
   })
 })
 
@@ -73,6 +69,11 @@ describe('Badge', () => {
 })
 
 describe('Field', () => {
+  test('erro não muda a espessura da borda (campo não pula)', () => {
+    render(<Field id="cep9" label="CEP" error="Informe um CEP válido (8 números)." />)
+    expect(screen.getByLabelText('CEP').className.split(' ')).not.toContain('aria-invalid:border-2')
+  })
+
   test('erro liga o campo por aria-describedby e marca aria-invalid', () => {
     render(<Field id="cep" label="CEP" error="Informe um CEP válido (8 números)." />)
     const input = screen.getByLabelText('CEP')
@@ -80,6 +81,22 @@ describe('Field', () => {
     const describedBy = input.getAttribute('aria-describedby') ?? ''
     const error = screen.getByText('Informe um CEP válido (8 números).')
     expect(describedBy.split(' ')).toContain(error.closest('[id]')?.id)
+  })
+
+  test('aria-describedby de quem usa soma com o erro, não o substitui', () => {
+    render(
+      <>
+        <p id="cep-ajuda">Não sabe o CEP? Consulte nos Correios.</p>
+        <Field id="cep2" label="CEP" aria-describedby="cep-ajuda" error="Informe um CEP válido (8 números)." />
+      </>,
+    )
+    const ids = (screen.getByLabelText('CEP').getAttribute('aria-describedby') ?? '').split(' ')
+    expect(ids).toEqual(expect.arrayContaining(['cep-ajuda', 'cep2-error']))
+  })
+
+  test('aria-invalid de quem usa não apaga o estado de erro', () => {
+    render(<Field id="cep3" label="CEP" aria-invalid={false} error="Informe um CEP válido (8 números)." />)
+    expect(screen.getByLabelText('CEP').getAttribute('aria-invalid')).toBe('true')
   })
 
   test('sem erro não marca aria-invalid; dica fica ligada ao campo', () => {
@@ -139,6 +156,26 @@ describe('QuantitySelector', () => {
     expect(input.value).toBe('3')
   })
 
+  test('rótulo visível: <label> ligado ao campo, sem aria-label duplicado', () => {
+    const { container } = render(
+      <QuantitySelector value={1} max={5} onChange={vi.fn()} label="Quantidade" showLabel />,
+    )
+    const input = screen.getByLabelText('Quantidade')
+    expect(container.querySelector('label')?.textContent).toBe('Quantidade')
+    expect(input.hasAttribute('aria-label')).toBe(false)
+  })
+
+  test('setas ↑/↓ mudam a quantidade e respeitam os limites', () => {
+    const onChange = vi.fn()
+    render(<QuantitySelector value={1} max={5} onChange={onChange} label="Quantidade" />)
+    const input = screen.getByRole('spinbutton', { name: 'Quantidade' })
+    fireEvent.keyDown(input, { key: 'ArrowUp' })
+    expect(onChange).toHaveBeenCalledWith(2)
+    onChange.mockClear()
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   test('campo vazio ao sair volta ao valor atual', () => {
     const onChange = vi.fn()
     render(<QuantitySelector value={2} max={5} onChange={onChange} label="Quantidade" />)
@@ -151,6 +188,20 @@ describe('QuantitySelector', () => {
 })
 
 describe('Chip', () => {
+  test('selecionar não muda a espessura da borda (texto não pula); ênfase por anel interno', () => {
+    render(
+      <>
+        <Chip selected>Velas</Chip>
+        <Chip>Guias</Chip>
+      </>,
+    )
+    const on = screen.getByRole('button', { name: /Velas/ }).className.split(' ')
+    const off = screen.getByRole('button', { name: /Guias/ }).className.split(' ')
+    expect(on).not.toContain('border-2')
+    expect(off).not.toContain('border-2')
+    expect(on).toEqual(expect.arrayContaining(['ring-1', 'ring-inset']))
+  })
+
   test('selecionado expõe aria-pressed', () => {
     render(<Chip selected>Velas</Chip>)
     expect(screen.getByRole('button', { name: /Velas/ }).getAttribute('aria-pressed')).toBe('true')

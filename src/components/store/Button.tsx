@@ -14,9 +14,8 @@ export const buttonVariants = cva(
       variant: {
         primary:
           'bg-acao-primaria text-texto-sobre-acao hover:bg-acao-primaria-hover active:bg-acao-primaria-ativa',
+        // CTA dourado único (decisão do dono): token acao-destaque-forte.
         highlight:
-          'bg-acao-destaque text-texto-sobre-destaque hover:bg-acao-destaque-hover active:bg-acao-destaque-hover',
-        'highlight-strong':
           'bg-acao-destaque-forte text-texto-sobre-destaque hover:bg-acao-destaque-forte-hover active:bg-acao-destaque-forte-hover',
         secondary:
           'border border-borda-enfase bg-superficie-cartao text-texto-primario hover:bg-superficie-elevada',
