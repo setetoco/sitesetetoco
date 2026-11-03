@@ -9,6 +9,7 @@
 /coverage
 .playwright
 playwright-report/
+test-results/
 playwright-report/index.html
 
 # next.js
