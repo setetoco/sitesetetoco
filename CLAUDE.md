@@ -6,6 +6,7 @@ Brazilian e-commerce store. Only Brazil, prices in BRL, physical inventory.
 
 - Scope: read `docs/escopo.md`. Build only items from "1ª venda". Never build items from "Depois da 1ª venda".
 - Stack: read `docs/stack.md`. Do not add or replace tools without asking.
+- Roadmap: read `docs/roadmap.md`. Work only on the current stage (first one not marked ✅).
 
 ## Project rules
 
@@ -22,6 +23,7 @@ Brazilian e-commerce store. Only Brazil, prices in BRL, physical inventory.
 - `pnpm test:e2e` — end-to-end tests (Playwright)
 - `pnpm generate:types` — run after changing collections or globals
 - `pnpm generate:importmap` — run after adding custom admin components
+- Tests use the test database from `.env.test` (Neon branch), never the dev database.
 
 ## Done means
 
