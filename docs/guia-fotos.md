@@ -11,6 +11,7 @@ A foto mostra o que o produto **é**: forma, cor, tamanho e acabamento. O client
 - Fundo liso e claro: papel cartão branco ou creme, sem dobra no meio. Faça uma "curva" com o papel (apoiado na parede e descendo até a mesa) para não aparecer a linha do canto.
 - Nada atrás do produto: sem objetos, panos estampados, velas acesas de enfeite ou imagens de santos de fundo.
 - Mesmo fundo em todas as fotos: a vitrine fica organizada.
+- **Por que liso:** a loja mostra a foto quadrada. Se a sua foto não for quadrada, o site completa os lados com a cor da borda da própria foto. Com fundo liso, a emenda não aparece; com fundo estampado ou com sombra na borda, aparece uma faixa de cor diferente.
 
 ## Luz
 

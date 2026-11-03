@@ -24,6 +24,7 @@ Brazilian e-commerce store. Only Brazil, prices in BRL, physical inventory.
 - `pnpm test:e2e` — end-to-end tests (Playwright)
 - `pnpm contrast` — contrast gate (WCAG pairs from `tokens.css` + focus ring); run after changing any color token
 - `pnpm brand` — regenerate logo and favicon from `src/lib/brand.ts` and the tokens
+- `pnpm check:launch` — fails while any leftover from the Payload example exists (Stripe, Payload brand, US data, English text); run before launch, never part of `test:int`
 - `pnpm generate:types` — run after changing collections or globals
 - `pnpm generate:importmap` — run after adding custom admin components
 - Tests use the test database from `.env.test` (Neon branch), never the dev database.

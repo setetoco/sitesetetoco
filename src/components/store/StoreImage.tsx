@@ -88,9 +88,14 @@ export function StoreImage({ usage, image, fallbackLabel, preload = false, class
           alt={image.alt}
           src={image.publicId}
           config={cloudinaryConfig()}
+          // cover: corta na proporção, no ponto de interesse. contain (produto): nunca
+          // corta; completa até a proporção com a cor da borda da foto (b_auto), então
+          // foto não quadrada fica sem faixa (com fundo liso: docs/guia-fotos.md).
+          // O next-cloudinary não põe `ar_` no modo pad e separa o `b_`, o que o
+          // Cloudinary recusa (400): vai como transformação própria, antes da largura.
           {...(spec.fit === 'cover'
             ? { crop: 'fill', aspectRatio: spec.ratio, gravity: 'auto' }
-            : {})}
+            : { rawTransformations: [`b_auto,c_pad,ar_${spec.ratio}`] })}
         />
       )}
     </div>

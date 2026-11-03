@@ -32,13 +32,23 @@ Etapas com pagamento, dinheiro ou segurança: rodar /code-review antes do commit
 17. Segurança (escopo 30) — rechecar happy-dom (alertas altos) quando o Payload atualizar o richtext-lexical
 18. SEO técnico (escopo 34)
 19. Sentry + PostHog (escopo 32, 37)
-20. Testes E2E + CI + performance (escopo 31) — investigar teste do carrinho instável só na suíte completa
+20. Testes E2E + CI + performance (escopo 31) — investigar teste do carrinho instável só na suíte completa; `test:int` instável (03/11/2026): 2 vezes suítes inteiras falharam no `beforeAll` com testes pulados — `tests/int/product-data.int.spec.ts` (6 pulados; `getPayload` + seed, que sobe imagens ao Cloudinary) e, na 2ª, também `tests/int/api.int.spec.ts` (1 pulado; `getPayload` com o tempo limite padrão de 10 s). A mensagem de erro não foi guardada. Não reproduziu em 8 tentativas: 5× build + `test:int` seguidos, 1× após 7 min com o banco de teste parado (descarta o Neon "dormindo"), 1× após e2e + build (a sequência da 2ª falha), 1× isolada. Suspeita restante: falha passageira de rede (Neon ou Cloudinary). Próximo passo: na CI, guardar o log completo do Vitest (artefato) para ter a mensagem quando acontecer de novo
 
 ## Fase F — Lançamento
 21. Políticas, LGPD, trocas (escopo 11, 15)
 22. Produtos reais: fotos, textos, preços — dono da loja (escopo 9, 23)
 23. Domínio, hospedagem, nota fiscal — dono da loja (escopo 11, 17)
-24. Checklist + compra real (escopo 39)
+24. Checklist + compra real (escopo 39) — `pnpm check:launch` sai 0 (sem sobra do exemplo; ver abaixo)
 25. Lançamento (escopo 40)
 
 Em paralelo (dono da loja): nome e marca (6), embalagem e envio (13).
+
+### Sobras do exemplo do Payload (remover antes do lançamento)
+
+`pnpm check:launch` (`scripts/launch/`) reprova enquanto houver alguma. Fica fora do `test:int` de propósito (hoje reprova: 191 sobras em 03/11/2026). Ele varre `src/`, `tests/`, `public/`, os arquivos de configuração da raiz e o `.env`; o que existe só no banco (menus e páginas cadastrados no painel) é conferido à mão no item 24.
+
+- **Stripe** (sai com o Mercado Pago, etapa 5): `@stripe/react-stripe-js`, `@stripe/stripe-js` e `stripe` no `package.json`, script `stripe-webhooks`, `stripeAdapter` em `src/plugins/index.ts`, `src/providers/index.tsx`, `src/components/checkout/*`, `src/components/forms/CheckoutForm`, aviso de chaves em `src/app/(app)/checkout/page.tsx` e no `BeforeDashboard`, transações `stripe` no seed, testes de checkout em `tests/e2e/frontend.e2e.spec.ts`, `knip.json` (ignora `stripe`), variáveis `STRIPE_*` no `.env` e no `.env.example`.
+- **Marca do Payload:** rodapé ("Crafted by Payload" + link), logo do Payload (`src/components/icons/logo.tsx`, usado no cabeçalho e no rodapé), imagem OG em `src/utilities/mergeOpenGraph.ts` e textos em `generateMeta.ts`, links para payloadcms.com e para o GitHub do exemplo (seed, `BeforeDashboard`, checkout), remetente `demo@payloadcms.com` do formulário de contato, `description` do `package.json` ("Ecommerce template for Payload"), `README.md` do exemplo, `COMPANY_NAME` ("Payload Inc."), `SITE_NAME`, `TWITTER_CREATOR` e `TWITTER_SITE` do exemplo no `.env`.
+- **Estados Unidos:** "Designed in Michigan" no rodapé, lista de estados americanos em `src/blocks/Form/State/options.ts`, USD no README.
+- **Navegação do exemplo** (seed e páginas): itens "Home", "Shop", "Account" no cabeçalho; "Admin", "Find my order", "Source Code" e "Payload" no rodapé; página "Find my order".
+- **Textos em inglês** (31 arquivos): conta, pedidos, login, criar conta, esqueci a senha, carrinho (`CartModal`, `AddToCart`), menu do celular, busca, ordenação ("Sort by"), produto (estoque, variações, relacionados), checkout, endereços, erros (`not-found`, `error`), formulários (`blocks/Form`), boas-vindas do painel (`BeforeLogin`, `BeforeDashboard`), "All rights reserved." no rodapé. As páginas da loja são refeitas nas etapas 6 a 13; o que sobrar depois disso, traduzir.

@@ -105,6 +105,27 @@ describe('StoreImage: Cloudinary', () => {
     )
     expect(screen.getByRole('img').getAttribute('src')).not.toContain('c_fill')
   })
+
+  test.each(['productCard', 'productMain'] as const)(
+    '%s: foto não quadrada vira 1:1 completada com a cor da borda (c_pad + b_auto)',
+    (usage) => {
+      render(
+        <StoreImage
+          usage={usage}
+          image={{ publicId: 'loja/vela', alt: 'Vela' }}
+          fallbackLabel="Vela"
+        />,
+      )
+      for (const url of [
+        screen.getByRole('img').getAttribute('src')!,
+        ...screen.getByRole('img').getAttribute('srcset')!.split(', '),
+      ]) {
+        expect(url).toContain('c_pad')
+        expect(url).toContain('ar_1:1')
+        expect(url).toContain('b_auto')
+      }
+    },
+  )
 })
 
 describe('StoreImage: sem foto ou com falha', () => {

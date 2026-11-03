@@ -6,7 +6,11 @@ import { Section } from './Section'
 const EXAMPLE = { src: '/design-system/foto-exemplo.webp', alt: 'Três velas brancas acesas' }
 
 const SHOWN: { usage: ImageUsage; title: string; note: string }[] = [
-  { usage: 'productCard', title: 'Produto · 1:1', note: 'Foto inteira, nunca cortada.' },
+  {
+    usage: 'productCard',
+    title: 'Produto · 1:1',
+    note: 'Foto inteira, nunca cortada. Na loja, o Cloudinary completa a foto com a cor da borda dela.',
+  },
   { usage: 'category', title: 'Categoria · 4:3', note: 'Preenche; corte no ponto de interesse.' },
   { usage: 'blog', title: 'Blog · 16:9', note: 'Preenche; corte no ponto de interesse.' },
 ]
