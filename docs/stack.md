@@ -25,6 +25,20 @@ Decisões de tecnologia. Não trocar nem adicionar ferramentas sem perguntar ant
 | 32 Erros | Sentry |
 | 37 Analytics | PostHog |
 
+## Ferramentas do Claude Code (instalar na etapa indicada)
+
+| Ferramenta | Para quê | Quando instalar |
+|---|---|---|
+| typescript-lsp (oficial) | Erros de tipo após cada edição | Já instalado (projeto) |
+| Skill do Payload (oficial) | Boas práticas do Payload | Já instalado (projeto) |
+| frontend-design (oficial Anthropic) | Visual coerente, sem "cara de IA" | Etapa de design system |
+| baseline-ui + fixing-accessibility | Acabamento de estados, espaçamentos e acessibilidade | Ao terminar cada página da loja |
+| Web Quality Skills (Addy Osmani) | Core Web Vitals, acessibilidade e SEO para Next.js | Etapas de SEO técnico e testes/performance |
+| Chrome DevTools MCP | Análise de desempenho e rede no navegador | Só na etapa de performance; desligar depois |
+| Motion skill (opcional) | Animações suaves | Só se a biblioteca Motion for adotada |
+
+Antes de instalar qualquer ferramenta de terceiros: conferir origem e conteúdo.
+
 ## Não usar
 
 - Better Auth (o Payload já faz login)
