@@ -1,6 +1,7 @@
 import { CallToAction } from '@/blocks/CallToAction/config'
 import { Content } from '@/blocks/Content/config'
 import { MediaBlock } from '@/blocks/MediaBlock/config'
+import { withPriceValidation } from '@/fields/price'
 import { slugPt } from '@/fields/slug'
 import { generatePreviewPath } from '@/utilities/generatePreviewPath'
 import { CollectionOverride } from '@payloadcms/plugin-ecommerce/types'
@@ -84,6 +85,12 @@ export const ProductsCollection: CollectionOverride = ({ defaultCollection }) =>
               label: 'Galeria',
               labels: { singular: 'Foto', plural: 'Fotos' },
               minRows: 1,
+              // `minRows` não vale para lista vazia: produto publicado precisa de foto (docs/design.md).
+              validate: (value, { data }) =>
+                (data as { _status?: string } | undefined)?._status === 'published' &&
+                !(Array.isArray(value) && value.length > 0)
+                  ? 'Para publicar, o produto precisa de pelo menos uma foto.'
+                  : true,
               fields: [
                 {
                   name: 'image',
@@ -150,10 +157,13 @@ export const ProductsCollection: CollectionOverride = ({ defaultCollection }) =>
         {
           fields: [
             // The plugin's `enableVariants` checkbox has no default; null breaks the admin list cell.
-            ...defaultCollection.fields.map((field) =>
-              'name' in field && field.name === 'enableVariants' && field.type === 'checkbox'
-                ? { ...field, defaultValue: false }
-                : field,
+            // Preço: o plugin não valida; publicado exige preço ativo, inteiro e > 0 (src/fields/price.ts).
+            ...withPriceValidation(
+              defaultCollection.fields.map((field) =>
+                'name' in field && field.name === 'enableVariants' && field.type === 'checkbox'
+                  ? { ...field, defaultValue: false }
+                  : field,
+              ),
             ),
             {
               name: 'relatedProducts',
@@ -178,6 +188,7 @@ export const ProductsCollection: CollectionOverride = ({ defaultCollection }) =>
               hasMany: true,
               relationTo: 'products',
             },
+            // Único entre produtos; a variação tem o seu (índice separado, decisão em docs/stack.md).
             { name: 'sku', type: 'text', label: 'SKU', unique: true, index: true },
             {
               type: 'collapsible',

@@ -98,8 +98,8 @@ Antes de instalar qualquer ferramenta de terceiros: conferir origem e conteúdo.
 
 ## Pendências (conferir ao construir)
 
-1. Maturidade do plugin de e-commerce do Payload e como ligar o Mercado Pago nele
-2. Plugin do Cloudinary (é da comunidade)
+1. Maturidade do plugin de e-commerce do Payload e como ligar o Mercado Pago nele. Conferido na etapa 2 (03/11/2026): o plugin **não** valida preço (aceita vazio, 0 ou decimal) nem a coerência das opções da variação (aceita duas opções do mesmo tipo); o projeto valida nos overrides (`src/fields/price.ts`, `src/fields/variantOptions.ts`). Produto com variações também precisa de preço (base; a variação vale na venda). SKU é único só dentro de cada coleção (produtos e variações têm índices separados; aceito: produto com variações não é vendido direto). Campo de preço do painel só aceita ponto decimal (etapa 14). Mercado Pago: etapa 5.
+2. Plugin do Cloudinary (é da comunidade). Conferido na etapa 3: funciona com `disablePayloadAccessControl`; apagar mídia só pelo `payload.delete` (o hook apaga o arquivo; `payload.db.deleteMany` deixa órfão).
 3. Login com Google (o Payload não traz nativo)
 4. Banner de cookies (LGPD)
 5. WhatsApp/contato para atendimento

@@ -25,6 +25,8 @@ test.describe('Frontend', () => {
   const startedAt = new Date()
 
   test.beforeAll(async ({ browser, request }, testInfo) => {
+    // A 1ª chamada ao Payload neste processo sobe o schema no Neon: pode passar de 30 s.
+    test.setTimeout(90_000)
     const context = await browser.newContext()
     page = await context.newPage()
     await createUserAndLogin(request, adminEmail, adminPassword)
@@ -296,6 +298,11 @@ test.describe('Frontend', () => {
     const productDetailsButton = page.getByRole('button', { name: 'Detalhes do produto' })
     await productDetailsButton.click()
 
+    // Publicar exige preço ativo e > 0 (src/fields/price.ts): preço base do produto.
+    const priceEnabled = page.locator('input#field-priceInBRLEnabled')
+    if (!(await priceEnabled.isChecked())) await priceEnabled.check()
+    await page.locator('input.formattedPriceInput[placeholder="0.00"]').first().fill('10.00')
+
     const enableVariantsCheckbox = page.locator('input#field-enableVariants')
     await enableVariantsCheckbox.check()
 
@@ -491,7 +498,8 @@ test.describe('Frontend', () => {
     const successMessage = page.getByText(/criado com sucesso/)
     await expect(successMessage).toBeVisible()
     await expect(page).toHaveURL(/\/admin\/collections\/media\/\d+/)
-    const imageID = page.url().split('/').pop()
+    // Relação com mídia: o Payload exige o id numérico (string é recusada na API).
+    const imageID = Number(page.url().split('/').pop())
 
     const productWithVariants = await request.post(`${baseURL}/api/products`, {
       data: {
@@ -502,13 +510,15 @@ test.describe('Frontend', () => {
         inventory: 100,
         _status: 'published',
         layout: [],
-        gallery: [imageID],
+        gallery: [{ image: imageID }],
         priceInBRLEnabled: true,
         priceInBRL: 1000,
       },
     })
 
-    const productID = (await productWithVariants.json()).doc.id
+    const createdWithVariants = await productWithVariants.json()
+    if (!createdWithVariants.doc) throw new Error(`Produto com variações não criado: ${JSON.stringify(createdWithVariants)}`)
+    const productID = createdWithVariants.doc.id
 
     const variantPayload = await request.post(`${baseURL}/api/variants`, {
       data: {
@@ -541,7 +551,7 @@ test.describe('Frontend', () => {
         inventory: 100,
         _status: 'published',
         layout: [],
-        gallery: [imageID],
+        gallery: [{ image: imageID }],
         priceInBRLEnabled: true,
         priceInBRL: 1000,
       },
@@ -554,7 +564,7 @@ test.describe('Frontend', () => {
         inventory: 0,
         _status: 'published',
         layout: [],
-        gallery: [imageID],
+        gallery: [{ image: imageID }],
         priceInBRLEnabled: true,
         priceInBRL: 1000,
       },

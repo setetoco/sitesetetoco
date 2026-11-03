@@ -6,7 +6,7 @@ Etapas com pagamento, dinheiro ou segurança: rodar /code-review antes do commit
 
 ## Fase A — Fundação
 1. ✅ Brasil: R$, pt-BR, fuso (escopo 16) — painel em pt-BR vigiado por `tests/int/admin-pt-br.int.spec.ts` (rótulos, grupos, abas e opções das coleções e globais do projeto); texto de plugin que a configuração não alcança está em `PLUGIN_TEXT` do teste e é traduzido na etapa 14
-2. ✅ Dados: produtos, 8 categorias, variações, estoque (escopo 7, 13, 18)
+2. ✅ Dados: produtos, 8 categorias, variações, estoque (escopo 7, 13, 18) — regras do modelo vigiadas por `tests/int/product-model.int.spec.ts` (slug em pt-BR, SKU único por coleção, estoque ≥ 0, publicado só com foto e preço inteiro > 0, variação com uma opção por tipo); a coleção `categories` do painel é a fonte de verdade (a lista em `src/lib/categories.ts` é só o seed)
 3. ✅ Imagens: Cloudinary (escopo 18)
 4. ✅ Design system: tokens dos HTMLs + frontend-design (escopo 19)
 
@@ -26,6 +26,7 @@ Etapas com pagamento, dinheiro ou segurança: rodar /code-review antes do commit
    - Ordenação em português (`src/lib/constants.ts`).
 8. Página de produto (escopo 22) — variação como grupo de rádio (`radiogroup`), não `Chip` com `aria-pressed`; foto principal com `StoreImage` `productMain` + `preload`
    - Saem `components/Media` (foto pelo `StoreImage`) e `StockIndicator` (selo pelo `Badge`).
+   - Sai `relatedProducts` do modelo e do seed: é cross-sell (escopo 10, depois da 1ª venda).
 9. Carrinho (escopo 24) — saem `EditItemQuantityButton` e `DeleteItemButton` do exemplo (quantidade pelo `QuantitySelector`). AddToCart precisa mostrar erro ao falhar (hoje falha em silêncio; usar o toast de erro); seletor de quantidade com rótulo visível (`showLabel`, Formulários 1) ou motivo escrito para usar só `aria-label` na linha do carrinho
 10. Frete: Melhor Envio + ViaCEP (escopo 14) — tornar SKU, peso e medidas obrigatórios
 11. Checkout completo: Bricks, Zod, Turnstile (escopo 24) — Pix e parcelas só de `src/lib/payment.ts` (mesma regra da vitrine); campos BR com `BrField`; símbolo do Pix só com o arquivo oficial do BCB e as regras de `docs/design.md` (Ícones 6)
@@ -36,7 +37,7 @@ Etapas com pagamento, dinheiro ou segurança: rodar /code-review antes do commit
    - Última página do exemplo refeita. Depois dela: saem as variantes `default`, `outline`, `ghost`, `nav` e os tamanhos `default`/`clear` do `ui/button.tsx`, e os namespaces padrão do Tailwind são desligados em `tokens.css` (só tokens da loja); `tests/helpers/guarded.ts` passa a vigiar todo o `src/`.
 
 ## Fase D — Backoffice
-14. Admin: pedidos, estoque, clientes (escopo 26) — traduzir os textos de plugin listados em `PLUGIN_TEXT` (`tests/int/admin-pt-br.int.spec.ts`: e-commerce, SEO e formulários) por override de coleção
+14. Admin: pedidos, estoque, clientes (escopo 26) — traduzir os textos de plugin listados em `PLUGIN_TEXT` (`tests/int/admin-pt-br.int.spec.ts`: e-commerce, SEO e formulários) por override de coleção; campo de preço do plugin só aceita ponto decimal ("19,90" não funciona) — trocar o componente ou documentar para o dono; mensagens de validação do plugin (opções da variação) ainda em inglês
 15. Estorno e reembolso (escopo 27)
 
 ## Fase E — Qualidade
@@ -48,7 +49,7 @@ Etapas com pagamento, dinheiro ou segurança: rodar /code-review antes do commit
 
 ## Fase F — Lançamento
 21. Políticas, LGPD, trocas (escopo 11, 15)
-22. Produtos reais: fotos, textos, preços — dono da loja (escopo 9, 23)
+22. Produtos reais: fotos, textos, preços — dono da loja (escopo 9, 23) — substituem as imagens provisórias do seed (`src/endpoints/seed/*.png`, alt marcado como provisório)
 23. Domínio, hospedagem, nota fiscal — dono da loja (escopo 11, 17)
 24. Checklist + compra real (escopo 39) — `pnpm check:launch` sai 0 (sem sobra do exemplo; ver abaixo)
 25. Lançamento (escopo 40)
@@ -57,11 +58,11 @@ Em paralelo (dono da loja): nome e marca (6), embalagem e envio (13).
 
 ### Sobras do exemplo do Payload (remover antes do lançamento)
 
-`pnpm check:launch` (`scripts/launch/`) reprova enquanto houver alguma. Fica fora do `test:int` de propósito (hoje reprova: 268 sobras em 03/11/2026; eram 411 antes de o Stripe sair e de o painel ser traduzido). Ele varre `src/`, `tests/`, `public/`, os arquivos de configuração da raiz (inclusive o `.env.example`) e o `.env`; o que existe só no banco (menus e páginas cadastrados no painel) é conferido à mão no item 24.
+`pnpm check:launch` (`scripts/launch/`) reprova enquanto houver alguma. Fica fora do `test:int` de propósito (hoje reprova: 263 sobras em 03/11/2026; eram 411 antes de o Stripe sair e de o painel ser traduzido). Ele varre `src/`, `tests/`, `public/`, os arquivos de configuração da raiz (inclusive o `.env.example`) e o `.env`; o que existe só no banco (menus e páginas cadastrados no painel) é conferido à mão no item 24.
 
 - **Stripe** (sai com o Mercado Pago, etapa 5): `@stripe/react-stripe-js`, `@stripe/stripe-js` e `stripe` no `package.json`, script `stripe-webhooks`, `stripeAdapter` em `src/plugins/index.ts`, `src/providers/index.tsx`, `src/components/checkout/*`, `src/components/forms/CheckoutForm`, aviso de chaves em `src/app/(app)/checkout/page.tsx` e no `BeforeDashboard`, transações `stripe` no seed, testes de checkout em `tests/e2e/frontend.e2e.spec.ts`, `knip.json` (ignora `stripe`), variáveis `STRIPE_*` no `.env` e no `.env.example`.
 - **Marca do Payload:** rodapé ("Crafted by Payload" + link), logo do Payload (`src/components/icons/logo.tsx`, usado no cabeçalho e no rodapé), imagem OG em `src/utilities/mergeOpenGraph.ts` e textos em `generateMeta.ts`, links para payloadcms.com e para o GitHub do exemplo (seed, checkout), remetente `demo@payloadcms.com` do formulário de contato, `description` do `package.json` ("Ecommerce template for Payload"), `README.md` do exemplo, `COMPANY_NAME` ("Payload Inc."), `SITE_NAME`, `TWITTER_CREATOR` e `TWITTER_SITE` do exemplo no `.env`.
 - **Fora do Brasil:** "Designed in Michigan" no rodapé, lista de estados americanos em `src/blocks/Form/State/options.ts`, USD no README. O detector também acusa `London` e `country: 'XX'` diferente de BR (o endereço inglês do seed já saiu).
 - **Banco do exemplo:** `mongodb` no README (a loja usa Postgres; o `.env.example` já mostra Postgres).
 - **Navegação do exemplo** (seed e páginas): itens "Home", "Shop", "Account" no cabeçalho; "Admin", "Find my order", "Source Code" e "Payload" no rodapé; página "Find my order".
-- **Textos em inglês** (208 em 52 arquivos): `scripts/launch/english.ts` lê o código com o parser do TypeScript e acusa texto de tela (JSX, `title`/`label`/`placeholder`/`aria-label`/`alt`/`description`/`message`, `new Error`, `toast`) com palavra que só existe em inglês. Exceção na própria linha, com motivo obrigatório e só para texto em inglês (termo que fica em inglês de propósito): `// check-launch-ok: <motivo>`. Sem motivo, a linha reprova; Stripe, marca do Payload, fora do Brasil, banco do exemplo e navegação do exemplo nunca têm exceção. Inclui conta, pedidos, login, criar conta, esqueci a senha, carrinho (`CartModal`, `AddToCart`), menu do celular, busca, ordenação ("Sort by"), produto (estoque, variações, relacionados), checkout, endereços, erros (`not-found`, `error`), formulários (`blocks/Form`), "All rights reserved." no rodapé. Boas-vindas do painel (`BeforeLogin`, `BeforeDashboard`, botão de dados de exemplo) já estão em pt-BR, vigiadas por `tests/int/admin-welcome.int.spec.ts`; o botão de dados de exemplo só aparece fora de produção. As páginas da loja são refeitas nas etapas 6 a 13; o que sobrar depois disso, traduzir.
+- **Textos em inglês** (206 em 51 arquivos): `scripts/launch/english.ts` lê o código com o parser do TypeScript e acusa texto de tela (JSX, `title`/`label`/`placeholder`/`aria-label`/`alt`/`description`/`message`, `new Error`, `toast`) com palavra que só existe em inglês. Exceção na própria linha, com motivo obrigatório e só para texto em inglês (termo que fica em inglês de propósito): `// check-launch-ok: <motivo>`. Sem motivo, a linha reprova; Stripe, marca do Payload, fora do Brasil, banco do exemplo e navegação do exemplo nunca têm exceção. Inclui conta, pedidos, login, criar conta, esqueci a senha, carrinho (`CartModal`, `AddToCart`), menu do celular, busca, ordenação ("Sort by"), produto (estoque, variações, relacionados), checkout, endereços, erros (`not-found`, `error`), formulários (`blocks/Form`), "All rights reserved." no rodapé. Boas-vindas do painel (`BeforeLogin`, `BeforeDashboard`, botão de dados de exemplo) já estão em pt-BR, vigiadas por `tests/int/admin-welcome.int.spec.ts`; o botão de dados de exemplo só aparece fora de produção. As páginas da loja são refeitas nas etapas 6 a 13; o que sobrar depois disso, traduzir.

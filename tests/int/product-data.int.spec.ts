@@ -51,10 +51,24 @@ describe('product data model (seed)', () => {
     expect(titles(docs)).toEqual(['Congá', 'Iniciantes', 'Proteção'])
   })
 
-  it('leaves materials empty', async () => {
-    const { totalDocs } = await payload.count({ collection: 'materials' })
-    expect(totalDocs).toBe(0)
+  it('seeds the 3 materials and links them to the products', async () => {
+    const { docs } = await payload.find({ collection: 'materials', limit: 100 })
+    expect(titles(docs)).toEqual(['Miçanga', 'Parafina', 'Pedra natural'])
+    const { docs: products } = await payload.find({ collection: 'products', depth: 1, limit: 100 })
+    const linked = products.map((p) => (p.materials ?? []).map((m) => (typeof m === 'object' ? m.title : m)))
+    expect(linked.map((m) => m.join(',')).sort()).toEqual(['Miçanga', 'Parafina'])
   })
+
+  it('seeds media from local files with alt text in pt-BR, never the Payload example', async () => {
+    const { docs } = await payload.find({ collection: 'media', limit: 100 })
+    expect(docs.length).toBeGreaterThan(0)
+    for (const media of docs) {
+      expect(media.alt).not.toMatch(/payload|tshirt|hat|logo|unsplash/i)
+      expect(media.alt).toMatch(/exemplo/i)
+      expect(media.url).toContain('cloudinary')
+    }
+  })
+
 
   it('seeds 2 example products with shipping data and new relations', async () => {
     const { docs } = await payload.find({ collection: 'products', depth: 1, limit: 100 })

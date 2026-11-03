@@ -1,4 +1,7 @@
-/** As 8 categorias da loja, na ordem do cadastro. Seed e vitrine leem daqui. */
+/**
+ * As 8 categorias iniciais da loja, na ordem do cadastro: só para o seed e a
+ * vitrine do design system. A fonte de verdade é a coleção `categories` do painel.
+ */
 export const CATEGORIES = [
   'Firmas',
   'Pingentes',

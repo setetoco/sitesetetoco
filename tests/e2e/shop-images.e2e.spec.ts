@@ -9,6 +9,8 @@ const startedAt = new Date()
 
 test.describe('Shop images', () => {
   test.beforeAll(async () => {
+    // A 1ª chamada ao Payload neste processo sobe o schema no Neon: pode passar de 30 s.
+    test.setTimeout(90_000)
     const payload = await getPayload({ config })
     const media = await payload.create({
       collection: 'media',

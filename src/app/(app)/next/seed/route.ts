@@ -8,6 +8,10 @@ import { checkRole } from '@/access/utilities'
 export const maxDuration = 300 // This function can run for a maximum of 300 seconds
 
 export async function POST(): Promise<Response> {
+  // O seed apaga tudo e recria o conteúdo de exemplo: nunca em produção.
+  if (process.env.NODE_ENV === 'production') {
+    return new Response('Indisponível em produção.', { status: 403 })
+  }
   const payload = await getPayload({ config })
   const requestHeaders = await headers()
 

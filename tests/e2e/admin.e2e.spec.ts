@@ -4,12 +4,16 @@ import { getPayload } from 'payload'
 
 import config from '../../src/payload.config.js'
 import { login } from '../helpers/login'
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { seedTestUser, cleanupTestUser, testUser } from '../helpers/seedUser'
 
 test.describe('Admin Panel', () => {
   let page: Page
+  const startedAt = new Date()
 
   test.beforeAll(async ({ browser }, testInfo) => {
+    // A 1ª chamada ao Payload neste processo sobe o schema no Neon: pode passar de 30 s.
+    test.setTimeout(90_000)
     await seedTestUser()
 
     const context = await browser.newContext()
@@ -19,6 +23,8 @@ test.describe('Admin Panel', () => {
   })
 
   test.afterAll(async () => {
+    // A tela "criar produto" (autosave) deixa um rascunho; nada deste arquivo fica no banco.
+    await deleteDocsCreatedSince(startedAt)
     await cleanupTestUser()
   })
 

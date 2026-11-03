@@ -1,3 +1,7 @@
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
 import type { CollectionSlug, GlobalSlug, Payload, PayloadRequest, File } from 'payload'
 
 import { contactFormData } from './contact-form'
@@ -10,6 +14,7 @@ import { imageTshirtBlackData } from './image-tshirt-black'
 import { imageTshirtWhiteData } from './image-tshirt-white'
 import { imageHero1Data } from './image-hero-1'
 import { Address, Transaction, VariantOption } from '@/payload-types'
+import { slugifyPt } from '@/fields/slug'
 import { CATEGORIES } from '@/lib/categories'
 
 const collections: CollectionSlug[] = [
@@ -49,6 +54,8 @@ const orixas = [
 ]
 
 const purposes = ['Proteção', 'Congá', 'Iniciantes']
+
+const materials = ['Parafina', 'Miçanga', 'Pedra natural']
 
 const colorVariantOptions = [
   { label: 'Preta', value: 'preta' },
@@ -120,6 +127,13 @@ export const seed = async ({
   )
 
   for (const collection of collections) {
+    if (collection === 'media') {
+      // Linha sem arquivo (tests/helpers/media.ts) sai direto; o resto pelo `payload.delete`,
+      // que roda o hook que apaga o arquivo no Cloudinary (sem órfãos).
+      await payload.db.deleteMany({ collection, req, where: { cloudinaryPublicId: { exists: false } } })
+      await payload.delete({ collection, req, where: {}, depth: 0 })
+      continue
+    }
     await payload.db.deleteMany({ collection, req, where: {} })
     if (payload.collections[collection].config.versions) {
       await payload.db.deleteVersions({ collection, req, where: {} })
@@ -140,20 +154,13 @@ export const seed = async ({
 
   payload.logger.info(`— Seeding media...`)
 
+  // Imagens provisórias do próprio repositório (sem rede): as fotos reais entram na etapa 22.
   const [imageHatBuffer, imageTshirtBlackBuffer, imageTshirtWhiteBuffer, heroBuffer] =
     await Promise.all([
-      fetchFileByURL(
-        'https://raw.githubusercontent.com/payloadcms/payload/refs/heads/3.x/templates/ecommerce/src/endpoints/seed/hat-logo.png',
-      ),
-      fetchFileByURL(
-        'https://raw.githubusercontent.com/payloadcms/payload/refs/heads/3.x/templates/ecommerce/src/endpoints/seed/tshirt-black.png',
-      ),
-      fetchFileByURL(
-        'https://raw.githubusercontent.com/payloadcms/payload/refs/heads/3.x/templates/ecommerce/src/endpoints/seed/tshirt-white.png',
-      ),
-      fetchFileByURL(
-        'https://raw.githubusercontent.com/payloadcms/payload/refs/heads/3.x/templates/website/src/endpoints/seed/image-hero1.webp',
-      ),
+      localFile('hat-logo.png'),
+      localFile('tshirt-black.png'),
+      localFile('tshirt-white.png'),
+      localFile('tshirt-white.png', 'destaque-exemplo.png'),
     ])
 
   const [
@@ -194,16 +201,17 @@ export const seed = async ({
     }),
   ])
 
-  payload.logger.info(`— Seeding categories, orixás and purposes...`)
+  payload.logger.info(`— Seeding categories, orixás, purposes and materials...`)
 
-  const [categoryDocs, orixaDocs, purposeDocs] = await Promise.all([
+  const [categoryDocs, orixaDocs, purposeDocs, materialDocs] = await Promise.all([
     Promise.all(
       categories.map((title) =>
-        payload.create({ collection: 'categories', data: { title, slug: title.toLowerCase() } }),
+        payload.create({ collection: 'categories', data: { title, slug: slugifyPt(title) } }),
       ),
     ),
     Promise.all(orixas.map((data) => payload.create({ collection: 'orixas', data }))),
     Promise.all(purposes.map((title) => payload.create({ collection: 'purposes', data: { title } }))),
+    Promise.all(materials.map((title) => payload.create({ collection: 'materials', data: { title } }))),
   ])
 
   const byTitle = <T extends { title: string }>(docs: T[], title: string): T => {
@@ -245,6 +253,7 @@ export const seed = async ({
       categories: [byTitle(categoryDocs, 'Velas')],
       orixas: [byTitle(orixaDocs, 'Oxalá')],
       purposes: [byTitle(purposeDocs, 'Congá'), byTitle(purposeDocs, 'Iniciantes')],
+      materials: [byTitle(materialDocs, 'Parafina')],
     }),
   })
 
@@ -261,6 +270,7 @@ export const seed = async ({
       categories: [byTitle(categoryDocs, 'Guias')],
       orixas: [byTitle(orixaDocs, 'Oxalá'), byTitle(orixaDocs, 'Ogum')],
       purposes: [byTitle(purposeDocs, 'Proteção')],
+      materials: [byTitle(materialDocs, 'Miçanga')],
       relatedProducts: [productVela],
     }),
   })
@@ -560,22 +570,10 @@ export const seed = async ({
   payload.logger.info('Seeded database successfully!')
 }
 
-async function fetchFileByURL(url: string): Promise<File> {
-  const res = await fetch(url, {
-    credentials: 'include',
-    method: 'GET',
-  })
+const seedDir = path.dirname(fileURLToPath(import.meta.url))
 
-  if (!res.ok) {
-    throw new Error(`Failed to fetch file from ${url}, status: ${res.status}`)
-  }
-
-  const data = await res.arrayBuffer()
-
-  return {
-    name: url.split('/').pop() || `file-${Date.now()}`,
-    data: Buffer.from(data),
-    mimetype: `image/${url.split('.').pop()}`,
-    size: data.byteLength,
-  }
+/** Arquivo de imagem desta pasta no formato que o `payload.create` espera. */
+async function localFile(name: string, saveAs = name): Promise<File> {
+  const data = await readFile(path.join(seedDir, name))
+  return { name: saveAs, data, mimetype: 'image/png', size: data.byteLength }
 }

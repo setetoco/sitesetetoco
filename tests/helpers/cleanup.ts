@@ -31,6 +31,19 @@ export async function deleteDocsCreatedSince(since: Date): Promise<void> {
   const payload = await getPayload({ config })
 
   for (const collection of collections) {
+    if (collection === 'media') {
+      // Linha de mídia de teste sem arquivo (tests/helpers/media.ts): não existe no
+      // Cloudinary, então sai direto do banco, sem o hook que apaga o arquivo.
+      await payload.db.deleteMany({
+        collection,
+        where: {
+          and: [
+            { createdAt: { greater_than_equal: since.toISOString() } },
+            { cloudinaryPublicId: { exists: false } },
+          ],
+        },
+      })
+    }
     await payload.delete({
       collection,
       where: { createdAt: { greater_than_equal: since.toISOString() } },

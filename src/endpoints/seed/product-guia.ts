@@ -1,5 +1,6 @@
 import type {
   Category,
+  Material,
   Media,
   Orixa,
   Product,
@@ -18,6 +19,7 @@ type ProductArgs = {
   categories: Category[]
   orixas: Orixa[]
   purposes: Purpose[]
+  materials: Material[]
   relatedProducts: Product[]
 }
 
@@ -31,6 +33,7 @@ export const productGuiaData: (args: ProductArgs) => RequiredDataFromCollectionS
   categories,
   orixas,
   purposes,
+  materials,
   relatedProducts,
 }) => ({
   enableVariants: true,
@@ -46,6 +49,7 @@ export const productGuiaData: (args: ProductArgs) => RequiredDataFromCollectionS
   categories,
   orixas,
   purposes,
+  materials,
   description: paragraph(description),
   gallery: galleryImages,
   title: 'Guia de miçangas',

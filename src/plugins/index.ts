@@ -17,6 +17,8 @@ import { customerOnlyFieldAccess } from '@/access/customerOnlyFieldAccess'
 import { isAdmin } from '@/access/isAdmin'
 import { isDocumentOwner } from '@/access/isDocumentOwner'
 import { currenciesConfig } from '@/lib/locale'
+import { withPriceValidation } from '@/fields/price'
+import { withVariantOptionsValidation } from '@/fields/variantOptions'
 
 const generateTitle: GenerateTitle<Product | Page> = ({ doc }) => {
   return doc?.title ? `${doc.title} | Payload Ecommerce Template` : 'Payload Ecommerce Template'
@@ -162,10 +164,11 @@ export const plugins: Plugin[] = [
       variants: {
         variantsCollectionOverride: ({ defaultCollection }) => ({
           ...defaultCollection,
-          fields: [
-            ...defaultCollection.fields,
+          // Preço válido ao publicar e opções coerentes com os tipos do produto (src/fields/).
+          fields: withPriceValidation([
+            ...defaultCollection.fields.map(withVariantOptionsValidation),
             { name: 'sku', type: 'text', label: 'SKU', unique: true, index: true },
-          ],
+          ]),
         }),
       },
     },

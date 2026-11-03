@@ -18,6 +18,8 @@ test.describe('painel em pt-BR', () => {
   let page: Page
 
   test.beforeAll(async ({ browser }) => {
+    // A 1ª chamada ao Payload neste processo sobe o schema no Neon: pode passar de 30 s.
+    test.setTimeout(90_000)
     await deleteAdminUser()
     const payload = await getPayload({ config })
     await payload.create({ collection: 'users', data: { ...adminUser, roles: ['admin'] } })

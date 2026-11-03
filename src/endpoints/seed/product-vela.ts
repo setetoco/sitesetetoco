@@ -1,4 +1,4 @@
-import type { Category, Media, Orixa, Purpose } from '@/payload-types'
+import type { Category, Material, Media, Orixa, Purpose } from '@/payload-types'
 import { RequiredDataFromCollectionSlug } from 'payload'
 
 import { paragraph } from './richText'
@@ -9,6 +9,7 @@ type ProductArgs = {
   categories: Category[]
   orixas: Orixa[]
   purposes: Purpose[]
+  materials: Material[]
 }
 
 const description =
@@ -20,6 +21,7 @@ export const productVelaData: (args: ProductArgs) => RequiredDataFromCollectionS
   categories,
   orixas,
   purposes,
+  materials,
 }) => ({
   meta: {
     title: 'Vela de 7 dias branca',
@@ -31,6 +33,7 @@ export const productVelaData: (args: ProductArgs) => RequiredDataFromCollectionS
   categories,
   orixas,
   purposes,
+  materials,
   description: paragraph(description),
   gallery: [{ image: galleryImage }],
   title: 'Vela de 7 dias branca',

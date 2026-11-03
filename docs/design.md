@@ -8,7 +8,7 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 - Tokens do app: `src/app/(app)/tokens.css` (fonte única; ponte shadcn em `globals.css`)
 - Auditoria dos protótipos: `docs/design-audit.md`
 - Logo e favicon: gerados por `pnpm brand` (`scripts/brand/generate.ts`) a partir de `src/lib/brand.ts` e dos tokens → `public/brand/` (logo claro, escuro e só o símbolo), `public/icon.svg`, `public/favicon.ico`, `public/apple-icon.png` e a geometria do componente `src/components/brand/Logo.tsx`. Não editar os gerados à mão
-- Marca (nome, tagline, WhatsApp): `src/lib/brand.ts` · categorias: `src/lib/categories.ts` · pagamento (Pix, parcelas): `src/lib/payment.ts`
+- Marca (nome, tagline, WhatsApp): `src/lib/brand.ts` · categorias: coleção `categories` do painel (lista inicial do seed em `src/lib/categories.ts`) · pagamento (Pix, parcelas): `src/lib/payment.ts`
 - Componentes base: `src/components/ui/` (shadcn: botão, campo, rótulo, toast, ícone…) e `src/components/store/` (loja) · vitrine: `/design-system` (só em desenvolvimento), com estados, layout, camadas, ícones e fotos
 - Guia de fotos para o dono: `docs/guia-fotos.md`
 - Fontes: `src/fonts/` (Inter + Lora via `next/font/local`, ver `FONTES.md`)
