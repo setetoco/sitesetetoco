@@ -14,6 +14,8 @@ export const linkGroup: LinkGroupType = ({ appearances, overrides = {} } = {}) =
   const generatedLinkGroup: Field = {
     name: 'links',
     type: 'array',
+    label: 'Links',
+    labels: { singular: 'Link', plural: 'Links' },
     fields: [
       link({
         appearances,

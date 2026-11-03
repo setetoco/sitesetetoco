@@ -35,11 +35,19 @@ const ENGLISH_ONLY = new Set(
   open submit send sent back next previous cart order orders product products items quantity stock out
   available unavailable shipping billing address addresses payment payments pay account password sign
   register user users name first last phone city state country zip postal enter select choose click home
-  shop page details category categories free tax taxes yes`.split(/\s+/),
+  shop page details content category categories free tax taxes yes
+  internal custom default outline hero impact medium collection collections selection selected ecommerce
+  archive archives carousel carousels warning half full third thirds populated docs grid grids block blocks
+  form forms enable show caption gallery image images columns column style type size limit key value label
+  reference appearance variant options related roles nav`.split(/\s+/),
 )
 
-// Caminho ou módulo (`src/lib/payment.ts`, `next/image`) é código citado, não frase.
-const isEnglish = (text: string) =>
+/**
+ * O texto tem palavra que só existe em inglês? Caminho ou módulo
+ * (`src/lib/payment.ts`, `next/image`) é código citado, não frase.
+ * Também usado pelo guarda do painel (`tests/int/admin-pt-br.int.spec.ts`).
+ */
+export const isEnglishText = (text: string) =>
   (text.replace(/\S*[/.]\w\S*/g, ' ').toLowerCase().match(/[a-zà-ÿ]+/g) ?? []).some((word) =>
     ENGLISH_ONLY.has(word),
   )
@@ -99,7 +107,7 @@ export function findEnglishUiText(source: string, file: string): Leftover[] {
   const found: Leftover[] = []
 
   const report = (pos: number, text: string) => {
-    if (!text || !isEnglish(text)) return
+    if (!text || !isEnglishText(text)) return
     const line = sf.getLineAndCharacterOfPosition(pos).line + 1
     const exception = lineException(lines[line - 1] ?? '')
     if (exception === 'ok') return

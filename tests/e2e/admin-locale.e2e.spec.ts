@@ -14,7 +14,7 @@ const deleteAdminUser = async () => {
   await payload.delete({ collection: 'users', where: { email: { equals: adminUser.email } } })
 }
 
-test.describe('Admin locale', () => {
+test.describe('painel em pt-BR', () => {
   let page: Page
 
   test.beforeAll(async ({ browser }) => {
@@ -40,14 +40,14 @@ test.describe('Admin locale', () => {
     await deleteAdminUser()
   })
 
-  test('products list shows no missing translation keys', async () => {
+  test('lista de produtos sem chave de tradução faltando', async () => {
     await page.goto('http://localhost:3000/admin/collections/products')
     await expect(page.locator('table tbody tr').first()).toBeVisible()
 
     await expect(page.locator('table')).not.toContainText('general:')
   })
 
-  test('dates use the Brazilian format', async () => {
+  test('datas no formato brasileiro', async () => {
     await page.goto('http://localhost:3000/admin/collections/products')
     await page.locator('table tbody tr a').first().click()
     await page.waitForURL(/\/admin\/collections\/products\/\d+/)

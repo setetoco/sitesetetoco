@@ -1,4 +1,4 @@
-import { slugField } from 'payload'
+import { slugPt } from '@/fields/slug'
 import type { CollectionConfig } from 'payload'
 
 import { adminOnly } from '@/access/adminOnly'
@@ -23,7 +23,7 @@ export const Categories: CollectionConfig = {
       label: 'Nome',
       required: true,
     },
-    slugField({
+    slugPt({
       position: undefined,
     }),
   ],

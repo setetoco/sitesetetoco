@@ -12,12 +12,13 @@ export const Banner: Block = {
     {
       name: 'style',
       type: 'select',
+      label: 'Estilo',
       defaultValue: 'info',
       options: [
-        { label: 'Info', value: 'info' },
-        { label: 'Warning', value: 'warning' },
-        { label: 'Error', value: 'error' },
-        { label: 'Success', value: 'success' },
+        { label: 'Informação', value: 'info' },
+        { label: 'Aviso', value: 'warning' },
+        { label: 'Erro', value: 'error' },
+        { label: 'Sucesso', value: 'success' },
       ],
       required: true,
     },
@@ -34,4 +35,8 @@ export const Banner: Block = {
     },
   ],
   interfaceName: 'BannerBlock',
+  labels: {
+    plural: 'Faixas de aviso',
+    singular: 'Faixa de aviso',
+  },
 }

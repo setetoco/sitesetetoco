@@ -1,17 +1,36 @@
 import { describe, expect, it } from 'vitest'
 
+import { BRL, currenciesConfig, formatBRL, LOCALE, TIME_ZONE } from '@/lib/locale'
 import { formatDateTime } from '@/utilities/formatDateTime'
 
-describe('locale pt-BR', () => {
-  it('formats dates in pt-BR using the America/Sao_Paulo time zone', () => {
-    // 02:00 UTC on Nov 3 is still Nov 2 in São Paulo (UTC-3).
+describe('fonte única de localização (src/lib/locale.ts)', () => {
+  it('idioma pt-BR e fuso de São Paulo', () => {
+    expect(LOCALE).toBe('pt-BR')
+    expect(TIME_ZONE).toBe('America/Sao_Paulo')
+  })
+
+  it('o real é a única moeda da loja', () => {
+    expect(BRL).toEqual({ code: 'BRL', decimals: 2, label: 'Real brasileiro', symbol: 'R$' })
+    expect(currenciesConfig).toEqual({ defaultCurrency: 'BRL', supportedCurrencies: [BRL] })
+  })
+
+  it('centavos viram "R$ 1.234,56" (ponto de milhar, vírgula decimal, espaço depois do símbolo)', () => {
+    expect(formatBRL(123456)).toBe('R$ 1.234,56')
+    expect(formatBRL(5)).toBe('R$ 0,05')
+    expect(formatBRL(0)).toBe('R$ 0,00')
+  })
+})
+
+describe('datas em pt-BR (formatDateTime)', () => {
+  it('formata a data em pt-BR no fuso de São Paulo', () => {
+    // 02:00 UTC de 3/nov ainda é 2/nov em São Paulo (UTC-3).
     const date = '2026-11-03T02:00:00.000Z'
 
     expect(formatDateTime({ date })).toBe('02/11/2026')
     expect(formatDateTime({ date, options: { dateStyle: 'long' } })).toBe('2 de novembro de 2026')
   })
 
-  it('returns an empty string when there is no date', () => {
+  it('sem data, devolve texto vazio', () => {
     expect(formatDateTime({ date: '' })).toBe('')
   })
 })

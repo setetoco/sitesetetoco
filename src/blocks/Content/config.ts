@@ -13,22 +13,23 @@ const columnFields: Field[] = [
   {
     name: 'size',
     type: 'select',
+    label: 'Largura',
     defaultValue: 'oneThird',
     options: [
       {
-        label: 'One Third',
+        label: 'Um terço',
         value: 'oneThird',
       },
       {
-        label: 'Half',
+        label: 'Metade',
         value: 'half',
       },
       {
-        label: 'Two Thirds',
+        label: 'Dois terços',
         value: 'twoThirds',
       },
       {
-        label: 'Full',
+        label: 'Inteira',
         value: 'full',
       },
     ],
@@ -51,6 +52,7 @@ const columnFields: Field[] = [
   {
     name: 'enableLink',
     type: 'checkbox',
+    label: 'Adicionar link',
   },
   link({
     overrides: {
@@ -68,10 +70,16 @@ export const Content: Block = {
     {
       name: 'columns',
       type: 'array',
+      label: 'Colunas',
+      labels: { singular: 'Coluna', plural: 'Colunas' },
       admin: {
         initCollapsed: true,
       },
       fields: columnFields,
     },
   ],
+  labels: {
+    plural: 'Textos em colunas',
+    singular: 'Texto em colunas',
+  },
 }

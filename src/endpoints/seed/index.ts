@@ -71,15 +71,17 @@ const baseAddressBRData: Transaction['billingAddress'] = {
   country: 'BR',
 }
 
-const baseAddressUKData: Transaction['billingAddress'] = {
-  title: 'Mr.',
-  firstName: 'Oliver',
-  lastName: 'Twist',
-  phone: '1234567890',
-  addressLine1: '48 Great Portland St',
-  city: 'London',
-  postalCode: 'W1W 7ND',
-  country: 'GB',
+const secondAddressBRData: Transaction['billingAddress'] = {
+  title: 'Sra.',
+  firstName: 'Maria',
+  lastName: 'Souza',
+  phone: '21987654321',
+  addressLine1: 'Rua das Laranjeiras, 200',
+  addressLine2: 'Apto 301',
+  city: 'Rio de Janeiro',
+  state: 'RJ',
+  postalCode: '22240-006',
+  country: 'BR',
 }
 
 // Next.js revalidation errors are normal when seeding the database without a server running
@@ -324,12 +326,12 @@ export const seed = async ({
     },
   })
 
-  const customerUKAddress = await payload.create({
+  const customerSecondAddress = await payload.create({
     collection: 'addresses',
     depth: 0,
     data: {
       customer: customer.id,
-      ...(baseAddressUKData as Address),
+      ...(secondAddressBRData as Address),
     },
   })
 

@@ -17,22 +17,22 @@ export const hero: Field = {
       name: 'type',
       type: 'select',
       defaultValue: 'lowImpact',
-      label: 'Type',
+      label: 'Tipo de destaque',
       options: [
         {
-          label: 'None',
+          label: 'Nenhum',
           value: 'none',
         },
         {
-          label: 'High Impact',
+          label: 'Impacto alto',
           value: 'highImpact',
         },
         {
-          label: 'Medium Impact',
+          label: 'Impacto médio',
           value: 'mediumImpact',
         },
         {
-          label: 'Low Impact',
+          label: 'Impacto baixo',
           value: 'lowImpact',
         },
       ],
@@ -61,6 +61,7 @@ export const hero: Field = {
     {
       name: 'media',
       type: 'upload',
+      label: 'Imagem',
       admin: {
         condition: (_, { type } = {}) => ['highImpact', 'mediumImpact'].includes(type),
       },

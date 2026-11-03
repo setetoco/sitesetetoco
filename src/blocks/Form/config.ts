@@ -14,13 +14,14 @@ export const FormBlock: Block = {
     {
       name: 'form',
       type: 'relationship',
+      label: 'Formulário',
       relationTo: 'forms',
       required: true,
     },
     {
       name: 'enableIntro',
       type: 'checkbox',
-      label: 'Enable Intro Content',
+      label: 'Mostrar texto de introdução',
     },
     {
       name: 'introContent',
@@ -38,14 +39,14 @@ export const FormBlock: Block = {
           ]
         },
       }),
-      label: 'Intro Content',
+      label: 'Texto de introdução',
     },
   ],
   graphQL: {
     singularName: 'FormBlock',
   },
   labels: {
-    plural: 'Form Blocks',
-    singular: 'Form Block',
+    plural: 'Formulários',
+    singular: 'Formulário',
   },
 }

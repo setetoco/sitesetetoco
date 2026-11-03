@@ -27,12 +27,13 @@ test.describe('Admin Panel', () => {
     await expect(page).toHaveURL('http://localhost:3000/admin')
     const dashboardArtifact = page.locator('span[title="Painel de Controle"]').first()
     await expect(dashboardArtifact).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Bem-vindo ao painel da loja' })).toBeVisible()
   })
 
   test('can navigate to list view', async () => {
     await page.goto('http://localhost:3000/admin/collections/users')
     await expect(page).toHaveURL('http://localhost:3000/admin/collections/users')
-    const listViewArtifact = page.locator('h1', { hasText: 'Users' }).first()
+    const listViewArtifact = page.locator('h1', { hasText: 'Usuários' }).first()
     await expect(listViewArtifact).toBeVisible()
   })
 
@@ -60,7 +61,7 @@ test.describe('Admin Panel', () => {
     for (const name of ['orixas', 'purposes', 'materials']) {
       await expect(page.locator(`#field-${name}`)).toBeVisible()
     }
-    await page.getByRole('button', { name: 'Product Details' }).click()
+    await page.getByRole('button', { name: 'Detalhes do produto' }).click()
     for (const name of ['sku', 'weight', 'height', 'width', 'length']) {
       await expect(page.locator(`input[name="${name}"]`)).toBeVisible()
     }

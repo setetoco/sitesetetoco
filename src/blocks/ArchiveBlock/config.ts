@@ -24,19 +24,20 @@ export const Archive: Block = {
           ]
         },
       }),
-      label: 'Intro Content',
+      label: 'Texto de introdução',
     },
     {
       name: 'populateBy',
       type: 'select',
+      label: 'Preencher por',
       defaultValue: 'collection',
       options: [
         {
-          label: 'Collection',
+          label: 'Coleção',
           value: 'collection',
         },
         {
-          label: 'Individual Selection',
+          label: 'Seleção manual',
           value: 'selection',
         },
       ],
@@ -48,10 +49,10 @@ export const Archive: Block = {
         condition: (_, siblingData) => siblingData.populateBy === 'collection',
       },
       defaultValue: 'products',
-      label: 'Collections To Show',
+      label: 'Coleção a mostrar',
       options: [
         {
-          label: 'Products',
+          label: 'Produtos',
           value: 'products',
         },
       ],
@@ -63,7 +64,7 @@ export const Archive: Block = {
         condition: (_, siblingData) => siblingData.populateBy === 'collection',
       },
       hasMany: true,
-      label: 'Categories To Show',
+      label: 'Categorias a mostrar',
       relationTo: 'categories',
     },
     {
@@ -74,7 +75,7 @@ export const Archive: Block = {
         step: 1,
       },
       defaultValue: 10,
-      label: 'Limit',
+      label: 'Limite',
     },
     {
       name: 'selectedDocs',
@@ -83,12 +84,12 @@ export const Archive: Block = {
         condition: (_, siblingData) => siblingData.populateBy === 'selection',
       },
       hasMany: true,
-      label: 'Selection',
+      label: 'Produtos selecionados',
       relationTo: ['products'],
     },
   ],
   labels: {
-    plural: 'Archives',
-    singular: 'Archive',
+    plural: 'Listas de produtos',
+    singular: 'Lista de produtos',
   },
 }

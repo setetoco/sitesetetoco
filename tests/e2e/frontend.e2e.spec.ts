@@ -249,7 +249,7 @@ test.describe('Frontend', () => {
     const testProductLink = page.getByRole('link', { name: 'Test Product', exact: true })
     await testProductLink.click()
 
-    const productDetailsButton = page.getByRole('button', { name: 'Product Details' })
+    const productDetailsButton = page.getByRole('button', { name: 'Detalhes do produto' })
     await productDetailsButton.click()
 
     const priceInput = page.locator('input.formattedPriceInput[placeholder="0.00"]')
@@ -285,7 +285,7 @@ test.describe('Frontend', () => {
     await page.getByRole('button', { name: 'Desbloquear' }).click()
     await slugInput.fill('new-product-with-variants')
     // Gallery is an array field: add a row before choosing an image.
-    await page.getByRole('button', { name: 'Adicionar Gallery' }).click()
+    await page.getByRole('button', { name: 'Adicionar Foto' }).click()
     const chooseFromExistingButton = page.getByRole('button', {
       name: 'Escolher entre os existentes',
     })
@@ -293,7 +293,7 @@ test.describe('Frontend', () => {
     const firstFileButton = page.locator('button.default-cell__first-cell').first()
     await firstFileButton.click()
 
-    const productDetailsButton = page.getByRole('button', { name: 'Product Details' })
+    const productDetailsButton = page.getByRole('button', { name: 'Detalhes do produto' })
     await productDetailsButton.click()
 
     const enableVariantsCheckbox = page.locator('input#field-enableVariants')
@@ -397,7 +397,7 @@ test.describe('Frontend', () => {
     await page.waitForLoadState('networkidle')
     const testProductLink = page.getByRole('link', { name: 'No Inventory Product', exact: true })
     await testProductLink.click()
-    const productDetailsButton = page.getByRole('button', { name: 'Product Details' })
+    const productDetailsButton = page.getByRole('button', { name: 'Detalhes do produto' })
     await productDetailsButton.click()
     const inventoryInput = page.locator('input[name="inventory"]')
     await inventoryInput.fill('1')

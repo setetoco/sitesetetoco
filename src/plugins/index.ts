@@ -51,16 +51,18 @@ export const plugins: Plugin[] = [
       payment: false,
     },
     formSubmissionOverrides: {
+      labels: { singular: 'Envio de formulário', plural: 'Envios de formulário' },
       access: {
         delete: isAdmin,
         read: isAdmin,
         update: isAdmin,
       },
       admin: {
-        group: 'Content',
+        group: 'Conteúdo',
       },
     },
     formOverrides: {
+      labels: { singular: 'Formulário', plural: 'Formulários' },
       access: {
         delete: isAdmin,
         read: isAdmin,
@@ -68,7 +70,7 @@ export const plugins: Plugin[] = [
         create: isAdmin,
       },
       admin: {
-        group: 'Content',
+        group: 'Conteúdo',
       },
       fields: ({ defaultFields }) => {
         return defaultFields.map((field) => {
@@ -106,11 +108,13 @@ export const plugins: Plugin[] = [
     orders: {
       ordersCollectionOverride: ({ defaultCollection }) => ({
         ...defaultCollection,
+        admin: { ...defaultCollection.admin, group: 'Loja' },
         fields: [
           ...defaultCollection.fields,
           {
             name: 'accessToken',
             type: 'text',
+            label: 'Chave de acesso',
             unique: true,
             index: true,
             admin: {
@@ -139,6 +143,19 @@ export const plugins: Plugin[] = [
           webhookSecret: process.env.STRIPE_WEBHOOKS_SIGNING_SECRET!,
         }),
       ],
+    },
+    // O plugin agrupa tudo em "Ecommerce"; o painel é em pt-BR (tests/int/admin-pt-br.int.spec.ts).
+    carts: {
+      cartsCollectionOverride: ({ defaultCollection }) => ({
+        ...defaultCollection,
+        admin: { ...defaultCollection.admin, group: 'Loja' },
+      }),
+    },
+    transactions: {
+      transactionsCollectionOverride: ({ defaultCollection }) => ({
+        ...defaultCollection,
+        admin: { ...defaultCollection.admin, group: 'Loja' },
+      }),
     },
     products: {
       productsCollectionOverride: ProductsCollection,

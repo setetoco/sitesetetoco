@@ -7,8 +7,13 @@ export const MediaBlock: Block = {
     {
       name: 'media',
       type: 'upload',
+      label: 'Imagem ou vídeo',
       relationTo: 'media',
       required: true,
     },
   ],
+  labels: {
+    plural: 'Mídias',
+    singular: 'Mídia',
+  },
 }

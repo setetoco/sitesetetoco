@@ -10,6 +10,7 @@ import { ensureFirstUserIsAdmin } from './hooks/ensureFirstUserIsAdmin'
 
 export const Users: CollectionConfig = {
   slug: 'users',
+  labels: { singular: 'Usuário', plural: 'Usuários' },
   access: {
     admin: ({ req: { user } }) => checkRole(['admin'], user),
     create: publicAccess,
@@ -19,7 +20,7 @@ export const Users: CollectionConfig = {
     update: adminOrSelf,
   },
   admin: {
-    group: 'Users',
+    group: 'Usuários',
     defaultColumns: ['name', 'email', 'roles'],
     useAsTitle: 'name',
   },
@@ -30,10 +31,12 @@ export const Users: CollectionConfig = {
     {
       name: 'name',
       type: 'text',
+      label: 'Nome',
     },
     {
       name: 'roles',
       type: 'select',
+      label: 'Perfil',
       access: {
         create: adminOnlyFieldAccess,
         read: adminOnlyFieldAccess,
@@ -46,11 +49,11 @@ export const Users: CollectionConfig = {
       },
       options: [
         {
-          label: 'admin',
+          label: 'Administrador',
           value: 'admin',
         },
         {
-          label: 'customer',
+          label: 'Cliente',
           value: 'customer',
         },
       ],
@@ -58,6 +61,7 @@ export const Users: CollectionConfig = {
     {
       name: 'orders',
       type: 'join',
+      label: 'Pedidos',
       collection: 'orders',
       on: 'customer',
       admin: {
@@ -68,6 +72,7 @@ export const Users: CollectionConfig = {
     {
       name: 'cart',
       type: 'join',
+      label: 'Carrinho',
       collection: 'carts',
       on: 'customer',
       admin: {
@@ -78,6 +83,7 @@ export const Users: CollectionConfig = {
     {
       name: 'addresses',
       type: 'join',
+      label: 'Endereços',
       collection: 'addresses',
       on: 'customer',
       admin: {

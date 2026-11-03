@@ -12,7 +12,10 @@ describe('detector de sobras do exemplo do Payload', () => {
     ['"stripe": "18.5.0",', 'Stripe'],
     ['<a href="https://payloadcms.com">Crafted by Payload</a>', 'Marca do Payload'],
     ['aria-label={`Payload logo`}', 'Marca do Payload'],
-    ['<p>Designed in Michigan</p>', 'Estados Unidos'],
+    ['<p>Designed in Michigan</p>', 'Fora do Brasil'],
+    ["country: 'GB',", 'Fora do Brasil'],
+    ["city: 'London',", 'Fora do Brasil'],
+    ['DATABASE_URL=mongodb://127.0.0.1/template-ecommerce', 'Banco do exemplo'],
     ["label: 'Find my order',", 'Navegação do exemplo'],
     ["label: 'Source Code',", 'Navegação do exemplo'],
     ['<p>Your cart is empty.</p>', 'Texto em inglês'],
@@ -29,6 +32,9 @@ describe('detector de sobras do exemplo do Payload', () => {
     'Total: R$ 12,90',
     'Status do pedido',
     "import { buildConfig } from 'payload'",
+    "country: 'BR',",
+    "city: 'São Paulo',",
+    'DATABASE_URL=postgresql://usuario:senha@localhost:5432/loja',
   ])('não acusa código da loja: %s', (line) => {
     expect(findLeftovers(line, 'x.tsx')).toEqual([])
   })

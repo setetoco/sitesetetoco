@@ -11,7 +11,7 @@ import { Content } from '@/blocks/Content/config'
 import { FormBlock } from '@/blocks/Form/config'
 import { MediaBlock } from '@/blocks/MediaBlock/config'
 import { hero } from '@/fields/hero'
-import { slugField } from 'payload'
+import { slugPt } from '@/fields/slug'
 import { adminOrPublishedStatus } from '@/access/adminOrPublishedStatus'
 import {
   MetaDescriptionField,
@@ -24,6 +24,7 @@ import { revalidatePage, revalidateDelete } from './hooks/revalidatePage'
 
 export const Pages: CollectionConfig = {
   slug: 'pages',
+  labels: { singular: 'Página', plural: 'Páginas' },
   access: {
     create: adminOnly,
     delete: adminOnly,
@@ -31,7 +32,7 @@ export const Pages: CollectionConfig = {
     update: adminOnly,
   },
   admin: {
-    group: 'Content',
+    group: 'Conteúdo',
     defaultColumns: ['title', 'slug', 'updatedAt'],
     livePreview: {
       url: ({ data, req }) =>
@@ -53,11 +54,13 @@ export const Pages: CollectionConfig = {
     {
       name: 'title',
       type: 'text',
+      label: 'Título',
       required: true,
     },
     {
       name: 'publishedOn',
       type: 'date',
+      label: 'Publicado em',
       admin: {
         date: {
           pickerAppearance: 'dayAndTime',
@@ -80,13 +83,15 @@ export const Pages: CollectionConfig = {
       tabs: [
         {
           fields: [hero],
-          label: 'Hero',
+          label: 'Destaque',
         },
         {
           fields: [
             {
               name: 'layout',
               type: 'blocks',
+              label: 'Seções',
+              labels: { singular: 'Seção', plural: 'Seções' },
               blocks: [
                 CallToAction,
                 Content,
@@ -100,7 +105,7 @@ export const Pages: CollectionConfig = {
               required: true,
             },
           ],
-          label: 'Content',
+          label: 'Conteúdo',
         },
         {
           name: 'meta',
@@ -131,7 +136,7 @@ export const Pages: CollectionConfig = {
         },
       ],
     },
-    slugField(),
+    slugPt(),
   ],
   hooks: {
     afterChange: [revalidatePage],

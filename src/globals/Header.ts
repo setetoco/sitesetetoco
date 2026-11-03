@@ -5,6 +5,7 @@ import { link } from '@/fields/link'
 
 export const Header: GlobalConfig = {
   slug: 'header',
+  label: 'Cabeçalho',
   access: {
     read: () => true,
     update: adminOnly,
@@ -13,6 +14,8 @@ export const Header: GlobalConfig = {
     {
       name: 'navItems',
       type: 'array',
+      label: 'Itens do menu',
+      labels: { singular: 'Item', plural: 'Itens' },
       fields: [
         link({
           appearances: false,

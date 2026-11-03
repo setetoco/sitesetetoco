@@ -1,7 +1,7 @@
 /**
  * Sobras do exemplo do Payload (template de e-commerce) que não podem chegar ao
  * lançamento. A lista é a "impressão digital" do exemplo: marcas, links, dados
- * dos EUA e frases exatas em inglês. Palavra solta que também existe em
+ * de fora do Brasil, banco do exemplo e frases exatas em inglês. Palavra solta que também existe em
  * português (Total, Status) fica de fora para não dar falso positivo.
  * Usado por `pnpm check:launch` (scripts/launch/run.ts).
  */
@@ -52,7 +52,10 @@ const RULES: Rule[] = [
     pattern:
       /payloadcms\.com|github\.com\/payloadcms|Crafted by Payload|Payload logo|Payload Inc|Payload Commerce|Ecommerce template for Payload|Payload Ecommerce Template|'@payloadcms'/i,
   },
-  { category: 'Estados Unidos', pattern: /Michigan|Designed in|\bUSD\b/ },
+  // Dados de fora do Brasil: cidade, moeda e código de país (`country: 'XX'`) que não seja BR.
+  { category: 'Fora do Brasil', pattern: /Michigan|Designed in|\bUSD\b|\bLondon\b|country: '(?!BR')[A-Z]{2}'/ },
+  // O exemplo vem com MongoDB; a loja usa Postgres (docs/stack.md).
+  { category: 'Banco do exemplo', pattern: /mongodb/i },
   {
     category: 'Navegação do exemplo',
     pattern: /Find my order|Source Code|label: '(?:Home|Shop|Account|Payload)'/,
@@ -66,7 +69,7 @@ const RULES: Rule[] = [
 /**
  * Exceção na própria linha: `check-launch-ok: <motivo>` (em comentário). Só cala
  * texto em inglês (termo que fica em inglês de propósito); Stripe, marca do Payload,
- * EUA e navegação do exemplo nunca têm exceção. O motivo é obrigatório (2+ palavras);
+ * fora do Brasil, banco do exemplo e navegação do exemplo nunca têm exceção. O motivo é obrigatório (2+ palavras);
  * sem ele, a linha reprova como "Exceção sem motivo".
  */
 export function lineException(line: string): 'ok' | 'sem-motivo' | null {

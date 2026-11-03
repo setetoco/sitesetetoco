@@ -15,9 +15,10 @@ const dirname = path.dirname(filename)
 
 export const Media: CollectionConfig = {
   admin: {
-    group: 'Content',
+    group: 'Conteúdo',
   },
   slug: 'media',
+  labels: { singular: 'Mídia', plural: 'Mídias' },
   access: {
     create: adminOnly,
     delete: adminOnly,
@@ -28,11 +29,13 @@ export const Media: CollectionConfig = {
     {
       name: 'alt',
       type: 'text',
+      label: 'Texto alternativo',
       required: true,
     },
     {
       name: 'caption',
       type: 'richText',
+      label: 'Legenda',
       editor: lexicalEditor({
         features: ({ rootFeatures }) => {
           return [...rootFeatures, FixedToolbarFeature(), InlineToolbarFeature()]

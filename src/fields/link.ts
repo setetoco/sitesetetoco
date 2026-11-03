@@ -6,11 +6,11 @@ export type LinkAppearances = 'default' | 'outline'
 
 const appearanceOptions: Record<LinkAppearances, { label: string; value: string }> = {
   default: {
-    label: 'Default',
+    label: 'Padrão',
     value: 'default',
   },
   outline: {
-    label: 'Outline',
+    label: 'Contorno',
     value: 'outline',
   },
 }
@@ -25,6 +25,7 @@ export const link: LinkType = ({ appearances, disableLabel = false, overrides = 
   const linkResult: Field = {
     name: 'link',
     type: 'group',
+    label: 'Link',
     admin: {
       hideGutter: true,
     },
@@ -35,6 +36,7 @@ export const link: LinkType = ({ appearances, disableLabel = false, overrides = 
           {
             name: 'type',
             type: 'radio',
+            label: 'Tipo',
             admin: {
               layout: 'horizontal',
               width: '50%',
@@ -42,11 +44,11 @@ export const link: LinkType = ({ appearances, disableLabel = false, overrides = 
             defaultValue: 'reference',
             options: [
               {
-                label: 'Internal link',
+                label: 'Página do site',
                 value: 'reference',
               },
               {
-                label: 'Custom URL',
+                label: 'Endereço (URL)',
                 value: 'custom',
               },
             ],
@@ -60,7 +62,7 @@ export const link: LinkType = ({ appearances, disableLabel = false, overrides = 
               },
               width: '50%',
             },
-            label: 'Open in new tab',
+            label: 'Abrir em nova aba',
           },
         ],
       },
@@ -74,7 +76,7 @@ export const link: LinkType = ({ appearances, disableLabel = false, overrides = 
       admin: {
         condition: (_, siblingData) => siblingData?.type === 'reference',
       },
-      label: 'Document to link to',
+      label: 'Página',
       maxDepth: 1,
       relationTo: ['pages'],
       required: true,
@@ -85,7 +87,7 @@ export const link: LinkType = ({ appearances, disableLabel = false, overrides = 
       admin: {
         condition: (_, siblingData) => siblingData?.type === 'custom',
       },
-      label: 'Custom URL',
+      label: 'URL',
       required: true,
     },
   ]
@@ -109,7 +111,7 @@ export const link: LinkType = ({ appearances, disableLabel = false, overrides = 
           admin: {
             width: '50%',
           },
-          label: 'Label',
+          label: 'Texto do link',
           required: true,
         },
       ],
@@ -128,8 +130,9 @@ export const link: LinkType = ({ appearances, disableLabel = false, overrides = 
     linkResult.fields.push({
       name: 'appearance',
       type: 'select',
+      label: 'Aparência',
       admin: {
-        description: 'Choose how the link should be rendered.',
+        description: 'Como o link aparece na página.',
       },
       defaultValue: 'default',
       options: appearanceOptionsToUse,
