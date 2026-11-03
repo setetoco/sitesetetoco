@@ -13,7 +13,8 @@ Decisões de tecnologia. Não trocar nem adicionar ferramentas sem perguntar ant
 | 18 Imagens | Cloudinary (plugin do Payload) |
 | 25 Login | Auth do próprio Payload (admin e clientes) |
 | 24 Carrinho e pedidos | Plugin de e-commerce do Payload |
-| 30 Validação | Zod + React Hook Form (formulários da loja) |
+| 30 Validação | Zod + React Hook Form (formulários da loja) via `@hookform/resolvers` |
+| 30 Campos BR | `@brazilian-utils/brazilian-utils` (CPF com dígitos, CEP, celular com DDD válido) + `react-number-format` (máscara) |
 | 30 Anti-robô | Cloudflare Turnstile |
 | 24/27 Pagamento | Mercado Pago (Payment Brick + Status Screen Brick) |
 | 27 Webhooks em dev | Túnel cloudflared |
@@ -46,6 +47,13 @@ Antes de instalar qualquer ferramenta de terceiros: conferir origem e conteúdo.
 - TanStack Table (o painel do Payload já tem listas)
 - Cloudflare R2 (pede cartão; usar Cloudinary)
 - Construir à mão o que uma ferramenta acima já faz
+
+## Dependências: idade mínima de 7 dias
+
+- `pnpm-workspace.yaml` tem `minimumReleaseAge: 10080` (minutos = 7 dias). O pnpm só instala versão publicada há pelo menos 7 dias, inclusive dependência transitiva: versão maliciosa costuma ser retirada do registro antes disso.
+- Versão nova de uma lib = a mais nova com 7+ dias (o próprio pnpm escolhe).
+- Exceção só com `nome@versão` exato em `minimumReleaseAgeExclude`, com motivo e data de validade.
+- Exceção atual (temporária): os 81 pacotes que já estavam no lockfile quando a regra entrou (03/11/2026), entre eles o Payload 3.92.1. **Remover a lista em 08/11/2026.** A partir de 09/11 o `test:int` falha se ela ainda existir (`tests/int/pnpm-release-age.int.spec.ts`).
 
 ## Requisitos
 

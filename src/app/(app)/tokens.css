@@ -241,6 +241,19 @@ html {
   transition-timing-function: var(--ease-padrao);
 }
 
+/* Bloco de carregamento: pulsa no ritmo do token; com movimento reduzido a
+   regra global corta a animação e o bloco fica parado (opacidade cheia). */
+@keyframes brilho-esqueleto {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@utility esqueleto {
+  background-color: var(--color-superficie-elevada);
+  animation: brilho-esqueleto var(--duracao-esqueleto) var(--ease-padrao) infinite;
+}
+
 /* Preço e tabela sempre em números tabulares. */
 @utility tnum {
   font-variant-numeric: tabular-nums;

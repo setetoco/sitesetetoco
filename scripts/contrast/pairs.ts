@@ -99,7 +99,7 @@ export const USAGE_PAIRS: readonly UsagePair[] = [
     kind: 'text',
   },
   {
-    name: 'destaque como texto sobre base (gold-600)',
+    name: 'destaque como texto sobre base (gold-600; slogan do logo claro)',
     foreground: 'destaque-texto',
     background: 'superficie-base',
     kind: 'text',
@@ -244,7 +244,7 @@ export const USAGE_PAIRS: readonly UsagePair[] = [
     kind: 'text',
   },
   {
-    name: 'destaque como texto (eyebrow de categoria) sobre cartão',
+    name: 'destaque como texto sobre cartão (eyebrow; slogan do logo claro)',
     foreground: 'destaque-texto',
     background: 'superficie-cartao',
     kind: 'text',

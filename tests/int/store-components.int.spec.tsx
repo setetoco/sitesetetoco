@@ -1,10 +1,15 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import React from 'react'
 import Link from 'next/link'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
+import { toast } from '@/components/ui/sonner'
+
+import { Badge } from '@/components/store/Badge'
 import { Chip } from '@/components/store/Chip'
+import { EmptyState } from '@/components/store/EmptyState'
 import { Field } from '@/components/store/Field'
+import { ProductCardSkeleton, ProductGridSkeleton } from '@/components/store/Skeleton'
 import { ProductCard } from '@/components/store/ProductCard'
 import { QuantitySelector } from '@/components/store/QuantitySelector'
 import { SectionTitle } from '@/components/store/SectionTitle'
@@ -251,6 +256,102 @@ describe('ProductCard', () => {
     render(<ProductCard name="Vela" href="/products/vela" cents={1290} />)
     expect(screen.getByText(/R\$\s12,90/)).toBeTruthy()
   })
+
+  test('categoria acima do nome; nome é o link esticado que cobre o card', () => {
+    render(<ProductCard name="Guia de Oxóssi" category="Guias" href="/p/guia" cents={4590} />)
+    const category = screen.getByText('Guias')
+    const link = screen.getByRole('link', { name: 'Guia de Oxóssi' })
+    expect(category.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(link.className).toContain('after:absolute')
+    expect(link.className).toContain('after:inset-0')
+  })
+
+  test('"Adicionar ao carrinho" é marrom, fica fora do link e não navega', () => {
+    const onAdd = vi.fn()
+    render(<ProductCard name="Vela" href="/p/vela" cents={1290} onAddToCart={onAdd} />)
+    const button = screen.getByRole('button', { name: 'Adicionar ao carrinho' })
+    expect(button.closest('a')).toBeNull()
+    expect(button.className.split(' ')).toContain('bg-acao-primaria')
+    fireEvent.click(button)
+    expect(onAdd).toHaveBeenCalledTimes(1)
+  })
+
+  test('selo fica sobre a foto', () => {
+    render(<ProductCard name="Vela" href="/p/vela" cents={1290} badge={{ label: 'Novo' }} />)
+    expect(screen.getByText('Novo').closest('[data-slot="card-media"]')).not.toBeNull()
+  })
+
+  test('sob encomenda: selo âmbar e botão "Encomendar"', () => {
+    render(
+      <ProductCard
+        name="Vela"
+        href="/p/vela"
+        cents={1290}
+        availability="onOrder"
+        onAddToCart={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('Sob encomenda').closest('[data-slot="badge"]')?.className).toContain(
+      'bg-feedback-aviso-fundo',
+    )
+    expect(screen.getByRole('button', { name: 'Encomendar' })).toBeTruthy()
+  })
+
+  test('esgotado: selo, botão bloqueado com o motivo e sem chamar o carrinho', () => {
+    const onAdd = vi.fn()
+    render(
+      <ProductCard
+        name="Vela"
+        href="/p/vela"
+        cents={1290}
+        availability="soldOut"
+        onAddToCart={onAdd}
+      />,
+    )
+    expect(
+      screen.getByText('Esgotado', { selector: '[data-slot="badge"] *, [data-slot="badge"]' }),
+    ).toBeTruthy()
+    const button = screen.getByRole('button', { name: 'Esgotado' })
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(button)
+    expect(onAdd).not.toHaveBeenCalled()
+  })
+
+  test('botão descrito pelo nome do produto (na grade, todos se chamam "Adicionar ao carrinho")', () => {
+    render(<ProductCard name="Vela branca" href="/p/vela" cents={1290} onAddToCart={vi.fn()} />)
+    const button = screen.getByRole('button', { name: 'Adicionar ao carrinho' })
+    const id = button.getAttribute('aria-describedby')!
+    expect(document.getElementById(id)?.textContent).toBe('Vela branca')
+  })
+
+  test('falha ao adicionar mostra o toast de erro (nunca falha em silêncio)', async () => {
+    const errorSpy = vi.spyOn(toast, 'error')
+    render(
+      <ProductCard
+        name="Vela"
+        href="/p/vela"
+        cents={1290}
+        onAddToCart={() => Promise.reject(new Error('rede'))}
+      />,
+    )
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Adicionar ao carrinho' })),
+    )
+    expect(errorSpy).toHaveBeenCalledWith('Não foi possível adicionar ao carrinho. Tente de novo.')
+    errorSpy.mockRestore()
+  })
+
+  test('selo sobre a foto deixa o clique passar para o link do card', () => {
+    render(<ProductCard name="Vela" href="/p/vela" cents={1290} badge={{ label: 'Novo' }} />)
+    expect(screen.getByText('Novo').closest('[data-slot="badge"]')?.className).toContain(
+      'pointer-events-none',
+    )
+  })
+
+  test('sem estrelas nem nota (só com avaliação real)', () => {
+    const { container } = render(<ProductCard name="Vela" href="/p/vela" cents={1290} />)
+    expect(container.textContent).not.toMatch(/★|avalia/i)
+  })
 })
 
 describe('SectionTitle', () => {
@@ -294,5 +395,77 @@ describe('controles base (shadcn) usam o raio de controle (10 px)', () => {
     ]) {
       expect(el.className.split(' ')).toContain('rounded-controle')
     }
+  })
+})
+
+describe('Badge', () => {
+  test('"Sob encomenda": par de aviso (âmbar) com o ponto de status, como produto.html', () => {
+    render(<Badge tone="warning">Sob encomenda</Badge>)
+    const badge = screen.getByText('Sob encomenda').closest('[data-slot="badge"]')!
+    expect(badge.className).toContain('bg-feedback-aviso-fundo')
+    expect(badge.className).toContain('text-feedback-aviso-texto')
+    expect(badge.querySelector('[data-slot="badge-dot"][aria-hidden="true"]')).not.toBeNull()
+  })
+
+  test('selo neutro não tem ponto (não é estado)', () => {
+    render(<Badge>Novo</Badge>)
+    expect(screen.getByText('Novo').querySelector('[data-slot="badge-dot"]')).toBeNull()
+  })
+})
+
+describe('Carregando (skeleton)', () => {
+  test('grade de esqueletos anuncia o carregamento uma vez e esconde os blocos do leitor', () => {
+    render(<ProductGridSkeleton count={4} label="Carregando produtos…" />)
+    const status = screen.getByRole('status')
+    expect(status.getAttribute('aria-busy')).toBe('true')
+    expect(status.textContent).toContain('Carregando produtos…')
+    const cards = status.querySelectorAll('[data-slot="card-skeleton"]')
+    expect(cards).toHaveLength(4)
+    for (const card of cards) expect(card.getAttribute('aria-hidden')).toBe('true')
+  })
+
+  test('o brilho usa o utilitário de token (some com movimento reduzido)', () => {
+    render(<ProductCardSkeleton />)
+    expect(document.querySelector('[data-slot="card-skeleton"] .esqueleto')).not.toBeNull()
+  })
+})
+
+describe('EmptyState', () => {
+  test('acolhe e sempre mostra o próximo passo', () => {
+    render(
+      <EmptyState
+        title="Nenhum produto nesta categoria ainda"
+        action={<Link href="/shop">Ver todos os produtos</Link>}
+      >
+        Estamos cadastrando os produtos. Enquanto isso, veja o restante da loja.
+      </EmptyState>,
+    )
+    expect(
+      screen.getByRole('heading', { name: 'Nenhum produto nesta categoria ainda' }),
+    ).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Ver todos os produtos' }).getAttribute('href')).toBe(
+      '/shop',
+    )
+  })
+})
+
+describe('ProductCard: falha síncrona', () => {
+  test('função que lança erro também mostra o toast de erro', async () => {
+    const errorSpy = vi.spyOn(toast, 'error')
+    render(
+      <ProductCard
+        name="Vela"
+        href="/p/vela"
+        cents={1290}
+        onAddToCart={() => {
+          throw new Error('quebrou')
+        }}
+      />,
+    )
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Adicionar ao carrinho' })),
+    )
+    expect(errorSpy).toHaveBeenCalledTimes(1)
+    errorSpy.mockRestore()
   })
 })

@@ -4,7 +4,7 @@ import React from 'react'
 import { cn } from '@/utilities/cn'
 
 const badgeVariants = cva(
-  'inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-semiforte leading-compacta',
+  'inline-flex items-center gap-1.5 rounded-pill px-2.5 py-0.5 text-xs font-semiforte leading-compacta',
   {
     variants: {
       tone: {
@@ -21,7 +21,17 @@ const badgeVariants = cva(
 
 export type BadgeProps = React.ComponentProps<'span'> & VariantProps<typeof badgeVariants>
 
+/** Tons que são estado do produto ganham o ponto de status de produto.html. */
+const STATUS_TONES = new Set(['success', 'warning', 'error'])
+
 /** Selo de estado. Sempre com texto: a cor nunca carrega o estado sozinha. */
-export function Badge({ tone, className, ...props }: BadgeProps) {
-  return <span data-slot="badge" className={cn(badgeVariants({ tone }), className)} {...props} />
+export function Badge({ tone, className, children, ...props }: BadgeProps) {
+  return (
+    <span data-slot="badge" className={cn(badgeVariants({ tone }), className)} {...props}>
+      {tone && STATUS_TONES.has(tone) ? (
+        <span data-slot="badge-dot" aria-hidden className="size-1.5 rounded-pill bg-current" />
+      ) : null}
+      {children}
+    </span>
+  )
 }

@@ -8,7 +8,7 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 - Tokens do app: `src/app/(app)/tokens.css` (fonte única; ponte shadcn em `globals.css`)
 - Auditoria dos protótipos: `docs/design-audit.md`
 - Logo e favicon: gerados por `pnpm brand` (`scripts/brand/generate.ts`) a partir de `src/lib/brand.ts` e dos tokens → `public/brand/` (logo claro, escuro e só o símbolo), `public/icon.svg`, `public/favicon.ico`, `public/apple-icon.png` e a geometria do componente `src/components/brand/Logo.tsx`. Não editar os gerados à mão
-- Marca (nome, tagline, WhatsApp): `src/lib/brand.ts`
+- Marca (nome, tagline, WhatsApp): `src/lib/brand.ts` · categorias: `src/lib/categories.ts` · pagamento (Pix, parcelas): `src/lib/payment.ts`
 - Componentes base: `src/components/ui/` (shadcn: botão, campo, rótulo, toast…) e `src/components/store/` (loja) · vitrine: `/design-system` (só em desenvolvimento)
 - Fontes: `src/fonts/` (Inter + Lora via `next/font/local`, ver `FONTES.md`)
 - Gate de contraste: `pnpm contrast` (pares de uso + anel de foco; sai com erro se algo falhar; também roda no `test:int`)
@@ -64,7 +64,15 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 6. Chip selecionado: preenchido de `acao-primaria`, texto `texto-sobre-acao` e ícone de check (estado nunca só por cor), como `.var-chip` de `produto.html`.
 7. Um preço só: `src/components/store/Price.tsx`, em centavos (`cents` ou `minCents`/`maxCents`).
 8. Um toast só: `toast` de `src/components/ui/sonner.tsx` (importar `sonner` direto é erro de lint).
-9. Campo da loja (`Field`) sobre `ui/label` + `ui/input`.
+9. Campo da loja (`Field`) sobre `ui/label` + `ui/input`. CPF, CEP e celular: `BrField` (ver Formulários).
+10. Card de produto (`ProductCard`), como o `.p-card` de `categoria.html`:
+    - Foto 1:1; selo no canto superior esquerdo da foto; categoria acima do nome; nome em até 2 linhas com a altura de 2 linhas reservada; preço preso na base, então os cards de uma linha se alinham.
+    - O nome é um link esticado sobre o card inteiro. O botão fica por cima (z-index), nunca dentro do link.
+    - Botão **marrom**: numa grade haveria vários, e dourado é 1 por tela. Rótulo pela disponibilidade: "Adicionar ao carrinho" (no celular estreito aparece "Adicionar", e o nome acessível segue completo), "Encomendar" (sob encomenda) ou "Esgotado" (bloqueado). Com mouse, aparece no hover ou no foco; no toque, sempre.
+    - Sem estrelas nem nota até existirem avaliações reais. Sem favorito e sem "de/por" (fora do escopo da 1ª venda).
+11. Preço (`Price`), um componente com variações: normal, `pix` ("R$ … no Pix (5% de desconto)") e `installments` ("ou 3x de R$ … sem juros"; some quando não há 2 parcelas). Desconto do Pix, número de parcelas e parcela mínima vêm **só** de `src/lib/payment.ts`, que o checkout também usa. Centavos inteiros: no Pix, meio centavo arredonda para cima; a parcela mostrada arredonda para baixo, para "sem juros" nunca somar mais que o preço.
+12. Selo de estado (`Badge` sucesso/aviso/erro) com o ponto de status de `produto.html`. "Sob encomenda" = par de aviso (âmbar).
+13. Carregando: `ProductCardSkeleton`/`ProductGridSkeleton` com as mesmas caixas do card (nada pula) e brilho pelo utilitário `esqueleto` (para com movimento reduzido); a grade anuncia "Carregando…" uma vez (`role="status"`). Vazio: `EmptyState`, sempre com o próximo passo (`action` obrigatório).
 
 ## Layout
 
@@ -78,7 +86,7 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 
 1. Contraste: texto ≥ 4,5:1, borda/ícone/foco ≥ 3:1 (gate de contraste).
 2. Foco sempre visível (anel do token `foco`, 2 px, opaco) e nunca escondido por header fixo ou modal. Componente não usa `outline-none` nem anel translúcido (o gate reprova).
-3. Teclado faz tudo que o mouse faz. Alvo de toque ≥ 24×24 px.
+3. Teclado faz tudo que o mouse faz. Alvo de toque ≥ 44 px em todo elemento clicável (chip, quantidade, botão de ícone, checkbox), medido por e2e em 320 px como um círculo de 44 px em volta do centro. Visual menor (checkbox de 16 px) ganha área invisível (`::after`).
 4. HTML semântico primeiro; ARIA só quando não basta. `lang="pt-BR"`.
 5. Link "Ir para o conteúdo" em toda página, apontando para `<main id tabIndex={-1}>`.
 6. Botão só com ícone tem rótulo em PT-BR. Ícone decorativo fica oculto do leitor de tela.
@@ -98,6 +106,7 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 6. Região `aria-live` existe desde o 1º render.
 7. Fluxo de compra funciona sem JavaScript.
 8. CEP `#####-###` com teclado numérico. `autocomplete` em e-mail, nome e endereço. Não pedir dado que não é necessário.
+9. CPF, CEP e celular: `BrField` (react-hook-form + zod). Máscara pela `react-number-format`, validação pela `@brazilian-utils/brazilian-utils` (dígitos do CPF, DDD existente); esquemas em `src/lib/brFields.ts`. O formulário guarda só os números. `useForm` com `mode: 'onBlur'` e `reValidateMode: 'onBlur'`.
 
 ## Estados e imagens
 

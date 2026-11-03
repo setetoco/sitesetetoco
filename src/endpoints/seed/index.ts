@@ -10,6 +10,7 @@ import { imageTshirtBlackData } from './image-tshirt-black'
 import { imageTshirtWhiteData } from './image-tshirt-white'
 import { imageHero1Data } from './image-hero-1'
 import { Address, Transaction, VariantOption } from '@/payload-types'
+import { CATEGORIES } from '@/lib/categories'
 
 const collections: CollectionSlug[] = [
   'categories',
@@ -30,16 +31,7 @@ const collections: CollectionSlug[] = [
   'orders',
 ]
 
-const categories = [
-  'Firmas',
-  'Pingentes',
-  'Aromaterapia',
-  'Pedrarias',
-  'Naturais',
-  'Chaveiros',
-  'Velas',
-  'Guias',
-]
+const categories = CATEGORIES
 
 const orixas = [
   { title: 'Oxalá', sense: 'Fé' },

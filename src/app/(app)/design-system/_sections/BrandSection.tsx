@@ -11,7 +11,7 @@ function ShopLink() {
   return (
     <Link
       href="/shop"
-      className="text-sm text-acao-primaria underline underline-offset-4 dark:text-destaque-texto-inverso"
+      className="inline-flex min-h-11 items-center text-sm text-acao-primaria underline underline-offset-4 dark:text-destaque-texto-inverso"
     >
       Ver a loja
     </Link>

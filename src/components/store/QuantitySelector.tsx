@@ -103,7 +103,7 @@ export function QuantitySelector({
             apply(current() + (event.key === 'ArrowUp' ? 1 : -1))
           }
         }}
-        className="sem-spinner-numerico tnum w-12 bg-transparent text-center text-base font-semiforte text-texto-primario"
+        className="sem-spinner-numerico tnum h-11 w-12 bg-transparent text-center text-base font-semiforte text-texto-primario"
       />
       <button
         type="button"

@@ -1,23 +1,42 @@
 import { formatBRL } from '@/lib/locale'
+import { installmentPlan, PAYMENT, pixPrice } from '@/lib/payment'
 import { cn } from '@/utilities/cn'
 
 /** Valores em centavos, como o plugin de e-commerce guarda. */
 type Amount =
-  | { cents: number; minCents?: never; maxCents?: never }
-  | { cents?: never; minCents: number; maxCents: number }
+  | { cents: number; minCents?: never; maxCents?: never; variant?: Variant }
+  | { cents?: never; minCents: number; maxCents: number; variant?: 'default' }
+
+/**
+ * default: o preço · pix: com o desconto do Pix · installments: "ou 3x de …".
+ * Pix e parcelas vêm de src/lib/payment.ts (a mesma regra do checkout).
+ */
+type Variant = 'default' | 'pix' | 'installments'
 
 type Props = Amount & {
   as?: 'span' | 'p'
   className?: string
 }
 
+function label({ cents, minCents, maxCents, variant = 'default' }: Amount): string | null {
+  if (typeof cents !== 'number') {
+    return minCents === maxCents
+      ? formatBRL(minCents)
+      : `${formatBRL(minCents)} – ${formatBRL(maxCents)}`
+  }
+  if (variant === 'pix') {
+    return `${formatBRL(pixPrice(cents))} no Pix (${PAYMENT.pixDiscountPercent}% de desconto)`
+  }
+  if (variant === 'installments') {
+    const plan = installmentPlan(cents)
+    return plan ? `ou ${plan.count}x de ${formatBRL(plan.installmentCents)} sem juros` : null
+  }
+  return formatBRL(cents)
+}
+
 /** Único componente de preço: R$ em números tabulares; faixa quando mínimo ≠ máximo. */
-export function Price({ cents, minCents, maxCents, as: Tag = 'span', className }: Props) {
-  const text =
-    typeof cents === 'number'
-      ? formatBRL(cents)
-      : minCents === maxCents
-        ? formatBRL(minCents)
-        : `${formatBRL(minCents)} – ${formatBRL(maxCents)}`
+export function Price({ as: Tag = 'span', className, ...amount }: Props) {
+  const text = label(amount as Amount)
+  if (text === null) return null
   return <Tag className={cn('tnum', className)}>{text}</Tag>
 }

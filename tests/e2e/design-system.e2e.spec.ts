@@ -1,8 +1,20 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 const url = 'http://localhost:3000/design-system'
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+
+/** Rola a página inteira (as fotos lazy carregam ou falham) e volta ao topo. */
+async function scrollThrough(page: Page) {
+  await page.evaluate(async () => {
+    for (let y = 0; y < document.documentElement.scrollHeight; y += 500) {
+      window.scrollTo(0, y)
+      await new Promise((r) => setTimeout(r, 60))
+    }
+    window.scrollTo(0, 0)
+  })
+  await page.waitForLoadState('networkidle')
+}
 
 test.describe('/design-system', () => {
   test('axe sem violações (WCAG 2.2 AA)', async ({ page }, testInfo) => {
@@ -22,6 +34,7 @@ test.describe('/design-system', () => {
       results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`),
     ).toEqual([])
 
+    await scrollThrough(page)
     await page.screenshot({
       path: testInfo.outputPath('design-system-desktop.png'),
       fullPage: true,
@@ -36,7 +49,80 @@ test.describe('/design-system', () => {
     const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth)
     expect(scrollWidth).toBeLessThanOrEqual(320)
 
+    await scrollThrough(page)
     await page.screenshot({ path: testInfo.outputPath('design-system-320.png'), fullPage: true })
+  })
+
+  test('toque mínimo de 44 px em todo elemento clicável (320 px)', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 })
+    await page.goto(url, { waitUntil: 'networkidle' })
+    const small = await page.evaluate(async () => {
+      const MIN = 44
+      const selector =
+        'a[href], button, input:not([type="hidden"]), select, textarea, [role="checkbox"], [role="combobox"], [tabindex]:not([tabindex="-1"])'
+      const els = [...document.querySelectorAll<HTMLElement>(`#conteudo :is(${selector})`)]
+      const out: string[] = []
+      for (const el of els) {
+        el.scrollIntoView({ block: 'center' })
+        await new Promise((r) => requestAnimationFrame(() => r(null)))
+        const r = el.getBoundingClientRect()
+        if (r.width === 0 || r.height === 0) continue
+        const cx = r.left + r.width / 2
+        const cy = r.top + r.height / 2
+        // O toque acerta o controle (ou o rótulo ligado a ele)? Conta ::after e link esticado.
+        const hits = (x: number, y: number) => {
+          const hit = document.elementFromPoint(x, y)
+          if (!hit) return false
+          if (hit === el || el.contains(hit)) return true
+          const label = hit.closest('label')
+          return !!label && (label.control === el || label.contains(el))
+        }
+        // Área clicável real: varre 1 px por vez a partir do centro, nos dois eixos.
+        const reach = (dx: number, dy: number) => {
+          let d = 1
+          while (d <= MIN && hits(cx + dx * d, cy + dy * d)) d++
+          return d - 1
+        }
+        const width = reach(-1, 0) + reach(1, 0) + 1
+        const height = reach(0, -1) + reach(0, 1) + 1
+        if (width < MIN || height < MIN) {
+          const name = el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 30) ?? ''
+          out.push(`${el.tagName.toLowerCase()} "${name}": área clicável ${width}×${height}`)
+        }
+      }
+      return out
+    })
+    expect(small).toEqual([])
+  })
+
+  test('skeleton do card tem a altura do card real (nada pula ao carregar)', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(url, { waitUntil: 'networkidle' })
+    const card = await page.locator('#conteudo article').first().boundingBox()
+    const skeleton = await page.locator('[data-slot="card-skeleton"]').first().boundingBox()
+    expect(Math.abs((card?.height ?? 0) - (skeleton?.height ?? -99))).toBeLessThanOrEqual(1)
+    expect(Math.abs((card?.width ?? 0) - (skeleton?.width ?? -99))).toBeLessThanOrEqual(1)
+  })
+
+  test('foto que falha (mesmo antes da hidratação) vira o substituto, nunca imagem quebrada', async ({
+    page,
+  }) => {
+    await page.goto(url, { waitUntil: 'networkidle' })
+    const card = page.locator('#conteudo article').filter({ hasText: 'Guia de miçangas' })
+    await card.scrollIntoViewIfNeeded() // a foto é lazy: só pede quando chega perto da tela
+    await expect(card.getByRole('img', { name: 'Guia de miçangas' })).toBeVisible()
+    await expect(card.locator('img')).toHaveCount(0)
+  })
+
+  test('cards da mesma linha com o preço alinhado na base', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(url, { waitUntil: 'networkidle' })
+    const bottoms = await page
+      .locator('#conteudo article')
+      .evaluateAll((cards) =>
+        cards.map((c) => Math.round(c.querySelector('.tnum')!.getBoundingClientRect().bottom)),
+      )
+    expect(new Set(bottoms).size).toBe(1)
   })
 
   test('link "Ir para o conteúdo" é o primeiro Tab e leva ao <main>', async ({ page }) => {
@@ -168,7 +254,9 @@ test.describe('/design-system: comportamento visual', () => {
     page,
   }) => {
     await page.goto(url)
-    const sold = page.getByRole('button', { name: 'Esgotado' })
+    const sold = page
+      .getByRole('region', { name: 'Botões' })
+      .getByRole('button', { name: 'Esgotado' })
     await expect(sold).toHaveAttribute('aria-disabled', 'true')
     const look = await sold.evaluate((el) => {
       const s = getComputedStyle(el)
@@ -217,6 +305,7 @@ test.describe('/design-system: comportamento visual', () => {
         'animate-pulse',
         'animate-spin',
         'transicao-suave',
+        'esqueleto',
       ].map((className): HTMLElement => {
         const el = document.createElement('div')
         el.className = className

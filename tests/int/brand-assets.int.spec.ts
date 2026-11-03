@@ -8,6 +8,7 @@ import { LOGO_PATH } from '@/components/brand/LogoMark'
 
 import { buildBrandAssets, heptagramPath } from '../../scripts/brand/generate.ts'
 import { readRepoColorTokens } from '../../scripts/contrast/tokens.ts'
+import { contrastRatio } from '../../scripts/contrast/wcag.ts'
 
 /**
  * Logo e favicon saem de `pnpm brand` (scripts/brand/generate.ts), a partir de
@@ -56,6 +57,14 @@ describe('logo (SVG fixo, texto em contorno)', () => {
         tokens.get('destaque-texto-inverso'),
       ]),
     )
+  })
+
+  test('slogan da versão clara é texto legível: dourado de texto com AA (≥ 4,5:1)', () => {
+    const tagline = [...light.matchAll(/<path d="[^"]+" fill="(#[0-9a-f]{6})"\/>/g)].at(-1)?.[1]
+    expect(tagline).toBe(tokens.get('destaque-texto'))
+    for (const bg of ['superficie-base', 'superficie-cartao']) {
+      expect(contrastRatio(tagline!, tokens.get(bg)!), bg).toBeGreaterThanOrEqual(4.5)
+    }
   })
 
   test('só o símbolo: heptagrama em currentColor, sem texto', () => {

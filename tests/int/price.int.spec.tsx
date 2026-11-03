@@ -40,3 +40,31 @@ describe('Price', () => {
     expect(container.firstElementChild?.tagName).toBe('P')
   })
 })
+
+describe('Price: variações (Pix e parcelado) da configuração única', () => {
+  test('Pix: preço com o desconto e o % escrito', () => {
+    const { container } = render(<Price cents={1290} variant="pix" />)
+    expect(text(container.firstElementChild)).toBe('R$ 12,26 no Pix (5% de desconto)')
+  })
+
+  test('parcelado: "ou 3x de R$ … sem juros"', () => {
+    const { container } = render(<Price cents={10000} variant="installments" />)
+    expect(text(container.firstElementChild)).toBe('ou 3x de R$ 33,33 sem juros')
+  })
+
+  test('parcelado abaixo do mínimo não mostra nada (nunca "1x")', () => {
+    const { container } = render(<Price cents={900} variant="installments" />)
+    expect(container.firstElementChild).toBeNull()
+  })
+
+  test('todas as variações em números tabulares', () => {
+    const { container } = render(
+      <>
+        <Price cents={1290} />
+        <Price cents={1290} variant="pix" />
+        <Price cents={10000} variant="installments" />
+      </>,
+    )
+    for (const el of container.children) expect(el.className).toContain('tnum')
+  })
+})

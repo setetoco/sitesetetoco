@@ -1,0 +1,116 @@
+import { zodResolver } from '@hookform/resolvers/zod'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useForm } from 'react-hook-form'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { z } from 'zod'
+
+import { BrField } from '@/components/store/BrField'
+import { BR_FIELDS, cepSchema, cpfSchema, mobilePhoneSchema } from '@/lib/brFields'
+
+afterEach(cleanup)
+
+const message = (schema: z.ZodType, value: string) => {
+  const result = schema.safeParse(value)
+  return result.success ? null : result.error.issues[0]?.message
+}
+
+describe('esquemas BR (zod + @brazilian-utils)', () => {
+  test('CPF confere os dígitos verificadores', () => {
+    expect(message(cpfSchema, '52998224725')).toBeNull()
+    expect(message(cpfSchema, '52998224724')).toBe('Informe um CPF válido (11 números).')
+    expect(message(cpfSchema, '11111111111')).toBe('Informe um CPF válido (11 números).')
+    expect(message(cpfSchema, '')).toBe('Informe o CPF.')
+  })
+
+  test('CEP com 8 números', () => {
+    expect(message(cepSchema, '01310100')).toBeNull()
+    expect(message(cepSchema, '0131010')).toBe('Informe um CEP válido (8 números).')
+    expect(message(cepSchema, '')).toBe('Informe o CEP.')
+  })
+
+  test('celular com DDD existente e 9 na frente', () => {
+    expect(message(mobilePhoneSchema, '11987654321')).toBeNull()
+    expect(message(mobilePhoneSchema, '00987654321')).toBe(
+      'Informe um celular com DDD (11 números).',
+    )
+    expect(message(mobilePhoneSchema, '1138764321')).toBe(
+      'Informe um celular com DDD (11 números).',
+    )
+    expect(message(mobilePhoneSchema, '')).toBe('Informe o celular.')
+  })
+})
+
+describe('BR_FIELDS: teclado e preenchimento automático', () => {
+  test('CPF e CEP com teclado numérico; celular com teclado de telefone', () => {
+    expect(BR_FIELDS.cpf).toMatchObject({ format: '###.###.###-##', inputMode: 'numeric' })
+    expect(BR_FIELDS.cep).toMatchObject({
+      format: '#####-###',
+      inputMode: 'numeric',
+      autoComplete: 'postal-code',
+    })
+    expect(BR_FIELDS.mobilePhone).toMatchObject({
+      format: '(##) #####-####',
+      type: 'tel',
+      inputMode: 'tel',
+      autoComplete: 'tel-national',
+    })
+  })
+})
+
+const schema = z.object({ cpf: cpfSchema, cep: cepSchema, celular: mobilePhoneSchema })
+type Values = z.infer<typeof schema>
+
+function Form({ onValid = () => {} }: { onValid?: (values: Values) => void }) {
+  const { control, handleSubmit } = useForm<Values>({
+    resolver: zodResolver(schema),
+    defaultValues: { cpf: '', cep: '', celular: '' },
+    mode: 'onBlur',
+    reValidateMode: 'onBlur',
+  })
+  return (
+    <form noValidate onSubmit={handleSubmit(onValid)}>
+      <BrField control={control} name="cpf" kind="cpf" label="CPF" />
+      <BrField control={control} name="cep" kind="cep" label="CEP" />
+      <BrField control={control} name="celular" kind="mobilePhone" label="Celular" />
+      <button type="submit">Salvar</button>
+    </form>
+  )
+}
+
+describe('BrField (react-hook-form + máscara)', () => {
+  test('mostra a máscara, mas o formulário recebe só os números', async () => {
+    const onValid = vi.fn()
+    render(<Form onValid={onValid} />)
+    const cpf = screen.getByLabelText('CPF')
+    fireEvent.change(cpf, { target: { value: '52998224725' } })
+    expect((cpf as HTMLInputElement).value).toBe('529.982.247-25')
+    fireEvent.change(screen.getByLabelText('CEP'), { target: { value: '01310100' } })
+    fireEvent.change(screen.getByLabelText('Celular'), { target: { value: '11987654321' } })
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Salvar' })))
+    expect(onValid.mock.calls[0]?.[0]).toEqual({
+      cpf: '52998224725',
+      cep: '01310100',
+      celular: '11987654321',
+    })
+  })
+
+  test('erro aparece no blur, ligado ao campo, sem validar a cada tecla', async () => {
+    render(<Form />)
+    const cep = screen.getByLabelText('CEP')
+    fireEvent.change(cep, { target: { value: '0131' } })
+    expect(screen.queryByText('Informe um CEP válido (8 números).')).toBeNull()
+    fireEvent.blur(cep)
+    const error = await screen.findByText('Informe um CEP válido (8 números).')
+    await waitFor(() => expect(cep.getAttribute('aria-invalid')).toBe('true'))
+    expect(cep.getAttribute('aria-describedby')?.split(' ')).toContain(error.closest('[id]')?.id)
+  })
+
+  test('atributos de teclado e autocomplete no input real', () => {
+    render(<Form />)
+    const phone = screen.getByLabelText('Celular')
+    expect(phone.getAttribute('type')).toBe('tel')
+    expect(phone.getAttribute('autocomplete')).toBe('tel-national')
+    expect(screen.getByLabelText('CEP').getAttribute('inputmode')).toBe('numeric')
+    expect(screen.getByLabelText('CPF').getAttribute('inputmode')).toBe('numeric')
+  })
+})
