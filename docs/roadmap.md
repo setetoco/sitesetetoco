@@ -29,7 +29,7 @@ Etapas com pagamento, dinheiro ou segurança: rodar /code-review antes do commit
 
 ## Fase E — Qualidade
 16. Migrações do banco: trocar o ajuste automático do Payload por migrações controladas (obrigatório antes do deploy)
-17. Segurança (escopo 30)
+17. Segurança (escopo 30) — rechecar happy-dom (alertas altos) quando o Payload atualizar o richtext-lexical
 18. SEO técnico (escopo 34)
 19. Sentry + PostHog (escopo 32, 37)
 20. Testes E2E + CI + performance (escopo 31) — investigar teste do carrinho instável só na suíte completa
