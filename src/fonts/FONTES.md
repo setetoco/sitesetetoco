@@ -17,3 +17,15 @@ Decisões:
   exigiria ferramenta nova (pyftsubset); fica como otimização opcional (~40–60% menor, estimado).
 - `display: swap` + fallback métrico (`adjustFontFallback`) contra salto de layout, em
   `src/app/(app)/fonts.ts`.
+
+## Fontes do script do logo (não vão para o site)
+
+`pnpm brand` desenha o texto do logo em contorno e precisa das instâncias estáticas, porque o
+fontkit falha com WOFF2 variável. Ficam em `scripts/brand/fonts/` (fora de `src/`, o site não
+carrega), com as licenças OFL ao lado.
+
+| Arquivo | Uso no logo | Origem (URL pinada por tag) | SHA-256 |
+| --- | --- | --- | --- |
+| `Lora-SemiBold.woff2` | nome | `https://raw.githubusercontent.com/cyrealtype/Lora/v3.021/fonts/webfonts/Lora-SemiBold.woff2` | `dfdfaf7165466ec43b74ea36e7333157433082362f55b97279518545e1ce0ee3` |
+| `Lora-SemiBoldItalic.woff2` | "7" em itálico | `https://raw.githubusercontent.com/cyrealtype/Lora/v3.021/fonts/webfonts/Lora-SemiBoldItalic.woff2` | `5ffb85da42339a14aa0f573bd924cb43bea0bb4e24d68f025109f9c4eeea3d7b` |
+| `Inter-Medium.woff2` | slogan | `https://raw.githubusercontent.com/rsms/inter/v4.1/docs/font-files/Inter-Medium.woff2` | `0ff3e94614e1493eb556314fd247ae6c4a85a7783b4cc86be539940cf83f2a48` |

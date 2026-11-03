@@ -4,7 +4,7 @@ const COLOR_GROUPS: { title: string; prefixes: string[] }[] = [
   { title: 'Superfícies', prefixes: ['superficie-'] },
   { title: 'Texto', prefixes: ['texto-'] },
   { title: 'Ações', prefixes: ['acao-'] },
-  { title: 'Destaque dourado', prefixes: ['destaque-', 'contorno-'] },
+  { title: 'Destaque dourado', prefixes: ['destaque-'] },
   { title: 'Retorno ao cliente', prefixes: ['feedback-'] },
   { title: 'Bordas, foco e sobreposição', prefixes: ['borda-', 'foco', 'overlay'] },
 ]
@@ -14,7 +14,7 @@ function Swatch({ name, value }: { name: string; value: string }) {
     <li className="flex items-center gap-3">
       <span
         aria-hidden
-        className="size-11 shrink-0 rounded-padrao border border-borda-padrao"
+        className="size-11 shrink-0 rounded-miudo border border-borda-padrao"
         style={{ backgroundColor: `var(--color-${name})` }}
       />
       <span className="flex min-w-0 flex-col">

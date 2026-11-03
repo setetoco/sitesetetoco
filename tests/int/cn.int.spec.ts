@@ -17,7 +17,7 @@ describe('cn: cada grupo de token', () => {
   })
 
   test('tamanho de texto: o último vence e não apaga a cor', () => {
-    expect(cn('text-sm text-corpo-funil')).toBe('text-corpo-funil')
+    expect(cn('text-mini text-sm')).toBe('text-sm')
     expect(words(cn('text-mini text-texto-primario'))).toEqual(['text-mini', 'text-texto-primario'])
   })
 
@@ -37,15 +37,15 @@ describe('cn: cada grupo de token', () => {
   })
 
   test('raio: o último vence', () => {
-    expect(cn('rounded-padrao rounded-controle')).toBe('rounded-controle')
+    expect(cn('rounded-miudo rounded-controle')).toBe('rounded-controle')
     expect(cn('rounded-lg rounded-cartao')).toBe('rounded-cartao')
   })
 
   test('sombra: tamanho e cor da sombra são grupos diferentes', () => {
     expect(cn('shadow-elevado shadow-sobreposto')).toBe('shadow-sobreposto')
-    expect(words(cn('shadow-cta shadow-acao-primaria'))).toEqual([
+    expect(words(cn('shadow-destaque shadow-acao-primaria'))).toEqual([
       'shadow-acao-primaria',
-      'shadow-cta',
+      'shadow-destaque',
     ])
   })
 
@@ -55,10 +55,10 @@ describe('cn: cada grupo de token', () => {
   })
 
   test('largura máxima, letter-spacing, easing e grade', () => {
-    expect(cn('max-w-funil max-w-loja')).toBe('max-w-loja')
+    expect(cn('max-w-estreito max-w-loja')).toBe('max-w-loja')
     expect(cn('tracking-wide tracking-marcador')).toBe('tracking-marcador')
     expect(cn('ease-in ease-padrao')).toBe('ease-padrao')
-    expect(cn('grid-cols-2 grid-cols-funil')).toBe('grid-cols-funil')
+    expect(cn('grid-cols-2 grid-cols-tarefa-resumo')).toBe('grid-cols-tarefa-resumo')
   })
 })
 

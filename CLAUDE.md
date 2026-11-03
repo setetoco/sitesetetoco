@@ -22,13 +22,15 @@ Brazilian e-commerce store. Only Brazil, prices in BRL, physical inventory.
 - `pnpm exec tsc --noEmit` — type check
 - `pnpm test:int` — unit/integration tests (Vitest)
 - `pnpm test:e2e` — end-to-end tests (Playwright)
+- `pnpm contrast` — contrast gate (WCAG pairs from `tokens.css` + focus ring); run after changing any color token
+- `pnpm brand` — regenerate logo and favicon from `src/lib/brand.ts` and the tokens
 - `pnpm generate:types` — run after changing collections or globals
 - `pnpm generate:importmap` — run after adding custom admin components
 - Tests use the test database from `.env.test` (Neon branch), never the dev database.
 
 ## Done means
 
-Lint, type check and the relevant tests pass.
+Lint, type check, `pnpm contrast` and the relevant tests pass.
 
 # Claude Code
 

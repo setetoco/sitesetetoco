@@ -7,7 +7,7 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 - Protótipos: `docs/prototypes/` (home, categoria, produto, carrinho, checkout-entrega, checkout-pagamento)
 - Tokens do app: `src/app/(app)/tokens.css` (fonte única; ponte shadcn em `globals.css`)
 - Auditoria dos protótipos: `docs/design-audit.md`
-- Logo: `docs/design/logo/` · componente `src/components/brand/` · favicon: `public/icon.svg` e `public/favicon.ico`
+- Logo e favicon: gerados por `pnpm brand` (`scripts/brand/generate.ts`) a partir de `src/lib/brand.ts` e dos tokens → `public/brand/` (logo claro, escuro e só o símbolo), `public/icon.svg`, `public/favicon.ico`, `public/apple-icon.png` e a geometria do componente `src/components/brand/Logo.tsx`. Não editar os gerados à mão
 - Marca (nome, tagline, WhatsApp): `src/lib/brand.ts`
 - Componentes base: `src/components/ui/` (shadcn: botão, campo, rótulo, toast…) e `src/components/store/` (loja) · vitrine: `/design-system` (só em desenvolvimento)
 - Fontes: `src/fonts/` (Inter + Lora via `next/font/local`, ver `FONTES.md`)
@@ -18,11 +18,12 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 1. Identidade visual é do dono. Skills de design ajudam em acessibilidade, layout, espaçamento e acabamento; **nunca trocam cores, marca ou estilo**.
 2. Protótipo é referência, não fonte de verdade. Em conflito, **WCAG vale mais que o protótipo**. Dados fictícios do protótipo (preços, avaliações, números, WhatsApp) não entram.
 3. Paleta: marrom (`#2A1D14`…`#5F4633`), dourado (`#C08A2D`…`#E9C87C`), creme (`#FAF7F1`/`#F0EADF`). Mudou um token → rodar o gate de contraste.
-4. Logo: heptagrama {7/3} em traço, `currentColor`, viewBox 32 + "7 Toco" em Lora + "artigos de umbanda". Nome institucional: "Loja 7 Toco".
-5. Fontes: Inter (texto) e Lora (títulos), hospedadas no próprio site (sem CDN de fontes). Preço e tabela sempre com números tabulares (`tnum`).
-6. Mood: sóbrio, acolhedor, digno, confiável. Não é premium nem luxuoso.
-7. Proibido no visual: caveiras, vermelho-e-preto agressivo, letra gótica, visual esotérico genérico, contador de urgência, escassez fabricada, pop-up agressivo, selo ou credencial inventados, símbolos só da linha de esquerda.
-8. Blocos sem dado real (mais vendidos, ofertas, depoimentos, blog, newsletter) ficam ocultos até existir o dado. Nunca avaliação ou número fictício.
+4. Logo: heptagrama {7/3} em traço + nome em maiúsculas com tracking largo (Lora 600) + começo do nome (`wordmarkAccent`, hoje "7") em dourado, itálico e maior + slogan em maiúsculas pequenas (Inter 500). Texto em contorno (fontes OFL), então o logo não depende de fonte; nome acessível = `brand.name` ("Loja 7 Toco"). As fontes do script ficam em `scripts/brand/fonts/` e nunca vão para o site.
+5. Favicon: quadrado arredondado `superficie-inversa-elevada` com o heptagrama `destaque-marca` e traço mais grosso. O quadrado separa o símbolo da aba clara e da escura; nada de media query de tema.
+6. Fontes: Inter (texto) e Lora (títulos), hospedadas no próprio site (sem CDN de fontes). Preço e tabela sempre com números tabulares (`tnum`).
+7. Mood: sóbrio, acolhedor, digno, confiável. Não é premium nem luxuoso.
+8. Proibido no visual: caveiras, vermelho-e-preto agressivo, letra gótica, visual esotérico genérico, contador de urgência, escassez fabricada, pop-up agressivo, selo ou credencial inventados, símbolos só da linha de esquerda.
+9. Blocos sem dado real (mais vendidos, ofertas, depoimentos, blog, newsletter) ficam ocultos até existir o dado. Nunca avaliação ou número fictício.
 
 ## Tokens
 
@@ -30,12 +31,18 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 2. Token tem nome pelo papel (`acao-primaria`), nunca pela cor (`marrom-500`).
 3. Exceção: onde o CSS não chega (`themeColor`, imagem OG), a cor vai literal com o nome do token em comentário.
 4. Tema único (sem dark mode no MVP). O modo escuro do sistema nunca muda a loja; `dark:` só vale dentro de um bloco escuro (`.superficie-escura`).
-5. CTA dourado único: `acao-destaque-forte`. Botão sempre retangular (`radius-controle`, 10 px); cartão com `radius-cartao` (16 px).
-6. Texto corrido 16 px. Fora do funil, só a escala padrão de tamanho (xs…3xl); os tamanhos `*-funil` são só do checkout.
-7. Largura máxima da loja `container-loja` (1240 px); funil `container-funil` (1080 px). Breakpoints padrão do Tailwind (sem 900 px).
+5. Quatro raios, só os dos protótipos: `miudo` (6 px, selo e amostra), `controle` (10 px, todo controle), `cartao` (16 px, cartão e painel) e `pill` (chip, busca).
+6. Texto corrido 16 px. Uma escala de tamanho para a loja toda, checkout incluído: xs…3xl + `mini`.
+7. Largura máxima da loja `container-loja` (1240 px); tarefa focada (checkout, conta) `container-estreito` (1080 px). Breakpoints padrão do Tailwind (sem 900 px).
 8. Cor de erro nunca como fundo de promoção ou desconto.
 9. Decisões completas e auditoria dos protótipos: `docs/design-audit.md`.
-10. Um token só existe se algum protótipo de `docs/prototypes/` usa o valor. Novo namespace de token → cadastrar em `src/utilities/tokenScales.ts`.
+10. Um token só existe se algum protótipo de `docs/prototypes/` usa o papel. O valor segue o protótipo, salvo ajuste com motivo escrito no `tokens.css`: WCAG (ex.: `borda-enfase`, `texto-desabilitado`) ou valores unidos (ex.: hero com `radius-cartao`). Novo namespace de token → cadastrar em `src/utilities/tokenScales.ts`.
+11. Tokens enxutos (`tests/int/design-tokens.int.spec.ts` confere):
+    - Cores quase iguais (ΔE < 3) viram uma só. Mesmo valor com papéis diferentes pode (ex.: `acao-primaria` e `superficie-inversa-elevada`).
+    - Nome é papel genérico, nunca de uma página (funil, cabeçalho, miniatura…). Específico só com motivo escrito no `tokens.css` (hoje: alturas do cabeçalho, que reservam o espaço e alimentam o `scroll-padding`).
+    - Superfície escura em 3 camadas, como a clara: `superficie-inversa` (rodapé, avisos), `-elevada` (cabeçalho, gaveta), `-realce` (hover, miniatura sem foto).
+12. `borda-enfase` (campo, chip, quadro): tom suave, mas ≥ 3:1 sobre base, cartão e elevada (gate). `borda-padrao` é só divisória e contorno de cartão.
+13. `texto-desabilitado` também valida 4,5:1. Por isso difere do secundário pela cor (cinza neutro × marrom) e, sempre, por pista fora da cor: fundo elevado, borda tracejada e o motivo em texto ("Esgotado").
 
 ## Nomes
 
@@ -45,11 +52,19 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 
 ## Componentes
 
-1. Um botão só: `src/components/ui/button.tsx`. Código novo passa `variant` (`primary`, `highlight`, `secondary`, `link`) e `size` (`md`, `lg`); as variantes `default`, `outline`, `ghost` e `nav` são do template e saem quando as páginas dele forem refeitas.
-2. Botão bloqueado usa `aria-disabled` (o botão segue focável); `disabled` vira `aria-disabled`. Bloqueado ou `pending`, o botão não dispara clique nem envia formulário.
-3. Um preço só: `src/components/store/Price.tsx`, em centavos (`cents` ou `minCents`/`maxCents`).
-4. Um toast só: `toast` de `src/components/ui/sonner.tsx` (importar `sonner` direto é erro de lint).
-5. Campo da loja (`Field`) sobre `ui/label` + `ui/input`.
+1. Um botão só: `src/components/ui/button.tsx`. Código novo passa `variant` e `size` (`md`, `lg`); as variantes `default`, `outline`, `ghost` e `nav` são do template e saem quando as páginas dele forem refeitas.
+2. Hierarquia de botões (o olho acha a compra primeiro; cada nível pesa menos que o anterior):
+   - Dourado (`highlight`) = ação de compra: adicionar ao carrinho, finalizar, pagar. **No máximo 1 por tela**: dois dourados competem e nenhum vira o caminho.
+   - Marrom (`primary`) = ação importante que não é compra (calcular frete, salvar endereço, entrar).
+   - Contorno (`secondary`) = secundária, alternativa ao lado da principal.
+   - Link (`link`) = terciária, caminho de saída sem peso de ação.
+3. Botão bloqueado usa `aria-disabled` (o botão segue focável); `disabled` vira `aria-disabled`. Bloqueado ou `pending`, o botão não dispara clique nem envia formulário.
+4. Carregando (`pending`): mantém a cor da variante, gira o ícone e troca o texto por "Enviando…" sem mudar a largura (com `asChild`, só bloqueia: quem passa o filho cuida do texto). Não pode parecer desabilitado (carregando ≠ indisponível).
+5. Indisponível: fundo `superficie-elevada`, texto `texto-desabilitado`, borda tracejada e o motivo no texto do botão.
+6. Chip selecionado: preenchido de `acao-primaria`, texto `texto-sobre-acao` e ícone de check (estado nunca só por cor), como `.var-chip` de `produto.html`.
+7. Um preço só: `src/components/store/Price.tsx`, em centavos (`cents` ou `minCents`/`maxCents`).
+8. Um toast só: `toast` de `src/components/ui/sonner.tsx` (importar `sonner` direto é erro de lint).
+9. Campo da loja (`Field`) sobre `ui/label` + `ui/input`.
 
 ## Layout
 

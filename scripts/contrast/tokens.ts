@@ -15,7 +15,6 @@ const RGB_ALPHA = /^rgb\( ?\d{1,3} \d{1,3} \d{1,3} \/ 0(?:\.\d{1,3})? ?\)$/;
 const ALPHA_TOKENS: ReadonlySet<string> = new Set([
   'overlay',
   'borda-sobre-inverso',
-  'borda-funil',
 ]);
 
 export function readColorTokens(css: string): ReadonlyMap<string, string> {

@@ -3,9 +3,9 @@ import { notFound } from 'next/navigation'
 
 import { readRepoColorTokens } from '../../../../scripts/contrast/tokens.ts'
 import { BrandSection } from './_sections/BrandSection'
+import { ButtonsSection } from './_sections/ButtonsSection'
 import { ColorsSection } from './_sections/ColorsSection'
 import { ComponentsSection } from './_sections/ComponentsSection'
-import { CtaSection } from './_sections/CtaSection'
 import { ShapeSection } from './_sections/ShapeSection'
 import { TypographySection } from './_sections/TypographySection'
 import { isDesignSystemEnabled } from './enabled'
@@ -32,7 +32,7 @@ export default function DesignSystemPage() {
           contraste.
         </p>
       </header>
-      <CtaSection tokens={tokens} />
+      <ButtonsSection tokens={tokens} />
       <ColorsSection tokens={tokens} />
       <TypographySection />
       <ShapeSection />

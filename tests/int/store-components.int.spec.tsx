@@ -9,6 +9,9 @@ import { ProductCard } from '@/components/store/ProductCard'
 import { QuantitySelector } from '@/components/store/QuantitySelector'
 import { SectionTitle } from '@/components/store/SectionTitle'
 import { SecurityNotice } from '@/components/store/SecurityNotice'
+import { Input } from '@/components/ui/input'
+import { Select, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
 
 afterEach(cleanup)
 
@@ -189,6 +192,21 @@ describe('Chip', () => {
     expect(onClickSpy).toHaveBeenCalledTimes(1)
   })
 
+  test('selecionado: preenchido de marrom com texto claro e o check (estado não só por cor)', () => {
+    render(
+      <>
+        <Chip selected>Velas</Chip>
+        <Chip>Guias</Chip>
+      </>,
+    )
+    const on = screen.getByRole('button', { name: /Velas/ })
+    const classes = on.className.split(' ')
+    expect(classes).toContain('bg-acao-primaria')
+    expect(classes).toContain('text-texto-sobre-acao')
+    expect(on.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+    expect(screen.getByRole('button', { name: /Guias/ }).querySelector('svg')).toBeNull()
+  })
+
   test('asChild com link: filtro funciona sem JS e marca o atual com aria-current', () => {
     render(
       <Chip asChild selected>
@@ -253,5 +271,28 @@ describe('SecurityNotice', () => {
     render(<SecurityNotice>Texto do produto.</SecurityNotice>)
     const note = screen.getByRole('note', { name: 'Aviso de segurança' })
     expect(note.textContent).toContain('Texto do produto.')
+  })
+})
+
+describe('controles base (shadcn) usam o raio de controle (10 px)', () => {
+  test('campo, área de texto e seletor', () => {
+    render(
+      <>
+        <Input aria-label="Nome" />
+        <Textarea aria-label="Recado" />
+        <Select>
+          <SelectTrigger aria-label="Entrega">
+            <SelectValue />
+          </SelectTrigger>
+        </Select>
+      </>,
+    )
+    for (const el of [
+      screen.getByRole('textbox', { name: 'Nome' }),
+      screen.getByRole('textbox', { name: 'Recado' }),
+      screen.getByRole('combobox', { name: 'Entrega' }),
+    ]) {
+      expect(el.className.split(' ')).toContain('rounded-controle')
+    }
   })
 })

@@ -138,6 +138,70 @@ test.describe('/design-system: comportamento visual', () => {
     expect(await color('dark-panel')).toBe('rgb(233, 200, 124)') // destaque-texto-inverso
   })
 
+  test('no máximo 1 botão dourado (ação de compra) na tela', async ({ page }) => {
+    await page.goto(url)
+    const gold = await page
+      .locator('#conteudo button, #conteudo a')
+      .evaluateAll(
+        (els) =>
+          els.filter((el) => getComputedStyle(el).backgroundColor === 'rgb(192, 138, 45)').length,
+      )
+    expect(gold).toBe(1)
+  })
+
+  test('botão carregando mantém a cor da variante, gira o ícone e diz "Enviando…"', async ({
+    page,
+  }) => {
+    await page.goto(url)
+    const pending = page.getByRole('button', { name: 'Enviando…' })
+    await expect(pending).toHaveAttribute('aria-busy', 'true')
+    const look = await pending.evaluate((el) => {
+      const s = getComputedStyle(el)
+      const icon = el.querySelector('svg')
+      const spin = icon ? getComputedStyle(icon).animationName : 'none'
+      return { bg: s.backgroundColor, cursor: s.cursor, spin }
+    })
+    expect(look).toEqual({ bg: 'rgb(74, 53, 39)', cursor: 'progress', spin: 'spin' }) // acao-primaria
+  })
+
+  test('botão indisponível: fundo elevado, borda tracejada e o motivo em texto', async ({
+    page,
+  }) => {
+    await page.goto(url)
+    const sold = page.getByRole('button', { name: 'Esgotado' })
+    await expect(sold).toHaveAttribute('aria-disabled', 'true')
+    const look = await sold.evaluate((el) => {
+      const s = getComputedStyle(el)
+      return { bg: s.backgroundColor, border: s.borderTopStyle }
+    })
+    expect(look).toEqual({ bg: 'rgb(240, 234, 223)', border: 'dashed' }) // superficie-elevada
+  })
+
+  test('chip selecionado: preenchido de marrom com texto claro e check', async ({ page }) => {
+    await page.goto(url)
+    const chip = page.getByRole('button', { name: 'Velas' })
+    await expect(chip).toHaveAttribute('aria-pressed', 'true')
+    const look = await chip.evaluate((el) => {
+      const s = getComputedStyle(el)
+      return { bg: s.backgroundColor, color: s.color, check: !!el.querySelector('svg') }
+    })
+    expect(look).toEqual({ bg: 'rgb(74, 53, 39)', color: 'rgb(250, 247, 241)', check: true })
+  })
+
+  test('fundo creme liso: body sem imagem, textura ou gradiente', async ({ page }) => {
+    await page.goto(url)
+    const bg = await page.evaluate(() => {
+      const els = [document.documentElement, document.body, document.querySelector('main')!]
+      return els.map((el) => {
+        const s = getComputedStyle(el)
+        const before = getComputedStyle(el, '::before').backgroundImage
+        const after = getComputedStyle(el, '::after').backgroundImage
+        return [s.backgroundImage, before, after].join(' ')
+      })
+    })
+    expect(bg.every((v) => v.split(' ').every((part) => part === 'none'))).toBe(true)
+  })
+
   test('sem o selo de escassez "Poucas unidades"', async ({ page }) => {
     await page.goto(url)
     await expect(page.getByText('Poucas unidades')).toHaveCount(0)

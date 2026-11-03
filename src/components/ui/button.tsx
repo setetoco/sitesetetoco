@@ -18,13 +18,16 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
+        // ação importante que não é compra (marrom)
         primary:
-          'bg-acao-primaria text-texto-sobre-acao hover:bg-acao-primaria-hover active:bg-acao-primaria-ativa',
-        // CTA dourado único da loja
+          'border border-transparent bg-acao-primaria text-texto-sobre-acao hover:bg-acao-primaria-hover active:bg-acao-primaria-ativa',
+        // ação de compra (dourado): no máximo 1 por tela
         highlight:
-          'bg-acao-destaque-forte text-texto-sobre-destaque hover:bg-acao-destaque-forte-hover active:bg-acao-destaque-forte-hover',
+          'border border-transparent bg-acao-destaque-forte text-texto-sobre-destaque hover:bg-acao-destaque-forte-hover active:bg-acao-destaque-forte-hover',
+        // secundária (contorno)
         secondary:
           'border border-borda-enfase bg-superficie-cartao text-texto-primario hover:bg-superficie-elevada',
+        // terciária
         link: 'text-acao-primaria underline underline-offset-4 hover:text-acao-primaria-hover',
         // template
         default:
@@ -49,13 +52,21 @@ const buttonVariants = cva(
   },
 )
 
-/** Visual de ação indisponível: par validado no gate (desabilitado sobre elevada). */
-const unavailable = 'bg-superficie-elevada text-texto-desabilitado hover:bg-superficie-elevada'
+/**
+ * Visual de ação indisponível: par validado no gate (desabilitado sobre elevada)
+ * + borda tracejada, para o estado não depender só da cor.
+ * Só para bloqueio; `pending` mantém a cor da variante (carregando ≠ indisponível).
+ */
+const unavailable =
+  'border-dashed border-borda-enfase bg-superficie-elevada text-texto-desabilitado hover:bg-superficie-elevada active:bg-superficie-elevada'
+
+/** Texto de carregando, igual em toda a loja. */
+const PENDING_LABEL = 'Enviando…'
 
 export type ButtonProps = React.ComponentProps<'button'> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean
-    /** Envio em andamento: bloqueia e mostra o indicador inline. */
+    /** Envio em andamento: bloqueia, gira o ícone e troca o texto por "Enviando…". */
     pending?: boolean
   }
 
@@ -78,7 +89,8 @@ export function Button({
   ...props
 }: ButtonProps) {
   const Comp = asChild ? Slot : 'button'
-  const blocked = pending || disabled || ariaDisabled === true || ariaDisabled === 'true'
+  const unavailableState = disabled || ariaDisabled === true || ariaDisabled === 'true'
+  const blocked = pending || unavailableState
   return (
     <Comp
       data-slot="button"
@@ -86,7 +98,8 @@ export function Button({
       type={asChild ? undefined : (type ?? 'button')}
       className={cn(
         buttonVariants({ variant, size }),
-        blocked && variant !== 'link' && unavailable,
+        unavailableState && !pending && variant !== 'link' && unavailable,
+        pending && 'aria-disabled:cursor-progress',
         className,
       )}
       aria-disabled={blocked || undefined}
@@ -99,13 +112,22 @@ export function Button({
         onClick?.(event)
       }}
     >
-      {asChild ? (
+      {asChild || !pending ? (
         children
       ) : (
-        <>
-          {pending ? <LoaderCircle aria-hidden className="motion-safe:animate-spin" /> : null}
-          {children}
-        </>
+        // Rótulo e "Enviando…" na mesma célula: o botão não muda de largura.
+        <span className="grid">
+          <span
+            aria-hidden
+            className="invisible col-start-1 row-start-1 inline-flex items-center justify-center gap-2"
+          >
+            {children}
+          </span>
+          <span className="col-start-1 row-start-1 inline-flex items-center justify-center gap-2">
+            <LoaderCircle aria-hidden className="motion-safe:animate-spin" />
+            {PENDING_LABEL}
+          </span>
+        </span>
       )}
     </Comp>
   )

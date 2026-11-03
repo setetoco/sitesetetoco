@@ -3,7 +3,6 @@ import { Field } from '@/components/store/Field'
 import { ProductCard } from '@/components/store/ProductCard'
 import { SectionTitle } from '@/components/store/SectionTitle'
 import { SecurityNotice } from '@/components/store/SecurityNotice'
-import { Button } from '@/components/ui/button'
 
 import { BaseControlsDemo, ChipDemo, QuantityDemo, ToastDemo } from './Demos'
 import { Section, Subsection } from './Section'
@@ -12,23 +11,6 @@ export function ComponentsSection() {
   return (
     <Section id="componentes" title="Componentes">
       <div className="grid gap-10 lg:grid-cols-2">
-        <Subsection title="Botões">
-          <div className="flex flex-wrap items-center gap-3">
-            <Button variant="primary" size="md">
-              Adicionar ao carrinho
-            </Button>
-            <Button variant="secondary" size="md">
-              Ver detalhes
-            </Button>
-            <Button variant="link" size="md">
-              Continuar comprando
-            </Button>
-            <Button variant="primary" size="md" pending>
-              Enviando
-            </Button>
-          </div>
-        </Subsection>
-
         <Subsection title="Selos">
           <div className="flex flex-wrap gap-2">
             <Badge>Novo</Badge>

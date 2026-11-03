@@ -2,6 +2,7 @@
 .next
 pnpm-lock.yaml
 **/payload-types.ts
+**/*.generated.ts
 .tmp
 **/.git
 **/.hg

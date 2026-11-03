@@ -2,7 +2,8 @@
    Design tokens da loja: fonte única de cor, tipografia, raio, sombra, espaço
    e movimento. Nomes pelo papel, nunca pela matiz.
    - `pnpm contrast` lê as cores DESTE arquivo. Mudou um hex → rodar o gate.
-   - Um token só existe se algum protótipo de docs/prototypes/ usa o valor.
+   - Um token só existe se algum protótipo de docs/prototypes/ usa o papel. O valor
+     segue o protótipo, salvo ajuste com motivo escrito (WCAG, valores unidos).
    - Os namespaces padrão do Tailwind seguem ativos enquanto houver página do
      template; código novo usa só estes tokens.
    - Novo namespace aqui → cadastrar em src/utilities/tokenScales.ts (o teste
@@ -12,33 +13,34 @@
 /* `static`: toda variável sai no CSS, mesmo sem utilitário usando. */
 @theme static {
   /* ===== COR ===== */
-  /* superfície */
+  /* superfície clara */
   --color-superficie-base: #faf7f1;
+  /* camada acima da base: hover, trilho, quadro de ícone, botão indisponível */
   --color-superficie-elevada: #f0eadf;
-  --color-superficie-inversa: #2a1d14;
   /* painel que se destaca do fundo da página (cartão branco sobre o creme) */
   --color-superficie-cartao: #ffffff;
-  /* elemento de apoio dentro do cartão (quadro de ícone, botão secundário) */
-  --color-superficie-apoio: #f0e8dc;
-  /* texto (desabilitado também valida 4,5:1) */
-  --color-texto-primario: #241b12;
+  /* superfície escura, 3 camadas como a clara (protótipos: marrom 900/700/600) */
+  --color-superficie-inversa: #2a1d14; /* rodapé, faixa de avisos, selo sobre escuro */
+  --color-superficie-inversa-elevada: #4a3527; /* cabeçalho, topo de gaveta */
+  --color-superficie-inversa-realce: #5f4633; /* hover sobre escuro, miniatura sem foto */
+  /* texto. Desabilitado também valida 4,5:1; difere do secundário pela cor
+     (cinza neutro × marrom) e por pistas fora da cor (fundo, borda tracejada,
+     texto "esgotado"). */
+  --color-texto-primario: #2a1d14;
   --color-texto-secundario: #6a5a4b;
-  --color-texto-desabilitado: #71634f;
+  --color-texto-desabilitado: #6e6862;
   --color-texto-inverso: #faf7f1;
   --color-texto-sobre-acao: #faf7f1;
-  /* ação primária. Ação desabilitada não tem cor própria:
-     fundo superficie-elevada + texto texto-desabilitado. */
+  /* ação importante que não é compra (marrom). Ação desabilitada não tem cor
+     própria: fundo superficie-elevada + texto texto-desabilitado. */
   --color-acao-primaria: #4a3527;
   --color-acao-primaria-hover: #3b2a1e;
   --color-acao-primaria-ativa: #2a1d14;
-  /* superfície escura do cabeçalho e o hover dos itens dele */
-  --color-superficie-cabecalho: #4a3527;
-  --color-superficie-cabecalho-hover: #5f4633;
   /* dourado sobre superfícies ESCURAS: marca e texto pequeno.
      Em fundo claro, dourado como texto é sempre `destaque-texto`. */
   --color-destaque-marca: #d9a644;
   --color-destaque-texto-inverso: #e9c87c;
-  /* CTA dourado único da loja */
+  /* ação de compra (dourado): no máximo 1 por tela */
   --color-acao-destaque-forte: #c08a2d;
   --color-acao-destaque-forte-hover: #d9a644;
   --color-texto-sobre-destaque: #2a1d14;
@@ -55,20 +57,18 @@
   --color-feedback-info-texto: #1a5a96;
   --color-feedback-info-fundo: #e9f0f8;
   /* borda */
-  --color-borda-padrao: #e0ddd6; /* divisória decorativa; não delimita controle sozinha */
-  --color-borda-enfase: #7a5636; /* borda funcional (campos), ≥ 3:1 */
+  --color-borda-padrao: #e0ddd6; /* divisória e contorno de cartão; decorativa, não delimita controle */
+  /* borda de campo, chip e quadro: suave, mas ≥ 3:1 sobre base, cartão e elevada (gate) */
+  --color-borda-enfase: #927d69;
+  --color-borda-destaque: #e9c87c; /* contorno dourado decorativo; nunca texto */
   --color-borda-sobre-inverso: rgb(250 247 241 / 0.16); /* divisória sobre escuro; decorativa */
   --color-overlay: rgb(42 29 20 / 0.6); /* fundo de gaveta e modal */
   /* foco (WCAG 2.4.7): o anel nunca improvisa cor */
   --color-foco: #8a6318;
   --color-foco-inverso: #d9a644; /* sobre superfícies escuras, via `.superficie-escura` */
-  /* checkout */
-  --color-borda-funil: rgb(36 27 18 / 0.12); /* contorno decorativo do cartão branco */
-  --color-contorno-dourado: #e9c87c; /* contorno decorativo; nunca texto */
-  --color-superficie-miniatura: #5f4633; /* miniatura do item no resumo */
-  --color-superficie-selo-quantidade: #3b2a1e; /* selo de quantidade da miniatura */
 
   /* ===== TIPOGRAFIA: tamanho ===== */
+  /* Escala única da loja inteira (checkout incluído): xs…3xl + mini. */
   --text-mini: 0.625rem; /* 10px: rótulo em caixa alta, sempre com texto pleno ao lado */
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
@@ -77,16 +77,6 @@
   --text-xl: 1.25rem;
   --text-2xl: 1.5rem;
   --text-3xl: 1.875rem;
-  /* checkout (escala do protótipo, em meios-pixels) */
-  --text-selo-quantidade: 0.6875rem; /* 11px */
-  --text-nota-funil: 0.71875rem; /* 11.5px */
-  --text-rotulo-funil: 0.78125rem; /* 12.5px */
-  --text-item-resumo: 0.8125rem; /* 13px */
-  --text-conta-funil: 0.84375rem; /* 13.5px */
-  --text-campo-funil: 0.90625rem; /* 14.5px */
-  --text-corpo-funil: 0.9375rem; /* 15px */
-  --text-titulo-cartao: 1.1875rem; /* 19px */
-  --text-total-funil: 1.375rem; /* 22px */
 
   /* ===== TIPOGRAFIA: peso ===== */
   --font-weight-regular: 400;
@@ -101,50 +91,41 @@
 
   /* ===== ESPAÇO ===== */
   --spacing: 0.25rem; /* base da progressão (igual ao padrão do Tailwind 4) */
-  /* alturas do cabecalho, reservadas por token (sem salto de layout) */
-  --spacing-altura-avisos: 2.375rem; /* 38px */
+  /* Específicos com motivo: a altura do cabeçalho reserva o espaço dele (sem
+     salto de layout) e alimenta o scroll-padding abaixo (WCAG 2.4.11). */
   --spacing-altura-cabecalho: 4.75rem; /* 76px (desktop) */
-  --spacing-altura-cabecalho-condensado: 3.625rem; /* 58px (desktop) */
   --spacing-altura-cabecalho-movel: 3.75rem; /* 60px */
-  --spacing-altura-cabecalho-condensado-movel: 3.375rem; /* 54px */
-  --spacing-altura-cabecalho-funil: 4rem; /* 64px */
-  --spacing-altura-nav: 2.875rem; /* 46px */
-  --spacing-altura-nav-condensada: 2.5rem; /* 40px */
-  --spacing-coluna-resumo: 21.25rem; /* 340px: coluna do resumo no checkout */
+  /* coluna do resumo do pedido (carrinho e checkout) */
+  --spacing-coluna-resumo: 21.25rem; /* 340px */
 
-  /* ===== RAIO ===== */
-  --radius-nenhum: 0;
-  --radius-sutil: 0.125rem;
-  --radius-padrao: 0.375rem; /* miúdos */
-  --radius-pill: 9999px;
-  --radius-controle: 0.625rem; /* todo controle: campo, botão, CTA, opção */
-  --radius-destacado: 1.125rem; /* só o bloco do hero */
-  --radius-cartao: 1rem; /* um raio de cartão para a loja toda */
-  --radius-miniatura: 0.6875rem;
-  --radius-marcador: 0.5625rem;
+  /* ===== RAIO (4, só os dos protótipos) ===== */
+  --radius-miudo: 0.375rem; /* 6px: selo, amostra, miniatura pequena */
+  --radius-controle: 0.625rem; /* 10px: todo controle (campo, botão, opção) */
+  --radius-cartao: 1rem; /* 16px: cartão, painel, hero */
+  --radius-pill: 9999px; /* chip, busca, contador */
 
   /* ===== SOMBRA (uso contido; decorativas, fora do gate) ===== */
   --shadow-elevado: 0 1px 3px 0 rgb(43 35 32 / 0.1), 0 1px 2px -1px rgb(43 35 32 / 0.06);
   --shadow-sobreposto: 0 8px 24px -4px rgb(43 35 32 / 0.16), 0 3px 8px -2px rgb(43 35 32 / 0.08);
-  --shadow-halo-destaque: 0 0 0 4px rgb(217 166 68 / 0.2); /* hover da busca */
-  /* checkout */
-  --shadow-cartao-funil: 0 1px 2px rgb(59 42 30 / 0.04), 0 12px 32px -18px rgb(59 42 30 / 0.12);
-  --shadow-cta: 0 10px 24px -12px rgb(192 138 45 / 0.55);
-  --shadow-cta-hover: 0 14px 28px -12px rgb(192 138 45 / 0.6);
+  --shadow-cartao: 0 1px 2px rgb(59 42 30 / 0.04), 0 12px 32px -18px rgb(59 42 30 / 0.12);
+  /* brilho dourado do botão de compra */
+  --shadow-destaque: 0 10px 24px -12px rgb(192 138 45 / 0.55);
+  --shadow-destaque-hover: 0 14px 28px -12px rgb(192 138 45 / 0.6);
   /* o anel de 1px soma-se à borda dourada: seleção por espessura, não só por cor */
-  --shadow-opcao-escolhida:
+  --shadow-selecionado:
     0 0 0 1px var(--color-acao-destaque-forte), 0 8px 20px -12px rgb(192 138 45 / 0.35);
-  --shadow-foco-campo: 0 0 0 3px rgb(192 138 45 / 0.18); /* o anel `foco` segue por cima */
-  --shadow-miniatura-resumo: inset 0 0 0 1px rgb(250 247 241 / 0.25);
+  /* halo dourado de campo focado e busca em hover; o anel `foco` segue por cima */
+  --shadow-halo: 0 0 0 3px rgb(192 138 45 / 0.2);
+  /* fio claro por dentro de um bloco escuro (miniatura sobre fundo escuro) */
+  --shadow-contorno-sobre-inverso: inset 0 0 0 1px rgb(250 247 241 / 0.25);
 
   /* ===== LARGURA ===== */
   --container-loja: 77.5rem; /* 1240px: páginas da loja */
-  --container-funil: 67.5rem; /* 1080px: checkout */
-  --grid-template-columns-funil: 1fr 21.25rem; /* tarefa fluida + resumo fixo de 340px */
-  --tracking-marcador: 0.04em;
-  --tracking-cep: 0.08em;
+  --container-estreito: 67.5rem; /* 1080px: tarefa focada (checkout, conta) */
+  --grid-template-columns-tarefa-resumo: 1fr var(--spacing-coluna-resumo); /* tarefa fluida + resumo */
+  --tracking-marcador: 0.04em; /* rótulo pequeno em caixa alta (selo) */
+  --tracking-codigo: 0.08em; /* CEP e código conferido glifo a glifo */
   --tracking-sobretitulo: 0.2em; /* linha pequena em caixa alta acima do título */
-  --tracking-assinatura: 0.32em; /* tagline do logo */
 
   /* ===== MOVIMENTO ===== */
   --ease-padrao: cubic-bezier(0.4, 0, 0.2, 1);

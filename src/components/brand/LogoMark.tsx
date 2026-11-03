@@ -1,7 +1,8 @@
 import React from 'react'
 
-/** Heptagrama {7/3} "Sete Linhas" — mesma geometria de public/icon.svg. */
-const LOGO_PATH = 'M16 3 21.64 27.71 5.84 7.89 28.67 18.89 3.33 18.89 26.16 7.89 10.36 27.71Z'
+/** Heptagrama {7/3} "Sete Linhas", raio 13 no viewBox 32 (scripts/brand/generate.ts). */
+export const LOGO_PATH =
+  'M16 3 21.64 27.71 5.84 7.89 28.67 18.89 3.33 18.89 26.16 7.89 10.36 27.71Z'
 
 type Props = {
   className?: string

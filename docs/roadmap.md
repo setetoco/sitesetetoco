@@ -17,7 +17,7 @@ Etapas com pagamento, dinheiro ou segurança: rodar /code-review antes do commit
 6. Home, header, footer (escopo 20)
 7. Catálogo, filtros, busca (escopo 21)
 8. Página de produto (escopo 22)
-9. Carrinho (escopo 24)
+9. Carrinho (escopo 24) — AddToCart precisa mostrar erro ao falhar (hoje falha em silêncio; usar o toast de erro)
 10. Frete: Melhor Envio + ViaCEP (escopo 14) — tornar SKU, peso e medidas obrigatórios
 11. Checkout completo: Bricks, Zod, Turnstile (escopo 24)
 12. E-mails de pedido: Resend + React Email (escopo 24)

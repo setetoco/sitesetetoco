@@ -91,6 +91,8 @@ Severidade: **A** alto · **M** médio · **B** baixo. `L` = linha do protótipo
 
 ## Conflitos de valores (protótipo × token) — decididos
 
+> **Revisto em 2026-11-03 (design system parte A):** tokens enxutos. Sem tamanhos `*-funil` (uma escala só), sem `altura-cabecalho-funil`, `container-funil` → `container-estreito`, raios só `miudo`/`controle`/`cartao`/`pill`, `superficie-apoio` → `superficie-elevada`, cabeçalho/miniatura/selo → `superficie-inversa*`. Regras atuais: `docs/design.md`, seção Tokens.
+
 **Decisão do dono (2026-11-03): todas as recomendações abaixo aprovadas.** CTA dourado único = `acao-destaque-forte` (#c08a2d); `acao-destaque`/hover removidos (o anel de foco no escuro virou o slot `foco-inverso`). Tokens novos: `container-loja` (1240), `altura-cabecalho-funil` (64), `radius-cartao` (16, substitui `radius-cartao-funil`); `radius-controle-funil` (12) removido.
 
 | # | Protótipo | Token atual | Decisão |

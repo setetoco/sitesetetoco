@@ -2,14 +2,7 @@ import { cn } from '@/utilities/cn'
 
 import { Section } from './Section'
 
-const RADII = [
-  'rounded-sutil',
-  'rounded-padrao',
-  'rounded-controle',
-  'rounded-cartao',
-  'rounded-destacado',
-  'rounded-pill',
-]
+const RADII = ['rounded-miudo', 'rounded-controle', 'rounded-cartao', 'rounded-pill']
 const SHADOWS = ['shadow-elevado', 'shadow-sobreposto']
 
 export function ShapeSection() {

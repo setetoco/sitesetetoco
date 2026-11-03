@@ -16,7 +16,7 @@
 - Cor, raio, sombra e tipografia só por token; token pelo papel. Exceção: `themeColor`/favicon com nome do token em comentário.
 - Tema único (sem modo escuro) — depende da decisão D1.
 - Fontes self-host (Inter texto, Lora títulos); preço com `tabular-nums`.
-- Contraste: texto ≥ 4,5:1; borda/ícone/foco ≥ 3:1. Mudou token → `pnpm contraste`.
+- Contraste: texto ≥ 4,5:1; borda/ícone/foco ≥ 3:1. Mudou token → `pnpm contrast`.
 - 320 px sem rolagem lateral. Alvo de toque ≥ 24×24 px. Foco visível (token `foco`).
 - Nada de dado fictício (avaliações, números, WhatsApp do protótipo).
 - `/design-system` só em desenvolvimento (`notFound()` em produção).
@@ -67,7 +67,7 @@
 - Modify: `vitest.config.mts` (`include: ['tests/int/**/*.int.spec.ts', 'scripts/contraste/**/*.test.ts']`)
 
 - [ ] **Step 1:** ajustar `include` e rodar `pnpm test:int` → `ativos-marca` FAIL (layout sem `themeColor`), gate/tokens/wcag PASS.
-- [ ] **Step 2:** `pnpm contraste` → `57/57 pares aprovados`, exit 0.
+- [ ] **Step 2:** `pnpm contrast` → `57/57 pares aprovados`, exit 0.
 - [ ] **Step 3:** teste de regressão do caminho: `tokens.test.ts` ganha `test('CAMINHO_TOKENS aponta para o CSS do app')` → `expect(CAMINHO_TOKENS).toBe('src/app/(app)/tokens.css')` e `existsSync` true.
 - [ ] (ativos-marca fica verde na Task 4.)
 
@@ -144,6 +144,6 @@ Pasta nova; usar primitivos shadcn (`Slot`, `cva`, `Label`) e `pnpm dlx shadcn@l
 
 ### Task 9: Verificação final e entrega
 
-- [ ] `pnpm lint` · `pnpm exec tsc --noEmit` · `pnpm test:int` · `pnpm test:e2e` · `pnpm contraste` — todos verdes, com saída real.
-- [ ] Atualizar `docs/design.md` (caminho do gate → `pnpm contraste`, tokens em `src/app/(app)/tokens.css`) e marcar ✅ na etapa 4 do `docs/roadmap.md`.
+- [ ] `pnpm lint` · `pnpm exec tsc --noEmit` · `pnpm test:int` · `pnpm test:e2e` · `pnpm contrast` — todos verdes, com saída real.
+- [ ] Atualizar `docs/design.md` (caminho do gate → `pnpm contrast`, tokens em `src/app/(app)/tokens.css`) e marcar ✅ na etapa 4 do `docs/roadmap.md`.
 - [ ] Commit único `feat: design system` + push (pedido do dono).

@@ -1,10 +1,12 @@
 /**
  * Marca da loja num lugar só. O nome vai mudar: trocar aqui e em nenhum outro
- * arquivo. WhatsApp fica `null` (e oculto na loja) até existir número real.
+ * arquivo, depois rodar `pnpm brand` (refaz logo e favicon). WhatsApp fica `null` (e oculto na loja) até existir número real.
  */
 export const brand = {
   name: 'Loja 7 Toco',
   shortName: '7 Toco',
+  /** Começo do nome curto que o logo pinta de dourado e itálico ('' = sem destaque). */
+  wordmarkAccent: '7',
   tagline: 'artigos de umbanda',
   positioning: 'Confiança e clareza para a sua prática de Umbanda.',
   whatsapp: null as string | null,

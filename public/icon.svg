@@ -1,6 +1,7 @@
-<!-- Favicon: heptagrama "Sete Linhas" (mesma geometria de docs/design/logo/logo-heptagrama-sete-linhas.svg).
-     Cor fixa do token acao-primaria (#4a3527); tema único, sem modo escuro. -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" stroke="#4a3527" stroke-width="1.5" stroke-linejoin="round">
+<!-- Gerado por scripts/brand/generate.ts (pnpm brand). Quadrado superficie-inversa-elevada + heptagrama destaque-marca:
+     o quadrado separa o símbolo de aba clara e de aba escura, sem depender de tema. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <title>Loja 7 Toco</title>
-  <path d="M16 3 21.64 27.71 5.84 7.89 28.67 18.89 3.33 18.89 26.16 7.89 10.36 27.71Z" />
+  <rect width="32" height="32" rx="7" fill="#4a3527"/>
+  <path d="M16 5 20.77 25.91 7.4 9.14 26.72 18.45 5.28 18.45 24.6 9.14 11.23 25.91Z" fill="none" stroke="#d9a644" stroke-width="2.25" stroke-linejoin="round"/>
 </svg>

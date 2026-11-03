@@ -81,13 +81,13 @@ export const USAGE_PAIRS: readonly UsagePair[] = [
     kind: 'text',
   },
   {
-    name: 'texto sobre ação (default)',
+    name: 'texto sobre ação (botão marrom, chip selecionado)',
     foreground: 'texto-sobre-acao',
     background: 'acao-primaria',
     kind: 'text',
   },
   {
-    name: 'texto sobre ação (hover)',
+    name: 'texto sobre ação no hover (botão marrom, chip selecionado)',
     foreground: 'texto-sobre-acao',
     background: 'acao-primaria-hover',
     kind: 'text',
@@ -111,27 +111,27 @@ export const USAGE_PAIRS: readonly UsagePair[] = [
     kind: 'text',
   },
   {
-    name: 'texto inverso sobre superfície do cabeçalho',
+    name: 'texto inverso sobre superfície inversa elevada (cabeçalho)',
     foreground: 'texto-inverso',
-    background: 'superficie-cabecalho',
+    background: 'superficie-inversa-elevada',
     kind: 'text',
   },
   {
-    name: 'texto inverso sobre hover do cabeçalho',
+    name: 'texto inverso sobre realce inverso (hover do cabeçalho)',
     foreground: 'texto-inverso',
-    background: 'superficie-cabecalho-hover',
+    background: 'superficie-inversa-realce',
     kind: 'text',
   },
   {
-    name: 'marca dourada sobre superfície do cabeçalho (conservador: valida como texto)',
+    name: 'marca dourada sobre superfície inversa elevada (cabeçalho) (conservador: valida como texto)',
     foreground: 'destaque-marca',
-    background: 'superficie-cabecalho',
+    background: 'superficie-inversa-elevada',
     kind: 'text',
   },
   {
-    name: 'destaque como texto sobre superfície do cabeçalho (gold-300)',
+    name: 'destaque como texto sobre superfície inversa elevada (cabeçalho) (gold-300)',
     foreground: 'destaque-texto-inverso',
-    background: 'superficie-cabecalho',
+    background: 'superficie-inversa-elevada',
     kind: 'text',
   },
   {
@@ -195,7 +195,7 @@ export const USAGE_PAIRS: readonly UsagePair[] = [
     kind: 'text',
   },
   {
-    name: 'borda funcional sobre base',
+    name: 'borda funcional sobre base (campo, chip, quadro)',
     foreground: 'borda-enfase',
     background: 'superficie-base',
     kind: 'ui',
@@ -220,9 +220,9 @@ export const USAGE_PAIRS: readonly UsagePair[] = [
     kind: 'ui',
   },
   {
-    name: 'anel de foco sobre superfície do cabeçalho (outline = foco-inverso)',
+    name: 'anel de foco sobre superfície inversa elevada (cabeçalho) (outline = foco-inverso)',
     foreground: 'foco-inverso',
-    background: 'superficie-cabecalho',
+    background: 'superficie-inversa-elevada',
     kind: 'ui',
   },
   {
@@ -248,6 +248,12 @@ export const USAGE_PAIRS: readonly UsagePair[] = [
     foreground: 'destaque-texto',
     background: 'superficie-cartao',
     kind: 'text',
+  },
+  {
+    name: 'borda funcional sobre elevada (campo em painel, botão indisponível tracejado)',
+    foreground: 'borda-enfase',
+    background: 'superficie-elevada',
+    kind: 'ui',
   },
   {
     name: 'borda funcional sobre cartão',
@@ -292,24 +298,6 @@ export const USAGE_PAIRS: readonly UsagePair[] = [
     kind: 'text',
   },
   {
-    name: 'ícone da opção de frete sobre superfície de apoio',
-    foreground: 'acao-primaria',
-    background: 'superficie-apoio',
-    kind: 'ui',
-  },
-  {
-    name: 'texto primário sobre superfície de apoio (botão do cupom)',
-    foreground: 'texto-primario',
-    background: 'superficie-apoio',
-    kind: 'text',
-  },
-  {
-    name: 'texto desabilitado sobre superfície de apoio',
-    foreground: 'texto-desabilitado',
-    background: 'superficie-apoio',
-    kind: 'text',
-  },
-  {
     name: 'erro sobre cartão (mensagem de campo do checkout)',
     foreground: 'feedback-erro-texto',
     background: 'superficie-cartao',
@@ -322,27 +310,15 @@ export const USAGE_PAIRS: readonly UsagePair[] = [
     kind: 'ui',
   },
   {
-    name: 'texto secundário sobre apoio (eyebrow e "Trocar" da revisão)',
-    foreground: 'texto-secundario',
-    background: 'superficie-apoio',
+    name: 'texto inverso sobre realce inverso (miniatura sem foto)',
+    foreground: 'texto-inverso',
+    background: 'superficie-inversa-realce',
     kind: 'text',
   },
   {
-    name: 'anel de foco sobre apoio (links "Trocar" da revisão)',
-    foreground: 'foco',
-    background: 'superficie-apoio',
-    kind: 'ui',
-  },
-  {
-    name: 'texto inverso sobre miniatura do Resumo',
+    name: 'texto inverso sobre superfície inversa (selo de quantidade)',
     foreground: 'texto-inverso',
-    background: 'superficie-miniatura',
-    kind: 'text',
-  },
-  {
-    name: 'texto inverso sobre selo de quantidade',
-    foreground: 'texto-inverso',
-    background: 'superficie-selo-quantidade',
+    background: 'superficie-inversa',
     kind: 'text',
   },
 ];

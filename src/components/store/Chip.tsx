@@ -5,14 +5,19 @@ import React from 'react'
 
 import { cn } from '@/utilities/cn'
 
-/** Chip de filtro, em pill. Selecionado: contorno de 2px (borda + anel interno), peso e ícone, nunca só a cor. */
+/**
+ * Chip de filtro, em pill (como `.var-chip` de produto.html). Selecionado:
+ * preenchido de marrom com texto claro + check, então o estado não depende só
+ * da cor. Mesmo peso nos dois estados: o texto não "pula" ao selecionar.
+ */
 const chipVariants = cva(
-  'inline-flex min-h-11 items-center gap-1.5 rounded-pill border px-4 text-sm text-texto-primario transicao-suave',
+  'inline-flex min-h-11 items-center gap-1.5 rounded-pill border px-4 text-sm font-medio transicao-suave',
   {
     variants: {
       selected: {
-        false: 'border-borda-enfase bg-superficie-cartao font-medio hover:bg-superficie-elevada',
-        true: 'border-acao-primaria bg-superficie-elevada font-semiforte ring-1 ring-inset ring-acao-primaria',
+        false:
+          'border-borda-enfase bg-superficie-cartao text-texto-primario hover:bg-superficie-elevada',
+        true: 'border-acao-primaria bg-acao-primaria text-texto-sobre-acao hover:border-acao-primaria-hover hover:bg-acao-primaria-hover',
       },
     },
     defaultVariants: { selected: false },

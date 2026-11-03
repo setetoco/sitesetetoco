@@ -40,7 +40,7 @@ describe('Button: bloqueio por aria-disabled', () => {
         Pagar
       </Button>,
     )
-    const button = screen.getByRole('button', { name: 'Pagar' })
+    const button = screen.getByRole('button', { name: 'Enviando…' })
     fireEvent.click(button)
     fireEvent.click(button)
     expect(onSubmit).not.toHaveBeenCalled()
@@ -75,7 +75,7 @@ describe('Button: bloqueio por aria-disabled', () => {
         Enviar
       </Button>,
     )
-    const button = screen.getByRole('button', { name: 'Enviar' })
+    const button = screen.getByRole('button', { name: 'Enviando…' })
     expect(button.getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(button)
     expect(onClickSpy).not.toHaveBeenCalled()
@@ -91,9 +91,41 @@ describe('Button: bloqueio por aria-disabled', () => {
 describe('Button: carregando e asChild', () => {
   test('pending mostra indicador e anuncia ocupado', () => {
     render(<Button pending>Enviar</Button>)
-    const button = screen.getByRole('button', { name: 'Enviar' })
+    const button = screen.getByRole('button', { name: 'Enviando…' })
     expect(button.getAttribute('aria-busy')).toBe('true')
     expect(button.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+  })
+
+  test('pending troca o texto por "Enviando…" e guarda o rótulo só para reservar a largura', () => {
+    render(<Button pending>Adicionar ao carrinho</Button>)
+    const button = screen.getByRole('button', { name: 'Enviando…' })
+    const reserved = screen.getByText('Adicionar ao carrinho')
+    expect(reserved.closest('[aria-hidden="true"]')).not.toBeNull()
+    expect(reserved.className).toContain('invisible')
+    expect(button.textContent).toContain('Enviando…')
+  })
+
+  test('pending mantém a cor da variante; só o bloqueio usa o visual apagado', () => {
+    render(
+      <>
+        <Button variant="highlight" pending>
+          Pagar
+        </Button>
+        <Button variant="highlight" disabled>
+          Indisponível
+        </Button>
+      </>,
+    )
+    const pending = screen.getByRole('button', { name: 'Enviando…' }).className.split(' ')
+    expect(pending).toContain('bg-acao-destaque-forte')
+    expect(pending).not.toContain('bg-superficie-elevada')
+    expect(pending).toContain('aria-disabled:cursor-progress')
+    expect(pending).not.toContain('aria-disabled:cursor-not-allowed')
+    const blocked = screen.getByRole('button', { name: 'Indisponível' }).className.split(' ')
+    expect(blocked).toContain('bg-superficie-elevada')
+    // pista fora da cor: borda tracejada (o texto diz o motivo, ex.: "Esgotado")
+    expect(blocked).toContain('border-dashed')
+    expect(blocked).toContain('border-borda-enfase')
   })
 
   test('asChild bloqueado impede a navegação do link', () => {

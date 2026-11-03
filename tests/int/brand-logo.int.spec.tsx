@@ -9,14 +9,14 @@ import { brand } from '@/lib/brand'
 
 afterEach(cleanup)
 
-const iconPath = /<path d="([^"]+)"/.exec(readFileSync('public/icon.svg', 'utf8'))?.[1]
+const markPath = /<path d="([^"]+)"/.exec(readFileSync('public/brand/simbolo.svg', 'utf8'))?.[1]
 
 describe('logo da loja', () => {
-  test('símbolo usa a mesma geometria do favicon e currentColor', () => {
+  test('símbolo usa a mesma geometria de public/brand/simbolo.svg e currentColor', () => {
     const { container } = render(<LogoMark />)
     const svg = container.querySelector('svg')
-    expect(iconPath).toBeDefined()
-    expect(svg?.querySelector('path')?.getAttribute('d')).toBe(iconPath)
+    expect(markPath).toBeDefined()
+    expect(svg?.querySelector('path')?.getAttribute('d')).toBe(markPath)
     expect(svg?.getAttribute('stroke')).toBe('currentColor')
   })
 
@@ -30,11 +30,32 @@ describe('logo da loja', () => {
     expect(getByRole('img', { name: 'Loja 7 Toco' })).toBeTruthy()
   })
 
-  test('lockup mostra nome curto e tagline como texto real, vindos da marca', () => {
-    const { getByText, container } = render(<Logo />)
-    expect(getByText(brand.shortName)).toBeTruthy()
-    expect(getByText(brand.tagline)).toBeTruthy()
-    expect(getByText(brand.shortName).className).toContain('font-display')
-    expect(container.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
+  test('logo é uma imagem com o nome da loja; o texto é contorno (sem depender de fonte)', () => {
+    const { getByRole, container } = render(<Logo />)
+    const logo = getByRole('img', { name: brand.name })
+    expect(logo.tagName.toLowerCase()).toBe('svg')
+    expect(container.querySelector('text')).toBeNull()
+    expect(logo.textContent).toBe(brand.name) // só o <title>
+  })
+
+  test('tom do fundo escolhe as cores pelos tokens (dourado de texto no claro, marca no escuro)', () => {
+    const fills = (tone: 'default' | 'inverse') => {
+      const { container, unmount } = render(<Logo tone={tone} />)
+      const classes = [...container.querySelectorAll('path')].map((p) => p.getAttribute('class'))
+      unmount()
+      return classes
+    }
+    expect(fills('default')).toEqual([
+      'stroke-destaque-texto',
+      'fill-destaque-texto',
+      'fill-texto-primario',
+      'fill-destaque-texto',
+    ])
+    expect(fills('inverse')).toEqual([
+      'stroke-destaque-marca',
+      'fill-destaque-marca',
+      'fill-texto-inverso',
+      'fill-destaque-texto-inverso',
+    ])
   })
 })

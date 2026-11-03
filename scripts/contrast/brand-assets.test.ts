@@ -3,22 +3,12 @@ import { describe, expect, test } from 'vitest';
 import { readRepoColorTokens } from './tokens.ts';
 
 /**
- * O favicon e o themeColor fixam hex fora do CSS. Amarrados aos tokens, uma
- * mudança de paleta quebra este teste em vez de deixá-los para trás.
+ * O themeColor fixa hex fora do CSS. Amarrado ao token, uma mudança de paleta
+ * quebra este teste em vez de deixá-lo para trás. Favicon e logo: ver
+ * tests/int/brand-assets.int.spec.ts (gerados por `pnpm brand`).
  */
-describe('favicon (public/icon.svg) amarrado aos tokens de tokens.css', () => {
-  // Arrange — compartilhado: tokens da fonte única + SVG standalone
+describe('themeColor amarrado aos tokens de tokens.css', () => {
   const tokens = readRepoColorTokens();
-  const svg = readFileSync('public/icon.svg', 'utf8');
-
-  test('traço do favicon = token acao-primaria', () => {
-    // Act
-    const stroke = /<svg[^>]*\sstroke="(#[0-9a-fA-F]{6})"/.exec(svg)?.[1];
-
-    // Assert
-    expect(stroke).toBeDefined();
-    expect(stroke?.toLowerCase()).toBe(tokens.get('acao-primaria'));
-  });
 
   test('themeColor do viewport = token superficie-base', () => {
     // Arrange

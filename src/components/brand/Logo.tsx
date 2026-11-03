@@ -1,9 +1,7 @@
-import React from 'react'
-
 import { brand } from '@/lib/brand'
 import { cn } from '@/utilities/cn'
 
-import { LogoMark } from './LogoMark'
+import { LOGO_GEOMETRY } from './logoGeometry.generated'
 
 type Props = {
   className?: string
@@ -11,32 +9,52 @@ type Props = {
   tone?: 'default' | 'inverse'
 }
 
-/** Lockup: símbolo + "7 Toco" (Lora) + tagline. Texto real, selecionável. */
+/** Cores por token. Em fundo claro, dourado como desenho/texto é `destaque-texto`. */
+const TONES = {
+  default: {
+    mark: 'stroke-destaque-texto',
+    accent: 'fill-destaque-texto',
+    name: 'fill-texto-primario',
+    tagline: 'fill-destaque-texto',
+  },
+  inverse: {
+    mark: 'stroke-destaque-marca',
+    accent: 'fill-destaque-marca',
+    name: 'fill-texto-inverso',
+    tagline: 'fill-destaque-texto-inverso',
+  },
+} as const
+
+/**
+ * Logo fixo (símbolo + nome + slogan), com o texto em contorno: gerado por
+ * `pnpm brand` a partir de src/lib/brand.ts. Inline para não custar uma
+ * requisição; o nome da loja é o nome acessível.
+ */
 export function Logo({ className, tone = 'default' }: Props) {
-  const inverse = tone === 'inverse'
+  const { viewBox, width, height, mark, accent, name, tagline } = LOGO_GEOMETRY
+  const colors = TONES[tone]
   return (
-    <span className={cn('inline-flex items-center gap-2.5', className)}>
-      <LogoMark
-        className={cn('size-9 shrink-0', inverse ? 'text-destaque-marca' : 'text-acao-primaria')}
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox={viewBox}
+      width={width}
+      height={height}
+      role="img"
+      aria-label={brand.name}
+      className={cn('h-auto max-w-full shrink-0', className)}
+    >
+      <title>{brand.name}</title>
+      <path
+        transform={mark.transform}
+        d={mark.d}
+        fill="none"
+        strokeWidth={1.5}
+        strokeLinejoin="round"
+        className={colors.mark}
       />
-      <span className="flex flex-col leading-titulo">
-        <span
-          className={cn(
-            'font-display text-2xl font-semiforte',
-            inverse ? 'text-texto-inverso' : 'text-texto-primario',
-          )}
-        >
-          {brand.shortName}
-        </span>
-        <span
-          className={cn(
-            'text-xs tracking-assinatura',
-            inverse ? 'text-destaque-texto-inverso' : 'text-texto-secundario',
-          )}
-        >
-          {brand.tagline}
-        </span>
-      </span>
-    </span>
+      {accent ? <path d={accent} className={colors.accent} /> : null}
+      <path d={name} className={colors.name} />
+      <path d={tagline} className={colors.tagline} />
+    </svg>
   )
 }
