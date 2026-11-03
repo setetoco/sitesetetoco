@@ -29,9 +29,18 @@ Brazilian e-commerce store. Only Brazil, prices in BRL, physical inventory.
 - `pnpm generate:importmap` — run after adding custom admin components
 - Tests use the test database from `.env.test` (Neon branch), never the dev database.
 
-## Done means
+## Pronto (toda etapa)
 
-Lint, type check, `pnpm contrast` and the relevant tests pass.
+1. Passam: `pnpm lint` (0 erros), tsc, `test:int`, `test:e2e` sem nenhum teste instável, `pnpm contrast`, `pnpm exec knip` e `pnpm build`.
+2. Teste antes do código; todo teste novo é provado quebrando o código de propósito (e a quebra é desfeita).
+3. Telas tocadas: axe sem violações, toque ≥ 44 px e sem rolagem lateral em 320 px.
+4. Texto para o cliente segue as "Project rules" e o `docs/design.md`; nada inventado (avaliações, números, escassez).
+5. Dependência nova: publicada há 7+ dias e registrada no `docs/stack.md`.
+6. `docs/roadmap.md`, `docs/stack.md` e `docs/design.md` batem com o código.
+7. Revisor independente (subagente sem o contexto da sessão) revisa só o que a etapa criou ou mudou e o que isso afeta; o que ele achar é corrigido antes do commit.
+8. Pagamento ou segurança: `/code-review` antes do commit.
+9. Mudança visual: screenshots em 1440 e 320 px salvos em `~/Downloads`.
+10. Foco na 1ª venda (ver "Before building anything"): se o trabalho crescer além do pedido, parar e avisar.
 
 # Claude Code
 

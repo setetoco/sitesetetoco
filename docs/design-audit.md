@@ -41,7 +41,7 @@ Severidade: **A** alto · **M** médio · **B** baixo. `L` = linha do protótipo
 - **Requisitos (`.anot`, texto do dono — entram na etapa 8):**
   1. Imagem principal: alt obrigatório, `width`/`height` declarados, prioridade de carregamento (LCP) (L849).
   2. Zoom = sobreposição simples na própria página; miniaturas roláveis no celular; imagem por variante (L883).
-  3. Preço em centavos (inteiro) no dado; `tnum` sempre (L904). O "sem parcelamento" da anotação foi substituído pela regra atual: parcelas sem juros vêm só de `src/lib/payment.ts` (`docs/design.md`, Componentes 11).
+  3. Preço em centavos (inteiro) no dado; `tnum` sempre (L904). O "sem parcelamento" da anotação foi substituído por "até 3x sem juros", **PROVISÓRIO**: a decisão final é na etapa 5, com a taxa do Mercado Pago. Parcelas vêm só de `src/lib/payment.ts` (`docs/design.md`, Componentes 11).
   4. Variante selecionada fica na URL; a esgotada continua focável e anuncia "indisponível", não some (L931). Seletor = `radiogroup` com `aria-checked`.
   5. Aviso de segurança sempre que o produto tiver classe de risco (CDC art. 31) (L955).
   6. CTA presente e em destaque desde já; a ação real vem com o carrinho (L979).
