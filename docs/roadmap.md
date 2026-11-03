@@ -2,6 +2,8 @@
 
 Ordem de construção. Trabalhar só na etapa atual (a primeira sem ✅).
 
+Etapas com pagamento, dinheiro ou segurança: rodar /code-review antes do commit.
+
 ## Fase A — Fundação
 1. ✅ Brasil: R$, pt-BR, fuso (escopo 16)
 2. ✅ Dados: produtos, 8 categorias, variações, estoque (escopo 7, 13, 18)
@@ -26,16 +28,17 @@ Ordem de construção. Trabalhar só na etapa atual (a primeira sem ✅).
 15. Estorno e reembolso (escopo 27)
 
 ## Fase E — Qualidade
-16. Segurança (escopo 30)
-17. SEO técnico (escopo 34)
-18. Sentry + PostHog (escopo 32, 37)
-19. Testes E2E + CI + performance (escopo 31)
+16. Migrações do banco: trocar o ajuste automático do Payload por migrações controladas (obrigatório antes do deploy)
+17. Segurança (escopo 30)
+18. SEO técnico (escopo 34)
+19. Sentry + PostHog (escopo 32, 37)
+20. Testes E2E + CI + performance (escopo 31)
 
 ## Fase F — Lançamento
-20. Políticas, LGPD, trocas (escopo 11, 15)
-21. Produtos reais: fotos, textos, preços — dono da loja (escopo 9, 23)
-22. Domínio, hospedagem, nota fiscal — dono da loja (escopo 11, 17)
-23. Checklist + compra real (escopo 39)
-24. Lançamento (escopo 40)
+21. Políticas, LGPD, trocas (escopo 11, 15)
+22. Produtos reais: fotos, textos, preços — dono da loja (escopo 9, 23)
+23. Domínio, hospedagem, nota fiscal — dono da loja (escopo 11, 17)
+24. Checklist + compra real (escopo 39)
+25. Lançamento (escopo 40)
 
 Em paralelo (dono da loja): nome e marca (6), embalagem e envio (13).
