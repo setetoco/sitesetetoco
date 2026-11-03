@@ -340,6 +340,7 @@ export interface Product {
  */
 export interface Media {
   id: number;
+  cloudinaryPublicId?: string | null;
   alt: string;
   caption?: {
     root: {
@@ -356,6 +357,7 @@ export interface Media {
     };
     [k: string]: unknown;
   } | null;
+  _objectKey?: string | null;
   updatedAt: string;
   createdAt: string;
   url?: string | null;
@@ -1453,8 +1455,10 @@ export interface MaterialsSelect<T extends boolean = true> {
  * via the `definition` "media_select".
  */
 export interface MediaSelect<T extends boolean = true> {
+  cloudinaryPublicId?: T;
   alt?: T;
   caption?: T;
+  _objectKey?: T;
   updatedAt?: T;
   createdAt?: T;
   url?: T;

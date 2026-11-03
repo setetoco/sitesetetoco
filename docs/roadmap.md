@@ -7,7 +7,7 @@ Etapas com pagamento, dinheiro ou segurança: rodar /code-review antes do commit
 ## Fase A — Fundação
 1. ✅ Brasil: R$, pt-BR, fuso (escopo 16)
 2. ✅ Dados: produtos, 8 categorias, variações, estoque (escopo 7, 13, 18)
-3. Imagens: Cloudinary (escopo 18)
+3. ✅ Imagens: Cloudinary (escopo 18)
 4. Design system: tokens dos HTMLs + frontend-design (escopo 19)
 
 ## Fase B — Pagamento

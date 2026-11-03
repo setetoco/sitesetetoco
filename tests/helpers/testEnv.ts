@@ -3,10 +3,11 @@ import path from 'path'
 import { parseEnv } from 'util'
 
 /**
- * Points tests at the dedicated test database from `.env.test` (git-ignored).
+ * Points tests at the test environment from `.env.test` (git-ignored): test database, test Cloudinary folder.
+ * Every variable in `.env.test` overrides `.env`. Returns those variables.
  * Fails fast if the file is missing, empty, or points at the same database as `.env`.
  */
-export function loadTestEnv(): string {
+export function loadTestEnv(): Record<string, string> {
   const root = process.cwd()
   const testEnvPath = path.resolve(root, '.env.test')
 
@@ -14,7 +15,8 @@ export function loadTestEnv(): string {
     throw new Error('Missing .env.test with DATABASE_URL for the test database.')
   }
 
-  const { DATABASE_URL: testDatabaseURL } = parseEnv(fs.readFileSync(testEnvPath, 'utf8'))
+  const testEnv = parseEnv(fs.readFileSync(testEnvPath, 'utf8')) as Record<string, string>
+  const { DATABASE_URL: testDatabaseURL } = testEnv
 
   if (!testDatabaseURL) {
     throw new Error('DATABASE_URL is empty in .env.test.')
@@ -29,7 +31,11 @@ export function loadTestEnv(): string {
     throw new Error('.env.test DATABASE_URL must point to a different database than .env.')
   }
 
-  process.env.DATABASE_URL = testDatabaseURL
+  if (testEnv.CLOUDINARY_FOLDER !== 'test') {
+    throw new Error('.env.test must set CLOUDINARY_FOLDER=test.')
+  }
 
-  return testDatabaseURL
+  Object.assign(process.env, testEnv)
+
+  return testEnv
 }

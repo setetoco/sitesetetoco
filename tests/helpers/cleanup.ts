@@ -13,6 +13,13 @@ const collections: CollectionSlug[] = [
   'products',
   'variantOptions',
   'variantTypes',
+  'pages',
+  'form-submissions',
+  'forms',
+  'categories',
+  'orixas',
+  'purposes',
+  'materials',
   'media',
   'users',
 ]

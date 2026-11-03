@@ -1,4 +1,8 @@
+import path from 'path'
 import { test, expect, Page } from '@playwright/test'
+import { getPayload } from 'payload'
+
+import config from '../../src/payload.config.js'
 import { login } from '../helpers/login'
 import { seedTestUser, cleanupTestUser, testUser } from '../helpers/seedUser'
 
@@ -59,6 +63,34 @@ test.describe('Admin Panel', () => {
     await page.getByRole('button', { name: 'Product Details' }).click()
     for (const name of ['sku', 'weight', 'height', 'width', 'length']) {
       await expect(page.locator(`input[name="${name}"]`)).toBeVisible()
+    }
+  })
+})
+
+test.describe('Admin media upload', () => {
+  test('uploads an image to the Cloudinary test folder', async ({ page }) => {
+    await seedTestUser()
+    await login({ page, user: testUser })
+
+    await page.goto('http://localhost:3000/admin/collections/media/create')
+    await page
+      .locator('input[type="file"]')
+      .setInputFiles(path.resolve(process.cwd(), 'tests/fixtures/test-image.webp'))
+    await page.locator('input[name="alt"]').fill('Upload pelo admin')
+    await page.locator('#action-save').click()
+    await expect(page.getByText(/criado com sucesso/)).toBeVisible()
+    await expect(page).toHaveURL(/\/admin\/collections\/media\/\d+/)
+
+    const id = page.url().split('/').pop()!
+    const payload = await getPayload({ config })
+    try {
+      const media = await payload.findByID({ collection: 'media', id })
+      expect(media.cloudinaryPublicId).toMatch(/^test\//)
+      expect(media.url).toMatch(/^https:\/\/res\.cloudinary\.com\//)
+    } finally {
+      // Removes the upload from the database and from Cloudinary.
+      await payload.delete({ collection: 'media', id })
+      await cleanupTestUser()
     }
   })
 })

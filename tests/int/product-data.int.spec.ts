@@ -1,13 +1,15 @@
 import { createLocalReq, getPayload, Payload } from 'payload'
 import config from '@/payload.config'
 import { seed } from '@/endpoints/seed'
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
 
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 // Revalidation needs a running Next.js server; outside it there is no cache to purge.
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }))
 
 let payload: Payload
+const startedAt = new Date()
 
 const titles = (docs: { title?: string | null }[]) => docs.map((doc) => doc.title).sort()
 
@@ -17,6 +19,9 @@ describe('product data model (seed)', () => {
     const req = await createLocalReq({}, payload)
     await seed({ payload, req })
   }, 300_000)
+
+  // Removes what the seed created, including its images on Cloudinary.
+  afterAll(() => deleteDocsCreatedSince(startedAt), 300_000)
 
   it('seeds the 8 store categories', async () => {
     const { docs } = await payload.find({ collection: 'categories', limit: 100 })

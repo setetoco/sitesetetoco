@@ -4,6 +4,7 @@ import { Plugin } from 'payload'
 import { GenerateTitle, GenerateURL } from '@payloadcms/plugin-seo/types'
 import { FixedToolbarFeature, HeadingFeature, lexicalEditor } from '@payloadcms/richtext-lexical'
 import { ecommercePlugin } from '@payloadcms/plugin-ecommerce'
+import { payloadCloudinaryPlugin } from '@jhb.software/payload-cloudinary-plugin'
 
 import { stripeAdapter } from '@payloadcms/plugin-ecommerce/payments/stripe'
 
@@ -28,6 +29,19 @@ const generateURL: GenerateURL<Product | Page> = ({ doc }) => {
 }
 
 export const plugins: Plugin[] = [
+  payloadCloudinaryPlugin({
+    cloudName: process.env.CLOUDINARY_CLOUD_NAME!,
+    credentials: {
+      apiKey: process.env.CLOUDINARY_API_KEY!,
+      apiSecret: process.env.CLOUDINARY_API_SECRET!,
+    },
+    // dev | test | prod, so each environment only touches its own files.
+    folder: process.env.CLOUDINARY_FOLDER!,
+    collections: {
+      // Media is public: serve files straight from Cloudinary's CDN, not through Payload.
+      media: { disablePayloadAccessControl: true },
+    },
+  }),
   seoPlugin({
     generateTitle,
     generateURL,

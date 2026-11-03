@@ -4,6 +4,7 @@ import type { StaticImageData } from 'next/image'
 
 import { cn } from '@/utilities/cn'
 import NextImage from 'next/image'
+import { CldImage } from 'next-cloudinary'
 import React from 'react'
 
 import type { Props as MediaProps } from '../types'
@@ -11,6 +12,12 @@ import type { Props as MediaProps } from '../types'
 import { cssVariables } from '@/cssVariables'
 
 const { breakpoints } = cssVariables
+
+// No usage-analytics parameter in image URLs.
+const cloudinaryConfig = {
+  cloud: { cloudName: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME },
+  url: { analytics: false },
+}
 
 export const Image: React.FC<MediaProps> = (props) => {
   const {
@@ -33,8 +40,10 @@ export const Image: React.FC<MediaProps> = (props) => {
   let height: number | undefined | null
   let alt = altFromProps
   let src: StaticImageData | string = srcFromProps || ''
+  let cloudinaryPublicId: string | null | undefined
 
   if (!src && resource && typeof resource === 'object') {
+    cloudinaryPublicId = resource.cloudinaryPublicId
     const {
       alt: altFromResource,
       filename: fullFilename,
@@ -61,6 +70,32 @@ export const Image: React.FC<MediaProps> = (props) => {
         .map(([, value]) => `(max-width: ${value}px) ${value}px`)
         .join(', ')
 
+  const handleLoad = () => {
+    setIsLoading(false)
+    if (typeof onLoadFromProps === 'function') {
+      onLoadFromProps()
+    }
+  }
+
+  if (cloudinaryPublicId) {
+    // Served by Cloudinary's CDN with automatic format and quality (CldImage defaults).
+    return (
+      <CldImage
+        alt={alt || ''}
+        className={cn(imgClassName)}
+        config={cloudinaryConfig}
+        fill={fill}
+        height={!fill ? height || heightFromProps || undefined : undefined}
+        onClick={onClick}
+        onLoad={handleLoad}
+        priority={priority}
+        sizes={sizes}
+        src={cloudinaryPublicId}
+        width={!fill ? width || widthFromProps || undefined : undefined}
+      />
+    )
+  }
+
   return (
     <NextImage
       alt={alt || ''}
@@ -68,12 +103,7 @@ export const Image: React.FC<MediaProps> = (props) => {
       fill={fill}
       height={!fill ? height || heightFromProps : undefined}
       onClick={onClick}
-      onLoad={() => {
-        setIsLoading(false)
-        if (typeof onLoadFromProps === 'function') {
-          onLoadFromProps()
-        }
-      }}
+      onLoad={handleLoad}
       priority={priority}
       quality={90}
       sizes={sizes}

@@ -21,12 +21,22 @@ test.describe('Admin locale', () => {
     await deleteAdminUser()
     const payload = await getPayload({ config })
     await payload.create({ collection: 'users', data: { ...adminUser, roles: ['admin'] } })
+    // The products list needs at least one row; don't rely on data left by other tests.
+    await payload.create({
+      collection: 'products',
+      data: { title: 'Produto de teste (locale)', slug: 'produto-teste-locale', _status: 'draft' },
+    })
 
     page = await browser.newPage()
     await login({ page, user: adminUser })
   })
 
   test.afterAll(async () => {
+    const payload = await getPayload({ config })
+    await payload.delete({
+      collection: 'products',
+      where: { slug: { equals: 'produto-teste-locale' } },
+    })
     await deleteAdminUser()
   })
 

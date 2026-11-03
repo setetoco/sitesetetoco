@@ -8,8 +8,8 @@ import 'dotenv/config'
 
 import { loadTestEnv } from './tests/helpers/testEnv'
 
-// Use the dedicated test database from .env.test (never the dev database in .env).
-const DATABASE_URL = loadTestEnv()
+// Use the test environment from .env.test (never the dev database or Cloudinary folder in .env).
+const testEnv = loadTestEnv()
 
 /**
  * See https://playwright.dev/docs/test-configuration.
@@ -43,7 +43,7 @@ export default defineConfig({
     command: 'pnpm dev',
     // Never reuse a running dev server: it would be connected to the dev database.
     reuseExistingServer: false,
-    env: { DATABASE_URL },
+    env: testEnv,
     url: 'http://localhost:3000',
   },
 })
