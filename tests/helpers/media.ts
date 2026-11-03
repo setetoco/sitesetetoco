@@ -6,13 +6,17 @@ import type { Payload } from 'payload'
  * pula os hooks de upload; a limpeza (`deleteDocsCreatedSince`) apaga pelo
  * `payload.delete`, que tolera arquivo inexistente no Cloudinary.
  */
-export async function fakeMedia(payload: Payload, alt = 'Foto de teste'): Promise<number> {
+export async function fakeMedia(
+  payload: Payload,
+  alt = 'Foto de teste',
+  filename = `teste-${Date.now()}-${Math.random().toString(36).slice(2)}.webp`,
+): Promise<number> {
   const now = new Date().toISOString()
   const doc = await payload.db.create({
     collection: 'media',
     data: {
       alt,
-      filename: `teste-${Date.now()}-${Math.random().toString(36).slice(2)}.webp`,
+      filename,
       mimeType: 'image/webp',
       filesize: 1,
       width: 1,

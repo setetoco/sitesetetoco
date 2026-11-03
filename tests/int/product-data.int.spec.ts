@@ -1,3 +1,5 @@
+// @vitest-environment node
+// A detecção de tipo do arquivo (file-type) não roda no jsdom; upload é coisa do servidor.
 import { createLocalReq, getPayload, Payload } from 'payload'
 import config from '@/payload.config'
 import { seed } from '@/endpoints/seed'
@@ -13,7 +15,7 @@ const startedAt = new Date()
 
 const titles = (docs: { title?: string | null }[]) => docs.map((doc) => doc.title).sort()
 
-describe('product data model (seed)', () => {
+describe('modelo de dados do seed', () => {
   beforeAll(async () => {
     payload = await getPayload({ config: await config })
     const req = await createLocalReq({}, payload)
@@ -23,7 +25,7 @@ describe('product data model (seed)', () => {
   // Removes what the seed created, including its images on Cloudinary.
   afterAll(() => deleteDocsCreatedSince(startedAt), 300_000)
 
-  it('seeds the 8 store categories', async () => {
+  it('semeia as 8 categorias da loja', async () => {
     const { docs } = await payload.find({ collection: 'categories', limit: 100 })
     expect(titles(docs)).toEqual(
       [
@@ -39,19 +41,19 @@ describe('product data model (seed)', () => {
     )
   })
 
-  it('seeds the 12 orixás with their sense', async () => {
+  it('semeia os 12 orixás com o sentido', async () => {
     const { docs } = await payload.find({ collection: 'orixas', limit: 100 })
     expect(docs).toHaveLength(12)
     expect(docs.find((doc) => doc.title === 'Oxum')?.sense).toBe('Amor')
     expect(docs.find((doc) => doc.title === 'Iansã')?.sense).toBe('Lei e Tempo')
   })
 
-  it('seeds the 3 purposes', async () => {
+  it('semeia as 3 finalidades', async () => {
     const { docs } = await payload.find({ collection: 'purposes', limit: 100 })
     expect(titles(docs)).toEqual(['Congá', 'Iniciantes', 'Proteção'])
   })
 
-  it('seeds the 3 materials and links them to the products', async () => {
+  it('semeia os 3 materiais e liga aos produtos', async () => {
     const { docs } = await payload.find({ collection: 'materials', limit: 100 })
     expect(titles(docs)).toEqual(['Miçanga', 'Parafina', 'Pedra natural'])
     const { docs: products } = await payload.find({ collection: 'products', depth: 1, limit: 100 })
@@ -59,7 +61,7 @@ describe('product data model (seed)', () => {
     expect(linked.map((m) => m.join(',')).sort()).toEqual(['Miçanga', 'Parafina'])
   })
 
-  it('seeds media from local files with alt text in pt-BR, never the Payload example', async () => {
+  it('semeia mídia de arquivos locais com alt em pt-BR, nunca o exemplo do Payload', async () => {
     const { docs } = await payload.find({ collection: 'media', limit: 100 })
     expect(docs.length).toBeGreaterThan(0)
     for (const media of docs) {
@@ -70,7 +72,7 @@ describe('product data model (seed)', () => {
   })
 
 
-  it('seeds 2 example products with shipping data and new relations', async () => {
+  it('semeia 2 produtos de exemplo com dados de envio e relações', async () => {
     const { docs } = await payload.find({ collection: 'products', depth: 1, limit: 100 })
     expect(docs).toHaveLength(2)
 
@@ -92,7 +94,7 @@ describe('product data model (seed)', () => {
     expect(categoryTitles.sort()).toEqual(['Guias', 'Velas'])
   })
 
-  it('gives every seeded variant its own SKU', async () => {
+  it('cada variação semeada tem SKU próprio', async () => {
     const { docs } = await payload.find({ collection: 'variants', limit: 100 })
     expect(docs.length).toBeGreaterThan(0)
 

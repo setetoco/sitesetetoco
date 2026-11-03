@@ -155,7 +155,7 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 4. Imagem de produto 1:1, fundo claro neutro, foto real, sem moldura pesada. Como fotografar: `docs/guia-fotos.md`.
 5. Alt vem do cadastro do produto; nunca vazio nem nome de arquivo. Alt diferente por ângulo da galeria.
 6. Imagem que falhou: fundo `superficie-elevada` + ícone neutro + nome do produto. Nunca ícone de imagem quebrada.
-7. Sempre com dimensões declaradas. Imagem principal da página de produto com `preload` (o `priority` do next/image está obsoleto no Next 16); o resto, lazy abaixo da dobra.
+7. Sempre com dimensões declaradas (no `StoreImage`, pela caixa com token de proporção + `fill`, não por `width`/`height`). Imagem principal da página de produto com `preload` (o `priority` do next/image está obsoleto no Next 16); o resto, lazy abaixo da dobra.
 
 ## Fotos
 

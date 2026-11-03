@@ -7,7 +7,7 @@ import { deleteDocsCreatedSince } from '../helpers/cleanup'
 
 const startedAt = new Date()
 
-test.describe('Shop images', () => {
+test.describe('fotos da loja', () => {
   test.beforeAll(async () => {
     // A 1ª chamada ao Payload neste processo sobe o schema no Neon: pode passar de 30 s.
     test.setTimeout(90_000)
@@ -15,7 +15,7 @@ test.describe('Shop images', () => {
     const media = await payload.create({
       collection: 'media',
       data: { alt: 'Imagem de teste' },
-      filePath: path.resolve(process.cwd(), 'tests/fixtures/test-image.webp'),
+      filePath: path.resolve(process.cwd(), 'tests/fixtures/foto-1200x900.webp'),
     })
     await payload.create({
       collection: 'products',
@@ -35,7 +35,7 @@ test.describe('Shop images', () => {
   // Removes the product and its image (also from Cloudinary).
   test.afterAll(() => deleteDocsCreatedSince(startedAt))
 
-  test('shop product images load', async ({ page }) => {
+  test('as fotos dos produtos carregam na vitrine', async ({ page }) => {
     await page.goto('http://localhost:3000/shop')
 
     const images = page.locator('main img')
@@ -53,7 +53,7 @@ test.describe('Shop images', () => {
     }
   })
 
-  test('shop images come from Cloudinary with automatic format and quality', async ({ page }) => {
+  test('as fotos vêm do Cloudinary em formato e qualidade automáticos, sem analytics', async ({ page }) => {
     await page.goto('http://localhost:3000/shop')
 
     const image = page.locator('a[href="/products/produto-com-imagem"] img').first()

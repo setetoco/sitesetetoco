@@ -43,6 +43,8 @@ A foto mostra o que o produto **é**: forma, cor, tamanho e acabamento. O client
 
 Foto do celular atual já passa disso. Mande o arquivo original (sem passar por WhatsApp, que diminui a foto). A loja ajusta peso e formato sozinha.
 
+O site **recusa** foto menor que 1200 × 900 px e aceita só JPEG, PNG e WebP. iPhone salva em HEIC por padrão: em Ajustes → Câmera → Formatos, escolha "Mais Compatível" (JPEG), ou exporte a foto como JPEG antes de enviar. Dois arquivos com o mesmo nome e extensões diferentes (`vela.jpg` e `vela.png`) não podem coexistir: renomeie antes de enviar.
+
 ## Texto alternativo
 
 Ao cadastrar a foto, descreva em uma frase o que aparece, diferente em cada ângulo. Exemplo: "Vela de sete dias branca, vista de frente" e "Detalhe do pavio da vela de sete dias".

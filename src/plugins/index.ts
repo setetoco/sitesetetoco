@@ -19,6 +19,7 @@ import { isDocumentOwner } from '@/access/isDocumentOwner'
 import { currenciesConfig } from '@/lib/locale'
 import { withPriceValidation } from '@/fields/price'
 import { withVariantOptionsValidation } from '@/fields/variantOptions'
+import { cloudinaryEnv } from '@/lib/cloudinaryEnv'
 
 const generateTitle: GenerateTitle<Product | Page> = ({ doc }) => {
   return doc?.title ? `${doc.title} | Payload Ecommerce Template` : 'Payload Ecommerce Template'
@@ -30,15 +31,18 @@ const generateURL: GenerateURL<Product | Page> = ({ doc }) => {
   return doc?.slug ? `${url}/${doc.slug}` : url
 }
 
+// Para na subida se faltar variável ou se a pasta não for dev | test | prod (src/lib/cloudinaryEnv.ts).
+const cloudinary = cloudinaryEnv()
+
 export const plugins: Plugin[] = [
   payloadCloudinaryPlugin({
-    cloudName: process.env.CLOUDINARY_CLOUD_NAME!,
+    cloudName: cloudinary.cloudName,
     credentials: {
-      apiKey: process.env.CLOUDINARY_API_KEY!,
-      apiSecret: process.env.CLOUDINARY_API_SECRET!,
+      apiKey: cloudinary.apiKey,
+      apiSecret: cloudinary.apiSecret,
     },
-    // dev | test | prod, so each environment only touches its own files.
-    folder: process.env.CLOUDINARY_FOLDER!,
+    // Cada ambiente só mexe na sua pasta.
+    folder: cloudinary.folder,
     collections: {
       // Media is public: serve files straight from Cloudinary's CDN, not through Payload.
       media: { disablePayloadAccessControl: true },

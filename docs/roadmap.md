@@ -7,7 +7,7 @@ Etapas com pagamento, dinheiro ou segurança: rodar /code-review antes do commit
 ## Fase A — Fundação
 1. ✅ Brasil: R$, pt-BR, fuso (escopo 16) — painel em pt-BR vigiado por `tests/int/admin-pt-br.int.spec.ts` (rótulos, grupos, abas e opções das coleções e globais do projeto); texto de plugin que a configuração não alcança está em `PLUGIN_TEXT` do teste e é traduzido na etapa 14
 2. ✅ Dados: produtos, 8 categorias, variações, estoque (escopo 7, 13, 18) — regras do modelo vigiadas por `tests/int/product-model.int.spec.ts` (slug em pt-BR, SKU único por coleção, estoque ≥ 0, publicado só com foto e preço inteiro > 0, variação com uma opção por tipo); a coleção `categories` do painel é a fonte de verdade (a lista em `src/lib/categories.ts` é só o seed)
-3. ✅ Imagens: Cloudinary (escopo 18)
+3. ✅ Imagens: Cloudinary (escopo 18) — pasta por ambiente (`CLOUDINARY_FOLDER` = dev | test | prod, validada na subida em `src/lib/cloudinaryEnv.ts`), CDN direto (`disablePayloadAccessControl`), foto da loja por `StoreImage` + `src/lib/imageUsages.ts` (o `CartModal` e o `components/Media` do exemplo ainda usam `next/image`: saem nas etapas 9 e 8); regras de `src/collections/Media.ts` vigiadas por `tests/int/media-rules.int.spec.ts` (só JPEG/PNG/WebP, mínimo 1200 × 900, nome repetido com outra extensão recusado, foto em uso não pode ser apagada); envio real e transformação provados em `test:net`
 4. ✅ Design system: tokens dos HTMLs + frontend-design (escopo 19)
 
 ## Fase B — Pagamento
@@ -27,6 +27,7 @@ Etapas com pagamento, dinheiro ou segurança: rodar /code-review antes do commit
 8. Página de produto (escopo 22) — variação como grupo de rádio (`radiogroup`), não `Chip` com `aria-pressed`; foto principal com `StoreImage` `productMain` + `preload`
    - Saem `components/Media` (foto pelo `StoreImage`) e `StockIndicator` (selo pelo `Badge`).
    - Sai `relatedProducts` do modelo e do seed: é cross-sell (escopo 10, depois da 1ª venda).
+   - Com `components/Media` saem `src/cssVariables.js` (só ele usa), o `localPattern` `/api/media/file/**` do `next.config.ts` e o demo de falha da vitrine passa a usar uma URL local inexistente em `/design-system/`.
 9. Carrinho (escopo 24) — saem `EditItemQuantityButton` e `DeleteItemButton` do exemplo (quantidade pelo `QuantitySelector`). AddToCart precisa mostrar erro ao falhar (hoje falha em silêncio; usar o toast de erro); seletor de quantidade com rótulo visível (`showLabel`, Formulários 1) ou motivo escrito para usar só `aria-label` na linha do carrinho
 10. Frete: Melhor Envio + ViaCEP (escopo 14) — tornar SKU, peso e medidas obrigatórios
 11. Checkout completo: Bricks, Zod, Turnstile (escopo 24) — Pix e parcelas só de `src/lib/payment.ts` (mesma regra da vitrine); campos BR com `BrField`; símbolo do Pix só com o arquivo oficial do BCB e as regras de `docs/design.md` (Ícones 6)

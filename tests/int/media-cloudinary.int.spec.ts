@@ -1,3 +1,5 @@
+// @vitest-environment node
+// A detecção de tipo do arquivo (file-type) não roda no jsdom; upload é coisa do servidor.
 import fs from 'fs'
 import path from 'path'
 import { v2 as cloudinary } from 'cloudinary'
@@ -23,10 +25,10 @@ const uploadTestImage = () =>
   payload.create({
     collection: 'media',
     data: { alt: 'Imagem de teste' },
-    filePath: path.resolve(process.cwd(), 'tests/fixtures/test-image.webp'),
+    filePath: path.resolve(process.cwd(), 'tests/fixtures/foto-1200x900.webp'),
   })
 
-describe('media on Cloudinary', () => {
+describe('mídia no Cloudinary', () => {
   beforeAll(async () => {
     payload = await getPayload({ config: await config })
     cloudinary.config({
@@ -42,11 +44,11 @@ describe('media on Cloudinary', () => {
     }
   })
 
-  it('uses the test folder', () => {
+  it('usa a pasta de teste', () => {
     expect(process.env.CLOUDINARY_FOLDER).toBe('test')
   })
 
-  it('stores uploads in the Cloudinary test folder', async () => {
+  it('guarda o envio na pasta de teste do Cloudinary, sem cópia local', async () => {
     const media = await uploadTestImage()
     createdIDs.push(media.id)
 
@@ -58,7 +60,7 @@ describe('media on Cloudinary', () => {
     expect(fs.existsSync(path.resolve(process.cwd(), 'public/media', media.filename!))).toBe(false)
   })
 
-  it('removes the file from Cloudinary when the media is deleted', async () => {
+  it('apagar a mídia apaga o arquivo no Cloudinary', async () => {
     const media = await uploadTestImage()
     createdIDs.push(media.id)
     expect(await cloudinaryAssetExists(media.cloudinaryPublicId!)).toBe(true)

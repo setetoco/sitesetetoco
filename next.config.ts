@@ -12,6 +12,7 @@ const NEXT_PUBLIC_SERVER_URL = process.env.NEXT_PUBLIC_SERVER_URL || 'http://loc
 const nextConfig: NextConfig = {
   env: {
     // The cloud name is public (it is part of every image URL); next-cloudinary needs it in the browser.
+    // Fixado no build: trocar a nuvem exige novo `pnpm build`.
     NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME,
   },
   // Temporarily required on Windows until Next.js fixes Turbopack Sass resolution.
@@ -21,6 +22,7 @@ const nextConfig: NextConfig = {
   },
   images: {
     localPatterns: [
+      // Só o demo de falha da vitrine usa (a mídia real vem do Cloudinary); sai na etapa 8 com components/Media.
       {
         pathname: '/api/media/file/**',
       },
@@ -31,6 +33,12 @@ const nextConfig: NextConfig = {
     ],
     qualities: [90, 100],
     remotePatterns: [
+      // Só a nuvem da loja: o CartModal do exemplo ainda usa next/image com a URL do Cloudinary (sai na etapa 9).
+      {
+        hostname: 'res.cloudinary.com',
+        protocol: 'https',
+        pathname: `/${process.env.CLOUDINARY_CLOUD_NAME ?? ''}/**`,
+      },
       ...[NEXT_PUBLIC_SERVER_URL /* 'https://example.com' */].map((item) => {
         const url = new URL(item)
 
@@ -39,7 +47,6 @@ const nextConfig: NextConfig = {
           protocol: url.protocol.replace(':', '') as 'http' | 'https',
         }
       }),
-      { hostname: 'res.cloudinary.com', protocol: 'https' },
     ],
   },
   reactStrictMode: true,

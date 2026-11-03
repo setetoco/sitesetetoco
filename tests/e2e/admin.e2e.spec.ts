@@ -82,7 +82,7 @@ test.describe('Admin media upload', () => {
     await page.goto('http://localhost:3000/admin/collections/media/create')
     await page
       .locator('input[type="file"]')
-      .setInputFiles(path.resolve(process.cwd(), 'tests/fixtures/test-image.webp'))
+      .setInputFiles(path.resolve(process.cwd(), 'tests/fixtures/foto-1200x900.webp'))
     await page.locator('input[name="alt"]').fill('Upload pelo admin')
     await page.locator('#action-save').click()
     await expect(page.getByText(/criado com sucesso/)).toBeVisible()

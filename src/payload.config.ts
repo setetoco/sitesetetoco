@@ -1,3 +1,6 @@
+// Carrega o .env também fora do Next (knip, CLI do Payload): as variáveis do Cloudinary são validadas na subida.
+import 'dotenv/config'
+
 import { postgresAdapter } from '@payloadcms/db-postgres'
 import {
   BoldFeature,
