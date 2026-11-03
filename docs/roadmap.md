@@ -32,7 +32,7 @@ Etapas com pagamento, dinheiro ou segurança: rodar /code-review antes do commit
 17. Segurança (escopo 30)
 18. SEO técnico (escopo 34)
 19. Sentry + PostHog (escopo 32, 37)
-20. Testes E2E + CI + performance (escopo 31)
+20. Testes E2E + CI + performance (escopo 31) — investigar teste do carrinho instável só na suíte completa
 
 ## Fase F — Lançamento
 21. Políticas, LGPD, trocas (escopo 11, 15)
