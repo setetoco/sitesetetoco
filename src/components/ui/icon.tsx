@@ -8,6 +8,8 @@ import {
   Minus,
   Package,
   PackageOpen,
+  Pause,
+  Play,
   Plus,
   TriangleAlert,
   X,
@@ -55,6 +57,8 @@ const ICONS = {
   minus: Minus,
   package: Package,
   packageOpen: PackageOpen,
+  pause: Pause,
+  play: Play,
   plus: Plus,
   warning: TriangleAlert,
 } as const

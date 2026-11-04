@@ -131,7 +131,7 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 6. Botão só com ícone tem rótulo em PT-BR (ex.: "Fechar" no modal e na gaveta). Ícone decorativo fica oculto do leitor de tela.
 7. Estado nunca só por cor: sempre com texto.
 8. Modal/gaveta: foco entra, fundo inerte, Esc fecha, foco volta ao gatilho.
-9. Animação some ou para com `prefers-reduced-motion` (regra global em `tokens.css`; carrossel não anda sozinho). Conteúdo que se move tem pausa. Pendente: o carrossel do template (`ui/carousel.tsx`) ainda não tem botão de pausa; entra quando o hero for refeito (etapa 6).
+9. Animação some ou para com `prefers-reduced-motion` (regra global em `tokens.css`). Carrossel com movimento reduzido fica parado e só anda se o usuário pedir (o autoplay nasce parado; o auto-scroll sai). Conteúdo que se move tem pausa visível: `CarouselPlayPause` de `ui/carousel.tsx` (`ui/button` com rótulo "Pausar" / "Reproduzir"); o mouse em cima e o foco só pausam enquanto duram, e a pausa pedida vale até o usuário pedir "Reproduzir".
 10. Toast: `aria-live` educado (sucesso) ou assertivo (erro). Erro crítico não some sozinho.
 11. Tela nova passa por revisão de acessibilidade. Biblioteca acessível não tira a nossa responsabilidade (contraste, foco visível, rótulos, ordem do DOM).
 

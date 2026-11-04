@@ -49,6 +49,7 @@
     "cross-env": "^7.0.3",
     "dotenv": "^8.2.0",
     "embla-carousel-auto-scroll": "^8.1.5",
+    "embla-carousel-autoplay": "8.6.0",
     "embla-carousel-react": "^8.5.2",
     "graphql": "^16.8.2",
     "lucide-react": "0.563.0",

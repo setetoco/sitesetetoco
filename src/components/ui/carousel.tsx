@@ -1,8 +1,11 @@
 'use client'
 
 import * as React from 'react'
+import Autoplay, { type AutoplayOptionsType } from 'embla-carousel-autoplay'
 import useEmblaCarousel, { type UseEmblaCarouselType } from 'embla-carousel-react'
 
+import { Button } from '@/components/ui/button'
+import { Icon } from '@/components/ui/icon'
 import { cn } from '@/utilities/cn'
 
 type CarouselApi = UseEmblaCarouselType[1]
@@ -24,16 +27,33 @@ type CarouselContextProps = {
   scrollNext: () => void
   canScrollPrev: boolean
   canScrollNext: boolean
+  autoplay: CarouselAutoplay
 } & CarouselProps
+
+type CarouselAutoplay = {
+  /** O carrossel tem o plugin de autoplay. */
+  available: boolean
+  /** O que a pessoa escolheu (ou o padrão): o hover e o foco pausam sem mudar isto. */
+  playing: boolean
+  toggle: () => void
+}
 
 const CarouselContext = React.createContext<CarouselContextProps | null>(null)
 
-/** Plugins que movem o carrossel sozinhos. */
-const AUTO_MOTION = new Set(['autoScroll', 'autoplay'])
-
-/** Com movimento reduzido, o carrossel não anda sozinho (WCAG 2.2.2). */
+/**
+ * Com movimento reduzido, o carrossel não anda sozinho (WCAG 2.2.2): o auto-scroll
+ * sai, e o autoplay fica parado (`playOnInit: false`) até a pessoa apertar "Reproduzir".
+ * O autoplay é recriado porque o plugin lê as opções só da criação.
+ */
 export function withoutAutoMotion(plugins: CarouselPlugin, reduceMotion: boolean): CarouselPlugin {
-  return reduceMotion ? plugins?.filter((plugin) => !AUTO_MOTION.has(plugin.name)) : plugins
+  if (!reduceMotion) return plugins
+  return plugins?.flatMap((plugin) => {
+    if (plugin.name === 'autoScroll') return []
+    if (plugin.name === 'autoplay') {
+      return [Autoplay({ ...(plugin.options as AutoplayOptionsType), playOnInit: false })]
+    }
+    return [plugin]
+  })
 }
 
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
@@ -104,6 +124,32 @@ function Carousel({
     () => false,
   )
 
+  const hasAutoplay = activePlugins?.some((plugin) => plugin.name === 'autoplay') ?? false
+  // null = a pessoa ainda não escolheu: toca, salvo com movimento reduzido.
+  const [playChoice, setPlayChoice] = React.useState<boolean | null>(null)
+  const playing = playChoice ?? !reduceMotion
+
+  React.useEffect(() => {
+    const autoplay = api?.plugins().autoplay
+    // Com uma posição só, o plugin nem inicia, e play() quebraria.
+    if (!api || !autoplay || api.scrollSnapList().length <= 1) return
+    if (playing) {
+      autoplay.play()
+      return
+    }
+    autoplay.stop()
+    // Com stopOnInteraction: false, o plugin volta a tocar sozinho quando o mouse
+    // ou o foco saem, ou o arraste acaba. Parado pela pessoa, fica parado.
+    // Microtask: o plugin só marca que está tocando depois de avisar.
+    const keepStopped = () => queueMicrotask(() => autoplay.stop())
+    api.on('autoplay:play', keepStopped)
+    return () => {
+      api.off('autoplay:play', keepStopped)
+    }
+  }, [api, playing])
+
+  const toggleAutoplay = React.useCallback(() => setPlayChoice(!playing), [playing])
+
   const scrollPrev = React.useCallback(() => {
     api?.scrollPrev()
   }, [api])
@@ -141,6 +187,7 @@ function Carousel({
         scrollNext,
         canScrollPrev,
         canScrollNext,
+        autoplay: { available: hasAutoplay, playing, toggle: toggleAutoplay },
       }}
     >
       <div
@@ -188,4 +235,28 @@ function CarouselItem({ className, ...props }: React.ComponentProps<'div'>) {
   )
 }
 
-export { type CarouselApi, Carousel, CarouselContent, CarouselItem }
+function useCarouselAutoplay(): CarouselAutoplay {
+  return useCarousel().autoplay
+}
+
+/** Pausa visível do autoplay (WCAG 2.2.2). Sem autoplay, não aparece. */
+function CarouselPlayPause({ className }: { className?: string }) {
+  const { available, playing, toggle } = useCarouselAutoplay()
+  if (!available) return null
+
+  return (
+    <Button variant="secondary" size="md" className={className} onClick={toggle}>
+      <Icon name={playing ? 'pause' : 'play'} />
+      {playing ? 'Pausar' : 'Reproduzir'}
+    </Button>
+  )
+}
+
+export {
+  type CarouselApi,
+  Carousel,
+  CarouselContent,
+  CarouselItem,
+  CarouselPlayPause,
+  useCarouselAutoplay,
+}

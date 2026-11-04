@@ -52,7 +52,7 @@ Todo pacote instalado e para que serve. Pacote novo entra aqui no mesmo commit.
 | `@radix-ui/react-*`, `class-variance-authority`, `clsx`, `tailwind-merge` | base dos componentes shadcn (`src/components/ui`) e `cn` |
 | `lucide-react` | ícones (só por `ui/icon`) |
 | `sonner` | toast (só por `ui/sonner`) |
-| `embla-carousel-react`, `embla-carousel-auto-scroll` | carrossel |
+| `embla-carousel-react`, `embla-carousel-auto-scroll`, `embla-carousel-autoplay` | carrossel (autoplay com pausa) |
 | `prism-react-renderer` | bloco Code do CMS (exemplo) |
 | `react-hook-form`, `@hookform/resolvers`, `zod` | formulários e validação |
 | `@brazilian-utils/brazilian-utils`, `react-number-format` | CPF, CEP e celular |
