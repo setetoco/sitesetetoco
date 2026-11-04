@@ -1,11 +1,12 @@
 import type { ArrayField, Field, GlobalAfterChangeHook, GroupField, Payload } from 'payload'
 import { getPayload } from 'payload'
 import { revalidateTag } from 'next/cache'
-import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
 import { isExampleField } from '@/fields/isExample'
 import { Header } from '@/globals/Header'
 import { revalidateGlobal } from '@/globals/hooks/revalidateGlobal'
+import type { Header as HeaderDoc } from '@/payload-types'
 import config from '@/payload.config'
 
 /**
@@ -136,17 +137,33 @@ describe('revalidateGlobal', () => {
 
 describe('global header no banco de teste', () => {
   let payload: Payload
+  let before: HeaderDoc
   beforeAll(async () => {
     payload = await getPayload({ config: await config })
+    before = await payload.findGlobal({ slug: 'header', depth: 0 })
+  })
+  // o global é um só no banco de teste (seed da home, e2e): devolve o que estava lá
+  afterAll(async () => {
+    const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...data } = before
+    await payload.updateGlobal({ slug: 'header', data, context: { disableRevalidate: true } })
   })
 
-  test('salva sem preencher nenhum campo (padrões do painel)', async () => {
+  test('aceita o cabeçalho todo vazio (nada obrigatório fora dos itens) e mantém o padrão do painel', async () => {
+    // estado explícito: `data: {}` mesclaria o que outro teste ou o seed gravou antes
     const saved = await payload.updateGlobal({
       slug: 'header',
-      data: {},
+      data: {
+        announcements: [],
+        megaMenus: [],
+        institutional: { columns: [], isExample: false },
+        extras: { showFavorites: false, exampleWhatsapp: null, isExample: false },
+        searchSuggestions: { recent: [], popular: [], isExample: false },
+      },
       context: { disableRevalidate: true },
     })
-    expect(saved.institutional?.label).toBe('Institucional')
     expect(saved.announcements ?? []).toEqual([])
+    expect(saved.megaMenus ?? []).toEqual([])
+    expect(saved.institutional?.columns ?? []).toEqual([])
+    expect(saved.institutional?.label).toBe('Institucional')
   })
 })

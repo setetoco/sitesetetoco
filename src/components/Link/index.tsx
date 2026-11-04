@@ -20,6 +20,24 @@ type CMSLinkType = {
   url?: string | null
 }
 
+/**
+ * Destino de um `link()` do painel, ou `null` quando não há para onde ir
+ * (página de referência sem slug: despublicada ou apagada; URL vazia).
+ */
+export function linkHref({
+  type,
+  reference,
+  url,
+}: Pick<CMSLinkType, 'type' | 'reference' | 'url'>): string | null {
+  const href =
+    type === 'reference' && typeof reference?.value === 'object' && reference.value.slug
+      ? `${reference?.relationTo !== 'pages' ? `/${reference?.relationTo}` : ''}/${
+          reference.value.slug
+        }`
+      : url
+  return href || null
+}
+
 export const CMSLink: React.FC<CMSLinkType> = (props) => {
   const {
     type,
@@ -33,12 +51,7 @@ export const CMSLink: React.FC<CMSLinkType> = (props) => {
     url,
   } = props
 
-  const href =
-    type === 'reference' && typeof reference?.value === 'object' && reference.value.slug
-      ? `${reference?.relationTo !== 'pages' ? `/${reference?.relationTo}` : ''}/${
-          reference.value.slug
-        }`
-      : url
+  const href = linkHref({ type, reference, url })
 
   if (!href) return null
 

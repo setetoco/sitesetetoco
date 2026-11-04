@@ -2,7 +2,7 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 
 import { Logo } from '@/components/brand/Logo'
-import { CMSLink } from '@/components/Link'
+import { CMSLink, linkHref } from '@/components/Link'
 import { ExampleSeal } from '@/components/store/ExampleSeal'
 import { Icon } from '@/components/ui/icon'
 import { brand } from '@/lib/brand'
@@ -70,8 +70,12 @@ export function FooterContent({ footer, categories, isProduction }: Props) {
 
   const trust = visible(footer.trust)
   const payments = visible(footer.paymentMethods)
+  // link sem destino (página sem slug) não vira item vazio; coluna sem link some
   const columns = (footer.columns ?? [])
-    .map((column) => ({ ...column, links: visible(column.links) }))
+    .map((column) => ({
+      ...column,
+      links: visible(column.links).filter(({ link }) => linkHref(link) !== null),
+    }))
     .filter((column) => column.links.length > 0)
   const seo = footer.seo?.text && isVisible(footer.seo.isExample, env) ? footer.seo : null
   const legal = footer.legal

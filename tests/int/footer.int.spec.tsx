@@ -9,13 +9,13 @@ import type {
   SelectField,
 } from 'payload'
 import { getPayload } from 'payload'
-import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
 import { FooterContent } from '@/components/Footer/FooterContent'
 import { ICON_NAMES } from '@/components/ui/icon'
 import { isExampleField } from '@/fields/isExample'
 import { Footer as FooterGlobal } from '@/globals/Footer'
-import type { Footer } from '@/payload-types'
+import type { Footer, Page } from '@/payload-types'
 import config from '@/payload.config'
 import type { NavCategory } from '@/utilities/getCategories'
 
@@ -114,18 +114,35 @@ describe('global footer: campos do conteúdo', () => {
 
 describe('global footer no banco de teste', () => {
   let payload: Payload
+  let before: Footer
   beforeAll(async () => {
     payload = await getPayload({ config: await config })
+    before = await payload.findGlobal({ slug: 'footer', depth: 0 })
+  })
+  // o global é um só no banco de teste (seed da home, e2e): devolve o que estava lá
+  afterAll(async () => {
+    const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...data } = before
+    await payload.updateGlobal({ slug: 'footer', data, context: { disableRevalidate: true } })
   })
 
-  test('salva sem preencher nenhum campo (padrões do painel)', async () => {
+  test('aceita o rodapé todo vazio (nada obrigatório fora dos itens) e mantém o padrão do painel', async () => {
+    // estado explícito: `data: {}` mesclaria o que outro teste ou o seed gravou antes
     const saved = await payload.updateGlobal({
       slug: 'footer',
-      data: {},
+      data: {
+        trust: [],
+        about: null,
+        paymentMethods: [],
+        columns: [],
+        seo: { title: null, text: null, isExample: false },
+        legal: { cnpj: null, isExample: false },
+      },
       context: { disableRevalidate: true },
     })
-    expect(saved.legal?.madeWith).toBe('Feito com axé no Brasil')
     expect(saved.trust ?? []).toEqual([])
+    expect(saved.paymentMethods ?? []).toEqual([])
+    expect(saved.columns ?? []).toEqual([])
+    expect(saved.legal?.madeWith).toBe('Feito com axé no Brasil')
   })
 })
 
@@ -249,6 +266,42 @@ describe('FooterContent: rodapé do protótipo', () => {
   test('sem categorias, a coluna Categorias não aparece', () => {
     renderFooter(PROTOTYPE, true, [])
     expect(screen.queryByRole('heading', { name: 'Categorias' })).toBeNull()
+  })
+
+  describe('link de página sem slug (despublicada ou apagada)', () => {
+    // relationship com depth 1 devolve o objeto; sem slug o CMSLink não tem href
+    const noSlug = {
+      type: 'reference' as const,
+      label: 'Página sumida',
+      newTab: false,
+      reference: { relationTo: 'pages' as const, value: { id: 9 } as Page },
+    }
+    const withBroken: Footer = {
+      ...PROTOTYPE,
+      columns: [
+        { title: 'Só quebrados', links: [{ link: noSlug, isExample: false }] },
+        {
+          title: 'Misto',
+          links: [
+            { link: noSlug, isExample: false },
+            { link: custom('Acompanhar pedido', '/find-order'), isExample: false },
+          ],
+        },
+      ],
+    }
+
+    test('não vira item vazio: a coluna lista só os links com destino', () => {
+      renderFooter(withBroken, true)
+      const heading = screen.getByRole('heading', { name: 'Misto' })
+      const list = heading.closest('[data-slot="footer-column"]')!.querySelector('ul')!
+      expect(within(list).getAllByRole('listitem')).toHaveLength(1)
+      expect(linksOf('Misto')).toEqual([['Acompanhar pedido', '/find-order']])
+    })
+
+    test('coluna só com links sem destino some inteira (título sem lista nunca fica)', () => {
+      renderFooter(withBroken, true)
+      expect(screen.queryByRole('heading', { name: 'Só quebrados' })).toBeNull()
+    })
   })
 
   test('© com o ano de São Paulo e o nome da loja', () => {
