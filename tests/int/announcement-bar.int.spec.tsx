@@ -195,6 +195,39 @@ describe('barra de avisos', () => {
     expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Depois da barra' }))
   })
 
+  test('fechar pula o focável escondido (menu do celular no computador) e foca o próximo visível', () => {
+    render(
+      <>
+        <AnnouncementBar items={ITEMS} isProduction={false} />
+        <button type="button">Menu escondido</button>
+        <a href="#logo">Logo</a>
+      </>,
+    )
+    const hidden = screen.getByRole('button', { name: 'Menu escondido' })
+    // `display: none` no computador: o jsdom não tem `checkVisibility`; simula a resposta do navegador.
+    ;(hidden as HTMLElement & { checkVisibility: () => boolean }).checkVisibility = () => false
+    const close = screen.getByRole('button', { name: 'Fechar aviso' })
+    close.focus()
+    fireEvent.click(close)
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Logo' }))
+  })
+
+  test('sem checkVisibility, segue tentando até o foco pousar de verdade', () => {
+    render(
+      <>
+        <AnnouncementBar items={ITEMS} isProduction={false} />
+        <button type="button">Menu escondido</button>
+        <a href="#logo">Logo</a>
+      </>,
+    )
+    // Navegador antigo: `focus()` num elemento sem caixa não faz nada e o foco fica onde está.
+    screen.getByRole('button', { name: 'Menu escondido' }).focus = () => {}
+    const close = screen.getByRole('button', { name: 'Fechar aviso' })
+    close.focus()
+    fireEvent.click(close)
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Logo' }))
+  })
+
   test('com movimento reduzido nasce pausada e, se pedir, troca sem fade', () => {
     mockReducedMotion(true)
     render(<AnnouncementBar items={ITEMS} isProduction={false} />)

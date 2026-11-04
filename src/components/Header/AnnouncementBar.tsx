@@ -35,13 +35,21 @@ const FADE_MS = 250
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
 
-/** Primeiro elemento focável depois de `bar` na ordem do documento, fora dela. */
-function nextFocusableAfter(bar: HTMLElement): HTMLElement | null {
+/**
+ * Foca o primeiro elemento focável depois de `bar` na ordem do documento que
+ * esteja de fato na tela. Pula o que não é desenhado (ex.: o menu do celular,
+ * `display: none` no computador): por `checkVisibility()` onde existe e, em
+ * todo caso, só para quando o foco pousou (`activeElement`). `true` se pousou.
+ */
+function focusNextAfter(bar: HTMLElement): boolean {
   for (const el of document.querySelectorAll<HTMLElement>(FOCUSABLE)) {
     const after = bar.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING
-    if (after && !bar.contains(el)) return el
+    if (!after || bar.contains(el)) continue
+    if (typeof el.checkVisibility === 'function' && !el.checkVisibility()) continue
+    el.focus()
+    if (document.activeElement === el) return true
   }
-  return null
+  return false
 }
 
 function Message({ text, highlight }: Announcement) {
@@ -144,7 +152,7 @@ export function AnnouncementBar({ items, isProduction }: Props) {
 
   const close = () => {
     const bar = barRef.current
-    if (bar?.contains(document.activeElement)) nextFocusableAfter(bar)?.focus()
+    if (bar?.contains(document.activeElement)) focusNextAfter(bar)
     setClosing(true)
   }
 
