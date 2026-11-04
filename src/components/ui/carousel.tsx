@@ -130,20 +130,30 @@ function Carousel({
   const playing = playChoice ?? !reduceMotion
 
   React.useEffect(() => {
-    const autoplay = api?.plugins().autoplay
-    // Com uma posição só, o plugin nem inicia, e play() quebraria.
-    if (!api || !autoplay || api.scrollSnapList().length <= 1) return
-    if (playing) {
-      autoplay.play()
-      return
+    if (!api) return
+    // O plugin é lido na hora: o reInit (largura muda, plugins trocam) reinicia ou
+    // troca a instância e a devolve no estado inicial, não no que a pessoa escolheu.
+    const sync = () => {
+      const autoplay = api.plugins().autoplay
+      // Com uma posição só, o plugin nem inicia, e play() quebraria.
+      if (!autoplay || api.scrollSnapList().length <= 1) return
+      if (playing) autoplay.play()
+      else autoplay.stop()
     }
-    autoplay.stop()
+    sync()
+    api.on('reInit', sync)
+    if (playing) {
+      return () => {
+        api.off('reInit', sync)
+      }
+    }
     // Com stopOnInteraction: false, o plugin volta a tocar sozinho quando o mouse
     // ou o foco saem, ou o arraste acaba. Parado pela pessoa, fica parado.
     // Microtask: o plugin só marca que está tocando depois de avisar.
-    const keepStopped = () => queueMicrotask(() => autoplay.stop())
+    const keepStopped = () => queueMicrotask(() => api.plugins().autoplay?.stop())
     api.on('autoplay:play', keepStopped)
     return () => {
+      api.off('reInit', sync)
       api.off('autoplay:play', keepStopped)
     }
   }, [api, playing])

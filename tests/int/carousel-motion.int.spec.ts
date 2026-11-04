@@ -36,14 +36,24 @@ describe('carrossel com movimento reduzido', () => {
   })
 })
 
-/** `matchMedia` do jsdom: só responde à consulta de movimento reduzido. */
+/**
+ * `matchMedia` do jsdom: só responde à consulta de movimento reduzido.
+ * `set` troca a preferência no meio da sessão e avisa quem escuta `change`.
+ */
 function mockReducedMotion(matches: boolean) {
+  const listeners = new Set<() => void>()
   window.matchMedia = vi.fn((query: string) => ({
     matches: query === '(prefers-reduced-motion: reduce)' && matches,
     media: query,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
   })) as unknown as typeof window.matchMedia
+  return {
+    set(value: boolean) {
+      matches = value
+      listeners.forEach((listener) => listener())
+    },
+  }
 }
 
 /** O jsdom não tem os observers que o Embla usa ao montar. */
@@ -75,20 +85,21 @@ const DELAY = 6000
 
 function renderCarousel({ autoplay = true, slides = ['1', '2', '3'] } = {}) {
   let api: CarouselApi
-  render(
+  const plugins = autoplay
+    ? [
+        Autoplay({
+          delay: DELAY,
+          stopOnInteraction: false,
+          stopOnMouseEnter: true,
+          stopOnFocusIn: true,
+        }),
+      ]
+    : undefined
+  const element = (names: string[]) =>
     React.createElement(
       Carousel,
       {
-        plugins: autoplay
-          ? [
-              Autoplay({
-                delay: DELAY,
-                stopOnInteraction: false,
-                stopOnMouseEnter: true,
-                stopOnFocusIn: true,
-              }),
-            ]
-          : undefined,
+        plugins,
         setApi: (value: CarouselApi) => {
           api = value
         },
@@ -96,17 +107,24 @@ function renderCarousel({ autoplay = true, slides = ['1', '2', '3'] } = {}) {
       React.createElement(
         CarouselContent,
         null,
-        slides.map((n) =>
+        names.map((n) =>
           React.createElement(CarouselItem, { key: n, style: { marginRight: 0 } }, `slide ${n}`),
         ),
       ),
       React.createElement(CarouselPlayPause),
-    ),
-  )
+    )
+  const { rerender } = render(element(slides))
   return {
     selected: () => api!.selectedScrollSnap(),
     viewport: () => api!.rootNode(),
     autoplay: () => api!.plugins().autoplay,
+    /** Troca os slides e refaz o Embla (no navegador, girar o celular faz o mesmo). */
+    reInit: async (names = slides) => {
+      rerender(element(names))
+      await act(async () => {
+        api!.reInit()
+      })
+    },
   }
 }
 
@@ -189,6 +207,50 @@ describe('<Carousel> com autoplay', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Reproduzir' }))
     })
     expect(screen.getByRole('button', { name: 'Pausar' })).toBeTruthy()
+  })
+
+  test('com movimento reduzido, "Reproduzir" sobrevive ao reInit (girar o celular)', async () => {
+    mockReducedMotion(true)
+    const carousel = renderCarousel()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Reproduzir' }))
+    })
+    await carousel.reInit()
+    expect(screen.getByRole('button', { name: 'Pausar' })).toBeTruthy()
+    await waitOneSlide()
+    expect(carousel.selected()).toBe(1)
+  })
+
+  test('"Pausar" vale mesmo quando a preferência de movimento muda e o plugin é trocado', async () => {
+    const motion = mockReducedMotion(true)
+    const carousel = renderCarousel()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Reproduzir' }))
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Pausar' }))
+    })
+    const before = carousel.autoplay()
+    await act(async () => {
+      motion.set(false)
+    })
+    expect(carousel.autoplay()).not.toBe(before)
+    expect(screen.getByRole('button', { name: 'Reproduzir' })).toBeTruthy()
+    await hoverInAndOut(carousel.viewport())
+    await waitOneSlide()
+    expect(carousel.selected()).toBe(0)
+  })
+
+  test('"Pausar" com um slide só segue valendo quando o reInit traz mais slides', async () => {
+    mockReducedMotion(false)
+    const carousel = renderCarousel({ slides: ['1'] })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Pausar' }))
+    })
+    await carousel.reInit(['1', '2', '3'])
+    expect(screen.getByRole('button', { name: 'Reproduzir' })).toBeTruthy()
+    await waitOneSlide()
+    expect(carousel.selected()).toBe(0)
   })
 
   test('useCarouselAutoplay dá o estado e o toggle para quem monta outro controle', async () => {
