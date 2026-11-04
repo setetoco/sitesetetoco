@@ -54,19 +54,25 @@ describe('detector de sobras do exemplo do Payload', () => {
   )
 
   test('exceção na própria linha com motivo só cala texto em inglês', () => {
-    expect(findLeftovers('<p>Log in</p> {/* check-launch-ok: termo do painel, fica em inglês */}', 'x.tsx')).toEqual([])
+    expect(
+      findLeftovers(
+        '<p>Log in</p> {/* check-launch-ok: termo do painel, fica em inglês */}',
+        'x.tsx',
+      ),
+    ).toEqual([])
     // Stripe e marca do Payload nunca têm exceção
     expect(
-      findLeftovers("'stripe' // check-launch-ok: nome do adaptador antigo, só no teste", 'x.ts').map(
-        (f) => f.category,
-      ),
+      findLeftovers(
+        "'stripe' // check-launch-ok: nome do adaptador antigo, só no teste",
+        'x.ts',
+      ).map((f) => f.category),
     ).toEqual(['Stripe'])
   })
 
   test('exceção sem motivo é acusada', () => {
-    expect(findLeftovers('<p>Log in</p> // check-launch-ok:', 'x.tsx').map((f) => f.category)).toEqual([
-      'Exceção sem motivo',
-    ])
+    expect(
+      findLeftovers('<p>Log in</p> // check-launch-ok:', 'x.tsx').map((f) => f.category),
+    ).toEqual(['Exceção sem motivo'])
   })
 
   test('nome do site e da empresa ainda do exemplo, sem mostrar o valor', () => {

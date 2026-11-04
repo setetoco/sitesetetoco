@@ -18,7 +18,9 @@ test('texto na fonte de texto, display na de título e font-sans/font-mono do te
     }
     const first = (list: string) => list.split(',')[0]!.trim().replace(/["']/g, '')
     const loaded = (name: string) =>
-      [...document.fonts].some((f) => f.family.replace(/["']/g, '') === name && f.status === 'loaded')
+      [...document.fonts].some(
+        (f) => f.family.replace(/["']/g, '') === name && f.status === 'loaded',
+      )
     const root = getComputedStyle(document.documentElement)
     const texto = first(root.getPropertyValue('--fonte-texto'))
     const titulo = first(root.getPropertyValue('--fonte-titulo'))

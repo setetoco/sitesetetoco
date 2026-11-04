@@ -1,5 +1,8 @@
-import { describe, expect, test } from 'vitest';
-import { readRepoWeakFocus, weakFocusClasses, weakFocusLines } from './focus.ts';
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { describe, expect, test } from 'vitest'
+import { DEFAULT_PATTERNS, readRepoWeakFocus, weakFocusClasses, weakFocusLines } from './focus.ts'
 
 /**
  * O anel de foco da loja é o outline global (token `foco`, 2px, ≥ 3:1).
@@ -24,8 +27,8 @@ describe('weakFocusClasses', () => {
     ['focus-visible:outline-(--x)', 'cor por variável'],
     ['focus-visible:outline-[#fff]', 'cor arbitrária'],
   ])('reprova %s (%s)', (className) => {
-    expect(weakFocusClasses(`className="flex ${className} px-2"`)).toEqual([className]);
-  });
+    expect(weakFocusClasses(`className="flex ${className} px-2"`)).toEqual([className])
+  })
 
   test.each([
     'focus-visible:ring-2 focus-visible:ring-foco',
@@ -39,24 +42,54 @@ describe('weakFocusClasses', () => {
     'outline-dashed outline-offset-4',
     'O outline global usa o token foco.',
   ])('aceita %s', (classNames) => {
-    expect(weakFocusClasses(`className="${classNames}"`)).toEqual([]);
-  });
-});
+    expect(weakFocusClasses(`className="${classNames}"`)).toEqual([])
+  })
+})
 
 describe('weakFocusLines', () => {
   test('a exceção vale só para a linha exata, não para o arquivo', () => {
     const fonte = [
       '<main id="conteudo" tabIndex={-1} className="focus:outline-none">',
       '<button className="focus:outline-none">Comprar</button>',
-    ].join('\n');
+    ].join('\n')
     expect(weakFocusLines('src/app/(app)/layout.tsx', fonte)).toEqual([
       'src/app/(app)/layout.tsx:2: focus:outline-none',
-    ]);
-  });
-});
+    ])
+  })
+})
+
+describe('outline apagado fora de classe', () => {
+  test.each([
+    "style={{ outline: 'none' }}",
+    'outline: none;',
+    'outline: 0;',
+    'outline-style: none;',
+    'outline-width: 0;',
+    'style={{ outlineWidth: 0 }}',
+    'outline-color: transparent;',
+  ])('reprova %s', (line) => {
+    expect(weakFocusLines('x.css', line)).toHaveLength(1)
+  })
+
+  test.each([
+    'outline: 2px solid var(--color-foco);',
+    'outline-offset: 2px;',
+    'outline-color: var(--color-foco-inverso);',
+  ])('aceita %s', (line) => {
+    expect(weakFocusLines('x.css', line)).toEqual([])
+  })
+
+  test('lê também os .css e .scss do app', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'foco-'))
+    writeFileSync(path.join(dir, 'a.css'), 'button:focus { outline: none; }\n')
+    writeFileSync(path.join(dir, 'b.scss'), '.x { outline-width: 0; }\n')
+    expect(readRepoWeakFocus([path.join(dir, '*.css'), path.join(dir, '*.scss')])).toHaveLength(2)
+    expect(DEFAULT_PATTERNS).toEqual(['src/**/*.tsx', 'src/**/*.css', 'src/**/*.scss'])
+  })
+})
 
 describe('o repo', () => {
   test('nenhum componente enfraquece o anel de foco', () => {
-    expect(readRepoWeakFocus()).toEqual([]);
-  });
-});
+    expect(readRepoWeakFocus()).toEqual([])
+  })
+})

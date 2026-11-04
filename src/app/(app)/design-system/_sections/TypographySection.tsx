@@ -4,6 +4,7 @@ import { cn } from '@/utilities/cn'
 import { Section } from './Section'
 
 const TYPE_SCALE = [
+  ['text-mini', 'Rótulo em caixa alta, sempre com texto pleno ao lado'],
   ['text-xs', 'Rótulo pequeno e nota'],
   ['text-sm', 'Texto de apoio e campos'],
   ['text-base', 'Texto corrido da loja'],

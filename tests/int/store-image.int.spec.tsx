@@ -154,6 +154,28 @@ describe('StoreImage: sem foto ou com falha', () => {
     expect(fallback.textContent).toContain('Vela branca 7 dias')
   })
 
+  test('preload: a foto principal não é lazy (baixa antes do resto); as outras, lazy', () => {
+    render(<StoreImage usage="productMain" image={local} fallbackLabel="Vela" preload />)
+    const main = screen.getByRole('img', { name: 'Vela branca acesa' })
+    expect(main.getAttribute('loading')).not.toBe('lazy')
+    cleanup()
+    render(<StoreImage usage="productCard" image={local} fallbackLabel="Vela" />)
+    expect(screen.getByRole('img', { name: 'Vela branca acesa' }).getAttribute('loading')).toBe(
+      'lazy',
+    )
+  })
+
+  test('alt vazio no cadastro: a foto recebe o rótulo do produto, nunca fica decorativa', () => {
+    render(
+      <StoreImage
+        usage="productCard"
+        image={{ ...local, alt: '' }}
+        fallbackLabel="Vela branca 7 dias"
+      />,
+    )
+    expect(screen.getByRole('img', { name: 'Vela branca 7 dias' }).tagName).toBe('IMG')
+  })
+
   test('sem foto: substituto com o rótulo, nunca ícone quebrado', () => {
     render(<StoreImage usage="category" fallbackLabel="Velas" />)
     const fallback = screen.getByRole('img', { name: 'Velas' })

@@ -13,7 +13,7 @@ export default defineConfig({
       // só a lógica do detector; a varredura (pnpm check:launch) fica fora
       'scripts/launch/**/*.test.ts',
     ],
-    // One file at a time: parallel files race on Payload's dev schema push against the same database.
+    // Um arquivo por vez: em paralelo, os arquivos disputam o ajuste de schema do Payload no mesmo banco.
     fileParallelism: false,
   },
 })

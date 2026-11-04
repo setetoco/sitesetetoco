@@ -14,6 +14,8 @@ type ShellProps = {
   className?: string
   /** Ids de descrição que quem usa já tinha (somados aos do campo). */
   describedBy?: string
+  /** Controle indisponível: o rótulo muda de cor (nunca opacidade), Formulários 1. */
+  disabled?: boolean
   /** Recebe os atributos que ligam o controle ao rótulo, à dica e ao erro. */
   children: (a11y: {
     id: string
@@ -24,7 +26,8 @@ type ShellProps = {
 
 /** Visual do controle de texto da loja (Field e BrField). */
 export const fieldControlClass = cn(
-  'h-auto min-h-11 rounded-controle border-borda-enfase bg-superficie-cartao px-3 py-2 text-base text-texto-primario shadow-none transicao-suave md:text-base',
+  // altura, 16 px e alvo de 44 px já vêm do ui/input
+  'rounded-controle border-borda-enfase bg-superficie-cartao px-3 py-2 text-texto-primario shadow-none transicao-suave',
   // Erro: contorno de 2px sem mudar o tamanho (borda + anel interno).
   'aria-invalid:border-feedback-erro-texto aria-invalid:ring-1 aria-invalid:ring-inset aria-invalid:ring-feedback-erro-texto',
 )
@@ -37,6 +40,7 @@ export function FieldShell({
   error,
   className,
   describedBy,
+  disabled,
   children,
 }: ShellProps) {
   const hintId = hint ? `${id}-hint` : undefined
@@ -45,7 +49,13 @@ export function FieldShell({
   const ids = [describedBy, hintId, errorId].filter(Boolean).join(' ') || undefined
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
-      <Label htmlFor={id} className="font-texto text-sm font-semiforte text-texto-primario">
+      <Label
+        htmlFor={id}
+        className={cn(
+          'font-texto text-sm font-semiforte',
+          disabled ? 'text-texto-desabilitado' : 'text-texto-primario',
+        )}
+      >
         {label}
       </Label>
       {hint ? (
@@ -94,6 +104,7 @@ export function Field({
       error={error}
       className={className}
       describedBy={ownDescribedBy}
+      disabled={props.disabled}
     >
       {(a11y) => (
         <Input

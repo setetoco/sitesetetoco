@@ -121,11 +121,28 @@ describe('Button: carregando e asChild', () => {
     expect(pending).not.toContain('bg-superficie-elevada')
     expect(pending).toContain('aria-disabled:cursor-progress')
     expect(pending).not.toContain('aria-disabled:cursor-not-allowed')
+    // brilho dourado (token shadow-destaque) só no botão de compra ativo
+    expect(pending).toContain('shadow-destaque')
     const blocked = screen.getByRole('button', { name: 'Indisponível' }).className.split(' ')
     expect(blocked).toContain('bg-superficie-elevada')
+    expect(blocked).not.toContain('shadow-destaque')
+    expect(blocked).not.toContain('hover:shadow-destaque-hover')
     // pista fora da cor: borda tracejada (o texto diz o motivo, ex.: "Esgotado")
     expect(blocked).toContain('border-dashed')
     expect(blocked).toContain('border-borda-enfase')
+  })
+
+  test('variante link bloqueada: cor de desabilitado e sem sublinhado (estado nunca só pelo cursor)', () => {
+    render(
+      <Button variant="link" disabled>
+        Trocar CEP
+      </Button>,
+    )
+    const link = screen.getByRole('button', { name: 'Trocar CEP' }).className.split(' ')
+    expect(link).toContain('text-texto-desabilitado')
+    expect(link).toContain('no-underline')
+    expect(link).not.toContain('bg-superficie-elevada')
+    expect(link).not.toContain('border-dashed')
   })
 
   test('asChild bloqueado impede a navegação do link', () => {

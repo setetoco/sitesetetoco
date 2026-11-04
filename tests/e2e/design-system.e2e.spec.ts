@@ -19,29 +19,37 @@ async function scrollThrough(page: Page) {
 }
 
 test.describe('/design-system', () => {
-  test('axe sem violações (WCAG 2.2 AA)', async ({ page }, testInfo) => {
-    await page.setViewportSize({ width: 1440, height: 900 })
-    // Espera a hidratação: o screenshot do Playwright grava caret-color inline nos campos
-    // e, se o React ainda estiver hidratando, acusa uma diferença que não é do app.
-    await page.goto(url, { waitUntil: 'networkidle' })
-    await expect(page.getByRole('heading', { level: 1, name: 'Design system' })).toBeVisible()
+  // Nas duas larguras: em 320 px a grade, os chips e o botão do card têm outro layout.
+  for (const [width, height] of [
+    [1440, 900],
+    [320, 800],
+  ]) {
+    test(`axe sem violações (WCAG 2.2 AA) em ${width} px`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height })
+      // Espera a hidratação: o screenshot do Playwright grava caret-color inline nos campos
+      // e, se o React ainda estiver hidratando, acusa uma diferença que não é do app.
+      await page.goto(url, { waitUntil: 'networkidle' })
+      await expect(page.getByRole('heading', { level: 1, name: 'Design system' })).toBeVisible()
 
-    // Só o conteúdo da página: header e rodapé ainda são do template e serão
-    // refeitos na etapa 6 (violações registradas em docs/design-audit.md).
-    const results = await new AxeBuilder({ page })
-      .include('#conteudo')
-      .withTags(WCAG_TAGS)
-      .analyze()
-    expect(
-      results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`),
-    ).toEqual([])
+      // Só o conteúdo da página: header e rodapé ainda são do template e serão
+      // refeitos na etapa 6 (violações registradas em docs/design-audit.md).
+      const results = await new AxeBuilder({ page })
+        .include('#conteudo')
+        .withTags(WCAG_TAGS)
+        .analyze()
+      expect(
+        results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`),
+      ).toEqual([])
 
-    await scrollThrough(page)
-    await page.screenshot({
-      path: testInfo.outputPath('design-system-desktop.png'),
-      fullPage: true,
+      if (width === 1440) {
+        await scrollThrough(page)
+        await page.screenshot({
+          path: testInfo.outputPath('design-system-desktop.png'),
+          fullPage: true,
+        })
+      }
     })
-  })
+  }
 
   test('reflow em 320 px sem rolagem lateral', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 320, height: 800 })
@@ -60,8 +68,9 @@ test.describe('/design-system', () => {
     await page.goto(url, { waitUntil: 'networkidle' })
     const small = await page.evaluate(async () => {
       const MIN = 44
+      // Inclui papéis que ainda não existem na vitrine (rádio da variação, etapa 8): a regra já vale.
       const selector =
-        'a[href], button, input:not([type="hidden"]), select, textarea, [role="checkbox"], [role="combobox"], [tabindex]:not([tabindex="-1"])'
+        'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="radio"], [role="checkbox"], [role="combobox"], [tabindex]:not([tabindex="-1"])'
       const els = [...document.querySelectorAll<HTMLElement>(`#conteudo :is(${selector})`)]
       const out: string[] = []
       for (const el of els) {
@@ -263,7 +272,11 @@ test.describe('/design-system: comportamento visual', () => {
       const spin = icon ? getComputedStyle(icon).animationName : 'none'
       return { bg: s.backgroundColor, cursor: s.cursor, spin }
     })
-    expect(look).toEqual({ bg: await tokenColor(page, 'acao-primaria'), cursor: 'progress', spin: 'spin' })
+    expect(look).toEqual({
+      bg: await tokenColor(page, 'acao-primaria'),
+      cursor: 'progress',
+      spin: 'spin',
+    })
   })
 
   test('botão indisponível: fundo elevado, borda tracejada e o motivo em texto', async ({
@@ -456,7 +469,9 @@ test.describe('/design-system: parte C (estados, layout, ícones, fotos)', () =>
       )
     const painted = () =>
       photos.evaluateAll((els) =>
-        els.map((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0),
+        els.map(
+          (el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0,
+        ),
       )
 
     await region.scrollIntoViewIfNeeded() // foto lazy: o pedido sai agora e fica preso

@@ -11,7 +11,10 @@ const texts = (source: string) => findEnglishUiText(source, 'x.tsx').map((f) => 
  */
 describe('detector de texto de interface em inglês', () => {
   test.each([
-    ["const sorting = [{ slug: 'priceInBRL', reverse: false, title: 'Price: Low to high' }]", 'Price: Low to high'],
+    [
+      "const sorting = [{ slug: 'priceInBRL', reverse: false, title: 'Price: Low to high' }]",
+      'Price: Low to high',
+    ],
     ["throw new Error('Invalid login')", 'Invalid login'],
     ['<p>Try again later</p>', 'Try again later'],
     ['<input placeholder="Search for products" />', 'Search for products'],
@@ -51,7 +54,8 @@ describe('detector de texto de interface em inglês', () => {
   })
 
   test('exceção na própria linha com motivo não acusa', () => {
-    const source = "<p>Pix</p> {/* x */}\n<abbr title=\"Search Engine Optimization\" /> // check-launch-ok: sigla técnica, só no admin"
+    const source =
+      '<p>Pix</p> {/* x */}\n<abbr title="Search Engine Optimization" /> // check-launch-ok: sigla técnica, só no admin'
     expect(texts(source)).toEqual([])
   })
 

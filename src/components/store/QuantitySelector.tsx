@@ -15,7 +15,10 @@ type Props = {
   label: string
   /** Nome no envio do formulário (funciona sem JS). */
   name?: string
-  /** Mostra o rótulo acima (`<label>`); sem ele, o nome vai em aria-label. */
+  /**
+   * Rótulo visível acima (`<label>`), Formulários 1. `false` só com motivo
+   * escrito (ex.: linha do carrinho, etapa 9): o nome vai em aria-label.
+   */
   showLabel?: boolean
   className?: string
 }
@@ -36,7 +39,7 @@ export function QuantitySelector({
   onChange,
   label,
   name,
-  showLabel = false,
+  showLabel = true,
   className,
 }: Props) {
   const inputId = useId()

@@ -19,9 +19,11 @@ const PALETTE = [
   'white',
   'black',
   ...new Set(
-    [...readFileSync('node_modules/tailwindcss/theme.css', 'utf8').matchAll(/--color-([a-z]+)-50:/g)].map(
-      (m) => m[1],
-    ),
+    [
+      ...readFileSync('node_modules/tailwindcss/theme.css', 'utf8').matchAll(
+        /--color-([a-z]+)-50:/g,
+      ),
+    ].map((m) => m[1]),
   ),
 ].join('|')
 const COLOR_UTILITY =
@@ -112,7 +114,7 @@ describe('o guarda de cor reconhece', () => {
     'className="text-sm/6 text-texto-primario"',
     'border: 1px solid var(--color-borda-padrao);',
     'className="w-1/2 -translate-x-1/2 border-transparent"',
-    "transition: border-color 150ms;",
+    'transition: border-color 150ms;',
   ])('token ou valor sem cor em %s', (line) => {
     expect(violations(line)).toEqual([])
   })
@@ -145,10 +147,11 @@ describe('o guarda de cor dos e2e reconhece', () => {
     "expect(c).toBe('oklch(40% 0.05 50)')",
   ])('cor literal em %s', (line) => expect(E2E_LITERAL.test(line)).toBe(true))
 
-  test.each(["page.locator('#conteudo')", "page.locator('#ds-email')", "page.locator('#adicionar')"])(
-    'seletor, não cor: %s',
-    (line) => expect(E2E_LITERAL.test(line)).toBe(false),
-  )
+  test.each([
+    "page.locator('#conteudo')",
+    "page.locator('#ds-email')",
+    "page.locator('#adicionar')",
+  ])('seletor, não cor: %s', (line) => expect(E2E_LITERAL.test(line)).toBe(false))
 })
 
 describe('testes e2e leem a cor do token (tests/helpers/tokens.ts), sem repetir o valor', () => {

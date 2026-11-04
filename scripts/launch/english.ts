@@ -48,9 +48,12 @@ const ENGLISH_ONLY = new Set(
  * Também usado pelo guarda do painel (`tests/int/admin-pt-br.int.spec.ts`).
  */
 export const isEnglishText = (text: string) =>
-  (text.replace(/\S*[/.]\w\S*/g, ' ').toLowerCase().match(/[a-zà-ÿ]+/g) ?? []).some((word) =>
-    ENGLISH_ONLY.has(word),
-  )
+  (
+    text
+      .replace(/\S*[/.]\w\S*/g, ' ')
+      .toLowerCase()
+      .match(/[a-zà-ÿ]+/g) ?? []
+  ).some((word) => ENGLISH_ONLY.has(word))
 
 const LOGICAL = new Set([
   ts.SyntaxKind.BarBarToken,
@@ -73,7 +76,8 @@ function isUiText(node: ts.Node): boolean {
       if (p.condition === n) return false
     } else if (ts.isBinaryExpression(p)) {
       if (!LOGICAL.has(p.operatorToken.kind)) return false
-      if (p.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && p.left === n) return false
+      if (p.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && p.left === n)
+        return false
     } else if (!ts.isParenthesizedExpression(p) && !ts.isAsExpression(p)) break
     n = p
   }

@@ -115,4 +115,4 @@ Severidade: **A** alto · **M** médio · **B** baixo. `L` = linha do protótipo
 
 ## Fora dos protótipos: header e rodapé atuais do template
 
-O axe em `/design-system` acusa no header e rodapé do template: `color-contrast` (textos do rodapé), `target-size` (links do rodapé) e `button-name` (carrinho no celular). Esses dois serão refeitos na etapa 6 (`docs/roadmap.md`). Até lá, o teste de axe olha só o `<main>`.
+O axe em `/design-system` acusa no header e rodapé do template: `color-contrast` (textos do rodapé), `target-size` (links do rodapé) e `button-name` (carrinho no celular). Esses dois serão refeitos na etapa 6 (`docs/roadmap.md`). Até lá, o teste de axe olha só o `#conteudo` (o `<main id="conteudo">`), em 1440 e em 320 px.

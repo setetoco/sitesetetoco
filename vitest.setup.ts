@@ -1,9 +1,9 @@
-// Any setup scripts you might need go here
+// Preparação dos testes de integração.
 
-// Load .env files
+// Carrega as variáveis de ambiente.
 import 'dotenv/config'
 
 import { loadTestEnv } from './tests/helpers/testEnv'
 
-// Use the dedicated test database from .env.test (never the dev database in .env).
+// Banco de teste dedicado (nunca o banco de desenvolvimento).
 loadTestEnv()

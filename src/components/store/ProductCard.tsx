@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/sonner'
 import { cn } from '@/utilities/cn'
 
-import { Badge, type BadgeProps } from './Badge'
+import { Badge } from './Badge'
 import { Price } from './Price'
 import { StoreImage, type StoreImageData } from './StoreImage'
 
@@ -19,8 +19,7 @@ type Props = {
   cents: number
   category?: string
   image?: StoreImageData
-  /** Selo do produto ("Novo"…). Sob encomenda e esgotado ganham o selo próprio. */
-  badge?: { label: string; tone?: BadgeProps['tone'] }
+  /** Disponibilidade: sob encomenda e esgotado ganham selo próprio; disponível não tem selo. */
   availability?: Availability
   /** Sem esta função, o card não mostra o botão. Promessa → botão carregando. */
   onAddToCart?: () => void | Promise<void>
@@ -46,7 +45,6 @@ export function ProductCard({
   cents,
   category,
   image,
-  badge,
   availability = 'available',
   onAddToCart,
   className,
@@ -54,7 +52,7 @@ export function ProductCard({
   const [pending, setPending] = useState(false)
   const nameId = useId()
   const status = STATUS[availability]
-  const shownBadge = status.badge ?? badge
+  const shownBadge = status.badge
   const soldOut = availability === 'soldOut'
 
   async function add() {

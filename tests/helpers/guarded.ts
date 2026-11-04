@@ -2,13 +2,17 @@ import { existsSync, readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 
 /**
- * Arquivos base vigiados pelos guardas de token (cor, camadas). As páginas do
- * template ficam de fora até serem refeitas (etapa 6 em diante).
+ * Arquivos base vigiados pelos guardas de token (cor, escala, camadas e
+ * breakpoints). As páginas do template ficam de fora até serem refeitas
+ * (etapa 6 em diante); `forms/FormError` e `FormItem` entram porque a loja os
+ * usa até a etapa 11.
  */
 export const GUARDED = [
   'src/app/(app)/globals.css',
   'src/app/(app)/layout.tsx',
   'src/app/(app)/design-system',
+  'src/components/forms/FormError.tsx',
+  'src/components/forms/FormItem.tsx',
   'src/components/store',
   'src/components/brand',
   'src/components/ui',

@@ -23,7 +23,7 @@ Decisões de tecnologia. Não trocar nem adicionar ferramentas sem perguntar ant
 | 34 SEO | Nativo do Next.js + plugin de SEO do Payload | plugin instalado; SEO técnico na etapa 18 |
 | E-mails | Resend (adaptador do Payload) + React Email | etapa 12 |
 | 31 Testes | Vitest + Testing Library + Playwright + @axe-core/playwright (acessibilidade nos e2e) + GitHub Actions | instalados; GitHub Actions na etapa 20 |
-| 31 Código morto | knip (`pnpm exec knip`; configuração em `knip.json`) | instalado |
+| 31 Código morto | knip (`pnpm exec knip`; `knip.json` ignora `prettier`, usado só pelo editor via `.prettierrc.json`, e `tests/e2e/screenshot.css`, que o e2e visual carrega por `path.join`, invisível ao knip) | instalado |
 | 19 Contraste e marca | scripts próprios: `pnpm contrast` (`scripts/contrast/`), `pnpm brand` (`scripts/brand/`) | instalado |
 | 32 Erros | Sentry | etapa 19 |
 | 37 Analytics | PostHog | etapa 19 |

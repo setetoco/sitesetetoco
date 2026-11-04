@@ -33,7 +33,6 @@ export function QuantityDemo() {
       onChange={setValue}
       label="Quantidade (estoque: 5)"
       name="quantidade"
-      showLabel
     />
   )
 }
@@ -48,7 +47,6 @@ export function QuantitySoldOutDemo() {
       onChange={setValue}
       label="Quantidade (sem estoque)"
       name="quantidade-esgotado"
-      showLabel
     />
   )
 }
@@ -146,7 +144,6 @@ export function ProductCardsDemo() {
           category="Velas"
           href="/shop"
           cents={1290}
-          badge={{ label: 'Novo' }}
           onAddToCart={fakeAdd}
         />
       </li>

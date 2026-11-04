@@ -23,7 +23,7 @@ const buttonVariants = cva(
           'border border-transparent bg-acao-primaria text-texto-sobre-acao hover:bg-acao-primaria-hover active:bg-acao-primaria-ativa',
         // ação de compra (dourado): no máximo 1 por tela
         highlight:
-          'border border-transparent bg-acao-destaque-forte text-texto-sobre-destaque hover:bg-acao-destaque-forte-hover active:bg-acao-destaque-forte-hover',
+          'border border-transparent bg-acao-destaque-forte text-texto-sobre-destaque shadow-destaque hover:bg-acao-destaque-forte-hover hover:shadow-destaque-hover active:bg-acao-destaque-forte-hover',
         // secundária (contorno)
         secondary:
           'border border-borda-enfase bg-superficie-cartao text-texto-primario hover:bg-superficie-elevada',
@@ -58,7 +58,9 @@ const buttonVariants = cva(
  * Só para bloqueio; `pending` mantém a cor da variante (carregando ≠ indisponível).
  */
 const unavailable =
-  'border-dashed border-borda-enfase bg-superficie-elevada text-texto-desabilitado hover:bg-superficie-elevada active:bg-superficie-elevada'
+  'border-dashed border-borda-enfase bg-superficie-elevada text-texto-desabilitado shadow-none hover:bg-superficie-elevada hover:shadow-none active:bg-superficie-elevada'
+/** Link bloqueado: sem fundo nem borda; cor de desabilitado e sem sublinhado. */
+const unavailableLink = 'text-texto-desabilitado no-underline hover:text-texto-desabilitado'
 
 /** Texto de carregando, igual em toda a loja. */
 const PENDING_LABEL = 'Enviando…'
@@ -98,7 +100,7 @@ export function Button({
       type={asChild ? undefined : (type ?? 'button')}
       className={cn(
         buttonVariants({ variant, size }),
-        unavailableState && !pending && variant !== 'link' && unavailable,
+        unavailableState && !pending && (variant === 'link' ? unavailableLink : unavailable),
         pending && 'aria-disabled:cursor-progress',
         className,
       )}

@@ -177,7 +177,7 @@
 }
 
 /* Alvo de rolagem (âncora, campo focado) nunca fica escondido sob o
-   cabeçalho fixo (WCAG 2.4.11). Usa a altura maior do cabecalho. */
+   cabeçalho fixo (WCAG 2.4.11): altura móvel por padrão, a de desktop a partir de `md`. */
 html {
   scroll-padding-top: var(--spacing-altura-cabecalho-movel);
 }

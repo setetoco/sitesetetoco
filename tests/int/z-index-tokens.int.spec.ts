@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 
 import { cn } from '@/utilities/cn'
+import { TOKEN_SCALES } from '@/utilities/tokenScales'
 
 import { filesUnder, GUARDED } from '../helpers/guarded'
 
@@ -11,18 +12,8 @@ import { filesUnder, GUARDED } from '../helpers/guarded'
  */
 const TOKENS_CSS = 'src/app/(app)/tokens.css'
 
-/** De baixo para cima. */
-const LAYERS = [
-  'link-esticado',
-  'sobre-link',
-  'fixo',
-  'sobreposicao',
-  'gaveta',
-  'modal',
-  'menu',
-  'toast',
-  'pular-conteudo',
-]
+/** De baixo para cima (a lista mora em tokenScales; cn.int.spec confere com o CSS). */
+const LAYERS = TOKEN_SCALES['z-index']
 
 const LAYER_NAMES = LAYERS.join('|')
 

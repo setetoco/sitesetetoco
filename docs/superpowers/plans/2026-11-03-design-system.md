@@ -1,6 +1,6 @@
 # Design System (Etapa 4) Implementation Plan
 
-> **Executado:** etapa 4 fechada (commits `4875599` a `26bd48d`) e revista na auditoria final. Registro histórico: `[x]` = feito; `[ ]` = não feito, com o motivo ao lado. Onde a execução divergiu do plano, a linha diz o que ficou. Regras atuais: `docs/design.md`.
+> **Executado:** etapa 4 fechada (commits `4875599` a `967aa09`) e revista na auditoria final. Registro histórico: `[x]` = feito; `[ ]` = não feito, com o motivo ao lado. Onde a execução divergiu do plano, a linha diz o que ficou. Regras atuais: `docs/design.md`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
@@ -19,7 +19,7 @@
 - Tema único (sem modo escuro) — depende da decisão D1.
 - Fontes self-host (texto e título; hoje Inter e Lora); preço com `tabular-nums`.
 - Contraste: texto ≥ 4,5:1; borda/ícone/foco ≥ 3:1. Mudou token → `pnpm contrast`.
-- 320 px sem rolagem lateral. Alvo de toque ≥ 24×24 px. Foco visível (token `foco`).
+- 320 px sem rolagem lateral. Alvo de toque ≥ 44×44 px (o plano dizia 24; ficou 44, como o `design.md` e o e2e). Foco visível (token `foco`).
 - Nada de dado fictício (avaliações, números, WhatsApp do protótipo).
 - `/design-system` só em desenvolvimento (`notFound()` em produção).
 - Não reconstruir header, footer nem páginas.
@@ -109,7 +109,7 @@ Pasta nova; usar primitivos shadcn (`Slot`, `cva`, `Label`) e `pnpm dlx shadcn@l
 - Botão: ficou um só, `src/components/ui/button.tsx` (não `store/Button.tsx`) — `Button({ variant: 'primary' | 'highlight' | 'secondary' | 'link', size: 'md' | 'lg', asChild?, pending?, ...button })`. Após D3 sobrou só `highlight` = `acao-destaque-forte`. Altura mín. 44 px (`min-h-11`). Sem `disabled` durante envio: prop `pending` → `aria-disabled="true"` + indicador inline.
 - `Badge.tsx` — `Badge({ tone: 'neutral' | 'success' | 'warning' | 'error' | 'info' })` com pares `feedback-*`; sempre texto.
 - `src/lib/locale.ts` + `formatBRL(cents: number): string` (Intl pt-BR BRL); `Price.tsx` — `Price({ cents, as? })` com `tabular-nums`.
-- `ProductCard.tsx` — `ProductCard({ name, href, image?: { src, alt, width, height }, cents, badge? })`; imagem 1:1; falha/ausente → `superficie-elevada` + ícone neutro + nome. Sem avaliação.
+- `ProductCard.tsx` — `ProductCard({ name, href, image?: { src, alt, width, height }, cents, badge? })`; imagem 1:1; falha/ausente → `superficie-elevada` + ícone neutro + nome. Sem avaliação. Ficou: foto por `StoreImage` (`src` ou `publicId` + `fallbackLabel`), sem `badge` livre (selo só da disponibilidade).
 - `Field.tsx` — `Field({ id, label, error?, hint?, ...input })`: rótulo visível acima, erro com ícone + texto, `aria-invalid`, `aria-describedby`.
 - `QuantitySelector.tsx` — `QuantitySelector({ value, min = 1, max, onChange, label })`: `−` `[n]` `+`, botões com rótulo PT-BR ("Diminuir quantidade"/"Aumentar quantidade"), limites travam com `aria-disabled`.
 - `Chip.tsx` — `Chip({ selected?, onClick | href })`: `aria-pressed`; selecionado por espessura + texto, não só cor.
@@ -148,4 +148,4 @@ Pasta nova; usar primitivos shadcn (`Slot`, `cva`, `Label`) e `pnpm dlx shadcn@l
 
 - [x] `pnpm lint` · `pnpm exec tsc --noEmit` · `pnpm test:int` · `pnpm test:e2e` · `pnpm contrast` — todos verdes, com saída real.
 - [x] Atualizar `docs/design.md` (caminho do gate → `pnpm contrast`, tokens em `src/app/(app)/tokens.css`) e marcar ✅ na etapa 4 do `docs/roadmap.md`.
-- [x] Commit único `feat: design system` + push (pedido do dono).
+- [x] Commits `4875599`…`967aa09` + push (não foi único: a auditoria final veio depois).

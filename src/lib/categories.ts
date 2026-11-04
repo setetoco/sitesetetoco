@@ -12,4 +12,3 @@ export const CATEGORIES = [
   'Velas',
   'Guias',
 ] as const
-

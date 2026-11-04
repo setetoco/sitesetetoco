@@ -53,7 +53,10 @@ const RULES: Rule[] = [
       /payloadcms\.com|github\.com\/payloadcms|Crafted by Payload|Payload logo|Payload Inc|Payload Commerce|Ecommerce template for Payload|Payload Ecommerce Template|'@payloadcms'/i,
   },
   // Dados de fora do Brasil: cidade, moeda e código de país (`country: 'XX'`) que não seja BR.
-  { category: 'Fora do Brasil', pattern: /Michigan|Designed in|\bUSD\b|\bLondon\b|country: '(?!BR')[A-Z]{2}'/ },
+  {
+    category: 'Fora do Brasil',
+    pattern: /Michigan|Designed in|\bUSD\b|\bLondon\b|country: '(?!BR')[A-Z]{2}'/,
+  },
   // O exemplo vem com MongoDB; a loja usa Postgres (docs/stack.md).
   { category: 'Banco do exemplo', pattern: /mongodb/i },
   {
@@ -80,7 +83,8 @@ export function lineException(line: string): 'ok' | 'sem-motivo' | null {
 }
 
 /** Arquivos de texto que a varredura lê (o .env real é lido à parte, sem mostrar valores). */
-const TEXT = /\.(?:[cm]?[jt]sx?|json|md|css|scss|svg|txt|xml|html|webmanifest)$|(?:^|\/)\.env\.example$/
+const TEXT =
+  /\.(?:[cm]?[jt]sx?|json|md|css|scss|svg|txt|xml|html|webmanifest)$|(?:^|\/)\.env\.example$/
 const SKIP = new Set(['src/payload-types.ts', 'src/payload-generated-schema.ts'])
 
 export const isScanned = (file: string) => TEXT.test(file) && !SKIP.has(file)

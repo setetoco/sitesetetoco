@@ -6,7 +6,7 @@ import { describe, expect, test } from 'vitest'
 import { brand } from '@/lib/brand'
 import { LOGO_PATH } from '@/components/brand/LogoMark'
 
-import { buildBrandAssets, heptagramPath } from '../../scripts/brand/generate.ts'
+import { buildBrandAssets, heptagramPath, xml } from '../../scripts/brand/generate.ts'
 import { readRepoColorTokens } from '../../scripts/contrast/tokens.ts'
 import { contrastRatio } from '../../scripts/contrast/wcag.ts'
 
@@ -18,6 +18,11 @@ const tokens = readRepoColorTokens()
 const read = (path: string) => readFileSync(path, 'utf8')
 
 describe('geração da marca', () => {
+  test('nome e slogan entram no SVG escapados: "&" ou "<" no nome não quebram o logo', () => {
+    expect(xml('Loja & Cia <7>')).toBe('Loja &amp; Cia &lt;7&gt;')
+    expect(xml('"aspas"')).toBe('&quot;aspas&quot;')
+  })
+
   test('o heptagrama {7/3} sai da geometria (raio 13 no viewBox 32 = o símbolo atual)', () => {
     expect(heptagramPath(16, 16, 13)).toBe(LOGO_PATH)
   })

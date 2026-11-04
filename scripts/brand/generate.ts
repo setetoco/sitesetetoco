@@ -26,6 +26,10 @@ const ACCENT = { scale: 1.15, marginRight: 1 }
 const TAGLINE = { size: 9.5, tracking: 0.32 }
 const MARK = { size: 34, gap: 10 }
 
+/** Texto da marca dentro de SVG: `&`, `<`, `>` e aspas escapados (o nome vai mudar). */
+export const xml = (text: string) =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
 const round = (n: number) => {
   const r = Math.round(n * 100) / 100
   return Object.is(r, -0) ? '0' : String(r)
@@ -136,8 +140,8 @@ type Palette = { mark: string; accent: string; name: string; tagline: string }
 function logoSvg(geometry: ReturnType<typeof logoGeometry>, colors: Palette, note: string): string {
   const { viewBox, width, height, mark, accent, name, tagline } = geometry
   return `<!-- Gerado por scripts/brand/generate.ts (pnpm brand). ${note} -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${width}" height="${height}" role="img" aria-label="${brand.name}">
-  <title>${brand.name}</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${width}" height="${height}" role="img" aria-label="${xml(brand.name)}">
+  <title>${xml(brand.name)}</title>
   <path transform="${mark.transform}" d="${mark.d}" fill="none" stroke="${colors.mark}" stroke-width="1.5" stroke-linejoin="round"/>
 ${accent ? `  <path d="${accent}" fill="${colors.accent}"/>\n` : ''}  <path d="${name}" fill="${colors.name}"/>
   <path d="${tagline}" fill="${colors.tagline}"/>
@@ -152,7 +156,7 @@ function iconSvg(colors: { tile: string; star: string }, size: 'small' | 'large'
   return `<!-- Gerado por scripts/brand/generate.ts (pnpm brand). Quadrado superficie-inversa-elevada + heptagrama destaque-marca:
      o quadrado separa o símbolo de aba clara e de aba escura, sem depender de tema. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <title>${brand.name}</title>
+  <title>${xml(brand.name)}</title>
   <rect width="32" height="32"${size === 'small' ? ' rx="7"' : ''} fill="${colors.tile}"/>
   <path d="${heptagramPath(16, 16, 11)}" fill="none" stroke="${colors.star}" stroke-width="${stroke}" stroke-linejoin="round"/>
 </svg>
@@ -195,7 +199,7 @@ export async function buildBrandAssets() {
     ),
     'public/brand/simbolo.svg': `<!-- Gerado por scripts/brand/generate.ts (pnpm brand). Só o símbolo; a cor vem de quem usa (currentColor). -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
-  <title>${brand.name}</title>
+  <title>${xml(brand.name)}</title>
   <path d="${geometry.mark.d}"/>
 </svg>
 `,

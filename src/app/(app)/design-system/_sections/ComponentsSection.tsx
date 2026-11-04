@@ -38,7 +38,7 @@ export function ComponentsSection() {
 
         <Subsection title="Selos">
           <div className="flex flex-wrap gap-2">
-            <Badge>Novo</Badge>
+            <Badge>Parafina</Badge>
             <Badge tone="success">Disponível</Badge>
             <Badge tone="warning">Sob encomenda</Badge>
             <Badge tone="error">Esgotado</Badge>

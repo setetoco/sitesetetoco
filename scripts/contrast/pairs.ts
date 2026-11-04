@@ -7,10 +7,10 @@
  */
 
 export interface UsagePair {
-  readonly name: string;
-  readonly foreground: string;
-  readonly background: string;
-  readonly kind: 'text' | 'ui';
+  readonly name: string
+  readonly foreground: string
+  readonly background: string
+  readonly kind: 'text' | 'ui'
 }
 
 export const USAGE_PAIRS: readonly UsagePair[] = [
@@ -30,18 +30,6 @@ export const USAGE_PAIRS: readonly UsagePair[] = [
     name: 'texto secundário sobre base',
     foreground: 'texto-secundario',
     background: 'superficie-base',
-    kind: 'text',
-  },
-  {
-    name: 'texto secundário sobre borda-padrao (hover do pill)',
-    foreground: 'texto-secundario',
-    background: 'borda-padrao',
-    kind: 'text',
-  },
-  {
-    name: 'texto primário sobre borda-padrao (hover do pill)',
-    foreground: 'texto-primario',
-    background: 'borda-padrao',
     kind: 'text',
   },
   {
@@ -81,6 +69,18 @@ export const USAGE_PAIRS: readonly UsagePair[] = [
     kind: 'text',
   },
   {
+    name: 'ação no hover como texto de link sobre base (botão link)',
+    foreground: 'acao-primaria-hover',
+    background: 'superficie-base',
+    kind: 'text',
+  },
+  {
+    name: 'ação no hover como texto de link sobre cartão (botão link)',
+    foreground: 'acao-primaria-hover',
+    background: 'superficie-cartao',
+    kind: 'text',
+  },
+  {
     name: 'texto sobre ação (botão marrom, chip selecionado)',
     foreground: 'texto-sobre-acao',
     background: 'acao-primaria',
@@ -99,15 +99,21 @@ export const USAGE_PAIRS: readonly UsagePair[] = [
     kind: 'text',
   },
   {
-    name: 'destaque como texto sobre base (gold-600; slogan do logo claro)',
+    name: 'destaque como texto sobre base (dourado de texto; slogan do logo claro)',
     foreground: 'destaque-texto',
     background: 'superficie-base',
     kind: 'text',
   },
   {
-    name: 'destaque como texto sobre elevada (gold-600)',
+    name: 'destaque como texto sobre elevada (dourado de texto)',
     foreground: 'destaque-texto',
     background: 'superficie-elevada',
+    kind: 'text',
+  },
+  {
+    name: 'marca dourada sobre superfície inversa (logo escuro na vitrine) (conservador: valida como texto)',
+    foreground: 'destaque-marca',
+    background: 'superficie-inversa',
     kind: 'text',
   },
   {
@@ -129,13 +135,13 @@ export const USAGE_PAIRS: readonly UsagePair[] = [
     kind: 'text',
   },
   {
-    name: 'destaque como texto sobre superfície inversa elevada (cabeçalho) (gold-300)',
+    name: 'destaque como texto sobre superfície inversa elevada (cabeçalho) (dourado de texto inverso)',
     foreground: 'destaque-texto-inverso',
     background: 'superficie-inversa-elevada',
     kind: 'text',
   },
   {
-    name: 'destaque como texto sobre superfície inversa (gold-300)',
+    name: 'destaque como texto sobre superfície inversa (dourado de texto inverso)',
     foreground: 'destaque-texto-inverso',
     background: 'superficie-inversa',
     kind: 'text',
@@ -200,7 +206,12 @@ export const USAGE_PAIRS: readonly UsagePair[] = [
     background: 'superficie-base',
     kind: 'ui',
   },
-  { name: 'anel de foco sobre base', foreground: 'foco', background: 'superficie-base', kind: 'ui' },
+  {
+    name: 'anel de foco sobre base',
+    foreground: 'foco',
+    background: 'superficie-base',
+    kind: 'ui',
+  },
   {
     name: 'anel de foco sobre elevada',
     foreground: 'foco',
@@ -268,21 +279,9 @@ export const USAGE_PAIRS: readonly UsagePair[] = [
     kind: 'ui',
   },
   {
-    name: 'sucesso como texto sobre cartão (frete grátis conquistado)',
+    name: 'sucesso como texto sobre cartão',
     foreground: 'feedback-sucesso-texto',
     background: 'superficie-cartao',
-    kind: 'text',
-  },
-  {
-    name: 'preenchimento da barra no estado atingido sobre o trilho',
-    foreground: 'feedback-sucesso-texto',
-    background: 'superficie-elevada',
-    kind: 'ui',
-  },
-  {
-    name: 'sucesso como texto ("Grátis") sobre cartão selecionado/hover',
-    foreground: 'feedback-sucesso-texto',
-    background: 'superficie-elevada',
     kind: 'text',
   },
   {
@@ -304,21 +303,9 @@ export const USAGE_PAIRS: readonly UsagePair[] = [
     kind: 'text',
   },
   {
-    name: 'ícone do dado guardado sobre cartão',
+    name: 'ação como componente sobre cartão (caixa de seleção marcada)',
     foreground: 'acao-primaria',
     background: 'superficie-cartao',
     kind: 'ui',
   },
-  {
-    name: 'texto inverso sobre realce inverso (miniatura sem foto)',
-    foreground: 'texto-inverso',
-    background: 'superficie-inversa-realce',
-    kind: 'text',
-  },
-  {
-    name: 'texto inverso sobre superfície inversa (selo de quantidade)',
-    foreground: 'texto-inverso',
-    background: 'superficie-inversa',
-    kind: 'text',
-  },
-];
+]

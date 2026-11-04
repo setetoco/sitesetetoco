@@ -7,9 +7,9 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 - Protótipos: `docs/prototypes/` (home, categoria, produto, carrinho, checkout-entrega, checkout-pagamento)
 - Tokens do app: `src/app/(app)/tokens.css` (fonte única; ponte shadcn em `globals.css`)
 - Auditoria dos protótipos: `docs/design-audit.md`
-- Logo e favicon: gerados por `pnpm brand` (`scripts/brand/generate.ts`) a partir de `src/lib/brand.ts` e dos tokens → `public/brand/` (logo claro, escuro e só o símbolo), `public/icon.svg`, `public/favicon.ico`, `public/apple-icon.png` e a geometria do componente `src/components/brand/Logo.tsx`. Não editar os gerados à mão
+- Logo e favicon: gerados por `pnpm brand` (`scripts/brand/generate.ts`) a partir de `src/lib/brand.ts` e dos tokens → `public/brand/` (logo claro, escuro e só o símbolo), `public/icon.svg`, `public/favicon.ico`, `public/apple-icon.png` e `src/components/brand/logoGeometry.generated.ts` (geometria que `Logo.tsx` desenha). Não editar os gerados à mão
 - Marca (nome, tagline, WhatsApp): `src/lib/brand.ts` · categorias: coleção `categories` do painel (lista inicial do seed em `src/lib/categories.ts`) · pagamento (Pix, parcelas): `src/lib/payment.ts`
-- Componentes base: `src/components/ui/` (shadcn: botão, campo, rótulo, toast, ícone…) e `src/components/store/` (loja) · vitrine: `/design-system` (só em desenvolvimento), com estados, layout, camadas, ícones e fotos
+- Componentes base: `src/components/ui/` (shadcn: botão, campo, rótulo, toast, ícone…) e `src/components/store/` (loja) · vitrine: `/design-system` (fora de produção; em produção responde 404), com estados, layout, camadas, ícones e fotos
 - Guia de fotos para o dono: `docs/guia-fotos.md`
 - Fontes: `src/fonts/` (Inter + Lora via `next/font/local`, ver `FONTES.md`)
 - Gate de contraste: `pnpm contrast` (pares de uso + anel de foco; sai com erro se algo falhar; também roda no `test:int`)
@@ -28,11 +28,11 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 
 ## Tokens
 
-1. Cor, raio, sombra e tipografia só por token. Nada de valor solto em componente. Guardas: `tests/int/no-hardcoded-color.int.spec.ts` (cor, inclusive nos e2e, que leem a cor do token por `tests/helpers/tokens.ts`) e `tests/int/no-loose-scale.int.spec.ts` (raio, sombra, tamanho, peso, altura de linha e espaçamento de letra); exceção na própria linha com `token-ok: <motivo>`.
+1. Cor, raio, sombra e tipografia só por token. Nada de valor solto em componente. Guardas: `tests/int/no-hardcoded-color.int.spec.ts` (cor, inclusive nos e2e, que leem a cor do token por `tests/helpers/tokens.ts`) e `tests/int/no-loose-scale.int.spec.ts` (raio, sombra, tamanho, peso, família, altura de linha, inclusive o sufixo `text-sm/6`, e espaçamento de letra, em classe, CSS e estilo inline). Exceção só no guarda de escala, na própria linha, com `token-ok: <motivo>`; o guarda de cor tem lista fixa com motivo (`ALLOWED`).
 2. Token tem nome pelo papel (`acao-primaria`), nunca pela cor (`marrom-500`).
 3. Onde o CSS não chega, a cor sai do token por gerador: `themeColor` vem de `src/app/(app)/themeColor.generated.ts` (`pnpm brand`); a imagem OG segue a mesma regra quando for feita (etapa 18).
 4. Tema único (sem dark mode no MVP). O modo escuro do sistema nunca muda a loja; `dark:` só vale dentro de um bloco escuro (`.superficie-escura`).
-5. Quatro raios, só os dos protótipos: `miudo` (6 px, selo e amostra), `controle` (10 px, todo controle), `cartao` (16 px, cartão e painel) e `pill` (chip, busca).
+5. Quatro raios, só os dos protótipos: `miudo` (6 px, selo e amostra), `controle` (10 px, todo controle), `cartao` (16 px, cartão e painel) e `pill` (chip, busca). A ponte shadcn em `globals.css` ainda deriva `rounded-sm…xl` para as páginas do template; sai com os namespaces padrão (etapa 13).
 6. Texto corrido 16 px. Uma escala de tamanho para a loja toda, checkout incluído: xs…3xl + `mini`.
 7. Larguras: loja `container-loja` (1240 px); tarefa focada (checkout, conta) `container-estreito` (1080 px); texto corrido `container-leitura` (42rem = 672 px, a `.desc` de `produto.html`); resumo do pedido `coluna-resumo` (340 px). Espaço entre seções da página: `secao` (48 px, `gap-secao`/`mt-secao`). Breakpoints: ver Layout.
 8. Cor de erro nunca como fundo de promoção ou desconto.
@@ -40,9 +40,9 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 10. Um token só existe se algum protótipo de `docs/prototypes/` usa o papel. O valor segue o protótipo, salvo ajuste com motivo escrito no `tokens.css`: WCAG (ex.: `borda-enfase`, `texto-desabilitado`) ou valores unidos (ex.: hero com `radius-cartao`). Novo namespace de token → cadastrar em `src/utilities/tokenScales.ts`.
 11. Tokens enxutos (`tests/int/design-tokens.int.spec.ts` confere):
     - Cores quase iguais (ΔE < 3) viram uma só. Mesmo valor com papéis diferentes pode (ex.: `acao-primaria` e `superficie-inversa-elevada`).
-    - Nome é papel genérico, nunca de uma página (funil, cabeçalho, miniatura…). Específico só com motivo escrito no `tokens.css` (hoje: alturas do cabeçalho, que reservam o espaço e alimentam o `scroll-padding`).
+    - Nome é papel genérico, nunca de uma página (funil, cabeçalho, miniatura…). Específico só com motivo escrito no `tokens.css` (hoje: alturas do cabeçalho, que reservam o espaço e alimentam o `scroll-padding`; `coluna-resumo` e `aspect-blog`, medidas dos protótipos; `duracao-longa`, o fade do hero).
     - Superfície escura em 3 camadas, como a clara: `superficie-inversa` (rodapé, avisos), `-elevada` (cabeçalho, gaveta), `-realce` (hover, miniatura sem foto).
-12. `borda-enfase` (campo, chip, quadro): tom suave, mas ≥ 3:1 sobre base, cartão e elevada (gate). `borda-padrao` é só divisória e contorno de cartão.
+12. `borda-enfase` (campo, chip, quadro): tom suave, mas ≥ 3:1 sobre base, cartão e elevada (gate). `borda-padrao` é só divisória e contorno de cartão. O dourado `acao-destaque-forte` como borda ou anel só alcança 3:1 sobre `superficie-cartao` (2,8:1 sobre base): a seleção dourada (`shadow-selecionado`) soma espessura ao anel e vive em cartão.
 13. `texto-desabilitado` também valida 4,5:1. Por isso difere do secundário pela cor (cinza neutro × marrom) e, sempre, por pista fora da cor: fundo elevado, borda tracejada e o motivo em texto ("Esgotado").
 
 ## Camadas (z-index)
@@ -81,13 +81,13 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 
 1. Um botão só: `src/components/ui/button.tsx`. Código novo passa `variant` e `size` (`md`, `lg`); as variantes `default`, `outline`, `ghost` e `nav` são do template e saem quando as páginas dele forem refeitas.
 2. Hierarquia de botões (o olho acha a compra primeiro; cada nível pesa menos que o anterior):
-   - Dourado (`highlight`) = ação de compra: adicionar ao carrinho, finalizar, pagar. **No máximo 1 por tela**: dois dourados competem e nenhum vira o caminho.
+   - Dourado (`highlight`, com o brilho `shadow-destaque`) = ação de compra: adicionar ao carrinho, finalizar, pagar. **No máximo 1 por tela**: dois dourados competem e nenhum vira o caminho.
    - Marrom (`primary`) = ação importante que não é compra (calcular frete, salvar endereço, entrar).
    - Contorno (`secondary`) = secundária, alternativa ao lado da principal.
    - Link (`link`) = terciária, caminho de saída sem peso de ação.
 3. Botão bloqueado usa `aria-disabled` (o botão segue focável); `disabled` vira `aria-disabled`. Bloqueado ou `pending`, o botão não dispara clique nem envia formulário.
 4. Carregando (`pending`): mantém a cor da variante, gira o ícone e troca o texto por "Enviando…" sem mudar a largura (com `asChild`, só bloqueia: quem passa o filho cuida do texto). Não pode parecer desabilitado (carregando ≠ indisponível).
-5. Indisponível: fundo `superficie-elevada`, texto `texto-desabilitado`, borda tracejada e o motivo no texto do botão. Mesma regra na caixa de seleção (borda tracejada, fundo elevado, rótulo em `texto-desabilitado` com o motivo), nunca opacidade.
+5. Indisponível: fundo `superficie-elevada`, texto `texto-desabilitado`, borda tracejada e o motivo no texto do botão. Mesma regra na caixa de seleção (borda tracejada, fundo elevado, rótulo em `texto-desabilitado` com o motivo), nunca opacidade. Botão `link` bloqueado: `texto-desabilitado` e sem sublinhado.
 6. Chip selecionado: preenchido de `acao-primaria`, texto `texto-sobre-acao` e ícone de check (estado nunca só por cor), como `.var-chip` de `produto.html`. `Chip` com `aria-pressed` é filtro de **múltipla escolha** (liga e desliga). Escolha única (variação do produto) é grupo de rádio (`radiogroup` + `aria-checked`, como o protótipo): entra na página de produto (etapa 8).
 7. Um preço só: `src/components/store/Price.tsx`, em centavos (`cents` ou `minCents`/`maxCents`).
 8. Um toast só: `toast` de `src/components/ui/sonner.tsx` (importar `sonner` direto é erro de lint).
@@ -106,7 +106,7 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 
 ## Layout
 
-1. Mobile-first. Breakpoints **só os padrões do Tailwind** (`tests/int/breakpoints.int.spec.ts` reprova `min-[900px]:`, `max-[…]:` e `@media` com largura solta nas pastas base). Os protótipos usavam valores soltos; a troca:
+1. Mobile-first. Breakpoints **só os padrões do Tailwind** (`tests/int/breakpoints.int.spec.ts` reprova `min-[900px]:`, `max-[…]:`, `@[…]:`, `@media` com largura solta, inclusive `(width >= …)`, e largura de tela em JS, `innerWidth`, nas pastas base). Os protótipos usavam valores soltos; a troca:
 
    | Protótipo (`max-width`) | Agora | Muda o quê |
    |---|---|---|
@@ -124,7 +124,7 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 ## Acessibilidade (WCAG 2.2 AA)
 
 1. Contraste: texto ≥ 4,5:1, borda/ícone/foco ≥ 3:1 (gate de contraste).
-2. Foco sempre visível (anel do token `foco`, 2 px, opaco) e nunca escondido por header fixo ou modal. Componente não usa `outline-none` nem anel translúcido (o gate reprova).
+2. Foco sempre visível (anel do token `foco`, 2 px, opaco) e nunca escondido por header fixo ou modal. Componente não usa `outline-none` nem anel translúcido, e nenhum CSS próprio apaga o outline (o gate reprova, inclusive `outline: none` em `.css/.scss` e estilo inline).
 3. Teclado faz tudo que o mouse faz. Alvo de toque ≥ 44 px em todo elemento clicável (chip, quantidade, botão de ícone, checkbox), medido por e2e em 320 px como um círculo de 44 px em volta do centro. Visual menor (checkbox de 16 px) ganha área invisível (`::after`). Vale para o que abre em portal: opção de select (`min-h-11`, e2e com a lista aberta) e botão de fechar de modal e gaveta (`size-11`).
 4. HTML semântico primeiro; ARIA só quando não basta. `lang="pt-BR"`.
 5. Link "Ir para o conteúdo" em toda página, apontando para `<main id tabIndex={-1}>`.
@@ -132,12 +132,12 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 7. Estado nunca só por cor: sempre com texto.
 8. Modal/gaveta: foco entra, fundo inerte, Esc fecha, foco volta ao gatilho.
 9. Animação some ou para com `prefers-reduced-motion` (regra global em `tokens.css`; carrossel não anda sozinho). Conteúdo que se move tem pausa. Pendente: o carrossel do template (`ui/carousel.tsx`) ainda não tem botão de pausa; entra quando o hero for refeito (etapa 6).
-10. Toast: `aria-live` educado (info/sucesso) ou assertivo (erro). Erro crítico não some sozinho.
+10. Toast: `aria-live` educado (sucesso) ou assertivo (erro). Erro crítico não some sozinho.
 11. Tela nova passa por revisão de acessibilidade. Biblioteca acessível não tira a nossa responsabilidade (contraste, foco visível, rótulos, ordem do DOM).
 
 ## Formulários
 
-1. Rótulo sempre visível acima do campo. Placeholder nunca substitui rótulo. `ui/label` já sai legível (`texto-primario`); controle indisponível pinta o rótulo de `texto-desabilitado`, nunca com opacidade. Cor de texto com transparência (`text-x/50`) reprova no guarda de cor: o gate mede o token cheio, não a mistura.
+1. Rótulo sempre visível acima do campo (o `QuantitySelector` nasce com rótulo; `showLabel={false}` só com motivo escrito). Placeholder nunca substitui rótulo. `ui/label` já sai legível (`texto-primario`); controle indisponível pinta o rótulo de `texto-desabilitado` (`Field` faz isso sozinho), nunca com opacidade. Cor de texto com transparência (`text-x/50`) reprova no guarda de cor: o gate mede o token cheio, não a mistura.
 2. Erro abaixo do campo, com ícone + texto, ligado ao campo por `aria-describedby`.
 3. Validar no blur ou no envio, não a cada tecla.
 4. Envio com erros: resumo no topo, foco no resumo, links para os campos.
@@ -153,7 +153,7 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 2. Carregando conteúdo → skeleton com tamanho reservado. Ação do usuário → indicador inline. Nunca os dois no mesmo bloco.
 3. Erro de pagamento: o que houve + o que fazer, dados preservados.
 4. Imagem de produto 1:1, fundo claro neutro, foto real, sem moldura pesada. Como fotografar: `docs/guia-fotos.md`.
-5. Alt vem do cadastro do produto; nunca vazio nem nome de arquivo. Alt diferente por ângulo da galeria.
+5. Alt vem do cadastro do produto; nunca vazio nem nome de arquivo. Alt diferente por ângulo da galeria. Se o cadastro vier vazio, o `StoreImage` usa o `fallbackLabel` (nome do produto): a foto nunca fica decorativa.
 6. Imagem que falhou: fundo `superficie-elevada` + ícone neutro + nome do produto. Nunca ícone de imagem quebrada.
 7. Sempre com dimensões declaradas (no `StoreImage`, pela caixa com token de proporção + `fill`, não por `width`/`height`). Imagem principal da página de produto com `preload` (o `priority` do next/image está obsoleto no Next 16); o resto, lazy abaixo da dobra.
 
@@ -164,7 +164,7 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 3. Espaço reservado: a caixa tem a proporção antes de a foto chegar e a foto preenche por cima (`fill`). Nada pula (e2e mede a caixa com a rede lenta).
 4. `sizes` pela largura real mostrada em cada faixa, contando 1176 px de conteúdo (1240 − 2 × 32) e o vão de 20 px das grades. Mudou a grade → atualizar o `sizes` do uso.
 5. Produto: foto inteira, nunca cortada. No Cloudinary, foto não quadrada é completada até 1:1 com a cor da borda dela (`b_auto,c_pad,ar_1:1`, antes da largura do srcset): sem faixa, desde que o fundo seja liso (`docs/guia-fotos.md`). O next-cloudinary não monta essa combinação (não põe `ar_` no pad e separa o `b_`, que o Cloudinary recusa com 400), por isso vai em `rawTransformations`; `tests/int/store-image-cloudinary.int.spec.tsx` prova na rede (quadrada, cantos com a cor da borda, produto inteiro). Foto local (só a vitrine): `object-contain` sobre `superficie-cartao`. Categoria e blog: preenchem a caixa e o Cloudinary corta na proporção, no ponto de interesse (`c_fill`, `g_auto`), então só a área mostrada trafega. Formato e qualidade automáticos (`f_auto`, `q_auto`), sem parâmetro de analytics.
-6. Alt sempre do cadastro, nunca vazio. Falhou ou não tem foto: substituto com ícone neutro e o rótulo (`fallbackLabel`, obrigatório: nome do produto), mesma caixa e mesmo nome acessível. A falha vale só para aquela foto: trocar de foto (galeria) tenta de novo.
+6. Alt sempre do cadastro, nunca vazio (vazio → `fallbackLabel`). Falhou ou não tem foto: substituto com ícone neutro e o rótulo (`fallbackLabel`, obrigatório: nome do produto), mesma caixa e mesmo nome acessível. A falha vale só para aquela foto: trocar de foto (galeria) tenta de novo.
 
 ## Texto para o cliente
 

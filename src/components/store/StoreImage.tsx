@@ -13,7 +13,7 @@ import { cn } from '@/utilities/cn'
  * caber × preencher e ícone do substituto vêm do uso: src/lib/imageUsages.ts.
  */
 
-/** Foto cadastrada: `publicId` do Cloudinary (padrão) ou `src` local. Alt nunca vazio. */
+/** Foto cadastrada: `publicId` do Cloudinary (padrão) ou `src` local. Alt do cadastro; se vier vazio, a foto usa o `fallbackLabel`. */
 export type StoreImageData = { alt: string } & (
   { publicId: string; src?: never } | { src: string; publicId?: never }
 )
@@ -81,11 +81,11 @@ export function StoreImage({ usage, image, fallbackLabel, preload = false, class
           </span>
         </div>
       ) : image.src !== undefined ? (
-        <Image {...shared} alt={image.alt} src={image.src} />
+        <Image {...shared} alt={image.alt || fallbackLabel} src={image.src} />
       ) : (
         <CldImage
           {...shared}
-          alt={image.alt}
+          alt={image.alt || fallbackLabel}
           src={image.publicId}
           config={cloudinaryConfig()}
           // cover: corta na proporção, no ponto de interesse. contain (produto): nunca

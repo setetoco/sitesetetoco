@@ -175,10 +175,25 @@ describe('QuantitySelector', () => {
     expect(field().value).toBe('2')
   })
 
-  test('rótulo visível: <label> ligado ao campo, sem aria-label duplicado', () => {
-    render(<QuantitySelector value={1} max={5} onChange={vi.fn()} label="Quantidade" showLabel />)
+  test('por padrão o rótulo é visível: <label> ligado ao campo, sem aria-label duplicado (Formulários 1)', () => {
+    render(<QuantitySelector value={1} max={5} onChange={vi.fn()} label="Quantidade" />)
     const input = screen.getByLabelText('Quantidade')
     expect(input.hasAttribute('aria-label')).toBe(false)
+    expect(document.querySelector('label')?.getAttribute('for')).toBe(input.id)
+  })
+
+  test('showLabel={false} (só com motivo escrito): o nome vai em aria-label', () => {
+    render(
+      <QuantitySelector
+        value={1}
+        max={5}
+        onChange={vi.fn()}
+        label="Quantidade"
+        showLabel={false}
+      />,
+    )
+    expect(screen.getByLabelText('Quantidade').getAttribute('aria-label')).toBe('Quantidade')
+    expect(document.querySelector('label')).toBeNull()
   })
 })
 
@@ -209,7 +224,7 @@ describe('Chip', () => {
     const classes = on.className.split(' ')
     expect(classes).toContain('bg-acao-primaria')
     expect(classes).toContain('text-texto-sobre-acao')
-    expect(on.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+    expect(on.querySelector('svg.lucide-check[aria-hidden="true"]')).not.toBeNull()
     expect(screen.getByRole('button', { name: /Guias/ }).querySelector('svg')).toBeNull()
   })
 
@@ -227,7 +242,7 @@ describe('Chip', () => {
 })
 
 describe('ProductCard', () => {
-  const image = { src: '/media/vela.jpg', alt: 'Vela branca acesa', width: 600, height: 600 }
+  const image = { src: '/media/vela.jpg', alt: 'Vela branca acesa' }
 
   test('com imagem, mostra a foto com o alt cadastrado', () => {
     render(
@@ -299,7 +314,7 @@ describe('ProductCard', () => {
     expect(link.className).toContain('after:inset-0')
   })
 
-  test('"Adicionar ao carrinho" é marrom, fica fora do link e não navega', () => {
+  test('"Adicionar ao carrinho" é marrom e fica fora do link (clique não cai no link)', () => {
     const onAdd = vi.fn()
     render(<ProductCard name="Vela" href="/p/vela" cents={1290} onAddToCart={onAdd} />)
     const button = screen.getByRole('button', { name: 'Adicionar ao carrinho' })
@@ -310,8 +325,15 @@ describe('ProductCard', () => {
   })
 
   test('selo fica sobre a foto', () => {
-    render(<ProductCard name="Vela" href="/p/vela" cents={1290} badge={{ label: 'Novo' }} />)
-    expect(screen.getByText('Novo').closest('[data-slot="card-media"]')).not.toBeNull()
+    render(<ProductCard name="Vela" href="/p/vela" cents={1290} availability="onOrder" />)
+    expect(screen.getByText('Sob encomenda').closest('[data-slot="card-media"]')).not.toBeNull()
+  })
+
+  test('selo só vem da disponibilidade: disponível não tem selo (nada inventado, Identidade 9)', () => {
+    render(<ProductCard name="Vela" href="/p/vela" cents={1290} />)
+    expect(document.querySelector('[data-slot="badge"]')).toBeNull()
+    // @ts-expect-error — não existe selo livre: o rótulo nasce do dado (availability)
+    render(<ProductCard name="Guia" href="/p/guia" cents={1290} badge={{ label: 'Novo' }} />)
   })
 
   test('sob encomenda: selo âmbar e botão "Encomendar"', () => {
@@ -350,6 +372,31 @@ describe('ProductCard', () => {
     expect(onAdd).not.toHaveBeenCalled()
   })
 
+  test('celular estreito: só "Adicionar" visível; o nome acessível segue completo (WCAG 2.5.3)', () => {
+    render(<ProductCard name="Vela" href="/p/vela" cents={1290} onAddToCart={vi.fn()} />)
+    const button = screen.getByRole('button', { name: 'Adicionar ao carrinho' })
+    const short = button.querySelector('.sm\\:hidden')
+    expect(short?.textContent).toBe('Adicionar')
+    expect(button.querySelector('.hidden.sm\\:inline')?.textContent).toBe('Adicionar ao carrinho')
+  })
+
+  test('adicionar demorado: "Enviando…" e o segundo clique não repete o pedido', async () => {
+    let finish: () => void = () => {}
+    const onAdd = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)))
+    render(<ProductCard name="Vela" href="/p/vela" cents={1290} onAddToCart={onAdd} />)
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Adicionar ao carrinho' })),
+    )
+    const busy = screen.getByRole('button', { name: 'Enviando…' })
+    expect(busy.getAttribute('aria-busy')).toBe('true')
+    fireEvent.click(busy)
+    expect(onAdd).toHaveBeenCalledTimes(1)
+    await act(async () => finish())
+    expect(
+      screen.getByRole('button', { name: 'Adicionar ao carrinho' }).hasAttribute('aria-busy'),
+    ).toBe(false)
+  })
+
   test('botão descrito pelo nome do produto (na grade, todos se chamam "Adicionar ao carrinho")', () => {
     render(<ProductCard name="Vela branca" href="/p/vela" cents={1290} onAddToCart={vi.fn()} />)
     const button = screen.getByRole('button', { name: 'Adicionar ao carrinho' })
@@ -375,8 +422,8 @@ describe('ProductCard', () => {
   })
 
   test('selo sobre a foto deixa o clique passar para o link do card', () => {
-    render(<ProductCard name="Vela" href="/p/vela" cents={1290} badge={{ label: 'Novo' }} />)
-    expect(screen.getByText('Novo').closest('[data-slot="badge"]')?.className).toContain(
+    render(<ProductCard name="Vela" href="/p/vela" cents={1290} availability="onOrder" />)
+    expect(screen.getByText('Sob encomenda').closest('[data-slot="badge"]')?.className).toContain(
       'pointer-events-none',
     )
   })
