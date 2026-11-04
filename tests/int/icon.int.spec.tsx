@@ -2,6 +2,7 @@ import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, test } from 'vitest'
 
 import { Icon, ICON_NAMES, ICON_SIZES, ICON_STROKE_PX, type IconName } from '@/components/ui/icon'
+import { Illustration, ILLUSTRATION_SIZES } from '@/components/ui/illustration'
 
 afterEach(cleanup)
 
@@ -236,5 +237,61 @@ describe('Icon: componente único de ícone', () => {
       expect(svgOf(container).children.length, name).toBeGreaterThan(0)
       cleanup()
     }
+  })
+})
+
+/**
+ * Ilustração decorativa ≠ ícone (docs/design.md, Ícones): o mesmo desenho do
+ * catálogo, nos tamanhos grandes do protótipo (desenho provisório e marca-d'água),
+ * sempre fora do leitor de tela e com o traço do protótipo em cada tamanho.
+ */
+describe('Illustration: ilustração decorativa, grande, sempre oculta', () => {
+  test('três tamanhos do protótipo: cartão 56, painel 110 e marca-d’água 220 px', () => {
+    expect(
+      Object.fromEntries(Object.entries(ILLUSTRATION_SIZES).map(([k, v]) => [k, v.px])),
+    ).toEqual({ card: 56, panel: 110, watermark: 220 })
+    for (const [size, { px }] of Object.entries(ILLUSTRATION_SIZES)) {
+      const { container } = render(
+        <Illustration name="heptagram" size={size as keyof typeof ILLUSTRATION_SIZES} />,
+      )
+      const svg = svgOf(container)
+      expect(svg.getAttribute('width')).toBe(String(px))
+      expect(svg.getAttribute('height')).toBe(String(px))
+      expect(svg.getAttribute('class')).toContain(`size-${px / 4}`)
+      expect(svg.getAttribute('data-slot')).toBe('illustration')
+      cleanup()
+    }
+  })
+
+  test('traço do protótipo por tamanho (no desenho de 24): cartão 1.3, painel 1.1, marca-d’água 0.6', () => {
+    for (const [size, { strokeWidth }] of Object.entries(ILLUSTRATION_SIZES)) {
+      const { container } = render(
+        <Illustration name="candle" size={size as keyof typeof ILLUSTRATION_SIZES} />,
+      )
+      expect(Number(svgOf(container).getAttribute('stroke-width')), size).toBe(strokeWidth)
+      cleanup()
+    }
+    expect(ILLUSTRATION_SIZES.card.strokeWidth).toBe(1.3)
+    expect(ILLUSTRATION_SIZES.panel.strokeWidth).toBe(1.1)
+    expect(ILLUSTRATION_SIZES.watermark.strokeWidth).toBe(0.6)
+  })
+
+  test('sempre decorativa: oculta do leitor de tela, sem rótulo possível', () => {
+    const { container } = render(<Illustration name="beads" size="panel" className="opacity-12" />)
+    const svg = svgOf(container)
+    expect(svg.getAttribute('aria-hidden')).toBe('true')
+    expect(svg.getAttribute('focusable')).toBe('false')
+    expect(svg.getAttribute('role')).toBeNull()
+    expect(svg.getAttribute('class')).toContain('opacity-12')
+  })
+
+  test('mesmo desenho do catálogo de ícones (grade 24, pontas redondas)', () => {
+    const { container: icon } = render(<Icon name="compass" size="lg" />)
+    const { container: art } = render(<Illustration name="compass" size="card" />)
+    const paths = (c: HTMLElement) =>
+      [...svgOf(c).querySelectorAll('path, circle')].map((el) => el.outerHTML)
+    expect(paths(art)).toEqual(paths(icon))
+    expect(svgOf(art).getAttribute('viewBox')).toBe('0 0 24 24')
+    expect(svgOf(art).getAttribute('stroke-linecap')).toBe('round')
   })
 })

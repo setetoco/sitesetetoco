@@ -209,7 +209,8 @@ const Compass = createLucideIcon('compass', [
   ['path', { d: 'm16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z', key: 'needle' }],
 ])
 
-const ICONS = {
+/** Catálogo de desenhos; a ilustração decorativa (`ui/illustration.tsx`) usa os mesmos. */
+export const ICONS = {
   alert: CircleAlert,
   arrowRight: ArrowRight,
   beads: Beads,

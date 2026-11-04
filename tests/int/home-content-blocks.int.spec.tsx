@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vite
 
 import { BlogTeaserBlock } from '@/blocks/home/BlogTeaser/Component'
 import { EditorialStoryBlock } from '@/blocks/home/EditorialStory/Component'
+import { EditorialStory } from '@/blocks/home/EditorialStory/config'
 import { NewsletterBlock } from '@/blocks/home/Newsletter/Component'
 import { PurposeCardsBlock } from '@/blocks/home/PurposeCards/Component'
 import { PurposeCards } from '@/blocks/home/PurposeCards/config'
@@ -108,10 +109,30 @@ describe('purposeCards: compre por finalidade', () => {
     expect(art[0]!.className).toContain('aspect-categoria')
   })
 
-  test('espaço do protótipo (.fin { margin: 8px 0 48px })', () => {
+  test('desenho provisório: o gradiente radial do protótipo (2ª posição) e a ilustração de 56 px', () => {
+    const { container } = render(PurposeCardsBlock(purpose())!)
+    const art = container.querySelector('[data-slot="provisional-art"]')!
+    // .fin-card:nth-child(2) .fin-media: radial-gradient(80% 90% at 40% 60%, brown-700, brown-900)
+    expect(art.className.split(' ')).toEqual(
+      expect.arrayContaining([
+        'bg-radial-[80%_90%_at_40%_60%]',
+        'from-superficie-inversa-elevada',
+        'to-superficie-inversa',
+      ]),
+    )
+    const glyph = art.querySelector('svg[data-slot="illustration"]')!
+    expect(glyph.getAttribute('width')).toBe('56')
+    expect(glyph.getAttribute('aria-hidden')).toBe('true')
+  })
+
+  test('espaço do protótipo (.fin { margin: 8px 0 48px }) e o cartão sobe 3 px no hover', () => {
     render(PurposeCardsBlock(purpose())!)
     expect(screen.getByRole('region').className.split(' ')).toEqual(
       expect.arrayContaining(['mt-2', 'mb-12']),
+    )
+    // .fin-card:hover { transform: translateY(-3px) }
+    expect(screen.getAllByRole('article')[0]!.className.split(' ')).toContain(
+      'hover:-translate-y-0.75',
     )
   })
 })
@@ -165,6 +186,34 @@ describe('editorialStory: a história por trás', () => {
       '(min-width: 1280px) 575px, (min-width: 1024px) 49vw, 100vw',
     )
     expect(img.className).toContain('object-cover')
+  })
+
+  test('sem foto: o gradiente radial do protótipo (.story-media) e as contas em 110 px', () => {
+    const { container } = render(EditorialStoryBlock({ ...story(), isProduction: false })!)
+    const art = container.querySelector('[data-slot="provisional-art"]')!
+    // radial-gradient(85% 85% at 45% 45%, terra-500, brown-800)
+    expect(art.className.split(' ')).toEqual(
+      expect.arrayContaining([
+        'bg-radial-[85%_85%_at_45%_45%]',
+        'from-arte-provisoria-quente',
+        'to-arte-provisoria-escura',
+      ]),
+    )
+    const glyph = art.querySelector('svg[data-slot="illustration"]')!
+    expect(glyph.getAttribute('width')).toBe('110')
+    expect(glyph.getAttribute('aria-hidden')).toBe('true')
+  })
+
+  test('os dois links são opcionais: sem eles, o bloco aparece sem nenhum link', () => {
+    render(
+      EditorialStoryBlock({
+        ...story({ primaryLink: undefined, secondaryLink: undefined }),
+        isProduction: false,
+      })!,
+    )
+    const section = screen.getByRole('region', { name: 'A guia que nasce conta a conta' })
+    expect(within(section).queryAllByRole('link')).toHaveLength(0)
+    expect(section.textContent).toContain(`a partir de ${formatBRL(5990)}`)
   })
 
   test('espaço do protótipo (.story { margin: 8px 0 48px })', () => {
@@ -239,12 +288,15 @@ const news = (over: Partial<NewsletterData> = {}): NewsletterData => ({
 const EXAMPLE_ONLY = [
   {
     id: 'ofertas',
+    // .of { margin: 8px 0 48px }
+    bottom: 'mb-12',
     full: () => WeeklyOffersBlock({ ...offers(), isProduction: false }),
     prod: () => WeeklyOffersBlock({ ...offers(), isProduction: true }),
     empty: () => WeeklyOffersBlock({ ...offers({ cards: [] }), isProduction: false }),
   },
   {
     id: 'prova-social',
+    bottom: 'mb-12',
     full: () => SocialProofBlock({ ...social(), isProduction: false }),
     prod: () => SocialProofBlock({ ...social(), isProduction: true }),
     empty: () =>
@@ -252,12 +304,15 @@ const EXAMPLE_ONLY = [
   },
   {
     id: 'blog',
+    bottom: 'mb-12',
     full: () => BlogTeaserBlock({ ...blog(), isProduction: false }),
     prod: () => BlogTeaserBlock({ ...blog(), isProduction: true }),
     empty: () => BlogTeaserBlock({ ...blog({ posts: [] }), isProduction: false }),
   },
   {
     id: 'newsletter',
+    // .news { margin: 8px 0 56px }
+    bottom: 'mb-14',
     full: () => NewsletterBlock({ ...news(), isProduction: false }),
     prod: () => NewsletterBlock({ ...news(), isProduction: true }),
     empty: () => NewsletterBlock({ ...news({ title: '' }), isProduction: false }),
@@ -279,7 +334,7 @@ describe('blocos só de exemplo: nunca em produção', () => {
       const section = document.getElementById(block.id)!
       expect(section.tagName).toBe('SECTION')
       expect(within(section).getAllByText('EXEMPLO').length).toBeGreaterThan(0)
-      expect(section.className.split(' ')).toContain('mt-2')
+      expect(section.className.split(' ')).toEqual(expect.arrayContaining(['mt-2', block.bottom]))
     })
   }
 })
@@ -302,7 +357,26 @@ describe('weeklyOffers: ofertas da semana', () => {
     const fill = container.querySelector<HTMLElement>('[data-slot="sold-fill"]')!
     expect(fill.style.width).toBe('60%')
     // a barra é desenho: o número vai no texto
-    expect(fill.closest('[aria-hidden="true"]')).toBeTruthy()
+    const track = fill.closest<HTMLElement>('[aria-hidden="true"]')!
+    expect(track).toBeTruthy()
+    // .sold .fill: linear-gradient(90deg, gold-500, gold-300); trilho de 5 px; bloco a 7 px
+    expect(fill.className.split(' ')).toEqual(
+      expect.arrayContaining(['bg-linear-to-r', 'from-acao-destaque-forte', 'to-borda-destaque']),
+    )
+    expect(track.className.split(' ')).toContain('h-1.25')
+    expect(track.parentElement!.className.split(' ')).toContain('mt-1.75')
+  })
+
+  test('vendidos acima do total: a barra e o texto param no total (nunca "35 de 30")', () => {
+    const card = { ...offers().cards![0]!, sold: 35, total: 30 }
+    const { container } = render(
+      WeeklyOffersBlock({ ...offers({ cards: [card] }), isProduction: false })!,
+    )
+    expect(screen.getByText('30 de 30 vendidos')).toBeTruthy()
+    expect(screen.queryByText(/35 de/)).toBeNull()
+    expect(container.querySelector<HTMLElement>('[data-slot="sold-fill"]')!.style.width).toBe(
+      '100%',
+    )
   })
 
   test('sem total, não há barra (nem "0 de 0")', () => {
@@ -328,6 +402,24 @@ describe('socialProof: quem compra, recomenda', () => {
     expect(within(section).getByText('Cliente A.')).toBeTruthy()
     expect(within(section).getByText('Salvador · BA')).toBeTruthy()
   })
+
+  test('o selo fica na faixa escura dos números; sem números, numa linha própria, nunca sobre um depoimento', () => {
+    render(SocialProofBlock({ ...social(), isProduction: false })!)
+    const seal = screen.getByText('EXEMPLO')
+    const band = seal.parentElement!
+    expect(band.className.split(' ')).toEqual(
+      expect.arrayContaining(['relative', 'bg-superficie-inversa']),
+    )
+    expect(band.contains(screen.getByText('4,9 de 5'))).toBe(true)
+    cleanup()
+
+    render(SocialProofBlock({ ...social({ stats: [] }), isProduction: false })!)
+    const alone = screen.getByText('EXEMPLO')
+    expect(alone.closest('figure')).toBeNull()
+    expect(alone.closest('ul')).toBeNull()
+    expect(alone.className.split(' ')).toContain('static')
+    expect(alone.className).not.toContain('bg-superficie-inversa-realce')
+  })
 })
 
 describe('blogTeaser: saberes do axé', () => {
@@ -340,8 +432,30 @@ describe('blogTeaser: saberes do axé', () => {
     )
     expect(within(section).getByText('Guia prático')).toBeTruthy()
     expect(within(section).getByText('8 min de leitura · 12 jul 2026')).toBeTruthy()
-    expect(within(section).getByText('Ver todos os artigos')).toBeTruthy()
     expect(within(section).queryAllByRole('link')).toHaveLength(0)
+  })
+
+  test('"Ver todos os artigos" é texto parado: sem link, sem foco e sem alvo de toque', () => {
+    render(BlogTeaserBlock({ ...blog(), isProduction: false })!)
+    const text = screen.getByText('Ver todos os artigos')
+    expect(text.closest('a, button')).toBeNull()
+    expect(text.hasAttribute('tabindex')).toBe(false)
+    expect(text.className).not.toContain('min-h-11')
+    expect(text.className).not.toContain('hover:')
+  })
+
+  test('desenho provisório: o gradiente radial do protótipo (1ª posição) e a ilustração de 56 px', () => {
+    const { container } = render(BlogTeaserBlock({ ...blog(), isProduction: false })!)
+    const art = container.querySelector('[data-slot="provisional-art"]')!
+    // .b-card:nth-child(1) .b-media: radial-gradient(80% 90% at 55% 40%, brown-600, brown-800)
+    expect(art.className.split(' ')).toEqual(
+      expect.arrayContaining([
+        'bg-radial-[80%_90%_at_55%_40%]',
+        'from-superficie-inversa-realce',
+        'to-arte-provisoria-escura',
+      ]),
+    )
+    expect(art.querySelector('svg[data-slot="illustration"]')!.getAttribute('width')).toBe('56')
   })
 })
 
@@ -354,7 +468,29 @@ describe('newsletter: assine e ganhe (não envia nada)', () => {
   test('rótulo visível; a região de aviso existe desde o 1º render, vazia', () => {
     renderNews()
     expect(field().placeholder).toBe('Seu melhor e-mail')
+    const label = screen.getByText('Seu e-mail')
+    expect(label.tagName).toBe('LABEL')
+    expect(label.className).not.toContain('sr-only')
     expect(screen.getByRole('status').textContent).toBe('')
+  })
+
+  test('a pílula do protótipo: campo e botão lado a lado numa pílula clara, na faixa escura com a marca-d’água', () => {
+    const { container } = renderNews()
+    const input = field()
+    const pill = input.parentElement!
+    expect(pill.className.split(' ')).toEqual(
+      expect.arrayContaining(['rounded-pill', 'bg-superficie-cartao', 'flex']),
+    )
+    expect(within(pill).getByRole('button', { name: 'Quero receber' })).toBeTruthy()
+    // o rótulo fica acima da pílula, não dentro dela
+    expect(within(pill).queryByText('Seu e-mail')).toBeNull()
+    const band = document.getElementById('newsletter')!.firstElementChild!
+    expect(band.className.split(' ')).toContain('bg-superficie-inversa')
+    // heptagrama de 220 px no canto, decorativo (.marca-dagua)
+    const watermark = container.querySelector('svg[data-slot="illustration"]')!
+    expect(watermark.getAttribute('width')).toBe('220')
+    expect(watermark.getAttribute('aria-hidden')).toBe('true')
+    expect(watermark.getAttribute('class')).toContain('pointer-events-none')
   })
 
   test('e-mail inválido: erro abaixo do campo, ligado a ele; o valor e o placeholder ficam', async () => {
@@ -366,7 +502,12 @@ describe('newsletter: assine e ganhe (não envia nada)', () => {
     expect(input.placeholder).toBe('Seu melhor e-mail')
     expect(input.getAttribute('aria-invalid')).toBe('true')
     const errorId = input.getAttribute('aria-describedby')!.split(' ').at(-1)!
-    expect(document.getElementById(errorId)!.textContent).toMatch(/e-mail válido/)
+    const error = document.getElementById(errorId)!
+    expect(error.textContent).toMatch(/e-mail válido/)
+    // na faixa escura, o erro vai no par tintado (erro sobre fundo tintado) para ler
+    expect(error.className.split(' ')).toEqual(
+      expect.arrayContaining(['bg-feedback-erro-fundo', 'text-feedback-erro-texto']),
+    )
     expect(document.activeElement).toBe(input)
     expect(screen.getByRole('status').textContent).toBe('')
   })
@@ -454,6 +595,15 @@ describe('painel', () => {
       relationTo: 'media',
     })
   })
+
+  test('história de produto: botão e link secundário opcionais (nada obrigatório dentro deles)', () => {
+    for (const name of ['primaryLink', 'secondaryLink']) {
+      const fields = flat((named(EditorialStory.fields, name) as GroupField).fields)
+      for (const inner of ['reference', 'url', 'label']) {
+        expect(named(fields, inner), `${name}.${inner}`).not.toMatchObject({ required: true })
+      }
+    }
+  })
 })
 
 describe('blocos do meio e do fim no banco de teste', () => {
@@ -481,7 +631,8 @@ describe('blocos do meio e do fim no banco de teste', () => {
         layout: [
           // sem título nem link: valem os padrões do painel
           { blockType: 'purposeCards', cards: [{ title: 'Para iniciantes' }] } as PurposeCardsData,
-          { ...story(), isExample: true },
+          // só o botão: o link secundário é opcional
+          { ...story({ secondaryLink: undefined }), isExample: true },
           offers(),
           social(),
           blog(),
@@ -504,6 +655,9 @@ describe('blocos do meio e do fim no banco de teste', () => {
     const purposeRow = read.layout?.[0] as PurposeCardsData
     expect(purposeRow.title).toBe('Compre por finalidade')
     expect(purposeRow.cards?.[0]?.link).toMatchObject({ type: 'custom', url: '/shop' })
+    const storyRow = read.layout?.[1] as EditorialStoryData
+    expect(storyRow.primaryLink).toMatchObject({ label: 'Conhecer as guias' })
+    expect(storyRow.secondaryLink?.label ?? null).toBeNull()
     expect((read.layout?.[2] as WeeklyOffersData).cards?.[0]).toMatchObject({
       discountLabel: '-18%',
       sold: 18,

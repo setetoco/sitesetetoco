@@ -19,12 +19,15 @@ export const EditorialStory: Block = {
       min: 0,
       admin: { description: 'Em centavos: 5990 = R$ 59,90. Vazio: sem preço.' },
     },
+    // os dois podem ficar vazios: o componente só mostra o que tem texto e destino
     link({
       appearances: false,
+      optional: true,
       overrides: { name: 'primaryLink', label: 'Botão' },
     }),
     link({
       appearances: false,
+      optional: true,
       overrides: { name: 'secondaryLink', label: 'Link secundário' },
     }),
     {

@@ -3,6 +3,7 @@ import { ExampleSeal } from '@/components/store/ExampleSeal'
 import { Price } from '@/components/store/Price'
 import { StoreImage } from '@/components/store/StoreImage'
 import { Icon } from '@/components/ui/icon'
+import { Illustration } from '@/components/ui/illustration'
 import { envOf, isVisible } from '@/lib/example'
 import type { EditorialStoryBlock as EditorialStoryData } from '@/payload-types'
 
@@ -12,8 +13,9 @@ type Props = Omit<EditorialStoryData, 'id'> & { id?: string | null; isProduction
 /**
  * "A história por trás" (`.story` de home.html, L2288–2306): texto à esquerda
  * e foto à direita (no celular, a foto vem primeiro). Sem foto, o desenho
- * provisório (as contas da guia). Exemplo marcado só aparece no
- * desenvolvimento, com o selo. Sem título, o bloco não aparece.
+ * provisório (o gradiente do protótipo e as contas da guia em 110 px). Os dois
+ * links são opcionais: só aparecem com texto e destino. Exemplo marcado só
+ * aparece no desenvolvimento, com o selo. Sem título, o bloco não aparece.
  */
 export function EditorialStoryBlock({
   id,
@@ -89,12 +91,13 @@ export function EditorialStoryBlock({
               className="absolute inset-0"
             />
           ) : (
+            // .story-media: radial-gradient(85% 85% at 45% 45%, terra-500, brown-800)
             <div
               aria-hidden
               data-slot="provisional-art"
-              className="superficie-escura absolute inset-0 grid place-items-center bg-superficie-inversa-realce text-destaque-texto-inverso"
+              className="superficie-escura absolute inset-0 grid place-items-center bg-radial-[85%_85%_at_45%_45%] from-arte-provisoria-quente to-arte-provisoria-escura text-destaque-texto-inverso"
             >
-              <Icon name="beads" size="lg" />
+              <Illustration name="beads" size="panel" />
             </div>
           )}
         </div>

@@ -1,5 +1,6 @@
 import { ExampleSeal } from '@/components/store/ExampleSeal'
 import { Icon, type IconName } from '@/components/ui/icon'
+import { Illustration } from '@/components/ui/illustration'
 import { envOf, isExampleOnlyVisible } from '@/lib/example'
 import type { BlogTeaserBlock as BlogTeaserData } from '@/payload-types'
 import { cn } from '@/utilities/cn'
@@ -9,18 +10,38 @@ const SECTION_ID = 'blog'
 
 type Props = Omit<BlogTeaserData, 'id'> & { isProduction: boolean }
 
-/** Desenho provisório de cada posição (`.b-card:nth-child(n) .b-media` de home.html). */
-const ART: { tone: string; icon: IconName }[] = [
-  { tone: 'bg-superficie-inversa-elevada', icon: 'candle' },
-  { tone: 'bg-superficie-inversa-realce', icon: 'heptagram' },
-  { tone: 'bg-superficie-inversa', icon: 'leaf' },
+/**
+ * Desenho provisório de cada posição (`.b-card:nth-child(n) .b-media` de
+ * home.html): o gradiente radial do protótipo (pelos tokens) e a ilustração dele.
+ */
+const ART: { gradient: string; icon: IconName }[] = [
+  {
+    // radial-gradient(80% 90% at 55% 40%, brown-600, brown-800)
+    gradient:
+      'bg-radial-[80%_90%_at_55%_40%] from-superficie-inversa-realce to-arte-provisoria-escura',
+    icon: 'candle',
+  },
+  {
+    // radial-gradient(85% 85% at 45% 55%, terra-500, brown-800)
+    gradient:
+      'bg-radial-[85%_85%_at_45%_55%] from-arte-provisoria-quente to-arte-provisoria-escura',
+    icon: 'heptagram',
+  },
+  {
+    // radial-gradient(80% 90% at 50% 45%, brown-700, brown-900)
+    gradient:
+      'bg-radial-[80%_90%_at_50%_45%] from-superficie-inversa-elevada to-superficie-inversa',
+    icon: 'leaf',
+  },
 ]
 
 /**
  * "Saberes do axé" (`.blog` de home.html, L2454–2502): chamadas de artigos.
  * Bloco só de exemplo (o blog não existe na 1ª venda): nunca em produção,
- * sempre com o selo, e nada nele é link (não haveria para onde ir). Sem
- * artigo, não aparece.
+ * sempre com o selo, e nada nele é link (não haveria para onde ir). O "Ver
+ * todos os artigos" do protótipo fica como texto parado, com o mesmo visual
+ * (cor, peso e seta) mas sem alvo de toque, hover ou foco: nunca um link para
+ * "#" (docs/design.md, Componentes 15). Sem artigo, não aparece.
  */
 export function BlogTeaserBlock({ title, subtitle, viewAllLabel, posts, isProduction }: Props) {
   if (!isExampleOnlyVisible(envOf(isProduction)) || !posts?.length) return null
@@ -47,7 +68,10 @@ export function BlogTeaserBlock({ title, subtitle, viewAllLabel, posts, isProduc
           {subtitle ? <p className="mt-1 text-sm text-texto-secundario">{subtitle}</p> : null}
         </div>
         {viewAllLabel ? (
-          <span className="ml-auto inline-flex min-h-11 items-center gap-1.5 text-sm font-semiforte whitespace-nowrap text-texto-secundario">
+          <span
+            data-slot="view-all-text"
+            className="ml-auto inline-flex items-center gap-1.5 text-sm font-semiforte whitespace-nowrap text-texto-secundario"
+          >
             {viewAllLabel}
             <Icon name="arrowRight" />
           </span>
@@ -65,10 +89,10 @@ export function BlogTeaserBlock({ title, subtitle, viewAllLabel, posts, isProduc
                   data-slot="provisional-art"
                   className={cn(
                     'superficie-escura grid aspect-blog place-items-center text-destaque-texto-inverso',
-                    art.tone,
+                    art.gradient,
                   )}
                 >
-                  <Icon name={art.icon} size="lg" />
+                  <Illustration name={art.icon} size="card" />
                 </div>
                 <div className="flex flex-1 flex-col gap-2 px-4 pt-4 pb-4.5 lg:px-4.5">
                   {post.tag ? (

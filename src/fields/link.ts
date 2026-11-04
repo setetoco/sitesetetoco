@@ -18,10 +18,17 @@ const appearanceOptions: Record<LinkAppearances, { label: string; value: string 
 type LinkType = (options?: {
   appearances?: LinkAppearances[] | false
   disableLabel?: boolean
+  /** Link que pode ficar vazio: destino e texto deixam de ser obrigatórios (o componente o omite). */
+  optional?: boolean
   overrides?: Record<string, unknown>
 }) => Field
 
-export const link: LinkType = ({ appearances, disableLabel = false, overrides = {} } = {}) => {
+export const link: LinkType = ({
+  appearances,
+  disableLabel = false,
+  optional = false,
+  overrides = {},
+} = {}) => {
   const linkResult: Field = {
     name: 'link',
     type: 'group',
@@ -79,7 +86,7 @@ export const link: LinkType = ({ appearances, disableLabel = false, overrides = 
       label: 'Página',
       maxDepth: 1,
       relationTo: ['pages'],
-      required: true,
+      required: !optional,
     },
     {
       name: 'url',
@@ -88,7 +95,7 @@ export const link: LinkType = ({ appearances, disableLabel = false, overrides = 
         condition: (_, siblingData) => siblingData?.type === 'custom',
       },
       label: 'URL',
-      required: true,
+      required: !optional,
     },
   ]
 
@@ -112,7 +119,7 @@ export const link: LinkType = ({ appearances, disableLabel = false, overrides = 
             width: '50%',
           },
           label: 'Texto do link',
-          required: true,
+          required: !optional,
         },
       ],
     })

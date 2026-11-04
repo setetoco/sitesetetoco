@@ -722,7 +722,7 @@ export interface EditorialStoryBlock {
    * Em centavos: 5990 = R$ 59,90. Vazio: sem preço.
    */
   priceFromCents?: number | null;
-  primaryLink: {
+  primaryLink?: {
     type?: ('reference' | 'custom') | null;
     newTab?: boolean | null;
     reference?: {
@@ -730,9 +730,9 @@ export interface EditorialStoryBlock {
       value: number | Page;
     } | null;
     url?: string | null;
-    label: string;
+    label?: string | null;
   };
-  secondaryLink: {
+  secondaryLink?: {
     type?: ('reference' | 'custom') | null;
     newTab?: boolean | null;
     reference?: {
@@ -740,7 +740,7 @@ export interface EditorialStoryBlock {
       value: number | Page;
     } | null;
     url?: string | null;
-    label: string;
+    label?: string | null;
   };
   /**
    * Preenche a metade do bloco. Sem foto (ou sem o id do Cloudinary), aparece o desenho provisório.

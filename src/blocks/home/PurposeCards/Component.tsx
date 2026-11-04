@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { linkHref } from '@/components/Link'
 import { StoreImage } from '@/components/store/StoreImage'
 import { Icon, type IconName } from '@/components/ui/icon'
+import { Illustration } from '@/components/ui/illustration'
 import type { PurposeCardsBlock as PurposeCardsData } from '@/payload-types'
 import { cn } from '@/utilities/cn'
 
@@ -14,13 +15,33 @@ const FALLBACK_HREF = '/shop'
 
 /**
  * Desenho provisório de cada posição (`.fin-card:nth-child(n) .fin-media` de
- * home.html): fundo escuro e o ícone do protótipo, até a foto chegar.
+ * home.html): o gradiente radial do protótipo (pelos tokens) e a ilustração
+ * dele, até a foto chegar.
  */
-const ART: { tone: string; icon: IconName }[] = [
-  { tone: 'bg-superficie-inversa-elevada', icon: 'heptagram' },
-  { tone: 'bg-superficie-inversa', icon: 'shieldCheck' },
-  { tone: 'bg-superficie-inversa-realce', icon: 'candle' },
-  { tone: 'bg-superficie-inversa', icon: 'compass' },
+const ART: { gradient: string; icon: IconName }[] = [
+  {
+    // radial-gradient(80% 90% at 60% 40%, brown-600, brown-800)
+    gradient:
+      'bg-radial-[80%_90%_at_60%_40%] from-superficie-inversa-realce to-arte-provisoria-escura',
+    icon: 'heptagram',
+  },
+  {
+    // radial-gradient(80% 90% at 40% 60%, brown-700, brown-900)
+    gradient:
+      'bg-radial-[80%_90%_at_40%_60%] from-superficie-inversa-elevada to-superficie-inversa',
+    icon: 'shieldCheck',
+  },
+  {
+    // radial-gradient(90% 80% at 60% 60%, terra-500, brown-800)
+    gradient:
+      'bg-radial-[90%_80%_at_60%_60%] from-arte-provisoria-quente to-arte-provisoria-escura',
+    icon: 'candle',
+  },
+  {
+    // radial-gradient(80% 90% at 50% 30%, brown-600, brown-900)
+    gradient: 'bg-radial-[80%_90%_at_50%_30%] from-superficie-inversa-realce to-superficie-inversa',
+    icon: 'compass',
+  },
 ]
 
 /**
@@ -59,7 +80,8 @@ export function PurposeCardsBlock({ id, title, subtitle, cards }: Props) {
               : null
           return (
             <li key={card.id ?? index}>
-              <article className="group relative flex h-full flex-col overflow-hidden rounded-cartao border border-borda-padrao bg-superficie-cartao transicao-suave hover:-translate-y-1 hover:shadow-sobreposto">
+              {/* .fin-card:hover: sobe 3 px */}
+              <article className="group relative flex h-full flex-col overflow-hidden rounded-cartao border border-borda-padrao bg-superficie-cartao transicao-suave hover:-translate-y-0.75 hover:shadow-sobreposto">
                 {image ? (
                   <StoreImage usage="category" image={image} fallbackLabel={card.title} />
                 ) : (
@@ -68,10 +90,10 @@ export function PurposeCardsBlock({ id, title, subtitle, cards }: Props) {
                     data-slot="provisional-art"
                     className={cn(
                       'superficie-escura grid aspect-categoria place-items-center text-destaque-texto-inverso',
-                      art.tone,
+                      art.gradient,
                     )}
                   >
-                    <Icon name={art.icon} size="lg" />
+                    <Illustration name={art.icon} size="card" />
                   </div>
                 )}
                 <div className="flex flex-1 flex-col gap-1.5 px-3.5 pt-3 pb-3.5 lg:px-4.5 lg:pt-4 lg:pb-4.5">

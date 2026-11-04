@@ -27,20 +27,26 @@ function discountLabel(cents: number, oldCents: number | null | undefined): stri
 /** Vendidos de um lote (`.sold` das ofertas de home.html): barra + "32 de 40 vendidos". */
 type SoldCount = { sold: number; total: number }
 
-/** Barra de vendidos: desenho (fora do leitor de tela); o número vai no texto. */
+/**
+ * Barra de vendidos: desenho (fora do leitor de tela); o número vai no texto.
+ * Vendidos nunca passam do total, na barra nem no texto ("30 de 30", nunca
+ * "35 de 30"). Medidas do protótipo: bloco a 7 px, trilho de 5 px, texto a 5 px;
+ * preenchimento no gradiente dourado dele (gold-500 → gold-300, pelos tokens).
+ */
 function SoldBar({ sold, total }: SoldCount) {
-  const percent = Math.min(100, Math.max(0, Math.round((sold / total) * 100)))
+  const shown = Math.min(Math.max(0, sold), total)
+  const percent = Math.round((shown / total) * 100)
   return (
-    <div className="mt-2">
-      <span aria-hidden className="block h-1.5 overflow-hidden rounded-pill bg-superficie-elevada">
+    <div className="mt-1.75">
+      <span aria-hidden className="block h-1.25 overflow-hidden rounded-pill bg-superficie-elevada">
         <span
           data-slot="sold-fill"
-          className="block h-full rounded-pill bg-destaque-marca"
+          className="block h-full rounded-pill bg-linear-to-r from-acao-destaque-forte to-borda-destaque"
           style={{ width: `${percent}%` }}
         />
       </span>
-      <span className="mt-1 block text-xs text-texto-secundario">
-        {sold} de {total} vendidos
+      <span className="mt-1.25 block text-xs text-texto-secundario">
+        {shown} de {total} vendidos
       </span>
     </div>
   )

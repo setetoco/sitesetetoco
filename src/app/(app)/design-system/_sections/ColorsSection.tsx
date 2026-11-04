@@ -7,6 +7,7 @@ const COLOR_GROUPS: { title: string; prefixes: string[] }[] = [
   { title: 'Destaque dourado', prefixes: ['destaque-'] },
   { title: 'Retorno ao cliente', prefixes: ['feedback-'] },
   { title: 'Bordas, foco e sobreposição', prefixes: ['borda-', 'foco', 'overlay'] },
+  { title: 'Desenho provisório', prefixes: ['arte-provisoria-'] },
 ]
 
 function Swatch({ name, value }: { name: string; value: string }) {

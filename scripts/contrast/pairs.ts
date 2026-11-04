@@ -243,6 +243,18 @@ export const USAGE_PAIRS: readonly UsagePair[] = [
     kind: 'ui',
   },
   {
+    name: 'glifo dourado da arte provisória sobre o tom quente (decorativo; conservador: valida como componente)',
+    foreground: 'destaque-texto-inverso',
+    background: 'arte-provisoria-quente',
+    kind: 'ui',
+  },
+  {
+    name: 'glifo dourado da arte provisória sobre a borda escura (decorativo; conservador: valida como componente)',
+    foreground: 'destaque-texto-inverso',
+    background: 'arte-provisoria-escura',
+    kind: 'ui',
+  },
+  {
     name: 'anel de foco sobre superfície inversa (outline = foco-inverso)',
     foreground: 'foco-inverso',
     background: 'superficie-inversa',
