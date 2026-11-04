@@ -109,7 +109,9 @@ Da auditoria: foco com o token `foco` (não `gold-400`), contraste do preço dou
 - No celular, a fileira de categorias rola para o lado dentro dela; o hero empilha (texto em cima, carrossel embaixo).
 - Formas de pagamento em texto (o símbolo do Pix só com arquivo oficial, etapa 11).
 - A home é uma página do painel (coleção `pages`, slug `home`) feita de blocos: o dono reordena, liga e desliga os blocos arrastando no painel.
-- Slides do hero: cada slide aponta para um registro da coleção `orixas` (o seed já tem os 12, com o campo `sense`: "Trono da " + sentido) e tem a própria foto opcional. Renomear o Orixá no painel atualiza o hero.
+- Slides do hero: cada slide aponta para um registro da coleção `orixas` (o seed já tem os 12) e tem a própria foto opcional. O rótulo do Trono vem de um campo novo `throne` do Orixá, com o texto exato do protótipo ("Trono do Conhecimento", "Trono da Lei e do Tempo"…), porque juntar "Trono da" + sentido erraria o português. Renomear o Orixá no painel atualiza o hero.
+- Cabeçalho preso: fica preso só a linha principal e, no computador, o menu de categorias; a barra de avisos e a busca do celular rolam com a página. "Condensar" muda só sombra e slogan, nunca a altura (o protótipo encolhia a altura, o que faz a página pular).
+- Títulos das colunas dos submenus não são títulos de seção (no protótipo eram `h3` antes do `h1`): viram rótulo da lista, para a ordem de títulos ficar certa para leitor de tela e Google.
 - Botão do hero acompanha o modo do bloco de produtos: "Ver mais vendidos" quando os dados são reais, "Ver destaques" no sorteio (sem afirmação inventada).
 - "Adicionar ao carrinho" nos cards é real (`ProductCard` + carrinho do plugin, com toast de erro). Produto com variações: o botão vira link para a página do produto ("Ver opções").
 - Mini-carrinho: "Ver carrinho completo" é exemplo (a página do carrinho é da etapa 9); "Finalizar compra" leva a `/checkout`.
