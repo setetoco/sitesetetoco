@@ -15,5 +15,9 @@ export default defineConfig({
     ],
     // Um arquivo por vez: em paralelo, os arquivos disputam o ajuste de schema do Payload no mesmo banco.
     fileParallelism: false,
+    // Cada arquivo de banco sobe o Payload no `beforeAll` (conexão + sincronia de
+    // schema no Neon): normalmente 3–5 s, mas com latência da rede passa dos 10 s
+    // padrão e o arquivo inteiro falha sem teste falho ("Hook timed out").
+    hookTimeout: 60_000,
   },
 })
