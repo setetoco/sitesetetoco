@@ -1,9 +1,4 @@
 {
-  "enabledPlugins": {
-    "typescript-lsp@claude-plugins-official": true,
-    "frontend-design@claude-plugins-official": true,
-    "mercadopago@claude-plugins-official": true
-  },
   "hooks": {
     "PostToolUse": [
       {
@@ -18,5 +13,11 @@
         ]
       }
     ]
+  },
+  "enabledPlugins": {
+    "typescript-lsp@claude-plugins-official": true,
+    "frontend-design@claude-plugins-official": true,
+    "mercadopago@claude-plugins-official": false,
+    "pr-review-toolkit@anthropic-plugin-directory": true
   }
 }

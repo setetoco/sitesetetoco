@@ -1,0 +1,62 @@
+# Ferramentas do Claude Code
+
+O que ajuda o Claude a construir a loja: plugins, skills e MCPs. Nada daqui faz parte do código do projeto nem chega ao cliente. A stack do projeto (loja, testes e build) está em `docs/stack.md`.
+
+## Regras
+
+- Não instalar, ligar, desligar ou trocar ferramenta sem perguntar ao dono antes.
+- Ferramenta de terceiros: conferir origem e conteúdo antes de instalar.
+- Mudou alguma ferramenta: atualizar este arquivo no mesmo commit.
+
+## Onde fica a configuração
+
+| Arquivo | Vale para | Vai para o git |
+|---|---|---|
+| `.claude/settings.json` | plugins do projeto (escopo projeto) | sim |
+| `.claude/settings.local.json` | skills desligadas (`skillOverrides`) nesta máquina | não |
+| `~/.claude/settings.json` | plugins do usuário (escopo usuário), em todos os projetos | não |
+| `.claude/skills/` | skills do projeto | sim |
+
+## Instaladas
+
+| Ferramenta | Tipo e escopo | Para quê | Estado |
+|---|---|---|---|
+| superpowers 7.0.0 (`superpowers@claude-plugins-official`) | plugin, usuário | Método de trabalho: 15 skills e o hook `session-start` (ver "Skills do superpowers") | ligado |
+| context7 (`context7@claude-plugins-official`) | plugin com MCP, usuário | Documentação atual das bibliotecas (Next.js, Payload e outras) | ligado |
+| typescript-lsp (oficial) | plugin, projeto | Erros de tipo após cada edição | ligado |
+| Skill do Payload (oficial) | skill, projeto (`.claude/skills/payload/`) | Boas práticas do Payload | ligado |
+| frontend-design (oficial Anthropic) | plugin, projeto | Visual coerente, sem "cara de IA" | ligado |
+| Mercado Pago (`mercadopago@claude-plugins-official` 4.3.2) | plugin, projeto | `/mp-integrate`, `/mp-test-cards`, `/mp-test-setup`, `/mp-webhooks`, `/mp-review` (junto com `/code-review` antes de commit de pagamento). Tudo que pede `/mp-connect` (login na conta) espera o dono | instalado na etapa 5; desligado em 04/11/2026 até a etapa 11 (desligado, o hook que bloqueia a leitura do `.env` também sai) |
+| pr-review-toolkit (oficial Anthropic) | plugin, projeto | `/review-pr` completo, com os 6 agentes (`code-reviewer`, `silent-failure-hunter`, `pr-test-analyzer`, `type-design-analyzer`, `comment-analyzer`, `code-simplifier`, que pode editar o código); não substitui o `/code-review` de pagamento e segurança | ligado desde 04/11/2026 |
+| claude-md-management (oficial Anthropic) | plugin, usuário | `claude-md-improver` (audita o `CLAUDE.md` contra o código) e `/revise-claude-md` (aprendizados da sessão); só muda com aprovação do dono | ligado desde 04/11/2026 |
+
+## Skills do superpowers
+
+O hook `session-start` carrega o `using-superpowers` em toda sessão; ele manda usar a skill que se aplica, mas quem escolhe é o Claude (não é automático). Cada skill usada é anunciada ("Usando X para Y"); o dono pode pedir qualquer uma pelo nome (`/superpowers:<skill>`). Lista na ordem de uma etapa:
+
+| # | Skill | Para quê |
+|---|---|---|
+| 1 | `brainstorming` | Entender o que construir antes de começar |
+| 2 | `writing-plans` | Escrever o plano passo a passo |
+| 3 | `using-git-worktrees` | Cópia isolada do projeto para trabalhar (quando isolar) |
+| 4 | `subagent-driven-development` | Executar o plano com um subagente por tarefa |
+| 5 | `executing-plans` | Executar o plano sem subagentes (alternativa ao 4) |
+| 6 | `dispatching-parallel-agents` | Tarefas independentes ao mesmo tempo (só com aprovação: regra de uma tarefa por vez) |
+| 7 | `test-driven-development` | Teste antes do código, em cada tarefa |
+| 8 | `systematic-debugging` | Achar a causa de um bug ou falha antes de corrigir |
+| 9 | `requesting-code-review` | Pedir revisão do que foi feito |
+| 10 | `receiving-code-review` | Avaliar a revisão com rigor antes de aceitar |
+| 11 | `verification-before-completion` | Rodar as provas antes de dizer "pronto" |
+| 12 | `finishing-a-development-branch` | Decidir como integrar o trabalho (merge, PR, manter) |
+| 13 | `using-superpowers` | Como usar as skills (carregada pelo hook) |
+| 14 | `writing-skills` | Criar ou editar skills |
+| 15 | `diagnosing-superpowers` | Investigar uma sessão que deu errado |
+
+## Planejadas
+
+| Ferramenta | Para quê | Quando instalar |
+|---|---|---|
+| baseline-ui + fixing-accessibility | Acabamento de estados, espaçamentos e acessibilidade | Ao terminar cada página da loja |
+| Web Quality Skills (Addy Osmani) | Core Web Vitals, acessibilidade e SEO para Next.js | Etapas de SEO técnico e testes/performance |
+| Chrome DevTools MCP | Análise de desempenho e rede no navegador | Só na etapa de performance; desligar depois |
+| Motion skill (opcional) | Animações suaves | Só se a biblioteca Motion for adotada |

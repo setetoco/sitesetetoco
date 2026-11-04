@@ -2,6 +2,8 @@
 
 Decisões de tecnologia. Não trocar nem adicionar ferramentas sem perguntar antes.
 
+Ferramentas do Claude Code (plugins, skills e MCPs que ajudam a construir, fora do código do projeto) ficam em `docs/claude-tools.md`.
+
 ## Ferramentas
 
 | Item do escopo | Ferramenta | Estado |
@@ -62,21 +64,6 @@ Todo pacote instalado e para que serve. Pacote novo entra aqui no mesmo commit.
 | `@playwright/test`, `@axe-core/playwright` | testes e2e e acessibilidade |
 | `knip` | código e dependência sem uso |
 | `fontkit`, `png-to-ico` (dev) | `pnpm brand` (texto do logo em contorno, favicon `.ico`) |
-
-## Ferramentas do Claude Code (instalar na etapa indicada)
-
-| Ferramenta | Para quê | Quando instalar |
-|---|---|---|
-| typescript-lsp (oficial) | Erros de tipo após cada edição | Já instalado (projeto) |
-| Skill do Payload (oficial) | Boas práticas do Payload | Já instalado (projeto) |
-| frontend-design (oficial Anthropic) | Visual coerente, sem "cara de IA" | Já instalado (projeto) |
-| Plugin do Mercado Pago para Claude Code (`mercadopago@claude-plugins-official` 4.3.2) | `/mp-integrate`, `/mp-test-cards`, `/mp-test-setup`, `/mp-webhooks`, `/mp-review` (junto com `/code-review` antes de commit de pagamento). Tudo que pede `/mp-connect` (login na conta) espera o dono | Já instalado (projeto, etapa 5) |
-| baseline-ui + fixing-accessibility | Acabamento de estados, espaçamentos e acessibilidade | Ao terminar cada página da loja |
-| Web Quality Skills (Addy Osmani) | Core Web Vitals, acessibilidade e SEO para Next.js | Etapas de SEO técnico e testes/performance |
-| Chrome DevTools MCP | Análise de desempenho e rede no navegador | Só na etapa de performance; desligar depois |
-| Motion skill (opcional) | Animações suaves | Só se a biblioteca Motion for adotada |
-
-Antes de instalar qualquer ferramenta de terceiros: conferir origem e conteúdo.
 
 ## Não usar
 

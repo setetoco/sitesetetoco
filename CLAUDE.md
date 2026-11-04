@@ -6,6 +6,7 @@ Brazilian e-commerce store. Only Brazil, prices in BRL, physical inventory.
 
 - Scope: read `docs/escopo.md`. Build only items from "1ª venda". Never build items from "Depois da 1ª venda".
 - Stack: read `docs/stack.md`. Do not add or replace tools without asking.
+- Claude Code tools (plugins, skills, MCPs): read `docs/claude-tools.md`. Do not install, enable, disable or replace them without asking.
 - Roadmap: read `docs/roadmap.md`. Work only on the current stage (first one not marked ✅).
 - Design: read `docs/design.md` before any visual, UI or customer-facing text work.
 
@@ -37,7 +38,7 @@ Brazilian e-commerce store. Only Brazil, prices in BRL, physical inventory.
 3. Telas tocadas: axe sem violações, toque ≥ 44 px e sem rolagem lateral em 320 px.
 4. Texto para o cliente segue as "Project rules" e o `docs/design.md`; nada inventado (avaliações, números, escassez).
 5. Dependência nova: publicada há 7+ dias e registrada no `docs/stack.md`.
-6. `docs/roadmap.md`, `docs/stack.md` e `docs/design.md` batem com o código.
+6. `docs/roadmap.md`, `docs/stack.md` e `docs/design.md` batem com o código; `docs/claude-tools.md` bate com as ferramentas instaladas.
 7. Revisor independente (subagente sem o contexto da sessão) revisa só o que a etapa criou ou mudou e o que isso afeta; o que ele achar é corrigido antes do commit.
 8. Pagamento ou segurança: `/code-review` antes do commit.
 9. Mudança visual: screenshots em 1440 e 320 px salvos em `~/Downloads`.
