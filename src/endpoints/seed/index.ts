@@ -104,22 +104,10 @@ export const seed = async ({
   payload.logger.info('Seeding database...')
 
   // we need to clear the media directory before seeding
-  // as well as the collections and globals
+  // as well as the collections
   // this is because while `yarn seed` drops the database
   // the custom `/api/seed` endpoint does not
-  payload.logger.info(`— Clearing collections and globals...`)
-
-  // clear the database
-  await payload.updateGlobal({
-    slug: 'footer',
-    data: {
-      navItems: [],
-    },
-    depth: 0,
-    context: {
-      disableRevalidate: true,
-    },
-  })
+  payload.logger.info(`— Clearing collections...`)
 
   for (const collection of collections) {
     if (collection === 'media') {
@@ -491,48 +479,6 @@ export const seed = async ({
       transactions: [succeededTransaction.id],
     },
   })
-
-  payload.logger.info(`— Seeding globals...`)
-
-  await Promise.all([
-    payload.updateGlobal({
-      slug: 'footer',
-      data: {
-        navItems: [
-          {
-            link: {
-              type: 'custom',
-              label: 'Admin',
-              url: '/admin',
-            },
-          },
-          {
-            link: {
-              type: 'custom',
-              label: 'Find my order',
-              url: '/find-order',
-            },
-          },
-          {
-            link: {
-              type: 'custom',
-              label: 'Source Code',
-              newTab: true,
-              url: 'https://github.com/payloadcms/payload/tree/3.x/templates/website',
-            },
-          },
-          {
-            link: {
-              type: 'custom',
-              label: 'Payload',
-              newTab: true,
-              url: 'https://payloadcms.com/',
-            },
-          },
-        ],
-      },
-    }),
-  ])
 
   payload.logger.info('Seeded database successfully!')
 }
