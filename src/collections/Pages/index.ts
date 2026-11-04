@@ -64,6 +64,8 @@ export const Pages: CollectionConfig = {
       admin: {
         date: {
           pickerAppearance: 'dayAndTime',
+          displayFormat: 'dd/MM/yyyy HH:mm',
+          timeFormat: 'HH:mm',
         },
         position: 'sidebar',
       },
