@@ -31,6 +31,19 @@ const ROTATION_MS = 5000
  */
 const FADE_MS = 250
 
+/** O que recebe foco pelo teclado (mesma lista de `tests/helpers/touch.ts`). */
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
+
+/** Primeiro elemento focável depois de `bar` na ordem do documento, fora dela. */
+function nextFocusableAfter(bar: HTMLElement): HTMLElement | null {
+  for (const el of document.querySelectorAll<HTMLElement>(FOCUSABLE)) {
+    const after = bar.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING
+    if (after && !bar.contains(el)) return el
+  }
+  return null
+}
+
 function Message({ text, highlight }: Announcement) {
   const at = highlight ? text.indexOf(highlight) : -1
   if (!highlight || at < 0) return text
@@ -78,10 +91,12 @@ function BarButton({
  * Faixa de avisos do topo (`.announce` do protótipo). Altura fixa pelo token
  * `altura-avisos`. Sem `aria-live`: o giro não interrompe o leitor de tela.
  * Gira a cada 5 s (some, troca e reaparece) com pausa visível (WCAG 2.2.2);
- * mouse em cima e foco dentro pausam só enquanto duram, sem mexer na escolha
- * da pessoa. Com movimento reduzido nasce parada, só gira se a pessoa pedir e
- * troca sem fade. Com 1 aviso, nada se move e não há pausa. "Fechar aviso"
- * recolhe a altura (transição) e tira a barra no fim.
+ * mouse em cima (só ponteiro de mouse: no toque não há "sair") e foco dentro
+ * pausam só enquanto duram, sem mexer na escolha da pessoa. Com movimento
+ * reduzido nasce parada, só gira se a pessoa pedir e troca sem fade. Com 1
+ * aviso, nada se move e não há pausa. "Fechar aviso" recolhe a altura
+ * (transição) e tira a barra no fim; se o foco estava nela, vai para o
+ * próximo elemento focável (o teclado não cai no `<body>`).
  */
 export function AnnouncementBar({ items, isProduction }: Props) {
   const env = envOf(isProduction)
@@ -95,6 +110,7 @@ export function AnnouncementBar({ items, isProduction }: Props) {
   const [focused, setFocused] = React.useState(false)
   const [closing, setClosing] = React.useState(false)
   const [closed, setClosed] = React.useState(false)
+  const barRef = React.useRef<HTMLElement>(null)
 
   const rotates = shown.length > 1
   // O que o botão mostra: a escolha da pessoa (ou o padrão).
@@ -126,12 +142,23 @@ export function AnnouncementBar({ items, isProduction }: Props) {
   if (closed || shown.length === 0) return null
   const current = shown[turn % shown.length]!
 
+  const close = () => {
+    const bar = barRef.current
+    if (bar?.contains(document.activeElement)) nextFocusableAfter(bar)?.focus()
+    setClosing(true)
+  }
+
   return (
     <section
+      ref={barRef}
       aria-label="Avisos da loja"
       inert={closing || undefined}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      onPointerEnter={(event) => {
+        if (event.pointerType === 'mouse') setHovered(true)
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType === 'mouse') setHovered(false)
+      }}
       onFocus={() => setFocused(true)}
       onBlur={(event) => {
         // Foco pulando entre os botões da barra não conta como saída.
@@ -143,8 +170,9 @@ export function AnnouncementBar({ items, isProduction }: Props) {
         if (closing && event.target === event.currentTarget) setClosed(true)
       }}
       className={cn(
-        'superficie-escura relative flex items-center overflow-hidden bg-superficie-inversa text-xs text-texto-inverso transition-[height] duration-(--duracao-media) ease-(--ease-padrao)',
-        closing ? 'h-0' : 'h-altura-avisos',
+        'superficie-escura relative flex items-center bg-superficie-inversa text-xs text-texto-inverso transition-[height] duration-(--duracao-media) ease-(--ease-padrao)',
+        // Recorte só ao recolher: aberta, a área de toque de 44 px dos botões passa da barra.
+        closing ? 'h-0 overflow-hidden' : 'h-altura-avisos',
       )}
     >
       <div
@@ -173,7 +201,7 @@ export function AnnouncementBar({ items, isProduction }: Props) {
             onClick={() => setPlayChoice(!playing)}
           />
         ) : null}
-        <BarButton icon="close" label="Fechar aviso" onClick={() => setClosing(true)} />
+        <BarButton icon="close" label="Fechar aviso" onClick={close} />
       </div>
     </section>
   )

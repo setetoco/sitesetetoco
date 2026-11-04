@@ -118,11 +118,19 @@ describe('barra de avisos', () => {
 
   test('mouse em cima pausa só enquanto dura e não muda o botão de pausa', () => {
     render(<AnnouncementBar items={ITEMS} isProduction={false} />)
-    fireEvent.mouseEnter(region()!)
+    fireEvent.pointerEnter(region()!, { pointerType: 'mouse' })
     act(() => vi.advanceTimersByTime(20000))
     expect(message()).toBe('Entrega para todo o Brasil')
     expect(screen.getByRole('button', { name: 'Pausar avisos' })).toBeTruthy()
-    fireEvent.mouseLeave(region()!)
+    fireEvent.pointerLeave(region()!, { pointerType: 'mouse' })
+    act(() => vi.advanceTimersByTime(CYCLE_MS))
+    expect(message()).toBe('Atendimento de segunda a sábado')
+  })
+
+  test('toque não pausa: no celular o "mouseenter" de compatibilidade não tem saída', () => {
+    render(<AnnouncementBar items={ITEMS} isProduction={false} />)
+    fireEvent.pointerEnter(region()!, { pointerType: 'touch' })
+    fireEvent.mouseEnter(region()!)
     act(() => vi.advanceTimersByTime(CYCLE_MS))
     expect(message()).toBe('Atendimento de segunda a sábado')
   })
@@ -154,10 +162,13 @@ describe('barra de avisos', () => {
     const bar = region()!
     expect(bar.className).toContain('h-altura-avisos')
     expect(bar.className).toContain('transition-[height]')
+    // Aberta, sem recorte: a área de toque de 44 px dos botões passa da barra.
+    expect(bar.className).not.toContain('overflow-hidden')
     fireEvent.click(screen.getByRole('button', { name: 'Fechar aviso' }))
-    // Recolhendo: ainda no DOM, altura 0, nada dentro recebe foco.
+    // Recolhendo: ainda no DOM, altura 0 recortada, nada dentro recebe foco.
     expect(bar.isConnected).toBe(true)
     expect(bar.className).toContain('h-0')
+    expect(bar.className).toContain('overflow-hidden')
     expect(bar.className).not.toContain('h-altura-avisos')
     expect(bar.hasAttribute('inert')).toBe(true)
     // A transição de um filho (ícone do botão) não conta.
@@ -165,6 +176,23 @@ describe('barra de avisos', () => {
     expect(region()).not.toBeNull()
     fireEvent.transitionEnd(bar)
     expect(region()).toBeNull()
+  })
+
+  test('fechar pelo teclado leva o foco ao próximo elemento focável depois da barra', () => {
+    render(
+      <>
+        <a href="#antes">Antes</a>
+        <AnnouncementBar items={ITEMS} isProduction={false} />
+        <span>texto solto</span>
+        <a href="#depois">Depois da barra</a>
+      </>,
+    )
+    const close = screen.getByRole('button', { name: 'Fechar aviso' })
+    close.focus()
+    expect(document.activeElement).toBe(close)
+    fireEvent.click(close)
+    expect(document.activeElement).not.toBe(document.body)
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Depois da barra' }))
   })
 
   test('com movimento reduzido nasce pausada e, se pedir, troca sem fade', () => {
