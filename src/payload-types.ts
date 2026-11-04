@@ -624,7 +624,7 @@ export interface Category {
   /**
    * Sem ícone, aparece o heptagrama da marca.
    */
-  icon?: ('goblet' | 'medal' | 'droplet' | 'gem' | 'leaf' | 'key' | 'flame' | 'beads') | null;
+  icon?: ('goblet' | 'pendant' | 'droplet' | 'gem' | 'leaf' | 'key' | 'candle' | 'beads') | null;
   updatedAt: string;
   createdAt: string;
 }

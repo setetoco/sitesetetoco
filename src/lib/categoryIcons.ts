@@ -7,12 +7,12 @@ import type { IconName } from '@/components/ui/icon'
  */
 export const CATEGORY_ICONS = {
   Firmas: 'goblet',
-  Pingentes: 'medal',
+  Pingentes: 'pendant',
   Aromaterapia: 'droplet',
   Pedrarias: 'gem',
   Naturais: 'leaf',
   Chaveiros: 'key',
-  Velas: 'flame',
+  Velas: 'candle',
   Guias: 'beads',
 } as const satisfies Record<string, IconName>
 

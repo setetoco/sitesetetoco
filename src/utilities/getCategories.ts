@@ -8,8 +8,8 @@ import { DEFAULT_CATEGORY_ICON } from '@/lib/categoryIcons'
 export type NavCategory = { id: number; title: string; slug: string; icon: IconName; href: string }
 
 /**
- * Categorias na ordem do cadastro (`createdAt`): a mesma no menu, na fileira da
- * home e no rodapé. Cacheada com a tag `categories`, que os hooks da coleção
+ * Categorias na ordem do cadastro (`createdAt`, desempate por `id`): a mesma no
+ * menu, na fileira da home e no rodapé. Cacheada com a tag `categories`, que os hooks da coleção
  * revalidam. O link usa o id porque a `/shop` filtra por id.
  */
 export const getCategories = unstable_cache(
@@ -17,7 +17,7 @@ export const getCategories = unstable_cache(
     const payload = await getPayload({ config: configPromise })
     const { docs } = await payload.find({
       collection: 'categories',
-      sort: 'createdAt',
+      sort: ['createdAt', 'id'],
       pagination: false,
       depth: 0,
       select: { title: true, slug: true, icon: true },

@@ -10,12 +10,12 @@ import type { Category } from '@/payload-types'
 /** Nome do desenho, para o dono escolher no painel. */
 const ICON_LABELS: Record<(typeof CATEGORY_ICONS)[keyof typeof CATEGORY_ICONS], string> = {
   goblet: 'Taça',
-  medal: 'Medalha',
+  pendant: 'Pingente',
   droplet: 'Gota',
   gem: 'Pedra',
   leaf: 'Folha',
   key: 'Chave',
-  flame: 'Chama',
+  candle: 'Vela',
   beads: 'Contas',
 }
 

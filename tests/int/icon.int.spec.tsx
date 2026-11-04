@@ -1,11 +1,91 @@
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, test } from 'vitest'
 
-import { Icon, ICON_NAMES, ICON_SIZES, ICON_STROKE_PX } from '@/components/ui/icon'
+import { Icon, ICON_NAMES, ICON_SIZES, ICON_STROKE_PX, type IconName } from '@/components/ui/icon'
 
 afterEach(cleanup)
 
 const svgOf = (container: HTMLElement) => container.querySelector('svg')!
+
+/**
+ * Caixa (min, max) dos pontos de um `d` de SVG: destinos e pontos de controle
+ * de M/L/H/V/C/S/Q/T/A, absolutos ou relativos (no arco, só o destino conta).
+ */
+function pathBounds(d: string) {
+  let x = 0
+  let y = 0
+  const seen: number[] = []
+  for (const [, cmd, body] of d.matchAll(/([MLHVCSQTAZ])([^MLHVCSQTAZ]*)/gi)) {
+    const nums = (body.match(/-?\d*\.?\d+/g) ?? []).map(Number)
+    const rel = cmd === cmd.toLowerCase()
+    const upper = cmd.toUpperCase()
+    const arity = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7, Z: 0 }[upper]!
+    for (let i = 0; arity > 0 && i + arity <= nums.length; i += arity) {
+      const args = nums.slice(i, i + arity)
+      let points: number[]
+      if (upper === 'H') points = [(rel ? x : 0) + args[0], y]
+      else if (upper === 'V') points = [x, (rel ? y : 0) + args[0]]
+      else {
+        const coords = upper === 'A' ? args.slice(5) : args
+        points = coords.map((n, j) => (rel ? (j % 2 === 0 ? x : y) : 0) + n)
+      }
+      seen.push(...points)
+      x = points[points.length - 2]
+      y = points[points.length - 1]
+    }
+  }
+  return { min: Math.min(...seen), max: Math.max(...seen) }
+}
+
+/** Ícones próprios: `d` de cada `path` e cada `circle` como no protótipo (ou com o ajuste anotado). */
+const OWN_ICONS: Record<
+  string,
+  { paths: string[]; circles?: { cx: number; cy: number; r: number }[] }
+> = {
+  // "Firmas: taça/vaso"
+  goblet: {
+    paths: [
+      'M6 3h12v3a6 6 0 0 1-12 0V3Z',
+      'M12 12v6',
+      'M8 21h8',
+      'M12 18a3 3 0 0 0-3 3h6a3 3 0 0 0-3-3Z',
+    ],
+  },
+  // "Pingentes: medalha/pendente"
+  pendant: {
+    paths: [
+      'm9 3 3 4 3-4',
+      'M12 10.5l.9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2L9.1 12.6l2-.3z',
+    ],
+    circles: [{ cx: 12, cy: 13, r: 6 }],
+  },
+  // "Pedrarias: gema" (o Lucide 0.563 redesenhou a gema; o protótipo usa a antiga)
+  gem: { paths: ['M6 3h12l4 6-10 13L2 9Z', 'M11 3 8 9l4 13 4-13-3-6', 'M2 9h20'] },
+  // "Chaveiros: chave" (idem: cabeça da chave antiga)
+  key: {
+    paths: ['m21 2-9.6 9.6', 'm15.5 7.5 3 3L22 7l-3-3'],
+    circles: [{ cx: 7.5, cy: 15.5, r: 5.5 }],
+  },
+  // "Velas: chama" (chama + corpo da vela)
+  candle: {
+    paths: [
+      'M12 2c1.5 2 3 3.5 3 5.5a3 3 0 0 1-6 0C9 5.5 10.5 4 12 2Z',
+      'M8 12h8v9a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-9Z',
+    ],
+  },
+  // "Guias: colar de contas", subido 0,2: a última conta (cy 20,6 + r 1,6 = 22,2) passava do respiro
+  beads: {
+    paths: ['M4 4.8c2 3 4.5 4.5 8 4.5S18 7.8 20 4.8'],
+    circles: [
+      { cx: 12, cy: 13.8, r: 1.6 },
+      { cx: 7.6, cy: 12, r: 1.6 },
+      { cx: 16.4, cy: 12, r: 1.6 },
+      { cx: 9.6, cy: 17.2, r: 1.6 },
+      { cx: 14.4, cy: 17.2, r: 1.6 },
+      { cx: 12, cy: 20.4, r: 1.6 },
+    ],
+  },
+}
 
 describe('Icon: componente único de ícone', () => {
   test('três tamanhos: 16, 20 e 24 px (atributo e classe batem)', () => {
@@ -61,46 +141,33 @@ describe('Icon: componente único de ícone', () => {
     }
   })
 
-  test('taça (Firmas) própria: desenho do protótipo, no estilo do Lucide', () => {
-    const { container } = render(<Icon name="goblet" size="lg" />)
-    const svg = svgOf(container)
-    expect(svg.getAttribute('viewBox')).toBe('0 0 24 24')
-    expect(svg.getAttribute('stroke-linecap')).toBe('round')
-    expect(svg.getAttribute('stroke-linejoin')).toBe('round')
-    expect(svg.getAttribute('fill')).toBe('none')
-    // docs/prototypes/home.html, "Firmas: taça/vaso"; ocupa x 6–18, y 3–21 (dentro do respiro de 2 px)
-    expect([...svg.querySelectorAll('path')].map((p) => p.getAttribute('d'))).toEqual([
-      'M6 3h12v3a6 6 0 0 1-12 0V3Z',
-      'M12 12v6',
-      'M8 21h8',
-      'M12 18a3 3 0 0 0-3 3h6a3 3 0 0 0-3-3Z',
-    ])
-  })
-
-  test('contas (Guias) próprias: desenho do protótipo, dentro do respiro de 2 px', () => {
-    const { container } = render(<Icon name="beads" size="lg" />)
-    const svg = svgOf(container)
-    expect(svg.getAttribute('viewBox')).toBe('0 0 24 24')
-    expect(svg.getAttribute('stroke-linecap')).toBe('round')
-    expect(svg.getAttribute('stroke-linejoin')).toBe('round')
-    expect(svg.getAttribute('fill')).toBe('none')
-    // docs/prototypes/home.html, "Guias: colar de contas", subido 0,2: a última conta
-    // (cy 20,6 + r 1,6 = 22,2) passava do respiro
-    expect(svg.querySelector('path')!.getAttribute('d')).toBe(
-      'M4 4.8c2 3 4.5 4.5 8 4.5S18 7.8 20 4.8',
-    )
-    const beads = [...svg.querySelectorAll('circle')].map((c) => ({
-      cx: Number(c.getAttribute('cx')),
-      cy: Number(c.getAttribute('cy')),
-      r: Number(c.getAttribute('r')),
-    }))
-    expect(beads).toHaveLength(6)
-    for (const { cx, cy, r } of beads) {
-      expect(r).toBe(1.6)
-      expect(cx - r).toBeGreaterThanOrEqual(2)
-      expect(cx + r).toBeLessThanOrEqual(22)
-      expect(cy - r).toBeGreaterThanOrEqual(2)
-      expect(cy + r).toBeLessThanOrEqual(22)
+  describe('ícones próprios: desenho do protótipo, no estilo do Lucide, dentro do respiro de 2 px', () => {
+    for (const [name, { paths, circles = [] }] of Object.entries(OWN_ICONS)) {
+      test(name, () => {
+        const { container } = render(<Icon name={name as IconName} size="lg" />)
+        const svg = svgOf(container)
+        expect(svg.getAttribute('viewBox')).toBe('0 0 24 24')
+        expect(svg.getAttribute('stroke-linecap')).toBe('round')
+        expect(svg.getAttribute('stroke-linejoin')).toBe('round')
+        expect(svg.getAttribute('fill')).toBe('none')
+        expect([...svg.querySelectorAll('path')].map((p) => p.getAttribute('d'))).toEqual(paths)
+        expect(
+          [...svg.querySelectorAll('circle')].map((c) => ({
+            cx: Number(c.getAttribute('cx')),
+            cy: Number(c.getAttribute('cy')),
+            r: Number(c.getAttribute('r')),
+          })),
+        ).toEqual(circles)
+        for (const d of paths) {
+          const { min, max } = pathBounds(d)
+          expect(min, d).toBeGreaterThanOrEqual(2)
+          expect(max, d).toBeLessThanOrEqual(22)
+        }
+        for (const { cx, cy, r } of circles) {
+          expect(Math.min(cx - r, cy - r)).toBeGreaterThanOrEqual(2)
+          expect(Math.max(cx + r, cy + r)).toBeLessThanOrEqual(22)
+        }
+      })
     }
   })
 

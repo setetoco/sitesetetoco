@@ -37,12 +37,12 @@ describe('ícone de cada categoria', () => {
   test('as 8 categorias iniciais têm o ícone do protótipo', () => {
     expect(CATEGORY_ICONS).toEqual({
       Firmas: 'goblet',
-      Pingentes: 'medal',
+      Pingentes: 'pendant',
       Aromaterapia: 'droplet',
       Pedrarias: 'gem',
       Naturais: 'leaf',
       Chaveiros: 'key',
-      Velas: 'flame',
+      Velas: 'candle',
       Guias: 'beads',
     })
     expect(Object.keys(CATEGORY_ICONS)).toEqual([...CATEGORIES])

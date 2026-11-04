@@ -5,12 +5,8 @@ import {
   CircleAlert,
   createLucideIcon,
   Droplet,
-  Flame,
-  Gem,
-  Key,
   Leaf,
   LoaderCircle,
-  Medal,
   Minus,
   Package,
   PackageOpen,
@@ -60,6 +56,39 @@ const Goblet = createLucideIcon('goblet', [
   ['path', { d: 'M12 18a3 3 0 0 0-3 3h6a3 3 0 0 0-3-3Z', key: 'foot' }],
 ])
 
+/** Pingente (Pingentes), de docs/prototypes/home.html: alça, medalha e estrela; x 6–18, y 3–19. */
+const Pendant = createLucideIcon('pendant', [
+  ['path', { d: 'm9 3 3 4 3-4', key: 'loop' }],
+  ['circle', { cx: '12', cy: '13', r: '6', key: 'medal' }],
+  [
+    'path',
+    { d: 'M12 10.5l.9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2L9.1 12.6l2-.3z', key: 'star' },
+  ],
+])
+
+/**
+ * Gema (Pedrarias), de docs/prototypes/home.html: o Lucide 0.563 redesenhou a
+ * gema e a chave; o protótipo usa os desenhos antigos, então ficam próprios.
+ */
+const Gem = createLucideIcon('gem', [
+  ['path', { d: 'M6 3h12l4 6-10 13L2 9Z', key: 'stone' }],
+  ['path', { d: 'M11 3 8 9l4 13 4-13-3-6', key: 'facets' }],
+  ['path', { d: 'M2 9h20', key: 'girdle' }],
+])
+
+/** Chave (Chaveiros), de docs/prototypes/home.html: argola x 2–13, y 10–21; dentes até (22, 7). */
+const Key = createLucideIcon('key', [
+  ['circle', { cx: '7.5', cy: '15.5', r: '5.5', key: 'bow' }],
+  ['path', { d: 'm21 2-9.6 9.6', key: 'shaft' }],
+  ['path', { d: 'm15.5 7.5 3 3L22 7l-3-3', key: 'bit' }],
+])
+
+/** Vela (Velas), de docs/prototypes/home.html: chama de y 2 e corpo até y 22 (no limite do respiro). */
+const Candle = createLucideIcon('candle', [
+  ['path', { d: 'M12 2c1.5 2 3 3.5 3 5.5a3 3 0 0 1-6 0C9 5.5 10.5 4 12 2Z', key: 'flame' }],
+  ['path', { d: 'M8 12h8v9a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-9Z', key: 'body' }],
+])
+
 /**
  * Colar de contas (Guias), de docs/prototypes/home.html, subido 0,2 para a
  * última conta (cy 20,6 + r 1,6 = 22,2) caber no respiro de 2 px.
@@ -77,23 +106,23 @@ const Beads = createLucideIcon('beads', [
 const ICONS = {
   alert: CircleAlert,
   beads: Beads,
+  candle: Candle,
   check: Check,
   chevronDown: ChevronDown,
   chevronUp: ChevronUp,
   close: X,
   droplet: Droplet,
-  flame: Flame,
   gem: Gem,
   goblet: Goblet,
   heptagram: Heptagram,
   key: Key,
   leaf: Leaf,
   loading: LoaderCircle,
-  medal: Medal,
   minus: Minus,
   package: Package,
   packageOpen: PackageOpen,
   pause: Pause,
+  pendant: Pendant,
   play: Play,
   plus: Plus,
   warning: TriangleAlert,
