@@ -1,0 +1,64 @@
+import { cleanup, render, screen } from '@testing-library/react'
+import type { Config } from 'payload'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+
+import { AdminDateCell, AdminTimestamps } from '@/components/admin/AdminDates'
+import { adminDatesPlugin } from '@/plugins/adminDates'
+
+const { documentInfo } = vi.hoisted(() => ({
+  documentInfo: {
+    data: { createdAt: '2026-11-03T02:00:00.000Z', updatedAt: '2026-11-03T03:30:00.000Z' },
+    docConfig: { timestamps: true },
+    isTrashed: false,
+  },
+}))
+
+vi.mock('@payloadcms/ui', () => ({ useDocumentInfo: () => documentInfo }))
+afterEach(cleanup)
+
+describe('datas do painel no fuso da loja', () => {
+  test('metadados mostram São Paulo e preservam o instante UTC', () => {
+    render(<AdminTimestamps />)
+    expect(screen.getByText('02/11/2026 23:00').getAttribute('dateTime')).toBe(
+      documentInfo.data.createdAt,
+    )
+    expect(screen.getByText('03/11/2026 00:30').getAttribute('dateTime')).toBe(
+      documentInfo.data.updatedAt,
+    )
+    expect(screen.getByText(/São Paulo/)).toBeTruthy()
+  })
+
+  test('célula usa o mesmo fuso dos metadados', () => {
+    render(<AdminDateCell cellData={documentInfo.data.createdAt} />)
+    expect(screen.getByText('02/11/2026 23:00')).toBeTruthy()
+  })
+
+  test('célula vazia não inventa uma data', () => {
+    const { container } = render(<AdminDateCell cellData={null} />)
+    expect(container.textContent).toBe('')
+  })
+
+  test('a personalização alcança coleções de plugins, sem alterar valores ou criar colunas de fuso', () => {
+    const collection = { slug: 'orders', fields: [] }
+    const config = adminDatesPlugin({
+      collections: [collection],
+      db: {} as Config['db'], // O plugin só transforma a configuração; não inicializa o adaptador.
+      secret: 'unused-in-this-test',
+    })
+    const orders = config.collections![0]
+    expect(orders.admin?.components?.edit?.beforeDocumentControls).toContain(
+      '@/components/admin/AdminDates#AdminTimestamps',
+    )
+    for (const name of ['createdAt', 'updatedAt']) {
+      expect(orders.fields.find((f) => 'name' in f && f.name === name)).toMatchObject({
+        type: 'date',
+        admin: {
+          hidden: true,
+          components: { Cell: '@/components/admin/AdminDates#AdminDateCell' },
+        },
+      })
+    }
+    expect(collection.fields).toEqual([])
+    expect(orders.fields.some((f) => 'name' in f && f.name?.endsWith('_tz'))).toBe(false)
+  })
+})

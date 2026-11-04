@@ -454,6 +454,7 @@ export interface Page {
   id: number;
   title: string;
   publishedOn?: string | null;
+  publishedOn_tz?: 'America/Sao_Paulo' | null;
   hero: {
     type: 'none' | 'highImpact' | 'mediumImpact' | 'lowImpact';
     richText?: {
@@ -1246,6 +1247,7 @@ export interface UsersSelect<T extends boolean = true> {
 export interface PagesSelect<T extends boolean = true> {
   title?: T;
   publishedOn?: T;
+  publishedOn_tz?: T;
   hero?:
     | T
     | {

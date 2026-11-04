@@ -20,6 +20,7 @@ import { withPriceValidation } from '@/fields/price'
 import { withVariantOptionsValidation } from '@/fields/variantOptions'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import { cloudinaryEnv } from '@/lib/cloudinaryEnv'
+import { adminDatesPlugin } from './adminDates'
 
 const generateTitle: GenerateTitle<Product | Page> = ({ doc }) => {
   return doc?.title ? `${doc.title} | Payload Ecommerce Template` : 'Payload Ecommerce Template'
@@ -194,4 +195,5 @@ export const plugins: Plugin[] = [
       },
     },
   }),
+  adminDatesPlugin,
 ]

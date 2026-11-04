@@ -8,3 +8,16 @@
   clip: rect(0, 0, 0, 0);
   border: 0;
 }
+
+// Substitui somente as datas nativas; status, autosave e ações continuam visíveis.
+.doc-controls:has(.store-admin-timestamps) .doc-controls__meta > .doc-controls__value-wrap {
+  display: none;
+}
+
+.store-admin-timestamps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  font-size: 0.75rem;
+}

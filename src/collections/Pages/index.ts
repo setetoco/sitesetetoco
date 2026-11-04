@@ -13,6 +13,7 @@ import { MediaBlock } from '@/blocks/MediaBlock/config'
 import { hero } from '@/fields/hero'
 import { slugPt } from '@/fields/slug'
 import { adminOrPublishedStatus } from '@/access/adminOrPublishedStatus'
+import { TIME_ZONE } from '@/lib/locale'
 import {
   MetaDescriptionField,
   MetaImageField,
@@ -61,6 +62,16 @@ export const Pages: CollectionConfig = {
       name: 'publishedOn',
       type: 'date',
       label: 'Publicado em',
+      timezone: {
+        defaultTimezone: TIME_ZONE,
+        supportedTimezones: [{ label: 'São Paulo', value: TIME_ZONE }],
+        // Fuso fixo da loja, virtual: nenhum campo/coluna novo no banco.
+        override: ({ baseField }) => ({
+          ...baseField,
+          virtual: true,
+          hooks: { afterRead: [() => TIME_ZONE] },
+        }),
+      },
       admin: {
         date: {
           pickerAppearance: 'dayAndTime',

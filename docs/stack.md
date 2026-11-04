@@ -25,6 +25,7 @@ Decisões de tecnologia. Não trocar nem adicionar ferramentas sem perguntar ant
 | 31 Testes | Vitest + Testing Library + Playwright + @axe-core/playwright (acessibilidade nos e2e) + GitHub Actions | instalados; GitHub Actions na etapa 20 |
 | 31 Código morto | knip (`pnpm exec knip`; `knip.json` ignora `prettier`, usado só pelo editor via `.prettierrc.json`, e `tests/e2e/screenshot.css`, que o e2e visual carrega por `path.join`, invisível ao knip) | instalado |
 | 19 Contraste e marca | scripts próprios: `pnpm contrast` (`scripts/contrast/`), `pnpm brand` (`scripts/brand/`) | instalado |
+| 16 Datas do painel | plugin próprio `src/plugins/adminDates.ts` + `src/components/admin/AdminDates.tsx`: datas das listas e metadados de todas as coleções no horário de São Paulo (`TIME_ZONE` de `src/lib/locale.ts`); "Publicado em" com fuso fixo pelo `timezone` do campo | instalado (etapa 1, ajuste de 04/11/2026) |
 | 32 Erros | Sentry | etapa 19 |
 | 37 Analytics | PostHog | etapa 19 |
 

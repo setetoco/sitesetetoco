@@ -1,3 +1,5 @@
+import { AdminDateCell as AdminDateCell_9ea432ccd3185e8ada5daa92b0c06dbf } from '@/components/admin/AdminDates'
+import { AdminTimestamps as AdminTimestamps_9ea432ccd3185e8ada5daa92b0c06dbf } from '@/components/admin/AdminDates'
 import { RscEntryLexicalCell as RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
 import { RscEntryLexicalField as RscEntryLexicalField_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
 import { LexicalDiffComponent as LexicalDiffComponent_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
@@ -30,6 +32,8 @@ import { CloudinaryClientUploadHandler as CloudinaryClientUploadHandler_d082512b
 
 /** @type import('payload').ImportMap */
 export const importMap = {
+  "@/components/admin/AdminDates#AdminDateCell": AdminDateCell_9ea432ccd3185e8ada5daa92b0c06dbf,
+  "@/components/admin/AdminDates#AdminTimestamps": AdminTimestamps_9ea432ccd3185e8ada5daa92b0c06dbf,
   "@payloadcms/richtext-lexical/rsc#RscEntryLexicalCell": RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e,
   "@payloadcms/richtext-lexical/rsc#RscEntryLexicalField": RscEntryLexicalField_44fe37237e0ebf4470c9990d8cb7b07e,
   "@payloadcms/richtext-lexical/rsc#LexicalDiffComponent": LexicalDiffComponent_44fe37237e0ebf4470c9990d8cb7b07e,
