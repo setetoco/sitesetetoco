@@ -13,9 +13,10 @@ import { imageHatData } from './image-hat'
 import { imageTshirtBlackData } from './image-tshirt-black'
 import { imageTshirtWhiteData } from './image-tshirt-white'
 import { imageHero1Data } from './image-hero-1'
-import { Address, Transaction, VariantOption } from '@/payload-types'
+import { Address, Category, Transaction, VariantOption } from '@/payload-types'
 import { slugifyPt } from '@/fields/slug'
 import { CATEGORIES } from '@/lib/categories'
+import { CATEGORY_ICONS } from '@/lib/categoryIcons'
 
 const collections: CollectionSlug[] = [
   'categories',
@@ -203,12 +204,18 @@ export const seed = async ({
 
   payload.logger.info(`— Seeding categories, orixás, purposes and materials...`)
 
-  const [categoryDocs, orixaDocs, purposeDocs, materialDocs] = await Promise.all([
-    Promise.all(
-      categories.map((title) =>
-        payload.create({ collection: 'categories', data: { title, slug: slugifyPt(title) } }),
-      ),
-    ),
+  // Uma a uma, na ordem de CATEGORIES: o `createdAt` é a ordem do menu, da home e do rodapé.
+  const categoryDocs: Category[] = []
+  for (const title of categories) {
+    categoryDocs.push(
+      await payload.create({
+        collection: 'categories',
+        data: { title, slug: slugifyPt(title), icon: CATEGORY_ICONS[title] },
+      }),
+    )
+  }
+
+  const [orixaDocs, purposeDocs, materialDocs] = await Promise.all([
     Promise.all(orixas.map((data) => payload.create({ collection: 'orixas', data }))),
     Promise.all(purposes.map((title) => payload.create({ collection: 'purposes', data: { title } }))),
     Promise.all(materials.map((title) => payload.create({ collection: 'materials', data: { title } }))),

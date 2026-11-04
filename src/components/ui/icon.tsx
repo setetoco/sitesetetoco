@@ -4,7 +4,13 @@ import {
   ChevronUp,
   CircleAlert,
   createLucideIcon,
+  Droplet,
+  Flame,
+  Gem,
+  Key,
+  Leaf,
   LoaderCircle,
+  Medal,
   Minus,
   Package,
   PackageOpen,
@@ -46,14 +52,44 @@ function heptagramNode(): IconNode {
 
 const Heptagram = createLucideIcon('heptagram', heptagramNode())
 
+/** Taça (Firmas), de docs/prototypes/home.html: x 6–18, y 3–21. */
+const Goblet = createLucideIcon('goblet', [
+  ['path', { d: 'M6 3h12v3a6 6 0 0 1-12 0V3Z', key: 'cup' }],
+  ['path', { d: 'M12 12v6', key: 'stem' }],
+  ['path', { d: 'M8 21h8', key: 'base' }],
+  ['path', { d: 'M12 18a3 3 0 0 0-3 3h6a3 3 0 0 0-3-3Z', key: 'foot' }],
+])
+
+/**
+ * Colar de contas (Guias), de docs/prototypes/home.html, subido 0,2 para a
+ * última conta (cy 20,6 + r 1,6 = 22,2) caber no respiro de 2 px.
+ */
+const Beads = createLucideIcon('beads', [
+  ['path', { d: 'M4 4.8c2 3 4.5 4.5 8 4.5S18 7.8 20 4.8', key: 'strand' }],
+  ['circle', { cx: '12', cy: '13.8', r: '1.6', key: 'bead-1' }],
+  ['circle', { cx: '7.6', cy: '12', r: '1.6', key: 'bead-2' }],
+  ['circle', { cx: '16.4', cy: '12', r: '1.6', key: 'bead-3' }],
+  ['circle', { cx: '9.6', cy: '17.2', r: '1.6', key: 'bead-4' }],
+  ['circle', { cx: '14.4', cy: '17.2', r: '1.6', key: 'bead-5' }],
+  ['circle', { cx: '12', cy: '20.4', r: '1.6', key: 'bead-6' }],
+])
+
 const ICONS = {
   alert: CircleAlert,
+  beads: Beads,
   check: Check,
   chevronDown: ChevronDown,
   chevronUp: ChevronUp,
   close: X,
+  droplet: Droplet,
+  flame: Flame,
+  gem: Gem,
+  goblet: Goblet,
   heptagram: Heptagram,
+  key: Key,
+  leaf: Leaf,
   loading: LoaderCircle,
+  medal: Medal,
   minus: Minus,
   package: Package,
   packageOpen: PackageOpen,

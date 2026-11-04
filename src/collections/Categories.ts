@@ -1,7 +1,37 @@
 import { slugPt } from '@/fields/slug'
-import type { CollectionConfig } from 'payload'
+import type { CollectionAfterChangeHook, CollectionAfterDeleteHook, CollectionConfig } from 'payload'
+
+import { revalidateTag } from 'next/cache'
 
 import { adminOnly } from '@/access/adminOnly'
+import { CATEGORY_ICONS } from '@/lib/categoryIcons'
+import type { Category } from '@/payload-types'
+
+/** Nome do desenho, para o dono escolher no painel. */
+const ICON_LABELS: Record<(typeof CATEGORY_ICONS)[keyof typeof CATEGORY_ICONS], string> = {
+  goblet: 'Taça',
+  medal: 'Medalha',
+  droplet: 'Gota',
+  gem: 'Pedra',
+  leaf: 'Folha',
+  key: 'Chave',
+  flame: 'Chama',
+  beads: 'Contas',
+}
+
+/** Menu, fileira da home e rodapé leem as categorias de `getCategories` (tag `categories`). */
+const revalidateCategories: CollectionAfterChangeHook<Category> = ({ doc, req: { context } }) => {
+  if (!context.disableRevalidate) revalidateTag('categories', 'max')
+  return doc
+}
+
+const revalidateDeletedCategory: CollectionAfterDeleteHook<Category> = ({
+  doc,
+  req: { context },
+}) => {
+  if (!context.disableRevalidate) revalidateTag('categories', 'max')
+  return doc
+}
 
 export const Categories: CollectionConfig = {
   slug: 'categories',
@@ -16,6 +46,10 @@ export const Categories: CollectionConfig = {
     group: 'Catálogo',
   },
   labels: { singular: 'Categoria', plural: 'Categorias' },
+  hooks: {
+    afterChange: [revalidateCategories],
+    afterDelete: [revalidateDeletedCategory],
+  },
   fields: [
     {
       name: 'title',
@@ -26,5 +60,15 @@ export const Categories: CollectionConfig = {
     slugPt({
       position: undefined,
     }),
+    {
+      name: 'icon',
+      type: 'select',
+      label: 'Ícone',
+      admin: { description: 'Sem ícone, aparece o heptagrama da marca.' },
+      options: Object.entries(CATEGORY_ICONS).map(([category, value]) => ({
+        label: `${ICON_LABELS[value]} (${category})`,
+        value,
+      })),
+    },
   ],
 }

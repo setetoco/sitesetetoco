@@ -621,6 +621,10 @@ export interface Category {
    */
   generateSlug?: boolean | null;
   slug: string;
+  /**
+   * Sem ícone, aparece o heptagrama da marca.
+   */
+  icon?: ('goblet' | 'medal' | 'droplet' | 'gem' | 'leaf' | 'key' | 'flame' | 'beads') | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1421,6 +1425,7 @@ export interface CategoriesSelect<T extends boolean = true> {
   title?: T;
   generateSlug?: T;
   slug?: T;
+  icon?: T;
   updatedAt?: T;
   createdAt?: T;
 }

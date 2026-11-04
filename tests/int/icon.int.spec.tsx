@@ -61,6 +61,49 @@ describe('Icon: componente único de ícone', () => {
     }
   })
 
+  test('taça (Firmas) própria: desenho do protótipo, no estilo do Lucide', () => {
+    const { container } = render(<Icon name="goblet" size="lg" />)
+    const svg = svgOf(container)
+    expect(svg.getAttribute('viewBox')).toBe('0 0 24 24')
+    expect(svg.getAttribute('stroke-linecap')).toBe('round')
+    expect(svg.getAttribute('stroke-linejoin')).toBe('round')
+    expect(svg.getAttribute('fill')).toBe('none')
+    // docs/prototypes/home.html, "Firmas: taça/vaso"; ocupa x 6–18, y 3–21 (dentro do respiro de 2 px)
+    expect([...svg.querySelectorAll('path')].map((p) => p.getAttribute('d'))).toEqual([
+      'M6 3h12v3a6 6 0 0 1-12 0V3Z',
+      'M12 12v6',
+      'M8 21h8',
+      'M12 18a3 3 0 0 0-3 3h6a3 3 0 0 0-3-3Z',
+    ])
+  })
+
+  test('contas (Guias) próprias: desenho do protótipo, dentro do respiro de 2 px', () => {
+    const { container } = render(<Icon name="beads" size="lg" />)
+    const svg = svgOf(container)
+    expect(svg.getAttribute('viewBox')).toBe('0 0 24 24')
+    expect(svg.getAttribute('stroke-linecap')).toBe('round')
+    expect(svg.getAttribute('stroke-linejoin')).toBe('round')
+    expect(svg.getAttribute('fill')).toBe('none')
+    // docs/prototypes/home.html, "Guias: colar de contas", subido 0,2: a última conta
+    // (cy 20,6 + r 1,6 = 22,2) passava do respiro
+    expect(svg.querySelector('path')!.getAttribute('d')).toBe(
+      'M4 4.8c2 3 4.5 4.5 8 4.5S18 7.8 20 4.8',
+    )
+    const beads = [...svg.querySelectorAll('circle')].map((c) => ({
+      cx: Number(c.getAttribute('cx')),
+      cy: Number(c.getAttribute('cy')),
+      r: Number(c.getAttribute('r')),
+    }))
+    expect(beads).toHaveLength(6)
+    for (const { cx, cy, r } of beads) {
+      expect(r).toBe(1.6)
+      expect(cx - r).toBeGreaterThanOrEqual(2)
+      expect(cx + r).toBeLessThanOrEqual(22)
+      expect(cy - r).toBeGreaterThanOrEqual(2)
+      expect(cy + r).toBeLessThanOrEqual(22)
+    }
+  })
+
   test('todo ícone do catálogo desenha', () => {
     for (const name of ICON_NAMES) {
       const { container } = render(<Icon name={name} />)
