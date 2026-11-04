@@ -71,7 +71,13 @@ export const TOKEN_SCALES = {
   'font-weight': ['regular', 'medio', 'semiforte', 'forte'],
   text: ['mini'],
   leading: ['texto', 'titulo', 'compacta'],
-  spacing: ['altura-cabecalho', 'altura-cabecalho-movel', 'coluna-resumo', 'secao'],
+  spacing: [
+    'altura-avisos',
+    'altura-cabecalho',
+    'altura-cabecalho-movel',
+    'coluna-resumo',
+    'secao',
+  ],
   radius: ['miudo', 'controle', 'cartao', 'pill'],
   shadow: [
     'elevado',

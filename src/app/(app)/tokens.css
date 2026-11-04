@@ -95,6 +95,9 @@
      salto de layout) e alimenta o scroll-padding abaixo (WCAG 2.4.11). */
   --spacing-altura-cabecalho: 4.75rem; /* 76px (desktop) */
   --spacing-altura-cabecalho-movel: 3.75rem; /* 60px */
+  /* Barra de avisos (--h-announce de home.html): altura fixa, o giro e as
+     frases de 1 ou 2 linhas nunca mudam o tamanho dela (sem salto de layout). */
+  --spacing-altura-avisos: 2.375rem; /* 38px */
   /* coluna do resumo do pedido (carrinho e checkout; checkout-*.html: 1fr 340px) */
   --spacing-coluna-resumo: 21.25rem; /* 340px */
   /* espaço vertical entre seções de uma página (`gap-secao`, `mt-secao`):
