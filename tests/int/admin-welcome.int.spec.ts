@@ -1,7 +1,10 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 
+import { render, screen } from '@testing-library/react'
+import React from 'react'
 import { describe, expect, test } from 'vitest'
 
+import { BeforeLogin } from '@/components/BeforeLogin'
 import { findEnglishUiText } from '../../scripts/launch/english.ts'
 
 /**
@@ -22,5 +25,13 @@ describe('componentes do painel em pt-BR (etapa 1)', () => {
   test.each(FILES)('%s não tem texto de tela em inglês', (file) => {
     const found = findEnglishUiText(readFileSync(file, 'utf8'), file)
     expect(found.map((f) => `${f.line}: ${f.text}`)).toEqual([])
+  })
+})
+
+describe('boas-vindas do login', () => {
+  test('o link para o login da loja é relativo (/login): não depende de variável de ambiente nem de domínio', () => {
+    render(React.createElement(BeforeLogin))
+    const link = screen.getByRole('link', { name: 'página de login da loja' })
+    expect(link.getAttribute('href')).toBe('/login')
   })
 })

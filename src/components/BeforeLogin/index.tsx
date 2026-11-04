@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import React from 'react'
 
 export const BeforeLogin: React.FC = () => {
@@ -6,7 +7,7 @@ export const BeforeLogin: React.FC = () => {
       <p>
         <b>Painel da loja.</b>
         {' Entrada só para quem administra a loja. Cliente entra pela '}
-        <a href={`${process.env.PAYLOAD_PUBLIC_SERVER_URL}/login`}>página de login da loja</a>
+        <Link href="/login">página de login da loja</Link>
         {' para ver conta, pedidos e endereços.'}
       </p>
     </div>
