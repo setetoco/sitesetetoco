@@ -303,6 +303,19 @@ html {
   animation: brilho-esqueleto var(--duracao-esqueleto) var(--ease-padrao) infinite;
 }
 
+/* Contador do carrinho: pulsa uma vez quando a quantidade sobe (`.cart-badge.pulse`
+   de home.html: scale 1.4, ida e volta ≈ 480 ms = 2 × duracao-media). Com
+   movimento reduzido, duracao-media é 0 e a regra global corta a animação. */
+@keyframes pulso-contador {
+  50% {
+    transform: scale(1.4);
+  }
+}
+
+@utility pulso-contador {
+  animation: pulso-contador calc(var(--duracao-media) * 2) var(--ease-padrao);
+}
+
 /* Preço e tabela sempre em números tabulares. */
 @utility tnum {
   font-variant-numeric: tabular-nums;

@@ -121,17 +121,36 @@ export function logoGeometry() {
   )
 
   const width = Math.max(restX + rest.width, textX + tagline.width)
+  const markD = heptagramPath(16, 16, 13)
+  const markTransform = (boxHeight: number) =>
+    `translate(0 ${round((boxHeight - MARK.size) / 2)}) scale(${MARK.size / 32})`
+
+  // Sem slogan (celular: `.logo .word small { display: none }` em home.html):
+  // só símbolo + nome, com o nome centrado na altura do símbolo.
+  const compactHeight = Math.max(MARK.size, lineAbove + lineBelow)
+  const compactBaseline = (compactHeight - (lineAbove + lineBelow)) / 2 + lineAbove
+  const compactAccent = accentText
+    ? outline(loraItalic, accentText, textX, compactBaseline, accentSize, trackingPx)
+    : { d: '', width: 0 }
+  const compactRest = outline(lora, restText, restX, compactBaseline, WORD.size, trackingPx)
+  const compactWidth = restX + compactRest.width
+
   return {
     viewBox: `0 0 ${round(width)} ${round(height)}`,
     width: Number(round(width)),
     height: Number(round(height)),
-    mark: {
-      d: heptagramPath(16, 16, 13),
-      transform: `translate(0 ${round((height - MARK.size) / 2)}) scale(${MARK.size / 32})`,
-    },
+    mark: { d: markD, transform: markTransform(height) },
     accent: accent.d,
     name: rest.d,
     tagline: tagline.d,
+    compact: {
+      viewBox: `0 0 ${round(compactWidth)} ${round(compactHeight)}`,
+      width: Number(round(compactWidth)),
+      height: Number(round(compactHeight)),
+      mark: { d: markD, transform: markTransform(compactHeight) },
+      accent: compactAccent.d,
+      name: compactRest.d,
+    },
   }
 }
 

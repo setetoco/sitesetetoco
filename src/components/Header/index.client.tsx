@@ -5,9 +5,10 @@ import * as React from 'react'
 
 import { Logo } from '@/components/brand/Logo'
 import { MiniCart } from '@/components/Cart'
+import { ExampleSeal } from '@/components/store/ExampleSeal'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
-import { buildWhatsappUrl, whatsappUrl } from '@/lib/brand'
+import { brand, buildWhatsappUrl, whatsappUrl } from '@/lib/brand'
 import { envOf, isExampleOnlyVisible } from '@/lib/example'
 import type { Header } from '@/payload-types'
 import { cn } from '@/utilities/cn'
@@ -37,6 +38,21 @@ const subscribeScroll = (onChange: () => void) => {
 const searchField =
   'w-full justify-start gap-3 rounded-pill border-[1.5px] border-transparent bg-superficie-cartao text-left text-sm font-regular text-texto-secundario no-underline hover:border-destaque-marca hover:text-texto-secundario hover:shadow-halo'
 
+/** Atendimento pelo WhatsApp (`.util-btn`, só a partir de `lg`): número real ou de exemplo. */
+function WhatsappLink({ href }: { href: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="Atendimento pelo WhatsApp"
+      className={cn(actionButton, 'hidden lg:flex')}
+    >
+      <Icon name="message" size="md" />
+    </a>
+  )
+}
+
 /**
  * Cabeçalho da loja (`.header-wrap` de home.html). A barra de avisos e a busca
  * do celular rolam com a página; só a linha principal fica presa (e, a partir
@@ -57,9 +73,11 @@ export function HeaderClient({ header, categories, isProduction }: Props) {
   // "Conteúdo de exemplo" desmarcado. O número real (src/lib/brand.ts) vale sempre.
   const exampleVisible = isExampleOnlyVisible(envOf(isProduction))
   const extras = header.extras
-  const whatsapp =
-    whatsappUrl() ??
-    (exampleVisible && extras?.exampleWhatsapp ? buildWhatsappUrl(extras.exampleWhatsapp) : null)
+  const realWhatsapp = whatsappUrl()
+  const exampleWhatsapp =
+    !realWhatsapp && exampleVisible && extras?.exampleWhatsapp
+      ? buildWhatsappUrl(extras.exampleWhatsapp)
+      : null
   const showFavorites = exampleVisible && extras?.showFavorites === true
 
   return (
@@ -79,15 +97,20 @@ export function HeaderClient({ header, categories, isProduction }: Props) {
             </React.Suspense>
           </div>
 
+          {/* Dois desenhos do logo (um por faixa): no celular o slogan sai do
+              desenho, como `.logo .word small { display: none }` do protótipo.
+              O nome do link fica no `aria-label` (um só, qualquer que seja o visível). */}
           <Link
             href="/"
+            aria-label={brand.name}
             className="flex min-h-11 items-center justify-self-center rounded-controle lg:justify-self-start"
           >
+            <Logo tone="inverse" tagline={false} className="w-27 lg:hidden" />
             <Logo
               tone="inverse"
-              className="w-32 lg:w-auto"
+              className="hidden lg:block"
               taglineClassName={cn(
-                'transition-opacity duration-(--duracao-media) ease-(--ease-padrao) max-lg:opacity-0',
+                'transition-opacity duration-(--duracao-media) ease-(--ease-padrao)',
                 condensed && 'opacity-0',
               )}
             />
@@ -118,21 +141,22 @@ export function HeaderClient({ header, categories, isProduction }: Props) {
           </Button>
 
           <div className="flex items-center gap-1.5">
-            {whatsapp ? (
-              <a
-                href={whatsapp}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Atendimento pelo WhatsApp"
-                className={cn(actionButton, 'hidden lg:flex')}
-              >
-                <Icon name="message" size="md" />
-              </a>
-            ) : null}
-            {showFavorites ? (
-              <Link href="#" aria-label="Favoritos" className={cn(actionButton, 'hidden lg:flex')}>
-                <Icon name="heart" size="md" />
-              </Link>
+            {realWhatsapp ? <WhatsappLink href={realWhatsapp} /> : null}
+            {exampleWhatsapp || showFavorites ? (
+              // Só exemplo (nunca em produção): um selo compacto acima do grupo,
+              // irmão dos botões, para não encolher nem cobrir o alvo de 44 px.
+              <div className="relative hidden items-center gap-1.5 lg:flex">
+                {exampleWhatsapp ? <WhatsappLink href={exampleWhatsapp} /> : null}
+                {showFavorites ? (
+                  <Link href="#" aria-label="Favoritos" className={actionButton}>
+                    <Icon name="heart" size="md" />
+                  </Link>
+                ) : null}
+                <ExampleSeal
+                  show
+                  className="pointer-events-none -top-3 right-auto left-1/2 -translate-x-1/2 px-1.5 py-0 leading-compacta"
+                />
+              </div>
             ) : null}
             <AccountLink />
             <MiniCart isProduction={isProduction} />
@@ -140,7 +164,8 @@ export function HeaderClient({ header, categories, isProduction }: Props) {
         </div>
       </header>
 
-      <div role="search" className="superficie-escura bg-superficie-inversa-elevada px-3 pb-3 lg:hidden">
+      {/* Só um botão que abre a paleta: o marco `search` é o formulário dela. */}
+      <div className="superficie-escura bg-superficie-inversa-elevada px-3 pb-3 lg:hidden">
         <Button
           variant="link"
           size="clear"

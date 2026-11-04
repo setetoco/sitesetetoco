@@ -4,6 +4,7 @@ import React from 'react'
 import { afterEach, describe, expect, test } from 'vitest'
 
 import { Logo } from '@/components/brand/Logo'
+import { LOGO_GEOMETRY } from '@/components/brand/logoGeometry.generated'
 import { LogoMark } from '@/components/brand/LogoMark'
 import { brand } from '@/lib/brand'
 
@@ -36,6 +37,20 @@ describe('logo da loja', () => {
     expect(logo.tagName.toLowerCase()).toBe('svg')
     expect(container.querySelector('text')).toBeNull()
     expect(logo.textContent).toBe(brand.name) // só o <title>
+  })
+
+  test('sem slogan (celular): símbolo + nome centrados num viewBox mais baixo, mesmo nome acessível', () => {
+    const { getByRole, container } = render(<Logo tagline={false} tone="inverse" />)
+    const svg = container.querySelector('svg')!
+    expect(getByRole('img', { name: brand.name })).toBe(svg)
+    expect(svg.getAttribute('viewBox')).toBe(LOGO_GEOMETRY.compact.viewBox)
+    expect(LOGO_GEOMETRY.compact.height).toBeLessThan(LOGO_GEOMETRY.height)
+    expect(LOGO_GEOMETRY.compact.width).toBeLessThan(LOGO_GEOMETRY.width)
+    expect([...svg.querySelectorAll('path')].map((p) => p.getAttribute('class'))).toEqual([
+      'stroke-destaque-marca',
+      'fill-destaque-marca',
+      'fill-texto-inverso',
+    ])
   })
 
   test('tom do fundo escolhe as cores pelos tokens (dourado de texto no claro, marca no escuro)', () => {

@@ -32,6 +32,8 @@ export const Providers: React.FC<{
                   title: true,
                   inventory: true,
                   priceInBRL: true,
+                  // options: acha a foto da variação na galeria do produto (mini-carrinho).
+                  options: true,
                 },
               },
             },

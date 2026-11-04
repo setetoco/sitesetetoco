@@ -9,6 +9,8 @@ type Props = {
   tone?: 'default' | 'inverse'
   /** Classe do slogan (ex.: o cabeçalho esconde por opacidade ao rolar, sem mudar a altura). */
   taglineClassName?: string
+  /** `false` = só símbolo + nome, sem o slogan no desenho (celular, como `.logo .word small { display: none }` do protótipo). */
+  tagline?: boolean
 }
 
 /** Cores por token. Em fundo claro, dourado como desenho/texto é `destaque-texto`. */
@@ -32,8 +34,10 @@ const TONES = {
  * `pnpm brand` a partir de src/lib/brand.ts. Inline para não custar uma
  * requisição; o nome da loja é o nome acessível.
  */
-export function Logo({ className, tone = 'default', taglineClassName }: Props) {
-  const { viewBox, width, height, mark, accent, name, tagline } = LOGO_GEOMETRY
+export function Logo({ className, tone = 'default', taglineClassName, tagline = true }: Props) {
+  const { viewBox, width, height, mark, accent, name } = tagline
+    ? LOGO_GEOMETRY
+    : LOGO_GEOMETRY.compact
   const colors = TONES[tone]
   return (
     <svg
@@ -56,7 +60,9 @@ export function Logo({ className, tone = 'default', taglineClassName }: Props) {
       />
       {accent ? <path d={accent} className={colors.accent} /> : null}
       <path d={name} className={colors.name} />
-      <path d={tagline} className={cn(colors.tagline, taglineClassName)} />
+      {tagline ? (
+        <path d={LOGO_GEOMETRY.tagline} className={cn(colors.tagline, taglineClassName)} />
+      ) : null}
     </svg>
   )
 }

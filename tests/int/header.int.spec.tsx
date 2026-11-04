@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { LOGO_GEOMETRY } from '@/components/brand/logoGeometry.generated'
 import { HeaderClient } from '@/components/Header/index.client'
 import { formatBRL } from '@/lib/locale'
 import type { Header } from '@/payload-types'
@@ -18,10 +19,26 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => nav.params,
 }))
 
+type CartMedia = { cloudinaryPublicId: string; alt: string }
+type CartProduct = {
+  id: number
+  title: string
+  slug: string
+  priceInBRL: number | null
+  gallery: { image: CartMedia; variantOption?: number | { id: number } }[]
+}
+type CartVariant = {
+  id: number
+  title: string
+  priceInBRL: number | null
+  options: (number | { id: number })[]
+}
 type CartLine = {
   id: string
   quantity: number
-  product: { id: number; title: string; slug: string; priceInBRL: number; gallery: [] }
+  /** Número = produto sem dados (não veio populado). */
+  product: number | CartProduct
+  variant?: CartVariant
 }
 const shop = vi.hoisted(() => ({
   cart: undefined as undefined | { items: CartLine[]; subtotal: number },
@@ -59,6 +76,11 @@ const desktopSearch = () =>
 const mobileSearch = () => screen.getByRole('button', { name: 'Busque por firmas, pingentes…' })
 const palette = () => screen.queryByRole('dialog', { name: 'Busca de produtos' })
 
+beforeAll(() => {
+  // Nome de nuvem fictício: a miniatura do mini-carrinho só precisa montar a URL.
+  process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME = 'nuvem-teste'
+})
+
 beforeEach(() => {
   window.matchMedia = vi.fn((query: string) => ({
     matches: false,
@@ -89,6 +111,19 @@ describe('cabeçalho: logo e conta', () => {
     const label = within(link).getByText('Entrar', { exact: false })
     expect(label.className).toContain('sr-only')
     expect(label.className).not.toMatch(/(?:^|\s)hidden(?:\s|$)/)
+  })
+
+  test('no celular o logo sai sem o slogan (fora do fluxo, não só invisível); a partir de lg, completo', () => {
+    renderHeader()
+    const link = screen.getByRole('link', { name: 'Loja 7 Toco' })
+    const [compact, full] = [...link.querySelectorAll('svg')]
+    expect(compact!.getAttribute('class')).toContain('lg:hidden')
+    expect(compact!.getAttribute('viewBox')).toBe(LOGO_GEOMETRY.compact.viewBox)
+    // símbolo, destaque e nome: nenhum caminho de slogan
+    expect(compact!.querySelectorAll('path')).toHaveLength(3)
+    expect(full!.getAttribute('class')).toMatch(/(?:^|\s)hidden(?:\s|$)/)
+    expect(full!.getAttribute('class')).toContain('lg:block')
+    expect(full!.querySelectorAll('path')).toHaveLength(4)
   })
 
   test('logado: "Olá" com o primeiro nome leva a /account', () => {
@@ -127,8 +162,32 @@ describe('cabeçalho: WhatsApp e Favoritos', () => {
     expect(whatsapp()).toBeNull()
   })
 
+  const favorites = () => screen.queryByRole('link', { name: 'Favoritos' })
+  const sealInHeader = () => within(screen.getByRole('banner')).queryByText('EXEMPLO')
+
+  test('WhatsApp de exemplo e Favoritos levam o selo EXEMPLO fora dos botões (alvo de 44 px intacto)', () => {
+    renderHeader({
+      extras: { exampleWhatsapp: '(21) 98765-4321', showFavorites: true, isExample: true },
+    })
+    expect(sealInHeader()).not.toBeNull()
+    expect(whatsapp()!.textContent).not.toContain('EXEMPLO')
+    expect(favorites()!.textContent).not.toContain('EXEMPLO')
+    cleanup()
+    renderHeader({ extras: { showFavorites: true } })
+    expect(sealInHeader()).not.toBeNull()
+  })
+
+  test('número real sem Favoritos: sem selo no cabeçalho', () => {
+    brandMock.url = 'https://wa.me/5521987654321'
+    renderHeader({ extras: { exampleWhatsapp: '(21) 98765-4321', showFavorites: true } }, true)
+    expect(whatsapp()).not.toBeNull()
+    expect(sealInHeader()).toBeNull()
+    cleanup()
+    renderHeader()
+    expect(sealInHeader()).toBeNull()
+  })
+
   test('Favoritos só no desenvolvimento e com "Mostrar Favoritos"', () => {
-    const favorites = () => screen.queryByRole('link', { name: 'Favoritos' })
     renderHeader({ extras: { showFavorites: true } })
     expect(favorites()).not.toBeNull()
     cleanup()
@@ -210,6 +269,13 @@ describe('busca (paleta)', () => {
     await waitFor(() => expect(document.activeElement).toBe(trigger))
   })
 
+  test('a busca do celular é só um botão: o único marco "search" é o formulário da paleta', () => {
+    renderHeader()
+    expect(screen.queryByRole('search')).toBeNull()
+    fireEvent.click(mobileSearch())
+    expect(screen.getAllByRole('search')).toHaveLength(1)
+  })
+
   test('sugestões: um toque busca o termo', () => {
     renderHeader({
       searchSuggestions: { recent: [{ term: 'ametista' }], popular: [{ term: 'Firmas' }] },
@@ -255,6 +321,76 @@ describe('mini-carrinho', () => {
     expect(cartButton().getAttribute('aria-label')).toBe('Carrinho, 3 itens')
   })
 
+  test('a contagem do botão segue as linhas do painel: produto sem dados não conta', () => {
+    shop.cart = {
+      items: [line('a', 'Vela branca', 2, 1590), { id: 'x', quantity: 3, product: 99 }],
+      subtotal: 3180,
+    }
+    renderHeader()
+    expect(cartButton().getAttribute('aria-label')).toBe('Carrinho, 2 itens')
+    fireEvent.click(cartButton())
+    expect(within(panel()!).getAllByRole('listitem')).toHaveLength(1)
+  })
+
+  test('variação: o preço da linha é o da variação (regra do subtotal do plugin), sem cair no do produto', () => {
+    const blue: CartVariant = { id: 7, title: 'Azul', priceInBRL: 2500, options: [3] }
+    shop.cart = { items: [{ ...line('a', 'Guia', 2, 1000), variant: blue }], subtotal: 5000 }
+    renderHeader({}, true)
+    fireEvent.click(cartButton())
+    const item = within(panel()!).getByRole('listitem')
+    expect(item.textContent).toContain('Azul · 2 un.')
+    expect(item.textContent).toContain(formatBRL(5000))
+    expect(item.textContent).not.toContain(formatBRL(2000))
+    cleanup()
+    shop.cart = {
+      items: [{ ...line('a', 'Guia', 2, 1000), variant: { ...blue, priceInBRL: null } }],
+      subtotal: 0,
+    }
+    renderHeader({}, true)
+    fireEvent.click(cartButton())
+    expect(within(panel()!).getByRole('listitem').textContent).not.toContain(formatBRL(2000))
+  })
+
+  test('miniatura: a foto da variação quando ela tem uma; senão, a primeira da galeria', () => {
+    const product: CartProduct = {
+      ...(line('a', 'Guia', 1, 1000).product as CartProduct),
+      gallery: [
+        { image: { cloudinaryPublicId: 'loja/guia', alt: 'Guia' } },
+        { image: { cloudinaryPublicId: 'loja/guia-azul', alt: 'Guia azul' }, variantOption: 3 },
+      ],
+    }
+    const blue: CartVariant = { id: 7, title: 'Azul', priceInBRL: 1000, options: [{ id: 3 }] }
+    shop.cart = {
+      items: [
+        { id: 'a', quantity: 1, product, variant: blue },
+        { id: 'b', quantity: 1, product },
+      ],
+      subtotal: 2000,
+    }
+    renderHeader({}, true)
+    fireEvent.click(cartButton())
+    const [withVariant, plain] = within(panel()!).getAllByRole('listitem')
+    expect(within(withVariant!).getByRole('img').getAttribute('alt')).toBe('Guia azul')
+    expect(within(plain!).getByRole('img').getAttribute('alt')).toBe('Guia')
+  })
+
+  test('o contador pulsa uma vez quando a quantidade sobe (não ao abrir, nem ao tirar)', () => {
+    const header = { id: 1 }
+    shop.cart = { items: [line('a', 'Vela branca', 1, 1590)], subtotal: 1590 }
+    const { rerender } = renderHeader()
+    const badge = () => within(cartButton()).getByText(/^\d+$/)
+    expect(badge().className).not.toContain('pulso-contador')
+    shop.cart = { items: [line('a', 'Vela branca', 2, 1590)], subtotal: 3180 }
+    rerender(<HeaderClient header={header} categories={[]} isProduction={false} />)
+    expect(badge().textContent).toBe('2')
+    expect(badge().className).toContain('pulso-contador')
+    fireEvent.animationEnd(badge())
+    expect(badge().className).not.toContain('pulso-contador')
+    shop.cart = { items: [line('a', 'Vela branca', 1, 1590)], subtotal: 1590 }
+    rerender(<HeaderClient header={header} categories={[]} isProduction={false} />)
+    expect(badge().className).not.toContain('pulso-contador')
+  })
+
   test('vazio: estado vazio com "Ver produtos"', () => {
     renderHeader()
     fireEvent.click(cartButton())
@@ -279,7 +415,9 @@ describe('mini-carrinho', () => {
     expect(items[0]!.textContent).toContain('Vela branca')
     expect(items[0]!.textContent).toContain('2 un.')
     expect(items[0]!.textContent).toContain(formatBRL(3180))
-    expect(within(dialog).getByText('Subtotal').parentElement!.textContent).toContain(formatBRL(7680))
+    expect(within(dialog).getByText('Subtotal').parentElement!.textContent).toContain(
+      formatBRL(7680),
+    )
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remover Guia de contas' }))
     expect(shop.removeItem).toHaveBeenCalledExactlyOnceWith('bb')
     expect(

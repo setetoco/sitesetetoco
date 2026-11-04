@@ -28,6 +28,7 @@ const LUCIDE_MESSAGE =
 const BASE_FILES = [
   'src/app/(app)/layout.tsx',
   'src/app/(app)/design-system/**',
+  'src/components/Cart/MiniCart.tsx',
   'src/components/store/**',
   'src/components/brand/**',
   'src/components/ui/**',

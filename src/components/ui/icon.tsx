@@ -1,27 +1,19 @@
 import {
-  ArrowRight,
   Check,
   ChevronDown,
   ChevronUp,
   CircleAlert,
   createLucideIcon,
   Droplet,
-  Heart,
   Leaf,
   LoaderCircle,
-  Menu,
-  MessageCircle,
   Minus,
   Package,
   PackageOpen,
   Pause,
   Play,
   Plus,
-  Search,
-  ShoppingCart,
   TriangleAlert,
-  UserRound,
-  X,
   type IconNode,
 } from 'lucide-react'
 import React from 'react'
@@ -110,16 +102,66 @@ const Beads = createLucideIcon('beads', [
   ['circle', { cx: '12', cy: '20.4', r: '1.6', key: 'bead-6' }],
 ])
 
+/*
+ * Cabeçalho, de docs/prototypes/home.html (~L1355-1437): os desenhos do
+ * protótipo, não os equivalentes do Lucide (que mudam de versão em versão).
+ */
+/** Lupa (busca): círculo 4–18 e cabo até (20, 20). */
+const Search = createLucideIcon('search', [
+  ['circle', { cx: '11', cy: '11', r: '7', key: 'lens' }],
+  ['path', { d: 'm20 20-3.5-3.5', key: 'handle' }],
+])
+
+/** Seta do botão "ir" da busca: x 5–19, y 6–18. */
+const ArrowRight = createLucideIcon('arrow-right', [
+  ['path', { d: 'M5 12h14M13 6l6 6-6 6', key: 'arrow' }],
+])
+
+/** Balão (WhatsApp): círculo de raio 9 com a ponta em (2, 22). */
+const Message = createLucideIcon('message', [
+  ['path', { d: 'M7.9 20A9 9 0 1 0 4 16.1L2 22Z', key: 'bubble' }],
+])
+
+/** Coração (Favoritos): x 2–22, y 3–21. */
+const Heart = createLucideIcon('heart', [
+  [
+    'path',
+    {
+      d: 'M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z',
+      key: 'heart',
+    },
+  ],
+])
+
+/** Pessoa (conta): cabeça r 4 em (12, 8) e ombros até y 21. */
+const User = createLucideIcon('user', [
+  ['circle', { cx: '12', cy: '8', r: '4', key: 'head' }],
+  ['path', { d: 'M4 21c1.5-4 5-6 8-6s6.5 2 8 6', key: 'shoulders' }],
+])
+
+/** Carrinho: alça em (2, 3), cesto até x 21 e rodas r 1,6 em y 20 (base 21,6, no respiro). */
+const Cart = createLucideIcon('cart', [
+  ['circle', { cx: '9', cy: '20', r: '1.6', key: 'wheel-left' }],
+  ['circle', { cx: '17', cy: '20', r: '1.6', key: 'wheel-right' }],
+  ['path', { d: 'M2 3h3l2.7 12h10.6L21 7H6', key: 'basket' }],
+])
+
+/** Burger (menu do celular): três linhas em y 6, 12 e 18. */
+const Menu = createLucideIcon('menu', [['path', { d: 'M4 6h16M4 12h16M4 18h16', key: 'lines' }]])
+
+/** Fechar (aviso, busca): x de 6 a 18. */
+const Close = createLucideIcon('close', [['path', { d: 'M18 6 6 18M6 6l12 12', key: 'x' }]])
+
 const ICONS = {
   alert: CircleAlert,
   arrowRight: ArrowRight,
   beads: Beads,
   candle: Candle,
-  cart: ShoppingCart,
+  cart: Cart,
   check: Check,
   chevronDown: ChevronDown,
   chevronUp: ChevronUp,
-  close: X,
+  close: Close,
   droplet: Droplet,
   gem: Gem,
   goblet: Goblet,
@@ -129,7 +171,7 @@ const ICONS = {
   leaf: Leaf,
   loading: LoaderCircle,
   menu: Menu,
-  message: MessageCircle,
+  message: Message,
   minus: Minus,
   package: Package,
   packageOpen: PackageOpen,
@@ -138,7 +180,7 @@ const ICONS = {
   play: Play,
   plus: Plus,
   search: Search,
-  user: UserRound,
+  user: User,
   warning: TriangleAlert,
 } as const
 

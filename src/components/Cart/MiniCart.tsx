@@ -13,8 +13,12 @@ import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { envOf, isExampleOnlyVisible } from '@/lib/example'
 import type { Cart } from '@/payload-types'
+import { cn } from '@/utilities/cn'
 
 type CartItem = NonNullable<Cart['items']>[number]
+
+/** Relação do Payload: id solto ou documento populado. */
+const idOf = (rel: number | { id: number }) => (typeof rel === 'object' ? rel.id : rel)
 
 /** Frete grátis de exemplo (o R$ 199 do protótipo). Frete real é da etapa 10. */
 const EXAMPLE_FREE_SHIPPING_CENTS = 19_900
@@ -36,8 +40,18 @@ function toLine(item: CartItem): Line | null {
   const product = item.product
   if (!item.id || !product || typeof product !== 'object') return null
   const variant = item.variant && typeof item.variant === 'object' ? item.variant : null
-  const unit = variant?.priceInBRL ?? product.priceInBRL
-  const media = product.gallery?.[0]?.image
+  // Mesma regra do subtotal do plugin (carts/beforeChange): com variação, o
+  // preço é o dela, sem cair no do produto; sem variação, o do produto. Assim
+  // as linhas somam o subtotal. (O plugin também não olha `priceInBRLEnabled`.)
+  const unit = variant ? variant.priceInBRL : product.priceInBRL
+  // Foto da variação (item da galeria ligado a uma opção dela); senão, a primeira.
+  const optionIds = new Set((variant?.options ?? []).map(idOf))
+  const gallery = product.gallery ?? []
+  const media = (
+    gallery.find(
+      (entry) => entry.variantOption != null && optionIds.has(idOf(entry.variantOption)),
+    ) ?? gallery[0]
+  )?.image
   const image =
     media && typeof media === 'object' && media.cloudinaryPublicId
       ? { publicId: media.cloudinaryPublicId, alt: media.alt }
@@ -103,9 +117,18 @@ export function MiniCart({ isProduction }: { isProduction: boolean }) {
   const titleId = React.useId()
 
   const lines = (cart?.items ?? []).map(toLine).filter((line) => line !== null)
-  const count = (cart?.items ?? []).reduce((total, item) => total + (item.quantity || 0), 0)
+  // A contagem sai das mesmas linhas do painel: o botão nunca anuncia item que não aparece.
+  const count = lines.reduce((total, line) => total + line.quantity, 0)
   const subtotal = typeof cart?.subtotal === 'number' ? cart.subtotal : null
   const showExample = isExampleOnlyVisible(envOf(isProduction))
+
+  // Pulso do contador (`.cart-badge.pulse` do protótipo) só quando a quantidade sobe.
+  const [pulse, setPulse] = React.useState(false)
+  const [prevCount, setPrevCount] = React.useState(count)
+  if (count !== prevCount) {
+    setPrevCount(count)
+    if (count > prevCount) setPulse(true)
+  }
 
   const close = React.useCallback(() => {
     clearTimeout(closeTimer.current)
@@ -175,7 +198,11 @@ export function MiniCart({ isProduction }: { isProduction: boolean }) {
         {count > 0 ? (
           <span
             aria-hidden
-            className="absolute top-0.75 right-1.25 grid h-4.5 min-w-4.5 place-items-center rounded-pill bg-destaque-marca px-1.25 text-xs font-semiforte leading-compacta text-texto-sobre-destaque"
+            onAnimationEnd={() => setPulse(false)}
+            className={cn(
+              'absolute top-0.75 right-1.25 grid h-4.5 min-w-4.5 place-items-center rounded-pill bg-destaque-marca px-1.25 text-xs font-semiforte leading-compacta text-texto-sobre-destaque',
+              pulse && 'pulso-contador',
+            )}
           >
             {count}
           </span>

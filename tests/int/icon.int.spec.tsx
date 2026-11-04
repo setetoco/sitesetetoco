@@ -85,6 +85,26 @@ const OWN_ICONS: Record<
       { cx: 12, cy: 20.4, r: 1.6 },
     ],
   },
+  // Cabeçalho (home.html ~L1355-1437): lupa, seta do botão de busca, WhatsApp,
+  // Favoritos, conta, carrinho, burger e fechar — desenhos do protótipo.
+  search: { paths: ['m20 20-3.5-3.5'], circles: [{ cx: 11, cy: 11, r: 7 }] },
+  arrowRight: { paths: ['M5 12h14M13 6l6 6-6 6'] },
+  message: { paths: ['M7.9 20A9 9 0 1 0 4 16.1L2 22Z'] },
+  heart: {
+    paths: [
+      'M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z',
+    ],
+  },
+  user: { paths: ['M4 21c1.5-4 5-6 8-6s6.5 2 8 6'], circles: [{ cx: 12, cy: 8, r: 4 }] },
+  cart: {
+    paths: ['M2 3h3l2.7 12h10.6L21 7H6'],
+    circles: [
+      { cx: 9, cy: 20, r: 1.6 },
+      { cx: 17, cy: 20, r: 1.6 },
+    ],
+  },
+  menu: { paths: ['M4 6h16M4 12h16M4 18h16'] },
+  close: { paths: ['M18 6 6 18M6 6l12 12'] },
 }
 
 describe('Icon: componente único de ícone', () => {
