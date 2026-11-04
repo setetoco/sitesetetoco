@@ -63,6 +63,11 @@ const RULES: Rule[] = [
     category: 'Navegação do exemplo',
     pattern: /Find my order|Source Code|label: '(?:Home|Shop|Account|Payload)'/,
   },
+  // O exemplo do protótipo da home (cupom, CNPJ e WhatsApp de mentira) não pode ir ao ar.
+  {
+    category: 'Exemplo do protótipo',
+    pattern: /BEMVINDO|00\.000\.000\/0001-00|5511999999999|\+12 mil/,
+  },
   {
     category: 'Texto em inglês',
     pattern: new RegExp(`(?<![\\w-])(?:${ENGLISH_PHRASES.map(escape).join('|')})(?![\\w-])`, 'i'),

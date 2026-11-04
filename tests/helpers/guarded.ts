@@ -16,10 +16,14 @@ export const GUARDED = [
   'src/components/store',
   'src/components/brand',
   'src/components/ui',
+  'src/blocks/home',
   'src/providers',
   'src/lib',
   'src/utilities',
 ]
+
+/** Pastas já vigiadas que ainda serão criadas (Task 2 em diante). Saem daqui quando ganharem o primeiro arquivo. */
+export const NOT_CREATED_YET = ['src/blocks/home']
 
 export function filesUnder(entry: string): string[] {
   if (!existsSync(entry)) return []

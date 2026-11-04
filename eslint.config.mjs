@@ -31,6 +31,7 @@ const BASE_FILES = [
   'src/components/store/**',
   'src/components/brand/**',
   'src/components/ui/**',
+  'src/blocks/home/**',
   'src/providers/**',
   'src/lib/**',
   'src/utilities/**',
