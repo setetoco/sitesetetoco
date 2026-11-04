@@ -1,0 +1,109 @@
+import Link from 'next/link'
+
+import { CMSLink, linkHref } from '@/components/Link'
+import { Button } from '@/components/ui/button'
+import { Icon } from '@/components/ui/icon'
+import type { HeroOrixasBlock as HeroOrixasData } from '@/payload-types'
+
+import { type HeroSlide, HeroSlides } from './Slides.client'
+
+/** Modo do bloco de produtos: mais vendidos de verdade ou sorteio do dia. */
+export type ShowcaseMode = 'bestSellers' | 'picked'
+
+/** Rótulo do botão principal: "mais vendidos" só com vendas de verdade (no sorteio seria número inventado). */
+export function heroPrimaryLabel(mode: ShowcaseMode): string {
+  return mode === 'bestSellers' ? 'Ver mais vendidos' : 'Ver destaques'
+}
+
+/** Âncora do bloco de produtos da própria home (decisão do spec). */
+const SHOWCASE_ANCHOR = '#mais-vendidos'
+
+type Props = Omit<HeroOrixasData, 'id'> & {
+  /** O da seção na página (nome do bloco no painel), não o da linha do bloco. */
+  id?: string | null
+  /** A página tem o bloco de produtos: só então o botão principal aparece. */
+  hasShowcase: boolean
+  showcaseMode: ShowcaseMode
+}
+
+/** Slides com o Orixá populado (apagado ou sem dados: o slide não tem rótulo e sai). */
+function toSlides(slides: Props['slides']): HeroSlide[] {
+  return (slides ?? []).flatMap(({ id, orixa, image }) => {
+    if (!orixa || typeof orixa !== 'object') return []
+    const photo =
+      image && typeof image === 'object' && image.cloudinaryPublicId
+        ? { publicId: image.cloudinaryPublicId, alt: image.alt }
+        : undefined
+    return [
+      {
+        key: id ?? String(orixa.id),
+        name: orixa.title,
+        throne: orixa.throne ?? null,
+        image: photo,
+      },
+    ]
+  })
+}
+
+/**
+ * Hero da home (`.hero` de home.html, L1926–2036): texto fixo à esquerda com o
+ * único `h1` da página e, à direita, o carrossel dos Orixás (no celular,
+ * empilha: texto em cima). Sem título ou sem slide, não aparece.
+ */
+export function HeroOrixasBlock({
+  id,
+  kicker,
+  title,
+  text,
+  primaryLink,
+  secondaryLink,
+  slides,
+  hasShowcase,
+  showcaseMode,
+}: Props) {
+  const shown = toSlides(slides)
+  if (!title || shown.length === 0) return null
+  const primaryHref = (primaryLink && linkHref(primaryLink)) || SHOWCASE_ANCHOR
+  const hasSecondary = Boolean(secondaryLink?.label && linkHref(secondaryLink))
+
+  return (
+    <section
+      id={id ?? undefined}
+      aria-label="Destaque da loja"
+      className="mx-auto w-full max-w-loja px-5"
+    >
+      <div className="superficie-escura grid overflow-hidden rounded-cartao bg-superficie-inversa text-texto-inverso lg:min-h-altura-hero lg:grid-cols-[1fr_1.15fr]">
+        <div className="flex flex-col justify-center gap-4 px-6 pt-8 pb-6 lg:px-12 lg:py-13">
+          {kicker ? (
+            <p className="text-xs font-semiforte tracking-sobretitulo text-destaque-texto-inverso uppercase">
+              {kicker}
+            </p>
+          ) : null}
+          <h1 className="max-w-105 font-display text-2xl leading-titulo font-semiforte lg:text-3xl">
+            {title}
+          </h1>
+          {text ? <p className="max-w-100 text-base">{text}</p> : null}
+          {hasShowcase || hasSecondary ? (
+            <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2">
+              {hasShowcase ? (
+                // o dourado da tela (docs/design.md, Componentes 2: no máximo 1)
+                <Button asChild variant="highlight" size="md">
+                  <Link href={primaryHref}>{heroPrimaryLabel(showcaseMode)}</Link>
+                </Button>
+              ) : null}
+              {hasSecondary ? (
+                <CMSLink
+                  {...secondaryLink}
+                  className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semiforte text-destaque-texto-inverso hover:underline"
+                >
+                  <Icon name="arrowRight" />
+                </CMSLink>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+        <HeroSlides slides={shown} className="h-altura-hero-movel lg:h-auto" />
+      </div>
+    </section>
+  )
+}

@@ -153,6 +153,18 @@ export const USAGE_PAIRS: readonly UsagePair[] = [
     kind: 'text',
   },
   {
+    name: 'destaque como texto sobre realce inverso (Trono no slide do hero, ícone do cartão escuro)',
+    foreground: 'destaque-texto-inverso',
+    background: 'superficie-inversa-realce',
+    kind: 'text',
+  },
+  {
+    name: 'ação como texto de link sobre cartão (link do cartão de destaque da home)',
+    foreground: 'acao-primaria',
+    background: 'superficie-cartao',
+    kind: 'text',
+  },
+  {
     name: 'sucesso sobre fundo tintado',
     foreground: 'feedback-sucesso-texto',
     background: 'feedback-sucesso-fundo',

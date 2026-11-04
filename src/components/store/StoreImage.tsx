@@ -94,7 +94,7 @@ export function StoreImage({ usage, image, fallbackLabel, preload = false, class
           // O next-cloudinary não põe `ar_` no modo pad e separa o `b_`, o que o
           // Cloudinary recusa (400): vai como transformação própria, antes da largura.
           {...(spec.fit === 'cover'
-            ? { crop: 'fill', aspectRatio: spec.ratio, gravity: 'auto' }
+            ? { crop: 'fill', aspectRatio: spec.ratio ?? undefined, gravity: 'auto' }
             : { rawTransformations: [`b_auto,c_pad,ar_${spec.ratio}`] })}
         />
       )}

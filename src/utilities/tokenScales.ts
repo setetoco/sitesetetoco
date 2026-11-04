@@ -75,6 +75,8 @@ export const TOKEN_SCALES = {
     'altura-avisos',
     'altura-cabecalho',
     'altura-cabecalho-movel',
+    'altura-hero',
+    'altura-hero-movel',
     'altura-menu-categorias',
     'coluna-resumo',
     'secao',

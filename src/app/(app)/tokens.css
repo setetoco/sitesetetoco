@@ -103,6 +103,11 @@
   /* Menu de categorias (--h-nav de home.html): a partir de `lg` fica preso junto
      com a linha principal, então a altura dele também entra no scroll-padding. */
   --spacing-altura-menu-categorias: 2.875rem; /* 46px */
+  /* Hero da home (.hero e .hero-visual de home.html): a altura reserva o espaço
+     do carrossel antes da foto chegar e não depende dela (sem salto de layout).
+     A foto do slide não tem proporção fixa: preenche essa caixa. */
+  --spacing-altura-hero: 25rem; /* 400px (a partir de lg) */
+  --spacing-altura-hero-movel: 14.375rem; /* 230px */
   /* coluna do resumo do pedido (carrinho e checkout; checkout-*.html: 1fr 340px) */
   --spacing-coluna-resumo: 21.25rem; /* 340px */
   /* espaço vertical entre seções de uma página (`gap-secao`, `mt-secao`):

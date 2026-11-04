@@ -26,7 +26,7 @@ export const GUARDED = [
 ]
 
 /** Pastas já vigiadas que ainda serão criadas (Task 2 em diante). Saem daqui quando ganharem o primeiro arquivo. */
-export const NOT_CREATED_YET = ['src/blocks/home']
+export const NOT_CREATED_YET: string[] = []
 
 export function filesUnder(entry: string): string[] {
   if (!existsSync(entry)) return []

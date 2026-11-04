@@ -39,19 +39,20 @@ const collections: CollectionSlug[] = [
 
 const categories = CATEGORIES
 
-const orixas = [
-  { title: 'Oxalá', sense: 'Fé' },
-  { title: 'Logunan', sense: 'Religião' },
-  { title: 'Ogum', sense: 'Lei' },
-  { title: 'Oxóssi', sense: 'Conhecimento' },
-  { title: 'Xangô', sense: 'Justiça' },
-  { title: 'Iansã', sense: 'Lei e Tempo' },
-  { title: 'Oxum', sense: 'Amor' },
-  { title: 'Oxumaré', sense: 'Renovação' },
-  { title: 'Obá', sense: 'Conhecimento' },
-  { title: 'Obaluaiê', sense: 'Evolução' },
-  { title: 'Nanã', sense: 'Decantação' },
-  { title: 'Iemanjá', sense: 'Geração' },
+/** Os 12 Orixás do hero de docs/prototypes/home.html (L1940–2030), com o Trono escrito como lá. */
+export const orixas = [
+  { title: 'Oxalá', sense: 'Fé', throne: 'Trono da Fé' },
+  { title: 'Logunan', sense: 'Religião', throne: 'Trono da Religião' },
+  { title: 'Ogum', sense: 'Lei', throne: 'Trono da Lei' },
+  { title: 'Oxóssi', sense: 'Conhecimento', throne: 'Trono do Conhecimento' },
+  { title: 'Xangô', sense: 'Justiça', throne: 'Trono da Justiça' },
+  { title: 'Iansã', sense: 'Lei e Tempo', throne: 'Trono da Lei e do Tempo' },
+  { title: 'Oxum', sense: 'Amor', throne: 'Trono do Amor' },
+  { title: 'Oxumaré', sense: 'Renovação', throne: 'Trono da Renovação' },
+  { title: 'Obá', sense: 'Conhecimento', throne: 'Trono do Conhecimento' },
+  { title: 'Obaluaiê', sense: 'Evolução', throne: 'Trono da Evolução' },
+  { title: 'Nanã', sense: 'Decantação', throne: 'Trono da Decantação' },
+  { title: 'Iemanjá', sense: 'Geração', throne: 'Trono da Geração' },
 ]
 
 const purposes = ['Proteção', 'Congá', 'Iniciantes']

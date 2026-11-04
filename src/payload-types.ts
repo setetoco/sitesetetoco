@@ -493,16 +493,21 @@ export interface Page {
       | null;
     media?: (number | null) | Media;
   };
-  layout: (
-    | CallToActionBlock
-    | ContentBlock
-    | MediaBlock
-    | ArchiveBlock
-    | CarouselBlock
-    | ThreeItemGridBlock
-    | BannerBlock
-    | FormBlock
-  )[];
+  layout?:
+    | (
+        | CategoryIconsBlock
+        | HeroOrixasBlock
+        | FeatureCardsBlock
+        | CallToActionBlock
+        | ContentBlock
+        | MediaBlock
+        | ArchiveBlock
+        | CarouselBlock
+        | ThreeItemGridBlock
+        | BannerBlock
+        | FormBlock
+      )[]
+    | null;
   meta?: {
     title?: string | null;
     /**
@@ -519,6 +524,111 @@ export interface Page {
   updatedAt: string;
   createdAt: string;
   _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "CategoryIconsBlock".
+ */
+export interface CategoryIconsBlock {
+  title?: string | null;
+  viewAllLabel?: string | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'categoryIcons';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "HeroOrixasBlock".
+ */
+export interface HeroOrixasBlock {
+  kicker?: string | null;
+  /**
+   * Título principal da página (o único de primeiro nível).
+   */
+  title: string;
+  text?: string | null;
+  /**
+   * Aparece só quando a página tem o bloco de produtos. O texto acompanha o bloco: "Ver mais vendidos" ou "Ver destaques".
+   */
+  primaryLink?: {
+    type?: ('reference' | 'custom') | null;
+    newTab?: boolean | null;
+    reference?: {
+      relationTo: 'pages';
+      value: number | Page;
+    } | null;
+    url?: string | null;
+  };
+  secondaryLink: {
+    type?: ('reference' | 'custom') | null;
+    newTab?: boolean | null;
+    reference?: {
+      relationTo: 'pages';
+      value: number | Page;
+    } | null;
+    url?: string | null;
+    label: string;
+  };
+  slides?:
+    | {
+        /**
+         * O nome e o Trono vêm do cadastro do Orixá.
+         */
+        orixa: number | Orixa;
+        /**
+         * Sem foto, aparece o desenho provisório (heptagrama, nome e Trono).
+         */
+        image?: (number | null) | Media;
+        id?: string | null;
+      }[]
+    | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'heroOrixas';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "orixas".
+ */
+export interface Orixa {
+  id: number;
+  title: string;
+  sense?: string | null;
+  /**
+   * Como aparece no carrossel da página inicial. Ex.: "Trono do Conhecimento".
+   */
+  throne?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "FeatureCardsBlock".
+ */
+export interface FeatureCardsBlock {
+  cards?:
+    | {
+        kicker?: string | null;
+        title: string;
+        /**
+         * O link e o preço "a partir de" vêm do produto.
+         */
+        product?: (number | null) | Product;
+        /**
+         * Só quando o produto não tem preço (ex.: conteúdo de exemplo). Em centavos: 18990 = R$ 189,90.
+         */
+        priceFromCents?: number | null;
+        linkLabel?: string | null;
+        /**
+         * Só aparece no ambiente de desenvolvimento, com o selo EXEMPLO.
+         */
+        isExample?: boolean | null;
+        id?: string | null;
+      }[]
+    | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'featureCards';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -909,17 +1019,6 @@ export interface Variant {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "orixas".
- */
-export interface Orixa {
-  id: number;
-  title: string;
-  sense?: string | null;
-  updatedAt: string;
-  createdAt: string;
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "purposes".
  */
 export interface Purpose {
@@ -1277,6 +1376,9 @@ export interface PagesSelect<T extends boolean = true> {
   layout?:
     | T
     | {
+        categoryIcons?: T | CategoryIconsBlockSelect<T>;
+        heroOrixas?: T | HeroOrixasBlockSelect<T>;
+        featureCards?: T | FeatureCardsBlockSelect<T>;
         cta?: T | CallToActionBlockSelect<T>;
         content?: T | ContentBlockSelect<T>;
         mediaBlock?: T | MediaBlockSelect<T>;
@@ -1298,6 +1400,70 @@ export interface PagesSelect<T extends boolean = true> {
   updatedAt?: T;
   createdAt?: T;
   _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "CategoryIconsBlock_select".
+ */
+export interface CategoryIconsBlockSelect<T extends boolean = true> {
+  title?: T;
+  viewAllLabel?: T;
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "HeroOrixasBlock_select".
+ */
+export interface HeroOrixasBlockSelect<T extends boolean = true> {
+  kicker?: T;
+  title?: T;
+  text?: T;
+  primaryLink?:
+    | T
+    | {
+        type?: T;
+        newTab?: T;
+        reference?: T;
+        url?: T;
+      };
+  secondaryLink?:
+    | T
+    | {
+        type?: T;
+        newTab?: T;
+        reference?: T;
+        url?: T;
+        label?: T;
+      };
+  slides?:
+    | T
+    | {
+        orixa?: T;
+        image?: T;
+        id?: T;
+      };
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "FeatureCardsBlock_select".
+ */
+export interface FeatureCardsBlockSelect<T extends boolean = true> {
+  cards?:
+    | T
+    | {
+        kicker?: T;
+        title?: T;
+        product?: T;
+        priceFromCents?: T;
+        linkLabel?: T;
+        isExample?: T;
+        id?: T;
+      };
+  id?: T;
+  blockName?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1436,6 +1602,7 @@ export interface CategoriesSelect<T extends boolean = true> {
 export interface OrixasSelect<T extends boolean = true> {
   title?: T;
   sense?: T;
+  throne?: T;
   updatedAt?: T;
   createdAt?: T;
 }

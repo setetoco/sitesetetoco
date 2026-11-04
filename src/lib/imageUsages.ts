@@ -10,6 +10,8 @@ import type { IconName } from '@/components/ui/icon'
  * - produto (card, página, miniatura do carrinho): foto inteira (`contain`) sobre fundo claro, nunca cortada.
  *   Categoria e blog: preenchem a caixa; o Cloudinary corta no ponto de
  *   interesse (`g_auto`), então só a área mostrada trafega.
+ * - slide do hero: sem proporção fixa (`ratio: null`). A caixa tem a altura do
+ *   hero (`altura-hero`, `altura-hero-movel`) e a foto a preenche (`h-full`).
  */
 export const IMAGE_USAGES = {
   // grade: 2 colunas no celular, 3 a partir de md, 4 a partir de lg → (1176 − 3 × 20) / 4 ≈ 280
@@ -52,9 +54,25 @@ export const IMAGE_USAGES = {
     icon: 'heptagram',
     sizes: '(min-width: 1280px) 380px, (min-width: 1024px) 33vw, 100vw',
   },
+  // slide do hero (.hero-visual de home.html, 1fr 1.15fr): largura toda no celular;
+  // a partir de lg, 1.15 / 2.15 ≈ 54% → 1176 × 0,535 ≈ 630
+  heroSlide: {
+    aspect: 'h-full',
+    ratio: null,
+    fit: 'cover',
+    icon: 'heptagram',
+    sizes: '(min-width: 1280px) 630px, (min-width: 1024px) 54vw, 100vw',
+  },
 } as const satisfies Record<
   string,
-  { aspect: string; ratio: string; fit: 'contain' | 'cover'; icon: IconName; sizes: string }
+  {
+    /** Classe da caixa: a proporção (`aspect-*`) ou, sem proporção fixa, a altura do pai. */
+    aspect: string
+    ratio: string | null
+    fit: 'contain' | 'cover'
+    icon: IconName
+    sizes: string
+  }
 >
 
 export type ImageUsage = keyof typeof IMAGE_USAGES

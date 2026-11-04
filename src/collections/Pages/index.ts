@@ -10,6 +10,9 @@ import { CallToAction } from '@/blocks/CallToAction/config'
 import { Content } from '@/blocks/Content/config'
 import { FormBlock } from '@/blocks/Form/config'
 import { MediaBlock } from '@/blocks/MediaBlock/config'
+import { CategoryIcons } from '@/blocks/home/CategoryIcons/config'
+import { FeatureCards } from '@/blocks/home/FeatureCards/config'
+import { HeroOrixas } from '@/blocks/home/HeroOrixas/config'
 import { hero } from '@/fields/hero'
 import { slugPt } from '@/fields/slug'
 import { adminOrPublishedStatus } from '@/access/adminOrPublishedStatus'
@@ -106,6 +109,9 @@ export const Pages: CollectionConfig = {
               label: 'Seções',
               labels: { singular: 'Seção', plural: 'Seções' },
               blocks: [
+                CategoryIcons,
+                HeroOrixas,
+                FeatureCards,
                 CallToAction,
                 Content,
                 MediaBlock,
@@ -115,7 +121,6 @@ export const Pages: CollectionConfig = {
                 Banner,
                 FormBlock,
               ],
-              required: true,
             },
           ],
           label: 'Conteúdo',
