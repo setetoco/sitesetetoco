@@ -92,7 +92,9 @@
   /* ===== ESPAÇO ===== */
   --spacing: 0.25rem; /* base da progressão (igual ao padrão do Tailwind 4) */
   /* Específicos com motivo: a altura do cabeçalho reserva o espaço dele (sem
-     salto de layout) e alimenta o scroll-padding abaixo (WCAG 2.4.11). */
+     salto de layout) e alimenta o scroll-padding abaixo (WCAG 2.4.11). A
+     divisória de 1 px da linha principal mora dentro dessa altura (como o
+     `.header-main` do protótipo), então a faixa presa mede exatamente a soma. */
   --spacing-altura-cabecalho: 4.75rem; /* 76px (desktop) */
   --spacing-altura-cabecalho-movel: 3.75rem; /* 60px */
   /* Barra de avisos (--h-announce de home.html): altura fixa, o giro e as

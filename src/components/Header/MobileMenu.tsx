@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { usePathname, useSearchParams } from 'next/navigation'
 import * as React from 'react'
 
 import { ExampleSeal } from '@/components/store/ExampleSeal'
@@ -57,7 +58,9 @@ type Expandable = { key: string; label: string; submenu: Submenu }
  * Categoria com submenu visível abre as subcategorias ali mesmo (uma por
  * vez), com o nome da coluna rotulando a lista; sem submenu, link. Favoritos,
  * WhatsApp de exemplo e as redes do rodapé são exemplo: só no desenvolvimento,
- * com selo. Escolher um link fecha a gaveta.
+ * com selo. Escolher um link fecha a gaveta; a rota mudando por fora (voltar e
+ * avançar do navegador) também. Quem monta precisa de um `Suspense` em volta:
+ * `useSearchParams` manda a árvore até ele para o cliente numa rota pré-renderizada.
  */
 export function MobileMenu({
   categories,
@@ -73,6 +76,15 @@ export function MobileMenu({
   const [isOpen, setIsOpen] = React.useState(false)
   const [expanded, setExpanded] = React.useState<string | null>(null)
 
+  // Rota mudou por fora (voltar/avançar): fecha, senão a gaveta fica aberta
+  // sobre a página nova. Padrão do React para reagir a prop/rota no render.
+  const route = `${usePathname()}?${useSearchParams()}`
+  const [prevRoute, setPrevRoute] = React.useState(route)
+  if (prevRoute !== route) {
+    setPrevRoute(route)
+    setIsOpen(false)
+  }
+
   React.useEffect(() => {
     const query = window.matchMedia(DESKTOP)
     const onChange = (event: MediaQueryListEvent) => {
@@ -85,6 +97,8 @@ export function MobileMenu({
   const firstName = user?.name?.trim().split(/\s+/)[0]
   const extra = institutionalOf(institutional, env)
   const showExample = isExampleOnlyVisible(env)
+  const hasCategories = categories.length > 0
+  const hasHelp = Boolean(whatsapp || extra)
 
   const renderExpandable = ({ key, label, submenu }: Expandable) => {
     const isExpanded = expanded === key
@@ -185,55 +199,61 @@ export function MobileMenu({
           </div>
         ) : null}
 
-        <nav className="py-2">
-          <p id={`${baseId}-categorias`} className={sectionLabel}>
-            Categorias
-          </p>
-          <ul aria-labelledby={`${baseId}-categorias`}>
-            {categories.map((category) => {
-              const key = String(category.id)
-              const submenu = submenuOf(category.id, megaMenus, env)
-              if (submenu) return renderExpandable({ key, label: category.title, submenu })
-              return (
-                <li key={key}>
-                  <Link href={category.href} className={row}>
-                    {category.title}
-                  </Link>
-                </li>
-              )
-            })}
-          </ul>
+        {hasCategories || hasHelp ? (
+          <nav aria-label="Categorias" className="py-2">
+            {hasCategories ? (
+              <>
+                <p id={`${baseId}-categorias`} className={sectionLabel}>
+                  Categorias
+                </p>
+                <ul aria-labelledby={`${baseId}-categorias`}>
+                  {categories.map((category) => {
+                    const key = String(category.id)
+                    const submenu = submenuOf(category.id, megaMenus, env)
+                    if (submenu) return renderExpandable({ key, label: category.title, submenu })
+                    return (
+                      <li key={key}>
+                        <Link href={category.href} className={row}>
+                          {category.title}
+                        </Link>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </>
+            ) : null}
 
-          {whatsapp || extra ? (
-            <>
-              <p id={`${baseId}-ajuda`} className={sectionLabel}>
-                Ajuda
-              </p>
-              <ul aria-labelledby={`${baseId}-ajuda`}>
-                {whatsapp ? (
-                  <li className="relative">
-                    <a
-                      href={whatsapp.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={row}
-                    >
-                      <Icon name="message" />
-                      WhatsApp — atendimento
-                    </a>
-                    <ExampleSeal
-                      show={whatsapp.isExample}
-                      className="pointer-events-none top-1/2 right-4 -translate-y-1/2"
-                    />
-                  </li>
-                ) : null}
-                {extra
-                  ? renderExpandable({ key: 'institucional', label: extra.label, submenu: extra })
-                  : null}
-              </ul>
-            </>
-          ) : null}
-        </nav>
+            {hasHelp ? (
+              <>
+                <p id={`${baseId}-ajuda`} className={sectionLabel}>
+                  Ajuda
+                </p>
+                <ul aria-labelledby={`${baseId}-ajuda`}>
+                  {whatsapp ? (
+                    <li className="relative">
+                      <a
+                        href={whatsapp.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={row}
+                      >
+                        <Icon name="message" />
+                        WhatsApp — atendimento
+                      </a>
+                      <ExampleSeal
+                        show={whatsapp.isExample}
+                        className="pointer-events-none top-1/2 right-4 -translate-y-1/2"
+                      />
+                    </li>
+                  ) : null}
+                  {extra
+                    ? renderExpandable({ key: 'institucional', label: extra.label, submenu: extra })
+                    : null}
+                </ul>
+              </>
+            ) : null}
+          </nav>
+        ) : null}
 
         {showExample ? (
           // Redes sociais do protótipo: a loja ainda não tem perfis (só exemplo).

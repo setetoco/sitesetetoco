@@ -122,7 +122,11 @@ export function CategoryNav({ categories, megaMenus, institutional, isProduction
               key={key}
               className="flex"
               onPointerEnter={(event) => {
-                if (event.pointerType === 'mouse') open(key, true)
+                if (event.pointerType !== 'mouse') return
+                // Voltou antes do prazo: cancela o fechamento. Já aberto (clique ou
+                // teclado), passar por cima não vira "aberto pelo mouse".
+                clearTimeout(closeTimer.current)
+                if (!isOpen) open(key, true)
               }}
               onPointerLeave={(event) => {
                 if (event.pointerType !== 'mouse' || !openedByHover.current) return

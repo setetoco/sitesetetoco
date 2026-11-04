@@ -92,24 +92,30 @@ export function HeaderClient({ header, categories, isProduction }: Props) {
           condensed && 'shadow-sobreposto',
         )}
       >
-        {/* A divisória é da linha principal (`.header-main`), na largura toda. */}
-        <div className="border-b border-borda-sobre-inverso">
-          <div className="mx-auto grid h-altura-cabecalho-movel max-w-loja grid-cols-[auto_1fr_auto] items-center gap-2 px-3 lg:h-altura-cabecalho lg:gap-7 lg:px-5">
+        {/* A divisória é da linha principal (`.header-main`), na largura toda e
+            dentro da altura do token: a faixa presa mede exatamente o que o
+            `scroll-padding` de tokens.css reserva. */}
+        <div className="h-altura-cabecalho-movel border-b border-borda-sobre-inverso lg:h-altura-cabecalho">
+          <div className="mx-auto grid h-full max-w-loja grid-cols-[auto_1fr_auto] items-center gap-2 px-3 lg:gap-7 lg:px-5">
             <div className="lg:hidden">
-              <MobileMenu
-                categories={categories}
-                megaMenus={header.megaMenus}
-                institutional={header.institutional}
-                isProduction={isProduction}
-                whatsapp={
-                  realWhatsapp
-                    ? { href: realWhatsapp, isExample: false }
-                    : exampleWhatsapp
-                      ? { href: exampleWhatsapp, isExample: true }
-                      : null
-                }
-                showFavorites={showFavorites}
-              />
+              {/* `useSearchParams` da gaveta: Suspense com um espaço do tamanho do
+                  botão, para a pré-renderização não deslocar o logo (CLS). */}
+              <React.Suspense fallback={<span aria-hidden className="block size-11" />}>
+                <MobileMenu
+                  categories={categories}
+                  megaMenus={header.megaMenus}
+                  institutional={header.institutional}
+                  isProduction={isProduction}
+                  whatsapp={
+                    realWhatsapp
+                      ? { href: realWhatsapp, isExample: false }
+                      : exampleWhatsapp
+                        ? { href: exampleWhatsapp, isExample: true }
+                        : null
+                  }
+                  showFavorites={showFavorites}
+                />
+              </React.Suspense>
             </div>
 
             {/* Dois desenhos do logo (um por faixa): no celular o slogan sai do

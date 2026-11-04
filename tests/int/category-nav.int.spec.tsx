@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { CategoryNav } from '@/components/Header/CategoryNav'
@@ -12,10 +12,10 @@ import type { NavCategory } from '@/utilities/getCategories'
  * "Institucional" e a gaveta do celular.
  */
 
-const nav = vi.hoisted(() => ({ params: new URLSearchParams() }))
+const nav = vi.hoisted(() => ({ params: new URLSearchParams(), pathname: '/' }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
-  usePathname: () => '/',
+  usePathname: () => nav.pathname,
   useSearchParams: () => nav.params,
 }))
 
@@ -95,14 +95,26 @@ const panel = (name: string) => {
   return element
 }
 
+type MediaListener = (event: { matches: boolean }) => void
+/** Ouvintes de `matchMedia` por consulta, para simular a tela mudando de faixa. */
+const media = new Map<string, Set<MediaListener>>()
+const DESKTOP = '(min-width: 64rem)'
+
 beforeEach(() => {
+  media.clear()
   window.matchMedia = vi.fn((query: string) => ({
     matches: false,
     media: query,
-    addEventListener: () => {},
-    removeEventListener: () => {},
+    addEventListener: (_type: string, listener: MediaListener) => {
+      if (!media.has(query)) media.set(query, new Set())
+      media.get(query)!.add(listener)
+    },
+    removeEventListener: (_type: string, listener: MediaListener) => {
+      media.get(query)?.delete(listener)
+    },
   })) as unknown as typeof window.matchMedia
   auth.user = null
+  nav.pathname = '/'
 })
 
 afterEach(cleanup)
@@ -203,6 +215,87 @@ describe('menu de categorias', () => {
     expect(panel('Firmas').hidden).toBe(true)
   })
 
+  test('mouse por cima abre; ao sair, fecha só depois de 180 ms (para atravessar o vão)', () => {
+    vi.useFakeTimers()
+    try {
+      renderNav()
+      const item = trigger('Firmas').closest('li')!
+      fireEvent.pointerEnter(item, { pointerType: 'mouse' })
+      expect(trigger('Firmas').getAttribute('aria-expanded')).toBe('true')
+      expect(panel('Firmas').hidden).toBe(false)
+
+      fireEvent.pointerLeave(item, { pointerType: 'mouse' })
+      act(() => vi.advanceTimersByTime(179))
+      expect(trigger('Firmas').getAttribute('aria-expanded')).toBe('true')
+      act(() => vi.advanceTimersByTime(1))
+      expect(trigger('Firmas').getAttribute('aria-expanded')).toBe('false')
+      expect(panel('Firmas').hidden).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('voltar com o mouse antes dos 180 ms cancela o fechamento', () => {
+    vi.useFakeTimers()
+    try {
+      renderNav()
+      const item = trigger('Firmas').closest('li')!
+      fireEvent.pointerEnter(item, { pointerType: 'mouse' })
+      fireEvent.pointerLeave(item, { pointerType: 'mouse' })
+      act(() => vi.advanceTimersByTime(100))
+      fireEvent.pointerEnter(item, { pointerType: 'mouse' })
+      act(() => vi.advanceTimersByTime(500))
+      expect(trigger('Firmas').getAttribute('aria-expanded')).toBe('true')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('toque por cima não abre (só o mouse abre sem clique)', () => {
+    renderNav()
+    const item = trigger('Firmas').closest('li')!
+    fireEvent.pointerEnter(item, { pointerType: 'touch' })
+    expect(trigger('Firmas').getAttribute('aria-expanded')).toBe('false')
+    fireEvent.pointerEnter(item, { pointerType: 'pen' })
+    expect(trigger('Firmas').getAttribute('aria-expanded')).toBe('false')
+  })
+
+  test('aberto pelo mouse, o clique fixa o painel (sair não fecha); o segundo clique fecha', () => {
+    vi.useFakeTimers()
+    try {
+      renderNav()
+      const item = trigger('Firmas').closest('li')!
+      fireEvent.pointerEnter(item, { pointerType: 'mouse' })
+      fireEvent.click(trigger('Firmas'))
+      expect(trigger('Firmas').getAttribute('aria-expanded')).toBe('true')
+
+      fireEvent.pointerLeave(item, { pointerType: 'mouse' })
+      act(() => vi.advanceTimersByTime(1000))
+      expect(trigger('Firmas').getAttribute('aria-expanded')).toBe('true')
+
+      fireEvent.click(trigger('Firmas'))
+      expect(trigger('Firmas').getAttribute('aria-expanded')).toBe('false')
+      expect(panel('Firmas').hidden).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('aberto pelo clique: o mouse entrar e sair não fecha', () => {
+    vi.useFakeTimers()
+    try {
+      renderNav()
+      const item = trigger('Firmas').closest('li')!
+      fireEvent.click(trigger('Firmas'))
+      fireEvent.pointerEnter(item, { pointerType: 'mouse' })
+      fireEvent.pointerLeave(item, { pointerType: 'mouse' })
+      act(() => vi.advanceTimersByTime(1000))
+      expect(trigger('Firmas').getAttribute('aria-expanded')).toBe('true')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   test('o foco sai do item: o painel fecha', () => {
     renderNav()
     fireEvent.click(trigger('Firmas'))
@@ -270,12 +363,31 @@ describe('menu de categorias', () => {
     expect(element.closest('header')?.className).toContain('sticky')
     expect(trigger('Firmas')).toBeTruthy()
   })
+
+  test('a divisória da linha principal fica dentro da altura do token (o scroll-padding soma só tokens)', () => {
+    render(
+      <HeaderClient
+        header={{ id: 1, megaMenus: [firmasMenu()], institutional: INSTITUTIONAL }}
+        categories={CATEGORIES}
+        isProduction={false}
+      />,
+    )
+    // Altura presa real = altura-cabecalho(-movel) + altura-menu-categorias, como
+    // o `scroll-padding-top` de tokens.css: a borda de 1 px mora dentro da caixa com a altura.
+    const row = document.querySelector('.h-altura-cabecalho-movel')!
+    expect(row.className).toContain('lg:h-altura-cabecalho')
+    expect(row.className).toMatch(/(?:^|\s)border-b(?:\s|$)/)
+    expect(row.closest('header')?.className).toContain('sticky')
+    expect(categoryNav().className).toMatch(/(?:^|\s)border-b(?:\s|$)/)
+    expect(categoryNav().className).toContain('h-altura-menu-categorias')
+  })
 })
 
 describe('gaveta do celular', () => {
   type MenuProps = React.ComponentProps<typeof MobileMenu>
   function renderDrawer(props: Partial<MenuProps> = {}) {
-    render(
+    // Elemento novo a cada render: o mesmo objeto faria o React pular o re-render.
+    const element = () => (
       <MobileMenu
         categories={CATEGORIES}
         megaMenus={[firmasMenu()]}
@@ -284,12 +396,18 @@ describe('gaveta do celular', () => {
         whatsapp={null}
         showFavorites={false}
         {...props}
-      />,
+      />
     )
+    const { rerender } = render(element())
     const opener = screen.getByRole('button', { name: 'Abrir menu' })
     fireEvent.click(opener)
-    return { opener, drawer: screen.getByRole('dialog', { name: 'Menu de navegação' }) }
+    return {
+      opener,
+      drawer: screen.getByRole('dialog', { name: 'Menu de navegação' }),
+      rerender: () => rerender(element()),
+    }
   }
+  const drawerClosed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 
   test('lista as categorias e fecha com "Fechar menu", devolvendo o foco', async () => {
     const { opener, drawer } = renderDrawer({ megaMenus: [] })
@@ -302,6 +420,53 @@ describe('gaveta do celular', () => {
     fireEvent.click(within(drawer).getByRole('button', { name: 'Fechar menu' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(document.activeElement).toBe(opener)
+  })
+
+  test('escolher um link da gaveta fecha', async () => {
+    const { drawer } = renderDrawer({ megaMenus: [] })
+    fireEvent.click(within(drawer).getByRole('link', { name: 'Velas' }))
+    await drawerClosed()
+  })
+
+  test('a rota mudando (voltar/avançar do navegador) fecha', async () => {
+    const { drawer, rerender } = renderDrawer()
+    nav.pathname = '/shop'
+    rerender()
+    await drawerClosed()
+    expect(drawer.isConnected).toBe(false)
+  })
+
+  test('a tela crescendo até lg fecha; encolhendo, não', async () => {
+    renderDrawer()
+    const listeners = [...(media.get(DESKTOP) ?? [])]
+    expect(listeners.length).toBeGreaterThan(0)
+    act(() => listeners.forEach((listener) => listener({ matches: false })))
+    expect(screen.getByRole('dialog', { name: 'Menu de navegação' })).toBeTruthy()
+    act(() => listeners.forEach((listener) => listener({ matches: true })))
+    await drawerClosed()
+  })
+
+  test('a navegação da gaveta tem nome acessível', () => {
+    const { drawer } = renderDrawer()
+    expect(within(drawer).getByRole('navigation', { name: 'Categorias' })).toBeTruthy()
+  })
+
+  test('sem categorias: nem o rótulo "Categorias" nem lista vazia; a Ajuda continua', () => {
+    const { drawer } = renderDrawer({
+      categories: [],
+      megaMenus: [],
+      whatsapp: { href: 'https://wa.me/5521987654321', isExample: false },
+    })
+    expect(within(drawer).queryByText('Categorias')).toBeNull()
+    expect(within(drawer).queryByRole('list', { name: 'Categorias' })).toBeNull()
+    expect(within(drawer).getByRole('list', { name: 'Ajuda' })).toBeTruthy()
+    expect(within(drawer).getByRole('link', { name: 'WhatsApp — atendimento' })).toBeTruthy()
+  })
+
+  test('sem categorias nem Ajuda: nenhuma navegação vazia', () => {
+    const { drawer } = renderDrawer({ categories: [], megaMenus: [], institutional: undefined })
+    expect(within(drawer).queryByRole('navigation')).toBeNull()
+    expect(within(drawer).queryByRole('list')).toBeNull()
   })
 
   test('categoria com submenu: botão que abre as subcategorias, com o nome da coluna', () => {
