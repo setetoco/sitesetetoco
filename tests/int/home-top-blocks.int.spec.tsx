@@ -20,7 +20,7 @@ import { HeroOrixas } from '@/blocks/home/HeroOrixas/config'
 import { RenderBlocks } from '@/blocks/RenderBlocks'
 import { Orixas } from '@/collections/Orixas'
 import { Pages } from '@/collections/Pages'
-import { orixas as seedOrixas } from '@/endpoints/seed'
+import { orixas as seedOrixas } from '@/endpoints/seed/home'
 import { formatBRL } from '@/lib/locale'
 import type {
   FeatureCardsBlock as FeatureCardsData,
@@ -276,6 +276,18 @@ describe('heroOrixas: texto fixo + carrossel dos Orixás', () => {
     render(HeroOrixasBlock({ ...hero(), ...noShowcase }))
     expect(screen.getByRole('region', { name: 'Destaque da loja' }).className.split(' ')).toContain(
       'mb-5',
+    )
+  })
+
+  test('colunas que podem encolher: os 12 slides lado a lado não espremem nem cortam o texto', () => {
+    // sem minmax(0, …), a coluna mede o conteúdo mínimo do carrossel (a fila de slides)
+    render(HeroOrixasBlock({ ...hero(), ...noShowcase }))
+    const grid = screen.getByRole('heading', { level: 1 }).parentElement!.parentElement!
+    expect(grid.className.split(' ')).toEqual(
+      expect.arrayContaining([
+        'grid-cols-[minmax(0,1fr)]',
+        'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]',
+      ]),
     )
   })
 

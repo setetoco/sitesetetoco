@@ -1,619 +1,216 @@
-import type { Category, Media } from '@/payload-types'
-import { RequiredDataFromCollectionSlug } from 'payload'
+import type { RequiredDataFromCollectionSlug } from 'payload'
 
-type ProductArgs = {
-  metaImage: Media
-  contentImage: Media
-}
+import { brand } from '@/lib/brand'
+import { CATEGORIES } from '@/lib/categories'
+import type { Footer, Header } from '@/payload-types'
 
-export const homePageData: (args: ProductArgs) => RequiredDataFromCollectionSlug<'pages'> = ({
-  metaImage,
-  contentImage,
-}) => {
+import {
+  EXAMPLE_ANNOUNCEMENTS,
+  EXAMPLE_BLOG,
+  EXAMPLE_CNPJ,
+  EXAMPLE_FEATURE_CARDS,
+  EXAMPLE_FOOTER_LINKS,
+  EXAMPLE_FOOTER_SEO,
+  EXAMPLE_INSTITUTIONAL,
+  EXAMPLE_NEWSLETTER,
+  EXAMPLE_OFFERS,
+  EXAMPLE_PAYMENT_METHOD,
+  EXAMPLE_SEARCH,
+  EXAMPLE_SHOWCASE_CARDS,
+  EXAMPLE_SOCIAL,
+  EXAMPLE_STORY,
+  EXAMPLE_TRUST,
+  EXAMPLE_WHATSAPP,
+  type ExampleLink,
+  exampleMegaMenus,
+} from './homeExamples'
+
+/**
+ * Conteúdo de docs/prototypes/home.html para a home, o cabeçalho e o rodapé.
+ * Aqui fica o que é real (hero, categorias, "Compre por finalidade", formas de
+ * pagamento, "Acompanhar pedido"); o fictício vem de `homeExamples.ts`, sempre
+ * com "Conteúdo de exemplo" marcado.
+ */
+
+/** Os 12 Orixás do hero de docs/prototypes/home.html (L1940–2030), com o Trono escrito como lá. */
+export const orixas = [
+  { title: 'Oxalá', sense: 'Fé', throne: 'Trono da Fé' },
+  { title: 'Logunan', sense: 'Religião', throne: 'Trono da Religião' },
+  { title: 'Ogum', sense: 'Lei', throne: 'Trono da Lei' },
+  { title: 'Oxóssi', sense: 'Conhecimento', throne: 'Trono do Conhecimento' },
+  { title: 'Xangô', sense: 'Justiça', throne: 'Trono da Justiça' },
+  { title: 'Iansã', sense: 'Lei e Tempo', throne: 'Trono da Lei e do Tempo' },
+  { title: 'Oxum', sense: 'Amor', throne: 'Trono do Amor' },
+  { title: 'Oxumaré', sense: 'Renovação', throne: 'Trono da Renovação' },
+  { title: 'Obá', sense: 'Conhecimento', throne: 'Trono do Conhecimento' },
+  { title: 'Obaluaiê', sense: 'Evolução', throne: 'Trono da Evolução' },
+  { title: 'Nanã', sense: 'Decantação', throne: 'Trono da Decantação' },
+  { title: 'Iemanjá', sense: 'Geração', throne: 'Trono da Geração' },
+]
+
+type CategoryTitle = (typeof CATEGORIES)[number]
+
+const link = ({ label, url, newTab = false }: ExampleLink) => ({
+  type: 'custom' as const,
+  url,
+  label,
+  newTab,
+})
+
+/** Página `home`: os blocos na ordem do protótipo, sem o hero do template. */
+export function homePageData({
+  orixaIds,
+}: {
+  /** Os 12 Orixás do carrossel, na ordem de `orixas`. */
+  orixaIds: number[]
+}): RequiredDataFromCollectionSlug<'pages'> {
   return {
+    title: 'Página inicial',
     slug: 'home',
     _status: 'published',
-    hero: {
-      type: 'lowImpact',
-      links: [
-        {
-          link: {
-            type: 'custom',
-            appearance: 'default',
-            label: 'All products',
-            url: '/search',
-          },
-        },
-        {
-          link: {
-            type: 'custom',
-            appearance: 'outline',
-            label: 'Contact',
-            url: '/contact',
-          },
-        },
-      ],
-      richText: {
-        root: {
-          type: 'root',
-          children: [
-            {
-              type: 'heading',
-              children: [
-                {
-                  type: 'text',
-                  detail: 0,
-                  format: 0,
-                  mode: 'normal',
-                  style: '',
-                  text: 'Payload Ecommerce Template',
-                  version: 1,
-                },
-              ],
-              direction: 'ltr',
-              format: '',
-              indent: 0,
-              tag: 'h1',
-              version: 1,
-            },
-            {
-              type: 'paragraph',
-              children: [
-                {
-                  type: 'link',
-                  children: [
-                    {
-                      type: 'text',
-                      detail: 0,
-                      format: 0,
-                      mode: 'normal',
-                      style: '',
-                      text: 'Visit the admin dashboard',
-                      version: 1,
-                    },
-                  ],
-                  direction: 'ltr',
-                  fields: {
-                    linkType: 'custom',
-                    newTab: false,
-                    url: '/admin',
-                  },
-                  format: '',
-                  indent: 0,
-                  version: 3,
-                },
-                {
-                  type: 'text',
-                  detail: 0,
-                  format: 0,
-                  mode: 'normal',
-                  style: '',
-                  text: " to begin managing this site's content. The code for this template is completely open-source and can be found ",
-                  version: 1,
-                },
-                {
-                  type: 'link',
-                  children: [
-                    {
-                      type: 'text',
-                      detail: 0,
-                      format: 0,
-                      mode: 'normal',
-                      style: '',
-                      text: 'on our Github',
-                      version: 1,
-                    },
-                  ],
-                  direction: 'ltr',
-                  fields: {
-                    linkType: 'custom',
-                    newTab: true,
-                    url: 'https://github.com/payloadcms/payload/tree/3.x/templates/ecommerce',
-                  },
-                  format: '',
-                  indent: 0,
-                  version: 3,
-                },
-                {
-                  type: 'text',
-                  detail: 0,
-                  format: 0,
-                  mode: 'normal',
-                  style: '',
-                  text: '. ',
-                  version: 1,
-                },
-              ],
-              direction: 'ltr',
-              format: '',
-              indent: 0,
-              textFormat: 0,
-              version: 1,
-            },
-          ],
-          direction: 'ltr',
-          format: '',
-          indent: 0,
-          version: 1,
-        },
-      },
-    },
+    hero: { type: 'none' },
     layout: [
+      { blockType: 'categoryIcons', title: 'Categorias populares', viewAllLabel: 'Ver todas' },
       {
-        blockName: 'Content Block',
-        blockType: 'content',
-        columns: [
+        blockType: 'heroOrixas',
+        kicker: `${brand.shortName} · Artigos de Umbanda`,
+        title: 'Tudo para o seu axé, em um só lugar',
+        text: 'Firmas, guias, ervas, velas e pedras selecionadas com cuidado — para todas as linhas.',
+        secondaryLink: link({ label: 'Monte seu congá', url: '/shop' }),
+        slides: orixaIds.map((orixa) => ({ orixa })),
+      },
+      { blockType: 'featureCards', cards: EXAMPLE_FEATURE_CARDS },
+      {
+        blockType: 'productShowcase',
+        title: 'Mais vendidos',
+        tabs: true,
+        viewAllLabel: 'Ver todos',
+        exampleCards: EXAMPLE_SHOWCASE_CARDS,
+        isExample: true,
+      },
+      {
+        blockType: 'purposeCards',
+        title: 'Compre por finalidade',
+        subtitle: 'Do jeito que você precisa — não pelo nome do produto.',
+        // até os filtros da etapa 7, todos levam à loja
+        cards: [
           {
-            richText: {
-              root: {
-                type: 'root',
-                children: [
-                  {
-                    type: 'heading',
-                    children: [
-                      {
-                        type: 'text',
-                        detail: 0,
-                        format: 0,
-                        mode: 'normal',
-                        style: '',
-                        text: 'Core features',
-                        version: 1,
-                      },
-                    ],
-                    direction: 'ltr',
-                    format: '',
-                    indent: 0,
-                    tag: 'h2',
-                    version: 1,
-                  },
-                ],
-                direction: 'ltr',
-                format: '',
-                indent: 0,
-                version: 1,
-              },
-            },
-            size: 'full',
+            title: 'Por Orixá',
+            text: 'Tudo da linha do seu Orixá em um só lugar: firmas, guias, pingentes e velas dos 12 Tronos.',
+            linkLabel: 'Escolher o Orixá',
+            link: { type: 'custom', url: '/shop' },
           },
           {
-            enableLink: false,
-            richText: {
-              root: {
-                type: 'root',
-                children: [
-                  {
-                    type: 'heading',
-                    children: [
-                      {
-                        type: 'text',
-                        detail: 0,
-                        format: 0,
-                        mode: 'normal',
-                        style: '',
-                        text: 'Admin Dashboard',
-                        version: 1,
-                      },
-                    ],
-                    direction: 'ltr',
-                    format: '',
-                    indent: 0,
-                    tag: 'h3',
-                    version: 1,
-                  },
-                  {
-                    type: 'paragraph',
-                    children: [
-                      {
-                        type: 'text',
-                        detail: 0,
-                        format: 0,
-                        mode: 'normal',
-                        style: '',
-                        text: "Manage this site's pages and products from the ",
-                        version: 1,
-                      },
-                      {
-                        type: 'link',
-                        children: [
-                          {
-                            type: 'text',
-                            detail: 0,
-                            format: 0,
-                            mode: 'normal',
-                            style: '',
-                            text: 'admin dashboard',
-                            version: 1,
-                          },
-                        ],
-                        direction: 'ltr',
-                        fields: {
-                          linkType: 'custom',
-                          newTab: false,
-                          url: '/admin',
-                        },
-                        format: '',
-                        indent: 0,
-                        version: 2,
-                      },
-                      {
-                        type: 'text',
-                        detail: 0,
-                        format: 0,
-                        mode: 'normal',
-                        style: '',
-                        text: '.',
-                        version: 1,
-                      },
-                    ],
-                    direction: 'ltr',
-                    format: '',
-                    indent: 0,
-                    textFormat: 0,
-                    version: 1,
-                  },
-                ],
-                direction: 'ltr',
-                format: '',
-                indent: 0,
-                version: 1,
-              },
-            },
-            size: 'oneThird',
+            // ⚠️ decisão 7 do spec: rever antes do lançamento (promessa de resultado espiritual)
+            title: 'Proteção',
+            text: 'Firmas, chaveiros, ervas e banhos para proteger a casa, o corpo e os caminhos.',
+            linkLabel: 'Ver proteção',
+            link: { type: 'custom', url: '/shop' },
           },
           {
-            enableLink: false,
-            richText: {
-              root: {
-                type: 'root',
-                children: [
-                  {
-                    type: 'heading',
-                    children: [
-                      {
-                        type: 'text',
-                        detail: 0,
-                        format: 0,
-                        mode: 'normal',
-                        style: '',
-                        text: 'Preview',
-                        version: 1,
-                      },
-                    ],
-                    direction: 'ltr',
-                    format: '',
-                    indent: 0,
-                    tag: 'h3',
-                    version: 1,
-                  },
-                  {
-                    type: 'paragraph',
-                    children: [
-                      {
-                        type: 'text',
-                        detail: 0,
-                        format: 0,
-                        mode: 'normal',
-                        style: '',
-                        text: 'Using versions, drafts, and preview, editors can review and share their changes before publishing them.',
-                        version: 1,
-                      },
-                    ],
-                    direction: 'ltr',
-                    format: '',
-                    indent: 0,
-                    textFormat: 0,
-                    version: 1,
-                  },
-                ],
-                direction: 'ltr',
-                format: '',
-                indent: 0,
-                version: 1,
-              },
-            },
-            size: 'oneThird',
+            title: 'Monte seu congá',
+            text: 'Monte ou renove seu altar passo a passo, com tudo que ele precisa.',
+            linkLabel: 'Começar a montar',
+            link: { type: 'custom', url: '/shop' },
           },
           {
-            enableLink: false,
-            richText: {
-              root: {
-                type: 'root',
-                children: [
-                  {
-                    type: 'heading',
-                    children: [
-                      {
-                        type: 'text',
-                        detail: 0,
-                        format: 0,
-                        mode: 'normal',
-                        style: '',
-                        text: 'Page Builder',
-                        version: 1,
-                      },
-                    ],
-                    direction: 'ltr',
-                    format: '',
-                    indent: 0,
-                    tag: 'h3',
-                    version: 1,
-                  },
-                  {
-                    type: 'paragraph',
-                    children: [
-                      {
-                        type: 'text',
-                        detail: 0,
-                        format: 0,
-                        mode: 'normal',
-                        style: '',
-                        text: 'Custom page builder allows you to create unique page and product layouts for any type of content.',
-                        version: 1,
-                      },
-                    ],
-                    direction: 'ltr',
-                    format: '',
-                    indent: 0,
-                    textFormat: 0,
-                    version: 1,
-                  },
-                ],
-                direction: 'ltr',
-                format: '',
-                indent: 0,
-                version: 1,
-              },
-            },
-            size: 'oneThird',
-          },
-          {
-            enableLink: false,
-            richText: {
-              root: {
-                type: 'root',
-                children: [
-                  {
-                    type: 'heading',
-                    children: [
-                      {
-                        type: 'text',
-                        detail: 0,
-                        format: 0,
-                        mode: 'normal',
-                        style: '',
-                        text: 'SEO',
-                        version: 1,
-                      },
-                    ],
-                    direction: 'ltr',
-                    format: '',
-                    indent: 0,
-                    tag: 'h3',
-                    version: 1,
-                  },
-                  {
-                    type: 'paragraph',
-                    children: [
-                      {
-                        type: 'text',
-                        detail: 0,
-                        format: 0,
-                        mode: 'normal',
-                        style: '',
-                        text: 'Editors have complete control over SEO data and site content directly from the ',
-                        version: 1,
-                      },
-                      {
-                        type: 'link',
-                        children: [
-                          {
-                            type: 'text',
-                            detail: 0,
-                            format: 0,
-                            mode: 'normal',
-                            style: '',
-                            text: 'admin dashboard',
-                            version: 1,
-                          },
-                        ],
-                        direction: 'ltr',
-                        fields: {
-                          linkType: 'custom',
-                          newTab: false,
-                          url: '/admin',
-                        },
-                        format: '',
-                        indent: 0,
-                        version: 2,
-                      },
-                      {
-                        type: 'text',
-                        detail: 0,
-                        format: 0,
-                        mode: 'normal',
-                        style: '',
-                        text: '.',
-                        version: 1,
-                      },
-                    ],
-                    direction: 'ltr',
-                    format: '',
-                    indent: 0,
-                    textFormat: 0,
-                    version: 1,
-                  },
-                ],
-                direction: 'ltr',
-                format: '',
-                indent: 0,
-                version: 1,
-              },
-            },
-            size: 'oneThird',
-          },
-          {
-            enableLink: false,
-            richText: {
-              root: {
-                type: 'root',
-                children: [
-                  {
-                    type: 'heading',
-                    children: [
-                      {
-                        type: 'text',
-                        detail: 0,
-                        format: 0,
-                        mode: 'normal',
-                        style: '',
-                        text: 'Dark Mode',
-                        version: 1,
-                      },
-                    ],
-                    direction: 'ltr',
-                    format: '',
-                    indent: 0,
-                    tag: 'h3',
-                    version: 1,
-                  },
-                  {
-                    type: 'paragraph',
-                    children: [
-                      {
-                        type: 'text',
-                        detail: 0,
-                        format: 0,
-                        mode: 'normal',
-                        style: '',
-                        text: 'Users will experience this site in their preferred color scheme and each block can be inverted.',
-                        version: 1,
-                      },
-                    ],
-                    direction: 'ltr',
-                    format: '',
-                    indent: 0,
-                    textFormat: 0,
-                    version: 1,
-                  },
-                ],
-                direction: 'ltr',
-                format: '',
-                indent: 0,
-                version: 1,
-              },
-            },
-            size: 'oneThird',
+            title: 'Para iniciantes',
+            text: 'Chegando agora na Umbanda? Kits e guias pensados para os primeiros passos.',
+            linkLabel: 'Dar o primeiro passo',
+            link: { type: 'custom', url: '/shop' },
           },
         ],
       },
-      {
-        blockName: 'Media Block',
-        blockType: 'mediaBlock',
-        media: contentImage,
-      },
-      {
-        blockName: 'CTA',
-        blockType: 'cta',
-        links: [
-          {
-            link: {
-              type: 'custom',
-              appearance: 'default',
-              label: 'All products',
-              url: '/products',
-            },
-          },
-        ],
-        richText: {
-          root: {
-            type: 'root',
-            children: [
-              {
-                type: 'heading',
-                children: [
-                  {
-                    type: 'text',
-                    detail: 0,
-                    format: 0,
-                    mode: 'normal',
-                    style: '',
-                    text: 'This is a call to action',
-                    version: 1,
-                  },
-                ],
-                direction: 'ltr',
-                format: '',
-                indent: 0,
-                tag: 'h3',
-                version: 1,
-              },
-              {
-                type: 'paragraph',
-                children: [
-                  {
-                    type: 'text',
-                    detail: 0,
-                    format: 0,
-                    mode: 'normal',
-                    style: '',
-                    text: 'This is a custom layout building block ',
-                    version: 1,
-                  },
-                  {
-                    type: 'link',
-                    children: [
-                      {
-                        type: 'text',
-                        detail: 0,
-                        format: 0,
-                        mode: 'normal',
-                        style: '',
-                        text: 'configured in the admin dashboard',
-                        version: 1,
-                      },
-                    ],
-                    direction: 'ltr',
-                    fields: {
-                      linkType: 'custom',
-                      newTab: false,
-                      url: '/admin',
-                    },
-                    format: '',
-                    indent: 0,
-                    version: 2,
-                  },
-                  {
-                    type: 'text',
-                    detail: 0,
-                    format: 0,
-                    mode: 'normal',
-                    style: '',
-                    text: '.',
-                    version: 1,
-                  },
-                ],
-                direction: 'ltr',
-                format: '',
-                indent: 0,
-                textFormat: 0,
-                version: 1,
-              },
-            ],
-            direction: 'ltr',
-            format: '',
-            indent: 0,
-            version: 1,
-          },
-        },
-      },
+      { blockType: 'editorialStory', ...EXAMPLE_STORY },
+      { blockType: 'weeklyOffers', ...EXAMPLE_OFFERS },
+      { blockType: 'socialProof', ...EXAMPLE_SOCIAL },
+      { blockType: 'blogTeaser', ...EXAMPLE_BLOG },
+      { blockType: 'newsletter', ...EXAMPLE_NEWSLETTER },
     ],
     meta: {
-      description: 'An open-source ecommerce site built with Payload and Next.js.',
-      // @ts-ignore
-      image: metaImage,
-      title: 'Payload Ecommerce Template',
+      // o modelo "… | nome da loja" do layout não vale para a página do mesmo segmento (a home)
+      title: `${brand.name} — artigos de Umbanda online`,
+      description:
+        'Firmas, guias, ervas, velas e pedras selecionadas com cuidado — para todas as linhas.',
     },
-    title: 'Home',
+  }
+}
+
+/** Global `header`: tudo do protótipo é exemplo (o nome "Institucional" é o padrão do campo). */
+export function headerData({
+  categoryIds,
+}: {
+  categoryIds: Record<CategoryTitle, number>
+}): Omit<Header, 'id'> {
+  const menus = exampleMegaMenus(orixas.map((o) => o.title))
+  return {
+    announcements: EXAMPLE_ANNOUNCEMENTS,
+    // submenus de exemplo levam à loja filtrada pela categoria (etapa 7: filtros reais)
+    megaMenus: CATEGORIES.map((title) => {
+      const id = categoryIds[title]
+      const url = `/shop?category=${id}`
+      const { columns, feature } = menus[title]!
+      return {
+        category: id,
+        columns: columns.map((column) => ({
+          title: column.title,
+          links: column.links.map((label) => ({ link: link({ label, url }) })),
+        })),
+        feature: {
+          kicker: feature.kicker,
+          text: feature.text,
+          link: link({ label: feature.label, url }),
+        },
+        isExample: true,
+      }
+    }),
+    institutional: {
+      columns: EXAMPLE_INSTITUTIONAL.columns.map((column) => ({
+        title: column.title,
+        links: column.links.map((item) => ({ link: link(item) })),
+      })),
+      feature: {
+        kicker: EXAMPLE_INSTITUTIONAL.feature.kicker,
+        text: EXAMPLE_INSTITUTIONAL.feature.text,
+        link: link(EXAMPLE_INSTITUTIONAL.feature.link),
+      },
+      isExample: true,
+    },
+    extras: { showFavorites: true, exampleWhatsapp: EXAMPLE_WHATSAPP, isExample: true },
+    searchSuggestions: {
+      recent: EXAMPLE_SEARCH.recent.map((term) => ({ term })),
+      popular: EXAMPLE_SEARCH.popular.map((term) => ({ term })),
+      isExample: true,
+    },
+  }
+}
+
+/**
+ * Global `footer`: reais o texto da marca, Pix/Visa/Master/Elo e "Acompanhar
+ * pedido"; o resto é exemplo. "Feito com axé no Brasil" fica no padrão do campo.
+ */
+export function footerData(): Omit<Footer, 'id'> {
+  const example = (item: ExampleLink) => ({ link: link(item), isExample: true })
+  return {
+    trust: EXAMPLE_TRUST,
+    about:
+      'Artigos de Umbanda com o cuidado que o axé pede — para todas as linhas, dos 12 Tronos, enviados para todo o Brasil.',
+    paymentMethods: [
+      ...['Pix', 'Visa', 'Master', 'Elo'].map((label) => ({ label, isExample: false })),
+      { label: EXAMPLE_PAYMENT_METHOD, isExample: true },
+    ],
+    columns: [
+      { title: 'Institucional', links: EXAMPLE_FOOTER_LINKS.institutional.map(example) },
+      {
+        title: 'Ajuda',
+        links: [
+          ...EXAMPLE_FOOTER_LINKS.helpBefore.map(example),
+          { link: link({ label: 'Acompanhar pedido', url: '/find-order' }), isExample: false },
+          ...EXAMPLE_FOOTER_LINKS.helpAfter.map(example),
+        ],
+      },
+    ],
+    seo: { ...EXAMPLE_FOOTER_SEO, isExample: true },
+    legal: { cnpj: EXAMPLE_CNPJ, isExample: true },
   }
 }

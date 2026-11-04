@@ -8,15 +8,11 @@ import { contactFormData } from './contact-form'
 import { contactPageData } from './contact-page'
 import { productGuiaData, productGuiaVariant } from './product-guia'
 import { productVelaData } from './product-vela'
-import { homePageData } from './home'
 import { imageHatData } from './image-hat'
 import { imageTshirtBlackData } from './image-tshirt-black'
 import { imageTshirtWhiteData } from './image-tshirt-white'
-import { imageHero1Data } from './image-hero-1'
-import { Address, Category, Transaction, VariantOption } from '@/payload-types'
-import { slugifyPt } from '@/fields/slug'
-import { CATEGORIES } from '@/lib/categories'
-import { CATEGORY_ICONS } from '@/lib/categoryIcons'
+import { Address, Transaction, VariantOption } from '@/payload-types'
+import { seedHome } from './seedHome'
 
 const collections: CollectionSlug[] = [
   'categories',
@@ -35,24 +31,6 @@ const collections: CollectionSlug[] = [
   'transactions',
   'addresses',
   'orders',
-]
-
-const categories = CATEGORIES
-
-/** Os 12 Orixás do hero de docs/prototypes/home.html (L1940–2030), com o Trono escrito como lá. */
-export const orixas = [
-  { title: 'Oxalá', sense: 'Fé', throne: 'Trono da Fé' },
-  { title: 'Logunan', sense: 'Religião', throne: 'Trono da Religião' },
-  { title: 'Ogum', sense: 'Lei', throne: 'Trono da Lei' },
-  { title: 'Oxóssi', sense: 'Conhecimento', throne: 'Trono do Conhecimento' },
-  { title: 'Xangô', sense: 'Justiça', throne: 'Trono da Justiça' },
-  { title: 'Iansã', sense: 'Lei e Tempo', throne: 'Trono da Lei e do Tempo' },
-  { title: 'Oxum', sense: 'Amor', throne: 'Trono do Amor' },
-  { title: 'Oxumaré', sense: 'Renovação', throne: 'Trono da Renovação' },
-  { title: 'Obá', sense: 'Conhecimento', throne: 'Trono do Conhecimento' },
-  { title: 'Obaluaiê', sense: 'Evolução', throne: 'Trono da Evolução' },
-  { title: 'Nanã', sense: 'Decantação', throne: 'Trono da Decantação' },
-  { title: 'Iemanjá', sense: 'Geração', throne: 'Trono da Geração' },
 ]
 
 const purposes = ['Proteção', 'Congá', 'Iniciantes']
@@ -139,21 +117,13 @@ export const seed = async ({
   payload.logger.info(`— Seeding media...`)
 
   // Imagens provisórias do próprio repositório (sem rede): as fotos reais entram na etapa 22.
-  const [imageHatBuffer, imageTshirtBlackBuffer, imageTshirtWhiteBuffer, heroBuffer] =
-    await Promise.all([
-      localFile('hat-logo.png'),
-      localFile('tshirt-black.png'),
-      localFile('tshirt-white.png'),
-      localFile('tshirt-white.png', 'destaque-exemplo.png'),
-    ])
+  const [imageHatBuffer, imageTshirtBlackBuffer, imageTshirtWhiteBuffer] = await Promise.all([
+    localFile('hat-logo.png'),
+    localFile('tshirt-black.png'),
+    localFile('tshirt-white.png'),
+  ])
 
-  const [
-    customer,
-    imageHat,
-    imageTshirtBlack,
-    imageTshirtWhite,
-    imageHero,
-  ] = await Promise.all([
+  const [customer, imageHat, imageTshirtBlack, imageTshirtWhite] = await Promise.all([
     payload.create({
       collection: 'users',
       data: {
@@ -178,28 +148,17 @@ export const seed = async ({
       data: imageTshirtWhiteData,
       file: imageTshirtWhiteBuffer,
     }),
-    payload.create({
-      collection: 'media',
-      data: imageHero1Data,
-      file: heroBuffer,
-    }),
   ])
 
-  payload.logger.info(`— Seeding categories, orixás, purposes and materials...`)
+  // categorias (uma a uma, na ordem do menu), Orixás, home, cabeçalho e rodapé do protótipo
+  payload.logger.info(`— Seeding home, header, footer, categories and orixás...`)
+  await seedHome(payload)
 
-  // Uma a uma, na ordem de CATEGORIES: o `createdAt` é a ordem do menu, da home e do rodapé.
-  const categoryDocs: Category[] = []
-  for (const title of categories) {
-    categoryDocs.push(
-      await payload.create({
-        collection: 'categories',
-        data: { title, slug: slugifyPt(title), icon: CATEGORY_ICONS[title] },
-      }),
-    )
-  }
+  payload.logger.info(`— Seeding purposes and materials...`)
 
-  const [orixaDocs, purposeDocs, materialDocs] = await Promise.all([
-    Promise.all(orixas.map((data) => payload.create({ collection: 'orixas', data }))),
+  const [{ docs: categoryDocs }, { docs: orixaDocs }, purposeDocs, materialDocs] = await Promise.all([
+    payload.find({ collection: 'categories', depth: 0, pagination: false }),
+    payload.find({ collection: 'orixas', depth: 0, pagination: false }),
     Promise.all(purposes.map((title) => payload.create({ collection: 'purposes', data: { title } }))),
     Promise.all(materials.map((title) => payload.create({ collection: 'materials', data: { title } }))),
   ])
@@ -297,23 +256,13 @@ export const seed = async ({
 
   payload.logger.info(`— Seeding pages...`)
 
-  const [_, contactPage] = await Promise.all([
-    payload.create({
-      collection: 'pages',
-      depth: 0,
-      data: homePageData({
-        contentImage: imageHero,
-        metaImage: imageHat,
-      }),
+  await payload.create({
+    collection: 'pages',
+    depth: 0,
+    data: contactPageData({
+      contactForm: contactForm,
     }),
-    payload.create({
-      collection: 'pages',
-      depth: 0,
-      data: contactPageData({
-        contactForm: contactForm,
-      }),
-    }),
-  ])
+  })
 
   payload.logger.info(`— Seeding addresses...`)
 

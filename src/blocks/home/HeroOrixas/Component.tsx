@@ -69,7 +69,8 @@ export function HeroOrixasBlock({
       aria-label="Destaque da loja"
       className="mx-auto mb-5 w-full max-w-loja px-5"
     >
-      <div className="superficie-escura grid overflow-hidden rounded-cartao bg-superficie-inversa text-texto-inverso lg:min-h-altura-hero lg:grid-cols-[1fr_1.15fr]">
+      {/* minmax(0, …): senão a coluna mede o conteúdo mínimo do carrossel (a fila dos slides) */}
+      <div className="superficie-escura grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-cartao bg-superficie-inversa text-texto-inverso lg:min-h-altura-hero lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <div className="flex flex-col justify-center gap-4 px-6 pt-8 pb-6 lg:px-12 lg:py-13">
           {kicker ? (
             <p className="text-xs font-semiforte tracking-sobretitulo text-destaque-texto-inverso uppercase">
