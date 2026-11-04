@@ -1906,6 +1906,133 @@ export interface Header {
         id?: string | null;
       }[]
     | null;
+  announcements?:
+    | {
+        text: string;
+        /**
+         * Parte do texto que aparece em negrito. Ex.: R$ 199
+         */
+        highlight?: string | null;
+        /**
+         * Só aparece no ambiente de desenvolvimento, com o selo EXEMPLO.
+         */
+        isExample?: boolean | null;
+        id?: string | null;
+      }[]
+    | null;
+  megaMenus?:
+    | {
+        category: number | Category;
+        columns?:
+          | {
+              title: string;
+              links?:
+                | {
+                    link: {
+                      type?: ('reference' | 'custom') | null;
+                      newTab?: boolean | null;
+                      reference?: {
+                        relationTo: 'pages';
+                        value: number | Page;
+                      } | null;
+                      url?: string | null;
+                      label: string;
+                    };
+                    id?: string | null;
+                  }[]
+                | null;
+              id?: string | null;
+            }[]
+          | null;
+        feature?: {
+          kicker?: string | null;
+          text?: string | null;
+          link?: {
+            type?: ('reference' | 'custom') | null;
+            newTab?: boolean | null;
+            reference?: {
+              relationTo: 'pages';
+              value: number | Page;
+            } | null;
+            url?: string | null;
+            label: string;
+          };
+        };
+        /**
+         * Só aparece no ambiente de desenvolvimento, com o selo EXEMPLO.
+         */
+        isExample?: boolean | null;
+        id?: string | null;
+      }[]
+    | null;
+  institutional?: {
+    label?: string | null;
+    columns?:
+      | {
+          title: string;
+          links?:
+            | {
+                link: {
+                  type?: ('reference' | 'custom') | null;
+                  newTab?: boolean | null;
+                  reference?: {
+                    relationTo: 'pages';
+                    value: number | Page;
+                  } | null;
+                  url?: string | null;
+                  label: string;
+                };
+                id?: string | null;
+              }[]
+            | null;
+          id?: string | null;
+        }[]
+      | null;
+    feature?: {
+      kicker?: string | null;
+      text?: string | null;
+      link?: {
+        type?: ('reference' | 'custom') | null;
+        newTab?: boolean | null;
+        reference?: {
+          relationTo: 'pages';
+          value: number | Page;
+        } | null;
+        url?: string | null;
+        label: string;
+      };
+    };
+    /**
+     * Só aparece no ambiente de desenvolvimento, com o selo EXEMPLO.
+     */
+    isExample?: boolean | null;
+  };
+  extras?: {
+    showFavorites?: boolean | null;
+    exampleWhatsapp?: string | null;
+    /**
+     * Só aparece no ambiente de desenvolvimento, com o selo EXEMPLO.
+     */
+    isExample?: boolean | null;
+  };
+  searchSuggestions?: {
+    recent?:
+      | {
+          term: string;
+          id?: string | null;
+        }[]
+      | null;
+    popular?:
+      | {
+          term: string;
+          id?: string | null;
+        }[]
+      | null;
+    /**
+     * Só aparece no ambiente de desenvolvimento, com o selo EXEMPLO.
+     */
+    isExample?: boolean | null;
+  };
   updatedAt?: string | null;
   createdAt?: string | null;
 }
@@ -1951,6 +2078,121 @@ export interface HeaderSelect<T extends boolean = true> {
               label?: T;
             };
         id?: T;
+      };
+  announcements?:
+    | T
+    | {
+        text?: T;
+        highlight?: T;
+        isExample?: T;
+        id?: T;
+      };
+  megaMenus?:
+    | T
+    | {
+        category?: T;
+        columns?:
+          | T
+          | {
+              title?: T;
+              links?:
+                | T
+                | {
+                    link?:
+                      | T
+                      | {
+                          type?: T;
+                          newTab?: T;
+                          reference?: T;
+                          url?: T;
+                          label?: T;
+                        };
+                    id?: T;
+                  };
+              id?: T;
+            };
+        feature?:
+          | T
+          | {
+              kicker?: T;
+              text?: T;
+              link?:
+                | T
+                | {
+                    type?: T;
+                    newTab?: T;
+                    reference?: T;
+                    url?: T;
+                    label?: T;
+                  };
+            };
+        isExample?: T;
+        id?: T;
+      };
+  institutional?:
+    | T
+    | {
+        label?: T;
+        columns?:
+          | T
+          | {
+              title?: T;
+              links?:
+                | T
+                | {
+                    link?:
+                      | T
+                      | {
+                          type?: T;
+                          newTab?: T;
+                          reference?: T;
+                          url?: T;
+                          label?: T;
+                        };
+                    id?: T;
+                  };
+              id?: T;
+            };
+        feature?:
+          | T
+          | {
+              kicker?: T;
+              text?: T;
+              link?:
+                | T
+                | {
+                    type?: T;
+                    newTab?: T;
+                    reference?: T;
+                    url?: T;
+                    label?: T;
+                  };
+            };
+        isExample?: T;
+      };
+  extras?:
+    | T
+    | {
+        showFavorites?: T;
+        exampleWhatsapp?: T;
+        isExample?: T;
+      };
+  searchSuggestions?:
+    | T
+    | {
+        recent?:
+          | T
+          | {
+              term?: T;
+              id?: T;
+            };
+        popular?:
+          | T
+          | {
+              term?: T;
+              id?: T;
+            };
+        isExample?: T;
       };
   updatedAt?: T;
   createdAt?: T;

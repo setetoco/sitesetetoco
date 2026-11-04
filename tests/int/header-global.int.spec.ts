@@ -1,0 +1,152 @@
+import type { ArrayField, Field, GlobalAfterChangeHook, GroupField, Payload } from 'payload'
+import { getPayload } from 'payload'
+import { revalidateTag } from 'next/cache'
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+
+import { isExampleField } from '@/fields/isExample'
+import { Header } from '@/globals/Header'
+import { revalidateGlobal } from '@/globals/hooks/revalidateGlobal'
+import config from '@/payload.config'
+
+/**
+ * Etapa 6, tarefa 4: o conteúdo do cabeçalho (barra de avisos, menus grandes,
+ * Institucional, extras e sugestões da busca) vem do global `header`, cada
+ * parte com o seu "Conteúdo de exemplo". Salvar o global limpa a tag
+ * `global_header`, a mesma que `getCachedGlobal('header')` usa.
+ */
+
+const named = (fields: Field[], name: string): Field => {
+  const found = fields.find((f) => 'name' in f && f.name === name)
+  if (!found) throw new Error(`campo "${name}" não existe`)
+  return found
+}
+const array = (fields: Field[], name: string) => {
+  const f = named(fields, name)
+  expect(f.type, name).toBe('array')
+  return f as ArrayField
+}
+const group = (fields: Field[], name: string) => {
+  const f = named(fields, name)
+  expect(f.type, name).toBe('group')
+  return f as GroupField
+}
+const expectExample = (fields: Field[]) =>
+  expect(named(fields, 'isExample')).toMatchObject(isExampleField())
+
+/** Lista de links: array `links` cujas linhas são um `link()`. */
+const expectLinks = (fields: Field[]) => {
+  const links = array(fields, 'links')
+  expect(named(links.fields, 'link').type).toBe('group')
+}
+/** Destaque do menu: chamada, texto e link. */
+const expectFeature = (fields: Field[]) => {
+  const feature = group(fields, 'feature')
+  expect(named(feature.fields, 'kicker').type).toBe('text')
+  expect(named(feature.fields, 'text').type).toBe('text')
+  expect(named(feature.fields, 'link').type).toBe('group')
+}
+const expectColumns = (fields: Field[]) => {
+  const columns = array(fields, 'columns')
+  expect(named(columns.fields, 'title').type).toBe('text')
+  expectLinks(columns.fields)
+  return columns
+}
+
+describe('global header: campos do conteúdo', () => {
+  test('navItems antigo continua (sai na tarefa 6)', () => {
+    array(Header.fields, 'navItems')
+  })
+
+  test('announcements: até 5 avisos com texto obrigatório e trecho em destaque', () => {
+    const announcements = array(Header.fields, 'announcements')
+    expect(announcements.maxRows).toBe(5)
+    expect(named(announcements.fields, 'text')).toMatchObject({ type: 'text', required: true })
+    const highlight = named(announcements.fields, 'highlight')
+    expect(highlight.type).toBe('text')
+    expect((highlight as { required?: boolean }).required).toBeFalsy()
+    expectExample(announcements.fields)
+  })
+
+  test('megaMenus: categoria obrigatória, até 2 colunas de links e destaque', () => {
+    const mega = array(Header.fields, 'megaMenus')
+    expect(named(mega.fields, 'category')).toMatchObject({
+      type: 'relationship',
+      relationTo: 'categories',
+      required: true,
+    })
+    expect(expectColumns(mega.fields).maxRows).toBe(2)
+    expectFeature(mega.fields)
+    expectExample(mega.fields)
+  })
+
+  test('institutional: rótulo "Institucional", colunas e destaque', () => {
+    const inst = group(Header.fields, 'institutional')
+    expect(named(inst.fields, 'label')).toMatchObject({
+      type: 'text',
+      defaultValue: 'Institucional',
+    })
+    expectColumns(inst.fields)
+    expectFeature(inst.fields)
+    expectExample(inst.fields)
+  })
+
+  test('extras: favoritos e WhatsApp de exemplo', () => {
+    const extras = group(Header.fields, 'extras')
+    expect(named(extras.fields, 'showFavorites').type).toBe('checkbox')
+    expect(named(extras.fields, 'exampleWhatsapp').type).toBe('text')
+    expectExample(extras.fields)
+  })
+
+  test('searchSuggestions: buscas recentes e mais buscadas', () => {
+    const search = group(Header.fields, 'searchSuggestions')
+    for (const name of ['recent', 'popular']) {
+      expect(named(array(search.fields, name).fields, 'term').type).toBe('text')
+    }
+    expectExample(search.fields)
+  })
+})
+
+describe('revalidateGlobal', () => {
+  afterEach(() => vi.mocked(revalidateTag).mockClear())
+
+  const run = (hook: GlobalAfterChangeHook, context: Record<string, unknown>) =>
+    hook({
+      doc: { id: 1 },
+      previousDoc: {},
+      req: { context },
+    } as unknown as Parameters<GlobalAfterChangeHook>[0])
+
+  test('limpa a tag do global com o perfil "max" e devolve o doc', () => {
+    expect(run(revalidateGlobal('global_header'), {})).toEqual({ id: 1 })
+    expect(revalidateTag).toHaveBeenCalledExactlyOnceWith('global_header', 'max')
+  })
+
+  test('respeita disableRevalidate (seed e testes fora do Next)', () => {
+    run(revalidateGlobal('global_header'), { disableRevalidate: true })
+    expect(revalidateTag).not.toHaveBeenCalled()
+  })
+
+  test('o header usa a tag de getCachedGlobal', () => {
+    const hooks = Header.hooks?.afterChange ?? []
+    expect(hooks).toHaveLength(1)
+    run(hooks[0], {})
+    expect(revalidateTag).toHaveBeenCalledExactlyOnceWith('global_header', 'max')
+  })
+})
+
+describe('global header no banco de teste', () => {
+  let payload: Payload
+  beforeAll(async () => {
+    payload = await getPayload({ config: await config })
+  })
+
+  test('salva sem preencher os campos novos (o seed atual só manda navItems)', async () => {
+    const saved = await payload.updateGlobal({
+      slug: 'header',
+      data: { navItems: [] },
+      context: { disableRevalidate: true },
+    })
+    expect(saved.institutional?.label).toBe('Institucional')
+    expect(saved.announcements ?? []).toEqual([])
+  })
+})
