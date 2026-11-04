@@ -77,7 +77,8 @@ const RULES: Rule[] = [
 /**
  * Exceção na própria linha: `check-launch-ok: <motivo>` (em comentário). Só cala
  * texto em inglês (termo que fica em inglês de propósito); Stripe, marca do Payload,
- * fora do Brasil, banco do exemplo e navegação do exemplo nunca têm exceção. O motivo é obrigatório (2+ palavras);
+ * fora do Brasil, banco do exemplo, navegação do exemplo e exemplo do protótipo nunca têm
+ * exceção. O motivo é obrigatório (2+ palavras);
  * sem ele, a linha reprova como "Exceção sem motivo".
  */
 export function lineException(line: string): 'ok' | 'sem-motivo' | null {

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 
 import { filesUnder, GUARDED, NOT_CREATED_YET } from '../helpers/guarded'
@@ -126,6 +126,13 @@ describe('nenhuma cor fora dos tokens nos arquivos base', () => {
   test('há arquivos vigiados em todas as pastas', () => {
     for (const entry of GUARDED.filter((e) => !NOT_CREATED_YET.includes(e))) {
       expect(filesUnder(entry).length, entry).toBeGreaterThan(0)
+    }
+  })
+
+  // Pasta que já existe não pode ficar em NOT_CREATED_YET: a lista só serve para pular o que ainda não foi criado.
+  test('NOT_CREATED_YET só lista pastas que ainda não existem', () => {
+    for (const entry of NOT_CREATED_YET) {
+      expect(existsSync(entry), `${entry} já existe: tire de NOT_CREATED_YET`).toBe(false)
     }
   })
 

@@ -28,7 +28,9 @@ describe('conteúdo de exemplo', () => {
 
   it('selo mostra EXEMPLO só quando pedido', () => {
     const { rerender } = render(<ExampleSeal show />)
-    expect(screen.getByText('EXEMPLO')).toBeTruthy()
+    const seal = screen.getByText('EXEMPLO')
+    // camada "sobre link": fica por cima dos links esticados dos cartões do bloco
+    expect(seal.className).toContain('z-sobre-link')
     rerender(<ExampleSeal show={false} />)
     expect(screen.queryByText('EXEMPLO')).toBeNull()
   })

@@ -24,6 +24,7 @@ describe('detector de sobras do exemplo do Payload', () => {
     ["code: 'BEMVINDO',", 'Exemplo do protótipo'],
     ["cnpj: '00.000.000/0001-00',", 'Exemplo do protótipo'],
     ["whatsapp: '5511999999999',", 'Exemplo do protótipo'],
+    ['<p>+12 mil clientes</p>', 'Exemplo do protótipo'],
   ])('acha sobra em %s', (line, category) => {
     expect(findLeftovers(line, 'x.tsx').map((f) => f.category)).toContain(category)
   })
