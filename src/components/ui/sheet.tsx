@@ -14,6 +14,10 @@ function SheetTrigger({ ...props }: React.ComponentProps<typeof SheetPrimitive.T
   return <SheetPrimitive.Trigger data-slot="sheet-trigger" {...props} />
 }
 
+function SheetClose({ ...props }: React.ComponentProps<typeof SheetPrimitive.Close>) {
+  return <SheetPrimitive.Close data-slot="sheet-close" {...props} />
+}
+
 function SheetPortal({ ...props }: React.ComponentProps<typeof SheetPrimitive.Portal>) {
   return <SheetPrimitive.Portal data-slot="sheet-portal" {...props} />
 }
@@ -38,9 +42,12 @@ function SheetContent({
   className,
   children,
   side = 'right',
+  showCloseButton = true,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: 'top' | 'right' | 'bottom' | 'left'
+  /** `false`: quem usa desenha o próprio "Fechar …" (com `SheetClose`). */
+  showCloseButton?: boolean
 }) {
   return (
     <SheetPortal>
@@ -63,22 +70,14 @@ function SheetContent({
       >
         {children}
         {/* Alvo de 44 px e nome em PT-BR (docs/design.md, Acessibilidade 3 e 6). */}
-        <SheetPrimitive.Close className="absolute top-2 right-2 inline-flex size-11 items-center justify-center rounded-controle text-texto-secundario transicao-suave hover:bg-superficie-elevada hover:text-texto-primario">
-          <Icon name="close" />
-          <span className="sr-only">Fechar</span>
-        </SheetPrimitive.Close>
+        {showCloseButton ? (
+          <SheetPrimitive.Close className="absolute top-2 right-2 inline-flex size-11 items-center justify-center rounded-controle text-texto-secundario transicao-suave hover:bg-superficie-elevada hover:text-texto-primario">
+            <Icon name="close" />
+            <span className="sr-only">Fechar</span>
+          </SheetPrimitive.Close>
+        ) : null}
       </SheetPrimitive.Content>
     </SheetPortal>
-  )
-}
-
-function SheetHeader({ className, ...props }: React.ComponentProps<'div'>) {
-  return (
-    <div
-      data-slot="sheet-header"
-      className={cn('flex flex-col gap-1.5 p-4', className)}
-      {...props}
-    />
   )
 }
 
@@ -105,4 +104,4 @@ function SheetDescription({
   )
 }
 
-export { Sheet, SheetTrigger, SheetContent, SheetHeader, SheetTitle, SheetDescription }
+export { Sheet, SheetTrigger, SheetClose, SheetContent, SheetTitle, SheetDescription }

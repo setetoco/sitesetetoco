@@ -16,6 +16,7 @@ import type { NavCategory } from '@/utilities/getCategories'
 
 import { AccountLink } from './AccountLink'
 import { AnnouncementBar } from './AnnouncementBar'
+import { CategoryNav } from './CategoryNav'
 import { MobileMenu } from './MobileMenu'
 import { SearchPalette } from './SearchPalette'
 import { actionButton, kbd } from './styles'
@@ -55,8 +56,9 @@ function WhatsappLink({ href }: { href: string }) {
 
 /**
  * Cabeçalho da loja (`.header-wrap` de home.html). A barra de avisos e a busca
- * do celular rolam com a página; só a linha principal fica presa (e, a partir
- * de `lg`, o menu de categorias da Task 7). Condensar ao rolar = sombra e o
+ * do celular rolam com a página; só a linha principal fica presa e, a partir
+ * de `lg`, o menu de categorias logo abaixo dela (dentro do mesmo `<header>`,
+ * presos juntos; os painéis abertos ficam por cima da página). Condensar ao rolar = sombra e o
  * slogan do logo some por opacidade; nenhuma altura muda (sem salto de layout).
  * O `scroll-padding` de tokens.css soma as alturas presas.
  */
@@ -86,82 +88,103 @@ export function HeaderClient({ header, categories, isProduction }: Props) {
 
       <header
         className={cn(
-          'superficie-escura sticky top-0 z-fixo border-b border-borda-sobre-inverso bg-superficie-inversa-elevada text-texto-inverso transition-shadow duration-(--duracao-media) ease-(--ease-padrao)',
+          'superficie-escura sticky top-0 z-fixo bg-superficie-inversa-elevada text-texto-inverso transition-shadow duration-(--duracao-media) ease-(--ease-padrao)',
           condensed && 'shadow-sobreposto',
         )}
       >
-        <div className="mx-auto grid h-altura-cabecalho-movel max-w-loja grid-cols-[auto_1fr_auto] items-center gap-2 px-3 lg:h-altura-cabecalho lg:gap-7 lg:px-5">
-          <div className="lg:hidden">
-            <React.Suspense fallback={null}>
-              <MobileMenu categories={categories} />
-            </React.Suspense>
-          </div>
+        {/* A divisória é da linha principal (`.header-main`), na largura toda. */}
+        <div className="border-b border-borda-sobre-inverso">
+          <div className="mx-auto grid h-altura-cabecalho-movel max-w-loja grid-cols-[auto_1fr_auto] items-center gap-2 px-3 lg:h-altura-cabecalho lg:gap-7 lg:px-5">
+            <div className="lg:hidden">
+              <MobileMenu
+                categories={categories}
+                megaMenus={header.megaMenus}
+                institutional={header.institutional}
+                isProduction={isProduction}
+                whatsapp={
+                  realWhatsapp
+                    ? { href: realWhatsapp, isExample: false }
+                    : exampleWhatsapp
+                      ? { href: exampleWhatsapp, isExample: true }
+                      : null
+                }
+                showFavorites={showFavorites}
+              />
+            </div>
 
-          {/* Dois desenhos do logo (um por faixa): no celular o slogan sai do
+            {/* Dois desenhos do logo (um por faixa): no celular o slogan sai do
               desenho, como `.logo .word small { display: none }` do protótipo.
               O nome do link fica no `aria-label` (um só, qualquer que seja o visível). */}
-          <Link
-            href="/"
-            aria-label={brand.name}
-            className="flex min-h-11 items-center justify-self-center rounded-controle lg:justify-self-start"
-          >
-            <Logo tone="inverse" tagline={false} className="w-27 lg:hidden" />
-            <Logo
-              tone="inverse"
-              className="hidden lg:block"
-              taglineClassName={cn(
-                'transition-opacity duration-(--duracao-media) ease-(--ease-padrao)',
-                condensed && 'opacity-0',
-              )}
-            />
-          </Link>
-
-          <Button
-            variant="link"
-            size="clear"
-            aria-haspopup="dialog"
-            aria-keyshortcuts="/"
-            onClick={openSearch}
-            className={cn(
-              searchField,
-              'hidden h-11 max-w-140 justify-self-center pr-2 pl-4.5 lg:flex',
-            )}
-          >
-            <Icon name="search" />
-            <span className="flex-1 truncate">Busque por firmas, pingentes, pedras…</span>
-            <kbd aria-hidden className={kbd}>
-              /
-            </kbd>
-            <span
-              aria-hidden
-              className="grid size-8 place-items-center rounded-pill bg-acao-primaria text-texto-sobre-acao"
+            <Link
+              href="/"
+              aria-label={brand.name}
+              className="flex min-h-11 items-center justify-self-center rounded-controle lg:justify-self-start"
             >
-              <Icon name="arrowRight" />
-            </span>
-          </Button>
+              <Logo tone="inverse" tagline={false} className="w-27 lg:hidden" />
+              <Logo
+                tone="inverse"
+                className="hidden lg:block"
+                taglineClassName={cn(
+                  'transition-opacity duration-(--duracao-media) ease-(--ease-padrao)',
+                  condensed && 'opacity-0',
+                )}
+              />
+            </Link>
 
-          <div className="flex items-center gap-1.5">
-            {realWhatsapp ? <WhatsappLink href={realWhatsapp} /> : null}
-            {exampleWhatsapp || showFavorites ? (
-              // Só exemplo (nunca em produção): um selo compacto acima do grupo,
-              // irmão dos botões, para não encolher nem cobrir o alvo de 44 px.
-              <div className="relative hidden items-center gap-1.5 lg:flex">
-                {exampleWhatsapp ? <WhatsappLink href={exampleWhatsapp} /> : null}
-                {showFavorites ? (
-                  <Link href="#" aria-label="Favoritos" className={actionButton}>
-                    <Icon name="heart" size="md" />
-                  </Link>
-                ) : null}
-                <ExampleSeal
-                  show
-                  className="pointer-events-none -top-3 right-auto left-1/2 -translate-x-1/2 px-1.5 py-0 leading-compacta"
-                />
-              </div>
-            ) : null}
-            <AccountLink />
-            <MiniCart isProduction={isProduction} />
+            <Button
+              variant="link"
+              size="clear"
+              aria-haspopup="dialog"
+              aria-keyshortcuts="/"
+              onClick={openSearch}
+              className={cn(
+                searchField,
+                'hidden h-11 max-w-140 justify-self-center pr-2 pl-4.5 lg:flex',
+              )}
+            >
+              <Icon name="search" />
+              <span className="flex-1 truncate">Busque por firmas, pingentes, pedras…</span>
+              <kbd aria-hidden className={kbd}>
+                /
+              </kbd>
+              <span
+                aria-hidden
+                className="grid size-8 place-items-center rounded-pill bg-acao-primaria text-texto-sobre-acao"
+              >
+                <Icon name="arrowRight" />
+              </span>
+            </Button>
+
+            <div className="flex items-center gap-1.5">
+              {realWhatsapp ? <WhatsappLink href={realWhatsapp} /> : null}
+              {exampleWhatsapp || showFavorites ? (
+                // Só exemplo (nunca em produção): um selo compacto acima do grupo,
+                // irmão dos botões, para não encolher nem cobrir o alvo de 44 px.
+                <div className="relative hidden items-center gap-1.5 lg:flex">
+                  {exampleWhatsapp ? <WhatsappLink href={exampleWhatsapp} /> : null}
+                  {showFavorites ? (
+                    <Link href="#" aria-label="Favoritos" className={actionButton}>
+                      <Icon name="heart" size="md" />
+                    </Link>
+                  ) : null}
+                  <ExampleSeal
+                    show
+                    className="pointer-events-none -top-3 right-auto left-1/2 -translate-x-1/2 px-1.5 py-0 leading-compacta"
+                  />
+                </div>
+              ) : null}
+              <AccountLink />
+              <MiniCart isProduction={isProduction} />
+            </div>
           </div>
         </div>
+
+        <CategoryNav
+          categories={categories}
+          megaMenus={header.megaMenus}
+          institutional={header.institutional}
+          isProduction={isProduction}
+        />
       </header>
 
       {/* Só um botão que abre a paleta: o marco `search` é o formulário dela. */}

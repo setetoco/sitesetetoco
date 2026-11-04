@@ -1,115 +1,249 @@
 'use client'
 
-import type { NavCategory } from '@/utilities/getCategories'
+import Link from 'next/link'
+import * as React from 'react'
 
+import { ExampleSeal } from '@/components/store/ExampleSeal'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from '@/components/ui/sheet'
+import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
+import { brand } from '@/lib/brand'
+import { envOf, isExampleOnlyVisible } from '@/lib/example'
+import type { Header } from '@/payload-types'
 import { useAuth } from '@/providers/Auth'
-import Link from 'next/link'
-import { usePathname, useSearchParams } from 'next/navigation'
-import React, { useEffect, useState } from 'react'
+import { cn } from '@/utilities/cn'
+import type { NavCategory } from '@/utilities/getCategories'
 
-interface Props {
+import { institutionalOf, type Submenu, SubmenuColumn, submenuOf } from './MegaMenu'
+
+/** WhatsApp da seção Ajuda: o número real ou o de exemplo (com selo). */
+type DrawerWhatsapp = { href: string; isExample: boolean }
+
+type Props = {
   categories: NavCategory[]
+  megaMenus: Header['megaMenus']
+  institutional: Header['institutional']
+  isProduction: boolean
+  whatsapp: DrawerWhatsapp | null
+  showFavorites: boolean
 }
 
-// Provisório: a Task 7 refaz a gaveta inteira (protótipo `.drawer`).
-export function MobileMenu({ categories }: Props) {
+/** A partir de `lg` a gaveta não existe (o menu de categorias assume): fecha se a tela crescer. */
+const DESKTOP = '(min-width: 64rem)'
+
+/**
+ * Linha da gaveta (`.d-item`): divisória embaixo, alvo de 44 px. O anel de
+ * foco fica por dentro (a gaveta rola e cortaria o de fora nas bordas).
+ */
+const row =
+  'flex min-h-11 w-full items-center justify-start gap-3 rounded-none border-b border-borda-padrao px-4 py-3.25 text-left text-sm font-regular text-texto-primario no-underline hover:text-texto-primario focus-visible:-outline-offset-2 active:bg-superficie-elevada'
+
+/** Conta e Favoritos (`.drawer-account`): faixa branca com o ícone num disco. */
+const accountRow =
+  'flex min-h-11 items-center gap-3 border-b border-borda-padrao bg-superficie-cartao p-4 text-sm font-medio text-texto-primario no-underline focus-visible:-outline-offset-2'
+
+const avatar =
+  'grid size-9.5 shrink-0 place-items-center rounded-pill bg-superficie-elevada text-acao-primaria'
+
+/** Rótulo de seção (`.sect`): caixa alta pequena. */
+const sectionLabel =
+  'px-4 pt-3.5 pb-1.5 text-xs font-semiforte tracking-marcador text-texto-secundario uppercase'
+
+type Expandable = { key: string; label: string; submenu: Submenu }
+
+/**
+ * Gaveta do celular (`.drawer` de home.html) sobre `ui/sheet`: foco preso,
+ * fundo inerte, Esc e "Fechar menu" fecham e o foco volta ao botão do menu.
+ * Categoria com submenu visível abre as subcategorias ali mesmo (uma por
+ * vez), com o nome da coluna rotulando a lista; sem submenu, link. Favoritos,
+ * WhatsApp de exemplo e as redes do rodapé são exemplo: só no desenvolvimento,
+ * com selo. Escolher um link fecha a gaveta.
+ */
+export function MobileMenu({
+  categories,
+  megaMenus,
+  institutional,
+  isProduction,
+  whatsapp,
+  showFavorites,
+}: Props) {
   const { user } = useAuth()
+  const env = envOf(isProduction)
+  const baseId = React.useId()
+  const [isOpen, setIsOpen] = React.useState(false)
+  const [expanded, setExpanded] = React.useState<string | null>(null)
 
-  const pathname = usePathname()
-  const searchParams = useSearchParams()
-  const [isOpen, setIsOpen] = useState(false)
-
-  const closeMobileMenu = () => setIsOpen(false)
-
-  useEffect(() => {
-    const handleResize = () => {
-      if (window.innerWidth > 768) {
-        setIsOpen(false)
-      }
+  React.useEffect(() => {
+    const query = window.matchMedia(DESKTOP)
+    const onChange = (event: MediaQueryListEvent) => {
+      if (event.matches) setIsOpen(false)
     }
-    window.addEventListener('resize', handleResize)
-    return () => window.removeEventListener('resize', handleResize)
-  }, [isOpen])
+    query.addEventListener('change', onChange)
+    return () => query.removeEventListener('change', onChange)
+  }, [])
 
-  const [prevRoute, setPrevRoute] = useState({ pathname, searchParams })
-  if (prevRoute.pathname !== pathname || prevRoute.searchParams !== searchParams) {
-    setPrevRoute({ pathname, searchParams })
-    setIsOpen(false)
+  const firstName = user?.name?.trim().split(/\s+/)[0]
+  const extra = institutionalOf(institutional, env)
+  const showExample = isExampleOnlyVisible(env)
+
+  const renderExpandable = ({ key, label, submenu }: Expandable) => {
+    const isExpanded = expanded === key
+    const subId = `${baseId}-sub-${key}`
+    return (
+      <li key={key}>
+        <Button
+          variant="link"
+          size="clear"
+          aria-expanded={isExpanded}
+          aria-controls={subId}
+          onClick={() => setExpanded(isExpanded ? null : key)}
+          className={row}
+        >
+          {label}
+          <Icon
+            name="chevronDown"
+            className={cn('ml-auto opacity-40 transicao-suave', isExpanded && 'rotate-180')}
+          />
+        </Button>
+        <div id={subId} hidden={!isExpanded} className="relative bg-superficie-cartao">
+          {submenu.columns.map((column, index) => (
+            <SubmenuColumn
+              key={column.id ?? index}
+              id={`${subId}-coluna-${index}`}
+              column={column}
+              titleClassName="pt-2.5 pr-4 pb-1 pl-11.5 text-xs font-semiforte text-texto-secundario"
+              linkClassName="flex min-h-11 items-center border-b border-borda-padrao py-2.75 pr-4 pl-11.5 text-sm text-texto-secundario no-underline focus-visible:-outline-offset-2"
+            />
+          ))}
+          <ExampleSeal show={submenu.isExample} className="pointer-events-none" />
+        </div>
+      </li>
+    )
   }
 
   return (
     <Sheet onOpenChange={setIsOpen} open={isOpen}>
       <SheetTrigger
         aria-label="Abrir menu"
-        className="relative flex h-11 w-11 items-center justify-center rounded-controle text-texto-inverso transition-colors"
+        className="flex size-11 items-center justify-center rounded-controle text-texto-inverso transicao-suave hover:bg-superficie-inversa-realce"
       >
         <Icon name="menu" size="md" />
       </SheetTrigger>
 
-      <SheetContent side="left" className="px-4">
-        <SheetHeader className="px-0 pt-4 pb-0">
-          <SheetTitle>My Store</SheetTitle>
+      <SheetContent
+        side="left"
+        showCloseButton={false}
+        aria-describedby={undefined}
+        onClick={(event) => {
+          if ((event.target as Element).closest('a[href]')) setIsOpen(false)
+        }}
+        className="w-[min(86vw,21.25rem)] gap-0 overflow-y-auto overscroll-contain border-0 bg-superficie-base text-texto-primario sm:max-w-none"
+      >
+        <SheetTitle className="sr-only">Menu de navegação</SheetTitle>
 
-          <SheetDescription />
-        </SheetHeader>
-
-        <div className="py-4">
-          {categories.length ? (
-            <ul className="flex w-full flex-col">
-              {categories.map((category) => (
-                <li className="py-2" key={category.id}>
-                  <Link href={category.href}>{category.title}</Link>
-                </li>
-              ))}
-            </ul>
-          ) : null}
+        <div className="superficie-escura flex items-center justify-between bg-superficie-inversa-elevada py-4 pr-2 pl-4 text-texto-inverso">
+          <span className="font-display text-base font-semiforte">{brand.shortName}</span>
+          <SheetClose asChild>
+            <Button
+              variant="link"
+              size="clear"
+              aria-label="Fechar menu"
+              className="size-11 text-texto-inverso no-underline hover:bg-superficie-inversa-realce hover:text-texto-inverso"
+            >
+              <Icon name="close" size="md" />
+            </Button>
+          </SheetClose>
         </div>
 
-        {user ? (
-          <div className="mt-4">
-            <h2 className="text-xl mb-4">My account</h2>
-            <hr className="my-2" />
-            <ul className="flex flex-col gap-2">
-              <li>
-                <Link href="/orders">Orders</Link>
-              </li>
-              <li>
-                <Link href="/account/addresses">Addresses</Link>
-              </li>
-              <li>
-                <Link href="/account">Manage account</Link>
-              </li>
-              <li className="mt-6">
-                <Button asChild variant="outline">
-                  <Link href="/logout">Log out</Link>
-                </Button>
-              </li>
-            </ul>
+        <Link href={user ? '/account' : '/login'} className={accountRow}>
+          <span className={avatar}>
+            <Icon name="user" size="md" />
+          </span>
+          {user ? (
+            <span>{firstName ? `Olá, ${firstName}` : 'Minha conta'}</span>
+          ) : (
+            <span>
+              Entrar ou cadastrar
+              <small className="block text-xs font-regular text-texto-secundario">
+                {showExample && showFavorites
+                  ? 'Acompanhe pedidos e favoritos'
+                  : 'Acompanhe seus pedidos'}
+              </small>
+            </span>
+          )}
+        </Link>
+
+        {showExample && showFavorites ? (
+          <div className="relative">
+            <Link href="#" className={accountRow}>
+              <span className={avatar}>
+                <Icon name="heart" size="md" />
+              </span>
+              <span>Favoritos</span>
+            </Link>
+            <ExampleSeal show className="pointer-events-none top-1/2 right-4 -translate-y-1/2" />
           </div>
-        ) : (
-          <div>
-            <h2 className="text-xl mb-4">My account</h2>
-            <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
-              <Button asChild className="w-full sm:flex-1" variant="outline">
-                <Link href="/login">Log in</Link>
-              </Button>
-              <span className="text-center text-sm text-muted-foreground sm:text-base">or</span>
-              <Button asChild className="w-full sm:flex-1">
-                <Link href="/create-account">Create an account</Link>
-              </Button>
-            </div>
+        ) : null}
+
+        <nav className="py-2">
+          <p id={`${baseId}-categorias`} className={sectionLabel}>
+            Categorias
+          </p>
+          <ul aria-labelledby={`${baseId}-categorias`}>
+            {categories.map((category) => {
+              const key = String(category.id)
+              const submenu = submenuOf(category.id, megaMenus, env)
+              if (submenu) return renderExpandable({ key, label: category.title, submenu })
+              return (
+                <li key={key}>
+                  <Link href={category.href} className={row}>
+                    {category.title}
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+
+          {whatsapp || extra ? (
+            <>
+              <p id={`${baseId}-ajuda`} className={sectionLabel}>
+                Ajuda
+              </p>
+              <ul aria-labelledby={`${baseId}-ajuda`}>
+                {whatsapp ? (
+                  <li className="relative">
+                    <a
+                      href={whatsapp.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={row}
+                    >
+                      <Icon name="message" />
+                      WhatsApp — atendimento
+                    </a>
+                    <ExampleSeal
+                      show={whatsapp.isExample}
+                      className="pointer-events-none top-1/2 right-4 -translate-y-1/2"
+                    />
+                  </li>
+                ) : null}
+                {extra
+                  ? renderExpandable({ key: 'institucional', label: extra.label, submenu: extra })
+                  : null}
+              </ul>
+            </>
+          ) : null}
+        </nav>
+
+        {showExample ? (
+          // Redes sociais do protótipo: a loja ainda não tem perfis (só exemplo).
+          <div className="relative mt-auto flex gap-4.5 px-4 py-4.5 text-sm text-texto-secundario">
+            <span>Instagram</span>
+            <span>Facebook</span>
+            <span>YouTube</span>
+            <ExampleSeal show />
           </div>
-        )}
+        ) : null}
       </SheetContent>
     </Sheet>
   )

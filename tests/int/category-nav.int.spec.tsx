@@ -1,0 +1,395 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
+import { CategoryNav } from '@/components/Header/CategoryNav'
+import { HeaderClient } from '@/components/Header/index.client'
+import { MobileMenu } from '@/components/Header/MobileMenu'
+import type { Header } from '@/payload-types'
+import type { NavCategory } from '@/utilities/getCategories'
+
+/**
+ * Etapa 6, tarefa 7: menu de categorias com submenus (a partir de `lg`),
+ * "Institucional" e a gaveta do celular.
+ */
+
+const nav = vi.hoisted(() => ({ params: new URLSearchParams() }))
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => '/',
+  useSearchParams: () => nav.params,
+}))
+
+const auth = vi.hoisted(() => ({ user: null as null | { id: number; name?: string } }))
+vi.mock('@/providers/Auth', () => ({ useAuth: () => ({ user: auth.user }) }))
+
+vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
+  useCart: () => ({ cart: undefined, removeItem: vi.fn(), isLoading: false }),
+}))
+
+type MegaMenus = NonNullable<Header['megaMenus']>
+type Institutional = NonNullable<Header['institutional']>
+type Column = NonNullable<MegaMenus[number]['columns']>[number]
+
+const CATEGORIES: NavCategory[] = [
+  { id: 7, title: 'Firmas', slug: 'firmas', icon: 'goblet', href: '/shop?category=7' },
+  { id: 3, title: 'Pingentes', slug: 'pingentes', icon: 'pendant', href: '/shop?category=3' },
+  { id: 5, title: 'Velas', slug: 'velas', icon: 'candle', href: '/shop?category=5' },
+]
+
+const column = (title: string, labels: string[]): Column => ({
+  title,
+  links: labels.map((label) => ({ link: { type: 'custom', url: `/shop?q=${label}`, label } })),
+})
+
+const firmasMenu = (isExample = true): MegaMenus[number] => ({
+  category: 7,
+  columns: [
+    column('Por linha', ['Firmas de Oxalá', 'Firmas de Ogum']),
+    column('Por material', ['Cristal', 'Ver todas →']),
+  ],
+  feature: {
+    kicker: 'Destaque da semana',
+    text: 'Kit firmas dos Orixás em cristal lapidado',
+    link: { type: 'custom', url: '/shop?q=kit', label: 'Conhecer o kit →' },
+  },
+  isExample,
+})
+
+const pingentesMenu: MegaMenus[number] = {
+  category: { id: 3 } as MegaMenus[number]['category'],
+  columns: [column('Por Orixá', ['Oxalá', 'Ogum'])],
+  isExample: true,
+}
+
+const INSTITUTIONAL: Institutional = {
+  label: 'Institucional',
+  columns: [
+    column('A loja', ['Sobre a 7 Toco', 'Nossos contatos']),
+    column('Ajuda', ['Dúvidas frequentes']),
+  ],
+  isExample: true,
+}
+
+function renderNav(
+  props: Partial<React.ComponentProps<typeof CategoryNav>> = {},
+  isProduction = false,
+) {
+  return render(
+    <CategoryNav
+      categories={CATEGORIES}
+      megaMenus={[firmasMenu(), pingentesMenu]}
+      institutional={INSTITUTIONAL}
+      isProduction={isProduction}
+      {...props}
+    />,
+  )
+}
+
+const categoryNav = () => screen.getByRole('navigation', { name: 'Categorias' })
+const trigger = (name: string) => within(categoryNav()).getByRole('button', { name })
+/** Painel pelo `aria-controls` do botão (fechado, `hidden` tira o nome da árvore acessível). */
+const panel = (name: string) => {
+  const element = document.getElementById(trigger(name).getAttribute('aria-controls')!)!
+  expect(element.getAttribute('role')).toBe('group')
+  expect(element.getAttribute('aria-label')).toBe(`Subcategorias de ${name}`)
+  return element
+}
+
+beforeEach(() => {
+  window.matchMedia = vi.fn((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia
+  auth.user = null
+})
+
+afterEach(cleanup)
+
+describe('menu de categorias', () => {
+  test('categorias na ordem do cadastro, com o link de NavCategory', () => {
+    renderNav({ megaMenus: [], institutional: undefined })
+    const links = within(categoryNav()).getAllByRole('link')
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['Firmas', '/shop?category=7'],
+      ['Pingentes', '/shop?category=3'],
+      ['Velas', '/shop?category=5'],
+    ])
+  })
+
+  test('sem categorias nem Institucional: nenhuma faixa vazia', () => {
+    renderNav({ categories: [], institutional: undefined })
+    expect(screen.queryByRole('navigation', { name: 'Categorias' })).toBeNull()
+  })
+
+  test('com submenu visível: botão aria-expanded que abre o painel', () => {
+    renderNav()
+    const button = trigger('Firmas')
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    expect(panel('Firmas').hidden).toBe(true)
+
+    fireEvent.click(button)
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    expect(button.getAttribute('aria-controls')).toBe(panel('Firmas').id)
+    expect(panel('Firmas').hidden).toBe(false)
+    const list = within(panel('Firmas')).getByRole('list', { name: 'Por linha' })
+    expect(within(list).getByRole('link', { name: 'Firmas de Oxalá' }).getAttribute('href')).toBe(
+      '/shop?q=Firmas de Oxalá',
+    )
+    // Velas não tem submenu: segue link simples.
+    expect(within(categoryNav()).getByRole('link', { name: 'Velas' })).toBeTruthy()
+  })
+
+  test('destaque do submenu: chamada, texto e link; selo EXEMPLO no desenvolvimento', () => {
+    renderNav()
+    fireEvent.click(trigger('Firmas'))
+    const group = panel('Firmas')
+    expect(within(group).getByText('Destaque da semana')).toBeTruthy()
+    expect(within(group).getByText('Kit firmas dos Orixás em cristal lapidado')).toBeTruthy()
+    expect(within(group).getByRole('link', { name: 'Conhecer o kit →' })).toBeTruthy()
+    expect(group.querySelector('[data-slot="example-seal"]')).not.toBeNull()
+  })
+
+  test('destaque sem texto: nem chamada nem link', () => {
+    const menu = firmasMenu()
+    menu.feature = { kicker: 'Destaque', link: { type: 'custom', url: '/x', label: 'Ver →' } }
+    renderNav({ megaMenus: [menu] })
+    fireEvent.click(trigger('Firmas'))
+    expect(within(panel('Firmas')).queryByRole('link', { name: 'Ver →' })).toBeNull()
+    expect(within(panel('Firmas')).queryByText('Destaque')).toBeNull()
+  })
+
+  test('sem submenu visível (produção + exemplo): link simples, sem selo', () => {
+    renderNav({}, true)
+    expect(within(categoryNav()).queryByRole('button')).toBeNull()
+    expect(within(categoryNav()).getByRole('link', { name: 'Firmas' }).getAttribute('href')).toBe(
+      '/shop?category=7',
+    )
+    expect(categoryNav().querySelector('[data-slot="example-seal"]')).toBeNull()
+  })
+
+  test('submenu sem nenhuma coluna com link: link simples', () => {
+    renderNav({ megaMenus: [{ category: 7, columns: [{ title: 'Vazia', links: [] }] }] })
+    expect(within(categoryNav()).getByRole('link', { name: 'Firmas' })).toBeTruthy()
+  })
+
+  test('vários submenus da mesma categoria: vale o primeiro visível', () => {
+    const real = firmasMenu(false)
+    real.columns = [column('Linha real', ['Firmas reais'])]
+    renderNav({ megaMenus: [firmasMenu(true), real] }, true)
+    fireEvent.click(trigger('Firmas'))
+    expect(within(panel('Firmas')).getByRole('list', { name: 'Linha real' })).toBeTruthy()
+    expect(panel('Firmas').querySelector('[data-slot="example-seal"]')).toBeNull()
+  })
+
+  test('Esc fecha e devolve o foco ao botão', () => {
+    renderNav()
+    const button = trigger('Firmas')
+    fireEvent.click(button)
+    within(panel('Firmas')).getByRole('link', { name: 'Cristal' }).focus()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    expect(panel('Firmas').hidden).toBe(true)
+    expect(document.activeElement).toBe(button)
+  })
+
+  test('um submenu por vez', () => {
+    renderNav()
+    fireEvent.click(trigger('Firmas'))
+    fireEvent.click(trigger('Pingentes'))
+    expect(trigger('Firmas').getAttribute('aria-expanded')).toBe('false')
+    expect(trigger('Pingentes').getAttribute('aria-expanded')).toBe('true')
+    expect(panel('Firmas').hidden).toBe(true)
+  })
+
+  test('o foco sai do item: o painel fecha', () => {
+    renderNav()
+    fireEvent.click(trigger('Firmas'))
+    fireEvent.blur(trigger('Firmas'), { relatedTarget: trigger('Pingentes') })
+    expect(trigger('Firmas').getAttribute('aria-expanded')).toBe('false')
+  })
+
+  test('clique fora fecha', () => {
+    renderNav()
+    fireEvent.click(trigger('Firmas'))
+    fireEvent.pointerDown(document.body)
+    expect(trigger('Firmas').getAttribute('aria-expanded')).toBe('false')
+  })
+
+  test('nenhum título (h1–h6) dentro do submenu: o nome da coluna rotula a lista', () => {
+    renderNav()
+    for (const name of ['Firmas', 'Pingentes', 'Institucional']) {
+      expect(panel(name).querySelectorAll('h1, h2, h3, h4, h5, h6')).toHaveLength(0)
+    }
+    fireEvent.click(trigger('Firmas'))
+    const label = within(panel('Firmas')).getByText('Por linha')
+    expect(label.tagName).toBe('P')
+    expect(
+      within(panel('Firmas'))
+        .getByRole('list', { name: 'Por linha' })
+        .getAttribute('aria-labelledby'),
+    ).toBe(label.id)
+  })
+
+  test('Institucional: com o nome do painel; abre como os outros', () => {
+    renderNav({ institutional: { ...INSTITUTIONAL, label: 'A loja' } })
+    fireEvent.click(trigger('A loja'))
+    expect(within(panel('A loja')).getByRole('link', { name: 'Nossos contatos' })).toBeTruthy()
+  })
+
+  test('Institucional some sem coluna visível', () => {
+    const { unmount } = renderNav({ institutional: { ...INSTITUTIONAL, columns: [] } })
+    expect(within(categoryNav()).queryByRole('button', { name: 'Institucional' })).toBeNull()
+    expect(within(categoryNav()).queryByText('Institucional')).toBeNull()
+    unmount()
+
+    const { unmount: unmountEmpty } = renderNav({
+      institutional: { ...INSTITUTIONAL, columns: [{ title: 'A loja', links: [] }] },
+    })
+    expect(within(categoryNav()).queryByText('Institucional')).toBeNull()
+    unmountEmpty()
+
+    renderNav({}, true)
+    expect(within(categoryNav()).queryByText('Institucional')).toBeNull()
+  })
+
+  test('o cabeçalho monta o menu de categorias a partir de lg, preso com a linha principal', () => {
+    render(
+      <HeaderClient
+        header={{ id: 1, megaMenus: [firmasMenu()], institutional: INSTITUTIONAL }}
+        categories={CATEGORIES}
+        isProduction={false}
+      />,
+    )
+    const element = categoryNav()
+    expect(element.className).toMatch(/(?:^|\s)hidden(?:\s|$)/)
+    expect(element.className).toContain('lg:block')
+    expect(element.className).toContain('h-altura-menu-categorias')
+    // Dentro da linha presa (<header sticky>): os dois ficam presos juntos.
+    expect(element.closest('header')?.className).toContain('sticky')
+    expect(trigger('Firmas')).toBeTruthy()
+  })
+})
+
+describe('gaveta do celular', () => {
+  type MenuProps = React.ComponentProps<typeof MobileMenu>
+  function renderDrawer(props: Partial<MenuProps> = {}) {
+    render(
+      <MobileMenu
+        categories={CATEGORIES}
+        megaMenus={[firmasMenu()]}
+        institutional={INSTITUTIONAL}
+        isProduction={false}
+        whatsapp={null}
+        showFavorites={false}
+        {...props}
+      />,
+    )
+    const opener = screen.getByRole('button', { name: 'Abrir menu' })
+    fireEvent.click(opener)
+    return { opener, drawer: screen.getByRole('dialog', { name: 'Menu de navegação' }) }
+  }
+
+  test('lista as categorias e fecha com "Fechar menu", devolvendo o foco', async () => {
+    const { opener, drawer } = renderDrawer({ megaMenus: [] })
+    const links = within(drawer).getAllByRole('link', { name: /^(Firmas|Pingentes|Velas)$/ })
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['Firmas', '/shop?category=7'],
+      ['Pingentes', '/shop?category=3'],
+      ['Velas', '/shop?category=5'],
+    ])
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Fechar menu' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(document.activeElement).toBe(opener)
+  })
+
+  test('categoria com submenu: botão que abre as subcategorias, com o nome da coluna', () => {
+    const { drawer } = renderDrawer()
+    const toggle = within(drawer).getByRole('button', { name: 'Firmas' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(within(drawer).queryByRole('link', { name: 'Firmas de Oxalá' })).toBeNull()
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    const list = within(drawer).getByRole('list', { name: 'Por linha' })
+    expect(within(list).getByRole('link', { name: 'Firmas de Oxalá' })).toBeTruthy()
+    const sub = document.getElementById(toggle.getAttribute('aria-controls')!)!
+    expect(sub.contains(list)).toBe(true)
+    expect(sub.querySelectorAll('h1, h2, h3, h4, h5, h6')).toHaveLength(0)
+  })
+
+  test('em produção o submenu de exemplo some: a categoria é link', () => {
+    const { drawer } = renderDrawer({ isProduction: true })
+    expect(within(drawer).getByRole('link', { name: 'Firmas' }).getAttribute('href')).toBe(
+      '/shop?category=7',
+    )
+    expect(within(drawer).queryByRole('button', { name: 'Institucional' })).toBeNull()
+  })
+
+  test('Institucional na seção Ajuda, com as colunas dele', () => {
+    const { drawer } = renderDrawer()
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Institucional' }))
+    expect(within(drawer).getByRole('link', { name: 'Nossos contatos' })).toBeTruthy()
+  })
+
+  test('deslogado: "Entrar ou cadastrar" leva a /login; logado: "Olá" leva a /account', () => {
+    const { drawer } = renderDrawer()
+    expect(
+      within(drawer)
+        .getByRole('link', { name: /Entrar ou cadastrar/ })
+        .getAttribute('href'),
+    ).toBe('/login')
+    cleanup()
+    auth.user = { id: 1, name: 'Maria Silva' }
+    const { drawer: logged } = renderDrawer()
+    expect(
+      within(logged)
+        .getByRole('link', { name: /Olá, Maria/ })
+        .getAttribute('href'),
+    ).toBe('/account')
+  })
+
+  test('Favoritos e WhatsApp de exemplo com o selo EXEMPLO fora do link', () => {
+    const { drawer } = renderDrawer({
+      showFavorites: true,
+      whatsapp: { href: 'https://wa.me/5521912345678', isExample: true },
+    })
+    const favorites = within(drawer).getByRole('link', { name: 'Favoritos' })
+    const whatsapp = within(drawer).getByRole('link', { name: 'WhatsApp — atendimento' })
+    expect(whatsapp.getAttribute('href')).toBe('https://wa.me/5521912345678')
+    for (const link of [favorites, whatsapp]) {
+      expect(link.querySelector('[data-slot="example-seal"]')).toBeNull()
+      expect(link.parentElement!.querySelector('[data-slot="example-seal"]')).not.toBeNull()
+    }
+  })
+
+  test('WhatsApp real sem selo; sem número, sem item', () => {
+    const { drawer } = renderDrawer({
+      whatsapp: { href: 'https://wa.me/5521987654321', isExample: false },
+    })
+    const whatsapp = within(drawer).getByRole('link', { name: 'WhatsApp — atendimento' })
+    expect(whatsapp.parentElement!.querySelector('[data-slot="example-seal"]')).toBeNull()
+    cleanup()
+    const { drawer: none } = renderDrawer()
+    expect(within(none).queryByRole('link', { name: /WhatsApp/ })).toBeNull()
+  })
+
+  test('produção: sem Favoritos, sem redes de exemplo e sem selo', () => {
+    const { drawer } = renderDrawer({ isProduction: true })
+    expect(within(drawer).queryByRole('link', { name: 'Favoritos' })).toBeNull()
+    expect(within(drawer).queryByText('Instagram')).toBeNull()
+    expect(drawer.querySelector('[data-slot="example-seal"]')).toBeNull()
+  })
+
+  test('alvos de 44 px: fechar, itens e subitens', () => {
+    const { drawer } = renderDrawer()
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Firmas' }))
+    expect(within(drawer).getByRole('button', { name: 'Fechar menu' }).className).toContain(
+      'size-11',
+    )
+    for (const name of ['Firmas', 'Pingentes', 'Firmas de Oxalá']) {
+      const element = within(drawer).getByRole(name === 'Firmas' ? 'button' : 'link', { name })
+      expect(element.className).toContain('min-h-11')
+    }
+  })
+})
