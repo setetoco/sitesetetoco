@@ -17,7 +17,7 @@ const SuccessMessage: React.FC = () => (
 export const SeedButton: React.FC = () => {
   const [loading, setLoading] = useState(false)
   const [seeded, setSeeded] = useState(false)
-  const [error, setError] = useState<unknown>(null)
+  const [error, setError] = useState(false)
 
   const handleClick = useCallback(
     async (e: MouseEvent<HTMLButtonElement>) => {
@@ -31,57 +31,48 @@ export const SeedButton: React.FC = () => {
         toast.info('Carregamento já em andamento.')
         return
       }
-      if (error) {
-        toast.error('Houve um erro. Recarregue a página e tente de novo.')
-        return
-      }
-
+      setError(false)
       setLoading(true)
 
       try {
-        toast.promise(
-          new Promise((resolve, reject) => {
-            try {
-              fetch('/next/seed', { method: 'POST', credentials: 'include' })
-                .then((res) => {
-                  if (res.ok) {
-                    resolve(true)
-                    setSeeded(true)
-                  } else {
-                    reject('Erro ao carregar os dados de exemplo.')
-                  }
-                })
-                .catch((error) => {
-                  reject(error)
-                })
-            } catch (error) {
-              reject(error)
-            }
-          }),
-          {
-            loading: 'Carregando dados de exemplo…',
-            success: <SuccessMessage />,
-            error: 'Erro ao carregar os dados de exemplo.',
+        const request = fetch('/next/seed', { method: 'POST', credentials: 'include' }).then(
+          (res) => {
+            if (!res.ok) throw new Error('Erro ao carregar os dados de exemplo.')
+            setSeeded(true)
           },
         )
-      } catch (err) {
-        setError(err)
+        toast.promise(request, {
+          loading: 'Carregando dados de exemplo…',
+          success: <SuccessMessage />,
+          error: 'Erro ao carregar os dados de exemplo.',
+        })
+        await request
+      } catch {
+        setError(true)
+      } finally {
+        setLoading(false)
       }
     },
-    [loading, seeded, error],
+    [loading, seeded],
   )
 
   let message = ''
   if (loading) message = ' (carregando…)'
   if (seeded) message = ' (pronto)'
-  if (error) message = ` (erro: ${error})`
+  if (error) message = ' (erro ao carregar. Tente de novo.)'
 
   return (
     <Fragment>
-      <button className="seedButton" onClick={handleClick}>
+      <button
+        type="button"
+        className="seedButton"
+        onClick={handleClick}
+        disabled={loading}
+        aria-busy={loading}
+      >
         Carregar dados de exemplo
       </button>
-      {message}
+      <span role="status">{message}</span>
     </Fragment>
   )
 }
