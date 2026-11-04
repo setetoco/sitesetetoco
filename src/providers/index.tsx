@@ -20,15 +20,18 @@ export const Providers: React.FC<{
             cartsFetchQuery: {
               depth: 2,
               populate: {
+                // priceInBRL: preço de cada linha no mini-carrinho (só exibição; o servidor recalcula).
                 products: {
                   slug: true,
                   title: true,
                   gallery: true,
                   inventory: true,
+                  priceInBRL: true,
                 },
                 variants: {
                   title: true,
                   inventory: true,
+                  priceInBRL: true,
                 },
               },
             },

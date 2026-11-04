@@ -98,6 +98,9 @@
   /* Barra de avisos (--h-announce de home.html): altura fixa, o giro e as
      frases de 1 ou 2 linhas nunca mudam o tamanho dela (sem salto de layout). */
   --spacing-altura-avisos: 2.375rem; /* 38px */
+  /* Menu de categorias (--h-nav de home.html): a partir de `lg` fica preso junto
+     com a linha principal, então a altura dele também entra no scroll-padding. */
+  --spacing-altura-menu-categorias: 2.875rem; /* 46px */
   /* coluna do resumo do pedido (carrinho e checkout; checkout-*.html: 1fr 340px) */
   --spacing-coluna-resumo: 21.25rem; /* 340px */
   /* espaço vertical entre seções de uma página (`gap-secao`, `mt-secao`):
@@ -152,6 +155,10 @@
   --z-index-sobre-link: 2; /* selo e botão por cima do link (sem link em link) */
   /* globais */
   --z-index-fixo: 100; /* cabeçalho fixo e barra fixa do resumo no celular */
+  /* Barra de avisos (rola com a página, acima do cabeçalho preso): o alvo de
+     44 px dos botões dela passa 6 px da barra de 38 px e não pode ficar por
+     baixo da linha presa do cabeçalho (WCAG 2.5.8). Logo acima de `fixo`. */
+  --z-index-avisos: 101;
   --z-index-sobreposicao: 200; /* fundo escurecido de gaveta e modal */
   --z-index-gaveta: 210; /* menu do celular, filtros, minicarrinho */
   --z-index-modal: 220; /* diálogo */
@@ -180,14 +187,18 @@
 }
 
 /* Alvo de rolagem (âncora, campo focado) nunca fica escondido sob o
-   cabeçalho fixo (WCAG 2.4.11): altura móvel por padrão, a de desktop a partir de `md`. */
+   cabeçalho preso (WCAG 2.4.11): soma das alturas presas em cada faixa. No
+   celular só a linha principal; a partir de `lg`, linha principal + menu de
+   categorias. A barra de avisos e a busca do celular rolam com a página. */
 html {
   scroll-padding-top: var(--spacing-altura-cabecalho-movel);
 }
 
-@media (min-width: 768px) {
+@media (min-width: 1024px) {
   html {
-    scroll-padding-top: var(--spacing-altura-cabecalho);
+    scroll-padding-top: calc(
+      var(--spacing-altura-cabecalho) + var(--spacing-altura-menu-categorias)
+    );
   }
 }
 

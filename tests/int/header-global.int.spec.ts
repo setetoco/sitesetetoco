@@ -53,8 +53,8 @@ const expectColumns = (fields: Field[]) => {
 }
 
 describe('global header: campos do conteúdo', () => {
-  test('navItems antigo continua (sai na tarefa 6)', () => {
-    array(Header.fields, 'navItems')
+  test('sem o navItems do exemplo do Payload (o menu vem das categorias)', () => {
+    expect(Header.fields.some((f) => 'name' in f && f.name === 'navItems')).toBe(false)
   })
 
   test('announcements: até 5 avisos com texto obrigatório e trecho em destaque', () => {
@@ -140,10 +140,10 @@ describe('global header no banco de teste', () => {
     payload = await getPayload({ config: await config })
   })
 
-  test('salva sem preencher os campos novos (o seed atual só manda navItems)', async () => {
+  test('salva sem preencher nenhum campo (padrões do painel)', async () => {
     const saved = await payload.updateGlobal({
       slug: 'header',
-      data: { navItems: [] },
+      data: {},
       context: { disableRevalidate: true },
     })
     expect(saved.institutional?.label).toBe('Institucional')

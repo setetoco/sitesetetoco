@@ -7,7 +7,7 @@ import type { IconName } from '@/components/ui/icon'
  * - `sizes`: a largura real mostrada em cada faixa de tela, para o navegador
  *   baixar só o necessário. Conta com `max-w-loja` (1240) menos o respiro
  *   lateral (2 × 32 px) = 1176 px de conteúdo, e o vão das grades (20 px).
- * - produto: foto inteira (`contain`) sobre fundo claro, nunca cortada.
+ * - produto (card, página, miniatura do carrinho): foto inteira (`contain`) sobre fundo claro, nunca cortada.
  *   Categoria e blog: preenchem a caixa; o Cloudinary corta no ponto de
  *   interesse (`g_auto`), então só a área mostrada trafega.
  */
@@ -27,6 +27,14 @@ export const IMAGE_USAGES = {
     fit: 'contain',
     icon: 'package',
     sizes: '(min-width: 1280px) 600px, (min-width: 1024px) 50vw, 100vw',
+  },
+  // miniatura do mini-carrinho (.minicart .thumb de home.html): 52 px em toda tela
+  cartThumb: {
+    aspect: 'aspect-produto',
+    ratio: '1:1',
+    fit: 'contain',
+    icon: 'package',
+    sizes: '52px',
   },
   // categoria (.fin-grid de home.html): 2 colunas, 4 a partir de lg → 280
   category: {

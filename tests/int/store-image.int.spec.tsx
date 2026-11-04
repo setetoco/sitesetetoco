@@ -20,6 +20,7 @@ describe('StoreImage: proporção fixa por uso', () => {
     ['productMain', 'aspect-produto'],
     ['category', 'aspect-categoria'],
     ['blog', 'aspect-blog'],
+    ['cartThumb', 'aspect-produto'],
   ] as const)('%s → %s', (usage, aspect) => {
     render(<StoreImage usage={usage} image={local} fallbackLabel="x" />)
     expect(box(screen.getByRole('img')).className).toContain(aspect)
@@ -42,6 +43,8 @@ describe('StoreImage: proporção fixa por uso', () => {
     ['productMain', '(min-width: 1280px) 600px, (min-width: 1024px) 50vw, 100vw'],
     ['category', '(min-width: 1280px) 280px, (min-width: 1024px) 25vw, 50vw'],
     ['blog', '(min-width: 1280px) 380px, (min-width: 1024px) 33vw, 100vw'],
+    // miniatura do mini-carrinho (.minicart .thumb de home.html): 52 px em toda tela
+    ['cartThumb', '52px'],
   ] as const)('sizes de %s = largura mostrada em cada faixa', (usage, sizes) => {
     render(<StoreImage usage={usage} image={local} fallbackLabel="x" />)
     expect(screen.getByRole('img').getAttribute('sizes')).toBe(sizes)
@@ -50,6 +53,7 @@ describe('StoreImage: proporção fixa por uso', () => {
   test('todo uso tem o sizes conferido acima', () => {
     expect(Object.keys(IMAGE_USAGES).sort()).toEqual([
       'blog',
+      'cartThumb',
       'category',
       'productCard',
       'productMain',
@@ -106,7 +110,7 @@ describe('StoreImage: Cloudinary', () => {
     expect(screen.getByRole('img').getAttribute('src')).not.toContain('c_fill')
   })
 
-  test.each(['productCard', 'productMain'] as const)(
+  test.each(['productCard', 'productMain', 'cartThumb'] as const)(
     '%s: foto não quadrada vira 1:1 completada com a cor da borda (c_pad + b_auto)',
     (usage) => {
       render(

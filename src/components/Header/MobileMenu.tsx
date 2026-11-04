@@ -1,9 +1,9 @@
 'use client'
 
-import type { Header } from '@/payload-types'
+import type { NavCategory } from '@/utilities/getCategories'
 
-import { CMSLink } from '@/components/Link'
 import { Button } from '@/components/ui/button'
+import { Icon } from '@/components/ui/icon'
 import {
   Sheet,
   SheetContent,
@@ -13,16 +13,16 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet'
 import { useAuth } from '@/providers/Auth'
-import { MenuIcon } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
 import React, { useEffect, useState } from 'react'
 
 interface Props {
-  menu: Header['navItems']
+  categories: NavCategory[]
 }
 
-export function MobileMenu({ menu }: Props) {
+// Provisório: a Task 7 refaz a gaveta inteira (protótipo `.drawer`).
+export function MobileMenu({ categories }: Props) {
   const { user } = useAuth()
 
   const pathname = usePathname()
@@ -49,8 +49,11 @@ export function MobileMenu({ menu }: Props) {
 
   return (
     <Sheet onOpenChange={setIsOpen} open={isOpen}>
-      <SheetTrigger className="relative flex h-11 w-11 items-center justify-center rounded-md border border-neutral-200 text-black transition-colors">
-        <MenuIcon className="h-4" />
+      <SheetTrigger
+        aria-label="Abrir menu"
+        className="relative flex h-11 w-11 items-center justify-center rounded-controle text-texto-inverso transition-colors"
+      >
+        <Icon name="menu" size="md" />
       </SheetTrigger>
 
       <SheetContent side="left" className="px-4">
@@ -61,11 +64,11 @@ export function MobileMenu({ menu }: Props) {
         </SheetHeader>
 
         <div className="py-4">
-          {menu?.length ? (
+          {categories.length ? (
             <ul className="flex w-full flex-col">
-              {menu.map((item) => (
-                <li className="py-2" key={item.id}>
-                  <CMSLink {...item.link} appearance="link" />
+              {categories.map((category) => (
+                <li className="py-2" key={category.id}>
+                  <Link href={category.href}>{category.title}</Link>
                 </li>
               ))}
             </ul>

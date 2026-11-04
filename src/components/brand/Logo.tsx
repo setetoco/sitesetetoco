@@ -7,6 +7,8 @@ type Props = {
   className?: string
   /** `inverse` para superfícies escuras (cabeçalho, rodapé). */
   tone?: 'default' | 'inverse'
+  /** Classe do slogan (ex.: o cabeçalho esconde por opacidade ao rolar, sem mudar a altura). */
+  taglineClassName?: string
 }
 
 /** Cores por token. Em fundo claro, dourado como desenho/texto é `destaque-texto`. */
@@ -30,7 +32,7 @@ const TONES = {
  * `pnpm brand` a partir de src/lib/brand.ts. Inline para não custar uma
  * requisição; o nome da loja é o nome acessível.
  */
-export function Logo({ className, tone = 'default' }: Props) {
+export function Logo({ className, tone = 'default', taglineClassName }: Props) {
   const { viewBox, width, height, mark, accent, name, tagline } = LOGO_GEOMETRY
   const colors = TONES[tone]
   return (
@@ -54,7 +56,7 @@ export function Logo({ className, tone = 'default' }: Props) {
       />
       {accent ? <path d={accent} className={colors.accent} /> : null}
       <path d={name} className={colors.name} />
-      <path d={tagline} className={colors.tagline} />
+      <path d={tagline} className={cn(colors.tagline, taglineClassName)} />
     </svg>
   )
 }

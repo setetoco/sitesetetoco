@@ -135,6 +135,12 @@ export const USAGE_PAIRS: readonly UsagePair[] = [
     kind: 'text',
   },
   {
+    name: 'texto sobre marca dourada (contador do carrinho no cabeçalho)',
+    foreground: 'texto-sobre-destaque',
+    background: 'destaque-marca',
+    kind: 'text',
+  },
+  {
     name: 'destaque como texto sobre superfície inversa elevada (cabeçalho) (dourado de texto inverso)',
     foreground: 'destaque-texto-inverso',
     background: 'superficie-inversa-elevada',

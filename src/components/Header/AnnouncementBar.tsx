@@ -178,7 +178,8 @@ export function AnnouncementBar({ items, isProduction }: Props) {
         if (closing && event.target === event.currentTarget) setClosed(true)
       }}
       className={cn(
-        'superficie-escura relative flex items-center bg-superficie-inversa text-xs text-texto-inverso transition-[height] duration-(--duracao-media) ease-(--ease-padrao)',
+        // Camada `avisos`: o alvo de 44 px dos botões passa por cima da linha presa do cabeçalho.
+        'superficie-escura relative z-avisos flex items-center bg-superficie-inversa text-xs text-texto-inverso transition-[height] duration-(--duracao-media) ease-(--ease-padrao)',
         // Recorte só ao recolher: aberta, a área de toque de 44 px dos botões passa da barra.
         closing ? 'h-0 overflow-hidden' : 'h-altura-avisos',
       )}

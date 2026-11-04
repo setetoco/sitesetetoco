@@ -52,18 +52,6 @@ export const Header: GlobalConfig = {
   },
   fields: [
     {
-      name: 'navItems',
-      type: 'array',
-      label: 'Itens do menu',
-      labels: { singular: 'Item', plural: 'Itens' },
-      fields: [
-        link({
-          appearances: false,
-        }),
-      ],
-      maxRows: 6,
-    },
-    {
       name: 'announcements',
       type: 'array',
       label: 'Barra de avisos',

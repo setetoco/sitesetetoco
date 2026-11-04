@@ -35,11 +35,11 @@ test.describe('Frontend', () => {
     const response = await page.goto(baseURL)
     expect(response?.status()).toBe(200)
 
-    const header = page.locator('nav').first()
+    const header = page.getByRole('banner')
     await expect(header).toBeVisible()
 
-    const shopLink = header.locator('a[href="/shop"]').first()
-    await expect(shopLink).toBeVisible()
+    const homeLink = header.getByRole('link', { name: 'Loja 7 Toco' })
+    await expect(homeLink).toHaveAttribute('href', '/')
   })
 
   test('can sign up and subsequently login', async ({ page }) => {
@@ -108,10 +108,12 @@ test.describe('Frontend', () => {
 
     await page.reload()
 
-    const cartCount = page.locator('button[data-slot="sheet-trigger"] span').last()
-    await cartCount.click()
+    await page.getByRole('button', { name: 'Carrinho, 1 item' }).click()
 
-    const productInCart = page.getByRole('dialog').getByText('Test Product')
+    const productInCart = page
+      .getByRole('dialog', { name: 'Seu carrinho' })
+      .getByText('Test Product')
+      .first()
     await expect(productInCart).toBeVisible()
   })
 
@@ -496,20 +498,25 @@ test.describe('Frontend', () => {
     await expect(addToCartButton).toBeVisible()
     await addToCartButton.click()
 
-    const cartCount = page.locator('button[data-slot="sheet-trigger"] span').last()
-    await expect(cartCount).toHaveText('1')
-    await cartCount.click()
+    const cartButton = page.getByRole('button', { name: 'Carrinho, 1 item' })
+    await expect(cartButton).toBeVisible()
+    await cartButton.click()
 
-    const productInCart = page.getByRole('dialog').getByText(productName, { exact: false })
+    const productInCart = page
+      .getByRole('dialog', { name: 'Seu carrinho' })
+      .getByText(productName, { exact: false })
+      .first()
     await expect(productInCart).toBeVisible()
   }
 
   async function removeFromCartAndConfirm(page: Page) {
-    const reduceQuantityButton = page.getByRole('button', { name: 'Reduce item quantity' })
-    await expect(reduceQuantityButton).toBeVisible()
-    await reduceQuantityButton.click()
+    const removeButton = page
+      .getByRole('dialog', { name: 'Seu carrinho' })
+      .getByRole('button', { name: /^Remover / })
+    await expect(removeButton).toBeVisible()
+    await removeButton.click()
 
-    const emptyCartMessage = page.getByText('Your cart is empty.')
+    const emptyCartMessage = page.getByRole('heading', { name: 'Seu carrinho está vazio' })
     await expect(emptyCartMessage).toBeVisible()
   }
 
