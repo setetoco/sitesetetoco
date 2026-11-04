@@ -7,11 +7,14 @@ import { ContentBlock } from '@/blocks/Content/Component'
 import { FormBlock } from '@/blocks/Form/Component'
 import { CategoryIconsBlock } from '@/blocks/home/CategoryIcons/Component'
 import { FeatureCardsBlock } from '@/blocks/home/FeatureCards/Component'
-import { HeroOrixasBlock, type ShowcaseMode } from '@/blocks/home/HeroOrixas/Component'
+import { HeroOrixasBlock } from '@/blocks/home/HeroOrixas/Component'
+import { ProductShowcaseBlock, showcaseContent } from '@/blocks/home/ProductShowcase/Component'
 import { MediaBlock } from '@/blocks/MediaBlock/Component'
 import { ThreeItemGridBlock } from '@/blocks/ThreeItemGrid/Component'
+import { safely } from '@/lib/safely'
+import { getShowcase, type Showcase, type ShowcaseMode } from '@/lib/showcase'
 import { toKebabCase } from '@/utilities/toKebabCase'
-import React, { Fragment, type ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 
 import type { Page } from '../payload-types'
 
@@ -28,7 +31,12 @@ const blockComponents = {
   threeItemGrid: ThreeItemGridBlock,
 }
 
-type HomeContext = { isProduction: boolean; hasShowcase: boolean; showcaseMode: ShowcaseMode }
+type HomeContext = {
+  isProduction: boolean
+  showcase: Showcase | null
+  hasShowcase: boolean
+  showcaseMode: ShowcaseMode
+}
 
 /**
  * Blocos da home (src/blocks/home): cada um cuida do próprio container, carrega
@@ -50,25 +58,34 @@ function homeBlock(block: LayoutBlock, id: string | undefined, ctx: HomeContext)
       )
     case 'featureCards':
       return <FeatureCardsBlock {...block} id={id} isProduction={ctx.isProduction} />
+    case 'productShowcase':
+      // âncora fixa (#mais-vendidos), não o nome do bloco: o botão do hero aponta para ela
+      return (
+        <ProductShowcaseBlock {...block} showcase={ctx.showcase} isProduction={ctx.isProduction} />
+      )
     default:
       return undefined
   }
 }
 
-export const RenderBlocks: React.FC<{
-  blocks: LayoutBlock[] | null | undefined
-}> = (props) => {
+export async function RenderBlocks(props: { blocks: LayoutBlock[] | null | undefined }) {
   const { blocks } = props
 
   const hasBlocks = blocks && Array.isArray(blocks) && blocks.length > 0
 
   if (hasBlocks) {
+    // ambiente decidido no servidor (nenhum bloco lê NODE_ENV sozinho)
+    const isProduction = process.env.NODE_ENV === 'production'
+    const showcaseBlock = blocks.find((block) => block.blockType === 'productShowcase')
+    // vendas e produtos só quando a página tem a vitrine; se a busca falhar, a página segue sem ela
+    const showcase = showcaseBlock ? await safely('vitrine da home', getShowcase) : null
+    const content = showcaseBlock ? showcaseContent(showcaseBlock, showcase, isProduction) : null
     const ctx: HomeContext = {
-      // ambiente decidido no servidor (nenhum bloco lê NODE_ENV sozinho)
-      isProduction: process.env.NODE_ENV === 'production',
-      // o bloco de produtos chega na tarefa 10 (até lá, o tipo ainda não existe)
-      hasShowcase: blocks.some((block) => (block.blockType as string) === 'productShowcase'),
-      showcaseMode: 'picked',
+      isProduction,
+      showcase,
+      // o botão do hero só existe se a vitrine aparece, e acompanha o modo dela
+      hasShowcase: content !== null,
+      showcaseMode: content?.mode ?? 'picked',
     }
 
     return (

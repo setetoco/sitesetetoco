@@ -1,0 +1,344 @@
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import type { ArrayField, BlocksField, Field, Tab } from 'payload'
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+
+import { ProductShowcaseBlock } from '@/blocks/home/ProductShowcase/Component'
+import { ProductShowcase } from '@/blocks/home/ProductShowcase/config'
+import { RenderBlocks } from '@/blocks/RenderBlocks'
+import { Pages } from '@/collections/Pages'
+import { toast } from '@/components/ui/sonner'
+import type { ShowcaseProduct } from '@/lib/showcase'
+import type {
+  HeroOrixasBlock as HeroOrixasData,
+  ProductShowcaseBlock as ShowcaseData,
+} from '@/payload-types'
+
+/**
+ * Etapa 6, tarefa 10: o bloco "Mais vendidos" da home (home.html L2068–2232).
+ * Título honesto pelo modo ("Destaques" no sorteio), cards reais com o carrinho
+ * do plugin, cards do protótipo só no desenvolvimento e com o selo.
+ */
+
+const cart = vi.hoisted(() => ({ addItem: vi.fn(() => Promise.resolve()) }))
+vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
+  useCart: () => ({ addItem: cart.addItem }),
+}))
+const showcase = vi.hoisted(() => ({ get: vi.fn() }))
+vi.mock('@/lib/showcase', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/showcase')>()),
+  getShowcase: () => showcase.get(),
+}))
+// RenderBlocks traz os blocos do template; o de código importa o @payloadcms/ui (CSS que o Node não lê).
+vi.mock('@/blocks/Code/CopyButton', () => ({ CopyButton: () => null }))
+
+/** O jsdom não tem os observers que o Embla (carrossel do hero) usa ao montar, nem `matchMedia`. */
+class FakeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+beforeAll(() => {
+  window.IntersectionObserver = FakeObserver as unknown as typeof IntersectionObserver
+  window.ResizeObserver = FakeObserver as unknown as typeof ResizeObserver
+  window.matchMedia = vi.fn((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia
+})
+
+afterEach(() => {
+  cleanup()
+  cart.addItem.mockClear()
+  showcase.get.mockReset()
+})
+
+const product = (over: Partial<ShowcaseProduct> = {}): ShowcaseProduct => ({
+  id: 1,
+  slug: 'vela-de-teste',
+  title: 'Vela de teste',
+  cents: 1290,
+  category: 'Velas',
+  hasVariants: false,
+  inStock: true,
+  ...over,
+})
+
+const block = (over: Partial<ShowcaseData> = {}): ShowcaseData => ({
+  blockType: 'productShowcase',
+  title: 'Mais vendidos',
+  tabs: true,
+  viewAllLabel: 'Ver todos',
+  ...over,
+})
+
+const EXAMPLE_CARDS: NonNullable<ShowcaseData['exampleCards']> = [
+  {
+    name: 'Cartão fictício A',
+    category: 'Firmas',
+    cents: 8990,
+    oldCents: 10990,
+    rating: 4.9,
+    reviews: 214,
+    badge: 'Mais vendido',
+  },
+  { name: 'Cartão fictício B', category: 'Velas', cents: 4990, oldCents: 6490 },
+  { name: 'Cartão fictício C', category: 'Naturais', cents: 3490, stockNote: 'Restam 4 unidades' },
+]
+
+const view = (
+  data: ShowcaseData,
+  real: { mode: 'bestSellers' | 'picked'; products: ShowcaseProduct[] } | null,
+  isProduction = false,
+) => ProductShowcaseBlock({ ...data, showcase: real, isProduction })
+
+describe('productShowcase: título pelo modo', () => {
+  test('sorteio do dia: "Destaques" (sem afirmar vendas)', () => {
+    render(view(block(), { mode: 'picked', products: [product()] })!)
+    expect(screen.getByRole('heading', { level: 2, name: 'Destaques' })).toBeTruthy()
+    expect(screen.queryByText('Mais vendidos')).toBeNull()
+  })
+
+  test('vendas de verdade: o título do painel ("Mais vendidos")', () => {
+    render(view(block(), { mode: 'bestSellers', products: [product()] })!)
+    const section = screen.getByRole('region', { name: 'Mais vendidos' })
+    // âncora fixa do botão do hero
+    expect(section.id).toBe('mais-vendidos')
+  })
+
+  test('espaço do protótipo (.bs { margin: 8px 0 48px })', () => {
+    render(view(block(), { mode: 'picked', products: [product()] })!)
+    const classes = screen.getByRole('region').className.split(' ')
+    expect(classes).toEqual(expect.arrayContaining(['mt-2', 'mb-12']))
+  })
+
+  test('sem produtos (ou se a busca falhou), o bloco não aparece', () => {
+    expect(view(block(), { mode: 'picked', products: [] })).toBeNull()
+    expect(view(block(), null)).toBeNull()
+  })
+
+  test('"Ver todos" leva à loja', () => {
+    render(view(block(), { mode: 'picked', products: [product()] })!)
+    expect(screen.getByRole('link', { name: 'Ver todos' }).getAttribute('href')).toBe('/shop')
+  })
+})
+
+describe('productShowcase: cards reais', () => {
+  test('sem variação: "Adicionar ao carrinho" chama o carrinho do plugin com o produto', async () => {
+    const success = vi.spyOn(toast, 'success').mockImplementation(() => 1)
+    render(view(block(), { mode: 'picked', products: [product({ id: 42 })] })!)
+    expect(screen.getByRole('link', { name: 'Vela de teste' }).getAttribute('href')).toBe(
+      '/products/vela-de-teste',
+    )
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Adicionar ao carrinho' })),
+    )
+    expect(cart.addItem).toHaveBeenCalledWith({ product: 42 })
+    expect(success).toHaveBeenCalledWith('Item adicionado ao carrinho.')
+    success.mockRestore()
+  })
+
+  test('com variação: link "Ver opções" para o produto, sem adicionar direto', () => {
+    render(view(block(), { mode: 'picked', products: [product({ hasVariants: true })] })!)
+    const link = screen.getByRole('link', { name: 'Ver opções' })
+    expect(link.getAttribute('href')).toBe('/products/vela-de-teste')
+    expect(screen.queryByRole('button', { name: /Adicionar/ })).toBeNull()
+    fireEvent.click(link)
+    expect(cart.addItem).not.toHaveBeenCalled()
+  })
+
+  test('sem estoque: "Esgotado" bloqueado, sem chamar o carrinho', () => {
+    render(view(block(), { mode: 'bestSellers', products: [product({ inStock: false })] })!)
+    const button = screen.getByRole('button', { name: 'Esgotado' })
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(button)
+    expect(cart.addItem).not.toHaveBeenCalled()
+  })
+
+  test('preço em R$ e sem nota, preço antigo ou selo inventado', () => {
+    const { container } = render(
+      view(block(), { mode: 'picked', products: [product({ cents: 4590 })] })!,
+    )
+    expect(screen.getByText('R$ 45,90')).toBeTruthy()
+    expect(container.textContent).not.toMatch(/Mais vendido\b|%|Restam|\(\d+\)/)
+    expect(container.querySelector('[data-slot="example-seal"]')).toBeNull()
+  })
+})
+
+describe('productShowcase: abas por categoria', () => {
+  const products = [
+    product({ id: 1, title: 'Vela A', slug: 'vela-a', category: 'Velas' }),
+    product({ id: 2, title: 'Guia B', slug: 'guia-b', category: 'Guias' }),
+    product({ id: 3, title: 'Vela C', slug: 'vela-c', category: 'Velas' }),
+  ]
+
+  test('"Todos" + as categorias dos cards, na ordem; escolher filtra a grade', () => {
+    render(view(block(), { mode: 'picked', products })!)
+    const group = screen.getByRole('group', { name: 'Filtrar por categoria' })
+    const options = within(group).getAllByRole('radio') as HTMLInputElement[]
+    expect(options.map((o) => o.labels?.[0]?.textContent)).toEqual(['Todos', 'Velas', 'Guias'])
+    expect(options[0]!.checked).toBe(true)
+    fireEvent.click(options[2]!)
+    expect(screen.getByRole('link', { name: 'Guia B' })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Vela A' })).toBeNull()
+    fireEvent.click(options[0]!)
+    expect(screen.getAllByRole('article')).toHaveLength(3)
+  })
+
+  test('aba escolhida: preenchida e com o check (estado não só pela cor)', () => {
+    render(view(block(), { mode: 'picked', products })!)
+    const chosen = screen.getByRole('radio', { name: 'Todos' }).closest('label')!
+    expect(chosen.querySelector('svg')).not.toBeNull()
+    expect(chosen.className.split(' ')).toContain('bg-acao-primaria')
+    expect(
+      screen.getByRole('radio', { name: 'Velas' }).closest('label')!.querySelector('svg'),
+    ).toBeNull()
+  })
+
+  test('até 4 categorias nas abas (como o protótipo)', () => {
+    const many = ['Firmas', 'Guias', 'Pedrarias', 'Velas', 'Pingentes'].map((category, i) =>
+      product({ id: i + 1, title: `Item ${i}`, slug: `item-${i}`, category }),
+    )
+    render(view(block(), { mode: 'picked', products: many })!)
+    expect(screen.getAllByRole('radio').map((o) => o.closest('label')!.textContent)).toEqual([
+      'Todos',
+      'Firmas',
+      'Guias',
+      'Pedrarias',
+      'Velas',
+    ])
+  })
+
+  test('abas desligadas no painel ou uma categoria só: sem abas', () => {
+    render(view(block({ tabs: false }), { mode: 'picked', products })!)
+    expect(screen.queryByRole('radio')).toBeNull()
+    cleanup()
+    render(view(block(), { mode: 'picked', products: [products[0]!, products[2]!] })!)
+    expect(screen.queryByRole('radio')).toBeNull()
+  })
+})
+
+describe('productShowcase: exemplo do protótipo', () => {
+  const example = block({ isExample: true, exampleCards: EXAMPLE_CARDS })
+
+  test('no desenvolvimento: cards do protótipo com nota, preço antigo, desconto, estoque e selo', () => {
+    render(view(example, { mode: 'picked', products: [product()] })!)
+    // título do protótipo, não o do sorteio
+    expect(screen.getByRole('heading', { level: 2, name: 'Mais vendidos' })).toBeTruthy()
+    expect(screen.queryByText('Vela de teste')).toBeNull()
+    const cards = screen.getAllByRole('article')
+    expect(cards).toHaveLength(3)
+    const first = within(cards[0]!)
+    expect(first.getByRole('heading', { level: 3, name: 'Cartão fictício A' })).toBeTruthy()
+    expect(first.getByText('Mais vendido')).toBeTruthy()
+    expect(first.getByText('4,9')).toBeTruthy()
+    expect(first.getByText('(214)')).toBeTruthy()
+    expect(first.getByText('R$ 89,90')).toBeTruthy()
+    expect(first.getByText('R$ 109,90').className).toContain('line-through')
+    // sem selo próprio, o desconto vem do preço antigo: 4990 de 6490 = -23%
+    expect(within(cards[1]!).getByText('-23%')).toBeTruthy()
+    expect(within(cards[2]!).getByText('Restam 4 unidades')).toBeTruthy()
+    for (const card of cards) {
+      expect(card.querySelector('[data-slot="example-seal"]')?.textContent).toBe('EXEMPLO')
+      // exemplo não vende: sem botão de carrinho
+      expect(within(card).queryByRole('button')).toBeNull()
+    }
+  })
+
+  test('em produção o exemplo some: ficam os produtos reais', () => {
+    const { container } = render(view(example, { mode: 'picked', products: [product()] }, true)!)
+    expect(screen.queryByText('Cartão fictício A')).toBeNull()
+    expect(container.querySelector('[data-slot="example-seal"]')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Vela de teste' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 2, name: 'Destaques' })).toBeTruthy()
+  })
+
+  test('em produção, exemplo sem produto real: o bloco não aparece', () => {
+    expect(view(example, { mode: 'picked', products: [] }, true)).toBeNull()
+  })
+})
+
+const hero = (): HeroOrixasData => ({
+  blockType: 'heroOrixas',
+  title: 'Tudo para o seu congá',
+  secondaryLink: { type: 'custom', url: '/shop', label: 'Monte seu congá' },
+  slides: [{ orixa: { id: 1, title: 'Oxalá', throne: 'Trono da Fé' } as never }],
+})
+
+describe('RenderBlocks: o hero acompanha a vitrine', () => {
+  test('mais vendidos de verdade: "Ver mais vendidos" leva ao bloco', async () => {
+    showcase.get.mockResolvedValue({ mode: 'bestSellers', products: [product()] })
+    render(await RenderBlocks({ blocks: [hero(), block()] }))
+    const button = screen.getByRole('link', { name: 'Ver mais vendidos' })
+    expect(button.getAttribute('href')).toBe('#mais-vendidos')
+    expect(document.getElementById('mais-vendidos')).not.toBeNull()
+  })
+
+  test('sorteio: "Ver destaques"', async () => {
+    showcase.get.mockResolvedValue({ mode: 'picked', products: [product()] })
+    render(await RenderBlocks({ blocks: [hero(), block()] }))
+    expect(screen.getByRole('link', { name: 'Ver destaques' })).toBeTruthy()
+  })
+
+  test('vitrine vazia: sem bloco e sem botão para ele', async () => {
+    showcase.get.mockResolvedValue({ mode: 'picked', products: [] })
+    render(await RenderBlocks({ blocks: [hero(), block()] }))
+    expect(screen.queryByRole('link', { name: /Ver (destaques|mais vendidos)/ })).toBeNull()
+    expect(document.getElementById('mais-vendidos')).toBeNull()
+  })
+
+  test('falha ao buscar a vitrine: a página segue sem o bloco e o erro vai para o log', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    showcase.get.mockRejectedValue(new Error('banco fora'))
+    render(await RenderBlocks({ blocks: [hero(), block()] }))
+    expect(document.getElementById('mais-vendidos')).toBeNull()
+    expect(spy).toHaveBeenCalledOnce()
+    spy.mockRestore()
+  })
+
+  test('página sem a vitrine não busca vendas', async () => {
+    render(await RenderBlocks({ blocks: [hero()] }))
+    expect(showcase.get).not.toHaveBeenCalled()
+  })
+})
+
+const named = (fields: Field[], name: string): Field => {
+  const found = fields.find((f) => 'name' in f && f.name === name)
+  if (!found) throw new Error(`campo "${name}" não existe`)
+  return found
+}
+
+describe('painel', () => {
+  test('a página registra a vitrine', () => {
+    const tabs = Pages.fields.find((f) => f.type === 'tabs') as { tabs: Tab[] }
+    const layout = tabs.tabs
+      .flatMap((t) => t.fields)
+      .find((f) => 'name' in f && f.name === 'layout') as BlocksField
+    expect(layout.blocks.map((b) => b.slug)).toContain('productShowcase')
+  })
+
+  test('campos da vitrine: título padrão "Mais vendidos", abas, link e cartões de exemplo', () => {
+    expect(named(ProductShowcase.fields, 'title')).toMatchObject({
+      type: 'text',
+      defaultValue: 'Mais vendidos',
+    })
+    expect(named(ProductShowcase.fields, 'tabs')).toMatchObject({ type: 'checkbox' })
+    expect(named(ProductShowcase.fields, 'viewAllLabel')).toMatchObject({ type: 'text' })
+    expect(named(ProductShowcase.fields, 'isExample')).toMatchObject({ type: 'checkbox' })
+    const cards = named(ProductShowcase.fields, 'exampleCards') as ArrayField
+    // o Payload acrescenta o `id` da linha ao montar a configuração
+    const names = cards.fields.flatMap((f) => ('name' in f && f.name !== 'id' ? [f.name] : []))
+    expect(names).toEqual([
+      'name',
+      'category',
+      'cents',
+      'oldCents',
+      'rating',
+      'reviews',
+      'badge',
+      'stockNote',
+    ])
+  })
+})

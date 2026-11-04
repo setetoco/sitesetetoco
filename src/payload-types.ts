@@ -498,6 +498,7 @@ export interface Page {
         | CategoryIconsBlock
         | HeroOrixasBlock
         | FeatureCardsBlock
+        | ProductShowcaseBlock
         | CallToActionBlock
         | ContentBlock
         | MediaBlock
@@ -620,6 +621,53 @@ export interface FeatureCardsBlock {
   id?: string | null;
   blockName?: string | null;
   blockType: 'featureCards';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "ProductShowcaseBlock".
+ */
+export interface ProductShowcaseBlock {
+  /**
+   * Aparece quando há vendas suficientes. Até lá, a vitrine sorteia produtos com estoque a cada dia e o título é "Destaques".
+   */
+  title?: string | null;
+  tabs?: boolean | null;
+  viewAllLabel?: string | null;
+  /**
+   * Só com "Conteúdo de exemplo" marcado, no ambiente de desenvolvimento. No site no ar, a vitrine mostra os produtos reais.
+   */
+  exampleCards?:
+    | {
+        name: string;
+        category?: string | null;
+        /**
+         * Em centavos: 8990 = R$ 89,90.
+         */
+        cents: number;
+        /**
+         * Riscado ao lado do preço. Em centavos: 8990 = R$ 89,90.
+         */
+        oldCents?: number | null;
+        rating?: number | null;
+        reviews?: number | null;
+        /**
+         * Ex.: "Mais vendido". Sem selo, o desconto aparece no lugar.
+         */
+        badge?: string | null;
+        /**
+         * Ex.: "Restam 4 unidades".
+         */
+        stockNote?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * Só aparece no ambiente de desenvolvimento, com o selo EXEMPLO.
+   */
+  isExample?: boolean | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'productShowcase';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1370,6 +1418,7 @@ export interface PagesSelect<T extends boolean = true> {
         categoryIcons?: T | CategoryIconsBlockSelect<T>;
         heroOrixas?: T | HeroOrixasBlockSelect<T>;
         featureCards?: T | FeatureCardsBlockSelect<T>;
+        productShowcase?: T | ProductShowcaseBlockSelect<T>;
         cta?: T | CallToActionBlockSelect<T>;
         content?: T | ContentBlockSelect<T>;
         mediaBlock?: T | MediaBlockSelect<T>;
@@ -1445,6 +1494,31 @@ export interface FeatureCardsBlockSelect<T extends boolean = true> {
         isExample?: T;
         id?: T;
       };
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "ProductShowcaseBlock_select".
+ */
+export interface ProductShowcaseBlockSelect<T extends boolean = true> {
+  title?: T;
+  tabs?: T;
+  viewAllLabel?: T;
+  exampleCards?:
+    | T
+    | {
+        name?: T;
+        category?: T;
+        cents?: T;
+        oldCents?: T;
+        rating?: T;
+        reviews?: T;
+        badge?: T;
+        stockNote?: T;
+        id?: T;
+      };
+  isExample?: T;
   id?: T;
   blockName?: T;
 }

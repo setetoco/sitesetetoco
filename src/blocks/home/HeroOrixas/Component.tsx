@@ -3,12 +3,10 @@ import Link from 'next/link'
 import { CMSLink, linkHref } from '@/components/Link'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
+import { SHOWCASE_ID, type ShowcaseMode } from '@/lib/showcase'
 import type { HeroOrixasBlock as HeroOrixasData } from '@/payload-types'
 
 import { type HeroSlide, HeroSlides } from './Slides.client'
-
-/** Modo do bloco de produtos: mais vendidos de verdade ou sorteio do dia. */
-export type ShowcaseMode = 'bestSellers' | 'picked'
 
 /** Rótulo do botão principal: "mais vendidos" só com vendas de verdade (no sorteio seria número inventado). */
 export function heroPrimaryLabel(mode: ShowcaseMode): string {
@@ -16,7 +14,7 @@ export function heroPrimaryLabel(mode: ShowcaseMode): string {
 }
 
 /** Destino fixo do botão principal: o bloco de produtos da própria home (decisão do spec; não se edita no painel). */
-const SHOWCASE_ANCHOR = '#mais-vendidos'
+const SHOWCASE_ANCHOR = `#${SHOWCASE_ID}`
 
 type Props = Omit<HeroOrixasData, 'id'> & {
   /** O da seção na página (nome do bloco no painel), não o da linha do bloco. */

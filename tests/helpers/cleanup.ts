@@ -47,6 +47,8 @@ export async function deleteDocsCreatedSince(since: Date): Promise<void> {
     await payload.delete({
       collection,
       where: { createdAt: { greater_than_equal: since.toISOString() } },
+      // roda fora do Next (Playwright, Vitest): revalidar a home lançaria erro
+      context: { disableRevalidate: true },
     })
   }
 }

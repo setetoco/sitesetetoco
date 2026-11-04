@@ -13,6 +13,7 @@ import { MediaBlock } from '@/blocks/MediaBlock/config'
 import { CategoryIcons } from '@/blocks/home/CategoryIcons/config'
 import { FeatureCards } from '@/blocks/home/FeatureCards/config'
 import { HeroOrixas } from '@/blocks/home/HeroOrixas/config'
+import { ProductShowcase } from '@/blocks/home/ProductShowcase/config'
 import { hero } from '@/fields/hero'
 import { slugPt } from '@/fields/slug'
 import { adminOrPublishedStatus } from '@/access/adminOrPublishedStatus'
@@ -112,6 +113,7 @@ export const Pages: CollectionConfig = {
                 CategoryIcons,
                 HeroOrixas,
                 FeatureCards,
+                ProductShowcase,
                 CallToAction,
                 Content,
                 MediaBlock,

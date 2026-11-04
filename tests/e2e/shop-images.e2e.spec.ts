@@ -29,6 +29,8 @@ test.describe('fotos da loja', () => {
         priceInBRLEnabled: true,
         priceInBRL: 1000,
       },
+      // fora do Next (processo do Playwright), revalidar lança erro
+      context: { disableRevalidate: true },
     })
   })
 

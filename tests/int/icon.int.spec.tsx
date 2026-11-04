@@ -132,6 +132,8 @@ const OWN_ICONS: Record<
       'm9 12 2 2 4-4',
     ],
   },
+  // estrela da nota (só nos cartões de exemplo da vitrine, home.html L2096)
+  star: { paths: ['M12 2l3 7h7l-5.5 4.5 2 7.5L12 16.5 5.5 21l2-7.5L2 9h7z'] },
 }
 
 describe('Icon: componente único de ícone', () => {

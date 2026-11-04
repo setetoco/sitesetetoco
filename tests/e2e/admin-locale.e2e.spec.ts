@@ -27,6 +27,8 @@ test.describe('painel em pt-BR', () => {
     await payload.create({
       collection: 'products',
       data: { title: 'Produto de teste (locale)', slug: 'produto-teste-locale', _status: 'draft' },
+      // fora do Next (processo do Playwright), revalidar lança erro
+      context: { disableRevalidate: true },
     })
 
     page = await browser.newPage()
@@ -38,6 +40,7 @@ test.describe('painel em pt-BR', () => {
     await payload.delete({
       collection: 'products',
       where: { slug: { equals: 'produto-teste-locale' } },
+      context: { disableRevalidate: true },
     })
     await deleteAdminUser()
   })

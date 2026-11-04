@@ -43,6 +43,21 @@ const categories = vi.hoisted(() => ({ get: vi.fn() }))
 vi.mock('@/utilities/getCategories', () => ({ getCategories: () => categories.get() }))
 // RenderBlocks traz os blocos do template; o de código importa o @payloadcms/ui (CSS que o Node não lê).
 vi.mock('@/blocks/Code/CopyButton', () => ({ CopyButton: () => null }))
+// a vitrine (tarefa 10) busca vendas e produtos no banco: aqui, só o que o hero precisa
+const showcase = vi.hoisted(() => ({ get: vi.fn() }))
+vi.mock('@/lib/showcase', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/showcase')>()),
+  getShowcase: () => showcase.get(),
+}))
+vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({ useCart: () => ({}) }))
+const SHOWN = {
+  id: 1,
+  slug: 'vela',
+  title: 'Vela',
+  cents: 1290,
+  hasVariants: false,
+  inStock: true,
+}
 
 /** O jsdom não tem os observers que o Embla usa ao montar, nem `matchMedia`. */
 class FakeObserver {
@@ -450,22 +465,23 @@ describe('featureCards: cartões de destaque', () => {
 })
 
 describe('RenderBlocks: blocos da home', () => {
-  test('o hero só mostra o botão principal quando a página tem o bloco de produtos', () => {
-    render(<RenderBlocks blocks={[hero()]} />)
+  test('o hero só mostra o botão principal quando a página tem o bloco de produtos', async () => {
+    render(await RenderBlocks({ blocks: [hero()] }))
     expect(screen.queryByRole('link', { name: 'Ver destaques' })).toBeNull()
     cleanup()
-    render(<RenderBlocks blocks={[hero(), { blockType: 'productShowcase' } as never]} />)
+    showcase.get.mockResolvedValue({ mode: 'picked', products: [SHOWN] })
+    render(await RenderBlocks({ blocks: [hero(), { blockType: 'productShowcase' }] }))
     expect(screen.getByRole('link', { name: 'Ver destaques' })).toBeTruthy()
   })
 
-  test('o nome do bloco no painel vira o id da seção (âncora)', () => {
-    render(<RenderBlocks blocks={[hero({ blockName: 'Destaque principal' })]} />)
+  test('o nome do bloco no painel vira o id da seção (âncora)', async () => {
+    render(await RenderBlocks({ blocks: [hero({ blockName: 'Destaque principal' })] }))
     expect(document.getElementById('destaque-principal')?.tagName).toBe('SECTION')
   })
 
-  test('sem vão uniforme entre os blocos: cada um carrega o espaço do protótipo', () => {
+  test('sem vão uniforme entre os blocos: cada um carrega o espaço do protótipo', async () => {
     const { container } = render(
-      <RenderBlocks blocks={[hero(), cards([{ title: 'Kit', product: product() }])]} />,
+      await RenderBlocks({ blocks: [hero(), cards([{ title: 'Kit', product: product() }])] }),
     )
     // sem wrapper com gap: o hero (mb-5) e os cartões (mb-10) são filhos diretos
     expect(container.querySelector('.gap-secao')).toBeNull()

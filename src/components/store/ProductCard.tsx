@@ -11,7 +11,7 @@ import { Badge } from './Badge'
 import { Price } from './Price'
 import { StoreImage, type StoreImageData } from './StoreImage'
 
-type Availability = 'available' | 'onOrder' | 'soldOut'
+type Availability = 'available' | 'onOrder' | 'soldOut' | 'hasOptions'
 
 type Props = {
   name: string
@@ -19,9 +19,12 @@ type Props = {
   cents: number
   category?: string
   image?: StoreImageData
-  /** Disponibilidade: sob encomenda e esgotado ganham selo próprio; disponível não tem selo. */
+  /**
+   * Disponibilidade: sob encomenda e esgotado ganham selo próprio; disponível não tem selo.
+   * Com opções (variação a escolher): a ação vira o link "Ver opções" para o produto.
+   */
   availability?: Availability
-  /** Sem esta função, o card não mostra o botão. Promessa → botão carregando. */
+  /** Sem esta função, o card não mostra o botão (com opções, vale o link). Promessa → botão carregando. */
   onAddToCart?: () => void | Promise<void>
   className?: string
 }
@@ -30,7 +33,15 @@ const STATUS = {
   onOrder: { badge: { label: 'Sob encomenda', tone: 'warning' }, action: 'Encomendar' },
   soldOut: { badge: { label: 'Esgotado', tone: 'error' }, action: 'Esgotado' },
   available: { badge: undefined, action: 'Adicionar ao carrinho' },
+  hasOptions: { badge: undefined, action: 'Ver opções' },
 } as const
+
+/** Ação por cima da foto: no rodapé dela, acima do link esticado. */
+const ACTION_CLASS = cn(
+  'absolute inset-x-2.5 bottom-2.5 z-sobre-link text-sm',
+  // Com mouse, aparece no hover ou no foco (como o protótipo); no toque, sempre.
+  '[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100',
+)
 
 /**
  * Cartão da vitrine (`.p-card` de categoria.html): foto 1:1 com selo, categoria,
@@ -88,7 +99,14 @@ export function ProductCard({
             {shownBadge.label}
           </Badge>
         ) : null}
-        {onAddToCart ? (
+        {availability === 'hasOptions' ? (
+          // A variação se escolhe na página do produto: o card só leva até lá.
+          <Button asChild variant="primary" size="md" className={ACTION_CLASS}>
+            <Link href={href} aria-describedby={nameId}>
+              {status.action}
+            </Link>
+          </Button>
+        ) : onAddToCart ? (
           <Button
             variant="primary"
             size="md"
@@ -99,11 +117,7 @@ export function ProductCard({
             aria-describedby={nameId}
             // Celular estreito: só "Adicionar" visível; o nome segue completo (WCAG 2.5.3).
             aria-label={availability === 'available' && !pending ? status.action : undefined}
-            className={cn(
-              'absolute inset-x-2.5 bottom-2.5 z-sobre-link text-sm',
-              // Com mouse, aparece no hover ou no foco (como o protótipo); no toque, sempre.
-              '[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100',
-            )}
+            className={ACTION_CLASS}
           >
             {availability === 'available' ? (
               <>

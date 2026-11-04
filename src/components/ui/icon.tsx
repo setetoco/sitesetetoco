@@ -191,6 +191,11 @@ const ShieldCheck = createLucideIcon('shield-check', [
   ['path', { d: 'm9 12 2 2 4-4', key: 'check' }],
 ])
 
+/** Estrela da nota, desenho de home.html (só nos cartões de exemplo): x 2–22, y 2–21. */
+const Star = createLucideIcon('star', [
+  ['path', { d: 'M12 2l3 7h7l-5.5 4.5 2 7.5L12 16.5 5.5 21l2-7.5L2 9h7z', key: 'star' }],
+])
+
 const ICONS = {
   alert: CircleAlert,
   arrowRight: ArrowRight,
@@ -221,6 +226,7 @@ const ICONS = {
   refresh: Refresh,
   search: Search,
   shieldCheck: ShieldCheck,
+  star: Star,
   truck: Truck,
   user: User,
   warning: TriangleAlert,

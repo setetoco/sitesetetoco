@@ -428,6 +428,36 @@ describe('ProductCard', () => {
     )
   })
 
+  test('com opções (variação): link "Ver opções" para o produto, sem selo e sem chamar o carrinho', () => {
+    const onAdd = vi.fn()
+    render(
+      <ProductCard
+        name="Guia"
+        href="/p/guia"
+        cents={1290}
+        availability="hasOptions"
+        onAddToCart={onAdd}
+      />,
+    )
+    const link = screen.getByRole('link', { name: 'Ver opções' })
+    expect(link.getAttribute('href')).toBe('/p/guia')
+    // fora do link esticado do nome (sem link dentro de link) e descrito pelo nome
+    expect(link.closest('h3')).toBeNull()
+    expect(document.getElementById(link.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Guia',
+    )
+    expect(link.className.split(' ')).toContain('bg-acao-primaria')
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(document.querySelector('[data-slot="badge"]')).toBeNull()
+    fireEvent.click(link)
+    expect(onAdd).not.toHaveBeenCalled()
+  })
+
+  test('com opções, mesmo sem onAddToCart, o link aparece', () => {
+    render(<ProductCard name="Guia" href="/p/guia" cents={1290} availability="hasOptions" />)
+    expect(screen.getByRole('link', { name: 'Ver opções' })).toBeTruthy()
+  })
+
   test('sem estrelas nem nota (só com avaliação real)', () => {
     const { container } = render(<ProductCard name="Vela" href="/p/vela" cents={1290} />)
     expect(container.textContent).not.toMatch(/★|avalia/i)
