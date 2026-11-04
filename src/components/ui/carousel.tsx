@@ -7,6 +7,7 @@ import useEmblaCarousel, { type UseEmblaCarouselType } from 'embla-carousel-reac
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { cn } from '@/utilities/cn'
+import { usePrefersReducedMotion } from '@/utilities/usePrefersReducedMotion'
 
 type CarouselApi = UseEmblaCarouselType[1]
 type UseCarouselParameters = Parameters<typeof useEmblaCarousel>
@@ -54,20 +55,6 @@ export function withoutAutoMotion(plugins: CarouselPlugin, reduceMotion: boolean
     }
     return [plugin]
   })
-}
-
-const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
-
-function usePrefersReducedMotion() {
-  return React.useSyncExternalStore(
-    (onChange) => {
-      const query = window.matchMedia(REDUCED_MOTION)
-      query.addEventListener('change', onChange)
-      return () => query.removeEventListener('change', onChange)
-    },
-    () => window.matchMedia(REDUCED_MOTION).matches,
-    () => false,
-  )
 }
 
 function useCarousel() {

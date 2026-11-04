@@ -20,8 +20,15 @@ const ITEMS: Announcement[] = [
   { text: 'Aviso de demonstração', isExample: true },
 ]
 
+/** Giro de 5 s + fade de saída de 250 ms (`--duracao-media`) antes da troca. */
+const ROTATION_MS = 5000
+const FADE_MS = 250
+const CYCLE_MS = ROTATION_MS + FADE_MS
+
 const region = () => screen.queryByRole('region', { name: 'Avisos da loja' })
-const message = () => region()!.querySelector('[data-slot="announcement"]')!.textContent
+const paragraph = () => region()!.querySelector('[data-slot="announcement"]')!
+const message = () => paragraph().textContent
+const fading = () => paragraph().className.includes('opacity-0')
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -34,17 +41,32 @@ afterEach(() => {
 })
 
 describe('barra de avisos', () => {
-  test('troca o aviso a cada 5 s e volta ao primeiro', () => {
+  test('a cada 5 s some em 250 ms, troca o aviso e volta ao primeiro', () => {
     render(<AnnouncementBar items={ITEMS} isProduction={false} />)
     expect(message()).toBe('Entrega para todo o Brasil')
-    act(() => vi.advanceTimersByTime(4999))
+    expect(fading()).toBe(false)
+    act(() => vi.advanceTimersByTime(ROTATION_MS - 1))
+    expect(message()).toBe('Entrega para todo o Brasil')
+    expect(fading()).toBe(false)
+    act(() => vi.advanceTimersByTime(1))
+    // Saindo: o texto ainda é o primeiro, invisível, até o fade acabar.
+    expect(message()).toBe('Entrega para todo o Brasil')
+    expect(fading()).toBe(true)
+    act(() => vi.advanceTimersByTime(FADE_MS - 1))
     expect(message()).toBe('Entrega para todo o Brasil')
     act(() => vi.advanceTimersByTime(1))
     expect(message()).toBe('Atendimento de segunda a sábado')
-    act(() => vi.advanceTimersByTime(5000))
+    expect(fading()).toBe(false)
+    act(() => vi.advanceTimersByTime(CYCLE_MS))
     expect(message()).toBe('Aviso de demonstração')
-    act(() => vi.advanceTimersByTime(5000))
+    act(() => vi.advanceTimersByTime(CYCLE_MS))
     expect(message()).toBe('Entrega para todo o Brasil')
+  })
+
+  test('o fade usa a transição por token (transicao-suave), nunca duração solta', () => {
+    render(<AnnouncementBar items={ITEMS} isProduction={false} />)
+    expect(paragraph().className).toContain('transicao-suave')
+    expect(paragraph().className).not.toMatch(/duration-\[/)
   })
 
   test('destaca o trecho pedido', () => {
@@ -57,7 +79,7 @@ describe('barra de avisos', () => {
     const seen = new Set<string | null>()
     for (let tick = 0; tick < 4; tick++) {
       seen.add(message())
-      act(() => vi.advanceTimersByTime(5000))
+      act(() => vi.advanceTimersByTime(CYCLE_MS))
     }
     expect([...seen]).toEqual(['Entrega para todo o Brasil', 'Atendimento de segunda a sábado'])
     expect(screen.queryByText('EXEMPLO')).toBeNull()
@@ -78,25 +100,82 @@ describe('barra de avisos', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pausar avisos' }))
     act(() => vi.advanceTimersByTime(20000))
     expect(message()).toBe('Entrega para todo o Brasil')
+    expect(fading()).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: 'Reproduzir avisos' }))
-    act(() => vi.advanceTimersByTime(5000))
+    act(() => vi.advanceTimersByTime(CYCLE_MS))
     expect(message()).toBe('Atendimento de segunda a sábado')
   })
 
-  test('"Fechar aviso" remove a barra', () => {
+  test('pausar no meio do fade devolve o texto à vista', () => {
     render(<AnnouncementBar items={ITEMS} isProduction={false} />)
+    act(() => vi.advanceTimersByTime(ROTATION_MS))
+    expect(fading()).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Pausar avisos' }))
+    expect(fading()).toBe(false)
+    act(() => vi.advanceTimersByTime(20000))
+    expect(message()).toBe('Entrega para todo o Brasil')
+  })
+
+  test('mouse em cima pausa só enquanto dura e não muda o botão de pausa', () => {
+    render(<AnnouncementBar items={ITEMS} isProduction={false} />)
+    fireEvent.mouseEnter(region()!)
+    act(() => vi.advanceTimersByTime(20000))
+    expect(message()).toBe('Entrega para todo o Brasil')
+    expect(screen.getByRole('button', { name: 'Pausar avisos' })).toBeTruthy()
+    fireEvent.mouseLeave(region()!)
+    act(() => vi.advanceTimersByTime(CYCLE_MS))
+    expect(message()).toBe('Atendimento de segunda a sábado')
+  })
+
+  test('foco dentro da barra pausa só enquanto dura e não muda o botão de pausa', () => {
+    render(<AnnouncementBar items={ITEMS} isProduction={false} />)
+    const close = screen.getByRole('button', { name: 'Fechar aviso' })
+    fireEvent.focus(close)
+    act(() => vi.advanceTimersByTime(20000))
+    expect(message()).toBe('Entrega para todo o Brasil')
+    expect(screen.getByRole('button', { name: 'Pausar avisos' })).toBeTruthy()
+    fireEvent.blur(close)
+    act(() => vi.advanceTimersByTime(CYCLE_MS))
+    expect(message()).toBe('Atendimento de segunda a sábado')
+  })
+
+  test('mouse em cima não desfaz a pausa pedida: ao sair, continua parada', () => {
+    render(<AnnouncementBar items={ITEMS} isProduction={false} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Pausar avisos' }))
+    fireEvent.mouseEnter(region()!)
+    fireEvent.mouseLeave(region()!)
+    act(() => vi.advanceTimersByTime(20000))
+    expect(message()).toBe('Entrega para todo o Brasil')
+    expect(screen.getByRole('button', { name: 'Reproduzir avisos' })).toBeTruthy()
+  })
+
+  test('"Fechar aviso" recolhe a altura e, no fim da transição, tira a barra', () => {
+    render(<AnnouncementBar items={ITEMS} isProduction={false} />)
+    const bar = region()!
+    expect(bar.className).toContain('h-altura-avisos')
+    expect(bar.className).toContain('transition-[height]')
     fireEvent.click(screen.getByRole('button', { name: 'Fechar aviso' }))
+    // Recolhendo: ainda no DOM, altura 0, nada dentro recebe foco.
+    expect(bar.isConnected).toBe(true)
+    expect(bar.className).toContain('h-0')
+    expect(bar.className).not.toContain('h-altura-avisos')
+    expect(bar.hasAttribute('inert')).toBe(true)
+    // A transição de um filho (ícone do botão) não conta.
+    fireEvent.transitionEnd(screen.getByRole('button', { name: 'Fechar aviso' }))
+    expect(region()).not.toBeNull()
+    fireEvent.transitionEnd(bar)
     expect(region()).toBeNull()
   })
 
-  test('com movimento reduzido nasce pausada e só gira se pedir', () => {
+  test('com movimento reduzido nasce pausada e, se pedir, troca sem fade', () => {
     mockReducedMotion(true)
     render(<AnnouncementBar items={ITEMS} isProduction={false} />)
     act(() => vi.advanceTimersByTime(20000))
     expect(message()).toBe('Entrega para todo o Brasil')
     fireEvent.click(screen.getByRole('button', { name: 'Reproduzir avisos' }))
-    act(() => vi.advanceTimersByTime(5000))
+    act(() => vi.advanceTimersByTime(ROTATION_MS))
     expect(message()).toBe('Atendimento de segunda a sábado')
+    expect(fading()).toBe(false)
   })
 
   test('sem avisos, não renderiza nada', () => {
@@ -114,6 +193,16 @@ describe('barra de avisos', () => {
     render(<AnnouncementBar items={ITEMS} isProduction={false} />)
     expect(region()!.closest('[aria-live]')).toBeNull()
     expect(region()!.querySelector('[aria-live], [role="status"], [role="alert"]')).toBeNull()
+  })
+
+  test('anel de foco dos botões fica dentro da barra (offset negativo, nunca outline-none)', () => {
+    render(<AnnouncementBar items={ITEMS} isProduction={false} />)
+    const buttons = screen.getAllByRole('button')
+    expect(buttons).toHaveLength(2)
+    for (const button of buttons) {
+      expect(button.className).toContain('focus-visible:outline-offset-[-2px]')
+      expect(button.className).not.toMatch(/outline-none|outline-hidden/)
+    }
   })
 
   test('altura fixa pelo token altura-avisos (38 px): nada pula', () => {

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Icon, type IconName } from '@/components/ui/icon'
 import { envOf, isVisible } from '@/lib/example'
 import { cn } from '@/utilities/cn'
+import { usePrefersReducedMotion } from '@/utilities/usePrefersReducedMotion'
 
 export type Announcement = {
   text: string
@@ -23,20 +24,12 @@ type Props = {
 /** Giro dos avisos, como o protótipo (docs/prototypes/home.html). */
 const ROTATION_MS = 5000
 
-const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
-
-/** Mesmo padrão de `ui/carousel.tsx`; importar de lá traria o Embla para o cabeçalho. */
-function usePrefersReducedMotion() {
-  return React.useSyncExternalStore(
-    (onChange) => {
-      const query = window.matchMedia(REDUCED_MOTION)
-      query.addEventListener('change', onChange)
-      return () => query.removeEventListener('change', onChange)
-    },
-    () => window.matchMedia(REDUCED_MOTION).matches,
-    () => false,
-  )
-}
+/**
+ * Fade de saída antes da troca. O protótipo usa 380 ms; o token mais próximo é
+ * `--duracao-media` (250 ms), o mesmo da classe `transicao-suave` do parágrafo.
+ * Com movimento reduzido a troca é imediata (0 ms).
+ */
+const FADE_MS = 250
 
 function Message({ text, highlight }: Announcement) {
   const at = highlight ? text.indexOf(highlight) : -1
@@ -54,6 +47,8 @@ function Message({ text, highlight }: Announcement) {
  * Botão de ícone da barra: círculo de 26 px como o `.close` do protótipo,
  * alvo de toque de 44 × 44 px (docs/design.md, Acessibilidade 3). A barra tem
  * 38 px: a área invisível (`::after`) parte do topo dela e passa 6 px para baixo.
+ * O anel de foco fica para dentro (offset −2 px): com o botão na altura toda da
+ * barra, o anel padrão sairia da tela no topo da página.
  */
 function BarButton({
   icon,
@@ -70,7 +65,7 @@ function BarButton({
       size="clear"
       aria-label={label}
       onClick={onClick}
-      className="group relative h-full w-11 text-texto-inverso no-underline hover:text-texto-inverso after:absolute after:inset-x-0 after:top-0 after:h-11"
+      className="group relative h-full w-11 text-texto-inverso no-underline focus-visible:outline-offset-[-2px] hover:text-texto-inverso after:absolute after:inset-x-0 after:top-0 after:h-11"
     >
       <span className="grid size-6.5 place-items-center rounded-pill opacity-70 transicao-suave group-hover:bg-borda-sobre-inverso group-hover:opacity-100 group-focus-visible:opacity-100">
         <Icon name={icon} />
@@ -82,8 +77,11 @@ function BarButton({
 /**
  * Faixa de avisos do topo (`.announce` do protótipo). Altura fixa pelo token
  * `altura-avisos`. Sem `aria-live`: o giro não interrompe o leitor de tela.
- * Gira a cada 5 s com pausa visível (WCAG 2.2.2); com movimento reduzido nasce
- * parada e só gira se a pessoa pedir. Com 1 aviso, nada se move e não há pausa.
+ * Gira a cada 5 s (some, troca e reaparece) com pausa visível (WCAG 2.2.2);
+ * mouse em cima e foco dentro pausam só enquanto duram, sem mexer na escolha
+ * da pessoa. Com movimento reduzido nasce parada, só gira se a pessoa pedir e
+ * troca sem fade. Com 1 aviso, nada se move e não há pausa. "Fechar aviso"
+ * recolhe a altura (transição) e tira a barra no fim.
  */
 export function AnnouncementBar({ items, isProduction }: Props) {
   const env = envOf(isProduction)
@@ -92,16 +90,38 @@ export function AnnouncementBar({ items, isProduction }: Props) {
   // null = a pessoa ainda não escolheu: gira, salvo com movimento reduzido.
   const [playChoice, setPlayChoice] = React.useState<boolean | null>(null)
   const [turn, setTurn] = React.useState(0)
+  const [fading, setFading] = React.useState(false)
+  const [hovered, setHovered] = React.useState(false)
+  const [focused, setFocused] = React.useState(false)
+  const [closing, setClosing] = React.useState(false)
   const [closed, setClosed] = React.useState(false)
 
   const rotates = shown.length > 1
+  // O que o botão mostra: a escolha da pessoa (ou o padrão).
   const playing = rotates && (playChoice ?? !reduceMotion)
+  // O que de fato anda: mouse em cima, foco dentro e fechamento seguram o giro.
+  const running = playing && !hovered && !focused && !closing
+  const fadeMs = reduceMotion ? 0 : FADE_MS
 
   React.useEffect(() => {
-    if (!playing) return
-    const timer = setInterval(() => setTurn((value) => value + 1), ROTATION_MS)
-    return () => clearInterval(timer)
-  }, [playing])
+    if (!running) return
+    let swap: ReturnType<typeof setTimeout> | undefined
+    const next = () => setTurn((value) => value + 1)
+    const timer = setInterval(() => {
+      if (fadeMs === 0) return next()
+      setFading(true)
+      swap = setTimeout(() => {
+        next()
+        setFading(false)
+      }, fadeMs)
+    }, ROTATION_MS)
+    return () => {
+      clearInterval(timer)
+      clearTimeout(swap)
+      // Parou no meio do fade: o texto volta a aparecer.
+      setFading(false)
+    }
+  }, [running, fadeMs])
 
   if (closed || shown.length === 0) return null
   const current = shown[turn % shown.length]!
@@ -109,28 +129,43 @@ export function AnnouncementBar({ items, isProduction }: Props) {
   return (
     <section
       aria-label="Avisos da loja"
-      className="superficie-escura relative flex h-altura-avisos items-center bg-superficie-inversa text-xs text-texto-inverso"
+      inert={closing || undefined}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
+        // Foco pulando entre os botões da barra não conta como saída.
+        if (event.currentTarget.contains(event.relatedTarget)) return
+        setFocused(false)
+      }}
+      onTransitionEnd={(event) => {
+        // Só a altura da própria barra; a transição do ícone de um botão não conta.
+        if (closing && event.target === event.currentTarget) setClosed(true)
+      }}
+      className={cn(
+        'superficie-escura relative flex items-center overflow-hidden bg-superficie-inversa text-xs text-texto-inverso transition-[height] duration-(--duracao-media) ease-(--ease-padrao)',
+        closing ? 'h-0' : 'h-altura-avisos',
+      )}
     >
       <div
         className={cn(
-          'relative flex h-full min-w-0 flex-1 items-center justify-center pr-2 pl-4',
+          'relative flex h-altura-avisos min-w-0 flex-1 items-center justify-center pr-2 pl-4',
           // Margem igual à dos botões: a frase fica no centro da tela no computador.
           rotates ? 'md:pl-22.5' : 'md:pl-11.5',
         )}
       >
         <p
-          key={turn}
           data-slot="announcement"
           className={cn(
-            'line-clamp-2 text-center leading-compacta',
-            turn > 0 && 'animate-in fade-in duration-(--duracao-media)',
+            'line-clamp-2 text-center leading-compacta transicao-suave',
+            fading && 'opacity-0',
           )}
         >
           <Message {...current} />
         </p>
         <ExampleSeal show={current.isExample === true} />
       </div>
-      <div className="flex h-full shrink-0 pr-0.5">
+      <div className="flex h-altura-avisos shrink-0 pr-0.5">
         {rotates ? (
           <BarButton
             icon={playing ? 'pause' : 'play'}
@@ -138,7 +173,7 @@ export function AnnouncementBar({ items, isProduction }: Props) {
             onClick={() => setPlayChoice(!playing)}
           />
         ) : null}
-        <BarButton icon="close" label="Fechar aviso" onClick={() => setClosed(true)} />
+        <BarButton icon="close" label="Fechar aviso" onClick={() => setClosing(true)} />
       </div>
     </section>
   )
