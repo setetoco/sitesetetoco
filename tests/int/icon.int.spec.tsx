@@ -134,6 +134,11 @@ const OWN_ICONS: Record<
   },
   // estrela da nota (só nos cartões de exemplo da vitrine, home.html L2096)
   star: { paths: ['M12 2l3 7h7l-5.5 4.5 2 7.5L12 16.5 5.5 21l2-7.5L2 9h7z'] },
+  // bússola do cartão "Para iniciantes" (Compre por finalidade, home.html ~L2277)
+  compass: {
+    paths: ['m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z'],
+    circles: [{ cx: 12, cy: 12, r: 10 }],
+  },
 }
 
 describe('Icon: componente único de ícone', () => {

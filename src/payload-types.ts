@@ -499,6 +499,12 @@ export interface Page {
         | HeroOrixasBlock
         | FeatureCardsBlock
         | ProductShowcaseBlock
+        | PurposeCardsBlock
+        | EditorialStoryBlock
+        | WeeklyOffersBlock
+        | SocialProofBlock
+        | BlogTeaserBlock
+        | NewsletterBlock
         | CallToActionBlock
         | ContentBlock
         | MediaBlock
@@ -668,6 +674,201 @@ export interface ProductShowcaseBlock {
   id?: string | null;
   blockName?: string | null;
   blockType: 'productShowcase';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "PurposeCardsBlock".
+ */
+export interface PurposeCardsBlock {
+  title: string;
+  subtitle?: string | null;
+  cards?:
+    | {
+        title: string;
+        text?: string | null;
+        /**
+         * Ex.: "Escolher o Orixá". A seta aparece sozinha.
+         */
+        linkLabel?: string | null;
+        link?: {
+          type?: ('reference' | 'custom') | null;
+          newTab?: boolean | null;
+          reference?: {
+            relationTo: 'pages';
+            value: number | Page;
+          } | null;
+          url?: string | null;
+        };
+        /**
+         * Cortada em 4:3. Sem foto (ou sem o id do Cloudinary), aparece o desenho provisório.
+         */
+        image?: (number | null) | Media;
+        id?: string | null;
+      }[]
+    | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'purposeCards';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "EditorialStoryBlock".
+ */
+export interface EditorialStoryBlock {
+  kicker?: string | null;
+  title: string;
+  text?: string | null;
+  /**
+   * Em centavos: 5990 = R$ 59,90. Vazio: sem preço.
+   */
+  priceFromCents?: number | null;
+  primaryLink: {
+    type?: ('reference' | 'custom') | null;
+    newTab?: boolean | null;
+    reference?: {
+      relationTo: 'pages';
+      value: number | Page;
+    } | null;
+    url?: string | null;
+    label: string;
+  };
+  secondaryLink: {
+    type?: ('reference' | 'custom') | null;
+    newTab?: boolean | null;
+    reference?: {
+      relationTo: 'pages';
+      value: number | Page;
+    } | null;
+    url?: string | null;
+    label: string;
+  };
+  /**
+   * Preenche a metade do bloco. Sem foto (ou sem o id do Cloudinary), aparece o desenho provisório.
+   */
+  image?: (number | null) | Media;
+  /**
+   * Só aparece no ambiente de desenvolvimento, com o selo EXEMPLO.
+   */
+  isExample?: boolean | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'editorialStory';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "WeeklyOffersBlock".
+ */
+export interface WeeklyOffersBlock {
+  /**
+   * Bloco só de exemplo: aparece apenas no ambiente de desenvolvimento, com o selo EXEMPLO. Nunca vai para o site no ar. Da 2ª palavra em diante, o título fica em destaque.
+   */
+  title: string;
+  viewAllLabel?: string | null;
+  cards?:
+    | {
+        name: string;
+        category?: string | null;
+        /**
+         * Em centavos: 3490 = R$ 34,90.
+         */
+        cents: number;
+        /**
+         * Riscado ao lado do preço. Em centavos: 3490 = R$ 34,90.
+         */
+        oldCents?: number | null;
+        /**
+         * Ex.: "-30%". Vazio: calculado pelos preços.
+         */
+        discountLabel?: string | null;
+        rating?: number | null;
+        reviews?: number | null;
+        sold?: number | null;
+        /**
+         * Com vendidos e total, aparece a barra "32 de 40 vendidos".
+         */
+        total?: number | null;
+        id?: string | null;
+      }[]
+    | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'weeklyOffers';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "SocialProofBlock".
+ */
+export interface SocialProofBlock {
+  /**
+   * Bloco só de exemplo: aparece apenas no ambiente de desenvolvimento, com o selo EXEMPLO. Nunca vai para o site no ar. O título só é lido pelo leitor de tela.
+   */
+  title: string;
+  stats?:
+    | {
+        value: string;
+        label: string;
+        id?: string | null;
+      }[]
+    | null;
+  testimonials?:
+    | {
+        /**
+         * Sem aspas: elas aparecem sozinhas.
+         */
+        quote: string;
+        name: string;
+        place?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'socialProof';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "BlogTeaserBlock".
+ */
+export interface BlogTeaserBlock {
+  /**
+   * Bloco só de exemplo: aparece apenas no ambiente de desenvolvimento, com o selo EXEMPLO. Nunca vai para o site no ar.
+   */
+  title: string;
+  subtitle?: string | null;
+  viewAllLabel?: string | null;
+  posts?:
+    | {
+        tag?: string | null;
+        title: string;
+        excerpt?: string | null;
+        /**
+         * Ex.: "8 min de leitura · 12 jul 2026".
+         */
+        meta?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'blogTeaser';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "NewsletterBlock".
+ */
+export interface NewsletterBlock {
+  kicker?: string | null;
+  /**
+   * Bloco só de exemplo: aparece apenas no ambiente de desenvolvimento, com o selo EXEMPLO. Nunca vai para o site no ar. O formulário não envia nem guarda o e-mail.
+   */
+  title: string;
+  text?: string | null;
+  buttonLabel: string;
+  note?: string | null;
+  successMessage: string;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'newsletter';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1419,6 +1620,12 @@ export interface PagesSelect<T extends boolean = true> {
         heroOrixas?: T | HeroOrixasBlockSelect<T>;
         featureCards?: T | FeatureCardsBlockSelect<T>;
         productShowcase?: T | ProductShowcaseBlockSelect<T>;
+        purposeCards?: T | PurposeCardsBlockSelect<T>;
+        editorialStory?: T | EditorialStoryBlockSelect<T>;
+        weeklyOffers?: T | WeeklyOffersBlockSelect<T>;
+        socialProof?: T | SocialProofBlockSelect<T>;
+        blogTeaser?: T | BlogTeaserBlockSelect<T>;
+        newsletter?: T | NewsletterBlockSelect<T>;
         cta?: T | CallToActionBlockSelect<T>;
         content?: T | ContentBlockSelect<T>;
         mediaBlock?: T | MediaBlockSelect<T>;
@@ -1519,6 +1726,147 @@ export interface ProductShowcaseBlockSelect<T extends boolean = true> {
         id?: T;
       };
   isExample?: T;
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "PurposeCardsBlock_select".
+ */
+export interface PurposeCardsBlockSelect<T extends boolean = true> {
+  title?: T;
+  subtitle?: T;
+  cards?:
+    | T
+    | {
+        title?: T;
+        text?: T;
+        linkLabel?: T;
+        link?:
+          | T
+          | {
+              type?: T;
+              newTab?: T;
+              reference?: T;
+              url?: T;
+            };
+        image?: T;
+        id?: T;
+      };
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "EditorialStoryBlock_select".
+ */
+export interface EditorialStoryBlockSelect<T extends boolean = true> {
+  kicker?: T;
+  title?: T;
+  text?: T;
+  priceFromCents?: T;
+  primaryLink?:
+    | T
+    | {
+        type?: T;
+        newTab?: T;
+        reference?: T;
+        url?: T;
+        label?: T;
+      };
+  secondaryLink?:
+    | T
+    | {
+        type?: T;
+        newTab?: T;
+        reference?: T;
+        url?: T;
+        label?: T;
+      };
+  image?: T;
+  isExample?: T;
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "WeeklyOffersBlock_select".
+ */
+export interface WeeklyOffersBlockSelect<T extends boolean = true> {
+  title?: T;
+  viewAllLabel?: T;
+  cards?:
+    | T
+    | {
+        name?: T;
+        category?: T;
+        cents?: T;
+        oldCents?: T;
+        discountLabel?: T;
+        rating?: T;
+        reviews?: T;
+        sold?: T;
+        total?: T;
+        id?: T;
+      };
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "SocialProofBlock_select".
+ */
+export interface SocialProofBlockSelect<T extends boolean = true> {
+  title?: T;
+  stats?:
+    | T
+    | {
+        value?: T;
+        label?: T;
+        id?: T;
+      };
+  testimonials?:
+    | T
+    | {
+        quote?: T;
+        name?: T;
+        place?: T;
+        id?: T;
+      };
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "BlogTeaserBlock_select".
+ */
+export interface BlogTeaserBlockSelect<T extends boolean = true> {
+  title?: T;
+  subtitle?: T;
+  viewAllLabel?: T;
+  posts?:
+    | T
+    | {
+        tag?: T;
+        title?: T;
+        excerpt?: T;
+        meta?: T;
+        id?: T;
+      };
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "NewsletterBlock_select".
+ */
+export interface NewsletterBlockSelect<T extends boolean = true> {
+  kicker?: T;
+  title?: T;
+  text?: T;
+  buttonLabel?: T;
+  note?: T;
+  successMessage?: T;
   id?: T;
   blockName?: T;
 }

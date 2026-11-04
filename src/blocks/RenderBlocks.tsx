@@ -5,14 +5,20 @@ import { CallToActionBlock } from '@/blocks/CallToAction/Component'
 import { CarouselBlock } from '@/blocks/Carousel/Component'
 import { ContentBlock } from '@/blocks/Content/Component'
 import { FormBlock } from '@/blocks/Form/Component'
+import { BlogTeaserBlock } from '@/blocks/home/BlogTeaser/Component'
 import { CategoryIconsBlock } from '@/blocks/home/CategoryIcons/Component'
+import { EditorialStoryBlock } from '@/blocks/home/EditorialStory/Component'
 import { FeatureCardsBlock } from '@/blocks/home/FeatureCards/Component'
 import { HeroOrixasBlock } from '@/blocks/home/HeroOrixas/Component'
+import { NewsletterBlock } from '@/blocks/home/Newsletter/Component'
 import {
   ProductShowcaseBlock,
   type ShowcaseContent,
   showcaseContent,
 } from '@/blocks/home/ProductShowcase/Component'
+import { PurposeCardsBlock } from '@/blocks/home/PurposeCards/Component'
+import { SocialProofBlock } from '@/blocks/home/SocialProof/Component'
+import { WeeklyOffersBlock } from '@/blocks/home/WeeklyOffers/Component'
 import { MediaBlock } from '@/blocks/MediaBlock/Component'
 import { ThreeItemGridBlock } from '@/blocks/ThreeItemGrid/Component'
 import { safely } from '@/lib/safely'
@@ -76,6 +82,20 @@ function homeBlock(
     case 'productShowcase':
       // âncora fixa (#mais-vendidos), não o nome do bloco: o botão do hero aponta para ela
       return <ProductShowcaseBlock {...block} content={ctx.showcases[index] ?? null} />
+    case 'purposeCards':
+      return <PurposeCardsBlock {...block} id={id} />
+    case 'editorialStory':
+      return <EditorialStoryBlock {...block} id={id} isProduction={ctx.isProduction} />
+    // só de exemplo: âncoras fixas (#ofertas, #prova-social, #blog, #newsletter), não o
+    // nome do bloco, para o teste de produção conferir que somem
+    case 'weeklyOffers':
+      return <WeeklyOffersBlock {...block} isProduction={ctx.isProduction} />
+    case 'socialProof':
+      return <SocialProofBlock {...block} isProduction={ctx.isProduction} />
+    case 'blogTeaser':
+      return <BlogTeaserBlock {...block} isProduction={ctx.isProduction} />
+    case 'newsletter':
+      return <NewsletterBlock {...block} isProduction={ctx.isProduction} />
     default:
       return undefined
   }

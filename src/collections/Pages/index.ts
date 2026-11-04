@@ -14,6 +14,12 @@ import { CategoryIcons } from '@/blocks/home/CategoryIcons/config'
 import { FeatureCards } from '@/blocks/home/FeatureCards/config'
 import { HeroOrixas } from '@/blocks/home/HeroOrixas/config'
 import { ProductShowcase } from '@/blocks/home/ProductShowcase/config'
+import { PurposeCards } from '@/blocks/home/PurposeCards/config'
+import { EditorialStory } from '@/blocks/home/EditorialStory/config'
+import { WeeklyOffers } from '@/blocks/home/WeeklyOffers/config'
+import { SocialProof } from '@/blocks/home/SocialProof/config'
+import { BlogTeaser } from '@/blocks/home/BlogTeaser/config'
+import { Newsletter } from '@/blocks/home/Newsletter/config'
 import { hero } from '@/fields/hero'
 import { slugPt } from '@/fields/slug'
 import { adminOrPublishedStatus } from '@/access/adminOrPublishedStatus'
@@ -114,6 +120,12 @@ export const Pages: CollectionConfig = {
                 HeroOrixas,
                 FeatureCards,
                 ProductShowcase,
+                PurposeCards,
+                EditorialStory,
+                WeeklyOffers,
+                SocialProof,
+                BlogTeaser,
+                Newsletter,
                 CallToAction,
                 Content,
                 MediaBlock,

@@ -203,6 +203,12 @@ const Star = createLucideIcon('star', [
   ],
 ])
 
+/** Bússola ("Para iniciantes" em Compre por finalidade), de docs/prototypes/home.html: círculo r 10 e agulha. */
+const Compass = createLucideIcon('compass', [
+  ['circle', { cx: '12', cy: '12', r: '10', key: 'ring' }],
+  ['path', { d: 'm16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z', key: 'needle' }],
+])
+
 const ICONS = {
   alert: CircleAlert,
   arrowRight: ArrowRight,
@@ -213,6 +219,7 @@ const ICONS = {
   chevronDown: ChevronDown,
   chevronUp: ChevronUp,
   close: Close,
+  compass: Compass,
   droplet: Droplet,
   gem: Gem,
   goblet: Goblet,

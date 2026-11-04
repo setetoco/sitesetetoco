@@ -24,13 +24,43 @@ function discountLabel(cents: number, oldCents: number | null | undefined): stri
   return `-${Math.round((1 - cents / oldCents) * 100)}%`
 }
 
+/** Vendidos de um lote (`.sold` das ofertas de home.html): barra + "32 de 40 vendidos". */
+type SoldCount = { sold: number; total: number }
+
+/** Barra de vendidos: desenho (fora do leitor de tela); o número vai no texto. */
+function SoldBar({ sold, total }: SoldCount) {
+  const percent = Math.min(100, Math.max(0, Math.round((sold / total) * 100)))
+  return (
+    <div className="mt-2">
+      <span aria-hidden className="block h-1.5 overflow-hidden rounded-pill bg-superficie-elevada">
+        <span
+          data-slot="sold-fill"
+          className="block h-full rounded-pill bg-destaque-marca"
+          style={{ width: `${percent}%` }}
+        />
+      </span>
+      <span className="mt-1 block text-xs text-texto-secundario">
+        {sold} de {total} vendidos
+      </span>
+    </div>
+  )
+}
+
 /**
  * Cartão do exemplo do protótipo (`.p-card` de home.html): nota, preço antigo,
  * desconto e aviso de estoque, que um produto real só terá com dados reais.
+ * Nas ofertas da semana, também a barra de vendidos do lote.
  * Só aparece no desenvolvimento, sempre com o selo EXEMPLO. O botão do protótipo
  * está lá, mas não vende: só avisa que é exemplo. Não leva a lugar nenhum (sem link).
  */
-export function ExampleProductCard({ card }: { card: ExampleCard }) {
+export function ExampleProductCard({
+  card,
+  soldCount,
+}: {
+  card: ExampleCard
+  /** Só nas ofertas da semana. */
+  soldCount?: SoldCount | null
+}) {
   const badge = card.badge || discountLabel(card.cents, card.oldCents)
 
   return (
@@ -81,6 +111,7 @@ export function ExampleProductCard({ card }: { card: ExampleCard }) {
             <Price cents={card.oldCents} className="text-xs text-texto-secundario line-through" />
           ) : null}
         </div>
+        {soldCount ? <SoldBar {...soldCount} /> : null}
       </div>
     </article>
   )

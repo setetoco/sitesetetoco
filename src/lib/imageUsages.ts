@@ -10,8 +10,8 @@ import type { IconName } from '@/components/ui/icon'
  * - produto (card, página, miniatura do carrinho): foto inteira (`contain`) sobre fundo claro, nunca cortada.
  *   Categoria e blog: preenchem a caixa; o Cloudinary corta no ponto de
  *   interesse (`g_auto`), então só a área mostrada trafega.
- * - slide do hero: sem proporção fixa (`ratio: null`). A caixa tem a altura do
- *   hero (`altura-hero`, `altura-hero-movel`) e a foto a preenche (`h-full`).
+ * - slide do hero e editorial: sem proporção fixa (`ratio: null`). A caixa tem a
+ *   altura do bloco (hero: `altura-hero`, `altura-hero-movel`) e a foto a preenche (`h-full`).
  */
 export const IMAGE_USAGES = {
   // vitrine da home (.bs-grid de home.html): 2 colunas até lg, 4 a partir de lg → (1176 − 3 × 20) / 4 ≈ 280
@@ -53,6 +53,15 @@ export const IMAGE_USAGES = {
     fit: 'cover',
     icon: 'heptagram',
     sizes: '(min-width: 1280px) 380px, (min-width: 1024px) 33vw, 100vw',
+  },
+  // editorial (.story de home.html, 1.05fr 1fr): sem proporção fixa, preenche a coluna
+  // (no celular, a caixa de 220 px no topo); a partir de lg, 1 / 2,05 ≈ 49% → 1176 / 2,05 ≈ 575
+  editorial: {
+    aspect: 'h-full',
+    ratio: null,
+    fit: 'cover',
+    icon: 'heptagram',
+    sizes: '(min-width: 1280px) 575px, (min-width: 1024px) 49vw, 100vw',
   },
   // slide do hero (.hero-visual de home.html, 1fr 1.15fr): largura toda no celular;
   // a partir de lg, 1.15 / 2.15 ≈ 54% → 1176 × 0,535 ≈ 630

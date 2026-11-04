@@ -45,6 +45,8 @@ describe('StoreImage: proporção fixa por uso', () => {
     ['cartThumb', '52px'],
     // slide do hero (.hero 1fr 1.15fr de home.html): 1176 × 1,15 / 2,15 ≈ 630
     ['heroSlide', '(min-width: 1280px) 630px, (min-width: 1024px) 54vw, 100vw'],
+    // foto do editorial (.story 1.05fr 1fr de home.html): 1176 × 1 / 2,05 ≈ 575
+    ['editorial', '(min-width: 1280px) 575px, (min-width: 1024px) 49vw, 100vw'],
   ] as const)('sizes de %s = largura mostrada em cada faixa', (usage, sizes) => {
     render(<StoreImage usage={usage} image={local} fallbackLabel="x" />)
     expect(screen.getByRole('img').getAttribute('sizes')).toBe(sizes)
@@ -55,6 +57,7 @@ describe('StoreImage: proporção fixa por uso', () => {
       'blog',
       'cartThumb',
       'category',
+      'editorial',
       'heroSlide',
       'productCard',
       'productMain',
