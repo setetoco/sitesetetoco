@@ -57,7 +57,9 @@ describe('modelo de dados do seed', () => {
     const { docs } = await payload.find({ collection: 'materials', limit: 100 })
     expect(titles(docs)).toEqual(['Miçanga', 'Parafina', 'Pedra natural'])
     const { docs: products } = await payload.find({ collection: 'products', depth: 1, limit: 100 })
-    const linked = products.map((p) => (p.materials ?? []).map((m) => (typeof m === 'object' ? m.title : m)))
+    const linked = products.map((p) =>
+      (p.materials ?? []).map((m) => (typeof m === 'object' ? m.title : m)),
+    )
     expect(linked.map((m) => m.join(',')).sort()).toEqual(['Miçanga', 'Parafina'])
   })
 
@@ -70,7 +72,6 @@ describe('modelo de dados do seed', () => {
       expect(media.url).toContain('cloudinary')
     }
   })
-
 
   it('semeia 2 produtos de exemplo com dados de envio e relações', async () => {
     const { docs } = await payload.find({ collection: 'products', depth: 1, limit: 100 })

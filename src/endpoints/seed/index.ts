@@ -352,11 +352,8 @@ export const seed = async ({
     data: {
       currency: 'BRL',
       customer: customer.id,
-      paymentMethod: 'stripe',
-      stripe: {
-        customerID: 'cus_123',
-        paymentIntentID: 'pi_123',
-      },
+      paymentMethod: 'mercadopago',
+      mercadopago: { paymentId: 'exemplo-seed-1' },
       status: 'pending',
       billingAddress: baseAddressBRData,
     },
@@ -367,11 +364,8 @@ export const seed = async ({
     data: {
       currency: 'BRL',
       customer: customer.id,
-      paymentMethod: 'stripe',
-      stripe: {
-        customerID: 'cus_123',
-        paymentIntentID: 'pi_123',
-      },
+      paymentMethod: 'mercadopago',
+      mercadopago: { paymentId: 'exemplo-seed-2' },
       status: 'succeeded',
       billingAddress: baseAddressBRData,
     },

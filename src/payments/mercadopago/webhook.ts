@@ -1,0 +1,85 @@
+import { InvalidWebhookSignatureError, WebhookSignatureValidator } from 'mercadopago'
+import type { Endpoint } from 'payload'
+
+import type { MercadoPagoGateway, PaymentResponse } from './client'
+import { settlePayment } from './settle'
+
+/** Janela aceita entre o `ts` da assinatura e agora (anti-replay). */
+const TOLERANCE_SECONDS = 300
+
+/**
+ * `ts` do x-signature em segundos ou milissegundos: a documentação do MP mostra
+ * 13 dígitos (ms) e o SDK supõe segundos. Aceita os dois; fora da janela, recusa.
+ */
+function fresh(xSignature: string): boolean {
+  const ts = /(?:^|,)\s*ts=(\d+)/.exec(xSignature)?.[1]
+  if (!ts) return false
+  const ms = ts.length >= 13 ? Number(ts) : Number(ts) * 1000
+  return Math.abs(Date.now() - ms) <= TOLERANCE_SECONDS * 1000
+}
+
+const json = (body: unknown, status = 200) => Response.json(body, { status })
+
+/**
+ * `POST /api/payments/mercadopago/webhooks`: único caminho que muda o status de
+ * transação e pedido. Valida a assinatura (HMAC do x-signature com a chave
+ * secreta), lê o pagamento na API do MP e liquida. Responde 200 para tudo que
+ * não deve ser reenviado; 500 só quando vale o MP tentar de novo.
+ */
+export const webhookEndpoint = (gateway: () => MercadoPagoGateway): Endpoint => ({
+  path: '/webhooks',
+  method: 'post',
+  handler: async (req) => {
+    const { payload } = req
+    const secret = process.env.MERCADOPAGO_WEBHOOK_SECRET?.trim()
+    if (!secret) {
+      payload.logger.error({ msg: 'Webhook do Mercado Pago sem chave secreta configurada' })
+      return json({ message: 'Indisponível.' }, 503)
+    }
+
+    const url = new URL(req.url ?? 'http://localhost')
+    const dataId = url.searchParams.get('data.id') ?? ''
+    const xSignature = req.headers.get('x-signature') ?? ''
+    try {
+      WebhookSignatureValidator.validate({
+        xSignature,
+        xRequestId: req.headers.get('x-request-id') ?? '',
+        dataId,
+        secret,
+      })
+    } catch (error) {
+      if (error instanceof InvalidWebhookSignatureError)
+        return json({ message: 'Assinatura inválida.' }, 401)
+      throw error
+    }
+    if (!fresh(xSignature)) return json({ message: 'Assinatura vencida.' }, 401)
+
+    const body = (req.data ?? (await req.json?.().catch(() => undefined))) as
+      { type?: string } | undefined
+    const type = url.searchParams.get('type') ?? body?.type
+    if (type !== 'payment' || !dataId) return json({ received: true, result: 'ignored' })
+
+    let payment: PaymentResponse
+    try {
+      payment = await gateway().getPayment(dataId)
+    } catch (error) {
+      // Pagamento que não existe (a "Simular notificação" do painel manda um id fictício):
+      // não há o que reenviar; 500 faria o MP repetir a notificação por dias.
+      if ((error as { status?: unknown })?.status === 404) {
+        payload.logger.warn({
+          msg: 'Webhook do Mercado Pago para pagamento inexistente',
+          paymentId: dataId,
+        })
+        return json({ received: true, result: 'ignored' })
+      }
+      payload.logger.error({
+        msg: 'Falha ao consultar pagamento no Mercado Pago',
+        paymentId: dataId,
+        errorName: (error as Error)?.name,
+      })
+      return json({ message: 'Tente de novo.' }, 500)
+    }
+    const result = await settlePayment(req, payment)
+    return json({ received: true, result })
+  },
+})

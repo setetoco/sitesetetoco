@@ -54,7 +54,9 @@ describe('mídia no Cloudinary', () => {
 
     expect(media.cloudinaryPublicId).toMatch(/^test\//)
     expect(media.url).toMatch(
-      new RegExp(`^https://res\\.cloudinary\\.com/${process.env.CLOUDINARY_CLOUD_NAME}/image/upload/`),
+      new RegExp(
+        `^https://res\\.cloudinary\\.com/${process.env.CLOUDINARY_CLOUD_NAME}/image/upload/`,
+      ),
     )
     expect(await cloudinaryAssetExists(media.cloudinaryPublicId!)).toBe(true)
     expect(fs.existsSync(path.resolve(process.cwd(), 'public/media', media.filename!))).toBe(false)

@@ -6,7 +6,6 @@ import { FixedToolbarFeature, HeadingFeature, lexicalEditor } from '@payloadcms/
 import { ecommercePlugin } from '@payloadcms/plugin-ecommerce'
 import { payloadCloudinaryPlugin } from '@jhb.software/payload-cloudinary-plugin'
 
-import { stripeAdapter } from '@payloadcms/plugin-ecommerce/payments/stripe'
 
 import { Page, Product } from '@/payload-types'
 import { getServerSideURL } from '@/utilities/getURL'
@@ -19,6 +18,7 @@ import { isDocumentOwner } from '@/access/isDocumentOwner'
 import { currenciesConfig } from '@/lib/locale'
 import { withPriceValidation } from '@/fields/price'
 import { withVariantOptionsValidation } from '@/fields/variantOptions'
+import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import { cloudinaryEnv } from '@/lib/cloudinaryEnv'
 
 const generateTitle: GenerateTitle<Product | Page> = ({ doc }) => {
@@ -114,8 +114,23 @@ export const plugins: Plugin[] = [
     orders: {
       ordersCollectionOverride: ({ defaultCollection }) => ({
         ...defaultCollection,
-        admin: { ...defaultCollection.admin, group: 'Loja' },
+        admin: {
+          ...defaultCollection.admin,
+          group: 'Loja',
+          defaultColumns: ['createdAt', 'customerEmail', 'amount', 'status', 'stockIssue'],
+        },
         fields: [
+          // Marcado pelo webhook quando o pagamento foi aprovado sem estoque
+          // (src/payments/mercadopago/settle.ts); o alerta aparece no topo do pedido.
+          {
+            name: 'stockIssue',
+            type: 'text',
+            label: 'Problema de estoque',
+            admin: {
+              readOnly: true,
+              components: { Field: '@/components/admin/StockIssueAlert#StockIssueAlert' },
+            },
+          },
           ...defaultCollection.fields,
           {
             name: 'accessToken',
@@ -142,13 +157,7 @@ export const plugins: Plugin[] = [
       }),
     },
     payments: {
-      paymentMethods: [
-        stripeAdapter({
-          secretKey: process.env.STRIPE_SECRET_KEY!,
-          publishableKey: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!,
-          webhookSecret: process.env.STRIPE_WEBHOOKS_SIGNING_SECRET!,
-        }),
-      ],
+      paymentMethods: [mercadoPagoAdapter()],
     },
     // O plugin agrupa tudo em "Ecommerce"; o painel é em pt-BR (tests/int/admin-pt-br.int.spec.ts).
     carts: {
@@ -160,10 +169,18 @@ export const plugins: Plugin[] = [
     transactions: {
       transactionsCollectionOverride: ({ defaultCollection }) => ({
         ...defaultCollection,
-        admin: { ...defaultCollection.admin, group: 'Loja' },
+        admin: {
+          ...defaultCollection.admin,
+          group: 'Loja',
+          // A pendente do Pix aparece com o ID do MP: é por ele que se acha o pagamento no painel do MP.
+          defaultColumns: ['createdAt', 'customer', 'order', 'amount', 'status', 'mercadopago.paymentId'],
+        },
       }),
     },
     products: {
+      // A validação de verdade (preço e estoque de produto e variante, em PT-BR) é do
+      // adaptador (`cartCharge`): a do plugin pula variantes e responde em inglês.
+      validation: () => {},
       productsCollectionOverride: ProductsCollection,
       variants: {
         variantsCollectionOverride: ({ defaultCollection }) => ({

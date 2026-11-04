@@ -12,7 +12,7 @@ Brazilian e-commerce store. Only Brazil, prices in BRL, physical inventory.
 ## Project rules
 
 - All customer-facing text in Brazilian Portuguese. Money in BRL (R$ 1.234,56).
-- Payments: Mercado Pago will replace Stripe (via the ecommerce plugin's PaymentAdapter). Do not build new features on Stripe.
+- Payments: Mercado Pago only, through the ecommerce plugin's PaymentAdapter (`src/payments/mercadopago/`). Orders are created only by the webhook; the browser never confirms a payment. Amounts are always recalculated on the server from the database.
 - Secrets live in `.env`. Never print, log or commit their values.
 
 ## Commands
@@ -20,7 +20,8 @@ Brazilian e-commerce store. Only Brazil, prices in BRL, physical inventory.
 - `pnpm dev` — run locally (admin at http://localhost:3000/admin)
 - `pnpm lint` / `pnpm lint:fix` — ESLint
 - `pnpm exec tsc --noEmit` — type check
-- `pnpm test:int` — unit/integration tests (Vitest)
+- `pnpm test:int` — unit/integration tests (Vitest), no third-party network
+- `pnpm test:net` — tests that use the internet (Mercado Pago sandbox, Cloudinary, media)
 - `pnpm test:e2e` — end-to-end tests (Playwright)
 - `pnpm contrast` — contrast gate (WCAG pairs from `tokens.css` + focus ring); run after changing any color token
 - `pnpm brand` — regenerate logo and favicon from `src/lib/brand.ts` and the tokens
@@ -31,7 +32,7 @@ Brazilian e-commerce store. Only Brazil, prices in BRL, physical inventory.
 
 ## Pronto (toda etapa)
 
-1. Passam: `pnpm lint` (0 erros), tsc, `test:int`, `test:e2e` sem nenhum teste instável, `pnpm contrast`, `pnpm exec knip` e `pnpm build`.
+1. Passam: `pnpm lint` (0 erros), tsc, `test:int`, `test:net`, `test:e2e` sem nenhum teste instável, `pnpm contrast`, `pnpm exec knip` e `pnpm build`.
 2. Teste antes do código; todo teste novo é provado quebrando o código de propósito (e a quebra é desfeita).
 3. Telas tocadas: axe sem violações, toque ≥ 44 px e sem rolagem lateral em 320 px.
 4. Texto para o cliente segue as "Project rules" e o `docs/design.md`; nada inventado (avaliações, números, escassez).

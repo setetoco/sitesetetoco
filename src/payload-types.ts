@@ -235,6 +235,7 @@ export interface User {
  */
 export interface Order {
   id: number;
+  stockIssue?: string | null;
   items?:
     | {
         product?: (number | null) | Product;
@@ -367,8 +368,6 @@ export interface Media {
   filesize?: number | null;
   width?: number | null;
   height?: number | null;
-  focalX?: number | null;
-  focalY?: number | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -436,7 +435,7 @@ export interface CallToActionBlock {
           url?: string | null;
           label: string;
           /**
-           * Choose how the link should be rendered.
+           * Como o link aparece na página.
            */
           appearance?: ('default' | 'outline') | null;
         };
@@ -484,7 +483,7 @@ export interface Page {
             url?: string | null;
             label: string;
             /**
-             * Choose how the link should be rendered.
+             * Como o link aparece na página.
              */
             appearance?: ('default' | 'outline') | null;
           };
@@ -554,7 +553,7 @@ export interface ContentBlock {
           url?: string | null;
           label: string;
           /**
-           * Choose how the link should be rendered.
+           * Como o link aparece na página.
            */
           appearance?: ('default' | 'outline') | null;
         };
@@ -640,7 +639,7 @@ export interface CarouselBlock {
       }[]
     | null;
   /**
-   * This field is auto-populated after-read
+   * Preenchido automaticamente ao carregar a página.
    */
   populatedDocs?:
     | {
@@ -649,7 +648,7 @@ export interface CarouselBlock {
       }[]
     | null;
   /**
-   * This field is auto-populated after-read
+   * Preenchido automaticamente ao carregar a página.
    */
   populatedDocsTotal?: number | null;
   id?: string | null;
@@ -948,10 +947,11 @@ export interface Transaction {
         id?: string | null;
       }[]
     | null;
-  paymentMethod?: 'stripe' | null;
-  stripe?: {
-    customerID?: string | null;
-    paymentIntentID?: string | null;
+  paymentMethod?: 'mercadopago' | null;
+  mercadopago?: {
+    paymentId?: string | null;
+    paymentMethodId?: string | null;
+    statusDetail?: string | null;
   };
   billingAddress?: {
     title?: string | null;
@@ -1468,8 +1468,6 @@ export interface MediaSelect<T extends boolean = true> {
   filesize?: T;
   width?: T;
   height?: T;
-  focalX?: T;
-  focalY?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -1760,6 +1758,7 @@ export interface CartsSelect<T extends boolean = true> {
  * via the `definition` "orders_select".
  */
 export interface OrdersSelect<T extends boolean = true> {
+  stockIssue?: T;
   items?:
     | T
     | {
@@ -1807,11 +1806,12 @@ export interface TransactionsSelect<T extends boolean = true> {
         id?: T;
       };
   paymentMethod?: T;
-  stripe?:
+  mercadopago?:
     | T
     | {
-        customerID?: T;
-        paymentIntentID?: T;
+        paymentId?: T;
+        paymentMethodId?: T;
+        statusDetail?: T;
       };
   billingAddress?:
     | T

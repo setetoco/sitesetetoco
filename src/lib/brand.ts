@@ -10,6 +10,8 @@ export const brand = {
   tagline: 'artigos de umbanda',
   positioning: 'Confiança e clareza para a sua prática de Umbanda.',
   whatsapp: null as string | null,
+  /** Nome na fatura do cartão (`statement_descriptor` do Mercado Pago): até 22 caracteres, sem acento. */
+  statementDescriptor: 'LOJA 7 TOCO',
 } as const
 
 /**

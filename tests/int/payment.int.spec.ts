@@ -3,8 +3,13 @@ import { describe, expect, test } from 'vitest'
 import { installmentPlan, PAYMENT, pixPrice } from '@/lib/payment'
 
 describe('configuração de pagamento (fonte única para vitrine e checkout)', () => {
-  test('valores provisórios: 5% no Pix, até 3x sem juros, parcela mínima de R$ 5,00', () => {
-    expect(PAYMENT).toEqual({ pixDiscountPercent: 5, maxInstallments: 3, minInstallmentCents: 500 })
+  test('valores provisórios: 5% no Pix, até 3x sem juros, parcela mínima de R$ 5,00, Pix vale 1 h', () => {
+    expect(PAYMENT).toEqual({
+      pixDiscountPercent: 5,
+      maxInstallments: 3,
+      minInstallmentCents: 500,
+      pixExpirationMinutes: 60,
+    })
   })
 })
 

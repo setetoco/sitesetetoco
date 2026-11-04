@@ -1,0 +1,29 @@
+import { MercadoPagoConfig, Payment } from 'mercadopago'
+import type { PaymentResponse } from 'mercadopago/dist/clients/payment/commonTypes'
+import type { PaymentCreateRequest } from 'mercadopago/dist/clients/payment/create/types'
+
+import { PaymentError } from './amount'
+
+export type { PaymentCreateRequest, PaymentResponse }
+
+/** O que o adaptador usa do Mercado Pago (API de Payments). Trocável nos testes. */
+export type MercadoPagoGateway = {
+  createPayment(body: PaymentCreateRequest, idempotencyKey: string): Promise<PaymentResponse>
+  getPayment(id: string): Promise<PaymentResponse>
+}
+
+/**
+ * Cliente da API de Payments, só no servidor. O Access Token é lido na hora da
+ * chamada (o app sobe sem ele) e nunca vai para mensagem de erro nem log.
+ * Nunca `NEXT_PUBLIC_`: o Next não envia ao navegador variável sem esse prefixo.
+ */
+export function mercadoPagoGateway(): MercadoPagoGateway {
+  const accessToken = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim()
+  if (!accessToken) throw new PaymentError('Pagamento indisponível no momento.', 503)
+  const payments = new Payment(new MercadoPagoConfig({ accessToken, options: { timeout: 10_000 } }))
+  return {
+    createPayment: (body, idempotencyKey) =>
+      payments.create({ body, requestOptions: { idempotencyKey } }),
+    getPayment: (id) => payments.get({ id }),
+  }
+}

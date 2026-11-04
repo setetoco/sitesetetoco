@@ -1,6 +1,6 @@
 /**
  * Condições de pagamento num lugar só: a vitrine e o checkout leem daqui.
- * Valores provisórios até a decisão final do dono.
+ * Valores provisórios até a decisão final do dono, antes do lançamento (escopo 9), com as taxas do painel do Mercado Pago.
  */
 export const PAYMENT = {
   /** Desconto no Pix, em %. */
@@ -9,6 +9,8 @@ export const PAYMENT = {
   maxInstallments: 3,
   /** Parcela mínima, em centavos (mínimo aceito pelo Mercado Pago). */
   minInstallmentCents: 500,
+  /** Validade do código Pix, em minutos (decisão do dono, 03/11/2026). */
+  pixExpirationMinutes: 60,
 } as const
 
 /** Preço no Pix, em centavos inteiros (meio centavo arredonda para cima). */

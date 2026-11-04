@@ -16,8 +16,8 @@ Decisões de tecnologia. Não trocar nem adicionar ferramentas sem perguntar ant
 | 30 Validação | Zod + React Hook Form (formulários da loja) via `@hookform/resolvers` | instalado |
 | 30 Campos BR | `@brazilian-utils/brazilian-utils` (CPF com dígitos, CEP, celular com DDD válido) + `react-number-format` (máscara) | instalado |
 | 30 Anti-robô | Cloudflare Turnstile | etapa 11 |
-| 24/27 Pagamento | Mercado Pago (Payment Brick + Status Screen Brick) | adaptador na etapa 5, Bricks na 11. Hoje ainda é o Stripe do exemplo (sai na etapa 5) |
-| 27 Webhooks em dev | Túnel cloudflared | etapa 5 |
+| 24/27 Pagamento | Mercado Pago: API de Payments pelo SDK `mercadopago`, adaptador próprio em `src/payments/mercadopago/` (Payment Brick + Status Screen Brick na tela) | adaptador e webhook instalados na etapa 5; Bricks na 11 |
+| 27 Webhooks em dev | Túnel cloudflared (`~/.local/bin/cloudflared`): `cloudflared tunnel --url http://localhost:3000` dá uma URL `https://<algo>.trycloudflare.com`, que muda a cada túnel rápido; cadastrar `https://<algo>.trycloudflare.com/api/payments/mercadopago/webhooks` em Suas integrações → Webhooks (URL modo teste, evento Pagamentos) e copiar a chave secreta para `MERCADOPAGO_WEBHOOK_SECRET` | instalado (etapa 5) |
 | 14 Frete | Melhor Envio (sandbox em dev) + ViaCEP | etapa 10 |
 | 21 Busca | Plugin de busca do Payload | etapa 7 |
 | 34 SEO | Nativo do Next.js + plugin de SEO do Payload | plugin instalado; SEO técnico na etapa 18 |
@@ -53,11 +53,11 @@ Todo pacote instalado e para que serve. Pacote novo entra aqui no mesmo commit.
 | `prism-react-renderer` | bloco Code do CMS (exemplo) |
 | `react-hook-form`, `@hookform/resolvers`, `zod` | formulários e validação |
 | `@brazilian-utils/brazilian-utils`, `react-number-format` | CPF, CEP e celular |
-| `stripe`, `@stripe/stripe-js`, `@stripe/react-stripe-js` | pagamento do exemplo: **temporário, sai na etapa 5** |
+| `mercadopago` | SDK do Mercado Pago: cria e consulta pagamentos e valida a assinatura do webhook; só no servidor (`src/payments/mercadopago/client.ts` e `webhook.ts`; `tests/int/mercadopago-secrets.int.spec.ts` impede import, mesmo indireto, por componente de navegador) |
 | `cross-env`, `dotenv` | variáveis de ambiente dos scripts e do Playwright |
 | `typescript`, `@types/*`, `tsx` | tipos e execução de TS (`tsx` carrega os e2e) |
 | `eslint`, `eslint-config-next`, `prettier` | lint e formatação |
-| `vitest`, `@vitejs/plugin-react`, `vite-tsconfig-paths`, `jsdom`, `@testing-library/react` | testes de unidade/integração (`test:int`, ambiente jsdom) |
+| `vitest`, `@vitejs/plugin-react`, `vite-tsconfig-paths`, `jsdom`, `@testing-library/react` | testes de unidade/integração (`test:int`, ambiente jsdom) e os que usam a internet (`test:net`: sandbox do Mercado Pago, Cloudinary, mídia; `vitest.net.config.mts`) |
 | `@playwright/test`, `@axe-core/playwright` | testes e2e e acessibilidade |
 | `knip` | código e dependência sem uso |
 | `fontkit`, `png-to-ico` (dev) | `pnpm brand` (texto do logo em contorno, favicon `.ico`) |
@@ -69,6 +69,7 @@ Todo pacote instalado e para que serve. Pacote novo entra aqui no mesmo commit.
 | typescript-lsp (oficial) | Erros de tipo após cada edição | Já instalado (projeto) |
 | Skill do Payload (oficial) | Boas práticas do Payload | Já instalado (projeto) |
 | frontend-design (oficial Anthropic) | Visual coerente, sem "cara de IA" | Já instalado (projeto) |
+| Plugin do Mercado Pago para Claude Code (`mercadopago@claude-plugins-official` 4.3.2) | `/mp-integrate`, `/mp-test-cards`, `/mp-test-setup`, `/mp-webhooks`, `/mp-review` (junto com `/code-review` antes de commit de pagamento). Tudo que pede `/mp-connect` (login na conta) espera o dono | Já instalado (projeto, etapa 5) |
 | baseline-ui + fixing-accessibility | Acabamento de estados, espaçamentos e acessibilidade | Ao terminar cada página da loja |
 | Web Quality Skills (Addy Osmani) | Core Web Vitals, acessibilidade e SEO para Next.js | Etapas de SEO técnico e testes/performance |
 | Chrome DevTools MCP | Análise de desempenho e rede no navegador | Só na etapa de performance; desligar depois |
@@ -98,7 +99,7 @@ Antes de instalar qualquer ferramenta de terceiros: conferir origem e conteúdo.
 
 ## Pendências (conferir ao construir)
 
-1. Maturidade do plugin de e-commerce do Payload e como ligar o Mercado Pago nele. Conferido na etapa 2 (03/11/2026): o plugin **não** valida preço (aceita vazio, 0 ou decimal) nem a coerência das opções da variação (aceita duas opções do mesmo tipo); o projeto valida nos overrides (`src/fields/price.ts`, `src/fields/variantOptions.ts`). Produto com variações também precisa de preço (base; a variação vale na venda). SKU é único só dentro de cada coleção (produtos e variações têm índices separados; aceito: produto com variações não é vendido direto). Campo de preço do painel só aceita ponto decimal (etapa 14). Mercado Pago: etapa 5.
+1. Maturidade do plugin de e-commerce do Payload e como ligar o Mercado Pago nele. Conferido na etapa 2 (03/11/2026): o plugin **não** valida preço (aceita vazio, 0 ou decimal) nem a coerência das opções da variação (aceita duas opções do mesmo tipo); o projeto valida nos overrides (`src/fields/price.ts`, `src/fields/variantOptions.ts`). Produto com variações também precisa de preço (base; a variação vale na venda). SKU é único só dentro de cada coleção (produtos e variações têm índices separados; aceito: produto com variações não é vendido direto). Campo de preço do painel só aceita ponto decimal (etapa 14). Mercado Pago ligado na etapa 5 (04/11/2026) por `payments.paymentMethods` com adaptador próprio: o pedido nasce só no webhook e o `confirmOrder` do plugin fica desligado (409). Atenção para a etapa 11: em erro esperado, o endpoint `initiatePayment` do plugin responde HTTP 200 com `{ error: true, status, message }` e o cliente React do plugin só olha `response.ok`; o Brick precisa ler `error` do corpo.
 2. Plugin do Cloudinary (é da comunidade). Conferido na etapa 3: funciona com `disablePayloadAccessControl`; apagar mídia só pelo `payload.delete` (o hook apaga o arquivo; `payload.db.deleteMany` deixa órfão). O id público é o nome do arquivo sem extensão: `vela.jpg` e `vela.png` seriam o mesmo arquivo e um apagaria o outro, por isso `src/collections/Media.ts` recusa nome repetido com outra extensão. Variáveis validadas na subida (`src/lib/cloudinaryEnv.ts`).
 3. Login com Google (o Payload não traz nativo)
 4. Banner de cookies (LGPD)

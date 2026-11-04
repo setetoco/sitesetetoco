@@ -1,6 +1,6 @@
 import { AuthProvider } from '@/providers/Auth'
 import { EcommerceProvider } from '@payloadcms/plugin-ecommerce/client/react'
-import { stripeAdapterClient } from '@payloadcms/plugin-ecommerce/payments/stripe'
+import { mercadoPagoAdapterClient } from '@/payments/mercadopago/adapterClient'
 import React from 'react'
 
 import { Toaster } from '@/components/ui/sonner'
@@ -33,11 +33,7 @@ export const Providers: React.FC<{
               },
             },
           }}
-          paymentMethods={[
-            stripeAdapterClient({
-              publishableKey: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || '',
-            }),
-          ]}
+          paymentMethods={[mercadoPagoAdapterClient()]}
         >
           {children}
         </EcommerceProvider>

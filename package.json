@@ -19,10 +19,10 @@
     "payload": "cross-env NODE_OPTIONS=--no-deprecation payload",
     "reinstall": "cross-env NODE_OPTIONS=--no-deprecation rm -rf node_modules && rm pnpm-lock.yaml && pnpm --ignore-workspace install",
     "start": "cross-env NODE_OPTIONS=--no-deprecation next start",
-    "stripe-webhooks": "stripe listen --forward-to localhost:3000/api/payments/stripe/webhooks",
     "test": "pnpm run test:int && pnpm run test:e2e",
     "test:e2e": "cross-env NODE_OPTIONS=\"--no-deprecation --import=tsx/esm\" playwright test --config=playwright.config.ts",
-    "test:int": "cross-env NODE_OPTIONS=--no-deprecation vitest run --config ./vitest.config.mts"
+    "test:int": "cross-env NODE_OPTIONS=--no-deprecation vitest run --config ./vitest.config.mts",
+    "test:net": "cross-env NODE_OPTIONS=--no-deprecation vitest run --config ./vitest.net.config.mts"
   },
   "dependencies": {
     "@brazilian-utils/brazilian-utils": "2.5.0",
@@ -44,8 +44,6 @@
     "@radix-ui/react-label": "^2.1.2",
     "@radix-ui/react-select": "^2.1.6",
     "@radix-ui/react-slot": "^1.1.2",
-    "@stripe/react-stripe-js": "^3",
-    "@stripe/stripe-js": "^4.0.0",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.0",
     "cross-env": "^7.0.3",
@@ -54,6 +52,7 @@
     "embla-carousel-react": "^8.5.2",
     "graphql": "^16.8.2",
     "lucide-react": "0.563.0",
+    "mercadopago": "3.6.1",
     "next": "16.4.1",
     "next-cloudinary": "7.0.0",
     "payload": "3.92.1",
@@ -64,7 +63,6 @@
     "react-number-format": "5.4.5",
     "sharp": "0.35.5",
     "sonner": "^1.7.2",
-    "stripe": "18.5.0",
     "tailwind-merge": "^3.4.0",
     "zod": "4.6.7"
   },

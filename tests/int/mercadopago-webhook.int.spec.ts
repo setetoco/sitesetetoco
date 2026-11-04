@@ -1,0 +1,495 @@
+import { getPayload, type Payload } from 'payload'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+
+import config from '@/payload.config'
+import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
+import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
+
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { fakeMedia } from '../helpers/media'
+import { type NotifyOptions, webhookRequest } from '../helpers/mercadopagoWebhook'
+
+/**
+ * Webhook do MP: assinatura (x-signature) validada, status lido sempre da API do MP,
+ * liquidação idempotente e baixa de estoque atômica. O pedido só nasce aqui.
+ */
+let payload: Payload
+const startedAt = new Date()
+const SECRET = 'segredo-de-teste-do-webhook'
+const savedSecret = process.env.MERCADOPAGO_WEBHOOK_SECRET
+let payments: Map<string, Partial<PaymentResponse>>
+let getCalls: number
+
+const gateway = (): MercadoPagoGateway => ({
+  async createPayment() {
+    throw new Error('não usado aqui')
+  },
+  async getPayment(id) {
+    getCalls++
+    const p = payments.get(id)
+    if (!p) throw Object.assign(new Error('not found'), { status: 404 })
+    if (p instanceof Error) throw p // falha simulada do MP (rede, 5xx)
+    return p as PaymentResponse
+  },
+})
+const handler = mercadoPagoAdapter({ gateway }).endpoints!.find(
+  (e) => e.path === '/webhooks',
+)!.handler
+
+/** Notificação assinada (tests/helpers/mercadopagoWebhook.ts); `secret` diferente testa a recusa. */
+async function notify(paymentId: string, opts: Partial<NotifyOptions> = {}) {
+  return handler(await webhookRequest(payload, paymentId, { secret: SECRET, ...opts }))
+}
+
+let productID: number
+async function product(inventory: number) {
+  return (
+    await payload.create({
+      collection: 'products',
+      data: {
+        gallery: [{ image: await fakeMedia(payload) }],
+        title: 'Guia de miçangas',
+        slug: `guia-${Date.now()}-${Math.random()}`,
+        _status: 'published',
+        layout: [],
+        inventory,
+        priceInBRLEnabled: true,
+        priceInBRL: 5000,
+      },
+    })
+  ).id
+}
+
+/** Transação pendente como o initiatePayment deixa, e o pagamento correspondente no MP. */
+async function pending(
+  paymentId: string,
+  opts: { quantity?: number; product?: number; mp?: Partial<PaymentResponse> } = {},
+) {
+  const quantity = opts.quantity ?? 1
+  const cart = await payload.create({
+    collection: 'carts',
+    data: { items: [{ product: opts.product ?? productID, quantity }], currency: 'BRL' },
+  })
+  const tx = await payload.create({
+    collection: 'transactions',
+    data: {
+      customerEmail: 'cliente@exemplo.com.br',
+      amount: 5000 * quantity,
+      currency: 'BRL',
+      cart: cart.id,
+      items: [{ product: opts.product ?? productID, quantity }],
+      paymentMethod: 'mercadopago',
+      status: 'pending',
+      mercadopago: { paymentId },
+    },
+  })
+  payments.set(paymentId, {
+    id: Number(paymentId),
+    status: 'approved',
+    status_detail: 'accredited',
+    transaction_amount: 50 * quantity,
+    currency_id: 'BRL',
+    external_reference: String(tx.id),
+    payer: { email: 'cliente@exemplo.com.br' } as never,
+    ...opts.mp,
+  })
+  return { tx, cart }
+}
+
+const reload = (id: number) => payload.findByID({ collection: 'transactions', id, depth: 0 })
+const ordersFor = (txID: number) =>
+  payload.find({ collection: 'orders', depth: 0, where: { transactions: { equals: txID } } })
+const stock = async (id: number) =>
+  (await payload.findByID({ collection: 'products', id, depth: 0 })).inventory
+
+beforeAll(async () => {
+  payload = await getPayload({ config })
+  productID = await product(10)
+})
+beforeEach(() => {
+  process.env.MERCADOPAGO_WEBHOOK_SECRET = SECRET
+  payments = new Map()
+  getCalls = 0
+})
+afterEach(() => {
+  process.env.MERCADOPAGO_WEBHOOK_SECRET = savedSecret
+  vi.restoreAllMocks()
+})
+afterAll(() => deleteDocsCreatedSince(startedAt))
+
+let seq = 9_000_000
+const nextId = () => String(++seq)
+
+describe('webhook do Mercado Pago: assinatura', () => {
+  test.each([
+    ['assinada com outro segredo', { secret: 'outro' }],
+    ['sem x-signature', { signature: null }],
+    ['ts velho (mais de 5 min)', { ts: Date.now() - 10 * 60_000 }],
+    ['x-signature malformada', { signature: 'lixo' }],
+  ])('%s → 401 e nada muda', async (_, opts) => {
+    const id = nextId()
+    const { tx } = await pending(id)
+    const res = await notify(id, opts as never)
+    expect(res.status).toBe(401)
+    expect(getCalls).toBe(0)
+    expect((await reload(tx.id)).status).toBe('pending')
+  })
+
+  test.each([
+    ['ts em milissegundos (como na documentação do MP)', () => Date.now()],
+    ['ts em segundos (como o SDK supõe)', () => Math.floor(Date.now() / 1000)],
+  ])('%s → aceito', async (_, ts) => {
+    const id = nextId()
+    const { tx } = await pending(id, {
+      mp: { status: 'pending', status_detail: 'pending_waiting_transfer' },
+    })
+    expect((await notify(id, { ts: ts() })).status).toBe(200)
+    expect(getCalls).toBe(1)
+    expect((await reload(tx.id)).status).toBe('pending')
+  })
+
+  test('ts velho em segundos → 401', async () => {
+    const id = nextId()
+    await pending(id)
+    expect((await notify(id, { ts: Math.floor(Date.now() / 1000) - 600 })).status).toBe(401)
+  })
+
+  test('sem segredo configurado → 503, nada muda', async () => {
+    delete process.env.MERCADOPAGO_WEBHOOK_SECRET
+    const id = nextId()
+    await pending(id)
+    expect((await notify(id)).status).toBe(503)
+    expect(getCalls).toBe(0)
+  })
+
+  test('notificação que não é de pagamento → 200 e ignorada', async () => {
+    const res = await notify(nextId(), { type: 'merchant_order' })
+    expect(res.status).toBe(200)
+    expect(getCalls).toBe(0)
+  })
+})
+
+describe('webhook do Mercado Pago: liquidação', () => {
+  test('aprovado → 1 pedido com os itens da transação, carrinho comprado, estoque baixado', async () => {
+    const id = nextId()
+    const before = await stock(productID)
+    const { tx, cart } = await pending(id, { quantity: 2 })
+    // carrinho alterado depois do início: o pedido usa o retrato da transação
+    await payload.update({
+      collection: 'carts',
+      id: cart.id,
+      data: { items: [{ product: productID, quantity: 9 }] },
+    })
+    const res = await notify(id)
+    expect(res.status).toBe(200)
+    const after = await reload(tx.id)
+    expect(after.status).toBe('succeeded')
+    const orders = await ordersFor(tx.id)
+    expect(orders.totalDocs).toBe(1)
+    expect(orders.docs[0]).toMatchObject({
+      status: 'processing',
+      amount: 10000,
+      currency: 'BRL',
+      customerEmail: 'cliente@exemplo.com.br',
+    })
+    expect(
+      orders.docs[0]!.items?.map((i) => ({ product: i.product, quantity: i.quantity })),
+    ).toEqual([{ product: productID, quantity: 2 }])
+    expect(orders.docs[0]!.stockIssue ?? null).toBeNull()
+    expect(after.order).toBe(orders.docs[0]!.id)
+    expect(
+      (await payload.findByID({ collection: 'carts', id: cart.id, depth: 0 })).purchasedAt,
+    ).toBeTruthy()
+    expect(await stock(productID)).toBe(before! - 2)
+  })
+
+  test('mesmo webhook 2× ao mesmo tempo → 1 pedido e 1 baixa', async () => {
+    const id = nextId()
+    const before = await stock(productID)
+    const { tx } = await pending(id)
+    const [a, b] = await Promise.all([notify(id), notify(id)])
+    expect([a.status, b.status]).toEqual([200, 200])
+    expect((await ordersFor(tx.id)).totalDocs).toBe(1)
+    expect(await stock(productID)).toBe(before! - 1)
+    // reentrega depois: continua 1
+    await notify(id)
+    expect((await ordersFor(tx.id)).totalDocs).toBe(1)
+  })
+
+  test('recusado → transação failed, sem pedido, estoque intacto', async () => {
+    const id = nextId()
+    const before = await stock(productID)
+    const { tx } = await pending(id, {
+      mp: { status: 'rejected', status_detail: 'cc_rejected_other_reason' },
+    })
+    expect((await notify(id)).status).toBe(200)
+    expect((await reload(tx.id)).status).toBe('failed')
+    expect((await ordersFor(tx.id)).totalDocs).toBe(0)
+    expect(await stock(productID)).toBe(before)
+  })
+
+  test('Pix vencido (cancelled/expired) → transação expired, sem pedido', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, { mp: { status: 'cancelled', status_detail: 'expired' } })
+    await notify(id)
+    expect((await reload(tx.id)).status).toBe('expired')
+    expect((await ordersFor(tx.id)).totalDocs).toBe(0)
+  })
+
+  test('pendente (Pix aguardando) → nada muda', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, {
+      mp: { status: 'pending', status_detail: 'pending_waiting_transfer' },
+    })
+    expect((await notify(id)).status).toBe(200)
+    expect((await reload(tx.id)).status).toBe('pending')
+  })
+
+  test('valor do MP diferente da transação → sem pedido, 200, log sem dados do pagador', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, { mp: { transaction_amount: 1 } })
+    const log = vi.spyOn(payload.logger, 'error')
+    expect((await notify(id)).status).toBe(200)
+    expect((await reload(tx.id)).status).toBe('pending')
+    expect((await ordersFor(tx.id)).totalDocs).toBe(0)
+    expect(log).toHaveBeenCalled()
+    expect(JSON.stringify(log.mock.calls)).not.toContain('cliente@exemplo.com.br')
+  })
+
+  test('initiate não recebeu a resposta do MP (transação pending sem paymentId) → webhook acha pela external_reference, grava o id e cria o pedido', async () => {
+    const id = nextId()
+    const before = await stock(productID)
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
+    })
+    const tx = await payload.create({
+      collection: 'transactions',
+      data: {
+        customerEmail: 'cliente@exemplo.com.br',
+        amount: 5000,
+        currency: 'BRL',
+        cart: cart.id,
+        items: [{ product: productID, quantity: 1 }],
+        paymentMethod: 'mercadopago',
+        status: 'pending',
+      },
+    })
+    payments.set(id, {
+      id: Number(id),
+      status: 'approved',
+      status_detail: 'accredited',
+      transaction_amount: 50,
+      currency_id: 'BRL',
+      external_reference: String(tx.id),
+    })
+    expect((await notify(id)).status).toBe(200)
+    const after = await reload(tx.id)
+    expect(after.status).toBe('succeeded')
+    expect(after.mercadopago?.paymentId).toBe(id)
+    expect((await ordersFor(tx.id)).totalDocs).toBe(1)
+    expect(await stock(productID)).toBe(before! - 1)
+  })
+
+  test('external_reference que não é só dígitos ("<id>.0") → nada gravado na transação pendente sem id', async () => {
+    const id = nextId()
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
+    })
+    const tx = await payload.create({
+      collection: 'transactions',
+      data: {
+        customerEmail: 'cliente@exemplo.com.br',
+        amount: 5000,
+        currency: 'BRL',
+        cart: cart.id,
+        items: [{ product: productID, quantity: 1 }],
+        paymentMethod: 'mercadopago',
+        status: 'pending',
+      },
+    })
+    payments.set(id, {
+      id: Number(id),
+      status: 'approved',
+      transaction_amount: 50,
+      currency_id: 'BRL',
+      external_reference: `${tx.id}.0`,
+    })
+    expect((await notify(id)).status).toBe(200)
+    const after = await reload(tx.id)
+    expect(after.status).toBe('pending')
+    expect(after.mercadopago?.paymentId ?? null).toBeNull()
+    expect((await ordersFor(tx.id)).totalDocs).toBe(0)
+  })
+
+  test('2 transações com o mesmo paymentId → nada muda, log de erro "duplicado"', async () => {
+    const id = nextId()
+    const a = await pending(id)
+    const b = await pending(id)
+    const log = vi.spyOn(payload.logger, 'error')
+    expect((await notify(id)).status).toBe(200)
+    expect((await reload(a.tx.id)).status).toBe('pending')
+    expect((await reload(b.tx.id)).status).toBe('pending')
+    expect(JSON.stringify(log.mock.calls)).toContain('duplicado')
+  })
+
+  test('external_reference de outra transação → sem pedido', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, { mp: { external_reference: '1' } })
+    await notify(id)
+    expect((await ordersFor(tx.id)).totalDocs).toBe(0)
+    expect((await reload(tx.id)).status).toBe('pending')
+  })
+
+  test('pagamento desconhecido → 200, nada criado', async () => {
+    const id = nextId()
+    payments.set(id, {
+      id: Number(id),
+      status: 'approved',
+      external_reference: '1',
+      transaction_amount: 50,
+      currency_id: 'BRL',
+    })
+    expect((await notify(id)).status).toBe(200)
+  })
+
+  test('pagamento inexistente no MP (404, como a "Simular notificação" do painel) → 200 ignorado, sem reenvio', async () => {
+    const res = await notify(nextId())
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ result: 'ignored' })
+  })
+
+  test('MP fora do ar ao consultar (5xx ou rede) → 500 (o MP reenvia depois)', async () => {
+    const id = nextId()
+    payments.set(id, Object.assign(new Error('internal_error'), { status: 500 }) as never)
+    expect((await notify(id)).status).toBe(500)
+  })
+})
+
+describe('webhook do Mercado Pago: último item no estoque', () => {
+  test('estoque acabou antes da aprovação → pedido "sem estoque — reembolsar", estoque nunca negativo', async () => {
+    const lone = await product(1)
+    const id = nextId()
+    const { tx } = await pending(id, { product: lone, quantity: 1 })
+    await payload.update({ collection: 'products', id: lone, data: { inventory: 0 } })
+    await notify(id)
+    const orders = await ordersFor(tx.id)
+    expect(orders.totalDocs).toBe(1)
+    expect(orders.docs[0]!.stockIssue).toBe('sem estoque — reembolsar')
+    expect(await stock(lone)).toBe(0)
+    expect((await reload(tx.id)).status).toBe('succeeded')
+  })
+
+  test('2 pagamentos disputando o último item ao mesmo tempo → 1 normal, 1 "sem estoque", estoque 0', async () => {
+    const lone = await product(1)
+    const [p1, p2] = [nextId(), nextId()]
+    const a = await pending(p1, { product: lone })
+    const b = await pending(p2, { product: lone })
+    await Promise.all([notify(p1), notify(p2)])
+    const issues = [
+      (await ordersFor(a.tx.id)).docs[0]?.stockIssue ?? null,
+      (await ordersFor(b.tx.id)).docs[0]?.stockIssue ?? null,
+    ]
+    expect(issues.sort()).toEqual([null, 'sem estoque — reembolsar'].sort())
+    expect(await stock(lone)).toBe(0)
+  })
+
+  test('baixa do estoque sempre na ordem (coleção, id), seja qual for a ordem dos itens: sem deadlock entre webhooks', async () => {
+    const first = await product(5)
+    const second = await product(5)
+    expect(first).toBeLessThan(second)
+    const id = nextId()
+    const cart = await payload.create({
+      collection: 'carts',
+      data: {
+        items: [
+          { product: second, quantity: 1 },
+          { product: first, quantity: 1 },
+        ],
+        currency: 'BRL',
+      },
+    })
+    const tx = await payload.create({
+      collection: 'transactions',
+      data: {
+        customerEmail: 'cliente@exemplo.com.br',
+        amount: 10000,
+        currency: 'BRL',
+        cart: cart.id,
+        items: [
+          { product: second, quantity: 1 },
+          { product: first, quantity: 1 },
+        ],
+        paymentMethod: 'mercadopago',
+        status: 'pending',
+        mercadopago: { paymentId: id },
+      },
+    })
+    payments.set(id, {
+      id: Number(id),
+      status: 'approved',
+      transaction_amount: 100,
+      currency_id: 'BRL',
+      external_reference: String(tx.id),
+    })
+    const updates = vi.spyOn(payload.db, 'updateOne')
+    await notify(id)
+    // Só a ordem dos ids baixados: a forma exata do `where` é detalhe de implementação.
+    const stockOrder = updates.mock.calls
+      .map(([args]) => args)
+      .filter(
+        (a) =>
+          a.collection === 'products' &&
+          (a.data as { inventory?: unknown }).inventory !== undefined,
+      )
+      .map((a) => JSON.stringify(a.where).match(/"id":\{"equals":(\d+)\}/)?.[1])
+      .map(Number)
+    expect(stockOrder).toEqual([first, second])
+    expect(await stock(first)).toBe(4)
+    expect(await stock(second)).toBe(4)
+  })
+
+  test('pedido com 2 itens e só um sem estoque → nenhuma baixa parcial', async () => {
+    const plenty = await product(5)
+    const lone = await product(0)
+    const id = nextId()
+    const cart = await payload.create({
+      collection: 'carts',
+      data: {
+        items: [
+          { product: plenty, quantity: 1 },
+          { product: lone, quantity: 1 },
+        ],
+        currency: 'BRL',
+      },
+    })
+    const tx = await payload.create({
+      collection: 'transactions',
+      data: {
+        customerEmail: 'cliente@exemplo.com.br',
+        amount: 10000,
+        currency: 'BRL',
+        cart: cart.id,
+        items: [
+          { product: plenty, quantity: 1 },
+          { product: lone, quantity: 1 },
+        ],
+        paymentMethod: 'mercadopago',
+        status: 'pending',
+        mercadopago: { paymentId: id },
+      },
+    })
+    payments.set(id, {
+      id: Number(id),
+      status: 'approved',
+      transaction_amount: 100,
+      currency_id: 'BRL',
+      external_reference: String(tx.id),
+    })
+    await notify(id)
+    expect((await ordersFor(tx.id)).docs[0]?.stockIssue).toBe('sem estoque — reembolsar')
+    expect(await stock(plenty)).toBe(5)
+    expect(await stock(lone)).toBe(0)
+  })
+})

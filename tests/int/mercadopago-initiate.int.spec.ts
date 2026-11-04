@@ -1,0 +1,319 @@
+import { createLocalReq, getPayload, type Payload } from 'payload'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+
+import config from '@/payload.config'
+import { PaymentError } from '@/payments/mercadopago/amount'
+import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
+import type { MercadoPagoGateway, PaymentCreateRequest } from '@/payments/mercadopago/client'
+
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { fakeMedia } from '../helpers/media'
+
+/**
+ * Iniciar pagamento: valor do banco, transação `pending` criada antes do pagamento,
+ * idempotência pela transação, Pix com desconto e validade de 1 h, erros em PT-BR.
+ */
+let payload: Payload
+const startedAt = new Date()
+let productID: number
+const CPF = '12345678909'
+
+type Call = { body: PaymentCreateRequest; key: string; txStatusAtCall?: string }
+let calls: Call[]
+let fail: Error | null
+
+const fakeGateway = (): MercadoPagoGateway => ({
+  async createPayment(body, key) {
+    const tx = await payload.findByID({
+      collection: 'transactions',
+      id: Number(body.external_reference),
+    })
+    calls.push({ body, key, txStatusAtCall: tx.status })
+    if (fail) throw fail
+    const pix = body.payment_method_id === 'pix'
+    return {
+      id: 987654321,
+      status: pix ? 'pending' : 'approved',
+      status_detail: pix ? 'pending_waiting_transfer' : 'accredited',
+      payment_method_id: body.payment_method_id,
+      date_of_expiration: body.date_of_expiration,
+      point_of_interaction: pix
+        ? {
+            transaction_data: {
+              qr_code: 'copia-e-cola',
+              qr_code_base64: 'aW1n',
+              ticket_url: 'https://mp/ticket',
+            },
+          }
+        : undefined,
+    } as never
+  },
+  async getPayment() {
+    throw new Error('não usado aqui')
+  },
+})
+
+const adapter = mercadoPagoAdapter({ gateway: fakeGateway })
+
+async function initiate(
+  paymentData: unknown,
+  items = [{ product: productID, quantity: 2 }],
+  customerEmail = 'cliente@exemplo.com.br',
+) {
+  const req = await createLocalReq({}, payload)
+  req.data = paymentData as Record<string, unknown>
+  const cart = await payload.create({ collection: 'carts', data: { items, currency: 'BRL' } })
+  const result = await adapter.initiatePayment({
+    data: {
+      cart: cart as never,
+      currency: 'BRL',
+      customerEmail,
+      billingAddress: {} as never,
+    },
+    req,
+    transactionsSlug: 'transactions',
+  })
+  const txs = await payload.find({
+    collection: 'transactions',
+    depth: 0,
+    where: { cart: { equals: cart.id } },
+  })
+  return { result, txs: txs.docs, cart }
+}
+
+beforeAll(async () => {
+  payload = await getPayload({ config })
+  const photo = await fakeMedia(payload)
+  productID = (
+    await payload.create({
+      collection: 'products',
+      data: {
+        gallery: [{ image: photo }],
+        title: 'Vela de sete dias',
+        slug: `vela-7-${startedAt.getTime()}`,
+        _status: 'published',
+        layout: [],
+        inventory: 3,
+        priceInBRLEnabled: true,
+        priceInBRL: 5000,
+      },
+    })
+  ).id
+})
+
+beforeEach(() => {
+  calls = []
+  fail = null
+})
+afterEach(() => vi.restoreAllMocks())
+
+afterAll(() => deleteDocsCreatedSince(startedAt))
+
+describe('iniciar pagamento no Mercado Pago', () => {
+  test('Pix: transação pending antes do pagamento, idempotência pela transação, desconto e validade de 1 h', async () => {
+    const before = Date.now()
+    const { result, txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
+    expect(txs).toHaveLength(1)
+    const tx = txs[0]!
+    expect(calls).toHaveLength(1)
+    const { body, key, txStatusAtCall } = calls[0]!
+    expect(txStatusAtCall).toBe('pending')
+    // Prefixo da transação + sufixo aleatório: dev e o banco de teste usam as mesmas credenciais
+    // do MP e geram os mesmos ids seriais; sem o sufixo a chave colidiria entre ambientes.
+    expect(key).toMatch(new RegExp(`^tx-${tx.id}-[0-9a-f-]{36}$`))
+    expect(body.external_reference).toBe(String(tx.id))
+    expect(body.payment_method_id).toBe('pix')
+    expect(body.transaction_amount).toBe(95) // 2 × R$ 50,00 com 5%
+    // Qualidade do MP: nome na fatura do cartão e itens do pedido (antifraude).
+    expect(body.statement_descriptor).toBe('LOJA 7 TOCO')
+    expect(body.additional_info?.items).toEqual([
+      {
+        id: String(productID),
+        title: 'Vela de sete dias',
+        quantity: 2,
+        unit_price: 50,
+        category_id: 'others',
+      },
+    ])
+    expect(body.payer).toMatchObject({
+      email: 'cliente@exemplo.com.br',
+      identification: { type: 'CPF', number: CPF },
+    })
+    const expires = Date.parse(body.date_of_expiration!)
+    expect(expires - before).toBeGreaterThanOrEqual(60 * 60_000 - 5_000)
+    expect(expires - before).toBeLessThanOrEqual(60 * 60_000 + 60_000)
+    expect(tx).toMatchObject({
+      status: 'pending',
+      amount: 9500,
+      currency: 'BRL',
+      paymentMethod: 'mercadopago',
+    })
+    expect(tx.mercadopago?.paymentId).toBe('987654321')
+    expect(tx.items?.map((i) => ({ product: i.product, quantity: i.quantity }))).toEqual([
+      { product: productID, quantity: 2 },
+    ])
+    expect(result).toMatchObject({
+      transactionID: tx.id,
+      paymentID: '987654321',
+      status: 'pending',
+      pix: {
+        qrCode: 'copia-e-cola',
+        qrCodeBase64: 'aW1n',
+        ticketUrl: 'https://mp/ticket',
+        expiresAt: body.date_of_expiration,
+      },
+    })
+  })
+
+  test('cartão: total sem desconto, parcelas pedidas, token e emissor', async () => {
+    const { result, txs } = await initiate({
+      payment: {
+        method: 'card',
+        token: 'tok_1',
+        paymentMethodID: 'master',
+        issuerID: '24',
+        installments: 3,
+      },
+      payer: { cpf: CPF },
+    })
+    const { body } = calls[0]!
+    expect(body).toMatchObject({
+      transaction_amount: 100,
+      installments: 3,
+      token: 'tok_1',
+      payment_method_id: 'master',
+      issuer_id: 24,
+    })
+    expect(body.date_of_expiration).toBeUndefined()
+    expect(txs[0]).toMatchObject({ amount: 10000, status: 'pending' })
+    expect(result).not.toHaveProperty('pix')
+  })
+
+  test.each([
+    [
+      'parcelas acima do permitido',
+      {
+        payment: { method: 'card', token: 't', paymentMethodID: 'visa', installments: 4 },
+        payer: { cpf: CPF },
+      },
+      'parcelas',
+    ],
+    ['CPF inválido', { payment: { method: 'pix' }, payer: { cpf: '11111111111' } }, 'CPF'],
+    ['método desconhecido', { payment: { method: 'boleto' }, payer: { cpf: CPF } }, 'pagamento'],
+  ])('%s: erro em PT-BR, nada criado, MP não chamado', async (_, data, word) => {
+    const { result, txs } = await initiate(data)
+    expect(result).toMatchObject({ error: true })
+    expect(String(result.message)).toContain(word)
+    expect(txs).toHaveLength(0)
+    expect(calls).toHaveLength(0)
+  })
+
+  test.each([['joao'], ['joao@'], ['']])(
+    'e-mail do comprador inválido (%s): erro em PT-BR apontando o e-mail, nada criado, MP não chamado',
+    async (email) => {
+      const { result, txs } = await initiate(
+        { payment: { method: 'pix' }, payer: { cpf: CPF } },
+        [{ product: productID, quantity: 1 }],
+        email,
+      )
+      expect(result).toMatchObject({ error: true })
+      expect(String(result.message)).toMatch(/e-mail/i)
+      expect(txs).toHaveLength(0)
+      expect(calls).toHaveLength(0)
+    },
+  )
+
+  test('sem estoque: erro em PT-BR, nada criado', async () => {
+    const { result, txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } }, [
+      { product: productID, quantity: 4 },
+    ])
+    expect(result).toMatchObject({
+      error: true,
+      message: 'Estoque insuficiente para um item do carrinho.',
+    })
+    expect(txs).toHaveLength(0)
+  })
+
+  test('MP recusou o pedido (4xx: nada foi criado lá): transação failed e mensagem sem detalhe interno', async () => {
+    fail = Object.assign(new Error('detalhe interno do MP: token TEST-xyz'), { status: 400 })
+    const { result, txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
+    expect(txs[0]?.status).toBe('failed')
+    expect(result).toMatchObject({
+      error: true,
+      message: 'Não foi possível iniciar o pagamento. Tente de novo.',
+    })
+    expect(JSON.stringify(result)).not.toContain('detalhe interno')
+  })
+
+  test('MP recusou e gravar failed também falhou: resposta igual, log com o erro original e o da gravação', async () => {
+    fail = Object.assign(new RangeError('recusa do MP'), { status: 400 })
+    vi.spyOn(payload, 'update').mockRejectedValueOnce(new TypeError('banco indisponível'))
+    const log = vi.spyOn(payload.logger, 'error')
+    const { result } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
+    expect(result).toMatchObject({
+      error: true,
+      status: 502,
+      message: 'Não foi possível iniciar o pagamento. Tente de novo.',
+    })
+    const logged = JSON.stringify(log.mock.calls)
+    expect(logged).toContain('RangeError')
+    expect(logged).toContain('TypeError')
+    expect(logged).not.toContain('recusa do MP')
+  })
+
+  test('MP criou o pagamento e a gravação no banco falhou com 4xx do Payload: transação fica pending (o webhook acha pela referência)', async () => {
+    vi.spyOn(payload, 'update').mockRejectedValueOnce(
+      Object.assign(new Error('validação do Payload'), { status: 400 }),
+    )
+    const { result, txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
+    expect(calls).toHaveLength(1) // o MP recebeu e criou
+    expect(txs[0]?.status).toBe('pending')
+    expect(result).toMatchObject({ error: true, status: 502 })
+  })
+
+  test('cartão: MP aprovou e a gravação no banco falhou → mensagem manda NÃO pagar de novo e devolve a transação', async () => {
+    vi.spyOn(payload, 'update').mockRejectedValueOnce(new Error('banco indisponível'))
+    const { result, txs } = await initiate({
+      payment: { method: 'card', token: 'tok_1', paymentMethodID: 'master', installments: 1 },
+      payer: { cpf: CPF },
+    })
+    expect(calls).toHaveLength(1)
+    expect(txs[0]?.status).toBe('pending')
+    expect(result).toMatchObject({ error: true, status: 502, transactionID: txs[0]!.id })
+    expect(String(result.message)).toMatch(/não pague de novo/i)
+    expect(String(result.message)).not.toMatch(/tente de novo/i)
+  })
+
+  test.each([
+    ['409 (conflito de idempotência: a repetição do SDK achou o pagamento)', 409],
+    ['423 (chave de idempotência travada)', 423],
+  ])('MP respondeu %s: o pagamento pode existir, transação fica pending', async (_, status) => {
+    fail = Object.assign(new Error('idempotência'), { status })
+    const { result, txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
+    expect(txs[0]?.status).toBe('pending')
+    expect(result).toMatchObject({ error: true, status: 502 })
+  })
+
+  test('MP sem resposta (rede ou tempo esgotado: o pagamento pode existir lá): transação fica pending para o webhook', async () => {
+    fail = new Error('fetch failed') // sem status, como o MPConnectionError do SDK
+    const { result, txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
+    expect(txs[0]?.status).toBe('pending')
+    expect(txs[0]?.mercadopago?.paymentId ?? null).toBeNull()
+    expect(result).toMatchObject({
+      error: true,
+      message: 'Não foi possível iniciar o pagamento. Tente de novo.',
+    })
+  })
+
+  test('confirmação pelo navegador está desligada: o pedido nasce no webhook', async () => {
+    const req = await createLocalReq({}, payload)
+    await expect(
+      adapter.confirmOrder({
+        data: {},
+        req,
+        finalizeOrder: async () => ({}),
+        transactionsSlug: 'transactions',
+      } as never),
+    ).rejects.toThrow(PaymentError)
+  })
+})
