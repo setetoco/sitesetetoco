@@ -14,13 +14,13 @@ import type { IconName } from '@/components/ui/icon'
  *   hero (`altura-hero`, `altura-hero-movel`) e a foto a preenche (`h-full`).
  */
 export const IMAGE_USAGES = {
-  // grade: 2 colunas no celular, 3 a partir de md, 4 a partir de lg → (1176 − 3 × 20) / 4 ≈ 280
+  // vitrine da home (.bs-grid de home.html): 2 colunas até lg, 4 a partir de lg → (1176 − 3 × 20) / 4 ≈ 280
   productCard: {
     aspect: 'aspect-produto',
     ratio: '1:1',
     fit: 'contain',
     icon: 'package',
-    sizes: '(min-width: 1280px) 280px, (min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw',
+    sizes: '(min-width: 1280px) 280px, (min-width: 1024px) 25vw, 50vw',
   },
   // página de produto: largura toda no celular; metade a partir de lg → 1176 / 2 ≈ 600
   productMain: {

@@ -1,8 +1,13 @@
+'use client'
+
 import { Badge } from '@/components/store/Badge'
 import { ExampleSeal } from '@/components/store/ExampleSeal'
 import { Price } from '@/components/store/Price'
+import { CARD_ACTION_CLASS } from '@/components/store/ProductCard'
 import { StoreImage } from '@/components/store/StoreImage'
+import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
+import { toast } from '@/components/ui/sonner'
 import { LOCALE } from '@/lib/locale'
 import type { ProductShowcaseBlock } from '@/payload-types'
 
@@ -22,14 +27,14 @@ function discountLabel(cents: number, oldCents: number | null | undefined): stri
 /**
  * Cartão do exemplo do protótipo (`.p-card` de home.html): nota, preço antigo,
  * desconto e aviso de estoque, que um produto real só terá com dados reais.
- * Só aparece no desenvolvimento, sempre com o selo EXEMPLO; não vende (sem
- * botão de carrinho) e não leva a lugar nenhum (sem link).
+ * Só aparece no desenvolvimento, sempre com o selo EXEMPLO. O botão do protótipo
+ * está lá, mas não vende: só avisa que é exemplo. Não leva a lugar nenhum (sem link).
  */
 export function ExampleProductCard({ card }: { card: ExampleCard }) {
   const badge = card.badge || discountLabel(card.cents, card.oldCents)
 
   return (
-    <article className="relative flex h-full flex-col overflow-hidden rounded-cartao border border-borda-padrao bg-superficie-cartao">
+    <article className="group relative flex h-full flex-col overflow-hidden rounded-cartao border border-borda-padrao bg-superficie-cartao">
       <div className="relative">
         <StoreImage usage="productCard" fallbackLabel={card.name} />
         {badge || card.stockNote ? (
@@ -45,6 +50,14 @@ export function ExampleProductCard({ card }: { card: ExampleCard }) {
           </div>
         ) : null}
         <ExampleSeal show />
+        <Button
+          variant="primary"
+          size="md"
+          onClick={() => toast.success('Este é um cartão de exemplo.')}
+          className={CARD_ACTION_CLASS}
+        >
+          Adicionar ao carrinho
+        </Button>
       </div>
       <div className="flex flex-1 flex-col gap-1 p-3 md:p-4">
         {card.category ? (

@@ -36,10 +36,8 @@ describe('StoreImage: proporção fixa por uso', () => {
   // Valores escritos à mão de propósito: a conta da largura real (1176 px de conteúdo,
   // vão de 20 px) fica conferida aqui, não copiada da constante.
   test.each([
-    [
-      'productCard',
-      '(min-width: 1280px) 280px, (min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw',
-    ],
+    // vitrine da home (.bs-grid de home.html): 2 colunas até lg, 4 a partir de lg → 280
+    ['productCard', '(min-width: 1280px) 280px, (min-width: 1024px) 25vw, 50vw'],
     ['productMain', '(min-width: 1280px) 600px, (min-width: 1024px) 50vw, 100vw'],
     ['category', '(min-width: 1280px) 280px, (min-width: 1024px) 25vw, 50vw'],
     ['blog', '(min-width: 1280px) 380px, (min-width: 1024px) 33vw, 100vw'],

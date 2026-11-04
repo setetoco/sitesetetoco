@@ -6,10 +6,13 @@ import { FixedToolbarFeature, HeadingFeature, lexicalEditor } from '@payloadcms/
 import { ecommercePlugin } from '@payloadcms/plugin-ecommerce'
 import { payloadCloudinaryPlugin } from '@jhb.software/payload-cloudinary-plugin'
 
-
 import { Page, Product } from '@/payload-types'
 import { getServerSideURL } from '@/utilities/getURL'
 import { ProductsCollection } from '@/collections/Products'
+import {
+  revalidateShowcaseOnChange,
+  revalidateShowcaseOnDelete,
+} from '@/collections/Products/revalidateShowcase'
 import { adminOrPublishedStatus } from '@/access/adminOrPublishedStatus'
 import { adminOnlyFieldAccess } from '@/access/adminOnlyFieldAccess'
 import { customerOnlyFieldAccess } from '@/access/customerOnlyFieldAccess'
@@ -174,7 +177,14 @@ export const plugins: Plugin[] = [
           ...defaultCollection.admin,
           group: 'Loja',
           // A pendente do Pix aparece com o ID do MP: é por ele que se acha o pagamento no painel do MP.
-          defaultColumns: ['createdAt', 'customer', 'order', 'amount', 'status', 'mercadopago.paymentId'],
+          defaultColumns: [
+            'createdAt',
+            'customer',
+            'order',
+            'amount',
+            'status',
+            'mercadopago.paymentId',
+          ],
         },
       }),
     },
@@ -191,6 +201,18 @@ export const plugins: Plugin[] = [
             ...defaultCollection.fields.map(withVariantOptionsValidation),
             { name: 'sku', type: 'text', label: 'SKU', unique: true, index: true },
           ]),
+          // A vitrine da home lê estoque e preço da variação publicada: salvar ou apagar a revalida.
+          hooks: {
+            ...defaultCollection.hooks,
+            afterChange: [
+              ...(defaultCollection.hooks?.afterChange ?? []),
+              revalidateShowcaseOnChange,
+            ],
+            afterDelete: [
+              ...(defaultCollection.hooks?.afterDelete ?? []),
+              revalidateShowcaseOnDelete,
+            ],
+          },
         }),
       },
     },

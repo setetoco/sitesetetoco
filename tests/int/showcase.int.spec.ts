@@ -8,7 +8,18 @@ import type {
 import { getPayload } from 'payload'
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 
-import { BEST_SELLERS, loadShowcase, pickShowcase, saoPauloDayKey } from '@/lib/showcase'
+import {
+  revalidateShowcaseOnChange,
+  revalidateShowcaseOnDelete,
+} from '@/collections/Products/revalidateShowcase'
+import {
+  BEST_SELLERS,
+  buildShowcase,
+  loadShowcase,
+  pickShowcase,
+  saoPauloDayKey,
+  type ShowcaseProduct,
+} from '@/lib/showcase'
 import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
@@ -88,6 +99,50 @@ describe('pickShowcase: mais vendidos ou sorteio do dia', () => {
   })
 })
 
+describe('buildShowcase: do que o banco devolve à vitrine pronta', () => {
+  const item = (id: number, over: Partial<ShowcaseProduct> = {}): ShowcaseProduct => ({
+    id,
+    slug: `produto-${id}`,
+    title: `Produto ${id}`,
+    cents: 1000 + id,
+    hasVariants: false,
+    inStock: true,
+    ...over,
+  })
+  const catalog = (items: ShowcaseProduct[]) => new Map(items.map((p) => [p.id, p]))
+
+  test('sorteio: só produtos com estoque entram', () => {
+    const products = catalog([...range(1, 9).map((id) => item(id)), item(10, { inStock: false })])
+    const { mode, products: shown } = buildShowcase({
+      sales: new Map(),
+      products,
+      dayKey: '2026-11-04',
+    })
+    expect(mode).toBe('picked')
+    expect(shown).toHaveLength(BEST_SELLERS.limit)
+    expect(shown.map((p) => p.id)).not.toContain(10)
+    // produtos inteiros, na ordem do sorteio
+    expect(shown[0]).toEqual(products.get(shown[0]!.id))
+  })
+
+  test('mais vendidos: os produtos na ordem das vendas, esgotado incluído', () => {
+    const products = catalog([...range(1, 8).map((id) => item(id)), item(9, { inStock: false })])
+    const sales = new Map(range(1, 9).map((id) => [id, id]))
+    const { mode, products: shown } = buildShowcase({ sales, products, dayKey: '2026-11-04' })
+    expect(mode).toBe('bestSellers')
+    expect(shown.map((p) => p.id)).toEqual([9, 8, 7, 6, 5, 4, 3, 2])
+    expect(shown[0]).toEqual(item(9, { inStock: false }))
+  })
+
+  test('venda de produto que não está no catálogo fica de fora', () => {
+    const products = catalog(range(1, 7).map((id) => item(id)))
+    const sales = new Map([...range(1, 7).map((id) => [id, 1] as const), [99, 50] as const])
+    const { mode, products: shown } = buildShowcase({ sales, products, dayKey: '2026-11-04' })
+    expect(mode).toBe('bestSellers')
+    expect(shown.map((p) => p.id)).toEqual([1, 2, 3, 4, 5, 6, 7])
+  })
+})
+
 describe('saoPauloDayKey: o dia do sorteio é o de São Paulo', () => {
   test('23h30 em São Paulo ainda é o dia anterior ao do UTC', () => {
     expect(saoPauloDayKey(new Date('2026-11-05T02:30:00Z'))).toBe('2026-11-04')
@@ -98,28 +153,20 @@ describe('saoPauloDayKey: o dia do sorteio é o de São Paulo', () => {
   })
 })
 
-describe('produtos: salvar ou apagar atualiza a vitrine e a home', () => {
-  const hooks = async () => {
-    const { ProductsCollection } = await import('@/collections/Products')
-    const collection = ProductsCollection({
-      defaultCollection: { slug: 'products', fields: [] },
-    } as never) as CollectionConfig
-    const afterChange = collection.hooks?.afterChange ?? []
-    const afterDelete = collection.hooks?.afterDelete ?? []
-    expect(afterChange).toHaveLength(1)
-    expect(afterDelete).toHaveLength(1)
-    return { afterChange: afterChange[0]!, afterDelete: afterDelete[0]! }
-  }
+describe('produtos e variações: salvar ou apagar atualiza a vitrine e a home', () => {
+  const afterChange = revalidateShowcaseOnChange
+  const afterDelete = revalidateShowcaseOnDelete
   type Args = Parameters<CollectionAfterChangeHook>[0] & Parameters<CollectionAfterDeleteHook>[0]
   const args = (
     status: 'draft' | 'published',
     context: Record<string, unknown> = {},
     previousStatus?: 'draft' | 'published',
+    query: Record<string, unknown> = {},
   ) =>
     ({
       doc: { id: 1, _status: status },
       previousDoc: previousStatus ? { id: 1, _status: previousStatus } : undefined,
-      req: { context },
+      req: { context, query },
     }) as unknown as Args
   const calls = () => {
     const result = {
@@ -133,8 +180,16 @@ describe('produtos: salvar ou apagar atualiza a vitrine e a home', () => {
     vi.mocked(revalidatePath).mockClear()
   }
 
-  test('produto publicado: revalida a tag home-showcase e a home; com disableRevalidate, não', async () => {
-    const { afterChange, afterDelete } = await hooks()
+  test('os dois hooks estão em produtos e em variações (estoque e preço da variação mudam o card)', async () => {
+    const { collections } = await config
+    for (const slug of ['products', 'variants']) {
+      const collection = collections.find((c) => c.slug === slug) as CollectionConfig
+      expect(collection.hooks?.afterChange, slug).toContain(afterChange)
+      expect(collection.hooks?.afterDelete, slug).toContain(afterDelete)
+    }
+  })
+
+  test('produto publicado: revalida a tag home-showcase e a home; com disableRevalidate, não', () => {
     reset()
     afterChange(args('published'))
     afterDelete(args('published'))
@@ -151,8 +206,7 @@ describe('produtos: salvar ou apagar atualiza a vitrine e a home', () => {
     expect(calls()).toEqual({ tag: [], path: [] })
   })
 
-  test('despublicar revalida; rascunho novo (a tela "criar" do painel grava ao abrir) não', async () => {
-    const { afterChange, afterDelete } = await hooks()
+  test('despublicar revalida; rascunho novo (a tela "criar" do painel grava ao abrir) não', () => {
     reset()
     afterChange(args('draft', {}, 'published'))
     expect(calls().tag).toEqual([['home-showcase', 'max']])
@@ -162,6 +216,16 @@ describe('produtos: salvar ou apagar atualiza a vitrine e a home', () => {
     afterChange(args('draft', {}, 'draft'))
     afterDelete(args('draft'))
     expect(calls()).toEqual({ tag: [], path: [] })
+  })
+
+  test('rascunho salvo por cima do publicado (autosave, ?draft=true) não muda a loja: não revalida', () => {
+    reset()
+    // 1º autosave depois de publicar: o Payload manda o publicado como `previousDoc`
+    afterChange(args('draft', {}, 'published', { draft: 'true' }))
+    expect(calls()).toEqual({ tag: [], path: [] })
+    // publicar pelo painel (sem ?draft=true) segue revalidando
+    afterChange(args('published', {}, 'draft'))
+    expect(calls().tag).toEqual([['home-showcase', 'max']])
   })
 })
 
@@ -315,5 +379,22 @@ describe('loadShowcase: vendas e produtos no banco de teste', () => {
     const { products } = await loadShowcase(payload, new Date())
     expect(products.get(ids.withVariants)).toMatchObject({ hasVariants: true, inStock: true })
     expect(products.get(ids.variantsSoldOut)).toMatchObject({ hasVariants: true, inStock: false })
+  })
+
+  test('mudar o estoque de uma variação publicada revalida a vitrine (no banco, pelo hook)', async () => {
+    const variant = await payload.find({
+      collection: 'variants',
+      where: { product: { equals: ids.withVariants } },
+      limit: 1,
+    })
+    const id = variant.docs[0]!.id
+    vi.mocked(revalidateTag).mockClear()
+    vi.mocked(revalidatePath).mockClear()
+    await payload.update({ collection: 'variants', id, data: { inventory: 5 } })
+    expect(vi.mocked(revalidateTag).mock.calls).toContainEqual(['home-showcase', 'max'])
+    expect(vi.mocked(revalidatePath).mock.calls).toContainEqual(['/'])
+    vi.mocked(revalidateTag).mockClear()
+    await payload.update({ collection: 'variants', id, data: { inventory: 2 }, context })
+    expect(vi.mocked(revalidateTag)).not.toHaveBeenCalled()
   })
 })

@@ -19,45 +19,9 @@ import {
   InlineToolbarFeature,
   lexicalEditor,
 } from '@payloadcms/richtext-lexical'
-import { revalidatePath, revalidateTag } from 'next/cache'
-import {
-  CollectionAfterChangeHook,
-  CollectionAfterDeleteHook,
-  DefaultDocumentIDType,
-  Field,
-  Where,
-} from 'payload'
+import { DefaultDocumentIDType, Field, Where } from 'payload'
 
-/** Revalida a vitrine da home (cache `home-showcase`) e a própria home. */
-function revalidateShowcase() {
-  revalidateTag('home-showcase', 'max')
-  revalidatePath('/')
-}
-
-/**
- * A vitrine da home mostra nome, preço, foto e estoque do produto publicado:
- * publicar, mudar, despublicar ou apagar um produto da loja a atualiza. Rascunho
- * não muda a loja; e a tela "criar" do painel grava o rascunho novo durante a
- * renderização, onde revalidar lança erro (padrão de `revalidatePage`).
- */
-const revalidateShowcaseOnChange: CollectionAfterChangeHook = ({
-  doc,
-  previousDoc,
-  req: { context },
-}) => {
-  if (
-    !context.disableRevalidate &&
-    (doc?._status === 'published' || previousDoc?._status === 'published')
-  ) {
-    revalidateShowcase()
-  }
-  return doc
-}
-
-const revalidateShowcaseOnDelete: CollectionAfterDeleteHook = ({ doc, req: { context } }) => {
-  if (!context.disableRevalidate && doc?._status === 'published') revalidateShowcase()
-  return doc
-}
+import { revalidateShowcaseOnChange, revalidateShowcaseOnDelete } from './revalidateShowcase'
 
 export const ProductsCollection: CollectionOverride = ({ defaultCollection }) => ({
   ...defaultCollection,
@@ -81,6 +45,7 @@ export const ProductsCollection: CollectionOverride = ({ defaultCollection }) =>
     useAsTitle: 'title',
     group: 'Loja',
   },
+  // A vitrine da home lê o produto: salvar ou apagar o publicado a revalida.
   hooks: {
     ...defaultCollection?.hooks,
     afterChange: [...(defaultCollection?.hooks?.afterChange ?? []), revalidateShowcaseOnChange],
@@ -297,16 +262,14 @@ export const ProductsCollection: CollectionOverride = ({ defaultCollection }) =>
         ['purposes', 'Finalidades'],
         ['materials', 'Materiais'],
       ] as const
-    ).map(
-      ([relationTo, label]): Field => ({
-        name: relationTo,
-        type: 'relationship',
-        admin: { position: 'sidebar', sortOptions: 'title' },
-        hasMany: true,
-        label,
-        relationTo,
-      }),
-    ),
+    ).map(([relationTo, label]): Field => ({
+      name: relationTo,
+      type: 'relationship',
+      admin: { position: 'sidebar', sortOptions: 'title' },
+      hasMany: true,
+      label,
+      relationTo,
+    })),
     slugPt(),
   ],
 })

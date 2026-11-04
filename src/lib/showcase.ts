@@ -206,13 +206,29 @@ export async function loadShowcase(
   return { sales, products: shown }
 }
 
+/**
+ * Monta a vitrine (pura): no sorteio só entra produto com estoque; nos mais
+ * vendidos, esgotado aparece (como "Esgotado"). Venda sem produto no catálogo fica de fora.
+ */
+export function buildShowcase({
+  sales,
+  products,
+  dayKey,
+}: {
+  sales: Map<number, number>
+  products: Map<number, ShowcaseProduct>
+  dayKey: string
+}): Showcase {
+  const candidates = [...products.values()].filter((p) => p.inStock).map((p) => p.id)
+  const { mode, ids } = pickShowcase({ sales, candidates, dayKey })
+  return { mode, products: ids.flatMap((id) => products.get(id) ?? []) }
+}
+
 const cachedShowcase = unstable_cache(
   async (dayKey: string): Promise<Showcase> => {
     const payload = await getPayload({ config: configPromise })
     const { sales, products } = await loadShowcase(payload, new Date())
-    const candidates = [...products.values()].filter((p) => p.inStock).map((p) => p.id)
-    const { mode, ids } = pickShowcase({ sales, candidates, dayKey })
-    return { mode, products: ids.flatMap((id) => products.get(id) ?? []) }
+    return buildShowcase({ sales, products, dayKey })
   },
   ['home-showcase'],
   // o dia entra na chave: o sorteio troca à meia-noite; vendas e estoque, em até 1 h

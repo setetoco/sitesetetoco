@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import type { ArrayField, BlocksField, Field, Tab } from 'payload'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
-import { ProductShowcaseBlock } from '@/blocks/home/ProductShowcase/Component'
+import { ProductShowcaseBlock, showcaseContent } from '@/blocks/home/ProductShowcase/Component'
 import { ProductShowcase } from '@/blocks/home/ProductShowcase/config'
 import { RenderBlocks } from '@/blocks/RenderBlocks'
 import { Pages } from '@/collections/Pages'
@@ -88,11 +88,12 @@ const EXAMPLE_CARDS: NonNullable<ShowcaseData['exampleCards']> = [
   { name: 'Cartão fictício C', category: 'Naturais', cents: 3490, stockNote: 'Restam 4 unidades' },
 ]
 
+/** O que o RenderBlocks faz: decide o conteúdo uma vez e passa ao bloco. */
 const view = (
   data: ShowcaseData,
   real: { mode: 'bestSellers' | 'picked'; products: ShowcaseProduct[] } | null,
   isProduction = false,
-) => ProductShowcaseBlock({ ...data, showcase: real, isProduction })
+) => ProductShowcaseBlock({ ...data, content: showcaseContent(data, real, isProduction) })
 
 describe('productShowcase: título pelo modo', () => {
   test('sorteio do dia: "Destaques" (sem afirmar vendas)', () => {
@@ -242,9 +243,23 @@ describe('productShowcase: exemplo do protótipo', () => {
     expect(within(cards[2]!).getByText('Restam 4 unidades')).toBeTruthy()
     for (const card of cards) {
       expect(card.querySelector('[data-slot="example-seal"]')?.textContent).toBe('EXEMPLO')
-      // exemplo não vende: sem botão de carrinho
-      expect(within(card).queryByRole('button')).toBeNull()
     }
+    // nota com a estrela preenchida, como o protótipo (fill="currentColor")
+    const star = cards[0]!.querySelector('svg path[fill="currentColor"]')
+    expect(star?.getAttribute('d')).toBe('M12 2l3 7h7l-5.5 4.5 2 7.5L12 16.5 5.5 21l2-7.5L2 9h7z')
+  })
+
+  test('no desenvolvimento: o botão do protótipo avisa que é exemplo e não mexe no carrinho', () => {
+    const success = vi.spyOn(toast, 'success').mockImplementation(() => 1)
+    render(view(example, { mode: 'picked', products: [product()] })!)
+    const buttons = screen.getAllByRole('button', { name: 'Adicionar ao carrinho' })
+    expect(buttons).toHaveLength(3)
+    // marrom, como o botão do card real
+    expect(buttons[0]!.className.split(' ')).toContain('bg-acao-primaria')
+    fireEvent.click(buttons[0]!)
+    expect(success).toHaveBeenCalledWith('Este é um cartão de exemplo.')
+    expect(cart.addItem).not.toHaveBeenCalled()
+    success.mockRestore()
   })
 
   test('em produção o exemplo some: ficam os produtos reais', () => {
@@ -301,6 +316,20 @@ describe('RenderBlocks: o hero acompanha a vitrine', () => {
   test('página sem a vitrine não busca vendas', async () => {
     render(await RenderBlocks({ blocks: [hero()] }))
     expect(showcase.get).not.toHaveBeenCalled()
+  })
+
+  test('duas vitrines na página: o hero segue a primeira; vendas buscadas uma vez só', async () => {
+    showcase.get.mockResolvedValue({ mode: 'picked', products: [product()] })
+    const example = block({ isExample: true, exampleCards: EXAMPLE_CARDS })
+    render(await RenderBlocks({ blocks: [hero(), example, block()] }))
+    expect(screen.getByRole('link', { name: 'Ver mais vendidos' })).toBeTruthy()
+    expect(
+      screen.getAllByRole('heading', { level: 2, name: /Mais vendidos|Destaques/ }),
+    ).toHaveLength(2)
+    expect(showcase.get).toHaveBeenCalledOnce()
+    cleanup()
+    render(await RenderBlocks({ blocks: [hero(), block(), example] }))
+    expect(screen.getByRole('link', { name: 'Ver destaques' })).toBeTruthy()
   })
 })
 

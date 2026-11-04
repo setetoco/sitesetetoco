@@ -36,8 +36,8 @@ const STATUS = {
   hasOptions: { badge: undefined, action: 'Ver opções' },
 } as const
 
-/** Ação por cima da foto: no rodapé dela, acima do link esticado. */
-const ACTION_CLASS = cn(
+/** Ação por cima da foto: no rodapé dela, acima do link esticado (o card tem `group`). */
+export const CARD_ACTION_CLASS = cn(
   'absolute inset-x-2.5 bottom-2.5 z-sobre-link text-sm',
   // Com mouse, aparece no hover ou no foco (como o protótipo); no toque, sempre.
   '[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100',
@@ -101,7 +101,7 @@ export function ProductCard({
         ) : null}
         {availability === 'hasOptions' ? (
           // A variação se escolhe na página do produto: o card só leva até lá.
-          <Button asChild variant="primary" size="md" className={ACTION_CLASS}>
+          <Button asChild variant="primary" size="md" className={CARD_ACTION_CLASS}>
             <Link href={href} aria-describedby={nameId}>
               {status.action}
             </Link>
@@ -117,7 +117,7 @@ export function ProductCard({
             aria-describedby={nameId}
             // Celular estreito: só "Adicionar" visível; o nome segue completo (WCAG 2.5.3).
             aria-label={availability === 'available' && !pending ? status.action : undefined}
-            className={ACTION_CLASS}
+            className={CARD_ACTION_CLASS}
           >
             {availability === 'available' ? (
               <>

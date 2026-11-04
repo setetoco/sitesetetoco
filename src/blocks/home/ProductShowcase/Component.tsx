@@ -4,26 +4,25 @@ import type { ProductShowcaseBlock as ProductShowcaseData } from '@/payload-type
 
 import { type ShowcaseCards, ShowcaseGrid } from './Tabs.client'
 
-type Props = Omit<ProductShowcaseData, 'id'> & {
-  /** O que `getShowcase` devolveu; `null` se a busca falhou. */
-  showcase: Showcase | null
-  isProduction: boolean
-}
+/** O que a vitrine mostra: decidido uma vez no RenderBlocks (o hero segue o `mode`). */
+export type ShowcaseContent = { mode: ShowcaseMode; title: string; cards: ShowcaseCards }
 
-type Content = { mode: ShowcaseMode; title: string; cards: ShowcaseCards }
+type Props = Omit<ProductShowcaseData, 'id'> & {
+  /** `null`: nada a mostrar (sem produto, busca falhou), o bloco some. */
+  content: ShowcaseContent | null
+}
 
 /**
  * O que a vitrine mostra, ou `null` (nada a mostrar). Exemplo marcado, no
  * desenvolvimento: os cartões do protótipo com o título do painel. Senão, os
  * produtos reais: título do painel com vendas de verdade, "Destaques" no
  * sorteio (chamar sorteio de "mais vendidos" seria número inventado).
- * O `mode` vale também para o botão do hero.
  */
 export function showcaseContent(
   block: Pick<ProductShowcaseData, 'title' | 'exampleCards' | 'isExample'>,
   showcase: Showcase | null,
   isProduction: boolean,
-): Content | null {
+): ShowcaseContent | null {
   const title = block.title || 'Mais vendidos'
   const examples = block.exampleCards ?? []
   if (block.isExample && isVisible(block.isExample, envOf(isProduction)) && examples.length) {
@@ -41,8 +40,7 @@ export function showcaseContent(
  * Vitrine "Mais vendidos" da home (`.bs` de home.html, L2068–2232). Âncora fixa
  * `#mais-vendidos` (o botão do hero aponta para ela). Sem nada a mostrar, não aparece.
  */
-export function ProductShowcaseBlock({ showcase, isProduction, ...block }: Props) {
-  const content = showcaseContent(block, showcase, isProduction)
+export function ProductShowcaseBlock({ content, ...block }: Props) {
   if (!content) return null
   const headingId = `${SHOWCASE_ID}-titulo`
 

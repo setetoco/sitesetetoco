@@ -220,6 +220,11 @@ describe('Icon: componente único de ícone', () => {
     }
   })
 
+  test('estrela da nota preenchida, como o protótipo (fill="currentColor", home.html L2096)', () => {
+    const { container } = render(<Icon name="star" />)
+    expect(svgOf(container).querySelector('path')!.getAttribute('fill')).toBe('currentColor')
+  })
+
   test('todo ícone do catálogo desenha', () => {
     for (const name of ICON_NAMES) {
       const { container } = render(<Icon name={name} />)
