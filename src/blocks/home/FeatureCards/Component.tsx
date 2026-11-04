@@ -5,7 +5,8 @@ import { ExampleSeal } from '@/components/store/ExampleSeal'
 import { Price } from '@/components/store/Price'
 import { Icon, type IconName } from '@/components/ui/icon'
 import { envOf, isVisible } from '@/lib/example'
-import type { FeatureCardsBlock as FeatureCardsData, Product } from '@/payload-types'
+import { fromPriceCents } from '@/lib/productPrice'
+import type { FeatureCardsBlock as FeatureCardsData } from '@/payload-types'
 import { cn } from '@/utilities/cn'
 
 /** `id`: o da seção na página (nome do bloco no painel), não o da linha do bloco. */
@@ -49,23 +50,13 @@ const LOOKS: {
   },
 ]
 
-/** "A partir de": sem variação, o preço do produto; com variações, a mais barata. */
-function fromCents(product: Product): number | null {
-  if (!product.enableVariants) return product.priceInBRL ?? null
-  const prices = (product.variants?.docs ?? []).flatMap((variant) =>
-    typeof variant === 'object' && typeof variant.priceInBRL === 'number'
-      ? [variant.priceInBRL]
-      : [],
-  )
-  return prices.length > 0 ? Math.min(...prices) : null
-}
-
 /**
  * Cartões de destaque abaixo do hero (`.hero-products` de home.html,
- * L2037–2066). Cartão real aponta para um produto: o link e o preço vêm dele.
- * Cartão de exemplo (sem produto, preço fixo) só aparece no desenvolvimento,
- * com o selo. Cartão real sem produto (apagado, despublicado) sai; sem cartão
- * visível, o bloco não aparece.
+ * L2037–2066). Cartão real aponta para um produto: o link e o preço "a partir
+ * de" (`fromPriceCents`) vêm dele; o preço fixo do cartão só vale se o produto
+ * não tiver preço vendável. Cartão de exemplo (sem produto, preço fixo) só
+ * aparece no desenvolvimento, com o selo. Cartão real sem produto (apagado,
+ * despublicado) sai; sem cartão visível, o bloco não aparece.
  */
 export function FeatureCardsBlock({ id, cards, isProduction }: Props) {
   const env = envOf(isProduction)
@@ -73,13 +64,17 @@ export function FeatureCardsBlock({ id, cards, isProduction }: Props) {
     if (!isVisible(card.isExample, env)) return []
     const product = card.product && typeof card.product === 'object' ? card.product : null
     if (!product && !card.isExample) return []
-    const cents = (product && fromCents(product)) ?? card.priceFromCents ?? null
+    const cents = (product && fromPriceCents(product)) ?? card.priceFromCents ?? null
     return [{ ...card, href: product ? `/products/${product.slug}` : null, cents }]
   })
   if (shown.length === 0) return null
 
   return (
-    <div id={id ?? undefined} className="mx-auto grid w-full max-w-loja gap-5 px-5 lg:grid-cols-3">
+    // mb-10: os 40 px do `.hero-products` do protótipo até a seção seguinte
+    <div
+      id={id ?? undefined}
+      className="mx-auto mb-10 grid w-full max-w-loja gap-5 px-5 lg:grid-cols-3"
+    >
       {shown.map((card, index) => {
         const look = LOOKS[index % LOOKS.length]!
         const className = cn(

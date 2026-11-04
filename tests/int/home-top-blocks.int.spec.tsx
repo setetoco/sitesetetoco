@@ -1,12 +1,14 @@
 import { act, cleanup, render, screen, within } from '@testing-library/react'
 import { revalidatePath } from 'next/cache'
 import type {
+  ArrayField,
   BlocksField,
   CollectionAfterChangeHook,
   CollectionAfterDeleteHook,
   Field,
   Payload,
   Tab,
+  UploadField,
 } from 'payload'
 import { getPayload } from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -14,6 +16,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import { CategoryIconsBlock } from '@/blocks/home/CategoryIcons/Component'
 import { FeatureCardsBlock } from '@/blocks/home/FeatureCards/Component'
 import { HeroOrixasBlock, heroPrimaryLabel } from '@/blocks/home/HeroOrixas/Component'
+import { HeroOrixas } from '@/blocks/home/HeroOrixas/config'
 import { RenderBlocks } from '@/blocks/RenderBlocks'
 import { Orixas } from '@/collections/Orixas'
 import { Pages } from '@/collections/Pages'
@@ -97,9 +100,12 @@ describe('categoryIcons: fileira de categorias', () => {
       }))!,
     )
     const section = screen.getByRole('region', { name: 'Categorias populares' })
-    expect(within(section).getByRole('heading', { level: 2 }).textContent).toBe(
-      'Categorias populares',
-    )
+    const heading = within(section).getByRole('heading', { level: 2 })
+    expect(heading.textContent).toBe('Categorias populares')
+    // a região é nomeada pelo próprio título (padrão do protótipo), sem repetir o texto
+    expect(heading.id).toBeTruthy()
+    expect(section.getAttribute('aria-labelledby')).toBe(heading.id)
+    expect(section.hasAttribute('aria-label')).toBe(false)
     expect(within(section).getByRole('link', { name: 'Ver todas' }).getAttribute('href')).toBe(
       '/shop',
     )
@@ -109,6 +115,15 @@ describe('categoryIcons: fileira de categorias', () => {
       ['Firmas', '/shop?category=3'],
       ['Velas', '/shop?category=4'],
     ])
+  })
+
+  test('espaço do protótipo: 4/8 px acima (celular/computador) e 8 px abaixo da fileira', async () => {
+    categories.get.mockResolvedValue(CATEGORIES)
+    render((await CategoryIconsBlock({ blockType: 'categoryIcons', title: 'Categorias' }))!)
+    const section = screen.getByRole('region', { name: 'Categorias' })
+    expect(section.className.split(' ')).toEqual(
+      expect.arrayContaining(['pt-1', 'lg:pt-2', 'pb-2']),
+    )
   })
 })
 
@@ -128,7 +143,6 @@ const hero = (overrides: Partial<HeroOrixasData> = {}): HeroOrixasData => ({
   kicker: '7 Toco · Artigos de Umbanda',
   title: 'Tudo para o seu axé, em um só lugar',
   text: 'Firmas, guias, ervas, velas e pedras selecionadas com cuidado — para todas as linhas.',
-  primaryLink: { type: 'custom', url: '#mais-vendidos' },
   secondaryLink: { type: 'custom', url: '/shop', label: 'Monte seu congá' },
   slides: [
     { orixa: orixa(4, 'Oxóssi', 'Trono do Conhecimento'), image: photo('loja/oxossi', 'Oxóssi') },
@@ -191,6 +205,20 @@ describe('heroOrixas: texto fixo + carrossel dos Orixás', () => {
     expect(screen.getByRole('img', { name: 'Iansã', hidden: true }).getAttribute('loading')).toBe(
       'lazy',
     )
+    // o sinal real do preload do next/image: <link rel="preload" as="image"> no <head>,
+    // com o srcset e o sizes da 1ª foto; a 2ª não ganha link
+    const preloads = Array.from(
+      document.head.querySelectorAll<HTMLLinkElement>('link[rel="preload"][as="image"]'),
+    )
+    const [link, ...others] = preloads.filter((l) =>
+      l.getAttribute('imagesrcset')?.includes('loja/a'),
+    )
+    expect(link).toBeDefined()
+    expect(others).toHaveLength(0)
+    expect(link!.getAttribute('imagesizes')).toBe(
+      '(min-width: 1280px) 630px, (min-width: 1024px) 54vw, 100vw',
+    )
+    expect(preloads.some((l) => l.getAttribute('imagesrcset')?.includes('loja/b'))).toBe(false)
   })
 
   test('foto do slide: preenche a caixa e o Cloudinary corta no ponto de interesse', () => {
@@ -220,6 +248,19 @@ describe('heroOrixas: texto fixo + carrossel dos Orixás', () => {
     render(HeroOrixasBlock({ ...hero(), hasShowcase: true, showcaseMode: 'picked' }))
     expect(screen.getByRole('link', { name: 'Ver destaques' }).getAttribute('href')).toBe(
       '#mais-vendidos',
+    )
+  })
+
+  test('o destino do botão principal não é editável no painel (sempre o bloco de produtos)', () => {
+    const names = HeroOrixas.fields.map((f) => ('name' in f ? f.name : f.type))
+    expect(names).not.toContain('primaryLink')
+    expect(names).toContain('secondaryLink')
+  })
+
+  test('espaço do protótipo: 20 px entre o hero e os cartões', () => {
+    render(HeroOrixasBlock({ ...hero(), ...noShowcase }))
+    expect(screen.getByRole('region', { name: 'Destaque da loja' }).className.split(' ')).toContain(
+      'mb-5',
     )
   })
 
@@ -301,6 +342,8 @@ const product = (overrides: Partial<Product> = {}) =>
     id: 7,
     title: 'Kit firmas',
     slug: 'kit-firmas',
+    _status: 'published',
+    priceInBRLEnabled: true,
     priceInBRL: 18990,
     enableVariants: false,
     ...overrides,
@@ -341,7 +384,7 @@ describe('featureCards: cartões de destaque', () => {
     expect(link.textContent).toContain('Conhecer o kit')
   })
 
-  test('produto com variações: "a partir de" é a variação mais barata', () => {
+  test('produto com variações: "a partir de" é o preço base do produto (src/fields/price.ts), não a variação', () => {
     render(
       FeatureCardsBlock({
         ...cards([
@@ -349,20 +392,40 @@ describe('featureCards: cartões de destaque', () => {
             title: 'Guia',
             product: product({
               enableVariants: true,
-              priceInBRL: null,
+              priceInBRL: 5990,
               variants: {
                 docs: [
-                  { id: 1, priceInBRL: 5990 },
+                  { id: 1, priceInBRL: 6990 },
                   { id: 2, priceInBRL: 4990 },
                 ] as NonNullable<Product['variants']>['docs'],
               },
             }),
+            priceFromCents: 100,
           },
         ]),
         isProduction: true,
       }),
     )
+    expect(screen.getByRole('link').textContent).toContain(`a partir de ${formatBRL(5990)}`)
+  })
+
+  test('produto sem preço vendável (preço desativado): vale o preço fixo do cartão', () => {
+    render(
+      FeatureCardsBlock({
+        ...cards([
+          { title: 'Guia', product: product({ priceInBRLEnabled: false }), priceFromCents: 4990 },
+        ]),
+        isProduction: true,
+      }),
+    )
     expect(screen.getByRole('link').textContent).toContain(`a partir de ${formatBRL(4990)}`)
+  })
+
+  test('espaço do protótipo: 40 px abaixo dos cartões', () => {
+    const { container } = render(
+      FeatureCardsBlock({ ...cards([{ title: 'Kit', product: product() }]), isProduction: true }),
+    )
+    expect(container.firstElementChild!.className.split(' ')).toContain('mb-10')
   })
 
   test('exemplo: aparece em dev com o selo e o preço fixo; some em produção', () => {
@@ -399,6 +462,18 @@ describe('RenderBlocks: blocos da home', () => {
     render(<RenderBlocks blocks={[hero({ blockName: 'Destaque principal' })]} />)
     expect(document.getElementById('destaque-principal')?.tagName).toBe('SECTION')
   })
+
+  test('sem vão uniforme entre os blocos: cada um carrega o espaço do protótipo', () => {
+    const { container } = render(
+      <RenderBlocks blocks={[hero(), cards([{ title: 'Kit', product: product() }])]} />,
+    )
+    // sem wrapper com gap: o hero (mb-5) e os cartões (mb-10) são filhos diretos
+    expect(container.querySelector('.gap-secao')).toBeNull()
+    const [heroSection, cardsGrid] = Array.from(container.children)
+    expect(heroSection!.tagName).toBe('SECTION')
+    expect(heroSection!.className.split(' ')).toContain('mb-5')
+    expect(cardsGrid!.className.split(' ')).toContain('mb-10')
+  })
 })
 
 const named = (fields: Field[], name: string): Field => {
@@ -421,6 +496,12 @@ describe('painel', () => {
 
   test('Orixá tem o campo "Trono"', () => {
     expect(named(Orixas.fields, 'throne')).toMatchObject({ type: 'text', label: 'Trono' })
+  })
+
+  test('a foto do slide avisa que, sem o id do Cloudinary, vale o desenho provisório', () => {
+    const slides = named(HeroOrixas.fields, 'slides') as ArrayField
+    const image = named(slides.fields, 'image') as UploadField
+    expect(image.admin?.description).toMatch(/Cloudinary/)
   })
 
   test('salvar ou apagar um Orixá atualiza a home; com disableRevalidate, não', () => {
@@ -490,7 +571,6 @@ describe('blocos do topo no banco de teste', () => {
       { blockType: 'categoryIcons' },
       {
         ...hero({ slides: [{ orixa: created.id }] }),
-        primaryLink: { type: 'custom', url: '#mais-vendidos' },
         secondaryLink: { type: 'custom', url: '/shop', label: 'Monte seu congá' },
       },
       {

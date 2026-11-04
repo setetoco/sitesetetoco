@@ -20,19 +20,15 @@ export const HeroOrixas: Block = {
       required: true,
       admin: { description: 'Título principal da página (o único de primeiro nível).' },
     },
-    { name: 'text', type: 'textarea', label: 'Texto' },
-    link({
-      appearances: false,
-      disableLabel: true,
-      overrides: {
-        name: 'primaryLink',
-        label: 'Botão principal',
-        admin: {
-          description:
-            'Aparece só quando a página tem o bloco de produtos. O texto acompanha o bloco: "Ver mais vendidos" ou "Ver destaques".',
-        },
+    {
+      name: 'text',
+      type: 'textarea',
+      label: 'Texto',
+      admin: {
+        description:
+          'O botão principal não se edita: aparece só quando a página tem o bloco de produtos, leva a ele e o texto acompanha o bloco ("Ver mais vendidos" ou "Ver destaques").',
       },
-    }),
+    },
     link({
       appearances: false,
       overrides: { name: 'secondaryLink', label: 'Link secundário' },
@@ -57,7 +53,8 @@ export const HeroOrixas: Block = {
           relationTo: 'media',
           label: 'Foto',
           admin: {
-            description: 'Sem foto, aparece o desenho provisório (heptagrama, nome e Trono).',
+            description:
+              'Sem foto, aparece o desenho provisório (heptagrama, nome e Trono). O mesmo vale para uma foto que ainda não subiu para o Cloudinary (sem id público).',
           },
         },
       ],

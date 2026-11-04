@@ -546,19 +546,10 @@ export interface HeroOrixasBlock {
    * Título principal da página (o único de primeiro nível).
    */
   title: string;
-  text?: string | null;
   /**
-   * Aparece só quando a página tem o bloco de produtos. O texto acompanha o bloco: "Ver mais vendidos" ou "Ver destaques".
+   * O botão principal não se edita: aparece só quando a página tem o bloco de produtos, leva a ele e o texto acompanha o bloco ("Ver mais vendidos" ou "Ver destaques").
    */
-  primaryLink?: {
-    type?: ('reference' | 'custom') | null;
-    newTab?: boolean | null;
-    reference?: {
-      relationTo: 'pages';
-      value: number | Page;
-    } | null;
-    url?: string | null;
-  };
+  text?: string | null;
   secondaryLink: {
     type?: ('reference' | 'custom') | null;
     newTab?: boolean | null;
@@ -576,7 +567,7 @@ export interface HeroOrixasBlock {
          */
         orixa: number | Orixa;
         /**
-         * Sem foto, aparece o desenho provisório (heptagrama, nome e Trono).
+         * Sem foto, aparece o desenho provisório (heptagrama, nome e Trono). O mesmo vale para uma foto que ainda não subiu para o Cloudinary (sem id público).
          */
         image?: (number | null) | Media;
         id?: string | null;
@@ -1419,14 +1410,6 @@ export interface HeroOrixasBlockSelect<T extends boolean = true> {
   kicker?: T;
   title?: T;
   text?: T;
-  primaryLink?:
-    | T
-    | {
-        type?: T;
-        newTab?: T;
-        reference?: T;
-        url?: T;
-      };
   secondaryLink?:
     | T
     | {

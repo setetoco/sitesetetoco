@@ -15,7 +15,7 @@ export function heroPrimaryLabel(mode: ShowcaseMode): string {
   return mode === 'bestSellers' ? 'Ver mais vendidos' : 'Ver destaques'
 }
 
-/** Âncora do bloco de produtos da própria home (decisão do spec). */
+/** Destino fixo do botão principal: o bloco de produtos da própria home (decisão do spec; não se edita no painel). */
 const SHOWCASE_ANCHOR = '#mais-vendidos'
 
 type Props = Omit<HeroOrixasData, 'id'> & {
@@ -55,7 +55,6 @@ export function HeroOrixasBlock({
   kicker,
   title,
   text,
-  primaryLink,
   secondaryLink,
   slides,
   hasShowcase,
@@ -63,14 +62,14 @@ export function HeroOrixasBlock({
 }: Props) {
   const shown = toSlides(slides)
   if (!title || shown.length === 0) return null
-  const primaryHref = (primaryLink && linkHref(primaryLink)) || SHOWCASE_ANCHOR
   const hasSecondary = Boolean(secondaryLink?.label && linkHref(secondaryLink))
 
   return (
+    // mb-5: os 20 px do `.hero` do protótipo até os cartões de destaque
     <section
       id={id ?? undefined}
       aria-label="Destaque da loja"
-      className="mx-auto w-full max-w-loja px-5"
+      className="mx-auto mb-5 w-full max-w-loja px-5"
     >
       <div className="superficie-escura grid overflow-hidden rounded-cartao bg-superficie-inversa text-texto-inverso lg:min-h-altura-hero lg:grid-cols-[1fr_1.15fr]">
         <div className="flex flex-col justify-center gap-4 px-6 pt-8 pb-6 lg:px-12 lg:py-13">
@@ -88,7 +87,7 @@ export function HeroOrixasBlock({
               {hasShowcase ? (
                 // o dourado da tela (docs/design.md, Componentes 2: no máximo 1)
                 <Button asChild variant="highlight" size="md">
-                  <Link href={primaryHref}>{heroPrimaryLabel(showcaseMode)}</Link>
+                  <Link href={SHOWCASE_ANCHOR}>{heroPrimaryLabel(showcaseMode)}</Link>
                 </Button>
               ) : null}
               {hasSecondary ? (

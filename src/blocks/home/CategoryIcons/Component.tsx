@@ -17,18 +17,24 @@ type Props = Omit<CategoryIconsData, 'id'> & { id?: string | null }
 export async function CategoryIconsBlock({ id, title, viewAllLabel }: Props) {
   const categories = await safely('categorias da home', getCategories)
   if (!categories?.length) return null
+  // a região é nomeada pelo próprio título (padrão do protótipo); o id do título
+  // vem do nome do bloco no painel, se houver (sem nome, blocos repetidos colidiriam)
+  const headingId = `${id ?? 'categorias'}-titulo`
 
   return (
+    // pt-1/lg:pt-2 e pb-2: o `.cats { padding: 8px 0 }` do protótipo (4 px acima no celular)
     <section
       id={id ?? undefined}
-      // o nome da região é o título (sem id: o bloco pode aparecer mais de uma vez)
-      aria-label={title || 'Categorias'}
-      className="mx-auto w-full max-w-loja px-5 pt-1 lg:pt-2"
+      {...(title ? { 'aria-labelledby': headingId } : { 'aria-label': 'Categorias' })}
+      className="mx-auto w-full max-w-loja px-5 pt-1 pb-2 lg:pt-2"
     >
       {title || viewAllLabel ? (
         <div className="mb-5.5 flex items-baseline justify-between gap-4">
           {title ? (
-            <h2 className="font-display text-lg font-semiforte text-texto-primario lg:text-xl">
+            <h2
+              id={headingId}
+              className="font-display text-lg font-semiforte text-texto-primario lg:text-xl"
+            >
               {title}
             </h2>
           ) : null}

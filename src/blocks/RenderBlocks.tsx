@@ -11,7 +11,7 @@ import { HeroOrixasBlock, type ShowcaseMode } from '@/blocks/home/HeroOrixas/Com
 import { MediaBlock } from '@/blocks/MediaBlock/Component'
 import { ThreeItemGridBlock } from '@/blocks/ThreeItemGrid/Component'
 import { toKebabCase } from '@/utilities/toKebabCase'
-import React, { type ReactNode } from 'react'
+import React, { Fragment, type ReactNode } from 'react'
 
 import type { Page } from '../payload-types'
 
@@ -30,7 +30,11 @@ const blockComponents = {
 
 type HomeContext = { isProduction: boolean; hasShowcase: boolean; showcaseMode: ShowcaseMode }
 
-/** Blocos da home (src/blocks/home): cada um cuida do próprio container e some sem dados. */
+/**
+ * Blocos da home (src/blocks/home): cada um cuida do próprio container, carrega
+ * o espaço do protótipo até o bloco seguinte (margem própria, sem vão uniforme
+ * aqui) e some sem dados.
+ */
 function homeBlock(block: LayoutBlock, id: string | undefined, ctx: HomeContext): ReactNode {
   switch (block.blockType) {
     case 'categoryIcons':
@@ -68,8 +72,8 @@ export const RenderBlocks: React.FC<{
     }
 
     return (
-      // gap-secao entre as seções da home; bloco vazio devolve null e não ocupa vão
-      <div className="flex flex-col gap-secao">
+      // sem wrapper: os blocos do template seguem com `my-16` (margens colapsam no fluxo)
+      <Fragment>
         {blocks.map((block, index) => {
           const { blockName, blockType } = block
 
@@ -97,7 +101,7 @@ export const RenderBlocks: React.FC<{
           }
           return null
         })}
-      </div>
+      </Fragment>
     )
   }
 
