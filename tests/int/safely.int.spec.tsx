@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import { notFound } from 'next/navigation'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { BlockBoundary } from '@/blocks/BlockBoundary'
@@ -54,5 +55,21 @@ describe('BlockBoundary', () => {
       </BlockBoundary>,
     )
     expect(screen.getByText('conteúdo')).toBeTruthy()
+  })
+
+  // notFound()/redirect() do Next são erros especiais do roteador: o bloco não pode engoli-los,
+  // senão a página 404 nunca aparece. Devem subir até o boundary do Next.
+  it('relança notFound() em vez de esconder', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const NotFound = (): never => notFound()
+    expect(() =>
+      render(
+        <BlockBoundary name="rota">
+          <NotFound />
+        </BlockBoundary>,
+      ),
+    ).toThrow(
+      expect.objectContaining({ digest: expect.stringContaining('NEXT_HTTP_ERROR_FALLBACK') }),
+    )
   })
 })

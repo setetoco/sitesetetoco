@@ -1,22 +1,18 @@
 'use client'
 
-import React from 'react'
+import { catchError, type ErrorInfo } from 'next/error'
+import { useEffect } from 'react'
 
-type Props = { name: string; children: React.ReactNode }
-
-/** Isola o erro de um bloco: ele some da página e os demais continuam. */
-export class BlockBoundary extends React.Component<Props, { failed: boolean }> {
-  state = { failed: false }
-
-  static getDerivedStateFromError() {
-    return { failed: true }
-  }
-
-  componentDidCatch(error: unknown) {
-    console.error(`Bloco "${this.props.name}" falhou ao renderizar`, error)
-  }
-
-  render() {
-    return this.state.failed ? null : this.props.children
-  }
+/**
+ * Isola o erro de um bloco: ele some da página e os demais continuam.
+ * Feito sobre o `catchError` do Next, que relança os erros do roteador
+ * (`notFound()`, `redirect()`) em vez de escondê-los.
+ */
+function Hidden({ name }: { name: string }, { error }: ErrorInfo) {
+  useEffect(() => {
+    console.error(`Bloco "${name}" falhou ao renderizar`, error)
+  }, [name, error])
+  return null
 }
+
+export const BlockBoundary = catchError(Hidden)
