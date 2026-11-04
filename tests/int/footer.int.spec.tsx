@@ -1,0 +1,308 @@
+import { cleanup, render, screen, within } from '@testing-library/react'
+import { revalidateTag } from 'next/cache'
+import type {
+  ArrayField,
+  Field,
+  GlobalAfterChangeHook,
+  GroupField,
+  Payload,
+  SelectField,
+} from 'payload'
+import { getPayload } from 'payload'
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+
+import { FooterContent } from '@/components/Footer/FooterContent'
+import { ICON_NAMES } from '@/components/ui/icon'
+import { isExampleField } from '@/fields/isExample'
+import { Footer as FooterGlobal } from '@/globals/Footer'
+import type { Footer } from '@/payload-types'
+import config from '@/payload.config'
+import type { NavCategory } from '@/utilities/getCategories'
+
+import { findLeftovers } from '../../scripts/launch/leftovers'
+
+/**
+ * Etapa 6, tarefa 8: rodapé do protótipo (faixa de confiança, marca e formas
+ * de pagamento, colunas, texto de SEO e linha legal), conteúdo no global
+ * `footer`. Exemplo (faixa, "Boleto", CNPJ, SEO, links sem página) só em dev.
+ */
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+const named = (fields: Field[], name: string): Field => {
+  const found = fields.find((f) => 'name' in f && f.name === name)
+  if (!found) throw new Error(`campo "${name}" não existe`)
+  return found
+}
+const array = (fields: Field[], name: string) => {
+  const f = named(fields, name)
+  expect(f.type, name).toBe('array')
+  return f as ArrayField
+}
+const group = (fields: Field[], name: string) => {
+  const f = named(fields, name)
+  expect(f.type, name).toBe('group')
+  return f as GroupField
+}
+const expectExample = (fields: Field[]) =>
+  expect(named(fields, 'isExample')).toMatchObject(isExampleField())
+
+describe('global footer: campos do conteúdo', () => {
+  test('sem o navItems do exemplo do Payload', () => {
+    expect(FooterGlobal.fields.some((f) => 'name' in f && f.name === 'navItems')).toBe(false)
+  })
+
+  test('trust: ícone do catálogo, texto obrigatório e exemplo', () => {
+    const trust = array(FooterGlobal.fields, 'trust')
+    const icon = named(trust.fields, 'icon') as SelectField
+    expect(icon.type).toBe('select')
+    const values = icon.options.map((o) => (typeof o === 'string' ? o : o.value))
+    expect(values).toEqual(expect.arrayContaining(['truck', 'refresh', 'shieldCheck', 'message']))
+    for (const value of values) expect(ICON_NAMES).toContain(value)
+    expect(named(trust.fields, 'text')).toMatchObject({ type: 'text', required: true })
+    expectExample(trust.fields)
+  })
+
+  test('about (texto da marca) e paymentMethods (formas em texto, cada uma com exemplo)', () => {
+    expect(named(FooterGlobal.fields, 'about').type).toBe('textarea')
+    const payments = array(FooterGlobal.fields, 'paymentMethods')
+    expect(named(payments.fields, 'label')).toMatchObject({ type: 'text', required: true })
+    expectExample(payments.fields)
+  })
+
+  test('columns: até 2 colunas com título e links (cada link com exemplo)', () => {
+    const columns = array(FooterGlobal.fields, 'columns')
+    expect(columns.maxRows).toBe(2)
+    expect(named(columns.fields, 'title')).toMatchObject({ type: 'text', required: true })
+    const links = array(columns.fields, 'links')
+    expect(named(links.fields, 'link').type).toBe('group')
+    expectExample(links.fields)
+  })
+
+  test('seo: título, texto e exemplo', () => {
+    const seo = group(FooterGlobal.fields, 'seo')
+    expect(named(seo.fields, 'title').type).toBe('text')
+    expect(named(seo.fields, 'text').type).toBe('textarea')
+    expectExample(seo.fields)
+  })
+
+  test('legal: CNPJ (com exemplo) e "Feito com axé no Brasil" de padrão', () => {
+    const legal = group(FooterGlobal.fields, 'legal')
+    expect(named(legal.fields, 'cnpj').type).toBe('text')
+    expectExample(legal.fields)
+    expect(named(legal.fields, 'madeWith')).toMatchObject({
+      type: 'text',
+      defaultValue: 'Feito com axé no Brasil',
+    })
+  })
+
+  test('salvar limpa a tag global_footer (a de getCachedGlobal)', () => {
+    const hooks = FooterGlobal.hooks?.afterChange ?? []
+    expect(hooks).toHaveLength(1)
+    vi.mocked(revalidateTag).mockClear()
+    hooks[0]!({
+      doc: { id: 1 },
+      previousDoc: {},
+      req: { context: {} },
+    } as unknown as Parameters<GlobalAfterChangeHook>[0])
+    expect(revalidateTag).toHaveBeenCalledExactlyOnceWith('global_footer', 'max')
+  })
+})
+
+describe('global footer no banco de teste', () => {
+  let payload: Payload
+  beforeAll(async () => {
+    payload = await getPayload({ config: await config })
+  })
+
+  test('salva sem preencher nenhum campo (padrões do painel)', async () => {
+    const saved = await payload.updateGlobal({
+      slug: 'footer',
+      data: {},
+      context: { disableRevalidate: true },
+    })
+    expect(saved.legal?.madeWith).toBe('Feito com axé no Brasil')
+    expect(saved.trust ?? []).toEqual([])
+  })
+})
+
+const CATEGORIES: NavCategory[] = [
+  { id: 3, title: 'Firmas', slug: 'firmas', icon: 'goblet', href: '/shop?category=3' },
+  { id: 1, title: 'Guias', slug: 'guias', icon: 'beads', href: '/shop?category=1' },
+  { id: 2, title: 'Velas', slug: 'velas', icon: 'candle', href: '/shop?category=2' },
+]
+
+const custom = (label: string, url: string, newTab = false) => ({
+  type: 'custom' as const,
+  label,
+  url,
+  newTab,
+})
+
+/** Conteúdo do protótipo (CNPJ e WhatsApp trocados: o check:launch varre os testes). */
+const PROTOTYPE: Footer = {
+  id: 1,
+  trust: [
+    { icon: 'truck', text: 'Frete grátis acima de R$ 199', isExample: true },
+    { icon: 'refresh', text: 'Troca garantida em 30 dias', isExample: true },
+    { icon: 'shieldCheck', text: 'Pagamento 100% seguro', isExample: true },
+    { icon: 'message', text: 'Atendimento pelo WhatsApp', isExample: true },
+  ],
+  about:
+    'Artigos de Umbanda com o cuidado que o axé pede — para todas as linhas, dos 12 Tronos, enviados para todo o Brasil.',
+  paymentMethods: [
+    { label: 'Pix', isExample: false },
+    { label: 'Visa', isExample: false },
+    { label: 'Master', isExample: false },
+    { label: 'Elo', isExample: false },
+    { label: 'Boleto', isExample: true },
+  ],
+  columns: [
+    {
+      title: 'Institucional',
+      links: [
+        { link: custom('Sobre a 7 Toco', '/sobre'), isExample: true },
+        { link: custom('Termos de uso', '/termos'), isExample: true },
+      ],
+    },
+    {
+      title: 'Ajuda',
+      links: [
+        { link: custom('Dúvidas frequentes', '/duvidas'), isExample: true },
+        { link: custom('Acompanhar pedido', '/find-order'), isExample: false },
+        { link: custom('Fale no WhatsApp', 'https://wa.me/5511900000000', true), isExample: true },
+      ],
+    },
+  ],
+  seo: {
+    title: '7 Toco — artigos de Umbanda online',
+    text: 'Na 7 Toco você encontra firmas, guias, pingentes, velas, pedras, ervas e tudo para o seu congá.',
+    isExample: true,
+  },
+  legal: { cnpj: '12.345.678/0001-90', isExample: true, madeWith: 'Feito com axé no Brasil' },
+}
+
+function renderFooter(footer: Footer, isProduction: boolean, categories = CATEGORIES) {
+  return render(
+    <FooterContent footer={footer} categories={categories} isProduction={isProduction} />,
+  )
+}
+
+const TRUST = PROTOTYPE.trust!.map((t) => t.text)
+const footerEl = () => screen.getByRole('contentinfo', { name: 'Rodapé' })
+const linksOf = (title: string) => {
+  const heading = within(footerEl()).getByRole('heading', { name: title })
+  const list = heading.closest('[data-slot="footer-column"]')!.querySelector('ul')!
+  return within(list)
+    .getAllByRole('link')
+    .map((a) => [a.textContent, a.getAttribute('href')])
+}
+
+describe('FooterContent: rodapé do protótipo', () => {
+  test('em dev mostra tudo, exemplo com selo', () => {
+    renderFooter(PROTOTYPE, false)
+    for (const text of TRUST) expect(screen.getByText(text)).toBeTruthy()
+    expect(screen.getByText('Boleto')).toBeTruthy()
+    expect(screen.getByText(/12\.345\.678\/0001-90/)).toBeTruthy()
+    expect(screen.getByRole('heading', { name: PROTOTYPE.seo!.title! })).toBeTruthy()
+    expect(screen.getAllByText('EXEMPLO').length).toBeGreaterThan(0)
+    expect(linksOf('Institucional').map(([label]) => label)).toEqual([
+      'Sobre a 7 Toco',
+      'Termos de uso',
+    ])
+  })
+
+  test('em produção somem a faixa, "Boleto", o CNPJ, o SEO e os links de exemplo', () => {
+    renderFooter(PROTOTYPE, true)
+    for (const text of TRUST) expect(screen.queryByText(text)).toBeNull()
+    // sem item visível, a faixa inteira sai (nada de lista vazia)
+    expect(footerEl().querySelector('[data-slot="footer-trust"]')).toBeNull()
+    expect(screen.queryByText('Boleto')).toBeNull()
+    expect(screen.queryByText(/CNPJ/)).toBeNull()
+    expect(screen.queryByRole('heading', { name: PROTOTYPE.seo!.title! })).toBeNull()
+    expect(screen.queryByText(PROTOTYPE.seo!.text!)).toBeNull()
+    expect(screen.queryByText('EXEMPLO')).toBeNull()
+    // coluna só com exemplo some; título sem link nunca fica
+    expect(screen.queryByRole('heading', { name: 'Institucional' })).toBeNull()
+    // as formas reais ficam, em texto (o símbolo do Pix só no checkout)
+    const payments = screen.getByRole('list', { name: 'Formas de pagamento' })
+    expect(
+      within(payments)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['Pix', 'Visa', 'Master', 'Elo'])
+  })
+
+  test('"Acompanhar pedido" é real: fica em produção e leva à busca de pedido', () => {
+    renderFooter(PROTOTYPE, true)
+    expect(linksOf('Ajuda')).toEqual([['Acompanhar pedido', '/find-order']])
+  })
+
+  test('coluna Categorias real: as categorias na ordem do cadastro, com o link de cada uma', () => {
+    renderFooter(PROTOTYPE, true)
+    expect(linksOf('Categorias')).toEqual(CATEGORIES.map((c) => [c.title, c.href]))
+  })
+
+  test('sem categorias, a coluna Categorias não aparece', () => {
+    renderFooter(PROTOTYPE, true, [])
+    expect(screen.queryByRole('heading', { name: 'Categorias' })).toBeNull()
+  })
+
+  test('© com o ano de São Paulo e o nome da loja', () => {
+    // 02:30 UTC de 1º/jan/2027 ainda é 31/dez/2026 em São Paulo
+    vi.useFakeTimers({ now: new Date('2027-01-01T02:30:00Z'), toFake: ['Date'] })
+    renderFooter(PROTOTYPE, true)
+    expect(screen.getByText('© 2026 Loja 7 Toco')).toBeTruthy()
+    expect(screen.getByText('Feito com axé no Brasil')).toBeTruthy()
+  })
+
+  test('em dev o CNPJ vem na mesma linha do ©', () => {
+    vi.useFakeTimers({ now: new Date('2026-11-04T12:00:00Z'), toFake: ['Date'] })
+    renderFooter(PROTOTYPE, false)
+    expect(screen.getByText(/© 2026 Loja 7 Toco · CNPJ 12\.345\.678\/0001-90/)).toBeTruthy()
+  })
+
+  test('logo da marca leva à página inicial', () => {
+    renderFooter(PROTOTYPE, true)
+    const home = within(footerEl()).getByRole('link', { name: 'Loja 7 Toco' })
+    expect(home.getAttribute('href')).toBe('/')
+    expect(screen.getByText(PROTOTYPE.about!)).toBeTruthy()
+  })
+
+  test('link externo abre em nova aba com rel seguro', () => {
+    renderFooter(PROTOTYPE, false)
+    const whatsapp = screen.getByRole('link', { name: 'Fale no WhatsApp' })
+    expect(whatsapp.getAttribute('target')).toBe('_blank')
+    expect(whatsapp.getAttribute('rel')).toBe('noopener noreferrer')
+  })
+
+  test('títulos do rodapé são h2 (nenhum salto depois do h1 de qualquer página)', () => {
+    renderFooter(PROTOTYPE, false)
+    const levels = [...footerEl().querySelectorAll('h1, h2, h3, h4, h5, h6')].map((h) => h.tagName)
+    expect(levels.length).toBeGreaterThan(0)
+    expect(new Set(levels)).toEqual(new Set(['H2']))
+  })
+
+  test('global vazio: só logo, Categorias e a linha legal, sem erro', () => {
+    renderFooter({ id: 1 }, true)
+    expect(within(footerEl()).getByRole('link', { name: 'Loja 7 Toco' })).toBeTruthy()
+    expect(screen.queryByRole('list', { name: 'Formas de pagamento' })).toBeNull()
+    expect(
+      within(footerEl())
+        .getAllByRole('heading')
+        .map((h) => h.textContent),
+    ).toEqual(['Categorias'])
+    expect(screen.getByText(/^© \d{4} Loja 7 Toco$/)).toBeTruthy()
+  })
+
+  test('nenhuma sobra do exemplo do Payload no HTML (dev e produção)', () => {
+    for (const isProduction of [false, true]) {
+      const { container, unmount } = renderFooter(PROTOTYPE, isProduction)
+      expect(findLeftovers(container.innerHTML, 'footer')).toEqual([])
+      unmount()
+    }
+  })
+})

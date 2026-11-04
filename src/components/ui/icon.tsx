@@ -152,6 +152,45 @@ const Menu = createLucideIcon('menu', [['path', { d: 'M4 6h16M4 12h16M4 18h16', 
 /** Fechar (aviso, busca): x de 6 a 18. */
 const Close = createLucideIcon('close', [['path', { d: 'M18 6 6 18M6 6l12 12', key: 'x' }]])
 
+/*
+ * Faixa de confiança do rodapé, de docs/prototypes/home.html (~L2528-2531).
+ * O balão do WhatsApp é o `message` do cabeçalho.
+ */
+/** Caminhão (frete): baú x 2–14, cabine até x 22, rodas r 2 em y 18. */
+const Truck = createLucideIcon('truck', [
+  ['path', { d: 'M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2', key: 'box' }],
+  ['path', { d: 'M15 18h-5', key: 'chassis' }],
+  [
+    'path',
+    {
+      d: 'M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14',
+      key: 'cab',
+    },
+  ],
+  ['circle', { cx: '17', cy: '18', r: '2', key: 'wheel-back' }],
+  ['circle', { cx: '7', cy: '18', r: '2', key: 'wheel-front' }],
+])
+
+/** Setas em círculo (troca): dois arcos de raio 9 com as pontas em (3, 3) e (21, 21). */
+const Refresh = createLucideIcon('refresh', [
+  ['path', { d: 'M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8', key: 'arc-top' }],
+  ['path', { d: 'M3 3v5h5', key: 'head-top' }],
+  ['path', { d: 'M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16', key: 'arc-bottom' }],
+  ['path', { d: 'M16 16h5v5', key: 'head-bottom' }],
+])
+
+/** Escudo com visto (pagamento seguro): x 4–20, y 2,3–22. */
+const ShieldCheck = createLucideIcon('shield-check', [
+  [
+    'path',
+    {
+      d: 'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z',
+      key: 'shield',
+    },
+  ],
+  ['path', { d: 'm9 12 2 2 4-4', key: 'check' }],
+])
+
 const ICONS = {
   alert: CircleAlert,
   arrowRight: ArrowRight,
@@ -179,7 +218,10 @@ const ICONS = {
   pendant: Pendant,
   play: Play,
   plus: Plus,
+  refresh: Refresh,
   search: Search,
+  shieldCheck: ShieldCheck,
+  truck: Truck,
   user: User,
   warning: TriangleAlert,
 } as const

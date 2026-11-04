@@ -2027,6 +2027,81 @@ export interface Header {
  */
 export interface Footer {
   id: number;
+  trust?:
+    | {
+        icon: 'truck' | 'refresh' | 'shieldCheck' | 'message';
+        text: string;
+        /**
+         * Só aparece no ambiente de desenvolvimento, com o selo EXEMPLO.
+         */
+        isExample?: boolean | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * Aparece abaixo do logo.
+   */
+  about?: string | null;
+  /**
+   * Em texto (ex.: Pix, Visa). O símbolo do Pix só entra no checkout.
+   */
+  paymentMethods?:
+    | {
+        label: string;
+        /**
+         * Só aparece no ambiente de desenvolvimento, com o selo EXEMPLO.
+         */
+        isExample?: boolean | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * A coluna "Categorias" vem sozinha das categorias da loja.
+   */
+  columns?:
+    | {
+        title: string;
+        links?:
+          | {
+              link: {
+                type?: ('reference' | 'custom') | null;
+                newTab?: boolean | null;
+                reference?: {
+                  relationTo: 'pages';
+                  value: number | Page;
+                } | null;
+                url?: string | null;
+                label: string;
+              };
+              /**
+               * Só aparece no ambiente de desenvolvimento, com o selo EXEMPLO.
+               */
+              isExample?: boolean | null;
+              id?: string | null;
+            }[]
+          | null;
+        id?: string | null;
+      }[]
+    | null;
+  seo?: {
+    title?: string | null;
+    text?: string | null;
+    /**
+     * Só aparece no ambiente de desenvolvimento, com o selo EXEMPLO.
+     */
+    isExample?: boolean | null;
+  };
+  /**
+   * O ano e o nome da loja entram sozinhos.
+   */
+  legal?: {
+    cnpj?: string | null;
+    /**
+     * Só aparece no ambiente de desenvolvimento, com o selo EXEMPLO.
+     */
+    isExample?: boolean | null;
+    madeWith?: string | null;
+  };
   updatedAt?: string | null;
   createdAt?: string | null;
 }
@@ -2159,6 +2234,57 @@ export interface HeaderSelect<T extends boolean = true> {
  * via the `definition` "footer_select".
  */
 export interface FooterSelect<T extends boolean = true> {
+  trust?:
+    | T
+    | {
+        icon?: T;
+        text?: T;
+        isExample?: T;
+        id?: T;
+      };
+  about?: T;
+  paymentMethods?:
+    | T
+    | {
+        label?: T;
+        isExample?: T;
+        id?: T;
+      };
+  columns?:
+    | T
+    | {
+        title?: T;
+        links?:
+          | T
+          | {
+              link?:
+                | T
+                | {
+                    type?: T;
+                    newTab?: T;
+                    reference?: T;
+                    url?: T;
+                    label?: T;
+                  };
+              isExample?: T;
+              id?: T;
+            };
+        id?: T;
+      };
+  seo?:
+    | T
+    | {
+        title?: T;
+        text?: T;
+        isExample?: T;
+      };
+  legal?:
+    | T
+    | {
+        cnpj?: T;
+        isExample?: T;
+        madeWith?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;
