@@ -138,6 +138,8 @@ export async function cartCharge(
   }
 }
 
+export const INSTALLMENTS_UNAVAILABLE = 'Número de parcelas indisponível para este valor.'
+
 /**
  * Quanto cobrar e em quantas parcelas, só pelas regras de src/lib/payment.ts:
  * Pix com desconto à vista; cartão pelo total, sem juros, até o plano permitido.
@@ -150,7 +152,7 @@ export function chargeFor(
   if (method === 'pix') return { amountCents: pixPrice(totalCents), installments: 1 }
   const max = installmentPlan(totalCents)?.count ?? 1
   if (!Number.isInteger(installments) || installments < 1 || installments > max) {
-    throw new PaymentError('Número de parcelas indisponível para este valor.')
+    throw new PaymentError(INSTALLMENTS_UNAVAILABLE)
   }
   return { amountCents: totalCents, installments }
 }

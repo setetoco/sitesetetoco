@@ -239,6 +239,55 @@ describe('iniciar pagamento no Mercado Pago', () => {
     expect(calls).toHaveLength(0)
   })
 
+  const card = { method: 'card', token: 't', paymentMethodID: 'visa', installments: 1 }
+  const CARD_DATA = 'Não foi possível ler os dados do cartão. Confira e tente de novo.'
+  const INSTALLMENTS = 'Número de parcelas indisponível para este valor.'
+  const METHOD = 'Forma de pagamento indisponível. Escolha Pix ou cartão.'
+  const INVALID = 'Dados de pagamento inválidos.'
+  test.each([
+    ['sem payment', { payer: { cpf: CPF } }, METHOD],
+    ['payment vazio', { payment: {}, payer: { cpf: CPF } }, METHOD],
+    ['cartão sem token', { payment: { ...card, token: '' }, payer: { cpf: CPF } }, CARD_DATA],
+    [
+      'cartão sem bandeira',
+      { payment: { ...card, paymentMethodID: '' }, payer: { cpf: CPF } },
+      CARD_DATA,
+    ],
+    [
+      'emissor não numérico',
+      { payment: { ...card, issuerID: 'abc' }, payer: { cpf: CPF } },
+      CARD_DATA,
+    ],
+    [
+      'parcelas em texto',
+      { payment: { ...card, installments: '3' }, payer: { cpf: CPF } },
+      INSTALLMENTS,
+    ],
+    [
+      'parcelas fracionadas',
+      { payment: { ...card, installments: 1.5 }, payer: { cpf: CPF } },
+      INSTALLMENTS,
+    ],
+    ['sem payer', { payment: { method: 'pix' } }, 'Informe o CPF.'],
+    ['payer sem CPF', { payment: { method: 'pix' }, payer: {} }, 'Informe o CPF.'],
+    [
+      'CPF inválido',
+      { payment: { method: 'pix' }, payer: { cpf: '123' } },
+      'Informe um CPF válido (11 números).',
+    ],
+    ['CPF em número', { payment: { method: 'pix' }, payer: { cpf: 12345678909 } }, INVALID],
+    ['payer em texto', { payment: { method: 'pix' }, payer: 'x' }, INVALID],
+    ['corpo vazio', null, INVALID],
+  ])('%s: 400 com mensagem em PT-BR (nada do zod em inglês)', async (_, data, message) => {
+    const { result, txs } = await initiate(data)
+    expect(result).toMatchObject({ error: true, status: 400, message })
+    expect(String(result.message)).not.toMatch(
+      /\b(expected|received|invalid|too small|too big|required|input)\b/i,
+    )
+    expect(txs).toHaveLength(0)
+    expect(calls).toHaveLength(0)
+  })
+
   test.each([['joao'], ['joao@'], ['']])(
     'e-mail do comprador inválido (%s): erro em PT-BR apontando o e-mail, nada criado, MP não chamado',
     async (email) => {

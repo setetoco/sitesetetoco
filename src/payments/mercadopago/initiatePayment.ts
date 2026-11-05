@@ -8,12 +8,19 @@ import { TIME_ZONE } from '@/lib/locale'
 import { PAYMENT } from '@/lib/payment'
 import type { Transaction } from '@/payload-types'
 
-import { cartCharge, chargeFor, PaymentError } from './amount'
+import { cartCharge, chargeFor, INSTALLMENTS_UNAVAILABLE, PaymentError } from './amount'
 import type { MercadoPagoGateway, PaymentCreateRequest, PaymentSearchResult } from './client'
 
 const emailSchema = z.email()
 
-/** O que o navegador manda (etapa 11: Payment Brick) além do carrinho. */
+const INVALID_INPUT = 'Dados de pagamento inválidos.'
+const CARD_DATA = 'Não foi possível ler os dados do cartão. Confira e tente de novo.'
+const cardField = z.string({ error: CARD_DATA }).min(1, { error: CARD_DATA })
+
+/**
+ * O que o navegador manda (etapa 11: Payment Brick) além do carrinho. Todo erro
+ * tem mensagem em PT-BR: as do campo aqui, o resto cai em INVALID_INPUT no safeParse.
+ */
 const inputSchema = z.object({
   payment: z.discriminatedUnion(
     'method',
@@ -21,15 +28,16 @@ const inputSchema = z.object({
       z.object({ method: z.literal('pix') }),
       z.object({
         method: z.literal('card'),
-        token: z.string().min(1),
-        paymentMethodID: z.string().min(1),
-        issuerID: z.string().regex(/^\d+$/).optional(),
-        installments: z.number(),
+        token: cardField,
+        paymentMethodID: cardField,
+        issuerID: z.string({ error: CARD_DATA }).regex(/^\d+$/, { error: CARD_DATA }).optional(),
+        installments: z.number({ error: INSTALLMENTS_UNAVAILABLE }),
       }),
     ],
     { error: 'Forma de pagamento indisponível. Escolha Pix ou cartão.' },
   ),
-  payer: z.object({ cpf: cpfSchema }),
+  // Sem pagador ou sem CPF vira '' (prefault passa pela validação): mensagem do cpfSchema.
+  payer: z.object({ cpf: cpfSchema.prefault('') }).prefault({}),
 })
 
 /** Data no formato do Mercado Pago, no fuso da loja: 2026-11-03T15:00:00.000-03:00. */
@@ -161,9 +169,9 @@ export const initiatePayment =
     let paymentCreated = false
     let method: 'pix' | 'card' | undefined
     try {
-      const parsed = inputSchema.safeParse(req.data)
-      if (!parsed.success)
-        throw new PaymentError(parsed.error.issues[0]?.message ?? 'Dados de pagamento inválidos.')
+      // Mensagem padrão só desta validação (o locale global do zod fica como está).
+      const parsed = inputSchema.safeParse(req.data, { error: () => INVALID_INPUT })
+      if (!parsed.success) throw new PaymentError(parsed.error.issues[0]?.message ?? INVALID_INPUT)
       const { payment, payer } = parsed.data
       method = payment.method
       // E-mail do comprador (convidado): vai ao MP como `payer.email`; inválido lá vira 400 sem campo.
