@@ -1,21 +1,21 @@
 import type { Metadata } from 'next'
 
+import { brand } from '@/lib/brand'
+
+/** Compartilhamento com a marca da loja. Sem imagem até a da loja existir (etapa 18). */
 const defaultOpenGraph: Metadata['openGraph'] = {
   type: 'website',
-  description: 'An open-source website built with Payload and Next.js.',
-  images: [
-    {
-      url: 'https://payloadcms.com/images/og-image.jpg',
-    },
-  ],
-  siteName: 'Payload Website Template',
-  title: 'Payload Website Template',
+  locale: 'pt_BR',
+  siteName: brand.name,
+  title: brand.name,
+  description: brand.positioning,
 }
 
 export const mergeOpenGraph = (og?: Partial<Metadata['openGraph']>): Metadata['openGraph'] => {
+  const { images, ...rest } = og ?? {}
   return {
     ...defaultOpenGraph,
-    ...og,
-    images: og?.images ? og.images : defaultOpenGraph.images,
+    ...rest,
+    ...(images ? { images } : {}),
   }
 }

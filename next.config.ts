@@ -49,6 +49,11 @@ const nextConfig: NextConfig = {
       }),
     ],
   },
+  experimental: {
+    // 404 de endereço que não casa com rota nenhuma: com duas root layouts ((app) e
+    // (payload)), o caminho do Next 16 é o `app/global-not-found.tsx` (docs: not-found.md)
+    globalNotFound: true,
+  },
   reactStrictMode: true,
   redirects,
   webpack: (webpackConfig) => {

@@ -22,7 +22,8 @@
     "test": "pnpm run test:int && pnpm run test:e2e",
     "test:e2e": "cross-env NODE_OPTIONS=\"--no-deprecation --import=tsx/esm\" playwright test --config=playwright.config.ts",
     "test:int": "cross-env NODE_OPTIONS=--no-deprecation vitest run --config ./vitest.config.mts",
-    "test:net": "cross-env NODE_OPTIONS=--no-deprecation vitest run --config ./vitest.net.config.mts"
+    "test:net": "cross-env NODE_OPTIONS=--no-deprecation vitest run --config ./vitest.net.config.mts",
+    "test:perf": "cross-env NODE_OPTIONS=--no-deprecation playwright test --config=playwright.perf.config.ts"
   },
   "dependencies": {
     "@brazilian-utils/brazilian-utils": "2.5.0",

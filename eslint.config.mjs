@@ -29,6 +29,8 @@ const BASE_FILES = [
   'src/app/(app)/layout.tsx',
   'src/app/(app)/error.tsx',
   'src/app/(app)/not-found.tsx',
+  'src/app/global-not-found.tsx',
+  'src/app/not-found.tsx',
   'src/app/(app)/design-system/**',
   'src/components/Cart/MiniCart.tsx',
   'src/components/Footer/**',

@@ -91,6 +91,8 @@ describe('textos sem inglês (check:launch)', () => {
   test.each([
     'src/app/(app)/error.tsx',
     'src/app/(app)/not-found.tsx',
+    'src/app/global-not-found.tsx',
+    'src/app/not-found.tsx',
     'src/blocks/Banner/Component.tsx',
   ])('%s', (file) => {
     expect(findEnglishUiText(readFileSync(file, 'utf8'), file)).toEqual([])
