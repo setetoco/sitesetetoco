@@ -36,6 +36,8 @@ for (const { width, height } of [
     test.setTimeout(90_000)
     await page.setViewportSize({ width, height })
     await ready(page)
+    // A foto é tirada com `reducedMotion: 'reduce'` (ver `ready`): as variantes
+    // `motion-safe:` (ex.: `animate-spin` do botão carregando) não entram na referência.
     await expect(page).toHaveScreenshot(`design-system-${width}.png`, {
       fullPage: true,
       animations: 'disabled',

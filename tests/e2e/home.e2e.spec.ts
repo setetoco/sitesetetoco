@@ -91,6 +91,9 @@ test.describe('home em 320 px', () => {
   test('toque mínimo de 44 px em todo elemento clicável, cabeçalho e rodapé inclusos', async ({
     page,
   }) => {
+    // Movimento reduzido: carrossel (6 s) e barra de avisos (5 s) nascem parados, então
+    // nenhum controle é medido no meio de uma transição. Os elementos são os mesmos.
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     await open(page, MOBILE)
     expect(await smallTouchTargets(page, 'body')).toEqual([])
   })
@@ -133,6 +136,8 @@ test.describe('home em 320 px com textos de 120 caracteres', () => {
   const context = { disableRevalidate: true }
 
   test('sem rolagem lateral e nenhum dos textos sai da caixa', async ({ page, request }) => {
+    // A 1ª chamada ao Payload neste processo sobe o schema no Neon: pode passar de 30 s.
+    test.setTimeout(90_000)
     for (const text of [LONG_ANNOUNCEMENT, LONG_ORIXA, LONG_PRODUCT]) expect(text).toHaveLength(120)
 
     const payload = await getPayload({ config })
