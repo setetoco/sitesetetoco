@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import config from '@/payload.config'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
+import type { Cart, Transaction } from '@/payload-types'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
@@ -30,6 +31,9 @@ const gateway = (): MercadoPagoGateway => ({
     if (!p) throw Object.assign(new Error('not found'), { status: 404 })
     if (p instanceof Error) throw p // falha simulada do MP (rede, 5xx)
     return p as PaymentResponse
+  },
+  async searchPayments() {
+    throw new Error('não usado aqui')
   },
 })
 const handler = mercadoPagoAdapter({ gateway }).endpoints!.find(
@@ -63,13 +67,21 @@ async function product(inventory: number) {
 /** Transação pendente como o initiatePayment deixa, e o pagamento correspondente no MP. */
 async function pending(
   paymentId: string,
-  opts: { quantity?: number; product?: number; mp?: Partial<PaymentResponse> } = {},
+  opts: {
+    quantity?: number
+    product?: number
+    mp?: Partial<PaymentResponse>
+    cart?: Cart
+    status?: Transaction['status']
+  } = {},
 ) {
   const quantity = opts.quantity ?? 1
-  const cart = await payload.create({
-    collection: 'carts',
-    data: { items: [{ product: opts.product ?? productID, quantity }], currency: 'BRL' },
-  })
+  const cart =
+    opts.cart ??
+    (await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: opts.product ?? productID, quantity }], currency: 'BRL' },
+    }))
   const tx = await payload.create({
     collection: 'transactions',
     data: {
@@ -79,7 +91,7 @@ async function pending(
       cart: cart.id,
       items: [{ product: opts.product ?? productID, quantity }],
       paymentMethod: 'mercadopago',
-      status: 'pending',
+      status: opts.status ?? 'pending',
       mercadopago: { paymentId, reference: crypto.randomUUID() },
     },
   })
@@ -509,5 +521,59 @@ describe('webhook do Mercado Pago: último item no estoque', () => {
     expect((await ordersFor(tx.id)).docs[0]?.stockIssue).toBe('sem estoque — reembolsar')
     expect(await stock(plenty)).toBe(5)
     expect(await stock(lone)).toBe(0)
+  })
+})
+
+describe('webhook do Mercado Pago: pagamento em dobro do mesmo carrinho', () => {
+  test('(e) 2 webhooks aprovados de transações diferentes do mesmo carrinho → 2 pedidos, o 2º "pagamento em dobro — reembolsar", estoque baixado uma vez', async () => {
+    const before = await stock(productID)
+    const [p1, p2] = [nextId(), nextId()]
+    const a = await pending(p1)
+    const b = await pending(p2, { cart: a.cart })
+    await notify(p1)
+    await notify(p2)
+    const first = (await ordersFor(a.tx.id)).docs
+    const second = (await ordersFor(b.tx.id)).docs
+    expect(first).toHaveLength(1)
+    expect(second).toHaveLength(1)
+    expect(first[0]!.stockIssue ?? null).toBeNull()
+    expect(second[0]!.stockIssue).toBe('pagamento em dobro — reembolsar')
+    expect(await stock(productID)).toBe(before! - 1)
+    expect((await reload(b.tx.id)).status).toBe('succeeded')
+  })
+
+  test('2 webhooks aprovados do mesmo carrinho ao mesmo tempo → só 1 baixa, um dos pedidos "pagamento em dobro"', async () => {
+    const before = await stock(productID)
+    const [p1, p2] = [nextId(), nextId()]
+    const a = await pending(p1)
+    const b = await pending(p2, { cart: a.cart })
+    await Promise.all([notify(p1), notify(p2)])
+    const issues = [
+      (await ordersFor(a.tx.id)).docs[0]?.stockIssue ?? null,
+      (await ordersFor(b.tx.id)).docs[0]?.stockIssue ?? null,
+    ]
+    expect(issues.sort()).toEqual([null, 'pagamento em dobro — reembolsar'].sort())
+    expect(await stock(productID)).toBe(before! - 1)
+  })
+
+  test('(f) transação failed (tentativa fechada pela reconciliação) + webhook aprovado → pedido criado', async () => {
+    const id = nextId()
+    const before = await stock(productID)
+    const { tx } = await pending(id, { status: 'failed' })
+    // Como a reconciliação deixa: MP não respondeu, sem paymentId; o webhook acha pela referência.
+    await payload.update({
+      collection: 'transactions',
+      id: tx.id,
+      data: { mercadopago: { ...tx.mercadopago, paymentId: null } },
+    })
+    const res = await notify(id)
+    expect(await res.json()).toMatchObject({ result: 'order-created' })
+    const orders = (await ordersFor(tx.id)).docs
+    expect(orders).toHaveLength(1)
+    expect(orders[0]!.stockIssue ?? null).toBeNull()
+    const after = await reload(tx.id)
+    expect(after.status).toBe('succeeded')
+    expect(after.mercadopago?.paymentId).toBe(id)
+    expect(await stock(productID)).toBe(before! - 1)
   })
 })

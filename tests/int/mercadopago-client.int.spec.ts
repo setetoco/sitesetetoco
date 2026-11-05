@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from 'vitest'
+import { Payment } from 'mercadopago'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { PaymentError } from '@/payments/mercadopago/amount'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
@@ -7,6 +8,7 @@ import { mercadoPagoGateway } from '@/payments/mercadopago/client'
 const saved = process.env.MERCADOPAGO_ACCESS_TOKEN
 afterEach(() => {
   process.env.MERCADOPAGO_ACCESS_TOKEN = saved
+  vi.restoreAllMocks()
 })
 
 describe('cliente do Mercado Pago', () => {
@@ -29,5 +31,18 @@ describe('cliente do Mercado Pago', () => {
     expect(typeof gateway.createPayment).toBe('function')
     expect(typeof gateway.getPayment).toBe('function')
     expect(JSON.stringify(gateway)).not.toContain('sentinela')
+  })
+
+  test('busca por referência: pede ao MP só os pagamentos daquela external_reference e devolve a lista', async () => {
+    process.env.MERCADOPAGO_ACCESS_TOKEN = 'TEST-sentinela-nao-real'
+    const search = vi
+      .spyOn(Payment.prototype, 'search')
+      .mockResolvedValueOnce({ results: [{ id: '1', status: 'approved' }] })
+      .mockResolvedValueOnce({})
+    const gateway = mercadoPagoGateway()
+    expect(await gateway.searchPayments('ref-1')).toEqual([{ id: '1', status: 'approved' }])
+    expect(search).toHaveBeenCalledWith({ options: { external_reference: 'ref-1' } })
+    // MP sem `results`: lista vazia, nunca undefined
+    expect(await gateway.searchPayments('ref-2')).toEqual([])
   })
 })

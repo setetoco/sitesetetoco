@@ -1,6 +1,7 @@
 import { MercadoPagoConfig, Payment } from 'mercadopago'
 import type { PaymentResponse } from 'mercadopago/dist/clients/payment/commonTypes'
 import type { PaymentCreateRequest } from 'mercadopago/dist/clients/payment/create/types'
+import type { PaymentSearchResult } from 'mercadopago/dist/clients/payment/search/types'
 
 import { PaymentError } from './amount'
 
@@ -10,6 +11,8 @@ export type { PaymentCreateRequest, PaymentResponse }
 export type MercadoPagoGateway = {
   createPayment(body: PaymentCreateRequest, idempotencyKey: string): Promise<PaymentResponse>
   getPayment(id: string): Promise<PaymentResponse>
+  /** Pagamentos da tentativa (`external_reference`), mesmo os que nunca responderam. */
+  searchPayments(externalReference: string): Promise<PaymentSearchResult[]>
 }
 
 /**
@@ -25,5 +28,7 @@ export function mercadoPagoGateway(): MercadoPagoGateway {
     createPayment: (body, idempotencyKey) =>
       payments.create({ body, requestOptions: { idempotencyKey } }),
     getPayment: (id) => payments.get({ id }),
+    searchPayments: async (external_reference) =>
+      (await payments.search({ options: { external_reference } })).results ?? [],
   }
 }

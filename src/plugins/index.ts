@@ -124,12 +124,12 @@ export const plugins: Plugin[] = [
           defaultColumns: ['createdAt', 'customerEmail', 'amount', 'status', 'stockIssue'],
         },
         fields: [
-          // Marcado pelo webhook quando o pagamento foi aprovado sem estoque
+          // Marcado pelo webhook quando o pagamento foi aprovado sem estoque ou em dobro
           // (src/payments/mercadopago/settle.ts); o alerta aparece no topo do pedido.
           {
             name: 'stockIssue',
             type: 'text',
-            label: 'Problema de estoque',
+            label: 'Problema no pedido',
             admin: {
               readOnly: true,
               components: { Field: '@/components/admin/StockIssueAlert#StockIssueAlert' },

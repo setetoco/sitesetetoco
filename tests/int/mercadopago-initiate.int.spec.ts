@@ -5,6 +5,7 @@ import config from '@/payload.config'
 import { PaymentError } from '@/payments/mercadopago/amount'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import type { MercadoPagoGateway, PaymentCreateRequest } from '@/payments/mercadopago/client'
+import type { Cart } from '@/payload-types'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
@@ -21,6 +22,9 @@ const CPF = '12345678909'
 type Call = { body: PaymentCreateRequest; key: string; txStatusAtCall?: string }
 let calls: Call[]
 let fail: Error | null
+/** Busca por `external_reference` no MP (reconciliação da tentativa anterior do carrinho). */
+let searched: string[]
+let search: (reference: string) => Promise<{ status?: string }[]>
 
 const fakeGateway = (): MercadoPagoGateway => ({
   async createPayment(body, key) {
@@ -52,6 +56,10 @@ const fakeGateway = (): MercadoPagoGateway => ({
   async getPayment() {
     throw new Error('não usado aqui')
   },
+  async searchPayments(reference) {
+    searched.push(reference)
+    return search(reference) as never
+  },
 })
 
 const adapter = mercadoPagoAdapter({ gateway: fakeGateway })
@@ -61,9 +69,18 @@ async function initiate(
   items = [{ product: productID, quantity: 2 }],
   customerEmail = 'cliente@exemplo.com.br',
 ) {
+  const cart = await payload.create({ collection: 'carts', data: { items, currency: 'BRL' } })
+  return initiateOn(cart, paymentData, customerEmail)
+}
+
+/** Nova tentativa de pagamento no mesmo carrinho (cliente apertou "pagar" de novo). */
+async function initiateOn(
+  cart: Cart,
+  paymentData: unknown,
+  customerEmail = 'cliente@exemplo.com.br',
+) {
   const req = await createLocalReq({}, payload)
   req.data = paymentData as Record<string, unknown>
-  const cart = await payload.create({ collection: 'carts', data: { items, currency: 'BRL' } })
   const result = await adapter.initiatePayment({
     data: {
       cart: cart as never,
@@ -105,6 +122,8 @@ beforeAll(async () => {
 beforeEach(() => {
   calls = []
   fail = null
+  searched = []
+  search = async () => []
 })
 afterEach(() => vi.restoreAllMocks())
 
@@ -304,9 +323,10 @@ describe('iniciar pagamento no Mercado Pago', () => {
     const { result, txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
     expect(txs[0]?.status).toBe('pending')
     expect(txs[0]?.mercadopago?.paymentId ?? null).toBeNull()
+    // Repetir é seguro: a próxima tentativa reconcilia esta antes de cobrar de novo.
     expect(result).toMatchObject({
       error: true,
-      message: 'Não foi possível iniciar o pagamento. Tente de novo.',
+      message: 'Não foi possível confirmar o pagamento. Aguarde um instante e tente de novo.',
     })
   })
 
@@ -320,5 +340,124 @@ describe('iniciar pagamento no Mercado Pago', () => {
         transactionsSlug: 'transactions',
       } as never),
     ).rejects.toThrow(PaymentError)
+  })
+})
+
+const PIX = { payment: { method: 'pix' }, payer: { cpf: CPF } }
+const CARD = {
+  payment: { method: 'card', token: 'tok_1', paymentMethodID: 'master', installments: 1 },
+  payer: { cpf: CPF },
+}
+const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo: avisaremos por e-mail.'
+const IN_PROGRESS =
+  'Seu pagamento anterior ainda está em andamento. Aguarde um instante antes de tentar de novo.'
+
+/** Envelhece a transação pela Local API (sem relógio falso): "criada há `minutes` min". */
+async function age(id: number, minutes: number) {
+  await payload.update({
+    collection: 'transactions',
+    id,
+    data: { createdAt: new Date(Date.now() - minutes * 60_000).toISOString() },
+  })
+}
+
+/** 1ª tentativa em que o MP não respondeu: transação `pending` sem `paymentId`. */
+async function unansweredAttempt(minutesAgo: number) {
+  fail = new Error('fetch failed')
+  const first = await initiate(PIX)
+  fail = null
+  const old = first.txs[0]!
+  expect(old.status).toBe('pending')
+  expect(old.mercadopago?.paymentId ?? null).toBeNull()
+  await age(old.id, minutesAgo)
+  return { cart: first.cart, old }
+}
+
+describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
+  test('(a) MP não respondeu à 1ª tentativa e, 2 min depois, a busca mostra o pagamento aprovado → 409 e o MP cobrado uma vez só', async () => {
+    const { cart, old } = await unansweredAttempt(3)
+    search = async () => [{ status: 'approved' }]
+    const { result, txs } = await initiateOn(cart, PIX)
+    expect(result).toMatchObject({ error: true, status: 409, message: CONFIRMING })
+    expect(calls).toHaveLength(1) // só a 1ª tentativa chegou ao MP
+    expect(searched).toEqual([old.mercadopago!.reference])
+    expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+  })
+
+  test.each([
+    ['busca vazia', []],
+    ['só pagamentos recusados ou cancelados', [{ status: 'rejected' }, { status: 'cancelled' }]],
+  ])(
+    '(b) tentativa antiga sem resposta e %s → a antiga fecha como failed e a nova é criada',
+    async (_, found) => {
+      const { cart, old } = await unansweredAttempt(3)
+      search = async () => found
+      const { result, txs } = await initiateOn(cart, PIX)
+      expect(result).toMatchObject({ status: 'pending' })
+      expect(result).not.toHaveProperty('error')
+      expect(calls).toHaveLength(2)
+      const fresh = txs.find((t) => t.id !== old.id)!
+      expect(fresh.status).toBe('pending')
+      expect(txs.find((t) => t.id === old.id)!.status).toBe('failed')
+    },
+  )
+
+  test('(c) busca no MP falhou → 503, nenhuma transação nova, a antiga continua pending', async () => {
+    const { cart, old } = await unansweredAttempt(3)
+    search = async () => {
+      throw new Error('fetch failed')
+    }
+    const { result, txs } = await initiateOn(cart, PIX)
+    expect(result).toMatchObject({
+      error: true,
+      status: 503,
+      message: 'Não conseguimos confirmar seu pagamento anterior. Tente de novo em instantes.',
+    })
+    expect(calls).toHaveLength(1)
+    expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+  })
+
+  test('(d) tentativa anterior sem resposta há menos de 2 min → 409, sem buscar nem cobrar', async () => {
+    const { cart, old } = await unansweredAttempt(1)
+    const { result, txs } = await initiateOn(cart, PIX)
+    expect(result).toMatchObject({ error: true, status: 409, message: IN_PROGRESS })
+    expect(searched).toEqual([])
+    expect(calls).toHaveLength(1)
+    expect(txs.map((t) => t.id)).toEqual([old.id])
+  })
+
+  test('transação anterior em processing (webhook liquidando) → 409 "sendo confirmado", nada criado', async () => {
+    const first = await initiate(PIX)
+    await payload.update({
+      collection: 'transactions',
+      id: first.txs[0]!.id,
+      data: { status: 'processing' },
+    })
+    const { result, txs } = await initiateOn(first.cart, PIX)
+    expect(result).toMatchObject({ error: true, status: 409, message: CONFIRMING })
+    expect(calls).toHaveLength(1)
+    expect(txs).toHaveLength(1)
+  })
+
+  test('cartão anterior pending com paymentId (em análise no MP) → 409 "sendo confirmado", nada criado', async () => {
+    const first = await initiate(CARD)
+    expect(first.txs[0]).toMatchObject({
+      status: 'pending',
+      mercadopago: { paymentMethodId: 'master' },
+    })
+    const { result, txs } = await initiateOn(first.cart, PIX)
+    expect(result).toMatchObject({ error: true, status: 409, message: CONFIRMING })
+    expect(calls).toHaveLength(1)
+    expect(txs).toHaveLength(1)
+  })
+
+  test('Pix anterior pending com paymentId (QR já mostrado) → segue: novo QR, sem buscar no MP', async () => {
+    const first = await initiate(PIX)
+    expect(first.txs[0]?.mercadopago?.paymentMethodId).toBe('pix')
+    const { result, txs } = await initiateOn(first.cart, PIX)
+    expect(result).toMatchObject({ status: 'pending', pix: { qrCode: 'copia-e-cola' } })
+    expect(calls).toHaveLength(2)
+    expect(searched).toEqual([])
+    expect(txs.map((t) => t.status)).toEqual(['pending', 'pending'])
   })
 })

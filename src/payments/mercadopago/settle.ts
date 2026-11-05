@@ -7,6 +7,8 @@ import type { PaymentResponse } from './client'
 
 /** Marca do pedido pago sem estoque: o admin mostra o alerta; estorno é a etapa 15. */
 const STOCK_ISSUE = 'sem estoque — reembolsar'
+/** Carrinho já comprado por outra tentativa: o cliente pagou 2×, o pedido nasce sem baixar estoque. */
+const DOUBLE_PAYMENT = 'pagamento em dobro — reembolsar'
 
 export type SettleResult =
   'order-created' | 'already-settled' | 'failed' | 'expired' | 'cancelled' | 'ignored'
@@ -142,10 +144,13 @@ async function close(
 
 /**
  * Liquida um pagamento aprovado numa transação do banco: trava a transação
- * (`pending` → `processing`, atômico: o 2º webhook não passa), baixa o estoque
- * item a item sem nunca ficar negativo, cria o pedido, marca o carrinho e fecha a
- * transação. Faltou estoque: desfaz as baixas daquele pedido e ele nasce com
- * `STOCK_ISSUE` (o cliente pagou; o reembolso é manual até a etapa 15).
+ * (`pending` ou `failed` sem pedido → `processing`, atômico: o 2º webhook não
+ * passa; `failed` é a tentativa fechada pela reconciliação que o MP aprovou
+ * depois), marca o carrinho como comprado, baixa o estoque item a item sem nunca
+ * ficar negativo, cria o pedido e fecha a transação. Faltou estoque: desfaz as
+ * baixas daquele pedido e ele nasce com `STOCK_ISSUE`. Carrinho já comprado por
+ * outra tentativa: não baixa estoque e o pedido nasce com `DOUBLE_PAYMENT` (o
+ * cliente pagou; o reembolso é manual até a etapa 15).
  */
 async function approve(
   req: PayloadRequest,
@@ -169,7 +174,7 @@ async function approve(
       where: {
         and: [
           { id: { equals: transaction.id } },
-          { status: { equals: 'pending' } },
+          { status: { in: ['pending', 'failed'] } },
           { order: { exists: false } },
         ],
       },
@@ -187,7 +192,20 @@ async function approve(
       variant: idOf(i.variant),
       quantity: i.quantity,
     }))
-    const outOfStock = !(await takeStock(req, items))
+    // Troca atômica no carrinho: dois webhooks do mesmo carrinho ao mesmo tempo
+    // esperam um pelo outro aqui e só o 1º o marca como comprado.
+    const cartID = idOf(transaction.cart)
+    const doublePayment =
+      cartID !== undefined &&
+      !(await payload.db.updateOne({
+        collection: 'carts',
+        where: { and: [{ id: { equals: cartID } }, { purchasedAt: { exists: false } }] },
+        data: { purchasedAt: new Date().toISOString() },
+        options: { atomic: true },
+        req,
+      }))
+    const outOfStock = !doublePayment && !(await takeStock(req, items))
+    const issue = doublePayment ? DOUBLE_PAYMENT : outOfStock ? STOCK_ISSUE : undefined
 
     const order = await payload.create({
       collection: 'orders',
@@ -200,19 +218,10 @@ async function approve(
         items: items.map(({ product, variant, quantity }) => ({ product, variant, quantity })),
         status: 'processing',
         transactions: [transaction.id],
-        ...(outOfStock ? { stockIssue: STOCK_ISSUE } : {}),
+        ...(issue ? { stockIssue: issue } : {}),
       },
       req,
     })
-    const cartID = idOf(transaction.cart)
-    if (cartID) {
-      await payload.update({
-        collection: 'carts',
-        id: cartID,
-        data: { purchasedAt: new Date().toISOString() },
-        req,
-      })
-    }
     await payload.update({
       collection: 'transactions',
       id: transaction.id,
@@ -223,9 +232,11 @@ async function approve(
       },
       req,
     })
-    if (outOfStock) {
+    if (issue) {
       payload.logger.warn({
-        msg: 'Pedido pago sem estoque: reembolsar',
+        msg: doublePayment
+          ? 'Pagamento em dobro do carrinho: reembolsar'
+          : 'Pedido pago sem estoque: reembolsar',
         orderID: order.id,
         transactionID: transaction.id,
       })
