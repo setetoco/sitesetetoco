@@ -23,7 +23,9 @@ O que ajuda o Claude a construir a loja: plugins, skills e MCPs. Nada daqui faz 
 |---|---|---|---|
 | superpowers 7.0.0 (`superpowers@claude-plugins-official`) | plugin, usuário | Método de trabalho: 15 skills e o hook `session-start` (ver "Skills do superpowers") | ligado |
 | context7 (`context7@claude-plugins-official`) | plugin com MCP, usuário | Documentação atual das bibliotecas (Next.js, Payload e outras) | ligado |
-| typescript-lsp (oficial) | plugin, projeto | Erros de tipo após cada edição | ligado |
+| typescript-lsp (`typescript-lsp@claude-plugins-official` 1.0.0) | plugin, projeto e usuário (ligado nos dois) | Erros de tipo após cada edição | ligado |
+| pyright-lsp (`pyright-lsp@claude-plugins-official` 1.0.0) | plugin, usuário | Erros de tipo em Python (o projeto não tem Python) | instalado e desligado (`false` em `~/.claude/settings.json`) |
+| cc-plugin-you-should-know (`cc-plugin-you-should-know@builtin`) | plugin embutido do Claude Code, usuário | Vem com o próprio Claude Code; não aparece no `claude plugin list` | ligado (`true` em `~/.claude/settings.json`) |
 | Skill do Payload (oficial) | skill, projeto (`.claude/skills/payload/`) | Boas práticas do Payload | ligado |
 | frontend-design (oficial Anthropic) | plugin, projeto | Visual coerente, sem "cara de IA" | ligado |
 | Mercado Pago (`mercadopago@claude-plugins-official` 4.3.2) | plugin, projeto | `/mp-integrate`, `/mp-test-cards`, `/mp-test-setup`, `/mp-webhooks`, `/mp-review` (junto com `/code-review` antes de commit de pagamento). Tudo que pede `/mp-connect` (login na conta) espera o dono | instalado na etapa 5; desligado em 04/11/2026 até a etapa 11 (desligado, o hook que bloqueia a leitura do `.env` também sai) |

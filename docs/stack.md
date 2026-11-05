@@ -80,6 +80,10 @@ Todo pacote instalado e para que serve. Pacote novo entra aqui no mesmo commit.
 - Exceção só com `nome@versão` exato em `minimumReleaseAgeExclude`, com motivo e data de validade.
 - Exceção atual (temporária): os 81 pacotes que já estavam no lockfile quando a regra entrou (03/11/2026), entre eles o Payload 3.92.1. **Remover a lista em 08/11/2026.** A partir de 09/11 o `test:int` falha se ela ainda existir (`tests/int/pnpm-release-age.int.spec.ts`).
 
+## Cache do Next entre bancos
+
+- Um build não pode reaproveitar o `.next/cache` feito com outro banco (prévia × produção, dev × teste): o cabeçalho, o rodapé e as categorias ficam no cache de dados (`unstable_cache`) sem prazo e só saem pelos hooks de revalidação do banco que os gravou. Trocou de banco: apagar `.next/cache/fetch-cache` antes do `pnpm build` (o `test:perf` já faz; o e2e apaga `.next/dev/cache/fetch-cache` antes do `pnpm dev`).
+
 ## Requisitos
 
 - Node.js `^22.23.4 || >=24.22.1`
