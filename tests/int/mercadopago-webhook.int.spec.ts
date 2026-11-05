@@ -80,7 +80,7 @@ async function pending(
       items: [{ product: opts.product ?? productID, quantity }],
       paymentMethod: 'mercadopago',
       status: 'pending',
-      mercadopago: { paymentId },
+      mercadopago: { paymentId, reference: crypto.randomUUID() },
     },
   })
   payments.set(paymentId, {
@@ -89,7 +89,7 @@ async function pending(
     status_detail: 'accredited',
     transaction_amount: 50 * quantity,
     currency_id: 'BRL',
-    external_reference: String(tx.id),
+    external_reference: tx.mercadopago!.reference!,
     payer: { email: 'cliente@exemplo.com.br' } as never,
     ...opts.mp,
   })
@@ -256,14 +256,13 @@ describe('webhook do Mercado Pago: liquidação', () => {
     expect(JSON.stringify(log.mock.calls)).not.toContain('cliente@exemplo.com.br')
   })
 
-  test('initiate não recebeu a resposta do MP (transação pending sem paymentId) → webhook acha pela external_reference, grava o id e cria o pedido', async () => {
-    const id = nextId()
-    const before = await stock(productID)
+  /** Transação como o initiatePayment deixa quando o MP não respondeu: `pending`, com referência e sem `paymentId`. */
+  async function unanswered() {
     const cart = await payload.create({
       collection: 'carts',
       data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
     })
-    const tx = await payload.create({
+    return payload.create({
       collection: 'transactions',
       data: {
         customerEmail: 'cliente@exemplo.com.br',
@@ -273,17 +272,26 @@ describe('webhook do Mercado Pago: liquidação', () => {
         items: [{ product: productID, quantity: 1 }],
         paymentMethod: 'mercadopago',
         status: 'pending',
+        mercadopago: { reference: crypto.randomUUID() },
       },
     })
+  }
+
+  test('initiate não recebeu a resposta do MP (transação pending sem paymentId) → webhook acha pela referência, grava o id e cria o pedido', async () => {
+    const id = nextId()
+    const before = await stock(productID)
+    const tx = await unanswered()
     payments.set(id, {
       id: Number(id),
       status: 'approved',
       status_detail: 'accredited',
       transaction_amount: 50,
       currency_id: 'BRL',
-      external_reference: String(tx.id),
+      external_reference: tx.mercadopago!.reference!,
     })
-    expect((await notify(id)).status).toBe(200)
+    const res = await notify(id)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ result: 'order-created' })
     const after = await reload(tx.id)
     expect(after.status).toBe('succeeded')
     expect(after.mercadopago?.paymentId).toBe(id)
@@ -291,36 +299,46 @@ describe('webhook do Mercado Pago: liquidação', () => {
     expect(await stock(productID)).toBe(before! - 1)
   })
 
-  test('external_reference que não é só dígitos ("<id>.0") → nada gravado na transação pendente sem id', async () => {
+  test('external_reference no formato antigo (id da transação) → ignorado, transação pendente intacta', async () => {
     const id = nextId()
-    const cart = await payload.create({
-      collection: 'carts',
-      data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
-    })
-    const tx = await payload.create({
-      collection: 'transactions',
-      data: {
-        customerEmail: 'cliente@exemplo.com.br',
-        amount: 5000,
-        currency: 'BRL',
-        cart: cart.id,
-        items: [{ product: productID, quantity: 1 }],
-        paymentMethod: 'mercadopago',
-        status: 'pending',
-      },
-    })
+    const tx = await unanswered()
     payments.set(id, {
       id: Number(id),
       status: 'approved',
       transaction_amount: 50,
       currency_id: 'BRL',
-      external_reference: `${tx.id}.0`,
+      external_reference: String(tx.id),
     })
-    expect((await notify(id)).status).toBe(200)
+    const res = await notify(id)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ result: 'ignored' })
     const after = await reload(tx.id)
     expect(after.status).toBe('pending')
     expect(after.mercadopago?.paymentId ?? null).toBeNull()
     expect((await ordersFor(tx.id)).totalDocs).toBe(0)
+  })
+
+  test('referência certa e valor diferente → ignorado, nenhum paymentId gravado, log sem dados do pagador', async () => {
+    const id = nextId()
+    const tx = await unanswered()
+    payments.set(id, {
+      id: Number(id),
+      status: 'approved',
+      transaction_amount: 1,
+      currency_id: 'BRL',
+      external_reference: tx.mercadopago!.reference!,
+      payer: { email: 'cliente@exemplo.com.br' } as never,
+    })
+    const log = vi.spyOn(payload.logger, 'error')
+    const res = await notify(id)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ result: 'ignored' })
+    const after = await reload(tx.id)
+    expect(after.status).toBe('pending')
+    expect(after.mercadopago?.paymentId ?? null).toBeNull()
+    expect((await ordersFor(tx.id)).totalDocs).toBe(0)
+    expect(log).toHaveBeenCalled()
+    expect(JSON.stringify(log.mock.calls)).not.toContain('cliente@exemplo.com.br')
   })
 
   test('2 transações com o mesmo paymentId → nada muda, log de erro "duplicado"', async () => {
@@ -336,7 +354,7 @@ describe('webhook do Mercado Pago: liquidação', () => {
 
   test('external_reference de outra transação → sem pedido', async () => {
     const id = nextId()
-    const { tx } = await pending(id, { mp: { external_reference: '1' } })
+    const { tx } = await pending(id, { mp: { external_reference: crypto.randomUUID() } })
     await notify(id)
     expect((await ordersFor(tx.id)).totalDocs).toBe(0)
     expect((await reload(tx.id)).status).toBe('pending')
@@ -423,7 +441,7 @@ describe('webhook do Mercado Pago: último item no estoque', () => {
         ],
         paymentMethod: 'mercadopago',
         status: 'pending',
-        mercadopago: { paymentId: id },
+        mercadopago: { paymentId: id, reference: crypto.randomUUID() },
       },
     })
     payments.set(id, {
@@ -431,7 +449,7 @@ describe('webhook do Mercado Pago: último item no estoque', () => {
       status: 'approved',
       transaction_amount: 100,
       currency_id: 'BRL',
-      external_reference: String(tx.id),
+      external_reference: tx.mercadopago!.reference!,
     })
     const updates = vi.spyOn(payload.db, 'updateOne')
     await notify(id)
@@ -477,7 +495,7 @@ describe('webhook do Mercado Pago: último item no estoque', () => {
         ],
         paymentMethod: 'mercadopago',
         status: 'pending',
-        mercadopago: { paymentId: id },
+        mercadopago: { paymentId: id, reference: crypto.randomUUID() },
       },
     })
     payments.set(id, {
@@ -485,7 +503,7 @@ describe('webhook do Mercado Pago: último item no estoque', () => {
       status: 'approved',
       transaction_amount: 100,
       currency_id: 'BRL',
-      external_reference: String(tx.id),
+      external_reference: tx.mercadopago!.reference!,
     })
     await notify(id)
     expect((await ordersFor(tx.id)).docs[0]?.stockIssue).toBe('sem estoque — reembolsar')

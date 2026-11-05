@@ -155,7 +155,7 @@ describe('Mercado Pago no sandbox', () => {
     expect(real).toMatchObject({
       transaction_amount: 50,
       installments: 3,
-      external_reference: String(result.transactionID),
+      external_reference: (await transaction(result.transactionID)).mercadopago?.reference,
     })
   })
 

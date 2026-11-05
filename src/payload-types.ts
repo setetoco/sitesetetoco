@@ -1294,6 +1294,7 @@ export interface Transaction {
   paymentMethod?: 'mercadopago' | null;
   mercadopago?: {
     paymentId?: string | null;
+    reference?: string | null;
     paymentMethodId?: string | null;
     statusDetail?: string | null;
   };
@@ -2389,6 +2390,7 @@ export interface TransactionsSelect<T extends boolean = true> {
     | T
     | {
         paymentId?: T;
+        reference?: T;
         paymentMethodId?: T;
         statusDetail?: T;
       };

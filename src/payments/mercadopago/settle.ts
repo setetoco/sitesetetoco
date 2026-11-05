@@ -39,7 +39,10 @@ export async function settlePayment(
     payload.logger.warn({ msg: 'Webhook do Mercado Pago para pagamento sem transação', paymentId })
     return 'ignored'
   }
-  if (payment.external_reference !== String(transaction.id)) {
+  if (
+    !payment.external_reference ||
+    payment.external_reference !== transaction.mercadopago?.reference
+  ) {
     payload.logger.error({
       msg: 'Pagamento do MP aponta para outra transação',
       paymentId,
@@ -65,20 +68,25 @@ export async function settlePayment(
   }
 }
 
+/** O MP cobrou exatamente o valor da transação, em reais. */
+function amountMatches(transaction: Transaction, payment: PaymentResponse): boolean {
+  const paidCents = Math.round((payment.transaction_amount ?? 0) * 100)
+  return paidCents === transaction.amount && payment.currency_id === 'BRL'
+}
+
 /**
  * O initiatePayment criou o pagamento no MP mas não recebeu a resposta (rede,
  * tempo esgotado): a transação ficou `pending` sem `paymentId`. Acha pela
- * `external_reference` (id da transação) e grava o id para o resto do fluxo.
+ * referência da tentativa (`external_reference`) e, se o valor bate, grava o id
+ * para o resto do fluxo.
  */
 async function recoverByReference(
   req: PayloadRequest,
   payment: PaymentResponse,
 ): Promise<Transaction | undefined> {
   const { payload } = req
-  // Só dígitos: `Number('1e3')` ou `' 12'` apontariam para outra transação.
-  const reference = payment.external_reference ?? ''
-  if (!/^[1-9]\d*$/.test(reference)) return undefined
-  const id = Number(reference)
+  const reference = payment.external_reference
+  if (!reference) return undefined // `equals: undefined` acharia transações sem referência
   const { docs } = await payload.find({
     collection: 'transactions',
     depth: 0,
@@ -86,7 +94,7 @@ async function recoverByReference(
     pagination: false,
     where: {
       and: [
-        { id: { equals: id } },
+        { 'mercadopago.reference': { equals: reference } },
         { paymentMethod: { equals: 'mercadopago' } },
         { 'mercadopago.paymentId': { exists: false } },
       ],
@@ -95,6 +103,14 @@ async function recoverByReference(
   })
   const transaction = docs[0]
   if (!transaction) return undefined
+  if (!amountMatches(transaction, payment)) {
+    payload.logger.error({
+      msg: 'Pagamento do MP com valor diferente da transação: paymentId não gravado',
+      paymentId: String(payment.id),
+      transactionID: transaction.id,
+    })
+    return undefined
+  }
   return payload.update({
     collection: 'transactions',
     id: transaction.id,
@@ -137,8 +153,7 @@ async function approve(
   payment: PaymentResponse,
 ): Promise<SettleResult> {
   const { payload } = req
-  const paidCents = Math.round((payment.transaction_amount ?? 0) * 100)
-  if (paidCents !== transaction.amount || payment.currency_id !== 'BRL') {
+  if (!amountMatches(transaction, payment)) {
     payload.logger.error({
       msg: 'Pagamento aprovado com valor diferente da transação: pedido não criado',
       paymentId: String(payment.id),

@@ -21,6 +21,14 @@ const group: GroupField = {
       admin: { readOnly: true },
     },
     {
+      // UUID da tentativa: vai ao MP como `external_reference` e chave de idempotência.
+      name: 'reference',
+      type: 'text',
+      label: 'Referência no Mercado Pago',
+      index: true,
+      admin: { readOnly: true },
+    },
+    {
       name: 'paymentMethodId',
       type: 'text',
       label: 'Meio de pagamento',

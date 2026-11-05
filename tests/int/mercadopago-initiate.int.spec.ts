@@ -24,11 +24,12 @@ let fail: Error | null
 
 const fakeGateway = (): MercadoPagoGateway => ({
   async createPayment(body, key) {
-    const tx = await payload.findByID({
+    const { docs } = await payload.find({
       collection: 'transactions',
-      id: Number(body.external_reference),
+      depth: 0,
+      where: { 'mercadopago.reference': { equals: body.external_reference } },
     })
-    calls.push({ body, key, txStatusAtCall: tx.status })
+    calls.push({ body, key, txStatusAtCall: docs.length === 1 ? docs[0]!.status : undefined })
     if (fail) throw fail
     const pix = body.payment_method_id === 'pix'
     return {
@@ -110,7 +111,7 @@ afterEach(() => vi.restoreAllMocks())
 afterAll(() => deleteDocsCreatedSince(startedAt))
 
 describe('iniciar pagamento no Mercado Pago', () => {
-  test('Pix: transação pending antes do pagamento, idempotência pela transação, desconto e validade de 1 h', async () => {
+  test('Pix: transação pending antes do pagamento, referência própria da tentativa, desconto e validade de 1 h', async () => {
     const before = Date.now()
     const { result, txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
     expect(txs).toHaveLength(1)
@@ -118,10 +119,14 @@ describe('iniciar pagamento no Mercado Pago', () => {
     expect(calls).toHaveLength(1)
     const { body, key, txStatusAtCall } = calls[0]!
     expect(txStatusAtCall).toBe('pending')
-    // Prefixo da transação + sufixo aleatório: dev e o banco de teste usam as mesmas credenciais
-    // do MP e geram os mesmos ids seriais; sem o sufixo a chave colidiria entre ambientes.
-    expect(key).toMatch(new RegExp(`^tx-${tx.id}-[0-9a-f-]{36}$`))
-    expect(body.external_reference).toBe(String(tx.id))
+    // Referência própria (UUID) gravada na transação: dev e o banco de teste usam as mesmas
+    // credenciais do MP e geram os mesmos ids seriais; o id da transação colidiria entre ambientes.
+    const reference = tx.mercadopago?.reference
+    expect(reference).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    )
+    expect(body.external_reference).toBe(reference)
+    expect(key).toBe(reference)
     expect(body.payment_method_id).toBe('pix')
     expect(body.transaction_amount).toBe(95) // 2 × R$ 50,00 com 5%
     // Qualidade do MP: nome na fatura do cartão e itens do pedido (antifraude).

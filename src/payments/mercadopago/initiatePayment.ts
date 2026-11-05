@@ -64,8 +64,9 @@ function mercadoPagoRejected(error: unknown): boolean {
 
 /**
  * Inicia o pagamento: valida o pedido do navegador, calcula o valor pelo banco,
- * cria a transação `pending` e só então o pagamento no MP, com a transação como
- * `external_reference` e chave de idempotência. Erro esperado volta como dado
+ * cria a transação `pending` com uma referência própria (UUID) e só então o
+ * pagamento no MP, com essa referência como `external_reference` e chave de
+ * idempotência. Erro esperado volta como dado
  * (`{ error: true, message }`, em PT-BR): o endpoint do plugin trocaria qualquer
  * exceção por uma mensagem genérica em inglês.
  */
@@ -95,6 +96,9 @@ export const initiatePayment =
       )
       const client = gateway() // sem Access Token: para aqui, antes de criar a transação
 
+      // Referência da tentativa, não o id da transação: dev e o banco de teste usam as
+      // mesmas credenciais do MP e geram os mesmos ids seriais.
+      const reference = crypto.randomUUID()
       const transaction = await payload.create({
         collection: transactionsSlug as 'transactions',
         data: {
@@ -104,6 +108,7 @@ export const initiatePayment =
           cart: data.cart.id as number,
           items: items.map(({ product, variant, quantity }) => ({ product, variant, quantity })),
           paymentMethod: 'mercadopago',
+          mercadopago: { reference },
           status: 'pending',
           billingAddress: data.billingAddress,
         },
@@ -118,7 +123,7 @@ export const initiatePayment =
       const body: PaymentCreateRequest = {
         transaction_amount: amountCents / 100,
         description: `Compra na ${brand.name}`,
-        external_reference: String(transaction.id),
+        external_reference: reference,
         // Qualidade do MP: nome na fatura (menos contestação) e itens (antifraude aprova mais).
         statement_descriptor: brand.statementDescriptor,
         additional_info: {
@@ -140,13 +145,8 @@ export const initiatePayment =
               ...(payment.issuerID ? { issuer_id: Number(payment.issuerID) } : {}),
             }),
       }
-      // Chave de idempotência: a transação + um sufixo aleatório. O SDK repete a mesma
-      // chamada com a mesma chave; o sufixo evita colisão entre bancos (dev e teste)
-      // que usam as mesmas credenciais do MP e geram os mesmos ids seriais.
-      const created = await client.createPayment(
-        body,
-        `tx-${transaction.id}-${crypto.randomUUID()}`,
-      )
+      // Chave de idempotência = referência: o SDK repete a mesma chamada com a mesma chave.
+      const created = await client.createPayment(body, reference)
       paymentCreated = true // daqui em diante, erro (mesmo 4xx do Payload) não pode fechar a transação
       const paymentID = String(created.id)
 
@@ -155,6 +155,7 @@ export const initiatePayment =
         id: transaction.id,
         data: {
           mercadopago: {
+            reference,
             paymentId: paymentID,
             paymentMethodId: created.payment_method_id,
             statusDetail: created.status_detail,
@@ -183,7 +184,7 @@ export const initiatePayment =
     } catch (error) {
       // O MP respondeu 4xx: não criou nada lá, a transação fecha. Sem resposta
       // (rede, tempo esgotado, 5xx) o pagamento pode existir: fica `pending` e o
-      // webhook a encontra pela `external_reference` (settle.ts).
+      // webhook a encontra pela referência (`external_reference`, settle.ts).
       if (transactionID !== undefined && !paymentCreated && mercadoPagoRejected(error)) {
         try {
           await payload.update({
