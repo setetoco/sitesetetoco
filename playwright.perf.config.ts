@@ -31,9 +31,12 @@ export default defineConfig({
     },
   ],
   webServer: {
-    // Grava a home do protótipo no banco de teste ANTES do build: a home é
-    // gerada no build, lendo o banco. O build e o start recebem o `env` abaixo.
-    command: 'pnpm exec tsx tests/helpers/seedHomeCli.ts && pnpm build && pnpm start',
+    // Antes do build: limpa só o cache de dados do Next (cabeçalho e categorias
+    // de outro banco ou de outra rodada ficariam lá, sem prazo) e grava a home do
+    // protótipo no banco de teste, mais um aviso real (tests/helpers/realAnnouncement.ts):
+    // a home é gerada no build, lendo o banco. O build e o start recebem o `env` abaixo.
+    command:
+      'rm -rf .next/cache/fetch-cache && pnpm exec tsx tests/helpers/seedHomeCli.ts --real-announcement && pnpm build && pnpm start',
     // seed no Neon + build de produção: bem mais que o minuto padrão
     timeout: 600_000,
     // Nunca reaproveitar um servidor já de pé: pode ser o dev, ligado ao banco de dev.

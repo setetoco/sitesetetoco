@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { findLeftovers } from '../../scripts/launch/leftovers'
+import { REAL_ANNOUNCEMENT } from '../helpers/realAnnouncement'
 
 /**
  * Home no build de produção (`pnpm test:perf`, playwright.perf.config.ts), com a
@@ -135,6 +136,10 @@ test.beforeAll(async ({ request }) => {
 test('produção: home real e nenhum conteúdo de exemplo', async ({ page, request }) => {
   await page.goto(url, { waitUntil: 'networkidle' })
   await expectRealHome(page)
+  // o cabeçalho que o build leu é o recém-gravado (com os exemplos do seed), não um cache velho
+  await expect(page.getByRole('region', { name: 'Avisos da loja' })).toContainText(
+    REAL_ANNOUNCEMENT,
+  )
   await expect(page.locator('[data-slot="example-seal"]')).toHaveCount(0)
   await expect(page.getByText('EXEMPLO', { exact: true })).toHaveCount(0)
   for (const id of EXAMPLE_ONLY_SECTIONS) {
@@ -144,7 +149,9 @@ test('produção: home real e nenhum conteúdo de exemplo', async ({ page, reque
   // o HTML que o servidor manda (inclui metadados e os dados do React, não só o visível)
   const response = await request.get(url)
   expect(response.ok()).toBe(true)
-  expect(findLeftovers(await response.text(), 'home')).toEqual([])
+  const html = await response.text()
+  expect(html).toContain(REAL_ANNOUNCEMENT)
+  expect(findLeftovers(html, 'home')).toEqual([])
 })
 
 test('celular lento: LCP ≤ 2500 ms e CLS ≤ 0,1 rolando até o rodapé e voltando', async ({
