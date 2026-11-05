@@ -27,6 +27,7 @@ Etapas com pagamento, dinheiro ou segurança: rodar /code-review antes do commit
    - Grade com `ProductCard` e `Skeleton` da loja: saem `ProductGridItem`, `Grid/tile`, `Grid/Label`, `shop/loading.tsx` e `LoadingSpinner` do exemplo.
    - Nome do produto no card não pode sumir com espaçamento de texto ampliado (WCAG 1.4.12): hoje o `line-clamp-2` corta o nome.
    - Ordenação em português (`src/lib/constants.ts`).
+   - Filtro de categorias (achado de revisão externa, 05/11/2026): `src/components/layout/search/Categories.tsx` busca sem `pagination: false` (o Payload traz só 10: a 11ª categoria some) e ordena por nome; o filtro novo usa `getCategories` (`src/utilities/getCategories.ts`), com todas e na ordem do cadastro, igual ao menu, à home e ao rodapé, provado por teste.
 8. Página de produto (escopo 22) — variação como grupo de rádio (`radiogroup`), não `Chip` com `aria-pressed`; foto principal com `StoreImage` `productMain` + `preload`
    - Saem `components/Media` (foto pelo `StoreImage`) e `StockIndicator` (selo pelo `Badge`).
    - Sai `relatedProducts` do modelo e do seed: é cross-sell (escopo 10, depois da 1ª venda).
