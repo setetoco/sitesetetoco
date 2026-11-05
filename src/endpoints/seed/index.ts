@@ -90,9 +90,9 @@ export const seed = async ({
   // the custom `/api/seed` endpoint does not
   payload.logger.info(`— Clearing collections...`)
 
-  // Os submenus do cabeçalho apontam para categorias (relação obrigatória):
-  // saem antes delas, porque o `db.deleteMany` abaixo pula o hook que os tira
-  // (src/collections/Categories.ts); `seedHome` regrava o cabeçalho inteiro depois.
+  // Os submenus do cabeçalho apontam para categorias: saem antes delas, para
+  // não ficar submenu sem categoria (o banco deixa a referência null) até o
+  // `seedHome` regravar o cabeçalho inteiro.
   await payload.updateGlobal({
     slug: 'header',
     data: { megaMenus: [] },

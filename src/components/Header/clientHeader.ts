@@ -53,10 +53,11 @@ export function toClientHeader(header: Header, isProduction: boolean): Header {
       .filter((item) => isVisible(item.isExample, env))
       .map(({ id, text, highlight, isExample }) => ({ id, text, highlight, isExample })),
     megaMenus: (megaMenus ?? []).flatMap((entry) => {
-      if (!isVisible(entry.isExample, env)) return []
+      // categoria apagada: o banco deixa a referência null, e o submenu sai
+      const category = typeof entry.category === 'object' ? entry.category?.id : entry.category
+      if (category == null || !isVisible(entry.isExample, env)) return []
       const columns = plainColumns(entry.columns)
       if (columns.length === 0) return []
-      const category = typeof entry.category === 'object' ? entry.category.id : entry.category
       return [
         {
           id: entry.id,

@@ -2,6 +2,7 @@ import type { ReactElement } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { Header } from '@/components/Header'
+import { toClientHeader } from '@/components/Header/clientHeader'
 import type { HeaderClient } from '@/components/Header/index.client'
 import { headerData } from '@/endpoints/seed/home'
 import { CATEGORIES } from '@/lib/categories'
@@ -144,5 +145,27 @@ describe('Header (servidor): o que vai para o componente de cliente', () => {
     expect(props.header.megaMenus!.length).toBeGreaterThan(1)
     expect(props.header.extras?.showFavorites).toBe(true)
     expect(props.header.searchSuggestions?.isExample).toBe(true)
+  })
+})
+
+describe('toClientHeader', () => {
+  test('submenu cuja categoria foi apagada (categoria null) sai, sem erro', () => {
+    const columns = [
+      {
+        title: 'Por linha',
+        links: [{ link: { type: 'custom' as const, url: '/shop', label: 'Tudo' } }],
+      },
+    ]
+    const header: HeaderDoc = {
+      id: 1,
+      megaMenus: [
+        { category: null, columns, isExample: false },
+        { category: firmas, columns, isExample: false },
+      ],
+    }
+    for (const isProduction of [true, false]) {
+      const menus = toClientHeader(header, isProduction).megaMenus ?? []
+      expect(menus.map(({ category }) => category)).toEqual([1])
+    }
   })
 })

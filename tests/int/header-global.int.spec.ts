@@ -1,8 +1,16 @@
-import type { ArrayField, Field, GlobalAfterChangeHook, GroupField, Payload } from 'payload'
-import { getPayload } from 'payload'
+import type {
+  ArrayField,
+  Field,
+  GlobalAfterChangeHook,
+  GroupField,
+  Payload,
+  RelationshipField,
+} from 'payload'
+import { getPayload, ValidationError } from 'payload'
 import { revalidateTag } from 'next/cache'
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
+import { toClientHeader } from '@/components/Header/clientHeader'
 import { isExampleField } from '@/fields/isExample'
 import { Header } from '@/globals/Header'
 import { revalidateGlobal } from '@/globals/hooks/revalidateGlobal'
@@ -68,13 +76,14 @@ describe('global header: campos do conteúdo', () => {
     expectExample(announcements.fields)
   })
 
-  test('megaMenus: categoria obrigatória, até 2 colunas de links e destaque', () => {
+  test('megaMenus: categoria pedida ao salvar (validate), até 2 colunas de links e destaque', () => {
     const mega = array(Header.fields, 'megaMenus')
-    expect(named(mega.fields, 'category')).toMatchObject({
-      type: 'relationship',
-      relationTo: 'categories',
-      required: true,
-    })
+    const category = named(mega.fields, 'category') as RelationshipField
+    expect(category).toMatchObject({ type: 'relationship', relationTo: 'categories' })
+    // sem `required`: a coluna aceita null, e apagar a categoria só limpa a referência
+    // (ON DELETE SET NULL); quem exige a categoria ao salvar é o `validate`
+    expect(category.required).toBeFalsy()
+    expect(category.validate).toBeTypeOf('function')
     expect(expectColumns(mega.fields).maxRows).toBe(2)
     expectFeature(mega.fields)
     expectExample(mega.fields)
@@ -167,11 +176,22 @@ describe('global header no banco de teste', () => {
     expect(saved.institutional?.label).toBe('Institucional')
   })
 
-  test('apagar uma categoria com submenu: a exclusão passa e só o submenu dela sai', async () => {
-    const context = { disableRevalidate: true }
-    const stamp = Date.now()
-    const [gone, kept] = await Promise.all(
-      ['apagada', 'mantida'].map((name) =>
+  const context = { disableRevalidate: true }
+  const menu = (category: number | null) => ({
+    category,
+    columns: [
+      {
+        title: 'Por linha',
+        links: [{ link: { type: 'custom' as const, url: '/shop', label: 'Tudo' } }],
+      },
+    ],
+    isExample: false,
+  })
+  /** Categorias de teste com um submenu cada no cabeçalho. */
+  async function categoriesWithSubmenus(names: string[]) {
+    const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+    const created = await Promise.all(
+      names.map((name) =>
         payload.create({
           collection: 'categories',
           data: { title: `Categoria ${name} ${stamp}`, slug: `categoria-${name}-${stamp}` },
@@ -179,38 +199,76 @@ describe('global header no banco de teste', () => {
         }),
       ),
     )
-    const menu = (category: number) => ({
-      category,
-      columns: [
-        {
-          title: 'Por linha',
-          links: [{ link: { type: 'custom' as const, url: '/shop', label: 'Tudo' } }],
-        },
-      ],
-      isExample: false,
+    await payload.updateGlobal({
+      slug: 'header',
+      data: { megaMenus: created.map(({ id }) => menu(id)) },
+      context,
     })
-    try {
-      await payload.updateGlobal({
-        slug: 'header',
-        data: { megaMenus: [menu(gone!.id), menu(kept!.id)] },
-        context,
-      })
+    return created
+  }
+  /** Falhou no meio: nenhuma categoria de teste fica no banco (o menu do e2e as mostraria). */
+  async function removeTestCategories(slugs: string[]) {
+    await payload.updateGlobal({ slug: 'header', data: { megaMenus: [] }, context })
+    await payload.delete({ collection: 'categories', where: { slug: { in: slugs } }, context })
+  }
+  /** Categorias dos submenus que o cabeçalho desenha. */
+  const drawnCategories = async () => {
+    const header = await payload.findGlobal({ slug: 'header', depth: 0 })
+    return (toClientHeader(header, false).megaMenus ?? []).map(({ category }) => category)
+  }
 
+  test('apagar uma categoria com submenu: a exclusão passa e só o submenu dela some', async () => {
+    const [gone, kept] = await categoriesWithSubmenus(['apagada', 'mantida'])
+    try {
       await payload.delete({ collection: 'categories', id: gone!.id, context })
-      const header = await payload.findGlobal({ slug: 'header', depth: 0 })
-      expect((header.megaMenus ?? []).map(({ category }) => category)).toEqual([kept!.id])
+      expect(await drawnCategories()).toEqual([kept!.id])
 
       await payload.delete({ collection: 'categories', id: kept!.id, context })
-      const after = await payload.findGlobal({ slug: 'header', depth: 0 })
-      expect(after.megaMenus ?? []).toEqual([])
+      expect(await drawnCategories()).toEqual([])
     } finally {
-      // falhou no meio: nenhuma categoria de teste fica no banco (o menu do e2e as mostraria)
-      await payload.updateGlobal({ slug: 'header', data: { megaMenus: [] }, context })
-      await payload.delete({
-        collection: 'categories',
-        where: { slug: { in: [gone!.slug, kept!.slug] } },
-        context,
-      })
+      await removeTestCategories([gone!.slug!, kept!.slug!])
     }
+  })
+
+  test('apagar várias de uma vez (em lote), cada uma com submenu: passa, 5 vezes seguidas', async () => {
+    for (let round = 1; round <= 5; round++) {
+      const [a, b] = await categoriesWithSubmenus([`lote-a${round}`, `lote-b${round}`])
+      try {
+        const result = await payload.delete({
+          collection: 'categories',
+          where: { id: { in: [a!.id, b!.id] } },
+          context,
+        })
+        expect(result.errors, `rodada ${round}`).toEqual([])
+        expect(result.docs.map(({ id }) => id).sort(), `rodada ${round}`).toEqual(
+          [a!.id, b!.id].sort(),
+        )
+        expect(await drawnCategories(), `rodada ${round}`).toEqual([])
+      } finally {
+        await removeTestCategories([a!.slug!, b!.slug!])
+      }
+    }
+  })
+
+  test('salvar um submenu sem categoria: erro em pt-BR, nada gravado', async () => {
+    const saved = await payload.findGlobal({ slug: 'header', depth: 0 })
+    for (const data of [
+      { megaMenus: [menu(null)] },
+      { megaMenus: [{ ...menu(null), category: undefined }] },
+    ]) {
+      const error = await payload.updateGlobal({ slug: 'header', data, context }).then(
+        () => null,
+        (e: unknown) => e,
+      )
+      expect(error).toBeInstanceOf(ValidationError)
+      expect((error as ValidationError).data.errors).toEqual([
+        expect.objectContaining({
+          path: 'megaMenus.0.category',
+          message: 'Escolha a categoria deste menu.',
+        }),
+      ])
+    }
+    const after = await payload.findGlobal({ slug: 'header', depth: 0 })
+    expect(after.megaMenus).toEqual(saved.megaMenus)
   })
 })

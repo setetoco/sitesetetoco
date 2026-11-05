@@ -2479,7 +2479,7 @@ export interface Header {
     | null;
   megaMenus?:
     | {
-        category: number | Category;
+        category?: (number | null) | Category;
         columns?:
           | {
               title: string;

@@ -2,7 +2,6 @@ import { slugPt } from '@/fields/slug'
 import type {
   CollectionAfterChangeHook,
   CollectionAfterDeleteHook,
-  CollectionBeforeDeleteHook,
   CollectionConfig,
 } from 'payload'
 
@@ -38,22 +37,6 @@ const revalidateDeletedCategory: CollectionAfterDeleteHook<Category> = ({
   return doc
 }
 
-/**
- * Os submenus do cabeçalho (`header.megaMenus`) apontam para a categoria, e no
- * painel a categoria do submenu é obrigatória: o banco não aceita apagar a
- * categoria com um submenu ainda nela. Os submenus dela saem antes, na mesma
- * transação (`req`). Quem apaga direto no banco (`payload.db`) não passa aqui.
- */
-const removeHeaderSubmenus: CollectionBeforeDeleteHook = async ({ id, req }) => {
-  const header = await req.payload.findGlobal({ slug: 'header', depth: 0, req })
-  const menus = header.megaMenus ?? []
-  const kept = menus.filter(
-    ({ category }) => String(typeof category === 'object' ? category.id : category) !== String(id),
-  )
-  if (kept.length === menus.length) return
-  await req.payload.updateGlobal({ slug: 'header', data: { megaMenus: kept }, req })
-}
-
 export const Categories: CollectionConfig = {
   slug: 'categories',
   access: {
@@ -69,7 +52,6 @@ export const Categories: CollectionConfig = {
   labels: { singular: 'Categoria', plural: 'Categorias' },
   hooks: {
     afterChange: [revalidateCategories],
-    beforeDelete: [removeHeaderSubmenus],
     afterDelete: [revalidateDeletedCategory],
   },
   fields: [

@@ -223,6 +223,18 @@ describe('menu de categorias', () => {
     expect(within(categoryNav()).getByRole('link', { name: 'Firmas' })).toBeTruthy()
   })
 
+  test('submenu cuja categoria foi apagada (categoria null): ignorado, sem erro', () => {
+    const orphan: MegaMenus[number] = {
+      category: null,
+      columns: [column('Órfã', ['Sem categoria'])],
+      isExample: false,
+    }
+    renderNav({ megaMenus: [orphan, firmasMenu()] })
+    expect(trigger('Firmas')).toBeTruthy()
+    expect(within(categoryNav()).getByRole('link', { name: 'Pingentes' })).toBeTruthy()
+    expect(screen.queryByText('Órfã')).toBeNull()
+  })
+
   test('vários submenus da mesma categoria: vale o primeiro visível', () => {
     const real = firmasMenu(false)
     real.columns = [column('Linha real', ['Firmas reais'])]

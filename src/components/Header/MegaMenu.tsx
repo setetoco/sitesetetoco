@@ -41,7 +41,8 @@ export function submenuOf(
   env: AppEnv,
 ): Submenu | null {
   for (const entry of megaMenus ?? []) {
-    const id = typeof entry.category === 'object' ? entry.category.id : entry.category
+    // categoria apagada (null): não é de ninguém
+    const id = typeof entry.category === 'object' ? entry.category?.id : entry.category
     if (id !== categoryId) continue
     const submenu = toSubmenu(entry, env)
     if (submenu) return submenu

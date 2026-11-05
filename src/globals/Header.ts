@@ -1,10 +1,21 @@
-import type { Field, GlobalConfig } from 'payload'
+import type { Field, GlobalConfig, RelationshipFieldSingleValidation } from 'payload'
+import { relationship } from 'payload/shared'
 
 import { adminOnly } from '@/access/adminOnly'
 import { isExampleField } from '@/fields/isExample'
 import { link } from '@/fields/link'
 
 import { revalidateGlobal } from './hooks/revalidateGlobal'
+
+/**
+ * A categoria do submenu é pedida ao salvar, mas sem `required`: assim a
+ * coluna aceita null e apagar a categoria só limpa a referência (ON DELETE
+ * SET NULL), em vez de falhar. Submenu sem categoria não aparece no site.
+ */
+const requiredCategory: RelationshipFieldSingleValidation = (value, options) =>
+  value === null || value === undefined
+    ? 'Escolha a categoria deste menu.'
+    : relationship(value, options)
 
 /** Colunas de um menu grande: título e lista de links. */
 const columns = (): Field => ({
@@ -79,7 +90,7 @@ export const Header: GlobalConfig = {
           type: 'relationship',
           label: 'Categoria',
           relationTo: 'categories',
-          required: true,
+          validate: requiredCategory,
         },
         columns(),
         feature(),
