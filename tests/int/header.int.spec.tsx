@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vi
 
 import { LOGO_GEOMETRY } from '@/components/brand/logoGeometry.generated'
 import { HeaderClient } from '@/components/Header/index.client'
+import { toast } from '@/components/ui/sonner'
 import { formatBRL } from '@/lib/locale'
 import type { Header } from '@/payload-types'
 
@@ -43,9 +44,11 @@ type CartLine = {
 const shop = vi.hoisted(() => ({
   cart: undefined as undefined | { items: CartLine[]; subtotal: number },
   removeItem: vi.fn(),
+  /** `true` enquanto o plugin faz uma operação (adicionar, remover…); carregar o carrinho salvo não conta. */
+  isLoading: false,
 }))
 vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
-  useCart: () => ({ cart: shop.cart, removeItem: shop.removeItem, isLoading: false }),
+  useCart: () => ({ cart: shop.cart, removeItem: shop.removeItem, isLoading: shop.isLoading }),
 }))
 
 const auth = vi.hoisted(() => ({ user: null as null | { id: number; name?: string } }))
@@ -91,6 +94,7 @@ beforeEach(() => {
   nav.push.mockClear()
   shop.removeItem.mockClear()
   shop.cart = undefined
+  shop.isLoading = false
   auth.user = null
   brandMock.url = null
 })
@@ -162,7 +166,8 @@ describe('cabeçalho: WhatsApp e Favoritos', () => {
     expect(whatsapp()).toBeNull()
   })
 
-  const favorites = () => screen.queryByRole('link', { name: 'Favoritos' })
+  // Exemplo sem destino: botão que avisa (nunca link para "#", docs/design.md Componentes 15).
+  const favorites = () => screen.queryByRole('button', { name: 'Favoritos' })
   const sealInHeader = () => within(screen.getByRole('banner')).queryByText('EXEMPLO')
 
   test('WhatsApp de exemplo e Favoritos levam o selo EXEMPLO fora dos botões (alvo de 44 px intacto)', () => {
@@ -185,6 +190,16 @@ describe('cabeçalho: WhatsApp e Favoritos', () => {
     cleanup()
     renderHeader()
     expect(sealInHeader()).toBeNull()
+  })
+
+  test('Favoritos de exemplo não navega: avisa que é exemplo, alvo de 44 px', () => {
+    const success = vi.spyOn(toast, 'success').mockImplementation(() => 1)
+    renderHeader({ extras: { showFavorites: true } })
+    expect(document.querySelector('a[href="#"]')).toBeNull()
+    expect(favorites()!.className).toContain('min-h-11')
+    fireEvent.click(favorites()!)
+    expect(success).toHaveBeenCalledExactlyOnceWith('Este é um item de exemplo.')
+    success.mockRestore()
   })
 
   test('Favoritos só no desenvolvimento e com "Mostrar Favoritos"', () => {
@@ -374,21 +389,55 @@ describe('mini-carrinho', () => {
     expect(within(plain!).getByRole('img').getAttribute('alt')).toBe('Guia')
   })
 
-  test('o contador pulsa uma vez quando a quantidade sobe (não ao abrir, nem ao tirar)', () => {
+  const badge = () => within(cartButton()).getByText(/^\d+$/)
+  /** Uma operação do plugin: `isLoading` liga, o carrinho muda e `isLoading` desliga. */
+  function operation(rerender: () => void, items: CartLine[]) {
+    shop.isLoading = true
+    rerender()
+    shop.cart = { items, subtotal: 0 }
+    shop.isLoading = false
+    rerender()
+  }
+
+  test('o contador pulsa uma vez quando a pessoa adiciona (não ao abrir, nem ao tirar)', () => {
     const header = { id: 1 }
     shop.cart = { items: [line('a', 'Vela branca', 1, 1590)], subtotal: 1590 }
-    const { rerender } = renderHeader()
-    const badge = () => within(cartButton()).getByText(/^\d+$/)
+    const view = renderHeader()
+    const rerender = () =>
+      view.rerender(<HeaderClient header={header} categories={[]} isProduction={false} />)
     expect(badge().className).not.toContain('pulso-contador')
-    shop.cart = { items: [line('a', 'Vela branca', 2, 1590)], subtotal: 3180 }
-    rerender(<HeaderClient header={header} categories={[]} isProduction={false} />)
+    operation(rerender, [line('a', 'Vela branca', 2, 1590)])
     expect(badge().textContent).toBe('2')
     expect(badge().className).toContain('pulso-contador')
     fireEvent.animationEnd(badge())
     expect(badge().className).not.toContain('pulso-contador')
-    shop.cart = { items: [line('a', 'Vela branca', 1, 1590)], subtotal: 1590 }
-    rerender(<HeaderClient header={header} categories={[]} isProduction={false} />)
+    operation(rerender, [line('a', 'Vela branca', 1, 1590)])
     expect(badge().className).not.toContain('pulso-contador')
+  })
+
+  test('carrinho salvo chegando depois da carga da página (0 → N sem operação): não pulsa', () => {
+    const header = { id: 1 }
+    const view = renderHeader()
+    const rerender = () =>
+      view.rerender(<HeaderClient header={header} categories={[]} isProduction={false} />)
+    // o plugin lê o carrinho guardado sem `isLoading`: a contagem só aparece
+    shop.cart = { items: [line('a', 'Vela branca', 3, 1590)], subtotal: 4770 }
+    rerender()
+    expect(badge().textContent).toBe('3')
+    expect(badge().className).not.toContain('pulso-contador')
+    // depois disso, adicionar de verdade pulsa (o 1º carrinho criado também)
+    operation(rerender, [line('a', 'Vela branca', 4, 1590)])
+    expect(badge().className).toContain('pulso-contador')
+  })
+
+  test('primeiro item, sem carrinho ainda (o plugin cria o carrinho): pulsa', () => {
+    const header = { id: 1 }
+    const view = renderHeader()
+    const rerender = () =>
+      view.rerender(<HeaderClient header={header} categories={[]} isProduction={false} />)
+    operation(rerender, [line('a', 'Vela branca', 1, 1590)])
+    expect(badge().textContent).toBe('1')
+    expect(badge().className).toContain('pulso-contador')
   })
 
   test('vazio: estado vazio com "Ver produtos"', () => {
@@ -425,7 +474,7 @@ describe('mini-carrinho', () => {
     ).toBe('/checkout')
     // Exemplo (frete grátis, carrinho completo) nunca em produção.
     expect(within(dialog).queryByText(/frete grátis/)).toBeNull()
-    expect(within(dialog).queryByRole('link', { name: 'Ver carrinho completo' })).toBeNull()
+    expect(within(dialog).queryByText('Ver carrinho completo')).toBeNull()
   })
 
   test('no desenvolvimento, barra de frete grátis e "Ver carrinho completo" de exemplo, com selo', () => {
@@ -434,8 +483,15 @@ describe('mini-carrinho', () => {
     fireEvent.click(cartButton())
     const dialog = panel()!
     expect(dialog.textContent).toContain(`Faltam ${formatBRL(4120)} para o frete grátis`)
-    expect(within(dialog).getByRole('link', { name: 'Ver carrinho completo' })).not.toBeNull()
     expect(within(dialog).getAllByText('EXEMPLO').length).toBeGreaterThan(0)
+    // Exemplo sem destino: botão que avisa (nunca link para "#").
+    expect(dialog.querySelector('a[href="#"]')).toBeNull()
+    const full = within(dialog).getByRole('button', { name: 'Ver carrinho completo' })
+    expect(full.className).toContain('min-h-11')
+    const success = vi.spyOn(toast, 'success').mockImplementation(() => 1)
+    fireEvent.click(full)
+    expect(success).toHaveBeenCalledExactlyOnceWith('Este é um item de exemplo.')
+    success.mockRestore()
   })
 
   test('Esc fecha e devolve o foco ao botão do carrinho', () => {

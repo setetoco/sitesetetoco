@@ -9,8 +9,9 @@ import { cn } from '@/utilities/cn'
  * do protótipo: o desenho provisório que ocupa o lugar da foto (`.fin-media`,
  * `.b-media`, `.story-media` de home.html) e a marca-d'água da newsletter
  * (`.marca-dagua`). Sempre fora do leitor de tela: não há rótulo possível
- * (quem precisa de nome usa `Icon` com `label`). O traço é o do protótipo em
- * cada tamanho (no desenho de 24): cartão 1.3 (52–64 px → 56), painel 1.1
+ * (quem precisa de nome usa `Icon` com `label`). Traço por tamanho (no
+ * desenho de 24): cartão 1.3, unificado (nos cartões de 52–64 px o protótipo
+ * varia de 1.2 a 1.5; aqui todos têm 56 px e um traço só), painel 1.1
  * (110 px), marca-d'água 0.6 (o 0.8 do protótipo na grade de 32, 220 px).
  * A cor vem do `text-*` de quem usa (o protótipo: `gold-300`,
  * `destaque-texto-inverso`). `lucide-react` segue importado só em `ui/icon`.

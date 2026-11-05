@@ -6,8 +6,8 @@ import { Icon, type IconName } from '@/components/ui/icon'
 
 /**
  * Cada estilo é um par de feedback dos tokens (texto sobre fundo, medido pelo
- * `pnpm contrast`), um ícone decorativo e um rótulo só para o leitor de tela:
- * o estado nunca é só pela cor (docs/design.md, Acessibilidade 7).
+ * `pnpm contrast`), um ícone decorativo e um rótulo visível antes do texto:
+ * o estado nunca é só pela cor, sempre com texto (docs/design.md, Acessibilidade 7).
  */
 const STYLES: Record<
   BannerBlockProps['style'],
@@ -49,7 +49,7 @@ export const BannerBlock: React.FC<
         className={cn('flex items-center gap-3 rounded-cartao px-6 py-3', classes)}
       >
         <Icon name={icon} size="md" />
-        <span className="sr-only">{label}</span>
+        <span className="shrink-0 font-semiforte">{label}</span>
         <RichText data={content} enableGutter={false} enableProse={false} />
       </div>
     </div>

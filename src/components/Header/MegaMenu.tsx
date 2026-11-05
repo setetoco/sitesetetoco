@@ -1,6 +1,6 @@
 import * as React from 'react'
 
-import { CMSLink } from '@/components/Link'
+import { CMSLink, linkHref } from '@/components/Link'
 import { ExampleSeal } from '@/components/store/ExampleSeal'
 import { Icon } from '@/components/ui/icon'
 import { type AppEnv, isVisible } from '@/lib/example'
@@ -17,13 +17,19 @@ export type Submenu = {
   isExample: boolean
 }
 
-/** Coluna sem link não aparece; sem nenhuma, não há submenu. */
+/**
+ * Só os links com destino (`linkHref`: página despublicada ou URL vazia não
+ * viram item vazio); coluna sem nenhum não aparece; sem coluna, não há submenu.
+ */
 function toSubmenu(
   entry: Pick<MegaMenuEntry, 'columns' | 'feature' | 'isExample'> | null | undefined,
   env: AppEnv,
 ): Submenu | null {
   if (!entry || !isVisible(entry.isExample, env)) return null
-  const columns = (entry.columns ?? []).filter((column) => (column.links?.length ?? 0) > 0)
+  const columns = (entry.columns ?? []).flatMap((column) => {
+    const links = (column.links ?? []).filter(({ link }) => linkHref(link) !== null)
+    return links.length > 0 ? [{ ...column, links }] : []
+  })
   if (columns.length === 0) return null
   return { columns, feature: entry.feature, isExample: entry.isExample === true }
 }

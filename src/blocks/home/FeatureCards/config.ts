@@ -31,7 +31,7 @@ export const FeatureCards: Block = {
           min: 0,
           admin: {
             description:
-              'Só quando o produto não tem preço (ex.: conteúdo de exemplo). Em centavos: 18990 = R$ 189,90.',
+              'Só para cartão sem produto (conteúdo de exemplo); com produto, vale o preço dele. Em centavos: 18990 = R$ 189,90.',
           },
         },
         { name: 'linkLabel', type: 'text', label: 'Texto do link' },

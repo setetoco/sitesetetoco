@@ -5,7 +5,7 @@ import { expect, test, type ConsoleMessage } from '@playwright/test'
  * `[slug]` precisa responder 404 com a página da loja (cabeçalho e rodapé) e
  * ficar parado, sem recarregar em laço. E o painel (/admin), que carrega os
  * 404 acima das duas root layouts no próprio bundle, não pode citar nem baixar
- * o CSS e as fontes da loja.
+ * o CSS e as fontes da loja (com qualquer nome de arquivo) nem o CSS do 404 global.
  */
 const base = 'http://localhost:3000'
 const url = `${base}/nao-existe`
@@ -69,6 +69,15 @@ test('painel: nem o CSS nem as fontes da loja entram no /admin, e o painel abre'
   expect(storeAssets.some((h) => h.endsWith('.css'))).toBe(true)
   expect(storeAssets.some((h) => h.endsWith('.woff2'))).toBe(true)
 
+  // o CSS do 404 global (src/app/global-not-found.css, chunk próprio), lido de um endereço sem rota
+  const global404 = await (await request.get(`${base}/a/b/c`)).text()
+  const global404Css = [
+    ...global404.matchAll(/<link rel="stylesheet"[^>]*href="(\/_next\/static\/[^"]+\.css)"/g),
+  ].map((m) => m[1])
+  expect(global404Css.length, 'o 404 global tem CSS próprio').toBeGreaterThan(0)
+  /** Qualquer arquivo das fontes da loja, com o nome que o `next/font` der (hash muda). */
+  const STORE_FONT = /InterVariable|Lora_wght/
+
   const requested: string[] = []
   page.on('request', (r) => requested.push(r.url().replace(base, '')))
 
@@ -78,6 +87,11 @@ test('painel: nem o CSS nem as fontes da loja entram no /admin, e o painel abre'
       storeAssets.filter((href) => html.includes(href)),
       `${path} cita CSS/fonte da loja`,
     ).toEqual([])
+    expect(html, `${path} cita fonte da loja`).not.toMatch(STORE_FONT)
+    expect(
+      global404Css.filter((href) => html.includes(href)),
+      `${path} cita o CSS do 404 global`,
+    ).toEqual([])
 
     requested.length = 0
     await page.goto(`${base}${path}`, { waitUntil: 'networkidle' })
@@ -85,6 +99,14 @@ test('painel: nem o CSS nem as fontes da loja entram no /admin, e o painel abre'
     expect(
       requested.filter((u) => storeAssets.includes(u)),
       `${path} baixou CSS/fonte da loja`,
+    ).toEqual([])
+    expect(
+      requested.filter((u) => STORE_FONT.test(u)),
+      `${path} baixou fonte da loja`,
+    ).toEqual([])
+    expect(
+      requested.filter((u) => global404Css.includes(u)),
+      `${path} baixou o CSS do 404 global`,
     ).toEqual([])
   }
 })

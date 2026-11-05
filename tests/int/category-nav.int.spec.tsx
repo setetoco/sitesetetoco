@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { CategoryNav } from '@/components/Header/CategoryNav'
 import { HeaderClient } from '@/components/Header/index.client'
 import { MobileMenu } from '@/components/Header/MobileMenu'
+import { toast } from '@/components/ui/sonner'
 import type { Header } from '@/payload-types'
 import type { NavCategory } from '@/utilities/getCategories'
 
@@ -183,6 +184,42 @@ describe('menu de categorias', () => {
 
   test('submenu sem nenhuma coluna com link: link simples', () => {
     renderNav({ megaMenus: [{ category: 7, columns: [{ title: 'Vazia', links: [] }] }] })
+    expect(within(categoryNav()).getByRole('link', { name: 'Firmas' })).toBeTruthy()
+  })
+
+  test('link sem destino (página despublicada) não vira item vazio; coluna só com eles some', () => {
+    const unpublished = (label: string) => ({
+      link: {
+        type: 'reference' as const,
+        reference: { relationTo: 'pages' as const, value: 4 },
+        label,
+      },
+    })
+    const menu = firmasMenu()
+    menu.columns = [
+      {
+        title: 'Por linha',
+        links: [...column('Por linha', ['Oxalá']).links!, unpublished('Rascunho')],
+      },
+      { title: 'Rascunhos', links: [unpublished('Rascunho 2')] },
+    ]
+    renderNav({ megaMenus: [menu] })
+    fireEvent.click(trigger('Firmas'))
+    const list = within(panel('Firmas')).getByRole('list', { name: 'Por linha' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1)
+    expect(within(panel('Firmas')).queryByRole('list', { name: 'Rascunhos' })).toBeNull()
+    expect(within(panel('Firmas')).queryByText('Rascunhos')).toBeNull()
+  })
+
+  test('submenu só com links sem destino: link simples', () => {
+    const menu = firmasMenu()
+    menu.columns = [
+      {
+        title: 'Rascunhos',
+        links: [{ link: { type: 'custom', url: '', label: 'Sem endereço' } }],
+      },
+    ]
+    renderNav({ megaMenus: [menu] })
     expect(within(categoryNav()).getByRole('link', { name: 'Firmas' })).toBeTruthy()
   })
 
@@ -519,7 +556,14 @@ describe('gaveta do celular', () => {
       showFavorites: true,
       whatsapp: { href: 'https://wa.me/5521912345678', isExample: true },
     })
-    const favorites = within(drawer).getByRole('link', { name: 'Favoritos' })
+    // Exemplo sem destino: botão que avisa (nunca link para "#").
+    const favorites = within(drawer).getByRole('button', { name: 'Favoritos' })
+    expect(drawer.querySelector('a[href="#"]')).toBeNull()
+    expect(favorites.className).toContain('min-h-11')
+    const success = vi.spyOn(toast, 'success').mockImplementation(() => 1)
+    fireEvent.click(favorites)
+    expect(success).toHaveBeenCalledExactlyOnceWith('Este é um item de exemplo.')
+    success.mockRestore()
     const whatsapp = within(drawer).getByRole('link', { name: 'WhatsApp — atendimento' })
     expect(whatsapp.getAttribute('href')).toBe('https://wa.me/5521912345678')
     for (const link of [favorites, whatsapp]) {
@@ -541,7 +585,7 @@ describe('gaveta do celular', () => {
 
   test('produção: sem Favoritos, sem redes de exemplo e sem selo', () => {
     const { drawer } = renderDrawer({ isProduction: true })
-    expect(within(drawer).queryByRole('link', { name: 'Favoritos' })).toBeNull()
+    expect(within(drawer).queryByText('Favoritos')).toBeNull()
     expect(within(drawer).queryByText('Instagram')).toBeNull()
     expect(drawer.querySelector('[data-slot="example-seal"]')).toBeNull()
   })

@@ -8,8 +8,9 @@ import { MiniCart } from '@/components/Cart'
 import { ExampleSeal } from '@/components/store/ExampleSeal'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
+import { toast } from '@/components/ui/sonner'
 import { brand, buildWhatsappUrl, whatsappUrl } from '@/lib/brand'
-import { envOf, isExampleOnlyVisible } from '@/lib/example'
+import { EXAMPLE_ITEM_TOAST, envOf, isExampleOnlyVisible } from '@/lib/example'
 import type { Header } from '@/payload-types'
 import { cn } from '@/utilities/cn'
 import type { NavCategory } from '@/utilities/getCategories'
@@ -169,9 +170,16 @@ export function HeaderClient({ header, categories, isProduction }: Props) {
                 <div className="relative hidden items-center gap-1.5 lg:flex">
                   {exampleWhatsapp ? <WhatsappLink href={exampleWhatsapp} /> : null}
                   {showFavorites ? (
-                    <Link href="#" aria-label="Favoritos" className={actionButton}>
+                    // exemplo sem página: botão que avisa, nunca link para "#"
+                    <Button
+                      variant="link"
+                      size="clear"
+                      aria-label="Favoritos"
+                      onClick={() => toast.success(EXAMPLE_ITEM_TOAST)}
+                      className={actionButton}
+                    >
                       <Icon name="heart" size="md" />
-                    </Link>
+                    </Button>
                   ) : null}
                   <ExampleSeal
                     show

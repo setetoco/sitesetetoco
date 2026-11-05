@@ -613,7 +613,7 @@ export interface FeatureCardsBlock {
          */
         product?: (number | null) | Product;
         /**
-         * Só quando o produto não tem preço (ex.: conteúdo de exemplo). Em centavos: 18990 = R$ 189,90.
+         * Só para cartão sem produto (conteúdo de exemplo); com produto, vale o preço dele. Em centavos: 18990 = R$ 189,90.
          */
         priceFromCents?: number | null;
         linkLabel?: string | null;

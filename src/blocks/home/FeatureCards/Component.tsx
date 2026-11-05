@@ -53,8 +53,8 @@ const LOOKS: {
 /**
  * Cartões de destaque abaixo do hero (`.hero-products` de home.html,
  * L2037–2066). Cartão real aponta para um produto: o link e o preço "a partir
- * de" (`fromPriceCents`) vêm dele; o preço fixo do cartão só vale se o produto
- * não tiver preço vendável. Cartão de exemplo (sem produto, preço fixo) só
+ * de" (`fromPriceCents`) vêm dele; sem preço vendável (desativado), o cartão
+ * fica sem preço, nunca com o fixo (seria preço inventado, Pronto 4). Cartão de exemplo (sem produto, preço fixo) só
  * aparece no desenvolvimento, com o selo. Cartão real sem produto (apagado,
  * despublicado) sai; sem cartão visível, o bloco não aparece.
  */
@@ -64,7 +64,8 @@ export function FeatureCardsBlock({ id, cards, isProduction }: Props) {
     if (!isVisible(card.isExample, env)) return []
     const product = card.product && typeof card.product === 'object' ? card.product : null
     if (!product && !card.isExample) return []
-    const cents = (product && fromPriceCents(product)) ?? card.priceFromCents ?? null
+    // Com produto, o preço é só o dele (sem preço vendável, nenhum); o fixo é do cartão sem produto.
+    const cents = product ? fromPriceCents(product) : (card.priceFromCents ?? null)
     return [{ ...card, href: product ? `/products/${product.slug}` : null, cents }]
   })
   if (shown.length === 0) return null

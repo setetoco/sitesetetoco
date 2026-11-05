@@ -14,3 +14,6 @@ export function isVisible(isExample: boolean | null | undefined, env: string): b
 export function isExampleOnlyVisible(env: string): boolean {
   return env !== 'production'
 }
+
+/** Aviso de item de exemplo sem destino (botão, nunca link para "#": docs/design.md, Componentes 15). */
+export const EXAMPLE_ITEM_TOAST = 'Este é um item de exemplo.'

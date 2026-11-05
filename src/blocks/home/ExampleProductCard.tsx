@@ -16,7 +16,8 @@ export type ExampleCard = NonNullable<ProductShowcaseBlock['exampleCards']>[numb
 
 /** O desenho da categoria do cartão (texto livre no painel); fora da lista, o heptagrama da marca. */
 function categoryGlyph(category: string | null | undefined): IconName {
-  return category && category in CATEGORY_ICONS
+  // `Object.hasOwn`, não `in`: "constructor" ou "toString" não são categorias
+  return category && Object.hasOwn(CATEGORY_ICONS, category)
     ? CATEGORY_ICONS[category as keyof typeof CATEGORY_ICONS]
     : DEFAULT_CATEGORY_ICON
 }
@@ -105,9 +106,12 @@ export function ExampleProductCard({
           variant="primary"
           size="md"
           onClick={() => toast.success('Este é um cartão de exemplo.')}
+          // Celular estreito: só "Adicionar" visível; o nome segue completo (como o ProductCard).
+          aria-label="Adicionar ao carrinho"
           className={CARD_ACTION_CLASS}
         >
-          Adicionar ao carrinho
+          <span className="sm:hidden">Adicionar</span>
+          <span className="hidden sm:inline">Adicionar ao carrinho</span>
         </Button>
       </div>
       <div className="flex flex-1 flex-col gap-1 p-3 md:p-4">

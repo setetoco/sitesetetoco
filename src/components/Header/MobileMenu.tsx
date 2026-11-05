@@ -8,8 +8,9 @@ import { ExampleSeal } from '@/components/store/ExampleSeal'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
+import { toast } from '@/components/ui/sonner'
 import { brand } from '@/lib/brand'
-import { envOf, isExampleOnlyVisible } from '@/lib/example'
+import { EXAMPLE_ITEM_TOAST, envOf, isExampleOnlyVisible } from '@/lib/example'
 import type { Header } from '@/payload-types'
 import { useAuth } from '@/providers/Auth'
 import { cn } from '@/utilities/cn'
@@ -189,12 +190,21 @@ export function MobileMenu({
 
         {showExample && showFavorites ? (
           <div className="relative">
-            <Link href="#" className={accountRow}>
+            {/* exemplo sem página: botão que avisa, nunca link para "#" */}
+            <Button
+              variant="link"
+              size="clear"
+              onClick={() => toast.success(EXAMPLE_ITEM_TOAST)}
+              className={cn(
+                accountRow,
+                'w-full justify-start rounded-none text-left leading-texto hover:text-texto-primario',
+              )}
+            >
               <span className={avatar}>
                 <Icon name="heart" size="md" />
               </span>
               <span>Favoritos</span>
-            </Link>
+            </Button>
             <ExampleSeal show className="pointer-events-none top-1/2 right-4 -translate-y-1/2" />
           </div>
         ) : null}

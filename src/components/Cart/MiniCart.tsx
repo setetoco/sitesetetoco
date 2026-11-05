@@ -11,7 +11,8 @@ import { Price } from '@/components/store/Price'
 import { StoreImage, type StoreImageData } from '@/components/store/StoreImage'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
-import { envOf, isExampleOnlyVisible } from '@/lib/example'
+import { toast } from '@/components/ui/sonner'
+import { EXAMPLE_ITEM_TOAST, envOf, isExampleOnlyVisible } from '@/lib/example'
 import type { Cart } from '@/payload-types'
 import { cn } from '@/utilities/cn'
 
@@ -122,12 +123,18 @@ export function MiniCart({ isProduction }: { isProduction: boolean }) {
   const subtotal = typeof cart?.subtotal === 'number' ? cart.subtotal : null
   const showExample = isExampleOnlyVisible(envOf(isProduction))
 
-  // Pulso do contador (`.cart-badge.pulse` do protótipo) só quando a quantidade sobe.
+  // Pulso do contador (`.cart-badge.pulse` do protótipo) só quando a pessoa
+  // adiciona: a quantidade sobe depois de uma operação do plugin (`isLoading`).
+  // O carrinho salvo que chega depois da carga da página (0 → N) vem sem
+  // `isLoading` e não pulsa.
   const [pulse, setPulse] = React.useState(false)
   const [prevCount, setPrevCount] = React.useState(count)
+  const [operated, setOperated] = React.useState(false)
+  if (isLoading && !operated) setOperated(true)
   if (count !== prevCount) {
     setPrevCount(count)
-    if (count > prevCount) setPulse(true)
+    if (count > prevCount && (operated || isLoading)) setPulse(true)
+    setOperated(isLoading)
   }
 
   const close = React.useCallback(() => {
@@ -291,12 +298,15 @@ export function MiniCart({ isProduction }: { isProduction: boolean }) {
             </Button>
             {showExample ? (
               <div className="relative mt-1">
-                <Link
-                  href="#"
-                  className="flex min-h-11 items-center justify-center text-sm text-texto-secundario hover:text-texto-primario"
+                {/* exemplo sem página (o carrinho completo é da etapa 9): botão que avisa, nunca link para "#" */}
+                <Button
+                  variant="link"
+                  size="clear"
+                  onClick={() => toast.success(EXAMPLE_ITEM_TOAST)}
+                  className="flex min-h-11 w-full items-center justify-center text-sm font-regular text-texto-secundario hover:text-texto-primario"
                 >
                   Ver carrinho completo
-                </Link>
+                </Button>
                 <ExampleSeal show />
               </div>
             ) : null}

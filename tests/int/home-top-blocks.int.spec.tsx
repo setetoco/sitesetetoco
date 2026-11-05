@@ -436,7 +436,7 @@ describe('featureCards: cartões de destaque', () => {
     expect(screen.getByRole('link').textContent).toContain(`a partir de ${formatBRL(5990)}`)
   })
 
-  test('produto sem preço vendável (preço desativado): vale o preço fixo do cartão', () => {
+  test('produto sem preço vendável (preço desativado): sem preço, nunca o fixo do cartão (preço inventado)', () => {
     render(
       FeatureCardsBlock({
         ...cards([
@@ -445,7 +445,10 @@ describe('featureCards: cartões de destaque', () => {
         isProduction: true,
       }),
     )
-    expect(screen.getByRole('link').textContent).toContain(`a partir de ${formatBRL(4990)}`)
+    const link = screen.getByRole('link')
+    expect(link.getAttribute('href')).toBe('/products/kit-firmas')
+    expect(link.textContent).not.toContain('a partir de')
+    expect(link.textContent).not.toContain(formatBRL(4990))
   })
 
   test('espaço do protótipo: 40 px abaixo dos cartões', () => {

@@ -278,6 +278,8 @@ describe('productShowcase: exemplo do protótipo', () => {
           exampleCards: [
             { name: 'Cartão fictício D', category: 'Incensos', cents: 1990 },
             { name: 'Cartão fictício E', cents: 1990 },
+            // nome de propriedade de todo objeto: não é categoria da lista
+            { name: 'Cartão fictício F', category: 'constructor', cents: 1990 },
           ],
         }),
         { mode: 'picked', products: [product()] },
@@ -286,7 +288,7 @@ describe('productShowcase: exemplo do protótipo', () => {
     const glyphs = screen
       .getAllByRole('article')
       .map((card) => card.querySelector('svg[data-slot="illustration"]')!)
-    expect(glyphs).toHaveLength(2)
+    expect(glyphs).toHaveLength(3)
     for (const glyph of glyphs) expect(glyph.classList.contains('lucide-heptagram')).toBe(true)
   })
 
@@ -297,6 +299,11 @@ describe('productShowcase: exemplo do protótipo', () => {
     expect(buttons).toHaveLength(3)
     // marrom, como o botão do card real
     expect(buttons[0]!.className.split(' ')).toContain('bg-acao-primaria')
+    // celular estreito: só "Adicionar" visível, o nome acessível completo (como o cartão real)
+    expect(buttons[0]!.querySelector('.sm\\:hidden')?.textContent).toBe('Adicionar')
+    expect(buttons[0]!.querySelector('.hidden.sm\\:inline')?.textContent).toBe(
+      'Adicionar ao carrinho',
+    )
     fireEvent.click(buttons[0]!)
     expect(success).toHaveBeenCalledWith('Este é um cartão de exemplo.')
     expect(cart.addItem).not.toHaveBeenCalled()

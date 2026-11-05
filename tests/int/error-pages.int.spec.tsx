@@ -123,15 +123,17 @@ describe('bloco Banner', () => {
     ['error', 'erro', 'Erro:', 'lucide-circle-alert'],
     ['success', 'sucesso', 'Sucesso:', 'lucide-check'],
   ] as const)(
-    'estilo %s usa o par de feedback %s, com ícone e o rótulo "%s" (estado nunca só por cor)',
+    'estilo %s usa o par de feedback %s, com ícone e o rótulo visível "%s" (estado nunca só por cor)',
     (style, tone, label, iconClass) => {
       render(<BannerBlock blockType="banner" style={style} content={content} />)
       const box = screen.getByText('Entregas em todo o Brasil.').closest('[data-slot="banner"]')!
       expect(box.className).toContain(`bg-feedback-${tone}-fundo`)
       expect(box.className).toContain(`text-feedback-${tone}-texto`)
-      // Rótulo antes do conteúdo, só para o leitor de tela; o ícone é decorativo.
+      // Rótulo visível antes do conteúdo (Acessibilidade 7: "sempre com texto"); o ícone é decorativo.
       const prefix = screen.getByText(label)
-      expect(prefix.className).toContain('sr-only')
+      expect(prefix.className).not.toContain('sr-only')
+      expect(prefix.className).not.toMatch(/(?:^|\s)hidden(?:\s|$)/)
+      expect(prefix.className).toContain('font-semiforte')
       expect(box.textContent?.startsWith(label)).toBe(true)
       expect(box.querySelector(`svg.${iconClass}[aria-hidden="true"]`)).not.toBeNull()
     },
