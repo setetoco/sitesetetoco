@@ -80,6 +80,8 @@ export async function cartCharge(
   if (items.length === 0) throw new PaymentError('O carrinho está vazio.')
 
   const charged: ChargeItem[] = []
+  // Unidades pedidas por unidade de estoque: o mesmo item em várias linhas soma.
+  const reserved = new Map<string, number>()
   for (const item of items) {
     const quantity = item.quantity
     if (typeof quantity !== 'number' || !Number.isInteger(quantity) || quantity < 1) {
@@ -101,6 +103,7 @@ export async function cartCharge(
 
     let source: Priced | null = product
     if (variantID) {
+      if (!product?.enableVariants) throw new PaymentError(UNAVAILABLE, 409)
       const variant = await req.payload.findByID({
         collection: 'variants',
         id: variantID,
@@ -114,7 +117,10 @@ export async function cartCharge(
     }
 
     const unitCents = priceOf(source)
-    if ((source?.inventory ?? 0) < quantity) {
+    const stockKey = variantID ? `variants:${variantID}` : `products:${productID}`
+    const wanted = (reserved.get(stockKey) ?? 0) + quantity
+    reserved.set(stockKey, wanted)
+    if ((source?.inventory ?? 0) < wanted) {
       throw new PaymentError('Estoque insuficiente para um item do carrinho.', 409)
     }
     charged.push({

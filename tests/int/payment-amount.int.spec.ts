@@ -14,7 +14,15 @@ import { fakeMedia } from '../helpers/media'
 let payload: Payload
 let req: PayloadRequest
 const startedAt = new Date()
-const ids = {} as { simple: number; draft: number; withVariants: number; variant: number }
+const ids = {} as {
+  simple: number
+  draft: number
+  withVariants: number
+  variant: number
+  variant5: number
+  variantsOff: number
+  variantOff: number
+}
 
 beforeAll(async () => {
   payload = await getPayload({ config })
@@ -85,6 +93,57 @@ beforeAll(async () => {
       },
     })
   ).id
+  const option5 = await payload.create({
+    collection: 'variantOptions',
+    data: { variantType: type.id, label: 'Verde', value: 'verde' },
+  })
+  ids.variant5 = (
+    await payload.create({
+      collection: 'variants',
+      data: {
+        product: ids.withVariants,
+        options: [option5.id],
+        inventory: 5,
+        priceInBRLEnabled: true,
+        priceInBRL: 4500,
+        _status: 'published',
+      },
+    })
+  ).id
+  // Produto que já teve variações e depois as desligou: a variação continua publicada no banco.
+  ids.variantsOff = (
+    await payload.create({
+      collection: 'products',
+      data: {
+        ...base,
+        title: 'Pemba',
+        slug: `pemba-${startedAt.getTime()}`,
+        _status: 'published',
+        enableVariants: true,
+        variantTypes: [type.id],
+        inventory: 5,
+        priceInBRL: 800,
+      },
+    })
+  ).id
+  ids.variantOff = (
+    await payload.create({
+      collection: 'variants',
+      data: {
+        product: ids.variantsOff,
+        options: [option.id],
+        inventory: 5,
+        priceInBRLEnabled: true,
+        priceInBRL: 100,
+        _status: 'published',
+      },
+    })
+  ).id
+  await payload.update({
+    collection: 'products',
+    id: ids.variantsOff,
+    data: { enableVariants: false },
+  })
 })
 
 afterAll(() => deleteDocsCreatedSince(startedAt))
@@ -137,6 +196,63 @@ describe('cartCharge: valor e estoque pelo banco', () => {
     await expect(
       cartCharge(req, await cart([{ product: ids.withVariants, quantity: 1 }])),
     ).rejects.toThrow('Escolha a variação')
+  })
+
+  test('variação de produto com as variações desligadas não é vendida', async () => {
+    const attempt = cartCharge(
+      req,
+      await cart([{ product: ids.variantsOff, variant: ids.variantOff, quantity: 1 }]),
+    )
+    await expect(attempt).rejects.toThrow(PaymentError)
+    await expect(attempt).rejects.toMatchObject({
+      status: 409,
+      message: 'Um item do carrinho não está mais disponível.',
+    })
+  })
+
+  test('linhas repetidas do mesmo produto somam no estoque (3 + 3 > 5)', async () => {
+    await expect(
+      cartCharge(
+        req,
+        await cart([
+          { product: ids.simple, quantity: 3 },
+          { product: ids.simple, quantity: 3 },
+        ]),
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      message: 'Estoque insuficiente para um item do carrinho.',
+    })
+  })
+
+  test('linhas repetidas da mesma variação somam no estoque (3 + 3 > 5)', async () => {
+    await expect(
+      cartCharge(
+        req,
+        await cart([
+          { product: ids.withVariants, variant: ids.variant5, quantity: 3 },
+          { product: ids.withVariants, variant: ids.variant5, quantity: 3 },
+        ]),
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      message: 'Estoque insuficiente para um item do carrinho.',
+    })
+  })
+
+  test('linhas repetidas dentro do estoque (2 + 3 = 5) passam e cobram as 5 unidades', async () => {
+    const r = await cartCharge(
+      req,
+      await cart([
+        { product: ids.simple, quantity: 2 },
+        { product: ids.simple, quantity: 3 },
+      ]),
+    )
+    expect(r.totalCents).toBe(5 * 1290)
+    expect(r.items).toEqual([
+      { product: ids.simple, title: 'Vela branca', quantity: 2, unitCents: 1290 },
+      { product: ids.simple, title: 'Vela branca', quantity: 3, unitCents: 1290 },
+    ])
   })
 
   test('produto em rascunho não é vendido', async () => {
