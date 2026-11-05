@@ -198,7 +198,14 @@ export const initiatePayment =
           amount: amountCents,
           currency: 'BRL',
           cart: data.cart.id as number,
-          items: items.map(({ product, variant, quantity }) => ({ product, variant, quantity })),
+          // Retrato da compra: nome e preço unitário de agora (editar o produto depois não muda).
+          items: items.map(({ product, variant, quantity, title, unitCents }) => ({
+            product,
+            variant,
+            quantity,
+            title,
+            unitPrice: unitCents,
+          })),
           paymentMethod: 'mercadopago',
           mercadopago: { reference },
           status: 'pending',

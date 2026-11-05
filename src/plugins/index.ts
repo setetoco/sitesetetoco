@@ -19,6 +19,7 @@ import { customerOnlyFieldAccess } from '@/access/customerOnlyFieldAccess'
 import { isAdmin } from '@/access/isAdmin'
 import { isDocumentOwner } from '@/access/isDocumentOwner'
 import { currenciesConfig } from '@/lib/locale'
+import { withItemSnapshot } from '@/fields/itemSnapshot'
 import { withPriceValidation } from '@/fields/price'
 import { withVariantOptionsValidation } from '@/fields/variantOptions'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
@@ -135,7 +136,8 @@ export const plugins: Plugin[] = [
               components: { Field: '@/components/admin/StockIssueAlert#StockIssueAlert' },
             },
           },
-          ...defaultCollection.fields,
+          // Nome e preço da compra em cada item (src/fields/itemSnapshot.ts), copiados da transação.
+          ...withItemSnapshot(defaultCollection.fields),
           {
             name: 'accessToken',
             type: 'text',
@@ -173,6 +175,8 @@ export const plugins: Plugin[] = [
     transactions: {
       transactionsCollectionOverride: ({ defaultCollection }) => ({
         ...defaultCollection,
+        // Nome e preço da compra em cada item, gravados pelo initiatePayment (src/fields/itemSnapshot.ts).
+        fields: withItemSnapshot(defaultCollection.fields),
         admin: {
           ...defaultCollection.admin,
           group: 'Loja',

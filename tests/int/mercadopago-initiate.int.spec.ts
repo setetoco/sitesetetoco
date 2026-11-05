@@ -180,9 +180,15 @@ describe('iniciar pagamento no Mercado Pago', () => {
       paymentMethod: 'mercadopago',
     })
     expect(tx.mercadopago?.paymentId).toBe('987654321')
-    expect(tx.items?.map((i) => ({ product: i.product, quantity: i.quantity }))).toEqual([
-      { product: productID, quantity: 2 },
-    ])
+    // Retrato do item: nome e preço unitário (centavos, sem o desconto do Pix) da compra.
+    expect(
+      tx.items?.map((i) => ({
+        product: i.product,
+        quantity: i.quantity,
+        title: i.title,
+        unitPrice: i.unitPrice,
+      })),
+    ).toEqual([{ product: productID, quantity: 2, title: 'Vela de sete dias', unitPrice: 5000 }])
     expect(result).toMatchObject({
       transactionID: tx.id,
       paymentID: '987654321',

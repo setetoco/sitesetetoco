@@ -187,6 +187,8 @@ async function approve(
       product: idOf(i.product),
       variant: idOf(i.variant),
       quantity: i.quantity,
+      title: i.title,
+      unitPrice: i.unitPrice,
     }))
     // Troca atômica no carrinho: dois webhooks do mesmo carrinho ao mesmo tempo
     // esperam um pelo outro aqui e só o 1º o marca como comprado.
@@ -211,7 +213,14 @@ async function approve(
         ...(transaction.customer
           ? { customer: idOf(transaction.customer) }
           : { customerEmail: transaction.customerEmail }),
-        items: items.map(({ product, variant, quantity }) => ({ product, variant, quantity })),
+        // Nome e preço da compra vêm da transação, não do produto de agora.
+        items: items.map(({ product, variant, quantity, title, unitPrice }) => ({
+          product,
+          variant,
+          quantity,
+          title,
+          unitPrice,
+        })),
         status: 'processing',
         transactions: [transaction.id],
         ...(issue ? { stockIssue: issue } : {}),

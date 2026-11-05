@@ -241,6 +241,8 @@ export interface Order {
         product?: (number | null) | Product;
         variant?: (number | null) | Variant;
         quantity: number;
+        title?: string | null;
+        unitPrice?: number | null;
         id?: string | null;
       }[]
     | null;
@@ -1288,6 +1290,8 @@ export interface Transaction {
         product?: (number | null) | Product;
         variant?: (number | null) | Variant;
         quantity: number;
+        title?: string | null;
+        unitPrice?: number | null;
         id?: string | null;
       }[]
     | null;
@@ -2345,6 +2349,8 @@ export interface OrdersSelect<T extends boolean = true> {
         product?: T;
         variant?: T;
         quantity?: T;
+        title?: T;
+        unitPrice?: T;
         id?: T;
       };
   shippingAddress?:
@@ -2383,6 +2389,8 @@ export interface TransactionsSelect<T extends boolean = true> {
         product?: T;
         variant?: T;
         quantity?: T;
+        title?: T;
+        unitPrice?: T;
         id?: T;
       };
   paymentMethod?: T;

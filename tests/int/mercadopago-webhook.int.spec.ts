@@ -1,6 +1,7 @@
 import { getPayload, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { withItemSnapshot } from '@/fields/itemSnapshot'
 import config from '@/payload.config'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
@@ -89,7 +90,10 @@ async function pending(
       amount: 5000 * quantity,
       currency: 'BRL',
       cart: cart.id,
-      items: [{ product: opts.product ?? productID, quantity }],
+      // Nome e preço da compra, como o initiatePayment grava (retrato do item).
+      items: [
+        { product: opts.product ?? productID, quantity, title: 'Guia de miçangas', unitPrice: 5000 },
+      ],
       paymentMethod: 'mercadopago',
       status: opts.status ?? 'pending',
       mercadopago: { paymentId, reference: crypto.randomUUID() },
@@ -575,5 +579,53 @@ describe('webhook do Mercado Pago: pagamento em dobro do mesmo carrinho', () => 
     expect(after.status).toBe('succeeded')
     expect(after.mercadopago?.paymentId).toBe(id)
     expect(await stock(productID)).toBe(before! - 1)
+  })
+})
+
+describe('retrato do item: nome e preço da compra', () => {
+  test('pedido guarda nome e preço unitário da compra: renomear o produto e mudar o preço depois não muda o pedido', async () => {
+    const id = nextId()
+    const own = await product(5)
+    const { tx } = await pending(id, { product: own, quantity: 2 })
+    expect((await notify(id)).status).toBe(200)
+    await payload.update({
+      collection: 'products',
+      id: own,
+      data: { title: 'Guia de miçangas (nova edição)', priceInBRL: 9900 },
+    })
+    const snapshot = [{ product: own, quantity: 2, title: 'Guia de miçangas', unitPrice: 5000 }]
+    const pick = (items: Transaction['items']) =>
+      items?.map((i) => ({
+        product: i.product,
+        quantity: i.quantity,
+        title: i.title,
+        unitPrice: i.unitPrice,
+      }))
+    const orders = (await ordersFor(tx.id)).docs
+    expect(orders).toHaveLength(1)
+    expect(pick(orders[0]!.items)).toEqual(snapshot)
+    expect(pick((await reload(tx.id)).items)).toEqual(snapshot)
+  })
+
+  test('preço unitário fora de centavos inteiros positivos → recusado', async () => {
+    for (const unitPrice of [12.5, 0, -100]) {
+      await expect(
+        payload.create({
+          collection: 'transactions',
+          data: {
+            customerEmail: 'cliente@exemplo.com.br',
+            amount: 5000,
+            currency: 'BRL',
+            items: [{ product: productID, quantity: 1, title: 'Guia de miçangas', unitPrice }],
+            paymentMethod: 'mercadopago',
+            status: 'pending',
+          },
+        }),
+      ).rejects.toThrow(/Preço unitário na compra/)
+    }
+  })
+
+  test('withItemSnapshot sem o array items (o plugin mudou) → erro claro', () => {
+    expect(() => withItemSnapshot([{ name: 'status', type: 'text' }])).toThrow(/items/)
   })
 })
