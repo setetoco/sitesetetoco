@@ -27,7 +27,7 @@ const collections: CollectionSlug[] = [
 /**
  * Deletes every document the test run created in the test database (created at or after `since`).
  * Pelo `payload.delete` (com os hooks). Apagar uma categoria deixa null a categoria dos submenus
- * dela no cabeçalho (ON DELETE SET NULL), e submenu sem categoria não aparece no site.
+ * dela no cabeçalho (ON DELETE SET NULL): esses submenus saem do cabeçalho no fim.
  */
 export async function deleteDocsCreatedSince(since: Date): Promise<void> {
   const payload = await getPayload({ config })
@@ -51,6 +51,18 @@ export async function deleteDocsCreatedSince(since: Date): Promise<void> {
       collection,
       where: { createdAt: { greater_than_equal: since.toISOString() } },
       // roda fora do Next (Playwright, Vitest): revalidar a home lançaria erro
+      context,
+    })
+  }
+
+  // O submenu de uma categoria apagada fica com a categoria null, e o cabeçalho
+  // não salva mais assim ("Escolha a categoria deste menu."): sai, como no seed.
+  const header = await payload.findGlobal({ slug: 'header', depth: 0 })
+  const megaMenus = header.megaMenus ?? []
+  if (megaMenus.some((menu) => menu.category == null)) {
+    await payload.updateGlobal({
+      slug: 'header',
+      data: { megaMenus: megaMenus.filter((menu) => menu.category != null) },
       context,
     })
   }
