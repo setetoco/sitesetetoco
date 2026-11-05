@@ -58,7 +58,7 @@ Todo pacote instalado e para que serve. Pacote novo entra aqui no mesmo commit.
 | `@brazilian-utils/brazilian-utils`, `react-number-format` | CPF, CEP e celular |
 | `mercadopago` | SDK do Mercado Pago: cria e consulta pagamentos e valida a assinatura do webhook; só no servidor (`src/payments/mercadopago/client.ts` e `webhook.ts`; `tests/int/mercadopago-secrets.int.spec.ts` impede import, mesmo indireto, por componente de navegador) |
 | `cross-env`, `dotenv` | variáveis de ambiente dos scripts e do Playwright |
-| `typescript`, `@types/*`, `tsx` | tipos e execução de TS (`tsx` carrega os e2e) |
+| `typescript`, `@types/*`, `tsx` | tipos e execução de TS (`tsx` carrega os e2e e roda `tests/helpers/seedHomeCli.ts`, que grava a home do protótipo no banco de teste antes do e2e e do `test:perf`) |
 | `eslint`, `eslint-config-next`, `prettier` | lint e formatação |
 | `vitest`, `@vitejs/plugin-react`, `vite-tsconfig-paths`, `jsdom`, `@testing-library/react` | testes de unidade/integração (`test:int`, ambiente jsdom) e os que usam a internet (`test:net`: sandbox do Mercado Pago, Cloudinary, mídia; `vitest.net.config.mts`) |
 | `@playwright/test`, `@axe-core/playwright` | testes e2e, acessibilidade e metas de velocidade (`test:perf`) |

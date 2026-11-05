@@ -113,6 +113,6 @@ Severidade: **A** alto · **M** médio · **B** baixo. `L` = linha do protótipo
 | 14 | Vermelho de erro como fundo de selo de desconto/favorito | `feedback-erro-*` | Nunca usar cor de erro para promoção (desconto é "Depois da 1ª venda"). |
 | 15 | Dourado `gold-500` como fundo de miniatura, `terra-500` como fundo | sem slot | Usar `superficie-inversa-realce` (miniatura sem foto); não criar slots só para foto provisória. |
 
-## Fora dos protótipos: header e rodapé atuais do template
+## Fora dos protótipos: header e rodapé do template (resolvido na etapa 6)
 
-O axe em `/design-system` acusa no header e rodapé do template: `color-contrast` (textos do rodapé), `target-size` (links do rodapé) e `button-name` (carrinho no celular). Esses dois serão refeitos na etapa 6 (`docs/roadmap.md`). Até lá, o teste de axe olha só o `#conteudo` (o `<main id="conteudo">`), em 1440 e em 320 px.
+O axe em `/design-system` acusava no header e rodapé do template: `color-contrast` (textos do rodapé), `target-size` (links do rodapé) e `button-name` (carrinho no celular). Resolvido em 05/11/2026 (etapa 6): os dois foram refeitos a partir de `home.html` (`src/components/Header`, `src/components/Footer`; regras em `docs/design.md`, "Cabeçalho e rodapé"), e o axe WCAG 2.2 AA passou a olhar a página inteira, não só o `#conteudo`, em 1440 e 320 px (`tests/e2e/design-system.e2e.spec.ts`, `home.e2e.spec.ts` e `checkout.e2e.spec.ts`, inclusive com submenu, gaveta, paleta de busca e mini-carrinho abertos).

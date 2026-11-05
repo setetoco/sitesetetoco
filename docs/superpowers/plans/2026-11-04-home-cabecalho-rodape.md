@@ -1,6 +1,8 @@
 # Home, cabeçalho e rodapé (Etapa 6) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **Executado:** etapa 6 fechada em 05/11/2026 (commits `92f55f6` a `docs: close stage 6`, base `60b04d5`), com revisão por tarefa e revisão final independente depois do fechamento. Registro histórico: `[x]` = feito; `[ ]` = não feito, com o motivo ao lado. Onde a execução divergiu do plano, a linha "Desvio" da tarefa diz o que ficou. Regras atuais: `docs/design.md` (Identidade 9, "Cabeçalho e rodapé", Ícones 4 e 6, Acessibilidade 9). Os filtros `pnpm test:int -- <nomes>` dos passos não filtram (o script ignora): os testes focados rodaram com `pnpm exec vitest run --config ./vitest.config.mts <arquivo>`.
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Home, cabeçalho e rodapé idênticos a `docs/prototypes/home.html`, com todo conteúdo editável no painel, exemplos fictícios só em desenvolvimento e metas medidas de velocidade, acessibilidade e SEO.
 
@@ -48,10 +50,12 @@
 **Interfaces:**
 - Produces: `isVisible(isExample: boolean | null | undefined, env: string): boolean` · `isExampleOnlyVisible(env: string): boolean` (`env !== 'production'`) · `envOf(isProduction: boolean): 'production' | 'development'` · `isExampleField(): CheckboxField` (`name: 'isExample'`, label "Conteúdo de exemplo", `admin.description` "Só aparece no ambiente de desenvolvimento, com o selo EXEMPLO.", `defaultValue: false`) · `<ExampleSeal show={boolean} />` (selo "EXEMPLO" no canto do bloco, texto lido pelo leitor de tela) · `safely<T>(label: string, fn: () => Promise<T>, log?: (msg: string, err: unknown) => void): Promise<T | null>` · `<BlockBoundary name={string}>{children}</BlockBoundary>` (error boundary de cliente: erro de render de um filho, inclusive componente de servidor, vira `null` e `console.error` com o `name`).
 
-- [ ] **Step 1: testes que falham.** `example-content`: `isVisible(true,'production')===false`, `isVisible(true,'development')===true`, `isVisible(false,'production')===true`, `isVisible(undefined,'production')===true`, `isExampleOnlyVisible('production')===false`; `ExampleSeal show` mostra "EXEMPLO", `show={false}` nada. `safely`: resolve → valor; lança → `null` e `log` uma vez com o `label`. `BlockBoundary`: filho que lança some e o irmão ao lado continua na tela. `leftovers.test`: linha com `BEMVINDO`, `00.000.000/0001-00` ou `5511999999999` gera sobra "Exemplo do protótipo".
-- [ ] **Step 2:** `pnpm test:int -- example-content safely leftovers` → FAIL.
-- [ ] **Step 3:** implementar. Regra nova: `{ category: 'Exemplo do protótipo', pattern: /BEMVINDO|00\.000\.000\/0001-00|5511999999999|\+12 mil/ }` (o `src/endpoints/seed/homeExamples.ts` da Task 12 terá `BEMVINDO` e o CNPJ: o `check:launch` reprova enquanto ele existir). Header, Footer, Banner, `error.tsx` e `not-found.tsx` do exemplo só entram nos guardas quando forem refeitos (Tasks 7, 8 e 13).
-- [ ] **Step 4:** PASS; `pnpm test:int` inteiro continua verde com o `next/cache` simulado. **Step 5:** quebrar `isVisible` (sempre `true`) → falha; desfazer. Commit `feat: example-content flag, error isolation and launch rule`.
+- [x] **Step 1: testes que falham.** `example-content`: `isVisible(true,'production')===false`, `isVisible(true,'development')===true`, `isVisible(false,'production')===true`, `isVisible(undefined,'production')===true`, `isExampleOnlyVisible('production')===false`; `ExampleSeal show` mostra "EXEMPLO", `show={false}` nada. `safely`: resolve → valor; lança → `null` e `log` uma vez com o `label`. `BlockBoundary`: filho que lança some e o irmão ao lado continua na tela. `leftovers.test`: linha com `BEMVINDO`, `00.000.000/0001-00` ou `5511999999999` gera sobra "Exemplo do protótipo".
+- [x] **Step 2:** `pnpm test:int -- example-content safely leftovers` → FAIL.
+- [x] **Step 3:** implementar. Regra nova: `{ category: 'Exemplo do protótipo', pattern: /BEMVINDO|00\.000\.000\/0001-00|5511999999999|\+12 mil/ }` (o `src/endpoints/seed/homeExamples.ts` da Task 12 terá `BEMVINDO` e o CNPJ: o `check:launch` reprova enquanto ele existir). Header, Footer, Banner, `error.tsx` e `not-found.tsx` do exemplo só entram nos guardas quando forem refeitos (Tasks 7, 8 e 13).
+- [x] **Step 4:** PASS; `pnpm test:int` inteiro continua verde com o `next/cache` simulado. **Step 5:** quebrar `isVisible` (sempre `true`) → falha; desfazer. Commit `feat: example-content flag, error isolation and launch rule`.
+
+- Desvio: o `BlockBoundary` usa o `catchError` de `next/error` (não engole `notFound`/`redirect`); o erro de componente de servidor é isolado pelo `safely()` da consulta.
 
 ### Task 2: Autoplay do carrossel com pausa
 
@@ -62,8 +66,8 @@
 **Interfaces:**
 - Produces: `<CarouselPlayPause />` (dentro de `<Carousel>`; `ui/button` com rótulo visível "Pausar" / "Reproduzir") · `useCarouselAutoplay(): { available: boolean; playing: boolean; toggle(): void }`. Autoplay: `Autoplay({ delay, stopOnInteraction: false, stopOnMouseEnter: true, stopOnFocusIn: true })`.
 
-- [ ] **Step 1: testes que falham:** com movimento reduzido, `withoutAutoMotion` segue tirando o `autoScroll`, mas mantém o `autoplay` com `playOnInit: false` (ajustar o teste atual): nada anda sozinho e o botão nasce "Reproduzir"; "Reproduzir" chama `play()`; "Pausar" chama `stop()` e o rótulo vira "Reproduzir"; sem autoplay, `CarouselPlayPause` não renderiza.
-- [ ] **Step 2–4:** FAIL → implementar (atualizar o comentário de `withoutAutoMotion` e a regra 9: parado com movimento reduzido, anda só se o usuário pedir) → PASS. **Step 5:** quebrar o `toggle`; desfazer. Commit `feat: carousel autoplay with pause control`.
+- [x] **Step 1: testes que falham:** com movimento reduzido, `withoutAutoMotion` segue tirando o `autoScroll`, mas mantém o `autoplay` com `playOnInit: false` (ajustar o teste atual): nada anda sozinho e o botão nasce "Reproduzir"; "Reproduzir" chama `play()`; "Pausar" chama `stop()` e o rótulo vira "Reproduzir"; sem autoplay, `CarouselPlayPause` não renderiza.
+- [x] **Step 2–4:** FAIL → implementar (atualizar o comentário de `withoutAutoMotion` e a regra 9: parado com movimento reduzido, anda só se o usuário pedir) → PASS. **Step 5:** quebrar o `toggle`; desfazer. Commit `feat: carousel autoplay with pause control`.
 
 ### Task 3: Ícones das categorias e lista cacheada
 
@@ -75,8 +79,10 @@
 **Interfaces:**
 - Produces: `CATEGORY_ICONS: Record<string, IconName>` (`goblet` Firmas, `medal` Pingentes, `droplet` Aromaterapia, `gem` Pedrarias, `leaf` Naturais, `key` Chaveiros, `flame` Velas, `beads` Guias; padrão `heptagram`) · campo `icon` (select, label "Ícone", opcional) · `type NavCategory = { id: number; title: string; slug: string; icon: IconName; href: string }` (`href` = `/shop?category=<id>`: a `/shop` atual filtra por id) · `getCategories(): Promise<NavCategory[]>` (ordem `createdAt` = ordem do cadastro; a mesma no menu, na fileira e no rodapé; `unstable_cache`, tag `categories`) · hooks `afterChange`/`afterDelete` de `categories`: `revalidateTag('categories', 'max')`.
 
-- [ ] **Step 1:** testes que falham: cada valor de `CATEGORY_ICONS` existe em `ICON_NAMES`; sem ícone → `heptagram`; hook chama `revalidateTag('categories', 'max')`; com `context.disableRevalidate` não chama. `goblet` e `beads` próprios via `createLucideIcon`, desenho de `home.html` L1869 e L1918 (Ícones 4).
-- [ ] **Step 2–4:** FAIL → implementar → PASS; `pnpm generate:types`. **Step 5:** quebra do fallback; commit `feat: category icons and cached category list`.
+- [x] **Step 1:** testes que falham: cada valor de `CATEGORY_ICONS` existe em `ICON_NAMES`; sem ícone → `heptagram`; hook chama `revalidateTag('categories', 'max')`; com `context.disableRevalidate` não chama. `goblet` e `beads` próprios via `createLucideIcon`, desenho de `home.html` L1869 e L1918 (Ícones 4).
+- [x] **Step 2–4:** FAIL → implementar → PASS; `pnpm generate:types`. **Step 5:** quebra do fallback; commit `feat: category icons and cached category list`.
+
+- Desvio: `medal`/`flame` do Lucide viraram `pendant`/`candle` próprios, e `gem`/`key` também próprios, com o desenho do protótipo (fidelidade); sort `['createdAt','id']` para empate.
 
 ### Task 4: Conteúdo do cabeçalho no painel
 
@@ -94,8 +100,8 @@
   - `searchSuggestions`: grupo `{ recent: array de { term }, popular: array de { term }, isExample }`.
 - `revalidateGlobal(tag: string): GlobalAfterChangeHook` → `revalidateTag(tag, 'max')` (respeita `disableRevalidate`); `header` usa `global_header` (a tag de `getCachedGlobal`).
 
-- [ ] **Step 1:** testes que falham: os campos acima existem com `isExample`; o hook chama `revalidateTag('global_header', 'max')`.
-- [ ] **Step 2–4:** FAIL → implementar → PASS; `pnpm generate:types`; `admin-pt-br` verde. **Step 5:** quebra proposital; commit `feat: header global content fields`.
+- [x] **Step 1:** testes que falham: os campos acima existem com `isExample`; o hook chama `revalidateTag('global_header', 'max')`.
+- [x] **Step 2–4:** FAIL → implementar → PASS; `pnpm generate:types`; `admin-pt-br` verde. **Step 5:** quebra proposital; commit `feat: header global content fields`.
 
 ### Task 5: Barra de avisos
 
@@ -107,8 +113,10 @@
 **Interfaces:**
 - Produces: `<AnnouncementBar items={Announcement[]} isProduction={boolean} />`, `Announcement = { text: string; highlight?: string | null; isExample?: boolean | null }`.
 
-- [ ] **Step 1:** testes (timers falsos) que falham: exemplos somem com `isProduction`; troca a cada 5000 ms; "Pausar avisos" para; "Fechar aviso" remove a barra; movimento reduzido → nasce pausada; 0 itens → `null`; 1 item → sem pausa; sem `aria-live`; altura `altura-avisos` fixa.
-- [ ] **Step 2–4:** FAIL → implementar (visual `.announce`, L90–111) → PASS; `pnpm contrast`. **Step 5:** quebra proposital; commit `feat: announcement bar`.
+- [x] **Step 1:** testes (timers falsos) que falham: exemplos somem com `isProduction`; troca a cada 5000 ms; "Pausar avisos" para; "Fechar aviso" remove a barra; movimento reduzido → nasce pausada; 0 itens → `null`; 1 item → sem pausa; sem `aria-live`; altura `altura-avisos` fixa.
+- [x] **Step 2–4:** FAIL → implementar (visual `.announce`, L90–111) → PASS; `pnpm contrast`. **Step 5:** quebra proposital; commit `feat: announcement bar`.
+
+- Desvio: o mouse em cima e o foco pausam a barra enquanto duram (como o carrossel); fade de saída com o token `duracao-media`; ao fechar, o foco vai ao próximo elemento visível (nunca ao `<body>`).
 
 ### Task 6: Cabeçalho principal, busca e mini-carrinho
 
@@ -128,8 +136,10 @@
   - `MiniCart`: itens reais (`StoreImage` uso `cartThumb` 1:1 com `sizes` da miniatura do protótipo; nome, qtd, `Price`), "Remover" (`removeItem`), subtotal, "Finalizar compra" → `/checkout`; barra de frete grátis e "Ver carrinho completo" só como exemplo; vazio → `EmptyState` com "Ver produtos". Título do mini-carrinho fica dentro do diálogo (fora da ordem de títulos da página).
 - O `logo.tsx` antigo ainda é usado pelo rodapé: sai na Task 8. `src/components/Header` entra nos guardas na Task 7 (o `MobileMenu` antigo ainda existe aqui).
 
-- [ ] **Step 1:** testes que falham: logo com nome "Loja 7 Toco" e link `/`; logado "Olá, Maria" para `name: 'Maria Silva'`; `cartThumb` em `IMAGE_USAGES`; botão "Carrinho, N itens"; "Entrar ou cadastrar" com nome acessível no celular; WhatsApp só com `whatsappUrl()` real ou exemplo visível; Favoritos só em dev com `showFavorites`; paleta abre com `/` e pelo campo do celular, Enter → `/shop?q=vela`, Esc e "Fechar busca" fecham e devolvem o foco; mini-carrinho vazio → estado vazio.
-- [ ] **Step 2–4:** FAIL → implementar (visual `.header-main`, L1355–1430) → PASS; `pnpm generate:types`; `pnpm exec knip`; `pnpm lint`; `pnpm contrast`. **Step 5:** quebra proposital (nome do carrinho); commit `feat: store header with search palette and mini cart`.
+- [x] **Step 1:** testes que falham: logo com nome "Loja 7 Toco" e link `/`; logado "Olá, Maria" para `name: 'Maria Silva'`; `cartThumb` em `IMAGE_USAGES`; botão "Carrinho, N itens"; "Entrar ou cadastrar" com nome acessível no celular; WhatsApp só com `whatsappUrl()` real ou exemplo visível; Favoritos só em dev com `showFavorites`; paleta abre com `/` e pelo campo do celular, Enter → `/shop?q=vela`, Esc e "Fechar busca" fecham e devolvem o foco; mini-carrinho vazio → estado vazio.
+- [x] **Step 2–4:** FAIL → implementar (visual `.header-main`, L1355–1430) → PASS; `pnpm generate:types`; `pnpm exec knip`; `pnpm lint`; `pnpm contrast`. **Step 5:** quebra proposital (nome do carrinho); commit `feat: store header with search palette and mini cart`.
+
+- Desvio: ícones do cabeçalho desenhados do protótipo, pulso do contador do carrinho (parado com movimento reduzido), `MiniCart.tsx` nos guardas; "Entrar" visível no celular (decisão do dono no brainstorming). `MobileMenu` antigo adaptado a `NavCategory[]` até a Task 7.
 
 ### Task 7: Menu de categorias, submenus e gaveta do celular
 
@@ -143,8 +153,10 @@
 - Consumes: `NavCategory[]` (Task 3), `Header['megaMenus']`, `Header['institutional']` (Task 4), `ui/sheet` (foco, inerte, Esc).
 - Produces: `<CategoryNav categories megaMenus institutional isProduction />` e `<MobileMenu … />`. Títulos das colunas do submenu ("Por linha", "Por material"…) **não são títulos de seção** (o protótipo usa `h3`): viram texto com `id` que rotula a lista (`aria-labelledby`), para não bagunçar a ordem de títulos da página.
 
-- [ ] **Step 1:** testes que falham: categorias na ordem do cadastro com o `href` de `NavCategory`; com submenu visível → botão `aria-expanded` que abre o painel; sem submenu visível (produção + exemplo) → link simples; Esc fecha e devolve o foco; um submenu por vez; "Institucional" some sem coluna visível; nenhum `h1–h6` dentro do submenu; a gaveta lista as categorias e fecha com "Fechar menu".
-- [ ] **Step 2–4:** FAIL → implementar (visual `.cat-nav`/`.mega` L1440–1720, `.drawer` L1804–1858) → PASS; guardas verdes. **Step 5:** quebra proposital; commit `feat: category nav, mega menus and mobile drawer`.
+- [x] **Step 1:** testes que falham: categorias na ordem do cadastro com o `href` de `NavCategory`; com submenu visível → botão `aria-expanded` que abre o painel; sem submenu visível (produção + exemplo) → link simples; Esc fecha e devolve o foco; um submenu por vez; "Institucional" some sem coluna visível; nenhum `h1–h6` dentro do submenu; a gaveta lista as categorias e fecha com "Fechar menu".
+- [x] **Step 2–4:** FAIL → implementar (visual `.cat-nav`/`.mega` L1440–1720, `.drawer` L1804–1858) → PASS; guardas verdes. **Step 5:** quebra proposital; commit `feat: category nav, mega menus and mobile drawer`.
+
+- Desvio: a linha principal do cabeçalho tem 76 px (`.header-main` do protótipo) e o `scroll-padding` conta a divisória; painel aberto por clique não fecha ao tirar o mouse.
 
 ### Task 8: Rodapé
 
@@ -157,8 +169,10 @@
 - Consumes: `revalidateGlobal` (Task 4), `getCategories`, `Logo`, `isVisible`, `findLeftovers`.
 - Produces campos do global `footer`: `trust` (array de `{ icon: select de IconName, text, isExample }`), `about` (textarea), `paymentMethods` (array de `{ label, isExample }`), `columns` (array de `{ title, links: array de { link(), isExample } }`; a coluna "Categorias" é automática), `seo` (`{ title, text, isExample }`), `legal` (`{ cnpj, isExample, madeWith }`). Hook `revalidateGlobal('global_footer')`.
 
-- [ ] **Step 1:** testes que falham: "© {ano em São Paulo} Loja 7 Toco"; CNPJ, "Boleto" e frases da faixa somem com `isProduction`; coluna Categorias real; "Acompanhar pedido" real; `findLeftovers(container.innerHTML, 'footer')` → `[]` (sem escrever as frases proibidas no teste); hook com a tag `global_footer`.
-- [ ] **Step 2–4:** FAIL → implementar (visual L2523–2600) → PASS; `pnpm generate:types`; `pnpm exec knip`. **Step 5:** quebra proposital; commit `feat: store footer`.
+- [x] **Step 1:** testes que falham: "© {ano em São Paulo} Loja 7 Toco"; CNPJ, "Boleto" e frases da faixa somem com `isProduction`; coluna Categorias real; "Acompanhar pedido" real; `findLeftovers(container.innerHTML, 'footer')` → `[]` (sem escrever as frases proibidas no teste); hook com a tag `global_footer`.
+- [x] **Step 2–4:** FAIL → implementar (visual L2523–2600) → PASS; `pnpm generate:types`; `pnpm exec knip`. **Step 5:** quebra proposital; commit `feat: store footer`.
+
+- Desvio: remoção do `navItems` do rodapé em duas fases (só a remoção, depois os campos novos) para o ajuste automático do banco de teste não pedir confirmação; as 4 linhas do exemplo foram esvaziadas pelo Local API antes. Títulos de coluna `h2`.
 
 ### Task 9: Blocos do topo da home (categorias, hero, destaques)
 
@@ -177,8 +191,10 @@
   - `featureCards` `{ cards: array (máx. 3) de { kicker, title, product: relationship products, priceFromCents, linkLabel, isExample } }` (com produto, preço e link do produto; "a partir de" com `Price`).
   - `RenderBlocks`: cada bloco novo dentro de `<BlockBoundary name={blockType}>`, sem o `my-16` do template (espaço `gap-secao`); `blockName` vira `id` quando existe.
 
-- [ ] **Step 1:** testes que falham: cada bloco com dados vazios → `null`; hero com um `h1` igual ao `title`; slides com "Oxóssi" + "Trono do Conhecimento" e "Iansã" + "Trono da Lei e do Tempo"; 1º slide com foto tem `preload`; "Pausar" presente; sem `productShowcase` na página, o botão primário não aparece; cards de exemplo somem com `isProduction`; o hook de `orixas` chama `revalidatePath('/')`.
-- [ ] **Step 2–4:** FAIL → implementar (visual L1860–2066) → PASS; `pnpm generate:types`; `pnpm contrast`. **Step 5:** quebra proposital; commit `feat: home top blocks (categories, hero, feature cards)`.
+- [x] **Step 1:** testes que falham: cada bloco com dados vazios → `null`; hero com um `h1` igual ao `title`; slides com "Oxóssi" + "Trono do Conhecimento" e "Iansã" + "Trono da Lei e do Tempo"; 1º slide com foto tem `preload`; "Pausar" presente; sem `productShowcase` na página, o botão primário não aparece; cards de exemplo somem com `isProduction`; o hook de `orixas` chama `revalidatePath('/')`.
+- [x] **Step 2–4:** FAIL → implementar (visual L1860–2066) → PASS; `pnpm generate:types`; `pnpm contrast`. **Step 5:** quebra proposital; commit `feat: home top blocks (categories, hero, feature cards)`.
+
+- Desvio: espaço entre os blocos da home segue o protótipo (cada bloco com a própria margem: categorias 8 px, hero 20 px, cartões 40 px), não o `gap-secao` uniforme; o botão primário do hero sempre leva a `#mais-vendidos` (sem campo de link no painel), dourado por fidelidade (único dourado da tela; o dono pode rever); helper único de "a partir de" em `src/lib/productPrice.ts`.
 
 ### Task 10: Vitrine "Mais vendidos" com sorteio diário
 
@@ -196,8 +212,10 @@
   - `ProductCard`: nova disponibilidade `hasOptions` → ação vira link "Ver opções" para o `href` do produto (sem `onAddToCart`).
   - Bloco `productShowcase` `{ title (padrão "Mais vendidos"), tabs: checkbox, viewAllLabel, exampleCards: array de { name, category, cents, oldCents, rating, reviews, badge, stockNote }, isExample }`, `id="mais-vendidos"`. Título mostrado: "Mais vendidos" em `bestSellers`, "Destaques" em `picked`. Exemplo visível → `exampleCards` com `ExampleProductCard` (nota, preço antigo, desconto, aviso de estoque, selo) e `ExampleSeal`. Real: `ProductCard` com `onAddToCart` via `useCart().addItem` (sem variação), `hasOptions` (com variação), `soldOut` (sem estoque).
 
-- [ ] **Step 1:** testes que falham: 7 produtos vendidos → `picked`; 8 → `bestSellers` na ordem certa; mesma `dayKey` → mesma lista, outra → outra ordem; `saoPauloDayKey(new Date('2026-11-05T02:30:00Z'))` → `2026-11-04`; título "Destaques" em `picked`; `ProductCard` `hasOptions` mostra o link "Ver opções" e não chama `addItem`; esgotado → "Esgotado" bloqueado; lista vazia → `null`; exemplo some com `isProduction`; hero mostra "Ver mais vendidos" com `showcaseMode: 'bestSellers'`.
-- [ ] **Step 2–4:** FAIL → implementar (visual L2068–2232) → PASS; `pnpm generate:types`. **Step 5:** quebra proposital (mínimo 8 → 7); commit `feat: home product showcase with daily pick and best sellers`.
+- [x] **Step 1:** testes que falham: 7 produtos vendidos → `picked`; 8 → `bestSellers` na ordem certa; mesma `dayKey` → mesma lista, outra → outra ordem; `saoPauloDayKey(new Date('2026-11-05T02:30:00Z'))` → `2026-11-04`; título "Destaques" em `picked`; `ProductCard` `hasOptions` mostra o link "Ver opções" e não chama `addItem`; esgotado → "Esgotado" bloqueado; lista vazia → `null`; exemplo some com `isProduction`; hero mostra "Ver mais vendidos" com `showcaseMode: 'bestSellers'`.
+- [x] **Step 2–4:** FAIL → implementar (visual L2068–2232) → PASS; `pnpm generate:types`. **Step 5:** quebra proposital (mínimo 8 → 7); commit `feat: home product showcase with daily pick and best sellers`.
+
+- Desvio: o hook de `products` revalida só produto publicado (criar no painel quebrava); variações também revalidam; abas da vitrine são rádios nativos; a baixa de estoque do webhook não revalida a vitrine (anotado na etapa 14 do roadmap).
 
 ### Task 11: Blocos do meio e do fim da home
 
@@ -210,8 +228,10 @@
 - Produces blocos (todos recebem `isProduction` do `RenderBlocks`): `purposeCards` `{ title, subtitle, cards: array (máx. 4) de { title, text, linkLabel, link: link() (padrão `/shop`), image } }` (foto pelo uso `category`) · `editorialStory` `{ kicker, title, text, priceFromCents, primaryLink, secondaryLink, image, isExample }` · `weeklyOffers` `{ title, viewAllLabel, cards: array de { name, category, cents, oldCents, discountLabel, rating, reviews, sold, total } }` · `socialProof` `{ title, stats: array de { value, label }, testimonials: array de { quote, name, place } }` · `blogTeaser` `{ title, subtitle, viewAllLabel, posts: array de { tag, title, excerpt, meta } }` · `newsletter` `{ kicker, title, text, buttonLabel, note, successMessage }`. Os quatro últimos renderizam só com `isExampleOnlyVisible(envOf(isProduction))`, sempre com `ExampleSeal`, e têm `id` fixo na seção: `ofertas`, `prova-social`, `blog`, `newsletter` (a Task 15 procura por eles).
 - Newsletter: não envia nada; e-mail inválido → erro abaixo do campo (`aria-describedby`), valor mantido, placeholder intacto; válido → `successMessage`.
 
-- [ ] **Step 1:** testes que falham: cada bloco vazio → `null`; os quatro de exemplo → `null` com `isProduction`; newsletter com "abc" mantém o valor e mostra o erro ligado ao campo; e-mail válido mostra a mensagem e não chama `fetch`.
-- [ ] **Step 2–4:** FAIL → implementar (visual L2234–2522) → PASS; `pnpm generate:types`. **Step 5:** quebra proposital; commit `feat: home content blocks`.
+- [x] **Step 1:** testes que falham: cada bloco vazio → `null`; os quatro de exemplo → `null` com `isProduction`; newsletter com "abc" mantém o valor e mostra o erro ligado ao campo; e-mail válido mostra a mensagem e não chama `fetch`.
+- [x] **Step 2–4:** FAIL → implementar (visual L2234–2522) → PASS; `pnpm generate:types`. **Step 5:** quebra proposital; commit `feat: home content blocks`.
+
+- Desvio: gradientes, ilustrações grandes (`Illustration`, `docs/design.md` Ícones 6), marca-d'água e barra dourada do protótipo refeitos com tokens (novos: `arte-provisoria-escura`, `arte-provisoria-quente`); botão da newsletter marrom (o dourado é do hero) na pílula do protótipo.
 
 ### Task 12: Montagem da home, seed e SEO
 
@@ -225,8 +245,10 @@
 - Consumes: blocos (Tasks 9–11), globais (Tasks 4 e 8), `throne` (Task 9).
 - Produces: `seedHome(payload: Payload): Promise<void>` — cria/atualiza a home, os globais `header`/`footer`, os 12 Orixás (com `throne`) e as categorias que faltarem (uma a uma, em ordem), tudo com `context: { disableRevalidate: true }`; **não apaga nada e não sobe mídia** (slides e cartões com desenho provisório). Página `home`: `hero.type: 'none'`, blocos na ordem do protótipo, `meta.title`/`meta.description` em pt-BR. Sem home publicada → `EmptyState` "Loja em preparação" com "Ver produtos".
 
-- [ ] **Step 1:** testes que falham: depois de `seedHome`, blocos na ordem `categoryIcons, heroOrixas, featureCards, productShowcase, purposeCards, editorialStory, weeklyOffers, socialProof, blogTeaser, newsletter`; itens fictícios com `isExample: true`; hero não é exemplo; `meta.title` preenchido; rodar `seedHome` duas vezes não duplica nada. `home-page`: página com todos os blocos vazios renderiza sem erro (só cabeçalho/rodapé).
-- [ ] **Step 2–4:** FAIL → implementar → PASS. ⚠️ Antes de rodar o seed completo (botão do painel) no banco de dev, **parar e pedir ok ao dono** (apaga tudo); alternativa sem apagar: `pnpm exec tsx tests/helpers/seedHomeCli.ts` com o banco de dev, depois de confirmar com o dono. Abrir `localhost:3000` e conferir contra o protótipo. **Step 5:** quebra proposital; commit `feat: home page seed matching the prototype`.
+- [x] **Step 1:** testes que falham: depois de `seedHome`, blocos na ordem `categoryIcons, heroOrixas, featureCards, productShowcase, purposeCards, editorialStory, weeklyOffers, socialProof, blogTeaser, newsletter`; itens fictícios com `isExample: true`; hero não é exemplo; `meta.title` preenchido; rodar `seedHome` duas vezes não duplica nada. `home-page`: página com todos os blocos vazios renderiza sem erro (só cabeçalho/rodapé).
+- [x] **Step 2–4:** FAIL → implementar → PASS. ⚠️ Antes de rodar o seed completo (botão do painel) no banco de dev, **parar e pedir ok ao dono** (apaga tudo); alternativa sem apagar: `pnpm exec tsx tests/helpers/seedHomeCli.ts` com o banco de dev, depois de confirmar com o dono. Abrir `localhost:3000` e conferir contra o protótipo. **Step 5:** quebra proposital; commit `feat: home page seed matching the prototype`.
+
+- Desvio: a rota de seed revalida depois do seed; o seed completo apaga as páginas e limpa os submenus antes das categorias (chave estrangeira); `cleanup.ts` tira submenus de categorias apagadas. O seed completo no banco de dev foi feito pelo dono, pelo botão do painel.
 
 ### Task 13: Páginas de erro, 404 e bloco Banner
 
@@ -235,8 +257,10 @@
 - Modify: `tests/int/no-hardcoded-color.int.spec.ts` (sai a exceção `bg-*/30`), `tests/helpers/guarded.ts` e `eslint.config.mjs` (+ Banner, `error.tsx`, `not-found.tsx`)
 - Test: `tests/int/error-pages.int.spec.tsx`
 
-- [ ] **Step 1:** testes que falham: 404 com `EmptyState` "Página não encontrada" e "Voltar para a página inicial"; erro com "Algo deu errado" e "Tentar de novo", que chama `retry` (prop do Next 16.3+, que busca os dados de novo; não `reset`); Banner sem cor solta (guarda sem exceção).
-- [ ] **Step 2–4:** FAIL → implementar (ler `node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/error.md`) → PASS. **Step 5:** quebra proposital; commit `feat: store error, not-found and banner`.
+- [x] **Step 1:** testes que falham: 404 com `EmptyState` "Página não encontrada" e "Voltar para a página inicial"; erro com "Algo deu errado" e "Tentar de novo", que chama `retry` (prop do Next 16.3+, que busca os dados de novo; não `reset`); Banner sem cor solta (guarda sem exceção).
+- [x] **Step 2–4:** FAIL → implementar (ler `node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/error.md`) → PASS. **Step 5:** quebra proposital; commit `feat: store error, not-found and banner`.
+
+- Desvio: `EmptyState` ganhou `as="h1"` e o prop `icon`; o Banner mostra o estado pelo ícone (rótulo `sr-only`), não só pela cor.
 
 ### Task 14: E2E da home (acessibilidade, teclado, 320 px)
 
@@ -244,8 +268,10 @@
 - Create: `tests/e2e/home.e2e.spec.ts`
 - Modify: `playwright.config.ts` (`webServer.command`: `pnpm exec tsx tests/helpers/seedHomeCli.ts && pnpm dev` — semeia antes de o servidor subir, então não há cache velho), `tests/e2e/design-system.e2e.spec.ts` e `tests/e2e/checkout.e2e.spec.ts` (axe sem `.include('#conteudo')`; tirar o comentário da etapa 6), `tests/e2e/frontend.e2e.spec.ts` (o que mudou na home), `tests/e2e/shop-images.e2e.spec.ts` e `tests/e2e/admin-locale.e2e.spec.ts` (gravações pelo Local API com `context: { disableRevalidate: true }`), `tests/e2e/design-system-visual.e2e.spec.ts-snapshots/*` (regerar com `--update-snapshots`; conferir a diferença — só cabeçalho e rodapé podem mudar)
 
-- [ ] **Step 1: testes:** axe WCAG 2.2 AA na página inteira em 1440 e 320 px, também com submenu, gaveta, paleta e mini-carrinho abertos (um teste cada); 320 px sem rolagem lateral com textos de 120 caracteres no aviso, no slide e no nome do produto (gravados pelo Local API com `disableRevalidate` e lidos depois de recarregar em dev); `smallTouchTargets(page, 'body')` vazio (cabeçalho e rodapé inclusos); um único `h1` e nenhum salto de nível nos títulos visíveis; "Pausar" → o slide ativo não muda em 7 s; `reducedMotion: 'reduce'` → carrossel e barra parados; teclado: Tab alcança "Ir para o conteúdo", submenu (Enter abre, Esc fecha, foco volta), gaveta e paleta; o elemento focado nunca fica sob o cabeçalho preso; selo "EXEMPLO" visível em dev.
-- [ ] **Step 2:** `pnpm test:e2e` inteiro → verde, sem teste instável. **Step 3:** quebra proposital (tirar o nome do carrinho) → falha; desfazer. Commit `test: home e2e accessibility and keyboard`.
+- [x] **Step 1: testes:** axe WCAG 2.2 AA na página inteira em 1440 e 320 px, também com submenu, gaveta, paleta e mini-carrinho abertos (um teste cada); 320 px sem rolagem lateral com textos de 120 caracteres no aviso, no slide e no nome do produto (gravados pelo Local API com `disableRevalidate` e lidos depois de recarregar em dev); `smallTouchTargets(page, 'body')` vazio (cabeçalho e rodapé inclusos); um único `h1` e nenhum salto de nível nos títulos visíveis; "Pausar" → o slide ativo não muda em 7 s; `reducedMotion: 'reduce'` → carrossel e barra parados; teclado: Tab alcança "Ir para o conteúdo", submenu (Enter abre, Esc fecha, foco volta), gaveta e paleta; o elemento focado nunca fica sob o cabeçalho preso; selo "EXEMPLO" visível em dev.
+- [x] **Step 2:** `pnpm test:e2e` inteiro → verde, sem teste instável. **Step 3:** quebra proposital (tirar o nome do carrinho) → falha; desfazer. Commit `test: home e2e accessibility and keyboard`.
+
+- Desvio: o `webServer` também apaga `.next/dev/cache/fetch-cache` antes do seed; a newsletter empilha abaixo de 18rem (campo de ~40 px em 320 px); `tests/helpers/touch.ts` foca os links que só aparecem com foco; snapshots de `/design-system` regenerados (banco de teste agora semeado).
 
 ### Task 15: Metas de velocidade e "exemplo não vai para o ar"
 
@@ -253,15 +279,17 @@
 - Create: `playwright.perf.config.ts` (`webServer.command`: `pnpm exec tsx tests/helpers/seedHomeCli.ts && pnpm build && pnpm start`, `env: testEnv`, `reuseExistingServer: false`), `tests/perf/home.perf.spec.ts`
 - Modify: `package.json` (script `test:perf`), `CLAUDE.md` (comando novo e item 1 do "Pronto" — mudança no arquivo de regras do dono, aprovada junto com este plano), `docs/stack.md`
 
-- [ ] **Step 1: testes:** primeiro confirmar que a home real está lá (`h1` do hero e os blocos `categoryIcons`, `heroOrixas`, `purposeCards` visíveis) — sem isso, o resto não vale; celular (`devices['Moto G4']`, CPU 4× mais lenta e rede "Fast 3G" por CDP): LCP ≤ 2500 ms e CLS ≤ 0,1 (rolando até o rodapé e voltando) por `PerformanceObserver`; INP: maior `event` do clique em "Pausar" e na abertura do menu ≤ 200 ms; em produção: nenhum selo "EXEMPLO", `findLeftovers(html, 'home')` → `[]` e os blocos só de exemplo (`#ofertas`, `#prova-social`, `#blog`, `#newsletter` — ids definidos nas Tasks 11 e 12) ausentes (ids da Task 11).
-- [ ] **Step 2:** `pnpm test:perf` → ajustar até passar. **Step 3:** quebra proposital (exemplo visível em produção) → falha; desfazer. Commit `test: home performance budget and no examples in production`.
+- [x] **Step 1: testes:** primeiro confirmar que a home real está lá (`h1` do hero e os blocos `categoryIcons`, `heroOrixas`, `purposeCards` visíveis) — sem isso, o resto não vale; celular (`devices['Moto G4']`, CPU 4× mais lenta e rede "Fast 3G" por CDP): LCP ≤ 2500 ms e CLS ≤ 0,1 (rolando até o rodapé e voltando) por `PerformanceObserver`; INP: maior `event` do clique em "Pausar" e na abertura do menu ≤ 200 ms; em produção: nenhum selo "EXEMPLO", `findLeftovers(html, 'home')` → `[]` e os blocos só de exemplo (`#ofertas`, `#prova-social`, `#blog`, `#newsletter` — ids definidos nas Tasks 11 e 12) ausentes (ids da Task 11).
+- [x] **Step 2:** `pnpm test:perf` → ajustar até passar. **Step 3:** quebra proposital (exemplo visível em produção) → falha; desfazer. Commit `test: home performance budget and no examples in production`.
+
+- Desvio: metadados OG com a marca da loja (`src/utilities/mergeOpenGraph.ts`); 404 global por `experimental.globalNotFound` (`src/app/global-not-found.tsx` com CSS e fontes próprios, `preload: false`, e `src/app/not-found.tsx`), para o 404 padrão em inglês sair do HTML; `src/app/(app)/[slug]` `force-dynamic` (o 404 em produção recarregava em laço); o `test:perf` também confere o 404 da loja em produção e o painel sem CSS e fontes da loja (`tests/perf/not-found.prod.spec.ts`).
 
 ### Task 16: Documentação, screenshots e fechamento
 
 **Files:**
 - Modify: `docs/design.md` (regra de exemplo, cabeçalho/rodapé, cabeçalho preso, carrossel com pausa — sai o "Pendente"), `docs/design-audit.md` (seção "Fora dos protótipos" resolvida), `docs/roadmap.md` (etapa 6 ✅ com resumo; etapa 9: `CartModal` saiu, mini-carrinho existe, falta mudar quantidade; etapa 24: revisar "Proteção" e apagar `homeExamples.ts`), `docs/stack.md`
 
-- [ ] **Step 1:** screenshots da home e do protótipo em 1440 e 320 px (página inteira, com e sem submenu aberto), lado a lado, em `~/Downloads` (sandbox desligado nesse passo; ver memória do projeto).
-- [ ] **Step 2:** "Pronto (toda etapa)": `pnpm lint` (0 erros), `pnpm exec tsc --noEmit`, `pnpm test:int`, `pnpm test:net`, `pnpm test:e2e`, `pnpm test:perf`, `pnpm contrast`, `pnpm exec knip`, `pnpm build` — saída real no relatório.
-- [ ] **Step 3:** revisor independente (subagente sem o contexto da sessão) revisa só o que a etapa mudou; corrigir o que ele achar.
-- [ ] **Step 4:** commit `docs: close stage 6`. Mostrar ao dono os screenshots e o relatório.
+- [x] **Step 1:** screenshots da home e do protótipo em 1440 e 320 px (página inteira, com e sem submenu aberto), lado a lado, em `~/Downloads` (sandbox desligado nesse passo; ver memória do projeto). Ficou: `~/Downloads/etapa-6-screens/`; submenu aberto só em 1440 px (abaixo de `lg` não há submenu, as categorias ficam na gaveta).
+- [x] **Step 2:** "Pronto (toda etapa)": `pnpm lint` (0 erros), `pnpm exec tsc --noEmit`, `pnpm test:int`, `pnpm test:net`, `pnpm test:e2e`, `pnpm test:perf`, `pnpm contrast`, `pnpm exec knip`, `pnpm build` — saída real no relatório.
+- [ ] **Step 3:** revisor independente (subagente sem o contexto da sessão) revisa só o que a etapa mudou; corrigir o que ele achar. Não feito neste commit: a revisão final independente é disparada depois dele, e as correções entram em commits próprios.
+- [x] **Step 4:** commit `docs: close stage 6`. Mostrar ao dono os screenshots e o relatório (depois da revisão final).

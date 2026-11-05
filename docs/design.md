@@ -17,14 +17,19 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 ## Identidade (decisão do dono)
 
 1. Identidade visual é do dono. Skills de design ajudam em acessibilidade, layout, espaçamento e acabamento; **nunca trocam cores, marca ou estilo**.
-2. Protótipo é referência, não fonte de verdade. Em conflito, **WCAG vale mais que o protótipo**. Dados fictícios do protótipo (preços, avaliações, números, WhatsApp) não entram.
+2. Protótipo é referência, não fonte de verdade. Em conflito, **WCAG vale mais que o protótipo**. Dados fictícios do protótipo (preços, avaliações, números, WhatsApp) nunca vão para o ar: em desenvolvimento, só como exemplo marcado (9).
 3. Paleta: marrom (`#2A1D14`…`#5F4633`), dourado (`#C08A2D`…`#E9C87C`), creme (`#FAF7F1`/`#F0EADF`). Mudou um token → rodar o gate de contraste.
 4. Logo: heptagrama {7/3} em traço + nome em maiúsculas com tracking largo (Lora 600) + começo do nome (`wordmarkAccent`, hoje "7") em dourado, itálico e maior + slogan em maiúsculas pequenas (Inter 500). Texto em contorno (fontes OFL), então o logo não depende de fonte; nome acessível = `brand.name` ("Loja 7 Toco"). As fontes do script ficam em `scripts/brand/fonts/` e nunca vão para o site.
 5. Favicon: quadrado arredondado `superficie-inversa-elevada` com o heptagrama `destaque-marca` e traço mais grosso. O quadrado separa o símbolo da aba clara e da escura; nada de media query de tema.
 6. Fontes: Inter (texto) e Lora (títulos), hospedadas no próprio site (sem CDN de fontes). Preço e tabela sempre com números tabulares (`tnum`).
 7. Mood: sóbrio, acolhedor, digno, confiável. Não é premium nem luxuoso.
 8. Proibido no visual: caveiras, vermelho-e-preto agressivo, letra gótica, visual esotérico genérico, contador de urgência, escassez fabricada, pop-up agressivo, selo ou credencial inventados, símbolos só da linha de esquerda.
-9. Blocos sem dado real (mais vendidos, ofertas, depoimentos, blog, newsletter) ficam ocultos até existir o dado. Nunca avaliação ou número fictício.
+9. Nunca avaliação ou número fictício no ar. O fictício do protótipo (preços, notas, depoimentos, números, cupom, CNPJ, WhatsApp) é **exemplo visual**:
+   - Cada item ou bloco de exemplo tem no painel o campo "Conteúdo de exemplo" (`isExample`, `src/fields/isExample.ts`). Em desenvolvimento aparece com o selo "EXEMPLO" (`ExampleSeal`, `src/components/store/ExampleSeal.tsx`); em produção não é renderizado (`isVisible` de `src/lib/example.ts`), nem se o banco de dev for para o ar.
+   - Bloco ou item que só existe como exemplo (Ofertas da semana, Quem compra recomenda, Saberes do axé, Newsletter, Favoritos, as redes sociais da gaveta) nunca renderiza em produção, mesmo com a caixa desmarcada (`isExampleOnlyVisible`).
+   - Produção decidida no componente de servidor (`process.env.NODE_ENV === 'production'`), que passa `isProduction` como prop; nenhum componente lê `NODE_ENV` sozinho.
+   - Os textos fictícios ficam num arquivo só, `src/endpoints/seed/homeExamples.ts`; o `pnpm check:launch` acusa `BEMVINDO`, o CNPJ e o WhatsApp de exemplo e o "+12 mil" até ele sair (etapa 24).
+   - Sem dado real, o bloco some (nada de seção vazia). A vitrine da home sem vendas suficientes sorteia produtos 1 vez por dia com o título "Destaques"; "Mais vendidos" só com 8+ produtos vendidos em 30 dias (`BEST_SELLERS`, `src/lib/showcase.ts`).
 
 ## Tokens
 
@@ -122,6 +127,15 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 3. Grade de cartões: 2 colunas no celular, 3–4 a partir de `md`/`lg`. Filtros: gaveta no celular, coluna lateral a partir de `lg`.
 4. Página de produto: galeria em cima no celular, imagem × info lado a lado a partir de `lg`.
 5. Carrinho e checkout: 1 coluna no celular; a partir de `lg`, tarefa + resumo lado a lado. Resumo sempre alcançável.
+
+## Cabeçalho e rodapé
+
+1. Em toda página da loja (`src/app/(app)/layout.tsx`), como em `docs/prototypes/home.html`. Conteúdo nos globais `header` (avisos, submenus, Institucional, extras, sugestões da busca) e `footer` do painel, com cache revalidado ao salvar (tags `global_header`/`global_footer`). Categorias da coleção `categories` na ordem do cadastro, a mesma no menu, na gaveta, na fileira da home e no rodapé (`getCategories`, tag `categories`).
+2. **Preso no topo:** só a linha principal (`altura-cabecalho` 76 px / `altura-cabecalho-movel` 60 px) e, a partir de `lg`, o menu de categorias (`altura-menu-categorias`), juntos no mesmo `<header>`. A barra de avisos e a busca do celular rolam com a página. Condensar (rolagem acima de 90 px) = sombra e o slogan do logo some por opacidade; nenhuma altura muda (o protótipo encolhia a altura, o que faz a página pular). O `scroll-padding-top` de `tokens.css` soma as alturas presas em cada faixa: foco e âncora nunca ficam sob o cabeçalho.
+3. Menu: abaixo de `lg` (o protótipo cortava em 900 px; Layout 1), as categorias ficam na gaveta (`Header/MobileMenu.tsx`, sobre `ui/sheet`); a partir de `lg`, no menu (`Header/CategoryNav.tsx`). Categoria com submenu visível é botão com `aria-expanded` (mouse por cima, clique ou teclado), um painel por vez, Esc fecha e o foco volta ao botão; sem submenu, link. O título de coluna do submenu ("Por linha"…) rotula a lista (`aria-labelledby`), não é `h2–h6` (o protótipo usava `h3` antes do `h1`). "Institucional" some sem coluna visível.
+4. Linha principal: logo (`Logo`; no celular sem slogan), busca, Entrar e Carrinho. No celular: ☰ | logo | Entrar | Carrinho, só ícones com nome acessível (Entrar fica visível, decisão do dono; o protótipo escondia abaixo de 900 px). WhatsApp só com o número real de `src/lib/brand.ts` (o de exemplo, só em dev). Busca: paleta (`Header/SearchPalette.tsx`, `ui/dialog`) pelo campo, pelo atalho `/` e pelo campo do celular; Enter leva a `/shop?q=…`; no celular ocupa a tela, com "Fechar busca".
+5. Mini-carrinho (`Cart/MiniCart.tsx`): itens reais do plugin (foto `cartThumb`, nome, quantidade, `Price`), "Remover", subtotal e "Finalizar compra" → `/checkout`. Barra de frete grátis e "Ver carrinho completo" são exemplo. Mudar a quantidade: etapa 9.
+6. Rodapé (`Footer/FooterContent.tsx`): faixa de confiança, marca com texto e formas de pagamento em texto (o símbolo do Pix só com o arquivo oficial, Ícones 7), coluna Categorias automática e as colunas do painel, texto de SEO e a linha legal "© {ano em São Paulo} Loja 7 Toco" + "Feito com axé no Brasil" (CNPJ só quando houver o real). Título de coluna é `h2` (o rodapé vem depois do `h1` de qualquer página); links com alvo de 44 px; coluna ou bloco sem item visível some; selo "EXEMPLO" no fluxo do texto, não no canto. Sem redes sociais por enquanto (decisão do dono).
 
 ## Acessibilidade (WCAG 2.2 AA)
 
