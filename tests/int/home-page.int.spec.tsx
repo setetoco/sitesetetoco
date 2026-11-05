@@ -3,6 +3,7 @@ import { cloneElement, isValidElement, type ReactElement, type ReactNode } from 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import PageTemplate, { generateMetadata } from '@/app/(app)/[slug]/page'
+import { brand } from '@/lib/brand'
 import type { Page } from '@/payload-types'
 
 /**
@@ -34,7 +35,22 @@ vi.mock('@/lib/showcase', async (importOriginal) => ({
 vi.mock('@/blocks/Code/CopyButton', () => ({ CopyButton: () => null }))
 vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({ useCart: () => ({}) }))
 
+/** O jsdom não tem os observers que o carrossel do hero usa ao montar, nem `matchMedia`. */
+class FakeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
 beforeEach(() => {
+  window.IntersectionObserver = FakeObserver as unknown as typeof IntersectionObserver
+  window.ResizeObserver = FakeObserver as unknown as typeof ResizeObserver
+  window.matchMedia = vi.fn((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia
   db.pages = []
   db.find.mockImplementation(
     async ({ where }: { where: { and: { slug?: { equals: string } }[] } }) => {
@@ -97,16 +113,42 @@ const home = (over: Partial<Page> = {}): Page =>
     ...over,
   }) as Page
 
+/** Hero preenchido: slide com o Orixá populado (como o `depth` da página devolve). */
+const HERO = {
+  blockType: 'heroOrixas',
+  title: 'Tudo para o seu axé',
+  slides: [{ orixa: { id: 4, title: 'Oxóssi', throne: 'Trono do Conhecimento' } }],
+}
+
 describe('home', () => {
-  test('com todos os blocos vazios, renderiza sem erro e sem nenhuma seção', async () => {
+  test('com todos os blocos vazios, renderiza sem erro e sem nenhuma seção: só o h1 oculto', async () => {
     const errors = vi.spyOn(console, 'error')
     db.pages = [home()]
     const { container } = await renderPage()
     expect(container.querySelector('section')).toBeNull()
-    expect(screen.queryAllByRole('heading')).toHaveLength(0)
     expect(screen.queryAllByRole('link')).toHaveLength(0)
-    expect(container.textContent).toBe('')
+    // sem o hero (que leva o h1 da página), o nome da loja fica como h1 só para o leitor de tela
+    const headings = screen.getAllByRole('heading')
+    expect(headings).toHaveLength(1)
+    expect(headings[0]!.tagName).toBe('H1')
+    expect(headings[0]!.className.split(' ')).toContain('sr-only')
+    expect(container.textContent).toBe(brand.name)
     expect(errors).not.toHaveBeenCalled()
+  })
+
+  test('sem o bloco do hero no painel, o h1 oculto com o nome da loja', async () => {
+    db.pages = [home({ layout: EMPTY_LAYOUT.filter((b) => b.blockType !== 'heroOrixas') })]
+    await renderPage()
+    expect(screen.getByRole('heading', { level: 1, name: brand.name })).toBeTruthy()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  })
+
+  test('com o hero preenchido, o h1 é o do hero: um só, sem o oculto', async () => {
+    db.pages = [home({ layout: [HERO, ...EMPTY_LAYOUT.slice(2)] as typeof EMPTY_LAYOUT })]
+    await renderPage()
+    expect(screen.getByRole('heading', { level: 1, name: 'Tudo para o seu axé' })).toBeTruthy()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.queryByRole('heading', { name: brand.name })).toBeNull()
   })
 
   test('sem o hero do template, mesmo que o painel tenha um', async () => {

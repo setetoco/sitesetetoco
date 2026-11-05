@@ -14,13 +14,15 @@ import { imageTshirtWhiteData } from './image-tshirt-white'
 import { Address, Transaction, VariantOption } from '@/payload-types'
 import { seedHome } from './seedHome'
 
+// Quem aponta sai antes de quem é apontado: a home (hero → Orixás, relação
+// obrigatória) antes das categorias e dos Orixás, senão o banco recusa apagar.
 const collections: CollectionSlug[] = [
+  'pages',
   'categories',
   'orixas',
   'purposes',
   'materials',
   'media',
-  'pages',
   'products',
   'forms',
   'form-submissions',
@@ -88,11 +90,23 @@ export const seed = async ({
   // the custom `/api/seed` endpoint does not
   payload.logger.info(`— Clearing collections...`)
 
+  // Os submenus do cabeçalho apontam para categorias (relação obrigatória):
+  // saem antes delas; `seedHome` regrava o cabeçalho inteiro depois.
+  await payload.updateGlobal({
+    slug: 'header',
+    data: { megaMenus: [] },
+    context: { disableRevalidate: true },
+  })
+
   for (const collection of collections) {
     if (collection === 'media') {
       // Linha sem arquivo (tests/helpers/media.ts) sai direto; o resto pelo `payload.delete`,
       // que roda o hook que apaga o arquivo no Cloudinary (sem órfãos).
-      await payload.db.deleteMany({ collection, req, where: { cloudinaryPublicId: { exists: false } } })
+      await payload.db.deleteMany({
+        collection,
+        req,
+        where: { cloudinaryPublicId: { exists: false } },
+      })
       await payload.delete({ collection, req, where: {}, depth: 0 })
       continue
     }
@@ -156,12 +170,17 @@ export const seed = async ({
 
   payload.logger.info(`— Seeding purposes and materials...`)
 
-  const [{ docs: categoryDocs }, { docs: orixaDocs }, purposeDocs, materialDocs] = await Promise.all([
-    payload.find({ collection: 'categories', depth: 0, pagination: false }),
-    payload.find({ collection: 'orixas', depth: 0, pagination: false }),
-    Promise.all(purposes.map((title) => payload.create({ collection: 'purposes', data: { title } }))),
-    Promise.all(materials.map((title) => payload.create({ collection: 'materials', data: { title } }))),
-  ])
+  const [{ docs: categoryDocs }, { docs: orixaDocs }, purposeDocs, materialDocs] =
+    await Promise.all([
+      payload.find({ collection: 'categories', depth: 0, pagination: false }),
+      payload.find({ collection: 'orixas', depth: 0, pagination: false }),
+      Promise.all(
+        purposes.map((title) => payload.create({ collection: 'purposes', data: { title } })),
+      ),
+      Promise.all(
+        materials.map((title) => payload.create({ collection: 'materials', data: { title } })),
+      ),
+    ])
 
   const byTitle = <T extends { title: string }>(docs: T[], title: string): T => {
     const doc = docs.find((item) => item.title === title)

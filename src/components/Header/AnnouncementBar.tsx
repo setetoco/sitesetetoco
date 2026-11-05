@@ -194,13 +194,17 @@ export function AnnouncementBar({ items, isProduction }: Props) {
         <p
           data-slot="announcement"
           className={cn(
-            'line-clamp-2 text-center leading-compacta transicao-suave',
+            'line-clamp-2 min-w-0 text-center leading-compacta transicao-suave',
             fading && 'opacity-0',
           )}
         >
           <Message {...current} />
         </p>
-        <ExampleSeal show={current.isExample === true} />
+        {/* No fluxo, depois do texto (nunca por cima dele em 320 px); realce: a cor padrão do selo é a da barra. */}
+        <ExampleSeal
+          show={current.isExample === true}
+          className="static ml-2 shrink-0 bg-superficie-inversa-realce px-1.5 py-0 leading-compacta"
+        />
       </div>
       <div className="flex h-altura-avisos shrink-0 pr-0.5">
         {rotates ? (

@@ -4,14 +4,22 @@ import { Badge } from '@/components/store/Badge'
 import { ExampleSeal } from '@/components/store/ExampleSeal'
 import { Price } from '@/components/store/Price'
 import { CARD_ACTION_CLASS } from '@/components/store/ProductCard'
-import { StoreImage } from '@/components/store/StoreImage'
 import { Button } from '@/components/ui/button'
-import { Icon } from '@/components/ui/icon'
+import { Icon, type IconName } from '@/components/ui/icon'
+import { Illustration } from '@/components/ui/illustration'
 import { toast } from '@/components/ui/sonner'
+import { CATEGORY_ICONS, DEFAULT_CATEGORY_ICON } from '@/lib/categoryIcons'
 import { LOCALE } from '@/lib/locale'
 import type { ProductShowcaseBlock } from '@/payload-types'
 
 export type ExampleCard = NonNullable<ProductShowcaseBlock['exampleCards']>[number]
+
+/** O desenho da categoria do cartão (texto livre no painel); fora da lista, o heptagrama da marca. */
+function categoryGlyph(category: string | null | undefined): IconName {
+  return category && category in CATEGORY_ICONS
+    ? CATEGORY_ICONS[category as keyof typeof CATEGORY_ICONS]
+    : DEFAULT_CATEGORY_ICON
+}
 
 const ratingFormat = new Intl.NumberFormat(LOCALE, {
   minimumFractionDigits: 1,
@@ -72,7 +80,14 @@ export function ExampleProductCard({
   return (
     <article className="group relative flex h-full flex-col overflow-hidden rounded-cartao border border-borda-padrao bg-superficie-cartao">
       <div className="relative">
-        <StoreImage usage="productCard" fallbackLabel={card.name} />
+        {/* `.p-media` do protótipo: o desenho da categoria no lugar da foto (que o exemplo nunca
+            tem): gradiente creme-50 → creme-100 e traço marrom 700 (o mesmo da fileira de categorias) */}
+        <div
+          data-slot="example-art"
+          className="grid aspect-produto w-full place-items-center bg-radial-[75%_75%_at_50%_38%] from-superficie-base to-superficie-elevada text-acao-primaria"
+        >
+          <Illustration name={categoryGlyph(card.category)} size="card" />
+        </div>
         {badge || card.stockNote ? (
           <div className="absolute top-2.5 left-2.5 flex flex-col items-start gap-1">
             {badge ? (

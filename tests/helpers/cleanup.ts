@@ -29,6 +29,27 @@ const collections: CollectionSlug[] = [
  */
 export async function deleteDocsCreatedSince(since: Date): Promise<void> {
   const payload = await getPayload({ config })
+  const context = { disableRevalidate: true }
+
+  // Os submenus do cabeçalho apontam para categorias (relação obrigatória): os
+  // das categorias criadas no teste saem antes delas, senão o banco recusa apagar.
+  const header = await payload.findGlobal({ slug: 'header', depth: 1 })
+  const menus = header.megaMenus ?? []
+  const kept = menus.filter(
+    ({ category }) => typeof category === 'object' && category.createdAt < since.toISOString(),
+  )
+  if (kept.length !== menus.length) {
+    await payload.updateGlobal({
+      slug: 'header',
+      data: {
+        megaMenus: kept.map((menu) => ({
+          ...menu,
+          category: typeof menu.category === 'object' ? menu.category.id : menu.category,
+        })),
+      },
+      context,
+    })
+  }
 
   for (const collection of collections) {
     if (collection === 'media') {
@@ -48,7 +69,7 @@ export async function deleteDocsCreatedSince(since: Date): Promise<void> {
       collection,
       where: { createdAt: { greater_than_equal: since.toISOString() } },
       // roda fora do Next (Playwright, Vitest): revalidar a home lançaria erro
-      context: { disableRevalidate: true },
+      context,
     })
   }
 }

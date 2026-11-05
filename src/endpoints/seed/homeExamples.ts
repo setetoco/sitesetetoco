@@ -1,4 +1,5 @@
 import { brand } from '@/lib/brand'
+import type { CATEGORIES } from '@/lib/categories'
 import type {
   BlogTeaserBlock,
   EditorialStoryBlock,
@@ -68,9 +69,13 @@ type ExampleMenu = {
 
 /**
  * Submenus das categorias (`.mega` de home.html L1440–1745), pelo nome da
- * categoria. As listas por Orixá seguem os 12 do catálogo, na ordem do hero.
+ * categoria: uma entrada por categoria de `CATEGORIES` (categoria nova sem
+ * submenu é erro de tipo, não de execução). As listas por Orixá seguem os 12
+ * do catálogo, na ordem do hero.
  */
-export function exampleMegaMenus(orixaNames: readonly string[]): Record<string, ExampleMenu> {
+export function exampleMegaMenus(
+  orixaNames: readonly string[],
+): Record<(typeof CATEGORIES)[number], ExampleMenu> {
   return {
     Firmas: {
       columns: [

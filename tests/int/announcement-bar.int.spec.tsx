@@ -90,6 +90,20 @@ describe('barra de avisos', () => {
     expect(screen.getByText('EXEMPLO')).toBeTruthy()
   })
 
+  test('o selo fica ao lado do texto, nunca por cima dele (320 px)', () => {
+    render(<AnnouncementBar items={[ITEMS[2]!]} isProduction={false} />)
+    const seal = screen.getByText('EXEMPLO')
+    const classes = seal.className.split(' ')
+    // no fluxo, depois do texto: o texto encolhe (min-w-0) e o selo nunca sobrepõe
+    expect(classes).toContain('static')
+    expect(classes).not.toContain('absolute')
+    expect(classes).toContain('shrink-0')
+    expect(seal.previousElementSibling).toBe(paragraph())
+    expect(paragraph().className.split(' ')).toContain('min-w-0')
+    // visível sobre a barra escura (a cor padrão do selo é a mesma da barra)
+    expect(classes).toContain('bg-superficie-inversa-realce')
+  })
+
   test('só exemplos em produção: a barra não aparece', () => {
     const { container } = render(<AnnouncementBar items={[ITEMS[2]!]} isProduction />)
     expect(container.innerHTML).toBe('')

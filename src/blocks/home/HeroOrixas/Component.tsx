@@ -44,6 +44,14 @@ function toSlides(slides: Props['slides']): HeroSlide[] {
 }
 
 /**
+ * O hero aparece (e leva o `h1` da página)? Só com título e ao menos um slide
+ * com Orixá. A página usa isto para pôr um `h1` oculto quando o hero falta.
+ */
+export function heroRenders({ title, slides }: Pick<HeroOrixasData, 'title' | 'slides'>) {
+  return Boolean(title) && toSlides(slides).length > 0
+}
+
+/**
  * Hero da home (`.hero` de home.html, L1926–2036): texto fixo à esquerda com o
  * único `h1` da página e, à direita, o carrossel dos Orixás (no celular,
  * empilha: texto em cima). Sem título ou sem slide, não aparece.
@@ -58,8 +66,8 @@ export function HeroOrixasBlock({
   hasShowcase,
   showcaseMode,
 }: Props) {
+  if (!heroRenders({ title, slides })) return null
   const shown = toSlides(slides)
-  if (!title || shown.length === 0) return null
   const hasSecondary = Boolean(secondaryLink?.label && linkHref(secondaryLink))
 
   return (

@@ -149,7 +149,7 @@ export function headerData({
     megaMenus: CATEGORIES.map((title) => {
       const id = categoryIds[title]
       const url = `/shop?category=${id}`
-      const { columns, feature } = menus[title]!
+      const { columns, feature } = menus[title]
       return {
         category: id,
         columns: columns.map((column) => ({

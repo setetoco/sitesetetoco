@@ -244,9 +244,50 @@ describe('productShowcase: exemplo do protótipo', () => {
     for (const card of cards) {
       expect(card.querySelector('[data-slot="example-seal"]')?.textContent).toBe('EXEMPLO')
     }
+    // no lugar da foto, o desenho provisório do protótipo (`.p-media`): o
+    // gradiente radial creme pelos tokens com a ilustração da categoria, nunca
+    // o substituto de foto que falhou (ícone de caixa + nome)
+    expect(screen.queryAllByRole('img')).toHaveLength(0)
+    const art = cards[0]!.querySelector('[data-slot="example-art"]')!
+    expect(art.className.split(' ')).toEqual(
+      expect.arrayContaining([
+        'aspect-produto',
+        'bg-radial-[75%_75%_at_50%_38%]',
+        'from-superficie-base',
+        'to-superficie-elevada',
+      ]),
+    )
+    const glyph = art.querySelector('svg[data-slot="illustration"]')!
+    expect(glyph.getAttribute('width')).toBe('56')
+    expect(glyph.getAttribute('aria-hidden')).toBe('true')
+    // Firmas → taça; Velas → vela; categoria fora da lista → o heptagrama da marca
+    expect(glyph.classList.contains('lucide-goblet')).toBe(true)
+    expect(cards[1]!.querySelector('svg[data-slot="illustration"]')!.classList).toContain(
+      'lucide-candle',
+    )
     // nota com a estrela preenchida, como o protótipo (fill="currentColor")
     const star = cards[0]!.querySelector('svg path[fill="currentColor"]')
     expect(star?.getAttribute('d')).toBe('M12 2l3 7h7l-5.5 4.5 2 7.5L12 16.5 5.5 21l2-7.5L2 9h7z')
+  })
+
+  test('cartão de exemplo com categoria fora da lista (ou sem): o heptagrama da marca', () => {
+    render(
+      view(
+        block({
+          isExample: true,
+          exampleCards: [
+            { name: 'Cartão fictício D', category: 'Incensos', cents: 1990 },
+            { name: 'Cartão fictício E', cents: 1990 },
+          ],
+        }),
+        { mode: 'picked', products: [product()] },
+      )!,
+    )
+    const glyphs = screen
+      .getAllByRole('article')
+      .map((card) => card.querySelector('svg[data-slot="illustration"]')!)
+    expect(glyphs).toHaveLength(2)
+    for (const glyph of glyphs) expect(glyph.classList.contains('lucide-heptagram')).toBe(true)
   })
 
   test('no desenvolvimento: o botão do protótipo avisa que é exemplo e não mexe no carrinho', () => {

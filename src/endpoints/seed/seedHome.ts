@@ -13,7 +13,8 @@ const context = { disableRevalidate: true }
  * Grava a home do protótipo: as 8 categorias (com o ícone), os 12 Orixás (com
  * o Trono), a página `home` publicada e os globais `header` e `footer`. Não
  * apaga nada e não sobe mídia (slides e cartões ficam com o desenho
- * provisório). Rodar de novo atualiza o mesmo conteúdo, sem duplicar.
+ * provisório). Rodar de novo atualiza o mesmo conteúdo, sem duplicar — e
+ * sobrescreve o que foi editado no painel na home, no cabeçalho e no rodapé.
  */
 export async function seedHome(payload: Payload): Promise<void> {
   const categoryIds = await ensureCategories(payload)

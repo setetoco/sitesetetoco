@@ -1,6 +1,7 @@
 import { createLocalReq, getPayload } from 'payload'
 import { seed } from '@/endpoints/seed'
 import config from '@payload-config'
+import { revalidatePath, revalidateTag } from 'next/cache'
 import { headers } from 'next/headers'
 
 import { checkRole } from '@/access/utilities'
@@ -28,6 +29,15 @@ export async function POST(): Promise<Response> {
     const payloadReq = await createLocalReq({ user }, payload)
 
     await seed({ payload, req: payloadReq })
+
+    // O seed grava com `disableRevalidate` (fora do Next, revalidar lança erro):
+    // aqui, numa rota do Next, limpa o que ele mexeu (tags de `getCachedGlobal`,
+    // `getCategories` e `getShowcase`) e a home; senão o site segue com o cache antigo.
+    revalidateTag('global_header', 'max')
+    revalidateTag('global_footer', 'max')
+    revalidateTag('categories', 'max')
+    revalidateTag('home-showcase', 'max')
+    revalidatePath('/')
 
     return Response.json({ success: true })
   } catch (e) {

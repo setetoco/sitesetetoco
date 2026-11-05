@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 
+import { heroRenders } from '@/blocks/home/HeroOrixas/Component'
 import { RenderBlocks } from '@/blocks/RenderBlocks'
 import { EmptyState } from '@/components/store/EmptyState'
 import { Button } from '@/components/ui/button'
@@ -46,7 +47,6 @@ type Args = {
 
 export default async function Page({ params }: Args) {
   const { slug = 'home' } = await params
-  const url = '/' + slug
 
   const page = await queryPageBySlug({
     slug,
@@ -79,8 +79,13 @@ export default async function Page({ params }: Args) {
 
   // home: só os blocos do painel (cada um com o espaço do protótipo), sem o hero do template
   if (slug === 'home') {
+    // o h1 da home é o do hero; sem ele (bloco ausente ou vazio), o nome da loja, só para o leitor de tela
+    const hasHeroHeading = (layout ?? []).some(
+      (block) => block.blockType === 'heroOrixas' && heroRenders(block),
+    )
     return (
       <article>
+        {hasHeroHeading ? null : <h1 className="sr-only">{brand.name}</h1>}
         <RenderBlocks blocks={layout} />
       </article>
     )
