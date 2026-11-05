@@ -24,7 +24,12 @@ let calls: Call[]
 let fail: Error | null
 /** Busca por `external_reference` no MP (reconciliação da tentativa anterior do carrinho). */
 let searched: string[]
-let search: (reference: string) => Promise<{ status?: string }[]>
+let search: (reference: string) => Promise<{ status?: string; payment_method_id?: string }[]>
+
+const CARD_OUTCOME: Record<string, { status: string; detail: string }> = {
+  tok_rejected: { status: 'rejected', detail: 'cc_rejected_other_reason' },
+  tok_cancelled: { status: 'cancelled', detail: 'by_collector' },
+}
 
 const fakeGateway = (): MercadoPagoGateway => ({
   async createPayment(body, key) {
@@ -36,10 +41,12 @@ const fakeGateway = (): MercadoPagoGateway => ({
     calls.push({ body, key, txStatusAtCall: docs.length === 1 ? docs[0]!.status : undefined })
     if (fail) throw fail
     const pix = body.payment_method_id === 'pix'
+    // Cartão que o MP recusa ou cancela já na resposta (201 com status final).
+    const final = CARD_OUTCOME[body.token ?? '']
     return {
       id: 987654321,
-      status: pix ? 'pending' : 'approved',
-      status_detail: pix ? 'pending_waiting_transfer' : 'accredited',
+      status: final?.status ?? (pix ? 'pending' : 'approved'),
+      status_detail: final?.detail ?? (pix ? 'pending_waiting_transfer' : 'accredited'),
       payment_method_id: body.payment_method_id,
       date_of_expiration: body.date_of_expiration,
       point_of_interaction: pix
@@ -387,6 +394,9 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
   test.each([
     ['busca vazia', []],
     ['só pagamentos recusados ou cancelados', [{ status: 'rejected' }, { status: 'cancelled' }]],
+    // Pix pendente não é cobrança: só vira dinheiro se o cliente pagar o QR, que nunca viu;
+    // se pagar, o webhook aceita a transação failed e marca o pagamento em dobro.
+    ['só um Pix pendente', [{ status: 'pending', payment_method_id: 'pix' }]],
   ])(
     '(b) tentativa antiga sem resposta e %s → a antiga fecha como failed e a nova é criada',
     async (_, found) => {
@@ -459,5 +469,81 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     expect(calls).toHaveLength(2)
     expect(searched).toEqual([])
     expect(txs.map((t) => t.status)).toEqual(['pending', 'pending'])
+  })
+
+  test.each([['in_process'], ['pending']])(
+    'busca mostra cartão %s (em análise) → 409 "sendo confirmado", nada criado',
+    async (status) => {
+      const { cart, old } = await unansweredAttempt(3)
+      search = async () => [{ status, payment_method_id: 'master' }]
+      const { result, txs } = await initiateOn(cart, PIX)
+      expect(result).toMatchObject({ error: true, status: 409, message: CONFIRMING })
+      expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+    },
+  )
+
+  test.each([
+    ['recusado', 'tok_rejected', 'rejected', 'failed', 'cc_rejected_other_reason'],
+    ['cancelado', 'tok_cancelled', 'cancelled', 'cancelled', 'by_collector'],
+  ])(
+    'cartão %s já na resposta do MP → transação fechada, e a nova tentativa com outro cartão segue',
+    async (_, token, mpStatus, closedAs, detail) => {
+      const first = await initiate({ ...CARD, payment: { ...CARD.payment, token } })
+      // Resposta ao navegador igual à de antes: o status do MP.
+      expect(first.result).toMatchObject({ message: 'Pagamento iniciado.', status: mpStatus })
+      expect(first.txs[0]).toMatchObject({
+        status: closedAs,
+        mercadopago: { paymentMethodId: 'master', statusDetail: detail },
+      })
+      const { result, txs } = await initiateOn(first.cart, CARD)
+      expect(result).toMatchObject({ status: 'approved' })
+      expect(result).not.toHaveProperty('error')
+      expect(calls).toHaveLength(2)
+      expect(txs).toHaveLength(2)
+    },
+  )
+
+  test('tentativa anterior sem referência (anterior à referência própria) → 503, nada criado', async () => {
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
+    })
+    const old = await payload.create({
+      collection: 'transactions',
+      data: {
+        customerEmail: 'cliente@exemplo.com.br',
+        amount: 5000,
+        currency: 'BRL',
+        cart: cart.id,
+        paymentMethod: 'mercadopago',
+        status: 'pending',
+      },
+    })
+    await age(old.id, 3)
+    const { result, txs } = await initiateOn(cart, PIX)
+    expect(result).toMatchObject({
+      error: true,
+      status: 503,
+      message: 'Não conseguimos confirmar seu pagamento anterior. Tente de novo em instantes.',
+    })
+    expect(searched).toEqual([]) // busca sem referência traria pagamentos de outras compras
+    expect(calls).toHaveLength(0)
+    expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+  })
+
+  test('webhook pegou a tentativa antiga durante a busca (troca pending → failed não acontece) → 409 "em andamento", nada criado', async () => {
+    const { cart, old } = await unansweredAttempt(3)
+    search = async () => {
+      await payload.update({
+        collection: 'transactions',
+        id: old.id,
+        data: { status: 'processing' },
+      })
+      return []
+    }
+    const { result, txs } = await initiateOn(cart, PIX)
+    expect(result).toMatchObject({ error: true, status: 409, message: IN_PROGRESS })
+    expect(calls).toHaveLength(1)
+    expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'processing']])
   })
 })

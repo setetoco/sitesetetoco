@@ -5,7 +5,7 @@ import type { PaymentSearchResult } from 'mercadopago/dist/clients/payment/searc
 
 import { PaymentError } from './amount'
 
-export type { PaymentCreateRequest, PaymentResponse }
+export type { PaymentCreateRequest, PaymentResponse, PaymentSearchResult }
 
 /** O que o adaptador usa do Mercado Pago (API de Payments). Trocável nos testes. */
 export type MercadoPagoGateway = {

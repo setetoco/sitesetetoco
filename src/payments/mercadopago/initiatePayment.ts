@@ -9,7 +9,7 @@ import { PAYMENT } from '@/lib/payment'
 import type { Transaction } from '@/payload-types'
 
 import { cartCharge, chargeFor, PaymentError } from './amount'
-import type { MercadoPagoGateway, PaymentCreateRequest } from './client'
+import type { MercadoPagoGateway, PaymentCreateRequest, PaymentSearchResult } from './client'
 
 const emailSchema = z.email()
 
@@ -123,8 +123,13 @@ async function reconcilePreviousAttempts(
       })
       throw new PaymentError(UNCONFIRMED, 503)
     }
-    if (found.some((p) => p.status !== 'rejected' && p.status !== 'cancelled'))
-      throw new PaymentError(CONFIRMING, 409)
+    // Recusado/cancelado não cobrou; Pix pendente só cobra se o cliente pagar o QR que
+    // nunca viu (se pagar, o webhook aceita a transação failed e marca o pagamento em dobro).
+    const charging = (p: PaymentSearchResult) =>
+      p.status !== 'rejected' &&
+      p.status !== 'cancelled' &&
+      !(p.payment_method_id === 'pix' && p.status === 'pending')
+    if (found.some(charging)) throw new PaymentError(CONFIRMING, 409)
   }
   // Nada vivo no MP: fecha as antigas (troca atômica; se o webhook chegou antes, não fecha).
   for (const tx of unanswered) {
@@ -228,11 +233,20 @@ export const initiatePayment =
       const created = await client.createPayment(body, reference)
       paymentCreated = true // daqui em diante, erro (mesmo 4xx do Payload) não pode fechar a transação
       const paymentID = String(created.id)
+      // Recusado ou cancelado já na resposta é final no MP: a transação fecha agora,
+      // senão a próxima tentativa no carrinho a veria como cartão em análise.
+      const closedAs =
+        created.status === 'rejected'
+          ? 'failed'
+          : created.status === 'cancelled'
+            ? 'cancelled'
+            : undefined
 
       await payload.update({
         collection: transactionsSlug as 'transactions',
         id: transaction.id,
         data: {
+          ...(closedAs ? { status: closedAs } : {}),
           mercadopago: {
             reference,
             paymentId: paymentID,

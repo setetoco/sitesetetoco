@@ -174,4 +174,27 @@ describe('Mercado Pago no sandbox', () => {
     await deliver(String(result.paymentID))
     expect((await transaction(result.transactionID)).status).toBe('pending')
   })
+
+  // Premissa da reconciliação (initiatePayment.ts): 2 min depois de criado, um pagamento
+  // sem resposta já aparece na busca por `external_reference`.
+  test('busca por referência acha o pagamento criado em menos de 2 min', async () => {
+    const { result } = await pay({ method: 'pix' })
+    const reference = (await transaction(result.transactionID)).mercadopago?.reference
+    expect(reference).toBeTruthy()
+    const { searchPayments } = (await import('@/payments/mercadopago/client')).mercadoPagoGateway()
+    const started = Date.now()
+    let found: { id?: unknown; external_reference?: string }[] = []
+    while (Date.now() - started < 120_000) {
+      found = await searchPayments(reference!)
+      if (found.length > 0) break
+      await new Promise((resolve) => setTimeout(resolve, 5_000))
+    }
+    const elapsed = Date.now() - started
+    process.stderr.write(
+      `[sandbox] busca por referência: ${found.length} resultado(s) em ${elapsed} ms\n`,
+    )
+    expect(found.map((p) => String(p.id))).toEqual([String(result.paymentID)])
+    expect(found[0]!.external_reference).toBe(reference)
+    expect(elapsed).toBeLessThan(120_000)
+  }, 150_000)
 })

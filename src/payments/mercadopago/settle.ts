@@ -1,14 +1,10 @@
 import { commitTransaction, initTransaction, killTransaction, type PayloadRequest } from 'payload'
 
+import { DOUBLE_PAYMENT, STOCK_ISSUE } from '@/lib/orderIssue'
 import type { Transaction } from '@/payload-types'
 
 import { idOf } from './amount'
 import type { PaymentResponse } from './client'
-
-/** Marca do pedido pago sem estoque: o admin mostra o alerta; estorno é a etapa 15. */
-const STOCK_ISSUE = 'sem estoque — reembolsar'
-/** Carrinho já comprado por outra tentativa: o cliente pagou 2×, o pedido nasce sem baixar estoque. */
-const DOUBLE_PAYMENT = 'pagamento em dobro — reembolsar'
 
 export type SettleResult =
   'order-created' | 'already-settled' | 'failed' | 'expired' | 'cancelled' | 'ignored'
