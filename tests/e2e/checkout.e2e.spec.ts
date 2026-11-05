@@ -25,11 +25,8 @@ test.describe('/checkout provisória', () => {
         '/shop',
       )
 
-      // Só o conteúdo: header e rodapé ainda são do template (refeitos na etapa 6).
-      const results = await new AxeBuilder({ page })
-        .include('#conteudo')
-        .withTags(WCAG_TAGS)
-        .analyze()
+      // Página inteira: cabeçalho, conteúdo e rodapé.
+      const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
       expect(
         results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`),
       ).toEqual([])

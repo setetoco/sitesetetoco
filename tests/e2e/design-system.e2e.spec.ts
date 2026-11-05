@@ -32,12 +32,8 @@ test.describe('/design-system', () => {
       await page.goto(url, { waitUntil: 'networkidle' })
       await expect(page.getByRole('heading', { level: 1, name: 'Design system' })).toBeVisible()
 
-      // Só o conteúdo da página: header e rodapé ainda são do template e serão
-      // refeitos na etapa 6 (violações registradas em docs/design-audit.md).
-      const results = await new AxeBuilder({ page })
-        .include('#conteudo')
-        .withTags(WCAG_TAGS)
-        .analyze()
+      // Página inteira: cabeçalho, conteúdo e rodapé.
+      const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
       expect(
         results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`),
       ).toEqual([])
@@ -186,8 +182,10 @@ test.describe('/design-system: comportamento visual', () => {
     page,
   }) => {
     await page.goto(url)
-    const candles = page.getByRole('button', { name: 'Velas' })
-    const guides = page.getByRole('button', { name: 'Guias' })
+    // No #conteudo: o menu de categorias do cabeçalho também tem "Velas" e "Guias".
+    const content = page.locator('#conteudo')
+    const candles = content.getByRole('button', { name: 'Velas' })
+    const guides = content.getByRole('button', { name: 'Guias' })
     const before = await guides.boundingBox()
     await guides.click()
     await expect(guides).toHaveAttribute('aria-pressed', 'true')
@@ -261,7 +259,7 @@ test.describe('/design-system: comportamento visual', () => {
 
   test('chip selecionado: preenchido de marrom com texto claro e check', async ({ page }) => {
     await page.goto(url)
-    const chip = page.getByRole('button', { name: 'Velas' })
+    const chip = page.locator('#conteudo').getByRole('button', { name: 'Velas' })
     await expect(chip).toHaveAttribute('aria-pressed', 'true')
     const look = await chip.evaluate((el) => {
       const s = getComputedStyle(el)
@@ -503,7 +501,7 @@ test.describe('/design-system: foco não cortado', () => {
 test.describe('/design-system: hover (com mouse)', () => {
   test('chip: hover clareia o fundo; selecionado escurece', async ({ page }) => {
     await page.goto(url)
-    const chip = page.getByRole('button', { name: 'Guias', exact: true })
+    const chip = page.locator('#conteudo').getByRole('button', { name: 'Guias', exact: true })
     const bg = () => chip.evaluate((el) => getComputedStyle(el).backgroundColor)
     expect(await bg()).toBe(await tokenColor(page, 'superficie-cartao'))
     const hover = await tokenColor(page, 'superficie-elevada')

@@ -1,6 +1,5 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["tests/helpers/seedHomeCli.ts"],
   "ignoreDependencies": ["prettier"],
   "ignore": ["tests/e2e/screenshot.css"]
 }

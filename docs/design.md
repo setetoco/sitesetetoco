@@ -82,7 +82,7 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 
 1. Um botão só: `src/components/ui/button.tsx`. Código novo passa `variant` e `size` (`md`, `lg`); as variantes `default`, `outline`, `ghost` e `nav` são do template e saem quando as páginas dele forem refeitas.
 2. Hierarquia de botões (o olho acha a compra primeiro; cada nível pesa menos que o anterior):
-   - Dourado (`highlight`, com o brilho `shadow-destaque`) = ação de compra: adicionar ao carrinho, finalizar, pagar. **No máximo 1 por tela**: dois dourados competem e nenhum vira o caminho. Na home, o dourado é o botão do hero; o botão da newsletter de exemplo é marrom (o protótipo usava dourado), na pílula clara do protótipo (campo e botão lado a lado), com o rótulo visível acima dela e o erro abaixo, no par tintado de erro (`ui/label` + `ui/input` direto: o `Field` é para superfície clara).
+   - Dourado (`highlight`, com o brilho `shadow-destaque`) = ação de compra: adicionar ao carrinho, finalizar, pagar. **No máximo 1 por tela**: dois dourados competem e nenhum vira o caminho. Na home, o dourado é o botão do hero; o botão da newsletter de exemplo é marrom (o protótipo usava dourado), na pílula clara do protótipo (campo e botão lado a lado; com o formulário abaixo de 18rem, na tela de 320 px, os dois empilham numa caixa de cartão, senão o campo ficaria com ~40 px), com o rótulo visível acima dela e o erro abaixo, no par tintado de erro (`ui/label` + `ui/input` direto: o `Field` é para superfície clara).
    - Marrom (`primary`) = ação importante que não é compra (calcular frete, salvar endereço, entrar).
    - Contorno (`secondary`) = secundária, alternativa ao lado da principal.
    - Link (`link`) = terciária, caminho de saída sem peso de ação.

@@ -18,8 +18,9 @@ const isEmail = (value: string) => emailSchema.safeParse(value.trim()).success
 /**
  * Formulário da newsletter de exemplo (`.news-form` de home.html): a pílula
  * clara com o campo e o botão lado a lado (também no celular, como o
- * protótipo), sobre a faixa escura. Valida o e-mail e mostra o sucesso, sem
- * enviar nem guardar nada (nenhum pedido à rede).
+ * protótipo; só na tela de 320 px eles empilham, para o campo caber), sobre
+ * a faixa escura. Valida o e-mail e mostra o sucesso, sem enviar nem guardar
+ * nada (nenhum pedido à rede).
  *
  * Difere do protótipo só pelo WCAG (docs/design.md, Formulários): rótulo
  * visível acima da pílula (lá era só `aria-label`); o erro abaixo do campo,
@@ -69,12 +70,14 @@ export function NewsletterForm({
     <div className="relative">
       {done ? null : (
         <>
-          <form noValidate onSubmit={onSubmit} className="flex flex-col gap-1.5">
+          <form noValidate onSubmit={onSubmit} className="@container flex flex-col gap-1.5">
             <Label htmlFor={inputId} className="font-semiforte text-texto-inverso">
               Seu e-mail
             </Label>
-            {/* .news-form form: pílula branca, vão de 8 px, 6 px de respiro; erro = contorno vermelho */}
-            <div className="foco-claro flex gap-2 rounded-pill bg-superficie-cartao p-1.5 has-[[aria-invalid=true]]:ring-2 has-[[aria-invalid=true]]:ring-feedback-erro-texto">
+            {/* .news-form form: pílula branca, vão de 8 px, 6 px de respiro; erro = contorno vermelho.
+                Formulário com menos de 18rem (tela de 320 px): lado a lado, o campo ficaria com
+                ~40 px; empilha (campo em cima, botão embaixo, caixa de cartão) até caber. */}
+            <div className="foco-claro flex flex-col gap-2 rounded-cartao bg-superficie-cartao p-1.5 has-[[aria-invalid=true]]:ring-2 has-[[aria-invalid=true]]:ring-feedback-erro-texto @2xs:flex-row @2xs:rounded-pill">
               <Input
                 ref={inputRef}
                 id={inputId}

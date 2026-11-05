@@ -10,6 +10,8 @@ const url = 'http://localhost:3000/design-system'
 const stylePath = path.join(import.meta.dirname, 'screenshot.css')
 
 async function ready(page: Page) {
+  // A barra de avisos do cabeçalho gira a cada 5 s: com movimento reduzido ela nasce parada.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto(url, { waitUntil: 'networkidle' })
   // Fotos lazy: rola até o fim para todas carregarem (ou falharem e virarem substituto).
   await page.evaluate(async () => {

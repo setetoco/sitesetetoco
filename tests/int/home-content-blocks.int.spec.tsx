@@ -478,8 +478,18 @@ describe('newsletter: assine e ganhe (não envia nada)', () => {
     const { container } = renderNews()
     const input = field()
     const pill = input.parentElement!
+    // lado a lado na pílula quando o formulário tem 18rem ou mais; na tela de 320 px
+    // empilha numa caixa de cartão (senão o campo ficaria com ~40 px)
+    expect(pill.closest('form')!.className.split(' ')).toContain('@container')
     expect(pill.className.split(' ')).toEqual(
-      expect.arrayContaining(['rounded-pill', 'bg-superficie-cartao', 'flex']),
+      expect.arrayContaining([
+        'flex',
+        'flex-col',
+        'rounded-cartao',
+        '@2xs:flex-row',
+        '@2xs:rounded-pill',
+        'bg-superficie-cartao',
+      ]),
     )
     expect(within(pill).getByRole('button', { name: 'Quero receber' })).toBeTruthy()
     // o rótulo fica acima da pílula, não dentro dela

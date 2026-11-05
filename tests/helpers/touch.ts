@@ -16,8 +16,16 @@ export function smallTouchTargets(page: Page, root = '#conteudo'): Promise<strin
     for (const el of els) {
       el.scrollIntoView({ block: 'center' })
       await new Promise((r) => requestAnimationFrame(() => r(null)))
-      const r = el.getBoundingClientRect()
+      let r = el.getBoundingClientRect()
       if (r.width === 0 || r.height === 0) continue
+      // Link ou botão que só aparece com foco ("Ir para o conteúdo" é sr-only até o Tab):
+      // mede focado, como a pessoa o vê. Campo sr-only (rádio das abas) segue medido pelo rótulo.
+      const focusOnly = r.width <= 1 && r.height <= 1 && !(el instanceof HTMLInputElement)
+      if (focusOnly) {
+        el.focus()
+        await new Promise((r) => requestAnimationFrame(() => r(null)))
+        r = el.getBoundingClientRect()
+      }
       const cx = r.left + r.width / 2
       const cy = r.top + r.height / 2
       // O toque acerta o controle (ou o rótulo ligado a ele)? Conta ::after e link esticado.
@@ -40,6 +48,7 @@ export function smallTouchTargets(page: Page, root = '#conteudo'): Promise<strin
         const name = el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 30) ?? ''
         out.push(`${el.tagName.toLowerCase()} "${name}": área clicável ${width}×${height}`)
       }
+      if (focusOnly) el.blur()
     }
     return out
   }, root)
