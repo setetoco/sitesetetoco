@@ -1,5 +1,11 @@
 import type { PaymentAdapter } from '@payloadcms/plugin-ecommerce/types'
-import type { PayloadRequest } from 'payload'
+import {
+  commitTransaction,
+  initTransaction,
+  killTransaction,
+  type PayloadRequest,
+  type RequiredDataFromCollectionSlug,
+} from 'payload'
 import { z } from 'zod'
 
 import { brand } from '@/lib/brand'
@@ -8,9 +14,15 @@ import { TIME_ZONE } from '@/lib/locale'
 import { PAYMENT } from '@/lib/payment'
 import type { Transaction } from '@/payload-types'
 
-import { cartCharge, chargeFor, INSTALLMENTS_UNAVAILABLE, PaymentError } from './amount'
+import {
+  cartCharge,
+  chargeFor,
+  INSTALLMENTS_UNAVAILABLE,
+  PaymentError,
+  PURCHASED,
+} from './amount'
 import type { MercadoPagoGateway, PaymentCreateRequest, PaymentSearchResult } from './client'
-import { closedStatus, updatePending } from './settle'
+import { closedStatus, settlePayment, updatePending } from './settle'
 
 const emailSchema = z.email()
 
@@ -74,8 +86,9 @@ function mercadoPagoRejected(error: unknown): boolean {
 }
 
 /**
- * Tentativa anterior sem resposta do MP: até esse tempo depois de criada, o
- * pagamento dela pode ainda estar chegando lá (a busca não o acharia).
+ * Tentativa anterior sem notícia: até esse tempo depois de criada, o pagamento
+ * dela pode ainda estar chegando ao MP (a busca não o acharia) e o webhook dela
+ * ainda deve chegar.
  */
 const PREVIOUS_ATTEMPT_GRACE_MS = 120_000
 
@@ -84,40 +97,63 @@ const IN_PROGRESS =
   'Seu pagamento anterior ainda está em andamento. Aguarde um instante antes de tentar de novo.'
 const UNCONFIRMED = 'Não conseguimos confirmar seu pagamento anterior. Tente de novo em instantes.'
 
-/**
- * Antes de cobrar de novo o mesmo carrinho, olha as tentativas abertas dele
- * (`pending`/`processing`): pagamento sendo liquidado ou cartão em análise → 409;
- * Pix com QR já mostrado → segue (novo QR); tentativa sem resposta do MP → busca
- * pela referência e só a fecha (`failed`) se lá não houver pagamento vivo.
- * Na dúvida, não cobra: 409 ou 503, sem criar nada.
- */
-async function reconcilePreviousAttempts(
+/** Cobrança que pode tirar dinheiro do cliente; Pix pendente só cobra se ele pagar o QR. */
+const CHARGING = new Set(['approved', 'authorized', 'in_process', 'in_mediation'])
+const charging = (p: PaymentSearchResult) =>
+  CHARGING.has(p.status ?? '') || (p.status === 'pending' && p.payment_method_id !== 'pix')
+
+const isOld = (tx: Transaction) =>
+  Date.now() - Date.parse(tx.createdAt) >= PREVIOUS_ATTEMPT_GRACE_MS
+/** Cartão já enviado ao MP (Pix com `paymentId` é um QR mostrado, não cobrança). */
+const isCard = (tx: Transaction) =>
+  !!tx.mercadopago?.paymentId && tx.mercadopago.paymentMethodId !== 'pix'
+
+/** Tentativas do carrinho com esses status. */
+async function attemptsOf(
   req: PayloadRequest,
-  transactionsSlug: string,
+  cartID: number | string,
+  statuses: Transaction['status'][],
+): Promise<Transaction[]> {
+  const { docs } = await req.payload.find({
+    collection: 'transactions',
+    depth: 0,
+    pagination: false,
+    where: { and: [{ cart: { equals: cartID } }, { status: { in: statuses } }] },
+    req,
+  })
+  return docs
+}
+
+function unconfirmed(req: PayloadRequest, msg: string, tx: Transaction, error: unknown): never {
+  req.payload.logger.error({ msg, transactionID: tx.id, errorName: (error as Error)?.name })
+  throw new PaymentError(UNCONFIRMED, 503)
+}
+
+/**
+ * Antes de cobrar de novo o mesmo carrinho, resolve no MP as tentativas
+ * `pending` com mais de 2 min: cartão sem notícia do webhook → lê o pagamento e
+ * o aplica como o webhook faria (aprovado vira pedido, recusado fecha); sem
+ * resposta do MP → busca pela referência e a fecha (`failed`) se lá não houver
+ * cobrança. Na dúvida, não cobra: 409 ou 503. As mais novas ficam para o
+ * `createAttempt` decidir.
+ */
+async function settlePreviousAttempts(
+  req: PayloadRequest,
   cartID: number | string,
   client: MercadoPagoGateway,
 ): Promise<void> {
-  const { payload } = req
-  const collection = transactionsSlug as 'transactions'
-  const { docs } = await payload.find({
-    collection,
-    depth: 0,
-    pagination: false,
-    where: {
-      and: [{ cart: { equals: cartID } }, { status: { in: ['pending', 'processing'] } }],
-    },
-    req,
-  })
-  const confirming = (tx: Transaction) =>
-    tx.status === 'processing' ||
-    (!!tx.mercadopago?.paymentId && tx.mercadopago.paymentMethodId !== 'pix')
-  if (docs.some(confirming)) throw new PaymentError(CONFIRMING, 409)
-
-  const unanswered = docs.filter((tx) => !tx.mercadopago?.paymentId)
-  if (unanswered.some((tx) => Date.now() - Date.parse(tx.createdAt) < PREVIOUS_ATTEMPT_GRACE_MS))
-    throw new PaymentError(IN_PROGRESS, 409)
-
-  for (const tx of unanswered) {
+  for (const tx of (await attemptsOf(req, cartID, ['pending'])).filter(isOld)) {
+    if (isCard(tx)) {
+      let payment
+      try {
+        payment = await client.getPayment(tx.mercadopago!.paymentId!)
+      } catch (error) {
+        unconfirmed(req, 'Falha ao ler a tentativa anterior no Mercado Pago', tx, error)
+      }
+      await settlePayment(req, payment)
+      continue
+    }
+    if (tx.mercadopago?.paymentId) continue // Pix com QR mostrado: segue, novo QR
     const reference = tx.mercadopago?.reference
     // Sem referência a busca traria pagamentos de outras compras: não dá para confirmar.
     if (!reference) throw new PaymentError(UNCONFIRMED, 503)
@@ -125,25 +161,53 @@ async function reconcilePreviousAttempts(
     try {
       found = await client.searchPayments(reference)
     } catch (error) {
-      payload.logger.error({
-        msg: 'Falha ao buscar a tentativa anterior no Mercado Pago',
-        transactionID: tx.id,
-        errorName: (error as Error)?.name,
-      })
-      throw new PaymentError(UNCONFIRMED, 503)
+      unconfirmed(req, 'Falha ao buscar a tentativa anterior no Mercado Pago', tx, error)
     }
-    // Recusado/cancelado não cobrou; Pix pendente só cobra se o cliente pagar o QR que
-    // nunca viu (se pagar, o webhook aceita a transação failed e marca o pagamento em dobro).
-    const charging = (p: PaymentSearchResult) =>
-      p.status !== 'rejected' &&
-      p.status !== 'cancelled' &&
-      !(p.payment_method_id === 'pix' && p.status === 'pending')
+    // Pix pendente que o cliente nunca viu: se ele pagar, o webhook aceita a transação failed.
     if (found.some(charging)) throw new PaymentError(CONFIRMING, 409)
+    // Troca atômica: se o webhook chegou antes, não fecha.
+    if (!(await updatePending(req, tx.id, { status: 'failed' })))
+      throw new PaymentError(IN_PROGRESS, 409)
   }
-  // Nada vivo no MP: fecha as antigas (troca atômica; se o webhook chegou antes, não fecha).
-  for (const tx of unanswered) {
-    const closed = await updatePending(req, tx.id, { status: 'failed' })
-    if (!closed) throw new PaymentError(IN_PROGRESS, 409)
+}
+
+/**
+ * Cria a transação da tentativa com o carrinho travado (UPDATE na linha dele até
+ * o commit): duas tentativas do mesmo carrinho ao mesmo tempo passam uma por
+ * vez, e a 2ª vê a 1ª. Recusa se o carrinho já foi comprado (o webhook pode ter
+ * aprovado outra tentativa agora há pouco) ou se há tentativa em andamento:
+ * sendo liquidada ou cartão em análise → 409 "sendo confirmado"; sem resposta
+ * do MP → 409 "em andamento". Pix com QR mostrado não impede.
+ */
+async function createAttempt(
+  req: PayloadRequest,
+  cartID: number | string,
+  data: RequiredDataFromCollectionSlug<'transactions'>,
+): Promise<Transaction> {
+  const { payload } = req
+  const shouldCommit = await initTransaction(req)
+  try {
+    const locked = await payload.db.updateOne({
+      collection: 'carts',
+      where: { and: [{ id: { equals: cartID } }, { purchasedAt: { exists: false } }] },
+      // Não muda nada (nem o updatedAt): só trava a linha.
+      data: { purchasedAt: null, updatedAt: null },
+      options: { atomic: true },
+      req,
+    })
+    if (!locked) throw new PaymentError(PURCHASED, 409)
+    const docs = await attemptsOf(req, cartID, ['pending', 'processing', 'succeeded'])
+    if (docs.some((tx) => tx.status === 'succeeded')) throw new PaymentError(PURCHASED, 409)
+    if (docs.some((tx) => tx.status === 'processing' || isCard(tx)))
+      throw new PaymentError(CONFIRMING, 409)
+    if (docs.some((tx) => !tx.mercadopago?.paymentId)) throw new PaymentError(IN_PROGRESS, 409)
+
+    const transaction = await payload.create({ collection: 'transactions', data, req })
+    if (shouldCommit) await commitTransaction(req)
+    return transaction
+  } catch (error) {
+    if (shouldCommit) await killTransaction(req)
+    throw error
   }
 }
 
@@ -151,8 +215,8 @@ async function reconcilePreviousAttempts(
  * Inicia o pagamento: valida o pedido do navegador, calcula o valor pelo banco,
  * cria a transação `pending` com uma referência própria (UUID) e só então o
  * pagamento no MP, com essa referência como `external_reference` e chave de
- * idempotência. Antes, reconcilia as tentativas anteriores do mesmo carrinho
- * (sem cobrança em dobro). Erro esperado volta como dado
+ * idempotência. Antes, resolve as tentativas anteriores do mesmo carrinho e cria
+ * a transação com o carrinho travado (sem cobrança em dobro). Erro esperado volta como dado
  * (`{ error: true, message }`, em PT-BR): o endpoint do plugin trocaria qualquer
  * exceção por uma mensagem genérica em inglês.
  */
@@ -161,6 +225,7 @@ export const initiatePayment =
   async ({ data, req, transactionsSlug }) => {
     const { payload } = req
     let transactionID: number | string | undefined
+    let paymentSent = false // createPayment chamado: daqui em diante o pagamento pode existir
     let paymentCreated = false
     let method: 'pix' | 'card' | undefined
     try {
@@ -181,32 +246,28 @@ export const initiatePayment =
         payment.method === 'card' ? payment.installments : 1,
       )
       const client = gateway() // sem Access Token: para aqui, antes de criar a transação
-      await reconcilePreviousAttempts(req, transactionsSlug, data.cart.id, client)
+      await settlePreviousAttempts(req, data.cart.id, client)
 
       // Referência da tentativa, não o id da transação: dev e o banco de teste usam as
       // mesmas credenciais do MP e geram os mesmos ids seriais.
       const reference = crypto.randomUUID()
-      const transaction = await payload.create({
-        collection: transactionsSlug as 'transactions',
-        data: {
-          ...(req.user ? { customer: req.user.id } : { customerEmail: data.customerEmail }),
-          amount: amountCents,
-          currency: 'BRL',
-          cart: data.cart.id as number,
-          // Retrato da compra: nome e preço unitário de agora (editar o produto depois não muda).
-          items: items.map(({ product, variant, quantity, title, unitCents }) => ({
-            product,
-            variant,
-            quantity,
-            title,
-            unitPrice: unitCents,
-          })),
-          paymentMethod: 'mercadopago',
-          mercadopago: { reference },
-          status: 'pending',
-          billingAddress: data.billingAddress,
-        },
-        req,
+      const transaction = await createAttempt(req, data.cart.id, {
+        ...(req.user ? { customer: req.user.id } : { customerEmail: data.customerEmail }),
+        amount: amountCents,
+        currency: 'BRL',
+        cart: data.cart.id as number,
+        // Retrato da compra: nome e preço unitário de agora (editar o produto depois não muda).
+        items: items.map(({ product, variant, quantity, title, unitCents }) => ({
+          product,
+          variant,
+          quantity,
+          title,
+          unitPrice: unitCents,
+        })),
+        paymentMethod: 'mercadopago',
+        mercadopago: { reference },
+        status: 'pending',
+        billingAddress: data.billingAddress,
       })
       transactionID = transaction.id
 
@@ -240,6 +301,7 @@ export const initiatePayment =
             }),
       }
       // Chave de idempotência = referência: o SDK repete a mesma chamada com a mesma chave.
+      paymentSent = true
       const created = await client.createPayment(body, reference)
       paymentCreated = true // daqui em diante, erro (mesmo 4xx do Payload) não pode fechar a transação
       const paymentID = String(created.id)
@@ -318,12 +380,13 @@ export const initiatePayment =
         }
       }
       // Sem resposta do MP o pagamento pode existir; repetir é seguro porque a próxima
-      // tentativa reconcilia esta antes de cobrar (reconcilePreviousAttempts).
+      // tentativa resolve esta antes de cobrar (settlePreviousAttempts). Erro antes de
+      // chamar o MP (banco) não deixou nada lá.
       return {
         error: true,
         status: 502,
         message:
-          !paymentCreated && !mercadoPagoRejected(error)
+          paymentSent && !paymentCreated && !mercadoPagoRejected(error)
             ? 'Não foi possível confirmar o pagamento. Aguarde um instante e tente de novo.'
             : 'Não foi possível iniciar o pagamento. Tente de novo.',
       }

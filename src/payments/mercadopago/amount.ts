@@ -36,6 +36,7 @@ type Priced = {
 }
 
 const UNAVAILABLE = 'Um item do carrinho não está mais disponível.'
+export const PURCHASED = 'Este carrinho já foi comprado.'
 
 /** Id numérico de uma relação do Payload (número, string numérica ou documento), ou undefined. */
 export const idOf = (value: unknown): number | undefined => {
@@ -75,7 +76,7 @@ export async function cartCharge(
     disableErrors: true,
   })
   if (!stored) throw new PaymentError('Carrinho não encontrado.', 404)
-  if (stored.purchasedAt) throw new PaymentError('Este carrinho já foi comprado.', 409)
+  if (stored.purchasedAt) throw new PaymentError(PURCHASED, 409)
   const items = cart.items ?? []
   if (items.length === 0) throw new PaymentError('O carrinho está vazio.')
 
