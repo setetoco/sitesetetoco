@@ -41,7 +41,7 @@ export function withItemSnapshot(fields: Field[]): Field[] {
   })
   if (!found) {
     throw new Error(
-      'withItemSnapshot: array "items" não encontrado na 1ª aba (o plugin de e-commerce mudou).',
+      'withItemSnapshot: array "items" não encontrado na 1ª aba (o plugin de e-commerce mudou).', // check-launch-ok: nome do campo do plugin, erro de programação, nunca chega ao cliente
     )
   }
   return result
