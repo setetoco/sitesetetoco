@@ -11,33 +11,16 @@ import { generateMeta } from '@/utilities/generateMeta'
 import configPromise from '@payload-config'
 import { getPayload } from 'payload'
 import { draftMode } from 'next/headers'
+import { notFound } from 'next/navigation'
 import React from 'react'
 
-import { notFound } from 'next/navigation'
-
-export async function generateStaticParams() {
-  const payload = await getPayload({ config: configPromise })
-  const pages = await payload.find({
-    collection: 'pages',
-    draft: false,
-    limit: 1000,
-    overrideAccess: false,
-    pagination: false,
-    select: {
-      slug: true,
-    },
-  })
-
-  const params = pages.docs
-    ?.filter((doc) => {
-      return doc.slug !== 'home'
-    })
-    .map(({ slug }) => {
-      return { slug }
-    })
-
-  return params
-}
+/**
+ * Sempre por requisição (Next 16.4): gerada sob demanda (ISR), uma página que não
+ * existe ficava no cache com 404 e o RSC também respondia 404, o que faz o roteador
+ * do Next recarregar a página em laço (tests/perf/not-found.prod.spec.ts). A home
+ * (`(app)/page.tsx`) não herda isto e segue estática.
+ */
+export const dynamic = 'force-dynamic'
 
 type Args = {
   params: Promise<{

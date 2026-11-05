@@ -24,7 +24,7 @@ Brazilian e-commerce store. Only Brazil, prices in BRL, physical inventory.
 - `pnpm test:int` — unit/integration tests (Vitest), no third-party network
 - `pnpm test:net` — tests that use the internet (Mercado Pago sandbox, Cloudinary, media)
 - `pnpm test:e2e` — end-to-end tests (Playwright)
-- `pnpm test:perf` — home speed budgets (LCP ≤ 2500 ms, CLS ≤ 0,1, INP ≤ 200 ms on a slow phone) and no example content, on a production build (`next build` + `next start`, test database); port 3000 must be free
+- `pnpm test:perf` — home speed budgets (LCP ≤ 2500 ms, CLS ≤ 0,1, INP ≤ 200 ms on a slow phone), no example content, and the store 404 + admin assets, on a production build (`next build` + `next start`, test database); port 3000 must be free
 - `pnpm contrast` — contrast gate (WCAG pairs from `tokens.css` + focus ring); run after changing any color token
 - `pnpm brand` — regenerate logo and favicon from `src/lib/brand.ts` and the tokens
 - `pnpm check:launch` — fails while any leftover from the Payload example exists (Stripe, Payload brand, US data, English text); run before launch, never part of `test:int`

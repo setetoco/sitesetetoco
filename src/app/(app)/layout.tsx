@@ -1,4 +1,4 @@
-import type { Metadata, Viewport } from 'next'
+import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
 
 import { AdminBar } from '@/components/AdminBar'
@@ -9,26 +9,16 @@ import { Providers } from '@/providers'
 import { brand } from '@/lib/brand'
 import { getServerSideURL } from '@/utilities/getURL'
 import { fonteTexto, fonteTitulo } from './fonts'
-import { THEME_COLOR } from './themeColor.generated'
+import { icons } from './siteMetadata'
 import './globals.css'
+
+export { viewport } from './siteMetadata'
 
 export const metadata: Metadata = {
   metadataBase: new URL(getServerSideURL()),
   title: { default: brand.name, template: `%s | ${brand.name}` },
   description: brand.positioning,
-  icons: {
-    icon: [
-      { url: '/favicon.ico', sizes: '16x16 32x32 48x48' },
-      { url: '/icon.svg', type: 'image/svg+xml' },
-    ],
-    // gerados por `pnpm brand` (scripts/brand/generate.ts)
-    apple: { url: '/apple-icon.png', sizes: '180x180' },
-  },
-}
-
-export const viewport: Viewport = {
-  themeColor: THEME_COLOR,
-  colorScheme: 'light',
+  icons,
 }
 
 export default function RootLayout({ children }: { children: ReactNode }) {

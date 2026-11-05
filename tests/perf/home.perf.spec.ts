@@ -33,7 +33,7 @@ type Measures = {
   cls: number
   shifts: string[]
   inp: number
-  interactions: number
+  eventEntries: number
 }
 
 declare global {
@@ -50,7 +50,7 @@ declare global {
  * da Event Timing; abaixo disso nem é registrado).
  */
 function installObservers() {
-  window.__perf = { lcp: 0, lcpElement: '', cls: 0, shifts: [], inp: 0, interactions: 0 }
+  window.__perf = { lcp: 0, lcpElement: '', cls: 0, shifts: [], inp: 0, eventEntries: 0 }
   const describe = (node: Node | null | undefined) =>
     node instanceof Element
       ? `${node.tagName.toLowerCase()}${node.id ? `#${node.id}` : ''}.${String(node.className).slice(0, 60)}`
@@ -82,7 +82,7 @@ function installObservers() {
   const onEvents = (list: PerformanceObserverEntryList) => {
     for (const entry of list.getEntries() as EventEntry[]) {
       if (!entry.interactionId) continue
-      window.__perf.interactions++
+      window.__perf.eventEntries++
       window.__perf.inp = Math.max(window.__perf.inp, entry.duration)
     }
   }
@@ -191,9 +191,9 @@ test('celular lento: INP ≤ 200 ms no "Pausar" do hero e ao abrir o menu', asyn
   await expect(page.getByRole('dialog', { name: 'Menu de navegação' })).toBeVisible()
   await settle(page)
 
-  const { inp, interactions } = await measures(page)
-  console.log(`INP ${inp.toFixed(0)} ms (${interactions} eventos)`)
-  expect(interactions, 'a Event Timing registrou as interações').toBeGreaterThan(0)
+  const { inp, eventEntries } = await measures(page)
+  console.log(`INP ${inp.toFixed(0)} ms (${eventEntries} eventos)`)
+  expect(eventEntries, 'a Event Timing registrou as interações').toBeGreaterThan(0)
   expect(inp).toBeLessThanOrEqual(INP_BUDGET_MS)
 })
 

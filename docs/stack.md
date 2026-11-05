@@ -8,7 +8,7 @@ Ferramentas do Claude Code (plugins, skills e MCPs que ajudam a construir, fora 
 
 | Item do escopo | Ferramenta | Estado |
 |---|---|---|
-| 16 Base | Next.js 16 (>= 16.2.6, exigência do Payload) + TypeScript + pnpm + ESLint + Prettier; `experimental.globalNotFound` ligado (`src/app/global-not-found.tsx`: o 404 de endereço sem rota, porque o app tem duas root layouts) | instalado |
+| 16 Base | Next.js 16 (>= 16.2.6, exigência do Payload) + TypeScript + pnpm + ESLint + Prettier; `experimental.globalNotFound` ligado (`src/app/global-not-found.tsx`: o 404 de endereço sem rota, porque o app tem duas root layouts); `src/app/(app)/[slug]` é `force-dynamic` (ISR + `notFound()` recarregava em laço no Next 16.4) | instalado |
 | 16/26 Núcleo + painel admin | Payload 3 (coleções, painel, permissões) | instalado |
 | 19 Visual | Tailwind 4 + shadcn/ui | instalado |
 | 18 Banco + backup | Neon (Postgres) via `@payloadcms/db-postgres` | instalado |
@@ -24,7 +24,7 @@ Ferramentas do Claude Code (plugins, skills e MCPs que ajudam a construir, fora 
 | 21 Busca | Plugin de busca do Payload | etapa 7 |
 | 34 SEO | Nativo do Next.js + plugin de SEO do Payload | plugin instalado; SEO técnico na etapa 18 |
 | E-mails | Resend (adaptador do Payload) + React Email | etapa 12 |
-| 31 Testes | Vitest + Testing Library + Playwright + @axe-core/playwright (acessibilidade nos e2e) + GitHub Actions; metas de velocidade da home com o próprio Playwright (`pnpm test:perf`, `playwright.perf.config.ts`: build de produção, celular Moto G4, CPU 4× e rede "Fast 3G" por CDP, LCP/CLS/INP por `PerformanceObserver`) | instalados; GitHub Actions na etapa 20 |
+| 31 Testes | Vitest + Testing Library + Playwright + @axe-core/playwright (acessibilidade nos e2e) + GitHub Actions; metas de velocidade da home com o próprio Playwright (`pnpm test:perf`, `playwright.perf.config.ts`: build de produção, celular Moto G4, CPU 4× e rede "Fast 3G" por CDP, LCP/CLS/INP por `PerformanceObserver`; também o 404 da loja em produção e o painel sem CSS/fontes da loja, `tests/perf/not-found.prod.spec.ts`) | instalados; GitHub Actions na etapa 20 |
 | 31 Código morto | knip (`pnpm exec knip`; `knip.json` ignora `prettier`, usado só pelo editor via `.prettierrc.json`, e `tests/e2e/screenshot.css`, que o e2e visual carrega por `path.join`, invisível ao knip) | instalado |
 | 19 Contraste e marca | scripts próprios: `pnpm contrast` (`scripts/contrast/`), `pnpm brand` (`scripts/brand/`) | instalado |
 | 16 Datas do painel | plugin próprio `src/plugins/adminDates.ts` + `src/components/admin/AdminDates.tsx`: datas das listas e metadados de todas as coleções no horário de São Paulo (`TIME_ZONE` de `src/lib/locale.ts`); "Publicado em" com fuso fixo pelo `timezone` do campo | instalado (etapa 1, ajuste de 04/11/2026) |

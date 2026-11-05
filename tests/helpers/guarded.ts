@@ -10,6 +10,7 @@ import path from 'node:path'
 export const GUARDED = [
   'src/app/(app)/globals.css',
   'src/app/(app)/layout.tsx',
+  'src/app/(app)/siteMetadata.ts',
   'src/app/(app)/error.tsx',
   'src/app/(app)/not-found.tsx',
   'src/app/global-not-found.tsx',
