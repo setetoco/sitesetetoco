@@ -9,7 +9,8 @@ type Props = {
   children?: React.ReactNode
   /** Próximo passo (obrigatório: estado vazio nunca é beco sem saída). */
   action: React.ReactNode
-  as?: 'h2' | 'h3'
+  /** Nível do título: `h1` quando o estado é a página inteira (404, erro). */
+  as?: 'h1' | 'h2' | 'h3'
   className?: string
 }
 

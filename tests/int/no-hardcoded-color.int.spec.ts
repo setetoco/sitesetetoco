@@ -9,10 +9,7 @@ import { filesUnder, GUARDED, NOT_CREATED_YET } from '../helpers/guarded'
  */
 
 /** Exceções com motivo. */
-const ALLOWED = [
-  // fundo tintado do bloco Banner do template (src/blocks/Banner); sai quando o bloco for refeito
-  /^@source inline\("bg-(?:error|success|warning)\/30"\);$/,
-]
+const ALLOWED: RegExp[] = []
 
 // Paletas do Tailwind instalado (lidas do theme.css: inclui as novas, como taupe e mauve).
 const PALETTE = [

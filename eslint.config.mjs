@@ -27,6 +27,8 @@ const LUCIDE_MESSAGE =
 // páginas do template ficam de fora até serem refeitas.
 const BASE_FILES = [
   'src/app/(app)/layout.tsx',
+  'src/app/(app)/error.tsx',
+  'src/app/(app)/not-found.tsx',
   'src/app/(app)/design-system/**',
   'src/components/Cart/MiniCart.tsx',
   'src/components/Footer/**',
@@ -34,6 +36,7 @@ const BASE_FILES = [
   'src/components/store/**',
   'src/components/brand/**',
   'src/components/ui/**',
+  'src/blocks/Banner/**',
   'src/blocks/home/**',
   'src/providers/**',
   'src/lib/**',

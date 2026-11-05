@@ -10,6 +10,8 @@ import path from 'node:path'
 export const GUARDED = [
   'src/app/(app)/globals.css',
   'src/app/(app)/layout.tsx',
+  'src/app/(app)/error.tsx',
+  'src/app/(app)/not-found.tsx',
   'src/app/(app)/design-system',
   'src/components/forms/FormError.tsx',
   'src/components/forms/FormItem.tsx',
@@ -19,6 +21,7 @@ export const GUARDED = [
   'src/components/store',
   'src/components/brand',
   'src/components/ui',
+  'src/blocks/Banner',
   'src/blocks/home',
   'src/providers',
   'src/lib',
