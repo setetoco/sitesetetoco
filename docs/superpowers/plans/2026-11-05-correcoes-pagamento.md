@@ -23,7 +23,7 @@
 
 ## Review Focus
 
-1. Duplo clique / duas abas: duas chamadas simultâneas para o mesmo carrinho → no máximo um pagamento no MP (Task 2: tentativa anterior sem resposta e com menos de 2 min recusa a nova).
+1. Duplo clique / duas abas: duas chamadas simultâneas para o mesmo carrinho → no máximo um pagamento no MP. Task 2: tentativa anterior sem resposta e com menos de 2 min recusa a nova. Rodada final (`final-fix-findings.md`, B–D): a transação nova nasce com a linha do carrinho travada até o commit e as tentativas são relidas sob a trava (a 2ª chamada vê a 1ª → 409); carrinho já comprado ou transação `succeeded` nesse meio-tempo → 409 "Este carrinho já foi comprado."; cartão `pending` com `paymentId` há mais de 2 min é lido no MP e aplicado como o webhook antes de decidir (falha na leitura → 503).
 2. Busca do MP fora do ar durante a reconciliação → não cria pagamento novo (Task 2: 503 em pt-BR).
 3. Pix pago duas vezes (dois QR do mesmo carrinho) → segundo pedido nasce marcado "pagamento em dobro — reembolsar", sem baixar estoque (Task 2).
 4. Transação fechada como `failed` pela reconciliação e aprovação chegando depois → vira pedido mesmo assim (Task 2: `approve` aceita `failed`).
