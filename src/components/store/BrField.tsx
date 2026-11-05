@@ -30,7 +30,13 @@ export function BrField<T extends FieldValues>({ control, name, kind, label, hin
       control={control}
       name={name}
       render={({ field, fieldState }) => (
-        <FieldShell id={id ?? name} label={label} hint={hint} error={fieldState.error?.message}>
+        <FieldShell
+          id={id ?? name}
+          label={label}
+          hint={hint}
+          error={fieldState.error?.message}
+          disabled={field.disabled}
+        >
           {(a11y) => (
             <PatternFormat
               {...attrs}
@@ -42,6 +48,7 @@ export function BrField<T extends FieldValues>({ control, name, kind, label, hin
               value={field.value ?? ''}
               onValueChange={(values) => field.onChange(values.value)}
               onBlur={field.onBlur}
+              disabled={field.disabled}
               getInputRef={field.ref}
             />
           )}

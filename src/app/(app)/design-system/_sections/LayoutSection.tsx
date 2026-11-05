@@ -17,13 +17,13 @@ const BREAKPOINTS = [
     name: 'md',
     px: 768,
     from: '720 px',
-    use: 'Grade de produtos em 3 colunas; respiro lateral maior; cabeçalho completo.',
+    use: 'Grade de produtos em 3 colunas; respiro lateral maior.',
   },
   {
     name: 'lg',
     px: 1024,
     from: '900 e 960 px',
-    use: 'Filtros em coluna lateral; produto, carrinho e checkout lado a lado com o resumo.',
+    use: 'Filtros em coluna lateral; produto, carrinho e checkout lado a lado com o resumo; cabeçalho completo.',
   },
   {
     name: 'xl',

@@ -60,8 +60,15 @@ describe('BR_FIELDS: teclado e preenchimento automático', () => {
 const schema = z.object({ cpf: cpfSchema, cep: cepSchema, celular: mobilePhoneSchema })
 type Values = z.infer<typeof schema>
 
-function Form({ onValid = () => {} }: { onValid?: (values: Values) => void }) {
+function Form({
+  onValid = () => {},
+  disabled,
+}: {
+  onValid?: (values: Values) => void
+  disabled?: boolean
+}) {
   const { control, handleSubmit } = useForm<Values>({
+    disabled,
     resolver: zodResolver(schema),
     defaultValues: { cpf: '', cep: '', celular: '' },
     mode: 'onBlur',
@@ -103,6 +110,16 @@ describe('BrField (react-hook-form + máscara)', () => {
     const error = await screen.findByText('Informe um CEP válido (8 números).')
     await waitFor(() => expect(cep.getAttribute('aria-invalid')).toBe('true'))
     expect(cep.getAttribute('aria-describedby')?.split(' ')).toContain(error.closest('[id]')?.id)
+  })
+
+  test('formulário bloqueado (useForm disabled) bloqueia o campo e apaga o rótulo', () => {
+    render(<Form disabled />)
+    for (const label of ['CPF', 'CEP', 'Celular']) {
+      expect((screen.getByLabelText(label) as HTMLInputElement).disabled).toBe(true)
+      expect(screen.getByText(label, { selector: 'label' }).className).toContain(
+        'text-texto-desabilitado',
+      )
+    }
   })
 
   test('atributos de teclado e autocomplete no input real', () => {

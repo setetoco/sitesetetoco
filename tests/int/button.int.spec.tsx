@@ -156,6 +156,36 @@ describe('Button: carregando e asChild', () => {
     expect(fireEvent.click(link)).toBe(false) // false = preventDefault
   })
 
+  test.each([
+    ['disabled', { disabled: true }],
+    ['aria-disabled', { 'aria-disabled': true }],
+    ['pending', { pending: true }],
+  ] as const)('asChild bloqueado (%s) não roda o onClick do filho', (_, blockedProps) => {
+    const onClickSpy = vi.fn()
+    render(
+      <Button asChild {...blockedProps}>
+        <a href="#pagar" onClick={onClickSpy}>
+          Pagar
+        </a>
+      </Button>,
+    )
+    expect(fireEvent.click(screen.getByRole('link', { name: 'Pagar' }))).toBe(false)
+    expect(onClickSpy).not.toHaveBeenCalled()
+  })
+
+  test('asChild habilitado roda o onClick do filho uma vez', () => {
+    const onClickSpy = vi.fn()
+    render(
+      <Button asChild>
+        <a href="#pagar" onClick={onClickSpy}>
+          Pagar
+        </a>
+      </Button>,
+    )
+    fireEvent.click(screen.getByRole('link', { name: 'Pagar' }))
+    expect(onClickSpy).toHaveBeenCalledTimes(1)
+  })
+
   test('asChild habilitado navega e recebe as classes do botão', () => {
     render(
       <Button asChild variant="primary" size="md">

@@ -93,6 +93,13 @@ export function Button({
   const Comp = asChild ? Slot : 'button'
   const unavailableState = disabled || ariaDisabled === true || ariaDisabled === 'true'
   const blocked = pending || unavailableState
+  // Com asChild, o Slot roda o onClick do filho antes do nosso: ele sai do filho
+  // e só roda aqui, depois do bloqueio.
+  const child =
+    asChild && React.isValidElement<{ onClick?: React.MouseEventHandler<HTMLElement> }>(children)
+      ? children
+      : null
+  const childOnClick = child?.props.onClick
   return (
     <Comp
       data-slot="button"
@@ -111,10 +118,13 @@ export function Button({
           event.preventDefault()
           return
         }
+        childOnClick?.(event)
         onClick?.(event)
       }}
     >
-      {asChild || !pending ? (
+      {child ? (
+        React.cloneElement(child, { onClick: undefined })
+      ) : asChild || !pending ? (
         children
       ) : (
         // Rótulo e "Enviando…" na mesma célula: o botão não muda de largura.

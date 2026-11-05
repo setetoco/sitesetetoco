@@ -118,8 +118,8 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
    | Protótipo (`max-width`) | Agora | Muda o quê |
    |---|---|---|
    | 640 px | abaixo de `sm` (640) | celular estreito: rótulos curtos ("Adicionar") |
-   | 720 px | abaixo de `md` (768) | grade em 2 colunas, respiro lateral menor, cabeçalho compacto |
-   | 900 px | abaixo de `lg` (1024) | filtros em gaveta; produto, carrinho e checkout em 1 coluna |
+   | 720 px | abaixo de `md` (768) | grade em 2 colunas, respiro lateral menor |
+   | 900 px | abaixo de `lg` (1024) | filtros em gaveta; produto, carrinho e checkout em 1 coluna; cabeçalho compacto |
    | 960 px | abaixo de `lg` (1024) | carrinho em 1 coluna (unido ao 900: diferença de 60 px não justifica outro corte) |
 
    `xl` (1280): a loja chega a 1240 px e para de crescer.
