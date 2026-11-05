@@ -25,6 +25,7 @@ const isItems = (field: Field): field is ArrayField =>
  * transação e copiados para o pedido, para que editar o produto depois não mude
  * um pedido antigo. O plugin de e-commerce põe o array `items` na 1ª aba de
  * `transactions` e `orders`; se ele não estiver lá, o plugin mudou: erro na subida.
+ * `unitPrice` é o preço de tabela por unidade, sem o desconto do Pix (o total pago é o `amount` do pedido).
  */
 export function withItemSnapshot(fields: Field[]): Field[] {
   let found = false
