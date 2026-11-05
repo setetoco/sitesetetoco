@@ -357,6 +357,82 @@ describe('webhook do Mercado Pago: liquidação', () => {
     expect(JSON.stringify(log.mock.calls)).not.toContain('cliente@exemplo.com.br')
   })
 
+  test('outro webhook liquidou a transação enquanto este gravava o paymentId achado pela referência → nada desfeito, 1 pedido só', async () => {
+    const id = nextId()
+    const tx = await unanswered()
+    payments.set(id, {
+      id: Number(id),
+      status: 'approved',
+      status_detail: 'accredited',
+      transaction_amount: 50,
+      currency_id: 'BRL',
+      external_reference: tx.mercadopago!.reference!,
+    })
+    const order = await payload.create({
+      collection: 'orders',
+      data: { amount: 5000, currency: 'BRL', status: 'processing', transactions: [tx.id] },
+    })
+    // Logo antes da gravação do paymentId, o outro webhook termina: pedido criado, transação succeeded.
+    const updateOne = payload.db.updateOne.bind(payload.db)
+    let raced = false
+    vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) => {
+      const mp = (args.data as { mercadopago?: { paymentId?: unknown } }).mercadopago
+      if (!raced && args.collection === 'transactions' && mp?.paymentId) {
+        raced = true
+        await updateOne({
+          collection: 'transactions',
+          where: { id: { equals: tx.id } },
+          data: { status: 'succeeded', order: order.id, mercadopago: { paymentId: id } },
+          options: { atomic: true },
+        })
+      }
+      return updateOne(args)
+    })
+    expect((await notify(id)).status).toBe(200)
+    expect(raced).toBe(true)
+    expect((await ordersFor(tx.id)).docs.map((o) => o.id)).toEqual([order.id])
+    expect(await reload(tx.id)).toMatchObject({ status: 'succeeded', order: order.id })
+  })
+
+  test('initiate gravou o meio de pagamento depois de o webhook ler a transação → a liquidação não o apaga', async () => {
+    const id = nextId()
+    const { tx } = await pending(id)
+    const find = payload.find.bind(payload)
+    vi.spyOn(payload, 'find').mockImplementation((async (args: Parameters<typeof find>[0]) => {
+      const result = await find(args)
+      if (args.collection === 'transactions' && JSON.stringify(args.where).includes('paymentId')) {
+        await payload.db.updateOne({
+          collection: 'transactions',
+          where: { id: { equals: tx.id } },
+          data: { mercadopago: { paymentMethodId: 'master' } },
+          options: { atomic: true },
+        })
+      }
+      return result
+    }) as never)
+    const res = await notify(id)
+    expect(await res.json()).toMatchObject({ result: 'order-created' })
+    expect(await reload(tx.id)).toMatchObject({
+      status: 'succeeded',
+      mercadopago: { paymentId: id, paymentMethodId: 'master', statusDetail: 'accredited' },
+    })
+  })
+
+  test('transação pending sem pedido, mas um pedido já aponta para ela → already-settled, nenhum pedido novo, transação corrigida', async () => {
+    const id = nextId()
+    const before = await stock(productID)
+    const { tx } = await pending(id)
+    const order = await payload.create({
+      collection: 'orders',
+      data: { amount: 5000, currency: 'BRL', status: 'processing', transactions: [tx.id] },
+    })
+    const res = await notify(id)
+    expect(await res.json()).toMatchObject({ result: 'already-settled' })
+    expect((await ordersFor(tx.id)).docs.map((o) => o.id)).toEqual([order.id])
+    expect(await stock(productID)).toBe(before)
+    expect(await reload(tx.id)).toMatchObject({ status: 'succeeded', order: order.id })
+  })
+
   test('2 transações com o mesmo paymentId → nada muda, log de erro "duplicado"', async () => {
     const id = nextId()
     const a = await pending(id)
@@ -557,6 +633,30 @@ describe('webhook do Mercado Pago: pagamento em dobro do mesmo carrinho', () => 
       (await ordersFor(b.tx.id)).docs[0]?.stockIssue ?? null,
     ]
     expect(issues.sort()).toEqual([null, 'pagamento em dobro — reembolsar'].sort())
+    expect(await stock(productID)).toBe(before! - 1)
+  })
+
+  test('carrinho apagado durante a liquidação → pedido normal (não é pagamento em dobro), estoque baixado', async () => {
+    const id = nextId()
+    const before = await stock(productID)
+    const { tx, cart } = await pending(id)
+    // Apaga o carrinho na mesma transação do banco, logo antes de marcá-lo como comprado.
+    const updateOne = payload.db.updateOne.bind(payload.db)
+    vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) => {
+      if (args.collection === 'carts') {
+        await payload.db.deleteOne({
+          collection: 'carts',
+          where: { id: { equals: cart.id } },
+          req: args.req,
+        })
+      }
+      return updateOne(args)
+    })
+    const res = await notify(id)
+    expect(await res.json()).toMatchObject({ result: 'order-created' })
+    const orders = (await ordersFor(tx.id)).docs
+    expect(orders).toHaveLength(1)
+    expect(orders[0]!.stockIssue ?? null).toBeNull()
     expect(await stock(productID)).toBe(before! - 1)
   })
 

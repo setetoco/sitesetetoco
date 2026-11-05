@@ -126,6 +126,20 @@ beforeAll(async () => {
   ).id
 })
 
+/** A gravação do pagamento na transação (depois do createPayment) falha uma vez. */
+function failPaymentWrite(error: Error) {
+  const updateOne = payload.db.updateOne.bind(payload.db)
+  let failed = false
+  vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) => {
+    const mp = (args.data as { mercadopago?: { paymentId?: unknown } }).mercadopago
+    if (!failed && args.collection === 'transactions' && mp?.paymentId) {
+      failed = true
+      throw error
+    }
+    return updateOne(args)
+  })
+}
+
 beforeEach(() => {
   calls = []
   fail = null
@@ -348,9 +362,7 @@ describe('iniciar pagamento no Mercado Pago', () => {
   })
 
   test('MP criou o pagamento e a gravação no banco falhou com 4xx do Payload: transação fica pending (o webhook acha pela referência)', async () => {
-    vi.spyOn(payload, 'update').mockRejectedValueOnce(
-      Object.assign(new Error('validação do Payload'), { status: 400 }),
-    )
+    failPaymentWrite(Object.assign(new Error('validação do Payload'), { status: 400 }))
     const { result, txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
     expect(calls).toHaveLength(1) // o MP recebeu e criou
     expect(txs[0]?.status).toBe('pending')
@@ -358,7 +370,7 @@ describe('iniciar pagamento no Mercado Pago', () => {
   })
 
   test('cartão: MP aprovou e a gravação no banco falhou → mensagem manda NÃO pagar de novo e devolve a transação', async () => {
-    vi.spyOn(payload, 'update').mockRejectedValueOnce(new Error('banco indisponível'))
+    failPaymentWrite(new Error('banco indisponível'))
     const { result, txs } = await initiate({
       payment: { method: 'card', token: 'tok_1', paymentMethodID: 'master', installments: 1 },
       payer: { cpf: CPF },
@@ -368,6 +380,29 @@ describe('iniciar pagamento no Mercado Pago', () => {
     expect(result).toMatchObject({ error: true, status: 502, transactionID: txs[0]!.id })
     expect(String(result.message)).toMatch(/não pague de novo/i)
     expect(String(result.message)).not.toMatch(/tente de novo/i)
+  })
+
+  test('webhook pegou a transação antes de o initiate gravar a resposta do MP → o initiate não desfaz o que o webhook gravou', async () => {
+    const updateOne = payload.db.updateOne.bind(payload.db)
+    let raced = false
+    vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) => {
+      const mp = (args.data as { mercadopago?: { paymentId?: unknown } }).mercadopago
+      if (!raced && args.collection === 'transactions' && mp?.paymentId) {
+        raced = true
+        // O webhook achou a transação pela referência e começou a liquidar.
+        await updateOne({
+          collection: 'transactions',
+          where: { 'mercadopago.reference': { equals: calls[0]!.body.external_reference } },
+          data: { status: 'processing', mercadopago: { paymentId: '987654321' } },
+          options: { atomic: true },
+        })
+      }
+      return updateOne(args)
+    })
+    const { result, txs } = await initiate(CARD)
+    expect(raced).toBe(true)
+    expect(result).toMatchObject({ message: 'Pagamento iniciado.', paymentID: '987654321' })
+    expect(txs[0]).toMatchObject({ status: 'processing', mercadopago: { paymentId: '987654321' } })
   })
 
   test.each([

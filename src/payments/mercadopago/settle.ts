@@ -20,14 +20,7 @@ export async function settlePayment(
 ): Promise<SettleResult> {
   const { payload } = req
   const paymentId = String(payment.id)
-  const { docs } = await payload.find({
-    collection: 'transactions',
-    depth: 0,
-    limit: 2,
-    pagination: false,
-    where: { 'mercadopago.paymentId': { equals: paymentId } },
-    req,
-  })
+  const docs = await findByPaymentId(req, paymentId)
   if (docs.length > 1) {
     payload.logger.error({ msg: 'paymentId duplicado em mais de uma transação', paymentId })
     return 'ignored'
@@ -97,6 +90,19 @@ export async function updatePending(
   return !!updated
 }
 
+/** Transações com esse `paymentId` (mais de uma é erro de dados). */
+async function findByPaymentId(req: PayloadRequest, paymentId: string): Promise<Transaction[]> {
+  const { docs } = await req.payload.find({
+    collection: 'transactions',
+    depth: 0,
+    limit: 2,
+    pagination: false,
+    where: { 'mercadopago.paymentId': { equals: paymentId } },
+    req,
+  })
+  return docs
+}
+
 /** O MP cobrou exatamente o valor da transação, em reais. */
 function amountMatches(transaction: Transaction, payment: PaymentResponse): boolean {
   const paidCents = Math.round((payment.transaction_amount ?? 0) * 100)
@@ -140,13 +146,25 @@ async function recoverByReference(
     })
     return undefined
   }
-  return payload.update({
+  // Grava só o id e o meio de pagamento, e só se ninguém gravou o id antes: regravar
+  // a linha inteira desfaria o que o initiatePayment ou outro webhook gravou nela.
+  const paymentId = String(payment.id)
+  const mercadopago = { paymentId, paymentMethodId: payment.payment_method_id }
+  const recovered = await payload.db.updateOne({
     collection: 'transactions',
-    id: transaction.id,
-    depth: 0,
-    data: { mercadopago: { ...transaction.mercadopago, paymentId: String(payment.id) } },
+    where: {
+      and: [{ id: { equals: transaction.id } }, { 'mercadopago.paymentId': { exists: false } }],
+    },
+    data: { mercadopago },
+    options: { atomic: true },
     req,
   })
+  if (recovered) {
+    return { ...transaction, mercadopago: { ...transaction.mercadopago, ...mercadopago } }
+  }
+  // O initiatePayment gravou o id nesse meio-tempo: lê de novo por ele.
+  const saved = await findByPaymentId(req, paymentId)
+  return saved.length === 1 ? saved[0] : undefined
 }
 
 /**
@@ -174,6 +192,16 @@ async function approve(
     return 'ignored'
   }
 
+  // Só as colunas passadas: o que outro gravou na transação (initiatePayment) fica.
+  const setTransaction = (data: TransactionWrite & { order?: number }) =>
+    payload.db.updateOne({
+      collection: 'transactions',
+      where: { id: { equals: transaction.id } },
+      data,
+      options: { atomic: true },
+      req,
+    })
+
   const shouldCommit = await initTransaction(req)
   try {
     const claimed = await payload.db.updateOne({
@@ -193,6 +221,21 @@ async function approve(
       if (shouldCommit) await commitTransaction(req)
       return 'already-settled'
     }
+    // Pedido já criado para esta transação (uma gravação antiga a devolveu a `pending`):
+    // não cria outro, só corrige a transação.
+    const { docs: existing } = await payload.find({
+      collection: 'orders',
+      depth: 0,
+      limit: 1,
+      pagination: false,
+      where: { transactions: { equals: transaction.id } },
+      req,
+    })
+    if (existing[0]) {
+      await setTransaction({ order: existing[0].id, status: 'succeeded' })
+      if (shouldCommit) await commitTransaction(req)
+      return 'already-settled'
+    }
 
     const items = (transaction.items ?? []).map((i) => ({
       product: idOf(i.product),
@@ -204,13 +247,21 @@ async function approve(
     // Troca atômica no carrinho: dois webhooks do mesmo carrinho ao mesmo tempo
     // esperam um pelo outro aqui e só o 1º o marca como comprado.
     const cartID = idOf(transaction.cart)
-    const doublePayment =
+    const notMarked =
       cartID !== undefined &&
       !(await payload.db.updateOne({
         collection: 'carts',
         where: { and: [{ id: { equals: cartID } }, { purchasedAt: { exists: false } }] },
         data: { purchasedAt: new Date().toISOString() },
         options: { atomic: true },
+        req,
+      }))
+    // Não marcou porque já estava comprado; carrinho apagado também não marca, e aí é pedido normal.
+    const doublePayment =
+      notMarked &&
+      !!(await payload.db.findOne({
+        collection: 'carts',
+        where: { id: { equals: cartID } },
         req,
       }))
     const outOfStock = !doublePayment && !(await takeStock(req, items))
@@ -232,15 +283,10 @@ async function approve(
       },
       req,
     })
-    await payload.update({
-      collection: 'transactions',
-      id: transaction.id,
-      data: {
-        order: order.id,
-        status: 'succeeded',
-        mercadopago: { ...transaction.mercadopago, statusDetail: payment.status_detail },
-      },
-      req,
+    await setTransaction({
+      order: order.id,
+      status: 'succeeded',
+      mercadopago: { statusDetail: payment.status_detail },
     })
     if (issue) {
       payload.logger.warn({

@@ -247,19 +247,15 @@ export const initiatePayment =
       // senão a próxima tentativa no carrinho a veria como cartão em análise.
       const closedAs = closedStatus(created)
 
-      await payload.update({
-        collection: transactionsSlug as 'transactions',
-        id: transaction.id,
-        data: {
-          ...(closedAs ? { status: closedAs } : {}),
-          mercadopago: {
-            reference,
-            paymentId: paymentID,
-            paymentMethodId: created.payment_method_id,
-            statusDetail: created.status_detail,
-          },
+      // Só se ainda `pending`: se o webhook já pegou a transação, ele gravou o id e o
+      // status dela; regravar aqui os desfaria.
+      await updatePending(req, transaction.id, {
+        ...(closedAs ? { status: closedAs } : {}),
+        mercadopago: {
+          paymentId: paymentID,
+          paymentMethodId: created.payment_method_id,
+          statusDetail: created.status_detail,
         },
-        req,
       })
 
       const pix = created.point_of_interaction?.transaction_data
