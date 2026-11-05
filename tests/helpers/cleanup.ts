@@ -26,30 +26,12 @@ const collections: CollectionSlug[] = [
 
 /**
  * Deletes every document the test run created in the test database (created at or after `since`).
+ * Pelo `payload.delete` (com os hooks): apagar uma categoria tira do cabeçalho os submenus dela
+ * (src/collections/Categories.ts).
  */
 export async function deleteDocsCreatedSince(since: Date): Promise<void> {
   const payload = await getPayload({ config })
   const context = { disableRevalidate: true }
-
-  // Os submenus do cabeçalho apontam para categorias (relação obrigatória): os
-  // das categorias criadas no teste saem antes delas, senão o banco recusa apagar.
-  const header = await payload.findGlobal({ slug: 'header', depth: 1 })
-  const menus = header.megaMenus ?? []
-  const kept = menus.filter(
-    ({ category }) => typeof category === 'object' && category.createdAt < since.toISOString(),
-  )
-  if (kept.length !== menus.length) {
-    await payload.updateGlobal({
-      slug: 'header',
-      data: {
-        megaMenus: kept.map((menu) => ({
-          ...menu,
-          category: typeof menu.category === 'object' ? menu.category.id : menu.category,
-        })),
-      },
-      context,
-    })
-  }
 
   for (const collection of collections) {
     if (collection === 'media') {
