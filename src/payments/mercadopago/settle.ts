@@ -49,21 +49,52 @@ export async function settlePayment(
     return 'ignored'
   }
 
-  switch (payment.status) {
-    case 'approved':
-      return approve(req, transaction, payment)
-    case 'rejected':
-      return close(req, transaction, 'failed', payment)
-    case 'cancelled':
-      return close(
-        req,
-        transaction,
-        payment.status_detail === 'expired' ? 'expired' : 'cancelled',
-        payment,
-      )
-    default:
-      return 'ignored'
-  }
+  if (payment.status === 'approved') return approve(req, transaction, payment)
+  const closedAs = closedStatus(payment)
+  if (!closedAs) return 'ignored'
+  const closed = await updatePending(req, transaction.id, {
+    status: closedAs,
+    mercadopago: { statusDetail: payment.status_detail },
+  })
+  return closed ? closedAs : 'already-settled'
+}
+
+/**
+ * Status da transação para um pagamento que o MP fechou sem cobrar (recusado,
+ * cancelado ou Pix vencido); `undefined` se ele não fechou.
+ */
+export function closedStatus(
+  payment: Pick<PaymentResponse, 'status' | 'status_detail'>,
+): 'failed' | 'cancelled' | 'expired' | undefined {
+  if (payment.status === 'rejected') return 'failed'
+  if (payment.status === 'cancelled')
+    return payment.status_detail === 'expired' ? 'expired' : 'cancelled'
+  return undefined
+}
+
+type TransactionWrite = {
+  status?: Transaction['status']
+  mercadopago?: Partial<NonNullable<Transaction['mercadopago']>>
+}
+
+/**
+ * Grava na transação só se ela ainda estiver `pending`, numa única troca
+ * atômica: se o webhook ou outra tentativa a pegou antes, não grava (false).
+ * Só as colunas passadas mudam; o resto da linha fica como está.
+ */
+export async function updatePending(
+  req: PayloadRequest,
+  id: number,
+  data: TransactionWrite,
+): Promise<boolean> {
+  const updated = await req.payload.db.updateOne({
+    collection: 'transactions',
+    where: { and: [{ id: { equals: id } }, { status: { equals: 'pending' } }] },
+    data,
+    options: { atomic: true },
+    req,
+  })
+  return !!updated
 }
 
 /** O MP cobrou exatamente o valor da transação, em reais. */
@@ -116,26 +147,6 @@ async function recoverByReference(
     data: { mercadopago: { ...transaction.mercadopago, paymentId: String(payment.id) } },
     req,
   })
-}
-
-/** Fecha uma transação ainda pendente (só uma vez: a troca é atômica). */
-async function close(
-  req: PayloadRequest,
-  transaction: Transaction,
-  status: 'failed' | 'expired' | 'cancelled',
-  payment: PaymentResponse,
-): Promise<SettleResult> {
-  const closed = await req.payload.db.updateOne({
-    collection: 'transactions',
-    where: { and: [{ id: { equals: transaction.id } }, { status: { equals: 'pending' } }] },
-    data: {
-      status,
-      mercadopago: { ...transaction.mercadopago, statusDetail: payment.status_detail },
-    },
-    options: { atomic: true },
-    req,
-  })
-  return closed ? status : 'already-settled'
 }
 
 /**
@@ -214,13 +225,7 @@ async function approve(
           ? { customer: idOf(transaction.customer) }
           : { customerEmail: transaction.customerEmail }),
         // Nome e preço da compra vêm da transação, não do produto de agora.
-        items: items.map(({ product, variant, quantity, title, unitPrice }) => ({
-          product,
-          variant,
-          quantity,
-          title,
-          unitPrice,
-        })),
+        items,
         status: 'processing',
         transactions: [transaction.id],
         ...(issue ? { stockIssue: issue } : {}),

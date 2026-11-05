@@ -10,6 +10,7 @@ import type { Transaction } from '@/payload-types'
 
 import { cartCharge, chargeFor, INSTALLMENTS_UNAVAILABLE, PaymentError } from './amount'
 import type { MercadoPagoGateway, PaymentCreateRequest, PaymentSearchResult } from './client'
+import { closedStatus, updatePending } from './settle'
 
 const emailSchema = z.email()
 
@@ -141,13 +142,7 @@ async function reconcilePreviousAttempts(
   }
   // Nada vivo no MP: fecha as antigas (troca atômica; se o webhook chegou antes, não fecha).
   for (const tx of unanswered) {
-    const closed = await payload.db.updateOne({
-      collection,
-      where: { and: [{ id: { equals: tx.id } }, { status: { equals: 'pending' } }] },
-      data: { status: 'failed' },
-      options: { atomic: true },
-      req,
-    })
+    const closed = await updatePending(req, tx.id, { status: 'failed' })
     if (!closed) throw new PaymentError(IN_PROGRESS, 409)
   }
 }
@@ -250,12 +245,7 @@ export const initiatePayment =
       const paymentID = String(created.id)
       // Recusado ou cancelado já na resposta é final no MP: a transação fecha agora,
       // senão a próxima tentativa no carrinho a veria como cartão em análise.
-      const closedAs =
-        created.status === 'rejected'
-          ? 'failed'
-          : created.status === 'cancelled'
-            ? 'cancelled'
-            : undefined
+      const closedAs = closedStatus(created)
 
       await payload.update({
         collection: transactionsSlug as 'transactions',
