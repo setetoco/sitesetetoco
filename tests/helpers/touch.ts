@@ -13,6 +13,26 @@ export function smallTouchTargets(page: Page, root = '#conteudo'): Promise<strin
       'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="radio"], [role="checkbox"], [role="combobox"], [tabindex]:not([tabindex="-1"])'
     const els = [...document.querySelectorAll<HTMLElement>(`${root} :is(${selector})`)]
     const out: string[] = []
+    const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(null)))
+    const same = (a: DOMRect, b: DOMRect) =>
+      a.width === b.width && a.height === b.height && a.top === b.top && a.left === b.left
+    /**
+     * Caixa do elemento depois de parar de mudar: igual por dois quadros seguidos, maior
+     * que 1×1 e sem animação/transição em curso (limite de 30 quadros, ~0,5 s; sem
+     * estabilizar, devolve a última medida, e a regra dos 44 px decide).
+     */
+    const stableRect = async (el: HTMLElement) => {
+      let prev = el.getBoundingClientRect()
+      for (let i = 0; i < 30; i++) {
+        await nextFrame()
+        const cur = el.getBoundingClientRect()
+        if (same(cur, prev) && cur.width > 1 && cur.height > 1 && el.getAnimations().length === 0) {
+          return cur
+        }
+        prev = cur
+      }
+      return prev
+    }
     for (const el of els) {
       el.scrollIntoView({ block: 'center' })
       await new Promise((r) => requestAnimationFrame(() => r(null)))
@@ -22,9 +42,14 @@ export function smallTouchTargets(page: Page, root = '#conteudo'): Promise<strin
       // mede focado, como a pessoa o vê. Campo sr-only (rádio das abas) segue medido pelo rótulo.
       const focusOnly = r.width <= 1 && r.height <= 1 && !(el instanceof HTMLInputElement)
       if (focusOnly) {
+        // Com movimento reduzido o tokens.css põe `transition-duration: 0.01ms !important`
+        // em tudo, então o estilo de foco (padding, fundo…) vira uma transição que só
+        // termina um ou mais quadros depois do focus(); nesse meio-tempo o link mede sem o
+        // padding (134×24 em vez de 176×48) e a varredura dava 89×24. Sem transição o estilo
+        // de foco aplica na hora; a espera abaixo é a segurança para qualquer outro atraso.
+        el.style.setProperty('transition', 'none', 'important')
         el.focus()
-        await new Promise((r) => requestAnimationFrame(() => r(null)))
-        r = el.getBoundingClientRect()
+        r = await stableRect(el)
       }
       const cx = r.left + r.width / 2
       const cy = r.top + r.height / 2
@@ -48,7 +73,10 @@ export function smallTouchTargets(page: Page, root = '#conteudo'): Promise<strin
         const name = el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 30) ?? ''
         out.push(`${el.tagName.toLowerCase()} "${name}": área clicável ${width}×${height}`)
       }
-      if (focusOnly) el.blur()
+      if (focusOnly) {
+        el.blur()
+        el.style.removeProperty('transition')
+      }
     }
     return out
   }, root)

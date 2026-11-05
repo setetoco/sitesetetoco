@@ -1,10 +1,10 @@
 import type { Metadata } from 'next'
+import localFont from 'next/font/local'
 
 import NotFound from './(app)/not-found'
-import { fonteTexto, fonteTitulo } from './(app)/fonts'
 import { icons } from './(app)/siteMetadata'
 import { brand } from '@/lib/brand'
-import './(app)/globals.css'
+import './global-not-found.css'
 
 export { viewport } from './(app)/siteMetadata'
 
@@ -13,11 +13,31 @@ export { viewport } from './(app)/siteMetadata'
  * (`(app)` e `(payload)`), então não existe `app/not-found` para compor: o
  * Next pede este arquivo (`experimental.globalNotFound`, next.config.ts), que
  * pula as layouts e por isso traz o próprio <html>, fontes e estilo. O conteúdo
- * é o mesmo 404 da loja (src/app/(app)/not-found.tsx). Atenção: este arquivo
- * entra no bundle de TODAS as rotas (inclusive o painel); o `globals.css` daqui
- * divide o chunk com o `@font-face` do `next/font`, e por isso o /admin pré-carrega
- * Inter e Lora (ver task-15-report, Fix round 1).
+ * é o mesmo 404 da loja (src/app/(app)/not-found.tsx).
+ *
+ * Este arquivo entra no bundle de TODAS as rotas, inclusive o painel. Por isso
+ * as fontes são instâncias próprias do `next/font` (mesmos arquivos e variáveis
+ * de src/app/(app)/fonts.ts) com `preload: false`, e o CSS vem de
+ * global-not-found.css: assim nem o `@font-face` da loja nem seu chunk de CSS
+ * caem no grafo do /admin, que não pré-carrega Inter nem Lora.
  */
+const fonteTexto = localFont({
+  src: '../fonts/InterVariable-4.1.woff2',
+  variable: '--fonte-texto',
+  weight: '100 900',
+  display: 'swap',
+  preload: false,
+})
+
+const fonteTitulo = localFont({
+  src: '../fonts/Lora-wght-3.021.woff2',
+  variable: '--fonte-titulo',
+  weight: '400 700',
+  display: 'swap',
+  adjustFontFallback: 'Times New Roman',
+  preload: false,
+})
+
 export const metadata: Metadata = {
   title: `Página não encontrada | ${brand.name}`,
   description: brand.positioning,

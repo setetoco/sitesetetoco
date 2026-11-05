@@ -1,0 +1,6 @@
+/* Folha própria do 404 global (src/app/global-not-found.tsx), que entra no bundle de
+   TODAS as rotas, inclusive o painel. Importar `globals.css` direto no .tsx punha o
+   404 no mesmo chunk de CSS do `(app)/layout.tsx`, que carrega o `@font-face` do
+   `next/font`, e o /admin passava a pré-carregar Inter e Lora. Módulo de CSS
+   distinto = chunk distinto, com o mesmo conteúdo. */
+@import './(app)/globals.css';

@@ -14,6 +14,7 @@ export const GUARDED = [
   'src/app/(app)/error.tsx',
   'src/app/(app)/not-found.tsx',
   'src/app/global-not-found.tsx',
+  'src/app/global-not-found.css',
   'src/app/not-found.tsx',
   'src/app/(app)/design-system',
   'src/components/forms/FormError.tsx',

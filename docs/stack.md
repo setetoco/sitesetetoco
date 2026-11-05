@@ -8,7 +8,7 @@ Ferramentas do Claude Code (plugins, skills e MCPs que ajudam a construir, fora 
 
 | Item do escopo | Ferramenta | Estado |
 |---|---|---|
-| 16 Base | Next.js 16 (>= 16.2.6, exigência do Payload) + TypeScript + pnpm + ESLint + Prettier; `experimental.globalNotFound` ligado (`src/app/global-not-found.tsx`: o 404 de endereço sem rota, porque o app tem duas root layouts); `src/app/(app)/[slug]` é `force-dynamic` (ISR + `notFound()` recarregava em laço no Next 16.4) | instalado |
+| 16 Base | Next.js 16 (>= 16.2.6, exigência do Payload) + TypeScript + pnpm + ESLint + Prettier; `experimental.globalNotFound` ligado (`src/app/global-not-found.tsx`: o 404 de endereço sem rota, porque o app tem duas root layouts; entra no bundle de toda rota, por isso tem CSS próprio (`global-not-found.css`) e instâncias próprias do `next/font` com `preload: false`, para o painel não pré-carregar CSS nem fontes da loja); `src/app/(app)/[slug]` é `force-dynamic` (ISR + `notFound()` recarregava em laço no Next 16.4) | instalado |
 | 16/26 Núcleo + painel admin | Payload 3 (coleções, painel, permissões) | instalado |
 | 19 Visual | Tailwind 4 + shadcn/ui | instalado |
 | 18 Banco + backup | Neon (Postgres) via `@payloadcms/db-postgres` | instalado |

@@ -3,8 +3,9 @@ import { expect, test, type ConsoleMessage } from '@playwright/test'
 /**
  * 404 da loja no build de produção (`pnpm test:perf`): o `notFound()` do
  * `[slug]` precisa responder 404 com a página da loja (cabeçalho e rodapé) e
- * ficar parado, sem recarregar em laço. E o painel não pode baixar CSS nem
- * fontes da loja por causa dos 404 acima das duas root layouts.
+ * ficar parado, sem recarregar em laço. E o painel (/admin), que carrega os
+ * 404 acima das duas root layouts no próprio bundle, não pode citar nem baixar
+ * o CSS e as fontes da loja.
  */
 const base = 'http://localhost:3000'
 const url = `${base}/nao-existe`
@@ -54,37 +55,36 @@ test('/nao-existe: 404 da loja com cabeçalho e rodapé, uma carga só e console
   expect(errors.filter((e) => e === 'document-404').length).toBeLessThanOrEqual(1)
 })
 
-/**
- * As fontes (Inter/Lora) ainda são pré-carregadas no painel: o `globals.css` do
- * `global-not-found` divide o chunk com o `@font-face` do `next/font`, e o
- * `global-not-found` entra em toda rota. Pendência registrada no relatório da
- * Task 15 (Fix round 1); por isso aqui só o CSS.
- */
-test('painel: o CSS da loja não entra no /admin, e o painel abre normalmente', async ({
+test('painel: nem o CSS nem as fontes da loja entram no /admin, e o painel abre', async ({
   page,
   request,
 }) => {
-  // stylesheets que a loja usa, lidos da home de produção
+  // stylesheets e fontes pré-carregadas que a loja usa, lidos da home de produção
   const home = await (await request.get(`${base}/`)).text()
-  const storeCss = [
-    ...home.matchAll(/<link rel="stylesheet"[^>]*href="(\/_next\/static\/[^"]+\.css)"/g),
-  ].map((m) => m[1])
-  expect(storeCss.length).toBeGreaterThan(0)
+  const storeAssets = [
+    ...home.matchAll(/<link rel="(?:stylesheet|preload)"[^>]*href="(\/_next\/static\/[^"]+)"/g),
+  ]
+    .map((m) => m[1])
+    .filter((href) => href.endsWith('.css') || href.endsWith('.woff2'))
+  expect(storeAssets.some((h) => h.endsWith('.css'))).toBe(true)
+  expect(storeAssets.some((h) => h.endsWith('.woff2'))).toBe(true)
+
+  const requested: string[] = []
+  page.on('request', (r) => requested.push(r.url().replace(base, '')))
 
   for (const path of ['/admin/login', '/admin']) {
     const html = await (await request.get(`${base}${path}`)).text()
     expect(
-      storeCss.filter((href) => html.includes(href)),
-      `${path} cita CSS da loja`,
+      storeAssets.filter((href) => html.includes(href)),
+      `${path} cita CSS/fonte da loja`,
     ).toEqual([])
 
-    const requested: string[] = []
-    page.on('request', (r) => requested.push(r.url().replace(base, '')))
-    await page.goto(`${base}${path}`)
+    requested.length = 0
+    await page.goto(`${base}${path}`, { waitUntil: 'networkidle' })
     await expect(page.locator('input[name="email"]')).toBeVisible()
     expect(
-      requested.filter((u) => storeCss.includes(u)),
-      `${path} baixou CSS da loja`,
+      requested.filter((u) => storeAssets.includes(u)),
+      `${path} baixou CSS/fonte da loja`,
     ).toEqual([])
   }
 })
