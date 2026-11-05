@@ -563,6 +563,16 @@ describe('EmptyState', () => {
       '/shop',
     )
   })
+
+  test('ícone decorativo: caixa aberta por padrão, ou o `icon` passado', () => {
+    const { container, rerender } = render(
+      <EmptyState title="Nada aqui" action={<Link href="/">Início</Link>} />,
+    )
+    expect(container.querySelector('svg.lucide-package-open[aria-hidden="true"]')).not.toBeNull()
+    rerender(<EmptyState title="Nada aqui" icon="alert" action={<Link href="/">Início</Link>} />)
+    expect(container.querySelector('svg.lucide-circle-alert[aria-hidden="true"]')).not.toBeNull()
+    expect(container.querySelector('svg.lucide-package-open')).toBeNull()
+  })
 })
 
 describe('ProductCard: falha síncrona', () => {

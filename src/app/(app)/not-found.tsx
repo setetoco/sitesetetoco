@@ -9,6 +9,7 @@ export default function NotFound() {
     <div className="container py-secao">
       <EmptyState
         as="h1"
+        icon="search"
         title="Página não encontrada"
         action={
           <Button asChild variant="primary" size="md">

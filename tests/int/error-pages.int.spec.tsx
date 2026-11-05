@@ -25,7 +25,10 @@ vi.mock('@/components/RichText', () => ({
  * (tests/helpers/guarded.ts).
  */
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 describe('página não encontrada', () => {
   test('título único da página e caminho de volta para a página inicial', () => {
@@ -36,24 +39,51 @@ describe('página não encontrada', () => {
       screen.getByRole('link', { name: 'Voltar para a página inicial' }).getAttribute('href'),
     ).toBe('/')
   })
+
+  test('ícone de busca (não a caixa aberta do estado vazio), decorativo', () => {
+    const { container } = render(<NotFound />)
+    expect(container.querySelector('svg.lucide-search[aria-hidden="true"]')).not.toBeNull()
+    expect(container.querySelector('svg.lucide-package-open')).toBeNull()
+  })
 })
 
 describe('página de erro', () => {
+  const error = Object.assign(new Error('falhou'), { digest: 'x' })
+
   test('título único da página, e "Tentar de novo" busca os dados de novo (retry)', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     const retry = vi.fn()
     const reset = vi.fn()
-    render(
-      <ErrorPage
-        error={Object.assign(new Error('falhou'), { digest: 'x' })}
-        retry={retry}
-        reset={reset}
-      />,
-    )
+    render(<ErrorPage error={error} retry={retry} reset={reset} />)
     const headings = screen.getAllByRole('heading', { level: 1 })
     expect(headings.map((h) => h.textContent)).toEqual(['Algo deu errado'])
     fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
     expect(retry).toHaveBeenCalledTimes(1)
     expect(reset).not.toHaveBeenCalled()
+  })
+
+  test('registra o erro no console (docs do Next), uma vez por erro', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { rerender } = render(<ErrorPage error={error} retry={vi.fn()} reset={vi.fn()} />)
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(spy).toHaveBeenCalledWith(error)
+    rerender(<ErrorPage error={error} retry={vi.fn()} reset={vi.fn()} />)
+    expect(spy).toHaveBeenCalledTimes(1)
+  })
+
+  test('segundo caminho: link para a página inicial (nunca beco sem saída)', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    render(<ErrorPage error={error} retry={vi.fn()} reset={vi.fn()} />)
+    expect(
+      screen.getByRole('link', { name: 'Voltar para a página inicial' }).getAttribute('href'),
+    ).toBe('/')
+  })
+
+  test('ícone de alerta, decorativo', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { container } = render(<ErrorPage error={error} retry={vi.fn()} reset={vi.fn()} />)
+    expect(container.querySelector('svg.lucide-circle-alert[aria-hidden="true"]')).not.toBeNull()
+    expect(container.querySelector('svg.lucide-package-open')).toBeNull()
   })
 })
 
@@ -86,14 +116,22 @@ const content: BannerBlockProps['content'] = {
 
 describe('bloco Banner', () => {
   test.each([
-    ['info', 'info'],
-    ['warning', 'aviso'],
-    ['error', 'erro'],
-    ['success', 'sucesso'],
-  ] as const)('estilo %s usa o par de feedback %s (texto sobre fundo)', (style, tone) => {
-    render(<BannerBlock blockType="banner" style={style} content={content} />)
-    const box = screen.getByText('Entregas em todo o Brasil.').closest('[data-slot="banner"]')
-    expect(box?.className).toContain(`bg-feedback-${tone}-fundo`)
-    expect(box?.className).toContain(`text-feedback-${tone}-texto`)
-  })
+    ['info', 'info', 'Informação:', 'lucide-info'],
+    ['warning', 'aviso', 'Aviso:', 'lucide-triangle-alert'],
+    ['error', 'erro', 'Erro:', 'lucide-circle-alert'],
+    ['success', 'sucesso', 'Sucesso:', 'lucide-check'],
+  ] as const)(
+    'estilo %s usa o par de feedback %s, com ícone e o rótulo "%s" (estado nunca só por cor)',
+    (style, tone, label, iconClass) => {
+      render(<BannerBlock blockType="banner" style={style} content={content} />)
+      const box = screen.getByText('Entregas em todo o Brasil.').closest('[data-slot="banner"]')!
+      expect(box.className).toContain(`bg-feedback-${tone}-fundo`)
+      expect(box.className).toContain(`text-feedback-${tone}-texto`)
+      // Rótulo antes do conteúdo, só para o leitor de tela; o ícone é decorativo.
+      const prefix = screen.getByText(label)
+      expect(prefix.className).toContain('sr-only')
+      expect(box.textContent?.startsWith(label)).toBe(true)
+      expect(box.querySelector(`svg.${iconClass}[aria-hidden="true"]`)).not.toBeNull()
+    },
+  )
 })

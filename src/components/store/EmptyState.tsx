@@ -1,7 +1,7 @@
 import React from 'react'
 
 import { cn } from '@/utilities/cn'
-import { Icon } from '@/components/ui/icon'
+import { Icon, type IconName } from '@/components/ui/icon'
 
 type Props = {
   title: string
@@ -11,11 +11,20 @@ type Props = {
   action: React.ReactNode
   /** Nível do título: `h1` quando o estado é a página inteira (404, erro). */
   as?: 'h1' | 'h2' | 'h3'
+  /** Desenho decorativo: caixa aberta (lista vazia) por padrão; 404 e erro passam o deles. */
+  icon?: IconName
   className?: string
 }
 
 /** Estado vazio: acolhe e mostra o próximo passo (docs/design.md, Estados 1). */
-export function EmptyState({ title, children, action, as: Heading = 'h2', className }: Props) {
+export function EmptyState({
+  title,
+  children,
+  action,
+  as: Heading = 'h2',
+  icon = 'packageOpen',
+  className,
+}: Props) {
   return (
     <div
       className={cn(
@@ -25,7 +34,7 @@ export function EmptyState({ title, children, action, as: Heading = 'h2', classN
     >
       {/* Quadro de ícone: o ícone fica em 24 px (escala única) e o quadro dá o peso. */}
       <span className="flex size-12 items-center justify-center rounded-pill bg-superficie-cartao text-texto-secundario">
-        <Icon name="packageOpen" size="lg" />
+        <Icon name={icon} size="lg" />
       </span>
       <Heading className="font-display text-xl font-semiforte leading-titulo text-texto-primario">
         {title}
