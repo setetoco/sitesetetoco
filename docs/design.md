@@ -129,6 +129,16 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 4. Página de produto: galeria em cima no celular, imagem × info lado a lado a partir de `lg`.
 5. Carrinho e checkout: 1 coluna no celular; a partir de `lg`, tarefa + resumo lado a lado. Resumo sempre alcançável.
 
+## Catálogo e busca
+
+1. Endereços da loja (o endereço guarda filtro, ordem e página: dá para mandar pelo WhatsApp, e o "voltar" funciona):
+   - `/categoria/<slug>`: uma categoria (slug inexistente → 404 da loja). `/shop`: todos os produtos; `/shop?q=…`: resultados da busca (a paleta do cabeçalho leva para lá). O antigo `/shop?category=<id>` redireciona (308) para `/categoria/<slug>`.
+   - Parâmetros em português, por slug, todos opcionais: `linha` (Orixá), `finalidade`, `material` e `categoria` (só em `/shop`), repetidos para vários valores (`?linha=ogum&linha=oxum`, OU dentro do grupo, E entre grupos); `preco` (faixa do global "Catálogo": `ate-50`, `50-100`, `200-mais`), `disp=em-estoque`, `ordem` (`menor-preco`, `maior-preco`; `relevancia` é o padrão e não aparece), `pagina` (2, 3…) e `q` (até 64 caracteres). Valor desconhecido é ignorado; `pagina` além da última → 404. Mudar filtro ou ordem volta à página 1.
+2. Controles (`.f-group` de `categoria.html`): cada grupo é `fieldset` + `legend`. Linha, Finalidade, Material, Categoria e Disponibilidade são caixas `ui/checkbox` (múltipla escolha); Preço é rádio nativo (escolha única, com "Qualquer preço"), como as abas da vitrine; "Ordenar por" é `ui/select` com rótulo visível. A contagem fica ao lado da opção e o leitor ouve "Ogum, 8 produtos". Grupo ou opção (faixa de preço inclusa) sem nenhum produto na página sem filtros some; a marcada fica, para poder desmarcar. Na coluna do computador, marcar aplica sozinho, 250 ms depois da última mudança (uma entrada no histórico).
+3. Opção indisponível: a que daria zero com os outros filtros fica desabilitada (salvo se marcada), com o estilo de indisponível (Componentes 5: borda tracejada, fundo elevado, rótulo `texto-desabilitado`), nunca a opacidade do `.zero` do protótipo.
+4. Gaveta do celular (abaixo de `lg`): o botão "Filtrar" diz quantos filtros estão ativos ("Filtrar, 2 filtros ativos") e abre a gaveta (`ui/sheet`) com um rascunho: as contagens e o "Ver N produtos" mudam na hora, mas só "Ver N produtos" aplica (o foco vai à seção dos resultados); "Limpar filtros" limpa o rascunho; Esc e "Fechar filtros" descartam e o foco volta ao botão.
+5. Resultado vazio: com filtros, `EmptyState` "Nenhum produto com esses filtros" + "Limpar todos os filtros"; na busca, "Nada encontrado para '…'" com links para as categorias e, se houver palavra parecida no índice, "Você quis dizer '…'?".
+
 ## Cabeçalho e rodapé
 
 1. Em toda página da loja (`src/app/(app)/layout.tsx`), como em `docs/prototypes/home.html`. Conteúdo nos globais `header` (avisos, submenus, Institucional, extras, sugestões da busca) e `footer` do painel, com cache revalidado ao salvar (tags `global_header`/`global_footer`). Categorias da coleção `categories` na ordem do cadastro, a mesma no menu, na gaveta, na fileira da home e no rodapé (`getCategories`, tag `categories`).
