@@ -617,7 +617,8 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     expect(txs.map((t) => t.status)).toEqual(['pending', 'pending'])
   })
 
-  test.each([['authorized'], ['in_process'], ['in_mediation'], ['pending']])(
+  // Status desconhecido (novo no MP) conta como cobrança: na dúvida, não cobra.
+  test.each([['authorized'], ['in_process'], ['in_mediation'], ['pending'], ['novo_status']])(
     'busca mostra cartão %s (em cobrança, ainda não aprovado) → 409 "sendo confirmado", nada criado',
     async (status) => {
       const { cart, old } = await unansweredAttempt(3)

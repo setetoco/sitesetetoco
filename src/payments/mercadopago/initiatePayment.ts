@@ -91,10 +91,14 @@ const IN_PROGRESS =
   'Seu pagamento anterior ainda está em andamento. Aguarde um instante antes de tentar de novo.'
 const UNCONFIRMED = 'Não conseguimos confirmar seu pagamento anterior. Tente de novo em instantes.'
 
-/** Cobrança que pode tirar dinheiro do cliente; Pix pendente só cobra se ele pagar o QR. */
-const CHARGING = new Set(['approved', 'authorized', 'in_process', 'in_mediation'])
+/**
+ * Status do MP que não tiram dinheiro do cliente (recusado, cancelado, estornado
+ * ou contestado e devolvido). Qualquer outro, inclusive um desconhecido, conta como
+ * cobrança: na dúvida, não cobra. Pix pendente só cobra se ele pagar o QR.
+ */
+const NOT_CHARGING = new Set(['rejected', 'cancelled', 'refunded', 'charged_back'])
 const charging = (p: PaymentSearchResult) =>
-  CHARGING.has(p.status ?? '') || (p.status === 'pending' && p.payment_method_id !== 'pix')
+  !NOT_CHARGING.has(p.status ?? '') && !(p.status === 'pending' && p.payment_method_id === 'pix')
 
 const isOld = (tx: Transaction) =>
   Date.now() - Date.parse(tx.createdAt) >= PREVIOUS_ATTEMPT_GRACE_MS
