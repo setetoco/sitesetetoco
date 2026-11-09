@@ -6,6 +6,7 @@ import type { Product } from '@/payload-types'
 import config from '@/payload.config'
 import { buildSearchText } from '@/plugins/search'
 
+import { backfillSearchIndex } from '../../scripts/backfill-search-index'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
 
@@ -205,6 +206,44 @@ describe('coleção search', () => {
     expect(await access.create({ req })).toBe(false)
     expect(await access.update({ req })).toBe(false)
     expect(await access.delete({ req })).toBe(false)
+  })
+})
+
+describe('backfill do índice (scripts/backfill-search-index.ts)', () => {
+  test('publicado sem linha ganha a dela; texto velho é refeito; rascunho fica de fora; rodar de novo não repete', async () => {
+    // como um produto de antes do plugin: a linha sai direto do banco, sem hooks
+    const missing = await product('sem-linha')
+    const [row] = await indexOf(missing)
+    await payload.db.deleteOne({ collection: 'search', where: { id: { equals: row?.id } } })
+    expect(await indexOf(missing)).toEqual([])
+
+    const stale = await product('texto-velho')
+    const [staleRow] = await indexOf(stale)
+    await payload.db.updateOne({
+      collection: 'search',
+      id: staleRow!.id,
+      data: { searchText: 'velho' },
+    })
+
+    const draft = await product('rascunho-backfill', { _status: 'draft' })
+
+    const first = await backfillSearchIndex(payload)
+    expect(first.created).toBeGreaterThanOrEqual(1)
+    expect(first.updated).toBeGreaterThanOrEqual(1)
+    const [entry, ...rest] = await indexOf(missing)
+    expect(rest).toEqual([])
+    expect(entry?.title).toBe(`Guia sem-linha ${stamp}`)
+    // o material tem o nome atual (os testes de renomear já mexeram nele)
+    const material = await payload.findByID({ collection: 'materials', id: ids.material, depth: 0 })
+    for (const part of [`IDX-sem-linha-${stamp}`, material.title]) {
+      expect(entry?.searchText).toContain(part)
+    }
+    expect((await indexOf(stale))[0]?.searchText).toContain(`IDX-texto-velho-${stamp}`)
+    expect(await indexOf(draft)).toEqual([])
+
+    const second = await backfillSearchIndex(payload)
+    expect(second).toEqual({ created: 0, updated: 0 })
+    expect(await indexOf(missing)).toHaveLength(1)
   })
 })
 
