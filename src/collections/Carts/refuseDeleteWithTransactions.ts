@@ -8,6 +8,18 @@ import { APIError, type CollectionBeforeDeleteHook } from 'payload'
  * e engole o erro: a mescla segue e o carrinho de origem fica.
  */
 export const refuseDeleteWithTransactions: CollectionBeforeDeleteHook = async ({ id, req }) => {
+  // Trava a linha do carrinho até o commit do delete (UPDATE sem efeito, o mesmo do
+  // createAttempt em src/payments/mercadopago/initiatePayment.ts): uma tentativa
+  // sendo criada agora termina antes da contagem, e a transação nova é vista. Carrinho
+  // já comprado não trava, e não precisa: ele só fica comprado por uma transação já
+  // gravada, que a contagem acha.
+  await req.payload.db.updateOne({
+    collection: 'carts',
+    where: { and: [{ id: { equals: id } }, { purchasedAt: { exists: false } }] },
+    data: { purchasedAt: null, updatedAt: null },
+    options: { atomic: true },
+    req,
+  })
   const { totalDocs } = await req.payload.count({
     collection: 'transactions',
     where: { cart: { equals: id } },
