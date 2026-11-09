@@ -355,6 +355,22 @@ describe('mescla do carrinho de convidado no login', () => {
     expect(await itemsOf(account.id)).toEqual([[productID, 3]])
   })
 
+  test('carrinho da conta é de outro usuário → nada movido, transação continua no de convidado', async () => {
+    const owner = await customer()
+    const intruder = await customer()
+    const account = await cart({ customer: owner.id, items: [{ product: productID, quantity: 1 }] })
+    const guest = await cart()
+    const { tx } = await pixOn(guest.id)
+    const outcome = await merge(intruder, account, guest, await secretOf(guest)).then(
+      (r) => r.status,
+      (error: Error) => `erro: ${error.name}`,
+    )
+    expect(outcome).not.toBe(200)
+    expect(await cartOf(tx.id)).toBe(guest.id)
+    expect(await cartExists(guest.id)).toBe(true)
+    expect(await itemsOf(account.id)).toEqual([[productID, 1]])
+  })
+
   test('webhook leu o Pix ainda no carrinho de convidado e a mescla o moveu antes de ele travar a transação → o carrinho da conta fica comprado; 2º pagamento dele é "pagamento em dobro"', async () => {
     const before = await stock()
     const user = await customer()
