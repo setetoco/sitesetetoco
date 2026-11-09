@@ -4,6 +4,14 @@ import { fileURLToPath } from 'node:url'
 
 import type { CollectionSlug, Payload, PayloadRequest, File } from 'payload'
 
+import {
+  byTitle,
+  catalogProductData,
+  catalogProducts,
+  catalogVariantsData,
+  materials,
+  purposes,
+} from './catalogProducts'
 import { contactFormData } from './contact-form'
 import { contactPageData } from './contact-page'
 import { productGuiaData, productGuiaVariant } from './product-guia'
@@ -34,10 +42,6 @@ const collections: CollectionSlug[] = [
   'addresses',
   'orders',
 ]
-
-const purposes = ['Proteção', 'Congá', 'Iniciantes']
-
-const materials = ['Parafina', 'Miçanga', 'Pedra natural']
 
 const colorVariantOptions = [
   { label: 'Preta', value: 'preta' },
@@ -186,12 +190,6 @@ export const seed = async ({
     payload.find({ collection: 'orixas', depth: 0, pagination: false }),
   ])
 
-  const byTitle = <T extends { title: string }>(docs: T[], title: string): T => {
-    const doc = docs.find((item) => item.title === title)
-    if (!doc) throw new Error(`Seed: missing ${title}`)
-    return doc
-  }
-
   payload.logger.info(`— Seeding variant types and options...`)
 
   const colorVariantType = await payload.create({
@@ -268,6 +266,30 @@ export const seed = async ({
       }),
     }),
   ])
+
+  // Provisórios para encher categorias e filtros (mais de 12 em Guias: paginação), um a um.
+  payload.logger.info(`— Seeding provisional catalog products...`)
+
+  const catalogRefs = {
+    categories: categoryDocs,
+    orixas: orixaDocs,
+    purposes: purposeDocs,
+    materials: materialDocs,
+    images: { vela: imageHat, guiaPreta: imageTshirtBlack, guiaBranca: imageTshirtWhite },
+    variantType: colorVariantType,
+    variantOptions: [black, white],
+  }
+
+  for (const item of catalogProducts) {
+    const product = await payload.create({
+      collection: 'products',
+      depth: 0,
+      data: catalogProductData(item, catalogRefs),
+    })
+    for (const data of catalogVariantsData(item, product, catalogRefs)) {
+      await payload.create({ collection: 'variants', depth: 0, data })
+    }
+  }
 
   payload.logger.info(`— Seeding contact form...`)
 
