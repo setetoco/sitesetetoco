@@ -1,0 +1,152 @@
+import type { CatalogQuery, SortKey } from './params'
+import type { PriceRange } from './settings'
+import type { CatalogData, CatalogItem, FacetKey } from './types'
+
+/**
+ * Filtro, contagens, ordenação e paginação do catálogo. Puro: roda no servidor
+ * e na gaveta do celular ("Ver N produtos"). OU dentro do grupo, E entre
+ * grupos; cada contagem usa os outros filtros, nunca o próprio (padrão de
+ * facetas). A busca (`q`) chega pronta em `relevance`.
+ */
+
+/** Produtos por página (o do protótipo). */
+export const PAGE_SIZE = 12
+
+export type FacetOption = {
+  slug: string
+  title: string
+  count: number
+  checked: boolean
+  disabled: boolean
+}
+
+export type FacetGroup = {
+  key: FacetKey
+  legend: 'Categoria' | 'Linha' | 'Finalidade' | 'Material'
+  options: FacetOption[]
+}
+
+type Choice = { count: number; checked: boolean; disabled: boolean }
+
+export type CatalogResult = {
+  items: CatalogItem[]
+  total: number
+  page: number
+  pageCount: number
+  outOfRange: boolean
+  groups: FacetGroup[]
+  prices: (PriceRange & Choice)[]
+  inStock: Choice
+}
+
+type Options = {
+  ranges: PriceRange[]
+  /** Página da categoria: só os produtos dela, sem o grupo Categoria. */
+  base?: { categoria: string }
+  /** Resultado da busca: id → nota. Só esses ids entram. */
+  relevance?: Map<number, number>
+}
+
+const GROUPS: { key: FacetKey; legend: FacetGroup['legend'] }[] = [
+  { key: 'categoria', legend: 'Categoria' },
+  { key: 'linha', legend: 'Linha' },
+  { key: 'finalidade', legend: 'Finalidade' },
+  { key: 'material', legend: 'Material' },
+]
+
+/** Filtro deixado de fora na hora de contar as opções dele. */
+type Skip = FacetKey | 'preco' | 'emEstoque'
+
+const inRange = (cents: number, { minCents, maxCents }: PriceRange) =>
+  cents >= minCents && (maxCents === null || cents < maxCents)
+
+function matches(
+  item: CatalogItem,
+  query: CatalogQuery,
+  range: PriceRange | undefined,
+  skip?: Skip,
+): boolean {
+  for (const { key } of GROUPS) {
+    if (key === skip || query[key].length === 0) continue
+    if (!query[key].some((slug) => item.terms[key].includes(slug))) return false
+  }
+  if (skip !== 'preco' && range && !inRange(item.cents, range)) return false
+  if (skip !== 'emEstoque' && query.emEstoque && !item.inStock) return false
+  return true
+}
+
+/** Zero desabilita, menos o que já está marcado (para poder desmarcar). */
+const choice = (count: number, checked: boolean): Choice => ({
+  count,
+  checked,
+  disabled: count === 0 && !checked,
+})
+
+const newest = (a: CatalogItem, b: CatalogItem) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
+
+/** Esgotados no fim; depois a chave; desempate por `id` (paginação estável). */
+function compare(sort: SortKey, relevance?: Map<number, number>) {
+  const byKey = (a: CatalogItem, b: CatalogItem) => {
+    if (sort === 'menor-preco') return a.cents - b.cents
+    if (sort === 'maior-preco') return b.cents - a.cents
+    const score = relevance ? (relevance.get(b.id) ?? 0) - (relevance.get(a.id) ?? 0) : 0
+    return score || newest(a, b)
+  }
+  return (a: CatalogItem, b: CatalogItem) =>
+    Number(!a.inStock) - Number(!b.inStock) || byKey(a, b) || a.id - b.id
+}
+
+export function runCatalogQuery(
+  data: CatalogData,
+  query: CatalogQuery,
+  opts: Options,
+): CatalogResult {
+  const { base, relevance } = opts
+  const pool = data.items.filter(
+    (item) =>
+      (!base || item.terms.categoria.includes(base.categoria)) &&
+      (!relevance || relevance.has(item.id)),
+  )
+  const range = opts.ranges.find(({ id }) => id === query.preco)
+  const countWhere = (skip: Skip, test: (item: CatalogItem) => boolean) =>
+    pool.filter((item) => test(item) && matches(item, query, range, skip)).length
+
+  const groups: FacetGroup[] = []
+  for (const { key, legend } of GROUPS) {
+    if (key === 'categoria' && base) continue
+    const options = data.lists[key]
+      .filter(({ slug }) => pool.some((item) => item.terms[key].includes(slug)))
+      .map(({ slug, title }) => ({
+        slug,
+        title,
+        ...choice(
+          countWhere(key, (item) => item.terms[key].includes(slug)),
+          query[key].includes(slug),
+        ),
+      }))
+    if (options.length > 0) groups.push({ key, legend, options })
+  }
+
+  const prices = opts.ranges.map((r) => ({
+    ...r,
+    ...choice(
+      countWhere('preco', (item) => inRange(item.cents, r)),
+      r.id === query.preco,
+    ),
+  }))
+  const inStock = choice(
+    countWhere('emEstoque', (item) => item.inStock),
+    query.emEstoque,
+  )
+
+  const found = pool.filter((item) => matches(item, query, range))
+  const total = found.length
+  const page = Math.max(1, query.pagina)
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const outOfRange = total > 0 && page > pageCount
+  const items = outOfRange
+    ? []
+    : found.sort(compare(query.ordem, relevance)).slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+
+  return { items, total, page, pageCount, outOfRange, groups, prices, inStock }
+}
