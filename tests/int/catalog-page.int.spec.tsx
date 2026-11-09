@@ -622,7 +622,7 @@ describe('/shop?q=: resultados da busca', () => {
     db.search.mockResolvedValue(new Map([[20, 0.8]]))
     await renderShop({ q: 'ogun' })
     // termos → sinônimos do global → índice, com o payload da loja
-    expect(db.search).toHaveBeenCalledWith(db.payload, [['ogum', 'ogun']])
+    expect(db.search).toHaveBeenCalledWith(db.payload, [{ typed: 'ogun', synonyms: ['ogum'] }])
     expect(h1()).toBe("1 resultado para 'ogun'")
     expect(titles()).toEqual(['Guia de Ogum'])
     expect(db.suggest).not.toHaveBeenCalled()
@@ -631,7 +631,10 @@ describe('/shop?q=: resultados da busca', () => {
   test('o que foi digitado vira termos: sem acento, maiúscula nem palavras vazias', async () => {
     found()
     await renderShop({ q: '  Vela de IEMANJÁ ' })
-    expect(db.search).toHaveBeenCalledWith(db.payload, [['vela'], ['iemanja']])
+    expect(db.search).toHaveBeenCalledWith(db.payload, [
+      { typed: 'vela', synonyms: [] },
+      { typed: 'iemanja', synonyms: [] },
+    ])
     expect(h1()).toBe("3 resultados para 'Vela de IEMANJÁ'")
   })
 

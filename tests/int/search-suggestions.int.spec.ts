@@ -148,6 +148,12 @@ describe('GET /busca/sugestoes', () => {
     expect(items.map(({ slug }) => slug)).toEqual(inStock.slice(0, 5).map((id) => slugOf.get(id)))
   })
 
+  test('digitar aos poucos: "ve" (2 letras, pedaço) já acha as velas', async () => {
+    const { total, items } = await body(await get('ve'))
+    expect(total).toBeGreaterThanOrEqual(7)
+    expect(items.length).toBeGreaterThan(0)
+  })
+
   test('rascunho fora', async () => {
     const { total, items } = await body(await get(`rascunho ${UNIQUE}`))
     expect(total).toBe(0)

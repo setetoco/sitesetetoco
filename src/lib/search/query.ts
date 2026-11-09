@@ -2,24 +2,35 @@ import { sql, type PostgresAdapter } from '@payloadcms/db-postgres'
 import type { SQL } from '@payloadcms/db-postgres/drizzle'
 import type { Payload } from 'payload'
 
-import { STOPWORDS } from './terms'
+import { type SearchSlot, STOPWORDS } from './terms'
 
 /**
  * Consulta tolerante sobre o índice de busca (coleção `search`, src/plugins/search.ts).
  * Recebe a saída de `expandSynonyms`: cada lugar é um "E", e dentro do lugar basta
- * uma das alternativas (já normalizadas, como o `searchText`). Uma alternativa casa
- * se está dentro do texto (`ILIKE`) ou se parece com um trecho dele
- * (`word_similarity` do pg_trgm ≥ 0,4: "ogun" acha "ogum"). Número e termo de até
- * 3 letras só casam como palavra inteira ("7" acha "7 dias", não "17"; "ode" acha
- * "Odé", não "pode" nem "modelo"). Só entram os produtos publicados e fora da
- * lixeira: o índice só tem esses.
+ * uma das alternativas (o digitado ou um sinônimo, já normalizados como o
+ * `searchText`). Uma alternativa casa se está dentro do texto (`ILIKE`) ou se parece
+ * com um trecho dele (`word_similarity` do pg_trgm ≥ 0,4: "ogun" acha "ogum").
+ * Número, e sinônimo acrescentado de até 3 letras, só casam como palavra inteira
+ * ("7" acha "7 dias", não "17"; o "ode" de Oxóssi acha "Odé", não "pode" nem
+ * "modelo"). O que o cliente digitou nunca perde o pedaço ("ve" acha "vela"; "ode"
+ * digitado acha "pode"). Só entram os produtos publicados e fora da lixeira: o
+ * índice só tem esses.
  */
 
 /** Semelhança mínima para uma alternativa casar sem estar inteira no texto. */
 const MIN_SIMILARITY = 0.4
 
-/** Até tantas letras, a alternativa só casa inteira (pedaço ou semelhança acharia demais). */
+/** Sinônimo acrescentado com até tantas letras só casa inteiro (pedaço ou semelhança acharia demais). */
 const SHORT_TERM_CHARS = 3
+
+/** Uma alternativa do lugar: o texto e se foi o cliente que o digitou. */
+type Alternative = { text: string; typed: boolean }
+
+/** As alternativas de um lugar, sem as vazias: o digitado primeiro, depois os sinônimos. */
+const alternativesOf = ({ typed, synonyms }: SearchSlot): Alternative[] =>
+  [{ text: typed, typed: true }, ...synonyms.map((text) => ({ text, typed: false }))].filter(
+    ({ text }) => text.trim() !== '',
+  )
 
 /** Semelhança mínima para uma palavra do índice virar "Você quis dizer". */
 const MIN_SUGGESTION_SIMILARITY = 0.3
@@ -32,25 +43,26 @@ const escapeLike = (text: string) => text.replace(/[\\%_]/g, '\\$&')
 
 const isNumber = (text: string) => /^\d+$/.test(text)
 
-/** Só inteira, entre espaços ou nas pontas: número e termo curto. */
-const wholeWordOnly = (alternative: string) =>
-  isNumber(alternative) || alternative.length <= SHORT_TERM_CHARS
+/** Só inteira, entre espaços ou nas pontas: número, e sinônimo acrescentado curto. */
+const wholeWordOnly = ({ text, typed }: Alternative) =>
+  isNumber(text) || (!typed && text.length <= SHORT_TERM_CHARS)
 
 /** Nota da alternativa no produto: 1 se está no texto; senão, a semelhança (inteira ou nada: 0). */
-function alternativeScore(alternative: string): SQL {
+function alternativeScore(alternative: Alternative): SQL {
+  const { text } = alternative
   if (wholeWordOnly(alternative)) {
     // o texto ganha um espaço em cada ponta: a palavra inteira é sempre " 7 " ou " ode "
     // (ILIKE com escape, nunca regex: a alternativa pode trazer qualquer caractere)
-    return sql`case when (' ' || s.search_text || ' ') ilike ${`% ${escapeLike(alternative)} %`} escape '\\'
+    return sql`case when (' ' || s.search_text || ' ') ilike ${`% ${escapeLike(text)} %`} escape '\\'
       then 1 else 0 end`
   }
-  return sql`case when s.search_text ilike ${`%${escapeLike(alternative)}%`} escape '\\' then 1
-    else word_similarity(${alternative}, s.search_text) end`
+  return sql`case when s.search_text ilike ${`%${escapeLike(text)}%`} escape '\\' then 1
+    else word_similarity(${text}, s.search_text) end`
 }
 
 /** Nota do lugar: a melhor das alternativas (`real`, como a do `word_similarity`). */
-const slotScore = (slot: string[]) =>
-  sql`greatest(${sql.join(slot.map(alternativeScore), sql`, `)})::real`
+const slotScore = (alternatives: Alternative[]) =>
+  sql`greatest(${sql.join(alternatives.map(alternativeScore), sql`, `)})::real`
 
 /**
  * Id do produto → nota de 0 a 1 (média dos lugares), da maior para a menor
@@ -59,11 +71,9 @@ const slotScore = (slot: string[]) =>
  */
 export async function searchProductIds(
   payload: Payload,
-  slots: string[][],
+  slots: SearchSlot[],
 ): Promise<Map<number, number>> {
-  const filled = slots
-    .map((slot) => slot.filter((alternative) => alternative.trim() !== ''))
-    .filter((slot) => slot.length > 0)
+  const filled = slots.map(alternativesOf).filter((alternatives) => alternatives.length > 0)
   if (filled.length === 0) return new Map()
 
   // os nomes `slot_0`, `slot_1`… vêm da posição, nunca do texto do cliente

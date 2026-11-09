@@ -99,34 +99,40 @@ describe('searchTerms', () => {
 })
 
 describe('expandSynonyms', () => {
+  /** Um lugar: o que o cliente digitou (frase normalizada) e o que o grupo acrescenta. */
+  const slot = (typed: string, ...synonyms: string[]) => ({ typed, synonyms })
+
   test('termo do grupo ganha os sinônimos normalizados', () => {
     expect(expandSynonyms(['iemanja'], [['Iemanjá', 'Yemanjá', 'Janaína']])).toEqual([
-      ['iemanja', 'yemanja', 'janaina'],
+      slot('iemanja', 'yemanja', 'janaina'),
     ])
   })
 
   test('termo fora dos grupos fica sozinho; a ordem dos termos se mantém', () => {
     const groups = [['Iemanjá', 'Yemanjá']]
-    expect(expandSynonyms(['vela', 'iemanja'], groups)).toEqual([['vela'], ['iemanja', 'yemanja']])
-    expect(expandSynonyms(['vela'], [])).toEqual([['vela']])
+    expect(expandSynonyms(['vela', 'iemanja'], groups)).toEqual([
+      slot('vela'),
+      slot('iemanja', 'yemanja'),
+    ])
+    expect(expandSynonyms(['vela'], [])).toEqual([slot('vela')])
     expect(expandSynonyms([], groups)).toEqual([])
   })
 
   test('sinônimo de várias palavras entra inteiro', () => {
     expect(expandSynonyms(['guia'], [['Guia', 'Fio  de Contas']])).toEqual([
-      ['guia', 'fio de contas'],
+      slot('guia', 'fio de contas'),
     ])
   })
 
   test('grupo com 1 termo, termos vazios ou repetidos é ignorado', () => {
-    expect(expandSynonyms(['vela'], [['vela']])).toEqual([['vela']])
-    expect(expandSynonyms(['vela'], [['vela', '', '   ']])).toEqual([['vela']])
-    expect(expandSynonyms(['vela'], [['Vela', 'vela', 'VELÁ']])).toEqual([['vela']])
-    expect(expandSynonyms(['vela'], [['', '  ']])).toEqual([['vela']])
+    expect(expandSynonyms(['vela'], [['vela']])).toEqual([slot('vela')])
+    expect(expandSynonyms(['vela'], [['vela', '', '   ']])).toEqual([slot('vela')])
+    expect(expandSynonyms(['vela'], [['Vela', 'vela', 'VELÁ']])).toEqual([slot('vela')])
+    expect(expandSynonyms(['vela'], [['', '  ']])).toEqual([slot('vela')])
   })
 
   test('termo vazio do grupo some, o resto vale', () => {
-    expect(expandSynonyms(['vela'], [['Vela', '', 'Círio', ' ']])).toEqual([['vela', 'cirio']])
+    expect(expandSynonyms(['vela'], [['Vela', '', 'Círio', ' ']])).toEqual([slot('vela', 'cirio')])
   })
 
   test('termo em dois grupos (salvo antes da validação): vale o primeiro grupo', () => {
@@ -138,38 +144,47 @@ describe('expandSynonyms', () => {
           ['Círio', 'Vela', 'candela'],
         ],
       ),
-    ).toEqual([['vela', 'cirio']])
+    ).toEqual([slot('vela', 'cirio')])
   })
 
   const guiaGroup = [['Guia', 'Fio de Contas', 'Colar']]
 
   test('sinônimo de várias palavras digitado vira um só lugar com o grupo inteiro', () => {
     expect(expandSynonyms(searchTerms('fio de contas'), guiaGroup)).toEqual([
-      ['guia', 'fio de contas', 'colar'],
+      slot('fio de contas', 'guia', 'colar'),
     ])
     expect(expandSynonyms(searchTerms('guia'), guiaGroup)).toEqual([
-      ['guia', 'fio de contas', 'colar'],
+      slot('guia', 'fio de contas', 'colar'),
     ])
   })
 
   test('grupo com hífen casa com o que o cliente digita, sem repetir após normalizar', () => {
     const groups = [['Pombagira', 'Pomba-gira', 'Pomba Gira']]
-    expect(expandSynonyms(searchTerms('pomba-gira'), groups)).toEqual([['pombagira', 'pomba gira']])
-    expect(expandSynonyms(searchTerms('pomba gira'), groups)).toEqual([['pombagira', 'pomba gira']])
-    expect(expandSynonyms(searchTerms('Pombagira'), groups)).toEqual([['pombagira', 'pomba gira']])
+    expect(expandSynonyms(searchTerms('pomba-gira'), groups)).toEqual([
+      slot('pomba gira', 'pombagira'),
+    ])
+    expect(expandSynonyms(searchTerms('pomba gira'), groups)).toEqual([
+      slot('pomba gira', 'pombagira'),
+    ])
+    expect(expandSynonyms(searchTerms('Pombagira'), groups)).toEqual([
+      slot('pombagira', 'pomba gira'),
+    ])
   })
 
   test('a frase casada fica no meio dos outros termos, cada um no seu lugar', () => {
     expect(expandSynonyms(searchTerms('vela fio de contas oxum'), guiaGroup)).toEqual([
-      ['vela'],
-      ['guia', 'fio de contas', 'colar'],
-      ['oxum'],
+      slot('vela'),
+      slot('fio de contas', 'guia', 'colar'),
+      slot('oxum'),
     ])
   })
 
   test('parte da frase sozinha não ganha o grupo da frase', () => {
-    expect(expandSynonyms(searchTerms('fio'), guiaGroup)).toEqual([['fio']])
-    expect(expandSynonyms(searchTerms('contas fio'), guiaGroup)).toEqual([['contas'], ['fio']])
+    expect(expandSynonyms(searchTerms('fio'), guiaGroup)).toEqual([slot('fio')])
+    expect(expandSynonyms(searchTerms('contas fio'), guiaGroup)).toEqual([
+      slot('contas'),
+      slot('fio'),
+    ])
   })
 
   test('dois grupos possíveis: a frase mais longa vence; empate vale o primeiro grupo', () => {
@@ -177,12 +192,17 @@ describe('expandSynonyms', () => {
       ['Gira', 'Giro'],
       ['Pomba Gira', 'Pombagira'],
     ]
-    expect(expandSynonyms(searchTerms('pomba gira'), groups)).toEqual([['pomba gira', 'pombagira']])
-    expect(expandSynonyms(searchTerms('gira'), groups)).toEqual([['gira', 'giro']])
-    expect(expandSynonyms(searchTerms('pomba gira pomba'), groups)).toEqual([
-      ['pomba gira', 'pombagira'],
+    expect(expandSynonyms(searchTerms('pomba gira'), groups)).toEqual([
+      slot('pomba gira', 'pombagira'),
     ])
-    expect(expandSynonyms(searchTerms('gira pomba'), groups)).toEqual([['gira', 'giro'], ['pomba']])
+    expect(expandSynonyms(searchTerms('gira'), groups)).toEqual([slot('gira', 'giro')])
+    expect(expandSynonyms(searchTerms('pomba gira pomba'), groups)).toEqual([
+      slot('pomba gira', 'pombagira'),
+    ])
+    expect(expandSynonyms(searchTerms('gira pomba'), groups)).toEqual([
+      slot('gira', 'giro'),
+      slot('pomba'),
+    ])
   })
 
   test('palavra curta em um grupo e frase longa em outro: a frase vence', () => {
@@ -190,25 +210,26 @@ describe('expandSynonyms', () => {
       ['Pomba', 'Pombo'],
       ['Pomba Gira', 'Pombagira'],
     ]
-    expect(expandSynonyms(searchTerms('pomba gira'), groups)).toEqual([['pomba gira', 'pombagira']])
-    expect(expandSynonyms(searchTerms('pomba'), groups)).toEqual([['pomba', 'pombo']])
+    expect(expandSynonyms(searchTerms('pomba gira'), groups)).toEqual([
+      slot('pomba gira', 'pombagira'),
+    ])
+    expect(expandSynonyms(searchTerms('pomba'), groups)).toEqual([slot('pomba', 'pombo')])
   })
 
   test('dois termos do mesmo grupo viram dois lugares independentes', () => {
     const slots = expandSynonyms(searchTerms('vela círio'), [['Vela', 'Círio']])
-    expect(slots).toEqual([
-      ['vela', 'cirio'],
-      ['vela', 'cirio'],
-    ])
+    expect(slots).toEqual([slot('vela', 'cirio'), slot('cirio', 'vela')])
     expect(slots[0]).not.toBe(slots[1])
   })
 
   test('termo de grupo só com palavras vazias ou letra solta não entra no lugar como alternativa', () => {
     // "de" ou "a" no lugar casariam quase todo produto ("fio de contas", "vela da casa")
-    expect(expandSynonyms(['vela'], [['Vela', 'de', 'a', 'Círio']])).toEqual([['vela', 'cirio']])
+    expect(expandSynonyms(['vela'], [['Vela', 'de', 'a', 'Círio']])).toEqual([
+      slot('vela', 'cirio'),
+    ])
     expect(expandSynonyms(searchTerms('vela de guia'), [['Vela', 'de']])).toEqual([
-      ['vela'],
-      ['guia'],
+      slot('vela'),
+      slot('guia'),
     ])
   })
 
@@ -218,7 +239,7 @@ describe('expandSynonyms', () => {
         ['de', 'a'],
         ['Vela', 'Círio'],
       ]),
-    ).toEqual([['vela', 'cirio'], ['guia']])
+    ).toEqual([slot('vela', 'cirio'), slot('guia')])
   })
 })
 

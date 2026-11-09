@@ -64,6 +64,8 @@ const product = (title: string, slug: string, data: Partial<Product> = {}) =>
 
 /** Como a loja vai chamar: o que o cliente digitou, sem grupos de sinônimos. */
 const find = (q: string) => searchProductIds(payload, expandSynonyms(searchTerms(q), []))
+/** Lugares só com o que foi digitado (um por texto), direto no SQL. */
+const typed = (...texts: string[]) => texts.map((text) => ({ typed: text, synonyms: [] }))
 
 beforeAll(async () => {
   payload = await getPayload({ config })
@@ -98,21 +100,36 @@ describe('searchProductIds', () => {
     expect((await find('iemanja')).get(ids.iemanja)).toBe(1)
   })
 
-  test('pedaço de palavra (4+ letras) vale 1 pelo ILIKE: "iema" acha "iemanja"', async () => {
-    // só pela semelhança seria 0,8: o 1 prova que o `ILIKE '%…%'` está em uso
+  test('pedaço de palavra vale 1 pelo ILIKE: "iema" acha "iemanja", "vel" acha "vela"', async () => {
+    // só pela semelhança seriam 0,8 e 0,75: o 1 prova que o `ILIKE '%…%'` está em uso
     expect((await find('iema')).get(ids.iemanja)).toBe(1)
+    expect((await searchProductIds(payload, typed('vel'))).get(ids.vela7)).toBe(1)
+    // digitar aos poucos (a paleta pede a partir de 2 letras): "ve" já acha "vela"
+    expect((await find('ve')).get(ids.vela7)).toBe(1)
   })
 
-  test('termo de até 3 letras só casa como palavra inteira: "ode" não acha "pode", "bode" nem "modelo"', async () => {
-    // o sinônimo curto do grupo Oxóssi/Odé: só o produto ligado ao Orixá "Odé" (nota 1)
-    const found = await searchProductIds(payload, [['oxossi', 'ode']])
+  test('sinônimo acrescentado de até 3 letras só casa inteiro: "ode" (de Oxóssi) não acha "pode", "bode" nem "modelo"', async () => {
+    // o grupo Oxóssi/Odé acrescenta "ode": só o produto ligado ao Orixá "Odé" (nota 1)
+    const found = await searchProductIds(payload, [{ typed: 'oxossi', synonyms: ['ode'] }])
     expect(found.get(ids.ode)).toBe(1)
     expect(found.has(ids.pode)).toBe(false)
     // nem pelo ILIKE ("vel" dentro de "vela") nem pela semelhança ("odx" perto de "ode")
-    expect((await searchProductIds(payload, [['vel']])).has(ids.vela7)).toBe(false)
-    expect((await searchProductIds(payload, [['odx']])).has(ids.ode)).toBe(false)
-    // com 4 letras a regra volta a ser a de sempre
-    expect((await searchProductIds(payload, [['vela']])).get(ids.vela7)).toBe(1)
+    expect(
+      (await searchProductIds(payload, [{ typed: 'xyzw', synonyms: ['vel'] }])).has(ids.vela7),
+    ).toBe(false)
+    expect(
+      (await searchProductIds(payload, [{ typed: 'xyzw', synonyms: ['odx'] }])).has(ids.ode),
+    ).toBe(false)
+    // sinônimo com 4 letras segue a regra de sempre (pedaço vale 1)
+    expect(
+      (await searchProductIds(payload, [{ typed: 'xyzw', synonyms: ['vela'] }])).get(ids.vela7),
+    ).toBe(1)
+  })
+
+  test('o que o cliente digitou nunca perde o pedaço: "ode" digitado acha "pode" e "Odé"', async () => {
+    const found = await find('ode')
+    expect(found.get(ids.pode)).toBe(1)
+    expect(found.get(ids.ode)).toBe(1)
   })
 
   test('"miçanga" acha o produto cujo material é Miçanga, sem a palavra no nome', async () => {
@@ -139,7 +156,9 @@ describe('searchProductIds', () => {
   })
 
   test('um sinônimo do lugar basta: ["xyzw", "ogum"] acha a guia', async () => {
-    expect((await searchProductIds(payload, [['xyzw', 'ogum']])).has(ids.guia)).toBe(true)
+    expect(
+      (await searchProductIds(payload, [{ typed: 'xyzw', synonyms: ['ogum'] }])).has(ids.guia),
+    ).toBe(true)
   })
 
   test('nota: palavra inteira vale 1; com erro de digitação, entre 0,4 e 1', async () => {
@@ -148,14 +167,14 @@ describe('searchProductIds', () => {
     expect(typo).toBeGreaterThanOrEqual(0.4)
     expect(typo).toBeLessThan(1)
     // média dos lugares: "vela" (1) e "iemanjq" (parecida)
-    const alone = (await searchProductIds(payload, [['iemanjq']])).get(ids.iemanja)!
+    const alone = (await searchProductIds(payload, typed('iemanjq'))).get(ids.iemanja)!
     expect(alone).toBeLessThan(1)
-    const mixed = (await searchProductIds(payload, [['vela'], ['iemanjq']])).get(ids.iemanja)
+    const mixed = (await searchProductIds(payload, typed('vela', 'iemanjq'))).get(ids.iemanja)
     expect(mixed).toBeCloseTo((1 + alone) / 2, 5)
   })
 
   test('do mais parecido para o menos; empate pelo id', async () => {
-    const found = [...(await searchProductIds(payload, [['vela de iemanja']])).entries()]
+    const found = [...(await searchProductIds(payload, typed('vela de iemanja'))).entries()]
     // "vela de iemanja" está inteira só na vela de Iemanjá; a de 7 dias só parece
     expect(found.find(([id]) => id === ids.iemanja)?.[1]).toBe(1)
     const vela7 = found.findIndex(([id]) => id === ids.vela7)
@@ -167,16 +186,16 @@ describe('searchProductIds', () => {
   })
 
   test('"%" e "_" não casam tudo', async () => {
-    expect((await searchProductIds(payload, [['%']])).size).toBe(0)
-    expect((await searchProductIds(payload, [['_']])).size).toBe(0)
-    expect((await searchProductIds(payload, [['\\']])).size).toBe(0)
+    expect((await searchProductIds(payload, typed('%'))).size).toBe(0)
+    expect((await searchProductIds(payload, typed('_'))).size).toBe(0)
+    expect((await searchProductIds(payload, typed('\\'))).size).toBe(0)
     expect((await find('%')).size).toBe(0)
   })
 
   test('aspas, apóstrofo e emoji não dão erro', async () => {
     await expect(find(`"vela" d'água 🕯️`)).resolves.toBeInstanceOf(Map)
     await expect(
-      searchProductIds(payload, [[`'"; drop table search; --`], ['🕯️']]),
+      searchProductIds(payload, typed(`'"; drop table search; --`, '🕯️')),
     ).resolves.toEqual(new Map())
   })
 
@@ -187,7 +206,7 @@ describe('searchProductIds', () => {
     expect(found.size).toBeLessThanOrEqual(200)
     expect(found.get(ids.iemanja)).toBe(1)
     // direto no SQL, sem o corte de `searchTerms`
-    const raw = await searchProductIds(payload, [['x'.repeat(500)]])
+    const raw = await searchProductIds(payload, typed('x'.repeat(500)))
     expect(raw).toBeInstanceOf(Map)
     expect(raw.size).toBeLessThanOrEqual(200)
   })
@@ -195,7 +214,13 @@ describe('searchProductIds', () => {
   test('busca vazia não vai ao banco e não acha nada', async () => {
     const execute = vi.spyOn(db().drizzle, 'execute')
     try {
-      for (const slots of [[], [[]], [[], []], [['']], [['  ']]]) {
+      for (const slots of [
+        [],
+        typed(''),
+        typed('', '  '),
+        [{ typed: '', synonyms: [''] }],
+        [{ typed: '  ', synonyms: [' ', ''] }],
+      ]) {
         expect(await searchProductIds(payload, slots)).toEqual(new Map())
       }
       expect(await find('de para')).toEqual(new Map())
