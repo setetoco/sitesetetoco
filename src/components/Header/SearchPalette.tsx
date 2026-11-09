@@ -38,12 +38,20 @@ const DEBOUNCE_MS = 200
 
 const shopHref = (query: string) => `/shop?q=${encodeURIComponent(query)}`
 
-/** "Ver 1 resultado" · "Ver todos os 12 resultados". */
-const seeAll = (total: number) =>
-  total === 1 ? 'Ver 1 resultado' : `Ver todos os ${total.toLocaleString('pt-BR')} resultados`
+/**
+ * "Ver 1 resultado" · "Ver todos os 12 resultados". Sem número enquanto a lista
+ * ainda é do termo anterior: o link já leva ao termo novo, não promete o N velho.
+ */
+const seeAll = (total: number | null) =>
+  total === null
+    ? 'Ver todos os resultados'
+    : total === 1
+      ? 'Ver 1 resultado'
+      : `Ver todos os ${total.toLocaleString('pt-BR')} resultados`
 
-const announce = (total: number) =>
-  total === 1 ? '1 produto encontrado' : `${total.toLocaleString('pt-BR')} produtos encontrados`
+/** Com o termo: a mesma contagem para outro termo ainda muda o texto (a região viva só fala se mudar). */
+const announce = (total: number, term: string) =>
+  `${total === 1 ? '1 produto encontrado' : `${total.toLocaleString('pt-BR')} produtos encontrados`} para '${term}'`
 
 /** `.palette .empty` do protótipo (mesma frase da página de resultados). */
 const notFoundTitle = (term: string) => `Nada encontrado para '${term}'.`
@@ -156,7 +164,9 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
     const count = results.items.length
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
-      const next = event.key === 'ArrowDown' ? (active + 1) % count : (active - 1 + count) % count
+      // ↑ sem opção ativa vai à última (padrão combobox do WAI-ARIA); nas pontas, dão a volta.
+      const next =
+        event.key === 'ArrowDown' ? (active + 1) % count : active <= 0 ? count - 1 : active - 1
       setActive(next)
       document.getElementById(optionId(next))?.scrollIntoView?.({ block: 'nearest' })
     } else if (event.key === 'Enter' && active >= 0) {
@@ -226,7 +236,8 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
             }}
             onKeyDown={onKeyDown}
             placeholder="O que você procura hoje?"
-            className="min-h-11 min-w-0 flex-1 rounded-controle bg-transparent px-2 text-base text-texto-primario placeholder:text-texto-secundario"
+            // `sem-limpar-nativo`: sem o "×" do navegador colado no "Fechar busca" (um ícone, uma ação).
+            className="sem-limpar-nativo min-h-11 min-w-0 flex-1 rounded-controle bg-transparent px-2 text-base text-texto-primario placeholder:text-texto-secundario"
           />
           <Button
             variant="link"
@@ -262,14 +273,21 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
                   <div aria-hidden className="w-11 shrink-0 overflow-hidden rounded-miudo">
                     <StoreImage usage="cartThumb" image={item.image} fallbackLabel={item.title} />
                   </div>
-                  <span className="min-w-0 flex-1 text-sm font-medio">{item.title}</span>
-                  <span className="text-sm font-semiforte whitespace-nowrap">
-                    {item.priceFrom ? (
-                      <span className="text-xs font-regular text-texto-secundario">
-                        a partir de{' '}
-                      </span>
-                    ) : null}
-                    <Price cents={item.cents} />
+                  {/* `.info` do protótipo: coluna abaixo de `sm` (o nome tem a largura toda e o
+                      preço fica embaixo); a partir de `sm`, preço à direita. `break-words`: nome
+                      com palavra comprida quebra em vez de dar rolagem lateral. */}
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-3">
+                    <span className="min-w-0 text-sm font-medio break-words sm:flex-1">
+                      {item.title}
+                    </span>
+                    <span className="text-sm font-semiforte whitespace-nowrap">
+                      {item.priceFrom ? (
+                        <span className="text-xs font-regular text-texto-secundario">
+                          a partir de{' '}
+                        </span>
+                      ) : null}
+                      <Price cents={item.cents} />
+                    </span>
                   </span>
                 </li>
               ))}
@@ -281,7 +299,7 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
               className="mt-1 flex min-h-11 items-center rounded-controle px-2.5 text-sm font-semiforte"
             >
               <Link href={shopHref(term)} onClick={() => setOpen(false)}>
-                {seeAll(results.total)}
+                {seeAll(results.term === term ? results.total : null)}
               </Link>
             </Button>
           </div>
@@ -330,7 +348,7 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
         {/* Só o que chegou depois da pausa (nunca a cada letra): a contagem ou o "Nada encontrado". */}
         <p role="status" className="sr-only">
           {results
-            ? announce(results.total)
+            ? announce(results.total, results.term)
             : notFound
               ? `${notFoundTitle(term)} ${NOT_FOUND_HINT}`
               : ''}

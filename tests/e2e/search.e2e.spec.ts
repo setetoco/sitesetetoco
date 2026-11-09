@@ -237,7 +237,8 @@ test.describe('busca em 320 px', () => {
     await settled(page)
 
     const measured = await option.evaluate((el) => {
-      const [name, price] = [...el.querySelectorAll<HTMLElement>(':scope > span')]
+      // nome e preço ficam numa coluna (`:scope > span`), um em cima do outro abaixo de `sm`
+      const [name, price] = [...el.querySelectorAll<HTMLElement>(':scope > span > span')]
       const box = (node: Element) => node.getBoundingClientRect()
       const lineHeight = parseFloat(getComputedStyle(name!).lineHeight)
       const list = el.closest<HTMLElement>('.overflow-y-auto')!
@@ -247,10 +248,11 @@ test.describe('busca em 320 px', () => {
         listOverflow: list.scrollWidth - list.clientWidth,
         name: {
           width: box(name!).width,
+          bottom: box(name!).bottom,
           lines: Math.round(box(name!).height / lineHeight),
           overflow: name!.scrollWidth - name!.clientWidth,
         },
-        price: { width: box(price!).width, right: box(price!).right },
+        price: { width: box(price!).width, right: box(price!).right, top: box(price!).top },
         viewport: window.innerWidth,
       }
     })
@@ -262,6 +264,9 @@ test.describe('busca em 320 px', () => {
     expect(measured.listOverflow).toBeLessThanOrEqual(0)
     expect(measured.name.overflow).toBeLessThanOrEqual(0)
     expect(measured.price.right).toBeLessThanOrEqual(measured.viewport)
+    // em 320 px o nome tem a largura toda (até 3 linhas) e o preço fica embaixo dele
+    expect(measured.name.lines).toBeLessThanOrEqual(3)
+    expect(measured.price.top).toBeGreaterThanOrEqual(measured.name.bottom)
     expect(await pageWidth(page)).toBeLessThanOrEqual(MOBILE.width)
     expect(await smallTouchTargets(page, '[role="dialog"]')).toEqual([])
   })

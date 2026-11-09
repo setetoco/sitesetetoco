@@ -345,3 +345,11 @@ html {
     margin: 0;
   }
 }
+
+/* Sem o "×" nativo do campo de busca: a paleta já tem "Fechar busca" ao lado. */
+@utility sem-limpar-nativo {
+  &::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+}

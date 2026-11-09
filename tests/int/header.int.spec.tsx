@@ -459,6 +459,22 @@ describe('busca (paleta): resultados ao vivo', () => {
     expect(palette()).toBeNull()
   })
 
+  test('seta ↑ sem opção ativa vai à última (WAI-ARIA), e dali sobe', async () => {
+    await searchFor('og')
+    const options = within(results()!).getAllByRole('option')
+    fireEvent.keyDown(field(), { key: 'ArrowUp' })
+    expect(field().getAttribute('aria-activedescendant')).toBe(options[2]!.id)
+    fireEvent.keyDown(field(), { key: 'ArrowUp' })
+    expect(field().getAttribute('aria-activedescendant')).toBe(options[1]!.id)
+  })
+
+  test('o campo esconde o "×" nativo do type="search": só o "Fechar busca" ao lado', async () => {
+    renderHeader()
+    fireEvent.click(desktopSearch())
+    expect(field().getAttribute('type')).toBe('search')
+    expect(field().className).toContain('sem-limpar-nativo')
+  })
+
   test('um toque na opção abre o produto', async () => {
     await searchFor('og')
     fireEvent.click(within(results()!).getByRole('option', { name: /Espada de Ogum/ }))
@@ -496,9 +512,14 @@ describe('busca (paleta): resultados ao vivo', () => {
     await wait(200)
     expect(status.textContent).toBe('')
     await answer(0, three)
-    expect(status.textContent).toBe('3 produtos encontrados')
+    // com o termo: a mesma contagem para outro termo ainda é anunciada (a região só fala se o texto muda)
+    expect(status.textContent).toBe("3 produtos encontrados para 'og'")
     await type('o')
     expect(status.textContent).toBe('')
+    await type('ogu')
+    await wait(200)
+    await answer(1, { total: 1, items: three.items.slice(0, 1) })
+    expect(status.textContent).toBe("1 produto encontrado para 'ogu'")
   })
 
   test('resposta antiga e lenta não sobrescreve a nova (o pedido anterior é cancelado)', async () => {
@@ -521,11 +542,17 @@ describe('busca (paleta): resultados ao vivo', () => {
     await searchFor('og')
     await type('ogum')
     expect(within(results()!).getAllByRole('option')).toHaveLength(3)
+    // o link já leva ao termo novo, então não promete a contagem do termo velho
+    const pending = screen.getByRole('link', { name: 'Ver todos os resultados' })
+    expect(pending.getAttribute('href')).toBe('/shop?q=ogum')
     fireEvent.keyDown(field(), { key: 'ArrowUp' })
     expect(field().getAttribute('aria-activedescendant')).not.toBeNull()
     await wait(200)
     await answer(1, { total: 1, items: three.items.slice(0, 1) })
     expect(within(results()!).getAllByRole('option')).toHaveLength(1)
+    expect(screen.getByRole('link', { name: 'Ver 1 resultado' }).getAttribute('href')).toBe(
+      '/shop?q=ogum',
+    )
     expect(field().getAttribute('aria-activedescendant')).toBeNull()
     fireEvent.keyDown(field(), { key: 'Enter' })
     expect(nav.push).not.toHaveBeenCalled()
