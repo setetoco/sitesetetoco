@@ -18,15 +18,18 @@ export function fromPriceCents(
 
 /**
  * "A partir de" da loja inteira (vitrine e cartões da home, catálogo), em
- * centavos: sem variações, `fromPriceCents(product)`; com variações, o menor
- * preço vendável entre elas (o estoque não conta) e, sem nenhuma vendável, o do
- * produto. Um produto nunca mostra dois preços; o valor cobrado sai da variação
- * escolhida (src/payments/mercadopago/amount.ts).
+ * centavos: produto rascunho ou apagado, null; sem variações,
+ * `fromPriceCents(product)`; com variações, o menor preço vendável entre elas (o
+ * estoque não conta) e, sem nenhuma vendável, o do produto. Um produto nunca
+ * mostra dois preços; o valor cobrado sai da variação escolhida
+ * (src/payments/mercadopago/amount.ts).
  */
 export function lowestPriceCents(
   product: Parameters<typeof fromPriceCents>[0] & Pick<Product, 'enableVariants'>,
   variants: Pick<Variant, '_status' | 'deletedAt' | 'priceInBRLEnabled' | 'priceInBRL'>[],
 ): number | null {
+  // produto fora da loja (rascunho ou apagado) não tem preço, nem pela variação
+  if (product._status !== 'published' || product.deletedAt) return null
   if (product.enableVariants !== true) return fromPriceCents(product)
   const prices = variants.flatMap((variant) => fromPriceCents(variant) ?? [])
   return prices.length > 0 ? Math.min(...prices) : fromPriceCents(product)

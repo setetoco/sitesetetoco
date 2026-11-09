@@ -70,4 +70,11 @@ describe('lowestPriceCents', () => {
     expect(lowestPriceCents(product({ enableVariants: true }), variants)).toBe(18990)
     expect(lowestPriceCents(product({ enableVariants: true }), [])).toBe(18990)
   })
+
+  test('produto fora da loja (rascunho ou apagado): sem preço, mesmo com variação vendável', () => {
+    const draft = product({ enableVariants: true, _status: 'draft' })
+    const deleted = product({ enableVariants: true, deletedAt: '2026-11-04T00:00:00.000Z' })
+    expect(lowestPriceCents(draft, [variant()])).toBeNull()
+    expect(lowestPriceCents(deleted, [variant()])).toBeNull()
+  })
 })

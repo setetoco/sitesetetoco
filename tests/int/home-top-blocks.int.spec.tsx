@@ -33,6 +33,9 @@ import type {
 import config from '@/payload.config'
 import type { NavCategory } from '@/utilities/getCategories'
 
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { fakeMedia } from '../helpers/media'
+
 /**
  * Etapa 6, tarefa 9: os três blocos do topo da home (docs/prototypes/home.html
  * L1860–2066): fileira de categorias, hero com o carrossel dos Orixás e os
@@ -636,5 +639,101 @@ describe('blocos do topo no banco de teste', () => {
     })
     const categoryRow = read.layout?.[0] as { title?: string; viewAllLabel?: string }
     expect(categoryRow).toMatchObject({ title: 'Categorias populares', viewAllLabel: 'Ver todas' })
+  })
+})
+
+describe('featureCards no banco: o produto como a home o recebe (defaultPopulate)', () => {
+  let payload: Payload
+  const startedAt = new Date()
+  const stamp = startedAt.getTime()
+  const context = { disableRevalidate: true }
+
+  beforeAll(async () => {
+    payload = await getPayload({ config: await config })
+  })
+
+  afterAll(async () => {
+    await deleteDocsCreatedSince(startedAt)
+  })
+
+  test('cartão real mostra o "a partir de" do produto, com e sem variação', async () => {
+    const photo = await fakeMedia(payload, 'Foto do kit de teste')
+    const product = (slug: string, data: Record<string, unknown>) =>
+      payload.create({
+        collection: 'products',
+        data: {
+          title: `Produto ${slug}`,
+          slug: `${slug}-${stamp}`,
+          layout: [],
+          gallery: [{ image: photo }],
+          priceInBRLEnabled: true,
+          _status: 'published',
+          ...data,
+        },
+        context,
+      })
+    const plain = await product('kit-simples', { priceInBRL: 2490, inventory: 3 })
+    const type = await payload.create({
+      collection: 'variantTypes',
+      data: { name: `tamanho-destaque-${stamp}`, label: 'Tamanho' },
+      context,
+    })
+    const option = await payload.create({
+      collection: 'variantOptions',
+      data: { variantType: type.id, label: 'P', value: 'p' },
+      context,
+    })
+    const withVariants = await product('kit-variacao', {
+      priceInBRL: 5990,
+      inventory: 0,
+      enableVariants: true,
+      variantTypes: [type.id],
+    })
+    await payload.create({
+      collection: 'variants',
+      data: {
+        product: withVariants.id,
+        options: [option.id],
+        inventory: 2,
+        priceInBRLEnabled: true,
+        priceInBRL: 3990,
+        _status: 'published',
+      },
+      context,
+    })
+    await payload.create({
+      collection: 'pages',
+      data: {
+        title: `Destaques de teste ${stamp}`,
+        slug: `destaques-teste-${stamp}`,
+        hero: { type: 'none' },
+        _status: 'published',
+        layout: [
+          {
+            blockType: 'featureCards',
+            cards: [
+              { title: 'Kit simples', product: plain.id, priceFromCents: 100 },
+              { title: 'Kit com variação', product: withVariants.id, priceFromCents: 100 },
+            ],
+          },
+        ],
+      },
+      draft: false,
+      context,
+    })
+    // a mesma leitura da página pública (src/app/(app)/[slug]/page.tsx, sem rascunho)
+    const { docs } = await payload.find({
+      collection: 'pages',
+      draft: false,
+      limit: 1,
+      overrideAccess: false,
+      pagination: false,
+      where: { slug: { equals: `destaques-teste-${stamp}` } },
+    })
+    const block = docs[0]?.layout?.[0] as FeatureCardsData
+    render(FeatureCardsBlock({ ...block, isProduction: true }))
+    const [simple, varied] = screen.getAllByRole('link')
+    expect(simple!.textContent).toContain(`a partir de ${formatBRL(2490)}`)
+    expect(varied!.textContent).toContain(`a partir de ${formatBRL(3990)}`)
   })
 })
