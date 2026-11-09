@@ -111,11 +111,15 @@ export function runCatalogQuery(
   const countWhere = (skip: Skip, test: (item: CatalogItem) => boolean) =>
     pool.filter((item) => test(item) && matches(item, query, range, skip)).length
 
+  // Opção (ou faixa) sem produto na base some; a marcada fica, para poder desmarcar.
   const groups: FacetGroup[] = []
   for (const { key, legend } of GROUPS) {
     if (key === 'categoria' && base) continue
     const options = data.lists[key]
-      .filter(({ slug }) => pool.some((item) => item.terms[key].includes(slug)))
+      .filter(
+        ({ slug }) =>
+          query[key].includes(slug) || pool.some((item) => item.terms[key].includes(slug)),
+      )
       .map(({ slug, title }) => ({
         slug,
         title,
@@ -127,13 +131,15 @@ export function runCatalogQuery(
     if (options.length > 0) groups.push({ key, legend, options })
   }
 
-  const prices = opts.ranges.map((r) => ({
-    ...r,
-    ...choice(
-      countWhere('preco', (item) => inRange(item.cents, r)),
-      r.id === query.preco,
-    ),
-  }))
+  const prices = opts.ranges
+    .filter((r) => r.id === query.preco || pool.some((item) => inRange(item.cents, r)))
+    .map((r) => ({
+      ...r,
+      ...choice(
+        countWhere('preco', (item) => inRange(item.cents, r)),
+        r.id === query.preco,
+      ),
+    }))
   const inStock = choice(
     countWhere('emEstoque', (item) => item.inStock),
     query.emEstoque,
@@ -141,7 +147,7 @@ export function runCatalogQuery(
 
   const found = pool.filter((item) => matches(item, query, range))
   const total = found.length
-  const page = Math.max(1, query.pagina)
+  const page = total === 0 ? 1 : Math.max(1, query.pagina)
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const outOfRange = total > 0 && page > pageCount
   const items = outOfRange

@@ -204,6 +204,26 @@ describe('runCatalogQuery: facetas', () => {
     expect(group(guias, 'material')).toBeUndefined()
   })
 
+  test('opção marcada pela URL sem produto na base continua no grupo, para poder desmarcar', () => {
+    // Guias não tem Material; `?material=cera` filtra tudo e o grupo precisa aparecer.
+    const guias = run({ material: ['cera'] }, { base: { categoria: 'guias' } })
+    expect(guias.total).toBe(0)
+    expect(group(guias, 'material')?.options).toEqual([
+      { slug: 'cera', title: 'Cera', count: 0, checked: true, disabled: false },
+    ])
+    // Na loja toda: Exu (marcada, sem produto) aparece; Ervas (não marcada) continua fora.
+    const shop = run({ linha: ['exu'] })
+    expect(shop.total).toBe(0)
+    expect(option(shop, 'linha', 'exu')).toEqual({
+      slug: 'exu',
+      title: 'Exu',
+      count: 0,
+      checked: true,
+      disabled: false,
+    })
+    expect(counts(shop, 'categoria')).toEqual({ velas: 0, guias: 0 })
+  })
+
   test('a base é antes dos filtros: grupo zerado pelos filtros continua', () => {
     const result = run({ linha: ['iemanja'] })
     expect(result.total).toBe(3)
@@ -275,6 +295,25 @@ describe('runCatalogQuery: facetas', () => {
       checked: true,
       disabled: false,
     })
+  })
+
+  test('faixa de preço sem produto na base some; a marcada fica', () => {
+    // Guias: tudo R$ 30 → só "até R$ 50".
+    const base = { categoria: 'guias' }
+    expect(run({}, { base }).prices.map(({ id }) => id)).toEqual(['ate-50'])
+    // Marcada pela URL sem produto na base: fica, com zero e habilitada.
+    const checked = run({ preco: '50-100' }, { base })
+    expect(checked.total).toBe(0)
+    expect(
+      checked.prices.map(({ id, count, checked, disabled }) => [id, count, checked, disabled]),
+    ).toEqual([
+      ['ate-50', 9, false, false],
+      ['50-100', 0, true, false],
+    ])
+    // Zerada só pelos filtros (não pela base) continua, desabilitada.
+    expect(run({ linha: ['iemanja'] }).prices.map(({ id }) => id)).toEqual(
+      ranges.map(({ id }) => id),
+    )
   })
 
   test('em estoque conta com todos os filtros menos ele', () => {
@@ -361,6 +400,10 @@ describe('runCatalogQuery: paginação', () => {
   test('sem resultado: 1 página, nunca fora do intervalo', () => {
     const result = run({ linha: ['exu'], pagina: 3 })
     expect(result).toMatchObject({ total: 0, pageCount: 1, outOfRange: false, items: [] })
+  })
+
+  test('sem resultado: a página volta como 1, mesmo pedindo outra', () => {
+    expect(run({ linha: ['exu'], pagina: 3 }).page).toBe(1)
   })
 
   test('página menor que 1 vira 1', () => {
