@@ -78,6 +78,12 @@ describe('searchProductIds', () => {
     expect((await find('iemanja')).get(ids.iemanja)).toBe(1)
   })
 
+  test('pedaço de palavra vale 1 pelo ILIKE: "iema" acha "iemanja", "vel" acha "vela"', async () => {
+    // só pela semelhança seriam 0,8 e 0,75: o 1 prova que o `ILIKE '%…%'` está em uso
+    expect((await find('iema')).get(ids.iemanja)).toBe(1)
+    expect((await searchProductIds(payload, [['vel']])).get(ids.vela7)).toBe(1)
+  })
+
   test('"miçanga" acha o produto cujo material é Miçanga, sem a palavra no nome', async () => {
     const found = await find('miçanga')
     expect(found.get(ids.colar)).toBe(1)
@@ -141,6 +147,18 @@ describe('searchProductIds', () => {
     await expect(
       searchProductIds(payload, [[`'"; drop table search; --`], ['🕯️']]),
     ).resolves.toEqual(new Map())
+  })
+
+  test('texto de 500 caracteres não dá erro e o resultado fica limitado', async () => {
+    const long = 'vela de iemanja '.repeat(40).slice(0, 500)
+    expect(long).toHaveLength(500)
+    const found = await find(long)
+    expect(found.size).toBeLessThanOrEqual(200)
+    expect(found.get(ids.iemanja)).toBe(1)
+    // direto no SQL, sem o corte de `searchTerms`
+    const raw = await searchProductIds(payload, [['x'.repeat(500)]])
+    expect(raw).toBeInstanceOf(Map)
+    expect(raw.size).toBeLessThanOrEqual(200)
   })
 
   test('busca vazia não vai ao banco e não acha nada', async () => {
