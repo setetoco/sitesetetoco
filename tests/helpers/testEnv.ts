@@ -27,7 +27,7 @@ export function loadTestEnv(): Record<string, string> {
     ? parseEnv(fs.readFileSync(devEnvPath, 'utf8')).DATABASE_URL
     : undefined
 
-  if (testDatabaseURL === devDatabaseURL) {
+  if (devDatabaseURL && sameDatabase(testDatabaseURL, devDatabaseURL)) {
     throw new Error('.env.test DATABASE_URL must point to a different database than .env.')
   }
 
@@ -38,4 +38,19 @@ export function loadTestEnv(): Record<string, string> {
   Object.assign(process.env, testEnv)
 
   return testEnv
+}
+
+/**
+ * Same database identity (host without the default port 5432, lowercased, + database name),
+ * whatever the user, password or query parameters. Throws on an invalid URL.
+ */
+export function sameDatabase(a: string, b: string): boolean {
+  const [x, y] = [databaseIdentity(a), databaseIdentity(b)]
+  return x.host === y.host && x.name === y.name
+}
+
+function databaseIdentity(raw: string): { host: string; name: string } {
+  const url = new URL(raw)
+  const port = url.port && url.port !== '5432' ? `:${url.port}` : ''
+  return { host: `${url.hostname.toLowerCase()}${port}`, name: url.pathname }
 }
