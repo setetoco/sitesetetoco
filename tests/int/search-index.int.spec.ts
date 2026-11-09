@@ -135,6 +135,8 @@ describe('coleção search', () => {
       context,
     })
     expect(await indexOf(trashed)).toEqual([])
+    // a limpeza do fim (tests/helpers/cleanup.ts) não alcança a lixeira: sai aqui
+    await payload.delete({ collection: 'products', id: trashed, trash: true, context })
   })
 
   test('renomear o Orixá muda o searchText dos produtos ligados', async () => {
@@ -159,6 +161,26 @@ describe('coleção search', () => {
     ] as const) {
       await payload.update({ collection, id: ids[key], data: { title }, context })
       expect((await indexOf(id))[0]?.searchText).toContain(title)
+    }
+  })
+
+  test('apagar categoria, Orixá, finalidade ou material tira o nome do searchText dos produtos ligados', async () => {
+    for (const list of ['categories', 'orixas', 'purposes', 'materials'] as const) {
+      const title = `Apagar ${list} ${stamp}`
+      const extra = (await payload.create({ collection: list, data: { title }, context })).id
+      const id = await product(`sem-${list}`, { [list]: [extra] } as Partial<Product>)
+      expect((await indexOf(id))[0]?.searchText).toContain(title)
+
+      await payload.delete({ collection: list, id: extra, context })
+
+      // o banco desfaz o vínculo ao apagar a lista (ON DELETE CASCADE em products_rels)...
+      const after = await payload.findByID({ collection: 'products', id, depth: 0 })
+      expect(after[list]).toEqual([])
+      // ...e o índice acompanha, sem perder o resto do texto
+      const [entry, ...rest] = await indexOf(id)
+      expect(rest).toEqual([])
+      expect(entry?.searchText).not.toContain(title)
+      expect(entry?.searchText).toContain(`Guia sem-${list} ${stamp}`)
     }
   })
 

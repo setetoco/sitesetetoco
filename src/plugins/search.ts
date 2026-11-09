@@ -1,6 +1,12 @@
 import { searchPlugin } from '@payloadcms/plugin-search'
 import type { BeforeSync } from '@payloadcms/plugin-search/types'
-import type { CollectionAfterChangeHook, Field, PayloadRequest } from 'payload'
+import type {
+  CollectionAfterChangeHook,
+  CollectionAfterDeleteHook,
+  CollectionBeforeDeleteHook,
+  Field,
+  PayloadRequest,
+} from 'payload'
 
 import { adminOnlyFieldAccess } from '@/access/adminOnlyFieldAccess'
 import type { Product } from '@/payload-types'
@@ -20,23 +26,28 @@ export const buildSearchText = (product: Product): string =>
     .filter((part): part is string => Boolean(part))
     .join(' ')
 
-/** O produto com o nome de cada lista (só o que o texto usa), na transação do `req`. */
+/** Só o que `buildSearchText` usa: os campos do produto e, de cada lista, o nome. */
+export const searchTextQuery = {
+  depth: 1,
+  select: {
+    title: true,
+    sku: true,
+    categories: true,
+    orixas: true,
+    purposes: true,
+    materials: true,
+  },
+  populate: Object.fromEntries(LISTS.map((list) => [list, { title: true }])),
+} as const
+
+/** O produto com o nome de cada lista, na transação do `req`. */
 const productForSearch = (req: PayloadRequest, id: number) =>
   req.payload.findByID({
     collection: 'products',
     id,
-    depth: 1,
     // a lixeira também: o plugin chama o `beforeSync` antes de tirar o produto do índice
     trash: true,
-    select: {
-      title: true,
-      sku: true,
-      categories: true,
-      orixas: true,
-      purposes: true,
-      materials: true,
-    },
-    populate: Object.fromEntries(LISTS.map((list) => [list, { title: true }])),
+    ...searchTextQuery,
     req,
   }) as Promise<Product>
 
@@ -100,33 +111,70 @@ export const productSearchPlugin = searchPlugin({
   },
 })
 
-/**
- * Renomear uma categoria, Orixá, finalidade ou material refaz o texto da busca
- * dos produtos ligados a ela, na mesma transação. Só o índice muda: o produto
- * não ganha versão nem revalida a loja. Produto fora do índice (rascunho) fica de fora.
- */
-export const reindexProductsOnRename =
-  (list: (typeof LISTS)[number]): CollectionAfterChangeHook =>
-  async ({ doc, previousDoc, operation, req }) => {
-    if (operation !== 'update' || doc.title === previousDoc?.title) return doc
-    const { docs: products } = await req.payload.find({
+type List = (typeof LISTS)[number]
+
+/** Ids dos produtos ligados a uma linha de lista (fora da lixeira), na transação do `req`. */
+const linkedProductIds = async (req: PayloadRequest, list: List, id: number | string) =>
+  (
+    await req.payload.find({
       collection: 'products',
-      where: { [list]: { in: [doc.id] } },
+      where: { [list]: { in: [id] } },
       depth: 0,
       select: { title: true },
       pagination: false,
       req,
     })
-    for (const { id } of products) {
-      await req.payload.update({
-        collection: 'search',
-        where: {
-          and: [{ 'doc.relationTo': { equals: 'products' } }, { 'doc.value': { equals: id } }],
-        },
-        data: { searchText: buildSearchText(await productForSearch(req, id)) },
-        depth: 0,
-        req,
-      })
-    }
+  ).docs.map((product) => product.id)
+
+/**
+ * Refaz o texto da busca desses produtos, na mesma transação. Só o índice muda:
+ * o produto não ganha versão nem revalida a loja. Produto fora do índice (rascunho)
+ * não tem linha, e nada acontece.
+ */
+const reindexProducts = async (req: PayloadRequest, ids: number[]) => {
+  for (const id of ids) {
+    await req.payload.update({
+      collection: 'search',
+      where: {
+        and: [{ 'doc.relationTo': { equals: 'products' } }, { 'doc.value': { equals: id } }],
+      },
+      data: { searchText: buildSearchText(await productForSearch(req, id)) },
+      depth: 0,
+      req,
+    })
+  }
+}
+
+/** Renomear uma categoria, Orixá, finalidade ou material refaz o texto da busca dos produtos ligados. */
+export const reindexProductsOnRename =
+  (list: List): CollectionAfterChangeHook =>
+  async ({ doc, previousDoc, operation, req }) => {
+    if (operation !== 'update' || doc.title === previousDoc?.title) return doc
+    await reindexProducts(req, await linkedProductIds(req, list, doc.id))
+    return doc
+  }
+
+const linkedKey = (list: List, id: number | string) => `searchReindex:${list}:${id}`
+
+/**
+ * Antes de apagar a linha da lista, guarda os produtos ligados a ela no `context`:
+ * o banco desfaz os vínculos junto com a linha (ON DELETE CASCADE), e depois
+ * não daria mais para achá-los.
+ */
+export const rememberLinkedProducts =
+  (list: List): CollectionBeforeDeleteHook =>
+  async ({ id, req }) => {
+    const ids = await linkedProductIds(req, list, id)
+    // Em `req.context`, e só depois da busca: cada operação aninhada com `req` troca
+    // o `req.context` por uma cópia (createLocalReq), e o `context` recebido fica para trás.
+    req.context[linkedKey(list, id)] = ids
+  }
+
+/** Apagar a linha da lista tira o nome dela do texto da busca dos produtos que estavam ligados. */
+export const reindexProductsOnDelete =
+  (list: List): CollectionAfterDeleteHook =>
+  async ({ id, doc, req }) => {
+    const ids = req.context[linkedKey(list, id)] as number[] | undefined
+    if (ids?.length) await reindexProducts(req, ids)
     return doc
   }

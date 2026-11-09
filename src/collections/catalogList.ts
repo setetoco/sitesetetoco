@@ -8,7 +8,11 @@ import type {
 
 import { adminOnly } from '@/access/adminOnly'
 import { slugPt } from '@/fields/slug'
-import { reindexProductsOnRename } from '@/plugins/search'
+import {
+  reindexProductsOnDelete,
+  reindexProductsOnRename,
+  rememberLinkedProducts,
+} from '@/plugins/search'
 
 type CatalogListArgs = {
   slug: 'orixas' | 'purposes' | 'materials'
@@ -43,15 +47,19 @@ export const catalogList = ({
     update: adminOnly,
   },
   admin: {
-    defaultColumns: ['title', ...extraFields.flatMap((field) => ('name' in field ? [field.name] : []))],
+    defaultColumns: [
+      'title',
+      ...extraFields.flatMap((field) => ('name' in field ? [field.name] : [])),
+    ],
     group: 'Catálogo',
     useAsTitle: 'title',
   },
   labels: { singular, plural },
-  // renomear refaz o texto da busca dos produtos ligados (src/plugins/search.ts)
+  // renomear ou apagar refaz o texto da busca dos produtos ligados (src/plugins/search.ts)
   hooks: {
     afterChange: [revalidateCatalog, reindexProductsOnRename(slug)],
-    afterDelete: [revalidateCatalogOnDelete],
+    beforeDelete: [rememberLinkedProducts(slug)],
+    afterDelete: [revalidateCatalogOnDelete, reindexProductsOnDelete(slug)],
   },
   fields: [
     { name: 'title', type: 'text', label: 'Nome', required: true, unique: true },
