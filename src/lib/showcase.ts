@@ -4,8 +4,8 @@ import { getPayload, type Payload } from 'payload'
 
 import type { StoreImageData } from '@/components/store/StoreImage'
 import { TIME_ZONE } from '@/lib/locale'
-import { fromPriceCents } from '@/lib/productPrice'
-import type { Product } from '@/payload-types'
+import { fromPriceCents, lowestPriceCents } from '@/lib/productPrice'
+import type { Product, Variant } from '@/payload-types'
 
 /**
  * Vitrine da home (spec, Comportamentos 3): com vendas de `minDistinctProducts`
@@ -27,7 +27,7 @@ export type ShowcaseProduct = {
   id: number
   slug: string
   title: string
-  /** Preço base em centavos (`fromPriceCents`). */
+  /** "A partir de" em centavos (`lowestPriceCents`: com variação, o menor preço delas). */
   cents: number
   /** 1ª categoria do produto. */
   category?: string
@@ -100,8 +100,17 @@ const idOf = (value: unknown): number | undefined => {
   return typeof id === 'number' ? id : undefined
 }
 
-function toShowcaseProduct(product: Product, variantInStock: Set<number>): ShowcaseProduct | null {
-  const cents = fromPriceCents(product)
+type ShowcaseVariant = Pick<
+  Variant,
+  'product' | '_status' | 'deletedAt' | 'priceInBRLEnabled' | 'priceInBRL' | 'inventory'
+>
+
+function toShowcaseProduct(
+  product: Product,
+  variants: ShowcaseVariant[],
+  variantInStock: Set<number>,
+): ShowcaseProduct | null {
+  const cents = lowestPriceCents(product, variants)
   if (cents === null) return null
   const photo = product.gallery?.[0]?.image
   const category = product.categories?.find((c) => typeof c === 'object')
@@ -167,9 +176,8 @@ export async function loadShowcase(
     }),
     payload.find({
       collection: 'variants',
-      where: {
-        and: [{ _status: { equals: 'published' } }, { inventory: { greater_than: 0 } }],
-      },
+      // com ou sem estoque: o preço de variação esgotada conta no "a partir de"
+      where: { _status: { equals: 'published' } },
       pagination: false,
       depth: 0,
       select: {
@@ -178,20 +186,25 @@ export async function loadShowcase(
         deletedAt: true,
         priceInBRLEnabled: true,
         priceInBRL: true,
+        inventory: true,
       },
     }),
   ])
 
+  const variantsOf = new Map<number, ShowcaseVariant[]>()
   // variação à venda (publicada, com preço) e com estoque
-  const variantInStock = new Set(
-    variants.docs.flatMap((v) => {
-      const id = idOf(v.product)
-      return id !== undefined && fromPriceCents(v) !== null ? [id] : []
-    }),
-  )
+  const variantInStock = new Set<number>()
+  for (const variant of variants.docs) {
+    const id = idOf(variant.product)
+    if (id === undefined) continue
+    const list = variantsOf.get(id) ?? []
+    list.push(variant)
+    variantsOf.set(id, list)
+    if (fromPriceCents(variant) !== null && (variant.inventory ?? 0) > 0) variantInStock.add(id)
+  }
   const shown = new Map<number, ShowcaseProduct>()
   for (const doc of products.docs) {
-    const item = toShowcaseProduct(doc as Product, variantInStock)
+    const item = toShowcaseProduct(doc as Product, variantsOf.get(doc.id) ?? [], variantInStock)
     if (item) shown.set(item.id, item)
   }
 

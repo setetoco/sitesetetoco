@@ -5,7 +5,7 @@ import { ExampleSeal } from '@/components/store/ExampleSeal'
 import { Price } from '@/components/store/Price'
 import { Icon, type IconName } from '@/components/ui/icon'
 import { envOf, isVisible } from '@/lib/example'
-import { fromPriceCents } from '@/lib/productPrice'
+import { lowestPriceCents } from '@/lib/productPrice'
 import type { FeatureCardsBlock as FeatureCardsData } from '@/payload-types'
 import { cn } from '@/utilities/cn'
 
@@ -53,7 +53,8 @@ const LOOKS: {
 /**
  * Cartões de destaque abaixo do hero (`.hero-products` de home.html,
  * L2037–2066). Cartão real aponta para um produto: o link e o preço "a partir
- * de" (`fromPriceCents`) vêm dele; sem preço vendável (desativado), o cartão
+ * de" (`lowestPriceCents`: com variação, o menor preço das variações publicadas)
+ * vêm dele; sem preço vendável (desativado), o cartão
  * fica sem preço, nunca com o fixo (seria preço inventado, Pronto 4). Cartão de exemplo (sem produto, preço fixo) só
  * aparece no desenvolvimento, com o selo. Cartão real sem produto (apagado,
  * despublicado) sai; sem cartão visível, o bloco não aparece.
@@ -65,7 +66,8 @@ export function FeatureCardsBlock({ id, cards, isProduction }: Props) {
     const product = card.product && typeof card.product === 'object' ? card.product : null
     if (!product && !card.isExample) return []
     // Com produto, o preço é só o dele (sem preço vendável, nenhum); o fixo é do cartão sem produto.
-    const cents = product ? fromPriceCents(product) : (card.priceFromCents ?? null)
+    const variants = (product?.variants?.docs ?? []).filter((v) => typeof v === 'object')
+    const cents = product ? lowestPriceCents(product, variants) : (card.priceFromCents ?? null)
     return [{ ...card, href: product ? `/products/${product.slug}` : null, cents }]
   })
   if (shown.length === 0) return null

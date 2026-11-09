@@ -290,7 +290,7 @@ describe('loadShowcase: vendas e produtos no banco de teste', () => {
       data: { variantType: type.id, label: 'P', value: 'p' },
       context,
     })
-    const variant = (productId: number, inventory: number) =>
+    const variant = (productId: number, inventory: number, priceInBRL = 990, draft = false) =>
       payload.create({
         collection: 'variants',
         data: {
@@ -298,9 +298,10 @@ describe('loadShowcase: vendas e produtos no banco de teste', () => {
           options: [option.id],
           inventory,
           priceInBRLEnabled: true,
-          priceInBRL: 990,
-          _status: 'published',
+          priceInBRL,
+          _status: draft ? 'draft' : 'published',
         },
+        draft,
         context,
       })
     const withVariants = { enableVariants: true, variantTypes: [type.id], inventory: 0 }
@@ -308,6 +309,8 @@ describe('loadShowcase: vendas e produtos no banco de teste', () => {
     await variant(ids.withVariants, 2)
     ids.variantsSoldOut = await product('variacao-esgotada', withVariants)
     await variant(ids.variantsSoldOut, 0)
+    // rascunho mais barato e com estoque: nem o preço nem o estoque contam
+    await variant(ids.variantsSoldOut, 5, 790, true)
 
     const order = (status: string, items: { product: number; quantity: number }[]) =>
       payload.create({
@@ -379,6 +382,13 @@ describe('loadShowcase: vendas e produtos no banco de teste', () => {
     const { products } = await loadShowcase(payload, new Date())
     expect(products.get(ids.withVariants)).toMatchObject({ hasVariants: true, inStock: true })
     expect(products.get(ids.variantsSoldOut)).toMatchObject({ hasVariants: true, inStock: false })
+  })
+
+  test('com variação: "a partir de" é o menor preço das variações publicadas, com ou sem estoque', async () => {
+    const { products } = await loadShowcase(payload, new Date())
+    // preço base 1290; variação publicada 990 (a esgotada também conta); rascunho 790 não
+    expect(products.get(ids.withVariants)?.cents).toBe(990)
+    expect(products.get(ids.variantsSoldOut)?.cents).toBe(990)
   })
 
   test('mudar o estoque de uma variação publicada revalida a vitrine (no banco, pelo hook)', async () => {

@@ -17,6 +17,8 @@ type Props = {
   name: string
   href: string
   cents: number
+  /** Produto com variação: "a partir de" antes do preço (o menor preço, `lowestPriceCents`). */
+  priceFrom?: boolean
   category?: string
   image?: StoreImageData
   /**
@@ -54,6 +56,7 @@ export function ProductCard({
   name,
   href,
   cents,
+  priceFrom = false,
   category,
   image,
   availability = 'available',
@@ -149,13 +152,17 @@ export function ProductCard({
         </h3>
         {/* Esgotado: o preço segue visível, em texto-secundario (como produto.html). */}
         <div className="mt-auto flex flex-col pt-1">
-          <Price
-            cents={cents}
-            className={cn(
-              'text-base font-semiforte',
-              soldOut ? 'text-texto-secundario' : 'text-texto-primario',
-            )}
-          />
+          {/* "a partir de" e o preço no mesmo parágrafo: o leitor de tela lê junto. */}
+          <p>
+            {priceFrom ? <span className="text-xs text-texto-secundario">a partir de </span> : null}
+            <Price
+              cents={cents}
+              className={cn(
+                'text-base font-semiforte',
+                soldOut ? 'text-texto-secundario' : 'text-texto-primario',
+              )}
+            />
+          </p>
           <Price cents={cents} variant="pixShort" className="text-xs text-texto-secundario" />
         </div>
       </div>

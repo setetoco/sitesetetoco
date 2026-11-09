@@ -150,6 +150,21 @@ describe('productShowcase: cards reais', () => {
     expect(cart.addItem).not.toHaveBeenCalled()
   })
 
+  test('com variação: "a partir de" antes do preço; sem variação, só o preço', () => {
+    const { container } = render(
+      view(block(), {
+        mode: 'picked',
+        products: [
+          product({ id: 1, hasVariants: true, cents: 990 }),
+          product({ id: 2, slug: 'vela-2', title: 'Vela 2', cents: 1290 }),
+        ],
+      })!,
+    )
+    const [withVariants, plain] = [...container.querySelectorAll('article')]
+    expect(withVariants!.textContent?.replace(/\s+/g, ' ')).toContain('a partir de R$ 9,90')
+    expect(plain!.textContent).not.toContain('a partir de')
+  })
+
   test('sem estoque: "Esgotado" bloqueado, sem chamar o carrinho', () => {
     render(view(block(), { mode: 'bestSellers', products: [product({ inStock: false })] })!)
     const button = screen.getByRole('button', { name: 'Esgotado' })

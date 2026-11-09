@@ -33,6 +33,7 @@ function RealCard({ product }: { product: ShowcaseProduct }) {
       name={product.title}
       href={`/products/${product.slug}`}
       cents={product.cents}
+      priceFrom={product.hasVariants}
       category={product.category}
       image={product.image}
       availability={availability}

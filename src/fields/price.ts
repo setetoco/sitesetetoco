@@ -4,7 +4,8 @@ import type { CheckboxField, Field, NumberFieldSingleValidation } from 'payload'
  * Preço em centavos inteiros. O plugin de e-commerce não valida nada no preço;
  * aqui, produto ou variação **publicado** precisa de preço ativo, inteiro e
  * maior que zero. Rascunho pode ficar sem preço. Produto com variações também
- * precisa: é o preço base (a vitrine mostra "a partir de"; a variação vale na venda).
+ * precisa: é o preço base, o "a partir de" quando nenhuma variação está à venda
+ * (com alguma à venda, vale a menor delas: `lowestPriceCents`).
  */
 const validPriceWhenPublished: NumberFieldSingleValidation = (value, { data, siblingData }) => {
   if (value != null && typeof value !== 'number') return 'Preço inválido.'

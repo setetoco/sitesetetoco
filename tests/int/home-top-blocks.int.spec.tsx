@@ -411,7 +411,8 @@ describe('featureCards: cartões de destaque', () => {
     expect(link.textContent).toContain('Conhecer o kit')
   })
 
-  test('produto com variações: "a partir de" é o preço base do produto (src/fields/price.ts), não a variação', () => {
+  test('produto com variações: "a partir de" é o menor preço das variações publicadas (lowestPriceCents)', () => {
+    const sellable = { _status: 'published', priceInBRLEnabled: true } as const
     render(
       FeatureCardsBlock({
         ...cards([
@@ -422,8 +423,9 @@ describe('featureCards: cartões de destaque', () => {
               priceInBRL: 5990,
               variants: {
                 docs: [
-                  { id: 1, priceInBRL: 6990 },
-                  { id: 2, priceInBRL: 4990 },
+                  { id: 1, ...sellable, priceInBRL: 6990 },
+                  { id: 2, ...sellable, priceInBRL: 4990 },
+                  { id: 3, ...sellable, _status: 'draft', priceInBRL: 3990 },
                 ] as NonNullable<Product['variants']>['docs'],
               },
             }),
@@ -433,7 +435,7 @@ describe('featureCards: cartões de destaque', () => {
         isProduction: true,
       }),
     )
-    expect(screen.getByRole('link').textContent).toContain(`a partir de ${formatBRL(5990)}`)
+    expect(screen.getByRole('link').textContent).toContain(`a partir de ${formatBRL(4990)}`)
   })
 
   test('produto sem preço vendável (preço desativado): sem preço, nunca o fixo do cartão (preço inventado)', () => {

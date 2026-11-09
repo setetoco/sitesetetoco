@@ -273,6 +273,18 @@ describe('ProductCard', () => {
     expect(screen.getByText(/R\$\s12,90/)).toBeTruthy()
   })
 
+  test('priceFrom (produto com variação): "a partir de" e o preço no mesmo parágrafo, lidos juntos', () => {
+    render(<ProductCard name="Guia" href="/products/guia" cents={990} priceFrom />)
+    const price = screen.getByText('R$ 9,90')
+    const paragraph = price.closest('p')
+    expect(paragraph?.textContent?.replace(/\s+/g, ' ')).toBe('a partir de R$ 9,90')
+  })
+
+  test('sem priceFrom: só o preço, sem "a partir de"', () => {
+    const { container } = render(<ProductCard name="Vela" href="/products/vela" cents={990} />)
+    expect(container.textContent).not.toContain('a partir de')
+  })
+
   test('linha pequena "R$ X no Pix" abaixo do preço (regra de src/lib/payment.ts)', () => {
     render(<ProductCard name="Vela" href="/products/vela" cents={1290} />)
     const price = screen.getByText('R$ 12,90')
