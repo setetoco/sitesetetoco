@@ -429,6 +429,15 @@ describe('metadados', () => {
     expect(meta.description).toBe('Velas na Loja 7 Toco, com envio para todo o Brasil.')
   })
 
+  test('página 2: título da aba com a página (WCAG 2.4.2); a 1ª não tem "página 1"', async () => {
+    expect((await generateMetadata(args('velas', { pagina: '2' }))).title).toEqual({
+      absolute: 'Velas – página 2 | Loja 7 Toco',
+    })
+    expect((await generateMetadata(args('velas', { pagina: '1' }))).title).toEqual({
+      absolute: 'Velas | Loja 7 Toco',
+    })
+  })
+
   test('página 2 aponta para si mesma (?pagina=2), sem os filtros', async () => {
     expect((await generateMetadata(args('velas', { pagina: '2' }))).alternates?.canonical).toBe(
       '/categoria/velas?pagina=2',
@@ -635,6 +644,20 @@ describe('/shop: metadados', () => {
     expect((await meta({ pagina: '2', categoria: 'velas' })).alternates?.canonical).toBe(
       '/shop?pagina=2',
     )
+  })
+
+  test('título da aba segue a busca e a página: "Busca: vela", "– página 2"', async () => {
+    expect((await meta({ q: 'vela' })).title).toEqual({ absolute: 'Busca: vela | Loja 7 Toco' })
+    expect((await meta({ pagina: '2' })).title).toEqual({
+      absolute: 'Todos os produtos – página 2 | Loja 7 Toco',
+    })
+    expect((await meta({ q: ' vela ', pagina: '3' })).title).toEqual({
+      absolute: 'Busca: vela – página 3 | Loja 7 Toco',
+    })
+    // canonical e noindex não mudam com o título
+    const m = await meta({ q: 'vela', pagina: '2' })
+    expect(m.alternates?.canonical).toBe('/shop?pagina=2')
+    expect(m.robots).toEqual({ index: false, follow: true })
   })
 
   test.each([[{ q: 'vela' }], [{ categoria: 'velas' }], [{ ordem: 'maior-preco' }]])(

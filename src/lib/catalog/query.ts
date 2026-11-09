@@ -12,7 +12,7 @@ import type { CatalogData, CatalogFilterItem, CatalogItem, FacetKey } from './ty
 /** Produtos por página (o do protótipo). */
 export const PAGE_SIZE = 12
 
-export type FacetOption = {
+type FacetOption = {
   slug: string
   title: string
   count: number

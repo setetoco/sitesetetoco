@@ -7,10 +7,9 @@ import { brand } from '@/lib/brand'
 import { getCatalogSettings } from '@/lib/catalog/getCatalogSettings'
 import { getCategorySlug } from '@/lib/catalog/getCategorySlug'
 import { getCatalog } from '@/lib/catalog/load'
-import { catalogHref, isFiltered, parseCatalogParams } from '@/lib/catalog/params'
+import { catalogHref, isFiltered } from '@/lib/catalog/params'
+import { NOINDEX, pageTitle, queryFor, sameHref, type SearchParams } from '@/lib/catalog/route'
 import { searchProducts } from '@/lib/catalog/search'
-
-type SearchParams = Record<string, string | string[] | undefined>
 
 type Args = {
   searchParams: Promise<SearchParams>
@@ -18,9 +17,6 @@ type Args = {
 
 const PATH = '/shop'
 const TITLE = 'Todos os produtos'
-
-/** Com filtro, ordem ou busca: fora do Google, mas os links seguem. */
-const NOINDEX = { index: false, follow: true }
 
 /**
  * Catálogo e configurações; lança se a leitura falhar. Uma leitura por
@@ -36,10 +32,6 @@ const loadSearch = cache((q: string) => searchProducts(q))
 
 type Loaded = Awaited<ReturnType<typeof loadShop>>
 
-function queryFor({ data, settings }: Loaded, search: SearchParams, allowCategory = true) {
-  return parseCatalogParams(search, { lists: data.lists, ranges: settings.ranges, allowCategory })
-}
-
 /**
  * Link antigo do exemplo (`/shop?category=<id>`): o destino é a categoria
  * pelo slug, com os outros parâmetros na ordem canônica; id que não é número
@@ -49,21 +41,9 @@ async function legacyCategoryTarget(loaded: Loaded, search: SearchParams): Promi
   const { category, ...rest } = search
   const id = Array.isArray(category) ? category[0] : category
   const slug = id && /^[1-9]\d{0,9}$/.test(id) ? await getCategorySlug(Number(id)) : null
-  if (!slug) return catalogHref(PATH, queryFor(loaded, rest))
+  if (!slug) return catalogHref(PATH, queryFor(loaded, rest, true))
   const path = `/categoria/${encodeURIComponent(slug)}`
   return catalogHref(path, queryFor(loaded, rest, false))
-}
-
-/** O mesmo endereço, com os parâmetros como chegaram (para "Tentar de novo"). */
-function sameHref(search: SearchParams): string {
-  const qs = new URLSearchParams()
-  for (const [key, value] of Object.entries(search)) {
-    for (const v of Array.isArray(value) ? value : value === undefined ? [] : [value]) {
-      qs.append(key, v)
-    }
-  }
-  const s = qs.toString()
-  return s ? `${PATH}?${s}` : PATH
 }
 
 export default async function ShopPage({ searchParams }: Args) {
@@ -75,17 +55,17 @@ export default async function ShopPage({ searchParams }: Args) {
   try {
     loaded = await loadShop()
     if (search.category !== undefined) legacy = await legacyCategoryTarget(loaded, search)
-    const q = queryFor(loaded, search).q
+    const q = queryFor(loaded, search, true).q
     if (q && !legacy) relevance = await loadSearch(q)
   } catch (error) {
     console.error(`[catalog] não foi possível ler o catálogo de ${PATH}`, error)
-    return <CatalogLoadError retryHref={sameHref(search)} />
+    return <CatalogLoadError retryHref={sameHref(PATH, search)} />
   }
   // Fora do `try`: o redirecionamento lança de propósito (308).
   if (legacy !== undefined) permanentRedirect(legacy)
 
   const { data, settings } = loaded
-  const query = queryFor(loaded, search)
+  const query = queryFor(loaded, search, true)
 
   return (
     <CatalogPage
@@ -115,10 +95,10 @@ export async function generateMetadata({ searchParams }: Args): Promise<Metadata
     // A página mostra o erro e deixa o rastro no log; aqui só não indexa.
     return { robots: NOINDEX }
   }
-  const query = queryFor(loaded, search)
+  const query = queryFor(loaded, search, true)
 
   return {
-    title: { absolute: `${TITLE} | ${brand.name}` },
+    title: { absolute: pageTitle(TITLE, query.pagina, query.q) },
     description: `${TITLE} da ${brand.name}, com envio para todo o Brasil.`,
     // A /shop sem filtro, ordem nem busca; página 2+ aponta para si mesma.
     alternates: { canonical: query.pagina > 1 ? `${PATH}?pagina=${query.pagina}` : PATH },

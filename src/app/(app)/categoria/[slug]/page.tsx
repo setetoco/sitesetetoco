@@ -7,17 +7,13 @@ import { brand } from '@/lib/brand'
 import { getCatalogSettings } from '@/lib/catalog/getCatalogSettings'
 import { getCategoryDescription } from '@/lib/catalog/getCategoryDescription'
 import { getCatalog } from '@/lib/catalog/load'
-import { isFiltered, parseCatalogParams } from '@/lib/catalog/params'
-
-type SearchParams = Record<string, string | string[] | undefined>
+import { isFiltered } from '@/lib/catalog/params'
+import { NOINDEX, pageTitle, queryFor, sameHref, type SearchParams } from '@/lib/catalog/route'
 
 type Args = {
   params: Promise<{ slug: string }>
   searchParams: Promise<SearchParams>
 }
-
-/** Com filtro, ordem ou busca: fora do Google, mas os links seguem. */
-const NOINDEX = { index: false, follow: true }
 
 /**
  * Catálogo, configurações e frase da categoria; lança se a leitura falhar.
@@ -36,26 +32,6 @@ const loadCategory = cache(async (slug: string) => {
 
 type Loaded = Awaited<ReturnType<typeof loadCategory>>
 
-function queryFor({ data, settings }: Loaded, search: SearchParams) {
-  return parseCatalogParams(search, {
-    lists: data.lists,
-    ranges: settings.ranges,
-    allowCategory: false,
-  })
-}
-
-/** O mesmo endereço, com os parâmetros como chegaram (para "Tentar de novo"). */
-function sameHref(path: string, search: SearchParams): string {
-  const qs = new URLSearchParams()
-  for (const [key, value] of Object.entries(search)) {
-    for (const v of Array.isArray(value) ? value : value === undefined ? [] : [value]) {
-      qs.append(key, v)
-    }
-  }
-  const s = qs.toString()
-  return s ? `${path}?${s}` : path
-}
-
 export default async function CategoryPage({ params, searchParams }: Args) {
   const [{ slug }, search] = await Promise.all([params, searchParams])
   const path = `/categoria/${encodeURIComponent(slug)}`
@@ -69,7 +45,7 @@ export default async function CategoryPage({ params, searchParams }: Args) {
   }
   const { data, settings, category, description } = loaded
   if (!category) notFound()
-  const query = queryFor(loaded, search)
+  const query = queryFor(loaded, search, false)
 
   return (
     <CatalogPage
@@ -103,10 +79,10 @@ export async function generateMetadata({ params, searchParams }: Args): Promise<
   }
   const { category, description } = loaded
   if (!category) notFound()
-  const query = queryFor(loaded, search)
+  const query = queryFor(loaded, search, false)
 
   return {
-    title: { absolute: `${category.title} | ${brand.name}` },
+    title: { absolute: pageTitle(category.title, query.pagina) },
     description: description ?? `${category.title} na ${brand.name}, com envio para todo o Brasil.`,
     // A categoria sem filtro nem ordem; página 2+ aponta para si mesma.
     alternates: { canonical: query.pagina > 1 ? `${path}?pagina=${query.pagina}` : path },

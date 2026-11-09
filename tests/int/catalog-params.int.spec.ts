@@ -142,8 +142,13 @@ describe('parseCatalogParams', () => {
     expect(parse('q=++vela+de+7+dias++').q).toBe('vela de 7 dias')
     expect(parse('q=').q).toBeNull()
     expect(parse('q=+++').q).toBeNull()
-    const long = 'a'.repeat(5000)
-    expect(parse(`q=+${long}+`).q).toBe(long)
+  })
+
+  test('q: no máximo 100 caracteres (a busca provisória vira muitos ILIKE); a 7B troca por 64', () => {
+    expect(parse(`q=${'a'.repeat(100)}`).q).toBe('a'.repeat(100))
+    expect(parse(`q=+${'a'.repeat(5000)}+`).q).toBe('a'.repeat(100))
+    // o corte não deixa espaço na ponta
+    expect(parse(`q=${'a'.repeat(99)}+b`).q).toBe('a'.repeat(99))
   })
 
   test('formato inesperado nunca lança: cai no padrão', () => {

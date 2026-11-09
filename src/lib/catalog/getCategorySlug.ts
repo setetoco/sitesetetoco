@@ -12,6 +12,7 @@ export const getCategorySlug = unstable_cache(
     const payload = await getPayload({ config: configPromise })
     const { docs } = await payload.find({
       collection: 'categories',
+      overrideAccess: false,
       where: { id: { equals: id } },
       limit: 1,
       pagination: false,

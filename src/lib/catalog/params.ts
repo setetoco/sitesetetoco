@@ -29,6 +29,8 @@ type SearchParams = Record<string, string | string[] | undefined>
 const FACETS: FacetKey[] = ['categoria', 'linha', 'finalidade', 'material']
 const DEFAULT_SORT: SortKey = 'relevancia'
 const IN_STOCK = 'em-estoque'
+/** A busca provisória vira um `ILIKE` por palavra: termo longo pesa no banco (a 7B baixa para 64). */
+const MAX_QUERY_LENGTH = 100
 
 const first = (value: unknown) => (Array.isArray(value) ? value[0] : value)
 
@@ -66,7 +68,7 @@ const paramsSchema = z.object({
     .catch(1),
 })
 
-/** Lê o endereço; slug, faixa, ordem ou `disp` desconhecidos são ignorados. */
+/** Lê o endereço; slug, faixa, ordem ou `disp` desconhecidos são ignorados; `q` é cortado em 100. */
 export function parseCatalogParams(
   params: SearchParams,
   ctx: { lists: CatalogData['lists']; ranges: PriceRange[]; allowCategory: boolean },
@@ -79,7 +81,7 @@ export function parseCatalogParams(
     const wanted = new Set(raw[key])
     return ctx.lists[key].filter(({ slug }) => wanted.has(slug)).map(({ slug }) => slug)
   }
-  const q = raw.q?.trim()
+  const q = raw.q?.trim().slice(0, MAX_QUERY_LENGTH).trimEnd()
 
   return {
     linha: known('linha'),

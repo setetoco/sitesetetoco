@@ -26,6 +26,23 @@ type CatalogVariant = Pick<
   'product' | '_status' | 'deletedAt' | 'priceInBRLEnabled' | 'priceInBRL' | 'inventory'
 >
 
+/** Os campos do produto que o `select` abaixo pede (o Payload não estreita o tipo pelo `select`). */
+type CatalogProduct = Pick<
+  Product,
+  | 'id'
+  | 'title'
+  | 'slug'
+  | '_status'
+  | 'deletedAt'
+  | 'priceInBRLEnabled'
+  | 'priceInBRL'
+  | 'inventory'
+  | 'enableVariants'
+  | 'gallery'
+  | 'createdAt'
+  | (typeof FACETS)[FacetKey]
+>
+
 /**
  * Lê do banco o catálogo publicado inteiro, de uma vez (filtros, contagens,
  * ordem e páginas saem depois, de funções puras): produtos publicados, fora da
@@ -63,12 +80,9 @@ export async function loadCatalog(payload: Payload): Promise<CatalogData> {
         materials: true,
         createdAt: true,
       },
+      // Só a foto precisa de campos da relação: os slugs dos filtros vêm das listas (`slugOf`).
       populate: {
         media: { alt: true, cloudinaryPublicId: true },
-        categories: { slug: true },
-        orixas: { slug: true },
-        purposes: { slug: true },
-        materials: { slug: true },
       },
     }),
     payload.find({
@@ -115,7 +129,7 @@ export async function loadCatalog(payload: Payload): Promise<CatalogData> {
   }
 
   const items: CatalogItem[] = []
-  for (const doc of products.docs as Product[]) {
+  for (const doc of products.docs as CatalogProduct[]) {
     const cents = lowestPriceCents(doc, variantsOf.get(doc.id) ?? [])
     if (cents === null) continue
     const terms = {} as Record<FacetKey, string[]>
