@@ -1,7 +1,7 @@
 import { getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
-import { orixas as SEED_ORIXAS } from '@/endpoints/seed/home'
+import { headerData, orixas as SEED_ORIXAS } from '@/endpoints/seed/home'
 import { seedHome } from '@/endpoints/seed/seedHome'
 import { slugifyPt } from '@/fields/slug'
 import { CATEGORIES } from '@/lib/categories'
@@ -240,6 +240,84 @@ describe('seedHome: cabeçalho e rodapé', () => {
     expect(footer.seo?.title).toBeTruthy()
     expect(footer.legal).toMatchObject({ isExample: true, madeWith: 'Feito com axé no Brasil' })
     expect(footer.legal?.cnpj).toBeTruthy()
+  })
+})
+
+/** Endereço do link `label` da coluna `column` no submenu da categoria `slug`. */
+const submenuUrl = (
+  header: Omit<Header, 'id'>,
+  ids: Map<string, number>,
+  slug: string,
+  column: string,
+  label: string,
+) => {
+  const menu = (header.megaMenus ?? []).find((m) => m.category === ids.get(slug))
+  const links = menu?.columns?.find((c) => c.title === column)?.links ?? []
+  const found = links.find((l) => l.link.label === label)
+  if (!found) throw new Error(`${slug} › ${column} › ${label} não existe`)
+  return found.link.url
+}
+
+describe('seedHome: submenus levam à categoria já filtrada', () => {
+  test('"Ogum" da coluna "Por Orixá" de Guias → /categoria/guias?linha=ogum', async () => {
+    const header = await payload.findGlobal({ slug: 'header', depth: 0 })
+    const ids = new Map((await categoriesBySlug()).map((c) => [c.slug!, c.id]))
+    expect(submenuUrl(header, ids, 'guias', 'Por Orixá', 'Ogum')).toBe(
+      '/categoria/guias?linha=ogum',
+    )
+    expect(submenuUrl(header, ids, 'guias', 'Por material', 'Cristal')).toBe('/categoria/guias')
+  })
+})
+
+describe('headerData: o filtro de cada link do submenu', () => {
+  const ids = new Map(CATEGORIES.map((title, i) => [slugifyPt(title), i + 1]))
+  const categoryIds = Object.fromEntries(CATEGORIES.map((title, i) => [title, i + 1])) as Record<
+    (typeof CATEGORIES)[number],
+    number
+  >
+  const header = headerData({
+    categoryIds,
+    lists: {
+      linha: SEED_ORIXAS.map(({ title }) => ({ title, slug: slugifyPt(title) })),
+      // "Figa" só para provar a coluna "Proteção" (o seed não cadastra essa finalidade)
+      finalidade: [
+        { title: 'Proteção', slug: 'protecao' },
+        { title: 'Figa', slug: 'figa' },
+      ],
+      // sem acento no cadastro: o rótulo "Miçanga" casa mesmo assim
+      material: [
+        { title: 'Micanga', slug: 'micanga' },
+        { title: 'Cristal', slug: null },
+      ],
+    },
+  })
+  const url = (slug: string, column: string, label: string) =>
+    submenuUrl(header, ids, slug, column, label)
+
+  test('"Por Orixá" e "Por linha" → ?linha=<slug do Orixá> (inclusive "Firmas de …")', () => {
+    expect(url('guias', 'Por Orixá', 'Ogum')).toBe('/categoria/guias?linha=ogum')
+    expect(url('pingentes', 'Por Orixá', 'Oxalá')).toBe('/categoria/pingentes?linha=oxala')
+    expect(url('firmas', 'Por linha', 'Firmas de Oxumaré')).toBe('/categoria/firmas?linha=oxumare')
+    expect(url('firmas', 'Por linha', 'Firmas de Oxum')).toBe('/categoria/firmas?linha=oxum')
+    expect(url('firmas', 'Por linha', 'Firmas de Obá')).toBe('/categoria/firmas?linha=oba')
+  })
+
+  test('"Por material" → ?material=; "Proteção" → ?finalidade= (sem ligar para acento)', () => {
+    expect(url('guias', 'Por material', 'Miçanga')).toBe('/categoria/guias?material=micanga')
+    expect(url('chaveiros', 'Proteção', 'Figa')).toBe('/categoria/chaveiros?finalidade=figa')
+  })
+
+  test('rótulo que não é item cadastrado (ou sem slug), coluna que não é filtro e destaque → a categoria', () => {
+    expect(url('guias', 'Por material', 'Cristal')).toBe('/categoria/guias')
+    expect(url('guias', 'Por material', 'Ver todas →')).toBe('/categoria/guias')
+    expect(url('chaveiros', 'Proteção', 'Olho grego')).toBe('/categoria/chaveiros')
+    expect(url('velas', 'Por cor', 'Branca')).toBe('/categoria/velas')
+    expect(url('aromaterapia', 'Óleos essenciais', 'Alecrim')).toBe('/categoria/aromaterapia')
+    for (const menu of header.megaMenus ?? []) {
+      const slug = [...ids].find(([, id]) => id === menu.category)![0]
+      expect(menu.feature?.link?.url).toBe(`/categoria/${slug}`)
+      expect(menu.isExample).toBe(true)
+    }
   })
 })
 

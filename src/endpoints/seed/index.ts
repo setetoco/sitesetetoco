@@ -165,23 +165,26 @@ export const seed = async ({
     }),
   ])
 
+  // antes do cabeçalho: os links "Por material"/"Por finalidade" dos submenus filtram por eles
+  payload.logger.info(`— Seeding purposes and materials...`)
+
+  const [purposeDocs, materialDocs] = await Promise.all([
+    Promise.all(
+      purposes.map((title) => payload.create({ collection: 'purposes', data: { title } })),
+    ),
+    Promise.all(
+      materials.map((title) => payload.create({ collection: 'materials', data: { title } })),
+    ),
+  ])
+
   // categorias (uma a uma, na ordem do menu), Orixás, home, cabeçalho e rodapé do protótipo
   payload.logger.info(`— Seeding home, header, footer, categories and orixás...`)
   await seedHome(payload)
 
-  payload.logger.info(`— Seeding purposes and materials...`)
-
-  const [{ docs: categoryDocs }, { docs: orixaDocs }, purposeDocs, materialDocs] =
-    await Promise.all([
-      payload.find({ collection: 'categories', depth: 0, pagination: false }),
-      payload.find({ collection: 'orixas', depth: 0, pagination: false }),
-      Promise.all(
-        purposes.map((title) => payload.create({ collection: 'purposes', data: { title } })),
-      ),
-      Promise.all(
-        materials.map((title) => payload.create({ collection: 'materials', data: { title } })),
-      ),
-    ])
+  const [{ docs: categoryDocs }, { docs: orixaDocs }] = await Promise.all([
+    payload.find({ collection: 'categories', depth: 0, pagination: false }),
+    payload.find({ collection: 'orixas', depth: 0, pagination: false }),
+  ])
 
   const byTitle = <T extends { title: string }>(docs: T[], title: string): T => {
     const doc = docs.find((item) => item.title === title)

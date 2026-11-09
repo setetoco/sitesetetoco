@@ -147,9 +147,9 @@ describe('global footer no banco de teste', () => {
 })
 
 const CATEGORIES: NavCategory[] = [
-  { id: 3, title: 'Firmas', slug: 'firmas', icon: 'goblet', href: '/shop?category=3' },
-  { id: 1, title: 'Guias', slug: 'guias', icon: 'beads', href: '/shop?category=1' },
-  { id: 2, title: 'Velas', slug: 'velas', icon: 'candle', href: '/shop?category=2' },
+  { id: 3, title: 'Firmas', slug: 'firmas', icon: 'goblet', href: '/categoria/firmas' },
+  { id: 1, title: 'Guias', slug: 'guias', icon: 'beads', href: '/categoria/guias' },
+  { id: 2, title: 'Velas', slug: 'velas', icon: 'candle', href: '/categoria/velas' },
 ]
 
 const custom = (label: string, url: string, newTab = false) => ({

@@ -10,7 +10,7 @@ export type NavCategory = { id: number; title: string; slug: string; icon: IconN
 /**
  * Categorias na ordem do cadastro (`createdAt`, desempate por `id`): a mesma no
  * menu, na fileira da home e no rodapé. Cacheada com a tag `categories`, que os hooks da coleção
- * revalidam. O link usa o id porque a `/shop` filtra por id.
+ * revalidam. O link é a página da categoria (`/categoria/<slug>`).
  */
 export const getCategories = unstable_cache(
   async (): Promise<NavCategory[]> => {
@@ -27,7 +27,7 @@ export const getCategories = unstable_cache(
       title,
       slug,
       icon: icon ?? DEFAULT_CATEGORY_ICON,
-      href: `/shop?category=${id}`,
+      href: `/categoria/${encodeURIComponent(slug)}`,
     }))
   },
   ['categories'],

@@ -1,5 +1,6 @@
 import type { RequiredDataFromCollectionSlug } from 'payload'
 
+import { slugifyPt } from '@/fields/slug'
 import { brand } from '@/lib/brand'
 import { CATEGORIES } from '@/lib/categories'
 import type { Footer, Header } from '@/payload-types'
@@ -136,25 +137,63 @@ export function homePageData({
   }
 }
 
+/** Itens cadastrados de uma lista do catálogo (Orixás, finalidades, materiais), como o banco devolve. */
+type ListItem = { title: string; slug?: string | null }
+type FilterKey = 'linha' | 'finalidade' | 'material'
+export type SeedLists = Record<FilterKey, ListItem[]>
+
+/** Coluna do submenu que vira filtro, pelo título (sem acento nem caixa). */
+const FILTER_COLUMNS: Record<string, FilterKey> = {
+  'por-orixa': 'linha',
+  'por-linha': 'linha',
+  'por-material': 'material',
+  'por-finalidade': 'finalidade',
+  protecao: 'finalidade',
+}
+
+/**
+ * Link do submenu: a categoria já filtrada quando a coluna é de filtro e o
+ * rótulo é um item cadastrado ("Ogum", ou "Firmas de Ogum"; sem ligar para
+ * acento); senão, a categoria sem filtro. Mesmo formato do `catalogHref`.
+ */
+function submenuHref(category: string, column: string, label: string, lists: SeedLists) {
+  const path = `/categoria/${encodeURIComponent(category)}`
+  const key = FILTER_COLUMNS[slugifyPt(column)]
+  if (!key) return path
+  const wanted = slugifyPt(label)
+  const item = lists[key].find(({ title }) => {
+    const name = slugifyPt(title)
+    return wanted === name || wanted.endsWith(`-de-${name}`)
+  })
+  if (!item?.slug) return path
+  return `${path}?${new URLSearchParams({ [key]: item.slug })}`
+}
+
 /** Global `header`: tudo do protótipo é exemplo (o nome "Institucional" é o padrão do campo). */
 export function headerData({
   categoryIds,
+  lists,
 }: {
   categoryIds: Record<CategoryTitle, number>
+  /** Para o filtro dos links do submenu (`?linha=`, `?material=`, `?finalidade=`). */
+  lists: SeedLists
 }): Omit<Header, 'id'> {
   const menus = exampleMegaMenus(orixas.map((o) => o.title))
   return {
     announcements: EXAMPLE_ANNOUNCEMENTS,
-    // submenus de exemplo levam à loja filtrada pela categoria (etapa 7: filtros reais)
+    // submenus de exemplo levam à página da categoria, já filtrada quando dá
     megaMenus: CATEGORIES.map((title) => {
       const id = categoryIds[title]
-      const url = `/shop?category=${id}`
+      const slug = slugifyPt(title)
+      const url = `/categoria/${encodeURIComponent(slug)}`
       const { columns, feature } = menus[title]
       return {
         category: id,
         columns: columns.map((column) => ({
           title: column.title,
-          links: column.links.map((label) => ({ link: link({ label, url }) })),
+          links: column.links.map((label) => ({
+            link: link({ label, url: submenuHref(slug, column.title, label, lists) }),
+          })),
         })),
         feature: {
           kicker: feature.kicker,

@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import * as React from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -24,12 +25,14 @@ const HOVER_CLOSE_MS = 180
 
 /**
  * Item do menu (`.cat-link`): sublinhado dourado que cresce no hover, no foco
- * e com o painel aberto; altura inteira da faixa (46 px, alvo folgado).
+ * e com o painel aberto; altura inteira da faixa (46 px, alvo folgado). A
+ * categoria aberta (`aria-current`) fica com o sublinhado fixo e o peso mais
+ * forte: o estado não depende só da cor.
  */
 const itemLink =
-  'relative flex h-full items-center gap-1.5 px-4 text-sm font-medio text-texto-primario no-underline after:absolute after:inset-x-4 after:bottom-0 after:h-0.5 after:origin-left after:scale-x-0 after:bg-acao-destaque-forte after:transicao-suave hover:text-texto-primario hover:after:scale-x-100 focus-visible:after:scale-x-100 aria-expanded:after:scale-x-100'
+  'relative flex h-full items-center gap-1.5 px-4 text-sm font-medio text-texto-primario no-underline after:absolute after:inset-x-4 after:bottom-0 after:h-0.5 after:origin-left after:scale-x-0 after:bg-acao-destaque-forte after:transicao-suave hover:text-texto-primario hover:after:scale-x-100 focus-visible:after:scale-x-100 aria-expanded:after:scale-x-100 aria-[current=page]:font-semiforte aria-[current=page]:after:scale-x-100'
 
-type Item = { key: string; label: string } & (
+type Item = { key: string; label: string; current: boolean } & (
   { href: string; submenu: null } | { href?: undefined; submenu: Submenu }
 )
 
@@ -39,7 +42,10 @@ type Item = { key: string; label: string } & (
  * cabeçalho, então os dois ficam presos juntos. Categoria com submenu visível
  * vira botão que abre o painel (mouse por cima, clique ou teclado); sem
  * submenu, link para a página dela. Um painel por vez; Esc fecha e devolve o
- * foco ao botão; o foco ou o clique fora também fecham.
+ * foco ao botão; o foco ou o clique fora também fecham. A categoria aberta
+ * (`/categoria/<slug>`, com ou sem filtros) leva `aria-current="page"`: no
+ * link ou, com submenu, no próprio botão (atributo global do ARIA; o leitor
+ * diz "página atual" junto do nome, e o teclado segue igual).
  */
 export function CategoryNav({ categories, megaMenus, institutional, isProduction }: Props) {
   const env = envOf(isProduction)
@@ -48,16 +54,21 @@ export function CategoryNav({ categories, megaMenus, institutional, isProduction
   const closeTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined)
   const openedByHover = React.useRef(false)
   const [openKey, setOpenKey] = React.useState<string | null>(null)
+  const pathname = usePathname()
 
   const items: Item[] = categories.map((category) => {
     const key = String(category.id)
+    const label = category.title
+    const current = pathname === category.href
     const submenu = submenuOf(category.id, megaMenus, env)
     return submenu
-      ? { key, label: category.title, submenu }
-      : { key, label: category.title, href: category.href, submenu: null }
+      ? { key, label, current, submenu }
+      : { key, label, current, href: category.href, submenu: null }
   })
   const extra = institutionalOf(institutional, env)
-  if (extra) items.push({ key: 'institucional', label: extra.label, submenu: extra })
+  if (extra) {
+    items.push({ key: 'institucional', label: extra.label, current: false, submenu: extra })
+  }
 
   const close = React.useCallback(() => {
     clearTimeout(closeTimer.current)
@@ -105,10 +116,11 @@ export function CategoryNav({ categories, megaMenus, institutional, isProduction
       <ul className="relative mx-auto flex h-full max-w-loja items-stretch justify-between px-5">
         {items.map((item) => {
           const { key, label } = item
+          const ariaCurrent = item.current ? ('page' as const) : undefined
           if (!item.submenu) {
             return (
               <li key={key} className="flex">
-                <Link href={item.href} className={itemLink}>
+                <Link href={item.href} aria-current={ariaCurrent} className={itemLink}>
                   {label}
                 </Link>
               </li>
@@ -144,6 +156,7 @@ export function CategoryNav({ categories, megaMenus, institutional, isProduction
                 size="clear"
                 aria-expanded={isOpen}
                 aria-controls={panelId}
+                aria-current={ariaCurrent}
                 className={itemLink}
                 onClick={() => {
                   // Aberto pelo mouse, o clique fixa o painel; aberto pelo clique, fecha.

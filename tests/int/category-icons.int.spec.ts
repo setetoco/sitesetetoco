@@ -56,7 +56,7 @@ describe('ícone de cada categoria', () => {
 })
 
 describe('getCategories: lista para menu, fileira e rodapé', () => {
-  test('na ordem do cadastro, com link da loja filtrada e heptagrama quando não há ícone', async () => {
+  test('na ordem do cadastro, com o link da página da categoria e heptagrama quando não há ícone', async () => {
     const first = await payload.create({
       collection: 'categories',
       data: { title: `Pedrarias ${ts}`, slug: `pedrarias-${ts}`, icon: 'gem' },
@@ -76,14 +76,14 @@ describe('getCategories: lista para menu, fileira e rodapé', () => {
         title: `Pedrarias ${ts}`,
         slug: `pedrarias-${ts}`,
         icon: 'gem',
-        href: `/shop?category=${first.id}`,
+        href: `/categoria/pedrarias-${ts}`,
       },
       {
         id: second.id,
         title: `Sem ícone ${ts}`,
         slug: `sem-icone-${ts}`,
         icon: 'heptagram',
-        href: `/shop?category=${second.id}`,
+        href: `/categoria/sem-icone-${ts}`,
       },
     ])
   })

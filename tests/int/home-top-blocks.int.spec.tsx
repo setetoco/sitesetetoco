@@ -88,8 +88,8 @@ afterEach(() => {
 })
 
 const CATEGORIES: NavCategory[] = [
-  { id: 3, title: 'Firmas', slug: 'firmas', icon: 'goblet', href: '/shop?category=3' },
-  { id: 4, title: 'Velas', slug: 'velas', icon: 'candle', href: '/shop?category=4' },
+  { id: 3, title: 'Firmas', slug: 'firmas', icon: 'goblet', href: '/categoria/firmas' },
+  { id: 4, title: 'Velas', slug: 'velas', icon: 'candle', href: '/categoria/velas' },
 ]
 
 describe('categoryIcons: fileira de categorias', () => {
@@ -130,8 +130,8 @@ describe('categoryIcons: fileira de categorias', () => {
     const list = within(section).getByRole('list')
     const links = within(list).getAllByRole('link')
     expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
-      ['Firmas', '/shop?category=3'],
-      ['Velas', '/shop?category=4'],
+      ['Firmas', '/categoria/firmas'],
+      ['Velas', '/categoria/velas'],
     ])
   })
 

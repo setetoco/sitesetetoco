@@ -3,6 +3,7 @@ import type { Payload } from 'payload'
 import { slugifyPt } from '@/fields/slug'
 import { CATEGORIES } from '@/lib/categories'
 import { CATEGORY_ICONS } from '@/lib/categoryIcons'
+import type { Orixa } from '@/payload-types'
 
 import { footerData, headerData, homePageData, orixas } from './home'
 
@@ -15,12 +16,19 @@ const context = { disableRevalidate: true }
  * apaga nada e não sobe mídia (slides e cartões ficam com o desenho
  * provisório). Rodar de novo atualiza o mesmo conteúdo, sem duplicar — e
  * sobrescreve o que foi editado no painel na home, no cabeçalho e no rodapé.
+ * Os links dos submenus filtram pelos Orixás daqui e pelas finalidades e
+ * materiais que já existirem (só lidos; o seed completo os cria antes).
  */
 export async function seedHome(payload: Payload): Promise<void> {
   const categoryIds = await ensureCategories(payload)
-  const orixaIds = await ensureOrixas(payload)
+  const orixaDocs = await ensureOrixas(payload)
+  const select = { title: true, slug: true } as const
+  const [{ docs: purposes }, { docs: materials }] = await Promise.all([
+    payload.find({ collection: 'purposes', depth: 0, pagination: false, select }),
+    payload.find({ collection: 'materials', depth: 0, pagination: false, select }),
+  ])
 
-  const data = homePageData({ orixaIds })
+  const data = homePageData({ orixaIds: orixaDocs.map(({ id }) => id) })
   const { docs } = await payload.find({
     collection: 'pages',
     where: { slug: { equals: 'home' } },
@@ -34,7 +42,12 @@ export async function seedHome(payload: Payload): Promise<void> {
     await payload.create({ collection: 'pages', data, depth: 0, context })
   }
 
-  await payload.updateGlobal({ slug: 'header', data: headerData({ categoryIds }), context })
+  const lists = { linha: orixaDocs, finalidade: purposes, material: materials }
+  await payload.updateGlobal({
+    slug: 'header',
+    data: headerData({ categoryIds, lists }),
+    context,
+  })
   await payload.updateGlobal({ slug: 'footer', data: footerData(), context })
 }
 
@@ -71,8 +84,8 @@ async function ensureCategories(payload: Payload) {
 }
 
 /** Orixá que falta é criado; o que existe (pelo nome) só ganha o Trono se não tiver um. */
-async function ensureOrixas(payload: Payload): Promise<number[]> {
-  const ids: number[] = []
+async function ensureOrixas(payload: Payload): Promise<Orixa[]> {
+  const seeded: Orixa[] = []
   for (const orixa of orixas) {
     const { docs } = await payload.find({
       collection: 'orixas',
@@ -83,7 +96,7 @@ async function ensureOrixas(payload: Payload): Promise<number[]> {
     })
     const found = docs[0]
     if (!found) {
-      ids.push((await payload.create({ collection: 'orixas', data: orixa, context })).id)
+      seeded.push(await payload.create({ collection: 'orixas', data: orixa, context }))
     } else {
       if (!found.throne) {
         await payload.update({
@@ -93,8 +106,8 @@ async function ensureOrixas(payload: Payload): Promise<number[]> {
           context,
         })
       }
-      ids.push(found.id)
+      seeded.push(found)
     }
   }
-  return ids
+  return seeded
 }

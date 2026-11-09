@@ -32,9 +32,9 @@ type Institutional = NonNullable<Header['institutional']>
 type Column = NonNullable<MegaMenus[number]['columns']>[number]
 
 const CATEGORIES: NavCategory[] = [
-  { id: 7, title: 'Firmas', slug: 'firmas', icon: 'goblet', href: '/shop?category=7' },
-  { id: 3, title: 'Pingentes', slug: 'pingentes', icon: 'pendant', href: '/shop?category=3' },
-  { id: 5, title: 'Velas', slug: 'velas', icon: 'candle', href: '/shop?category=5' },
+  { id: 7, title: 'Firmas', slug: 'firmas', icon: 'goblet', href: '/categoria/firmas' },
+  { id: 3, title: 'Pingentes', slug: 'pingentes', icon: 'pendant', href: '/categoria/pingentes' },
+  { id: 5, title: 'Velas', slug: 'velas', icon: 'candle', href: '/categoria/velas' },
 ]
 
 const column = (title: string, labels: string[]): Column => ({
@@ -116,6 +116,7 @@ beforeEach(() => {
   })) as unknown as typeof window.matchMedia
   auth.user = null
   nav.pathname = '/'
+  nav.params = new URLSearchParams()
 })
 
 afterEach(cleanup)
@@ -125,10 +126,40 @@ describe('menu de categorias', () => {
     renderNav({ megaMenus: [], institutional: undefined })
     const links = within(categoryNav()).getAllByRole('link')
     expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
-      ['Firmas', '/shop?category=7'],
-      ['Pingentes', '/shop?category=3'],
-      ['Velas', '/shop?category=5'],
+      ['Firmas', '/categoria/firmas'],
+      ['Pingentes', '/categoria/pingentes'],
+      ['Velas', '/categoria/velas'],
     ])
+  })
+
+  test('categoria aberta: o link dela leva aria-current="page" (só ela)', () => {
+    nav.pathname = '/categoria/velas'
+    renderNav()
+    const current = within(categoryNav()).getByRole('link', { name: 'Velas' })
+    expect(current.getAttribute('aria-current')).toBe('page')
+    expect(categoryNav().querySelectorAll('[aria-current]')).toHaveLength(1)
+  })
+
+  test('categoria aberta com submenu: o botão leva aria-current e segue abrindo o painel', () => {
+    // a query string (filtros) não conta: usePathname não a inclui
+    nav.pathname = '/categoria/firmas'
+    nav.params = new URLSearchParams('linha=ogum')
+    renderNav()
+    const button = trigger('Firmas')
+    expect(button.getAttribute('aria-current')).toBe('page')
+    expect(categoryNav().querySelectorAll('[aria-current]')).toHaveLength(1)
+    fireEvent.click(button)
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    expect(panel('Firmas').hidden).toBe(false)
+  })
+
+  test('fora de uma categoria (home, /shop, outra loja): nenhum item marcado', () => {
+    for (const pathname of ['/', '/shop', '/categoria/velas-extra', '/categoria']) {
+      nav.pathname = pathname
+      renderNav()
+      expect(categoryNav().querySelectorAll('[aria-current]'), pathname).toHaveLength(0)
+      cleanup()
+    }
   })
 
   test('sem categorias nem Institucional: nenhuma faixa vazia', () => {
@@ -177,7 +208,7 @@ describe('menu de categorias', () => {
     renderNav({}, true)
     expect(within(categoryNav()).queryByRole('button')).toBeNull()
     expect(within(categoryNav()).getByRole('link', { name: 'Firmas' }).getAttribute('href')).toBe(
-      '/shop?category=7',
+      '/categoria/firmas',
     )
     expect(categoryNav().querySelector('[data-slot="example-seal"]')).toBeNull()
   })
@@ -462,13 +493,37 @@ describe('gaveta do celular', () => {
     const { opener, drawer } = renderDrawer({ megaMenus: [] })
     const links = within(drawer).getAllByRole('link', { name: /^(Firmas|Pingentes|Velas)$/ })
     expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
-      ['Firmas', '/shop?category=7'],
-      ['Pingentes', '/shop?category=3'],
-      ['Velas', '/shop?category=5'],
+      ['Firmas', '/categoria/firmas'],
+      ['Pingentes', '/categoria/pingentes'],
+      ['Velas', '/categoria/velas'],
     ])
     fireEvent.click(within(drawer).getByRole('button', { name: 'Fechar menu' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(document.activeElement).toBe(opener)
+  })
+
+  test('categoria aberta: o link dela na gaveta leva aria-current="page"', () => {
+    nav.pathname = '/categoria/velas'
+    const { drawer } = renderDrawer({ megaMenus: [] })
+    const categories = within(drawer).getByRole('navigation', { name: 'Categorias' })
+    expect(within(drawer).getByRole('link', { name: 'Velas' }).getAttribute('aria-current')).toBe(
+      'page',
+    )
+    expect(categories.querySelectorAll('[aria-current]')).toHaveLength(1)
+  })
+
+  test('categoria aberta com submenu: o botão da gaveta leva aria-current e segue abrindo', () => {
+    nav.pathname = '/categoria/firmas'
+    const { drawer } = renderDrawer()
+    const toggle = within(drawer).getByRole('button', { name: 'Firmas' })
+    expect(toggle.getAttribute('aria-current')).toBe('page')
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  })
+
+  test('fora de uma categoria: nada marcado na gaveta', () => {
+    const { drawer } = renderDrawer()
+    expect(drawer.querySelectorAll('[aria-current]')).toHaveLength(0)
   })
 
   test('escolher um link da gaveta fecha', async () => {
@@ -535,7 +590,7 @@ describe('gaveta do celular', () => {
   test('em produção o submenu de exemplo some: a categoria é link', () => {
     const { drawer } = renderDrawer({ isProduction: true })
     expect(within(drawer).getByRole('link', { name: 'Firmas' }).getAttribute('href')).toBe(
-      '/shop?category=7',
+      '/categoria/firmas',
     )
     expect(within(drawer).queryByRole('button', { name: 'Institucional' })).toBeNull()
   })

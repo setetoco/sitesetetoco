@@ -23,7 +23,7 @@ vi.mock('@/utilities/getGlobals', () => ({
 }))
 vi.mock('@/utilities/getCategories', () => ({
   getCategories: async () => [
-    { id: 1, title: 'Firmas', slug: 'firmas', icon: 'goblet', href: '/shop?category=1' },
+    { id: 1, title: 'Firmas', slug: 'firmas', icon: 'goblet', href: '/categoria/firmas' },
   ],
 }))
 vi.mock('@/components/Header/index.client', () => ({ HeaderClient: () => null }))
@@ -55,7 +55,7 @@ function seededHeader(): HeaderDoc {
     (typeof CATEGORIES)[number],
     number
   >
-  const seed = headerData({ categoryIds })
+  const seed = headerData({ categoryIds, lists: { linha: [], finalidade: [], material: [] } })
   return {
     id: 1,
     ...seed,
