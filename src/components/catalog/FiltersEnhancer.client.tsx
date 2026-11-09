@@ -8,8 +8,8 @@ import type { CatalogResult } from '@/lib/catalog/query'
 import type { CatalogFilterItem } from '@/lib/catalog/types'
 
 import { CatalogFilters } from './CatalogFilters.client'
-import { useRegisterSorter } from './CatalogNavigation.client'
-import { focusResults } from './resultsTitle'
+import { useRegisterSorter, useRequested } from './CatalogNavigation.client'
+import { focusLost, focusResults } from './resultsTitle'
 
 type Props = {
   result: CatalogResult<CatalogFilterItem>
@@ -22,9 +22,6 @@ type Props = {
 
 /** Espera depois da última mudança: setas no Preço e cliques seguidos viram uma navegação só. */
 const DEBOUNCE_MS = 250
-
-/** Nada focado (o elemento ativado saiu da página): o leitor de tela fica sem posição. */
-const focusLost = () => document.activeElement === null || document.activeElement === document.body
 
 /**
  * Coluna de filtros do computador (`.plp-filters` de categoria.html; só a
@@ -91,8 +88,11 @@ export function FiltersEnhancer({ result, query, path, showExamples }: Props) {
   // Ordem nova (do "Ordenar por"): sai na hora, sobre o rascunho (a escolha
   // pendente ou a caminho vai junto) e volta à 1ª página; a espera cai. Conta
   // como navegação da coluna: chegou, o endereço manda e o foco não se move.
+  // No celular, a gaveta pode ter empurrado uma consulta que ainda não chegou
+  // (esta coluna, escondida, só vê o endereço antigo): ela é a base.
+  const requestedRef = useRequested()
   useRegisterSorter((ordem: SortKey) => {
-    const next = { ...draft, ordem, pagina: 1 }
+    const next = { ...(requestedRef?.current ?? draft), ordem, pagina: 1 }
     const href = catalogHref(path, next)
     setDraft(next)
     setPending(null)

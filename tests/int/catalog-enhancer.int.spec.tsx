@@ -374,8 +374,93 @@ describe('FiltersEnhancer + SortSelect: a ordem compõe com o filtro pendente', 
   })
 })
 
+/**
+ * Gaveta, coluna (montada também no celular, só escondida pelo CSS) e "Ordenar
+ * por" juntos, no `CatalogNavigation`. A gaveta é modal, mas "Ver N produtos"
+ * fecha na hora e a navegação demora: a ordem escolhida nesse meio tempo tem de
+ * levar o filtro recém-aplicado (a coluna ainda vê o endereço antigo).
+ */
+describe('FiltersDrawer + FiltersEnhancer + SortSelect: a ordem leva o filtro da gaveta a caminho', () => {
+  const ui = (q: CatalogQuery) => (
+    <CatalogNavigation>
+      <Results />
+      <FiltersEnhancer result={resultFor(q)} query={q} path={PATH} />
+      <SortSelect query={q} path={PATH} />
+      <FiltersDrawer
+        query={q}
+        path={PATH}
+        items={ITEMS}
+        lists={LISTS}
+        ranges={RANGES}
+        base={BASE}
+      />
+    </CatalogNavigation>
+  )
+  function all(query: Partial<CatalogQuery> = {}) {
+    const view = render(ui({ ...QUERY, ...query }))
+    return { rerender: (next: Partial<CatalogQuery>) => view.rerender(ui({ ...QUERY, ...next })) }
+  }
+  const chooseSort = (name: string) => {
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Ordenar por' }), { key: 'Enter' })
+    fireEvent.click(screen.getByRole('option', { name }))
+  }
+  /** O Radix devolve o foco ao fechar num `setTimeout`: espera ele passar. */
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+
+  /**
+   * Aplica Ogum pela gaveta com a resposta demorando (até `land()`) e escolhe uma ordem.
+   * Todo teste chama `land()`: uma transição assíncrona aberta entrelaçaria as dos
+   * testes seguintes (estado global do React).
+   */
+  async function applyOgumThenSort(sort: string) {
+    let land!: () => void
+    router.push.mockImplementationOnce(() => new Promise<void>((resolve) => (land = resolve)))
+    const view = all()
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrar' }))
+    const dialog = screen.getByRole('dialog', { name: 'Filtrar' })
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Ogum, 8 produtos' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ver 8 produtos' }))
+    expect(router.push).toHaveBeenLastCalledWith('/categoria/velas?linha=ogum', { scroll: false })
+    await settle()
+    chooseSort(sort)
+    return { ...view, land: () => act(async () => land()) }
+  }
+
+  test('"Ver N produtos" a caminho e a ordem muda: o push da ordem leva o filtro da gaveta', async () => {
+    const { land } = await applyOgumThenSort('Menor preço')
+    await land()
+    expect(router.push).toHaveBeenCalledTimes(2)
+    expect(router.push).toHaveBeenLastCalledWith('/categoria/velas?linha=ogum&ordem=menor-preco', {
+      scroll: false,
+    })
+  })
+
+  test('a navegação da gaveta chega com o foco já no "Ordenar por": o foco fica lá', async () => {
+    const { land, rerender } = await applyOgumThenSort('Menor preço')
+    const trigger = screen.getByRole('combobox', { name: 'Ordenar por' })
+    trigger.focus()
+    await land()
+    expect(document.activeElement).toBe(trigger)
+    rerender({ linha: ['ogum'], ordem: 'menor-preco' })
+    expect(document.activeElement).toBe(trigger)
+    expect(scrolled).not.toHaveBeenCalled()
+  })
+
+  test('depois que a navegação da gaveta chegou, a ordem segue o endereço (um chip tirou Ogum)', async () => {
+    const { land, rerender } = await applyOgumThenSort('Menor preço')
+    await land()
+    rerender({ linha: ['ogum'], ordem: 'menor-preco' })
+    rerender({ ordem: 'menor-preco' }) // chip "Ogum" removido (navegação de fora)
+    chooseSort('Maior preço')
+    expect(router.push).toHaveBeenLastCalledWith('/categoria/velas?ordem=maior-preco', {
+      scroll: false,
+    })
+  })
+})
+
 // A gaveta do celular é modal (Sheet): com ela aberta, o "Ordenar por" não é alcançável, e
-// "Ver N produtos" empurra na hora (sem espera). Não há rascunho pendente para compor.
+// "Ver N produtos" empurra na hora (sem espera). A composição com a navegação a caminho
+// está no describe acima.
 describe('FiltersDrawer (celular)', () => {
   const drawer = (q: CatalogQuery) => (
     <>

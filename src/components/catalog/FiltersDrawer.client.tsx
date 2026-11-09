@@ -12,8 +12,9 @@ import type { PriceRange } from '@/lib/catalog/settings'
 import type { CatalogData, CatalogFilterItem } from '@/lib/catalog/types'
 
 import { CatalogFilters } from './CatalogFilters.client'
+import { useRequested } from './CatalogNavigation.client'
 import { products } from './FilterGroup'
-import { focusResults } from './resultsTitle'
+import { focusLost, focusResults } from './resultsTitle'
 
 type Props = {
   /** Filtros aplicados (o endereço). */
@@ -35,11 +36,15 @@ type Props = {
  * categoria.html; o botão some a partir de `lg`, pelo CSS). A gaveta guarda um
  * rascunho: contagens e "Ver N produtos" saem de `runCatalogQuery` no próprio
  * navegador, sobre a lista enxuta. Só "Ver N produtos" aplica (um push) e leva
- * o foco à seção dos resultados; Esc e "Fechar filtros" descartam e o foco
- * volta ao botão.
+ * o foco à seção dos resultados quando a navegação chega, salvo se o cliente já
+ * levou o foco a outro controle nesse meio tempo (o "Ordenar por"); Esc e
+ * "Fechar filtros" descartam e o foco volta ao botão. A consulta empurrada fica
+ * registrada no `CatalogNavigation` até chegar: uma ordem escolhida antes disso
+ * leva o filtro recém-aplicado.
  */
 export function FiltersDrawer({ query, path, items, lists, ranges, base, showExamples }: Props) {
   const router = useRouter()
+  const requestedRef = useRequested()
   const [isOpen, setIsOpen] = useState(false)
   const [draft, setDraft] = useState(query)
   const [isPending, startTransition] = useTransition()
@@ -47,13 +52,18 @@ export function FiltersDrawer({ query, path, items, lists, ranges, base, showExa
   const applied = useRef(false)
   /** Falta levar o foco aos resultados quando a navegação chegar (fim da transição). */
   const focusAfterNav = useRef(false)
+  /** A gaveta (fica montada durante a animação de saída, com o foco ainda dentro). */
+  const content = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (focusAfterNav.current && !isPending && !isOpen) {
+    if (isPending) return
+    if (requestedRef) requestedRef.current = null
+    if (focusAfterNav.current && !isOpen) {
       focusAfterNav.current = false
-      focusResults()
+      // O foco já foi para outro lugar (o "Ordenar por", por exemplo): fica lá.
+      if (focusLost() || content.current?.contains(document.activeElement)) focusResults()
     }
-  }, [isPending, isOpen])
+  }, [isPending, isOpen, requestedRef])
 
   // Rota mudou por fora com a gaveta aberta (voltar/avançar): fecha e o
   // rascunho cai (reabrir parte do endereço novo). Padrão do React para reagir
@@ -74,6 +84,7 @@ export function FiltersDrawer({ query, path, items, lists, ranges, base, showExa
     if (href !== catalogHref(path, query, { pagina: 1 })) {
       applied.current = true
       focusAfterNav.current = true
+      if (requestedRef) requestedRef.current = { ...draft, pagina: 1 }
       startTransition(() => router.push(href, { scroll: false }))
     }
     setIsOpen(false)
@@ -115,6 +126,7 @@ export function FiltersDrawer({ query, path, items, lists, ranges, base, showExa
       </SheetTrigger>
 
       <SheetContent
+        ref={content}
         side="right"
         showCloseButton={false}
         aria-describedby={undefined}

@@ -20,6 +20,10 @@ function release(this: HTMLElement, event: FocusEvent) {
   this.removeEventListener('focusout', release)
 }
 
+/** Nada focado (o elemento ativado saiu da página): o leitor de tela fica sem posição. */
+export const focusLost = () =>
+  document.activeElement === null || document.activeElement === document.body
+
 /**
  * Rola até o topo dos resultados e leva o foco à seção (troca de página, gaveta
  * aplicada, chip removido). O `tabindex` entra só aqui e sai no `focusout`
