@@ -120,8 +120,9 @@ export function ExampleProductCard({
             {card.category}
           </span>
         ) : null}
-        <h3 className="min-h-[2lh] text-sm font-medio leading-compacta text-texto-primario md:text-base">
-          <span className="line-clamp-2">{card.name}</span>
+        {/* Nome inteiro, como no ProductCard (WCAG 1.4.12): sem corte, quebra e reserva 2 linhas. */}
+        <h3 className="min-h-[2lh] text-sm font-medio leading-compacta text-balance break-words text-texto-primario md:text-base">
+          {card.name}
         </h3>
         {typeof card.rating === 'number' ? (
           <span className="flex items-center gap-1 text-xs text-texto-secundario">

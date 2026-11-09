@@ -280,6 +280,12 @@ describe('ProductCard', () => {
     expect(paragraph?.textContent?.replace(/\s+/g, ' ')).toBe('a partir de R$ 9,90')
   })
 
+  test('priceFrom: a linha do Pix também diz "a partir de" (não parece preço fixo)', () => {
+    render(<ProductCard name="Guia" href="/products/guia" cents={990} priceFrom />)
+    const pix = screen.getByText('R$ 9,41 no Pix').closest('p')
+    expect(pix?.textContent?.replace(/\s+/g, ' ')).toBe('a partir de R$ 9,41 no Pix')
+  })
+
   test('sem priceFrom: só o preço, sem "a partir de"', () => {
     const { container } = render(<ProductCard name="Vela" href="/products/vela" cents={990} />)
     expect(container.textContent).not.toContain('a partir de')
@@ -318,6 +324,8 @@ describe('ProductCard', () => {
     expect(heading.className.split(' ')).toContain('break-words')
     // Altura de 2 linhas reservada: os cards de uma linha seguem alinhados.
     expect(heading.className.split(' ')).toContain('min-h-[2lh]')
+    // Em 2 linhas, a última não fica com uma palavra só (baseline-ui: títulos com text-balance).
+    expect(heading.className.split(' ')).toContain('text-balance')
     expect(link.className.split(' ')).toContain('block')
   })
 

@@ -215,7 +215,13 @@ describe('em desenvolvimento: itens de exemplo com selo, inertes', () => {
     expect(heart.getAttribute('aria-pressed')).toBeNull()
     expect(screen.getAllByRole('button', { name: /aos favoritos$/ })).toHaveLength(3)
     const card = heart.closest('article')!
-    expect(card.querySelector('[data-slot="example-seal"]')).not.toBeNull()
+    const seal = card.querySelector('[data-slot="example-seal"]')
+    expect(seal).not.toBeNull()
+    // O selo some e aparece junto com o coração (mesmo bloco com as classes de opacidade):
+    // nunca um selo solto no canto do card.
+    const fades = (el: Element) => el.closest('[class*="group-hover:opacity-100"]')
+    expect(fades(seal!)).not.toBeNull()
+    expect(fades(seal!)).toBe(fades(heart))
     fireEvent.click(heart)
     expect(success).toHaveBeenCalledWith(EXAMPLE_ITEM_TOAST)
     expect(cart.addItem).not.toHaveBeenCalled()
@@ -239,4 +245,9 @@ test('/design-system: card de exemplo com nota, "de/por" e "restam 3", com selo'
   expect(scope.getByText('(66)')).toBeTruthy()
   expect(scope.getByText('Restam 3 unidades')).toBeTruthy()
   expect(card.querySelector('.line-through')?.textContent).toMatch(/R\$\s165,48/)
+  // Nome inteiro também no exemplo (WCAG 1.4.12): sem corte, quebra e reserva 2 linhas, como o ProductCard.
+  const heading = card.querySelector('h3')!
+  expect(heading.outerHTML).not.toMatch(/line-clamp|truncate|text-ellipsis/)
+  const classes = heading.className.split(' ')
+  expect(classes).toEqual(expect.arrayContaining(['break-words', 'min-h-[2lh]', 'text-balance']))
 })

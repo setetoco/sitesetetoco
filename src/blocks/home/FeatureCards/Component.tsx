@@ -53,11 +53,12 @@ const LOOKS: {
 /**
  * Cartões de destaque abaixo do hero (`.hero-products` de home.html,
  * L2037–2066). Cartão real aponta para um produto: o link e o preço "a partir
- * de" (`lowestPriceCents`: com variação, o menor preço das variações publicadas)
- * vêm dele; sem preço vendável (desativado), o cartão
- * fica sem preço, nunca com o fixo (seria preço inventado, Pronto 4). Cartão de exemplo (sem produto, preço fixo) só
- * aparece no desenvolvimento, com o selo. Cartão real sem produto (apagado,
- * despublicado) sai; sem cartão visível, o bloco não aparece.
+ * de" (`lowestPriceCents`: com variação, o menor preço das variações
+ * publicadas) vêm dele; sem preço vendável (desativado), o cartão fica sem
+ * preço, nunca com o fixo (seria preço inventado, Pronto 4). Cartão de exemplo
+ * (sem produto, preço fixo) só aparece no desenvolvimento, com o selo. Cartão
+ * real sem produto (apagado, despublicado) sai; sem cartão visível, o bloco
+ * não aparece.
  */
 export function FeatureCardsBlock({ id, cards, isProduction }: Props) {
   const env = envOf(isProduction)

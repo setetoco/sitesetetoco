@@ -53,13 +53,10 @@ export function ProductGridSkeleton({
   count,
   label,
   className,
-  gridClassName = 'grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5 lg:grid-cols-4',
 }: {
   count: number
   label: string
   className?: string
-  /** Classes da grade, as mesmas da grade real (padrão: vitrine da home). */
-  gridClassName?: string
 }) {
   const [announced, setAnnounced] = useState('')
   useEffect(() => {
@@ -73,7 +70,8 @@ export function ProductGridSkeleton({
       <span role="status" className="sr-only">
         {announced}
       </span>
-      <ul aria-hidden className={gridClassName}>
+      {/* A grade da vitrine da home (a mesma da grade real: nada pula). */}
+      <ul aria-hidden className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5 lg:grid-cols-4">
         {Array.from({ length: count }, (_, i) => (
           <li key={i}>
             <ProductCardSkeleton />

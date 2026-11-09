@@ -154,7 +154,7 @@ export function ProductCard({
             esconderia parte dele). Reserva 2 linhas para alinhar os cards e pode crescer.
             break-words: palavra mais larga que o card quebra, em vez de sumir sob o
             overflow-hidden do article. */}
-        <h3 className="min-h-[2lh] text-sm font-medio leading-compacta break-words text-texto-primario md:text-base">
+        <h3 className="min-h-[2lh] text-sm font-medio leading-compacta text-balance break-words text-texto-primario md:text-base">
           <Link
             id={nameId}
             href={href}
@@ -176,7 +176,11 @@ export function ProductCard({
               )}
             />
           </p>
-          <Price cents={cents} variant="pixShort" className="text-xs text-texto-secundario" />
+          {/* Com variação, o Pix também é "a partir de": senão pareceria preço fixo. */}
+          <p className="text-xs text-texto-secundario">
+            {priceFrom ? 'a partir de ' : null}
+            <Price cents={cents} variant="pixShort" className="text-xs" />
+          </p>
         </div>
       </div>
     </article>
