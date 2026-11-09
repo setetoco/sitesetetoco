@@ -102,12 +102,12 @@ const charging = (p: PaymentSearchResult) =>
 
 const isOld = (tx: Transaction) =>
   Date.now() - Date.parse(tx.createdAt) >= PREVIOUS_ATTEMPT_GRACE_MS
+/** O MP respondeu à tentativa: tem `paymentId`. */
+const answered = (tx: Transaction) => !!tx.mercadopago?.paymentId
 /** Cartão já enviado ao MP (Pix com `paymentId` é um QR mostrado, não cobrança). */
-const isCard = (tx: Transaction) =>
-  !!tx.mercadopago?.paymentId && tx.mercadopago.paymentMethodId !== 'pix'
+const isCard = (tx: Transaction) => answered(tx) && tx.mercadopago?.paymentMethodId !== 'pix'
 /** Pix com QR mostrado: o cliente pode tê-lo pago agora mesmo, antes de o webhook chegar. */
-const isPixShown = (tx: Transaction) =>
-  !!tx.mercadopago?.paymentId && tx.mercadopago.paymentMethodId === 'pix'
+const isPixShown = (tx: Transaction) => answered(tx) && tx.mercadopago?.paymentMethodId === 'pix'
 
 /** Tentativas do carrinho com esses status. */
 async function attemptsOf(
