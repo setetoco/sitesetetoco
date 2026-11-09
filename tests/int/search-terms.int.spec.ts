@@ -203,6 +203,15 @@ describe('expandSynonyms', () => {
     expect(slots[0]).not.toBe(slots[1])
   })
 
+  test('termo de grupo só com palavras vazias ou letra solta não entra no lugar como alternativa', () => {
+    // "de" ou "a" no lugar casariam quase todo produto ("fio de contas", "vela da casa")
+    expect(expandSynonyms(['vela'], [['Vela', 'de', 'a', 'Círio']])).toEqual([['vela', 'cirio']])
+    expect(expandSynonyms(searchTerms('vela de guia'), [['Vela', 'de']])).toEqual([
+      ['vela'],
+      ['guia'],
+    ])
+  })
+
   test('termo de grupo só com palavras vazias não casa com nada', () => {
     expect(
       expandSynonyms(searchTerms('vela de guia'), [

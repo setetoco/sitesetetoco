@@ -9,13 +9,17 @@ import { STOPWORDS } from './terms'
  * Recebe a saída de `expandSynonyms`: cada lugar é um "E", e dentro do lugar basta
  * uma das alternativas (já normalizadas, como o `searchText`). Uma alternativa casa
  * se está dentro do texto (`ILIKE`) ou se parece com um trecho dele
- * (`word_similarity` do pg_trgm ≥ 0,4: "ogun" acha "ogum"). Número só casa inteiro
- * ("7" acha "7 dias", não "17"). Só entram os produtos publicados e fora da
+ * (`word_similarity` do pg_trgm ≥ 0,4: "ogun" acha "ogum"). Número e termo de até
+ * 3 letras só casam como palavra inteira ("7" acha "7 dias", não "17"; "ode" acha
+ * "Odé", não "pode" nem "modelo"). Só entram os produtos publicados e fora da
  * lixeira: o índice só tem esses.
  */
 
 /** Semelhança mínima para uma alternativa casar sem estar inteira no texto. */
 const MIN_SIMILARITY = 0.4
+
+/** Até tantas letras, a alternativa só casa inteira (pedaço ou semelhança acharia demais). */
+const SHORT_TERM_CHARS = 3
 
 /** Semelhança mínima para uma palavra do índice virar "Você quis dizer". */
 const MIN_SUGGESTION_SIMILARITY = 0.3
@@ -28,10 +32,17 @@ const escapeLike = (text: string) => text.replace(/[\\%_]/g, '\\$&')
 
 const isNumber = (text: string) => /^\d+$/.test(text)
 
-/** Nota da alternativa no produto: 1 se está no texto; senão, a semelhança (número: 0). */
+/** Só inteira, entre espaços ou nas pontas: número e termo curto. */
+const wholeWordOnly = (alternative: string) =>
+  isNumber(alternative) || alternative.length <= SHORT_TERM_CHARS
+
+/** Nota da alternativa no produto: 1 se está no texto; senão, a semelhança (inteira ou nada: 0). */
 function alternativeScore(alternative: string): SQL {
-  if (isNumber(alternative)) {
-    return sql`case when s.search_text ~ ${`(^| )${alternative}( |$)`} then 1 else 0 end`
+  if (wholeWordOnly(alternative)) {
+    // o texto ganha um espaço em cada ponta: a palavra inteira é sempre " 7 " ou " ode "
+    // (ILIKE com escape, nunca regex: a alternativa pode trazer qualquer caractere)
+    return sql`case when (' ' || s.search_text || ' ') ilike ${`% ${escapeLike(alternative)} %`} escape '\\'
+      then 1 else 0 end`
   }
   return sql`case when s.search_text ilike ${`%${escapeLike(alternative)}%`} escape '\\' then 1
     else word_similarity(${alternative}, s.search_text) end`

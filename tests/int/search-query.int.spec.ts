@@ -30,6 +30,8 @@ const ids = {} as Record<
   | 'colar'
   | 'vela7'
   | 'vela17'
+  | 'ode'
+  | 'pode'
   | 'unique',
   number
 >
@@ -76,6 +78,10 @@ beforeAll(async () => {
   ids.colar = await product('Colar trançado', 'colar', { materials: [ids.material] })
   ids.vela7 = await product('Vela de 7 dias branca', 'vela-7')
   ids.vela17 = await product('Vela de 17 centímetros', 'vela-17', { orixas: [ids.orixa] })
+  // "Odé" só na linha (Orixá); o outro tem "ode" dentro de palavras, nunca inteiro
+  const ode = await list('orixas', `Odé consulta ${stamp}`)
+  ids.ode = await product('Arco e flecha', 'arco', { orixas: [ode] })
+  ids.pode = await product('Bode que pode ser modelo', 'bode')
   ids.unique = await product(`Incenso ${UNIQUE}`, 'incenso-unico')
 })
 
@@ -92,10 +98,21 @@ describe('searchProductIds', () => {
     expect((await find('iemanja')).get(ids.iemanja)).toBe(1)
   })
 
-  test('pedaço de palavra vale 1 pelo ILIKE: "iema" acha "iemanja", "vel" acha "vela"', async () => {
-    // só pela semelhança seriam 0,8 e 0,75: o 1 prova que o `ILIKE '%…%'` está em uso
+  test('pedaço de palavra (4+ letras) vale 1 pelo ILIKE: "iema" acha "iemanja"', async () => {
+    // só pela semelhança seria 0,8: o 1 prova que o `ILIKE '%…%'` está em uso
     expect((await find('iema')).get(ids.iemanja)).toBe(1)
-    expect((await searchProductIds(payload, [['vel']])).get(ids.vela7)).toBe(1)
+  })
+
+  test('termo de até 3 letras só casa como palavra inteira: "ode" não acha "pode", "bode" nem "modelo"', async () => {
+    // o sinônimo curto do grupo Oxóssi/Odé: só o produto ligado ao Orixá "Odé" (nota 1)
+    const found = await searchProductIds(payload, [['oxossi', 'ode']])
+    expect(found.get(ids.ode)).toBe(1)
+    expect(found.has(ids.pode)).toBe(false)
+    // nem pelo ILIKE ("vel" dentro de "vela") nem pela semelhança ("odx" perto de "ode")
+    expect((await searchProductIds(payload, [['vel']])).has(ids.vela7)).toBe(false)
+    expect((await searchProductIds(payload, [['odx']])).has(ids.ode)).toBe(false)
+    // com 4 letras a regra volta a ser a de sempre
+    expect((await searchProductIds(payload, [['vela']])).get(ids.vela7)).toBe(1)
   })
 
   test('"miçanga" acha o produto cujo material é Miçanga, sem a palavra no nome', async () => {

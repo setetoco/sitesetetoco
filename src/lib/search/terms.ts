@@ -62,11 +62,14 @@ export function normalizePhrase(text: string): string {
 /** Um termo de um grupo: as palavras que a busca veria nele e o grupo inteiro como frases. */
 type SynonymEntry = { words: string[]; phrases: string[] }
 
+/** Frase de grupo que vale como alternativa: tem ao menos uma palavra que conta ("de" sozinho não). */
+const hasSearchWord = (phrase: string) => wordsOf(phrase).length > 0
+
 /** Termos de todos os grupos, da frase mais longa para a mais curta (empate: ordem dos grupos). */
 function synonymEntries(groups: string[][]): SynonymEntry[] {
   return groups
     .flatMap((group) => {
-      const phrases = [...new Set(group.map(normalizePhrase).filter(Boolean))]
+      const phrases = [...new Set(group.map(normalizePhrase).filter(hasSearchWord))]
       return group
         .map((term) => ({ words: wordsOf(term), phrases }))
         .filter(({ words }) => words.length > 0)
@@ -81,8 +84,8 @@ function synonymEntries(groups: string[][]): SynonymEntry[] {
  * contas; "pomba-gira" → pomba, gira), vira UM lugar com o grupo inteiro como
  * frases normalizadas (["guia", "fio de contas", "colar"]). A frase mais longa
  * vence; empate fica com o primeiro grupo. Termo sem grupo fica sozinho.
- * Grupos salvos não são validados de novo ao ler: termo vazio sai e nada se
- * repete.
+ * Grupos salvos não são validados de novo ao ler: termo vazio ou só de
+ * palavras vazias ("de") sai e nada se repete.
  */
 export function expandSynonyms(terms: string[], groups: string[][]): string[][] {
   const entries = synonymEntries(groups)
