@@ -3,7 +3,9 @@
  * e2e e do perf roda isto antes do `pnpm dev`. Não apaga nada e pode rodar
  * de novo. Uso: `pnpm exec tsx tests/helpers/seedHomeCli.ts`. Com
  * `--real-announcement` (só o `test:perf`), soma ao cabeçalho um aviso real
- * (tests/helpers/realAnnouncement.ts).
+ * (tests/helpers/realAnnouncement.ts). Com `--catalog-fixtures` (só o e2e),
+ * grava também o catálogo do e2e (tests/helpers/catalogFixtures.ts), antes de
+ * o servidor subir e cachear o catálogo.
  */
 import 'dotenv/config'
 
@@ -17,6 +19,7 @@ loadTestEnv()
 const { default: config } = await import('../../src/payload.config')
 const { seedHome } = await import('../../src/endpoints/seed/seedHome')
 const { REAL_ANNOUNCEMENT } = await import('./realAnnouncement')
+const { seedCatalogFixtures } = await import('./catalogFixtures')
 
 const payload = await getPayload({ config })
 await seedHome(payload)
@@ -33,5 +36,6 @@ if (process.argv.includes('--real-announcement')) {
     context: { disableRevalidate: true },
   })
 }
+if (process.argv.includes('--catalog-fixtures')) await seedCatalogFixtures(payload)
 payload.logger.info('Home do protótipo gravada no banco de teste.')
 process.exit(0)

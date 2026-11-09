@@ -1,0 +1,310 @@
+import type { Payload } from 'payload'
+
+import { fakeMedia } from './media'
+
+/**
+ * Catálogo do e2e (tests/e2e/catalog.e2e.spec.ts) no banco de TESTE: uma
+ * categoria com 14 produtos publicados (12 por página: 2 páginas) e 1 rascunho,
+ * Orixás do seed da home, finalidades e materiais próprios e preços conhecidos
+ * nas faixas padrão (até R$ 50, R$ 50 a R$ 100, R$ 100 a R$ 200, acima de
+ * R$ 200), 1 esgotado e 1 com variações. Foto sem arquivo (`fakeMedia`): o
+ * card mostra o desenho de "sem foto".
+ *
+ * O catálogo é cacheado (tag `catalog`): gravar depois que o servidor subiu
+ * não aparece na loja. Por isso o `webServer` do e2e grava antes do
+ * `pnpm dev` (`seedHomeCli.ts --catalog-fixtures`). Acha ou cria pelo slug:
+ * rodar de novo não duplica, e só mexe nas linhas daqui. Fora do Next, sem
+ * revalidar (`disableRevalidate`).
+ */
+
+const context = { disableRevalidate: true }
+
+/** Nome comprido: em 320 px o caminho "Início / …" quebra em duas linhas. */
+export const FIXTURE_CATEGORY = {
+  slug: 'e2e-artigos-de-teste',
+  title: 'Artigos de teste do catálogo completo',
+}
+
+const PURPOSES = [
+  { slug: 'e2e-protecao', title: 'Proteção de teste' },
+  { slug: 'e2e-limpeza', title: 'Limpeza de teste' },
+]
+const MATERIALS = [
+  { slug: 'e2e-cera', title: 'Cera de teste' },
+  { slug: 'e2e-cristal', title: 'Cristal de teste' },
+]
+
+const MEDIA_FILENAME = 'e2e-catalogo-sem-arquivo.webp'
+const VARIANT_TYPE = { name: 'e2e-catalogo-tamanho', label: 'Tamanho' }
+const VARIANT_OPTIONS = [
+  { value: 'e2e-pequena', label: 'Pequena' },
+  { value: 'e2e-grande', label: 'Grande' },
+]
+
+type FixtureVariant = { option: string; sku: string; cents: number; inventory: number }
+
+export type FixtureProduct = {
+  slug: string
+  title: string
+  cents: number
+  /** Slugs dos Orixás gravados pelo `seedHome`. */
+  orixa: string
+  purpose: string
+  material: string
+  inventory: number
+  draft?: boolean
+  variants?: FixtureVariant[]
+}
+
+const product = (
+  n: number,
+  title: string,
+  cents: number,
+  orixa: string,
+  rest: Partial<FixtureProduct> = {},
+): FixtureProduct => ({
+  slug: `e2e-catalogo-${String(n).padStart(2, '0')}`,
+  title,
+  cents,
+  orixa,
+  purpose: 'e2e-protecao',
+  material: 'e2e-cera',
+  inventory: 10,
+  ...rest,
+})
+
+/** Na ordem de criação (a "Relevância" sem busca mostra os mais novos primeiro). */
+export const FIXTURE_PRODUCTS: FixtureProduct[] = [
+  product(1, 'Vela de teste vermelha', 1990, 'ogum'),
+  product(2, 'Vela de teste amarela', 2190, 'oxum', { purpose: 'e2e-limpeza' }),
+  product(3, 'Vela de teste azul', 2290, 'iemanja', { purpose: 'e2e-limpeza' }),
+  product(4, 'Guia de teste de Ogum', 3490, 'ogum', { material: 'e2e-cristal' }),
+  product(5, 'Guia de teste de Xangô', 3890, 'xango', { material: 'e2e-cristal' }),
+  product(6, 'Guia de teste de Oxum', 4490, 'oxum', { material: 'e2e-cristal' }),
+  product(7, 'Firma de teste de Ogum', 5490, 'ogum'),
+  product(8, 'Firma de teste de Iemanjá', 6990, 'iemanja', { purpose: 'e2e-limpeza' }),
+  product(9, 'Imagem de teste de Xangô', 8990, 'xango', { material: 'e2e-cristal' }),
+  product(10, 'Imagem de teste de Ogum', 12900, 'ogum', { material: 'e2e-cristal' }),
+  product(11, 'Imagem de teste de Oxum', 15900, 'oxum', { material: 'e2e-cristal' }),
+  product(12, 'Kit de teste de Iemanjá', 24900, 'iemanja', { purpose: 'e2e-limpeza' }),
+  // "a partir de R$ 32,90": a variação mais barata (a grande está esgotada)
+  product(13, 'Guia de teste com tamanhos', 3290, 'xango', {
+    inventory: 0,
+    variants: [
+      { option: 'e2e-pequena', sku: 'E2E-CAT-13-P', cents: 3290, inventory: 5 },
+      { option: 'e2e-grande', sku: 'E2E-CAT-13-G', cents: 3990, inventory: 0 },
+    ],
+  }),
+  // O mais barato de todos, mas esgotado: vai para o fim em qualquer ordem.
+  product(14, 'Vela de teste esgotada', 1590, 'ogum', { inventory: 0 }),
+  // Rascunho, ainda mais barato e de Ogum: nunca aparece nem conta.
+  product(15, 'Vela de teste em rascunho', 1290, 'ogum', { draft: true }),
+]
+
+async function findBySlug(
+  payload: Payload,
+  collection: 'categories' | 'orixas' | 'purposes' | 'materials' | 'products',
+  slug: string,
+) {
+  const { docs } = await payload.find({
+    collection,
+    where: { slug: { equals: slug } },
+    depth: 0,
+    limit: 1,
+    pagination: false,
+    // o rascunho também conta: senão rodar de novo criaria outro
+    ...(collection === 'products' ? { draft: true } : {}),
+  })
+  return docs[0]?.id as number | undefined
+}
+
+async function ensureList(
+  payload: Payload,
+  collection: 'categories' | 'purposes' | 'materials',
+  { slug, title }: { slug: string; title: string },
+): Promise<number> {
+  const found = await findBySlug(payload, collection, slug)
+  if (found !== undefined) return found
+  return (await payload.create({ collection, data: { title, slug }, context })).id
+}
+
+async function ensureMedia(payload: Payload): Promise<number> {
+  const { docs } = await payload.find({
+    collection: 'media',
+    where: { filename: { equals: MEDIA_FILENAME } },
+    depth: 0,
+    limit: 1,
+    pagination: false,
+  })
+  return (docs[0]?.id as number | undefined) ?? fakeMedia(payload, 'Foto de teste', MEDIA_FILENAME)
+}
+
+/** Tipo de variação e as opções dele (pelo `value`). */
+async function ensureVariantOptions(
+  payload: Payload,
+): Promise<{ typeId: number; optionIds: Record<string, number> }> {
+  const { docs: types } = await payload.find({
+    collection: 'variantTypes',
+    where: { name: { equals: VARIANT_TYPE.name } },
+    depth: 0,
+    limit: 1,
+    pagination: false,
+  })
+  const typeId =
+    types[0]?.id ??
+    (await payload.create({ collection: 'variantTypes', data: VARIANT_TYPE, context })).id
+  const ids: Record<string, number> = {}
+  for (const option of VARIANT_OPTIONS) {
+    const { docs } = await payload.find({
+      collection: 'variantOptions',
+      where: { and: [{ variantType: { equals: typeId } }, { value: { equals: option.value } }] },
+      depth: 0,
+      limit: 1,
+      pagination: false,
+    })
+    ids[option.value] =
+      docs[0]?.id ??
+      (
+        await payload.create({
+          collection: 'variantOptions',
+          data: { ...option, variantType: typeId },
+          context,
+        })
+      ).id
+  }
+  return { typeId, optionIds: ids }
+}
+
+/**
+ * Grava o que falta do catálogo do e2e. Devolve quantos produtos e variações
+ * criou (0 = já estava tudo).
+ */
+export async function seedCatalogFixtures(payload: Payload): Promise<number> {
+  let created = 0
+  const orCreate = async (found: number | undefined, make: () => Promise<number>) => {
+    if (found !== undefined) return found
+    created++
+    return make()
+  }
+
+  const category = await ensureList(payload, 'categories', FIXTURE_CATEGORY)
+  const purposes: Record<string, number> = {}
+  for (const item of PURPOSES) purposes[item.slug] = await ensureList(payload, 'purposes', item)
+  const materials: Record<string, number> = {}
+  for (const item of MATERIALS) materials[item.slug] = await ensureList(payload, 'materials', item)
+  const image = await ensureMedia(payload)
+  const options = await ensureVariantOptions(payload)
+
+  for (const item of FIXTURE_PRODUCTS) {
+    const orixa = await findBySlug(payload, 'orixas', item.orixa)
+    if (orixa === undefined) throw new Error(`Fixture do catálogo: falta o Orixá ${item.orixa}`)
+    const status = item.draft ? 'draft' : 'published'
+    const id = await orCreate(
+      await findBySlug(payload, 'products', item.slug),
+      async () =>
+        (
+          await payload.create({
+            collection: 'products',
+            data: {
+              title: item.title,
+              slug: item.slug,
+              layout: [],
+              gallery: [{ image }],
+              categories: [category],
+              orixas: [orixa],
+              purposes: [purposes[item.purpose]!],
+              materials: [materials[item.material]!],
+              inventory: item.inventory,
+              priceInBRLEnabled: true,
+              priceInBRL: item.cents,
+              _status: status,
+              ...(item.variants ? { enableVariants: true, variantTypes: [options.typeId] } : {}),
+            },
+            draft: item.draft ?? false,
+            context,
+          })
+        ).id,
+    )
+    for (const variant of item.variants ?? []) {
+      const { docs } = await payload.find({
+        collection: 'variants',
+        where: { sku: { equals: variant.sku } },
+        depth: 0,
+        limit: 1,
+        pagination: false,
+      })
+      await orCreate(
+        docs[0]?.id,
+        async () =>
+          (
+            await payload.create({
+              collection: 'variants',
+              data: {
+                product: id,
+                options: [options.optionIds[variant.option]!],
+                sku: variant.sku,
+                inventory: variant.inventory,
+                priceInBRLEnabled: true,
+                priceInBRL: variant.cents,
+                _status: 'published',
+              },
+              context,
+            })
+          ).id,
+      )
+    }
+  }
+  return created
+}
+
+/**
+ * Apaga só as linhas daqui (pelo slug, sku, nome ou arquivo), dependentes
+ * primeiro. Não revalida: quem chama refaz o cache do servidor de dev.
+ */
+export async function deleteCatalogFixtures(payload: Payload): Promise<void> {
+  const slugs = FIXTURE_PRODUCTS.map(({ slug }) => slug)
+  const skus = FIXTURE_PRODUCTS.flatMap(({ variants }) => (variants ?? []).map(({ sku }) => sku))
+  await payload.delete({ collection: 'variants', where: { sku: { in: skus } }, context })
+  await payload.delete({
+    collection: 'products',
+    // o rascunho também tem linha na coleção (não só na de versões): sai junto
+    where: { slug: { in: slugs } },
+    context,
+  })
+  const { docs: types } = await payload.find({
+    collection: 'variantTypes',
+    where: { name: { equals: VARIANT_TYPE.name } },
+    depth: 0,
+    pagination: false,
+  })
+  for (const type of types) {
+    await payload.delete({
+      collection: 'variantOptions',
+      where: { variantType: { equals: type.id } },
+      context,
+    })
+    await payload.delete({ collection: 'variantTypes', id: type.id, context })
+  }
+  await payload.delete({
+    collection: 'categories',
+    where: { slug: { equals: FIXTURE_CATEGORY.slug } },
+    context,
+  })
+  for (const [collection, items] of [
+    ['purposes', PURPOSES],
+    ['materials', MATERIALS],
+  ] as const) {
+    await payload.delete({
+      collection,
+      where: { slug: { in: items.map(({ slug }) => slug) } },
+      context,
+    })
+  }
+  // Mídia sem arquivo: sai direto do banco, sem o hook que apagaria no Cloudinary.
+  await payload.db.deleteMany({
+    collection: 'media',
+    where: {
+      and: [{ filename: { equals: MEDIA_FILENAME } }, { cloudinaryPublicId: { exists: false } }],
+    },
+  })
+}

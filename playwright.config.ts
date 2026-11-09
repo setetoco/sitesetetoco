@@ -42,9 +42,10 @@ export default defineConfig({
   ],
   webServer: {
     // Antes de subir: limpa só o cache de dados do dev (globais e categorias de outro
-    // banco ou de outra rodada ficariam lá) e grava a home do protótipo no banco de teste.
+    // banco ou de outra rodada ficariam lá) e grava no banco de teste a home do protótipo
+    // e o catálogo do e2e (o catálogo é cacheado: gravado depois, não apareceria).
     command:
-      'rm -rf .next/dev/cache/fetch-cache && pnpm exec tsx tests/helpers/seedHomeCli.ts && pnpm dev',
+      'rm -rf .next/dev/cache/fetch-cache && pnpm exec tsx tests/helpers/seedHomeCli.ts --catalog-fixtures && pnpm dev',
     // o seed fala com o Neon antes do servidor subir: mais que o minuto padrão
     timeout: 180_000,
     // Never reuse a running dev server: it would be connected to the dev database.
