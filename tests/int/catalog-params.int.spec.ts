@@ -203,6 +203,27 @@ describe('catalogHref', () => {
     expect(catalogHref('/shop', onPage3, { q: 'vela' })).toBe('/shop?q=vela&linha=ogum')
   })
 
+  test('tirar um filtro ({ linha: [] }, { preco: null }, { q: null }) também volta à página 1', () => {
+    const onPage3 = { ...empty, linha: ['ogum'], preco: 'ate-50', q: 'vela', pagina: 3 }
+    expect(catalogHref('/shop', onPage3, { linha: [] })).toBe('/shop?q=vela&preco=ate-50')
+    expect(catalogHref('/shop', onPage3, { preco: null })).toBe('/shop?q=vela&linha=ogum')
+    expect(catalogHref('/shop', onPage3, { q: null })).toBe('/shop?linha=ogum&preco=ate-50')
+  })
+
+  test('filtro e página explícita juntos: vale a página pedida', () => {
+    const query = { ...empty, linha: ['ogum'], pagina: 3 }
+    expect(catalogHref('/shop', query, { linha: ['oxum'], pagina: 2 })).toBe(
+      '/shop?linha=oxum&pagina=2',
+    )
+    expect(catalogHref('/shop', query, { linha: [], pagina: 2 })).toBe('/shop?pagina=2')
+  })
+
+  test('"+" literal em q vira %2B (não espaço) e volta igual', () => {
+    const href = catalogHref('/shop', { ...empty, q: 'vela 7+1' })
+    expect(href).toBe('/shop?q=vela+7%2B1')
+    expect(parse(href.split('?')[1]).q).toBe('vela 7+1')
+  })
+
   test('mudar só a página mantém os filtros', () => {
     const query = { ...empty, linha: ['ogum'], pagina: 3 }
     expect(catalogHref('/shop', query, { pagina: 4 })).toBe('/shop?linha=ogum&pagina=4')

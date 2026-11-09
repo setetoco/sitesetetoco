@@ -57,18 +57,22 @@ describe('priceRanges', () => {
 })
 
 describe('validatePriceLimits', () => {
+  const COUNT = 'Informe de 1 a 5 limites.'
+  const INTEGER = 'Cada limite deve ser um valor inteiro em reais, maior que zero.'
+  const ORDER = 'Os limites devem estar em ordem crescente, sem repetir.'
+
   test.each([
-    ['fora de ordem', [100, 50]],
-    ['repetido', [50, 50]],
-    ['zero', [0]],
-    ['negativo', [-10]],
-    ['com centavos', [1.5]],
-    ['vazio', []],
-    ['mais de 5', [1, 2, 3, 4, 5, 6]],
-    ['não é lista', undefined],
-    ['texto', ['50']],
-  ])('%s: mensagem em pt-BR', (_, limits) => {
-    expect(validatePriceLimits(limits)).toBeTypeOf('string')
+    ['fora de ordem', [100, 50], ORDER],
+    ['repetido', [50, 50], ORDER],
+    ['zero', [0], INTEGER],
+    ['negativo', [-10], INTEGER],
+    ['com centavos', [1.5], INTEGER],
+    ['vazio', [], COUNT],
+    ['mais de 5', [1, 2, 3, 4, 5, 6], COUNT],
+    ['não é lista', undefined, COUNT],
+    ['texto', ['50'], INTEGER],
+  ])('%s: a mensagem em pt-BR do motivo', (_, limits, message) => {
+    expect(validatePriceLimits(limits)).toBe(message)
   })
 
   test.each([[[50]], [[50, 100, 200]], [[1, 2, 3, 4, 5]]])('%j: válido', (limits) => {
@@ -93,22 +97,28 @@ describe('validateSynonymGroups', () => {
     )
   })
 
-  test('mesmo termo no grupo, sem acento e maiúsculas: mensagem', () => {
-    expect(validateSynonymGroups([group('Iemanjá', 'iemanja')])).toBeTypeOf('string')
+  test('mesmo termo no grupo, sem acento e maiúsculas: mensagem com o termo repetido', () => {
+    expect(validateSynonymGroups([group('Iemanjá', 'iemanja')])).toBe(
+      'O termo "iemanja" aparece mais de uma vez nos sinônimos.',
+    )
   })
 
   test('grupo com 1 termo só: mensagem', () => {
-    expect(validateSynonymGroups([group('Ogum')])).toBeTypeOf('string')
+    expect(validateSynonymGroups([group('Ogum')])).toBe(
+      'Cada grupo de sinônimos precisa de pelo menos 2 termos.',
+    )
   })
 
   test('termo vazio: mensagem', () => {
-    expect(validateSynonymGroups([group('Ogum', '   ')])).toBeTypeOf('string')
+    expect(validateSynonymGroups([group('Ogum', '   ')])).toBe(
+      'Os termos dos sinônimos não podem ficar vazios.',
+    )
   })
 
-  test('termo repetido em dois grupos: mensagem', () => {
+  test('termo repetido em dois grupos: mensagem (o termo como foi digitado, sem espaços nas pontas)', () => {
     expect(
-      validateSynonymGroups([group('Ogum', 'São Jorge'), group('Oxóssi', 'sao jorge')]),
-    ).toBeTypeOf('string')
+      validateSynonymGroups([group('Ogum', 'São Jorge'), group('Oxóssi', ' sao jorge ')]),
+    ).toBe('O termo "sao jorge" aparece mais de uma vez nos sinônimos.')
   })
 })
 
@@ -208,7 +218,10 @@ describe('global catalog no banco de teste', () => {
     )
     expect(error).toBeInstanceOf(ValidationError)
     expect((error as ValidationError).data.errors).toEqual([
-      expect.objectContaining({ path: 'synonyms' }),
+      expect.objectContaining({
+        path: 'synonyms',
+        message: 'O termo "iemanja" aparece mais de uma vez nos sinônimos.',
+      }),
     ])
   })
 

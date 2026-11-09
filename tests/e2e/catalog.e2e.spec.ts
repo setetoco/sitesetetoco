@@ -88,7 +88,7 @@ async function open(page: Page, viewport: { width: number; height: number }, que
 
 const results = (page: Page) => page.locator('#resultados')
 const countStatus = (page: Page) => results(page).getByRole('status')
-const cardNames = (page: Page) => results(page).locator('li h3')
+const cardNames = (page: Page) => results(page).getByRole('heading', { level: 3 })
 const sidebar = (page: Page) => page.getByRole('complementary', { name: 'Filtros de produtos' })
 
 /** Tab até `target` (no máximo `max` vezes): prova que o teclado chega lá. */

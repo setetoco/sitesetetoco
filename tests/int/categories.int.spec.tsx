@@ -69,6 +69,17 @@ describe('descrição da categoria', () => {
     expect(doc.description).toBe(description)
   })
 
+  test('com 160 caracteres acentuados (pré-compostos): salva (o limite conta caracteres, não bytes)', async () => {
+    const description = 'ção'.repeat(53) + 'a'
+    expect(description).toHaveLength(160)
+    const doc = await payload.create({
+      collection: 'categories',
+      data: { title: `Pedras de teste ${ts}`, slug: `pedras-de-teste-${ts}`, description },
+      context,
+    })
+    expect(doc.description).toBe(description)
+  })
+
   test('com 161 caracteres: erro no campo da descrição', async () => {
     expect(
       await invalidFields(
