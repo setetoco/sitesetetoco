@@ -18,6 +18,11 @@ describe('sameDatabase: mesmo banco apesar de a URL ser outra', () => {
       'postgresql://dev:senha@ep-dev.sa-east-1.aws.neon.tech:5432/loja',
     ],
     ['parâmetros em outra ordem', `${DEV}?b=2&a=1`],
+    // No Neon, o host "-pooler" (PgBouncer) e o direto são o mesmo banco.
+    [
+      'host do pooler do Neon vs direto',
+      'postgresql://dev:senha@ep-dev-pooler.sa-east-1.aws.neon.tech/loja',
+    ],
   ])('%s → igual', (_, other) => {
     expect(sameDatabase(DEV, other)).toBe(true)
     expect(sameDatabase(other, DEV)).toBe(true)

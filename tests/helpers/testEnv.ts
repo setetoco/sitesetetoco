@@ -41,8 +41,9 @@ export function loadTestEnv(): Record<string, string> {
 }
 
 /**
- * Same database identity (host without the default port 5432, lowercased, + database name),
- * whatever the user, password or query parameters. Throws on an invalid URL.
+ * Same database identity (host without the default port 5432, lowercased, Neon's `-pooler`
+ * suffix dropped from the first label, + database name), whatever the user, password or
+ * query parameters. Throws on an invalid URL.
  */
 export function sameDatabase(a: string, b: string): boolean {
   const [x, y] = [databaseIdentity(a), databaseIdentity(b)]
@@ -52,5 +53,7 @@ export function sameDatabase(a: string, b: string): boolean {
 function databaseIdentity(raw: string): { host: string; name: string } {
   const url = new URL(raw)
   const port = url.port && url.port !== '5432' ? `:${url.port}` : ''
-  return { host: `${url.hostname.toLowerCase()}${port}`, name: url.pathname }
+  // Neon: `ep-abc-pooler.<region>.aws.neon.tech` (PgBouncer) and `ep-abc.<region>...` are one database.
+  const hostname = url.hostname.toLowerCase().replace(/^([^.]+)-pooler(?=\.)/, '$1')
+  return { host: `${hostname}${port}`, name: url.pathname }
 }
