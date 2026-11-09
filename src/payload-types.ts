@@ -137,10 +137,12 @@ export interface Config {
   globals: {
     header: Header;
     footer: Footer;
+    catalog: Catalog;
   };
   globalsSelect: {
     header: HeaderSelect<false> | HeaderSelect<true>;
     footer: FooterSelect<false> | FooterSelect<true>;
+    catalog: CatalogSelect<false> | CatalogSelect<true>;
   };
   locale: null;
   widgets: {
@@ -2715,6 +2717,38 @@ export interface Footer {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "catalog".
+ */
+export interface Catalog {
+  id: number;
+  /**
+   * Valores inteiros em reais, em ordem crescente (de 1 a 5). Ex.: 50, 100 e 200 viram "Até R$ 50", "R$ 50 a R$ 100", "R$ 100 a R$ 200" e "Acima de R$ 200".
+   */
+  priceLimits?:
+    | {
+        value: number;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * Cada grupo junta termos que a busca trata como iguais (ex.: Iemanjá e Janaína). Pelo menos 2 termos por grupo.
+   */
+  synonyms?:
+    | {
+        terms?:
+          | {
+              term: string;
+              id?: string | null;
+            }[]
+          | null;
+        id?: string | null;
+      }[]
+    | null;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "header_select".
  */
 export interface HeaderSelect<T extends boolean = true> {
@@ -2892,6 +2926,32 @@ export interface FooterSelect<T extends boolean = true> {
         cnpj?: T;
         isExample?: T;
         madeWith?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "catalog_select".
+ */
+export interface CatalogSelect<T extends boolean = true> {
+  priceLimits?:
+    | T
+    | {
+        value?: T;
+        id?: T;
+      };
+  synonyms?:
+    | T
+    | {
+        terms?:
+          | T
+          | {
+              term?: T;
+              id?: T;
+            };
+        id?: T;
       };
   updatedAt?: T;
   createdAt?: T;

@@ -21,3 +21,15 @@ const brlFormatter = new Intl.NumberFormat(LOCALE, { style: 'currency', currency
 export function formatBRL(cents: number): string {
   return brlFormatter.format(cents / 100)
 }
+
+const brlWholeFormatter = new Intl.NumberFormat(LOCALE, {
+  style: 'currency',
+  currency: 'BRL',
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
+})
+
+/** Reais inteiros → "R$ 1.000" (sem centavos; rótulos das faixas de preço). */
+export function formatBRLWhole(reais: number): string {
+  return brlWholeFormatter.format(reais)
+}

@@ -26,6 +26,7 @@ import { Orixas } from '@/collections/Orixas'
 import { Pages } from '@/collections/Pages'
 import { Purposes } from '@/collections/Purposes'
 import { Users } from '@/collections/Users'
+import { Catalog } from '@/globals/Catalog'
 import { Footer } from '@/globals/Footer'
 import { Header } from '@/globals/Header'
 import { TIME_ZONE } from '@/lib/locale'
@@ -93,7 +94,7 @@ export default buildConfig({
   }),
   //email: nodemailerAdapter(),
   endpoints: [],
-  globals: [Header, Footer],
+  globals: [Header, Footer, Catalog],
   i18n: {
     fallbackLanguage: 'pt',
     supportedLanguages: { pt },
