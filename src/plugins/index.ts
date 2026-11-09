@@ -8,6 +8,7 @@ import { payloadCloudinaryPlugin } from '@jhb.software/payload-cloudinary-plugin
 
 import { Page, Product } from '@/payload-types'
 import { getServerSideURL } from '@/utilities/getURL'
+import { refuseDeleteWithTransactions } from '@/collections/Carts/refuseDeleteWithTransactions'
 import { ProductsCollection } from '@/collections/Products'
 import {
   revalidateShowcaseOnChange,
@@ -170,6 +171,14 @@ export const plugins: Plugin[] = [
       cartsCollectionOverride: ({ defaultCollection }) => ({
         ...defaultCollection,
         admin: { ...defaultCollection.admin, group: 'Loja' },
+        // Carrinho com transação não pode ser apagado (src/collections/Carts/).
+        hooks: {
+          ...defaultCollection.hooks,
+          beforeDelete: [
+            ...(defaultCollection.hooks?.beforeDelete ?? []),
+            refuseDeleteWithTransactions,
+          ],
+        },
       }),
     },
     transactions: {

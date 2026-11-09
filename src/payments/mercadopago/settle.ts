@@ -256,7 +256,8 @@ async function approve(
         options: { atomic: true },
         req,
       }))
-    // Não marcou porque já estava comprado; carrinho apagado também não marca, e aí é pedido normal.
+    // Não marcou porque já estava comprado. Carrinho com transação não se apaga pelo Payload
+    // (src/collections/Carts/); se sumiu direto do banco, também não marca, e aí é pedido normal.
     const doublePayment =
       notMarked &&
       !!(await payload.db.findOne({

@@ -1,0 +1,19 @@
+import { APIError, type CollectionBeforeDeleteHook } from 'payload'
+
+/**
+ * Carrinho com transação não pode ser apagado, em qualquer status (uma `failed`
+ * ainda pode ser aprovada pelo webhook): sem o carrinho, um pagamento em dobro
+ * viraria pedido normal (src/payments/mercadopago/settle.ts). Vale para admin,
+ * dono e convidado. O mergeCart do plugin apaga o carrinho de convidado no login
+ * e engole o erro: a mescla segue e o carrinho de origem fica.
+ */
+export const refuseDeleteWithTransactions: CollectionBeforeDeleteHook = async ({ id, req }) => {
+  const { totalDocs } = await req.payload.count({
+    collection: 'transactions',
+    where: { cart: { equals: id } },
+    req,
+  })
+  if (totalDocs > 0) {
+    throw new APIError('Este carrinho tem pagamento registrado e não pode ser apagado.', 409)
+  }
+}
