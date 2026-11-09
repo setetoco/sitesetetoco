@@ -89,11 +89,17 @@ test.describe('/design-system', () => {
   test('cards da mesma linha com o preço alinhado na base', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(url, { waitUntil: 'networkidle' })
-    const bottoms = await page
-      .locator('#conteudo article')
+    // Só a grade dos cards de produto: o card de exemplo do protótipo fica numa grade própria.
+    const grid = page
+      .locator('#conteudo ul')
+      .filter({ has: page.locator('article') })
+      .first()
+    const bottoms = await grid
+      .locator('article')
       .evaluateAll((cards) =>
         cards.map((c) => Math.round(c.querySelector('.tnum')!.getBoundingClientRect().bottom)),
       )
+    expect(bottoms.length).toBeGreaterThan(1)
     expect(new Set(bottoms).size).toBe(1)
   })
 

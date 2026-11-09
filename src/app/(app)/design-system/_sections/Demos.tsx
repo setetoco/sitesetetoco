@@ -148,8 +148,10 @@ export function ProductCardsDemo() {
         />
       </li>
       <li>
+        {/* Nome que enche as 2 linhas reservadas (de md em diante) sem passar delas: o card
+            fica da altura do skeleton (e2e). Mais linhas crescem o card de propósito (WCAG 1.4.12). */}
         <ProductCard
-          name="Guia de miçangas com nome comprido que ocupa duas linhas inteiras"
+          name="Guia de miçangas de sete linhas para Oxalá"
           category="Guias"
           href="/shop"
           cents={4590}
