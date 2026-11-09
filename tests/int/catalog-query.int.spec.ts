@@ -375,7 +375,7 @@ describe('runCatalogQuery: ordenação', () => {
       [13, 0.2],
     ])
     expect(ids(run({}, { relevance }))).toEqual([3, 9, 2, 1, 13, 4])
-    // Notas iguais (busca provisória) e mesma data → por id.
+    // Notas iguais e mesma data → por id.
     const equal = new Map([
       [13, 1],
       [11, 1],

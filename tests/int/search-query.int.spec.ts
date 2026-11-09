@@ -4,8 +4,8 @@ import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 
 import type { Product } from '@/payload-types'
 import config from '@/payload.config'
-import { searchProductIds } from '@/lib/search/query'
-import { expandSynonyms, searchTerms } from '@/lib/search/terms'
+import { searchProductIds, suggestTerm } from '@/lib/search/query'
+import { expandSynonyms, searchTerms, STOPWORDS } from '@/lib/search/terms'
 import { SEARCH_TEXT_INDEX } from '@/plugins/search'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
@@ -21,9 +21,22 @@ const startedAt = new Date()
 const stamp = startedAt.getTime()
 const context = { disableRevalidate: true }
 const ids = {} as Record<
-  'photo' | 'category' | 'orixa' | 'material' | 'guia' | 'iemanja' | 'colar' | 'vela7' | 'vela17',
+  | 'photo'
+  | 'category'
+  | 'orixa'
+  | 'material'
+  | 'guia'
+  | 'iemanja'
+  | 'colar'
+  | 'vela7'
+  | 'vela17'
+  | 'unique',
   number
 >
+/** Palavra só deste teste (o carimbo em letras): nenhum outro arquivo a tem no índice. */
+const UNIQUE = `kq${String(stamp).replace(/\d/g, (d) => 'abcdefghij'[Number(d)]!)}`
+/** A palavra com erro de digitação: sem as 2 últimas letras e com outra no fim. */
+const TYPO = `${UNIQUE.slice(0, -2)}w`
 
 const db = () => payload.db as unknown as PostgresAdapter
 
@@ -63,6 +76,7 @@ beforeAll(async () => {
   ids.colar = await product('Colar trançado', 'colar', { materials: [ids.material] })
   ids.vela7 = await product('Vela de 7 dias branca', 'vela-7')
   ids.vela17 = await product('Vela de 17 centímetros', 'vela-17', { orixas: [ids.orixa] })
+  ids.unique = await product(`Incenso ${UNIQUE}`, 'incenso-unico')
 })
 
 afterAll(() => deleteDocsCreatedSince(startedAt))
@@ -172,6 +186,73 @@ describe('searchProductIds', () => {
     } finally {
       execute.mockRestore()
     }
+  })
+})
+
+describe('suggestTerm ("Você quis dizer")', () => {
+  const similarity = async (a: string, b: string) => {
+    const { rows } = await db().drizzle.execute<{ value: number }>(
+      sql`select word_similarity(${a}, ${b}) as value`,
+    )
+    return Number(rows[0]!.value)
+  }
+
+  test('erro de digitação: a palavra do índice mais parecida', async () => {
+    expect(await suggestTerm(payload, [TYPO])).toBe(UNIQUE)
+  })
+
+  test('várias palavras: cada uma vira a mais parecida, na ordem digitada', async () => {
+    expect(await suggestTerm(payload, [TYPO, 'iemanja'])).toBe(`${UNIQUE} iemanja`)
+    expect(await suggestTerm(payload, ['iemanja', TYPO])).toBe(`iemanja ${UNIQUE}`)
+  })
+
+  test('semelhança a partir de 0,3: um pouco abaixo de 0,4 ainda sugere', async () => {
+    // 3 letras do começo + 4 de outra: só os trigramas do começo casam
+    const loose = `${UNIQUE.slice(0, 3)}wvwv`
+    const value = await similarity(loose, UNIQUE)
+    expect(value).toBeGreaterThanOrEqual(0.3)
+    expect(value).toBeLessThan(0.4)
+    expect(await suggestTerm(payload, [loose])).toBe(UNIQUE)
+  })
+
+  test('palavra sem nada parecido (< 0,3) → nenhuma sugestão, nem para as outras', async () => {
+    const far = `${UNIQUE.slice(0, 2)}wvwvwvwvwv`
+    expect(await similarity(far, UNIQUE)).toBeLessThan(0.3)
+    expect(await suggestTerm(payload, [far])).toBeNull()
+    expect(await suggestTerm(payload, [TYPO, far])).toBeNull()
+  })
+
+  test('número só vale inteiro: "7" fica 7; número que não está no índice não vira outro', async () => {
+    expect(await suggestTerm(payload, ['7', TYPO])).toBe(`7 ${UNIQUE}`)
+    // o carimbo sem o último dígito parece com o carimbo, mas não está no índice
+    expect(await suggestTerm(payload, [String(stamp).slice(0, -1)])).toBeNull()
+  })
+
+  test('nunca sugere palavra vazia ("de", "da"…)', async () => {
+    // "dw" parece igual com "de", "da", "dias"…: a vazia ganharia na ordem alfabética
+    const suggestion = await suggestTerm(payload, ['dw'])
+    expect(suggestion).not.toBeNull()
+    expect(STOPWORDS.has(suggestion!)).toBe(false)
+  })
+
+  test('tudo já está no índice do jeito digitado → nada a sugerir', async () => {
+    expect(await suggestTerm(payload, ['vela', UNIQUE])).toBeNull()
+  })
+
+  test('sem termos não vai ao banco', async () => {
+    const execute = vi.spyOn(db().drizzle, 'execute')
+    try {
+      expect(await suggestTerm(payload, [])).toBeNull()
+      expect(await suggestTerm(payload, ['', '  '])).toBeNull()
+      expect(execute).not.toHaveBeenCalled()
+    } finally {
+      execute.mockRestore()
+    }
+  })
+
+  test('aspas e apóstrofo não dão erro', async () => {
+    const suggestion = await suggestTerm(payload, [`'"; drop table search; --`])
+    expect(suggestion === null || typeof suggestion === 'string').toBe(true)
   })
 })
 

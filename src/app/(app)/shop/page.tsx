@@ -1,5 +1,7 @@
+import configPromise from '@payload-config'
 import type { Metadata } from 'next'
 import { permanentRedirect } from 'next/navigation'
+import { getPayload } from 'payload'
 import React, { cache } from 'react'
 
 import { CatalogLoadError, CatalogPage } from '@/components/catalog/CatalogPage'
@@ -9,7 +11,8 @@ import { getCategorySlug } from '@/lib/catalog/getCategorySlug'
 import { getCatalog } from '@/lib/catalog/load'
 import { catalogHref, isFiltered } from '@/lib/catalog/params'
 import { NOINDEX, pageTitle, queryFor, sameHref, type SearchParams } from '@/lib/catalog/route'
-import { searchProducts } from '@/lib/catalog/search'
+import { searchProductIds, suggestTerm } from '@/lib/search/query'
+import { expandSynonyms, searchTerms } from '@/lib/search/terms'
 
 type Args = {
   searchParams: Promise<SearchParams>
@@ -27,10 +30,27 @@ const loadShop = cache(async () => {
   return { data, settings }
 })
 
-/** A busca da página, uma vez por requisição e termo. */
-const loadSearch = cache((q: string) => searchProducts(q))
+/** `q` que vira busca: com alguma palavra além das vazias ("de", "para"…). */
+const isSearch = (q: string | null): q is string => q !== null && searchTerms(q).length > 0
+
+/**
+ * A busca da página, uma vez por requisição e termo: termos → sinônimos do
+ * global "Catálogo" → índice. Os achados (id → nota) vão como `relevance` para
+ * a ordem; sem nenhum, o "Você quis dizer" (palavra parecida do índice).
+ */
+const loadSearch = cache(async (q: string) => {
+  const terms = searchTerms(q)
+  const [{ settings }, payload] = await Promise.all([
+    loadShop(),
+    getPayload({ config: configPromise }),
+  ])
+  const relevance = await searchProductIds(payload, expandSynonyms(terms, settings.synonyms))
+  const suggestion = relevance.size === 0 ? await suggestTerm(payload, terms) : null
+  return { relevance, suggestion }
+})
 
 type Loaded = Awaited<ReturnType<typeof loadShop>>
+type Found = Awaited<ReturnType<typeof loadSearch>>
 
 /**
  * Link antigo do exemplo (`/shop?category=<id>`): o destino é a categoria
@@ -51,12 +71,13 @@ export default async function ShopPage({ searchParams }: Args) {
 
   let loaded: Loaded
   let legacy: string | undefined
-  let relevance: Map<number, number> | undefined
+  let found: Found | undefined
   try {
     loaded = await loadShop()
     if (search.category !== undefined) legacy = await legacyCategoryTarget(loaded, search)
     const q = queryFor(loaded, search, true).q
-    if (q && !legacy) relevance = await loadSearch(q)
+    // só palavras vazias: não é busca, a página mostra todos os produtos
+    if (isSearch(q) && !legacy) found = await loadSearch(q)
   } catch (error) {
     console.error(`[catalog] não foi possível ler o catálogo de ${PATH}`, error)
     return <CatalogLoadError retryHref={sameHref(PATH, search)} />
@@ -74,7 +95,7 @@ export default async function ShopPage({ searchParams }: Args) {
       data={data}
       settings={settings}
       query={query}
-      search={query.q && relevance ? { q: query.q, relevance } : undefined}
+      search={query.q && found ? { q: query.q, ...found } : undefined}
       // Exemplos do protótipo: decidido aqui, no servidor (docs/design.md, Identidade 9).
       isProduction={process.env.NODE_ENV === 'production'}
       breadcrumb={[
@@ -98,7 +119,7 @@ export async function generateMetadata({ searchParams }: Args): Promise<Metadata
   const query = queryFor(loaded, search, true)
 
   return {
-    title: { absolute: pageTitle(TITLE, query.pagina, query.q) },
+    title: { absolute: pageTitle(TITLE, query.pagina, isSearch(query.q) ? query.q : null) },
     description: `${TITLE} da ${brand.name}, com envio para todo o Brasil.`,
     // A /shop sem filtro, ordem nem busca; página 2+ aponta para si mesma.
     alternates: { canonical: query.pagina > 1 ? `${PATH}?pagina=${query.pagina}` : PATH },

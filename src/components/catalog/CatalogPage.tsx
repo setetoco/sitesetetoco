@@ -5,10 +5,10 @@ import React from 'react'
 import { EmptyState } from '@/components/store/EmptyState'
 import { SectionTitle } from '@/components/store/SectionTitle'
 import { Button } from '@/components/ui/button'
-import { activeFilterCount, type CatalogQuery, catalogHref } from '@/lib/catalog/params'
+import { activeFilterCount, type CatalogQuery, catalogHref, NO_FILTERS } from '@/lib/catalog/params'
 import { runCatalogQuery } from '@/lib/catalog/query'
 import type { PriceRange } from '@/lib/catalog/settings'
-import type { CatalogData, CatalogFilterItem } from '@/lib/catalog/types'
+import type { CatalogData, CatalogFilterItem, Taxonomy } from '@/lib/catalog/types'
 import { envOf, isExampleOnlyVisible } from '@/lib/example'
 
 import { Breadcrumb, type Crumb } from './Breadcrumb'
@@ -38,9 +38,10 @@ type Props = {
   base?: { categoria: string }
   /**
    * Busca (`/shop?q=`): só os produtos achados (id → nota) e o `h1` vira
-   * "N resultados para 'q'"; nada achado e sem filtro tem o vazio próprio.
+   * "N resultados para 'q'"; nada achado e sem filtro tem o vazio próprio,
+   * com o "Você quis dizer" (`suggestion`) quando houver.
    */
-  search?: { q: string; relevance: Map<number, number> }
+  search?: { q: string; relevance: Map<number, number>; suggestion: string | null }
   breadcrumb: Crumb[]
   /**
    * Decidido na página (servidor): em produção, nenhum item de exemplo do
@@ -110,7 +111,18 @@ export function CatalogPage({
         <EmptyCatalog inCategory={base !== undefined} />
       ) : search && pool.length === 0 && activeFilterCount(query) === 0 ? (
         // "Limpar todos os filtros" voltaria para o mesmo endereço.
-        <NothingFound q={search.q} />
+        <NothingFound
+          q={search.q}
+          categories={data.lists.categoria}
+          suggestion={
+            search.suggestion
+              ? {
+                  term: search.suggestion,
+                  href: catalogHref(path, query, { ...NO_FILTERS, q: search.suggestion }),
+                }
+              : null
+          }
+        />
       ) : (
         <CatalogNavigation current={catalogHref(path, query)}>
           <div className={CATALOG_COLUMNS_CLASS}>
@@ -194,19 +206,51 @@ function EmptyCatalog({ inCategory }: { inCategory: boolean }) {
   )
 }
 
-/** Busca sem nenhum achado (a 7B acrescenta as categorias e o "Você quis dizer"). */
-function NothingFound({ q }: { q: string }) {
+/**
+ * Busca sem nenhum achado: "Você quis dizer" (palavra parecida do índice, com
+ * a mesma ordem), as categorias na ordem do cadastro e todos os produtos.
+ */
+function NothingFound({
+  q,
+  categories,
+  suggestion,
+}: {
+  q: string
+  categories: Taxonomy[]
+  suggestion: { term: string; href: string } | null
+}) {
   return (
     <EmptyState
       className="wrap-anywhere"
       title={`Nada encontrado para '${q}'`}
       action={
-        <Button asChild variant="primary" size="md">
-          <Link href="/shop">Ver todos os produtos</Link>
-        </Button>
+        <div className="flex flex-col items-center gap-4">
+          {suggestion ? (
+            <Button asChild variant="link" size="md">
+              <Link href={suggestion.href}>Você quis dizer &apos;{suggestion.term}&apos;?</Link>
+            </Button>
+          ) : null}
+          {categories.length > 0 ? (
+            // role="list": o WebKit deixa de expor a lista sem marcador (list-style: none).
+            <ul role="list" aria-label="Categorias" className="flex flex-wrap justify-center gap-2">
+              {categories.map(({ slug, title }) => (
+                <li key={slug}>
+                  <Button asChild variant="secondary" size="md">
+                    <Link href={`/categoria/${encodeURIComponent(slug)}`}>{title}</Link>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <Button asChild variant="primary" size="md">
+            <Link href="/shop">Ver todos os produtos</Link>
+          </Button>
+        </div>
       }
     >
-      Tente outra palavra ou veja todos os produtos da loja.
+      {categories.length > 0
+        ? 'Tente outra palavra ou navegue pelas categorias.'
+        : 'Tente outra palavra ou veja todos os produtos da loja.'}
     </EmptyState>
   )
 }

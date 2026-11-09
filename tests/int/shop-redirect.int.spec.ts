@@ -16,7 +16,12 @@ const db = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/catalog/load', () => ({ getCatalog: db.catalog }))
 vi.mock('@/lib/catalog/getCategorySlug', () => ({ getCategorySlug: db.categorySlug }))
-vi.mock('@/lib/catalog/search', () => ({ searchProducts: db.search }))
+vi.mock('@/lib/search/query', () => ({ searchProductIds: db.search, suggestTerm: vi.fn() }))
+vi.mock('@payload-config', () => ({ default: {} }))
+vi.mock('payload', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('payload')>()),
+  getPayload: async () => ({}),
+}))
 vi.mock('@/lib/catalog/getCatalogSettings', async () => {
   const { DEFAULT_PRICE_LIMITS: limits, priceRanges: ranges } =
     await import('@/lib/catalog/settings')

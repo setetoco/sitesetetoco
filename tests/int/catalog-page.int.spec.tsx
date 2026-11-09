@@ -16,22 +16,35 @@ import type { CatalogData, CatalogItem } from '@/lib/catalog/types'
  * "Você está aqui" + JSON-LD, `h1` e frase da categoria, coluna de filtros,
  * barra de resultados, grade e paginação; vazio, erro e 404; SEO (título,
  * descrição, canonical, noindex com filtro). Tarefa 13: a `/shop` (todos os
- * produtos, com o grupo Categoria) e a busca provisória `?q=`.
+ * produtos, com o grupo Categoria). Tarefa 22: a busca `/shop?q=` (termos →
+ * sinônimos → índice → relevância) e o vazio com categorias e "Você quis dizer".
  */
 
 const db = vi.hoisted(() => ({
   catalog: vi.fn(),
   description: vi.fn(),
   search: vi.fn(),
+  suggest: vi.fn(),
+  /** Grupos de sinônimos do global "Catálogo". */
+  synonyms: [] as string[][],
+  /** O que `getPayload` entrega: a busca recebe este mesmo objeto. */
+  payload: { marker: 'payload de teste' },
 }))
 vi.mock('@/lib/catalog/load', () => ({ getCatalog: db.catalog }))
 vi.mock('@/lib/catalog/getCategoryDescription', () => ({ getCategoryDescription: db.description }))
-vi.mock('@/lib/catalog/search', () => ({ searchProducts: db.search }))
+vi.mock('@/lib/search/query', () => ({ searchProductIds: db.search, suggestTerm: db.suggest }))
+vi.mock('@payload-config', () => ({ default: {} }))
+vi.mock('payload', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('payload')>()),
+  getPayload: async () => db.payload,
+}))
 vi.mock('@/lib/catalog/getCategorySlug', () => ({ getCategorySlug: vi.fn() }))
 vi.mock('@/lib/catalog/getCatalogSettings', async () => {
   const { DEFAULT_PRICE_LIMITS: limits, priceRanges: ranges } =
     await import('@/lib/catalog/settings')
-  return { getCatalogSettings: async () => ({ ranges: ranges(limits), synonyms: [] }) }
+  return {
+    getCatalogSettings: async () => ({ ranges: ranges(limits), synonyms: db.synonyms }),
+  }
 })
 const router = vi.hoisted(() => ({ push: vi.fn() }))
 vi.mock('next/navigation', () => ({
@@ -130,6 +143,8 @@ afterEach(() => {
   db.catalog.mockReset()
   db.description.mockReset()
   db.search.mockReset()
+  db.suggest.mockReset()
+  db.synonyms = []
 })
 
 type Search = Record<string, string | string[]>
@@ -578,10 +593,11 @@ describe('/shop: todos os produtos', () => {
   })
 })
 
-describe('/shop?q= (busca provisória, até a 7B)', () => {
+describe('/shop?q=: resultados da busca', () => {
   const shopArgs = (search: Search = {}) => ({ searchParams: Promise.resolve(search) })
   const renderShop = async (search: Search = {}) => render(await ShopPage(shopArgs(search)))
   const h1 = () => screen.getByRole('heading', { level: 1 }).textContent
+  const titles = () => cards().map((card) => within(card).getByRole('heading').textContent)
   /** A busca acha as velas 1, 2 e 3 (mesma nota: a mais nova primeiro). */
   const found = () =>
     db.search.mockResolvedValue(
@@ -591,38 +607,60 @@ describe('/shop?q= (busca provisória, até a 7B)', () => {
         [3, 1],
       ]),
     )
+  /** Notas diferentes: a ordem da relevância (2, 3, 1) não é a dos mais novos (3, 2, 1). */
+  const ranked = () =>
+    db.search.mockResolvedValue(
+      new Map([
+        [2, 1],
+        [3, 0.9],
+        [1, 0.5],
+      ]),
+    )
 
-  test('?q=vela → "3 resultados para \'vela\'", só os achados, a mais nova primeiro', async () => {
+  test('?q=ogun com o grupo Ogum/Ogun → "1 resultado para \'ogun\'" com a guia', async () => {
+    db.synonyms = [['Ogum', 'Ogun']]
+    db.search.mockResolvedValue(new Map([[20, 0.8]]))
+    await renderShop({ q: 'ogun' })
+    // termos → sinônimos do global → índice, com o payload da loja
+    expect(db.search).toHaveBeenCalledWith(db.payload, [['ogum', 'ogun']])
+    expect(h1()).toBe("1 resultado para 'ogun'")
+    expect(titles()).toEqual(['Guia de Ogum'])
+    expect(db.suggest).not.toHaveBeenCalled()
+  })
+
+  test('o que foi digitado vira termos: sem acento, maiúscula nem palavras vazias', async () => {
     found()
-    await renderShop({ q: '  vela ' })
-    expect(db.search).toHaveBeenCalledWith('vela')
+    await renderShop({ q: '  Vela de IEMANJÁ ' })
+    expect(db.search).toHaveBeenCalledWith(db.payload, [['vela'], ['iemanja']])
+    expect(h1()).toBe("3 resultados para 'Vela de IEMANJÁ'")
+  })
+
+  test('mais parecido primeiro (não o mais novo); o caminho segue "Todos os produtos"', async () => {
+    ranked()
+    await renderShop({ q: 'vela' })
     expect(h1()).toBe("3 resultados para 'vela'")
     expect(screen.getByRole('status').textContent).toBe('3 produtos')
-    expect(cards().map((card) => within(card).getByRole('heading').textContent)).toEqual([
-      'Vela Ogum 3',
-      'Vela Ogum 2',
-      'Vela Ogum 1',
-    ])
-    // o caminho segue "Todos os produtos"
+    expect(titles()).toEqual(['Vela Ogum 2', 'Vela Ogum 3', 'Vela Ogum 1'])
     const crumb = screen.getByRole('navigation', { name: 'Você está aqui' })
     expect(within(crumb).getByText('Todos os produtos')).toBeTruthy()
   })
 
-  test('um só: "1 resultado para \'ogum\'"', async () => {
-    db.search.mockResolvedValue(new Map([[20, 1]]))
-    await renderShop({ q: 'ogum' })
-    expect(h1()).toBe("1 resultado para 'ogum'")
-  })
-
-  test('com filtro, o número é o que sobra na grade', async () => {
-    found()
-    await renderShop({ q: 'vela', categoria: 'velas', ordem: 'menor-preco' })
-    expect(h1()).toBe("3 resultados para 'vela'")
-    expect(cards().map((card) => within(card).getByRole('heading').textContent)).toEqual([
-      'Vela Ogum 1',
-      'Vela Ogum 2',
-      'Vela Ogum 3',
-    ])
+  test('filtro e ordenação valem sobre o resultado: o número é o que sobra na grade', async () => {
+    db.search.mockResolvedValue(
+      new Map([
+        [3, 1],
+        [12, 0.9],
+        [1, 0.5],
+        [20, 0.4],
+      ]),
+    )
+    await renderShop({ q: 'ogum', linha: 'ogum', categoria: 'velas', ordem: 'menor-preco' })
+    expect(h1()).toBe("2 resultados para 'ogum'")
+    expect(titles()).toEqual(['Vela Ogum 1', 'Vela Ogum 3'])
+    // chip do filtro mantém a busca
+    expect(screen.getByRole('link', { name: 'Remover filtro Ogum' }).getAttribute('href')).toBe(
+      '/shop?q=ogum&categoria=velas&ordem=menor-preco',
+    )
   })
 
   test('a gaveta do celular conta só os achados', async () => {
@@ -635,29 +673,112 @@ describe('/shop?q= (busca provisória, até a 7B)', () => {
   })
 
   test.each([[{}], [{ ordem: 'menor-preco' }]])(
-    'nada achado, sem filtro (%j): "Nada encontrado para \'xyz\'" com "Ver todos os produtos"',
+    'nada achado, sem filtro (%j): "Nada encontrado para \'xyz\'", categorias na ordem do cadastro e todos os produtos',
     async (extra) => {
       db.search.mockResolvedValue(new Map())
+      db.suggest.mockResolvedValue(null)
       await renderShop({ q: 'xyz', ...extra })
+      expect(db.suggest).toHaveBeenCalledWith(db.payload, ['xyz'])
       expect(
         screen.getByRole('heading', { level: 2, name: "Nada encontrado para 'xyz'" }),
       ).toBeTruthy()
+      expect(screen.getByText('Tente outra palavra ou navegue pelas categorias.')).toBeTruthy()
+      const list = screen.getByRole('list', { name: 'Categorias' })
+      const links = within(list).getAllByRole('link')
+      expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+        ['Velas', '/categoria/velas'],
+        ['Guias', '/categoria/guias'],
+        ['Vazia', '/categoria/vazia'],
+      ])
       expect(screen.getByRole('link', { name: 'Ver todos os produtos' }).getAttribute('href')).toBe(
         '/shop',
       )
+      expect(screen.queryByRole('link', { name: /Você quis dizer/ })).toBeNull()
       // "Limpar todos os filtros" levaria ao mesmo endereço
       expect(screen.queryByRole('link', { name: 'Limpar todos os filtros' })).toBeNull()
       expect(cards()).toHaveLength(0)
     },
   )
 
+  test('categorias do vazio na ordem do cadastro (não alfabética), slug codificado', async () => {
+    db.catalog.mockResolvedValue({
+      ...DATA,
+      lists: {
+        ...DATA.lists,
+        categoria: [
+          { slug: 'velas', title: 'Velas' },
+          { slug: 'ervas doces', title: 'Ervas' },
+          { slug: 'banhos', title: 'Banhos' },
+        ],
+      },
+    })
+    db.search.mockResolvedValue(new Map())
+    db.suggest.mockResolvedValue(null)
+    await renderShop({ q: 'xyz' })
+    const links = within(screen.getByRole('list', { name: 'Categorias' })).getAllByRole('link')
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/categoria/velas',
+      '/categoria/ervas%20doces',
+      '/categoria/banhos',
+    ])
+  })
+
+  test.each([
+    [{}, '/shop?q=vela'],
+    [{ ordem: 'menor-preco' }, '/shop?q=vela&ordem=menor-preco'],
+  ])('palavra parecida no índice (%j): "Você quis dizer \'vela\'?" → %s', async (extra, href) => {
+    db.search.mockResolvedValue(new Map())
+    db.suggest.mockResolvedValue('vela')
+    await renderShop({ q: 'vla', ...extra })
+    const link = screen.getByRole('link', { name: "Você quis dizer 'vela'?" })
+    expect(link.getAttribute('href')).toBe(href)
+  })
+
+  test('links novos do vazio com área de toque de 44 px', async () => {
+    db.search.mockResolvedValue(new Map())
+    db.suggest.mockResolvedValue('vela')
+    await renderShop({ q: 'vla' })
+    const links = [
+      screen.getByRole('link', { name: "Você quis dizer 'vela'?" }),
+      ...within(screen.getByRole('list', { name: 'Categorias' })).getAllByRole('link'),
+    ]
+    for (const link of links) expect(link.className.split(' ')).toContain('min-h-11')
+  })
+
+  test('nenhuma categoria cadastrada: sem lista, o texto não fala delas', async () => {
+    db.catalog.mockResolvedValue({ ...DATA, lists: { ...DATA.lists, categoria: [] } })
+    db.search.mockResolvedValue(new Map())
+    db.suggest.mockResolvedValue(null)
+    await renderShop({ q: 'xyz' })
+    expect(screen.queryByRole('list', { name: 'Categorias' })).toBeNull()
+    expect(screen.getByText('Tente outra palavra ou veja todos os produtos da loja.')).toBeTruthy()
+  })
+
+  test.each([['de para'], ['a o e'], ['- / ?']])(
+    'q só com palavras vazias (%j): não é busca, mostra todos os produtos',
+    async (q) => {
+      await renderShop({ q })
+      expect(db.search).not.toHaveBeenCalled()
+      expect(h1()).toBe('Todos os produtos')
+      expect(screen.getByRole('status').textContent).toBe('15 produtos')
+      expect((await shopMetadata(shopArgs({ q }))).title).toEqual({
+        absolute: 'Todos os produtos | Loja 7 Toco',
+      })
+    },
+  )
+
   test('termo longo quebra no h1 e no vazio (sem rolagem lateral em 320 px)', async () => {
     db.search.mockResolvedValue(new Map())
+    db.suggest.mockResolvedValue(null)
     const q = 'v'.repeat(80)
     await renderShop({ q })
     const title = screen.getByRole('heading', { level: 1 })
     expect(title.closest('.wrap-anywhere')).not.toBeNull()
-    const empty = screen.getByRole('heading', { level: 2, name: `Nada encontrado para '${q}'` })
+    // `q` é cortado em 64 caracteres
+    const empty = screen.getByRole('heading', {
+      level: 2,
+      name: `Nada encontrado para '${'v'.repeat(64)}'`,
+    })
     expect(empty.closest('.wrap-anywhere')).not.toBeNull()
   })
 
@@ -671,8 +792,12 @@ describe('/shop?q= (busca provisória, até a 7B)', () => {
     expect(screen.queryByText("Nada encontrado para 'vela'")).toBeNull()
   })
 
-  test('falha na busca: vazio de erro com "Tentar de novo"', async () => {
-    db.search.mockRejectedValue(new Error('banco fora do ar'))
+  test.each([
+    ['busca', 'search'],
+    ['sugestão', 'suggest'],
+  ] as const)('falha na %s: vazio de erro com "Tentar de novo"', async (_, step) => {
+    db.search.mockResolvedValue(new Map())
+    db[step].mockRejectedValue(new Error('banco fora do ar'))
     vi.spyOn(console, 'error').mockImplementation(() => {})
     await renderShop({ q: 'vela' })
     expect(screen.getByRole('link', { name: 'Tentar de novo' }).getAttribute('href')).toBe(

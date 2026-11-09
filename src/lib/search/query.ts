@@ -2,6 +2,8 @@ import { sql, type PostgresAdapter } from '@payloadcms/db-postgres'
 import type { SQL } from '@payloadcms/db-postgres/drizzle'
 import type { Payload } from 'payload'
 
+import { STOPWORDS } from './terms'
+
 /**
  * Consulta tolerante sobre o índice de busca (coleção `search`, src/plugins/search.ts).
  * Recebe a saída de `expandSynonyms`: cada lugar é um "E", e dentro do lugar basta
@@ -14,6 +16,9 @@ import type { Payload } from 'payload'
 
 /** Semelhança mínima para uma alternativa casar sem estar inteira no texto. */
 const MIN_SIMILARITY = 0.4
+
+/** Semelhança mínima para uma palavra do índice virar "Você quis dizer". */
+const MIN_SUGGESTION_SIMILARITY = 0.3
 
 /** No máximo tantos produtos por busca. */
 const MAX_RESULTS = 200
@@ -81,4 +86,56 @@ export async function searchProductIds(
     limit ${MAX_RESULTS}
   `)
   return new Map(rows.map(({ id, score }) => [id, Number(score)]))
+}
+
+/**
+ * "Você quis dizer": cada termo (saída de `searchTerms`) vira a palavra do
+ * índice mais parecida (`word_similarity` ≥ 0,3; empate: ordem alfabética),
+ * na ordem digitada. Número só fica se estiver no índice como está; palavra
+ * vazia ("de", "da"…) e letra solta nunca são sugeridas. Algum termo sem
+ * palavra parecida, ou a sugestão igual ao que foi digitado → `null`. Sem
+ * termos não vai ao banco.
+ */
+export async function suggestTerm(payload: Payload, terms: string[]): Promise<string | null> {
+  const typed = terms.filter((term) => term.trim() !== '')
+  if (typed.length === 0) return null
+
+  // a posição vem do índice do array, o termo vai sempre como parâmetro
+  const values = sql.join(
+    typed.map((term, i) => sql`(${i}::int, ${term}::text)`),
+    sql`, `,
+  )
+  const stopwords = sql.join(
+    [...STOPWORDS].map((word) => sql`${word}`),
+    sql`, `,
+  )
+  const { rows } = await (payload.db as unknown as PostgresAdapter).drizzle.execute<{
+    pos: number
+    word: string
+  }>(sql`
+    with words as (
+      select distinct regexp_split_to_table(s.search_text, ' ') as word
+      from search s
+      join search_rels r on r.parent_id = s.id and r.path = 'doc'
+      where r.products_id is not null
+    ),
+    typed (pos, term) as (values ${values})
+    select distinct on (pos) pos, word
+    from typed cross join words
+    where case
+      when term ~ '^[0-9]+$' then word = term
+      else word !~ '^[0-9]+$'
+        and length(word) > 1
+        and word not in (${stopwords})
+        and word_similarity(term, word) >= ${MIN_SUGGESTION_SIMILARITY}::real
+    end
+    order by pos, word_similarity(term, word) desc, word asc
+  `)
+  if (rows.length !== typed.length) return null
+
+  const suggestion = [...rows]
+    .sort((a, b) => Number(a.pos) - Number(b.pos))
+    .map(({ word }) => word)
+    .join(' ')
+  return suggestion === typed.join(' ') ? null : suggestion
 }

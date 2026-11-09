@@ -7,6 +7,7 @@ import {
   type CatalogQuery,
 } from '@/lib/catalog/params'
 import { priceRanges } from '@/lib/catalog/settings'
+import { MAX_QUERY_CHARS } from '@/lib/search/terms'
 import type { CatalogData } from '@/lib/catalog/types'
 
 /**
@@ -144,11 +145,12 @@ describe('parseCatalogParams', () => {
     expect(parse('q=+++').q).toBeNull()
   })
 
-  test('q: no máximo 100 caracteres (a busca provisória vira muitos ILIKE); a 7B troca por 64', () => {
-    expect(parse(`q=${'a'.repeat(100)}`).q).toBe('a'.repeat(100))
-    expect(parse(`q=+${'a'.repeat(5000)}+`).q).toBe('a'.repeat(100))
+  test('q: no máximo 64 caracteres, o mesmo corte da busca (MAX_QUERY_CHARS)', () => {
+    expect(MAX_QUERY_CHARS).toBe(64)
+    expect(parse(`q=${'a'.repeat(64)}`).q).toBe('a'.repeat(64))
+    expect(parse(`q=+${'a'.repeat(5000)}+`).q).toBe('a'.repeat(64))
     // o corte não deixa espaço na ponta
-    expect(parse(`q=${'a'.repeat(99)}+b`).q).toBe('a'.repeat(99))
+    expect(parse(`q=${'a'.repeat(63)}+b`).q).toBe('a'.repeat(63))
   })
 
   test('formato inesperado nunca lança: cai no padrão', () => {
