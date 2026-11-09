@@ -8,6 +8,7 @@ import React, {
   useEffect,
   useMemo,
   useRef,
+  useState,
 } from 'react'
 
 import type { CatalogQuery, SortKey } from '@/lib/catalog/params'
@@ -15,28 +16,55 @@ import type { CatalogQuery, SortKey } from '@/lib/catalog/params'
 /** Navega para outra ordem compondo com a escolha atual da coluna de filtros. */
 export type Sorter = (ordem: SortKey) => void
 
-/** Nomes terminados em `Ref`: o React Compiler reconhece como refs (mutáveis fora do render). */
 type Navigation = {
+  /**
+   * A última consulta pedida por qualquer controle (coluna, gaveta, "Ordenar
+   * por") e ainda não chegada; `null` quando o endereço manda.
+   */
+  requested: CatalogQuery | null
+  /** Todo push de catálogo registra a consulta aqui, na hora (fora de `startTransition`). */
+  request: (query: CatalogQuery) => void
+  /** Nome em `Ref`: o React Compiler reconhece como ref (mutável fora do render). */
   sorterRef: RefObject<Sorter | null>
-  /** A consulta que a gaveta empurrou e ainda não chegou (a coluna ainda vê o endereço antigo). */
-  requestedRef: RefObject<CatalogQuery | null>
 }
 
 const NavigationContext = createContext<Navigation | null>(null)
 
+/** Sem o provedor: nada pedido e registrar é inócuo (o controle navega sozinho). */
+const NONE: Pick<Navigation, 'requested' | 'request'> = { requested: null, request: () => {} }
+
 /**
- * Liga a coluna de filtros ao "Ordenar por" e à gaveta (irmãos em partes
- * diferentes da página): a coluna registra como navega pela ordem e o select
- * usa isso, para uma mudança de ordem compor com a escolha pendente da coluna
- * (e cancelar a espera dela) em vez de duas navegações que se atropelam. A
- * gaveta registra a consulta que empurrou, para a ordem escolhida antes da
- * resposta levar o filtro recém-aplicado. Sem a coluna registrada (ou sem este
- * provedor), o select navega sozinho.
+ * Uma fonte só para "o que foi pedido e ainda não chegou" entre a coluna de
+ * filtros, a gaveta e o "Ordenar por" (irmãos em partes diferentes da página).
+ * Enquanto a resposta não vem, as props ainda são o endereço antigo; cada
+ * controle parte de `requested ?? query` para a escolha de um não desfazer a
+ * do outro, em qualquer ordem. O pedido cai em qualquer mudança de endereço:
+ * ou foi ele que chegou, ou outra navegação (chip, voltar) o descartou — o
+ * router do Next descarta a navegação pendente quando chega outra, então um
+ * pedido mais antigo nunca chega depois do mais novo. A coluna ainda registra
+ * como navega pela ordem: o select usa isso para compor com a escolha que ela
+ * tem esperando os 250 ms (e cancelar a espera).
  */
-export function CatalogNavigation({ children }: { children: ReactNode }) {
+export function CatalogNavigation({
+  current,
+  children,
+}: {
+  /** O endereço atual (`catalogHref(path, query)`). */
+  current: string
+  children: ReactNode
+}) {
+  const [requested, setRequested] = useState<CatalogQuery | null>(null)
+  // Padrão do React para reagir a prop no render: endereço mudou, o pedido cai.
+  const [seen, setSeen] = useState(current)
+  if (seen !== current) {
+    setSeen(current)
+    setRequested(null)
+  }
   const sorterRef = useRef<Sorter | null>(null)
-  const requestedRef = useRef<CatalogQuery | null>(null)
-  const value = useMemo(() => ({ sorterRef, requestedRef }), [sorterRef, requestedRef])
+  const value = useMemo(
+    () => ({ requested, request: setRequested, sorterRef }),
+    [requested, sorterRef],
+  )
   return <NavigationContext.Provider value={value}>{children}</NavigationContext.Provider>
 }
 
@@ -57,7 +85,7 @@ export function useSorter(): RefObject<Sorter | null> | null {
   return useContext(NavigationContext)?.sorterRef ?? null
 }
 
-/** A gaveta escreve ao aplicar e limpa quando a navegação chega; a coluna lê ao ordenar. */
-export function useRequested(): RefObject<CatalogQuery | null> | null {
-  return useContext(NavigationContext)?.requestedRef ?? null
+/** O pedido a caminho (`requested`) e como registrar o próprio (`request`). */
+export function useRequested(): Pick<Navigation, 'requested' | 'request'> {
+  return useContext(NavigationContext) ?? NONE
 }

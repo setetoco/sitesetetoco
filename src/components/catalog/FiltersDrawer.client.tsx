@@ -38,13 +38,14 @@ type Props = {
  * navegador, sobre a lista enxuta. Só "Ver N produtos" aplica (um push) e leva
  * o foco à seção dos resultados quando a navegação chega, salvo se o cliente já
  * levou o foco a outro controle nesse meio tempo (o "Ordenar por"); Esc e
- * "Fechar filtros" descartam e o foco volta ao botão. A consulta empurrada fica
- * registrada no `CatalogNavigation` até chegar: uma ordem escolhida antes disso
- * leva o filtro recém-aplicado.
+ * "Fechar filtros" descartam e o foco volta ao botão. O rascunho abre do último
+ * pedido ainda a caminho (`requested`, de qualquer controle) ou do endereço, e
+ * "Ver N produtos" registra o seu: uma ordem escolhida antes da resposta leva o
+ * filtro recém-aplicado, e um filtro aplicado antes da resposta leva a ordem.
  */
 export function FiltersDrawer({ query, path, items, lists, ranges, base, showExamples }: Props) {
   const router = useRouter()
-  const requestedRef = useRequested()
+  const { requested, request } = useRequested()
   const [isOpen, setIsOpen] = useState(false)
   const [draft, setDraft] = useState(query)
   const [isPending, startTransition] = useTransition()
@@ -57,13 +58,12 @@ export function FiltersDrawer({ query, path, items, lists, ranges, base, showExa
 
   useEffect(() => {
     if (isPending) return
-    if (requestedRef) requestedRef.current = null
     if (focusAfterNav.current && !isOpen) {
       focusAfterNav.current = false
       // O foco já foi para outro lugar (o "Ordenar por", por exemplo): fica lá.
       if (focusLost() || content.current?.contains(document.activeElement)) focusResults()
     }
-  }, [isPending, isOpen, requestedRef])
+  }, [isPending, isOpen])
 
   // Rota mudou por fora com a gaveta aberta (voltar/avançar): fecha e o
   // rascunho cai (reabrir parte do endereço novo). Padrão do React para reagir
@@ -77,14 +77,17 @@ export function FiltersDrawer({ query, path, items, lists, ranges, base, showExa
 
   const active = activeFilterCount(query)
   const result = runCatalogQuery({ items, lists }, draft, { ranges, base })
+  /** De onde o rascunho parte: o pedido a caminho ou o endereço. */
+  const from = requested ?? query
 
   const apply = () => {
     // Fora a página (mudar filtro volta à 1ª): sem mudança, só fecha.
-    const href = catalogHref(path, draft, { pagina: 1 })
-    if (href !== catalogHref(path, query, { pagina: 1 })) {
+    const next = { ...draft, pagina: 1 }
+    const href = catalogHref(path, next)
+    if (href !== catalogHref(path, from, { pagina: 1 })) {
       applied.current = true
       focusAfterNav.current = true
-      if (requestedRef) requestedRef.current = { ...draft, pagina: 1 }
+      request(next)
       startTransition(() => router.push(href, { scroll: false }))
     }
     setIsOpen(false)
@@ -95,7 +98,7 @@ export function FiltersDrawer({ query, path, items, lists, ranges, base, showExa
       open={isOpen}
       onOpenChange={(open) => {
         if (open) {
-          setDraft(query)
+          setDraft(from)
           applied.current = false
         }
         setIsOpen(open)

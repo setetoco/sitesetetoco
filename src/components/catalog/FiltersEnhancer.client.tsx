@@ -31,8 +31,9 @@ const DEBOUNCE_MS = 250
  * navegação chega; se ele mudar por fora antes disso (chip, voltar), a mudança
  * que esperava cai. O "Ordenar por" não é "por fora": ele navega por aqui
  * (`CatalogNavigation`), na hora, com a ordem nova mais a escolha pendente ou
- * já empurrada, e a espera cai sem perder nada (senão o push da coluna, feito
- * do endereço antigo, desfaria a ordem). Trocar só de página rola até os resultados e foca
+ * o último pedido de qualquer controle (`requested`), e a espera cai sem
+ * perder nada (senão o push da coluna, feito do endereço antigo, desfaria a
+ * ordem). Todo push daqui também vira o `requested`. Trocar só de página rola até os resultados e foca
  * a seção deles; mudar filtro também, mas só quando a navegação veio de fora e
  * o foco se perdeu (o chip, o "Limpar tudo" ou o "Limpar todos os filtros"
  * ativado sumiu da página). A navegação da própria coluna nunca move o foco:
@@ -45,11 +46,12 @@ export function FiltersEnhancer({ result, query, path, showExamples }: Props) {
   /** O endereço sem a página: mudar filtro sempre volta à 1ª. */
   const filters = catalogHref(path, query, { pagina: 1 })
 
-  // Escolha local até a navegação chegar; `pending` é o endereço esperando os
-  // 250 ms e `pushed` o que já foi empurrado e ainda não chegou (padrão do
-  // React para reagir a prop no render).
+  // Escolha local até a navegação chegar; `pending` é a consulta esperando os
+  // 250 ms e `pushed` o endereço que a coluna já empurrou e ainda não chegou
+  // (padrão do React para reagir a prop no render). Chegou qualquer endereço,
+  // o `CatalogNavigation` já soltou o `requested`: o endereço manda.
   const [draft, setDraft] = useState(query)
-  const [pending, setPending] = useState<string | null>(null)
+  const [pending, setPending] = useState<CatalogQuery | null>(null)
   const [pushed, setPushed] = useState<string | null>(null)
   const [seen, setSeen] = useState(current)
   if (seen !== current) {
@@ -67,37 +69,40 @@ export function FiltersEnhancer({ result, query, path, showExamples }: Props) {
 
   /** O último endereço que a coluna empurrou, para o efeito do foco reconhecer a chegada. */
   const own = useRef<string | null>(null)
+  const { requested, request } = useRequested()
   useEffect(() => {
     if (pending === null) return
     const id = setTimeout(() => {
+      const href = catalogHref(path, pending)
       setPending(null)
-      setPushed(pending)
-      own.current = pending
-      startTransition(() => router.push(pending, { scroll: false }))
+      setPushed(href)
+      own.current = href
+      request(pending)
+      startTransition(() => router.push(href, { scroll: false }))
     }, DEBOUNCE_MS)
     return () => clearTimeout(id)
-  }, [pending, router])
+  }, [pending, path, request, router])
 
   const onChange = (next: CatalogQuery) => {
     setDraft(next)
     const href = catalogHref(path, next)
     // Igual ao que vale (ou ao que já foi empurrado), fora a página: nada a navegar.
-    setPending(href === (pushed ?? filters) ? null : href)
+    setPending(href === (pushed ?? filters) ? null : next)
   }
 
-  // Ordem nova (do "Ordenar por"): sai na hora, sobre o rascunho (a escolha
-  // pendente ou a caminho vai junto) e volta à 1ª página; a espera cai. Conta
-  // como navegação da coluna: chegou, o endereço manda e o foco não se move.
-  // No celular, a gaveta pode ter empurrado uma consulta que ainda não chegou
-  // (esta coluna, escondida, só vê o endereço antigo): ela é a base.
-  const requestedRef = useRequested()
+  // Ordem nova (do "Ordenar por"): sai na hora e volta à 1ª página. A base é a
+  // escolha esperando os 250 ms (vai junto e a espera cai) ou, sem ela, o
+  // último pedido de qualquer controle ainda a caminho (a gaveta, no celular;
+  // esta coluna, escondida, só vê o endereço antigo) ou o endereço. Conta como
+  // navegação da coluna: chegou, o endereço manda e o foco não se move.
   useRegisterSorter((ordem: SortKey) => {
-    const next = { ...(requestedRef?.current ?? draft), ordem, pagina: 1 }
+    const next = { ...(pending ?? requested ?? query), ordem, pagina: 1 }
     const href = catalogHref(path, next)
     setDraft(next)
     setPending(null)
     setPushed(href)
     own.current = href
+    request(next)
     startTransition(() => router.push(href, { scroll: false }))
   })
 

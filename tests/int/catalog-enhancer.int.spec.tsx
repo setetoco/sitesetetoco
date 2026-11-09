@@ -7,7 +7,7 @@ import { FiltersDrawer } from '@/components/catalog/FiltersDrawer.client'
 import { FiltersEnhancer } from '@/components/catalog/FiltersEnhancer.client'
 import { RESULTS_ID, RESULTS_TITLE_ID } from '@/components/catalog/resultsTitle'
 import { SortSelect } from '@/components/catalog/SortSelect.client'
-import type { CatalogQuery } from '@/lib/catalog/params'
+import { type CatalogQuery, catalogHref } from '@/lib/catalog/params'
 import { runCatalogQuery } from '@/lib/catalog/query'
 import { priceRanges } from '@/lib/catalog/settings'
 import type { CatalogData, CatalogFilterItem } from '@/lib/catalog/types'
@@ -32,7 +32,7 @@ beforeAll(() => {
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
-  router.push.mockClear()
+  router.push.mockReset()
   scrolled.mockClear()
 })
 
@@ -289,7 +289,7 @@ describe('FiltersEnhancer (computador)', () => {
  */
 describe('FiltersEnhancer + SortSelect: a ordem compõe com o filtro pendente', () => {
   const ui = (q: CatalogQuery) => (
-    <CatalogNavigation>
+    <CatalogNavigation current={catalogHref(PATH, q)}>
       <Results />
       <FiltersEnhancer result={resultFor(q)} query={q} path={PATH} />
       <SortSelect query={q} path={PATH} />
@@ -382,7 +382,7 @@ describe('FiltersEnhancer + SortSelect: a ordem compõe com o filtro pendente', 
  */
 describe('FiltersDrawer + FiltersEnhancer + SortSelect: a ordem leva o filtro da gaveta a caminho', () => {
   const ui = (q: CatalogQuery) => (
-    <CatalogNavigation>
+    <CatalogNavigation current={catalogHref(PATH, q)}>
       <Results />
       <FiltersEnhancer result={resultFor(q)} query={q} path={PATH} />
       <SortSelect query={q} path={PATH} />
@@ -458,9 +458,96 @@ describe('FiltersDrawer + FiltersEnhancer + SortSelect: a ordem leva o filtro da
   })
 })
 
+/**
+ * Uma fonte só para "o que foi pedido e ainda não chegou" (`requested`, no
+ * `CatalogNavigation`): qualquer controle que navegue antes da resposta do
+ * outro parte dela, em qualquer ordem. O push simulado só resolve em `land()`.
+ * Pares fora da tabela: coluna ↔ gaveta não acontecem na tela (a coluna só
+ * existe a partir de `lg` e o botão da gaveta só abaixo; seria preciso
+ * redimensionar a janela com a resposta a caminho).
+ */
+describe('CatalogNavigation: duas ações antes da resposta, em qualquer ordem', () => {
+  const ui = (q: CatalogQuery) => (
+    <CatalogNavigation current={catalogHref(PATH, q)}>
+      <Results />
+      <FiltersEnhancer result={resultFor(q)} query={q} path={PATH} />
+      <SortSelect query={q} path={PATH} />
+      <FiltersDrawer
+        query={q}
+        path={PATH}
+        items={ITEMS}
+        lists={LISTS}
+        ranges={RANGES}
+        base={BASE}
+      />
+    </CatalogNavigation>
+  )
+  const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)))
+  const chooseSort = (name: string) => {
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Ordenar por' }), { key: 'Enter' })
+    fireEvent.click(screen.getByRole('option', { name }))
+  }
+
+  type Action = () => Promise<void>
+  /** "Ordenar por": navega na hora. */
+  const sort: Action = async () => chooseSort('Menor preço')
+  /** Coluna do computador: marca Ogum e espera os 250 ms (o push sai). */
+  const column: Action = async () => {
+    const aside = screen.getByRole('complementary', { name: 'Filtros de produtos' })
+    fireEvent.click(within(aside).getByRole('checkbox', { name: 'Ogum, 8 produtos' }))
+    await wait(300)
+  }
+  /** Gaveta do celular: marca Ogum, "Ver 8 produtos" (o push sai) e o Radix devolve o foco. */
+  const drawer: Action = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrar' }))
+    const dialog = screen.getByRole('dialog', { name: 'Filtrar' })
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Ogum, 8 produtos' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ver 8 produtos' }))
+    await wait(20)
+  }
+
+  const cases: [string, Action, Action][] = [
+    ['ordem, depois gaveta', sort, drawer],
+    ['gaveta, depois ordem', drawer, sort],
+    ['coluna, depois ordem', column, sort],
+    ['ordem, depois coluna', sort, column],
+  ]
+
+  /** Cada push só resolve em `landAll()`; também ao fim de cada teste (um que falhe não deixa transição aberta). */
+  const lands: (() => void)[] = []
+  const landAll = () => act(async () => lands.splice(0).forEach((land) => land()))
+  afterEach(landAll)
+
+  test.each(cases)(
+    '%s: o último push leva as duas escolhas; chegada a navegação, a ação seguinte parte do endereço',
+    async (_, first, second) => {
+      router.push.mockImplementation(() => new Promise<void>((resolve) => void lands.push(resolve)))
+      const view = render(ui(QUERY))
+      await first()
+      await second()
+      await wait(300) // nenhuma espera sobrou
+      expect(router.push).toHaveBeenCalledTimes(2)
+      expect(router.push).toHaveBeenLastCalledWith(
+        '/categoria/velas?linha=ogum&ordem=menor-preco',
+        { scroll: false },
+      )
+
+      // a navegação chega: o pedido some e o endereço manda
+      await landAll()
+      view.rerender(ui({ ...QUERY, linha: ['ogum'], ordem: 'menor-preco' }))
+      view.rerender(ui({ ...QUERY, ordem: 'menor-preco' })) // chip "Ogum" removido (de fora)
+      chooseSort('Maior preço')
+      expect(router.push).toHaveBeenCalledTimes(3)
+      expect(router.push).toHaveBeenLastCalledWith('/categoria/velas?ordem=maior-preco', {
+        scroll: false,
+      })
+    },
+  )
+})
+
 // A gaveta do celular é modal (Sheet): com ela aberta, o "Ordenar por" não é alcançável, e
 // "Ver N produtos" empurra na hora (sem espera). A composição com a navegação a caminho
-// está no describe acima.
+// está nos describes acima.
 describe('FiltersDrawer (celular)', () => {
   const drawer = (q: CatalogQuery) => (
     <>

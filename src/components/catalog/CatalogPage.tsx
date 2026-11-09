@@ -112,7 +112,7 @@ export function CatalogPage({
         // "Limpar todos os filtros" voltaria para o mesmo endereço.
         <NothingFound q={search.q} />
       ) : (
-        <CatalogNavigation>
+        <CatalogNavigation current={catalogHref(path, query)}>
           <div className={CATALOG_COLUMNS_CLASS}>
             {/* Os filtros não usam a lista de produtos: sem ela, o payload do cliente fica menor. */}
             <FiltersEnhancer
