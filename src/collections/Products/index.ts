@@ -60,7 +60,8 @@ export const ProductsCollection: CollectionOverride = ({ defaultCollection }) =>
     enableVariants: true,
     gallery: true,
     priceInBRL: true,
-    // o "a partir de" (lowestPriceCents) dos cartões da home lê o produto populado
+    // os cartões da home leem o "a partir de" do catálogo (getCatalog), não do join
+    // `variants` (10 por padrão); estes campos ficam para quem lê o produto populado
     _status: true,
     priceInBRLEnabled: true,
     deletedAt: true,

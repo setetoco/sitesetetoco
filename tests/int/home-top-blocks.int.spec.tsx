@@ -11,6 +11,7 @@ import type {
   UploadField,
 } from 'payload'
 import { getPayload } from 'payload'
+import { cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { CategoryIconsBlock } from '@/blocks/home/CategoryIcons/Component'
@@ -53,6 +54,13 @@ vi.mock('@/lib/showcase', async (importOriginal) => ({
   getShowcase: () => showcase.get(),
 }))
 vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({ useCart: () => ({}) }))
+// os cartões de destaque leem o "a partir de" do catálogo cacheado (o produto populado
+// traz só as 10 primeiras variações do join); o teste do banco liga o original de volta
+const catalog = vi.hoisted(() => ({ get: vi.fn() }))
+vi.mock('@/lib/catalog/load', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/catalog/load')>()),
+  getCatalog: () => catalog.get(),
+}))
 const SHOWN = {
   id: 1,
   slug: 'vela',
@@ -85,6 +93,7 @@ beforeAll(() => {
 afterEach(() => {
   cleanup()
   categories.get.mockReset()
+  catalog.get.mockReset()
 })
 
 const CATEGORIES: NavCategory[] = [
@@ -384,15 +393,43 @@ const cards = (list: NonNullable<FeatureCardsData['cards']>): FeatureCardsData =
   cards: list,
 })
 
-describe('featureCards: cartões de destaque', () => {
-  test('sem cartões, o bloco não aparece', () => {
-    expect(FeatureCardsBlock({ ...cards([]), isProduction: false })).toBeNull()
-    expect(FeatureCardsBlock({ blockType: 'featureCards', isProduction: false })).toBeNull()
+/**
+ * Resolve os componentes de servidor assíncronos (os cartões leem o catálogo): o
+ * React do navegador, que o RTL usa, só renderiza os síncronos.
+ */
+async function resolveServer(node: ReactNode): Promise<ReactNode> {
+  if (Array.isArray(node)) return Promise.all(node.map(resolveServer))
+  if (!isValidElement(node)) return node
+  const { type, props } = node as ReactElement<{ children?: ReactNode }>
+  if (typeof type === 'function' && type.constructor.name === 'AsyncFunction') {
+    return resolveServer(await (type as (p: unknown) => Promise<ReactNode>)(props))
+  }
+  if (props.children === undefined) return node
+  const children = await resolveServer(props.children)
+  // filhos espalhados (como no JSX): uma lista viraria aviso de `key`
+  return cloneElement(node, undefined, ...(Array.isArray(children) ? children : [children]))
+}
+
+/** O catálogo cacheado com o produto 7 a `cents` (null: fora do catálogo, sem preço vendável). */
+const inCatalog = (cents: number | null) =>
+  catalog.get.mockResolvedValue({
+    items: cents === null ? [] : [{ ...SHOWN, id: 7, slug: 'kit-firmas', cents }],
+    lists: { categoria: [], linha: [], finalidade: [], material: [] },
   })
 
-  test('cartão real: link e preço "a partir de" vêm do produto', () => {
+describe('featureCards: cartões de destaque', () => {
+  test('sem cartões, o bloco não aparece', async () => {
+    await expect(FeatureCardsBlock({ ...cards([]), isProduction: false })).resolves.toBeNull()
+    await expect(
+      FeatureCardsBlock({ blockType: 'featureCards', isProduction: false }),
+    ).resolves.toBeNull()
+    expect(catalog.get).not.toHaveBeenCalled()
+  })
+
+  test('cartão real: link e preço "a partir de" vêm do produto', async () => {
+    inCatalog(18990)
     render(
-      FeatureCardsBlock({
+      await FeatureCardsBlock({
         ...cards([
           {
             kicker: 'Kit completo',
@@ -414,10 +451,12 @@ describe('featureCards: cartões de destaque', () => {
     expect(link.textContent).toContain('Conhecer o kit')
   })
 
-  test('produto com variações: "a partir de" é o menor preço das variações publicadas (lowestPriceCents)', () => {
+  test('produto com variações: "a partir de" é o do catálogo (todas as variações publicadas), não o das 10 do join', async () => {
     const sellable = { _status: 'published', priceInBRLEnabled: true } as const
+    // a 11ª variação (a mais barata, R$ 10,90) ficou fora da página do join
+    inCatalog(1090)
     render(
-      FeatureCardsBlock({
+      await FeatureCardsBlock({
         ...cards([
           {
             title: 'Guia',
@@ -425,11 +464,13 @@ describe('featureCards: cartões de destaque', () => {
               enableVariants: true,
               priceInBRL: 5990,
               variants: {
-                docs: [
-                  { id: 1, ...sellable, priceInBRL: 6990 },
-                  { id: 2, ...sellable, priceInBRL: 4990 },
-                  { id: 3, ...sellable, _status: 'draft', priceInBRL: 3990 },
-                ] as NonNullable<Product['variants']>['docs'],
+                docs: Array.from({ length: 10 }, (_, i) => ({
+                  id: i + 1,
+                  ...sellable,
+                  priceInBRL: 5000 + i * 100,
+                })) as NonNullable<Product['variants']>['docs'],
+                hasNextPage: true,
+                totalDocs: 11,
               },
             }),
             priceFromCents: 100,
@@ -438,12 +479,14 @@ describe('featureCards: cartões de destaque', () => {
         isProduction: true,
       }),
     )
-    expect(screen.getByRole('link').textContent).toContain(`a partir de ${formatBRL(4990)}`)
+    expect(screen.getByRole('link').textContent).toContain(`a partir de ${formatBRL(1090)}`)
+    expect(catalog.get).toHaveBeenCalledTimes(1)
   })
 
-  test('produto sem preço vendável (preço desativado): sem preço, nunca o fixo do cartão (preço inventado)', () => {
+  test('produto sem preço vendável (preço desativado): sem preço, nunca o fixo do cartão (preço inventado)', async () => {
+    inCatalog(null)
     render(
-      FeatureCardsBlock({
+      await FeatureCardsBlock({
         ...cards([
           { title: 'Guia', product: product({ priceInBRLEnabled: false }), priceFromCents: 4990 },
         ]),
@@ -456,31 +499,36 @@ describe('featureCards: cartões de destaque', () => {
     expect(link.textContent).not.toContain(formatBRL(4990))
   })
 
-  test('espaço do protótipo: 40 px abaixo dos cartões', () => {
+  test('espaço do protótipo: 40 px abaixo dos cartões', async () => {
+    inCatalog(18990)
     const { container } = render(
-      FeatureCardsBlock({ ...cards([{ title: 'Kit', product: product() }]), isProduction: true }),
+      await FeatureCardsBlock({
+        ...cards([{ title: 'Kit', product: product() }]),
+        isProduction: true,
+      }),
     )
     expect(container.firstElementChild!.className.split(' ')).toContain('mb-10')
   })
 
-  test('exemplo: aparece em dev com o selo e o preço fixo; some em produção', () => {
+  test('exemplo: aparece em dev com o selo e o preço fixo, sem ler o catálogo; some em produção', async () => {
     const example = cards([
       { title: 'Drusa de ametista', priceFromCents: 7990, linkLabel: 'Ver pedra', isExample: true },
     ])
-    expect(FeatureCardsBlock({ ...example, isProduction: true })).toBeNull()
-    render(FeatureCardsBlock({ ...example, isProduction: false }))
+    await expect(FeatureCardsBlock({ ...example, isProduction: true })).resolves.toBeNull()
+    render(await FeatureCardsBlock({ ...example, isProduction: false }))
     expect(screen.getByText('Drusa de ametista')).toBeTruthy()
     expect(document.body.textContent).toContain(`a partir de ${formatBRL(7990)}`)
     expect(screen.getByText('EXEMPLO')).toBeTruthy()
+    expect(catalog.get).not.toHaveBeenCalled()
   })
 
-  test('cartão real sem produto (apagado ou despublicado) não aparece', () => {
-    expect(
+  test('cartão real sem produto (apagado ou despublicado) não aparece', async () => {
+    await expect(
       FeatureCardsBlock({
         ...cards([{ title: 'Sem produto', product: 99, priceFromCents: 100 }]),
         isProduction: false,
       }),
-    ).toBeNull()
+    ).resolves.toBeNull()
   })
 })
 
@@ -500,8 +548,11 @@ describe('RenderBlocks: blocos da home', () => {
   })
 
   test('sem vão uniforme entre os blocos: cada um carrega o espaço do protótipo', async () => {
+    inCatalog(18990)
     const { container } = render(
-      await RenderBlocks({ blocks: [hero(), cards([{ title: 'Kit', product: product() }])] }),
+      await resolveServer(
+        await RenderBlocks({ blocks: [hero(), cards([{ title: 'Kit', product: product() }])] }),
+      ),
     )
     // sem wrapper com gap: o hero (mb-5) e os cartões (mb-10) são filhos diretos
     expect(container.querySelector('.gap-secao')).toBeNull()
@@ -654,12 +705,18 @@ describe('featureCards no banco: o produto como a home o recebe (defaultPopulate
   beforeAll(async () => {
     payload = await getPayload({ config: await config })
   })
+  // o catálogo de verdade (o unstable_cache é passagem direta nos testes); em cada
+  // teste, porque o `afterEach` global zera o mock
+  beforeEach(async () => {
+    const actual = await vi.importActual<typeof import('@/lib/catalog/load')>('@/lib/catalog/load')
+    catalog.get.mockImplementation(actual.getCatalog)
+  })
 
   afterAll(async () => {
     await deleteDocsCreatedSince(startedAt)
   })
 
-  test('cartão real mostra o "a partir de" do produto, com e sem variação', async () => {
+  test('cartão real mostra o "a partir de" do produto, com e sem variação; com 11+ variações, a mais barata fora do join conta', async () => {
     const photo = await fakeMedia(payload, 'Foto do kit de teste')
     const product = (slug: string, data: Record<string, unknown>) =>
       payload.create({
@@ -681,29 +738,58 @@ describe('featureCards no banco: o produto como a home o recebe (defaultPopulate
       data: { name: `tamanho-destaque-${stamp}`, label: 'Tamanho' },
       context,
     })
-    const option = await payload.create({
-      collection: 'variantOptions',
-      data: { variantType: type.id, label: 'P', value: 'p' },
-      context,
-    })
+    // uma opção por variação: duas variações do mesmo produto não repetem a combinação
+    const options: number[] = []
+    for (let i = 1; i <= 11; i++) {
+      const option = await payload.create({
+        collection: 'variantOptions',
+        data: { variantType: type.id, label: `T${i}`, value: `t${i}` },
+        context,
+      })
+      options.push(option.id)
+    }
     const withVariants = await product('kit-variacao', {
       priceInBRL: 5990,
       inventory: 0,
       enableVariants: true,
       variantTypes: [type.id],
     })
-    await payload.create({
-      collection: 'variants',
-      data: {
-        product: withVariants.id,
-        options: [option.id],
-        inventory: 2,
-        priceInBRLEnabled: true,
-        priceInBRL: 3990,
-        _status: 'published',
-      },
-      context,
+    const variant = (option: number, priceInBRL: number) =>
+      payload.create({
+        collection: 'variants',
+        data: {
+          product: withVariants.id,
+          options: [option],
+          inventory: 2,
+          priceInBRLEnabled: true,
+          priceInBRL,
+          _status: 'published',
+        },
+        context,
+      })
+    await variant(options[0]!, 3990)
+    // 11 variações: a mais barata (R$ 10,90) é a 1ª criada e fica fora das 10 que o
+    // join do produto populado traz (padrão do Payload, as mais novas primeiro)
+    const many = await product('kit-muitas', {
+      priceInBRL: 9990,
+      inventory: 0,
+      enableVariants: true,
+      variantTypes: [type.id],
     })
+    for (let i = 0; i < 11; i++) {
+      await payload.create({
+        collection: 'variants',
+        data: {
+          product: many.id,
+          options: [options[i]!],
+          inventory: 1,
+          priceInBRLEnabled: true,
+          priceInBRL: i === 0 ? 1090 : 5000 + i * 100,
+          _status: 'published',
+        },
+        context,
+      })
+    }
     await payload.create({
       collection: 'pages',
       data: {
@@ -717,6 +803,7 @@ describe('featureCards no banco: o produto como a home o recebe (defaultPopulate
             cards: [
               { title: 'Kit simples', product: plain.id, priceFromCents: 100 },
               { title: 'Kit com variação', product: withVariants.id, priceFromCents: 100 },
+              { title: 'Kit com muitas variações', product: many.id, priceFromCents: 100 },
             ],
           },
         ],
@@ -734,9 +821,18 @@ describe('featureCards no banco: o produto como a home o recebe (defaultPopulate
       where: { slug: { equals: `destaques-teste-${stamp}` } },
     })
     const block = docs[0]?.layout?.[0] as FeatureCardsData
-    render(FeatureCardsBlock({ ...block, isProduction: true }))
-    const [simple, varied] = screen.getAllByRole('link')
+    // a condição do bug: o produto populado traz só 10 das 11 variações, sem a mais barata
+    const populated = block.cards?.[2]?.product as Product
+    expect(populated.variants?.hasNextPage).toBe(true)
+    const joined = (populated.variants?.docs ?? []).map((v) =>
+      typeof v === 'object' ? v.priceInBRL : v,
+    )
+    expect(joined).toHaveLength(10)
+    expect(joined).not.toContain(1090)
+    render(await FeatureCardsBlock({ ...block, isProduction: true }))
+    const [simple, varied, crowded] = screen.getAllByRole('link')
     expect(simple!.textContent).toContain(`a partir de ${formatBRL(2490)}`)
     expect(varied!.textContent).toContain(`a partir de ${formatBRL(3990)}`)
+    expect(crowded!.textContent).toContain(`a partir de ${formatBRL(1090)}`)
   })
 })
