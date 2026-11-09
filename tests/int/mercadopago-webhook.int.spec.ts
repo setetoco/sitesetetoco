@@ -698,6 +698,39 @@ describe('webhook do Mercado Pago: pagamento em dobro do mesmo carrinho', () => 
     expect(await stock(productID)).toBe(before! - 1)
   })
 
+  test('transação trocada de carrinho entre a leitura e a trava (defesa) → comprado é o carrinho da linha travada', async () => {
+    const id = nextId()
+    const { tx, cart } = await pending(id)
+    const other = await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
+    })
+    // Já gravado por outra conexão logo antes de o webhook travar a transação (status → processing).
+    const updateOne = payload.db.updateOne.bind(payload.db)
+    let moved = false
+    vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) => {
+      const claiming =
+        args.collection === 'transactions' &&
+        (args.data as { status?: string }).status === 'processing'
+      if (claiming && !moved) {
+        moved = true
+        await updateOne({
+          collection: 'transactions',
+          where: { id: { equals: tx.id } },
+          data: { cart: other.id },
+          options: { atomic: true },
+        })
+      }
+      return updateOne(args)
+    })
+    expect(await (await notify(id)).json()).toMatchObject({ result: 'order-created' })
+    expect(moved).toBe(true)
+    const purchasedAt = async (cartID: number) =>
+      (await payload.findByID({ collection: 'carts', id: cartID, depth: 0 })).purchasedAt ?? null
+    expect(await purchasedAt(cart.id)).toBeNull()
+    expect(await purchasedAt(other.id)).toBeTruthy()
+  })
+
   test('(f) transação failed (tentativa fechada pela reconciliação) + webhook aprovado → pedido criado', async () => {
     const id = nextId()
     const before = await stock(productID)

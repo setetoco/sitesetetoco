@@ -244,10 +244,10 @@ async function approve(
       title: i.title,
       unitPrice: i.unitPrice,
     }))
-    // Carrinho da linha travada, não da leitura de antes: a mescla no login pode ter movido
-    // a transação para o carrinho da conta nesse meio-tempo (o UPDATE em READ COMMITTED
-    // devolve a versão já gravada). Troca atômica no carrinho: dois webhooks do mesmo
-    // carrinho ao mesmo tempo esperam um pelo outro aqui e só o 1º o marca como comprado.
+    // Carrinho da linha travada, não da leitura de antes (defesa: se alguém trocar o
+    // carrinho da transação nesse meio-tempo, o UPDATE em READ COMMITTED devolve a versão
+    // já gravada). Troca atômica no carrinho: dois webhooks do mesmo carrinho ao mesmo
+    // tempo esperam um pelo outro aqui e só o 1º o marca como comprado.
     const cartID = idOf((claimed as Transaction).cart)
     const notMarked =
       cartID !== undefined &&
