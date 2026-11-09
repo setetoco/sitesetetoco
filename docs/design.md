@@ -99,7 +99,7 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
 8. Um toast só: `toast` de `src/components/ui/sonner.tsx` (importar `sonner` direto é erro de lint).
 9. Campo da loja (`Field`) sobre `ui/label` + `ui/input`. CPF, CEP e celular: `BrField` (ver Formulários).
 10. Card de produto (`ProductCard`), como o `.p-card` de `categoria.html`:
-    - Foto 1:1; selo no canto superior esquerdo da foto; categoria acima do nome; nome em até 2 linhas com a altura de 2 linhas reservada; preço preso na base, então os cards de uma linha se alinham.
+    - Foto 1:1; selo no canto superior esquerdo da foto; categoria acima do nome; nome inteiro (nunca cortado, WCAG 1.4.12); reserva 2 linhas e pode crescer; preço preso na base, então os cards de uma linha se alinham.
     - O nome é um link esticado sobre o card inteiro. O botão fica por cima (z-index), nunca dentro do link.
     - Preço preso na base e, logo abaixo, a linha pequena "R$ X no Pix" (`Price` `pixShort`, sem o %: o % fica na página do produto). Esgotado: preço segue visível em `texto-secundario`, como em `produto.html`.
     - Produto com variação: "a partir de" o menor preço (`priceFrom`), no mesmo parágrafo do preço (o leitor lê "a partir de R$ 9,90"). O preço é o `lowestPriceCents` de `src/lib/productPrice.ts`: o menor preço vendável entre as variações publicadas, com ou sem estoque; nenhuma vendável, o do produto. É o mesmo em toda a loja (vitrine, cartões de destaque, catálogo): um produto nunca mostra dois preços (decisão do dono, 09/11/2026).

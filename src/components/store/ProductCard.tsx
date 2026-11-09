@@ -47,8 +47,8 @@ export const CARD_ACTION_CLASS = cn(
 
 /**
  * Cartão da vitrine (`.p-card` de categoria.html): foto 1:1 com selo, categoria,
- * nome em até 2 linhas e preço na base. O nome é um link esticado sobre o card
- * inteiro; o botão fica por cima dele (z-index), nunca dentro (sem link em link).
+ * nome inteiro (reserva 2 linhas e pode crescer) e preço na base. O nome é um link
+ * esticado sobre o card inteiro; o botão fica por cima dele (z-index), nunca dentro (sem link em link).
  * Botão marrom: numa grade haveria vários, e dourado é 1 por tela.
  * Sem avaliação até existirem avaliações reais (docs/design.md, Identidade 9).
  */
@@ -139,15 +139,15 @@ export function ProductCard({
             {category}
           </span>
         ) : null}
-        {/* O corte em 2 linhas fica no span, dentro do link: o overflow:hidden dele não
-            corta o anel de foco do link (que é bloco e desenha o anel em volta das 2 linhas). */}
+        {/* Nome inteiro, sem corte (WCAG 1.4.12: com espaçamento de texto maior, um corte
+            esconderia parte dele). Reserva 2 linhas para alinhar os cards e pode crescer. */}
         <h3 className="min-h-[2lh] text-sm font-medio leading-compacta text-texto-primario md:text-base">
           <Link
             id={nameId}
             href={href}
             className="block after:absolute after:inset-0 after:z-link-esticado after:content-[''] hover:underline hover:underline-offset-4"
           >
-            <span className="line-clamp-2">{name}</span>
+            {name}
           </Link>
         </h3>
         {/* Esgotado: o preço segue visível, em texto-secundario (como produto.html). */}

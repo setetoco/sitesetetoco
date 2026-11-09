@@ -307,14 +307,15 @@ describe('ProductCard', () => {
     )
   })
 
-  test('anel de foco do nome não é cortado: o corte de 2 linhas fica dentro do link', () => {
+  test('nome nunca é cortado (WCAG 1.4.12): reserva 2 linhas e pode crescer', () => {
     render(<ProductCard name="Vela" href="/p/vela" cents={1290} />)
     const link = screen.getByRole('link', { name: 'Vela' })
     const heading = link.closest('h3')!
-    // overflow:hidden do line-clamp no título cortaria o outline do link (2 px para fora)
-    expect(heading.className).not.toContain('line-clamp')
+    // Com espaçamento de texto aumentado, line-clamp esconderia parte do nome.
+    expect(heading.outerHTML).not.toMatch(/line-clamp/)
+    // Altura de 2 linhas reservada: os cards de uma linha seguem alinhados.
+    expect(heading.className.split(' ')).toContain('min-h-[2lh]')
     expect(link.className.split(' ')).toContain('block')
-    expect(link.querySelector('.line-clamp-2')).not.toBeNull()
   })
 
   test('categoria acima do nome; nome é o link esticado que cobre o card', () => {
