@@ -19,7 +19,8 @@ import { productVelaData } from './product-vela'
 import { imageHatData } from './image-hat'
 import { imageTshirtBlackData } from './image-tshirt-black'
 import { imageTshirtWhiteData } from './image-tshirt-white'
-import { Address, Transaction, VariantOption } from '@/payload-types'
+import { DEFAULT_PRICE_LIMITS } from '@/lib/catalog/settings'
+import { Address, Catalog, Transaction, VariantOption } from '@/payload-types'
 import { seedHome } from './seedHome'
 
 // Quem aponta sai antes de quem é apontado: a home (hero → Orixás, relação
@@ -42,6 +43,30 @@ const collections: CollectionSlug[] = [
   'addresses',
   'orders',
 ]
+
+/** Grupos de sinônimos da busca: cada linha é um grupo de termos que a busca trata como iguais. */
+const SYNONYM_GROUPS = [
+  // Orixás: o nome cadastrado primeiro, depois outras grafias e nomes (sem acento já é igual: "Oxossi" = "Oxóssi")
+  ['Iemanjá', 'Yemanjá', 'Janaína'],
+  ['Oxóssi', 'Odé'],
+  ['Ogum', 'Ogun'],
+  ['Xangô', 'Shango'],
+  ['Iansã', 'Oyá'],
+  ['Oxum', 'Oshun'],
+  ['Obaluaiê', 'Omulu', 'Omolu'],
+  ['Nanã', 'Nanã Buruquê'],
+  // produtos
+  ['guia', 'fio de contas', 'colar'],
+]
+
+/**
+ * Global "Catálogo": as faixas de preço do protótipo e a lista inicial de
+ * sinônimos (o dono revisa e edita no painel).
+ */
+export const catalogSettingsData = {
+  priceLimits: DEFAULT_PRICE_LIMITS.map((value) => ({ value })),
+  synonyms: SYNONYM_GROUPS.map((terms) => ({ terms: terms.map((term) => ({ term })) })),
+} satisfies Omit<Catalog, 'id'>
 
 const colorVariantOptions = [
   { label: 'Preta', value: 'preta' },
@@ -168,6 +193,14 @@ export const seed = async ({
       file: imageTshirtWhiteBuffer,
     }),
   ])
+
+  payload.logger.info(`— Seeding catalog settings...`)
+
+  await payload.updateGlobal({
+    slug: 'catalog',
+    data: catalogSettingsData,
+    context: { disableRevalidate: true },
+  })
 
   // antes do cabeçalho: os links "Por material"/"Por finalidade" dos submenus filtram por eles
   payload.logger.info(`— Seeding purposes and materials...`)

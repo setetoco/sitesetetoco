@@ -9,9 +9,16 @@ import {
   type CatalogRefs,
 } from '@/endpoints/seed/catalogProducts'
 import { orixas as SEED_ORIXAS } from '@/endpoints/seed/home'
+import { catalogSettingsData } from '@/endpoints/seed'
 import { productGuiaData } from '@/endpoints/seed/product-guia'
 import { productVelaData } from '@/endpoints/seed/product-vela'
-import { DEFAULT_PRICE_LIMITS, priceRanges } from '@/lib/catalog/settings'
+import {
+  DEFAULT_PRICE_LIMITS,
+  priceRanges,
+  validatePriceLimits,
+  validateSynonymGroups,
+} from '@/lib/catalog/settings'
+import { normalizePhrase } from '@/lib/search/terms'
 import { CATEGORIES } from '@/lib/categories'
 import type { Product } from '@/payload-types'
 
@@ -175,5 +182,44 @@ describe('entrada do payload.create', () => {
   test('título que não existe no seed interrompe o seed (sem relação vazia)', () => {
     const item = { ...catalogProducts[0]!, orixas: ['Exu'] }
     expect(() => catalogProductData(item, refs)).toThrow('Seed: falta Exu')
+  })
+})
+
+/**
+ * Etapa 7, tarefa 26: o global "Catálogo" do seed (faixas do protótipo e a lista
+ * inicial de sinônimos que o dono revisa). Passa pelas mesmas regras do painel.
+ */
+describe('global Catálogo do seed', () => {
+  test('faixas do protótipo (50, 100, 200), válidas como no painel', () => {
+    const limits = catalogSettingsData.priceLimits.map((row) => row.value)
+    expect(limits).toEqual(DEFAULT_PRICE_LIMITS)
+    expect(validatePriceLimits(limits)).toBe(true)
+  })
+
+  test('sinônimos válidos como no painel e nenhum termo em dois grupos', () => {
+    const groups = catalogSettingsData.synonyms
+    expect(groups.length).toBeGreaterThan(0)
+    expect(validateSynonymGroups(groups)).toBe(true)
+
+    // também pelo jeito da busca (pontuação vira espaço): "Pomba-gira" = "Pomba Gira"
+    const phrases = groups.flatMap(({ terms }) => terms.map(({ term }) => normalizePhrase(term)))
+    expect(new Set(phrases).size).toBe(phrases.length)
+  })
+
+  test('grupos dos Orixás do seed e das guias', () => {
+    const groups = catalogSettingsData.synonyms.map(({ terms }) => terms.map(({ term }) => term))
+    expect(groups).toEqual([
+      ['Iemanjá', 'Yemanjá', 'Janaína'],
+      ['Oxóssi', 'Odé'],
+      ['Ogum', 'Ogun'],
+      ['Xangô', 'Shango'],
+      ['Iansã', 'Oyá'],
+      ['Oxum', 'Oshun'],
+      ['Obaluaiê', 'Omulu', 'Omolu'],
+      ['Nanã', 'Nanã Buruquê'],
+      ['guia', 'fio de contas', 'colar'],
+    ])
+    // o primeiro termo de cada grupo de Orixá é o nome cadastrado no seed
+    for (const [first] of groups.slice(0, -1)) expect(SEED_ORIXA_TITLES).toContain(first)
   })
 })
