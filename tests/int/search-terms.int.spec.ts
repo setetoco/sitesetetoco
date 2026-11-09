@@ -4,6 +4,7 @@ import {
   expandSynonyms,
   MAX_QUERY_CHARS,
   MAX_QUERY_WORDS,
+  normalizePhrase,
   searchTerms,
   STOPWORDS,
 } from '@/lib/search/terms'
@@ -128,7 +129,7 @@ describe('expandSynonyms', () => {
     expect(expandSynonyms(['vela'], [['Vela', '', 'Círio', ' ']])).toEqual([['vela', 'cirio']])
   })
 
-  test('termo em dois grupos (salvo antes da validação) junta tudo sem repetir', () => {
+  test('termo em dois grupos (salvo antes da validação): vale o primeiro grupo', () => {
     expect(
       expandSynonyms(
         ['vela'],
@@ -137,6 +138,91 @@ describe('expandSynonyms', () => {
           ['Círio', 'Vela', 'candela'],
         ],
       ),
-    ).toEqual([['vela', 'cirio', 'candela']])
+    ).toEqual([['vela', 'cirio']])
+  })
+
+  const guiaGroup = [['Guia', 'Fio de Contas', 'Colar']]
+
+  test('sinônimo de várias palavras digitado vira um só lugar com o grupo inteiro', () => {
+    expect(expandSynonyms(searchTerms('fio de contas'), guiaGroup)).toEqual([
+      ['guia', 'fio de contas', 'colar'],
+    ])
+    expect(expandSynonyms(searchTerms('guia'), guiaGroup)).toEqual([
+      ['guia', 'fio de contas', 'colar'],
+    ])
+  })
+
+  test('grupo com hífen casa com o que o cliente digita, sem repetir após normalizar', () => {
+    const groups = [['Pombagira', 'Pomba-gira', 'Pomba Gira']]
+    expect(expandSynonyms(searchTerms('pomba-gira'), groups)).toEqual([['pombagira', 'pomba gira']])
+    expect(expandSynonyms(searchTerms('pomba gira'), groups)).toEqual([['pombagira', 'pomba gira']])
+    expect(expandSynonyms(searchTerms('Pombagira'), groups)).toEqual([['pombagira', 'pomba gira']])
+  })
+
+  test('a frase casada fica no meio dos outros termos, cada um no seu lugar', () => {
+    expect(expandSynonyms(searchTerms('vela fio de contas oxum'), guiaGroup)).toEqual([
+      ['vela'],
+      ['guia', 'fio de contas', 'colar'],
+      ['oxum'],
+    ])
+  })
+
+  test('parte da frase sozinha não ganha o grupo da frase', () => {
+    expect(expandSynonyms(searchTerms('fio'), guiaGroup)).toEqual([['fio']])
+    expect(expandSynonyms(searchTerms('contas fio'), guiaGroup)).toEqual([['contas'], ['fio']])
+  })
+
+  test('dois grupos possíveis: a frase mais longa vence; empate vale o primeiro grupo', () => {
+    const groups = [
+      ['Gira', 'Giro'],
+      ['Pomba Gira', 'Pombagira'],
+    ]
+    expect(expandSynonyms(searchTerms('pomba gira'), groups)).toEqual([['pomba gira', 'pombagira']])
+    expect(expandSynonyms(searchTerms('gira'), groups)).toEqual([['gira', 'giro']])
+    expect(expandSynonyms(searchTerms('pomba gira pomba'), groups)).toEqual([
+      ['pomba gira', 'pombagira'],
+    ])
+    expect(expandSynonyms(searchTerms('gira pomba'), groups)).toEqual([['gira', 'giro'], ['pomba']])
+  })
+
+  test('palavra curta em um grupo e frase longa em outro: a frase vence', () => {
+    const groups = [
+      ['Pomba', 'Pombo'],
+      ['Pomba Gira', 'Pombagira'],
+    ]
+    expect(expandSynonyms(searchTerms('pomba gira'), groups)).toEqual([['pomba gira', 'pombagira']])
+    expect(expandSynonyms(searchTerms('pomba'), groups)).toEqual([['pomba', 'pombo']])
+  })
+
+  test('dois termos do mesmo grupo viram dois lugares independentes', () => {
+    const slots = expandSynonyms(searchTerms('vela círio'), [['Vela', 'Círio']])
+    expect(slots).toEqual([
+      ['vela', 'cirio'],
+      ['vela', 'cirio'],
+    ])
+    expect(slots[0]).not.toBe(slots[1])
+  })
+
+  test('termo de grupo só com palavras vazias não casa com nada', () => {
+    expect(
+      expandSynonyms(searchTerms('vela de guia'), [
+        ['de', 'a'],
+        ['Vela', 'Círio'],
+      ]),
+    ).toEqual([['vela', 'cirio'], ['guia']])
+  })
+})
+
+describe('normalizePhrase', () => {
+  test('minúsculas, sem acento, pontuação e espaços viram um espaço só; palavras vazias ficam', () => {
+    expect(normalizePhrase('  Fio  de Contas ')).toBe('fio de contas')
+    expect(normalizePhrase('Pomba-gira')).toBe('pomba gira')
+    expect(normalizePhrase('Exu-Mirim, o Rei!')).toBe('exu mirim o rei')
+    expect(normalizePhrase('Iemanjá')).toBe('iemanja')
+  })
+
+  test('só pontuação ou vazio vira vazio', () => {
+    expect(normalizePhrase('')).toBe('')
+    expect(normalizePhrase(' - , ')).toBe('')
   })
 })
