@@ -134,32 +134,37 @@ function unconfirmed(req: PayloadRequest, msg: string, tx: Transaction, error: u
  * Antes de cobrar de novo o mesmo carrinho, resolve no MP as tentativas
  * `pending`: Pix com QR mostrado em qualquer idade (pago há segundos, o webhook
  * pode não ter chegado) e as demais com mais de 2 min. Com `paymentId` (cartão
- * sem notícia do webhook ou Pix com QR mostrado) → lê o pagamento e o aplica
- * como o webhook faria (aprovado vira pedido, recusado fecha, Pix ainda
- * pendente segue); sem resposta do MP → busca pela referência: aprovado lá é
- * lido e aplicado do mesmo jeito, sem cobrança lá ela fecha (`failed`). Na
- * dúvida, não cobra: 409 ou 503. As mais novas ficam para o `createAttempt`
- * decidir.
+ * sem notícia do webhook ou Pix com QR mostrado) → lê os pagamentos no MP todos
+ * de uma vez e aplica um por um como o webhook faria (aprovado vira pedido,
+ * recusado fecha, Pix ainda pendente segue); sem resposta do MP → busca pela
+ * referência: aprovado lá é lido e aplicado do mesmo jeito, sem cobrança lá ela
+ * fecha (`failed`). Na dúvida, não cobra: 409 ou 503. As mais novas ficam para
+ * o `createAttempt` decidir.
  */
 async function settlePreviousAttempts(
   req: PayloadRequest,
   cartID: number | string,
   client: MercadoPagoGateway,
 ): Promise<void> {
-  const attempts = await attemptsOf(req, cartID, ['pending'])
-  for (const tx of attempts.filter((tx) => isOld(tx) || isPixShown(tx))) {
-    const paymentId = tx.mercadopago?.paymentId
-    if (paymentId) {
-      let payment
-      try {
-        payment = await client.getPayment(paymentId)
-      } catch (error) {
-        unconfirmed(req, 'Falha ao ler a tentativa anterior no Mercado Pago', tx, error)
-      }
-      // Pix pago com webhook perdido vira pedido aqui; o createAttempt então recusa (409).
-      await settlePayment(req, payment)
-      continue
-    }
+  const attempts = (await attemptsOf(req, cartID, ['pending'])).filter(
+    (tx) => isOld(tx) || isPixShown(tx),
+  )
+  // Leituras em paralelo (cada QR mostrado é uma ida ao MP); as escritas, uma por vez.
+  const payments = await Promise.all(
+    attempts
+      .filter(answered)
+      .map((tx) =>
+        client
+          .getPayment(tx.mercadopago!.paymentId!)
+          .catch((error: unknown) =>
+            unconfirmed(req, 'Falha ao ler a tentativa anterior no Mercado Pago', tx, error),
+          ),
+      ),
+  )
+  // Pix pago com webhook perdido vira pedido aqui; o createAttempt então recusa (409).
+  for (const payment of payments) await settlePayment(req, payment)
+
+  for (const tx of attempts.filter((tx) => !answered(tx))) {
     const reference = tx.mercadopago?.reference
     // Sem referência a busca traria pagamentos de outras compras: não dá para confirmar.
     if (!reference) throw new PaymentError(UNCONFIRMED, 503)

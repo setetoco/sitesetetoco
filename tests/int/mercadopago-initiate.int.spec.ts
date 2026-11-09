@@ -897,6 +897,44 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
   })
 
+  test('2 Pix anteriores com QR mostrado → as leituras no MP começam juntas (a 2ª antes de a 1ª terminar) e a nova tentativa segue', async () => {
+    const { cart, old, paymentId } = await recentPix({
+      status: 'pending',
+      status_detail: 'pending_waiting_transfer',
+    })
+    const second = await initiateOn(cart, PIX) // 2º QR do mesmo carrinho
+    const other = second.txs.find((t) => t.id !== old.id)!
+    expect(other.mercadopago?.paymentId).toBeTruthy()
+    const byPayment = new Map([
+      [paymentId, old],
+      [other.mercadopago!.paymentId!, other],
+    ])
+    let finished = 0
+    const finishedWhenStarted: number[] = []
+    gotten = []
+    getPaid = async (id) => {
+      finishedWhenStarted.push(finished)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      finished++
+      const tx = byPayment.get(id)!
+      return {
+        id: Number(id),
+        status: 'pending',
+        status_detail: 'pending_waiting_transfer',
+        transaction_amount: tx.amount! / 100,
+        currency_id: 'BRL',
+        external_reference: tx.mercadopago!.reference!,
+        payment_method_id: 'pix',
+      }
+    }
+    const { result, txs } = await initiateOn(cart, PIX)
+    expect([...gotten].sort()).toEqual([...byPayment.keys()].sort())
+    expect(finishedWhenStarted).toEqual([0, 0]) // nenhuma leitura terminou antes de a outra começar
+    expect(result).toMatchObject({ status: 'pending', pix: { qrCode: 'copia-e-cola' } })
+    expect(result).not.toHaveProperty('error')
+    expect(txs).toHaveLength(3)
+  })
+
   test('cartão anterior em análise há mais de 2 min e a consulta ao MP falhou → 503, nada criado', async () => {
     const { cart, old } = await staleCard(new Error('fetch failed'))
     const { result, txs } = await initiateOn(cart, CARD)
