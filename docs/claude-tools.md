@@ -27,6 +27,8 @@ O que ajuda o Claude a construir a loja: plugins, skills e MCPs. Nada daqui faz 
 | pyright-lsp (`pyright-lsp@claude-plugins-official` 1.0.0) | plugin, usuário | Erros de tipo em Python (o projeto não tem Python) | instalado e desligado (`false` em `~/.claude/settings.json`) |
 | cc-plugin-you-should-know (`cc-plugin-you-should-know@builtin`) | plugin embutido do Claude Code, usuário | Vem com o próprio Claude Code; não aparece no `claude plugin list` | ligado (`true` em `~/.claude/settings.json`) |
 | Skill do Payload (oficial) | skill, projeto (`.claude/skills/payload/`) | Boas práticas do Payload | ligado |
+| baseline-ui (terceiros: [ibelick/ui-skills](https://github.com/ibelick/ui-skills), MIT, commit `97dea9e`, 07/11/2026) | skill, projeto (`.claude/skills/baseline-ui/`) | Acabamento de tela (espaçamento, hierarquia, tipografia, estados), ao terminar cada página da loja. Só texto, sem script. Regras do projeto valem mais: não cortar nome de produto (`line-clamp`, WCAG 1.4.12), `tracking-*` e gradientes por token são da marca, `motion/react` e `Base UI` não estão na stack | ligado desde 09/11/2026 (etapa 7) |
+| fixing-accessibility (terceiros: [ibelick/ui-skills](https://github.com/ibelick/ui-skills), MIT, commit `97dea9e`, 07/11/2026) | skill, projeto (`.claude/skills/fixing-accessibility/`) | Revisão de acessibilidade (nomes, teclado, foco, formulários, anúncios), ao terminar cada página da loja; correções pequenas. Só texto, sem script | ligado desde 09/11/2026 (etapa 7) |
 | frontend-design (oficial Anthropic) | plugin, projeto | Visual coerente, sem "cara de IA" | ligado |
 | Mercado Pago (`mercadopago@claude-plugins-official` 4.3.2) | plugin, projeto | `/mp-integrate`, `/mp-test-cards`, `/mp-test-setup`, `/mp-webhooks`, `/mp-review` (junto com `/code-review` antes de commit de pagamento). Tudo que pede `/mp-connect` (login na conta) espera o dono | instalado na etapa 5; desligado em 04/11/2026 até a etapa 11 (desligado, o hook que bloqueia a leitura do `.env` também sai) |
 | pr-review-toolkit (oficial Anthropic) | plugin, projeto | `/review-pr` completo, com os 6 agentes (`code-reviewer`, `silent-failure-hunter`, `pr-test-analyzer`, `type-design-analyzer`, `comment-analyzer`, `code-simplifier`, que pode editar o código); não substitui o `/code-review` de pagamento e segurança | ligado desde 04/11/2026 |
@@ -58,7 +60,6 @@ O hook `session-start` carrega o `using-superpowers` em toda sessão; ele manda 
 
 | Ferramenta | Para quê | Quando instalar |
 |---|---|---|
-| baseline-ui + fixing-accessibility | Acabamento de estados, espaçamentos e acessibilidade | Ao terminar cada página da loja |
 | Web Quality Skills (Addy Osmani) | Core Web Vitals, acessibilidade e SEO para Next.js | Etapas de SEO técnico e testes/performance |
 | Chrome DevTools MCP | Análise de desempenho e rede no navegador | Só na etapa de performance; desligar depois |
 | Motion skill (opcional) | Animações suaves | Só se a biblioteca Motion for adotada |

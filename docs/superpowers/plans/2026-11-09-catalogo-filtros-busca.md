@@ -282,6 +282,8 @@
 
 - [ ] **Step 1:** escrever. **Step 2:** **não rodar agora** (perf é do "Pronto", depois do Codex); só `tsc`. Commit `test(perf): category page budgets`.
 
+> **Acabamento da 7A (antes do Codex):** passar `/baseline-ui` e `/fixing-accessibility` nos arquivos de `src/components/catalog/` e `src/app/(app)/categoria/`. Corrigir só o que não conflita com `docs/design.md` e `docs/stack.md` (ver `docs/claude-tools.md`); commit `fix(catalog): UI and accessibility polish`. Na 7B, o mesmo para a `SearchPalette`.
+
 > **Fim da 7A → parar.** Avisar o dono: "7A pronta para o Codex" (branch `etapa-7-catalogo`). Corrigir o que o Codex achar (grave/comum) antes da 7B.
 
 ---
