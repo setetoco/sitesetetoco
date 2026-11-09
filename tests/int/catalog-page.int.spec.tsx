@@ -155,6 +155,14 @@ describe('topo da página', () => {
     expect(screen.getByText('Velas de sete dias, palito e votivas.').tagName).toBe('P')
   })
 
+  test('h1 com text-balance e a frase com text-pretty (sem cortar nada)', async () => {
+    await renderPage()
+    const h1 = screen.getByRole('heading', { level: 1 })
+    expect(h1.parentElement!.className.split(' ')).toContain('text-balance')
+    const phrase = screen.getByText('Velas de sete dias, palito e votivas.')
+    expect(phrase.className.split(' ')).toContain('text-pretty')
+  })
+
   test('link do caminho com área de toque de 44 × 44 px, mesmo com texto curto', async () => {
     await renderPage()
     const link = screen.getByRole('link', { name: 'Início' })
@@ -237,7 +245,8 @@ describe('resultados', () => {
     expect(title.getAttribute('tabindex')).toBeNull()
     const region = screen.getByRole('region', { name: 'Lista de produtos' })
     expect(region.id).toBe(RESULTS_ID)
-    expect(region.getAttribute('tabindex')).toBe('-1')
+    // Sem `tabindex` fixo: o clique do mouse no vão da lista acenderia o anel (focusResults põe e tira).
+    expect(region.getAttribute('tabindex')).toBeNull()
     expect(region.className).toContain('scroll-mt-')
     expect(region.className).toContain('focus:outline-2')
     expect(region.className).toContain('focus:outline-foco')
@@ -253,8 +262,12 @@ describe('resultados', () => {
     focusResults()
     const region = screen.getByRole('region', { name: 'Lista de produtos' })
     expect(document.activeElement).toBe(region)
+    expect(region.getAttribute('tabindex')).toBe('-1')
     expect(scrolled).toHaveBeenCalledTimes(1)
     expect(scrolled.mock.instances[0]).toBe(region)
+    // Ao sair, a seção volta a não ser focável: o clique do mouse não acende o anel.
+    region.blur()
+    expect(region.getAttribute('tabindex')).toBeNull()
   })
 
   test('a coluna de filtros não fica presa (sticky): coluna alta esconderia opções', async () => {

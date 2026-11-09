@@ -65,18 +65,9 @@ const RESULT: CatalogResult = {
   inStock: { count: 7, checked: false, disabled: false },
 }
 
-const PATH = '/categoria/velas'
-
 function setup(query: Partial<CatalogQuery> = {}, result: CatalogResult = RESULT) {
   const onChange = vi.fn()
-  render(
-    <CatalogFilters
-      result={result}
-      query={{ ...QUERY, ...query }}
-      path={PATH}
-      onChange={onChange}
-    />,
-  )
+  render(<CatalogFilters result={result} query={{ ...QUERY, ...query }} onChange={onChange} />)
   return { onChange }
 }
 
@@ -193,10 +184,39 @@ describe('CatalogFilters', () => {
     expect(second.onChange).toHaveBeenLastCalledWith({ ...QUERY, emEstoque: true })
   })
 
-  test('"Limpar filtros" mantém o q e tira os filtros', () => {
-    setup({ q: 'vela', linha: ['ogum'], preco: 'ate-50', emEstoque: true, pagina: 2 })
-    expect(screen.getByRole('link', { name: 'Limpar filtros' }).getAttribute('href')).toBe(
-      '/categoria/velas?q=vela',
+  test('na página 3, qualquer mudança manda pagina: 1', () => {
+    const { onChange } = setup({ pagina: 3 })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ogum, 8 produtos' }))
+    expect(onChange).toHaveBeenLastCalledWith({ ...QUERY, linha: ['ogum'], pagina: 1 })
+    fireEvent.click(screen.getByRole('radio', { name: 'Até R$ 50, 6 produtos' }))
+    expect(onChange).toHaveBeenLastCalledWith({ ...QUERY, preco: 'ate-50', pagina: 1 })
+  })
+
+  test('"Limpar filtros" é botão (age, não navega): mantém q e ordem, tira os filtros, volta à página 1', () => {
+    const { onChange } = setup({
+      q: 'vela',
+      ordem: 'menor-preco',
+      linha: ['ogum'],
+      preco: 'ate-50',
+      emEstoque: true,
+      pagina: 2,
+    })
+    expect(screen.queryByRole('link', { name: 'Limpar filtros' })).toBeNull()
+    const clear = screen.getByRole('button', { name: 'Limpar filtros' })
+    expect(clear.tagName).toBe('BUTTON')
+    expect(clear.dataset.slot).toBe('button') // o ui/button da loja
+    fireEvent.click(clear)
+    expect(onChange).toHaveBeenCalledWith({ ...QUERY, q: 'vela', ordem: 'menor-preco', pagina: 1 })
+  })
+
+  test('"Limpar filtros": contorno marrom (secundário), pílula, borda padrão do protótipo (.f-clear)', () => {
+    setup()
+    const classes = screen.getByRole('button', { name: 'Limpar filtros' }).className.split(' ')
+    expect(classes).toEqual(
+      expect.arrayContaining(['rounded-pill', 'border-borda-padrao', 'text-texto-secundario']),
     )
+    expect(classes).not.toContain('border-borda-enfase')
+    // nunca o dourado: só a compra é dourada
+    expect(classes.join(' ')).not.toMatch(/destaque/)
   })
 })

@@ -6,13 +6,34 @@ import { Button } from '@/components/ui/button'
 import { type CatalogQuery, catalogHref, NO_FILTERS } from '@/lib/catalog/params'
 import type { CatalogItem } from '@/lib/catalog/types'
 
-import { CatalogCard } from './CatalogCard'
+import { type CardProduct, CatalogCard } from './CatalogCard'
 
 /** 1ª linha da grade no computador (3 colunas): a foto do LCP está nela. */
 const PRELOADED = 3
 
-/** Classes da grade: a página e o esqueleto de carregamento usam a mesma (nada pula). */
+/** Classes da grade (`.plp-grid`); o catálogo não tem esqueleto (docs/design.md, Layout 3). */
 const CATALOG_GRID_CLASS = 'grid grid-cols-2 gap-3 md:grid-cols-3 lg:gap-5'
+
+/** Só o que o card (cliente) usa: `terms` e `createdAt` não vão ao navegador. */
+const cardProduct = ({
+  id,
+  slug,
+  title,
+  cents,
+  hasVariants,
+  inStock,
+  categoryTitle,
+  image,
+}: CatalogItem): CardProduct => ({
+  id,
+  slug,
+  title,
+  cents,
+  hasVariants,
+  inStock,
+  ...(categoryTitle ? { category: categoryTitle } : {}),
+  ...(image ? { image } : {}),
+})
 
 /**
  * Grade de resultados (`.plp-grid` de categoria.html): 2 colunas no celular
@@ -29,11 +50,12 @@ export function CatalogGrid({
   showExamples?: boolean
 }) {
   return (
-    <ul className={CATALOG_GRID_CLASS}>
+    // role="list": o WebKit deixa de expor a lista sem marcador (list-style: none).
+    <ul role="list" className={CATALOG_GRID_CLASS}>
       {items.map((item, index) => (
         <li key={item.id}>
           <CatalogCard
-            product={{ ...item, category: item.categoryTitle }}
+            product={cardProduct(item)}
             preload={index < PRELOADED}
             imageUsage="catalogCard"
             showExamples={showExamples}

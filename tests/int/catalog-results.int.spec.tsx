@@ -142,6 +142,31 @@ describe('ResultsBar: chips dos filtros ativos', () => {
     expect(hrefOf('Limpar tudo')).toBe(`${PATH}?q=vela&ordem=menor-preco`)
   })
 
+  test('chip e "Limpar tudo" crescem com o nome (min-h-8, nunca h-8): texto em 2 linhas não vaza', () => {
+    bar(ACTIVE)
+    const chip = screen.getByRole('link', { name: 'Remover filtro Até R$ 50' }).className.split(' ')
+    const clear = screen.getByRole('link', { name: 'Limpar tudo' }).className.split(' ')
+    for (const classes of [chip, clear]) {
+      expect(classes).toContain('min-h-8')
+      expect(classes).not.toContain('h-8')
+    }
+  })
+
+  test('a lista de chips tem role="list" (o Safari esconde a lista sem marcador)', () => {
+    bar(ACTIVE)
+    expect(screen.getByRole('list', { name: 'Filtros ativos' }).getAttribute('role')).toBe('list')
+  })
+
+  test('remover um chip não remonta os outros (chave estável: o leitor não perde o lugar)', () => {
+    const view = bar(ACTIVE)
+    const oxum = screen.getByRole('link', { name: 'Remover filtro Oxum' }).closest('li')
+    view.rerender(
+      <ResultsBar result={RESULT} query={{ ...ACTIVE, linha: ['oxum'] }} path={PATH} />,
+    )
+    expect(screen.queryByRole('link', { name: 'Remover filtro Ogum' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Remover filtro Oxum' }).closest('li')).toBe(oxum)
+  })
+
   test('sem filtro ativo: sem lista de chips e sem "Limpar tudo"', () => {
     bar({ q: 'vela' })
     expect(screen.queryByRole('list', { name: 'Filtros ativos' })).toBeNull()
@@ -227,6 +252,7 @@ describe('CatalogGrid', () => {
   test('uma lista com 12 cards, link para o produto', () => {
     render(<CatalogGrid items={twelve} />)
     const list = screen.getByRole('list')
+    expect(list.getAttribute('role')).toBe('list') // o Safari esconde a lista sem marcador
     expect(within(list).getAllByRole('listitem')).toHaveLength(12)
     expect(within(list).getAllByRole('article')).toHaveLength(12)
     expect(screen.getByRole('link', { name: 'Vela 1' }).getAttribute('href')).toBe(
@@ -263,7 +289,7 @@ describe('CatalogGrid', () => {
     render(<CatalogGrid items={twelve.slice(0, 5)} />)
     const loading = (n: number) =>
       screen.getByRole('img', { name: `Foto da vela ${n}` }).getAttribute('loading')
-    expect([1, 3].map(loading)).not.toContain('lazy')
+    expect([1, 2, 3].map(loading)).not.toContain('lazy')
     expect(loading(4)).toBe('lazy')
     expect(loading(5)).toBe('lazy')
   })

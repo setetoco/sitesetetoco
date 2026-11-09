@@ -250,6 +250,19 @@ test.describe('catálogo em 1440 px', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(FIXTURE_CATEGORY.title)
   })
 
+  // O link ativado some com a navegação e o Next não move o foco: sem isso, o foco cairia no body.
+  test('remover um chip pelo teclado: o foco vai à seção dos resultados, com o anel', async ({
+    page,
+  }) => {
+    await open(page, DESKTOP, '?linha=ogum&linha=oxum')
+    const chip = page.getByRole('link', { name: 'Remover filtro Ogum' })
+    await tabTo(page, chip)
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(`${base}${PATH}?linha=oxum`)
+    await expect(page.getByRole('link', { name: 'Remover filtro Ogum' })).toHaveCount(0)
+    await expectVisibleFocusRing(results(page))
+  })
+
   test('axe sem violações, com filtro ativo (chips)', async ({ page }) => {
     await open(page, DESKTOP, '?linha=ogum')
     await expect(page.getByRole('list', { name: 'Filtros ativos' })).toBeVisible()

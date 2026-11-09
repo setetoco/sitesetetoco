@@ -1,13 +1,13 @@
 'use client'
 
-import Link from 'next/link'
 import React, { useId } from 'react'
 
 import { ExampleSeal } from '@/components/store/ExampleSeal'
+import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { toast } from '@/components/ui/sonner'
-import { type CatalogQuery, catalogHref, NO_FILTERS } from '@/lib/catalog/params'
+import { type CatalogQuery, NO_FILTERS } from '@/lib/catalog/params'
 import type { CatalogResult, FacetGroup } from '@/lib/catalog/query'
 import type { CatalogFilterItem } from '@/lib/catalog/types'
 import { EXAMPLE_ITEM_TOAST } from '@/lib/example'
@@ -19,8 +19,6 @@ type Props = {
   /** Só grupos, faixas e estoque: vale o do servidor ou o da gaveta (lista enxuta). */
   result: CatalogResult<CatalogFilterItem>
   query: CatalogQuery
-  /** Caminho da página (`/categoria/velas`), base do "Limpar filtros". */
-  path: string
   /** Consulta nova a cada mudança; quem usa decide quando navegar. */
   onChange: (next: CatalogQuery) => void
   /** Disponibilidades de exemplo (só no desenvolvimento); em produção nem são renderizadas. */
@@ -122,7 +120,7 @@ function RadioRow({
  * e "Limpar filtros". Só o conteúdo: o painel em volta é da coluna da página
  * (a partir de `lg`) ou da gaveta do celular, que usam este mesmo componente.
  */
-export function CatalogFilters({ result, query, path, onChange, showExamples = false }: Props) {
+export function CatalogFilters({ result, query, onChange, showExamples = false }: Props) {
   const uid = useId()
   // Mudar filtro volta para a página 1 (como o `catalogHref`).
   const change = (patch: Partial<CatalogQuery>) => onChange({ ...query, ...patch, pagina: 1 })
@@ -200,18 +198,18 @@ export function CatalogFilters({ result, query, path, onChange, showExamples = f
           : null}
       </FilterGroup>
 
-      {/* Link sem JavaScript; com ele, limpar é mais uma mudança (a gaveta só aplica em "Ver N produtos"). */}
-      <Link
-        href={catalogHref(path, query, NO_FILTERS)}
-        onClick={(event) => {
-          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-          event.preventDefault()
-          change(NO_FILTERS)
-        }}
-        className="flex min-h-11 w-full items-center justify-center rounded-pill border border-borda-enfase px-4 text-sm font-semiforte text-texto-secundario transicao-suave hover:border-feedback-erro-texto hover:text-feedback-erro-texto"
+      {/* Botão, não link: limpar é mais uma mudança (na gaveta só muda o rascunho; nada navega).
+          Sem JavaScript as caixas também não filtram, e os chips da barra já são links de verdade.
+          Secundário (contorno marrom) com a borda `borda-padrao` do `.f-clear` do protótipo:
+          o texto identifica o controle, a borda não precisa dos 3:1. */}
+      <Button
+        variant="secondary"
+        size="md"
+        onClick={() => change(NO_FILTERS)}
+        className="w-full rounded-pill border-borda-padrao px-4 text-sm text-texto-secundario hover:border-feedback-erro-texto hover:bg-superficie-cartao hover:text-feedback-erro-texto"
       >
         Limpar filtros
-      </Link>
+      </Button>
     </div>
   )
 }

@@ -95,11 +95,14 @@ export function CatalogPage({
     <div className={CATALOG_PAGE_CLASS}>
       <Breadcrumb items={breadcrumb} />
       <header className="mb-5.5">
-        {/* O termo da busca vem do cliente: palavra longa quebra (sem rolagem lateral em 320 px). */}
-        <SectionTitle as="h1" className="wrap-anywhere">
+        {/* O termo da busca vem do cliente: palavra longa quebra (sem rolagem lateral em 320 px).
+            text-balance/text-pretty: a última linha não fica com uma palavra só (nada é cortado). */}
+        <SectionTitle as="h1" className="wrap-anywhere text-balance">
           {search ? resultsFor(result.total, search.q) : title}
         </SectionTitle>
-        {description ? <p className="mt-1 text-sm text-texto-secundario">{description}</p> : null}
+        {description ? (
+          <p className="mt-1 text-sm text-pretty text-texto-secundario">{description}</p>
+        ) : null}
       </header>
 
       {store.length === 0 ? (
@@ -116,13 +119,13 @@ export function CatalogPage({
             path={path}
             showExamples={showExamples}
           />
-          {/* Alvo do foco ao trocar de página, com o anel do token `foco` em `focus:` (foco
-              por script não acende `:focus-visible` em todo navegador). Fora da ordem de Tab.
+          {/* Alvo do foco ao trocar de página (`focusResults`, que põe o `tabindex` na hora e tira
+              no blur: fixo, o clique do mouse no vão da lista acenderia o anel), com o anel do
+              token `foco` em `focus:` (foco por script não acende `:focus-visible` em todo navegador).
               O `scroll-padding` do html já tira o cabeçalho preso; a margem dá respiro. */}
           <section
             id={RESULTS_ID}
             aria-labelledby={RESULTS_TITLE_ID}
-            tabIndex={-1}
             className="relative min-w-0 scroll-mt-4 focus:outline-2 focus:outline-offset-2 focus:outline-foco"
           >
             {/* Só dá o nome à seção: o protótipo não tem título visível aqui. */}

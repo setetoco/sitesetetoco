@@ -80,10 +80,10 @@ const BASE = { categoria: 'velas' }
 const resultFor = (query: CatalogQuery) =>
   runCatalogQuery({ items: ITEMS, lists: LISTS }, query, { ranges: RANGES, base: BASE })
 
-/** A seção dos resultados da página: alvo do foco, nomeada pelo título. */
+/** A seção dos resultados da página (sem `tabindex` fixo: `focusResults()` põe e tira), nomeada pelo título. */
 function Results() {
   return (
-    <section id={RESULTS_ID} tabIndex={-1} aria-labelledby={RESULTS_TITLE_ID}>
+    <section id={RESULTS_ID} aria-labelledby={RESULTS_TITLE_ID}>
       <h2 id={RESULTS_TITLE_ID}>Produtos</h2>
     </section>
   )
@@ -155,7 +155,7 @@ describe('FiltersEnhancer (computador)', () => {
   test('"Limpar filtros" também é uma mudança: mantém busca e ordem', () => {
     vi.useFakeTimers()
     desktop({ linha: ['ogum'], ordem: 'menor-preco', q: 'vela' })
-    fireEvent.click(screen.getByRole('link', { name: 'Limpar filtros' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }))
     act(() => vi.advanceTimersByTime(250))
     expect(router.push).toHaveBeenCalledWith('/categoria/velas?q=vela&ordem=menor-preco', {
       scroll: false,
@@ -181,7 +181,7 @@ describe('FiltersEnhancer (computador)', () => {
     const ogum = screen.getByRole('checkbox', { name: 'Ogum, 8 produtos' })
     fireEvent.click(ogum)
     fireEvent.click(ogum)
-    fireEvent.click(screen.getByRole('link', { name: 'Limpar filtros' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }))
     act(() => vi.advanceTimersByTime(500))
     expect(router.push).not.toHaveBeenCalled()
     expect(scrolled).not.toHaveBeenCalled()
@@ -224,6 +224,27 @@ describe('FiltersEnhancer (computador)', () => {
     rerender({ linha: ['ogum'], pagina: 2 })
     expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Produtos' }))
     expect(scrolled).toHaveBeenCalledTimes(1)
+  })
+
+  test('filtro mudou e o foco se perdeu (chip removido, "Limpar tudo"): o foco vai aos resultados', () => {
+    const { rerender } = desktop({ linha: ['ogum', 'oxum'] })
+    // o link ativado sumiu com a navegação: o foco cai no body (o Next não o move)
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    expect(document.activeElement).toBe(document.body)
+    rerender({ linha: ['oxum'] })
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Produtos' }))
+    expect(scrolled).toHaveBeenCalledTimes(1)
+  })
+
+  test('filtro mudou com o foco em outro controle: nada se move', () => {
+    const { rerender } = desktop({ linha: ['ogum'] })
+    const sort = document.createElement('button')
+    document.body.append(sort)
+    sort.focus()
+    rerender({ linha: ['ogum'], ordem: 'menor-preco' })
+    expect(document.activeElement).toBe(sort)
+    expect(scrolled).not.toHaveBeenCalled()
+    sort.remove()
   })
 })
 
@@ -287,6 +308,19 @@ describe('FiltersDrawer (celular)', () => {
     const dialog = open()
     const title = within(dialog).getByRole('heading', { name: 'Filtrar' })
     expect(title.className).toContain('text-texto-inverso')
+  })
+
+  test('a contagem nova é anunciada dentro da gaveta: um status (sr-only) que segue o rascunho', () => {
+    mobile()
+    const dialog = open()
+    const statuses = within(dialog).getAllByRole('status')
+    expect(statuses).toHaveLength(1)
+    const status = statuses[0]!
+    expect(status.textContent).toBe('9 produtos')
+    expect(status.className.split(' ')).toContain('sr-only')
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Ogum, 8 produtos' }))
+    expect(within(dialog).getByRole('status')).toBe(status) // a mesma região: o leitor anuncia a mudança
+    expect(status.textContent).toBe('8 produtos')
   })
 
   test('singular: "Ver 1 produto"', () => {
@@ -360,7 +394,7 @@ describe('FiltersDrawer (celular)', () => {
     mobile({ linha: ['ogum'] })
     const dialog = open('Filtrar, 1 filtro ativo')
     expect(within(dialog).getByRole('button', { name: 'Ver 8 produtos' })).toBeTruthy()
-    fireEvent.click(within(dialog).getByRole('link', { name: 'Limpar filtros' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Limpar filtros' }))
     expect(router.push).not.toHaveBeenCalled()
     expect(within(dialog).getByRole('button', { name: 'Ver 9 produtos' })).toBeTruthy()
   })

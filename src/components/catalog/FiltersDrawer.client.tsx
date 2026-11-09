@@ -144,12 +144,16 @@ export function FiltersDrawer({ query, path, items, lists, ranges, base, showExa
           <CatalogFilters
             result={result}
             query={draft}
-            path={path}
             onChange={setDraft}
             showExamples={showExamples}
           />
         </div>
         <div className="border-t border-borda-padrao p-3">
+          {/* A contagem da barra de resultados fica atrás do modal (inerte): a gaveta anuncia
+              a dela. Nasce com a gaveta: só a mudança é anunciada ("marcado, 8 produtos"). */}
+          <p role="status" className="sr-only">
+            {products(result.total)}
+          </p>
           <Button variant="primary" size="md" onClick={apply} className="w-full rounded-pill">
             Ver {products(result.total)}
           </Button>

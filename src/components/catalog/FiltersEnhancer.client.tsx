@@ -22,6 +22,10 @@ type Props = {
 /** Espera depois da última mudança: setas no Preço e cliques seguidos viram uma navegação só. */
 const DEBOUNCE_MS = 250
 
+/** Nada focado (o elemento ativado saiu da página): o leitor de tela fica sem posição. */
+const focusLost = () =>
+  document.activeElement === null || document.activeElement === document.body
+
 /**
  * Coluna de filtros do computador (`.plp-filters` de categoria.html; só a
  * partir de `lg`, pelo CSS). Mudar aplica sozinho: a caixa marca na hora e,
@@ -29,7 +33,8 @@ const DEBOUNCE_MS = 250
  * rolar (o foco fica no controle). O endereço volta a mandar quando a nossa
  * navegação chega; se ele mudar por fora antes disso (ordem, chip, voltar), a
  * mudança que esperava cai. Trocar só de página rola até os resultados e foca
- * a seção deles.
+ * a seção deles; mudar filtro também, mas só quando o foco se perdeu (o chip,
+ * o "Limpar tudo" ou o "Limpar todos os filtros" ativado sumiu da página).
  */
 export function FiltersEnhancer({ result, query, path, showExamples }: Props) {
   const router = useRouter()
@@ -75,11 +80,14 @@ export function FiltersEnhancer({ result, query, path, showExamples }: Props) {
   }
 
   // Só a página mudou (paginação, voltar): leva o leitor ao começo da lista nova.
+  // Filtro mudou e o foco caiu no body (o link ativado sumiu; o Next não move o
+  // foco): idem. A caixa da coluna mantém o foco, então o caso comum não pula.
   const last = useRef({ filters, pagina: query.pagina })
   useEffect(() => {
     const before = last.current
     last.current = { filters, pagina: query.pagina }
     if (before.filters === filters && before.pagina !== query.pagina) focusResults()
+    else if (before.filters !== filters && focusLost()) focusResults()
   }, [filters, query.pagina])
 
   return (
@@ -90,7 +98,6 @@ export function FiltersEnhancer({ result, query, path, showExamples }: Props) {
       <CatalogFilters
         result={result}
         query={draft}
-        path={path}
         onChange={onChange}
         showExamples={showExamples}
       />
