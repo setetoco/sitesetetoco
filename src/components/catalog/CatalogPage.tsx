@@ -16,7 +16,7 @@ import { FiltersDrawer } from './FiltersDrawer.client'
 import { FiltersEnhancer } from './FiltersEnhancer.client'
 import { Pagination } from './Pagination'
 import { ResultsBar } from './ResultsBar'
-import { RESULTS_TITLE_ID } from './resultsTitle'
+import { RESULTS_ID, RESULTS_TITLE_ID } from './resultsTitle'
 
 /** Largura e respiro da página (`main` de categoria.html: 24 px no topo, 20 px nos lados). */
 export const CATALOG_PAGE_CLASS = 'mx-auto w-full max-w-loja px-5 pt-6 pb-14'
@@ -84,10 +84,17 @@ export function CatalogPage({
         <div className={CATALOG_COLUMNS_CLASS}>
           {/* Os filtros não usam a lista de produtos: sem ela, o payload do cliente fica menor. */}
           <FiltersEnhancer result={{ ...result, items: [] }} query={query} path={path} />
-          <section aria-labelledby={RESULTS_TITLE_ID} className="relative min-w-0">
-            {/* Alvo do foco ao trocar de página (o protótipo não tem título visível). O
-                `scroll-padding` do html já tira o cabeçalho preso; a margem dá respiro. */}
-            <h2 id={RESULTS_TITLE_ID} tabIndex={-1} className="sr-only scroll-mt-4">
+          {/* Alvo do foco ao trocar de página, com o anel do token `foco` em `focus:` (foco
+              por script não acende `:focus-visible` em todo navegador). Fora da ordem de Tab.
+              O `scroll-padding` do html já tira o cabeçalho preso; a margem dá respiro. */}
+          <section
+            id={RESULTS_ID}
+            aria-labelledby={RESULTS_TITLE_ID}
+            tabIndex={-1}
+            className="relative min-w-0 scroll-mt-4 focus:outline-2 focus:outline-offset-2 focus:outline-foco"
+          >
+            {/* Só dá o nome à seção: o protótipo não tem título visível aqui. */}
+            <h2 id={RESULTS_TITLE_ID} className="sr-only">
               Lista de produtos
             </h2>
             <ResultsBar

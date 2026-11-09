@@ -4,7 +4,7 @@ import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
 import { FiltersDrawer } from '@/components/catalog/FiltersDrawer.client'
 import { FiltersEnhancer } from '@/components/catalog/FiltersEnhancer.client'
-import { RESULTS_TITLE_ID } from '@/components/catalog/resultsTitle'
+import { RESULTS_ID, RESULTS_TITLE_ID } from '@/components/catalog/resultsTitle'
 import type { CatalogQuery } from '@/lib/catalog/params'
 import { runCatalogQuery } from '@/lib/catalog/query'
 import { priceRanges } from '@/lib/catalog/settings'
@@ -80,11 +80,12 @@ const BASE = { categoria: 'velas' }
 const resultFor = (query: CatalogQuery) =>
   runCatalogQuery({ items: ITEMS, lists: LISTS }, query, { ranges: RANGES, base: BASE })
 
-function Title() {
+/** A seção dos resultados da página: alvo do foco, nomeada pelo título. */
+function Results() {
   return (
-    <h2 id={RESULTS_TITLE_ID} tabIndex={-1}>
-      Produtos
-    </h2>
+    <section id={RESULTS_ID} tabIndex={-1} aria-labelledby={RESULTS_TITLE_ID}>
+      <h2 id={RESULTS_TITLE_ID}>Produtos</h2>
+    </section>
   )
 }
 
@@ -93,7 +94,7 @@ describe('FiltersEnhancer (computador)', () => {
     const q = { ...QUERY, ...query }
     const view = render(
       <>
-        <Title />
+        <Results />
         <FiltersEnhancer result={resultFor(q)} query={q} path={PATH} />
       </>,
     )
@@ -101,7 +102,7 @@ describe('FiltersEnhancer (computador)', () => {
       const n = { ...QUERY, ...next }
       view.rerender(
         <>
-          <Title />
+          <Results />
           <FiltersEnhancer result={resultFor(n)} query={n} path={PATH} />
         </>,
       )
@@ -217,11 +218,11 @@ describe('FiltersEnhancer (computador)', () => {
     expect(scrolled).not.toHaveBeenCalled()
   })
 
-  test('trocar de página rola até os resultados e foca o título', () => {
+  test('trocar de página rola até os resultados e foca a seção', () => {
     const { rerender } = desktop({ linha: ['ogum'] })
-    expect(document.activeElement).not.toBe(screen.getByRole('heading', { name: 'Produtos' }))
+    expect(document.activeElement).not.toBe(screen.getByRole('region', { name: 'Produtos' }))
     rerender({ linha: ['ogum'], pagina: 2 })
-    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Produtos' }))
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Produtos' }))
     expect(scrolled).toHaveBeenCalledTimes(1)
   })
 })
@@ -229,7 +230,7 @@ describe('FiltersEnhancer (computador)', () => {
 describe('FiltersDrawer (celular)', () => {
   const drawer = (q: CatalogQuery) => (
     <>
-      <Title />
+      <Results />
       <FiltersDrawer
         query={q}
         path={PATH}
@@ -291,7 +292,7 @@ describe('FiltersDrawer (celular)', () => {
   /** O Radix devolve o foco ao fechar num `setTimeout`: espera ele passar. */
   const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)))
 
-  test('"Ver N produtos" aplica com um push, fecha e foca o título só quando a navegação chega', async () => {
+  test('"Ver N produtos" aplica com um push, fecha e foca os resultados só quando a navegação chega', async () => {
     // push que demora: a transição fica pendente até `land()`
     let land!: () => void
     router.push.mockImplementationOnce(() => new Promise<void>((resolve) => (land = resolve)))
@@ -303,10 +304,10 @@ describe('FiltersDrawer (celular)', () => {
     expect(router.push).toHaveBeenCalledWith('/categoria/velas?linha=ogum', { scroll: false })
     expect(screen.queryByRole('dialog')).toBeNull()
     await settle()
-    const heading = screen.getByRole('heading', { name: 'Produtos' })
-    expect(document.activeElement).not.toBe(heading) // ainda navegando
+    const results = screen.getByRole('region', { name: 'Produtos' })
+    expect(document.activeElement).not.toBe(results) // ainda navegando
     await act(async () => land())
-    expect(document.activeElement).toBe(heading)
+    expect(document.activeElement).toBe(results)
   })
 
   test('rota muda por fora com a gaveta aberta (voltar/avançar): fecha e descarta o rascunho', () => {

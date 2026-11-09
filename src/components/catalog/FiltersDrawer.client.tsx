@@ -13,7 +13,7 @@ import type { CatalogData, CatalogFilterItem } from '@/lib/catalog/types'
 
 import { CatalogFilters } from './CatalogFilters.client'
 import { products } from './FilterGroup'
-import { focusResultsTitle } from './resultsTitle'
+import { focusResults } from './resultsTitle'
 
 type Props = {
   /** Filtros aplicados (o endereço). */
@@ -45,7 +45,7 @@ function activeFilterCount(query: CatalogQuery): number {
  * categoria.html; o botão some a partir de `lg`, pelo CSS). A gaveta guarda um
  * rascunho: contagens e "Ver N produtos" saem de `runCatalogQuery` no próprio
  * navegador, sobre a lista enxuta. Só "Ver N produtos" aplica (um push) e leva
- * o foco ao título dos resultados; Esc e "Fechar filtros" descartam e o foco
+ * o foco à seção dos resultados; Esc e "Fechar filtros" descartam e o foco
  * volta ao botão.
  */
 export function FiltersDrawer({ query, path, items, lists, ranges, base }: Props) {
@@ -53,15 +53,15 @@ export function FiltersDrawer({ query, path, items, lists, ranges, base }: Props
   const [isOpen, setIsOpen] = useState(false)
   const [draft, setDraft] = useState(query)
   const [isPending, startTransition] = useTransition()
-  /** Aplicou: o foco vai ao título, não volta ao botão. */
+  /** Aplicou: o foco vai aos resultados, não volta ao botão. */
   const applied = useRef(false)
-  /** Falta levar o foco ao título quando a navegação chegar (fim da transição). */
+  /** Falta levar o foco aos resultados quando a navegação chegar (fim da transição). */
   const focusAfterNav = useRef(false)
 
   useEffect(() => {
     if (focusAfterNav.current && !isPending && !isOpen) {
       focusAfterNav.current = false
-      focusResultsTitle()
+      focusResults()
     }
   }, [isPending, isOpen])
 

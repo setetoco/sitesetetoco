@@ -36,10 +36,11 @@ export function Breadcrumb({ items }: { items: Crumb[] }) {
               </li>
             ) : (
               <li key={href} className="flex items-center">
-                {/* Área de toque de 44 px em volta do texto, sem mudar a altura da linha. */}
+                {/* Área de toque de 44 × 44 px centrada no texto (texto curto não encolhe
+                    a área), sem mudar a altura da linha. */}
                 <Link
                   href={href}
-                  className="relative transicao-suave after:absolute after:-inset-x-1 after:-inset-y-3 after:content-[''] hover:text-destaque-texto"
+                  className="relative transicao-suave after:absolute after:top-1/2 after:left-1/2 after:h-11 after:w-[calc(100%+0.5rem)] after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] hover:text-destaque-texto"
                 >
                   {name}
                 </Link>

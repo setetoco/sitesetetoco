@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vi
 
 import { CATALOG_GRID_CLASS } from '@/components/catalog/CatalogGrid'
 import { CatalogPage } from '@/components/catalog/CatalogPage'
-import { RESULTS_TITLE_ID } from '@/components/catalog/resultsTitle'
+import { RESULTS_ID, RESULTS_TITLE_ID, focusResults } from '@/components/catalog/resultsTitle'
 import CategoryLoading from '@/app/(app)/categoria/[slug]/loading'
 import CategoryPage, { generateMetadata } from '@/app/(app)/categoria/[slug]/page'
 import type { CatalogData, CatalogItem } from '@/lib/catalog/types'
@@ -37,6 +37,32 @@ vi.mock('next/navigation', () => ({
 vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
   useCart: () => ({ addItem: vi.fn() }),
 }))
+/**
+ * No cliente, o `cache` do React não guarda nada. Aqui ele guarda por
+ * argumentos (`Object.is`, como no servidor, por requisição) e cada teste
+ * começa limpo: dá para provar que página e metadados leem o catálogo uma vez.
+ */
+const memo = vi.hoisted(() => ({ reset: () => {} }))
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('react')>()
+  const stores = new Set<{ args: unknown[]; value: unknown }[]>()
+  memo.reset = () => stores.forEach((store) => store.splice(0))
+  const cache = <A extends unknown[], R>(fn: (...args: A) => R) => {
+    const store: { args: unknown[]; value: R }[] = []
+    stores.add(store)
+    return (...args: A): R => {
+      const hit = store.find(
+        (entry) =>
+          entry.args.length === args.length && entry.args.every((a, i) => Object.is(a, args[i])),
+      )
+      if (hit) return hit.value
+      const value = fn(...args)
+      store.push({ args, value })
+      return value
+    }
+  }
+  return { ...actual, default: { ...actual, cache }, cache }
+})
 
 beforeAll(() => {
   // O Radix Select ("Ordenar por") usa APIs de ponteiro e rolagem que o jsdom não tem.
@@ -84,6 +110,7 @@ const DATA: CatalogData = {
 }
 
 beforeEach(() => {
+  memo.reset()
   db.catalog.mockResolvedValue(DATA)
   db.description.mockResolvedValue('Velas de sete dias, palito e votivas.')
 })
@@ -116,6 +143,20 @@ describe('topo da página', () => {
       'Velas',
     ])
     expect(screen.getByText('Velas de sete dias, palito e votivas.').tagName).toBe('P')
+  })
+
+  test('link do caminho com área de toque de 44 × 44 px, mesmo com texto curto', async () => {
+    await renderPage()
+    const link = screen.getByRole('link', { name: 'Início' })
+    expect(link.className).toContain('after:h-11')
+    expect(link.className).toContain('after:min-w-11')
+  })
+
+  test('página e metadados leem o catálogo uma vez só na mesma requisição (React.cache)', async () => {
+    await generateMetadata(args('velas'))
+    render(await CategoryPage(args('velas')))
+    expect(db.catalog).toHaveBeenCalledTimes(1)
+    expect(db.description).toHaveBeenCalledTimes(1)
   })
 
   test('JSON-LD BreadcrumbList com 2 itens, em URL completa', async () => {
@@ -163,15 +204,30 @@ describe('resultados', () => {
     await renderPage()
     expect(screen.getByRole('complementary', { name: 'Filtros de produtos' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Filtrar' })).toBeTruthy()
+    // O título só dá o nome à seção; o alvo do foco é a seção, com anel visível.
     const title = screen.getByRole('heading', { level: 2, name: 'Lista de produtos' })
     expect(title.id).toBe(RESULTS_TITLE_ID)
-    expect(title.getAttribute('tabindex')).toBe('-1')
-    expect(title.className).toContain('scroll-mt-')
-    expect(screen.getByRole('region', { name: 'Lista de produtos' })).toBeTruthy()
+    expect(title.getAttribute('tabindex')).toBeNull()
+    const region = screen.getByRole('region', { name: 'Lista de produtos' })
+    expect(region.id).toBe(RESULTS_ID)
+    expect(region.getAttribute('tabindex')).toBe('-1')
+    expect(region.className).toContain('scroll-mt-')
+    expect(region.className).toContain('focus:outline-2')
+    expect(region.className).toContain('focus:outline-foco')
     expect(screen.getByRole('status').textContent).toBe('14 produtos')
     // 12 por página; o guia (outra categoria) nunca entra
     expect(cards()).toHaveLength(12)
     expect(screen.queryByText('Guia de Ogum')).toBeNull()
+  })
+
+  test('focusResults() rola até a seção dos resultados e a foca (nunca o status)', async () => {
+    await renderPage()
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView')
+    focusResults()
+    const region = screen.getByRole('region', { name: 'Lista de produtos' })
+    expect(document.activeElement).toBe(region)
+    expect(scrolled).toHaveBeenCalledTimes(1)
+    expect(scrolled.mock.instances[0]).toBe(region)
   })
 
   test('a coluna de filtros não fica presa (sticky): coluna alta esconderia opções', async () => {
@@ -303,6 +359,15 @@ describe('erro ao ler o catálogo', () => {
     expect(log).toHaveBeenCalledWith(expect.stringContaining('[catalog]'), error)
   })
 
+  test('"Tentar de novo" codifica o slug no endereço', async () => {
+    db.catalog.mockRejectedValue(new Error('banco fora do ar'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await renderPage('velas doces')
+    expect(screen.getByRole('link', { name: 'Tentar de novo' }).getAttribute('href')).toBe(
+      '/categoria/velas%20doces',
+    )
+  })
+
   test('metadados não quebram: só noindex', async () => {
     db.catalog.mockRejectedValue(new Error('banco fora do ar'))
     expect(await generateMetadata(args('velas'))).toEqual({
@@ -355,6 +420,8 @@ describe('carregando', () => {
     const { container } = render(<CategoryLoading />)
     expect(container.querySelectorAll('[data-slot="card-skeleton"]')).toHaveLength(12)
     expect(container.querySelector('ul')!.className).toBe(CATALOG_GRID_CLASS)
+    // Linha da frase da categoria reservada (`<p class="mt-1 text-sm">`): a página não pula ao chegar.
+    expect(container.querySelector('.mb-5\\.5 > .mt-1.h-\\[1lh\\].text-sm')).not.toBeNull()
     await act(async () => {
       vi.runAllTimers()
     })

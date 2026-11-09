@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import React from 'react'
+import React, { cache } from 'react'
 
 import { CatalogLoadError, CatalogPage } from '@/components/catalog/CatalogPage'
 import { brand } from '@/lib/brand'
@@ -21,20 +21,27 @@ const NOINDEX = { index: false, follow: true }
 
 /**
  * Catálogo, configurações e frase da categoria; lança se a leitura falhar.
- * Slug que não é categoria cadastrada → 404.
+ * Slug que não é categoria cadastrada → 404. Uma leitura por requisição
+ * (`cache`): metadados e página dividem o mesmo resultado, e a chave é só o
+ * slug (os parâmetros da busca chegam em objetos diferentes).
  */
-async function loadCategory(slug: string, search: SearchParams) {
+const loadCategory = cache(async (slug: string) => {
   const [data, settings] = await Promise.all([getCatalog(), getCatalogSettings()])
   const category = data.lists.categoria.find((c) => c.slug === slug)
   // Só de categoria cadastrada: slug inventado não cria entrada no cache.
   const description = category ? await getCategoryDescription(slug) : null
-  const query = parseCatalogParams(search, {
+  // Só espaço conta como vazio: sem parágrafo e com a descrição padrão no Google.
+  return { data, settings, category, description: description?.trim() || undefined }
+})
+
+type Loaded = Awaited<ReturnType<typeof loadCategory>>
+
+function queryFor({ data, settings }: Loaded, search: SearchParams) {
+  return parseCatalogParams(search, {
     lists: data.lists,
     ranges: settings.ranges,
     allowCategory: false,
   })
-  // Só espaço conta como vazio: sem parágrafo e com a descrição padrão no Google.
-  return { data, settings, category, query, description: description?.trim() || undefined }
 }
 
 /** O mesmo endereço, com os parâmetros como chegaram (para "Tentar de novo"). */
@@ -51,17 +58,18 @@ function sameHref(path: string, search: SearchParams): string {
 
 export default async function CategoryPage({ params, searchParams }: Args) {
   const [{ slug }, search] = await Promise.all([params, searchParams])
-  const path = `/categoria/${slug}`
+  const path = `/categoria/${encodeURIComponent(slug)}`
 
-  let loaded: Awaited<ReturnType<typeof loadCategory>>
+  let loaded: Loaded
   try {
-    loaded = await loadCategory(slug, search)
+    loaded = await loadCategory(slug)
   } catch (error) {
     console.error(`[catalog] não foi possível ler o catálogo de ${path}`, error)
     return <CatalogLoadError retryHref={sameHref(path, search)} />
   }
-  const { data, settings, category, query, description } = loaded
+  const { data, settings, category, description } = loaded
   if (!category) notFound()
+  const query = queryFor(loaded, search)
 
   return (
     <CatalogPage
@@ -82,17 +90,18 @@ export default async function CategoryPage({ params, searchParams }: Args) {
 
 export async function generateMetadata({ params, searchParams }: Args): Promise<Metadata> {
   const [{ slug }, search] = await Promise.all([params, searchParams])
-  const path = `/categoria/${slug}`
+  const path = `/categoria/${encodeURIComponent(slug)}`
 
-  let loaded: Awaited<ReturnType<typeof loadCategory>>
+  let loaded: Loaded
   try {
-    loaded = await loadCategory(slug, search)
+    loaded = await loadCategory(slug)
   } catch {
     // A página mostra o erro e deixa o rastro no log; aqui só não indexa.
     return { robots: NOINDEX }
   }
-  const { category, query, description } = loaded
+  const { category, description } = loaded
   if (!category) notFound()
+  const query = queryFor(loaded, search)
 
   return {
     title: { absolute: `${category.title} | ${brand.name}` },

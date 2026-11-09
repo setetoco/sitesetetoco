@@ -8,7 +8,7 @@ import type { CatalogResult } from '@/lib/catalog/query'
 import type { CatalogFilterItem } from '@/lib/catalog/types'
 
 import { CatalogFilters } from './CatalogFilters.client'
-import { focusResultsTitle } from './resultsTitle'
+import { focusResults } from './resultsTitle'
 
 type Props = {
   result: CatalogResult<CatalogFilterItem>
@@ -27,7 +27,7 @@ const DEBOUNCE_MS = 250
  * rolar (o foco fica no controle). O endereço volta a mandar quando a nossa
  * navegação chega; se ele mudar por fora antes disso (ordem, chip, voltar), a
  * mudança que esperava cai. Trocar só de página rola até os resultados e foca
- * o título.
+ * a seção deles.
  */
 export function FiltersEnhancer({ result, query, path }: Props) {
   const router = useRouter()
@@ -77,7 +77,7 @@ export function FiltersEnhancer({ result, query, path }: Props) {
   useEffect(() => {
     const before = last.current
     last.current = { filters, pagina: query.pagina }
-    if (before.filters === filters && before.pagina !== query.pagina) focusResultsTitle()
+    if (before.filters === filters && before.pagina !== query.pagina) focusResults()
   }, [filters, query.pagina])
 
   return (

@@ -5,7 +5,7 @@ import { CATALOG_COLUMNS_CLASS, CATALOG_PAGE_CLASS } from '@/components/catalog/
 import { ProductGridSkeleton } from '@/components/store/Skeleton'
 
 /**
- * Categoria carregando: as caixas da página (caminho, título, coluna de
+ * Categoria carregando: as caixas da página (caminho, título e frase, coluna de
  * filtros, barra de resultados e a grade de 3 colunas) no tamanho final, para
  * nada pular quando ela chega. Só a grade anuncia "Carregando produtos…".
  */
@@ -16,8 +16,14 @@ export default function Loading() {
         <div className="mt-1 mb-4.5 flex h-[1lh] items-center text-sm">
           <span className="esqueleto h-3 w-28 rounded-miudo" />
         </div>
-        <div className="mb-5.5 flex h-[1lh] items-center font-display text-2xl leading-titulo md:text-3xl">
-          <span className="esqueleto h-6 w-40 rounded-miudo md:h-7" />
+        <div className="mb-5.5">
+          <div className="flex h-[1lh] items-center font-display text-2xl leading-titulo md:text-3xl">
+            <span className="esqueleto h-6 w-40 rounded-miudo md:h-7" />
+          </div>
+          {/* Linha da frase da categoria; some quando ela não tem frase. */}
+          <div className="mt-1 flex h-[1lh] items-center text-sm">
+            <span className="esqueleto h-3 w-56 rounded-miudo" />
+          </div>
         </div>
       </div>
       <div className={CATALOG_COLUMNS_CLASS}>
