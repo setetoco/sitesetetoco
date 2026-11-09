@@ -607,14 +607,43 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     expect(txs).toHaveLength(1)
   })
 
-  test('Pix anterior pending com paymentId (QR já mostrado) → segue: novo QR, sem buscar no MP', async () => {
-    const first = await initiate(PIX)
-    expect(first.txs[0]?.mercadopago?.paymentMethodId).toBe('pix')
-    const { result, txs } = await initiateOn(first.cart, PIX)
+  test('Pix anterior com QR mostrado agora (< 2 min) e o MP diz que continua pendente → segue: novo QR, lido no MP sem busca', async () => {
+    const { cart, old, paymentId } = await recentPix({
+      status: 'pending',
+      status_detail: 'pending_waiting_transfer',
+    })
+    const { result, txs } = await initiateOn(cart, PIX)
     expect(result).toMatchObject({ status: 'pending', pix: { qrCode: 'copia-e-cola' } })
-    expect(calls).toHaveLength(2)
+    expect(result).not.toHaveProperty('error')
+    expect(gotten).toEqual([paymentId])
     expect(searched).toEqual([])
-    expect(txs.map((t) => t.status)).toEqual(['pending', 'pending'])
+    expect(calls).toHaveLength(2)
+    expect(txs.map((t) => [t.id, t.status])).toContainEqual([old.id, 'pending'])
+    expect(txs).toHaveLength(2)
+  })
+
+  test('Pix anterior com QR mostrado agora (< 2 min) e o MP diz aprovado (webhook atrasado) → pedido criado agora, 409 "já comprado", cartão não cobrado', async () => {
+    const inventory = (await payload.findByID({ collection: 'products', id: productID })).inventory
+    const { cart, old, paymentId } = await recentPix({
+      status: 'approved',
+      status_detail: 'accredited',
+    })
+    try {
+      const { result, txs } = await initiateOn(cart, CARD)
+      expect(result).toMatchObject({ error: true, status: 409, message: PURCHASED })
+      expect(gotten).toEqual([paymentId])
+      expect(calls).toHaveLength(1) // só o Pix chegou ao MP: o cartão não foi cobrado
+      expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'succeeded']])
+      const orders = await payload.find({
+        collection: 'orders',
+        depth: 0,
+        where: { transactions: { equals: old.id } },
+      })
+      expect(orders.totalDocs).toBe(1)
+      expect(orders.docs[0]!.stockIssue ?? null).toBeNull()
+    } finally {
+      await payload.update({ collection: 'products', id: productID, data: { inventory } })
+    }
   })
 
   // Status desconhecido (novo no MP) conta como cobrança: na dúvida, não cobra.
@@ -738,31 +767,33 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
   ])(
     'webhook aprovou a tentativa anterior durante a reconciliação (%s) → 409 "já comprado", sem cobrar de novo',
     async (_, what) => {
-      const first = await initiate(PIX) // QR já mostrado: a reconciliação deixa seguir
-      const old = first.txs[0]!
-      const find = payload.find.bind(payload)
+      // QR já mostrado e ainda pendente no MP: a reconciliação deixa seguir.
+      const { cart, old } = await recentPix({
+        status: 'pending',
+        status_detail: 'pending_waiting_transfer',
+      })
+      const readPending = getPaid
       let paid = false
-      vi.spyOn(payload, 'find').mockImplementation((async (args: Parameters<typeof find>[0]) => {
-        const result = await find(args)
-        if (!paid && attemptsQuery(args)) {
-          paid = true
-          await (what === 'cart'
-            ? payload.db.updateOne({
-                collection: 'carts',
-                where: { id: { equals: first.cart.id } },
-                data: { purchasedAt: new Date().toISOString() },
-                options: { atomic: true },
-              })
-            : payload.db.updateOne({
-                collection: 'transactions',
-                where: { id: { equals: old.id } },
-                data: { status: 'succeeded' },
-                options: { atomic: true },
-              }))
-        }
-        return result
-      }) as never)
-      const { result, txs } = await initiateOn(first.cart, CARD)
+      // Logo depois de o MP dizer "pendente" à reconciliação, o webhook aprova a anterior.
+      getPaid = async (id) => {
+        const payment = await readPending(id)
+        paid = true
+        await (what === 'cart'
+          ? payload.db.updateOne({
+              collection: 'carts',
+              where: { id: { equals: cart.id } },
+              data: { purchasedAt: new Date().toISOString() },
+              options: { atomic: true },
+            })
+          : payload.db.updateOne({
+              collection: 'transactions',
+              where: { id: { equals: old.id } },
+              data: { status: 'succeeded' },
+              options: { atomic: true },
+            }))
+        return payment
+      }
+      const { result, txs } = await initiateOn(cart, CARD)
       expect(paid).toBe(true)
       expect(result).toMatchObject({ error: true, status: 409, message: PURCHASED })
       expect(calls).toHaveLength(1)
@@ -883,10 +914,14 @@ const staleCard = (mp: Partial<PaymentResponse> | Error) => staleAttempt(CARD, '
 /** Pix anterior com QR mostrado (`pending` com `paymentId`) há 3 min; idem. */
 const stalePix = (mp: Partial<PaymentResponse> | Error) => staleAttempt(PIX, 'pix', mp)
 
+/** Pix anterior com QR mostrado agora mesmo (menos de 2 min); idem. */
+const recentPix = (mp: Partial<PaymentResponse> | Error) => staleAttempt(PIX, 'pix', mp, 0)
+
 async function staleAttempt(
   paymentData: unknown,
   methodId: string,
   mp: Partial<PaymentResponse> | Error,
+  minutesAgo = 3,
 ) {
   const first = await initiate(paymentData)
   const old = first.txs[0]!
@@ -898,7 +933,7 @@ async function staleAttempt(
     id: old.id,
     data: { mercadopago: { ...old.mercadopago, paymentId } },
   })
-  await age(old.id, 3)
+  if (minutesAgo) await age(old.id, minutesAgo)
   getPaid = async () => {
     if (mp instanceof Error) throw mp
     return {

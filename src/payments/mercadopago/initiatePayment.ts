@@ -105,6 +105,9 @@ const isOld = (tx: Transaction) =>
 /** Cartão já enviado ao MP (Pix com `paymentId` é um QR mostrado, não cobrança). */
 const isCard = (tx: Transaction) =>
   !!tx.mercadopago?.paymentId && tx.mercadopago.paymentMethodId !== 'pix'
+/** Pix com QR mostrado: o cliente pode tê-lo pago agora mesmo, antes de o webhook chegar. */
+const isPixShown = (tx: Transaction) =>
+  !!tx.mercadopago?.paymentId && tx.mercadopago.paymentMethodId === 'pix'
 
 /** Tentativas do carrinho com esses status. */
 async function attemptsOf(
@@ -129,19 +132,22 @@ function unconfirmed(req: PayloadRequest, msg: string, tx: Transaction, error: u
 
 /**
  * Antes de cobrar de novo o mesmo carrinho, resolve no MP as tentativas
- * `pending` com mais de 2 min: com `paymentId` (cartão sem notícia do webhook
- * ou Pix com QR mostrado) → lê o pagamento e o aplica como o webhook faria
- * (aprovado vira pedido, recusado fecha, Pix ainda pendente segue); sem
- * resposta do MP → busca pela referência: aprovado lá é lido e aplicado do
- * mesmo jeito, sem cobrança lá ela fecha (`failed`). Na dúvida, não cobra: 409
- * ou 503. As mais novas ficam para o `createAttempt` decidir.
+ * `pending`: Pix com QR mostrado em qualquer idade (pago há segundos, o webhook
+ * pode não ter chegado) e as demais com mais de 2 min. Com `paymentId` (cartão
+ * sem notícia do webhook ou Pix com QR mostrado) → lê o pagamento e o aplica
+ * como o webhook faria (aprovado vira pedido, recusado fecha, Pix ainda
+ * pendente segue); sem resposta do MP → busca pela referência: aprovado lá é
+ * lido e aplicado do mesmo jeito, sem cobrança lá ela fecha (`failed`). Na
+ * dúvida, não cobra: 409 ou 503. As mais novas ficam para o `createAttempt`
+ * decidir.
  */
 async function settlePreviousAttempts(
   req: PayloadRequest,
   cartID: number | string,
   client: MercadoPagoGateway,
 ): Promise<void> {
-  for (const tx of (await attemptsOf(req, cartID, ['pending'])).filter(isOld)) {
+  const attempts = await attemptsOf(req, cartID, ['pending'])
+  for (const tx of attempts.filter((tx) => isOld(tx) || isPixShown(tx))) {
     const paymentId = tx.mercadopago?.paymentId
     if (paymentId) {
       let payment
