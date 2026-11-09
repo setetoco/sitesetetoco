@@ -180,9 +180,9 @@ async function settlePreviousAttempts(
     }
     // Pix pendente que o cliente nunca viu: se ele pagar, o webhook aceita a transação failed.
     if (found.some(charging)) throw new PaymentError(CONFIRMING, 409)
-    // Troca atômica: se o webhook chegou antes, não fecha.
-    if (!(await updatePending(req, tx.id, { status: 'failed' })))
-      throw new PaymentError(IN_PROGRESS, 409)
+    // Troca atômica: se o webhook chegou antes, não fecha; o createAttempt decide pelo
+    // estado atual (succeeded → "já comprado", processing → "sendo confirmado").
+    await updatePending(req, tx.id, { status: 'failed' })
   }
 }
 

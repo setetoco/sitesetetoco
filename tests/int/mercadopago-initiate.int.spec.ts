@@ -678,21 +678,24 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
   })
 
-  test('webhook pegou a tentativa antiga durante a busca (troca pending → failed não acontece) → 409 "em andamento", nada criado', async () => {
-    const { cart, old } = await unansweredAttempt(3)
-    search = async () => {
-      await payload.update({
-        collection: 'transactions',
-        id: old.id,
-        data: { status: 'processing' },
-      })
-      return []
-    }
-    const { result, txs } = await initiateOn(cart, PIX)
-    expect(result).toMatchObject({ error: true, status: 409, message: IN_PROGRESS })
-    expect(calls).toHaveLength(1)
-    expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'processing']])
-  })
+  // A troca pending → failed não acontece; quem decide é o createAttempt, pelo estado atual.
+  test.each([
+    ['liquidando (processing)', 'processing', CONFIRMING],
+    ['aprovou (succeeded)', 'succeeded', PURCHASED],
+  ] as const)(
+    'webhook pegou a tentativa antiga durante a busca e a %s → 409 com a mensagem certa, nada criado',
+    async (_, status, message) => {
+      const { cart, old } = await unansweredAttempt(3)
+      search = async () => {
+        await payload.update({ collection: 'transactions', id: old.id, data: { status } })
+        return []
+      }
+      const { result, txs } = await initiateOn(cart, PIX)
+      expect(result).toMatchObject({ error: true, status: 409, message })
+      expect(calls).toHaveLength(1)
+      expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, status]])
+    },
+  )
 
   test('clique duplo: 2 tentativas ao mesmo tempo no mesmo carrinho, sem tentativa anterior → o MP é chamado 1 vez e a outra recebe 409', async () => {
     const cart = await payload.create({
