@@ -118,22 +118,21 @@ test.describe('Frontend', () => {
   })
 
   test('can view and sort via shop page', async ({ page }) => {
-    // Search and sorting live on /shop (there is no /search route).
-    await page.goto(`${baseURL}/shop`)
+    // Filtros e ordem vivem na /shop (o catálogo novo, etapa 7). Só os em estoque: esgotado
+    // vai para o fim em qualquer ordem.
+    await page.goto(`${baseURL}/shop?disp=em-estoque`)
 
-    const productCard = page.locator(`a[href="/products/test-product"]`)
+    const productCard = page.locator(`main a[href="/products/test-product"]`).first()
     await productCard.waitFor({ state: 'visible' })
     await expect(productCard).toBeVisible()
 
-    const priceSort = page.getByText('Price: Low to high')
-    await priceSort.click()
-    await expect(page).toHaveURL(/\/shop\?sort=priceInBRL/)
+    await page.getByRole('combobox', { name: 'Ordenar por' }).click()
+    await page.getByRole('option', { name: 'Menor preço' }).click()
+    await expect(page).toHaveURL(/\/shop\?disp=em-estoque&ordem=menor-preco$/)
     await productCard.waitFor({ state: 'visible' })
 
-    // "R$ 1.234,56" -> 1234.56
-    const priceTexts = await page
-      .locator('div.grid > a div.font-mono > div:nth-child(2)')
-      .allTextContents()
+    // "R$ 1.234,56" -> 1234.56 (o preço do card, não a linha do Pix)
+    const priceTexts = await page.locator('main article p > .tnum').allTextContents()
     const prices = priceTexts.map((text) => Number(text.replace(/[^\d,]/g, '').replace(',', '.')))
     expect(prices.length).toBeGreaterThan(1)
     expect(prices).toEqual([...prices].sort((a, b) => a - b))

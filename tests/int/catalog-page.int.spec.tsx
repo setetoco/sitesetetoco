@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import React from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -7,21 +7,27 @@ import { CatalogPage } from '@/components/catalog/CatalogPage'
 import { RESULTS_ID, RESULTS_TITLE_ID, focusResults } from '@/components/catalog/resultsTitle'
 import CategoryLoading from '@/app/(app)/categoria/[slug]/loading'
 import CategoryPage, { generateMetadata } from '@/app/(app)/categoria/[slug]/page'
+import ShopLoading from '@/app/(app)/shop/loading'
+import ShopPage, { generateMetadata as shopMetadata } from '@/app/(app)/shop/page'
 import type { CatalogData, CatalogItem } from '@/lib/catalog/types'
 
 /**
  * Etapa 7, tarefa 12: a página `/categoria/[slug]` (categoria.html): caminho
  * "Você está aqui" + JSON-LD, `h1` e frase da categoria, coluna de filtros,
  * barra de resultados, grade e paginação; vazio, erro e 404; SEO (título,
- * descrição, canonical, noindex com filtro).
+ * descrição, canonical, noindex com filtro). Tarefa 13: a `/shop` (todos os
+ * produtos, com o grupo Categoria) e a busca provisória `?q=`.
  */
 
 const db = vi.hoisted(() => ({
   catalog: vi.fn(),
   description: vi.fn(),
+  search: vi.fn(),
 }))
 vi.mock('@/lib/catalog/load', () => ({ getCatalog: db.catalog }))
 vi.mock('@/lib/catalog/getCategoryDescription', () => ({ getCategoryDescription: db.description }))
+vi.mock('@/lib/catalog/search', () => ({ searchProducts: db.search }))
+vi.mock('@/lib/catalog/getCategorySlug', () => ({ getCategorySlug: vi.fn() }))
 vi.mock('@/lib/catalog/getCatalogSettings', async () => {
   const { DEFAULT_PRICE_LIMITS: limits, priceRanges: ranges } =
     await import('@/lib/catalog/settings')
@@ -30,6 +36,9 @@ vi.mock('@/lib/catalog/getCatalogSettings', async () => {
 const router = vi.hoisted(() => ({ push: vi.fn() }))
 vi.mock('next/navigation', () => ({
   useRouter: () => router,
+  permanentRedirect: (url: string) => {
+    throw new Error(`NEXT_REDIRECT ${url}`)
+  },
   notFound: () => {
     throw new Error('NEXT_NOT_FOUND')
   },
@@ -120,6 +129,7 @@ afterEach(() => {
   vi.restoreAllMocks()
   db.catalog.mockReset()
   db.description.mockReset()
+  db.search.mockReset()
 })
 
 type Search = Record<string, string | string[]>
@@ -427,5 +437,212 @@ describe('carregando', () => {
     })
     expect(screen.getByRole('status').textContent).toBe('Carregando produtos…')
     vi.useRealTimers()
+  })
+})
+
+describe('/shop: todos os produtos', () => {
+  const shopArgs = (search: Search = {}) => ({ searchParams: Promise.resolve(search) })
+  const renderShop = async (search: Search = {}) => render(await ShopPage(shopArgs(search)))
+  const aside = () => screen.getByRole('complementary', { name: 'Filtros de produtos' })
+  /** Nome do `h1` e da busca, como o leitor ouve. */
+  const h1 = () => screen.getByRole('heading', { level: 1 }).textContent
+
+  test('h1 "Todos os produtos", caminho Início › Todos os produtos e o catálogo todo', async () => {
+    await renderShop()
+    expect(h1()).toBe('Todos os produtos')
+    const crumb = screen.getByRole('navigation', { name: 'Você está aqui' })
+    expect(within(crumb).getByRole('link', { name: 'Início' }).getAttribute('href')).toBe('/')
+    expect(within(crumb).getByText('Todos os produtos').getAttribute('aria-current')).toBe('page')
+    // velas e a guia: nenhuma categoria de base
+    expect(screen.getByRole('status').textContent).toBe('15 produtos')
+    expect(db.search).not.toHaveBeenCalled()
+  })
+
+  test('grupo Categoria com as 12 categorias, na ordem do cadastro (sem o limite de 10)', async () => {
+    // cadastro fora da ordem alfabética: a lista segue o cadastro
+    const titles = Array.from({ length: 12 }, (_, i) => `Categoria ${String.fromCharCode(76 - i)}`)
+    const categoria = titles.map((title, i) => ({ slug: `cat-${i + 1}`, title }))
+    db.catalog.mockResolvedValue({
+      ...DATA,
+      items: categoria.map(({ slug }, i) => ({
+        ...vela(i + 1, 'ogum'),
+        terms: { categoria: [slug], linha: ['ogum'], finalidade: [], material: [] },
+      })),
+      lists: { ...DATA.lists, categoria },
+    })
+    await renderShop()
+    const group = within(aside()).getByRole('group', { name: 'Categoria' })
+    const boxes = within(group).getAllByRole('checkbox')
+    expect(boxes).toHaveLength(12)
+    titles.forEach((title, i) => {
+      expect(within(group).getByRole('checkbox', { name: `${title}, 1 produto` })).toBe(boxes[i])
+    })
+  })
+
+  test('?categoria=guias filtra pela categoria (só na /shop)', async () => {
+    await renderShop({ categoria: 'guias' })
+    expect(screen.getByRole('status').textContent).toBe('1 produto')
+    expect(screen.getByRole('link', { name: 'Remover filtro Guias' })).toBeTruthy()
+  })
+
+  test('página e metadados leem o catálogo uma vez só na mesma requisição (React.cache)', async () => {
+    db.search.mockResolvedValue(new Map([[1, 1]]))
+    await shopMetadata(shopArgs({ q: 'vela' }))
+    render(await ShopPage(shopArgs({ q: 'vela' })))
+    expect(db.catalog).toHaveBeenCalledTimes(1)
+    expect(db.search).toHaveBeenCalledTimes(1)
+  })
+
+  test('carregando: 12 cards na grade do catálogo, sem a linha da frase (a /shop não tem)', () => {
+    const { container } = render(<ShopLoading />)
+    expect(container.querySelectorAll('[data-slot="card-skeleton"]')).toHaveLength(12)
+    expect(container.querySelector('ul')!.className).toBe(CATALOG_GRID_CLASS)
+    expect(container.querySelector('.mb-5\\.5 > .mt-1')).toBeNull()
+  })
+
+  test('erro ao ler o catálogo: "Tentar de novo" para o mesmo endereço', async () => {
+    db.catalog.mockRejectedValue(new Error('banco fora do ar'))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await renderShop({ q: 'vela', pagina: '2' })
+    expect(h1()).toBe('Não foi possível carregar os produtos')
+    expect(screen.getByRole('link', { name: 'Tentar de novo' }).getAttribute('href')).toBe(
+      '/shop?q=vela&pagina=2',
+    )
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('[catalog]'), expect.any(Error))
+  })
+})
+
+describe('/shop?q= (busca provisória, até a 7B)', () => {
+  const shopArgs = (search: Search = {}) => ({ searchParams: Promise.resolve(search) })
+  const renderShop = async (search: Search = {}) => render(await ShopPage(shopArgs(search)))
+  const h1 = () => screen.getByRole('heading', { level: 1 }).textContent
+  /** A busca acha as velas 1, 2 e 3 (mesma nota: a mais nova primeiro). */
+  const found = () =>
+    db.search.mockResolvedValue(
+      new Map([
+        [1, 1],
+        [2, 1],
+        [3, 1],
+      ]),
+    )
+
+  test('?q=vela → "3 resultados para \'vela\'", só os achados, a mais nova primeiro', async () => {
+    found()
+    await renderShop({ q: '  vela ' })
+    expect(db.search).toHaveBeenCalledWith('vela')
+    expect(h1()).toBe("3 resultados para 'vela'")
+    expect(screen.getByRole('status').textContent).toBe('3 produtos')
+    expect(cards().map((card) => within(card).getByRole('heading').textContent)).toEqual([
+      'Vela Ogum 3',
+      'Vela Ogum 2',
+      'Vela Ogum 1',
+    ])
+    // o caminho segue "Todos os produtos"
+    const crumb = screen.getByRole('navigation', { name: 'Você está aqui' })
+    expect(within(crumb).getByText('Todos os produtos')).toBeTruthy()
+  })
+
+  test('um só: "1 resultado para \'ogum\'"', async () => {
+    db.search.mockResolvedValue(new Map([[20, 1]]))
+    await renderShop({ q: 'ogum' })
+    expect(h1()).toBe("1 resultado para 'ogum'")
+  })
+
+  test('com filtro, o número é o que sobra na grade', async () => {
+    found()
+    await renderShop({ q: 'vela', categoria: 'velas', ordem: 'menor-preco' })
+    expect(h1()).toBe("3 resultados para 'vela'")
+    expect(cards().map((card) => within(card).getByRole('heading').textContent)).toEqual([
+      'Vela Ogum 1',
+      'Vela Ogum 2',
+      'Vela Ogum 3',
+    ])
+  })
+
+  test('a gaveta do celular conta só os achados', async () => {
+    found()
+    await renderShop({ q: 'vela' })
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrar' }))
+    const dialog = screen.getByRole('dialog', { name: 'Filtrar' })
+    expect(within(dialog).getByRole('button', { name: 'Ver 3 produtos' })).toBeTruthy()
+    expect(within(dialog).queryByRole('checkbox', { name: /^Oxum/ })).toBeNull()
+  })
+
+  test.each([[{}], [{ ordem: 'menor-preco' }]])(
+    'nada achado, sem filtro (%j): "Nada encontrado para \'xyz\'" com "Ver todos os produtos"',
+    async (extra) => {
+      db.search.mockResolvedValue(new Map())
+      await renderShop({ q: 'xyz', ...extra })
+      expect(
+        screen.getByRole('heading', { level: 2, name: "Nada encontrado para 'xyz'" }),
+      ).toBeTruthy()
+      expect(screen.getByRole('link', { name: 'Ver todos os produtos' }).getAttribute('href')).toBe(
+        '/shop',
+      )
+      // "Limpar todos os filtros" levaria ao mesmo endereço
+      expect(screen.queryByRole('link', { name: 'Limpar todos os filtros' })).toBeNull()
+      expect(cards()).toHaveLength(0)
+    },
+  )
+
+  test('termo longo quebra no h1 e no vazio (sem rolagem lateral em 320 px)', async () => {
+    db.search.mockResolvedValue(new Map())
+    const q = 'v'.repeat(80)
+    await renderShop({ q })
+    const title = screen.getByRole('heading', { level: 1 })
+    expect(title.closest('.wrap-anywhere')).not.toBeNull()
+    const empty = screen.getByRole('heading', { level: 2, name: `Nada encontrado para '${q}'` })
+    expect(empty.closest('.wrap-anywhere')).not.toBeNull()
+  })
+
+  test('nada achado com filtro: o vazio dos filtros, que tira os filtros e mantém a busca', async () => {
+    found()
+    await renderShop({ q: 'vela', linha: 'oxum' })
+    expect(h1()).toBe("0 resultados para 'vela'")
+    expect(screen.getByRole('link', { name: 'Limpar todos os filtros' }).getAttribute('href')).toBe(
+      '/shop?q=vela',
+    )
+    expect(screen.queryByText("Nada encontrado para 'vela'")).toBeNull()
+  })
+
+  test('falha na busca: vazio de erro com "Tentar de novo"', async () => {
+    db.search.mockRejectedValue(new Error('banco fora do ar'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await renderShop({ q: 'vela' })
+    expect(screen.getByRole('link', { name: 'Tentar de novo' }).getAttribute('href')).toBe(
+      '/shop?q=vela',
+    )
+  })
+})
+
+describe('/shop: metadados', () => {
+  const meta = (search: Search = {}) => shopMetadata({ searchParams: Promise.resolve(search) })
+
+  test('título "Todos os produtos | Loja 7 Toco", canonical /shop, indexável', async () => {
+    const m = await meta()
+    expect(m.title).toEqual({ absolute: 'Todos os produtos | Loja 7 Toco' })
+    expect(m.description).toBe('Todos os produtos da Loja 7 Toco, com envio para todo o Brasil.')
+    expect(m.alternates?.canonical).toBe('/shop')
+    expect(m.robots).toBeUndefined()
+  })
+
+  test('página 2 aponta para si mesma (?pagina=2)', async () => {
+    expect((await meta({ pagina: '2', categoria: 'velas' })).alternates?.canonical).toBe(
+      '/shop?pagina=2',
+    )
+  })
+
+  test.each([[{ q: 'vela' }], [{ categoria: 'velas' }], [{ ordem: 'maior-preco' }]])(
+    '%j → noindex, follow',
+    async (search) => {
+      const m = await meta(search)
+      expect(m.robots).toEqual({ index: false, follow: true })
+      expect(m.alternates?.canonical).toBe('/shop')
+    },
+  )
+
+  test('erro ao ler o catálogo: só noindex', async () => {
+    db.catalog.mockRejectedValue(new Error('banco fora do ar'))
+    expect(await meta()).toEqual({ robots: { index: false, follow: true } })
   })
 })

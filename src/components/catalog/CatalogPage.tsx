@@ -5,7 +5,7 @@ import React from 'react'
 import { EmptyState } from '@/components/store/EmptyState'
 import { SectionTitle } from '@/components/store/SectionTitle'
 import { Button } from '@/components/ui/button'
-import { type CatalogQuery, catalogHref } from '@/lib/catalog/params'
+import { activeFilterCount, type CatalogQuery, catalogHref } from '@/lib/catalog/params'
 import { runCatalogQuery } from '@/lib/catalog/query'
 import type { PriceRange } from '@/lib/catalog/settings'
 import type { CatalogData, CatalogFilterItem } from '@/lib/catalog/types'
@@ -34,8 +34,17 @@ type Props = {
   query: CatalogQuery
   /** Página da categoria: só os produtos dela, sem o grupo Categoria. */
   base?: { categoria: string }
+  /**
+   * Busca (`/shop?q=`): só os produtos achados (id → nota) e o `h1` vira
+   * "N resultados para 'q'"; nada achado e sem filtro tem o vazio próprio.
+   */
+  search?: { q: string; relevance: Map<number, number> }
   breadcrumb: Crumb[]
 }
+
+/** `h1` da busca: "1 resultado para 'vela'", "3 resultados para 'vela'". */
+const resultsFor = (total: number, q: string) =>
+  `${total} ${total === 1 ? 'resultado' : 'resultados'} para '${q}'`
 
 /** A lista enxuta da gaveta (R1): o que filtro e contagem usam, sem foto nem nome. */
 const slim = ({ id, cents, inStock, createdAt, terms }: CatalogFilterItem): CatalogFilterItem => ({
@@ -62,24 +71,34 @@ export function CatalogPage({
   settings,
   query,
   base,
+  search,
   breadcrumb,
 }: Props) {
-  const result = runCatalogQuery(data, query, { ranges: settings.ranges, base })
+  const relevance = search?.relevance
+  const result = runCatalogQuery(data, query, { ranges: settings.ranges, base, relevance })
   if (result.outOfRange) notFound()
-  const pool = base
+  const store = base
     ? data.items.filter((item) => item.terms.categoria.includes(base.categoria))
     : data.items
+  // A base dos filtros e da gaveta: com busca, só os achados.
+  const pool = relevance ? store.filter((item) => relevance.has(item.id)) : store
 
   return (
     <div className={CATALOG_PAGE_CLASS}>
       <Breadcrumb items={breadcrumb} />
       <header className="mb-5.5">
-        <SectionTitle as="h1">{title}</SectionTitle>
+        {/* O termo da busca vem do cliente: palavra longa quebra (sem rolagem lateral em 320 px). */}
+        <SectionTitle as="h1" className="wrap-anywhere">
+          {search ? resultsFor(result.total, search.q) : title}
+        </SectionTitle>
         {description ? <p className="mt-1 text-sm text-texto-secundario">{description}</p> : null}
       </header>
 
-      {pool.length === 0 ? (
+      {store.length === 0 ? (
         <EmptyCatalog inCategory={base !== undefined} />
+      ) : search && pool.length === 0 && activeFilterCount(query) === 0 ? (
+        // "Limpar todos os filtros" voltaria para o mesmo endereço.
+        <NothingFound q={search.q} />
       ) : (
         <div className={CATALOG_COLUMNS_CLASS}>
           {/* Os filtros não usam a lista de produtos: sem ela, o payload do cliente fica menor. */}
@@ -151,6 +170,23 @@ function EmptyCatalog({ inCategory }: { inCategory: boolean }) {
         </Button>
       }
     />
+  )
+}
+
+/** Busca sem nenhum achado (a 7B acrescenta as categorias e o "Você quis dizer"). */
+function NothingFound({ q }: { q: string }) {
+  return (
+    <EmptyState
+      className="wrap-anywhere"
+      title={`Nada encontrado para '${q}'`}
+      action={
+        <Button asChild variant="primary" size="md">
+          <Link href="/shop">Ver todos os produtos</Link>
+        </Button>
+      }
+    >
+      Tente outra palavra ou veja todos os produtos da loja.
+    </EmptyState>
   )
 }
 

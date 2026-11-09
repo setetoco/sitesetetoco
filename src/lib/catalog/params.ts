@@ -138,6 +138,15 @@ export const NO_FILTERS: Partial<CatalogQuery> = {
   emEstoque: false,
 }
 
+/** Valores ativos, não grupos: Ogum + Oxum + "Até R$ 50" = 3 (busca e ordem não contam). */
+export function activeFilterCount(query: CatalogQuery): number {
+  return (
+    FACETS.reduce((sum, key) => sum + query[key].length, 0) +
+    Number(query.preco !== null) +
+    Number(query.emEstoque)
+  )
+}
+
 /** Algum filtro, busca ou ordem fora do padrão (a página não conta). */
 export function isFiltered(query: CatalogQuery): boolean {
   return (

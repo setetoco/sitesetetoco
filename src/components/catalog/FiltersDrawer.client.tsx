@@ -6,7 +6,7 @@ import React, { useEffect, useRef, useState, useTransition } from 'react'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
-import { type CatalogQuery, catalogHref } from '@/lib/catalog/params'
+import { activeFilterCount, type CatalogQuery, catalogHref } from '@/lib/catalog/params'
 import { runCatalogQuery } from '@/lib/catalog/query'
 import type { PriceRange } from '@/lib/catalog/settings'
 import type { CatalogData, CatalogFilterItem } from '@/lib/catalog/types'
@@ -26,18 +26,6 @@ type Props = {
   ranges: PriceRange[]
   /** Página da categoria: esconde o grupo Categoria (como no servidor). */
   base?: { categoria: string }
-}
-
-/** Valores ativos, não grupos: Ogum + Oxum + "Até R$ 50" = 3. */
-function activeFilterCount(query: CatalogQuery): number {
-  return (
-    query.categoria.length +
-    query.linha.length +
-    query.finalidade.length +
-    query.material.length +
-    Number(query.preco !== null) +
-    Number(query.emEstoque)
-  )
 }
 
 /**
