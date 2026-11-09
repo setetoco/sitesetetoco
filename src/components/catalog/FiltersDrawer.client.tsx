@@ -1,0 +1,150 @@
+'use client'
+
+import { useRouter } from 'next/navigation'
+import React, { useEffect, useRef, useState, useTransition } from 'react'
+
+import { Button } from '@/components/ui/button'
+import { Icon } from '@/components/ui/icon'
+import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
+import { type CatalogQuery, catalogHref } from '@/lib/catalog/params'
+import { runCatalogQuery } from '@/lib/catalog/query'
+import type { PriceRange } from '@/lib/catalog/settings'
+import type { CatalogData, CatalogFilterItem } from '@/lib/catalog/types'
+
+import { CatalogFilters } from './CatalogFilters.client'
+import { products } from './FilterGroup'
+import { focusResultsTitle } from './resultsTitle'
+
+type Props = {
+  /** Filtros aplicados (o endereço). */
+  query: CatalogQuery
+  /** Caminho da página (`/categoria/velas`). */
+  path: string
+  /** Produtos da base (categoria ou resultado da busca), só com o que filtro e contagem usam. */
+  items: CatalogFilterItem[]
+  lists: CatalogData['lists']
+  ranges: PriceRange[]
+  /** Página da categoria: esconde o grupo Categoria (como no servidor). */
+  base?: { categoria: string }
+}
+
+/** Valores ativos, não grupos: Ogum + Oxum + "Até R$ 50" = 3. */
+function activeFilterCount(query: CatalogQuery): number {
+  return (
+    query.categoria.length +
+    query.linha.length +
+    query.finalidade.length +
+    query.material.length +
+    Number(query.preco !== null) +
+    Number(query.emEstoque)
+  )
+}
+
+/**
+ * Filtros do celular (`.f-open` e a gaveta `.plp-filters.open` de
+ * categoria.html; o botão some a partir de `lg`, pelo CSS). A gaveta guarda um
+ * rascunho: contagens e "Ver N produtos" saem de `runCatalogQuery` no próprio
+ * navegador, sobre a lista enxuta. Só "Ver N produtos" aplica (um push) e leva
+ * o foco ao título dos resultados; Esc e "Fechar filtros" descartam e o foco
+ * volta ao botão.
+ */
+export function FiltersDrawer({ query, path, items, lists, ranges, base }: Props) {
+  const router = useRouter()
+  const [isOpen, setIsOpen] = useState(false)
+  const [draft, setDraft] = useState(query)
+  const [isPending, startTransition] = useTransition()
+  /** Aplicou: o foco vai ao título, não volta ao botão. */
+  const applied = useRef(false)
+  /** Falta levar o foco ao título quando a navegação chegar (fim da transição). */
+  const focusAfterNav = useRef(false)
+
+  useEffect(() => {
+    if (focusAfterNav.current && !isPending && !isOpen) {
+      focusAfterNav.current = false
+      focusResultsTitle()
+    }
+  }, [isPending, isOpen])
+
+  const active = activeFilterCount(query)
+  const result = runCatalogQuery({ items, lists }, draft, { ranges, base })
+
+  const apply = () => {
+    const href = catalogHref(path, draft)
+    if (href !== catalogHref(path, query)) {
+      applied.current = true
+      focusAfterNav.current = true
+      startTransition(() => router.push(href, { scroll: false }))
+    }
+    setIsOpen(false)
+  }
+
+  return (
+    <Sheet
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (open) {
+          setDraft(query)
+          applied.current = false
+        }
+        setIsOpen(open)
+      }}
+    >
+      <SheetTrigger asChild>
+        <Button
+          variant="secondary"
+          size="md"
+          aria-label={
+            active > 0
+              ? `Filtrar, ${active} ${active === 1 ? 'filtro ativo' : 'filtros ativos'}`
+              : undefined
+          }
+          className="gap-2 rounded-pill px-4 text-sm lg:hidden"
+        >
+          <Icon name="filter" />
+          Filtrar
+          {active > 0 ? (
+            <span
+              aria-hidden="true"
+              className="grid h-4.5 min-w-4.5 place-items-center rounded-pill bg-acao-primaria px-1 text-xs text-texto-sobre-acao tnum"
+            >
+              {active}
+            </span>
+          ) : null}
+        </Button>
+      </SheetTrigger>
+
+      <SheetContent
+        side="right"
+        showCloseButton={false}
+        aria-describedby={undefined}
+        onCloseAutoFocus={(event) => {
+          if (applied.current) event.preventDefault()
+        }}
+        className="w-[min(86vw,21.25rem)] gap-0 border-0 bg-superficie-cartao text-texto-primario sm:max-w-none"
+      >
+        <div className="superficie-escura flex items-center justify-between bg-superficie-inversa-elevada py-2 pr-2 pl-5 text-texto-inverso">
+          <SheetTitle className="font-display text-base font-semiforte">Filtrar</SheetTitle>
+          <SheetClose asChild>
+            <Button
+              variant="link"
+              size="clear"
+              aria-label="Fechar filtros"
+              className="size-11 text-texto-inverso no-underline hover:bg-superficie-inversa-realce hover:text-texto-inverso"
+            >
+              <Icon name="close" size="md" />
+            </Button>
+          </SheetClose>
+        </div>
+
+        <div className="flex-1 overflow-y-auto overscroll-contain p-5">
+          <CatalogFilters result={result} query={draft} path={path} onChange={setDraft} />
+        </div>
+        <div className="border-t border-borda-padrao p-3">
+          <Button variant="primary" size="md" onClick={apply} className="w-full rounded-pill">
+            Ver {products(result.total)}
+          </Button>
+        </div>
+      </SheetContent>
+    </Sheet>
+  )
+}

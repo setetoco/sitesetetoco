@@ -25,5 +25,11 @@ export type CatalogItem = {
   terms: Record<FacetKey, string[]>
 }
 
+/**
+ * O que filtro e contagem usam do produto: a lista enxuta que a gaveta do
+ * celular recebe para calcular "Ver N produtos" (sem foto nem nome).
+ */
+export type CatalogFilterItem = Pick<CatalogItem, 'id' | 'cents' | 'inStock' | 'createdAt' | 'terms'>
+
 /** O catálogo publicado e as opções de cada filtro, na ordem do cadastro. */
 export type CatalogData = { items: CatalogItem[]; lists: Record<FacetKey, Taxonomy[]> }

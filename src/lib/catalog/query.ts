@@ -1,6 +1,6 @@
 import type { CatalogQuery, SortKey } from './params'
 import type { PriceRange } from './settings'
-import type { CatalogData, CatalogItem, FacetKey } from './types'
+import type { CatalogData, CatalogFilterItem, CatalogItem, FacetKey } from './types'
 
 /**
  * Filtro, contagens, ordenação e paginação do catálogo. Puro: roda no servidor
@@ -28,8 +28,9 @@ export type FacetGroup = {
 
 type Choice = { count: number; checked: boolean; disabled: boolean }
 
-export type CatalogResult = {
-  items: CatalogItem[]
+/** `T`: o produto inteiro (servidor) ou a lista enxuta da gaveta. */
+export type CatalogResult<T extends CatalogFilterItem = CatalogItem> = {
+  items: T[]
   total: number
   page: number
   pageCount: number
@@ -61,7 +62,7 @@ const inRange = (cents: number, { minCents, maxCents }: PriceRange) =>
   cents >= minCents && (maxCents === null || cents < maxCents)
 
 function matches(
-  item: CatalogItem,
+  item: CatalogFilterItem,
   query: CatalogQuery,
   range: PriceRange | undefined,
   skip?: Skip,
@@ -82,25 +83,25 @@ const choice = (count: number, checked: boolean): Choice => ({
   disabled: count === 0 && !checked,
 })
 
-const newest = (a: CatalogItem, b: CatalogItem) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
+const newest = (a: CatalogFilterItem, b: CatalogFilterItem) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
 
 /** Esgotados no fim; depois a chave; desempate por `id` (paginação estável). */
 function compare(sort: SortKey, relevance?: Map<number, number>) {
-  const byKey = (a: CatalogItem, b: CatalogItem) => {
+  const byKey = (a: CatalogFilterItem, b: CatalogFilterItem) => {
     if (sort === 'menor-preco') return a.cents - b.cents
     if (sort === 'maior-preco') return b.cents - a.cents
     const score = relevance ? (relevance.get(b.id) ?? 0) - (relevance.get(a.id) ?? 0) : 0
     return score || newest(a, b)
   }
-  return (a: CatalogItem, b: CatalogItem) =>
+  return (a: CatalogFilterItem, b: CatalogFilterItem) =>
     Number(!a.inStock) - Number(!b.inStock) || byKey(a, b) || a.id - b.id
 }
 
-export function runCatalogQuery(
-  data: CatalogData,
+export function runCatalogQuery<T extends CatalogFilterItem = CatalogItem>(
+  data: { items: T[]; lists: CatalogData['lists'] },
   query: CatalogQuery,
   opts: Options,
-): CatalogResult {
+): CatalogResult<T> {
   const { base, relevance } = opts
   const pool = data.items.filter(
     (item) =>
@@ -108,7 +109,7 @@ export function runCatalogQuery(
       (!relevance || relevance.has(item.id)),
   )
   const range = opts.ranges.find(({ id }) => id === query.preco)
-  const countWhere = (skip: Skip, test: (item: CatalogItem) => boolean) =>
+  const countWhere = (skip: Skip, test: (item: T) => boolean) =>
     pool.filter((item) => test(item) && matches(item, query, range, skip)).length
 
   // Opção (ou faixa) sem produto na base some; a marcada fica, para poder desmarcar.

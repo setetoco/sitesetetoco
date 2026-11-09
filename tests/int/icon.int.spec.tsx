@@ -106,6 +106,8 @@ const OWN_ICONS: Record<
   },
   menu: { paths: ['M4 6h16M4 12h16M4 18h16'] },
   close: { paths: ['M18 6 6 18M6 6l12 12'] },
+  // botão "Filtrar" da categoria (categoria.html ~L2116)
+  filter: { paths: ['M3 6h18M7 12h10M10 18h4'] },
   // Faixa de confiança do rodapé (home.html ~L2528-2531): caminhão, setas de
   // troca e escudo; o balão do WhatsApp é o `message` do cabeçalho.
   truck: {

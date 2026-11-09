@@ -164,6 +164,23 @@ describe('ResultsBar: contagem', () => {
   })
 })
 
+describe('ResultsBar: botão "Filtrar" do celular', () => {
+  test('o espaço do botão vem antes da contagem, na mesma linha', () => {
+    render(
+      <ResultsBar
+        result={RESULT}
+        query={QUERY}
+        path={PATH}
+        filterButton={<button type="button">Filtrar</button>}
+      />,
+    )
+    const button = screen.getByRole('button', { name: 'Filtrar' })
+    const status = screen.getByRole('status')
+    expect(button.parentElement).toBe(status.parentElement)
+    expect(button.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
 describe('ResultsBar: Ordenar por', () => {
   test('rótulo visível; mostra a ordem escolhida; as 3 ordens reais', () => {
     bar({ ordem: 'menor-preco' })

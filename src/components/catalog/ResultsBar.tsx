@@ -13,6 +13,8 @@ type Props = {
   query: CatalogQuery
   /** Caminho da página (`/categoria/velas`), base dos links. */
   path: string
+  /** Botão "Filtrar" do celular (`FiltersDrawer`), antes da contagem (`.f-open`). */
+  filterButton?: React.ReactNode
 }
 
 type ActiveFilter = { title: string; href: string }
@@ -50,12 +52,13 @@ function activeFilters({ result, query, path }: Props): ActiveFilter[] {
  * como o "Limpar filtros" da coluna.
  */
 export function ResultsBar(props: Props) {
-  const { result, query, path } = props
+  const { result, query, path, filterButton } = props
   const active = activeFilters(props)
 
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        {filterButton}
         {/* Região viva desde o 1º render: o leitor anuncia a contagem nova ao filtrar. */}
         <p role="status" className="flex-1 text-sm text-texto-secundario tnum">
           {result.total === 0 ? 'Nenhum produto encontrado' : products(result.total)}

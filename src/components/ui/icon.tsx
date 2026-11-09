@@ -150,6 +150,11 @@ const Cart = createLucideIcon('cart', [
 /** Burger (menu do celular): três linhas em y 6, 12 e 18. */
 const Menu = createLucideIcon('menu', [['path', { d: 'M4 6h16M4 12h16M4 18h16', key: 'lines' }]])
 
+/** Filtrar (botão da gaveta de filtros), de docs/prototypes/categoria.html: três linhas que encolhem. */
+const Filter = createLucideIcon('filter', [
+  ['path', { d: 'M3 6h18M7 12h10M10 18h4', key: 'lines' }],
+])
+
 /** Fechar (aviso, busca): x de 6 a 18. */
 const Close = createLucideIcon('close', [['path', { d: 'M18 6 6 18M6 6l12 12', key: 'x' }]])
 
@@ -223,6 +228,7 @@ export const ICONS = {
   close: Close,
   compass: Compass,
   droplet: Droplet,
+  filter: Filter,
   gem: Gem,
   goblet: Goblet,
   heart: Heart,

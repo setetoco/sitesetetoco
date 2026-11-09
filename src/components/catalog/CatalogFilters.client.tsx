@@ -7,12 +7,14 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { type CatalogQuery, catalogHref, NO_FILTERS } from '@/lib/catalog/params'
 import type { CatalogResult, FacetGroup } from '@/lib/catalog/query'
+import type { CatalogFilterItem } from '@/lib/catalog/types'
 import { cn } from '@/utilities/cn'
 
 import { FilterGroup, OptionText } from './FilterGroup'
 
 type Props = {
-  result: CatalogResult
+  /** Só grupos, faixas e estoque: vale o do servidor ou o da gaveta (lista enxuta). */
+  result: CatalogResult<CatalogFilterItem>
   query: CatalogQuery
   /** Caminho da página (`/categoria/velas`), base do "Limpar filtros". */
   path: string
@@ -168,8 +170,14 @@ export function CatalogFilters({ result, query, path, onChange }: Props) {
         />
       </FilterGroup>
 
+      {/* Link sem JavaScript; com ele, limpar é mais uma mudança (a gaveta só aplica em "Ver N produtos"). */}
       <Link
         href={catalogHref(path, query, NO_FILTERS)}
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+          event.preventDefault()
+          change(NO_FILTERS)
+        }}
         className="flex min-h-11 w-full items-center justify-center rounded-pill border border-borda-enfase px-4 text-sm font-semiforte text-texto-secundario transicao-suave hover:border-feedback-erro-texto hover:text-feedback-erro-texto"
       >
         Limpar filtros
