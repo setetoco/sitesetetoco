@@ -23,9 +23,31 @@ describe('sameDatabase: mesmo banco apesar de a URL ser outra', () => {
       'host do pooler do Neon vs direto',
       'postgresql://dev:senha@ep-dev-pooler.sa-east-1.aws.neon.tech/loja',
     ],
+    // Como o `pg` lê a URL (pg-connection-string): `?host=` manda no host.
+    [
+      '?host= igual ao host da outra',
+      'postgresql://dev:senha@outro.host/loja?host=ep-dev.sa-east-1.aws.neon.tech',
+    ],
   ])('%s → igual', (_, other) => {
     expect(sameDatabase(DEV, other)).toBe(true)
     expect(sameDatabase(other, DEV)).toBe(true)
+  })
+
+  // Ainda como o `pg`: o nome do banco é decodificado e, se omitido, é o nome do usuário.
+  test.each([
+    [
+      'nome do banco com %5F vs _',
+      'postgresql://dev:senha@ep-dev.sa-east-1.aws.neon.tech/loja%5Fx',
+      'postgresql://dev:senha@ep-dev.sa-east-1.aws.neon.tech/loja_x',
+    ],
+    [
+      'banco omitido vs banco igual ao usuário',
+      'postgresql://loja:senha@ep-dev.sa-east-1.aws.neon.tech',
+      'postgresql://loja:senha@ep-dev.sa-east-1.aws.neon.tech/loja',
+    ],
+  ])('%s → igual', (_, a, b) => {
+    expect(sameDatabase(a, b)).toBe(true)
+    expect(sameDatabase(b, a)).toBe(true)
   })
 })
 

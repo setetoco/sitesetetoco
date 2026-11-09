@@ -1,5 +1,6 @@
 import fs from 'fs'
 import path from 'path'
+import { parse } from 'pg-connection-string'
 import { parseEnv } from 'util'
 
 /**
@@ -41,19 +42,25 @@ export function loadTestEnv(): Record<string, string> {
 }
 
 /**
- * Same database identity (host without the default port 5432, lowercased, Neon's `-pooler`
- * suffix dropped from the first label, + database name), whatever the user, password or
- * query parameters. Throws on an invalid URL.
+ * Same database identity (host, port and database name as `pg` itself reads the URL:
+ * `?host=` wins, the name is decoded and defaults to the user), whatever the password or
+ * other query parameters. Host lowercased, default port 5432, Neon's `-pooler` suffix
+ * dropped from the first label. Throws on anything but a `postgres(ql)://` URL with a host.
  */
 export function sameDatabase(a: string, b: string): boolean {
   const [x, y] = [databaseIdentity(a), databaseIdentity(b)]
-  return x.host === y.host && x.name === y.name
+  return x.host === y.host && x.port === y.port && x.name === y.name
 }
 
-function databaseIdentity(raw: string): { host: string; name: string } {
-  const url = new URL(raw)
-  const port = url.port && url.port !== '5432' ? `:${url.port}` : ''
-  // Neon: `ep-abc-pooler.<region>.aws.neon.tech` (PgBouncer) and `ep-abc.<region>...` are one database.
-  const hostname = url.hostname.toLowerCase().replace(/^([^.]+)-pooler(?=\.)/, '$1')
-  return { host: `${hostname}${port}`, name: url.pathname }
+function databaseIdentity(raw: string): { host: string; port: string; name: string } {
+  // `parse` is lenient (a bare word becomes a relative URL): require the scheme ourselves.
+  if (!/^postgres(ql)?:\/\//i.test(raw)) throw new Error('DATABASE_URL is not a postgres:// URL.')
+  const { host, port, database, user } = parse(raw)
+  if (!host) throw new Error('DATABASE_URL has no host.')
+  return {
+    // Neon: `ep-abc-pooler.<region>.aws.neon.tech` (PgBouncer) and `ep-abc.<region>...` are one database.
+    host: host.toLowerCase().replace(/^([^.]+)-pooler(?=\.)/, '$1'),
+    port: port || '5432',
+    name: database ?? user ?? '',
+  }
 }

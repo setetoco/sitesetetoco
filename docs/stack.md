@@ -63,6 +63,7 @@ Todo pacote instalado e para que serve. Pacote novo entra aqui no mesmo commit.
 | `vitest`, `@vitejs/plugin-react`, `vite-tsconfig-paths`, `jsdom`, `@testing-library/react` | testes de unidade/integração (`test:int`, ambiente jsdom) e os que usam a internet (`test:net`: sandbox do Mercado Pago, Cloudinary, mídia; `vitest.net.config.mts`) |
 | `@playwright/test`, `@axe-core/playwright` | testes e2e, acessibilidade e metas de velocidade (`test:perf`) |
 | `knip` | código e dependência sem uso |
+| `pg-connection-string` (dev) | lê a `DATABASE_URL` como o próprio `pg` (host, porta e banco) na guarda que impede os testes de rodarem no banco de dev (`tests/helpers/testEnv.ts`) |
 | `fontkit`, `png-to-ico` (dev) | `pnpm brand` (texto do logo em contorno, favicon `.ico`) |
 
 ## Não usar

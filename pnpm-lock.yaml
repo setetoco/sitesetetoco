@@ -183,6 +183,9 @@ importers:
       knip:
         specifier: 6.43.0
         version: 6.43.0
+      pg-connection-string:
+        specifier: 2.14.1
+        version: 2.14.1
       png-to-ico:
         specifier: 3.0.2
         version: 3.0.2
