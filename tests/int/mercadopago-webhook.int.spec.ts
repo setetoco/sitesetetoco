@@ -92,7 +92,12 @@ async function pending(
       cart: cart.id,
       // Nome e preço da compra, como o initiatePayment grava (retrato do item).
       items: [
-        { product: opts.product ?? productID, quantity, title: 'Guia de miçangas', unitPrice: 5000 },
+        {
+          product: opts.product ?? productID,
+          quantity,
+          title: 'Guia de miçangas',
+          unitPrice: 5000,
+        },
       ],
       paymentMethod: 'mercadopago',
       status: opts.status ?? 'pending',
@@ -168,6 +173,18 @@ describe('webhook do Mercado Pago: assinatura', () => {
     const id = nextId()
     await pending(id)
     expect((await notify(id, { ts: Math.floor(Date.now() / 1000) - 600 })).status).toBe(401)
+  })
+
+  test('dois ts: assinatura válida de uma notificação velha com ts=agora na frente (replay) → 401, nada liquidado', async () => {
+    const id = nextId()
+    const { tx } = await pending(id)
+    // Assinatura correta para o ts velho; o SDK do MP lê o último ts, o anti-replay leria o primeiro.
+    const req = await webhookRequest(payload, id, { secret: SECRET, ts: Date.now() - 10 * 60_000 })
+    req.headers.set('x-signature', `ts=${Date.now()},${req.headers.get('x-signature')}`)
+    const res = await handler(req)
+    expect(res.status).toBe(401)
+    expect(getCalls).toBe(0)
+    expect((await reload(tx.id)).status).toBe('pending')
   })
 
   test('sem segredo configurado → 503, nada muda', async () => {

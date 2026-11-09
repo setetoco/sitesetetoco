@@ -10,9 +10,12 @@ const TOLERANCE_SECONDS = 300
 /**
  * `ts` do x-signature em segundos ou milissegundos: a documentação do MP mostra
  * 13 dígitos (ms) e o SDK supõe segundos. Aceita os dois; fora da janela, recusa.
+ * Mais de um `ts` também recusa: o SDK valida o HMAC pelo último e aqui se leria
+ * o primeiro, então uma notificação velha passaria com um `ts` novo na frente.
  */
 function fresh(xSignature: string): boolean {
-  const ts = /(?:^|,)\s*ts=(\d+)/.exec(xSignature)?.[1]
+  const found = [...xSignature.matchAll(/(?:^|,)\s*ts=(\d+)/g)]
+  const ts = found.length === 1 ? found[0]![1] : undefined
   if (!ts) return false
   const ms = ts.length >= 13 ? Number(ts) : Number(ts) * 1000
   return Math.abs(Date.now() - ms) <= TOLERANCE_SECONDS * 1000
