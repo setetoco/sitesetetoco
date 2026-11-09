@@ -11,6 +11,9 @@ import { CatalogCard } from './CatalogCard'
 /** 1ª linha da grade no computador (3 colunas): a foto do LCP está nela. */
 const PRELOADED = 3
 
+/** Classes da grade: a página e o esqueleto de carregamento usam a mesma (nada pula). */
+export const CATALOG_GRID_CLASS = 'grid grid-cols-2 gap-3 md:grid-cols-3 lg:gap-5'
+
 /**
  * Grade de resultados (`.plp-grid` de categoria.html): 2 colunas no celular
  * (vão 12 px) e 3 a partir de `md` (vão 20 px a partir de `lg`), como o
@@ -19,12 +22,13 @@ const PRELOADED = 3
  */
 export function CatalogGrid({ items }: { items: CatalogItem[] }) {
   return (
-    <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:gap-5">
+    <ul className={CATALOG_GRID_CLASS}>
       {items.map((item, index) => (
         <li key={item.id}>
           <CatalogCard
             product={{ ...item, category: item.categoryTitle }}
             preload={index < PRELOADED}
+            imageUsage="catalogCard"
           />
         </li>
       ))}

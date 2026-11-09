@@ -17,6 +17,7 @@ const box = (img: HTMLElement) => img.closest('[data-slot="store-image"]')!
 describe('StoreImage: proporção fixa por uso', () => {
   test.each([
     ['productCard', 'aspect-produto'],
+    ['catalogCard', 'aspect-produto'],
     ['productMain', 'aspect-produto'],
     ['category', 'aspect-categoria'],
     ['blog', 'aspect-blog'],
@@ -38,6 +39,12 @@ describe('StoreImage: proporção fixa por uso', () => {
   test.each([
     // vitrine da home (.bs-grid de home.html): 2 colunas até lg, 4 a partir de lg → 280
     ['productCard', '(min-width: 1280px) 280px, (min-width: 1024px) 25vw, 50vw'],
+    // grade do catálogo (.plp de categoria.html): 2 colunas até md, 3 a partir de md; a
+    // partir de lg ao lado da coluna de filtros (250 px + vão 28) → (1176 − 278 − 2 × 20) / 3 ≈ 286
+    [
+      'catalogCard',
+      '(min-width: 1280px) 286px, (min-width: 1024px) 21vw, (min-width: 768px) 30vw, 50vw',
+    ],
     ['productMain', '(min-width: 1280px) 600px, (min-width: 1024px) 50vw, 100vw'],
     ['category', '(min-width: 1280px) 280px, (min-width: 1024px) 25vw, 50vw'],
     ['blog', '(min-width: 1280px) 380px, (min-width: 1024px) 33vw, 100vw'],
@@ -56,6 +63,7 @@ describe('StoreImage: proporção fixa por uso', () => {
     expect(Object.keys(IMAGE_USAGES).sort()).toEqual([
       'blog',
       'cartThumb',
+      'catalogCard',
       'category',
       'editorial',
       'heroSlide',

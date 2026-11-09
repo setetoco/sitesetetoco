@@ -17,6 +17,7 @@ export const GUARDED = [
   'src/app/global-not-found.css',
   'src/app/not-found.tsx',
   'src/app/(app)/design-system',
+  'src/app/(app)/categoria',
   'src/components/forms/FormError.tsx',
   'src/components/forms/FormItem.tsx',
   'src/components/Cart/MiniCart.tsx',

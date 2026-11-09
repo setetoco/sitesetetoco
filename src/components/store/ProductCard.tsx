@@ -5,6 +5,7 @@ import { useId, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/sonner'
+import type { ImageUsage } from '@/lib/imageUsages'
 import { cn } from '@/utilities/cn'
 
 import { Badge } from './Badge'
@@ -23,6 +24,8 @@ type Props = {
   image?: StoreImageData
   /** Card da 1ª linha da grade (LCP): a foto baixa antes do resto (`StoreImage`). */
   preload?: boolean
+  /** Uso da foto (o `sizes` segue a grade): vitrine da home (padrão) ou grade do catálogo. */
+  imageUsage?: Extract<ImageUsage, 'productCard' | 'catalogCard'>
   /**
    * Disponibilidade: sob encomenda e esgotado ganham selo próprio; disponível não tem selo.
    * Com opções (variação a escolher): a ação vira o link "Ver opções" para o produto.
@@ -62,6 +65,7 @@ export function ProductCard({
   category,
   image,
   preload = false,
+  imageUsage = 'productCard',
   availability = 'available',
   onAddToCart,
   className,
@@ -95,7 +99,7 @@ export function ProductCard({
       )}
     >
       <div data-slot="card-media" className="relative">
-        <StoreImage usage="productCard" image={image} fallbackLabel={name} preload={preload} />
+        <StoreImage usage={imageUsage} image={image} fallbackLabel={name} preload={preload} />
         {shownBadge ? (
           // Sem eventos: o clique no selo passa para o link do card.
           <Badge

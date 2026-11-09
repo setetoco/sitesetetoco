@@ -33,6 +33,7 @@ const BASE_FILES = [
   'src/app/global-not-found.tsx',
   'src/app/not-found.tsx',
   'src/app/(app)/design-system/**',
+  'src/app/(app)/categoria/**',
   'src/components/Cart/MiniCart.tsx',
   'src/components/Footer/**',
   'src/components/Header/**',

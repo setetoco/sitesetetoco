@@ -1,0 +1,171 @@
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import React from 'react'
+
+import { EmptyState } from '@/components/store/EmptyState'
+import { SectionTitle } from '@/components/store/SectionTitle'
+import { Button } from '@/components/ui/button'
+import { type CatalogQuery, catalogHref } from '@/lib/catalog/params'
+import { runCatalogQuery } from '@/lib/catalog/query'
+import type { PriceRange } from '@/lib/catalog/settings'
+import type { CatalogData, CatalogFilterItem } from '@/lib/catalog/types'
+
+import { Breadcrumb, type Crumb } from './Breadcrumb'
+import { CatalogGrid, NoResults } from './CatalogGrid'
+import { FiltersDrawer } from './FiltersDrawer.client'
+import { FiltersEnhancer } from './FiltersEnhancer.client'
+import { Pagination } from './Pagination'
+import { ResultsBar } from './ResultsBar'
+import { RESULTS_TITLE_ID } from './resultsTitle'
+
+/** Largura e respiro da página (`main` de categoria.html: 24 px no topo, 20 px nos lados). */
+export const CATALOG_PAGE_CLASS = 'mx-auto w-full max-w-loja px-5 pt-6 pb-14'
+/** Coluna de filtros (250 px, `.plp`) + resultados a partir de `lg`; abaixo, a coluna some. */
+export const CATALOG_COLUMNS_CLASS = 'grid items-start gap-7 lg:grid-cols-[15.625rem_minmax(0,1fr)]'
+
+type Props = {
+  title: string
+  /** Frase embaixo do `h1`; sem ela, nenhum parágrafo. */
+  description?: string
+  /** Caminho da página (`/categoria/velas`), base dos links. */
+  path: string
+  data: CatalogData
+  settings: { ranges: PriceRange[] }
+  query: CatalogQuery
+  /** Página da categoria: só os produtos dela, sem o grupo Categoria. */
+  base?: { categoria: string }
+  breadcrumb: Crumb[]
+}
+
+/** A lista enxuta da gaveta (R1): o que filtro e contagem usam, sem foto nem nome. */
+const slim = ({ id, cents, inStock, createdAt, terms }: CatalogFilterItem): CatalogFilterItem => ({
+  id,
+  cents,
+  inStock,
+  createdAt,
+  terms,
+})
+
+/**
+ * Página de catálogo (categoria.html), comum à categoria e à `/shop`: caminho,
+ * `h1` e frase, coluna de filtros (a partir de `lg`), barra de resultados,
+ * grade e paginação. Página além da última → 404. A coluna não fica presa
+ * (`sticky`, docs/design.md, Layout 3). A barra de resultados (e a região viva
+ * da contagem) fica no mesmo lugar com ou sem resultado: o leitor anuncia a
+ * contagem nova a cada filtro.
+ */
+export function CatalogPage({
+  title,
+  description,
+  path,
+  data,
+  settings,
+  query,
+  base,
+  breadcrumb,
+}: Props) {
+  const result = runCatalogQuery(data, query, { ranges: settings.ranges, base })
+  if (result.outOfRange) notFound()
+  const pool = base
+    ? data.items.filter((item) => item.terms.categoria.includes(base.categoria))
+    : data.items
+
+  return (
+    <div className={CATALOG_PAGE_CLASS}>
+      <Breadcrumb items={breadcrumb} />
+      <header className="mb-5.5">
+        <SectionTitle as="h1">{title}</SectionTitle>
+        {description ? <p className="mt-1 text-sm text-texto-secundario">{description}</p> : null}
+      </header>
+
+      {pool.length === 0 ? (
+        <EmptyCatalog inCategory={base !== undefined} />
+      ) : (
+        <div className={CATALOG_COLUMNS_CLASS}>
+          {/* Os filtros não usam a lista de produtos: sem ela, o payload do cliente fica menor. */}
+          <FiltersEnhancer result={{ ...result, items: [] }} query={query} path={path} />
+          <section aria-labelledby={RESULTS_TITLE_ID} className="relative min-w-0">
+            {/* Alvo do foco ao trocar de página (o protótipo não tem título visível). O
+                `scroll-padding` do html já tira o cabeçalho preso; a margem dá respiro. */}
+            <h2 id={RESULTS_TITLE_ID} tabIndex={-1} className="sr-only scroll-mt-4">
+              Lista de produtos
+            </h2>
+            <ResultsBar
+              result={result}
+              query={query}
+              path={path}
+              filterButton={
+                <FiltersDrawer
+                  query={query}
+                  path={path}
+                  items={pool.map(slim)}
+                  lists={data.lists}
+                  ranges={settings.ranges}
+                  base={base}
+                />
+              }
+            />
+            {result.total === 0 ? (
+              <NoResults query={query} path={path} />
+            ) : (
+              <CatalogGrid items={result.items} />
+            )}
+            <Pagination
+              page={result.page}
+              pageCount={result.pageCount}
+              hrefFor={(n) => catalogHref(path, query, { pagina: n })}
+            />
+          </section>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Nenhum produto publicado na base: nunca beco sem saída. */
+function EmptyCatalog({ inCategory }: { inCategory: boolean }) {
+  return inCategory ? (
+    <EmptyState
+      title="Ainda não há produtos nesta categoria"
+      action={
+        <Button asChild variant="primary" size="md">
+          <Link href="/shop">Ver todos os produtos</Link>
+        </Button>
+      }
+    >
+      Enquanto isso, veja os outros produtos da loja.
+    </EmptyState>
+  ) : (
+    <EmptyState
+      title="Ainda não há produtos à venda"
+      action={
+        <Button asChild variant="primary" size="md">
+          <Link href="/">Voltar para a página inicial</Link>
+        </Button>
+      }
+    />
+  )
+}
+
+/**
+ * Falha ao ler o catálogo: cabeçalho e rodapé ficam de pé e "Tentar de novo"
+ * recarrega o mesmo endereço (link comum: busca tudo de novo, até sem JavaScript).
+ */
+export function CatalogLoadError({ retryHref }: { retryHref: string }) {
+  return (
+    <div className="container py-secao">
+      <EmptyState
+        as="h1"
+        icon="alert"
+        title="Não foi possível carregar os produtos"
+        action={
+          <Button asChild variant="primary" size="md">
+            <a href={retryHref}>Tentar de novo</a>
+          </Button>
+        }
+      >
+        Tente de novo em alguns instantes.
+      </EmptyState>
+    </div>
+  )
+}

@@ -22,6 +22,15 @@ export const IMAGE_USAGES = {
     icon: 'package',
     sizes: '(min-width: 1280px) 280px, (min-width: 1024px) 25vw, 50vw',
   },
+  // grade do catálogo (.plp de categoria.html): 2 colunas até md, 3 a partir de md; a partir
+  // de lg ao lado da coluna de filtros (250 px + vão 28) → (1176 − 278 − 2 × 20) / 3 ≈ 286
+  catalogCard: {
+    aspect: 'aspect-produto',
+    ratio: '1:1',
+    fit: 'contain',
+    icon: 'package',
+    sizes: '(min-width: 1280px) 286px, (min-width: 1024px) 21vw, (min-width: 768px) 30vw, 50vw',
+  },
   // página de produto: largura toda no celular; metade a partir de lg → 1176 / 2 ≈ 600
   productMain: {
     aspect: 'aspect-produto',
