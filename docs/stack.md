@@ -78,7 +78,7 @@ Todo pacote instalado e para que serve. Pacote novo entra aqui no mesmo commit.
 - `pnpm-workspace.yaml` tem `minimumReleaseAge: 10080` (minutos = 7 dias). O pnpm só instala versão publicada há pelo menos 7 dias, inclusive dependência transitiva: versão maliciosa costuma ser retirada do registro antes disso.
 - Versão nova de uma lib = a mais nova com 7+ dias (o próprio pnpm escolhe).
 - Exceção só com `nome@versão` exato em `minimumReleaseAgeExclude`, com motivo e data de validade.
-- Exceção atual (temporária): os 81 pacotes que já estavam no lockfile quando a regra entrou (03/11/2026), entre eles o Payload 3.92.1. **Remover a lista em 08/11/2026.** A partir de 09/11 o `test:int` falha se ela ainda existir (`tests/int/pnpm-release-age.int.spec.ts`).
+- Exceção atual: nenhuma. A lista temporária do lockfile anterior à regra saiu em 09/11/2026; o `test:int` falha se `minimumReleaseAgeExclude` voltar sem atualizar `tests/int/pnpm-release-age.int.spec.ts`.
 
 ## Cache do Next entre bancos
 

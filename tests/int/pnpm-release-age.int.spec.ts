@@ -26,9 +26,9 @@ describe('pnpm: idade mínima de versão', () => {
   })
 
   test('a partir de 09/11/2026 a lista de exceções reprova o teste', () => {
-    expect(releaseAgeProblems(workspace, new Date('2026-11-08T23:59:00-03:00'))).toEqual([])
-    expect(releaseAgeProblems(workspace, EXPIRES)).toEqual([MESSAGE])
-    const withoutList = workspace.replace(/^minimumReleaseAgeExclude:[\s\S]*$/m, '')
-    expect(releaseAgeProblems(withoutList, EXPIRES)).toEqual([])
+    const withList = `${workspace}\nminimumReleaseAgeExclude:\n  - 'payload@3.92.1'\n`
+    expect(releaseAgeProblems(withList, new Date('2026-11-08T23:59:00-03:00'))).toEqual([])
+    expect(releaseAgeProblems(withList, EXPIRES)).toEqual([MESSAGE])
+    expect(releaseAgeProblems(workspace, EXPIRES)).toEqual([])
   })
 })
