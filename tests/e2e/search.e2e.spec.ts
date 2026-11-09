@@ -90,9 +90,13 @@ const cardNames = (page: Page) => page.locator('#resultados').getByRole('heading
 /** Abre a paleta (atalho "/" no computador, o campo do cabeçalho no celular) e digita. */
 async function searchFor(page: Page, term: string, via: 'atalho' | 'toque' = 'atalho') {
   // O "/" pode chegar antes da hidratação (o `networkidle` não a garante): tenta de novo.
+  // Só abre se a paleta ainda não está na tela: numa repetição, o gatilho já estaria sob a
+  // sobreposição (o clique travaria) e o "/" iria para o campo como texto.
   await expect(async () => {
-    if (via === 'atalho') await page.keyboard.press('/')
-    else await page.getByRole('button', { name: /^Busque por/ }).click()
+    if (!(await palette(page).isVisible())) {
+      if (via === 'atalho') await page.keyboard.press('/')
+      else await page.getByRole('button', { name: /^Busque por/ }).click()
+    }
     await expect(field(page)).toBeFocused({ timeout: 1_000 })
   }).toPass()
   await field(page).fill(term)
