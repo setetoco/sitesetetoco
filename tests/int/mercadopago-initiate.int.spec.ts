@@ -884,6 +884,19 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     expect(txs.find((t) => t.id === old.id)!.status).toBe('pending')
   })
 
+  test('Pix anterior com QR mostrado agora (< 2 min) e a consulta ao MP falhou → 503, cartão não cobrado, nada criado', async () => {
+    const { cart, old, paymentId } = await recentPix(new Error('fetch failed'))
+    const { result, txs } = await initiateOn(cart, CARD)
+    expect(result).toMatchObject({
+      error: true,
+      status: 503,
+      message: 'Não conseguimos confirmar seu pagamento anterior. Tente de novo em instantes.',
+    })
+    expect(gotten).toEqual([paymentId])
+    expect(calls).toHaveLength(1) // só o Pix chegou ao MP
+    expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+  })
+
   test('cartão anterior em análise há mais de 2 min e a consulta ao MP falhou → 503, nada criado', async () => {
     const { cart, old } = await staleCard(new Error('fetch failed'))
     const { result, txs } = await initiateOn(cart, CARD)
