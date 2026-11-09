@@ -8,6 +8,7 @@ import { payloadCloudinaryPlugin } from '@jhb.software/payload-cloudinary-plugin
 
 import { Page, Product } from '@/payload-types'
 import { getServerSideURL } from '@/utilities/getURL'
+import { moveTransactionsOnMerge } from '@/collections/Carts/moveTransactionsOnMerge'
 import { refuseDeleteWithTransactions } from '@/collections/Carts/refuseDeleteWithTransactions'
 import { ProductsCollection } from '@/collections/Products'
 import {
@@ -171,6 +172,15 @@ export const plugins: Plugin[] = [
       cartsCollectionOverride: ({ defaultCollection }) => ({
         ...defaultCollection,
         admin: { ...defaultCollection.admin, group: 'Loja' },
+        // No login, a mescla do carrinho de convidado move as transações dele para o da
+        // conta antes de apagá-lo (src/collections/Carts/moveTransactionsOnMerge.ts).
+        endpoints:
+          defaultCollection.endpoints &&
+          defaultCollection.endpoints.map((endpoint) =>
+            endpoint.path === '/:id/merge' && endpoint.method === 'post'
+              ? moveTransactionsOnMerge(endpoint)
+              : endpoint,
+          ),
         // Carrinho com transação não pode ser apagado (src/collections/Carts/).
         hooks: {
           ...defaultCollection.hooks,

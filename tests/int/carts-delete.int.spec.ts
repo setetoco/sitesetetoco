@@ -17,7 +17,7 @@ import { fakeMedia } from '../helpers/media'
 /**
  * Carrinho com transação (qualquer status) não pode ser apagado: sem ele, um pagamento
  * em dobro viraria pedido normal (settle.ts). A mescla de carrinho de convidado no login
- * (mergeCart do plugin) apaga o carrinho de origem e engole o erro: a mescla segue.
+ * está em carts-merge.int.spec.ts.
  */
 let payload: Payload
 const startedAt = new Date()
@@ -137,48 +137,5 @@ describe('apagar carrinho', () => {
     })
     await payload.delete({ collection: 'carts', id })
     expect(order).toEqual(['trava:true', 'contagem:true'])
-  })
-})
-
-describe('mescla do carrinho de convidado no login (mergeCart do plugin)', () => {
-  test('carrinho de convidado com transação → itens mesclados, sem erro, carrinho de origem continua', async () => {
-    const user = await payload.create({
-      collection: 'users',
-      data: {
-        email: `cliente-${startedAt.getTime()}@exemplo.com.br`,
-        password: 'senha-de-teste',
-        roles: ['customer'],
-      },
-    })
-    const target = await cart({ customer: user.id, items: [{ product: productID, quantity: 1 }] })
-    const source = await cart()
-    const tx = await transactionOn(source.id)
-    // O segredo do convidado só sai na criação (afterRead do plugin) ou direto do banco.
-    const secret =
-      source.secret ??
-      (
-        await payload.db.findOne<Cart>({
-          collection: 'carts',
-          where: { id: { equals: source.id } },
-        })
-      )?.secret
-    expect(secret).toBeTruthy()
-
-    const endpoints = payload.collections.carts.config.endpoints || []
-    const merge = endpoints.find((e) => e.path === '/:id/merge')!
-    const req = Object.assign(await createLocalReq({ user }, payload), {
-      routeParams: { id: String(target.id) },
-      data: { sourceCartID: source.id, sourceSecret: secret },
-    })
-    const res = await merge.handler(req)
-    expect(res.status).toBe(200)
-    expect(await res.json()).toMatchObject({ success: true })
-
-    const merged = await payload.findByID({ collection: 'carts', id: target.id, depth: 0 })
-    expect(merged.items?.map((i) => [i.product, i.quantity])).toEqual([[productID, 3]])
-    expect(await cartExists(source.id)).toBe(true)
-    expect((await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })).cart).toBe(
-      source.id,
-    )
   })
 })
