@@ -10,7 +10,7 @@ export function smallTouchTargets(page: Page, root = '#conteudo'): Promise<strin
     const MIN = 44
     // Inclui papéis que ainda não existem na vitrine (rádio da variação, etapa 8): a regra já vale.
     const selector =
-      'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="radio"], [role="checkbox"], [role="combobox"], [tabindex]:not([tabindex="-1"])'
+      'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="radio"], [role="checkbox"], [role="combobox"], [role="option"], [tabindex]:not([tabindex="-1"])'
     const els = [...document.querySelectorAll<HTMLElement>(`${root} :is(${selector})`)]
     const out: string[] = []
     const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(null)))

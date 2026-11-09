@@ -87,8 +87,9 @@ export const FIXTURE_PRODUCTS: FixtureProduct[] = [
   product(10, 'Imagem de teste de Ogum', 12900, 'ogum', { material: 'e2e-cristal' }),
   product(11, 'Imagem de teste de Oxum', 15900, 'oxum', { material: 'e2e-cristal' }),
   product(12, 'Kit de teste de Iemanjá', 24900, 'iemanja', { purpose: 'e2e-limpeza' }),
-  // "a partir de R$ 32,90": a variação mais barata (a grande está esgotada)
-  product(13, 'Guia de teste com tamanhos', 3290, 'xango', {
+  // "a partir de R$ 32,90": a variação mais barata (a grande está esgotada). Nome comprido:
+  // a linha da paleta de busca em 320 px (tests/e2e/search.e2e.spec.ts) quebra o nome.
+  product(13, 'Guia de teste com tamanhos pequena e grande de miçangas cristalinas', 3290, 'xango', {
     inventory: 0,
     variants: [
       { option: 'e2e-pequena', sku: 'E2E-CAT-13-P', cents: 3290, inventory: 5 },
