@@ -679,9 +679,15 @@ describe('/shop?q=: resultados da busca', () => {
       db.suggest.mockResolvedValue(null)
       await renderShop({ q: 'xyz', ...extra })
       expect(db.suggest).toHaveBeenCalledWith(db.payload, ['xyz'])
+      // o h1 não repete o vazio nem diz "0 resultados"
+      expect(h1()).toBe("Nenhum resultado para 'xyz'")
       expect(
         screen.getByRole('heading', { level: 2, name: "Nada encontrado para 'xyz'" }),
       ).toBeTruthy()
+      // sem "Você quis dizer", o botão cheio é "Ver todos os produtos"
+      expect(screen.getByRole('link', { name: 'Ver todos os produtos' }).className).toContain(
+        'bg-acao-primaria',
+      )
       expect(screen.getByText('Tente outra palavra ou navegue pelas categorias.')).toBeTruthy()
       const list = screen.getByRole('list', { name: 'Categorias' })
       const links = within(list).getAllByRole('link')
@@ -732,6 +738,11 @@ describe('/shop?q=: resultados da busca', () => {
     await renderShop({ q: 'vla', ...extra })
     const link = screen.getByRole('link', { name: "Você quis dizer 'vela'?" })
     expect(link.getAttribute('href')).toBe(href)
+    // a palavra sugerida é a ação mais útil: botão cheio; "Ver todos os produtos" vira contorno
+    expect(link.className).toContain('bg-acao-primaria')
+    expect(screen.getByRole('link', { name: 'Ver todos os produtos' }).className).toContain(
+      'border-borda-enfase',
+    )
   })
 
   test('links novos do vazio com área de toque de 44 px', async () => {
@@ -785,7 +796,7 @@ describe('/shop?q=: resultados da busca', () => {
   test('nada achado com filtro: o vazio dos filtros, que tira os filtros e mantém a busca', async () => {
     found()
     await renderShop({ q: 'vela', linha: 'oxum' })
-    expect(h1()).toBe("0 resultados para 'vela'")
+    expect(h1()).toBe("Nenhum resultado para 'vela'")
     expect(screen.getByRole('link', { name: 'Limpar todos os filtros' }).getAttribute('href')).toBe(
       '/shop?q=vela',
     )

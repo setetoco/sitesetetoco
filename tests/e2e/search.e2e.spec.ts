@@ -121,7 +121,9 @@ async function expectNoAxeViolations(page: Page) {
 const pageWidth = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth)
 
 const resultsFor = (total: number, q: string) =>
-  `${total} ${total === 1 ? 'resultado' : 'resultados'} para '${q}'`
+  total === 0
+    ? `Nenhum resultado para '${q}'`
+    : `${total} ${total === 1 ? 'resultado' : 'resultados'} para '${q}'`
 
 async function shot(page: Page, testInfo: TestInfo, name: string) {
   await page.screenshot({ path: testInfo.outputPath(`${name}.png`) })

@@ -50,9 +50,14 @@ type Props = {
   isProduction: boolean
 }
 
-/** `h1` da busca: "1 resultado para 'vela'", "3 resultados para 'vela'". */
+/**
+ * `h1` da busca: "Nenhum resultado para 'vela'" (o vazio logo abaixo não repete
+ * um "0"), "1 resultado para 'vela'", "1.234 resultados para 'vela'".
+ */
 const resultsFor = (total: number, q: string) =>
-  `${total} ${total === 1 ? 'resultado' : 'resultados'} para '${q}'`
+  total === 0
+    ? `Nenhum resultado para '${q}'`
+    : `${total.toLocaleString('pt-BR')} ${total === 1 ? 'resultado' : 'resultados'} para '${q}'`
 
 /** A lista enxuta da gaveta (R1): o que filtro e contagem usam, sem foto nem nome. */
 const slim = ({ id, cents, inStock, createdAt, terms }: CatalogFilterItem): CatalogFilterItem => ({
@@ -208,7 +213,8 @@ function EmptyCatalog({ inCategory }: { inCategory: boolean }) {
 
 /**
  * Busca sem nenhum achado: "Você quis dizer" (palavra parecida do índice, com
- * a mesma ordem), as categorias na ordem do cadastro e todos os produtos.
+ * a mesma ordem), as categorias na ordem do cadastro e todos os produtos. Uma
+ * ação cheia só: a palavra sugerida quando há; senão, "Ver todos os produtos".
  */
 function NothingFound({
   q,
@@ -226,7 +232,7 @@ function NothingFound({
       action={
         <div className="flex flex-col items-center gap-4">
           {suggestion ? (
-            <Button asChild variant="link" size="md">
+            <Button asChild variant="primary" size="md">
               <Link href={suggestion.href}>Você quis dizer &apos;{suggestion.term}&apos;?</Link>
             </Button>
           ) : null}
@@ -242,7 +248,7 @@ function NothingFound({
               ))}
             </ul>
           ) : null}
-          <Button asChild variant="primary" size="md">
+          <Button asChild variant={suggestion ? 'secondary' : 'primary'} size="md">
             <Link href="/shop">Ver todos os produtos</Link>
           </Button>
         </div>
