@@ -14,13 +14,7 @@ import { TIME_ZONE } from '@/lib/locale'
 import { PAYMENT } from '@/lib/payment'
 import type { Transaction } from '@/payload-types'
 
-import {
-  cartCharge,
-  chargeFor,
-  INSTALLMENTS_UNAVAILABLE,
-  PaymentError,
-  PURCHASED,
-} from './amount'
+import { cartCharge, chargeFor, INSTALLMENTS_UNAVAILABLE, PaymentError, PURCHASED } from './amount'
 import type { MercadoPagoGateway, PaymentCreateRequest, PaymentSearchResult } from './client'
 import { closedStatus, settlePayment, updatePending } from './settle'
 
@@ -131,8 +125,9 @@ function unconfirmed(req: PayloadRequest, msg: string, tx: Transaction, error: u
 
 /**
  * Antes de cobrar de novo o mesmo carrinho, resolve no MP as tentativas
- * `pending` com mais de 2 min: cartão sem notícia do webhook → lê o pagamento e
- * o aplica como o webhook faria (aprovado vira pedido, recusado fecha); sem
+ * `pending` com mais de 2 min: com `paymentId` (cartão sem notícia do webhook
+ * ou Pix com QR mostrado) → lê o pagamento e o aplica como o webhook faria
+ * (aprovado vira pedido, recusado fecha, Pix ainda pendente segue); sem
  * resposta do MP → busca pela referência e a fecha (`failed`) se lá não houver
  * cobrança. Na dúvida, não cobra: 409 ou 503. As mais novas ficam para o
  * `createAttempt` decidir.
@@ -143,17 +138,18 @@ async function settlePreviousAttempts(
   client: MercadoPagoGateway,
 ): Promise<void> {
   for (const tx of (await attemptsOf(req, cartID, ['pending'])).filter(isOld)) {
-    if (isCard(tx)) {
+    const paymentId = tx.mercadopago?.paymentId
+    if (paymentId) {
       let payment
       try {
-        payment = await client.getPayment(tx.mercadopago!.paymentId!)
+        payment = await client.getPayment(paymentId)
       } catch (error) {
         unconfirmed(req, 'Falha ao ler a tentativa anterior no Mercado Pago', tx, error)
       }
+      // Pix pago com webhook perdido vira pedido aqui; o createAttempt então recusa (409).
       await settlePayment(req, payment)
       continue
     }
-    if (tx.mercadopago?.paymentId) continue // Pix com QR mostrado: segue, novo QR
     const reference = tx.mercadopago?.reference
     // Sem referência a busca traria pagamentos de outras compras: não dá para confirmar.
     if (!reference) throw new PaymentError(UNCONFIRMED, 503)

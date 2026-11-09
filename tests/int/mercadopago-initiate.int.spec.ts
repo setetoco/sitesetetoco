@@ -789,6 +789,42 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
   })
 
+  test('Pix anterior com QR mostrado há mais de 2 min e o MP diz aprovado (webhook perdido) → pedido criado agora, 409 "já comprado", sem cobrar de novo', async () => {
+    const inventory = (await payload.findByID({ collection: 'products', id: productID })).inventory
+    const { cart, old, paymentId } = await stalePix({
+      status: 'approved',
+      status_detail: 'accredited',
+    })
+    try {
+      const { result, txs } = await initiateOn(cart, CARD)
+      expect(result).toMatchObject({ error: true, status: 409, message: PURCHASED })
+      expect(gotten).toEqual([paymentId])
+      expect(calls).toHaveLength(1)
+      expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'succeeded']])
+      const orders = await payload.find({
+        collection: 'orders',
+        depth: 0,
+        where: { transactions: { equals: old.id } },
+      })
+      expect(orders.totalDocs).toBe(1)
+    } finally {
+      await payload.update({ collection: 'products', id: productID, data: { inventory } })
+    }
+  })
+
+  test('Pix anterior com QR mostrado há mais de 2 min e o MP diz que continua pendente → a nova tentativa segue (novo QR), a antiga fica pending', async () => {
+    const { cart, old, paymentId } = await stalePix({
+      status: 'pending',
+      status_detail: 'pending_waiting_transfer',
+    })
+    const { result, txs } = await initiateOn(cart, PIX)
+    expect(result).toMatchObject({ status: 'pending', pix: { qrCode: 'copia-e-cola' } })
+    expect(result).not.toHaveProperty('error')
+    expect(gotten).toEqual([paymentId])
+    expect(calls).toHaveLength(2)
+    expect(txs.find((t) => t.id === old.id)!.status).toBe('pending')
+  })
+
   test('cartão anterior em análise há mais de 2 min e a consulta ao MP falhou → 503, nada criado', async () => {
     const { cart, old } = await staleCard(new Error('fetch failed'))
     const { result, txs } = await initiateOn(cart, CARD)
@@ -805,17 +841,28 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
 /** Consulta das tentativas do carrinho feita pelo initiatePayment (antes de cobrar). */
 function attemptsQuery(args: { collection: string; where?: unknown }) {
   const where = JSON.stringify(args.where)
-  return args.collection === 'transactions' && where.includes('"cart"') && where.includes('"status"')
+  return (
+    args.collection === 'transactions' && where.includes('"cart"') && where.includes('"status"')
+  )
 }
 
 /**
  * Cartão anterior cobrado (`pending` com `paymentId`, sem notícia do webhook) há
  * 3 min; o MP agora responde `mp` (ou falha) quando o pagamento é lido.
  */
-async function staleCard(mp: Partial<PaymentResponse> | Error) {
-  const first = await initiate(CARD)
+const staleCard = (mp: Partial<PaymentResponse> | Error) => staleAttempt(CARD, 'master', mp)
+
+/** Pix anterior com QR mostrado (`pending` com `paymentId`) há 3 min; idem. */
+const stalePix = (mp: Partial<PaymentResponse> | Error) => staleAttempt(PIX, 'pix', mp)
+
+async function staleAttempt(
+  paymentData: unknown,
+  methodId: string,
+  mp: Partial<PaymentResponse> | Error,
+) {
+  const first = await initiate(paymentData)
   const old = first.txs[0]!
-  expect(old).toMatchObject({ status: 'pending', mercadopago: { paymentMethodId: 'master' } })
+  expect(old).toMatchObject({ status: 'pending', mercadopago: { paymentMethodId: methodId } })
   // id próprio: o MP falso devolve sempre o mesmo, e o webhook acha a transação por ele.
   const paymentId = String(Date.now())
   await payload.update({
@@ -831,7 +878,7 @@ async function staleCard(mp: Partial<PaymentResponse> | Error) {
       transaction_amount: old.amount! / 100,
       currency_id: 'BRL',
       external_reference: old.mercadopago!.reference!,
-      payment_method_id: 'master',
+      payment_method_id: methodId,
       ...mp,
     }
   }
