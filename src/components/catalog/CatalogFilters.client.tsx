@@ -5,7 +5,7 @@ import React, { useId } from 'react'
 
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
-import { type CatalogQuery, catalogHref } from '@/lib/catalog/params'
+import { type CatalogQuery, catalogHref, NO_FILTERS } from '@/lib/catalog/params'
 import type { CatalogResult, FacetGroup } from '@/lib/catalog/query'
 import { cn } from '@/utilities/cn'
 
@@ -18,16 +18,6 @@ type Props = {
   path: string
   /** Consulta nova a cada mudança; quem usa decide quando navegar. */
   onChange: (next: CatalogQuery) => void
-}
-
-/** Todos os filtros vazios; busca e ordem ficam (como o `clearAll` do protótipo). */
-const NO_FILTERS: Partial<CatalogQuery> = {
-  linha: [],
-  finalidade: [],
-  material: [],
-  categoria: [],
-  preco: null,
-  emEstoque: false,
 }
 
 /**

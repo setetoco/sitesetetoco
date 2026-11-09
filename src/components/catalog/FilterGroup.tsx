@@ -18,7 +18,8 @@ export function FilterGroup({ legend, children }: { legend: string; children: Re
   )
 }
 
-const products = (count: number) => `${count} ${count === 1 ? 'produto' : 'produtos'}`
+/** "1 produto", "8 produtos". */
+export const products = (count: number) => `${count} ${count === 1 ? 'produto' : 'produtos'}`
 
 /**
  * Texto da opção com a contagem (`.f-opt .n`): o olho vê "Ogum (8)"; o leitor

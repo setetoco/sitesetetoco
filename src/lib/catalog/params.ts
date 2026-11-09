@@ -125,6 +125,19 @@ export function catalogHref(
   return qs ? `${path}?${qs}` : path
 }
 
+/**
+ * Todos os filtros vazios; busca e ordem ficam (como o `clearAll` do
+ * protótipo). Base do "Limpar filtros", do "Limpar tudo" e do vazio.
+ */
+export const NO_FILTERS: Partial<CatalogQuery> = {
+  linha: [],
+  finalidade: [],
+  material: [],
+  categoria: [],
+  preco: null,
+  emEstoque: false,
+}
+
 /** Algum filtro, busca ou ordem fora do padrão (a página não conta). */
 export function isFiltered(query: CatalogQuery): boolean {
   return (

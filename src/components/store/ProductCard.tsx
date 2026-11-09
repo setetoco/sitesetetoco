@@ -21,6 +21,8 @@ type Props = {
   priceFrom?: boolean
   category?: string
   image?: StoreImageData
+  /** Card da 1ª linha da grade (LCP): a foto baixa antes do resto (`StoreImage`). */
+  preload?: boolean
   /**
    * Disponibilidade: sob encomenda e esgotado ganham selo próprio; disponível não tem selo.
    * Com opções (variação a escolher): a ação vira o link "Ver opções" para o produto.
@@ -59,6 +61,7 @@ export function ProductCard({
   priceFrom = false,
   category,
   image,
+  preload = false,
   availability = 'available',
   onAddToCart,
   className,
@@ -92,7 +95,7 @@ export function ProductCard({
       )}
     >
       <div data-slot="card-media" className="relative">
-        <StoreImage usage="productCard" image={image} fallbackLabel={name} />
+        <StoreImage usage="productCard" image={image} fallbackLabel={name} preload={preload} />
         {shownBadge ? (
           // Sem eventos: o clique no selo passa para o link do card.
           <Badge

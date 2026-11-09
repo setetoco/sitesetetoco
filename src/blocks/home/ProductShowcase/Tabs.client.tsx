@@ -1,13 +1,11 @@
 'use client'
 
-import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import Link from 'next/link'
 import { useId, useState } from 'react'
 
 import { type ExampleCard, ExampleProductCard } from '@/blocks/home/ExampleProductCard'
-import { ProductCard } from '@/components/store/ProductCard'
+import { CatalogCard } from '@/components/catalog/CatalogCard'
 import { Icon } from '@/components/ui/icon'
-import { toast } from '@/components/ui/sonner'
 import type { ShowcaseProduct } from '@/lib/showcase'
 import { cn } from '@/utilities/cn'
 
@@ -21,36 +19,12 @@ const ALL = 'Todos'
 
 type Item = { key: string; category?: string | null; node: React.ReactNode }
 
-function RealCard({ product }: { product: ShowcaseProduct }) {
-  const { addItem } = useCart()
-  const availability = !product.inStock
-    ? 'soldOut'
-    : product.hasVariants
-      ? 'hasOptions'
-      : 'available'
-  return (
-    <ProductCard
-      name={product.title}
-      href={`/products/${product.slug}`}
-      cents={product.cents}
-      priceFrom={product.hasVariants}
-      category={product.category}
-      image={product.image}
-      availability={availability}
-      onAddToCart={async () => {
-        await addItem({ product: product.id })
-        toast.success('Item adicionado ao carrinho.')
-      }}
-    />
-  )
-}
-
 function itemsOf(cards: ShowcaseCards): Item[] {
   return cards.kind === 'real'
     ? cards.products.map((product) => ({
         key: String(product.id),
         category: product.category,
-        node: <RealCard product={product} />,
+        node: <CatalogCard product={product} />,
       }))
     : cards.cards.map((card, index) => ({
         key: card.id ?? String(index),
