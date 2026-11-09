@@ -13,6 +13,7 @@ import { envOf, isExampleOnlyVisible } from '@/lib/example'
 
 import { Breadcrumb, type Crumb } from './Breadcrumb'
 import { CatalogGrid, NoResults } from './CatalogGrid'
+import { CatalogNavigation } from './CatalogNavigation.client'
 import { FiltersDrawer } from './FiltersDrawer.client'
 import { FiltersEnhancer } from './FiltersEnhancer.client'
 import { Pagination } from './Pagination'
@@ -111,56 +112,58 @@ export function CatalogPage({
         // "Limpar todos os filtros" voltaria para o mesmo endereço.
         <NothingFound q={search.q} />
       ) : (
-        <div className={CATALOG_COLUMNS_CLASS}>
-          {/* Os filtros não usam a lista de produtos: sem ela, o payload do cliente fica menor. */}
-          <FiltersEnhancer
-            result={{ ...result, items: [] }}
-            query={query}
-            path={path}
-            showExamples={showExamples}
-          />
-          {/* Alvo do foco ao trocar de página (`focusResults`, que põe o `tabindex` na hora e tira
-              no blur: fixo, o clique do mouse no vão da lista acenderia o anel), com o anel do
-              token `foco` em `focus:` (foco por script não acende `:focus-visible` em todo navegador).
-              O `scroll-padding` do html já tira o cabeçalho preso; a margem dá respiro. */}
-          <section
-            id={RESULTS_ID}
-            aria-labelledby={RESULTS_TITLE_ID}
-            className="relative min-w-0 scroll-mt-4 focus:outline-2 focus:outline-offset-2 focus:outline-foco"
-          >
-            {/* Só dá o nome à seção: o protótipo não tem título visível aqui. */}
-            <h2 id={RESULTS_TITLE_ID} className="sr-only">
-              Lista de produtos
-            </h2>
-            <ResultsBar
-              result={result}
+        <CatalogNavigation>
+          <div className={CATALOG_COLUMNS_CLASS}>
+            {/* Os filtros não usam a lista de produtos: sem ela, o payload do cliente fica menor. */}
+            <FiltersEnhancer
+              result={{ ...result, items: [] }}
               query={query}
               path={path}
               showExamples={showExamples}
-              filterButton={
-                <FiltersDrawer
-                  query={query}
-                  path={path}
-                  items={pool.map(slim)}
-                  lists={data.lists}
-                  ranges={settings.ranges}
-                  base={base}
-                  showExamples={showExamples}
-                />
-              }
             />
-            {result.total === 0 ? (
-              <NoResults query={query} path={path} />
-            ) : (
-              <CatalogGrid items={result.items} showExamples={showExamples} />
-            )}
-            <Pagination
-              page={result.page}
-              pageCount={result.pageCount}
-              hrefFor={(n) => catalogHref(path, query, { pagina: n })}
-            />
-          </section>
-        </div>
+            {/* Alvo do foco ao trocar de página (`focusResults`, que põe o `tabindex` na hora e tira
+                no blur: fixo, o clique do mouse no vão da lista acenderia o anel), com o anel do
+                token `foco` em `focus:` (foco por script não acende `:focus-visible` em todo navegador).
+                O `scroll-padding` do html já tira o cabeçalho preso; a margem dá respiro. */}
+            <section
+              id={RESULTS_ID}
+              aria-labelledby={RESULTS_TITLE_ID}
+              className="relative min-w-0 scroll-mt-4 focus:outline-2 focus:outline-offset-2 focus:outline-foco"
+            >
+              {/* Só dá o nome à seção: o protótipo não tem título visível aqui. */}
+              <h2 id={RESULTS_TITLE_ID} className="sr-only">
+                Lista de produtos
+              </h2>
+              <ResultsBar
+                result={result}
+                query={query}
+                path={path}
+                showExamples={showExamples}
+                filterButton={
+                  <FiltersDrawer
+                    query={query}
+                    path={path}
+                    items={pool.map(slim)}
+                    lists={data.lists}
+                    ranges={settings.ranges}
+                    base={base}
+                    showExamples={showExamples}
+                  />
+                }
+              />
+              {result.total === 0 ? (
+                <NoResults query={query} path={path} />
+              ) : (
+                <CatalogGrid items={result.items} showExamples={showExamples} />
+              )}
+              <Pagination
+                page={result.page}
+                pageCount={result.pageCount}
+                hrefFor={(n) => catalogHref(path, query, { pagina: n })}
+              />
+            </section>
+          </div>
+        </CatalogNavigation>
       )}
     </div>
   )

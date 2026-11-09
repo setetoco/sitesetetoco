@@ -2,9 +2,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import React from 'react'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
+import { CatalogNavigation } from '@/components/catalog/CatalogNavigation.client'
 import { FiltersDrawer } from '@/components/catalog/FiltersDrawer.client'
 import { FiltersEnhancer } from '@/components/catalog/FiltersEnhancer.client'
 import { RESULTS_ID, RESULTS_TITLE_ID } from '@/components/catalog/resultsTitle'
+import { SortSelect } from '@/components/catalog/SortSelect.client'
 import type { CatalogQuery } from '@/lib/catalog/params'
 import { runCatalogQuery } from '@/lib/catalog/query'
 import { priceRanges } from '@/lib/catalog/settings'
@@ -22,6 +24,9 @@ vi.mock('next/navigation', () => ({ useRouter: () => router }))
 const scrolled = vi.fn()
 beforeAll(() => {
   Element.prototype.scrollIntoView = scrolled
+  // O Radix Select usa APIs de ponteiro que o jsdom não tem.
+  Element.prototype.hasPointerCapture = () => false
+  Element.prototype.releasePointerCapture = () => {}
 })
 
 afterEach(() => {
@@ -277,6 +282,100 @@ describe('FiltersEnhancer (computador)', () => {
   })
 })
 
+/**
+ * Coluna e "Ordenar por" juntos (como na página, dentro do `CatalogNavigation`).
+ * O `router.push` simulado nunca entrega props novas sozinho: é a resposta
+ * lenta do servidor, até o `rerender`.
+ */
+describe('FiltersEnhancer + SortSelect: a ordem compõe com o filtro pendente', () => {
+  const ui = (q: CatalogQuery) => (
+    <CatalogNavigation>
+      <Results />
+      <FiltersEnhancer result={resultFor(q)} query={q} path={PATH} />
+      <SortSelect query={q} path={PATH} />
+    </CatalogNavigation>
+  )
+  function together(query: Partial<CatalogQuery> = {}) {
+    const view = render(ui({ ...QUERY, ...query }))
+    return { rerender: (next: Partial<CatalogQuery>) => view.rerender(ui({ ...QUERY, ...next })) }
+  }
+  const chooseSort = (name: string) => {
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Ordenar por' }), { key: 'Enter' })
+    fireEvent.click(screen.getByRole('option', { name }))
+  }
+  const ogum = () => screen.getByRole('checkbox', { name: 'Ogum, 8 produtos' })
+
+  test('marcar "Ogum" e escolher "Menor preço" antes dos 250 ms: um push só, com os dois; a espera cai', () => {
+    vi.useFakeTimers()
+    together()
+    fireEvent.click(ogum())
+    act(() => vi.advanceTimersByTime(100))
+    chooseSort('Menor preço')
+    // a ordem não espera; o filtro pendente vai junto
+    expect(router.push).toHaveBeenCalledTimes(1)
+    expect(router.push).toHaveBeenCalledWith('/categoria/velas?linha=ogum&ordem=menor-preco', {
+      scroll: false,
+    })
+    act(() => vi.advanceTimersByTime(500))
+    // o timer do filtro foi cancelado: nenhum push depois que perderia a ordem
+    expect(router.push).toHaveBeenCalledTimes(1)
+    // a caixa segue marcada enquanto a navegação não chega
+    expect(ogum().getAttribute('aria-checked')).toBe('true')
+  })
+
+  test('push da coluna a caminho (sem resposta ainda): a ordem compõe com ele e volta à página 1', () => {
+    vi.useFakeTimers()
+    together({ pagina: 2 })
+    fireEvent.click(ogum())
+    act(() => vi.advanceTimersByTime(250))
+    expect(router.push).toHaveBeenLastCalledWith('/categoria/velas?linha=ogum', { scroll: false })
+    chooseSort('Maior preço')
+    expect(router.push).toHaveBeenCalledTimes(2)
+    expect(router.push).toHaveBeenLastCalledWith('/categoria/velas?linha=ogum&ordem=maior-preco', {
+      scroll: false,
+    })
+  })
+
+  test('a ordem chegou com outra mudança esperando: a caixa não pisca e o push seguinte leva a ordem', () => {
+    vi.useFakeTimers()
+    const { rerender } = together()
+    fireEvent.click(ogum())
+    chooseSort('Menor preço')
+    expect(router.push).toHaveBeenLastCalledWith('/categoria/velas?linha=ogum&ordem=menor-preco', {
+      scroll: false,
+    })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Oxum, 1 produto' }))
+    act(() => vi.advanceTimersByTime(100))
+    rerender({ linha: ['ogum'], ordem: 'menor-preco' }) // a navegação da ordem chegou
+    expect(
+      screen.getByRole('checkbox', { name: 'Oxum, 1 produto' }).getAttribute('aria-checked'),
+    ).toBe('true')
+    act(() => vi.advanceTimersByTime(250))
+    expect(router.push).toHaveBeenCalledTimes(2)
+    expect(router.push).toHaveBeenLastCalledWith(
+      '/categoria/velas?linha=ogum&linha=oxum&ordem=menor-preco',
+      { scroll: false },
+    )
+  })
+
+  test('sem filtro pendente, a ordem navega como antes (página 1, filtros do endereço); o foco fica no select', () => {
+    vi.useFakeTimers()
+    const { rerender } = together({ linha: ['ogum'], pagina: 3 })
+    const trigger = screen.getByRole('combobox', { name: 'Ordenar por' })
+    chooseSort('Menor preço')
+    expect(router.push).toHaveBeenCalledTimes(1)
+    expect(router.push).toHaveBeenCalledWith('/categoria/velas?linha=ogum&ordem=menor-preco', {
+      scroll: false,
+    })
+    trigger.focus()
+    rerender({ linha: ['ogum'], ordem: 'menor-preco' })
+    expect(document.activeElement).toBe(trigger)
+    expect(scrolled).not.toHaveBeenCalled()
+  })
+})
+
+// A gaveta do celular é modal (Sheet): com ela aberta, o "Ordenar por" não é alcançável, e
+// "Ver N produtos" empurra na hora (sem espera). Não há rascunho pendente para compor.
 describe('FiltersDrawer (celular)', () => {
   const drawer = (q: CatalogQuery) => (
     <>

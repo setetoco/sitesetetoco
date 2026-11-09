@@ -3,11 +3,12 @@
 import { useRouter } from 'next/navigation'
 import React, { startTransition, useEffect, useRef, useState } from 'react'
 
-import { type CatalogQuery, catalogHref } from '@/lib/catalog/params'
+import { type CatalogQuery, catalogHref, type SortKey } from '@/lib/catalog/params'
 import type { CatalogResult } from '@/lib/catalog/query'
 import type { CatalogFilterItem } from '@/lib/catalog/types'
 
 import { CatalogFilters } from './CatalogFilters.client'
+import { useRegisterSorter } from './CatalogNavigation.client'
 import { focusResults } from './resultsTitle'
 
 type Props = {
@@ -30,8 +31,11 @@ const focusLost = () => document.activeElement === null || document.activeElemen
  * partir de `lg`, pelo CSS). Mudar aplica sozinho: a caixa marca na hora e,
  * 250 ms depois da última mudança, um `router.push` com a escolha toda, sem
  * rolar (o foco fica no controle). O endereço volta a mandar quando a nossa
- * navegação chega; se ele mudar por fora antes disso (ordem, chip, voltar), a
- * mudança que esperava cai. Trocar só de página rola até os resultados e foca
+ * navegação chega; se ele mudar por fora antes disso (chip, voltar), a mudança
+ * que esperava cai. O "Ordenar por" não é "por fora": ele navega por aqui
+ * (`CatalogNavigation`), na hora, com a ordem nova mais a escolha pendente ou
+ * já empurrada, e a espera cai sem perder nada (senão o push da coluna, feito
+ * do endereço antigo, desfaria a ordem). Trocar só de página rola até os resultados e foca
  * a seção deles; mudar filtro também, mas só quando a navegação veio de fora e
  * o foco se perdeu (o chip, o "Limpar tudo" ou o "Limpar todos os filtros"
  * ativado sumiu da página). A navegação da própria coluna nunca move o foco:
@@ -83,6 +87,19 @@ export function FiltersEnhancer({ result, query, path, showExamples }: Props) {
     // Igual ao que vale (ou ao que já foi empurrado), fora a página: nada a navegar.
     setPending(href === (pushed ?? filters) ? null : href)
   }
+
+  // Ordem nova (do "Ordenar por"): sai na hora, sobre o rascunho (a escolha
+  // pendente ou a caminho vai junto) e volta à 1ª página; a espera cai. Conta
+  // como navegação da coluna: chegou, o endereço manda e o foco não se move.
+  useRegisterSorter((ordem: SortKey) => {
+    const next = { ...draft, ordem, pagina: 1 }
+    const href = catalogHref(path, next)
+    setDraft(next)
+    setPending(null)
+    setPushed(href)
+    own.current = href
+    startTransition(() => router.push(href, { scroll: false }))
+  })
 
   // Só a página mudou (paginação, voltar): leva o leitor ao começo da lista nova.
   // Filtro mudou por fora e o foco caiu no body (o link ativado sumiu; o Next

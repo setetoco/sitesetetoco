@@ -16,6 +16,8 @@ import { toast } from '@/components/ui/sonner'
 import { type CatalogQuery, catalogHref, type SortKey } from '@/lib/catalog/params'
 import { EXAMPLE_ITEM_TOAST } from '@/lib/example'
 
+import { useSorter } from './CatalogNavigation.client'
+
 /** As ordens que existem de verdade (as de avaliação são só exemplo, em dev). */
 const SORTS: { key: SortKey; label: string }[] = [
   { key: 'relevancia', label: 'Relevância' },
@@ -34,7 +36,9 @@ const isSortKey = (value: string): value is SortKey => SORTS.some(({ key }) => k
 /**
  * "Ordenar por" (`.plp-sort` de categoria.html): `ui/select` com rótulo
  * visível. Trocar a ordem muda o endereço (volta à página 1, filtros ficam)
- * sem rolar a página: o foco segue no controle. Com `showExamples`, as ordens
+ * sem rolar a página: o foco segue no controle. Com a coluna de filtros
+ * registrada (`CatalogNavigation`), é ela quem navega, para a ordem compor com
+ * a escolha pendente dela em vez de desfazê-la. Com `showExamples`, as ordens
  * por avaliação aparecem com o selo e só avisam: o valor é controlado pelo
  * endereço, então a escolha volta à anterior.
  */
@@ -49,6 +53,7 @@ export function SortSelect({
   showExamples?: boolean
 }) {
   const router = useRouter()
+  const sorter = useSorter()
   const id = useId()
   return (
     <div className="flex items-center gap-2">
@@ -58,9 +63,13 @@ export function SortSelect({
       <Select
         value={query.ordem}
         onValueChange={(value) => {
-          if (isSortKey(value))
-            router.push(catalogHref(path, query, { ordem: value }), { scroll: false })
-          else if (EXAMPLE_SORTS.some(({ key }) => key === value)) toast.success(EXAMPLE_ITEM_TOAST)
+          if (isSortKey(value)) {
+            const viaColumn = sorter?.current
+            if (viaColumn) viaColumn(value)
+            else router.push(catalogHref(path, query, { ordem: value }), { scroll: false })
+          } else if (EXAMPLE_SORTS.some(({ key }) => key === value)) {
+            toast.success(EXAMPLE_ITEM_TOAST)
+          }
         }}
       >
         <SelectTrigger
