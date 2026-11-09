@@ -1,5 +1,7 @@
 import { APIError, type CollectionBeforeDeleteHook } from 'payload'
 
+import { lockCart } from './lockCart'
+
 /**
  * Carrinho com transação não pode ser apagado, em qualquer status (uma `failed`
  * ainda pode ser aprovada pelo webhook): sem o carrinho, um pagamento em dobro
@@ -9,18 +11,10 @@ import { APIError, type CollectionBeforeDeleteHook } from 'payload'
  * não puder mover, o plugin engole esta recusa e o carrinho de origem fica.
  */
 export const refuseDeleteWithTransactions: CollectionBeforeDeleteHook = async ({ id, req }) => {
-  // Trava a linha do carrinho até o commit do delete (UPDATE sem efeito, o mesmo do
-  // createAttempt em src/payments/mercadopago/initiatePayment.ts): uma tentativa
-  // sendo criada agora termina antes da contagem, e a transação nova é vista. Carrinho
-  // já comprado não trava, e não precisa: ele só fica comprado por uma transação já
-  // gravada, que a contagem acha.
-  await req.payload.db.updateOne({
-    collection: 'carts',
-    where: { and: [{ id: { equals: id } }, { purchasedAt: { exists: false } }] },
-    data: { purchasedAt: null, updatedAt: null },
-    options: { atomic: true },
-    req,
-  })
+  // Travado até o commit do delete: uma tentativa sendo criada agora termina antes da
+  // contagem, e a transação nova é vista. Carrinho já comprado não trava, e não precisa:
+  // ele só fica comprado por uma transação já gravada, que a contagem acha.
+  await lockCart(req, id)
   const { totalDocs } = await req.payload.count({
     collection: 'transactions',
     where: { cart: { equals: id } },

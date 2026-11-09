@@ -8,6 +8,7 @@ import {
 } from 'payload'
 import { z } from 'zod'
 
+import { lockCart } from '@/collections/Carts/lockCart'
 import { brand } from '@/lib/brand'
 import { cpfSchema } from '@/lib/brFields'
 import { TIME_ZONE } from '@/lib/locale'
@@ -198,9 +199,9 @@ async function settlePreviousAttempts(
 }
 
 /**
- * Cria a transação da tentativa com o carrinho travado (UPDATE na linha dele até
- * o commit): duas tentativas do mesmo carrinho ao mesmo tempo passam uma por
- * vez, e a 2ª vê a 1ª. Recusa se o carrinho já foi comprado (o webhook pode ter
+ * Cria a transação da tentativa com o carrinho travado (`lockCart`, até o commit):
+ * duas tentativas do mesmo carrinho ao mesmo tempo passam uma por vez, e a 2ª vê
+ * a 1ª. Recusa se o carrinho já foi comprado (o webhook pode ter
  * aprovado outra tentativa agora há pouco) ou se há tentativa em andamento:
  * sendo liquidada ou cartão em análise → 409 "sendo confirmado"; sem resposta
  * do MP → 409 "em andamento". Pix com QR mostrado não impede.
@@ -213,15 +214,7 @@ async function createAttempt(
   const { payload } = req
   const shouldCommit = await initTransaction(req)
   try {
-    const locked = await payload.db.updateOne({
-      collection: 'carts',
-      where: { and: [{ id: { equals: cartID } }, { purchasedAt: { exists: false } }] },
-      // Não muda nada (nem o updatedAt): só trava a linha.
-      data: { purchasedAt: null, updatedAt: null },
-      options: { atomic: true },
-      req,
-    })
-    if (!locked) throw new PaymentError(PURCHASED, 409)
+    if (!(await lockCart(req, cartID))) throw new PaymentError(PURCHASED, 409)
     const docs = await attemptsOf(req, cartID, ['pending', 'processing', 'succeeded'])
     if (docs.some((tx) => tx.status === 'succeeded')) throw new PaymentError(PURCHASED, 409)
     if (docs.some((tx) => tx.status === 'processing' || isCard(tx)))
