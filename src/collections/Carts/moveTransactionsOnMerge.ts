@@ -74,9 +74,10 @@ async function moveTransactions(
  * para o da conta antes de o plugin somar os itens e apagar o de convidado. Assim o
  * Pix gerado como convidado continua ligado à compra: a reconciliação da próxima
  * tentativa o lê no carrinho da conta e, se ele for pago depois de outra tentativa,
- * o webhook marca "pagamento em dobro" (src/payments/mercadopago/). Quando não dá
- * para mover (carrinho comprado, `succeeded`, segredo errado), a mescla segue como
- * no plugin: itens somados, o de convidado fica (refuseDeleteWithTransactions).
+ * o webhook marca "pagamento em dobro" (src/payments/mercadopago/). Carrinho já
+ * comprado ou com `succeeded`: nada é movido e a mescla segue como no plugin, itens
+ * somados e o de convidado fica (refuseDeleteWithTransactions). Segredo errado ou
+ * carrinho inexistente: o plugin responde 404 e nada muda.
  */
 export const moveTransactionsOnMerge = (endpoint: Endpoint): Endpoint => ({
   ...endpoint,
