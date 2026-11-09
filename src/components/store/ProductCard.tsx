@@ -140,8 +140,10 @@ export function ProductCard({
           </span>
         ) : null}
         {/* Nome inteiro, sem corte (WCAG 1.4.12: com espaçamento de texto maior, um corte
-            esconderia parte dele). Reserva 2 linhas para alinhar os cards e pode crescer. */}
-        <h3 className="min-h-[2lh] text-sm font-medio leading-compacta text-texto-primario md:text-base">
+            esconderia parte dele). Reserva 2 linhas para alinhar os cards e pode crescer.
+            break-words: palavra mais larga que o card quebra, em vez de sumir sob o
+            overflow-hidden do article. */}
+        <h3 className="min-h-[2lh] text-sm font-medio leading-compacta break-words text-texto-primario md:text-base">
           <Link
             id={nameId}
             href={href}
