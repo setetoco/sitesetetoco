@@ -65,20 +65,22 @@ export function FiltersDrawer({ query, path, items, lists, ranges, base, showExa
     }
   }, [isPending, isOpen])
 
+  /** De onde o rascunho parte: o pedido a caminho ou o endereço. */
+  const from = requested ?? query
   // Rota mudou por fora com a gaveta aberta (voltar/avançar): fecha e o
   // rascunho cai (reabrir parte do endereço novo). Padrão do React para reagir
-  // a prop no render.
+  // a prop no render. A chegada da própria base da gaveta (abriu sobre a ordem
+  // a caminho e ela chegou) não é "por fora": a gaveta e o rascunho ficam.
   const current = catalogHref(path, query)
   const [seen, setSeen] = useState(current)
+  const [openedOn, setOpenedOn] = useState(current)
   if (seen !== current) {
     setSeen(current)
-    setIsOpen(false)
+    if (current !== openedOn) setIsOpen(false)
   }
 
   const active = activeFilterCount(query)
   const result = runCatalogQuery({ items, lists }, draft, { ranges, base })
-  /** De onde o rascunho parte: o pedido a caminho ou o endereço. */
-  const from = requested ?? query
 
   const apply = () => {
     // Fora a página (mudar filtro volta à 1ª): sem mudança, só fecha.
@@ -99,6 +101,7 @@ export function FiltersDrawer({ query, path, items, lists, ranges, base, showExa
       onOpenChange={(open) => {
         if (open) {
           setDraft(from)
+          setOpenedOn(catalogHref(path, from))
           applied.current = false
         }
         setIsOpen(open)

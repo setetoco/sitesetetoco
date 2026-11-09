@@ -358,6 +358,20 @@ describe('FiltersEnhancer + SortSelect: a ordem compõe com o filtro pendente', 
     )
   })
 
+  test('o select mostra a ordem pedida enquanto a resposta não vem: voltar à anterior é uma mudança', () => {
+    together()
+    const trigger = screen.getByRole('combobox', { name: 'Ordenar por' })
+    chooseSort('Menor preço')
+    expect(router.push).toHaveBeenCalledTimes(1)
+    // props ainda no endereço antigo ("Relevância"): o select já mostra o que foi pedido
+    expect(trigger.textContent).toContain('Menor preço')
+    // escolher "Relevância" de novo é uma mudança (senão o Radix não dispara e "Menor preço" chega)
+    chooseSort('Relevância')
+    expect(router.push).toHaveBeenCalledTimes(2)
+    expect(router.push).toHaveBeenLastCalledWith('/categoria/velas', { scroll: false })
+    expect(trigger.textContent).toContain('Relevância')
+  })
+
   test('sem filtro pendente, a ordem navega como antes (página 1, filtros do endereço); o foco fica no select', () => {
     vi.useFakeTimers()
     const { rerender } = together({ linha: ['ogum'], pagina: 3 })
@@ -371,6 +385,35 @@ describe('FiltersEnhancer + SortSelect: a ordem compõe com o filtro pendente', 
     rerender({ linha: ['ogum'], ordem: 'menor-preco' })
     expect(document.activeElement).toBe(trigger)
     expect(scrolled).not.toHaveBeenCalled()
+  })
+})
+
+/** Sem a coluna registrada: o select navega sozinho, partindo do `requested`. */
+describe('SortSelect sem coluna, no CatalogNavigation', () => {
+  const ui = (q: CatalogQuery) => (
+    <CatalogNavigation current={catalogHref(PATH, q)}>
+      <SortSelect query={q} path={PATH} />
+    </CatalogNavigation>
+  )
+  const chooseSort = (name: string) => {
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Ordenar por' }), { key: 'Enter' })
+    fireEvent.click(screen.getByRole('option', { name }))
+  }
+
+  test('mostra a ordem pedida enquanto a resposta não vem; voltar à anterior navega', () => {
+    const view = render(ui(QUERY))
+    const trigger = screen.getByRole('combobox', { name: 'Ordenar por' })
+    chooseSort('Menor preço')
+    expect(router.push).toHaveBeenLastCalledWith('/categoria/velas?ordem=menor-preco', {
+      scroll: false,
+    })
+    expect(trigger.textContent).toContain('Menor preço')
+    chooseSort('Relevância')
+    expect(router.push).toHaveBeenCalledTimes(2)
+    expect(router.push).toHaveBeenLastCalledWith('/categoria/velas', { scroll: false })
+    // a resposta chega (props novas): o endereço manda
+    view.rerender(ui({ ...QUERY, ordem: 'maior-preco' }))
+    expect(trigger.textContent).toContain('Maior preço')
   })
 })
 
@@ -446,6 +489,38 @@ describe('FiltersDrawer + FiltersEnhancer + SortSelect: a ordem leva o filtro da
     expect(scrolled).not.toHaveBeenCalled()
   })
 
+  test('gaveta aberta sobre a ordem a caminho: a chegada dessa ordem não fecha a gaveta; uma mudança de fora fecha', async () => {
+    let land!: () => void
+    router.push.mockImplementationOnce(() => new Promise<void>((resolve) => (land = resolve)))
+    const { rerender } = all()
+    chooseSort('Menor preço')
+    expect(router.push).toHaveBeenLastCalledWith('/categoria/velas?ordem=menor-preco', {
+      scroll: false,
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrar' }))
+    const dialog = screen.getByRole('dialog', { name: 'Filtrar' })
+    const ogum = () => within(dialog).getByRole('checkbox', { name: 'Ogum, 8 produtos' })
+    fireEvent.click(ogum())
+    // a ordem chega enquanto o cliente marca: a gaveta e o rascunho ficam
+    await act(async () => land())
+    rerender({ ordem: 'menor-preco' })
+    expect(screen.getByRole('dialog', { name: 'Filtrar' })).toBe(dialog)
+    expect(ogum().getAttribute('aria-checked')).toBe('true')
+    // mudança de fora de verdade (voltar/avançar): fecha e o rascunho cai
+    rerender({ ordem: 'menor-preco', linha: ['oxum'] })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrar, 1 filtro ativo' }))
+    const again = screen.getByRole('dialog', { name: 'Filtrar' })
+    expect(
+      within(again)
+        .getByRole('checkbox', { name: 'Ogum, 8 produtos' })
+        .getAttribute('aria-checked'),
+    ).toBe('false')
+    expect(
+      within(again).getByRole('checkbox', { name: 'Oxum, 1 produto' }).getAttribute('aria-checked'),
+    ).toBe('true')
+  })
+
   test('depois que a navegação da gaveta chegou, a ordem segue o endereço (um chip tirou Ogum)', async () => {
     const { land, rerender } = await applyOgumThenSort('Menor preço')
     await land()
@@ -491,12 +566,16 @@ describe('CatalogNavigation: duas ações antes da resposta, em qualquer ordem',
   type Action = () => Promise<void>
   /** "Ordenar por": navega na hora. */
   const sort: Action = async () => chooseSort('Menor preço')
-  /** Coluna do computador: marca Ogum e espera os 250 ms (o push sai). */
-  const column: Action = async () => {
-    const aside = screen.getByRole('complementary', { name: 'Filtros de produtos' })
-    fireEvent.click(within(aside).getByRole('checkbox', { name: 'Ogum, 8 produtos' }))
-    await wait(300)
-  }
+  /** Coluna do computador: marca uma linha e espera os 250 ms (o push sai). */
+  const columnCheck =
+    (name: string): Action =>
+    async () => {
+      const aside = screen.getByRole('complementary', { name: 'Filtros de produtos' })
+      fireEvent.click(within(aside).getByRole('checkbox', { name }))
+      await wait(300)
+    }
+  const column = columnCheck('Ogum, 8 produtos')
+  const columnOxum = columnCheck('Oxum, 1 produto')
   /** Gaveta do celular: marca Ogum, "Ver 8 produtos" (o push sai) e o Radix devolve o foco. */
   const drawer: Action = async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Filtrar' }))
@@ -506,11 +585,17 @@ describe('CatalogNavigation: duas ações antes da resposta, em qualquer ordem',
     await wait(20)
   }
 
-  const cases: [string, Action, Action][] = [
-    ['ordem, depois gaveta', sort, drawer],
-    ['gaveta, depois ordem', drawer, sort],
-    ['coluna, depois ordem', column, sort],
-    ['ordem, depois coluna', sort, column],
+  /** Nome, ações (sem resposta entre elas) e a consulta que o último push tem de levar. */
+  const cases: [string, Action[], Partial<CatalogQuery>][] = [
+    ['ordem, depois gaveta', [sort, drawer], { linha: ['ogum'], ordem: 'menor-preco' }],
+    ['gaveta, depois ordem', [drawer, sort], { linha: ['ogum'], ordem: 'menor-preco' }],
+    ['coluna, depois ordem', [column, sort], { linha: ['ogum'], ordem: 'menor-preco' }],
+    ['ordem, depois coluna', [sort, column], { linha: ['ogum'], ordem: 'menor-preco' }],
+    [
+      'coluna, ordem e coluna de novo',
+      [column, sort, columnOxum],
+      { linha: ['ogum', 'oxum'], ordem: 'menor-preco' },
+    ],
   ]
 
   /** Cada push só resolve em `landAll()`; também ao fim de cada teste (um que falhe não deixa transição aberta). */
@@ -519,25 +604,23 @@ describe('CatalogNavigation: duas ações antes da resposta, em qualquer ordem',
   afterEach(landAll)
 
   test.each(cases)(
-    '%s: o último push leva as duas escolhas; chegada a navegação, a ação seguinte parte do endereço',
-    async (_, first, second) => {
+    '%s: o último push leva todas as escolhas; chegada a navegação, a ação seguinte parte do endereço',
+    async (_, actions, landed) => {
       router.push.mockImplementation(() => new Promise<void>((resolve) => void lands.push(resolve)))
       const view = render(ui(QUERY))
-      await first()
-      await second()
+      for (const action of actions) await action()
       await wait(300) // nenhuma espera sobrou
-      expect(router.push).toHaveBeenCalledTimes(2)
-      expect(router.push).toHaveBeenLastCalledWith(
-        '/categoria/velas?linha=ogum&ordem=menor-preco',
-        { scroll: false },
-      )
+      expect(router.push).toHaveBeenCalledTimes(actions.length)
+      expect(router.push).toHaveBeenLastCalledWith(catalogHref(PATH, { ...QUERY, ...landed }), {
+        scroll: false,
+      })
 
       // a navegação chega: o pedido some e o endereço manda
       await landAll()
-      view.rerender(ui({ ...QUERY, linha: ['ogum'], ordem: 'menor-preco' }))
-      view.rerender(ui({ ...QUERY, ordem: 'menor-preco' })) // chip "Ogum" removido (de fora)
+      view.rerender(ui({ ...QUERY, ...landed }))
+      view.rerender(ui({ ...QUERY, ordem: 'menor-preco' })) // "Limpar tudo" (de fora) manteve a ordem
       chooseSort('Maior preço')
-      expect(router.push).toHaveBeenCalledTimes(3)
+      expect(router.push).toHaveBeenCalledTimes(actions.length + 1)
       expect(router.push).toHaveBeenLastCalledWith('/categoria/velas?ordem=maior-preco', {
         scroll: false,
       })

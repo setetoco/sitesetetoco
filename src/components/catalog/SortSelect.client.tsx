@@ -39,9 +39,11 @@ const isSortKey = (value: string): value is SortKey => SORTS.some(({ key }) => k
  * sem rolar a página: o foco segue no controle. Com a coluna de filtros
  * registrada (`CatalogNavigation`), é ela quem navega, para a ordem compor com
  * a escolha pendente dela em vez de desfazê-la; sem ela, parte do último pedido
- * a caminho (`requested`) ou do endereço. Com `showExamples`, as ordens
- * por avaliação aparecem com o selo e só avisam: o valor é controlado pelo
- * endereço, então a escolha volta à anterior.
+ * a caminho (`requested`) ou do endereço. O valor mostrado também é o pedido
+ * (ou o endereço): se mostrasse só o endereço, voltar à ordem anterior antes da
+ * resposta não seria mudança para o Radix e a última escolha se perderia. Com
+ * `showExamples`, as ordens por avaliação aparecem com o selo e só avisam: o
+ * valor é controlado, então a escolha volta à anterior.
  */
 export function SortSelect({
   query,
@@ -63,7 +65,7 @@ export function SortSelect({
         Ordenar por
       </Label>
       <Select
-        value={query.ordem}
+        value={(requested ?? query).ordem}
         onValueChange={(value) => {
           if (isSortKey(value)) {
             const viaColumn = sorter?.current

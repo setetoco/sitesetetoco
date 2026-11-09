@@ -39,9 +39,12 @@ const NONE: Pick<Navigation, 'requested' | 'request'> = { requested: null, reque
  * Enquanto a resposta não vem, as props ainda são o endereço antigo; cada
  * controle parte de `requested ?? query` para a escolha de um não desfazer a
  * do outro, em qualquer ordem. O pedido cai em qualquer mudança de endereço:
- * ou foi ele que chegou, ou outra navegação (chip, voltar) o descartou — o
- * router do Next descarta a navegação pendente quando chega outra, então um
- * pedido mais antigo nunca chega depois do mais novo. A coluna ainda registra
+ * ou foi ele que chegou, ou outra navegação (chip, voltar) o descartou. Um
+ * pedido mais antigo nunca chega depois do mais novo por duas garantias: o
+ * router do Next descarta a navegação enfileirada quando chega outra
+ * (`actionQueue.pending.discarded`), e, quando o reducer resolve na hora (rota
+ * já pré-carregada), o React entrelaça os `setState` em transição do router,
+ * então os commits saem na ordem dos pedidos. A coluna ainda registra
  * como navega pela ordem: o select usa isso para compor com a escolha que ela
  * tem esperando os 250 ms (e cancelar a espera).
  */
