@@ -18,6 +18,7 @@
     "typescript-lsp@claude-plugins-official": true,
     "frontend-design@claude-plugins-official": true,
     "mercadopago@claude-plugins-official": false,
-    "pr-review-toolkit@anthropic-plugin-directory": true
+    "pr-review-toolkit@anthropic-plugin-directory": true,
+    "neon@anthropic-plugin-directory": true
   }
 }

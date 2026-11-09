@@ -4,7 +4,7 @@
 
 **Goal:** Página de categoria e `/shop` iguais a `docs/prototypes/categoria.html`, com filtros por faceta, ordenação, paginação e endereço que guarda tudo (rodada 7A), e busca tolerante a acento, erro de digitação e sinônimo, pelo cadastro inteiro (rodada 7B).
 
-**Architecture:** O catálogo publicado inteiro (dezenas a poucas centenas de produtos) é lido uma vez do banco por `loadCatalog` e cacheado com a tag `catalog`; filtro, contagem por faceta, ordenação e paginação são funções puras sobre essa lista (fáceis de testar, sem SQL próprio na 7A). O endereço é a fonte da verdade: `parseCatalogParams` ↔ `catalogHref`. A página é de servidor; o formulário de filtros é GET (funciona sem JS) e um componente de cliente o melhora (atualiza o endereço sem recarregar). Na 7B, o `@payloadcms/plugin-search` mantém o texto de busca por produto e uma consulta SQL com `unaccent` + `pg_trgm` devolve ids e nota, que entram na mesma função pura como relevância.
+**Architecture:** O catálogo publicado inteiro (dezenas a poucas centenas de produtos) é lido uma vez do banco por `loadCatalog` e cacheado com a tag `catalog`; filtro, contagem por faceta, ordenação e paginação são funções puras sobre essa lista (fáceis de testar, sem SQL próprio na 7A). O endereço é a fonte da verdade: `parseCatalogParams` ↔ `catalogHref`. A página é de servidor; os filtros são um componente de cliente com os controles da stack (`ui/checkbox` e `ui/select` do shadcn/Radix; rádio nativo no preço, como as abas da vitrine da home) que atualiza o endereço sem recarregar. Chips e paginação são links (funcionam sem JS). Entrada de fora (parâmetros do endereço, `q` do endpoint) é validada com Zod (stack). Na 7B, o `@payloadcms/plugin-search` mantém o texto de busca por produto e uma consulta SQL com `unaccent` + `pg_trgm` devolve ids e nota, que entram na mesma função pura como relevância.
 
 **Tech Stack:** Next.js 16.4 · Payload 3.92.1 (+ e-commerce, + `@payloadcms/plugin-search@3.92.1`, publicado em 27/10/2026) · Postgres no Neon (`unaccent`, `pg_trgm`) · Tailwind 4 (tokens) · Vitest + Testing Library · Playwright + axe.
 
@@ -142,7 +142,7 @@
 - Produces:
   - `type SortKey = 'relevancia' | 'menor-preco' | 'maior-preco'`
   - `type CatalogQuery = { linha: string[]; finalidade: string[]; material: string[]; categoria: string[]; preco: string | null; emEstoque: boolean; ordem: SortKey; pagina: number; q: string | null }`
-  - `parseCatalogParams(params: Record<string, string | string[] | undefined>, ctx: { lists: CatalogData['lists']; ranges: PriceRange[]; allowCategory: boolean }): CatalogQuery` — parâmetro repetido (`?linha=ogum&linha=oxum`); slug desconhecido, `preco` desconhecido, `ordem` desconhecida (inclusive `mais-avaliados`/`melhor-nota`) e `disp` diferente de `em-estoque` → ignorados; `pagina` inteiro ≥ 1, senão 1; `categoria` só com `allowCategory`; `q` com `trim`, vazio → `null`.
+  - `parseCatalogParams(params: Record<string, string | string[] | undefined>, ctx: { lists: CatalogData['lists']; ranges: PriceRange[]; allowCategory: boolean }): CatalogQuery` — forma dos parâmetros validada com um esquema Zod (stack; valor fora do esquema cai no padrão, nunca lança); parâmetro repetido (`?linha=ogum&linha=oxum`); slug desconhecido, `preco` desconhecido, `ordem` desconhecida (inclusive `mais-avaliados`/`melhor-nota`) e `disp` diferente de `em-estoque` → ignorados; `pagina` inteiro ≥ 1, senão 1; `categoria` só com `allowCategory`; `q` com `trim`, vazio → `null`.
   - `catalogHref(path: string, query: CatalogQuery, change?: Partial<CatalogQuery>): string` — ordem fixa dos parâmetros (`q`, `categoria`, `linha`, `finalidade`, `material`, `preco`, `disp`, `ordem`, `pagina`); omite padrão (`ordem=relevancia`, `pagina=1`, vazios); mudar qualquer coisa que não seja `pagina` volta para a página 1.
   - `isFiltered(query: CatalogQuery): boolean` (algum filtro, ordem ≠ padrão ou `q`).
 
@@ -167,20 +167,20 @@
 - [ ] **Step 1:** testes com um catálogo fixo de ~20 itens: OU/E; contagem da Linha ignora a própria Linha; opção zero `disabled`; marcada nunca `disabled`; grupo sem nenhuma opção some; R$ 49,99 em `ate-50`, R$ 50,00 em `50-100`; esgotado no fim em todas as ordens; empates de preço e data → percorrer todas as páginas dá cada id exatamente 1 vez; `pagina` 3 de 2 → `outOfRange`; produto com variação conta 1 vez.
 - [ ] **Step 2:** FAIL. **Step 3:** implementar. **Step 4:** PASS. **Step 5:** quebrar (tirar o desempate por `id`) → falha; desfazer. Commit `feat(catalog): facet counts, sort and stable pagination`.
 
-### Task 9: Coluna de filtros (formulário GET, sem JS)
+### Task 9: Coluna de filtros
 
 **Files:**
-- Create: `src/components/catalog/CatalogFilters.tsx` (servidor), `src/components/catalog/FilterGroup.tsx`
+- Create: `src/components/catalog/CatalogFilters.client.tsx`, `src/components/catalog/FilterGroup.tsx`
 - Modify: `tests/helpers/guarded.ts` e `eslint.config.mjs` (+ `src/components/catalog`)
 - Test: `tests/int/catalog-filters.int.spec.tsx`
 
 **Interfaces:**
-- Consumes: `CatalogResult`, `CatalogQuery`, `catalogHref`.
-- Produces: `<CatalogFilters result query path />` — `<form method="get" action={path}>` com um `fieldset`/`legend` por grupo (caixas `name={key}`), Preço (rádios `name="preco"`, mais "Qualquer preço"), Disponibilidade (caixa `name="disp" value="em-estoque"`, rótulo "Em estoque"), `q` em campo oculto quando houver, botão "Aplicar filtros" (visível sem JS; a Task 11 o esconde com JS no computador) e link "Limpar filtros" (`catalogHref(path, vazio)`, mantendo `q`).
+- Consumes: `CatalogResult`, `CatalogQuery`, `catalogHref`; `Checkbox` de `src/components/ui/checkbox.tsx` (Radix, já com área de toque de 48 px e estilo de desabilitado); rádio nativo para o preço (padrão de `src/blocks/home/ProductShowcase/Tabs.client.tsx`).
+- Produces: `<CatalogFilters result query path onChange={(next: CatalogQuery) => void} />` — um `fieldset`/`legend` por grupo (`Checkbox` por opção), Preço (rádios, mais "Qualquer preço"), Disponibilidade (`Checkbox` "Em estoque") e link "Limpar filtros" (`catalogHref(path, vazio)`, mantendo `q`). Marcar chama `onChange` com a consulta nova (a Task 11 decide quando navegar).
 - Rótulo acessível de cada opção: "Ogum, 8 produtos" (contagem visível "(8)" com `aria-hidden`, texto `sr-only` ", 8 produtos"; singular "1 produto"). Opção `disabled`: estilo de indisponível do `docs/design.md` (Componentes 5: borda tracejada, `texto-desabilitado`, sem opacidade).
 
-- [ ] **Step 1:** testes: grupos e ordem; caixa marcada para slug do `query`; nome acessível "Ogum, 8 produtos" e "Oxum, 1 produto"; opção `disabled` sem classe `opacity-*`; o form tem `method="get"`; "Limpar filtros" mantém o `q`.
-- [ ] **Step 2:** FAIL. **Step 3:** implementar com o visual do `.plp-filters` do protótipo (tokens). **Step 4:** PASS. **Step 5:** quebrar o nome acessível → falha; desfazer. Commit `feat(catalog): filter sidebar as a GET form`.
+- [ ] **Step 1:** testes: grupos e ordem; caixa marcada para slug do `query`; nome acessível "Ogum, 8 produtos" e "Oxum, 1 produto"; opção `disabled` sem classe `opacity-*`; marcar "Ogum" chama `onChange` com `linha: ['ogum']`; "Limpar filtros" mantém o `q`.
+- [ ] **Step 2:** FAIL. **Step 3:** implementar com o visual do `.plp-filters` do protótipo (tokens). **Step 4:** PASS. **Step 5:** quebrar o nome acessível → falha; desfazer. Commit `feat(catalog): filter sidebar`.
 
 ### Task 10: Barra de resultados (chips, contagem, ordenação) e grade com paginação
 
@@ -190,7 +190,7 @@
 
 **Interfaces:**
 - Produces:
-  - `<ResultsBar result query path />`: chips "Remover filtro {nome}" (links `catalogHref` sem aquele valor), "Limpar tudo", contagem `role="status"` "8 produtos"/"1 produto", "Ordenar por" (`select name="ordem"` nativo com rótulo visível: Relevância, Menor preço, Maior preço), dentro do mesmo `form` GET (atributo `form=`).
+  - `<ResultsBar result query path />`: chips "Remover filtro {nome}" (links `catalogHref` sem aquele valor), "Limpar tudo", contagem `role="status"` "8 produtos"/"1 produto", "Ordenar por" (`Select` de `src/components/ui/select.tsx`, com rótulo visível: Relevância, Menor preço, Maior preço; mudar chama `router.push(catalogHref(...))`).
   - `<CatalogGrid items />`: `ul` de `CatalogCard`, 2 colunas no celular, 3 em `md`, 4 em `lg`; os 4 primeiros com `priority` no `StoreImage`; `priceFrom` quando `hasVariants`; `availability` soldOut/hasOptions/available.
   - `<Pagination page pageCount hrefFor={(n) => string} />`: `nav aria-label="Paginação"`, links numerados, `aria-current="page"`, "Página anterior"/"Próxima página" (nomes acessíveis), desabilitado vira texto (sem link).
   - Vazio: `EmptyState` "Nenhum produto com esses filtros" + ação "Limpar todos os filtros".
@@ -205,8 +205,8 @@
 - Test: `tests/int/catalog-enhancer.int.spec.tsx`
 
 **Interfaces:**
-- Consumes: o `form` da Task 9/10; `runCatalogQuery` (puro, roda também no cliente).
-- Produces: no computador (`lg`), mudar caixa/rádio/`select` monta o endereço com `catalogHref` e faz `router.push` em `startTransition` (scroll mantido; foco fica no controle); botão "Aplicar filtros" escondido. Celular: botão "Filtrar" (com "(2)" se houver filtros ativos) abre a gaveta "Filtrar" (a mesma coluna de filtros dentro do `ui/sheet`); mudanças só valem ao tocar "Ver N produtos", com N calculado no cliente por `runCatalogQuery` sobre uma lista enxuta da base (`{ id, cents, inStock, createdAt, terms }`, sem foto nem nome, passada como prop pela página); "Fechar filtros" e Esc fecham sem aplicar; depois de aplicar, foco no título dos resultados. Trocar de página: rola até o topo dos resultados e foca o título.
+- Consumes: `CatalogFilters` (`onChange`) da Task 9; `runCatalogQuery` (puro, roda também no cliente).
+- Produces: no computador (`lg`), `onChange` monta o endereço com `catalogHref` e faz `router.push` em `startTransition` (scroll mantido; foco fica no controle). Celular: botão "Filtrar" (com "(2)" se houver filtros ativos) abre a gaveta "Filtrar" (a mesma coluna de filtros dentro do `ui/sheet`); mudanças só valem ao tocar "Ver N produtos", com N calculado no cliente por `runCatalogQuery` sobre uma lista enxuta da base (`{ id, cents, inStock, createdAt, terms }`, sem foto nem nome, passada como prop pela página); "Fechar filtros" e Esc fecham sem aplicar; depois de aplicar, foco no título dos resultados. Trocar de página: rola até o topo dos resultados e foca o título.
 
 - [ ] **Step 1:** testes (router simulado): mudar a caixa "Ogum" no computador chama `push('/categoria/velas?linha=ogum')`; no celular não chama até "Ver N produtos"; marcar "Ogum" na gaveta muda o botão para "Ver 8 produtos" (dados fixos); Esc fecha sem chamar; botão "Filtrar (2)".
 - [ ] **Step 2:** FAIL. **Step 3:** implementar. **Step 4:** PASS. **Step 5:** quebrar (aplicar no celular sem confirmar) → falha; desfazer. Commit `feat(catalog): instant filters on desktop, drawer on mobile`.
@@ -343,7 +343,7 @@
 - Test: `tests/int/search-suggestions.int.spec.ts`
 
 **Interfaces:**
-- Produces: resposta `{ total: number; items: { slug: string; title: string; cents: number; priceFrom: boolean; image?: StoreImageData }[] }` com no máximo 5 itens, só publicados; `q` com menos de 2 letras úteis → `{ total: 0, items: [] }`; `Cache-Control: public, max-age=30`; só GET.
+- Produces: resposta `{ total: number; items: { slug: string; title: string; cents: number; priceFrom: boolean; image?: StoreImageData }[] }` com no máximo 5 itens, só publicados; `q` validado com Zod (string, cortada em 64 caracteres); `q` com menos de 2 letras úteis → `{ total: 0, items: [] }`; `Cache-Control: public, max-age=30`; só GET.
 
 - [ ] **Step 1:** testes: limite de 5; rascunho fora; `q` de 500 caracteres responde 200 com ≤ 5; POST → 405.
 - [ ] **Step 2:** FAIL. **Step 3:** implementar. **Step 4:** PASS. **Step 5:** quebrar o limite → falha; desfazer. Commit `feat(search): suggestions endpoint`.

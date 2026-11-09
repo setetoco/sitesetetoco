@@ -108,7 +108,7 @@ Novo global "Catálogo" (grupo Catálogo do painel), só o admin edita, leitura 
 - Chips dos filtros ativos acima da grade, cada um removível ("Remover filtro Ogum"), e "Limpar tudo".
 - Computador (a partir de `lg`): coluna lateral; marcar aplica na hora.
 - Celular (abaixo de `lg`): botão "Filtrar" (com o número de filtros ativos) abre a gaveta; mudanças aplicam ao tocar "Ver N produtos" (N já atualizado); "Limpar filtros" dentro da gaveta; Esc e "Fechar filtros" fecham sem aplicar.
-- Sem JavaScript, os filtros ainda funcionam (formulário GET com botão de aplicar). Com JavaScript, o endereço é atualizado sem recarregar a página inteira.
+- Controles da stack: caixas `ui/checkbox` e lista `ui/select` (shadcn/Radix, já com toque de 48 px e estilo de desabilitado do design system); preço com rádio nativo (como as abas da vitrine da home). Os filtros atualizam o endereço sem recarregar a página; chips, "Limpar tudo" e paginação são links e funcionam até sem JavaScript.
 - Ao aplicar, o leitor de tela anuncia "N produtos" (região `aria-live`). No computador, o foco fica no controle que mudou; no celular, depois de "Ver N produtos", vai para o título dos resultados.
 
 ### Ordenação
@@ -209,12 +209,12 @@ Novo global "Catálogo" (grupo Catálogo do painel), só o admin edita, leitura 
 3. Finalidade e Material como grupos extras (o protótipo só tem Linha), só onde houver produto com eles.
 4. "Últimas unidades" e "Sob encomenda" ficam como exemplo (só dev), como "restam 3".
 5. "Adicionar ao carrinho" no card é real (já funciona na vitrine da home), não exemplo.
-6. Filtros funcionam sem JavaScript; com ele, sem recarregar.
+6. Filtros com os controles da stack (`ui/checkbox`, `ui/select`), sem recarregar a página; chips e paginação funcionam até sem JavaScript. Entrada de fora validada com Zod. (Antes era "filtros funcionam sem JavaScript"; trocado em 09/11/2026 para usar os componentes da stack, a pedido do dono.)
 7. Campo novo **Descrição** na categoria (até 160 caracteres); o seed preenche só Guias, as outras ficam vazias.
 8. "A partir de" = menor preço vendável entre as variações, na loja inteira (muda a home também).
 9. Seed com produtos provisórios suficientes para filtros e paginação; itens de exemplo inertes; estrelas, "de/por" e "restam 3" fora dos cards reais.
 10. Busca ignora palavras vazias e letras soltas; números contam.
 11. Faixas de preço no painel guardadas como limites (não faixas soltas), para não haver buraco nem sobreposição; de 2 a 6 faixas.
-12. Filtro com vários valores = parâmetro repetido no endereço (`?linha=ogum&linha=oxum`), igual com e sem JavaScript.
+12. Filtro com vários valores = parâmetro repetido no endereço (`?linha=ogum&linha=oxum`).
 13. Opção de filtro com zero produtos segue o estilo de indisponível do `docs/design.md`, não a opacidade do protótipo.
 14. Busca: até 64 caracteres e 6 palavras; limite de pedidos por IP fica para a etapa 17.
