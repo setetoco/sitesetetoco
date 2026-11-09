@@ -62,8 +62,9 @@ type Expandable = { key: string; label: string; submenu: Submenu; current?: bool
  * WhatsApp de exemplo e as redes do rodapé são exemplo: só no desenvolvimento,
  * com selo. Escolher um link fecha a gaveta; a rota mudando por fora (voltar e
  * avançar do navegador) também. A categoria aberta leva `aria-current="page"`
- * (no link ou no botão do submenu, como no menu do computador). Quem monta precisa de um `Suspense` em volta:
- * `useSearchParams` manda a árvore até ele para o cliente numa rota pré-renderizada.
+ * (no link ou no botão do submenu, como no menu do computador). Quem monta
+ * precisa de um `Suspense` em volta: `useSearchParams` manda a árvore até ele
+ * para o cliente numa rota pré-renderizada.
  */
 export function MobileMenu({
   categories,

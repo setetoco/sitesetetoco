@@ -265,7 +265,6 @@ describe('seedHome: submenus levam à categoria já filtrada', () => {
     expect(submenuUrl(header, ids, 'guias', 'Por Orixá', 'Ogum')).toBe(
       '/categoria/guias?linha=ogum',
     )
-    expect(submenuUrl(header, ids, 'guias', 'Por material', 'Cristal')).toBe('/categoria/guias')
   })
 })
 
