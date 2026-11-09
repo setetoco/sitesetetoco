@@ -80,9 +80,16 @@ export async function loadCatalog(payload: Payload): Promise<CatalogData> {
         materials: true,
         createdAt: true,
       },
-      // Só a foto precisa de campos da relação: os slugs dos filtros vêm das listas (`slugOf`).
+      // Só a foto precisa de campos da relação (o `depth: 1` é por ela). Os termos
+      // dos filtros vêm das listas (`slugOf`): das outras relações só o `id`
+      // (`{}` = nenhum campo além dele), senão o `depth: 1` traria cada
+      // categoria, orixá, finalidade e material inteiros.
       populate: {
         media: { alt: true, cloudinaryPublicId: true },
+        categories: {},
+        orixas: {},
+        purposes: {},
+        materials: {},
       },
     }),
     payload.find({

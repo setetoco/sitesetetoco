@@ -265,9 +265,42 @@ describe('resultados', () => {
     expect(region.getAttribute('tabindex')).toBe('-1')
     expect(scrolled).toHaveBeenCalledTimes(1)
     expect(scrolled.mock.instances[0]).toBe(region)
-    // Ao sair, a seção volta a não ser focável: o clique do mouse não acende o anel.
+    // Ao sair (clique no vão da página: o documento segue focado), a seção volta
+    // a não ser focável: o clique do mouse não acende o anel.
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
     region.blur()
     expect(region.getAttribute('tabindex')).toBeNull()
+  })
+
+  test('o foco vinha de dentro da seção (link da paginação): a seção fica focada e focável', async () => {
+    await renderPage()
+    const region = screen.getByRole('region', { name: 'Lista de produtos' })
+    const pager = screen.getByRole('navigation', { name: 'Paginação' })
+    const pageTwo = within(pager).getByRole('link', { name: '2' })
+    expect(region.contains(pageTwo)).toBe(true)
+    pageTwo.focus()
+    // o `focusout` do link borbulha até a seção: não pode soltar o `tabindex` dela
+    focusResults()
+    expect(document.activeElement).toBe(region)
+    expect(region.getAttribute('tabindex')).toBe('-1')
+  })
+
+  test('trocar de janela ou aba não solta o foco da seção; mover o foco dentro da página, sim', async () => {
+    await renderPage()
+    focusResults()
+    const region = screen.getByRole('region', { name: 'Lista de produtos' })
+    // o navegador tira o foco do documento inteiro: `relatedTarget` nulo e `hasFocus()` falso
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    region.blur()
+    expect(region.getAttribute('tabindex')).toBe('-1')
+    // de volta à janela, o foco volta à seção e depois vai a outro controle
+    region.focus()
+    expect(document.activeElement).toBe(region)
+    const other = document.createElement('button')
+    document.body.append(other)
+    other.focus()
+    expect(region.getAttribute('tabindex')).toBeNull()
+    other.remove()
   })
 
   test('a coluna de filtros não fica presa (sticky): coluna alta esconderia opções', async () => {

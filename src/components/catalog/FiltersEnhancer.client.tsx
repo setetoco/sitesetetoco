@@ -23,8 +23,7 @@ type Props = {
 const DEBOUNCE_MS = 250
 
 /** Nada focado (o elemento ativado saiu da página): o leitor de tela fica sem posição. */
-const focusLost = () =>
-  document.activeElement === null || document.activeElement === document.body
+const focusLost = () => document.activeElement === null || document.activeElement === document.body
 
 /**
  * Coluna de filtros do computador (`.plp-filters` de categoria.html; só a
@@ -33,8 +32,11 @@ const focusLost = () =>
  * rolar (o foco fica no controle). O endereço volta a mandar quando a nossa
  * navegação chega; se ele mudar por fora antes disso (ordem, chip, voltar), a
  * mudança que esperava cai. Trocar só de página rola até os resultados e foca
- * a seção deles; mudar filtro também, mas só quando o foco se perdeu (o chip,
- * o "Limpar tudo" ou o "Limpar todos os filtros" ativado sumiu da página).
+ * a seção deles; mudar filtro também, mas só quando a navegação veio de fora e
+ * o foco se perdeu (o chip, o "Limpar tudo" ou o "Limpar todos os filtros"
+ * ativado sumiu da página). A navegação da própria coluna nunca move o foco:
+ * no Safari e no Firefox do Mac o clique não foca botão, então a caixa (um
+ * `button`) deixa o foco no body e a regra pularia a página a cada clique.
  */
 export function FiltersEnhancer({ result, query, path, showExamples }: Props) {
   const router = useRouter()
@@ -62,11 +64,14 @@ export function FiltersEnhancer({ result, query, path, showExamples }: Props) {
     }
   }
 
+  /** O último endereço que a coluna empurrou, para o efeito do foco reconhecer a chegada. */
+  const own = useRef<string | null>(null)
   useEffect(() => {
     if (pending === null) return
     const id = setTimeout(() => {
       setPending(null)
       setPushed(pending)
+      own.current = pending
       startTransition(() => router.push(pending, { scroll: false }))
     }, DEBOUNCE_MS)
     return () => clearTimeout(id)
@@ -80,15 +85,19 @@ export function FiltersEnhancer({ result, query, path, showExamples }: Props) {
   }
 
   // Só a página mudou (paginação, voltar): leva o leitor ao começo da lista nova.
-  // Filtro mudou e o foco caiu no body (o link ativado sumiu; o Next não move o
-  // foco): idem. A caixa da coluna mantém o foco, então o caso comum não pula.
+  // Filtro mudou por fora e o foco caiu no body (o link ativado sumiu; o Next
+  // não move o foco): idem. A navegação da própria coluna não move o foco nem
+  // rola (`scroll: false`), esteja ele na caixa ou no body (ver acima).
   const last = useRef({ filters, pagina: query.pagina })
   useEffect(() => {
     const before = last.current
     last.current = { filters, pagina: query.pagina }
+    // Qualquer chegada limpa a marca: um push que perdeu para uma mudança de fora não fica valendo.
+    const fromColumn = own.current === current
+    own.current = null
     if (before.filters === filters && before.pagina !== query.pagina) focusResults()
-    else if (before.filters !== filters && focusLost()) focusResults()
-  }, [filters, query.pagina])
+    else if (before.filters !== filters && !fromColumn && focusLost()) focusResults()
+  }, [current, filters, query.pagina])
 
   return (
     <aside

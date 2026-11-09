@@ -236,6 +236,35 @@ describe('FiltersEnhancer (computador)', () => {
     expect(scrolled).toHaveBeenCalledTimes(1)
   })
 
+  test('a navegação da própria coluna chega com o foco no body (Safari não foca botão no clique): nada se move', () => {
+    vi.useFakeTimers()
+    const { rerender } = desktop()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ogum, 8 produtos' }))
+    act(() => vi.advanceTimersByTime(250))
+    expect(router.push).toHaveBeenCalledWith('/categoria/velas?linha=ogum', { scroll: false })
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    expect(document.activeElement).toBe(document.body)
+    rerender({ linha: ['ogum'] }) // a nossa navegação chegou
+    expect(document.activeElement).toBe(document.body)
+    expect(scrolled).not.toHaveBeenCalled()
+    // depois, um chip removido (navegação de fora) com o foco no body volta a levar aos resultados
+    rerender({ linha: [] })
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Produtos' }))
+    expect(scrolled).toHaveBeenCalledTimes(1)
+  })
+
+  test('"Limpar filtros" da coluna com o foco no body: nada se move', () => {
+    vi.useFakeTimers()
+    const { rerender } = desktop({ linha: ['ogum'] })
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }))
+    act(() => vi.advanceTimersByTime(250))
+    expect(router.push).toHaveBeenCalledWith('/categoria/velas', { scroll: false })
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    rerender({})
+    expect(document.activeElement).toBe(document.body)
+    expect(scrolled).not.toHaveBeenCalled()
+  })
+
   test('filtro mudou com o foco em outro controle: nada se move', () => {
     const { rerender } = desktop({ linha: ['ogum'] })
     const sort = document.createElement('button')

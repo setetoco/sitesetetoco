@@ -265,6 +265,24 @@ test.describe('catálogo em 1440 px', () => {
     await expectVisibleFocusRing(results(page))
   })
 
+  // Safari e Firefox do Mac não focam botão no clique: a caixa (um `button`)
+  // deixa o foco no body. Emulado no Chromium tirando o foco logo após o clique.
+  test('clique na caixa sem o foco ficar nela (Safari): a página não pula nem foca os resultados', async ({
+    page,
+  }) => {
+    await open(page, DESKTOP)
+    await page.evaluate(() => window.scrollTo(0, 0))
+    const ogum = sidebar(page).getByRole('checkbox', { name: /^Ogum\b/ })
+    await ogum.click()
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    await expect(page).toHaveURL(`${base}${PATH}?linha=ogum`)
+    await expect(countStatus(page)).toHaveText(`${OGUM.length} produtos`)
+    await expect(ogum).toBeChecked()
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
+    expect(await page.evaluate(() => window.scrollY)).toBe(0)
+    await expect(results(page)).not.toHaveAttribute('tabindex')
+  })
+
   test('axe sem violações, com filtro ativo (chips)', async ({ page }) => {
     await open(page, DESKTOP, '?linha=ogum')
     await expect(page.getByRole('list', { name: 'Filtros ativos' })).toBeVisible()
