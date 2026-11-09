@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import React, { useId } from 'react'
 
+import { ExampleSeal } from '@/components/store/ExampleSeal'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -11,7 +12,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { toast } from '@/components/ui/sonner'
 import { type CatalogQuery, catalogHref, type SortKey } from '@/lib/catalog/params'
+import { EXAMPLE_ITEM_TOAST } from '@/lib/example'
 
 /** As ordens que existem de verdade (as de avaliação são só exemplo, em dev). */
 const SORTS: { key: SortKey; label: string }[] = [
@@ -20,14 +23,31 @@ const SORTS: { key: SortKey; label: string }[] = [
   { key: 'maior-preco', label: 'Maior preço' },
 ]
 
+/** Ordens do protótipo sem avaliações reais: só exemplo, em desenvolvimento. */
+const EXAMPLE_SORTS = [
+  { key: 'mais-avaliados', label: 'Mais avaliados' },
+  { key: 'melhor-nota', label: 'Melhor nota' },
+]
+
 const isSortKey = (value: string): value is SortKey => SORTS.some(({ key }) => key === value)
 
 /**
  * "Ordenar por" (`.plp-sort` de categoria.html): `ui/select` com rótulo
  * visível. Trocar a ordem muda o endereço (volta à página 1, filtros ficam)
- * sem rolar a página: o foco segue no controle.
+ * sem rolar a página: o foco segue no controle. Com `showExamples`, as ordens
+ * por avaliação aparecem com o selo e só avisam: o valor é controlado pelo
+ * endereço, então a escolha volta à anterior.
  */
-export function SortSelect({ query, path }: { query: CatalogQuery; path: string }) {
+export function SortSelect({
+  query,
+  path,
+  showExamples = false,
+}: {
+  query: CatalogQuery
+  path: string
+  /** Só no desenvolvimento (`isExampleOnlyVisible`); em produção nem é renderizado. */
+  showExamples?: boolean
+}) {
   const router = useRouter()
   const id = useId()
   return (
@@ -40,6 +60,7 @@ export function SortSelect({ query, path }: { query: CatalogQuery; path: string 
         onValueChange={(value) => {
           if (isSortKey(value))
             router.push(catalogHref(path, query, { ordem: value }), { scroll: false })
+          else if (EXAMPLE_SORTS.some(({ key }) => key === value)) toast.success(EXAMPLE_ITEM_TOAST)
         }}
       >
         <SelectTrigger
@@ -54,6 +75,15 @@ export function SortSelect({ query, path }: { query: CatalogQuery; path: string 
               {label}
             </SelectItem>
           ))}
+          {showExamples
+            ? EXAMPLE_SORTS.map(({ key, label }) => (
+                // `textValue`: a busca por letra do Select usa só o nome, sem o selo.
+                <SelectItem key={key} value={key} textValue={label}>
+                  {label}
+                  <ExampleSeal show className="static px-1.5 py-0 leading-compacta" />
+                </SelectItem>
+              ))
+            : null}
         </SelectContent>
       </Select>
     </div>

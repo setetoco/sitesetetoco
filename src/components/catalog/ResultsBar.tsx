@@ -15,6 +15,8 @@ type Props = {
   path: string
   /** Botão "Filtrar" do celular (`FiltersDrawer`), antes da contagem (`.f-open`). */
   filterButton?: React.ReactNode
+  /** Ordens de exemplo (só no desenvolvimento); em produção nem são renderizadas. */
+  showExamples?: boolean
 }
 
 type ActiveFilter = { title: string; href: string }
@@ -52,7 +54,7 @@ function activeFilters({ result, query, path }: Props): ActiveFilter[] {
  * como o "Limpar filtros" da coluna.
  */
 export function ResultsBar(props: Props) {
-  const { result, query, path, filterButton } = props
+  const { result, query, path, filterButton, showExamples } = props
   const active = activeFilters(props)
 
   return (
@@ -63,7 +65,7 @@ export function ResultsBar(props: Props) {
         <p role="status" className="flex-1 text-sm text-texto-secundario tnum">
           {result.total === 0 ? 'Nenhum produto encontrado' : products(result.total)}
         </p>
-        <SortSelect query={query} path={path} />
+        <SortSelect query={query} path={path} showExamples={showExamples} />
       </div>
 
       {active.length > 0 ? (

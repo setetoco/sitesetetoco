@@ -26,6 +26,8 @@ type Props = {
   ranges: PriceRange[]
   /** Página da categoria: esconde o grupo Categoria (como no servidor). */
   base?: { categoria: string }
+  /** Itens de exemplo nos filtros (só no desenvolvimento). */
+  showExamples?: boolean
 }
 
 /**
@@ -36,7 +38,7 @@ type Props = {
  * o foco à seção dos resultados; Esc e "Fechar filtros" descartam e o foco
  * volta ao botão.
  */
-export function FiltersDrawer({ query, path, items, lists, ranges, base }: Props) {
+export function FiltersDrawer({ query, path, items, lists, ranges, base, showExamples }: Props) {
   const router = useRouter()
   const [isOpen, setIsOpen] = useState(false)
   const [draft, setDraft] = useState(query)
@@ -136,7 +138,13 @@ export function FiltersDrawer({ query, path, items, lists, ranges, base }: Props
         </div>
 
         <div className="flex-1 overflow-y-auto overscroll-contain p-5">
-          <CatalogFilters result={result} query={draft} path={path} onChange={setDraft} />
+          <CatalogFilters
+            result={result}
+            query={draft}
+            path={path}
+            onChange={setDraft}
+            showExamples={showExamples}
+          />
         </div>
         <div className="border-t border-borda-padrao p-3">
           <Button variant="primary" size="md" onClick={apply} className="w-full rounded-pill">

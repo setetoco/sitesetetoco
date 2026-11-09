@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useId, useState } from 'react'
+import { type ReactNode, useId, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/sonner'
@@ -33,6 +33,8 @@ type Props = {
   availability?: Availability
   /** Sem esta função, o card não mostra o botão (com opções, vale o link). Promessa → botão carregando. */
   onAddToCart?: () => void | Promise<void>
+  /** Canto superior direito da foto (`.p-fav`), por cima do link esticado: o coração do favorito. */
+  corner?: ReactNode
   className?: string
 }
 
@@ -68,6 +70,7 @@ export function ProductCard({
   imageUsage = 'productCard',
   availability = 'available',
   onAddToCart,
+  corner,
   className,
 }: Props) {
   const [pending, setPending] = useState(false)
@@ -109,6 +112,7 @@ export function ProductCard({
             {shownBadge.label}
           </Badge>
         ) : null}
+        {corner}
         {availability === 'hasOptions' ? (
           // A variação se escolhe na página do produto: o card só leva até lá.
           <Button asChild variant="primary" size="md" className={CARD_ACTION_CLASS}>

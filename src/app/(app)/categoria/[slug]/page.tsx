@@ -80,6 +80,8 @@ export default async function CategoryPage({ params, searchParams }: Args) {
       settings={settings}
       query={query}
       base={{ categoria: slug }}
+      // Exemplos do protótipo: decidido aqui, no servidor (docs/design.md, Identidade 9).
+      isProduction={process.env.NODE_ENV === 'production'}
       breadcrumb={[
         { name: 'Início', href: '/' },
         { name: category.title, href: path },

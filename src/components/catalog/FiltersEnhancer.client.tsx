@@ -15,6 +15,8 @@ type Props = {
   query: CatalogQuery
   /** Caminho da página (`/categoria/velas`). */
   path: string
+  /** Itens de exemplo nos filtros (só no desenvolvimento). */
+  showExamples?: boolean
 }
 
 /** Espera depois da última mudança: setas no Preço e cliques seguidos viram uma navegação só. */
@@ -29,7 +31,7 @@ const DEBOUNCE_MS = 250
  * mudança que esperava cai. Trocar só de página rola até os resultados e foca
  * a seção deles.
  */
-export function FiltersEnhancer({ result, query, path }: Props) {
+export function FiltersEnhancer({ result, query, path, showExamples }: Props) {
   const router = useRouter()
   const current = catalogHref(path, query)
   /** O endereço sem a página: mudar filtro sempre volta à 1ª. */
@@ -85,7 +87,13 @@ export function FiltersEnhancer({ result, query, path }: Props) {
       aria-label="Filtros de produtos"
       className="hidden rounded-cartao border border-borda-padrao bg-superficie-cartao p-5 lg:block"
     >
-      <CatalogFilters result={result} query={draft} path={path} onChange={onChange} />
+      <CatalogFilters
+        result={result}
+        query={draft}
+        path={path}
+        onChange={onChange}
+        showExamples={showExamples}
+      />
     </aside>
   )
 }

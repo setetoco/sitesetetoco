@@ -95,6 +95,8 @@ export default async function ShopPage({ searchParams }: Args) {
       settings={settings}
       query={query}
       search={query.q && relevance ? { q: query.q, relevance } : undefined}
+      // Exemplos do protótipo: decidido aqui, no servidor (docs/design.md, Identidade 9).
+      isProduction={process.env.NODE_ENV === 'production'}
       breadcrumb={[
         { name: 'Início', href: '/' },
         { name: TITLE, href: PATH },

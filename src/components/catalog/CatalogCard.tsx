@@ -2,9 +2,13 @@
 
 import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 
+import { ExampleSeal } from '@/components/store/ExampleSeal'
 import { ProductCard } from '@/components/store/ProductCard'
 import type { StoreImageData } from '@/components/store/StoreImage'
+import { Button } from '@/components/ui/button'
+import { Icon } from '@/components/ui/icon'
 import { toast } from '@/components/ui/sonner'
+import { EXAMPLE_ITEM_TOAST } from '@/lib/example'
 import type { ImageUsage } from '@/lib/imageUsages'
 
 /** O que o card de um produto real precisa (vitrine da home e catálogo). */
@@ -22,6 +26,32 @@ export type CardProduct = {
 }
 
 /**
+ * Coração do favorito (`.p-fav` de categoria.html), só exemplo: os favoritos
+ * ainda não existem, então o botão só avisa (sem `aria-pressed`: não liga
+ * nada). Alvo de 44 px com o círculo de 34 px do protótipo dentro; o selo vem
+ * logo abaixo. A coluna não pega clique (passa ao link do card), só o botão.
+ * Com mouse, aparece no hover ou no foco (como a ação do card); no toque, sempre.
+ */
+function ExampleFavorite({ name }: { name: string }) {
+  return (
+    <div className="pointer-events-none absolute top-0 right-0 z-sobre-link flex flex-col items-end">
+      <Button
+        variant="link"
+        size="clear"
+        aria-label={`Adicionar ${name} aos favoritos`}
+        onClick={() => toast.success(EXAMPLE_ITEM_TOAST)}
+        className="pointer-events-auto size-11 no-underline [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
+      >
+        <span className="grid size-8.5 place-items-center rounded-pill border border-borda-padrao bg-superficie-cartao text-texto-secundario transicao-suave hover:text-texto-primario">
+          <Icon name="heart" />
+        </span>
+      </Button>
+      <ExampleSeal show className="static mr-1 px-1.5 py-0 leading-compacta" />
+    </div>
+  )
+}
+
+/**
  * Card de produto real: `ProductCard` com o carrinho do plugin. Esgotado
  * bloqueia; com variação, a ação é "Ver opções" (a variação se escolhe na
  * página do produto); senão, adiciona direto.
@@ -30,11 +60,14 @@ export function CatalogCard({
   product,
   preload,
   imageUsage,
+  showExamples = false,
 }: {
   product: CardProduct
   preload?: boolean
   /** Grade do catálogo passa `catalogCard`; a vitrine da home fica no padrão. */
   imageUsage?: Extract<ImageUsage, 'productCard' | 'catalogCard'>
+  /** Coração de exemplo (só no desenvolvimento); em produção nem é renderizado. */
+  showExamples?: boolean
 }) {
   const { addItem } = useCart()
   const availability = !product.inStock
@@ -53,6 +86,7 @@ export function CatalogCard({
       preload={preload}
       imageUsage={imageUsage}
       availability={availability}
+      corner={showExamples ? <ExampleFavorite name={product.title} /> : undefined}
       onAddToCart={async () => {
         await addItem({ product: product.id })
         toast.success('Item adicionado ao carrinho.')

@@ -1,5 +1,6 @@
 import Link from 'next/link'
 
+import { type ExampleCard, ExampleProductCard } from '@/blocks/home/ExampleProductCard'
 import { Badge } from '@/components/store/Badge'
 import { EmptyState } from '@/components/store/EmptyState'
 import { Price } from '@/components/store/Price'
@@ -11,6 +12,22 @@ import { Button } from '@/components/ui/button'
 import { BaseControlsDemo, BrFieldsDemo, ChipDemo, ProductCardsDemo, ToastDemo } from './Demos'
 import { Section, Subsection } from './Section'
 
+/**
+ * O card do protótipo (`.p-card` de categoria.html) com o que um produto real
+ * ainda não tem: nota, "de/por" e "Restam 3 unidades". Fictício, então nunca
+ * num card real (seria número inventado sobre produto de verdade): só aqui,
+ * com o selo, como referência visual.
+ */
+const PROTOTYPE_CARD: ExampleCard = {
+  name: 'Guia de Xangô em cristal',
+  category: 'Guias',
+  cents: 13790,
+  oldCents: 16548,
+  rating: 4.9,
+  reviews: 66,
+  stockNote: 'Restam 3 unidades',
+}
+
 export function ComponentsSection() {
   return (
     <Section id="componentes" title="Componentes">
@@ -21,6 +38,22 @@ export function ComponentsSection() {
           tela. Estados: com selo, foto que falha, sob encomenda e esgotado.
         </p>
         <ProductCardsDemo />
+      </div>
+
+      <div className="flex flex-col gap-4">
+        <h3 className="text-base font-semiforte text-texto-primario">
+          Card de exemplo do protótipo
+        </h3>
+        <p className="max-w-prose text-sm text-texto-secundario">
+          Nota, preço antigo e &quot;restam 3&quot; do protótipo dependem de dados que ainda não
+          existem (avaliações, promoção e estoque baixo). Até lá, aparecem só neste card de exemplo,
+          nunca num card de produto real.
+        </p>
+        <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5 lg:grid-cols-4">
+          <li>
+            <ExampleProductCard card={PROTOTYPE_CARD} />
+          </li>
+        </ul>
       </div>
 
       <div className="grid gap-10 lg:grid-cols-2">

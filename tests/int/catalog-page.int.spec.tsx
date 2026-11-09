@@ -334,6 +334,7 @@ test('CatalogPage sem base (a /shop) e sem produto: saída para a página inicia
         { name: 'Início', href: '/' },
         { name: 'Todos os produtos', href: '/shop' },
       ]}
+      isProduction={false}
     />,
   )
   expect(

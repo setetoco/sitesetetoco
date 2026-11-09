@@ -9,6 +9,7 @@ import { activeFilterCount, type CatalogQuery, catalogHref } from '@/lib/catalog
 import { runCatalogQuery } from '@/lib/catalog/query'
 import type { PriceRange } from '@/lib/catalog/settings'
 import type { CatalogData, CatalogFilterItem } from '@/lib/catalog/types'
+import { envOf, isExampleOnlyVisible } from '@/lib/example'
 
 import { Breadcrumb, type Crumb } from './Breadcrumb'
 import { CatalogGrid, NoResults } from './CatalogGrid'
@@ -40,6 +41,11 @@ type Props = {
    */
   search?: { q: string; relevance: Map<number, number> }
   breadcrumb: Crumb[]
+  /**
+   * Decidido na página (servidor): em produção, nenhum item de exemplo do
+   * protótipo (ordens por avaliação, "Últimas unidades", "Sob encomenda", coração).
+   */
+  isProduction: boolean
 }
 
 /** `h1` da busca: "1 resultado para 'vela'", "3 resultados para 'vela'". */
@@ -73,7 +79,9 @@ export function CatalogPage({
   base,
   search,
   breadcrumb,
+  isProduction,
 }: Props) {
+  const showExamples = isExampleOnlyVisible(envOf(isProduction))
   const relevance = search?.relevance
   const result = runCatalogQuery(data, query, { ranges: settings.ranges, base, relevance })
   if (result.outOfRange) notFound()
@@ -102,7 +110,12 @@ export function CatalogPage({
       ) : (
         <div className={CATALOG_COLUMNS_CLASS}>
           {/* Os filtros não usam a lista de produtos: sem ela, o payload do cliente fica menor. */}
-          <FiltersEnhancer result={{ ...result, items: [] }} query={query} path={path} />
+          <FiltersEnhancer
+            result={{ ...result, items: [] }}
+            query={query}
+            path={path}
+            showExamples={showExamples}
+          />
           {/* Alvo do foco ao trocar de página, com o anel do token `foco` em `focus:` (foco
               por script não acende `:focus-visible` em todo navegador). Fora da ordem de Tab.
               O `scroll-padding` do html já tira o cabeçalho preso; a margem dá respiro. */}
@@ -120,6 +133,7 @@ export function CatalogPage({
               result={result}
               query={query}
               path={path}
+              showExamples={showExamples}
               filterButton={
                 <FiltersDrawer
                   query={query}
@@ -128,13 +142,14 @@ export function CatalogPage({
                   lists={data.lists}
                   ranges={settings.ranges}
                   base={base}
+                  showExamples={showExamples}
                 />
               }
             />
             {result.total === 0 ? (
               <NoResults query={query} path={path} />
             ) : (
-              <CatalogGrid items={result.items} />
+              <CatalogGrid items={result.items} showExamples={showExamples} />
             )}
             <Pagination
               page={result.page}

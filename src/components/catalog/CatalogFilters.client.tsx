@@ -3,11 +3,14 @@
 import Link from 'next/link'
 import React, { useId } from 'react'
 
+import { ExampleSeal } from '@/components/store/ExampleSeal'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
+import { toast } from '@/components/ui/sonner'
 import { type CatalogQuery, catalogHref, NO_FILTERS } from '@/lib/catalog/params'
 import type { CatalogResult, FacetGroup } from '@/lib/catalog/query'
 import type { CatalogFilterItem } from '@/lib/catalog/types'
+import { EXAMPLE_ITEM_TOAST } from '@/lib/example'
 import { cn } from '@/utilities/cn'
 
 import { FilterGroup, OptionText } from './FilterGroup'
@@ -20,7 +23,15 @@ type Props = {
   path: string
   /** Consulta nova a cada mudança; quem usa decide quando navegar. */
   onChange: (next: CatalogQuery) => void
+  /** Disponibilidades de exemplo (só no desenvolvimento); em produção nem são renderizadas. */
+  showExamples?: boolean
 }
+
+/** Disponibilidades do protótipo sem dado real ainda: só exemplo, em desenvolvimento. */
+const EXAMPLE_AVAILABILITY = [
+  { key: 'ultimas', title: 'Últimas unidades' },
+  { key: 'encomenda', title: 'Sob encomenda' },
+]
 
 /**
  * Rádio do preço: nativo (teclado e leitor de tela do navegador), com o
@@ -41,13 +52,17 @@ function CheckRow({
   count,
   checked,
   disabled,
+  example = false,
   onCheckedChange,
 }: {
   id: string
   title: string
-  count: number
+  /** Sem contagem (item de exemplo): nem o número nem o "N produtos" do leitor. */
+  count?: number
   checked: boolean
   disabled: boolean
+  /** Selo EXEMPLO no rótulo: o nome acessível avisa antes do clique. */
+  example?: boolean
   onCheckedChange: (checked: boolean) => void
 }) {
   return (
@@ -60,6 +75,7 @@ function CheckRow({
       />
       <Label htmlFor={id} className={cn('min-h-11 flex-1 font-regular', rowText(disabled))}>
         <OptionText title={title} count={count} disabled={disabled} />
+        <ExampleSeal show={example} className="static ml-auto px-1.5 py-0 leading-compacta" />
       </Label>
     </div>
   )
@@ -106,7 +122,7 @@ function RadioRow({
  * e "Limpar filtros". Só o conteúdo: o painel em volta é da coluna da página
  * (a partir de `lg`) ou da gaveta do celular, que usam este mesmo componente.
  */
-export function CatalogFilters({ result, query, path, onChange }: Props) {
+export function CatalogFilters({ result, query, path, onChange, showExamples = false }: Props) {
   const uid = useId()
   // Mudar filtro volta para a página 1 (como o `catalogHref`).
   const change = (patch: Partial<CatalogQuery>) => onChange({ ...query, ...patch, pagina: 1 })
@@ -168,6 +184,20 @@ export function CatalogFilters({ result, query, path, onChange }: Props) {
           disabled={result.inStock.disabled}
           onCheckedChange={(on) => change({ emEstoque: on })}
         />
+        {/* Exemplo: sempre desmarcado e só avisa (nem endereço nem resultado mudam). */}
+        {showExamples
+          ? EXAMPLE_AVAILABILITY.map(({ key, title }) => (
+              <CheckRow
+                key={key}
+                id={`${uid}-${key}`}
+                title={title}
+                checked={false}
+                disabled={false}
+                example
+                onCheckedChange={() => toast.success(EXAMPLE_ITEM_TOAST)}
+              />
+            ))
+          : null}
       </FilterGroup>
 
       {/* Link sem JavaScript; com ele, limpar é mais uma mudança (a gaveta só aplica em "Ver N produtos"). */}

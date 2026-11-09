@@ -20,7 +20,14 @@ export const CATALOG_GRID_CLASS = 'grid grid-cols-2 gap-3 md:grid-cols-3 lg:gap-
  * protótipo. Com a coluna de filtros ao lado (a partir de `lg`), 4 colunas
  * deixariam o card com ~160 px e o botão "Adicionar ao carrinho" sem espaço.
  */
-export function CatalogGrid({ items }: { items: CatalogItem[] }) {
+export function CatalogGrid({
+  items,
+  showExamples,
+}: {
+  items: CatalogItem[]
+  /** Coração de exemplo nos cards (só no desenvolvimento). */
+  showExamples?: boolean
+}) {
   return (
     <ul className={CATALOG_GRID_CLASS}>
       {items.map((item, index) => (
@@ -29,6 +36,7 @@ export function CatalogGrid({ items }: { items: CatalogItem[] }) {
             product={{ ...item, category: item.categoryTitle }}
             preload={index < PRELOADED}
             imageUsage="catalogCard"
+            showExamples={showExamples}
           />
         </li>
       ))}
