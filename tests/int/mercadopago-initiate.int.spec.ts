@@ -897,6 +897,52 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
   })
 
+  test('2 Pix anteriores com QR mostrado, um aprovado e a leitura do outro falhou → o aprovado vira pedido, 409 "já comprado", cartão não cobrado', async () => {
+    const inventory = (await payload.findByID({ collection: 'products', id: productID })).inventory
+    const { cart, old, paymentId } = await recentPix({
+      status: 'pending',
+      status_detail: 'pending_waiting_transfer',
+    })
+    const second = await initiateOn(cart, PIX) // 2º QR do mesmo carrinho
+    const found = second.txs.find((t) => t.id !== old.id)!
+    // id próprio (o MP falso devolve sempre o mesmo): o settle acha a transação por ele.
+    const otherId = String(Date.now() + 1)
+    const other = await payload.update({
+      collection: 'transactions',
+      id: found.id,
+      data: { mercadopago: { ...found.mercadopago, paymentId: otherId } },
+    })
+    getPaid = async (id) => {
+      if (id === paymentId) throw new Error('fetch failed')
+      return {
+        id: Number(id),
+        status: 'approved',
+        status_detail: 'accredited',
+        transaction_amount: other.amount! / 100,
+        currency_id: 'BRL',
+        external_reference: other.mercadopago!.reference!,
+        payment_method_id: 'pix',
+      }
+    }
+    try {
+      gotten = []
+      const { result, txs } = await initiateOn(cart, CARD)
+      expect([...gotten].sort()).toEqual([paymentId, otherId].sort())
+      expect(result).toMatchObject({ error: true, status: 409, message: PURCHASED })
+      expect(calls).toHaveLength(2) // só os dois Pix chegaram ao MP: o cartão não foi cobrado
+      expect(txs.find((t) => t.id === other.id)!.status).toBe('succeeded')
+      expect(txs.find((t) => t.id === old.id)!.status).toBe('pending')
+      const orders = await payload.find({
+        collection: 'orders',
+        depth: 0,
+        where: { transactions: { equals: other.id } },
+      })
+      expect(orders.totalDocs).toBe(1)
+    } finally {
+      await payload.update({ collection: 'products', id: productID, data: { inventory } })
+    }
+  })
+
   test('2 Pix anteriores com QR mostrado → as leituras no MP começam juntas (a 2ª antes de a 1ª terminar) e a nova tentativa segue', async () => {
     const { cart, old, paymentId } = await recentPix({
       status: 'pending',

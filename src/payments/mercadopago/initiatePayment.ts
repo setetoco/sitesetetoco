@@ -17,7 +17,7 @@ import type { Transaction } from '@/payload-types'
 
 import { cartCharge, chargeFor, INSTALLMENTS_UNAVAILABLE, PaymentError, PURCHASED } from './amount'
 import type { MercadoPagoGateway, PaymentCreateRequest, PaymentSearchResult } from './client'
-import { closedStatus, settlePayment, updatePending } from './settle'
+import { closedStatus, type SettleResult, settlePayment, updatePending } from './settle'
 
 const emailSchema = z.email()
 
@@ -137,7 +137,8 @@ function unconfirmed(req: PayloadRequest, msg: string, tx: Transaction, error: u
  * pode não ter chegado) e as demais com mais de 2 min. Com `paymentId` (cartão
  * sem notícia do webhook ou Pix com QR mostrado) → lê os pagamentos no MP todos
  * de uma vez e aplica um por um como o webhook faria (aprovado vira pedido,
- * recusado fecha, Pix ainda pendente segue); sem resposta do MP → busca pela
+ * recusado fecha, Pix ainda pendente segue; leitura que falhou → 503 depois de
+ * aplicar as outras, ou 409 se uma delas virou pedido); sem resposta do MP → busca pela
  * referência: aprovado lá é lido e aplicado do mesmo jeito, sem cobrança lá ela
  * fecha (`failed`). Na dúvida, não cobra: 409 ou 503. As mais novas ficam para
  * o `createAttempt` decidir.
@@ -151,19 +152,26 @@ async function settlePreviousAttempts(
     (tx) => isOld(tx) || isPixShown(tx),
   )
   // Leituras em paralelo (cada QR mostrado é uma ida ao MP); as escritas, uma por vez.
-  const payments = await Promise.all(
-    attempts
-      .filter(answered)
-      .map((tx) =>
-        client
-          .getPayment(tx.mercadopago!.paymentId!)
-          .catch((error: unknown) =>
-            unconfirmed(req, 'Falha ao ler a tentativa anterior no Mercado Pago', tx, error),
-          ),
-      ),
+  // Tudo o que foi lido é aplicado mesmo que outra leitura tenha falhado: um Pix pago
+  // vira pedido agora, e aí "já comprado" é a resposta certa, não 503.
+  const read = attempts.filter(answered)
+  const results = await Promise.allSettled(
+    read.map((tx) => client.getPayment(tx.mercadopago!.paymentId!)),
   )
+  const applied: SettleResult[] = []
   // Pix pago com webhook perdido vira pedido aqui; o createAttempt então recusa (409).
-  for (const payment of payments) await settlePayment(req, payment)
+  for (const r of results)
+    if (r.status === 'fulfilled') applied.push(await settlePayment(req, r.value))
+  const failed = results.findIndex((r) => r.status === 'rejected')
+  if (failed !== -1) {
+    if (applied.includes('order-created')) throw new PaymentError(PURCHASED, 409)
+    unconfirmed(
+      req,
+      'Falha ao ler a tentativa anterior no Mercado Pago',
+      read[failed]!,
+      (results[failed] as PromiseRejectedResult).reason,
+    )
+  }
 
   for (const tx of attempts.filter((tx) => !answered(tx))) {
     const reference = tx.mercadopago?.reference
