@@ -3,9 +3,9 @@
  * e2e e do perf roda isto antes do `pnpm dev`. Não apaga nada e pode rodar
  * de novo. Uso: `pnpm exec tsx tests/helpers/seedHomeCli.ts`. Com
  * `--real-announcement` (só o `test:perf`), soma ao cabeçalho um aviso real
- * (tests/helpers/realAnnouncement.ts). Com `--catalog-fixtures` (só o e2e),
- * grava também o catálogo do e2e (tests/helpers/catalogFixtures.ts), antes de
- * o servidor subir e cachear o catálogo.
+ * (tests/helpers/realAnnouncement.ts). Com `--catalog-fixtures` (e2e e
+ * `test:perf`), grava também o catálogo do e2e (tests/helpers/catalogFixtures.ts),
+ * antes de o servidor subir e cachear o catálogo.
  */
 import 'dotenv/config'
 
