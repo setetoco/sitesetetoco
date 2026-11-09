@@ -101,8 +101,8 @@ describe('produtos provisórios do seed', () => {
     for (const range of priceRanges(DEFAULT_PRICE_LIMITS)) {
       const inRange = catalogProducts.some(
         (p) =>
-          p.priceInBRL >= range.minCents &&
-          (range.maxCents === null || p.priceInBRL < range.maxCents),
+          p.priceInBRL > range.minCents &&
+          (range.maxCents === null || p.priceInBRL <= range.maxCents),
       )
       expect(inRange, range.label).toBe(true)
     }

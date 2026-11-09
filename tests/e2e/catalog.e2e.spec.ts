@@ -238,7 +238,7 @@ test.describe('catálogo em 1440 px', () => {
     await expectVisibleFocusRing(upTo50)
     await expect(page).toHaveURL(`${base}${PATH}?preco=ate-50`)
     await expect(countStatus(page)).toHaveText(
-      `${PUBLISHED.filter((item) => fromCents(item) < 5000).length} produtos`,
+      `${PUBLISHED.filter((item) => fromCents(item) <= 5000).length} produtos`,
     )
 
     expect(await smallTouchTargets(page, '[aria-label="Filtros de produtos"]')).toEqual([])

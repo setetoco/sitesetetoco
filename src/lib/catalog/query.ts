@@ -59,7 +59,7 @@ const GROUPS: { key: FacetKey; legend: FacetGroup['legend'] }[] = [
 type Skip = FacetKey | 'preco' | 'emEstoque'
 
 const inRange = (cents: number, { minCents, maxCents }: PriceRange) =>
-  cents >= minCents && (maxCents === null || cents < maxCents)
+  cents > minCents && (maxCents === null || cents <= maxCents)
 
 function matches(
   item: CatalogFilterItem,

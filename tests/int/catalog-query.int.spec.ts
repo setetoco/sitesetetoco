@@ -138,12 +138,21 @@ describe('runCatalogQuery: filtros', () => {
     expect(run({ categoria: ['velas', 'guias'] }).total).toBe(19)
   })
 
-  test('preço: mínimo incluído, máximo excluído (R$ 49,99 em ate-50, R$ 50,00 em 50-100)', () => {
-    const ate50 = ids(run({ preco: 'ate-50' }))
-    expect(ate50).toContain(1)
-    expect(ate50).not.toContain(2)
-    const de50a100 = ids(run({ preco: '50-100' }))
-    expect([...de50a100].sort((a, b) => a - b)).toEqual([2, 3, 7, 8, 9])
+  test('preço: máximo incluído, mínimo excluído (R$ 50,00 em ate-50, R$ 50,01 em 50-100)', () => {
+    // id = preço em centavos, para ler o limite direto no resultado.
+    const source: CatalogData = {
+      items: [1, 5000, 5001, 10000, 10001, 20000, 20001].map((cents) => ({
+        ...items[0],
+        id: cents,
+        cents,
+      })),
+      lists,
+    }
+    const inRange = (preco: string) => ids(run({ preco }, {}, source)).sort((a, b) => a - b)
+    expect(inRange('ate-50')).toEqual([1, 5000])
+    expect(inRange('50-100')).toEqual([5001, 10000])
+    expect(inRange('100-200')).toEqual([10001, 20000])
+    expect(inRange('200-mais')).toEqual([20001])
   })
 
   test('em estoque tira os esgotados', () => {
@@ -274,17 +283,17 @@ describe('runCatalogQuery: facetas', () => {
   test('faixas de preço contam com todos os filtros menos o preço', () => {
     const all = run()
     expect(all.prices.map(({ id, count }) => [id, count])).toEqual([
-      ['ate-50', 11],
-      ['50-100', 5],
+      ['ate-50', 15],
+      ['50-100', 2],
       ['100-200', 2],
-      ['200-mais', 2],
+      ['200-mais', 1],
     ])
     const result = run({ preco: 'ate-50', emEstoque: true })
     expect(result.prices.map(({ id, count, checked }) => [id, count, checked])).toEqual([
-      ['ate-50', 10, true],
-      ['50-100', 4, false],
+      ['ate-50', 13, true],
+      ['50-100', 2, false],
       ['100-200', 1, false],
-      ['200-mais', 2, false],
+      ['200-mais', 1, false],
     ])
     expect(price(result, 'ate-50')).toMatchObject(ranges[0])
 

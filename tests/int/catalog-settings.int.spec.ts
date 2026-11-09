@@ -43,7 +43,7 @@ describe('formatBRLWhole', () => {
 })
 
 describe('priceRanges', () => {
-  test('50, 100, 200 viram as 4 faixas do protótipo (mínimo incluído, máximo excluído)', () => {
+  test('50, 100, 200 viram as 4 faixas do protótipo (máximo incluído, mínimo excluído)', () => {
     expect(DEFAULT_PRICE_LIMITS).toEqual([50, 100, 200])
     expect(plainLabels(priceRanges([50, 100, 200]))).toEqual(DEFAULT_RANGES)
   })

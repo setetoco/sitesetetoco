@@ -84,7 +84,7 @@ Parâmetros (todos opcionais, em português, valores por slug):
 
 - Entre grupos: E. Valor desconhecido num parâmetro é ignorado (não quebra a página). `pagina` além da última → 404; `pagina` inválida (0, texto) → ignorada.
 - Mudar filtro ou ordem volta para a página 1. Trocar de página leva a rolagem ao topo dos resultados (não ao topo do site), com o foco no título dos resultados.
-- Faixa de preço: mínimo incluído, máximo excluído (`ate-50` = até R$ 49,99; `50-100` = R$ 50,00 a R$ 99,99…), sobre o preço "a partir de". Faixa que mudou no painel deixa os links antigos com `preco` desconhecido, que é ignorado (a página abre sem esse filtro).
+- Faixa de preço: máximo incluído, mínimo excluído, como diz o rótulo (decisão do dono, 09/11/2026): `ate-50` = até R$ 50,00; `50-100` = R$ 50,01 a R$ 100,00; `100-200` = R$ 100,01 a R$ 200,00; `200-mais` = acima de R$ 200,00. Sobre o preço "a partir de". Faixa que mudou no painel deixa os links antigos com `preco` desconhecido, que é ignorado (a página abre sem esse filtro).
 
 ### Global Catálogo (painel)
 

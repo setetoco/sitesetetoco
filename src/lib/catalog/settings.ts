@@ -5,7 +5,7 @@ import { formatBRLWhole } from '@/lib/locale'
  * banco: o global valida com elas ao salvar e a loja monta as faixas.
  */
 
-/** Faixa do filtro de preço: `minCents` incluído, `maxCents` excluído (`null` = sem teto). */
+/** Faixa do filtro de preço: `minCents` excluído, `maxCents` incluído (`null` = sem teto), como diz o rótulo. */
 export type PriceRange = { id: string; label: string; minCents: number; maxCents: number | null }
 
 /** Limites do protótipo, em reais: "Até R$ 50", "R$ 50 a R$ 100", "R$ 100 a R$ 200", "Acima de R$ 200". */
