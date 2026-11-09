@@ -321,7 +321,13 @@ describe('busca (paleta)', () => {
 
 describe('busca (paleta): resultados ao vivo', () => {
   /** Pedido simulado: só termina quando o teste responde; cancelado, rejeita como o `fetch`. */
-  type Call = { url: string; signal?: AbortSignal; respond: (body: unknown, ok?: boolean) => void }
+  type Call = {
+    url: string
+    signal?: AbortSignal
+    respond: (body: unknown, ok?: boolean) => void
+    /** Sem rede: o `fetch` rejeita com `TypeError` (não é `AbortError`). */
+    fail: () => void
+  }
   let calls: Call[] = []
   const fetchMock = vi.fn(
     (url: string, init?: RequestInit) =>
@@ -334,6 +340,7 @@ describe('busca (paleta): resultados ao vivo', () => {
           signal: init?.signal ?? undefined,
           respond: (body, ok = true) =>
             resolve({ ok, status: ok ? 200 : 500, json: async () => body } as Response),
+          fail: () => reject(new TypeError('sem rede')),
         })
       }),
   )
@@ -349,6 +356,12 @@ describe('busca (paleta): resultados ao vivo', () => {
 
   const field = () => screen.getByRole('combobox', { name: 'Buscar produtos' })
   const results = () => screen.queryByRole('listbox', { name: 'Produtos' })
+  const status = () => within(palette()!).getByRole('status')
+  /** A mensagem visível do protótipo ("Nada encontrado para '…'."), fora da região `status`. */
+  const notFound = (term: string) =>
+    within(palette()!)
+      .queryAllByText(`Nada encontrado para '${term}'.`, { exact: false })
+      .filter((el) => el.getAttribute('role') !== 'status')
   /** Deixa as promessas (resposta e `json()`) terminarem dentro do `act`. */
   const settle = () =>
     act(async () => {
@@ -518,13 +531,14 @@ describe('busca (paleta): resultados ao vivo', () => {
     expect(nav.push).not.toHaveBeenCalled()
   })
 
-  test('erro de rede: a lista some e Enter continua levando a /shop?q=…', async () => {
+  test('erro HTTP (500): a lista some e Enter continua levando a /shop?q=…', async () => {
     await searchFor('og')
     await type('ogum')
     await wait(200)
     await answer(1, { error: 'Não foi possível buscar agora.' }, false)
     expect(results()).toBeNull()
     expect(field().getAttribute('aria-expanded')).toBe('false')
+    expect(notFound('ogum')).toHaveLength(0)
     fireEvent.keyDown(field(), { key: 'ArrowDown' })
     fireEvent.keyDown(field(), { key: 'Enter' })
     expect(nav.push).not.toHaveBeenCalled()
@@ -532,13 +546,70 @@ describe('busca (paleta): resultados ao vivo', () => {
     expect(nav.push).toHaveBeenCalledExactlyOnceWith('/shop?q=ogum')
   })
 
-  test('nada achado (ou menos de 2 letras úteis): sem lista', async () => {
-    await searchFor('de', { total: 0, items: [] })
+  test('sem rede (fetch rejeita com TypeError): a lista some, sem "Nada encontrado"; Enter → /shop', async () => {
+    await searchFor('og')
+    await type('ogum')
+    await wait(200)
+    calls[1]!.fail()
+    await settle()
     expect(results()).toBeNull()
-    expect(screen.queryByRole('link', { name: /^Ver / })).toBeNull()
+    expect(notFound('ogum')).toHaveLength(0)
+    expect(status().textContent).toBe('')
+    fireEvent.submit(field())
+    expect(nav.push).toHaveBeenCalledExactlyOnceWith('/shop?q=ogum')
   })
 
-  test('sugestões do painel só com o campo vazio; abaixo de 2 letras a lista some', async () => {
+  test('nada achado: a mensagem do protótipo, lida pela região status; sem lista nem "Ver"', async () => {
+    await searchFor('de', { total: 0, items: [] })
+    expect(results()).toBeNull()
+    expect(field().getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('link', { name: /^Ver / })).toBeNull()
+    const [message] = notFound('de')
+    expect(message).toBeDefined()
+    expect(message!.textContent).toBe(
+      "Nada encontrado para 'de'.Tente outra palavra ou navegue pelas categorias.",
+    )
+    expect(message!.querySelector('br')).not.toBeNull()
+    expect(status().textContent).toBe(
+      "Nada encontrado para 'de'. Tente outra palavra ou navegue pelas categorias.",
+    )
+  })
+
+  test('"Nada encontrado" só para o termo atual: não enquanto espera, não para um termo antigo', async () => {
+    await searchFor('og')
+    await type('ogum')
+    await wait(200)
+    // esperando a resposta do "ogum": a lista do "og" fica, sem mensagem
+    expect(results()).not.toBeNull()
+    expect(notFound('ogum')).toHaveLength(0)
+    await answer(1, { total: 0, items: [] })
+    expect(results()).toBeNull()
+    expect(notFound('ogum')).toHaveLength(1)
+    // continua digitando: a mensagem do "ogum" some na hora e nada aparece até a nova resposta
+    await type('ogum ')
+    expect(notFound('ogum')).toHaveLength(1)
+    await type('ogum x')
+    expect(notFound('ogum')).toHaveLength(0)
+    expect(status().textContent).toBe('')
+    await wait(200)
+    await answer(2, three)
+    expect(results()).not.toBeNull()
+  })
+
+  test('resposta cancelada no meio da leitura do corpo não entra', async () => {
+    renderHeader()
+    fireEvent.click(desktopSearch())
+    await type('og')
+    await wait(200)
+    // o servidor responde, mas a pessoa digita antes de o corpo ser lido: o pedido já foi cancelado
+    calls[0]!.respond(three)
+    await type('ogum')
+    expect(calls[0]!.signal?.aborted).toBe(true)
+    expect(results()).toBeNull()
+    expect(status().textContent).toBe('')
+  })
+
+  test('sugestões do painel só com o campo vazio (ou só espaços); abaixo de 2 letras a lista some', async () => {
     renderHeader({ searchSuggestions: { recent: [{ term: 'ametista' }], popular: [] } })
     fireEvent.click(desktopSearch())
     expect(screen.queryByRole('list', { name: 'Buscas recentes' })).not.toBeNull()
@@ -551,6 +622,21 @@ describe('busca (paleta): resultados ao vivo', () => {
     expect(results()).toBeNull()
     await type('')
     expect(screen.queryByRole('list', { name: 'Buscas recentes' })).not.toBeNull()
+    await type('   ')
+    expect(screen.queryByRole('list', { name: 'Buscas recentes' })).not.toBeNull()
+  })
+
+  test('abaixo de 2 letras a resposta antiga é descartada: "og" → "o" → "ox" não ressuscita a lista do "og"', async () => {
+    await searchFor('og')
+    await type('o')
+    expect(results()).toBeNull()
+    await type('ox')
+    expect(results()).toBeNull()
+    expect(field().getAttribute('aria-expanded')).toBe('false')
+    expect(status().textContent).toBe('')
+    await wait(200)
+    await answer(1, three)
+    expect(results()).not.toBeNull()
   })
 
   test('o campo aceita até 64 caracteres; fechar cancela e reabrir começa vazio', async () => {

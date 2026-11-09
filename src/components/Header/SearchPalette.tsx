@@ -45,6 +45,13 @@ const seeAll = (total: number) =>
 const announce = (total: number) =>
   total === 1 ? '1 produto encontrado' : `${total.toLocaleString('pt-BR')} produtos encontrados`
 
+/** `.palette .empty` do protótipo (mesma frase da página de resultados). */
+const notFoundTitle = (term: string) => `Nada encontrado para '${term}'.`
+const NOT_FOUND_HINT = 'Tente outra palavra ou navegue pelas categorias.'
+
+/** A resposta guarda o termo que a pediu: "Nada encontrado" só vale para o termo atual. */
+type Answer = SearchSuggestions & { term: string }
+
 /** Chip de sugestão (`.palette .chip`): 34 px na tela, alvo de 44 px pelo `::after`. */
 const chip =
   'relative rounded-pill bg-superficie-elevada px-3.5 py-1.75 text-sm font-regular text-texto-primario no-underline hover:bg-borda-padrao hover:text-texto-primario after:absolute after:inset-x-0 after:-inset-y-1.25'
@@ -59,7 +66,8 @@ const chip =
  * 200 ms sem digitar, pede `/busca/sugestoes` e cancela o pedido anterior (uma
  * resposta velha nunca cobre a nova). Setas mudam a opção ativa e dão a volta
  * (como o protótipo); Enter abre o produto ativo, ou, sem ativo, leva a
- * /shop?q=…. Erro de rede: a lista some e o Enter continua indo à /shop.
+ * /shop?q=…. `total: 0` para o termo atual: "Nada encontrado para '…'" (como o
+ * protótipo). Erro de rede: a lista some e o Enter continua indo à /shop.
  */
 export function SearchPalette({ open, onOpenChange, suggestions, isProduction }: Props) {
   const router = useRouter()
@@ -69,7 +77,7 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
   const optionId = (index: number) => `${inputId}-opcao-${index}`
   const returnFocus = React.useRef<HTMLElement | null>(null)
   const [query, setQuery] = React.useState('')
-  const [answer, setAnswer] = React.useState<SearchSuggestions | null>(null)
+  const [answer, setAnswer] = React.useState<Answer | null>(null)
   const [active, setActive] = React.useState(-1)
 
   const term = query.trim()
@@ -77,6 +85,8 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
   const results =
     term.length >= MIN_CHARS && answer !== null && answer.items.length > 0 ? answer : null
   const expanded = results !== null
+  // Só quando a resposta do termo que está no campo diz zero (nunca esperando, nunca por erro).
+  const notFound = term.length >= MIN_CHARS && answer?.term === term && answer.total === 0
 
   React.useEffect(() => {
     if (term.length < MIN_CHARS) return
@@ -88,7 +98,9 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
         })
         if (!response.ok) throw new Error(`sugestões: ${response.status}`)
         const body = (await response.json()) as SearchSuggestions
-        setAnswer(body)
+        // Cancelado enquanto o corpo era lido: já há um pedido mais novo.
+        if (controller.signal.aborted) return
+        setAnswer({ ...body, term })
         setActive(-1)
       } catch {
         // Cancelado: já há um pedido mais novo. Falha: a lista some e o Enter vai à /shop.
@@ -157,7 +169,7 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
   const env = envOf(isProduction)
   const showSuggestions = isVisible(suggestions?.isExample, env)
   const groups =
-    showSuggestions && query === ''
+    showSuggestions && term === ''
       ? [
           { id: 'recentes', label: 'Buscas recentes', terms: suggestions?.recent ?? [] },
           { id: 'populares', label: 'Mais buscados', terms: suggestions?.popular ?? [] },
@@ -206,8 +218,11 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
             maxLength={MAX_QUERY_CHARS}
             value={query}
             onChange={(event) => {
-              setQuery(event.target.value)
+              const next = event.target.value
+              setQuery(next)
               setActive(-1)
+              // Abaixo de 2 letras não há pedido: a resposta antiga não pode voltar com a próxima letra.
+              if (next.trim().length < MIN_CHARS) setAnswer(null)
             }}
             onKeyDown={onKeyDown}
             placeholder="O que você procura hoje?"
@@ -270,6 +285,12 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
               </Link>
             </Button>
           </div>
+        ) : notFound ? (
+          <p className="wrap-anywhere p-7 text-center text-sm text-texto-secundario">
+            {notFoundTitle(term)}
+            <br />
+            {NOT_FOUND_HINT}
+          </p>
         ) : groups.length > 0 ? (
           <div className="relative overflow-y-auto overscroll-contain p-2.5">
             {groups.map(({ id, label, terms }) => {
@@ -306,9 +327,13 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
           </div>
         ) : null}
 
-        {/* Só a contagem que chegou depois da pausa (nunca a cada letra). */}
+        {/* Só o que chegou depois da pausa (nunca a cada letra): a contagem ou o "Nada encontrado". */}
         <p role="status" className="sr-only">
-          {results ? announce(results.total) : ''}
+          {results
+            ? announce(results.total)
+            : notFound
+              ? `${notFoundTitle(term)} ${NOT_FOUND_HINT}`
+              : ''}
         </p>
 
         <div
