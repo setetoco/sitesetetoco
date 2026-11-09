@@ -437,10 +437,15 @@ test.describe('respostas HTTP de verdade', () => {
     test(`${who}: categoria desconhecida e página além da última respondem 404`, async ({
       request,
     }) => {
-      for (const path of ['/categoria/e2e-nao-existe', `${PATH}?pagina=99`]) {
+      // Iemanjá sem cristal: combinação sem produto (o vazio é só da página 1)
+      const empty = `${PATH}?linha=iemanja&material=e2e-cristal`
+      for (const path of ['/categoria/e2e-nao-existe', `${PATH}?pagina=99`, `${empty}&pagina=99`]) {
         const response = await request.get(`${base}${path}`, { maxRedirects: 0, headers })
         expect(response.status(), path).toBe(404)
       }
+      const emptyFirstPage = await request.get(`${base}${empty}`, { maxRedirects: 0, headers })
+      expect(emptyFirstPage.status()).toBe(200)
+      expect(await emptyFirstPage.text()).toContain('Nenhum produto encontrado')
     })
   }
 })

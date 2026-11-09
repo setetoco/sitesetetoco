@@ -83,7 +83,8 @@ const choice = (count: number, checked: boolean): Choice => ({
   disabled: count === 0 && !checked,
 })
 
-const newest = (a: CatalogFilterItem, b: CatalogFilterItem) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
+const newest = (a: CatalogFilterItem, b: CatalogFilterItem) =>
+  Date.parse(b.createdAt) - Date.parse(a.createdAt)
 
 /** Esgotados no fim; depois a chave; desempate por `id` (paginação estável). */
 function compare(sort: SortKey, relevance?: Map<number, number>) {
@@ -148,9 +149,10 @@ export function runCatalogQuery<T extends CatalogFilterItem = CatalogItem>(
 
   const found = pool.filter((item) => matches(item, query, range))
   const total = found.length
-  const page = total === 0 ? 1 : Math.max(1, query.pagina)
+  const page = Math.max(1, query.pagina)
+  // Sem resultado há 1 página (o vazio com saída); pedir outra é página inexistente (404).
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  const outOfRange = total > 0 && page > pageCount
+  const outOfRange = page > pageCount
   const items = outOfRange
     ? []
     : found.sort(compare(query.ordem, relevance)).slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)

@@ -410,6 +410,12 @@ describe('404', () => {
     await expect(renderPage('velas', { pagina: '3' })).rejects.toThrow('NEXT_NOT_FOUND')
   })
 
+  test('filtro sem resultado e ?pagina=99 → notFound (o vazio é só da página 1)', async () => {
+    await expect(
+      renderPage('velas', { linha: 'ogum', preco: '200-mais', pagina: '99' }),
+    ).rejects.toThrow('NEXT_NOT_FOUND')
+  })
+
   test('slug inexistente → notFound (página e metadados)', async () => {
     await expect(renderPage('nao-existe')).rejects.toThrow('NEXT_NOT_FOUND')
     await expect(generateMetadata(args('nao-existe'))).rejects.toThrow('NEXT_NOT_FOUND')

@@ -406,13 +406,14 @@ describe('runCatalogQuery: paginação', () => {
     expect(result).toMatchObject({ total: 20, page: 3, pageCount: 2, outOfRange: true, items: [] })
   })
 
-  test('sem resultado: 1 página, nunca fora do intervalo', () => {
-    const result = run({ linha: ['exu'], pagina: 3 })
-    expect(result).toMatchObject({ total: 0, pageCount: 1, outOfRange: false, items: [] })
+  test('sem resultado na página 1: 1 página, dentro do intervalo (vazio com saída)', () => {
+    const result = run({ linha: ['exu'], pagina: 1 })
+    expect(result).toMatchObject({ total: 0, page: 1, pageCount: 1, outOfRange: false, items: [] })
   })
 
-  test('sem resultado: a página volta como 1, mesmo pedindo outra', () => {
-    expect(run({ linha: ['exu'], pagina: 3 }).page).toBe(1)
+  test('sem resultado e pedindo a página 3: fora do intervalo (404), não o vazio', () => {
+    const result = run({ linha: ['exu'], pagina: 3 })
+    expect(result).toMatchObject({ total: 0, page: 3, pageCount: 1, outOfRange: true, items: [] })
   })
 
   test('página menor que 1 vira 1', () => {
