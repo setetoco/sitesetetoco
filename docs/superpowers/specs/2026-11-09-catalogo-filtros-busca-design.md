@@ -125,7 +125,7 @@ Novo global "Catálogo" (grupo Catálogo do painel), só o admin edita, leitura 
 - Produto com variação: preço "a partir de" o menor preço vendável entre as variações publicadas (sem variação com preço, o preço base), com o texto "a partir de" antes do preço no card; disponível se alguma variação tiver estoque > 0; ação "Ver opções" (já existe no `ProductCard`). Uma regra só para a loja inteira: muda `fromPriceCents` (`src/lib/productPrice.ts`, hoje o preço base) e a home passa a usar o mesmo valor, para o mesmo produto nunca mostrar dois preços. Filtro de preço, ordenação por preço e preço no Pix/parcelas usam esse valor.
 - "Adicionar ao carrinho" no card é **real**, como na vitrine da home (`useCart().addItem`, mesmo `RealCard` de `ProductShowcase/Tabs.client.tsx`).
 - Esgotado: selo "Esgotado" (já existe).
-- Carregando: `Skeleton` da loja no tamanho final do card (nada pula).
+- Carregando: sem `loading.tsx` nas rotas do catálogo (um Suspense devolveria 200 antes do `notFound()`/`permanentRedirect()`: 404 e 308 virariam "soft"); entre filtros a tela antiga fica na transição (`docs/design.md`, Layout 3).
 - Estado vazio (filtros sem resultado): `EmptyState` "Nenhum produto com esses filtros" + "Limpar todos os filtros" (texto do protótipo). Categoria sem nenhum produto publicado: `EmptyState` com link para `/shop`.
 - Paginação: links de verdade (`<a>` com `aria-current="page"`), "Página anterior"/"Próxima página" com nome acessível; o protótipo usa botões.
 

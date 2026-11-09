@@ -19,7 +19,9 @@ import { smallTouchTargets } from '../helpers/touch'
  * ignora o cache de dados nesse caso e grava o resultado novo
  * (next/dist/server/lib/incremental-cache), e os outros testes não veem a
  * categoria. Se uma 2ª tentativa achar o banco já limpo, o `beforeAll` grava
- * de novo e regrava o cache.
+ * de novo e regrava o cache. O `afterAll` fica por causa desse cache; a limpeza
+ * do banco em qualquer rodada (`--grep`, abortada, depois dos retries) é do
+ * `globalTeardown` (tests/helpers/globalTeardown.ts).
  */
 const base = 'http://localhost:3000'
 const PATH = `/categoria/${FIXTURE_CATEGORY.slug}`

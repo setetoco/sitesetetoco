@@ -14,7 +14,9 @@ import {
 
 /**
  * Home no build de produção (`pnpm test:perf`, playwright.perf.config.ts), com a
- * home do protótipo gravada no banco de teste antes do build.
+ * home do protótipo gravada no banco de teste antes do build. A home é medida
+ * com a vitrine "Destaques" cheia pelas fixtures do catálogo
+ * (tests/helpers/catalogFixtures.ts) e com a categoria do e2e a mais no menu.
  * Metas (spec "Qualidade medida"): LCP ≤ 2500 ms, CLS ≤ 0,1 e INP ≤ 200 ms no
  * celular, com CPU 4× mais lenta e rede "Fast 3G". E nada de exemplo no ar.
  */

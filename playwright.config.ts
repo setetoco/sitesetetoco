@@ -40,6 +40,9 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], channel: 'chromium' },
     },
   ],
+  // No fim da rodada, as linhas do catálogo do e2e saem do banco de teste, mesmo com
+  // `--grep`, rodada abortada ou depois dos retries (tests/helpers/globalTeardown.ts).
+  globalTeardown: './tests/helpers/globalTeardown.ts',
   webServer: {
     // Antes de subir: limpa só o cache de dados do dev (globais e categorias de outro
     // banco ou de outra rodada ficariam lá) e grava no banco de teste a home do protótipo

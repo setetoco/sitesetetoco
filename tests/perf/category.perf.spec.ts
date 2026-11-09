@@ -1,12 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { getPayload } from 'payload'
 
-import config from '../../src/payload.config.js'
-import {
-  deleteCatalogFixtures,
-  FIXTURE_CATEGORY,
-  FIXTURE_PRODUCTS,
-} from '../helpers/catalogFixtures'
+import { FIXTURE_CATEGORY, FIXTURE_PRODUCTS } from '../helpers/catalogFixtures'
 import {
   CLS_BUDGET,
   INP_BUDGET_MS,
@@ -29,7 +23,8 @@ import {
  * navegar (só "Ver N produtos" navega). Para chegar nela, o toque em "Filtrar"
  * (abre a gaveta) também é medido: os dois contam, como no INP de verdade.
  *
- * No fim, as linhas do catálogo saem do banco de teste (como no e2e). O
+ * No fim da rodada, as linhas do catálogo saem do banco de teste
+ * (tests/helpers/globalTeardown.ts, também com `--grep` ou rodada abortada). O
  * servidor de produção não percebe: o catálogo e a vitrine da home ficam no
  * cache dele (1 h), cheios desde a 1ª visita (playwright.perf.config.ts).
  */
@@ -55,12 +50,6 @@ async function openCategory(page: Page) {
 test.beforeAll(async ({ request }) => {
   // Servidor recém-ligado: a 1ª resposta abre a conexão com o banco e enche o cache do catálogo.
   expect((await request.get(url)).status()).toBe(200)
-})
-
-test.afterAll(async () => {
-  // A 1ª chamada ao Payload neste processo sobe o schema no Neon: pode passar de 30 s.
-  test.setTimeout(120_000)
-  await deleteCatalogFixtures(await getPayload({ config }))
 })
 
 test('celular lento: LCP ≤ 2500 ms e CLS ≤ 0,1 rolando até o rodapé e voltando', async ({
