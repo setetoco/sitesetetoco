@@ -65,6 +65,15 @@ export const Categories: CollectionConfig = {
       position: undefined,
     }),
     {
+      name: 'description',
+      type: 'textarea',
+      label: 'Descrição',
+      maxLength: 160,
+      admin: {
+        description: 'Aparece embaixo do título da categoria e no Google. Até 160 caracteres.',
+      },
+    },
+    {
       name: 'icon',
       type: 'select',
       label: 'Ícone',

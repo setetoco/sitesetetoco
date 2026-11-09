@@ -979,6 +979,10 @@ export interface Category {
   generateSlug?: boolean | null;
   slug: string;
   /**
+   * Aparece embaixo do título da categoria e no Google. Até 160 caracteres.
+   */
+  description?: string | null;
+  /**
    * Sem ícone, aparece o heptagrama da marca.
    */
   icon?: ('goblet' | 'pendant' | 'droplet' | 'gem' | 'leaf' | 'key' | 'candle' | 'beads') | null;
@@ -2016,6 +2020,7 @@ export interface CategoriesSelect<T extends boolean = true> {
   title?: T;
   generateSlug?: T;
   slug?: T;
+  description?: T;
   icon?: T;
   updatedAt?: T;
   createdAt?: T;
