@@ -11,8 +11,9 @@ import { getCategorySlug } from '@/lib/catalog/getCategorySlug'
 import { getCatalog } from '@/lib/catalog/load'
 import { catalogHref, isFiltered } from '@/lib/catalog/params'
 import { NOINDEX, pageTitle, queryFor, sameHref, type SearchParams } from '@/lib/catalog/route'
-import { searchProductIds, suggestTerm } from '@/lib/search/query'
-import { expandSynonyms, searchTerms } from '@/lib/search/terms'
+import { suggestTerm } from '@/lib/search/query'
+import { searchRelevance } from '@/lib/search/relevance'
+import { searchTerms } from '@/lib/search/terms'
 
 type Args = {
   searchParams: Promise<SearchParams>
@@ -44,7 +45,7 @@ const loadSearch = cache(async (q: string) => {
     loadShop(),
     getPayload({ config: configPromise }),
   ])
-  const relevance = await searchProductIds(payload, expandSynonyms(terms, settings.synonyms))
+  const relevance = await searchRelevance(payload, terms, settings.synonyms)
   const suggestion = relevance.size === 0 ? await suggestTerm(payload, terms) : null
   return { relevance, suggestion }
 })

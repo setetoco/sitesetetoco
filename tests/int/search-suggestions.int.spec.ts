@@ -1,0 +1,224 @@
+// @vitest-environment node
+import { NextRequest } from 'next/server'
+import { autoImplementMethods } from 'next/dist/server/route-modules/app-route/helpers/auto-implement-methods'
+import { getPayload, type Payload } from 'payload'
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+
+import * as route from '@/app/(app)/busca/sugestoes/route'
+import { searchProductIds } from '@/lib/search/query'
+import type { Product } from '@/payload-types'
+import config from '@/payload.config'
+
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { fakeMedia } from '../helpers/media'
+
+/**
+ * Etapa 7B, tarefa 23: as sugestões da paleta de busca do cabeçalho
+ * (`GET /busca/sugestoes?q=`). Mesma busca e mesma ordem da `/shop?q=`
+ * (o total é o "Ver todos os N resultados"), no máximo 5 produtos, só os
+ * publicados. No banco de teste, com o carimbo do teste.
+ */
+
+// a consulta de verdade, com espião (para ver quando a rota não vai ao banco)
+vi.mock('@/lib/search/query', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/search/query')>()
+  return { ...actual, searchProductIds: vi.fn(actual.searchProductIds) }
+})
+
+let payload: Payload
+const startedAt = new Date()
+const stamp = startedAt.getTime()
+const context = { disableRevalidate: true }
+let photo: number | undefined
+/** Palavra só deste teste (o carimbo em letras): nenhum outro arquivo a tem no índice. */
+const UNIQUE = `kz${String(stamp).replace(/\d/g, (d) => 'abcdefghij'[Number(d)]!)}`
+const PUBLIC_ID = `teste/sugestoes-${stamp}`
+const ALT = 'Foto das sugestões de teste'
+
+const ids = {} as Record<'soldOut' | 'withVariants' | 'draft', number>
+const inStock: number[] = []
+const slugOf = new Map<number, string>()
+
+const product = async (name: string, data: Partial<Product> = {}) => {
+  const slug = `${name}-sugestoes-${stamp}`
+  const doc = await payload.create({
+    collection: 'products',
+    data: {
+      title: `Vela ${name} ${UNIQUE}`,
+      slug,
+      layout: [],
+      gallery: [{ image: photo! }],
+      priceInBRLEnabled: true,
+      priceInBRL: 2990,
+      inventory: 3,
+      _status: 'published',
+      ...data,
+    },
+    context,
+  })
+  slugOf.set(doc.id, slug)
+  return doc.id
+}
+
+const get = (q?: string) => {
+  const url = new URL('http://localhost/busca/sugestoes')
+  if (q !== undefined) url.searchParams.set('q', q)
+  return route.GET(new NextRequest(url))
+}
+
+const body = async (response: Response) =>
+  (await response.json()) as {
+    total: number
+    items: { slug: string; title: string; cents: number; priceFrom: boolean; image?: unknown }[]
+  }
+
+beforeAll(async () => {
+  payload = await getPayload({ config })
+  photo = await fakeMedia(payload, ALT)
+  await payload.db.updateOne({
+    collection: 'media',
+    id: photo,
+    data: { cloudinaryPublicId: PUBLIC_ID },
+  })
+
+  // o menor id, mas esgotado: vai para o fim (disponíveis antes de esgotados)
+  ids.soldOut = await product('esgotada', { inventory: 0 })
+
+  const type = await payload.create({
+    collection: 'variantTypes',
+    data: { name: `tamanho-sugestoes-${stamp}`, label: 'Tamanho' },
+    context,
+  })
+  const option = await payload.create({
+    collection: 'variantOptions',
+    data: { variantType: type.id, label: 'P', value: 'p' },
+    context,
+  })
+  ids.withVariants = await product('com-variacao', {
+    enableVariants: true,
+    variantTypes: [type.id],
+    inventory: 0,
+  })
+  await payload.create({
+    collection: 'variants',
+    data: {
+      product: ids.withVariants,
+      options: [option.id],
+      inventory: 2,
+      priceInBRLEnabled: true,
+      priceInBRL: 990,
+      _status: 'published',
+    },
+    context,
+  })
+  inStock.push(ids.withVariants)
+  for (const name of ['um', 'dois', 'tres', 'quatro', 'cinco']) inStock.push(await product(name))
+
+  ids.draft = await product('rascunho', { _status: 'draft' })
+})
+
+afterEach(() => {
+  vi.mocked(searchProductIds).mockClear()
+  vi.restoreAllMocks()
+})
+
+afterAll(async () => {
+  // sem o id público, a limpeza apaga a mídia só no banco (sem chamar o Cloudinary)
+  if (photo) {
+    await payload.db.updateOne({
+      collection: 'media',
+      id: photo,
+      data: { cloudinaryPublicId: null },
+    })
+  }
+  await deleteDocsCreatedSince(startedAt)
+})
+
+describe('GET /busca/sugestoes', () => {
+  test('no máximo 5 produtos; o total conta todos os achados (o da /shop?q=)', async () => {
+    const response = await get(UNIQUE)
+    expect(response.status).toBe(200)
+    const { total, items } = await body(response)
+    // 6 disponíveis + 1 esgotado; o rascunho não conta
+    expect(total).toBe(7)
+    expect(items).toHaveLength(5)
+  })
+
+  test('ordem da /shop: mais parecido, depois disponíveis antes de esgotados, depois id', async () => {
+    const { items } = await body(await get(UNIQUE))
+    expect(items.map(({ slug }) => slug)).toEqual(inStock.slice(0, 5).map((id) => slugOf.get(id)))
+  })
+
+  test('rascunho fora', async () => {
+    const { total, items } = await body(await get(`rascunho ${UNIQUE}`))
+    expect(total).toBe(0)
+    expect(items).toEqual([])
+  })
+
+  test('só os campos da paleta: slug, nome, preço "a partir de" e foto', async () => {
+    const { items } = await body(await get(UNIQUE))
+    expect(items[0]).toEqual({
+      slug: slugOf.get(ids.withVariants),
+      title: `Vela com-variacao ${UNIQUE}`,
+      cents: 990,
+      priceFrom: true,
+      image: { publicId: PUBLIC_ID, alt: ALT },
+    })
+    expect(items[1]).toEqual({
+      slug: slugOf.get(inStock[1]!),
+      title: `Vela um ${UNIQUE}`,
+      cents: 2990,
+      priceFrom: false,
+      image: { publicId: PUBLIC_ID, alt: ALT },
+    })
+  })
+
+  test('cache curto e público: Cache-Control public, max-age=30', async () => {
+    const response = await get(UNIQUE)
+    expect(response.headers.get('cache-control')).toBe('public, max-age=30')
+  })
+
+  test('q de 500 caracteres: 200, só os primeiros 64 contam, no máximo 5', async () => {
+    const response = await get(`${UNIQUE} ${'a '.repeat(250)}`)
+    expect(response.status).toBe(200)
+    const { total, items } = await body(response)
+    expect(total).toBe(7)
+    expect(items).toHaveLength(5)
+  })
+
+  test.each([
+    ['sem q', undefined],
+    ['vazio', ''],
+    ['uma letra', 'v'],
+    ['um número solto', '7'],
+    ['só palavras vazias', 'de para o'],
+    ['só pontuação', '- / ?'],
+  ])('menos de 2 letras úteis (%s): vazio, sem ir ao banco', async (_, q) => {
+    const response = await get(q)
+    expect(response.status).toBe(200)
+    expect(await body(response)).toEqual({ total: 0, items: [] })
+    expect(searchProductIds).not.toHaveBeenCalled()
+  })
+
+  test('erro: 500 com mensagem genérica, sem detalhe; o detalhe vai para o log', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(searchProductIds).mockRejectedValueOnce(new Error(`detalhe interno ${stamp}`))
+    const response = await get(UNIQUE)
+    expect(response.status).toBe(500)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    const text = await response.text()
+    expect(JSON.parse(text)).toEqual({ error: expect.any(String) })
+    expect(text).not.toContain('detalhe interno')
+    expect(log).toHaveBeenCalled()
+  })
+
+  test('só GET: POST, PUT, PATCH e DELETE → 405 (como o Next responde)', async () => {
+    const methods = autoImplementMethods(route)
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'] as const) {
+      const response = (await methods[method](new NextRequest('http://localhost/busca/sugestoes'), {
+        params: Promise.resolve({}),
+      })) as Response
+      expect(response.status, method).toBe(405)
+    }
+  })
+})
