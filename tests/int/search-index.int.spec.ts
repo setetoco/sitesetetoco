@@ -243,9 +243,13 @@ describe('backfill do índice (scripts/backfill-search-index.ts)', () => {
     expect((await indexOf(stale))[0]?.searchText).toContain(`idx texto velho ${stamp}`)
     expect(await indexOf(draft)).toEqual([])
 
-    const second = await backfillSearchIndex(payload)
-    expect(second).toEqual({ created: 0, updated: 0 })
+    // Rodar de novo não mexe nas linhas deste teste (outros arquivos rodam junto no mesmo
+    // banco: a contagem geral pode não ser zero, então a prova é por produto).
+    const before = [await indexOf(missing), await indexOf(stale)]
+    await backfillSearchIndex(payload)
     expect(await indexOf(missing)).toHaveLength(1)
+    expect([await indexOf(missing), await indexOf(stale)]).toEqual(before)
+    expect(await indexOf(draft)).toEqual([])
   })
 })
 

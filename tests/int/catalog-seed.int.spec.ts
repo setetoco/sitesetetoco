@@ -219,7 +219,9 @@ describe('global Catálogo do seed', () => {
       ['Nanã', 'Nanã Buruquê'],
       ['guia', 'fio de contas', 'colar'],
     ])
-    // o primeiro termo de cada grupo de Orixá é o nome cadastrado no seed
-    for (const [first] of groups.slice(0, -1)) expect(SEED_ORIXA_TITLES).toContain(first)
+    // o primeiro termo de cada grupo de Orixá (todos menos o das guias) é o nome cadastrado no seed
+    const orixaGroups = groups.filter((group) => !group.includes('guia'))
+    expect(orixaGroups).toHaveLength(8)
+    for (const [first] of orixaGroups) expect(SEED_ORIXA_TITLES).toContain(first)
   })
 })

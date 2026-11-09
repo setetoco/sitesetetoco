@@ -89,16 +89,25 @@ const cardNames = (page: Page) => page.locator('#resultados').getByRole('heading
 
 /** Abre a paleta (atalho "/" no computador, o campo do cabeçalho no celular) e digita. */
 async function searchFor(page: Page, term: string, via: 'atalho' | 'toque' = 'atalho') {
-  if (via === 'atalho') await page.keyboard.press('/')
-  else await page.getByRole('button', { name: /^Busque por/ }).click()
-  await expect(field(page)).toBeFocused()
+  // O "/" pode chegar antes da hidratação (o `networkidle` não a garante): tenta de novo.
+  await expect(async () => {
+    if (via === 'atalho') await page.keyboard.press('/')
+    else await page.getByRole('button', { name: /^Busque por/ }).click()
+    await expect(field(page)).toBeFocused({ timeout: 1_000 })
+  }).toPass()
   await field(page).fill(term)
 }
 
 /** Espera a paleta parar (a entrada anima a opacidade): o contraste é medido parado. */
 const settled = (page: Page) =>
   palette(page).evaluate((el) =>
-    Promise.all(el.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+    Promise.all(
+      el
+        .getAnimations({ subtree: true })
+        // uma animação sem fim (esqueleto, pulso) nunca termina: não espera por ela
+        .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+        .map((animation) => animation.finished),
+    ),
   )
 
 /** Página inteira (cabeçalho, conteúdo, rodapé e a paleta, se aberta), WCAG 2.2 AA. */

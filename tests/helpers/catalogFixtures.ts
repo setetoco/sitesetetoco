@@ -89,13 +89,19 @@ export const FIXTURE_PRODUCTS: FixtureProduct[] = [
   product(12, 'Kit de teste de Iemanjá', 24900, 'iemanja', { purpose: 'e2e-limpeza' }),
   // "a partir de R$ 32,90": a variação mais barata (a grande está esgotada). Nome comprido:
   // a linha da paleta de busca em 320 px (tests/e2e/search.e2e.spec.ts) quebra o nome.
-  product(13, 'Guia de teste com tamanhos pequena e grande de miçangas cristalinas', 3290, 'xango', {
-    inventory: 0,
-    variants: [
-      { option: 'e2e-pequena', sku: 'E2E-CAT-13-P', cents: 3290, inventory: 5 },
-      { option: 'e2e-grande', sku: 'E2E-CAT-13-G', cents: 3990, inventory: 0 },
-    ],
-  }),
+  product(
+    13,
+    'Guia de teste com tamanhos pequena e grande de miçangas cristalinas',
+    3290,
+    'xango',
+    {
+      inventory: 0,
+      variants: [
+        { option: 'e2e-pequena', sku: 'E2E-CAT-13-P', cents: 3290, inventory: 5 },
+        { option: 'e2e-grande', sku: 'E2E-CAT-13-G', cents: 3990, inventory: 0 },
+      ],
+    },
+  ),
   // O mais barato de todos, mas esgotado: vai para o fim em qualquer ordem.
   product(14, 'Vela de teste esgotada', 1590, 'ogum', { inventory: 0 }),
   // Rascunho, ainda mais barato e de Ogum: nunca aparece nem conta.
@@ -104,7 +110,7 @@ export const FIXTURE_PRODUCTS: FixtureProduct[] = [
 
 async function findBySlug(
   payload: Payload,
-  collection: 'categories' | 'orixas' | 'purposes' | 'materials' | 'products',
+  collection: 'categories' | 'orixas' | 'purposes' | 'materials',
   slug: string,
 ) {
   const { docs } = await payload.find({
@@ -113,10 +119,25 @@ async function findBySlug(
     depth: 0,
     limit: 1,
     pagination: false,
-    // o rascunho também conta: senão rodar de novo criaria outro
-    ...(collection === 'products' ? { draft: true } : {}),
   })
   return docs[0]?.id as number | undefined
+}
+
+/**
+ * O produto do e2e já gravado, com o nome que está no banco. O rascunho também
+ * conta: senão rodar de novo criaria outro.
+ */
+async function findProduct(payload: Payload, slug: string) {
+  const { docs } = await payload.find({
+    collection: 'products',
+    where: { slug: { equals: slug } },
+    depth: 0,
+    limit: 1,
+    pagination: false,
+    draft: true,
+  })
+  const found = docs[0]
+  return found ? { id: found.id as number, title: found.title } : undefined
 }
 
 async function ensureList(
@@ -200,8 +221,19 @@ export async function seedCatalogFixtures(payload: Payload): Promise<number> {
     const orixa = await findBySlug(payload, 'orixas', item.orixa)
     if (orixa === undefined) throw new Error(`Fixture do catálogo: falta o Orixá ${item.orixa}`)
     const status = item.draft ? 'draft' : 'published'
+    const existing = await findProduct(payload, item.slug)
+    // O nome mudou nesta lista desde a última gravação: o produto já gravado acompanha.
+    if (existing && existing.title !== item.title) {
+      await payload.update({
+        collection: 'products',
+        id: existing.id,
+        data: { title: item.title },
+        draft: item.draft ?? false,
+        context,
+      })
+    }
     const id = await orCreate(
-      await findBySlug(payload, 'products', item.slug),
+      existing?.id,
       async () =>
         (
           await payload.create({

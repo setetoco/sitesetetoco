@@ -594,9 +594,12 @@ describe('painel', () => {
   test('salvar ou apagar um Orixá atualiza a home; com disableRevalidate, não', () => {
     const afterChange = Orixas.hooks?.afterChange ?? []
     const afterDelete = Orixas.hooks?.afterDelete ?? []
-    // o da home e o do catálogo (catalogList, tag `catalog`: tests/int/catalog-load.int.spec.ts)
-    expect(afterChange).toHaveLength(2)
-    expect(afterDelete).toHaveLength(2)
+    // os do catálogo (catalogList: tag `catalog`, tests/int/catalog-load.int.spec.ts, e o
+    // reíndice da busca, tests/int/search-index.int.spec.ts) e, por último, o da home
+    expect(afterChange).toHaveLength(3)
+    expect(afterDelete).toHaveLength(3)
+    expect(afterChange.at(-1)?.name).toBe('revalidateHome')
+    expect(afterDelete.at(-1)?.name).toBe('revalidateHomeOnDelete')
     vi.mocked(revalidatePath).mockClear()
     const args = (context: Record<string, unknown>) =>
       ({

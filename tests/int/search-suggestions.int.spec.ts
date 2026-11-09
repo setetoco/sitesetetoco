@@ -1,6 +1,5 @@
 // @vitest-environment node
 import { NextRequest } from 'next/server'
-import { autoImplementMethods } from 'next/dist/server/route-modules/app-route/helpers/auto-implement-methods'
 import { getPayload, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
@@ -212,13 +211,8 @@ describe('GET /busca/sugestoes', () => {
     expect(log).toHaveBeenCalled()
   })
 
-  test('só GET: POST, PUT, PATCH e DELETE → 405 (como o Next responde)', async () => {
-    const methods = autoImplementMethods(route)
-    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'] as const) {
-      const response = (await methods[method](new NextRequest('http://localhost/busca/sugestoes'), {
-        params: Promise.resolve({}),
-      })) as Response
-      expect(response.status, method).toBe(405)
-    }
+  test('só GET: a rota não exporta POST, PUT, PATCH nem DELETE (o Next responde 405)', () => {
+    // só a API pública do módulo: o 405 em si é do Next (tests/e2e, se um dia precisar)
+    expect(Object.keys(route)).toEqual(['GET'])
   })
 })
