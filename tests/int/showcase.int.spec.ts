@@ -189,14 +189,16 @@ describe('produtos e variações: salvar ou apagar atualiza a vitrine e a home',
     }
   })
 
-  test('produto publicado: revalida a tag home-showcase e a home; com disableRevalidate, não', () => {
+  test('produto publicado: revalida as tags home-showcase e catalog e a home; com disableRevalidate, não', () => {
     reset()
     afterChange(args('published'))
     afterDelete(args('published'))
     expect(calls()).toEqual({
       tag: [
         ['home-showcase', 'max'],
+        ['catalog', 'max'],
         ['home-showcase', 'max'],
+        ['catalog', 'max'],
       ],
       path: [['/'], ['/']],
     })
@@ -209,7 +211,10 @@ describe('produtos e variações: salvar ou apagar atualiza a vitrine e a home',
   test('despublicar revalida; rascunho novo (a tela "criar" do painel grava ao abrir) não', () => {
     reset()
     afterChange(args('draft', {}, 'published'))
-    expect(calls().tag).toEqual([['home-showcase', 'max']])
+    expect(calls().tag).toEqual([
+      ['home-showcase', 'max'],
+      ['catalog', 'max'],
+    ])
     reset()
     // o painel cria o rascunho durante a renderização: lá, revalidar lança erro
     afterChange(args('draft'))
@@ -225,7 +230,10 @@ describe('produtos e variações: salvar ou apagar atualiza a vitrine e a home',
     expect(calls()).toEqual({ tag: [], path: [] })
     // publicar pelo painel (sem ?draft=true) segue revalidando
     afterChange(args('published', {}, 'draft'))
-    expect(calls().tag).toEqual([['home-showcase', 'max']])
+    expect(calls().tag).toEqual([
+      ['home-showcase', 'max'],
+      ['catalog', 'max'],
+    ])
   })
 })
 

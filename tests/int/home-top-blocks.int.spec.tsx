@@ -543,8 +543,9 @@ describe('painel', () => {
   test('salvar ou apagar um Orixá atualiza a home; com disableRevalidate, não', () => {
     const afterChange = Orixas.hooks?.afterChange ?? []
     const afterDelete = Orixas.hooks?.afterDelete ?? []
-    expect(afterChange).toHaveLength(1)
-    expect(afterDelete).toHaveLength(1)
+    // o da home e o do catálogo (catalogList, tag `catalog`: tests/int/catalog-load.int.spec.ts)
+    expect(afterChange).toHaveLength(2)
+    expect(afterDelete).toHaveLength(2)
     vi.mocked(revalidatePath).mockClear()
     const args = (context: Record<string, unknown>) =>
       ({
@@ -552,12 +553,14 @@ describe('painel', () => {
         req: { context },
       }) as unknown as Parameters<CollectionAfterChangeHook>[0] &
         Parameters<CollectionAfterDeleteHook>[0]
-    afterChange[0]!(args({}))
-    afterDelete[0]!(args({}))
+    const runAll = (context: Record<string, unknown>) => {
+      for (const hook of afterChange) hook(args(context))
+      for (const hook of afterDelete) hook(args(context))
+    }
+    runAll({})
     expect(vi.mocked(revalidatePath).mock.calls).toEqual([['/'], ['/']])
     vi.mocked(revalidatePath).mockClear()
-    afterChange[0]!(args({ disableRevalidate: true }))
-    afterDelete[0]!(args({ disableRevalidate: true }))
+    runAll({ disableRevalidate: true })
     expect(revalidatePath).not.toHaveBeenCalled()
   })
 

@@ -23,9 +23,15 @@ const ICON_LABELS: Record<(typeof CATEGORY_ICONS)[keyof typeof CATEGORY_ICONS], 
   beads: 'Contas',
 }
 
-/** Menu, fileira da home e rodapé leem as categorias de `getCategories` (tag `categories`). */
+/** Revalida as categorias cacheadas: `catalog` (filtros) e `categories` (menu, home, rodapé). */
+function revalidateCategoryTags() {
+  revalidateTag('catalog', 'max')
+  revalidateTag('categories', 'max')
+}
+
+/** Menu, fileira da home e rodapé leem as categorias de `getCategories`; o catálogo, de `getCatalog`. */
 const revalidateCategories: CollectionAfterChangeHook<Category> = ({ doc, req: { context } }) => {
-  if (!context.disableRevalidate) revalidateTag('categories', 'max')
+  if (!context.disableRevalidate) revalidateCategoryTags()
   return doc
 }
 
@@ -33,7 +39,7 @@ const revalidateDeletedCategory: CollectionAfterDeleteHook<Category> = ({
   doc,
   req: { context },
 }) => {
-  if (!context.disableRevalidate) revalidateTag('categories', 'max')
+  if (!context.disableRevalidate) revalidateCategoryTags()
   return doc
 }
 

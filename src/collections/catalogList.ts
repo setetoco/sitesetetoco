@@ -1,4 +1,10 @@
-import type { CollectionConfig, Field } from 'payload'
+import { revalidateTag } from 'next/cache'
+import type {
+  CollectionAfterChangeHook,
+  CollectionAfterDeleteHook,
+  CollectionConfig,
+  Field,
+} from 'payload'
 
 import { adminOnly } from '@/access/adminOnly'
 import { slugPt } from '@/fields/slug'
@@ -8,6 +14,17 @@ type CatalogListArgs = {
   singular: string
   plural: string
   extraFields?: Field[]
+}
+
+/** Os filtros do catálogo (`getCatalog`, tag `catalog`) mostram nome e slug da lista. */
+const revalidateCatalog: CollectionAfterChangeHook = ({ doc, req: { context } }) => {
+  if (!context.disableRevalidate) revalidateTag('catalog', 'max')
+  return doc
+}
+
+const revalidateCatalogOnDelete: CollectionAfterDeleteHook = ({ doc, req: { context } }) => {
+  if (!context.disableRevalidate) revalidateTag('catalog', 'max')
+  return doc
 }
 
 /** Admin-editable list (e.g. orixás, finalidades) that products link to; the slug goes in the filter URL. */
@@ -30,6 +47,7 @@ export const catalogList = ({
     useAsTitle: 'title',
   },
   labels: { singular, plural },
+  hooks: { afterChange: [revalidateCatalog], afterDelete: [revalidateCatalogOnDelete] },
   fields: [
     { name: 'title', type: 'text', label: 'Nome', required: true, unique: true },
     // Coluna aceita nulo (as listas já tinham linhas antes do slug: um NOT NULL novo pediria

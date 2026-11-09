@@ -39,5 +39,9 @@ const list = catalogList({
 
 export const Orixas: CollectionConfig = {
   ...list,
-  hooks: { afterChange: [revalidateHome], afterDelete: [revalidateHomeOnDelete] },
+  // os do catálogo (catalogList) e os da home
+  hooks: {
+    afterChange: [...(list.hooks?.afterChange ?? []), revalidateHome],
+    afterDelete: [...(list.hooks?.afterDelete ?? []), revalidateHomeOnDelete],
+  },
 }
