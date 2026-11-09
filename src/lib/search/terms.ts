@@ -1,4 +1,8 @@
-import { normalizeTerm } from '@/lib/catalog/settings'
+import { normalizePhrase, normalizeTerm, WORD_SEPARATOR } from '@/lib/catalog/settings'
+
+// A busca e o índice (src/plugins/search.ts) leem a frase normalizada daqui; a regra mora
+// junto da validação do painel, que usa a mesma para não deixar "Pomba-gira" e "Pomba Gira" em dois grupos.
+export { normalizePhrase }
 
 /**
  * Termos da busca, sem banco: o que o cliente digitou vira palavras para
@@ -32,9 +36,6 @@ export const STOPWORDS: ReadonlySet<string> = new Set([
   'na',
 ])
 
-/** Tudo que não é letra nem número separa palavras (espaço, pontuação, `%`, `_`, `\`). */
-const SEPARATOR = /[^\p{L}\p{N}]+/u
-
 /** Letra solta não ajuda a achar; número solto sim ("vela 7 dias"). */
 const isSingleLetter = (word: string) => word.length === 1 && !/\p{N}/u.test(word)
 
@@ -42,21 +43,11 @@ const isSingleLetter = (word: string) => word.length === 1 && !/\p{N}/u.test(wor
 const countsAsWord = (word: string) => word !== '' && !STOPWORDS.has(word) && !isSingleLetter(word)
 
 /** Palavras de um texto, separadas e filtradas como a busca (mantém repetidas e a ordem). */
-const wordsOf = (text: string) => normalizeTerm(text).split(SEPARATOR).filter(countsAsWord)
+const wordsOf = (text: string) => normalizeTerm(text).split(WORD_SEPARATOR).filter(countsAsWord)
 
 /** Até 6 palavras normalizadas, sem palavras vazias, letras soltas nem repetidas. */
 export function searchTerms(q: string): string[] {
   return [...new Set(wordsOf(q.slice(0, MAX_QUERY_CHARS)))].slice(0, MAX_QUERY_WORDS)
-}
-
-/**
- * Frase pronta para comparar com o texto do produto: minúsculas, sem acento,
- * e cada sequência de pontuação ou espaço vira um espaço só ("Pomba-gira" →
- * "pomba gira"). As palavras vazias ficam, porque o texto do produto as tem
- * ("fio de contas"). O texto indexado deve passar pela mesma função.
- */
-export function normalizePhrase(text: string): string {
-  return normalizeTerm(text).split(SEPARATOR).filter(Boolean).join(' ')
 }
 
 /** Um termo de um grupo: as palavras que a busca veria nele e o grupo inteiro como frases. */

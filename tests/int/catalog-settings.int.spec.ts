@@ -120,6 +120,17 @@ describe('validateSynonymGroups', () => {
       validateSynonymGroups([group('Ogum', 'São Jorge'), group('Oxóssi', ' sao jorge ')]),
     ).toBe('O termo "sao jorge" aparece mais de uma vez nos sinônimos.')
   })
+
+  test('repetido como a busca vê (pontuação vira espaço): "Pomba-gira" = "Pomba Gira" = "pomba.gira"', () => {
+    expect(
+      validateSynonymGroups([group('Pomba-gira', 'Exu'), group('Pomba Gira', 'Bombogira')]),
+    ).toBe('O termo "Pomba Gira" aparece mais de uma vez nos sinônimos.')
+    expect(validateSynonymGroups([group('Pomba-gira', 'pomba.gira')])).toBe(
+      'O termo "pomba.gira" aparece mais de uma vez nos sinônimos.',
+    )
+    // "Pombagira" (junto) é outra palavra para a busca: pode ficar no grupo
+    expect(validateSynonymGroups([group('Pomba-gira', 'Pombagira')])).toBe(true)
+  })
 })
 
 describe('global catalog: configuração', () => {

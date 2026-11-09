@@ -55,13 +55,30 @@ export function normalizeTerm(term: string): string {
   return term.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim()
 }
 
-/** Cada grupo com 2 ou mais termos, nenhum vazio, nenhum repetido no grupo ou em outro grupo. */
+/** Tudo que não é letra nem número separa palavras (espaço, pontuação, `%`, `_`, `\`). */
+export const WORD_SEPARATOR = /[^\p{L}\p{N}]+/u
+
+/**
+ * Frase pronta para comparar com o texto do produto: minúsculas, sem acento,
+ * e cada sequência de pontuação ou espaço vira um espaço só ("Pomba-gira" →
+ * "pomba gira"). As palavras vazias ficam, porque o texto do produto as tem
+ * ("fio de contas"). A busca e o índice usam a mesma função (`src/lib/search`).
+ */
+export function normalizePhrase(text: string): string {
+  return normalizeTerm(text).split(WORD_SEPARATOR).filter(Boolean).join(' ')
+}
+
+/**
+ * Cada grupo com 2 ou mais termos, nenhum vazio, nenhum repetido no grupo ou em
+ * outro grupo. Repetido como a busca vê (`normalizePhrase`): "Pomba-gira" e
+ * "Pomba Gira" são o mesmo termo.
+ */
 export function validateSynonymGroups(groups: { terms: { term: string }[] }[]): true | string {
   const seen = new Set<string>()
   for (const { terms } of groups) {
     if (terms.length < 2) return 'Cada grupo de sinônimos precisa de pelo menos 2 termos.'
     for (const { term } of terms) {
-      const normalized = normalizeTerm(term)
+      const normalized = normalizePhrase(term)
       if (!normalized) return 'Os termos dos sinônimos não podem ficar vazios.'
       if (seen.has(normalized))
         return `O termo "${term.trim()}" aparece mais de uma vez nos sinônimos.`
