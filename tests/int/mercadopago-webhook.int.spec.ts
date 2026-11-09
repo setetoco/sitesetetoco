@@ -187,6 +187,27 @@ describe('webhook do Mercado Pago: assinatura', () => {
     expect((await reload(tx.id)).status).toBe('pending')
   })
 
+  // O SDK lê o cabeçalho por vírgula, chave sem espaços e em minúsculas, valor sem espaços.
+  test.each([
+    ['TS=velho', (old: number) => `TS=${old}`],
+    ['ts =velho', (old: number) => `ts =${old}`],
+    ['ts= velho', (old: number) => `ts= ${old}`],
+  ])(
+    'dois ts escritos como o SDK aceita (ts=agora,v1=…,%s) → 401, nada liquidado',
+    async (_, oldTs) => {
+      const id = nextId()
+      const { tx } = await pending(id)
+      const old = Date.now() - 10 * 60_000
+      const req = await webhookRequest(payload, id, { secret: SECRET, ts: old })
+      const v1 = /v1=([0-9a-f]+)/.exec(req.headers.get('x-signature')!)![1]
+      req.headers.set('x-signature', `ts=${Date.now()},v1=${v1},${oldTs(old)}`)
+      const res = await handler(req)
+      expect(res.status).toBe(401)
+      expect(getCalls).toBe(0)
+      expect((await reload(tx.id)).status).toBe('pending')
+    },
+  )
+
   test('sem segredo configurado → 503, nada muda', async () => {
     delete process.env.MERCADOPAGO_WEBHOOK_SECRET
     const id = nextId()

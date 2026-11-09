@@ -12,11 +12,21 @@ const TOLERANCE_SECONDS = 300
  * 13 dígitos (ms) e o SDK supõe segundos. Aceita os dois; fora da janela, recusa.
  * Mais de um `ts` também recusa: o SDK valida o HMAC pelo último e aqui se leria
  * o primeiro, então uma notificação velha passaria com um `ts` novo na frente.
+ * O cabeçalho é lido exatamente como o SDK (`parseSignatureHeader`): partes por
+ * vírgula, chave sem espaços e em minúsculas, valor sem espaços.
  */
 function fresh(xSignature: string): boolean {
-  const found = [...xSignature.matchAll(/(?:^|,)\s*ts=(\d+)/g)]
-  const ts = found.length === 1 ? found[0]![1] : undefined
-  if (!ts) return false
+  const found = xSignature
+    .split(',')
+    .map((part) => {
+      const eq = part.indexOf('=')
+      return eq === -1
+        ? undefined
+        : { key: part.slice(0, eq).trim().toLowerCase(), value: part.slice(eq + 1).trim() }
+    })
+    .filter((p) => p?.key === 'ts' && p.value)
+  const ts = found.length === 1 ? found[0]!.value : undefined
+  if (!ts || !/^\d+$/.test(ts)) return false
   const ms = ts.length >= 13 ? Number(ts) : Number(ts) * 1000
   return Math.abs(Date.now() - ms) <= TOLERANCE_SECONDS * 1000
 }
