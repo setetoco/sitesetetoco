@@ -593,6 +593,11 @@ export interface HeroOrixasBlock {
 export interface Orixa {
   id: number;
   title: string;
+  /**
+   * When enabled, the slug will auto-generate from the title field on save and autosave.
+   */
+  generateSlug?: boolean | null;
+  slug?: string | null;
   sense?: string | null;
   /**
    * Como aparece no carrossel da página inicial. Ex.: "Trono do Conhecimento".
@@ -1266,6 +1271,11 @@ export interface Variant {
 export interface Purpose {
   id: number;
   title: string;
+  /**
+   * When enabled, the slug will auto-generate from the title field on save and autosave.
+   */
+  generateSlug?: boolean | null;
+  slug?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1276,6 +1286,11 @@ export interface Purpose {
 export interface Material {
   id: number;
   title: string;
+  /**
+   * When enabled, the slug will auto-generate from the title field on save and autosave.
+   */
+  generateSlug?: boolean | null;
+  slug?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -2011,6 +2026,8 @@ export interface CategoriesSelect<T extends boolean = true> {
  */
 export interface OrixasSelect<T extends boolean = true> {
   title?: T;
+  generateSlug?: T;
+  slug?: T;
   sense?: T;
   throne?: T;
   updatedAt?: T;
@@ -2022,6 +2039,8 @@ export interface OrixasSelect<T extends boolean = true> {
  */
 export interface PurposesSelect<T extends boolean = true> {
   title?: T;
+  generateSlug?: T;
+  slug?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -2031,6 +2050,8 @@ export interface PurposesSelect<T extends boolean = true> {
  */
 export interface MaterialsSelect<T extends boolean = true> {
   title?: T;
+  generateSlug?: T;
+  slug?: T;
   updatedAt?: T;
   createdAt?: T;
 }

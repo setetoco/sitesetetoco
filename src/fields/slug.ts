@@ -1,4 +1,4 @@
-import type { Field, TextFieldSingleValidation } from 'payload'
+import type { Field, FieldHook, TextFieldSingleValidation } from 'payload'
 import { slugField } from 'payload'
 
 type SlugOptions = NonNullable<Parameters<typeof slugField>[0]>
@@ -46,7 +46,18 @@ export const slugPt = (options: Omit<SlugOptions, 'overrides' | 'slugify'> = {})
           }
           return true
         }
-        return { ...f, label: 'Endereço na loja (slug)', validate }
+        // O `generateSlug` do Payload roda no beforeChange em paralelo à validação deste campo:
+        // pela API local (seed, scripts) um create só com o nome chegava vazio ao `validate`.
+        const source = options.useAsSlug ?? 'title'
+        const fillFromTitle: FieldHook = ({ data, operation, value }) =>
+          operation === 'create' && !value && typeof data?.[source] === 'string' && data[source]
+            ? slugifyPt(data[source])
+            : value
+        const hooks = {
+          ...f.hooks,
+          beforeValidate: [...(f.hooks?.beforeValidate ?? []), fillFromTitle],
+        }
+        return { ...f, label: 'Endereço na loja (slug)', validate, hooks }
       }),
     }),
   })
