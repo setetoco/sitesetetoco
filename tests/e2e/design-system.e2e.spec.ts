@@ -90,16 +90,24 @@ test.describe('/design-system', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(url, { waitUntil: 'networkidle' })
     // Só a grade dos cards de produto: o card de exemplo do protótipo fica numa grade própria.
-    const grid = page
-      .locator('#conteudo ul')
-      .filter({ has: page.locator('article') })
-      .first()
-    const bottoms = await grid
-      .locator('article')
-      .evaluateAll((cards) =>
-        cards.map((c) => Math.round(c.querySelector('.tnum')!.getBoundingClientRect().bottom)),
-      )
-    expect(bottoms.length).toBeGreaterThan(1)
+    const cards = page.getByTestId('product-cards-demo').locator('article')
+    // Pré-condição: um nome mais comprido que os outros (3+ linhas), senão o preço se
+    // alinharia pela altura natural dos cards, sem o `mt-auto` que a regra exige.
+    await cards
+      .nth(1)
+      .locator('h3 a')
+      .evaluate((el) => {
+        el.textContent += ' com nome comprido que ocupa três linhas inteiras'
+      })
+    const nameHeights = await cards
+      .locator('h3')
+      .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height))
+    expect(nameHeights.length).toBeGreaterThan(1)
+    expect(nameHeights[1]).toBeGreaterThan(Math.max(...nameHeights.filter((_, i) => i !== 1)))
+
+    const bottoms = await cards.evaluateAll((els) =>
+      els.map((c) => Math.round(c.querySelector('.tnum')!.getBoundingClientRect().bottom)),
+    )
     expect(new Set(bottoms).size).toBe(1)
   })
 

@@ -137,7 +137,10 @@ const fakeAdd = () =>
 
 export function ProductCardsDemo() {
   return (
-    <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5 lg:grid-cols-4">
+    <ul
+      data-testid="product-cards-demo"
+      className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5 lg:grid-cols-4"
+    >
       <li>
         <ProductCard
           name="Vela de sete dias branca"
