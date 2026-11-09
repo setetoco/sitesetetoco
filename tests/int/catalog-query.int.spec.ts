@@ -365,7 +365,8 @@ describe('runCatalogQuery: ordenação', () => {
     ])
   })
 
-  test('relevância com busca: nota desc, depois mais novo, depois id; esgotado no fim', () => {
+  test('relevância com busca: mais parecido primeiro, depois disponíveis antes de esgotados, depois id', () => {
+    // O 4 (esgotado) é o mais parecido: fica no topo. Nota igual (1, 2, 9) → por id, não por data.
     const relevance = new Map([
       [4, 1.0],
       [3, 0.9],
@@ -374,14 +375,31 @@ describe('runCatalogQuery: ordenação', () => {
       [9, 0.5],
       [13, 0.2],
     ])
-    expect(ids(run({}, { relevance }))).toEqual([3, 9, 2, 1, 13, 4])
-    // Notas iguais e mesma data → por id.
+    expect(ids(run({}, { relevance }))).toEqual([4, 3, 1, 2, 9, 13])
+    // Notas iguais → o disponível (9) antes dos esgotados (4, 8), mesmo com id maior; entre esgotados, por id.
+    const tied = new Map([
+      [8, 1],
+      [4, 1],
+      [9, 1],
+    ])
+    expect(ids(run({}, { relevance: tied }))).toEqual([9, 4, 8])
+    // Notas iguais e todos disponíveis → por id.
     const equal = new Map([
       [13, 1],
       [11, 1],
       [12, 1],
     ])
     expect(ids(run({}, { relevance: equal }))).toEqual([11, 12, 13])
+  })
+
+  test('busca com outra ordenação: esgotado continua no fim, mesmo sendo o mais parecido', () => {
+    const relevance = new Map([
+      [4, 1.0],
+      [6, 0.5],
+    ])
+    // 4 custa R$ 120 e 6 R$ 250, mas o 4 está esgotado.
+    expect(ids(run({ ordem: 'menor-preco' }, { relevance }))).toEqual([6, 4])
+    expect(ids(run({ ordem: 'maior-preco' }, { relevance }))).toEqual([6, 4])
   })
 
   test.each<SortKey>(['relevancia', 'menor-preco', 'maior-preco'])(

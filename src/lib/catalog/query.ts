@@ -86,16 +86,27 @@ const choice = (count: number, checked: boolean): Choice => ({
 const newest = (a: CatalogFilterItem, b: CatalogFilterItem) =>
   Date.parse(b.createdAt) - Date.parse(a.createdAt)
 
-/** Esgotados no fim; depois a chave; desempate por `id` (paginação estável). */
+const soldOutLast = (a: CatalogFilterItem, b: CatalogFilterItem) =>
+  Number(!a.inStock) - Number(!b.inStock)
+
+/**
+ * Esgotados no fim; depois a chave; desempate por `id` (paginação estável).
+ * Relevância com busca: mais parecido primeiro; depois disponíveis antes de
+ * esgotados; desempate por `id`.
+ */
 function compare(sort: SortKey, relevance?: Map<number, number>) {
+  if (relevance && sort === 'relevancia') {
+    const score = (item: CatalogFilterItem) => relevance.get(item.id) ?? 0
+    return (a: CatalogFilterItem, b: CatalogFilterItem) =>
+      score(b) - score(a) || soldOutLast(a, b) || a.id - b.id
+  }
   const byKey = (a: CatalogFilterItem, b: CatalogFilterItem) => {
     if (sort === 'menor-preco') return a.cents - b.cents
     if (sort === 'maior-preco') return b.cents - a.cents
-    const score = relevance ? (relevance.get(b.id) ?? 0) - (relevance.get(a.id) ?? 0) : 0
-    return score || newest(a, b)
+    return newest(a, b)
   }
   return (a: CatalogFilterItem, b: CatalogFilterItem) =>
-    Number(!a.inStock) - Number(!b.inStock) || byKey(a, b) || a.id - b.id
+    soldOutLast(a, b) || byKey(a, b) || a.id - b.id
 }
 
 export function runCatalogQuery<T extends CatalogFilterItem = CatalogItem>(

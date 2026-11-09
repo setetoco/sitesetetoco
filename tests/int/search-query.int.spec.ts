@@ -250,9 +250,14 @@ describe('suggestTerm ("Você quis dizer")', () => {
     }
   })
 
-  test('aspas e apóstrofo não dão erro', async () => {
-    const suggestion = await suggestTerm(payload, [`'"; drop table search; --`])
-    expect(suggestion === null || typeof suggestion === 'string').toBe(true)
+  test('curinga, barra, aspas, ponto e vírgula e emoji vão como parâmetro: sem erro e sem sugestão', async () => {
+    // Nenhum tem trigrama (nada alfanumérico) → nenhuma palavra parecida → null.
+    for (const raw of ['%', '_', '\\', "'", '"', ';', '🕯️']) {
+      await expect(suggestTerm(payload, [raw]), raw).resolves.toBeNull()
+    }
+    // Palavra entre aspas: as aspas não quebram o SQL nem contam como letra.
+    expect(await suggestTerm(payload, [`'${TYPO}'`])).toBe(UNIQUE)
+    expect(await suggestTerm(payload, [`"${UNIQUE}"`])).toBe(UNIQUE)
   })
 })
 
