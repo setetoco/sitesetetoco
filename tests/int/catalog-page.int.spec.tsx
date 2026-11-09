@@ -1,13 +1,13 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import React from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { CATALOG_GRID_CLASS } from '@/components/catalog/CatalogGrid'
 import { CatalogPage } from '@/components/catalog/CatalogPage'
 import { RESULTS_ID, RESULTS_TITLE_ID, focusResults } from '@/components/catalog/resultsTitle'
-import CategoryLoading from '@/app/(app)/categoria/[slug]/loading'
 import CategoryPage, { generateMetadata } from '@/app/(app)/categoria/[slug]/page'
-import ShopLoading from '@/app/(app)/shop/loading'
 import ShopPage, { generateMetadata as shopMetadata } from '@/app/(app)/shop/page'
 import type { CatalogData, CatalogItem } from '@/lib/catalog/types'
 
@@ -160,6 +160,23 @@ describe('topo da página', () => {
     const link = screen.getByRole('link', { name: 'Início' })
     expect(link.className).toContain('after:h-11')
     expect(link.className).toContain('after:min-w-11')
+  })
+
+  test('cada linha do caminho tem 44 px: a área de "Início" não cobre a 2ª linha (320 px)', async () => {
+    await renderPage()
+    const crumb = screen.getByRole('navigation', { name: 'Você está aqui' })
+    const list = crumb.querySelector('ol')!
+    const rows = Array.from(list.children)
+    expect(rows).toHaveLength(2)
+    // Linha de 44 px (a área de toque cabe nela), texto no meio; a lista desconta
+    // os 12 px a mais em cima e embaixo, para a página não descer.
+    for (const row of rows) {
+      expect(row.className).toContain('min-h-11')
+      expect(row.className).toContain('items-center')
+    }
+    expect(list.className).toContain('-my-3')
+    // Margem negativa do `ol` não pode se fundir com a da `nav` (flex não funde margens).
+    expect(crumb.className).toContain('flex')
   })
 
   test('página e metadados leem o catálogo uma vez só na mesma requisição (React.cache)', async () => {
@@ -353,6 +370,16 @@ describe('404', () => {
     // slug inventado não vira consulta (nem entrada no cache) da descrição
     expect(db.description).not.toHaveBeenCalled()
   })
+
+  test('sem loading.tsx nas rotas do catálogo: o 404 e o 308 chegam como status HTTP', () => {
+    // Um `loading.tsx` abre um Suspense em volta da página: a resposta começa (200) antes
+    // de `notFound()`/`permanentRedirect()` rodarem, e o 404/308 viram "soft" (meta refresh,
+    // noindex). Sem ele, a página resolve antes do status sair (docs do Next, loading.js).
+    for (const route of ['categoria/[slug]', 'shop']) {
+      const file = join(process.cwd(), 'src/app/(app)', route, 'loading.tsx')
+      expect(existsSync(file), `${route}/loading.tsx`).toBe(false)
+    }
+  })
 })
 
 describe('erro ao ler o catálogo', () => {
@@ -425,22 +452,6 @@ describe('metadados', () => {
   })
 })
 
-describe('carregando', () => {
-  test('12 cards na grade do catálogo e "Carregando produtos…" anunciado', async () => {
-    vi.useFakeTimers()
-    const { container } = render(<CategoryLoading />)
-    expect(container.querySelectorAll('[data-slot="card-skeleton"]')).toHaveLength(12)
-    expect(container.querySelector('ul')!.className).toBe(CATALOG_GRID_CLASS)
-    // Linha da frase da categoria reservada (`<p class="mt-1 text-sm">`): a página não pula ao chegar.
-    expect(container.querySelector('.mb-5\\.5 > .mt-1.h-\\[1lh\\].text-sm')).not.toBeNull()
-    await act(async () => {
-      vi.runAllTimers()
-    })
-    expect(screen.getByRole('status').textContent).toBe('Carregando produtos…')
-    vi.useRealTimers()
-  })
-})
-
 describe('/shop: todos os produtos', () => {
   const shopArgs = (search: Search = {}) => ({ searchParams: Promise.resolve(search) })
   const renderShop = async (search: Search = {}) => render(await ShopPage(shopArgs(search)))
@@ -492,13 +503,6 @@ describe('/shop: todos os produtos', () => {
     render(await ShopPage(shopArgs({ q: 'vela' })))
     expect(db.catalog).toHaveBeenCalledTimes(1)
     expect(db.search).toHaveBeenCalledTimes(1)
-  })
-
-  test('carregando: 12 cards na grade do catálogo, sem a linha da frase (a /shop não tem)', () => {
-    const { container } = render(<ShopLoading />)
-    expect(container.querySelectorAll('[data-slot="card-skeleton"]')).toHaveLength(12)
-    expect(container.querySelector('ul')!.className).toBe(CATALOG_GRID_CLASS)
-    expect(container.querySelector('.mb-5\\.5 > .mt-1')).toBeNull()
   })
 
   test('erro ao ler o catálogo: "Tentar de novo" para o mesmo endereço', async () => {

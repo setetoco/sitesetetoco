@@ -12,7 +12,7 @@ import { CatalogCard } from './CatalogCard'
 const PRELOADED = 3
 
 /** Classes da grade: a página e o esqueleto de carregamento usam a mesma (nada pula). */
-export const CATALOG_GRID_CLASS = 'grid grid-cols-2 gap-3 md:grid-cols-3 lg:gap-5'
+const CATALOG_GRID_CLASS = 'grid grid-cols-2 gap-3 md:grid-cols-3 lg:gap-5'
 
 /**
  * Grade de resultados (`.plp-grid` de categoria.html): 2 colunas no celular

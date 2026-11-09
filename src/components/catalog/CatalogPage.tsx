@@ -20,9 +20,9 @@ import { ResultsBar } from './ResultsBar'
 import { RESULTS_ID, RESULTS_TITLE_ID } from './resultsTitle'
 
 /** Largura e respiro da página (`main` de categoria.html: 24 px no topo, 20 px nos lados). */
-export const CATALOG_PAGE_CLASS = 'mx-auto w-full max-w-loja px-5 pt-6 pb-14'
+const CATALOG_PAGE_CLASS = 'mx-auto w-full max-w-loja px-5 pt-6 pb-14'
 /** Coluna de filtros (250 px, `.plp`) + resultados a partir de `lg`; abaixo, a coluna some. */
-export const CATALOG_COLUMNS_CLASS = 'grid items-start gap-7 lg:grid-cols-[15.625rem_minmax(0,1fr)]'
+const CATALOG_COLUMNS_CLASS = 'grid items-start gap-7 lg:grid-cols-[15.625rem_minmax(0,1fr)]'
 
 type Props = {
   title: string

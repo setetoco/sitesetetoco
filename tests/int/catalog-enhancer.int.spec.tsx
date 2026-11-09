@@ -282,6 +282,13 @@ describe('FiltersDrawer (celular)', () => {
     expect(within(dialog).getByRole('checkbox', { name: 'Em estoque, 7 produtos' })).toBeTruthy()
   })
 
+  test('título "Filtrar" da gaveta em texto claro sobre a faixa escura (SheetTitle é escuro por padrão)', () => {
+    mobile()
+    const dialog = open()
+    const title = within(dialog).getByRole('heading', { name: 'Filtrar' })
+    expect(title.className).toContain('text-texto-inverso')
+  })
+
   test('singular: "Ver 1 produto"', () => {
     mobile()
     const dialog = open()

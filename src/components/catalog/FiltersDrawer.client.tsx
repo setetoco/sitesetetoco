@@ -124,7 +124,10 @@ export function FiltersDrawer({ query, path, items, lists, ranges, base, showExa
         className="w-[min(86vw,21.25rem)] gap-0 border-0 bg-superficie-cartao text-texto-primario sm:max-w-none"
       >
         <div className="superficie-escura flex items-center justify-between bg-superficie-inversa-elevada py-2 pr-2 pl-5 text-texto-inverso">
-          <SheetTitle className="font-display text-base font-semiforte">Filtrar</SheetTitle>
+          {/* `SheetTitle` nasce com `text-foreground` (escuro), que ganharia da cor da faixa. */}
+          <SheetTitle className="font-display text-base font-semiforte text-texto-inverso">
+            Filtrar
+          </SheetTitle>
           <SheetClose asChild>
             <Button
               variant="link"

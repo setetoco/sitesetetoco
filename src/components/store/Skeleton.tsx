@@ -58,7 +58,7 @@ export function ProductGridSkeleton({
   count: number
   label: string
   className?: string
-  /** Classes da grade, as mesmas da grade real (padrão: vitrine da home; catálogo: `CATALOG_GRID_CLASS`). */
+  /** Classes da grade, as mesmas da grade real (padrão: vitrine da home). */
   gridClassName?: string
 }) {
   const [announced, setAnnounced] = useState('')

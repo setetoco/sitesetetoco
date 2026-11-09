@@ -323,10 +323,8 @@ test.describe('catálogo em 320 px', () => {
     await expectVisibleFocusRing(results(page))
   })
 
-  // FIXME (tarefa 17, achado): o título "Filtrar" da gaveta herda `text-foreground` do
-  // `SheetTitle` (texto escuro sobre a faixa escura): contraste 1,42 (axe
-  // color-contrast). Correção é do FiltersDrawer; tirar o `fixme` quando ela entrar.
-  test.fixme('axe sem violações com a gaveta aberta', async ({ page }) => {
+  // O título "Filtrar" é texto claro sobre a faixa escura (o `SheetTitle` nasce escuro).
+  test('axe sem violações com a gaveta aberta', async ({ page }) => {
     await open(page, MOBILE)
     await page.getByRole('button', { name: 'Filtrar' }).click()
     const drawer = page.getByRole('dialog', { name: 'Filtrar' })
@@ -347,10 +345,9 @@ test.describe('catálogo em 320 px', () => {
     )
   })
 
-  // FIXME (tarefa 17, achado): hoje a área de toque de 44 px de "Início" cobre o topo da
-  // 2ª linha (x 20–58 px, y 1 px abaixo do topo dela). Correção é do Breadcrumb, não daqui:
-  // tirar o `fixme` quando ela entrar.
-  test.fixme('caminho em duas linhas: a área de toque de "Início" não invade a 2ª linha', async ({
+  // Cada linha do caminho tem 44 px (a altura da área de toque): a área de "Início" acaba
+  // onde a 2ª linha começa.
+  test('caminho em duas linhas: a área de toque de "Início" não invade a 2ª linha', async ({
     page,
   }) => {
     await open(page, MOBILE)
@@ -384,14 +381,11 @@ test.describe('catálogo em 320 px', () => {
 })
 
 /**
- * FIXME (tarefa 17, achado): no `pnpm dev` as três respondem 200, com e sem o
- * user-agent do Googlebot. O link antigo vem com `<meta id="__next-page-redirect"
- * http-equiv="refresh">` e as de 404 com `<meta name="robots" content="noindex">` e
- * `NEXT_HTTP_ERROR_FALLBACK;404` no corpo (o `loading.tsx` já mandou o 200 ao começar a
- * transmitir). Um endereço sem `loading.tsx` (`/a/b/c`) responde 404 de verdade. Fica
- * para o controlador decidir; tirar o `fixme` quando as respostas forem 308 e 404.
+ * Status HTTP de verdade, com e sem o user-agent do Googlebot. Um `loading.tsx` nessas
+ * rotas abriria um Suspense e a resposta sairia 200 antes do `permanentRedirect`/`notFound()`
+ * (meta refresh e "soft 404" com noindex); por isso `/categoria/[slug]` e `/shop` não têm um.
  */
-test.describe.fixme('respostas HTTP de verdade', () => {
+test.describe('respostas HTTP de verdade', () => {
   for (const [who, userAgent] of [
     ['navegador', undefined],
     ['Googlebot', GOOGLEBOT],
