@@ -24,35 +24,55 @@ const DEBOUNCE_MS = 250
  * Coluna de filtros do computador (`.plp-filters` de categoria.html; só a
  * partir de `lg`, pelo CSS). Mudar aplica sozinho: a caixa marca na hora e,
  * 250 ms depois da última mudança, um `router.push` com a escolha toda, sem
- * rolar (o foco fica no controle). O endereço volta a mandar quando a
- * navegação chega. Trocar só de página rola até os resultados e foca o título.
+ * rolar (o foco fica no controle). O endereço volta a mandar quando a nossa
+ * navegação chega; se ele mudar por fora antes disso (ordem, chip, voltar), a
+ * mudança que esperava cai. Trocar só de página rola até os resultados e foca
+ * o título.
  */
 export function FiltersEnhancer({ result, query, path }: Props) {
   const router = useRouter()
   const current = catalogHref(path, query)
+  /** O endereço sem a página: mudar filtro sempre volta à 1ª. */
+  const filters = catalogHref(path, query, { pagina: 1 })
 
-  // Escolha local até a navegação chegar (padrão do React para reagir a prop no render).
+  // Escolha local até a navegação chegar; `pending` é o endereço esperando os
+  // 250 ms e `pushed` o que já foi empurrado e ainda não chegou (padrão do
+  // React para reagir a prop no render).
   const [draft, setDraft] = useState(query)
+  const [pending, setPending] = useState<string | null>(null)
+  const [pushed, setPushed] = useState<string | null>(null)
   const [seen, setSeen] = useState(current)
   if (seen !== current) {
     setSeen(current)
-    setDraft(query)
+    setPushed(null)
+    if (current === pushed) {
+      // A nossa navegação chegou: o endereço manda, salvo mudança feita depois do push.
+      if (pending === null) setDraft(query)
+    } else {
+      // Mudou por fora: a espera cai e o endereço manda.
+      setPending(null)
+      setDraft(query)
+    }
   }
 
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
+  useEffect(() => {
+    if (pending === null) return
+    const id = setTimeout(() => {
+      setPending(null)
+      setPushed(pending)
+      startTransition(() => router.push(pending, { scroll: false }))
+    }, DEBOUNCE_MS)
+    return () => clearTimeout(id)
+  }, [pending, router])
 
   const onChange = (next: CatalogQuery) => {
     setDraft(next)
-    clearTimeout(timer.current)
     const href = catalogHref(path, next)
-    timer.current = setTimeout(() => {
-      if (href !== current) startTransition(() => router.push(href, { scroll: false }))
-    }, DEBOUNCE_MS)
+    // Igual ao que vale (ou ao que já foi empurrado), fora a página: nada a navegar.
+    setPending(href === (pushed ?? filters) ? null : href)
   }
 
   // Só a página mudou (paginação, voltar): leva o leitor ao começo da lista nova.
-  const filters = catalogHref(path, query, { pagina: 1 })
   const last = useRef({ filters, pagina: query.pagina })
   useEffect(() => {
     const before = last.current

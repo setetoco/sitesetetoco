@@ -161,6 +161,50 @@ describe('FiltersEnhancer (computador)', () => {
     })
   })
 
+  test('o endereço muda por fora antes dos 250 ms (ordem, chip, voltar): a espera cai', () => {
+    vi.useFakeTimers()
+    const { rerender } = desktop()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ogum, 8 produtos' }))
+    act(() => vi.advanceTimersByTime(100))
+    rerender({ ordem: 'menor-preco' })
+    act(() => vi.advanceTimersByTime(500))
+    expect(router.push).not.toHaveBeenCalled()
+    // o endereço volta a mandar: Ogum não está nele
+    const ogum = screen.getByRole('checkbox', { name: 'Ogum, 8 produtos' })
+    expect(ogum.getAttribute('aria-checked')).toBe('false')
+  })
+
+  test('na página 3, marcar e desmarcar (ou "Limpar" sem filtro) não navega para a página 1', () => {
+    vi.useFakeTimers()
+    desktop({ pagina: 3 })
+    const ogum = screen.getByRole('checkbox', { name: 'Ogum, 8 produtos' })
+    fireEvent.click(ogum)
+    fireEvent.click(ogum)
+    fireEvent.click(screen.getByRole('link', { name: 'Limpar filtros' }))
+    act(() => vi.advanceTimersByTime(500))
+    expect(router.push).not.toHaveBeenCalled()
+    expect(scrolled).not.toHaveBeenCalled()
+  })
+
+  test('2ª mudança esperando quando a 1ª navegação chega: a caixa não pisca', () => {
+    vi.useFakeTimers()
+    const { rerender } = desktop()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ogum, 8 produtos' }))
+    act(() => vi.advanceTimersByTime(250))
+    expect(router.push).toHaveBeenLastCalledWith('/categoria/velas?linha=ogum', { scroll: false })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Oxum, 1 produto' }))
+    act(() => vi.advanceTimersByTime(100))
+    rerender({ linha: ['ogum'] }) // a 1ª navegação chegou
+    expect(
+      screen.getByRole('checkbox', { name: 'Oxum, 1 produto' }).getAttribute('aria-checked'),
+    ).toBe('true')
+    act(() => vi.advanceTimersByTime(250))
+    expect(router.push).toHaveBeenCalledTimes(2)
+    expect(router.push).toHaveBeenLastCalledWith('/categoria/velas?linha=ogum&linha=oxum', {
+      scroll: false,
+    })
+  })
+
   test('filtro que volta da página 3 para a 1: o foco fica no controle', () => {
     vi.useFakeTimers()
     const { rerender } = desktop({ pagina: 3 })
@@ -183,21 +227,24 @@ describe('FiltersEnhancer (computador)', () => {
 })
 
 describe('FiltersDrawer (celular)', () => {
+  const drawer = (q: CatalogQuery) => (
+    <>
+      <Title />
+      <FiltersDrawer
+        query={q}
+        path={PATH}
+        items={ITEMS}
+        lists={LISTS}
+        ranges={RANGES}
+        base={BASE}
+      />
+    </>
+  )
   function mobile(query: Partial<CatalogQuery> = {}) {
-    const q = { ...QUERY, ...query }
-    render(
-      <>
-        <Title />
-        <FiltersDrawer
-          query={q}
-          path={PATH}
-          items={ITEMS}
-          lists={LISTS}
-          ranges={RANGES}
-          base={BASE}
-        />
-      </>,
-    )
+    const view = render(drawer({ ...QUERY, ...query }))
+    return {
+      rerender: (next: Partial<CatalogQuery>) => view.rerender(drawer({ ...QUERY, ...next })),
+    }
   }
   const open = (name = 'Filtrar') => {
     fireEvent.click(screen.getByRole('button', { name }))
@@ -244,7 +291,10 @@ describe('FiltersDrawer (celular)', () => {
   /** O Radix devolve o foco ao fechar num `setTimeout`: espera ele passar. */
   const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)))
 
-  test('"Ver N produtos" aplica com um push, fecha e foca o título dos resultados', async () => {
+  test('"Ver N produtos" aplica com um push, fecha e foca o título só quando a navegação chega', async () => {
+    // push que demora: a transição fica pendente até `land()`
+    let land!: () => void
+    router.push.mockImplementationOnce(() => new Promise<void>((resolve) => (land = resolve)))
     mobile()
     const dialog = open()
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Ogum, 8 produtos' }))
@@ -253,7 +303,25 @@ describe('FiltersDrawer (celular)', () => {
     expect(router.push).toHaveBeenCalledWith('/categoria/velas?linha=ogum', { scroll: false })
     expect(screen.queryByRole('dialog')).toBeNull()
     await settle()
-    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Produtos' }))
+    const heading = screen.getByRole('heading', { name: 'Produtos' })
+    expect(document.activeElement).not.toBe(heading) // ainda navegando
+    await act(async () => land())
+    expect(document.activeElement).toBe(heading)
+  })
+
+  test('rota muda por fora com a gaveta aberta (voltar/avançar): fecha e descarta o rascunho', () => {
+    const { rerender } = mobile()
+    const dialog = open()
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Ogum, 8 produtos' }))
+    rerender({ ordem: 'menor-preco' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(router.push).not.toHaveBeenCalled()
+    const again = open()
+    expect(
+      within(again)
+        .getByRole('checkbox', { name: 'Ogum, 8 produtos' })
+        .getAttribute('aria-checked'),
+    ).toBe('false')
   })
 
   test('Esc fecha sem aplicar, devolve o foco ao botão e descarta o rascunho', async () => {
@@ -292,6 +360,17 @@ describe('FiltersDrawer (celular)', () => {
   test('sem mudança, "Ver N produtos" só fecha', () => {
     mobile()
     const dialog = open()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ver 9 produtos' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  test('na página 2, marcar e desmarcar e "Ver N" não navega para a página 1', () => {
+    mobile({ pagina: 2 })
+    const dialog = open()
+    const ogum = within(dialog).getByRole('checkbox', { name: 'Ogum, 8 produtos' })
+    fireEvent.click(ogum)
+    fireEvent.click(ogum)
     fireEvent.click(within(dialog).getByRole('button', { name: 'Ver 9 produtos' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(router.push).not.toHaveBeenCalled()

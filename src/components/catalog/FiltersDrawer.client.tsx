@@ -65,12 +65,23 @@ export function FiltersDrawer({ query, path, items, lists, ranges, base }: Props
     }
   }, [isPending, isOpen])
 
+  // Rota mudou por fora com a gaveta aberta (voltar/avançar): fecha e o
+  // rascunho cai (reabrir parte do endereço novo). Padrão do React para reagir
+  // a prop no render.
+  const current = catalogHref(path, query)
+  const [seen, setSeen] = useState(current)
+  if (seen !== current) {
+    setSeen(current)
+    setIsOpen(false)
+  }
+
   const active = activeFilterCount(query)
   const result = runCatalogQuery({ items, lists }, draft, { ranges, base })
 
   const apply = () => {
-    const href = catalogHref(path, draft)
-    if (href !== catalogHref(path, query)) {
+    // Fora a página (mudar filtro volta à 1ª): sem mudança, só fecha.
+    const href = catalogHref(path, draft, { pagina: 1 })
+    if (href !== catalogHref(path, query, { pagina: 1 })) {
       applied.current = true
       focusAfterNav.current = true
       startTransition(() => router.push(href, { scroll: false }))
