@@ -335,6 +335,26 @@ describe('mescla do carrinho de convidado no login', () => {
     expect(await itemsOf(account.id)).toEqual([[productID, 1]])
   })
 
+  test('pelo navegador (corpo JSON do POST, sem req.data) → transação movida, convidado apagado', async () => {
+    const user = await customer()
+    const account = await cart({ customer: user.id, items: [{ product: productID, quantity: 1 }] })
+    const guest = await cart()
+    const { tx } = await pixOn(guest.id)
+    const request = new Request(`http://localhost:3000/api/carts/${account.id}/merge`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sourceCartID: guest.id, sourceSecret: await secretOf(guest) }),
+    })
+    const req = await createLocalReq({ req: request as never, user }, payload)
+    req.routeParams = { id: String(account.id) }
+    expect(req.data).toBeUndefined()
+    const res = await mergeEndpoint().handler(req)
+    expect(res.status).toBe(200)
+    expect(await cartOf(tx.id)).toBe(account.id)
+    expect(await cartExists(guest.id)).toBe(false)
+    expect(await itemsOf(account.id)).toEqual([[productID, 3]])
+  })
+
   test('webhook leu o Pix ainda no carrinho de convidado e a mescla o moveu antes de ele travar a transação → o carrinho da conta fica comprado; 2º pagamento dele é "pagamento em dobro"', async () => {
     const before = await stock()
     const user = await customer()
