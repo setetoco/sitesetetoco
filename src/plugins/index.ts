@@ -27,6 +27,7 @@ import { withVariantOptionsValidation } from '@/fields/variantOptions'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import { cloudinaryEnv } from '@/lib/cloudinaryEnv'
 import { adminDatesPlugin } from './adminDates'
+import { productSearchPlugin } from './search'
 
 const generateTitle: GenerateTitle<Product | Page> = ({ doc }) => {
   return doc?.title ? `${doc.title} | Payload Ecommerce Template` : 'Payload Ecommerce Template'
@@ -234,5 +235,7 @@ export const plugins: Plugin[] = [
       },
     },
   }),
+  // Depois do e-commerce, que cria a coleção `products` (src/plugins/search.ts).
+  productSearchPlugin,
   adminDatesPlugin,
 ]

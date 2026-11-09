@@ -9,6 +9,7 @@ import { revalidateTag } from 'next/cache'
 
 import { adminOnly } from '@/access/adminOnly'
 import { CATEGORY_ICONS } from '@/lib/categoryIcons'
+import { reindexProductsOnRename } from '@/plugins/search'
 import type { Category } from '@/payload-types'
 
 /** Nome do desenho, para o dono escolher no painel. */
@@ -57,7 +58,8 @@ export const Categories: CollectionConfig = {
   },
   labels: { singular: 'Categoria', plural: 'Categorias' },
   hooks: {
-    afterChange: [revalidateCategories],
+    // renomear refaz o texto da busca dos produtos ligados (src/plugins/search.ts)
+    afterChange: [revalidateCategories, reindexProductsOnRename('categories')],
     afterDelete: [revalidateDeletedCategory],
   },
   fields: [

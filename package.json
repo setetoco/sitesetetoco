@@ -36,6 +36,7 @@
     "@payloadcms/plugin-cloud-storage": "3.92.1",
     "@payloadcms/plugin-ecommerce": "3.92.1",
     "@payloadcms/plugin-form-builder": "3.92.1",
+    "@payloadcms/plugin-search": "3.92.1",
     "@payloadcms/plugin-seo": "3.92.1",
     "@payloadcms/richtext-lexical": "3.92.1",
     "@payloadcms/translations": "3.92.1",

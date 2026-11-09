@@ -1,0 +1,194 @@
+import { sql, type PostgresAdapter } from '@payloadcms/db-postgres'
+import { getPayload, type Payload } from 'payload'
+import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+
+import type { Product } from '@/payload-types'
+import config from '@/payload.config'
+import { buildSearchText } from '@/plugins/search'
+
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { fakeMedia } from '../helpers/media'
+
+/**
+ * Etapa 7B, tarefa 19: o índice de busca (coleção `search`, plugin de busca do
+ * Payload) guarda o produto publicado com nome, SKU, categorias, Orixás,
+ * finalidades e materiais em `searchText`. Rascunho sai do índice; renomear
+ * um Orixá reindexa os produtos dele. No banco de teste, com o carimbo do teste.
+ */
+let payload: Payload
+const startedAt = new Date()
+const stamp = startedAt.getTime()
+const context = { disableRevalidate: true }
+const ids = {} as Record<'category' | 'orixa' | 'purpose' | 'material' | 'photo', number>
+
+const product = (slug: string, data: Partial<Product> = {}) =>
+  payload
+    .create({
+      collection: 'products',
+      data: {
+        title: `Guia ${slug} ${stamp}`,
+        slug: `${slug}-indice-${stamp}`,
+        sku: `IDX-${slug}-${stamp}`,
+        layout: [],
+        gallery: [{ image: ids.photo }],
+        categories: [ids.category],
+        orixas: [ids.orixa],
+        purposes: [ids.purpose],
+        materials: [ids.material],
+        priceInBRLEnabled: true,
+        priceInBRL: 2990,
+        inventory: 3,
+        _status: 'published',
+        ...data,
+      },
+      context,
+    })
+    .then((doc) => doc.id)
+
+/** Linhas do índice deste produto (por baixo do acesso: `searchText` é só do admin). */
+const indexOf = async (id: number) =>
+  (
+    await payload.find({
+      collection: 'search',
+      where: {
+        and: [{ 'doc.relationTo': { equals: 'products' } }, { 'doc.value': { equals: id } }],
+      },
+      depth: 0,
+      pagination: false,
+    })
+  ).docs
+
+beforeAll(async () => {
+  payload = await getPayload({ config })
+  ids.photo = await fakeMedia(payload, 'Foto do índice de teste')
+  const list = async (
+    collection: 'categories' | 'orixas' | 'purposes' | 'materials',
+    title: string,
+  ) => (await payload.create({ collection, data: { title }, context })).id
+  ids.category = await list('categories', `Guias de teste ${stamp}`)
+  ids.orixa = await list('orixas', `Ogum de teste ${stamp}`)
+  ids.purpose = await list('purposes', `Proteção de teste ${stamp}`)
+  ids.material = await list('materials', `Miçanga de teste ${stamp}`)
+})
+
+afterAll(() => deleteDocsCreatedSince(startedAt))
+
+describe('buildSearchText', () => {
+  test('junta nome, SKU, categorias, Orixás, finalidades e materiais com espaço', () => {
+    const text = buildSearchText({
+      title: 'Guia de contas',
+      sku: 'GUIA-01',
+      categories: [{ title: 'Guias' }],
+      orixas: [{ title: 'Ogum' }],
+      purposes: [{ title: 'Proteção' }],
+      materials: [{ title: 'Miçanga' }],
+    } as unknown as Product)
+    expect(text).toBe('Guia de contas GUIA-01 Guias Ogum Proteção Miçanga')
+  })
+
+  test('sem SKU nem listas, e com id não populado: só o nome', () => {
+    expect(buildSearchText({ title: 'Vela', sku: null, orixas: [7] } as unknown as Product)).toBe(
+      'Vela',
+    )
+  })
+})
+
+describe('coleção search', () => {
+  test('produto publicado entra no índice com o cadastro inteiro', async () => {
+    const id = await product('publicado')
+    const [entry, ...rest] = await indexOf(id)
+    expect(rest).toEqual([])
+    expect(entry?.title).toBe(`Guia publicado ${stamp}`)
+    for (const part of [
+      `Guia publicado ${stamp}`,
+      `IDX-publicado-${stamp}`,
+      `Guias de teste ${stamp}`,
+      `Ogum de teste ${stamp}`,
+      `Proteção de teste ${stamp}`,
+      `Miçanga de teste ${stamp}`,
+    ]) {
+      expect(entry?.searchText).toContain(part)
+    }
+  })
+
+  test('rascunho não entra; despublicar tira do índice', async () => {
+    const draft = await product('rascunho', { _status: 'draft' })
+    expect(await indexOf(draft)).toEqual([])
+
+    const id = await product('despublicado')
+    expect(await indexOf(id)).toHaveLength(1)
+    await payload.update({ collection: 'products', id, data: { _status: 'draft' }, context })
+    expect(await indexOf(id)).toEqual([])
+  })
+
+  test('apagar ou mandar para a lixeira tira do índice', async () => {
+    const deleted = await product('apagado')
+    expect(await indexOf(deleted)).toHaveLength(1)
+    await payload.delete({ collection: 'products', id: deleted, context })
+    expect(await indexOf(deleted)).toEqual([])
+
+    const trashed = await product('lixeira')
+    await payload.update({
+      collection: 'products',
+      id: trashed,
+      data: { deletedAt: new Date().toISOString() },
+      context,
+    })
+    expect(await indexOf(trashed)).toEqual([])
+  })
+
+  test('renomear o Orixá muda o searchText dos produtos ligados', async () => {
+    const id = await product('renomeado')
+    await payload.update({
+      collection: 'orixas',
+      id: ids.orixa,
+      data: { title: `Ogum Megê ${stamp}` },
+      context,
+    })
+    const [entry] = await indexOf(id)
+    expect(entry?.searchText).toContain(`Ogum Megê ${stamp}`)
+    expect(entry?.searchText).not.toContain(`Ogum de teste ${stamp}`)
+  })
+
+  test('renomear material, finalidade e categoria também reindexa', async () => {
+    const id = await product('listas')
+    for (const [collection, key, title] of [
+      ['materials', 'material', `Cristal novo ${stamp}`],
+      ['purposes', 'purpose', `Limpeza nova ${stamp}`],
+      ['categories', 'category', `Fios novos ${stamp}`],
+    ] as const) {
+      await payload.update({ collection, id: ids[key], data: { title }, context })
+      expect((await indexOf(id))[0]?.searchText).toContain(title)
+    }
+  })
+
+  test('o público lê nome e produto; o searchText não', async () => {
+    const id = await product('publico')
+    const { docs } = await payload.find({
+      collection: 'search',
+      where: { 'doc.value': { equals: id } },
+      depth: 0,
+      overrideAccess: false,
+    })
+    expect(docs).toHaveLength(1)
+    expect(docs[0]?.title).toBe(`Guia publico ${stamp}`)
+    expect(docs[0]?.doc).toEqual({ relationTo: 'products', value: id })
+    expect(docs[0]).not.toHaveProperty('searchText')
+    expect(docs[0]).not.toHaveProperty('priority')
+  })
+
+  test('ninguém cria, muda nem apaga linha do índice pelo painel ou pela API, nem o admin', async () => {
+    const access = payload.collections.search.config.access
+    const req = { user: { collection: 'users', roles: ['admin'] } } as never
+    expect(await access.create({ req })).toBe(false)
+    expect(await access.update({ req })).toBe(false)
+    expect(await access.delete({ req })).toBe(false)
+  })
+})
+
+test('extensões unaccent e pg_trgm ligadas no banco', async () => {
+  const { rows } = await (payload.db as unknown as PostgresAdapter).drizzle.execute<{
+    extname: string
+  }>(sql`select extname from pg_extension`)
+  expect(rows.map((row) => row.extname)).toEqual(expect.arrayContaining(['unaccent', 'pg_trgm']))
+})

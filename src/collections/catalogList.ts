@@ -8,9 +8,10 @@ import type {
 
 import { adminOnly } from '@/access/adminOnly'
 import { slugPt } from '@/fields/slug'
+import { reindexProductsOnRename } from '@/plugins/search'
 
 type CatalogListArgs = {
-  slug: string
+  slug: 'orixas' | 'purposes' | 'materials'
   singular: string
   plural: string
   extraFields?: Field[]
@@ -47,7 +48,11 @@ export const catalogList = ({
     useAsTitle: 'title',
   },
   labels: { singular, plural },
-  hooks: { afterChange: [revalidateCatalog], afterDelete: [revalidateCatalogOnDelete] },
+  // renomear refaz o texto da busca dos produtos ligados (src/plugins/search.ts)
+  hooks: {
+    afterChange: [revalidateCatalog, reindexProductsOnRename(slug)],
+    afterDelete: [revalidateCatalogOnDelete],
+  },
   fields: [
     { name: 'title', type: 'text', label: 'Nome', required: true, unique: true },
     // Coluna aceita nulo (as listas já tinham linhas antes do slug: um NOT NULL novo pediria

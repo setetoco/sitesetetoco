@@ -21,7 +21,7 @@ Ferramentas do Claude Code (plugins, skills e MCPs que ajudam a construir, fora 
 | 24/27 Pagamento | Mercado Pago: API de Payments pelo SDK `mercadopago` (criar, consultar e buscar por `external_reference` com `payment.search`), adaptador próprio em `src/payments/mercadopago/` (Payment Brick + Status Screen Brick na tela) | adaptador e webhook instalados na etapa 5; Bricks na 11 |
 | 27 Webhooks em dev | Túnel cloudflared (`~/.local/bin/cloudflared`): `cloudflared tunnel --url http://localhost:3000` dá uma URL `https://<algo>.trycloudflare.com`, que muda a cada túnel rápido; cadastrar `https://<algo>.trycloudflare.com/api/payments/mercadopago/webhooks` em Suas integrações → Webhooks (URL modo teste, evento Pagamentos) e copiar a chave secreta para `MERCADOPAGO_WEBHOOK_SECRET` | instalado (etapa 5) |
 | 14 Frete | Melhor Envio (sandbox em dev) + ViaCEP | etapa 10 |
-| 21 Busca | Plugin de busca do Payload | etapa 7 |
+| 21 Busca | Plugin de busca do Payload (`src/plugins/search.ts`: coleção `search` "Índice de busca" com `searchText` = nome, SKU, categorias, Orixás, finalidades e materiais do produto publicado; renomear uma lista reindexa os produtos dela) + extensões do Postgres `unaccent` e `pg_trgm` (`extensions` do `postgresAdapter`: o adaptador as cria ao conectar e no `migrate`) | índice instalado (etapa 7B); consulta e tela na etapa 7 |
 | 34 SEO | Nativo do Next.js + plugin de SEO do Payload | plugin instalado; SEO técnico na etapa 18 |
 | E-mails | Resend (adaptador do Payload) + React Email | etapa 12 |
 | 31 Testes | Vitest + Testing Library + Playwright + @axe-core/playwright (acessibilidade nos e2e) + GitHub Actions; metas de velocidade da home e da categoria com o próprio Playwright (`pnpm test:perf`, `playwright.perf.config.ts`: build de produção, celular Moto G4, CPU 4× e rede "Fast 3G" por CDP, LCP/CLS/INP por `PerformanceObserver`, em `tests/helpers/slowPhone.ts`; a categoria usa o catálogo do e2e e mede o INP ao abrir a gaveta de filtros e marcar uma Linha; também o 404 da loja em produção e o painel sem CSS/fontes da loja, `tests/perf/not-found.prod.spec.ts`) | instalados; GitHub Actions na etapa 20 |
@@ -43,6 +43,7 @@ Todo pacote instalado e para que serve. Pacote novo entra aqui no mesmo commit.
 | `@payloadcms/plugin-ecommerce` | carrinho, pedidos, variações |
 | `@payloadcms/plugin-seo` | campos de SEO |
 | `@payloadcms/plugin-form-builder` | formulários do CMS (bloco Form do exemplo) |
+| `@payloadcms/plugin-search` | índice de busca dos produtos (coleção `search`, `src/plugins/search.ts`) |
 | `@payloadcms/admin-bar`, `@payloadcms/live-preview-react` | barra do admin e pré-visualização ao vivo (exemplo) |
 | `@jhb.software/payload-cloudinary-plugin`, `@payloadcms/plugin-cloud-storage` | mídia no Cloudinary (o segundo é exigido pelo primeiro) |
 | `next-cloudinary` | foto da loja (`StoreImage`) |

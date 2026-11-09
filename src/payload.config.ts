@@ -53,6 +53,8 @@ export default buildConfig({
   },
   collections: [Users, Pages, Categories, Orixas, Purposes, Materials, Media],
   db: postgresAdapter({
+    // busca tolerante a acento e erro de digitação (índice `search`, src/plugins/search.ts)
+    extensions: ['unaccent', 'pg_trgm'],
     pool: {
       connectionString: process.env.DATABASE_URL || '',
     },
