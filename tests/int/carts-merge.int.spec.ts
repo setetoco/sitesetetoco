@@ -1,5 +1,5 @@
 import { createLocalReq, getPayload, type Payload } from 'payload'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { DOUBLE_PAYMENT } from '@/lib/orderIssue'
 import config from '@/payload.config'
@@ -89,6 +89,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   process.env.MERCADOPAGO_WEBHOOK_SECRET = savedSecret
+  vi.restoreAllMocks()
 })
 afterAll(() => deleteDocsCreatedSince(startedAt))
 
@@ -150,15 +151,46 @@ const approve = (paymentId: string) =>
     status_detail: 'accredited',
   })
 
+/** Cartão já aprovado no MP (`pending` com `paymentId`, à espera do webhook) pelos itens do carrinho. */
+async function paidCardOn(cartID: number, quantity: number) {
+  const paymentId = nextId()
+  const tx = await payload.create({
+    collection: 'transactions',
+    data: {
+      customerEmail: 'cliente@exemplo.com.br',
+      amount: quantity * PRICE,
+      currency: 'BRL',
+      cart: cartID,
+      items: [{ product: productID, quantity, title: 'Defumador', unitPrice: PRICE }],
+      paymentMethod: 'mercadopago',
+      status: 'pending',
+      mercadopago: { paymentId, paymentMethodId: 'master', reference: crypto.randomUUID() },
+    },
+  })
+  payments.set(paymentId, {
+    id: Number(paymentId),
+    status: 'approved',
+    status_detail: 'accredited',
+    transaction_amount: (quantity * PRICE) / 100,
+    currency_id: 'BRL',
+    external_reference: tx.mercadopago!.reference!,
+    payment_method_id: 'master',
+  })
+  return { tx, paymentId }
+}
+
+const mergeEndpoint = () =>
+  (payload.collections.carts.config.endpoints || []).find(
+    (e) => e.path === '/:id/merge' && e.method === 'post',
+  )!
+
 /** POST /api/carts/:id/merge como o provider do navegador faz no login. */
 async function merge(user: User, target: Cart, source: Cart, secret: string | null | undefined) {
-  const endpoints = payload.collections.carts.config.endpoints || []
-  const endpoint = endpoints.find((e) => e.path === '/:id/merge' && e.method === 'post')!
   const req = Object.assign(await createLocalReq({ user }, payload), {
     routeParams: { id: String(target.id) },
     data: { sourceCartID: source.id, sourceSecret: secret },
   })
-  const res = await endpoint.handler(req)
+  const res = await mergeEndpoint().handler(req)
   return { status: res.status, body: (await res.json()) as { success?: boolean } }
 }
 
@@ -301,6 +333,45 @@ describe('mescla do carrinho de convidado no login', () => {
     expect(await cartOf(tx.id)).toBe(guest.id)
     expect(await cartExists(guest.id)).toBe(true)
     expect(await itemsOf(account.id)).toEqual([[productID, 1]])
+  })
+
+  test('webhook leu o Pix ainda no carrinho de convidado e a mescla o moveu antes de ele travar a transação → o carrinho da conta fica comprado; 2º pagamento dele é "pagamento em dobro"', async () => {
+    const before = await stock()
+    const user = await customer()
+    const account = await cart({ customer: user.id, items: [{ product: productID, quantity: 1 }] })
+    const guest = await cart()
+    const { tx, paymentId } = await pixOn(guest.id)
+    approve(paymentId)
+    const secret = await secretOf(guest)
+    // A mescla roda depois de o webhook ler a transação (cart = convidado) e logo antes de
+    // ele travá-la (status → processing): a linha travada já aponta para o carrinho da conta.
+    const updateOne = payload.db.updateOne.bind(payload.db)
+    let merged = false
+    vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) => {
+      const claiming =
+        args.collection === 'transactions' &&
+        (args.data as { status?: string }).status === 'processing'
+      if (claiming && !merged) {
+        merged = true
+        expect(await merge(user, account, guest, secret)).toMatchObject({ status: 200 })
+      }
+      return updateOne(args)
+    })
+    expect(await (await notify(paymentId)).json()).toMatchObject({ result: 'order-created' })
+    expect(merged).toBe(true)
+    expect(await cartExists(guest.id)).toBe(false)
+    expect(await cartOf(tx.id)).toBe(account.id)
+    const purchasedAt = (await payload.findByID({ collection: 'carts', id: account.id, depth: 0 }))
+      .purchasedAt
+    expect(purchasedAt).toBeTruthy()
+    expect((await ordersFor(tx.id)).docs[0]!.stockIssue ?? null).toBeNull()
+    expect(await stock()).toBe(before! - 2)
+
+    // O cliente paga o carrinho da conta de novo (cartão aprovado) → pagamento em dobro, sem baixar estoque.
+    const card = await paidCardOn(account.id, 3)
+    expect(await (await notify(card.paymentId)).json()).toMatchObject({ result: 'order-created' })
+    expect((await ordersFor(card.tx.id)).docs[0]!.stockIssue).toBe(DOUBLE_PAYMENT)
+    expect(await stock()).toBe(before! - 2)
   })
 
   test('fora da mescla, apagar o carrinho da conta com a transação movida continua recusado', async () => {
