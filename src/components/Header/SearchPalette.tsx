@@ -1,13 +1,18 @@
 'use client'
 
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import * as React from 'react'
 
 import { ExampleSeal } from '@/components/store/ExampleSeal'
+import { Price } from '@/components/store/Price'
+import { StoreImage } from '@/components/store/StoreImage'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Icon } from '@/components/ui/icon'
 import { envOf, isVisible } from '@/lib/example'
+import type { SearchSuggestions } from '@/lib/search/suggestions'
+import { MAX_QUERY_CHARS } from '@/lib/search/terms'
 import type { Header } from '@/payload-types'
 
 import { kbd } from './styles'
@@ -27,6 +32,19 @@ function isTyping(el: Element | null) {
   )
 }
 
+/** A partir de 2 letras, 200 ms sem digitar: aí a paleta pede os produtos. */
+const MIN_CHARS = 2
+const DEBOUNCE_MS = 200
+
+const shopHref = (query: string) => `/shop?q=${encodeURIComponent(query)}`
+
+/** "Ver 1 resultado" · "Ver todos os 12 resultados". */
+const seeAll = (total: number) =>
+  total === 1 ? 'Ver 1 resultado' : `Ver todos os ${total.toLocaleString('pt-BR')} resultados`
+
+const announce = (total: number) =>
+  total === 1 ? '1 produto encontrado' : `${total.toLocaleString('pt-BR')} produtos encontrados`
+
 /** Chip de sugestão (`.palette .chip`): 34 px na tela, alvo de 44 px pelo `::after`. */
 const chip =
   'relative rounded-pill bg-superficie-elevada px-3.5 py-1.75 text-sm font-regular text-texto-primario no-underline hover:bg-borda-padrao hover:text-texto-primario after:absolute after:inset-x-0 after:-inset-y-1.25'
@@ -34,14 +52,66 @@ const chip =
 /**
  * Paleta de busca (`.palette` de home.html) sobre `ui/dialog`: foco preso, fundo
  * inerte, Esc fecha e o foco volta a quem abriu (botão do cabeçalho, campo do
- * celular ou o atalho "/"). Enter leva a /shop?q=…; a busca completa (com
- * resultados enquanto digita) é da etapa 7. No celular ocupa a tela inteira,
- * com "Fechar busca" (falha da auditoria). Sugestões só com `isVisible`.
+ * celular ou o atalho "/"). No celular ocupa a tela inteira, com "Fechar busca"
+ * (falha da auditoria). Campo vazio: sugestões do painel (só com `isVisible`).
+ *
+ * Resultados ao vivo (combobox com listbox do WAI-ARIA): a partir de 2 letras,
+ * 200 ms sem digitar, pede `/busca/sugestoes` e cancela o pedido anterior (uma
+ * resposta velha nunca cobre a nova). Setas mudam a opção ativa e dão a volta
+ * (como o protótipo); Enter abre o produto ativo, ou, sem ativo, leva a
+ * /shop?q=…. Erro de rede: a lista some e o Enter continua indo à /shop.
  */
 export function SearchPalette({ open, onOpenChange, suggestions, isProduction }: Props) {
   const router = useRouter()
   const inputId = React.useId()
+  const listId = `${inputId}-resultados`
+  const listLabelId = `${inputId}-produtos`
+  const optionId = (index: number) => `${inputId}-opcao-${index}`
   const returnFocus = React.useRef<HTMLElement | null>(null)
+  const [query, setQuery] = React.useState('')
+  const [answer, setAnswer] = React.useState<SearchSuggestions | null>(null)
+  const [active, setActive] = React.useState(-1)
+
+  const term = query.trim()
+  // Enquanto o próximo pedido não volta, a lista anterior fica (sem piscar a cada letra).
+  const results =
+    term.length >= MIN_CHARS && answer !== null && answer.items.length > 0 ? answer : null
+  const expanded = results !== null
+
+  React.useEffect(() => {
+    if (term.length < MIN_CHARS) return
+    const controller = new AbortController()
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(`/busca/sugestoes?q=${encodeURIComponent(term)}`, {
+          signal: controller.signal,
+        })
+        if (!response.ok) throw new Error(`sugestões: ${response.status}`)
+        const body = (await response.json()) as SearchSuggestions
+        setAnswer(body)
+        setActive(-1)
+      } catch {
+        // Cancelado: já há um pedido mais novo. Falha: a lista some e o Enter vai à /shop.
+        if (controller.signal.aborted) return
+        setAnswer(null)
+        setActive(-1)
+      }
+    }, DEBOUNCE_MS)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [term])
+
+  /** Fechar zera a busca: reabrir começa do campo vazio, e o pedido pendente é cancelado. */
+  const setOpen = (next: boolean) => {
+    if (!next) {
+      setQuery('')
+      setAnswer(null)
+      setActive(-1)
+    }
+    onOpenChange(next)
+  }
 
   React.useEffect(() => {
     if (open) return
@@ -57,24 +127,45 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [open, onOpenChange])
 
-  const search = (term: string) => {
-    const query = term.trim()
-    if (!query) return
-    router.push(`/shop?q=${encodeURIComponent(query)}`)
-    onOpenChange(false)
+  const search = (value: string) => {
+    const trimmed = value.trim()
+    if (!trimmed) return
+    router.push(shopHref(trimmed))
+    setOpen(false)
+  }
+
+  const openProduct = (slug: string) => {
+    router.push(`/products/${encodeURIComponent(slug)}`)
+    setOpen(false)
+  }
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!results || event.nativeEvent.isComposing) return
+    const count = results.items.length
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      const next = event.key === 'ArrowDown' ? (active + 1) % count : (active - 1 + count) % count
+      setActive(next)
+      document.getElementById(optionId(next))?.scrollIntoView?.({ block: 'nearest' })
+    } else if (event.key === 'Enter' && active >= 0) {
+      // Sem opção ativa, o Enter segue para o formulário (/shop?q=…).
+      event.preventDefault()
+      openProduct(results.items[active]!.slug)
+    }
   }
 
   const env = envOf(isProduction)
   const showSuggestions = isVisible(suggestions?.isExample, env)
-  const groups = showSuggestions
-    ? [
-        { id: 'recentes', label: 'Buscas recentes', terms: suggestions?.recent ?? [] },
-        { id: 'populares', label: 'Mais buscados', terms: suggestions?.popular ?? [] },
-      ].filter((group) => group.terms.length > 0)
-    : []
+  const groups =
+    showSuggestions && query === ''
+      ? [
+          { id: 'recentes', label: 'Buscas recentes', terms: suggestions?.recent ?? [] },
+          { id: 'populares', label: 'Mais buscados', terms: suggestions?.popular ?? [] },
+        ].filter((group) => group.terms.length > 0)
+      : []
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
         showCloseButton={false}
         aria-describedby={undefined}
@@ -105,8 +196,20 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
             id={inputId}
             name="q"
             type="search"
+            role="combobox"
+            aria-expanded={expanded}
+            aria-controls={expanded ? listId : undefined}
+            aria-activedescendant={expanded && active >= 0 ? optionId(active) : undefined}
+            aria-autocomplete="list"
             autoComplete="off"
             enterKeyHint="search"
+            maxLength={MAX_QUERY_CHARS}
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setActive(-1)
+            }}
+            onKeyDown={onKeyDown}
             placeholder="O que você procura hoje?"
             className="min-h-11 min-w-0 flex-1 rounded-controle bg-transparent px-2 text-base text-texto-primario placeholder:text-texto-secundario"
           />
@@ -114,14 +217,60 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
             variant="link"
             size="clear"
             aria-label="Fechar busca"
-            onClick={() => onOpenChange(false)}
+            onClick={() => setOpen(false)}
             className="size-11 shrink-0 rounded-controle text-texto-secundario no-underline hover:bg-superficie-elevada hover:text-texto-primario"
           >
             <Icon name="close" size="md" />
           </Button>
         </form>
 
-        {groups.length > 0 ? (
+        {results ? (
+          <div className="overflow-y-auto overscroll-contain p-2.5">
+            <p
+              id={listLabelId}
+              className="px-2.5 pt-2.5 pb-1.5 text-xs font-semiforte tracking-marcador text-texto-secundario uppercase"
+            >
+              Produtos
+            </p>
+            <ul id={listId} role="listbox" aria-labelledby={listLabelId}>
+              {results.items.map((item, index) => (
+                // Opção do listbox: o foco fica no campo (`aria-activedescendant`); o toque abre.
+                <li
+                  key={item.slug}
+                  id={optionId(index)}
+                  role="option"
+                  aria-selected={index === active}
+                  onClick={() => openProduct(item.slug)}
+                  // Ativa = fundo do protótipo + anel `foco` (o foco real fica no campo, WCAG 2.4.7).
+                  className="flex min-h-11 cursor-pointer items-center gap-3 rounded-controle p-2.5 hover:bg-superficie-elevada aria-selected:bg-superficie-elevada aria-selected:outline-2 aria-selected:-outline-offset-2 aria-selected:outline-foco"
+                >
+                  <div aria-hidden className="w-11 shrink-0 overflow-hidden rounded-miudo">
+                    <StoreImage usage="cartThumb" image={item.image} fallbackLabel={item.title} />
+                  </div>
+                  <span className="min-w-0 flex-1 text-sm font-medio">{item.title}</span>
+                  <span className="text-sm font-semiforte whitespace-nowrap">
+                    {item.priceFrom ? (
+                      <span className="text-xs font-regular text-texto-secundario">
+                        a partir de{' '}
+                      </span>
+                    ) : null}
+                    <Price cents={item.cents} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <Button
+              asChild
+              variant="link"
+              size="clear"
+              className="mt-1 flex min-h-11 items-center rounded-controle px-2.5 text-sm font-semiforte"
+            >
+              <Link href={shopHref(term)} onClick={() => setOpen(false)}>
+                {seeAll(results.total)}
+              </Link>
+            </Button>
+          </div>
+        ) : groups.length > 0 ? (
           <div className="relative overflow-y-auto overscroll-contain p-2.5">
             {groups.map(({ id, label, terms }) => {
               const labelId = `${inputId}-${id}`
@@ -157,12 +306,21 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
           </div>
         ) : null}
 
+        {/* Só a contagem que chegou depois da pausa (nunca a cada letra). */}
+        <p role="status" className="sr-only">
+          {results ? announce(results.total) : ''}
+        </p>
+
         <div
           aria-hidden
           className="mt-auto hidden gap-4 border-t border-borda-padrao px-4.5 py-2.5 text-xs text-texto-secundario lg:flex"
         >
           <span className="flex items-center gap-1.5">
-            <kbd className={kbd}>↵</kbd> buscar
+            <kbd className={kbd}>↑</kbd>
+            <kbd className={kbd}>↓</kbd> navegar
+          </span>
+          <span className="flex items-center gap-1.5">
+            <kbd className={kbd}>↵</kbd> abrir
           </span>
           <span className="flex items-center gap-1.5">
             <kbd className={kbd}>esc</kbd> fechar

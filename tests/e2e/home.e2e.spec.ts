@@ -352,7 +352,7 @@ test.describe('home pelo teclado', () => {
     await page.keyboard.press('Enter')
     const palette = page.getByRole('dialog', { name: 'Busca de produtos' })
     await expect(palette).toBeVisible()
-    await expect(palette.getByRole('searchbox').or(palette.getByRole('textbox'))).toBeFocused()
+    await expect(palette.getByRole('combobox', { name: 'Buscar produtos' })).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(palette).toBeHidden()
     await expect(trigger).toBeFocused()

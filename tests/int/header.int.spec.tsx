@@ -5,6 +5,8 @@ import { LOGO_GEOMETRY } from '@/components/brand/logoGeometry.generated'
 import { HeaderClient } from '@/components/Header/index.client'
 import { toast } from '@/components/ui/sonner'
 import { formatBRL } from '@/lib/locale'
+import type { SearchSuggestions } from '@/lib/search/suggestions'
+import { MAX_QUERY_CHARS } from '@/lib/search/terms'
 import type { Header } from '@/payload-types'
 
 /**
@@ -222,7 +224,7 @@ describe('busca (paleta)', () => {
       fireEvent.keyDown(document.body, { key: '/' })
     })
     expect(palette()).not.toBeNull()
-    expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Buscar produtos' }))
+    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Buscar produtos' }))
   })
 
   test('"/" digitado num campo não abre a paleta', () => {
@@ -247,7 +249,7 @@ describe('busca (paleta)', () => {
   test('Enter busca o termo em /shop?q=…', () => {
     renderHeader()
     fireEvent.click(desktopSearch())
-    const input = screen.getByRole('searchbox', { name: 'Buscar produtos' })
+    const input = screen.getByRole('combobox', { name: 'Buscar produtos' })
     fireEvent.change(input, { target: { value: ' vela & cia ' } })
     fireEvent.submit(input)
     expect(nav.push).toHaveBeenCalledExactlyOnceWith('/shop?q=vela%20%26%20cia')
@@ -257,7 +259,7 @@ describe('busca (paleta)', () => {
   test('termo vazio não navega', () => {
     renderHeader()
     fireEvent.click(desktopSearch())
-    fireEvent.submit(screen.getByRole('searchbox', { name: 'Buscar produtos' }))
+    fireEvent.submit(screen.getByRole('combobox', { name: 'Buscar produtos' }))
     expect(nav.push).not.toHaveBeenCalled()
   })
 
@@ -314,6 +316,259 @@ describe('busca (paleta)', () => {
     fireEvent.click(desktopSearch())
     expect(screen.queryByRole('button', { name: 'ametista' })).toBeNull()
     expect(screen.queryByText('Buscas recentes')).toBeNull()
+  })
+})
+
+describe('busca (paleta): resultados ao vivo', () => {
+  /** Pedido simulado: só termina quando o teste responde; cancelado, rejeita como o `fetch`. */
+  type Call = { url: string; signal?: AbortSignal; respond: (body: unknown, ok?: boolean) => void }
+  let calls: Call[] = []
+  const fetchMock = vi.fn(
+    (url: string, init?: RequestInit) =>
+      new Promise<Response>((resolve, reject) => {
+        init?.signal?.addEventListener('abort', () =>
+          reject(new DOMException('cancelado', 'AbortError')),
+        )
+        calls.push({
+          url,
+          signal: init?.signal ?? undefined,
+          respond: (body, ok = true) =>
+            resolve({ ok, status: ok ? 200 : 500, json: async () => body } as Response),
+        })
+      }),
+  )
+
+  const three: SearchSuggestions = {
+    total: 3,
+    items: [
+      { slug: 'vela-de-ogum', title: 'Vela de Ogum', cents: 1590, priceFrom: false },
+      { slug: 'guia-de-ogum', title: 'Guia de Ogum', cents: 4500, priceFrom: true },
+      { slug: 'espada-de-ogum', title: 'Espada de Ogum', cents: 8990, priceFrom: false },
+    ],
+  }
+
+  const field = () => screen.getByRole('combobox', { name: 'Buscar produtos' })
+  const results = () => screen.queryByRole('listbox', { name: 'Produtos' })
+  /** Deixa as promessas (resposta e `json()`) terminarem dentro do `act`. */
+  const settle = () =>
+    act(async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+  const wait = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+  async function type(value: string) {
+    fireEvent.change(field(), { target: { value } })
+    await settle()
+  }
+  async function answer(index: number, body: unknown, ok = true) {
+    calls[index]!.respond(body, ok)
+    await settle()
+  }
+  /** Abre a paleta, digita e recebe a resposta. */
+  async function searchFor(value: string, body: SearchSuggestions = three) {
+    renderHeader()
+    fireEvent.click(desktopSearch())
+    await type(value)
+    await wait(200)
+    await answer(calls.length - 1, body)
+  }
+
+  beforeEach(() => {
+    calls = []
+    fetchMock.mockClear()
+    vi.stubGlobal('fetch', fetchMock)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  test('a partir de 2 letras, 200 ms sem digitar → 1 pedido; a lista mostra até 5 produtos', async () => {
+    renderHeader()
+    fireEvent.click(desktopSearch())
+    await type('o')
+    await wait(500)
+    expect(fetchMock).not.toHaveBeenCalled()
+    await type('og')
+    await wait(199)
+    expect(fetchMock).not.toHaveBeenCalled()
+    await wait(1)
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(calls[0]!.url).toBe('/busca/sugestoes?q=og')
+    expect(field().getAttribute('aria-expanded')).toBe('false')
+    await answer(0, three)
+    const list = results()!
+    expect(field().getAttribute('aria-expanded')).toBe('true')
+    expect(field().getAttribute('aria-controls')).toBe(list.id)
+    const options = within(list).getAllByRole('option')
+    expect(options).toHaveLength(3)
+    expect(options[0]!.textContent).toContain('Vela de Ogum')
+    expect(options[0]!.textContent).toContain(formatBRL(1590))
+    expect(options[1]!.textContent).toContain(`a partir de ${formatBRL(4500)}`)
+    // a foto é decorativa: o nome da opção é o do produto, não repetido pelo alt
+    expect(
+      options[0]!.querySelector('[data-slot="store-image"]')!.closest('[aria-hidden]'),
+    ).not.toBeNull()
+  })
+
+  test('digitando rápido, só o último termo vai ao servidor', async () => {
+    renderHeader()
+    fireEvent.click(desktopSearch())
+    await type('og')
+    await wait(150)
+    await type('ogu')
+    await wait(150)
+    await type('ogum & cia')
+    await wait(200)
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(calls[0]!.url).toBe('/busca/sugestoes?q=ogum%20%26%20cia')
+  })
+
+  test('setas mudam a opção ativa (dão a volta); Enter abre o produto ativo', async () => {
+    await searchFor('og')
+    expect(field().getAttribute('aria-activedescendant')).toBeNull()
+    fireEvent.keyDown(field(), { key: 'ArrowDown' })
+    const options = within(results()!).getAllByRole('option')
+    expect(field().getAttribute('aria-activedescendant')).toBe(options[0]!.id)
+    expect(options[0]!.getAttribute('aria-selected')).toBe('true')
+    expect(options[1]!.getAttribute('aria-selected')).toBe('false')
+    fireEvent.keyDown(field(), { key: 'ArrowUp' })
+    expect(field().getAttribute('aria-activedescendant')).toBe(options[2]!.id)
+    fireEvent.keyDown(field(), { key: 'ArrowDown' })
+    fireEvent.keyDown(field(), { key: 'ArrowDown' })
+    expect(field().getAttribute('aria-activedescendant')).toBe(options[1]!.id)
+    fireEvent.keyDown(field(), { key: 'Enter' })
+    expect(nav.push).toHaveBeenCalledExactlyOnceWith('/products/guia-de-ogum')
+    expect(palette()).toBeNull()
+  })
+
+  test('um toque na opção abre o produto', async () => {
+    await searchFor('og')
+    fireEvent.click(within(results()!).getByRole('option', { name: /Espada de Ogum/ }))
+    expect(nav.push).toHaveBeenCalledExactlyOnceWith('/products/espada-de-ogum')
+  })
+
+  test('sem opção ativa, Enter leva a /shop?q=…; digitar de novo tira a opção ativa', async () => {
+    await searchFor('og')
+    fireEvent.keyDown(field(), { key: 'ArrowDown' })
+    await type('ogu')
+    expect(field().getAttribute('aria-activedescendant')).toBeNull()
+    fireEvent.keyDown(field(), { key: 'Enter' })
+    expect(nav.push).not.toHaveBeenCalled()
+    fireEvent.submit(field())
+    expect(nav.push).toHaveBeenCalledExactlyOnceWith('/shop?q=ogu')
+  })
+
+  test('última linha: "Ver todos os N resultados" (1: "Ver 1 resultado") leva a /shop?q=…', async () => {
+    await searchFor('og')
+    const all = screen.getByRole('link', { name: 'Ver todos os 3 resultados' })
+    expect(all.getAttribute('href')).toBe('/shop?q=og')
+    expect(all.className).toContain('min-h-11')
+    cleanup()
+    await searchFor('vela & cia', { total: 1, items: three.items.slice(0, 1) })
+    expect(screen.getByRole('link', { name: 'Ver 1 resultado' }).getAttribute('href')).toBe(
+      '/shop?q=vela%20%26%20cia',
+    )
+  })
+
+  test('o leitor de tela ouve quantos produtos achou, só quando a resposta chega', async () => {
+    renderHeader()
+    fireEvent.click(desktopSearch())
+    const status = within(palette()!).getByRole('status')
+    await type('og')
+    await wait(200)
+    expect(status.textContent).toBe('')
+    await answer(0, three)
+    expect(status.textContent).toBe('3 produtos encontrados')
+    await type('o')
+    expect(status.textContent).toBe('')
+  })
+
+  test('resposta antiga e lenta não sobrescreve a nova (o pedido anterior é cancelado)', async () => {
+    renderHeader()
+    fireEvent.click(desktopSearch())
+    await type('og')
+    await wait(200)
+    await type('ogum')
+    await wait(200)
+    expect(calls).toHaveLength(2)
+    expect(calls[0]!.signal?.aborted).toBe(true)
+    await answer(1, { total: 1, items: three.items.slice(2) })
+    await answer(0, three)
+    const options = within(results()!).getAllByRole('option')
+    expect(options).toHaveLength(1)
+    expect(options[0]!.textContent).toContain('Espada de Ogum')
+  })
+
+  test('até a nova resposta chegar, a lista anterior fica; a nova zera a opção ativa', async () => {
+    await searchFor('og')
+    await type('ogum')
+    expect(within(results()!).getAllByRole('option')).toHaveLength(3)
+    fireEvent.keyDown(field(), { key: 'ArrowUp' })
+    expect(field().getAttribute('aria-activedescendant')).not.toBeNull()
+    await wait(200)
+    await answer(1, { total: 1, items: three.items.slice(0, 1) })
+    expect(within(results()!).getAllByRole('option')).toHaveLength(1)
+    expect(field().getAttribute('aria-activedescendant')).toBeNull()
+    fireEvent.keyDown(field(), { key: 'Enter' })
+    expect(nav.push).not.toHaveBeenCalled()
+  })
+
+  test('erro de rede: a lista some e Enter continua levando a /shop?q=…', async () => {
+    await searchFor('og')
+    await type('ogum')
+    await wait(200)
+    await answer(1, { error: 'Não foi possível buscar agora.' }, false)
+    expect(results()).toBeNull()
+    expect(field().getAttribute('aria-expanded')).toBe('false')
+    fireEvent.keyDown(field(), { key: 'ArrowDown' })
+    fireEvent.keyDown(field(), { key: 'Enter' })
+    expect(nav.push).not.toHaveBeenCalled()
+    fireEvent.submit(field())
+    expect(nav.push).toHaveBeenCalledExactlyOnceWith('/shop?q=ogum')
+  })
+
+  test('nada achado (ou menos de 2 letras úteis): sem lista', async () => {
+    await searchFor('de', { total: 0, items: [] })
+    expect(results()).toBeNull()
+    expect(screen.queryByRole('link', { name: /^Ver / })).toBeNull()
+  })
+
+  test('sugestões do painel só com o campo vazio; abaixo de 2 letras a lista some', async () => {
+    renderHeader({ searchSuggestions: { recent: [{ term: 'ametista' }], popular: [] } })
+    fireEvent.click(desktopSearch())
+    expect(screen.queryByRole('list', { name: 'Buscas recentes' })).not.toBeNull()
+    await type('og')
+    expect(screen.queryByRole('list', { name: 'Buscas recentes' })).toBeNull()
+    await wait(200)
+    await answer(0, three)
+    expect(results()).not.toBeNull()
+    await type('o')
+    expect(results()).toBeNull()
+    await type('')
+    expect(screen.queryByRole('list', { name: 'Buscas recentes' })).not.toBeNull()
+  })
+
+  test('o campo aceita até 64 caracteres; fechar cancela e reabrir começa vazio', async () => {
+    renderHeader()
+    fireEvent.click(desktopSearch())
+    expect(field().getAttribute('maxlength')).toBe(String(MAX_QUERY_CHARS))
+    await type('vela')
+    await wait(200)
+    await answer(0, three)
+    await type('velas')
+    await wait(200)
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar busca' }))
+    expect(calls[1]!.signal?.aborted).toBe(true)
+    fireEvent.click(desktopSearch())
+    expect((field() as HTMLInputElement).value).toBe('')
+    // a lista da busca anterior não volta enquanto o novo termo não tem resposta
+    await type('og')
+    expect(results()).toBeNull()
   })
 })
 
