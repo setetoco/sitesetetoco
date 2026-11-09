@@ -500,14 +500,38 @@ async function unansweredAttempt(minutesAgo: number) {
 }
 
 describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
-  test('(a) MP não respondeu à 1ª tentativa e, 2 min depois, a busca mostra o pagamento aprovado → 409 e o MP cobrado uma vez só', async () => {
+  test('(a) MP não respondeu à 1ª tentativa e, 2 min depois, a busca mostra o pagamento aprovado → lê o pagamento, cria o pedido agora, 409 "já comprado", MP cobrado uma vez só', async () => {
+    const inventory = (await payload.findByID({ collection: 'products', id: productID })).inventory
     const { cart, old } = await unansweredAttempt(3)
-    search = async () => [{ status: 'approved' }]
-    const { result, txs } = await initiateOn(cart, PIX)
-    expect(result).toMatchObject({ error: true, status: 409, message: CONFIRMING })
-    expect(calls).toHaveLength(1) // só a 1ª tentativa chegou ao MP
-    expect(searched).toEqual([old.mercadopago!.reference])
-    expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+    const paymentId = String(Date.now())
+    search = async () => [{ id: Number(paymentId), status: 'approved', payment_method_id: 'pix' }]
+    // Liquida só pelo pagamento lido (getPayment), nunca pelo resultado da busca.
+    getPaid = async () => ({
+      id: Number(paymentId),
+      status: 'approved',
+      status_detail: 'accredited',
+      transaction_amount: old.amount! / 100,
+      currency_id: 'BRL',
+      external_reference: old.mercadopago!.reference!,
+      payment_method_id: 'pix',
+    })
+    try {
+      const { result, txs } = await initiateOn(cart, PIX)
+      expect(result).toMatchObject({ error: true, status: 409, message: PURCHASED })
+      expect(calls).toHaveLength(1) // só a 1ª tentativa chegou ao MP
+      expect(searched).toEqual([old.mercadopago!.reference])
+      expect(gotten).toEqual([paymentId])
+      expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'succeeded']])
+      expect(txs[0]!.mercadopago?.paymentId).toBe(paymentId)
+      const orders = await payload.find({
+        collection: 'orders',
+        depth: 0,
+        where: { transactions: { equals: old.id } },
+      })
+      expect(orders.totalDocs).toBe(1)
+    } finally {
+      await payload.update({ collection: 'products', id: productID, data: { inventory } })
+    }
   })
 
   test.each([
@@ -593,8 +617,8 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     expect(txs.map((t) => t.status)).toEqual(['pending', 'pending'])
   })
 
-  test.each([['approved'], ['authorized'], ['in_process'], ['in_mediation'], ['pending']])(
-    'busca mostra cartão %s (cobrado ou em cobrança) → 409 "sendo confirmado", nada criado',
+  test.each([['authorized'], ['in_process'], ['in_mediation'], ['pending']])(
+    'busca mostra cartão %s (em cobrança, ainda não aprovado) → 409 "sendo confirmado", nada criado',
     async (status) => {
       const { cart, old } = await unansweredAttempt(3)
       search = async () => [{ status, payment_method_id: 'master' }]

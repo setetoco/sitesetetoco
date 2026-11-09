@@ -128,9 +128,9 @@ function unconfirmed(req: PayloadRequest, msg: string, tx: Transaction, error: u
  * `pending` com mais de 2 min: com `paymentId` (cartão sem notícia do webhook
  * ou Pix com QR mostrado) → lê o pagamento e o aplica como o webhook faria
  * (aprovado vira pedido, recusado fecha, Pix ainda pendente segue); sem
- * resposta do MP → busca pela referência e a fecha (`failed`) se lá não houver
- * cobrança. Na dúvida, não cobra: 409 ou 503. As mais novas ficam para o
- * `createAttempt` decidir.
+ * resposta do MP → busca pela referência: aprovado lá é lido e aplicado do
+ * mesmo jeito, sem cobrança lá ela fecha (`failed`). Na dúvida, não cobra: 409
+ * ou 503. As mais novas ficam para o `createAttempt` decidir.
  */
 async function settlePreviousAttempts(
   req: PayloadRequest,
@@ -158,6 +158,21 @@ async function settlePreviousAttempts(
       found = await client.searchPayments(reference)
     } catch (error) {
       unconfirmed(req, 'Falha ao buscar a tentativa anterior no Mercado Pago', tx, error)
+    }
+    // Aprovado com webhook perdido: lê cada um no MP (a busca só aponta, nunca liquida) e o
+    // aplica como o webhook faria; o createAttempt então recusa pelo estado atual (409).
+    const approved = found.filter((p) => p.status === 'approved')
+    if (approved.length) {
+      for (const p of approved) {
+        let payment
+        try {
+          payment = await client.getPayment(String(p.id))
+        } catch (error) {
+          unconfirmed(req, 'Falha ao ler a tentativa anterior no Mercado Pago', tx, error)
+        }
+        await settlePayment(req, payment)
+      }
+      continue
     }
     // Pix pendente que o cliente nunca viu: se ele pagar, o webhook aceita a transação failed.
     if (found.some(charging)) throw new PaymentError(CONFIRMING, 409)
