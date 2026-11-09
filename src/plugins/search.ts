@@ -1,3 +1,5 @@
+import type { PostgresAdapterArgs } from '@payloadcms/db-postgres'
+import { index } from '@payloadcms/db-postgres/drizzle/pg-core'
 import { searchPlugin } from '@payloadcms/plugin-search'
 import type { BeforeSync } from '@payloadcms/plugin-search/types'
 import type {
@@ -9,22 +11,29 @@ import type {
 } from 'payload'
 
 import { adminOnlyFieldAccess } from '@/access/adminOnlyFieldAccess'
+import { normalizePhrase } from '@/lib/search/terms'
 import type { Product } from '@/payload-types'
 
 /** Listas do produto que entram no texto da busca (e cujo nome, ao mudar, reindexa o produto). */
 const LISTS = ['categories', 'orixas', 'purposes', 'materials'] as const
 
-/** Nome, SKU e os nomes das categorias, Orixás, finalidades e materiais, separados por espaço. */
+/**
+ * Nome, SKU e os nomes das categorias, Orixás, finalidades e materiais, separados
+ * por espaço e já normalizados como a consulta (`normalizePhrase`: minúsculas, sem
+ * acento, pontuação vira espaço): "Miçanga" fica "micanga", "GUIA-01" fica "guia 01".
+ */
 export const buildSearchText = (product: Product): string =>
-  [
-    product.title,
-    product.sku,
-    ...LISTS.flatMap((list) =>
-      (product[list] ?? []).map((item) => (typeof item === 'object' ? item.title : null)),
-    ),
-  ]
-    .filter((part): part is string => Boolean(part))
-    .join(' ')
+  normalizePhrase(
+    [
+      product.title,
+      product.sku,
+      ...LISTS.flatMap((list) =>
+        (product[list] ?? []).map((item) => (typeof item === 'object' ? item.title : null)),
+      ),
+    ]
+      .filter((part): part is string => Boolean(part))
+      .join(' '),
+  )
 
 /** Só o que `buildSearchText` usa: os campos do produto e, de cada lista, o nome. */
 export const searchTextQuery = {
@@ -110,6 +119,29 @@ export const productSearchPlugin = searchPlugin({
     fields: searchFields,
   },
 })
+
+/** Índice de trigramas (pg_trgm) do texto da busca: acelera o `ILIKE '%termo%'` da consulta. */
+export const SEARCH_TEXT_INDEX = 'search_search_text_trgm_idx'
+
+type SchemaHook = NonNullable<PostgresAdapterArgs['afterSchemaInit']>[number]
+
+/**
+ * Declara o índice no schema do Drizzle (`afterSchemaInit` do adaptador), e não por
+ * SQL solto: o ajuste de schema do dev cria o índice e não o apaga como desconhecido.
+ * O texto já vem normalizado (`buildSearchText`), então o índice é na coluna pura.
+ */
+export const searchTextIndex: SchemaHook = ({ extendTable, schema }) => {
+  extendTable({
+    table: schema.tables.search,
+    extraConfig: (table) => ({
+      [SEARCH_TEXT_INDEX]: index(SEARCH_TEXT_INDEX).using(
+        'gin',
+        table.searchText.op('gin_trgm_ops'),
+      ),
+    }),
+  })
+  return schema
+}
 
 type List = (typeof LISTS)[number]
 

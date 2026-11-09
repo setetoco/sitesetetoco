@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import type { Product } from '@/payload-types'
 import config from '@/payload.config'
+import { normalizePhrase } from '@/lib/search/terms'
 import { buildSearchText } from '@/plugins/search'
 
 import { backfillSearchIndex } from '../../scripts/backfill-search-index'
@@ -13,7 +14,8 @@ import { fakeMedia } from '../helpers/media'
 /**
  * Etapa 7B, tarefa 19: o índice de busca (coleção `search`, plugin de busca do
  * Payload) guarda o produto publicado com nome, SKU, categorias, Orixás,
- * finalidades e materiais em `searchText`. Rascunho sai do índice; renomear
+ * finalidades e materiais em `searchText`, já normalizado (`normalizePhrase`:
+ * minúsculas, sem acento, pontuação vira espaço). Rascunho sai do índice; renomear
  * um Orixá reindexa os produtos dele. No banco de teste, com o carimbo do teste.
  */
 let payload: Payload
@@ -75,7 +77,7 @@ beforeAll(async () => {
 afterAll(() => deleteDocsCreatedSince(startedAt))
 
 describe('buildSearchText', () => {
-  test('junta nome, SKU, categorias, Orixás, finalidades e materiais com espaço', () => {
+  test('junta nome, SKU, categorias, Orixás, finalidades e materiais, normalizado como a consulta', () => {
     const text = buildSearchText({
       title: 'Guia de contas',
       sku: 'GUIA-01',
@@ -84,12 +86,12 @@ describe('buildSearchText', () => {
       purposes: [{ title: 'Proteção' }],
       materials: [{ title: 'Miçanga' }],
     } as unknown as Product)
-    expect(text).toBe('Guia de contas GUIA-01 Guias Ogum Proteção Miçanga')
+    expect(text).toBe('guia de contas guia 01 guias ogum protecao micanga')
   })
 
   test('sem SKU nem listas, e com id não populado: só o nome', () => {
     expect(buildSearchText({ title: 'Vela', sku: null, orixas: [7] } as unknown as Product)).toBe(
-      'Vela',
+      'vela',
     )
   })
 })
@@ -108,7 +110,7 @@ describe('coleção search', () => {
       `Proteção de teste ${stamp}`,
       `Miçanga de teste ${stamp}`,
     ]) {
-      expect(entry?.searchText).toContain(part)
+      expect(entry?.searchText).toContain(normalizePhrase(part))
     }
   })
 
@@ -149,8 +151,8 @@ describe('coleção search', () => {
       context,
     })
     const [entry] = await indexOf(id)
-    expect(entry?.searchText).toContain(`Ogum Megê ${stamp}`)
-    expect(entry?.searchText).not.toContain(`Ogum de teste ${stamp}`)
+    expect(entry?.searchText).toContain(`ogum mege ${stamp}`)
+    expect(entry?.searchText).not.toContain(`ogum de teste ${stamp}`)
   })
 
   test('renomear material, finalidade e categoria também reindexa', async () => {
@@ -161,7 +163,7 @@ describe('coleção search', () => {
       ['categories', 'category', `Fios novos ${stamp}`],
     ] as const) {
       await payload.update({ collection, id: ids[key], data: { title }, context })
-      expect((await indexOf(id))[0]?.searchText).toContain(title)
+      expect((await indexOf(id))[0]?.searchText).toContain(normalizePhrase(title))
     }
   })
 
@@ -170,7 +172,7 @@ describe('coleção search', () => {
       const title = `Apagar ${list} ${stamp}`
       const extra = (await payload.create({ collection: list, data: { title }, context })).id
       const id = await product(`sem-${list}`, { [list]: [extra] } as Partial<Product>)
-      expect((await indexOf(id))[0]?.searchText).toContain(title)
+      expect((await indexOf(id))[0]?.searchText).toContain(normalizePhrase(title))
 
       await payload.delete({ collection: list, id: extra, context })
 
@@ -180,8 +182,8 @@ describe('coleção search', () => {
       // ...e o índice acompanha, sem perder o resto do texto
       const [entry, ...rest] = await indexOf(id)
       expect(rest).toEqual([])
-      expect(entry?.searchText).not.toContain(title)
-      expect(entry?.searchText).toContain(`Guia sem-${list} ${stamp}`)
+      expect(entry?.searchText).not.toContain(normalizePhrase(title))
+      expect(entry?.searchText).toContain(`guia sem ${list} ${stamp}`)
     }
   })
 
@@ -236,9 +238,9 @@ describe('backfill do índice (scripts/backfill-search-index.ts)', () => {
     // o material tem o nome atual (os testes de renomear já mexeram nele)
     const material = await payload.findByID({ collection: 'materials', id: ids.material, depth: 0 })
     for (const part of [`IDX-sem-linha-${stamp}`, material.title]) {
-      expect(entry?.searchText).toContain(part)
+      expect(entry?.searchText).toContain(normalizePhrase(part))
     }
-    expect((await indexOf(stale))[0]?.searchText).toContain(`IDX-texto-velho-${stamp}`)
+    expect((await indexOf(stale))[0]?.searchText).toContain(`idx texto velho ${stamp}`)
     expect(await indexOf(draft)).toEqual([])
 
     const second = await backfillSearchIndex(payload)

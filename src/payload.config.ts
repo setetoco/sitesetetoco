@@ -31,6 +31,7 @@ import { Footer } from '@/globals/Footer'
 import { Header } from '@/globals/Header'
 import { TIME_ZONE } from '@/lib/locale'
 import { plugins } from './plugins'
+import { searchTextIndex } from './plugins/search'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -55,6 +56,7 @@ export default buildConfig({
   db: postgresAdapter({
     // busca tolerante a acento e erro de digitação (índice `search`, src/plugins/search.ts)
     extensions: ['unaccent', 'pg_trgm'],
+    afterSchemaInit: [searchTextIndex],
     pool: {
       connectionString: process.env.DATABASE_URL || '',
     },
