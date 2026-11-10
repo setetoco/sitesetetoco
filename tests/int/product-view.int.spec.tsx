@@ -152,6 +152,21 @@ describe('preço', () => {
     expect(screen.getByText('R$ 24,90').className).toContain('text-texto-secundario')
   })
 
+  test('variação sem preço (aberta por ?variacao): sem preço, Pix ou parcelas; "Esgotado" e compra travada', () => {
+    const data = product({ variants: [variant(7, { cents: null, inventory: 5 }), azul] })
+    window.history.replaceState(null, '', '/produto/vela-7-dias?variacao=verde')
+    render(<ProductView data={data} initialVariantId={8} />)
+    // nem o "a partir de" do produto nem o preço de outra variação
+    expect(screen.queryAllByText(/R\$/)).toHaveLength(0)
+    expect(screen.queryByText(/Pix/)).toBeNull()
+    expect(screen.queryByText(/sem juros/)).toBeNull()
+    expect(badge().textContent).toBe('Esgotado')
+    const button = screen.getByRole('button', { name: 'Esgotado' })
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(button)
+    expect(shop.addItem).not.toHaveBeenCalled()
+  })
+
   test('comprável: o preço em texto-primario', () => {
     render(<ProductView data={product()} initialVariantId={7} />)
     expect(screen.getByText('R$ 24,90').className).toContain('text-texto-primario')

@@ -42,11 +42,13 @@ export function ProductView({ data, initialVariantId }: Props) {
   }
 
   // Variações ligadas sem nenhuma à venda: o "a partir de" do produto, esgotado.
-  const cents = data.hasVariants ? (variant?.cents ?? data.cents) : data.cents
+  // Variação escolhida (por `?variacao`) sem preço: nenhum preço, nem o de outra.
+  const cents = data.hasVariants && variant ? variant.cents : data.cents
   // Rascunho sem preço vendável (pré-visualização do painel): `cents` é 0, sem preço na tela.
-  const showPrice = !(data.isDraft && cents === 0)
+  const priceCents = cents !== null && !(data.isDraft && cents === 0) ? cents : null
   const available =
-    showPrice && (data.hasVariants ? variant !== null && isBuyable(variant) : data.inventory > 0)
+    priceCents !== null &&
+    (data.hasVariants ? variant !== null && isBuyable(variant) : data.inventory > 0)
   const priceTone = available ? 'text-texto-primario' : 'text-texto-secundario'
 
   return (
@@ -65,10 +67,13 @@ export function ProductView({ data, initialVariantId }: Props) {
           </Badge>
         </div>
 
-        {showPrice ? (
+        {priceCents !== null ? (
           <div className="flex flex-col gap-1">
             <p className="flex flex-wrap items-baseline gap-x-2">
-              <Price cents={cents} className={cn('text-2xl font-forte lg:text-3xl', priceTone)} />
+              <Price
+                cents={priceCents}
+                className={cn('text-2xl font-forte lg:text-3xl', priceTone)}
+              />
               {/* "700 g" nunca quebra entre o número e a unidade */}
               {data.weightGrams !== null ? (
                 <span className="text-sm text-texto-secundario">
@@ -76,11 +81,16 @@ export function ProductView({ data, initialVariantId }: Props) {
                 </span>
               ) : null}
             </p>
-            <Price as="p" variant="pix" cents={cents} className="text-sm text-texto-secundario" />
+            <Price
+              as="p"
+              variant="pix"
+              cents={priceCents}
+              className="text-sm text-texto-secundario"
+            />
             <Price
               as="p"
               variant="installments"
-              cents={cents}
+              cents={priceCents}
               className="text-sm text-texto-secundario"
             />
           </div>
