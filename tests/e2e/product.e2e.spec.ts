@@ -424,16 +424,37 @@ test.describe('produto que não está à venda', () => {
     }
   })
 
-  test('rascunho na pré-visualização do painel: abre, com noindex', async ({ page }) => {
+  /** O endereço da pré-visualização do painel, com o segredo do ambiente de teste. */
+  const previewUrl = (target: string) => {
     const secret = process.env.PREVIEW_SECRET
     expect(secret, 'PREVIEW_SECRET do ambiente de teste').toBeTruthy()
+    return `${base}/next/preview?${new URLSearchParams({ path: target, previewSecret: secret! })}`
+  }
+
+  test('pré-visualização sem login: 403 só com o segredo, e o rascunho segue em 404', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext()
+    const page = await context.newPage()
+    try {
+      const target = `/produto/${DRAFT.slug}`
+      const response = await context.request.get(previewUrl(target))
+      expect(response.status()).toBe(403)
+      expect(await response.text()).toBe('Você não tem permissão para pré-visualizar esta página.')
+
+      await page.goto(`${base}${target}`)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Página não encontrada')
+    } finally {
+      await context.close()
+    }
+  })
+
+  test('rascunho na pré-visualização do painel: abre, com noindex', async ({ page }) => {
     await seedTestUser()
     await login({ page, user: testUser })
 
     const target = `/produto/${DRAFT.slug}`
-    await page.goto(
-      `${base}/next/preview?${new URLSearchParams({ path: target, previewSecret: secret! })}`,
-    )
+    await page.goto(previewUrl(target))
     await expect(page).toHaveURL(`${base}${target}`)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(DRAFT.title)
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/)
