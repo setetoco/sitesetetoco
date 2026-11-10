@@ -16,17 +16,23 @@ export type SearchParams = Record<string, string | string[] | undefined>
 /** Com filtro, ordem ou busca: fora do Google, mas os links seguem. */
 export const NOINDEX = { index: false, follow: true }
 
-/** Lê o endereço com as listas e faixas carregadas (`categoria` só vale na `/shop`). */
+/**
+ * Lê o endereço com as listas e faixas carregadas. `shop`: na `/shop` valem o
+ * filtro `categoria` e a busca `q`; na página da categoria os dois são
+ * ignorados (ela não busca: um `?q=` lá não pode ir para os links nem virar
+ * `noindex`).
+ */
 export function queryFor(
   loaded: { data: CatalogData; settings: { ranges: PriceRange[] } },
   search: SearchParams,
-  allowCategory: boolean,
+  shop: boolean,
 ): CatalogQuery {
-  return parseCatalogParams(search, {
+  const query = parseCatalogParams(search, {
     lists: loaded.data.lists,
     ranges: loaded.settings.ranges,
-    allowCategory,
+    allowCategory: shop,
   })
+  return shop ? query : { ...query, q: null }
 }
 
 /** O mesmo endereço, com os parâmetros como chegaram (para "Tentar de novo"). */

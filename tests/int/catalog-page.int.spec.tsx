@@ -526,6 +526,21 @@ describe('metadados', () => {
   test('valor desconhecido (?linha=xyz) não conta como filtro: indexável', async () => {
     expect((await generateMetadata(args('velas', { linha: 'xyz' }))).robots).toBeUndefined()
   })
+
+  test('?q=xyz na categoria (que não busca) é ignorado: indexável, e os links não o carregam', async () => {
+    const meta = await generateMetadata(args('velas', { q: 'xyz' }))
+    expect(meta.robots).toBeUndefined()
+    expect(meta.title).toEqual({ absolute: 'Velas | Loja 7 Toco' })
+    await renderPage('velas', { q: 'xyz' })
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Velas')
+    expect(cards()).toHaveLength(12)
+    const pager = screen.getByRole('navigation', { name: 'Paginação' })
+    expect(within(pager).getByRole('link', { name: '2' }).getAttribute('href')).toBe(
+      '/categoria/velas?pagina=2',
+    )
+    const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href') ?? '')
+    expect(hrefs.filter((href) => href.includes('q='))).toEqual([])
+  })
 })
 
 describe('/shop: todos os produtos', () => {

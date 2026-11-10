@@ -72,7 +72,7 @@ async function legacyCategoryTarget(loaded: Loaded, search: SearchParams): Promi
   const slug = isCategoryId(id) ? await getCategorySlug(Number(id)) : null
   if (!slug) return catalogHref(PATH, queryFor(loaded, rest, true))
   const path = `/categoria/${encodeURIComponent(slug)}`
-  return catalogHref(path, { ...queryFor(loaded, rest, false), q: null })
+  return catalogHref(path, queryFor(loaded, rest, false))
 }
 
 export default async function ShopPage({ searchParams }: Args) {
