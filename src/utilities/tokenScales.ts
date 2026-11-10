@@ -72,7 +72,7 @@ export const TOKEN_SCALES = {
   font: ['texto', 'display', 'codigo', 'sans', 'mono'],
   'font-weight': ['regular', 'medio', 'semiforte', 'forte'],
   text: ['mini'],
-  leading: ['texto', 'titulo', 'compacta'],
+  leading: ['texto', 'titulo', 'compacta', 'leitura'],
   spacing: [
     'altura-avisos',
     'altura-cabecalho',

@@ -94,6 +94,7 @@
   --leading-texto: 1.5;
   --leading-titulo: 1.2;
   --leading-compacta: 1.25;
+  --leading-leitura: 1.7; /* texto longo em largura de leitura (.desc de produto.html) */
 
   /* ===== ESPAÇO ===== */
   --spacing: 0.25rem; /* base da progressão (igual ao padrão do Tailwind 4) */

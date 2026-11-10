@@ -58,12 +58,12 @@
 
 /* Texto do painel na loja (descrição e uso do produto), só com tokens: no
    lugar do `prose`, cujas cores de negrito, marcador e citação não são tokens.
-   Corpo 16 px em `texto-secundario`, negrito em `texto-primario` (a `.desc` de
-   produto.html); listas com marcador (o preflight tira); título do texto menor
-   que o `h2` da seção. */
+   Corpo 16 px com a entrelinha de leitura (1,7) em `texto-secundario`, negrito
+   em `texto-primario` (a `.desc` de produto.html); listas com marcador (o
+   preflight tira); título do texto menor que o `h2` da seção. */
 @utility texto-painel {
   font-size: var(--text-base);
-  line-height: var(--leading-texto);
+  line-height: var(--leading-leitura);
   color: var(--color-texto-secundario);
 
   & :where(p, ul, ol) {

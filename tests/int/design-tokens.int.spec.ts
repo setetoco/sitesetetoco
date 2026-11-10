@@ -100,6 +100,15 @@ describe('espaços e larguras (docs/design.md, Layout)', () => {
     expect(themeTokens('spacing').get('coluna-resumo')).toBe('21.25rem')
   })
 
+  test('texto de leitura: entrelinha 1,7 (a .desc de produto.html), a do texto do painel', () => {
+    expect(themeTokens('leading').get('leitura')).toBe('1.7')
+    const globals = readFileSync('src/app/(app)/globals.css', 'utf8')
+    const panelText = globals.slice(globals.indexOf('@utility texto-painel'))
+    expect(panelText.slice(0, panelText.indexOf('&'))).toContain(
+      'line-height: var(--leading-leitura);',
+    )
+  })
+
   test('breakpoints: só os padrões do Tailwind (nenhum --breakpoint-* em tokens.css nem globals.css)', () => {
     const globals = readFileSync('src/app/(app)/globals.css', 'utf8').replace(
       /\/\*[\s\S]*?\*\//g,
