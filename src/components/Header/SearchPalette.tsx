@@ -136,9 +136,10 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
   React.useEffect(() => {
     if (open) return
     // Ctrl+K (Windows/Linux) ou ⌘+K (Mac), como o protótipo; a tecla única "/" saiu
-    // (WCAG 2.1.4). Com Alt ou Shift junto é outro atalho, não este.
+    // (WCAG 2.1.4). Com Alt ou Shift junto é outro atalho, não este. Modificador
+    // primeiro e `key?.`: o autopreenchimento do Chrome dispara keydown sem `key`.
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== 'k' || !(event.ctrlKey || event.metaKey)) return
+      if (!(event.ctrlKey || event.metaKey) || event.key?.toLowerCase() !== 'k') return
       if (event.altKey || event.shiftKey || (event.ctrlKey && event.metaKey)) return
       if (isTyping(document.activeElement) || isTyping(event.target as Element | null)) return
       // Uma camada por vez: com gaveta ou painel aberto (foco dentro), o atalho não abre a paleta.

@@ -253,6 +253,27 @@ describe('busca (paleta)', () => {
     expect(palette()).toBeNull()
   })
 
+  test('keydown sem `key` (autopreenchimento do Chrome) não quebra nem abre a paleta', () => {
+    renderHeader()
+    // O jsdom troca `key: undefined` por '': força a ausência, como o Chrome manda.
+    const dispatchKeyless = (init: KeyboardEventInit) => {
+      const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+      Object.defineProperty(event, 'key', { value: undefined })
+      document.body.dispatchEvent(event)
+    }
+    // Erro dentro de um ouvinte não sobe pelo dispatchEvent: o jsdom o manda ao `error` da janela.
+    const onError = vi.fn((event: ErrorEvent) => event.preventDefault())
+    window.addEventListener('error', onError)
+    try {
+      dispatchKeyless({})
+      dispatchKeyless({ ctrlKey: true })
+    } finally {
+      window.removeEventListener('error', onError)
+    }
+    expect(onError).not.toHaveBeenCalled()
+    expect(palette()).toBeNull()
+  })
+
   test('Ctrl+K com o foco num campo não abre a paleta (como o protótipo)', () => {
     renderHeader()
     const input = document.createElement('input')
