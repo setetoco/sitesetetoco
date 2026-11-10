@@ -345,11 +345,13 @@ describe('productFixtureIsStale', () => {
 })
 
 /**
- * Etapa 8, tarefa 14 (correção 3): uma rodada do e2e morta no meio (sem
- * teardown) deixa nas fotos do 13 o id falso do Cloudinary que o
- * `showFixturePhotos` grava; o `ensureMedia` reusa a linha pelo arquivo. O
- * seed limpa esse id antes de gravar: toda rodada começa sem foto "com arquivo".
- * Banco de teste compartilhado: só as linhas daqui, apagadas no fim.
+ * Etapa 8, tarefa 14 (correção 3) e tarefa 15 (correção 1): uma rodada morta no
+ * meio (sem teardown) deixa nas fotos do 13 um id do Cloudinary, o falso do
+ * `showFixturePhotos` (e2e) ou o de verdade do `showRealGuidePhotos` (perf); o
+ * `ensureMedia` reusa a linha pelo arquivo. O seed limpa qualquer id antes de
+ * gravar: toda rodada começa sem foto "com arquivo" (senão a categoria da rodada
+ * seguinte mediria com a foto de verdade no card do 13). Banco de teste
+ * compartilhado: só as linhas daqui, apagadas no fim.
  */
 describe('catálogo do e2e: id falso das fotos', () => {
   const FAKE_PREFIX = 'e2e-sem-arquivo/'
@@ -408,9 +410,10 @@ describe('catálogo do e2e: id falso das fotos', () => {
     for (const id of createdOrixas) await payload.delete({ collection: 'orixas', id, context })
   })
 
-  test('clearFakePhotoIds: só a foto das fixtures com o id falso perde o id', async () => {
+  test('clearFakePhotoIds: as fotos das fixtures perdem o id, falso ou de verdade; outro arquivo fica', async () => {
     const fake = await mediaWithId(PHOTOS[0]!.filename, `${FAKE_PREFIX}${PHOTOS[0]!.filename}`)
-    const real = await mediaWithId(PHOTOS[1]!.filename, 'test/foto-de-verdade')
+    // o id que uma rodada do perf morta no meio deixa (tests/helpers/productPhoto.ts)
+    const real = await mediaWithId(PHOTOS[1]!.filename, 'test/e2e-perf-produto-foto-1794339819203')
     const other = await mediaWithId(`outra-${Date.now()}.webp`, `${FAKE_PREFIX}outra.webp`)
 
     await clearFakePhotoIds(payload)
@@ -418,7 +421,7 @@ describe('catálogo do e2e: id falso das fotos', () => {
     const after = async (id: number) =>
       (await payload.findByID({ collection: 'media', id, depth: 0 })).cloudinaryPublicId
     expect(await after(fake)).toBeNull()
-    expect(await after(real)).toBe('test/foto-de-verdade')
+    expect(await after(real)).toBeNull()
     expect(await after(other)).toBe(`${FAKE_PREFIX}outra.webp`)
   })
 

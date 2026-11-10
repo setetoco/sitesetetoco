@@ -274,19 +274,18 @@ const PHOTO_FILENAMES = FIXTURE_PRODUCTS.flatMap(({ photos }) =>
 )
 
 /**
- * Tira o id falso do Cloudinary (`showFixturePhotos`) das fotos do e2e. Uma
+ * Tira qualquer id do Cloudinary das fotos do e2e: o falso do `showFixturePhotos`
+ * ou o de verdade do `showRealGuidePhotos` (tests/helpers/productPhoto.ts). Uma
  * rodada morta no meio (sem teardown) o deixa no banco, e o `ensureMedia` reusa
- * a linha pelo arquivo: o seed chama isto antes de gravar, e toda rodada
- * começa com as fotos sem arquivo.
+ * a linha pelo arquivo: o seed chama isto antes de gravar, e toda rodada começa
+ * com as fotos sem arquivo. Essas linhas nunca são donas de um arquivo (a mídia
+ * de verdade é outra linha, pelo `alt`), então limpar não perde nada.
  */
 export async function clearFakePhotoIds(payload: Payload): Promise<void> {
   await payload.db.updateMany({
     collection: 'media',
     where: {
-      and: [
-        { filename: { in: PHOTO_FILENAMES } },
-        { cloudinaryPublicId: { contains: FAKE_PUBLIC_ID_PREFIX } },
-      ],
+      and: [{ filename: { in: PHOTO_FILENAMES } }, { cloudinaryPublicId: { exists: true } }],
     },
     data: { cloudinaryPublicId: null },
   })
