@@ -80,7 +80,7 @@ Vêm com o próprio Claude Code (não são plugin). As que o projeto usa:
 | `deep-research` | Pesquisa longa com fontes (comparar ferramentas, regras legais) |
 | `claude-api`, `init`, `update-config`, `fewer-permission-prompts`, `keybindings-help`, `loop`, `schedule`, `workflow-authoring`, `plugin-authoring`, `skill-creator`, `mcp-builder` | Configuração e automação do próprio Claude Code; só quando o dono pedir |
 | `artifact-design`, `artifact-diagramming`, `artifact-capabilities`, `dataviz`, `web-artifacts-builder` | Páginas e diagramas para o dono ver (relatórios); nada vai para a loja |
-| `built-in-browser`, `chrome-browser`, `computer-use` | Navegador e computador do dono; só com pedido dele |
+| `built-in-browser`, `chrome-browser`, `computer-use` | Navegador e computador do dono; liberados sem perguntar quando a tarefa precisar (dono, 10/11/2026) |
 
 Desligadas em `.claude/settings.local.json` (`skillOverrides: off`): `canvas-design`, `pdf`, `docx`, `pptx`, `xlsx`, `google-workspace`, `doc-coauthoring`, `docs`, `algorithmic-art`, `artifact-emulator`, `brand-guidelines`, `import-memory`, `internal-comms`, `morning`, `slack-gif-creator`, `theme-factory` (todas `anthropic-skills:`).
 
@@ -116,7 +116,7 @@ Todo subagente roda com Opus 5.5 em esforço alto; correção do que a revisão 
 | WebSearch, WebFetch | Pesquisa na internet; documentação de biblioteca vai primeiro pelo Context7 |
 | Monitor | Acompanhar processo longo (build, e2e) até terminar |
 | Worktree (`EnterWorktree`) | Cópia isolada do projeto para trabalhar sem mexer no checkout atual |
-| Workflow | Vários subagentes orquestrados; **só quando o dono pedir** (gasta muito) |
+| Workflow | Vários subagentes orquestrados; liberado sem perguntar quando a tarefa precisar (dono, 10/11/2026), no tamanho que a tarefa pede (gasta muito) |
 | Cron / `schedule` / `loop` | Tarefa repetida ou agendada; só quando o dono pedir |
 | Artifact | Página privada no claude.ai para o dono ver (relatório, diagrama) |
 | PushNotification | Aviso no celular do dono ao terminar algo longo |
