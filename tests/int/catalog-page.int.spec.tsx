@@ -748,6 +748,23 @@ describe('/shop?q=: resultados da busca', () => {
     )
   })
 
+  test('o índice acha só ids fora do catálogo (sem preço vendável, cache velho): vazio COM "Você quis dizer"', async () => {
+    db.search.mockResolvedValue(new Map([[999, 1]]))
+    db.suggest.mockResolvedValue('vela')
+    await renderShop({ q: 'vla' })
+    expect(h1()).toBe("Nenhum resultado para 'vla'")
+    expect(db.suggest).toHaveBeenCalledWith(db.payload, ['vla'])
+    expect(screen.getByRole('link', { name: "Você quis dizer 'vela'?" }).getAttribute('href')).toBe(
+      '/shop?q=vela',
+    )
+  })
+
+  test('com achado no catálogo, a palavra parecida não é procurada', async () => {
+    found()
+    await renderShop({ q: 'vela' })
+    expect(db.suggest).not.toHaveBeenCalled()
+  })
+
   test('links novos do vazio com área de toque de 44 px', async () => {
     db.search.mockResolvedValue(new Map())
     db.suggest.mockResolvedValue('vela')

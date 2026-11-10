@@ -34,16 +34,19 @@ const loadShop = cache(async () => {
 /**
  * A busca da página, uma vez por requisição e termo: termos → sinônimos do
  * global "Catálogo" → índice. Os achados (id → nota) vão como `relevance` para
- * a ordem; sem nenhum, o "Você quis dizer" (palavra parecida do índice).
+ * a ordem; sem nenhum NO CATÁLOGO (o índice pode achar um id que o catálogo
+ * exclui: sem preço vendável, cache velho), o "Você quis dizer" (palavra
+ * parecida do índice).
  */
 const loadSearch = cache(async (q: string) => {
   const terms = searchTerms(q)
-  const [{ settings }, payload] = await Promise.all([
+  const [{ data, settings }, payload] = await Promise.all([
     loadShop(),
     getPayload({ config: configPromise }),
   ])
   const relevance = await searchRelevance(payload, terms, settings.synonyms)
-  const suggestion = relevance.size === 0 ? await suggestTerm(payload, terms) : null
+  const found = data.items.some((item) => relevance.has(item.id))
+  const suggestion = found ? null : await suggestTerm(payload, terms)
   return { relevance, suggestion }
 })
 
