@@ -7,7 +7,7 @@ import { loadTestEnv } from './tests/helpers/testEnv'
 const testEnv = loadTestEnv()
 
 /**
- * Metas de velocidade da home e da categoria no build de produção (`pnpm test:perf`): o
+ * Metas de velocidade da home, da categoria e do produto no build de produção (`pnpm test:perf`): o
  * mesmo banco de teste do e2e, mas `next build` + `next start`, que é o que
  * vai ao ar (no dev não há otimização nem cache, e os exemplos aparecem).
  */
@@ -50,8 +50,8 @@ export default defineConfig({
     timeout: 600_000,
     // Nunca reaproveitar um servidor já de pé: pode ser o dev, ligado ao banco de dev.
     reuseExistingServer: false,
-    // O `tsx/esm` do `test:perf` é só para o globalTeardown importar o Payload (limpeza
-    // do catálogo): o build e o servidor de produção rodam sem ele, como antes.
+    // O `tsx/esm` do `test:perf` é só para o globalTeardown e a spec do produto importarem
+    // o Payload: o build e o servidor de produção rodam sem ele, como antes.
     env: { ...testEnv, NODE_OPTIONS: '--no-deprecation' },
     url: 'http://localhost:3000',
   },

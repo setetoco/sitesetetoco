@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 
 /**
  * Medida de velocidade no celular lento (`pnpm test:perf`, playwright.perf.config.ts),
- * comum à home e à categoria. Metas (spec "Qualidade medida"): LCP ≤ 2500 ms,
+ * comum à home, à categoria e ao produto. Metas (spec "Qualidade medida"): LCP ≤ 2500 ms,
  * CLS ≤ 0,1 e INP ≤ 200 ms no celular, com CPU 4× mais lenta e rede "Fast 3G".
  */
 export const LCP_BUDGET_MS = 2500
@@ -18,10 +18,14 @@ const FAST_3G = {
   uploadThroughput: ((750 * 1000) / 8) * 0.9,
   latency: 150 * 3.75,
 }
+/** Espera mínima de qualquer arquivo pela rede lenta: o que chega antes disso não passou por ela. */
+export const SLOW_NETWORK_LATENCY_MS = FAST_3G.latency
 
 type Measures = {
   lcp: number
   lcpElement: string
+  /** Endereço da imagem do LCP; vazio quando o LCP é texto. */
+  lcpUrl: string
   cls: number
   shifts: string[]
   inp: number
@@ -42,16 +46,26 @@ declare global {
  * da Event Timing; abaixo disso nem é registrado).
  */
 function installObservers() {
-  window.__perf = { lcp: 0, lcpElement: '', cls: 0, shifts: [], inp: 0, eventEntries: 0 }
+  window.__perf = {
+    lcp: 0,
+    lcpElement: '',
+    lcpUrl: '',
+    cls: 0,
+    shifts: [],
+    inp: 0,
+    eventEntries: 0,
+  }
   const describe = (node: Node | null | undefined) =>
     node instanceof Element
       ? `${node.tagName.toLowerCase()}${node.id ? `#${node.id}` : ''}.${String(node.className).slice(0, 60)}`
       : String(node?.nodeName)
 
   new PerformanceObserver((list) => {
-    for (const entry of list.getEntries() as PerformanceEntry[] & { element?: Element | null }[]) {
+    type Lcp = PerformanceEntry & { element?: Element | null; url?: string }
+    for (const entry of list.getEntries() as Lcp[]) {
       window.__perf.lcp = entry.startTime
       window.__perf.lcpElement = describe(entry.element)
+      window.__perf.lcpUrl = entry.url ?? ''
     }
   }).observe({ type: 'largest-contentful-paint', buffered: true })
 

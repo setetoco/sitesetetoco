@@ -1,58 +1,85 @@
-import { expect, test, type ConsoleMessage } from '@playwright/test'
+import { expect, test, type ConsoleMessage, type Page } from '@playwright/test'
+
+import { FIXTURE_PRODUCTS } from '../helpers/catalogFixtures'
 
 /**
  * 404 da loja no build de produção (`pnpm test:perf`): o `notFound()` do
- * `[slug]` precisa responder 404 com a página da loja (cabeçalho e rodapé) e
- * ficar parado, sem recarregar em laço. E o painel (/admin), que carrega os
- * 404 acima das duas root layouts no próprio bundle, não pode citar nem baixar
- * o CSS e as fontes da loja (com qualquer nome de arquivo) nem o CSS do 404 global.
+ * `[slug]` e o da página do produto (slug inexistente ou rascunho) precisam
+ * responder 404 com a página da loja (cabeçalho e rodapé) e ficar parados, sem
+ * recarregar em laço; o produto à venda responde 200, também sem laço. E o
+ * painel (/admin), que carrega os 404 acima das duas root layouts no próprio
+ * bundle, não pode citar nem baixar o CSS e as fontes da loja (com qualquer nome
+ * de arquivo) nem o CSS do 404 global.
  */
 const base = 'http://localhost:3000'
-const url = `${base}/nao-existe`
+const bySlug = (slug: string) => FIXTURE_PRODUCTS.find((item) => item.slug === slug)!
+/** Produto simples à venda e o rascunho do catálogo do e2e (tests/helpers/catalogFixtures.ts). */
+const SIMPLE = bySlug('e2e-catalogo-01')
+const DRAFT = bySlug('e2e-catalogo-15')
+const NOT_FOUND_PATHS = ['/nao-existe', '/produto/nao-existe', `/produto/${DRAFT.slug}`]
 
-/** Só o aviso do próprio navegador para o documento 404 é esperado, e uma vez. */
-function unexpectedError(msg: ConsoleMessage) {
-  const isOwnDocument404 =
-    msg.text().startsWith('Failed to load resource') && msg.location().url === url
-  return msg.type() === 'error' && !isOwnDocument404
-}
-
-test('/nao-existe: 404 da loja com cabeçalho e rodapé, uma carga só e console limpo', async ({
-  page,
-  request,
-}) => {
-  const response = await request.get(url)
-  expect(response.status()).toBe(404)
-
-  let documents404 = 0
+/**
+ * Abre o endereço e fica 4 s olhando: o laço de recarga aparecia em menos de 1 s
+ * (~20 cargas por segundo). Conta os documentos com o `status` esperado, as buscas
+ * do RSC do endereço e os erros do console; o aviso do próprio navegador para um
+ * documento 404 é contado à parte (`document-404`).
+ */
+async function watchLoad(page: Page, url: string, status: number, assertPage: () => Promise<void>) {
+  let documents = 0
   let rscRefetches = 0
   const errors: string[] = []
+  const isOwnDocument404 = (msg: ConsoleMessage) =>
+    msg.text().startsWith('Failed to load resource') && msg.location().url === url
   page.on('response', (r) => {
-    if (r.url() === url && r.request().resourceType() === 'document' && r.status() === 404) {
-      documents404++
+    if (r.url() === url && r.request().resourceType() === 'document' && r.status() === status) {
+      documents++
     }
   })
   page.on('request', (r) => {
     if (r.url().startsWith(`${url}?_rsc=`)) rscRefetches++
   })
   page.on('console', (msg) => {
-    if (unexpectedError(msg)) errors.push(`${msg.type()}: ${msg.text()}`)
-    else if (msg.type() === 'error') errors.push('document-404')
+    if (msg.type() !== 'error') return
+    errors.push(status === 404 && isOwnDocument404(msg) ? 'document-404' : msg.text())
   })
   page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`))
 
   await page.goto(url)
-  await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Página não encontrada')
-  await expect(page.getByRole('banner')).toBeVisible()
-  await expect(page.getByRole('contentinfo', { name: 'Rodapé' })).toBeVisible()
-
-  // o laço de recarga aparecia em menos de 1 s (~20 cargas por segundo)
+  await assertPage()
   await page.waitForTimeout(4000)
-  expect(documents404, 'o documento 404 foi carregado uma vez').toBe(1)
+  expect(documents, `o documento ${status} foi carregado uma vez`).toBe(1)
   expect(rscRefetches, 'no máximo uma busca do RSC do endereço').toBeLessThanOrEqual(1)
   expect(errors.filter((e) => e !== 'document-404')).toEqual([])
   expect(errors.filter((e) => e === 'document-404').length).toBeLessThanOrEqual(1)
+}
+
+for (const path of NOT_FOUND_PATHS) {
+  test(`${path}: 404 da loja com cabeçalho e rodapé, uma carga só e console limpo`, async ({
+    page,
+    request,
+  }) => {
+    const url = `${base}${path}`
+    expect((await request.get(url)).status()).toBe(404)
+
+    await watchLoad(page, url, 404, async () => {
+      await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR')
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Página não encontrada')
+      await expect(page.getByRole('banner')).toBeVisible()
+      await expect(page.getByRole('contentinfo', { name: 'Rodapé' })).toBeVisible()
+    })
+  })
+}
+
+test('produto à venda: 200 com a página do produto, uma carga só e console limpo', async ({
+  page,
+  request,
+}) => {
+  const url = `${base}/produto/${SIMPLE.slug}`
+  expect((await request.get(url)).status()).toBe(200)
+
+  await watchLoad(page, url, 200, async () => {
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(SIMPLE.title)
+  })
 })
 
 test('painel: nem o CSS nem as fontes da loja entram no /admin, e o painel abre', async ({
