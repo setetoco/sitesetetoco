@@ -6,11 +6,11 @@ import { RenderBlocks } from '@/blocks/RenderBlocks'
 import { EmptyState } from '@/components/store/EmptyState'
 import { Button } from '@/components/ui/button'
 import { brand } from '@/lib/brand'
+import { isAdminPreview } from '@/lib/preview/isAdminPreview'
 import { RenderHero } from '@/heros/RenderHero'
 import { generateMeta } from '@/utilities/generateMeta'
 import configPromise from '@payload-config'
 import { getPayload } from 'payload'
-import { draftMode } from 'next/headers'
 import { notFound } from 'next/navigation'
 import React from 'react'
 
@@ -96,7 +96,8 @@ export async function generateMetadata({ params }: Args): Promise<Metadata> {
 }
 
 const queryPageBySlug = async ({ slug }: { slug: string }) => {
-  const { isEnabled: draft } = await draftMode()
+  // Rascunho só para administrador logado: o cookie do modo rascunho sozinho não basta.
+  const draft = await isAdminPreview()
 
   const payload = await getPayload({ config: configPromise })
 

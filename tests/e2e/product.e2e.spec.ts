@@ -519,4 +519,23 @@ test.describe('produto que não está à venda', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(DRAFT.title)
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/)
   })
+
+  test('sair do painel (sem o payload-token) com o cookie do rascunho: o rascunho volta a ser 404', async ({
+    page,
+  }) => {
+    await seedTestUser()
+    await login({ page, user: testUser })
+    const target = `/produto/${DRAFT.slug}`
+    await page.goto(previewUrl(target))
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(DRAFT.title)
+
+    // Só o login sai; o cookie do modo rascunho do Next (o mesmo para todo mundo) fica.
+    await page.context().clearCookies({ name: 'payload-token' })
+    const names = (await page.context().cookies(base)).map((cookie) => cookie.name)
+    expect(names).toContain('__prerender_bypass')
+    expect(names).not.toContain('payload-token')
+
+    await page.goto(`${base}${target}`)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Página não encontrada')
+  })
 })

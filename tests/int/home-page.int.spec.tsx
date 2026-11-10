@@ -13,12 +13,24 @@ import type { Page } from '@/payload-types'
  * seção vazia nem erro (sobram só o cabeçalho e o rodapé do layout).
  */
 
-const db = vi.hoisted(() => ({ pages: [] as unknown[], find: vi.fn() }))
+const db = vi.hoisted(() => ({
+  pages: [] as unknown[],
+  find: vi.fn(),
+  /** O cookie do modo rascunho do Next (o mesmo para todo mundo num build). */
+  draft: false,
+  /** Quem está logado agora (`payload.auth`): só administrador vê rascunho (tarefa 14b). */
+  user: null as null | { roles: ('admin' | 'customer')[] },
+  auth: vi.fn(),
+}))
+vi.mock('@payload-config', () => ({ default: {} }))
 vi.mock('payload', async (importOriginal) => ({
   ...(await importOriginal<typeof import('payload')>()),
-  getPayload: async () => ({ find: db.find }),
+  getPayload: async () => ({ find: db.find, auth: db.auth, logger: { error: vi.fn() } }),
 }))
-vi.mock('next/headers', () => ({ draftMode: async () => ({ isEnabled: false }) }))
+vi.mock('next/headers', () => ({
+  draftMode: async () => ({ isEnabled: db.draft }),
+  headers: async () => new Headers(),
+}))
 vi.mock('next/navigation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/navigation')>()),
   notFound: () => {
@@ -52,6 +64,9 @@ beforeEach(() => {
     removeEventListener: () => {},
   })) as unknown as typeof window.matchMedia
   db.pages = []
+  db.draft = false
+  db.user = null
+  db.auth.mockImplementation(async () => ({ permissions: {}, user: db.user }))
   db.find.mockImplementation(
     async ({ where }: { where: { and: { slug?: { equals: string } }[] } }) => {
       const slug = where.and.find((w) => w.slug)?.slug?.equals
@@ -62,6 +77,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.clearAllMocks()
   vi.restoreAllMocks()
 })
 
@@ -187,6 +203,44 @@ describe('home', () => {
 
   test('outra página que não existe continua sendo 404', async () => {
     await expect(PageTemplate(params('nao-existe'))).rejects.toThrow('NEXT_NOT_FOUND')
+  })
+})
+
+describe('rascunho (tarefa 14b)', () => {
+  const PUBLISHED_ONLY = { _status: { equals: 'published' } }
+  type PageRead = { collection: string; draft: boolean; where: { and: unknown[] } }
+  /** As leituras da coleção `pages` (os blocos da home leem outras coleções). */
+  const pageReads = (): PageRead[] =>
+    db.find.mock.calls
+      .map(([options]) => options as PageRead)
+      .filter((options) => options.collection === 'pages')
+
+  test.each([
+    ['ninguém logado', null],
+    ['cliente logado', { roles: ['customer' as const] }],
+  ])('cookie do rascunho com %s: só página publicada, como o público', async (_who, user) => {
+    db.draft = true
+    db.user = user
+    db.pages = [home()]
+    await renderPage()
+    const reads = pageReads()
+    expect(reads).toHaveLength(1)
+    expect(reads[0]).toMatchObject({
+      draft: false,
+      overrideAccess: false,
+      where: { and: expect.arrayContaining([PUBLISHED_ONLY]) },
+    })
+  })
+
+  test('cookie do rascunho com administrador logado: a última versão, inclusive rascunho', async () => {
+    db.draft = true
+    db.user = { roles: ['admin'] }
+    db.pages = [home({ _status: 'draft' })]
+    await renderPage()
+    const reads = pageReads()
+    expect(reads).toHaveLength(1)
+    expect(reads[0]).toMatchObject({ draft: true, overrideAccess: true })
+    expect(reads[0]!.where.and).not.toContainEqual(PUBLISHED_ONLY)
   })
 })
 

@@ -42,6 +42,8 @@ export async function GET(req: NextRequest): Promise<Response> {
     return new Response('A pré-visualização só aceita caminhos deste site.', { status: 500 })
   }
 
+  const draft = await draftMode()
+
   let auth
 
   try {
@@ -51,10 +53,9 @@ export async function GET(req: NextRequest): Promise<Response> {
     })
   } catch (error) {
     payload.logger.error({ err: error }, 'Error verifying token for live preview')
+    draft.disable()
     return new Response(FORBIDDEN, { status: 403 })
   }
-
-  const draft = await draftMode()
 
   // `payload.auth` devolve sempre `{ permissions, user }`: o que vale é o `user` dentro.
   const { user } = auth

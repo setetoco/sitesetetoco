@@ -11,7 +11,8 @@ import { getServerSideURL } from '@/utilities/getURL'
 
 /**
  * Etapa 8, tarefa 7: a rota `/produto/[slug]`: lê o produto uma vez por pedido
- * (público do cache; modo rascunho direto do banco), 404, o antigo
+ * (público do cache; modo rascunho, só para administrador logado, direto do
+ * banco — tarefa 14b), 404, o antigo
  * `?variant=<id>` → 308 para `?variacao=`, metadados (título, descrição,
  * canonical sem `?variacao`, Open Graph, `noindex` no rascunho), caminho
  * "Você está aqui" e o JSON-LD `Product`.
@@ -23,17 +24,24 @@ vi.mock('@/blocks/Code/CopyButton', () => ({ CopyButton: () => null }))
 const db = vi.hoisted(() => ({
   cached: vi.fn(),
   load: vi.fn(),
+  /** O cookie do modo rascunho do Next (o mesmo para todo mundo num build). */
   draft: false,
+  /** Quem está logado agora (`payload.auth`): só administrador vê rascunho. */
+  user: null as null | { roles: ('admin' | 'customer')[] },
   /** O que `getPayload` entrega: o leitor do rascunho recebe este mesmo objeto. */
-  payload: { marker: 'payload de teste' },
+  payload: { marker: 'payload de teste', auth: vi.fn(), logger: { error: vi.fn() } },
 }))
+const ADMIN = { roles: ['admin' as const] }
 vi.mock('@/lib/product/load', () => ({ getProductPage: db.cached, loadProductPage: db.load }))
 vi.mock('@payload-config', () => ({ default: {} }))
 vi.mock('payload', async (importOriginal) => ({
   ...(await importOriginal<typeof import('payload')>()),
   getPayload: async () => db.payload,
 }))
-vi.mock('next/headers', () => ({ draftMode: async () => ({ isEnabled: db.draft }) }))
+vi.mock('next/headers', () => ({
+  draftMode: async () => ({ isEnabled: db.draft }),
+  headers: async () => new Headers(),
+}))
 const nav = vi.hoisted(() => ({
   permanentRedirect: vi.fn((url: string) => {
     throw new Error(`NEXT_REDIRECT ${url}`)
@@ -170,6 +178,8 @@ async function productJsonLd(slug = 'vela-7-dias') {
 
 beforeEach(() => {
   db.draft = false
+  db.user = null
+  db.payload.auth.mockImplementation(async () => ({ permissions: {}, user: db.user }))
   db.cached.mockResolvedValue(product())
   process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME = 'nuvem-teste'
 })
@@ -189,13 +199,31 @@ describe('leitura', () => {
     expect(db.load).not.toHaveBeenCalled()
   })
 
-  test('no modo rascunho lê a última versão direto do banco (loadProductPage, draft: true)', async () => {
+  test('modo rascunho com administrador logado: a última versão direto do banco (loadProductPage, draft: true)', async () => {
     db.draft = true
+    db.user = ADMIN
     db.load.mockResolvedValue(product({ isDraft: true }))
     render(await ProductPage(args('vela-7-dias')))
     expect(db.load).toHaveBeenCalledWith(db.payload, 'vela-7-dias', { draft: true })
     expect(db.cached).not.toHaveBeenCalled()
   })
+
+  test.each([
+    ['ninguém logado', null],
+    ['cliente logado', { roles: ['customer' as const] }],
+  ])(
+    'cookie do rascunho com %s: o caminho público (cache), nunca o rascunho, e sem noindex',
+    async (_who, user) => {
+      db.draft = true
+      db.user = user
+      db.load.mockResolvedValue(product({ isDraft: true }))
+      render(await ProductPage(args('vela-7-dias')))
+      const metadata = await generateMetadata(args('vela-7-dias'))
+      expect(db.cached).toHaveBeenCalledWith('vela-7-dias')
+      expect(db.load).not.toHaveBeenCalled()
+      expect(metadata.robots).toBeUndefined()
+    },
+  )
 
   test('produto que não existe (ou não pode aparecer) → 404, na página e nos metadados', async () => {
     db.cached.mockResolvedValue(null)
@@ -257,6 +285,7 @@ describe('página', () => {
 
   test('rascunho sem preço vendável: a página abre, sem preço', async () => {
     db.draft = true
+    db.user = ADMIN
     db.load.mockResolvedValue(
       product({ isDraft: true, cents: 0, hasVariants: false, groups: [], variants: [] }),
     )
@@ -427,6 +456,7 @@ describe('metadados', () => {
 
   test('rascunho (pré-visualização do painel): noindex', async () => {
     db.draft = true
+    db.user = ADMIN
     db.load.mockResolvedValue(product({ isDraft: true }))
     const metadata = await generateMetadata(args('vela-7-dias'))
     expect(metadata.robots).toMatchObject({ index: false })

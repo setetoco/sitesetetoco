@@ -2,7 +2,6 @@ import configPromise from '@payload-config'
 import { convertLexicalToPlaintext } from '@payloadcms/richtext-lexical/plaintext'
 import type { Metadata } from 'next'
 import { getCldImageUrl } from 'next-cloudinary'
-import { draftMode } from 'next/headers'
 import { notFound, permanentRedirect } from 'next/navigation'
 import { getPayload } from 'payload'
 import { cache } from 'react'
@@ -15,6 +14,7 @@ import { NOINDEX } from '@/lib/catalog/route'
 import { BRL } from '@/lib/locale'
 import { productHref } from '@/lib/product/href'
 import { getProductPage, loadProductPage } from '@/lib/product/load'
+import { isAdminPreview } from '@/lib/preview/isAdminPreview'
 import {
   defaultVariant,
   isBuyable,
@@ -43,12 +43,11 @@ const DESCRIPTION_MAX = 160
 /**
  * O produto, lido uma vez por pedido (`cache`: metadados e página dividem o
  * resultado; a chave é só o slug). Público: do cache da tag `catalog`. Modo
- * rascunho (pré-visualização do painel): a última versão, direto do banco.
- * `null` = 404.
+ * rascunho (pré-visualização do painel, só para administrador logado): a última
+ * versão, direto do banco. `null` = 404.
  */
 const loadProduct = cache(async (slug: string): Promise<ProductPageData | null> => {
-  const { isEnabled: draft } = await draftMode()
-  if (!draft) return getProductPage(slug)
+  if (!(await isAdminPreview())) return getProductPage(slug)
   return loadProductPage(await getPayload({ config: configPromise }), slug, { draft: true })
 })
 

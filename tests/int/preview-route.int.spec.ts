@@ -9,6 +9,7 @@ import { GET } from '@/app/(app)/next/preview/route'
  * (`/next/preview`) só liga o modo rascunho para administrador logado. O
  * `payload.auth` devolve sempre um objeto (`{ permissions, user }`): o que
  * decide é o `user` dentro dele, e cliente (mesma coleção `users`) não entra.
+ * Tarefa 14b: erro ao conferir o login também desliga o modo rascunho.
  */
 
 const SECRET = 'segredo-de-teste'
@@ -75,6 +76,17 @@ describe('/next/preview', () => {
     )
     expect(mocks.enable).toHaveBeenCalledTimes(1)
     expect(mocks.disable).not.toHaveBeenCalled()
+  })
+
+  test('erro ao conferir o login: 403, no log, e o modo rascunho é desligado', async () => {
+    mocks.auth.mockRejectedValue(new Error('token inválido'))
+    const response = await preview({ path: PATH, previewSecret: SECRET })
+    expect(response.status).toBe(403)
+    expect(await response.text()).toBe('Você não tem permissão para pré-visualizar esta página.')
+    expect(mocks.logError).toHaveBeenCalledTimes(1)
+    expect(mocks.enable).not.toHaveBeenCalled()
+    expect(mocks.disable).toHaveBeenCalledTimes(1)
+    expect(mocks.redirect).not.toHaveBeenCalled()
   })
 
   test('segredo errado: 403 antes de olhar o login', async () => {
