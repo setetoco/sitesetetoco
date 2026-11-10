@@ -36,6 +36,11 @@ const subscribeScroll = (onChange: () => void) => {
   return () => window.removeEventListener('scroll', onChange)
 }
 
+/** A plataforma não muda depois de carregar: nada a assinar. */
+const subscribeNothing = () => () => {}
+/** Mac, iPhone e iPad usam ⌘; o resto, Ctrl. */
+const isMacPlatform = () => /Mac|iP(?:hone|ad|od)/.test(navigator.platform)
+
 /** Botão com cara de campo que abre a paleta (`.search-trigger` e `.mobile-search`). */
 const searchField =
   'w-full justify-start gap-3 rounded-pill border-[1.5px] border-transparent bg-superficie-cartao text-left text-sm font-regular text-texto-secundario no-underline hover:border-destaque-marca hover:text-texto-secundario hover:shadow-halo'
@@ -71,6 +76,9 @@ export function HeaderClient({ header, categories, isProduction }: Props) {
     () => false,
   )
   const openSearch = () => setSearchOpen(true)
+  // Tecla do atalho da busca: "Ctrl K" no servidor e na hidratação, "⌘ K" só depois de
+  // montar num Mac (sem diferença entre servidor e cliente).
+  const isMac = React.useSyncExternalStore(subscribeNothing, isMacPlatform, () => false)
 
   // Exemplo (Favoritos, WhatsApp de exemplo) nunca vai para produção, nem com
   // "Conteúdo de exemplo" desmarcado. O número real (src/lib/brand.ts) vale sempre.
@@ -142,7 +150,7 @@ export function HeaderClient({ header, categories, isProduction }: Props) {
               variant="link"
               size="clear"
               aria-haspopup="dialog"
-              aria-keyshortcuts="/"
+              aria-keyshortcuts="Control+K Meta+K"
               onClick={openSearch}
               className={cn(
                 searchField,
@@ -151,8 +159,8 @@ export function HeaderClient({ header, categories, isProduction }: Props) {
             >
               <Icon name="search" />
               <span className="flex-1 truncate">Busque por firmas, pingentes, pedras…</span>
-              <kbd aria-hidden className={kbd}>
-                /
+              <kbd aria-hidden className={cn(kbd, 'whitespace-nowrap')}>
+                {isMac ? '⌘ K' : 'Ctrl K'}
               </kbd>
               <span
                 aria-hidden

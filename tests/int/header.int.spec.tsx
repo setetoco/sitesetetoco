@@ -217,33 +217,76 @@ describe('cabeçalho: WhatsApp e Favoritos', () => {
 })
 
 describe('busca (paleta)', () => {
-  test('o atalho "/" abre a paleta com o foco no campo', () => {
+  // Atalho Ctrl+K / ⌘+K (WCAG 2.1.4: tecla única "/" saiu em 09/11/2026).
+  test('Ctrl+K abre a paleta com o foco no campo e segura o Ctrl+K do navegador', () => {
     renderHeader()
     expect(palette()).toBeNull()
+    let prevented = false
     act(() => {
-      fireEvent.keyDown(document.body, { key: '/' })
+      prevented = !fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
     })
+    expect(prevented).toBe(true)
     expect(palette()).not.toBeNull()
     expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Buscar produtos' }))
   })
 
-  test('"/" digitado num campo não abre a paleta', () => {
+  test('⌘+K abre a paleta (Mac)', () => {
+    renderHeader()
+    act(() => {
+      fireEvent.keyDown(document.body, { key: 'K', metaKey: true })
+    })
+    expect(palette()).not.toBeNull()
+  })
+
+  test('"/" sozinho não abre mais a paleta (e não é cancelado)', () => {
+    renderHeader()
+    const notPrevented = fireEvent.keyDown(document.body, { key: '/' })
+    expect(notPrevented).toBe(true)
+    expect(palette()).toBeNull()
+  })
+
+  test('Alt+Ctrl+K e Shift+Ctrl+K não abrem a paleta', () => {
+    renderHeader()
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true, altKey: true })
+    expect(palette()).toBeNull()
+    fireEvent.keyDown(document.body, { key: 'K', ctrlKey: true, shiftKey: true })
+    expect(palette()).toBeNull()
+  })
+
+  test('Ctrl+K com o foco num campo não abre a paleta (como o protótipo)', () => {
     renderHeader()
     const input = document.createElement('input')
     document.body.appendChild(input)
     input.focus()
-    fireEvent.keyDown(input, { key: '/' })
+    fireEvent.keyDown(input, { key: 'k', ctrlKey: true })
     expect(palette()).toBeNull()
     input.remove()
   })
 
-  test('"/" com o foco dentro de um painel aberto não abre outra camada', () => {
+  test('Ctrl+K com o foco dentro de um painel aberto não abre outra camada', () => {
     renderHeader()
     fireEvent.click(cartButton())
     const link = screen.getByRole('link', { name: 'Ver produtos' })
     link.focus()
-    fireEvent.keyDown(link, { key: '/' })
+    fireEvent.keyDown(link, { key: 'k', ctrlKey: true })
     expect(palette()).toBeNull()
+  })
+
+  test('o gatilho anuncia o atalho e mostra a tecla da plataforma', () => {
+    try {
+      Object.defineProperty(navigator, 'platform', { value: 'Linux x86_64', configurable: true })
+      renderHeader()
+      expect(desktopSearch().getAttribute('aria-keyshortcuts')).toBe('Control+K Meta+K')
+      const hint = desktopSearch().querySelector('kbd')!
+      expect(hint.getAttribute('aria-hidden')).toBe('true')
+      expect(hint.textContent).toBe('Ctrl K')
+      cleanup()
+      Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true })
+      renderHeader()
+      expect(desktopSearch().querySelector('kbd')!.textContent).toBe('⌘ K')
+    } finally {
+      Reflect.deleteProperty(navigator, 'platform')
+    }
   })
 
   test('Enter busca o termo em /shop?q=…', () => {

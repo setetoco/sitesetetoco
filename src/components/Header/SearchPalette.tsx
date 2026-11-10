@@ -24,7 +24,7 @@ type Props = {
   isProduction: boolean
 }
 
-/** Onde a pessoa está digitando: ali o "/" é texto, não atalho. */
+/** Onde a pessoa está digitando: ali o Ctrl/⌘+K fica com o campo (como o protótipo). */
 function isTyping(el: Element | null) {
   return (
     el instanceof HTMLElement &&
@@ -67,7 +67,7 @@ const chip =
 /**
  * Paleta de busca (`.palette` de home.html) sobre `ui/dialog`: foco preso, fundo
  * inerte, Esc fecha e o foco volta a quem abriu (botão do cabeçalho, campo do
- * celular ou o atalho "/"). No celular ocupa a tela inteira, com "Fechar busca"
+ * celular ou o atalho Ctrl/⌘+K). No celular ocupa a tela inteira, com "Fechar busca"
  * (falha da auditoria). Campo vazio: sugestões do painel (só com `isVisible`).
  *
  * Resultados ao vivo (combobox com listbox do WAI-ARIA): a partir de 2 letras,
@@ -135,11 +135,15 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
 
   React.useEffect(() => {
     if (open) return
+    // Ctrl+K (Windows/Linux) ou ⌘+K (Mac), como o protótipo; a tecla única "/" saiu
+    // (WCAG 2.1.4). Com Alt ou Shift junto é outro atalho, não este.
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return
+      if (event.key.toLowerCase() !== 'k' || !(event.ctrlKey || event.metaKey)) return
+      if (event.altKey || event.shiftKey || (event.ctrlKey && event.metaKey)) return
       if (isTyping(document.activeElement) || isTyping(event.target as Element | null)) return
-      // Uma camada por vez: com gaveta ou painel aberto (foco dentro), o "/" não abre a paleta.
+      // Uma camada por vez: com gaveta ou painel aberto (foco dentro), o atalho não abre a paleta.
       if (document.activeElement?.closest('[role="dialog"]')) return
+      // Segura o Ctrl/⌘+K do próprio navegador (barra de endereço).
       event.preventDefault()
       onOpenChange(true)
     }

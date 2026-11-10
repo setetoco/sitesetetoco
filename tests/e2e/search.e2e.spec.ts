@@ -13,7 +13,7 @@ import { smallTouchTargets } from '../helpers/touch'
 
 /**
  * Busca num navegador de verdade, sobre o catálogo do e2e
- * (tests/helpers/catalogFixtures.ts): a paleta do cabeçalho (atalho "/",
+ * (tests/helpers/catalogFixtures.ts): a paleta do cabeçalho (atalho Ctrl+K,
  * resultados ao vivo de `/busca/sugestoes`) e a página de resultados
  * (`/shop?q=`). "ogun" acha os produtos de Ogum pela tolerância a erro de
  * digitação do índice (`word_similarity` do pg_trgm, src/lib/search/query.ts):
@@ -74,7 +74,7 @@ test.afterAll(async ({ request }) => {
 
 async function open(page: Page, viewport: { width: number; height: number }, path = '/') {
   await page.setViewportSize(viewport)
-  // Espera a hidratação: antes dela o atalho "/" e os botões ainda não respondem.
+  // Espera a hidratação: antes dela o atalho Ctrl+K e os botões ainda não respondem.
   await page.goto(`${base}${path}`, { waitUntil: 'networkidle' })
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 }
@@ -87,14 +87,14 @@ const notFound = (page: Page) =>
   palette(page).locator('p:not([role="status"])', { hasText: `Nada encontrado para '${NOTHING}'.` })
 const cardNames = (page: Page) => page.locator('#resultados').getByRole('heading', { level: 3 })
 
-/** Abre a paleta (atalho "/" no computador, o campo do cabeçalho no celular) e digita. */
+/** Abre a paleta (atalho Ctrl+K no computador, o campo do cabeçalho no celular) e digita. */
 async function searchFor(page: Page, term: string, via: 'atalho' | 'toque' = 'atalho') {
-  // O "/" pode chegar antes da hidratação (o `networkidle` não a garante): tenta de novo.
+  // O Ctrl+K pode chegar antes da hidratação (o `networkidle` não a garante): tenta de novo.
   // Só abre se a paleta ainda não está na tela: numa repetição, o gatilho já estaria sob a
-  // sobreposição (o clique travaria) e o "/" iria para o campo como texto.
+  // sobreposição (o clique travaria) e o Ctrl+K cairia no campo, que o ignora.
   await expect(async () => {
     if (!(await palette(page).isVisible())) {
-      if (via === 'atalho') await page.keyboard.press('/')
+      if (via === 'atalho') await page.keyboard.press('Control+k')
       else await page.getByRole('button', { name: /^Busque por/ }).click()
     }
     await expect(field(page)).toBeFocused({ timeout: 1_000 })
@@ -134,7 +134,7 @@ async function shot(page: Page, testInfo: TestInfo, name: string) {
 }
 
 test.describe('busca em 1440 px', () => {
-  test('atalho "/", "ogun" mostra a guia; setas + Enter abrem o produto', async ({ page }) => {
+  test('atalho Ctrl+K, "ogun" mostra a guia; setas + Enter abrem o produto', async ({ page }) => {
     await open(page, DESKTOP)
     await searchFor(page, 'ogun')
 
