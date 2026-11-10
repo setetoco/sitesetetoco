@@ -3,6 +3,8 @@
 import { createLocalReq, getPayload, Payload } from 'payload'
 import config from '@/payload.config'
 import { seed } from '@/endpoints/seed'
+import { catalogProducts, materials, purposes } from '@/endpoints/seed/catalogProducts'
+import { PAGE_SIZE } from '@/lib/catalog/query'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -14,6 +16,17 @@ let payload: Payload
 const startedAt = new Date()
 
 const titles = (docs: { title?: string | null }[]) => docs.map((doc) => doc.title).sort()
+
+/**
+ * Os dois produtos de exemplo que `src/endpoints/seed/index.ts` cria à mão (a vela e a
+ * guia) e, derivados de `catalogProducts`, os provisórios que enchem o catálogo
+ * (mais de 12 em Guias: paginação). Mudou o seed, muda aqui junto.
+ */
+const BASE_PRODUCTS = [
+  { title: 'Vela de 7 dias branca', category: 'Velas', material: 'Parafina' },
+  { title: 'Guia de miçangas', category: 'Guias', material: 'Miçanga' },
+]
+const SEEDED_PRODUCTS = [...BASE_PRODUCTS, ...catalogProducts]
 
 describe('modelo de dados do seed', () => {
   beforeAll(async () => {
@@ -51,16 +64,22 @@ describe('modelo de dados do seed', () => {
   it('semeia as 3 finalidades', async () => {
     const { docs } = await payload.find({ collection: 'purposes', limit: 100 })
     expect(titles(docs)).toEqual(['Congá', 'Iniciantes', 'Proteção'])
+    expect(titles(docs)).toEqual([...purposes].sort())
   })
 
-  it('semeia os 3 materiais e liga aos produtos', async () => {
+  it('semeia os 3 materiais e liga um a cada produto', async () => {
     const { docs } = await payload.find({ collection: 'materials', limit: 100 })
     expect(titles(docs)).toEqual(['Miçanga', 'Parafina', 'Pedra natural'])
+    expect(titles(docs)).toEqual([...materials].sort())
+
     const { docs: products } = await payload.find({ collection: 'products', depth: 1, limit: 100 })
-    const linked = products.map((p) =>
-      (p.materials ?? []).map((m) => (typeof m === 'object' ? m.title : m)),
-    )
-    expect(linked.map((m) => m.join(',')).sort()).toEqual(['Miçanga', 'Parafina'])
+    const linked = products.map((p) => ({
+      title: p.title,
+      material: (p.materials ?? []).map((m) => (typeof m === 'object' ? m.title : m)).join(','),
+    }))
+    const expected = SEEDED_PRODUCTS.map(({ title, material }) => ({ title, material }))
+    const byTitle = (a: { title: string }, b: { title: string }) => a.title.localeCompare(b.title)
+    expect(linked.sort(byTitle)).toEqual(expected.sort(byTitle))
   })
 
   it('semeia mídia de arquivos locais com alt em pt-BR, nunca o exemplo do Payload', async () => {
@@ -73,11 +92,12 @@ describe('modelo de dados do seed', () => {
     }
   })
 
-  it('semeia 2 produtos de exemplo com dados de envio e relações', async () => {
+  it('semeia a vela, a guia e os provisórios do catálogo, publicados, com dados de envio e relações', async () => {
     const { docs } = await payload.find({ collection: 'products', depth: 1, limit: 100 })
-    expect(docs).toHaveLength(2)
+    expect(titles(docs)).toEqual(SEEDED_PRODUCTS.map((p) => p.title).sort())
 
     for (const product of docs) {
+      expect(product._status).toBe('published')
       expect(product.sku).toBeTruthy()
       expect(product.weight).toBeGreaterThan(0)
       expect(product.height).toBeGreaterThan(0)
@@ -85,14 +105,19 @@ describe('modelo de dados do seed', () => {
       expect(product.length).toBeGreaterThan(0)
       expect(product.orixas?.length).toBeGreaterThan(0)
       expect(product.purposes?.length).toBeGreaterThan(0)
+      expect(product.gallery?.length).toBeGreaterThan(0)
     }
+    // SKU único por produto (as variações têm o teste próprio, abaixo).
+    expect(new Set(docs.map((p) => p.sku)).size).toBe(docs.length)
 
     const categoryTitles = docs.flatMap((product) =>
       (product.categories ?? []).map((category) =>
         typeof category === 'object' ? category.title : category,
       ),
     )
-    expect(categoryTitles.sort()).toEqual(['Guias', 'Velas'])
+    expect(categoryTitles.sort()).toEqual(SEEDED_PRODUCTS.map((p) => p.category).sort())
+    // Guias passa de uma página do catálogo (12 por página): é o que prova a paginação.
+    expect(categoryTitles.filter((title) => title === 'Guias').length).toBeGreaterThan(PAGE_SIZE)
   })
 
   it('cada variação semeada tem SKU próprio', async () => {
