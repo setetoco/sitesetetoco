@@ -50,16 +50,23 @@ const loadSearch = cache(async (q: string) => {
 type Loaded = Awaited<ReturnType<typeof loadShop>>
 type Found = Awaited<ReturnType<typeof loadSearch>>
 
+/** Maior id do Postgres (`integer`): acima disso a consulta lançaria "out of range". */
+const MAX_PG_INT = 2_147_483_647
+
+/** Id de categoria que vale a pena consultar: "1"…"2147483647" (sem zero à esquerda, sinal ou decimal). */
+const isCategoryId = (value: string | undefined): value is string =>
+  value !== undefined && /^[1-9]\d{0,9}$/.test(value) && Number(value) <= MAX_PG_INT
+
 /**
  * Link antigo do exemplo (`/shop?category=<id>`): o destino é a categoria
  * pelo slug, com os outros parâmetros na ordem canônica e sem o `q` (a página
- * da categoria não busca); id que não é número ou não existe → a própria
- * `/shop` sem ele (aí o `q` fica: lá a busca vale).
+ * da categoria não busca); id que não é número (ou passa do int4) ou não
+ * existe → a própria `/shop` sem ele (aí o `q` fica: lá a busca vale).
  */
 async function legacyCategoryTarget(loaded: Loaded, search: SearchParams): Promise<string> {
   const { category, ...rest } = search
   const id = Array.isArray(category) ? category[0] : category
-  const slug = id && /^[1-9]\d{0,9}$/.test(id) ? await getCategorySlug(Number(id)) : null
+  const slug = isCategoryId(id) ? await getCategorySlug(Number(id)) : null
   if (!slug) return catalogHref(PATH, queryFor(loaded, rest, true))
   const path = `/categoria/${encodeURIComponent(slug)}`
   return catalogHref(path, { ...queryFor(loaded, rest, false), q: null })

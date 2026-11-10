@@ -106,13 +106,19 @@ describe('/shop?category=<id> (link antigo do exemplo)', () => {
     )
   })
 
-  test.each([['abc'], ['1.5'], ['-1'], ['']])(
-    'id %j (não é número) → /shop, sem consultar o banco',
+  test.each([['abc'], ['1.5'], ['-1'], [''], ['2147483648'], ['9999999999']])(
+    'id %j (não é número ou passa do int4) → /shop, sem consultar o banco',
     async (category) => {
       await expect(open({ category })).rejects.toThrow(/^NEXT_REDIRECT \/shop$/)
       expect(db.categorySlug).not.toHaveBeenCalled()
     },
   )
+
+  test('o maior id do Postgres (2147483647) ainda é consultado', async () => {
+    db.categorySlug.mockResolvedValue(null)
+    await expect(open({ category: '2147483647' })).rejects.toThrow(/^NEXT_REDIRECT \/shop$/)
+    expect(db.categorySlug).toHaveBeenCalledWith(2147483647)
+  })
 
   test('sem category: nenhum redirecionamento', async () => {
     await open({ ordem: 'menor-preco' })
