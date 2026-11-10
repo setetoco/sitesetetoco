@@ -1,13 +1,30 @@
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
+import { getPayload } from 'payload'
+
+import config from '../../src/payload.config.js'
+import { deleteCatalogFixtures } from '../helpers/catalogFixtures'
+import { refreshDevCache } from '../helpers/devCache'
 
 /**
  * Teste de foto do /design-system: qualquer mudança visual reprova até a
  * referência ser regerada de propósito (`pnpm test:e2e --update-snapshots`).
  * Referências no git: design-system-visual.e2e.spec.ts-snapshots/.
+ *
+ * O cabeçalho e o rodapé listam as categorias do banco: a referência é tirada
+ * sem o catálogo do e2e (tests/helpers/catalogFixtures.ts), que o `webServer`
+ * grava antes de subir e o `afterAll` de catalog.e2e.spec.ts apaga. Sozinho ou
+ * na rodada inteira, este spec parte do mesmo estado: apaga e regrava o cache.
  */
 const url = 'http://localhost:3000/design-system'
 const stylePath = path.join(import.meta.dirname, 'screenshot.css')
+
+test.beforeAll(async ({ request }) => {
+  // A 1ª chamada ao Payload neste processo sobe o schema no Neon: pode passar de 30 s.
+  test.setTimeout(120_000)
+  await deleteCatalogFixtures(await getPayload({ config }))
+  await refreshDevCache(request)
+})
 
 async function ready(page: Page) {
   // A barra de avisos do cabeçalho gira a cada 5 s: com movimento reduzido ela nasce parada.
