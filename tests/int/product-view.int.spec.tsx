@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -302,6 +302,24 @@ describe('variação', () => {
     rerender(<ProductView data={product()} initialVariantId={8} />)
     expect(screen.getByText('R$ 31,90')).toBeTruthy()
     expect(screen.getByRole('radio', { name: /Azul/ }).getAttribute('aria-checked')).toBe('true')
+  })
+
+  test('a galeria segue a variação: abre na foto dela e troca junto com a escolha', () => {
+    const gallery = [
+      { image: { src: '/api/media/file/frente.webp', alt: 'Vela de frente' }, optionId: null },
+      { image: { src: '/api/media/file/verde.webp', alt: 'Vela verde' }, optionId: 10 },
+      { image: { src: '/api/media/file/azul.webp', alt: 'Vela azul' }, optionId: 11 },
+    ]
+    const data = product({ gallery })
+    const main = () =>
+      within(screen.getByRole('region', { name: 'Fotos do produto' }))
+        .getAllByRole('img')
+        .find((img) => !img.closest('button'))!
+    const { rerender } = render(<ProductView data={data} initialVariantId={7} />)
+    expect(main().getAttribute('alt')).toBe('Vela verde')
+    fireEvent.click(screen.getByRole('radio', { name: /Azul/ }))
+    rerender(<ProductView data={data} initialVariantId={7} />)
+    expect(main().getAttribute('alt')).toBe('Vela azul')
   })
 
   test('variações ligadas sem nenhuma à venda: "Esgotado", preço "a partir de" em texto-secundario, sem seletor nem compra', () => {

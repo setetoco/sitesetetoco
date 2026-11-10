@@ -15,6 +15,7 @@ import {
   Play,
   Plus,
   TriangleAlert,
+  ZoomIn,
   type IconNode,
 } from 'lucide-react'
 import React from 'react'
@@ -253,6 +254,7 @@ export const ICONS = {
   truck: Truck,
   user: User,
   warning: TriangleAlert,
+  zoomIn: ZoomIn,
 } as const
 
 export type IconName = keyof typeof ICONS

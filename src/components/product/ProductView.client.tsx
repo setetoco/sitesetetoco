@@ -3,6 +3,7 @@
 import { useSearchParams } from 'next/navigation'
 
 import { AddToCart } from '@/components/Cart/AddToCart'
+import { ProductGallery } from '@/components/product/ProductGallery.client'
 import { VariantPicker } from '@/components/product/VariantPicker.client'
 import { Badge } from '@/components/store/Badge'
 import { Price } from '@/components/store/Price'
@@ -53,8 +54,13 @@ export function ProductView({ data, initialVariantId }: Props) {
 
   return (
     <article className="mb-secao grid items-start gap-6 lg:grid-cols-[1.05fr_0.95fr] lg:gap-10">
-      {/* Tarefa 10: <ProductGallery photos={data.gallery} activeOptionIds={variant?.optionIds ?? []} productName={data.title} /> */}
-      <div className="lg:sticky lg:top-[calc(var(--spacing-altura-cabecalho)+var(--spacing-altura-menu-categorias)+--spacing(4))]" />
+      <div className="lg:sticky lg:top-[calc(var(--spacing-altura-cabecalho)+var(--spacing-altura-menu-categorias)+--spacing(4))]">
+        <ProductGallery
+          photos={data.gallery}
+          activeOptionIds={variant?.optionIds ?? []}
+          productName={data.title}
+        />
+      </div>
 
       <section aria-label="Informações de compra" className="flex flex-col gap-4.5">
         <SectionTitle as="h1" eyebrow={data.category?.title} className="text-balance">

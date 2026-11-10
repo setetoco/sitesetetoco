@@ -7,7 +7,7 @@ import type { IconName } from '@/components/ui/icon'
  * - `sizes`: a largura real mostrada em cada faixa de tela, para o navegador
  *   baixar só o necessário. Conta com `max-w-loja` (1240) menos o respiro
  *   lateral (2 × 32 px) = 1176 px de conteúdo, e o vão das grades (20 px).
- * - produto (card, página, miniatura do carrinho): foto inteira (`contain`) sobre fundo claro, nunca cortada.
+ * - produto (card, página, miniaturas, zoom): foto inteira (`contain`) sobre fundo claro, nunca cortada.
  *   Categoria e blog: preenchem a caixa; o Cloudinary corta no ponto de
  *   interesse (`g_auto`), então só a área mostrada trafega.
  * - slide do hero e editorial: sem proporção fixa (`ratio: null`). A caixa tem a
@@ -38,6 +38,23 @@ export const IMAGE_USAGES = {
     fit: 'contain',
     icon: 'package',
     sizes: '(min-width: 1280px) 600px, (min-width: 1024px) 50vw, 100vw',
+  },
+  // miniatura da galeria (.g-thumb de produto.html): 72 px em toda tela
+  productThumb: {
+    aspect: 'aspect-produto',
+    ratio: '1:1',
+    fit: 'contain',
+    icon: 'package',
+    sizes: '72px',
+  },
+  // zoom da galeria: o modal tem 768 px (sm:max-w-3xl) menos o respiro (2 × 24) = 720;
+  // no celular, a tela toda. Maior que a principal (≈ 600): senão o zoom não amplia nada.
+  productZoom: {
+    aspect: 'aspect-produto',
+    ratio: '1:1',
+    fit: 'contain',
+    icon: 'package',
+    sizes: '(min-width: 640px) 720px, 100vw',
   },
   // miniatura do mini-carrinho (.minicart .thumb de home.html): 52 px em toda tela
   cartThumb: {
