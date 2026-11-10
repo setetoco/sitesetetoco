@@ -17,6 +17,9 @@ import { getServerSideURL } from '@/utilities/getURL'
  * "Você está aqui" e o JSON-LD `Product`.
  */
 
+// O RichText traz os blocos do template; o de código importa o @payloadcms/ui (CSS que o Node não lê).
+vi.mock('@/blocks/Code/CopyButton', () => ({ CopyButton: () => null }))
+
 const db = vi.hoisted(() => ({
   cached: vi.fn(),
   load: vi.fn(),
@@ -282,6 +285,26 @@ describe('página', () => {
     expect(keys).not.toContain('description')
     expect(keys).not.toContain('usageCare')
     expect(keys).not.toContain('meta')
+  })
+
+  test('"Sobre este produto" e "Uso e cuidados" saem do servidor, depois da compra', async () => {
+    db.cached.mockResolvedValue(product({ usageCare: richText('Acenda num suporte firme.') }))
+    render(await ProductPage(args('vela-7-dias')))
+    const buy = screen.getByRole('region', { name: 'Informações de compra' })
+    const about = screen.getByRole('region', { name: 'Sobre este produto' })
+    const usage = screen.getByRole('region', { name: 'Uso e cuidados' })
+    expect(within(about).getByText('Vela de parafina para sete dias.')).toBeTruthy()
+    expect(within(usage).getByText('Acenda num suporte firme.')).toBeTruthy()
+    expect(buy.compareDocumentPosition(about) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(about.compareDocumentPosition(usage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  test('ficha do produto na compra, montada do cadastro', async () => {
+    db.cached.mockResolvedValue(product({ origin: 'Brasil', weightGrams: 700 }))
+    render(await ProductPage(args('vela-7-dias')))
+    const buy = screen.getByRole('region', { name: 'Informações de compra' })
+    expect(within(buy).getByRole('heading', { level: 2, name: 'Ficha do produto' })).toBeTruthy()
+    expect(within(buy).getByText('Origem').nextElementSibling?.textContent).toBe('Brasil')
   })
 
   test('sem categoria: Início › produto', async () => {

@@ -4,6 +4,7 @@ import { useSearchParams } from 'next/navigation'
 
 import { AddToCart } from '@/components/Cart/AddToCart'
 import { ProductGallery } from '@/components/product/ProductGallery.client'
+import { ProductSpecs } from '@/components/product/ProductSpecs'
 import { VariantPicker } from '@/components/product/VariantPicker.client'
 import { Badge } from '@/components/store/Badge'
 import { Price } from '@/components/store/Price'
@@ -12,6 +13,7 @@ import { SecurityNotice } from '@/components/store/SecurityNotice'
 import { formatMeasure } from '@/lib/locale'
 import { productHref } from '@/lib/product/href'
 import { isBuyable, VARIANT_PARAM, variantFromParam, variantValue } from '@/lib/product/selection'
+import { specRows } from '@/lib/product/specs'
 import type { PageVariant, ProductPageData } from '@/lib/product/types'
 import { cn } from '@/utilities/cn'
 
@@ -121,7 +123,7 @@ export function ProductView({ data, initialVariantId }: Props) {
           <p className="text-center text-xs text-texto-secundario">Compra segura · Mercado Pago</p>
         </div>
 
-        {/* Tarefa 11: <ProductSpecs rows={specRows(data, variant?.sku ?? data.sku)} /> */}
+        <ProductSpecs rows={specRows(data, variant?.sku ?? null)} />
       </section>
     </article>
   )

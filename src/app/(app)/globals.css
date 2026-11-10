@@ -56,6 +56,59 @@
   }
 }
 
+/* Texto do painel na loja (descrição e uso do produto), só com tokens: no
+   lugar do `prose`, cujas cores de negrito, marcador e citação não são tokens.
+   Corpo 16 px em `texto-secundario`, negrito em `texto-primario` (a `.desc` de
+   produto.html); listas com marcador (o preflight tira); título do texto menor
+   que o `h2` da seção. */
+@utility texto-painel {
+  font-size: var(--text-base);
+  line-height: var(--leading-texto);
+  color: var(--color-texto-secundario);
+
+  & :where(p, ul, ol) {
+    margin-bottom: --spacing(4);
+    text-wrap: pretty;
+  }
+
+  & :where(ul, ol) {
+    padding-left: --spacing(5);
+  }
+
+  & :where(ul) {
+    list-style-type: disc;
+  }
+
+  & :where(ol) {
+    list-style-type: decimal;
+  }
+
+  & :where(li) {
+    margin-bottom: --spacing(1);
+  }
+
+  & :where(strong) {
+    font-weight: var(--font-weight-semiforte);
+    color: var(--color-texto-primario);
+  }
+
+  & :where(a) {
+    color: var(--color-texto-primario);
+    text-decoration-line: underline;
+  }
+
+  & :where(h1, h2, h3, h4) {
+    margin-top: --spacing(6);
+    margin-bottom: --spacing(2);
+    font-family: var(--font-display);
+    font-size: var(--text-lg);
+    font-weight: var(--font-weight-semiforte);
+    line-height: var(--leading-titulo);
+    color: var(--color-texto-primario);
+    text-wrap: balance;
+  }
+}
+
 /* Ponte shadcn → tokens (tokens.css). Nenhuma cor aqui; só referência a token. */
 :root {
   --background: var(--color-superficie-base);

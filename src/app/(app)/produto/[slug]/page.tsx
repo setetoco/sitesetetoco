@@ -8,6 +8,7 @@ import { getPayload } from 'payload'
 import { cache } from 'react'
 
 import { Breadcrumb, type Crumb } from '@/components/catalog/Breadcrumb'
+import { ProductStory } from '@/components/product/ProductStory'
 import { ProductView } from '@/components/product/ProductView.client'
 import { brand } from '@/lib/brand'
 import { NOINDEX } from '@/lib/catalog/route'
@@ -153,6 +154,7 @@ export default async function ProductPage({ params, searchParams }: Args) {
       )}
       <Breadcrumb items={breadcrumb} />
       <ProductView data={view} initialVariantId={initial?.id ?? null} />
+      <ProductStory description={data.description} usageCare={data.usageCare} />
     </div>
   )
 }

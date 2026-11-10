@@ -9,7 +9,7 @@ import type { PageVariant, VariantGroup } from '@/lib/product/types'
  * Etapa 8, tarefa 9: a área de compra da página do produto (linha da
  * categoria, `h1`, selo, preço com Pix e parcelas, unidade e peso, seletor de
  * variação, aviso de segurança, botão de compra e a linha de confiança) e o
- * `AddToCart` da loja.
+ * `AddToCart` da loja; a ficha com o SKU da variação escolhida (tarefa 11).
  */
 
 /**
@@ -317,6 +317,26 @@ describe('variação', () => {
     rerender(<ProductView data={product()} initialVariantId={8} />)
     expect(screen.getByText('R$ 31,90')).toBeTruthy()
     expect(screen.getByRole('radio', { name: /Azul/ }).getAttribute('aria-checked')).toBe('true')
+  })
+
+  test('a ficha mostra o SKU da variação escolhida e troca junto com a escolha', () => {
+    const sku = () =>
+      within(document.querySelector('dl')!).getByText('SKU').nextElementSibling?.textContent
+    const data = product({ sku: 'VEL-7D' })
+    const { rerender } = render(<ProductView data={data} initialVariantId={7} />)
+    expect(screen.getByRole('heading', { level: 2, name: 'Ficha do produto' })).toBeTruthy()
+    expect(sku()).toBe('VEL-VERDE')
+    fireEvent.click(screen.getByRole('radio', { name: /Azul/ }))
+    rerender(<ProductView data={data} initialVariantId={7} />)
+    expect(sku()).toBe('VEL-AZUL')
+  })
+
+  test('variação sem SKU: o SKU do produto', () => {
+    const data = product({ sku: 'VEL-7D', variants: [variant(7), azul] })
+    render(<ProductView data={data} initialVariantId={7} />)
+    expect(
+      within(document.querySelector('dl')!).getByText('SKU').nextElementSibling?.textContent,
+    ).toBe('VEL-7D')
   })
 
   test('a galeria segue a variação: abre na foto dela e troca junto com a escolha', () => {

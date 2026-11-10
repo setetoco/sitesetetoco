@@ -1,0 +1,186 @@
+import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical'
+import { cleanup, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+
+import { ProductSpecs } from '@/components/product/ProductSpecs'
+import { ProductStory } from '@/components/product/ProductStory'
+import { specRows } from '@/lib/product/specs'
+import type { ProductPageData } from '@/lib/product/types'
+
+/**
+ * Etapa 8, tarefa 11: a ficha do produto (montada do cadastro, linha vazia
+ * some), "Sobre este produto" e "Uso e cuidados" (textos do painel, lidos no
+ * servidor), como a `.ficha`, a `.desc` e a `.tradicao` de produto.html.
+ */
+
+// O RichText traz os blocos do template; o de código importa o @payloadcms/ui (CSS que o Node não lê).
+vi.mock('@/blocks/Code/CopyButton', () => ({ CopyButton: () => null }))
+
+afterEach(cleanup)
+
+type SpecData = Parameters<typeof specRows>[0]
+
+/** Só o que a ficha lê; o resto do produto não importa aqui. */
+const product = (overrides: Partial<ProductPageData> = {}): SpecData =>
+  ({
+    materials: [],
+    weightGrams: null,
+    dimensionsCm: null,
+    origin: null,
+    sku: null,
+    ...overrides,
+  }) as SpecData
+
+const full = product({
+  materials: ['Parafina', 'Pavio de algodão'],
+  weightGrams: 700,
+  dimensionsCm: { height: 8, width: 8, length: 14 },
+  origin: 'Brasil',
+  sku: 'VEL-7D',
+})
+
+const textNode = (text: string, format = 0) => ({
+  type: 'text',
+  version: 1,
+  text,
+  format,
+  detail: 0,
+  mode: 'normal',
+  style: '',
+})
+
+const paragraph = (...children: object[]) => ({
+  type: 'paragraph',
+  version: 1,
+  direction: 'ltr',
+  format: '',
+  indent: 0,
+  textFormat: 0,
+  children,
+})
+
+const editorState = (...children: object[]): SerializedEditorState =>
+  ({
+    root: { type: 'root', version: 1, direction: 'ltr', format: '', indent: 0, children },
+  }) as unknown as SerializedEditorState
+
+/** Rich text com um parágrafo por texto. */
+const richText = (...paragraphs: string[]) =>
+  editorState(...paragraphs.map((text) => paragraph(textNode(text))))
+
+describe('specRows', () => {
+  test('ordem Material, Peso, Dimensões, Origem, SKU, no formato da loja', () => {
+    expect(specRows(full, 'VEL-7D-BRA')).toEqual([
+      { label: 'Material', value: 'Parafina, Pavio de algodão' },
+      { label: 'Peso', value: '700 g' },
+      { label: 'Dimensões', value: '8 × 8 × 14 cm' },
+      { label: 'Origem', value: 'Brasil' },
+      { label: 'SKU', value: 'VEL-7D-BRA' },
+    ])
+  })
+
+  test('decimais com vírgula e milhar com ponto (pt-BR)', () => {
+    const rows = specRows(
+      product({ weightGrams: 1200.5, dimensionsCm: { height: 8.5, width: 8, length: 14.25 } }),
+      null,
+    )
+    expect(rows).toEqual([
+      { label: 'Peso', value: '1.200,5 g' },
+      { label: 'Dimensões', value: '8,5 × 8 × 14,25 cm' },
+    ])
+  })
+
+  test('linha sem valor some', () => {
+    expect(specRows(product({ origin: 'Brasil' }), null)).toEqual([
+      { label: 'Origem', value: 'Brasil' },
+    ])
+  })
+
+  test('sem SKU da variação, o do produto', () => {
+    expect(specRows(product({ sku: 'VEL-7D' }), null)).toEqual([{ label: 'SKU', value: 'VEL-7D' }])
+  })
+
+  test('produto sem nada → nenhuma linha', () => {
+    expect(specRows(product(), null)).toEqual([])
+  })
+})
+
+describe('ProductSpecs', () => {
+  const pairs = () =>
+    within(document.querySelector('dl')!)
+      .getAllByRole('term')
+      .map((term) => [term.textContent, term.nextElementSibling?.textContent])
+
+  test('"Ficha do produto" (h2) e as linhas em dl, na ordem', () => {
+    render(<ProductSpecs rows={specRows(full, null)} />)
+    expect(screen.getByRole('heading', { level: 2, name: 'Ficha do produto' })).toBeTruthy()
+    expect(pairs()).toEqual([
+      ['Material', 'Parafina, Pavio de algodão'],
+      ['Peso', '700 g'],
+      ['Dimensões', '8 × 8 × 14 cm'],
+      ['Origem', 'Brasil'],
+      ['SKU', 'VEL-7D'],
+    ])
+  })
+
+  test('sem linhas: nenhuma ficha', () => {
+    const { container } = render(<ProductSpecs rows={[]} />)
+    expect(container.innerHTML).toBe('')
+  })
+})
+
+describe('ProductStory', () => {
+  const section = (name: string) => screen.queryByRole('region', { name })
+
+  test('"Sobre este produto" e "Uso e cuidados": seções nomeadas pelo próprio h2 (aria-labelledby)', () => {
+    render(
+      <ProductStory
+        description={richText('Vela de parafina para sete dias.')}
+        usageCare={richText('Acenda num suporte firme.')}
+      />,
+    )
+    for (const name of ['Sobre este produto', 'Uso e cuidados']) {
+      const region = section(name)!
+      const heading = within(region).getByRole('heading', { level: 2, name })
+      expect(region.getAttribute('aria-labelledby')).toBe(heading.id)
+      expect(region.classList.contains('max-w-leitura')).toBe(true)
+    }
+    expect(within(section('Sobre este produto')!).getByText('Vela de parafina para sete dias.'))
+    expect(within(section('Uso e cuidados')!).getByText('Acenda num suporte firme.'))
+  })
+
+  test('"Uso e cuidados" termina com a linha fixa da loja', () => {
+    render(<ProductStory description={null} usageCare={richText('Acenda num suporte firme.')} />)
+    const paragraphs = within(section('Uso e cuidados')!).getAllByRole('paragraph')
+    expect(paragraphs.at(-1)!.textContent).toBe(
+      'Dúvida sobre a prática? Converse com quem te orienta.',
+    )
+  })
+
+  test('o texto do painel sai com a tipografia da loja (sem prose, sem gutter)', () => {
+    render(<ProductStory description={richText('Vela de parafina.')} usageCare={null} />)
+    // o invólucro do RichText: o pai do parágrafo
+    const text = screen.getByText('Vela de parafina.').closest('p')!.parentElement!
+    expect(text.classList.contains('prose')).toBe(false)
+    expect(text.classList.contains('texto-painel')).toBe(true)
+    expect(text.classList.contains('container')).toBe(false)
+  })
+
+  test('usageCare nulo → sem "Uso e cuidados"', () => {
+    render(<ProductStory description={richText('Vela de parafina.')} usageCare={null} />)
+    expect(section('Sobre este produto')).toBeTruthy()
+    expect(section('Uso e cuidados')).toBeNull()
+    expect(screen.queryByText(/Converse com quem te orienta/)).toBeNull()
+  })
+
+  test('texto apagado no painel (só parágrafo vazio) conta como vazio', () => {
+    render(<ProductStory description={editorState(paragraph())} usageCare={editorState()} />)
+    expect(section('Sobre este produto')).toBeNull()
+    expect(section('Uso e cuidados')).toBeNull()
+  })
+
+  test('sem nenhum texto: nada renderizado', () => {
+    const { container } = render(<ProductStory description={null} usageCare={null} />)
+    expect(container.innerHTML).toBe('')
+  })
+})
