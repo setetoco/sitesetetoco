@@ -1,0 +1,231 @@
+import configPromise from '@payload-config'
+import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical'
+import { unstable_cache } from 'next/cache'
+import { getPayload, type Payload, type Where } from 'payload'
+
+import { slugifyPt } from '@/fields/slug'
+import { idOf } from '@/lib/product/stock'
+import type { GalleryPhoto, PageVariant, ProductPageData, VariantGroup } from '@/lib/product/types'
+import { fromPriceCents, lowestPriceCents } from '@/lib/productPrice'
+import type { Product } from '@/payload-types'
+
+/** Texto do cadastro sem espaços nas pontas; vazio ou só espaços vira null. */
+const textOrNull = (value: unknown): string | null =>
+  typeof value === 'string' && value.trim() !== '' ? value.trim() : null
+
+/** Medida do cadastro: número maior que zero, senão null (0 ou vazio = não informado). */
+const measure = (value: unknown): number | null =>
+  typeof value === 'number' && value > 0 ? value : null
+
+/** Altura × largura × comprimento, só com as três medidas. */
+function dimensions(
+  product: Pick<Product, 'height' | 'width' | 'length'>,
+): ProductPageData['dimensionsCm'] {
+  const [height, width, length] = [product.height, product.width, product.length].map(measure)
+  return height != null && width != null && length != null ? { height, width, length } : null
+}
+
+const firstCategory = (categories: Product['categories']): ProductPageData['category'] => {
+  const first = categories?.[0]
+  return typeof first === 'object' ? { title: first.title, slug: first.slug } : null
+}
+
+/** Imagem do SEO, só com endereço e tamanho (o Open Graph pede os dois). */
+const metaImage = (
+  image: NonNullable<Product['meta']>['image'],
+): ProductPageData['meta']['image'] =>
+  typeof image === 'object' &&
+  image !== null &&
+  image.url &&
+  typeof image.width === 'number' &&
+  typeof image.height === 'number'
+    ? { url: image.url, width: image.width, height: image.height, alt: image.alt }
+    : null
+
+/**
+ * Lê do banco a página de produto pelo slug: o produto (só os campos que a
+ * página usa), **todas** as suas variações publicadas (consulta própria, nunca
+ * o join de 10 do produto) e as opções que elas usam. `null` = 404 da loja: slug
+ * inexistente, apagado e, fora do modo rascunho, rascunho ou sem preço vendável
+ * (`lowestPriceCents`). No modo rascunho (pré-visualização do painel) lê a
+ * última versão, com acesso de admin, mesmo sem preço vendável.
+ */
+export async function loadProductPage(
+  payload: Payload,
+  slug: string,
+  { draft }: { draft: boolean },
+): Promise<ProductPageData | null> {
+  const where: Where = draft
+    ? { slug: { equals: slug } }
+    : { and: [{ slug: { equals: slug } }, { _status: { equals: 'published' } }] }
+  const { docs } = await payload.find({
+    collection: 'products',
+    where,
+    // Fora do rascunho, como o público lê (explícito: o rascunho nunca entra, mesmo se o acesso mudar).
+    draft,
+    overrideAccess: draft,
+    limit: 1,
+    pagination: false,
+    // `depth: 1` só pelas relações abaixo, cada uma com os campos que a página usa
+    depth: 1,
+    select: {
+      title: true,
+      slug: true,
+      _status: true,
+      deletedAt: true,
+      priceInBRLEnabled: true,
+      priceInBRL: true,
+      inventory: true,
+      enableVariants: true,
+      variantTypes: true,
+      sku: true,
+      gallery: true,
+      categories: true,
+      materials: true,
+      weight: true,
+      height: true,
+      width: true,
+      length: true,
+      origin: true,
+      safetyNotice: true,
+      description: true,
+      usageCare: true,
+      meta: true,
+    },
+    populate: {
+      // `url` sai do plugin do Cloudinary (id público + tipo do arquivo, com `filename`)
+      media: {
+        alt: true,
+        cloudinaryPublicId: true,
+        filename: true,
+        mimeType: true,
+        url: true,
+        width: true,
+        height: true,
+      },
+      categories: { title: true, slug: true },
+      materials: { title: true },
+      variantTypes: { label: true },
+      // a opção da foto: só o id (`{}` = nenhum campo além dele)
+      variantOptions: {},
+    },
+  })
+  const doc = docs[0]
+  if (!doc) return null
+
+  const hasVariants = doc.enableVariants === true
+  const { docs: variantDocs } = hasVariants
+    ? await payload.find({
+        collection: 'variants',
+        where: { and: [{ product: { equals: doc.id } }, { _status: { equals: 'published' } }] },
+        draft: false,
+        overrideAccess: false,
+        pagination: false,
+        depth: 0,
+        sort: ['createdAt', 'id'],
+        select: {
+          options: true,
+          inventory: true,
+          sku: true,
+          _status: true,
+          deletedAt: true,
+          priceInBRLEnabled: true,
+          priceInBRL: true,
+        },
+      })
+    : { docs: [] }
+
+  // No modo rascunho, o preço que o produto teria publicado (sem nenhum, 0).
+  const lowest = lowestPriceCents(draft ? { ...doc, _status: 'published' } : doc, variantDocs)
+  if (lowest === null && !draft) return null
+
+  const variants: PageVariant[] = variantDocs.map((variant) => ({
+    id: variant.id,
+    optionIds: (variant.options ?? []).flatMap((option) => idOf(option) ?? []),
+    cents: fromPriceCents(variant),
+    inventory: variant.inventory ?? 0,
+    sku: textOrNull(variant.sku),
+  }))
+
+  return {
+    id: doc.id,
+    slug: doc.slug,
+    title: doc.title,
+    isDraft: draft,
+    cents: lowest ?? 0,
+    hasVariants,
+    inventory: doc.inventory ?? 0,
+    sku: textOrNull(doc.sku),
+    groups: await variantGroups(payload, doc.variantTypes ?? [], variants),
+    variants,
+    gallery: (doc.gallery ?? []).flatMap((row): GalleryPhoto[] =>
+      typeof row.image === 'object' && row.image.cloudinaryPublicId
+        ? [
+            {
+              image: { publicId: row.image.cloudinaryPublicId, alt: row.image.alt },
+              optionId: idOf(row.variantOption) ?? null,
+            },
+          ]
+        : [],
+    ),
+    category: firstCategory(doc.categories),
+    materials: (doc.materials ?? []).flatMap((material) =>
+      typeof material === 'object' ? [material.title] : [],
+    ),
+    weightGrams: measure(doc.weight),
+    dimensionsCm: dimensions(doc),
+    origin: textOrNull(doc.origin),
+    safetyNotice: textOrNull(doc.safetyNotice),
+    description: (doc.description ?? null) as SerializedEditorState | null,
+    usageCare: (doc.usageCare ?? null) as SerializedEditorState | null,
+    meta: {
+      title: textOrNull(doc.meta?.title),
+      description: textOrNull(doc.meta?.description),
+      image: metaImage(doc.meta?.image),
+    },
+  }
+}
+
+/**
+ * Um grupo por tipo de variação, na ordem do produto, com as opções usadas por
+ * alguma variação publicada, na ordem do cadastro (a do painel, arrastável).
+ * Tipo sem opção usada fica de fora.
+ */
+async function variantGroups(
+  payload: Payload,
+  types: NonNullable<Product['variantTypes']>,
+  variants: PageVariant[],
+): Promise<VariantGroup[]> {
+  const used = [...new Set(variants.flatMap((variant) => variant.optionIds))]
+  if (used.length === 0) return []
+  const { docs: options } = await payload.find({
+    collection: 'variantOptions',
+    where: { id: { in: used } },
+    overrideAccess: false,
+    pagination: false,
+    depth: 0,
+    sort: ['_variantOptions_options_order', 'id'],
+    select: { label: true, value: true, variantType: true },
+  })
+  return types.flatMap((type): VariantGroup[] => {
+    if (typeof type !== 'object') return []
+    const { id, label } = type
+    const choices = options
+      .filter((option) => idOf(option.variantType) === id)
+      .map((option) => ({ id: option.id, label: option.label, slug: slugifyPt(option.value) }))
+    return choices.length > 0 ? [{ typeId: id, label, options: choices }] : []
+  })
+}
+
+const cachedProductPage = unstable_cache(
+  async (slug: string): Promise<ProductPageData | null> =>
+    loadProductPage(await getPayload({ config: configPromise }), slug, { draft: false }),
+  ['product-page'],
+  // salvar no painel (produto, variação, categoria, listas) limpa a tag; a venda baixa o estoque direto no banco (sem hook): em até 1 h
+  { tags: ['catalog'], revalidate: 3600 },
+)
+
+/** Página de produto pública, cacheada por slug (tag `catalog`). */
+export function getProductPage(slug: string): Promise<ProductPageData | null> {
+  return cachedProductPage(slug)
+}

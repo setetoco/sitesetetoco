@@ -1,0 +1,62 @@
+import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical'
+
+import type { StoreImageData } from '@/components/store/StoreImage'
+
+/** Opção de variação que a página oferece (só as usadas por variação publicada). */
+export type VariantChoice = {
+  id: number
+  label: string
+  /** `slugifyPt(value)`: o pedaço do endereço (`?variacao=verde-musgo`). */
+  slug: string
+}
+
+/** Um tipo de variação do produto (Cor, Tamanho), na ordem do cadastro, com as opções na ordem do cadastro. */
+export type VariantGroup = { typeId: number; label: string; options: VariantChoice[] }
+
+/** Variação publicada do produto. */
+export type PageVariant = {
+  id: number
+  /** Ids das opções (uma por tipo). */
+  optionIds: number[]
+  /** `fromPriceCents(variant)`: preço vendável em centavos, ou null. */
+  cents: number | null
+  inventory: number
+  sku: string | null
+}
+
+/** Foto da galeria; `optionId` = a opção de variação a que ela pertence, se houver. */
+export type GalleryPhoto = { image: StoreImageData; optionId: number | null }
+
+/** O que a página de produto mostra, lido de uma vez do banco (`src/lib/product/load.ts`). */
+export type ProductPageData = {
+  id: number
+  slug: string
+  title: string
+  /** Lido no modo rascunho (pré-visualização do painel): página com `noindex`. */
+  isDraft: boolean
+  /** "A partir de" em centavos (`lowestPriceCents`). */
+  cents: number
+  hasVariants: boolean
+  /** Estoque do produto sem variação. */
+  inventory: number
+  sku: string | null
+  groups: VariantGroup[]
+  /** Todas as variações publicadas, na ordem do cadastro. */
+  variants: PageVariant[]
+  gallery: GalleryPhoto[]
+  /** 1ª categoria do produto. */
+  category: { title: string; slug: string } | null
+  /** Nomes dos materiais, na ordem do produto. */
+  materials: string[]
+  weightGrams: number | null
+  dimensionsCm: { height: number; width: number; length: number } | null
+  origin: string | null
+  safetyNotice: string | null
+  description: SerializedEditorState | null
+  usageCare: SerializedEditorState | null
+  meta: {
+    title: string | null
+    description: string | null
+    image: { url: string; width: number; height: number; alt: string } | null
+  }
+}
