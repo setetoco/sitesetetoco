@@ -136,7 +136,13 @@ export const productSearchPlugin = searchPlugin({
   },
 })
 
-/** Índice de trigramas (pg_trgm) do texto da busca: acelera o `ILIKE '%termo%'` da consulta. */
+/**
+ * Índice de trigramas (pg_trgm) do texto da busca. Hoje a consulta
+ * (src/lib/search/query.ts) põe o `ILIKE` dentro de um `CASE` na subconsulta,
+ * então o planejador não o usa e lê a tabela inteira, o que basta para o
+ * tamanho do catálogo (dezenas a poucas centenas de produtos). O índice fica
+ * pronto para quando o filtro for para o `WHERE`.
+ */
 export const SEARCH_TEXT_INDEX = 'search_search_text_trgm_idx'
 
 type SchemaHook = NonNullable<PostgresAdapterArgs['afterSchemaInit']>[number]
