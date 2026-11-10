@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
 import { useState } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -11,8 +12,9 @@ import type { PageVariant, VariantGroup } from '@/lib/product/types'
  * (`radiogroup` + `role="radio"` + `aria-checked`, um ponto de Tab por grupo),
  * setas do teclado, opção sem estoque visível e focável (texto "sem estoque",
  * `aria-disabled`), combinação inexistente ("indisponível") que não se escolhe,
- * formulário GET que funciona sem JavaScript (uma lista nativa das combinações
- * que existem, pintada pelo `:checked`) e região `aria-live` educada.
+ * o mesmo HTML no servidor e no cliente (sem salto na hidratação), formulário
+ * GET dentro de `<noscript>` (uma lista nativa das combinações que existem,
+ * pintada pelo `:checked`) e região `aria-live` educada.
  */
 
 afterEach(cleanup)
@@ -185,12 +187,49 @@ describe('VariantPicker: sem estoque e inexistente', () => {
   })
 })
 
-describe('VariantPicker: sem JavaScript', () => {
+/** HTML sem os ids do `useId` (mudam entre servidor e cliente) nem os `<!-- -->` entre textos do servidor. */
+const withoutIds = (html: string) =>
+  html.replace(/ (?:id|aria-labelledby)="[^"]*"/g, '').replace(/<!-- -->/g, '')
+
+describe('VariantPicker: servidor e cliente com o mesmo HTML (sem troca de modo)', () => {
+  test('o servidor já manda os grupos ARIA, iguais aos do cliente (sem salto na hidratação)', () => {
+    const html = renderToString(
+      <VariantPicker {...twoGroups} selected={brancaPequena} action={ACTION} onSelect={() => {}} />,
+    )
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    const serverGroups = [...doc.querySelectorAll('[role="radiogroup"]')]
+    expect(serverGroups).toHaveLength(2)
+    expect(doc.querySelectorAll('[role="radio"]')).toHaveLength(4)
+    expect(doc.body.textContent).toContain('Cor: Branca')
+    expect(doc.body.textContent).toContain('Tamanho: Pequena')
+    expect(doc.querySelector('[aria-live="polite"]')).toBeTruthy()
+
+    const { container } = render(
+      <VariantPicker {...twoGroups} selected={brancaPequena} action={ACTION} onSelect={() => {}} />,
+    )
+    const clientGroups = [...container.querySelectorAll('[role="radiogroup"]')]
+    expect(serverGroups.map((g) => withoutIds(g.outerHTML))).toEqual(
+      clientGroups.map((g) => withoutIds(g.outerHTML)),
+    )
+    expect(withoutIds(serverGroups[0]!.parentElement!.outerHTML)).toBe(
+      withoutIds(clientGroups[0]!.parentElement!.outerHTML),
+    )
+  })
+
+  test('não há troca de modo na hidratação (sem useSyncExternalStore nem useEffect)', () => {
+    const source = readFileSync('src/components/product/VariantPicker.client.tsx', 'utf8')
+    expect(source).not.toMatch(/useSyncExternalStore|useEffect|useLayoutEffect/)
+  })
+})
+
+describe('VariantPicker: sem JavaScript (formulário dentro de <noscript>)', () => {
   const html = renderToString(
     <VariantPicker {...twoGroups} selected={brancaPequena} action={ACTION} onSelect={() => {}} />,
   )
+  // o DOMParser não executa script: o conteúdo do <noscript> vira DOM de verdade
   const doc = new DOMParser().parseFromString(html, 'text/html')
-  const form = doc.querySelector('form')
+  const noscript = doc.querySelector('noscript')
+  const form = noscript?.querySelector('form')
   const inputs = [...doc.querySelectorAll<HTMLInputElement>('input[name="variacao"]')]
   const labels = [...doc.querySelectorAll('label')]
 
@@ -204,13 +243,15 @@ describe('VariantPicker: sem JavaScript', () => {
     ...oneGroupDoc.querySelectorAll<HTMLInputElement>('input[name="variacao"]'),
   ]
 
-  test('formulário GET para a página do produto', () => {
+  test('o formulário GET para a página do produto fica dentro de <noscript>', () => {
+    expect(noscript).toBeTruthy()
     expect(form?.getAttribute('method')).toBe('get')
     expect(form?.getAttribute('action')).toBe(ACTION)
+    expect(doc.querySelectorAll('form')).toHaveLength(1)
   })
 
   test('com dois tipos, UMA lista de rádios "variacao": as combinações que existem, "Branca · Pequena"', () => {
-    expect(inputs.every((input) => input.type === 'radio')).toBe(true)
+    expect(inputs.every((input) => input.type === 'radio' && input.closest('noscript'))).toBe(true)
     expect(inputs.map((input) => input.value)).toEqual([
       'branca_pequena',
       'branca_grande',
@@ -243,36 +284,29 @@ describe('VariantPicker: sem JavaScript', () => {
     expect(oneGroupDoc.querySelector('legend')?.textContent).toBe('Cor')
   })
 
-  test('o visual da marcada vem do :checked nativo, não do estado do servidor', () => {
+  test('o visual da marcada vem do :checked nativo, pelo grupo nomeado da opção', () => {
     // mesmas classes em todas (quem pinta é o has-[:checked]), check sempre no DOM
     expect(new Set(labels.map((label) => label.className)).size).toBe(1)
     expect(labels[0]?.className).toMatch(/has-\[:checked\]:/)
     expect(labels[0]?.className).toMatch(/has-\[:disabled\]:/)
+    expect(labels[0]?.className).toMatch(/(^|\s)group\/opcao(\s|$)/)
     for (const label of labels) {
-      expect(label.querySelector('svg.lucide-check')).not.toBeNull()
+      expect(label.querySelector('svg.lucide-check')?.getAttribute('class')).toMatch(
+        /group-has-\[:checked\]\/opcao:/,
+      )
     }
-    expect(labels[0]?.querySelector('svg')?.getAttribute('class')).toMatch(
-      /group-has-\[:checked\]:/,
-    )
   })
 
-  test('sem JS os rádios são os nativos (sem role="radio" nem radiogroup duplicados)', () => {
-    expect(doc.querySelectorAll('[role="radio"]')).toHaveLength(0)
-    expect(doc.querySelectorAll('[role="radiogroup"]')).toHaveLength(0)
+  test('o botão "Escolher" é o envio do formulário do <noscript>', () => {
+    const button = form?.querySelector('button[type="submit"]')
+    expect(button?.textContent).toBe('Escolher')
   })
 
-  test('o botão "Escolher" fica dentro de <noscript>', () => {
-    const noscript = form?.querySelector('noscript')
-    expect(noscript?.innerHTML).toMatch(/<button[^>]*type="submit"[^>]*>Escolher<\/button>/)
-  })
-
-  test('com JavaScript o formulário não envia (a troca é pelo onSelect)', () => {
+  test('com JavaScript o cliente não monta o conteúdo do <noscript> (nem rádio nativo nem formulário)', () => {
     renderPicker(oneGroup, branca)
-    const clientForm = document.querySelector('form')
-    expect(clientForm?.querySelector('input[name="variacao"]')).toBeNull()
-    const submit = new Event('submit', { bubbles: true, cancelable: true })
-    clientForm?.dispatchEvent(submit)
-    expect(submit.defaultPrevented).toBe(true)
+    expect(document.querySelector('noscript')).toBeTruthy()
+    expect(document.querySelector('input[name="variacao"]')).toBeNull()
+    expect(document.querySelector('form')).toBeNull()
   })
 })
 

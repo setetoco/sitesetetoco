@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useId, useState, useSyncExternalStore } from 'react'
+import React, { useId, useState } from 'react'
 
 import { chipVariants } from '@/components/store/Chip'
 import { Button } from '@/components/ui/button'
@@ -32,15 +32,6 @@ type Option = {
 
 /** Combinação cadastrada, para a lista nativa (sem JavaScript). */
 type Combination = { label: string; variant: PageVariant }
-
-const subscribeNothing = () => () => {}
-/** `false` no servidor e na hidratação (o HTML sem JavaScript); `true` depois de montar. */
-const useHydrated = () =>
-  useSyncExternalStore(
-    subscribeNothing,
-    () => true,
-    () => false,
-  )
 
 /** Setas do grupo de rádio (WAI-ARIA): → e ↓ avançam, ← e ↑ voltam, com volta no fim. */
 const STEP: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
@@ -122,30 +113,70 @@ const optionClass = (option: Option) =>
 /**
  * Sem JavaScript, quem pinta a marcada e a desabilitada é o estado nativo do
  * rádio (`:checked`, `:disabled`), nunca o estado do servidor: o clique já troca
- * o visual antes de enviar. As classes são as mesmas em todas as opções.
+ * o visual antes de enviar. As classes são as mesmas em todas as opções. O grupo
+ * é nomeado (`group/opcao`): um `.group` acima não acende todos os checks.
  */
 const NATIVE_OPTION_CLASS = cn(
   chipVariants({ selected: false }),
-  'group cursor-pointer',
+  'group/opcao cursor-pointer',
   'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-foco',
   'has-[:checked]:border-acao-primaria has-[:checked]:bg-acao-primaria has-[:checked]:text-texto-sobre-acao has-[:checked]:hover:border-acao-primaria-hover has-[:checked]:hover:bg-acao-primaria-hover',
   'has-[:disabled]:cursor-not-allowed has-[:disabled]:border-dashed has-[:disabled]:bg-superficie-elevada has-[:disabled]:text-texto-desabilitado has-[:disabled]:hover:bg-superficie-elevada',
 )
 
 /**
+ * Formulário GET de dentro do `<noscript>`: UMA lista de rádios nativos
+ * `variacao`, uma por combinação cadastrada ("Verde · Grande"; com um tipo só,
+ * uma por opção), valor = `variantValue`, a sem estoque desabilitada, e o botão
+ * "Escolher". Um nome só, então nunca há dois marcados. O React manda o conteúdo
+ * do `<noscript>` no HTML do servidor e não o monta no cliente.
+ */
+function NoScriptForm({ groups, variants, selected, action }: Omit<Props, 'onSelect'>) {
+  return (
+    <form method="get" action={action} className="flex flex-col gap-5">
+      <fieldset>
+        <legend className="mb-2.5 text-sm font-semiforte text-texto-primario">
+          {groups.map((group) => group.label).join(' e ')}
+        </legend>
+        <div className="flex flex-wrap gap-2">
+          {combinationsOf(groups, variants).map(({ label, variant }) => {
+            const soldOut = !isBuyable(variant)
+            return (
+              <label key={variant.id} className={NATIVE_OPTION_CLASS}>
+                <input
+                  type="radio"
+                  name={VARIANT_PARAM}
+                  value={variantValue(groups, variant)}
+                  defaultChecked={variant.id === selected.id}
+                  disabled={soldOut}
+                  className="sr-only"
+                />
+                <Icon name="check" className="hidden group-has-[:checked]/opcao:inline-block" />
+                {label}
+                {soldOut ? <ReasonTag reason="sem estoque" /> : null}
+              </label>
+            )
+          })}
+        </div>
+      </fieldset>
+      <Button type="submit" variant="secondary" size="md">
+        Escolher
+      </Button>
+    </form>
+  )
+}
+
+/**
  * Seletor de variação: um grupo de rádio por tipo (Cor, Tamanho), com o rótulo
- * "Cor: Branca".
- * - Com JavaScript: `role="radio"` + `aria-checked`, um ponto de Tab por grupo
- *   (a opção escolhida) e as setas passando por todas as opções; chegar numa
- *   comprável a escolhe, numa indisponível só leva o foco. A troca vai por
- *   `onSelect` e a região `aria-live` (presente desde o 1º render) anuncia.
- * - Sem JavaScript (e antes de hidratar): formulário GET com UMA lista de rádios
- *   nativos `variacao`, uma por combinação cadastrada ("Verde · Grande"; com um
- *   tipo só, uma por opção), valor = `variantValue`, a sem estoque desabilitada,
- *   e o botão "Escolher". Um nome só, então nunca há dois marcados.
+ * "Cor: Branca". O servidor e o cliente mandam o MESMO HTML (nada troca na
+ * hidratação: sem salto nem perda de foco).
+ * - `role="radio"` + `aria-checked`, um ponto de Tab por grupo (a opção
+ *   escolhida) e as setas passando por todas as opções; chegar numa comprável a
+ *   escolhe, numa indisponível só leva o foco. A troca vai por `onSelect` e a
+ *   região `aria-live` (presente desde o 1º render) anuncia.
+ * - Sem JavaScript: o `<noscript>` traz o `NoScriptForm`.
  */
 export function VariantPicker({ groups, variants, selected, action, onSelect }: Props) {
-  const hydrated = useHydrated()
   const id = useId()
   const [announcement, setAnnouncement] = useState('')
 
@@ -171,93 +202,53 @@ export function VariantPicker({ groups, variants, selected, action, onSelect }: 
   }
 
   return (
-    <form
-      method="get"
-      action={action}
-      onSubmit={(event) => event.preventDefault()}
-      className="flex flex-col gap-5"
-    >
-      {hydrated ? (
-        groups.map((group) => {
-          const options = optionsOf(group, groups, variants, selected)
-          const current = options.find((option) => option.checked)
-          const labelId = `${id}-${group.typeId}`
-          return (
-            <div key={group.typeId}>
-              <p id={labelId} className="mb-2.5 text-sm font-semiforte text-texto-primario">
-                {group.label}
-                {current ? (
-                  <>
-                    :{' '}
-                    <span className="font-regular text-texto-secundario">
-                      {current.choice.label}
-                    </span>
-                  </>
-                ) : null}
-              </p>
-              <div role="radiogroup" aria-labelledby={labelId} className="flex flex-wrap gap-2">
-                {options.map((option) => {
-                  const reason = reasonOf(option)
-                  return (
-                    <button
-                      key={option.choice.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={option.checked}
-                      aria-disabled={unavailable(option) || undefined}
-                      tabIndex={option.checked ? 0 : -1}
-                      onClick={() => choose(option)}
-                      onKeyDown={(event) => onKeyDown(event, options)}
-                      className={cn(
-                        optionClass(option),
-                        unavailable(option) && 'cursor-not-allowed',
-                      )}
-                    >
-                      {option.checked ? <Icon name="check" /> : null}
-                      {option.choice.label}
-                      {reason ? <ReasonTag reason={reason} /> : null}
-                    </button>
-                  )
-                })}
-              </div>
+    <div className="flex flex-col gap-5">
+      {groups.map((group) => {
+        const options = optionsOf(group, groups, variants, selected)
+        const current = options.find((option) => option.checked)
+        const labelId = `${id}-${group.typeId}`
+        return (
+          <div key={group.typeId}>
+            <p id={labelId} className="mb-2.5 text-sm font-semiforte text-texto-primario">
+              {group.label}
+              {current ? (
+                <>
+                  :{' '}
+                  <span className="font-regular text-texto-secundario">{current.choice.label}</span>
+                </>
+              ) : null}
+            </p>
+            <div role="radiogroup" aria-labelledby={labelId} className="flex flex-wrap gap-2">
+              {options.map((option) => {
+                const reason = reasonOf(option)
+                return (
+                  <button
+                    key={option.choice.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={option.checked}
+                    aria-disabled={unavailable(option) || undefined}
+                    tabIndex={option.checked ? 0 : -1}
+                    onClick={() => choose(option)}
+                    onKeyDown={(event) => onKeyDown(event, options)}
+                    className={cn(optionClass(option), unavailable(option) && 'cursor-not-allowed')}
+                  >
+                    {option.checked ? <Icon name="check" /> : null}
+                    {option.choice.label}
+                    {reason ? <ReasonTag reason={reason} /> : null}
+                  </button>
+                )
+              })}
             </div>
-          )
-        })
-      ) : (
-        <fieldset>
-          <legend className="mb-2.5 text-sm font-semiforte text-texto-primario">
-            {groups.map((group) => group.label).join(' e ')}
-          </legend>
-          <div className="flex flex-wrap gap-2">
-            {combinationsOf(groups, variants).map(({ label, variant }) => {
-              const soldOut = !isBuyable(variant)
-              return (
-                <label key={variant.id} className={NATIVE_OPTION_CLASS}>
-                  <input
-                    type="radio"
-                    name={VARIANT_PARAM}
-                    value={variantValue(groups, variant)}
-                    defaultChecked={variant.id === selected.id}
-                    disabled={soldOut}
-                    className="sr-only"
-                  />
-                  <Icon name="check" className="hidden group-has-[:checked]:inline-block" />
-                  {label}
-                  {soldOut ? <ReasonTag reason="sem estoque" /> : null}
-                </label>
-              )
-            })}
           </div>
-        </fieldset>
-      )}
+        )
+      })}
       <noscript>
-        <Button type="submit" variant="secondary" size="md">
-          Escolher
-        </Button>
+        <NoScriptForm groups={groups} variants={variants} selected={selected} action={action} />
       </noscript>
       <p aria-live="polite" className="sr-only">
         {announcement}
       </p>
-    </form>
+    </div>
   )
 }
