@@ -38,6 +38,8 @@ const MATERIALS = [
 ]
 
 const MEDIA_FILENAME = 'e2e-catalogo-sem-arquivo.webp'
+/** Começo do id falso do Cloudinary que o `showFixturePhotos` dá às fotos do produto 13. */
+const FAKE_PUBLIC_ID_PREFIX = 'e2e-sem-arquivo/'
 const VARIANT_TYPE = { name: 'e2e-catalogo-tamanho', label: 'Tamanho' }
 const VARIANT_OPTIONS = [
   { value: 'e2e-pequena', label: 'Pequena' },
@@ -385,11 +387,40 @@ export async function deleteCatalogFixtures(payload: Payload): Promise<void> {
       context,
     })
   }
-  // Mídia sem arquivo: sai direto do banco, sem o hook que apagaria no Cloudinary.
+  // Mídia sem arquivo: sai direto do banco, sem o hook que apagaria no Cloudinary. A do
+  // `showFixturePhotos` (id falso) também: uma rodada abortada não a deixa para trás.
   await payload.db.deleteMany({
     collection: 'media',
     where: {
-      and: [{ filename: { in: mediaFiles } }, { cloudinaryPublicId: { exists: false } }],
+      and: [
+        { filename: { in: mediaFiles } },
+        {
+          or: [
+            { cloudinaryPublicId: { exists: false } },
+            { cloudinaryPublicId: { contains: FAKE_PUBLIC_ID_PREFIX } },
+          ],
+        },
+      ],
     },
   })
+}
+
+/**
+ * A página do produto só mostra foto com id do Cloudinary (src/lib/product/load.ts), e as
+ * fotos do 13 não têm arquivo. Aqui cada uma ganha um id falso (`e2e-sem-arquivo/<arquivo>`),
+ * direto no banco, sem hook: a galeria, as miniaturas e o zoom aparecem, e quem chama responde
+ * pelo Cloudinary no navegador (`page.route`). Só para a spec da página do produto: na vitrine,
+ * o navegador pediria ao Cloudinary uma foto que não existe. O `deleteCatalogFixtures` apaga
+ * essas linhas junto. Não revalida: quem chama refaz o cache da página.
+ */
+export async function showFixturePhotos(payload: Payload): Promise<void> {
+  for (const { photos } of FIXTURE_PRODUCTS) {
+    for (const { filename } of photos ?? []) {
+      await payload.db.updateMany({
+        collection: 'media',
+        where: { filename: { equals: filename } },
+        data: { cloudinaryPublicId: `${FAKE_PUBLIC_ID_PREFIX}${filename}` },
+      })
+    }
+  }
 }

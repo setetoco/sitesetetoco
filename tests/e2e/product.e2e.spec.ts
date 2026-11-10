@@ -1,0 +1,441 @@
+import path from 'path'
+
+import AxeBuilder from '@axe-core/playwright'
+import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from '@playwright/test'
+import { getPayload } from 'payload'
+
+import config from '../../src/payload.config.js'
+import {
+  deleteCatalogFixtures,
+  FIXTURE_CATEGORY,
+  FIXTURE_PRODUCTS,
+  seedCatalogFixtures,
+  showFixturePhotos,
+} from '../helpers/catalogFixtures'
+import { refreshDevCache } from '../helpers/devCache'
+import { login } from '../helpers/login'
+import { cleanupTestUser, seedTestUser, testUser } from '../helpers/seedUser'
+import { smallTouchTargets } from '../helpers/touch'
+
+/**
+ * Página do produto num navegador de verdade, com o catálogo do e2e
+ * (tests/helpers/catalogFixtures.ts): o 13 (Pequena R$ 32,90 com estoque,
+ * Grande R$ 39,90 esgotada, 4 fotos, aviso, origem e uso), o 14 (esgotado), o
+ * 01 (simples, sem nenhum campo novo) e o 15 (rascunho). Como em
+ * catalog.e2e.spec.ts: o `beforeAll` grava o que falta (o `afterAll` do
+ * catálogo apagou) e regrava o cache do dev; o `afterAll` apaga e regrava.
+ * As fotos do 13 ganham um id falso do Cloudinary (`showFixturePhotos`) e o
+ * navegador recebe a foto de tests/fixtures no lugar do Cloudinary: sem rede
+ * de terceiros e sem foto quebrada.
+ */
+const base = 'http://localhost:3000'
+const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+const DESKTOP = { width: 1440, height: 900 }
+const MOBILE = { width: 320, height: 800 }
+const CLOUDINARY = /^https:\/\/res\.cloudinary\.com\//
+const PHOTO_FILE = path.resolve(process.cwd(), 'tests/fixtures/foto-1200x900.webp')
+
+const bySlug = (n: number) =>
+  FIXTURE_PRODUCTS.find((item) => item.slug === `e2e-catalogo-${String(n).padStart(2, '0')}`)!
+const GUIDE = bySlug(13)
+const SOLD_OUT = bySlug(14)
+const SIMPLE = bySlug(1)
+const DRAFT = bySlug(15)
+const PHOTOS = GUIDE.photos!.map(({ alt }) => alt)
+/** Valor do `?variacao` (slug do `value` da opção, src/lib/product/selection.ts). */
+const SMALL = 'e2e-pequena'
+const LARGE = 'e2e-grande'
+const SAFETY_NOTICE = GUIDE.details!.safetyNotice!
+
+const startedAt = new Date()
+
+test.beforeAll(async ({ request }) => {
+  // A 1ª chamada ao Payload neste processo sobe o schema no Neon: pode passar de 30 s.
+  test.setTimeout(120_000)
+  const payload = await getPayload({ config })
+  // Gravar não atualiza produto já gravado: um 13 de antes dos campos novos sai e volta.
+  const { docs } = await payload.find({
+    collection: 'products',
+    where: { slug: { equals: GUIDE.slug } },
+    depth: 0,
+    limit: 1,
+  })
+  if (docs[0] && docs[0].safetyNotice !== SAFETY_NOTICE) await deleteCatalogFixtures(payload)
+  if ((await seedCatalogFixtures(payload)) > 0) await refreshDevCache(request)
+  await showFixturePhotos(payload)
+  // A página do produto tem cache próprio (por slug): regravado com as fotos e os ids de agora.
+  for (const { slug } of [GUIDE, SOLD_OUT, SIMPLE]) {
+    const response = await request.get(`${base}/produto/${slug}`, {
+      headers: { 'cache-control': 'no-cache' },
+    })
+    expect(response.status(), slug).toBe(200)
+  }
+})
+
+test.afterAll(async ({ request }) => {
+  test.setTimeout(120_000)
+  const payload = await getPayload({ config })
+  // o carrinho do "adicionar" aponta para o produto 01: sai antes dele
+  await payload.delete({
+    collection: 'carts',
+    where: { createdAt: { greater_than_equal: startedAt.toISOString() } },
+    context: { disableRevalidate: true },
+  })
+  await cleanupTestUser()
+  await deleteCatalogFixtures(payload)
+  const html = await refreshDevCache(request)
+  expect(html, 'cache do dev regravado sem a categoria do e2e').not.toContain(
+    FIXTURE_CATEGORY.title,
+  )
+})
+
+/** O Cloudinary responde com a foto de tests/fixtures (os ids das fotos do e2e são falsos). */
+const serveFixturePhotos = (context: BrowserContext) =>
+  context.route(CLOUDINARY, (route) => route.fulfill({ path: PHOTO_FILE }))
+
+test.beforeEach(async ({ context }) => {
+  await serveFixturePhotos(context)
+})
+
+const purchase = (page: Page) => page.getByRole('region', { name: 'Informações de compra' })
+const gallery = (page: Page) => page.getByRole('region', { name: 'Fotos do produto' })
+/** O preço principal (Pix e parcelas são `<p>`). */
+const price = (page: Page) => purchase(page).locator('span.tnum')
+const badge = (page: Page) => purchase(page).locator('[data-slot="badge"]')
+const buyButton = (page: Page) =>
+  purchase(page).getByRole('button', { name: /^(Adicionar ao carrinho|Esgotado)$/ })
+const sizeRadio = (page: Page, label: 'Pequena' | 'Grande') =>
+  purchase(page).getByRole('radio', { name: new RegExp(`^${label}\\b`) })
+const announcement = (page: Page) => purchase(page).locator('[aria-live="polite"]')
+/** A foto principal (a 1ª foto da galeria; as miniaturas vêm depois). */
+const mainPhoto = (page: Page) =>
+  gallery(page).locator('[data-slot="store-image"]').first().getByRole('img')
+const thumbnail = (page: Page, n: number) =>
+  gallery(page).getByRole('button', { name: `Foto ${n} de ${PHOTOS.length}` })
+const zoomButton = (page: Page) => gallery(page).getByRole('button', { name: 'Ampliar foto' })
+
+/** O React já ligou os eventos neste elemento (hidratação), sem esperar a rede parar. */
+async function expectHydrated(target: Locator) {
+  await expect
+    .poll(() =>
+      target.evaluate((el) => Object.keys(el).some((key) => key.startsWith('__reactProps'))),
+    )
+    .toBe(true)
+}
+
+async function open(
+  page: Page,
+  viewport: { width: number; height: number },
+  product = GUIDE,
+  query = '',
+) {
+  await page.setViewportSize(viewport)
+  await page.goto(`${base}/produto/${product.slug}${query}`)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(product.title)
+  await expectHydrated(buyButton(page))
+}
+
+/** Tab até `target` (no máximo `max` vezes): prova que o teclado chega lá. */
+async function tabTo(page: Page, target: Locator, max = 120) {
+  for (let i = 0; i < max; i++) {
+    await page.keyboard.press('Tab')
+    if (await target.evaluate((el) => el === document.activeElement)) return
+  }
+  throw new Error(`Tab não chegou ao controle em ${max} toques`)
+}
+
+/** Página inteira (cabeçalho, conteúdo e rodapé), WCAG 2.2 AA. */
+async function expectNoAxeViolations(page: Page) {
+  const found = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
+  expect(
+    found.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`),
+  ).toEqual([])
+}
+
+/** Escolha mostrada: rádio marcado, rótulo do grupo, preço, selo, botão e foto principal. */
+async function expectChoice(page: Page, choice: 'Pequena' | 'Grande') {
+  const small = choice === 'Pequena'
+  await expect(sizeRadio(page, choice)).toHaveAttribute('aria-checked', 'true')
+  await expect(sizeRadio(page, small ? 'Grande' : 'Pequena')).toHaveAttribute(
+    'aria-checked',
+    'false',
+  )
+  await expect(purchase(page).getByRole('radiogroup', { name: `Tamanho: ${choice}` })).toBeVisible()
+  await expect(price(page)).toHaveText(small ? 'R$ 32,90' : 'R$ 39,90')
+  await expect(badge(page)).toHaveText(small ? 'Disponível' : 'Esgotado')
+  await expect(buyButton(page)).toHaveText(small ? 'Adicionar ao carrinho' : 'Esgotado')
+  // a foto própria do tamanho (3 = Pequena, 4 = Grande)
+  await expect(mainPhoto(page)).toHaveAccessibleName(PHOTOS[small ? 2 : 3]!)
+}
+
+test.describe('produto em 1440 px', () => {
+  test('13 abre na Pequena; "Grande" diz "sem estoque" e o clique não muda nada', async ({
+    page,
+  }) => {
+    await open(page, DESKTOP)
+    await expectChoice(page, 'Pequena')
+    const large = sizeRadio(page, 'Grande')
+    await expect(large).toContainText('sem estoque')
+    await expect(large).toHaveAttribute('aria-disabled', 'true')
+    // os campos da página do produto, do cadastro
+    await expect(purchase(page).getByRole('note', { name: 'Aviso de segurança' })).toContainText(
+      SAFETY_NOTICE,
+    )
+    await expect(purchase(page).getByRole('definition').filter({ hasText: 'Brasil' })).toHaveCount(
+      1,
+    )
+    await expect(page.getByRole('heading', { level: 2, name: 'Uso e cuidados' })).toBeVisible()
+
+    // `aria-disabled` não bloqueia o clique de verdade (o Playwright esperaria "habilitado")
+    await large.click({ force: true })
+    await expect(announcement(page)).toHaveText('Grande: sem estoque')
+    await expect(page).toHaveURL(`${base}/produto/${GUIDE.slug}`)
+    await expectChoice(page, 'Pequena')
+  })
+
+  test('teclado: Tab chega ao grupo e as setas trocam a escolha (a esgotada só leva o foco)', async ({
+    page,
+  }) => {
+    await open(page, DESKTOP, GUIDE, `?variacao=${LARGE}`)
+    // um ponto de Tab por grupo: a opção marcada
+    const large = sizeRadio(page, 'Grande')
+    await tabTo(page, large)
+
+    await page.keyboard.press('ArrowRight')
+    const small = sizeRadio(page, 'Pequena')
+    await expect(small).toBeFocused()
+    await expect(page).toHaveURL(`${base}/produto/${GUIDE.slug}?variacao=${SMALL}`)
+    await expectChoice(page, 'Pequena')
+    await expect(announcement(page)).toHaveText('Pequena: R$ 32,90, disponível')
+
+    await page.keyboard.press('ArrowLeft')
+    await expect(large).toBeFocused()
+    await expect(page).toHaveURL(`${base}/produto/${GUIDE.slug}?variacao=${SMALL}`)
+    await expectChoice(page, 'Pequena')
+  })
+
+  test('trocar muda o endereço; voltar e avançar do navegador restauram a escolha', async ({
+    page,
+  }) => {
+    await open(page, DESKTOP, GUIDE, `?variacao=${LARGE}`)
+    await expectChoice(page, 'Grande')
+    const before = await page.evaluate(() => history.length)
+
+    await sizeRadio(page, 'Pequena').click()
+    await expect(page).toHaveURL(`${base}/produto/${GUIDE.slug}?variacao=${SMALL}`)
+    await expectChoice(page, 'Pequena')
+    expect(await page.evaluate(() => history.length)).toBe(before + 1)
+
+    await page.goBack()
+    await expect(page).toHaveURL(`${base}/produto/${GUIDE.slug}?variacao=${LARGE}`)
+    await expectChoice(page, 'Grande')
+
+    await page.goForward()
+    await expect(page).toHaveURL(`${base}/produto/${GUIDE.slug}?variacao=${SMALL}`)
+    await expectChoice(page, 'Pequena')
+  })
+
+  test('link compartilhado: ?variacao abre na escolha; valor desconhecido abre no padrão', async ({
+    page,
+  }) => {
+    await open(page, DESKTOP, GUIDE, `?variacao=${LARGE}`)
+    await expectChoice(page, 'Grande')
+    await open(page, DESKTOP, GUIDE, `?variacao=${SMALL}`)
+    await expectChoice(page, 'Pequena')
+    await open(page, DESKTOP, GUIDE, '?variacao=xyz')
+    await expectChoice(page, 'Pequena')
+    await expect(page).toHaveURL(`${base}/produto/${GUIDE.slug}?variacao=xyz`)
+  })
+
+  test('14 esgotado: selo e botão "Esgotado", bloqueado e focável', async ({ page }) => {
+    await open(page, DESKTOP, SOLD_OUT)
+    await expect(badge(page)).toHaveText('Esgotado')
+    const button = buyButton(page)
+    await expect(button).toHaveText('Esgotado')
+    await expect(button).toHaveAttribute('aria-disabled', 'true')
+    // bloqueado por `aria-disabled`, não `disabled`: o teclado chega e o leitor anuncia
+    await expect(button).not.toHaveAttribute('disabled')
+    await tabTo(page, button)
+    await expect(purchase(page).getByRole('radiogroup')).toHaveCount(0)
+  })
+
+  test('01 simples: sem seletor nem seções novas; "Adicionar ao carrinho" mostra o aviso', async ({
+    page,
+  }) => {
+    await open(page, DESKTOP, SIMPLE)
+    await expect(badge(page)).toHaveText('Disponível')
+    await expect(purchase(page).getByRole('radiogroup')).toHaveCount(0)
+    await expect(purchase(page).getByRole('note', { name: 'Aviso de segurança' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Uso e cuidados' })).toHaveCount(0)
+
+    await buyButton(page).click()
+    await expect(page.getByText('Item adicionado ao carrinho.')).toBeVisible()
+  })
+
+  test('miniaturas trocam a principal; zoom abre a foto atual, Esc fecha e o foco volta', async ({
+    page,
+  }) => {
+    await open(page, DESKTOP)
+    await expect(thumbnail(page, 3)).toHaveAttribute('aria-current', 'true')
+
+    await thumbnail(page, 1).click()
+    await expect(mainPhoto(page)).toHaveAccessibleName(PHOTOS[0]!)
+    await expect(thumbnail(page, 1)).toHaveAttribute('aria-current', 'true')
+    await expect(thumbnail(page, 3)).not.toHaveAttribute('aria-current')
+    await thumbnail(page, 2).click()
+    await expect(mainPhoto(page)).toHaveAccessibleName(PHOTOS[1]!)
+    // a foto chegou de verdade (a do Cloudinary, servida pelo teste), não o substituto
+    await expect
+      .poll(() =>
+        mainPhoto(page).evaluate((img) => img instanceof HTMLImageElement && img.naturalWidth > 0),
+      )
+      .toBe(true)
+
+    const trigger = zoomButton(page)
+    await tabTo(page, trigger)
+    await page.keyboard.press('Enter')
+    const zoom = page.getByRole('dialog', { name: GUIDE.title })
+    await expect(zoom).toBeVisible()
+    await expect(zoom.getByRole('img', { name: PHOTOS[1]! })).toBeVisible()
+
+    await page.keyboard.press('Escape')
+    await expect(zoom).toBeHidden()
+    await expect(trigger).toBeFocused()
+  })
+
+  test('axe sem violações (13, com JavaScript)', async ({ page }) => {
+    await open(page, DESKTOP)
+    await expectNoAxeViolations(page)
+  })
+
+  test('axe sem violações com o zoom aberto', async ({ page }) => {
+    await open(page, DESKTOP)
+    await zoomButton(page).click()
+    const zoom = page.getByRole('dialog', { name: GUIDE.title })
+    await expect(zoom).toBeVisible()
+    // Contraste medido com o zoom parado, não no meio da entrada (opacidade).
+    await zoom.evaluate((el) =>
+      Promise.all(el.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+    )
+    await expectNoAxeViolations(page)
+  })
+})
+
+/**
+ * O axe roda como script na página, e sem JavaScript os timers dele nunca disparam (a análise
+ * não termina). Então ele analisa uma cópia: o DOM da página sem JavaScript (o conteúdo do
+ * `<noscript>` já virou elementos), sem os `<script>` e com o `<noscript>` como `<div>`,
+ * aberta no mesmo endereço (mesmos estilos e fontes) num contexto com JavaScript, onde nada
+ * hidrata. Lá o `scripting` é `enabled`: a regra do `noscript:hidden` (Tailwind:
+ * `@media (scripting: none)`) entra à mão, e os grupos ARIA ficam escondidos como sem JavaScript.
+ */
+async function expectNoAxeViolationsWithoutScripts(page: Page, browser: Browser) {
+  const url = page.url()
+  const html = (await page.content())
+    .replace(/<script\b[\s\S]*?<\/script>/gi, '')
+    .replace(/<(\/?)noscript>/gi, '<$1div>')
+  const context = await browser.newContext({ viewport: page.viewportSize() })
+  await serveFixturePhotos(context)
+  await context.route(
+    (address) => address.href === url,
+    (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: html }),
+  )
+  const copy = await context.newPage()
+  try {
+    await copy.goto(url)
+    await copy.addStyleTag({ content: '.noscript\\:hidden { display: none !important; }' })
+    await expect(copy.locator('[role="radiogroup"]')).toBeHidden()
+    await expect(copy.getByRole('button', { name: 'Escolher' })).toBeVisible()
+    await expectNoAxeViolations(copy)
+  } finally {
+    await context.close()
+  }
+}
+
+test.describe('produto sem JavaScript', () => {
+  test('só o formulário nativo; escolher e "Escolher" carrega ?variacao; axe sem violações', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false, viewport: DESKTOP })
+    await serveFixturePhotos(context)
+    const page = await context.newPage()
+    try {
+      await page.goto(`${base}/produto/${GUIDE.slug}?variacao=${LARGE}`)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(GUIDE.title)
+      // os grupos ARIA (inertes sem JavaScript) somem: fica só o formulário do <noscript>
+      await expect(page.locator('[role="radiogroup"]')).toBeHidden()
+      const form = purchase(page).getByRole('group', { name: 'Tamanho' })
+      await expect(form).toBeVisible()
+      const large = form.getByRole('radio', { name: /^Grande\b/ })
+      const small = form.getByRole('radio', { name: /^Pequena\b/ })
+      await expect(purchase(page).getByRole('radio')).toHaveCount(2)
+      await expect(large).toBeChecked()
+      await expect(large).toBeDisabled()
+      await expect(large).toHaveAccessibleName(/sem estoque/)
+      await expect(price(page)).toHaveText('R$ 39,90')
+      await expectNoAxeViolationsWithoutScripts(page, browser)
+
+      await form.locator('label').filter({ hasText: 'Pequena' }).click()
+      await expect(small).toBeChecked()
+      await purchase(page).getByRole('button', { name: 'Escolher' }).click()
+
+      await expect(page).toHaveURL(`${base}/produto/${GUIDE.slug}?variacao=${SMALL}`)
+      await expect(price(page)).toHaveText('R$ 32,90')
+      await expect(badge(page)).toHaveText('Disponível')
+      await expect(form.getByRole('radio', { name: /^Pequena\b/ })).toBeChecked()
+    } finally {
+      await context.close()
+    }
+  })
+})
+
+test.describe('produto em 320 px', () => {
+  test('axe sem violações', async ({ page }) => {
+    await open(page, MOBILE)
+    await expectNoAxeViolations(page)
+  })
+
+  // 4 miniaturas de 72 px passam de 320 px: a faixa rola por dentro, a página não.
+  test('toque mínimo de 44 px e sem rolagem lateral (13, com 4 fotos)', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await open(page, MOBILE)
+    await expect(thumbnail(page, PHOTOS.length)).toBeAttached()
+    expect(await smallTouchTargets(page, 'body')).toEqual([])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      MOBILE.width,
+    )
+  })
+})
+
+test.describe('produto que não está à venda', () => {
+  test('slug desconhecido e rascunho: 404 da loja', async ({ page, request }) => {
+    for (const slug of ['nao-existe', DRAFT.slug]) {
+      const response = await request.get(`${base}/produto/${slug}`)
+      expect(response.status(), slug).toBe(404)
+      await page.goto(`${base}/produto/${slug}`)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Página não encontrada')
+    }
+  })
+
+  test('rascunho na pré-visualização do painel: abre, com noindex', async ({ page }) => {
+    const secret = process.env.PREVIEW_SECRET
+    expect(secret, 'PREVIEW_SECRET do ambiente de teste').toBeTruthy()
+    await seedTestUser()
+    await login({ page, user: testUser })
+
+    const target = `/produto/${DRAFT.slug}`
+    await page.goto(
+      `${base}/next/preview?${new URLSearchParams({ path: target, previewSecret: secret! })}`,
+    )
+    await expect(page).toHaveURL(`${base}${target}`)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(DRAFT.title)
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/)
+  })
+})
