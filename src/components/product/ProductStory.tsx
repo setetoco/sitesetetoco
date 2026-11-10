@@ -1,5 +1,9 @@
 import type { DefaultNodeTypes } from '@payloadcms/richtext-lexical'
-import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical'
+import type {
+  SerializedEditorState,
+  SerializedLexicalNode,
+} from '@payloadcms/richtext-lexical/lexical'
+import { convertLexicalToPlaintext } from '@payloadcms/richtext-lexical/plaintext'
 import type { JSXConvertersFunction } from '@payloadcms/richtext-lexical/react'
 
 import { RichText } from '@/components/RichText'
@@ -26,14 +30,38 @@ const storyConverters: JSXConvertersFunction<DefaultNodeTypes> = () => ({
   },
 })
 
-/** Texto apagado no painel: o Lexical guarda um parágrafo vazio, não `null`. */
+/** Nós que só organizam texto: sem texto dentro, não são conteúdo. */
+const TEXT_NODES = new Set([
+  'paragraph',
+  'heading',
+  'list',
+  'listitem',
+  'quote',
+  'link',
+  'autolink',
+  'text',
+  'linebreak',
+  'tab',
+])
+
+/** Algum nó que não é texto (imagem, bloco…), em qualquer nível. */
+function hasNonTextNode(nodes: SerializedLexicalNode[]): boolean {
+  return nodes.some(
+    (node) =>
+      !TEXT_NODES.has(node.type) ||
+      ('children' in node && Array.isArray(node.children) && hasNonTextNode(node.children)),
+  )
+}
+
+/**
+ * Texto apagado no painel: o Lexical guarda um parágrafo vazio (ou só espaços,
+ * quebras de linha, item de lista vazio), não `null`. Conta como conteúdo
+ * um nó que não é texto ou um texto corrido não vazio.
+ */
 function hasContent(state: SerializedEditorState | null): state is SerializedEditorState {
+  if (!state) return false
   return (
-    state?.root.children.some(
-      (node) =>
-        node.type !== 'paragraph' ||
-        ('children' in node && Array.isArray(node.children) && node.children.length > 0),
-    ) ?? false
+    hasNonTextNode(state.root.children) || convertLexicalToPlaintext({ data: state }).trim() !== ''
   )
 }
 

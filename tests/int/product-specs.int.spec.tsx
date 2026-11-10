@@ -184,6 +184,49 @@ describe('ProductStory', () => {
     expect(container.innerHTML).toBe('')
   })
 
+  const linebreak = { type: 'linebreak', version: 1 }
+  const list = (...items: object[][]) => ({
+    type: 'list',
+    version: 1,
+    listType: 'bullet',
+    tag: 'ul',
+    start: 1,
+    direction: 'ltr',
+    format: '',
+    indent: 0,
+    children: items.map((children, i) => ({
+      type: 'listitem',
+      version: 1,
+      value: i + 1,
+      direction: 'ltr',
+      format: '',
+      indent: 0,
+      children,
+    })),
+  })
+  const upload = {
+    type: 'upload',
+    version: 3,
+    relationTo: 'media',
+    fields: null,
+    value: { id: 1, url: '/vela.jpg', mimeType: 'image/jpeg', width: 10, height: 10, alt: 'Vela' },
+  }
+
+  test.each([
+    ['só espaços', editorState(paragraph(textNode('  ')))],
+    ['só uma quebra de linha', editorState(paragraph(linebreak))],
+    ['só um item de lista vazio', editorState(list([]))],
+  ])('texto em branco no painel (%s) conta como vazio', (_, state) => {
+    render(<ProductStory description={state} usageCare={state} />)
+    expect(section('Sobre este produto')).toBeNull()
+    expect(section('Uso e cuidados')).toBeNull()
+  })
+
+  test('só uma imagem (upload), sem texto, é conteúdo: a seção aparece', () => {
+    render(<ProductStory description={editorState(upload)} usageCare={null} />)
+    expect(within(section('Sobre este produto')!).getByRole('img', { name: 'Vela' })).toBeTruthy()
+  })
+
   const heading = (tag: 'h1' | 'h2' | 'h3' | 'h4', text: string) => ({
     type: 'heading',
     version: 1,
