@@ -409,7 +409,7 @@ export interface VariantOption {
   variantType: number | VariantType;
   label: string;
   /**
-   * should be defaulted or dynamic based on label
+   * Aparece no endereço da página (ex.: ?variacao=verde). Use um valor por opção.
    */
   value: string;
   updatedAt: string;

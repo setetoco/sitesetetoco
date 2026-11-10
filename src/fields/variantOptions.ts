@@ -1,4 +1,7 @@
-import type { Field, RelationshipFieldManyValidation } from 'payload'
+import type { Field, RelationshipFieldManyValidation, TextFieldSingleValidation } from 'payload'
+import { text } from 'payload/shared'
+
+import { slugifyPt } from './slug'
 
 type ID = number | string
 const idOf = (value: unknown): ID | undefined => {
@@ -49,4 +52,39 @@ export function withVariantOptionsValidation(field: Field): Field {
     return true
   }
   return { ...field, validate } as Field
+}
+
+/**
+ * Valor da opção único por tipo de variação, comparado como slug pt-BR: a
+ * página de produto põe esse slug no endereço (`?variacao=verde-musgo`), e
+ * "Verde Musgo" e "verde-musgo" dariam o mesmo endereço. Sem coluna nova:
+ * consulta as outras opções do mesmo tipo (a própria, ao editar, não conta).
+ */
+export function withUniqueOptionValue(field: Field): Field {
+  if (!('name' in field) || field.name !== 'value' || field.type !== 'text' || field.hasMany) return field
+  const validate: TextFieldSingleValidation = async (value, args) => {
+    const required = text(value, args)
+    if (required !== true || !value) return required
+
+    const { req, data, id } = args
+    const typeID = idOf((data as { variantType?: unknown } | undefined)?.variantType)
+    if (typeID === undefined) return true // `variantType` é obrigatório: o Payload já reprova
+
+    const { docs: siblings } = await req.payload.find({
+      collection: 'variantOptions',
+      depth: 0,
+      pagination: false,
+      select: { value: true },
+      where: {
+        and: [{ variantType: { equals: typeID } }, ...(id === undefined ? [] : [{ id: { not_equals: id } }])],
+      },
+      req,
+    })
+    const slug = slugifyPt(value)
+    return siblings.some((option) => slugifyPt(option.value) === slug)
+      ? 'Já existe uma opção com esse valor neste tipo de variação.'
+      : true
+  }
+  const description = 'Aparece no endereço da página (ex.: ?variacao=verde). Use um valor por opção.'
+  return { ...field, admin: { ...field.admin, description }, validate } as Field
 }

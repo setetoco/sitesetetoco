@@ -30,7 +30,6 @@ const PLUGIN_TEXT: Record<string, string> = {
   'coleção variantOptions.variantType': 'plugin de e-commerce',
   'coleção variantOptions.label': 'plugin de e-commerce',
   'coleção variantOptions.value': 'plugin de e-commerce',
-  'coleção variantOptions.value (descrição)': 'plugin de e-commerce',
   'coleção transactions.cart': 'plugin de e-commerce',
   'coleção products.tabs/Detalhes do produto.group (descrição)': 'plugin de e-commerce (grupo de preços)',
   'coleção products.tabs/meta.title': 'plugin de SEO',

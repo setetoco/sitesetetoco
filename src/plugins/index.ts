@@ -23,7 +23,7 @@ import { isDocumentOwner } from '@/access/isDocumentOwner'
 import { currenciesConfig } from '@/lib/locale'
 import { withItemSnapshot } from '@/fields/itemSnapshot'
 import { withPriceValidation } from '@/fields/price'
-import { withVariantOptionsValidation } from '@/fields/variantOptions'
+import { withUniqueOptionValue, withVariantOptionsValidation } from '@/fields/variantOptions'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import { cloudinaryEnv } from '@/lib/cloudinaryEnv'
 import { productHref } from '@/lib/product/href'
@@ -216,6 +216,11 @@ export const plugins: Plugin[] = [
       validation: () => {},
       productsCollectionOverride: ProductsCollection,
       variants: {
+        // O valor vira o `?variacao=` da página de produto: único por tipo (src/fields/variantOptions.ts).
+        variantOptionsCollectionOverride: ({ defaultCollection }) => ({
+          ...defaultCollection,
+          fields: defaultCollection.fields.map(withUniqueOptionValue),
+        }),
         variantsCollectionOverride: ({ defaultCollection }) => ({
           ...defaultCollection,
           // Preço válido ao publicar e opções coerentes com os tipos do produto (src/fields/).
