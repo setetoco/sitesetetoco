@@ -651,19 +651,54 @@ describe('busca (paleta): resultados ao vivo', () => {
   })
 
   test('nada achado: a mensagem do protótipo, lida pela região status; sem lista nem "Ver"', async () => {
-    await searchFor('de', { total: 0, items: [] })
+    await searchFor('xq', { total: 0, items: [] })
     expect(results()).toBeNull()
     expect(field().getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByRole('link', { name: /^Ver / })).toBeNull()
-    const [message] = notFound('de')
+    const [message] = notFound('xq')
     expect(message).toBeDefined()
     expect(message!.textContent).toBe(
-      "Nada encontrado para 'de'.Tente outra palavra ou navegue pelas categorias.",
+      "Nada encontrado para 'xq'.Tente outra palavra ou navegue pelas categorias.",
     )
     expect(message!.querySelector('br')).not.toBeNull()
     expect(status().textContent).toBe(
-      "Nada encontrado para 'de'. Tente outra palavra ou navegue pelas categorias.",
+      "Nada encontrado para 'xq'. Tente outra palavra ou navegue pelas categorias.",
     )
+  })
+
+  test.each([['de'], ['para'], ['de para'], ['- /']])(
+    'só palavra vazia (%j): a /shop não buscaria, então a paleta não pede nem diz "Nada encontrado"',
+    async (value) => {
+      renderHeader()
+      fireEvent.click(desktopSearch())
+      await type(value)
+      await wait(500)
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(notFound(value.trim())).toHaveLength(0)
+      expect(status().textContent).toBe('')
+      expect(field().getAttribute('aria-expanded')).toBe('false')
+    },
+  )
+
+  test('"defumador" passa por "de" sem pedir nem piscar; "def" já pede', async () => {
+    renderHeader()
+    fireEvent.click(desktopSearch())
+    await type('de')
+    await wait(500)
+    expect(fetchMock).not.toHaveBeenCalled()
+    await type('def')
+    await wait(200)
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(calls[0]!.url).toBe('/busca/sugestoes?q=def')
+  })
+
+  test('a mesma regra da /shop: "a 7" é busca (número solto conta) e pede', async () => {
+    renderHeader()
+    fireEvent.click(desktopSearch())
+    await type('a 7')
+    await wait(200)
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(calls[0]!.url).toBe('/busca/sugestoes?q=a%207')
   })
 
   test('"Nada encontrado" só para o termo atual: não enquanto espera, não para um termo antigo', async () => {

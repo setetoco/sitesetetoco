@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Icon } from '@/components/ui/icon'
 import { envOf, isVisible } from '@/lib/example'
 import type { SearchSuggestions } from '@/lib/search/suggestions'
-import { MAX_QUERY_CHARS } from '@/lib/search/terms'
+import { isSearch, MAX_QUERY_CHARS } from '@/lib/search/terms'
 import type { Header } from '@/payload-types'
 
 import { kbd } from './styles'
@@ -32,8 +32,11 @@ function isTyping(el: Element | null) {
   )
 }
 
-/** A partir de 2 letras, 200 ms sem digitar: aí a paleta pede os produtos. */
-const MIN_CHARS = 2
+/**
+ * 200 ms sem digitar, e só quando a /shop buscaria (`isSearch`: alguma palavra
+ * que conta): "de", "para" ou uma letra solta não pedem nada nem dizem "Nada
+ * encontrado", e o Enter nelas lista todos os produtos, como a página.
+ */
 const DEBOUNCE_MS = 200
 
 const shopHref = (query: string) => `/shop?q=${encodeURIComponent(query)}`
@@ -70,8 +73,8 @@ const chip =
  * celular ou o atalho Ctrl/⌘+K). No celular ocupa a tela inteira, com "Fechar busca"
  * (falha da auditoria). Campo vazio: sugestões do painel (só com `isVisible`).
  *
- * Resultados ao vivo (combobox com listbox do WAI-ARIA): a partir de 2 letras,
- * 200 ms sem digitar, pede `/busca/sugestoes` e cancela o pedido anterior (uma
+ * Resultados ao vivo (combobox com listbox do WAI-ARIA): com termo que é busca
+ * (`isSearch`), 200 ms sem digitar, pede `/busca/sugestoes` e cancela o pedido anterior (uma
  * resposta velha nunca cobre a nova). Setas mudam a opção ativa e dão a volta
  * (como o protótipo); Enter abre o produto ativo, ou, sem ativo, leva a
  * /shop?q=…. `total: 0` para o termo atual: "Nada encontrado para '…'" (como o
@@ -89,15 +92,15 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
   const [active, setActive] = React.useState(-1)
 
   const term = query.trim()
+  const searching = isSearch(term)
   // Enquanto o próximo pedido não volta, a lista anterior fica (sem piscar a cada letra).
-  const results =
-    term.length >= MIN_CHARS && answer !== null && answer.items.length > 0 ? answer : null
+  const results = searching && answer !== null && answer.items.length > 0 ? answer : null
   const expanded = results !== null
   // Só quando a resposta do termo que está no campo diz zero (nunca esperando, nunca por erro).
-  const notFound = term.length >= MIN_CHARS && answer?.term === term && answer.total === 0
+  const notFound = searching && answer?.term === term && answer.total === 0
 
   React.useEffect(() => {
-    if (term.length < MIN_CHARS) return
+    if (!searching) return
     const controller = new AbortController()
     const timer = setTimeout(async () => {
       try {
@@ -121,7 +124,7 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
       clearTimeout(timer)
       controller.abort()
     }
-  }, [term])
+  }, [term, searching])
 
   /** Fechar zera a busca: reabrir começa do campo vazio, e o pedido pendente é cancelado. */
   const setOpen = (next: boolean) => {
@@ -236,8 +239,8 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
               const next = event.target.value
               setQuery(next)
               setActive(-1)
-              // Abaixo de 2 letras não há pedido: a resposta antiga não pode voltar com a próxima letra.
-              if (next.trim().length < MIN_CHARS) setAnswer(null)
+              // Sem busca não há pedido: a resposta antiga não pode voltar com a próxima letra.
+              if (!isSearch(next)) setAnswer(null)
             }}
             onKeyDown={onKeyDown}
             placeholder="O que você procura hoje?"
