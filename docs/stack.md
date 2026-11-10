@@ -70,7 +70,7 @@ Todo pacote instalado e para que serve. Pacote novo entra aqui no mesmo commit.
 ## Não usar
 
 - Better Auth (o Payload já faz login)
-- Drizzle direto (o Payload gerencia o banco). Exceção da busca (etapa 7): o SQL de trigramas de `src/lib/search/query.ts` roda pelo `payload.db.drizzle` do próprio adaptador (`sql` de `@payloadcms/db-postgres`, sempre com parâmetros) e o índice GIN entra pelo `afterSchemaInit`; nenhum pacote do Drizzle no `package.json`
+- Drizzle direto (o Payload gerencia o banco). Exceção da busca (etapa 7, aprovada pelo dono em 09/11/2026): o SQL de trigramas de `src/lib/search/query.ts` roda pelo `payload.db.drizzle` do próprio adaptador (`sql` de `@payloadcms/db-postgres`, sempre com parâmetros) e o índice GIN entra pelo `afterSchemaInit`; nenhum pacote do Drizzle no `package.json`
 - TanStack Table (o painel do Payload já tem listas)
 - Cloudflare R2 (pede cartão; usar Cloudinary)
 - Construir à mão o que uma ferramenta acima já faz
