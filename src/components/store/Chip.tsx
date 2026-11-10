@@ -10,7 +10,7 @@ import { Icon } from '@/components/ui/icon'
  * preenchido de marrom com texto claro + check, então o estado não depende só
  * da cor. Mesmo peso nos dois estados: o texto não "pula" ao selecionar.
  */
-const chipVariants = cva(
+export const chipVariants = cva(
   'inline-flex min-h-11 items-center gap-1.5 rounded-pill border px-4 text-sm font-medio transicao-suave',
   {
     variants: {
