@@ -183,4 +183,52 @@ describe('ProductStory', () => {
     const { container } = render(<ProductStory description={null} usageCare={null} />)
     expect(container.innerHTML).toBe('')
   })
+
+  const heading = (tag: 'h1' | 'h2' | 'h3' | 'h4', text: string) => ({
+    type: 'heading',
+    version: 1,
+    tag,
+    direction: 'ltr',
+    format: '',
+    indent: 0,
+    children: [textNode(text)],
+  })
+
+  const headingsAt = (region: HTMLElement, level: number) =>
+    within(region)
+      .queryAllByRole('heading', { level })
+      .map((node) => node.textContent)
+
+  test('títulos do painel: h1 e h2 viram h3 (um só h1 na página, h2 só da seção); h3 e h4 ficam', () => {
+    render(
+      <ProductStory
+        description={editorState(
+          heading('h1', 'Origem'),
+          heading('h2', 'Preparo'),
+          heading('h3', 'Ritual'),
+          heading('h4', 'Dica'),
+          paragraph(textNode('Texto.')),
+        )}
+        usageCare={null}
+      />,
+    )
+    const region = section('Sobre este produto')!
+    expect(headingsAt(region, 1)).toEqual([])
+    expect(headingsAt(region, 2)).toEqual(['Sobre este produto'])
+    expect(headingsAt(region, 3)).toEqual(['Origem', 'Preparo', 'Ritual'])
+    expect(headingsAt(region, 4)).toEqual(['Dica'])
+  })
+
+  test('o mesmo rebaixamento vale em "Uso e cuidados"', () => {
+    render(
+      <ProductStory
+        description={null}
+        usageCare={editorState(heading('h1', 'Antes de acender'))}
+      />,
+    )
+    const region = section('Uso e cuidados')!
+    expect(headingsAt(region, 1)).toEqual([])
+    expect(headingsAt(region, 2)).toEqual(['Uso e cuidados'])
+    expect(headingsAt(region, 3)).toEqual(['Antes de acender'])
+  })
 })

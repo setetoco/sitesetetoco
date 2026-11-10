@@ -44,13 +44,19 @@ type Props = {
   data: SerializedEditorState
   enableGutter?: boolean
   enableProse?: boolean
+  /** Conversores do chamador, por cima dos padrões e dos blocos (ex.: outro nível de título). */
+  converters?: JSXConvertersFunction<NodeTypes>
 } & React.HTMLAttributes<HTMLDivElement>
 
 export const RichText: React.FC<Props> = (props) => {
-  const { className, enableProse = true, enableGutter = true, ...rest } = props
+  const { className, converters, enableProse = true, enableGutter = true, ...rest } = props
+  const allConverters: JSXConvertersFunction<NodeTypes> = (args) => ({
+    ...jsxConverters(args),
+    ...converters?.(args),
+  })
   return (
     <RichTextWithoutBlocks
-      converters={jsxConverters}
+      converters={allConverters}
       className={cn(
         {
           'container ': enableGutter,
