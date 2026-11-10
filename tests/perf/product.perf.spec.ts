@@ -1,7 +1,14 @@
 import fs from 'fs'
 import path from 'path'
 
-import { devices, expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import {
+  devices,
+  expect,
+  test,
+  type APIRequestContext,
+  type Page,
+  type Response,
+} from '@playwright/test'
 import { getPayload } from 'payload'
 
 import config from '../../src/payload.config.js'
@@ -98,6 +105,8 @@ test('celular lento: LCP ≤ 2500 ms na foto principal e CLS ≤ 0,1 rolando at�
   page,
 }) => {
   test.setTimeout(120_000)
+  const responses = new Map<string, Response>()
+  page.on('response', (response) => responses.set(response.url(), response))
   await openSlowPhone(page, url)
   await expectRealProduct(page)
   await settle(page)
@@ -110,8 +119,17 @@ test('celular lento: LCP ≤ 2500 ms na foto principal e CLS ≤ 0,1 rolando at�
   const photo = await mainPhoto(page).evaluate((img) => {
     const src = img instanceof HTMLImageElement ? img.currentSrc : ''
     const [timing] = performance.getEntriesByName(src) as PerformanceResourceTiming[]
-    return { src, loadedMs: timing?.duration ?? 0 }
+    return {
+      src,
+      loadedMs: timing?.duration ?? 0,
+      startMs: timing?.startTime ?? 0,
+      endMs: timing?.responseEnd ?? 0,
+    }
   })
+  const sizes = await responses.get(photo.src)?.request().sizes()
+  console.log(
+    `foto principal: ${sizes?.responseBodySize ?? '?'} B, de ${photo.startMs.toFixed(0)} a ${photo.endMs.toFixed(0)} ms`,
+  )
   // a foto do Cloudinary, e a principal (não uma miniatura; texto não tem endereço)
   expect.soft(lcpUrl, `o LCP é a foto do Cloudinary (foi ${lcpElement})`).toContain(publicId)
   expect.soft(lcpUrl, `o LCP é a foto principal (foi ${lcpElement})`).toBe(photo.src)

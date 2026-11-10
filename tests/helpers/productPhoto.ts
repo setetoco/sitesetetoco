@@ -9,16 +9,26 @@ import { FIXTURE_PRODUCTS } from './catalogFixtures'
  * Foto de verdade para o produto 13 do catálogo do e2e (tests/helpers/catalogFixtures.ts),
  * só na meta de velocidade do produto (tests/perf/product.perf.spec.ts): as fixtures não
  * têm arquivo, e sem foto o LCP seria texto. Uma mídia de verdade (o arquivo de
- * tests/fixtures, na pasta de teste do Cloudinary, com nome próprio) é subida uma vez por
+ * src/endpoints/seed, com peso de foto de produto, na pasta de teste do Cloudinary, com nome
+ * próprio) é subida uma vez por
  * rodada e as 4 fotos do 13 apontam para ela. Fora do Next, sem revalidar: quem chama
  * refaz o cache da página.
  */
 
 /** Marca da mídia subida (achada por ela: reaproveitada e apagada no fim da rodada). */
 const PHOTO_ALT = 'Foto da meta de velocidade do produto (test:perf)'
-/** Nome próprio: o id do Cloudinary vem do nome, e o das outras specs é o do arquivo de origem. */
-const PHOTO_NAME = 'e2e-perf-produto-foto.webp'
-const PHOTO_FILE = path.resolve(process.cwd(), 'tests/fixtures/foto-1200x900.webp')
+/**
+ * Nome novo a cada envio: o id do Cloudinary vem do nome, e o endereço da foto (com `v1`
+ * fixo) fica no CDN depois de apagada. Com o mesmo nome, a rodada seguinte recebia do CDN a
+ * foto (ou o 404) da anterior (medido: 2274 B da foto antiga no lugar da nova).
+ */
+const photoName = () => `e2e-perf-produto-foto-${Date.now()}.png`
+/**
+ * Foto de produto de verdade (1920 × 1920, 762 KB, fundo liso como no docs/guia-fotos.md):
+ * a provisória do seed, sem binário novo. O Cloudinary a entrega como na loja (`f_auto`,
+ * `q_auto`, na largura do `productMain`). Ao trocar as fotos provisórias, troque esta.
+ */
+const PHOTO_FILE = path.resolve(process.cwd(), 'src/endpoints/seed/tshirt-white.png')
 const GUIDE_PHOTO_FILES = FIXTURE_PRODUCTS.find(
   ({ slug }) => slug === 'e2e-catalogo-13',
 )!.photos!.map(({ filename }) => filename)
@@ -55,7 +65,7 @@ export async function showRealGuidePhotos(payload: Payload): Promise<string> {
     (await payload.create({
       collection: 'media',
       data: { alt: PHOTO_ALT },
-      file: { data, mimetype: 'image/webp', name: PHOTO_NAME, size: data.length },
+      file: { data, mimetype: 'image/png', name: photoName(), size: data.length },
       context,
     }))
   const publicId = photo.cloudinaryPublicId
