@@ -61,7 +61,11 @@ export async function loadCatalog(payload: Payload): Promise<CatalogData> {
   const [products, variants, ...taxonomies] = await Promise.all([
     payload.find({
       collection: 'products',
+      // Só publicado, como o público lê (o acesso de leitura já é "publicado ou admin"):
+      // explícito, para o rascunho nunca entrar mesmo se o acesso mudar.
       where: { _status: { equals: 'published' } },
+      draft: false,
+      overrideAccess: false,
       pagination: false,
       depth: 1,
       select: {
@@ -96,6 +100,8 @@ export async function loadCatalog(payload: Payload): Promise<CatalogData> {
       collection: 'variants',
       // com ou sem estoque: o preço de variação esgotada conta no "a partir de"
       where: { _status: { equals: 'published' } },
+      draft: false,
+      overrideAccess: false,
       pagination: false,
       depth: 0,
       select: {
