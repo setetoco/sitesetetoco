@@ -25,6 +25,8 @@ type Props = {
   fallbackLabel: string
   /** Só a foto principal acima da dobra (LCP): baixa antes do resto. */
   preload?: boolean
+  /** Só a foto que é o LCP da página: o navegador a busca antes das fontes e do JS. */
+  fetchPriority?: 'high'
   className?: string
 }
 
@@ -34,7 +36,14 @@ const cloudinaryConfig = () => ({
   url: { analytics: false },
 })
 
-export function StoreImage({ usage, image, fallbackLabel, preload = false, className }: Props) {
+export function StoreImage({
+  usage,
+  image,
+  fallbackLabel,
+  preload = false,
+  fetchPriority,
+  className,
+}: Props) {
   const spec = IMAGE_USAGES[usage]
   // A falha vale só para a foto que falhou: trocar de foto (galeria) tenta de novo.
   const sourceKey = image?.src ?? image?.publicId ?? null
@@ -54,6 +63,7 @@ export function StoreImage({ usage, image, fallbackLabel, preload = false, class
     fill: true,
     sizes: spec.sizes,
     preload,
+    fetchPriority,
     ref: checkLoaded,
     onError: () => setFailedKey(sourceKey),
     className: cn(

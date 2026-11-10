@@ -32,7 +32,7 @@ function initialIndex(photos: GalleryPhoto[], optionIds: number[]) {
 
 /**
  * Galeria da página do produto, como a `.galeria` de produto.html: foto
- * principal 1:1 (o LCP: `preload`, caixa reservada, foto inteira), botão de
+ * principal 1:1 (o LCP: `preload` + `fetchPriority`, caixa reservada, foto inteira), botão de
  * zoom no canto, miniaturas de 72 px que rolam na horizontal no celular.
  * Trocar para uma variação com foto leva a principal à 1ª foto dela; sem foto
  * própria, fica a atual (a que o cliente escolheu, inclusive).
@@ -58,6 +58,7 @@ export function ProductGallery({ photos, activeOptionIds, productName }: Props) 
           image={photo?.image}
           fallbackLabel={productName}
           preload
+          fetchPriority="high"
           className="rounded-cartao border border-borda-padrao"
         />
         {photo ? (

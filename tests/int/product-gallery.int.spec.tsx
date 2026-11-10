@@ -43,6 +43,17 @@ describe('foto principal', () => {
     expect(main.closest('[data-slot="store-image"]')!.className).toContain('aspect-produto')
   })
 
+  test('só ela tem prioridade alta de rede (fetchpriority); miniaturas e zoom não', () => {
+    render(<ProductGallery photos={FOUR} activeOptionIds={[]} productName={NAME} />)
+    expect(mainPhoto().getAttribute('fetchpriority')).toBe('high')
+    for (const button of thumbs()) {
+      expect(within(button).getByRole('img').getAttribute('fetchpriority')).toBeNull()
+    }
+    fireEvent.click(zoomButton())
+    const zoom = within(screen.getByRole('dialog', { name: NAME })).getByRole('img')
+    expect(zoom.getAttribute('fetchpriority')).toBeNull()
+  })
+
   test('sem foto: o substituto com o nome do produto, sem zoom nem miniaturas', () => {
     render(<ProductGallery photos={[]} activeOptionIds={[]} productName={NAME} />)
     const fallback = mainPhoto()

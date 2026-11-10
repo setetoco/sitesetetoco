@@ -189,6 +189,28 @@ describe('StoreImage: sem foto ou com falha', () => {
     )
   })
 
+  test.each([
+    ['local', local],
+    ['Cloudinary', { publicId: 'loja/vela', alt: 'Vela branca acesa' }],
+  ] as const)(
+    'fetchPriority="high" chega ao <img> (%s); sem ele, nenhuma prioridade',
+    (_, image) => {
+      render(
+        <StoreImage
+          usage="productMain"
+          image={image}
+          fallbackLabel="Vela"
+          preload
+          fetchPriority="high"
+        />,
+      )
+      expect(screen.getByRole('img').getAttribute('fetchpriority')).toBe('high')
+      cleanup()
+      render(<StoreImage usage="productMain" image={image} fallbackLabel="Vela" preload />)
+      expect(screen.getByRole('img').getAttribute('fetchpriority')).toBeNull()
+    },
+  )
+
   test('alt vazio no cadastro: a foto recebe o rótulo do produto, nunca fica decorativa', () => {
     render(
       <StoreImage
