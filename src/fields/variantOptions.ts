@@ -17,7 +17,13 @@ const idOf = (value: unknown): ID | undefined => {
  * (etapa 8) parte de "1 opção por tipo".
  */
 export function withVariantOptionsValidation(field: Field): Field {
-  if (!('name' in field) || field.name !== 'options' || field.type !== 'relationship' || !field.hasMany) return field
+  if (
+    !('name' in field) ||
+    field.name !== 'options' ||
+    field.type !== 'relationship' ||
+    !field.hasMany
+  )
+    return field
   const original = field.validate as RelationshipFieldManyValidation | undefined
   const validate: RelationshipFieldManyValidation = async (value, args) => {
     const fromPlugin = original ? await original(value, args) : true
@@ -25,11 +31,20 @@ export function withVariantOptionsValidation(field: Field): Field {
 
     const { req, data } = args
     const productID = idOf((data as { product?: unknown } | undefined)?.product)
-    const optionIDs = (Array.isArray(value) ? value : []).map(idOf).filter((id): id is ID => id !== undefined)
+    const optionIDs = (Array.isArray(value) ? value : [])
+      .map(idOf)
+      .filter((id): id is ID => id !== undefined)
     if (!productID || optionIDs.length === 0) return true // o plugin já reprovou esses casos
 
-    const product = await req.payload.findByID({ collection: 'products', id: productID, depth: 0, req })
-    const typeIDs = (product.variantTypes ?? []).map(idOf).filter((id): id is ID => id !== undefined)
+    const product = await req.payload.findByID({
+      collection: 'products',
+      id: productID,
+      depth: 0,
+      req,
+    })
+    const typeIDs = (product.variantTypes ?? [])
+      .map(idOf)
+      .filter((id): id is ID => id !== undefined)
     const { docs: options } = await req.payload.find({
       collection: 'variantOptions',
       depth: 0,
@@ -57,14 +72,18 @@ export function withVariantOptionsValidation(field: Field): Field {
 /**
  * Valor da opção único por tipo de variação, comparado como slug pt-BR: a
  * página de produto põe esse slug no endereço (`?variacao=verde-musgo`), e
- * "Verde Musgo" e "verde-musgo" dariam o mesmo endereço. Sem coluna nova:
- * consulta as outras opções do mesmo tipo (a própria, ao editar, não conta).
+ * "Verde Musgo" e "verde-musgo" dariam o mesmo endereço, e "---" não daria
+ * endereço nenhum. Sem coluna nova: consulta as outras opções do mesmo tipo
+ * (a própria, ao editar, não conta).
  */
 export function withUniqueOptionValue(field: Field): Field {
-  if (!('name' in field) || field.name !== 'value' || field.type !== 'text' || field.hasMany) return field
+  if (!('name' in field) || field.name !== 'value' || field.type !== 'text' || field.hasMany)
+    return field
   const validate: TextFieldSingleValidation = async (value, args) => {
     const required = text(value, args)
     if (required !== true || !value) return required
+    const slug = slugifyPt(value)
+    if (slug === '') return 'Use ao menos uma letra ou número.' // "---" daria `?variacao=` vazio
 
     const { req, data, id } = args
     const typeID = idOf((data as { variantType?: unknown } | undefined)?.variantType)
@@ -76,15 +95,18 @@ export function withUniqueOptionValue(field: Field): Field {
       pagination: false,
       select: { value: true },
       where: {
-        and: [{ variantType: { equals: typeID } }, ...(id === undefined ? [] : [{ id: { not_equals: id } }])],
+        and: [
+          { variantType: { equals: typeID } },
+          ...(id === undefined ? [] : [{ id: { not_equals: id } }]),
+        ],
       },
       req,
     })
-    const slug = slugifyPt(value)
     return siblings.some((option) => slugifyPt(option.value) === slug)
       ? 'Já existe uma opção com esse valor neste tipo de variação.'
       : true
   }
-  const description = 'Aparece no endereço da página (ex.: ?variacao=verde). Use um valor por opção.'
+  const description =
+    'Aparece no endereço da página (ex.: ?variacao=verde). Use um valor por opção.'
   return { ...field, admin: { ...field.admin, description }, validate } as Field
 }

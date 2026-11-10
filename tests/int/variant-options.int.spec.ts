@@ -58,13 +58,32 @@ afterAll(() => deleteDocsCreatedSince(startedAt))
 
 describe('valor da opção é único por tipo, como slug do endereço', () => {
   test('mesmo slug no mesmo tipo é recusado no campo valor, com mensagem em pt-BR', async () => {
+    // "Verde-Músgo" ≠ "Verde Musgo" como texto; igual como slug (verde-musgo).
     const duplicate = payload.create({
       collection: 'variantOptions',
-      data: { variantType: cor, label: 'verde musgo', value: 'verde musgo' },
+      data: { variantType: cor, label: 'Verde-Músgo', value: 'Verde-Músgo' },
     })
     expect(await invalidFields(duplicate)).toEqual([
       { path: 'value', message: 'Já existe uma opção com esse valor neste tipo de variação.' },
     ])
+  })
+
+  test('valor sem letra nem número (slug vazio) é recusado, antes de conferir repetição', async () => {
+    const empty = payload.create({
+      collection: 'variantOptions',
+      data: { variantType: cor, label: 'Traços', value: '---' },
+    })
+    expect(await invalidFields(empty)).toEqual([
+      { path: 'value', message: 'Use ao menos uma letra ou número.' },
+    ])
+  })
+
+  test('valor com letra é aceito', async () => {
+    const verde = await payload.create({
+      collection: 'variantOptions',
+      data: { variantType: cor, label: 'Verde', value: 'Verde' },
+    })
+    expect(verde.value).toBe('Verde')
   })
 
   test('mesmo valor em outro tipo é aceito', async () => {
