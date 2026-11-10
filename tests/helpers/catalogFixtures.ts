@@ -240,11 +240,36 @@ async function ensureVariantOptions(
   return { typeId, optionIds: ids }
 }
 
+/** Os arquivos das fotos próprias dos produtos do e2e (as que o `showFixturePhotos` mexe). */
+const PHOTO_FILENAMES = FIXTURE_PRODUCTS.flatMap(({ photos }) =>
+  (photos ?? []).map(({ filename }) => filename),
+)
+
+/**
+ * Tira o id falso do Cloudinary (`showFixturePhotos`) das fotos do e2e. Uma
+ * rodada morta no meio (sem teardown) o deixa no banco, e o `ensureMedia` reusa
+ * a linha pelo arquivo: o seed chama isto antes de gravar, e toda rodada
+ * começa com as fotos sem arquivo.
+ */
+export async function clearFakePhotoIds(payload: Payload): Promise<void> {
+  await payload.db.updateMany({
+    collection: 'media',
+    where: {
+      and: [
+        { filename: { in: PHOTO_FILENAMES } },
+        { cloudinaryPublicId: { contains: FAKE_PUBLIC_ID_PREFIX } },
+      ],
+    },
+    data: { cloudinaryPublicId: null },
+  })
+}
+
 /**
  * Grava o que falta do catálogo do e2e. Devolve quantos produtos e variações
  * criou (0 = já estava tudo).
  */
 export async function seedCatalogFixtures(payload: Payload): Promise<number> {
+  await clearFakePhotoIds(payload)
   let created = 0
   const orCreate = async (found: number | undefined, make: () => Promise<number>) => {
     if (found !== undefined) return found
@@ -346,10 +371,7 @@ export async function seedCatalogFixtures(payload: Payload): Promise<number> {
  */
 export async function deleteCatalogFixtures(payload: Payload): Promise<void> {
   const slugs = FIXTURE_PRODUCTS.map(({ slug }) => slug)
-  const mediaFiles = [
-    MEDIA_FILENAME,
-    ...FIXTURE_PRODUCTS.flatMap(({ photos }) => (photos ?? []).map(({ filename }) => filename)),
-  ]
+  const mediaFiles = [MEDIA_FILENAME, ...PHOTO_FILENAMES]
   const skus = FIXTURE_PRODUCTS.flatMap(({ variants }) => (variants ?? []).map(({ sku }) => sku))
   await payload.delete({ collection: 'variants', where: { sku: { in: skus } }, context })
   await payload.delete({

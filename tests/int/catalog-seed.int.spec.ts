@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'vitest'
+import { getPayload, type Payload } from 'payload'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest'
 
 import {
   catalogProductData,
@@ -21,8 +22,15 @@ import {
 import { normalizePhrase } from '@/lib/search/terms'
 import { CATEGORIES } from '@/lib/categories'
 import type { Product } from '@/payload-types'
+import config from '@/payload.config'
 
-import { FIXTURE_PRODUCTS } from '../helpers/catalogFixtures'
+import {
+  clearFakePhotoIds,
+  deleteCatalogFixtures,
+  FIXTURE_PRODUCTS,
+  seedCatalogFixtures,
+} from '../helpers/catalogFixtures'
+import { fakeMedia } from '../helpers/media'
 
 /**
  * Etapa 7, tarefa 16: os produtos provisórios do seed completo (dados puros,
@@ -293,5 +301,94 @@ describe('global Catálogo do seed', () => {
     const orixaGroups = groups.filter((group) => !group.includes('guia'))
     expect(orixaGroups).toHaveLength(8)
     for (const [first] of orixaGroups) expect(SEED_ORIXA_TITLES).toContain(first)
+  })
+})
+
+/**
+ * Etapa 8, tarefa 14 (correção 3): uma rodada do e2e morta no meio (sem
+ * teardown) deixa nas fotos do 13 o id falso do Cloudinary que o
+ * `showFixturePhotos` grava; o `ensureMedia` reusa a linha pelo arquivo. O
+ * seed limpa esse id antes de gravar: toda rodada começa sem foto "com arquivo".
+ * Banco de teste compartilhado: só as linhas daqui, apagadas no fim.
+ */
+describe('catálogo do e2e: id falso das fotos', () => {
+  const FAKE_PREFIX = 'e2e-sem-arquivo/'
+  const PHOTOS = FIXTURE_PRODUCTS.find((p) => p.slug === 'e2e-catalogo-13')!.photos!
+  /** Os Orixás das fixtures (slug do `seedHome`); os que faltarem são criados e apagados aqui. */
+  const ORIXAS = [
+    { title: 'Ogum', slug: 'ogum' },
+    { title: 'Oxum', slug: 'oxum' },
+    { title: 'Iemanjá', slug: 'iemanja' },
+    { title: 'Xangô', slug: 'xango' },
+  ]
+  const context = { disableRevalidate: true }
+  let payload: Payload
+  const createdMedia: number[] = []
+  const createdOrixas: number[] = []
+
+  const mediaByFile = async (filename: string) => {
+    const { docs } = await payload.find({
+      collection: 'media',
+      where: { filename: { equals: filename } },
+      depth: 0,
+      limit: 1,
+      pagination: false,
+    })
+    return docs[0]
+  }
+
+  /** Linha de mídia pelo arquivo (achada ou criada) com o id do Cloudinary dado. */
+  const mediaWithId = async (filename: string, cloudinaryPublicId: string | null) => {
+    const found = await mediaByFile(filename)
+    const id = found?.id ?? (await fakeMedia(payload, 'Foto de teste', filename))
+    if (!found) createdMedia.push(id)
+    await payload.db.updateOne({ collection: 'media', id, data: { cloudinaryPublicId } })
+    return id
+  }
+
+  beforeAll(async () => {
+    payload = await getPayload({ config })
+    for (const orixa of ORIXAS) {
+      const { totalDocs } = await payload.count({
+        collection: 'orixas',
+        where: { slug: { equals: orixa.slug } },
+      })
+      if (totalDocs > 0) continue
+      createdOrixas.push((await payload.create({ collection: 'orixas', data: orixa, context })).id)
+    }
+  })
+
+  afterEach(async () => {
+    await payload.db.deleteMany({ collection: 'media', where: { id: { in: createdMedia } } })
+    createdMedia.length = 0
+  })
+
+  afterAll(async () => {
+    await deleteCatalogFixtures(payload)
+    for (const id of createdOrixas) await payload.delete({ collection: 'orixas', id, context })
+  })
+
+  test('clearFakePhotoIds: só a foto das fixtures com o id falso perde o id', async () => {
+    const fake = await mediaWithId(PHOTOS[0]!.filename, `${FAKE_PREFIX}${PHOTOS[0]!.filename}`)
+    const real = await mediaWithId(PHOTOS[1]!.filename, 'test/foto-de-verdade')
+    const other = await mediaWithId(`outra-${Date.now()}.webp`, `${FAKE_PREFIX}outra.webp`)
+
+    await clearFakePhotoIds(payload)
+
+    const after = async (id: number) =>
+      (await payload.findByID({ collection: 'media', id, depth: 0 })).cloudinaryPublicId
+    expect(await after(fake)).toBeNull()
+    expect(await after(real)).toBe('test/foto-de-verdade')
+    expect(await after(other)).toBe(`${FAKE_PREFIX}outra.webp`)
+  })
+
+  test('seedCatalogFixtures começa limpando o id falso deixado por uma rodada morta', async () => {
+    const { filename } = PHOTOS[2]!
+    await mediaWithId(filename, `${FAKE_PREFIX}${filename}`)
+
+    await seedCatalogFixtures(payload)
+
+    const media = await mediaByFile(filename)
+    expect(media?.cloudinaryPublicId).toBeNull()
   })
 })
