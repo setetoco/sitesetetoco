@@ -24,7 +24,10 @@ const isSelectable = (groups: VariantGroup[], variant: PageVariant): boolean =>
   variant.optionIds.length === groups.length &&
   choicesOf(groups, variant).every((choice) => choice !== undefined)
 
-const selectable = (data: ProductPageData): PageVariant[] =>
+/** O que a escolha da variação precisa: a página inteira ou só a parte que vai ao navegador. */
+type Selection = Pick<ProductPageData, 'hasVariants' | 'groups' | 'variants'>
+
+const selectable = (data: Selection): PageVariant[] =>
   data.hasVariants ? data.variants.filter((variant) => isSelectable(data.groups, variant)) : []
 
 /** Valor do `?variacao`: slugs das opções na ordem dos grupos, unidos por `_`. */
@@ -57,10 +60,13 @@ export const defaultVariant = (data: ProductPageData): PageVariant | null => {
   return cheapest(variants.filter(isBuyable)) ?? cheapest(variants)
 }
 
-/** Lê `?variacao`; repetido, vazio, gigante, desconhecido ou antigo → `null` (nunca erro). */
+/**
+ * Lê `?variacao` (do `searchParams` da página ou do `useSearchParams` no
+ * navegador); repetido, vazio, gigante, desconhecido ou antigo → `null` (nunca erro).
+ */
 export const variantFromParam = (
-  data: ProductPageData,
-  raw: string | string[] | undefined,
+  data: Selection,
+  raw: string | string[] | null | undefined,
 ): PageVariant | null => {
   if (typeof raw !== 'string' || raw === '' || raw.length > MAX_PARAM_LENGTH) return null
   const value = raw.split(SEPARATOR).map(slugifyPt).join(SEPARATOR)

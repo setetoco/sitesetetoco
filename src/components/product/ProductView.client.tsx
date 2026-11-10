@@ -1,7 +1,6 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 
 import { AddToCart } from '@/components/Cart/AddToCart'
 import { VariantPicker } from '@/components/product/VariantPicker.client'
@@ -11,7 +10,7 @@ import { SectionTitle } from '@/components/store/SectionTitle'
 import { SecurityNotice } from '@/components/store/SecurityNotice'
 import { formatMeasure } from '@/lib/locale'
 import { productHref } from '@/lib/product/href'
-import { isBuyable, variantValue } from '@/lib/product/selection'
+import { isBuyable, VARIANT_PARAM, variantFromParam, variantValue } from '@/lib/product/selection'
 import type { PageVariant, ProductPageData } from '@/lib/product/types'
 import { cn } from '@/utilities/cn'
 
@@ -25,23 +24,21 @@ type Props = {
 /**
  * Galeria × compra, como o `.pdp` de produto.html: lado a lado a partir de
  * `lg` (galeria presa ao rolar, abaixo do cabeçalho preso), uma coluna abaixo.
- * A variação escolhida mora aqui: troca preço, selo e o que vai ao carrinho e
- * atualiza o endereço sem recarregar nem rolar.
+ * A variação escolhida é a do endereço (`?variacao`), sem estado próprio: a
+ * troca empilha o endereço no histórico (`pushState`, que o Next sincroniza com
+ * `useSearchParams` sem ir ao servidor), e voltar/avançar restaura a anterior.
+ * Sem parâmetro (ou desconhecido), vale a escolha que a página fez no servidor.
+ * A página é dinâmica, então `useSearchParams` já vem preenchido no HTML inicial.
  */
 export function ProductView({ data, initialVariantId }: Props) {
-  const router = useRouter()
-  const findVariant = (id: number | null) => data.variants.find((item) => item.id === id) ?? null
-  const [variant, setVariant] = useState<PageVariant | null>(() => findVariant(initialVariantId))
-  // O servidor mandou outra variação (link, voltar do navegador): a tela segue o endereço.
-  const [shownInitial, setShownInitial] = useState(initialVariantId)
-  if (initialVariantId !== shownInitial) {
-    setShownInitial(initialVariantId)
-    setVariant(findVariant(initialVariantId))
-  }
+  const params = useSearchParams()
+  const variant: PageVariant | null =
+    variantFromParam(data, params.get(VARIANT_PARAM)) ??
+    data.variants.find((item) => item.id === initialVariantId) ??
+    null
 
   const select = (next: PageVariant) => {
-    setVariant(next)
-    router.replace(productHref(data.slug, variantValue(data.groups, next)), { scroll: false })
+    window.history.pushState(null, '', productHref(data.slug, variantValue(data.groups, next)))
   }
 
   // Variações ligadas sem nenhuma à venda: o "a partir de" do produto, esgotado.

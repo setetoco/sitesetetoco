@@ -12,8 +12,16 @@ import type { PageVariant, VariantGroup } from '@/lib/product/types'
  * `AddToCart` da loja.
  */
 
-const nav = vi.hoisted(() => ({ replace: vi.fn() }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: nav.replace }) }))
+/**
+ * O Next sincroniza `useSearchParams` depois de `window.history.pushState`;
+ * aqui o mock lê o endereço do jsdom, e o teste re-renderiza no lugar do Next.
+ * `useRouter` fica só para provar que nenhuma navegação pelo servidor acontece.
+ */
+const nav = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }))
+vi.mock('next/navigation', () => ({
+  useRouter: () => nav,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}))
 
 const shop = vi.hoisted(() => ({ addItem: vi.fn() }))
 vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
@@ -89,7 +97,9 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   vi.clearAllMocks()
+  window.history.replaceState(null, '', '/')
 })
 
 describe('cabeçalho da compra', () => {
@@ -226,25 +236,53 @@ describe('variação', () => {
     expect(screen.queryByRole('radiogroup')).toBeNull()
   })
 
-  test('trocar a variação muda preço, selo e o que vai ao carrinho e troca o endereço sem rolar', async () => {
+  test('trocar a variação empilha o endereço no histórico (sem ir ao servidor) e muda preço, selo e o que vai ao carrinho', async () => {
+    const pushState = vi.spyOn(window.history, 'pushState')
     const data = product({ variants: [variant(7, { inventory: 0 }), azul] })
-    render(<ProductView data={data} initialVariantId={7} />)
+    window.history.replaceState(null, '', '/produto/vela-7-dias')
+    const { rerender } = render(<ProductView data={data} initialVariantId={7} />)
     expect(badge().textContent).toBe('Esgotado')
 
     fireEvent.click(screen.getByRole('radio', { name: /Azul/ }))
 
+    expect(pushState).toHaveBeenCalledTimes(1)
+    expect(pushState).toHaveBeenCalledWith(null, '', '/produto/vela-7-dias?variacao=azul')
+    expect(nav.replace).not.toHaveBeenCalled()
+    expect(nav.push).not.toHaveBeenCalled()
+    // O Next avisa o `useSearchParams` do novo endereço: a tela segue.
+    rerender(<ProductView data={data} initialVariantId={7} />)
     expect(screen.getByText('R$ 31,90')).toBeTruthy()
     expect(badge().textContent).toBe('Disponível')
-    expect(nav.replace).toHaveBeenCalledWith('/produto/vela-7-dias?variacao=azul', {
-      scroll: false,
-    })
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Adicionar ao carrinho' }))
     })
     expect(shop.addItem).toHaveBeenCalledWith({ product: 1, variant: 8 })
   })
 
-  test('o servidor manda outra variação (voltar, link): a tela segue o endereço', () => {
+  test('voltar e avançar no navegador: a variação é a do endereço; sem ou com valor desconhecido, a da página', async () => {
+    const { rerender } = render(<ProductView data={product()} initialVariantId={7} />)
+    expect(screen.getByText('R$ 24,90')).toBeTruthy()
+
+    window.history.replaceState(null, '', '/produto/vela-7-dias?variacao=azul')
+    rerender(<ProductView data={product()} initialVariantId={7} />)
+    expect(screen.getByText('R$ 31,90')).toBeTruthy()
+    expect(screen.getByRole('radio', { name: /Azul/ }).getAttribute('aria-checked')).toBe('true')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Adicionar ao carrinho' }))
+    })
+    expect(shop.addItem).toHaveBeenCalledWith({ product: 1, variant: 8 })
+
+    window.history.replaceState(null, '', '/produto/vela-7-dias?variacao=roxo')
+    rerender(<ProductView data={product()} initialVariantId={7} />)
+    expect(screen.getByText('R$ 24,90')).toBeTruthy()
+
+    window.history.replaceState(null, '', '/produto/vela-7-dias')
+    rerender(<ProductView data={product()} initialVariantId={7} />)
+    expect(screen.getByText('R$ 24,90')).toBeTruthy()
+    expect(screen.getByRole('radio', { name: /Verde/ }).getAttribute('aria-checked')).toBe('true')
+  })
+
+  test('o servidor manda outra variação (link sem parâmetro): a tela segue a página', () => {
     const { rerender } = render(<ProductView data={product()} initialVariantId={7} />)
     rerender(<ProductView data={product()} initialVariantId={8} />)
     expect(screen.getByText('R$ 31,90')).toBeTruthy()

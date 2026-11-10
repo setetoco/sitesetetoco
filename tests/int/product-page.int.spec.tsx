@@ -41,8 +41,8 @@ vi.mock('next/navigation', () => ({
   notFound: () => {
     throw new Error('NEXT_NOT_FOUND')
   },
-  // A compra (`ProductView`) troca o endereço e põe no carrinho: aqui só aparece.
-  useRouter: () => ({ replace: vi.fn() }),
+  // A compra (`ProductView`) lê o endereço e põe no carrinho: aqui vale a escolha da página.
+  useSearchParams: () => new URLSearchParams(),
 }))
 vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
   useCart: () => ({ addItem: vi.fn() }),
