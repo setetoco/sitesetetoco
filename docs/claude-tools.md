@@ -12,9 +12,9 @@ O que ajuda o Claude a construir a loja: plugins, skills e MCPs. Nada daqui faz 
 
 | Arquivo | Vale para | Vai para o git |
 |---|---|---|
-| `.claude/settings.json` | plugins do projeto (escopo projeto) | sim |
+| `.claude/settings.json` | plugins do projeto (escopo projeto) e o hook do Prettier | sim |
 | `.claude/settings.local.json` | skills desligadas (`skillOverrides`) nesta máquina | não |
-| `~/.claude/settings.json` | plugins do usuário (escopo usuário), em todos os projetos | não |
+| `~/.claude/settings.json` | plugins do usuário (escopo usuário) e permissões, em todos os projetos | não |
 | `.claude/skills/` | skills do projeto | sim |
 
 ## Instaladas
@@ -56,6 +56,33 @@ O hook `session-start` carrega o `using-superpowers` em toda sessão; ele manda 
 | 13 | `using-superpowers` | Como usar as skills (carregada pelo hook) |
 | 14 | `writing-skills` | Criar ou editar skills |
 | 15 | `diagnosing-superpowers` | Investigar uma sessão que deu errado |
+
+## Hook do projeto
+
+- **Prettier ao salvar** (`.claude/settings.json`, `PostToolUse` em `Write|Edit`): todo arquivo `.ts`, `.tsx`, `.mts`, `.js`, `.mjs`, `.scss`, `.css`, `.json` ou `.md` dentro do projeto que o Claude grava passa por `pnpm exec prettier --write`. Falha do Prettier não trava a edição (`|| true`); arquivo fora do projeto não é tocado.
+
+## Permissões
+
+- `~/.claude/settings.json`: `defaultMode: bypassPermissions` (o Claude não pede confirmação de ferramenta). Desde 10/11/2026, a pedido do dono, sem listas `ask` e `deny` (saíram `rm -rf`, `git commit`, `git push`, `git reset --hard`, `git clean`, `sudo` e `git push --force`).
+- Sem trava técnica, valem as regras escritas: commit só durante a etapa (fluxo do dono); push, force push, `sudo`, apagar dados, migração e tudo que é difícil de desfazer só com OK do dono a cada vez (`~/.claude/CLAUDE.md`, "Honesty and safety").
+- `.claude/settings.local.json` não guarda permissões (só `skillOverrides`).
+
+## Skills embutidas do Claude Code
+
+Vêm com o próprio Claude Code (não são plugin). As que o projeto usa:
+
+| Skill | Para quê |
+|---|---|
+| `/code-review` | Revisão de bugs do diff; obrigatória em pagamento e segurança (regra 8 do "Pronto") |
+| `/security-review` | Revisão de segurança das mudanças do branch |
+| `/simplify` | Limpeza (reuso, simplificação) do código mudado |
+| `run` | Abrir a loja e ver a mudança funcionando |
+| `deep-research` | Pesquisa longa com fontes (comparar ferramentas, regras legais) |
+| `claude-api`, `init`, `update-config`, `fewer-permission-prompts`, `keybindings-help`, `loop`, `schedule`, `workflow-authoring`, `plugin-authoring`, `skill-creator`, `mcp-builder` | Configuração e automação do próprio Claude Code; só quando o dono pedir |
+| `artifact-design`, `artifact-diagramming`, `artifact-capabilities`, `dataviz`, `web-artifacts-builder` | Páginas e diagramas para o dono ver (relatórios); nada vai para a loja |
+| `built-in-browser`, `chrome-browser`, `computer-use` | Navegador e computador do dono; só com pedido dele |
+
+Desligadas em `.claude/settings.local.json` (`skillOverrides: off`): `canvas-design`, `pdf`, `docx`, `pptx`, `xlsx`, `google-workspace`, `doc-coauthoring`, `docs`, `algorithmic-art`, `artifact-emulator`, `brand-guidelines`, `import-memory`, `internal-comms`, `morning`, `slack-gif-creator`, `theme-factory` (todas `anthropic-skills:`).
 
 ## Planejadas
 
