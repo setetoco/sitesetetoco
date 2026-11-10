@@ -174,7 +174,8 @@ function NoScriptForm({ groups, variants, selected, action }: Omit<Props, 'onSel
  *   escolhida) e as setas passando por todas as opções; chegar numa comprável a
  *   escolhe, numa indisponível só leva o foco. A troca vai por `onSelect` e a
  *   região `aria-live` (presente desde o 1º render) anuncia.
- * - Sem JavaScript: o `<noscript>` traz o `NoScriptForm`.
+ * - Sem JavaScript: os grupos ARIA somem (`noscript:hidden`, `@media (scripting: none)`)
+ *   e o `<noscript>` traz o `NoScriptForm`; a região `aria-live` fica fora dos dois.
  */
 export function VariantPicker({ groups, variants, selected, action, onSelect }: Props) {
   const id = useId()
@@ -202,47 +203,55 @@ export function VariantPicker({ groups, variants, selected, action, onSelect }: 
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      {groups.map((group) => {
-        const options = optionsOf(group, groups, variants, selected)
-        const current = options.find((option) => option.checked)
-        const labelId = `${id}-${group.typeId}`
-        return (
-          <div key={group.typeId}>
-            <p id={labelId} className="mb-2.5 text-sm font-semiforte text-texto-primario">
-              {group.label}
-              {current ? (
-                <>
-                  :{' '}
-                  <span className="font-regular text-texto-secundario">{current.choice.label}</span>
-                </>
-              ) : null}
-            </p>
-            <div role="radiogroup" aria-labelledby={labelId} className="flex flex-wrap gap-2">
-              {options.map((option) => {
-                const reason = reasonOf(option)
-                return (
-                  <button
-                    key={option.choice.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={option.checked}
-                    aria-disabled={unavailable(option) || undefined}
-                    tabIndex={option.checked ? 0 : -1}
-                    onClick={() => choose(option)}
-                    onKeyDown={(event) => onKeyDown(event, options)}
-                    className={cn(optionClass(option), unavailable(option) && 'cursor-not-allowed')}
-                  >
-                    {option.checked ? <Icon name="check" /> : null}
-                    {option.choice.label}
-                    {reason ? <ReasonTag reason={reason} /> : null}
-                  </button>
-                )
-              })}
+    <div>
+      {/* sem JavaScript os grupos ARIA são inertes: somem (`noscript:`) e fica só o formulário do <noscript> */}
+      <div className="flex flex-col gap-5 noscript:hidden">
+        {groups.map((group) => {
+          const options = optionsOf(group, groups, variants, selected)
+          const current = options.find((option) => option.checked)
+          const labelId = `${id}-${group.typeId}`
+          return (
+            <div key={group.typeId}>
+              <p id={labelId} className="mb-2.5 text-sm font-semiforte text-texto-primario">
+                {group.label}
+                {current ? (
+                  <>
+                    :{' '}
+                    <span className="font-regular text-texto-secundario">
+                      {current.choice.label}
+                    </span>
+                  </>
+                ) : null}
+              </p>
+              <div role="radiogroup" aria-labelledby={labelId} className="flex flex-wrap gap-2">
+                {options.map((option) => {
+                  const reason = reasonOf(option)
+                  return (
+                    <button
+                      key={option.choice.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={option.checked}
+                      aria-disabled={unavailable(option) || undefined}
+                      tabIndex={option.checked ? 0 : -1}
+                      onClick={() => choose(option)}
+                      onKeyDown={(event) => onKeyDown(event, options)}
+                      className={cn(
+                        optionClass(option),
+                        unavailable(option) && 'cursor-not-allowed',
+                      )}
+                    >
+                      {option.checked ? <Icon name="check" /> : null}
+                      {option.choice.label}
+                      {reason ? <ReasonTag reason={reason} /> : null}
+                    </button>
+                  )
+                })}
+              </div>
             </div>
-          </div>
-        )
-      })}
+          )
+        })}
+      </div>
       <noscript>
         <NoScriptForm groups={groups} variants={variants} selected={selected} action={action} />
       </noscript>

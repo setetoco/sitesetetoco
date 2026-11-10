@@ -297,6 +297,17 @@ describe('VariantPicker: sem JavaScript (formulário dentro de <noscript>)', () 
     }
   })
 
+  test('sem JS só o formulário do <noscript> aparece: os grupos ARIA levam noscript:hidden', () => {
+    const hiddenWithoutScript = '[class~="noscript:hidden"]'
+    const wrapper = doc.querySelector('[role="radiogroup"]')?.closest(hiddenWithoutScript)
+    expect(wrapper).toBeTruthy()
+    expect(wrapper?.querySelectorAll('[role="radiogroup"]')).toHaveLength(2)
+    expect(form?.closest(hiddenWithoutScript)).toBeNull()
+    expect(form?.querySelector(hiddenWithoutScript)).toBeNull()
+    // a região aria-live fica fora do que some sem JS
+    expect(doc.querySelector('[aria-live="polite"]')?.closest(hiddenWithoutScript)).toBeNull()
+  })
+
   test('o botão "Escolher" é o envio do formulário do <noscript>', () => {
     const button = form?.querySelector('button[type="submit"]')
     expect(button?.textContent).toBe('Escolher')
