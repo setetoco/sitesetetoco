@@ -25,6 +25,8 @@ type Props = {
 /**
  * Galeria × compra, como o `.pdp` de produto.html: lado a lado a partir de
  * `lg` (galeria presa ao rolar, abaixo do cabeçalho preso), uma coluna abaixo.
+ * Os dois invólucros levam `min-w-0`: sem isso a coluna da grade cresce até a
+ * largura mínima das miniaturas e a página rola de lado em 320 px.
  * A variação escolhida é a do endereço (`?variacao`), sem estado próprio: a
  * troca empilha o endereço no histórico (`pushState`, que o Next sincroniza com
  * `useSearchParams` sem ir ao servidor), e voltar/avançar restaura a anterior.
@@ -54,7 +56,7 @@ export function ProductView({ data, initialVariantId }: Props) {
 
   return (
     <article className="mb-secao grid items-start gap-6 lg:grid-cols-[1.05fr_0.95fr] lg:gap-10">
-      <div className="lg:sticky lg:top-[calc(var(--spacing-altura-cabecalho)+var(--spacing-altura-menu-categorias)+--spacing(4))]">
+      <div className="min-w-0 lg:sticky lg:top-[calc(var(--spacing-altura-cabecalho)+var(--spacing-altura-menu-categorias)+--spacing(4))]">
         <ProductGallery
           photos={data.gallery}
           activeOptionIds={variant?.optionIds ?? []}
@@ -62,7 +64,7 @@ export function ProductView({ data, initialVariantId }: Props) {
         />
       </div>
 
-      <section aria-label="Informações de compra" className="flex flex-col gap-4.5">
+      <section aria-label="Informações de compra" className="flex min-w-0 flex-col gap-4.5">
         <SectionTitle as="h1" eyebrow={data.category?.title} className="text-balance">
           {data.title}
         </SectionTitle>

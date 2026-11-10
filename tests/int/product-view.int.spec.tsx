@@ -102,6 +102,21 @@ afterEach(() => {
   window.history.replaceState(null, '', '/')
 })
 
+describe('layout', () => {
+  /**
+   * Coluna implícita da grade = `auto`: sem `min-w-0` o invólucro toma a
+   * largura mínima das miniaturas (4 × 72 px + vãos > 288 px) e a página rola
+   * de lado em 320 px. O jsdom não mede layout; a medida real é e2e.
+   */
+  test('os invólucros da galeria e da compra podem encolher (min-w-0) para a lista de miniaturas rolar', () => {
+    render(<ProductView data={product()} initialVariantId={7} />)
+    const galleryWrapper = screen.getByRole('region', { name: 'Fotos do produto' }).parentElement!
+    const buy = screen.getByRole('region', { name: 'Informações de compra' })
+    expect(galleryWrapper.classList.contains('min-w-0')).toBe(true)
+    expect(buy.classList.contains('min-w-0')).toBe(true)
+  })
+})
+
 describe('cabeçalho da compra', () => {
   test('linha da categoria (só o nome) acima do h1 com o nome', () => {
     render(<ProductView data={product()} initialVariantId={7} />)
