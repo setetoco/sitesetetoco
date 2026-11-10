@@ -124,6 +124,8 @@ export default async function ProductPage({ params, searchParams }: Args) {
   if (legacy) permanentRedirect(productHref(data.slug, variantValue(data.groups, legacy)))
 
   const initial = variantFromParam(data, search[VARIANT_PARAM]) ?? defaultVariant(data)
+  // Ao navegador vai só o que a compra mostra: textos longos e SEO ficam aqui.
+  const { description: _description, usageCare: _usageCare, meta: _meta, ...view } = data
   const breadcrumb: Crumb[] = [
     { name: 'Início', href: '/' },
     ...(data.category
@@ -150,7 +152,7 @@ export default async function ProductPage({ params, searchParams }: Args) {
         />
       )}
       <Breadcrumb items={breadcrumb} />
-      <ProductView data={data} initialVariantId={initial?.id ?? null} />
+      <ProductView data={view} initialVariantId={initial?.id ?? null} />
     </div>
   )
 }

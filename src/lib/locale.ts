@@ -44,3 +44,10 @@ const countFormatter = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 
 export function formatCount(count: number): string {
   return countFormatter.format(count)
 }
+
+const measureFormatter = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 })
+
+/** Medida do produto que o cliente vê (peso, medidas) → "1.200", "8,5": o número, sem a unidade. */
+export function formatMeasure(value: number): string {
+  return measureFormatter.format(value)
+}

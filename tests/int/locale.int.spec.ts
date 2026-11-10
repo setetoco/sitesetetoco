@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { BRL, currenciesConfig, formatBRL, formatCount, LOCALE, TIME_ZONE } from '@/lib/locale'
+import {
+  BRL,
+  currenciesConfig,
+  formatBRL,
+  formatCount,
+  formatMeasure,
+  LOCALE,
+  TIME_ZONE,
+} from '@/lib/locale'
 import { formatDateTime } from '@/utilities/formatDateTime'
 
 describe('fonte única de localização (src/lib/locale.ts)', () => {
@@ -25,6 +33,13 @@ describe('fonte única de localização (src/lib/locale.ts)', () => {
     expect(formatCount(1234567)).toBe('1.234.567')
     expect(formatCount(8)).toBe('8')
     expect(formatCount(0)).toBe('0')
+  })
+
+  it('medida para o cliente (peso, medidas): "1.200", "8,5", "0,25" (vírgula decimal, sem zeros sobrando)', () => {
+    expect(formatMeasure(1200)).toBe('1.200')
+    expect(formatMeasure(700)).toBe('700')
+    expect(formatMeasure(8.5)).toBe('8,5')
+    expect(formatMeasure(0.25)).toBe('0,25')
   })
 })
 

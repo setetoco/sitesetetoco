@@ -306,8 +306,9 @@ test.describe('Frontend', () => {
 
   test('should disable add to cart when product has no inventory', async ({ page }) => {
     await page.goto(`${baseURL}/produto/no-inventory-product`)
-    const addToCartButton = page.getByRole('button', { name: 'Add to Cart' })
-    await expect(addToCartButton).toBeDisabled()
+    const soldOutButton = page.getByRole('button', { name: 'Esgotado' })
+    // Bloqueado por aria-disabled: segue focável (docs/design.md, Componentes 3).
+    await expect(soldOutButton).toHaveAttribute('aria-disabled', 'true')
   })
 
   async function createUserAndLogin(
@@ -490,14 +491,18 @@ test.describe('Frontend', () => {
     const productCard = page.locator(`a[href="/produto/${productSlug}"]`).first()
     await productCard.waitFor({ state: 'visible' })
     await productCard.click()
+    // Os cards do catálogo também têm "Adicionar ao carrinho": só segue na página do
+    // produto, já hidratada (antes disso o clique no botão não faz nada).
+    await page.waitForURL(new RegExp(`/produto/${productSlug}$`))
+    await page.waitForLoadState('networkidle')
 
     if (variant) {
-      const variantButton = page.getByRole('button', { name: variant })
-      await variantButton.waitFor({ state: 'visible' })
-      await variantButton.click()
+      const variantOption = page.getByRole('radio', { name: variant })
+      await variantOption.waitFor({ state: 'visible' })
+      await variantOption.click()
     }
 
-    const addToCartButton = page.getByRole('button', { name: 'Add to Cart' })
+    const addToCartButton = page.getByRole('button', { name: 'Adicionar ao carrinho' })
     await expect(addToCartButton).toBeVisible()
     await addToCartButton.click()
 

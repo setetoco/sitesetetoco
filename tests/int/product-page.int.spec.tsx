@@ -1,5 +1,6 @@
 import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical'
 import { cleanup, render, screen, within } from '@testing-library/react'
+import type React from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import ProductPage, { generateMetadata } from '@/app/(app)/produto/[slug]/page'
@@ -40,7 +41,23 @@ vi.mock('next/navigation', () => ({
   notFound: () => {
     throw new Error('NEXT_NOT_FOUND')
   },
+  // A compra (`ProductView`) troca o endereço e põe no carrinho: aqui só aparece.
+  useRouter: () => ({ replace: vi.fn() }),
 }))
+vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
+  useCart: () => ({ addItem: vi.fn() }),
+}))
+/** Props que a página entrega à compra (componente do navegador): o componente real, espiado. */
+const view = vi.hoisted(() => ({ data: [] as Record<string, unknown>[] }))
+vi.mock('@/components/product/ProductView.client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/product/ProductView.client')>()
+  return {
+    ProductView: (props: React.ComponentProps<typeof actual.ProductView>) => {
+      view.data.push(props.data)
+      return <actual.ProductView {...props} />
+    },
+  }
+})
 /** Como em catalog-page: o `cache` do React guarda por argumentos, e cada teste começa limpo. */
 const memo = vi.hoisted(() => ({ reset: () => {} }))
 vi.mock('react', async (importOriginal) => {
@@ -254,6 +271,17 @@ describe('página', () => {
       ['Velas', '/categoria/velas'],
     ])
     expect(within(nav).getByText('Vela de 7 dias').getAttribute('aria-current')).toBe('page')
+  })
+
+  test('ao navegador vai só o que a compra mostra: sem descrição, uso e cuidados nem SEO', async () => {
+    db.cached.mockResolvedValue(product({ usageCare: richText('Acenda num suporte firme.') }))
+    view.data.length = 0
+    render(await ProductPage(args('vela-7-dias')))
+    const keys = Object.keys(view.data.at(-1) ?? {})
+    expect(keys).toContain('variants')
+    expect(keys).not.toContain('description')
+    expect(keys).not.toContain('usageCare')
+    expect(keys).not.toContain('meta')
   })
 
   test('sem categoria: Início › produto', async () => {

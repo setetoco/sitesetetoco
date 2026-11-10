@@ -34,6 +34,7 @@ const BASE_FILES = [
   'src/app/not-found.tsx',
   'src/app/(app)/design-system/**',
   'src/app/(app)/categoria/**',
+  'src/components/Cart/AddToCart.tsx',
   'src/components/Cart/MiniCart.tsx',
   'src/components/Footer/**',
   'src/components/Header/**',
