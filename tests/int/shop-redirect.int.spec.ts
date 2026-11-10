@@ -80,6 +80,20 @@ describe('/shop?category=<id> (link antigo do exemplo)', () => {
     ).rejects.toThrow('NEXT_REDIRECT /categoria/velas?linha=ogum&ordem=maior-preco&pagina=2')
   })
 
+  test('o q não vai junto: a página da categoria não busca', async () => {
+    db.categorySlug.mockResolvedValue('velas')
+    await expect(open({ category: '7', q: 'vela', ordem: 'menor-preco' })).rejects.toThrow(
+      /^NEXT_REDIRECT \/categoria\/velas\?ordem=menor-preco$/,
+    )
+  })
+
+  test('id inexistente com q → /shop?q=…: lá a busca vale', async () => {
+    db.categorySlug.mockResolvedValue(null)
+    await expect(open({ category: '999', q: 'vela' })).rejects.toThrow(
+      /^NEXT_REDIRECT \/shop\?q=vela$/,
+    )
+  })
+
   test('slug com caractere especial vai codificado no caminho', async () => {
     db.categorySlug.mockResolvedValue('velas doces')
     await expect(open({ category: '7' })).rejects.toThrow('NEXT_REDIRECT /categoria/velas%20doces')

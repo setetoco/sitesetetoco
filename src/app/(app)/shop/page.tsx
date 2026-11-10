@@ -52,8 +52,9 @@ type Found = Awaited<ReturnType<typeof loadSearch>>
 
 /**
  * Link antigo do exemplo (`/shop?category=<id>`): o destino é a categoria
- * pelo slug, com os outros parâmetros na ordem canônica; id que não é número
- * ou não existe → a própria `/shop` sem ele.
+ * pelo slug, com os outros parâmetros na ordem canônica e sem o `q` (a página
+ * da categoria não busca); id que não é número ou não existe → a própria
+ * `/shop` sem ele (aí o `q` fica: lá a busca vale).
  */
 async function legacyCategoryTarget(loaded: Loaded, search: SearchParams): Promise<string> {
   const { category, ...rest } = search
@@ -61,7 +62,7 @@ async function legacyCategoryTarget(loaded: Loaded, search: SearchParams): Promi
   const slug = id && /^[1-9]\d{0,9}$/.test(id) ? await getCategorySlug(Number(id)) : null
   if (!slug) return catalogHref(PATH, queryFor(loaded, rest, true))
   const path = `/categoria/${encodeURIComponent(slug)}`
-  return catalogHref(path, queryFor(loaded, rest, false))
+  return catalogHref(path, { ...queryFor(loaded, rest, false), q: null })
 }
 
 export default async function ShopPage({ searchParams }: Args) {
