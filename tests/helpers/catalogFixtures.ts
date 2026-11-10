@@ -1,6 +1,7 @@
 import type { Payload, RequiredDataFromCollectionSlug } from 'payload'
 
 import { paragraph } from '../../src/endpoints/seed/richText'
+import type { Product } from '../../src/payload-types'
 import { fakeMedia } from './media'
 
 /**
@@ -238,6 +239,33 @@ async function ensureVariantOptions(
       ).id
   }
   return { typeId, optionIds: ids }
+}
+
+/** Os campos da página de produto que o e2e confere no produto já gravado. */
+export type FixtureProductFields = Pick<
+  Product,
+  'safetyNotice' | 'origin' | 'usageCare' | 'gallery'
+>
+
+/** Texto do 1º parágrafo de um rich text do Lexical (o formato do `paragraph` do seed). */
+function firstParagraphText(doc: Product['usageCare']): string | undefined {
+  const [first] = doc?.root.children ?? []
+  return (first as { children?: { text?: string }[] } | undefined)?.children?.[0]?.text
+}
+
+/**
+ * O produto gravado ficou de antes de uma mudança nesta lista (aviso, origem,
+ * uso e cuidados ou o número de fotos)? O seed não atualiza produto já gravado:
+ * se ficou velho, quem chama apaga as fixtures e grava de novo.
+ */
+export function productFixtureIsStale(doc: FixtureProductFields, item: FixtureProduct): boolean {
+  const details = item.details
+  return (
+    (doc.safetyNotice ?? undefined) !== details?.safetyNotice ||
+    (doc.origin ?? undefined) !== details?.origin ||
+    firstParagraphText(doc.usageCare) !== firstParagraphText(details?.usageCare) ||
+    (doc.gallery?.length ?? 0) !== (item.photos?.length ?? 1)
+  )
 }
 
 /** Os arquivos das fotos próprias dos produtos do e2e (as que o `showFixturePhotos` mexe). */

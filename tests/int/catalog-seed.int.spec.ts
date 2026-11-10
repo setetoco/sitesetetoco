@@ -28,9 +28,11 @@ import {
   clearFakePhotoIds,
   deleteCatalogFixtures,
   FIXTURE_PRODUCTS,
+  productFixtureIsStale,
   seedCatalogFixtures,
 } from '../helpers/catalogFixtures'
 import { fakeMedia } from '../helpers/media'
+import { paragraph } from '@/endpoints/seed/richText'
 
 /**
  * Etapa 7, tarefa 16: os produtos provisórios do seed completo (dados puros,
@@ -301,6 +303,44 @@ describe('global Catálogo do seed', () => {
     const orixaGroups = groups.filter((group) => !group.includes('guia'))
     expect(orixaGroups).toHaveLength(8)
     for (const [first] of orixaGroups) expect(SEED_ORIXA_TITLES).toContain(first)
+  })
+})
+
+/**
+ * Etapa 8, tarefa 14 (correção 5): o seed não atualiza produto já gravado, então
+ * o `beforeAll` do e2e apaga e grava de novo um 13 de antes de QUALQUER campo
+ * novo (aviso, origem, uso e cuidados, as 4 fotos), não só do aviso.
+ */
+describe('productFixtureIsStale', () => {
+  const guide = FIXTURE_PRODUCTS.find((p) => p.slug === 'e2e-catalogo-13')!
+  const simple = FIXTURE_PRODUCTS.find((p) => p.slug === 'e2e-catalogo-01')!
+  const gallery = (n: number) => Array.from({ length: n }, (_, i) => ({ image: 500 + i }))
+  const current = () => ({
+    safetyNotice: guide.details!.safetyNotice,
+    origin: guide.details!.origin,
+    usageCare: guide.details!.usageCare,
+    gallery: gallery(guide.photos!.length),
+  })
+
+  test('13 igual à lista: não está velho', () => {
+    expect(productFixtureIsStale(current(), guide)).toBe(false)
+  })
+
+  test.each([
+    ['aviso', { safetyNotice: 'Outro aviso.' }],
+    ['origem', { origin: 'Portugal' }],
+    ['aviso ausente', { safetyNotice: null }],
+    ['uso e cuidados', { usageCare: paragraph('Outro texto.') }],
+    ['uso e cuidados ausente', { usageCare: null }],
+    ['3 fotos em vez de 4', { gallery: gallery(3) }],
+  ])('13 com %s diferente: está velho', (_label, change) => {
+    expect(productFixtureIsStale({ ...current(), ...change }, guide)).toBe(true)
+  })
+
+  test('01 sem campos novos e com a foto compartilhada: não está velho; sem foto, está', () => {
+    const doc = { safetyNotice: null, origin: null, usageCare: null, gallery: gallery(1) }
+    expect(productFixtureIsStale(doc, simple)).toBe(false)
+    expect(productFixtureIsStale({ ...doc, gallery: [] }, simple)).toBe(true)
   })
 })
 

@@ -16,6 +16,7 @@ import {
   deleteCatalogFixtures,
   FIXTURE_CATEGORY,
   FIXTURE_PRODUCTS,
+  productFixtureIsStale,
   seedCatalogFixtures,
   showFixturePhotos,
 } from '../helpers/catalogFixtures'
@@ -62,14 +63,14 @@ test.beforeAll(async ({ request }) => {
   // A 1ª chamada ao Payload neste processo sobe o schema no Neon: pode passar de 30 s.
   test.setTimeout(120_000)
   const payload = await getPayload({ config })
-  // Gravar não atualiza produto já gravado: um 13 de antes dos campos novos sai e volta.
+  // Gravar não atualiza produto já gravado: um 13 de antes dos campos novos ou das fotos sai e volta.
   const { docs } = await payload.find({
     collection: 'products',
     where: { slug: { equals: GUIDE.slug } },
     depth: 0,
     limit: 1,
   })
-  if (docs[0] && docs[0].safetyNotice !== SAFETY_NOTICE) await deleteCatalogFixtures(payload)
+  if (docs[0] && productFixtureIsStale(docs[0], GUIDE)) await deleteCatalogFixtures(payload)
   if ((await seedCatalogFixtures(payload)) > 0) await refreshDevCache(request)
   await showFixturePhotos(payload)
   // A página do produto tem cache próprio (por slug): regravado com as fotos e os ids de agora.
@@ -320,8 +321,11 @@ test.describe('produto em 1440 px', () => {
     const zoom = page.getByRole('dialog', { name: GUIDE.title })
     await expect(zoom).toBeVisible()
     // Contraste medido com o zoom parado, não no meio da entrada (opacidade).
+    // (`allSettled`: uma animação cancelada no meio rejeita o `finished`, e isso não é falha)
     await zoom.evaluate((el) =>
-      Promise.all(el.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+      Promise.allSettled(
+        el.getAnimations({ subtree: true }).map((animation) => animation.finished),
+      ),
     )
     await expectNoAxeViolations(page)
   })
@@ -405,8 +409,10 @@ test.describe('produto sem JavaScript', () => {
   }) => {
     const { context, page } = await openWithoutScripts(browser, DESKTOP)
     try {
-      // os grupos ARIA (inertes sem JavaScript) somem: fica só o formulário do <noscript>
-      await expect(page.locator('[role="radiogroup"]')).toBeHidden()
+      // o grupo ARIA (inerte sem JavaScript) existe e some: fica só o formulário do <noscript>
+      const ariaGroup = page.locator('[role="radiogroup"]')
+      await expect(ariaGroup).toHaveCount(1)
+      await expect(ariaGroup).toBeHidden()
       const form = purchase(page).getByRole('group', { name: 'Tamanho' })
       await expect(form).toBeVisible()
       const large = form.getByRole('radio', { name: /^Grande\b/ })
