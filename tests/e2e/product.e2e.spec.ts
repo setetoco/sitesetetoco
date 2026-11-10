@@ -19,7 +19,7 @@ import {
   seedCatalogFixtures,
   showFixturePhotos,
 } from '../helpers/catalogFixtures'
-import { refreshDevCache } from '../helpers/devCache'
+import { refreshDevCache, refreshProductPage } from '../helpers/devCache'
 import { login } from '../helpers/login'
 import { cleanupTestUser, seedTestUser, testUser } from '../helpers/seedUser'
 import { smallTouchTargets } from '../helpers/touch'
@@ -53,6 +53,8 @@ const PHOTOS = GUIDE.photos!.map(({ alt }) => alt)
 const SMALL = 'e2e-pequena'
 const LARGE = 'e2e-grande'
 const SAFETY_NOTICE = GUIDE.details!.safetyNotice!
+/** Os produtos que este spec abre: a página de cada um tem cache próprio, regravado no início e no fim. */
+const PAGES = [GUIDE, SOLD_OUT, SIMPLE]
 
 const startedAt = new Date()
 
@@ -71,12 +73,7 @@ test.beforeAll(async ({ request }) => {
   if ((await seedCatalogFixtures(payload)) > 0) await refreshDevCache(request)
   await showFixturePhotos(payload)
   // A página do produto tem cache próprio (por slug): regravado com as fotos e os ids de agora.
-  for (const { slug } of [GUIDE, SOLD_OUT, SIMPLE]) {
-    const response = await request.get(`${base}/produto/${slug}`, {
-      headers: { 'cache-control': 'no-cache' },
-    })
-    expect(response.status(), slug).toBe(200)
-  }
+  for (const { slug } of PAGES) expect(await refreshProductPage(request, slug), slug).toBe(200)
 })
 
 test.afterAll(async ({ request }) => {
@@ -94,6 +91,8 @@ test.afterAll(async ({ request }) => {
   expect(html, 'cache do dev regravado sem a categoria do e2e').not.toContain(
     FIXTURE_CATEGORY.title,
   )
+  // Sem isto, a página do 13 (apagado, com ids falsos) seguiria no cache para o spec seguinte.
+  for (const { slug } of PAGES) expect(await refreshProductPage(request, slug), slug).toBe(404)
 })
 
 /** O Cloudinary responde com a foto de tests/fixtures (os ids das fotos do e2e são falsos). */

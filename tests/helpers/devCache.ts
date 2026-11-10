@@ -18,10 +18,25 @@ const base = 'http://localhost:3000'
  * Devolve o HTML da `/shop` regravada (para conferir o que entrou ou saiu).
  */
 export async function refreshDevCache(request: APIRequestContext): Promise<string> {
-  const noCache = { headers: { 'cache-control': 'no-cache' } }
   const suggestions = await request.get(`${base}/busca/sugestoes?q=ogun`, noCache)
   expect(suggestions.status()).toBe(200)
   const response = await request.get(`${base}/shop`, noCache)
   expect(response.status()).toBe(200)
   return response.text()
+}
+
+const noCache = { headers: { 'cache-control': 'no-cache' } }
+
+/**
+ * Regrava o cache da página de um produto (`getProductPage`, por slug, 1 h,
+ * src/lib/product/load.ts) com o que está no banco e devolve o status: 200 com o
+ * produto à venda, 404 depois de apagado (sem isso, a página de uma fixture
+ * apagada seguiria no cache por 1 h para o spec seguinte).
+ */
+export async function refreshProductPage(
+  request: APIRequestContext,
+  slug: string,
+): Promise<number> {
+  const response = await request.get(`${base}/produto/${slug}`, noCache)
+  return response.status()
 }
