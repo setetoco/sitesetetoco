@@ -67,7 +67,7 @@ Regra do dono para esta e todas as etapas: **tudo fácil de mudar depois**. Text
 
 ## Página (de cima para baixo, como o protótipo)
 
-1. **Caminho**: Início (`/`) › <primeira categoria do produto> (`/categoria/<slug>`) › <nome> (`nav` com `aria-label="Caminho"`, último sem link e com `aria-current="page"`). Sem categoria: Início › <nome>.
+1. **Caminho**: Início (`/`) › <primeira categoria do produto> (`/categoria/<slug>`) › <nome> (o `Breadcrumb` do catálogo, `src/components/catalog/Breadcrumb.tsx`, como está: `aria-label="Você está aqui"`, último sem link e com `aria-current="page"`, já com o JSON-LD `BreadcrumbList`; um componente só na loja). Sem categoria: Início › <nome>.
 2. **Galeria** (coluna esquerda a partir de `lg`; em cima no celular; presa ao rolar só a partir de `lg`, como o `.galeria`):
    - Foto principal 1:1 com `StoreImage` `productMain` + `preload`; foto inteira, nunca cortada (`b_auto,c_pad`).
    - Miniaturas: botões (papel de botão preservado, sem `role="listitem"` no botão — achado A da auditoria), `aria-label` "Foto 2 de 4", `aria-current` na atual, ≥ 44 px, roláveis no celular.
@@ -99,8 +99,8 @@ O seed (dev e e2e) passa a ter: produto com variações e uma variação esgotad
 
 ## Dados e velocidade
 
-- Leitura do produto por slug numa função própria (`src/lib/product/…`), com cache por tag (`product:<slug>` e a tag geral de produtos), `draft: false` e `overrideAccess: false` explícitos fora do modo rascunho, profundidade mínima (sem `depth: 3`), **todas** as variações publicadas (não o join de 10).
-- Hooks de `products` e `variants` revalidam a página do produto (o slug novo **e o antigo**, quando o slug muda) além da vitrine e do catálogo (`revalidateShowcase.ts`); renomear categoria ou material revalida a ficha e o caminho. Baixa de estoque do webhook continua sem revalidar (já anotado na etapa 14; o checkout confere no servidor).
+- Leitura do produto por slug numa função própria (`src/lib/product/…`), com cache pela tag `catalog` (já revalidada ao salvar produto, variação, categoria e listas, inclusive troca de slug: uma tag por produto seria redundante), `draft: false` e `overrideAccess: false` explícitos fora do modo rascunho, profundidade mínima (sem `depth: 3`), **todas** as variações publicadas (não o join de 10).
+- Os hooks que já existem revalidam a tag `catalog` ao salvar produto e variação (`revalidateShowcase.ts`), categoria (`Categories.ts`) e listas (`catalogList.ts`): a página do produto (slug novo e antigo), a ficha e o caminho se atualizam sem hook novo. Baixa de estoque do webhook continua sem revalidar (já anotado na etapa 14; o checkout confere no servidor).
 - **Função única de "a partir de"/estoque** por produto (`variantsOf` + `variantInStock` + `idOf`, hoje repetidos em `src/lib/catalog/load.ts` e `src/lib/showcase.ts`), usada pela home, catálogo e produto.
 - `test:perf`: nova meta para a página de produto (LCP ≤ 2500 ms, CLS ≤ 0,1, INP ≤ 200 ms no celular lento; INP medido ao trocar de variação).
 
