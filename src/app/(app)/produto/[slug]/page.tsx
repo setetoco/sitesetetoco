@@ -1,177 +1,181 @@
-import type { Media } from '@/payload-types'
-
-import { Gallery } from '@/components/product/Gallery'
-import { ProductDescription } from '@/components/product/ProductDescription'
 import configPromise from '@payload-config'
-import { getPayload } from 'payload'
+import { convertLexicalToPlaintext } from '@payloadcms/richtext-lexical/plaintext'
+import type { Metadata } from 'next'
+import { getCldImageUrl } from 'next-cloudinary'
 import { draftMode } from 'next/headers'
-import Link from 'next/link'
-import { notFound } from 'next/navigation'
-import React, { Suspense } from 'react'
-import { Button } from '@/components/ui/button'
+import { notFound, permanentRedirect } from 'next/navigation'
+import { getPayload } from 'payload'
+import { cache } from 'react'
+
+import { Breadcrumb, type Crumb } from '@/components/catalog/Breadcrumb'
+import { ProductView } from '@/components/product/ProductView.client'
+import { brand } from '@/lib/brand'
+import { NOINDEX } from '@/lib/catalog/route'
 import { BRL } from '@/lib/locale'
-import { ChevronLeftIcon } from 'lucide-react'
-import { Metadata } from 'next'
+import { productHref } from '@/lib/product/href'
+import { getProductPage, loadProductPage } from '@/lib/product/load'
+import {
+  defaultVariant,
+  isBuyable,
+  LEGACY_VARIANT_PARAM,
+  VARIANT_PARAM,
+  variantFromLegacyId,
+  variantFromParam,
+  variantValue,
+} from '@/lib/product/selection'
+import type { ProductPageData } from '@/lib/product/types'
+import { getServerSideURL } from '@/utilities/getURL'
+import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
+
+type SearchParams = Record<string, string | string[] | undefined>
 
 type Args = {
-  params: Promise<{
-    slug: string
-  }>
+  params: Promise<{ slug: string }>
+  searchParams: Promise<SearchParams>
+}
+
+/** Tamanho da imagem de compartilhamento (Open Graph) feita da 1ª foto. */
+const OG_IMAGE = { width: 1200, height: 630 }
+/** Até onde vai a descrição do Google feita do texto do produto. */
+const DESCRIPTION_MAX = 160
+
+/**
+ * O produto, lido uma vez por pedido (`cache`: metadados e página dividem o
+ * resultado; a chave é só o slug). Público: do cache da tag `catalog`. Modo
+ * rascunho (pré-visualização do painel): a última versão, direto do banco.
+ * `null` = 404.
+ */
+const loadProduct = cache(async (slug: string): Promise<ProductPageData | null> => {
+  const { isEnabled: draft } = await draftMode()
+  if (!draft) return getProductPage(slug)
+  return loadProductPage(await getPayload({ config: configPromise }), slug, { draft: true })
+})
+
+/** Texto corrido da descrição, sem quebras. */
+const descriptionText = (data: ProductPageData): string =>
+  data.description
+    ? convertLexicalToPlaintext({ data: data.description }).replace(/\s+/g, ' ').trim()
+    : ''
+
+/** Começo do texto, até `DESCRIPTION_MAX` caracteres, cortado entre palavras (com "…"). */
+function excerpt(text: string): string {
+  if (text.length <= DESCRIPTION_MAX) return text
+  const cut = text.slice(0, DESCRIPTION_MAX - 1)
+  const lastSpace = cut.lastIndexOf(' ')
+  return `${(lastSpace > 0 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`
+}
+
+/** Imagem de compartilhamento: a do SEO do painel ou a 1ª foto (inteira, sem corte, como na página). */
+function ogImage(data: ProductPageData) {
+  if (data.meta.image) return data.meta.image
+  const first = data.gallery[0]?.image
+  if (!first || first.publicId === undefined) return null
+  const url = getCldImageUrl(
+    {
+      src: first.publicId,
+      rawTransformations: [`b_auto,c_pad,w_${OG_IMAGE.width},h_${OG_IMAGE.height}`],
+      format: 'jpg',
+    },
+    {
+      cloud: { cloudName: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME },
+      url: { analytics: false },
+    },
+  )
+  return { url, ...OG_IMAGE, alt: first.alt || data.title }
+}
+
+/** Em estoque: a variação que a página abre (a mais barata comprável) ou, sem variação, o produto. */
+const inStock = (data: ProductPageData): boolean => {
+  if (!data.hasVariants) return data.inventory > 0
+  const variant = defaultVariant(data)
+  return variant !== null && isBuyable(variant)
+}
+
+/** Dados estruturados do produto para o Google: preço "a partir de" em reais ("24.90"). */
+function productJsonLd(data: ProductPageData) {
+  const url = new URL(productHref(data.slug), getServerSideURL()).toString()
+  const description = descriptionText(data)
+  const image = ogImage(data)?.url
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: data.title,
+    ...(description ? { description } : {}),
+    ...(image ? { image } : {}),
+    ...(data.sku ? { sku: data.sku } : {}),
+    url,
+    offers: {
+      '@type': 'Offer',
+      price: (data.cents / 10 ** BRL.decimals).toFixed(BRL.decimals),
+      priceCurrency: BRL.code,
+      availability: inStock(data) ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+      url,
+    },
+  }
+}
+
+export default async function ProductPage({ params, searchParams }: Args) {
+  const [{ slug }, search] = await Promise.all([params, searchParams])
+  const data = await loadProduct(slug)
+  if (!data) notFound()
+
+  // Link antigo do exemplo (`?variant=<id>`): de vez para o endereço novo.
+  const legacy = variantFromLegacyId(data, search[LEGACY_VARIANT_PARAM])
+  if (legacy) permanentRedirect(productHref(data.slug, variantValue(data.groups, legacy)))
+
+  const initial = variantFromParam(data, search[VARIANT_PARAM]) ?? defaultVariant(data)
+  const breadcrumb: Crumb[] = [
+    { name: 'Início', href: '/' },
+    ...(data.category
+      ? [
+          {
+            name: data.category.title,
+            href: `/categoria/${encodeURIComponent(data.category.slug)}`,
+          },
+        ]
+      : []),
+    { name: data.title, href: productHref(data.slug) },
+  ]
+
+  return (
+    <div className="mx-auto w-full max-w-loja px-5 pt-6 pb-14">
+      {/* Rascunho sem preço vendável: sem oferta para o Google (a página já é noindex). */}
+      {data.isDraft && data.cents === 0 ? null : (
+        <script
+          type="application/ld+json"
+          // `<` escapado: um nome com "</script>" não fecha a tag.
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(productJsonLd(data)).replace(/</g, '\\u003c'),
+          }}
+        />
+      )}
+      <Breadcrumb items={breadcrumb} />
+      <ProductView data={data} initialVariantId={initial?.id ?? null} />
+    </div>
+  )
 }
 
 export async function generateMetadata({ params }: Args): Promise<Metadata> {
   const { slug } = await params
-  const product = await queryProductBySlug({ slug })
+  const data = await loadProduct(slug)
+  if (!data) notFound()
 
-  if (!product) return notFound()
-
-  const gallery = product.gallery?.filter((item) => typeof item.image === 'object') || []
-
-  const metaImage = typeof product.meta?.image === 'object' ? product.meta?.image : undefined
-  const canIndex = product._status === 'published'
-
-  const seoImage = metaImage || (gallery.length ? (gallery[0]?.image as Media) : undefined)
+  const title = data.meta.title ?? `${data.title} | ${brand.name}`
+  const description = data.meta.description ?? excerpt(descriptionText(data))
+  // Uma página por produto: sem `?variacao`.
+  const canonical = productHref(data.slug)
+  const image = ogImage(data)
 
   return {
-    description: product.meta?.description || '',
-    openGraph: seoImage?.url
-      ? {
-          images: [
-            {
-              alt: seoImage?.alt,
-              height: seoImage.height!,
-              url: seoImage?.url,
-              width: seoImage.width!,
-            },
-          ],
-        }
-      : null,
-    robots: {
-      follow: canIndex,
-      googleBot: {
-        follow: canIndex,
-        index: canIndex,
-      },
-      index: canIndex,
-    },
-    title: product.meta?.title || product.title,
+    title: { absolute: title },
+    ...(description ? { description } : {}),
+    alternates: { canonical },
+    openGraph: mergeOpenGraph({
+      title,
+      ...(description ? { description } : {}),
+      url: canonical,
+      ...(image ? { images: [image] } : {}),
+    }),
+    ...(data.isDraft ? { robots: NOINDEX } : {}),
   }
-}
-
-export default async function ProductPage({ params }: Args) {
-  const { slug } = await params
-  const product = await queryProductBySlug({ slug })
-
-  if (!product) return notFound()
-
-  const gallery =
-    product.gallery
-      ?.filter((item) => typeof item.image === 'object')
-      .map((item) => ({
-        ...item,
-        image: item.image as Media,
-      })) || []
-
-  const metaImage = typeof product.meta?.image === 'object' ? product.meta?.image : undefined
-  const hasStock = product.enableVariants
-    ? product?.variants?.docs?.some((variant) => {
-        if (typeof variant !== 'object') return false
-        return variant.inventory && variant?.inventory > 0
-      })
-    : product.inventory! > 0
-
-  let price = product.priceInBRL
-
-  if (product.enableVariants && product?.variants?.docs?.length) {
-    price = product?.variants?.docs?.reduce((acc, variant) => {
-      if (typeof variant === 'object' && variant?.priceInBRL && acc && variant?.priceInBRL > acc) {
-        return variant.priceInBRL
-      }
-      return acc
-    }, price)
-  }
-
-  const productJsonLd = {
-    name: product.title,
-    '@context': 'https://schema.org',
-    '@type': 'Product',
-    description: product.description,
-    image: metaImage?.url,
-    offers: {
-      '@type': 'AggregateOffer',
-      availability: hasStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-      price:
-        typeof price === 'number' ? (price / 10 ** BRL.decimals).toFixed(BRL.decimals) : undefined,
-      priceCurrency: BRL.code,
-    },
-  }
-
-  return (
-    <React.Fragment>
-      <script
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(productJsonLd),
-        }}
-        type="application/ld+json"
-      />
-      <div className="container pt-8 pb-8">
-        <Button asChild variant="ghost" className="mb-4">
-          <Link href="/shop">
-            <ChevronLeftIcon />
-            All products
-          </Link>
-        </Button>
-        <div className="flex flex-col gap-12 rounded-lg border p-8 md:py-12 lg:flex-row lg:gap-8 bg-primary-foreground">
-          <div className="h-full w-full basis-full lg:basis-1/2">
-            <Suspense
-              fallback={
-                <div className="relative aspect-square h-full max-h-[550px] w-full overflow-hidden" />
-              }
-            >
-              {Boolean(gallery?.length) && <Gallery gallery={gallery} />}
-            </Suspense>
-          </div>
-
-          <div className="basis-full lg:basis-1/2">
-            <ProductDescription product={product} />
-          </div>
-        </div>
-      </div>
-    </React.Fragment>
-  )
-}
-
-const queryProductBySlug = async ({ slug }: { slug: string }) => {
-  const { isEnabled: draft } = await draftMode()
-
-  const payload = await getPayload({ config: configPromise })
-
-  const result = await payload.find({
-    collection: 'products',
-    depth: 3,
-    draft,
-    limit: 1,
-    overrideAccess: draft,
-    pagination: false,
-    where: {
-      and: [
-        {
-          slug: {
-            equals: slug,
-          },
-        },
-        ...(draft ? [] : [{ _status: { equals: 'published' } }]),
-      ],
-    },
-    populate: {
-      variants: {
-        title: true,
-        priceInBRL: true,
-        inventory: true,
-        options: true,
-      },
-    },
-  })
-
-  return result.docs?.[0] || null
 }

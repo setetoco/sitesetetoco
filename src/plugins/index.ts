@@ -29,13 +29,14 @@ import { withItemSnapshot } from '@/fields/itemSnapshot'
 import { withPriceValidation } from '@/fields/price'
 import { withUniqueOptionValue, withVariantOptionsValidation } from '@/fields/variantOptions'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
+import { brand } from '@/lib/brand'
 import { cloudinaryEnv } from '@/lib/cloudinaryEnv'
 import { productHref } from '@/lib/product/href'
 import { adminDatesPlugin } from './adminDates'
 import { productSearchPlugin } from './search'
 
-const generateTitle: GenerateTitle<Product | Page> = ({ doc }) => {
-  return doc?.title ? `${doc.title} | Payload Ecommerce Template` : 'Payload Ecommerce Template'
+export const generateTitle: GenerateTitle<Product | Page> = ({ doc }) => {
+  return doc?.title ? `${doc.title} | ${brand.name}` : brand.name
 }
 
 export const generateURL: GenerateURL<Product | Page> = ({ collectionConfig, doc }) => {
