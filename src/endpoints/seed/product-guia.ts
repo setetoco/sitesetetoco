@@ -52,6 +52,10 @@ export const productGuiaData: (args: ProductArgs) => RequiredDataFromCollectionS
   title: 'Guia de miçangas',
   slug: 'guia-micangas',
   sku: 'GUI-MIC',
+  origin: 'Brasil',
+  usageCare: paragraph(
+    'Guarde em local seco, longe do sol. Para limpar, use um pano macio e seco.',
+  ),
   weight: 60,
   height: 3,
   width: 12,

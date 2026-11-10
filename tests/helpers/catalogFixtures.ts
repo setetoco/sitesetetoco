@@ -1,5 +1,6 @@
-import type { Payload } from 'payload'
+import type { Payload, RequiredDataFromCollectionSlug } from 'payload'
 
+import { paragraph } from '../../src/endpoints/seed/richText'
 import { fakeMedia } from './media'
 
 /**
@@ -8,7 +9,9 @@ import { fakeMedia } from './media'
  * Orixás do seed da home, finalidades e materiais próprios e preços conhecidos
  * nas faixas padrão (até R$ 50, R$ 50 a R$ 100, R$ 100 a R$ 200, acima de
  * R$ 200), 1 esgotado e 1 com variações. Foto sem arquivo (`fakeMedia`): o
- * card mostra o desenho de "sem foto".
+ * card mostra o desenho de "sem foto". Só o com variações (13) tem os campos da
+ * página de produto (ficha, aviso, uso e cuidados) e fotos próprias, 1 por
+ * tamanho; os outros (o 01 é o da página sem essas seções) não têm nenhum.
  *
  * O catálogo é cacheado (tag `catalog`): gravar depois que o servidor subiu
  * não aparece na loja. Por isso o `webServer` do e2e grava antes do
@@ -43,6 +46,14 @@ const VARIANT_OPTIONS = [
 
 type FixtureVariant = { option: string; sku: string; cents: number; inventory: number }
 
+/** Foto própria do produto (mídia sem arquivo, pelo `filename`); `option` = `value` da opção. */
+type FixturePhoto = { alt: string; filename: string; option?: string }
+
+type FixtureDetails = Pick<
+  RequiredDataFromCollectionSlug<'products'>,
+  'safetyNotice' | 'origin' | 'usageCare' | 'weight' | 'height' | 'width' | 'length'
+>
+
 export type FixtureProduct = {
   slug: string
   title: string
@@ -54,6 +65,10 @@ export type FixtureProduct = {
   inventory: number
   draft?: boolean
   variants?: FixtureVariant[]
+  /** Campos da página de produto, gravados como estão. */
+  details?: FixtureDetails
+  /** Galeria na ordem; sem isto, a foto única compartilhada. */
+  photos?: FixturePhoto[]
 }
 
 const product = (
@@ -99,6 +114,31 @@ export const FIXTURE_PRODUCTS: FixtureProduct[] = [
       variants: [
         { option: 'e2e-pequena', sku: 'E2E-CAT-13-P', cents: 3290, inventory: 5 },
         { option: 'e2e-grande', sku: 'E2E-CAT-13-G', cents: 3990, inventory: 0 },
+      ],
+      details: {
+        safetyNotice: 'Contém peças pequenas: mantenha longe de crianças.',
+        origin: 'Brasil',
+        usageCare: paragraph(
+          'Guarde em local seco, longe do sol. Para limpar, use um pano macio e seco.',
+        ),
+        weight: 40,
+        height: 2,
+        width: 30,
+        length: 30,
+      },
+      photos: [
+        { alt: 'Guia de teste — foto 1', filename: 'e2e-catalogo-13-foto-1.webp' },
+        { alt: 'Guia de teste — foto 2', filename: 'e2e-catalogo-13-foto-2.webp' },
+        {
+          alt: 'Guia de teste — foto 3, tamanho Pequena',
+          filename: 'e2e-catalogo-13-foto-3.webp',
+          option: 'e2e-pequena',
+        },
+        {
+          alt: 'Guia de teste — foto 4, tamanho Grande',
+          filename: 'e2e-catalogo-13-foto-4.webp',
+          option: 'e2e-grande',
+        },
       ],
     },
   ),
@@ -150,15 +190,16 @@ async function ensureList(
   return (await payload.create({ collection, data: { title, slug }, context })).id
 }
 
-async function ensureMedia(payload: Payload): Promise<number> {
+/** Mídia sem arquivo do e2e, achada ou criada pelo `filename`. */
+async function ensureMedia(payload: Payload, alt: string, filename: string): Promise<number> {
   const { docs } = await payload.find({
     collection: 'media',
-    where: { filename: { equals: MEDIA_FILENAME } },
+    where: { filename: { equals: filename } },
     depth: 0,
     limit: 1,
     pagination: false,
   })
-  return (docs[0]?.id as number | undefined) ?? fakeMedia(payload, 'Foto de teste', MEDIA_FILENAME)
+  return (docs[0]?.id as number | undefined) ?? fakeMedia(payload, alt, filename)
 }
 
 /** Tipo de variação e as opções dele (pelo `value`). */
@@ -214,13 +255,20 @@ export async function seedCatalogFixtures(payload: Payload): Promise<number> {
   for (const item of PURPOSES) purposes[item.slug] = await ensureList(payload, 'purposes', item)
   const materials: Record<string, number> = {}
   for (const item of MATERIALS) materials[item.slug] = await ensureList(payload, 'materials', item)
-  const image = await ensureMedia(payload)
+  const image = await ensureMedia(payload, 'Foto de teste', MEDIA_FILENAME)
   const options = await ensureVariantOptions(payload)
 
   for (const item of FIXTURE_PRODUCTS) {
     const orixa = await findBySlug(payload, 'orixas', item.orixa)
     if (orixa === undefined) throw new Error(`Fixture do catálogo: falta o Orixá ${item.orixa}`)
     const status = item.draft ? 'draft' : 'published'
+    const gallery: { image: number; variantOption?: number }[] = item.photos ? [] : [{ image }]
+    for (const photo of item.photos ?? []) {
+      gallery.push({
+        image: await ensureMedia(payload, photo.alt, photo.filename),
+        ...(photo.option ? { variantOption: options.optionIds[photo.option]! } : {}),
+      })
+    }
     const existing = await findProduct(payload, item.slug)
     // O nome mudou nesta lista desde a última gravação: o produto já gravado acompanha.
     if (existing && existing.title !== item.title) {
@@ -241,7 +289,7 @@ export async function seedCatalogFixtures(payload: Payload): Promise<number> {
             data: {
               title: item.title,
               slug: item.slug,
-              gallery: [{ image }],
+              gallery,
               categories: [category],
               orixas: [orixa],
               purposes: [purposes[item.purpose]!],
@@ -251,6 +299,7 @@ export async function seedCatalogFixtures(payload: Payload): Promise<number> {
               priceInBRL: item.cents,
               _status: status,
               ...(item.variants ? { enableVariants: true, variantTypes: [options.typeId] } : {}),
+              ...item.details,
             },
             draft: item.draft ?? false,
             context,
@@ -295,6 +344,10 @@ export async function seedCatalogFixtures(payload: Payload): Promise<number> {
  */
 export async function deleteCatalogFixtures(payload: Payload): Promise<void> {
   const slugs = FIXTURE_PRODUCTS.map(({ slug }) => slug)
+  const mediaFiles = [
+    MEDIA_FILENAME,
+    ...FIXTURE_PRODUCTS.flatMap(({ photos }) => (photos ?? []).map(({ filename }) => filename)),
+  ]
   const skus = FIXTURE_PRODUCTS.flatMap(({ variants }) => (variants ?? []).map(({ sku }) => sku))
   await payload.delete({ collection: 'variants', where: { sku: { in: skus } }, context })
   await payload.delete({
@@ -336,7 +389,7 @@ export async function deleteCatalogFixtures(payload: Payload): Promise<void> {
   await payload.db.deleteMany({
     collection: 'media',
     where: {
-      and: [{ filename: { equals: MEDIA_FILENAME } }, { cloudinaryPublicId: { exists: false } }],
+      and: [{ filename: { in: mediaFiles } }, { cloudinaryPublicId: { exists: false } }],
     },
   })
 }

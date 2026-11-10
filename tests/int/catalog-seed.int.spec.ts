@@ -22,6 +22,8 @@ import { normalizePhrase } from '@/lib/search/terms'
 import { CATEGORIES } from '@/lib/categories'
 import type { Product } from '@/payload-types'
 
+import { FIXTURE_PRODUCTS } from '../helpers/catalogFixtures'
+
 /**
  * Etapa 7, tarefa 16: os produtos provisórios do seed completo (dados puros,
  * sem banco e sem rodar o seed, que apaga tudo). Precisam encher as categorias
@@ -182,6 +184,74 @@ describe('entrada do payload.create', () => {
   test('título que não existe no seed interrompe o seed (sem relação vazia)', () => {
     const item = { ...catalogProducts[0]!, orixas: ['Exu'] }
     expect(() => catalogProductData(item, refs)).toThrow('Seed: falta Exu')
+  })
+})
+
+/** Texto do 1º parágrafo de um rich text do Lexical (o formato do `paragraph` do seed). */
+const firstParagraph = (doc: Product['usageCare']) => {
+  const [first] = doc?.root.children ?? []
+  return (first as { children?: { text?: string }[] } | undefined)?.children?.[0]?.text
+}
+
+/**
+ * Etapa 8, tarefa 13: os campos da página de produto (origem, aviso de
+ * segurança, uso e cuidados, ficha e fotos por variação) no seed e no catálogo
+ * do e2e, que a tarefa 14 confere na tela. Só texto descritivo (docs/design.md,
+ * Texto para o cliente 5): nada de prática nem número inventado.
+ */
+describe('campos da página de produto', () => {
+  test('vela do seed: aviso de segurança do fogo e origem', () => {
+    const vela = productVelaData({} as never)
+    expect(vela.safetyNotice).toBe(
+      'Produto inflamável. Nunca deixe a vela acesa sem supervisão; mantenha longe de crianças, animais e materiais combustíveis. Use suporte adequado.',
+    )
+    expect(vela.origin).toBe('Brasil')
+  })
+
+  test('guia do seed: origem e uso e cuidados só de conservação', () => {
+    const guia = productGuiaData({} as never)
+    expect(guia.origin).toBe('Brasil')
+    expect(firstParagraph(guia.usageCare)).toBe(
+      'Guarde em local seco, longe do sol. Para limpar, use um pano macio e seco.',
+    )
+  })
+
+  test('catálogo do e2e, produto 13: aviso, origem, uso e cuidados e ficha com medidas', () => {
+    const item = FIXTURE_PRODUCTS.find((p) => p.slug === 'e2e-catalogo-13')!
+    expect(item.details).toMatchObject({
+      safetyNotice: 'Contém peças pequenas: mantenha longe de crianças.',
+      origin: 'Brasil',
+      weight: 40,
+      height: 2,
+      width: 30,
+      length: 30,
+    })
+    expect(firstParagraph(item.details?.usageCare)).toBe(
+      'Guarde em local seco, longe do sol. Para limpar, use um pano macio e seco.',
+    )
+  })
+
+  test('catálogo do e2e, produto 13: 4 fotos, 2 gerais e 1 por tamanho, cada uma com seu alt', () => {
+    const item = FIXTURE_PRODUCTS.find((p) => p.slug === 'e2e-catalogo-13')!
+    expect(item.photos?.map(({ alt, option }) => ({ alt, option }))).toEqual([
+      { alt: 'Guia de teste — foto 1', option: undefined },
+      { alt: 'Guia de teste — foto 2', option: undefined },
+      { alt: 'Guia de teste — foto 3, tamanho Pequena', option: 'e2e-pequena' },
+      { alt: 'Guia de teste — foto 4, tamanho Grande', option: 'e2e-grande' },
+    ])
+    // cada foto é uma linha de mídia própria, que o `deleteCatalogFixtures` acha pelo arquivo
+    const files = item.photos!.map(({ filename }) => filename)
+    expect(new Set(files).size).toBe(files.length)
+    for (const file of files) expect(file).toMatch(/^e2e-catalogo-.+\.webp$/)
+  })
+
+  test('catálogo do e2e: os outros produtos (o 01 inclusive) sem nenhum campo novo', () => {
+    const others = FIXTURE_PRODUCTS.filter((p) => p.slug !== 'e2e-catalogo-13')
+    expect(others.map((p) => p.slug)).toContain('e2e-catalogo-01')
+    for (const p of others) {
+      expect(p.details, p.slug).toBeUndefined()
+      expect(p.photos, p.slug).toBeUndefined()
+    }
   })
 })
 

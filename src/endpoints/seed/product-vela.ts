@@ -38,6 +38,9 @@ export const productVelaData: (args: ProductArgs) => RequiredDataFromCollectionS
   title: 'Vela de 7 dias branca',
   slug: 'vela-7-dias-branca',
   sku: 'VEL-7D-BRA',
+  origin: 'Brasil',
+  safetyNotice:
+    'Produto inflamável. Nunca deixe a vela acesa sem supervisão; mantenha longe de crianças, animais e materiais combustíveis. Use suporte adequado.',
   weight: 350,
   height: 15,
   width: 6,
