@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type APIRequestContext, type Page, type TestInfo } from '@playwright/test'
+import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { getPayload } from 'payload'
 
 import config from '../../src/payload.config.js'
@@ -9,6 +9,7 @@ import {
   FIXTURE_PRODUCTS,
   seedCatalogFixtures,
 } from '../helpers/catalogFixtures'
+import { refreshDevCache } from '../helpers/devCache'
 import { smallTouchTargets } from '../helpers/touch'
 
 /**
@@ -22,7 +23,8 @@ import { smallTouchTargets } from '../helpers/touch'
  *
  * O `afterAll` de tests/e2e/catalog.e2e.spec.ts (que roda antes, em ordem
  * alfabética) apaga o catálogo do e2e: o `beforeAll` daqui grava de novo e
- * regrava o cache do dev; o `afterAll` apaga e regrava sem ele, como lá.
+ * regrava o cache do dev (tests/helpers/devCache.ts); o `afterAll` apaga e
+ * regrava sem ele, como lá.
  */
 const base = 'http://localhost:3000'
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -37,21 +39,6 @@ const LONG = PUBLISHED.find((item) => item.variants)!
 const LONG_TERM = 'tamanhos'
 /** Nenhuma palavra do índice parece com isto (sem "Você quis dizer"). */
 const NOTHING = 'xqzwvk'
-
-/**
- * Regrava o cache do dev com o que está no banco: a `/shop` e, à parte, a rota das
- * sugestões. No dev a rota guarda a própria cópia do catálogo (medido: depois de
- * apagar e gravar de novo, a `/shop` com `no-cache` não refazia a rota, que seguia
- * com os ids antigos e respondia `total: 0`).
- */
-async function refreshDevCache(request: APIRequestContext) {
-  const noCache = { headers: { 'cache-control': 'no-cache' } }
-  const suggestions = await request.get(`${base}/busca/sugestoes?q=ogun`, noCache)
-  expect(suggestions.status()).toBe(200)
-  const response = await request.get(`${base}/shop`, noCache)
-  expect(response.status()).toBe(200)
-  return response.text()
-}
 
 test.beforeAll(async ({ request }) => {
   // A 1ª chamada ao Payload neste processo sobe o schema no Neon: pode passar de 30 s.

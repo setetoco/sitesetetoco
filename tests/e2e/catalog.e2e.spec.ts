@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { getPayload } from 'payload'
 
 import config from '../../src/payload.config.js'
@@ -9,15 +9,15 @@ import {
   FIXTURE_PRODUCTS,
   seedCatalogFixtures,
 } from '../helpers/catalogFixtures'
+import { refreshDevCache } from '../helpers/devCache'
 import { smallTouchTargets } from '../helpers/touch'
 
 /**
  * Catálogo num navegador de verdade: a categoria do e2e (14 publicados e 1
  * rascunho, tests/helpers/catalogFixtures.ts), gravada pelo `webServer` antes
  * do `pnpm dev`. No fim, as linhas do e2e saem do banco e uma requisição
- * `no-cache` regrava o cache do dev (catálogo e menu) sem elas: no dev o Next
- * ignora o cache de dados nesse caso e grava o resultado novo
- * (next/dist/server/lib/incremental-cache), e os outros testes não veem a
+ * `no-cache` regrava o cache do dev (catálogo e menu) sem elas
+ * (tests/helpers/devCache.ts), e os outros testes não veem a
  * categoria. Se uma 2ª tentativa achar o banco já limpo, o `beforeAll` grava
  * de novo e regrava o cache. O `afterAll` fica por causa desse cache; a limpeza
  * do banco em qualquer rodada (`--grep`, abortada, depois dos retries) é do
@@ -49,13 +49,6 @@ const BY_LOWEST_PRICE = [...PUBLISHED]
   .map(({ title }) => title)
 
 let categoryId: number
-
-/** Regrava o cache do dev (catálogo, categorias do menu) com o que está no banco. */
-async function refreshDevCache(request: APIRequestContext) {
-  const response = await request.get(`${base}/shop`, { headers: { 'cache-control': 'no-cache' } })
-  expect(response.status()).toBe(200)
-  return response.text()
-}
 
 test.beforeAll(async ({ request }) => {
   // A 1ª chamada ao Payload neste processo sobe o schema no Neon: pode passar de 30 s.

@@ -4,11 +4,12 @@ import { getPayload } from 'payload'
 
 import config from '../../src/payload.config.js'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { refreshDevCache } from '../helpers/devCache'
 
 const startedAt = new Date()
 
 test.describe('fotos da loja', () => {
-  test.beforeAll(async () => {
+  test.beforeAll(async ({ request }) => {
     // A 1ª chamada ao Payload neste processo sobe o schema no Neon: pode passar de 30 s.
     test.setTimeout(90_000)
     const payload = await getPayload({ config })
@@ -32,10 +33,16 @@ test.describe('fotos da loja', () => {
       // fora do Next (processo do Playwright), revalidar lança erro
       context: { disableRevalidate: true },
     })
+    // Sem revalidar, o catálogo cacheado da /shop não sabe do produto: regrava o cache.
+    await refreshDevCache(request)
   })
 
-  // Removes the product and its image (also from Cloudinary).
-  test.afterAll(() => deleteDocsCreatedSince(startedAt))
+  // Removes the product and its image (also from Cloudinary); the cached catalog is
+  // refreshed without them so later specs do not see a product whose image is gone.
+  test.afterAll(async ({ request }) => {
+    await deleteDocsCreatedSince(startedAt)
+    await refreshDevCache(request)
+  })
 
   test('as fotos dos produtos carregam na vitrine', async ({ page }) => {
     await page.goto('http://localhost:3000/shop')
@@ -55,15 +62,23 @@ test.describe('fotos da loja', () => {
     }
   })
 
-  test('as fotos vêm do Cloudinary em formato e qualidade automáticos, sem analytics', async ({ page }) => {
+  test('as fotos vêm do Cloudinary em formato e qualidade automáticos, sem analytics', async ({
+    page,
+  }) => {
     await page.goto('http://localhost:3000/shop')
 
-    const image = page.locator('a[href="/products/produto-com-imagem"] img').first()
+    // No card (ProductCard) a foto fica fora do link: o link é o do nome, esticado sobre o card.
+    const card = page.locator('main article', {
+      has: page.locator('a[href="/products/produto-com-imagem"]'),
+    })
+    const image = card.locator('img').first()
     await expect(image).toBeVisible()
 
     const src = (await image.getAttribute('src')) ?? ''
     expect(src).toMatch(
-      new RegExp(`^https://res\\.cloudinary\\.com/${process.env.CLOUDINARY_CLOUD_NAME}/image/upload/`),
+      new RegExp(
+        `^https://res\\.cloudinary\\.com/${process.env.CLOUDINARY_CLOUD_NAME}/image/upload/`,
+      ),
     )
     expect(src).toContain('f_auto')
     expect(src).toContain('q_auto')
