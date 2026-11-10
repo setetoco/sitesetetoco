@@ -9,9 +9,10 @@ import type { PageVariant, VariantGroup } from '@/lib/product/types'
 /**
  * Etapa 8, tarefa 8: seletor de variação. Um grupo de rádio por tipo
  * (`radiogroup` + `role="radio"` + `aria-checked`, um ponto de Tab por grupo),
- * setas do teclado, opção esgotada visível e focável (texto "esgotada",
- * `aria-disabled`), combinação inexistente que não se escolhe, formulário GET
- * que funciona sem JavaScript e região `aria-live` educada.
+ * setas do teclado, opção sem estoque visível e focável (texto "sem estoque",
+ * `aria-disabled`), combinação inexistente ("indisponível") que não se escolhe,
+ * formulário GET que funciona sem JavaScript (uma lista nativa das combinações
+ * que existem, pintada pelo `:checked`) e região `aria-live` educada.
  */
 
 afterEach(cleanup)
@@ -78,11 +79,11 @@ const renderPicker = (data: Data, selected: PageVariant) => {
 const radio = (name: RegExp) => screen.getByRole('radio', { name })
 
 describe('VariantPicker: grupo de rádio', () => {
-  test('um radiogroup por tipo, com o rótulo "Cor — Branca selecionada"', () => {
+  test('um radiogroup por tipo, com o rótulo "Cor: Branca" (sem gênero fixo)', () => {
     renderPicker(twoGroups, brancaGrande)
     expect(screen.getAllByRole('radiogroup')).toHaveLength(2)
-    expect(screen.getByRole('radiogroup', { name: 'Cor — Branca selecionada' })).toBeTruthy()
-    expect(screen.getByRole('radiogroup', { name: 'Tamanho — Grande selecionada' })).toBeTruthy()
+    expect(screen.getByRole('radiogroup', { name: 'Cor: Branca' })).toBeTruthy()
+    expect(screen.getByRole('radiogroup', { name: 'Tamanho: Grande' })).toBeTruthy()
   })
 
   test('a opção atual tem aria-checked="true" e é o único ponto de Tab do grupo', () => {
@@ -145,11 +146,11 @@ describe('VariantPicker: teclado', () => {
   })
 })
 
-describe('VariantPicker: esgotada e inexistente', () => {
-  test('esgotada mostra "esgotada", tem aria-disabled, segue focável e não escolhe', () => {
+describe('VariantPicker: sem estoque e inexistente', () => {
+  test('sem estoque mostra "sem estoque", tem aria-disabled, segue focável e não escolhe', () => {
     const onSelect = renderPicker(oneGroup, branca)
     const soldOut = radio(/Verde/)
-    expect(soldOut.textContent).toContain('esgotada')
+    expect(soldOut.textContent).toContain('sem estoque')
     expect(soldOut.getAttribute('aria-disabled')).toBe('true')
     soldOut.focus()
     expect(document.activeElement).toBe(soldOut)
@@ -159,11 +160,12 @@ describe('VariantPicker: esgotada e inexistente', () => {
     expect(radio(/Vermelha/).getAttribute('aria-disabled')).toBeNull()
   })
 
-  test('combinação que não existe não pode ser escolhida', () => {
+  test('combinação que não existe diz "indisponível" (não "sem estoque") e não pode ser escolhida', () => {
     const onSelect = renderPicker(twoGroups, brancaGrande)
     const missing = radio(/Vermelha/)
     expect(missing.getAttribute('aria-disabled')).toBe('true')
-    expect(missing.textContent).toContain('esgotada')
+    expect(missing.textContent).toContain('indisponível')
+    expect(missing.textContent).not.toContain('sem estoque')
     fireEvent.click(missing)
     expect(onSelect).not.toHaveBeenCalled()
   })
@@ -189,40 +191,74 @@ describe('VariantPicker: sem JavaScript', () => {
   )
   const doc = new DOMParser().parseFromString(html, 'text/html')
   const form = doc.querySelector('form')
+  const inputs = [...doc.querySelectorAll<HTMLInputElement>('input[name="variacao"]')]
+  const labels = [...doc.querySelectorAll('label')]
+
+  const oneGroupDoc = new DOMParser().parseFromString(
+    renderToString(
+      <VariantPicker {...oneGroup} selected={branca} action={ACTION} onSelect={() => {}} />,
+    ),
+    'text/html',
+  )
+  const oneGroupInputs = [
+    ...oneGroupDoc.querySelectorAll<HTMLInputElement>('input[name="variacao"]'),
+  ]
 
   test('formulário GET para a página do produto', () => {
     expect(form?.getAttribute('method')).toBe('get')
     expect(form?.getAttribute('action')).toBe(ACTION)
   })
 
-  test('cada opção escolhível é um rádio nativo "variacao" com o valor da variação formada', () => {
-    const inputs = [...doc.querySelectorAll<HTMLInputElement>('input[name="variacao"]')]
+  test('com dois tipos, UMA lista de rádios "variacao": as combinações que existem, "Branca · Pequena"', () => {
     expect(inputs.every((input) => input.type === 'radio')).toBe(true)
     expect(inputs.map((input) => input.value)).toEqual([
       'branca_pequena',
-      'vermelha_pequena',
-      'branca_pequena',
       'branca_grande',
+      'vermelha_pequena',
     ])
+    expect(labels.map((label) => label.textContent)).toEqual([
+      'Branca · Pequena',
+      'Branca · Grande',
+      'Vermelha · Pequena',
+    ])
+    expect(doc.querySelectorAll('fieldset')).toHaveLength(1)
+    expect(doc.querySelector('legend')?.textContent).toBe('Cor e Tamanho')
+  })
+
+  test('só a variação atual nasce marcada (um rádio marcado por nome)', () => {
     expect(inputs.filter((input) => input.hasAttribute('checked')).map((i) => i.value)).toEqual([
       'branca_pequena',
-      'branca_pequena',
     ])
   })
 
-  test('esgotada não tem rádio nativo (não se escolhe), mas aparece com "esgotada"', () => {
-    const soldOutHtml = renderToString(
-      <VariantPicker {...oneGroup} selected={branca} action={ACTION} onSelect={() => {}} />,
-    )
-    const soldOutDoc = new DOMParser().parseFromString(soldOutHtml, 'text/html')
-    const values = [...soldOutDoc.querySelectorAll<HTMLInputElement>('input[name="variacao"]')]
-    expect(values.map((input) => input.value)).toEqual(['branca', 'vermelha'])
-    expect(soldOutDoc.body.textContent).toContain('esgotada')
+  test('com um tipo, uma lista de opções; a sem estoque é rádio desabilitado com "sem estoque"', () => {
+    expect(oneGroupInputs.map((input) => input.value)).toEqual(['branca', 'vermelha', 'verde'])
+    expect(oneGroupInputs.map((input) => input.hasAttribute('disabled'))).toEqual([
+      false,
+      false,
+      true,
+    ])
+    const verde = oneGroupInputs[2]?.closest('label')
+    expect(verde?.textContent).toContain('sem estoque')
+    expect(oneGroupDoc.querySelector('legend')?.textContent).toBe('Cor')
   })
 
-  test('sem JS os rádios são os nativos (sem role="radio" duplicado)', () => {
+  test('o visual da marcada vem do :checked nativo, não do estado do servidor', () => {
+    // mesmas classes em todas (quem pinta é o has-[:checked]), check sempre no DOM
+    expect(new Set(labels.map((label) => label.className)).size).toBe(1)
+    expect(labels[0]?.className).toMatch(/has-\[:checked\]:/)
+    expect(labels[0]?.className).toMatch(/has-\[:disabled\]:/)
+    for (const label of labels) {
+      expect(label.querySelector('svg.lucide-check')).not.toBeNull()
+    }
+    expect(labels[0]?.querySelector('svg')?.getAttribute('class')).toMatch(
+      /group-has-\[:checked\]:/,
+    )
+  })
+
+  test('sem JS os rádios são os nativos (sem role="radio" nem radiogroup duplicados)', () => {
     expect(doc.querySelectorAll('[role="radio"]')).toHaveLength(0)
-    expect(doc.querySelectorAll('[role="radiogroup"]')).toHaveLength(2)
+    expect(doc.querySelectorAll('[role="radiogroup"]')).toHaveLength(0)
   })
 
   test('o botão "Escolher" fica dentro de <noscript>', () => {
@@ -255,9 +291,15 @@ describe('VariantPicker: região aria-live', () => {
     expect(live()?.textContent?.replace(/\s/g, ' ')).toBe('Vermelha: R$ 24,90, disponível')
   })
 
-  test('ao tentar a esgotada, diz "Verde: esgotada"', () => {
+  test('ao tentar a sem estoque, diz "Verde: sem estoque"', () => {
     renderPicker(oneGroup, branca)
     act(() => fireEvent.click(radio(/Verde/)))
-    expect(live()?.textContent).toBe('Verde: esgotada')
+    expect(live()?.textContent).toBe('Verde: sem estoque')
+  })
+
+  test('ao tentar a combinação inexistente, diz "Vermelha: indisponível"', () => {
+    renderPicker(twoGroups, brancaGrande)
+    act(() => fireEvent.click(radio(/Vermelha/)))
+    expect(live()?.textContent).toBe('Vermelha: indisponível')
   })
 })

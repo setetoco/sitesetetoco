@@ -24,9 +24,14 @@ type Option = {
   /** Variação formada por esta opção com as escolhas atuais dos outros grupos. */
   variant: PageVariant | null
   checked: boolean
-  /** Variação formada inexistente ou sem venda: aparece "esgotada" e não se escolhe. */
+  /** A combinação não está cadastrada: "indisponível". */
+  missing: boolean
+  /** A combinação existe, mas não está à venda: "sem estoque". */
   soldOut: boolean
 }
+
+/** Combinação cadastrada, para a lista nativa (sem JavaScript). */
+type Combination = { label: string; variant: PageVariant }
 
 const subscribeNothing = () => () => {}
 /** `false` no servidor e na hidratação (o HTML sem JavaScript); `true` depois de montar. */
@@ -40,6 +45,13 @@ const useHydrated = () =>
 /** Setas do grupo de rádio (WAI-ARIA): → e ↓ avançam, ← e ↑ voltam, com volta no fim. */
 const STEP: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
 
+const findVariant = (variants: PageVariant[], optionIds: number[]) =>
+  variants.find(
+    (item) =>
+      item.optionIds.length === optionIds.length &&
+      optionIds.every((id) => item.optionIds.includes(id)),
+  ) ?? null
+
 function optionsOf(
   group: VariantGroup,
   groups: VariantGroup[],
@@ -50,55 +62,87 @@ function optionsOf(
   const others = selected.optionIds.filter((id) => !groupIds.has(id))
   return group.options.map((choice) => {
     const wanted = [...others, choice.id]
-    const variant =
-      wanted.length === groups.length
-        ? (variants.find(
-            (item) =>
-              item.optionIds.length === wanted.length &&
-              wanted.every((id) => item.optionIds.includes(id)),
-          ) ?? null)
-        : null
+    const variant = wanted.length === groups.length ? findVariant(variants, wanted) : null
     return {
       choice,
       variant,
       checked: selected.optionIds.includes(choice.id),
-      soldOut: variant === null || !isBuyable(variant),
+      missing: variant === null,
+      soldOut: variant !== null && !isBuyable(variant),
     }
   })
 }
 
-const announcementOf = ({ choice, variant, soldOut }: Option) =>
-  !soldOut && variant?.cents != null
-    ? `${choice.label}: ${formatBRL(variant.cents)}, disponível`
-    : `${choice.label}: esgotada`
+/** Toda combinação de opções, na ordem dos grupos; só as cadastradas ("Verde · Grande"). */
+function combinationsOf(groups: VariantGroup[], variants: PageVariant[]): Combination[] {
+  const combos = groups.reduce<VariantChoice[][]>(
+    (acc, group) => acc.flatMap((combo) => group.options.map((choice) => [...combo, choice])),
+    [[]],
+  )
+  return combos.flatMap((combo) => {
+    const variant = findVariant(
+      variants,
+      combo.map((choice) => choice.id),
+    )
+    return variant ? [{ label: combo.map((choice) => choice.label).join(' · '), variant }] : []
+  })
+}
 
-/** Pista em texto da esgotada (nunca só a cor), como o `<small>` de `.var-chip` em produto.html. */
-const SoldOutTag = () => (
+const unavailable = (option: Option) => option.missing || option.soldOut
+
+/** Motivo em texto (docs/design.md, Componentes 5): nunca inventado. */
+const reasonOf = (option: Option) =>
+  option.missing ? 'indisponível' : option.soldOut ? 'sem estoque' : null
+
+const announcementOf = (option: Option) => {
+  const reason = reasonOf(option)
+  return reason || option.variant?.cents == null
+    ? `${option.choice.label}: ${reason ?? 'indisponível'}`
+    : `${option.choice.label}: ${formatBRL(option.variant.cents)}, disponível`
+}
+
+/** Pista em texto da indisponível (nunca só a cor), como o `<small>` de `.var-chip` em produto.html. */
+const ReasonTag = ({ reason }: { reason: string }) => (
   <span className="text-xs font-semiforte tracking-marcador uppercase">
-    <span aria-hidden="true">· </span>esgotada
+    <span aria-hidden="true">· </span>
+    {reason}
   </span>
 )
 
-/** Visual de `.var-chip`: o do `Chip` e, na esgotada, o de indisponível (Componentes 5). */
-const optionClass = ({ checked, soldOut }: Option) =>
+const UNAVAILABLE_CLASS =
+  'border-dashed bg-superficie-elevada text-texto-desabilitado hover:bg-superficie-elevada'
+
+/** Visual de `.var-chip`: o do `Chip` e, na indisponível, o de indisponível (Componentes 5). */
+const optionClass = (option: Option) =>
   cn(
-    chipVariants({ selected: checked }),
-    soldOut &&
-      !checked &&
-      'border-dashed bg-superficie-elevada text-texto-desabilitado hover:bg-superficie-elevada',
+    chipVariants({ selected: option.checked }),
+    unavailable(option) && !option.checked && UNAVAILABLE_CLASS,
   )
 
 /**
+ * Sem JavaScript, quem pinta a marcada e a desabilitada é o estado nativo do
+ * rádio (`:checked`, `:disabled`), nunca o estado do servidor: o clique já troca
+ * o visual antes de enviar. As classes são as mesmas em todas as opções.
+ */
+const NATIVE_OPTION_CLASS = cn(
+  chipVariants({ selected: false }),
+  'group cursor-pointer',
+  'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-foco',
+  'has-[:checked]:border-acao-primaria has-[:checked]:bg-acao-primaria has-[:checked]:text-texto-sobre-acao has-[:checked]:hover:border-acao-primaria-hover has-[:checked]:hover:bg-acao-primaria-hover',
+  'has-[:disabled]:cursor-not-allowed has-[:disabled]:border-dashed has-[:disabled]:bg-superficie-elevada has-[:disabled]:text-texto-desabilitado has-[:disabled]:hover:bg-superficie-elevada',
+)
+
+/**
  * Seletor de variação: um grupo de rádio por tipo (Cor, Tamanho), com o rótulo
- * "Cor — Branca selecionada" do protótipo.
+ * "Cor: Branca".
  * - Com JavaScript: `role="radio"` + `aria-checked`, um ponto de Tab por grupo
  *   (a opção escolhida) e as setas passando por todas as opções; chegar numa
- *   comprável a escolhe, numa esgotada só leva o foco. A troca vai por
+ *   comprável a escolhe, numa indisponível só leva o foco. A troca vai por
  *   `onSelect` e a região `aria-live` (presente desde o 1º render) anuncia.
- * - Sem JavaScript (e antes de hidratar): formulário GET com rádios nativos
- *   `variacao`, um por opção comprável, cujo valor já é a variação inteira
- *   formada com as escolhas dos outros grupos (o rádio marcado por último vale
- *   sozinho, então um só nome serve a todos os grupos), e o botão "Escolher".
+ * - Sem JavaScript (e antes de hidratar): formulário GET com UMA lista de rádios
+ *   nativos `variacao`, uma por combinação cadastrada ("Verde · Grande"; com um
+ *   tipo só, uma por opção), valor = `variantValue`, a sem estoque desabilitada,
+ *   e o botão "Escolher". Um nome só, então nunca há dois marcados.
  */
 export function VariantPicker({ groups, variants, selected, action, onSelect }: Props) {
   const hydrated = useHydrated()
@@ -106,9 +150,9 @@ export function VariantPicker({ groups, variants, selected, action, onSelect }: 
   const [announcement, setAnnouncement] = useState('')
 
   const choose = (option: Option) => {
-    if (option.checked && !option.soldOut) return
+    if (option.checked && !unavailable(option)) return
     setAnnouncement(announcementOf(option))
-    if (!option.soldOut && option.variant) onSelect(option.variant)
+    if (!unavailable(option) && option.variant) onSelect(option.variant)
   }
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, options: Option[]) => {
@@ -123,7 +167,7 @@ export function VariantPicker({ groups, variants, selected, action, onSelect }: 
     const index = (radios.indexOf(event.currentTarget) + step + radios.length) % radios.length
     radios[index]?.focus()
     const next = options[index]
-    if (next && !next.soldOut && !next.checked) choose(next)
+    if (next && !unavailable(next) && !next.checked) choose(next)
   }
 
   return (
@@ -133,79 +177,79 @@ export function VariantPicker({ groups, variants, selected, action, onSelect }: 
       onSubmit={(event) => event.preventDefault()}
       className="flex flex-col gap-5"
     >
-      {groups.map((group) => {
-        const options = optionsOf(group, groups, variants, selected)
-        const current = options.find((option) => option.checked)
-        const labelId = `${id}-${group.typeId}`
-        return (
-          <div key={group.typeId}>
-            <p id={labelId} className="mb-2.5 text-sm font-semiforte text-texto-primario">
-              {group.label}
-              {current ? (
-                <>
-                  {' '}
-                  <span className="font-regular text-texto-secundario">
-                    — {current.choice.label} selecionada
-                  </span>
-                </>
-              ) : null}
-            </p>
-            <div role="radiogroup" aria-labelledby={labelId} className="flex flex-wrap gap-2">
-              {options.map((option) => {
-                const content = (
+      {hydrated ? (
+        groups.map((group) => {
+          const options = optionsOf(group, groups, variants, selected)
+          const current = options.find((option) => option.checked)
+          const labelId = `${id}-${group.typeId}`
+          return (
+            <div key={group.typeId}>
+              <p id={labelId} className="mb-2.5 text-sm font-semiforte text-texto-primario">
+                {group.label}
+                {current ? (
                   <>
-                    {option.checked ? <Icon name="check" /> : null}
-                    {option.choice.label}
-                    {option.soldOut ? <SoldOutTag /> : null}
+                    :{' '}
+                    <span className="font-regular text-texto-secundario">
+                      {current.choice.label}
+                    </span>
                   </>
-                )
-                if (hydrated) {
+                ) : null}
+              </p>
+              <div role="radiogroup" aria-labelledby={labelId} className="flex flex-wrap gap-2">
+                {options.map((option) => {
+                  const reason = reasonOf(option)
                   return (
                     <button
                       key={option.choice.id}
                       type="button"
                       role="radio"
                       aria-checked={option.checked}
-                      aria-disabled={option.soldOut || undefined}
+                      aria-disabled={unavailable(option) || undefined}
                       tabIndex={option.checked ? 0 : -1}
                       onClick={() => choose(option)}
                       onKeyDown={(event) => onKeyDown(event, options)}
-                      className={cn(optionClass(option), option.soldOut && 'cursor-not-allowed')}
+                      className={cn(
+                        optionClass(option),
+                        unavailable(option) && 'cursor-not-allowed',
+                      )}
                     >
-                      {content}
+                      {option.checked ? <Icon name="check" /> : null}
+                      {option.choice.label}
+                      {reason ? <ReasonTag reason={reason} /> : null}
                     </button>
                   )
-                }
-                if (option.soldOut || !option.variant) {
-                  return (
-                    <span key={option.choice.id} className={optionClass(option)}>
-                      {content}
-                    </span>
-                  )
-                }
-                return (
-                  <label
-                    key={option.choice.id}
-                    className={cn(
-                      optionClass(option),
-                      'cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-foco',
-                    )}
-                  >
-                    <input
-                      type="radio"
-                      name={VARIANT_PARAM}
-                      value={variantValue(groups, option.variant)}
-                      defaultChecked={option.checked}
-                      className="sr-only"
-                    />
-                    {content}
-                  </label>
-                )
-              })}
+                })}
+              </div>
             </div>
+          )
+        })
+      ) : (
+        <fieldset>
+          <legend className="mb-2.5 text-sm font-semiforte text-texto-primario">
+            {groups.map((group) => group.label).join(' e ')}
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            {combinationsOf(groups, variants).map(({ label, variant }) => {
+              const soldOut = !isBuyable(variant)
+              return (
+                <label key={variant.id} className={NATIVE_OPTION_CLASS}>
+                  <input
+                    type="radio"
+                    name={VARIANT_PARAM}
+                    value={variantValue(groups, variant)}
+                    defaultChecked={variant.id === selected.id}
+                    disabled={soldOut}
+                    className="sr-only"
+                  />
+                  <Icon name="check" className="hidden group-has-[:checked]:inline-block" />
+                  {label}
+                  {soldOut ? <ReasonTag reason="sem estoque" /> : null}
+                </label>
+              )
+            })}
           </div>
-        )
-      })}
+        </fieldset>
+      )}
       <noscript>
         <Button type="submit" variant="secondary" size="md">
           Escolher
