@@ -1,5 +1,5 @@
 import path from 'path'
-import { test, expect, Page } from '@playwright/test'
+import { test, expect, type APIRequestContext, type Page } from '@playwright/test'
 import { fileURLToPath } from 'url'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
@@ -18,7 +18,7 @@ test.describe('Frontend', () => {
   const userPassword = 'user'
   const startedAt = new Date()
 
-  test.beforeAll(async ({ browser, request }, testInfo) => {
+  test.beforeAll(async ({ browser, request }) => {
     // A 1ª chamada ao Payload neste processo sobe o schema no Neon: pode passar de 30 s.
     test.setTimeout(90_000)
     const context = await browser.newContext()
@@ -131,8 +131,12 @@ test.describe('Frontend', () => {
     await expect(page).toHaveURL(/\/shop\?disp=em-estoque&ordem=menor-preco$/)
     await productCard.waitFor({ state: 'visible' })
 
-    // "R$ 1.234,56" -> 1234.56 (o preço do card, não a linha do Pix)
-    const priceTexts = await page.locator('main article p > .tnum').allTextContents()
+    // "R$ 1.234,56" -> 1234.56. Cada card tem dois preços (ProductCard): o principal e a
+    // linha "R$ … no Pix" logo abaixo; só o principal entra na ordem.
+    const priceTexts = await page
+      .locator('main article p > .tnum')
+      .filter({ hasNotText: 'no Pix' })
+      .allTextContents()
     const prices = priceTexts.map((text) => Number(text.replace(/[^\d,]/g, '').replace(',', '.')))
     expect(prices.length).toBeGreaterThan(1)
     expect(prices).toEqual([...prices].sort((a, b) => a - b))
@@ -307,12 +311,12 @@ test.describe('Frontend', () => {
   })
 
   async function createUserAndLogin(
-    request: any,
+    request: APIRequestContext,
     email: string,
     password: string,
     isAdmin: boolean = true,
   ) {
-    const data: any = {
+    const data = {
       email,
       password,
     }
@@ -336,7 +340,7 @@ test.describe('Frontend', () => {
     })
   }
 
-  async function createVariantsAndProducts(page: Page, request: any) {
+  async function createVariantsAndProducts(page: Page, request: APIRequestContext) {
     const variantType = await request.post(`${baseURL}/api/variantTypes`, {
       data: {
         name: 'brand',
@@ -396,10 +400,11 @@ test.describe('Frontend', () => {
     })
 
     const createdWithVariants = await productWithVariants.json()
-    if (!createdWithVariants.doc) throw new Error(`Produto com variações não criado: ${JSON.stringify(createdWithVariants)}`)
+    if (!createdWithVariants.doc)
+      throw new Error(`Produto com variações não criado: ${JSON.stringify(createdWithVariants)}`)
     const productID = createdWithVariants.doc.id
 
-    const variantPayload = await request.post(`${baseURL}/api/variants`, {
+    await request.post(`${baseURL}/api/variants`, {
       data: {
         product: productID,
         variantType: variantTypeID,
@@ -411,7 +416,7 @@ test.describe('Frontend', () => {
       },
     })
 
-    const variantFigma = await request.post(`${baseURL}/api/variants`, {
+    await request.post(`${baseURL}/api/variants`, {
       data: {
         product: productID,
         variantType: variantTypeID,
@@ -423,7 +428,9 @@ test.describe('Frontend', () => {
       },
     })
 
-    const product = await request.post(`${baseURL}/api/products`, {
+    // Mais caro que o produto com variações e criado depois dele: a "Relevância" (mais novos
+    // primeiro) o põe na frente, e só "Menor preço" o manda para trás (a ordem é testada).
+    await request.post(`${baseURL}/api/products`, {
       data: {
         title: 'Test Product',
         slug: 'test-product',
@@ -432,11 +439,11 @@ test.describe('Frontend', () => {
         layout: [],
         gallery: [{ image: imageID }],
         priceInBRLEnabled: true,
-        priceInBRL: 1000,
+        priceInBRL: 1200,
       },
     })
 
-    const noInventoryProduct = await request.post(`${baseURL}/api/products`, {
+    await request.post(`${baseURL}/api/products`, {
       data: {
         title: 'No Inventory Product',
         slug: 'no-inventory-product',
