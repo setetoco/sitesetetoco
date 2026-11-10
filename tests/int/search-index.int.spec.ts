@@ -287,9 +287,13 @@ describe('backfill do índice (scripts/backfill-search-index.ts)', () => {
   })
 })
 
-test('extensões unaccent e pg_trgm ligadas no banco', async () => {
-  const { rows } = await (payload.db as unknown as PostgresAdapter).drizzle.execute<{
-    extname: string
-  }>(sql`select extname from pg_extension`)
-  expect(rows.map((row) => row.extname)).toEqual(expect.arrayContaining(['unaccent', 'pg_trgm']))
+test('só a extensão pg_trgm é pedida (a normalização é no JS, sem unaccent) e está ligada no banco', async () => {
+  const adapter = payload.db as unknown as PostgresAdapter
+  // O adaptador roda `CREATE EXTENSION IF NOT EXISTS` de cada uma ao conectar: uma dependência
+  // a menos para a permissão do Neon de produção.
+  expect(adapter.extensions).toEqual({ pg_trgm: true })
+  const { rows } = await adapter.drizzle.execute<{ extname: string }>(
+    sql`select extname from pg_extension`,
+  )
+  expect(rows.map((row) => row.extname)).toContain('pg_trgm')
 })

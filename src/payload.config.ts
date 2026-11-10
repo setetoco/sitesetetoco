@@ -54,8 +54,9 @@ export default buildConfig({
   },
   collections: [Users, Pages, Categories, Orixas, Purposes, Materials, Media],
   db: postgresAdapter({
-    // busca tolerante a acento e erro de digitação (índice `search`, src/plugins/search.ts)
-    extensions: ['unaccent', 'pg_trgm'],
+    // busca tolerante a erro de digitação (índice `search`, src/plugins/search.ts); o acento
+    // sai no JS (`normalizePhrase`), sem `unaccent`: uma extensão a menos no Neon de produção
+    extensions: ['pg_trgm'],
     afterSchemaInit: [searchTextIndex],
     pool: {
       connectionString: process.env.DATABASE_URL || '',
