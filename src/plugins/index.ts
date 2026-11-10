@@ -1,6 +1,6 @@
 import { formBuilderPlugin } from '@payloadcms/plugin-form-builder'
 import { seoPlugin } from '@payloadcms/plugin-seo'
-import { Plugin } from 'payload'
+import type { CollectionConfig, Plugin } from 'payload'
 import { GenerateTitle, GenerateURL } from '@payloadcms/plugin-seo/types'
 import { FixedToolbarFeature, HeadingFeature, lexicalEditor } from '@payloadcms/richtext-lexical'
 import { ecommercePlugin } from '@payloadcms/plugin-ecommerce'
@@ -11,6 +11,10 @@ import { getServerSideURL } from '@/utilities/getURL'
 import { refuseMergeWithPayment } from '@/collections/Carts/refuseMergeWithPayment'
 import { refuseDeleteWithTransactions } from '@/collections/Carts/refuseDeleteWithTransactions'
 import { ProductsCollection } from '@/collections/Products'
+import {
+  revalidateCatalogOnChange,
+  revalidateCatalogOnDelete,
+} from '@/collections/Products/revalidateCatalog'
 import {
   revalidateShowcaseOnChange,
   revalidateShowcaseOnDelete,
@@ -45,6 +49,13 @@ export const generateURL: GenerateURL<Product | Page> = ({ collectionConfig, doc
 
 // Para na subida se faltar variável ou se a pasta não for dev | test | prod (src/lib/cloudinaryEnv.ts).
 const cloudinary = cloudinaryEnv()
+
+/** Hooks da coleção do plugin mais a revalidação do `catalog` ao salvar ou apagar. */
+const withCatalogRevalidation = (hooks: CollectionConfig['hooks']): CollectionConfig['hooks'] => ({
+  ...hooks,
+  afterChange: [...(hooks?.afterChange ?? []), revalidateCatalogOnChange],
+  afterDelete: [...(hooks?.afterDelete ?? []), revalidateCatalogOnDelete],
+})
 
 export const plugins: Plugin[] = [
   payloadCloudinaryPlugin({
@@ -216,10 +227,17 @@ export const plugins: Plugin[] = [
       validation: () => {},
       productsCollectionOverride: ProductsCollection,
       variants: {
+        // A página de produto (cache `catalog`) mostra tipos e opções e acha a variação
+        // pelo `?variacao=`: mudar ou apagar um deles a revalida (src/collections/Products/).
+        variantTypesCollectionOverride: ({ defaultCollection }) => ({
+          ...defaultCollection,
+          hooks: withCatalogRevalidation(defaultCollection.hooks),
+        }),
         // O valor vira o `?variacao=` da página de produto: único por tipo (src/fields/variantOptions.ts).
         variantOptionsCollectionOverride: ({ defaultCollection }) => ({
           ...defaultCollection,
           fields: defaultCollection.fields.map(withUniqueOptionValue),
+          hooks: withCatalogRevalidation(defaultCollection.hooks),
         }),
         variantsCollectionOverride: ({ defaultCollection }) => ({
           ...defaultCollection,

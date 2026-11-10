@@ -1,5 +1,6 @@
+import { revalidateTag } from 'next/cache'
 import { getPayload, type Payload } from 'payload'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import config from '@/payload.config'
 
@@ -8,8 +9,10 @@ import { deleteDocsCreatedSince } from '../helpers/cleanup'
 /**
  * Opção de variação vira parte do endereço da página de produto
  * (`?variacao=verde-musgo`, slug pt-BR do `value`): duas opções do mesmo tipo
- * com o mesmo slug seriam o mesmo endereço. Provado pela API local no banco de
- * teste, sem rede.
+ * com o mesmo slug seriam o mesmo endereço. Mudar ou apagar opção ou tipo
+ * revalida a tag `catalog` (a página de produto fica em cache por ela;
+ * `revalidateTag` é um `vi.fn()` do `vitest.setup.ts`). Provado pela API local
+ * no banco de teste, sem rede.
  */
 let payload: Payload
 const startedAt = new Date()
@@ -79,5 +82,71 @@ describe('valor da opção é único por tipo, como slug do endereço', () => {
       data: { label: 'Verde musgo escuro' },
     })
     expect(updated.label).toBe('Verde musgo escuro')
+  })
+})
+
+describe('mudar ou apagar opção ou tipo de variação revalida a tag catalog', () => {
+  beforeEach(() => {
+    vi.mocked(revalidateTag).mockClear()
+  })
+
+  test('mudar o valor de uma opção', async () => {
+    await payload.update({
+      collection: 'variantOptions',
+      id: verdeMusgo,
+      data: { value: 'Verde Musgo Escuro' },
+    })
+    expect(vi.mocked(revalidateTag).mock.calls).toContainEqual(['catalog', 'max'])
+  })
+
+  test('mudar o rótulo de um tipo', async () => {
+    await payload.update({ collection: 'variantTypes', id: cor, data: { label: 'Cor da peça' } })
+    expect(vi.mocked(revalidateTag).mock.calls).toContainEqual(['catalog', 'max'])
+  })
+
+  test('apagar uma opção', async () => {
+    const azul = await payload.create({
+      collection: 'variantOptions',
+      data: { variantType: cor, label: 'Azul', value: 'Azul' },
+      context: { disableRevalidate: true },
+    })
+    vi.mocked(revalidateTag).mockClear()
+    await payload.delete({ collection: 'variantOptions', id: azul.id })
+    expect(vi.mocked(revalidateTag).mock.calls).toContainEqual(['catalog', 'max'])
+  })
+
+  test('apagar um tipo', async () => {
+    const tamanho = await payload.create({
+      collection: 'variantTypes',
+      data: { name: `tamanho-${ts}`, label: 'Tamanho' },
+      context: { disableRevalidate: true },
+    })
+    vi.mocked(revalidateTag).mockClear()
+    await payload.delete({ collection: 'variantTypes', id: tamanho.id })
+    expect(vi.mocked(revalidateTag).mock.calls).toContainEqual(['catalog', 'max'])
+  })
+
+  test('com disableRevalidate, nada é revalidado', async () => {
+    const context = { disableRevalidate: true }
+    await payload.update({
+      collection: 'variantOptions',
+      id: verdeMusgo,
+      data: { value: 'Verde Musgo' },
+      context,
+    })
+    await payload.update({ collection: 'variantTypes', id: cor, data: { label: 'Cor' }, context })
+    const azul = await payload.create({
+      collection: 'variantOptions',
+      data: { variantType: cor, label: 'Azul', value: 'Azul' },
+      context,
+    })
+    await payload.delete({ collection: 'variantOptions', id: azul.id, context })
+    const tamanho = await payload.create({
+      collection: 'variantTypes',
+      data: { name: `tamanho-${ts}`, label: 'Tamanho' },
+      context,
+    })
+    await payload.delete({ collection: 'variantTypes', id: tamanho.id, context })
+    expect(vi.mocked(revalidateTag).mock.calls).not.toContainEqual(['catalog', 'max'])
   })
 })
