@@ -4,8 +4,14 @@ import { getPayload, type Payload } from 'payload'
 
 import type { StoreImageData } from '@/components/store/StoreImage'
 import { TIME_ZONE } from '@/lib/locale'
-import { fromPriceCents, lowestPriceCents } from '@/lib/productPrice'
-import type { Product, Variant } from '@/payload-types'
+import {
+  findPublishedVariants,
+  groupVariantsByProduct,
+  idOf,
+  type StockVariant,
+} from '@/lib/product/stock'
+import { lowestPriceCents } from '@/lib/productPrice'
+import type { Product } from '@/payload-types'
 
 /**
  * Vitrine da home (spec, Comportamentos 3): com vendas de `minDistinctProducts`
@@ -95,19 +101,9 @@ export function pickShowcase({
   return { mode: 'picked', ids: ids.slice(0, BEST_SELLERS.limit) }
 }
 
-const idOf = (value: unknown): number | undefined => {
-  const id = typeof value === 'object' && value !== null ? (value as { id?: unknown }).id : value
-  return typeof id === 'number' ? id : undefined
-}
-
-type ShowcaseVariant = Pick<
-  Variant,
-  'product' | '_status' | 'deletedAt' | 'priceInBRLEnabled' | 'priceInBRL' | 'inventory'
->
-
 function toShowcaseProduct(
   product: Product,
-  variants: ShowcaseVariant[],
+  variants: StockVariant[],
   variantInStock: Set<number>,
 ): ShowcaseProduct | null {
   const cents = lowestPriceCents(product, variants)
@@ -174,34 +170,10 @@ export async function loadShowcase(
         categories: { title: true },
       },
     }),
-    payload.find({
-      collection: 'variants',
-      // com ou sem estoque: o preço de variação esgotada conta no "a partir de"
-      where: { _status: { equals: 'published' } },
-      pagination: false,
-      depth: 0,
-      select: {
-        product: true,
-        _status: true,
-        deletedAt: true,
-        priceInBRLEnabled: true,
-        priceInBRL: true,
-        inventory: true,
-      },
-    }),
+    findPublishedVariants(payload),
   ])
 
-  const variantsOf = new Map<number, ShowcaseVariant[]>()
-  // variação à venda (publicada, com preço) e com estoque
-  const variantInStock = new Set<number>()
-  for (const variant of variants.docs) {
-    const id = idOf(variant.product)
-    if (id === undefined) continue
-    const list = variantsOf.get(id) ?? []
-    list.push(variant)
-    variantsOf.set(id, list)
-    if (fromPriceCents(variant) !== null && (variant.inventory ?? 0) > 0) variantInStock.add(id)
-  }
+  const { byProduct: variantsOf, inStock: variantInStock } = groupVariantsByProduct(variants)
   const shown = new Map<number, ShowcaseProduct>()
   for (const doc of products.docs) {
     const item = toShowcaseProduct(doc as Product, variantsOf.get(doc.id) ?? [], variantInStock)

@@ -3,8 +3,9 @@ import { unstable_cache } from 'next/cache'
 import { getPayload, type Payload } from 'payload'
 
 import type { CatalogData, CatalogItem, FacetKey, Taxonomy } from '@/lib/catalog/types'
-import { fromPriceCents, lowestPriceCents } from '@/lib/productPrice'
-import type { Product, Variant } from '@/payload-types'
+import { findPublishedVariants, groupVariantsByProduct, idOf } from '@/lib/product/stock'
+import { lowestPriceCents } from '@/lib/productPrice'
+import type { Product } from '@/payload-types'
 
 /** Coleção (e campo do produto) de cada filtro. */
 const FACETS = {
@@ -15,16 +16,6 @@ const FACETS = {
 } as const satisfies Record<FacetKey, keyof Product>
 
 const FACET_KEYS = Object.keys(FACETS) as FacetKey[]
-
-const idOf = (value: unknown): number | undefined => {
-  const id = typeof value === 'object' && value !== null ? (value as { id?: unknown }).id : value
-  return typeof id === 'number' ? id : undefined
-}
-
-type CatalogVariant = Pick<
-  Variant,
-  'product' | '_status' | 'deletedAt' | 'priceInBRLEnabled' | 'priceInBRL' | 'inventory'
->
 
 /** Os campos do produto que o `select` abaixo pede (o Payload não estreita o tipo pelo `select`). */
 type CatalogProduct = Pick<
@@ -96,23 +87,7 @@ export async function loadCatalog(payload: Payload): Promise<CatalogData> {
         materials: {},
       },
     }),
-    payload.find({
-      collection: 'variants',
-      // com ou sem estoque: o preço de variação esgotada conta no "a partir de"
-      where: { _status: { equals: 'published' } },
-      draft: false,
-      overrideAccess: false,
-      pagination: false,
-      depth: 0,
-      select: {
-        product: true,
-        _status: true,
-        deletedAt: true,
-        priceInBRLEnabled: true,
-        priceInBRL: true,
-        inventory: true,
-      },
-    }),
+    findPublishedVariants(payload),
     ...FACET_KEYS.map((key) => taxonomy(FACETS[key])),
   ])
 
@@ -129,17 +104,7 @@ export async function loadCatalog(payload: Payload): Promise<CatalogData> {
     slugOf[key] = new Map(withSlug.map(({ id, slug }) => [id, slug]))
   })
 
-  const variantsOf = new Map<number, CatalogVariant[]>()
-  // variação à venda (publicada, com preço) e com estoque
-  const variantInStock = new Set<number>()
-  for (const variant of variants.docs) {
-    const id = idOf(variant.product)
-    if (id === undefined) continue
-    const list = variantsOf.get(id) ?? []
-    list.push(variant)
-    variantsOf.set(id, list)
-    if (fromPriceCents(variant) !== null && (variant.inventory ?? 0) > 0) variantInStock.add(id)
-  }
+  const { byProduct: variantsOf, inStock: variantInStock } = groupVariantsByProduct(variants)
 
   const items: CatalogItem[] = []
   for (const doc of products.docs as CatalogProduct[]) {
