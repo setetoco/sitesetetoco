@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Icon } from '@/components/ui/icon'
 import { envOf, isVisible } from '@/lib/example'
 import { formatCount } from '@/lib/locale'
+import { productHref } from '@/lib/product/href'
 import type { SearchSuggestions } from '@/lib/search/suggestions'
 import { isSearch, MAX_QUERY_CHARS } from '@/lib/search/terms'
 import type { Header } from '@/payload-types'
@@ -164,7 +165,7 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
   }
 
   const openProduct = (slug: string) => {
-    router.push(`/products/${encodeURIComponent(slug)}`)
+    router.push(productHref(slug))
     setOpen(false)
   }
 

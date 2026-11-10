@@ -10,6 +10,7 @@ import { Icon } from '@/components/ui/icon'
 import { toast } from '@/components/ui/sonner'
 import { EXAMPLE_ITEM_TOAST } from '@/lib/example'
 import type { ImageUsage } from '@/lib/imageUsages'
+import { productHref } from '@/lib/product/href'
 
 /** O que o card de um produto real precisa (vitrine da home e catálogo). */
 export type CardProduct = {
@@ -79,7 +80,7 @@ export function CatalogCard({
   return (
     <ProductCard
       name={product.title}
-      href={`/products/${product.slug}`}
+      href={productHref(product.slug)}
       cents={product.cents}
       priceFrom={product.hasVariants}
       category={product.category}

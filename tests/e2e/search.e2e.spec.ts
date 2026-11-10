@@ -46,7 +46,7 @@ test.beforeAll(async ({ request }) => {
   const payload = await getPayload({ config })
   if ((await seedCatalogFixtures(payload)) > 0) await refreshDevCache(request)
   // O dev compila a rota do produto na 1ª visita (mais que os 5 s do `expect`): compila antes.
-  expect((await request.get(`${base}/products/${GUIDE.slug}`)).status()).toBe(200)
+  expect((await request.get(`${base}/produto/${GUIDE.slug}`)).status()).toBe(200)
 })
 
 test.afterAll(async ({ request }) => {
@@ -120,6 +120,14 @@ async function shot(page: Page, testInfo: TestInfo, name: string) {
   await page.screenshot({ path: testInfo.outputPath(`${name}.png`) })
 }
 
+test('endereço antigo /products/<slug>?x=1 responde 308 para /produto/<slug>?x=1', async ({
+  request,
+}) => {
+  const response = await request.get(`${base}/products/${GUIDE.slug}?x=1`, { maxRedirects: 0 })
+  expect(response.status()).toBe(308)
+  expect(response.headers().location).toBe(`/produto/${GUIDE.slug}?x=1`)
+})
+
 test.describe('busca em 1440 px', () => {
   test('atalho Ctrl+K, "ogun" mostra a guia; setas + Enter abrem o produto', async ({ page }) => {
     await open(page, DESKTOP)
@@ -149,7 +157,7 @@ test.describe('busca em 1440 px', () => {
     await expect(field(page)).toBeFocused()
     await page.keyboard.press('Enter')
 
-    await expect(page).toHaveURL(`${base}/products/${GUIDE.slug}`)
+    await expect(page).toHaveURL(`${base}/produto/${GUIDE.slug}`)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(GUIDE.title)
     await expect(palette(page)).toBeHidden()
   })

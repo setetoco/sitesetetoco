@@ -12,6 +12,7 @@ import { notFound } from 'next/navigation'
 import React, { Suspense } from 'react'
 import { Button } from '@/components/ui/button'
 import { BRL } from '@/lib/locale'
+import { productHref } from '@/lib/product/href'
 import { ChevronLeftIcon } from 'lucide-react'
 import { Metadata } from 'next'
 
@@ -102,7 +103,8 @@ export default async function ProductPage({ params }: Args) {
     offers: {
       '@type': 'AggregateOffer',
       availability: hasStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-      price: typeof price === 'number' ? (price / 10 ** BRL.decimals).toFixed(BRL.decimals) : undefined,
+      price:
+        typeof price === 'number' ? (price / 10 ** BRL.decimals).toFixed(BRL.decimals) : undefined,
       priceCurrency: BRL.code,
     },
   }
@@ -167,7 +169,7 @@ function RelatedProducts({ products }: { products: Product[] }) {
             className="aspect-square w-full flex-none min-[475px]:w-1/2 sm:w-1/3 md:w-1/4 lg:w-1/5"
             key={product.id}
           >
-            <Link className="relative h-full w-full" href={`/products/${product.slug}`}>
+            <Link className="relative h-full w-full" href={productHref(product.slug)}>
               <GridTileImage
                 label={{
                   amount: product.priceInBRL!,

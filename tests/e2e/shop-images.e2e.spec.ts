@@ -69,7 +69,7 @@ test.describe('fotos da loja', () => {
 
     // No card (ProductCard) a foto fica fora do link: o link é o do nome, esticado sobre o card.
     const card = page.locator('main article', {
-      has: page.locator('a[href="/products/produto-com-imagem"]'),
+      has: page.locator('a[href="/produto/produto-com-imagem"]'),
     })
     const image = card.locator('img').first()
     await expect(image).toBeVisible()

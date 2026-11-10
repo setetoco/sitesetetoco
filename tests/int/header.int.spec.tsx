@@ -519,7 +519,7 @@ describe('busca (paleta): resultados ao vivo', () => {
     fireEvent.keyDown(field(), { key: 'ArrowDown' })
     expect(field().getAttribute('aria-activedescendant')).toBe(options[1]!.id)
     fireEvent.keyDown(field(), { key: 'Enter' })
-    expect(nav.push).toHaveBeenCalledExactlyOnceWith('/products/guia-de-ogum')
+    expect(nav.push).toHaveBeenCalledExactlyOnceWith('/produto/guia-de-ogum')
     expect(palette()).toBeNull()
   })
 
@@ -542,7 +542,7 @@ describe('busca (paleta): resultados ao vivo', () => {
   test('um toque na opção abre o produto', async () => {
     await searchFor('og')
     fireEvent.click(within(results()!).getByRole('option', { name: /Espada de Ogum/ }))
-    expect(nav.push).toHaveBeenCalledExactlyOnceWith('/products/espada-de-ogum')
+    expect(nav.push).toHaveBeenCalledExactlyOnceWith('/produto/espada-de-ogum')
   })
 
   test('sem opção ativa, Enter leva a /shop?q=…; digitar de novo tira a opção ativa', async () => {

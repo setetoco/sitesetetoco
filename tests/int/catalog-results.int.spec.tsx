@@ -259,7 +259,7 @@ describe('CatalogGrid', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(12)
     expect(within(list).getAllByRole('article')).toHaveLength(12)
     expect(screen.getByRole('link', { name: 'Vela 1' }).getAttribute('href')).toBe(
-      '/products/vela-1',
+      '/produto/vela-1',
     )
   })
 

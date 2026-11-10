@@ -26,6 +26,7 @@ import { withPriceValidation } from '@/fields/price'
 import { withVariantOptionsValidation } from '@/fields/variantOptions'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import { cloudinaryEnv } from '@/lib/cloudinaryEnv'
+import { productHref } from '@/lib/product/href'
 import { adminDatesPlugin } from './adminDates'
 import { productSearchPlugin } from './search'
 
@@ -33,10 +34,13 @@ const generateTitle: GenerateTitle<Product | Page> = ({ doc }) => {
   return doc?.title ? `${doc.title} | Payload Ecommerce Template` : 'Payload Ecommerce Template'
 }
 
-const generateURL: GenerateURL<Product | Page> = ({ doc }) => {
+export const generateURL: GenerateURL<Product | Page> = ({ collectionConfig, doc }) => {
   const url = getServerSideURL()
+  if (!doc?.slug) return url
 
-  return doc?.slug ? `${url}/${doc.slug}` : url
+  return collectionConfig?.slug === 'products'
+    ? `${url}${productHref(doc.slug)}`
+    : `${url}/${doc.slug}`
 }
 
 // Para na subida se faltar variável ou se a pasta não for dev | test | prod (src/lib/cloudinaryEnv.ts).

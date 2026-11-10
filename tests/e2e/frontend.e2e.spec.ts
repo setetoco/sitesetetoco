@@ -122,7 +122,7 @@ test.describe('Frontend', () => {
     // vai para o fim em qualquer ordem.
     await page.goto(`${baseURL}/shop?disp=em-estoque`)
 
-    const productCard = page.locator(`main a[href="/products/test-product"]`).first()
+    const productCard = page.locator(`main a[href="/produto/test-product"]`).first()
     await productCard.waitFor({ state: 'visible' })
     await expect(productCard).toBeVisible()
 
@@ -299,13 +299,13 @@ test.describe('Frontend', () => {
     expect((await saved).ok()).toBe(true)
 
     await page.goto(`${baseURL}/shop`)
-    const newProductCard = page.locator(`a[href="/products/new-product-with-variants"]`).first()
+    const newProductCard = page.locator(`a[href="/produto/new-product-with-variants"]`).first()
     await newProductCard.waitFor({ state: 'visible' })
     await expect(newProductCard).toBeVisible()
   })
 
   test('should disable add to cart when product has no inventory', async ({ page }) => {
-    await page.goto(`${baseURL}/products/no-inventory-product`)
+    await page.goto(`${baseURL}/produto/no-inventory-product`)
     const addToCartButton = page.getByRole('button', { name: 'Add to Cart' })
     await expect(addToCartButton).toBeDisabled()
   })
@@ -490,7 +490,7 @@ test.describe('Frontend', () => {
     await page.goto(`${baseURL}/shop`)
     await expect(page).toHaveURL(/\/shop/)
 
-    const productCard = page.locator(`a[href="/products/${productSlug}"]`).first()
+    const productCard = page.locator(`a[href="/produto/${productSlug}"]`).first()
     await productCard.waitFor({ state: 'visible' })
     await productCard.click()
 

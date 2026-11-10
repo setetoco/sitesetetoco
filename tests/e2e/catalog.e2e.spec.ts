@@ -214,7 +214,7 @@ test.describe('catálogo em 1440 px', () => {
     // as duas páginas juntas são os 14 publicados: o rascunho (o mais barato) não entra
     expect(BY_LOWEST_PRICE).toHaveLength(PUBLISHED.length)
     expect(BY_LOWEST_PRICE).not.toContain(DRAFT.title)
-    await expect(page.locator(`a[href="/products/${DRAFT.slug}"]`)).toHaveCount(0)
+    await expect(page.locator(`a[href="/produto/${DRAFT.slug}"]`)).toHaveCount(0)
   })
 
   test('rádio do Preço: teclado chega, foco visível e alvo de 44 px', async ({ page }) => {

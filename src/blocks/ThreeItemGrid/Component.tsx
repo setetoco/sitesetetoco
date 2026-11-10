@@ -1,6 +1,7 @@
 import type { Media, Product, ThreeItemGridBlock as ThreeItemGridBlockProps } from '@/payload-types'
 
 import { GridTileImage } from '@/components/Grid/tile'
+import { productHref } from '@/lib/product/href'
 import Link from 'next/link'
 import React from 'react'
 import type { DefaultDocumentIDType } from 'payload'
@@ -22,7 +23,7 @@ const ThreeItemGridItem: React.FC<Props> = ({ item, size }) => {
     <div
       className={size === 'full' ? 'md:col-span-4 md:row-span-2' : 'md:col-span-2 md:row-span-1'}
     >
-      <Link className="relative block aspect-square h-full w-full" href={`/products/${item.slug}`}>
+      <Link className="relative block aspect-square h-full w-full" href={productHref(item.slug)}>
         <GridTileImage
           label={{
             amount: price!,

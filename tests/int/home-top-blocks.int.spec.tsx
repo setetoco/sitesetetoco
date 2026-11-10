@@ -443,7 +443,7 @@ describe('featureCards: cartões de destaque', () => {
       }),
     )
     const link = screen.getByRole('link')
-    expect(link.getAttribute('href')).toBe('/products/kit-firmas')
+    expect(link.getAttribute('href')).toBe('/produto/kit-firmas')
     expect(within(link).getByRole('heading', { level: 2 }).textContent).toBe(
       'Kit firmas dos Orixás',
     )
@@ -494,7 +494,7 @@ describe('featureCards: cartões de destaque', () => {
       }),
     )
     const link = screen.getByRole('link')
-    expect(link.getAttribute('href')).toBe('/products/kit-firmas')
+    expect(link.getAttribute('href')).toBe('/produto/kit-firmas')
     expect(link.textContent).not.toContain('a partir de')
     expect(link.textContent).not.toContain(formatBRL(4990))
   })

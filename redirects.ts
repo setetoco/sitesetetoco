@@ -14,5 +14,12 @@ export const redirects: NextConfig['redirects'] = async () => {
     source: '/:path((?!ie-incompatible.html$).*)', // all pages except the incompatibility page
   }
 
-  return [internetExplorerRedirect]
+  // Endereço antigo do exemplo: 308 para a página da loja (o Next repassa a query).
+  const oldProductRedirect = {
+    source: '/products/:slug',
+    destination: '/produto/:slug',
+    permanent: true,
+  }
+
+  return [internetExplorerRedirect, oldProductRedirect]
 }

@@ -6,6 +6,7 @@ import { Price } from '@/components/store/Price'
 import { Icon, type IconName } from '@/components/ui/icon'
 import { getCatalog } from '@/lib/catalog/load'
 import { envOf, isVisible } from '@/lib/example'
+import { productHref } from '@/lib/product/href'
 import type { FeatureCardsBlock as FeatureCardsData } from '@/payload-types'
 import { cn } from '@/utilities/cn'
 
@@ -78,7 +79,7 @@ export async function FeatureCardsBlock({ id, cards, isProduction }: Props) {
     const cents = product
       ? (catalog?.items.find((item) => item.id === product.id)?.cents ?? null)
       : (card.priceFromCents ?? null)
-    return { ...card, href: product ? `/products/${product.slug}` : null, cents }
+    return { ...card, href: product ? productHref(product.slug) : null, cents }
   })
 
   return (

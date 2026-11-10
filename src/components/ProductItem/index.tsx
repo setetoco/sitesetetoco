@@ -1,29 +1,16 @@
 import { Media } from '@/components/Media'
-import { OrderStatus } from '@/components/OrderStatus'
 import { Price } from '@/components/store/Price'
-import { Button } from '@/components/ui/button'
-import { Media as MediaType, Order, Product, Variant } from '@/payload-types'
-import { formatDateTime } from '@/utilities/formatDateTime'
+import { productHref } from '@/lib/product/href'
+import type { Product, Variant } from '@/payload-types'
 import Link from 'next/link'
 
 type Props = {
   product: Product
-  style?: 'compact' | 'default'
   variant?: Variant
   quantity?: number
-  /**
-   * Force all formatting to a particular currency.
-   */
-  currencyCode?: string
 }
 
-export const ProductItem: React.FC<Props> = ({
-  product,
-  style = 'default',
-  quantity,
-  variant,
-  currencyCode,
-}) => {
+export const ProductItem: React.FC<Props> = ({ product, quantity, variant }) => {
   const { title } = product
 
   const metaImage =
@@ -56,7 +43,7 @@ export const ProductItem: React.FC<Props> = ({
   }
 
   const itemPrice = variant?.priceInBRL || product.priceInBRL
-  const itemURL = `/products/${product.slug}${variant ? `?variant=${variant.id}` : ''}`
+  const itemURL = `${productHref(product.slug)}${variant ? `?variant=${variant.id}` : ''}`
 
   return (
     <div className="flex items-center gap-4">

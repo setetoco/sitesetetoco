@@ -131,7 +131,7 @@ describe('productShowcase: cards reais', () => {
     const success = vi.spyOn(toast, 'success').mockImplementation(() => 1)
     render(view(block(), { mode: 'picked', products: [product({ id: 42 })] })!)
     expect(screen.getByRole('link', { name: 'Vela de teste' }).getAttribute('href')).toBe(
-      '/products/vela-de-teste',
+      '/produto/vela-de-teste',
     )
     await act(async () =>
       fireEvent.click(screen.getByRole('button', { name: 'Adicionar ao carrinho' })),
@@ -144,7 +144,7 @@ describe('productShowcase: cards reais', () => {
   test('com variação: link "Ver opções" para o produto, sem adicionar direto', () => {
     render(view(block(), { mode: 'picked', products: [product({ hasVariants: true })] })!)
     const link = screen.getByRole('link', { name: 'Ver opções' })
-    expect(link.getAttribute('href')).toBe('/products/vela-de-teste')
+    expect(link.getAttribute('href')).toBe('/produto/vela-de-teste')
     expect(screen.queryByRole('button', { name: /Adicionar/ })).toBeNull()
     fireEvent.click(link)
     expect(cart.addItem).not.toHaveBeenCalled()
