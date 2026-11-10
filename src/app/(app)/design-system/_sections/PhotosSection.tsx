@@ -1,5 +1,5 @@
 import { StoreImage } from '@/components/store/StoreImage'
-import { IMAGE_USAGES, type ImageUsage } from '@/lib/imageUsages'
+import { imageSizes, type ImageUsage } from '@/lib/imageUsages'
 
 import { Section } from './Section'
 
@@ -35,7 +35,7 @@ export function PhotosSection() {
             <span className="text-sm font-semiforte text-texto-primario">{title}</span>
             <span className="text-xs text-texto-secundario">{note}</span>
             <code className="font-codigo text-xs break-words text-texto-secundario">
-              sizes: {IMAGE_USAGES[usage].sizes}
+              sizes: {imageSizes(usage)}
             </code>
           </li>
         ))}
