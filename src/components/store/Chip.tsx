@@ -11,7 +11,7 @@ import { Icon } from '@/components/ui/icon'
  * da cor. Mesmo peso nos dois estados: o texto não "pula" ao selecionar.
  */
 export const chipVariants = cva(
-  'inline-flex min-h-11 items-center gap-1.5 rounded-pill border px-4 text-sm font-medio transicao-suave',
+  'inline-flex min-h-11 items-center gap-2 rounded-pill border px-4.5 text-sm font-medio transicao-suave',
   {
     variants: {
       selected: {

@@ -72,7 +72,8 @@ export function ProductView({ data, initialVariantId }: Props) {
         </SectionTitle>
 
         <div>
-          <Badge tone={available ? 'success' : 'error'}>
+          {/* o respiro do `.badge` de produto.html, maior que o do selo do card */}
+          <Badge tone={available ? 'success' : 'error'} className="px-3 py-1 leading-texto">
             {available ? 'Disponível' : 'Esgotado'}
           </Badge>
         </div>
@@ -118,7 +119,7 @@ export function ProductView({ data, initialVariantId }: Props) {
 
         {data.safetyNotice ? <SecurityNotice>{data.safetyNotice}</SecurityNotice> : null}
 
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2.5">
           <AddToCart productId={data.id} variantId={variant?.id} soldOut={!available} />
           <p className="text-center text-xs text-texto-secundario">Compra segura · Mercado Pago</p>
         </div>

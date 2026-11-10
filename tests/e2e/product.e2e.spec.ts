@@ -310,6 +310,38 @@ test.describe('produto em 1440 px', () => {
     await expect(trigger).toBeFocused()
   })
 
+  // Medidas de produto.html que a tela mostra (o jsdom não calcula CSS).
+  test('medidas do protótipo: selo, opção, aviso, linha de confiança e entrelinha do texto', async ({
+    page,
+  }) => {
+    await open(page, DESKTOP)
+    const css = (target: Locator, props: string[]) =>
+      target.evaluate(
+        (el, names) => names.map((name) => getComputedStyle(el).getPropertyValue(name)),
+        props,
+      )
+    // .badge: 4 px × 12 px
+    expect.soft(await css(badge(page), ['padding-top', 'padding-left'])).toEqual(['4px', '12px'])
+    // .var-chip: 18 px dos lados, 8 px entre o check e o texto
+    expect
+      .soft(await css(sizeRadio(page, 'Pequena'), ['padding-left', 'column-gap']))
+      .toEqual(['18px', '8px'])
+    // .aviso-cdc: fio de 1 px em volta (4 px à esquerda) e o título em caixa alta
+    const notice = purchase(page).getByRole('note', { name: 'Aviso de segurança' })
+    expect
+      .soft(await css(notice, ['border-top-width', 'border-left-width', 'padding-top']))
+      .toEqual(['1px', '4px', '14px'])
+    expect.soft(await css(notice.locator('strong'), ['text-transform'])).toEqual(['uppercase'])
+    // .c-micro: 10 px abaixo do botão
+    const trust = purchase(page).getByText('Compra segura · Mercado Pago')
+    const [buttonBox, trustBox] = [await buyButton(page).boundingBox(), await trust.boundingBox()]
+    expect.soft(Math.round(trustBox!.y - (buttonBox!.y + buttonBox!.height))).toBe(10)
+    // .desc p: entrelinha 1,7
+    const text = page.getByText(/^Guarde em local seco/)
+    const [size, height] = (await css(text, ['font-size', 'line-height'])).map(parseFloat)
+    expect.soft(height! / size!).toBeCloseTo(1.7, 2)
+  })
+
   test('axe sem violações (13, com JavaScript)', async ({ page }) => {
     await open(page, DESKTOP)
     await expectNoAxeViolations(page)
