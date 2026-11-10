@@ -1,6 +1,6 @@
 import { sql, type PostgresAdapter } from '@payloadcms/db-postgres'
 import { getPayload, type Payload } from 'payload'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 
 import type { Product } from '@/payload-types'
 import config from '@/payload.config'
@@ -184,6 +184,40 @@ describe('coleção search', () => {
       expect(rest).toEqual([])
       expect(entry?.searchText).not.toContain(normalizePhrase(title))
       expect(entry?.searchText).toContain(`guia sem ${list} ${stamp}`)
+    }
+  })
+
+  test('se a leitura do produto para o texto falhar, salvar o produto não falha e o texto anterior fica', async () => {
+    const id = await product('leitura-falha')
+    const [before] = await indexOf(id)
+    expect(before?.searchText).toContain(`guia leitura falha ${stamp}`)
+
+    // só a leitura do `beforeSync` (`productForSearch`: a única com `trash: true`) falha
+    const original = payload.findByID.bind(payload)
+    const findByID = vi.spyOn(payload, 'findByID').mockImplementation(((
+      args: Parameters<Payload['findByID']>[0],
+    ) => {
+      if (args.collection === 'products' && args.trash === true) {
+        throw new Error(`leitura do produto falhou ${stamp}`)
+      }
+      return original(args)
+    }) as Payload['findByID'])
+    const log = vi.spyOn(payload.logger, 'error').mockImplementation(() => undefined)
+    try {
+      const title = `Guia leitura-falha renomeada ${stamp}`
+      const saved = await payload.update({ collection: 'products', id, data: { title }, context })
+      expect(saved.title).toBe(title)
+      expect(findByID).toHaveBeenCalled()
+      expect(log).toHaveBeenCalled()
+
+      // o índice segue o nome; o texto velho fica (não é apagado)
+      const [entry, ...rest] = await indexOf(id)
+      expect(rest).toEqual([])
+      expect(entry?.title).toBe(title)
+      expect(entry?.searchText).toBe(before?.searchText)
+    } finally {
+      findByID.mockRestore()
+      log.mockRestore()
     }
   })
 

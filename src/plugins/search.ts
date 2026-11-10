@@ -60,10 +60,26 @@ const productForSearch = (req: PayloadRequest, id: number) =>
     req,
   }) as Promise<Product>
 
-const beforeSync: BeforeSync = async ({ originalDoc, req, searchDoc }) => ({
-  ...searchDoc,
-  searchText: buildSearchText(await productForSearch(req, originalDoc.id)),
-})
+/**
+ * O plugin chama o `beforeSync` fora do try/catch dele: um erro aqui faria o
+ * salvamento do produto falhar. Se a leitura falhar, o índice segue sem
+ * `searchText` (o Payload mantém o valor anterior em um `update` parcial) e o
+ * erro vai para o log; o produto é salvo do mesmo jeito.
+ */
+const beforeSync: BeforeSync = async ({ originalDoc, req, searchDoc }) => {
+  try {
+    return {
+      ...searchDoc,
+      searchText: buildSearchText(await productForSearch(req, originalDoc.id)),
+    }
+  } catch (err) {
+    req.payload.logger.error({
+      err,
+      msg: `[search] não foi possível montar o texto da busca do produto ${originalDoc.id}; o texto anterior fica`,
+    })
+    return searchDoc
+  }
+}
 
 const LABELS: Record<string, string> = { title: 'Nome', priority: 'Prioridade', doc: 'Produto' }
 
