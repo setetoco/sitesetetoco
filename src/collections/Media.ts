@@ -90,7 +90,8 @@ export const Media: CollectionConfig = {
     ],
     beforeDelete: [
       // Foto em uso num produto não pode sumir: a loja mostraria o substituto sem aviso.
-      // Só produto (galeria e SEO): páginas do exemplo (destaque, blocos) ficam sem guarda; a etapa 13 tira do schema de `pages` o que a loja não usa.
+      // Só produto (galeria e SEO): fotos usadas em `pages` (blocos da home e do exemplo) ficam sem
+      // guarda; a etapa 13 só tira do schema de `pages` o que a loja não usa.
       async ({ id, req }) => {
         const { docs } = await req.payload.find({
           collection: 'products',
