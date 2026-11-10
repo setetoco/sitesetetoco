@@ -31,13 +31,17 @@ export const IMAGE_USAGES = {
     icon: 'package',
     sizes: '(min-width: 1280px) 286px, (min-width: 1024px) 21vw, (min-width: 768px) 30vw, 50vw',
   },
-  // página de produto: largura toda no celular; metade a partir de lg → 1176 / 2 ≈ 600
+  // página de produto: metade a partir de lg → 1176 / 2 ≈ 600; no celular, a tela menos o
+  // respiro da página (px-5: 2 × 20)
   productMain: {
     aspect: 'aspect-produto',
     ratio: '1:1',
     fit: 'contain',
     icon: 'package',
-    sizes: '(min-width: 1280px) 600px, (min-width: 1024px) 50vw, 100vw',
+    sizes: '(min-width: 1280px) 600px, (min-width: 1024px) 50vw, calc(100vw - 40px)',
+    // É o LCP da página: em 3× ela pesa ~3× a de 2× e estoura a meta no celular lento;
+    // 2× já é nítido numa tela de celular.
+    phoneMaxDensity: 2,
   },
   // miniatura da galeria (.g-thumb de produto.html): 72 px em toda tela
   productThumb: {
@@ -98,16 +102,45 @@ export const IMAGE_USAGES = {
     icon: 'heptagram',
     sizes: '(min-width: 1280px) 630px, (min-width: 1024px) 54vw, 100vw',
   },
-} as const satisfies Record<
-  string,
-  {
-    /** Classe da caixa: a proporção (`aspect-*`) ou, sem proporção fixa, a altura do pai. */
-    aspect: string
-    ratio: string | null
-    fit: 'contain' | 'cover'
-    icon: IconName
-    sizes: string
-  }
->
+} as const satisfies Record<string, ImageUsageSpec>
+
+type ImageUsageSpec = {
+  /** Classe da caixa: a proporção (`aspect-*`) ou, sem proporção fixa, a altura do pai. */
+  aspect: string
+  ratio: string | null
+  fit: 'contain' | 'cover'
+  icon: IconName
+  /** Trechos separados por ", "; o último, sem condição, é o celular. */
+  sizes: string
+  /**
+   * Teto de densidade de pixels no celular: a foto vem no máximo neste múltiplo da caixa,
+   * mesmo em tela mais densa (`imageSizes`).
+   */
+  phoneMaxDensity?: number
+}
 
 export type ImageUsage = keyof typeof IMAGE_USAGES
+
+/** A tela de celular mais densa que existe (4×): até ela, o teto de densidade vale. */
+const DENSEST_PHONE = 4
+
+/**
+ * O `sizes` que vai à foto. Com `phoneMaxDensity` (D), o celular ganha uma faixa por
+ * densidade de tela acima de D: em tela de densidade r ≤ n, a caixa é declarada como
+ * caixa × D / n, e o navegador (que pede caixa × r) recebe no máximo D × a caixa.
+ * Não há no HTML um atributo de densidade máxima para foto fluida (srcset com `w`): o
+ * `sizes` por densidade é a única forma. É o mesmo teto de 2× que o next/image já usa
+ * em foto de largura fixa (srcset 1x, 2x).
+ */
+export function imageSizes(usage: ImageUsage): string {
+  const { sizes, phoneMaxDensity }: ImageUsageSpec = IMAGE_USAGES[usage]
+  if (!phoneMaxDensity) return sizes
+  const entries = sizes.split(', ')
+  const phone = entries.pop()!
+  const box = phone.replace(/^calc(?=\()/, '') // calc(a - b) → (a - b), para multiplicar
+  const caps: string[] = []
+  for (let n = DENSEST_PHONE; n > phoneMaxDensity; n--) {
+    caps.push(`(resolution > ${n - 1}dppx) calc(${box} * ${phoneMaxDensity} / ${n})`)
+  }
+  return [...entries, ...caps, phone].join(', ')
+}

@@ -5,7 +5,7 @@ import { CldImage } from 'next-cloudinary'
 import { useCallback, useState } from 'react'
 
 import { Icon } from '@/components/ui/icon'
-import { IMAGE_USAGES, type ImageUsage } from '@/lib/imageUsages'
+import { IMAGE_USAGES, imageSizes, type ImageUsage } from '@/lib/imageUsages'
 import { cn } from '@/utilities/cn'
 
 /**
@@ -61,7 +61,7 @@ export function StoreImage({
 
   const shared = {
     fill: true,
-    sizes: spec.sizes,
+    sizes: imageSizes(usage),
     preload,
     fetchPriority,
     ref: checkLoaded,

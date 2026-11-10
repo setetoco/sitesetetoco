@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, test } from 'vitest'
 
 import { ProductGallery } from '@/components/product/ProductGallery.client'
-import { IMAGE_USAGES } from '@/lib/imageUsages'
+import { IMAGE_USAGES, imageSizes } from '@/lib/imageUsages'
 import type { GalleryPhoto } from '@/lib/product/types'
 
 /**
@@ -38,7 +38,7 @@ describe('foto principal', () => {
     render(<ProductGallery photos={FOUR} activeOptionIds={[]} productName={NAME} />)
     const main = mainPhoto()
     expect(main.getAttribute('alt')).toBe('Vela frente')
-    expect(main.getAttribute('sizes')).toBe(IMAGE_USAGES.productMain.sizes)
+    expect(main.getAttribute('sizes')).toBe(imageSizes('productMain'))
     expect(main.getAttribute('loading')).not.toBe('lazy')
     expect(main.closest('[data-slot="store-image"]')!.className).toContain('aspect-produto')
   })

@@ -127,9 +127,13 @@ test('celular lento: LCP ≤ 2500 ms na foto principal e CLS ≤ 0,1 rolando at�
     }
   })
   const sizes = await responses.get(photo.src)?.request().sizes()
+  const photoWidth = photo.src.match(/\bw_(\d+)\b/)?.[1]
   console.log(
-    `foto principal: ${sizes?.responseBodySize ?? '?'} B, de ${photo.startMs.toFixed(0)} a ${photo.endMs.toFixed(0)} ms`,
+    `foto principal: w_${photoWidth ?? '?'}, ${sizes?.responseBodySize ?? '?'} B, de ${photo.startMs.toFixed(0)} a ${photo.endMs.toFixed(0)} ms`,
   )
+  // Moto G4 (360 px, tela 3×): caixa de 320 px em 2× (phoneMaxDensity, src/lib/imageUsages.ts)
+  // = 640, a escolha real do Chrome; sem o teto, a de 1080 (3×).
+  expect.soft(photoWidth, 'a foto principal vem em 2× a caixa, não 3×').toBe('640')
   // a foto do Cloudinary, e a principal (não uma miniatura; texto não tem endereço)
   expect.soft(lcpUrl, `o LCP é a foto do Cloudinary (foi ${lcpElement})`).toContain(publicId)
   expect.soft(lcpUrl, `o LCP é a foto principal (foi ${lcpElement})`).toBe(photo.src)

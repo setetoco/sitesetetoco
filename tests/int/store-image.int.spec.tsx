@@ -47,7 +47,13 @@ describe('StoreImage: proporção fixa por uso', () => {
       'catalogCard',
       '(min-width: 1280px) 286px, (min-width: 1024px) 21vw, (min-width: 768px) 30vw, 50vw',
     ],
-    ['productMain', '(min-width: 1280px) 600px, (min-width: 1024px) 50vw, 100vw'],
+    // página de produto: a partir de lg, metade (600); no celular, a tela menos o respiro da
+    // página (px-5: 2 × 20), e em tela acima de 2× a caixa declarada encolhe para a foto vir
+    // em 2× (r ≤ 3: × 2/3; r ≤ 4: × 2/4)
+    [
+      'productMain',
+      '(min-width: 1280px) 600px, (min-width: 1024px) 50vw, (resolution > 3dppx) calc((100vw - 40px) * 2 / 4), (resolution > 2dppx) calc((100vw - 40px) * 2 / 3), calc(100vw - 40px)',
+    ],
     ['category', '(min-width: 1280px) 280px, (min-width: 1024px) 25vw, 50vw'],
     ['blog', '(min-width: 1280px) 380px, (min-width: 1024px) 33vw, 100vw'],
     // miniatura do mini-carrinho (.minicart .thumb de home.html): 52 px em toda tela
@@ -86,6 +92,77 @@ describe('StoreImage: proporção fixa por uso', () => {
     cleanup()
     render(<StoreImage usage="category" image={local} fallbackLabel="x" />)
     expect(screen.getByRole('img').className).toContain('object-cover')
+  })
+})
+
+/**
+ * O que o navegador faz com `sizes` + `srcset` (spec do HTML, escolha mais cara possível):
+ * a 1ª condição que casa dá a caixa em px; ele precisa de caixa × densidade de pixels e
+ * pega a menor largura do srcset que cobre isso. O jsdom não escolhe; o perf do produto
+ * confere a escolha real do Chrome.
+ */
+function browserChoice(img: HTMLElement, viewport: number, density: number) {
+  const length = (value: string) => {
+    const calc = value.match(/^calc\(\(?(\d+)vw - (\d+)px\)?(?: \* (\d+) \/ (\d+))?\)$/)
+    if (calc) {
+      const [, vw, px, times, by] = calc.map(Number)
+      return ((vw! * viewport) / 100 - px!) * (times ? times / by! : 1)
+    }
+    const plain = value.match(/^(\d+)(px|vw)$/)
+    if (plain) return plain[2] === 'px' ? Number(plain[1]) : (Number(plain[1]) * viewport) / 100
+    throw new Error(`sizes fora do formato conhecido: ${value}`)
+  }
+  const matches = (condition: string) => {
+    const minWidth = condition.match(/^\(min-width: (\d+)px\)$/)
+    if (minWidth) return viewport >= Number(minWidth[1])
+    const resolution = condition.match(/^\(resolution > ([\d.]+)dppx\)$/)
+    if (resolution) return density > Number(resolution[1])
+    throw new Error(`condição fora do formato conhecido: ${condition}`)
+  }
+  const slot = img
+    .getAttribute('sizes')!
+    .split(', ')
+    .map((entry) => entry.match(/^(\(.+?\)) (.+)$/) ?? [entry, null, entry])
+    .find(([, condition]) => condition === null || matches(condition!))!
+  const pixels = length(slot[2]!) * density
+  const widths = [...img.getAttribute('srcset')!.matchAll(/ (\d+)w/g)].map(([, w]) => Number(w))
+  return { pixels, width: widths.find((w) => w >= pixels) ?? Math.max(...widths) }
+}
+
+describe('StoreImage: foto principal do produto no máximo em 2× no celular (LCP no celular lento)', () => {
+  const mainPhoto = () => {
+    render(<StoreImage usage="productMain" image={local} fallbackLabel="x" />)
+    return screen.getByRole('img')
+  }
+  // a caixa no celular: a tela menos o respiro da página (px-5: 2 × 20)
+  const box = (viewport: number) => viewport - 40
+
+  test('celular de 360 px com tela 3× (Moto G4 do perf): pede 2× a caixa e recebe a de 640', () => {
+    expect(browserChoice(mainPhoto(), 360, 3)).toEqual({ pixels: 2 * box(360), width: 640 })
+  })
+
+  test.each([2.625, 2.75, 3, 3.5, 4])('tela %s×: nunca mais que 2× a caixa', (density) => {
+    expect(browserChoice(mainPhoto(), 412, density).pixels).toBeLessThanOrEqual(2 * box(412))
+  })
+
+  test.each([1, 2])('tela %s×: a densidade da tela, sem corte', (density) => {
+    expect(browserChoice(mainPhoto(), 412, density).pixels).toBe(density * box(412))
+  })
+
+  // a partir de lg nada muda: 50vw até 1280, 600 px depois (largura que o navegador recebe)
+  test.each([
+    [1100, 1, 640],
+    [1100, 2, 1200],
+    [1440, 1, 640],
+    [1440, 2, 1200],
+    [1440, 3, 1920],
+  ])('desktop de %s px, tela %s×: a de %s, como antes', (viewport, density, width) => {
+    expect(browserChoice(mainPhoto(), viewport, density).width).toBe(width)
+  })
+
+  test('zoom sem teto: no celular de 360 px com tela 3×, a de 1080 (a tela toda em 3×)', () => {
+    render(<StoreImage usage="productZoom" image={local} fallbackLabel="x" />)
+    expect(browserChoice(screen.getByRole('img'), 360, 3).width).toBe(1080)
   })
 })
 
