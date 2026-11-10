@@ -84,6 +84,44 @@ Vêm com o próprio Claude Code (não são plugin). As que o projeto usa:
 
 Desligadas em `.claude/settings.local.json` (`skillOverrides: off`): `canvas-design`, `pdf`, `docx`, `pptx`, `xlsx`, `google-workspace`, `doc-coauthoring`, `docs`, `algorithmic-art`, `artifact-emulator`, `brand-guidelines`, `import-memory`, `internal-comms`, `morning`, `slack-gif-creator`, `theme-factory` (todas `anthropic-skills:`).
 
+## Skills do Neon (plugin `neon`)
+
+| Skill | Uso no projeto |
+|---|---|
+| `neon-postgres` | Banco, SQL, schema, índices, busca (`pg_trgm`) |
+| `neon-postgres-branches` | Bancos de teste, migração testada em branch (etapa 16) |
+| `neon-postgres-egress-optimizer` | Custo de tráfego do banco (consulta que traz dado demais) |
+| `neon` | Visão geral; ponto de partida das outras |
+| `neon-auth`, `neon-functions`, `neon-object-storage`, `neon-ai-gateway` | **Fora da stack** (login é do Payload, fotos no Cloudinary): não usar sem o dono aprovar |
+
+## Subagentes
+
+Todo subagente roda com Opus 5.5 em esforço alto; correção do que a revisão achar, com Fable 5.1; nunca Sonnet nem Haiku. Usar o tipo mais específico:
+
+| Tipo | Para quê |
+|---|---|
+| `Plan` | Ler desenho, planejar (só leitura, garantida pela ferramenta) |
+| `Explore` | Achar código e arquivos (só leitura) |
+| `general-purpose` | Implementar uma tarefa do plano |
+| `pr-review-toolkit:*` (6) | Revisar código: `code-reviewer`, `silent-failure-hunter`, `pr-test-analyzer`, `type-design-analyzer`, `comment-analyzer`, `code-simplifier` (pode editar) |
+| `claude-code-guide` | Dúvida sobre o próprio Claude Code |
+| `fork` | Cópia do Claude com o contexto da conversa, para uma tarefa paralela |
+| `claude`, `statusline-setup` | Genérico / linha de status do terminal (raro) |
+
+## Outras ferramentas da sessão
+
+| Ferramenta | Para quê |
+|---|---|
+| LSP (typescript-lsp) | Erros de tipo, "ir para definição", referências |
+| WebSearch, WebFetch | Pesquisa na internet; documentação de biblioteca vai primeiro pelo Context7 |
+| Monitor | Acompanhar processo longo (build, e2e) até terminar |
+| Worktree (`EnterWorktree`) | Cópia isolada do projeto para trabalhar sem mexer no checkout atual |
+| Workflow | Vários subagentes orquestrados; **só quando o dono pedir** (gasta muito) |
+| Cron / `schedule` / `loop` | Tarefa repetida ou agendada; só quando o dono pedir |
+| Artifact | Página privada no claude.ai para o dono ver (relatório, diagrama) |
+| PushNotification | Aviso no celular do dono ao terminar algo longo |
+| Codex (fora do Claude) | O dono passa o branch para o Codex revisar ao fim de cada etapa; ele lê o `AGENTS.md`, que manda ler o `CLAUDE.md` |
+
 ## Planejadas
 
 | Ferramenta | Para quê | Quando instalar |
