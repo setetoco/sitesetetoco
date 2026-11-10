@@ -327,20 +327,52 @@ test.describe('produto em 1440 px', () => {
   })
 })
 
+/** Papéis de controle na árvore de acessibilidade (`ariaSnapshot`: `- radio "Grande" [checked]`). */
+const CONTROL_LINE =
+  /^- (button|link|radio|checkbox|combobox|textbox|searchbox|option|switch|slider|spinbutton|tab|menuitem)\b/
+
 /**
- * O axe roda como script na página, e sem JavaScript os timers dele nunca disparam (a análise
- * não termina). Então ele analisa uma cópia: o DOM da página sem JavaScript (o conteúdo do
+ * Os controles visíveis da página (papel, nome acessível e estado), em ordem alfabética.
+ * O `ariaSnapshot` pula o `<noscript>` (ignorado para ARIA, mesmo renderizado sem
+ * JavaScript): os filhos dele entram um a um, por isso a lista é ordenada, não posicional.
+ */
+async function visibleControls(page: Page): Promise<string[]> {
+  const parts = [page.locator('body'), ...(await page.locator('noscript > *').all())]
+  const lines: string[] = []
+  for (const part of parts) lines.push(...(await part.ariaSnapshot()).split('\n'))
+  return lines
+    .map((line) => line.trim())
+    .filter((line) => CONTROL_LINE.test(line))
+    .sort()
+}
+
+/**
+ * O axe (e o `smallTouchTargets`) rodam como script na página, e sem JavaScript os timers
+ * deles nunca disparam (a análise não termina). O CDP aceita `Emulation.setEmulatedMedia`
+ * com `scripting: none`, mas não aplica (medido no Chromium 153: `(scripting: none)` segue
+ * falso). Então `run` recebe uma cópia: o DOM da página sem JavaScript (o conteúdo do
  * `<noscript>` já virou elementos), sem os `<script>` e com o `<noscript>` como `<div>`,
  * aberta no mesmo endereço (mesmos estilos e fontes) num contexto com JavaScript, onde nada
  * hidrata. Lá o `scripting` é `enabled`: a regra do `noscript:hidden` (Tailwind:
- * `@media (scripting: none)`) entra à mão, e os grupos ARIA ficam escondidos como sem JavaScript.
+ * `@media (scripting: none)`) entra à mão. A cópia só vale se expõe exatamente os mesmos
+ * controles visíveis (papel, nome e estado) que a página sem JavaScript de verdade: isso é
+ * conferido antes de `run`.
  */
-async function expectNoAxeViolationsWithoutScripts(page: Page, browser: Browser) {
+async function withScriptlessCopy(
+  page: Page,
+  browser: Browser,
+  run: (copy: Page) => Promise<void>,
+) {
   const url = page.url()
+  const controls = await visibleControls(page)
+  expect(controls, 'controles da página sem JavaScript').not.toEqual([])
   const html = (await page.content())
     .replace(/<script\b[\s\S]*?<\/script>/gi, '')
     .replace(/<(\/?)noscript>/gi, '<$1div>')
-  const context = await browser.newContext({ viewport: page.viewportSize() })
+  const context = await browser.newContext({
+    viewport: page.viewportSize(),
+    reducedMotion: 'reduce',
+  })
   await serveFixturePhotos(context)
   await context.route(
     (address) => address.href === url,
@@ -350,24 +382,29 @@ async function expectNoAxeViolationsWithoutScripts(page: Page, browser: Browser)
   try {
     await copy.goto(url)
     await copy.addStyleTag({ content: '.noscript\\:hidden { display: none !important; }' })
-    await expect(copy.locator('[role="radiogroup"]')).toBeHidden()
-    await expect(copy.getByRole('button', { name: 'Escolher' })).toBeVisible()
-    await expectNoAxeViolations(copy)
+    expect(await visibleControls(copy), 'a cópia expõe os mesmos controles').toEqual(controls)
+    await run(copy)
   } finally {
     await context.close()
   }
+}
+
+/** Contexto sem JavaScript (com as fotos do e2e servidas) já na página do 13, na Grande. */
+async function openWithoutScripts(browser: Browser, viewport: { width: number; height: number }) {
+  const context = await browser.newContext({ javaScriptEnabled: false, viewport })
+  await serveFixturePhotos(context)
+  const page = await context.newPage()
+  await page.goto(`${base}/produto/${GUIDE.slug}?variacao=${LARGE}`)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(GUIDE.title)
+  return { context, page }
 }
 
 test.describe('produto sem JavaScript', () => {
   test('só o formulário nativo; escolher e "Escolher" carrega ?variacao; axe sem violações', async ({
     browser,
   }) => {
-    const context = await browser.newContext({ javaScriptEnabled: false, viewport: DESKTOP })
-    await serveFixturePhotos(context)
-    const page = await context.newPage()
+    const { context, page } = await openWithoutScripts(browser, DESKTOP)
     try {
-      await page.goto(`${base}/produto/${GUIDE.slug}?variacao=${LARGE}`)
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText(GUIDE.title)
       // os grupos ARIA (inertes sem JavaScript) somem: fica só o formulário do <noscript>
       await expect(page.locator('[role="radiogroup"]')).toBeHidden()
       const form = purchase(page).getByRole('group', { name: 'Tamanho' })
@@ -379,7 +416,7 @@ test.describe('produto sem JavaScript', () => {
       await expect(large).toBeDisabled()
       await expect(large).toHaveAccessibleName(/sem estoque/)
       await expect(price(page)).toHaveText('R$ 39,90')
-      await expectNoAxeViolationsWithoutScripts(page, browser)
+      await withScriptlessCopy(page, browser, (copy) => expectNoAxeViolations(copy))
 
       await form.locator('label').filter({ hasText: 'Pequena' }).click()
       await expect(small).toBeChecked()
@@ -389,6 +426,24 @@ test.describe('produto sem JavaScript', () => {
       await expect(price(page)).toHaveText('R$ 32,90')
       await expect(badge(page)).toHaveText('Disponível')
       await expect(form.getByRole('radio', { name: /^Pequena\b/ })).toBeChecked()
+    } finally {
+      await context.close()
+    }
+  })
+
+  test('em 320 px: axe sem violações, toque mínimo de 44 px e sem rolagem lateral', async ({
+    browser,
+  }) => {
+    const { context, page } = await openWithoutScripts(browser, MOBILE)
+    try {
+      await expect(purchase(page).getByRole('button', { name: 'Escolher' })).toBeVisible()
+      await withScriptlessCopy(page, browser, async (copy) => {
+        await expectNoAxeViolations(copy)
+        expect(await smallTouchTargets(copy, 'body')).toEqual([])
+        expect(await copy.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          MOBILE.width,
+        )
+      })
     } finally {
       await context.close()
     }
