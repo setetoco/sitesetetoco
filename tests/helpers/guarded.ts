@@ -37,7 +37,7 @@ export const GUARDED = [
   'src/utilities',
 ]
 
-/** Pastas já vigiadas que ainda serão criadas (Task 2 em diante). Saem daqui quando ganharem o primeiro arquivo. */
+/** Pastas já vigiadas que ainda não existem. Saem daqui quando ganharem o primeiro arquivo. */
 export const NOT_CREATED_YET: string[] = []
 
 export function filesUnder(entry: string): string[] {

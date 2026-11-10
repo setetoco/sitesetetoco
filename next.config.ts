@@ -22,7 +22,8 @@ const nextConfig: NextConfig = {
   },
   images: {
     localPatterns: [
-      // Só o demo de falha da vitrine usa (a mídia real vem do Cloudinary); sai na etapa 8 com components/Media.
+      // Demo de falha da vitrine e foto sem publicId no components/Media do exemplo (a mídia real
+      // vem do Cloudinary); sai na etapa 13 com components/Media (docs/roadmap.md, faxina das molduras velhas).
       {
         pathname: '/api/media/file/**',
       },
@@ -33,7 +34,10 @@ const nextConfig: NextConfig = {
     ],
     qualities: [90, 100],
     remotePatterns: [
-      // Só a nuvem da loja: o CartModal do exemplo ainda usa next/image com a URL do Cloudinary (sai na etapa 9).
+      // Só a nuvem da loja. Hoje nada passa URL do Cloudinary ao loader padrão do next/image (o
+      // único que confere esta lista): foto com publicId vai pelo CldImage (StoreImage e
+      // components/Media), cujo loader monta a URL direto no CDN. Fica por segurança; rever na
+      // faxina da etapa 13.
       {
         hostname: 'res.cloudinary.com',
         protocol: 'https',
