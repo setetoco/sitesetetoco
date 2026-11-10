@@ -41,7 +41,7 @@ Regra do dono para esta e todas as etapas: **tudo fácil de mudar depois**. Text
 ## Restrições
 
 - Stack fixa (`docs/stack.md`); nenhuma dependência nova prevista. Se surgir, perguntar antes (7+ dias de publicação, registrar no `stack.md`).
-- Next 16.4: ler `node_modules/next/dist/docs/` antes de cada API (cache, `notFound`, `generateStaticParams`, `useSearchParams` sob `Suspense`, metadados). Achado conhecido: `src/app/(app)/[slug]` virou `force-dynamic` porque ISR + `notFound()` recarregava a página em laço no Next 16.4 — o builder prova em produção (`next build` + `next start`) que a página de produto não tem esse laço, com e sem produto inexistente.
+- Next 16.4: ler `node_modules/next/dist/docs/` antes de cada API (`unstable_cache`/`revalidateTag`, `notFound`, `permanentRedirect`, `searchParams`, `useSearchParams` sob `Suspense`, `generateMetadata`). A página é montada a cada pedido (ver "Sem JavaScript"), sem ISR nem `generateStaticParams`. Achado conhecido: ISR + `notFound()` recarregava em laço no Next 16.4 (`src/app/(app)/[slug]` virou `force-dynamic`) — provar em produção (`next build` + `next start`) que produto existente, inexistente e rascunho respondem certo (200, 404, 404) sem laço.
 - Cache: mesmo método do resto da loja (`unstable_cache` com tag, revalidado pelos hooks do produto e da variação), modo rascunho (pré-visualização do painel) sem cache.
 - Dinheiro em centavos inteiros; preço só por `src/lib/productPrice.ts` e Pix/parcelas só por `src/lib/payment.ts` (`Price`). Formatação só por `src/lib/locale.ts`.
 - Foto só por `StoreImage` (`productMain` com `preload` na principal; o resto lazy); regras de foto do `docs/design.md` (Fotos, Estados e imagens).
@@ -60,15 +60,14 @@ Regra do dono para esta e todas as etapas: **tudo fácil de mudar depois**. Text
 ## Endereço
 
 - Novo: `/produto/<slug>` (pt-BR, como `/categoria/<slug>`). O antigo `/products/<slug>` → **308** para o novo, mantendo os parâmetros. Todo link da loja passa por **uma função só** (`productHref`), inclusive a paleta da busca, cards, home, gerador de URL do SEO e pré-visualização do painel.
-- Variação no endereço: `?variacao=<valor>` legível (do `value` das opções da variação, ex.: `?variacao=verde`; com dois tipos, os dois valores, formato decidido pelo builder, estável e curto). Valor desconhecido, de variação não publicada ou apagada → ignorado (página com a escolha padrão), nunca erro. O antigo `?variant=<id>` também é aceito e trocado pelo novo.
+- Variação no endereço: `?variacao=<valor>` legível, montado do `value` das opções passado por slug pt-BR (`Verde Musgo` → `?variacao=verde-musgo`; com dois tipos, os dois valores, formato decidido pelo builder, estável e curto). O painel passa a recusar duas opções do mesmo tipo com o mesmo slug (validação, sem coluna nova), e a ajuda do campo, em inglês no plugin, vira pt-BR. Valor desconhecido, de variação não publicada ou apagada → ignorado (página com a escolha padrão), nunca erro. O antigo `?variant=<id>` também é aceito e trocado pelo novo.
 - Escolha padrão (sem parâmetro): a variação vendável **mais barata com estoque** (empate → ordem do cadastro), para a página abrir no preço do "a partir de" do card sempre que ele estiver disponível; nenhuma com estoque → a mais barata vendável (página mostra "Esgotado").
-- Valor da variação no endereço: o `value` da opção (texto livre do plugin) passa por slug pt-BR na hora de montar o link (`Verde Musgo` → `verde-musgo`). O painel passa a recusar duas opções do mesmo tipo com o mesmo slug (validação, sem coluna nova), e a ajuda do campo em inglês do plugin vira pt-BR.
-- Slug inexistente, produto rascunho (fora do modo rascunho), apagado ou **sem preço vendável** (`lowestPriceCents` nulo: o catálogo e a home já o escondem, `load.ts`) → 404 da loja.
-- **Sem JavaScript** (`docs/design.md`, Formulários 7): a página inteira aparece e a escolha da variação funciona (as opções são um formulário `GET` com `?variacao`, lido também no servidor; com JavaScript a troca é na hora, sem recarregar). Por isso a página é montada a cada pedido com os dados do cache (como `/categoria`), não página estática. "Adicionar ao carrinho" sem JavaScript depende de como o carrinho do plugin guarda o carrinho de convidado: decidido na etapa 9 (anotar no roadmap).
+- Slug inexistente, produto rascunho (fora do modo rascunho), apagado ou **sem preço vendável** (`lowestPriceCents` nulo: o catálogo e a home já o escondem, `load.ts`) → 404 da loja. No modo rascunho (pré-visualização do painel) o produto aparece mesmo assim, com `noindex`.
+- **Sem JavaScript** (`docs/design.md`, Formulários 7): a página inteira aparece e a escolha da variação funciona (as opções são um formulário `GET` com `?variacao` e um botão "Escolher" que só aparece sem JavaScript, lido também no servidor; com JavaScript a troca é na hora, sem recarregar). Por isso a página é montada a cada pedido com os dados do cache (como `/categoria`), não página estática. "Adicionar ao carrinho" sem JavaScript depende de como o carrinho do plugin guarda o carrinho de convidado: decidido na etapa 9 (já anotado no roadmap).
 
 ## Página (de cima para baixo, como o protótipo)
 
-1. **Caminho**: Início › <primeira categoria do produto> › <nome> (`nav` com `aria-label="Caminho"`, último com `aria-current="page"`). Sem categoria: Início › <nome>.
+1. **Caminho**: Início (`/`) › <primeira categoria do produto> (`/categoria/<slug>`) › <nome> (`nav` com `aria-label="Caminho"`, último sem link e com `aria-current="page"`). Sem categoria: Início › <nome>.
 2. **Galeria** (coluna esquerda a partir de `lg`; em cima no celular; presa ao rolar só a partir de `lg`, como o `.galeria`):
    - Foto principal 1:1 com `StoreImage` `productMain` + `preload`; foto inteira, nunca cortada (`b_auto,c_pad`).
    - Miniaturas: botões (papel de botão preservado, sem `role="listitem"` no botão — achado A da auditoria), `aria-label` "Foto 2 de 4", `aria-current` na atual, ≥ 44 px, roláveis no celular.
@@ -76,9 +75,10 @@ Regra do dono para esta e todas as etapas: **tudo fácil de mudar depois**. Text
    - Zoom: botão "Ampliar foto" abre a foto grande em `ui/dialog` por cima da página (Esc fecha, foco volta ao botão, nome acessível); sem biblioteca nova.
    - Sem foto ou foto que falha: substituto do `StoreImage` (ícone neutro + nome).
 3. **Compra** (coluna direita):
-   - Linha da categoria (o `.c-linha`): só o nome da primeira categoria ("Velas"); o "· Linha ritual" do protótipo não corresponde a nenhum dado e não entra, `h1` com o nome (nunca cortado), selo (`Badge`: Disponível / Esgotado; "Sob encomenda" só exemplo em dev).
+   - Linha da categoria (o `.c-linha`): só o nome da primeira categoria ("Velas"); o "· Linha ritual" do protótipo não corresponde a nenhum dado e não entra.
+   - `h1` com o nome (nunca cortado) e selo (`Badge`: Disponível / Esgotado; "Sob encomenda" só exemplo em dev).
    - Preço da variação escolhida (`Price`): normal, linha do Pix e parcelas; unidade e peso abaixo ("unidade · 700 g", só se o peso existir). Esgotado: preço visível em `texto-secundario`.
-   - Seletor de variação: um grupo por tipo (`radiogroup` + `role="radio"` + `aria-checked`, setas do teclado, um só ponto de Tab por grupo), rótulo "Cor — Branca selecionada" como o protótipo; opção esgotada continua visível e focável, marcada "esgotada" em texto (nunca só cor) e com `aria-disabled`; combinação que não existe não pode ser escolhida. Ao trocar: preço, selo, SKU e foto mudam e uma região `aria-live` educada anuncia "Verde: R$ 24,90, esgotada".
+   - Seletor de variação: um grupo por tipo (`radiogroup` + `role="radio"` + `aria-checked`, setas do teclado, um só ponto de Tab por grupo), rótulo "Cor — Branca selecionada" como o protótipo; opção esgotada continua visível e focável, marcada "esgotada" em texto (nunca só cor) e com `aria-disabled`; combinação que não existe não pode ser escolhida. Ao trocar: preço, selo, SKU e foto mudam e uma região `aria-live` educada (presente desde o 1º render, `docs/design.md` Formulários 6) anuncia "Vermelha: R$ 24,90, disponível".
    - Aviso de segurança (`SecurityNotice`), só com o campo preenchido.
    - Botão de compra (dourado, 1 por tela): "Adicionar ao carrinho"; esgotado → "Esgotado" com `aria-disabled` e foco preservado; o `src/components/Cart/AddToCart.tsx` (do exemplo; só o `useCart` é do plugin) é **refeito**: recebe a variação escolhida (não lê mais `?variant=<id>` nem o join de 10), textos em pt-BR, botão da loja. O erro ao falhar segue na etapa 9. Abaixo, a linha "Compra segura · Mercado Pago" (sem "envio pelos Correios": a transportadora sai na etapa 10).
 4. **Ficha do produto** (montada sozinha do cadastro; linha vazia some): Material (lista `materials`), Peso, Dimensões (A × L × C cm), Origem (campo novo), SKU (da variação escolhida, senão do produto). Formatação pt-BR.
@@ -93,12 +93,14 @@ Regra do dono para esta e todas as etapas: **tudo fácil de mudar depois**. Text
 | `safetyNotice` | texto longo, opcional | "Aviso de segurança" — "Aparece em destaque na página. Obrigatório por lei (CDC art. 31) para produto com risco, como vela (fogo) ou objeto cortante." |
 | `usageCare` | rich text simples (parágrafo, lista, negrito), opcional | "Uso e cuidados" — "Como usar e conservar. Não prescreva prática religiosa." |
 
-Saem: `layout` ("Seções") e `relatedProducts`. `pnpm generate:types` depois. O banco de dev e o de teste mudam pelo ajuste automático do Payload (etapa 16 troca por migrações: anotar as colunas novas e as tabelas que saem).
+Saem: `layout` ("Seções") e `relatedProducts` (também do seed: `src/endpoints/seed/index.ts`, `product-vela.ts`, `product-guia.ts`, `catalogProducts.ts`). Depois: `pnpm generate:types` e `pnpm generate:importmap` se entrar componente de painel. O banco de dev e o de teste mudam pelo ajuste automático do Payload (a etapa 16 troca por migrações: anotar nela as colunas novas e as tabelas que saem).
+
+O seed (dev e e2e) passa a ter: produto com variações e uma variação esgotada, produto sem variação, `safetyNotice` na vela, `origin` e `usageCare` em pelo menos um produto — só texto descritivo, sem promessa nem número inventado.
 
 ## Dados e velocidade
 
 - Leitura do produto por slug numa função própria (`src/lib/product/…`), com cache por tag (`product:<slug>` e a tag geral de produtos), `draft: false` e `overrideAccess: false` explícitos fora do modo rascunho, profundidade mínima (sem `depth: 3`), **todas** as variações publicadas (não o join de 10).
-- Hooks de `products` e `variants` revalidam a página do produto além da vitrine e do catálogo (`revalidateShowcase.ts`). Baixa de estoque do webhook continua sem revalidar (já anotado na etapa 14; o checkout confere no servidor).
+- Hooks de `products` e `variants` revalidam a página do produto (o slug novo **e o antigo**, quando o slug muda) além da vitrine e do catálogo (`revalidateShowcase.ts`); renomear categoria ou material revalida a ficha e o caminho. Baixa de estoque do webhook continua sem revalidar (já anotado na etapa 14; o checkout confere no servidor).
 - **Função única de "a partir de"/estoque** por produto (`variantsOf` + `variantInStock` + `idOf`, hoje repetidos em `src/lib/catalog/load.ts` e `src/lib/showcase.ts`), usada pela home, catálogo e produto.
 - `test:perf`: nova meta para a página de produto (LCP ≤ 2500 ms, CLS ≤ 0,1, INP ≤ 200 ms no celular lento; INP medido ao trocar de variação).
 
@@ -109,7 +111,7 @@ Saem: `layout` ("Seções") e `relatedProducts`. `pnpm generate:types` depois. O
 
 ## Limpeza (do roadmap e achados)
 
-- A página de produto deixa de usar `components/Media`, `Grid/tile` e `Grid/Label`. Saem `StockIndicator` e os `Gallery`/`VariantSelector`/`ProductDescription` do exemplo (refeitos). **`components/Media` e `Grid/tile` ficam** (decisão do dono 6): as páginas do CMS ainda os usam (`MediaBlock`, heróis `HighImpact`/`MediumImpact`, blocos `Carousel` e `ThreeItemGrid`, `ProductItem` dos pedidos, etapa 13); com eles ficam `src/cssVariables.js` e o `localPattern` `/api/media/file/**`. O roadmap é corrigido: saem quando esses blocos forem refeitos ou removidos.
+- A página de produto deixa de usar `components/Media`, `Grid/tile` e `Grid/Label`. Saem `StockIndicator` e os `Gallery`/`VariantSelector`/`ProductDescription` do exemplo (refeitos). **`components/Media` e `Grid/tile` ficam** (decisão do dono 6): as páginas do CMS ainda os usam (`MediaBlock`, heróis `HighImpact`/`MediumImpact`, blocos `Carousel` e `ThreeItemGrid`, `ProductItem` dos pedidos, etapa 13); com eles ficam `src/cssVariables.js` e o `localPattern` `/api/media/file/**`. Já anotado na etapa 13 do roadmap (commit `1a8a33e`).
 - Comentários velhos do `next.config.ts` (o do `CartModal`, que saiu na etapa 6) corrigidos.
 - Testes e2e antigos que abrem `/products/...` atualizados para o endereço novo.
 - `pnpm check:launch`: o total de sobras só cai.
@@ -121,15 +123,16 @@ Saem: `layout` ("Seções") e `relatedProducts`. `pnpm generate:types` depois. O
 ## Provas
 
 - Unidade/integração: endereço e variação (`?variacao`, valores inválidos, `?variant` antigo), escolha padrão, função única de preço/estoque (home, catálogo e produto dão o mesmo número), ficha (linhas vazias somem), campos novos (rótulos pt-BR), revalidação, 308 de `/products`, `generatePreviewPath`/`generateURL`, sugestão com acento.
-- e2e: produto com e sem variação, esgotado, troca de variação pelo teclado, link compartilhado, zoom (abre, Esc, foco), miniaturas, 404, pré-visualização do rascunho; axe em 1440 e 320 px; toque ≥ 44 px; sem rolagem lateral em 320 px.
+- e2e: produto com e sem variação, esgotado, troca de variação pelo teclado, link compartilhado, voltar do navegador, escolha da variação sem JavaScript, `/products/<slug>` → 308, zoom (abre, Esc, foco), miniaturas, 404, pré-visualização do rascunho pelo painel; axe em 1440 e 320 px; toque ≥ 44 px; sem rolagem lateral em 320 px.
 - `test:perf`: página de produto.
 - Screenshots 1440 e 320 px em `~/Downloads`.
 
 ## Documentos que mudam junto (regra 6 do "Pronto")
 
-- `docs/roadmap.md`: etapa 8 ✅ ao fechar; etapa 10 (peso/medidas por variação); etapa 16 (colunas novas e tabelas que saem); etapa 18 (JSON-LD completo); etapa 20 (Cache Components).
-- `docs/design.md`: seção "Página de produto" (ordem, galeria, zoom, variação, ficha, aviso, "Uso e cuidados").
-- `docs/stack.md`: só se algo mudar (nada previsto).
+- Já feito (commit `1a8a33e`): `docs/roadmap.md` etapas 8 (itens), 9 (carrinho sem JS), 10 (peso/medidas por variação), 13 (molduras velhas) e 20 (Cache Components).
+- Ao fechar: `docs/roadmap.md` etapa 8 ✅, etapa 16 (colunas novas e tabelas que saem) e etapa 18 (JSON-LD completo).
+- `docs/design.md`: seção "Página de produto" (ordem, galeria, zoom, variação, ficha, aviso, "Uso e cuidados", endereço `/produto/<slug>`).
+- `docs/stack.md` (linha 31 Testes) e `CLAUDE.md` (`pnpm test:perf`): incluir a página de produto nas metas de velocidade.
 
 ## Deixado para o builder
 
