@@ -33,3 +33,14 @@ const brlWholeFormatter = new Intl.NumberFormat(LOCALE, {
 export function formatBRLWhole(reais: number): string {
   return brlWholeFormatter.format(reais)
 }
+
+const countFormatter = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 })
+
+/**
+ * Contagem que o cliente vê → "1.234" (ponto de milhar). O único formatador de
+ * contagens da loja: "N produtos" dos filtros, da barra e da gaveta, "N
+ * resultados" do `h1` da busca e da paleta.
+ */
+export function formatCount(count: number): string {
+  return countFormatter.format(count)
+}

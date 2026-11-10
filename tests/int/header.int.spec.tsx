@@ -566,6 +566,11 @@ describe('busca (paleta): resultados ao vivo', () => {
     expect(screen.getByRole('link', { name: 'Ver 1 resultado' }).getAttribute('href')).toBe(
       '/shop?q=vela%20%26%20cia',
     )
+    cleanup()
+    // milhar em pt-BR, o mesmo formatador da página (`formatCount`)
+    await searchFor('vela', { total: 1234, items: three.items })
+    expect(screen.getByRole('link', { name: 'Ver todos os 1.234 resultados' })).toBeTruthy()
+    expect(status().textContent).toBe("1.234 produtos encontrados para 'vela'")
   })
 
   test('o leitor de tela ouve quantos produtos achou, só quando a resposta chega', async () => {

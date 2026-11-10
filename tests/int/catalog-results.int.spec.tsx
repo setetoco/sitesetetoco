@@ -160,9 +160,7 @@ describe('ResultsBar: chips dos filtros ativos', () => {
   test('remover um chip não remonta os outros (chave estável: o leitor não perde o lugar)', () => {
     const view = bar(ACTIVE)
     const oxum = screen.getByRole('link', { name: 'Remover filtro Oxum' }).closest('li')
-    view.rerender(
-      <ResultsBar result={RESULT} query={{ ...ACTIVE, linha: ['oxum'] }} path={PATH} />,
-    )
+    view.rerender(<ResultsBar result={RESULT} query={{ ...ACTIVE, linha: ['oxum'] }} path={PATH} />)
     expect(screen.queryByRole('link', { name: 'Remover filtro Ogum' })).toBeNull()
     expect(screen.getByRole('link', { name: 'Remover filtro Oxum' }).closest('li')).toBe(oxum)
   })
@@ -181,6 +179,11 @@ describe('ResultsBar: contagem', () => {
     cleanup()
     bar({}, { total: 1 })
     expect(screen.getByRole('status').textContent).toBe('1 produto')
+  })
+
+  test('milhar em pt-BR, como o h1 da busca: "1.234 produtos"', () => {
+    bar({}, { total: 1234 })
+    expect(screen.getByRole('status').textContent).toBe('1.234 produtos')
   })
 
   test('zero: o texto do protótipo, sem "0 produtos"', () => {

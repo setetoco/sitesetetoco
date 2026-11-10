@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Icon } from '@/components/ui/icon'
 import { envOf, isVisible } from '@/lib/example'
+import { formatCount } from '@/lib/locale'
 import type { SearchSuggestions } from '@/lib/search/suggestions'
 import { isSearch, MAX_QUERY_CHARS } from '@/lib/search/terms'
 import type { Header } from '@/payload-types'
@@ -50,11 +51,11 @@ const seeAll = (total: number | null) =>
     ? 'Ver todos os resultados'
     : total === 1
       ? 'Ver 1 resultado'
-      : `Ver todos os ${total.toLocaleString('pt-BR')} resultados`
+      : `Ver todos os ${formatCount(total)} resultados`
 
 /** Com o termo: a mesma contagem para outro termo ainda muda o texto (a região viva só fala se mudar). */
 const announce = (total: number, term: string) =>
-  `${total === 1 ? '1 produto encontrado' : `${total.toLocaleString('pt-BR')} produtos encontrados`} para '${term}'`
+  `${total === 1 ? '1 produto encontrado' : `${formatCount(total)} produtos encontrados`} para '${term}'`
 
 /** `.palette .empty` do protótipo (mesma frase da página de resultados). */
 const notFoundTitle = (term: string) => `Nada encontrado para '${term}'.`

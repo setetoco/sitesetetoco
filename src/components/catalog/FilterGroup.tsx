@@ -1,5 +1,6 @@
 import React from 'react'
 
+import { formatCount } from '@/lib/locale'
 import { cn } from '@/utilities/cn'
 
 /**
@@ -18,8 +19,9 @@ export function FilterGroup({ legend, children }: { legend: string; children: Re
   )
 }
 
-/** "1 produto", "8 produtos". */
-export const products = (count: number) => `${count} ${count === 1 ? 'produto' : 'produtos'}`
+/** "1 produto", "8 produtos", "1.234 produtos" (`formatCount`, como o `h1` da busca). */
+export const products = (count: number) =>
+  `${formatCount(count)} ${count === 1 ? 'produto' : 'produtos'}`
 
 /**
  * Texto da opção com a contagem (`.f-opt .n`): o olho vê "Ogum (8)"; o leitor

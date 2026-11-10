@@ -10,6 +10,7 @@ import { runCatalogQuery } from '@/lib/catalog/query'
 import type { PriceRange } from '@/lib/catalog/settings'
 import type { CatalogData, CatalogFilterItem, Taxonomy } from '@/lib/catalog/types'
 import { envOf, isExampleOnlyVisible } from '@/lib/example'
+import { formatCount } from '@/lib/locale'
 
 import { Breadcrumb, type Crumb } from './Breadcrumb'
 import { CatalogGrid, NoResults } from './CatalogGrid'
@@ -57,7 +58,7 @@ type Props = {
 const resultsFor = (total: number, q: string) =>
   total === 0
     ? `Nenhum resultado para '${q}'`
-    : `${total.toLocaleString('pt-BR')} ${total === 1 ? 'resultado' : 'resultados'} para '${q}'`
+    : `${formatCount(total)} ${total === 1 ? 'resultado' : 'resultados'} para '${q}'`
 
 /** A lista enxuta da gaveta (R1): o que filtro e contagem usam, sem foto nem nome. */
 const slim = ({ id, cents, inStock, createdAt, terms }: CatalogFilterItem): CatalogFilterItem => ({

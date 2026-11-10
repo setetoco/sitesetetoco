@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { BRL, currenciesConfig, formatBRL, LOCALE, TIME_ZONE } from '@/lib/locale'
+import { BRL, currenciesConfig, formatBRL, formatCount, LOCALE, TIME_ZONE } from '@/lib/locale'
 import { formatDateTime } from '@/utilities/formatDateTime'
 
 describe('fonte única de localização (src/lib/locale.ts)', () => {
@@ -18,6 +18,13 @@ describe('fonte única de localização (src/lib/locale.ts)', () => {
     expect(formatBRL(123456)).toBe('R$ 1.234,56')
     expect(formatBRL(5)).toBe('R$ 0,05')
     expect(formatBRL(0)).toBe('R$ 0,00')
+  })
+
+  it('contagem para o cliente: "1.234" (ponto de milhar), inteiros pequenos sem nada', () => {
+    expect(formatCount(1234)).toBe('1.234')
+    expect(formatCount(1234567)).toBe('1.234.567')
+    expect(formatCount(8)).toBe('8')
+    expect(formatCount(0)).toBe('0')
   })
 })
 
