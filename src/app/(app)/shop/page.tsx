@@ -13,7 +13,7 @@ import { catalogHref, isFiltered } from '@/lib/catalog/params'
 import { NOINDEX, pageTitle, queryFor, sameHref, type SearchParams } from '@/lib/catalog/route'
 import { suggestTerm } from '@/lib/search/query'
 import { searchRelevance } from '@/lib/search/relevance'
-import { searchTerms } from '@/lib/search/terms'
+import { isSearch, searchTerms } from '@/lib/search/terms'
 
 type Args = {
   searchParams: Promise<SearchParams>
@@ -30,9 +30,6 @@ const loadShop = cache(async () => {
   const [data, settings] = await Promise.all([getCatalog(), getCatalogSettings()])
   return { data, settings }
 })
-
-/** `q` que vira busca: com alguma palavra além das vazias ("de", "para"…). */
-const isSearch = (q: string | null): q is string => q !== null && searchTerms(q).length > 0
 
 /**
  * A busca da página, uma vez por requisição e termo: termos → sinônimos do

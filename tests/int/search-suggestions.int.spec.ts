@@ -34,7 +34,7 @@ const UNIQUE = `kz${String(stamp).replace(/\d/g, (d) => 'abcdefghij'[Number(d)]!
 const PUBLIC_ID = `teste/sugestoes-${stamp}`
 const ALT = 'Foto das sugestões de teste'
 
-const ids = {} as Record<'soldOut' | 'withVariants' | 'draft', number>
+const ids = {} as Record<'soldOut' | 'withVariants' | 'draft' | 'sevenDays', number>
 const inStock: number[] = []
 const slugOf = new Map<number, string>()
 
@@ -114,6 +114,8 @@ beforeAll(async () => {
   for (const name of ['um', 'dois', 'tres', 'quatro', 'cinco']) inStock.push(await product(name))
 
   ids.draft = await product('rascunho', { _status: 'draft' })
+  // sem a palavra única: não entra nas contagens acima; o carimbo é o número só deste teste
+  ids.sevenDays = await product('sete-dias', { title: `Vela 7 dias ${stamp}` })
 })
 
 afterEach(() => {
@@ -191,14 +193,24 @@ describe('GET /busca/sugestoes', () => {
     expect(items).toHaveLength(5)
   })
 
+  test('"a 7" busca como a /shop?q= (a palavra vazia sai, o número fica) e acha a vela de 7 dias', async () => {
+    const { total, items } = await body(await get('a 7'))
+    expect(searchProductIds).toHaveBeenCalledTimes(1)
+    expect(total).toBeGreaterThanOrEqual(1)
+    expect(items.length).toBeGreaterThan(0)
+
+    // com o número só deste teste: a vela, e só ela
+    const mine = await body(await get(`a ${stamp}`))
+    expect(mine.items.map(({ slug }) => slug)).toEqual([slugOf.get(ids.sevenDays)])
+  })
+
   test.each([
     ['sem q', undefined],
     ['vazio', ''],
     ['uma letra', 'v'],
-    ['um número solto', '7'],
     ['só palavras vazias', 'de para o'],
     ['só pontuação', '- / ?'],
-  ])('menos de 2 letras úteis (%s): vazio, sem ir ao banco', async (_, q) => {
+  ])('nenhuma palavra que conta (%s): vazio, sem ir ao banco', async (_, q) => {
     const response = await get(q)
     expect(response.status).toBe(200)
     expect(await body(response)).toEqual({ total: 0, items: [] })

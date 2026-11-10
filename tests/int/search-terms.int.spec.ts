@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 
 import {
   expandSynonyms,
+  isSearch,
   MAX_QUERY_CHARS,
   MAX_QUERY_WORDS,
   normalizePhrase,
@@ -95,6 +96,24 @@ describe('searchTerms', () => {
       'exu',
       'iansa',
     ])
+  })
+})
+
+describe('isSearch (a regra única da /shop?q= e da paleta)', () => {
+  test('busca: alguma palavra que conta, mesmo um número solto ("a 7" → 7)', () => {
+    expect(isSearch('vela')).toBe(true)
+    expect(isSearch('a 7')).toBe(true)
+    expect(isSearch('7')).toBe(true)
+    expect(isSearch('ve')).toBe(true)
+  })
+
+  test('não busca: nulo, vazio, só palavras vazias, letra solta ou pontuação', () => {
+    expect(isSearch(null)).toBe(false)
+    expect(isSearch('')).toBe(false)
+    expect(isSearch('de')).toBe(false)
+    expect(isSearch('de para o')).toBe(false)
+    expect(isSearch('v')).toBe(false)
+    expect(isSearch('- / ?')).toBe(false)
   })
 })
 

@@ -51,6 +51,13 @@ export function searchTerms(q: string): string[] {
 }
 
 /**
+ * `q` que vira busca: alguma palavra que conta ("a 7" → 7; "de", "v" → nada).
+ * A regra única da `/shop?q=` e da paleta do cabeçalho: a paleta consulta
+ * sempre que a página buscaria, então "Nada encontrado" nela nunca contradiz o Enter.
+ */
+export const isSearch = (q: string | null): q is string => q !== null && searchTerms(q).length > 0
+
+/**
  * Um lugar da busca (um "E" na consulta): `typed` é o que o cliente digitou
  * (o termo solto, ou a frase normalizada do termo de grupo que casou) e
  * `synonyms` o que o grupo acrescenta. A consulta trata os dois de jeitos

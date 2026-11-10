@@ -8,7 +8,7 @@ import { runCatalogQuery } from '@/lib/catalog/query'
 import { queryFor } from '@/lib/catalog/route'
 
 import { searchRelevance } from './relevance'
-import { searchTerms } from './terms'
+import { isSearch, searchTerms } from './terms'
 
 /** No máximo tantos produtos na paleta de busca do cabeçalho. */
 const MAX_SUGGESTIONS = 5
@@ -26,19 +26,17 @@ type Suggestion = {
 /** `total`: os achados da `/shop?q=` (o "Ver todos os N resultados"). */
 export type SearchSuggestions = { total: number; items: Suggestion[] }
 
-/** Busca que vale a ida ao banco: alguma palavra com 2+ caracteres. */
-const isWorthSearching = (terms: string[]) => terms.some((term) => term.length >= 2)
-
 /**
  * Sugestões da busca: o mesmo caminho da `/shop?q=` (catálogo publicado e
  * cacheado, `searchRelevance`, `runCatalogQuery` na ordem "relevância": mais
  * parecido, depois disponíveis, depois id), então o total e os 5 primeiros
- * batem com a página. `q` já validado e cortado em 64 (a rota). Menos de 2
- * letras úteis → vazio, sem ir ao banco. Lança se a leitura falhar.
+ * batem com a página. `q` já validado e cortado em 64 (a rota). O que não é
+ * busca para a página (`isSearch`: só palavras vazias ou letras soltas) →
+ * vazio, sem ir ao banco. Lança se a leitura falhar.
  */
 export async function searchSuggestions(q: string): Promise<SearchSuggestions> {
+  if (!isSearch(q)) return { total: 0, items: [] }
   const terms = searchTerms(q)
-  if (!isWorthSearching(terms)) return { total: 0, items: [] }
 
   const [data, settings, payload] = await Promise.all([
     getCatalog(),
