@@ -22,7 +22,7 @@ export { viewport } from './(app)/siteMetadata'
  * caem no grafo do /admin, que não pré-carrega Inter nem Lora.
  */
 const fonteTexto = localFont({
-  src: '../fonts/InterVariable-4.1.woff2',
+  src: '../fonts/InterVariable-4.1-latin.woff2',
   variable: '--fonte-texto',
   weight: '100 900',
   display: 'swap',
@@ -30,7 +30,7 @@ const fonteTexto = localFont({
 })
 
 const fonteTitulo = localFont({
-  src: '../fonts/Lora-wght-3.021.woff2',
+  src: '../fonts/Lora-wght-3.021-latin.woff2',
   variable: '--fonte-titulo',
   weight: '400 700',
   display: 'swap',
