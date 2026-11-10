@@ -32,7 +32,6 @@ const product = (slug: string, data: Partial<Product> = {}) =>
         title: `Guia ${slug} ${stamp}`,
         slug: `${slug}-indice-${stamp}`,
         sku: `IDX-${slug}-${stamp}`,
-        layout: [],
         gallery: [{ image: ids.photo }],
         categories: [ids.category],
         orixas: [ids.orixa],

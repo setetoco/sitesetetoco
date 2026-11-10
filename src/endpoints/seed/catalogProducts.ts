@@ -176,7 +176,6 @@ export const catalogProductData = (
   return {
     meta: { title: item.title, image, description: item.description },
     _status: 'published',
-    layout: [],
     categories: [byTitle(refs.categories, item.category)],
     orixas: item.orixas.map((title) => byTitle(refs.orixas, title)),
     purposes: [byTitle(refs.purposes, item.purpose)],
@@ -197,7 +196,6 @@ export const catalogProductData = (
     inventory: item.variants ? 0 : item.inventory,
     priceInBRLEnabled: true,
     priceInBRL: item.priceInBRL,
-    relatedProducts: [],
   }
 }
 

@@ -1,4 +1,5 @@
-import { getPayload, type Payload } from 'payload'
+import type { LexicalRichTextAdapter } from '@payloadcms/richtext-lexical'
+import { getPayload, type Field, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import { slugifyPt } from '@/fields/slug'
@@ -34,7 +35,6 @@ const product = (extra: Record<string, unknown>) =>
   ({
     title: 'Produto de teste',
     slug: `produto-${Math.random().toString(36).slice(2)}-${ts}`,
-    layout: [],
     _status: 'published',
     inventory: 3,
     priceInBRLEnabled: true,
@@ -188,5 +188,100 @@ describe('variações coerentes com os tipos do produto', () => {
 
   test('variação publicada sem preço válido reprova', async () => {
     expect(await invalidFields(payload.create({ collection: 'variants', data: variant({ options: [branca.id], sku: `GUI-BRA-${ts}`, priceInBRL: 0 }) }))).toEqual(['priceInBRL'])
+  })
+})
+
+describe('campos da página do produto (aba "Detalhes do produto")', () => {
+  /** Estado Lexical mínimo: um parágrafo com negrito e uma lista. */
+  const usageCare = {
+    root: {
+      type: 'root',
+      direction: null,
+      format: '',
+      indent: 0,
+      version: 1,
+      children: [
+        {
+          type: 'paragraph',
+          direction: null,
+          format: '',
+          indent: 0,
+          version: 1,
+          textFormat: 0,
+          textStyle: '',
+          children: [{ type: 'text', detail: 0, format: 1, mode: 'normal', style: '', text: 'Acenda em local firme.', version: 1 }],
+        },
+        {
+          type: 'list',
+          listType: 'bullet',
+          tag: 'ul',
+          start: 1,
+          direction: null,
+          format: '',
+          indent: 0,
+          version: 1,
+          children: [
+            {
+              type: 'listitem',
+              value: 1,
+              direction: null,
+              format: '',
+              indent: 0,
+              version: 1,
+              children: [{ type: 'text', detail: 0, format: 0, mode: 'normal', style: '', text: 'Guarde longe do sol.', version: 1 }],
+            },
+          ],
+        },
+      ],
+    },
+  }
+
+  const detailsTab = () => {
+    const tabs = payload.collections.products.config.fields.find((f) => f.type === 'tabs')
+    const tab = tabs?.type === 'tabs' ? tabs.tabs.find((t) => t.label === 'Detalhes do produto') : undefined
+    return tab?.fields ?? []
+  }
+  const named = (fields: Field[], name: string) => fields.find((f) => 'name' in f && f.name === name)
+
+  test('origem, aviso de segurança e uso e cuidados: salvos e lidos de volta iguais', async () => {
+    const doc = await payload.create({
+      collection: 'products',
+      data: product({
+        slug: `campos-pagina-${ts}`,
+        origin: 'Brasil',
+        safetyNotice: 'Nunca deixe a vela acesa sem supervisão.',
+        usageCare,
+      }),
+    })
+    const read = await payload.findByID({ collection: 'products', id: doc.id, depth: 0 })
+    expect(read).toMatchObject({ origin: 'Brasil', safetyNotice: 'Nunca deixe a vela acesa sem supervisão.', usageCare })
+  })
+
+  test.each([
+    ['origin', 'text', 'Origem', 'Onde o produto é feito. Ex.: Brasil'],
+    [
+      'safetyNotice',
+      'textarea',
+      'Aviso de segurança',
+      'Aparece em destaque na página. Obrigatório por lei (CDC art. 31) para produto com risco, como vela (fogo) ou objeto cortante.',
+    ],
+    ['usageCare', 'richText', 'Uso e cuidados', 'Como usar e conservar. Não prescreva prática religiosa.'],
+  ])('%s: tipo, rótulo e ajuda em pt-BR, opcional', (name, type, label, description) => {
+    const field = named(detailsTab(), name)
+    expect(field).toMatchObject({ type, label, admin: { description } })
+    expect((field as { required?: boolean }).required).not.toBe(true)
+  })
+
+  test('uso e cuidados: editor só com parágrafo, listas e negrito (sem título, link, mídia)', () => {
+    const field = named(detailsTab(), 'usageCare') as { editor: LexicalRichTextAdapter }
+    const features = [...field.editor.editorConfig.resolvedFeatureMap.keys()].sort()
+    expect(features).toEqual(['bold', 'orderedList', 'paragraph', 'toolbarFixed', 'toolbarInline', 'unorderedList'])
+  })
+
+  test('saem do exemplo: "Seções" (layout) e "Produtos relacionados"', () => {
+    const names = payload.collections.products.config.flattenedFields.map((f) => f.name)
+    expect(names).toContain('title')
+    expect(names).not.toContain('layout')
+    expect(names).not.toContain('relatedProducts')
   })
 })

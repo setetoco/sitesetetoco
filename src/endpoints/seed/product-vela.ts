@@ -29,7 +29,6 @@ export const productVelaData: (args: ProductArgs) => RequiredDataFromCollectionS
     description,
   },
   _status: 'published',
-  layout: [],
   categories,
   orixas,
   purposes,
@@ -47,5 +46,4 @@ export const productVelaData: (args: ProductArgs) => RequiredDataFromCollectionS
   inventory: 50,
   priceInBRLEnabled: true,
   priceInBRL: 1990,
-  relatedProducts: [],
 })

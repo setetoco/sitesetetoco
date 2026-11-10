@@ -20,7 +20,6 @@ type ProductArgs = {
   orixas: Orixa[]
   purposes: Purpose[]
   materials: Material[]
-  relatedProducts: Product[]
 }
 
 const description =
@@ -34,7 +33,6 @@ export const productGuiaData: (args: ProductArgs) => RequiredDataFromCollectionS
   orixas,
   purposes,
   materials,
-  relatedProducts,
 }) => ({
   enableVariants: true,
   variantTypes,
@@ -45,7 +43,6 @@ export const productGuiaData: (args: ProductArgs) => RequiredDataFromCollectionS
     description,
   },
   _status: 'published',
-  layout: [],
   categories,
   orixas,
   purposes,
@@ -61,7 +58,6 @@ export const productGuiaData: (args: ProductArgs) => RequiredDataFromCollectionS
   length: 12,
   priceInBRLEnabled: true,
   priceInBRL: 3490,
-  relatedProducts,
 })
 
 type ProductVariantArgs = {

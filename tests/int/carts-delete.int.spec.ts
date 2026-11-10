@@ -34,7 +34,6 @@ beforeAll(async () => {
         title: 'Defumador',
         slug: `defumador-${startedAt.getTime()}`,
         _status: 'published',
-        layout: [],
         inventory: 10,
         priceInBRLEnabled: true,
         priceInBRL: 2000,

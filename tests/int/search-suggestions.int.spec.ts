@@ -45,7 +45,6 @@ const product = async (name: string, data: Partial<Product> = {}) => {
     data: {
       title: `Vela ${name} ${UNIQUE}`,
       slug,
-      layout: [],
       gallery: [{ image: photo! }],
       priceInBRLEnabled: true,
       priceInBRL: 2990,

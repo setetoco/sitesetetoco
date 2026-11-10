@@ -49,7 +49,6 @@ const product = (title: string, slug: string, data: Partial<Product> = {}) =>
       data: {
         title: `${title} ${stamp}`,
         slug: `${slug}-consulta-${stamp}`,
-        layout: [],
         gallery: [{ image: ids.photo }],
         categories: [ids.category],
         priceInBRLEnabled: true,

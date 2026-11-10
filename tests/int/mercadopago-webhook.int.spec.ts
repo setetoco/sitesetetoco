@@ -56,7 +56,6 @@ async function product(inventory: number) {
         title: 'Guia de miçangas',
         slug: `guia-${Date.now()}-${Math.random()}`,
         _status: 'published',
-        layout: [],
         inventory,
         priceInBRLEnabled: true,
         priceInBRL: 5000,

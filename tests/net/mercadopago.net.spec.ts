@@ -92,7 +92,6 @@ beforeAll(async () => {
         title: 'Vela de teste (sandbox)',
         slug: `vela-sandbox-${startedAt.getTime()}`,
         _status: 'published',
-        layout: [],
         inventory: 5,
         priceInBRLEnabled: true,
         priceInBRL: 5000,

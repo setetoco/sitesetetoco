@@ -28,7 +28,6 @@ beforeAll(async () => {
   payload = await getPayload({ config })
   req = await createLocalReq({}, payload)
   const base = {
-    layout: [] as [],
     priceInBRLEnabled: true,
     gallery: [{ image: await fakeMedia(payload) }],
   }

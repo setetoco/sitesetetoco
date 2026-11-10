@@ -125,7 +125,6 @@ beforeAll(async () => {
         title: 'Vela de sete dias',
         slug: `vela-7-${startedAt.getTime()}`,
         _status: 'published',
-        layout: [],
         inventory: 3,
         priceInBRLEnabled: true,
         priceInBRL: 5000,

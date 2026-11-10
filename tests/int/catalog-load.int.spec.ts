@@ -85,7 +85,6 @@ beforeAll(async () => {
         data: {
           title: `Produto ${slug}`,
           slug: `${slug}-load-${stamp}`,
-          layout: [],
           gallery: [{ image: photo }],
           priceInBRLEnabled: true,
           priceInBRL: 1290,
@@ -270,7 +269,6 @@ describe('salvar no painel revalida a tag catalog', () => {
       data: {
         title: 'Publicado revalida',
         slug: `publicado-revalida-${stamp}`,
-        layout: [],
         gallery: [{ image: media! }],
         priceInBRLEnabled: true,
         priceInBRL: 1290,

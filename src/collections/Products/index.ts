@@ -1,6 +1,3 @@
-import { CallToAction } from '@/blocks/CallToAction/config'
-import { Content } from '@/blocks/Content/config'
-import { MediaBlock } from '@/blocks/MediaBlock/config'
 import { withPriceValidation } from '@/fields/price'
 import { slugPt } from '@/fields/slug'
 import { generatePreviewPath } from '@/utilities/generatePreviewPath'
@@ -13,11 +10,15 @@ import {
   PreviewField,
 } from '@payloadcms/plugin-seo/fields'
 import {
+  BoldFeature,
   FixedToolbarFeature,
   HeadingFeature,
   HorizontalRuleFeature,
   InlineToolbarFeature,
   lexicalEditor,
+  OrderedListFeature,
+  ParagraphFeature,
+  UnorderedListFeature,
 } from '@payloadcms/richtext-lexical'
 import { DefaultDocumentIDType, Field, Where } from 'payload'
 
@@ -158,14 +159,6 @@ export const ProductsCollection: CollectionOverride = ({ defaultCollection }) =>
                 },
               ],
             },
-
-            {
-              name: 'layout',
-              type: 'blocks',
-              label: 'Seções',
-              labels: { singular: 'Seção', plural: 'Seções' },
-              blocks: [CallToAction, Content, MediaBlock],
-            },
           ],
           label: 'Conteúdo',
         },
@@ -180,28 +173,32 @@ export const ProductsCollection: CollectionOverride = ({ defaultCollection }) =>
                   : field,
               ),
             ),
+            { name: 'origin', type: 'text', label: 'Origem', admin: { description: 'Onde o produto é feito. Ex.: Brasil' } },
             {
-              name: 'relatedProducts',
-              type: 'relationship',
-              label: 'Produtos relacionados',
-              filterOptions: ({ id }) => {
-                if (id) {
-                  return {
-                    id: {
-                      not_in: [id],
-                    },
-                  }
-                }
-
-                // ID comes back as undefined during seeding so we need to handle that case
-                return {
-                  id: {
-                    exists: true,
-                  },
-                }
+              name: 'safetyNotice',
+              type: 'textarea',
+              label: 'Aviso de segurança',
+              admin: {
+                description:
+                  'Aparece em destaque na página. Obrigatório por lei (CDC art. 31) para produto com risco, como vela (fogo) ou objeto cortante.',
               },
-              hasMany: true,
-              relationTo: 'products',
+            },
+            {
+              name: 'usageCare',
+              type: 'richText',
+              label: 'Uso e cuidados',
+              admin: { description: 'Como usar e conservar. Não prescreva prática religiosa.' },
+              // texto simples: sem título, link nem mídia (a página do produto dá o estilo)
+              editor: lexicalEditor({
+                features: () => [
+                  ParagraphFeature(),
+                  BoldFeature(),
+                  UnorderedListFeature(),
+                  OrderedListFeature(),
+                  FixedToolbarFeature(),
+                  InlineToolbarFeature(),
+                ],
+              }),
             },
             // Único entre produtos; a variação tem o seu (índice separado, decisão em docs/stack.md).
             { name: 'sku', type: 'text', label: 'SKU', unique: true, index: true },

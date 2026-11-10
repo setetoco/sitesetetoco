@@ -241,7 +241,6 @@ export async function seedCatalogFixtures(payload: Payload): Promise<number> {
             data: {
               title: item.title,
               slug: item.slug,
-              layout: [],
               gallery: [{ image }],
               categories: [category],
               orixas: [orixa],

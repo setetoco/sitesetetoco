@@ -727,7 +727,6 @@ describe('featureCards no banco: o produto como a home o recebe (defaultPopulate
         data: {
           title: `Produto ${slug}`,
           slug: `${slug}-${stamp}`,
-          layout: [],
           gallery: [{ image: photo }],
           priceInBRLEnabled: true,
           _status: 'published',

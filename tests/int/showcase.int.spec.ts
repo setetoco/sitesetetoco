@@ -275,7 +275,6 @@ describe('loadShowcase: vendas e produtos no banco de teste', () => {
           data: {
             title: `Produto ${slug}`,
             slug: `${slug}-${stamp}`,
-            layout: [],
             gallery: [{ image: photo }],
             priceInBRLEnabled: true,
             priceInBRL: 1290,

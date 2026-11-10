@@ -24,7 +24,6 @@ test.describe('fotos da loja', () => {
         title: 'Produto com imagem',
         slug: 'produto-com-imagem',
         _status: 'published',
-        layout: [],
         gallery: [{ image: media.id }],
         inventory: 10,
         priceInBRLEnabled: true,

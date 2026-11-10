@@ -274,7 +274,6 @@ export const seed = async ({
       orixas: [byTitle(orixaDocs, 'Oxalá'), byTitle(orixaDocs, 'Ogum')],
       purposes: [byTitle(purposeDocs, 'Proteção')],
       materials: [byTitle(materialDocs, 'Miçanga')],
-      relatedProducts: [productVela],
     }),
   })
 

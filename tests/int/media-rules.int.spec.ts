@@ -112,7 +112,6 @@ describe('apagar mídia em uso', () => {
       data: {
         title: 'Vela com foto',
         slug: `vela-com-foto-${ts}`,
-        layout: [],
         _status: 'published',
         inventory: 1,
         priceInBRLEnabled: true,
