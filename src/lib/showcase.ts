@@ -8,6 +8,7 @@ import {
   findPublishedVariants,
   groupVariantsByProduct,
   idOf,
+  productInStock,
   type StockVariant,
 } from '@/lib/product/stock'
 import { lowestPriceCents } from '@/lib/productPrice'
@@ -110,7 +111,6 @@ function toShowcaseProduct(
   if (cents === null) return null
   const photo = product.gallery?.[0]?.image
   const category = product.categories?.find((c) => typeof c === 'object')
-  const hasVariants = product.enableVariants === true
   return {
     id: product.id,
     slug: product.slug,
@@ -120,8 +120,8 @@ function toShowcaseProduct(
     ...(photo && typeof photo === 'object' && photo.cloudinaryPublicId
       ? { image: { publicId: photo.cloudinaryPublicId, alt: photo.alt } }
       : {}),
-    hasVariants,
-    inStock: hasVariants ? variantInStock.has(product.id) : (product.inventory ?? 0) > 0,
+    hasVariants: product.enableVariants === true,
+    inStock: productInStock(product, variantInStock),
   }
 }
 

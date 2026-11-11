@@ -1,5 +1,6 @@
 import { slugifyPt } from '@/fields/slug'
 
+import { hasStock } from './stock'
 import type { PageVariant, ProductPageData, VariantGroup } from './types'
 
 /** `?variacao=verde_grande`: um slug por grupo, na ordem dos grupos. */
@@ -36,9 +37,9 @@ export const variantValue = (groups: VariantGroup[], variant: PageVariant): stri
     .flatMap((choice) => choice?.slug ?? [])
     .join(SEPARATOR)
 
-/** Comprável: com preço vendável e estoque. */
+/** Comprável: com preço vendável e estoque (`hasStock`). */
 export const isBuyable = (variant: PageVariant): boolean =>
-  variant.cents !== null && variant.inventory > 0
+  variant.cents !== null && hasStock(variant.inventory)
 
 /** A mais barata (empate → a primeira, ordem do cadastro). */
 const cheapest = (variants: PageVariant[]): PageVariant | null =>

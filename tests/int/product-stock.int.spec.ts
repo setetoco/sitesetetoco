@@ -2,8 +2,10 @@ import { describe, expect, test } from 'vitest'
 
 import {
   groupVariantsByProduct,
+  hasStock,
   idOf,
   isVariantInStock,
+  productInStock,
   type StockVariant,
 } from '@/lib/product/stock'
 
@@ -35,6 +37,16 @@ describe('idOf', () => {
     expect(idOf(null)).toBeUndefined()
     expect(idOf(undefined)).toBeUndefined()
     expect(idOf({})).toBeUndefined()
+  })
+})
+
+describe('hasStock', () => {
+  test('só estoque maior que zero dá para vender; vazio conta como zero', () => {
+    expect(hasStock(1)).toBe(true)
+    expect(hasStock(0)).toBe(false)
+    expect(hasStock(-1)).toBe(false)
+    expect(hasStock(null)).toBe(false)
+    expect(hasStock(undefined)).toBe(false)
   })
 })
 
@@ -85,5 +97,34 @@ describe('groupVariantsByProduct', () => {
     ])
 
     expect([...inStock]).toEqual([1])
+  })
+})
+
+describe('productInStock', () => {
+  const withVariantInStock = new Set([1])
+
+  test('sem variações: vale o estoque do próprio produto', () => {
+    expect(productInStock({ id: 9, enableVariants: false, inventory: 2 }, withVariantInStock)).toBe(
+      true,
+    )
+    expect(productInStock({ id: 9, enableVariants: null, inventory: 0 }, withVariantInStock)).toBe(
+      false,
+    )
+    expect(productInStock({ id: 9, inventory: null }, withVariantInStock)).toBe(false)
+  })
+
+  test('sem variações: variação com estoque que sobrou no banco não conta', () => {
+    expect(productInStock({ id: 1, enableVariants: false, inventory: 0 }, withVariantInStock)).toBe(
+      false,
+    )
+  })
+
+  test('com variações: vale ter ao menos uma variação com estoque, não o estoque do produto', () => {
+    expect(productInStock({ id: 1, enableVariants: true, inventory: 0 }, withVariantInStock)).toBe(
+      true,
+    )
+    expect(productInStock({ id: 2, enableVariants: true, inventory: 5 }, withVariantInStock)).toBe(
+      false,
+    )
   })
 })

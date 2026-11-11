@@ -1,7 +1,7 @@
 import type { Payload } from 'payload'
 
 import { fromPriceCents } from '@/lib/productPrice'
-import type { Variant } from '@/payload-types'
+import type { Product, Variant } from '@/payload-types'
 
 /** Os campos da variação que preço e estoque usam (o `select` de `findPublishedVariants`). */
 export type StockVariant = Pick<
@@ -15,9 +15,26 @@ export const idOf = (value: unknown): number | undefined => {
   return typeof id === 'number' ? id : undefined
 }
 
+/** Estoque que dá para vender: maior que zero (vazio conta como zero). */
+export const hasStock = (inventory: number | null | undefined): boolean => (inventory ?? 0) > 0
+
 /** Variação à venda (`fromPriceCents`: publicada, fora da lixeira, com preço) e com estoque > 0. */
 export function isVariantInStock(variant: StockVariant): boolean {
-  return fromPriceCents(variant) !== null && (variant.inventory ?? 0) > 0
+  return fromPriceCents(variant) !== null && hasStock(variant.inventory)
+}
+
+/**
+ * Produto com estoque (cartões da home e do catálogo): com variações, ao menos
+ * uma com estoque (`withVariantInStock` = o `inStock` de `groupVariantsByProduct`);
+ * sem variações, o estoque do próprio produto.
+ */
+export function productInStock(
+  product: Pick<Product, 'id' | 'enableVariants' | 'inventory'>,
+  withVariantInStock: ReadonlySet<number>,
+): boolean {
+  return product.enableVariants === true
+    ? withVariantInStock.has(product.id)
+    : hasStock(product.inventory)
 }
 
 /**

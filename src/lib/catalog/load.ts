@@ -3,7 +3,12 @@ import { unstable_cache } from 'next/cache'
 import { getPayload, type Payload } from 'payload'
 
 import type { CatalogData, CatalogItem, FacetKey, Taxonomy } from '@/lib/catalog/types'
-import { findPublishedVariants, groupVariantsByProduct, idOf } from '@/lib/product/stock'
+import {
+  findPublishedVariants,
+  groupVariantsByProduct,
+  idOf,
+  productInStock,
+} from '@/lib/product/stock'
 import { lowestPriceCents } from '@/lib/productPrice'
 import type { Product } from '@/payload-types'
 
@@ -121,14 +126,13 @@ export async function loadCatalog(payload: Payload): Promise<CatalogData> {
     const firstCategory = idOf(doc.categories?.[0])
     const title = firstCategory === undefined ? undefined : categoryTitle.get(firstCategory)
     const photo = doc.gallery?.[0]?.image
-    const hasVariants = doc.enableVariants === true
     items.push({
       id: doc.id,
       slug: doc.slug,
       title: doc.title,
       cents,
-      hasVariants,
-      inStock: hasVariants ? variantInStock.has(doc.id) : (doc.inventory ?? 0) > 0,
+      hasVariants: doc.enableVariants === true,
+      inStock: productInStock(doc, variantInStock),
       createdAt: doc.createdAt,
       ...(title ? { categoryTitle: title } : {}),
       ...(photo && typeof photo === 'object' && photo.cloudinaryPublicId
