@@ -1,0 +1,156 @@
+'use client'
+
+import Link from 'next/link'
+
+import { Price } from '@/components/store/Price'
+import { QuantitySelector } from '@/components/store/QuantitySelector'
+import { StoreImage } from '@/components/store/StoreImage'
+import { Button } from '@/components/ui/button'
+import type { CartLineData } from '@/lib/cart/lines'
+import { cn } from '@/utilities/cn'
+
+import type { useCartActions } from './useCartActions'
+
+/** Nome da linha que o navegador não consegue ler (produto despublicado ou na lixeira). */
+const UNREADABLE_NAME = 'Produto indisponível'
+
+/** Linha acima do estoque: o cliente sabe quanto há e o que fazer. */
+const overStockReason = (max: number) =>
+  `Só ${max} ${max === 1 ? 'disponível' : 'disponíveis'}. Diminua a quantidade.`
+
+type Props = {
+  line: CartLineData
+  /** Lugar da linha na lista: volta no `onRemoved` (o "Desfazer" devolve o item ali). */
+  index: number
+  /** De quem monta a lista: o `useCartActions` fica no nível da lista, nunca na linha. */
+  actions: ReturnType<typeof useCartActions>
+  /** A linha saiu do carrinho (o `remove` deu certo). Falha já tem o toast do hook. */
+  onRemoved: (line: CartLineData, index: number) => void
+  /** Mini-carrinho: foto de 52 px, sem a categoria, quantidade e preço numa fileira embaixo. */
+  compact?: boolean
+}
+
+/**
+ * Uma linha do carrinho (`.cart-item` de carrinho.html), a mesma na página
+ * `/carrinho` e no mini-carrinho. Pelo `status` da linha (`src/lib/cart/lines.ts`):
+ * à venda (`ok`) e acima do estoque (`overStock`, "−" funciona e o motivo vai em
+ * texto) têm preço e `− n +`; fora de venda (`unavailable`) diz "Indisponível" e
+ * só tem "Remover"; a que o navegador não lê (`unreadable`) vira "Produto
+ * indisponível" com só "Remover".
+ *
+ * Enquanto uma ação do carrinho está em andamento (`actions.pending`), os botões
+ * ficam `aria-disabled` (o foco fica neles) e não fazem nada. O nome (link, ou
+ * texto focável pelo código) leva `data-cart-line-name`: é para onde a lista leva
+ * o foco quando a linha ao lado sai.
+ */
+export function CartLine({ line, index, actions, onRemoved, compact = false }: Props) {
+  const name = line.title ?? UNREADABLE_NAME
+  const forSale = line.status === 'ok' || line.status === 'overStock'
+
+  const remove = async () => {
+    if (await actions.remove(line.id)) onRemoved(line, index)
+  }
+
+  const nameClass = cn(
+    'font-medio leading-compacta text-texto-primario',
+    compact ? 'text-sm' : 'text-base',
+  )
+
+  return (
+    <li
+      className={cn(
+        'grid gap-y-3 border-borda-padrao',
+        // Mini-carrinho: `.minicart .item` de home.html (52 px, linha em cima).
+        // Página: `.cart-item` de carrinho.html (68 px no celular, 84 px a partir de md).
+        compact
+          ? 'grid-cols-[3.25rem_1fr] gap-x-3 border-t py-3'
+          : 'grid-cols-[4.25rem_1fr] gap-x-3.5 border-b p-3.5 last:border-b-0 md:grid-cols-[5.25rem_1fr_auto] md:gap-x-4 md:p-4.5',
+      )}
+    >
+      <div className="overflow-hidden rounded-controle">
+        <StoreImage usage="cartThumb" image={line.photo ?? undefined} fallbackLabel={name} />
+      </div>
+
+      <div className="min-w-0">
+        {!compact && line.category ? (
+          <p className="text-xs font-semiforte tracking-marcador text-destaque-texto uppercase">
+            {line.category}
+          </p>
+        ) : null}
+        {line.href ? (
+          <Link
+            href={line.href}
+            data-cart-line-name
+            // Alvo de 44 px pelo `::after` (14 px acima e abaixo do texto); o "Remover" fica a 14 px, fora dele.
+            className={cn(
+              nameClass,
+              'relative my-0.5 inline-block after:absolute after:inset-x-0 after:-inset-y-3.5 hover:underline',
+            )}
+          >
+            {name}
+          </Link>
+        ) : (
+          <p data-cart-line-name tabIndex={-1} className={cn(nameClass, 'my-0.5')}>
+            {name}
+          </p>
+        )}
+        {line.variantLabel ? (
+          <p className="text-sm text-texto-secundario">{line.variantLabel}</p>
+        ) : null}
+        {line.status === 'unavailable' ? (
+          // Componentes 5: indisponível com borda tracejada e o motivo em texto, nunca só cor.
+          <p className="mt-1.5 w-fit rounded-miudo border border-dashed border-borda-enfase bg-superficie-elevada px-2 py-0.5 text-xs font-semiforte text-texto-desabilitado">
+            Indisponível
+          </p>
+        ) : null}
+        <Button
+          variant="link"
+          size="md"
+          aria-label={`Remover ${name}`}
+          aria-disabled={actions.pending || undefined}
+          onClick={remove}
+          // A cor vem daqui também ocupado: carregando ≠ indisponível (Componentes 4).
+          className="mt-3 text-sm font-regular text-texto-secundario no-underline hover:text-texto-primario hover:underline"
+        >
+          Remover
+        </Button>
+      </div>
+
+      {forSale ? (
+        <div
+          className={cn(
+            'col-span-2 flex flex-row-reverse items-start justify-between gap-3',
+            !compact && 'md:col-span-1 md:flex-col md:items-end md:justify-between md:gap-2.5',
+          )}
+        >
+          <div className="text-right">
+            {line.lineCents !== null ? (
+              <Price
+                as="p"
+                cents={line.lineCents}
+                className="text-base font-semiforte whitespace-nowrap"
+              />
+            ) : null}
+            {line.quantity > 1 && line.unitCents !== null ? (
+              <p className="text-xs whitespace-nowrap text-texto-secundario">
+                {line.quantity} × <Price cents={line.unitCents} />
+              </p>
+            ) : null}
+          </div>
+          <QuantitySelector
+            stepperOnly
+            showLabel={false}
+            label={`Quantidade de ${name}`}
+            value={line.quantity}
+            max={line.max}
+            busy={actions.pending}
+            status={line.status === 'overStock' ? overStockReason(line.max) : undefined}
+            onChange={(next) => {
+              void (next > line.quantity ? actions.increment(line.id) : actions.decrement(line.id))
+            }}
+          />
+        </div>
+      ) : null}
+    </li>
+  )
+}
