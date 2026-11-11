@@ -60,13 +60,15 @@ export const IMAGE_USAGES = {
     icon: 'package',
     sizes: '(min-width: 640px) 720px, 100vw',
   },
-  // miniatura do mini-carrinho (.minicart .thumb de home.html): 52 px em toda tela
+  // miniatura do carrinho: a maior caixa em cada faixa é a da linha na página (.cart-item .thumb
+  // de carrinho.html: 68 px, 84 px a partir de md, como o `CartLine`). As menores (mini-carrinho,
+  // 52 px; busca, 44 px) usam o mesmo `sizes`: declarar 52 px deixava a foto da página borrada.
   cartThumb: {
     aspect: 'aspect-produto',
     ratio: '1:1',
     fit: 'contain',
     icon: 'package',
-    sizes: '52px',
+    sizes: '(min-width: 768px) 84px, 68px',
   },
   // categoria (.fin-grid de home.html): 2 colunas, 4 a partir de lg → 280
   category: {

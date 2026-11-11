@@ -56,8 +56,9 @@ describe('StoreImage: proporção fixa por uso', () => {
     ],
     ['category', '(min-width: 1280px) 280px, (min-width: 1024px) 25vw, 50vw'],
     ['blog', '(min-width: 1280px) 380px, (min-width: 1024px) 33vw, 100vw'],
-    // miniatura do mini-carrinho (.minicart .thumb de home.html): 52 px em toda tela
-    ['cartThumb', '52px'],
+    // miniatura do carrinho: a maior caixa em cada faixa é a da página (.cart-item .thumb de
+    // carrinho.html: 68 px, 84 px a partir de md); a do mini-carrinho (52 px) cabe nela
+    ['cartThumb', '(min-width: 768px) 84px, 68px'],
     // miniatura da galeria (.g-thumb de produto.html): 72 px em toda tela
     ['productThumb', '72px'],
     // zoom da galeria: modal de 768 px (sm:max-w-3xl) menos o respiro (2 × 24) = 720; no celular, a tela toda
