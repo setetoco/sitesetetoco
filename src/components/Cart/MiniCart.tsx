@@ -132,8 +132,9 @@ function MiniCartSkeleton() {
 /**
  * O botão que abre o painel e o painel (`#cartWrap` e `.minicart` de
  * home.html). Abre no clique (e no toque) e, com mouse, ao passar por cima;
- * fecha com Esc (o foco volta ao botão), clique fora, foco saindo ou um link do
- * painel (a navegação não desmonta o cabeçalho). O título fica dentro do
+ * fecha com Esc, clique fora, foco saindo, o mouse saindo (se abriu por ele) ou
+ * um link do painel (a navegação não desmonta o cabeçalho). Ao fechar, o foco
+ * que estava no painel volta ao botão (`close`). O título fica dentro do
  * painel, que só existe aberto (fora da ordem de títulos da página).
  *
  * As linhas, o subtotal, a trava do "Finalizar compra" e o remover com
@@ -164,6 +165,7 @@ function MiniCartToggle({
   const closeTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const wrapRef = React.useRef<HTMLDivElement>(null)
   const buttonRef = React.useRef<HTMLButtonElement>(null)
+  const panelRef = React.useRef<HTMLDivElement>(null)
   const panelId = React.useId()
   const titleId = React.useId()
   const reasonId = React.useId()
@@ -172,16 +174,15 @@ function MiniCartToggle({
   const close = React.useCallback(() => {
     clearTimeout(closeTimer.current)
     openedByHover.current = false
+    // O painel fechado é `hidden`: o foco que estava nele cairia no `<body>`.
+    if (panelRef.current?.contains(document.activeElement)) buttonRef.current?.focus()
     setOpen(false)
   }, [])
 
   React.useEffect(() => {
     if (!open) return
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      const focusInside = wrapRef.current?.contains(document.activeElement)
-      close()
-      if (focusInside) buttonRef.current?.focus()
+      if (event.key === 'Escape') close()
     }
     const onPointerDown = (event: PointerEvent) => {
       if (!wrapRef.current?.contains(event.target as Node)) close()
@@ -238,6 +239,7 @@ function MiniCartToggle({
 
       {/* Um link do painel navega sem desmontar o cabeçalho: o painel fecha junto (o Enter num link também dispara `click`). */}
       <div
+        ref={panelRef}
         id={panelId}
         role="dialog"
         aria-labelledby={titleId}

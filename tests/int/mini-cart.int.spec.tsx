@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { renderToString } from 'react-dom/server'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 
 import { MiniCart } from '@/components/Cart/MiniCart'
 import { formatBRL } from '@/lib/locale'
@@ -363,5 +363,68 @@ describe('painel: remover e "Desfazer" (como na página)', () => {
     await waitFor(() => expect(document.activeElement).toBe(title))
     expect(title.getAttribute('tabindex')).toBe('-1')
     expect(within(panel()).getByText('Seu carrinho está vazio')).toBeTruthy()
+  })
+})
+
+/**
+ * Fix round 1: o painel fechado é `hidden`; o foco que ficasse nele cairia no
+ * `<body>`. Fechar devolve o foco ao botão do carrinho, mas só o foco que
+ * estava no painel (o de outro ponto da página fica onde o cliente o pôs).
+ */
+describe('painel: fechar não perde o foco', () => {
+  const HOVER_CLOSE_MS = 220
+  const wrap = () => cartButton().parentElement!
+  /** Um controle da página, fora do carrinho. */
+  function outsideButton() {
+    const outside = document.body.appendChild(document.createElement('button'))
+    onTestFinished(() => outside.remove())
+    return outside
+  }
+
+  test('aberto pelo mouse, "Remover" e o mouse sai: o foco (no nome da linha) volta ao botão', async () => {
+    renderMiniCart(cartWith(vela(), guia()))
+    fireEvent.pointerEnter(wrap(), { pointerType: 'mouse' })
+    await removeLine('Guia de Oxalá', cartWith(vela()))
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Vela de sete dias' })),
+    )
+    vi.useFakeTimers()
+    fireEvent.pointerLeave(wrap(), { pointerType: 'mouse' })
+    act(() => vi.advanceTimersByTime(HOVER_CLOSE_MS))
+    expect(screen.queryByRole('dialog', { name: 'Seu carrinho' })).toBeNull()
+    expect(document.activeElement).toBe(cartButton())
+  })
+
+  test('Esc com o foco dentro do painel: volta ao botão', () => {
+    renderMiniCart(cartWith(vela()))
+    const link = within(openPanel()).getByRole('link', { name: 'Vela de sete dias' })
+    link.focus()
+    fireEvent.keyDown(link, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Seu carrinho' })).toBeNull()
+    expect(document.activeElement).toBe(cartButton())
+  })
+
+  test('o mouse sai com o foco em outro ponto da página: o foco fica lá', () => {
+    vi.useFakeTimers()
+    renderMiniCart(cartWith(vela()))
+    const outside = outsideButton()
+    outside.focus()
+    fireEvent.pointerEnter(wrap(), { pointerType: 'mouse' })
+    fireEvent.pointerLeave(wrap(), { pointerType: 'mouse' })
+    act(() => vi.advanceTimersByTime(HOVER_CLOSE_MS))
+    expect(screen.queryByRole('dialog', { name: 'Seu carrinho' })).toBeNull()
+    expect(document.activeElement).toBe(outside)
+  })
+
+  test('o foco sai do painel para a página (Tab adiante): fecha e o foco segue adiante', () => {
+    renderMiniCart(cartWith(vela()))
+    const outside = outsideButton()
+    within(openPanel()).getByRole('link', { name: 'Vela de sete dias' }).focus()
+    // no jsdom o foco pedido por último vence; no navegador, puxá-lo no meio da troca pode vencer
+    const pulledBack = vi.spyOn(cartButton(), 'focus')
+    act(() => outside.focus())
+    expect(screen.queryByRole('dialog', { name: 'Seu carrinho' })).toBeNull()
+    expect(document.activeElement).toBe(outside)
+    expect(pulledBack).not.toHaveBeenCalled()
   })
 })
