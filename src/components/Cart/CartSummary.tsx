@@ -4,13 +4,28 @@ import Link from 'next/link'
 import { useId, useRef } from 'react'
 
 import { Price } from '@/components/store/Price'
+import { SkeletonText } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
 import { useFixedBarSpace } from '@/components/ui/fixedBar'
 import { Icon } from '@/components/ui/icon'
+import { cn } from '@/utilities/cn'
 
-/** A caixa do resumo; o esqueleto da página usa a mesma (nada muda de lugar quando o carrinho chega). */
-export const SUMMARY_CLASS =
-  'min-w-0 rounded-cartao border border-borda-padrao bg-superficie-cartao p-5'
+/**
+ * As caixas do resumo (margem, respiro e letra de cada bloco). O resumo e o
+ * esqueleto dele (`CartSummarySkeleton`) usam as mesmas: os dois têm a mesma
+ * altura e nada muda de lugar quando o carrinho chega.
+ */
+const BOX = {
+  frame: 'min-w-0 rounded-cartao border border-borda-padrao bg-superficie-cartao p-5',
+  title: 'mb-3.5 font-display text-xl font-semiforte leading-titulo text-texto-primario',
+  values: 'grid gap-2 border-t border-borda-padrao pt-3.5 text-sm',
+  total: 'mt-1 flex items-baseline justify-between gap-3 border-t border-borda-padrao pt-3',
+  totalLabel: 'text-base font-semiforte',
+  totalValue: 'font-display text-2xl font-semiforte leading-titulo',
+  checkout: 'mt-4 w-full max-lg:hidden',
+  keepShopping: 'mt-2 w-full text-sm',
+  trust: 'mt-3 flex items-center justify-center gap-1.5 text-xs text-texto-secundario',
+} as const
 
 /**
  * "Finalizar compra" (dourado). Travado, é um botão com `aria-disabled`
@@ -107,26 +122,20 @@ export function CartSummary({
   const totalCents = subtotalCents
   return (
     <>
-      <aside aria-labelledby={headingId} className={SUMMARY_CLASS}>
-        <h2
-          id={headingId}
-          className="mb-3.5 font-display text-xl font-semiforte leading-titulo text-texto-primario"
-        >
+      <aside aria-labelledby={headingId} className={BOX.frame}>
+        <h2 id={headingId} className={BOX.title}>
           Resumo do pedido
         </h2>
 
-        <div className="grid gap-2 border-t border-borda-padrao pt-3.5 text-sm">
+        <div className={BOX.values}>
           <p className="flex justify-between gap-3">
             <span className="text-texto-secundario">Subtotal</span>
             <Price cents={subtotalCents} />
           </p>
           <p className="text-texto-secundario">Entrega: calculada na próxima etapa</p>
-          <p className="mt-1 flex items-baseline justify-between gap-3 border-t border-borda-padrao pt-3">
-            <span className="text-base font-semiforte">Total</span>
-            <Price
-              cents={totalCents}
-              className="font-display text-2xl font-semiforte leading-titulo"
-            />
+          <p className={BOX.total}>
+            <span className={BOX.totalLabel}>Total</span>
+            <Price cents={totalCents} className={BOX.totalValue} />
           </p>
           <Price
             as="p"
@@ -151,13 +160,13 @@ export function CartSummary({
           canCheckout={canCheckout}
           reasonId={reasonId}
           size="lg"
-          className="mt-4 w-full max-lg:hidden"
+          className={BOX.checkout}
         />
-        <Button asChild variant="link" size="md" className="mt-2 w-full text-sm">
+        <Button asChild variant="link" size="md" className={BOX.keepShopping}>
           <Link href="/shop">Continuar comprando</Link>
         </Button>
 
-        <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-texto-secundario">
+        <p className={BOX.trust}>
           <Icon name="shieldCheck" />
           Pagamento 100% seguro · Pix ou cartão
         </p>
@@ -165,5 +174,39 @@ export function CartSummary({
       {/* Fora do bloco: a barra repete o Total e o botão, e o leitor não ouve o resumo duas vezes. */}
       <MobileBar totalCents={totalCents} canCheckout={canCheckout} reasonId={reasonId} />
     </>
+  )
+}
+
+/**
+ * O resumo enquanto o carrinho chega: os blocos do `CartSummary` destravado
+ * (título, as 5 linhas de valor, "Finalizar compra" só a partir de `lg`,
+ * "Continuar comprando" e a linha de confiança), cada um na caixa real (`BOX`)
+ * e com a altura de uma linha da letra dela (`SkeletonText`). As alturas mínimas
+ * são as do `Button` (`lg` 48 px, `md` 44 px). Decorativo para o leitor.
+ */
+export function CartSummarySkeleton() {
+  return (
+    <div aria-hidden className={BOX.frame}>
+      <div className={BOX.title}>
+        <SkeletonText bar="h-4 w-40" />
+      </div>
+      <div className={BOX.values}>
+        <SkeletonText bar="h-3 w-full" />
+        <SkeletonText bar="h-3 w-3/5" />
+        <div className={BOX.total}>
+          <SkeletonText className={BOX.totalLabel} bar="h-3.5 w-12" />
+          <SkeletonText className={BOX.totalValue} bar="h-5 w-24" />
+        </div>
+        <SkeletonText className="justify-end" bar="h-3 w-3/5" />
+        <SkeletonText className="justify-end" bar="h-3 w-1/2" />
+      </div>
+      <div className={cn('esqueleto min-h-12 rounded-controle', BOX.checkout)} />
+      <div className={cn('flex min-h-11 items-center justify-center', BOX.keepShopping)}>
+        <span className="esqueleto h-3 w-36 rounded-miudo" />
+      </div>
+      <div className={BOX.trust}>
+        <SkeletonText bar="h-2.5 w-48" />
+      </div>
+    </div>
   )
 }

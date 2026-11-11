@@ -4,8 +4,11 @@ import { useEffect, useState } from 'react'
 
 import { cn } from '@/utilities/cn'
 
-/** Linha de texto falsa: a caixa tem a altura da linha real (1lh), o bloco fica dentro. */
-function Line({ className, bar }: { className: string; bar: string }) {
+/**
+ * Linha de texto falsa: a caixa tem a altura da linha real (1lh da letra dela ou
+ * da caixa em volta), o bloco fica dentro.
+ */
+export function SkeletonText({ className, bar }: { className?: string; bar: string }) {
   return (
     <span className={cn('flex h-[1lh] items-center', className)}>
       <span className={cn('esqueleto rounded-miudo', bar)} />
@@ -29,14 +32,14 @@ export function ProductCardSkeleton({ className }: { className?: string }) {
     >
       <div className="esqueleto aspect-produto w-full" />
       <div className="flex flex-1 flex-col gap-1 p-3 md:p-4">
-        <Line className="text-xs" bar="h-2.5 w-16" />
+        <SkeletonText className="text-xs" bar="h-2.5 w-16" />
         <div className="flex min-h-[2lh] flex-col text-sm leading-compacta md:text-base">
-          <Line className="" bar="h-3 w-full" />
-          <Line className="" bar="h-3 w-2/3" />
+          <SkeletonText bar="h-3 w-full" />
+          <SkeletonText bar="h-3 w-2/3" />
         </div>
         <div className="mt-auto flex flex-col pt-1">
-          <Line className="text-base" bar="h-4 w-20" />
-          <Line className="text-xs" bar="h-2.5 w-24" />
+          <SkeletonText className="text-base" bar="h-4 w-20" />
+          <SkeletonText className="text-xs" bar="h-2.5 w-24" />
         </div>
       </div>
     </div>

@@ -14,7 +14,7 @@ import { stockKeyOf } from '@/lib/cart/rules'
 import type { Cart } from '@/payload-types'
 
 import { CartLine, focusCartLineName } from './CartLine'
-import { CartSummary, SUMMARY_CLASS } from './CartSummary'
+import { CartSummary, CartSummarySkeleton } from './CartSummary'
 import { useCartActions } from './useCartActions'
 import { useCartState } from './useCartState'
 
@@ -119,22 +119,6 @@ function SkeletonLine() {
   )
 }
 
-/** Um resumo falso com as caixas do `CartSummary` (título, valores, botão dourado só a partir de `lg`). */
-function SkeletonSummary() {
-  return (
-    <div aria-hidden className={SUMMARY_CLASS}>
-      <span className="esqueleto mb-3.5 block h-6 w-40 rounded-miudo" />
-      <div className="grid gap-3 border-t border-borda-padrao pt-3.5">
-        <span className="esqueleto h-4 w-full rounded-miudo" />
-        <span className="esqueleto h-4 w-3/5 rounded-miudo" />
-        <span className="esqueleto h-7 w-full rounded-miudo" />
-      </div>
-      <span className="esqueleto mt-4 block h-12 rounded-controle max-lg:hidden" />
-      <span className="esqueleto mx-auto mt-4 block h-4 w-36 rounded-miudo" />
-    </div>
-  )
-}
-
 /**
  * Esqueleto enquanto o carrinho salvo chega (spec "Carregando"; docs/design.md
  * Estados 13): anuncia "Carregando…" uma vez (a região nasce vazia e o texto
@@ -157,7 +141,7 @@ function CartSkeleton() {
           <SkeletonLine />
           <SkeletonLine />
         </ul>
-        <SkeletonSummary />
+        <CartSummarySkeleton />
       </div>
     </div>
   )

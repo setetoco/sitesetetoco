@@ -569,4 +569,69 @@ describe('CartPage — resumo do pedido e barra do celular', () => {
     await screen.findByRole('list', { name: 'Itens do carrinho' })
     expect(skeletonBox).toBe(summary()?.className)
   })
+
+  test('carregando: o esqueleto do resumo tem as caixas do resumo, das 5 linhas de valor ao "Continuar comprando"', async () => {
+    /** As classes que decidem a altura de um bloco de botão (o `Button` real traz as dele). */
+    const buttonBox = (block: Element) =>
+      block.className
+        .split(' ')
+        .filter((name) => /^(mt-|min-h-|max-lg:hidden$)/.test(name))
+        .sort()
+    /** Tamanho e entrelinha da letra: com `h-[1lh]`, a altura de uma linha de texto. */
+    const letter = (box: Element) =>
+      box.className
+        .split(' ')
+        .filter((name) => /^(text-(xs|sm|base|lg|xl|2xl)|leading-.+)$/.test(name))
+        .sort()
+    const isOneTextLine = (box: Element) => box.className.split(' ').includes('h-[1lh]')
+
+    localStorage.setItem('cart', '1')
+    server.mockImplementation(() => new Promise<Cart>(() => {}))
+    const loading = renderPage()
+    await screen.findByRole('status')
+    const fake = document.querySelector('[data-slot="cart-skeleton"] ul')!.nextElementSibling!
+    loading.unmount()
+
+    // R$ 74,70: o resumo destravado, com Pix e parcelas
+    renderPage(cartWith(vela(2), guia(1)))
+    await screen.findByRole('list', { name: 'Itens do carrinho' })
+    const real = summary()!
+    expect(within(real as HTMLElement).getByText(/^ou \d+x de /)).toBeTruthy()
+
+    // os mesmos 5 blocos: título, valores, "Finalizar compra", "Continuar comprando", confiança
+    expect(fake.children).toHaveLength(5)
+    expect(real.children).toHaveLength(5)
+    const [title, values, checkout, keepShopping, trust] = [...real.children] as Element[]
+    const [fakeTitle, fakeValues, fakeCheckout, fakeKeepShopping, fakeTrust] = [
+      ...fake.children,
+    ] as Element[]
+
+    // título, valores e confiança: a mesma caixa (margem, respiro, letra), com uma linha de texto
+    expect(fakeTitle!.className).toBe(title!.className)
+    expect(fakeValues!.className).toBe(values!.className)
+    expect(fakeTrust!.className).toBe(trust!.className)
+    expect(isOneTextLine(fakeTitle!.firstElementChild!)).toBe(true)
+    expect(isOneTextLine(fakeTrust!.firstElementChild!)).toBe(true)
+
+    // Subtotal, entrega, Total, Pix e parcelas
+    const rows = [...values!.children]
+    const fakeRows = [...fakeValues!.children]
+    expect(rows).toHaveLength(5)
+    expect(fakeRows).toHaveLength(5)
+    const [fakeTotal, total] = [fakeRows[2]!, rows[2]!]
+    expect(total.textContent).toMatch(/^Total/)
+    expect(fakeTotal.className).toBe(total.className)
+    expect([...fakeTotal.children].map(letter)).toEqual([...total.children].map(letter))
+    expect([...fakeTotal.children].every(isOneTextLine)).toBe(true)
+    for (const index of [0, 1, 3, 4]) {
+      expect(isOneTextLine(fakeRows[index]!)).toBe(true)
+      expect(letter(fakeRows[index]!)).toEqual(letter(rows[index]!))
+    }
+
+    // os botões: a mesma margem e a mesma altura mínima; o dourado só a partir de `lg`
+    expect(buttonBox(checkout!)).toEqual(['max-lg:hidden', 'min-h-12', 'mt-4'])
+    expect(buttonBox(fakeCheckout!)).toEqual(buttonBox(checkout!))
+    expect(buttonBox(keepShopping!)).toEqual(['min-h-11', 'mt-2'])
+    expect(buttonBox(fakeKeepShopping!)).toEqual(buttonBox(keepShopping!))
+  })
 })
