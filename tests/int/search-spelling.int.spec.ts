@@ -7,6 +7,7 @@ import { restoreSpelling } from '@/lib/search/spelling'
 describe('restoreSpelling', () => {
   test('a grafia do cadastro, em minúsculas; maiúscula/minúscula é a mesma grafia', () => {
     expect(restoreSpelling('micanga', ['Guia de miçangas', 'Miçanga'])).toBe('miçanga')
+    expect(restoreSpelling('micanga', ['Miçanga', 'Guia de miçanga'])).toBe('miçanga')
   })
 
   test('cada palavra da sugestão, na ordem', () => {
@@ -26,6 +27,7 @@ describe('restoreSpelling', () => {
 
   test('a palavra é separada como no índice (pontuação separa; acento decomposto não)', () => {
     expect(restoreSpelling('kit oxum iemanja', ['Kit Oxum/Iemanjá'])).toBe('kit oxum iemanjá')
-    expect(restoreSpelling('oxossi', ['Guia de Oxóssi'])).toBe('oxóssi')
+    expect(restoreSpelling('oxossi', ['Guia de Oxo\u0301ssi'])).toBe('oxóssi')
+    expect(restoreSpelling('osun', ['Ọ\u0300ṣun'])).toBe('ọ\u0300ṣun')
   })
 })

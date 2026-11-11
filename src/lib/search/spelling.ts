@@ -1,4 +1,12 @@
-import { normalizePhrase, WORD_SEPARATOR } from '@/lib/catalog/settings'
+import { normalizePhrase } from '@/lib/catalog/settings'
+
+/**
+ * Separa as palavras de um texto ainda com acento. É o `WORD_SEPARATOR` do
+ * índice, mas a marca de acento (`\p{M}`) fica na palavra: o índice tira as
+ * marcas antes de separar, então para ele um acento nunca separa, em qualquer
+ * forma Unicode (decomposto, ou sem letra pronta: "o" + ponto embaixo + grave).
+ */
+const ACCENTED_WORD_SEPARATOR = /[^\p{L}\p{M}\p{N}]+/u
 
 /**
  * "Você quis dizer" com a grafia do cadastro: cada palavra da sugestão (já
@@ -13,9 +21,10 @@ export function restoreSpelling(suggestion: string, sources: string[]): string {
   const words = suggestion.split(' ')
   const spellings = new Map(words.map((word) => [word, new Set<string>()]))
   for (const source of sources) {
-    // NFC: o acento decomposto (o + ◌́) não é letra e separaria a palavra
-    for (const original of source.normalize('NFC').split(WORD_SEPARATOR)) {
-      spellings.get(normalizePhrase(original))?.add(original.toLocaleLowerCase('pt-BR'))
+    for (const original of source.split(ACCENTED_WORD_SEPARATOR)) {
+      // NFC: a mesma grafia, composta ou decomposta, conta como uma só
+      const spelling = original.normalize('NFC').toLocaleLowerCase('pt-BR')
+      spellings.get(normalizePhrase(original))?.add(spelling)
     }
   }
   return words
