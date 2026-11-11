@@ -19,9 +19,11 @@ const choicesOf = (groups: VariantGroup[], variant: PageVariant) =>
 
 /**
  * Variação que a página pode mostrar: uma opção em cada grupo e nenhuma opção
- * fora deles (opção apagada no painel tira a variação da escolha).
+ * fora deles (opção apagada no painel tira a variação da escolha). Sem grupo
+ * não há escolha: variação sem opção viraria um botão sem nome.
  */
 const isSelectable = (groups: VariantGroup[], variant: PageVariant): boolean =>
+  groups.length > 0 &&
   variant.optionIds.length === groups.length &&
   choicesOf(groups, variant).every((choice) => choice !== undefined)
 

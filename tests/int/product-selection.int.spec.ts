@@ -146,6 +146,12 @@ describe('defaultVariant', () => {
     })
     expect(defaultVariant(data)?.id).toBe(2)
   })
+
+  test('produto sem nenhum grupo: variação sem opção nunca é a escolha (não há o que rotular)', () => {
+    const data = product({ groups: [], variants: [variant(1, { optionIds: [] })] })
+    expect(defaultVariant(data)).toBeNull()
+    expect(variantFromLegacyId(data, '1')).toBeNull()
+  })
 })
 
 describe('variantValue', () => {
