@@ -1,6 +1,7 @@
 import configPromise from '@payload-config'
 import { draftMode, headers } from 'next/headers'
 import { getPayload } from 'payload'
+import { cache } from 'react'
 
 import { checkRole } from '@/access/utilities'
 
@@ -10,9 +11,10 @@ import { checkRole } from '@/access/utilities'
  * então sozinho não prova nada (cookie vazado, admin que saiu ou perdeu o
  * papel). Cookie ligado **e** `payload.auth` com os cabeçalhos do pedido
  * devolvendo um admin. Erro ao conferir o login: `false` (vai para o log).
- * Só no servidor (lê o pedido).
+ * Só no servidor (lê o pedido). Uma conferência por pedido (`cache` do React):
+ * metadados e página dividem a resposta, que nunca passa para outro pedido.
  */
-export async function isAdminPreview(): Promise<boolean> {
+export const isAdminPreview = cache(async (): Promise<boolean> => {
   const { isEnabled } = await draftMode()
   if (!isEnabled) return false
 
@@ -24,4 +26,4 @@ export async function isAdminPreview(): Promise<boolean> {
     payload.logger.error({ err: error }, 'Erro ao conferir o login na pré-visualização')
     return false
   }
-}
+})

@@ -26,12 +26,32 @@ vi.mock('next/headers', () => ({
   draftMode: async () => ({ isEnabled: mocks.draft }),
   headers: async () => mocks.headers,
 }))
+/**
+ * Fora de uma renderização do servidor o `cache` do React não guarda nada
+ * (chama a função toda vez). Como em product-page: aqui ele guarda, e
+ * `memo.reset()` faz o papel do pedido novo (cada teste começa num).
+ */
+const memo = vi.hoisted(() => ({ reset: () => {} }))
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('react')>()
+  const resets = new Set<() => void>()
+  memo.reset = () => resets.forEach((reset) => reset())
+  const cache = <R>(fn: () => R) => {
+    let stored: { value: R } | undefined
+    resets.add(() => {
+      stored = undefined
+    })
+    return (): R => (stored ??= { value: fn() }).value
+  }
+  return { ...actual, default: { ...actual, cache }, cache }
+})
 
 const authAs = (user: null | { roles: ('admin' | 'customer')[] }) =>
   mocks.auth.mockResolvedValue({ permissions: {}, user })
 
 beforeEach(() => {
   mocks.draft = true
+  memo.reset()
 })
 
 afterEach(() => {
@@ -66,5 +86,21 @@ describe('isAdminPreview', () => {
     mocks.auth.mockRejectedValue(new Error('token inválido'))
     expect(await isAdminPreview()).toBe(false)
     expect(mocks.logError).toHaveBeenCalledTimes(1)
+  })
+
+  test('duas chamadas no mesmo pedido (metadados e página) conferem o login uma vez só', async () => {
+    authAs({ roles: ['admin'] })
+    expect(await isAdminPreview()).toBe(true)
+    expect(await isAdminPreview()).toBe(true)
+    expect(mocks.auth).toHaveBeenCalledTimes(1)
+  })
+
+  test('pedido novo confere de novo: a resposta nunca passa de um pedido para o outro', async () => {
+    authAs({ roles: ['admin'] })
+    expect(await isAdminPreview()).toBe(true)
+    memo.reset()
+    authAs(null)
+    expect(await isAdminPreview()).toBe(false)
+    expect(mocks.auth).toHaveBeenCalledTimes(2)
   })
 })
