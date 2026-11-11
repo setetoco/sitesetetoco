@@ -20,8 +20,9 @@ type Props = {
 
 /**
  * Botão de compra da página do produto (dourado: o único da tela). Fica em
- * `pending` até o `addItem` voltar: clique duplo manda um pedido só. O erro ao
- * falhar entra na etapa 9 (carrinho).
+ * `pending` até o `addItem` voltar: clique duplo manda um pedido só. Se o
+ * `addItem` falhar, avisa o erro (nunca o sucesso); o erro que o próprio plugin
+ * engole fica para a etapa 9 (carrinho).
  * Quem impede pôr no carrinho mais do que há em estoque é este botão (a
  * validação do carrinho do plugin está desligada): com todo o estoque deste
  * produto (e desta variação) já no carrinho, bloqueia e diz o motivo.
@@ -41,6 +42,8 @@ export function AddToCart({ productId, variantId, inventory, soldOut }: Props) {
     try {
       await addItem({ product: productId, variant: variantId })
       toast.success('Item adicionado ao carrinho.')
+    } catch {
+      toast.error('Não foi possível adicionar ao carrinho. Tente de novo.')
     } finally {
       setPending(false)
     }

@@ -34,8 +34,10 @@ vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
   useCart: () => ({ addItem: shop.addItem, cart: shop.cart }),
 }))
 
-const toasts = vi.hoisted(() => ({ success: vi.fn() }))
-vi.mock('@/components/ui/sonner', () => ({ toast: { success: toasts.success } }))
+const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
+vi.mock('@/components/ui/sonner', () => ({
+  toast: { success: toasts.success, error: toasts.error },
+}))
 
 type ViewData = ComponentProps<typeof ProductView>['data']
 
@@ -328,6 +330,22 @@ describe('botão de compra: estoque que já está no carrinho', () => {
     shop.cart = { items: [{ product: 1, variant: null, quantity: 1 }] }
     render(<ProductView data={simple({ inventory: 0 })} initialVariantId={null} />)
     expect(screen.getByRole('button', { name: 'Esgotado' })).toBeTruthy()
+  })
+})
+
+describe('botão de compra: falha ao adicionar', () => {
+  test('addItem falha: toast de erro, nenhum de sucesso, e o botão volta', async () => {
+    shop.addItem.mockRejectedValue(new Error('rede'))
+    render(<ProductView data={product()} initialVariantId={7} />)
+    const button = screen.getByRole('button', { name: 'Adicionar ao carrinho' })
+    await act(async () => {
+      fireEvent.click(button)
+    })
+    expect(toasts.error).toHaveBeenCalledWith(
+      'Não foi possível adicionar ao carrinho. Tente de novo.',
+    )
+    expect(toasts.success).not.toHaveBeenCalled()
+    expect(button.getAttribute('aria-busy')).toBeNull()
   })
 })
 
