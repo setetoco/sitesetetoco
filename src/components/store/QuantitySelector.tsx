@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useId, useState } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 
 import { cn } from '@/utilities/cn'
 import { Icon } from '@/components/ui/icon'
@@ -43,7 +43,8 @@ type Props = {
       /**
        * Só os botões, sem campo digitável (o carrinho só soma ou tira 1): o
        * número fica entre eles e é anunciado a cada mudança. O estoque trava só
-       * o "+": uma linha acima do estoque sempre pode diminuir, de 1 em 1.
+       * o "+": uma linha acima do estoque sempre pode diminuir, de 1 em 1. Se a
+       * mudança travar o botão em foco, o foco vai para o par dele.
        */
       stepperOnly: true
       name?: never
@@ -85,6 +86,20 @@ export function QuantitySelector({
   const status = statusOverride === undefined ? builtInStatus : statusOverride
   const describedBy = status ? statusId : undefined
 
+  const minusRef = useRef<HTMLButtonElement>(null)
+  const plusRef = useRef<HTMLButtonElement>(null)
+  const lastValue = useRef(value)
+  // Só botões: se a quantidade nova travou o botão em foco, o foco vai para o par
+  // livre. Trava sem mudança de quantidade (o estoque caiu) não move o foco de ninguém.
+  useEffect(() => {
+    if (lastValue.current === value) return
+    lastValue.current = value
+    if (!stepperOnly) return
+    if (atMin === atMax) return // nenhum travado, ou os dois: não há par para onde ir
+    const [locked, free] = atMax ? [plusRef, minusRef] : [minusRef, plusRef]
+    if (document.activeElement === locked.current) free.current?.focus()
+  }, [value, stepperOnly, atMin, atMax])
+
   /** Número digitado (se válido) ou o valor atual. */
   const current = () => {
     const typed = draft === null ? Number.NaN : Number.parseInt(draft, 10)
@@ -111,6 +126,7 @@ export function QuantitySelector({
     const atLimit = direction < 0 ? atMin : atMax
     return (
       <button
+        ref={direction < 0 ? minusRef : plusRef}
         type="button"
         className={stepButton}
         aria-label={direction < 0 ? 'Diminuir quantidade' : 'Aumentar quantidade'}

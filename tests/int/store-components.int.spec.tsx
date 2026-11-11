@@ -196,6 +196,15 @@ describe('QuantitySelector', () => {
     expect(document.querySelector('label')).toBeNull()
   })
 
+  test('com campo, o foco fica no botão que travou', () => {
+    render(<Controlled max={2} initial={1} />)
+    const plus = screen.getByRole('button', { name: 'Aumentar quantidade' })
+    plus.focus()
+    fireEvent.click(plus)
+    expect(plus.getAttribute('aria-disabled')).toBe('true')
+    expect(document.activeElement).toBe(plus)
+  })
+
   test('busy: os dois botões ficam aria-disabled (nunca disabled, o foco fica) e não mudam o valor', () => {
     const onChange = vi.fn()
     render(<QuantitySelector value={2} max={5} onChange={onChange} label="Quantidade" busy />)
@@ -360,6 +369,55 @@ describe('QuantitySelector', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Diminuir quantidade' }))
       fireEvent.click(screen.getByRole('button', { name: 'Aumentar quantidade' }))
       expect(onChange.mock.calls).toEqual([[1], [3]])
+    })
+
+    describe('foco depois da ação', () => {
+      const minus = () => screen.getByRole('button', { name: 'Diminuir quantidade' })
+      const plus = () => screen.getByRole('button', { name: 'Aumentar quantidade' })
+
+      test('"+" travou no estoque: o foco vai para o "−"', () => {
+        render(<Stepper max={3} initial={2} />)
+        plus().focus()
+        fireEvent.click(plus())
+        expect(document.activeElement).toBe(minus())
+      })
+
+      test('"−" travou em 1: o foco vai para o "+"', () => {
+        render(<Stepper max={3} initial={2} />)
+        minus().focus()
+        fireEvent.click(minus())
+        expect(document.activeElement).toBe(plus())
+      })
+
+      test('"+" não travou: o foco fica nele', () => {
+        render(<Stepper max={3} initial={1} />)
+        plus().focus()
+        fireEvent.click(plus())
+        expect(document.activeElement).toBe(plus())
+      })
+
+      test('"−" não travou: o foco fica nele', () => {
+        render(<Stepper max={5} initial={3} />)
+        minus().focus()
+        fireEvent.click(minus())
+        expect(document.activeElement).toBe(minus())
+      })
+
+      test('os dois travaram (acima do estoque, chegou a 1): o foco fica onde está', () => {
+        render(<Stepper max={0} initial={2} />)
+        minus().focus()
+        fireEvent.click(minus())
+        expect(document.activeElement).toBe(minus())
+      })
+
+      test('o estoque caiu sem a quantidade mudar: o foco não sai do "+"', () => {
+        const props = { value: 2, onChange: vi.fn(), label: 'Quantidade', stepperOnly: true }
+        const { rerender } = render(<QuantitySelector {...props} max={3} />)
+        plus().focus()
+        rerender(<QuantitySelector {...props} max={2} />)
+        expect(plus().getAttribute('aria-disabled')).toBe('true')
+        expect(document.activeElement).toBe(plus())
+      })
     })
 
     test('rótulo visível por padrão; showLabel={false} põe o nome em aria-label do grupo', () => {
