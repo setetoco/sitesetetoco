@@ -241,7 +241,9 @@ describe('CartPage — estados', () => {
     localStorage.setItem('cart', '1')
     server.mockImplementation(() => new Promise<Cart>(() => {}))
     renderPage()
-    expect((await screen.findByRole('status')).textContent).toBe('Carregando…')
+    // a região nasce vazia e o texto entra depois de montar
+    const status = await screen.findByRole('status')
+    await waitFor(() => expect(status.textContent).toBe('Carregando…'))
     expect(screen.queryByText('Seu carrinho está vazio')).toBeNull()
     expect(screen.queryByRole('list', { name: 'Itens do carrinho' })).toBeNull()
   })
