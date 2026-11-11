@@ -1,9 +1,10 @@
 import configPromise from '@payload-config'
 import type { NextRequest } from 'next/server'
-import { getPayload } from 'payload'
+import { getPayload, type Where } from 'payload'
 import { z } from 'zod'
 
 import type { StockSnapshot } from '@/lib/cart/rules'
+import { idOf } from '@/lib/product/stock'
 
 /**
  * Estoque atual das linhas do carrinho: `GET /carrinho/estoque?produtos=1,2&variacoes=7`
@@ -11,8 +12,9 @@ import type { StockSnapshot } from '@/lib/cart/rules'
  * ação que falhou, a linha mostra o limite certo (o `refreshCart()` do plugin
  * não serve para convidado). Todo id pedido volta: o publicado e fora da lixeira
  * com o estoque dele; rascunho, lixeira ou id que não existe com 0 (para a linha,
- * id ausente é só "não pedido"). Só id → estoque (a página de produto já mostra
- * o estoque). Só GET. Limite de pedidos: etapa 17.
+ * id ausente é só "não pedido"). A variação também responde 0 quando o produto
+ * dela saiu de venda (rascunho, lixeira, apagado). Só id → estoque (a página de
+ * produto já mostra o estoque). Só GET. Limite de pedidos: etapa 17.
  */
 
 /** No máximo tantos ids por pedido (produtos + variações). */
@@ -41,6 +43,22 @@ const querySchema = z
 
 const noStore = { 'Cache-Control': 'no-store' }
 
+/** Como o público lê: rascunho nunca entra, lixeira fica de fora (padrão do `find`). */
+const asThePublicReads = {
+  draft: false,
+  overrideAccess: false,
+  pagination: false,
+  depth: 0,
+} as const
+
+const publishedIn = (ids: number[]): Where => ({
+  and: [{ id: { in: ids } }, { _status: { equals: 'published' } }],
+})
+
+/** Todo id pedido, com o estoque de quem está à venda e 0 para o resto. */
+const stockOfEach = (ids: number[], forSale: ReadonlyMap<number, number>) =>
+  Object.fromEntries(ids.map((id) => [id, forSale.get(id) ?? 0]))
+
 export async function GET(request: NextRequest): Promise<Response> {
   const params = request.nextUrl.searchParams
   const query = querySchema.safeParse({
@@ -56,25 +74,44 @@ export async function GET(request: NextRequest): Promise<Response> {
 
   try {
     const payload = await getPayload({ config: configPromise })
-    // como o público lê: rascunho nunca entra, lixeira fica de fora (padrão do `find`)
-    const inventoryOf = async (collection: 'products' | 'variants', ids: number[]) => {
-      if (ids.length === 0) return {}
-      const { docs } = await payload.find({
-        collection,
-        where: { and: [{ id: { in: ids } }, { _status: { equals: 'published' } }] },
-        draft: false,
-        overrideAccess: false,
-        pagination: false,
-        depth: 0,
-        select: { inventory: true },
-      })
-      const forSale = new Map(docs.map(({ id, inventory }) => [id, inventory ?? 0]))
-      return Object.fromEntries(ids.map((id) => [id, forSale.get(id) ?? 0]))
-    }
     const { produtos, variacoes } = query.data
+    const variants =
+      variacoes.length === 0
+        ? []
+        : (
+            await payload.find({
+              collection: 'variants',
+              where: publishedIn(variacoes),
+              ...asThePublicReads,
+              select: { inventory: true, product: true },
+            })
+          ).docs
+    // Uma consulta só de produtos: os pedidos e os donos das variações pedidas.
+    const productIds = [
+      ...new Set([...produtos, ...variants.flatMap(({ product }) => idOf(product) ?? [])]),
+    ]
+    const products =
+      productIds.length === 0
+        ? []
+        : (
+            await payload.find({
+              collection: 'products',
+              where: publishedIn(productIds),
+              ...asThePublicReads,
+              select: { inventory: true },
+            })
+          ).docs
+
+    const productStock = new Map(products.map(({ id, inventory }) => [id, inventory ?? 0]))
+    const variantStock = new Map(
+      variants.flatMap(({ id, inventory, product }): [number, number][] => {
+        const parent = idOf(product)
+        return parent !== undefined && productStock.has(parent) ? [[id, inventory ?? 0]] : []
+      }),
+    )
     const body: StockSnapshot = {
-      produtos: await inventoryOf('products', produtos),
-      variacoes: await inventoryOf('variants', variacoes),
+      produtos: stockOfEach(produtos, productStock),
+      variacoes: stockOfEach(variacoes, variantStock),
     }
     return Response.json(body, { headers: { 'Cache-Control': 'public, max-age=10' } })
   } catch (error) {

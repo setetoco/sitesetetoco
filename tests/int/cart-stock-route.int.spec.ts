@@ -14,8 +14,9 @@ import { fakeMedia } from '../helpers/media'
  * Etapa 9, tarefa 3: o estoque atual das linhas do carrinho
  * (`GET /carrinho/estoque?produtos=…&variacoes=…`), para a linha mostrar o
  * limite certo depois de uma ação que falhou. Todo id pedido volta: o publicado
- * e fora da lixeira com o estoque dele, o resto com 0; só id → estoque. No banco
- * de teste, com o carimbo do teste.
+ * e fora da lixeira com o estoque dele, o resto com 0 (a variação também quando
+ * o produto dela saiu de venda); só id → estoque. No banco de teste, com o
+ * carimbo do teste.
  */
 
 let payload: Payload
@@ -31,7 +32,10 @@ const ids = {} as Record<
   | 'withVariants'
   | 'variant'
   | 'draftVariant'
-  | 'trashedVariant',
+  | 'trashedVariant'
+  | 'variantOfDraft'
+  | 'variantOfTrashed'
+  | 'variantOfDeleted',
   number
 >
 
@@ -108,6 +112,18 @@ beforeAll(async () => {
   ids.draftVariant = await variant(medium, { _status: 'draft', inventory: 5 })
   ids.trashedVariant = await variant(large, { inventory: 6 })
   await trash('variants', ids.trashedVariant)
+
+  // Variações publicadas e com estoque, de um produto que saiu de venda.
+  const parent = (name: string, data: Partial<Product> = {}) =>
+    product(name, { enableVariants: true, variantTypes: [type.id], inventory: 0, ...data })
+  const draftParent = await parent('pai-rascunho', { _status: 'draft' })
+  ids.variantOfDraft = await variant(small, { product: draftParent, inventory: 7 })
+  const trashedParent = await parent('pai-lixeira')
+  ids.variantOfTrashed = await variant(small, { product: trashedParent, inventory: 8 })
+  await trash('products', trashedParent)
+  const deletedParent = await parent('pai-apagado')
+  ids.variantOfDeleted = await variant(small, { product: deletedParent, inventory: 9 })
+  await payload.delete({ collection: 'products', id: deletedParent, context })
 })
 
 afterEach(() => {
@@ -146,6 +162,31 @@ describe('GET /carrinho/estoque', () => {
       produtos: { [productId]: 0 },
       variacoes: { [variantId]: 0 },
     })
+  })
+
+  test.each([
+    ['em rascunho', () => ids.variantOfDraft],
+    ['na lixeira', () => ids.variantOfTrashed],
+    ['apagado de vez', () => ids.variantOfDeleted],
+  ])('variação publicada de produto %s: estoque 0', async (_, variantId) => {
+    const response = await get(`?variacoes=${variantId()}`)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ produtos: {}, variacoes: { [variantId()]: 0 } })
+  })
+
+  test('variação publicada de produto publicado: o estoque dela, sem o produto na resposta', async () => {
+    const response = await get(`?variacoes=${ids.variant},${ids.variantOfDraft}`)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      produtos: {},
+      variacoes: { [ids.variant]: 2, [ids.variantOfDraft]: 0 },
+    })
+  })
+
+  test('duas consultas no máximo: as variações e uma só de produtos (pedidos + donos)', async () => {
+    const find = vi.spyOn(payload, 'find')
+    await get(`?produtos=${ids.published}&variacoes=${ids.variant},${ids.variantOfDraft}`)
+    expect(find.mock.calls.map(([{ collection }]) => collection)).toEqual(['variants', 'products'])
   })
 
   test('todo id pedido volta: o publicado com o estoque dele, os fora de venda com 0', async () => {
