@@ -24,6 +24,7 @@ import {
   variantFromParam,
   variantValue,
 } from '@/lib/product/selection'
+import { hasStock } from '@/lib/product/stock'
 import type { ProductPageData } from '@/lib/product/types'
 import { getServerSideURL } from '@/utilities/getURL'
 import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
@@ -86,7 +87,7 @@ function ogImage(data: ProductPageData) {
 
 /** Em estoque: a variação que a página abre (a mais barata comprável) ou, sem variação, o produto. */
 const inStock = (data: ProductPageData): boolean => {
-  if (!data.hasVariants) return data.inventory > 0
+  if (!data.hasVariants) return hasStock(data.inventory)
   const variant = defaultVariant(data)
   return variant !== null && isBuyable(variant)
 }
