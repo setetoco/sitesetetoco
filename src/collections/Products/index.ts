@@ -173,7 +173,12 @@ export const ProductsCollection: CollectionOverride = ({ defaultCollection }) =>
                   : field,
               ),
             ),
-            { name: 'origin', type: 'text', label: 'Origem', admin: { description: 'Onde o produto é feito. Ex.: Brasil' } },
+            {
+              name: 'origin',
+              type: 'text',
+              label: 'Origem',
+              admin: { description: 'Onde o produto é feito. Ex.: Brasil' },
+            },
             {
               name: 'safetyNotice',
               type: 'textarea',
