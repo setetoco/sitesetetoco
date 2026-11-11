@@ -316,6 +316,22 @@ describe('cartCharge: valor e estoque pelo banco', () => {
     ).rejects.toThrow(PaymentError)
   })
 
+  test.each([1.5, 0, -1])(
+    'linha com quantidade %s reprova: "Quantidade inválida no carrinho.", 400',
+    async (quantity) => {
+      const created = await payload.create({
+        collection: 'carts',
+        data: { items: [], currency: 'BRL' },
+      })
+      const received = { id: created.id, items: [{ product: ids.simple, quantity }] }
+      await expect(cartCharge(req, received)).rejects.toMatchObject({
+        name: 'PaymentError',
+        message: 'Quantidade inválida no carrinho.',
+        status: 400,
+      })
+    },
+  )
+
   test('carrinho vazio reprova', async () => {
     await expect(cartCharge(req, await cart([]))).rejects.toThrow(PaymentError)
   })

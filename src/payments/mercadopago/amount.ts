@@ -1,6 +1,12 @@
 import type { PayloadRequest } from 'payload'
 
-import { forSaleUnitCents, type StockKey, stockKeyOf, totalsByStockKey } from '@/lib/cart/rules'
+import {
+  forSaleUnitCents,
+  isValidQuantity,
+  type StockKey,
+  stockKeyOf,
+  totalsByStockKey,
+} from '@/lib/cart/rules'
 import { installmentPlan, pixPrice } from '@/lib/payment'
 import { idOf } from '@/lib/product/stock'
 
@@ -60,7 +66,7 @@ export async function cartCharge(
   const inventory = new Map<StockKey, number>()
   for (const item of items) {
     const quantity = item.quantity
-    if (typeof quantity !== 'number' || !Number.isInteger(quantity) || quantity < 1) {
+    if (!isValidQuantity(quantity)) {
       throw new PaymentError('Quantidade inválida no carrinho.')
     }
     const productID = idOf(item.product)

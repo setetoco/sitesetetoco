@@ -35,9 +35,10 @@ export function totalsByStockKey(
 
 /**
  * Quantidade que uma linha do carrinho pode ter: inteira, de 1 para cima. O
- * campo do plugin só tem `min: 1` (1,5 passaria, e daria centavo quebrado).
+ * campo do plugin só tem `min: 1` (1,5 passaria, e daria centavo quebrado). A
+ * regra única do guard do carrinho, das linhas da loja e do pagamento.
  */
-export const isLineQuantity = (quantity: unknown): quantity is number =>
+export const isValidQuantity = (quantity: unknown): quantity is number =>
   typeof quantity === 'number' && Number.isInteger(quantity) && quantity >= 1
 
 /** A variação de uma linha do carrinho: o id que a linha pede e o que o banco tem para ele. */

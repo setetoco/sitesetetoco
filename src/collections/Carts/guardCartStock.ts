@@ -3,7 +3,7 @@ import { APIError, type CollectionBeforeChangeHook } from 'payload'
 import { checkRole } from '@/access/utilities'
 import {
   forSaleUnitCents,
-  isLineQuantity,
+  isValidQuantity,
   type StockKey,
   stockKeyOf,
   totalsByStockKey,
@@ -36,7 +36,7 @@ const priced = {
  * somando as linhas iguais, só os itens cujo total **subiu** em relação ao
  * `originalDoc` (diminuir ou remover sempre passa). O item que sobe precisa estar à
  * venda, pela regra do pagamento (`forSaleUnitCents`). Antes disso, toda linha
- * gravada precisa de quantidade inteira, de 1 para cima (`isLineQuantity`), suba ou
+ * gravada precisa de quantidade inteira, de 1 para cima (`isValidQuantity`), suba ou
  * desça. Recusa com 400 em pt-BR, e o provider do navegador mantém o carrinho como
  * estava.
  *
@@ -56,7 +56,7 @@ export const guardCartStock: CollectionBeforeChangeHook = async ({
   }
   if (!Array.isArray(data.items)) return data
   const lines = data.items as Line[]
-  if (!lines.every((line) => isLineQuantity(line.quantity))) {
+  if (!lines.every((line) => isValidQuantity(line.quantity))) {
     throw new APIError(BAD_QUANTITY, 400)
   }
   const wanted = totalsByStockKey(lines)

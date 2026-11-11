@@ -10,7 +10,7 @@ import type { Cart, Product, Variant, VariantOption, VariantType } from '@/paylo
 
 import {
   forSaleUnitCents,
-  isLineQuantity,
+  isValidQuantity,
   stockKeyOf,
   totalsByStockKey,
   type StockSnapshot,
@@ -178,7 +178,7 @@ function toCartLine(
   return {
     ...base,
     status:
-      unitCents === null || !hasStock(stock) || !isLineQuantity(item.quantity)
+      unitCents === null || !hasStock(stock) || !isValidQuantity(item.quantity)
         ? 'unavailable'
         : requested > stock
           ? 'overStock'
