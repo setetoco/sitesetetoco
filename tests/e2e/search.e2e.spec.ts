@@ -51,8 +51,11 @@ test.beforeAll(async ({ request }) => {
   test.setTimeout(120_000)
   const payload = await getPayload({ config })
   if ((await seedCatalogFixtures(payload)) > 0) await refreshDevCache(request)
-  // O dev compila a rota do produto na 1ª visita (mais que os 5 s do `expect`): compila antes.
-  expect((await request.get(`${base}/produto/${GUIDE.slug}`)).status()).toBe(200)
+  // O dev compila cada rota na 1ª visita (pode passar dos 5 s do `expect`): compila antes
+  // as que os testes abrem por navegação do app (Enter da paleta), sem `goto`.
+  for (const path of [`/produto/${GUIDE.slug}`, '/shop?q=ogun']) {
+    expect((await request.get(`${base}${path}`)).status(), path).toBe(200)
+  }
 })
 
 test.afterAll(async ({ request }) => {
