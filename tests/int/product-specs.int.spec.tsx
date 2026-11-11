@@ -204,6 +204,7 @@ describe('ProductStory', () => {
       children,
     })),
   })
+  const horizontalRule = { type: 'horizontalrule', version: 1 }
   const upload = {
     type: 'upload',
     version: 3,
@@ -216,10 +217,21 @@ describe('ProductStory', () => {
     ['só espaços', editorState(paragraph(textNode('  ')))],
     ['só uma quebra de linha', editorState(paragraph(linebreak))],
     ['só um item de lista vazio', editorState(list([]))],
+    ['só uma linha horizontal', editorState(horizontalRule)],
+    [
+      'linha horizontal entre parágrafos vazios',
+      editorState(paragraph(), horizontalRule, paragraph()),
+    ],
   ])('texto em branco no painel (%s) conta como vazio', (_, state) => {
     render(<ProductStory description={state} usageCare={state} />)
     expect(section('Sobre este produto')).toBeNull()
     expect(section('Uso e cuidados')).toBeNull()
+  })
+
+  test('linha horizontal junto de texto segue no texto', () => {
+    const state = editorState(paragraph(textNode('Vela de parafina.')), horizontalRule)
+    render(<ProductStory description={state} usageCare={null} />)
+    expect(within(section('Sobre este produto')!).getByRole('separator')).toBeTruthy()
   })
 
   test('só uma imagem (upload), sem texto, é conteúdo: a seção aparece', () => {

@@ -30,7 +30,10 @@ const storyConverters: JSXConvertersFunction<DefaultNodeTypes> = () => ({
   },
 })
 
-/** Nós que só organizam texto: sem texto dentro, não são conteúdo. */
+/**
+ * Nós que só organizam texto (a linha horizontal separa trechos): sem texto
+ * dentro ou em volta, não são conteúdo.
+ */
 const TEXT_NODES = new Set([
   'paragraph',
   'heading',
@@ -42,6 +45,7 @@ const TEXT_NODES = new Set([
   'text',
   'linebreak',
   'tab',
+  'horizontalrule',
 ])
 
 /** Algum nó que não é texto (imagem, bloco…), em qualquer nível. */
@@ -55,8 +59,8 @@ function hasNonTextNode(nodes: SerializedLexicalNode[]): boolean {
 
 /**
  * Texto apagado no painel: o Lexical guarda um parágrafo vazio (ou só espaços,
- * quebras de linha, item de lista vazio), não `null`. Conta como conteúdo
- * um nó que não é texto ou um texto corrido não vazio.
+ * quebras de linha, item de lista vazio, linha horizontal), não `null`. Conta
+ * como conteúdo um nó que não é texto ou um texto corrido não vazio.
  */
 function hasContent(state: SerializedEditorState | null): state is SerializedEditorState {
   if (!state) return false
