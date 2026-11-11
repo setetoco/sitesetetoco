@@ -2,6 +2,7 @@
 import { NextRequest } from 'next/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { GET as exitPreview } from '@/app/(app)/next/exit-preview/route'
 import { GET } from '@/app/(app)/next/preview/route'
 
 /**
@@ -10,6 +11,7 @@ import { GET } from '@/app/(app)/next/preview/route'
  * `payload.auth` devolve sempre um objeto (`{ permissions, user }`): o que
  * decide é o `user` dentro dele, e cliente (mesma coleção `users`) não entra.
  * Tarefa 14b: erro ao conferir o login também desliga o modo rascunho.
+ * `/next/exit-preview` é o único jeito de desligar o modo rascunho.
  */
 
 const SECRET = 'segredo-de-teste'
@@ -110,6 +112,16 @@ describe('/next/preview', () => {
     const response = await preview({ path: 'https://outro.site/x', previewSecret: SECRET })
     expect(response.status).toBe(500)
     expect(await response.text()).toBe('A pré-visualização só aceita caminhos deste site.')
+    expect(mocks.enable).not.toHaveBeenCalled()
+  })
+})
+
+describe('/next/exit-preview', () => {
+  test('desliga o modo rascunho e avisa em português', async () => {
+    const response = await exitPreview()
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('Pré-visualização desligada.')
+    expect(mocks.disable).toHaveBeenCalledTimes(1)
     expect(mocks.enable).not.toHaveBeenCalled()
   })
 })
