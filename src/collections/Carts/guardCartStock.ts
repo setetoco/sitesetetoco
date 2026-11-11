@@ -1,7 +1,13 @@
 import { APIError, type CollectionBeforeChangeHook } from 'payload'
 
 import { checkRole } from '@/access/utilities'
-import { forSaleUnitCents, type StockKey, stockKeyOf, totalsByStockKey } from '@/lib/cart/rules'
+import {
+  forSaleUnitCents,
+  isLineQuantity,
+  type StockKey,
+  stockKeyOf,
+  totalsByStockKey,
+} from '@/lib/cart/rules'
 import { idOf } from '@/lib/product/stock'
 
 declare module 'payload' {
@@ -13,6 +19,7 @@ declare module 'payload' {
 
 const OVER_STOCK = 'Quantidade acima do estoque disponível.'
 const UNAVAILABLE = 'Este produto não está disponível.'
+const BAD_QUANTITY = 'Quantidade inválida.'
 
 type Line = { product: unknown; variant?: unknown; quantity?: number | null }
 
@@ -28,8 +35,10 @@ const priced = {
  * quantidade, `POST /api/carts`): por item de estoque (variação, senão produto),
  * somando as linhas iguais, só os itens cujo total **subiu** em relação ao
  * `originalDoc` (diminuir ou remover sempre passa). O item que sobe precisa estar à
- * venda, pela regra do pagamento (`forSaleUnitCents`). Recusa com 400 em pt-BR, e o
- * provider do navegador mantém o carrinho como estava.
+ * venda, pela regra do pagamento (`forSaleUnitCents`). Antes disso, toda linha
+ * gravada precisa de quantidade inteira, de 1 para cima (`isLineQuantity`), suba ou
+ * desça. Recusa com 400 em pt-BR, e o provider do navegador mantém o carrinho como
+ * estava.
  *
  * Pula a Local API (seed e scripts: `createLocalReq` grava `payloadAPI 'local'`; os
  * endpoints do plugin repassam o `req` HTTP), o admin e a junção do login
@@ -47,6 +56,9 @@ export const guardCartStock: CollectionBeforeChangeHook = async ({
   }
   if (!Array.isArray(data.items)) return data
   const lines = data.items as Line[]
+  if (!lines.every((line) => isLineQuantity(line.quantity))) {
+    throw new APIError(BAD_QUANTITY, 400)
+  }
   const wanted = totalsByStockKey(lines)
   const before = totalsByStockKey((originalDoc?.items as Line[] | undefined) ?? [])
   const raised = new Set(

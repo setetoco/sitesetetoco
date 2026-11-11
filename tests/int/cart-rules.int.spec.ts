@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { forSaleUnitCents, stockKeyOf, totalsByStockKey } from '@/lib/cart/rules'
+import { forSaleUnitCents, isLineQuantity, stockKeyOf, totalsByStockKey } from '@/lib/cart/rules'
 
 /**
  * Regra única do item do carrinho (pagamento, trava de estoque e mini-carrinho):
@@ -67,6 +67,16 @@ describe('totalsByStockKey', () => {
       { product: 4, quantity: 1 },
     ])
     expect(totals).toEqual(new Map([['products:4', 1]]))
+  })
+})
+
+describe('isLineQuantity', () => {
+  test.each([1, 2, 50])('%s vale: inteira, de 1 para cima', (quantity) => {
+    expect(isLineQuantity(quantity)).toBe(true)
+  })
+
+  test.each([1.5, 0, -1, 0.5, NaN, Infinity, '2', null, undefined])('%s não vale', (quantity) => {
+    expect(isLineQuantity(quantity)).toBe(false)
   })
 })
 

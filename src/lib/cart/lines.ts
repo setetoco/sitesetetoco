@@ -8,7 +8,13 @@ import { hasStock, idOf } from '@/lib/product/stock'
 import type { VariantGroup } from '@/lib/product/types'
 import type { Cart, Product, Variant, VariantOption, VariantType } from '@/payload-types'
 
-import { forSaleUnitCents, stockKeyOf, totalsByStockKey, type StockSnapshot } from './rules'
+import {
+  forSaleUnitCents,
+  isLineQuantity,
+  stockKeyOf,
+  totalsByStockKey,
+  type StockSnapshot,
+} from './rules'
 
 /**
  * O que o provider do plugin pede ao ler o carrinho (`cartsFetchQuery`):
@@ -50,7 +56,8 @@ export const cartFetchQuery = {
 } satisfies { depth: number; populate: PopulateType }
 
 /**
- * `unavailable` = fora de venda (sem preço vendável ou sem estoque);
+ * `unavailable` = fora de venda (sem preço vendável ou sem estoque) ou com
+ * quantidade que não vale (não inteira ou abaixo de 1: só sai removendo a linha);
  * `unreadable` = o produto ou a variação veio só como id (despublicado, na
  * lixeira) ou o produto foi apagado de vez.
  */
@@ -171,7 +178,7 @@ function toCartLine(
   return {
     ...base,
     status:
-      unitCents === null || !hasStock(stock)
+      unitCents === null || !hasStock(stock) || !isLineQuantity(item.quantity)
         ? 'unavailable'
         : requested > stock
           ? 'overStock'

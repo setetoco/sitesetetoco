@@ -127,6 +127,13 @@ describe('toCartLines', () => {
     expect(line.max).toBe(0)
   })
 
+  test.each([1.5, 0, -1])(
+    'quantidade %s (não inteira ou abaixo de 1) → unavailable, mesmo à venda e com estoque',
+    (quantity) => {
+      expect(lineOf(cartOf(item({ quantity }))).status).toBe('unavailable')
+    },
+  )
+
   test('sem preço ligado → unavailable, sem preço', () => {
     const line = lineOf(cartOf(item({ product: product({ priceInBRLEnabled: false }) })))
     expect(line.status).toBe('unavailable')
@@ -339,6 +346,16 @@ describe('cartSummary', () => {
       subtotalCents: 4980,
       canCheckout: false,
     })
+  })
+
+  test('linha com quantidade quebrada: fora do subtotal (sem centavo quebrado), não finaliza', () => {
+    const half = item({ id: 'meia', product: product({ id: 7 }), quantity: 1.5 })
+    expect(cartSummary(toCartLines(cartOf(ok, half)))).toEqual({
+      count: 3.5,
+      subtotalCents: 4980,
+      canCheckout: false,
+    })
+    expect(cartSummary(toCartLines(cartOf(half))).canCheckout).toBe(false)
   })
 
   test('linha overStock: entra no subtotal pela quantidade atual, não finaliza', () => {

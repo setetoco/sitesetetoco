@@ -12,11 +12,14 @@ import { fakeMedia } from '../helpers/media'
  * (`guardCartStock`): por item de estoque (variação, senão produto), somando as
  * linhas iguais, só o que subiu, e o item que sobe precisa estar à venda. Local API
  * (seed, scripts), admin e a junção do login pulam; o pagamento confere de novo.
+ * Pelas mesmas portas, toda linha gravada precisa de quantidade inteira, de 1
+ * para cima (o campo do plugin só tem `min: 1`: 1,5 passaria).
  */
 let payload: Payload
 const startedAt = new Date()
 const OVER_STOCK = 'Quantidade acima do estoque disponível.'
 const UNAVAILABLE = 'Este produto não está disponível.'
+const BAD_QUANTITY = 'Quantidade inválida.'
 const ids = {} as {
   simple: number
   draft: number
@@ -266,5 +269,53 @@ describe('estoque do carrinho conferido no servidor', () => {
       req: await createLocalReq({}, payload),
     })
     expect(await quantities(cart)).toEqual([1])
+  })
+})
+
+describe('quantidade da linha conferida no servidor', () => {
+  test.each([1.5, 0, -1])(
+    'create com quantidade %s → 400 "Quantidade inválida."',
+    async (quantity) => {
+      await expect(
+        payload.create({
+          collection: 'carts',
+          data: { currency: 'BRL', items: [{ product: ids.simple, quantity }] },
+          req: await restReq(null),
+        }),
+      ).rejects.toMatchObject(refusedWith(BAD_QUANTITY))
+    },
+  )
+
+  test('add-item que deixa a linha com quantidade quebrada → 400, carrinho como estava', async () => {
+    const cart = await storedCart([{ product: ids.simple, quantity: 1 }])
+    await expect(addItem(cart, { product: ids.simple }, 0.5)).rejects.toMatchObject(
+      refusedWith(BAD_QUANTITY),
+    )
+    expect(await quantities(cart)).toEqual([1])
+  })
+
+  test('diminuir para uma quantidade quebrada → 400 (não é só o que sobe)', async () => {
+    const cart = await storedCart([{ product: ids.simple, quantity: 2 }])
+    await expect(updateItems(cart, [{ product: ids.simple, quantity: 1.5 }])).rejects.toMatchObject(
+      refusedWith(BAD_QUANTITY),
+    )
+    expect(await quantities(cart)).toEqual([2])
+  })
+
+  test('vem antes do estoque: quebrada e acima do estoque → "Quantidade inválida."', async () => {
+    const cart = await storedCart([{ product: ids.simple, quantity: 1 }])
+    await expect(updateItems(cart, [{ product: ids.simple, quantity: 9.5 }])).rejects.toMatchObject(
+      refusedWith(BAD_QUANTITY),
+    )
+  })
+
+  test.each([
+    ['Local API', async () => createLocalReq({ user: customer }, payload)],
+    ['admin', async () => restReq(admin)],
+    ['junção do login', async () => restReq(customer, { cartMerge: true })],
+  ])('%s pula a conferência da quantidade', async (_, req) => {
+    const cart = await storedCart([{ product: ids.simple, quantity: 1 }])
+    await updateItems(cart, [{ product: ids.simple, quantity: 1.5 }], await req())
+    expect(await quantities(cart)).toEqual([1.5])
   })
 })
