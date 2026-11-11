@@ -10,6 +10,7 @@ import { Page, Product } from '@/payload-types'
 import { getServerSideURL } from '@/utilities/getURL'
 import { refuseMergeWithPayment } from '@/collections/Carts/refuseMergeWithPayment'
 import { refuseDeleteWithTransactions } from '@/collections/Carts/refuseDeleteWithTransactions'
+import { guardCartStock } from '@/collections/Carts/guardCartStock'
 import { ProductsCollection } from '@/collections/Products'
 import {
   revalidateCatalogOnChange,
@@ -192,9 +193,12 @@ export const plugins: Plugin[] = [
         // No login, carrinho de convidado com pagamento (ou comprado) não é juntado ao da
         // conta (src/collections/Carts/refuseMergeWithPayment.ts); para na subida sem o endpoint.
         endpoints: refuseMergeWithPayment(defaultCollection.endpoints),
-        // Carrinho com transação não pode ser apagado (src/collections/Carts/).
         hooks: {
           ...defaultCollection.hooks,
+          // Estoque e item à venda conferidos na escrita do cliente, antes do subtotal do
+          // plugin (src/collections/Carts/guardCartStock.ts).
+          beforeChange: [guardCartStock, ...(defaultCollection.hooks?.beforeChange ?? [])],
+          // Carrinho com transação não pode ser apagado (src/collections/Carts/).
           beforeDelete: [
             ...(defaultCollection.hooks?.beforeDelete ?? []),
             refuseDeleteWithTransactions,

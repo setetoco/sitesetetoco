@@ -1,0 +1,270 @@
+import { createLocalReq, getPayload, type Payload, type PayloadRequest } from 'payload'
+import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+
+import config from '@/payload.config'
+import type { Cart, User } from '@/payload-types'
+
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { fakeMedia } from '../helpers/media'
+
+/**
+ * O servidor confere o estoque quando o cliente mexe no carrinho pela API
+ * (`guardCartStock`): por item de estoque (variação, senão produto), somando as
+ * linhas iguais, só o que subiu, e o item que sobe precisa estar à venda. Local API
+ * (seed, scripts), admin e a junção do login pulam; o pagamento confere de novo.
+ */
+let payload: Payload
+const startedAt = new Date()
+const OVER_STOCK = 'Quantidade acima do estoque disponível.'
+const UNAVAILABLE = 'Este produto não está disponível.'
+const ids = {} as {
+  simple: number
+  draft: number
+  trashed: number
+  withVariants: number
+  variant: number
+  variantOut: number
+}
+let customer: User
+let admin: User
+
+beforeAll(async () => {
+  payload = await getPayload({ config })
+  const base = { gallery: [{ image: await fakeMedia(payload) }], priceInBRLEnabled: true }
+  const product = async (title: string, data: Record<string, unknown>) =>
+    (
+      await payload.create({
+        collection: 'products',
+        data: { ...base, title, slug: `${title}-${startedAt.getTime()}`, ...data },
+      })
+    ).id
+  ids.simple = await product('vela', { _status: 'published', inventory: 3, priceInBRL: 1290 })
+  ids.draft = await product('rascunho', { _status: 'draft', inventory: 5, priceInBRL: 990 })
+  ids.trashed = await product('lixeira', { _status: 'published', inventory: 5, priceInBRL: 990 })
+  await payload.update({
+    collection: 'products',
+    id: ids.trashed,
+    data: { deletedAt: new Date().toISOString() },
+    context: { disableRevalidate: true },
+  })
+  const type = await payload.create({
+    collection: 'variantTypes',
+    data: { name: `cor-${startedAt.getTime()}`, label: 'Cor' },
+  })
+  const option = (label: string) =>
+    payload.create({
+      collection: 'variantOptions',
+      data: { variantType: type.id, label, value: label.toLowerCase() },
+    })
+  ids.withVariants = await product('guia', {
+    _status: 'published',
+    enableVariants: true,
+    variantTypes: [type.id],
+    priceInBRL: 5000,
+  })
+  const variant = async (label: string, inventory: number) =>
+    (
+      await payload.create({
+        collection: 'variants',
+        data: {
+          product: ids.withVariants,
+          options: [(await option(label)).id],
+          inventory,
+          priceInBRLEnabled: true,
+          priceInBRL: 4500,
+          _status: 'published',
+        },
+      })
+    ).id
+  ids.variant = await variant('Azul', 3)
+  ids.variantOut = await variant('Verde', 0)
+  const user = (roles: User['roles']) =>
+    payload.create({
+      collection: 'users',
+      data: {
+        email: `estoque-${Date.now()}-${Math.random()}@exemplo.com.br`,
+        password: 'senha-de-teste',
+        roles,
+      },
+    })
+  customer = await user(['customer'])
+  admin = await user(['admin'])
+})
+afterAll(async () => {
+  // A limpeza não vê a lixeira: o produto apagado sai aqui.
+  await payload.delete({ collection: 'products', id: ids.trashed, trash: true })
+  await deleteDocsCreatedSince(startedAt)
+})
+
+type Item = { product: number; variant?: number; quantity: number }
+
+/** `req` de um pedido HTTP do cliente: os endpoints do plugin repassam o dele, `REST`. */
+async function restReq(user: User | null = customer, context = {}): Promise<PayloadRequest> {
+  const req = await createLocalReq({ user: user ?? undefined, context }, payload)
+  req.payloadAPI = 'REST'
+  return req
+}
+
+/** Carrinho do cliente gravado pela Local API (sem conferência), como o seed grava. */
+const storedCart = (items: Item[]) =>
+  payload.create({
+    collection: 'carts',
+    data: { customer: customer.id, currency: 'BRL', items },
+  })
+
+const quantities = async (cart: Cart) =>
+  (await payload.findByID({ collection: 'carts', id: cart.id, depth: 0 })).items?.map(
+    (i) => i.quantity,
+  )
+
+const addItemEndpoint = () =>
+  (payload.collections.carts.config.endpoints || []).find(
+    (e) => e.path === '/:id/add-item' && e.method === 'post',
+  )!
+
+/** POST /api/carts/:id/add-item como o provider do navegador faz (dados já lidos). */
+async function addItem(cart: Cart, item: Omit<Item, 'quantity'>, quantity: number) {
+  const req = Object.assign(await restReq(), {
+    routeParams: { id: String(cart.id) },
+    data: { item, quantity },
+  })
+  return addItemEndpoint().handler(req)
+}
+
+const updateItems = async (cart: Cart, items: Item[], req?: PayloadRequest) =>
+  payload.update({
+    collection: 'carts',
+    id: cart.id,
+    data: { items },
+    req: req ?? (await restReq()),
+  })
+
+const refusedWith = (message: string) => ({ status: 400, message })
+
+describe('estoque do carrinho conferido no servidor', () => {
+  test('add-item dentro do estoque → passa', async () => {
+    const cart = await storedCart([{ product: ids.simple, quantity: 1 }])
+    const res = await addItem(cart, { product: ids.simple }, 2)
+    expect(res.status).toBe(200)
+    expect(await quantities(cart)).toEqual([3])
+  })
+
+  test('add-item acima do estoque → 400 com a mensagem, carrinho como estava', async () => {
+    const cart = await storedCart([{ product: ids.simple, quantity: 2 }])
+    await expect(addItem(cart, { product: ids.simple }, 2)).rejects.toMatchObject(
+      refusedWith(OVER_STOCK),
+    )
+    expect(await quantities(cart)).toEqual([2])
+  })
+
+  test('diminuir quando já está acima do estoque → passa (o cliente nunca fica preso)', async () => {
+    const cart = await storedCart([{ product: ids.simple, quantity: 5 }])
+    await updateItems(cart, [{ product: ids.simple, quantity: 4 }])
+    expect(await quantities(cart)).toEqual([4])
+  })
+
+  test('duas linhas da mesma variação somam no estoque', async () => {
+    const cart = await storedCart([
+      { product: ids.withVariants, variant: ids.variant, quantity: 2 },
+    ])
+    await expect(
+      updateItems(cart, [
+        { product: ids.withVariants, variant: ids.variant, quantity: 2 },
+        { product: ids.withVariants, variant: ids.variant, quantity: 2 },
+      ]),
+    ).rejects.toMatchObject(refusedWith(OVER_STOCK))
+    expect(await quantities(cart)).toEqual([2])
+  })
+
+  test('create com o 1º item acima do estoque → 400', async () => {
+    await expect(
+      payload.create({
+        collection: 'carts',
+        data: { currency: 'BRL', items: [{ product: ids.simple, quantity: 4 }] },
+        req: await restReq(null),
+      }),
+    ).rejects.toMatchObject(refusedWith(OVER_STOCK))
+  })
+
+  test.each([
+    ['rascunho', () => ids.draft],
+    ['na lixeira', () => ids.trashed],
+  ])('item %s → 400 "Este produto não está disponível."', async (_, id) => {
+    const cart = await storedCart([{ product: ids.simple, quantity: 1 }])
+    await expect(addItem(cart, { product: id() }, 1)).rejects.toMatchObject(
+      refusedWith(UNAVAILABLE),
+    )
+  })
+
+  test('produto com variações sem a variação → 400 "Este produto não está disponível."', async () => {
+    const cart = await storedCart([{ product: ids.simple, quantity: 1 }])
+    await expect(addItem(cart, { product: ids.withVariants }, 1)).rejects.toMatchObject(
+      refusedWith(UNAVAILABLE),
+    )
+  })
+
+  test('variação que não existe → 400 "Este produto não está disponível." (não vale o produto)', async () => {
+    const cart = await storedCart([{ product: ids.simple, quantity: 1 }])
+    await expect(
+      addItem(cart, { product: ids.simple, variant: 2_000_000_000 }, 1),
+    ).rejects.toMatchObject(refusedWith(UNAVAILABLE))
+  })
+
+  test('Local API (payloadAPI "local") pula a conferência', async () => {
+    const cart = await storedCart([{ product: ids.simple, quantity: 1 }])
+    await updateItems(
+      cart,
+      [{ product: ids.simple, quantity: 10 }],
+      await createLocalReq({ user: customer }, payload),
+    )
+    expect(await quantities(cart)).toEqual([10])
+  })
+
+  test('admin pula a conferência', async () => {
+    const cart = await storedCart([{ product: ids.simple, quantity: 1 }])
+    await updateItems(cart, [{ product: ids.simple, quantity: 10 }], await restReq(admin))
+    expect(await quantities(cart)).toEqual([10])
+  })
+
+  test('junção do login marcada em req.context.cartMerge pula a conferência', async () => {
+    const cart = await storedCart([{ product: ids.simple, quantity: 1 }])
+    await updateItems(
+      cart,
+      [{ product: ids.simple, quantity: 10 }],
+      await restReq(customer, { cartMerge: true }),
+    )
+    expect(await quantities(cart)).toEqual([10])
+  })
+
+  test('o /merge do login junta mesmo acima do estoque (o envoltório marca a junção)', async () => {
+    const account = await storedCart([{ product: ids.simple, quantity: 2 }])
+    const guest = await payload.create({
+      collection: 'carts',
+      data: { currency: 'BRL', items: [{ product: ids.simple, quantity: 2 }] },
+    })
+    const secret = (
+      await payload.db.findOne<Cart>({ collection: 'carts', where: { id: { equals: guest.id } } })
+    )?.secret
+    const merge = (payload.collections.carts.config.endpoints || []).find(
+      (e) => e.path === '/:id/merge' && e.method === 'post',
+    )!
+    const req = Object.assign(await restReq(), {
+      routeParams: { id: String(account.id) },
+      data: { sourceCartID: guest.id, sourceSecret: secret },
+    })
+    expect((await merge.handler(req)).status).toBe(200)
+    expect(await quantities(account)).toEqual([4])
+  })
+
+  test('carrinho com variação de estoque 0 gravado pela Local API (como o seed) → passa', async () => {
+    const cart = await payload.create({
+      collection: 'carts',
+      data: {
+        currency: 'BRL',
+        items: [{ product: ids.withVariants, variant: ids.variantOut, quantity: 1 }],
+      },
+      req: await createLocalReq({}, payload),
+    })
+    expect(await quantities(cart)).toEqual([1])
+  })
+})

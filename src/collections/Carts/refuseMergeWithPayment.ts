@@ -39,6 +39,9 @@ const withRefusal = (endpoint: Endpoint): Endpoint => ({
   ...endpoint,
   custom: { ...endpoint.custom, refuseMergeWithPayment: true },
   handler: async (req) => {
+    // A junção não confere estoque (guardCartStock.ts): recusá-la deixaria os itens do
+    // convidado órfãos; o pagamento confere de novo.
+    req.context.cartMerge = true
     const body = await bodyOf(req)
     if (body === null) return refuse(400, UNREADABLE)
     const sourceID = body?.sourceCartID
