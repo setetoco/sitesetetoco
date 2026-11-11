@@ -2,69 +2,19 @@
 
 import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import Link from 'next/link'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 
-import { focusLost } from '@/components/catalog/resultsTitle'
 import { Chip } from '@/components/store/Chip'
 import { EmptyState } from '@/components/store/EmptyState'
 import { Button } from '@/components/ui/button'
-import { focusInToast, toast } from '@/components/ui/sonner'
-import { toCartLines, cartSummary, type CartLineData } from '@/lib/cart/lines'
-import { stockKeyOf } from '@/lib/cart/rules'
+import { toCartLines, cartSummary } from '@/lib/cart/lines'
 import type { Cart } from '@/payload-types'
 
-import { CartLine, focusCartLineName } from './CartLine'
+import { CartLine } from './CartLine'
 import { CartSummary, CartSummarySkeleton } from './CartSummary'
 import { useCartActions } from './useCartActions'
+import { useCartRemoval } from './useCartRemoval'
 import { useCartState } from './useCartState'
-
-/** Quanto tempo o "Desfazer" fica na tela (o toast da loja para o tempo com o mouse ou o foco nele). */
-const UNDO_MS = 8_000
-
-/**
- * Lugar de uma linha na tela. O "Desfazer" devolve o item numa linha nova, com
- * outro id e no fim do carrinho do plugin; a chave de estoque (`stockKeyOf`) é
- * a mesma. Linha que o navegador não lê e sem produto (apagado de vez) não tem
- * chave: fica com o id dela.
- */
-type Slot = { lineId: string; key: string }
-
-const keyOf = (line: CartLineData): string =>
-  line.productId === null
-    ? line.id
-    : stockKeyOf({ product: line.productId, variant: line.variantId })
-
-/**
- * A ordem da tela. Cada lugar guarda a linha que está nele; o da linha que saiu
- * fica vago e é ocupado pela primeira linha nova com a mesma chave (o item que
- * volta pelo "Desfazer" volta ao lugar antigo; linhas repetidas da mesma chave
- * seguem a ordem do plugin entre si). Linha nova sem lugar vago da chave dela
- * vai para o fim. Devolve também os lugares atualizados.
- */
-function placeLines(lines: CartLineData[], slots: Slot[]) {
-  const byId = new Map(lines.map((line) => [line.id, line]))
-  const fresh = lines.filter((line) => !slots.some((slot) => slot.lineId === line.id))
-  const shown: CartLineData[] = []
-  const nextSlots: Slot[] = []
-  for (const slot of slots) {
-    let line = byId.get(slot.lineId)
-    if (!line) {
-      const returning = fresh.findIndex((candidate) => keyOf(candidate) === slot.key)
-      if (returning >= 0) line = fresh.splice(returning, 1)[0]
-    }
-    if (line) shown.push(line)
-    nextSlots.push(line ? { lineId: line.id, key: slot.key } : slot)
-  }
-  for (const line of fresh) {
-    shown.push(line)
-    nextSlots.push({ lineId: line.id, key: keyOf(line) })
-  }
-  return { shown, slots: nextSlots }
-}
-
-const sameSlots = (a: Slot[], b: Slot[]) =>
-  a.length === b.length &&
-  a.every((slot, index) => slot.lineId === b[index]?.lineId && slot.key === b[index]?.key)
 
 const countLabel = (count: number) => (count === 1 ? '1 item' : `${count} itens`)
 
@@ -153,63 +103,16 @@ function CartSkeleton() {
  * não há carrinho (ele fica no navegador): o aviso do `<noscript>` toma o lugar
  * do esqueleto.
  *
- * Remover mostra o aviso com "Desfazer" (devolve o item com a mesma quantidade,
- * no mesmo lugar: `placeLines`; se o servidor recusar, o `add` já avisa) e leva
- * o foco ao nome da próxima linha, senão da anterior, senão ao h1.
+ * Remover: aviso com "Desfazer", o item volta no lugar e o foco vai ao nome da
+ * linha ao lado, senão ao h1 (`useCartRemoval`, o mesmo do mini-carrinho).
  */
 export function CartPage({ categories }: { categories: CategoryLink[] }) {
   const cart = useCart().cart as Cart | undefined
   const { state } = useCartState()
   const actions = useCartActions()
-  const [slots, setSlots] = useState<Slot[]>([])
-  const headingRef = useRef<HTMLHeadingElement>(null)
-  const listRef = useRef<HTMLUListElement>(null)
-
   const lines = toCartLines(cart, actions.stock)
-  const placed = placeLines(lines, slots)
-  // Ajuste no próprio desenho (padrão do React para guardar algo do desenho anterior).
-  if (!sameSlots(placed.slots, slots)) setSlots(placed.slots)
-  const { count, subtotalCents, canCheckout } = cartSummary(placed.shown)
-
-  // As linhas da última tela, para o "Desfazer" achar o item devolvido.
-  const shownRef = useRef<CartLineData[]>([])
-  useEffect(() => {
-    shownRef.current = placed.shown
-  })
-
-  /** O nome da linha na posição `index` da tela (o `<li>` dela). */
-  const nameAt = (index: number) =>
-    listRef.current?.children[index]?.querySelector<HTMLElement>('[data-cart-line-name]')
-
-  const undo = async (line: CartLineData & { productId: number }) => {
-    const ok = await actions.add(
-      { product: line.productId, variant: line.variantId },
-      { quantity: line.quantity, quiet: true },
-    )
-    // O "Desfazer" some com o aviso (já sumiu, ou ainda tem o foco e some em
-    // seguida): sem foco, o leitor de tela perde o lugar.
-    if (!ok || !(focusLost() || focusInToast())) return
-    const name = nameAt(shownRef.current.findIndex((shown) => keyOf(shown) === keyOf(line)))
-    if (name) focusCartLineName(name)
-  }
-
-  const onRemoved = (line: CartLineData, index: number) => {
-    const { productId } = line
-    toast.success(
-      'Item removido do carrinho.',
-      // Produto apagado de vez: não há o que devolver.
-      productId === null
-        ? {}
-        : {
-            action: { label: 'Desfazer', onClick: () => void undo({ ...line, productId }) },
-            duration: UNDO_MS,
-          },
-    )
-    // A linha já saiu da tela: a próxima ocupa o índice dela.
-    const name = nameAt(index) ?? nameAt(index - 1)
-    if (name) focusCartLineName(name)
-    else headingRef.current?.focus()
-  }
+  const { shown, listRef, headingRef, onRemoved } = useCartRemoval(lines, actions)
+  const { count, subtotalCents, canCheckout } = cartSummary(shown)
 
   return (
     <>
@@ -250,7 +153,7 @@ export function CartPage({ categories }: { categories: CategoryLink[] }) {
         {state === 'ready' ? (
           <div className={COLUMNS_CLASS}>
             <ul ref={listRef} aria-label="Itens do carrinho" className={LIST_CLASS}>
-              {placed.shown.map((line, index) => (
+              {shown.map((line, index) => (
                 <CartLine
                   key={line.id}
                   line={line}

@@ -1,5 +1,4 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { createContext, use, useEffect, useState, type ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -8,23 +7,24 @@ import { CartPage } from '@/components/Cart/CartPage.client'
 import { NOINDEX } from '@/lib/catalog/route'
 import type { Cart } from '@/payload-types'
 
+import {
+  FakeEcommerceProvider,
+  cartWith,
+  product,
+  server,
+  type CartItem as Item,
+} from '../helpers/fakeEcommerce'
 import { memoryStorage } from '../helpers/memoryStorage'
 
 /**
  * Etapa 9, tarefa 8: a página `/carrinho` (spec "A página `/carrinho`" 1–4 e
- * "Carregando"). O carrinho vem do provider do plugin, aqui falso (no dev o
- * StrictMode faz o plugin apagar o carrinho de convidado ao montar: nada de
- * recarregar a página de verdade). O provider falso segue a ordem do real
- * (`isLoading` no começo, `setCart` só se o pedido deu certo, `isLoading` falso
- * no fim; sem carrinho as ações de linha saem cedo) e cria a linha devolvida
- * pelo "Desfazer" no fim, com id novo, como o plugin. As ações e o estado são os
- * de verdade (`useCartActions`, `useCartState`).
+ * "Carregando"). O carrinho vem do provider falso do plugin
+ * (`tests/helpers/fakeEcommerce.tsx`); as ações e o estado são os de verdade
+ * (`useCartActions`, `useCartState`).
  */
-type Item = NonNullable<Cart['items']>[number]
-
-const server = vi.hoisted(() => vi.fn<(action: string, ...args: unknown[]) => Promise<Cart>>())
-const fake = vi.hoisted(() => ({ useCart: (): unknown => undefined }))
-vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({ useCart: () => fake.useCart() }))
+vi.mock('@payloadcms/plugin-ecommerce/client/react', async () => ({
+  useCart: (await import('../helpers/fakeEcommerce')).useFakeCart,
+}))
 
 type SuccessOptions = { action?: { label: string; onClick: () => void }; duration?: number }
 const toasts = vi.hoisted(() => ({
@@ -44,83 +44,12 @@ const categories = vi.hoisted(() => [
 ])
 vi.mock('@/utilities/getCategories', () => ({ getCategories: async () => categories }))
 
-const PluginContext = createContext<unknown>(null)
-function useFakeCart() {
-  return use(PluginContext)
-}
-fake.useCart = useFakeCart
-
-function FakeEcommerceProvider({ initial, children }: { initial?: Cart; children: ReactNode }) {
-  const [cart, setCart] = useState<Cart | undefined>(initial)
-  const [cartID, setCartID] = useState(initial?.id)
-  const [isLoading, setIsLoading] = useState(false)
-
-  useEffect(() => {
-    if (initial || localStorage.getItem('cart') === null) return
-    server('restore').then(
-      (saved) => {
-        setCart(saved)
-        setCartID(saved.id)
-      },
-      () => undefined,
-    )
-  }, [initial])
-
-  async function request(action: string, ...args: unknown[]) {
-    setIsLoading(true)
-    try {
-      const answer = await server(action, ...args)
-      setCart(answer)
-      setCartID(answer.id)
-    } catch {
-      // o plugin engole o erro: o carrinho fica como estava
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
-  async function onLine(action: string, lineId: string) {
-    if (!cartID) return
-    await request(action, lineId)
-  }
-
-  const value = {
-    cart,
-    isLoading,
-    addItem: (item: unknown, quantity = 1) => request(cartID ? 'add' : 'create', item, quantity),
-    incrementItem: (lineId: string) => onLine('increment', lineId),
-    decrementItem: (lineId: string) => onLine('decrement', lineId),
-    removeItem: (lineId: string) => onLine('remove', lineId),
-  }
-  return <PluginContext value={value}>{children}</PluginContext>
-}
-
-const product = (id: number, title: string) => ({
-  id,
-  title,
-  slug: title.toLowerCase().replace(/\s+/g, '-'),
-  _status: 'published',
-  deletedAt: null,
-  priceInBRLEnabled: true,
-  priceInBRL: 2490,
-  enableVariants: false,
-  inventory: 10,
-  categories: [{ id: 40, title: 'Velas', slug: 'velas' }],
-  gallery: [],
-})
 const vela = (quantity = 1, id = 'linha-vela'): Item =>
   ({ id, product: product(3, 'Vela de sete dias'), quantity }) as unknown as Item
 const guia = (quantity = 1, id = 'linha-guia'): Item =>
   ({ id, product: product(4, 'Guia de Oxalá'), quantity }) as unknown as Item
 const firma = (quantity = 1, id = 'linha-firma'): Item =>
   ({ id, product: product(5, 'Firma de Exu'), quantity }) as unknown as Item
-
-const cartWith = (...items: Item[]): Cart => ({
-  id: 1,
-  items,
-  updatedAt: '2026-11-11T00:00:00.000Z',
-  createdAt: '2026-11-11T00:00:00.000Z',
-})
 
 const CATEGORY_LINKS = categories.map(({ title, href }) => ({ title, href }))
 

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 
 import type { Cart, User } from '@/payload-types'
 import { useAuth } from '@/providers/Auth'
+import { useHydrated } from '@/utilities/useHydrated'
 
 /**
  * O navegador tem um carrinho salvo? Única leitura do `localStorage` do plugin
@@ -22,15 +23,7 @@ export function hasSavedCart(): boolean {
 
 const hasAccountCart = (user: User | null | undefined) => (user?.cart?.docs?.length ?? 0) > 0
 
-// No servidor e no 1º desenho do navegador (hidratação) não dá para ler o
-// `localStorage`: o estado nasce `loading` (esqueleto, nunca "vazio" falso).
 const subscribeNothing = () => () => {}
-const useHydrated = () =>
-  useSyncExternalStore(
-    subscribeNothing,
-    () => true,
-    () => false,
-  )
 
 const SAVED_CART_POLL_MS = 250
 
@@ -66,6 +59,8 @@ export function useCartState(timeoutMs = 10_000): {
 } {
   const cart = useCart().cart as Cart | undefined
   const { user } = useAuth()
+  // No servidor e na hidratação não dá para ler o `localStorage`: o estado nasce
+  // `loading` (esqueleto, nunca "vazio" falso).
   const hydrated = useHydrated()
   // Lida a cada desenho e, enquanto o carrinho não chega, também quando some.
   const savedCart = useSyncExternalStore(
