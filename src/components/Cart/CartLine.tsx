@@ -14,9 +14,16 @@ import type { useCartActions } from './useCartActions'
 /** Nome da linha que o navegador não consegue ler (produto despublicado ou na lixeira). */
 const UNREADABLE_NAME = 'Produto indisponível'
 
-/** Linha acima do estoque: o cliente sabe quanto há e o que fazer. */
-const overStockReason = (max: number) =>
-  `Só ${max} ${max === 1 ? 'disponível' : 'disponíveis'}. Diminua a quantidade.`
+/**
+ * Linha acima do estoque: o cliente sabe quanto há do item (o estoque inteiro,
+ * não o que sobra para esta linha) e o que fazer. Com 1 unidade e sem lugar
+ * (`max` 0), o estoque está em outra linha do mesmo item: não há como diminuir,
+ * só remover.
+ */
+const overStockReason = ({ quantity, max, itemStock }: CartLineData) =>
+  quantity === 1 && max === 0
+    ? 'Este item já está em outra linha do carrinho. Remova esta linha.'
+    : `Só ${itemStock} ${itemStock === 1 ? 'disponível' : 'disponíveis'}. Diminua a quantidade.`
 
 type Props = {
   line: CartLineData
@@ -144,7 +151,7 @@ export function CartLine({ line, index, actions, onRemoved, compact = false }: P
             value={line.quantity}
             max={line.max}
             busy={actions.pending}
-            status={line.status === 'overStock' ? overStockReason(line.max) : undefined}
+            status={line.status === 'overStock' ? overStockReason(line) : undefined}
             onChange={(next) => {
               void (next > line.quantity ? actions.increment(line.id) : actions.decrement(line.id))
             }}

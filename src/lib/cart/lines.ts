@@ -85,6 +85,12 @@ export type CartLineData = {
    * nunca abaixo de 0.
    */
   max: number
+  /**
+   * O estoque inteiro do item (o da rota de estoque, se veio; senão o populado),
+   * sem descontar as outras linhas: é o número que a linha acima do estoque diz
+   * ao cliente ("Só 5 disponíveis").
+   */
+  itemStock: number
   lineCents: number | null
 }
 
@@ -157,7 +163,14 @@ function toCartLine(
   const stockKey = productId ? stockKeyOf({ product: productId, variant: variantId }) : undefined
   const requested = (stockKey && totals.get(stockKey)) ?? item.quantity
   const max = Math.max(0, stock - (requested - item.quantity))
-  const base = { id: item.id, productId, variantId, quantity: item.quantity, max }
+  const base = {
+    id: item.id,
+    productId,
+    variantId,
+    quantity: item.quantity,
+    max,
+    itemStock: stock,
+  }
 
   if (!product || (variantId && !variant)) {
     return {

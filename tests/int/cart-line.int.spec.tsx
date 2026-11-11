@@ -37,6 +37,7 @@ const vela: CartLineData = {
   unitCents: 2490,
   quantity: 2,
   max: 5,
+  itemStock: 5,
   lineCents: 4980,
 }
 
@@ -150,7 +151,8 @@ describe('CartLine — linha à venda', () => {
 })
 
 describe('CartLine — acima do estoque', () => {
-  const over = line({ status: 'overStock', quantity: 3, max: 2, lineCents: 7470 })
+  const over = line({ status: 'overStock', quantity: 3, max: 2, itemStock: 2, lineCents: 7470 })
+  const OTHER_LINE = 'Este item já está em outra linha do carrinho. Remova esta linha.'
 
   test('"Só N disponíveis. Diminua a quantidade.", nunca "Sem estoque"', () => {
     renderLine(over)
@@ -160,7 +162,7 @@ describe('CartLine — acima do estoque', () => {
   })
 
   test('com 1 disponível, no singular', () => {
-    renderLine(line({ status: 'overStock', quantity: 3, max: 1, lineCents: 7470 }))
+    renderLine(line({ status: 'overStock', quantity: 3, max: 1, itemStock: 1, lineCents: 7470 }))
     expect(screen.getByText('Só 1 disponível. Diminua a quantidade.')).toBeTruthy()
   })
 
@@ -177,6 +179,40 @@ describe('CartLine — acima do estoque', () => {
     expect(actions.increment).not.toHaveBeenCalled()
     fireEvent.click(minus())
     expect(actions.decrement).toHaveBeenCalledExactlyOnceWith('linha-1')
+  })
+
+  // Ruling 18: duas linhas do mesmo item dividem o estoque. O texto diz o estoque do
+  // item (`itemStock`), nunca o que sobra para a linha (`max`, que pode ser 0).
+  describe('duas linhas do mesmo item, estoque 5', () => {
+    test.each([
+      ['A = 5 (com B = 1)', { quantity: 5, max: 4 }],
+      ['A = 3 (com B = 3)', { quantity: 3, max: 2 }],
+      ['B = 2 (com A = 5): sem lugar, mas ainda pode diminuir', { quantity: 2, max: 0 }],
+    ])('%s: "Só 5 disponíveis. Diminua a quantidade."', (_, numbers) => {
+      renderLine(line({ status: 'overStock', itemStock: 5, ...numbers }))
+      expect(screen.getByText('Só 5 disponíveis. Diminua a quantidade.')).toBeTruthy()
+      expect(screen.queryByText(OTHER_LINE)).toBeNull()
+      expect(minus().hasAttribute('aria-disabled')).toBe(false)
+    })
+
+    test('B = 1 (com A = 5): não há como diminuir, o texto manda remover a linha', () => {
+      const { actions } = renderLine(
+        line({ status: 'overStock', quantity: 1, max: 0, itemStock: 5, lineCents: 2490 }),
+      )
+      const reason = screen.getByText(OTHER_LINE)
+      expect(screen.queryByText(/^Só /)).toBeNull()
+      expect(screen.queryByText('Sem estoque')).toBeNull()
+      // os dois botões travados, com o motivo ligado a eles; "Remover" segue livre
+      for (const button of [minus(), plus()]) {
+        expect(button.getAttribute('aria-disabled')).toBe('true')
+        expect((button.getAttribute('aria-describedby') ?? '').split(' ')).toContain(reason.id)
+      }
+      fireEvent.click(minus())
+      fireEvent.click(plus())
+      expect(actions.decrement).not.toHaveBeenCalled()
+      expect(actions.increment).not.toHaveBeenCalled()
+      expect(removeButton().hasAttribute('aria-disabled')).toBe(false)
+    })
   })
 })
 

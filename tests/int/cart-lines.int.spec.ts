@@ -98,6 +98,7 @@ describe('toCartLines', () => {
       unitCents: 2490,
       quantity: 1,
       max: 5,
+      itemStock: 5,
       lineCents: 2490,
     } satisfies CartLineData)
   })
@@ -112,6 +113,7 @@ describe('toCartLines', () => {
     const line = lineOf(cartOf(item({ product: product({ inventory: 2 }), quantity: 3 })))
     expect(line.status).toBe('overStock')
     expect(line.max).toBe(2)
+    expect(line.itemStock).toBe(2)
     expect(line.lineCents).toBe(7470)
   })
 
@@ -160,6 +162,7 @@ describe('toCartLines', () => {
       unitCents: null,
       quantity: 2,
       max: 0,
+      itemStock: 0,
       lineCents: null,
     } satisfies CartLineData)
   })
@@ -253,6 +256,7 @@ describe('toCartLines', () => {
       const line = lineOf(cart, { produtos: {}, variacoes: { 9: 1 } })
       expect(line.status).toBe('overStock')
       expect(line.max).toBe(1)
+      expect(line.itemStock).toBe(1)
     })
 
     test('produto sem variação: o número de `produtos`', () => {
@@ -261,7 +265,9 @@ describe('toCartLines', () => {
     })
 
     test('id fora do retrato (ainda não buscado): fica o populado', () => {
-      expect(lineOf(cart, { produtos: {}, variacoes: {} }).max).toBe(4)
+      const line = lineOf(cart, { produtos: {}, variacoes: {} })
+      expect(line.max).toBe(4)
+      expect(line.itemStock).toBe(4)
     })
   })
 
@@ -310,6 +316,26 @@ describe('toCartLines', () => {
         ['ok', 3],
       ])
     })
+
+    // Ruling 18: o texto da linha acima do estoque diz o estoque do item, não o `max` da linha.
+    test.each([
+      [5, 1, [4, 0]],
+      [3, 3, [2, 2]],
+    ])(
+      '%i + %i com estoque 5 (o da rota): `itemStock` 5 nas duas, `max` só o que cabe em cada uma',
+      (first, second, max) => {
+        const lines = toCartLines(
+          cartOf(
+            item({ id: 'a', product: product({ inventory: 3 }), quantity: first }),
+            item({ id: 'b', product: product({ inventory: 3 }), quantity: second }),
+          ),
+          { produtos: { 3: 5 }, variacoes: {} },
+        )
+        expect(lines.map((line) => line.itemStock)).toEqual([5, 5])
+        expect(lines.map((line) => line.max)).toEqual(max)
+        expect(lines.map((line) => line.status)).toEqual(['overStock', 'overStock'])
+      },
+    )
 
     test('linha de outro item não entra na conta', () => {
       const lines = toCartLines(
