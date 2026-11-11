@@ -53,7 +53,7 @@ Regra do dono para esta e todas as etapas: **tudo fácil de mudar depois**. Text
 1. **Cache Components** (`use cache`, recomendado pelo Next 16 no lugar de `unstable_cache`; o Payload 3.92 já aceita): **não** nesta etapa. Trocar a loja inteira de uma vez, numa tarefa própria; anotar no roadmap, etapa 20.
 2. **"Seções" (`layout`) do produto sai**: blocos do exemplo (Chamada, Conteúdo, Mídia) que o protótipo não usa. Conferido no banco de dev (10/11): 0 blocos salvos em 24 produtos (também nas versões). Sai junto `RenderBlocks` da página de produto (continua nas páginas do CMS).
 3. **Aviso de segurança = texto livre por produto** no painel (o dono escreve o aviso certo para cada um). Vazio → o bloco não aparece.
-4. **"Você quis dizer" com acento**: a sugestão mostra a palavra como escrita no cadastro ("miçanga"), não a normalizada do índice ("micanga"). Clicar continua levando à busca certa.
+4. **"Você quis dizer" com acento**: a sugestão mostra a palavra como escrita no cadastro ("miçangas"), não a normalizada do índice ("micangas"). Clicar continua levando à busca certa.
 5. `relatedProducts` sai do modelo e do seed (roadmap; cross-sell é depois da 1ª venda). No banco de dev há 1 ligação do seed de exemplo; ela some com o campo.
 6. **Molduras velhas ficam até a etapa 13**: a página de produto deixa de usar `components/Media`, `Grid/tile` e `Grid/Label`, mas eles só saem na etapa 13 (conta do cliente, faxina final do exemplo), porque as páginas do CMS e a tela de pedidos ainda os usam. Anotado no roadmap.
 
@@ -118,7 +118,7 @@ O seed (dev e e2e) passa a ter: produto com variações e uma variação esgotad
 
 ## Busca: "Você quis dizer" com acento
 
-`suggestTerm` (`src/lib/search/query.ts`) acha a palavra no índice normalizado; a tela mostra a grafia do cadastro (nome, SKU, categoria, Orixá, finalidade ou material de onde a palavra veio). Grafias que só diferem em maiúscula/minúscula contam como uma ("Miçanga" e "miçanga" → "miçanga"); empate real entre grafias diferentes ou grafia não achada → a normalizada (nunca erro). Prova: "missanga" → "Você quis dizer miçanga?".
+`suggestTerm` (`src/lib/search/query.ts`) acha a palavra no índice normalizado; a tela mostra a grafia do cadastro (nome do produto, categoria, Orixá, finalidade ou material de onde a palavra veio; o SKU fica de fora: o catálogo não o traz). Grafias que só diferem em maiúscula/minúscula contam como uma ("Miçanga" e "miçanga" → "miçanga"); empate real entre grafias diferentes ou grafia não achada → a normalizada (nunca erro). Prova: "missanga" → "Você quis dizer miçangas?" (palavra que existe no catálogo; nenhuma fixture criada só para o exemplo; decisão de 11/11/2026).
 
 ## Provas
 
