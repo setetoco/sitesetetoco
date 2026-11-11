@@ -6,6 +6,7 @@ import {
   LEGACY_VARIANT_PARAM,
   VARIANT_PARAM,
   variantFromLegacyId,
+  variantForChoice,
   variantFromParam,
   variantValue,
 } from '@/lib/product/selection'
@@ -15,7 +16,8 @@ import type { PageVariant, ProductPageData, VariantGroup } from '@/lib/product/t
  * Escolha da variação na página de produto: `?variacao=<slug>_<slug>` (um slug
  * por grupo, na ordem dos grupos), o antigo `?variant=<id>` e a escolha padrão
  * (mais barata com estoque). Valor desconhecido nunca é erro: vira `null` e a
- * página abre na escolha padrão.
+ * página abre na escolha padrão. E para onde vai o clique numa opção do seletor
+ * (`variantForChoice`): toda variação comprável é alcançável.
  */
 
 const COR: VariantGroup = {
@@ -231,5 +233,106 @@ describe('variantFromLegacyId', () => {
 
   test('variação com opção fora dos grupos (opção apagada) → null', () => {
     expect(variantFromLegacyId(data, '8')).toBeNull()
+  })
+})
+
+describe('variantForChoice', () => {
+  const [VERDE, AZUL] = [10, 11]
+  const [PEQUENO, GRANDE] = [20, 21]
+  const verdePequeno = variant(1, { optionIds: [VERDE, PEQUENO] })
+  const verdeGrande = variant(2, { optionIds: [GRANDE, VERDE] })
+  const azulPequeno = variant(3, { optionIds: [AZUL, PEQUENO] })
+  const azulGrande = variant(4, { optionIds: [AZUL, GRANDE] })
+  const groups = [COR, TAMANHO]
+  const soldOut = (item: PageVariant): PageVariant => ({ ...item, inventory: 0 })
+
+  test('a combinação exata (opção + escolhas dos outros grupos) comprável ganha, mesmo de uma mais barata', () => {
+    const cheaper = { ...azulGrande, cents: 990 }
+    const data = { groups, variants: [verdePequeno, verdeGrande, cheaper, azulPequeno] }
+    expect(variantForChoice(data, verdePequeno, AZUL)).toBe(azulPequeno)
+    expect(variantForChoice(data, verdePequeno, GRANDE)).toBe(verdeGrande)
+    // a opção já escolhida leva à própria variação
+    expect(variantForChoice(data, verdePequeno, VERDE)).toBe(verdePequeno)
+  })
+
+  test('só Verde/Pequeno e Azul/Grande: "Azul" e "Grande" levam a Azul/Grande (troca o outro grupo)', () => {
+    const data = { groups, variants: [verdePequeno, azulGrande] }
+    expect(variantForChoice(data, verdePequeno, AZUL)).toBe(azulGrande)
+    expect(variantForChoice(data, verdePequeno, GRANDE)).toBe(azulGrande)
+    expect(variantForChoice(data, azulGrande, VERDE)).toBe(verdePequeno)
+  })
+
+  test('meio sem estoque (Azul/Pequeno e Verde/Grande): Azul/Grande segue alcançável', () => {
+    const data = {
+      groups,
+      variants: [verdePequeno, soldOut(azulPequeno), soldOut(verdeGrande), azulGrande],
+    }
+    expect(variantForChoice(data, verdePequeno, AZUL)).toBe(azulGrande)
+    expect(variantForChoice(data, verdePequeno, GRANDE)).toBe(azulGrande)
+  })
+
+  describe('3 grupos, sem a combinação exata', () => {
+    const MATERIAL: VariantGroup = {
+      typeId: 3,
+      label: 'Material',
+      options: [
+        { id: 30, label: 'Parafina', slug: 'parafina' },
+        { id: 31, label: 'Cera', slug: 'cera' },
+      ],
+    }
+    const [PARAFINA, CERA] = [30, 31]
+    const three = [COR, TAMANHO, MATERIAL]
+    const selected = variant(1, { optionIds: [VERDE, PEQUENO, PARAFINA] })
+
+    test('a que guarda mais escolhas atuais ganha da mais barata', () => {
+      const cheapButFar = variant(2, { optionIds: [AZUL, GRANDE, CERA], cents: 990 })
+      const closer = variant(3, { optionIds: [AZUL, PEQUENO, CERA], cents: 5000 })
+      const data = { groups: three, variants: [selected, cheapButFar, closer] }
+      expect(variantForChoice(data, selected, AZUL)).toBe(closer)
+    })
+
+    test('empate nas escolhas guardadas → a mais barata; empate no preço → ordem do cadastro', () => {
+      const keepsSize = variant(2, { optionIds: [AZUL, PEQUENO, CERA], cents: 5000 })
+      const keepsMaterial = variant(3, { optionIds: [AZUL, GRANDE, PARAFINA], cents: 4000 })
+      const samePrice = variant(4, { optionIds: [AZUL, PEQUENO, CERA], cents: 4000 })
+      expect(
+        variantForChoice(
+          { groups: three, variants: [selected, keepsSize, keepsMaterial] },
+          selected,
+          AZUL,
+        ),
+      ).toBe(keepsMaterial)
+      expect(
+        variantForChoice(
+          { groups: three, variants: [selected, keepsMaterial, samePrice] },
+          selected,
+          AZUL,
+        ),
+      ).toBe(keepsMaterial)
+    })
+  })
+
+  test('nenhuma comprável com a opção: nunca devolve uma comprável (estado "sem estoque")', () => {
+    // a combinação exata existe, sem estoque: é ela (para o anúncio), não a primeira
+    const [first, exact] = [soldOut(azulGrande), soldOut(azulPequeno)]
+    const withExact = { groups, variants: [verdePequeno, first, exact] }
+    expect(variantForChoice(withExact, verdePequeno, AZUL)).toBe(exact)
+    // sem a exata: a primeira com a opção, sem preço ou sem estoque
+    const unpriced = { ...azulGrande, cents: null }
+    const other = { groups, variants: [verdePequeno, unpriced] }
+    const result = variantForChoice(other, verdePequeno, AZUL)
+    expect(result).toBe(unpriced)
+    expect(result && isBuyable(result)).toBe(false)
+  })
+
+  test('opção que nenhuma variação usa → null (estado "indisponível")', () => {
+    const data = { groups, variants: [verdePequeno, verdeGrande] }
+    expect(variantForChoice(data, verdePequeno, AZUL)).toBeNull()
+  })
+
+  test('variação com opção fora dos grupos (opção apagada) não conta → null', () => {
+    const orphan = variant(5, { optionIds: [AZUL, 99] })
+    const data = { groups, variants: [verdePequeno, orphan] }
+    expect(variantForChoice(data, verdePequeno, AZUL)).toBeNull()
   })
 })

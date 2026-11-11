@@ -73,6 +73,36 @@ export const variantFromParam = (
   return selectable(data).find((variant) => variantValue(data.groups, variant) === value) ?? null
 }
 
+/**
+ * Variação para onde vai o clique numa opção do seletor. Candidatas = as que a
+ * página pode mostrar e que têm a opção.
+ * 1. A comprável que guarda mais escolhas atuais dos outros grupos (todas = a
+ *    combinação exata); empate → a mais barata; empate → a primeira.
+ * 2. Nenhuma comprável: a combinação exata, senão a primeira candidata — só
+ *    para o estado "sem estoque" e o anúncio, nunca escolhida.
+ * 3. Nenhuma candidata → `null` ("indisponível").
+ */
+export const variantForChoice = (
+  { groups, variants }: Pick<Selection, 'groups' | 'variants'>,
+  selected: PageVariant,
+  optionId: number,
+): PageVariant | null => {
+  const candidates = variants.filter(
+    (variant) => isSelectable(groups, variant) && variant.optionIds.includes(optionId),
+  )
+  /** Quantas escolhas atuais dos outros grupos a candidata guarda. */
+  const kept = (variant: PageVariant) =>
+    variant.optionIds.filter((id) => id !== optionId && selected.optionIds.includes(id)).length
+  const buyable = candidates.filter(isBuyable)
+  const mostKept = Math.max(...buyable.map(kept))
+  return (
+    cheapest(buyable.filter((variant) => kept(variant) === mostKept)) ??
+    candidates.find((variant) => kept(variant) === groups.length - 1) ??
+    candidates[0] ??
+    null
+  )
+}
+
 /** Lê o antigo `?variant=<id>`; não numérico ou desconhecido → `null`. */
 export const variantFromLegacyId = (
   data: ProductPageData,

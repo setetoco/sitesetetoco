@@ -11,8 +11,9 @@ import type { PageVariant, VariantGroup } from '@/lib/product/types'
  * Etapa 8, tarefa 8: seletor de variação. Um grupo de rádio por tipo
  * (`radiogroup` + `role="radio"` + `aria-checked`, um ponto de Tab por grupo),
  * setas do teclado, opção sem estoque visível e focável (texto "sem estoque",
- * `aria-disabled`), combinação inexistente ("indisponível") que não se escolhe,
- * o mesmo HTML no servidor e no cliente (sem salto na hidratação), formulário
+ * `aria-disabled`), opção que nenhuma variação usa ("indisponível") que não se
+ * escolhe, opção que leva a uma variação cadastrada mesmo quando a combinação
+ * com a escolha atual não existe (troca o outro grupo e anuncia), o mesmo HTML no servidor e no cliente (sem salto na hidratação), formulário
  * GET dentro de `<noscript>` (uma lista nativa das combinações que existem,
  * pintada pelo `:checked`) e região `aria-live` educada.
  */
@@ -54,10 +55,25 @@ const twoGroups = {
   variants: [brancaPequena, brancaGrande, vermelhaPequena],
 }
 
+/** Só Branca/Pequena e Vermelha/Grande: toda opção troca também o outro grupo. */
+const vermelhaGrande = variant(34, [2, 22], 5, 2990)
+const sparse = { groups: twoGroups.groups, variants: [brancaPequena, vermelhaGrande] }
+
+/** "Verde" sobrou no grupo, mas nenhuma variação que a página mostra a usa. */
+const unusedOption = { groups: [cor], variants: [branca, vermelha] }
+
 type Data = { groups: VariantGroup[]; variants: PageVariant[] }
 
 /** Como a tarefa 9: o pai guarda a escolha e a devolve em `selected`. */
-function Stateful({ data, initial, spy }: { data: Data; initial: PageVariant; spy: () => void }) {
+function Stateful({
+  data,
+  initial,
+  spy,
+}: {
+  data: Data
+  initial: PageVariant
+  spy: (next: PageVariant) => void
+}) {
   const [selected, setSelected] = useState(initial)
   return (
     <VariantPicker
@@ -65,7 +81,7 @@ function Stateful({ data, initial, spy }: { data: Data; initial: PageVariant; sp
       selected={selected}
       action={ACTION}
       onSelect={(next) => {
-        spy()
+        spy(next)
         setSelected(next)
       }}
     />
@@ -146,6 +162,19 @@ describe('VariantPicker: teclado', () => {
     fireEvent.keyDown(radio(/Branca/), { key: 'ArrowLeft' })
     expect(document.activeElement).toBe(radio(/Verde/))
   })
+
+  test('a seta chega e escolhe a opção cuja combinação com a escolha atual não existe', () => {
+    const spy = vi.fn()
+    render(<Stateful data={sparse} initial={brancaPequena} spy={spy} />)
+    const start = radio(/Branca/)
+    start.focus()
+    fireEvent.keyDown(start, { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(radio(/Vermelha/))
+    expect(spy).toHaveBeenCalledExactlyOnceWith(vermelhaGrande)
+    expect(radio(/Vermelha/).getAttribute('aria-checked')).toBe('true')
+    expect(radio(/Grande/).getAttribute('aria-checked')).toBe('true')
+    expect(radio(/Grande/).getAttribute('tabindex')).toBe('0')
+  })
 })
 
 describe('VariantPicker: sem estoque e inexistente', () => {
@@ -162,13 +191,50 @@ describe('VariantPicker: sem estoque e inexistente', () => {
     expect(radio(/Vermelha/).getAttribute('aria-disabled')).toBeNull()
   })
 
-  test('combinação que não existe diz "indisponível" (não "sem estoque") e não pode ser escolhida', () => {
-    const onSelect = renderPicker(twoGroups, brancaGrande)
-    const missing = radio(/Vermelha/)
+  test('opção que nenhuma variação usa diz "indisponível" (não "sem estoque") e não pode ser escolhida', () => {
+    const onSelect = renderPicker(unusedOption, branca)
+    const missing = radio(/Verde/)
     expect(missing.getAttribute('aria-disabled')).toBe('true')
     expect(missing.textContent).toContain('indisponível')
     expect(missing.textContent).not.toContain('sem estoque')
     fireEvent.click(missing)
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  test('combinação com a escolha atual não existe: a opção segue livre e leva à variação cadastrada', () => {
+    const onSelect = renderPicker(sparse, brancaPequena)
+    for (const option of [radio(/Vermelha/), radio(/Grande/)]) {
+      expect(option.getAttribute('aria-disabled')).toBeNull()
+      expect(option.textContent).not.toContain('indisponível')
+      expect(option.textContent).not.toContain('sem estoque')
+      expect(option.className).not.toContain('border-dashed')
+    }
+    fireEvent.click(radio(/Vermelha/))
+    expect(onSelect).toHaveBeenLastCalledWith(vermelhaGrande)
+    fireEvent.click(radio(/Grande/))
+    expect(onSelect).toHaveBeenLastCalledWith(vermelhaGrande)
+    expect(onSelect).toHaveBeenCalledTimes(2)
+  })
+
+  test('combinação com a escolha atual sem estoque, outra com a opção à venda: leva à que está à venda', () => {
+    const data = {
+      groups: twoGroups.groups,
+      variants: [brancaPequena, variant(32, [1, 22], 0), variant(33, [2, 21], 0), vermelhaGrande],
+    }
+    const onSelect = renderPicker(data, brancaPequena)
+    expect(radio(/Vermelha/).getAttribute('aria-disabled')).toBeNull()
+    expect(radio(/Grande/).textContent).not.toContain('sem estoque')
+    fireEvent.click(radio(/Grande/))
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(vermelhaGrande)
+  })
+
+  test('opção só em variações sem estoque diz "sem estoque", mesmo sem a combinação com a escolha atual', () => {
+    const data = { groups: twoGroups.groups, variants: [brancaPequena, variant(34, [2, 22], 0)] }
+    const onSelect = renderPicker(data, brancaPequena)
+    const soldOut = radio(/Vermelha/)
+    expect(soldOut.getAttribute('aria-disabled')).toBe('true')
+    expect(soldOut.textContent).toContain('sem estoque')
+    fireEvent.click(soldOut)
     expect(onSelect).not.toHaveBeenCalled()
   })
 
@@ -342,9 +408,30 @@ describe('VariantPicker: região aria-live', () => {
     expect(live()?.textContent).toBe('Verde: sem estoque')
   })
 
-  test('ao tentar a combinação inexistente, diz "Vermelha: indisponível"', () => {
-    renderPicker(twoGroups, brancaGrande)
+  test('ao tentar a opção que nenhuma variação usa, diz "Verde: indisponível"', () => {
+    renderPicker(unusedOption, branca)
+    act(() => fireEvent.click(radio(/Verde/)))
+    expect(live()?.textContent).toBe('Verde: indisponível')
+  })
+
+  test('a escolha que troca o outro grupo avisa: "…; Tamanho mudou para Grande"', () => {
+    renderPicker(sparse, brancaPequena)
     act(() => fireEvent.click(radio(/Vermelha/)))
-    expect(live()?.textContent).toBe('Vermelha: indisponível')
+    expect(live()?.textContent?.replace(/\s/g, ' ')).toBe(
+      'Vermelha: R$ 29,90, disponível; Tamanho mudou para Grande',
+    )
+  })
+
+  test('o aviso segue a ordem dos grupos e só cita o grupo que mudou', () => {
+    renderPicker(sparse, brancaPequena)
+    act(() => fireEvent.click(radio(/Grande/)))
+    expect(live()?.textContent?.replace(/\s/g, ' ')).toBe(
+      'Grande: R$ 29,90, disponível; Cor mudou para Vermelha',
+    )
+    cleanup()
+    // a combinação exata existe: nenhum outro grupo muda, nada a mais no aviso
+    renderPicker(twoGroups, brancaPequena)
+    act(() => fireEvent.click(radio(/Vermelha/)))
+    expect(live()?.textContent?.replace(/\s/g, ' ')).toBe('Vermelha: R$ 24,90, disponível')
   })
 })

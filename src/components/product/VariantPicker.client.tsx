@@ -6,7 +6,7 @@ import { chipVariants } from '@/components/store/Chip'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { formatBRL } from '@/lib/locale'
-import { isBuyable, VARIANT_PARAM, variantValue } from '@/lib/product/selection'
+import { isBuyable, VARIANT_PARAM, variantForChoice, variantValue } from '@/lib/product/selection'
 import type { PageVariant, VariantChoice, VariantGroup } from '@/lib/product/types'
 import { cn } from '@/utilities/cn'
 
@@ -21,12 +21,12 @@ type Props = {
 
 type Option = {
   choice: VariantChoice
-  /** Variação formada por esta opção com as escolhas atuais dos outros grupos. */
+  /** Para onde o clique vai (`variantForChoice`): pode trocar também os outros grupos. */
   variant: PageVariant | null
   checked: boolean
-  /** A combinação não está cadastrada: "indisponível". */
+  /** Nenhuma variação usa a opção: "indisponível". */
   missing: boolean
-  /** A combinação existe, mas não está à venda: "sem estoque". */
+  /** Há variação com a opção, mas nenhuma à venda: "sem estoque". */
   soldOut: boolean
 }
 
@@ -49,11 +49,8 @@ function optionsOf(
   variants: PageVariant[],
   selected: PageVariant,
 ): Option[] {
-  const groupIds = new Set(group.options.map((option) => option.id))
-  const others = selected.optionIds.filter((id) => !groupIds.has(id))
   return group.options.map((choice) => {
-    const wanted = [...others, choice.id]
-    const variant = wanted.length === groups.length ? findVariant(variants, wanted) : null
+    const variant = variantForChoice({ groups, variants }, selected, choice.id)
     return {
       choice,
       variant,
@@ -85,11 +82,32 @@ const unavailable = (option: Option) => option.missing || option.soldOut
 const reasonOf = (option: Option) =>
   option.missing ? 'indisponível' : option.soldOut ? 'sem estoque' : null
 
-const announcementOf = (option: Option) => {
+/** "; Tamanho mudou para Grande" por outro grupo que a escolha também troca, na ordem dos grupos. */
+const otherChangesOf = (
+  clicked: VariantChoice,
+  target: PageVariant,
+  groups: VariantGroup[],
+  selected: PageVariant,
+) =>
+  groups
+    .flatMap((group) =>
+      group.options
+        .filter(
+          (choice) =>
+            choice.id !== clicked.id &&
+            target.optionIds.includes(choice.id) &&
+            !selected.optionIds.includes(choice.id),
+        )
+        .map((choice) => `; ${group.label} mudou para ${choice.label}`),
+    )
+    .join('')
+
+const announcementOf = (option: Option, groups: VariantGroup[], selected: PageVariant) => {
+  const { choice, variant } = option
   const reason = reasonOf(option)
-  return reason || option.variant?.cents == null
-    ? `${option.choice.label}: ${reason ?? 'indisponível'}`
-    : `${option.choice.label}: ${formatBRL(option.variant.cents)}, disponível`
+  if (reason || variant?.cents == null) return `${choice.label}: ${reason ?? 'indisponível'}`
+  const otherChanges = otherChangesOf(choice, variant, groups, selected)
+  return `${choice.label}: ${formatBRL(variant.cents)}, disponível${otherChanges}`
 }
 
 /** Pista em texto da indisponível (nunca só a cor), como o `<small>` de `.var-chip` em produto.html. */
@@ -174,6 +192,9 @@ function NoScriptForm({ groups, variants, selected, action }: Omit<Props, 'onSel
  *   escolhida) e as setas passando por todas as opções; chegar numa comprável a
  *   escolhe, numa indisponível só leva o foco. A troca vai por `onSelect` e a
  *   região `aria-live` (presente desde o 1º render) anuncia.
+ * - A opção leva à variação de `variantForChoice`: se a combinação com a escolha
+ *   atual não existe (ou está sem estoque), troca também o outro grupo e o
+ *   anúncio diz qual ("; Tamanho mudou para Grande").
  * - Sem JavaScript: os grupos ARIA somem (`noscript:hidden`, `@media (scripting: none)`)
  *   e o `<noscript>` traz o `NoScriptForm`; a região `aria-live` fica fora dos dois.
  */
@@ -183,7 +204,7 @@ export function VariantPicker({ groups, variants, selected, action, onSelect }: 
 
   const choose = (option: Option) => {
     if (option.checked && !unavailable(option)) return
-    setAnnouncement(announcementOf(option))
+    setAnnouncement(announcementOf(option, groups, selected))
     if (!unavailable(option) && option.variant) onSelect(option.variant)
   }
 
