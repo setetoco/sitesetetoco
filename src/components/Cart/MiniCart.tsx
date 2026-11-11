@@ -155,17 +155,19 @@ function MiniCartToggle({
 }) {
   const cart = useCart().cart as Cart | undefined
   const actions = useCartActions()
+  const wrapRef = React.useRef<HTMLDivElement>(null)
+  const buttonRef = React.useRef<HTMLButtonElement>(null)
+  const panelRef = React.useRef<HTMLDivElement>(null)
+  // "Desfazer" com o painel já fechado: o foco vai ao botão do carrinho.
   const { shown, listRef, headingRef, onRemoved } = useCartRemoval(
     toCartLines(cart, actions.stock),
     actions,
+    buttonRef,
   )
   const { subtotalCents, canCheckout } = cartSummary(shown)
   const [open, setOpen] = React.useState(false)
   const openedByHover = React.useRef(false)
   const closeTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const wrapRef = React.useRef<HTMLDivElement>(null)
-  const buttonRef = React.useRef<HTMLButtonElement>(null)
-  const panelRef = React.useRef<HTMLDivElement>(null)
   const panelId = React.useId()
   const titleId = React.useId()
   const reasonId = React.useId()

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 
 import { focusLost } from '@/components/catalog/resultsTitle'
 import { focusInToast, toast } from '@/components/ui/sonner'
@@ -59,6 +59,18 @@ const sameSlots = (a: Slot[], b: Slot[]) =>
   a.every((slot, index) => slot.lineId === b[index]?.lineId && slot.key === b[index]?.key)
 
 /**
+ * Leva o foco ao nome da linha, se ele estiver na tela. `false` se não pousou:
+ * o nome não é desenhado (o painel do mini-carrinho fechado, `hidden`), pelo
+ * `checkVisibility()` onde existe e, em todo caso, pelo `activeElement` (o
+ * `focus()` no que não é desenhado não faz nada).
+ */
+function focusNameOnScreen(name: HTMLElement): boolean {
+  if (typeof name.checkVisibility === 'function' && !name.checkVisibility()) return false
+  focusCartLineName(name)
+  return document.activeElement === name
+}
+
+/**
  * Remover uma linha, igual na página `/carrinho` e no mini-carrinho: o aviso
  * "Item removido do carrinho." com "Desfazer" por 8 s (devolve o item com a
  * mesma quantidade, no mesmo lugar: `placeLines`; se o servidor recusar, o
@@ -67,8 +79,16 @@ const sameSlots = (a: Slot[], b: Slot[]) =>
  *
  * Quem monta a lista põe `listRef` no `<ul>` das `CartLine`, `headingRef` no
  * título, desenha as linhas na ordem de `shown` e passa `onRemoved` a cada uma.
+ *
+ * `undoFocusFallback`: para onde vai o foco do "Desfazer" quando o nome do item
+ * devolvido não está na tela (o mini-carrinho passa o botão do carrinho: o
+ * painel pode ter fechado, e não é reaberto). Sem ele, o foco fica onde está.
  */
-export function useCartRemoval(lines: CartLineData[], actions: ReturnType<typeof useCartActions>) {
+export function useCartRemoval(
+  lines: CartLineData[],
+  actions: ReturnType<typeof useCartActions>,
+  undoFocusFallback?: RefObject<HTMLElement | null>,
+) {
   const [slots, setSlots] = useState<Slot[]>([])
   const headingRef = useRef<HTMLHeadingElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
@@ -96,7 +116,7 @@ export function useCartRemoval(lines: CartLineData[], actions: ReturnType<typeof
     // seguida): sem foco, o leitor de tela perde o lugar.
     if (!ok || !(focusLost() || focusInToast())) return
     const name = nameAt(shownRef.current.findIndex((shown) => keyOf(shown) === keyOf(line)))
-    if (name) focusCartLineName(name)
+    if (!(name && focusNameOnScreen(name))) undoFocusFallback?.current?.focus()
   }
 
   const onRemoved = (line: CartLineData, index: number) => {

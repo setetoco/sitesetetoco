@@ -367,6 +367,107 @@ describe('painel: remover e "Desfazer" (como na página)', () => {
 })
 
 /**
+ * Fix round 1, Ruling 27: o "Desfazer" fica no aviso, fora do carrinho; clicar
+ * ou focar nele fecha o painel. O nome da linha devolvida fica no painel
+ * fechado (`hidden`) e não recebe foco: o foco vai ao botão do carrinho, sem
+ * reabrir o painel. O jsdom não desenha (foca até o que está escondido): cada
+ * teste liga a resposta do navegador que ele cobre.
+ */
+describe('painel: o foco depois do "Desfazer"', () => {
+  const isDrawn = (element: Element) => element.closest('[hidden]') === null
+
+  /** Navegador atual: `checkVisibility()` diz se o elemento é desenhado. */
+  function browserWithCheckVisibility() {
+    const proto = HTMLElement.prototype as { checkVisibility?: () => boolean }
+    proto.checkVisibility = function (this: HTMLElement) {
+      return isDrawn(this)
+    }
+    onTestFinished(() => void delete proto.checkVisibility)
+  }
+
+  /** Navegador sem `checkVisibility`: o `focus()` no que não é desenhado não faz nada. */
+  function browserWithoutCheckVisibility() {
+    const focus = HTMLElement.prototype.focus
+    const spy = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
+      this: HTMLElement,
+      options,
+    ) {
+      if (isDrawn(this)) focus.call(this, options)
+    })
+    onTestFinished(() => spy.mockRestore())
+  }
+
+  /** O foco no botão de um aviso (falso: um item como o do sonner), o que fecha o painel. */
+  function focusToastButton() {
+    const toastItem = document.body.appendChild(document.createElement('li'))
+    toastItem.setAttribute('data-sonner-toast', '')
+    const toastButton = toastItem.appendChild(document.createElement('button'))
+    onTestFinished(() => toastItem.remove())
+    act(() => toastButton.focus())
+    expect(screen.queryByRole('dialog', { name: 'Seu carrinho' })).toBeNull()
+  }
+
+  /** Clica no "Desfazer" do aviso da remoção; a guia volta numa linha nova, no fim (como no plugin). */
+  async function undoGuia() {
+    server.mockImplementation(async () => cartWith(vela(), firma(), guia(1, 'linha-guia-nova')))
+    await act(async () => {
+      toasts.success.mock.calls.at(-1)?.[1]?.action?.onClick()
+    })
+    await waitFor(() => expect(cartButton().getAttribute('aria-label')).toBe('Carrinho, 3 itens'))
+  }
+
+  async function removeGuia() {
+    renderMiniCart(cartWith(vela(), guia(), firma()))
+    openPanel()
+    await removeLine('Guia de Oxalá', cartWith(vela(), firma()))
+  }
+
+  test('painel fechado (`checkVisibility` diz que o nome não é desenhado): o foco vai ao botão do carrinho, sem reabrir', async () => {
+    browserWithCheckVisibility()
+    await removeGuia()
+    focusToastButton()
+    await undoGuia()
+    await waitFor(() => expect(document.activeElement).toBe(cartButton()))
+    expect(cartButton().getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('dialog', { name: 'Seu carrinho' })).toBeNull()
+  })
+
+  test('painel fechado, navegador sem `checkVisibility` (o foco no nome não pega): também vai ao botão', async () => {
+    browserWithoutCheckVisibility()
+    await removeGuia()
+    focusToastButton()
+    await undoGuia()
+    await waitFor(() => expect(document.activeElement).toBe(cartButton()))
+    expect(screen.queryByRole('dialog', { name: 'Seu carrinho' })).toBeNull()
+  })
+
+  test('painel aberto e foco perdido: vai para o nome do item devolvido, como na página', async () => {
+    browserWithCheckVisibility()
+    await removeGuia()
+    act(() => {
+      ;(document.activeElement as HTMLElement | null)?.blur()
+    })
+    await undoGuia()
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(panel()).getByRole('link', { name: 'Guia de Oxalá' }),
+      ),
+    )
+  })
+
+  test('painel fechado e foco em outro ponto da página: o "Desfazer" não tira o foco de lá', async () => {
+    browserWithCheckVisibility()
+    await removeGuia()
+    const elsewhere = document.body.appendChild(document.createElement('button'))
+    onTestFinished(() => elsewhere.remove())
+    act(() => elsewhere.focus())
+    expect(screen.queryByRole('dialog', { name: 'Seu carrinho' })).toBeNull()
+    await undoGuia()
+    expect(document.activeElement).toBe(elsewhere)
+  })
+})
+
+/**
  * Fix round 1: o painel fechado é `hidden`; o foco que ficasse nele cairia no
  * `<body>`. Fechar devolve o foco ao botão do carrinho, mas só o foco que
  * estava no painel (o de outro ponto da página fica onde o cliente o pôs).
