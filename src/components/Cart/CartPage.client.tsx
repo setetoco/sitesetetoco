@@ -8,7 +8,7 @@ import { focusLost } from '@/components/catalog/resultsTitle'
 import { Chip } from '@/components/store/Chip'
 import { EmptyState } from '@/components/store/EmptyState'
 import { Button } from '@/components/ui/button'
-import { toast } from '@/components/ui/sonner'
+import { focusInToast, toast } from '@/components/ui/sonner'
 import { toCartLines, cartSummary, type CartLineData } from '@/lib/cart/lines'
 import { stockKeyOf } from '@/lib/cart/rules'
 import type { Cart } from '@/payload-types'
@@ -176,8 +176,9 @@ export function CartPage({ categories }: { categories: CategoryLink[] }) {
       { product: line.productId, variant: line.variantId },
       { quantity: line.quantity, quiet: true },
     )
-    // O "Desfazer" sumiu com o aviso: sem foco, o leitor de tela perde o lugar.
-    if (!ok || !focusLost()) return
+    // O "Desfazer" some com o aviso (já sumiu, ou ainda tem o foco e some em
+    // seguida): sem foco, o leitor de tela perde o lugar.
+    if (!ok || !(focusLost() || focusInToast())) return
     const name = nameAt(shownRef.current.findIndex((shown) => keyOf(shown) === keyOf(line)))
     if (name) focusCartLineName(name)
   }

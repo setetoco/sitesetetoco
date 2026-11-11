@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { Toaster, toast } from '@/components/ui/sonner'
+import { focusInToast, Toaster, toast } from '@/components/ui/sonner'
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -253,6 +253,25 @@ describe('toast da loja', () => {
       vi.advanceTimersByTime(1_000)
     })
     expect(screen.queryByText(UNDO_MESSAGE)).toBeNull()
+  })
+
+  test('focusInToast: o foco está num aviso (no botão dele), não fora', () => {
+    render(
+      <>
+        <button type="button">Fora do aviso</button>
+        <Toaster />
+      </>,
+    )
+    const button = showUndo()
+    expect(focusInToast()).toBe(false)
+    act(() => {
+      button.focus()
+    })
+    expect(focusInToast()).toBe(true)
+    act(() => {
+      screen.getByRole('button', { name: 'Fora do aviso' }).focus()
+    })
+    expect(focusInToast()).toBe(false)
   })
 
   test('sem estilo nem cores próprias do sonner', () => {

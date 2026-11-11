@@ -132,6 +132,13 @@ function success(
 }
 
 /**
+ * O foco está num aviso (ex.: no "Desfazer" que acabou de ser clicado)? O aviso
+ * some logo depois e o foco cairia no `<body>`: quem age pelo botão do aviso
+ * leva o foco para o resultado da ação.
+ */
+export const focusInToast = () => document.activeElement?.closest('[data-sonner-toast]') != null
+
+/**
  * Use este `toast` (não o do pacote `sonner`). Sucesso some sozinho e pode ter
  * um botão de ação (ex.: "Desfazer"). Erro é anunciado como alerta, não some
  * sozinho e fecha pelo botão "Fechar".

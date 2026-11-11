@@ -31,7 +31,8 @@ const toasts = vi.hoisted(() => ({
   success: vi.fn<(message: string, options?: SuccessOptions) => void>(),
   error: vi.fn<(message: string) => void>(),
 }))
-vi.mock('@/components/ui/sonner', () => ({
+vi.mock('@/components/ui/sonner', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/ui/sonner')>()),
   toast: { success: toasts.success, error: toasts.error },
 }))
 
@@ -400,6 +401,45 @@ describe('CartPage — remover e "Desfazer"', () => {
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Guia de Oxalá' })),
     )
+  })
+
+  test('foco ainda no "Desfazer" (o aviso some logo depois): vai para o nome do item devolvido', async () => {
+    renderPage(cartWith(vela(), guia(), firma()))
+    await screen.findByText('3 itens')
+    await removeLine('Guia de Oxalá', cartWith(vela(), firma()))
+    // o aviso aqui é falso: um item como o do sonner, com o foco no botão dele
+    const toastItem = document.createElement('li')
+    toastItem.setAttribute('data-sonner-toast', '')
+    const toastButton = toastItem.appendChild(document.createElement('button'))
+    document.body.append(toastItem)
+    try {
+      act(() => {
+        toastButton.focus()
+      })
+      server.mockImplementation(async () => cartWith(vela(), firma(), guia(1, 'linha-guia-nova')))
+      await undoLast()
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Guia de Oxalá' })),
+      )
+    } finally {
+      toastItem.remove()
+    }
+  })
+
+  test('foco em outro ponto da página: o "Desfazer" não tira o foco de lá', async () => {
+    renderPage(cartWith(vela(), guia(), firma()))
+    await screen.findByText('3 itens')
+    await removeLine('Guia de Oxalá', cartWith(vela(), firma()))
+    const elsewhere = removeButton('Vela de sete dias')
+    act(() => {
+      elsewhere.focus()
+    })
+    server.mockImplementation(async () => cartWith(vela(), firma(), guia(1, 'linha-guia-nova')))
+    await undoLast()
+    await waitFor(() =>
+      expect(lineNames()).toEqual(['Vela de sete dias', 'Guia de Oxalá', 'Firma de Exu']),
+    )
+    expect(document.activeElement).toBe(elsewhere)
   })
 })
 
