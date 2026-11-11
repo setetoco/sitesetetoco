@@ -23,9 +23,15 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }))
 
-const shop = vi.hoisted(() => ({ addItem: vi.fn() }))
+type CartLine = { product: unknown; variant?: unknown; quantity: number }
+
+/** `cart` começa `undefined`, como no plugin antes de o carrinho carregar. */
+const shop = vi.hoisted(() => ({
+  addItem: vi.fn(),
+  cart: undefined as { items: CartLine[] } | undefined,
+}))
 vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
-  useCart: () => ({ addItem: shop.addItem }),
+  useCart: () => ({ addItem: shop.addItem, cart: shop.cart }),
 }))
 
 const toasts = vi.hoisted(() => ({ success: vi.fn() }))
@@ -99,6 +105,7 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   vi.clearAllMocks()
+  shop.cart = undefined
   window.history.replaceState(null, '', '/')
 })
 
@@ -252,6 +259,75 @@ describe('botão de compra', () => {
     expect(button.hasAttribute('disabled')).toBe(false)
     fireEvent.click(button)
     expect(shop.addItem).not.toHaveBeenCalled()
+  })
+})
+
+/**
+ * A validação de estoque do carrinho do plugin está desligada: quem impede pôr
+ * no carrinho mais do que há é o botão. O carrinho vem com as relações
+ * populadas (`cartsFetchQuery` com `depth: 2`) ou só com os ids.
+ */
+describe('botão de compra: estoque que já está no carrinho', () => {
+  const ALL_IN_CART = 'Todo o estoque já está no carrinho'
+
+  test('abaixo do estoque: o botão segue livre e manda o item', async () => {
+    shop.cart = { items: [{ product: 1, variant: 7, quantity: 2 }] }
+    render(<ProductView data={product()} initialVariantId={7} />)
+    expect(screen.queryByRole('button', { name: ALL_IN_CART })).toBeNull()
+    const button = screen.getByRole('button', { name: 'Adicionar ao carrinho' })
+    expect(button.getAttribute('aria-disabled')).toBeNull()
+    await act(async () => {
+      fireEvent.click(button)
+    })
+    expect(shop.addItem).toHaveBeenCalledWith({ product: 1, variant: 7 })
+  })
+
+  test('igual ao estoque: bloqueado (aria-disabled, focável) com o motivo no texto, e o clique não manda nada', () => {
+    shop.cart = { items: [{ product: 1, variant: 7, quantity: 3 }] }
+    render(<ProductView data={product()} initialVariantId={7} />)
+    const button = screen.getByRole('button', { name: ALL_IN_CART })
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    expect(button.hasAttribute('disabled')).toBe(false)
+    expect(screen.queryByRole('button', { name: 'Adicionar ao carrinho' })).toBeNull()
+    fireEvent.click(button)
+    expect(shop.addItem).not.toHaveBeenCalled()
+    // o produto segue à venda: o selo não vira "Esgotado"
+    expect(badge().textContent).toBe('Disponível')
+  })
+
+  test('a conta é da variação escolhida: o estoque da Verde no carrinho não trava a Azul', () => {
+    shop.cart = { items: [{ product: 1, variant: 7, quantity: 3 }] }
+    const { rerender } = render(<ProductView data={product()} initialVariantId={8} />)
+    expect(screen.getByRole('button', { name: 'Adicionar ao carrinho' })).toBeTruthy()
+    rerender(<ProductView data={product()} initialVariantId={7} />)
+    expect(screen.getByRole('button', { name: ALL_IN_CART })).toBeTruthy()
+  })
+
+  test('a mesma variação em outro produto não conta', () => {
+    shop.cart = { items: [{ product: 2, variant: 7, quantity: 3 }] }
+    render(<ProductView data={product()} initialVariantId={7} />)
+    expect(screen.getByRole('button', { name: 'Adicionar ao carrinho' })).toBeTruthy()
+  })
+
+  test('carrinho com as relações populadas (produto e variação como documento): conta igual', () => {
+    shop.cart = { items: [{ product: { id: 1 }, variant: { id: 7 }, quantity: 3 }] }
+    render(<ProductView data={product()} initialVariantId={7} />)
+    expect(screen.getByRole('button', { name: ALL_IN_CART })).toBeTruthy()
+  })
+
+  test('sem variação: vale o estoque do produto', () => {
+    shop.cart = { items: [{ product: { id: 1 }, variant: null, quantity: 1 }] }
+    const { rerender } = render(<ProductView data={simple()} initialVariantId={null} />)
+    expect(screen.getByRole('button', { name: 'Adicionar ao carrinho' })).toBeTruthy()
+    shop.cart = { items: [{ product: { id: 1 }, variant: null, quantity: 2 }] }
+    rerender(<ProductView data={simple()} initialVariantId={null} />)
+    expect(screen.getByRole('button', { name: ALL_IN_CART })).toBeTruthy()
+  })
+
+  test('esgotado continua "Esgotado", mesmo com o item no carrinho', () => {
+    shop.cart = { items: [{ product: 1, variant: null, quantity: 1 }] }
+    render(<ProductView data={simple({ inventory: 0 })} initialVariantId={null} />)
+    expect(screen.getByRole('button', { name: 'Esgotado' })).toBeTruthy()
   })
 })
 

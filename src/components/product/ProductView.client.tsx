@@ -122,7 +122,12 @@ export function ProductView({ data, initialVariantId }: Props) {
         {data.safetyNotice ? <SecurityNotice>{data.safetyNotice}</SecurityNotice> : null}
 
         <div className="flex flex-col gap-2.5">
-          <AddToCart productId={data.id} variantId={variant?.id} soldOut={!available} />
+          <AddToCart
+            productId={data.id}
+            variantId={variant?.id}
+            inventory={data.hasVariants ? (variant?.inventory ?? 0) : data.inventory}
+            soldOut={!available}
+          />
           <p className="text-center text-xs text-texto-secundario">Compra segura · Mercado Pago</p>
         </div>
 
