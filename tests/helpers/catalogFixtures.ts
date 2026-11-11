@@ -283,7 +283,7 @@ const PHOTO_FILENAMES = FIXTURE_PRODUCTS.flatMap(({ photos }) =>
  * com as fotos sem arquivo. Essas linhas nunca são donas de um arquivo (a mídia
  * de verdade é outra linha, pelo `alt`), então limpar não perde nada.
  */
-export async function clearFakePhotoIds(payload: Payload): Promise<void> {
+export async function clearFixturePhotoIds(payload: Payload): Promise<void> {
   await payload.db.updateMany({
     collection: 'media',
     where: {
@@ -298,7 +298,7 @@ export async function clearFakePhotoIds(payload: Payload): Promise<void> {
  * criou (0 = já estava tudo).
  */
 export async function seedCatalogFixtures(payload: Payload): Promise<number> {
-  await clearFakePhotoIds(payload)
+  await clearFixturePhotoIds(payload)
   let created = 0
   const orCreate = async (found: number | undefined, make: () => Promise<number>) => {
     if (found !== undefined) return found

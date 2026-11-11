@@ -25,7 +25,7 @@ import type { Product } from '@/payload-types'
 import config from '@/payload.config'
 
 import {
-  clearFakePhotoIds,
+  clearFixturePhotoIds,
   deleteCatalogFixtures,
   FIXTURE_PRODUCTS,
   productFixtureIsStale,
@@ -419,13 +419,13 @@ describe('catálogo do e2e: id falso das fotos', () => {
     for (const id of createdOrixas) await payload.delete({ collection: 'orixas', id, context })
   })
 
-  test('clearFakePhotoIds: as fotos das fixtures perdem o id, falso ou de verdade; outro arquivo fica', async () => {
+  test('clearFixturePhotoIds: as fotos das fixtures perdem o id, falso ou de verdade; outro arquivo fica', async () => {
     const fake = await mediaWithId(PHOTOS[0]!.filename, `${FAKE_PREFIX}${PHOTOS[0]!.filename}`)
     // o id que uma rodada do perf morta no meio deixa (tests/helpers/productPhoto.ts)
     const real = await mediaWithId(PHOTOS[1]!.filename, 'test/e2e-perf-produto-foto-1794339819203')
     const other = await mediaWithId(`outra-${Date.now()}.webp`, `${FAKE_PREFIX}outra.webp`)
 
-    await clearFakePhotoIds(payload)
+    await clearFixturePhotoIds(payload)
 
     const after = async (id: number) =>
       (await payload.findByID({ collection: 'media', id, depth: 0 })).cloudinaryPublicId
