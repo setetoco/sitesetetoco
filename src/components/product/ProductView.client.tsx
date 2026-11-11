@@ -12,9 +12,8 @@ import { SectionTitle } from '@/components/store/SectionTitle'
 import { SecurityNotice } from '@/components/store/SecurityNotice'
 import { formatMeasure } from '@/lib/locale'
 import { productHref } from '@/lib/product/href'
-import { isBuyable, VARIANT_PARAM, variantFromParam, variantValue } from '@/lib/product/selection'
+import { isAvailable, VARIANT_PARAM, variantFromParam, variantValue } from '@/lib/product/selection'
 import { specRows } from '@/lib/product/specs'
-import { hasStock } from '@/lib/product/stock'
 import type { PageVariant, ProductPageData } from '@/lib/product/types'
 import { cn } from '@/utilities/cn'
 
@@ -54,9 +53,7 @@ export function ProductView({ data, initialVariantId }: Props) {
   const cents = data.hasVariants && variant ? variant.cents : data.cents
   // Rascunho sem preço vendável (pré-visualização do painel): `cents` é 0, sem preço na tela.
   const priceCents = cents !== null && !(data.isDraft && cents === 0) ? cents : null
-  const available =
-    priceCents !== null &&
-    (data.hasVariants ? variant !== null && isBuyable(variant) : hasStock(data.inventory))
+  const available = priceCents !== null && isAvailable(data, variant)
   const priceTone = available ? 'text-texto-primario' : 'text-texto-secundario'
 
   return (

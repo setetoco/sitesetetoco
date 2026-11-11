@@ -17,14 +17,13 @@ import { getProductPage, loadProductPage } from '@/lib/product/load'
 import { isAdminPreview } from '@/lib/preview/isAdminPreview'
 import {
   defaultVariant,
-  isBuyable,
+  isAvailable,
   LEGACY_VARIANT_PARAM,
   VARIANT_PARAM,
   variantFromLegacyId,
   variantFromParam,
   variantValue,
 } from '@/lib/product/selection'
-import { hasStock } from '@/lib/product/stock'
 import type { ProductPageData } from '@/lib/product/types'
 import { getServerSideURL } from '@/utilities/getURL'
 import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
@@ -85,13 +84,6 @@ function ogImage(data: ProductPageData) {
   return { url, ...OG_IMAGE, alt: first.alt || data.title }
 }
 
-/** Em estoque: a variação que a página abre (a mais barata comprável) ou, sem variação, o produto. */
-const inStock = (data: ProductPageData): boolean => {
-  if (!data.hasVariants) return hasStock(data.inventory)
-  const variant = defaultVariant(data)
-  return variant !== null && isBuyable(variant)
-}
-
 /** Dados estruturados do produto para o Google: preço "a partir de" em reais ("24.90"). */
 function productJsonLd(data: ProductPageData) {
   const url = new URL(productHref(data.slug), getServerSideURL()).toString()
@@ -109,7 +101,10 @@ function productJsonLd(data: ProductPageData) {
       '@type': 'Offer',
       price: (data.cents / 10 ** BRL.decimals).toFixed(BRL.decimals),
       priceCurrency: BRL.code,
-      availability: inStock(data) ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+      // Em estoque: a variação que a página abre sem `?variacao` (a mais barata comprável) ou, sem variação, o produto.
+      availability: isAvailable(data, defaultVariant(data))
+        ? 'https://schema.org/InStock'
+        : 'https://schema.org/OutOfStock',
       url,
     },
   }

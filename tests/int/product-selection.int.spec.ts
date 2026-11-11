@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 
 import {
   defaultVariant,
+  isAvailable,
   isBuyable,
   LEGACY_VARIANT_PARAM,
   VARIANT_PARAM,
@@ -96,6 +97,30 @@ describe('isBuyable', () => {
   test('sem estoque ou sem preço: não comprável', () => {
     expect(isBuyable(variant(1, { inventory: 0 }))).toBe(false)
     expect(isBuyable(variant(1, { cents: null, inventory: 5 }))).toBe(false)
+  })
+})
+
+/** A regra do selo, do botão de compra e do "em estoque" que o Google lê (JSON-LD). */
+describe('isAvailable', () => {
+  test('sem variação: quem decide é o estoque do produto', () => {
+    expect(isAvailable(product({ hasVariants: false, inventory: 2 }), null)).toBe(true)
+    expect(isAvailable(product({ hasVariants: false, inventory: 0 }), null)).toBe(false)
+  })
+
+  test('sem variação: uma variação antiga do cadastro não conta', () => {
+    const old = variant(1, { cents: 2490, inventory: 5 })
+    expect(isAvailable(product({ hasVariants: false, inventory: 0 }), old)).toBe(false)
+  })
+
+  test('com variação: quem decide é a variação (comprável), nunca o estoque do produto', () => {
+    const withStock = product({ inventory: 9 })
+    expect(isAvailable(product({ inventory: 0 }), variant(1, { inventory: 1 }))).toBe(true)
+    expect(isAvailable(withStock, variant(1, { inventory: 0 }))).toBe(false)
+    expect(isAvailable(withStock, variant(1, { cents: null, inventory: 5 }))).toBe(false)
+  })
+
+  test('com variação e nenhuma para mostrar (null): indisponível', () => {
+    expect(isAvailable(product({ inventory: 9 }), null)).toBe(false)
   })
 })
 

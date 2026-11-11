@@ -43,6 +43,16 @@ export const variantValue = (groups: VariantGroup[], variant: PageVariant): stri
 export const isBuyable = (variant: PageVariant): boolean =>
   variant.cents !== null && hasStock(variant.inventory)
 
+/**
+ * À venda agora (o selo, o botão de compra e o "em estoque" do JSON-LD): com
+ * variações, a variação dada comprável (`null` = nenhuma para mostrar); sem
+ * variações, o estoque do produto.
+ */
+export const isAvailable = (
+  data: Pick<ProductPageData, 'hasVariants' | 'inventory'>,
+  variant: PageVariant | null,
+): boolean => (data.hasVariants ? variant !== null && isBuyable(variant) : hasStock(data.inventory))
+
 /** A mais barata (empate → a primeira, ordem do cadastro). */
 const cheapest = (variants: PageVariant[]): PageVariant | null =>
   variants.reduce<PageVariant | null>(
