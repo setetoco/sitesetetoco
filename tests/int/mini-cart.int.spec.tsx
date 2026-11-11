@@ -96,6 +96,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   server.mockReset()
   toasts.success.mockReset()
@@ -202,6 +203,71 @@ describe('painel: as linhas da página', () => {
     expect(within(dialog).getByText('Subtotal').parentElement?.textContent).toBe(
       `Subtotal${formatBRL(4980)}`,
     )
+  })
+})
+
+/**
+ * Fix round 1, Ruling 26: o painel segue o estado do carrinho (`useCartState`,
+ * pelo `useCartActions`): aberto enquanto o salvo chega, nunca diz "vazio".
+ */
+describe('painel: carregando e erro (spec "Carregando")', () => {
+  /** Há um carrinho salvo e a busca dele não responde. */
+  function savedCartPending() {
+    localStorage.setItem('cart', '1')
+    server.mockImplementation(() => new Promise<Cart>(() => {}))
+  }
+
+  test('carregando: "Carregando…" anunciado ao abrir, nunca "vazio"', async () => {
+    savedCartPending()
+    renderMiniCart()
+    // fechado, a região ainda não existe (nasce quando o cliente abre: é aí que anuncia)
+    expect(screen.queryByRole('status', { hidden: true })).toBeNull()
+    const dialog = openPanel()
+    // a região nasce vazia e o texto entra depois de montar (o leitor anuncia a mudança)
+    const status = within(dialog).getByRole('status')
+    expect(status.textContent).toBe('')
+    await waitFor(() => expect(status.textContent).toBe('Carregando…'))
+    expect(within(dialog).queryByText('Seu carrinho está vazio')).toBeNull()
+    expect(within(dialog).queryByRole('link', { name: 'Ver produtos' })).toBeNull()
+    expect(within(dialog).queryByRole('list', { name: 'Itens do carrinho' })).toBeNull()
+  })
+
+  test('o carrinho salvo chega com o painel aberto: as linhas tomam o lugar do "Carregando…"', async () => {
+    localStorage.setItem('cart', '1')
+    let answer: (cart: Cart) => void = () => undefined
+    server.mockImplementation(() => new Promise<Cart>((resolve) => (answer = resolve)))
+    renderMiniCart()
+    const dialog = openPanel()
+    await within(dialog).findByText('Carregando…')
+    await act(async () => answer(cartWith(vela(2))))
+    expect(lineNames()).toEqual(['Vela de sete dias'])
+    expect(within(dialog).queryByText('Carregando…')).toBeNull()
+  })
+
+  test('erro (o carrinho salvo não chegou no prazo): aviso e "Tentar de novo" recarrega, nunca "vazio"', async () => {
+    vi.useFakeTimers()
+    savedCartPending()
+    const reload = vi.fn()
+    vi.stubGlobal('location', { reload })
+    renderMiniCart()
+    await act(async () => {
+      vi.advanceTimersByTime(10_000)
+    })
+    const dialog = openPanel()
+    expect(
+      within(dialog).getByRole('heading', { name: 'Não foi possível carregar o seu carrinho.' }),
+    ).toBeTruthy()
+    expect(within(dialog).queryByText('Seu carrinho está vazio')).toBeNull()
+    expect(within(dialog).queryByRole('status')).toBeNull()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tentar de novo' }))
+    expect(reload).toHaveBeenCalledOnce()
+  })
+
+  test('sem carrinho salvo: "vazio" na hora, como antes', () => {
+    renderMiniCart()
+    const dialog = openPanel()
+    expect(within(dialog).getByRole('heading', { name: 'Seu carrinho está vazio' })).toBeTruthy()
+    expect(within(dialog).queryByRole('status')).toBeNull()
   })
 })
 

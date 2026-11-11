@@ -18,6 +18,7 @@ import { cn } from '@/utilities/cn'
 import { useHydrated } from '@/utilities/useHydrated'
 
 import { CartLine } from './CartLine'
+import { CartLoadError } from './CartLoadError'
 import { CheckoutButton, CheckoutLockedReason } from './CartSummary'
 import { useCartActions } from './useCartActions'
 import { useCartRemoval } from './useCartRemoval'
@@ -93,6 +94,42 @@ function CartIcon({
 }
 
 /**
+ * O painel enquanto o carrinho salvo chega (spec "Carregando"; docs/design.md
+ * Estados 13): nunca "vazio". Anuncia "Carregando…" uma vez (a região nasce
+ * vazia e o texto entra depois de montar; por isso só é montado com o painel
+ * aberto) e os blocos, com as caixas da `CartLine compact`, ficam ocultos do
+ * leitor.
+ */
+function MiniCartSkeleton() {
+  const [announced, setAnnounced] = React.useState('')
+  React.useEffect(() => {
+    const id = setTimeout(() => setAnnounced('Carregando…'), 0)
+    return () => clearTimeout(id)
+  }, [])
+  return (
+    <div data-slot="mini-cart-skeleton">
+      <span role="status" className="sr-only">
+        {announced}
+      </span>
+      <ul aria-hidden>
+        {[0, 1].map((line) => (
+          <li
+            key={line}
+            className="grid grid-cols-[3.25rem_1fr] gap-3 border-t border-borda-padrao py-3"
+          >
+            <div className="esqueleto aspect-square rounded-controle" />
+            <div className="flex flex-col gap-2 py-0.5">
+              <span className="esqueleto h-3.5 w-3/4 rounded-miudo" />
+              <span className="esqueleto h-3 w-1/2 rounded-miudo" />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/**
  * O botão que abre o painel e o painel (`#cartWrap` e `.minicart` de
  * home.html). Abre no clique (e no toque) e, com mouse, ao passar por cima;
  * fecha com Esc (o foco volta ao botão), clique fora, foco saindo ou um link do
@@ -101,8 +138,10 @@ function CartIcon({
  *
  * As linhas, o subtotal, a trava do "Finalizar compra" e o remover com
  * "Desfazer" são os da página `/carrinho` (`CartLine compact`, `cartSummary`,
- * `CheckoutButton`, `useCartRemoval`). A barra de frete grátis é exemplo (só no
- * desenvolvimento) até a etapa 10.
+ * `CheckoutButton`, `useCartRemoval`), e o estado do carrinho também (o
+ * `state` do `useCartActions`): esqueleto enquanto o salvo chega, o aviso de
+ * erro se não chegar, e só então "vazio" ou as linhas. A barra de frete grátis
+ * é exemplo (só no desenvolvimento) até a etapa 10.
  */
 function MiniCartToggle({
   label,
@@ -219,7 +258,13 @@ function MiniCartToggle({
           Seu carrinho
         </h2>
 
-        {shown.length === 0 ? (
+        {actions.state === 'loading' ? (
+          open ? (
+            <MiniCartSkeleton />
+          ) : null
+        ) : actions.state === 'error' ? (
+          <CartLoadError as="h3" className="px-4 py-6" />
+        ) : shown.length === 0 ? (
           <EmptyState
             as="h3"
             title="Seu carrinho está vazio"

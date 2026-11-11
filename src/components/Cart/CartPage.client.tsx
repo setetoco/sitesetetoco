@@ -6,11 +6,11 @@ import { useEffect, useState } from 'react'
 
 import { Chip } from '@/components/store/Chip'
 import { EmptyState } from '@/components/store/EmptyState'
-import { Button } from '@/components/ui/button'
 import { toCartLines, cartSummary } from '@/lib/cart/lines'
 import type { Cart } from '@/payload-types'
 
 import { CartLine } from './CartLine'
+import { CartLoadError } from './CartLoadError'
 import { CartSummary, CartSummarySkeleton } from './CartSummary'
 import { useCartActions } from './useCartActions'
 import { useCartRemoval } from './useCartRemoval'
@@ -138,18 +138,7 @@ export function CartPage({ categories }: { categories: CategoryLink[] }) {
       <div className="noscript:hidden">
         {state === 'loading' ? <CartSkeleton /> : null}
         {state === 'empty' ? <EmptyCart categories={categories} /> : null}
-        {state === 'error' ? (
-          <EmptyState
-            icon="alert"
-            title="Não foi possível carregar o seu carrinho."
-            action={
-              // Recarregar é o único jeito de buscar de novo o carrinho do convidado.
-              <Button variant="primary" size="md" onClick={() => location.reload()}>
-                Tentar de novo
-              </Button>
-            }
-          />
-        ) : null}
+        {state === 'error' ? <CartLoadError /> : null}
         {state === 'ready' ? (
           <div className={COLUMNS_CLASS}>
             <ul ref={listRef} aria-label="Itens do carrinho" className={LIST_CLASS}>

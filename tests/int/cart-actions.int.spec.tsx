@@ -423,6 +423,25 @@ describe('useCartActions: adicionar enquanto o carrinho salvo é restaurado', ()
     expect(toasts.success).not.toHaveBeenCalled()
   })
 
+  test('`state` (o do `useCartState`, para quem desenha o carrinho): `loading` enquanto o salvo chega, `ready` com ele na tela', async () => {
+    const restore = restoring()
+    const { result } = renderActions()
+    expect(result.current.state).toBe('loading')
+
+    act(() => restore.answer(cartWith(vela(1))))
+    await waitFor(() => expect(result.current.state).toBe('ready'))
+  })
+
+  test('`state`: `error` quando o salvo não chega no prazo; `empty` sem nada a esperar', async () => {
+    expect(renderActions().result.current.state).toBe('empty')
+
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    restoring()
+    const { result } = renderActions()
+    act(() => vi.advanceTimersByTime(10_000))
+    expect(result.current.state).toBe('error')
+  })
+
   test('o carrinho salvo não existe mais (o plugin apaga a chave): o `add` segue e cria um', async () => {
     const restore = restoring()
     server.mockResolvedValueOnce(cartWith(vela(1)))

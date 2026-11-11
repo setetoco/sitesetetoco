@@ -20,6 +20,7 @@ function fakeActions(overrides: Partial<Actions> = {}): Actions {
     remove: vi.fn(async () => true),
     pending: false,
     stock: undefined,
+    state: 'ready',
     ...overrides,
   }
 }

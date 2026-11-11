@@ -107,6 +107,10 @@ function inTurn<T>(action: (waited: boolean) => Promise<T>): Promise<T> {
  * ainda pode chegar: o `add` é recusado com o toast de erro, sem pedir nada ao
  * plugin, até o carrinho chegar ou a falta dele se confirmar.
  *
+ * `state` é esse mesmo estado do carrinho (`useCartState`): quem desenha o
+ * carrinho com o hook lê daqui, sem chamar o `useCartState` outra vez (cada
+ * chamada tem a própria espera do carrinho salvo e o próprio prazo).
+ *
  * Onde usar: no nível da LISTA (a página do carrinho, a raiz do mini-carrinho),
  * que passa as ações para as linhas. O resultado só é visto por um componente
  * que continua na tela: se o hook ficar na linha, a linha removida leva o hook
@@ -289,5 +293,5 @@ export function useCartActions() {
     [run],
   )
 
-  return { add, increment, decrement, remove, pending: queued > 0 || isLoading, stock }
+  return { add, increment, decrement, remove, pending: queued > 0 || isLoading, stock, state }
 }
