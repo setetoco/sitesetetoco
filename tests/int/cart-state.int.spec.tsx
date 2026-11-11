@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { hasSavedCart, useCartState } from '@/components/Cart/useCartState'
 import type { Cart, User } from '@/payload-types'
 
+import { memoryStorage } from '../helpers/memoryStorage'
+
 /**
  * Etapa 9, tarefa 5: o estado da página do carrinho enquanto ele carrega. O
  * provider do plugin não diz "terminei": sem carrinho salvo, `cart` fica
@@ -46,19 +48,6 @@ const customer = (cartIds: number[]): AuthState => ({
     createdAt: '2026-11-11T00:00:00.000Z',
   } as User,
 })
-
-/**
- * O Node 26 tem um `localStorage` global próprio (indefinido sem
- * `--localstorage-file`) que esconde o do jsdom: aqui vai um de memória.
- */
-function memoryStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {
-  const values = new Map<string, string>()
-  return {
-    getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => void values.set(key, value),
-    removeItem: (key) => void values.delete(key),
-  }
-}
 
 beforeEach(() => {
   vi.useFakeTimers()

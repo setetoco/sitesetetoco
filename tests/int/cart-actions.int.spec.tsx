@@ -3,7 +3,9 @@ import { createContext, use, useEffect, useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { useCartActions } from '@/components/Cart/useCartActions'
-import type { Cart } from '@/payload-types'
+import type { Cart, User } from '@/payload-types'
+
+import { memoryStorage } from '../helpers/memoryStorage'
 
 /**
  * Etapa 9, tarefa 5: as ações do carrinho conferem o resultado pelo próprio
@@ -15,8 +17,9 @@ import type { Cart } from '@/payload-types'
  * `isLoading` vira `true` no começo, o `setCart` só acontece se o pedido deu
  * certo, e o `isLoading` volta a `false` no `finally`. Sem carrinho (`cartID`),
  * o `addItem` cria um (`create`) e as outras ações saem cedo, sem tocar no
- * `isLoading`. O pedido ao servidor é o `server` (cada teste diz o carrinho que
- * volta, ou falha).
+ * `isLoading`. Ao montar, busca o carrinho salvo (chave `cart`) sem tocar no
+ * `isLoading`; se não acha, apaga a chave e não redesenha. O pedido ao servidor
+ * é o `server` (cada teste diz o carrinho que volta, ou falha).
  */
 type Item = NonNullable<Cart['items']>[number]
 
@@ -29,6 +32,11 @@ vi.mock('@/components/ui/sonner', () => ({
   toast: { success: toasts.success, error: toasts.error },
 }))
 
+// O login da loja (`src/providers/Auth`): `user` `undefined` enquanto o
+// `/users/me` não responde; depois `null` (convidado) ou o cliente.
+const auth = vi.hoisted(() => ({ current: { user: null as User | null | undefined } }))
+vi.mock('@/providers/Auth', () => ({ useAuth: () => auth.current }))
+
 const PluginContext = createContext<unknown>(null)
 function useFakeCart() {
   return use(PluginContext)
@@ -39,6 +47,21 @@ function FakeEcommerceProvider({ initial, children }: { initial?: Cart; children
   const [cart, setCart] = useState<Cart | undefined>(initial)
   const [cartID, setCartID] = useState(initial?.id)
   const [isLoading, setIsLoading] = useState(false)
+
+  useEffect(() => {
+    if (localStorage.getItem('cart') === null) return
+    server('restore').then(
+      (saved) => {
+        setCart(saved)
+        setCartID(saved.id)
+      },
+      () => {
+        localStorage.removeItem('cart')
+        setCart(undefined)
+        setCartID(undefined)
+      },
+    )
+  }, [])
 
   async function request(action: string, ...args: unknown[]) {
     setIsLoading(true)
@@ -148,10 +171,13 @@ beforeEach(() => {
   fetchMock.mockReset()
   fetchMock.mockResolvedValue(Response.json(stockAnswer))
   vi.stubGlobal('fetch', fetchMock)
+  vi.stubGlobal('localStorage', memoryStorage())
+  auth.current = { user: null }
 })
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -288,6 +314,132 @@ describe('useCartActions: quantidade e remover', () => {
     await settle(() => result.current.remove('linha-vela'))
 
     expect(result.current.stock).toBeUndefined()
+  })
+})
+
+/**
+ * Enquanto o carrinho salvo ainda está sendo buscado, o plugin não tem `cartID`:
+ * um `addItem` nessa hora cria OUTRO carrinho, que a restauração depois
+ * sobrescreve (item perdido). O `add` espera pela mesma regra do `useCartState`.
+ */
+describe('useCartActions: adicionar enquanto o carrinho salvo é restaurado', () => {
+  /** A restauração fica em aberto; devolve como respondê-la. */
+  function restoring() {
+    localStorage.setItem('cart', '1')
+    const restore: { answer: (cart: Cart) => void; fail: () => void } = {
+      answer: () => undefined,
+      fail: () => undefined,
+    }
+    server.mockImplementationOnce(
+      () =>
+        new Promise<Cart>((resolve, reject) => {
+          restore.answer = resolve
+          restore.fail = () => reject(new Error('carrinho não encontrado'))
+        }),
+    )
+    return restore
+  }
+
+  function start<T>(action: () => Promise<T>): Promise<T> {
+    let started!: Promise<T>
+    act(() => {
+      started = action()
+    })
+    return started
+  }
+
+  const flush = () => act(async () => {})
+
+  test('espera a restauração (`pending`), sem criar outro carrinho; depois entra no restaurado', async () => {
+    const restore = restoring()
+    server.mockResolvedValueOnce(cartWith(vela(2)))
+    const { result } = renderActions()
+
+    const action = start(() => result.current.add({ product: 3 }))
+    await flush()
+    expect(result.current.pending).toBe(true)
+    expect(server.mock.calls).toEqual([['restore']])
+
+    act(() => restore.answer(cartWith(vela(1))))
+
+    expect(await finished(action)).toBe(true)
+    expect(server.mock.calls).toEqual([['restore'], ['add', { product: 3, variant: undefined }, 1]])
+    expect(toasts.success).toHaveBeenCalledWith('Item adicionado ao carrinho.')
+    expect(result.current.pending).toBe(false)
+  })
+
+  test('o `add` falha depois da espera: compara com o carrinho restaurado, não com o de antes', async () => {
+    const restore = restoring()
+    const { result } = renderActions()
+
+    const action = start(() => result.current.add({ product: 3 }))
+    act(() => restore.answer(cartWith(vela(1))))
+
+    expect(await finished(action)).toBe(false)
+    expect(toasts.error).toHaveBeenCalledWith(
+      'Não foi possível adicionar ao carrinho. Tente de novo.',
+    )
+    expect(toasts.success).not.toHaveBeenCalled()
+  })
+
+  test('o carrinho salvo não existe mais (o plugin apaga a chave): o `add` segue e cria um', async () => {
+    const restore = restoring()
+    server.mockResolvedValueOnce(cartWith(vela(1)))
+    const { result } = renderActions()
+
+    const action = start(() => result.current.add({ product: 3 }))
+    restore.fail()
+
+    expect(await finished(action)).toBe(true)
+    expect(server).toHaveBeenLastCalledWith('create', { product: 3, variant: undefined }, 1)
+  })
+
+  test('a restauração não responde: passado o prazo do `useCartState`, o `add` segue', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    restoring()
+    server.mockResolvedValueOnce(cartWith(vela(1)))
+    const { result } = renderActions()
+
+    const action = start(() => result.current.add({ product: 3 }))
+    act(() => vi.advanceTimersByTime(9_000))
+    await flush()
+    expect(server.mock.calls).toEqual([['restore']])
+
+    act(() => vi.advanceTimersByTime(1_000))
+
+    expect(await finished(action)).toBe(true)
+    expect(server).toHaveBeenLastCalledWith('create', { product: 3, variant: undefined }, 1)
+  })
+
+  test('login ainda respondendo: também espera; convidado sem carrinho, segue', async () => {
+    auth.current = { user: undefined }
+    server.mockResolvedValueOnce(cartWith(vela(1)))
+    const { result, rerender } = renderActions()
+
+    const action = start(() => result.current.add({ product: 3 }))
+    await flush()
+    expect(server).not.toHaveBeenCalled()
+
+    auth.current = { user: null }
+    rerender()
+
+    expect(await finished(action)).toBe(true)
+    expect(server).toHaveBeenCalledWith('create', { product: 3, variant: undefined }, 1)
+  })
+
+  test('desmontado durante a espera: o `add` não é feito e o cliente é avisado', async () => {
+    restoring()
+    const { result, unmount } = renderActions()
+
+    const action = start(() => result.current.add({ product: 3 }))
+    unmount()
+
+    expect(await finished(action)).toBe(false)
+    expect(server.mock.calls).toEqual([['restore']])
+    expect(toasts.error).toHaveBeenCalledWith(
+      'Não foi possível adicionar ao carrinho. Tente de novo.',
+    )
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })
 
