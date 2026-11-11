@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useId, useState } from 'react'
 
 import { type ExampleCard, ExampleProductCard } from '@/blocks/home/ExampleProductCard'
+import { CartAddProvider } from '@/components/Cart/CartAddProvider'
 import { CatalogCard } from '@/components/catalog/CatalogCard'
 import { Icon } from '@/components/ui/icon'
 import type { ShowcaseProduct } from '@/lib/showcase'
@@ -37,7 +38,9 @@ function itemsOf(cards: ShowcaseCards): Item[] {
  * Cabeçalho (título, abas, "Ver todos") e grade da vitrine (`.bs-head` e
  * `.bs-grid` de home.html). As abas filtram por categoria: escolha única, então
  * é grupo de rádio (docs/design.md, Componentes 6), com o visual de pill do
- * protótipo e o check na escolhida (estado não só pela cor).
+ * protótipo e o check na escolhida (estado não só pela cor). Com produtos
+ * reais, as ações do carrinho são uma só para a vitrine (`CartAddProvider` em
+ * volta da grade: o card que a aba esconde sai, a grade fica e vê o resultado).
  */
 export function ShowcaseGrid({
   title,
@@ -61,6 +64,14 @@ export function ShowcaseGrid({
   const showTabs = tabs && categories.length > 1
   const shown =
     showTabs && selected !== ALL ? items.filter((item) => item.category === selected) : items
+  // 2 colunas no celular (vão 12 px), 4 a partir de lg (vão 20 px), como o protótipo
+  const grid = (
+    <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5">
+      {shown.map((item) => (
+        <li key={item.key}>{item.node}</li>
+      ))}
+    </ul>
+  )
 
   return (
     <>
@@ -113,12 +124,7 @@ export function ShowcaseGrid({
           </Link>
         ) : null}
       </div>
-      {/* 2 colunas no celular (vão 12 px), 4 a partir de lg (vão 20 px), como o protótipo */}
-      <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5">
-        {shown.map((item) => (
-          <li key={item.key}>{item.node}</li>
-        ))}
-      </ul>
+      {cards.kind === 'real' ? <CartAddProvider>{grid}</CartAddProvider> : grid}
     </>
   )
 }

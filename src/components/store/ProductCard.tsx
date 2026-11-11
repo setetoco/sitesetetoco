@@ -131,7 +131,9 @@ export function ProductCard({
             aria-describedby={nameId}
             // Celular estreito: só "Adicionar" visível; o nome segue completo (WCAG 2.5.3).
             aria-label={availability === 'available' && !pending ? status.action : undefined}
-            className={CARD_ACTION_CLASS}
+            // Sem JavaScript o botão não faria nada: some (o card segue levando ao
+            // produto). "Esgotado" fica: é o estado, não uma ação.
+            className={cn(CARD_ACTION_CLASS, !soldOut && 'noscript:hidden')}
           >
             {availability === 'available' ? (
               <>

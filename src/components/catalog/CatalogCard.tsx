@@ -1,7 +1,6 @@
 'use client'
 
-import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
-
+import { useCartAdd } from '@/components/Cart/CartAddProvider'
 import { ExampleSeal } from '@/components/store/ExampleSeal'
 import { ProductCard } from '@/components/store/ProductCard'
 import type { StoreImageData } from '@/components/store/StoreImage'
@@ -54,9 +53,10 @@ function ExampleFavorite({ name }: { name: string }) {
 }
 
 /**
- * Card de produto real: `ProductCard` com o carrinho do plugin. Esgotado
- * bloqueia; com variação, a ação é "Ver opções" (a variação se escolhe na
- * página do produto); senão, adiciona direto.
+ * Card de produto real: `ProductCard` com o carrinho. Esgotado bloqueia; com
+ * variação, a ação é "Ver opções" (a variação se escolhe na página do produto);
+ * senão, adiciona direto pelas ações da lista (`CartAddProvider` em volta da
+ * grade), que conferem se o item entrou e dão o aviso de sucesso ou de erro.
  */
 export function CatalogCard({
   product,
@@ -71,7 +71,7 @@ export function CatalogCard({
   /** Coração de exemplo (só no desenvolvimento); em produção nem é renderizado. */
   showExamples?: boolean
 }) {
-  const { addItem } = useCart()
+  const add = useCartAdd()
   const availability = !product.inStock
     ? 'soldOut'
     : product.hasVariants
@@ -90,8 +90,7 @@ export function CatalogCard({
       availability={availability}
       corner={showExamples ? <ExampleFavorite name={product.title} /> : undefined}
       onAddToCart={async () => {
-        await addItem({ product: product.id })
-        toast.success('Item adicionado ao carrinho.')
+        await add({ product: product.id })
       }}
     />
   )

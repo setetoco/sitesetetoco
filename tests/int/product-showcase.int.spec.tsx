@@ -1,6 +1,14 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render as renderInPage,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import type { ArrayField, BlocksField, Field, Tab } from 'payload'
-import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+import type { ReactNode } from 'react'
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { ProductShowcaseBlock, showcaseContent } from '@/blocks/home/ProductShowcase/Component'
 import { ProductShowcase } from '@/blocks/home/ProductShowcase/config'
@@ -13,16 +21,29 @@ import type {
   ProductShowcaseBlock as ShowcaseData,
 } from '@/payload-types'
 
+import {
+  FakeEcommerceProvider,
+  cartActionsMounted,
+  cartWith,
+  server,
+  type CartItem,
+} from '../helpers/fakeEcommerce'
+import { memoryStorage } from '../helpers/memoryStorage'
+
 /**
  * Etapa 6, tarefa 10: o bloco "Mais vendidos" da home (home.html L2068–2232).
  * Título honesto pelo modo ("Destaques" no sorteio), cards reais com o carrinho
  * do plugin, cards do protótipo só no desenvolvimento e com o selo.
  */
 
-const cart = vi.hoisted(() => ({ addItem: vi.fn(() => Promise.resolve()) }))
-vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
-  useCart: () => ({ addItem: cart.addItem }),
+// O carrinho é o do provider falso do plugin; as ações são as de verdade, contadas.
+vi.mock('@payloadcms/plugin-ecommerce/client/react', async () => ({
+  useCart: (await import('../helpers/fakeEcommerce')).useFakeCart,
 }))
+vi.mock('@/components/Cart/useCartActions', async (importOriginal) =>
+  (await import('../helpers/fakeEcommerce')).countedCartActions(await importOriginal()),
+)
+vi.mock('@/providers/Auth', () => ({ useAuth: () => ({ user: null }) }))
 const showcase = vi.hoisted(() => ({ get: vi.fn() }))
 vi.mock('@/lib/showcase', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/showcase')>()),
@@ -49,11 +70,24 @@ beforeAll(() => {
   })) as unknown as typeof window.matchMedia
 })
 
+beforeEach(() => {
+  vi.stubGlobal('localStorage', memoryStorage())
+  // o estoque buscado depois de uma falha: sem rede no teste
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(null, { status: 503 })),
+  )
+})
+
 afterEach(() => {
   cleanup()
-  cart.addItem.mockClear()
+  server.mockReset()
   showcase.get.mockReset()
+  vi.unstubAllGlobals()
 })
+
+/** A página com o provider do plugin (sem carrinho salvo), como no layout da loja. */
+const render = (ui: ReactNode) => renderInPage(ui, { wrapper: FakeEcommerceProvider })
 
 const product = (over: Partial<ShowcaseProduct> = {}): ShowcaseProduct => ({
   id: 1,
@@ -127,18 +161,40 @@ describe('productShowcase: título pelo modo', () => {
 })
 
 describe('productShowcase: cards reais', () => {
-  test('sem variação: "Adicionar ao carrinho" chama o carrinho do plugin com o produto', async () => {
+  test('sem variação: "Adicionar ao carrinho" manda o produto e avisa o sucesso uma vez', async () => {
     const success = vi.spyOn(toast, 'success').mockImplementation(() => 1)
+    server.mockImplementation(async (_action, item) =>
+      cartWith({ id: 'nova', ...(item as object), quantity: 1 } as CartItem),
+    )
     render(view(block(), { mode: 'picked', products: [product({ id: 42 })] })!)
     expect(screen.getByRole('link', { name: 'Vela de teste' }).getAttribute('href')).toBe(
       '/produto/vela-de-teste',
     )
-    await act(async () =>
-      fireEvent.click(screen.getByRole('button', { name: 'Adicionar ao carrinho' })),
-    )
-    expect(cart.addItem).toHaveBeenCalledWith({ product: 42 })
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar ao carrinho' }))
+    await waitFor(() => expect(success).toHaveBeenCalledOnce())
     expect(success).toHaveBeenCalledWith('Item adicionado ao carrinho.')
+    expect(server).toHaveBeenCalledExactlyOnceWith('create', { product: 42 }, 1)
     success.mockRestore()
+  })
+
+  test('o plugin engole o erro e o item não entra: toast de erro, nunca o de sucesso', async () => {
+    const success = vi.spyOn(toast, 'success').mockImplementation(() => 1)
+    const error = vi.spyOn(toast, 'error').mockImplementation(() => 1)
+    server.mockRejectedValue(new Error('rede'))
+    render(view(block(), { mode: 'picked', products: [product({ id: 42 })] })!)
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar ao carrinho' }))
+    await waitFor(() => expect(error).toHaveBeenCalledOnce())
+    expect(error).toHaveBeenCalledWith('Não foi possível adicionar ao carrinho. Tente de novo.')
+    expect(success).not.toHaveBeenCalled()
+    success.mockRestore()
+    error.mockRestore()
+  })
+
+  test('as ações do carrinho são uma só para a vitrine, nunca uma por card', () => {
+    const products = [1, 2, 3].map((id) => product({ id, slug: `vela-${id}`, title: `Vela ${id}` }))
+    render(view(block(), { mode: 'picked', products })!)
+    expect(screen.getAllByRole('article')).toHaveLength(3)
+    expect(cartActionsMounted.count).toBe(1)
   })
 
   test('com variação: link "Ver opções" para o produto, sem adicionar direto', () => {
@@ -147,7 +203,7 @@ describe('productShowcase: cards reais', () => {
     expect(link.getAttribute('href')).toBe('/produto/vela-de-teste')
     expect(screen.queryByRole('button', { name: /Adicionar/ })).toBeNull()
     fireEvent.click(link)
-    expect(cart.addItem).not.toHaveBeenCalled()
+    expect(server).not.toHaveBeenCalled()
   })
 
   test('com variação: "a partir de" antes do preço; sem variação, só o preço', () => {
@@ -170,7 +226,7 @@ describe('productShowcase: cards reais', () => {
     const button = screen.getByRole('button', { name: 'Esgotado' })
     expect(button.getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(button)
-    expect(cart.addItem).not.toHaveBeenCalled()
+    expect(server).not.toHaveBeenCalled()
   })
 
   test('preço em R$ e sem nota, preço antigo ou selo inventado', () => {
@@ -321,7 +377,9 @@ describe('productShowcase: exemplo do protótipo', () => {
     )
     fireEvent.click(buttons[0]!)
     expect(success).toHaveBeenCalledWith('Este é um cartão de exemplo.')
-    expect(cart.addItem).not.toHaveBeenCalled()
+    expect(server).not.toHaveBeenCalled()
+    // os cartões de exemplo não usam o carrinho: nenhuma ação montada
+    expect(cartActionsMounted.count).toBe(0)
     success.mockRestore()
   })
 

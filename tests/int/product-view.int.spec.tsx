@@ -1,9 +1,14 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import type { ComponentProps } from 'react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { ComponentProps, ReactElement, ReactNode } from 'react'
+import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { ProductView } from '@/components/product/ProductView.client'
 import type { PageVariant, VariantGroup } from '@/lib/product/types'
+import type { Cart } from '@/payload-types'
+
+import { FakeEcommerceProvider, cartWith, server, type CartItem } from '../helpers/fakeEcommerce'
+import { memoryStorage } from '../helpers/memoryStorage'
 
 /**
  * Etapa 8, tarefa 9: a área de compra da página do produto (linha da
@@ -23,16 +28,12 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }))
 
-type CartLine = { product: unknown; variant?: unknown; quantity: number }
-
-/** `cart` começa `undefined`, como no plugin antes de o carrinho carregar. */
-const shop = vi.hoisted(() => ({
-  addItem: vi.fn(),
-  cart: undefined as { items: CartLine[] } | undefined,
+// O carrinho é o do provider falso do plugin (`tests/helpers/fakeEcommerce.tsx`);
+// as ações e o estado do carrinho são os de verdade (`useCartActions`, `useCartState`).
+vi.mock('@payloadcms/plugin-ecommerce/client/react', async () => ({
+  useCart: (await import('../helpers/fakeEcommerce')).useFakeCart,
 }))
-vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
-  useCart: () => ({ addItem: shop.addItem, cart: shop.cart }),
-}))
+vi.mock('@/providers/Auth', () => ({ useAuth: () => ({ user: null }) }))
 
 const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('@/components/ui/sonner', () => ({
@@ -90,7 +91,7 @@ const simple = (overrides: Partial<ViewData> = {}) =>
 const badge = () => document.querySelector<HTMLElement>('[data-slot="badge"]')!
 const buyButton = () => screen.getByRole('button', { name: /Adicionar ao carrinho|Esgotado/ })
 
-/** Promessa que o teste resolve quando quer: o `addItem` "na rede". */
+/** Promessa que o teste resolve quando quer: o pedido de adicionar "na rede". */
 function deferred() {
   let resolve!: () => void
   const promise = new Promise<void>((done) => {
@@ -99,15 +100,57 @@ function deferred() {
   return { promise, resolve }
 }
 
+type Added = { product: number; variant?: number }
+
+/** O carrinho no servidor falso: começa com o do `renderView`. */
+let saved: Cart | undefined
+let lines = 0
+
+/** Servidor que aceita o pedido de adicionar: o item entra como linha nova. */
+async function acceptAdd(action: string, ...args: unknown[]): Promise<Cart> {
+  if (action !== 'add' && action !== 'create') throw new Error(`pedido inesperado: ${action}`)
+  const [item, quantity] = args as [Added, number]
+  const line = { id: `linha-${++lines}`, product: item.product, variant: item.variant, quantity }
+  saved = cartWith(...(saved?.items ?? []), line as CartItem)
+  return saved
+}
+
+/** Os itens que foram pedidos ao carrinho (criar ou adicionar), na ordem. */
+const added = () =>
+  server.mock.calls.flatMap(([action, item]) =>
+    action === 'add' || action === 'create' ? [item] : [],
+  )
+
+/** Linha do carrinho como o plugin guarda (ids ou relações populadas). */
+const inCart = (product: unknown, variant: unknown, quantity: number) =>
+  ({ id: `salva-${++lines}`, product, variant, quantity }) as CartItem
+
+function Shop({ cart, children }: { cart?: Cart; children: ReactNode }) {
+  return <FakeEcommerceProvider initial={cart}>{children}</FakeEcommerceProvider>
+}
+
+/** A página com o carrinho do plugin (sem `cart`: nenhum carrinho salvo). */
+function renderView(ui: ReactElement, cart?: Cart) {
+  saved = cart
+  return render(ui, { wrapper: ({ children }) => <Shop cart={cart}>{children}</Shop> })
+}
+
 beforeEach(() => {
-  shop.addItem.mockResolvedValue(undefined)
+  vi.stubGlobal('localStorage', memoryStorage())
+  // o estoque buscado depois de uma falha: sem rede no teste
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(null, { status: 503 })),
+  )
+  server.mockImplementation(acceptAdd)
 })
 
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   vi.clearAllMocks()
-  shop.cart = undefined
+  vi.unstubAllGlobals()
+  server.mockReset()
   window.history.replaceState(null, '', '/')
 })
 
@@ -118,7 +161,7 @@ describe('layout', () => {
    * de lado em 320 px. O jsdom não mede layout; a medida real é e2e.
    */
   test('os invólucros da galeria e da compra podem encolher (min-w-0) para a lista de miniaturas rolar', () => {
-    render(<ProductView data={product()} initialVariantId={7} />)
+    renderView(<ProductView data={product()} initialVariantId={7} />)
     const galleryWrapper = screen.getByRole('region', { name: 'Fotos do produto' }).parentElement!
     const buy = screen.getByRole('region', { name: 'Informações de compra' })
     expect(galleryWrapper.classList.contains('min-w-0')).toBe(true)
@@ -128,26 +171,26 @@ describe('layout', () => {
 
 describe('cabeçalho da compra', () => {
   test('linha da categoria (só o nome) acima do h1 com o nome', () => {
-    render(<ProductView data={product()} initialVariantId={7} />)
+    renderView(<ProductView data={product()} initialVariantId={7} />)
     const heading = screen.getByRole('heading', { level: 1, name: 'Vela de 7 dias' })
     const line = screen.getByText('Velas')
     expect(line.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   test('sem categoria: sem a linha', () => {
-    render(<ProductView data={product({ category: null })} initialVariantId={7} />)
+    renderView(<ProductView data={product({ category: null })} initialVariantId={7} />)
     expect(screen.queryByText('Velas')).toBeNull()
   })
 
   test('comprável: selo "Disponível" no tom de sucesso', () => {
-    render(<ProductView data={product()} initialVariantId={7} />)
+    renderView(<ProductView data={product()} initialVariantId={7} />)
     expect(badge().textContent).toBe('Disponível')
     expect(badge().className).toContain('bg-feedback-sucesso-fundo')
   })
 
   test('variação sem estoque: selo "Esgotado" no tom de erro', () => {
     const data = product({ variants: [variant(7, { inventory: 0 }), azul] })
-    render(<ProductView data={data} initialVariantId={7} />)
+    renderView(<ProductView data={data} initialVariantId={7} />)
     expect(badge().textContent).toBe('Esgotado')
     expect(badge().className).toContain('bg-feedback-erro-fundo')
   })
@@ -155,31 +198,31 @@ describe('cabeçalho da compra', () => {
 
 describe('preço', () => {
   test('preço da variação, linha do Pix e parcelas', () => {
-    render(<ProductView data={product()} initialVariantId={8} />)
+    renderView(<ProductView data={product()} initialVariantId={8} />)
     expect(screen.getByText('R$ 31,90')).toBeTruthy()
     expect(screen.getByText('R$ 30,31 no Pix (5% de desconto)')).toBeTruthy()
     expect(screen.getByText('ou 3x de R$ 10,63 sem juros')).toBeTruthy()
   })
 
   test('"unidade · 700 g" só com o peso preenchido', () => {
-    render(<ProductView data={simple({ weightGrams: 700 })} initialVariantId={null} />)
+    renderView(<ProductView data={simple({ weightGrams: 700 })} initialVariantId={null} />)
     // número e unidade nunca se separam na quebra de linha
     expect(screen.getByText(/^unidade/).textContent).toBe('unidade · 700\u00a0g')
     cleanup()
-    render(<ProductView data={simple()} initialVariantId={null} />)
+    renderView(<ProductView data={simple()} initialVariantId={null} />)
     expect(screen.queryByText(/unidade/)).toBeNull()
   })
 
   test('esgotado: o preço segue visível, em texto-secundario', () => {
     const data = product({ variants: [variant(7, { inventory: 0 }), azul] })
-    render(<ProductView data={data} initialVariantId={7} />)
+    renderView(<ProductView data={data} initialVariantId={7} />)
     expect(screen.getByText('R$ 24,90').className).toContain('text-texto-secundario')
   })
 
   test('variação sem preço (aberta por ?variacao): sem preço, Pix ou parcelas; "Esgotado" e compra travada', () => {
     const data = product({ variants: [variant(7, { cents: null, inventory: 5 }), azul] })
     window.history.replaceState(null, '', '/produto/vela-7-dias?variacao=verde')
-    render(<ProductView data={data} initialVariantId={8} />)
+    renderView(<ProductView data={data} initialVariantId={8} />)
     // nem o "a partir de" do produto nem o preço de outra variação
     expect(screen.queryAllByText(/R\$/)).toHaveLength(0)
     expect(screen.queryByText(/Pix/)).toBeNull()
@@ -188,21 +231,21 @@ describe('preço', () => {
     const button = screen.getByRole('button', { name: 'Esgotado' })
     expect(button.getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(button)
-    expect(shop.addItem).not.toHaveBeenCalled()
+    expect(added()).toEqual([])
   })
 
   test('comprável: o preço em texto-primario', () => {
-    render(<ProductView data={product()} initialVariantId={7} />)
+    renderView(<ProductView data={product()} initialVariantId={7} />)
     expect(screen.getByText('R$ 24,90').className).toContain('text-texto-primario')
   })
 })
 
 describe('aviso de segurança', () => {
   test('só aparece com o texto do painel', () => {
-    render(<ProductView data={product()} initialVariantId={7} />)
+    renderView(<ProductView data={product()} initialVariantId={7} />)
     expect(screen.queryByRole('note', { name: 'Aviso de segurança' })).toBeNull()
     cleanup()
-    render(
+    renderView(
       <ProductView
         data={product({ safetyNotice: 'Nunca deixe a vela acesa sem supervisão.' })}
         initialVariantId={7}
@@ -213,145 +256,204 @@ describe('aviso de segurança', () => {
   })
 })
 
+const SUCCESS = 'Item adicionado ao carrinho.'
+const FAILURE = 'Não foi possível adicionar ao carrinho. Tente de novo.'
+
+/** Clica em "Adicionar ao carrinho" e espera o carrinho responder (um toast). */
+async function addToCart() {
+  fireEvent.click(screen.getByRole('button', { name: 'Adicionar ao carrinho' }))
+  await waitFor(() =>
+    expect(toasts.success.mock.calls.length + toasts.error.mock.calls.length).toBe(1),
+  )
+}
+
+/**
+ * Etapa 9, tarefa 11: o botão passa pelas ações do carrinho (`useCartActions`),
+ * que conferem pelo próprio carrinho se o item entrou (o plugin engole os erros).
+ */
 describe('botão de compra', () => {
   test('"Compra segura · Mercado Pago" logo abaixo do botão', () => {
-    render(<ProductView data={product()} initialVariantId={7} />)
+    renderView(<ProductView data={product()} initialVariantId={7} />)
     const trust = screen.getByText('Compra segura · Mercado Pago')
     expect(
       buyButton().compareDocumentPosition(trust) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
   })
 
-  test('comprável: "Adicionar ao carrinho" manda produto e variação e avisa no toast', async () => {
-    render(<ProductView data={product()} initialVariantId={8} />)
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Adicionar ao carrinho' }))
-    })
-    expect(shop.addItem).toHaveBeenCalledWith({ product: 1, variant: 8 })
-    expect(toasts.success).toHaveBeenCalledWith('Item adicionado ao carrinho.')
+  test('comprável: "Adicionar ao carrinho" manda produto e variação e avisa no toast uma vez', async () => {
+    renderView(<ProductView data={product()} initialVariantId={8} />)
+    await addToCart()
+    expect(added()).toEqual([{ product: 1, variant: 8 }])
+    expect(toasts.success).toHaveBeenCalledExactlyOnceWith(SUCCESS)
+    expect(toasts.error).not.toHaveBeenCalled()
   })
 
   test('sem variação: manda só o produto', async () => {
-    render(<ProductView data={simple()} initialVariantId={null} />)
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Adicionar ao carrinho' }))
-    })
-    expect(shop.addItem).toHaveBeenCalledTimes(1)
-    expect(shop.addItem.mock.calls[0]![0]).toEqual({ product: 1 })
+    renderView(<ProductView data={simple()} initialVariantId={null} />)
+    await addToCart()
+    expect(added()).toEqual([{ product: 1 }])
   })
 
-  test('clique duplo enquanto o addItem não volta: um pedido só, e o botão volta ao fim', async () => {
+  test('clique duplo enquanto o carrinho não responde: um pedido só, e o botão volta ao fim', async () => {
     const request = deferred()
-    shop.addItem.mockReturnValue(request.promise)
-    render(<ProductView data={product()} initialVariantId={7} />)
+    server.mockImplementation(async (action, ...args) => {
+      await request.promise
+      return acceptAdd(action, ...args)
+    })
+    renderView(<ProductView data={product()} initialVariantId={7} />)
     const button = screen.getByRole('button', { name: 'Adicionar ao carrinho' })
     fireEvent.click(button)
     fireEvent.click(button)
-    expect(shop.addItem).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(server).toHaveBeenCalledOnce())
+    // travado por `aria-disabled` (focável), nunca `disabled`
     expect(button.getAttribute('aria-busy')).toBe('true')
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    expect(button.hasAttribute('disabled')).toBe(false)
     await act(async () => request.resolve())
-    expect(button.getAttribute('aria-busy')).toBeNull()
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBeNull())
+    expect(added()).toEqual([{ product: 1, variant: 7 }])
     expect(screen.getByRole('button', { name: 'Adicionar ao carrinho' })).toBe(button)
   })
 
   test('esgotado: "Esgotado" com aria-disabled, focável, e o clique não manda nada', () => {
-    render(<ProductView data={simple({ inventory: 0 })} initialVariantId={null} />)
+    renderView(<ProductView data={simple({ inventory: 0 })} initialVariantId={null} />)
     const button = screen.getByRole('button', { name: 'Esgotado' })
     expect(button.getAttribute('aria-disabled')).toBe('true')
     expect(button.hasAttribute('disabled')).toBe(false)
     fireEvent.click(button)
-    expect(shop.addItem).not.toHaveBeenCalled()
+    expect(added()).toEqual([])
   })
 })
 
 /**
  * A validação de estoque do carrinho do plugin está desligada: quem impede pôr
- * no carrinho mais do que há é o botão. O carrinho vem com as relações
- * populadas (`cartsFetchQuery` com `depth: 2`) ou só com os ids.
+ * no carrinho mais do que há é o botão (e o gancho de estoque do servidor). A
+ * conta é a da regra do carrinho (`totalsByStockKey`): por item de estoque (a
+ * variação, se houver; senão o produto), somando as linhas. O carrinho vem com
+ * as relações populadas (`cartsFetchQuery` com `depth: 2`) ou só com os ids.
  */
 describe('botão de compra: estoque que já está no carrinho', () => {
   const ALL_IN_CART = 'Todo o estoque já está no carrinho'
 
   test('abaixo do estoque: o botão segue livre e manda o item', async () => {
-    shop.cart = { items: [{ product: 1, variant: 7, quantity: 2 }] }
-    render(<ProductView data={product()} initialVariantId={7} />)
+    renderView(<ProductView data={product()} initialVariantId={7} />, cartWith(inCart(1, 7, 2)))
     expect(screen.queryByRole('button', { name: ALL_IN_CART })).toBeNull()
-    const button = screen.getByRole('button', { name: 'Adicionar ao carrinho' })
-    expect(button.getAttribute('aria-disabled')).toBeNull()
-    await act(async () => {
-      fireEvent.click(button)
-    })
-    expect(shop.addItem).toHaveBeenCalledWith({ product: 1, variant: 7 })
+    expect(buyButton().getAttribute('aria-disabled')).toBeNull()
+    await addToCart()
+    expect(added()).toEqual([{ product: 1, variant: 7 }])
   })
 
   test('igual ao estoque: bloqueado (aria-disabled, focável) com o motivo no texto, e o clique não manda nada', () => {
-    shop.cart = { items: [{ product: 1, variant: 7, quantity: 3 }] }
-    render(<ProductView data={product()} initialVariantId={7} />)
+    renderView(<ProductView data={product()} initialVariantId={7} />, cartWith(inCart(1, 7, 3)))
     const button = screen.getByRole('button', { name: ALL_IN_CART })
     expect(button.getAttribute('aria-disabled')).toBe('true')
     expect(button.hasAttribute('disabled')).toBe(false)
     expect(screen.queryByRole('button', { name: 'Adicionar ao carrinho' })).toBeNull()
     fireEvent.click(button)
-    expect(shop.addItem).not.toHaveBeenCalled()
+    expect(added()).toEqual([])
     // o produto segue à venda: o selo não vira "Esgotado"
     expect(badge().textContent).toBe('Disponível')
   })
 
+  test('linhas do mesmo item somam: 1 + 2 da Verde travam o estoque de 3', () => {
+    renderView(
+      <ProductView data={product()} initialVariantId={7} />,
+      cartWith(inCart(1, 7, 1), inCart(1, 7, 2)),
+    )
+    expect(screen.getByRole('button', { name: ALL_IN_CART })).toBeTruthy()
+  })
+
   test('a conta é da variação escolhida: o estoque da Verde no carrinho não trava a Azul', () => {
-    shop.cart = { items: [{ product: 1, variant: 7, quantity: 3 }] }
-    const { rerender } = render(<ProductView data={product()} initialVariantId={8} />)
+    const { rerender } = renderView(
+      <ProductView data={product()} initialVariantId={8} />,
+      cartWith(inCart(1, 7, 3)),
+    )
     expect(screen.getByRole('button', { name: 'Adicionar ao carrinho' })).toBeTruthy()
     rerender(<ProductView data={product()} initialVariantId={7} />)
     expect(screen.getByRole('button', { name: ALL_IN_CART })).toBeTruthy()
   })
 
-  test('a mesma variação em outro produto não conta', () => {
-    shop.cart = { items: [{ product: 2, variant: 7, quantity: 3 }] }
-    render(<ProductView data={product()} initialVariantId={7} />)
-    expect(screen.getByRole('button', { name: 'Adicionar ao carrinho' })).toBeTruthy()
+  test('a variação é o item de estoque: a linha dela conta mesmo com outro produto (a regra do carrinho)', () => {
+    renderView(<ProductView data={product()} initialVariantId={7} />, cartWith(inCart(2, 7, 3)))
+    expect(screen.getByRole('button', { name: ALL_IN_CART })).toBeTruthy()
   })
 
   test('carrinho com as relações populadas (produto e variação como documento): conta igual', () => {
-    shop.cart = { items: [{ product: { id: 1 }, variant: { id: 7 }, quantity: 3 }] }
-    render(<ProductView data={product()} initialVariantId={7} />)
+    renderView(
+      <ProductView data={product()} initialVariantId={7} />,
+      cartWith(inCart({ id: 1 }, { id: 7 }, 3)),
+    )
     expect(screen.getByRole('button', { name: ALL_IN_CART })).toBeTruthy()
   })
 
   test('sem variação: vale o estoque do produto', () => {
-    shop.cart = { items: [{ product: { id: 1 }, variant: null, quantity: 1 }] }
-    const { rerender } = render(<ProductView data={simple()} initialVariantId={null} />)
+    renderView(
+      <ProductView data={simple()} initialVariantId={null} />,
+      cartWith(inCart({ id: 1 }, null, 1)),
+    )
     expect(screen.getByRole('button', { name: 'Adicionar ao carrinho' })).toBeTruthy()
-    shop.cart = { items: [{ product: { id: 1 }, variant: null, quantity: 2 }] }
-    rerender(<ProductView data={simple()} initialVariantId={null} />)
+    cleanup()
+    renderView(
+      <ProductView data={simple()} initialVariantId={null} />,
+      cartWith(inCart({ id: 1 }, null, 2)),
+    )
     expect(screen.getByRole('button', { name: ALL_IN_CART })).toBeTruthy()
   })
 
   test('esgotado continua "Esgotado", mesmo com o item no carrinho', () => {
-    shop.cart = { items: [{ product: 1, variant: null, quantity: 1 }] }
-    render(<ProductView data={simple({ inventory: 0 })} initialVariantId={null} />)
+    renderView(
+      <ProductView data={simple({ inventory: 0 })} initialVariantId={null} />,
+      cartWith(inCart(1, null, 1)),
+    )
     expect(screen.getByRole('button', { name: 'Esgotado' })).toBeTruthy()
   })
 })
 
 describe('botão de compra: falha ao adicionar', () => {
-  test('addItem falha: toast de erro, nenhum de sucesso, e o botão volta', async () => {
-    shop.addItem.mockRejectedValue(new Error('rede'))
-    render(<ProductView data={product()} initialVariantId={7} />)
+  test('o plugin engole o erro e o item não entra: toast de erro, nenhum de sucesso, e o botão volta', async () => {
+    server.mockRejectedValue(new Error('rede'))
+    renderView(<ProductView data={product()} initialVariantId={7} />)
     const button = screen.getByRole('button', { name: 'Adicionar ao carrinho' })
-    await act(async () => {
-      fireEvent.click(button)
-    })
-    expect(toasts.error).toHaveBeenCalledWith(
-      'Não foi possível adicionar ao carrinho. Tente de novo.',
-    )
+    await addToCart()
+    expect(toasts.error).toHaveBeenCalledExactlyOnceWith(FAILURE)
     expect(toasts.success).not.toHaveBeenCalled()
-    expect(button.getAttribute('aria-busy')).toBeNull()
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBeNull())
+  })
+})
+
+/**
+ * Sem JavaScript não há carrinho (ele fica no navegador): no lugar do botão de
+ * compra, o aviso do `<noscript>`; o botão some (`noscript:hidden`). Esgotado
+ * segue "Esgotado": ligar o JavaScript não deixaria comprar.
+ */
+describe('botão de compra: sem JavaScript', () => {
+  const NO_SCRIPT = 'Ative o JavaScript para comprar.'
+
+  /** O HTML do servidor como o navegador sem JavaScript lê (o <noscript> vira DOM). */
+  const serverHtml = (ui: ReactElement) =>
+    new DOMParser().parseFromString(renderToString(<Shop>{ui}</Shop>), 'text/html')
+
+  test('comprável: "Ative o JavaScript para comprar." e o botão escondido', () => {
+    const doc = serverHtml(<ProductView data={product()} initialVariantId={7} />)
+    // o outro <noscript> da página é o formulário da variação (etapa 8)
+    expect([...doc.querySelectorAll('noscript')].map((n) => n.textContent)).toContain(NO_SCRIPT)
+    const button = [...doc.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Adicionar ao carrinho'),
+    )
+    expect(button?.closest('[class~="noscript:hidden"]')).toBeTruthy()
+  })
+
+  test('esgotado: segue "Esgotado", sem o aviso', () => {
+    const doc = serverHtml(<ProductView data={simple({ inventory: 0 })} initialVariantId={null} />)
+    expect(doc.body.textContent).not.toContain(NO_SCRIPT)
+    const button = [...doc.querySelectorAll('button')].find((b) => b.textContent === 'Esgotado')
+    expect(button?.closest('[class~="noscript:hidden"]')).toBeNull()
   })
 })
 
 describe('variação', () => {
   test('produto sem variação (mesmo com tipos e variações antigas no cadastro): sem seletor', () => {
-    render(
+    renderView(
       <ProductView
         data={simple({ groups: [COR], variants: [verde, azul] })}
         initialVariantId={null}
@@ -364,7 +466,7 @@ describe('variação', () => {
     const pushState = vi.spyOn(window.history, 'pushState')
     const data = product({ variants: [variant(7, { inventory: 0 }), azul] })
     window.history.replaceState(null, '', '/produto/vela-7-dias')
-    const { rerender } = render(<ProductView data={data} initialVariantId={7} />)
+    const { rerender } = renderView(<ProductView data={data} initialVariantId={7} />)
     expect(badge().textContent).toBe('Esgotado')
 
     fireEvent.click(screen.getByRole('radio', { name: /Azul/ }))
@@ -377,24 +479,20 @@ describe('variação', () => {
     rerender(<ProductView data={data} initialVariantId={7} />)
     expect(screen.getByText('R$ 31,90')).toBeTruthy()
     expect(badge().textContent).toBe('Disponível')
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Adicionar ao carrinho' }))
-    })
-    expect(shop.addItem).toHaveBeenCalledWith({ product: 1, variant: 8 })
+    await addToCart()
+    expect(added()).toEqual([{ product: 1, variant: 8 }])
   })
 
   test('voltar e avançar no navegador: a variação é a do endereço; sem ou com valor desconhecido, a da página', async () => {
-    const { rerender } = render(<ProductView data={product()} initialVariantId={7} />)
+    const { rerender } = renderView(<ProductView data={product()} initialVariantId={7} />)
     expect(screen.getByText('R$ 24,90')).toBeTruthy()
 
     window.history.replaceState(null, '', '/produto/vela-7-dias?variacao=azul')
     rerender(<ProductView data={product()} initialVariantId={7} />)
     expect(screen.getByText('R$ 31,90')).toBeTruthy()
     expect(screen.getByRole('radio', { name: /Azul/ }).getAttribute('aria-checked')).toBe('true')
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Adicionar ao carrinho' }))
-    })
-    expect(shop.addItem).toHaveBeenCalledWith({ product: 1, variant: 8 })
+    await addToCart()
+    expect(added()).toEqual([{ product: 1, variant: 8 }])
 
     window.history.replaceState(null, '', '/produto/vela-7-dias?variacao=roxo')
     rerender(<ProductView data={product()} initialVariantId={7} />)
@@ -409,7 +507,7 @@ describe('variação', () => {
   test('?variacao repetido (dois valores válidos): vale a variação da página, como no servidor, nunca um dos valores', () => {
     // o servidor lê o repetido como lista e fica na escolha padrão; o navegador tem de fazer o mesmo
     window.history.replaceState(null, '', '/produto/vela-7-dias?variacao=azul&variacao=verde')
-    const { rerender } = render(<ProductView data={product()} initialVariantId={7} />)
+    const { rerender } = renderView(<ProductView data={product()} initialVariantId={7} />)
     expect(screen.getByText('R$ 24,90')).toBeTruthy()
     expect(screen.getByRole('radio', { name: /Verde/ }).getAttribute('aria-checked')).toBe('true')
 
@@ -421,7 +519,7 @@ describe('variação', () => {
   })
 
   test('o servidor manda outra variação (link sem parâmetro): a tela segue a página', () => {
-    const { rerender } = render(<ProductView data={product()} initialVariantId={7} />)
+    const { rerender } = renderView(<ProductView data={product()} initialVariantId={7} />)
     rerender(<ProductView data={product()} initialVariantId={8} />)
     expect(screen.getByText('R$ 31,90')).toBeTruthy()
     expect(screen.getByRole('radio', { name: /Azul/ }).getAttribute('aria-checked')).toBe('true')
@@ -431,7 +529,7 @@ describe('variação', () => {
     const sku = () =>
       within(document.querySelector('dl')!).getByText('SKU').nextElementSibling?.textContent
     const data = product({ sku: 'VEL-7D' })
-    const { rerender } = render(<ProductView data={data} initialVariantId={7} />)
+    const { rerender } = renderView(<ProductView data={data} initialVariantId={7} />)
     expect(screen.getByRole('heading', { level: 2, name: 'Ficha do produto' })).toBeTruthy()
     expect(sku()).toBe('VEL-VERDE')
     fireEvent.click(screen.getByRole('radio', { name: /Azul/ }))
@@ -441,7 +539,7 @@ describe('variação', () => {
 
   test('variação sem SKU: o SKU do produto', () => {
     const data = product({ sku: 'VEL-7D', variants: [variant(7), azul] })
-    render(<ProductView data={data} initialVariantId={7} />)
+    renderView(<ProductView data={data} initialVariantId={7} />)
     expect(
       within(document.querySelector('dl')!).getByText('SKU').nextElementSibling?.textContent,
     ).toBe('VEL-7D')
@@ -458,7 +556,7 @@ describe('variação', () => {
       within(screen.getByRole('region', { name: 'Fotos do produto' }))
         .getAllByRole('img')
         .find((img) => !img.closest('button'))!
-    const { rerender } = render(<ProductView data={data} initialVariantId={7} />)
+    const { rerender } = renderView(<ProductView data={data} initialVariantId={7} />)
     expect(main().getAttribute('alt')).toBe('Vela verde')
     fireEvent.click(screen.getByRole('radio', { name: /Azul/ }))
     rerender(<ProductView data={data} initialVariantId={7} />)
@@ -466,11 +564,11 @@ describe('variação', () => {
   })
 
   test('variações ligadas sem nenhuma à venda: "Esgotado", preço "a partir de" em texto-secundario, sem seletor nem compra', () => {
-    render(<ProductView data={product({ variants: [] })} initialVariantId={null} />)
+    renderView(<ProductView data={product({ variants: [] })} initialVariantId={null} />)
     expect(badge().textContent).toBe('Esgotado')
     expect(screen.getByText('R$ 24,90').className).toContain('text-texto-secundario')
     expect(screen.queryByRole('radiogroup')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Esgotado' }))
-    expect(shop.addItem).not.toHaveBeenCalled()
+    expect(added()).toEqual([])
   })
 })

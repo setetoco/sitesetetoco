@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import React from 'react'
 
+import { CartAddProvider } from '@/components/Cart/CartAddProvider'
 import { EmptyState } from '@/components/store/EmptyState'
 import { Button } from '@/components/ui/button'
 import { type CatalogQuery, catalogHref, NO_FILTERS } from '@/lib/catalog/params'
@@ -40,6 +41,7 @@ const cardProduct = ({
  * (vão 12 px) e 3 a partir de `md` (vão 20 px a partir de `lg`), como o
  * protótipo. Com a coluna de filtros ao lado (a partir de `lg`), 4 colunas
  * deixariam o card com ~160 px e o botão "Adicionar ao carrinho" sem espaço.
+ * As ações do carrinho são uma só para a grade (`CartAddProvider`).
  */
 export function CatalogGrid({
   items,
@@ -50,19 +52,21 @@ export function CatalogGrid({
   showExamples?: boolean
 }) {
   return (
-    // role="list": o WebKit deixa de expor a lista sem marcador (list-style: none).
-    <ul role="list" className={CATALOG_GRID_CLASS}>
-      {items.map((item, index) => (
-        <li key={item.id}>
-          <CatalogCard
-            product={cardProduct(item)}
-            preload={index < PRELOADED}
-            imageUsage="catalogCard"
-            showExamples={showExamples}
-          />
-        </li>
-      ))}
-    </ul>
+    <CartAddProvider>
+      {/* role="list": o WebKit deixa de expor a lista sem marcador (list-style: none). */}
+      <ul role="list" className={CATALOG_GRID_CLASS}>
+        {items.map((item, index) => (
+          <li key={item.id}>
+            <CatalogCard
+              product={cardProduct(item)}
+              preload={index < PRELOADED}
+              imageUsage="catalogCard"
+              showExamples={showExamples}
+            />
+          </li>
+        ))}
+      </ul>
+    </CartAddProvider>
   )
 }
 

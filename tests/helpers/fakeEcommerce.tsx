@@ -91,6 +91,27 @@ export const product = (id: number, title: string) => ({
   gallery: [],
 })
 
+/**
+ * Quantos `useCartActions` estão montados agora (Ruling 28: um por lista, nunca
+ * um por cartão; cada um tem a própria espera do carrinho salvo e o próprio prazo).
+ * Uso: `vi.mock('@/components/Cart/useCartActions', async (importOriginal) =>
+ * (await import('../helpers/fakeEcommerce')).countedCartActions(await importOriginal()))`.
+ */
+export const cartActionsMounted = { count: 0 }
+
+export function countedCartActions(actual: typeof import('@/components/Cart/useCartActions')) {
+  function useCountedCartActions() {
+    useEffect(() => {
+      cartActionsMounted.count++
+      return () => {
+        cartActionsMounted.count--
+      }
+    }, [])
+    return actual.useCartActions()
+  }
+  return { ...actual, useCartActions: useCountedCartActions }
+}
+
 export const cartWith = (...items: CartItem[]): Cart => ({
   id: 1,
   items,

@@ -1,12 +1,13 @@
 'use client'
 
 import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
-import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
-import { toast } from '@/components/ui/sonner'
-import { idOf } from '@/lib/product/stock'
+import { stockKeyOf, totalsByStockKey } from '@/lib/cart/rules'
+import type { Cart } from '@/payload-types'
+
+import { useCartActions } from './useCartActions'
 
 type Props = {
   productId: number
@@ -19,55 +20,56 @@ type Props = {
 }
 
 /**
- * Botão de compra da página do produto (dourado: o único da tela). Fica em
- * `pending` até o `addItem` voltar: clique duplo manda um pedido só. Se o
- * `addItem` falhar, avisa o erro (nunca o sucesso); o erro que o próprio plugin
- * engole fica para a etapa 9 (carrinho).
+ * Botão de compra da página do produto (dourado: o único da tela). Adiciona pelas
+ * ações do carrinho (`useCartActions`): elas conferem pelo próprio carrinho se o
+ * item entrou e dão o aviso de sucesso ou de erro. Fica em `pending` enquanto a
+ * ação está na fila ou em andamento: clique duplo manda um pedido só.
+ *
  * Quem impede pôr no carrinho mais do que há em estoque é este botão (a
- * validação do carrinho do plugin está desligada): com todo o estoque deste
- * produto (e desta variação) já no carrinho, bloqueia e diz o motivo.
+ * validação do carrinho do plugin está desligada; o servidor recusa pelo gancho
+ * de estoque): com todo o estoque deste item já no carrinho, pela mesma conta do
+ * carrinho (`totalsByStockKey`), bloqueia e diz o motivo.
+ *
+ * Sem JavaScript não há carrinho (ele fica no navegador): no lugar do botão, o
+ * aviso do `<noscript>`. Esgotado segue "Esgotado" (ligar o JavaScript não
+ * deixaria comprar).
  */
 export function AddToCart({ productId, variantId, inventory, soldOut }: Props) {
-  const { addItem, cart } = useCart()
-  const [pending, setPending] = useState(false)
+  const cart = useCart().cart as Cart | undefined
+  const { add, pending } = useCartActions()
+  const item = { product: productId, variant: variantId }
 
-  // O carrinho vem com as relações populadas ou só com os ids: `idOf` lê os dois.
-  const inCart = (cart?.items ?? [])
-    .filter((item) => idOf(item.product) === productId && idOf(item.variant) === variantId)
-    .reduce((total, item) => total + item.quantity, 0)
+  const inCart = totalsByStockKey(cart?.items ?? []).get(stockKeyOf(item)) ?? 0
   const allInCart = !soldOut && inCart >= inventory
 
-  async function add() {
-    setPending(true)
-    try {
-      await addItem({ product: productId, variant: variantId })
-      toast.success('Item adicionado ao carrinho.')
-    } catch {
-      toast.error('Não foi possível adicionar ao carrinho. Tente de novo.')
-    } finally {
-      setPending(false)
-    }
-  }
-
   return (
-    <Button
-      variant="highlight"
-      size="lg"
-      aria-disabled={soldOut || allInCart || undefined}
-      pending={pending}
-      onClick={add}
-      className="w-full"
-    >
-      {soldOut ? (
-        'Esgotado'
-      ) : allInCart ? (
-        'Todo o estoque já está no carrinho'
-      ) : (
-        <>
-          <Icon name="cart" />
-          Adicionar ao carrinho
-        </>
+    <>
+      {soldOut ? null : (
+        <noscript>
+          <p className="rounded-controle bg-superficie-elevada px-6 py-3 text-center text-base text-texto-secundario">
+            Ative o JavaScript para comprar.
+          </p>
+        </noscript>
       )}
-    </Button>
+      <Button
+        variant="highlight"
+        size="lg"
+        aria-disabled={soldOut || allInCart || undefined}
+        pending={pending}
+        onClick={() => void add(item)}
+        className={soldOut ? 'w-full' : 'w-full noscript:hidden'}
+      >
+        {soldOut ? (
+          'Esgotado'
+        ) : allInCart ? (
+          'Todo o estoque já está no carrinho'
+        ) : (
+          <>
+            <Icon name="cart" />
+            Adicionar ao carrinho
+          </>
+        )}
+      </Button>
+    </>
   )
 }

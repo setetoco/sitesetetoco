@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import React from 'react'
-import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { CatalogGrid, NoResults } from '@/components/catalog/CatalogGrid'
 import { Pagination } from '@/components/catalog/Pagination'
@@ -8,6 +8,15 @@ import { ResultsBar } from '@/components/catalog/ResultsBar'
 import type { CatalogQuery } from '@/lib/catalog/params'
 import type { CatalogResult } from '@/lib/catalog/query'
 import type { CatalogItem } from '@/lib/catalog/types'
+
+import {
+  FakeEcommerceProvider,
+  cartActionsMounted,
+  cartWith,
+  server,
+  type CartItem,
+} from '../helpers/fakeEcommerce'
+import { memoryStorage } from '../helpers/memoryStorage'
 
 /**
  * Etapa 7, tarefa 10: lado dos resultados da categoria (`.plp-results` de
@@ -17,9 +26,17 @@ import type { CatalogItem } from '@/lib/catalog/types'
 
 const router = vi.hoisted(() => ({ push: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
-const cart = vi.hoisted(() => ({ addItem: vi.fn(() => Promise.resolve()) }))
-vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
-  useCart: () => ({ addItem: cart.addItem }),
+// O carrinho é o do provider falso do plugin; as ações são as de verdade, contadas.
+vi.mock('@payloadcms/plugin-ecommerce/client/react', async () => ({
+  useCart: (await import('../helpers/fakeEcommerce')).useFakeCart,
+}))
+vi.mock('@/components/Cart/useCartActions', async (importOriginal) =>
+  (await import('../helpers/fakeEcommerce')).countedCartActions(await importOriginal()),
+)
+vi.mock('@/providers/Auth', () => ({ useAuth: () => ({ user: null }) }))
+const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
+vi.mock('@/components/ui/sonner', () => ({
+  toast: { success: toasts.success, error: toasts.error },
 }))
 
 beforeAll(() => {
@@ -29,10 +46,21 @@ beforeAll(() => {
   Element.prototype.scrollIntoView = () => {}
 })
 
+beforeEach(() => {
+  vi.stubGlobal('localStorage', memoryStorage())
+  // o estoque buscado depois de uma falha: sem rede no teste
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(null, { status: 503 })),
+  )
+})
+
 afterEach(() => {
   cleanup()
   router.push.mockClear()
-  cart.addItem.mockClear()
+  server.mockReset()
+  vi.clearAllMocks()
+  vi.unstubAllGlobals()
 })
 
 const PATH = '/categoria/velas'
@@ -247,13 +275,28 @@ const item = (id: number, over: Partial<CatalogItem> = {}): CatalogItem => ({
   ...over,
 })
 
+/** A grade dentro do provider do plugin (sem carrinho salvo). */
+const renderGrid = (ui: React.ReactElement) =>
+  render(ui, {
+    wrapper: ({ children }) => <FakeEcommerceProvider>{children}</FakeEcommerceProvider>,
+  })
+
+/** Clica em "Adicionar ao carrinho" do card e espera o aviso (de sucesso ou de erro). */
+async function addFromCard(name: string) {
+  const card = screen.getAllByRole('article').find((a) => a.textContent?.includes(name))!
+  fireEvent.click(within(card).getByRole('button', { name: 'Adicionar ao carrinho' }))
+  await waitFor(() =>
+    expect(toasts.success.mock.calls.length + toasts.error.mock.calls.length).toBe(1),
+  )
+}
+
 describe('CatalogGrid', () => {
   const twelve = Array.from({ length: 12 }, (_, i) =>
     item(i + 1, i === 1 ? { hasVariants: true, title: 'Vela com cores' } : {}),
   )
 
   test('uma lista com 12 cards, link para o produto', () => {
-    render(<CatalogGrid items={twelve} />)
+    renderGrid(<CatalogGrid items={twelve} />)
     const list = screen.getByRole('list')
     expect(list.getAttribute('role')).toBe('list') // o Safari esconde a lista sem marcador
     expect(within(list).getAllByRole('listitem')).toHaveLength(12)
@@ -264,13 +307,13 @@ describe('CatalogGrid', () => {
   })
 
   test('2 colunas no celular e 3 a partir de md (o .plp-grid do protótipo)', () => {
-    render(<CatalogGrid items={twelve} />)
+    renderGrid(<CatalogGrid items={twelve} />)
     const classes = screen.getByRole('list').className.split(/\s+/)
     expect(classes).toEqual(expect.arrayContaining(['grid-cols-2', 'md:grid-cols-3']))
   })
 
   test('variação: "a partir de" e "Ver opções"; sem variação: botão de adicionar', () => {
-    render(<CatalogGrid items={twelve} />)
+    renderGrid(<CatalogGrid items={twelve} />)
     const [withVariants] = screen
       .getAllByRole('article')
       .filter((a) => a.textContent?.includes('Vela com cores'))
@@ -278,23 +321,59 @@ describe('CatalogGrid', () => {
     expect(within(withVariants!).getByRole('link', { name: 'Ver opções' })).toBeTruthy()
     const first = screen.getAllByRole('article')[0]!
     expect(first.textContent).not.toContain('a partir de')
-    fireEvent.click(within(first).getByRole('button', { name: 'Adicionar ao carrinho' }))
-    expect(cart.addItem).toHaveBeenCalledWith({ product: 1 })
+    expect(within(first).getByRole('button', { name: 'Adicionar ao carrinho' })).toBeTruthy()
   })
 
   test('esgotado: botão "Esgotado" bloqueado', () => {
-    render(<CatalogGrid items={[item(1, { inStock: false })]} />)
+    renderGrid(<CatalogGrid items={[item(1, { inStock: false })]} />)
     const button = screen.getByRole('button', { name: 'Esgotado' })
     expect(button.getAttribute('aria-disabled')).toBe('true')
   })
 
   test('só a 1ª linha (3 cards) baixa com prioridade; o resto é lazy', () => {
-    render(<CatalogGrid items={twelve.slice(0, 5)} />)
+    renderGrid(<CatalogGrid items={twelve.slice(0, 5)} />)
     const loading = (n: number) =>
       screen.getByRole('img', { name: `Foto da vela ${n}` }).getAttribute('loading')
     expect([1, 2, 3].map(loading)).not.toContain('lazy')
     expect(loading(4)).toBe('lazy')
     expect(loading(5)).toBe('lazy')
+  })
+
+  /**
+   * Etapa 9, tarefa 11: o "Adicionar" do card passa pelas ações do carrinho
+   * (`useCartActions`), que conferem pelo próprio carrinho se o item entrou.
+   */
+  test('"Adicionar ao carrinho" manda o produto e avisa o sucesso uma vez', async () => {
+    server.mockImplementation(async (_action, item) =>
+      cartWith({ id: 'nova', ...(item as object), quantity: 1 } as CartItem),
+    )
+    renderGrid(<CatalogGrid items={twelve.slice(0, 3)} />)
+    await addFromCard('Vela 3')
+    expect(server).toHaveBeenCalledExactlyOnceWith('create', { product: 3 }, 1)
+    expect(toasts.success).toHaveBeenCalledExactlyOnceWith('Item adicionado ao carrinho.')
+  })
+
+  test('o plugin engole o erro e o item não entra: toast de erro, nunca o de sucesso', async () => {
+    server.mockRejectedValue(new Error('rede'))
+    renderGrid(<CatalogGrid items={twelve.slice(0, 3)} />)
+    await addFromCard('Vela 1')
+    expect(toasts.error).toHaveBeenCalledExactlyOnceWith(
+      'Não foi possível adicionar ao carrinho. Tente de novo.',
+    )
+    expect(toasts.success).not.toHaveBeenCalled()
+  })
+
+  test('as ações do carrinho são uma só para a grade inteira, nunca uma por card', () => {
+    renderGrid(<CatalogGrid items={twelve} />)
+    expect(cartActionsMounted.count).toBe(1)
+  })
+
+  test('sem JavaScript o card não mostra "Adicionar" (noscript:hidden); "Ver opções" e "Esgotado" ficam', () => {
+    renderGrid(<CatalogGrid items={[...twelve.slice(0, 2), item(20, { inStock: false })]} />)
+    const hidden = (element: HTMLElement) => element.closest('[class~="noscript:hidden"]') !== null
+    expect(hidden(screen.getByRole('button', { name: 'Adicionar ao carrinho' }))).toBe(true)
+    expect(hidden(screen.getByRole('link', { name: 'Ver opções' }))).toBe(false)
+    expect(hidden(screen.getByRole('button', { name: 'Esgotado' }))).toBe(false)
   })
 })
 
