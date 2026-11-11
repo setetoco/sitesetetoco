@@ -162,8 +162,15 @@ async function undoLast() {
   })
 }
 
+class FakeResizeObserver {
+  observe() {}
+  disconnect() {}
+}
+
 beforeEach(() => {
   vi.stubGlobal('localStorage', memoryStorage())
+  // a barra do celular mede a própria altura (tests/int/cart-summary.int.spec.tsx)
+  vi.stubGlobal('ResizeObserver', FakeResizeObserver)
 })
 
 afterEach(() => {
@@ -498,5 +505,68 @@ describe('CartPage — foco depois de remover', () => {
     renderPage(cartWith(vela(), guia()))
     await screen.findByText('2 itens')
     expect(document.activeElement).toBe(document.body)
+  })
+})
+
+describe('CartPage — resumo do pedido e barra do celular', () => {
+  const summary = () => screen.queryByRole('complementary', { name: 'Resumo do pedido' })
+  const bar = () => document.querySelector('[data-slot="cart-mobile-bar"]')
+
+  test('o resumo fica na 2ª coluna da grade, com o subtotal das linhas', async () => {
+    renderPage(cartWith(vela(2), guia(1)))
+    const list = await screen.findByRole('list', { name: 'Itens do carrinho' })
+    const aside = summary()!
+    expect(aside.parentElement).toBe(list.parentElement)
+    expect(list.nextElementSibling).toBe(aside)
+    // 2 × R$ 24,90 + R$ 24,90
+    expect(within(aside).getByText('Subtotal').parentElement?.textContent).toBe(
+      'SubtotalR$\u00a074,70',
+    )
+    expect(within(aside).getByRole('link', { name: 'Finalizar compra' })).toBeTruthy()
+  })
+
+  test('linha indisponível: "Finalizar compra" travado com o motivo, no resumo e na barra', async () => {
+    const esgotada = {
+      id: 'linha-esgotada',
+      product: { ...product(6, 'Pemba branca'), inventory: 0 },
+      quantity: 1,
+    } as unknown as Item
+    renderPage(cartWith(vela(), esgotada))
+    await screen.findByText('2 itens')
+    expect(screen.queryByRole('link', { name: 'Finalizar compra' })).toBeNull()
+    const locked = screen.getAllByRole('button', { name: 'Finalizar compra' })
+    expect(locked).toHaveLength(2)
+    for (const button of locked) expect(button.getAttribute('aria-disabled')).toBe('true')
+    expect(
+      screen.getByText('Remova os itens indisponíveis ou ajuste a quantidade para continuar.'),
+    ).toBeTruthy()
+  })
+
+  test('carrinho vazio: sem resumo e sem barra', async () => {
+    renderPage(cartWith(vela()))
+    await screen.findByText('1 item')
+    expect(bar()).toBeTruthy()
+    await removeLine('Vela de sete dias', cartWith())
+    await screen.findByText('Seu carrinho está vazio')
+    expect(summary()).toBeNull()
+    expect(bar()).toBeNull()
+  })
+
+  test('carregando: o esqueleto reserva o bloco do resumo na 2ª coluna, sem barra', async () => {
+    localStorage.setItem('cart', '1')
+    server.mockImplementation(() => new Promise<Cart>(() => {}))
+    const loading = renderPage()
+    await screen.findByRole('status')
+    const grid = document.querySelector('[data-slot="cart-skeleton"] ul')?.parentElement
+    const skeletonSummary = grid?.children[1]
+    expect(grid?.children).toHaveLength(2)
+    expect(skeletonSummary?.getAttribute('aria-hidden')).toBe('true')
+    const skeletonBox = skeletonSummary?.className
+    expect(bar()).toBeNull()
+    loading.unmount()
+
+    renderPage(cartWith(vela()))
+    await screen.findByRole('list', { name: 'Itens do carrinho' })
+    expect(skeletonBox).toBe(summary()?.className)
   })
 })

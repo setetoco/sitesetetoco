@@ -203,9 +203,12 @@
 /* Alvo de rolagem (âncora, campo focado) nunca fica escondido sob o
    cabeçalho preso (WCAG 2.4.11): soma das alturas presas em cada faixa. No
    celular só a linha principal; a partir de `lg`, linha principal + menu de
-   categorias. A barra de avisos e a busca do celular rolam com a página. */
+   categorias. A barra de avisos e a busca do celular rolam com a página.
+   Embaixo, a barra presa (a do resumo do carrinho no celular) mede a própria
+   altura em `--altura-barra-fixa` (`components/ui/fixedBar.ts`; sem barra, 0). */
 html {
   scroll-padding-top: var(--spacing-altura-cabecalho-movel);
+  scroll-padding-bottom: var(--altura-barra-fixa, 0px);
 }
 
 @media (min-width: 1024px) {
@@ -243,6 +246,8 @@ html {
     color: var(--color-texto-primario);
     font-family: var(--font-texto);
     line-height: var(--leading-texto);
+    /* O fim da página (rodapé) não fica atrás da barra presa embaixo. */
+    padding-bottom: var(--altura-barra-fixa, 0px);
   }
 
   /* A lista aberta do <select> é desenhada pelo navegador; em sistema com

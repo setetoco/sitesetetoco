@@ -1,0 +1,161 @@
+import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
+import { CartSummary } from '@/components/Cart/CartSummary'
+import { Price } from '@/components/store/Price'
+import { formatBRL } from '@/lib/locale'
+
+/**
+ * Etapa 9, tarefa 9: o resumo do pedido e a barra presa do celular (spec "A
+ * página `/carrinho`" 5–6). Total = subtotal até o frete (etapa 10).
+ */
+
+/** ResizeObserver falso: o teste diz a altura que a barra mediu. */
+const observers = vi.hoisted(() => [] as FakeResizeObserver[])
+class FakeResizeObserver {
+  disconnected = false
+  constructor(private readonly callback: ResizeObserverCallback) {
+    observers.push(this)
+  }
+  observe() {}
+  unobserve() {}
+  disconnect() {
+    this.disconnected = true
+  }
+  resize(blockSize: number) {
+    const entry = {
+      borderBoxSize: [{ blockSize, inlineSize: 320 }],
+    } as unknown as ResizeObserverEntry
+    this.callback([entry], this as unknown as ResizeObserver)
+  }
+}
+
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  observers.length = 0
+})
+
+const REASON = 'Remova os itens indisponíveis ou ajuste a quantidade para continuar.'
+
+const summary = () => screen.getByRole('complementary', { name: 'Resumo do pedido' })
+const bar = () => document.querySelector<HTMLElement>('[data-slot="cart-mobile-bar"]')!
+/** O texto que o `Price` escreve para este valor (com espaço comum, como o `getByText` compara). */
+const priceText = (props: Parameters<typeof Price>[0]) =>
+  renderToStaticMarkup(<Price {...props} />)
+    .replace(/<[^>]+>/g, '')
+    .replace(/\u00a0/g, ' ')
+
+describe('CartSummary — resumo do pedido', () => {
+  test('h2 "Resumo do pedido" dá nome ao bloco', () => {
+    render(<CartSummary subtotalCents={7470} canCheckout />)
+    expect(
+      within(summary()).getByRole('heading', { level: 2, name: 'Resumo do pedido' }),
+    ).toBeTruthy()
+  })
+
+  test('Subtotal, "Entrega: calculada na próxima etapa" e Total = subtotal, pelo Price', () => {
+    render(<CartSummary subtotalCents={7470} canCheckout />)
+    const box = within(summary())
+    expect(box.getByText('Subtotal').parentElement?.textContent).toBe(`Subtotal${formatBRL(7470)}`)
+    expect(box.getByText('Entrega: calculada na próxima etapa')).toBeTruthy()
+    const total = box.getByText('Total').parentElement!
+    expect(total.textContent).toBe(`Total${formatBRL(7470)}`)
+    expect(total.querySelector('.tnum')).toBeTruthy()
+    // Pix e parcelas só pelo Price (src/lib/payment.ts)
+    expect(box.getByText(priceText({ cents: 7470, variant: 'pix' }))).toBeTruthy()
+    expect(box.getByText(priceText({ cents: 7470, variant: 'installments' }))).toBeTruthy()
+  })
+
+  test('dourado "Finalizar compra" → /checkout e "Continuar comprando" → /shop', () => {
+    render(<CartSummary subtotalCents={7470} canCheckout />)
+    const box = within(summary())
+    const checkout = box.getByRole('link', { name: 'Finalizar compra' })
+    expect(checkout.getAttribute('href')).toBe('/checkout')
+    expect(checkout.className).toContain('bg-acao-destaque-forte')
+    expect(box.getByRole('link', { name: 'Continuar comprando' }).getAttribute('href')).toBe(
+      '/shop',
+    )
+    expect(box.queryByText(REASON)).toBeNull()
+  })
+
+  test('linha de confiança em texto, sem logos', () => {
+    render(<CartSummary subtotalCents={7470} canCheckout />)
+    expect(within(summary()).getByText('Pagamento 100% seguro · Pix ou cartão')).toBeTruthy()
+    expect(summary().querySelector('img')).toBeNull()
+  })
+})
+
+describe('CartSummary — trava (linha indisponível ou acima do estoque)', () => {
+  test('o resumo e a barra: botão focável com aria-disabled e o motivo ligado; não navega', () => {
+    render(<CartSummary subtotalCents={7470} canCheckout={false} />)
+    const reason = screen.getByText(REASON)
+    expect(screen.queryByRole('link', { name: 'Finalizar compra' })).toBeNull()
+    const buttons = screen.getAllByRole('button', { name: 'Finalizar compra' })
+    expect(buttons).toHaveLength(2)
+    for (const button of buttons) {
+      expect(button.getAttribute('aria-disabled')).toBe('true')
+      expect(button.hasAttribute('disabled')).toBe(false)
+      expect(button.getAttribute('aria-describedby')).toBe(reason.id)
+      button.focus()
+      expect(document.activeElement).toBe(button)
+      // clique e Enter (o Enter do botão vira clique) não fazem nada
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+      button.dispatchEvent(click)
+      expect(click.defaultPrevented).toBe(true)
+    }
+    expect(within(summary()).getByText(REASON)).toBe(reason)
+  })
+})
+
+describe('CartSummary — barra do celular', () => {
+  test('presa embaixo abaixo de lg, na camada fixo, com Total e "Finalizar compra"', () => {
+    render(<CartSummary subtotalCents={7470} canCheckout />)
+    const mobileBar = bar()
+    expect(mobileBar.className.split(' ')).toEqual(
+      expect.arrayContaining(['fixed', 'inset-x-0', 'bottom-0', 'z-fixo', 'lg:hidden']),
+    )
+    const inBar = within(mobileBar)
+    expect(inBar.getByText('Total').parentElement?.textContent).toBe(`Total${formatBRL(7470)}`)
+    expect(inBar.getByRole('link', { name: 'Finalizar compra' }).getAttribute('href')).toBe(
+      '/checkout',
+    )
+  })
+
+  test('um dourado visível por vez: abaixo de lg só o da barra; a partir de lg só o do resumo', () => {
+    render(<CartSummary subtotalCents={7470} canCheckout />)
+    const golds = [...document.querySelectorAll('.bg-acao-destaque-forte')]
+    expect(golds).toHaveLength(2)
+    const [inSummary, inBar] = [
+      golds.find((gold) => !bar().contains(gold))!,
+      golds.find((gold) => bar().contains(gold))!,
+    ]
+    // a barra inteira some a partir de lg; o dourado do resumo some abaixo de lg
+    expect(inBar.closest('.lg\\:hidden')).toBe(bar())
+    expect(inSummary.className.split(' ')).toContain('max-lg:hidden')
+  })
+
+  test('espaço embaixo do conteúdo: a altura medida da barra vira a variável da página', () => {
+    const { unmount } = render(<CartSummary subtotalCents={7470} canCheckout />)
+    act(() => observers.at(-1)!.resize(76))
+    expect(document.documentElement.style.getPropertyValue('--altura-barra-fixa')).toBe('76px')
+    // a partir de lg a barra some (display: none) e mede 0
+    act(() => observers.at(-1)!.resize(0))
+    expect(document.documentElement.style.getPropertyValue('--altura-barra-fixa')).toBe('0px')
+    unmount()
+    expect(document.documentElement.style.getPropertyValue('--altura-barra-fixa')).toBe('')
+    expect(observers.at(-1)!.disconnected).toBe(true)
+  })
+
+  test('a variável empurra o fim da página e o alvo de rolagem do foco para cima da barra', () => {
+    const css = readFileSync('src/app/(app)/tokens.css', 'utf8')
+    expect(css).toMatch(/body\s*{[^}]*padding-bottom:\s*var\(--altura-barra-fixa,\s*0px\)/)
+    expect(css).toMatch(/html\s*{[^}]*scroll-padding-bottom:\s*var\(--altura-barra-fixa,\s*0px\)/)
+  })
+})

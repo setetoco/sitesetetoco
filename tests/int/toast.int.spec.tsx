@@ -274,6 +274,22 @@ describe('toast da loja', () => {
     expect(focusInToast()).toBe(false)
   })
 
+  test('acima da barra presa (a do carrinho no celular); sem barra, a distância padrão do sonner', () => {
+    render(<Toaster />)
+    show(() => toast.success('Item adicionado ao carrinho.'))
+    const toaster = document.querySelector<HTMLElement>('[data-sonner-toaster]')!
+    // 32 px e 16 px (até 600 px de largura) são os padrões do sonner 1.7; a
+    // variável só existe enquanto a barra está na tela (0 a partir de lg)
+    expect(toaster.style.getPropertyValue('--offset-bottom')).toBe(
+      'calc(32px + var(--altura-barra-fixa, 0px))',
+    )
+    expect(toaster.style.getPropertyValue('--mobile-offset-bottom')).toBe(
+      'calc(16px + var(--altura-barra-fixa, 0px))',
+    )
+    expect(toaster.style.getPropertyValue('--offset-left')).toBe('32px')
+    expect(toaster.style.getPropertyValue('--mobile-offset-left')).toBe('16px')
+  })
+
   test('sem estilo nem cores próprias do sonner', () => {
     render(<Toaster />)
     show(() => toast.error('Erro'))

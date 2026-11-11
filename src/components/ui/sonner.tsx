@@ -2,15 +2,22 @@
 
 import { Toaster as Sonner, toast as sonnerToast } from 'sonner'
 
+import { FIXED_BAR_SPACE } from '@/components/ui/fixedBar'
 import { cn } from '@/utilities/cn'
 
-/** Único toast da loja: cores dos tokens, textos em PT-BR. */
+/**
+ * Único toast da loja: cores dos tokens, textos em PT-BR. Fica acima da barra
+ * presa embaixo, quando há uma (`ui/fixedBar.ts`); sem ela, na distância padrão
+ * do sonner 1.7 (32 px; 16 px até 600 px de largura).
+ */
 export function Toaster() {
   return (
     <Sonner
       position="bottom-left"
       theme="light"
       containerAriaLabel="Notificações"
+      offset={{ bottom: `calc(32px + ${FIXED_BAR_SPACE})` }}
+      mobileOffset={{ bottom: `calc(16px + ${FIXED_BAR_SPACE})` }}
       toastOptions={{ unstyled: true, classNames: { toast: 'w-full' } }}
     />
   )

@@ -14,6 +14,7 @@ import { stockKeyOf } from '@/lib/cart/rules'
 import type { Cart } from '@/payload-types'
 
 import { CartLine, focusCartLineName } from './CartLine'
+import { CartSummary, SUMMARY_CLASS } from './CartSummary'
 import { useCartActions } from './useCartActions'
 import { useCartState } from './useCartState'
 
@@ -92,9 +93,9 @@ function EmptyCart({ categories }: { categories: CategoryLink[] }) {
 }
 
 /**
- * A grade da página: a lista e, a partir de `lg`, a coluna do resumo do pedido
- * (h2; tarefa 9). O esqueleto usa a mesma grade e a mesma caixa da lista: nada
- * muda de lugar quando o carrinho chega.
+ * A grade da página: a lista e o resumo do pedido (embaixo no celular; coluna ao
+ * lado a partir de `lg`). O esqueleto usa a mesma grade e as mesmas caixas da
+ * lista e do resumo: nada muda de lugar quando o carrinho chega.
  */
 const COLUMNS_CLASS = 'grid items-start gap-8 lg:grid-cols-[1fr_22.5rem]'
 const LIST_CLASS =
@@ -115,6 +116,22 @@ function SkeletonLine() {
         <span className="esqueleto h-11 w-30 rounded-controle" />
       </div>
     </li>
+  )
+}
+
+/** Um resumo falso com as caixas do `CartSummary` (título, valores, botão dourado só a partir de `lg`). */
+function SkeletonSummary() {
+  return (
+    <div aria-hidden className={SUMMARY_CLASS}>
+      <span className="esqueleto mb-3.5 block h-6 w-40 rounded-miudo" />
+      <div className="grid gap-3 border-t border-borda-padrao pt-3.5">
+        <span className="esqueleto h-4 w-full rounded-miudo" />
+        <span className="esqueleto h-4 w-3/5 rounded-miudo" />
+        <span className="esqueleto h-7 w-full rounded-miudo" />
+      </div>
+      <span className="esqueleto mt-4 block h-12 rounded-controle max-lg:hidden" />
+      <span className="esqueleto mx-auto mt-4 block h-4 w-36 rounded-miudo" />
+    </div>
   )
 }
 
@@ -140,6 +157,7 @@ function CartSkeleton() {
           <SkeletonLine />
           <SkeletonLine />
         </ul>
+        <SkeletonSummary />
       </div>
     </div>
   )
@@ -167,7 +185,7 @@ export function CartPage({ categories }: { categories: CategoryLink[] }) {
   const placed = placeLines(lines, slots)
   // Ajuste no próprio desenho (padrão do React para guardar algo do desenho anterior).
   if (!sameSlots(placed.slots, slots)) setSlots(placed.slots)
-  const { count } = cartSummary(placed.shown)
+  const { count, subtotalCents, canCheckout } = cartSummary(placed.shown)
 
   // As linhas da última tela, para o "Desfazer" achar o item devolvido.
   const shownRef = useRef<CartLineData[]>([])
@@ -258,6 +276,7 @@ export function CartPage({ categories }: { categories: CategoryLink[] }) {
                 />
               ))}
             </ul>
+            <CartSummary subtotalCents={subtotalCents} canCheckout={canCheckout} />
           </div>
         ) : null}
       </div>
