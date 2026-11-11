@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { Component, useRef, type RefObject } from 'react'
 
 import { Price } from '@/components/store/Price'
 import { QuantitySelector } from '@/components/store/QuantitySelector'
@@ -37,6 +38,39 @@ type Props = {
   compact?: boolean
 }
 
+type FocusFallbackProps = {
+  /** A linha tem o `− n +` (está à venda). */
+  forSale: boolean
+  stepper: RefObject<HTMLDivElement | null>
+  removeButton: RefObject<HTMLButtonElement | null>
+}
+
+/**
+ * A linha saiu de venda com o foco no `− n +`: ele some da tela e o foco cairia
+ * no `<body>` (quem usa teclado ou leitor de tela perde o lugar). O foco vai para
+ * o "Remover" da linha, o que resta para fazer nela.
+ *
+ * É uma classe porque só `getSnapshotBeforeUpdate` roda antes de o React tirar o
+ * `− n +` da tela, quando ainda dá para saber onde o foco estava (não há Hook
+ * equivalente). Eventos de foco não servem: ao sumir o elemento em foco, só
+ * alguns navegadores disparam `blur`.
+ */
+class StepperFocusFallback extends Component<FocusFallbackProps> {
+  getSnapshotBeforeUpdate(previous: FocusFallbackProps) {
+    const { forSale, stepper } = this.props
+    const leftSale = previous.forSale && !forSale
+    return leftSale && Boolean(stepper.current?.contains(document.activeElement))
+  }
+
+  componentDidUpdate(_props: FocusFallbackProps, _state: unknown, focusWasInStepper: boolean) {
+    if (focusWasInStepper) this.props.removeButton.current?.focus()
+  }
+
+  render() {
+    return null
+  }
+}
+
 /**
  * Uma linha do carrinho (`.cart-item` de carrinho.html), a mesma na página
  * `/carrinho` e no mini-carrinho. Pelo `status` da linha (`src/lib/cart/lines.ts`):
@@ -53,6 +87,8 @@ type Props = {
 export function CartLine({ line, index, actions, onRemoved, compact = false }: Props) {
   const name = line.title ?? UNREADABLE_NAME
   const forSale = line.status === 'ok' || line.status === 'overStock'
+  const stepperRef = useRef<HTMLDivElement>(null)
+  const removeRef = useRef<HTMLButtonElement>(null)
 
   const remove = async () => {
     if (await actions.remove(line.id)) onRemoved(line, index)
@@ -111,6 +147,7 @@ export function CartLine({ line, index, actions, onRemoved, compact = false }: P
           </p>
         ) : null}
         <Button
+          ref={removeRef}
           variant="link"
           size="md"
           aria-label={`Remover ${name}`}
@@ -125,6 +162,7 @@ export function CartLine({ line, index, actions, onRemoved, compact = false }: P
 
       {forSale ? (
         <div
+          ref={stepperRef}
           className={cn(
             'col-span-2 flex flex-row-reverse items-start justify-between gap-3',
             !compact && 'md:col-span-1 md:flex-col md:items-end md:justify-between md:gap-2.5',
@@ -158,6 +196,7 @@ export function CartLine({ line, index, actions, onRemoved, compact = false }: P
           />
         </div>
       ) : null}
+      <StepperFocusFallback forSale={forSale} stepper={stepperRef} removeButton={removeRef} />
     </li>
   )
 }

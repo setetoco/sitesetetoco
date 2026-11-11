@@ -305,6 +305,45 @@ describe('CartLine — ação em andamento', () => {
   })
 })
 
+describe('CartLine — a linha sai de venda com o foco na quantidade', () => {
+  const unavailable = line({ status: 'unavailable', max: 0, itemStock: 0 })
+  const unreadable = line({ status: 'unreadable', title: null, href: null })
+
+  // O `− n +` some da tela: sem isto, o foco cairia no <body> e o leitor de tela perderia o lugar.
+  test.each([
+    ['"+"', plus, unavailable],
+    ['"−"', minus, unavailable],
+    ['"+" (a linha deixa de ser lida)', plus, unreadable],
+  ])('o foco estava no %s: vai para o "Remover" da linha', (_, button, next) => {
+    const { rerender } = renderLine(vela)
+    button().focus()
+    rerender(next)
+    expect(document.activeElement).toBe(removeButton())
+  })
+
+  test('o foco estava no nome: fica onde está', () => {
+    const { rerender } = renderLine(vela)
+    const name = screen.getByRole('link', { name: 'Vela de 7 dias' })
+    name.focus()
+    rerender(unavailable)
+    expect(document.activeElement).toBe(name)
+  })
+
+  test('o foco já tinha saído da quantidade: o "Remover" não rouba o foco', () => {
+    const { rerender } = renderLine(vela)
+    plus().focus()
+    plus().blur()
+    rerender(unavailable)
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  test('sem foco na página: o "Remover" não rouba o foco', () => {
+    const { rerender } = renderLine(vela)
+    rerender(unavailable)
+    expect(document.activeElement).toBe(document.body)
+  })
+})
+
 describe('CartLine — remover', () => {
   test('removeu: avisa a lista com a linha e o lugar dela', async () => {
     const onRemoved = vi.fn()
