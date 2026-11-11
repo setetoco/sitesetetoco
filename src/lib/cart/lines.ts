@@ -54,7 +54,7 @@ export const cartFetchQuery = {
  * `unreadable` = o produto ou a variação veio só como id (despublicado, na
  * lixeira) ou o produto foi apagado de vez.
  */
-export type CartLineStatus = 'ok' | 'overStock' | 'unavailable' | 'unreadable'
+type CartLineStatus = 'ok' | 'overStock' | 'unavailable' | 'unreadable'
 
 /** Uma linha do carrinho como a loja mostra. Dinheiro em centavos. */
 export type CartLineData = {
@@ -72,7 +72,11 @@ export type CartLineData = {
   photo: StoreImageData | null
   unitCents: number | null
   quantity: number
-  /** Estoque do item (o da rota de estoque, se veio; senão o populado). */
+  /**
+   * Até quanto esta linha pode ir: o estoque do item (o da rota de estoque, se
+   * veio; senão o populado) menos o que as outras linhas do mesmo item já levam;
+   * nunca abaixo de 0.
+   */
   max: number
   lineCents: number | null
 }
@@ -97,15 +101,18 @@ function photoOf(product: Product, variant: Variant | null): StoreImageData | nu
 
 /**
  * Rótulo e valor do `?variacao=` da variação, pelos tipos do produto e na
- * ordem deles. Opção sem tipo no produto: o rótulo mostra o que dá para ler e o
- * link vai sem `?variacao=` (a página abre na escolha padrão).
+ * ordem deles. O valor só sai com a variação que a página aceita (o
+ * `isSelectable` de `selection.ts`): uma opção em cada tipo do produto e
+ * nenhuma fora deles. Senão, o rótulo mostra o que dá para ler e o link vai sem
+ * `?variacao=` (a página abre na escolha padrão).
  */
 function variantDetails(
   product: Product,
   variant: Variant,
 ): { label: string | null; value: string | undefined } {
   const options = variant.options.flatMap((option) => objectOf<VariantOption>(option) ?? [])
-  const chosen = (product.variantTypes ?? []).flatMap((rel) => {
+  const types = product.variantTypes ?? []
+  const chosen = types.flatMap((rel) => {
     const type = objectOf<VariantType>(rel)
     const option = type && options.find((candidate) => idOf(candidate.variantType) === type.id)
     return type && option ? [{ type, option }] : []
@@ -115,7 +122,8 @@ function variantDetails(
     label: type.label,
     options: [{ id: option.id, label: option.label, slug: slugifyPt(option.value) }],
   }))
-  const complete = chosen.length > 0 && chosen.length === variant.options.length
+  const complete =
+    chosen.length > 0 && chosen.length === types.length && chosen.length === variant.options.length
   return {
     label: chosen.map(({ type, option }) => `${type.label}: ${option.label}`).join(' · ') || null,
     value: complete ? variantValue(groups, { optionIds: options.map(({ id }) => id) }) : undefined,
@@ -125,19 +133,23 @@ function variantDetails(
 function toCartLine(
   item: CartItem & { id: string },
   totals: ReturnType<typeof totalsByStockKey>,
-  stock: StockSnapshot | undefined,
+  snapshot: StockSnapshot | undefined,
 ): CartLineData {
   const productId = idOf(item.product) ?? null
   const variantId = idOf(item.variant)
   const product = objectOf(item.product)
   const variant = objectOf(item.variant)
   const fromRoute = variantId
-    ? stock?.variacoes[variantId]
+    ? snapshot?.variacoes[variantId]
     : productId
-      ? stock?.produtos[productId]
+      ? snapshot?.produtos[productId]
       : undefined
   const populated = variantId ? variant?.inventory : product?.inventory
-  const max = fromRoute ?? populated ?? 0
+  const stock = fromRoute ?? populated ?? 0
+  // Linhas do mesmo item somam no estoque, como no pagamento.
+  const stockKey = productId ? stockKeyOf({ product: productId, variant: variantId }) : undefined
+  const requested = (stockKey && totals.get(stockKey)) ?? item.quantity
+  const max = Math.max(0, stock - (requested - item.quantity))
   const base = { id: item.id, productId, variantId, quantity: item.quantity, max }
 
   if (!product || (variantId && !variant)) {
@@ -155,13 +167,15 @@ function toCartLine(
   }
 
   const unitCents = forSaleUnitCents(product, { id: variantId, doc: variant })
-  // Linhas do mesmo item somam no estoque, como no pagamento.
-  const requested = totals.get(stockKeyOf({ product: product.id, variant: variantId })) ?? 0
   const details = variant ? variantDetails(product, variant) : null
   return {
     ...base,
     status:
-      unitCents === null || !hasStock(max) ? 'unavailable' : requested > max ? 'overStock' : 'ok',
+      unitCents === null || !hasStock(stock)
+        ? 'unavailable'
+        : requested > stock
+          ? 'overStock'
+          : 'ok',
     title: product.title,
     category: objectOf(product.categories?.[0])?.title ?? null,
     variantLabel: details?.label ?? null,
@@ -175,7 +189,8 @@ function toCartLine(
 /**
  * Linhas do carrinho do plugin, na ordem dele, pela regra única de preço e
  * estoque (`src/lib/cart/rules.ts`). O estoque da rota (`GET /carrinho/estoque`)
- * vence o populado; id fora dele (ainda não buscado) fica com o populado.
+ * vence o populado; id fora dele (não pedido à rota: ela responde todo id
+ * pedido, com 0 o que saiu de venda) fica com o populado.
  */
 export function toCartLines(cart: Cart | undefined, stock?: StockSnapshot): CartLineData[] {
   // O Payload dá id a toda linha que grava; sem id não há o que remover.

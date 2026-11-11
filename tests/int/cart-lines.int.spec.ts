@@ -210,6 +210,14 @@ describe('toCartLines', () => {
       expect(other.variantLabel).toBe('Cor: Branca')
     })
 
+    test('variação incompleta (falta a opção de um tipo do produto): link sem `?variacao`', () => {
+      const other = lineOf(
+        cartOf(item({ product: withVariants(), variant: variant({ options: [branca] }) })),
+      )
+      expect(other.href).toBe('/produto/vela')
+      expect(other.variantLabel).toBe('Cor: Branca')
+    })
+
     test('variação em rascunho → unavailable', () => {
       const other = lineOf(
         cartOf(item({ product: withVariants(), variant: variant({ _status: 'draft' }) })),
@@ -237,14 +245,64 @@ describe('toCartLines', () => {
     })
   })
 
-  test('duas linhas do mesmo item somam no estoque (como o pagamento)', () => {
-    const lines = toCartLines(
-      cartOf(
-        item({ id: 'a', product: product({ inventory: 3 }), quantity: 2 }),
-        item({ id: 'b', product: product({ inventory: 3 }), quantity: 2 }),
-      ),
-    )
-    expect(lines.map((line) => line.status)).toEqual(['overStock', 'overStock'])
+  describe('duas linhas do mesmo item somam no estoque (como o pagamento)', () => {
+    /** Duas linhas do mesmo produto (estoque 3) → `[status, max]` de cada uma. */
+    const pair = (first: number, second: number, stock?: Parameters<typeof toCartLines>[1]) =>
+      toCartLines(
+        cartOf(
+          item({ id: 'a', product: product({ inventory: 3 }), quantity: first }),
+          item({ id: 'b', product: product({ inventory: 3 }), quantity: second }),
+        ),
+        stock,
+      ).map((line) => [line.status, line.max])
+
+    test('2 + 2 com estoque 3: as duas overStock, cada uma cabe até 1', () => {
+      expect(pair(2, 2)).toEqual([
+        ['overStock', 1],
+        ['overStock', 1],
+      ])
+    })
+
+    test('1 + 2 com estoque 3: as duas ok, `max` = o que sobra das outras', () => {
+      expect(pair(1, 2)).toEqual([
+        ['ok', 1],
+        ['ok', 2],
+      ])
+    })
+
+    test('3 + 1 com estoque 3: a 2ª não cabe (max 0) e é overStock, não unavailable', () => {
+      expect(pair(3, 1)).toEqual([
+        ['overStock', 2],
+        ['overStock', 0],
+      ])
+    })
+
+    test('as outras linhas já passam do estoque: `max` 0, nunca negativo', () => {
+      expect(pair(5, 1)).toEqual([
+        ['overStock', 2],
+        ['overStock', 0],
+      ])
+    })
+
+    test('com o estoque da rota: o limite sai dele', () => {
+      expect(pair(2, 2, { produtos: { 3: 5 }, variacoes: {} })).toEqual([
+        ['ok', 3],
+        ['ok', 3],
+      ])
+    })
+
+    test('linha de outro item não entra na conta', () => {
+      const lines = toCartLines(
+        cartOf(
+          item({ id: 'a', product: product({ inventory: 3 }), quantity: 2 }),
+          item({ id: 'b', product: product({ id: 4, inventory: 3 }), quantity: 2 }),
+        ),
+      )
+      expect(lines.map((line) => [line.status, line.max])).toEqual([
+        ['ok', 3],
+        ['ok', 3],
+      ])
+    })
   })
 })
 
