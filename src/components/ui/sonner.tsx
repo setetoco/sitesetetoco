@@ -23,21 +23,59 @@ const TONE_CLASS: Record<Tone, string> = {
   error: 'border-feedback-erro-texto bg-feedback-erro-fundo text-feedback-erro-texto',
 }
 
-function ToastMessage({ id, message, tone }: { id: number | string; message: string; tone: Tone }) {
+/** Um botão no aviso (ex.: "Desfazer"): faz a ação e fecha o aviso. */
+type ToastAction = { label: string; onClick: () => void }
+
+const TOAST_BUTTON_CLASS =
+  'ml-auto min-h-11 shrink-0 cursor-pointer px-2 font-semiforte underline underline-offset-4'
+
+function ToastMessage({
+  id,
+  message,
+  tone,
+  action,
+  onFocusWithin,
+}: {
+  id: number | string
+  message: string
+  tone: Tone
+  action?: ToastAction
+  /** O foco entrou (`true`) ou saiu (`false`) do aviso. */
+  onFocusWithin?: (focused: boolean) => void
+}) {
   return (
     <div
       className={cn(
         'flex w-full items-center gap-3 rounded-controle border px-4 py-2 text-sm shadow-sobreposto',
         TONE_CLASS[tone],
       )}
+      onFocus={onFocusWithin && (() => onFocusWithin(true))}
+      onBlur={
+        onFocusWithin &&
+        ((event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) onFocusWithin(false)
+        })
+      }
     >
       <p className="py-2 font-medio" role={tone === 'error' ? 'alert' : undefined}>
         {message}
       </p>
+      {action ? (
+        <button
+          type="button"
+          className={TOAST_BUTTON_CLASS}
+          onClick={() => {
+            sonnerToast.dismiss(id)
+            action.onClick()
+          }}
+        >
+          {action.label}
+        </button>
+      ) : null}
       {tone === 'error' && (
         <button
           type="button"
-          className="ml-auto min-h-11 shrink-0 cursor-pointer px-2 font-semiforte underline underline-offset-4"
+          className={TOAST_BUTTON_CLASS}
           onClick={() => sonnerToast.dismiss(id)}
         >
           Fechar
@@ -48,12 +86,39 @@ function ToastMessage({ id, message, tone }: { id: number | string; message: str
 }
 
 /**
- * Use este `toast` (não o do pacote `sonner`). Erro é anunciado como alerta,
- * não some sozinho e fecha pelo botão "Fechar".
+ * Aviso de sucesso que some sozinho (`duration`, ms; sem ela, o padrão do
+ * sonner). O tempo para enquanto o mouse (o sonner já faz) ou o foco (o sonner
+ * 1.7 não faz; WCAG 2.2.1) está no aviso: com o foco dentro, o aviso é refeito
+ * sem prazo; quando o foco sai, volta ao prazo.
+ */
+function success(
+  message: string,
+  { action, duration }: { action?: ToastAction; duration?: number } = {},
+) {
+  const show = (id?: number | string, focused = false): number | string =>
+    sonnerToast.custom(
+      (toastId) => (
+        <ToastMessage
+          id={toastId}
+          message={message}
+          tone="success"
+          action={action}
+          onFocusWithin={(nowFocused) => show(toastId, nowFocused)}
+        />
+      ),
+      // `id` só ao refazer: `id: undefined` apagaria o id que o sonner gera.
+      { ...(id === undefined ? {} : { id }), duration: focused ? Infinity : duration },
+    )
+  return show()
+}
+
+/**
+ * Use este `toast` (não o do pacote `sonner`). Sucesso some sozinho e pode ter
+ * um botão de ação (ex.: "Desfazer"). Erro é anunciado como alerta, não some
+ * sozinho e fecha pelo botão "Fechar".
  */
 export const toast = {
-  success: (message: string) =>
-    sonnerToast.custom((id) => <ToastMessage id={id} message={message} tone="success" />),
+  success,
   error: (message: string) =>
     sonnerToast.custom((id) => <ToastMessage id={id} message={message} tone="error" />, {
       duration: Infinity,

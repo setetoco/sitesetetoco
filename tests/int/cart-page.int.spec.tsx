@@ -1,0 +1,442 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { createContext, use, useEffect, useState, type ReactNode } from 'react'
+import { renderToString } from 'react-dom/server'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
+import CartRoute, { metadata } from '@/app/(app)/carrinho/page'
+import { CartPage } from '@/components/Cart/CartPage.client'
+import { NOINDEX } from '@/lib/catalog/route'
+import type { Cart } from '@/payload-types'
+
+import { memoryStorage } from '../helpers/memoryStorage'
+
+/**
+ * Etapa 9, tarefa 8: a página `/carrinho` (spec "A página `/carrinho`" 1–4 e
+ * "Carregando"). O carrinho vem do provider do plugin, aqui falso (no dev o
+ * StrictMode faz o plugin apagar o carrinho de convidado ao montar: nada de
+ * recarregar a página de verdade). O provider falso segue a ordem do real
+ * (`isLoading` no começo, `setCart` só se o pedido deu certo, `isLoading` falso
+ * no fim; sem carrinho as ações de linha saem cedo) e cria a linha devolvida
+ * pelo "Desfazer" no fim, com id novo, como o plugin. As ações e o estado são os
+ * de verdade (`useCartActions`, `useCartState`).
+ */
+type Item = NonNullable<Cart['items']>[number]
+
+const server = vi.hoisted(() => vi.fn<(action: string, ...args: unknown[]) => Promise<Cart>>())
+const fake = vi.hoisted(() => ({ useCart: (): unknown => undefined }))
+vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({ useCart: () => fake.useCart() }))
+
+type SuccessOptions = { action?: { label: string; onClick: () => void }; duration?: number }
+const toasts = vi.hoisted(() => ({
+  success: vi.fn<(message: string, options?: SuccessOptions) => void>(),
+  error: vi.fn<(message: string) => void>(),
+}))
+vi.mock('@/components/ui/sonner', () => ({
+  toast: { success: toasts.success, error: toasts.error },
+}))
+
+vi.mock('@/providers/Auth', () => ({ useAuth: () => ({ user: null }) }))
+
+const categories = vi.hoisted(() => [
+  { id: 1, title: 'Velas', slug: 'velas', icon: 'flame', href: '/categoria/velas' },
+  { id: 2, title: 'Guias', slug: 'guias', icon: 'circle', href: '/categoria/guias' },
+])
+vi.mock('@/utilities/getCategories', () => ({ getCategories: async () => categories }))
+
+const PluginContext = createContext<unknown>(null)
+function useFakeCart() {
+  return use(PluginContext)
+}
+fake.useCart = useFakeCart
+
+function FakeEcommerceProvider({ initial, children }: { initial?: Cart; children: ReactNode }) {
+  const [cart, setCart] = useState<Cart | undefined>(initial)
+  const [cartID, setCartID] = useState(initial?.id)
+  const [isLoading, setIsLoading] = useState(false)
+
+  useEffect(() => {
+    if (initial || localStorage.getItem('cart') === null) return
+    server('restore').then(
+      (saved) => {
+        setCart(saved)
+        setCartID(saved.id)
+      },
+      () => undefined,
+    )
+  }, [initial])
+
+  async function request(action: string, ...args: unknown[]) {
+    setIsLoading(true)
+    try {
+      const answer = await server(action, ...args)
+      setCart(answer)
+      setCartID(answer.id)
+    } catch {
+      // o plugin engole o erro: o carrinho fica como estava
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  async function onLine(action: string, lineId: string) {
+    if (!cartID) return
+    await request(action, lineId)
+  }
+
+  const value = {
+    cart,
+    isLoading,
+    addItem: (item: unknown, quantity = 1) => request(cartID ? 'add' : 'create', item, quantity),
+    incrementItem: (lineId: string) => onLine('increment', lineId),
+    decrementItem: (lineId: string) => onLine('decrement', lineId),
+    removeItem: (lineId: string) => onLine('remove', lineId),
+  }
+  return <PluginContext value={value}>{children}</PluginContext>
+}
+
+const product = (id: number, title: string) => ({
+  id,
+  title,
+  slug: title.toLowerCase().replace(/\s+/g, '-'),
+  _status: 'published',
+  deletedAt: null,
+  priceInBRLEnabled: true,
+  priceInBRL: 2490,
+  enableVariants: false,
+  inventory: 10,
+  categories: [{ id: 40, title: 'Velas', slug: 'velas' }],
+  gallery: [],
+})
+const vela = (quantity = 1, id = 'linha-vela'): Item =>
+  ({ id, product: product(3, 'Vela de sete dias'), quantity }) as unknown as Item
+const guia = (quantity = 1, id = 'linha-guia'): Item =>
+  ({ id, product: product(4, 'Guia de Oxalá'), quantity }) as unknown as Item
+const firma = (quantity = 1, id = 'linha-firma'): Item =>
+  ({ id, product: product(5, 'Firma de Exu'), quantity }) as unknown as Item
+
+const cartWith = (...items: Item[]): Cart => ({
+  id: 1,
+  items,
+  updatedAt: '2026-11-11T00:00:00.000Z',
+  createdAt: '2026-11-11T00:00:00.000Z',
+})
+
+const CATEGORY_LINKS = categories.map(({ title, href }) => ({ title, href }))
+
+function renderPage(initial?: Cart) {
+  return render(
+    <FakeEcommerceProvider initial={initial}>
+      <CartPage categories={CATEGORY_LINKS} />
+    </FakeEcommerceProvider>,
+  )
+}
+
+/** Nomes das linhas na ordem da tela. */
+const lineNames = () =>
+  within(screen.getByRole('list', { name: 'Itens do carrinho' }))
+    .getAllByRole('listitem')
+    .map((item) => item.querySelector('[data-cart-line-name]')?.textContent)
+
+/** O "Remover" da 1ª linha com este nome (linhas repetidas do mesmo item têm o mesmo nome). */
+const removeButton = (name: string) =>
+  screen.getAllByRole('button', { name: `Remover ${name}` })[0]!
+
+/** Remove a linha pelo botão e espera o aviso "Item removido do carrinho.". */
+async function removeLine(name: string, after: Cart) {
+  server.mockImplementation(async (action) => {
+    if (action === 'remove') return after
+    throw new Error(`pedido inesperado: ${action}`)
+  })
+  fireEvent.click(removeButton(name))
+  await waitFor(() =>
+    expect(toasts.success).toHaveBeenCalledWith('Item removido do carrinho.', expect.anything()),
+  )
+}
+
+/** Clica no "Desfazer" do último aviso de remoção. */
+async function undoLast() {
+  const options = toasts.success.mock.calls.at(-1)?.[1]
+  await act(async () => {
+    options?.action?.onClick()
+  })
+}
+
+beforeEach(() => {
+  vi.stubGlobal('localStorage', memoryStorage())
+})
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  server.mockReset()
+  toasts.success.mockReset()
+  toasts.error.mockReset()
+})
+
+describe('rota /carrinho', () => {
+  test('título "Carrinho" e fora do Google (noindex)', () => {
+    expect(metadata.title).toBe('Carrinho')
+    expect(metadata.robots).toEqual(NOINDEX)
+  })
+
+  test('caminho "Início / Carrinho"', async () => {
+    render(<FakeEcommerceProvider>{await CartRoute()}</FakeEcommerceProvider>)
+    const crumb = screen.getByRole('navigation', { name: 'Você está aqui' })
+    expect(within(crumb).getByRole('link', { name: 'Início' }).getAttribute('href')).toBe('/')
+    expect(within(crumb).getByText('Carrinho').getAttribute('aria-current')).toBe('page')
+  })
+
+  test('o carrinho vazio mostra as categorias da coleção (getCategories)', async () => {
+    render(<FakeEcommerceProvider>{await CartRoute()}</FakeEcommerceProvider>)
+    await screen.findByText('Seu carrinho está vazio')
+    expect(screen.getByRole('link', { name: 'Velas' }).getAttribute('href')).toBe(
+      '/categoria/velas',
+    )
+    expect(screen.getByRole('link', { name: 'Guias' }).getAttribute('href')).toBe(
+      '/categoria/guias',
+    )
+  })
+})
+
+describe('CartPage — título e contagem', () => {
+  test('h1 "Seu carrinho" e "N itens": soma das quantidades', async () => {
+    renderPage(cartWith(vela(2), guia(1)))
+    expect(screen.getByRole('heading', { level: 1, name: 'Seu carrinho' })).toBeTruthy()
+    expect((await screen.findByText('3 itens')).getAttribute('aria-live')).toBe('polite')
+  })
+
+  test('"1 item" no singular', async () => {
+    renderPage(cartWith(vela(1)))
+    expect(await screen.findByText('1 item')).toBeTruthy()
+  })
+
+  test('a contagem é anunciada quando muda (a mesma região viva)', async () => {
+    renderPage(cartWith(vela(2), guia(1)))
+    const count = await screen.findByText('3 itens')
+    await removeLine('Guia de Oxalá', cartWith(vela(2)))
+    await waitFor(() => expect(count.textContent).toBe('2 itens'))
+  })
+})
+
+describe('CartPage — estados', () => {
+  test('vazio: título, texto e links das categorias; sem contagem', async () => {
+    renderPage()
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Seu carrinho está vazio' }),
+    ).toBeTruthy()
+    expect(
+      screen.getByText(
+        'Comece pelo que o seu congá pede — firmas, guias, velas e tudo para as suas oferendas.',
+      ),
+    ).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Velas' }).getAttribute('href')).toBe(
+      '/categoria/velas',
+    )
+    expect(screen.queryByText(/\d+ ite(m|ns)/)).toBeNull()
+  })
+
+  test('carregando: esqueleto anunciado, nunca "vazio"', async () => {
+    localStorage.setItem('cart', '1')
+    server.mockImplementation(() => new Promise<Cart>(() => {}))
+    renderPage()
+    expect((await screen.findByRole('status')).textContent).toBe('Carregando…')
+    expect(screen.queryByText('Seu carrinho está vazio')).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Itens do carrinho' })).toBeNull()
+  })
+
+  test('erro (o carrinho salvo não chegou no prazo): aviso e "Tentar de novo" recarrega', async () => {
+    vi.useFakeTimers()
+    localStorage.setItem('cart', '1')
+    server.mockImplementation(() => new Promise<Cart>(() => {}))
+    const reload = vi.fn()
+    vi.stubGlobal('location', { reload })
+    renderPage()
+    await act(async () => {
+      vi.advanceTimersByTime(10_000)
+    })
+    expect(screen.getByText('Não foi possível carregar o seu carrinho.')).toBeTruthy()
+    expect(screen.queryByText('Seu carrinho está vazio')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    expect(reload).toHaveBeenCalledOnce()
+  })
+
+  test('sem JavaScript: "Ative o JavaScript para ver o seu carrinho." e o esqueleto some', () => {
+    localStorage.setItem('cart', '1')
+    const html = renderToString(
+      <FakeEcommerceProvider>
+        <CartPage categories={CATEGORY_LINKS} />
+      </FakeEcommerceProvider>,
+    )
+    // o DOMParser não executa script: o conteúdo do <noscript> vira DOM de verdade
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    const noscript = doc.querySelector('noscript')
+    expect(noscript?.textContent).toBe('Ative o JavaScript para ver o seu carrinho.')
+    // o esqueleto (o servidor não lê o carrinho do navegador) fica escondido sem JS
+    const skeleton = doc.querySelector('[data-slot="cart-skeleton"]')
+    expect(skeleton?.closest('[class~="noscript:hidden"]')).toBeTruthy()
+  })
+})
+
+describe('CartPage — remover e "Desfazer"', () => {
+  test('remover mostra "Item removido do carrinho." com "Desfazer" por 8 s', async () => {
+    renderPage(cartWith(vela(), guia()))
+    await screen.findByText('2 itens')
+    await removeLine('Guia de Oxalá', cartWith(vela()))
+    expect(toasts.success).toHaveBeenCalledExactlyOnceWith('Item removido do carrinho.', {
+      action: { label: 'Desfazer', onClick: expect.any(Function) },
+      duration: 8_000,
+    })
+    expect(lineNames()).toEqual(['Vela de sete dias'])
+  })
+
+  test('"Desfazer" devolve o item com a mesma quantidade, no mesmo lugar', async () => {
+    renderPage(cartWith(vela(), guia(2), firma()))
+    await screen.findByText('4 itens')
+    await removeLine('Guia de Oxalá', cartWith(vela(), firma()))
+    expect(lineNames()).toEqual(['Vela de sete dias', 'Firma de Exu'])
+
+    // o plugin cria a linha devolvida no fim, com id novo
+    server.mockImplementation(async () => cartWith(vela(), firma(), guia(2, 'linha-guia-nova')))
+    await undoLast()
+    await waitFor(() =>
+      expect(lineNames()).toEqual(['Vela de sete dias', 'Guia de Oxalá', 'Firma de Exu']),
+    )
+    expect(server).toHaveBeenLastCalledWith('add', { product: 4, variant: undefined }, 2)
+    // o "Desfazer" não diz "Item adicionado ao carrinho."
+    expect(toasts.success).not.toHaveBeenCalledWith('Item adicionado ao carrinho.')
+  })
+
+  test('duas remoções desfeitas em qualquer ordem voltam cada uma ao seu lugar', async () => {
+    renderPage(cartWith(vela(), guia(), firma()))
+    await screen.findByText('3 itens')
+    await removeLine('Vela de sete dias', cartWith(guia(), firma()))
+    const undoVela = toasts.success.mock.calls.at(-1)?.[1]?.action?.onClick
+    await removeLine('Firma de Exu', cartWith(guia()))
+
+    server.mockImplementation(async () => cartWith(guia(), firma(1, 'linha-firma-nova')))
+    await undoLast()
+    await waitFor(() => expect(lineNames()).toEqual(['Guia de Oxalá', 'Firma de Exu']))
+
+    server.mockImplementation(async () =>
+      cartWith(guia(), firma(1, 'linha-firma-nova'), vela(1, 'linha-vela-nova')),
+    )
+    await act(async () => {
+      undoVela?.()
+    })
+    await waitFor(() =>
+      expect(lineNames()).toEqual(['Vela de sete dias', 'Guia de Oxalá', 'Firma de Exu']),
+    )
+  })
+
+  test('item novo (que não estava na tela) entra no fim', async () => {
+    renderPage(cartWith(vela(), guia()))
+    await screen.findByText('2 itens')
+    await removeLine('Vela de sete dias', cartWith(guia()))
+    // outra linha chega antes da vela devolvida: a nova vai para o fim, a vela volta ao 1º lugar
+    server.mockImplementation(async () => cartWith(guia(), firma(), vela(1, 'linha-vela-nova')))
+    await undoLast()
+    await waitFor(() =>
+      expect(lineNames()).toEqual(['Vela de sete dias', 'Guia de Oxalá', 'Firma de Exu']),
+    )
+  })
+
+  test('linhas repetidas do mesmo item mantêm a ordem do plugin entre si', async () => {
+    renderPage(cartWith(vela(1, 'vela-a'), guia(), vela(2, 'vela-b')))
+    await screen.findByText('4 itens')
+    expect(lineNames()).toEqual(['Vela de sete dias', 'Guia de Oxalá', 'Vela de sete dias'])
+    await removeLine('Guia de Oxalá', cartWith(vela(1, 'vela-a'), vela(2, 'vela-b')))
+    server.mockImplementation(async () =>
+      cartWith(vela(1, 'vela-a'), vela(2, 'vela-b'), guia(1, 'linha-guia-nova')),
+    )
+    await undoLast()
+    await waitFor(() =>
+      expect(lineNames()).toEqual(['Vela de sete dias', 'Guia de Oxalá', 'Vela de sete dias']),
+    )
+    const quantities = screen.getAllByRole('group', { name: /^Quantidade de Vela/ })
+    expect(quantities.map((group) => group.textContent?.match(/\d+/)?.[0])).toEqual(['1', '2'])
+  })
+
+  test('remover uma de duas linhas do mesmo item não troca as outras de lugar', async () => {
+    renderPage(cartWith(vela(1, 'vela-a'), guia(), vela(2, 'vela-b')))
+    await screen.findByText('4 itens')
+    await removeLine('Vela de sete dias', cartWith(guia(), vela(2, 'vela-b')))
+    expect(lineNames()).toEqual(['Guia de Oxalá', 'Vela de sete dias'])
+  })
+
+  test('produto apagado de vez (sem id): o aviso sai sem "Desfazer"', async () => {
+    renderPage(cartWith(vela(), { id: 'linha-apagada', product: null, quantity: 1 } as Item))
+    await screen.findByText('2 itens')
+    await removeLine('Produto indisponível', cartWith(vela()))
+    expect(toasts.success).toHaveBeenCalledExactlyOnceWith('Item removido do carrinho.', {})
+  })
+
+  test('"Desfazer" de item que deixou de estar à venda: o aviso de erro de adicionar', async () => {
+    renderPage(cartWith(vela(), guia()))
+    await screen.findByText('2 itens')
+    await removeLine('Guia de Oxalá', cartWith(vela()))
+    // o servidor recusa o item fora de venda (o plugin engole o erro)
+    server.mockImplementation(async () => {
+      throw new Error('Produto indisponível')
+    })
+    await undoLast()
+    await waitFor(() =>
+      expect(toasts.error).toHaveBeenCalledWith(
+        'Não foi possível adicionar ao carrinho. Tente de novo.',
+      ),
+    )
+    expect(lineNames()).toEqual(['Vela de sete dias'])
+  })
+
+  test('foco perdido no "Desfazer" (o aviso sumiu): vai para o nome do item devolvido', async () => {
+    renderPage(cartWith(vela(), guia(), firma()))
+    await screen.findByText('3 itens')
+    await removeLine('Guia de Oxalá', cartWith(vela(), firma()))
+    act(() => {
+      ;(document.activeElement as HTMLElement | null)?.blur()
+    })
+    server.mockImplementation(async () => cartWith(vela(), firma(), guia(1, 'linha-guia-nova')))
+    await undoLast()
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Guia de Oxalá' })),
+    )
+  })
+})
+
+describe('CartPage — foco depois de remover', () => {
+  test('vai para o nome da próxima linha', async () => {
+    renderPage(cartWith(vela(), guia(), firma()))
+    await screen.findByText('3 itens')
+    await removeLine('Guia de Oxalá', cartWith(vela(), firma()))
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Firma de Exu' })),
+    )
+  })
+
+  test('sem próxima, vai para o nome da anterior', async () => {
+    renderPage(cartWith(vela(), guia(), firma()))
+    await screen.findByText('3 itens')
+    await removeLine('Firma de Exu', cartWith(vela(), guia()))
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Guia de Oxalá' })),
+    )
+  })
+
+  test('sem linhas, vai para o h1', async () => {
+    renderPage(cartWith(vela()))
+    await screen.findByText('1 item')
+    await removeLine('Vela de sete dias', cartWith())
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: 1, name: 'Seu carrinho' }),
+      ),
+    )
+    expect(screen.getByText('Seu carrinho está vazio')).toBeTruthy()
+  })
+
+  test('o foco não se move sozinho ao abrir a página', async () => {
+    renderPage(cartWith(vela(), guia()))
+    await screen.findByText('2 itens')
+    expect(document.activeElement).toBe(document.body)
+  })
+})
