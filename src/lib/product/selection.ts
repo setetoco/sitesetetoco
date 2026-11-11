@@ -14,7 +14,7 @@ const SEPARATOR = '_'
 const MAX_PARAM_LENGTH = 200
 
 /** Opção da variação em cada grupo, na ordem dos grupos (`undefined` onde falta). */
-const choicesOf = (groups: VariantGroup[], variant: PageVariant) =>
+const choicesOf = (groups: VariantGroup[], variant: Pick<PageVariant, 'optionIds'>) =>
   groups.map((group) => group.options.find((option) => variant.optionIds.includes(option.id)))
 
 /**
@@ -46,7 +46,10 @@ const selectable = (data: Selection): PageVariant[] =>
   data.hasVariants ? data.variants.filter((variant) => isSelectable(data.groups, variant)) : []
 
 /** Valor do `?variacao`: slugs das opções na ordem dos grupos, unidos por `_`. */
-export const variantValue = (groups: VariantGroup[], variant: PageVariant): string =>
+export const variantValue = (
+  groups: VariantGroup[],
+  variant: Pick<PageVariant, 'optionIds'>,
+): string =>
   choicesOf(groups, variant)
     .flatMap((choice) => choice?.slug ?? [])
     .join(SEPARATOR)

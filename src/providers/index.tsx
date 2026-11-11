@@ -4,6 +4,7 @@ import { mercadoPagoAdapterClient } from '@/payments/mercadopago/adapterClient'
 import React from 'react'
 
 import { Toaster } from '@/components/ui/sonner'
+import { cartFetchQuery } from '@/lib/cart/lines'
 import { currenciesConfig } from '@/lib/locale'
 
 export const Providers: React.FC<{
@@ -16,28 +17,7 @@ export const Providers: React.FC<{
         <EcommerceProvider
           enableVariants={true}
           currenciesConfig={currenciesConfig}
-          api={{
-            cartsFetchQuery: {
-              depth: 2,
-              populate: {
-                // priceInBRL: preço de cada linha no mini-carrinho (só exibição; o servidor recalcula).
-                products: {
-                  slug: true,
-                  title: true,
-                  gallery: true,
-                  inventory: true,
-                  priceInBRL: true,
-                },
-                variants: {
-                  title: true,
-                  inventory: true,
-                  priceInBRL: true,
-                  // options: acha a foto da variação na galeria do produto (mini-carrinho).
-                  options: true,
-                },
-              },
-            },
-          }}
+          api={{ cartsFetchQuery: cartFetchQuery }}
           paymentMethods={[mercadoPagoAdapterClient()]}
         >
           {children}

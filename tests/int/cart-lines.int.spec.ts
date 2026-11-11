@@ -1,0 +1,389 @@
+// @vitest-environment node
+import { getPayload, type Payload } from 'payload'
+import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+
+import { cartFetchQuery, cartSummary, toCartLines, type CartLineData } from '@/lib/cart/lines'
+import type { Cart } from '@/payload-types'
+import config from '@/payload.config'
+
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { fakeMedia } from '../helpers/media'
+
+/**
+ * Etapa 9, tarefa 4: as linhas do carrinho e o resumo (página `/carrinho` e,
+ * depois, o mini-carrinho), da regra única de preço e estoque
+ * (`src/lib/cart/rules.ts`). Puro, sobre o carrinho como o plugin entrega
+ * (`cartFetchQuery`); um bloco no banco de teste prova que esse pedido traz o
+ * que as linhas leem.
+ */
+
+const forSale = {
+  _status: 'published' as const,
+  deletedAt: null,
+  priceInBRLEnabled: true,
+  priceInBRL: 2490,
+}
+const media = (id: number, publicId: string) => ({
+  id,
+  cloudinaryPublicId: publicId,
+  alt: `Foto ${id}`,
+})
+const cor = { id: 1, label: 'Cor', name: 'cor' }
+const tamanho = { id: 2, label: 'Tamanho', name: 'tamanho' }
+const branca = { id: 11, variantType: cor.id, label: 'Branca', value: 'branca' }
+const grande = { id: 21, variantType: tamanho.id, label: 'Grande', value: 'grande' }
+
+const product = (overrides: Record<string, unknown> = {}) => ({
+  ...forSale,
+  id: 3,
+  title: 'Vela de sete dias',
+  slug: 'vela',
+  enableVariants: false,
+  inventory: 5,
+  categories: [{ id: 40, title: 'Velas', slug: 'velas' }],
+  gallery: [{ image: media(50, 'vela-1') }, { image: media(51, 'vela-2') }],
+  ...overrides,
+})
+const withVariants = (overrides: Record<string, unknown> = {}) =>
+  product({
+    enableVariants: true,
+    inventory: 0,
+    variantTypes: [cor, tamanho],
+    gallery: [
+      { image: media(50, 'vela-1') },
+      { image: media(52, 'vela-branca'), variantOption: branca.id },
+    ],
+    ...overrides,
+  })
+const variant = (overrides: Record<string, unknown> = {}) => ({
+  ...forSale,
+  id: 9,
+  product: 3,
+  priceInBRL: 1990,
+  inventory: 4,
+  // fora da ordem dos tipos do produto: a ordem vem do produto (Cor, Tamanho)
+  options: [grande, branca],
+  ...overrides,
+})
+
+type Item = { id?: string; product?: unknown; variant?: unknown; quantity: number }
+const cartOf = (...items: Item[]) => ({ id: 1, items }) as unknown as Cart
+const item = (overrides: Partial<Item> = {}): Item => ({
+  id: 'linha-1',
+  product: product(),
+  quantity: 1,
+  ...overrides,
+})
+const lineOf = (...args: Parameters<typeof toCartLines>) => {
+  const [line] = toCartLines(...args)
+  return line
+}
+
+describe('toCartLines', () => {
+  test('sem carrinho, nenhuma linha', () => {
+    expect(toCartLines(undefined)).toEqual([])
+    expect(toCartLines(cartOf())).toEqual([])
+  })
+
+  test('linha normal: o que a página mostra, do produto populado', () => {
+    expect(lineOf(cartOf(item()))).toEqual({
+      id: 'linha-1',
+      status: 'ok',
+      productId: 3,
+      title: 'Vela de sete dias',
+      category: 'Velas',
+      variantLabel: null,
+      href: '/produto/vela',
+      photo: { publicId: 'vela-1', alt: 'Foto 50' },
+      unitCents: 2490,
+      quantity: 1,
+      max: 5,
+      lineCents: 2490,
+    } satisfies CartLineData)
+  })
+
+  test('quantidade 2: o preço da linha é 2 × a unidade', () => {
+    const line = lineOf(cartOf(item({ quantity: 2 })))
+    expect(line.unitCents).toBe(2490)
+    expect(line.lineCents).toBe(4980)
+  })
+
+  test('estoque abaixo da quantidade → overStock, com o estoque em `max`', () => {
+    const line = lineOf(cartOf(item({ product: product({ inventory: 2 }), quantity: 3 })))
+    expect(line.status).toBe('overStock')
+    expect(line.max).toBe(2)
+    expect(line.lineCents).toBe(7470)
+  })
+
+  test('quantidade igual ao estoque: ok', () => {
+    expect(lineOf(cartOf(item({ product: product({ inventory: 3 }), quantity: 3 }))).status).toBe(
+      'ok',
+    )
+  })
+
+  test('estoque 0 → unavailable (não overStock)', () => {
+    const line = lineOf(cartOf(item({ product: product({ inventory: 0 }), quantity: 2 })))
+    expect(line.status).toBe('unavailable')
+    expect(line.max).toBe(0)
+  })
+
+  test('sem preço ligado → unavailable, sem preço', () => {
+    const line = lineOf(cartOf(item({ product: product({ priceInBRLEnabled: false }) })))
+    expect(line.status).toBe('unavailable')
+    expect(line.unitCents).toBeNull()
+    expect(line.lineCents).toBeNull()
+  })
+
+  test('rascunho → unavailable', () => {
+    expect(lineOf(cartOf(item({ product: product({ _status: 'draft' }) }))).status).toBe(
+      'unavailable',
+    )
+  })
+
+  test('produto só como id (despublicado, na lixeira) → unreadable, sem nome nem foto', () => {
+    expect(lineOf(cartOf(item({ product: 3, quantity: 2 })))).toEqual({
+      id: 'linha-1',
+      status: 'unreadable',
+      productId: 3,
+      title: null,
+      category: null,
+      variantLabel: null,
+      href: null,
+      photo: null,
+      unitCents: null,
+      quantity: 2,
+      max: 0,
+      lineCents: null,
+    } satisfies CartLineData)
+  })
+
+  test('variação só como id → unreadable, com o id dela', () => {
+    const line = lineOf(cartOf(item({ product: withVariants(), variant: 9 })))
+    expect(line.status).toBe('unreadable')
+    expect(line.variantId).toBe(9)
+    expect(line.title).toBeNull()
+  })
+
+  test('produto apagado de vez (o banco deixa null) → unreadable, nunca some', () => {
+    const line = lineOf(cartOf(item({ product: null })))
+    expect(line.status).toBe('unreadable')
+    expect(line.productId).toBeNull()
+  })
+
+  describe('com variação', () => {
+    const line = () =>
+      lineOf(cartOf(item({ product: withVariants(), variant: variant(), quantity: 2 })))
+
+    test('href pela regra da página de produto, na ordem dos tipos do produto', () => {
+      expect(line().href).toBe('/produto/vela?variacao=branca_grande')
+    })
+
+    test('variantLabel "Cor: Branca · Tamanho: Grande"', () => {
+      expect(line().variantLabel).toBe('Cor: Branca · Tamanho: Grande')
+    })
+
+    test('preço e estoque da variação', () => {
+      expect(line()).toMatchObject({
+        status: 'ok',
+        variantId: 9,
+        unitCents: 1990,
+        lineCents: 3980,
+        max: 4,
+      })
+    })
+
+    test('foto da opção da variação na galeria; sem ela, a primeira', () => {
+      expect(line().photo).toEqual({ publicId: 'vela-branca', alt: 'Foto 52' })
+      const preta = { ...branca, id: 12, label: 'Preta', value: 'preta' }
+      const other = lineOf(
+        cartOf(item({ product: withVariants(), variant: variant({ options: [preta, grande] }) })),
+      )
+      expect(other.photo).toEqual({ publicId: 'vela-1', alt: 'Foto 50' })
+    })
+
+    test('opção sem tipo no produto: link sem `?variacao` (a página abre na escolha padrão)', () => {
+      const avulsa = { id: 31, variantType: 99, label: 'Avulsa', value: 'avulsa' }
+      const other = lineOf(
+        cartOf(item({ product: withVariants(), variant: variant({ options: [branca, avulsa] }) })),
+      )
+      expect(other.href).toBe('/produto/vela')
+      expect(other.variantLabel).toBe('Cor: Branca')
+    })
+
+    test('variação em rascunho → unavailable', () => {
+      const other = lineOf(
+        cartOf(item({ product: withVariants(), variant: variant({ _status: 'draft' }) })),
+      )
+      expect(other.status).toBe('unavailable')
+    })
+  })
+
+  describe('estoque da rota (`StockSnapshot`) vence o populado', () => {
+    const cart = cartOf(item({ product: withVariants(), variant: variant(), quantity: 2 }))
+
+    test('variação com 1 no estoque atual → overStock, max 1', () => {
+      const line = lineOf(cart, { produtos: {}, variacoes: { 9: 1 } })
+      expect(line.status).toBe('overStock')
+      expect(line.max).toBe(1)
+    })
+
+    test('produto sem variação: o número de `produtos`', () => {
+      const line = lineOf(cartOf(item()), { produtos: { 3: 0 }, variacoes: {} })
+      expect(line.status).toBe('unavailable')
+    })
+
+    test('id fora do retrato (ainda não buscado): fica o populado', () => {
+      expect(lineOf(cart, { produtos: {}, variacoes: {} }).max).toBe(4)
+    })
+  })
+
+  test('duas linhas do mesmo item somam no estoque (como o pagamento)', () => {
+    const lines = toCartLines(
+      cartOf(
+        item({ id: 'a', product: product({ inventory: 3 }), quantity: 2 }),
+        item({ id: 'b', product: product({ inventory: 3 }), quantity: 2 }),
+      ),
+    )
+    expect(lines.map((line) => line.status)).toEqual(['overStock', 'overStock'])
+  })
+})
+
+describe('cartSummary', () => {
+  const ok = item({ id: 'ok', quantity: 2 })
+  const over = item({ id: 'over', product: product({ id: 4, inventory: 1 }), quantity: 3 })
+  const unavailable = item({ id: 'off', product: product({ id: 5, inventory: 0 }), quantity: 1 })
+  const unreadable = item({ id: 'id', product: 6, quantity: 4 })
+
+  test('tudo ok: conta, subtotal e pode finalizar', () => {
+    expect(cartSummary(toCartLines(cartOf(ok)))).toEqual({
+      count: 2,
+      subtotalCents: 4980,
+      canCheckout: true,
+    })
+  })
+
+  test('linha unavailable: count conta todas, fica fora do subtotal, não finaliza', () => {
+    expect(cartSummary(toCartLines(cartOf(ok, unavailable, unreadable)))).toEqual({
+      count: 7,
+      subtotalCents: 4980,
+      canCheckout: false,
+    })
+  })
+
+  test('linha overStock: entra no subtotal pela quantidade atual, não finaliza', () => {
+    expect(cartSummary(toCartLines(cartOf(ok, over)))).toEqual({
+      count: 5,
+      subtotalCents: 4980 + 3 * 2490,
+      canCheckout: false,
+    })
+  })
+
+  test('sem linhas: não finaliza', () => {
+    expect(cartSummary([])).toEqual({ count: 0, subtotalCents: 0, canCheckout: false })
+  })
+})
+
+/**
+ * O carrinho como o provider pede (`cartFetchQuery`: profundidade 2 e
+ * `populate`), lido do banco de teste: as opções chegam com `value`/`label` e o
+ * tipo só como id; o rótulo e a ordem dos tipos vêm do produto.
+ */
+describe('cartFetchQuery no banco', () => {
+  let payload: Payload
+  const startedAt = new Date()
+  const stamp = startedAt.getTime()
+  const context = { disableRevalidate: true }
+  const setPublicId = (cloudinaryPublicId: string | null) =>
+    payload.db.updateOne({ collection: 'media', id: photo, data: { cloudinaryPublicId } })
+  let cartId: number
+  let photo: number
+
+  beforeAll(async () => {
+    payload = await getPayload({ config })
+    photo = await fakeMedia(payload, 'Foto das linhas do carrinho')
+    // Só no banco: a linha lê o `cloudinaryPublicId` (o `afterAll` o tira antes da limpeza,
+    // senão ela tentaria apagar o arquivo no Cloudinary).
+    await setPublicId(`linhas-${stamp}`)
+    const category = await payload.create({
+      collection: 'categories',
+      data: { title: `Velas linhas ${stamp}`, slug: `velas-linhas-${stamp}` },
+      context,
+    })
+    const type = async (label: string) =>
+      payload.create({
+        collection: 'variantTypes',
+        data: { name: `${label.toLowerCase()}-linhas-${stamp}`, label },
+        context,
+      })
+    const [color, size] = [await type('Cor'), await type('Tamanho')]
+    const option = async (variantType: number, label: string) =>
+      (
+        await payload.create({
+          collection: 'variantOptions',
+          data: { variantType, label, value: label.toLowerCase() },
+          context,
+        })
+      ).id
+    const [white, big] = [await option(color.id, 'Branca'), await option(size.id, 'Grande')]
+    const productId = (
+      await payload.create({
+        collection: 'products',
+        data: {
+          title: `Vela linhas ${stamp}`,
+          slug: `vela-linhas-${stamp}`,
+          gallery: [{ image: photo }],
+          categories: [category.id],
+          enableVariants: true,
+          variantTypes: [color.id, size.id],
+          inventory: 0,
+          priceInBRLEnabled: true,
+          priceInBRL: 2490,
+          _status: 'published',
+        },
+        context,
+      })
+    ).id
+    const variantId = (
+      await payload.create({
+        collection: 'variants',
+        data: {
+          product: productId,
+          options: [big, white],
+          inventory: 3,
+          priceInBRLEnabled: true,
+          priceInBRL: 1990,
+          _status: 'published',
+        },
+        context,
+      })
+    ).id
+    cartId = (
+      await payload.create({
+        collection: 'carts',
+        data: { currency: 'BRL', items: [{ product: productId, variant: variantId, quantity: 2 }] },
+        context,
+      })
+    ).id
+  })
+
+  afterAll(async () => {
+    await setPublicId(null)
+    await deleteDocsCreatedSince(startedAt)
+  })
+
+  test('as linhas saem completas, sem subir a profundidade', async () => {
+    const cart = await payload.findByID({ collection: 'carts', id: cartId, ...cartFetchQuery })
+    const [line] = toCartLines(cart)
+    expect(line).toMatchObject({
+      status: 'ok',
+      title: `Vela linhas ${stamp}`,
+      category: `Velas linhas ${stamp}`,
+      variantLabel: 'Cor: Branca · Tamanho: Grande',
+      href: `/produto/vela-linhas-${stamp}?variacao=branca_grande`,
+      photo: { publicId: `linhas-${stamp}`, alt: 'Foto das linhas do carrinho' },
+      unitCents: 1990,
+      lineCents: 3980,
+      max: 3,
+    })
+  })
+})

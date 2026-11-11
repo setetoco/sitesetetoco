@@ -21,7 +21,7 @@ export const stockKeyOf = (item: { product: number; variant?: number }): StockKe
  * linhas conta duas vezes no estoque); linha sem produto válido fica de fora.
  */
 export function totalsByStockKey(
-  items: { product: unknown; variant?: unknown; quantity?: number | null }[],
+  items: { product?: unknown; variant?: unknown; quantity?: number | null }[],
 ): Map<StockKey, number> {
   const totals = new Map<StockKey, number>()
   for (const item of items) {
