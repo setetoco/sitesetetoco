@@ -13,8 +13,9 @@ import { fakeMedia } from '../helpers/media'
 /**
  * Etapa 9, tarefa 3: o estoque atual das linhas do carrinho
  * (`GET /carrinho/estoque?produtos=…&variacoes=…`), para a linha mostrar o
- * limite certo depois de uma ação que falhou. Só publicados e fora da lixeira,
- * só id → estoque. No banco de teste, com o carimbo do teste.
+ * limite certo depois de uma ação que falhou. Todo id pedido volta: o publicado
+ * e fora da lixeira com o estoque dele, o resto com 0; só id → estoque. No banco
+ * de teste, com o carimbo do teste.
  */
 
 let payload: Payload
@@ -129,14 +130,34 @@ describe('GET /carrinho/estoque', () => {
     })
   })
 
-  test('rascunho, lixeira e id que não existe ficam de fora', async () => {
-    const missing = 2_000_000_000
+  // Fora de venda responde 0 (e não some): para a linha do carrinho, id ausente é
+  // só "não pedido", nunca "talvez ainda à venda".
+  const missing = 2_000_000_000
+
+  test.each([
+    ['rascunho', () => [ids.draft, ids.draftVariant]],
+    ['na lixeira', () => [ids.trashed, ids.trashedVariant]],
+    ['que não existe', () => [missing, missing]],
+  ])('id %s: estoque 0, produto e variação', async (_, pair) => {
+    const [productId, variantId] = pair()
+    const response = await get(`?produtos=${productId}&variacoes=${variantId}`)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      produtos: { [productId]: 0 },
+      variacoes: { [variantId]: 0 },
+    })
+  })
+
+  test('todo id pedido volta: o publicado com o estoque dele, os fora de venda com 0', async () => {
     const response = await get(
-      `?produtos=${ids.draft},${ids.trashed},${missing}` +
-        `&variacoes=${ids.draftVariant},${ids.trashedVariant},${missing}`,
+      `?produtos=${ids.draft},${ids.published},${ids.trashed},${missing}` +
+        `&variacoes=${ids.trashedVariant},${ids.variant},${ids.draftVariant},${missing}`,
     )
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ produtos: {}, variacoes: {} })
+    expect(await response.json()).toEqual({
+      produtos: { [ids.published]: 4, [ids.draft]: 0, [ids.trashed]: 0, [missing]: 0 },
+      variacoes: { [ids.variant]: 2, [ids.draftVariant]: 0, [ids.trashedVariant]: 0, [missing]: 0 },
+    })
   })
 
   test('só id → número: nada de nome, preço, status ou outro campo', async () => {

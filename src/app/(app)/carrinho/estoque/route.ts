@@ -7,10 +7,12 @@ import type { StockSnapshot } from '@/lib/cart/rules'
 
 /**
  * Estoque atual das linhas do carrinho: `GET /carrinho/estoque?produtos=1,2&variacoes=7`
- * → `{ produtos: { "1": 3 }, variacoes: { "7": 0 } }`. Depois de uma ação que
- * falhou, a linha mostra o limite certo (o `refreshCart()` do plugin não serve
- * para convidado). Só publicados e fora da lixeira, só id → estoque (a página de
- * produto já mostra o estoque). Só GET. Limite de pedidos: etapa 17.
+ * → `{ produtos: { "1": 3, "2": 0 }, variacoes: { "7": 0 } }`. Depois de uma
+ * ação que falhou, a linha mostra o limite certo (o `refreshCart()` do plugin
+ * não serve para convidado). Todo id pedido volta: o publicado e fora da lixeira
+ * com o estoque dele; rascunho, lixeira ou id que não existe com 0 (para a linha,
+ * id ausente é só "não pedido"). Só id → estoque (a página de produto já mostra
+ * o estoque). Só GET. Limite de pedidos: etapa 17.
  */
 
 /** No máximo tantos ids por pedido (produtos + variações). */
@@ -66,7 +68,8 @@ export async function GET(request: NextRequest): Promise<Response> {
         depth: 0,
         select: { inventory: true },
       })
-      return Object.fromEntries(docs.map(({ id, inventory }) => [id, inventory ?? 0]))
+      const forSale = new Map(docs.map(({ id, inventory }) => [id, inventory ?? 0]))
+      return Object.fromEntries(ids.map((id) => [id, forSale.get(id) ?? 0]))
     }
     const { produtos, variacoes } = query.data
     const body: StockSnapshot = {

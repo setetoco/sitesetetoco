@@ -63,5 +63,8 @@ export function forSaleUnitCents(
   return fromPriceCents(variant.doc)
 }
 
-/** Estoque atual por id (`GET /carrinho/estoque`): só publicados e fora da lixeira. */
+/**
+ * Estoque atual por id pedido (`GET /carrinho/estoque`): o do publicado e fora
+ * da lixeira; 0 para rascunho, lixeira ou id que não existe.
+ */
 export type StockSnapshot = { produtos: Record<string, number>; variacoes: Record<string, number> }
