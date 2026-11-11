@@ -1,0 +1,51 @@
+import { idOf } from '@/lib/product/stock'
+import { fromPriceCents } from '@/lib/productPrice'
+
+/** Os campos de produto ou variação que preço e estoque do carrinho usam. */
+export type Priced = {
+  _status?: 'draft' | 'published' | null
+  deletedAt?: string | null
+  inventory?: number | null
+  priceInBRLEnabled?: boolean | null
+  priceInBRL?: number | null
+}
+
+/** Item de estoque de uma linha do carrinho: a variação, se houver; senão o produto. */
+export type StockKey = `products:${number}` | `variants:${number}`
+
+export const stockKeyOf = (item: { product: number; variant?: number }): StockKey =>
+  item.variant ? `variants:${item.variant}` : `products:${item.product}`
+
+/**
+ * Unidades pedidas por item de estoque: linhas iguais somam (o mesmo item em duas
+ * linhas conta duas vezes no estoque); linha sem produto válido fica de fora.
+ */
+export function totalsByStockKey(
+  items: { product: unknown; variant?: unknown; quantity?: number | null }[],
+): Map<StockKey, number> {
+  const totals = new Map<StockKey, number>()
+  for (const item of items) {
+    const product = idOf(item.product)
+    if (!product) continue
+    const key = stockKeyOf({ product, variant: idOf(item.variant) })
+    totals.set(key, (totals.get(key) ?? 0) + (item.quantity ?? 0))
+  }
+  return totals
+}
+
+/**
+ * Preço unitário vendável do item (centavos), ou null: o produto precisa estar à
+ * venda (`fromPriceCents`), mesmo com variações; com variações, o preço é o da
+ * variação escolhida, que precisa estar à venda e ser deste produto. Variação em
+ * produto sem variações, ou produto com variações sem variação: null.
+ */
+export function forSaleUnitCents(
+  product: Priced & { id: number; enableVariants?: boolean | null },
+  variant?: (Priced & { product: unknown }) | null,
+): number | null {
+  const productCents = fromPriceCents(product)
+  if (productCents === null) return null
+  if (!product.enableVariants) return variant ? null : productCents
+  if (!variant || idOf(variant.product) !== product.id) return null
+  return fromPriceCents(variant)
+}

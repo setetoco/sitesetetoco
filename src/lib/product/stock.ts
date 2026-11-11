@@ -9,10 +9,15 @@ export type StockVariant = Pick<
   'product' | '_status' | 'deletedAt' | 'priceInBRLEnabled' | 'priceInBRL' | 'inventory'
 >
 
-/** Id numérico de uma relação do Payload (o id ou o documento com ele), ou undefined. */
+/**
+ * Id de uma relação do Payload (número, texto numérico ou o documento com ele):
+ * inteiro maior que zero, senão undefined. O único da loja (pagamento, carrinho,
+ * catálogo).
+ */
 export const idOf = (value: unknown): number | undefined => {
-  const id = typeof value === 'object' && value !== null ? (value as { id?: unknown }).id : value
-  return typeof id === 'number' ? id : undefined
+  const raw = typeof value === 'object' && value !== null ? (value as { id?: unknown }).id : value
+  const id = typeof raw === 'string' ? Number(raw) : raw
+  return typeof id === 'number' && Number.isInteger(id) && id > 0 ? id : undefined
 }
 
 /** Estoque que dá para vender: maior que zero (vazio conta como zero). */

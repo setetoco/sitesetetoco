@@ -27,16 +27,23 @@ const variant = (overrides: Partial<StockVariant> = {}): StockVariant => ({
 })
 
 describe('idOf', () => {
-  test('id numérico ou documento com id: o número', () => {
+  test('id numérico, texto numérico ou documento com id: o número', () => {
     expect(idOf(7)).toBe(7)
+    expect(idOf('7')).toBe(7)
     expect(idOf({ id: 7 })).toBe(7)
+    expect(idOf({ id: '7' })).toBe(7)
   })
 
-  test('texto, vazio ou documento sem id: undefined', () => {
-    expect(idOf('7')).toBeUndefined()
+  test('vazio, texto não numérico, não inteiro ou ≤ 0, ou documento sem id: undefined', () => {
     expect(idOf(null)).toBeUndefined()
     expect(idOf(undefined)).toBeUndefined()
     expect(idOf({})).toBeUndefined()
+    expect(idOf('')).toBeUndefined()
+    expect(idOf(' ')).toBeUndefined()
+    expect(idOf('abc')).toBeUndefined()
+    expect(idOf(1.5)).toBeUndefined()
+    expect(idOf(0)).toBeUndefined()
+    expect(idOf(-1)).toBeUndefined()
   })
 })
 

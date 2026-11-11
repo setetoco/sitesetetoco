@@ -1,9 +1,9 @@
 import { commitTransaction, initTransaction, killTransaction, type PayloadRequest } from 'payload'
 
 import { DOUBLE_PAYMENT, STOCK_ISSUE } from '@/lib/orderIssue'
+import { idOf } from '@/lib/product/stock'
 import type { Transaction } from '@/payload-types'
 
-import { idOf } from './amount'
 import type { PaymentResponse } from './client'
 
 export type SettleResult =

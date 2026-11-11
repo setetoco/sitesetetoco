@@ -1,6 +1,8 @@
 import type { PayloadRequest } from 'payload'
 
+import { forSaleUnitCents, type StockKey, stockKeyOf, totalsByStockKey } from '@/lib/cart/rules'
 import { installmentPlan, pixPrice } from '@/lib/payment'
+import { idOf } from '@/lib/product/stock'
 
 /** Erro de pagamento com mensagem para o cliente (PT-BR) e o status HTTP da resposta. */
 export class PaymentError extends Error {
@@ -27,35 +29,8 @@ type CartLike = {
   items?: { product?: unknown; variant?: unknown; quantity?: number | null }[] | null
 }
 
-type Priced = {
-  _status?: 'draft' | 'published' | null
-  deletedAt?: string | null
-  inventory?: number | null
-  priceInBRLEnabled?: boolean | null
-  priceInBRL?: number | null
-}
-
 const UNAVAILABLE = 'Um item do carrinho não está mais disponível.'
 export const PURCHASED = 'Este carrinho já foi comprado.'
-
-/** Id numérico de uma relação do Payload (número, string numérica ou documento), ou undefined. */
-export const idOf = (value: unknown): number | undefined => {
-  const raw = typeof value === 'object' && value !== null ? (value as { id?: unknown }).id : value
-  const id = typeof raw === 'string' && raw.trim() ? Number(raw) : raw
-  return typeof id === 'number' && Number.isInteger(id) && id > 0 ? id : undefined
-}
-
-/** Preço vendável (centavos inteiros > 0) de um documento publicado, ou erro. */
-function priceOf(doc: Priced | null): number {
-  const price = doc?.priceInBRL
-  if (!doc || doc._status !== 'published' || doc.deletedAt || !doc.priceInBRLEnabled) {
-    throw new PaymentError(UNAVAILABLE, 409)
-  }
-  if (typeof price !== 'number' || !Number.isInteger(price) || price <= 0) {
-    throw new PaymentError(UNAVAILABLE, 409)
-  }
-  return price
-}
 
 /**
  * Valor da compra a partir do banco: preço e estoque de cada produto ou variante,
@@ -81,8 +56,8 @@ export async function cartCharge(
   if (items.length === 0) throw new PaymentError('O carrinho está vazio.')
 
   const charged: ChargeItem[] = []
-  // Unidades pedidas por unidade de estoque: o mesmo item em várias linhas soma.
-  const reserved = new Map<string, number>()
+  // Estoque de cada item de estoque, lido junto com o preço de cada linha.
+  const inventory = new Map<StockKey, number>()
   for (const item of items) {
     const quantity = item.quantity
     if (typeof quantity !== 'number' || !Number.isInteger(quantity) || quantity < 1) {
@@ -101,36 +76,34 @@ export async function cartCharge(
     if (product?.enableVariants && !variantID) {
       throw new PaymentError('Escolha a variação de um item do carrinho.')
     }
+    const variant = variantID
+      ? await req.payload.findByID({
+          collection: 'variants',
+          id: variantID,
+          depth: 0,
+          req,
+          disableErrors: true,
+        })
+      : null
+    const unitCents = product && forSaleUnitCents(product, variant)
+    if (!product || unitCents === null) throw new PaymentError(UNAVAILABLE, 409)
 
-    let source: Priced | null = product
-    if (variantID) {
-      if (!product?.enableVariants) throw new PaymentError(UNAVAILABLE, 409)
-      const variant = await req.payload.findByID({
-        collection: 'variants',
-        id: variantID,
-        depth: 0,
-        req,
-        disableErrors: true,
-      })
-      if (!product || idOf(variant?.product) !== productID) throw new PaymentError(UNAVAILABLE, 409)
-      priceOf(product) // o produto também precisa estar à venda
-      source = variant
-    }
-
-    const unitCents = priceOf(source)
-    const stockKey = variantID ? `variants:${variantID}` : `products:${productID}`
-    const wanted = (reserved.get(stockKey) ?? 0) + quantity
-    reserved.set(stockKey, wanted)
-    if ((source?.inventory ?? 0) < wanted) {
-      throw new PaymentError('Estoque insuficiente para um item do carrinho.', 409)
-    }
+    const stock = (variant ?? product).inventory ?? 0
+    inventory.set(stockKeyOf({ product: productID, variant: variantID }), stock)
     charged.push({
       product: productID,
       ...(variantID ? { variant: variantID } : {}),
-      title: product!.title,
+      title: product.title,
       quantity,
       unitCents,
     })
+  }
+
+  // Unidades pedidas por item de estoque: o mesmo item em várias linhas soma.
+  for (const [key, wanted] of totalsByStockKey(charged)) {
+    if ((inventory.get(key) ?? 0) < wanted) {
+      throw new PaymentError('Estoque insuficiente para um item do carrinho.', 409)
+    }
   }
 
   return {
