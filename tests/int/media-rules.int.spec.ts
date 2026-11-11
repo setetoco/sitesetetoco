@@ -3,10 +3,17 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
-import { getPayload, type Payload } from 'payload'
+import { revalidateTag } from 'next/cache'
+import {
+  type CollectionAfterChangeHook,
+  type CollectionAfterDeleteHook,
+  getPayload,
+  type Payload,
+} from 'payload'
 import sharp from 'sharp'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
+import { Media } from '@/collections/Media'
 import { cloudinaryEnv } from '@/lib/cloudinaryEnv'
 import config from '@/payload.config'
 
@@ -124,5 +131,77 @@ describe('apagar mídia em uso', () => {
     expect(message).toContain(product.title)
     expect((await payload.findByID({ collection: 'media', id: photo })).id).toBe(photo)
   })
+})
 
+/**
+ * A página de produto e o catálogo (tag `catalog`) e a vitrine da home (tag
+ * `home-showcase`) guardam o texto alternativo e o arquivo da foto: trocar ou
+ * apagar a foto limpa as duas. `revalidateTag` é o `vi.fn()` do `vitest.setup.ts`.
+ */
+describe('mudar ou apagar uma foto revalida a loja', () => {
+  const STORE_TAGS = [
+    ['catalog', 'max'],
+    ['home-showcase', 'max'],
+  ]
+  const calls = () => vi.mocked(revalidateTag).mock.calls
+  const byTag = (a: unknown[], b: unknown[]) => String(a[0]).localeCompare(String(b[0]))
+
+  /** Apagar pelo `payload.delete` iria ao Cloudinary (sem rede aqui): o hook da coleção, direto. */
+  const runAfterDelete = (context: Record<string, unknown>) => {
+    const hooks = Media.hooks?.afterDelete ?? []
+    expect(hooks).toHaveLength(1)
+    return hooks[0]!({
+      doc: { id: 1 },
+      id: 1,
+      req: { context },
+    } as unknown as Parameters<CollectionAfterDeleteHook>[0])
+  }
+
+  const runAfterChange = (operation: 'create' | 'update') => {
+    const hooks = Media.hooks?.afterChange ?? []
+    expect(hooks).toHaveLength(1)
+    return hooks[0]!({
+      doc: { id: 1 },
+      operation,
+      req: { context: {} },
+    } as unknown as Parameters<CollectionAfterChangeHook>[0])
+  }
+
+  afterEach(() => vi.mocked(revalidateTag).mockClear())
+
+  test('trocar o texto alternativo limpa as tags catalog e home-showcase', async () => {
+    const id = await fakeMedia(payload)
+    vi.mocked(revalidateTag).mockClear()
+    await payload.update({ collection: 'media', id, data: { alt: 'Vela branca de 7 dias' } })
+    expect(calls().toSorted(byTag)).toEqual(STORE_TAGS)
+  })
+
+  test('trocar com context.disableRevalidate não limpa nada', async () => {
+    const id = await fakeMedia(payload)
+    vi.mocked(revalidateTag).mockClear()
+    await payload.update({
+      collection: 'media',
+      id,
+      data: { alt: 'Vela branca de 7 dias' },
+      context: { disableRevalidate: true },
+    })
+    expect(calls()).toEqual([])
+  })
+
+  test('foto nova não limpa nada: ainda não está em nenhum produto', async () => {
+    await runAfterChange('create')
+    expect(calls()).toEqual([])
+    await runAfterChange('update')
+    expect(calls().toSorted(byTag)).toEqual(STORE_TAGS)
+  })
+
+  test('apagar limpa as tags catalog e home-showcase', async () => {
+    await runAfterDelete({})
+    expect(calls().toSorted(byTag)).toEqual(STORE_TAGS)
+  })
+
+  test('apagar com context.disableRevalidate não limpa nada', async () => {
+    await runAfterDelete({ disableRevalidate: true })
+    expect(calls()).toEqual([])
+  })
 })

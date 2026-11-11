@@ -11,7 +11,7 @@ test.describe('Admin Panel', () => {
   let page: Page
   const startedAt = new Date()
 
-  test.beforeAll(async ({ browser }, testInfo) => {
+  test.beforeAll(async ({ browser }) => {
     // A 1ª chamada ao Payload neste processo sobe o schema no Neon: pode passar de 30 s.
     test.setTimeout(90_000)
     await seedTestUser()
@@ -96,7 +96,8 @@ test.describe('Admin media upload', () => {
       expect(media.url).toMatch(/^https:\/\/res\.cloudinary\.com\//)
     } finally {
       // Removes the upload from the database and from Cloudinary.
-      await payload.delete({ collection: 'media', id })
+      // fora do Next (processo do Playwright), revalidar lança erro
+      await payload.delete({ collection: 'media', id, context: { disableRevalidate: true } })
       await cleanupTestUser()
     }
   })

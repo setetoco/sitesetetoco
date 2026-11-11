@@ -1,4 +1,10 @@
-import type { CollectionConfig, PayloadRequest } from 'payload'
+import { revalidateTag } from 'next/cache'
+import type {
+  CollectionAfterChangeHook,
+  CollectionAfterDeleteHook,
+  CollectionConfig,
+  PayloadRequest,
+} from 'payload'
 
 import {
   FixedToolbarFeature,
@@ -22,6 +28,26 @@ const baseName = (filename: string) => filename.replace(/\.[^/.]+$/, '').replace
 
 const rejectFile = (message: string, req: PayloadRequest) =>
   new ValidationError({ collection: 'media', errors: [{ message, path: 'file' }], req }, req.t)
+
+/**
+ * A página de produto e o catálogo (tag `catalog`) e a vitrine da home (tag
+ * `home-showcase`) guardam o texto alternativo e o arquivo da foto.
+ */
+function revalidateStorePhotos() {
+  revalidateTag('catalog', 'max')
+  revalidateTag('home-showcase', 'max')
+}
+
+/** Só a troca (texto alternativo ou arquivo): foto nova ainda não está em nenhum produto. */
+const revalidateOnChange: CollectionAfterChangeHook = ({ doc, operation, req: { context } }) => {
+  if (!context.disableRevalidate && operation === 'update') revalidateStorePhotos()
+  return doc
+}
+
+const revalidateOnDelete: CollectionAfterDeleteHook = ({ doc, req: { context } }) => {
+  if (!context.disableRevalidate) revalidateStorePhotos()
+  return doc
+}
 
 /** Mídia da loja: só foto de produto, servida direto pelo CDN do Cloudinary (plugin em src/plugins). */
 export const Media: CollectionConfig = {
@@ -55,6 +81,8 @@ export const Media: CollectionConfig = {
     },
   ],
   hooks: {
+    afterChange: [revalidateOnChange],
+    afterDelete: [revalidateOnDelete],
     beforeValidate: [
       // Só com arquivo novo (criar ou trocar): tamanho mínimo e nome sem colisão.
       async ({ data, req }) => {

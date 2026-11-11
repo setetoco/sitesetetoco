@@ -221,7 +221,9 @@ const cachedProductPage = unstable_cache(
   async (slug: string): Promise<ProductPageData | null> =>
     loadProductPage(await getPayload({ config: configPromise }), slug, { draft: false }),
   ['product-page'],
-  // salvar no painel (produto, variação, categoria, listas) limpa a tag; a venda baixa o estoque direto no banco (sem hook): em até 1 h
+  // Limpam a tag ao salvar ou apagar no painel: produto e variação (publicados), tipo e opção de
+  // variação, categoria, orixá, finalidade, material, a foto (troca ou exclusão; `Media.ts`) e as
+  // configurações do catálogo. A venda baixa o estoque direto no banco (sem hook): em até 1 h.
   { tags: ['catalog'], revalidate: 3600 },
 )
 
