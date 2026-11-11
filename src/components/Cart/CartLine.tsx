@@ -1,5 +1,3 @@
-'use client'
-
 import Link from 'next/link'
 import { Component, useRef, type RefObject } from 'react'
 
@@ -106,15 +104,19 @@ class StepperFocusFallback extends Component<FocusFallbackProps> {
 /**
  * Uma linha do carrinho (`.cart-item` de carrinho.html), a mesma na página
  * `/carrinho` e no mini-carrinho. Pelo `status` da linha (`src/lib/cart/lines.ts`):
- * à venda (`ok`) e acima do estoque (`overStock`, "−" funciona e o motivo vai em
- * texto) têm preço e `− n +`; fora de venda (`unavailable`) diz "Indisponível" e
- * só tem "Remover"; a que o navegador não lê (`unreadable`) vira "Produto
- * indisponível" com só "Remover".
+ * à venda (`ok`) e acima do estoque (`overStock`: "−" funciona acima de 1 e o
+ * motivo vai em texto, `overStockReason`) têm preço e `− n +`; fora de venda
+ * (`unavailable`) diz "Indisponível" e só tem "Remover"; a que o navegador não
+ * lê (`unreadable`) vira "Produto indisponível" com só "Remover".
  *
  * Enquanto uma ação do carrinho está em andamento (`actions.pending`), os botões
  * ficam `aria-disabled` (o foco fica neles) e não fazem nada. O nome (link ou
  * texto) leva `data-cart-line-name`: é para onde a lista leva o foco quando a
  * linha ao lado sai, sempre por `focusCartLineName`.
+ *
+ * Sem `'use client'` de propósito: a linha só entra por um componente de cliente
+ * (quem monta a lista usa `useCartActions`) e recebe funções (`actions`,
+ * `onRemoved`), que não atravessam a fronteira do servidor.
  */
 export function CartLine({ line, index, actions, onRemoved, compact = false }: Props) {
   const name = line.title ?? UNREADABLE_NAME
