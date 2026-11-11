@@ -316,6 +316,7 @@ describe('productFixtureIsStale', () => {
   const simple = FIXTURE_PRODUCTS.find((p) => p.slug === 'e2e-catalogo-01')!
   const gallery = (n: number) => Array.from({ length: n }, (_, i) => ({ image: 500 + i }))
   const current = () => ({
+    description: guide.details!.description,
     safetyNotice: guide.details!.safetyNotice,
     origin: guide.details!.origin,
     usageCare: guide.details!.usageCare,
@@ -332,13 +333,21 @@ describe('productFixtureIsStale', () => {
     ['aviso ausente', { safetyNotice: null }],
     ['uso e cuidados', { usageCare: paragraph('Outro texto.') }],
     ['uso e cuidados ausente', { usageCare: null }],
+    ['descrição', { description: paragraph('Outro texto.') }],
+    ['descrição ausente', { description: null }],
     ['3 fotos em vez de 4', { gallery: gallery(3) }],
   ])('13 com %s diferente: está velho', (_label, change) => {
     expect(productFixtureIsStale({ ...current(), ...change }, guide)).toBe(true)
   })
 
   test('01 sem campos novos e com a foto compartilhada: não está velho; sem foto, está', () => {
-    const doc = { safetyNotice: null, origin: null, usageCare: null, gallery: gallery(1) }
+    const doc = {
+      description: null,
+      safetyNotice: null,
+      origin: null,
+      usageCare: null,
+      gallery: gallery(1),
+    }
     expect(productFixtureIsStale(doc, simple)).toBe(false)
     expect(productFixtureIsStale({ ...doc, gallery: [] }, simple)).toBe(true)
   })

@@ -342,8 +342,8 @@ test.describe('produto em 1440 px', () => {
     const trust = purchase(page).getByText('Compra segura · Mercado Pago')
     const [buttonBox, trustBox] = [await buyButton(page).boundingBox(), await trust.boundingBox()]
     expect.soft(Math.round(trustBox!.y - (buttonBox!.y + buttonBox!.height))).toBe(10)
-    // .desc p: entrelinha 1,7
-    const text = page.getByText(/^Guarde em local seco/)
+    // .desc p: entrelinha 1,7 no texto de "Sobre este produto"
+    const text = page.getByText(/^Guia de teste em miçangas/)
     const [size, height] = (await css(text, ['font-size', 'line-height'])).map(parseFloat)
     expect.soft(height! / size!).toBeCloseTo(1.7, 2)
   })

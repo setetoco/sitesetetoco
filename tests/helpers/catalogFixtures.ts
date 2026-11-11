@@ -11,8 +11,8 @@ import { fakeMedia } from './media'
  * nas faixas padrão (até R$ 50, R$ 50 a R$ 100, R$ 100 a R$ 200, acima de
  * R$ 200), 1 esgotado e 1 com variações. Foto sem arquivo (`fakeMedia`): o
  * card mostra o desenho de "sem foto". Só o com variações (13) tem os campos da
- * página de produto (ficha, aviso, uso e cuidados) e fotos próprias, 1 por
- * tamanho; os outros (o 01 é o da página sem essas seções) não têm nenhum.
+ * página de produto (descrição, ficha, aviso, uso e cuidados) e fotos próprias,
+ * 1 por tamanho; os outros (o 01 é o da página sem essas seções) não têm nenhum.
  *
  * O catálogo é cacheado (tag `catalog`): gravar depois que o servidor subiu
  * não aparece na loja. Por isso o `webServer` do e2e grava antes do
@@ -54,7 +54,7 @@ type FixturePhoto = { alt: string; filename: string; option?: string }
 
 type FixtureDetails = Pick<
   RequiredDataFromCollectionSlug<'products'>,
-  'safetyNotice' | 'origin' | 'usageCare' | 'weight' | 'height' | 'width' | 'length'
+  'description' | 'safetyNotice' | 'origin' | 'usageCare' | 'weight' | 'height' | 'width' | 'length'
 >
 
 export type FixtureProduct = {
@@ -119,6 +119,7 @@ export const FIXTURE_PRODUCTS: FixtureProduct[] = [
         { option: 'e2e-grande', sku: 'E2E-CAT-13-G', cents: 3990, inventory: 0 },
       ],
       details: {
+        description: paragraph('Guia de teste em miçangas, nos tamanhos Pequena e Grande.'),
         safetyNotice: 'Contém peças pequenas: mantenha longe de crianças.',
         origin: 'Brasil',
         usageCare: paragraph(
@@ -244,7 +245,7 @@ async function ensureVariantOptions(
 /** Os campos da página de produto que o e2e confere no produto já gravado. */
 export type FixtureProductFields = Pick<
   Product,
-  'safetyNotice' | 'origin' | 'usageCare' | 'gallery'
+  'description' | 'safetyNotice' | 'origin' | 'usageCare' | 'gallery'
 >
 
 /** Texto do 1º parágrafo de um rich text do Lexical (o formato do `paragraph` do seed). */
@@ -254,13 +255,14 @@ function firstParagraphText(doc: Product['usageCare']): string | undefined {
 }
 
 /**
- * O produto gravado ficou de antes de uma mudança nesta lista (aviso, origem,
- * uso e cuidados ou o número de fotos)? O seed não atualiza produto já gravado:
+ * O produto gravado ficou de antes de uma mudança nesta lista (descrição, aviso,
+ * origem, uso e cuidados ou o número de fotos)? O seed não atualiza produto já gravado:
  * se ficou velho, quem chama apaga as fixtures e grava de novo.
  */
 export function productFixtureIsStale(doc: FixtureProductFields, item: FixtureProduct): boolean {
   const details = item.details
   return (
+    firstParagraphText(doc.description) !== firstParagraphText(details?.description) ||
     (doc.safetyNotice ?? undefined) !== details?.safetyNotice ||
     (doc.origin ?? undefined) !== details?.origin ||
     firstParagraphText(doc.usageCare) !== firstParagraphText(details?.usageCare) ||
