@@ -159,6 +159,51 @@ describe('botão do carrinho', () => {
   })
 })
 
+/**
+ * Fix round 1: o HTML do servidor hidratado de verdade (os outros testes
+ * desenham direto no navegador, sem passar pelo link).
+ */
+describe('botão do carrinho: hidratação do HTML do servidor', () => {
+  const ui = (
+    <FakeEcommerceProvider>
+      <MiniCart isProduction />
+    </FakeEcommerceProvider>
+  )
+
+  /** O HTML como o servidor o manda (desenhado sem `window` nem `document`), já na página. */
+  function serverRendered() {
+    const browser = { window: globalThis.window, document: globalThis.document }
+    vi.stubGlobal('window', undefined)
+    vi.stubGlobal('document', undefined)
+    let html: string
+    try {
+      html = renderToString(ui)
+    } finally {
+      vi.stubGlobal('window', browser.window)
+      vi.stubGlobal('document', browser.document)
+    }
+    const container = document.body.appendChild(document.createElement('div'))
+    container.innerHTML = html
+    return container
+  }
+
+  test('o link do servidor vira o botão do painel, sem erro de hidratação', async () => {
+    const consoleError = vi.spyOn(console, 'error')
+    onTestFinished(() => consoleError.mockRestore())
+    const onRecoverableError = vi.fn()
+    const container = serverRendered()
+    expect(container.querySelector('a[href="/carrinho"]')).not.toBeNull()
+    expect(container.querySelector('button')).toBeNull()
+
+    render(ui, { container, hydrate: true, onRecoverableError })
+
+    expect(await screen.findByRole('button', { name: 'Carrinho, 0 itens' })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: /^Carrinho/ })).toBeNull()
+    expect(onRecoverableError).not.toHaveBeenCalled()
+    expect(consoleError).not.toHaveBeenCalled()
+  })
+})
+
 describe('painel: as linhas da página', () => {
   test('cada linha é a CartLine do mini-carrinho: nome com link, preço e − n +', () => {
     renderMiniCart(cartWith(vela(2)))
