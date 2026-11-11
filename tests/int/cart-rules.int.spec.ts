@@ -16,7 +16,15 @@ const forSale = {
 }
 const product = (overrides = {}) => ({ ...forSale, id: 3, enableVariants: false, ...overrides })
 const withVariants = (overrides = {}) => product({ enableVariants: true, ...overrides })
-const variant = (overrides = {}) => ({ ...forSale, product: 3, priceInBRL: 4500, ...overrides })
+/** Linha que não pede variação. */
+const noVariant = { id: undefined, doc: null }
+/** Linha que pede a variação 9, achada no banco. */
+const variant = (overrides = {}) => ({
+  id: 9,
+  doc: { ...forSale, product: 3, priceInBRL: 4500, ...overrides },
+})
+/** Linha que pede a variação 9, que não existe mais (apagada, na lixeira). */
+const missingVariant = { id: 9, doc: null }
 
 describe('stockKeyOf', () => {
   test('sem variação, o estoque é do produto', () => {
@@ -64,7 +72,12 @@ describe('totalsByStockKey', () => {
 
 describe('forSaleUnitCents', () => {
   test('produto sem variações: o preço do produto', () => {
-    expect(forSaleUnitCents(product())).toBe(5000)
+    expect(forSaleUnitCents(product(), noVariant)).toBe(5000)
+  })
+
+  test('variação pedida que não existe mais: null (não vale o preço do produto)', () => {
+    expect(forSaleUnitCents(product(), missingVariant)).toBeNull()
+    expect(forSaleUnitCents(withVariants(), missingVariant)).toBeNull()
   })
 
   test('com variação: o preço da variação', () => {
@@ -77,7 +90,7 @@ describe('forSaleUnitCents', () => {
       { deletedAt: '2026-11-01T00:00:00.000Z' },
       { priceInBRLEnabled: false },
     ]) {
-      expect(forSaleUnitCents(product(off))).toBeNull()
+      expect(forSaleUnitCents(product(off), noVariant)).toBeNull()
       expect(forSaleUnitCents(withVariants(off), variant())).toBeNull()
     }
   })
@@ -99,7 +112,6 @@ describe('forSaleUnitCents', () => {
   })
 
   test('produto com variações sem variação: null', () => {
-    expect(forSaleUnitCents(withVariants())).toBeNull()
-    expect(forSaleUnitCents(withVariants(), null)).toBeNull()
+    expect(forSaleUnitCents(withVariants(), noVariant)).toBeNull()
   })
 })

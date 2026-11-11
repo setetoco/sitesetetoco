@@ -85,7 +85,7 @@ export async function cartCharge(
           disableErrors: true,
         })
       : null
-    const unitCents = product && forSaleUnitCents(product, variant)
+    const unitCents = product && forSaleUnitCents(product, { id: variantID, doc: variant })
     if (!product || unitCents === null) throw new PaymentError(UNAVAILABLE, 409)
 
     const stock = (variant ?? product).inventory ?? 0

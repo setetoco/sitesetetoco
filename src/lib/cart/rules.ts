@@ -33,19 +33,32 @@ export function totalsByStockKey(
   return totals
 }
 
+/** A variação de uma linha do carrinho: o id que a linha pede e o que o banco tem para ele. */
+type LineVariant = {
+  /** Id que a linha pede; `undefined` = a linha não pede variação. */
+  id: number | undefined
+  /** A variação desse id lida do banco; `null` = não pedida ou não achada (apagada, na lixeira). */
+  doc: (Priced & { product: unknown }) | null
+}
+
 /**
  * Preço unitário vendável do item (centavos), ou null: o produto precisa estar à
  * venda (`fromPriceCents`), mesmo com variações; com variações, o preço é o da
  * variação escolhida, que precisa estar à venda e ser deste produto. Variação em
  * produto sem variações, ou produto com variações sem variação: null.
+ *
+ * Variação pedida (`variant.id`) e não achada (`variant.doc` null): null, nunca o
+ * preço do produto sozinho. Por isso o id pedido vem junto: só o `doc` null não
+ * distingue "não pediu" de "pediu e não existe mais".
  */
 export function forSaleUnitCents(
   product: Priced & { id: number; enableVariants?: boolean | null },
-  variant?: (Priced & { product: unknown }) | null,
+  variant: LineVariant,
 ): number | null {
+  if (variant.id && !variant.doc) return null
   const productCents = fromPriceCents(product)
   if (productCents === null) return null
-  if (!product.enableVariants) return variant ? null : productCents
-  if (!variant || idOf(variant.product) !== product.id) return null
-  return fromPriceCents(variant)
+  if (!product.enableVariants) return variant.doc ? null : productCents
+  if (!variant.doc || idOf(variant.doc.product) !== product.id) return null
+  return fromPriceCents(variant.doc)
 }

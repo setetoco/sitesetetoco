@@ -79,8 +79,7 @@ export const guardCartStock: CollectionBeforeChangeHook = async ({
           disableErrors: true,
         })
       : null
-    // Variação pedida e não achada (apagada, na lixeira) não vira o produto sozinho.
-    if (!product || (variantID && !variant) || forSaleUnitCents(product, variant) === null) {
+    if (!product || forSaleUnitCents(product, { id: variantID, doc: variant }) === null) {
       throw new APIError(UNAVAILABLE, 400)
     }
     stock.set(key, (variant ?? product).inventory ?? 0)

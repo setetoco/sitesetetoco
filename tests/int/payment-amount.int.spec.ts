@@ -159,6 +159,20 @@ const cart = async (
   return { id: created.id, items, subtotal: 1 } as never
 }
 
+/**
+ * Carrinho recebido com uma linha que pede uma variação que não existe mais (apagada
+ * ou na lixeira). O banco não grava um id de variação inexistente, então a linha vai
+ * só no objeto recebido, que é de onde o `cartCharge` lê os itens.
+ */
+const MISSING_VARIANT = 999_999_999
+const cartWithMissingVariant = async (product: number) => {
+  const created = await payload.create({
+    collection: 'carts',
+    data: { items: [], currency: 'BRL' },
+  })
+  return { id: created.id, items: [{ product, variant: MISSING_VARIANT, quantity: 1 }] }
+}
+
 describe('cartCharge: valor e estoque pelo banco', () => {
   test('preço do banco, mesmo com o subtotal do carrinho adulterado', async () => {
     const r = await cartCharge(req, await cart([{ product: ids.simple, quantity: 2 }]))
@@ -202,6 +216,24 @@ describe('cartCharge: valor e estoque pelo banco', () => {
       req,
       await cart([{ product: ids.variantsOff, variant: ids.variantOff, quantity: 1 }]),
     )
+    await expect(attempt).rejects.toThrow(PaymentError)
+    await expect(attempt).rejects.toMatchObject({
+      status: 409,
+      message: 'Um item do carrinho não está mais disponível.',
+    })
+  })
+
+  test('variação que não existe mais em produto sem variações não é cobrada como o produto', async () => {
+    const attempt = cartCharge(req, await cartWithMissingVariant(ids.simple))
+    await expect(attempt).rejects.toThrow(PaymentError)
+    await expect(attempt).rejects.toMatchObject({
+      status: 409,
+      message: 'Um item do carrinho não está mais disponível.',
+    })
+  })
+
+  test('variação que não existe mais em produto com variações não é vendida', async () => {
+    const attempt = cartCharge(req, await cartWithMissingVariant(ids.withVariants))
     await expect(attempt).rejects.toThrow(PaymentError)
     await expect(attempt).rejects.toMatchObject({
       status: 409,
