@@ -134,12 +134,12 @@ export function CartLine({ line, index, actions, onRemoved, compact = false }: P
   return (
     <li
       className={cn(
-        'grid gap-y-3 border-borda-padrao',
+        'grid border-borda-padrao',
         // Mini-carrinho: `.minicart .item` de home.html (52 px, linha em cima).
-        // Página: `.cart-item` de carrinho.html (68 px no celular, 84 px a partir de md).
+        // Página: `.cart-item` de carrinho.html (68 px no celular, 84 px a partir de md; vãos de 16 px).
         compact
-          ? 'grid-cols-[3.25rem_1fr] gap-x-3 border-t py-3'
-          : 'grid-cols-[4.25rem_1fr] gap-x-3.5 border-b p-3.5 last:border-b-0 md:grid-cols-[5.25rem_1fr_auto] md:gap-x-4 md:p-4.5',
+          ? 'grid-cols-[3.25rem_1fr] gap-3 border-t py-3'
+          : 'grid-cols-[4.25rem_1fr] gap-4 border-b p-3.5 last:border-b-0 md:grid-cols-[5.25rem_1fr_auto] md:p-4.5',
       )}
     >
       <div className="overflow-hidden rounded-controle">
@@ -186,8 +186,9 @@ export function CartLine({ line, index, actions, onRemoved, compact = false }: P
           aria-label={`Remover ${name}`}
           aria-disabled={actions.pending || undefined}
           onClick={remove}
-          // A cor vem daqui também ocupado: carregando ≠ indisponível (Componentes 4).
-          className="mt-3 text-sm font-regular text-texto-secundario no-underline hover:text-texto-primario hover:underline"
+          // Só fica `aria-disabled` com o carrinho ocupado: a cor e o cursor de espera vêm
+          // daqui (carregando ≠ indisponível, Componentes 4).
+          className="mt-3 text-sm font-regular text-texto-secundario no-underline hover:text-texto-primario hover:underline aria-disabled:cursor-progress"
         >
           Remover
         </Button>
@@ -197,11 +198,14 @@ export function CartLine({ line, index, actions, onRemoved, compact = false }: P
         <div
           ref={stepperRef}
           className={cn(
-            'col-span-2 flex flex-row-reverse items-start justify-between gap-3',
-            !compact && 'md:col-span-1 md:flex-col md:items-end md:justify-between md:gap-2.5',
+            'col-span-2 flex items-start justify-between gap-3',
+            // Página (`.side` de carrinho.html): no celular, fileira com o preço à esquerda e a
+            // quantidade à direita; a partir de md, coluna à direita. Mini-carrinho: fileira
+            // invertida (quantidade à esquerda, preço à direita).
+            compact ? 'flex-row-reverse' : 'md:col-span-1 md:flex-col md:items-end md:gap-2.5',
           )}
         >
-          <div className="text-right">
+          <div className={compact ? 'text-right' : 'md:text-right'}>
             {line.lineCents !== null ? (
               <Price
                 as="p"
@@ -218,6 +222,8 @@ export function CartLine({ line, index, actions, onRemoved, compact = false }: P
           <QuantitySelector
             stepperOnly
             showLabel={false}
+            // Página: o `− n +` encosta à direita mesmo com o texto do estoque, mais largo, embaixo.
+            className={compact ? undefined : 'self-end'}
             label={`Quantidade de ${name}`}
             value={line.quantity}
             max={line.max}

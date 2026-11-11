@@ -286,6 +286,13 @@ describe('CartLine — ação em andamento', () => {
     expect(removeButton().className).not.toContain('texto-desabilitado')
   })
 
+  test('"Remover" ocupado: cursor de espera, não o de bloqueado', () => {
+    renderLine(vela, { actions: fakeActions({ pending: true }) })
+    const classes = removeButton().className.split(' ')
+    expect(classes).toContain('aria-disabled:cursor-progress')
+    expect(classes).not.toContain('aria-disabled:cursor-not-allowed')
+  })
+
   test('o foco fica no botão durante e depois da ação', () => {
     const { actions, rerender } = renderLine(vela)
     plus().focus()
@@ -430,6 +437,37 @@ describe('CartLine — foco no nome pelo código (a lista leva o foco para ele q
     expect(document.activeElement).toBe(name)
     name.blur()
     expect(name.hasAttribute('tabindex')).toBe(false)
+  })
+})
+
+describe('CartLine — fileira do preço e da quantidade (`.side` de carrinho.html)', () => {
+  const row = () => screen.getByRole('listitem')
+  /** A caixa do preço e do `− n +`. */
+  const side = () => screen.getByRole('group').parentElement!.parentElement!
+  const classes = (element: Element) => element.className.split(' ')
+
+  test('página: no celular, preço à esquerda e quantidade à direita, com vãos de 16 px', () => {
+    renderLine(vela)
+    const [price, quantity] = side().children
+    expect(price.textContent).toContain('R$')
+    expect(quantity.contains(screen.getByRole('group'))).toBe(true)
+    // na ordem do HTML, sem inverter a fileira; o preço só encosta à direita na coluna do md
+    expect(classes(side())).not.toContain('flex-row-reverse')
+    expect(classes(price)).toContain('md:text-right')
+    expect(classes(price)).not.toContain('text-right')
+    expect(classes(row())).toContain('gap-4')
+    // o `− n +` encosta à direita mesmo com o texto do estoque (mais largo que ele) embaixo
+    expect(classes(screen.getByRole('group'))).toContain('self-end')
+  })
+
+  test('mini-carrinho: quantidade à esquerda e preço à direita, com vãos de 12 px', () => {
+    renderLine(vela, { compact: true })
+    const [price] = side().children
+    expect(classes(side())).toContain('flex-row-reverse')
+    expect(classes(price)).toContain('text-right')
+    expect(classes(row())).toContain('gap-3')
+    expect(classes(row())).not.toContain('gap-4')
+    expect(classes(screen.getByRole('group'))).not.toContain('self-end')
   })
 })
 
