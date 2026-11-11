@@ -54,8 +54,11 @@ type Seen = {
   plugin: ReturnType<typeof useCart>
   cart: Cart | undefined
   isLoading: boolean
-  /** O carrinho salvo (no navegador ou na conta) ainda pode estar chegando. */
-  restoring: boolean
+  /**
+   * Em que pé o carrinho está (`useCartState`): `loading` = o salvo (no navegador
+   * ou na conta) ainda pode estar chegando; `error` = não chegou no prazo.
+   */
+  state: ReturnType<typeof useCartState>['state']
   rendered: number
 }
 
@@ -72,10 +75,13 @@ const QUANTITY_FAILURE = 'Não foi possível mudar a quantidade. O estoque pode 
  * plugin não serve para convidado). Uma ação por vez: com uma em andamento (ou
  * o plugin ocupado), a outra é ignorada e volta `false`.
  *
- * O `add` espera o carrinho salvo chegar (a regra e o prazo do `useCartState`;
- * `pending` enquanto isso): antes disso o plugin não tem o id do carrinho e
- * criaria OUTRO, que a restauração depois sobrescreve (item perdido). Passado o
- * prazo, segue.
+ * O `add` só segue com o carrinho salvo na tela (`ready`) ou com a certeza de
+ * que não há nenhum (`empty`); enquanto ele pode estar chegando, espera (a regra
+ * e o prazo do `useCartState`; `pending` enquanto isso). Antes disso o plugin não
+ * tem o id do carrinho e criaria OUTRO, que a restauração depois sobrescreve
+ * (item perdido). Passado o prazo (`error`) o risco continua, porque a resposta
+ * ainda pode chegar: o `add` é recusado com o toast de erro, sem pedir nada ao
+ * plugin, até o carrinho chegar ou a falta dele se confirmar.
  *
  * Onde usar: no nível da LISTA (a página do carrinho, a raiz do mini-carrinho),
  * que passa as ações para as linhas. O resultado só é visto por um componente
@@ -89,7 +95,7 @@ export function useCartActions() {
   const plugin = useCart()
   const cart = plugin.cart as Cart | undefined
   const { isLoading } = plugin
-  const restoring = useCartState().state === 'loading'
+  const { state } = useCartState()
   const [pending, setPending] = useState(false)
   const [stock, setStock] = useState<StockSnapshot>()
   // Sobe depois que a promessa do plugin volta: o desenho que o traz já tem o
@@ -98,7 +104,7 @@ export function useCartActions() {
   const renders = useRef(0)
 
   // O último desenho: a ação lê daqui, não do clique.
-  const latest = useRef<Seen>({ plugin, cart, isLoading, restoring, rendered })
+  const latest = useRef<Seen>({ plugin, cart, isLoading, state, rendered })
   const busy = useRef(false)
   const stockRequest = useRef(0)
   const mounted = useRef(false)
@@ -108,7 +114,7 @@ export function useCartActions() {
   } | null>(null)
 
   useEffect(() => {
-    latest.current = { plugin, cart, isLoading, restoring, rendered }
+    latest.current = { plugin, cart, isLoading, state, rendered }
     const wait = waiting.current
     if (wait?.until(latest.current)) {
       waiting.current = null
@@ -164,10 +170,14 @@ export function useCartActions() {
       busy.current = true
       setPending(true)
       try {
-        if (afterRestore && !(await seen((now) => !now.restoring))) {
-          // Saiu da tela na espera: o pedido não é feito, e isso é certo, então avisa.
-          toast.error(check.failure)
-          return false
+        if (afterRestore) {
+          const restored = await seen((now) => now.state !== 'loading')
+          // Saiu da tela na espera, ou o carrinho salvo não chegou no prazo: o
+          // pedido não é feito, e isso é certo, então avisa.
+          if (!restored || restored.state === 'error') {
+            toast.error(check.failure)
+            return false
+          }
         }
         const before = latest.current.cart
         // As ações do plugin não lançam; se um dia lançarem, o carrinho igual já diz que falhou.

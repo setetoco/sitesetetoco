@@ -107,12 +107,16 @@ const guiaBranca = (quantity: number): Item => ({
   quantity,
 })
 
+/** As ações do hook e o carrinho que o provider mostra no mesmo desenho. */
 function renderActions(initial?: Cart) {
-  return renderHook(() => useCartActions(), {
-    wrapper: ({ children }) => (
-      <FakeEcommerceProvider initial={initial}>{children}</FakeEcommerceProvider>
-    ),
-  })
+  return renderHook(
+    () => ({ ...useCartActions(), cart: (useFakeCart() as { cart?: Cart }).cart }),
+    {
+      wrapper: ({ children }) => (
+        <FakeEcommerceProvider initial={initial}>{children}</FakeEcommerceProvider>
+      ),
+    },
+  )
 }
 
 /**
@@ -320,7 +324,9 @@ describe('useCartActions: quantidade e remover', () => {
 /**
  * Enquanto o carrinho salvo ainda está sendo buscado, o plugin não tem `cartID`:
  * um `addItem` nessa hora cria OUTRO carrinho, que a restauração depois
- * sobrescreve (item perdido). O `add` espera pela mesma regra do `useCartState`.
+ * sobrescreve (item perdido). O `add` espera pela mesma regra do `useCartState`
+ * e só segue com o carrinho na tela ou com a falta dele confirmada; passado o
+ * prazo (`error`) a resposta ainda pode chegar, então ele é recusado.
  */
 describe('useCartActions: adicionar enquanto o carrinho salvo é restaurado', () => {
   /** A restauração fica em aberto; devolve como respondê-la. */
@@ -394,21 +400,49 @@ describe('useCartActions: adicionar enquanto o carrinho salvo é restaurado', ()
     expect(server).toHaveBeenLastCalledWith('create', { product: 3, variant: undefined }, 1)
   })
 
-  test('a restauração não responde: passado o prazo do `useCartState`, o `add` segue', async () => {
+  test('a restauração não responde no prazo do `useCartState`: o `add` que esperava é recusado, sem criar outro carrinho', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     restoring()
-    server.mockResolvedValueOnce(cartWith(vela(1)))
     const { result } = renderActions()
 
     const action = start(() => result.current.add({ product: 3 }))
     act(() => vi.advanceTimersByTime(9_000))
     await flush()
-    expect(server.mock.calls).toEqual([['restore']])
+    expect(result.current.pending).toBe(true)
+    expect(toasts.error).not.toHaveBeenCalled()
 
     act(() => vi.advanceTimersByTime(1_000))
 
-    expect(await finished(action)).toBe(true)
-    expect(server).toHaveBeenLastCalledWith('create', { product: 3, variant: undefined }, 1)
+    expect(await finished(action)).toBe(false)
+    expect(server.mock.calls).toEqual([['restore']])
+    expect(toasts.error).toHaveBeenCalledWith(
+      'Não foi possível adicionar ao carrinho. Tente de novo.',
+    )
+    expect(toasts.success).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  test('depois do prazo (`error`) o `add` é recusado sem pedir nada ao plugin; a restauração que chega depois acha o carrinho intacto', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const restore = restoring()
+    const { result } = renderActions()
+    act(() => vi.advanceTimersByTime(10_000))
+
+    expect(await settle(() => result.current.add({ product: 3 }))).toBe(false)
+    expect(server.mock.calls).toEqual([['restore']])
+    expect(toasts.error).toHaveBeenCalledWith(
+      'Não foi possível adicionar ao carrinho. Tente de novo.',
+    )
+    expect(toasts.success).not.toHaveBeenCalled()
+    expect(result.current.pending).toBe(false)
+
+    act(() => restore.answer(cartWith(vela(1), guiaBranca(1))))
+    await waitFor(() => expect(result.current.cart).toEqual(cartWith(vela(1), guiaBranca(1))))
+
+    // Com o carrinho restaurado na tela, o `add` volta a valer, e é nele que entra.
+    server.mockResolvedValueOnce(cartWith(vela(2), guiaBranca(1)))
+    expect(await settle(() => result.current.add({ product: 3 }))).toBe(true)
+    expect(server.mock.calls).toEqual([['restore'], ['add', { product: 3, variant: undefined }, 1]])
   })
 
   test('login ainda respondendo: também espera; convidado sem carrinho, segue', async () => {
