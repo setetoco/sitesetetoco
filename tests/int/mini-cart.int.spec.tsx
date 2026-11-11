@@ -1,0 +1,301 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { renderToString } from 'react-dom/server'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
+import { MiniCart } from '@/components/Cart/MiniCart'
+import { formatBRL } from '@/lib/locale'
+import type { Cart } from '@/payload-types'
+
+import {
+  FakeEcommerceProvider,
+  cartWith,
+  product,
+  server,
+  type CartItem as Item,
+} from '../helpers/fakeEcommerce'
+import { memoryStorage } from '../helpers/memoryStorage'
+
+/**
+ * Etapa 9, tarefa 10: o mini-carrinho do cabeçalho com as peças e as regras da
+ * página `/carrinho` (spec "Mini-carrinho do cabeçalho"; Ruling 24 do remover)
+ * e o botão do carrinho (spec "A página `/carrinho`" 2 e 7; "Decisões do dono"
+ * 1: sem JavaScript, um link para `/carrinho`). O carrinho vem do provider
+ * falso do plugin; as ações são as de verdade (`useCartActions`).
+ */
+vi.mock('@payloadcms/plugin-ecommerce/client/react', async () => ({
+  useCart: (await import('../helpers/fakeEcommerce')).useFakeCart,
+}))
+
+const nav = vi.hoisted(() => ({ pathname: '/' }))
+vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname }))
+
+vi.mock('@/providers/Auth', () => ({ useAuth: () => ({ user: null }) }))
+
+type SuccessOptions = { action?: { label: string; onClick: () => void }; duration?: number }
+const toasts = vi.hoisted(() => ({
+  success: vi.fn<(message: string, options?: SuccessOptions) => void>(),
+  error: vi.fn<(message: string) => void>(),
+}))
+vi.mock('@/components/ui/sonner', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/ui/sonner')>()),
+  toast: { success: toasts.success, error: toasts.error },
+}))
+
+const vela = (quantity = 1, id = 'linha-vela'): Item =>
+  ({ id, product: product(3, 'Vela de sete dias'), quantity }) as unknown as Item
+const guia = (quantity = 1, id = 'linha-guia'): Item =>
+  ({ id, product: product(4, 'Guia de Oxalá'), quantity }) as unknown as Item
+const firma = (quantity = 1, id = 'linha-firma'): Item =>
+  ({ id, product: product(5, 'Firma de Exu'), quantity }) as unknown as Item
+/** Sem estoque: "Indisponível", fora do subtotal. */
+const esgotada = (): Item =>
+  ({
+    id: 'linha-esgotada',
+    product: { ...product(6, 'Pemba branca'), inventory: 0 },
+    quantity: 1,
+  }) as unknown as Item
+/** Produto que o navegador não lê (despublicado ou na lixeira): só o id. */
+const ilegivel = (quantity = 1): Item =>
+  ({ id: 'linha-ilegivel', product: 99, quantity }) as unknown as Item
+
+function renderMiniCart(initial?: Cart, isProduction = true) {
+  return render(
+    <FakeEcommerceProvider initial={initial}>
+      <MiniCart isProduction={isProduction} />
+    </FakeEcommerceProvider>,
+  )
+}
+
+const cartButton = () => screen.getByRole('button', { name: /^Carrinho,/ })
+const panel = () => screen.getByRole('dialog', { name: 'Seu carrinho' })
+const openPanel = () => {
+  fireEvent.click(cartButton())
+  return panel()
+}
+const lineNames = () =>
+  within(panel())
+    .getAllByRole('listitem')
+    .map((item) => item.querySelector('[data-cart-line-name]')?.textContent)
+
+/** Remove a linha pelo "Remover" do painel e espera o aviso "Item removido do carrinho.". */
+async function removeLine(name: string, after: Cart) {
+  server.mockImplementation(async (action) => {
+    if (action === 'remove') return after
+    throw new Error(`pedido inesperado: ${action}`)
+  })
+  fireEvent.click(within(panel()).getByRole('button', { name: `Remover ${name}` }))
+  await waitFor(() =>
+    expect(toasts.success).toHaveBeenCalledWith('Item removido do carrinho.', expect.anything()),
+  )
+}
+
+beforeEach(() => {
+  nav.pathname = '/'
+  vi.stubGlobal('localStorage', memoryStorage())
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  server.mockReset()
+  toasts.success.mockReset()
+  toasts.error.mockReset()
+})
+
+describe('botão do carrinho', () => {
+  test('a contagem soma todas as linhas, também a que o navegador não lê', () => {
+    renderMiniCart(cartWith(vela(2), ilegivel(3)))
+    expect(cartButton().getAttribute('aria-label')).toBe('Carrinho, 5 itens')
+  })
+
+  test('sem JavaScript (HTML do servidor): um link para /carrinho, sem botão', () => {
+    const html = renderToString(
+      <FakeEcommerceProvider>
+        <MiniCart isProduction />
+      </FakeEcommerceProvider>,
+    )
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    const link = doc.querySelector('a[href="/carrinho"]')
+    expect(link?.getAttribute('aria-label')).toBe('Carrinho')
+    expect(link?.hasAttribute('aria-current')).toBe(false)
+    expect(doc.querySelector('button')).toBeNull()
+  })
+
+  test('com JavaScript: um botão que abre o painel (não navega)', () => {
+    renderMiniCart(cartWith(vela()))
+    expect(screen.queryByRole('link', { name: /^Carrinho/ })).toBeNull()
+    expect(cartButton().getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(cartButton())
+    expect(cartButton().getAttribute('aria-expanded')).toBe('true')
+    expect(panel()).toBeTruthy()
+  })
+
+  test('em /carrinho: link para a própria página, com aria-current, e sem painel', () => {
+    nav.pathname = '/carrinho'
+    renderMiniCart(cartWith(vela(2)))
+    const link = screen.getByRole('link', { name: 'Carrinho, você está nesta página' })
+    expect(link.getAttribute('href')).toBe('/carrinho')
+    expect(link.getAttribute('aria-current')).toBe('page')
+    expect(link.hasAttribute('aria-expanded')).toBe(false)
+    // a contagem continua à vista
+    expect(within(link).getByText('2')).toBeTruthy()
+    fireEvent.click(link)
+    expect(screen.queryByRole('button', { name: /^Carrinho/ })).toBeNull()
+    expect(screen.queryByRole('dialog', { hidden: true })).toBeNull()
+  })
+
+  test('em /carrinho sem JavaScript: o mesmo link, com aria-current', () => {
+    nav.pathname = '/carrinho'
+    const html = renderToString(
+      <FakeEcommerceProvider>
+        <MiniCart isProduction />
+      </FakeEcommerceProvider>,
+    )
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    const link = doc.querySelector('a[href="/carrinho"]')
+    expect(link?.getAttribute('aria-label')).toBe('Carrinho, você está nesta página')
+    expect(link?.getAttribute('aria-current')).toBe('page')
+  })
+})
+
+describe('painel: as linhas da página', () => {
+  test('cada linha é a CartLine do mini-carrinho: nome com link, preço e − n +', () => {
+    renderMiniCart(cartWith(vela(2)))
+    const dialog = openPanel()
+    const item = within(dialog).getByRole('listitem')
+    expect(within(item).getByRole('link', { name: 'Vela de sete dias' }).getAttribute('href')).toBe(
+      '/produto/vela-de-sete-dias',
+    )
+    expect(
+      within(item).getByRole('group', { name: 'Quantidade de Vela de sete dias' }),
+    ).toBeTruthy()
+    expect(item.textContent).toContain(formatBRL(4980))
+    // compacta: sem a categoria
+    expect(within(item).queryByText('Velas')).toBeNull()
+  })
+
+  test('"+" muda a quantidade pelo plugin', async () => {
+    renderMiniCart(cartWith(vela(1)))
+    const dialog = openPanel()
+    server.mockImplementation(async (action) => {
+      if (action === 'increment') return cartWith(vela(2))
+      throw new Error(`pedido inesperado: ${action}`)
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Aumentar quantidade' }))
+    await waitFor(() => expect(cartButton().getAttribute('aria-label')).toBe('Carrinho, 2 itens'))
+    expect(server).toHaveBeenCalledWith('increment', 'linha-vela')
+  })
+
+  test('linha que o navegador não lê: "Produto indisponível" com "Remover", nunca some', () => {
+    renderMiniCart(cartWith(vela(), ilegivel()))
+    const dialog = openPanel()
+    expect(lineNames()).toEqual(['Vela de sete dias', 'Produto indisponível'])
+    expect(
+      within(dialog).getByRole('button', { name: 'Remover Produto indisponível' }),
+    ).toBeTruthy()
+  })
+
+  test('subtotal pela regra da página: a linha indisponível fica fora', () => {
+    renderMiniCart(cartWith(vela(2), esgotada()))
+    const dialog = openPanel()
+    expect(within(dialog).getByText('Indisponível')).toBeTruthy()
+    expect(within(dialog).getByText('Subtotal').parentElement?.textContent).toBe(
+      `Subtotal${formatBRL(4980)}`,
+    )
+  })
+})
+
+describe('painel: "Finalizar compra" e "Ver carrinho completo"', () => {
+  const reason = 'Remova os itens indisponíveis ou ajuste a quantidade para continuar.'
+
+  test('tudo à venda: "Finalizar compra" leva a /checkout, sem motivo', () => {
+    renderMiniCart(cartWith(vela()))
+    const dialog = openPanel()
+    expect(
+      within(dialog).getByRole('link', { name: 'Finalizar compra' }).getAttribute('href'),
+    ).toBe('/checkout')
+    expect(within(dialog).queryByText(reason)).toBeNull()
+  })
+
+  test('linha indisponível: "Finalizar compra" travado (aria-disabled), ligado ao motivo', () => {
+    renderMiniCart(cartWith(vela(), esgotada()))
+    const dialog = openPanel()
+    expect(within(dialog).queryByRole('link', { name: 'Finalizar compra' })).toBeNull()
+    const locked = within(dialog).getByRole('button', { name: 'Finalizar compra' })
+    expect(locked.getAttribute('aria-disabled')).toBe('true')
+    expect(locked.hasAttribute('disabled')).toBe(false)
+    const described = document.getElementById(locked.getAttribute('aria-describedby') ?? '')
+    expect(described?.textContent).toBe(reason)
+    expect(dialog.contains(described)).toBe(true)
+  })
+
+  test('"Ver carrinho completo" é um link para /carrinho, também em produção, sem selo', () => {
+    renderMiniCart(cartWith(vela()), true)
+    const dialog = openPanel()
+    const full = within(dialog).getByRole('link', { name: 'Ver carrinho completo' })
+    expect(full.getAttribute('href')).toBe('/carrinho')
+    expect(within(dialog).queryByText('EXEMPLO')).toBeNull()
+  })
+
+  test('um link do painel fecha o painel ao navegar', () => {
+    renderMiniCart(cartWith(vela()))
+    const dialog = openPanel()
+    fireEvent.click(within(dialog).getByRole('link', { name: 'Ver carrinho completo' }))
+    expect(screen.queryByRole('dialog', { name: 'Seu carrinho' })).toBeNull()
+    expect(cartButton().getAttribute('aria-expanded')).toBe('false')
+  })
+})
+
+describe('painel: remover e "Desfazer" (como na página)', () => {
+  test('remover mostra "Item removido do carrinho." com "Desfazer" por 8 s', async () => {
+    renderMiniCart(cartWith(vela(), guia()))
+    openPanel()
+    await removeLine('Guia de Oxalá', cartWith(vela()))
+    expect(toasts.success).toHaveBeenCalledExactlyOnceWith('Item removido do carrinho.', {
+      action: { label: 'Desfazer', onClick: expect.any(Function) },
+      duration: 8_000,
+    })
+  })
+
+  test('"Desfazer" devolve o item com a mesma quantidade, no mesmo lugar', async () => {
+    renderMiniCart(cartWith(vela(), guia(2), firma()))
+    openPanel()
+    await removeLine('Guia de Oxalá', cartWith(vela(), firma()))
+    server.mockImplementation(async () => cartWith(vela(), firma(), guia(2, 'linha-guia-nova')))
+    await act(async () => {
+      toasts.success.mock.calls.at(-1)?.[1]?.action?.onClick()
+    })
+    await waitFor(() =>
+      expect(lineNames()).toEqual(['Vela de sete dias', 'Guia de Oxalá', 'Firma de Exu']),
+    )
+    expect(server).toHaveBeenCalledWith('add', { product: 4, variant: undefined }, 2)
+  })
+
+  test('o foco vai para o nome da próxima linha', async () => {
+    renderMiniCart(cartWith(vela(), guia(), firma()))
+    openPanel()
+    await removeLine('Guia de Oxalá', cartWith(vela(), firma()))
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Firma de Exu' })),
+    )
+  })
+
+  test('sem próxima, para o nome da anterior', async () => {
+    renderMiniCart(cartWith(vela(), guia()))
+    openPanel()
+    await removeLine('Guia de Oxalá', cartWith(vela()))
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Vela de sete dias' })),
+    )
+  })
+
+  test('sem linhas, para o título do painel; o painel continua aberto', async () => {
+    renderMiniCart(cartWith(vela()))
+    openPanel()
+    await removeLine('Vela de sete dias', cartWith())
+    const title = within(panel()).getByRole('heading', { name: 'Seu carrinho' })
+    await waitFor(() => expect(document.activeElement).toBe(title))
+    expect(title.getAttribute('tabindex')).toBe('-1')
+    expect(within(panel()).getByText('Seu carrinho está vazio')).toBeTruthy()
+  })
+})

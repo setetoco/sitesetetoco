@@ -2,70 +2,34 @@
 
 import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import * as React from 'react'
 
 import { actionButton } from '@/components/Header/styles'
 import { EmptyState } from '@/components/store/EmptyState'
 import { ExampleSeal } from '@/components/store/ExampleSeal'
 import { Price } from '@/components/store/Price'
-import { StoreImage, type StoreImageData } from '@/components/store/StoreImage'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
-import { toast } from '@/components/ui/sonner'
-import { EXAMPLE_ITEM_TOAST, envOf, isExampleOnlyVisible } from '@/lib/example'
+import { cartSummary, toCartLines } from '@/lib/cart/lines'
+import { envOf, isExampleOnlyVisible } from '@/lib/example'
 import type { Cart } from '@/payload-types'
 import { cn } from '@/utilities/cn'
+import { useHydrated } from '@/utilities/useHydrated'
 
-type CartItem = NonNullable<Cart['items']>[number]
+import { CartLine } from './CartLine'
+import { CheckoutButton, CheckoutLockedReason } from './CartSummary'
+import { useCartActions } from './useCartActions'
+import { useCartRemoval } from './useCartRemoval'
 
-/** Relação do Payload: id solto ou documento populado. */
-const idOf = (rel: number | { id: number }) => (typeof rel === 'object' ? rel.id : rel)
+/** A página do carrinho. */
+const CART_PATH = '/carrinho'
 
 /** Frete grátis de exemplo (o R$ 199 do protótipo). Frete real é da etapa 10. */
 const EXAMPLE_FREE_SHIPPING_CENTS = 19_900
 
 /** Atraso para fechar ao tirar o mouse (hover intent do protótipo). */
 const HOVER_CLOSE_MS = 220
-
-type Line = {
-  id: string
-  name: string
-  detail: string | null
-  quantity: number
-  cents: number | null
-  image?: StoreImageData
-}
-
-/** Linha do carrinho do plugin → o que o mini-carrinho mostra. */
-function toLine(item: CartItem): Line | null {
-  const product = item.product
-  if (!item.id || !product || typeof product !== 'object') return null
-  const variant = item.variant && typeof item.variant === 'object' ? item.variant : null
-  // Mesma regra do subtotal do plugin (carts/beforeChange): com variação, o
-  // preço é o dela, sem cair no do produto; sem variação, o do produto. Assim
-  // as linhas somam o subtotal. (O plugin também não olha `priceInBRLEnabled`.)
-  const unit = variant ? variant.priceInBRL : product.priceInBRL
-  // Foto da variação (item da galeria ligado a uma opção dela); senão, a primeira.
-  const optionIds = new Set((variant?.options ?? []).map(idOf))
-  const gallery = product.gallery ?? []
-  const media = (
-    gallery.find(
-      (entry) => entry.variantOption != null && optionIds.has(idOf(entry.variantOption)),
-    ) ?? gallery[0]
-  )?.image
-  const image =
-    media && typeof media === 'object' && media.cloudinaryPublicId
-      ? { publicId: media.cloudinaryPublicId, alt: media.alt }
-      : undefined
-  return {
-    id: item.id,
-    name: product.title,
-    detail: variant?.title ?? null,
-    quantity: item.quantity,
-    cents: typeof unit === 'number' ? unit * item.quantity : null,
-    image,
-  }
-}
 
 /** Barra "faltam R$ X para o frete grátis" (`.ship-progress`): só exemplo, só no desenvolvimento. */
 function ShippingProgress({ subtotal }: { subtotal: number }) {
@@ -99,16 +63,63 @@ function ShippingProgress({ subtotal }: { subtotal: number }) {
   )
 }
 
+/** Ícone do carrinho com a contagem (`.cart-badge`), que pulsa quando a pessoa adiciona. */
+function CartIcon({
+  count,
+  pulse,
+  onPulseEnd,
+}: {
+  count: number
+  pulse: boolean
+  onPulseEnd: () => void
+}) {
+  return (
+    <>
+      <Icon name="cart" size="md" />
+      {count > 0 ? (
+        <span
+          aria-hidden
+          onAnimationEnd={onPulseEnd}
+          className={cn(
+            'absolute top-0.75 right-1.25 grid h-4.5 min-w-4.5 place-items-center rounded-pill bg-destaque-marca px-1.25 text-xs font-semiforte leading-compacta text-texto-sobre-destaque',
+            pulse && 'pulso-contador',
+          )}
+        >
+          {count}
+        </span>
+      ) : null}
+    </>
+  )
+}
+
 /**
- * Carrinho do cabeçalho (`#cartWrap` e `.minicart` de home.html): botão
- * "Carrinho, N itens" com a contagem real e um painel com os itens do plugin.
- * Abre no clique (e no toque) e, com mouse, ao passar por cima; fecha com Esc
- * (o foco volta ao botão), clique fora ou foco saindo. Barra de frete grátis e
- * "Ver carrinho completo" são exemplo (só no desenvolvimento). O título fica
- * dentro do painel, que só existe aberto (fora da ordem de títulos da página).
+ * O botão que abre o painel e o painel (`#cartWrap` e `.minicart` de
+ * home.html). Abre no clique (e no toque) e, com mouse, ao passar por cima;
+ * fecha com Esc (o foco volta ao botão), clique fora, foco saindo ou um link do
+ * painel (a navegação não desmonta o cabeçalho). O título fica dentro do
+ * painel, que só existe aberto (fora da ordem de títulos da página).
+ *
+ * As linhas, o subtotal, a trava do "Finalizar compra" e o remover com
+ * "Desfazer" são os da página `/carrinho` (`CartLine compact`, `cartSummary`,
+ * `CheckoutButton`, `useCartRemoval`). A barra de frete grátis é exemplo (só no
+ * desenvolvimento) até a etapa 10.
  */
-export function MiniCart({ isProduction }: { isProduction: boolean }) {
-  const { cart, removeItem, isLoading } = useCart()
+function MiniCartToggle({
+  label,
+  icon,
+  isProduction,
+}: {
+  label: string
+  icon: React.ReactNode
+  isProduction: boolean
+}) {
+  const cart = useCart().cart as Cart | undefined
+  const actions = useCartActions()
+  const { shown, listRef, headingRef, onRemoved } = useCartRemoval(
+    toCartLines(cart, actions.stock),
+    actions,
+  )
+  const { subtotalCents, canCheckout } = cartSummary(shown)
   const [open, setOpen] = React.useState(false)
   const openedByHover = React.useRef(false)
   const closeTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -116,26 +127,8 @@ export function MiniCart({ isProduction }: { isProduction: boolean }) {
   const buttonRef = React.useRef<HTMLButtonElement>(null)
   const panelId = React.useId()
   const titleId = React.useId()
-
-  const lines = (cart?.items ?? []).map(toLine).filter((line) => line !== null)
-  // A contagem sai das mesmas linhas do painel: o botão nunca anuncia item que não aparece.
-  const count = lines.reduce((total, line) => total + line.quantity, 0)
-  const subtotal = typeof cart?.subtotal === 'number' ? cart.subtotal : null
+  const reasonId = React.useId()
   const showExample = isExampleOnlyVisible(envOf(isProduction))
-
-  // Pulso do contador (`.cart-badge.pulse` do protótipo) só quando a pessoa
-  // adiciona: a quantidade sobe depois de uma operação do plugin (`isLoading`).
-  // O carrinho salvo que chega depois da carga da página (0 → N) vem sem
-  // `isLoading` e não pulsa.
-  const [pulse, setPulse] = React.useState(false)
-  const [prevCount, setPrevCount] = React.useState(count)
-  const [operated, setOperated] = React.useState(false)
-  if (isLoading && !operated) setOperated(true)
-  if (count !== prevCount) {
-    setPrevCount(count)
-    if (count > prevCount && (operated || isLoading)) setPulse(true)
-    setOperated(isLoading)
-  }
 
   const close = React.useCallback(() => {
     clearTimeout(closeTimer.current)
@@ -190,7 +183,7 @@ export function MiniCart({ isProduction }: { isProduction: boolean }) {
         ref={buttonRef}
         variant="link"
         size="clear"
-        aria-label={`Carrinho, ${count} ${count === 1 ? 'item' : 'itens'}`}
+        aria-label={label}
         aria-expanded={open}
         aria-controls={panelId}
         className={actionButton}
@@ -201,43 +194,39 @@ export function MiniCart({ isProduction }: { isProduction: boolean }) {
           setOpen(true)
         }}
       >
-        <Icon name="cart" size="md" />
-        {count > 0 ? (
-          <span
-            aria-hidden
-            onAnimationEnd={() => setPulse(false)}
-            className={cn(
-              'absolute top-0.75 right-1.25 grid h-4.5 min-w-4.5 place-items-center rounded-pill bg-destaque-marca px-1.25 text-xs font-semiforte leading-compacta text-texto-sobre-destaque',
-              pulse && 'pulso-contador',
-            )}
-          >
-            {count}
-          </span>
-        ) : null}
+        {icon}
       </Button>
 
+      {/* Um link do painel navega sem desmontar o cabeçalho: o painel fecha junto (o Enter num link também dispara `click`). */}
       <div
         id={panelId}
         role="dialog"
         aria-labelledby={titleId}
         hidden={!open}
+        onClick={(event) => {
+          if ((event.target as Element).closest('a[href]')) close()
+        }}
         // Ilha clara dentro do cabeçalho escuro: anel de foco `foco` (foco-claro).
         className="foco-claro absolute top-[calc(100%+0.625rem)] -right-2 z-gaveta w-[min(92vw,21.25rem)] rounded-cartao border border-borda-padrao bg-superficie-cartao p-4.5 text-left whitespace-normal text-texto-primario shadow-sobreposto lg:right-0 lg:w-85"
       >
-        <h2 id={titleId} className="mb-3 font-display text-base font-semiforte">
+        {/* `tabIndex` −1: recebe o foco quando a última linha sai (`useCartRemoval`). */}
+        <h2
+          ref={headingRef}
+          id={titleId}
+          tabIndex={-1}
+          className="mb-3 font-display text-base font-semiforte"
+        >
           Seu carrinho
         </h2>
 
-        {lines.length === 0 ? (
+        {shown.length === 0 ? (
           <EmptyState
             as="h3"
             title="Seu carrinho está vazio"
             className="px-4 py-6"
             action={
               <Button asChild variant="primary" size="md">
-                <Link href="/shop" onClick={close}>
-                  Ver produtos
-                </Link>
+                <Link href="/shop">Ver produtos</Link>
               </Button>
             }
           >
@@ -245,74 +234,99 @@ export function MiniCart({ isProduction }: { isProduction: boolean }) {
           </EmptyState>
         ) : (
           <>
-            {showExample && subtotal !== null ? <ShippingProgress subtotal={subtotal} /> : null}
-            <ul>
-              {lines.map((line) => (
-                <li
+            {showExample ? <ShippingProgress subtotal={subtotalCents} /> : null}
+            <ul ref={listRef} aria-label="Itens do carrinho">
+              {shown.map((line, index) => (
+                <CartLine
                   key={line.id}
-                  className="flex items-center gap-3 border-t border-borda-padrao py-2.5"
-                >
-                  <div className="w-13 shrink-0 overflow-hidden rounded-miudo">
-                    <StoreImage usage="cartThumb" image={line.image} fallbackLabel={line.name} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medio">{line.name}</p>
-                    <p className="text-xs text-texto-secundario">
-                      {line.detail ? `${line.detail} · ` : null}
-                      {line.quantity} un.
-                    </p>
-                  </div>
-                  <div className="flex flex-col items-end gap-1">
-                    {line.cents !== null ? (
-                      <Price
-                        as="p"
-                        cents={line.cents}
-                        className="text-sm font-semiforte whitespace-nowrap"
-                      />
-                    ) : null}
-                    <Button
-                      variant="link"
-                      size="clear"
-                      aria-label={`Remover ${line.name}`}
-                      disabled={isLoading}
-                      onClick={() => removeItem(line.id)}
-                      // Texto de 15 px, alvo de 47 px pelo `::after`.
-                      className="relative text-xs font-regular after:absolute after:inset-x-0 after:-inset-y-4"
-                    >
-                      Remover
-                    </Button>
-                  </div>
-                </li>
+                  line={line}
+                  index={index}
+                  actions={actions}
+                  onRemoved={onRemoved}
+                  compact
+                />
               ))}
             </ul>
-            {subtotal !== null ? (
-              <div className="flex justify-between border-t border-borda-padrao py-3 text-sm font-semiforte">
-                <span>Subtotal</span>
-                <Price cents={subtotal} />
-              </div>
-            ) : null}
-            <Button asChild variant="primary" size="md" className="w-full">
-              <Link href="/checkout" onClick={close}>
-                Finalizar compra
-              </Link>
+            <p className="flex justify-between border-t border-borda-padrao py-3 text-sm font-semiforte">
+              <span>Subtotal</span>
+              <Price cents={subtotalCents} />
+            </p>
+            {canCheckout ? null : (
+              <CheckoutLockedReason id={reasonId} className="mb-3 text-sm text-texto-primario" />
+            )}
+            <CheckoutButton
+              canCheckout={canCheckout}
+              reasonId={reasonId}
+              variant="primary"
+              size="md"
+              className="w-full"
+            />
+            <Button
+              asChild
+              variant="link"
+              size="md"
+              className="mt-1 w-full text-sm font-regular text-texto-secundario no-underline hover:text-texto-primario"
+            >
+              <Link href={CART_PATH}>Ver carrinho completo</Link>
             </Button>
-            {showExample ? (
-              <div className="relative mt-1">
-                {/* exemplo sem página (o carrinho completo é da etapa 9): botão que avisa, nunca link para "#" */}
-                <Button
-                  variant="link"
-                  size="clear"
-                  onClick={() => toast.success(EXAMPLE_ITEM_TOAST)}
-                  className="flex min-h-11 w-full items-center justify-center text-sm font-regular text-texto-secundario hover:text-texto-primario"
-                >
-                  Ver carrinho completo
-                </Button>
-                <ExampleSeal show />
-              </div>
-            ) : null}
           </>
         )}
       </div>
     </div>
+  )
+}
+
+/**
+ * Carrinho do cabeçalho: o ícone com a contagem de todas as linhas (a mesma
+ * conta do título da página `/carrinho`, `cartSummary`) e o painel.
+ *
+ * Melhoria progressiva: no HTML do servidor (sem JavaScript, e até a página
+ * hidratar) é um link para `/carrinho`; hidratada, vira o botão do painel
+ * (`MiniCartToggle`). Na própria `/carrinho` fica o link, com
+ * `aria-current="page"` e sem painel (a página já é o carrinho).
+ */
+export function MiniCart({ isProduction }: { isProduction: boolean }) {
+  const { cart, isLoading } = useCart()
+  const { count } = cartSummary(toCartLines(cart as Cart | undefined))
+  const onCartPage = usePathname() === CART_PATH
+  const hydrated = useHydrated()
+
+  // Pulso do contador (`.cart-badge.pulse` do protótipo) só quando a pessoa
+  // adiciona: a quantidade sobe depois de uma operação do plugin (`isLoading`).
+  // O carrinho salvo que chega depois da carga da página (0 → N) vem sem
+  // `isLoading` e não pulsa.
+  const [pulse, setPulse] = React.useState(false)
+  const [prevCount, setPrevCount] = React.useState(count)
+  const [operated, setOperated] = React.useState(false)
+  if (isLoading && !operated) setOperated(true)
+  if (count !== prevCount) {
+    setPrevCount(count)
+    if (count > prevCount && (operated || isLoading)) setPulse(true)
+    setOperated(isLoading)
+  }
+
+  const icon = <CartIcon count={count} pulse={pulse} onPulseEnd={() => setPulse(false)} />
+
+  if (onCartPage || !hydrated) {
+    return (
+      <Button asChild variant="link" size="clear" className={actionButton}>
+        <Link
+          href={CART_PATH}
+          aria-current={onCartPage ? 'page' : undefined}
+          // Sem JavaScript não há como ler o carrinho (fica no navegador): sem contagem no nome.
+          aria-label={onCartPage ? 'Carrinho, você está nesta página' : 'Carrinho'}
+        >
+          {icon}
+        </Link>
+      </Button>
+    )
+  }
+
+  return (
+    <MiniCartToggle
+      label={`Carrinho, ${count} ${count === 1 ? 'item' : 'itens'}`}
+      icon={icon}
+      isProduction={isProduction}
+    />
   )
 }

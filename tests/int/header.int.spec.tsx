@@ -23,34 +23,41 @@ vi.mock('next/navigation', () => ({
 }))
 
 type CartMedia = { cloudinaryPublicId: string; alt: string }
-type CartProduct = {
+/** À venda (publicado, com preço ligado e estoque), como o carrinho popula. */
+type ForSale = {
+  _status: 'published'
+  deletedAt: null
+  priceInBRLEnabled: true
+  priceInBRL: number
+  inventory: number
+}
+type CartProduct = ForSale & {
   id: number
   title: string
   slug: string
-  priceInBRL: number | null
   gallery: { image: CartMedia; variantOption?: number | { id: number } }[]
 }
-type CartVariant = {
-  id: number
-  title: string
-  priceInBRL: number | null
-  options: (number | { id: number })[]
-}
+type CartVariant = ForSale & { id: number; options: (number | { id: number })[] }
+const forSale = (priceInBRL: number): ForSale => ({
+  _status: 'published',
+  deletedAt: null,
+  priceInBRLEnabled: true,
+  priceInBRL,
+  inventory: 10,
+})
 type CartLine = {
   id: string
   quantity: number
-  /** Número = produto sem dados (não veio populado). */
-  product: number | CartProduct
+  product: CartProduct
   variant?: CartVariant
 }
 const shop = vi.hoisted(() => ({
   cart: undefined as undefined | { items: CartLine[]; subtotal: number },
-  removeItem: vi.fn(),
   /** `true` enquanto o plugin faz uma operação (adicionar, remover…); carregar o carrinho salvo não conta. */
   isLoading: false,
 }))
 vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
-  useCart: () => ({ cart: shop.cart, removeItem: shop.removeItem, isLoading: shop.isLoading }),
+  useCart: () => ({ cart: shop.cart, isLoading: shop.isLoading }),
 }))
 
 const auth = vi.hoisted(() => ({ user: null as null | { id: number; name?: string } }))
@@ -66,7 +73,7 @@ vi.mock('@/lib/brand', async (importOriginal) => ({
 const line = (id: string, title: string, quantity: number, priceInBRL: number): CartLine => ({
   id,
   quantity,
-  product: { id: Number(id.length), title, slug: id, priceInBRL, gallery: [] },
+  product: { id: Number(id.length), title, slug: id, ...forSale(priceInBRL), gallery: [] },
 })
 
 function renderHeader(header: Partial<Header> = {}, isProduction = false) {
@@ -94,7 +101,6 @@ beforeEach(() => {
     removeEventListener: () => {},
   })) as unknown as typeof window.matchMedia
   nav.push.mockClear()
-  shop.removeItem.mockClear()
   shop.cart = undefined
   shop.isLoading = false
   auth.user = null
@@ -808,45 +814,15 @@ describe('mini-carrinho', () => {
     expect(cartButton().getAttribute('aria-label')).toBe('Carrinho, 3 itens')
   })
 
-  test('a contagem do botão segue as linhas do painel: produto sem dados não conta', () => {
-    shop.cart = {
-      items: [line('a', 'Vela branca', 2, 1590), { id: 'x', quantity: 3, product: 99 }],
-      subtotal: 3180,
-    }
-    renderHeader()
-    expect(cartButton().getAttribute('aria-label')).toBe('Carrinho, 2 itens')
-    fireEvent.click(cartButton())
-    expect(within(panel()!).getAllByRole('listitem')).toHaveLength(1)
-  })
-
-  test('variação: o preço da linha é o da variação (regra do subtotal do plugin), sem cair no do produto', () => {
-    const blue: CartVariant = { id: 7, title: 'Azul', priceInBRL: 2500, options: [3] }
-    shop.cart = { items: [{ ...line('a', 'Guia', 2, 1000), variant: blue }], subtotal: 5000 }
-    renderHeader({}, true)
-    fireEvent.click(cartButton())
-    const item = within(panel()!).getByRole('listitem')
-    expect(item.textContent).toContain('Azul · 2 un.')
-    expect(item.textContent).toContain(formatBRL(5000))
-    expect(item.textContent).not.toContain(formatBRL(2000))
-    cleanup()
-    shop.cart = {
-      items: [{ ...line('a', 'Guia', 2, 1000), variant: { ...blue, priceInBRL: null } }],
-      subtotal: 0,
-    }
-    renderHeader({}, true)
-    fireEvent.click(cartButton())
-    expect(within(panel()!).getByRole('listitem').textContent).not.toContain(formatBRL(2000))
-  })
-
   test('miniatura: a foto da variação quando ela tem uma; senão, a primeira da galeria', () => {
     const product: CartProduct = {
-      ...(line('a', 'Guia', 1, 1000).product as CartProduct),
+      ...line('a', 'Guia', 1, 1000).product,
       gallery: [
         { image: { cloudinaryPublicId: 'loja/guia', alt: 'Guia' } },
         { image: { cloudinaryPublicId: 'loja/guia-azul', alt: 'Guia azul' }, variantOption: 3 },
       ],
     }
-    const blue: CartVariant = { id: 7, title: 'Azul', priceInBRL: 1000, options: [{ id: 3 }] }
+    const blue: CartVariant = { id: 7, ...forSale(1000), options: [{ id: 3 }] }
     shop.cart = {
       items: [
         { id: 'a', quantity: 1, product, variant: blue },
@@ -923,47 +899,27 @@ describe('mini-carrinho', () => {
     )
   })
 
-  test('com itens: nome, quantidade, preço, subtotal, remover e finalizar', () => {
-    shop.cart = {
-      items: [line('a', 'Vela branca', 2, 1590), line('bb', 'Guia de contas', 1, 4500)],
-      subtotal: 7680,
-    }
-    renderHeader({}, true)
-    fireEvent.click(cartButton())
-    const dialog = panel()!
-    const items = within(dialog).getAllByRole('listitem')
-    expect(items).toHaveLength(2)
-    expect(items[0]!.textContent).toContain('Vela branca')
-    expect(items[0]!.textContent).toContain('2 un.')
-    expect(items[0]!.textContent).toContain(formatBRL(3180))
-    expect(within(dialog).getByText('Subtotal').parentElement!.textContent).toContain(
-      formatBRL(7680),
-    )
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Remover Guia de contas' }))
-    expect(shop.removeItem).toHaveBeenCalledExactlyOnceWith('bb')
-    expect(
-      within(dialog).getByRole('link', { name: 'Finalizar compra' }).getAttribute('href'),
-    ).toBe('/checkout')
-    // Exemplo (frete grátis, carrinho completo) nunca em produção.
-    expect(within(dialog).queryByText(/frete grátis/)).toBeNull()
-    expect(within(dialog).queryByText('Ver carrinho completo')).toBeNull()
-  })
-
-  test('no desenvolvimento, barra de frete grátis e "Ver carrinho completo" de exemplo, com selo', () => {
+  test('no desenvolvimento, barra de frete grátis de exemplo, com selo; em produção, sem', () => {
     shop.cart = { items: [line('a', 'Vela branca', 1, 15780)], subtotal: 15780 }
     renderHeader()
     fireEvent.click(cartButton())
     const dialog = panel()!
     expect(dialog.textContent).toContain(`Faltam ${formatBRL(4120)} para o frete grátis`)
-    expect(within(dialog).getAllByText('EXEMPLO').length).toBeGreaterThan(0)
-    // Exemplo sem destino: botão que avisa (nunca link para "#").
-    expect(dialog.querySelector('a[href="#"]')).toBeNull()
-    const full = within(dialog).getByRole('button', { name: 'Ver carrinho completo' })
-    expect(full.className).toContain('min-h-11')
-    const success = vi.spyOn(toast, 'success').mockImplementation(() => 1)
-    fireEvent.click(full)
-    expect(success).toHaveBeenCalledExactlyOnceWith('Este é um item de exemplo.')
-    success.mockRestore()
+    // um selo só, o da barra: "Ver carrinho completo" não é mais exemplo
+    expect(within(dialog).getAllByText('EXEMPLO')).toHaveLength(1)
+    cleanup()
+    renderHeader({}, true)
+    fireEvent.click(cartButton())
+    expect(panel()!.textContent).not.toContain('frete grátis')
+    expect(within(panel()!).queryByText('EXEMPLO')).toBeNull()
+  })
+
+  test('"Ver carrinho completo" deixou de ser exemplo: link real para /carrinho', () => {
+    shop.cart = { items: [line('a', 'Vela branca', 1, 15780)], subtotal: 15780 }
+    renderHeader({}, true)
+    fireEvent.click(cartButton())
+    const full = within(panel()!).getByRole('link', { name: 'Ver carrinho completo' })
+    expect(full.getAttribute('href')).toBe('/carrinho')
   })
 
   test('Esc fecha e devolve o foco ao botão do carrinho', () => {

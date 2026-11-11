@@ -41,8 +41,6 @@ export const cartFetchQuery = {
       deletedAt: true,
     },
     variants: {
-      // o mini-carrinho ainda mostra o título da variação (até a tarefa 10)
-      title: true,
       product: true,
       // a linha da variação, o `?variacao=` e a foto da opção na galeria
       options: true,

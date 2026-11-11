@@ -29,31 +29,48 @@ const BOX = {
 } as const
 
 /**
- * "Finalizar compra" (dourado). Travado, é um botão com `aria-disabled`
- * (focável, anunciado; o `Button` barra clique e Enter) ligado ao motivo; livre,
- * é o link para `/checkout`. `onLockedClick` roda quando o travado é ativado (na
- * captura: o `Button` não chama o `onClick` de um botão travado).
+ * Por que "Finalizar compra" está travado (uma linha indisponível ou acima do
+ * estoque: o pagamento recusaria o carrinho inteiro). O `id` liga o texto ao
+ * botão (`reasonId` do `CheckoutButton`).
  */
-function CheckoutButton({
+export function CheckoutLockedReason({ id, className }: { id: string; className?: string }) {
+  return (
+    <p id={id} className={className}>
+      Remova os itens indisponíveis ou ajuste a quantidade para continuar.
+    </p>
+  )
+}
+
+/**
+ * "Finalizar compra": dourado no resumo e na barra da página, marrom
+ * (`primary`) no mini-carrinho. Travado, é um botão com `aria-disabled`
+ * (focável, anunciado; o `Button` barra clique e Enter) ligado ao motivo
+ * (`CheckoutLockedReason`); livre, é o link para `/checkout`. `onLockedClick`
+ * roda quando o travado é ativado (na captura: o `Button` não chama o `onClick`
+ * de um botão travado).
+ */
+export function CheckoutButton({
   canCheckout,
   reasonId,
+  variant,
   size,
   className,
   onLockedClick,
 }: {
   canCheckout: boolean
   reasonId: string
+  variant: 'highlight' | 'primary'
   size: 'md' | 'lg'
   className?: string
   onLockedClick?: () => void
 }) {
   return canCheckout ? (
-    <Button asChild variant="highlight" size={size} className={className}>
+    <Button asChild variant={variant} size={size} className={className}>
       <Link href="/checkout">Finalizar compra</Link>
     </Button>
   ) : (
     <Button
-      variant="highlight"
+      variant={variant}
       size={size}
       aria-disabled
       aria-describedby={reasonId}
@@ -106,6 +123,7 @@ function MobileBar({
       <CheckoutButton
         canCheckout={canCheckout}
         reasonId={reasonId}
+        variant="highlight"
         size="md"
         className="max-w-55 flex-1"
         onLockedClick={showReason}
@@ -167,13 +185,12 @@ export function CartSummary({
         </div>
 
         {canCheckout ? null : (
-          <p id={reasonId} className="mt-4 text-sm text-texto-primario">
-            Remova os itens indisponíveis ou ajuste a quantidade para continuar.
-          </p>
+          <CheckoutLockedReason id={reasonId} className="mt-4 text-sm text-texto-primario" />
         )}
         <CheckoutButton
           canCheckout={canCheckout}
           reasonId={reasonId}
+          variant="highlight"
           size="lg"
           className={BOX.checkout}
         />
