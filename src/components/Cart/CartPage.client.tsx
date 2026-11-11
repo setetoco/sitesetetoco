@@ -91,6 +91,15 @@ function EmptyCart({ categories }: { categories: CategoryLink[] }) {
   )
 }
 
+/**
+ * A grade da página: a lista e, a partir de `lg`, a coluna do resumo do pedido
+ * (h2; tarefa 9). O esqueleto usa a mesma grade e a mesma caixa da lista: nada
+ * muda de lugar quando o carrinho chega.
+ */
+const COLUMNS_CLASS = 'grid items-start gap-8 lg:grid-cols-[1fr_22.5rem]'
+const LIST_CLASS =
+  'min-w-0 overflow-hidden rounded-cartao border border-borda-padrao bg-superficie-cartao'
+
 /** Uma linha falsa com as caixas da `CartLine` da página (foto de 68/84 px, textos, quantidade). */
 function SkeletonLine() {
   return (
@@ -126,13 +135,12 @@ function CartSkeleton() {
       <span role="status" className="sr-only">
         {announced}
       </span>
-      <ul
-        aria-hidden
-        className="overflow-hidden rounded-cartao border border-borda-padrao bg-superficie-cartao"
-      >
-        <SkeletonLine />
-        <SkeletonLine />
-      </ul>
+      <div className={COLUMNS_CLASS}>
+        <ul aria-hidden className={LIST_CLASS}>
+          <SkeletonLine />
+          <SkeletonLine />
+        </ul>
+      </div>
     </div>
   )
 }
@@ -238,13 +246,8 @@ export function CartPage({ categories }: { categories: CategoryLink[] }) {
           />
         ) : null}
         {state === 'ready' ? (
-          // A coluna do resumo do pedido (h2) entra ao lado da lista a partir de `lg` (tarefa 9).
-          <div className="grid items-start gap-8 lg:grid-cols-[1fr_22.5rem]">
-            <ul
-              ref={listRef}
-              aria-label="Itens do carrinho"
-              className="min-w-0 overflow-hidden rounded-cartao border border-borda-padrao bg-superficie-cartao"
-            >
+          <div className={COLUMNS_CLASS}>
+            <ul ref={listRef} aria-label="Itens do carrinho" className={LIST_CLASS}>
               {placed.shown.map((line, index) => (
                 <CartLine
                   key={line.id}

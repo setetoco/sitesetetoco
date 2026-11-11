@@ -248,6 +248,24 @@ describe('CartPage — estados', () => {
     expect(screen.queryByRole('list', { name: 'Itens do carrinho' })).toBeNull()
   })
 
+  test('carregando: o esqueleto fica na mesma grade e na mesma caixa das linhas', async () => {
+    localStorage.setItem('cart', '1')
+    server.mockImplementation(() => new Promise<Cart>(() => {}))
+    const loading = renderPage()
+    await screen.findByRole('status')
+    const skeleton = document.querySelector('[data-slot="cart-skeleton"] ul')
+    const skeletonGrid = skeleton?.parentElement?.className
+    const skeletonBox = skeleton?.className
+    loading.unmount()
+
+    renderPage(cartWith(vela()))
+    const list = await screen.findByRole('list', { name: 'Itens do carrinho' })
+    // a coluna do resumo (a partir de `lg`) já está reservada: nada muda de lugar ao carregar
+    expect(list.parentElement?.className).toContain('lg:grid-cols-[1fr_22.5rem]')
+    expect(skeletonGrid).toBe(list.parentElement?.className)
+    expect(skeletonBox).toBe(list.className)
+  })
+
   test('erro (o carrinho salvo não chegou no prazo): aviso e "Tentar de novo" recarrega', async () => {
     vi.useFakeTimers()
     localStorage.setItem('cart', '1')
