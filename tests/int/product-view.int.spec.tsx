@@ -312,6 +312,20 @@ describe('variação', () => {
     expect(screen.getByRole('radio', { name: /Verde/ }).getAttribute('aria-checked')).toBe('true')
   })
 
+  test('?variacao repetido (dois valores válidos): vale a variação da página, como no servidor, nunca um dos valores', () => {
+    // o servidor lê o repetido como lista e fica na escolha padrão; o navegador tem de fazer o mesmo
+    window.history.replaceState(null, '', '/produto/vela-7-dias?variacao=azul&variacao=verde')
+    const { rerender } = render(<ProductView data={product()} initialVariantId={7} />)
+    expect(screen.getByText('R$ 24,90')).toBeTruthy()
+    expect(screen.getByRole('radio', { name: /Verde/ }).getAttribute('aria-checked')).toBe('true')
+
+    // nem o primeiro nem o último: a mesma página, com a ordem trocada
+    window.history.replaceState(null, '', '/produto/vela-7-dias?variacao=verde&variacao=azul')
+    rerender(<ProductView data={product()} initialVariantId={7} />)
+    expect(screen.getByText('R$ 24,90')).toBeTruthy()
+    expect(screen.getByRole('radio', { name: /Verde/ }).getAttribute('aria-checked')).toBe('true')
+  })
+
   test('o servidor manda outra variação (link sem parâmetro): a tela segue a página', () => {
     const { rerender } = render(<ProductView data={product()} initialVariantId={7} />)
     rerender(<ProductView data={product()} initialVariantId={8} />)

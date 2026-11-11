@@ -36,9 +36,11 @@ type Props = {
  * A página é dinâmica, então `useSearchParams` já vem preenchido no HTML inicial.
  */
 export function ProductView({ data, initialVariantId }: Props) {
-  const params = useSearchParams()
+  // O mesmo formato do `searchParams` do servidor: um valor = o texto, repetido = a lista
+  // (que `variantFromParam` recusa). Com `get` o navegador abriria o 1º valor e o servidor a padrão.
+  const values = useSearchParams().getAll(VARIANT_PARAM)
   const variant: PageVariant | null =
-    variantFromParam(data, params.get(VARIANT_PARAM)) ??
+    variantFromParam(data, values.length === 1 ? values[0] : values) ??
     data.variants.find((item) => item.id === initialVariantId) ??
     null
 
