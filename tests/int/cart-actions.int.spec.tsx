@@ -144,6 +144,57 @@ function renderActionsPerLine(initial: Cart) {
   return actionsOf
 }
 
+type Actions = ReturnType<typeof useCartActions>
+type FakePlugin = { cart?: Cart; addItem: (item: unknown, quantity?: number) => Promise<void> }
+
+/**
+ * Dois componentes com o hook no mesmo provider (dois cards do catálogo, ou a
+ * página do produto e o mini-carrinho), o plugin como outro componente o vê e
+ * como tirar o 1º da tela.
+ */
+function renderTwoActions(initial?: Cart) {
+  const on = {} as { first: Actions; second: Actions; plugin: FakePlugin; hideFirst: () => void }
+  function Instance({ name }: { name: 'first' | 'second' }) {
+    const actions = useCartActions()
+    useEffect(() => {
+      on[name] = actions
+    })
+    return null
+  }
+  function Page() {
+    const plugin = useFakeCart() as FakePlugin
+    const [firstShown, setFirstShown] = useState(true)
+    useEffect(() => {
+      on.plugin = plugin
+      on.hideFirst = () => setFirstShown(false)
+    })
+    return (
+      <>
+        {firstShown && <Instance name="first" />}
+        <Instance name="second" />
+      </>
+    )
+  }
+  render(
+    <FakeEcommerceProvider initial={initial}>
+      <Page />
+    </FakeEcommerceProvider>,
+  )
+  return on
+}
+
+/** Começa a ação (o clique) sem esperar por ela. */
+function start<T>(action: () => Promise<T>): Promise<T> {
+  let started!: Promise<T>
+  act(() => {
+    started = action()
+  })
+  return started
+}
+
+/** Deixa andar o que já pode andar (promessas resolvidas e os desenhos delas). */
+const flush = () => act(async () => {})
+
 /** Espera a ação voltar (falha em 1 s se ela ficar pendurada). */
 async function finished<T>(action: Promise<T>): Promise<T> {
   const outcome: { value?: T; done: boolean } = { done: false }
@@ -156,13 +207,7 @@ async function finished<T>(action: Promise<T>): Promise<T> {
  * Começa a ação e espera ela voltar. Não dá para esperar dentro do `act`: ele
  * só desenha no fim, e a ação espera justamente o desenho com o carrinho novo.
  */
-async function settle<T>(start: () => Promise<T>): Promise<T> {
-  let action!: Promise<T>
-  act(() => {
-    action = start()
-  })
-  return finished(action)
-}
+const settle = <T,>(action: () => Promise<T>): Promise<T> => finished(start(action))
 
 const stockAnswer = { produtos: { '3': 1 }, variacoes: { '9': 0 } }
 const fetchMock = vi.fn<typeof fetch>()
@@ -346,16 +391,6 @@ describe('useCartActions: adicionar enquanto o carrinho salvo é restaurado', ()
     return restore
   }
 
-  function start<T>(action: () => Promise<T>): Promise<T> {
-    let started!: Promise<T>
-    act(() => {
-      started = action()
-    })
-    return started
-  }
-
-  const flush = () => act(async () => {})
-
   test('espera a restauração (`pending`), sem criar outro carrinho; depois entra no restaurado', async () => {
     const restore = restoring()
     server.mockResolvedValueOnce(cartWith(vela(2)))
@@ -509,10 +544,8 @@ describe('useCartActions: o componente do hook sai da tela no meio da ação', (
     server.mockImplementationOnce(() => new Promise<Cart>((resolve) => (answer = resolve)))
     const { result, unmount } = renderActions(cartWith(vela(1)))
 
-    let action!: Promise<boolean>
-    act(() => {
-      action = result.current.increment('linha-vela')
-    })
+    const action = start(() => result.current.increment('linha-vela'))
+    await waitFor(() => expect(server).toHaveBeenCalled())
     unmount()
     answer(cartWith(vela(2)))
 
@@ -547,28 +580,214 @@ describe('useCartActions: o componente do hook sai da tela no meio da ação', (
   })
 })
 
-describe('useCartActions: uma ação por vez', () => {
-  test('segunda ação com uma em andamento é ignorada; `pending` enquanto isso', async () => {
-    let answer!: (cart: Cart) => void
-    server.mockImplementationOnce(() => new Promise<Cart>((resolve) => (answer = resolve)))
+/**
+ * O provider do plugin é um só por página e as ações dele leem o id do carrinho
+ * do estado: duas ao mesmo tempo criam dois carrinhos, ou uma grava por cima da
+ * outra no servidor. Toda ação, de qualquer componente com o hook, espera a vez
+ * numa fila só e parte do carrinho que a anterior deixou.
+ */
+describe('useCartActions: uma fila só para a página', () => {
+  const addVela = ['add', { product: 3, variant: undefined }, 1]
+  const addGuia = ['add', { product: 5, variant: 9 }, 1]
+
+  /** Cada pedido fica em aberto; devolve como responder o mais antigo. */
+  function openRequests() {
+    const waiting: ((cart: Cart) => void)[] = []
+    server.mockImplementation(() => new Promise<Cart>((resolve) => waiting.push(resolve)))
+    return (cart: Cart) => act(() => waiting.shift()?.(cart))
+  }
+
+  /**
+   * Um servidor que guarda o carrinho como o `add-item` do plugin: lê as linhas,
+   * soma a nova e grava. Cada gravação espera o teste (`write`): dois pedidos
+   * abertos juntos leram o mesmo carrinho e a 2ª gravação apaga o item da 1ª.
+   */
+  function storingServer(saved: Cart) {
+    let stored = saved
+    const writes: (() => void)[] = []
+    server.mockImplementation((_action, item, quantity) => {
+      const read = stored.items ?? []
+      return new Promise<Cart>((resolve) =>
+        writes.push(() => {
+          stored = {
+            ...stored,
+            items: [...read, { ...(item as Item), quantity: Number(quantity) }],
+          }
+          resolve(stored)
+        }),
+      )
+    })
+    return { write: () => act(() => writes.shift()?.()) }
+  }
+
+  test('dois componentes adicionam durante a restauração: um pedido de cada vez, e os dois itens ficam no carrinho', async () => {
+    localStorage.setItem('cart', '1')
+    let restore!: (cart: Cart) => void
+    const stored = storingServer(cartWith())
+    server.mockImplementationOnce(() => new Promise<Cart>((resolve) => (restore = resolve)))
+    const on = renderTwoActions()
+
+    const first = start(() => on.first.add({ product: 3 }))
+    const second = start(() => on.second.add({ product: 5, variant: 9 }))
+    await flush()
+    expect(on.first.pending).toBe(true)
+    expect(on.second.pending).toBe(true)
+    expect(server.mock.calls).toEqual([['restore']])
+
+    act(() => restore(cartWith()))
+    await waitFor(() => expect(server).toHaveBeenCalledTimes(2))
+    await flush()
+    // O 2º só é pedido depois que o 1º voltou.
+    expect(server.mock.calls).toEqual([['restore'], addVela])
+    expect(on.second.pending).toBe(true)
+
+    stored.write()
+    expect(await finished(first)).toBe(true)
+    await waitFor(() => expect(server.mock.calls).toEqual([['restore'], addVela, addGuia]))
+    stored.write()
+    expect(await finished(second)).toBe(true)
+
+    expect(on.plugin.cart?.items?.map((item) => item.product)).toEqual([3, 5])
+    expect(toasts.success).toHaveBeenCalledTimes(2)
+    expect(toasts.error).not.toHaveBeenCalled()
+  })
+
+  test('sem carrinho ainda, dois componentes adicionam juntos: um carrinho só (o 2º entra no que o 1º criou)', async () => {
+    server.mockResolvedValueOnce(cartWith(vela(1)))
+    server.mockResolvedValueOnce(cartWith(vela(1), guiaBranca(1)))
+    const on = renderTwoActions()
+
+    const first = start(() => on.first.add({ product: 3 }))
+    const second = start(() => on.second.add({ product: 5, variant: 9 }))
+
+    expect(await finished(first)).toBe(true)
+    expect(await finished(second)).toBe(true)
+    expect(server.mock.calls).toEqual([['create', { product: 3, variant: undefined }, 1], addGuia])
+  })
+
+  test('a ação atrás de uma que falha roda mesmo assim', async () => {
+    server.mockRejectedValueOnce(new Error('engolido pelo plugin'))
+    server.mockResolvedValueOnce(cartWith(vela(1), guiaBranca(2)))
+    const on = renderTwoActions(cartWith(vela(1), guiaBranca(1)))
+
+    const first = start(() => on.first.add({ product: 3 }))
+    const second = start(() => on.second.add({ product: 5, variant: 9 }))
+
+    expect(await finished(first)).toBe(false)
+    expect(await finished(second)).toBe(true)
+    expect(server.mock.calls).toEqual([addVela, addGuia])
+    expect(toasts.error).toHaveBeenCalledTimes(1)
+  })
+
+  test('a ação atrás de uma que lança roda mesmo assim (a fila não trava)', async () => {
+    toasts.error.mockImplementationOnce(() => {
+      throw new Error('o toast quebrou')
+    })
+    server.mockRejectedValueOnce(new Error('engolido pelo plugin'))
+    server.mockResolvedValueOnce(cartWith(vela(1), guiaBranca(2)))
+    const on = renderTwoActions(cartWith(vela(1), guiaBranca(1)))
+
+    const first = start(() => on.first.add({ product: 3 }).catch((error: Error) => error.message))
+    const second = start(() => on.second.add({ product: 5, variant: 9 }))
+
+    expect(await finished(first)).toBe('o toast quebrou')
+    expect(await finished(second)).toBe(true)
+    await waitFor(() => expect(on.first.pending).toBe(false))
+  })
+
+  test('o mesmo componente: a 2ª ação espera a vez (não é ignorada); `pending` até a última voltar', async () => {
+    const answer = openRequests()
     const { result } = renderActions(cartWith(vela(1)))
 
-    let first!: Promise<boolean>
-    act(() => {
-      first = result.current.increment('linha-vela')
-    })
+    const first = start(() => result.current.increment('linha-vela'))
+    const second = start(() => result.current.remove('linha-vela'))
+    await waitFor(() => expect(server).toHaveBeenCalledTimes(1))
+    await flush()
+    expect(server.mock.calls).toEqual([['increment', 'linha-vela']])
     expect(result.current.pending).toBe(true)
 
-    let second!: Promise<boolean>
-    act(() => {
-      second = result.current.remove('linha-vela')
-    })
-    expect(await second).toBe(false)
-    expect(server).toHaveBeenCalledTimes(1)
+    answer(cartWith(vela(2)))
+    expect(await finished(first)).toBe(true)
+    expect(result.current.pending).toBe(true)
+    await waitFor(() =>
+      expect(server.mock.calls).toEqual([
+        ['increment', 'linha-vela'],
+        ['remove', 'linha-vela'],
+      ]),
+    )
+    answer(cartWith())
 
-    act(() => answer(cartWith(vela(2))))
+    expect(await finished(second)).toBe(true)
     await waitFor(() => expect(result.current.pending).toBe(false))
-    expect(await first).toBe(true)
+    expect(toasts.error).not.toHaveBeenCalled()
+  })
+
+  test('`pending` conta as ações do componente: a 1ª volta e ele segue ligado pela que ainda espera', async () => {
+    localStorage.setItem('cart', '1')
+    let restore!: (cart: Cart) => void
+    server.mockImplementationOnce(() => new Promise<Cart>((resolve) => (restore = resolve)))
+    server.mockResolvedValueOnce(cartWith(vela(1)))
+    const { result } = renderActions()
+
+    const first = start(() => result.current.increment('linha-vela'))
+    const second = start(() => result.current.add({ product: 3 }))
+    expect(await finished(first)).toBe(false)
+    await flush()
+    expect(server.mock.calls).toEqual([['restore']])
+    expect(result.current.pending).toBe(true)
+
+    act(() => restore(cartWith()))
+    expect(await finished(second)).toBe(true)
+    await waitFor(() => expect(result.current.pending).toBe(false))
+  })
+
+  test('quem estava na vez saiu da tela: a ação seguinte ainda parte do carrinho novo (um carrinho só)', async () => {
+    server.mockResolvedValueOnce(cartWith(vela(1)))
+    server.mockResolvedValueOnce(cartWith(vela(1), guiaBranca(1)))
+    const on = renderTwoActions()
+
+    const first = start(() => on.first.add({ product: 3 }))
+    const second = start(() => on.second.add({ product: 5, variant: 9 }))
+    act(() => on.hideFirst())
+
+    expect(await finished(first)).toBe(false)
+    expect(await finished(second)).toBe(true)
+    expect(server.mock.calls).toEqual([['create', { product: 3, variant: undefined }, 1], addGuia])
+    expect(toasts.error).not.toHaveBeenCalled()
+  })
+
+  test('o componente sai da tela com o `add` esperando atrás de outro: não é feito (criaria outro carrinho) e o cliente é avisado', async () => {
+    const answer = openRequests()
+    const on = renderTwoActions()
+
+    const ahead = start(() => on.second.add({ product: 3 }))
+    const behind = start(() => on.first.add({ product: 5, variant: 9 }))
+    await waitFor(() => expect(server).toHaveBeenCalledTimes(1))
+    act(() => on.hideFirst())
+    answer(cartWith(vela(1)))
+
+    expect(await finished(ahead)).toBe(true)
+    expect(await finished(behind)).toBe(false)
+    expect(server.mock.calls).toEqual([['create', { product: 3, variant: undefined }, 1]])
+    expect(toasts.error).toHaveBeenCalledWith(
+      'Não foi possível adicionar ao carrinho. Tente de novo.',
+    )
+  })
+
+  test('plugin ocupado por fora do hook (outro componente): a ação espera ele ficar livre', async () => {
+    const answer = openRequests()
+    const on = renderTwoActions(cartWith(vela(1)))
+    act(() => void on.plugin.addItem({ product: 5, variant: 9 }))
+
+    const action = start(() => on.first.increment('linha-vela'))
+    await flush()
+    expect(server.mock.calls).toEqual([addGuia])
+
+    answer(cartWith(vela(1), guiaBranca(1)))
+    await waitFor(() => expect(server.mock.calls).toEqual([addGuia, ['increment', 'linha-vela']]))
+    answer(cartWith(vela(2), guiaBranca(1)))
+
+    expect(await finished(action)).toBe(true)
     expect(toasts.error).not.toHaveBeenCalled()
   })
 })

@@ -65,6 +65,26 @@ type Seen = {
 const QUANTITY_FAILURE = 'Não foi possível mudar a quantidade. O estoque pode ter mudado.'
 
 /**
+ * A fila única da página: toda ação de todo `useCartActions` espera a vez aqui.
+ * O provider do plugin é um só por página e as ações dele leem o id do carrinho
+ * do estado: duas ao mesmo tempo criam dois carrinhos, ou uma grava por cima da
+ * outra no servidor (item perdido). Uma ação que lança não trava as seguintes.
+ * A ação recebe `waited`: havia outra na frente quando ela entrou na fila.
+ */
+const line = { last: Promise.resolve() as Promise<unknown>, length: 0 }
+function inTurn<T>(action: (waited: boolean) => Promise<T>): Promise<T> {
+  const waited = line.length > 0
+  line.length++
+  const turn = line.last.then(() => action(waited))
+  line.last = turn
+    .catch(() => undefined)
+    .then(() => {
+      line.length--
+    })
+  return turn
+}
+
+/**
  * Ações do carrinho que avisam quando falham. O provider do plugin engole todo
  * erro (as ações dele nunca lançam), então cada ação confere o resultado pelo
  * próprio carrinho: o de antes da ação contra o de depois que o provider
@@ -72,8 +92,12 @@ const QUANTITY_FAILURE = 'Não foi possível mudar a quantidade. O estoque pode 
  * com `isLoading` em `false`), nunca contra o valor capturado no clique (fica
  * velho). Se não mudou: toast de erro, nada de sucesso, e o estoque atual é
  * buscado (`stock`, para a linha mostrar o limite certo; o `refreshCart()` do
- * plugin não serve para convidado). Uma ação por vez: com uma em andamento (ou
- * o plugin ocupado), a outra é ignorada e volta `false`.
+ * plugin não serve para convidado).
+ *
+ * Uma ação por vez na página inteira: cada uma espera a vez numa fila só, de
+ * todos os componentes com o hook (`inTurn`), e o plugin ficar livre; então
+ * parte do carrinho que a anterior deixou. `pending` enquanto o componente tem
+ * ação na fila ou em andamento (ou o plugin está ocupado).
  *
  * O `add` só segue com o carrinho salvo na tela (`ready`) ou com a certeza de
  * que não há nenhum (`empty`); enquanto ele pode estar chegando, espera (a regra
@@ -88,7 +112,8 @@ const QUANTITY_FAILURE = 'Não foi possível mudar a quantidade. O estoque pode 
  * que continua na tela: se o hook ficar na linha, a linha removida leva o hook
  * junto e o `remove` volta `false` (sem "Desfazer"). Componente que sai da tela
  * no meio da ação: a promessa volta `false` e sem toast (ninguém viu o
- * resultado; o pedido ao plugin segue). Se sair ainda na espera do `add`, o
+ * resultado; o pedido ao plugin segue, com o que o componente viu por último).
+ * Se sair ainda na espera do `add` (pelo carrinho salvo ou pela vez na fila), o
  * pedido não é feito e o toast de erro avisa.
  */
 export function useCartActions() {
@@ -96,16 +121,16 @@ export function useCartActions() {
   const cart = plugin.cart as Cart | undefined
   const { isLoading } = plugin
   const { state } = useCartState()
-  const [pending, setPending] = useState(false)
+  // Ações deste componente na fila ou em andamento.
+  const [queued, setQueued] = useState(0)
   const [stock, setStock] = useState<StockSnapshot>()
-  // Sobe depois que a promessa do plugin volta: o desenho que o traz já tem o
-  // carrinho novo (o `setCart` do plugin foi enfileirado antes).
+  // Sobe a cada `nextRender`: o desenho que o traz já tem tudo o que o plugin
+  // enfileirou antes (o `setCart` e o id do carrinho de uma ação que voltou).
   const [rendered, setRendered] = useState(0)
   const renders = useRef(0)
 
   // O último desenho: a ação lê daqui, não do clique.
   const latest = useRef<Seen>({ plugin, cart, isLoading, state, rendered })
-  const busy = useRef(false)
   const stockRequest = useRef(0)
   const mounted = useRef(false)
   const waiting = useRef<{
@@ -132,20 +157,6 @@ export function useCartActions() {
     }
   }, [])
 
-  /**
-   * O primeiro desenho em que `until` vale (o último já feito serve); `null` se
-   * o componente sair da tela antes.
-   */
-  const seen = useCallback(
-    (until: (seen: Seen) => boolean) =>
-      new Promise<Seen | null>((resolve) => {
-        if (until(latest.current)) resolve(latest.current)
-        else if (!mounted.current) resolve(null)
-        else waiting.current = { until, resolve }
-      }),
-    [],
-  )
-
   const refreshStock = useCallback(async (items: ItemRef[]) => {
     const request = ++stockRequest.current
     const url = stockUrl(items)
@@ -160,48 +171,63 @@ export function useCartActions() {
     }
   }, [])
 
+  /**
+   * O primeiro desenho feito de agora em diante em que `until` vale: é o estado
+   * novo, nunca o do clique nem o de antes da ação anterior. `null` se o
+   * componente estiver fora da tela ou sair dela antes.
+   */
+  const nextRender = useCallback((until: (seen: Seen) => boolean) => {
+    const render = ++renders.current
+    setRendered(render)
+    return new Promise<Seen | null>((resolve) => {
+      if (!mounted.current) resolve(null)
+      else waiting.current = { until: (now) => now.rendered >= render && until(now), resolve }
+    })
+  }, [])
+
   const run = useCallback(
-    async (
+    (
       action: () => Promise<void>,
       check: Check,
       { afterRestore = false } = {},
     ): Promise<boolean> => {
-      if (busy.current || latest.current.isLoading) return false
-      busy.current = true
-      setPending(true)
-      try {
-        if (afterRestore) {
-          const restored = await seen((now) => now.state !== 'loading')
-          // Saiu da tela na espera, ou o carrinho salvo não chegou no prazo: o
-          // pedido não é feito, e isso é certo, então avisa.
-          if (!restored || restored.state === 'error') {
+      setQueued((count) => count + 1)
+      return inTurn(async (waited) => {
+        try {
+          const fresh = await nextRender(
+            (now) => !now.isLoading && !(afterRestore && now.state === 'loading'),
+          )
+          // Fora da tela não há desenho novo: vale o último que o componente viu.
+          const start = fresh ?? latest.current
+          // Saiu da tela esperando (o carrinho salvo, ou a vez atrás de outra ação,
+          // que pode ter criado o carrinho: o último desenho visto não serve), ou
+          // o carrinho salvo não chegou no prazo (`error`): o pedido não é feito, e
+          // isso é certo, então avisa.
+          const leftWaiting = !fresh && (waited || start.state === 'loading')
+          if (afterRestore && (leftWaiting || start.state === 'error')) {
             toast.error(check.failure)
             return false
           }
+          // As ações do plugin não lançam; se um dia lançarem, o carrinho igual já diz que falhou.
+          await action().catch(() => undefined)
+          // O desenho que vem depois da ação do plugin, com o plugin já livre.
+          const after = await nextRender((now) => !now.isLoading)
+          if (!after) return false
+          const ok = check.succeeded(start.cart, after.cart)
+          if (ok) {
+            stockRequest.current++
+            setStock(undefined)
+          } else {
+            toast.error(check.failure)
+            void refreshStock([...check.items(after.cart), ...(after.cart?.items ?? [])])
+          }
+          return ok
+        } finally {
+          setQueued((count) => count - 1)
         }
-        const before = latest.current.cart
-        // As ações do plugin não lançam; se um dia lançarem, o carrinho igual já diz que falhou.
-        await action().catch(() => undefined)
-        // O desenho que vem depois da ação do plugin, com o plugin já livre.
-        const render = ++renders.current
-        setRendered(render)
-        const after = await seen((now) => now.rendered >= render && !now.isLoading)
-        if (!after) return false
-        const ok = check.succeeded(before, after.cart)
-        if (ok) {
-          stockRequest.current++
-          setStock(undefined)
-        } else {
-          toast.error(check.failure)
-          void refreshStock([...check.items(after.cart), ...(after.cart?.items ?? [])])
-        }
-        return ok
-      } finally {
-        busy.current = false
-        setPending(false)
-      }
+      })
     },
-    [refreshStock, seen],
+    [nextRender, refreshStock],
   )
 
   const add = useCallback(
@@ -263,5 +289,5 @@ export function useCartActions() {
     [run],
   )
 
-  return { add, increment, decrement, remove, pending: pending || isLoading, stock }
+  return { add, increment, decrement, remove, pending: queued > 0 || isLoading, stock }
 }
