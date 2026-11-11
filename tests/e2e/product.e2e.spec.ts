@@ -121,13 +121,19 @@ const thumbnail = (page: Page, n: number) =>
   gallery(page).getByRole('button', { name: `Foto ${n} de ${PHOTOS.length}` })
 const zoomButton = (page: Page) => gallery(page).getByRole('button', { name: 'Ampliar foto' })
 
-/** O React já ligou os eventos neste elemento (hidratação), sem esperar a rede parar. */
+/**
+ * O React já ligou os eventos neste elemento (hidratação), sem esperar a rede parar.
+ * Sem prazo próprio: vale o do teste, como o `networkidle` dos outros specs. Hidratar
+ * leva menos de 0,5 s (medido em 42 aberturas); o que passa disso é o servidor de dev
+ * compilando ou recarregando a página no meio, e um prazo de 5 s aqui virava teste
+ * instável (`toPass` também repete se o elemento sumir num recarregamento).
+ */
 async function expectHydrated(target: Locator) {
-  await expect
-    .poll(() =>
-      target.evaluate((el) => Object.keys(el).some((key) => key.startsWith('__reactProps'))),
-    )
-    .toBe(true)
+  await expect(async () => {
+    expect(
+      await target.evaluate((el) => Object.keys(el).some((key) => key.startsWith('__reactProps'))),
+    ).toBe(true)
+  }).toPass()
 }
 
 async function open(
