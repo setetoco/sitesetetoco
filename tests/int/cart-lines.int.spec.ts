@@ -218,6 +218,19 @@ describe('toCartLines', () => {
       expect(other.variantLabel).toBe('Cor: Branca')
     })
 
+    test.each([
+      ['fora dos tipos do produto', { id: 31, variantType: 99, label: 'Avulsa', value: 'avulsa' }],
+      ['a 2ª do mesmo tipo', { ...branca, id: 12, label: 'Preta', value: 'preta' }],
+    ])('uma opção em cada tipo e mais uma (%s): link sem `?variacao`', (_, extra) => {
+      const other = lineOf(
+        cartOf(
+          item({ product: withVariants(), variant: variant({ options: [branca, grande, extra] }) }),
+        ),
+      )
+      expect(other.href).toBe('/produto/vela')
+      expect(other.variantLabel).toBe('Cor: Branca · Tamanho: Grande')
+    })
+
     test('variação em rascunho → unavailable', () => {
       const other = lineOf(
         cartOf(item({ product: withVariants(), variant: variant({ _status: 'draft' }) })),
