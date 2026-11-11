@@ -1,5 +1,5 @@
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
-import { createContext, use, useState, type ReactNode } from 'react'
+import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react'
+import { createContext, use, useEffect, useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { useCartActions } from '@/components/Cart/useCartActions'
@@ -93,6 +93,39 @@ function renderActions(initial?: Cart) {
 }
 
 /**
+ * O hook em cada linha do carrinho (o jeito errado de usar, ver o JSDoc do
+ * hook): a linha que sai do carrinho leva o hook junto.
+ */
+function renderActionsPerLine(initial: Cart) {
+  const actionsOf = new Map<string, ReturnType<typeof useCartActions>>()
+  function Line({ lineId }: { lineId: string }) {
+    const actions = useCartActions()
+    useEffect(() => {
+      actionsOf.set(lineId, actions)
+    })
+    return null
+  }
+  function Lines() {
+    const { cart } = useFakeCart() as { cart?: Cart }
+    return cart?.items?.map((item) => <Line key={item.id} lineId={item.id ?? ''} />)
+  }
+  render(
+    <FakeEcommerceProvider initial={initial}>
+      <Lines />
+    </FakeEcommerceProvider>,
+  )
+  return actionsOf
+}
+
+/** Espera a ação voltar (falha em 1 s se ela ficar pendurada). */
+async function finished<T>(action: Promise<T>): Promise<T> {
+  const outcome: { value?: T; done: boolean } = { done: false }
+  void action.then((value) => Object.assign(outcome, { value, done: true }))
+  await waitFor(() => expect(outcome.done).toBe(true))
+  return outcome.value as T
+}
+
+/**
  * Começa a ação e espera ela voltar. Não dá para esperar dentro do `act`: ele
  * só desenha no fim, e a ação espera justamente o desenho com o carrinho novo.
  */
@@ -101,10 +134,7 @@ async function settle<T>(start: () => Promise<T>): Promise<T> {
   act(() => {
     action = start()
   })
-  const outcome: { value?: T; done: boolean } = { done: false }
-  void action.then((value) => Object.assign(outcome, { value, done: true }))
-  await waitFor(() => expect(outcome.done).toBe(true))
-  return outcome.value as T
+  return finished(action)
 }
 
 const stockAnswer = { produtos: { '3': 1 }, variacoes: { '9': 0 } }
@@ -284,6 +314,50 @@ describe('useCartActions: sem carrinho o plugin sai cedo (nem toca no `isLoading
     expect(server).not.toHaveBeenCalled()
     expect(toasts.error).toHaveBeenCalledWith('Não foi possível remover o item. Tente de novo.')
     expect(result.current.pending).toBe(false)
+  })
+})
+
+describe('useCartActions: o componente do hook sai da tela no meio da ação', () => {
+  test('desmontado com o pedido em andamento: a ação volta false, sem toast', async () => {
+    let answer!: (cart: Cart) => void
+    server.mockImplementationOnce(() => new Promise<Cart>((resolve) => (answer = resolve)))
+    const { result, unmount } = renderActions(cartWith(vela(1)))
+
+    let action!: Promise<boolean>
+    act(() => {
+      action = result.current.increment('linha-vela')
+    })
+    unmount()
+    answer(cartWith(vela(2)))
+
+    expect(await finished(action)).toBe(false)
+    expect(toasts.error).not.toHaveBeenCalled()
+    expect(toasts.success).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  test('a linha removida leva o hook junto: o `remove` volta (false, resultado não visto), sem toast', async () => {
+    server.mockResolvedValueOnce(cartWith(guiaBranca(1)))
+    const actionsOf = renderActionsPerLine(cartWith(vela(1), guiaBranca(1)))
+
+    const ok = await settle(() => actionsOf.get('linha-vela')!.remove('linha-vela'))
+
+    expect(ok).toBe(false)
+    expect(toasts.error).not.toHaveBeenCalled()
+    expect(toasts.success).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  test('ação chamada depois de desmontado (o "Desfazer" de um toast): pede ao plugin e volta, sem toast', async () => {
+    server.mockResolvedValueOnce(cartWith(vela(2)))
+    const { result, unmount } = renderActions(cartWith(vela(1)))
+    const { add } = result.current
+    unmount()
+
+    expect(await finished(add({ product: 3 }))).toBe(false)
+    expect(server).toHaveBeenCalledWith('add', { product: 3, variant: undefined }, 1)
+    expect(toasts.error).not.toHaveBeenCalled()
+    expect(toasts.success).not.toHaveBeenCalled()
   })
 })
 

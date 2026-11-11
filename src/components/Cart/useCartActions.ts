@@ -47,6 +47,9 @@ type Check = {
   items: (cart: Cart | undefined) => ItemRef[]
 }
 
+/** O carrinho do desenho que veio depois da ação. */
+type After = { cart: Cart | undefined }
+
 const QUANTITY_FAILURE = 'Não foi possível mudar a quantidade. O estoque pode ter mudado.'
 
 /**
@@ -59,6 +62,13 @@ const QUANTITY_FAILURE = 'Não foi possível mudar a quantidade. O estoque pode 
  * buscado (`stock`, para a linha mostrar o limite certo; o `refreshCart()` do
  * plugin não serve para convidado). Uma ação por vez: com uma em andamento (ou
  * o plugin ocupado), a outra é ignorada e volta `false`.
+ *
+ * Onde usar: no nível da LISTA (a página do carrinho, a raiz do mini-carrinho),
+ * que passa as ações para as linhas. O resultado só é visto por um componente
+ * que continua na tela: se o hook ficar na linha, a linha removida leva o hook
+ * junto e o `remove` volta `false` (sem "Desfazer"). Componente que sai da tela
+ * no meio da ação: a promessa volta `false` e sem toast (ninguém viu o
+ * resultado; o pedido ao plugin segue).
  */
 export function useCartActions() {
   const plugin = useCart()
@@ -76,7 +86,8 @@ export function useCartActions() {
   // que a promessa dele volta; o efeito entrega o carrinho desse desenho.
   const [rendered, setRendered] = useState(0)
   const renders = useRef(0)
-  const waiting = useRef<{ render: number; resolve: (cart: Cart | undefined) => void } | null>(null)
+  const waiting = useRef<{ render: number; resolve: (after: After | null) => void } | null>(null)
+  const mounted = useRef(false)
 
   useEffect(() => {
     latest.current = { plugin, cart, isLoading }
@@ -86,13 +97,24 @@ export function useCartActions() {
     const waiter = waiting.current
     if (waiter && rendered >= waiter.render && !isLoading) {
       waiting.current = null
-      waiter.resolve(cart)
+      waiter.resolve({ cart })
     }
   }, [rendered, isLoading, cart])
 
+  // Saiu da tela: não haverá outro desenho; quem espera volta já, sem resultado.
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      waiting.current?.resolve(null)
+      waiting.current = null
+    }
+  }, [])
+
   const settled = useCallback(
     () =>
-      new Promise<Cart | undefined>((resolve) => {
+      new Promise<After | null>((resolve) => {
+        if (!mounted.current) return resolve(null)
         const render = ++renders.current
         waiting.current = { render, resolve }
         setRendered(render)
@@ -124,13 +146,14 @@ export function useCartActions() {
         // As ações do plugin não lançam; se um dia lançarem, o carrinho igual já diz que falhou.
         await action().catch(() => undefined)
         const after = await settled()
-        const ok = check.succeeded(before, after)
+        if (!after) return false
+        const ok = check.succeeded(before, after.cart)
         if (ok) {
           stockRequest.current++
           setStock(undefined)
         } else {
           toast.error(check.failure)
-          void refreshStock([...check.items(after), ...(after?.items ?? [])])
+          void refreshStock([...check.items(after.cart), ...(after.cart?.items ?? [])])
         }
         return ok
       } finally {
