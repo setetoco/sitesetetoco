@@ -208,18 +208,35 @@ describe('QuantitySelector', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  test('status: substitui o texto embutido (ex.: linha acima do estoque, não "Sem estoque")', () => {
+  test('status: substitui o texto embutido (ex.: linha acima do estoque, não "Máximo disponível: 2")', () => {
     render(
       <QuantitySelector
         value={3}
-        max={0}
+        max={2}
         onChange={vi.fn()}
         label="Quantidade"
+        stepperOnly
         status="Só 2 disponíveis. Diminua a quantidade."
       />,
     )
     expect(screen.getByText('Só 2 disponíveis. Diminua a quantidade.')).toBeTruthy()
-    expect(screen.queryByText('Sem estoque')).toBeNull()
+    expect(screen.queryByText(/Máximo disponível/)).toBeNull()
+  })
+
+  test('com campo, estoque 0 e valor acima do mínimo: "−" também fica bloqueado', () => {
+    const onChange = vi.fn()
+    render(<QuantitySelector value={3} max={0} onChange={onChange} label="Quantidade" />)
+    const minus = screen.getByRole('button', { name: 'Diminuir quantidade' })
+    expect(minus.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(minus)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  test('com campo, valor acima do estoque: "−" leva direto ao máximo', () => {
+    const onChange = vi.fn()
+    render(<QuantitySelector value={5} max={2} onChange={onChange} label="Quantidade" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Diminuir quantidade' }))
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(2)
   })
 
   test('status={null}: nenhum texto, mesmo no máximo', () => {
@@ -285,6 +302,64 @@ describe('QuantitySelector', () => {
       expect(shown().textContent).toBe('Quantidade: 3')
       const reason = screen.getByText('Máximo disponível: 3')
       expect((plus.getAttribute('aria-describedby') ?? '').split(' ')).toContain(reason.id)
+    })
+
+    describe('linha acima do estoque: o cliente nunca fica preso', () => {
+      function overStock(value: number, max: number) {
+        const onChange = vi.fn()
+        render(
+          <QuantitySelector
+            value={value}
+            max={max}
+            onChange={onChange}
+            label="Quantidade"
+            stepperOnly
+          />,
+        )
+        return {
+          onChange,
+          minus: screen.getByRole('button', { name: 'Diminuir quantidade' }),
+          plus: screen.getByRole('button', { name: 'Aumentar quantidade' }),
+        }
+      }
+
+      test('estoque 0 com 3 na linha: "−" funciona e tira 1', () => {
+        const { minus, onChange } = overStock(3, 0)
+        expect(minus.hasAttribute('aria-disabled')).toBe(false)
+        expect(minus.hasAttribute('data-limit')).toBe(false)
+        fireEvent.click(minus)
+        expect(onChange).toHaveBeenCalledExactlyOnceWith(2)
+      })
+
+      test('estoque 0 com 3 na linha: "+" fica travado', () => {
+        const { plus, onChange } = overStock(3, 0)
+        expect(plus.getAttribute('aria-disabled')).toBe('true')
+        fireEvent.click(plus)
+        expect(onChange).not.toHaveBeenCalled()
+      })
+
+      test('5 na linha com estoque 2: "−" tira 1 (vai a 4, não pula para o estoque)', () => {
+        const { minus, onChange } = overStock(5, 2)
+        fireEvent.click(minus)
+        expect(onChange).toHaveBeenCalledExactlyOnceWith(4)
+      })
+
+      test('5 na linha com estoque 2: "+" fica travado', () => {
+        const { plus, onChange } = overStock(5, 2)
+        expect(plus.getAttribute('aria-disabled')).toBe('true')
+        fireEvent.click(plus)
+        expect(onChange).not.toHaveBeenCalled()
+      })
+    })
+
+    test('dentro do estoque, cada botão muda 1', () => {
+      const onChange = vi.fn()
+      render(
+        <QuantitySelector value={2} max={3} onChange={onChange} label="Quantidade" stepperOnly />,
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Diminuir quantidade' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Aumentar quantidade' }))
+      expect(onChange.mock.calls).toEqual([[1], [3]])
     })
 
     test('rótulo visível por padrão; showLabel={false} põe o nome em aria-label do grupo', () => {

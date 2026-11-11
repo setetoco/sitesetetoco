@@ -8,7 +8,10 @@ import { Icon } from '@/components/ui/icon'
 type Props = {
   value: number
   min?: number
-  /** Estoque disponível. Abaixo do mínimo (ex.: 0) = sem estoque, tudo bloqueado. */
+  /**
+   * Estoque disponível. Abaixo do mínimo (ex.: 0) = sem estoque: com o campo,
+   * tudo bloqueado; com `stepperOnly`, só o "+".
+   */
   max: number
   onChange: (value: number) => void
   /** Nome do campo (ex.: "Quantidade"). */
@@ -39,7 +42,8 @@ type Props = {
   | {
       /**
        * Só os botões, sem campo digitável (o carrinho só soma ou tira 1): o
-       * número fica entre eles e é anunciado a cada mudança.
+       * número fica entre eles e é anunciado a cada mudança. O estoque trava só
+       * o "+": uma linha acima do estoque sempre pode diminuir, de 1 em 1.
        */
       stepperOnly: true
       name?: never
@@ -74,7 +78,8 @@ export function QuantitySelector({
   const [draft, setDraft] = useState<string | null>(null)
   const soldOut = max < min
   const clamp = (n: number) => Math.min(max, Math.max(min, n))
-  const atMin = soldOut || value <= min
+  // Só botões: o "−" depende só do mínimo (a linha acima do estoque nunca prende o cliente).
+  const atMin = value <= min || (soldOut && !stepperOnly)
   const atMax = soldOut || value >= max
   const builtInStatus = soldOut ? 'Sem estoque' : value >= max ? `Máximo disponível: ${max}` : null
   const status = statusOverride === undefined ? builtInStatus : statusOverride
@@ -94,6 +99,13 @@ export function QuantitySelector({
   const commit = () => {
     if (draft !== null) apply(current())
   }
+  /** Clique num botão fora do limite dele. */
+  const step = (direction: -1 | 1) => {
+    if (busy) return
+    // Só botões: sempre 1 por vez, mesmo acima do estoque (sem puxar para o máximo).
+    if (stepperOnly) onChange(value + direction)
+    else apply(value + direction)
+  }
 
   const stepper = (direction: -1 | 1) => {
     const atLimit = direction < 0 ? atMin : atMax
@@ -105,7 +117,7 @@ export function QuantitySelector({
         aria-disabled={atLimit || busy || undefined}
         aria-describedby={stepperOnly ? describedBy : undefined}
         data-limit={atLimit || undefined}
-        onClick={() => !atLimit && apply(value + direction)}
+        onClick={() => !atLimit && step(direction)}
       >
         <Icon name={direction < 0 ? 'minus' : 'plus'} />
       </button>
