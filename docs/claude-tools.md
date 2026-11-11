@@ -27,13 +27,25 @@ O que ajuda o Claude a construir a loja: plugins, skills e MCPs. Nada daqui faz 
 | pyright-lsp (`pyright-lsp@claude-plugins-official` 1.0.0) | plugin, usuário | Erros de tipo em Python (o projeto não tem Python) | instalado e desligado (`false` em `~/.claude/settings.json`) |
 | cc-plugin-you-should-know (`cc-plugin-you-should-know@builtin`) | plugin embutido do Claude Code, usuário | Vem com o próprio Claude Code; não aparece no `claude plugin list` | ligado (`true` em `~/.claude/settings.json`) |
 | Skill do Payload (oficial) | skill, projeto (`.claude/skills/payload/`) | Boas práticas do Payload | ligado |
-| neon (`neon@anthropic-plugin-directory`) | plugin com MCP (OAuth), projeto | Consultar o banco Neon do projeto `sitesetetoco` (`mute-bar-93178299`, São Paulo, Postgres 18): tabelas, colunas, extensões, índices, branches; skills `neon-postgres` e `neon-postgres-branches`. Regras: escrita não destrutiva que a tarefa exige (extensão, índice, branch de teste) pode sem perguntar; o que apaga, sobrescreve, reseta ou restaura (ferramentas com `destructiveHint`) e qualquer coisa no banco de produção só com OK do dono a cada vez; nunca pedir connection string nem senha (`get_connection_string`, `create_credential`, `reset_postgres_role_password`) | ligado desde 09/11/2026 (etapa 7), com acesso total autorizado pelo dono |
+| neon (`neon@anthropic-plugin-directory` 2.1.2) | plugin com MCP (OAuth), projeto | Consultar o banco Neon do projeto `sitesetetoco` (`mute-bar-93178299`, São Paulo, Postgres 18): tabelas, colunas, extensões, índices, branches; comparar schema entre branches, migração testada em branch (`prepare_database_migration` → `complete_database_migration`, etapa 16), consultas lentas e `explain`, snapshots, logs e consumo; skills na seção "Skills do Neon". Regras: escrita não destrutiva que a tarefa exige (extensão, índice, branch de teste) pode sem perguntar; o que apaga, sobrescreve, reseta ou restaura (ferramentas com `destructiveHint`) e qualquer coisa no banco de produção só com OK do dono a cada vez; nunca pedir connection string nem senha (`get_connection_string`, `create_credential`, `reset_postgres_role_password`) | ligado desde 09/11/2026 (etapa 7), com acesso total autorizado pelo dono |
 | baseline-ui (terceiros: [ibelick/ui-skills](https://github.com/ibelick/ui-skills), MIT, commit `97dea9e`, 07/11/2026) | skill, projeto (`.claude/skills/baseline-ui/`) | Acabamento de tela (espaçamento, hierarquia, tipografia, estados), ao terminar cada página da loja. Só texto, sem script. Regras do projeto valem mais: não cortar nome de produto (`line-clamp`, WCAG 1.4.12), `tracking-*` e gradientes por token são da marca, `motion/react` e `Base UI` não estão na stack | ligado desde 09/11/2026 (etapa 7) |
 | fixing-accessibility (terceiros: [ibelick/ui-skills](https://github.com/ibelick/ui-skills), MIT, commit `97dea9e`, 07/11/2026) | skill, projeto (`.claude/skills/fixing-accessibility/`) | Revisão de acessibilidade (nomes, teclado, foco, formulários, anúncios), ao terminar cada página da loja; correções pequenas. Só texto, sem script | ligado desde 09/11/2026 (etapa 7) |
 | frontend-design (oficial Anthropic) | plugin, projeto | Visual coerente, sem "cara de IA" | ligado |
 | Mercado Pago (`mercadopago@claude-plugins-official` 4.3.2) | plugin, projeto | `/mp-integrate`, `/mp-test-cards`, `/mp-test-setup`, `/mp-webhooks`, `/mp-review` (junto com `/code-review` antes de commit de pagamento). Tudo que pede `/mp-connect` (login na conta) espera o dono | instalado na etapa 5; desligado em 04/11/2026 até a etapa 11 (desligado, o hook que bloqueia a leitura do `.env` também sai) |
 | pr-review-toolkit (oficial Anthropic) | plugin, projeto | `/review-pr` completo, com os 6 agentes (`code-reviewer`, `silent-failure-hunter`, `pr-test-analyzer`, `type-design-analyzer`, `comment-analyzer`, `code-simplifier`, que pode editar o código); não substitui o `/code-review` de pagamento e segurança | ligado desde 04/11/2026 |
 | claude-md-management (oficial Anthropic) | plugin, usuário | `claude-md-improver` (audita o `CLAUDE.md` contra o código) e `/revise-claude-md` (aprendizados da sessão); só muda com aprovação do dono | ligado desde 04/11/2026 |
+
+## Conectores do claude.ai (MCP)
+
+Vêm da conta do claude.ai; ligar ou desligar por `/mcp`, só com OK do dono.
+
+| Conector | Para quê | Estado |
+|---|---|---|
+| Claude Docs | Documentos do claude.ai | desligado neste projeto |
+| Canva | Designs no Canva (fora da stack: o visual vem de `docs/prototypes/` e dos tokens) | desligado neste projeto |
+| Exa | Busca na internet (o WebSearch já cobre) | desligado neste projeto |
+
+Navegador (Claude in Chrome, navegador do app) e computador: as skills existem, mas as ferramentas só aparecem quando o Claude roda no app de desktop ou com a extensão; no terminal, o navegador da loja é o do Playwright.
 
 ## Skills do superpowers
 
@@ -96,7 +108,7 @@ Desligadas em `.claude/settings.local.json` (`skillOverrides: off`): `canvas-des
 
 ## Subagentes
 
-Todo subagente roda com Opus 5.5 em esforço alto; correção do que a revisão achar, com Fable 5.1; nunca Sonnet nem Haiku. Usar o tipo mais específico:
+Todo subagente roda com Opus 5.5 em esforço alto; correção do que a revisão achar e revisão final, com Fable (`model: fable`, hoje Fable 5.2); nunca Sonnet nem Haiku. Usar o tipo mais específico:
 
 | Tipo | Para quê |
 |---|---|
@@ -108,6 +120,8 @@ Todo subagente roda com Opus 5.5 em esforço alto; correção do que a revisão 
 | `fork` | Cópia do Claude com o contexto da conversa, para uma tarefa paralela |
 | `claude`, `statusline-setup` | Genérico / linha de status do terminal (raro) |
 
+Subagente já despachado: `SendMessage` continua a conversa com ele (mesmo contexto), `ListAgents` lista os ativos, `TaskStop` para um que está rodando.
+
 ## Outras ferramentas da sessão
 
 | Ferramenta | Para quê |
@@ -117,9 +131,15 @@ Todo subagente roda com Opus 5.5 em esforço alto; correção do que a revisão 
 | Monitor | Acompanhar processo longo (build, e2e) até terminar |
 | Worktree (`EnterWorktree`) | Cópia isolada do projeto para trabalhar sem mexer no checkout atual |
 | Workflow | Vários subagentes orquestrados; liberado sem perguntar quando a tarefa precisar (dono, 10/11/2026), no tamanho que a tarefa pede (gasta muito) |
-| Cron / `schedule` / `loop` | Tarefa repetida ou agendada; só quando o dono pedir |
-| Artifact | Página privada no claude.ai para o dono ver (relatório, diagrama) |
+| Modo de planejamento (`EnterPlanMode`) | Planejar sem editar nada até o dono aprovar |
+| AskUserQuestion | Pergunta ao dono com opções para escolher |
+| ReportFindings | Lista dos achados de uma revisão (`/code-review`) |
+| Cron / `schedule` / `loop` / ScheduleWakeup / RemoteTrigger | Tarefa repetida ou agendada (local ou rotina na nuvem do claude.ai); só quando o dono pedir |
+| Artifact (+ ArtifactComments, ArtifactData) | Página privada no claude.ai para o dono ver (relatório, diagrama), com comentários e dados da página |
 | PushNotification | Aviso no celular do dono ao terminar algo longo |
+| SendToProject | Manda o trabalho para um projeto do claude.ai/code; só quando o dono roda `/send-to-project` |
+| DesignSync | Sincroniza componentes com um design system do claude.ai/design; só com `/design-sync` do dono (o Claude Design avulso fecha em 14/12/2026) |
+| SendFeedback | Rascunho de feedback sobre o Claude Code; só sai com aprovação do dono |
 | Codex (fora do Claude) | O dono passa o branch para o Codex revisar ao fim de cada etapa; ele lê o `AGENTS.md`, que manda ler o `CLAUDE.md` |
 
 ## Planejadas
