@@ -361,6 +361,68 @@ describe('VariantPicker: sem JavaScript (formulário dentro de <noscript>)', () 
     expect(doc.querySelector('legend')?.textContent).toBe('Cor e Tamanho')
   })
 
+  /** Valores e rótulos da lista sem JavaScript, na ordem em que aparecem. */
+  const listOf = (data: Data, selected: PageVariant) => {
+    const parsed = new DOMParser().parseFromString(
+      renderToString(
+        <VariantPicker {...data} selected={selected} action={ACTION} onSelect={() => {}} />,
+      ),
+      'text/html',
+    )
+    return [...parsed.querySelectorAll<HTMLInputElement>('input[name="variacao"]')].map((input) => [
+      input.value,
+      input.closest('label')?.textContent,
+    ])
+  }
+
+  test('a lista segue a ordem das opções de cada grupo (o 1º grupo pesa mais), não a do cadastro das variações', () => {
+    const scrambled = {
+      groups: twoGroups.groups,
+      variants: [vermelhaGrande, vermelhaPequena, brancaGrande, brancaPequena],
+    }
+    expect(listOf(scrambled, brancaPequena)).toEqual([
+      ['branca_pequena', 'Branca · Pequena'],
+      ['branca_grande', 'Branca · Grande'],
+      ['vermelha_pequena', 'Vermelha · Pequena'],
+      ['vermelha_grande', 'Vermelha · Grande'],
+    ])
+  })
+
+  test('combinação sem variação cadastrada fica fora da lista', () => {
+    expect(listOf(sparse, brancaPequena)).toEqual([
+      ['branca_pequena', 'Branca · Pequena'],
+      ['vermelha_grande', 'Vermelha · Grande'],
+    ])
+  })
+
+  test('variação que a página não pode mostrar (opção apagada ou faltando um grupo) fica fora da lista', () => {
+    const deletedOption = variant(41, [2, 99])
+    const missingGroup = variant(42, [2])
+    const data = {
+      groups: twoGroups.groups,
+      variants: [deletedOption, missingGroup, brancaPequena],
+    }
+    expect(listOf(data, brancaPequena)).toEqual([['branca_pequena', 'Branca · Pequena']])
+  })
+
+  test('duas variações com a mesma combinação: uma linha só, a da primeira do cadastro', () => {
+    const duplicate = variant(43, [1, 21], 0)
+    const data = { groups: twoGroups.groups, variants: [brancaPequena, duplicate, brancaGrande] }
+    const parsed = new DOMParser().parseFromString(
+      renderToString(
+        <VariantPicker {...data} selected={brancaGrande} action={ACTION} onSelect={() => {}} />,
+      ),
+      'text/html',
+    )
+    const first = parsed.querySelector<HTMLInputElement>('input[value="branca_pequena"]')
+    expect(listOf(data, brancaGrande).map(([value]) => value)).toEqual([
+      'branca_pequena',
+      'branca_grande',
+    ])
+    // a primeira (com estoque) é a que vale: o rádio não nasce desabilitado
+    expect(first?.hasAttribute('disabled')).toBe(false)
+  })
+
   test('só a variação atual nasce marcada (um rádio marcado por nome)', () => {
     expect(inputs.filter((input) => input.hasAttribute('checked')).map((i) => i.value)).toEqual([
       'branca_pequena',

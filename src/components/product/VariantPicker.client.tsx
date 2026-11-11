@@ -6,7 +6,13 @@ import { chipVariants } from '@/components/store/Chip'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { formatBRL } from '@/lib/locale'
-import { isBuyable, VARIANT_PARAM, variantForChoice, variantValue } from '@/lib/product/selection'
+import {
+  isBuyable,
+  selectableChoices,
+  VARIANT_PARAM,
+  variantForChoice,
+  variantValue,
+} from '@/lib/product/selection'
 import type { PageVariant, VariantChoice, VariantGroup } from '@/lib/product/types'
 import { cn } from '@/utilities/cn'
 
@@ -36,13 +42,6 @@ type Combination = { label: string; variant: PageVariant }
 /** Setas do grupo de rádio (WAI-ARIA): → e ↓ avançam, ← e ↑ voltam, com volta no fim. */
 const STEP: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
 
-const findVariant = (variants: PageVariant[], optionIds: number[]) =>
-  variants.find(
-    (item) =>
-      item.optionIds.length === optionIds.length &&
-      optionIds.every((id) => item.optionIds.includes(id)),
-  ) ?? null
-
 function optionsOf(
   group: VariantGroup,
   groups: VariantGroup[],
@@ -61,19 +60,29 @@ function optionsOf(
   })
 }
 
-/** Toda combinação de opções, na ordem dos grupos; só as cadastradas ("Verde · Grande"). */
+/** Posição da combinação: a de cada opção no seu grupo, na ordem dos grupos (o 1º pesa mais). */
+const byOptionOrder = (a: number[], b: number[]) =>
+  a.map((position, group) => position - (b[group] ?? 0)).find((diff) => diff !== 0) ?? 0
+
+/**
+ * Uma linha por combinação cadastrada ("Verde · Grande"): as variações que a
+ * página pode mostrar (`selectableChoices`), na ordem das opções de cada grupo.
+ * Combinação repetida no cadastro: vale a primeira.
+ */
 function combinationsOf(groups: VariantGroup[], variants: PageVariant[]): Combination[] {
-  const combos = groups.reduce<VariantChoice[][]>(
-    (acc, group) => acc.flatMap((combo) => group.options.map((choice) => [...combo, choice])),
-    [[]],
-  )
-  return combos.flatMap((combo) => {
-    const variant = findVariant(
-      variants,
-      combo.map((choice) => choice.id),
-    )
-    return variant ? [{ label: combo.map((choice) => choice.label).join(' · '), variant }] : []
-  })
+  const seen = new Set<string>()
+  return variants
+    .flatMap((variant) => {
+      const choices = selectableChoices(groups, variant)
+      if (!choices) return []
+      const order = choices.map((choice, group) => groups[group]?.options.indexOf(choice) ?? 0)
+      const key = order.join()
+      if (seen.has(key)) return []
+      seen.add(key)
+      return [{ label: choices.map((choice) => choice.label).join(' · '), variant, order }]
+    })
+    .sort((a, b) => byOptionOrder(a.order, b.order))
+    .map(({ label, variant }) => ({ label, variant }))
 }
 
 const unavailable = (option: Option) => option.missing || option.soldOut

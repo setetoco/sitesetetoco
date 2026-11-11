@@ -1,7 +1,7 @@
 import { slugifyPt } from '@/fields/slug'
 
 import { hasStock } from './stock'
-import type { PageVariant, ProductPageData, VariantGroup } from './types'
+import type { PageVariant, ProductPageData, VariantChoice, VariantGroup } from './types'
 
 /** `?variacao=verde_grande`: um slug por grupo, na ordem dos grupos. */
 export const VARIANT_PARAM = 'variacao'
@@ -26,6 +26,18 @@ const isSelectable = (groups: VariantGroup[], variant: PageVariant): boolean =>
   groups.length > 0 &&
   variant.optionIds.length === groups.length &&
   choicesOf(groups, variant).every((choice) => choice !== undefined)
+
+/**
+ * Opções da variação, uma por grupo e na ordem dos grupos; `null` se a página
+ * não pode mostrá-la (`isSelectable`).
+ */
+export const selectableChoices = (
+  groups: VariantGroup[],
+  variant: PageVariant,
+): VariantChoice[] | null =>
+  isSelectable(groups, variant)
+    ? choicesOf(groups, variant).flatMap((choice) => choice ?? [])
+    : null
 
 /** O que a escolha da variação precisa: a página inteira ou só a parte que vai ao navegador. */
 type Selection = Pick<ProductPageData, 'hasVariants' | 'groups' | 'variants'>
