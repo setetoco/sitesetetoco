@@ -23,7 +23,7 @@ const TONE_CLASS: Record<Tone, string> = {
   error: 'border-feedback-erro-texto bg-feedback-erro-fundo text-feedback-erro-texto',
 }
 
-/** Um botão no aviso (ex.: "Desfazer"): faz a ação e fecha o aviso. */
+/** Um botão no aviso (ex.: "Desfazer"): fecha o aviso e faz a ação, uma vez só. */
 type ToastAction = { label: string; onClick: () => void }
 
 const TOAST_BUTTON_CLASS =
@@ -61,14 +61,7 @@ function ToastMessage({
         {message}
       </p>
       {action ? (
-        <button
-          type="button"
-          className={TOAST_BUTTON_CLASS}
-          onClick={() => {
-            sonnerToast.dismiss(id)
-            action.onClick()
-          }}
-        >
+        <button type="button" className={TOAST_BUTTON_CLASS} onClick={action.onClick}>
           {action.label}
         </button>
       ) : null}
@@ -90,11 +83,20 @@ function ToastMessage({
  * sonner). O tempo para enquanto o mouse (o sonner já faz) ou o foco (o sonner
  * 1.7 não faz; WCAG 2.2.1) está no aviso: com o foco dentro, o aviso é refeito
  * sem prazo; quando o foco sai, volta ao prazo.
+ *
+ * Fechado (ação feita, prazo vencido ou arrastado para fora), o aviso fica
+ * travado (`closed`): ainda passa ~200 ms na tela (animação de saída do sonner),
+ * mas o botão não age de novo e o aviso não é refeito (o sonner traria de volta
+ * um aviso já retirado se o mesmo id fosse criado outra vez).
  */
 function success(
   message: string,
   { action, duration }: { action?: ToastAction; duration?: number } = {},
 ) {
+  let closed = false
+  const close = () => {
+    closed = true
+  }
   const show = (id?: number | string, focused = false): number | string =>
     sonnerToast.custom(
       (toastId) => (
@@ -102,12 +104,29 @@ function success(
           id={toastId}
           message={message}
           tone="success"
-          action={action}
-          onFocusWithin={(nowFocused) => show(toastId, nowFocused)}
+          action={
+            action && {
+              label: action.label,
+              onClick: () => {
+                if (closed) return
+                close()
+                sonnerToast.dismiss(toastId)
+                action.onClick()
+              },
+            }
+          }
+          onFocusWithin={(nowFocused) => {
+            if (!closed) show(toastId, nowFocused)
+          }}
         />
       ),
-      // `id` só ao refazer: `id: undefined` apagaria o id que o sonner gera.
-      { ...(id === undefined ? {} : { id }), duration: focused ? Infinity : duration },
+      {
+        // `id` só ao refazer: `id: undefined` apagaria o id que o sonner gera.
+        ...(id === undefined ? {} : { id }),
+        duration: focused ? Infinity : duration,
+        onAutoClose: close,
+        onDismiss: close,
+      },
     )
   return show()
 }

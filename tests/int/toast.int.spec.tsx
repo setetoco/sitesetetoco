@@ -26,6 +26,55 @@ function show(fn: () => void) {
   })
 }
 
+const UNDO_MESSAGE = 'Item removido do carrinho.'
+
+/** Mostra o aviso de remoção com "Desfazer" (8 s) e devolve o botão. */
+function showUndo(onClick: () => void = () => {}) {
+  show(() =>
+    toast.success(UNDO_MESSAGE, { action: { label: 'Desfazer', onClick }, duration: 8_000 }),
+  )
+  return screen.getByRole('button', { name: 'Desfazer' })
+}
+
+/** Animação de saída do sonner 1.7 (`TIME_BEFORE_UNMOUNT`): fechado, o aviso ainda fica isto na tela. */
+const EXIT_MS = 200
+
+/**
+ * Fecha o aviso (`close`, ou o prazo dele daqui a `closesIn` ms) e faz `event`
+ * no último instante da saída: o aviso ainda está na tela e o sonner o retira
+ * logo a seguir. O sonner refaz um aviso num timer, que aqui cai depois da
+ * retirada: sem a trava, o aviso já retirado volta. O navegador chega a isso
+ * quando a retirada atrasa (página ocupada) e o foco muda nesse meio-tempo.
+ */
+function closeThenAtLastInstant({
+  close = () => {},
+  closesIn = 0,
+  event,
+}: {
+  close?: () => void
+  closesIn?: number
+  event: () => void
+}) {
+  const item = screen.getByText(UNDO_MESSAGE).closest('[data-sonner-toast]')!
+  let leaving: string | null = null
+  // Criado antes do timer de retirada do sonner: no mesmo instante, roda primeiro.
+  setTimeout(() => {
+    leaving = item.isConnected ? item.getAttribute('data-removed') : null
+    act(event)
+  }, closesIn + EXIT_MS)
+  close()
+  // Em dois passos: o React só desenha o "saindo" quando o `act` termina.
+  act(() => {
+    vi.advanceTimersByTime(closesIn)
+  })
+  act(() => {
+    vi.advanceTimersByTime(EXIT_MS)
+  })
+  // O instante era mesmo o último: o aviso estava saindo e foi retirado logo depois.
+  expect(leaving).toBe('true')
+  expect(item.isConnected).toBe(false)
+}
+
 describe('toast da loja', () => {
   test('a região de avisos tem nome em português', () => {
     render(<Toaster />)
@@ -142,6 +191,68 @@ describe('toast da loja', () => {
       vi.advanceTimersByTime(9_000)
     })
     expect(screen.queryByText('Item removido do carrinho.')).toBeNull()
+  })
+
+  test('sucesso com ação: dois cliques seguidos fazem a ação uma vez só', () => {
+    const onClick = vi.fn()
+    render(<Toaster />)
+    const button = showUndo(onClick)
+    // fechado, o aviso ainda fica na tela durante a animação de saída
+    fireEvent.click(button)
+    fireEvent.click(button)
+    expect(onClick).toHaveBeenCalledOnce()
+  })
+
+  test('fechado pelo botão, o aviso não volta quando o foco sai dele', () => {
+    render(<Toaster />)
+    const button = showUndo()
+    act(() => {
+      button.focus()
+    })
+    closeThenAtLastInstant({
+      close: () => fireEvent.click(button),
+      event: () => fireEvent.blur(button),
+    })
+    act(() => {
+      vi.advanceTimersByTime(1_000)
+    })
+    expect(screen.queryByText(UNDO_MESSAGE)).toBeNull()
+  })
+
+  test('fechado pelo prazo, o aviso não volta quando o foco entra nele', () => {
+    render(<Toaster />)
+    const button = showUndo()
+    // o `show` já gastou 10 ms dos 8 s
+    closeThenAtLastInstant({ closesIn: 8_000 - 10, event: () => button.focus() })
+    act(() => {
+      vi.advanceTimersByTime(1_000)
+    })
+    expect(screen.queryByText(UNDO_MESSAGE)).toBeNull()
+  })
+
+  test('arrastado para fora, o aviso não volta quando o foco sai dele', () => {
+    render(<Toaster />)
+    const button = showUndo()
+    act(() => {
+      button.focus()
+    })
+    const text = screen.getByText(UNDO_MESSAGE)
+    // o jsdom não tem captura de ponteiro (o sonner pede ao começar o arrasto)
+    Object.assign(text, { setPointerCapture: () => {} })
+    closeThenAtLastInstant({
+      // o aviso fica embaixo, à esquerda: sai arrastado para a esquerda
+      close: () => {
+        fireEvent.pointerDown(text, { clientX: 100, clientY: 100 })
+        fireEvent.pointerMove(text, { clientX: 60, clientY: 100 })
+        fireEvent.pointerMove(text, { clientX: 20, clientY: 100 })
+        fireEvent.pointerUp(text, { clientX: 20, clientY: 100 })
+      },
+      event: () => fireEvent.blur(button),
+    })
+    act(() => {
+      vi.advanceTimersByTime(1_000)
+    })
+    expect(screen.queryByText(UNDO_MESSAGE)).toBeNull()
   })
 
   test('sem estilo nem cores próprias do sonner', () => {
