@@ -1,0 +1,278 @@
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { createContext, use, useState, type ReactNode } from 'react'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
+import { useCartActions } from '@/components/Cart/useCartActions'
+import type { Cart } from '@/payload-types'
+
+/**
+ * Etapa 9, tarefa 5: as ações do carrinho conferem o resultado pelo próprio
+ * carrinho depois que o provider do plugin termina, porque o plugin engole todo
+ * erro (`addItem`, `incrementItem`, `decrementItem`, `removeItem` nunca lançam).
+ *
+ * O provider falso abaixo segue a ordem do provider real
+ * (`node_modules/@payloadcms/plugin-ecommerce/dist/react/provider/index.js`):
+ * `isLoading` vira `true` no começo, o `setCart` só acontece se o pedido deu
+ * certo, e o `isLoading` volta a `false` no `finally`. O pedido ao servidor é o
+ * `server` (cada teste diz o carrinho que volta, ou falha).
+ */
+type Item = NonNullable<Cart['items']>[number]
+
+const server = vi.hoisted(() => vi.fn<(action: string, ...args: unknown[]) => Promise<Cart>>())
+const fake = vi.hoisted(() => ({ useCart: (): unknown => undefined }))
+vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({ useCart: () => fake.useCart() }))
+
+const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
+vi.mock('@/components/ui/sonner', () => ({
+  toast: { success: toasts.success, error: toasts.error },
+}))
+
+const PluginContext = createContext<unknown>(null)
+function useFakeCart() {
+  return use(PluginContext)
+}
+fake.useCart = useFakeCart
+
+function FakeEcommerceProvider({ initial, children }: { initial?: Cart; children: ReactNode }) {
+  const [cart, setCart] = useState<Cart | undefined>(initial)
+  const [isLoading, setIsLoading] = useState(false)
+
+  async function run(action: string, ...args: unknown[]) {
+    setIsLoading(true)
+    try {
+      setCart(await server(action, ...args))
+    } catch {
+      // o plugin engole o erro: o carrinho fica como estava
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const value = {
+    cart,
+    isLoading,
+    addItem: (item: unknown, quantity = 1) => run('add', item, quantity),
+    incrementItem: (lineId: string) => run('increment', lineId),
+    decrementItem: (lineId: string) => run('decrement', lineId),
+    removeItem: (lineId: string) => run('remove', lineId),
+  }
+  return <PluginContext value={value}>{children}</PluginContext>
+}
+
+const cartWith = (...items: Item[]): Cart => ({
+  id: 1,
+  items,
+  updatedAt: '2026-11-11T00:00:00.000Z',
+  createdAt: '2026-11-11T00:00:00.000Z',
+})
+
+const vela = (quantity: number): Item => ({ id: 'linha-vela', product: 3, quantity })
+const guiaBranca = (quantity: number): Item => ({
+  id: 'linha-guia',
+  product: 5,
+  variant: 9,
+  quantity,
+})
+
+function renderActions(initial?: Cart) {
+  return renderHook(() => useCartActions(), {
+    wrapper: ({ children }) => (
+      <FakeEcommerceProvider initial={initial}>{children}</FakeEcommerceProvider>
+    ),
+  })
+}
+
+/**
+ * Começa a ação e espera ela voltar. Não dá para esperar dentro do `act`: ele
+ * só desenha no fim, e a ação espera justamente o desenho com o carrinho novo.
+ */
+async function settle<T>(start: () => Promise<T>): Promise<T> {
+  let action!: Promise<T>
+  act(() => {
+    action = start()
+  })
+  const outcome: { value?: T; done: boolean } = { done: false }
+  void action.then((value) => Object.assign(outcome, { value, done: true }))
+  await waitFor(() => expect(outcome.done).toBe(true))
+  return outcome.value as T
+}
+
+const stockAnswer = { produtos: { '3': 1 }, variacoes: { '9': 0 } }
+const fetchMock = vi.fn<typeof fetch>()
+
+beforeEach(() => {
+  server.mockReset()
+  server.mockRejectedValue(new Error('engolido pelo plugin'))
+  toasts.success.mockReset()
+  toasts.error.mockReset()
+  fetchMock.mockReset()
+  fetchMock.mockResolvedValue(Response.json(stockAnswer))
+  vi.stubGlobal('fetch', fetchMock)
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+describe('useCartActions: adicionar', () => {
+  test('o plugin engole a falha (carrinho igual): toast de erro, sem sucesso, false', async () => {
+    const { result } = renderActions(cartWith(vela(1)))
+
+    const ok = await settle(() => result.current.add({ product: 3 }))
+
+    expect(ok).toBe(false)
+    expect(toasts.error).toHaveBeenCalledWith(
+      'Não foi possível adicionar ao carrinho. Tente de novo.',
+    )
+    expect(toasts.success).not.toHaveBeenCalled()
+  })
+
+  test('o item entra: "Item adicionado ao carrinho.", true, sem erro', async () => {
+    server.mockResolvedValueOnce(cartWith(vela(2)))
+    const { result } = renderActions(cartWith(vela(1)))
+
+    const ok = await settle(() => result.current.add({ product: 3 }))
+
+    expect(ok).toBe(true)
+    expect(server).toHaveBeenCalledWith('add', { product: 3, variant: undefined }, 1)
+    expect(toasts.success).toHaveBeenCalledWith('Item adicionado ao carrinho.')
+    expect(toasts.error).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  test('1º item, carrinho que ainda não existe: entra com a variação e a quantidade pedidas', async () => {
+    server.mockResolvedValueOnce(cartWith(guiaBranca(2)))
+    const { result } = renderActions()
+
+    const ok = await settle(() => result.current.add({ product: 5, variant: 9 }, { quantity: 2 }))
+
+    expect(ok).toBe(true)
+    expect(server).toHaveBeenCalledWith('add', { product: 5, variant: 9 }, 2)
+  })
+
+  test('outro item muda, mas não o pedido: é falha', async () => {
+    server.mockResolvedValueOnce(cartWith(vela(1), guiaBranca(2)))
+    const { result } = renderActions(cartWith(vela(1), guiaBranca(1)))
+
+    const ok = await settle(() => result.current.add({ product: 3 }))
+
+    expect(ok).toBe(false)
+  })
+
+  test('`quiet` (o "Desfazer"): entra sem toast de sucesso', async () => {
+    server.mockResolvedValueOnce(cartWith(vela(1)))
+    const { result } = renderActions(cartWith())
+
+    const ok = await settle(() => result.current.add({ product: 3 }, { quiet: true }))
+
+    expect(ok).toBe(true)
+    expect(toasts.success).not.toHaveBeenCalled()
+  })
+
+  test('falha busca o estoque atual do item pedido e das linhas', async () => {
+    const { result } = renderActions(cartWith(guiaBranca(1)))
+
+    await settle(() => result.current.add({ product: 3 }))
+
+    expect(fetchMock).toHaveBeenCalledWith('/carrinho/estoque?produtos=3&variacoes=9')
+    expect(result.current.stock).toEqual(stockAnswer)
+  })
+})
+
+describe('useCartActions: quantidade e remover', () => {
+  test('`increment` sem mudança: toast de quantidade e pede a rota de estoque', async () => {
+    const { result } = renderActions(cartWith(vela(1), guiaBranca(1)))
+
+    const ok = await settle(() => result.current.increment('linha-vela'))
+
+    expect(ok).toBe(false)
+    expect(server).toHaveBeenCalledWith('increment', 'linha-vela')
+    expect(toasts.error).toHaveBeenCalledWith(
+      'Não foi possível mudar a quantidade. O estoque pode ter mudado.',
+    )
+    expect(fetchMock).toHaveBeenCalledWith('/carrinho/estoque?produtos=3&variacoes=9')
+    expect(result.current.stock).toEqual(stockAnswer)
+  })
+
+  test('`increment` que sobe: true, sem toast', async () => {
+    server.mockResolvedValueOnce(cartWith(vela(2)))
+    const { result } = renderActions(cartWith(vela(1)))
+
+    const ok = await settle(() => result.current.increment('linha-vela'))
+
+    expect(ok).toBe(true)
+    expect(toasts.error).not.toHaveBeenCalled()
+    expect(toasts.success).not.toHaveBeenCalled()
+  })
+
+  test('`decrement` sem mudança: toast de quantidade; que desce: true', async () => {
+    const { result } = renderActions(cartWith(vela(2)))
+
+    expect(await settle(() => result.current.decrement('linha-vela'))).toBe(false)
+    expect(toasts.error).toHaveBeenCalledWith(
+      'Não foi possível mudar a quantidade. O estoque pode ter mudado.',
+    )
+
+    server.mockResolvedValueOnce(cartWith(vela(1)))
+    expect(await settle(() => result.current.decrement('linha-vela'))).toBe(true)
+    expect(toasts.error).toHaveBeenCalledTimes(1)
+  })
+
+  test('`remove` sem mudança: "Não foi possível remover o item. Tente de novo."', async () => {
+    const { result } = renderActions(cartWith(vela(1)))
+
+    const ok = await settle(() => result.current.remove('linha-vela'))
+
+    expect(ok).toBe(false)
+    expect(server).toHaveBeenCalledWith('remove', 'linha-vela')
+    expect(toasts.error).toHaveBeenCalledWith('Não foi possível remover o item. Tente de novo.')
+  })
+
+  test('`remove` que tira a linha: true, sem toast', async () => {
+    server.mockResolvedValueOnce(cartWith(guiaBranca(1)))
+    const { result } = renderActions(cartWith(vela(1), guiaBranca(1)))
+
+    const ok = await settle(() => result.current.remove('linha-vela'))
+
+    expect(ok).toBe(true)
+    expect(toasts.error).not.toHaveBeenCalled()
+  })
+
+  test('sucesso depois de uma falha descarta o estoque buscado (o carrinho novo já traz o atual)', async () => {
+    const { result } = renderActions(cartWith(vela(1)))
+    await settle(() => result.current.increment('linha-vela'))
+    expect(result.current.stock).toEqual(stockAnswer)
+
+    server.mockResolvedValueOnce(cartWith())
+    await settle(() => result.current.remove('linha-vela'))
+
+    expect(result.current.stock).toBeUndefined()
+  })
+})
+
+describe('useCartActions: uma ação por vez', () => {
+  test('segunda ação com uma em andamento é ignorada; `pending` enquanto isso', async () => {
+    let answer!: (cart: Cart) => void
+    server.mockImplementationOnce(() => new Promise<Cart>((resolve) => (answer = resolve)))
+    const { result } = renderActions(cartWith(vela(1)))
+
+    let first!: Promise<boolean>
+    act(() => {
+      first = result.current.increment('linha-vela')
+    })
+    expect(result.current.pending).toBe(true)
+
+    let second!: Promise<boolean>
+    act(() => {
+      second = result.current.remove('linha-vela')
+    })
+    expect(await second).toBe(false)
+    expect(server).toHaveBeenCalledTimes(1)
+
+    act(() => answer(cartWith(vela(2))))
+    await waitFor(() => expect(result.current.pending).toBe(false))
+    expect(await first).toBe(true)
+    expect(toasts.error).not.toHaveBeenCalled()
+  })
+})

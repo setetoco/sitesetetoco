@@ -1,0 +1,191 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
+import { hasSavedCart, useCartState } from '@/components/Cart/useCartState'
+import type { Cart, User } from '@/payload-types'
+
+/**
+ * Etapa 9, tarefa 5: o estado da página do carrinho enquanto ele carrega. O
+ * provider do plugin não diz "terminei": sem carrinho salvo, `cart` fica
+ * `undefined` para sempre, igual a enquanto busca. A decisão (spec,
+ * "Carregando"): a chave `cart` do `localStorage` e o login.
+ *
+ * O `useAuth` da loja (`src/providers/Auth`): `user` `undefined` enquanto o
+ * `/users/me` não responde; depois `null` (sem login; o `status` continua
+ * `undefined`) ou o cliente, com `status: 'loggedIn'`.
+ */
+const shop = vi.hoisted(() => ({ cart: undefined as Cart | undefined }))
+vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
+  useCart: () => ({ cart: shop.cart }),
+}))
+
+type AuthState = { status: 'loggedIn' | 'loggedOut' | undefined; user?: User | null }
+const auth = vi.hoisted(() => ({ current: { status: undefined, user: null } as AuthState }))
+vi.mock('@/providers/Auth', () => ({ useAuth: () => auth.current }))
+
+const GUEST: AuthState = { status: undefined, user: null }
+const AUTH_PENDING: AuthState = { status: undefined, user: undefined }
+
+const cart = (items: NonNullable<Cart['items']>): Cart => ({
+  id: 4,
+  items,
+  updatedAt: '2026-11-11T00:00:00.000Z',
+  createdAt: '2026-11-11T00:00:00.000Z',
+})
+
+const customer = (cartIds: number[]): AuthState => ({
+  status: 'loggedIn',
+  user: {
+    id: 2,
+    email: 'cliente@exemplo.com.br',
+    cart: { docs: cartIds },
+    updatedAt: '2026-11-11T00:00:00.000Z',
+    createdAt: '2026-11-11T00:00:00.000Z',
+  } as User,
+})
+
+/**
+ * O Node 26 tem um `localStorage` global próprio (indefinido sem
+ * `--localstorage-file`) que esconde o do jsdom: aqui vai um de memória.
+ */
+function memoryStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {
+  const values = new Map<string, string>()
+  return {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => void values.set(key, value),
+    removeItem: (key) => void values.delete(key),
+  }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.stubGlobal('localStorage', memoryStorage())
+  shop.cart = undefined
+  auth.current = GUEST
+})
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+describe('hasSavedCart', () => {
+  test('o plugin instalado guarda o carrinho na chave `cart` (conferir ao atualizar o plugin)', () => {
+    const provider = readFileSync(
+      path.resolve('node_modules/@payloadcms/plugin-ecommerce/dist/react/provider/index.js'),
+      'utf8',
+    )
+    expect(provider).toMatch(/const defaultLocalStorage = \{\s*key: 'cart'\s*\}/)
+  })
+
+  test('olha só a chave `cart`', () => {
+    expect(hasSavedCart()).toBe(false)
+    localStorage.setItem('cart_secret', 'segredo')
+    expect(hasSavedCart()).toBe(false)
+    localStorage.setItem('cart', '4')
+    expect(hasSavedCart()).toBe(true)
+  })
+
+  test('`localStorage` bloqueado: false, sem lançar', () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => {
+        throw new DOMException('O acesso ao armazenamento foi negado.', 'SecurityError')
+      },
+    })
+    expect(hasSavedCart()).toBe(false)
+  })
+})
+
+describe('useCartState', () => {
+  test('sem login e sem a chave: `empty` na hora', () => {
+    const { result } = renderHook(() => useCartState())
+    expect(result.current.state).toBe('empty')
+  })
+
+  test('sem login e com a chave: `loading` até o `cart` chegar', () => {
+    localStorage.setItem('cart', '4')
+    const { result, rerender } = renderHook(() => useCartState())
+    expect(result.current.state).toBe('loading')
+
+    shop.cart = cart([{ id: 'linha', product: 3, quantity: 1 }])
+    rerender()
+    expect(result.current.state).toBe('ready')
+  })
+
+  test('o carrinho chega sem itens: `empty`', () => {
+    localStorage.setItem('cart', '4')
+    shop.cart = cart([])
+    const { result } = renderHook(() => useCartState())
+    expect(result.current.state).toBe('empty')
+  })
+
+  test('o plugin descarta a chave (carrinho não achado): `empty`, nunca erro', () => {
+    localStorage.setItem('cart', '4')
+    const { result, rerender } = renderHook(() => useCartState())
+    expect(result.current.state).toBe('loading')
+
+    localStorage.removeItem('cart')
+    rerender()
+    expect(result.current.state).toBe('empty')
+  })
+
+  test('login ainda respondendo: `loading`, mesmo sem a chave', () => {
+    auth.current = AUTH_PENDING
+    const { result, rerender } = renderHook(() => useCartState())
+    expect(result.current.state).toBe('loading')
+
+    auth.current = GUEST
+    rerender()
+    expect(result.current.state).toBe('empty')
+  })
+
+  test('logado com carrinho na conta: `loading` até o usuário e o carrinho', () => {
+    auth.current = AUTH_PENDING
+    const { result, rerender } = renderHook(() => useCartState())
+    expect(result.current.state).toBe('loading')
+
+    auth.current = customer([4])
+    rerender()
+    expect(result.current.state).toBe('loading')
+
+    shop.cart = cart([{ id: 'linha', product: 3, quantity: 2 }])
+    rerender()
+    expect(result.current.state).toBe('ready')
+  })
+
+  test('logado sem carrinho na conta e sem a chave: `empty`', () => {
+    auth.current = customer([])
+    const { result } = renderHook(() => useCartState())
+    expect(result.current.state).toBe('empty')
+  })
+
+  test('passou o tempo sem resposta: `error`; `retry` volta a `loading`', () => {
+    localStorage.setItem('cart', '4')
+    const { result } = renderHook(() => useCartState(10_000))
+
+    act(() => vi.advanceTimersByTime(9_999))
+    expect(result.current.state).toBe('loading')
+    act(() => vi.advanceTimersByTime(1))
+    expect(result.current.state).toBe('error')
+
+    act(() => result.current.retry())
+    expect(result.current.state).toBe('loading')
+    act(() => vi.advanceTimersByTime(10_000))
+    expect(result.current.state).toBe('error')
+  })
+
+  test('o carrinho chega antes do limite: nunca `error`', () => {
+    localStorage.setItem('cart', '4')
+    const { result, rerender } = renderHook(() => useCartState(10_000))
+    act(() => vi.advanceTimersByTime(5_000))
+
+    shop.cart = cart([{ id: 'linha', product: 3, quantity: 1 }])
+    rerender()
+    act(() => vi.advanceTimersByTime(10_000))
+    expect(result.current.state).toBe('ready')
+  })
+})

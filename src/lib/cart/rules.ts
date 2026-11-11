@@ -69,3 +69,6 @@ export function forSaleUnitCents(
  * de um produto que saiu de venda.
  */
 export type StockSnapshot = { produtos: Record<string, number>; variacoes: Record<string, number> }
+
+/** No máximo tantos ids por pedido à rota de estoque (produtos + variações). */
+export const MAX_STOCK_IDS = 50

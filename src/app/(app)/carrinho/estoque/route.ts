@@ -3,7 +3,7 @@ import type { NextRequest } from 'next/server'
 import { getPayload, type Where } from 'payload'
 import { z } from 'zod'
 
-import type { StockSnapshot } from '@/lib/cart/rules'
+import { MAX_STOCK_IDS, type StockSnapshot } from '@/lib/cart/rules'
 import { idOf } from '@/lib/product/stock'
 
 /**
@@ -17,8 +17,6 @@ import { idOf } from '@/lib/product/stock'
  * produto já mostra o estoque). Só GET. Limite de pedidos: etapa 17.
  */
 
-/** No máximo tantos ids por pedido (produtos + variações). */
-const MAX_IDS = 50
 /** O maior id do banco (coluna `integer` do Postgres): acima disso, a consulta falharia. */
 const MAX_ID = 2_147_483_647
 
@@ -39,7 +37,7 @@ const idList = z
 
 const querySchema = z
   .object({ produtos: idList, variacoes: idList })
-  .refine(({ produtos, variacoes }) => produtos.length + variacoes.length <= MAX_IDS)
+  .refine(({ produtos, variacoes }) => produtos.length + variacoes.length <= MAX_STOCK_IDS)
 
 const noStore = { 'Cache-Control': 'no-store' }
 
@@ -67,7 +65,7 @@ export async function GET(request: NextRequest): Promise<Response> {
   })
   if (!query.success) {
     return Response.json(
-      { error: `Peça até ${MAX_IDS} ids, números inteiros maiores que zero.` },
+      { error: `Peça até ${MAX_STOCK_IDS} ids, números inteiros maiores que zero.` },
       { status: 400, headers: noStore },
     )
   }
