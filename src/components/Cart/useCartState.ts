@@ -32,12 +32,31 @@ const useHydrated = () =>
     () => false,
   )
 
+const SAVED_CART_POLL_MS = 250
+
+/**
+ * Avisa quando a chave salva some. Quando o plugin não acha o carrinho salvo
+ * (apagado, segredo errado), ele apaga a chave e não redesenha nada (os setters
+ * dele recebem o `undefined` que já tinham); o `localStorage` não avisa a
+ * própria aba, então é conferir de tempo em tempo. Sem a chave não há o que
+ * esperar: avisa e para.
+ */
+function watchSavedCartRemoval(onRemoved: () => void) {
+  const timer = setInterval(() => {
+    if (hasSavedCart()) return
+    clearInterval(timer)
+    onRemoved()
+  }, SAVED_CART_POLL_MS)
+  return () => clearInterval(timer)
+}
+
 /**
  * Em que pé o carrinho está (spec, "Carregando"). O provider do plugin não diz
  * "terminei": sem carrinho salvo, `cart` fica `undefined` para sempre, igual a
  * enquanto busca. Então espera (`loading`) enquanto há o que esperar: o login
  * ainda respondendo (`useAuth().user` `undefined`), o carrinho da conta do
- * cliente logado ou a chave salva no navegador. Sem nada disso, `empty` na hora.
+ * cliente logado ou a chave salva no navegador. Sem nada disso, `empty` na hora
+ * (também quando o plugin descarta a chave no meio da espera).
  * Passou `timeoutMs` esperando: `error` (nunca "vazio", seria aviso falso);
  * `retry` volta a esperar.
  */
@@ -48,10 +67,15 @@ export function useCartState(timeoutMs = 10_000): {
   const cart = useCart().cart as Cart | undefined
   const { user } = useAuth()
   const hydrated = useHydrated()
+  // Lida a cada desenho e, enquanto o carrinho não chega, também quando some.
+  const savedCart = useSyncExternalStore(
+    cart ? subscribeNothing : watchSavedCartRemoval,
+    hasSavedCart,
+    () => false,
+  )
   const [timedOut, setTimedOut] = useState(false)
 
-  const waiting =
-    !hydrated || (!cart && (user === undefined || hasAccountCart(user) || hasSavedCart()))
+  const waiting = !hydrated || (!cart && (user === undefined || hasAccountCart(user) || savedCart))
 
   useEffect(() => {
     if (!waiting || timedOut) return

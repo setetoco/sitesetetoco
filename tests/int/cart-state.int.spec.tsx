@@ -133,6 +133,51 @@ describe('useCartState', () => {
     expect(result.current.state).toBe('empty')
   })
 
+  test('o plugin descarta a chave sem redesenhar (carrinho apagado, segredo errado): `empty`, nunca erro', () => {
+    localStorage.setItem('cart', '4')
+    const { result } = renderHook(() => useCartState(10_000))
+    expect(result.current.state).toBe('loading')
+
+    // O `catch` do plugin: apaga a chave e chama setters que já eram `undefined`.
+    localStorage.removeItem('cart')
+    act(() => vi.advanceTimersByTime(250))
+    expect(result.current.state).toBe('empty')
+
+    act(() => vi.advanceTimersByTime(10_000))
+    expect(result.current.state).toBe('empty')
+  })
+
+  test('a chave some depois do prazo: sai do `error` para `empty`', () => {
+    localStorage.setItem('cart', '4')
+    const { result } = renderHook(() => useCartState(10_000))
+    act(() => vi.advanceTimersByTime(10_000))
+    expect(result.current.state).toBe('error')
+
+    localStorage.removeItem('cart')
+    act(() => vi.advanceTimersByTime(250))
+    expect(result.current.state).toBe('empty')
+  })
+
+  test('com o carrinho na tela, a chave não é mais conferida', () => {
+    localStorage.setItem('cart', '4')
+    shop.cart = cart([{ id: 'linha', product: 3, quantity: 1 }])
+    renderHook(() => useCartState())
+    const read = vi.spyOn(localStorage, 'getItem')
+
+    act(() => vi.advanceTimersByTime(5_000))
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  test('sem a chave não há o que conferir: a 1ª conferência é a última', () => {
+    const { result } = renderHook(() => useCartState())
+    act(() => vi.advanceTimersByTime(250))
+    const read = vi.spyOn(localStorage, 'getItem')
+
+    act(() => vi.advanceTimersByTime(5_000))
+    expect(read).not.toHaveBeenCalled()
+    expect(result.current.state).toBe('empty')
+  })
+
   test('login ainda respondendo: `loading`, mesmo sem a chave', () => {
     auth.current = AUTH_PENDING
     const { result, rerender } = renderHook(() => useCartState())
