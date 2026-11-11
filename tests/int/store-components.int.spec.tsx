@@ -205,16 +205,46 @@ describe('QuantitySelector', () => {
     expect(document.activeElement).toBe(plus)
   })
 
-  test('busy: os dois botões ficam aria-disabled (nunca disabled, o foco fica) e não mudam o valor', () => {
+  test('busy: os dois botões ficam aria-disabled (nunca disabled, o foco fica), sem o visual de indisponível, e não mudam o valor', () => {
     const onChange = vi.fn()
     render(<QuantitySelector value={2} max={5} onChange={onChange} label="Quantidade" busy />)
     for (const name of ['Diminuir quantidade', 'Aumentar quantidade']) {
       const button = screen.getByRole<HTMLButtonElement>('button', { name })
       expect(button.getAttribute('aria-disabled')).toBe('true')
       expect(button.disabled).toBe(false)
+      // Carregando ≠ indisponível (Componentes 4): a cor de indisponível só entra pelo data-limit.
+      expect(button.hasAttribute('data-limit')).toBe(false)
+      expect(button.className.split(/\s+/).filter((c) => c.includes('texto-desabilitado'))).toEqual(
+        ['data-limit:text-texto-desabilitado'],
+      )
       fireEvent.click(button)
     }
     expect(onChange).not.toHaveBeenCalled()
+  })
+
+  describe('busy com o campo digitável: o número digitado não se perde', () => {
+    const props = { value: 2, max: 5, label: 'Quantidade' }
+
+    test('sair do campo guarda o digitado, que vale no próximo blur depois de acabar', () => {
+      const onChange = vi.fn()
+      const { rerender } = render(<QuantitySelector {...props} onChange={onChange} busy />)
+      fireEvent.change(field(), { target: { value: '4' } })
+      fireEvent.blur(field())
+      expect(field().value).toBe('4')
+      expect(onChange).not.toHaveBeenCalled()
+      rerender(<QuantitySelector {...props} onChange={onChange} />)
+      fireEvent.blur(field())
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(4)
+    })
+
+    test.each(['Enter', 'ArrowUp', 'ArrowDown'])('%s guarda o digitado e nada muda', (key) => {
+      const onChange = vi.fn()
+      render(<QuantitySelector {...props} onChange={onChange} busy />)
+      fireEvent.change(field(), { target: { value: '4' } })
+      fireEvent.keyDown(field(), { key })
+      expect(field().value).toBe('4')
+      expect(onChange).not.toHaveBeenCalled()
+    })
   })
 
   test('status: substitui o texto embutido (ex.: linha acima do estoque, não "Máximo disponível: 2")', () => {

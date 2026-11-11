@@ -24,7 +24,9 @@ type Props = {
   /**
    * Uma ação em andamento (ex.: o carrinho salvando): os dois botões ficam
    * aria-disabled (o foco fica) sem o visual de indisponível (carregando ≠
-   * indisponível, Componentes 4) e nada muda até acabar.
+   * indisponível, Componentes 4) e nada muda até acabar. Pensado para
+   * `stepperOnly`: com o campo digitável, o campo segue editável e o número
+   * digitado fica guardado, valendo no próximo blur ou Enter depois de acabar.
    */
   busy?: boolean
   /**
@@ -106,8 +108,9 @@ export function QuantitySelector({
     return Number.isNaN(typed) ? value : typed
   }
   const apply = (n: number) => {
+    if (busy) return // o número digitado fica no campo, para valer quando a ação acabar
     setDraft(null)
-    if (soldOut || busy) return
+    if (soldOut) return
     const next = clamp(n)
     if (next !== value) onChange(next)
   }
