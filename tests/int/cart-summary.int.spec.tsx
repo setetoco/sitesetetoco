@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -32,14 +32,30 @@ class FakeResizeObserver {
   }
 }
 
+/** O jsdom não rola a página: o teste guarda quem foi rolado até a tela (`this`) e como. */
+const scrolled = vi.fn<(this: Element, options?: ScrollIntoViewOptions) => void>()
+
+/** `matchMedia` do jsdom: só responde à consulta de movimento reduzido. */
+function mockReducedMotion(matches: boolean) {
+  window.matchMedia = vi.fn((query: string) => ({
+    matches: query === '(prefers-reduced-motion: reduce)' && matches,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia
+}
+
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+  Element.prototype.scrollIntoView = scrolled
+  mockReducedMotion(false)
 })
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   observers.length = 0
+  scrolled.mockClear()
 })
 
 const REASON = 'Remova os itens indisponíveis ou ajuste a quantidade para continuar.'
@@ -111,6 +127,36 @@ describe('CartSummary — trava (linha indisponível ou acima do estoque)', () =
       expect(click.defaultPrevented).toBe(true)
     }
     expect(within(summary()).getByText(REASON)).toBe(reason)
+  })
+})
+
+describe('CartSummary — a barra travada mostra o motivo (ele fica no resumo, fora da tela)', () => {
+  const locked = (box: HTMLElement) => within(box).getByRole('button', { name: 'Finalizar compra' })
+
+  test('ativar o "Finalizar compra" travado da barra rola a página até o motivo; o foco fica no botão', () => {
+    render(<CartSummary subtotalCents={7470} canCheckout={false} />)
+    const button = locked(bar())
+    button.focus()
+    fireEvent.click(button)
+    expect(scrolled).toHaveBeenCalledOnce()
+    expect(scrolled.mock.contexts[0]).toBe(screen.getByText(REASON))
+    expect(scrolled).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' })
+    expect(document.activeElement).toBe(button)
+  })
+
+  test('com movimento reduzido a página vai ao motivo sem animação', () => {
+    mockReducedMotion(true)
+    render(<CartSummary subtotalCents={7470} canCheckout={false} />)
+    fireEvent.click(locked(bar()))
+    expect(scrolled).toHaveBeenCalledOnce()
+    expect(scrolled.mock.contexts[0]).toBe(screen.getByText(REASON))
+    expect(scrolled).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' })
+  })
+
+  test('o botão travado do resumo, logo abaixo do motivo, não rola a página', () => {
+    render(<CartSummary subtotalCents={7470} canCheckout={false} />)
+    fireEvent.click(locked(summary()))
+    expect(scrolled).not.toHaveBeenCalled()
   })
 })
 

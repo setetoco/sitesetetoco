@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { useFixedBarSpace } from '@/components/ui/fixedBar'
 import { Icon } from '@/components/ui/icon'
 import { cn } from '@/utilities/cn'
+import { usePrefersReducedMotion } from '@/utilities/usePrefersReducedMotion'
 
 /**
  * As caixas do resumo (margem, respiro e letra de cada bloco). O resumo e o
@@ -30,18 +31,21 @@ const BOX = {
 /**
  * "Finalizar compra" (dourado). Travado, é um botão com `aria-disabled`
  * (focável, anunciado; o `Button` barra clique e Enter) ligado ao motivo; livre,
- * é o link para `/checkout`.
+ * é o link para `/checkout`. `onLockedClick` roda quando o travado é ativado (na
+ * captura: o `Button` não chama o `onClick` de um botão travado).
  */
 function CheckoutButton({
   canCheckout,
   reasonId,
   size,
   className,
+  onLockedClick,
 }: {
   canCheckout: boolean
   reasonId: string
   size: 'md' | 'lg'
   className?: string
+  onLockedClick?: () => void
 }) {
   return canCheckout ? (
     <Button asChild variant="highlight" size={size} className={className}>
@@ -54,6 +58,7 @@ function CheckoutButton({
       aria-disabled
       aria-describedby={reasonId}
       className={className}
+      onClickCapture={onLockedClick}
     >
       Finalizar compra
     </Button>
@@ -64,6 +69,10 @@ function CheckoutButton({
  * Barra presa embaixo, abaixo de `lg` (docs/design.md Layout 5: resumo sempre
  * alcançável; camada `fixo`). A altura dela vira espaço no fim da página e sobe
  * o toast (`useFixedBarSpace`).
+ *
+ * O motivo da trava fica no resumo, que pode estar fora da tela: ativar o botão
+ * travado rola a página até ele (sem animação com movimento reduzido). O foco
+ * fica no botão; o leitor de tela já ouve o motivo pelo `aria-describedby`.
  */
 function MobileBar({
   totalCents,
@@ -76,6 +85,11 @@ function MobileBar({
 }) {
   const ref = useRef<HTMLDivElement>(null)
   useFixedBarSpace(ref)
+  const reduceMotion = usePrefersReducedMotion()
+  const showReason = () =>
+    document
+      .getElementById(reasonId)
+      ?.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' })
   return (
     <div
       ref={ref}
@@ -94,6 +108,7 @@ function MobileBar({
         reasonId={reasonId}
         size="md"
         className="max-w-55 flex-1"
+        onLockedClick={showReason}
       />
     </div>
   )

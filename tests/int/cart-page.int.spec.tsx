@@ -169,8 +169,15 @@ class FakeResizeObserver {
 
 beforeEach(() => {
   vi.stubGlobal('localStorage', memoryStorage())
-  // a barra do celular mede a própria altura (tests/int/cart-summary.int.spec.tsx)
+  // a barra do celular mede a própria altura e lê a preferência de movimento
+  // (tests/int/cart-summary.int.spec.tsx); o jsdom não tem nenhum dos dois
   vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
 })
 
 afterEach(() => {
