@@ -271,6 +271,19 @@ describe('variantForChoice', () => {
     expect(variantForChoice(data, verdePequeno, GRANDE)).toBe(azulGrande)
   })
 
+  /** Clica as opções do alvo na ordem dos grupos, como o cliente faria; devolve onde parou. */
+  const clickInGroupOrder = (
+    data: { groups: VariantGroup[]; variants: PageVariant[] },
+    start: PageVariant,
+    target: PageVariant,
+  ): PageVariant =>
+    data.groups.reduce((current, group) => {
+      const choice = group.options.find((option) => target.optionIds.includes(option.id))
+      const next = choice ? variantForChoice(data, current, choice.id) : null
+      // só a comprável é escolhida; qualquer outra coisa deixa a escolha onde está
+      return next && isBuyable(next) ? next : current
+    }, start)
+
   describe('3 grupos, sem a combinação exata', () => {
     const MATERIAL: VariantGroup = {
       typeId: 3,
@@ -278,37 +291,112 @@ describe('variantForChoice', () => {
       options: [
         { id: 30, label: 'Parafina', slug: 'parafina' },
         { id: 31, label: 'Cera', slug: 'cera' },
+        { id: 32, label: 'Soja', slug: 'soja' },
       ],
     }
-    const [PARAFINA, CERA] = [30, 31]
+    const [PARAFINA, CERA, SOJA] = [30, 31, 32]
     const three = [COR, TAMANHO, MATERIAL]
     const selected = variant(1, { optionIds: [VERDE, PEQUENO, PARAFINA] })
 
-    test('a que guarda mais escolhas atuais ganha da mais barata', () => {
-      const cheapButFar = variant(2, { optionIds: [AZUL, GRANDE, CERA], cents: 990 })
-      const closer = variant(3, { optionIds: [AZUL, PEQUENO, CERA], cents: 5000 })
-      const data = { groups: three, variants: [selected, cheapButFar, closer] }
-      expect(variantForChoice(data, selected, AZUL)).toBe(closer)
+    test('guarda a escolha do grupo que vem antes, mesmo com outra mais barata', () => {
+      const keepsNothing = variant(2, { optionIds: [AZUL, GRANDE, CERA], cents: 990 })
+      const keepsMaterial = variant(3, { optionIds: [AZUL, GRANDE, PARAFINA], cents: 4000 })
+      const keepsSize = variant(4, { optionIds: [AZUL, PEQUENO, CERA], cents: 5000 })
+      const data = { groups: three, variants: [selected, keepsNothing, keepsMaterial, keepsSize] }
+      // "Azul": Tamanho (2º grupo) pesa antes de Material (3º): fica o Pequeno
+      expect(variantForChoice(data, selected, AZUL)).toBe(keepsSize)
+      // sem a que guarda o Tamanho, vale a que guarda o Material
+      const withoutSize = { groups: three, variants: [selected, keepsNothing, keepsMaterial] }
+      expect(variantForChoice(withoutSize, selected, AZUL)).toBe(keepsMaterial)
+    })
+
+    test('a ordem é a dos grupos, não a das opções na variação nem a do cadastro', () => {
+      const keepsSize = variant(2, { optionIds: [CERA, PEQUENO, AZUL], cents: 5000 })
+      const keepsColor = variant(3, { optionIds: [CERA, GRANDE, VERDE], cents: 6000 })
+      const data = { groups: three, variants: [selected, keepsSize, keepsColor] }
+      // "Cera": Cor (1º grupo) pesa antes de Tamanho (2º): fica a Verde
+      expect(variantForChoice(data, selected, CERA)).toBe(keepsColor)
     })
 
     test('empate nas escolhas guardadas → a mais barata; empate no preço → ordem do cadastro', () => {
-      const keepsSize = variant(2, { optionIds: [AZUL, PEQUENO, CERA], cents: 5000 })
-      const keepsMaterial = variant(3, { optionIds: [AZUL, GRANDE, PARAFINA], cents: 4000 })
-      const samePrice = variant(4, { optionIds: [AZUL, PEQUENO, CERA], cents: 4000 })
+      const cera = variant(2, { optionIds: [AZUL, PEQUENO, CERA], cents: 5000 })
+      const soja = variant(3, { optionIds: [AZUL, PEQUENO, SOJA], cents: 4000 })
+      const cheapCera = { ...cera, id: 4, cents: 4000 }
       expect(
-        variantForChoice(
-          { groups: three, variants: [selected, keepsSize, keepsMaterial] },
-          selected,
-          AZUL,
-        ),
-      ).toBe(keepsMaterial)
+        variantForChoice({ groups: three, variants: [selected, cera, soja] }, selected, AZUL),
+      ).toBe(soja)
       expect(
-        variantForChoice(
-          { groups: three, variants: [selected, keepsMaterial, samePrice] },
-          selected,
-          AZUL,
-        ),
-      ).toBe(keepsMaterial)
+        variantForChoice({ groups: three, variants: [selected, soja, cheapCera] }, selected, AZUL),
+      ).toBe(soja)
+    })
+
+    test('V mais cara e X, Y, Z mais baratas (cada par só tem 1 escolha em comum): V é alcançável de todas', () => {
+      const v = variant(1, { optionIds: [VERDE, PEQUENO, PARAFINA], cents: 9000 })
+      const x = variant(2, { optionIds: [VERDE, GRANDE, CERA], cents: 2000 })
+      const y = variant(3, { optionIds: [AZUL, PEQUENO, CERA], cents: 2000 })
+      const z = variant(4, { optionIds: [AZUL, GRANDE, PARAFINA], cents: 2000 })
+      const data = { groups: three, variants: [v, x, y, z] }
+      for (const start of [x, y, z]) {
+        expect(clickInGroupOrder(data, start, v)).toBe(v)
+      }
+    })
+  })
+
+  /**
+   * Catálogos pequenos sorteados (semente fixa: o teste é sempre o mesmo). De
+   * qualquer variação que a página pode abrir (a padrão entre elas), clicar as
+   * opções de uma comprável na ordem dos grupos chega nela.
+   */
+  describe('toda variação comprável é alcançável (catálogos sorteados)', () => {
+    /** Gerador de Lehmer (Park–Miller): números em [0, 1), sempre a mesma sequência. */
+    const seeded = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
+
+    const catalog = (random: () => number, groupCount: number) => {
+      const generated: VariantGroup[] = Array.from({ length: groupCount }, (_, g) => ({
+        typeId: g + 1,
+        label: `Grupo ${g + 1}`,
+        options: Array.from({ length: 2 + Math.floor(random() * 2) }, (_, o) => ({
+          id: (g + 1) * 10 + o,
+          label: `Opção ${g + 1}.${o + 1}`,
+          slug: `opcao-${g + 1}-${o + 1}`,
+        })),
+      }))
+      const combinations = generated.reduce<number[][]>(
+        (combos, group) => combos.flatMap((combo) => group.options.map((o) => [...combo, o.id])),
+        [[]],
+      )
+      const variants = combinations
+        .filter(() => random() < 0.45)
+        .map((optionIds, index) =>
+          variant(index + 1, {
+            optionIds,
+            cents: random() < 0.9 ? 1000 + Math.floor(random() * 5) * 500 : null,
+            inventory: random() < 0.75 ? 3 : 0,
+          }),
+        )
+      return product({ groups: generated, variants })
+    }
+
+    test.each([2, 3])('%i grupos, 300 catálogos', (groupCount) => {
+      const random = seeded(groupCount)
+      const unreachable: string[] = []
+      let checked = 0
+      for (let round = 0; round < 300; round++) {
+        const data = catalog(random, groupCount)
+        const fallback = defaultVariant(data)
+        for (const target of data.variants.filter(isBuyable)) {
+          // a padrão primeiro; depois toda outra que um link pode abrir
+          for (const start of [fallback!, ...data.variants]) {
+            checked++
+            if (clickInGroupOrder(data, start, target) !== target) {
+              unreachable.push(`catálogo ${round}: de ${start.id} não chega em ${target.id}`)
+            }
+          }
+        }
+      }
+      expect(unreachable).toEqual([])
+      // o sorteio gerou o que testar (não um laço vazio)
+      expect(checked).toBeGreaterThan(1000)
     })
   })
 

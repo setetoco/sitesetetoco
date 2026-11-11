@@ -76,11 +76,15 @@ export const variantFromParam = (
 /**
  * Variação para onde vai o clique numa opção do seletor. Candidatas = as que a
  * página pode mostrar e que têm a opção.
- * 1. A comprável que guarda mais escolhas atuais dos outros grupos (todas = a
- *    combinação exata); empate → a mais barata; empate → a primeira.
+ * 1. Entre as compráveis, a que guarda a escolha atual de cada outro grupo, na
+ *    ordem dos grupos (o 1º pesa mais; guardar todas = a combinação exata);
+ *    empate → a mais barata; empate → a primeira.
  * 2. Nenhuma comprável: a combinação exata, senão a primeira candidata — só
  *    para o estado "sem estoque" e o anúncio, nunca escolhida.
  * 3. Nenhuma candidata → `null` ("indisponível").
+ * Por grupo e não por quantidade de escolhas guardadas: assim, clicar as opções
+ * de uma comprável na ordem dos grupos sempre chega nela (cada clique guarda os
+ * grupos anteriores, e ela mesma é candidata que os guarda).
  */
 export const variantForChoice = (
   { groups, variants }: Pick<Selection, 'groups' | 'variants'>,
@@ -90,17 +94,16 @@ export const variantForChoice = (
   const candidates = variants.filter(
     (variant) => isSelectable(groups, variant) && variant.optionIds.includes(optionId),
   )
-  /** Quantas escolhas atuais dos outros grupos a candidata guarda. */
-  const kept = (variant: PageVariant) =>
-    variant.optionIds.filter((id) => id !== optionId && selected.optionIds.includes(id)).length
-  const buyable = candidates.filter(isBuyable)
-  const mostKept = Math.max(...buyable.map(kept))
-  return (
-    cheapest(buyable.filter((variant) => kept(variant) === mostKept)) ??
-    candidates.find((variant) => kept(variant) === groups.length - 1) ??
-    candidates[0] ??
-    null
-  )
+  // No grupo da própria opção nada se guarda: ou todas as candidatas têm a escolha atual, ou nenhuma.
+  const closest = choicesOf(groups, selected).reduce((remaining, current) => {
+    const keeping = remaining.filter(
+      (variant) => current !== undefined && variant.optionIds.includes(current.id),
+    )
+    return keeping.length > 0 ? keeping : remaining
+  }, candidates.filter(isBuyable))
+  const isExact = (variant: PageVariant) =>
+    variant.optionIds.every((id) => id === optionId || selected.optionIds.includes(id))
+  return cheapest(closest) ?? candidates.find(isExact) ?? candidates[0] ?? null
 }
 
 /** Lê o antigo `?variant=<id>`; não numérico ou desconhecido → `null`. */
