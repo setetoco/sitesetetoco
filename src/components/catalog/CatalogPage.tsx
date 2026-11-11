@@ -40,9 +40,14 @@ type Props = {
   /**
    * Busca (`/shop?q=`): só os produtos achados (id → nota) e o `h1` vira
    * "N resultados para 'q'"; nada achado e sem filtro tem o vazio próprio,
-   * com o "Você quis dizer" (`suggestion`) quando houver.
+   * com o "Você quis dizer" (`suggestion`) quando houver: `term` é o que a
+   * tela mostra (grafia do cadastro), `q` a busca do link (palavra do índice).
    */
-  search?: { q: string; relevance: Map<number, number>; suggestion: string | null }
+  search?: {
+    q: string
+    relevance: Map<number, number>
+    suggestion: { term: string; q: string } | null
+  }
   breadcrumb: Crumb[]
   /**
    * Decidido na página (servidor): em produção, nenhum item de exemplo do
@@ -123,8 +128,8 @@ export function CatalogPage({
           suggestion={
             search.suggestion
               ? {
-                  term: search.suggestion,
-                  href: catalogHref(path, query, { ...NO_FILTERS, q: search.suggestion }),
+                  term: search.suggestion.term,
+                  href: catalogHref(path, query, { ...NO_FILTERS, q: search.suggestion.q }),
                 }
               : null
           }

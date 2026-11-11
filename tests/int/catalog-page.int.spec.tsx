@@ -774,6 +774,21 @@ describe('/shop?q=: resultados da busca', () => {
     )
   })
 
+  test('a sugestão mostra a grafia do cadastro (nome do produto e lista); o link continua na busca do índice', async () => {
+    db.catalog.mockResolvedValue({
+      ...DATA,
+      // "iansã" só no nome de um produto; "miçanga" só na lista de materiais
+      items: [...DATA.items, { ...vela(30, 'ogum'), title: 'Guia de Iansã' }],
+      lists: { ...DATA.lists, material: [{ slug: 'micanga', title: 'Miçanga' }] },
+    })
+    db.search.mockResolvedValue(new Map())
+    db.suggest.mockResolvedValue('iansa micanga')
+    await renderShop({ q: 'iansa missanga' })
+    expect(
+      screen.getByRole('link', { name: "Você quis dizer 'iansã miçanga'?" }).getAttribute('href'),
+    ).toBe('/shop?q=iansa+micanga')
+  })
+
   test('com achado no catálogo, a palavra parecida não é procurada', async () => {
     found()
     await renderShop({ q: 'vela' })

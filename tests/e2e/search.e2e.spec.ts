@@ -37,6 +37,12 @@ const GUIDE = PUBLISHED.find((item) => item.title === 'Guia de teste de Ogum')!
 /** O produto com variações ("a partir de") e o nome comprido. */
 const LONG = PUBLISHED.find((item) => item.variants)!
 const LONG_TERM = 'tamanhos'
+/**
+ * "missanga" não acha nada (semelhança < 0,4) e sugere a palavra do índice mais
+ * parecida, "micangas" (do nome do LONG); a tela mostra a grafia do nome. Com
+ * "micanga" no índice a própria busca já acharia o produto (≥ 0,4), sem sugestão.
+ */
+const TYPO = 'missanga'
 /** Nenhuma palavra do índice parece com isto (sem "Você quis dizer"). */
 const NOTHING = 'xqzwvk'
 
@@ -214,6 +220,18 @@ test.describe('busca em 1440 px', () => {
     ).toHaveAttribute('href', `/categoria/${FIXTURE_CATEGORY.slug}`)
     await expect(page.getByRole('link', { name: 'Ver todos os produtos' })).toBeVisible()
     await expectNoAxeViolations(page)
+  })
+
+  test(`"${TYPO}": "Você quis dizer" com a grafia do cadastro, o link busca a palavra do índice`, async ({
+    page,
+  }) => {
+    await open(page, DESKTOP, `/shop?q=${TYPO}`)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(resultsFor(0, TYPO))
+    const link = page.getByRole('link', { name: "Você quis dizer 'miçangas'?" })
+    await expect(link).toHaveAttribute('href', '/shop?q=micangas')
+    await link.click()
+    await expect(page).toHaveURL(`${base}/shop?q=micangas`)
+    await expect(cardNames(page)).toHaveText([LONG.title])
   })
 
   test('axe na página de resultados', async ({ page }) => {

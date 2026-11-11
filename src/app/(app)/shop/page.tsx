@@ -13,6 +13,7 @@ import { catalogHref, isFiltered } from '@/lib/catalog/params'
 import { NOINDEX, pageTitle, queryFor, sameHref, type SearchParams } from '@/lib/catalog/route'
 import { suggestTerm } from '@/lib/search/query'
 import { searchRelevance } from '@/lib/search/relevance'
+import { restoreSpelling } from '@/lib/search/spelling'
 import { isSearch, searchTerms } from '@/lib/search/terms'
 
 type Args = {
@@ -31,12 +32,20 @@ const loadShop = cache(async () => {
   return { data, settings }
 })
 
+/** Os nomes de onde o índice tira as palavras: produtos, categorias, Orixás, finalidades e materiais. */
+const catalogNames = ({ items, lists }: Loaded['data']) => [
+  ...items.map(({ title }) => title),
+  ...Object.values(lists).flatMap((list) => list.map(({ title }) => title)),
+]
+
 /**
  * A busca da página, uma vez por requisição e termo: termos → sinônimos do
  * global "Catálogo" → índice. Os achados (id → nota) vão como `relevance` para
  * a ordem; sem nenhum NO CATÁLOGO (o índice pode achar um id que o catálogo
- * exclui: sem preço vendável, cache velho), o "Você quis dizer" (palavra
- * parecida do índice).
+ * exclui: sem preço vendável, cache velho), o "Você quis dizer": a palavra
+ * parecida do índice é o link; a tela a mostra com a grafia dos nomes de
+ * produtos e listas do catálogo ("micanga" → "miçanga"). O SKU fica de fora:
+ * o catálogo não o traz.
  */
 const loadSearch = cache(async (q: string) => {
   const terms = searchTerms(q)
@@ -46,7 +55,10 @@ const loadSearch = cache(async (q: string) => {
   ])
   const relevance = await searchRelevance(payload, terms, settings.synonyms)
   const found = data.items.some((item) => relevance.has(item.id))
-  const suggestion = found ? null : await suggestTerm(payload, terms)
+  const suggested = found ? null : await suggestTerm(payload, terms)
+  const suggestion = suggested
+    ? { term: restoreSpelling(suggested, catalogNames(data)), q: suggested }
+    : null
   return { relevance, suggestion }
 })
 
