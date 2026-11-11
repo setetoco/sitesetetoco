@@ -82,10 +82,8 @@ describe('guarda: links de produto só via productHref', () => {
     const allowed = new Set([path.join('src', 'lib', 'product', 'href.ts')])
     const offenders = filesUnder('src')
       .filter((file) => /\.(ts|tsx)$/.test(file) && !allowed.has(file))
-      .filter((file) => {
-        const text = readFileSync(file, 'utf8')
-        return text.includes('`/products/') || text.includes("'/products/")
-      })
+      // o começo de um texto com o endereço antigo, em qualquer aspa: `, ' ou "
+      .filter((file) => /[`'"]\/products\//.test(readFileSync(file, 'utf8')))
     expect(offenders).toEqual([])
   })
 })

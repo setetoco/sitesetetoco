@@ -246,14 +246,14 @@ describe('ProductCard', () => {
 
   test('com imagem, mostra a foto com o alt cadastrado', () => {
     render(
-      <ProductCard name="Vela branca 7 dias" href="/products/vela" cents={1290} image={image} />,
+      <ProductCard name="Vela branca 7 dias" href="/produto/vela" cents={1290} image={image} />,
     )
     expect(screen.getByRole('img', { name: 'Vela branca acesa' }).tagName).toBe('IMG')
   })
 
   test('imagem que falha vira o substituto com o mesmo nome acessível', () => {
     render(
-      <ProductCard name="Vela branca 7 dias" href="/products/vela" cents={1290} image={image} />,
+      <ProductCard name="Vela branca 7 dias" href="/produto/vela" cents={1290} image={image} />,
     )
     fireEvent.error(screen.getByRole('img', { name: 'Vela branca acesa' }))
     const fallback = screen.getByRole('img', { name: 'Vela branca acesa' })
@@ -262,37 +262,37 @@ describe('ProductCard', () => {
   })
 
   test('sem imagem, o substituto usa o nome do produto', () => {
-    render(<ProductCard name="Vela branca 7 dias" href="/products/vela" cents={1290} />)
+    render(<ProductCard name="Vela branca 7 dias" href="/produto/vela" cents={1290} />)
     expect(document.querySelector('img')).toBeNull()
     expect(screen.getByRole('img', { name: 'Vela branca 7 dias' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Vela branca 7 dias' })).toBeTruthy()
   })
 
   test('mostra o preço em R$', () => {
-    render(<ProductCard name="Vela" href="/products/vela" cents={1290} />)
+    render(<ProductCard name="Vela" href="/produto/vela" cents={1290} />)
     expect(screen.getByText(/R\$\s12,90/)).toBeTruthy()
   })
 
   test('priceFrom (produto com variação): "a partir de" e o preço no mesmo parágrafo, lidos juntos', () => {
-    render(<ProductCard name="Guia" href="/products/guia" cents={990} priceFrom />)
+    render(<ProductCard name="Guia" href="/produto/guia" cents={990} priceFrom />)
     const price = screen.getByText('R$ 9,90')
     const paragraph = price.closest('p')
     expect(paragraph?.textContent?.replace(/\s+/g, ' ')).toBe('a partir de R$ 9,90')
   })
 
   test('priceFrom: a linha do Pix também diz "a partir de" (não parece preço fixo)', () => {
-    render(<ProductCard name="Guia" href="/products/guia" cents={990} priceFrom />)
+    render(<ProductCard name="Guia" href="/produto/guia" cents={990} priceFrom />)
     const pix = screen.getByText('R$ 9,41 no Pix').closest('p')
     expect(pix?.textContent?.replace(/\s+/g, ' ')).toBe('a partir de R$ 9,41 no Pix')
   })
 
   test('sem priceFrom: só o preço, sem "a partir de"', () => {
-    const { container } = render(<ProductCard name="Vela" href="/products/vela" cents={990} />)
+    const { container } = render(<ProductCard name="Vela" href="/produto/vela" cents={990} />)
     expect(container.textContent).not.toContain('a partir de')
   })
 
   test('linha pequena "R$ X no Pix" abaixo do preço (regra de src/lib/payment.ts)', () => {
-    render(<ProductCard name="Vela" href="/products/vela" cents={1290} />)
+    render(<ProductCard name="Vela" href="/produto/vela" cents={1290} />)
     const price = screen.getByText('R$ 12,90')
     const pix = screen.getByText('R$ 12,26 no Pix')
     expect(price.compareDocumentPosition(pix) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
