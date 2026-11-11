@@ -191,7 +191,8 @@ export function useCartActions() {
   const remove = useCallback(
     (lineId: string) =>
       run(() => latest.current.plugin.removeItem(lineId), {
-        succeeded: (_, after) => quantityOf(after, lineId) === undefined,
+        succeeded: (before, after) =>
+          quantityOf(before, lineId) !== undefined && quantityOf(after, lineId) === undefined,
         failure: 'Não foi possível remover o item. Tente de novo.',
         items: (cart) => lineOf(cart, lineId),
       }),

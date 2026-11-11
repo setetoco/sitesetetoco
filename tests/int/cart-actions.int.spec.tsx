@@ -13,8 +13,10 @@ import type { Cart } from '@/payload-types'
  * O provider falso abaixo segue a ordem do provider real
  * (`node_modules/@payloadcms/plugin-ecommerce/dist/react/provider/index.js`):
  * `isLoading` vira `true` no começo, o `setCart` só acontece se o pedido deu
- * certo, e o `isLoading` volta a `false` no `finally`. O pedido ao servidor é o
- * `server` (cada teste diz o carrinho que volta, ou falha).
+ * certo, e o `isLoading` volta a `false` no `finally`. Sem carrinho (`cartID`),
+ * o `addItem` cria um (`create`) e as outras ações saem cedo, sem tocar no
+ * `isLoading`. O pedido ao servidor é o `server` (cada teste diz o carrinho que
+ * volta, ou falha).
  */
 type Item = NonNullable<Cart['items']>[number]
 
@@ -35,12 +37,15 @@ fake.useCart = useFakeCart
 
 function FakeEcommerceProvider({ initial, children }: { initial?: Cart; children: ReactNode }) {
   const [cart, setCart] = useState<Cart | undefined>(initial)
+  const [cartID, setCartID] = useState(initial?.id)
   const [isLoading, setIsLoading] = useState(false)
 
-  async function run(action: string, ...args: unknown[]) {
+  async function request(action: string, ...args: unknown[]) {
     setIsLoading(true)
     try {
-      setCart(await server(action, ...args))
+      const answer = await server(action, ...args)
+      setCart(answer)
+      setCartID(answer.id)
     } catch {
       // o plugin engole o erro: o carrinho fica como estava
     } finally {
@@ -48,13 +53,18 @@ function FakeEcommerceProvider({ initial, children }: { initial?: Cart; children
     }
   }
 
+  async function onLine(action: string, lineId: string) {
+    if (!cartID) return
+    await request(action, lineId)
+  }
+
   const value = {
     cart,
     isLoading,
-    addItem: (item: unknown, quantity = 1) => run('add', item, quantity),
-    incrementItem: (lineId: string) => run('increment', lineId),
-    decrementItem: (lineId: string) => run('decrement', lineId),
-    removeItem: (lineId: string) => run('remove', lineId),
+    addItem: (item: unknown, quantity = 1) => request(cartID ? 'add' : 'create', item, quantity),
+    incrementItem: (lineId: string) => onLine('increment', lineId),
+    decrementItem: (lineId: string) => onLine('decrement', lineId),
+    removeItem: (lineId: string) => onLine('remove', lineId),
   }
   return <PluginContext value={value}>{children}</PluginContext>
 }
@@ -148,7 +158,7 @@ describe('useCartActions: adicionar', () => {
     const ok = await settle(() => result.current.add({ product: 5, variant: 9 }, { quantity: 2 }))
 
     expect(ok).toBe(true)
-    expect(server).toHaveBeenCalledWith('add', { product: 5, variant: 9 }, 2)
+    expect(server).toHaveBeenCalledWith('create', { product: 5, variant: 9 }, 2)
   })
 
   test('outro item muda, mas não o pedido: é falha', async () => {
@@ -248,6 +258,32 @@ describe('useCartActions: quantidade e remover', () => {
     await settle(() => result.current.remove('linha-vela'))
 
     expect(result.current.stock).toBeUndefined()
+  })
+})
+
+describe('useCartActions: sem carrinho o plugin sai cedo (nem toca no `isLoading`)', () => {
+  test('`increment`: a ação volta mesmo assim, false e toast de quantidade', async () => {
+    const { result } = renderActions()
+
+    const ok = await settle(() => result.current.increment('linha-vela'))
+
+    expect(ok).toBe(false)
+    expect(server).not.toHaveBeenCalled()
+    expect(toasts.error).toHaveBeenCalledWith(
+      'Não foi possível mudar a quantidade. O estoque pode ter mudado.',
+    )
+    expect(result.current.pending).toBe(false)
+  })
+
+  test('`remove`: a ação volta mesmo assim, false e toast de remover', async () => {
+    const { result } = renderActions()
+
+    const ok = await settle(() => result.current.remove('linha-vela'))
+
+    expect(ok).toBe(false)
+    expect(server).not.toHaveBeenCalled()
+    expect(toasts.error).toHaveBeenCalledWith('Não foi possível remover o item. Tente de novo.')
+    expect(result.current.pending).toBe(false)
   })
 })
 
