@@ -38,6 +38,38 @@ type Props = {
   compact?: boolean
 }
 
+/** Anel do token `foco` em `focus:`: foco por script não acende `:focus-visible` em todo navegador. */
+const SCRIPT_FOCUS_RING = 'focus:outline-2 focus:outline-offset-2 focus:outline-foco'
+
+/**
+ * Solta o `tabindex` do nome sem link quando o foco vai para outro lugar da
+ * página. Trocar de janela ou aba também dispara `blur`, mas com o documento
+ * inteiro sem foco: aí o foco volta ao nome ao voltar, e soltar o `tabindex`
+ * mandaria o leitor de tela ao `<body>`. O ouvinte fica no elemento: sem
+ * `tabindex` o nome não recebe foco (nem `blur`), e registrar o mesmo de novo
+ * não duplica.
+ */
+function releaseTabIndex(this: HTMLElement) {
+  if (document.hasFocus()) this.removeAttribute('tabindex')
+}
+
+/**
+ * Leva o foco ao nome de uma linha (o elemento com `data-cart-line-name`): é o
+ * que a lista faz quando a linha ao lado sai. O link já recebe foco. O nome sem
+ * link (linha que o navegador não lê) é só texto: o `tabindex` entra aqui e sai
+ * no `blur` (`releaseTabIndex`); fixo no HTML, o clique do mouse no nome
+ * acenderia o anel (`focus:`, escolhido para o foco por script). É o padrão do
+ * `focusResults` do catálogo.
+ */
+export function focusCartLineName(name: HTMLElement) {
+  // `tabIndex` −1 = não recebe foco como está (o link dá 0).
+  if (name.tabIndex < 0) {
+    name.tabIndex = -1
+    name.addEventListener('blur', releaseTabIndex)
+  }
+  name.focus()
+}
+
 type FocusFallbackProps = {
   /** A linha tem o `− n +` (está à venda). */
   forSale: boolean
@@ -80,9 +112,9 @@ class StepperFocusFallback extends Component<FocusFallbackProps> {
  * indisponível" com só "Remover".
  *
  * Enquanto uma ação do carrinho está em andamento (`actions.pending`), os botões
- * ficam `aria-disabled` (o foco fica neles) e não fazem nada. O nome (link, ou
- * texto focável pelo código) leva `data-cart-line-name`: é para onde a lista leva
- * o foco quando a linha ao lado sai.
+ * ficam `aria-disabled` (o foco fica neles) e não fazem nada. O nome (link ou
+ * texto) leva `data-cart-line-name`: é para onde a lista leva o foco quando a
+ * linha ao lado sai, sempre por `focusCartLineName`.
  */
 export function CartLine({ line, index, actions, onRemoved, compact = false }: Props) {
   const name = line.title ?? UNREADABLE_NAME
@@ -127,13 +159,14 @@ export function CartLine({ line, index, actions, onRemoved, compact = false }: P
             // Alvo de 44 px pelo `::after` (14 px acima e abaixo do texto); o "Remover" fica a 14 px, fora dele.
             className={cn(
               nameClass,
+              SCRIPT_FOCUS_RING,
               'relative my-0.5 inline-block after:absolute after:inset-x-0 after:-inset-y-3.5 hover:underline',
             )}
           >
             {name}
           </Link>
         ) : (
-          <p data-cart-line-name tabIndex={-1} className={cn(nameClass, 'my-0.5')}>
+          <p data-cart-line-name className={cn(nameClass, SCRIPT_FOCUS_RING, 'my-0.5')}>
             {name}
           </p>
         )}

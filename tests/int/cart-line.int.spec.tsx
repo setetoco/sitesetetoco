@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import { CartLine } from '@/components/Cart/CartLine'
+import { CartLine, focusCartLineName } from '@/components/Cart/CartLine'
 import type { useCartActions } from '@/components/Cart/useCartActions'
 import type { CartLineData } from '@/lib/cart/lines'
 
@@ -91,7 +91,15 @@ const text = (value: string) =>
   screen.queryAllByText((_, element) => element?.textContent?.replace(/\s/g, ' ') === value)
     .length > 0
 
-afterEach(cleanup)
+/** O texto que a tela mostra: fora o rótulo escondido (`aria-hidden`) do substituto da foto. */
+const visibleText = (value: string) => screen.getByText(value, { ignore: '[aria-hidden]' })
+/** Anel do token `foco` em `focus:` (foco por script não acende `:focus-visible` em todo navegador). */
+const SCRIPT_FOCUS_RING = ['focus:outline-2', 'focus:outline-offset-2', 'focus:outline-foco']
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 describe('CartLine — linha à venda', () => {
   test('categoria, nome com link para a variação e a linha da variação', () => {
@@ -248,7 +256,7 @@ describe('CartLine — produto que o navegador não lê', () => {
 
   test('"Produto indisponível" e só "Remover"', () => {
     renderLine(unreadable)
-    expect(screen.getAllByText('Produto indisponível').length).toBeGreaterThan(0)
+    expect(visibleText('Produto indisponível').tagName).toBe('P')
     expect(screen.queryByRole('link')).toBeNull()
     const buttons = screen.getAllByRole('button')
     expect(buttons).toHaveLength(1)
@@ -359,19 +367,69 @@ describe('CartLine — remover', () => {
     await act(async () => fireEvent.click(removeButton()))
     expect(onRemoved).not.toHaveBeenCalled()
   })
+})
 
-  test('o nome da linha recebe foco (a lista leva o foco para ele ao remover outra)', () => {
+describe('CartLine — foco no nome pelo código (a lista leva o foco para ele quando a linha ao lado sai)', () => {
+  const unreadable = line({ status: 'unreadable', title: null, href: null })
+
+  test('nome com link: recebe o foco, com o anel de foco por script', () => {
     renderLine(vela)
     const name = screen.getByRole('link', { name: 'Vela de 7 dias' })
     expect(name.hasAttribute('data-cart-line-name')).toBe(true)
+    focusCartLineName(name)
+    expect(document.activeElement).toBe(name)
+    expect(name.className.split(' ')).toEqual(expect.arrayContaining(SCRIPT_FOCUS_RING))
+    // o link já recebe foco: nada de `tabindex` nele
+    expect(name.hasAttribute('tabindex')).toBe(false)
   })
 
-  test('linha sem link: o nome também recebe foco pelo código', () => {
-    renderLine(line({ status: 'unreadable', title: null, href: null }))
-    const name = document.querySelector<HTMLElement>('[data-cart-line-name]')
-    expect(name?.textContent).toBe('Produto indisponível')
-    name?.focus()
+  test('linha sem link: o nome é só texto, sem `tabindex` fixo (o clique do mouse não acende o anel)', () => {
+    renderLine(unreadable)
+    const name = visibleText('Produto indisponível')
+    expect(name.hasAttribute('data-cart-line-name')).toBe(true)
+    expect(name.hasAttribute('tabindex')).toBe(false)
+  })
+
+  test('linha sem link: o nome recebe o foco, com o mesmo anel, e o `tabindex` sai no blur', () => {
+    renderLine(unreadable)
+    const name = visibleText('Produto indisponível')
+    focusCartLineName(name)
     expect(document.activeElement).toBe(name)
+    expect(name.getAttribute('tabindex')).toBe('-1')
+    expect(name.className.split(' ')).toEqual(expect.arrayContaining(SCRIPT_FOCUS_RING))
+    // o foco foi para outro lugar da página (o documento segue focado)
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    name.blur()
+    expect(name.hasAttribute('tabindex')).toBe(false)
+  })
+
+  test('linha sem link: trocar de janela ou aba não solta o foco do nome', () => {
+    renderLine(unreadable)
+    const name = visibleText('Produto indisponível')
+    focusCartLineName(name)
+    // o navegador tira o foco do documento inteiro: `hasFocus()` falso
+    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    name.blur()
+    expect(name.getAttribute('tabindex')).toBe('-1')
+    // de volta à janela, o foco volta ao nome; ao ir para outro controle, o `tabindex` sai
+    name.focus()
+    expect(document.activeElement).toBe(name)
+    hasFocus.mockReturnValue(true)
+    removeButton().focus()
+    expect(document.activeElement).toBe(removeButton())
+    expect(name.hasAttribute('tabindex')).toBe(false)
+  })
+
+  test('linha sem link: focar de novo depois do blur volta a funcionar', () => {
+    renderLine(unreadable)
+    const name = visibleText('Produto indisponível')
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    focusCartLineName(name)
+    name.blur()
+    focusCartLineName(name)
+    expect(document.activeElement).toBe(name)
+    name.blur()
+    expect(name.hasAttribute('tabindex')).toBe(false)
   })
 })
 
