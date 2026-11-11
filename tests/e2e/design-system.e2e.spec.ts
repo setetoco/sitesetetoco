@@ -310,6 +310,22 @@ test.describe('/design-system: comportamento visual', () => {
     await expect(page.getByText('Máximo disponível: 3')).toBeVisible()
   })
 
+  test('quantidade carregando: botões bloqueados com a cor normal (carregando ≠ indisponível)', async ({
+    page,
+  }) => {
+    await page.goto(url)
+    const busy = page
+      .getByRole('region', { name: 'Estados' })
+      .getByRole('group', { name: 'Quantidade (salvando)' })
+    for (const name of ['Diminuir quantidade', 'Aumentar quantidade']) {
+      const button = busy.getByRole('button', { name })
+      await expect(button).toHaveAttribute('aria-disabled', 'true')
+      expect(await button.evaluate((el) => getComputedStyle(el).color), name).toBe(
+        await tokenColor(page, 'texto-primario'),
+      )
+    }
+  })
+
   test('selos: os dois tamanhos (md do card, lg da página de produto)', async ({ page }) => {
     await page.goto(url)
     const paddings = await page
@@ -390,12 +406,13 @@ test.describe('/design-system: parte C (estados, layout, ícones, fotos)', () =>
       Botão: ['Padrão', 'Carregando', 'Indisponível'],
       Chip: ['Padrão', 'Selecionado'],
       Campo: ['Padrão', 'Erro'],
-      Quantidade: ['Padrão', 'Indisponível'],
+      Quantidade: ['Padrão', 'Carregando', 'Indisponível'],
       'Caixa de seleção': ['Padrão', 'Selecionado', 'Indisponível'],
       Foto: ['Padrão', 'Erro'],
     }
     for (const [component, labels] of Object.entries(expected)) {
-      const row = states.getByRole('group', { name: component })
+      // `exact`: o seletor só com botões também é um grupo ("Quantidade (salvando)").
+      const row = states.getByRole('group', { name: component, exact: true })
       await expect(row, component).toBeVisible()
       await expect(row.locator('figcaption')).toHaveText(labels)
     }

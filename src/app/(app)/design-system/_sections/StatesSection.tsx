@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 
-import { QuantityDemo, QuantitySoldOutDemo } from './Demos'
+import { QuantityBusyDemo, QuantityDemo, QuantitySoldOutDemo } from './Demos'
 import { Section } from './Section'
 
 type State = { label: string; node: React.ReactNode }
@@ -104,6 +104,7 @@ const ROWS: { component: string; states: State[] }[] = [
     component: 'Quantidade',
     states: [
       { label: 'Padrão', node: <QuantityDemo /> },
+      { label: 'Carregando', node: <QuantityBusyDemo /> },
       { label: 'Indisponível', node: <QuantitySoldOutDemo /> },
     ],
   },

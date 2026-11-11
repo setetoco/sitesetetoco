@@ -51,6 +51,21 @@ export function QuantitySoldOutDemo() {
   )
 }
 
+/** Carregando (`busy`, como o carrinho salvando): botões bloqueados com a cor normal. */
+export function QuantityBusyDemo() {
+  const [value, setValue] = useState(2)
+  return (
+    <QuantitySelector
+      value={value}
+      max={5}
+      onChange={setValue}
+      label="Quantidade (salvando)"
+      stepperOnly
+      busy
+    />
+  )
+}
+
 /** Só os botões, como na linha do carrinho: nasce em 1 ("−" travado) e trava no estoque. */
 export function QuantityStepperDemo() {
   const [value, setValue] = useState(1)
