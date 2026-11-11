@@ -24,7 +24,8 @@ const MIN_HEIGHT = 900
  * `vela.png` seriam o MESMO arquivo lá: um sobrescreve o outro e apagar um apaga
  * os dois. Mesma normalização do plugin (`generatePublicId`).
  */
-const baseName = (filename: string) => filename.replace(/\.[^/.]+$/, '').replace(/[?&#\\%<>+]/g, '_')
+const baseName = (filename: string) =>
+  filename.replace(/\.[^/.]+$/, '').replace(/[?&#\\%<>+]/g, '_')
 
 const rejectFile = (message: string, req: PayloadRequest) =>
   new ValidationError({ collection: 'media', errors: [{ message, path: 'file' }], req }, req.t)
@@ -38,7 +39,11 @@ function revalidateStorePhotos() {
   revalidateTag('home-showcase', 'max')
 }
 
-/** Só a troca (texto alternativo ou arquivo): foto nova ainda não está em nenhum produto. */
+/**
+ * Só a troca (texto alternativo ou arquivo): foto nova ainda não está em nenhum
+ * produto. O plugin de armazenamento grava a URL com um update logo após criar,
+ * então criar também revalida uma vez (sem efeito: nenhum produto usa a foto).
+ */
 const revalidateOnChange: CollectionAfterChangeHook = ({ doc, operation, req: { context } }) => {
   if (!context.disableRevalidate && operation === 'update') revalidateStorePhotos()
   return doc
@@ -87,8 +92,16 @@ export const Media: CollectionConfig = {
       // Só com arquivo novo (criar ou trocar): tamanho mínimo e nome sem colisão.
       async ({ data, req }) => {
         if (!req.file || !data) return data
-        const { width, height, filename } = data as { width?: number; height?: number; filename?: string }
-        if (typeof width === 'number' && typeof height === 'number' && (width < MIN_WIDTH || height < MIN_HEIGHT)) {
+        const { width, height, filename } = data as {
+          width?: number
+          height?: number
+          filename?: string
+        }
+        if (
+          typeof width === 'number' &&
+          typeof height === 'number' &&
+          (width < MIN_WIDTH || height < MIN_HEIGHT)
+        ) {
           throw rejectFile(
             `Foto pequena demais (${width} × ${height}). O mínimo é ${MIN_WIDTH} × ${MIN_HEIGHT} px (docs/guia-fotos.md).`,
             req,
@@ -131,7 +144,10 @@ export const Media: CollectionConfig = {
         if (docs.length > 0) {
           const titles = docs.map((doc) => `"${doc.title}"`).join(', ')
           const where = docs.length > 1 ? `nos produtos ${titles}` : `no produto ${titles}`
-          throw new APIError(`Esta foto está em uso ${where}. Troque a foto no produto antes de apagar.`, 400)
+          throw new APIError(
+            `Esta foto está em uso ${where}. Troque a foto no produto antes de apagar.`,
+            400,
+          )
         }
       },
     ],

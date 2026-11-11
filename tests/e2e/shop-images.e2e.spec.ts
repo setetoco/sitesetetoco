@@ -17,6 +17,9 @@ test.describe('fotos da loja', () => {
       collection: 'media',
       data: { alt: 'Imagem de teste' },
       filePath: path.resolve(process.cwd(), 'tests/fixtures/foto-1200x900.webp'),
+      // o plugin de armazenamento grava a URL com um update logo após criar, e
+      // o update da foto revalida: fora do Next (processo do Playwright) isso lança erro
+      context: { disableRevalidate: true },
     })
     await payload.create({
       collection: 'products',
