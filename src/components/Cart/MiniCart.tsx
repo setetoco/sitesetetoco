@@ -148,15 +148,17 @@ function MiniCartToggle({
   label,
   icon,
   isProduction,
+  buttonRef,
 }: {
   label: string
   icon: React.ReactNode
   isProduction: boolean
+  /** O botão do carrinho (o `MiniCart` leva o foco a ele quando o link vira o botão). */
+  buttonRef: React.RefObject<HTMLButtonElement | null>
 }) {
   const cart = useCart().cart as Cart | undefined
   const actions = useCartActions()
   const wrapRef = React.useRef<HTMLDivElement>(null)
-  const buttonRef = React.useRef<HTMLButtonElement>(null)
   const panelRef = React.useRef<HTMLDivElement>(null)
   // "Desfazer" com o painel já fechado: o foco vai ao botão do carrinho.
   const { shown, listRef, headingRef, onRemoved } = useCartRemoval(
@@ -179,7 +181,7 @@ function MiniCartToggle({
     // O painel fechado é `hidden`: o foco que estava nele cairia no `<body>`.
     if (panelRef.current?.contains(document.activeElement)) buttonRef.current?.focus()
     setOpen(false)
-  }, [])
+  }, [buttonRef])
 
   React.useEffect(() => {
     if (!open) return
@@ -325,13 +327,48 @@ function MiniCartToggle({
   )
 }
 
+type LinkFocusHandoffProps = {
+  /** O carrinho é o botão do painel (`false`: é o link). */
+  isButton: boolean
+  link: React.RefObject<HTMLAnchorElement | null>
+  button: React.RefObject<HTMLButtonElement | null>
+}
+
+/**
+ * O link do carrinho vira o botão do painel (ao hidratar, ou ao sair de
+ * `/carrinho`). Se o foco estava no link (celular lento: o cliente chega nele
+ * antes de a página hidratar), o elemento em foco some e o foco cairia no
+ * `<body>` sem nenhuma ação do cliente: o foco passa para o botão. Só nesse
+ * caso; o painel não abre.
+ *
+ * É uma classe porque só `getSnapshotBeforeUpdate` roda antes de o React tirar
+ * o link da tela, quando ainda dá para saber onde o foco estava (como o
+ * `StepperFocusFallback` da `CartLine`). Fica depois do link/botão no desenho:
+ * no `componentDidUpdate` a ref do botão já está ligada.
+ */
+class LinkFocusHandoff extends React.Component<LinkFocusHandoffProps> {
+  getSnapshotBeforeUpdate(previous: LinkFocusHandoffProps) {
+    const becameButton = !previous.isButton && this.props.isButton
+    return becameButton && document.activeElement === this.props.link.current
+  }
+
+  componentDidUpdate(_props: LinkFocusHandoffProps, _state: unknown, linkHadFocus: boolean) {
+    if (linkHadFocus) this.props.button.current?.focus()
+  }
+
+  render() {
+    return null
+  }
+}
+
 /**
  * Carrinho do cabeçalho: o ícone com a contagem de todas as linhas (a mesma
  * conta do título da página `/carrinho`, `cartSummary`) e o painel.
  *
  * Melhoria progressiva: no HTML do servidor (sem JavaScript, e até a página
  * hidratar) é um link para `/carrinho`; hidratada, vira o botão do painel
- * (`MiniCartToggle`). Na própria `/carrinho` fica o link, com
+ * (`MiniCartToggle`), e o foco que estava no link passa para o botão
+ * (`LinkFocusHandoff`). Na própria `/carrinho` fica o link, com
  * `aria-current="page"` e sem painel (a página já é o carrinho).
  */
 export function MiniCart({ isProduction }: { isProduction: boolean }) {
@@ -339,6 +376,9 @@ export function MiniCart({ isProduction }: { isProduction: boolean }) {
   const { count } = cartSummary(toCartLines(cart as Cart | undefined))
   const onCartPage = usePathname() === CART_PATH
   const hydrated = useHydrated()
+  const isButton = hydrated && !onCartPage
+  const linkRef = React.useRef<HTMLAnchorElement>(null)
+  const buttonRef = React.useRef<HTMLButtonElement>(null)
 
   // Pulso do contador (`.cart-badge.pulse` do protótipo) só quando a pessoa
   // adiciona: a quantidade sobe depois de uma operação do plugin (`isLoading`).
@@ -356,26 +396,29 @@ export function MiniCart({ isProduction }: { isProduction: boolean }) {
 
   const icon = <CartIcon count={count} pulse={pulse} onPulseEnd={() => setPulse(false)} />
 
-  if (onCartPage || !hydrated) {
-    return (
-      <Button asChild variant="link" size="clear" className={actionButton}>
-        <Link
-          href={CART_PATH}
-          aria-current={onCartPage ? 'page' : undefined}
-          // Sem JavaScript não há como ler o carrinho (fica no navegador): sem contagem no nome.
-          aria-label={onCartPage ? 'Carrinho, você está nesta página' : 'Carrinho'}
-        >
-          {icon}
-        </Link>
-      </Button>
-    )
-  }
-
   return (
-    <MiniCartToggle
-      label={`Carrinho, ${count} ${count === 1 ? 'item' : 'itens'}`}
-      icon={icon}
-      isProduction={isProduction}
-    />
+    <>
+      {isButton ? (
+        <MiniCartToggle
+          label={`Carrinho, ${count} ${count === 1 ? 'item' : 'itens'}`}
+          icon={icon}
+          isProduction={isProduction}
+          buttonRef={buttonRef}
+        />
+      ) : (
+        <Button asChild variant="link" size="clear" className={actionButton}>
+          <Link
+            ref={linkRef}
+            href={CART_PATH}
+            aria-current={onCartPage ? 'page' : undefined}
+            // Sem JavaScript não há como ler o carrinho (fica no navegador): sem contagem no nome.
+            aria-label={onCartPage ? 'Carrinho, você está nesta página' : 'Carrinho'}
+          >
+            {icon}
+          </Link>
+        </Button>
+      )}
+      <LinkFocusHandoff isButton={isButton} link={linkRef} button={buttonRef} />
+    </>
   )
 }

@@ -164,7 +164,7 @@ describe('botão do carrinho', () => {
  * desenham direto no navegador, sem passar pelo link).
  */
 describe('botão do carrinho: hidratação do HTML do servidor', () => {
-  const ui = (
+  const ui = () => (
     <FakeEcommerceProvider>
       <MiniCart isProduction />
     </FakeEcommerceProvider>
@@ -177,7 +177,7 @@ describe('botão do carrinho: hidratação do HTML do servidor', () => {
     vi.stubGlobal('document', undefined)
     let html: string
     try {
-      html = renderToString(ui)
+      html = renderToString(ui())
     } finally {
       vi.stubGlobal('window', browser.window)
       vi.stubGlobal('document', browser.document)
@@ -195,12 +195,51 @@ describe('botão do carrinho: hidratação do HTML do servidor', () => {
     expect(container.querySelector('a[href="/carrinho"]')).not.toBeNull()
     expect(container.querySelector('button')).toBeNull()
 
-    render(ui, { container, hydrate: true, onRecoverableError })
+    render(ui(), { container, hydrate: true, onRecoverableError })
 
     expect(await screen.findByRole('button', { name: 'Carrinho, 0 itens' })).toBeTruthy()
     expect(screen.queryByRole('link', { name: /^Carrinho/ })).toBeNull()
     expect(onRecoverableError).not.toHaveBeenCalled()
     expect(consoleError).not.toHaveBeenCalled()
+  })
+
+  test('link com o foco antes de hidratar (celular lento): o foco passa para o botão, sem abrir o painel', async () => {
+    const container = serverRendered()
+    const link = container.querySelector<HTMLElement>('a[href="/carrinho"]')!
+    link.focus()
+    expect(document.activeElement).toBe(link)
+
+    render(ui(), { container, hydrate: true })
+
+    const button = await screen.findByRole('button', { name: 'Carrinho, 0 itens' })
+    expect(document.activeElement).toBe(button)
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  test('sem o foco no link, hidratar não mexe no foco', async () => {
+    const container = serverRendered()
+    const elsewhere = document.body.appendChild(document.createElement('button'))
+    onTestFinished(() => elsewhere.remove())
+    elsewhere.focus()
+
+    render(ui(), { container, hydrate: true })
+
+    await screen.findByRole('button', { name: 'Carrinho, 0 itens' })
+    expect(document.activeElement).toBe(elsewhere)
+  })
+
+  test('o link de /carrinho com o foco, o cliente vai a outra página: o foco passa para o botão', () => {
+    nav.pathname = '/carrinho'
+    const { rerender } = render(ui())
+    const link = screen.getByRole('link', { name: 'Carrinho, você está nesta página' })
+    link.focus()
+    // em /carrinho o link continua lá quando o carrinho muda: o foco fica nele
+    rerender(ui())
+    expect(document.activeElement).toBe(link)
+
+    nav.pathname = '/'
+    rerender(ui())
+    expect(document.activeElement).toBe(cartButton())
   })
 })
 
