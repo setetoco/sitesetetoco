@@ -203,7 +203,9 @@ export function VariantPicker({ groups, variants, selected, action, onSelect }: 
   const [announcement, setAnnouncement] = useState('')
 
   const choose = (option: Option) => {
-    if (option.checked && !unavailable(option)) return
+    // O clique leva aonde já se está: nada a trocar nem a dizer. A marcada de uma variação
+    // sem estoque (aberta por link) pode levar a outra, à venda; sem nenhuma, só diz o motivo.
+    if (option.variant?.id === selected.id && !unavailable(option)) return
     setAnnouncement(announcementOf(option, groups, selected))
     if (!unavailable(option) && option.variant) onSelect(option.variant)
   }

@@ -59,6 +59,10 @@ const twoGroups = {
 const vermelhaGrande = variant(34, [2, 22], 5, 2990)
 const sparse = { groups: twoGroups.groups, variants: [brancaPequena, vermelhaGrande] }
 
+/** Aberta por link na Branca/Pequena sem estoque; a Branca/Grande está à venda. */
+const brancaPequenaSoldOut = variant(31, [1, 21], 0)
+const soldOutByLink = { groups: twoGroups.groups, variants: [brancaPequenaSoldOut, brancaGrande] }
+
 /** "Verde" sobrou no grupo, mas nenhuma variação que a página mostra a usa. */
 const unusedOption = { groups: [cor], variants: [branca, vermelha] }
 
@@ -246,9 +250,34 @@ describe('VariantPicker: sem estoque e inexistente', () => {
     expect(onSelect).toHaveBeenLastCalledWith(brancaGrande)
   })
 
-  test('clicar na opção já escolhida não chama onSelect', () => {
+  test('clicar na opção já escolhida de uma variação à venda não chama onSelect nem anuncia', () => {
     const onSelect = renderPicker(oneGroup, branca)
     fireEvent.click(radio(/Branca/))
+    expect(onSelect).not.toHaveBeenCalled()
+    cleanup()
+    const onSelectTwo = renderPicker(twoGroups, brancaPequena)
+    fireEvent.click(radio(/Branca/))
+    fireEvent.click(radio(/Pequena/))
+    expect(onSelectTwo).not.toHaveBeenCalled()
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe('')
+  })
+
+  test('variação sem estoque aberta por link: a opção marcada que tem outra à venda leva a ela', () => {
+    const onSelect = renderPicker(soldOutByLink, brancaPequenaSoldOut)
+    const checked = radio(/Branca/)
+    expect(checked.getAttribute('aria-checked')).toBe('true')
+    expect(checked.getAttribute('aria-disabled')).toBeNull()
+    fireEvent.click(checked)
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(brancaGrande)
+  })
+
+  test('variação sem estoque aberta por link: a opção marcada sem nenhuma à venda não escolhe nada', () => {
+    const onSelect = renderPicker(soldOutByLink, brancaPequenaSoldOut)
+    const checked = radio(/Pequena/)
+    expect(checked.getAttribute('aria-checked')).toBe('true')
+    expect(checked.getAttribute('aria-disabled')).toBe('true')
+    expect(checked.textContent).toContain('sem estoque')
+    fireEvent.click(checked)
     expect(onSelect).not.toHaveBeenCalled()
   })
 })
@@ -412,6 +441,20 @@ describe('VariantPicker: região aria-live', () => {
     renderPicker(unusedOption, branca)
     act(() => fireEvent.click(radio(/Verde/)))
     expect(live()?.textContent).toBe('Verde: indisponível')
+  })
+
+  test('a opção marcada de uma variação sem estoque avisa para onde foi: "…; Tamanho mudou para Grande"', () => {
+    renderPicker(soldOutByLink, brancaPequenaSoldOut)
+    act(() => fireEvent.click(radio(/Branca/)))
+    expect(live()?.textContent?.replace(/\s/g, ' ')).toBe(
+      'Branca: R$ 24,90, disponível; Tamanho mudou para Grande',
+    )
+  })
+
+  test('a opção marcada sem nenhuma à venda segue dizendo "Pequena: sem estoque"', () => {
+    renderPicker(soldOutByLink, brancaPequenaSoldOut)
+    act(() => fireEvent.click(radio(/Pequena/)))
+    expect(live()?.textContent).toBe('Pequena: sem estoque')
   })
 
   test('a escolha que troca o outro grupo avisa: "…; Tamanho mudou para Grande"', () => {
