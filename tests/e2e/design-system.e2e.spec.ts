@@ -286,6 +286,40 @@ test.describe('/design-system: comportamento visual', () => {
     })
   })
 
+  test('quantidade só com botões (carrinho): sem campo, "−" travado em 1, "+" travado no estoque', async ({
+    page,
+  }) => {
+    await page.goto(url)
+    const stepper = page
+      .getByRole('region', { name: 'Componentes' })
+      .getByRole('group', { name: 'Quantidade (estoque: 3)' })
+    await expect(stepper.getByRole('spinbutton')).toHaveCount(0)
+    const minus = stepper.getByRole('button', { name: 'Diminuir quantidade' })
+    const plus = stepper.getByRole('button', { name: 'Aumentar quantidade' })
+    await expect(minus).toHaveAttribute('aria-disabled', 'true')
+    // Limite em texto-desabilitado (Componentes 5), nunca opacidade.
+    expect(await minus.evaluate((el) => getComputedStyle(el).color)).toBe(
+      await tokenColor(page, 'texto-desabilitado'),
+    )
+    const value = stepper.getByRole('status')
+    await expect(async () => {
+      await plus.click()
+      await expect(value).toHaveText('Quantidade (estoque: 3): 3', { timeout: 500 })
+    }).toPass()
+    await expect(plus).toHaveAttribute('aria-disabled', 'true')
+    await expect(page.getByText('Máximo disponível: 3')).toBeVisible()
+  })
+
+  test('selos: os dois tamanhos (md do card, lg da página de produto)', async ({ page }) => {
+    await page.goto(url)
+    const paddings = await page
+      .getByRole('region', { name: 'Componentes' })
+      .locator('[data-slot="badge"]')
+      .evaluateAll((els) => els.map((el) => getComputedStyle(el).padding))
+    expect(paddings).toContain('2px 10px')
+    expect(paddings).toContain('4px 12px')
+  })
+
   test('fundo creme liso: body sem imagem, textura ou gradiente', async ({ page }) => {
     await page.goto(url)
     const bg = await page.evaluate(() => {

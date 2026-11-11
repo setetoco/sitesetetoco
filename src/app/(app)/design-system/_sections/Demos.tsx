@@ -51,6 +51,20 @@ export function QuantitySoldOutDemo() {
   )
 }
 
+/** Só os botões, como na linha do carrinho: nasce em 1 ("−" travado) e trava no estoque. */
+export function QuantityStepperDemo() {
+  const [value, setValue] = useState(1)
+  return (
+    <QuantitySelector
+      value={value}
+      max={3}
+      onChange={setValue}
+      label="Quantidade (estoque: 3)"
+      stepperOnly
+    />
+  )
+}
+
 /** Filtro de múltipla escolha: cada chip liga e desliga (`aria-pressed`). */
 export function ChipDemo() {
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set(['Velas']))

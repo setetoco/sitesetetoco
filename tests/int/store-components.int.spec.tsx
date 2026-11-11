@@ -195,6 +195,119 @@ describe('QuantitySelector', () => {
     expect(screen.getByLabelText('Quantidade').getAttribute('aria-label')).toBe('Quantidade')
     expect(document.querySelector('label')).toBeNull()
   })
+
+  test('busy: os dois botões ficam aria-disabled (nunca disabled, o foco fica) e não mudam o valor', () => {
+    const onChange = vi.fn()
+    render(<QuantitySelector value={2} max={5} onChange={onChange} label="Quantidade" busy />)
+    for (const name of ['Diminuir quantidade', 'Aumentar quantidade']) {
+      const button = screen.getByRole<HTMLButtonElement>('button', { name })
+      expect(button.getAttribute('aria-disabled')).toBe('true')
+      expect(button.disabled).toBe(false)
+      fireEvent.click(button)
+    }
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  test('status: substitui o texto embutido (ex.: linha acima do estoque, não "Sem estoque")', () => {
+    render(
+      <QuantitySelector
+        value={3}
+        max={0}
+        onChange={vi.fn()}
+        label="Quantidade"
+        status="Só 2 disponíveis. Diminua a quantidade."
+      />,
+    )
+    expect(screen.getByText('Só 2 disponíveis. Diminua a quantidade.')).toBeTruthy()
+    expect(screen.queryByText('Sem estoque')).toBeNull()
+  })
+
+  test('status={null}: nenhum texto, mesmo no máximo', () => {
+    render(
+      <QuantitySelector value={5} max={5} onChange={vi.fn()} label="Quantidade" status={null} />,
+    )
+    expect(screen.queryByText(/Máximo disponível/)).toBeNull()
+  })
+
+  describe('stepperOnly (só os botões, linha do carrinho)', () => {
+    function Stepper({ max = 3, initial = 1 }: { max?: number; initial?: number }) {
+      const [value, setValue] = React.useState(initial)
+      return (
+        <QuantitySelector
+          value={value}
+          max={max}
+          onChange={setValue}
+          label="Quantidade"
+          stepperOnly
+        />
+      )
+    }
+    const shown = () => screen.getByRole('status')
+
+    test('sem campo digitável: nenhum input, o número aparece entre os botões', () => {
+      render(<Stepper initial={2} />)
+      expect(document.querySelector('input')).toBeNull()
+      expect(screen.queryByRole('spinbutton')).toBeNull()
+      expect(shown().textContent).toContain('2')
+    })
+
+    test('o grupo leva o nome e cada botão tem o seu', () => {
+      render(<Stepper />)
+      const group = screen.getByRole('group', { name: 'Quantidade' })
+      expect(group.contains(screen.getByRole('button', { name: 'Diminuir quantidade' }))).toBe(true)
+      expect(group.contains(screen.getByRole('button', { name: 'Aumentar quantidade' }))).toBe(true)
+    })
+
+    test('o número é anunciado (aria-live educado) com o nome do campo', () => {
+      render(<Stepper />)
+      fireEvent.click(screen.getByRole('button', { name: 'Aumentar quantidade' }))
+      expect(shown().getAttribute('aria-live')).toBe('polite')
+      expect(shown().textContent).toBe('Quantidade: 2')
+    })
+
+    test('"−" fica aria-disabled em 1', () => {
+      const onChange = vi.fn()
+      render(
+        <QuantitySelector value={1} max={3} onChange={onChange} label="Quantidade" stepperOnly />,
+      )
+      const minus = screen.getByRole('button', { name: 'Diminuir quantidade' })
+      expect(minus.getAttribute('aria-disabled')).toBe('true')
+      fireEvent.click(minus)
+      expect(onChange).not.toHaveBeenCalled()
+    })
+
+    test('"+" fica aria-disabled no máximo, com "Máximo disponível: N" ligado ao botão', () => {
+      render(<Stepper max={3} initial={2} />)
+      const plus = screen.getByRole('button', { name: 'Aumentar quantidade' })
+      fireEvent.click(plus)
+      expect(plus.getAttribute('aria-disabled')).toBe('true')
+      fireEvent.click(plus)
+      expect(shown().textContent).toBe('Quantidade: 3')
+      const reason = screen.getByText('Máximo disponível: 3')
+      expect((plus.getAttribute('aria-describedby') ?? '').split(' ')).toContain(reason.id)
+    })
+
+    test('rótulo visível por padrão; showLabel={false} põe o nome em aria-label do grupo', () => {
+      const { unmount } = render(<Stepper />)
+      expect(screen.getByText('Quantidade', { selector: 'span' })).toBeTruthy()
+      unmount()
+      render(
+        <QuantitySelector
+          value={1}
+          max={3}
+          onChange={vi.fn()}
+          label="Quantidade de Guia de Xangô"
+          stepperOnly
+          showLabel={false}
+        />,
+      )
+      expect(
+        screen
+          .getByRole('group', { name: 'Quantidade de Guia de Xangô' })
+          .getAttribute('aria-label'),
+      ).toBe('Quantidade de Guia de Xangô')
+    })
+  })
 })
 
 describe('Chip', () => {

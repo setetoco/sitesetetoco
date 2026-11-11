@@ -9,7 +9,14 @@ import { SecurityNotice } from '@/components/store/SecurityNotice'
 import { ProductGridSkeleton } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
 
-import { BaseControlsDemo, BrFieldsDemo, ChipDemo, ProductCardsDemo, ToastDemo } from './Demos'
+import {
+  BaseControlsDemo,
+  BrFieldsDemo,
+  ChipDemo,
+  ProductCardsDemo,
+  QuantityStepperDemo,
+  ToastDemo,
+} from './Demos'
 import { Section, Subsection } from './Section'
 
 /**
@@ -76,6 +83,26 @@ export function ComponentsSection() {
             <Badge tone="warning">Sob encomenda</Badge>
             <Badge tone="error">Esgotado</Badge>
           </div>
+          <div className="flex flex-wrap gap-2">
+            <Badge tone="success" size="lg">
+              Disponível
+            </Badge>
+            <Badge tone="warning" size="lg">
+              Sob encomenda
+            </Badge>
+          </div>
+          <p className="text-xs text-texto-secundario">
+            Em cima, o tamanho <code className="font-codigo">md</code> (card); embaixo, o{' '}
+            <code className="font-codigo">lg</code> (página de produto).
+          </p>
+        </Subsection>
+
+        <Subsection title="Quantidade só com botões (carrinho)">
+          <QuantityStepperDemo />
+          <p className="text-xs text-texto-secundario">
+            Sem campo para digitar: o carrinho só soma ou tira 1. O número novo é anunciado ao
+            leitor de tela.
+          </p>
         </Subsection>
 
         <Subsection title="Chips de filtro">
