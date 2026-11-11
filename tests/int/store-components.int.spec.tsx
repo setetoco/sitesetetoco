@@ -545,6 +545,24 @@ describe('Badge', () => {
     render(<Badge>Novo</Badge>)
     expect(screen.getByText('Novo').querySelector('[data-slot="badge-dot"]')).toBeNull()
   })
+
+  test('dois tamanhos: `md` é o .p-badge do card (2 × 10 px); `lg` é o .badge da página de produto (4 × 12 px)', () => {
+    render(
+      <>
+        <Badge tone="success">Card</Badge>
+        <Badge tone="success" size="lg">
+          Página
+        </Badge>
+      </>,
+    )
+    const classes = (text: string) =>
+      screen.getByText(text).closest('[data-slot="badge"]')!.className.split(' ')
+    expect(classes('Card')).toEqual(
+      expect.arrayContaining(['px-2.5', 'py-0.5', 'leading-compacta']),
+    )
+    expect(classes('Página')).toEqual(expect.arrayContaining(['px-3', 'py-1', 'leading-texto']))
+    expect(classes('Página')).not.toEqual(expect.arrayContaining(['px-2.5']))
+  })
 })
 
 describe('Carregando (skeleton)', () => {

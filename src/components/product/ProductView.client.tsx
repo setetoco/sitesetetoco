@@ -72,8 +72,7 @@ export function ProductView({ data, initialVariantId }: Props) {
         </SectionTitle>
 
         <div>
-          {/* o respiro do `.badge` de produto.html, maior que o do selo do card */}
-          <Badge tone={available ? 'success' : 'error'} className="px-3 py-1 leading-texto">
+          <Badge tone={available ? 'success' : 'error'} size="lg">
             {available ? 'Disponível' : 'Esgotado'}
           </Badge>
         </div>
