@@ -7,6 +7,11 @@ settings:
 overrides:
   dompurify: 3.4.17
 
+patchedDependencies:
+  '@payloadcms/plugin-ecommerce@3.92.1':
+    hash: 8a9c284209e581814a9b9833e8c5a5b8a3d4d39f39c2abed887e7e05ae95e456
+    path: patches/@payloadcms__plugin-ecommerce@3.92.1.patch
+
 importers:
 
   .:
@@ -37,7 +42,7 @@ importers:
         version: 3.92.1(@types/react@19.2.14)(monaco-editor@0.57.0)(next@16.4.1(@babel/core@7.29.7)(@playwright/test@1.63.0)(@types/node@22.19.9)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(sass@1.77.4))(payload@3.92.1(graphql@16.14.2)(typescript@5.7.2))(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@5.7.2)
       '@payloadcms/plugin-ecommerce':
         specifier: 3.92.1
-        version: 3.92.1(@types/react@19.2.14)(monaco-editor@0.57.0)(next@16.4.1(@babel/core@7.29.7)(@playwright/test@1.63.0)(@types/node@22.19.9)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(sass@1.77.4))(payload@3.92.1(graphql@16.14.2)(typescript@5.7.2))(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@5.7.2)
+        version: 3.92.1(patch_hash=8a9c284209e581814a9b9833e8c5a5b8a3d4d39f39c2abed887e7e05ae95e456)(@types/react@19.2.14)(monaco-editor@0.57.0)(next@16.4.1(@babel/core@7.29.7)(@playwright/test@1.63.0)(@types/node@22.19.9)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(sass@1.77.4))(payload@3.92.1(graphql@16.14.2)(typescript@5.7.2))(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@5.7.2)
       '@payloadcms/plugin-form-builder':
         specifier: 3.92.1
         version: 3.92.1(@types/react@19.2.14)(monaco-editor@0.57.0)(next@16.4.1(@babel/core@7.29.7)(@playwright/test@1.63.0)(@types/node@22.19.9)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(sass@1.77.4))(payload@3.92.1(graphql@16.14.2)(typescript@5.7.2))(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@5.7.2)
@@ -6933,7 +6938,7 @@ snapshots:
       - supports-color
       - typescript
 
-  '@payloadcms/plugin-ecommerce@3.92.1(@types/react@19.2.14)(monaco-editor@0.57.0)(next@16.4.1(@babel/core@7.29.7)(@playwright/test@1.63.0)(@types/node@22.19.9)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(sass@1.77.4))(payload@3.92.1(graphql@16.14.2)(typescript@5.7.2))(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@5.7.2)':
+  '@payloadcms/plugin-ecommerce@3.92.1(patch_hash=8a9c284209e581814a9b9833e8c5a5b8a3d4d39f39c2abed887e7e05ae95e456)(@types/react@19.2.14)(monaco-editor@0.57.0)(next@16.4.1(@babel/core@7.29.7)(@playwright/test@1.63.0)(@types/node@22.19.9)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(sass@1.77.4))(payload@3.92.1(graphql@16.14.2)(typescript@5.7.2))(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@5.7.2)':
     dependencies:
       '@payloadcms/translations': 3.92.1
       '@payloadcms/ui': 3.92.1(@types/react@19.2.14)(monaco-editor@0.57.0)(next@16.4.1(@babel/core@7.29.7)(@playwright/test@1.63.0)(@types/node@22.19.9)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(sass@1.77.4))(payload@3.92.1(graphql@16.14.2)(typescript@5.7.2))(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@5.7.2)

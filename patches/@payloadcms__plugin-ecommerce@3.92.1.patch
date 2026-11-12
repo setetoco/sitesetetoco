@@ -1,0 +1,17 @@
+diff --git a/dist/react/provider/index.js b/dist/react/provider/index.js
+index 401822f4d0ae3fed7c2c018c6bb8abcc3413b6f1..db7aea0d72273e2fb1ff2f07dafb5467b4f5de2e 100644
+--- a/dist/react/provider/index.js
++++ b/dist/react/provider/index.js
+@@ -192,10 +192,10 @@ export const EcommerceProvider = ({ addressesSlug = 'addresses', api, cartsSlug
+         if (!cartID) {
+             return;
+         }
+-        const updatedCart = await getCart(cartID);
++        const updatedCart = await getCart(cartID, { secret: cartSecret });
+         setCart(updatedCart);
+     }, [
+-        cartID,
++        cartID, cartSecret,
+         getCart
+     ]);
+     // Persist cart ID and secret to localStorage
