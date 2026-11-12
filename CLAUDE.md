@@ -30,7 +30,7 @@ Brazilian e-commerce store. Only Brazil, prices in BRL, physical inventory.
 - `pnpm check:launch` — fails while any leftover from the Payload example exists (Stripe, Payload brand, US data, English text); run before launch, never part of `test:int`
 - `pnpm generate:types` — run after changing collections or globals
 - `pnpm generate:importmap` — run after adding custom admin components
-- Tests use the test database from `.env.test` (Neon branch), never the dev database.
+- Tests use the test database from `.env.test` (local Postgres `sitesetetoco_test`), never the dev database (`sitesetetoco_dev`). Neon is for production only (see `docs/stack.md`).
 
 ## Pronto (toda etapa)
 
