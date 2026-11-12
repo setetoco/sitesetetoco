@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
 import { getPayload } from 'payload'
 
@@ -8,7 +9,9 @@ import {
   FIXTURE_PRODUCTS,
   seedCatalogFixtures,
 } from '../helpers/catalogFixtures'
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { refreshDevCache, refreshPage, refreshProductPage } from '../helpers/devCache'
+import { smallTouchTargets } from '../helpers/touch'
 
 /**
  * Carrinho num navegador de verdade (spec docs/superpowers/specs/2026-11-11-carrinho-design.md,
@@ -64,12 +67,8 @@ test.beforeAll(async ({ request }) => {
 test.afterAll(async ({ request }) => {
   test.setTimeout(120_000)
   const payload = await getPayload({ config })
-  // Os carrinhos apontam para os produtos do e2e: saem antes deles.
-  await payload.delete({
-    collection: 'carts',
-    where: { createdAt: { greater_than_equal: startedAt.toISOString() } },
-    context: { disableRevalidate: true },
-  })
+  // Os carrinhos (apontam para os produtos do e2e) e os clientes da rodada saem antes do catálogo.
+  await deleteDocsCreatedSince(startedAt)
   await deleteCatalogFixtures(payload)
   await refreshDevCache(request)
   for (const { slug } of [GUIDE, YELLOW, BLUE]) {
@@ -441,5 +440,524 @@ test.describe('carrinho sem JavaScript', () => {
     } finally {
       await context.close()
     }
+  })
+})
+
+// ---------------------------------------------------------------------------------------
+// 12C: estoque baixado, produto despublicado, duas abas, cliques rápidos, cliente logado,
+// acessibilidade e a barra do celular. Quem muda o banco (estoque, publicação) devolve o
+// valor no próprio `finally` (o seed não regrava produto já gravado) e regrava o cache.
+// ---------------------------------------------------------------------------------------
+
+const MOBILE = { width: 320, height: 800 }
+const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+const SMALL_SKU = GUIDE.variants!.find(({ option }) => option === SMALL)!.sku
+const QUANTITY_FAILURE = 'Não foi possível mudar a quantidade. O estoque pode ter mudado.'
+const LOCKED_REASON = 'Remova os itens indisponíveis ou ajuste a quantidade para continuar.'
+const UNREADABLE = 'Produto indisponível'
+const noRevalidate = { disableRevalidate: true }
+
+const summary = (page: Page) => page.getByRole('complementary', { name: 'Resumo do pedido' })
+const subtotalOf = (root: Locator) => root.locator('p').filter({ hasText: /^Subtotal/ })
+const mobileBar = (page: Page) => page.locator('[data-slot="cart-mobile-bar"]')
+const toastWith = (page: Page, text: string) =>
+  page.locator('[data-sonner-toast]').filter({ hasText: text })
+
+/** Página inteira (cabeçalho, conteúdo e rodapé), WCAG 2.2 AA (como em product.e2e.spec.ts). */
+async function expectNoAxeViolations(page: Page) {
+  const found = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
+  expect(
+    found.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`),
+  ).toEqual([])
+}
+
+/**
+ * Em 320 px: toque mínimo de 44 px na página inteira e sem rolagem lateral. Mede com os
+ * avisos já fechados: o `<li>` do toast (focável) não é alvo de toque, os botões dele são
+ * (Ruling 31), e enquanto entra ele mede 1×1.
+ */
+async function expectMobileFit(page: Page) {
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 })
+  expect(await smallTouchTargets(page, 'body')).toEqual([])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    MOBILE.width,
+  )
+}
+
+/**
+ * "Finalizar compra" dentro de `root`, o visível (no resumo a partir de `lg`, na barra
+ * abaixo; o mini-carrinho tem o dele): travado = botão `aria-disabled` com o motivo como
+ * descrição, sem link; livre = o link para `/checkout`, sem o motivo.
+ */
+async function expectCheckoutLocked(root: Locator, locked: boolean) {
+  const button = root.getByRole('button', { name: 'Finalizar compra' })
+  const link = root.getByRole('link', { name: 'Finalizar compra' })
+  if (locked) {
+    await expect(button).toHaveAttribute('aria-disabled', 'true')
+    await expect(button).toHaveAccessibleDescription(LOCKED_REASON)
+    await expect(link).toHaveCount(0)
+  } else {
+    await expect(link).toHaveAttribute('href', '/checkout')
+    await expect(button).toHaveCount(0)
+    await expect(root.getByText(LOCKED_REASON)).toHaveCount(0)
+  }
+}
+
+/** Tab até `target` (no máximo `max` vezes): prova que o teclado chega lá. */
+async function tabTo(page: Page, target: Locator, max = 120) {
+  for (let i = 0; i < max; i++) {
+    await page.keyboard.press('Tab')
+    if (await target.evaluate((el) => el === document.activeElement)) return
+  }
+  throw new Error(`Tab não chegou ao controle em ${max} toques`)
+}
+
+/** O elemento em foco é `target` e o anel aparece (`:focus-visible`, foco pelo teclado). */
+async function expectKeyboardFocus(target: Locator) {
+  await expect(target).toBeFocused()
+  expect(await target.evaluate((el) => el.matches(':focus-visible'))).toBe(true)
+}
+
+/** Id no banco de teste: produto pelo slug ou variação pelo sku. */
+async function idOf(collection: 'products' | 'variants', key: string): Promise<number> {
+  const payload = await getPayload({ config })
+  const { docs } = await payload.find({
+    collection,
+    where: collection === 'products' ? { slug: { equals: key } } : { sku: { equals: key } },
+    depth: 0,
+    limit: 1,
+    pagination: false,
+  })
+  expect(docs[0], key).toBeDefined()
+  return docs[0]!.id
+}
+
+/** Muda o estoque ou a publicação de um produto ou variação direto no banco (fora do Next). */
+async function updateInDb(
+  collection: 'products' | 'variants',
+  id: number,
+  data: { inventory?: number; _status?: 'draft' | 'published' },
+) {
+  const payload = await getPayload({ config })
+  await payload.update({ collection, id, data, context: noRevalidate })
+}
+
+/**
+ * Cliente (perfil `customer`) com um carrinho na conta, gravados pela API local, e já
+ * logado neste contexto (o cookie do `POST /api/users/login` vale para a página). Os dois
+ * saem no `afterAll` (`deleteDocsCreatedSince`).
+ */
+async function customerWithCart(
+  page: Page,
+  items: { product: number; variant?: number; quantity: number }[],
+) {
+  const payload = await getPayload({ config })
+  const email = `e2e-carrinho-${Date.now()}@example.com`
+  const password = 'senha-do-e2e-do-carrinho'
+  const user = await payload.create({
+    collection: 'users',
+    data: { email, password, name: 'Cliente do e2e', roles: ['customer'] },
+    context: noRevalidate,
+  })
+  await payload.create({
+    collection: 'carts',
+    data: { customer: user.id, items, currency: 'BRL' },
+    context: noRevalidate,
+  })
+  const response = await page.request.post(`${base}/api/users/login`, {
+    data: { email, password },
+  })
+  expect(response.status()).toBe(200)
+}
+
+/** Quanto o carrinho da conta demora para chegar ao navegador (só a leitura `GET /api/carts/<id>`). */
+const ACCOUNT_CART_DELAY_MS = 2_000
+async function delayCartReads(page: Page) {
+  await page.route(/\/api\/carts\/\d+(\?|$)/, async (route) => {
+    if (route.request().method() === 'GET') {
+      await new Promise((resolve) => setTimeout(resolve, ACCOUNT_CART_DELAY_MS))
+    }
+    await route.continue()
+  })
+}
+
+test.describe('carrinho: estoque que mudou depois de adicionar', () => {
+  test('linha acima do estoque: "Só N disponíveis", "−" funciona, "Finalizar compra" travado (página, barra e mini-carrinho)', async ({
+    page,
+    request,
+  }) => {
+    const variant = await idOf('variants', SMALL_SKU)
+    const line = await guideInCartPage(page)
+    for (let quantity = 2; quantity <= 4; quantity++) {
+      await plus(line).click()
+      await expectQuantity(line, GUIDE.title, quantity)
+    }
+    try {
+      // O estoque cai para 2 no painel com 4 no carrinho: o "+" é recusado pelo servidor e
+      // o estoque atual vem da rota de estoque.
+      await updateInDb('variants', variant, { inventory: 2 })
+      await plus(line).click()
+      await expect(page.getByText(QUANTITY_FAILURE)).toBeVisible()
+      await expect(page.getByText('Item adicionado ao carrinho.')).toHaveCount(0)
+      await expectQuantity(line, GUIDE.title, 4)
+      const overStock = line.getByText('Só 2 disponíveis. Diminua a quantidade.')
+      await expect(overStock).toBeVisible()
+      await expect(plus(line)).toHaveAttribute('aria-disabled', 'true')
+      await expectCheckoutLocked(page.getByRole('main'), true)
+
+      // "−" funciona acima do estoque; com 3 segue acima: trava e motivo continuam.
+      await minus(line).click()
+      await expectQuantity(line, GUIDE.title, 3)
+      await expect(overStock).toBeVisible()
+      await expect(page.getByText(itemsLabel(3), { exact: true })).toBeVisible()
+      await expect(subtotalOf(summary(page))).toHaveText('SubtotalR$ 98,70')
+      await expectCheckoutLocked(page.getByRole('main'), true)
+
+      // Celular: a barra presa segue a mesma trava (o motivo é o do resumo).
+      await page.setViewportSize(MOBILE)
+      await expect(mobileBar(page)).toBeVisible()
+      await expectCheckoutLocked(mobileBar(page), true)
+      await expectCheckoutLocked(page.getByRole('main'), true)
+      await page.setViewportSize(DESKTOP)
+
+      // Mini-carrinho (em outra página da loja): a mesma linha e a mesma trava.
+      await line.getByRole('link', { name: GUIDE.title }).click()
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(GUIDE.title)
+      await headerCart(page).click()
+      const panel = miniCart(page)
+      const miniLine = cartLine(panel.getByRole('list', { name: 'Itens do carrinho' }), GUIDE.title)
+      await expect(miniLine.getByText('Só 2 disponíveis. Diminua a quantidade.')).toBeVisible()
+      await expectCheckoutLocked(panel, true)
+
+      // Com 2 (o estoque), a linha volta ao normal e "Finalizar compra" libera.
+      await minus(miniLine).click()
+      await expectQuantity(miniLine, GUIDE.title, 2)
+      await expect(miniLine.getByText(/disponíveis\. Diminua/)).toHaveCount(0)
+      await expect(plus(miniLine)).toHaveAttribute('aria-disabled', 'true')
+      await expectCheckoutLocked(panel, false)
+    } finally {
+      await updateInDb('variants', variant, { inventory: SMALL_STOCK })
+      expect(await refreshProductPage(request, GUIDE.slug)).toBe(200)
+    }
+  })
+
+  test('produto despublicado: "Produto indisponível" só com "Remover"; contagem e subtotal coerentes; axe em 1440 e 320 px', async ({
+    page,
+    request,
+  }) => {
+    const yellow = await idOf('products', YELLOW.slug)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openCategory(page)
+    await addOnCard(page, YELLOW.title, 1)
+    await addOnCard(page, BLUE.title, 2)
+    await goToCartPage(page)
+    const list = cartList(page)
+    await plus(cartLine(list, YELLOW.title)).click()
+    await expectQuantity(cartLine(list, YELLOW.title), YELLOW.title, 2)
+    try {
+      await updateInDb('products', yellow, { _status: 'draft' })
+      // A próxima leitura do carrinho (depois de mudar a outra linha) traz o 02 só como id.
+      const blue = cartLine(list, BLUE.title)
+      await plus(blue).click()
+      await expectQuantity(blue, BLUE.title, 2)
+
+      const gone = list.getByRole('listitem').filter({ hasText: UNREADABLE })
+      await expect(gone).toHaveCount(1)
+      await expect(lineNames(list)).toHaveText([UNREADABLE, BLUE.title])
+      await expect(gone.getByRole('button', { name: `Remover ${UNREADABLE}` })).toBeVisible()
+      await expect(gone.getByRole('group')).toHaveCount(0)
+      await expect(gone.getByRole('link')).toHaveCount(0)
+      await expect(gone.getByText(/R\$/)).toHaveCount(0)
+      // A contagem soma tudo o que está no carrinho; o subtotal, só o que está à venda.
+      await expect(page.getByText(itemsLabel(4), { exact: true })).toBeVisible()
+      await expect(subtotalOf(summary(page))).toHaveText('SubtotalR$ 45,80')
+      await expectCheckoutLocked(page.getByRole('main'), true)
+
+      await expectNoAxeViolations(page)
+      await page.setViewportSize(MOBILE)
+      await expectNoAxeViolations(page)
+      await expectMobileFit(page)
+      await page.setViewportSize(DESKTOP)
+
+      await gone.getByRole('button', { name: `Remover ${UNREADABLE}` }).click()
+      await expect(lineNames(list)).toHaveText([BLUE.title])
+      await expect(page.getByText(itemsLabel(2), { exact: true })).toBeVisible()
+      await expect(subtotalOf(summary(page))).toHaveText('SubtotalR$ 45,80')
+      await expectCheckoutLocked(page.getByRole('main'), false)
+    } finally {
+      await updateInDb('products', yellow, { _status: 'published' })
+      await refreshDevCache(request)
+      expect(await refreshProductPage(request, YELLOW.slug)).toBe(200)
+      expect(await refreshPage(request, CATEGORY_PATH)).toBe(200)
+    }
+  })
+
+  test('duas abas (estoque 2): a aba A põe 2, a B tenta mais 1 → aviso de falha e o limite certo, sem sucesso', async ({
+    page,
+    request,
+  }) => {
+    const yellow = await idOf('products', YELLOW.slug)
+    try {
+      await updateInDb('products', yellow, { inventory: 2 })
+      expect(await refreshProductPage(request, YELLOW.slug)).toBe(200)
+      // Aba A: 1 unidade (o carrinho nasce e a chave dele fica no `localStorage` do contexto).
+      await openProduct(page, YELLOW, '')
+      await addOnProductPage(page, 1)
+
+      // Aba B, no mesmo contexto: abre `/carrinho` e lê o mesmo carrinho (1 unidade).
+      const tabB = await page.context().newPage()
+      await tabB.goto(`${base}${CART_PATH}`)
+      const lineB = cartLine(cartList(tabB), YELLOW.title)
+      await expectQuantity(lineB, YELLOW.title, 1)
+      await expectHydrated(plus(lineB))
+
+      // A aba A põe a 2ª (todo o estoque); a B não sabe.
+      await addOnProductPage(page, 2)
+
+      await plus(lineB).click()
+      await expect(tabB.getByText(QUANTITY_FAILURE)).toBeVisible()
+      await expect(tabB.getByText('Item adicionado ao carrinho.')).toHaveCount(0)
+      // O limite certo: a B relê o carrinho e mostra a quantidade real (2, todo o estoque).
+      await expectQuantity(lineB, YELLOW.title, 2)
+      await expect(plus(lineB)).toHaveAttribute('aria-disabled', 'true')
+      await expect(plus(lineB)).toHaveAccessibleDescription('Máximo disponível: 2')
+      await expect(lineB.getByText('Máximo disponível: 2')).toBeVisible()
+    } finally {
+      await updateInDb('products', yellow, { inventory: YELLOW.inventory })
+      expect(await refreshProductPage(request, YELLOW.slug)).toBe(200)
+    }
+  })
+
+  test('cliques rápidos em "+": um pedido por vez e a quantidade final certa (na tela e no banco)', async ({
+    page,
+  }) => {
+    const line = await guideInCartPage(page)
+    const updates: string[] = []
+    let inFlight = 0
+    let mostInFlight = 0
+    const isUpdate = (url: string) => /\/api\/carts\/\d+\/update-item/.test(url)
+    page.on('request', (req) => {
+      if (!isUpdate(req.url())) return
+      updates.push(req.url())
+      inFlight++
+      mostInFlight = Math.max(mostInFlight, inFlight)
+    })
+    const done = (req: { url: () => string }) => {
+      if (isUpdate(req.url())) inFlight--
+    }
+    page.on('requestfinished', done)
+    page.on('requestfailed', done)
+
+    // Três cliques no mesmo instante (antes de o React redesenhar o "+" ocupado).
+    await plus(line).evaluate((button: HTMLElement) => {
+      button.click()
+      button.click()
+      button.click()
+    })
+    await expectQuantity(line, GUIDE.title, 4)
+    await expect(plus(line)).not.toHaveAttribute('aria-disabled')
+    expect(updates).toHaveLength(3)
+    expect(mostInFlight, 'pedidos ao mesmo tempo').toBe(1)
+
+    const cartId = Number(/\/api\/carts\/(\d+)\//.exec(updates[0]!)![1])
+    const payload = await getPayload({ config })
+    const cart = await payload.findByID({ collection: 'carts', id: cartId, depth: 0 })
+    expect(cart.items?.map(({ quantity }) => quantity)).toEqual([4])
+  })
+})
+
+test.describe('carrinho: cliente logado', () => {
+  test('abre /carrinho direto: esqueleto até o carrinho da conta chegar, nunca "vazio"', async ({
+    page,
+  }) => {
+    await customerWithCart(page, [{ product: await idOf('products', YELLOW.slug), quantity: 2 }])
+    await recordEmptyCart(page)
+    await delayCartReads(page)
+    await page.setViewportSize(DESKTOP)
+    await page.goto(`${base}${CART_PATH}`)
+
+    await expect(page.locator('[data-slot="cart-skeleton"]')).toBeVisible()
+    const line = cartLine(cartList(page), YELLOW.title)
+    await expectQuantity(line, YELLOW.title, 2)
+    await expect(page.getByText(itemsLabel(2), { exact: true })).toBeVisible()
+    await expect(page.locator('[data-slot="cart-skeleton"]')).toHaveCount(0)
+    expect(await emptyCartSeen(page), '"vazio" apareceu antes do carrinho da conta').toBe(false)
+  })
+
+  test('em 1440×900 o esqueleto do resumo tem a altura do resumo pronto', async ({ page }) => {
+    await customerWithCart(page, [{ product: await idOf('products', YELLOW.slug), quantity: 2 }])
+    await delayCartReads(page)
+    await page.setViewportSize(DESKTOP)
+    await page.goto(`${base}${CART_PATH}`)
+
+    // O esqueleto: a lista (`ul`) e o resumo (`div`), lado a lado na grade.
+    const skeleton = page.locator('[data-slot="cart-skeleton"] > div > div')
+    await expect(skeleton).toBeVisible()
+    const before = (await skeleton.boundingBox())!
+    await expectCheckoutLocked(summary(page), false)
+    const after = (await summary(page).boundingBox())!
+    test.info().annotations.push({
+      type: 'altura do resumo',
+      description: `esqueleto ${before.height} px, pronto ${after.height} px`,
+    })
+    expect(Math.abs(after.height - before.height), 'altura').toBeLessThanOrEqual(1)
+    expect(Math.abs(after.y - before.y), 'topo').toBeLessThanOrEqual(1)
+  })
+})
+
+/** O 02 (1) e o 03 (2) no carrinho, pelos cartões, e a página `/carrinho` aberta. */
+async function twoLinesInCartPage(page: Page) {
+  await openCategory(page)
+  await addOnCard(page, YELLOW.title, 1)
+  await addOnCard(page, BLUE.title, 2)
+  await goToCartPage(page)
+  const blue = cartLine(cartList(page), BLUE.title)
+  await plus(blue).click()
+  await expectQuantity(blue, BLUE.title, 2)
+}
+
+test.describe('carrinho: acessibilidade', () => {
+  test('com itens: axe em 1440 e 320 px; em 320 px, toque ≥ 44 px e sem rolagem lateral', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await twoLinesInCartPage(page)
+    // O link do cabeçalho diz a contagem que mostra (WCAG 2.5.3) e que esta é a página.
+    const headerLink = page.getByRole('banner').getByRole('link', { name: /^Carrinho/ })
+    await expect(headerLink).toHaveAccessibleName('Carrinho, 3 itens, você está nesta página')
+    await expect(headerLink).toHaveAttribute('aria-current', 'page')
+    await expectNoAxeViolations(page)
+    await page.setViewportSize(MOBILE)
+    await expectNoAxeViolations(page)
+    await expectMobileFit(page)
+  })
+
+  test('vazio: axe em 1440 e 320 px; em 320 px, toque ≥ 44 px e sem rolagem lateral', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.setViewportSize(DESKTOP)
+    await page.goto(`${base}${CART_PATH}`)
+    await expect(page.getByRole('main').getByRole('heading', { name: EMPTY_TITLE })).toBeVisible()
+    await expect(
+      page.getByRole('banner').getByRole('link', { name: /^Carrinho/ }),
+    ).toHaveAccessibleName('Carrinho, você está nesta página')
+    await expectNoAxeViolations(page)
+    await page.setViewportSize(MOBILE)
+    await expectNoAxeViolations(page)
+    await expectMobileFit(page)
+  })
+
+  test('teclado: nome, "Remover", "−", "+", "Finalizar compra" e "Continuar comprando", na ordem; Enter e Espaço mudam a quantidade', async ({
+    page,
+  }) => {
+    const line = await guideInCartPage(page)
+    const name = line.getByRole('link', { name: GUIDE.title })
+    const remove = line.getByRole('button', { name: `Remover ${GUIDE.title}` })
+    // Entra pela ordem da página, desde o topo.
+    await page.locator('body').focus()
+    await tabTo(page, name)
+    await expectKeyboardFocus(name)
+
+    await page.keyboard.press('Tab')
+    await expectKeyboardFocus(remove)
+    await page.keyboard.press('Tab')
+    await expectKeyboardFocus(minus(line))
+    await page.keyboard.press('Tab')
+    await expectKeyboardFocus(plus(line))
+
+    // Enter e Espaço no "+": a quantidade sobe e o foco fica no mesmo botão.
+    await page.keyboard.press('Enter')
+    await expectQuantity(line, GUIDE.title, 2)
+    await expectKeyboardFocus(plus(line))
+    await page.keyboard.press('Space')
+    await expectQuantity(line, GUIDE.title, 3)
+    await expectKeyboardFocus(plus(line))
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Enter')
+    await expectQuantity(line, GUIDE.title, 2)
+    await expectKeyboardFocus(minus(line))
+
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    await expectKeyboardFocus(summary(page).getByRole('link', { name: 'Finalizar compra' }))
+    await page.keyboard.press('Tab')
+    await expectKeyboardFocus(summary(page).getByRole('link', { name: 'Continuar comprando' }))
+
+    // "Remover" pelo teclado: o carrinho fica vazio e o foco vai ao título.
+    await remove.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('main').getByRole('heading', { name: EMPTY_TITLE })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Seu carrinho' })).toBeFocused()
+  })
+})
+
+test.describe('carrinho: barra do celular', () => {
+  test('só abaixo de lg; o rodapé, o toast e o foco nunca ficam atrás dela', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await twoLinesInCartPage(page)
+    const bar = mobileBar(page)
+
+    // A partir de `lg` (1024 px) não há barra; o dourado é o do resumo.
+    for (const width of [DESKTOP.width, 1024]) {
+      await page.setViewportSize({ width, height: DESKTOP.height })
+      await expect(bar, `${width} px`).toBeHidden()
+      await expect(summary(page).getByRole('link', { name: 'Finalizar compra' })).toBeVisible()
+    }
+    // Abaixo: a barra, com o Total e o único "Finalizar compra" visível.
+    for (const viewport of [{ width: 1023, height: DESKTOP.height }, MOBILE]) {
+      await page.setViewportSize(viewport)
+      await expect(bar, `${viewport.width} px`).toBeVisible()
+      await expect(bar.getByText('Total')).toBeVisible()
+      await expect(bar.getByText('R$ 67,70')).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Finalizar compra' })).toHaveCount(1)
+      await expect(bar.getByRole('link', { name: 'Finalizar compra' })).toBeVisible()
+    }
+    const barTop = async () => (await bar.boundingBox())!.y
+
+    // O fim da página (rodapé) fica acima da barra.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await expect(async () => {
+      const footer = (await page.getByRole('contentinfo').boundingBox())!
+      expect(footer.y + footer.height).toBeLessThanOrEqual((await barTop()) + 0.5)
+    }).toPass()
+
+    // Todo elemento que recebe o foco pelo Tab fica fora de baixo da barra.
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await page.locator('body').focus()
+    const hidden: string[] = []
+    for (let i = 0; i < 150; i++) {
+      await page.keyboard.press('Tab')
+      const where = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null
+        if (!el || el === document.body) return null
+        const inBar = !!el.closest('[data-slot="cart-mobile-bar"]')
+        const rect = el.getBoundingClientRect()
+        const label = el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 30) ?? ''
+        return { inBar, bottom: rect.bottom, label }
+      })
+      if (!where) break
+      if (!where.inBar && where.bottom > (await barTop()) + 0.5) hidden.push(where.label)
+    }
+    expect(hidden, 'focados atrás da barra').toEqual([])
+
+    // O toast sobe acima da barra.
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await cartLine(cartList(page), YELLOW.title)
+      .getByRole('button', { name: `Remover ${YELLOW.title}` })
+      .click()
+    const removed = toastWith(page, 'Item removido do carrinho.')
+    await expect(removed).toBeVisible()
+    await expect(async () => {
+      const box = (await removed.boundingBox())!
+      expect(box.y + box.height).toBeLessThanOrEqual((await barTop()) + 0.5)
+    }).toPass()
+
+    // Sem itens, a barra some.
+    await cartLine(cartList(page), BLUE.title)
+      .getByRole('button', { name: `Remover ${BLUE.title}` })
+      .click()
+    await expect(page.getByRole('main').getByRole('heading', { name: EMPTY_TITLE })).toBeVisible()
+    await expect(bar).toHaveCount(0)
   })
 })
