@@ -31,7 +31,8 @@ const keyOf = (line: CartLineData): string =>
  * fica vago e é ocupado pela primeira linha nova com a mesma chave (o item que
  * volta pelo "Desfazer" volta ao lugar antigo; linhas repetidas da mesma chave
  * seguem a ordem do plugin entre si). Linha nova sem lugar vago da chave dela
- * vai para o fim. Devolve também os lugares atualizados.
+ * vai para o fim. O lugar vago fica só enquanto o "Desfazer" pode acontecer
+ * (`freeSlot`). Devolve também os lugares atualizados.
  */
 function placeLines(lines: CartLineData[], slots: Slot[]) {
   const byId = new Map(lines.map((line) => [line.id, line]))
@@ -74,7 +75,9 @@ function focusNameOnScreen(name: HTMLElement): boolean {
  * Remover uma linha, igual na página `/carrinho` e no mini-carrinho: o aviso
  * "Item removido do carrinho." com "Desfazer" por 8 s só para a linha à venda
  * (`status` `ok`; devolve o item com a mesma quantidade, no mesmo lugar:
- * `placeLines`; se o servidor recusar, o `add` já avisa), e o foco vai ao nome
+ * `placeLines`; se o servidor recusar, o `add` já avisa; passado o prazo, o
+ * recusado ou sem "Desfazer", o lugar vago sai e o item adicionado de novo vai
+ * para o fim, como no plugin), e o foco vai ao nome
  * da próxima linha, senão da anterior, senão ao título (`headingRef`, com
  * `tabIndex={-1}`).
  *
@@ -97,6 +100,10 @@ export function useCartRemoval(
   const [slots, setSlots] = useState<Slot[]>([])
   const headingRef = useRef<HTMLHeadingElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
+
+  /** O "Desfazer" da linha que saiu não pode mais acontecer: o lugar vago dela sai. */
+  const freeSlot = (lineId: string) =>
+    setSlots((current) => current.filter((slot) => slot.lineId !== lineId))
 
   const placed = placeLines(lines, slots)
   // Ajuste no próprio desenho (padrão do React para guardar algo do desenho anterior).
@@ -122,6 +129,7 @@ export function useCartRemoval(
     // Recusado (o `add` já avisou): o item não voltou; o foco perdido vai ao
     // `undoFocusFallback`, sem ele ao título; o que estiver em algum lugar fica onde está.
     if (!ok) {
+      freeSlot(line.id)
       if (focusLost()) (undoFocusFallback ?? headingRef).current?.focus()
       return
     }
@@ -134,17 +142,18 @@ export function useCartRemoval(
 
   const onRemoved = (line: CartLineData, index: number) => {
     const { productId } = line
-    toast.success(
-      'Item removido do carrinho.',
-      // Só a linha à venda volta: fora de venda, acima do estoque ou ilegível, o
-      // "Desfazer" traria de volta o que trava o "Finalizar compra".
-      line.status !== 'ok' || productId === null
-        ? {}
-        : {
-            action: { label: 'Desfazer', onClick: () => void undo({ ...line, productId }) },
-            duration: UNDO_MS,
-          },
-    )
+    // Só a linha à venda volta: fora de venda, acima do estoque ou ilegível, o
+    // "Desfazer" traria de volta o que trava o "Finalizar compra".
+    if (line.status !== 'ok' || productId === null) {
+      toast.success('Item removido do carrinho.', {})
+      freeSlot(line.id)
+    } else {
+      toast.success('Item removido do carrinho.', {
+        action: { label: 'Desfazer', onClick: () => void undo({ ...line, productId }) },
+        duration: UNDO_MS,
+        onExpire: () => freeSlot(line.id),
+      })
+    }
     // A linha já saiu da tela: a próxima ocupa o índice dela.
     const name = nameAt(index) ?? nameAt(index - 1)
     if (name) focusCartLineName(name)

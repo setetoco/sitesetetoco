@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } fro
 
 import CartRoute, { metadata } from '@/app/(app)/carrinho/page'
 import { CartPage } from '@/components/Cart/CartPage.client'
+import { useCartActions } from '@/components/Cart/useCartActions'
 import { NOINDEX } from '@/lib/catalog/route'
 import { formatBRL } from '@/lib/locale'
 import type { Cart } from '@/payload-types'
@@ -28,7 +29,11 @@ vi.mock('@payloadcms/plugin-ecommerce/client/react', async () => ({
   useCart: (await import('../helpers/fakeEcommerce')).useFakeCart,
 }))
 
-type SuccessOptions = { action?: { label: string; onClick: () => void }; duration?: number }
+type SuccessOptions = {
+  action?: { label: string; onClick: () => void }
+  duration?: number
+  onExpire?: () => void
+}
 const toasts = vi.hoisted(() => ({
   success: vi.fn<(message: string, options?: SuccessOptions) => void>(),
   error: vi.fn<(message: string) => void>(),
@@ -73,16 +78,47 @@ const lineNames = () =>
 const removeButton = (name: string) =>
   screen.getAllByRole('button', { name: `Remover ${name}` })[0]!
 
-/** Remove a linha pelo botão e espera o aviso "Item removido do carrinho.". */
+/**
+ * Remove a linha pelo botão e espera o aviso "Item removido do carrinho." desta
+ * remoção (não o de uma anterior). Clica só com o carrinho livre: durante uma
+ * ação o "Remover" fica `aria-disabled` e não faz nada.
+ */
 async function removeLine(name: string, after: Cart) {
   server.mockImplementation(async (action) => {
     if (action === 'remove') return after
     throw new Error(`pedido inesperado: ${action}`)
   })
+  const toastsBefore = toasts.success.mock.calls.length
+  await waitFor(() => expect(removeButton(name).hasAttribute('aria-disabled')).toBe(false))
   fireEvent.click(removeButton(name))
-  await waitFor(() =>
-    expect(toasts.success).toHaveBeenCalledWith('Item removido do carrinho.', expect.anything()),
+  await waitFor(() => expect(toasts.success).toHaveBeenCalledTimes(toastsBefore + 1))
+  expect(toasts.success).toHaveBeenLastCalledWith('Item removido do carrinho.', expect.anything())
+}
+
+/** A página e um botão que adiciona o produto `productId` de novo (como o "Adicionar ao carrinho" do produto). */
+function renderPageWithAdd(initial: Cart, productId: number) {
+  function AddAgain() {
+    const actions = useCartActions()
+    return (
+      <button type="button" onClick={() => void actions.add({ product: productId })}>
+        Adicionar de novo
+      </button>
+    )
+  }
+  return render(
+    <FakeEcommerceProvider initial={initial}>
+      <CartPage categories={CATEGORY_LINKS} />
+      <AddAgain />
+    </FakeEcommerceProvider>,
   )
+}
+
+/** Adiciona de novo pelo botão de `renderPageWithAdd`; o servidor responde `after`. */
+async function addAgain(after: Cart) {
+  server.mockImplementation(async () => after)
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar de novo' }))
+  })
 }
 
 /** Clica no "Desfazer" do último aviso de remoção. */
@@ -258,6 +294,7 @@ describe('CartPage — remover e "Desfazer"', () => {
     expect(toasts.success).toHaveBeenCalledExactlyOnceWith('Item removido do carrinho.', {
       action: { label: 'Desfazer', onClick: expect.any(Function) },
       duration: 8_000,
+      onExpire: expect.any(Function),
     })
     expect(lineNames()).toEqual(['Vela de sete dias'])
   })
@@ -310,6 +347,50 @@ describe('CartPage — remover e "Desfazer"', () => {
     await undoLast()
     await waitFor(() =>
       expect(lineNames()).toEqual(['Vela de sete dias', 'Guia de Oxalá', 'Firma de Exu']),
+    )
+  })
+
+  // Passado o "Desfazer", o lugar vago sai: o item adicionado de novo é uma
+  // linha nova no fim do carrinho do plugin, e a tela segue essa ordem.
+  test('a janela do "Desfazer" passou: o item adicionado de novo vai para o fim', async () => {
+    renderPageWithAdd(cartWith(vela(), guia(), firma()), 4)
+    await screen.findByText('3 itens')
+    await removeLine('Guia de Oxalá', cartWith(vela(), firma()))
+    act(() => toasts.success.mock.calls.at(-1)?.[1]?.onExpire?.())
+
+    await addAgain(cartWith(vela(), firma(), guia(1, 'linha-guia-nova')))
+    await waitFor(() =>
+      expect(lineNames()).toEqual(['Vela de sete dias', 'Firma de Exu', 'Guia de Oxalá']),
+    )
+  })
+
+  test('linha removida sem "Desfazer": o item adicionado de novo vai para o fim', async () => {
+    const pemba = {
+      id: 'linha-pemba',
+      product: { ...product(6, 'Pemba branca'), inventory: 1 },
+      quantity: 3,
+    } as unknown as Item
+    renderPageWithAdd(cartWith(pemba, vela()), 6)
+    await screen.findByText('4 itens')
+    await removeLine('Pemba branca', cartWith(vela()))
+
+    await addAgain(cartWith(vela(), { ...pemba, id: 'linha-pemba-nova', quantity: 1 } as Item))
+    await waitFor(() => expect(lineNames()).toEqual(['Vela de sete dias', 'Pemba branca']))
+  })
+
+  test('"Desfazer" recusado: o item adicionado de novo depois vai para o fim', async () => {
+    renderPageWithAdd(cartWith(vela(), guia(), firma()), 4)
+    await screen.findByText('3 itens')
+    await removeLine('Guia de Oxalá', cartWith(vela(), firma()))
+    server.mockImplementation(async () => {
+      throw new Error('Produto indisponível')
+    })
+    await undoLast()
+    await waitFor(() => expect(toasts.error).toHaveBeenCalled())
+
+    await addAgain(cartWith(vela(), firma(), guia(1, 'linha-guia-nova')))
+    await waitFor(() =>
+      expect(lineNames()).toEqual(['Vela de sete dias', 'Firma de Exu', 'Guia de Oxalá']),
     )
   })
 

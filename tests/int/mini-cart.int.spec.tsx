@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } fro
 
 import { CartPage } from '@/components/Cart/CartPage.client'
 import { MiniCart } from '@/components/Cart/MiniCart'
+import { useCartActions } from '@/components/Cart/useCartActions'
 import { formatBRL } from '@/lib/locale'
 import type { Cart } from '@/payload-types'
 
@@ -32,7 +33,11 @@ vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname }))
 
 vi.mock('@/providers/Auth', () => ({ useAuth: () => ({ user: null }) }))
 
-type SuccessOptions = { action?: { label: string; onClick: () => void }; duration?: number }
+type SuccessOptions = {
+  action?: { label: string; onClick: () => void }
+  duration?: number
+  onExpire?: () => void
+}
 const toasts = vi.hoisted(() => ({
   success: vi.fn<(message: string, options?: SuccessOptions) => void>(),
   error: vi.fn<(message: string) => void>(),
@@ -510,6 +515,7 @@ describe('painel: remover e "Desfazer" (como na página)', () => {
     expect(toasts.success).toHaveBeenCalledExactlyOnceWith('Item removido do carrinho.', {
       action: { label: 'Desfazer', onClick: expect.any(Function) },
       duration: 8_000,
+      onExpire: expect.any(Function),
     })
   })
 
@@ -532,6 +538,34 @@ describe('painel: remover e "Desfazer" (como na página)', () => {
       expect(lineNames()).toEqual(['Vela de sete dias', 'Guia de Oxalá', 'Firma de Exu']),
     )
     expect(server).toHaveBeenCalledWith('add', { product: 4, variant: undefined }, 2)
+  })
+
+  test('a janela do "Desfazer" passou: o item adicionado de novo vai para o fim (a ordem do plugin, a mesma da página)', async () => {
+    function AddGuiaAgain() {
+      const actions = useCartActions()
+      return (
+        <button type="button" onClick={() => void actions.add({ product: 4 })}>
+          Adicionar de novo
+        </button>
+      )
+    }
+    render(
+      <FakeEcommerceProvider initial={cartWith(vela(), guia(), firma())}>
+        <MiniCart isProduction />
+        <AddGuiaAgain />
+      </FakeEcommerceProvider>,
+    )
+    openPanel()
+    await removeLine('Guia de Oxalá', cartWith(vela(), firma()))
+    act(() => toasts.success.mock.calls.at(-1)?.[1]?.onExpire?.())
+
+    server.mockImplementation(async () => cartWith(vela(), firma(), guia(1, 'linha-guia-nova')))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Adicionar de novo' }))
+    })
+    await waitFor(() =>
+      expect(lineNames()).toEqual(['Vela de sete dias', 'Firma de Exu', 'Guia de Oxalá']),
+    )
   })
 
   test('o foco vai para o nome da próxima linha', async () => {

@@ -99,14 +99,26 @@ function ToastMessage({
  * travado (`closed`): ainda passa ~200 ms na tela (animação de saída do sonner),
  * mas o botão não age de novo e o aviso não é refeito (o sonner traria de volta
  * um aviso já retirado se o mesmo id fosse criado outra vez).
+ *
+ * `onExpire`: o aviso fechou sem a ação (prazo vencido ou arrastado para fora);
+ * a ação não pode mais acontecer. Uma vez só, nunca depois da ação.
  */
 function success(
   message: string,
-  { action, duration }: { action?: ToastAction; duration?: number } = {},
+  {
+    action,
+    duration,
+    onExpire,
+  }: { action?: ToastAction; duration?: number; onExpire?: () => void } = {},
 ) {
   let closed = false
   const close = () => {
     closed = true
+  }
+  const expire = () => {
+    if (closed) return
+    close()
+    onExpire?.()
   }
   const show = (id?: number | string, focused = false): number | string =>
     sonnerToast.custom(
@@ -135,8 +147,8 @@ function success(
         // `id` só ao refazer: `id: undefined` apagaria o id que o sonner gera.
         ...(id === undefined ? {} : { id }),
         duration: focused ? Infinity : duration,
-        onAutoClose: close,
-        onDismiss: close,
+        onAutoClose: expire,
+        onDismiss: expire,
       },
     )
   return show()

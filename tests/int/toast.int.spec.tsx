@@ -291,6 +291,63 @@ describe('toast da loja', () => {
     expect(screen.queryByText(UNDO_MESSAGE)).toBeNull()
   })
 
+  // O "Desfazer" do carrinho guarda o lugar da linha só enquanto pode acontecer.
+  test('`onExpire`: avisa uma vez quando o aviso fecha sem a ação (pelo prazo ou arrastado)', () => {
+    render(<Toaster />)
+    const onExpire = vi.fn()
+    show(() =>
+      toast.success(UNDO_MESSAGE, {
+        action: { label: 'Desfazer', onClick: () => {} },
+        duration: 8_000,
+        onExpire,
+      }),
+    )
+    act(() => {
+      vi.advanceTimersByTime(7_000)
+    })
+    expect(onExpire).not.toHaveBeenCalled()
+    act(() => {
+      vi.advanceTimersByTime(2_000)
+    })
+    expect(onExpire).toHaveBeenCalledOnce()
+
+    const dragged = vi.fn()
+    show(() =>
+      toast.success(UNDO_MESSAGE, {
+        action: { label: 'Desfazer', onClick: () => {} },
+        duration: 8_000,
+        onExpire: dragged,
+      }),
+    )
+    const text = screen.getByText(UNDO_MESSAGE)
+    Object.assign(text, { setPointerCapture: () => {} })
+    fireEvent.pointerDown(text, { clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(text, { clientX: 60, clientY: 100 })
+    fireEvent.pointerMove(text, { clientX: 20, clientY: 100 })
+    fireEvent.pointerUp(text, { clientX: 20, clientY: 100 })
+    act(() => {
+      vi.advanceTimersByTime(10_000)
+    })
+    expect(dragged).toHaveBeenCalledOnce()
+  })
+
+  test('`onExpire`: nunca depois da ação feita', () => {
+    render(<Toaster />)
+    const onExpire = vi.fn()
+    show(() =>
+      toast.success(UNDO_MESSAGE, {
+        action: { label: 'Desfazer', onClick: () => {} },
+        duration: 8_000,
+        onExpire,
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Desfazer' }))
+    act(() => {
+      vi.advanceTimersByTime(10_000)
+    })
+    expect(onExpire).not.toHaveBeenCalled()
+  })
+
   test('leaveToast: tira o foco do aviso (o sonner o devolve a quem o tinha antes) e diz onde ele ficou; o `focus()` seguinte pousa', () => {
     browserDropsFocusStolenOnBlur()
     render(
