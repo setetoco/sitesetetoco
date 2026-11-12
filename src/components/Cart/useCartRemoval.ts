@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 
 import { focusLost } from '@/components/catalog/resultsTitle'
-import { focusInToast, toast } from '@/components/ui/sonner'
+import { focusInToast, leaveToast, toast } from '@/components/ui/sonner'
 import type { CartLineData } from '@/lib/cart/lines'
 import { stockKeyOf } from '@/lib/cart/rules'
 
@@ -82,7 +82,8 @@ function focusNameOnScreen(name: HTMLElement): boolean {
  *
  * `undoFocusFallback`: para onde vai o foco do "Desfazer" quando o nome do item
  * devolvido não está na tela (o mini-carrinho passa o botão do carrinho: o
- * painel pode ter fechado, e não é reaberto). Sem ele, o foco fica onde está.
+ * painel pode ter fechado, e não é reaberto). Sem ele, o foco fica onde está
+ * (o que estava no aviso, onde o `leaveToast` o deixa).
  */
 export function useCartRemoval(
   lines: CartLineData[],
@@ -115,6 +116,8 @@ export function useCartRemoval(
     // O "Desfazer" some com o aviso (já sumiu, ou ainda tem o foco e some em
     // seguida): sem foco, o leitor de tela perde o lugar.
     if (!ok || !(focusLost() || focusInToast())) return
+    // Item que volta antes de o aviso sair da tela: o foco ainda está no aviso.
+    leaveToast()
     const name = nameAt(shownRef.current.findIndex((shown) => keyOf(shown) === keyOf(line)))
     if (!(name && focusNameOnScreen(name))) undoFocusFallback?.current?.focus()
   }

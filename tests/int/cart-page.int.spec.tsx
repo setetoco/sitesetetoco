@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { renderToString } from 'react-dom/server'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 
 import CartRoute, { metadata } from '@/app/(app)/carrinho/page'
 import { CartPage } from '@/components/Cart/CartPage.client'
@@ -8,6 +8,7 @@ import { NOINDEX } from '@/lib/catalog/route'
 import { formatBRL } from '@/lib/locale'
 import type { Cart } from '@/payload-types'
 
+import { browserDropsFocusStolenOnBlur } from '../helpers/browserFocus'
 import {
   FakeEcommerceProvider,
   cartWith,
@@ -389,6 +390,37 @@ describe('CartPage — remover e "Desfazer"', () => {
     } finally {
       toastItem.remove()
     }
+  })
+
+  test('foco no "Desfazer" do aviso de verdade, que ainda está na tela (o sonner devolve o foco a quem o tinha): vai para o nome do item devolvido', async () => {
+    const real =
+      await vi.importActual<typeof import('@/components/ui/sonner')>('@/components/ui/sonner')
+    toasts.success.mockImplementation(real.toast.success)
+    onTestFinished(() => act(() => void real.toast.dismiss()))
+    browserDropsFocusStolenOnBlur()
+    render(
+      <FakeEcommerceProvider initial={cartWith(vela(), guia(), firma())}>
+        <CartPage categories={CATEGORY_LINKS} />
+        <real.Toaster />
+      </FakeEcommerceProvider>,
+    )
+    await screen.findByText('3 itens')
+    await removeLine('Guia de Oxalá', cartWith(vela(), firma()))
+    // antes do aviso, o foco estava no nome da próxima linha: é para lá que o sonner o devolve
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Firma de Exu' }))
+    const undo = await screen.findByRole('button', { name: 'Desfazer' })
+    server.mockImplementation(async () => cartWith(vela(), firma(), guia(1, 'linha-guia-nova')))
+    // o clique leva o foco ao botão
+    await act(async () => {
+      undo.focus()
+      fireEvent.click(undo)
+    })
+    await waitFor(() =>
+      expect(lineNames()).toEqual(['Vela de sete dias', 'Guia de Oxalá', 'Firma de Exu']),
+    )
+    // o item voltou com o aviso ainda na tela (saída de 200 ms do sonner)
+    expect(screen.getByText('Item removido do carrinho.')).toBeTruthy()
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Guia de Oxalá' }))
   })
 
   test('foco em outro ponto da página: o "Desfazer" não tira o foco de lá', async () => {

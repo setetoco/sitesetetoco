@@ -1,7 +1,9 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { focusInToast, Toaster, toast } from '@/components/ui/sonner'
+import { focusInToast, leaveToast, Toaster, toast } from '@/components/ui/sonner'
+
+import { browserDropsFocusStolenOnBlur } from '../helpers/browserFocus'
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -272,6 +274,46 @@ describe('toast da loja', () => {
       screen.getByRole('button', { name: 'Fora do aviso' }).focus()
     })
     expect(focusInToast()).toBe(false)
+  })
+
+  test('leaveToast: tira o foco do aviso, e o `focus()` seguinte pousa (o sonner devolveria o foco a quem o tinha antes)', () => {
+    browserDropsFocusStolenOnBlur()
+    render(
+      <>
+        <button type="button">Antes do aviso</button>
+        <button type="button">Resultado da ação</button>
+        <Toaster />
+      </>,
+    )
+    const result = screen.getByRole('button', { name: 'Resultado da ação' })
+    act(() => {
+      screen.getByRole('button', { name: 'Antes do aviso' }).focus()
+    })
+    const button = showUndo()
+    act(() => {
+      button.focus()
+    })
+    act(() => {
+      leaveToast()
+      result.focus()
+    })
+    expect(document.activeElement).toBe(result)
+  })
+
+  test('leaveToast: com o foco fora do aviso, não mexe nele', () => {
+    render(
+      <>
+        <button type="button">Fora do aviso</button>
+        <Toaster />
+      </>,
+    )
+    showUndo()
+    const outside = screen.getByRole('button', { name: 'Fora do aviso' })
+    act(() => {
+      outside.focus()
+      leaveToast()
+    })
+    expect(document.activeElement).toBe(outside)
   })
 
   test('acima da barra presa (a do carrinho no celular); sem barra, a distância padrão do sonner', () => {

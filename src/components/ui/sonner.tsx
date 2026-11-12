@@ -146,6 +146,18 @@ function success(
 export const focusInToast = () => document.activeElement?.closest('[data-sonner-toast]') != null
 
 /**
+ * Tira o foco de dentro do aviso; quem age pelo botão do aviso chama antes de
+ * levar o foco ao resultado. Quando o foco sai do aviso, o sonner 1.7 o devolve
+ * a quem o tinha antes (no `blur`), e o navegador então abandona o `focus()` que
+ * provocou a saída: o foco pedido não pousava. Saindo antes, o sonner devolve o
+ * foco e esquece; o `focus()` seguinte vale.
+ */
+export function leaveToast() {
+  const active = document.activeElement
+  if (active instanceof HTMLElement && active.closest('[data-sonner-toast]')) active.blur()
+}
+
+/**
  * Use este `toast` (não o do pacote `sonner`). Sucesso some sozinho e pode ter
  * um botão de ação (ex.: "Desfazer"). Erro é anunciado como alerta, não some
  * sozinho e fecha pelo botão "Fechar".
