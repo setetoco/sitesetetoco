@@ -506,8 +506,26 @@ const noRevalidate = { disableRevalidate: true }
 const summary = (page: Page) => page.getByRole('complementary', { name: 'Resumo do pedido' })
 const subtotalOf = (root: Locator) => root.locator('p').filter({ hasText: /^Subtotal/ })
 const mobileBar = (page: Page) => page.locator('[data-slot="cart-mobile-bar"]')
-const toastWith = (page: Page, text: string) =>
-  page.locator('[data-sonner-toast]').filter({ hasText: text })
+const toasts = (page: Page) => page.locator('[data-sonner-toast]')
+const toastWith = (page: Page, text: string) => toasts(page).filter({ hasText: text })
+
+/**
+ * O único aviso na tela é o de `text` (o de erro): nenhum outro, de sucesso ou
+ * não, saiu junto. Chamar depois de a tela assentar (o carrinho lido de novo).
+ */
+async function expectOnlyToast(page: Page, text: string) {
+  await expect(toasts(page)).toHaveCount(1)
+  await expect(toastWith(page, text)).toHaveCount(1)
+}
+
+/** Botão de um aviso ("Desfazer", "Fechar"): alvo de toque de 44 × 44 px no mínimo (Ruling 31). */
+async function expectToastButtonTarget(button: Locator) {
+  await expect(async () => {
+    const box = (await button.boundingBox())!
+    expect(box.width, 'largura').toBeGreaterThanOrEqual(44)
+    expect(box.height, 'altura').toBeGreaterThanOrEqual(44)
+  }).toPass()
+}
 
 /** Página inteira (cabeçalho, conteúdo e rodapé), WCAG 2.2 AA (como em product.e2e.spec.ts). */
 async function expectNoAxeViolations(page: Page) {
@@ -642,12 +660,14 @@ test.describe('carrinho: estoque que mudou depois de adicionar', () => {
       // O estoque cai para 2 no painel com 4 no carrinho: o "+" é recusado pelo servidor e
       // o estoque atual vem do carrinho lido de novo (da rota de estoque, se a leitura falhar).
       await updateInDb('variants', variant, { inventory: 2 })
+      // O aviso de "adicionado" sai antes: depois do "+" recusado, o único aviso é o de erro.
+      await expect(toasts(page)).toHaveCount(0, { timeout: 15_000 })
       await plus(line).click()
       await expect(page.getByText(QUANTITY_FAILURE)).toBeVisible()
-      await expect(page.getByText('Item adicionado ao carrinho.')).toHaveCount(0)
       await expectQuantity(line, GUIDE.title, 4)
       const overStock = line.getByText('Só 2 disponíveis. Diminua a quantidade.')
       await expect(overStock).toBeVisible()
+      await expectOnlyToast(page, QUANTITY_FAILURE)
       await expect(plus(line)).toHaveAttribute('aria-disabled', 'true')
       await expectCheckoutLocked(page.getByRole('main'), true)
 
@@ -663,6 +683,10 @@ test.describe('carrinho: estoque que mudou depois de adicionar', () => {
       await page.setViewportSize(MOBILE)
       await expect(mobileBar(page)).toBeVisible()
       await expectCheckoutLocked(mobileBar(page), true)
+      // O "Fechar" do aviso de erro (que não some sozinho) é alvo de toque de 44 px.
+      await expectToastButtonTarget(
+        toastWith(page, QUANTITY_FAILURE).getByRole('button', { name: 'Fechar' }),
+      )
       await expectCheckoutLocked(page.getByRole('main'), true)
       await page.setViewportSize(DESKTOP)
 
@@ -762,9 +786,10 @@ test.describe('carrinho: estoque que mudou depois de adicionar', () => {
 
       await plus(lineB).click()
       await expect(tabB.getByText(QUANTITY_FAILURE)).toBeVisible()
-      await expect(tabB.getByText('Item adicionado ao carrinho.')).toHaveCount(0)
       // O limite certo: a B relê o carrinho e mostra a quantidade real (2, todo o estoque).
       await expectQuantity(lineB, YELLOW.title, 2)
+      // A B não adicionou nada: o único aviso dela é o de erro.
+      await expectOnlyToast(tabB, QUANTITY_FAILURE)
       await expect(plus(lineB)).toHaveAttribute('aria-disabled', 'true')
       await expect(plus(lineB)).toHaveAccessibleDescription('Máximo disponível: 2')
       await expect(lineB.getByText('Máximo disponível: 2')).toBeVisible()
@@ -1129,23 +1154,45 @@ test.describe('carrinho: barra do celular', () => {
       expect(footer.y + footer.height).toBeLessThanOrEqual((await barTop()) + 0.5)
     }).toPass()
 
-    // Todo elemento que recebe o foco pelo Tab fica fora de baixo da barra.
+    // Todo elemento que recebe o foco pelo Tab fica fora de baixo da barra: a volta
+    // começa no 1º ponto do Tab (o "Ir para o conteúdo") e vai até o fim da página.
     await page.evaluate(() => window.scrollTo(0, 0))
-    await page.locator('body').focus()
+    const skipLink = page.getByRole('link', { name: 'Ir para o conteúdo' })
+    await skipLink.focus()
+    await expect(skipLink).toBeFocused()
+    const visited: string[] = []
     const hidden: string[] = []
+    let reachedEnd = false
     for (let i = 0; i < 150; i++) {
-      await page.keyboard.press('Tab')
       const where = await page.evaluate(() => {
         const el = document.activeElement as HTMLElement | null
         if (!el || el === document.body) return null
         const inBar = !!el.closest('[data-slot="cart-mobile-bar"]')
         const rect = el.getBoundingClientRect()
         const label = el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 30) ?? ''
-        return { inBar, bottom: rect.bottom, label }
+        return { inBar, bottom: rect.bottom, label: inBar ? `barra: ${label}` : label }
       })
-      if (!where) break
+      if (!where) {
+        reachedEnd = true
+        break
+      }
+      visited.push(where.label)
       if (!where.inBar && where.bottom > (await barTop()) + 0.5) hidden.push(where.label)
+      await page.keyboard.press('Tab')
     }
+    expect(reachedEnd, `o Tab chegou ao fim da página: ${visited.join(' › ')}`).toBe(true)
+    // A volta passou pelas linhas, pelo resumo e pela barra, nessa ordem.
+    const milestones = [
+      'Ir para o conteúdo',
+      `Remover ${YELLOW.title}`,
+      `Remover ${BLUE.title}`,
+      'Continuar comprando',
+      'barra: Finalizar compra',
+    ]
+    const at = milestones.map((label) => visited.indexOf(label))
+    expect(at, visited.join(' › ')).toEqual([...at].sort((a, b) => a - b))
+    expect(at, visited.join(' › ')).not.toContain(-1)
+    expect(visited[0]).toBe('Ir para o conteúdo')
     expect(hidden, 'focados atrás da barra').toEqual([])
 
     // O toast sobe acima da barra.
@@ -1159,6 +1206,8 @@ test.describe('carrinho: barra do celular', () => {
       const box = (await removed.boundingBox())!
       expect(box.y + box.height).toBeLessThanOrEqual((await barTop()) + 0.5)
     }).toPass()
+    // O "Desfazer" é alvo de toque de 44 px.
+    await expectToastButtonTarget(removed.getByRole('button', { name: 'Desfazer' }))
 
     // Sem itens, a barra some.
     await cartLine(cartList(page), BLUE.title)
