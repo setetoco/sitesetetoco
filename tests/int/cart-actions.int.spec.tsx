@@ -979,13 +979,14 @@ describe('useCartActions: lê de novo o carrinho que mudou em outra aba', () => 
     expect(await settle(() => result.current.increment('linha-vela'))).toBe(true)
   })
 
-  test('componente fora da tela: não ouve mais a aba', async () => {
-    const { unmount } = renderActions(cartWith(vela(1)))
-    unmount()
+  test('o componente que ouviria primeiro saiu da tela: quem ficou lê o carrinho', async () => {
+    changedElsewhere(cartWith(vela(2)))
+    const on = renderTwoActions(cartWith(vela(1)))
+    act(() => on.hideFirst())
 
     tabBecomes('visible')
 
-    await flush()
-    expect(server).not.toHaveBeenCalled()
+    await waitFor(() => expect(on.plugin.cart).toEqual(cartWith(vela(2))))
+    expect(server.mock.calls).toEqual([refresh])
   })
 })
