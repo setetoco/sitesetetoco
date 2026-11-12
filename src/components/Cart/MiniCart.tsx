@@ -257,7 +257,8 @@ function MiniCartToggle({
       </Button>
 
       {/* Um link do painel navega sem desmontar o cabeçalho: o painel fecha junto (o Enter num link também dispara `click`).
-          Link travado (`aria-disabled`, ação em andamento) não navega (o `Button` barra o clique): o painel fica e o foco também. */}
+          Link travado (`aria-disabled`, ação em andamento) não navega (o `Button` barra o clique): o painel fica e o foco também.
+          Pelo estado do link, não pelo `defaultPrevented`: o `Link` do Next também o chama em toda navegação interna. */}
       <div
         ref={panelRef}
         id={panelId}
@@ -265,7 +266,7 @@ function MiniCartToggle({
         aria-labelledby={titleId}
         hidden={!open}
         onClick={(event) => {
-          if (!event.defaultPrevented && (event.target as Element).closest('a[href]')) close()
+          if ((event.target as Element).closest('a[href]:not([aria-disabled="true"])')) close()
         }}
         // Ilha clara dentro do cabeçalho escuro: anel de foco `foco` (foco-claro).
         className={cn(

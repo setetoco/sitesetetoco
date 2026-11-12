@@ -397,6 +397,24 @@ test.describe('carrinho em 1440 px', () => {
     await expect(headerCart(page)).toHaveAccessibleName(`Carrinho, ${itemsLabel(1)}`)
   })
 
+  // O `Link` do Next chama `preventDefault()` em todo clique de navegação interna: o
+  // painel fecha pelo estado do link (travado ou não), nunca pelo `defaultPrevented`.
+  test('mini-carrinho: o nome do produto no painel abre o produto e fecha o painel', async ({
+    page,
+  }) => {
+    await openCategory(page)
+    await addOnCard(page, YELLOW.title, 1)
+    await headerCart(page).click()
+    const panel = miniCart(page)
+    await expect(panel).toBeVisible()
+    await panel.getByRole('link', { name: YELLOW.title }).click()
+
+    await expect(page).toHaveURL(new RegExp(`/produto/${YELLOW.slug}`))
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(YELLOW.title)
+    await expect(panel).toBeHidden()
+    await expect(headerCart(page)).toHaveAttribute('aria-expanded', 'false')
+  })
+
   test('o link da linha abre o produto na variação dela (?variacao=)', async ({ page }) => {
     const line = await guideInCartPage(page)
     await line.getByRole('link', { name: GUIDE.title }).click()
