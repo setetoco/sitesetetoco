@@ -14,7 +14,6 @@ import { CartLoadError } from './CartLoadError'
 import { CartSummary, CartSummarySkeleton } from './CartSummary'
 import { useCartActions } from './useCartActions'
 import { useCartRemoval } from './useCartRemoval'
-import { useCartState } from './useCartState'
 
 const countLabel = (count: number) => (count === 1 ? '1 item' : `${count} itens`)
 
@@ -100,7 +99,8 @@ function CartSkeleton() {
 
 /**
  * A página do carrinho (carrinho.html): título com a contagem, e o carrinho pelo
- * estado (`useCartState`): esqueleto, vazio, erro ou as linhas. Sem JavaScript
+ * estado (o `state` do `useCartActions`, o `useCartState`): esqueleto, vazio,
+ * erro ou as linhas. Sem JavaScript
  * não há carrinho (ele fica no navegador): o aviso do `<noscript>` toma o lugar
  * do esqueleto.
  *
@@ -109,8 +109,8 @@ function CartSkeleton() {
  */
 export function CartPage({ categories }: { categories: CategoryLink[] }) {
   const cart = useCart().cart as Cart | undefined
-  const { state } = useCartState()
   const actions = useCartActions()
+  const { state } = actions
   const lines = toCartLines(cart, actions.stock)
   const { shown, listRef, headingRef, onRemoved } = useCartRemoval(lines, actions)
   const { count, subtotalCents, canCheckout } = cartSummary(shown)
