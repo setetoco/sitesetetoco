@@ -82,6 +82,7 @@ Etapas com pagamento, dinheiro ou segurança: rodar /code-review antes do commit
    - Da revisão final da etapa 8: `imageSizes()` separa o `sizes` com `split(', ')` (`src/lib/imageUsages.ts:138`), que quebra com vírgula dentro de `min(…, …)`: só importa quando o limite de 2× for para outros usos.
    - Da revisão final da etapa 9: meta de CLS da `/carrinho` no `test:perf` (o esqueleto reserva o resumo destravado; carrinho travado ou total abaixo de R$ 10 ainda mexe a página ao carregar); a galeria presa da página de produto não tem altura máxima (telas baixas); em 320 × 568 o toast cobre o "Ver carrinho completo" do mini-carrinho por alguns segundos; e2e do "Desfazer" no mini-carrinho (hoje só int).
    - Do `/code-review` da etapa 9: `guardCartStock` faz `findByID` por linha; agrupar por chave com um `find` por coleção quando os carrinhos crescerem.
+   - Do fechamento da etapa 9 (revisão 9D, raros): "Desfazer" de um aviso aberto no mini-carrinho depois de ir a `/carrinho` devolve o item no fim da lista e sem foco (o hook que abriu o aviso saiu da tela; dispensar o aviso ao desmontar); o "Finalizar compra" focado que troca de link para botão (ação falhou e uma linha passou do estoque) deixa o foco no `<body>` (fallback como o `StepperFocusFallback` ou o mesmo elemento nos dois estados).
 
 ## Fase F — Lançamento
 21. Políticas, LGPD, trocas (escopo 11, 15)
