@@ -392,7 +392,13 @@ describe('CartPage — remover e "Desfazer"', () => {
     }
   })
 
-  test('foco no "Desfazer" do aviso de verdade, que ainda está na tela (o sonner devolve o foco a quem o tinha): vai para o nome do item devolvido', async () => {
+  /**
+   * A página com o aviso de verdade (o `Toaster` e o `toast` do sonner) e a regra
+   * do navegador para o foco; a guia sai do meio e o aviso com "Desfazer" está na
+   * tela. Antes do aviso o foco estava no nome da próxima linha: é o que o sonner
+   * guarda quando o foco entra no aviso e devolve quando sai.
+   */
+  async function removeGuiaWithRealToast() {
     const real =
       await vi.importActual<typeof import('@/components/ui/sonner')>('@/components/ui/sonner')
     toasts.success.mockImplementation(real.toast.success)
@@ -406,21 +412,65 @@ describe('CartPage — remover e "Desfazer"', () => {
     )
     await screen.findByText('3 itens')
     await removeLine('Guia de Oxalá', cartWith(vela(), firma()))
-    // antes do aviso, o foco estava no nome da próxima linha: é para lá que o sonner o devolve
     expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Firma de Exu' }))
-    const undo = await screen.findByRole('button', { name: 'Desfazer' })
-    server.mockImplementation(async () => cartWith(vela(), firma(), guia(1, 'linha-guia-nova')))
-    // o clique leva o foco ao botão
+    return screen.findByRole('button', { name: 'Desfazer' })
+  }
+
+  /** O clique no "Desfazer" do aviso (leva o foco ao botão, como no navegador). */
+  async function clickUndo(undo: HTMLElement) {
     await act(async () => {
       undo.focus()
       fireEvent.click(undo)
     })
-    await waitFor(() =>
-      expect(lineNames()).toEqual(['Vela de sete dias', 'Guia de Oxalá', 'Firma de Exu']),
+  }
+
+  /** Rede fraca: o servidor só responde ao "Desfazer" quando o teste chama a função devolvida. */
+  function slowServer() {
+    let answer = () => {}
+    server.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve(cartWith(vela(), firma(), guia(1, 'linha-guia-nova')))
+        }),
     )
+    return () => act(async () => answer())
+  }
+
+  const RESTORED_ORDER = ['Vela de sete dias', 'Guia de Oxalá', 'Firma de Exu']
+
+  test('foco no "Desfazer" do aviso de verdade, que ainda está na tela (o sonner devolve o foco a quem o tinha): vai para o nome do item devolvido', async () => {
+    const undo = await removeGuiaWithRealToast()
+    server.mockImplementation(async () => cartWith(vela(), firma(), guia(1, 'linha-guia-nova')))
+    await clickUndo(undo)
+    await waitFor(() => expect(lineNames()).toEqual(RESTORED_ORDER))
     // o item voltou com o aviso ainda na tela (saída de 200 ms do sonner)
     expect(screen.getByText('Item removido do carrinho.')).toBeTruthy()
     expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Guia de Oxalá' }))
+  })
+
+  test('foco no "Desfazer" do aviso de verdade, que sai da tela antes de o item voltar (rede fraca): vai para o nome do item devolvido', async () => {
+    const undo = await removeGuiaWithRealToast()
+    const answer = slowServer()
+    await clickUndo(undo)
+    // o último aviso sai e o sonner desmonta a lista de avisos (com o foco dentro,
+    // devolveria o foco à linha ao lado, e o item devolvido ficaria sem ele)
+    await waitFor(() => expect(screen.queryByText('Item removido do carrinho.')).toBeNull())
+    await answer()
+    await waitFor(() => expect(lineNames()).toEqual(RESTORED_ORDER))
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Guia de Oxalá' }))
+  })
+
+  test('foco no "Desfazer" do aviso de verdade e, na espera, o cliente leva o foco a outro ponto: o "Desfazer" não tira o foco de lá', async () => {
+    const undo = await removeGuiaWithRealToast()
+    const answer = slowServer()
+    await clickUndo(undo)
+    const elsewhere = removeButton('Vela de sete dias')
+    act(() => {
+      elsewhere.focus()
+    })
+    await answer()
+    await waitFor(() => expect(lineNames()).toEqual(RESTORED_ORDER))
+    expect(document.activeElement).toBe(elsewhere)
   })
 
   test('foco em outro ponto da página: o "Desfazer" não tira o foco de lá', async () => {

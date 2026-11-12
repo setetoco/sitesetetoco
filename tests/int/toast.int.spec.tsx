@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { focusInToast, leaveToast, Toaster, toast } from '@/components/ui/sonner'
+import { leaveToast, Toaster, toast } from '@/components/ui/sonner'
 
 import { browserDropsFocusStolenOnBlur } from '../helpers/browserFocus'
 
@@ -257,26 +257,7 @@ describe('toast da loja', () => {
     expect(screen.queryByText(UNDO_MESSAGE)).toBeNull()
   })
 
-  test('focusInToast: o foco está num aviso (no botão dele), não fora', () => {
-    render(
-      <>
-        <button type="button">Fora do aviso</button>
-        <Toaster />
-      </>,
-    )
-    const button = showUndo()
-    expect(focusInToast()).toBe(false)
-    act(() => {
-      button.focus()
-    })
-    expect(focusInToast()).toBe(true)
-    act(() => {
-      screen.getByRole('button', { name: 'Fora do aviso' }).focus()
-    })
-    expect(focusInToast()).toBe(false)
-  })
-
-  test('leaveToast: tira o foco do aviso, e o `focus()` seguinte pousa (o sonner devolveria o foco a quem o tinha antes)', () => {
+  test('leaveToast: tira o foco do aviso (o sonner o devolve a quem o tinha antes) e diz onde ele ficou; o `focus()` seguinte pousa', () => {
     browserDropsFocusStolenOnBlur()
     render(
       <>
@@ -285,22 +266,28 @@ describe('toast da loja', () => {
         <Toaster />
       </>,
     )
+    const before = screen.getByRole('button', { name: 'Antes do aviso' })
     const result = screen.getByRole('button', { name: 'Resultado da ação' })
     act(() => {
-      screen.getByRole('button', { name: 'Antes do aviso' }).focus()
+      before.focus()
     })
     const button = showUndo()
     act(() => {
       button.focus()
     })
+    let leftAt: Element | null = null
     act(() => {
-      leaveToast()
+      leftAt = leaveToast()
+    })
+    expect(leftAt).toBe(before)
+    expect(document.activeElement).toBe(before)
+    act(() => {
       result.focus()
     })
     expect(document.activeElement).toBe(result)
   })
 
-  test('leaveToast: com o foco fora do aviso, não mexe nele', () => {
+  test('leaveToast: com o foco fora do aviso, não mexe nele e devolve `null`', () => {
     render(
       <>
         <button type="button">Fora do aviso</button>
@@ -309,10 +296,12 @@ describe('toast da loja', () => {
     )
     showUndo()
     const outside = screen.getByRole('button', { name: 'Fora do aviso' })
+    let leftAt: Element | null = outside
     act(() => {
       outside.focus()
-      leaveToast()
+      leftAt = leaveToast()
     })
+    expect(leftAt).toBeNull()
     expect(document.activeElement).toBe(outside)
   })
 

@@ -164,6 +164,26 @@ async function guideInCartPage(page: Page) {
 }
 
 /**
+ * Três linhas na página `/carrinho`, na ordem em que entram: 02, 03 (cartões) e o 13
+ * (página do produto). Devolve a lista e os nomes na ordem da tela.
+ */
+async function threeLinesInCartPage(page: Page) {
+  await openCategory(page)
+  await addOnCard(page, YELLOW.title, 1)
+  await addOnCard(page, BLUE.title, 2)
+  await card(page, GUIDE.title).getByRole('link', { name: GUIDE.title, exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(GUIDE.title)
+  await expectHydrated(buyButton(page))
+  await addOnProductPage(page, 3)
+  await goToCartPage(page)
+
+  const list = cartList(page)
+  const order = [YELLOW.title, BLUE.title, GUIDE.title]
+  await expect(lineNames(list)).toHaveText(order)
+  return { list, order }
+}
+
+/**
  * Marca em `window.__cartEmptySeen` se o conteúdo da página (`main`; o cabeçalho tem o
  * "vazio" do mini-carrinho, escondido) mostrou "Seu carrinho está vazio" em algum momento,
  * desde antes de a página carregar.
@@ -249,19 +269,7 @@ test.describe('carrinho em 1440 px', () => {
   test('remover e "Desfazer": o item volta no mesmo lugar, com a quantidade; o foco segue a lista', async ({
     page,
   }) => {
-    // Três linhas, na ordem em que entram: 02, 03 (cartões) e o 13 (página do produto).
-    await openCategory(page)
-    await addOnCard(page, YELLOW.title, 1)
-    await addOnCard(page, BLUE.title, 2)
-    await card(page, GUIDE.title).getByRole('link', { name: GUIDE.title, exact: true }).click()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(GUIDE.title)
-    await expectHydrated(buyButton(page))
-    await addOnProductPage(page, 3)
-    await goToCartPage(page)
-
-    const list = cartList(page)
-    const order = [YELLOW.title, BLUE.title, GUIDE.title]
-    await expect(lineNames(list)).toHaveText(order)
+    const { list, order } = await threeLinesInCartPage(page)
     const blue = cartLine(list, BLUE.title)
     await plus(blue).click()
     await expectQuantity(blue, BLUE.title, 2)
@@ -287,6 +295,44 @@ test.describe('carrinho em 1440 px', () => {
       .getByRole('button', { name: `Remover ${GUIDE.title}` })
       .click()
     await expect(lineNames(list)).toHaveText([YELLOW.title, BLUE.title])
+    await expect(list.getByRole('link', { name: BLUE.title })).toBeFocused()
+  })
+
+  test('"Desfazer" com resposta lenta (o aviso já saiu da tela): o foco vai ao item devolvido, e o "Remover" seguinte leva o foco à linha ao lado, não a um nome antigo', async ({
+    page,
+  }) => {
+    const { list, order } = await threeLinesInCartPage(page)
+    // Os avisos de "adicionado" saem antes: o de "removido" fica sozinho na tela (o
+    // sonner só desmonta a lista de avisos, e com ela o que guardou, com o último).
+    await expect(page.getByText('Item adicionado ao carrinho.')).toHaveCount(0, { timeout: 10_000 })
+
+    // Remover a do meio: o foco vai ao nome da próxima (é o nome que o sonner guarda
+    // quando o foco entra no aviso).
+    await cartLine(list, BLUE.title)
+      .getByRole('button', { name: `Remover ${BLUE.title}` })
+      .click()
+    await expect(list.getByRole('link', { name: GUIDE.title })).toBeFocused()
+    const removed = page.getByText('Item removido do carrinho.')
+    await expect(removed).toBeVisible()
+
+    // Rede fraca: o pedido do "Desfazer" só segue depois de o aviso sair da tela.
+    const undoRequest = '**/api/carts/*/add-item'
+    await page.route(undoRequest, async (route) => {
+      await expect(removed).toBeHidden()
+      await route.continue()
+    })
+    await page.getByRole('button', { name: 'Desfazer' }).click()
+    await expect(lineNames(list)).toHaveText(order)
+    await expect(list.getByRole('link', { name: BLUE.title })).toBeFocused()
+    await page.unroute(undoRequest)
+
+    // Remover a primeira: o foco vai ao nome da próxima (a devolvida) e fica nele com
+    // o aviso novo já na tela.
+    await cartLine(list, YELLOW.title)
+      .getByRole('button', { name: `Remover ${YELLOW.title}` })
+      .click()
+    await expect(lineNames(list)).toHaveText([BLUE.title, GUIDE.title])
+    await expect(removed).toBeVisible()
     await expect(list.getByRole('link', { name: BLUE.title })).toBeFocused()
   })
 

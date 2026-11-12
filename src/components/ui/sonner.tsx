@@ -139,22 +139,23 @@ function success(
 }
 
 /**
- * O foco está num aviso (ex.: no "Desfazer" que acabou de ser clicado)? O aviso
- * some logo depois e o foco cairia no `<body>`: quem age pelo botão do aviso
- * leva o foco para o resultado da ação.
+ * Tira o foco de dentro de um aviso e devolve onde ele ficou (`null` se o foco
+ * não estava num aviso: nada muda). Quem age pelo botão do aviso (o "Desfazer")
+ * chama logo no clique e, com o resultado pronto, leva o foco a ele.
+ *
+ * O sonner 1.7 guarda quem tinha o foco antes do aviso e devolve o foco a ele
+ * quando o foco sai do aviso (no `blur`) ou quando a lista de avisos desmonta.
+ * Com o foco deixado no botão, as duas devoluções passam por cima de quem leva
+ * o foco ao resultado: o `focus()` no resultado provoca esse `blur` e o
+ * navegador abandona o `focus()` pedido; e, se o aviso sai da tela antes, o
+ * foco volta a quem o tinha (na hora, ou mais tarde, quando o último aviso
+ * sair). Saindo no clique, o sonner devolve o foco na hora e esquece.
  */
-export const focusInToast = () => document.activeElement?.closest('[data-sonner-toast]') != null
-
-/**
- * Tira o foco de dentro do aviso; quem age pelo botão do aviso chama antes de
- * levar o foco ao resultado. Quando o foco sai do aviso, o sonner 1.7 o devolve
- * a quem o tinha antes (no `blur`), e o navegador então abandona o `focus()` que
- * provocou a saída: o foco pedido não pousava. Saindo antes, o sonner devolve o
- * foco e esquece; o `focus()` seguinte vale.
- */
-export function leaveToast() {
+export function leaveToast(): Element | null {
   const active = document.activeElement
-  if (active instanceof HTMLElement && active.closest('[data-sonner-toast]')) active.blur()
+  if (!(active instanceof HTMLElement && active.closest('[data-sonner-toast]'))) return null
+  active.blur()
+  return document.activeElement
 }
 
 /**

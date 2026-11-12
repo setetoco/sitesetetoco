@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 
 import { focusLost } from '@/components/catalog/resultsTitle'
-import { focusInToast, leaveToast, toast } from '@/components/ui/sonner'
+import { leaveToast, toast } from '@/components/ui/sonner'
 import type { CartLineData } from '@/lib/cart/lines'
 import { stockKeyOf } from '@/lib/cart/rules'
 
@@ -109,15 +109,15 @@ export function useCartRemoval(
     listRef.current?.children[index]?.querySelector<HTMLElement>('[data-cart-line-name]')
 
   const undo = async (line: CartLineData & { productId: number }) => {
+    // O "Desfazer" some com o aviso: o foco que estava nele sai já no clique.
+    const leftAt = leaveToast()
     const ok = await actions.add(
       { product: line.productId, variant: line.variantId },
       { quantity: line.quantity, quiet: true },
     )
-    // O "Desfazer" some com o aviso (já sumiu, ou ainda tem o foco e some em
-    // seguida): sem foco, o leitor de tela perde o lugar.
-    if (!ok || !(focusLost() || focusInToast())) return
-    // Item que volta antes de o aviso sair da tela: o foco ainda está no aviso.
-    leaveToast()
+    // O foco se perdeu, ou estava no aviso e ficou onde saiu dele: vai ao item
+    // devolvido. O que o cliente levou a outro ponto na espera fica onde está.
+    if (!ok || !(focusLost() || document.activeElement === leftAt)) return
     const name = nameAt(shownRef.current.findIndex((shown) => keyOf(shown) === keyOf(line)))
     if (!(name && focusNameOnScreen(name))) undoFocusFallback?.current?.focus()
   }
