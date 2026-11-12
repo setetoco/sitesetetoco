@@ -264,6 +264,28 @@ describe('botão do carrinho: hidratação do HTML do servidor', () => {
     rerender(ui())
     expect(document.activeElement).toBe(cartButton())
   })
+
+  test('o botão com o foco, o cliente chega a /carrinho: o foco passa para o link, nunca ao <body>', () => {
+    const { rerender } = render(ui())
+    act(() => cartButton().focus())
+
+    nav.pathname = '/carrinho'
+    rerender(ui())
+    expect(document.activeElement).toBe(
+      screen.getByRole('link', { name: 'Carrinho, você está nesta página' }),
+    )
+  })
+
+  test('sem o foco no botão, chegar a /carrinho não mexe no foco', () => {
+    const { rerender } = render(ui())
+    const elsewhere = document.body.appendChild(document.createElement('button'))
+    onTestFinished(() => elsewhere.remove())
+    elsewhere.focus()
+
+    nav.pathname = '/carrinho'
+    rerender(ui())
+    expect(document.activeElement).toBe(elsewhere)
+  })
 })
 
 describe('painel: as linhas da página', () => {

@@ -354,24 +354,28 @@ type LinkFocusHandoffProps = {
 
 /**
  * O link do carrinho vira o botão do painel (ao hidratar, ou ao sair de
- * `/carrinho`). Se o foco estava no link (celular lento: o cliente chega nele
- * antes de a página hidratar), o elemento em foco some e o foco cairia no
- * `<body>` sem nenhuma ação do cliente: o foco passa para o botão. Só nesse
- * caso; o painel não abre.
+ * `/carrinho`), ou o botão vira o link (ao chegar a `/carrinho`). Se o foco
+ * estava no que sai (celular lento: o cliente chega no link antes de a página
+ * hidratar; ou o foco ficou no botão ao navegar), o elemento em foco some e o
+ * foco cairia no `<body>` sem nenhuma ação do cliente: o foco passa para o que
+ * entra. Só nesse caso; o painel não abre.
  *
  * É uma classe porque só `getSnapshotBeforeUpdate` roda antes de o React tirar
- * o link da tela, quando ainda dá para saber onde o foco estava (como o
- * `StepperFocusFallback` da `CartLine`). Fica depois do link/botão no desenho:
- * no `componentDidUpdate` a ref do botão já está ligada.
+ * o link ou o botão da tela, quando ainda dá para saber onde o foco estava
+ * (como o `StepperFocusFallback` da `CartLine`). Fica depois do link/botão no
+ * desenho: no `componentDidUpdate` a ref do que entrou já está ligada.
  */
 class LinkFocusHandoff extends React.Component<LinkFocusHandoffProps> {
   getSnapshotBeforeUpdate(previous: LinkFocusHandoffProps) {
-    const becameButton = !previous.isButton && this.props.isButton
-    return becameButton && document.activeElement === this.props.link.current
+    if (previous.isButton === this.props.isButton) return false
+    const leaving = previous.isButton ? this.props.button : this.props.link
+    return document.activeElement === leaving.current
   }
 
-  componentDidUpdate(_props: LinkFocusHandoffProps, _state: unknown, linkHadFocus: boolean) {
-    if (linkHadFocus) this.props.button.current?.focus()
+  componentDidUpdate(_props: LinkFocusHandoffProps, _state: unknown, leavingHadFocus: boolean) {
+    if (!leavingHadFocus) return
+    const entering = this.props.isButton ? this.props.button : this.props.link
+    entering.current?.focus()
   }
 
   render() {
@@ -398,8 +402,8 @@ function cartLinkLabel(count: number, onCartPage: boolean): string {
  * Melhoria progressiva: no HTML do servidor (sem JavaScript, e até a página
  * hidratar) é um link para `/carrinho`; hidratada, vira o botão do painel
  * (`MiniCartToggle`), e o foco que estava no link passa para o botão
- * (`LinkFocusHandoff`). Na própria `/carrinho` fica o link, com
- * `aria-current="page"` e sem painel (a página já é o carrinho).
+ * (`LinkFocusHandoff`, também ao contrário). Na própria `/carrinho` fica o
+ * link, com `aria-current="page"` e sem painel (a página já é o carrinho).
  */
 export function MiniCart({ isProduction }: { isProduction: boolean }) {
   const { cart, isLoading } = useCart()
