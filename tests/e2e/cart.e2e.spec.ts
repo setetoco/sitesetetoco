@@ -510,12 +510,15 @@ const toasts = (page: Page) => page.locator('[data-sonner-toast]')
 const toastWith = (page: Page, text: string) => toasts(page).filter({ hasText: text })
 
 /**
- * O único aviso na tela é o de `text` (o de erro): nenhum outro, de sucesso ou
- * não, saiu junto. Chamar depois de a tela assentar (o carrinho lido de novo).
+ * O único aviso na tela agora é o de `text` (o de erro): nenhum outro, de sucesso
+ * ou não, saiu junto. Lê uma vez, sem esperar (esperando, um aviso de sucesso
+ * que some sozinho em 4 s passaria); chamar depois de a tela assentar (o
+ * carrinho lido de novo).
  */
 async function expectOnlyToast(page: Page, text: string) {
-  await expect(toasts(page)).toHaveCount(1)
-  await expect(toastWith(page, text)).toHaveCount(1)
+  const shown = await toasts(page).allTextContents()
+  expect(shown).toHaveLength(1)
+  expect(shown[0]).toContain(text)
 }
 
 /** Botão de um aviso ("Desfazer", "Fechar"): alvo de toque de 44 × 44 px no mínimo (Ruling 31). */
