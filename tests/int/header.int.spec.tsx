@@ -833,8 +833,10 @@ describe('mini-carrinho', () => {
     renderHeader({}, true)
     fireEvent.click(cartButton())
     const [withVariant, plain] = within(panel()!).getAllByRole('listitem')
-    expect(within(withVariant!).getByRole('img').getAttribute('alt')).toBe('Guia azul')
-    expect(within(plain!).getByRole('img').getAttribute('alt')).toBe('Guia')
+    // A miniatura é decorativa (`aria-hidden`: o nome já está no link); o `alt` só diz qual foto é.
+    const photo = (item: HTMLElement) => within(item).getByRole('img', { hidden: true })
+    expect(photo(withVariant!).getAttribute('alt')).toBe('Guia azul')
+    expect(photo(plain!).getAttribute('alt')).toBe('Guia')
   })
 
   const badge = () => within(cartButton()).getByText(/^\d+$/)
