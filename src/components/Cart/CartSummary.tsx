@@ -60,7 +60,11 @@ export function CheckoutLockedReason({ id, className }: { id: string; className?
  * "Finalizar compra": dourado no resumo e na barra da página, marrom
  * (`primary`) no mini-carrinho. Travado, é um botão com `aria-disabled`
  * (focável, anunciado; o `Button` barra clique e Enter) ligado ao motivo
- * (`CheckoutLockedReason`); livre, é o link para `/checkout`. `onLockedClick`
+ * (`CheckoutLockedReason`); livre, é o link para `/checkout`. Com uma ação do
+ * carrinho em andamento (`pending`), o link fica `aria-disabled` e não navega,
+ * como os outros controles (focável, cursor de espera, a cor da variante:
+ * carregando ≠ indisponível); é o mesmo elemento, e o foco não se perde quando
+ * a ação termina. `onLockedClick`
  * roda quando o travado é ativado (na captura: o `Button` não chama o `onClick`
  * de um botão travado). `arrow`: a seta decorativa do `.cta` do resumo de
  * carrinho.html (a barra e o mini-carrinho não têm), nos dois estados (a
@@ -68,6 +72,7 @@ export function CheckoutLockedReason({ id, className }: { id: string; className?
  */
 export function CheckoutButton({
   canCheckout,
+  pending = false,
   reasonId,
   variant,
   size,
@@ -76,6 +81,7 @@ export function CheckoutButton({
   onLockedClick,
 }: {
   canCheckout: boolean
+  pending?: boolean
   reasonId: string
   variant: 'highlight' | 'primary'
   size: 'md' | 'lg'
@@ -90,7 +96,7 @@ export function CheckoutButton({
     </>
   )
   return canCheckout ? (
-    <Button asChild variant={variant} size={size} className={className}>
+    <Button asChild pending={pending} variant={variant} size={size} className={className}>
       <Link href="/checkout">{label}</Link>
     </Button>
   ) : (
@@ -137,10 +143,12 @@ export function SubtotalAnnouncer({ subtotalCents }: { subtotalCents: number }) 
 function MobileBar({
   totalCents,
   canCheckout,
+  pending,
   reasonId,
 }: {
   totalCents: number
   canCheckout: boolean
+  pending: boolean
   reasonId: string
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -165,6 +173,7 @@ function MobileBar({
       </p>
       <CheckoutButton
         canCheckout={canCheckout}
+        pending={pending}
         reasonId={reasonId}
         variant="highlight"
         size="md"
@@ -179,7 +188,8 @@ function MobileBar({
  * Resumo do pedido (spec "A página `/carrinho`" 5–6): Subtotal, entrega (até a
  * etapa 10) e Total = subtotal, com Pix e parcelas pelo `Price`. Uma linha
  * indisponível ou acima do estoque trava "Finalizar compra" (`canCheckout`; o
- * pagamento recusaria o carrinho inteiro) e o resumo diz o motivo.
+ * pagamento recusaria o carrinho inteiro) e o resumo diz o motivo. Com uma
+ * ação do carrinho em andamento (`pending`), "Finalizar compra" espera por ela.
  *
  * O novo subtotal é anunciado pela região do `SubtotalAnnouncer` (a barra não
  * é uma segunda).
@@ -191,9 +201,11 @@ function MobileBar({
 export function CartSummary({
   subtotalCents,
   canCheckout,
+  pending = false,
 }: {
   subtotalCents: number
   canCheckout: boolean
+  pending?: boolean
 }) {
   const headingId = useId()
   const reasonId = useId()
@@ -235,6 +247,7 @@ export function CartSummary({
         )}
         <CheckoutButton
           canCheckout={canCheckout}
+          pending={pending}
           reasonId={reasonId}
           variant="highlight"
           size="lg"
@@ -252,7 +265,12 @@ export function CartSummary({
       </aside>
       <SubtotalAnnouncer subtotalCents={subtotalCents} />
       {/* Fora do bloco: a barra repete o Total e o botão, e o leitor não ouve o resumo duas vezes. */}
-      <MobileBar totalCents={totalCents} canCheckout={canCheckout} reasonId={reasonId} />
+      <MobileBar
+        totalCents={totalCents}
+        canCheckout={canCheckout}
+        pending={pending}
+        reasonId={reasonId}
+      />
     </>
   )
 }

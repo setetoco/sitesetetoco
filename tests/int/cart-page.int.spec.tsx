@@ -685,6 +685,32 @@ describe('CartPage — resumo do pedido e barra do celular', () => {
     ).toBeTruthy()
   })
 
+  test('ação em andamento: "Finalizar compra" fica aria-disabled no resumo e na barra, até ela terminar', async () => {
+    renderPage(cartWith(vela()))
+    await screen.findByText('1 item')
+    let answer = () => {}
+    server.mockImplementation(
+      () => new Promise<Cart>((resolve) => (answer = () => resolve(cartWith(vela(2))))),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Aumentar quantidade' }))
+    try {
+      await waitFor(() => {
+        const links = screen.getAllByRole('link', { name: 'Finalizar compra' })
+        expect(links).toHaveLength(2)
+        for (const link of links) expect(link.getAttribute('aria-disabled')).toBe('true')
+      })
+    } finally {
+      // a fila de ações é uma só no módulo: a resposta sai sempre, para não travar os testes seguintes
+      await waitFor(() => expect(server).toHaveBeenCalledWith('increment', 'linha-vela'))
+      await act(async () => answer())
+    }
+    await screen.findByText('2 itens')
+    await waitFor(() => {
+      for (const link of screen.getAllByRole('link', { name: 'Finalizar compra' }))
+        expect(link.hasAttribute('aria-disabled')).toBe(false)
+    })
+  })
+
   test('carrinho vazio: sem resumo e sem barra', async () => {
     renderPage(cartWith(vela()))
     await screen.findByText('1 item')

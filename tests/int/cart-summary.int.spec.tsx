@@ -109,7 +109,9 @@ describe('CartSummary — resumo do pedido', () => {
       const arrow = inSummary.querySelector('svg')!
       expect(arrow.getAttribute('aria-hidden')).toBe('true')
       expect(arrow.classList.contains('lucide-arrow-right')).toBe(true)
-      expect(within(bar()).getByRole(role, { name: 'Finalizar compra' }).querySelector('svg')).toBeNull()
+      expect(
+        within(bar()).getByRole(role, { name: 'Finalizar compra' }).querySelector('svg'),
+      ).toBeNull()
       unmount()
     }
   })
@@ -172,6 +174,29 @@ describe('CartSummary — trava (linha indisponível ou acima do estoque)', () =
       expect(click.defaultPrevented).toBe(true)
     }
     expect(within(summary()).getByText(REASON)).toBe(reason)
+  })
+})
+
+describe('CartSummary — ação do carrinho em andamento (`pending`)', () => {
+  test('o resumo e a barra: o mesmo link, focável, com aria-disabled, cursor de espera e sem o visual de indisponível; não navega', () => {
+    const { rerender } = render(<CartSummary subtotalCents={7470} canCheckout pending />)
+    const links = screen.getAllByRole('link', { name: 'Finalizar compra' })
+    expect(links).toHaveLength(2)
+    for (const link of links) {
+      expect(link.getAttribute('aria-disabled')).toBe('true')
+      expect(link.getAttribute('href')).toBe('/checkout')
+      expect(link.className).toContain('aria-disabled:cursor-progress')
+      expect(link.className).not.toContain('border-dashed')
+      link.focus()
+      expect(document.activeElement).toBe(link)
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+      link.dispatchEvent(click)
+      expect(click.defaultPrevented).toBe(true)
+    }
+    // A ação terminou: o mesmo elemento volta a navegar (o foco não se perde na troca).
+    rerender(<CartSummary subtotalCents={7470} canCheckout pending={false} />)
+    expect(screen.getAllByRole('link', { name: 'Finalizar compra' })).toEqual(links)
+    for (const link of links) expect(link.hasAttribute('aria-disabled')).toBe(false)
   })
 })
 

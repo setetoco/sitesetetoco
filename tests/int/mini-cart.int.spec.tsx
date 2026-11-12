@@ -451,6 +451,25 @@ describe('painel: "Finalizar compra" e "Ver carrinho completo"', () => {
     expect(dialog.contains(described)).toBe(true)
   })
 
+  test('ação em andamento: "Finalizar compra" fica aria-disabled até ela terminar', async () => {
+    renderMiniCart(cartWith(vela()))
+    const dialog = openPanel()
+    let answer = () => {}
+    server.mockImplementation(
+      () => new Promise<Cart>((resolve) => (answer = () => resolve(cartWith(vela(2))))),
+    )
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Aumentar quantidade' }))
+    const checkout = within(dialog).getByRole('link', { name: 'Finalizar compra' })
+    try {
+      await waitFor(() => expect(checkout.getAttribute('aria-disabled')).toBe('true'))
+    } finally {
+      // a fila de ações é uma só no módulo: a resposta sai sempre, para não travar os testes seguintes
+      await waitFor(() => expect(server).toHaveBeenCalledWith('increment', 'linha-vela'))
+      await act(async () => answer())
+    }
+    await waitFor(() => expect(checkout.hasAttribute('aria-disabled')).toBe(false))
+  })
+
   test('"Ver carrinho completo" é um link para /carrinho, também em produção, sem selo', () => {
     renderMiniCart(cartWith(vela()), true)
     const dialog = openPanel()

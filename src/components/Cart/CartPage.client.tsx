@@ -142,7 +142,11 @@ export function CartPage({ categories }: { categories: CategoryLink[] }) {
                 />
               ))}
             </ul>
-            <CartSummary subtotalCents={subtotalCents} canCheckout={canCheckout} />
+            <CartSummary
+              subtotalCents={subtotalCents}
+              canCheckout={canCheckout}
+              pending={actions.pending}
+            />
           </div>
         ) : null}
       </div>

@@ -326,6 +326,7 @@ function MiniCartToggle({
             )}
             <CheckoutButton
               canCheckout={canCheckout}
+              pending={actions.pending}
               reasonId={reasonId}
               variant="primary"
               size="md"
