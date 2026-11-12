@@ -3,6 +3,7 @@ import { test, expect, type APIRequestContext, type Page } from '@playwright/tes
 import { fileURLToPath } from 'url'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { refreshDevCache, refreshProductPage } from '../helpers/devCache'
 import { seedAdminUser } from '../helpers/seedUser'
 
 const filename = fileURLToPath(import.meta.url)
@@ -25,6 +26,13 @@ test.describe('Frontend', () => {
     page = await context.newPage()
     await createUserAndLogin(request, adminEmail, adminPassword)
     await createVariantsAndProducts(page, request)
+    // Teste que falha reinicia o worker: o `afterAll` apaga os produtos e este `beforeAll` os
+    // recria com ids novos. A tag `catalog` é revalidada com 'max' (a 1ª visita ainda recebe a
+    // página guardada): a do produto mandaria o id apagado ao carrinho, que o recusa.
+    await refreshDevCache(request)
+    for (const slug of ['test-product', 'test-product-variants', 'no-inventory-product']) {
+      expect(await refreshProductPage(request, slug), slug).toBe(200)
+    }
   })
 
   test.afterAll(async () => {
@@ -298,9 +306,19 @@ test.describe('Frontend', () => {
     await publishChangesButton.click()
     expect((await saved).ok()).toBe(true)
 
-    await page.goto(`${baseURL}/shop`)
+    // Sem nenhuma variação criada, o produto novo está esgotado, e a vitrine põe os esgotados
+    // depois de todos os disponíveis (src/lib/catalog/query.ts): procura página a página.
+    // Publicar revalida a tag `catalog` com 'max': a 1ª visita ainda recebe a lista antiga e
+    // dispara a nova (stale-while-revalidate); por isso a busca toda se repete até achar.
     const newProductCard = page.locator(`a[href="/produto/new-product-with-variants"]`).first()
-    await newProductCard.waitFor({ state: 'visible' })
+    const nextPage = page.getByRole('link', { name: 'Próxima página' })
+    await expect(async () => {
+      await page.goto(`${baseURL}/shop`)
+      for (let pagina = 1; !(await newProductCard.isVisible()); pagina++) {
+        expect(await nextPage.count(), `fora das ${pagina} páginas da /shop`).toBe(1)
+        await page.goto(`${baseURL}/shop?pagina=${pagina + 1}`)
+      }
+    }).toPass()
     await expect(newProductCard).toBeVisible()
   })
 
@@ -377,13 +395,16 @@ test.describe('Frontend', () => {
     const filePath = path.resolve(dirname, '../fixtures/foto-1200x900.webp')
     await fileInput.setInputFiles(filePath)
     await altInput.fill('Imagem de teste')
-    const uploadButton = page.locator('#action-save')
-    await uploadButton.click()
-    const successMessage = page.getByText(/criado com sucesso/)
-    await expect(successMessage).toBeVisible()
-    await expect(page).toHaveURL(/\/admin\/collections\/media\/\d+/)
+    // O id vem da resposta do envio: o toast e o endereço novo esperam o dev montar a tela da
+    // mídia, que já passou de 5 s com o 201 respondido.
+    const uploaded = page.waitForResponse(
+      (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/media',
+    )
+    await page.locator('#action-save').click()
+    const upload = await uploaded
+    expect(upload.status()).toBe(201)
     // Relação com mídia: o Payload exige o id numérico (string é recusada na API).
-    const imageID = Number(page.url().split('/').pop())
+    const imageID: number = (await upload.json()).doc.id
 
     const productWithVariants = await request.post(`${baseURL}/api/products`, {
       data: {
