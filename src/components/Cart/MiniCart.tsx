@@ -36,6 +36,20 @@ const itemsLabel = (count: number) => `${formatCount(count)} ${count === 1 ? 'it
 /** Atraso para fechar ao tirar o mouse (hover intent do protótipo). */
 const HOVER_CLOSE_MS = 220
 
+/**
+ * O painel nunca passa da tela: mede no máximo o que sobra abaixo da barra de
+ * avisos (ela rola com a página; à vista é o pior caso) e da linha principal do
+ * cabeçalho, menos 16 px (os 2 px que o painel desce abaixo da linha no celular
+ * e um respiro no pé da tela). Carrinho mais alto que isso (muitos itens, tela
+ * baixa, zoom) rola por dentro, com as linhas e os dois links: sem isso o fim
+ * do painel ficava fora da tela, e a página não rola até ele (o cabeçalho é
+ * preso). O respiro de 18 px (`p-4.5`) e o `scroll-padding` de 8 px deixam o
+ * anel de foco (4 px para fora) inteiro quando o foco entra num controle meio
+ * escondido, como no resumo preso da página (`CartSummary`).
+ */
+const FITS_SCREEN =
+  'max-h-[calc(100dvh_-_var(--spacing-altura-avisos)_-_var(--spacing-altura-cabecalho-movel)_-_--spacing(4))] overflow-y-auto scroll-py-2 lg:max-h-[calc(100dvh_-_var(--spacing-altura-avisos)_-_var(--spacing-altura-cabecalho)_-_--spacing(4))]'
+
 /** Barra "faltam R$ X para o frete grátis" (`.ship-progress`): só exemplo, só no desenvolvimento. */
 function ShippingProgress({ subtotal }: { subtotal: number }) {
   const missing = EXAMPLE_FREE_SHIPPING_CENTS - subtotal
@@ -256,7 +270,10 @@ function MiniCartToggle({
           if ((event.target as Element).closest('a[href]')) close()
         }}
         // Ilha clara dentro do cabeçalho escuro: anel de foco `foco` (foco-claro).
-        className="foco-claro absolute top-[calc(100%+0.625rem)] -right-2 z-gaveta w-[min(92vw,21.25rem)] rounded-cartao border border-borda-padrao bg-superficie-cartao p-4.5 text-left whitespace-normal text-texto-primario shadow-sobreposto lg:right-0 lg:w-85"
+        className={cn(
+          'foco-claro absolute top-[calc(100%+0.625rem)] -right-2 z-gaveta w-[min(92vw,21.25rem)] rounded-cartao border border-borda-padrao bg-superficie-cartao p-4.5 text-left whitespace-normal text-texto-primario shadow-sobreposto lg:right-0 lg:w-85',
+          FITS_SCREEN,
+        )}
       >
         {/* `tabIndex` −1: recebe o foco quando a última linha sai (`useCartRemoval`). */}
         <h2

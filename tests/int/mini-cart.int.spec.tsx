@@ -419,6 +419,45 @@ describe('painel: "Finalizar compra" e "Ver carrinho completo"', () => {
   })
 })
 
+/**
+ * Codex 9B, item 2: com muitos itens ou numa tela baixa o painel passava da
+ * tela, e as últimas linhas e os dois links ficavam fora de alcance. Ele nunca
+ * passa do espaço abaixo do cabeçalho e rola por dentro (o navegador de verdade
+ * mede isso em tests/e2e/cart.e2e.spec.ts).
+ */
+describe('painel: nunca passa da tela', () => {
+  test('carrinho longo: altura máxima = a tela menos a barra de avisos e a linha do cabeçalho; rola por dentro, com folga para o anel de foco', () => {
+    renderMiniCart(cartWith(vela(), guia(), firma(), esgotada(), ilegivel()))
+    const dialog = openPanel()
+    const classes = dialog.className.split(' ')
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        'max-h-[calc(100dvh_-_var(--spacing-altura-avisos)_-_var(--spacing-altura-cabecalho-movel)_-_--spacing(4))]',
+        'lg:max-h-[calc(100dvh_-_var(--spacing-altura-avisos)_-_var(--spacing-altura-cabecalho)_-_--spacing(4))]',
+        'overflow-y-auto',
+        // o foco que entra num controle meio escondido vem para a tela com o anel inteiro (WCAG 2.4.11)
+        'scroll-py-2',
+      ]),
+    )
+  })
+
+  test('tudo o que o painel tem rola junto: o título, as linhas, o subtotal, "Finalizar compra" e "Ver carrinho completo" ficam dentro da mesma rolagem', () => {
+    renderMiniCart(cartWith(vela(), guia(), firma(), esgotada(), ilegivel()))
+    const dialog = openPanel()
+    const scroller = (element: HTMLElement) => element.closest('.overflow-y-auto')
+    expect(lineNames()).toHaveLength(5)
+    for (const inside of [
+      within(dialog).getByRole('heading', { name: 'Seu carrinho' }),
+      ...within(dialog).getAllByRole('listitem'),
+      within(dialog).getByText('Subtotal'),
+      within(dialog).getByRole('button', { name: 'Finalizar compra' }),
+      within(dialog).getByRole('link', { name: 'Ver carrinho completo' }),
+    ]) {
+      expect(scroller(inside)).toBe(dialog)
+    }
+  })
+})
+
 describe('painel: remover e "Desfazer" (como na página)', () => {
   test('remover mostra "Item removido do carrinho." com "Desfazer" por 8 s', async () => {
     renderMiniCart(cartWith(vela(), guia()))

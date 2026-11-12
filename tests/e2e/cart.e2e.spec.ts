@@ -967,6 +967,92 @@ test.describe('carrinho: resumo preso a partir de lg', () => {
   })
 })
 
+/**
+ * Codex 9B, item 2: o painel do mini-carrinho abre abaixo do botão do cabeçalho. Com um
+ * carrinho que não cabe no que sobra da tela, ele passava dela: as últimas linhas e os
+ * links "Finalizar compra" e "Ver carrinho completo" ficavam fora de alcance.
+ */
+test.describe('mini-carrinho: o painel nunca passa da tela', () => {
+  test('carrinho que não cabe (320 × 568 e 1280 × 420): o painel rola por dentro e, pelo Tab, cada controle das linhas e os dois links ficam inteiros na tela, com o anel', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openCategory(page)
+    await addOnCard(page, YELLOW.title, 1)
+    await addOnCard(page, BLUE.title, 2)
+    // O aviso "Item adicionado" fica por cima de tudo no pé da tela enquanto dura: mede sem ele.
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 })
+    const panel = miniCart(page)
+    const list = panel.getByRole('list', { name: 'Itens do carrinho' })
+    const scrolls = () => panel.evaluate((el) => el.scrollHeight > el.clientHeight)
+    const maxHeight = () => panel.evaluate((el) => parseFloat(getComputedStyle(el).maxHeight))
+    /** O que está por cima do meio do controle é ele mesmo (nada o cobre). */
+    const onTop = (control: Locator) =>
+      control.evaluate((el) => {
+        const { left, top, width, height } = el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(left + width / 2, top + height / 2))
+      })
+    /** Abre pelo clique com a página no topo: a barra de avisos à vista é o pior caso. */
+    async function openPanelAt(screen: { width: number; height: number }) {
+      await page.keyboard.press('Escape')
+      await expect(panel).toBeHidden()
+      await page.setViewportSize(screen)
+      await page.evaluate(() => window.scrollTo(0, 0))
+      await headerCart(page).click()
+      await expect(panel).toBeVisible()
+    }
+    // Acima do painel: a barra de avisos (38) e a linha principal do cabeçalho (60; 76 a partir de lg).
+    const ABOVE = { mobile: 38 + 60, desktop: 38 + 76 }
+
+    // 1440 × 900: o carrinho cabe; o painel fica como no protótipo, sem rolagem própria.
+    await openPanelAt(DESKTOP)
+    expect(await maxHeight()).toBe(DESKTOP.height - ABOVE.desktop - 16)
+    expect(await scrolls()).toBe(false)
+
+    for (const { screen, above } of [
+      { screen: { width: 320, height: 568 }, above: ABOVE.mobile },
+      { screen: { width: 1280, height: 420 }, above: ABOVE.desktop },
+    ]) {
+      const size = `${screen.width} × ${screen.height}`
+      await openPanelAt(screen)
+      // O `dvh` acompanha a tela nova no quadro seguinte.
+      await expect.poll(maxHeight, size).toBe(screen.height - above - 16)
+      expect(await scrolls(), `${size}: rola por dentro`).toBe(true)
+      expect(
+        await panel.evaluate((el) => el.scrollWidth <= el.clientWidth),
+        `${size}: sem rolagem lateral no painel`,
+      ).toBe(true)
+      const frame = await boxOf(panel)
+      expect(frame.top, `${size}: topo do painel`).toBeGreaterThanOrEqual(0)
+      expect(frame.bottom, `${size}: base do painel`).toBeLessThanOrEqual(screen.height)
+      // O que a rolagem mostra: o painel sem a borda de 1 px.
+      const shown = { top: frame.top + 1, bottom: frame.bottom - 1 }
+
+      // Do botão do carrinho, o Tab passa por tudo, na ordem; cada um entra na tela com o anel inteiro.
+      const controls = [
+        ...[YELLOW.title, BLUE.title].flatMap((title) => {
+          const line = cartLine(list, title)
+          return [
+            line.getByRole('link', { name: title }),
+            line.getByRole('button', { name: `Remover ${title}` }),
+            minus(line),
+            plus(line),
+          ]
+        }),
+        panel.getByRole('link', { name: 'Finalizar compra' }),
+        panel.getByRole('link', { name: 'Ver carrinho completo' }),
+      ]
+      await expect(headerCart(page)).toBeFocused()
+      for (const [index, control] of controls.entries()) {
+        await page.keyboard.press('Tab')
+        await expectKeyboardFocus(control)
+        expectRingInside(await boxOf(control), shown, `${size}, controle ${index + 1}`)
+        expect(await onTop(control), `${size}, controle ${index + 1}: nada por cima`).toBe(true)
+      }
+    }
+  })
+})
+
 test.describe('carrinho: barra do celular', () => {
   test('só abaixo de lg; o rodapé, o toast e o foco nunca ficam atrás dela', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
