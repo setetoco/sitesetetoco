@@ -67,7 +67,7 @@ function renderMiniCart(initial?: Cart, isProduction = true) {
   )
 }
 
-const cartButton = () => screen.getByRole('button', { name: /^Carrinho,/ })
+const cartButton = () => screen.getByRole('button', { name: /^Carrinho\b/ })
 const panel = () => screen.getByRole('dialog', { name: 'Seu carrinho' })
 const openPanel = () => {
   fireEvent.click(cartButton())
@@ -337,6 +337,16 @@ describe('painel: carregando e erro (spec "Carregando")', () => {
     expect(within(dialog).queryByText('Seu carrinho está vazio')).toBeNull()
     expect(within(dialog).queryByRole('link', { name: 'Ver produtos' })).toBeNull()
     expect(within(dialog).queryByRole('list', { name: 'Itens do carrinho' })).toBeNull()
+  })
+
+  test('carregando: o botão se chama só "Carrinho" (nunca "0 itens"); com o carrinho, a contagem', async () => {
+    localStorage.setItem('cart', '1')
+    let answer: (cart: Cart) => void = () => undefined
+    server.mockImplementation(() => new Promise<Cart>((resolve) => (answer = resolve)))
+    renderMiniCart()
+    expect(cartButton().getAttribute('aria-label')).toBe('Carrinho')
+    await act(async () => answer(cartWith(vela(2))))
+    expect(cartButton().getAttribute('aria-label')).toBe('Carrinho, 2 itens')
   })
 
   test('o carrinho salvo chega com o painel aberto: as linhas tomam o lugar do "Carregando…"', async () => {

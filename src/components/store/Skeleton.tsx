@@ -47,11 +47,28 @@ export function ProductCardSkeleton({ className }: { className?: string }) {
 }
 
 /**
- * Grade carregando: anuncia uma vez e reserva o espaço dos cards.
- * A região viva (status, educada) nasce vazia e o texto entra depois de montar:
- * leitor de tela anuncia mudança, não conteúdo que já nasce junto com a região.
- * Sem `aria-busy` nela (cala o anúncio). Os blocos ficam fora, ocultos do leitor.
+ * Anuncia uma vez que algo carrega ("Carregando…"), só para o leitor de tela; o
+ * único anúncio de todo esqueleto da loja. A região viva (status, educada) nasce
+ * vazia e o texto entra depois de montar: leitor de tela anuncia mudança, não
+ * conteúdo que já nasce junto com a região. Sem `aria-busy` nela (cala o
+ * anúncio). Os blocos do esqueleto ficam fora, ocultos do leitor.
  */
+export function LoadingAnnouncer({ label = 'Carregando…' }: { label?: string }) {
+  const [announced, setAnnounced] = useState('')
+  useEffect(() => {
+    // Num momento separado da criação da região: o leitor registra a região vazia
+    // e anuncia a mudança.
+    const id = setTimeout(() => setAnnounced(label), 0)
+    return () => clearTimeout(id)
+  }, [label])
+  return (
+    <span role="status" className="sr-only">
+      {announced}
+    </span>
+  )
+}
+
+/** Grade carregando: anuncia uma vez (`LoadingAnnouncer`) e reserva o espaço dos cards. */
 export function ProductGridSkeleton({
   count,
   label,
@@ -61,18 +78,9 @@ export function ProductGridSkeleton({
   label: string
   className?: string
 }) {
-  const [announced, setAnnounced] = useState('')
-  useEffect(() => {
-    // Num momento separado da criação da região: o leitor registra a região vazia
-    // e anuncia a mudança.
-    const id = setTimeout(() => setAnnounced(label), 0)
-    return () => clearTimeout(id)
-  }, [label])
   return (
     <div className={className}>
-      <span role="status" className="sr-only">
-        {announced}
-      </span>
+      <LoadingAnnouncer label={label} />
       {/* A grade da vitrine da home (a mesma da grade real: nada pula). */}
       <ul aria-hidden className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5 lg:grid-cols-4">
         {Array.from({ length: count }, (_, i) => (

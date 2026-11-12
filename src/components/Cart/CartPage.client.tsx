@@ -2,10 +2,9 @@
 
 import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
-
 import { Chip } from '@/components/store/Chip'
 import { EmptyState } from '@/components/store/EmptyState'
+import { LoadingAnnouncer } from '@/components/store/Skeleton'
 import { toCartLines, cartSummary } from '@/lib/cart/lines'
 import type { Cart } from '@/payload-types'
 
@@ -71,21 +70,13 @@ function SkeletonLine() {
 
 /**
  * Esqueleto enquanto o carrinho salvo chega (spec "Carregando"; docs/design.md
- * Estados 13): anuncia "Carregando…" uma vez (a região nasce vazia e o texto
- * entra depois de montar; sem `aria-busy`, que cala o anúncio) e os blocos ficam
- * ocultos do leitor.
+ * Estados 13): anuncia "Carregando…" uma vez (`LoadingAnnouncer`) e os blocos
+ * ficam ocultos do leitor.
  */
 function CartSkeleton() {
-  const [announced, setAnnounced] = useState('')
-  useEffect(() => {
-    const id = setTimeout(() => setAnnounced('Carregando…'), 0)
-    return () => clearTimeout(id)
-  }, [])
   return (
     <div data-slot="cart-skeleton">
-      <span role="status" className="sr-only">
-        {announced}
-      </span>
+      <LoadingAnnouncer />
       <div className={COLUMNS_CLASS}>
         <ul aria-hidden className={LIST_CLASS}>
           <SkeletonLine />

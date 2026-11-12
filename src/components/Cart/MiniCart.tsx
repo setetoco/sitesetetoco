@@ -9,6 +9,7 @@ import { actionButton } from '@/components/Header/styles'
 import { EmptyState } from '@/components/store/EmptyState'
 import { ExampleSeal } from '@/components/store/ExampleSeal'
 import { Price } from '@/components/store/Price'
+import { LoadingAnnouncer } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { cartSummary, toCartLines } from '@/lib/cart/lines'
@@ -113,22 +114,15 @@ function CartIcon({
 
 /**
  * O painel enquanto o carrinho salvo chega (spec "Carregando"; docs/design.md
- * Estados 13): nunca "vazio". Anuncia "Carregando…" uma vez (a região nasce
- * vazia e o texto entra depois de montar; por isso só é montado com o painel
- * aberto) e os blocos, com as caixas da `CartLine compact`, ficam ocultos do
- * leitor.
+ * Estados 13): nunca "vazio". Anuncia "Carregando…" uma vez (`LoadingAnnouncer`:
+ * a região nasce vazia e o texto entra depois de montar; por isso só é montado
+ * com o painel aberto) e os blocos, com as caixas da `CartLine compact`, ficam
+ * ocultos do leitor.
  */
 function MiniCartSkeleton() {
-  const [announced, setAnnounced] = React.useState('')
-  React.useEffect(() => {
-    const id = setTimeout(() => setAnnounced('Carregando…'), 0)
-    return () => clearTimeout(id)
-  }, [])
   return (
     <div data-slot="mini-cart-skeleton">
-      <span role="status" className="sr-only">
-        {announced}
-      </span>
+      <LoadingAnnouncer />
       <ul aria-hidden>
         {[0, 1].map((line) => (
           <li
@@ -163,12 +157,13 @@ function MiniCartSkeleton() {
  * é exemplo (só no desenvolvimento) até a etapa 10.
  */
 function MiniCartToggle({
-  label,
+  count,
   icon,
   isProduction,
   buttonRef,
 }: {
-  label: string
+  /** A contagem do ícone (o nome do botão a cita quando o carrinho já chegou). */
+  count: number
   icon: React.ReactNode
   isProduction: boolean
   /** O botão do carrinho (o `MiniCart` leva o foco a ele quando o link vira o botão). */
@@ -245,7 +240,8 @@ function MiniCartToggle({
         ref={buttonRef}
         variant="link"
         size="clear"
-        aria-label={label}
+        // Enquanto o carrinho salvo chega, a contagem ainda não é a dele (seria "0 itens").
+        aria-label={actions.state === 'loading' ? 'Carrinho' : `Carrinho, ${itemsLabel(count)}`}
         aria-expanded={open}
         aria-controls={panelId}
         className={actionButton}
@@ -434,7 +430,7 @@ export function MiniCart({ isProduction }: { isProduction: boolean }) {
     <>
       {isButton ? (
         <MiniCartToggle
-          label={`Carrinho, ${itemsLabel(count)}`}
+          count={count}
           icon={icon}
           isProduction={isProduction}
           buttonRef={buttonRef}
