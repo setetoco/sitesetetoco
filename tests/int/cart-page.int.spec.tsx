@@ -338,6 +338,20 @@ describe('CartPage — remover e "Desfazer"', () => {
     expect(toasts.success).toHaveBeenCalledExactlyOnceWith('Item removido do carrinho.', {})
   })
 
+  // Só a linha à venda volta pelo "Desfazer" (decisão do dono, 12/11/2026): devolver
+  // uma linha que o pagamento recusa só traria o problema de volta.
+  test.each([
+    ['indisponível', { ...product(6, 'Pemba branca'), inventory: 0 }, 1, 'Pemba branca'],
+    ['acima do estoque', { ...product(6, 'Pemba branca'), inventory: 1 }, 3, 'Pemba branca'],
+    ['que o navegador não lê', 6, 1, 'Produto indisponível'],
+  ])('linha %s: o aviso sai sem "Desfazer"', async (_status, lineProduct, quantity, name) => {
+    const line = { id: 'linha-fora', product: lineProduct, quantity } as unknown as Item
+    renderPage(cartWith(vela(), line))
+    await screen.findByText(`${quantity + 1} itens`)
+    await removeLine(name, cartWith(vela()))
+    expect(toasts.success).toHaveBeenCalledExactlyOnceWith('Item removido do carrinho.', {})
+  })
+
   test('"Desfazer" de item que deixou de estar à venda: o aviso de erro de adicionar', async () => {
     renderPage(cartWith(vela(), guia()))
     await screen.findByText('2 itens')

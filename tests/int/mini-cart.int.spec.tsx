@@ -469,6 +469,13 @@ describe('painel: remover e "Desfazer" (como na página)', () => {
     })
   })
 
+  test('linha fora de venda: o aviso sai sem "Desfazer"', async () => {
+    renderMiniCart(cartWith(vela(), esgotada()))
+    openPanel()
+    await removeLine('Pemba branca', cartWith(vela()))
+    expect(toasts.success).toHaveBeenCalledExactlyOnceWith('Item removido do carrinho.', {})
+  })
+
   test('"Desfazer" devolve o item com a mesma quantidade, no mesmo lugar', async () => {
     renderMiniCart(cartWith(vela(), guia(2), firma()))
     openPanel()

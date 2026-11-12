@@ -72,10 +72,11 @@ function focusNameOnScreen(name: HTMLElement): boolean {
 
 /**
  * Remover uma linha, igual na página `/carrinho` e no mini-carrinho: o aviso
- * "Item removido do carrinho." com "Desfazer" por 8 s (devolve o item com a
- * mesma quantidade, no mesmo lugar: `placeLines`; se o servidor recusar, o
- * `add` já avisa), e o foco vai ao nome da próxima linha, senão da anterior,
- * senão ao título (`headingRef`, com `tabIndex={-1}`).
+ * "Item removido do carrinho." com "Desfazer" por 8 s só para a linha à venda
+ * (`status` `ok`; devolve o item com a mesma quantidade, no mesmo lugar:
+ * `placeLines`; se o servidor recusar, o `add` já avisa), e o foco vai ao nome
+ * da próxima linha, senão da anterior, senão ao título (`headingRef`, com
+ * `tabIndex={-1}`).
  *
  * Quem monta a lista põe `listRef` no `<ul>` das `CartLine`, `headingRef` no
  * título, desenha as linhas na ordem de `shown` e passa `onRemoved` a cada uma.
@@ -126,8 +127,9 @@ export function useCartRemoval(
     const { productId } = line
     toast.success(
       'Item removido do carrinho.',
-      // Produto apagado de vez: não há o que devolver.
-      productId === null
+      // Só a linha à venda volta: fora de venda, acima do estoque ou ilegível, o
+      // "Desfazer" traria de volta o que trava o "Finalizar compra".
+      line.status !== 'ok' || productId === null
         ? {}
         : {
             action: { label: 'Desfazer', onClick: () => void undo({ ...line, productId }) },
