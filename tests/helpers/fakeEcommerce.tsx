@@ -8,7 +8,8 @@ import type { Cart } from '@/payload-types'
  * carrinho (no dev o StrictMode faz o plugin apagar o carrinho de convidado ao
  * montar: nada de recarregar a página de verdade). Segue a ordem do real
  * (`isLoading` no começo, `setCart` só se o pedido deu certo, `isLoading` falso
- * no fim; sem carrinho as ações de linha saem cedo). Quem responde é o
+ * no fim; sem carrinho as ações de linha saem cedo; o `refreshCart` lê o
+ * carrinho de novo sem `isLoading` e LANÇA se o pedido falha). Quem responde é o
  * `server(ação, ...args)` de cada teste; como no plugin, o "Desfazer" volta como
  * linha nova, com id novo, no fim.
  *
@@ -72,6 +73,9 @@ export function FakeEcommerceProvider({
     incrementItem: (lineId: string) => onLine('increment', lineId),
     decrementItem: (lineId: string) => onLine('decrement', lineId),
     removeItem: (lineId: string) => onLine('remove', lineId),
+    refreshCart: async () => {
+      if (cartID) setCart(await server('refresh'))
+    },
   }
   return <PluginContext value={value}>{children}</PluginContext>
 }

@@ -1,6 +1,6 @@
 import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react'
 import { createContext, use, useEffect, useState, type ReactNode } from 'react'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 
 import { useCartActions } from '@/components/Cart/useCartActions'
 import type { Cart, User } from '@/payload-types'
@@ -18,8 +18,10 @@ import { memoryStorage } from '../helpers/memoryStorage'
  * certo, e o `isLoading` volta a `false` no `finally`. Sem carrinho (`cartID`),
  * o `addItem` cria um (`create`) e as outras ações saem cedo, sem tocar no
  * `isLoading`. Ao montar, busca o carrinho salvo (chave `cart`) sem tocar no
- * `isLoading`; se não acha, apaga a chave e não redesenha. O pedido ao servidor
- * é o `server` (cada teste diz o carrinho que volta, ou falha).
+ * `isLoading`; se não acha, apaga a chave e não redesenha. O `refreshCart` lê o
+ * carrinho de novo sem tocar no `isLoading` e, ao contrário das ações, LANÇA
+ * quando o pedido falha; sem carrinho, sai cedo. O pedido ao servidor é o
+ * `server` (cada teste diz o carrinho que volta, ou falha).
  */
 type Item = NonNullable<Cart['items']>[number]
 
@@ -88,6 +90,9 @@ function FakeEcommerceProvider({ initial, children }: { initial?: Cart; children
     incrementItem: (lineId: string) => onLine('increment', lineId),
     decrementItem: (lineId: string) => onLine('decrement', lineId),
     removeItem: (lineId: string) => onLine('remove', lineId),
+    refreshCart: async () => {
+      if (cartID) setCart(await server('refresh'))
+    },
   }
   return <PluginContext value={value}>{children}</PluginContext>
 }
@@ -686,6 +691,8 @@ describe('useCartActions: uma fila só para a página', () => {
 
   test('a ação atrás de uma que falha roda mesmo assim', async () => {
     server.mockRejectedValueOnce(new Error('engolido pelo plugin'))
+    // a leitura do carrinho depois da falha
+    server.mockRejectedValueOnce(new Error('sem rede'))
     server.mockResolvedValueOnce(cartWith(vela(1), guiaBranca(2)))
     const on = renderTwoActions(cartWith(vela(1), guiaBranca(1)))
 
@@ -694,7 +701,7 @@ describe('useCartActions: uma fila só para a página', () => {
 
     expect(await finished(first)).toBe(false)
     expect(await finished(second)).toBe(true)
-    expect(server.mock.calls).toEqual([addVela, addGuia])
+    expect(server.mock.calls).toEqual([addVela, ['refresh'], addGuia])
     expect(toasts.error).toHaveBeenCalledTimes(1)
   })
 
@@ -808,5 +815,177 @@ describe('useCartActions: uma fila só para a página', () => {
 
     expect(await finished(action)).toBe(true)
     expect(toasts.error).not.toHaveBeenCalled()
+  })
+})
+
+/**
+ * Fix da tarefa 12C (duas abas no mesmo carrinho): a ação desta aba pode ter
+ * falhado porque o carrinho dela ficou velho (a outra aba mudou a quantidade).
+ * O carrinho é lido de novo (o `refreshCart()` do plugin) depois de toda ação
+ * que falha e quando a aba volta a ficar à vista, sempre na fila das ações e
+ * sem que a falha da leitura chegue à tela.
+ */
+describe('useCartActions: lê de novo o carrinho que mudou em outra aba', () => {
+  const increment = ['increment', 'linha-vela']
+  const refresh = ['refresh']
+
+  /** A outra aba deixou `current` no servidor: as ações desta aba falham e a leitura o traz. */
+  function changedElsewhere(current: Cart) {
+    server.mockImplementation(async (action) => {
+      if (action === 'refresh') return current
+      throw new Error('engolido pelo plugin')
+    })
+  }
+
+  /** Cada pedido fica em aberto; devolve como responder o mais antigo. */
+  function openRequests() {
+    const waiting: ((cart: Cart) => void)[] = []
+    server.mockImplementation(() => new Promise<Cart>((resolve) => waiting.push(resolve)))
+    return (cart: Cart) => act(() => waiting.shift()?.(cart))
+  }
+
+  /** O navegador avisa que a aba ficou à vista (`visible`) ou escondida (`hidden`). */
+  function tabBecomes(state: DocumentVisibilityState) {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state)
+    onTestFinished(() => visibility.mockRestore())
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+  }
+
+  test('ação que falha: lê o carrinho de novo, e a linha mostra a quantidade real', async () => {
+    changedElsewhere(cartWith(vela(2)))
+    const { result } = renderActions(cartWith(vela(1)))
+
+    const ok = await settle(() => result.current.increment('linha-vela'))
+
+    expect(ok).toBe(false)
+    expect(toasts.error).toHaveBeenCalledWith(
+      'Não foi possível mudar a quantidade. O estoque pode ter mudado.',
+    )
+    expect(server.mock.calls).toEqual([increment, refresh])
+    await waitFor(() => expect(result.current.cart).toEqual(cartWith(vela(2))))
+    expect(result.current.pending).toBe(false)
+  })
+
+  test('ação que deu certo: não lê de novo (o plugin já trouxe o carrinho novo)', async () => {
+    server.mockResolvedValueOnce(cartWith(vela(2)))
+    const { result } = renderActions(cartWith(vela(1)))
+
+    expect(await settle(() => result.current.increment('linha-vela'))).toBe(true)
+
+    await flush()
+    expect(server.mock.calls).toEqual([increment])
+  })
+
+  test('a leitura também falha (sem rede): só o toast da ação, o carrinho fica como estava e a fila segue', async () => {
+    const { result } = renderActions(cartWith(vela(1)))
+
+    expect(await settle(() => result.current.increment('linha-vela'))).toBe(false)
+
+    expect(server.mock.calls).toEqual([increment, refresh])
+    expect(toasts.error).toHaveBeenCalledTimes(1)
+    expect(result.current.cart).toEqual(cartWith(vela(1)))
+    expect(result.current.pending).toBe(false)
+
+    server.mockResolvedValueOnce(cartWith(vela(2)))
+    expect(await settle(() => result.current.increment('linha-vela'))).toBe(true)
+  })
+
+  test('a leitura entra na fila: o aviso sai na hora, e a ação seguinte só parte depois dela, do carrinho lido', async () => {
+    let answerRefresh!: (cart: Cart) => void
+    server.mockImplementation((action) => {
+      if (action === 'refresh') return new Promise<Cart>((resolve) => (answerRefresh = resolve))
+      if (action === 'decrement') return Promise.resolve(cartWith(vela(1)))
+      return Promise.reject(new Error('engolido pelo plugin'))
+    })
+    const { result } = renderActions(cartWith(vela(1)))
+
+    const failed = start(() => result.current.increment('linha-vela'))
+    const next = start(() => result.current.decrement('linha-vela'))
+    await waitFor(() => expect(server.mock.calls).toEqual([increment, refresh]))
+    await flush()
+    expect(server.mock.calls).toEqual([increment, refresh])
+    expect(toasts.error).toHaveBeenCalledTimes(1)
+    expect(result.current.pending).toBe(true)
+
+    act(() => answerRefresh(cartWith(vela(2))))
+    expect(await finished(failed)).toBe(false)
+    // Do carrinho lido (2), descer para 1 deu certo; do velho (1 para 1) seria falha.
+    expect(await finished(next)).toBe(true)
+    expect(server.mock.calls).toEqual([increment, refresh, ['decrement', 'linha-vela']])
+    expect(toasts.error).toHaveBeenCalledTimes(1)
+  })
+
+  test('a aba volta a ficar à vista: lê o carrinho uma vez só, mesmo com vários componentes com o hook', async () => {
+    changedElsewhere(cartWith(vela(2)))
+    const on = renderTwoActions(cartWith(vela(1)))
+
+    tabBecomes('visible')
+
+    await waitFor(() => expect(on.plugin.cart).toEqual(cartWith(vela(2))))
+    await flush()
+    expect(server.mock.calls).toEqual([refresh])
+    expect(toasts.error).not.toHaveBeenCalled()
+  })
+
+  test('cada volta à vista lê de novo', async () => {
+    changedElsewhere(cartWith(vela(2)))
+    renderTwoActions(cartWith(vela(1)))
+
+    tabBecomes('visible')
+    await waitFor(() => expect(server.mock.calls).toEqual([refresh]))
+    tabBecomes('hidden')
+    tabBecomes('visible')
+
+    await waitFor(() => expect(server.mock.calls).toEqual([refresh, refresh]))
+  })
+
+  test('a aba fica escondida: não lê', async () => {
+    renderActions(cartWith(vela(1)))
+
+    tabBecomes('hidden')
+
+    await flush()
+    expect(server).not.toHaveBeenCalled()
+  })
+
+  test('volta à vista com uma ação em andamento: a leitura espera a vez na fila', async () => {
+    const answer = openRequests()
+    const { result } = renderActions(cartWith(vela(1)))
+    const action = start(() => result.current.increment('linha-vela'))
+    await waitFor(() => expect(server.mock.calls).toEqual([increment]))
+
+    tabBecomes('visible')
+    await flush()
+    expect(server.mock.calls).toEqual([increment])
+
+    answer(cartWith(vela(2)))
+    expect(await finished(action)).toBe(true)
+    await waitFor(() => expect(server.mock.calls).toEqual([increment, refresh]))
+    answer(cartWith(vela(3)))
+    await waitFor(() => expect(result.current.cart).toEqual(cartWith(vela(3))))
+  })
+
+  test('volta à vista e a leitura falha: nada chega à tela, o carrinho fica como estava e a fila segue', async () => {
+    const { result } = renderActions(cartWith(vela(1)))
+
+    tabBecomes('visible')
+
+    await waitFor(() => expect(server.mock.calls).toEqual([refresh]))
+    await flush()
+    expect(toasts.error).not.toHaveBeenCalled()
+    expect(result.current.cart).toEqual(cartWith(vela(1)))
+
+    server.mockResolvedValueOnce(cartWith(vela(2)))
+    expect(await settle(() => result.current.increment('linha-vela'))).toBe(true)
+  })
+
+  test('componente fora da tela: não ouve mais a aba', async () => {
+    const { unmount } = renderActions(cartWith(vela(1)))
+    unmount()
+
+    tabBecomes('visible')
+
+    await flush()
+    expect(server).not.toHaveBeenCalled()
   })
 })

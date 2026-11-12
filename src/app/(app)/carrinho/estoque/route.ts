@@ -9,8 +9,8 @@ import { idOf } from '@/lib/product/stock'
 /**
  * Estoque atual das linhas do carrinho: `GET /carrinho/estoque?produtos=1,2&variacoes=7`
  * → `{ produtos: { "1": 3, "2": 0 }, variacoes: { "7": 0 } }`. Depois de uma
- * ação que falhou, a linha mostra o limite certo (o `refreshCart()` do plugin
- * não serve para convidado). Todo id pedido volta: o publicado e fora da lixeira
+ * ação que falhou, a linha mostra o limite certo (`useCartActions`, que também
+ * lê o carrinho de novo). Todo id pedido volta: o publicado e fora da lixeira
  * com o estoque dele; rascunho, lixeira ou id que não existe com 0 (para a linha,
  * id ausente é só "não pedido"). A variação também responde 0 quando o produto
  * dela saiu de venda (rascunho, lixeira, apagado). Só id → estoque (a página de

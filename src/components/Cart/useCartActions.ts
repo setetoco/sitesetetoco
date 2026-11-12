@@ -85,19 +85,44 @@ function inTurn<T>(action: (waited: boolean) => Promise<T>): Promise<T> {
 }
 
 /**
+ * Lê o carrinho de novo do servidor (o `refreshCart()` do plugin, que para o
+ * convidado depende do patch da loja: `docs/stack.md`, "Pendências" 1). Ao
+ * contrário das ações, ele lança (sem rede, carrinho que não existe mais): a
+ * falha fica aqui e o carrinho fica como estava.
+ */
+async function readAgain(plugin: Seen['plugin']): Promise<void> {
+  try {
+    await plugin.refreshCart()
+  } catch {
+    // nada a mostrar: a tela segue com o carrinho que já tinha
+  }
+}
+
+/**
+ * O `visibilitychange` que já teve a leitura pedida: todo componente com o hook
+ * ouve o mesmo evento, e o carrinho é lido uma vez só.
+ */
+let handledVisibility: Event | undefined
+
+/**
  * Ações do carrinho que avisam quando falham. O provider do plugin engole todo
  * erro (as ações dele nunca lançam), então cada ação confere o resultado pelo
  * próprio carrinho: o de antes da ação contra o de depois que o provider
  * terminou (a promessa do plugin voltou e o React já desenhou o carrinho novo,
  * com `isLoading` em `false`), nunca contra o valor capturado no clique (fica
- * velho). Se não mudou: toast de erro, nada de sucesso, e o estoque atual é
- * buscado (`stock`, para a linha mostrar o limite certo; o `refreshCart()` do
- * plugin não serve para convidado).
+ * velho). Se não mudou: toast de erro, nada de sucesso, e a linha passa a
+ * mostrar a quantidade real e o limite certo: o carrinho é lido de novo
+ * (`readAgain`; a falha pode ser o carrinho desta aba velho, mudado em outra) e
+ * o estoque atual é buscado (`stock`).
+ *
+ * O carrinho também é lido de novo quando a aba volta a ficar à vista, antes
+ * de o cliente clicar; uma vez por volta, não de tempo em tempo.
  *
  * Uma ação por vez na página inteira: cada uma espera a vez numa fila só, de
  * todos os componentes com o hook (`inTurn`), e o plugin ficar livre; então
- * parte do carrinho que a anterior deixou. `pending` enquanto o componente tem
- * ação na fila ou em andamento (ou o plugin está ocupado).
+ * parte do carrinho que a anterior deixou. As leituras do carrinho entram na
+ * mesma fila (a da ação que falhou, dentro da vez dela). `pending` enquanto o
+ * componente tem ação na fila ou em andamento (ou o plugin está ocupado).
  *
  * O `add` só segue com o carrinho salvo na tela (`ready`) ou com a certeza de
  * que não há nenhum (`empty`); enquanto ele pode estar chegando, espera (a regra
@@ -224,6 +249,7 @@ export function useCartActions() {
           } else {
             toast.error(check.failure)
             void refreshStock([...check.items(after.cart), ...(after.cart?.items ?? [])])
+            await readAgain(after.plugin)
           }
           return ok
         } finally {
@@ -233,6 +259,20 @@ export function useCartActions() {
     },
     [nextRender, refreshStock],
   )
+
+  // A aba volta a ficar à vista: o carrinho pode ter mudado em outra.
+  useEffect(() => {
+    const onVisibilityChange = (event: Event) => {
+      if (document.visibilityState !== 'visible' || handledVisibility === event) return
+      handledVisibility = event
+      void inTurn(async () => {
+        const fresh = await nextRender((now) => !now.isLoading)
+        if (fresh) await readAgain(fresh.plugin)
+      })
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange)
+  }, [nextRender])
 
   const add = useCallback(
     async (
