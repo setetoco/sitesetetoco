@@ -1,7 +1,7 @@
 import configPromise from '@payload-config'
 import { convertLexicalToPlaintext } from '@payloadcms/richtext-lexical/plaintext'
 import type { Metadata } from 'next'
-import { getCldImageUrl } from 'next-cloudinary'
+import { getCldImageUrl } from 'next-cloudinary' // eslint-disable-line no-restricted-imports -- só a URL da imagem de compartilhamento (OG), não uma foto na tela
 import { notFound, permanentRedirect } from 'next/navigation'
 import { getPayload } from 'payload'
 import { cache } from 'react'
