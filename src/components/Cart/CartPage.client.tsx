@@ -44,10 +44,11 @@ function EmptyCart({ categories }: { categories: CategoryLink[] }) {
 
 /**
  * A grade da página: a lista e o resumo do pedido (embaixo no celular; coluna ao
- * lado a partir de `lg`). O esqueleto usa a mesma grade e as mesmas caixas da
- * lista e do resumo: nada muda de lugar quando o carrinho chega.
+ * lado a partir de `lg`, na largura do token `coluna-resumo`, 340 px, a mesma do
+ * checkout; o protótipo do carrinho usa 360). O esqueleto usa a mesma grade e
+ * as mesmas caixas da lista e do resumo: nada muda de lugar quando o carrinho chega.
  */
-const COLUMNS_CLASS = 'grid items-start gap-8 lg:grid-cols-[1fr_22.5rem]'
+const COLUMNS_CLASS = 'grid items-start gap-8 lg:grid-cols-tarefa-resumo'
 const LIST_CLASS =
   'min-w-0 overflow-hidden rounded-cartao border border-borda-padrao bg-superficie-cartao'
 

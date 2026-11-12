@@ -5,6 +5,7 @@ import { Price } from '@/components/store/Price'
 import { QuantitySelector } from '@/components/store/QuantitySelector'
 import { StoreImage } from '@/components/store/StoreImage'
 import { Button } from '@/components/ui/button'
+import { Icon } from '@/components/ui/icon'
 import type { CartLineData } from '@/lib/cart/lines'
 import { cn } from '@/utilities/cn'
 
@@ -128,6 +129,8 @@ export function CartLine({ line, index, actions, onRemoved, compact = false }: P
     if (await actions.remove(line.id)) onRemoved(line, index)
   }
 
+  // Nome inteiro também no mini-carrinho: o protótipo corta com reticências, mas nome de
+  // produto nunca é cortado (WCAG 1.4.12, docs/design.md Componentes 10).
   const nameClass = cn(
     'font-medio leading-compacta text-texto-primario',
     compact ? 'text-sm' : 'text-base',
@@ -144,7 +147,8 @@ export function CartLine({ line, index, actions, onRemoved, compact = false }: P
           : 'grid-cols-[4.25rem_1fr] gap-4 border-b p-3.5 last:border-b-0 md:grid-cols-[5.25rem_1fr_auto] md:p-4.5',
       )}
     >
-      <div className="overflow-hidden rounded-controle">
+      {/* Decorativa para o leitor: o nome do produto já está no link ao lado. */}
+      <div aria-hidden className="overflow-hidden rounded-controle">
         <StoreImage usage="cartThumb" image={line.photo ?? undefined} fallbackLabel={name} />
       </div>
 
@@ -189,9 +193,11 @@ export function CartLine({ line, index, actions, onRemoved, compact = false }: P
           aria-disabled={actions.pending || undefined}
           onClick={remove}
           // Só fica `aria-disabled` com o carrinho ocupado: a cor e o cursor de espera vêm
-          // daqui (carregando ≠ indisponível, Componentes 4).
-          className="mt-3 text-sm font-regular text-texto-secundario no-underline hover:text-texto-primario hover:underline aria-disabled:cursor-progress"
+          // daqui (carregando ≠ indisponível, Componentes 4). `flex`: numa linha própria,
+          // mesmo logo depois do nome (sem a linha da variação).
+          className="mt-3 flex w-fit gap-1.25 text-sm font-regular text-texto-secundario no-underline hover:text-texto-primario hover:underline aria-disabled:cursor-progress"
         >
+          <Icon name="trash" />
           Remover
         </Button>
       </div>
@@ -202,12 +208,21 @@ export function CartLine({ line, index, actions, onRemoved, compact = false }: P
           className={cn(
             'col-span-2 flex items-start justify-between gap-3',
             // Página (`.side` de carrinho.html): no celular, fileira com o preço à esquerda e a
-            // quantidade à direita; a partir de md, coluna à direita. Mini-carrinho: fileira
-            // invertida (quantidade à esquerda, preço à direita).
-            compact ? 'flex-row-reverse' : 'md:col-span-1 md:flex-col md:items-end md:gap-2.5',
+            // quantidade à direita; a partir de md, coluna à direita, preço em cima e
+            // quantidade embaixo. Mini-carrinho: fileira invertida (quantidade à esquerda,
+            // preço à direita).
+            compact
+              ? 'flex-row-reverse'
+              : 'md:col-span-1 md:flex-col md:items-end md:justify-between md:gap-2.5',
           )}
         >
-          <div className={compact ? 'text-right' : 'md:text-right'}>
+          {/* Na fileira, o preço fica no meio da altura do `− n +` (44 px), e não do texto do estoque embaixo dele. */}
+          <div
+            className={cn(
+              'flex min-h-11 flex-col justify-center',
+              compact ? 'text-right' : 'md:min-h-0 md:justify-start md:text-right',
+            )}
+          >
             {line.lineCents !== null ? (
               <Price
                 as="p"

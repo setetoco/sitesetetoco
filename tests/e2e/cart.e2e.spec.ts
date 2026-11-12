@@ -892,6 +892,81 @@ test.describe('carrinho: acessibilidade', () => {
   })
 })
 
+/** `inner` (com o anel de foco, 4 px para fora) cabe inteiro em `outer`. */
+type Box = { top: number; bottom: number }
+const boxOf = async (target: Locator): Promise<Box> => {
+  const { y, height } = (await target.boundingBox())!
+  return { top: y, bottom: y + height }
+}
+function expectRingInside(inner: Box, outer: Box, label: string) {
+  const RING = 4
+  expect(inner.top - RING, `${label}: topo`).toBeGreaterThanOrEqual(outer.top - 0.5)
+  expect(inner.bottom + RING, `${label}: base`).toBeLessThanOrEqual(outer.bottom + 0.5)
+}
+
+test.describe('carrinho: resumo preso a partir de lg', () => {
+  test('preso abaixo do cabeçalho; numa tela baixa rola por dentro e o foco fica à vista com o anel', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await twoLinesInCartPage(page)
+    const aside = summary(page)
+    const style = () =>
+      aside.evaluate((el) => {
+        const { position, top, maxHeight } = getComputedStyle(el)
+        return { position, top: parseFloat(top), maxHeight: parseFloat(maxHeight) }
+      })
+    // A faixa presa do cabeçalho a partir de lg: linha principal (76) + menu de categorias (46).
+    const STUCK_HEADER = 76 + 46
+
+    // Abaixo de lg o resumo fica embaixo da lista, sem prender.
+    await page.setViewportSize({ width: 1023, height: DESKTOP.height })
+    expect((await style()).position).toBe('static')
+
+    // 1440 × 900: preso 16 px abaixo do cabeçalho, inteiro na tela, sem rolagem própria.
+    await page.setViewportSize(DESKTOP)
+    expect(await style()).toEqual({
+      position: 'sticky',
+      top: STUCK_HEADER + 16,
+      maxHeight: DESKTOP.height - STUCK_HEADER - 32,
+    })
+    expect(await aside.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
+
+    // Tela baixa (zoom, notebook): preso, o resumo nunca passa da tela; rola por dentro.
+    const LOW = { width: 1280, height: 420 }
+    await page.setViewportSize(LOW)
+    // O `dvh` acompanha a tela nova no quadro seguinte.
+    await expect.poll(async () => (await style()).maxHeight).toBe(LOW.height - STUCK_HEADER - 32)
+    const low = await style()
+    const lowBox = await boxOf(aside)
+    expect(low.top + lowBox.bottom - lowBox.top, 'preso, a base fica na tela').toBeLessThanOrEqual(
+      LOW.height - 16,
+    )
+    expect(await aside.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+    // Onde o cabeçalho acaba agora (a barra de avisos rola com a página; a linha principal fica).
+    const headerBottom = async () => (await boxOf(page.getByRole('banner'))).bottom
+
+    // Pelo Tab, cada controle do resumo entra na tela com o anel inteiro, dentro do resumo.
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await page.locator('body').focus()
+    for (const control of [
+      aside.getByRole('link', { name: 'Finalizar compra' }),
+      aside.getByRole('link', { name: 'Continuar comprando' }),
+    ]) {
+      await tabTo(page, control)
+      await expectKeyboardFocus(control)
+      const name = (await control.textContent())!
+      const visible = await boxOf(aside)
+      expectRingInside(await boxOf(control), visible, name)
+      expectRingInside(
+        await boxOf(control),
+        { top: await headerBottom(), bottom: LOW.height },
+        name,
+      )
+    }
+  })
+})
+
 test.describe('carrinho: barra do celular', () => {
   test('só abaixo de lg; o rodapé, o toast e o foco nunca ficam atrás dela', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })

@@ -12,19 +12,33 @@ import { cn } from '@/utilities/cn'
 import { usePrefersReducedMotion } from '@/utilities/usePrefersReducedMotion'
 
 /**
+ * Preso ao rolar a partir de `lg` (`.summary` de carrinho.html), 16 px abaixo da
+ * faixa presa do cabeçalho: "Finalizar compra" fica à vista com uma lista longa.
+ * Mais alto que a tela (zoom, espaçamento de texto, tela baixa), o resumo preso
+ * esconderia o fim dele até o fim da lista (o motivo de a coluna de filtros do
+ * catálogo não ficar presa): aqui ele nunca passa da tela e rola por dentro. O
+ * respiro de 20 px (`p-5`) e o `scroll-padding` de 8 px deixam o anel de foco
+ * (4 px para fora) inteiro quando o foco entra num controle meio escondido.
+ */
+const STICKY =
+  'lg:sticky lg:top-[calc(var(--spacing-altura-cabecalho)+var(--spacing-altura-menu-categorias)+--spacing(4))] lg:max-h-[calc(100dvh_-_var(--spacing-altura-cabecalho)_-_var(--spacing-altura-menu-categorias)_-_--spacing(8))] lg:overflow-y-auto lg:scroll-py-2'
+
+/**
  * As caixas do resumo (margem, respiro e letra de cada bloco). O resumo e o
  * esqueleto dele (`CartSummarySkeleton`) usam as mesmas: os dois têm a mesma
  * altura e nada muda de lugar quando o carrinho chega.
  */
 const BOX = {
-  frame: 'min-w-0 rounded-cartao border border-borda-padrao bg-superficie-cartao p-5',
+  frame: cn('min-w-0 rounded-cartao border border-borda-padrao bg-superficie-cartao p-5', STICKY),
   title: 'mb-3.5 font-display text-xl font-semiforte leading-titulo text-texto-primario',
   values: 'grid gap-2 border-t border-borda-padrao pt-3.5 text-sm',
   total: 'mt-1 flex items-baseline justify-between gap-3 border-t border-borda-padrao pt-3',
   totalLabel: 'text-base font-semiforte',
   totalValue: 'font-display text-2xl font-semiforte leading-titulo',
   checkout: 'mt-4 w-full max-lg:hidden',
-  keepShopping: 'mt-2 w-full text-sm',
+  // Discreto, como o `.keep` de carrinho.html (e o "Ver carrinho completo" do mini-carrinho).
+  keepShopping:
+    'mt-2 w-full text-sm font-regular text-texto-secundario no-underline hover:text-texto-primario hover:underline',
   trust: 'mt-3 flex items-center justify-center gap-1.5 text-xs text-texto-secundario',
 } as const
 
@@ -47,13 +61,16 @@ export function CheckoutLockedReason({ id, className }: { id: string; className?
  * (focável, anunciado; o `Button` barra clique e Enter) ligado ao motivo
  * (`CheckoutLockedReason`); livre, é o link para `/checkout`. `onLockedClick`
  * roda quando o travado é ativado (na captura: o `Button` não chama o `onClick`
- * de um botão travado).
+ * de um botão travado). `arrow`: a seta decorativa do `.cta` do resumo de
+ * carrinho.html (a barra e o mini-carrinho não têm), nos dois estados (a
+ * largura não muda ao destravar).
  */
 export function CheckoutButton({
   canCheckout,
   reasonId,
   variant,
   size,
+  arrow = false,
   className,
   onLockedClick,
 }: {
@@ -61,12 +78,19 @@ export function CheckoutButton({
   reasonId: string
   variant: 'highlight' | 'primary'
   size: 'md' | 'lg'
+  arrow?: boolean
   className?: string
   onLockedClick?: () => void
 }) {
+  const label = (
+    <>
+      Finalizar compra
+      {arrow ? <Icon name="arrowRight" /> : null}
+    </>
+  )
   return canCheckout ? (
     <Button asChild variant={variant} size={size} className={className}>
-      <Link href="/checkout">Finalizar compra</Link>
+      <Link href="/checkout">{label}</Link>
     </Button>
   ) : (
     <Button
@@ -77,7 +101,7 @@ export function CheckoutButton({
       className={className}
       onClickCapture={onLockedClick}
     >
-      Finalizar compra
+      {label}
     </Button>
   )
 }
@@ -192,6 +216,7 @@ export function CartSummary({
           reasonId={reasonId}
           variant="highlight"
           size="lg"
+          arrow
           className={BOX.checkout}
         />
         <Button asChild variant="link" size="md" className={BOX.keepShopping}>
@@ -218,7 +243,9 @@ export function CartSummary({
  */
 export function CartSummarySkeleton() {
   return (
-    <div aria-hidden className={BOX.frame}>
+    // Preso como o resumo, mas corta em vez de rolar: uma área de rolagem sem controle vira
+    // parada do Tab no Chrome, e aqui tudo é decorativo (`aria-hidden`).
+    <div aria-hidden className={cn(BOX.frame, 'lg:overflow-hidden')}>
       <div className={BOX.title}>
         <SkeletonText bar="h-4 w-40" />
       </div>

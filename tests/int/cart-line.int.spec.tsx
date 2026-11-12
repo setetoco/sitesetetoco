@@ -157,6 +157,23 @@ describe('CartLine — linha à venda', () => {
     renderLine(vela)
     expect(screen.getByRole('button', { name: 'Remover Vela de 7 dias' })).toBeTruthy()
   })
+
+  test('"Remover" com a lixeira de carrinho.html, decorativa, numa linha própria abaixo do nome', () => {
+    renderLine(line({ variantLabel: null }))
+    const button = screen.getByRole('button', { name: 'Remover Vela de 7 dias' })
+    const icon = button.querySelector('svg')!
+    expect(icon.getAttribute('aria-hidden')).toBe('true')
+    expect(icon.classList.contains('lucide-trash')).toBe(true)
+    // `flex` (não `inline-flex`): sem a linha da variação, não cola no fim do nome
+    expect(button.className.split(' ')).toEqual(expect.arrayContaining(['flex', 'w-fit']))
+    expect(button.className.split(' ')).not.toContain('inline-flex')
+  })
+
+  test('a foto fica fora do leitor de tela: o nome já está no link ao lado', () => {
+    renderLine(vela)
+    expect(screen.queryByRole('img')).toBeNull()
+    expect(document.querySelector('[data-slot="store-image"]')!.closest('[aria-hidden="true"]')).toBeTruthy()
+  })
 })
 
 describe('CartLine — acima do estoque', () => {
@@ -459,6 +476,12 @@ describe('CartLine — fileira do preço e da quantidade (`.side` de carrinho.ht
     expect(classes(row())).toContain('gap-4')
     // o `− n +` encosta à direita mesmo com o texto do estoque (mais largo que ele) embaixo
     expect(classes(screen.getByRole('group'))).toContain('self-end')
+    // no celular o preço fica no meio da altura do `− n +` (44 px), como o `align-items: center`
+    // do protótipo; na coluna do md, em cima, e o `− n +` embaixo (`justify-content: space-between`)
+    expect(classes(price)).toEqual(
+      expect.arrayContaining(['min-h-11', 'justify-center', 'md:min-h-0', 'md:justify-start']),
+    )
+    expect(classes(side())).toContain('md:justify-between')
   })
 
   test('mini-carrinho: quantidade à esquerda e preço à direita, com vãos de 12 px', () => {
@@ -469,6 +492,8 @@ describe('CartLine — fileira do preço e da quantidade (`.side` de carrinho.ht
     expect(classes(row())).toContain('gap-3')
     expect(classes(row())).not.toContain('gap-4')
     expect(classes(screen.getByRole('group'))).not.toContain('self-end')
+    // o preço fica no meio da altura do `− n +` (44 px)
+    expect(classes(price)).toEqual(expect.arrayContaining(['min-h-11', 'justify-center']))
   })
 })
 
@@ -480,5 +505,11 @@ describe('CartLine — mini-carrinho (compact)', () => {
     expect(text('R$ 49,80')).toBeTruthy()
     expect(screen.getByRole('group', { name: 'Quantidade de Vela de 7 dias' })).toBeTruthy()
     expect(removeButton()).toBeTruthy()
+  })
+
+  test('nome inteiro, nunca cortado (WCAG 1.4.12; o protótipo corta com reticências)', () => {
+    renderLine(vela, { compact: true })
+    const name = screen.getByRole('link', { name: 'Vela de 7 dias' })
+    expect(name.className).not.toMatch(/truncate|line-clamp|text-ellipsis|whitespace-nowrap/)
   })
 })

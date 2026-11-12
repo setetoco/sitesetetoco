@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { CartSummary } from '@/components/Cart/CartSummary'
+import { CartSummary, CartSummarySkeleton } from '@/components/Cart/CartSummary'
 import { Price } from '@/components/store/Price'
 import { formatBRL } from '@/lib/locale'
 
@@ -99,6 +99,51 @@ describe('CartSummary — resumo do pedido', () => {
       '/shop',
     )
     expect(box.queryByText(REASON)).toBeNull()
+  })
+
+  test('"Finalizar compra" do resumo com a seta de carrinho.html, decorativa (livre e travado); a barra sem seta', () => {
+    for (const canCheckout of [true, false]) {
+      const { unmount } = render(<CartSummary subtotalCents={7470} canCheckout={canCheckout} />)
+      const role = canCheckout ? 'link' : 'button'
+      const inSummary = within(summary()).getByRole(role, { name: 'Finalizar compra' })
+      const arrow = inSummary.querySelector('svg')!
+      expect(arrow.getAttribute('aria-hidden')).toBe('true')
+      expect(arrow.classList.contains('lucide-arrow-right')).toBe(true)
+      expect(within(bar()).getByRole(role, { name: 'Finalizar compra' }).querySelector('svg')).toBeNull()
+      unmount()
+    }
+  })
+
+  test('"Continuar comprando" discreto, como o `.keep` de carrinho.html (cinza, sublinha no hover)', () => {
+    render(<CartSummary subtotalCents={7470} canCheckout />)
+    const keep = within(summary()).getByRole('link', { name: 'Continuar comprando' })
+    expect(keep.className.split(' ')).toEqual(
+      expect.arrayContaining(['text-texto-secundario', 'no-underline', 'hover:underline']),
+    )
+  })
+
+  test('a partir de lg o resumo fica preso ao rolar, abaixo do cabeçalho, e nunca passa da tela', () => {
+    render(<CartSummary subtotalCents={7470} canCheckout />)
+    const classes = summary().className.split(' ')
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        'lg:sticky',
+        'lg:top-[calc(var(--spacing-altura-cabecalho)+var(--spacing-altura-menu-categorias)+--spacing(4))]',
+        // mais alto que a tela (zoom, espaçamento de texto, tela baixa): rola por dentro, e o
+        // foco que entra nele vem para a tela com o anel inteiro (WCAG 2.4.11)
+        'lg:max-h-[calc(100dvh_-_var(--spacing-altura-cabecalho)_-_var(--spacing-altura-menu-categorias)_-_--spacing(8))]',
+        'lg:overflow-y-auto',
+        'lg:scroll-py-2',
+      ]),
+    )
+    expect(classes).not.toContain('sticky')
+  })
+
+  test('o esqueleto fica preso igual, mas corta em vez de rolar (decorativo: nada para o teclado)', () => {
+    const { container } = render(<CartSummarySkeleton />)
+    const classes = (container.firstElementChild as HTMLElement).className.split(' ')
+    expect(classes).toEqual(expect.arrayContaining(['lg:sticky', 'lg:overflow-hidden']))
+    expect(classes).not.toContain('lg:overflow-y-auto')
   })
 
   test('linha de confiança em texto, sem logos', () => {

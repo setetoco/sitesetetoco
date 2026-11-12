@@ -203,8 +203,9 @@ describe('CartPage — estados', () => {
 
     renderPage(cartWith(vela()))
     const list = await screen.findByRole('list', { name: 'Itens do carrinho' })
-    // a coluna do resumo (a partir de `lg`) já está reservada: nada muda de lugar ao carregar
-    expect(list.parentElement?.className).toContain('lg:grid-cols-[1fr_22.5rem]')
+    // a coluna do resumo (a partir de `lg`) já está reservada: nada muda de lugar ao carregar.
+    // A largura é a do token `coluna-resumo` (340 px), a mesma do checkout.
+    expect(list.parentElement?.className.split(' ')).toContain('lg:grid-cols-tarefa-resumo')
     expect(skeletonGrid).toBe(list.parentElement?.className)
     expect(skeletonBox).toBe(list.className)
   })
@@ -503,7 +504,12 @@ describe('CartPage — resumo do pedido e barra do celular', () => {
 
     renderPage(cartWith(vela()))
     await screen.findByRole('list', { name: 'Itens do carrinho' })
-    expect(skeletonBox).toBe(summary()?.className)
+    // A mesma caixa; só o excesso muda: o resumo rola por dentro, o esqueleto (decorativo) corta.
+    const without = (box: string | undefined, overflow: string) =>
+      box?.split(' ').filter((name) => name !== overflow)
+    expect(without(skeletonBox, 'lg:overflow-hidden')).toEqual(
+      without(summary()?.className, 'lg:overflow-y-auto'),
+    )
   })
 
   test('carregando: o esqueleto do resumo tem as caixas do resumo, das 5 linhas de valor ao "Continuar comprando"', async () => {

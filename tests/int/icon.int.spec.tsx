@@ -137,6 +137,14 @@ const OWN_ICONS: Record<
   },
   // estrela da nota (só nos cartões de exemplo da vitrine, home.html L2096)
   star: { paths: ['M12 2l3 7h7l-5.5 4.5 2 7.5L12 16.5 5.5 21l2-7.5L2 9h7z'] },
+  // lixeira do "Remover" da linha do carrinho (carrinho.html ~L1930)
+  trash: {
+    paths: [
+      'M3 6h18',
+      'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6',
+      'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2',
+    ],
+  },
   // bússola do cartão "Para iniciantes" (Compre por finalidade, home.html ~L2277)
   compass: {
     paths: ['m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z'],

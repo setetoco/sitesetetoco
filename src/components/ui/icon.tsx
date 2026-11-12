@@ -216,6 +216,13 @@ const Compass = createLucideIcon('compass', [
   ['path', { d: 'm16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z', key: 'needle' }],
 ])
 
+/** Lixeira ("Remover" da linha do carrinho), de docs/prototypes/carrinho.html: tampa em y 6, corpo até y 22. */
+const Trash = createLucideIcon('trash', [
+  ['path', { d: 'M3 6h18', key: 'lid' }],
+  ['path', { d: 'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6', key: 'body' }],
+  ['path', { d: 'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2', key: 'handle' }],
+])
+
 /** Catálogo de desenhos; a ilustração decorativa (`ui/illustration.tsx`) usa os mesmos. */
 export const ICONS = {
   alert: CircleAlert,
@@ -251,6 +258,7 @@ export const ICONS = {
   search: Search,
   shieldCheck: ShieldCheck,
   star: Star,
+  trash: Trash,
   truck: Truck,
   user: User,
   warning: TriangleAlert,
