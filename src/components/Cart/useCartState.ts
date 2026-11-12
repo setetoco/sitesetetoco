@@ -1,7 +1,7 @@
 'use client'
 
 import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 
 import type { Cart, User } from '@/payload-types'
 import { useAuth } from '@/providers/Auth'
@@ -50,12 +50,14 @@ function watchSavedCartRemoval(onRemoved: () => void) {
  * ainda respondendo (`useAuth().user` `undefined`), o carrinho da conta do
  * cliente logado ou a chave salva no navegador. Sem nada disso, `empty` na hora
  * (também quando o plugin descarta a chave no meio da espera).
- * Passou `timeoutMs` esperando: `error` (nunca "vazio", seria aviso falso);
- * `retry` volta a esperar.
+ * Passou `timeoutMs` esperando: `error` (nunca "vazio", seria aviso falso).
+ * Cada espera tem o próprio prazo: quando ela acaba (o carrinho chegou ou não
+ * há o que esperar), o prazo zera, e a próxima (o plugin zera o carrinho, o
+ * login junta os carrinhos) começa em `loading`. Buscar de novo depois do
+ * `error` é recarregar a página (`CartLoadError`).
  */
 export function useCartState(timeoutMs = 10_000): {
   state: 'loading' | 'empty' | 'error' | 'ready'
-  retry: () => void
 } {
   const cart = useCart().cart as Cart | undefined
   const { user } = useAuth()
@@ -71,6 +73,8 @@ export function useCartState(timeoutMs = 10_000): {
   const [timedOut, setTimedOut] = useState(false)
 
   const waiting = !hydrated || (!cart && (user === undefined || hasAccountCart(user) || savedCart))
+  // Ajuste no desenho (padrão do React para estado que segue outro valor).
+  if (!waiting && timedOut) setTimedOut(false)
 
   useEffect(() => {
     if (!waiting || timedOut) return
@@ -78,8 +82,6 @@ export function useCartState(timeoutMs = 10_000): {
     return () => clearTimeout(timer)
   }, [waiting, timedOut, timeoutMs])
 
-  const retry = useCallback(() => setTimedOut(false), [])
-
   const state = waiting ? (timedOut ? 'error' : 'loading') : cart?.items?.length ? 'ready' : 'empty'
-  return { state, retry }
+  return { state }
 }

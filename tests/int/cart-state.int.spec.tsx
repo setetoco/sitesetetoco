@@ -197,7 +197,7 @@ describe('useCartState', () => {
     expect(result.current.state).toBe('empty')
   })
 
-  test('passou o tempo sem resposta: `error`; `retry` volta a `loading`', () => {
+  test('passou o tempo sem resposta: `error`', () => {
     localStorage.setItem('cart', '4')
     const { result } = renderHook(() => useCartState(10_000))
 
@@ -205,10 +205,25 @@ describe('useCartState', () => {
     expect(result.current.state).toBe('loading')
     act(() => vi.advanceTimersByTime(1))
     expect(result.current.state).toBe('error')
+  })
 
-    act(() => result.current.retry())
-    expect(result.current.state).toBe('loading')
+  test('cada espera tem o próprio prazo: depois de um `error` que se resolveu, a próxima espera começa em `loading`', () => {
+    localStorage.setItem('cart', '4')
+    const { result, rerender } = renderHook(() => useCartState(10_000))
     act(() => vi.advanceTimersByTime(10_000))
+    expect(result.current.state).toBe('error')
+
+    // O carrinho chega tarde; depois o plugin o zera (ou o login junta os carrinhos).
+    shop.cart = cart([{ id: 'linha', product: 3, quantity: 1 }])
+    rerender()
+    expect(result.current.state).toBe('ready')
+    shop.cart = undefined
+    rerender()
+    expect(result.current.state).toBe('loading')
+
+    act(() => vi.advanceTimersByTime(9_999))
+    expect(result.current.state).toBe('loading')
+    act(() => vi.advanceTimersByTime(1))
     expect(result.current.state).toBe('error')
   })
 
