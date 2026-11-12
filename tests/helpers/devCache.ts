@@ -37,6 +37,15 @@ export async function refreshProductPage(
   request: APIRequestContext,
   slug: string,
 ): Promise<number> {
-  const response = await request.get(`${base}/produto/${slug}`, noCache)
+  return refreshPage(request, `/produto/${slug}`)
+}
+
+/**
+ * Regrava o cache de dados que uma página da loja usa (ex.: as categorias do
+ * carrinho vazio em `/carrinho`, o catálogo de uma `/categoria`) e devolve o
+ * status. Também compila a rota no dev, antes das checagens com prazo curto.
+ */
+export async function refreshPage(request: APIRequestContext, path: string): Promise<number> {
+  const response = await request.get(`${base}${path}`, noCache)
   return response.status()
 }
