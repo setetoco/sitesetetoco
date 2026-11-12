@@ -1,7 +1,7 @@
 'use client'
 
 import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { toast } from '@/components/ui/sonner'
 import { MAX_STOCK_IDS, stockKeyOf, totalsByStockKey, type StockSnapshot } from '@/lib/cart/rules'
@@ -85,14 +85,66 @@ function inTurn<T>(action: (waited: boolean) => Promise<T>): Promise<T> {
 }
 
 /**
+ * O estoque da rota (`GET /carrinho/estoque`), um só para a página: todo
+ * `useCartActions` mostra o mesmo (`useSyncExternalStore`). Vale só enquanto o
+ * carrinho na tela é mais velho que ele: o carrinho que chega depois (de uma
+ * ação que deu certo ou de uma leitura) já traz o estoque atual, e o da rota é
+ * descartado (`discard`) junto com a resposta ainda a caminho (`request`: só
+ * entra a do último pedido, e só se nada foi descartado depois dele). Sem
+ * nenhum componente com o hook na tela ninguém ouve a aba voltar para
+ * descartá-lo: ele não fica guardado.
+ */
+const routeStock = {
+  snapshot: undefined as StockSnapshot | undefined,
+  request: 0,
+  listeners: new Set<() => void>(),
+  set(snapshot: StockSnapshot | undefined) {
+    routeStock.snapshot = snapshot
+    routeStock.listeners.forEach((listener) => listener())
+  },
+  discard() {
+    routeStock.request++
+    routeStock.set(undefined)
+  },
+  subscribe(listener: () => void) {
+    routeStock.listeners.add(listener)
+    return () => {
+      routeStock.listeners.delete(listener)
+      if (routeStock.listeners.size === 0) routeStock.discard()
+    }
+  },
+  read: () => routeStock.snapshot,
+  /** No HTML do servidor não há carrinho nem estoque buscado. */
+  readOnServer: () => undefined,
+}
+
+/** Busca o estoque atual dos itens na rota e o guarda em `routeStock`. */
+async function refreshStock(items: ItemRef[]): Promise<void> {
+  const request = ++routeStock.request
+  const url = stockUrl(items)
+  if (!url) return
+  try {
+    const response = await fetch(url)
+    if (!response.ok) return
+    const snapshot = (await response.json()) as StockSnapshot
+    if (request === routeStock.request) routeStock.set(snapshot)
+  } catch {
+    // sem rede: a linha fica com o estoque que o carrinho já trazia
+  }
+}
+
+/**
  * Lê o carrinho de novo do servidor (o `refreshCart()` do plugin, que para o
- * convidado depende do patch da loja: `docs/stack.md`, "Pendências" 1). Ao
- * contrário das ações, ele lança (sem rede, carrinho que não existe mais): a
- * falha fica aqui e o carrinho fica como estava.
+ * convidado depende do patch da loja: `docs/stack.md`, "Pendências" 1) e
+ * descarta o estoque da rota: o carrinho lido traz o estoque daquele instante.
+ * Ao contrário das ações, o `refreshCart()` lança (sem rede, carrinho que não
+ * existe mais): a falha fica aqui, e o carrinho e o estoque da rota ficam como
+ * estavam.
  */
 async function readAgain(plugin: Seen['plugin']): Promise<void> {
   try {
     await plugin.refreshCart()
+    routeStock.discard()
   } catch {
     // nada a mostrar: a tela segue com o carrinho que já tinha
   }
@@ -112,11 +164,15 @@ let handledVisibility: Event | undefined
  * com `isLoading` em `false`), nunca contra o valor capturado no clique (fica
  * velho). Se não mudou: toast de erro, nada de sucesso, e a linha passa a
  * mostrar a quantidade real e o limite certo: o carrinho é lido de novo
- * (`readAgain`; a falha pode ser o carrinho desta aba velho, mudado em outra) e
- * o estoque atual é buscado (`stock`).
+ * (`readAgain`; a falha pode ser o carrinho desta aba velho, mudado em outra) e,
+ * ao mesmo tempo, o estoque atual é pedido à rota (`stock`, o `routeStock`).
+ * Quando o carrinho lido chega, o limite é o dele (estoque e quantidade do
+ * mesmo instante) e o da rota é descartado; o da rota fica só se a leitura do
+ * carrinho falhar.
  *
  * O carrinho também é lido de novo quando a aba volta a ficar à vista, antes
- * de o cliente clicar; uma vez por volta, não de tempo em tempo.
+ * de o cliente clicar; uma vez por volta, não de tempo em tempo. Um componente
+ * só pede a leitura, e o estoque da rota sai de todos.
  *
  * Uma ação por vez na página inteira: cada uma espera a vez numa fila só, de
  * todos os componentes com o hook (`inTurn`), e o plugin ficar livre; então
@@ -152,7 +208,7 @@ export function useCartActions() {
   const { state } = useCartState()
   // Ações deste componente na fila ou em andamento.
   const [queued, setQueued] = useState(0)
-  const [stock, setStock] = useState<StockSnapshot>()
+  const stock = useSyncExternalStore(routeStock.subscribe, routeStock.read, routeStock.readOnServer)
   // Sobe a cada `nextRender`: o desenho que o traz já tem tudo o que o plugin
   // enfileirou antes (o `setCart` e o id do carrinho de uma ação que voltou).
   const [rendered, setRendered] = useState(0)
@@ -160,7 +216,6 @@ export function useCartActions() {
 
   // O último desenho: a ação lê daqui, não do clique.
   const latest = useRef<Seen>({ plugin, cart, isLoading, state, rendered })
-  const stockRequest = useRef(0)
   const mounted = useRef(false)
   const waiting = useRef<{
     until: (seen: Seen) => boolean
@@ -183,20 +238,6 @@ export function useCartActions() {
       mounted.current = false
       waiting.current?.resolve(null)
       waiting.current = null
-    }
-  }, [])
-
-  const refreshStock = useCallback(async (items: ItemRef[]) => {
-    const request = ++stockRequest.current
-    const url = stockUrl(items)
-    if (!url) return
-    try {
-      const response = await fetch(url)
-      if (!response.ok) return
-      const snapshot = (await response.json()) as StockSnapshot
-      if (request === stockRequest.current) setStock(snapshot)
-    } catch {
-      // sem rede: a linha fica com o estoque que o carrinho já trazia
     }
   }, [])
 
@@ -244,8 +285,7 @@ export function useCartActions() {
           if (!after) return false
           const ok = check.succeeded(start.cart, after.cart)
           if (ok) {
-            stockRequest.current++
-            setStock(undefined)
+            routeStock.discard()
           } else {
             toast.error(check.failure)
             void refreshStock([...check.items(after.cart), ...(after.cart?.items ?? [])])
@@ -257,7 +297,7 @@ export function useCartActions() {
         }
       })
     },
-    [nextRender, refreshStock],
+    [nextRender],
   )
 
   // A aba volta a ficar à vista: o carrinho pode ter mudado em outra.

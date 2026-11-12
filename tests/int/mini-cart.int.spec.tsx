@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 
+import { CartPage } from '@/components/Cart/CartPage.client'
 import { MiniCart } from '@/components/Cart/MiniCart'
 import { formatBRL } from '@/lib/locale'
 import type { Cart } from '@/payload-types'
@@ -634,4 +635,83 @@ describe('painel: fechar não perde o foco', () => {
     expect(document.activeElement).toBe(outside)
     expect(pulledBack).not.toHaveBeenCalled()
   })
+})
+
+/**
+ * Codex 9B, item 1: o estoque da rota (guardado quando uma ação falha) não fica
+ * por cima do carrinho lido de novo, em nenhuma lista. A página `/carrinho` e o
+ * painel na mesma tela só existem aqui (na loja, em `/carrinho` o mini-carrinho
+ * é um link): são as duas listas que desenham o estoque, cada uma com o seu
+ * `useCartActions`, e só uma delas ouve a aba voltar.
+ */
+describe('estoque reposto depois de uma falha: a aba volta e as duas listas destravam', () => {
+  const restocked = cartWith({
+    id: 'linha-vela',
+    product: { ...product(3, 'Vela de sete dias'), inventory: 5 },
+    quantity: 1,
+  } as unknown as Item)
+
+  /** Sem link "Finalizar compra" = travado; sem botão com esse nome = livre. */
+  const checkout = (list: HTMLElement, role: 'link' | 'button') =>
+    within(list).queryAllByRole(role, { name: 'Finalizar compra' })
+
+  beforeEach(() => {
+    // a barra do celular da página mede a própria altura e lê a preferência de movimento
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    )
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+    // a rota de estoque: a vela esgotou
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ produtos: { '3': 0 }, variacoes: {} })),
+    )
+  })
+
+  test.each(['página', 'painel'] as const)(
+    '%s: "+" recusado (a vela esgotou), a vela é reposta e a aba volta → linha à venda e "Finalizar compra" livre nas duas listas',
+    async (failedIn) => {
+      // Sem rede para o carrinho: a ação falha e a leitura depois dela também.
+      server.mockRejectedValue(new Error('engolido pelo plugin'))
+      render(
+        <FakeEcommerceProvider initial={cartWith(vela())}>
+          <MiniCart isProduction />
+          <main>
+            <CartPage categories={[]} />
+          </main>
+        </FakeEcommerceProvider>,
+      )
+      const lists = { página: screen.getByRole('main'), painel: openPanel() }
+
+      fireEvent.click(within(lists[failedIn]).getByRole('button', { name: 'Aumentar quantidade' }))
+      await waitFor(() => expect(within(lists[failedIn]).getByText('Indisponível')).toBeTruthy())
+      expect(checkout(lists[failedIn], 'link')).toEqual([])
+
+      // A vela é reposta (5) e o cliente volta à aba: o carrinho é lido de novo.
+      server.mockImplementation(async (action) => {
+        if (action === 'refresh') return restocked
+        throw new Error(`pedido inesperado: ${action}`)
+      })
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+      onTestFinished(() => visibility.mockRestore())
+      act(() => void document.dispatchEvent(new Event('visibilitychange')))
+
+      await waitFor(() => expect(server).toHaveBeenCalledWith('refresh'))
+      await waitFor(() => expect(screen.queryAllByText('Indisponível')).toEqual([]))
+      for (const list of Object.values(lists)) {
+        expect(within(list).getByRole('button', { name: 'Aumentar quantidade' })).toBeTruthy()
+        expect(checkout(list, 'link').length).toBeGreaterThan(0)
+        expect(checkout(list, 'button')).toEqual([])
+      }
+    },
+  )
 })

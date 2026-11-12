@@ -594,7 +594,7 @@ test.describe('carrinho: estoque que mudou depois de adicionar', () => {
     }
     try {
       // O estoque cai para 2 no painel com 4 no carrinho: o "+" é recusado pelo servidor e
-      // o estoque atual vem da rota de estoque.
+      // o estoque atual vem do carrinho lido de novo (da rota de estoque, se a leitura falhar).
       await updateInDb('variants', variant, { inventory: 2 })
       await plus(line).click()
       await expect(page.getByText(QUANTITY_FAILURE)).toBeVisible()

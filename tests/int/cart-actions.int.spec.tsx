@@ -989,4 +989,112 @@ describe('useCartActions: lê de novo o carrinho que mudou em outra aba', () => 
     await waitFor(() => expect(on.plugin.cart).toEqual(cartWith(vela(2))))
     expect(server.mock.calls).toEqual([refresh])
   })
+
+  /**
+   * Codex 9B, item 1: o estoque da rota (`stock`) é um só para a página e vale
+   * só enquanto o carrinho não é lido de novo: o carrinho lido já traz o estoque
+   * atual (populado), e o da rota, mais velho, não pode ficar por cima dele.
+   */
+  describe('o estoque da rota não fica por cima do carrinho lido de novo', () => {
+    /** O pedido à rota de estoque fica em aberto; devolve como responder (e esperar a resposta ser lida). */
+    function openStockRequest() {
+      let answer!: (response: Response) => void
+      fetchMock.mockImplementation(() => new Promise<Response>((resolve) => (answer = resolve)))
+      return async () => {
+        const read = vi.fn(async () => stockAnswer)
+        act(() => answer({ ok: true, json: read } as unknown as Response))
+        await waitFor(() => expect(read).toHaveBeenCalled())
+        await flush()
+      }
+    }
+
+    test('o estoque da rota é da página: todo componente com o hook mostra o mesmo', async () => {
+      const on = renderTwoActions(cartWith(vela(1)))
+
+      expect(await settle(() => on.second.increment('linha-vela'))).toBe(false)
+
+      await waitFor(() => expect(on.second.stock).toEqual(stockAnswer))
+      expect(on.first.stock).toEqual(stockAnswer)
+    })
+
+    test('ação que falha: o estoque da rota vale até o carrinho lido chegar; depois vale o do carrinho', async () => {
+      let answerRefresh!: (cart: Cart) => void
+      server.mockImplementation((action) =>
+        action === 'refresh'
+          ? new Promise<Cart>((resolve) => (answerRefresh = resolve))
+          : Promise.reject(new Error('engolido pelo plugin')),
+      )
+      const { result } = renderActions(cartWith(vela(1)))
+
+      const failed = start(() => result.current.increment('linha-vela'))
+      await waitFor(() => expect(result.current.stock).toEqual(stockAnswer))
+
+      act(() => answerRefresh(cartWith(vela(2))))
+      expect(await finished(failed)).toBe(false)
+      await waitFor(() => expect(result.current.stock).toBeUndefined())
+      expect(result.current.cart).toEqual(cartWith(vela(2)))
+    })
+
+    test('ação que falha e a resposta da rota chega depois do carrinho lido: é ignorada', async () => {
+      const answerStock = openStockRequest()
+      changedElsewhere(cartWith(vela(2)))
+      const { result } = renderActions(cartWith(vela(1)))
+
+      expect(await settle(() => result.current.increment('linha-vela'))).toBe(false)
+      await waitFor(() => expect(result.current.cart).toEqual(cartWith(vela(2))))
+      await answerStock()
+
+      expect(result.current.stock).toBeUndefined()
+    })
+
+    test('a aba volta a ficar à vista e o carrinho é lido: o estoque da rota sai de todos os componentes', async () => {
+      const on = renderTwoActions(cartWith(vela(1)))
+      // A leitura depois da falha também falha (sem rede): fica o estoque da rota.
+      expect(await settle(() => on.second.increment('linha-vela'))).toBe(false)
+      await waitFor(() => expect(on.second.stock).toEqual(stockAnswer))
+
+      changedElsewhere(cartWith(vela(2)))
+      tabBecomes('visible')
+
+      await waitFor(() => expect(on.plugin.cart).toEqual(cartWith(vela(2))))
+      await waitFor(() => expect([on.first.stock, on.second.stock]).toEqual([undefined, undefined]))
+    })
+
+    test('a aba volta com a resposta da rota ainda a caminho: chega depois do carrinho lido e é ignorada', async () => {
+      const answerStock = openStockRequest()
+      const on = renderTwoActions(cartWith(vela(1)))
+      expect(await settle(() => on.second.increment('linha-vela'))).toBe(false)
+
+      changedElsewhere(cartWith(vela(2)))
+      tabBecomes('visible')
+      await waitFor(() => expect(on.plugin.cart).toEqual(cartWith(vela(2))))
+      await flush()
+      await answerStock()
+
+      expect([on.first.stock, on.second.stock]).toEqual([undefined, undefined])
+    })
+
+    test('a aba volta e a leitura falha: o estoque da rota fica (o carrinho na tela é o mesmo)', async () => {
+      const { result } = renderActions(cartWith(vela(1)))
+      expect(await settle(() => result.current.increment('linha-vela'))).toBe(false)
+      await waitFor(() => expect(result.current.stock).toEqual(stockAnswer))
+
+      tabBecomes('visible')
+
+      await waitFor(() => expect(server.mock.calls).toEqual([increment, refresh, refresh]))
+      await flush()
+      expect(result.current.stock).toEqual(stockAnswer)
+    })
+
+    test('nenhum componente com o hook na tela: o estoque da rota não fica guardado para o próximo', async () => {
+      const gone = renderActions(cartWith(vela(1)))
+      expect(await settle(() => gone.result.current.increment('linha-vela'))).toBe(false)
+      await waitFor(() => expect(gone.result.current.stock).toEqual(stockAnswer))
+      gone.unmount()
+
+      const { result } = renderActions(cartWith(vela(1)))
+
+      expect(result.current.stock).toBeUndefined()
+    })
+  })
 })
