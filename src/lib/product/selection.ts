@@ -22,18 +22,19 @@ const choicesOf = (groups: VariantGroup[], variant: Pick<PageVariant, 'optionIds
  * fora deles (opção apagada no painel tira a variação da escolha). Sem grupo
  * não há escolha: variação sem opção viraria um botão sem nome.
  */
-const isSelectable = (groups: VariantGroup[], variant: PageVariant): boolean =>
+const isSelectable = (groups: VariantGroup[], variant: Pick<PageVariant, 'optionIds'>): boolean =>
   groups.length > 0 &&
   variant.optionIds.length === groups.length &&
   choicesOf(groups, variant).every((choice) => choice !== undefined)
 
 /**
  * Opções da variação, uma por grupo e na ordem dos grupos; `null` se a página
- * não pode mostrá-la (`isSelectable`).
+ * não pode mostrá-la (`isSelectable`). O carrinho usa a mesma regra para o
+ * `?variacao=` da linha (`src/lib/cart/lines.ts`).
  */
 export const selectableChoices = (
   groups: VariantGroup[],
-  variant: PageVariant,
+  variant: Pick<PageVariant, 'optionIds'>,
 ): VariantChoice[] | null =>
   isSelectable(groups, variant)
     ? choicesOf(groups, variant).flatMap((choice) => choice ?? [])

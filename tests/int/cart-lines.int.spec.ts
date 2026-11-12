@@ -241,6 +241,18 @@ describe('toCartLines', () => {
       expect(other.variantLabel).toBe('Cor: Branca · Tamanho: Grande')
     })
 
+    // A regra é a da página (`selectableChoices`): a opção que o navegador não lê
+    // ainda conta como opção da variação, que deixa de ser "uma em cada tipo".
+    test('uma opção em cada tipo e mais uma só como id (não lida): link sem `?variacao`', () => {
+      const other = lineOf(
+        cartOf(
+          item({ product: withVariants(), variant: variant({ options: [branca, grande, 31] }) }),
+        ),
+      )
+      expect(other.href).toBe('/produto/vela')
+      expect(other.variantLabel).toBe('Cor: Branca · Tamanho: Grande')
+    })
+
     test('variação em rascunho → unavailable', () => {
       const other = lineOf(
         cartOf(item({ product: withVariants(), variant: variant({ _status: 'draft' }) })),

@@ -4,7 +4,7 @@ import type { StoreImageData } from '@/components/store/StoreImage'
 import { slugifyPt } from '@/fields/slug'
 import { formatCount } from '@/lib/locale'
 import { productHref } from '@/lib/product/href'
-import { variantValue } from '@/lib/product/selection'
+import { selectableChoices, variantValue } from '@/lib/product/selection'
 import { hasStock, idOf } from '@/lib/product/stock'
 import type { VariantGroup } from '@/lib/product/types'
 import type { Cart, Product, Variant, VariantOption, VariantType } from '@/payload-types'
@@ -113,32 +113,40 @@ function photoOf(product: Product, variant: Variant | null): StoreImageData | nu
 
 /**
  * Rótulo e valor do `?variacao=` da variação, pelos tipos do produto e na
- * ordem deles. O valor só sai com a variação que a página aceita (o
- * `isSelectable` de `selection.ts`): uma opção em cada tipo do produto e
- * nenhuma fora deles. Senão, o rótulo mostra o que dá para ler e o link vai sem
- * `?variacao=` (a página abre na escolha padrão).
+ * ordem deles. O valor só sai com a variação que a página aceita
+ * (`selectableChoices` de `selection.ts`, a mesma regra: uma opção em cada
+ * tipo do produto e nenhuma fora deles). Senão, o rótulo mostra o que dá para
+ * ler e o link vai sem `?variacao=` (a página abre na escolha padrão).
  */
 function variantDetails(
   product: Product,
   variant: Variant,
 ): { label: string | null; value: string | undefined } {
   const options = variant.options.flatMap((option) => objectOf<VariantOption>(option) ?? [])
-  const types = product.variantTypes ?? []
-  const chosen = types.flatMap((rel) => {
+  // Os grupos como a página os monta, cada um com as opções desta variação nele.
+  const groups: VariantGroup[] = (product.variantTypes ?? []).map((rel) => {
     const type = objectOf<VariantType>(rel)
-    const option = type && options.find((candidate) => idOf(candidate.variantType) === type.id)
-    return type && option ? [{ type, option }] : []
+    return {
+      typeId: idOf(rel) ?? 0,
+      label: type?.label ?? '',
+      options: type
+        ? options
+            .filter((option) => idOf(option.variantType) === type.id)
+            .map((option) => ({
+              id: option.id,
+              label: option.label,
+              slug: slugifyPt(option.value),
+            }))
+        : [],
+    }
   })
-  const groups: VariantGroup[] = chosen.map(({ type, option }) => ({
-    typeId: type.id,
-    label: type.label,
-    options: [{ id: option.id, label: option.label, slug: slugifyPt(option.value) }],
-  }))
-  const complete =
-    chosen.length > 0 && chosen.length === types.length && chosen.length === variant.options.length
+  const chosen = { optionIds: variant.options.flatMap((option) => idOf(option) ?? []) }
   return {
-    label: chosen.map(({ type, option }) => `${type.label}: ${option.label}`).join(' · ') || null,
-    value: complete ? variantValue(groups, { optionIds: options.map(({ id }) => id) }) : undefined,
+    label:
+      groups
+        .flatMap((group) => (group.options[0] ? `${group.label}: ${group.options[0].label}` : []))
+        .join(' · ') || null,
+    value: selectableChoices(groups, chosen) ? variantValue(groups, chosen) : undefined,
   }
 }
 
