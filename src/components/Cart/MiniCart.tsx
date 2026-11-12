@@ -20,7 +20,7 @@ import { useHydrated } from '@/utilities/useHydrated'
 
 import { CartLine } from './CartLine'
 import { CartLoadError } from './CartLoadError'
-import { CheckoutButton, CheckoutLockedReason } from './CartSummary'
+import { CheckoutButton, CheckoutLockedReason, SubtotalAnnouncer } from './CartSummary'
 import { useCartActions } from './useCartActions'
 import { useCartRemoval } from './useCartRemoval'
 
@@ -323,6 +323,7 @@ function MiniCartToggle({
               <span>Subtotal</span>
               <Price cents={subtotalCents} />
             </p>
+            <SubtotalAnnouncer subtotalCents={subtotalCents} />
             {canCheckout ? null : (
               <CheckoutLockedReason id={reasonId} className="mb-3 text-sm text-texto-primario" />
             )}

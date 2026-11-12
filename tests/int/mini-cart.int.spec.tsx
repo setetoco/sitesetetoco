@@ -754,3 +754,56 @@ describe('estoque reposto depois de uma falha: a aba volta e as duas listas dest
     },
   )
 })
+
+/**
+ * Tarefa 14D (spec "A página `/carrinho`" 4, que o mini-carrinho segue): o novo
+ * subtotal é anunciado (`aria-live` educado), uma região no painel.
+ */
+describe('painel: o novo subtotal é anunciado', () => {
+  const announcers = () => document.querySelectorAll('[data-slot="cart-subtotal-announcer"]')
+  const announced = () => announcers()[0]?.textContent
+
+  test('"+" muda a quantidade: "Subtotal: R$ 49,80", numa região educada do painel; nada ao abrir', async () => {
+    renderMiniCart(cartWith(vela(1)))
+    const dialog = openPanel()
+    expect(announcers()).toHaveLength(1)
+    expect(dialog.contains(announcers()[0]!)).toBe(true)
+    expect(announcers()[0]!.getAttribute('aria-live')).toBe('polite')
+    expect(announcers()[0]!.className.split(' ')).toContain('sr-only')
+    expect(announced()).toBe('')
+    server.mockImplementation(async (action) => {
+      if (action === 'increment') return cartWith(vela(2))
+      throw new Error(`pedido inesperado: ${action}`)
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Aumentar quantidade' }))
+    await waitFor(() => expect(announced()).toBe(`Subtotal: ${formatBRL(4980)}`))
+    expect(announcers()).toHaveLength(1)
+  })
+
+  test('remover anuncia o novo subtotal', async () => {
+    renderMiniCart(cartWith(vela(), guia()))
+    openPanel()
+    await removeLine('Guia de Oxalá', cartWith(vela()))
+    await waitFor(() => expect(announced()).toBe(`Subtotal: ${formatBRL(2490)}`))
+  })
+
+  test('a última linha sai: sem subtotal anunciado (o carrinho vazio fala)', async () => {
+    renderMiniCart(cartWith(vela()))
+    openPanel()
+    await removeLine('Vela de sete dias', cartWith())
+    await within(panel()).findByText('Seu carrinho está vazio')
+    expect(announcers()).toHaveLength(0)
+  })
+
+  test('o carrinho salvo chega com o painel aberto: nada anunciado', async () => {
+    localStorage.setItem('cart', '1')
+    let answer: (cart: Cart) => void = () => undefined
+    server.mockImplementation(() => new Promise<Cart>((resolve) => (answer = resolve)))
+    renderMiniCart()
+    const dialog = openPanel()
+    await within(dialog).findByText('Carregando…')
+    expect(announcers()).toHaveLength(0)
+    await act(async () => answer(cartWith(vela(2))))
+    expect(announced()).toBe('')
+  })
+})

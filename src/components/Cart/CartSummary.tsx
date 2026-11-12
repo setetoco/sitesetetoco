@@ -1,13 +1,14 @@
 'use client'
 
 import Link from 'next/link'
-import { useId, useRef } from 'react'
+import { useId, useRef, useState } from 'react'
 
 import { Price } from '@/components/store/Price'
 import { SkeletonText } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
 import { useFixedBarSpace } from '@/components/ui/fixedBar'
 import { Icon } from '@/components/ui/icon'
+import { formatBRL } from '@/lib/locale'
 import { cn } from '@/utilities/cn'
 import { usePrefersReducedMotion } from '@/utilities/usePrefersReducedMotion'
 
@@ -107,6 +108,24 @@ export function CheckoutButton({
 }
 
 /**
+ * Anuncia o novo subtotal ao leitor de tela ("Subtotal: R$ 49,80"; spec "A
+ * página `/carrinho`" 4), uma região educada por superfície (a página e o
+ * painel do mini-carrinho). Só existe com o carrinho pronto e com linhas: nada
+ * ao abrir nem enquanto carrega, e o carrinho vazio fala por si. Começa calada
+ * e só fala quando o subtotal muda; o mesmo valor de novo não muda o texto.
+ */
+export function SubtotalAnnouncer({ subtotalCents }: { subtotalCents: number }) {
+  const [initialCents] = useState(subtotalCents)
+  const [changed, setChanged] = useState(false)
+  if (!changed && subtotalCents !== initialCents) setChanged(true)
+  return (
+    <div data-slot="cart-subtotal-announcer" aria-live="polite" className="sr-only">
+      {changed ? `Subtotal: ${formatBRL(subtotalCents)}` : null}
+    </div>
+  )
+}
+
+/**
  * Barra presa embaixo, abaixo de `lg` (docs/design.md Layout 5: resumo sempre
  * alcançável; camada `fixo`). A altura dela vira espaço no fim da página e sobe
  * o toast (`useFixedBarSpace`).
@@ -161,6 +180,9 @@ function MobileBar({
  * etapa 10) e Total = subtotal, com Pix e parcelas pelo `Price`. Uma linha
  * indisponível ou acima do estoque trava "Finalizar compra" (`canCheckout`; o
  * pagamento recusaria o carrinho inteiro) e o resumo diz o motivo.
+ *
+ * O novo subtotal é anunciado pela região do `SubtotalAnnouncer` (a barra não
+ * é uma segunda).
  *
  * Um dourado visível por vez: abaixo de `lg` o da barra presa é o único (o do
  * resumo some); a partir de `lg` a barra some e fica o do resumo. A barra fica
@@ -228,6 +250,7 @@ export function CartSummary({
           Pagamento 100% seguro · Pix ou cartão
         </p>
       </aside>
+      <SubtotalAnnouncer subtotalCents={subtotalCents} />
       {/* Fora do bloco: a barra repete o Total e o botão, e o leitor não ouve o resumo duas vezes. */}
       <MobileBar totalCents={totalCents} canCheckout={canCheckout} reasonId={reasonId} />
     </>

@@ -250,3 +250,40 @@ describe('CartSummary — barra do celular', () => {
     expect(css).toMatch(/html\s*{[^}]*scroll-padding-bottom:\s*var\(--altura-barra-fixa,\s*0px\)/)
   })
 })
+
+/**
+ * Tarefa 14D (spec "A página `/carrinho`" 4): o novo subtotal é anunciado
+ * (`aria-live` educado), uma região só (a barra do celular não é outra).
+ */
+describe('CartSummary — o novo subtotal é anunciado', () => {
+  const announcers = () => document.querySelectorAll('[data-slot="cart-subtotal-announcer"]')
+
+  test('uma região educada, só para o leitor, fora do resumo e da barra; nada ao abrir', () => {
+    render(<CartSummary subtotalCents={2490} canCheckout />)
+    expect(announcers()).toHaveLength(1)
+    const region = announcers()[0]!
+    expect(region.getAttribute('aria-live')).toBe('polite')
+    expect(region.className.split(' ')).toContain('sr-only')
+    expect(region.textContent).toBe('')
+    expect(summary().contains(region)).toBe(false)
+    expect(bar().contains(region)).toBe(false)
+    expect(bar().querySelector('[aria-live]')).toBeNull()
+  })
+
+  test('o subtotal muda: "Subtotal: R$ 49,80"; o mesmo valor de novo não muda o texto', () => {
+    const { rerender } = render(<CartSummary subtotalCents={2490} canCheckout />)
+    rerender(<CartSummary subtotalCents={4980} canCheckout />)
+    expect(announcers()[0]!.textContent).toBe(`Subtotal: ${formatBRL(4980)}`)
+    rerender(<CartSummary subtotalCents={4980} canCheckout={false} />)
+    expect(announcers()[0]!.textContent).toBe(`Subtotal: ${formatBRL(4980)}`)
+    // volta ao valor de antes: é uma mudança, anuncia
+    rerender(<CartSummary subtotalCents={2490} canCheckout />)
+    expect(announcers()[0]!.textContent).toBe(`Subtotal: ${formatBRL(2490)}`)
+  })
+
+  test('outra mudança (a trava) sem mudar o subtotal: nada anunciado', () => {
+    const { rerender } = render(<CartSummary subtotalCents={2490} canCheckout />)
+    rerender(<CartSummary subtotalCents={2490} canCheckout={false} />)
+    expect(announcers()[0]!.textContent).toBe('')
+  })
+})

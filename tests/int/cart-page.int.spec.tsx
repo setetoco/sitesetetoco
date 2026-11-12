@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import CartRoute, { metadata } from '@/app/(app)/carrinho/page'
 import { CartPage } from '@/components/Cart/CartPage.client'
 import { NOINDEX } from '@/lib/catalog/route'
+import { formatBRL } from '@/lib/locale'
 import type { Cart } from '@/payload-types'
 
 import {
@@ -575,5 +576,75 @@ describe('CartPage — resumo do pedido e barra do celular', () => {
     expect(buttonBox(fakeCheckout!)).toEqual(buttonBox(checkout!))
     expect(buttonBox(keepShopping!)).toEqual(['min-h-11', 'mt-2'])
     expect(buttonBox(fakeKeepShopping!)).toEqual(buttonBox(keepShopping!))
+  })
+})
+
+/**
+ * Tarefa 14D (spec "A página `/carrinho`" 4): "A nova quantidade e o novo
+ * subtotal são anunciados (`aria-live` educado)". Uma região na página; só
+ * quando o subtotal muda com o carrinho pronto.
+ */
+describe('CartPage — o novo subtotal é anunciado', () => {
+  const announcers = () => document.querySelectorAll('[data-slot="cart-subtotal-announcer"]')
+  const announced = () => announcers()[0]?.textContent
+
+  test('"+" muda a quantidade: "Subtotal: R$ 49,80", numa região educada só', async () => {
+    renderPage(cartWith(vela(1)))
+    await screen.findByText('1 item')
+    expect(announcers()).toHaveLength(1)
+    expect(announcers()[0]!.getAttribute('aria-live')).toBe('polite')
+    // ao abrir a página: nada
+    expect(announced()).toBe('')
+    server.mockImplementation(async (action) => {
+      if (action === 'increment') return cartWith(vela(2))
+      throw new Error(`pedido inesperado: ${action}`)
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Aumentar quantidade' }))
+    await waitFor(() => expect(announced()).toBe(`Subtotal: ${formatBRL(4980)}`))
+    expect(announcers()).toHaveLength(1)
+  })
+
+  test('remover e "Desfazer" anunciam o subtotal de cada vez', async () => {
+    renderPage(cartWith(vela(), guia()))
+    await screen.findByText('2 itens')
+    await removeLine('Guia de Oxalá', cartWith(vela()))
+    await waitFor(() => expect(announced()).toBe(`Subtotal: ${formatBRL(2490)}`))
+    server.mockImplementation(async () => cartWith(vela(), guia(1, 'linha-guia-nova')))
+    await undoLast()
+    await waitFor(() => expect(announced()).toBe(`Subtotal: ${formatBRL(4980)}`))
+  })
+
+  test('remover uma linha fora do subtotal (indisponível): nada anunciado', async () => {
+    const esgotada = {
+      id: 'linha-esgotada',
+      product: { ...product(6, 'Pemba branca'), inventory: 0 },
+      quantity: 1,
+    } as unknown as Item
+    renderPage(cartWith(vela(), esgotada))
+    await screen.findByText('2 itens')
+    await removeLine('Pemba branca', cartWith(vela()))
+    await screen.findByText('1 item')
+    expect(announced()).toBe('')
+  })
+
+  test('a última linha sai: sem subtotal anunciado (o carrinho vazio fala)', async () => {
+    renderPage(cartWith(vela()))
+    await screen.findByText('1 item')
+    await removeLine('Vela de sete dias', cartWith())
+    await screen.findByText('Seu carrinho está vazio')
+    expect(announcers()).toHaveLength(0)
+    expect(screen.queryByText(/^Subtotal:/)).toBeNull()
+  })
+
+  test('carregando, nada; o carrinho salvo chega: ainda nada (não é mudança do cliente)', async () => {
+    localStorage.setItem('cart', '1')
+    let answer: (cart: Cart) => void = () => undefined
+    server.mockImplementation(() => new Promise<Cart>((resolve) => (answer = resolve)))
+    renderPage()
+    await screen.findByRole('status')
+    expect(announcers()).toHaveLength(0)
+    await act(async () => answer(cartWith(vela(2))))
+    await screen.findByText('2 itens')
+    expect(announced()).toBe('')
   })
 })
