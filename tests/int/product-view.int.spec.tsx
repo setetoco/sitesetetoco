@@ -363,6 +363,14 @@ describe('botão de compra: estoque que já está no carrinho', () => {
     expect(screen.getByRole('button', { name: ALL_IN_CART })).toBeTruthy()
   })
 
+  test('o carrinho muda com a página aberta: o botão vira "Todo o estoque já está no carrinho"', async () => {
+    renderView(<ProductView data={product()} initialVariantId={7} />, cartWith(inCart(1, 7, 2)))
+    await addToCart()
+    expect(added()).toEqual([{ product: 1, variant: 7 }])
+    const button = await screen.findByRole('button', { name: ALL_IN_CART })
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+  })
+
   test('a conta é da variação escolhida: o estoque da Verde no carrinho não trava a Azul', () => {
     const { rerender } = renderView(
       <ProductView data={product()} initialVariantId={8} />,
