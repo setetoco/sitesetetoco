@@ -12,7 +12,7 @@ import { Price } from '@/components/store/Price'
 import { LoadingAnnouncer } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
-import { cartSummary, toCartLines } from '@/lib/cart/lines'
+import { cartSummary, itemsLabel, toCartLines } from '@/lib/cart/lines'
 import { envOf, isExampleOnlyVisible } from '@/lib/example'
 import { formatCount } from '@/lib/locale'
 import type { Cart } from '@/payload-types'
@@ -30,9 +30,6 @@ const CART_PATH = '/carrinho'
 
 /** Frete grátis de exemplo (o R$ 199 do protótipo). Frete real é da etapa 10. */
 const EXAMPLE_FREE_SHIPPING_CENTS = 19_900
-
-/** "1 item", "3 itens", "1.234 itens": a contagem no nome do botão e do link do carrinho. */
-const itemsLabel = (count: number) => `${formatCount(count)} ${count === 1 ? 'item' : 'itens'}`
 
 /** Atraso para fechar ao tirar o mouse (hover intent do protótipo). */
 const HOVER_CLOSE_MS = 220
@@ -105,7 +102,7 @@ function CartIcon({
             pulse && 'pulso-contador',
           )}
         >
-          {count}
+          {formatCount(count)}
         </span>
       ) : null}
     </>

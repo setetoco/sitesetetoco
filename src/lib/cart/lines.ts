@@ -2,6 +2,7 @@ import type { PopulateType } from 'payload'
 
 import type { StoreImageData } from '@/components/store/StoreImage'
 import { slugifyPt } from '@/fields/slug'
+import { formatCount } from '@/lib/locale'
 import { productHref } from '@/lib/product/href'
 import { variantValue } from '@/lib/product/selection'
 import { hasStock, idOf } from '@/lib/product/stock'
@@ -239,3 +240,11 @@ export function cartSummary(lines: CartLineData[]): {
     canCheckout: lines.length > 0 && lines.every((line) => line.status === 'ok'),
   }
 }
+
+/**
+ * A contagem do carrinho em texto: "1 item", "3 itens", "1.234 itens"
+ * (`formatCount`). A mesma ao lado do título de `/carrinho` e no nome do
+ * botão e do link do carrinho do cabeçalho.
+ */
+export const itemsLabel = (count: number) =>
+  `${formatCount(count)} ${count === 1 ? 'item' : 'itens'}`

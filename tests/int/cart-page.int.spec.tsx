@@ -157,6 +157,11 @@ describe('CartPage — título e contagem', () => {
     expect(await screen.findByText('1 item')).toBeTruthy()
   })
 
+  test('contagem de milhar: o ponto de todas as contagens da loja', async () => {
+    renderPage(cartWith(vela(1234)))
+    expect(await screen.findByText('1.234 itens')).toBeTruthy()
+  })
+
   test('a contagem é anunciada quando muda (a mesma região viva)', async () => {
     renderPage(cartWith(vela(2), guia(1)))
     const count = await screen.findByText('3 itens')

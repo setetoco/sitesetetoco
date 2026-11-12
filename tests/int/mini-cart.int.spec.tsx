@@ -132,9 +132,10 @@ describe('botão do carrinho', () => {
     expect(panel()).toBeTruthy()
   })
 
-  test('contagem de milhar: o ponto de todas as contagens da loja', () => {
+  test('contagem de milhar: o ponto de todas as contagens da loja, no nome e à vista', () => {
     renderMiniCart(cartWith(vela(1234)))
     expect(cartButton().getAttribute('aria-label')).toBe('Carrinho, 1.234 itens')
+    expect(cartButton().textContent).toBe('1.234')
   })
 
   test('em /carrinho: link para a própria página, com aria-current, e sem painel', () => {

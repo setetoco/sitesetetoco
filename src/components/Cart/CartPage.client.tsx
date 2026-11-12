@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Chip } from '@/components/store/Chip'
 import { EmptyState } from '@/components/store/EmptyState'
 import { LoadingAnnouncer } from '@/components/store/Skeleton'
-import { toCartLines, cartSummary } from '@/lib/cart/lines'
+import { toCartLines, cartSummary, itemsLabel } from '@/lib/cart/lines'
 import type { Cart } from '@/payload-types'
 
 import { CartLine } from './CartLine'
@@ -13,8 +13,6 @@ import { CartLoadError } from './CartLoadError'
 import { CartSummary, CartSummarySkeleton } from './CartSummary'
 import { useCartActions } from './useCartActions'
 import { useCartRemoval } from './useCartRemoval'
-
-const countLabel = (count: number) => (count === 1 ? '1 item' : `${count} itens`)
 
 type CategoryLink = { title: string; href: string }
 
@@ -117,7 +115,7 @@ export function CartPage({ categories }: { categories: CategoryLink[] }) {
           Seu carrinho
         </h1>
         <p aria-live="polite" className="text-sm text-texto-secundario">
-          {state === 'ready' && count > 0 ? countLabel(count) : null}
+          {state === 'ready' && count > 0 ? itemsLabel(count) : null}
         </p>
       </div>
 
