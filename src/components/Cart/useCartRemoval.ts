@@ -85,7 +85,7 @@ function focusNameOnScreen(name: HTMLElement): boolean {
  * devolvido não está na tela, ou quando o servidor recusa o "Desfazer" com o
  * foco perdido (o mini-carrinho passa o botão do carrinho: o painel pode ter
  * fechado, e não é reaberto). Sem ele, o foco fica onde está (o que estava no
- * aviso, onde o `leaveToast` o deixa).
+ * aviso, onde o sonner o devolve: o que tinha o foco antes do aviso).
  */
 export function useCartRemoval(
   lines: CartLineData[],
