@@ -325,6 +325,8 @@ describe('toast da loja', () => {
     fireEvent.pointerMove(text, { clientX: 60, clientY: 100 })
     fireEvent.pointerMove(text, { clientX: 20, clientY: 100 })
     fireEvent.pointerUp(text, { clientX: 20, clientY: 100 })
+    // Na hora do arraste, bem antes dos 8 s do prazo.
+    expect(dragged).toHaveBeenCalledOnce()
     act(() => {
       vi.advanceTimersByTime(10_000)
     })
