@@ -118,13 +118,17 @@ const routeStock = {
   readOnServer: () => undefined,
 }
 
-/** Busca o estoque atual dos itens na rota e o guarda em `routeStock`. */
+/**
+ * Busca o estoque atual dos itens na rota e o guarda em `routeStock`. Sempre no
+ * servidor (`no-store`): o `max-age` da rota é para a CDN, e o cache do
+ * navegador devolveria o estoque de antes da falha.
+ */
 async function refreshStock(items: ItemRef[]): Promise<void> {
   const request = ++routeStock.request
   const url = stockUrl(items)
   if (!url) return
   try {
-    const response = await fetch(url)
+    const response = await fetch(url, { cache: 'no-store' })
     if (!response.ok) return
     const snapshot = (await response.json()) as StockSnapshot
     if (request === routeStock.request) routeStock.set(snapshot)

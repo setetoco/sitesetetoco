@@ -290,12 +290,14 @@ describe('useCartActions: adicionar', () => {
     expect(toasts.success).not.toHaveBeenCalled()
   })
 
-  test('falha busca o estoque atual do item pedido e das linhas', async () => {
+  test('falha busca o estoque atual do item pedido e das linhas, no servidor (a rota tem `max-age` para a CDN; o cache do navegador devolveria o estoque de antes)', async () => {
     const { result } = renderActions(cartWith(guiaBranca(1)))
 
     await settle(() => result.current.add({ product: 3 }))
 
-    expect(fetchMock).toHaveBeenCalledWith('/carrinho/estoque?produtos=3&variacoes=9')
+    expect(fetchMock).toHaveBeenCalledWith('/carrinho/estoque?produtos=3&variacoes=9', {
+      cache: 'no-store',
+    })
     expect(result.current.stock).toEqual(stockAnswer)
   })
 })
@@ -311,7 +313,9 @@ describe('useCartActions: quantidade e remover', () => {
     expect(toasts.error).toHaveBeenCalledWith(
       'Não foi possível mudar a quantidade. O estoque pode ter mudado.',
     )
-    expect(fetchMock).toHaveBeenCalledWith('/carrinho/estoque?produtos=3&variacoes=9')
+    expect(fetchMock).toHaveBeenCalledWith('/carrinho/estoque?produtos=3&variacoes=9', {
+      cache: 'no-store',
+    })
     expect(result.current.stock).toEqual(stockAnswer)
   })
 
