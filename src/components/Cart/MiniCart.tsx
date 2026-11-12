@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { cartSummary, toCartLines } from '@/lib/cart/lines'
 import { envOf, isExampleOnlyVisible } from '@/lib/example'
+import { formatCount } from '@/lib/locale'
 import type { Cart } from '@/payload-types'
 import { cn } from '@/utilities/cn'
 import { useHydrated } from '@/utilities/useHydrated'
@@ -28,6 +29,9 @@ const CART_PATH = '/carrinho'
 
 /** Frete grátis de exemplo (o R$ 199 do protótipo). Frete real é da etapa 10. */
 const EXAMPLE_FREE_SHIPPING_CENTS = 19_900
+
+/** "1 item", "3 itens", "1.234 itens": a contagem no nome do botão e do link do carrinho. */
+const itemsLabel = (count: number) => `${formatCount(count)} ${count === 1 ? 'item' : 'itens'}`
 
 /** Atraso para fechar ao tirar o mouse (hover intent do protótipo). */
 const HOVER_CLOSE_MS = 220
@@ -362,6 +366,18 @@ class LinkFocusHandoff extends React.Component<LinkFocusHandoffProps> {
 }
 
 /**
+ * Nome do link do carrinho. A contagem que o ícone mostra (só acima de zero)
+ * entra no nome: o nome acessível contém o texto à vista (WCAG 2.5.3). Sem
+ * JavaScript não há como ler o carrinho (fica no navegador): a contagem é zero,
+ * sem número à vista nem no nome.
+ */
+function cartLinkLabel(count: number, onCartPage: boolean): string {
+  return ['Carrinho', count > 0 && itemsLabel(count), onCartPage && 'você está nesta página']
+    .filter(Boolean)
+    .join(', ')
+}
+
+/**
  * Carrinho do cabeçalho: o ícone com a contagem de todas as linhas (a mesma
  * conta do título da página `/carrinho`, `cartSummary`) e o painel.
  *
@@ -400,7 +416,7 @@ export function MiniCart({ isProduction }: { isProduction: boolean }) {
     <>
       {isButton ? (
         <MiniCartToggle
-          label={`Carrinho, ${count} ${count === 1 ? 'item' : 'itens'}`}
+          label={`Carrinho, ${itemsLabel(count)}`}
           icon={icon}
           isProduction={isProduction}
           buttonRef={buttonRef}
@@ -411,8 +427,7 @@ export function MiniCart({ isProduction }: { isProduction: boolean }) {
             ref={linkRef}
             href={CART_PATH}
             aria-current={onCartPage ? 'page' : undefined}
-            // Sem JavaScript não há como ler o carrinho (fica no navegador): sem contagem no nome.
-            aria-label={onCartPage ? 'Carrinho, você está nesta página' : 'Carrinho'}
+            aria-label={cartLinkLabel(count, onCartPage)}
           >
             {icon}
           </Link>

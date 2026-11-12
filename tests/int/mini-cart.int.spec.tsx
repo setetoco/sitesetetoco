@@ -131,18 +131,40 @@ describe('botão do carrinho', () => {
     expect(panel()).toBeTruthy()
   })
 
+  test('contagem de milhar: o ponto de todas as contagens da loja', () => {
+    renderMiniCart(cartWith(vela(1234)))
+    expect(cartButton().getAttribute('aria-label')).toBe('Carrinho, 1.234 itens')
+  })
+
   test('em /carrinho: link para a própria página, com aria-current, e sem painel', () => {
     nav.pathname = '/carrinho'
     renderMiniCart(cartWith(vela(2)))
-    const link = screen.getByRole('link', { name: 'Carrinho, você está nesta página' })
+    const link = screen.getByRole('link', { name: 'Carrinho, 2 itens, você está nesta página' })
     expect(link.getAttribute('href')).toBe('/carrinho')
     expect(link.getAttribute('aria-current')).toBe('page')
     expect(link.hasAttribute('aria-expanded')).toBe(false)
-    // a contagem continua à vista
-    expect(within(link).getByText('2')).toBeTruthy()
     fireEvent.click(link)
     expect(screen.queryByRole('button', { name: /^Carrinho/ })).toBeNull()
     expect(screen.queryByRole('dialog', { hidden: true })).toBeNull()
+  })
+
+  // WCAG 2.5.3 (o axe `label-content-name-mismatch`): a contagem à vista no
+  // link faz parte do nome dele; sem contagem à vista, o nome não cita itens.
+  test.each([
+    [cartWith(vela(2), ilegivel(1)), '3', 'Carrinho, 3 itens, você está nesta página'],
+    [cartWith(vela(1)), '1', 'Carrinho, 1 item, você está nesta página'],
+  ])('em /carrinho com itens: o nome do link traz a contagem à vista', (cart, count, name) => {
+    nav.pathname = '/carrinho'
+    renderMiniCart(cart)
+    const link = screen.getByRole('link', { name })
+    expect(link.textContent).toBe(count)
+  })
+
+  test('em /carrinho vazio: sem contagem à vista nem no nome do link', () => {
+    nav.pathname = '/carrinho'
+    renderMiniCart(cartWith())
+    const link = screen.getByRole('link', { name: 'Carrinho, você está nesta página' })
+    expect(link.textContent).toBe('')
   })
 
   test('em /carrinho sem JavaScript: o mesmo link, com aria-current', () => {
