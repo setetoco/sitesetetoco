@@ -81,6 +81,7 @@ Etapas com pagamento, dinheiro ou segurança: rodar /code-review antes do commit
    - Da revisão final da etapa 8: `queryPageBySlug` das páginas do CMS (`src/app/(app)/[slug]/page.tsx:98`) não usa o `cache()` do React: metadados (`:88`) e página (`:34`) leem cada um por si (2 leituras por pedido; em rascunho, também 2 `payload.auth`).
    - Da revisão final da etapa 8: `imageSizes()` separa o `sizes` com `split(', ')` (`src/lib/imageUsages.ts:138`), que quebra com vírgula dentro de `min(…, …)`: só importa quando o limite de 2× for para outros usos.
    - Da revisão final da etapa 9: meta de CLS da `/carrinho` no `test:perf` (o esqueleto reserva o resumo destravado; carrinho travado ou total abaixo de R$ 10 ainda mexe a página ao carregar); a galeria presa da página de produto não tem altura máxima (telas baixas); em 320 × 568 o toast cobre o "Ver carrinho completo" do mini-carrinho por alguns segundos; e2e do "Desfazer" no mini-carrinho (hoje só int).
+   - Do `/code-review` da etapa 9: `guardCartStock` faz `findByID` por linha; agrupar por chave com um `find` por coleção quando os carrinhos crescerem.
 
 ## Fase F — Lançamento
 21. Políticas, LGPD, trocas (escopo 11, 15)
