@@ -12,7 +12,7 @@ import { Price } from '@/components/store/Price'
 import { LoadingAnnouncer } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
-import { cartSummary, itemsLabel, toCartLines } from '@/lib/cart/lines'
+import { cartCount, cartSummary, itemsLabel, toCartLines } from '@/lib/cart/lines'
 import { envOf, isExampleOnlyVisible } from '@/lib/example'
 import { formatCount } from '@/lib/locale'
 import type { Cart } from '@/payload-types'
@@ -399,7 +399,8 @@ function cartLinkLabel(count: number, onCartPage: boolean): string {
 
 /**
  * Carrinho do cabeçalho: o ícone com a contagem de todas as linhas (a mesma
- * conta do título da página `/carrinho`, `cartSummary`) e o painel.
+ * conta do título da página `/carrinho`, `cartSummary`; aqui `cartCount`, sem
+ * montar as linhas, que o painel monta) e o painel.
  *
  * Melhoria progressiva: no HTML do servidor (sem JavaScript, e até a página
  * hidratar) é um link para `/carrinho`; hidratada, vira o botão do painel
@@ -409,7 +410,7 @@ function cartLinkLabel(count: number, onCartPage: boolean): string {
  */
 export function MiniCart({ isProduction }: { isProduction: boolean }) {
   const { cart, isLoading } = useCart()
-  const { count } = cartSummary(toCartLines(cart as Cart | undefined))
+  const count = cartCount(cart as Cart | undefined)
   const onCartPage = usePathname() === CART_PATH
   const hydrated = useHydrated()
   const isButton = hydrated && !onCartPage

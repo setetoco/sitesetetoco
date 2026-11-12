@@ -2,7 +2,13 @@
 import { getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
-import { cartFetchQuery, cartSummary, toCartLines, type CartLineData } from '@/lib/cart/lines'
+import {
+  cartCount,
+  cartFetchQuery,
+  cartSummary,
+  toCartLines,
+  type CartLineData,
+} from '@/lib/cart/lines'
 import type { Cart } from '@/payload-types'
 import config from '@/payload.config'
 
@@ -406,6 +412,27 @@ describe('cartSummary', () => {
 
   test('sem linhas: não finaliza', () => {
     expect(cartSummary([])).toEqual({ count: 0, subtotalCents: 0, canCheckout: false })
+  })
+})
+
+// O ícone do cabeçalho conta sem montar as linhas (`MiniCart`): a mesma conta do `cartSummary`.
+describe('cartCount', () => {
+  test('a contagem do `cartSummary`, sem montar as linhas (também a sem id, que não vira linha)', () => {
+    const semId = { product: product({ id: 8 }), quantity: 9 }
+    const cart = cartOf(
+      item({ id: 'ok', quantity: 2 }),
+      item({ id: 'over', product: product({ id: 4, inventory: 1 }), quantity: 3 }),
+      item({ id: 'off', product: product({ id: 5, inventory: 0 }), quantity: 1 }),
+      item({ id: 'id', product: 6, quantity: 4 }),
+      semId,
+    )
+    expect(cartCount(cart)).toBe(cartSummary(toCartLines(cart)).count)
+    expect(cartCount(cart)).toBe(10)
+  })
+
+  test('sem carrinho ou sem linhas: 0', () => {
+    expect(cartCount(undefined)).toBe(0)
+    expect(cartCount(cartOf())).toBe(0)
   })
 })
 

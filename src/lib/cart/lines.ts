@@ -214,17 +214,33 @@ function toCartLine(
 }
 
 /**
+ * As linhas do carrinho que viram linha na tela: o Payload dá id a toda linha
+ * que grava; sem id não há o que remover.
+ */
+const itemsWithId = (cart: Cart | undefined) =>
+  (cart?.items ?? []).flatMap((item) => (item.id ? [{ ...item, id: item.id }] : []))
+
+/** Soma das quantidades: a contagem do carrinho (todas as linhas, indisponíveis inclusive). */
+const sumQuantities = (rows: { quantity: number }[]) =>
+  rows.reduce((total, row) => total + row.quantity, 0)
+
+/**
  * Linhas do carrinho do plugin, na ordem dele, pela regra única de preço e
  * estoque (`src/lib/cart/rules.ts`). O estoque da rota (`GET /carrinho/estoque`)
  * vence o populado; id fora dele (não pedido à rota: ela responde todo id
  * pedido, com 0 o que saiu de venda) fica com o populado.
  */
 export function toCartLines(cart: Cart | undefined, stock?: StockSnapshot): CartLineData[] {
-  // O Payload dá id a toda linha que grava; sem id não há o que remover.
-  const items = (cart?.items ?? []).flatMap((item) => (item.id ? [{ ...item, id: item.id }] : []))
+  const items = itemsWithId(cart)
   const totals = totalsByStockKey(items)
   return items.map((item) => toCartLine(item, totals, stock))
 }
+
+/**
+ * A contagem do `cartSummary` direto do carrinho, sem montar as linhas (preço,
+ * estoque, foto): o ícone do cabeçalho (`MiniCart`) só precisa dela.
+ */
+export const cartCount = (cart: Cart | undefined): number => sumQuantities(itemsWithId(cart))
 
 /**
  * Resumo do carrinho: `count` soma todas as linhas (é o que está no carrinho);
@@ -239,7 +255,7 @@ export function cartSummary(lines: CartLineData[]): {
   canCheckout: boolean
 } {
   return {
-    count: lines.reduce((total, line) => total + line.quantity, 0),
+    count: sumQuantities(lines),
     subtotalCents: lines.reduce(
       (total, line) =>
         line.status === 'ok' || line.status === 'overStock' ? total + (line.lineCents ?? 0) : total,
