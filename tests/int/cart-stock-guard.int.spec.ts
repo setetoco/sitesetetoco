@@ -90,8 +90,11 @@ beforeAll(async () => {
         roles,
       },
     })
-  customer = await user(['customer'])
+  // O admin nasce antes: num banco vazio o primeiro usuário vira admin
+  // (`ensureFirstUserIsAdmin`), e o admin pula a conferência.
   admin = await user(['admin'])
+  customer = await user(['customer'])
+  expect(customer.roles).toEqual(['customer'])
 })
 afterAll(async () => {
   // A limpeza não vê a lixeira: o produto apagado sai aqui.
