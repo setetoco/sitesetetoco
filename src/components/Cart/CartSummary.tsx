@@ -247,7 +247,7 @@ export function CartSummary({
 
         <p className={BOX.trust}>
           <Icon name="shieldCheck" />
-          Pagamento 100% seguro · Pix ou cartão
+          Pagamento seguro · Pix ou cartão
         </p>
       </aside>
       <SubtotalAnnouncer subtotalCents={subtotalCents} />

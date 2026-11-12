@@ -148,7 +148,7 @@ describe('CartSummary — resumo do pedido', () => {
 
   test('linha de confiança em texto, sem logos', () => {
     render(<CartSummary subtotalCents={7470} canCheckout />)
-    expect(within(summary()).getByText('Pagamento 100% seguro · Pix ou cartão')).toBeTruthy()
+    expect(within(summary()).getByText('Pagamento seguro · Pix ou cartão')).toBeTruthy()
     expect(summary().querySelector('img')).toBeNull()
   })
 })
