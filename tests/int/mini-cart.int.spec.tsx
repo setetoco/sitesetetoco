@@ -594,6 +594,25 @@ describe('painel: o foco depois do "Desfazer"', () => {
     expect(screen.queryByRole('dialog', { name: 'Seu carrinho' })).toBeNull()
   })
 
+  test('painel fechado e o servidor recusa o "Desfazer": o foco perdido vai ao botão do carrinho, sem reabrir', async () => {
+    browserWithCheckVisibility()
+    await removeGuia()
+    focusToastButton()
+    server.mockImplementation(async () => {
+      throw new Error('Produto indisponível')
+    })
+    await act(async () => {
+      toasts.success.mock.calls.at(-1)?.[1]?.action?.onClick()
+    })
+    await waitFor(() =>
+      expect(toasts.error).toHaveBeenCalledWith(
+        'Não foi possível adicionar ao carrinho. Tente de novo.',
+      ),
+    )
+    await waitFor(() => expect(document.activeElement).toBe(cartButton()))
+    expect(screen.queryByRole('dialog', { name: 'Seu carrinho' })).toBeNull()
+  })
+
   test('painel aberto e foco perdido: vai para o nome do item devolvido, como na página', async () => {
     browserWithCheckVisibility()
     await removeGuia()

@@ -82,9 +82,10 @@ function focusNameOnScreen(name: HTMLElement): boolean {
  * título, desenha as linhas na ordem de `shown` e passa `onRemoved` a cada uma.
  *
  * `undoFocusFallback`: para onde vai o foco do "Desfazer" quando o nome do item
- * devolvido não está na tela (o mini-carrinho passa o botão do carrinho: o
- * painel pode ter fechado, e não é reaberto). Sem ele, o foco fica onde está
- * (o que estava no aviso, onde o `leaveToast` o deixa).
+ * devolvido não está na tela, ou quando o servidor recusa o "Desfazer" com o
+ * foco perdido (o mini-carrinho passa o botão do carrinho: o painel pode ter
+ * fechado, e não é reaberto). Sem ele, o foco fica onde está (o que estava no
+ * aviso, onde o `leaveToast` o deixa).
  */
 export function useCartRemoval(
   lines: CartLineData[],
@@ -116,9 +117,15 @@ export function useCartRemoval(
       { product: line.productId, variant: line.variantId },
       { quantity: line.quantity, quiet: true },
     )
+    // Recusado (o `add` já avisou): o item não voltou; o foco perdido vai ao
+    // `undoFocusFallback`, o que estiver em algum lugar fica onde está.
+    if (!ok) {
+      if (focusLost()) undoFocusFallback?.current?.focus()
+      return
+    }
     // O foco se perdeu, ou estava no aviso e ficou onde saiu dele: vai ao item
     // devolvido. O que o cliente levou a outro ponto na espera fica onde está.
-    if (!ok || !(focusLost() || document.activeElement === leftAt)) return
+    if (!(focusLost() || document.activeElement === leftAt)) return
     const name = nameAt(shownRef.current.findIndex((shown) => keyOf(shown) === keyOf(line)))
     if (!(name && focusNameOnScreen(name))) undoFocusFallback?.current?.focus()
   }
