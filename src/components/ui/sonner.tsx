@@ -76,7 +76,11 @@ function ToastMessage({
         <button
           type="button"
           className={TOAST_BUTTON_CLASS}
-          onClick={() => sonnerToast.dismiss(id)}
+          onClick={() => {
+            // Sai do aviso no clique, como o "Desfazer" (`leaveToast`).
+            leaveToast()
+            sonnerToast.dismiss(id)
+          }}
         >
           Fechar
         </button>
@@ -140,8 +144,8 @@ function success(
 
 /**
  * Tira o foco de dentro de um aviso e devolve onde ele ficou (`null` se o foco
- * não estava num aviso: nada muda). Quem age pelo botão do aviso (o "Desfazer")
- * chama logo no clique e, com o resultado pronto, leva o foco a ele.
+ * não estava num aviso: nada muda). Todo botão do aviso chama logo no clique:
+ * o "Fechar" do erro e o "Desfazer", que, com o resultado pronto, leva o foco a ele.
  *
  * O sonner 1.7 guarda quem tinha o foco antes do aviso e devolve o foco a ele
  * quando o foco sai do aviso (no `blur`) ou quando a lista de avisos desmonta.

@@ -104,6 +104,40 @@ describe('toast da loja', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  // Como o "Desfazer" (`leaveToast`): com o foco deixado no "Fechar", o sonner o
+  // devolveria só quando a lista de avisos sai da tela, por cima de onde o foco
+  // estiver nessa hora.
+  test('"Fechar" do erro: o foco volta na hora a quem o tinha antes do aviso e não pula depois', () => {
+    browserDropsFocusStolenOnBlur()
+    render(
+      <>
+        <button type="button">Antes do aviso</button>
+        <button type="button">Outro ponto</button>
+        <Toaster />
+      </>,
+    )
+    const before = screen.getByRole('button', { name: 'Antes do aviso' })
+    const elsewhere = screen.getByRole('button', { name: 'Outro ponto' })
+    act(() => {
+      before.focus()
+    })
+    show(() => toast.error('Falha no pagamento.'))
+    const close = screen.getByRole('button', { name: 'Fechar' })
+    act(() => {
+      close.focus()
+      fireEvent.click(close)
+    })
+    expect(document.activeElement).toBe(before)
+    act(() => {
+      elsewhere.focus()
+    })
+    act(() => {
+      vi.advanceTimersByTime(1_000)
+    })
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(document.activeElement).toBe(elsewhere)
+  })
+
   test('sucesso some sozinho e não é alerta', () => {
     render(<Toaster />)
     show(() => toast.success('Item adicionado ao carrinho.'))
