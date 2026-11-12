@@ -237,8 +237,12 @@ function MiniCartToggle({
         ref={buttonRef}
         variant="link"
         size="clear"
-        // Enquanto o carrinho salvo chega, a contagem ainda não é a dele (seria "0 itens").
-        aria-label={actions.state === 'loading' ? 'Carrinho' : `Carrinho, ${itemsLabel(count)}`}
+        // Enquanto o carrinho salvo chega, ou se não chegou, a contagem não é a dele (seria "0 itens").
+        aria-label={
+          actions.state === 'loading' || actions.state === 'error'
+            ? 'Carrinho'
+            : `Carrinho, ${itemsLabel(count)}`
+        }
         aria-expanded={open}
         aria-controls={panelId}
         className={actionButton}

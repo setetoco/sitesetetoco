@@ -403,6 +403,17 @@ describe('painel: carregando e erro (spec "Carregando")', () => {
     expect(reload).toHaveBeenCalledOnce()
   })
 
+  test('erro: o botão se chama só "Carrinho" (a contagem não é conhecida, nunca "0 itens")', async () => {
+    vi.useFakeTimers()
+    savedCartPending()
+    renderMiniCart()
+    await act(async () => {
+      vi.advanceTimersByTime(10_000)
+    })
+    expect(within(openPanel()).getByText('Não foi possível carregar o seu carrinho.')).toBeTruthy()
+    expect(cartButton().getAttribute('aria-label')).toBe('Carrinho')
+  })
+
   test('sem carrinho salvo: "vazio" na hora, como antes', () => {
     renderMiniCart()
     const dialog = openPanel()
