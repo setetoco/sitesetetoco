@@ -84,8 +84,10 @@ function focusNameOnScreen(name: HTMLElement): boolean {
  * `undoFocusFallback`: para onde vai o foco do "Desfazer" quando o nome do item
  * devolvido não está na tela, ou quando o servidor recusa o "Desfazer" com o
  * foco perdido (o mini-carrinho passa o botão do carrinho: o painel pode ter
- * fechado, e não é reaberto). Sem ele, o foco fica onde está (o que estava no
- * aviso, onde o sonner o devolve: o que tinha o foco antes do aviso).
+ * fechado, e não é reaberto). Sem ele (a página), o "Desfazer" recusado com o
+ * foco perdido leva o foco ao título (`headingRef`); nos outros casos o foco
+ * fica onde está (o que estava no aviso, onde o sonner o devolve: o que tinha
+ * o foco antes do aviso).
  */
 export function useCartRemoval(
   lines: CartLineData[],
@@ -118,9 +120,9 @@ export function useCartRemoval(
       { quantity: line.quantity, quiet: true },
     )
     // Recusado (o `add` já avisou): o item não voltou; o foco perdido vai ao
-    // `undoFocusFallback`, o que estiver em algum lugar fica onde está.
+    // `undoFocusFallback`, sem ele ao título; o que estiver em algum lugar fica onde está.
     if (!ok) {
-      if (focusLost()) undoFocusFallback?.current?.focus()
+      if (focusLost()) (undoFocusFallback ?? headingRef).current?.focus()
       return
     }
     // O foco se perdeu, ou estava no aviso e ficou onde saiu dele: vai ao item

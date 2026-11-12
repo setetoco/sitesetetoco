@@ -388,6 +388,29 @@ describe('CartPage — remover e "Desfazer"', () => {
     )
   })
 
+  test('"Desfazer" recusado com o foco perdido: o foco vai ao h1, nunca fica no <body>', async () => {
+    renderPage(cartWith(vela(), guia(), firma()))
+    await screen.findByText('3 itens')
+    await removeLine('Guia de Oxalá', cartWith(vela(), firma()))
+    act(() => {
+      ;(document.activeElement as HTMLElement | null)?.blur()
+    })
+    server.mockImplementation(async () => {
+      throw new Error('Produto indisponível')
+    })
+    await undoLast()
+    await waitFor(() =>
+      expect(toasts.error).toHaveBeenCalledWith(
+        'Não foi possível adicionar ao carrinho. Tente de novo.',
+      ),
+    )
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: 1, name: 'Seu carrinho' }),
+      ),
+    )
+  })
+
   test('foco ainda no "Desfazer" (o aviso some logo depois): vai para o nome do item devolvido', async () => {
     renderPage(cartWith(vela(), guia(), firma()))
     await screen.findByText('3 itens')
