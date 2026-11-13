@@ -3,7 +3,7 @@ import type { NextRequest } from 'next/server'
 import { getPayload, type Where } from 'payload'
 import { z } from 'zod'
 
-import { MAX_STOCK_IDS, type StockSnapshot } from '@/lib/cart/rules'
+import { MAX_DB_ID, MAX_STOCK_IDS, type StockSnapshot } from '@/lib/cart/rules'
 import { idOf } from '@/lib/product/stock'
 
 /**
@@ -17,9 +17,6 @@ import { idOf } from '@/lib/product/stock'
  * produto já mostra o estoque). Só GET. Limite de pedidos: etapa 17.
  */
 
-/** O maior id do banco (coluna `integer` do Postgres): acima disso, a consulta falharia. */
-const MAX_ID = 2_147_483_647
-
 /** Lista de ids separados por vírgula: inteiros positivos; vazio ou ausente = nenhum. */
 const idList = z
   .string()
@@ -31,7 +28,7 @@ const idList = z
         .string()
         .regex(/^[1-9]\d*$/)
         .transform(Number)
-        .pipe(z.number().max(MAX_ID)),
+        .pipe(z.number().max(MAX_DB_ID)),
     ),
   )
 

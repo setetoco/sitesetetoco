@@ -80,3 +80,6 @@ export type StockSnapshot = { produtos: Record<string, number>; variacoes: Recor
 
 /** No máximo tantos ids por pedido à rota de estoque (produtos + variações). */
 export const MAX_STOCK_IDS = 50
+
+/** O maior id do banco (coluna `integer` do Postgres): acima disso, a consulta falharia. */
+export const MAX_DB_ID = 2_147_483_647
