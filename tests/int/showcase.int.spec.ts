@@ -17,7 +17,6 @@ import {
   buildShowcase,
   loadShowcase,
   pickShowcase,
-  saoPauloDayKey,
   type ShowcaseProduct,
 } from '@/lib/showcase'
 import config from '@/payload.config'
@@ -141,16 +140,6 @@ describe('buildShowcase: do que o banco devolve à vitrine pronta', () => {
     const { mode, products: shown } = buildShowcase({ sales, products, dayKey: '2026-11-04' })
     expect(mode).toBe('bestSellers')
     expect(shown.map((p) => p.id)).toEqual([1, 2, 3, 4, 5, 6, 7])
-  })
-})
-
-describe('saoPauloDayKey: o dia do sorteio é o de São Paulo', () => {
-  test('23h30 em São Paulo ainda é o dia anterior ao do UTC', () => {
-    expect(saoPauloDayKey(new Date('2026-11-05T02:30:00Z'))).toBe('2026-11-04')
-  })
-
-  test('meia-noite e meia em São Paulo já é o dia seguinte', () => {
-    expect(saoPauloDayKey(new Date('2026-11-05T03:30:00Z'))).toBe('2026-11-05')
   })
 })
 

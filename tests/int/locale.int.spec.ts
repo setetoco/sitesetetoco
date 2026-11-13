@@ -7,6 +7,7 @@ import {
   formatCount,
   formatMeasure,
   LOCALE,
+  saoPauloDayKey,
   TIME_ZONE,
 } from '@/lib/locale'
 import { formatDateTime } from '@/utilities/formatDateTime'
@@ -54,5 +55,20 @@ describe('datas em pt-BR (formatDateTime)', () => {
 
   it('sem data, devolve texto vazio', () => {
     expect(formatDateTime({ date: '' })).toBe('')
+  })
+})
+
+describe('saoPauloDayKey: o dia do calendário de São Paulo', () => {
+  it('23h30 em São Paulo ainda é o dia anterior ao do UTC', () => {
+    expect(saoPauloDayKey(new Date('2026-11-05T02:30:00Z'))).toBe('2026-11-04')
+  })
+
+  it('meia-noite e meia em São Paulo já é o dia seguinte', () => {
+    expect(saoPauloDayKey(new Date('2026-11-05T03:30:00Z'))).toBe('2026-11-05')
+  })
+
+  it('borda exata: 23:59:59 ainda é o dia anterior, 00:00:00 já é o seguinte', () => {
+    expect(saoPauloDayKey(new Date('2026-12-31T02:59:59Z'))).toBe('2026-12-30')
+    expect(saoPauloDayKey(new Date('2027-01-01T03:00:00Z'))).toBe('2027-01-01')
   })
 })

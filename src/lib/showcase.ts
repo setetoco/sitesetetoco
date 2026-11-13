@@ -3,7 +3,7 @@ import { unstable_cache } from 'next/cache'
 import { getPayload, type Payload } from 'payload'
 
 import type { StoreImageData } from '@/components/store/StoreImage'
-import { TIME_ZONE } from '@/lib/locale'
+import { saoPauloDayKey } from '@/lib/locale'
 import {
   findPublishedVariants,
   groupVariantsByProduct,
@@ -47,18 +47,6 @@ export type ShowcaseProduct = {
 
 /** A vitrine pronta: o modo e os produtos, na ordem de exibição. */
 export type Showcase = { mode: ShowcaseMode; products: ShowcaseProduct[] }
-
-/** Dia (`yyyy-MM-dd`) no fuso da loja: o sorteio troca à meia-noite de São Paulo. */
-export function saoPauloDayKey(now: Date): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: TIME_ZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(now)
-  const part = (type: string) => parts.find((p) => p.type === type)?.value
-  return `${part('year')}-${part('month')}-${part('day')}`
-}
 
 /** Número pseudoaleatório repetível (mulberry32) semeado pelo texto (FNV-1a). */
 function seededRandom(seed: string): () => number {

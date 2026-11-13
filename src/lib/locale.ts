@@ -3,6 +3,18 @@ import type { CurrenciesConfig, Currency } from '@payloadcms/plugin-ecommerce/ty
 export const LOCALE = 'pt-BR'
 export const TIME_ZONE = 'America/Sao_Paulo'
 
+/** Dia do calendário de São Paulo (`yyyy-MM-dd`) de um instante: a virada é à meia-noite de São Paulo. */
+export function saoPauloDayKey(now: Date): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now)
+  const part = (type: string) => parts.find((p) => p.type === type)?.value
+  return `${part('year')}-${part('month')}-${part('day')}`
+}
+
 export const BRL: Currency = {
   code: 'BRL',
   decimals: 2,

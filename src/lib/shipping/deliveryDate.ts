@@ -1,4 +1,4 @@
-import { TIME_ZONE } from '@/lib/locale'
+import { saoPauloDayKey } from '@/lib/locale'
 import type { QuotedService } from '@/lib/shipping/melhorEnvio'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -42,21 +42,17 @@ export function brazilNationalHolidays(year: number): string[] {
   ].sort()
 }
 
-/** Dia do calendário de São Paulo (`YYYY-MM-DD`) de um instante. */
-const spDayFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE })
-
 /**
  * Soma dias úteis contando no fuso de São Paulo: pula sábado, domingo e
  * feriados nacionais; o dia de `from` não conta. Devolve o meio-dia UTC do dia
  * de chegada, que cai no mesmo dia do calendário em São Paulo (formatar com
- * `TIME_ZONE`).
+ * `TIME_ZONE` ou ler com `saoPauloDayKey`).
  */
 export function addBusinessDays(from: Date, days: number): Date {
   if (!Number.isInteger(days) || days < 0) {
     throw new RangeError(`dias úteis inválidos: ${days}`)
   }
-  const [year, month, day] = spDayFormatter.format(from).split('-').map(Number)
-  const date = new Date(Date.UTC(year, month - 1, day, 12))
+  const date = new Date(`${saoPauloDayKey(from)}T12:00:00Z`)
   const holidays = new Map<number, Set<string>>()
   let counted = 0
   while (counted < days) {

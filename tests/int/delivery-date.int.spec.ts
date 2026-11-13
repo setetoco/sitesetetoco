@@ -1,16 +1,13 @@
 import { describe, expect, test } from 'vitest'
 
-import { TIME_ZONE } from '@/lib/locale'
+import { saoPauloDayKey } from '@/lib/locale'
 import {
   addBusinessDays,
   brazilNationalHolidays,
   deliveryWindow,
 } from '@/lib/shipping/deliveryDate'
 
-/** Dia do calendário de São Paulo de uma data (`YYYY-MM-DD`); datas fixas, nunca o relógio real. */
-const spDay = (date: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(date)
-
-/** Meio da tarde em São Paulo, longe da meia-noite. */
+/** Meio da tarde em São Paulo, longe da meia-noite (datas fixas, nunca o relógio real). */
 const sp = (day: string, time = '15:00') => new Date(`${day}T${time}:00-03:00`)
 
 describe('feriados nacionais', () => {
@@ -43,30 +40,30 @@ describe('feriados nacionais', () => {
 
 describe('addBusinessDays', () => {
   test('sexta 13/11/2026 + 3 = quarta 18/11: pula sábado e domingo (15/11 cai no domingo)', () => {
-    expect(spDay(addBusinessDays(sp('2026-11-13'), 3))).toBe('2026-11-18')
+    expect(saoPauloDayKey(addBusinessDays(sp('2026-11-13'), 3))).toBe('2026-11-18')
   })
 
   test('sexta 13/11/2026 + 5 = segunda 23/11: pula 20/11 (Consciência Negra) e o fim de semana', () => {
-    expect(spDay(addBusinessDays(sp('2026-11-13'), 5))).toBe('2026-11-23')
+    expect(saoPauloDayKey(addBusinessDays(sp('2026-11-13'), 5))).toBe('2026-11-23')
   })
 
   test('feriado móvel: quinta 02/04/2026 + 1 = segunda 06/04 (pula a Sexta-feira Santa)', () => {
-    expect(spDay(addBusinessDays(sp('2026-04-02'), 1))).toBe('2026-04-06')
+    expect(saoPauloDayKey(addBusinessDays(sp('2026-04-02'), 1))).toBe('2026-04-06')
   })
 
   test('virada de ano: 30/12/2026 + 2 = 04/01/2027 (pula 01/01 e o fim de semana)', () => {
-    expect(spDay(addBusinessDays(sp('2026-12-30'), 2))).toBe('2027-01-04')
+    expect(saoPauloDayKey(addBusinessDays(sp('2026-12-30'), 2))).toBe('2027-01-04')
   })
 
   test('23:30 de São Paulo conta como o mesmo dia, mesmo com o UTC já no dia seguinte', () => {
     // quinta 12/11 23:30 em São Paulo = sexta 13/11 02:30 em UTC; contando em UTC daria segunda 16/11
     const lateThursday = sp('2026-11-12', '23:30')
     expect(lateThursday.toISOString().slice(0, 10)).toBe('2026-11-13')
-    expect(spDay(addBusinessDays(lateThursday, 1))).toBe('2026-11-13')
+    expect(saoPauloDayKey(addBusinessDays(lateThursday, 1))).toBe('2026-11-13')
   })
 
   test('+ 0 devolve o próprio dia de partida', () => {
-    expect(spDay(addBusinessDays(sp('2026-11-13'), 0))).toBe('2026-11-13')
+    expect(saoPauloDayKey(addBusinessDays(sp('2026-11-13'), 0))).toBe('2026-11-13')
   })
 
   test('dias que não são inteiro ≥ 0 são erro, nunca uma data mais cedo', () => {
