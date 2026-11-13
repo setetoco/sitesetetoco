@@ -22,6 +22,9 @@ type ProductArgs = {
   materials: Material[]
 }
 
+/** Pacote de uma guia já embalada: o de cada variação (publicar exige, src/fields/shippingData.ts). */
+const shipping = { weight: 40, height: 3, width: 10, length: 15 }
+
 const description =
   'Guia de miçangas feita à mão, com fio resistente e fecho firme. Escolha a cor do seu orixá.'
 
@@ -56,10 +59,7 @@ export const productGuiaData: (args: ProductArgs) => RequiredDataFromCollectionS
   usageCare: paragraph(
     'Guarde em local seco, longe do sol. Para limpar, use um pano macio e seco.',
   ),
-  weight: 60,
-  height: 3,
-  width: 12,
-  length: 12,
+  ...shipping,
   priceInBRLEnabled: true,
   priceInBRL: 3490,
 })
@@ -84,6 +84,7 @@ export const productGuiaVariant: (
   product,
   options: variantOptions,
   sku,
+  ...shipping,
   inventory,
   priceInBRLEnabled: true,
   priceInBRL,

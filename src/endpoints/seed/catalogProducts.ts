@@ -159,9 +159,9 @@ const optionByValue = (refs: CatalogRefs, value: string): VariantOption => {
   return option
 }
 
-/** Envio igual ao da vela e da guia do seed. */
+/** Envio igual ao da vela e da guia do seed; o produto com variações usa o das variações. */
 const shipping = {
-  Guias: { weight: 60, height: 3, width: 12, length: 12 },
+  Guias: { weight: 40, height: 3, width: 10, length: 15 },
   Velas: { weight: 350, height: 15, width: 6, length: 6 },
 } as const
 
@@ -208,6 +208,7 @@ export const catalogVariantsData = (
     product,
     options: [optionByValue(refs, variant.option)],
     sku: variant.sku,
+    ...shipping[item.category],
     inventory: variant.inventory,
     priceInBRLEnabled: true,
     priceInBRL: variant.priceInBRL,
