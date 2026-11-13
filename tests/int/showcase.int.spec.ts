@@ -195,10 +195,10 @@ describe('produtos e variações: salvar ou apagar atualiza a vitrine e a home',
     afterDelete(args('published'))
     expect(calls()).toEqual({
       tag: [
-        ['home-showcase', 'max'],
-        ['catalog', 'max'],
-        ['home-showcase', 'max'],
-        ['catalog', 'max'],
+        ['home-showcase', { expire: 0 }],
+        ['catalog', { expire: 0 }],
+        ['home-showcase', { expire: 0 }],
+        ['catalog', { expire: 0 }],
       ],
       path: [['/'], ['/']],
     })
@@ -212,8 +212,8 @@ describe('produtos e variações: salvar ou apagar atualiza a vitrine e a home',
     reset()
     afterChange(args('draft', {}, 'published'))
     expect(calls().tag).toEqual([
-      ['home-showcase', 'max'],
-      ['catalog', 'max'],
+      ['home-showcase', { expire: 0 }],
+      ['catalog', { expire: 0 }],
     ])
     reset()
     // o painel cria o rascunho durante a renderização: lá, revalidar lança erro
@@ -231,8 +231,8 @@ describe('produtos e variações: salvar ou apagar atualiza a vitrine e a home',
     // publicar pelo painel (sem ?draft=true) segue revalidando
     afterChange(args('published', {}, 'draft'))
     expect(calls().tag).toEqual([
-      ['home-showcase', 'max'],
-      ['catalog', 'max'],
+      ['home-showcase', { expire: 0 }],
+      ['catalog', { expire: 0 }],
     ])
   })
 })
@@ -408,7 +408,7 @@ describe('loadShowcase: vendas e produtos no banco de teste', () => {
     vi.mocked(revalidateTag).mockClear()
     vi.mocked(revalidatePath).mockClear()
     await payload.update({ collection: 'variants', id, data: { inventory: 5 } })
-    expect(vi.mocked(revalidateTag).mock.calls).toContainEqual(['home-showcase', 'max'])
+    expect(vi.mocked(revalidateTag).mock.calls).toContainEqual(['home-showcase', { expire: 0 }])
     expect(vi.mocked(revalidatePath).mock.calls).toContainEqual(['/'])
     vi.mocked(revalidateTag).mockClear()
     await payload.update({ collection: 'variants', id, data: { inventory: 2 }, context })

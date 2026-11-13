@@ -276,7 +276,7 @@ describe('salvar no painel revalida a tag catalog', () => {
         _status: 'published',
       },
     })
-    expect(catalogCalls()).toEqual([['catalog', 'max']])
+    expect(catalogCalls()).toEqual([['catalog', { expire: 0 }]])
   })
 
   test.each([
