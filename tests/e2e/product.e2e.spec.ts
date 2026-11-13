@@ -589,10 +589,11 @@ test.describe('produto com o preço mudado no painel', () => {
    * novo. Pela API REST como admin, que passa pelos hooks dentro do Next (a API local do
    * spec grava com `disableRevalidate` e fora do Next: não limparia o cache do servidor).
    *
-   * O documento da página vem por `route.fetch` (um GET comum, fora do Chromium). Medido
-   * no `pnpm dev` com `'max'`: o GET comum recebe o preço velho, como manda o
-   * stale-while-revalidate; o Chromium, não se sabe por quê, já recebe o novo, e o teste
-   * passaria sem provar nada.
+   * O documento da página vem por `route.fetch`. O `context.route` do `beforeEach` (fotos do
+   * Cloudinary) liga a interceptação, o Playwright desliga o cache do Chromium e ele manda
+   * `Cache-Control: no-cache` em toda navegação; o dev do Next pula o cache de dados com esse
+   * cabeçalho (next/dist/server/lib/incremental-cache) e a página viria nova até com `'max'`.
+   * O `route.fetch` não repassa o cabeçalho: a visita lê o cache como a de um cliente comum.
    */
   test('a 1ª visita depois de mudar o preço já mostra o preço novo', async ({ page, request }) => {
     expect(OLD.cents, 'preço do 01 nas fixtures').toBe(1990)
