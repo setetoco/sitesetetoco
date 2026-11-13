@@ -109,7 +109,7 @@ Desligadas em `.claude/settings.local.json` (`skillOverrides: off`): `canvas-des
 
 ## Subagentes
 
-Todo subagente roda com Opus 5.5 em esforço alto; correção do que a revisão achar e revisão final, com Fable (`model: fable`, hoje Fable 5.2); nunca Sonnet nem Haiku. Usar o tipo mais específico:
+Todo subagente (implementar, revisar, corrigir, revisão final) roda com Opus 5.5 em esforço alto (`model: opus`), por decisão do dono de 12/11/2026; Fable (`model: fable`) só se o dono pedir de novo; nunca Sonnet nem Haiku. Usar o tipo mais específico:
 
 | Tipo | Para quê |
 |---|---|
@@ -141,7 +141,7 @@ Subagente já despachado: `SendMessage` continua a conversa com ele (mesmo conte
 | SendToProject | Manda o trabalho para um projeto do claude.ai/code; só quando o dono roda `/send-to-project` |
 | DesignSync | Sincroniza componentes com um design system do claude.ai/design; só com `/design-sync` do dono (o Claude Design avulso fecha em 14/12/2026) |
 | SendFeedback | Rascunho de feedback sobre o Claude Code; só sai com aprovação do dono |
-| Codex (fora do Claude) | O dono passa o branch para o Codex revisar ao fim de cada etapa; ele lê o `AGENTS.md`, que manda ler o `CLAUDE.md` |
+| Codex (fora do Claude) | Revisor do fim de cada rodada (lê o `AGENTS.md`, que manda ler o `CLAUDE.md`). Sem conta desde 12/11/2026: no lugar dele, um revisor novo sem o contexto da sessão (`pr-review-toolkit:code-reviewer`, Opus 5.5) com o mesmo prompt; volta quando o dono disser |
 
 ## Planejadas
 
