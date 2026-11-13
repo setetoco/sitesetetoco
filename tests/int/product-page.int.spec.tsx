@@ -107,6 +107,8 @@ const variant = (id: number, overrides: Partial<PageVariant> = {}): PageVariant 
   cents: 2490,
   inventory: 3,
   sku: null,
+  weightGrams: null,
+  dimensionsCm: null,
   ...overrides,
 })
 

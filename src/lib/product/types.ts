@@ -13,6 +13,9 @@ export type VariantChoice = {
 /** Um tipo de variação do produto (Cor, Tamanho), na ordem do cadastro, com as opções na ordem do cadastro. */
 export type VariantGroup = { typeId: number; label: string; options: VariantChoice[] }
 
+/** Altura × largura × comprimento do pacote, em cm. */
+export type DimensionsCm = { height: number; width: number; length: number }
+
 /** Variação publicada do produto. */
 export type PageVariant = {
   id: number
@@ -22,6 +25,10 @@ export type PageVariant = {
   cents: number | null
   inventory: number
   sku: string | null
+  /** Peso do pacote em gramas; sem ele (linha antiga), null. */
+  weightGrams: number | null
+  /** Só com as três medidas; senão null. */
+  dimensionsCm: DimensionsCm | null
 }
 
 /** Foto da galeria; `optionId` = a opção de variação a que ela pertence, se houver. */
@@ -49,7 +56,7 @@ export type ProductPageData = {
   /** Nomes dos materiais, na ordem do produto. */
   materials: string[]
   weightGrams: number | null
-  dimensionsCm: { height: number; width: number; length: number } | null
+  dimensionsCm: DimensionsCm | null
   origin: string | null
   safetyNotice: string | null
   description: SerializedEditorState | null

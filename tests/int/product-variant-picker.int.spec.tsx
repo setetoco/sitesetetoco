@@ -32,7 +32,15 @@ const cor: VariantGroup = {
   ],
 }
 const variant = (id: number, optionIds: number[], inventory = 5, cents: number | null = 2490) =>
-  ({ id, optionIds, cents, inventory, sku: null }) satisfies PageVariant
+  ({
+    id,
+    optionIds,
+    cents,
+    inventory,
+    sku: null,
+    weightGrams: null,
+    dimensionsCm: null,
+  }) satisfies PageVariant
 const branca = variant(11, [1])
 const vermelha = variant(12, [2], 3)
 const verde = variant(13, [3], 0)

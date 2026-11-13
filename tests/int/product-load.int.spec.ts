@@ -176,8 +176,12 @@ beforeAll(async () => {
       n++
     }
   }
-  // o painel não publica variação sem SKU: só uma linha antiga chega assim ao banco
-  await payload.db.updateOne({ collection: 'variants', id: blankSku, data: { sku: '  ' } })
+  // o painel não publica variação sem SKU, peso ou medidas: só uma linha antiga chega assim ao banco
+  await payload.db.updateOne({
+    collection: 'variants',
+    id: blankSku,
+    data: { sku: '  ', weight: null, height: null },
+  })
   // rascunho com o menor preço e uma cor só dele: nem a variação, nem a cor, nem o preço entram
   ids.draftVariant = (
     await payload.create({
@@ -243,7 +247,7 @@ describe('loadProductPage: variações', () => {
     expect(main?.variants.some((v) => v.id === ids.draftVariant)).toBe(false)
   })
 
-  test('cada variação: opções, preço vendável, estoque e SKU (vazio → null), na ordem do cadastro', () => {
+  test('cada variação: opções, preço vendável, estoque, SKU, peso e medidas (vazio → null), na ordem do cadastro', () => {
     expect(main?.variants.map((v) => v.cents)).toEqual(prices)
     expect(main?.variants[0]).toEqual({
       id: expect.any(Number),
@@ -251,8 +255,17 @@ describe('loadProductPage: variações', () => {
       cents: 2000,
       inventory: 0,
       sku: null,
+      weightGrams: null,
+      // sem a altura, nenhuma medida (nunca só duas)
+      dimensionsCm: null,
     })
-    expect(main?.variants[1]).toMatchObject({ inventory: 1, sku: `VELA-${stamp}-1` })
+    // os da variação, não os do produto (700 g, 8 × 8,5 × 14)
+    expect(main?.variants[1]).toMatchObject({
+      inventory: 1,
+      sku: `VELA-${stamp}-1`,
+      weightGrams: 350,
+      dimensionsCm: { height: 15, width: 6, length: 6 },
+    })
   })
 
   test('grupos na ordem do produto, opções na ordem do cadastro, só as usadas por variação publicada', () => {

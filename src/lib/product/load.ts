@@ -5,9 +5,15 @@ import { getPayload, type Payload, type Where } from 'payload'
 
 import { slugifyPt } from '@/fields/slug'
 import { idOf } from '@/lib/product/stock'
-import type { GalleryPhoto, PageVariant, ProductPageData, VariantGroup } from '@/lib/product/types'
+import type {
+  DimensionsCm,
+  GalleryPhoto,
+  PageVariant,
+  ProductPageData,
+  VariantGroup,
+} from '@/lib/product/types'
 import { fromPriceCents, lowestPriceCents } from '@/lib/productPrice'
-import type { Product } from '@/payload-types'
+import type { Product, Variant } from '@/payload-types'
 
 /** Texto do cadastro sem espaços nas pontas; vazio ou só espaços vira null. */
 const textOrNull = (value: unknown): string | null =>
@@ -17,11 +23,11 @@ const textOrNull = (value: unknown): string | null =>
 const measure = (value: unknown): number | null =>
   typeof value === 'number' && value > 0 ? value : null
 
-/** Altura × largura × comprimento, só com as três medidas. */
+/** Altura × largura × comprimento (do produto ou da variação), só com as três medidas. */
 function dimensions(
-  product: Pick<Product, 'height' | 'width' | 'length'>,
-): ProductPageData['dimensionsCm'] {
-  const [height, width, length] = [product.height, product.width, product.length].map(measure)
+  doc: Pick<Product | Variant, 'height' | 'width' | 'length'>,
+): DimensionsCm | null {
+  const [height, width, length] = [doc.height, doc.width, doc.length].map(measure)
   return height != null && width != null && length != null ? { height, width, length } : null
 }
 
@@ -127,6 +133,10 @@ export async function loadProductPage(
           options: true,
           inventory: true,
           sku: true,
+          weight: true,
+          height: true,
+          width: true,
+          length: true,
           _status: true,
           deletedAt: true,
           priceInBRLEnabled: true,
@@ -145,6 +155,8 @@ export async function loadProductPage(
     cents: fromPriceCents(variant),
     inventory: variant.inventory ?? 0,
     sku: textOrNull(variant.sku),
+    weightGrams: measure(variant.weight),
+    dimensionsCm: dimensions(variant),
   }))
 
   return {
