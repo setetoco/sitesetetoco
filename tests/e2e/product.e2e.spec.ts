@@ -577,3 +577,61 @@ test.describe('produto que não está à venda', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Página não encontrada')
   })
 })
+
+test.describe('produto com o preço mudado no painel', () => {
+  /** O preço do 01 nas fixtures e o novo que o teste grava (e devolve no fim). */
+  const OLD = { cents: SIMPLE.cents, text: 'R$ 19,90' }
+  const NEW = { cents: 2490, text: 'R$ 24,90' }
+
+  /**
+   * Salvar o produto publicado expira a tag `catalog` na hora (`{ expire: 0 }`,
+   * src/collections/Products/revalidateShowcase.ts): a 1ª visita depois já busca o preço
+   * novo. Pela API REST como admin, que passa pelos hooks dentro do Next (a API local do
+   * spec grava com `disableRevalidate` e fora do Next: não limparia o cache do servidor).
+   *
+   * O documento da página vem por `route.fetch` (um GET comum, fora do Chromium). Medido
+   * no `pnpm dev` com `'max'`: o GET comum recebe o preço velho, como manda o
+   * stale-while-revalidate; o Chromium, não se sabe por quê, já recebe o novo, e o teste
+   * passaria sem provar nada.
+   */
+  test('a 1ª visita depois de mudar o preço já mostra o preço novo', async ({ page, request }) => {
+    expect(OLD.cents, 'preço do 01 nas fixtures').toBe(1990)
+    await seedTestUser()
+    const signIn = await request.post(`${base}/api/users/login`, { data: testUser })
+    expect(signIn.status()).toBe(200)
+    const { token } = (await signIn.json()) as { token: string }
+    const payload = await getPayload({ config })
+    const { docs } = await payload.find({
+      collection: 'products',
+      where: { slug: { equals: SIMPLE.slug } },
+      depth: 0,
+      limit: 1,
+    })
+    const id = docs[0]!.id
+    const setPrice = async (cents: number) => {
+      const response = await request.patch(`${base}/api/products/${id}`, {
+        headers: { Authorization: `JWT ${token}` },
+        data: { priceInBRL: cents },
+      })
+      expect(response.status(), `preço ${cents}`).toBe(200)
+    }
+
+    const url = `${base}/produto/${SIMPLE.slug}`
+    await page.route(url, async (route) => route.fulfill({ response: await route.fetch() }))
+    /** Uma visita: o preço que o servidor mandou no HTML (sem esperar a hidratação). */
+    const visit = async () => {
+      await page.goto(url)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(SIMPLE.title)
+      return price(page)
+    }
+    // 1ª visita: a página do 01 fica no cache com o preço de agora
+    await expect(await visit()).toHaveText(OLD.text)
+    try {
+      await setPrice(NEW.cents)
+      // uma visita só: com `'max'` ela ainda receberia a página guardada, com o preço velho
+      await expect(await visit()).toHaveText(NEW.text)
+    } finally {
+      await setPrice(OLD.cents)
+    }
+  })
+})
