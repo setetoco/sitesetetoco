@@ -1,0 +1,78 @@
+import { describe, expect, test } from 'vitest'
+
+import { melhorEnvioEnv } from '@/lib/shipping/env'
+import {
+  quoteMelhorEnvio,
+  type QuotedService,
+  type ShippingPackageItem,
+} from '@/lib/shipping/melhorEnvio'
+import { lookupCep } from '@/lib/shipping/viaCep'
+
+/**
+ * Cotação real no SANDBOX do Melhor Envio (token do .env.test) e consulta real
+ * no ViaCEP. Os preços do sandbox mudam com o tempo: o teste confere forma e
+ * relações (preço > 0, prazo coerente, PAC fora do trecho curto), nunca valores.
+ */
+const FROM = '09010000' // Santo André/SP
+const RIO = '20040020'
+const SAO_PAULO = '01310100'
+
+const ITEM: ShippingPackageItem = {
+  weightGrams: 300,
+  heightCm: 17,
+  widthCm: 11,
+  lengthCm: 11,
+  unitCents: 2000,
+  quantity: 1,
+}
+
+const quote = (toCep: string, items: ShippingPackageItem[] = [ITEM]) =>
+  quoteMelhorEnvio(
+    { fromCep: FROM, toCep, items, services: ['pac', 'sedex'] },
+    { fetch, env: melhorEnvioEnv() },
+  )
+
+/** Preço em centavos inteiros e prazo com `maxDays ≥ minDays ≥ 1`. */
+function expectCoherent(service: QuotedService) {
+  expect(Number.isInteger(service.priceCents)).toBe(true)
+  expect(service.priceCents).toBeGreaterThan(0)
+  expect(service.minDays).toBeGreaterThanOrEqual(1)
+  expect(service.maxDays).toBeGreaterThanOrEqual(service.minDays)
+}
+
+describe('Melhor Envio (sandbox)', () => {
+  test('Santo André → Rio: PAC e SEDEX com preço e prazo', async () => {
+    const result = await quote(RIO)
+
+    expect(result).toMatchObject({ ok: true })
+    if (!result.ok) return
+    expect(result.services.map((s) => s.service).sort()).toEqual(['pac', 'sedex'])
+    result.services.forEach(expectCoherent)
+  })
+
+  test('Santo André → São Paulo: PAC não atende o trecho e some; SEDEX fica', async () => {
+    const result = await quote(SAO_PAULO)
+
+    expect(result).toMatchObject({ ok: true })
+    if (!result.ok) return
+    expect(result.services.map((s) => s.service)).toEqual(['sedex'])
+    result.services.forEach(expectCoherent)
+  })
+
+  test('item mínimo (25 g, 20×1×1 cm) também é cotado', async () => {
+    const tiny = { ...ITEM, weightGrams: 25, heightCm: 1, widthCm: 1, lengthCm: 20 }
+
+    const result = await quote(RIO, [tiny])
+
+    expect(result).toMatchObject({ ok: true })
+    if (!result.ok) return
+    expect(result.services.length).toBeGreaterThan(0)
+    result.services.forEach(expectCoherent)
+  })
+})
+
+describe('ViaCEP (real)', () => {
+  test('09010000 → Santo André/SP', async () => {
+    expect(await lookupCep(FROM, { fetch })).toEqual({ ok: true, city: 'Santo André', uf: 'SP' })
+  })
+})
