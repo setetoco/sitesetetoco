@@ -1,4 +1,3 @@
-import { revalidateTag } from 'next/cache'
 import type {
   CollectionAfterChangeHook,
   CollectionAfterDeleteHook,
@@ -14,6 +13,7 @@ import {
 import { APIError, ValidationError } from 'payload'
 
 import { adminOnly } from '@/access/adminOnly'
+import { revalidateStoreTag } from '@/lib/cacheTags'
 
 /** Piso do docs/guia-fotos.md: produto 1200 × 1200, categoria 1200 × 900. A coleção não sabe o uso, então vale o menor. */
 const MIN_WIDTH = 1200
@@ -35,8 +35,8 @@ const rejectFile = (message: string, req: PayloadRequest) =>
  * `home-showcase`) guardam o texto alternativo e o arquivo da foto.
  */
 function revalidateStorePhotos() {
-  revalidateTag('catalog', 'max')
-  revalidateTag('home-showcase', 'max')
+  revalidateStoreTag('catalog')
+  revalidateStoreTag('home-showcase')
 }
 
 /**

@@ -1,5 +1,6 @@
-import { revalidateTag } from 'next/cache'
 import type { CollectionAfterChangeHook, CollectionAfterDeleteHook } from 'payload'
+
+import { revalidateStoreTag } from '@/lib/cacheTags'
 
 /**
  * A página de produto (cache `catalog`) mostra rótulo e valor das opções e o
@@ -8,11 +9,11 @@ import type { CollectionAfterChangeHook, CollectionAfterDeleteHook } from 'paylo
  * qualquer gravação revalida, como em `src/collections/Categories.ts`.
  */
 export const revalidateCatalogOnChange: CollectionAfterChangeHook = ({ doc, req: { context } }) => {
-  if (!context.disableRevalidate) revalidateTag('catalog', 'max')
+  if (!context.disableRevalidate) revalidateStoreTag('catalog')
   return doc
 }
 
 export const revalidateCatalogOnDelete: CollectionAfterDeleteHook = ({ doc, req: { context } }) => {
-  if (!context.disableRevalidate) revalidateTag('catalog', 'max')
+  if (!context.disableRevalidate) revalidateStoreTag('catalog')
   return doc
 }

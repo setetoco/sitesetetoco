@@ -1,4 +1,3 @@
-import { revalidateTag } from 'next/cache'
 import type {
   CollectionAfterChangeHook,
   CollectionAfterDeleteHook,
@@ -7,6 +6,7 @@ import type {
 } from 'payload'
 
 import { adminOnly } from '@/access/adminOnly'
+import { revalidateStoreTag } from '@/lib/cacheTags'
 import { slugPt } from '@/fields/slug'
 import {
   reindexProductsOnDelete,
@@ -23,12 +23,12 @@ type CatalogListArgs = {
 
 /** Os filtros do catálogo (`getCatalog`, tag `catalog`) mostram nome e slug da lista. */
 const revalidateCatalog: CollectionAfterChangeHook = ({ doc, req: { context } }) => {
-  if (!context.disableRevalidate) revalidateTag('catalog', 'max')
+  if (!context.disableRevalidate) revalidateStoreTag('catalog')
   return doc
 }
 
 const revalidateCatalogOnDelete: CollectionAfterDeleteHook = ({ doc, req: { context } }) => {
-  if (!context.disableRevalidate) revalidateTag('catalog', 'max')
+  if (!context.disableRevalidate) revalidateStoreTag('catalog')
   return doc
 }
 

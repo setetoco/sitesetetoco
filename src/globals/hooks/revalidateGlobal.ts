@@ -1,11 +1,11 @@
 import type { GlobalAfterChangeHook } from 'payload'
 
-import { revalidateTag } from 'next/cache'
+import { revalidateStoreTag, type StoreTag } from '@/lib/cacheTags'
 
-/** Limpa a tag que `getCachedGlobal` usa para o global (`global_<slug>`). */
+/** Limpa a tag do cache que lê o global (`global_<slug>` do `getCachedGlobal`, `catalog`). */
 export const revalidateGlobal =
-  (tag: string): GlobalAfterChangeHook =>
+  (tag: StoreTag): GlobalAfterChangeHook =>
   ({ doc, req: { context } }) => {
-    if (!context.disableRevalidate) revalidateTag(tag, 'max')
+    if (!context.disableRevalidate) revalidateStoreTag(tag)
     return doc
   }

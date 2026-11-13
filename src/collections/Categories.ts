@@ -5,9 +5,8 @@ import type {
   CollectionConfig,
 } from 'payload'
 
-import { revalidateTag } from 'next/cache'
-
 import { adminOnly } from '@/access/adminOnly'
+import { revalidateStoreTag } from '@/lib/cacheTags'
 import { CATEGORY_ICONS } from '@/lib/categoryIcons'
 import {
   reindexProductsOnDelete,
@@ -30,8 +29,8 @@ const ICON_LABELS: Record<(typeof CATEGORY_ICONS)[keyof typeof CATEGORY_ICONS], 
 
 /** Revalida as categorias cacheadas: `catalog` (filtros) e `categories` (menu, home, rodapé). */
 function revalidateCategoryTags() {
-  revalidateTag('catalog', 'max')
-  revalidateTag('categories', 'max')
+  revalidateStoreTag('catalog')
+  revalidateStoreTag('categories')
 }
 
 /** Menu, fileira da home e rodapé leem as categorias de `getCategories`; o catálogo, de `getCatalog`. */

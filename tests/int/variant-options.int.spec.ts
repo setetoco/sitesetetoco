@@ -115,12 +115,12 @@ describe('mudar ou apagar opção ou tipo de variação revalida a tag catalog',
       id: verdeMusgo,
       data: { value: 'Verde Musgo Escuro' },
     })
-    expect(vi.mocked(revalidateTag).mock.calls).toContainEqual(['catalog', 'max'])
+    expect(vi.mocked(revalidateTag).mock.calls).toContainEqual(['catalog', { expire: 0 }])
   })
 
   test('mudar o rótulo de um tipo', async () => {
     await payload.update({ collection: 'variantTypes', id: cor, data: { label: 'Cor da peça' } })
-    expect(vi.mocked(revalidateTag).mock.calls).toContainEqual(['catalog', 'max'])
+    expect(vi.mocked(revalidateTag).mock.calls).toContainEqual(['catalog', { expire: 0 }])
   })
 
   test('apagar uma opção', async () => {
@@ -131,7 +131,7 @@ describe('mudar ou apagar opção ou tipo de variação revalida a tag catalog',
     })
     vi.mocked(revalidateTag).mockClear()
     await payload.delete({ collection: 'variantOptions', id: azul.id })
-    expect(vi.mocked(revalidateTag).mock.calls).toContainEqual(['catalog', 'max'])
+    expect(vi.mocked(revalidateTag).mock.calls).toContainEqual(['catalog', { expire: 0 }])
   })
 
   test('apagar um tipo', async () => {
@@ -142,7 +142,7 @@ describe('mudar ou apagar opção ou tipo de variação revalida a tag catalog',
     })
     vi.mocked(revalidateTag).mockClear()
     await payload.delete({ collection: 'variantTypes', id: tamanho.id })
-    expect(vi.mocked(revalidateTag).mock.calls).toContainEqual(['catalog', 'max'])
+    expect(vi.mocked(revalidateTag).mock.calls).toContainEqual(['catalog', { expire: 0 }])
   })
 
   test('com disableRevalidate, nada é revalidado', async () => {
@@ -166,6 +166,7 @@ describe('mudar ou apagar opção ou tipo de variação revalida a tag catalog',
       context,
     })
     await payload.delete({ collection: 'variantTypes', id: tamanho.id, context })
-    expect(vi.mocked(revalidateTag).mock.calls).not.toContainEqual(['catalog', 'max'])
+    // nenhum perfil: nem 'max' nem { expire: 0 }
+    expect(vi.mocked(revalidateTag).mock.calls.filter(([tag]) => tag === 'catalog')).toEqual([])
   })
 })

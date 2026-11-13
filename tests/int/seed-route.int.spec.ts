@@ -46,7 +46,7 @@ describe('rota do seed: cache depois dos dados de exemplo', () => {
       ['global_header', 'max'],
       ['global_footer', 'max'],
       ['categories', 'max'],
-      ['home-showcase', 'max'],
+      ['home-showcase', { expire: 0 }],
     ])
     expect(path.mock.calls).toEqual([['/']])
     // só depois do seed gravar

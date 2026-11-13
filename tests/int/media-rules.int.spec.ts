@@ -59,10 +59,20 @@ beforeAll(async () => {
 afterAll(() => deleteDocsCreatedSince(startedAt))
 
 describe('variáveis do Cloudinary', () => {
-  const ok = { CLOUDINARY_CLOUD_NAME: 'nuvem', CLOUDINARY_API_KEY: '1', CLOUDINARY_API_SECRET: 's', CLOUDINARY_FOLDER: 'prod' }
+  const ok = {
+    CLOUDINARY_CLOUD_NAME: 'nuvem',
+    CLOUDINARY_API_KEY: '1',
+    CLOUDINARY_API_SECRET: 's',
+    CLOUDINARY_FOLDER: 'prod',
+  }
 
   test('completas e pasta conhecida: passa', () => {
-    expect(cloudinaryEnv(ok)).toEqual({ cloudName: 'nuvem', apiKey: '1', apiSecret: 's', folder: 'prod' })
+    expect(cloudinaryEnv(ok)).toEqual({
+      cloudName: 'nuvem',
+      apiKey: '1',
+      apiSecret: 's',
+      folder: 'prod',
+    })
   })
 
   test.each([
@@ -79,25 +89,39 @@ describe('variáveis do Cloudinary', () => {
 describe('upload: só foto de produto', () => {
   test('arquivo que não é imagem é recusado', async () => {
     // Texto puro não tem assinatura de tipo: o Payload recusa na detecção (mensagem do próprio Payload).
-    const message = await failure(upload({ name: `nota-${ts}.txt`, data: Buffer.from('não é foto'), mimetype: 'text/plain' }))
+    const message = await failure(
+      upload({ name: `nota-${ts}.txt`, data: Buffer.from('não é foto'), mimetype: 'text/plain' }),
+    )
     expect(message).toMatch(/not allowed|Invalid MIME type|type detection/)
   })
 
   test('PDF é recusado (não é foto de produto)', async () => {
-    const message = await failure(upload({ name: `catalogo-${ts}.pdf`, data: Buffer.from('%PDF-1.4\n'), mimetype: 'application/pdf' }))
+    const message = await failure(
+      upload({
+        name: `catalogo-${ts}.pdf`,
+        data: Buffer.from('%PDF-1.4\n'),
+        mimetype: 'application/pdf',
+      }),
+    )
     expect(message).toMatch(/Invalid MIME type|not allowed/)
   })
 
   test('foto menor que 1200 × 900 é recusada (docs/guia-fotos.md)', async () => {
     const message = await failure(
-      upload({ name: `pequena-${ts}.webp`, data: readFileSync(fixture('test-image.webp')), mimetype: 'image/webp' }),
+      upload({
+        name: `pequena-${ts}.webp`,
+        data: readFileSync(fixture('test-image.webp')),
+        mimetype: 'image/webp',
+      }),
     )
     expect(message).toMatch(/1200/)
   })
 
   test('mesmo nome com outra extensão é recusado: no Cloudinary seria o mesmo arquivo', async () => {
     await fakeMedia(payload, 'Vela', `vela-${ts}.jpg`)
-    const message = await failure(upload({ name: `vela-${ts}.png`, data: await pngPhoto(1200, 900), mimetype: 'image/png' }))
+    const message = await failure(
+      upload({ name: `vela-${ts}.png`, data: await pngPhoto(1200, 900), mimetype: 'image/png' }),
+    )
     expect(message).toMatch(/mesmo nome/)
   })
 
@@ -105,7 +129,12 @@ describe('upload: só foto de produto', () => {
     const id = await fakeMedia(payload, 'Guia', `guia-${ts}.jpg`)
     const data = await pngPhoto(1200, 900)
     const message = await failure(
-      payload.update({ collection: 'media', id, data: {}, file: { name: `guia-${ts}.png`, data, mimetype: 'image/png', size: data.byteLength } }),
+      payload.update({
+        collection: 'media',
+        id,
+        data: {},
+        file: { name: `guia-${ts}.png`, data, mimetype: 'image/png', size: data.byteLength },
+      }),
     )
     expect(message).toMatch(/mesmo nome/)
   })
@@ -140,8 +169,8 @@ describe('apagar mídia em uso', () => {
  */
 describe('mudar ou apagar uma foto revalida a loja', () => {
   const STORE_TAGS = [
-    ['catalog', 'max'],
-    ['home-showcase', 'max'],
+    ['catalog', { expire: 0 }],
+    ['home-showcase', { expire: 0 }],
   ]
   const calls = () => vi.mocked(revalidateTag).mock.calls
   const byTag = (a: unknown[], b: unknown[]) => String(a[0]).localeCompare(String(b[0]))

@@ -293,9 +293,9 @@ describe('salvar no painel revalida a tag catalog', () => {
     await payload.update({ collection, id: doc.id, data: { title: `${title} nova ${stamp}` } })
     await payload.delete({ collection, id: doc.id })
     expect(catalogCalls()).toEqual([
-      ['catalog', 'max'],
-      ['catalog', 'max'],
-      ['catalog', 'max'],
+      ['catalog', { expire: 0 }],
+      ['catalog', { expire: 0 }],
+      ['catalog', { expire: 0 }],
     ])
   })
 

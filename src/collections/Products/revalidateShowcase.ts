@@ -1,16 +1,15 @@
-import { revalidatePath, revalidateTag } from 'next/cache'
+import { revalidatePath } from 'next/cache'
 import type { CollectionAfterChangeHook, CollectionAfterDeleteHook } from 'payload'
 
+import { revalidateStoreTag } from '@/lib/cacheTags'
+
 /**
- * Revalida a vitrine da home (cache `home-showcase`), a própria home e o catálogo (tag `catalog`).
- * Preço, estoque e publicação expiram na hora (`{ expire: 0 }`): a 1ª visita depois da
- * mudança já busca o dado novo, em vez de receber a página velha uma vez (`'max'`). Os hooks
- * do Payload não podem usar `updateTag` (só em Server Action): a documentação do Next manda
- * `{ expire: 0 }` nesse caso.
+ * Revalida a vitrine da home (cache `home-showcase`), a própria home e o catálogo (tag
+ * `catalog`), na hora (`revalidateStoreTag`).
  */
 function revalidateShowcase() {
-  revalidateTag('home-showcase', { expire: 0 })
-  revalidateTag('catalog', { expire: 0 })
+  revalidateStoreTag('home-showcase')
+  revalidateStoreTag('catalog')
   revalidatePath('/')
 }
 

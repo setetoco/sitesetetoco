@@ -160,7 +160,7 @@ describe('global catalog: configuração', () => {
     expect(named(terms.fields, 'term').type).toBe('text')
   })
 
-  test('salvar limpa a tag "catalog" (perfil "max"), menos com disableRevalidate', () => {
+  test('salvar limpa a tag "catalog" na hora, menos com disableRevalidate', () => {
     const hooks = Catalog.hooks?.afterChange ?? []
     expect(hooks).toHaveLength(1)
     const run = (context: Record<string, unknown>) =>
@@ -171,7 +171,7 @@ describe('global catalog: configuração', () => {
       } as unknown as Parameters<GlobalAfterChangeHook>[0])
     try {
       run({})
-      expect(revalidateTag).toHaveBeenCalledExactlyOnceWith('catalog', 'max')
+      expect(revalidateTag).toHaveBeenCalledExactlyOnceWith('catalog', { expire: 0 })
       vi.mocked(revalidateTag).mockClear()
       run({ disableRevalidate: true })
       expect(revalidateTag).not.toHaveBeenCalled()
