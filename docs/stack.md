@@ -83,7 +83,11 @@ Todo pacote instalado e para que serve. Pacote novo entra aqui no mesmo commit.
 - Exceção só com `nome@versão` exato em `minimumReleaseAgeExclude`, com motivo e data de validade.
 - Exceção atual: nenhuma. A lista temporária do lockfile anterior à regra saiu em 09/11/2026; o `test:int` falha se `minimumReleaseAgeExclude` voltar sem atualizar `tests/int/pnpm-release-age.int.spec.ts`.
 
-## Cache do Next entre bancos
+## Cache do Next
+
+- Limpeza só por `revalidateStoreTag` (`src/lib/cacheTags.ts`; o ESLint proíbe `revalidateTag` fora dele): `catalog` e `home-showcase` (preço, estoque, publicado) expiram na hora (`{ expire: 0 }`), as outras tags com `'max'` (a 1ª visita ainda recebe a página guardada). Nunca `'max'` numa tag "na hora": cancelaria a expiração pendente.
+
+### Entre bancos
 
 - Um build não pode reaproveitar o `.next/cache` feito com outro banco (prévia × produção, dev × teste): o cabeçalho, o rodapé e as categorias ficam no cache de dados (`unstable_cache`) sem prazo e só saem pelos hooks de revalidação do banco que os gravou. Trocou de banco: apagar `.next/cache/fetch-cache` antes do `pnpm build` (o `test:perf` já faz; o e2e apaga `.next/dev/cache/fetch-cache` antes do `pnpm dev`).
 
