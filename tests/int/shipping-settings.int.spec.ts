@@ -4,6 +4,7 @@ import { Forbidden, getPayload, ValidationError } from 'payload'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import { adminOnly } from '@/access/adminOnly'
+import { shippingSettingsData } from '@/endpoints/seed'
 import { Shipping } from '@/globals/Shipping'
 import { cepSchema } from '@/lib/brFields'
 import { getShippingSettings } from '@/lib/shipping/getShippingSettings'
@@ -48,6 +49,17 @@ describe('global shipping: configuração', () => {
       ],
       defaultValue: ['pac', 'sedex'],
     })
+  })
+})
+
+describe('seed do global "Frete"', () => {
+  test('CEP de origem válido (placeholder de Santo André), 1 dia para postar, PAC e SEDEX', () => {
+    expect(shippingSettingsData).toEqual({
+      originCep: '09010000',
+      handlingDays: 1,
+      services: ['pac', 'sedex'],
+    })
+    expect(cepSchema.safeParse(shippingSettingsData.originCep).success).toBe(true)
   })
 })
 

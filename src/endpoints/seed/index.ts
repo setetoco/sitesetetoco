@@ -20,7 +20,7 @@ import { imageHatData } from './image-hat'
 import { imageTshirtBlackData } from './image-tshirt-black'
 import { imageTshirtWhiteData } from './image-tshirt-white'
 import { DEFAULT_PRICE_LIMITS } from '@/lib/catalog/settings'
-import { Address, Catalog, Transaction, VariantOption } from '@/payload-types'
+import { Address, Catalog, Shipping, Transaction, VariantOption } from '@/payload-types'
 import { seedHome } from './seedHome'
 
 // Quem aponta sai antes de quem é apontado: a home (hero → Orixás, relação
@@ -67,6 +67,17 @@ export const catalogSettingsData = {
   priceLimits: DEFAULT_PRICE_LIMITS.map((value) => ({ value })),
   synonyms: SYNONYM_GROUPS.map((terms) => ({ terms: terms.map((term) => ({ term })) })),
 } satisfies Omit<Catalog, 'id'>
+
+/**
+ * Global "Frete": CEP do centro de Santo André como placeholder (o dono troca
+ * no painel pelo CEP real de onde os pacotes saem), 1 dia útil para postar,
+ * PAC e SEDEX ligados.
+ */
+export const shippingSettingsData = {
+  originCep: '09010000',
+  handlingDays: 1,
+  services: ['pac', 'sedex'],
+} satisfies Omit<Shipping, 'id'>
 
 const colorVariantOptions = [
   { label: 'Preta', value: 'preta' },
@@ -201,6 +212,10 @@ export const seed = async ({
     data: catalogSettingsData,
     context: { disableRevalidate: true },
   })
+
+  payload.logger.info(`— Seeding shipping settings...`)
+
+  await payload.updateGlobal({ slug: 'shipping', data: shippingSettingsData })
 
   // antes do cabeçalho: os links "Por material"/"Por finalidade" dos submenus filtram por eles
   payload.logger.info(`— Seeding purposes and materials...`)
