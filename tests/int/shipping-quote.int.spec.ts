@@ -1,0 +1,475 @@
+// @vitest-environment node
+import type { PostgresAdapter } from '@payloadcms/db-postgres'
+import { getPayload, type Payload } from 'payload'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+
+import { saoPauloDayKey } from '@/lib/locale'
+import { addBusinessDays } from '@/lib/shipping/deliveryDate'
+import { quoteCart, type QuoteItem } from '@/lib/shipping/quote'
+import type { Product, Shipping as ShippingDoc, Variant } from '@/payload-types'
+import config from '@/payload.config'
+
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
+
+/**
+ * Etapa 10, tarefa 8: a regra da cotação (`quoteCart`). Preço, peso e medidas
+ * vêm do banco de teste; o pedido traz só ids, variação e quantidade. ViaCEP e
+ * Melhor Envio são clientes falsos (sem rede); "agora" é fixo.
+ */
+
+let payload: Payload
+const startedAt = new Date()
+const stamp = startedAt.getTime()
+const context = { disableRevalidate: true }
+let photo: number
+let before: ShippingDoc
+
+/** CEP do cliente: nenhum log pode trazê-lo. */
+const CEP = '01310930'
+/** Sexta, 13/11/2026, meio da tarde em São Paulo (20/11 é feriado nacional). */
+const NOW = new Date('2026-11-13T18:00:00Z')
+const VIACEP = 'http://viacep.teste'
+const ME = 'http://melhorenvio.teste'
+const melhorEnvio = { token: 'tok-falso', baseUrl: ME, contactEmail: 'contato@exemplo.com.br' }
+
+const ids = {} as Record<
+  | 'published'
+  | 'draft'
+  | 'trashed'
+  | 'noPrice'
+  | 'noSize'
+  | 'withVariants'
+  | 'variant'
+  | 'draftVariant'
+  | 'trashedVariant',
+  number
+>
+
+const product = async (name: string, data: Partial<Product> = {}) =>
+  (
+    await payload.create({
+      collection: 'products',
+      data: {
+        title: `Vela ${name} frete ${stamp}`,
+        slug: `${name}-frete-${stamp}`,
+        gallery: [{ image: photo }],
+        priceInBRLEnabled: true,
+        priceInBRL: 2990,
+        inventory: 4,
+        _status: 'published',
+        ...shippingData(),
+        ...data,
+      },
+      context,
+    })
+  ).id
+
+const variant = async (option: number, data: Partial<Variant> = {}) =>
+  (
+    await payload.create({
+      collection: 'variants',
+      data: {
+        product: ids.withVariants,
+        options: [option],
+        inventory: 2,
+        priceInBRLEnabled: true,
+        priceInBRL: 990,
+        _status: 'published',
+        ...shippingData(),
+        weight: 200,
+        height: 4,
+        width: 12,
+        length: 17,
+        ...data,
+      },
+      context,
+    })
+  ).id
+
+const trash = (collection: 'products' | 'variants', id: number) =>
+  payload.update({ collection, id, data: { deletedAt: new Date().toISOString() }, context })
+
+const settings = { originCep: '09010000', handlingDays: 2, services: ['pac', 'sedex'] as const }
+const saveSettings = (data: Partial<Omit<ShippingDoc, 'id'>> = {}) =>
+  payload.updateGlobal({
+    slug: 'shipping',
+    data: { ...settings, services: [...settings.services], ...data },
+  })
+
+/** Global nunca salvo = nenhuma linha na tabela (CEP de origem vazio). */
+const deleteShippingRow = () => {
+  const adapter = payload.db as unknown as PostgresAdapter
+  return adapter.drizzle.delete(adapter.tables.shipping!)
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+/** Serviço como o sandbox devolve (13/11/2026). */
+const service = (id: number, extra: Record<string, unknown> = {}) => ({
+  id,
+  name: id === 1 ? 'PAC' : 'SEDEX',
+  price: id === 1 ? '18.27' : '9.94',
+  delivery_range: { min: id === 1 ? 5 : 1, max: id === 1 ? 7 : 2 },
+  ...extra,
+})
+const bothServices = () => json([service(1), service(2)])
+const santoAndre = () => json({ cep: '01310-930', localidade: 'São Paulo', uf: 'SP' })
+
+type Handler = (init?: RequestInit) => Response | Promise<Response>
+
+/** Um `fetch` falso que responde o ViaCEP e o Melhor Envio pela base da URL. */
+function fakeFetch({
+  viaCep = santoAndre,
+  me = bothServices,
+}: { viaCep?: Handler; me?: Handler } = {}) {
+  return vi.fn<typeof fetch>(async (url, init) => {
+    const href = String(url)
+    if (href.startsWith(VIACEP)) return viaCep(init)
+    if (href.startsWith(ME)) return me(init)
+    throw new Error(`URL inesperada no teste: ${href}`)
+  })
+}
+
+/** O corpo que a cotação mandou ao Melhor Envio. */
+function melhorEnvioBody(fetch: ReturnType<typeof fakeFetch>) {
+  const call = fetch.mock.calls.find(([url]) => String(url).startsWith(ME))
+  return JSON.parse(String(call?.[1]?.body)) as {
+    from: { postal_code: string }
+    to: { postal_code: string }
+    products: Record<string, unknown>[]
+    services: string
+  }
+}
+
+const quote = (itens: QuoteItem[], fetch = fakeFetch(), cep = CEP) =>
+  quoteCart(payload, { cep, itens }, { fetch, melhorEnvio, viaCepBaseUrl: VIACEP, now: NOW })
+
+const errorLog = () => vi.spyOn(console, 'error').mockImplementation(() => {})
+const logged = (spy: ReturnType<typeof errorLog>) => JSON.stringify(spy.mock.calls)
+
+beforeAll(async () => {
+  payload = await getPayload({ config })
+  before = await payload.findGlobal({ slug: 'shipping', depth: 0, overrideAccess: true })
+  photo = await fakeMedia(payload, 'Foto do frete de teste')
+
+  ids.published = await product('publicada')
+  ids.draft = await product('rascunho', { _status: 'draft' })
+  ids.trashed = await product('lixeira')
+  await trash('products', ids.trashed)
+  // Publicados sem preço ou sem peso: a validação de publicar recusa, só o banco direto aceita.
+  ids.noPrice = await product('sem-preco')
+  await payload.db.updateOne({
+    collection: 'products',
+    id: ids.noPrice,
+    data: { priceInBRLEnabled: false },
+  })
+  ids.noSize = await product('sem-medidas')
+  await payload.db.updateOne({ collection: 'products', id: ids.noSize, data: { weight: null } })
+
+  const type = await payload.create({
+    collection: 'variantTypes',
+    data: { name: `tamanho-frete-${stamp}`, label: 'Tamanho' },
+    context,
+  })
+  const option = async (value: string) =>
+    (
+      await payload.create({
+        collection: 'variantOptions',
+        data: { variantType: type.id, label: value.toUpperCase(), value },
+        context,
+      })
+    ).id
+  const [small, medium, large] = [await option('p'), await option('m'), await option('g')]
+  ids.withVariants = await product('com-variacao', {
+    enableVariants: true,
+    variantTypes: [type.id],
+    inventory: 0,
+  })
+  ids.variant = await variant(small)
+  ids.draftVariant = await variant(medium, { _status: 'draft' })
+  ids.trashedVariant = await variant(large)
+  await trash('variants', ids.trashedVariant)
+})
+
+beforeEach(async () => {
+  await saveSettings()
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+// o global é um só no banco de teste: devolve o que estava lá (nunca salvo: sem linha)
+afterAll(async () => {
+  if (!before.createdAt) await deleteShippingRow()
+  else {
+    const { originCep, handlingDays, services } = before
+    await payload.db.updateGlobal({ slug: 'shipping', data: { originCep, handlingDays, services } })
+  }
+  await deleteDocsCreatedSince(startedAt)
+})
+
+describe('quoteCart: o que vai ao Melhor Envio', () => {
+  test('preço e peso vêm do banco, não do pedido (campos extras ignorados)', async () => {
+    const fetch = fakeFetch()
+    const extras = { precoCentavos: 1, peso: 1, altura: 1 } as unknown as QuoteItem
+    await quote(
+      [
+        { ...extras, produto: ids.published, quantidade: 2 },
+        { ...extras, produto: ids.withVariants, variacao: ids.variant, quantidade: 1 },
+      ],
+      fetch,
+    )
+    const body = melhorEnvioBody(fetch)
+    expect(body.from).toEqual({ postal_code: '09010000' })
+    expect(body.to).toEqual({ postal_code: CEP })
+    expect(body.products).toEqual([
+      expect.objectContaining({
+        weight: 0.35,
+        height: 15,
+        width: 6,
+        length: 6,
+        insurance_value: 29.9,
+        quantity: 2,
+      }),
+      expect.objectContaining({
+        weight: 0.2,
+        height: 4,
+        width: 12,
+        length: 17,
+        insurance_value: 9.9,
+        quantity: 1,
+      }),
+    ])
+  })
+
+  test('rascunho e lixeira fora (produto e variação)', async () => {
+    const fetch = fakeFetch()
+    await quote(
+      [
+        { produto: ids.published, quantidade: 1 },
+        { produto: ids.draft, quantidade: 1 },
+        { produto: ids.trashed, quantidade: 1 },
+        { produto: ids.withVariants, variacao: ids.draftVariant, quantidade: 1 },
+        { produto: ids.withVariants, variacao: ids.trashedVariant, quantidade: 1 },
+      ],
+      fetch,
+    )
+    expect(melhorEnvioBody(fetch).products).toEqual([
+      expect.objectContaining({ insurance_value: 29.9, quantity: 1 }),
+    ])
+  })
+
+  test('não vendável fica fora: sem preço, acima do estoque, variação faltando ou de outro produto', async () => {
+    const fetch = fakeFetch()
+    await quote(
+      [
+        { produto: ids.withVariants, variacao: ids.variant, quantidade: 1 },
+        { produto: ids.noPrice, quantidade: 1 },
+        { produto: ids.published, quantidade: 5 },
+        { produto: ids.withVariants, quantidade: 1 },
+        { produto: ids.published, variacao: ids.variant, quantidade: 1 },
+      ],
+      fetch,
+    )
+    expect(melhorEnvioBody(fetch).products).toEqual([
+      expect.objectContaining({ insurance_value: 9.9, quantity: 1 }),
+    ])
+  })
+
+  test('itens repetidos somam a quantidade', async () => {
+    const fetch = fakeFetch()
+    await quote(
+      [
+        { produto: ids.published, quantidade: 1 },
+        { produto: ids.published, quantidade: 2 },
+      ],
+      fetch,
+    )
+    expect(melhorEnvioBody(fetch).products).toEqual([
+      expect.objectContaining({ insurance_value: 29.9, quantity: 3 }),
+    ])
+  })
+
+  test('itens repetidos acima do estoque somados ficam fora (sem vendável: erro itens)', async () => {
+    const fetch = fakeFetch()
+    const result = await quote(
+      [
+        { produto: ids.published, quantidade: 3 },
+        { produto: ids.published, quantidade: 2 },
+      ],
+      fetch,
+    )
+    expect(result).toEqual({ ok: false, erro: 'itens' })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  test('sem item vendável: erro itens, sem chamar ViaCEP nem Melhor Envio', async () => {
+    const fetch = fakeFetch()
+    const result = await quote(
+      [
+        { produto: ids.draft, quantidade: 1 },
+        { produto: ids.trashed, quantidade: 1 },
+        { produto: 999_999_999, quantidade: 1 },
+      ],
+      fetch,
+    )
+    expect(result).toEqual({ ok: false, erro: 'itens' })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  test('serviço desligado no painel não vai ao Melhor Envio', async () => {
+    await saveSettings({ services: ['sedex'] })
+    const fetch = fakeFetch({ me: () => json([service(2)]) })
+    const result = await quote([{ produto: ids.published, quantidade: 1 }], fetch)
+    expect(melhorEnvioBody(fetch).services).toBe('2')
+    expect(result.ok && result.body.opcoes.map((o) => o.servico)).toEqual(['sedex'])
+  })
+})
+
+describe('quoteCart: a resposta', () => {
+  test('cidade do ViaCEP, dias para postar e opções por preço, com prazo e "chega até"', async () => {
+    const result = await quote([{ produto: ids.published, quantidade: 1 }])
+    expect(result).toEqual({
+      ok: true,
+      body: {
+        local: { cidade: 'São Paulo', uf: 'SP' },
+        diasPostagem: 2,
+        opcoes: [
+          {
+            servico: 'sedex',
+            transportadora: 'Correios',
+            nome: 'SEDEX',
+            precoCentavos: 994,
+            prazoMin: 3,
+            prazoMax: 4,
+            chegaAte: '2026-11-19',
+          },
+          {
+            servico: 'pac',
+            transportadora: 'Correios',
+            nome: 'PAC',
+            precoCentavos: 1827,
+            prazoMin: 7,
+            prazoMax: 9,
+            // 20/11 (feriado) e o fim de semana pulados
+            chegaAte: '2026-11-27',
+          },
+        ],
+      },
+    })
+  })
+
+  test('prazo soma handlingDays e chegaAte = addBusinessDays(hoje, prazoMax)', async () => {
+    await saveSettings({ handlingDays: 0 })
+    const result = await quote([{ produto: ids.published, quantidade: 1 }])
+    if (!result.ok) throw new Error('cotação falhou')
+    expect(result.body.diasPostagem).toBe(0)
+    for (const option of result.body.opcoes) {
+      expect(option.chegaAte).toBe(saoPauloDayKey(addBusinessDays(NOW, option.prazoMax)))
+    }
+    expect(result.body.opcoes.map((o) => [o.prazoMin, o.prazoMax])).toEqual([
+      [1, 2],
+      [5, 7],
+    ])
+  })
+
+  test('ViaCEP e Melhor Envio em paralelo', async () => {
+    let meStarted: () => void = () => {}
+    const started = new Promise<void>((resolve) => (meStarted = resolve))
+    const fetch = fakeFetch({
+      // O ViaCEP só responde depois que o Melhor Envio já foi chamado.
+      viaCep: async () => {
+        await Promise.race([
+          started,
+          new Promise((_, reject) => setTimeout(() => reject(new Error('em série')), 1000)),
+        ])
+        return santoAndre()
+      },
+      me: () => {
+        meStarted()
+        return bothServices()
+      },
+    })
+    errorLog()
+    const result = await quote([{ produto: ids.published, quantidade: 1 }], fetch)
+    expect(result.ok && result.body.local).toEqual({ cidade: 'São Paulo', uf: 'SP' })
+  })
+
+  test('ViaCEP fora: local null e a cotação segue', async () => {
+    const spy = errorLog()
+    const result = await quote(
+      [{ produto: ids.published, quantidade: 1 }],
+      fakeFetch({ viaCep: () => json({}, 500) }),
+    )
+    expect(result.ok && result.body.local).toBeNull()
+    expect(result.ok && result.body.opcoes).toHaveLength(2)
+    expect(logged(spy)).not.toContain(CEP)
+  })
+
+  test('CEP que o ViaCEP não acha: naoEncontrado', async () => {
+    const result = await quote(
+      [{ produto: ids.published, quantidade: 1 }],
+      fakeFetch({ viaCep: () => json({ erro: 'true' }) }),
+    )
+    expect(result).toEqual({ ok: false, erro: 'naoEncontrado' })
+  })
+
+  test('nenhum serviço atende o trecho: opcoes vazia ("não entregamos")', async () => {
+    const result = await quote(
+      [{ produto: ids.published, quantidade: 1 }],
+      fakeFetch({
+        me: () => json([service(1, { error: 'Trecho não atendido' }), service(2, { error: 'x' })]),
+      }),
+    )
+    expect(result).toEqual({
+      ok: true,
+      body: { local: { cidade: 'São Paulo', uf: 'SP' }, diasPostagem: 2, opcoes: [] },
+    })
+  })
+
+  test.each([
+    ['chave recusada', 401],
+    ['fora do ar', 500],
+  ])('Melhor Envio %s: indisponivel', async (_, status) => {
+    const spy = errorLog()
+    const result = await quote(
+      [{ produto: ids.published, quantidade: 1 }],
+      fakeFetch({ me: () => json({ message: 'x' }, status) }),
+    )
+    expect(result).toEqual({ ok: false, erro: 'indisponivel' })
+    expect(logged(spy)).not.toContain(CEP)
+  })
+})
+
+describe('quoteCart: painel e cadastro incompletos', () => {
+  test('CEP de origem vazio (global nunca salvo): indisponivel, com log, sem chamar ninguém', async () => {
+    await deleteShippingRow()
+    const spy = errorLog()
+    const fetch = fakeFetch()
+    const result = await quote([{ produto: ids.published, quantidade: 1 }], fetch)
+    expect(result).toEqual({ ok: false, erro: 'indisponivel' })
+    expect(fetch).not.toHaveBeenCalled()
+    expect(spy).toHaveBeenCalledWith('Frete: CEP de origem não configurado no painel')
+    expect(logged(spy)).not.toContain(CEP)
+  })
+
+  test('item vendável sem peso ou medidas: indisponivel, com o id no log, sem chamar ninguém', async () => {
+    const spy = errorLog()
+    const fetch = fakeFetch()
+    const result = await quote(
+      [
+        { produto: ids.published, quantidade: 1 },
+        { produto: ids.noSize, quantidade: 1 },
+      ],
+      fetch,
+    )
+    expect(result).toEqual({ ok: false, erro: 'indisponivel' })
+    expect(fetch).not.toHaveBeenCalled()
+    expect(logged(spy)).toContain(`produto ${ids.noSize}`)
+    expect(logged(spy)).not.toContain(CEP)
+  })
+})
