@@ -1,3 +1,5 @@
+import { VIACEP_PRODUCTION_URL } from './viaCep'
+
 /** Bases da API do Melhor Envio por ambiente (`MELHOR_ENVIO_ENV`). */
 const BASE_URLS = {
   sandbox: 'https://sandbox.melhorenvio.com.br',
@@ -34,4 +36,13 @@ export function melhorEnvioEnv(
     baseUrl: override || BASE_URLS[mode as MelhorEnvioMode],
     contactEmail: read('MELHOR_ENVIO_CONTACT_EMAIL'),
   }
+}
+
+/**
+ * Base do ViaCEP. `VIACEP_BASE_URL` aponta para o servidor falso dos testes e,
+ * como `MELHOR_ENVIO_BASE_URL`, é ignorada em produção.
+ */
+export function viaCepBaseUrl(env: Record<string, string | undefined> = process.env): string {
+  const override = env.NODE_ENV !== 'production' ? env.VIACEP_BASE_URL?.trim() : undefined
+  return override || VIACEP_PRODUCTION_URL
 }
