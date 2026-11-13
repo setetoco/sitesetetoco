@@ -1,0 +1,283 @@
+import { afterEach, describe, expect, test, vi } from 'vitest'
+
+import { melhorEnvioEnv } from '@/lib/shipping/env'
+import {
+  priceToCents,
+  quoteMelhorEnvio,
+  type QuotedService,
+  type ShippingPackageItem,
+} from '@/lib/shipping/melhorEnvio'
+
+/** Token falso: nenhum teste lê o `.env`; todos conferem que ele não vaza. */
+const TOKEN = 'tok-sentinela-nao-real-123'
+const env = {
+  token: TOKEN,
+  baseUrl: 'https://sandbox.melhorenvio.com.br',
+  contactEmail: 'contato@exemplo.com.br',
+}
+
+const item: ShippingPackageItem = {
+  weightGrams: 350,
+  heightCm: 4,
+  widthCm: 12,
+  lengthCm: 17,
+  unitCents: 1990,
+  quantity: 2,
+}
+const input = {
+  fromCep: '09010000',
+  toCep: '01310930',
+  items: [item],
+  services: ['pac', 'sedex'] as ('pac' | 'sedex')[],
+}
+
+/** Serviço como o sandbox devolve (13/11/2026), com os ajustes do painel diferentes de propósito. */
+const service = (id: number, extra: Record<string, unknown> = {}) => ({
+  id,
+  name: id === 1 ? 'PAC' : 'SEDEX',
+  price: id === 1 ? '18.27' : '9.94',
+  custom_price: '99.99',
+  delivery_range: { min: id === 1 ? 5 : 1, max: id === 1 ? 7 : 2 },
+  custom_delivery_range: { min: 30, max: 40 },
+  ...extra,
+})
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+function fakeFetch(response: Response | (() => Promise<Response>)) {
+  return vi.fn<typeof fetch>(async () =>
+    typeof response === 'function' ? response() : response.clone(),
+  )
+}
+
+function quote(fetch: typeof globalThis.fetch, overrides: Partial<typeof input> = {}) {
+  return quoteMelhorEnvio({ ...input, ...overrides }, { fetch, env })
+}
+
+/** Nada que o cliente escreveu no console contém o token. */
+function expectNoTokenLogged(spy: { mock: { calls: unknown[][] } }) {
+  expect(JSON.stringify(spy.mock.calls.map((call) => call.map(String)))).not.toContain(TOKEN)
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe('priceToCents: preço em texto do Melhor Envio para centavos, sem float', () => {
+  test.each([
+    ['9.94', 994],
+    ['10', 1000],
+    ['9.9', 990],
+    ['0.10', 10],
+    ['1234.56', 123456],
+  ])('%j → %d', (text, cents) => {
+    expect(priceToCents(text)).toBe(cents)
+  })
+
+  test.each(['', 'abc', '-1', '9,94', '9.999', '.5', '9.', ' 9.94', '1e3'])(
+    'inválido %j → null',
+    (text) => {
+      expect(priceToCents(text)).toBeNull()
+    },
+  )
+})
+
+describe('quoteMelhorEnvio', () => {
+  test('POST na rota de cotação com os cabeçalhos exatos e tempo limite de 8 s', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+    const fetch = fakeFetch(json([service(1), service(2)]))
+    await quote(fetch)
+
+    expect(fetch).toHaveBeenCalledOnce()
+    const [url, init] = fetch.mock.calls[0]!
+    expect(url).toBe('https://sandbox.melhorenvio.com.br/api/v2/me/shipment/calculate')
+    expect(init?.method).toBe('POST')
+    expect(init?.headers).toEqual({
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${TOKEN}`,
+      'User-Agent': 'Loja 7 Toco (contato@exemplo.com.br)',
+    })
+    expect(timeout).toHaveBeenCalledWith(8000)
+    expect(init?.signal).toBeInstanceOf(AbortSignal)
+  })
+
+  test('corpo: peso em kg, medidas em cm, seguro em reais por unidade e os ids dos serviços', async () => {
+    const fetch = fakeFetch(json([service(1), service(2)]))
+    await quote(fetch)
+
+    const body = JSON.parse(String(fetch.mock.calls[0]![1]?.body))
+    expect(body).toEqual({
+      from: { postal_code: '09010000' },
+      to: { postal_code: '01310930' },
+      products: [
+        {
+          id: '1',
+          weight: 0.35,
+          height: 4,
+          width: 12,
+          length: 17,
+          insurance_value: 19.9,
+          quantity: 2,
+        },
+      ],
+      services: '1,2',
+    })
+  })
+
+  test('só SEDEX pedido: corpo com "2" e PAC que vier na resposta fica de fora', async () => {
+    const fetch = fakeFetch(json([service(1), service(2)]))
+    const result = await quote(fetch, { services: ['sedex'] })
+    expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body)).services).toBe('2')
+    expect(result).toEqual({
+      ok: true,
+      services: [{ service: 'sedex', priceCents: 994, minDays: 1, maxDays: 2 }],
+    })
+  })
+
+  test('resposta volta para a chave pelo id, com price e delivery_range (nunca os custom_)', async () => {
+    const result = await quote(fakeFetch(json([service(2), service(1)])))
+    const services: QuotedService[] = [
+      { service: 'sedex', priceCents: 994, minDays: 1, maxDays: 2 },
+      { service: 'pac', priceCents: 1827, minDays: 5, maxDays: 7 },
+    ]
+    expect(result).toEqual({ ok: true, services })
+  })
+
+  test('PAC com error some, SEDEX fica', async () => {
+    // Com preço e prazo válidos: só o `error` tira o PAC da lista.
+    const pac = service(1, { error: 'Transportadora não atende este trecho.' })
+    const result = await quote(fakeFetch(json([pac, service(2)])))
+    expect(result).toEqual({
+      ok: true,
+      services: [{ service: 'sedex', priceCents: 994, minDays: 1, maxDays: 2 }],
+    })
+  })
+
+  test('todos com error: ok com lista vazia (a rota diz "sem entrega para este CEP")', async () => {
+    const err = { error: 'Transportadora não atende este trecho.' }
+    const result = await quote(fakeFetch(json([service(1, err), service(2, err)])))
+    expect(result).toEqual({ ok: true, services: [] })
+  })
+
+  test('serviço não pedido, id desconhecido, preço ou prazo inválidos ficam de fora', async () => {
+    const result = await quote(
+      fakeFetch(
+        json([
+          service(3),
+          service(1, { price: '9,94' }),
+          service(2, { delivery_range: { min: 1 } }),
+        ]),
+      ),
+    )
+    expect(result).toEqual({ ok: true, services: [] })
+  })
+
+  test.each([401, 403])(
+    '%d → unauthorized e log "Melhor Envio: token recusado" sem o token',
+    async (status) => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const result = await quote(fakeFetch(json({ message: 'Unauthenticated.' }, status)))
+      expect(result).toEqual({ ok: false, reason: 'unauthorized' })
+      expect(log).toHaveBeenCalledWith('Melhor Envio: token recusado')
+      expectNoTokenLogged(log)
+    },
+  )
+
+  test.each([
+    ['500', () => fakeFetch(json({ message: 'Server Error' }, 500))],
+    ['422', () => fakeFetch(json({ errors: { 'to.postal_code': ['inválido'] } }, 422))],
+    [
+      'tempo esgotado',
+      () =>
+        fakeFetch(() =>
+          Promise.reject(new DOMException('The operation timed out.', 'TimeoutError')),
+        ),
+    ],
+    ['rede fora', () => fakeFetch(() => Promise.reject(new TypeError('fetch failed')))],
+    ['corpo que não é JSON', () => fakeFetch(new Response('<html>', { status: 200 }))],
+    ['corpo que não é lista', () => fakeFetch(json({ id: 1 }))],
+    ['lista vazia', () => fakeFetch(json([]))],
+  ])('%s → unavailable, log sem o token', async (_, make) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const result = await quote(make())
+    expect(result).toEqual({ ok: false, reason: 'unavailable' })
+    expect(log).toHaveBeenCalled()
+    expectNoTokenLogged(log)
+  })
+})
+
+describe('melhorEnvioEnv: variáveis validadas na subida', () => {
+  const valid = {
+    MELHOR_ENVIO_TOKEN: TOKEN,
+    MELHOR_ENVIO_ENV: 'sandbox',
+    MELHOR_ENVIO_CONTACT_EMAIL: 'contato@exemplo.com.br',
+  }
+
+  test('sandbox → base do sandbox', () => {
+    expect(melhorEnvioEnv(valid)).toEqual({
+      token: TOKEN,
+      baseUrl: 'https://sandbox.melhorenvio.com.br',
+      contactEmail: 'contato@exemplo.com.br',
+    })
+  })
+
+  test('production → base de produção', () => {
+    expect(melhorEnvioEnv({ ...valid, MELHOR_ENVIO_ENV: 'production' }).baseUrl).toBe(
+      'https://melhorenvio.com.br',
+    )
+  })
+
+  test.each(['MELHOR_ENVIO_TOKEN', 'MELHOR_ENVIO_ENV', 'MELHOR_ENVIO_CONTACT_EMAIL'])(
+    'sem %s (faltando, vazia ou com espaços) → erro com o nome, nunca o valor',
+    (name) => {
+      for (const value of [undefined, '', '   ', ` ${TOKEN}`]) {
+        const call = () => melhorEnvioEnv({ ...valid, [name]: value })
+        expect(call).toThrow(name)
+        try {
+          call()
+        } catch (error) {
+          expect(String(error)).not.toContain(TOKEN)
+        }
+      }
+    },
+  )
+
+  test('MELHOR_ENVIO_ENV fora de sandbox | production → erro com os valores aceitos', () => {
+    expect(() => melhorEnvioEnv({ ...valid, MELHOR_ENVIO_ENV: 'prod' })).toThrow(
+      'MELHOR_ENVIO_ENV precisa ser uma de: sandbox, production.',
+    )
+  })
+
+  test('MELHOR_ENVIO_BASE_URL sobrepõe a base fora de produção (servidor falso dos testes)', () => {
+    const base = 'http://127.0.0.1:4010'
+    expect(
+      melhorEnvioEnv({ ...valid, NODE_ENV: 'test', MELHOR_ENVIO_BASE_URL: base }).baseUrl,
+    ).toBe(base)
+  })
+
+  test('MELHOR_ENVIO_BASE_URL ignorada com NODE_ENV=production', () => {
+    expect(
+      melhorEnvioEnv({
+        ...valid,
+        MELHOR_ENVIO_ENV: 'production',
+        NODE_ENV: 'production',
+        MELHOR_ENVIO_BASE_URL: 'http://127.0.0.1:4010',
+      }).baseUrl,
+    ).toBe('https://melhorenvio.com.br')
+  })
+})
+
+describe('subida do app', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+
+  test('sem MELHOR_ENVIO_TOKEN, carregar os plugins do Payload para com o nome da variável', async () => {
+    vi.stubEnv('MELHOR_ENVIO_TOKEN', '')
+    vi.resetModules()
+    await expect(import('@/plugins')).rejects.toThrow('MELHOR_ENVIO_TOKEN')
+  })
+})

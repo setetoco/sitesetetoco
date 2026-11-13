@@ -33,6 +33,7 @@ import { withUniqueOptionValue, withVariantOptionsValidation } from '@/fields/va
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import { brand } from '@/lib/brand'
 import { cloudinaryEnv } from '@/lib/cloudinaryEnv'
+import { melhorEnvioEnv } from '@/lib/shipping/env'
 import { productHref } from '@/lib/product/href'
 import { adminDatesPlugin } from './adminDates'
 import { productSearchPlugin } from './search'
@@ -52,6 +53,8 @@ export const generateURL: GenerateURL<Product | Page> = ({ collectionConfig, doc
 
 // Para na subida se faltar variável ou se a pasta não for dev | test | prod (src/lib/cloudinaryEnv.ts).
 const cloudinary = cloudinaryEnv()
+// Idem para o Melhor Envio (src/lib/shipping/env.ts): sem token, o app nem sobe.
+melhorEnvioEnv()
 
 /** Hooks da coleção do plugin mais a revalidação do `catalog` ao salvar ou apagar. */
 const withCatalogRevalidation = (hooks: CollectionConfig['hooks']): CollectionConfig['hooks'] => ({
