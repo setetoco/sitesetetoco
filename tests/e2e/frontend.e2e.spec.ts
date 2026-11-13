@@ -26,9 +26,11 @@ test.describe('Frontend', () => {
     page = await context.newPage()
     await createUserAndLogin(request, adminEmail, adminPassword)
     await createVariantsAndProducts(page, request)
-    // Teste que falha reinicia o worker: o `afterAll` apaga os produtos e este `beforeAll` os
-    // recria com ids novos. A tag `catalog` é revalidada com 'max' (a 1ª visita ainda recebe a
-    // página guardada): a do produto mandaria o id apagado ao carrinho, que o recusa.
+    // Teste que falha reinicia o worker: o `afterAll` apaga os produtos (API local, sem
+    // revalidar) e este `beforeAll` os recria com ids novos. A página do produto guardada com o
+    // id apagado o mandaria ao carrinho, que o recusa. Criar pela API REST já expira a tag
+    // `catalog` na hora (`{ expire: 0 }`, revalidateShowcase.ts); regravar aqui ficou do tempo
+    // do `'max'` e também compila as rotas no dev.
     await refreshDevCache(request)
     for (const slug of ['test-product', 'test-product-variants', 'no-inventory-product']) {
       expect(await refreshProductPage(request, slug), slug).toBe(200)
@@ -308,8 +310,9 @@ test.describe('Frontend', () => {
 
     // Sem nenhuma variação criada, o produto novo está esgotado, e a vitrine põe os esgotados
     // depois de todos os disponíveis (src/lib/catalog/query.ts): procura página a página.
-    // Publicar revalida a tag `catalog` com 'max': a 1ª visita ainda recebe a lista antiga e
-    // dispara a nova (stale-while-revalidate); por isso a busca toda se repete até achar.
+    // Publicar expira a tag `catalog` na hora (`{ expire: 0 }`): a 1ª visita já traz a lista
+    // nova. O `toPass` que repete a busca toda ficou do tempo do `'max'` (a 1ª visita recebia a
+    // lista antiga).
     const newProductCard = page.locator(`a[href="/produto/new-product-with-variants"]`).first()
     const nextPage = page.getByRole('link', { name: 'Próxima página' })
     await expect(async () => {

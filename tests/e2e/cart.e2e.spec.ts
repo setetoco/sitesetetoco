@@ -24,8 +24,8 @@ import { smallTouchTargets } from '../helpers/touch'
  * (link do cartão, "Ver carrinho completo", link de categoria).
  *
  * Como em product.e2e.spec.ts: o `beforeAll` grava o que falta do catálogo e regrava
- * o cache do dev (a revalidação `'max'` serve a página velha uma vez); o `afterAll`
- * apaga os carrinhos da rodada e o catálogo, e regrava. Partes: 12B (fluxos principais
+ * o cache do dev (a API local grava sem revalidar: a loja seguiria com a página
+ * guardada); o `afterAll` apaga os carrinhos da rodada e o catálogo, e regrava. Partes: 12B (fluxos principais
  * e sem JavaScript, abaixo); a 12C (estoque baixado, contas, acessibilidade, barra do
  * celular) entra em `describe`s próprios no fim, com estes mesmos ajudantes.
  */

@@ -6,9 +6,9 @@ const base = 'http://localhost:3000'
  * Regrava o cache de dados do dev com o que está no banco de teste.
  *
  * O catálogo é cacheado (`getCatalog`, tag `catalog`, src/lib/catalog/load.ts) e só
- * o hook do produto o limpa (`revalidateShowcase`): o que um spec grava pela API local
- * do Payload, fora do Next e com `disableRevalidate`, não aparece na `/shop` até o
- * cache cair. No dev o Next ignora o cache de dados numa requisição com
+ * os hooks do painel o limpam (o do produto, `revalidateShowcase`, na hora): o que um
+ * spec grava pela API local do Payload, fora do Next e com `disableRevalidate`, não
+ * aparece na `/shop` até o cache cair. No dev o Next ignora o cache de dados numa requisição com
  * `cache-control: no-cache` e grava o resultado novo (next/dist/server/lib/incremental-cache).
  *
  * A rota das sugestões guarda a própria cópia do catálogo (medido: depois de apagar e
