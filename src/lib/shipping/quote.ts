@@ -15,7 +15,7 @@ type KnownService = (typeof SHIPPING_SERVICES)[number]
 export type QuoteItem = { produto: number; variacao?: number; quantidade: number }
 
 /** Uma opção de entrega para o cliente, com o prazo já somado aos dias para postar. */
-export type ShippingOption = {
+type ShippingOption = {
   servico: ShippingServiceKey
   transportadora: KnownService['carrier']
   nome: KnownService['name']
@@ -26,7 +26,7 @@ export type ShippingOption = {
   chegaAte: string
 }
 
-export type QuoteBody = {
+type QuoteBody = {
   local: { cidade: string; uf: string } | null
   diasPostagem: number
   opcoes: ShippingOption[]
