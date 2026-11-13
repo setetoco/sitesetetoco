@@ -8,11 +8,14 @@ import { clientComponents, reachable } from '../helpers/imports'
 /**
  * Token do Melhor Envio só no servidor (docs/superpowers/specs/2026-11-13-frete-design.md,
  * "Como funciona" 6): nenhum componente de navegador alcança o cliente nem a
- * leitura das variáveis, e nenhum log recebe o token.
+ * leitura das variáveis, e nenhum log recebe o token. O cliente do ViaCEP também
+ * fica só no servidor: o navegador consulta pela rota de cotação.
  */
-const SERVER_ONLY = ['src/lib/shipping/env.ts', 'src/lib/shipping/melhorEnvio.ts'].map((f) =>
-  path.join(f),
-)
+const SERVER_ONLY = [
+  'src/lib/shipping/env.ts',
+  'src/lib/shipping/melhorEnvio.ts',
+  'src/lib/shipping/viaCep.ts',
+].map((f) => path.join(f))
 const src = filesUnder('src').filter((f) => /\.[cm]?[jt]sx?$/.test(f))
 const read = (f: string) => readFileSync(f, 'utf8')
 
@@ -25,7 +28,7 @@ describe('segredos do Melhor Envio', () => {
     for (const f of SERVER_ONLY) expect(src).toContain(f)
   })
 
-  test('nenhum componente de navegador alcança, nem por import indireto, o cliente do Melhor Envio', () => {
+  test('nenhum componente de navegador alcança, nem por import indireto, os clientes do Melhor Envio e do ViaCEP', () => {
     const offenders = clientComponents(src).flatMap((f) =>
       [...reachable(f)].filter((r) => SERVER_ONLY.includes(r)).map((r) => `${f} → ${r}`),
     )
