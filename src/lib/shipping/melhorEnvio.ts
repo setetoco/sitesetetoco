@@ -45,24 +45,39 @@ export function priceToCents(text: string): number | null {
 
 const isDays = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 0
 
-/** Uma linha da resposta → serviço cotado; com `error`, fora da lista ou malformada → null. */
-function toQuoted(entry: unknown, wanted: ShippingServiceKey[]): QuotedService | null {
-  if (typeof entry !== 'object' || entry === null) return null
+/**
+ * Uma linha da resposta → serviço cotado; com `error` (trecho não atendido) →
+ * `'refused'`; qualquer outra coisa fora do formato esperado → `'malformed'`.
+ */
+function toQuoted(
+  entry: unknown,
+  wanted: ShippingServiceKey[],
+): QuotedService | 'refused' | 'malformed' {
+  if (typeof entry !== 'object' || entry === null) return 'malformed'
   const { id, price, error, delivery_range: range } = entry as Record<string, unknown>
-  if (error) return null
+  if (error) return 'refused'
   const known = SHIPPING_SERVICES.find((s) => s.melhorEnvioId === id)
-  if (!known || !wanted.includes(known.key)) return null
+  if (!known || !wanted.includes(known.key)) return 'malformed'
   const priceCents = typeof price === 'string' ? priceToCents(price) : null
   const { min, max } = (range ?? {}) as Record<string, unknown>
-  if (priceCents === null || !isDays(min) || !isDays(max)) return null
+  if (priceCents === null || !isDays(min) || !isDays(max)) return 'malformed'
   return { service: known.key, priceCents, minDays: min, maxDays: max }
+}
+
+/** Lista de linhas da resposta: com um serviço só, o Melhor Envio devolve o objeto, não a lista. */
+function responseEntries(data: unknown): unknown[] | null {
+  if (Array.isArray(data)) return data.length > 0 ? data : null
+  const isService =
+    typeof data === 'object' && data !== null && typeof (data as { id?: unknown }).id === 'number'
+  return isService ? [data] : null
 }
 
 /**
  * Cota no Melhor Envio (`POST /api/v2/me/shipment/calculate`, cotação por
  * produtos: ele monta os volumes). Usa só `price` e `delivery_range`, nunca os
  * `custom_` do painel dele. Serviço com `error` (ex.: trecho não atendido) sai
- * da lista. O token nunca vai para log nem erro.
+ * da lista calado; linha fora do formato sai com log e, se nada válido
+ * sobrar, a cotação fica indisponível. O token nunca vai para log nem erro.
  */
 export async function quoteMelhorEnvio(
   input: QuoteInput,
@@ -116,12 +131,25 @@ export async function quoteMelhorEnvio(
     return { ok: false, reason: 'unavailable' }
   }
 
-  if (!Array.isArray(data) || data.length === 0) {
+  const entries = responseEntries(data)
+  if (!entries) {
     console.error('Melhor Envio: resposta da cotação sem lista de serviços')
     return { ok: false, reason: 'unavailable' }
   }
-  const services = data
-    .map((entry) => toQuoted(entry, input.services))
-    .filter((s): s is QuotedService => s !== null)
+  const services: QuotedService[] = []
+  let malformed = false
+  for (const entry of entries) {
+    const quoted = toQuoted(entry, input.services)
+    if (quoted === 'refused') continue
+    if (quoted === 'malformed') {
+      malformed = true
+      const id = (entry as { id?: unknown } | null)?.id
+      console.error(`Melhor Envio: serviço ${String(id ?? '?')} com resposta fora do formato`)
+      continue
+    }
+    services.push(quoted)
+  }
+  // Nada válido e algo fora do formato: "agora não", nunca um "sem entrega" falso.
+  if (services.length === 0 && malformed) return { ok: false, reason: 'unavailable' }
   return { ok: true, services }
 }

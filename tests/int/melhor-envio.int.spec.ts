@@ -127,8 +127,10 @@ describe('quoteMelhorEnvio', () => {
   })
 
   test('só SEDEX pedido: corpo com "2" e PAC que vier na resposta fica de fora', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const fetch = fakeFetch(json([service(1), service(2)]))
     const result = await quote(fetch, { services: ['sedex'] })
+    expect(log).toHaveBeenCalledWith('Melhor Envio: serviço 1 com resposta fora do formato')
     expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body)).services).toBe('2')
     expect(result).toEqual({
       ok: true,
@@ -155,23 +157,89 @@ describe('quoteMelhorEnvio', () => {
     })
   })
 
-  test('todos com error: ok com lista vazia (a rota diz "sem entrega para este CEP")', async () => {
+  test('todos com error: ok com lista vazia (a rota diz "sem entrega para este CEP"), sem log', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const err = { error: 'Transportadora não atende este trecho.' }
     const result = await quote(fakeFetch(json([service(1, err), service(2, err)])))
     expect(result).toEqual({ ok: true, services: [] })
+    expect(log).not.toHaveBeenCalled()
   })
 
-  test('serviço não pedido, id desconhecido, preço ou prazo inválidos ficam de fora', async () => {
-    const result = await quote(
-      fakeFetch(
-        json([
-          service(3),
-          service(1, { price: '9,94' }),
-          service(2, { delivery_range: { min: 1 } }),
-        ]),
-      ),
+  // Sandbox, 13/11/2026: com um serviço só (`services: "2"`), a resposta é o objeto, não lista.
+  test('um serviço só: objeto com id numérico vale como lista de um item', async () => {
+    const result = await quote(fakeFetch(json(service(2))), { services: ['sedex'] })
+    expect(result).toEqual({
+      ok: true,
+      services: [{ service: 'sedex', priceCents: 994, minDays: 1, maxDays: 2 }],
+    })
+  })
+
+  test.each([
+    ['sem id', { message: 'Server Error' }],
+    ['com id em texto', { ...service(2), id: '2' }],
+  ])('objeto %s não é um serviço: log de resposta sem lista e unavailable', async (_, body) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const result = await quote(fakeFetch(json(body)), { services: ['sedex'] })
+    expect(result).toEqual({ ok: false, reason: 'unavailable' })
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      'Melhor Envio: resposta da cotação sem lista de serviços',
     )
+  })
+
+  test('um serviço só com error (objeto): ok com lista vazia', async () => {
+    const pac = service(1, { error: 'Transportadora não atende este trecho.' })
+    const result = await quote(fakeFetch(json(pac)), { services: ['pac'] })
     expect(result).toEqual({ ok: true, services: [] })
+  })
+
+  test.each([
+    ['price em número', service(1, { price: 9.94 })],
+    ['price com vírgula', service(1, { price: '9,94' })],
+    ['prazo sem max', service(1, { delivery_range: { min: 1 } })],
+    ['prazo negativo', service(1, { delivery_range: { min: -1, max: 2 } })],
+    ['sem delivery_range', service(1, { delivery_range: undefined })],
+  ])(
+    'linha sem error fora do formato (%s): log com o id e unavailable se nada sobrar (nunca "sem entrega" falso)',
+    async (_, pac) => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const result = await quote(fakeFetch(json([pac])), { services: ['pac'] })
+      expect(result).toEqual({ ok: false, reason: 'unavailable' })
+      expect(log).toHaveBeenCalledWith('Melhor Envio: serviço 1 com resposta fora do formato')
+      expectNoTokenLogged(log)
+    },
+  )
+
+  test('id em texto, desconhecido ou não pedido: log e unavailable se nada sobrar', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const result = await quote(
+      fakeFetch(json([service(3), { ...service(2), id: '2' }, service(1)])),
+      {
+        services: ['sedex'],
+      },
+    )
+    expect(result).toEqual({ ok: false, reason: 'unavailable' })
+    expect(log).toHaveBeenCalledWith('Melhor Envio: serviço 3 com resposta fora do formato')
+    expect(log).toHaveBeenCalledWith('Melhor Envio: serviço 2 com resposta fora do formato')
+    expect(log).toHaveBeenCalledWith('Melhor Envio: serviço 1 com resposta fora do formato')
+  })
+
+  test('PAC fora do formato e SEDEX válido: SEDEX fica, PAC sai com log', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const result = await quote(fakeFetch(json([service(1, { price: 9.94 }), service(2)])))
+    expect(result).toEqual({
+      ok: true,
+      services: [{ service: 'sedex', priceCents: 994, minDays: 1, maxDays: 2 }],
+    })
+    expect(log).toHaveBeenCalledWith('Melhor Envio: serviço 1 com resposta fora do formato')
+  })
+
+  test('PAC com error e SEDEX fora do formato: unavailable (o PAC some calado, o SEDEX com log)', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const pac = service(1, { error: 'Transportadora não atende este trecho.' })
+    const result = await quote(fakeFetch(json([pac, service(2, { price: null })])))
+    expect(result).toEqual({ ok: false, reason: 'unavailable' })
+    expect(log).toHaveBeenCalledOnce()
+    expect(log).toHaveBeenCalledWith('Melhor Envio: serviço 2 com resposta fora do formato')
   })
 
   test.each([401, 403])(
@@ -197,7 +265,10 @@ describe('quoteMelhorEnvio', () => {
     ],
     ['rede fora', () => fakeFetch(() => Promise.reject(new TypeError('fetch failed')))],
     ['corpo que não é JSON', () => fakeFetch(new Response('<html>', { status: 200 }))],
-    ['corpo que não é lista', () => fakeFetch(json({ id: 1 }))],
+    ['objeto sem id', () => fakeFetch(json({ message: 'Server Error' }))],
+    ['objeto com id em texto', () => fakeFetch(json({ ...service(2), id: '2' }))],
+    ['corpo que não é lista nem objeto', () => fakeFetch(json('SEDEX'))],
+    ['corpo null', () => fakeFetch(json(null))],
     ['lista vazia', () => fakeFetch(json([]))],
   ])('%s → unavailable, log sem o token', async (_, make) => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
