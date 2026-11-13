@@ -1,0 +1,294 @@
+// @vitest-environment node
+import type { PostgresAdapter } from '@payloadcms/db-postgres'
+import { getPayload, type Payload } from 'payload'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+
+import * as route from '@/app/(app)/carrinho/frete/route'
+import { MAX_STOCK_IDS } from '@/lib/cart/rules'
+import type { Shipping as ShippingDoc } from '@/payload-types'
+import config from '@/payload.config'
+
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
+
+/**
+ * Etapa 10, tarefa 8: a casca HTTP da cotação (`POST /carrinho/frete`):
+ * validação do pedido, status, `Cache-Control: no-store`, só POST. A regra
+ * está em tests/int/shipping-quote.int.spec.ts. Variáveis do Melhor Envio
+ * falsas (nenhum teste lê o `.env`) e `fetch` falso: sem rede.
+ */
+
+let payload: Payload
+const startedAt = new Date()
+const stamp = startedAt.getTime()
+const context = { disableRevalidate: true }
+let before: ShippingDoc
+let published: number
+let draft: number
+
+const CEP = '01310930'
+const VIACEP = 'http://viacep.teste'
+const ME = 'http://melhorenvio.teste'
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+const service = (id: number) => ({
+  id,
+  name: id === 1 ? 'PAC' : 'SEDEX',
+  price: id === 1 ? '18.27' : '9.94',
+  delivery_range: { min: id === 1 ? 5 : 1, max: id === 1 ? 7 : 2 },
+})
+
+type Handler = () => Response
+let viaCep: Handler
+let melhorEnvio: Handler
+const fetchSpy = vi.fn<typeof fetch>(async (url) => {
+  const href = String(url)
+  if (href.startsWith(VIACEP)) return viaCep()
+  if (href.startsWith(ME)) return melhorEnvio()
+  throw new Error(`URL inesperada no teste: ${href}`)
+})
+
+const post = (body: unknown) =>
+  route.POST(
+    new Request('http://localhost/carrinho/frete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    }),
+  )
+
+const sellable = () => [{ produto: published, quantidade: 1 }]
+
+/** O corpo que a rota mandou ao Melhor Envio. */
+function melhorEnvioBody() {
+  const call = fetchSpy.mock.calls.find(([url]) => String(url).startsWith(ME))
+  return JSON.parse(String(call?.[1]?.body)) as {
+    to: { postal_code: string }
+    products: Record<string, unknown>[]
+  }
+}
+
+const deleteShippingRow = () => {
+  const adapter = payload.db as unknown as PostgresAdapter
+  return adapter.drizzle.delete(adapter.tables.shipping!)
+}
+
+beforeAll(async () => {
+  payload = await getPayload({ config })
+  before = await payload.findGlobal({ slug: 'shipping', depth: 0, overrideAccess: true })
+  await payload.updateGlobal({
+    slug: 'shipping',
+    data: { originCep: '09010000', handlingDays: 1, services: ['pac', 'sedex'] },
+  })
+  const photo = await fakeMedia(payload, 'Foto da rota de frete')
+  const product = async (name: string, status: 'published' | 'draft') =>
+    (
+      await payload.create({
+        collection: 'products',
+        data: {
+          title: `Vela ${name} rota frete ${stamp}`,
+          slug: `${name}-rota-frete-${stamp}`,
+          gallery: [{ image: photo }],
+          priceInBRLEnabled: true,
+          priceInBRL: 2990,
+          inventory: 4,
+          _status: status,
+          ...shippingData(),
+        },
+        context,
+      })
+    ).id
+  published = await product('publicada', 'published')
+  draft = await product('rascunho', 'draft')
+})
+
+beforeEach(() => {
+  viaCep = () => json({ cep: '01310-930', localidade: 'São Paulo', uf: 'SP' })
+  melhorEnvio = () => json([service(1), service(2)])
+  fetchSpy.mockClear()
+  vi.stubGlobal('fetch', fetchSpy)
+  vi.stubEnv('MELHOR_ENVIO_ENV', 'sandbox')
+  vi.stubEnv('MELHOR_ENVIO_TOKEN', 'tok-falso')
+  vi.stubEnv('MELHOR_ENVIO_CONTACT_EMAIL', 'contato@exemplo.com.br')
+  vi.stubEnv('MELHOR_ENVIO_BASE_URL', ME)
+  vi.stubEnv('VIACEP_BASE_URL', VIACEP)
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+})
+
+afterAll(async () => {
+  if (!before.createdAt) await deleteShippingRow()
+  else {
+    const { originCep, handlingDays, services } = before
+    await payload.db.updateGlobal({ slug: 'shipping', data: { originCep, handlingDays, services } })
+  }
+  await deleteDocsCreatedSince(startedAt)
+})
+
+describe('POST /carrinho/frete', () => {
+  test('só POST', () => {
+    expect(Object.keys(route)).toEqual(['POST'])
+  })
+
+  test('200: local, dias para postar e opções por preço, sem cache', async () => {
+    const response = await post({ cep: CEP, itens: sellable() })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Cache-Control')).toBe('no-store')
+    const body = await response.json()
+    expect(body).toEqual({
+      local: { cidade: 'São Paulo', uf: 'SP' },
+      diasPostagem: 1,
+      opcoes: [
+        expect.objectContaining({ servico: 'sedex', precoCentavos: 994, prazoMin: 2, prazoMax: 3 }),
+        expect.objectContaining({ servico: 'pac', precoCentavos: 1827, prazoMin: 6, prazoMax: 8 }),
+      ],
+    })
+    for (const option of body.opcoes) expect(option.chegaAte).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+
+  test('preço e peso vêm do banco, não do pedido (campos extras ignorados)', async () => {
+    const response = await post({
+      cep: CEP,
+      itens: [{ produto: published, quantidade: 2, precoCentavos: 1, peso: 1, altura: 1 }],
+      precoCentavos: 1,
+    })
+    expect(response.status).toBe(200)
+    expect(melhorEnvioBody().products).toEqual([
+      expect.objectContaining({ weight: 0.35, height: 15, insurance_value: 29.9, quantity: 2 }),
+    ])
+  })
+
+  test.each([['09010-000'], [' 09010000 ']])(
+    'CEP "%s" aceito (só os 8 números seguem)',
+    async (cep) => {
+      const response = await post({ cep, itens: sellable() })
+      expect(response.status).toBe(200)
+      expect(melhorEnvioBody().to).toEqual({ postal_code: '09010000' })
+      const viaCepCall = fetchSpy.mock.calls.find(([url]) => String(url).startsWith(VIACEP))
+      expect(String(viaCepCall?.[0])).toBe(`${VIACEP}/ws/09010000/json/`)
+    },
+  )
+
+  test.each([
+    ['7 dígitos', '0131093'],
+    ['9 dígitos', '013109300'],
+    ['com letra', '0131093a'],
+    ['hífen fora do lugar', '0131-0930'],
+    ['vazio', ''],
+    ['número', 1310930],
+    ['ausente', undefined],
+  ])('CEP %s → 400 cep, sem chamar nenhum cliente', async (_, cep) => {
+    const response = await post({ cep, itens: sellable() })
+    expect(response.status).toBe(400)
+    expect(response.headers.get('Cache-Control')).toBe('no-store')
+    expect(await response.json()).toEqual({ erro: 'cep' })
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  test('CEP e itens inválidos juntos: o erro é o do CEP', async () => {
+    const response = await post({ cep: '123', itens: [] })
+    expect(await response.json()).toEqual({ erro: 'cep' })
+  })
+
+  // Cada pedido traz o produto à venda: sem a validação, ele seria cotado (200).
+  test.each<[string, () => unknown]>([
+    ['corpo que não é JSON', () => 'cep=01310930'],
+    ['corpo JSON que não é objeto', () => '[1]'],
+    ['sem itens', () => ({ cep: CEP })],
+    ['lista vazia', () => ({ cep: CEP, itens: [] })],
+    [
+      `mais de ${MAX_STOCK_IDS} itens`,
+      () => ({
+        cep: CEP,
+        itens: [
+          ...sellable(),
+          ...Array.from({ length: MAX_STOCK_IDS }, () => ({ produto: draft, quantidade: 1 })),
+        ],
+      }),
+    ],
+    ['quantidade 0', () => ({ cep: CEP, itens: [{ produto: published, quantidade: 0 }] })],
+    [
+      'quantidade fracionada',
+      () => ({ cep: CEP, itens: [{ produto: published, quantidade: 1.5 }] }),
+    ],
+    [
+      'produto em texto',
+      () => ({ cep: CEP, itens: [{ produto: String(published), quantidade: 1 }] }),
+    ],
+    [
+      'produto acima do maior id do banco',
+      () => ({ cep: CEP, itens: [...sellable(), { produto: 2_147_483_648, quantidade: 1 }] }),
+    ],
+    [
+      'variação 0',
+      () => ({ cep: CEP, itens: [{ produto: published, variacao: 0, quantidade: 1 }] }),
+    ],
+  ])('%s → 400 itens', async (_, body) => {
+    const response = await post(body())
+    expect(response.status).toBe(400)
+    expect(response.headers.get('Cache-Control')).toBe('no-store')
+    expect(await response.json()).toEqual({ erro: 'itens' })
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  test(`${MAX_STOCK_IDS} itens ainda cotam`, async () => {
+    const itens = [
+      ...sellable(),
+      ...Array.from({ length: MAX_STOCK_IDS - 1 }, () => ({ produto: draft, quantidade: 1 })),
+    ]
+    expect((await post({ cep: CEP, itens })).status).toBe(200)
+  })
+
+  test('sem item vendável (rascunho) → 400 itens', async () => {
+    const response = await post({ cep: CEP, itens: [{ produto: draft, quantidade: 1 }] })
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ erro: 'itens' })
+  })
+
+  test('CEP que o ViaCEP não acha → 404 naoEncontrado', async () => {
+    viaCep = () => json({ erro: 'true' })
+    const response = await post({ cep: CEP, itens: sellable() })
+    expect(response.status).toBe(404)
+    expect(response.headers.get('Cache-Control')).toBe('no-store')
+    expect(await response.json()).toEqual({ erro: 'naoEncontrado' })
+  })
+
+  test('Melhor Envio recusa a chave → 503 indisponivel, sem o CEP no log', async () => {
+    melhorEnvio = () => json({ message: 'Unauthenticated.' }, 401)
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const response = await post({ cep: CEP, itens: sellable() })
+    expect(response.status).toBe(503)
+    expect(response.headers.get('Cache-Control')).toBe('no-store')
+    expect(await response.json()).toEqual({ erro: 'indisponivel' })
+    expect(JSON.stringify(spy.mock.calls)).not.toContain(CEP)
+  })
+
+  test('variável do Melhor Envio faltando → 503 indisponivel, sem chamar ninguém', async () => {
+    vi.stubEnv('MELHOR_ENVIO_TOKEN', '')
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const response = await post({ cep: CEP, itens: sellable() })
+    expect(response.status).toBe(503)
+    expect(response.headers.get('Cache-Control')).toBe('no-store')
+    expect(await response.json()).toEqual({ erro: 'indisponivel' })
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(JSON.stringify(spy.mock.calls)).not.toContain(CEP)
+  })
+
+  test('nenhum serviço atende: 200 com opcoes vazia', async () => {
+    melhorEnvio = () =>
+      json([
+        { ...service(1), error: 'x' },
+        { ...service(2), error: 'x' },
+      ])
+    const response = await post({ cep: CEP, itens: sellable() })
+    expect(response.status).toBe(200)
+    expect((await response.json()).opcoes).toEqual([])
+  })
+})
