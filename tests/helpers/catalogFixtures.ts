@@ -49,6 +49,14 @@ const VARIANT_OPTIONS = [
 
 type FixtureVariant = { option: string; sku: string; cents: number; inventory: number }
 
+/**
+ * Peso e medidas do pacote, que publicar exige no produto sem variações e em cada variação
+ * (src/fields/shippingData.ts): os da vela de 7 dias nos simples e os da guia nas variações
+ * do 13, como no seed. O e2e não confere esses números.
+ */
+const SIMPLE_SHIPPING = { weight: 350, height: 15, width: 6, length: 6 }
+const VARIANT_SHIPPING = { weight: 40, height: 3, width: 10, length: 15 }
+
 /** Foto própria do produto (mídia sem arquivo, pelo `filename`); `option` = `value` da opção. */
 type FixturePhoto = { alt: string; filename: string; option?: string }
 
@@ -60,6 +68,8 @@ type FixtureDetails = Pick<
 export type FixtureProduct = {
   slug: string
   title: string
+  /** `E2E-CAT-<n>`, como o das variações. */
+  sku: string
   cents: number
   /** Slugs dos Orixás gravados pelo `seedHome`. */
   orixa: string
@@ -83,6 +93,7 @@ const product = (
 ): FixtureProduct => ({
   slug: `e2e-catalogo-${String(n).padStart(2, '0')}`,
   title,
+  sku: `E2E-CAT-${String(n).padStart(2, '0')}`,
   cents,
   orixa,
   purpose: 'e2e-protecao',
@@ -354,7 +365,10 @@ export async function seedCatalogFixtures(payload: Payload): Promise<number> {
               priceInBRLEnabled: true,
               priceInBRL: item.cents,
               _status: status,
-              ...(item.variants ? { enableVariants: true, variantTypes: [options.typeId] } : {}),
+              sku: item.sku,
+              ...(item.variants
+                ? { enableVariants: true, variantTypes: [options.typeId] }
+                : SIMPLE_SHIPPING),
               ...item.details,
             },
             draft: item.draft ?? false,
@@ -380,6 +394,7 @@ export async function seedCatalogFixtures(payload: Payload): Promise<number> {
                 product: id,
                 options: [options.optionIds[variant.option]!],
                 sku: variant.sku,
+                ...VARIANT_SHIPPING,
                 inventory: variant.inventory,
                 priceInBRLEnabled: true,
                 priceInBRL: variant.cents,

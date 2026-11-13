@@ -8,6 +8,7 @@ import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
 import { webhookRequest } from '../helpers/mercadopagoWebhook'
+import { shippingData } from '../helpers/shippingData'
 
 /**
  * Ponta a ponta no SANDBOX do Mercado Pago (credenciais de teste do .env.test):
@@ -91,6 +92,7 @@ beforeAll(async () => {
         gallery: [{ image: photo }],
         title: 'Vela de teste (sandbox)',
         slug: `vela-sandbox-${startedAt.getTime()}`,
+        ...shippingData(),
         _status: 'published',
         inventory: 5,
         priceInBRLEnabled: true,

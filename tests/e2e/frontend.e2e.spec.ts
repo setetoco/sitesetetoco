@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { refreshDevCache, refreshProductPage } from '../helpers/devCache'
 import { seedAdminUser } from '../helpers/seedUser'
+import { shippingData } from '../helpers/shippingData'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -437,6 +438,7 @@ test.describe('Frontend', () => {
         priceInBRL: 1000,
         inventory: 50,
         _status: 'published',
+        ...shippingData(),
       },
     })
 
@@ -449,6 +451,7 @@ test.describe('Frontend', () => {
         priceInBRL: 1000,
         inventory: 50,
         _status: 'published',
+        ...shippingData(),
       },
     })
 
@@ -458,6 +461,7 @@ test.describe('Frontend', () => {
       data: {
         title: 'Test Product',
         slug: 'test-product',
+        ...shippingData(),
         inventory: 100,
         _status: 'published',
         gallery: [{ image: imageID }],
@@ -470,6 +474,7 @@ test.describe('Frontend', () => {
       data: {
         title: 'No Inventory Product',
         slug: 'no-inventory-product',
+        ...shippingData(),
         inventory: 0,
         _status: 'published',
         gallery: [{ image: imageID }],

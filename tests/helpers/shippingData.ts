@@ -2,7 +2,7 @@ let count = 0
 
 /**
  * SKU, peso e medidas que produto sem variações e variação publicados exigem
- * (src/fields/shippingData.ts). SKU único entre os processos do Vitest e só com
+ * (src/fields/shippingData.ts). SKU único entre os processos (Vitest e Playwright) e só com
  * dígitos: a busca indexa o SKU, e letras poderiam casar com o termo buscado.
  */
 export const shippingData = () => ({

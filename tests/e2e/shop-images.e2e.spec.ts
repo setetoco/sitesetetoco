@@ -5,6 +5,7 @@ import { getPayload } from 'payload'
 import config from '../../src/payload.config.js'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { refreshDevCache } from '../helpers/devCache'
+import { shippingData } from '../helpers/shippingData'
 
 const startedAt = new Date()
 
@@ -26,6 +27,7 @@ test.describe('fotos da loja', () => {
       data: {
         title: 'Produto com imagem',
         slug: 'produto-com-imagem',
+        ...shippingData(),
         _status: 'published',
         gallery: [{ image: media.id }],
         inventory: 10,
