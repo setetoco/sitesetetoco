@@ -29,6 +29,7 @@ import { Users } from '@/collections/Users'
 import { Catalog } from '@/globals/Catalog'
 import { Footer } from '@/globals/Footer'
 import { Header } from '@/globals/Header'
+import { Shipping } from '@/globals/Shipping'
 import { TIME_ZONE } from '@/lib/locale'
 import { plugins } from './plugins'
 import { searchTextIndex } from './plugins/search'
@@ -99,7 +100,7 @@ export default buildConfig({
   }),
   //email: nodemailerAdapter(),
   endpoints: [],
-  globals: [Header, Footer, Catalog],
+  globals: [Header, Footer, Catalog, Shipping],
   i18n: {
     fallbackLanguage: 'pt',
     supportedLanguages: { pt },

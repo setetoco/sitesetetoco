@@ -140,11 +140,13 @@ export interface Config {
     header: Header;
     footer: Footer;
     catalog: Catalog;
+    shipping: Shipping;
   };
   globalsSelect: {
     header: HeaderSelect<false> | HeaderSelect<true>;
     footer: FooterSelect<false> | FooterSelect<true>;
     catalog: CatalogSelect<false> | CatalogSelect<true>;
+    shipping: ShippingSelect<false> | ShippingSelect<true>;
   };
   locale: null;
   widgets: {
@@ -2815,6 +2817,27 @@ export interface Catalog {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "shipping".
+ */
+export interface Shipping {
+  id: number;
+  /**
+   * De onde os pacotes saem. Ex.: 09010-000.
+   */
+  originCep: string;
+  /**
+   * Somados ao prazo dos Correios na cotação do carrinho.
+   */
+  handlingDays: number;
+  /**
+   * Os que o carrinho cota e mostra ao cliente.
+   */
+  services: ('pac' | 'sedex')[];
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "header_select".
  */
 export interface HeaderSelect<T extends boolean = true> {
@@ -3019,6 +3042,18 @@ export interface CatalogSelect<T extends boolean = true> {
             };
         id?: T;
       };
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "shipping_select".
+ */
+export interface ShippingSelect<T extends boolean = true> {
+  originCep?: T;
+  handlingDays?: T;
+  services?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;
