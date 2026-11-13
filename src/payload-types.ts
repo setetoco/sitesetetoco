@@ -449,6 +449,10 @@ export interface Variant {
   priceInBRLEnabled?: boolean | null;
   priceInBRL?: number | null;
   sku?: string | null;
+  weight?: number | null;
+  height?: number | null;
+  width?: number | null;
+  length?: number | null;
   updatedAt: string;
   createdAt: string;
   deletedAt?: string | null;
@@ -2313,6 +2317,10 @@ export interface VariantsSelect<T extends boolean = true> {
   priceInBRLEnabled?: T;
   priceInBRL?: T;
   sku?: T;
+  weight?: T;
+  height?: T;
+  width?: T;
+  length?: T;
   updatedAt?: T;
   createdAt?: T;
   deletedAt?: T;

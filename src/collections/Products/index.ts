@@ -1,4 +1,5 @@
 import { withPriceValidation } from '@/fields/price'
+import { shippingFields, withShippingValidation } from '@/fields/shippingData'
 import { slugPt } from '@/fields/slug'
 import { generatePreviewPath } from '@/utilities/generatePreviewPath'
 import { CollectionOverride } from '@payloadcms/plugin-ecommerce/types'
@@ -205,23 +206,15 @@ export const ProductsCollection: CollectionOverride = ({ defaultCollection }) =>
                 ],
               }),
             },
-            // Único entre produtos; a variação tem o seu (índice separado, decisão em docs/stack.md).
-            { name: 'sku', type: 'text', label: 'SKU', unique: true, index: true },
-            {
-              type: 'collapsible',
-              label: 'Envio',
-              fields: [
-                { name: 'weight', type: 'number', label: 'Peso (g)', min: 0 },
-                {
-                  type: 'row',
-                  fields: [
-                    { name: 'height', type: 'number', label: 'Altura (cm)', min: 0 },
-                    { name: 'width', type: 'number', label: 'Largura (cm)', min: 0 },
-                    { name: 'length', type: 'number', label: 'Comprimento (cm)', min: 0 },
-                  ],
-                },
+            // SKU único entre produtos; a variação tem o seu (índice separado, decisão em docs/stack.md).
+            // Publicado sem variações exige SKU, peso e medidas (src/fields/shippingData.ts).
+            ...withShippingValidation(
+              [
+                { name: 'sku', type: 'text', label: 'SKU', unique: true, index: true },
+                shippingFields(),
               ],
-            },
+              'product',
+            ),
           ],
           label: 'Detalhes do produto',
         },

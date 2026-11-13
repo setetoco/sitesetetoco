@@ -28,6 +28,7 @@ import { isDocumentOwner } from '@/access/isDocumentOwner'
 import { currenciesConfig } from '@/lib/locale'
 import { withItemSnapshot } from '@/fields/itemSnapshot'
 import { withPriceValidation } from '@/fields/price'
+import { shippingFields, withShippingValidation } from '@/fields/shippingData'
 import { withUniqueOptionValue, withVariantOptionsValidation } from '@/fields/variantOptions'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import { brand } from '@/lib/brand'
@@ -246,10 +247,17 @@ export const plugins: Plugin[] = [
         }),
         variantsCollectionOverride: ({ defaultCollection }) => ({
           ...defaultCollection,
-          // Preço válido ao publicar e opções coerentes com os tipos do produto (src/fields/).
+          // Preço, SKU, peso e medidas ao publicar e opções coerentes com os tipos do
+          // produto (src/fields/). Peso e medidas são da variação: o frete cota por ela.
           fields: withPriceValidation([
             ...defaultCollection.fields.map(withVariantOptionsValidation),
-            { name: 'sku', type: 'text', label: 'SKU', unique: true, index: true },
+            ...withShippingValidation(
+              [
+                { name: 'sku', type: 'text', label: 'SKU', unique: true, index: true },
+                shippingFields(),
+              ],
+              'variant',
+            ),
           ]),
           // A vitrine da home lê estoque e preço da variação publicada: salvar ou apagar a revalida.
           hooks: {
