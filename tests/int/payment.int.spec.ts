@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { installmentPlan, PAYMENT, pixPrice } from '@/lib/payment'
+import { installmentPlan, orderTotals, PAYMENT, pixPrice } from '@/lib/payment'
 
 describe('configuração de pagamento (fonte única para vitrine e checkout)', () => {
   test('valores provisórios: 5% no Pix, até 3x sem juros, parcela mínima de R$ 5,00, Pix vale 1 h', () => {
@@ -54,5 +54,44 @@ describe('installmentPlan: parcelas sem juros', () => {
   test('abaixo de 2 parcelas, não há parcelamento', () => {
     expect(installmentPlan(999)).toBeNull()
     expect(installmentPlan(0)).toBeNull()
+  })
+})
+
+describe('orderTotals: Total, Pix e parcelas com frete (regra única do carrinho e do pagamento)', () => {
+  test('R$ 100 + frete R$ 20: total R$ 120, Pix R$ 115 (desconto só nos produtos), 3x de R$ 40', () => {
+    expect(orderTotals(10000, 2000)).toEqual({
+      totalCents: 12000,
+      pixCents: 11500,
+      installments: { count: 3, installmentCents: 4000 },
+    })
+  })
+
+  test('sem frete: igual ao de hoje (pixPrice e installmentPlan do subtotal)', () => {
+    expect(orderTotals(1290, null)).toEqual({
+      totalCents: 1290,
+      pixCents: pixPrice(1290),
+      installments: installmentPlan(1290),
+    })
+  })
+
+  test('frete 0 é número, não null: soma zero e dá o mesmo que sem frete', () => {
+    expect(orderTotals(10000, 0)).toEqual({
+      totalCents: 10000,
+      pixCents: 9500,
+      installments: { count: 3, installmentCents: 3333 },
+    })
+  })
+
+  test('parcelas sobre o total com frete: subtotal sem parcelamento passa a ter', () => {
+    expect(installmentPlan(900)).toBeNull()
+    expect(orderTotals(900, 2000).installments).toEqual({ count: 3, installmentCents: 966 })
+  })
+
+  test('sempre centavos inteiros', () => {
+    for (let cents = 0; cents < 5000; cents += 7) {
+      const { totalCents, pixCents } = orderTotals(cents, 1999)
+      expect(Number.isInteger(totalCents)).toBe(true)
+      expect(Number.isInteger(pixCents)).toBe(true)
+    }
   })
 })

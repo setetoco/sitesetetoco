@@ -33,3 +33,24 @@ export function installmentPlan(cents: number): InstallmentPlan | null {
   }
   return null
 }
+
+type OrderTotals = {
+  totalCents: number
+  pixCents: number
+  installments: InstallmentPlan | null
+}
+
+/**
+ * Regra única de Total, Pix e parcelas do pedido (carrinho e pagamento): o
+ * desconto do Pix vale só nos produtos, o frete entra cheio; as parcelas são
+ * sobre o total com frete. Sem frete escolhido (null), conta só os produtos.
+ */
+export function orderTotals(subtotalCents: number, shippingCents: number | null): OrderTotals {
+  const shipping = shippingCents ?? 0
+  const totalCents = subtotalCents + shipping
+  return {
+    totalCents,
+    pixCents: pixPrice(subtotalCents) + shipping,
+    installments: installmentPlan(totalCents),
+  }
+}
