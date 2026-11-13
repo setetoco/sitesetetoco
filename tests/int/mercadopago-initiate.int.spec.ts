@@ -13,6 +13,7 @@ import type { Cart } from '@/payload-types'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
 
 /**
  * Iniciar pagamento: valor do banco, transação `pending` criada antes do pagamento,
@@ -125,6 +126,7 @@ beforeAll(async () => {
         title: 'Vela de sete dias',
         slug: `vela-7-${startedAt.getTime()}`,
         _status: 'published',
+        ...shippingData(),
         inventory: 3,
         priceInBRLEnabled: true,
         priceInBRL: 5000,

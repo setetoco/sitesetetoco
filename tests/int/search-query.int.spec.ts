@@ -10,6 +10,7 @@ import { SEARCH_TEXT_INDEX } from '@/plugins/search'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
 
 /**
  * Etapa 7B, tarefa 21: a consulta tolerante sobre o índice de busca. Acento e
@@ -55,6 +56,7 @@ const product = (title: string, slug: string, data: Partial<Product> = {}) =>
         priceInBRL: 2990,
         inventory: 3,
         _status: 'published',
+        ...shippingData(),
         ...data,
       },
       context,

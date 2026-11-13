@@ -36,6 +36,7 @@ import type { NavCategory } from '@/utilities/getCategories'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
 
 /**
  * Etapa 6, tarefa 9: os três blocos do topo da home (docs/prototypes/home.html
@@ -730,6 +731,7 @@ describe('featureCards no banco: o produto como a home o recebe (defaultPopulate
           gallery: [{ image: photo }],
           priceInBRLEnabled: true,
           _status: 'published',
+          ...shippingData(),
           ...data,
         },
         context,
@@ -766,6 +768,7 @@ describe('featureCards no banco: o produto como a home o recebe (defaultPopulate
           priceInBRLEnabled: true,
           priceInBRL,
           _status: 'published',
+          ...shippingData(),
         },
         context,
       })
@@ -788,6 +791,7 @@ describe('featureCards no banco: o produto como a home o recebe (defaultPopulate
           priceInBRLEnabled: true,
           priceInBRL: i === 0 ? 1090 : 5000 + i * 100,
           _status: 'published',
+          ...shippingData(),
         },
         context,
       })

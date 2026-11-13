@@ -10,6 +10,7 @@ import { buildSearchText } from '@/plugins/search'
 import { backfillSearchIndex } from '../../scripts/backfill-search-index'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
 
 /**
  * Etapa 7B, tarefa 19: o índice de busca (coleção `search`, plugin de busca do
@@ -31,6 +32,7 @@ const product = (slug: string, data: Partial<Product> = {}) =>
       data: {
         title: `Guia ${slug} ${stamp}`,
         slug: `${slug}-indice-${stamp}`,
+        ...shippingData(),
         sku: `IDX-${slug}-${stamp}`,
         gallery: [{ image: ids.photo }],
         categories: [ids.category],

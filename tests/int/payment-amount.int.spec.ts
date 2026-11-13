@@ -6,6 +6,7 @@ import { cartCharge, chargeFor, PaymentError } from '@/payments/mercadopago/amou
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
 
 /**
  * O valor cobrado sai do banco (preço e estoque de produto e variante), nunca do
@@ -39,6 +40,7 @@ beforeAll(async () => {
         title: 'Vela branca',
         slug: `vela-${startedAt.getTime()}`,
         _status: 'published',
+        ...shippingData(),
         inventory: 5,
         priceInBRL: 1290,
       },
@@ -73,6 +75,7 @@ beforeAll(async () => {
         title: 'Guia',
         slug: `guia-${startedAt.getTime()}`,
         _status: 'published',
+        ...shippingData(),
         enableVariants: true,
         variantTypes: [type.id],
         priceInBRL: 5000,
@@ -89,6 +92,7 @@ beforeAll(async () => {
         priceInBRLEnabled: true,
         priceInBRL: 4500,
         _status: 'published',
+        ...shippingData(),
       },
     })
   ).id
@@ -106,6 +110,7 @@ beforeAll(async () => {
         priceInBRLEnabled: true,
         priceInBRL: 4500,
         _status: 'published',
+        ...shippingData(),
       },
     })
   ).id
@@ -118,6 +123,7 @@ beforeAll(async () => {
         title: 'Pemba',
         slug: `pemba-${startedAt.getTime()}`,
         _status: 'published',
+        ...shippingData(),
         enableVariants: true,
         variantTypes: [type.id],
         inventory: 5,
@@ -135,6 +141,7 @@ beforeAll(async () => {
         priceInBRLEnabled: true,
         priceInBRL: 100,
         _status: 'published',
+        ...shippingData(),
       },
     })
   ).id

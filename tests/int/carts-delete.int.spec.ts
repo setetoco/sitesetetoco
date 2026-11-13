@@ -13,6 +13,7 @@ import type { Cart, Transaction } from '@/payload-types'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
 
 /**
  * Carrinho com transação (qualquer status) não pode ser apagado: sem ele, um pagamento
@@ -34,6 +35,7 @@ beforeAll(async () => {
         title: 'Defumador',
         slug: `defumador-${startedAt.getTime()}`,
         _status: 'published',
+        ...shippingData(),
         inventory: 10,
         priceInBRLEnabled: true,
         priceInBRL: 2000,

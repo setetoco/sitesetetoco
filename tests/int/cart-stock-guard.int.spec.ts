@@ -6,6 +6,7 @@ import type { Cart, User } from '@/payload-types'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
 
 /**
  * O servidor confere o estoque quando o cliente mexe no carrinho pela API
@@ -38,7 +39,13 @@ beforeAll(async () => {
     (
       await payload.create({
         collection: 'products',
-        data: { ...base, title, slug: `${title}-${startedAt.getTime()}`, ...data },
+        data: {
+          ...base,
+          ...shippingData(),
+          title,
+          slug: `${title}-${startedAt.getTime()}`,
+          ...data,
+        },
       })
     ).id
   ids.simple = await product('vela', { _status: 'published', inventory: 3, priceInBRL: 1290 })
@@ -76,6 +83,7 @@ beforeAll(async () => {
           priceInBRLEnabled: true,
           priceInBRL: 4500,
           _status: 'published',
+          ...shippingData(),
         },
       })
     ).id

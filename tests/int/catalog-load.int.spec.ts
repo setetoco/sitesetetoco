@@ -8,6 +8,7 @@ import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
 
 /**
  * Etapa 7, tarefa 6: o catálogo publicado lido uma vez do banco (produtos,
@@ -90,6 +91,7 @@ beforeAll(async () => {
           priceInBRL: 1290,
           inventory: 3,
           _status: 'published',
+          ...shippingData(),
           ...data,
         },
         context,
@@ -145,6 +147,7 @@ beforeAll(async () => {
         priceInBRLEnabled: true,
         priceInBRL: 990,
         _status: draft ? 'draft' : 'published',
+        ...shippingData(),
       },
       draft,
       context,
@@ -274,6 +277,7 @@ describe('salvar no painel revalida a tag catalog', () => {
         priceInBRL: 1290,
         inventory: 1,
         _status: 'published',
+        ...shippingData(),
       },
     })
     expect(catalogCalls()).toEqual([['catalog', { expire: 0 }]])

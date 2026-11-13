@@ -7,6 +7,7 @@ import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
 
 /**
  * Regras do modelo de dados (etapa 2), provadas pela API local no banco de
@@ -40,6 +41,7 @@ const product = (extra: Record<string, unknown>) =>
     priceInBRLEnabled: true,
     priceInBRL: 1990,
     gallery: [{ image: photo }],
+    ...shippingData(),
     ...extra,
   }) as never
 
@@ -164,6 +166,7 @@ describe('variações coerentes com os tipos do produto', () => {
       priceInBRLEnabled: true,
       priceInBRL: 3490,
       _status: 'published',
+      ...shippingData(),
       ...extra,
     }) as never
 

@@ -10,6 +10,7 @@ import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
 
 /**
  * Etapa 7B, tarefa 23: as sugestões da paleta de busca do cabeçalho
@@ -50,6 +51,7 @@ const product = async (name: string, data: Partial<Product> = {}) => {
       priceInBRL: 2990,
       inventory: 3,
       _status: 'published',
+      ...shippingData(),
       ...data,
     },
     context,
@@ -106,6 +108,7 @@ beforeAll(async () => {
       priceInBRLEnabled: true,
       priceInBRL: 990,
       _status: 'published',
+      ...shippingData(),
     },
     context,
   })

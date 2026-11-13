@@ -9,6 +9,7 @@ import type { Cart, Transaction } from '@/payload-types'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
 import { type NotifyOptions, webhookRequest } from '../helpers/mercadopagoWebhook'
 
 /**
@@ -56,6 +57,7 @@ async function product(inventory: number) {
         title: 'Guia de miçangas',
         slug: `guia-${Date.now()}-${Math.random()}`,
         _status: 'published',
+        ...shippingData(),
         inventory,
         priceInBRLEnabled: true,
         priceInBRL: 5000,

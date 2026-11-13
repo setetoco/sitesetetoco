@@ -9,6 +9,7 @@ import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
 
 /**
  * Etapa 8, tarefa 5: a leitura da página de produto por slug. Todas as
@@ -126,6 +127,7 @@ beforeAll(async () => {
           priceInBRL: 5000,
           inventory: 4,
           _status: draft ? 'draft' : 'published',
+          ...shippingData(),
           ...data,
         },
         draft,
@@ -151,11 +153,12 @@ beforeAll(async () => {
   })
   // 12 variações publicadas (3 cores × 4 tamanhos), criadas na ordem inversa das opções
   let n = 0
+  let blankSku = 0
   for (const cor of ['Verde Musgo', 'Branca', 'Vermelha']) {
     for (const tamanho of ['GG', 'G', 'M', 'P']) {
       const cents = 2000 - n * 50
       prices.push(cents)
-      await payload.create({
+      const { id } = await payload.create({
         collection: 'variants',
         data: {
           product: mainId,
@@ -163,14 +166,18 @@ beforeAll(async () => {
           inventory: n === 0 ? 0 : n,
           priceInBRLEnabled: true,
           priceInBRL: cents,
-          sku: n === 0 ? '  ' : `VELA-${stamp}-${n}`,
           _status: 'published',
+          ...shippingData(),
+          sku: `VELA-${stamp}-${n}`,
         },
         context,
       })
+      if (n === 0) blankSku = id
       n++
     }
   }
+  // o painel não publica variação sem SKU: só uma linha antiga chega assim ao banco
+  await payload.db.updateOne({ collection: 'variants', id: blankSku, data: { sku: '  ' } })
   // rascunho com o menor preço e uma cor só dele: nem a variação, nem a cor, nem o preço entram
   ids.draftVariant = (
     await payload.create({
@@ -188,13 +195,20 @@ beforeAll(async () => {
     })
   ).id
 
-  await product(slugs.simple, {
+  const simpleId = await product(slugs.simple, {
     origin: '  Brasil ',
     safetyNotice: 'Não deixe a vela acesa sem supervisão.',
     usageCare: paragraph('Guarde longe do sol.'),
     description: paragraph('Guia de miçangas.'),
     inventory: 7,
     priceInBRL: 3490,
+  })
+  // sem SKU, peso e medidas a ficha não mostra essas linhas; o painel não publica
+  // assim (src/fields/shippingData.ts): só uma linha antiga chega desse jeito ao banco
+  await payload.db.updateOne({
+    collection: 'products',
+    id: simpleId,
+    data: { sku: null, weight: null, height: null, width: null, length: null },
   })
   await product(slugs.draft, {}, true)
   const noPrice = await product(slugs.noPrice, {})

@@ -24,6 +24,7 @@ import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
 
 /**
  * Etapa 6, tarefa 10: a vitrine da home (spec "Comportamentos 3"). Com ≥ 8
@@ -279,6 +280,7 @@ describe('loadShowcase: vendas e produtos no banco de teste', () => {
             priceInBRLEnabled: true,
             priceInBRL: 1290,
             _status: 'published',
+            ...shippingData(),
             ...data,
           },
           context,
@@ -307,6 +309,7 @@ describe('loadShowcase: vendas e produtos no banco de teste', () => {
           priceInBRLEnabled: true,
           priceInBRL,
           _status: draft ? 'draft' : 'published',
+          ...shippingData(),
         },
         draft,
         context,

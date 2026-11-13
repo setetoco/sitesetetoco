@@ -9,6 +9,7 @@ import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
 
 /**
  * Etapa 9, tarefa 3: o estoque atual das linhas do carrinho
@@ -51,6 +52,7 @@ const product = async (name: string, data: Partial<Product> = {}) =>
         priceInBRL: 2990,
         inventory: 4,
         _status: 'published',
+        ...shippingData(),
         ...data,
       },
       context,
@@ -68,6 +70,7 @@ const variant = async (option: number, data: Partial<Variant> = {}) =>
         priceInBRLEnabled: true,
         priceInBRL: 990,
         _status: 'published',
+        ...shippingData(),
         ...data,
       },
       context,

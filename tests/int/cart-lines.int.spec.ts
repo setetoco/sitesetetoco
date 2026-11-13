@@ -14,6 +14,7 @@ import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
 
 /**
  * Etapa 9, tarefa 4: as linhas do carrinho e o resumo (página `/carrinho` e,
@@ -492,6 +493,7 @@ describe('cartFetchQuery no banco', () => {
           priceInBRLEnabled: true,
           priceInBRL: 2490,
           _status: 'published',
+          ...shippingData(),
         },
         context,
       })
@@ -506,6 +508,7 @@ describe('cartFetchQuery no banco', () => {
           priceInBRLEnabled: true,
           priceInBRL: 1990,
           _status: 'published',
+          ...shippingData(),
         },
         context,
       })

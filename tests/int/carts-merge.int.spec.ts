@@ -7,6 +7,7 @@ import type { Cart, Transaction, User } from '@/payload-types'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
 
 /**
  * Login com carrinho de convidado (endpoint `/:id/merge` do plugin): carrinho de
@@ -30,6 +31,7 @@ beforeAll(async () => {
         title: 'Defumador',
         slug: `defumador-${startedAt.getTime()}`,
         _status: 'published',
+        ...shippingData(),
         inventory: 10,
         priceInBRLEnabled: true,
         priceInBRL: 2000,

@@ -19,6 +19,7 @@ import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
 
 /**
  * Regras de mídia (etapa 3), sem rede: tudo aqui é recusado ANTES do envio ao
@@ -149,6 +150,7 @@ describe('apagar mídia em uso', () => {
         title: 'Vela com foto',
         slug: `vela-com-foto-${ts}`,
         _status: 'published',
+        ...shippingData(),
         inventory: 1,
         priceInBRLEnabled: true,
         priceInBRL: 1000,
