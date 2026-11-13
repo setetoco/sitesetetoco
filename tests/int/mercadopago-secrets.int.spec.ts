@@ -1,8 +1,9 @@
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, test } from 'vitest'
 
 import { filesUnder } from '../helpers/guarded'
+import { clientComponents, importSpecs, reachable } from '../helpers/imports'
 
 /**
  * Segredos do Mercado Pago só no servidor (CLAUDE.md, Project rules; docs/stack.md):
@@ -22,52 +23,9 @@ const SERVER_ONLY = filesUnder('src/payments/mercadopago').filter(
   (f) => !f.endsWith('adapterClient.ts'),
 )
 
-/** Caminho em disco de um import local (`@/`, `./`, `../`); pacote do npm → undefined. */
-function resolveImport(from: string, spec: string): string | undefined {
-  const base = spec.startsWith('@/')
-    ? path.join('src', spec.slice(2))
-    : spec.startsWith('.')
-      ? path.join(path.dirname(from), spec)
-      : undefined
-  if (!base) return undefined
-  const stem = base.replace(/\.[cm]?jsx?$/, '')
-  const candidates = [
-    base,
-    stem,
-    ...['.ts', '.tsx', '.js', '.jsx'].flatMap((ext) => [
-      stem + ext,
-      path.join(stem, `index${ext}`),
-    ]),
-  ]
-  return candidates.find((c) => existsSync(c) && statSync(c).isFile())
-}
-
-/** Especificadores de import de um fonte: estáticos (`import … from`, `export … from`, de efeito) e dinâmicos (`import('…')`). */
-function importSpecs(source: string): string[] {
-  return [
-    ...source.matchAll(
-      /(?:^|\n)\s*(?:import|export)\b[^'"]*?from\s*['"]([^'"]+)['"]|(?:^|\n)\s*import\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
-    ),
-  ].map((m) => (m[1] ?? m[2] ?? m[3])!)
-}
-
-/** Todos os arquivos locais alcançados por imports a partir de `file` (inclusive ele). */
-function reachable(file: string, seen = new Set<string>()): Set<string> {
-  if (seen.has(file)) return seen
-  seen.add(file)
-  for (const spec of importSpecs(read(file))) {
-    const target = resolveImport(file, spec)
-    if (target) reachable(target, seen)
-  }
-  return seen
-}
-
 describe('segredos do Mercado Pago', () => {
   test('nenhum componente de navegador alcança, nem por import indireto, um módulo de pagamento do servidor', () => {
-    const clientFiles = code.filter(
-      (f) => f.startsWith('src/') && /^\s*['"]use client['"]/m.test(read(f)),
-    )
-    const offenders = clientFiles.flatMap((f) =>
+    const offenders = clientComponents(code).flatMap((f) =>
       [...reachable(f)].filter((r) => SERVER_ONLY.includes(r)).map((r) => `${f} → ${r}`),
     )
     expect(offenders).toEqual([])
