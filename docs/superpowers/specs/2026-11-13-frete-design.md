@@ -63,6 +63,7 @@ No carrinho, o cliente digita o CEP e vê, antes de qualquer dado pessoal, quant
 - Rótulo: "Calcular entrega"; botão "Calcular"; dica "Prazo conta a partir da postagem." (protótipo) → trocar por "Prazo já inclui 1 dia útil para postarmos." para não esconder o dia de postagem.
 - Erros: "Informe um CEP válido (8 números)."; "CEP não encontrado. Confira os números."; "Não foi possível calcular o frete agora. Tente de novo em instantes."; "Não entregamos neste CEP pelos Correios.".
 - Linha "Entrega" do resumo: "Calcule pelo CEP" (sem cotação) → "Escolha uma opção" (com opções, nenhuma escolhida) → "Correios SEDEX" + preço (escolhida). O Total só soma o frete no 3º estado.
+- Linha do Pix no resumo: sem frete, "R$ X no Pix (5% de desconto)" (como hoje); com frete escolhido, "R$ X no Pix (5% de desconto nos produtos)", com X = produtos com desconto + frete cheio.
 - Etiquetas das opções do protótipo: "Econômico" (PAC) e "Mais rápido" (SEDEX) só quando forem verdade na cotação (a mais barata e a mais rápida).
 
 ## Total, Pix e parcelas
