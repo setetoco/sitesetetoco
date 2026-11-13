@@ -57,6 +57,8 @@ const variant = (id: number, overrides: Partial<PageVariant> = {}): PageVariant 
   cents: 2490,
   inventory: 3,
   sku: null,
+  weightGrams: null,
+  dimensionsCm: null,
   ...overrides,
 })
 
@@ -83,6 +85,36 @@ const product = (overrides: Partial<ViewData> = {}): ViewData => ({
   safetyNotice: null,
   ...overrides,
 })
+
+/** Tamanho Pequena × Grande, cada uma com peso e medidas; o produto com os seus (que não valem). */
+const bySize = () => {
+  const pequena = variant(20, {
+    optionIds: [30],
+    weightGrams: 40,
+    dimensionsCm: { height: 3, width: 10, length: 15 },
+  })
+  const grande = variant(21, {
+    optionIds: [31],
+    cents: 3490,
+    weightGrams: 120,
+    dimensionsCm: { height: 6, width: 12, length: 18 },
+  })
+  const tamanho: VariantGroup = {
+    typeId: 2,
+    label: 'Tamanho',
+    options: [
+      { id: 30, label: 'Pequena', slug: 'pequena' },
+      { id: 31, label: 'Grande', slug: 'grande' },
+    ],
+  }
+  const data = product({
+    groups: [tamanho],
+    variants: [pequena, grande],
+    weightGrams: 700,
+    dimensionsCm: { height: 8, width: 8, length: 14 },
+  })
+  return { data, pequena, grande }
+}
 
 /** Sem variação, com estoque. */
 const simple = (overrides: Partial<ViewData> = {}) =>
@@ -543,6 +575,30 @@ describe('variação', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Azul/ }))
     rerender(<ProductView data={data} initialVariantId={7} />)
     expect(sku()).toBe('VEL-AZUL')
+  })
+
+  test('trocar de Grande para Pequena troca peso e dimensões da ficha', () => {
+    const { data, grande } = bySize()
+    const spec = (label: string) =>
+      within(document.querySelector('dl')!).getByText(label).nextElementSibling?.textContent
+    // antes da escolha, a variação padrão (a que a página abriu), nunca os do produto
+    const { rerender } = renderView(<ProductView data={data} initialVariantId={grande.id} />)
+    expect(spec('Peso')).toBe('120 g')
+    expect(spec('Dimensões')).toBe('6 × 12 × 18 cm')
+    fireEvent.click(screen.getByRole('radio', { name: /Pequena/ }))
+    rerender(<ProductView data={data} initialVariantId={grande.id} />)
+    expect(spec('Peso')).toBe('40 g')
+    expect(spec('Dimensões')).toBe('3 × 10 × 15 cm')
+  })
+
+  test('"unidade · N g" acompanha a variação', () => {
+    const { data, grande } = bySize()
+    const unit = () => screen.getByText(/^unidade/).textContent
+    const { rerender } = renderView(<ProductView data={data} initialVariantId={grande.id} />)
+    expect(unit()).toBe('unidade · 120\u00a0g')
+    fireEvent.click(screen.getByRole('radio', { name: /Pequena/ }))
+    rerender(<ProductView data={data} initialVariantId={grande.id} />)
+    expect(unit()).toBe('unidade · 40\u00a0g')
   })
 
   test('variação sem SKU: o SKU do produto', () => {

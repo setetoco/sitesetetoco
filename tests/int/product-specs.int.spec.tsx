@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { ProductSpecs } from '@/components/product/ProductSpecs'
 import { ProductStory } from '@/components/product/ProductStory'
 import { specRows } from '@/lib/product/specs'
-import type { ProductPageData } from '@/lib/product/types'
+import type { PageVariant, ProductPageData } from '@/lib/product/types'
 
 /**
  * Etapa 8, tarefa 11: a ficha do produto (montada do cadastro, linha vazia
@@ -30,6 +30,14 @@ const product = (overrides: Partial<ProductPageData> = {}): SpecData =>
     sku: null,
     ...overrides,
   }) as SpecData
+
+/** Só o que a ficha lê da variação escolhida (ou da padrão, antes da escolha). */
+const chosen = (overrides: Partial<PageVariant> = {}) => ({
+  sku: null,
+  weightGrams: null,
+  dimensionsCm: null,
+  ...overrides,
+})
 
 const full = product({
   materials: ['Parafina', 'Pavio de algodão'],
@@ -70,12 +78,35 @@ const richText = (...paragraphs: string[]) =>
 
 describe('specRows', () => {
   test('ordem Material, Peso, Dimensões, Origem, SKU, no formato da loja', () => {
-    expect(specRows(full, 'VEL-7D-BRA')).toEqual([
+    expect(specRows(full, null)).toEqual([
       { label: 'Material', value: 'Parafina, Pavio de algodão' },
       { label: 'Peso', value: '700 g' },
       { label: 'Dimensões', value: '8 × 8 × 14 cm' },
       { label: 'Origem', value: 'Brasil' },
-      { label: 'SKU', value: 'VEL-7D-BRA' },
+      { label: 'SKU', value: 'VEL-7D' },
+    ])
+  })
+
+  test('ficha com variação escolhida mostra o peso, as medidas e o SKU dela ("Peso" → "40 g")', () => {
+    const pequena = chosen({
+      sku: 'VEL-7D-P',
+      weightGrams: 40,
+      dimensionsCm: { height: 3, width: 10, length: 15 },
+    })
+    expect(specRows(full, pequena)).toEqual([
+      { label: 'Material', value: 'Parafina, Pavio de algodão' },
+      { label: 'Peso', value: '40 g' },
+      { label: 'Dimensões', value: '3 × 10 × 15 cm' },
+      { label: 'Origem', value: 'Brasil' },
+      { label: 'SKU', value: 'VEL-7D-P' },
+    ])
+  })
+
+  test('variação sem peso nem medidas (linha antiga): nem os do produto, que não são dela', () => {
+    expect(specRows(full, chosen({ sku: 'VEL-7D-P' })).map((row) => row.label)).toEqual([
+      'Material',
+      'Origem',
+      'SKU',
     ])
   })
 
@@ -97,7 +128,9 @@ describe('specRows', () => {
   })
 
   test('sem SKU da variação, o do produto', () => {
-    expect(specRows(product({ sku: 'VEL-7D' }), null)).toEqual([{ label: 'SKU', value: 'VEL-7D' }])
+    expect(specRows(product({ sku: 'VEL-7D' }), chosen())).toEqual([
+      { label: 'SKU', value: 'VEL-7D' },
+    ])
   })
 
   test('produto sem nada → nenhuma linha', () => {

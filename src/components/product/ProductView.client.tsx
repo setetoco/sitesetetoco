@@ -13,7 +13,7 @@ import { SecurityNotice } from '@/components/store/SecurityNotice'
 import { formatMeasure } from '@/lib/locale'
 import { productHref } from '@/lib/product/href'
 import { isAvailable, VARIANT_PARAM, variantFromParam, variantValue } from '@/lib/product/selection'
-import { specRows } from '@/lib/product/specs'
+import { packageOf, specRows } from '@/lib/product/specs'
 import type { PageVariant, ProductPageData } from '@/lib/product/types'
 import { cn } from '@/utilities/cn'
 
@@ -55,6 +55,7 @@ export function ProductView({ data, initialVariantId }: Props) {
   const priceCents = cents !== null && !(data.isDraft && cents === 0) ? cents : null
   const available = priceCents !== null && isAvailable(data, variant)
   const priceTone = available ? 'text-texto-primario' : 'text-texto-secundario'
+  const { weightGrams } = packageOf(data, variant)
 
   return (
     <article className="mb-secao grid items-start gap-6 lg:grid-cols-[1.05fr_0.95fr] lg:gap-10">
@@ -85,9 +86,9 @@ export function ProductView({ data, initialVariantId }: Props) {
                 className={cn('text-2xl font-forte lg:text-3xl', priceTone)}
               />
               {/* "700 g" nunca quebra entre o número e a unidade */}
-              {data.weightGrams !== null ? (
+              {weightGrams !== null ? (
                 <span className="text-sm text-texto-secundario">
-                  unidade · {formatMeasure(data.weightGrams)}&nbsp;g
+                  unidade · {formatMeasure(weightGrams)}&nbsp;g
                 </span>
               ) : null}
             </p>
@@ -128,7 +129,7 @@ export function ProductView({ data, initialVariantId }: Props) {
           <p className="text-center text-xs text-texto-secundario">Compra segura · Mercado Pago</p>
         </div>
 
-        <ProductSpecs rows={specRows(data, variant?.sku ?? null)} />
+        <ProductSpecs rows={specRows(data, variant)} />
       </section>
     </article>
   )
