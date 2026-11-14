@@ -157,12 +157,21 @@ describe('quoteMelhorEnvio', () => {
     })
   })
 
-  test('todos com error: ok com lista vazia (a rota diz "sem entrega para este CEP"), sem log', async () => {
+  test('todos com error: ok com lista vazia (a rota diz "sem entrega para este CEP") e um log por serviço, sem nenhum dígito do texto', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const err = { error: 'Transportadora não atende este trecho.' }
-    const result = await quote(fakeFetch(json([service(1, err), service(2, err)])))
+    const pac = service(1, { error: 'Transportadora não atende o CEP 01310-930.' })
+    const sedex = service(2, { error: 'Trecho 09010000 → 01310930 indisponível (código 42).' })
+    const result = await quote(fakeFetch(json([pac, sedex])))
     expect(result).toEqual({ ok: true, services: [] })
-    expect(log).not.toHaveBeenCalled()
+    expect(log.mock.calls).toEqual([
+      ['Melhor Envio: serviço 1 recusado: Transportadora não atende o CEP *****-***.'],
+      ['Melhor Envio: serviço 2 recusado: Trecho ******** → ******** indisponível (código **).'],
+    ])
+    // Fora o id do serviço, nenhum dígito: o texto pode trazer o CEP do cliente.
+    for (const [message] of log.mock.calls) {
+      expect(String(message).replace(/^Melhor Envio: serviço \d recusado: /, '')).not.toMatch(/\d/)
+    }
+    expectNoTokenLogged(log)
   })
 
   // Sandbox, 13/11/2026: com um serviço só (`services: "2"`), a resposta é o objeto, não lista.
@@ -186,10 +195,14 @@ describe('quoteMelhorEnvio', () => {
     )
   })
 
-  test('um serviço só com error (objeto): ok com lista vazia', async () => {
+  test('um serviço só com error (objeto): ok com lista vazia e a recusa no log', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const pac = service(1, { error: 'Transportadora não atende este trecho.' })
     const result = await quote(fakeFetch(json(pac)), { services: ['pac'] })
     expect(result).toEqual({ ok: true, services: [] })
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      'Melhor Envio: serviço 1 recusado: Transportadora não atende este trecho.',
+    )
   })
 
   test.each([

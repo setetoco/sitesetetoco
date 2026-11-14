@@ -281,7 +281,8 @@ describe('POST /carrinho/frete', () => {
     expect(JSON.stringify(spy.mock.calls)).not.toContain(CEP)
   })
 
-  test('nenhum serviço atende: 200 com opcoes vazia', async () => {
+  test('nenhum serviço atende: 200 com opcoes vazia, sem o CEP no log', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     melhorEnvio = () =>
       json([
         { ...service(1), error: 'x' },
@@ -290,5 +291,6 @@ describe('POST /carrinho/frete', () => {
     const response = await post({ cep: CEP, itens: sellable() })
     expect(response.status).toBe(200)
     expect((await response.json()).opcoes).toEqual([])
+    expect(JSON.stringify(spy.mock.calls)).not.toContain(CEP)
   })
 })

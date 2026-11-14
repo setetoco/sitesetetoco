@@ -73,11 +73,25 @@ function responseEntries(data: unknown): unknown[] | null {
 }
 
 /**
+ * Log de um serviço recusado (com `error`). Todo dígito do texto vira `*`: ele
+ * pode trazer o CEP do cliente.
+ */
+function logRefused(entry: unknown): void {
+  const { id, error } = entry as { id?: unknown; error?: unknown }
+  const text = (typeof error === 'string' ? error : (JSON.stringify(error) ?? '')).replace(
+    /\d/g,
+    '*',
+  )
+  console.error(`Melhor Envio: serviço ${typeof id === 'number' ? id : '?'} recusado: ${text}`)
+}
+
+/**
  * Cota no Melhor Envio (`POST /api/v2/me/shipment/calculate`, cotação por
  * produtos: ele monta os volumes). Usa só `price` e `delivery_range`, nunca os
  * `custom_` do painel dele. Serviço com `error` (ex.: trecho não atendido) sai
- * da lista calado; linha fora do formato sai com log e, se nada válido
- * sobrar, a cotação fica indisponível. O token nunca vai para log nem erro.
+ * da lista; se todos saírem assim ("não entregamos"), cada recusa vai ao log
+ * sem dígitos. Linha fora do formato sai com log e, se nada válido sobrar, a
+ * cotação fica indisponível. O token nunca vai para log nem erro.
  */
 export async function quoteMelhorEnvio(
   input: QuoteInput,
@@ -137,10 +151,14 @@ export async function quoteMelhorEnvio(
     return { ok: false, reason: 'unavailable' }
   }
   const services: QuotedService[] = []
+  const refused: unknown[] = []
   let malformed = false
   for (const entry of entries) {
     const quoted = toQuoted(entry, input.services)
-    if (quoted === 'refused') continue
+    if (quoted === 'refused') {
+      refused.push(entry)
+      continue
+    }
     if (quoted === 'malformed') {
       malformed = true
       const id = (entry as { id?: unknown } | null)?.id
@@ -151,5 +169,7 @@ export async function quoteMelhorEnvio(
   }
   // Nada válido e algo fora do formato: "agora não", nunca um "sem entrega" falso.
   if (services.length === 0 && malformed) return { ok: false, reason: 'unavailable' }
+  // "Não entregamos neste CEP" deixa rastro: por que cada serviço recusou.
+  if (services.length === 0) refused.forEach(logRefused)
   return { ok: true, services }
 }

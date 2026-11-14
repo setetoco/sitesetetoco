@@ -418,7 +418,8 @@ describe('quoteCart: a resposta', () => {
     expect(result).toEqual({ ok: false, erro: 'naoEncontrado' })
   })
 
-  test('nenhum serviço atende o trecho: opcoes vazia ("não entregamos")', async () => {
+  test('nenhum serviço atende o trecho: opcoes vazia ("não entregamos"), sem o CEP no log', async () => {
+    const spy = errorLog()
     const result = await quote(
       [{ produto: ids.published, quantidade: 1 }],
       fakeFetch({
@@ -429,6 +430,7 @@ describe('quoteCart: a resposta', () => {
       ok: true,
       body: { local: { cidade: 'São Paulo', uf: 'SP' }, diasPostagem: 2, opcoes: [] },
     })
+    expect(logged(spy)).not.toContain(CEP)
   })
 
   test.each([
