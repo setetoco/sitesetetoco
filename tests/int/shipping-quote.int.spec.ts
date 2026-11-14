@@ -410,12 +410,27 @@ describe('quoteCart: a resposta', () => {
     expect(logged(spy)).not.toContain(CEP)
   })
 
-  test('CEP que o ViaCEP não acha: naoEncontrado', async () => {
+  // CEP novo ainda fora da base do ViaCEP: se o Melhor Envio entrega, a venda segue.
+  test('CEP que o ViaCEP não acha, mas o Melhor Envio entrega: local null e as opções', async () => {
     const result = await quote(
       [{ produto: ids.published, quantidade: 1 }],
       fakeFetch({ viaCep: () => json({ erro: 'true' }) }),
     )
+    expect(result.ok && result.body.local).toBeNull()
+    expect(result.ok && result.body.opcoes.map(({ servico }) => servico)).toEqual(['sedex', 'pac'])
+  })
+
+  test.each<[string, () => Response]>([
+    ['nenhum serviço atende', () => json([service(1, { error: 'x' }), service(2, { error: 'x' })])],
+    ['o Melhor Envio está fora', () => json({ message: 'x' }, 500)],
+  ])('CEP que o ViaCEP não acha e %s: naoEncontrado', async (_, me) => {
+    const spy = errorLog()
+    const result = await quote(
+      [{ produto: ids.published, quantidade: 1 }],
+      fakeFetch({ viaCep: () => json({ erro: 'true' }), me }),
+    )
     expect(result).toEqual({ ok: false, erro: 'naoEncontrado' })
+    expect(logged(spy)).not.toContain(CEP)
   })
 
   test('nenhum serviço atende o trecho: opcoes vazia ("não entregamos"), sem o CEP no log', async () => {

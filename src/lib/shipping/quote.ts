@@ -146,8 +146,8 @@ async function sellableItems(
  * Cotação do frete do carrinho (`POST /carrinho/frete`): CEP de origem, dias
  * para postar e serviços do painel "Frete"; preço, peso e medidas do banco;
  * cidade pelo ViaCEP e preço/prazo pelo Melhor Envio, em paralelo. ViaCEP fora
- * = segue sem a cidade. Opções por preço; lista vazia = "não entregamos neste
- * CEP". O CEP (dado do cliente) nunca vai para log. `input.cep` já validado
+ * ou sem o CEP (CEP novo) = segue sem a cidade; sem o CEP e sem opção =
+ * `naoEncontrado`. Opções por preço; lista vazia = "não entregamos neste CEP". O CEP (dado do cliente) nunca vai para log. `input.cep` já validado
  * (8 números).
  */
 export async function quoteCart(
@@ -176,9 +176,11 @@ export async function quoteCart(
       { fetch: deps.fetch, env: deps.melhorEnvio },
     ),
   ])
-  // CEP que não existe vale mais que "agora não": o cliente consegue corrigir.
-  if (!place.ok && place.reason === 'notFound') return { ok: false, erro: 'naoEncontrado' }
-  if (!quote.ok) return { ok: false, erro: 'indisponivel' }
+  // ViaCEP sem o CEP e nenhuma opção: "CEP não encontrado" vale mais que "agora
+  // não" (o cliente consegue corrigir). Com opção, é CEP novo fora da base do
+  // ViaCEP: a venda segue sem a cidade.
+  const notFound = !place.ok && place.reason === 'notFound'
+  if (!quote.ok) return { ok: false, erro: notFound ? 'naoEncontrado' : 'indisponivel' }
 
   const opcoes = quote.services
     .flatMap((quoted): ShippingOption[] => {
@@ -198,6 +200,7 @@ export async function quoteCart(
       ]
     })
     .sort((a, b) => a.precoCentavos - b.precoCentavos)
+  if (notFound && opcoes.length === 0) return { ok: false, erro: 'naoEncontrado' }
 
   return {
     ok: true,

@@ -289,8 +289,23 @@ describe('POST /carrinho/frete', () => {
     expect(await response.json()).toEqual({ erro: 'itens' })
   })
 
-  test('CEP que o ViaCEP não acha → 404 naoEncontrado', async () => {
+  test('CEP que o ViaCEP não acha, mas o Melhor Envio entrega → 200 com local null', async () => {
     viaCep = () => json({ erro: 'true' })
+    const response = await post({ cep: CEP, itens: sellable() })
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.local).toBeNull()
+    expect(body.opcoes).toHaveLength(2)
+  })
+
+  test('CEP que o ViaCEP não acha e nenhum serviço atende → 404 naoEncontrado', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    viaCep = () => json({ erro: 'true' })
+    melhorEnvio = () =>
+      json([
+        { ...service(1), error: 'x' },
+        { ...service(2), error: 'x' },
+      ])
     const response = await post({ cep: CEP, itens: sellable() })
     expect(response.status).toBe(404)
     expect(response.headers.get('Cache-Control')).toBe('no-store')
