@@ -13,7 +13,7 @@ import { Icon, type IconName } from '@/components/ui/icon'
 import { cepSchema } from '@/lib/brFields'
 import { formatBRL, TIME_ZONE } from '@/lib/locale'
 import type { QuoteBody, ShippingOption } from '@/lib/shipping/contract'
-import type { ShippingServiceKey } from '@/lib/shipping/services'
+import { DEFAULT_HANDLING_DAYS, type ShippingServiceKey } from '@/lib/shipping/services'
 import { cn } from '@/utilities/cn'
 
 import type { QuoteError, ShippingQuote, ShippingQuoteView } from './useShippingQuote'
@@ -99,6 +99,29 @@ function OptionTag({ tag }: { tag: string }) {
 }
 
 /**
+ * As caixas do cartão de opção, iguais no cartão e no esqueleto dele: com as
+ * mesmas classes, os dois têm a mesma altura e o resumo não pula quando a
+ * cotação chega. Cada linha tem a letra dela (o esqueleto usa `h-[1lh]`).
+ * - `topo`: transportadora e preço (o preço no canto superior direito: não
+ *   disputa a largura do nome e do selo, que cabem em 320 px);
+ * - `nome`: nome e selos; `prazo`; `chegada` ("chega até …" numa linha só).
+ */
+const CARD = {
+  box: 'relative flex min-w-0 items-center gap-3 rounded-controle border px-3 py-3 sm:px-3.5',
+  icon: 'grid size-9.5 shrink-0 place-items-center rounded-controle',
+  body: 'min-w-0 flex-1',
+  top: 'flex items-baseline justify-between gap-2 text-sm',
+  name: 'flex flex-wrap items-center gap-x-1.75 gap-y-0.75 text-sm',
+  range: 'block text-xs',
+  arrival: 'block text-xs whitespace-nowrap',
+} as const
+
+/** A dica abaixo das opções; o esqueleto reserva a mesma linha. */
+const NOTE = 'mt-2.25 flex items-center gap-1.5 text-xs text-pretty'
+
+const noteText = (days: number) => `Prazo já inclui ${businessDays(days)} para postarmos.`
+
+/**
  * Uma opção (`.ship-opt` de carrinho.html): o rádio nativo, escondido, com o
  * nome completo ("Correios SEDEX, 2 a 3 dias úteis, R$ 9,94"); o cartão inteiro
  * é o rótulo. Escolhida: borda e anel dourados (`shadow-selecionado`, espessura e
@@ -120,8 +143,10 @@ function OptionCard({
   const detailsId = useId()
   return (
     <label
+      data-slot="shipping-option"
       className={cn(
-        'group/opcao relative flex cursor-pointer items-center gap-3 rounded-controle border border-borda-enfase bg-superficie-base px-3.5 py-3 transicao-suave hover:border-acao-primaria',
+        CARD.box,
+        'group/opcao cursor-pointer border-borda-enfase bg-superficie-base transicao-suave hover:border-acao-primaria',
         'has-[:checked]:border-acao-destaque-forte has-[:checked]:bg-superficie-cartao has-[:checked]:shadow-selecionado',
         'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-foco',
       )}
@@ -138,16 +163,26 @@ function OptionCard({
       />
       <span
         aria-hidden
-        className="grid size-9.5 shrink-0 place-items-center rounded-controle bg-superficie-elevada text-acao-primaria transicao-suave group-has-[:checked]/opcao:bg-acao-destaque-forte group-has-[:checked]/opcao:text-texto-sobre-destaque"
+        data-part="icone"
+        className={cn(
+          CARD.icon,
+          'bg-superficie-elevada text-acao-primaria transicao-suave group-has-[:checked]/opcao:bg-acao-destaque-forte group-has-[:checked]/opcao:text-texto-sobre-destaque',
+        )}
       >
         <Icon name={SERVICE_ICON[option.servico]} size="md" />
       </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-mini font-semiforte tracking-marcador text-texto-secundario uppercase">
-          {option.transportadora}
+      <span className={CARD.body}>
+        <span data-line="topo" className={CARD.top}>
+          <span className="text-mini font-semiforte tracking-marcador text-texto-secundario uppercase">
+            {option.transportadora}
+          </span>
+          <Price
+            cents={option.precoCentavos}
+            className="font-semiforte whitespace-nowrap text-texto-primario"
+          />
         </span>
-        <span className="flex flex-wrap items-center gap-x-1.75 gap-y-0.75">
-          <span className="text-sm font-semiforte text-texto-primario">{option.nome}</span>
+        <span data-line="nome" className={CARD.name}>
+          <span className="font-semiforte text-texto-primario">{option.nome}</span>
           {tags.map((tag) => (
             <OptionTag key={tag} tag={tag} />
           ))}
@@ -155,16 +190,18 @@ function OptionCard({
         {/* Prazo e "chega até" em linhas próprias: na coluna estreita do resumo, o "·" do
             protótipo sobrava no começo da 2ª linha. O nome do rádio já diz o prazo; a
             descrição soma o dia e os selos. */}
-        <span className="mt-px block text-xs text-texto-secundario">{deliveryRange(option)}</span>
-        <span id={detailsId} className="block text-xs font-medio text-destaque-texto">
-          chega até <span className="whitespace-nowrap">{arrival(option.chegaAte)}</span>
-          {tags.length > 0 ? <span className="sr-only">. {tags.join(', ')}</span> : null}
+        <span data-line="prazo" className={cn(CARD.range, 'mt-px text-texto-secundario')}>
+          {deliveryRange(option)}
+        </span>
+        <span
+          id={detailsId}
+          data-line="chegada"
+          className={cn(CARD.arrival, 'font-medio text-destaque-texto')}
+        >
+          chega até {arrival(option.chegaAte)}
+          {tags.length > 0 ? <span className="sr-only">, {tags.join(', ')}</span> : null}
         </span>
       </span>
-      <Price
-        cents={option.precoCentavos}
-        className="shrink-0 text-sm font-semiforte whitespace-nowrap text-texto-primario"
-      />
       <span
         aria-hidden
         className="absolute -top-1.75 -right-1.75 hidden size-5 place-items-center rounded-pill border-2 border-superficie-cartao bg-acao-destaque-forte text-texto-sobre-destaque group-has-[:checked]/opcao:grid"
@@ -175,18 +212,54 @@ function OptionCard({
   )
 }
 
+/** Uma linha falsa na altura de uma linha da letra dela (`h-[1lh]`), como o `SkeletonText`. */
+function SkeletonLine({ line, className, bar }: { line: string; className: string; bar: string }) {
+  return (
+    <span data-line={line} className={cn(className, 'flex h-[1lh] items-center')}>
+      <span className={cn('esqueleto h-2.5 rounded-miudo', bar)} />
+    </span>
+  )
+}
+
+/** Um cartão falso com as caixas do `OptionCard` (`CARD`), linha a linha. */
+function OptionCardSkeleton() {
+  return (
+    <div data-slot="shipping-option-skeleton" className={cn(CARD.box, 'border-borda-padrao')}>
+      <div data-part="icone" className={cn(CARD.icon, 'esqueleto')} />
+      <div className={CARD.body}>
+        <SkeletonLine line="topo" className={CARD.top} bar="w-14" />
+        <SkeletonLine line="nome" className={CARD.name} bar="w-24" />
+        <SkeletonLine line="prazo" className={cn(CARD.range, 'mt-px')} bar="w-20" />
+        <SkeletonLine line="chegada" className={CARD.arrival} bar="w-32" />
+      </div>
+    </div>
+  )
+}
+
 /**
- * "Calculando": dois cartões falsos na altura das opções (nada pula), "Carregando…"
- * uma vez. Sem `aria-busy` no módulo (o protótipo usava): ele calaria o anúncio e a
- * região viva do resultado, que moram dentro dele.
+ * "Calculando": dois cartões falsos com as caixas reais e a linha da dica (o
+ * resumo não pula quando a cotação chega), "Carregando…" uma vez. Sem
+ * `aria-busy` no módulo (o protótipo usava): ele calaria o anúncio e a região
+ * viva do resultado, que moram dentro dele.
  */
 function OptionsSkeleton() {
   return (
     <>
       <LoadingAnnouncer />
-      <div data-slot="shipping-skeleton" aria-hidden className="mt-2.5 grid gap-2">
-        <div className="esqueleto h-15.5 rounded-controle" />
-        <div className="esqueleto h-15.5 rounded-controle" />
+      <div data-slot="shipping-skeleton" aria-hidden>
+        <div className="mt-2.5 grid gap-2">
+          <OptionCardSkeleton />
+          <OptionCardSkeleton />
+        </div>
+        {/* O texto da dica (com os dias padrão), invisível debaixo do brilho: quebra nas
+            mesmas linhas que a real, inclusive em 320 px. */}
+        <div data-slot="shipping-note-skeleton" className={NOTE}>
+          <span className="esqueleto size-4 shrink-0 rounded-pill" />
+          <span className="relative">
+            <span className="invisible">{noteText(DEFAULT_HANDLING_DAYS)}</span>
+            <span className="esqueleto absolute inset-0 rounded-miudo" />
+          </span>
+        </div>
       </div>
     </>
   )
@@ -252,11 +325,13 @@ export function ShippingCalculator({
     const root = rootRef.current
     if (!root) return
     const wanted = focusNext.current
+    // O pedido de foco vale só para a resposta que o cliente pediu: terminada a espera
+    // (opções, erro ou "não entregamos"), ele cai. Uma recotação sozinha depois (o "+")
+    // nunca leva o foco às opções (WCAG 3.2).
+    if (view.status !== 'loading') focusNext.current = null
     if (wanted === 'options' && calculated) {
-      focusNext.current = null
       root.querySelector<HTMLInputElement>('input[type="radio"]')?.focus()
     } else if (wanted === 'input' && !calculated) {
-      focusNext.current = null
       setFocus('cep', { shouldSelect: true })
     } else if (
       lastFocused.current &&
@@ -292,39 +367,44 @@ export function ShippingCalculator({
       }}
     >
       {calculated && ready ? (
-        <div
-          data-slot="shipping-cep"
-          className="flex items-center gap-2 rounded-controle border border-borda-padrao bg-superficie-elevada pl-3 text-sm text-texto-primario"
-        >
-          <Icon name="mapPin" className="shrink-0 text-destaque-texto" />
-          {/* A cidade numa linha própria (o "·" fica só para o leitor): na coluna de 340 px
-              ou em 320 px, "· Santo André/SP" quebrava no meio do chip. */}
-          <p className="min-w-0 py-2">
+        // Ocupa o lugar do campo com as mesmas caixas (o `FieldShell` do CEP: rótulo na mesma
+        // letra, vão de 6 px e a linha de 44 px): na troca campo ↔ CEP calculado, o resumo
+        // não pula. O protótipo usava uma faixa única, mais baixa que o campo.
+        <div data-slot="shipping-cep" className="flex flex-col gap-1.5">
+          <p className="flex items-center gap-2 text-sm leading-compacta font-semiforte text-texto-primario">
+            <Icon name="mapPin" className="text-destaque-texto" />
             Entrega para{' '}
-            <span className="font-semiforte tracking-marcador whitespace-nowrap tnum">
-              {formatCep(ready.cep)}
-            </span>
-            {ready.body.local ? (
-              <>
-                <span className="sr-only"> · </span>
-                <span className="block text-xs text-texto-secundario">
-                  {placeOf(ready.body, ready.cep)}
-                </span>
-              </>
-            ) : null}
           </p>
-          <Button
-            variant="link"
-            size="md"
-            aria-label="Alterar CEP"
-            onClick={() => {
-              focusNext.current = 'input'
-              quote.edit()
-            }}
-            className="ml-auto shrink-0 px-2.5 text-sm font-medio text-destaque-texto no-underline hover:text-acao-primaria-hover hover:underline"
-          >
-            Alterar
-          </Button>
+          <div className="flex min-h-11 items-center gap-2 rounded-controle border border-borda-padrao bg-superficie-elevada pl-3 text-sm text-texto-primario">
+            {/* CEP e cidade em linhas próprias (o "·" fica só para o leitor): cabem nos 44 px
+                em 320 px e na coluna de 340 px. */}
+            <p className="min-w-0 leading-compacta">
+              <span className="block font-semiforte whitespace-nowrap tnum">
+                {formatCep(ready.cep)}
+              </span>
+              {ready.body.local ? (
+                <>
+                  <span className="sr-only"> · </span>
+                  <span className="block text-xs text-texto-secundario">
+                    {placeOf(ready.body, ready.cep)}
+                  </span>
+                </>
+              ) : null}
+            </p>
+            <Button
+              variant="link"
+              size="md"
+              aria-label="Alterar CEP"
+              onClick={() => {
+                focusNext.current = 'input'
+                quote.edit()
+              }}
+              // 44 px por cima da borda da linha (`-my-px`): a linha fica com os 44 px do campo.
+              className="-my-px ml-auto shrink-0 px-3 text-sm font-medio text-destaque-texto no-underline hover:text-acao-primaria-hover hover:underline"
+            >
+              Alterar
+            </Button>
+          </div>
         </div>
       ) : (
         <form noValidate onSubmit={onSubmit}>
@@ -383,9 +463,9 @@ export function ShippingCalculator({
             ))}
           </div>
           {ready.body.diasPostagem > 0 ? (
-            <p className="mt-2.25 flex items-center gap-1.5 text-xs text-pretty text-texto-secundario">
+            <p data-slot="shipping-note" className={cn(NOTE, 'text-texto-secundario')}>
               <Icon name="info" />
-              Prazo já inclui {businessDays(ready.body.diasPostagem)} para postarmos.
+              {noteText(ready.body.diasPostagem)}
             </p>
           ) : null}
         </>

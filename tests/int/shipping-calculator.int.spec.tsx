@@ -214,7 +214,7 @@ describe('ShippingCalculator — calculando', () => {
     const skeleton = document.querySelector('[data-slot="shipping-skeleton"]')!
     expect(skeleton).toBeTruthy()
     expect(skeleton.getAttribute('aria-hidden')).toBe('true')
-    expect(skeleton.querySelectorAll('.esqueleto')).toHaveLength(2)
+    expect(skeleton.querySelectorAll('[data-slot="shipping-option-skeleton"]')).toHaveLength(2)
     // sem `aria-busy` no módulo: calaria o "Carregando…" e a região do resultado, que moram nele
     expect(
       document.querySelector('[data-slot="shipping-calculator"]')!.hasAttribute('aria-busy'),
@@ -224,6 +224,114 @@ describe('ShippingCalculator — calculando', () => {
     )
     await act(async () => reply.release(ok(SANTO_ANDRE)))
     expect(document.querySelector('[data-slot="shipping-skeleton"]')).toBeNull()
+  })
+})
+
+/** Classes que decidem a caixa (respiro, borda, vão, alinhamento, raio) e a letra de uma linha. */
+const boxOf = (el: Element) =>
+  el.className
+    .split(' ')
+    .filter((name) => /^(p[xy]?-|border$|gap-|items-|rounded-|mt-|size-)/.test(name))
+    .sort()
+const letterOf = (el: Element) =>
+  el.className
+    .split(' ')
+    .filter((name) => /^(text-(mini|xs|sm|base)|leading-.+)$/.test(name))
+    .sort()
+
+describe('ShippingCalculator — calculando não empurra o resumo', () => {
+  test('cada cartão do esqueleto tem a caixa, o ícone e as linhas do cartão real; a dica também', async () => {
+    const reply = deferred()
+    route.mockReturnValue(reply.promise)
+    renderPage(cartWith(vela()))
+    await screen.findByText('1 item')
+    await calculate('09010000')
+    const fakes = [...document.querySelectorAll('[data-slot="shipping-option-skeleton"]')]
+    expect(fakes).toHaveLength(2)
+    const fake = fakes[0]!
+    const fakeBox = boxOf(fake)
+    const fakeIcon = boxOf(fake.querySelector('[data-part="icone"]')!)
+    const fakeLines = [...fake.querySelectorAll('[data-line]')].map((line) => ({
+      line: line.getAttribute('data-line'),
+      letter: letterOf(line),
+      oneLine: line.className.split(' ').includes('h-[1lh]'),
+    }))
+    const fakeNote = document.querySelector('[data-slot="shipping-note-skeleton"]')!
+    const fakeNoteBox = [...boxOf(fakeNote), ...letterOf(fakeNote)]
+    // o mesmo texto, invisível, debaixo do brilho: quebra nas mesmas linhas que a dica real
+    const fakeNoteText = fakeNote.textContent
+    expect(fakeLines.every(({ oneLine }) => oneLine)).toBe(true)
+
+    await act(async () => reply.release(ok(SANTO_ANDRE)))
+    const real = document.querySelector('[data-slot="shipping-option"]')!
+    expect(boxOf(real)).toEqual(fakeBox)
+    expect(boxOf(real.querySelector('[data-part="icone"]')!)).toEqual(fakeIcon)
+    expect(
+      [...real.querySelectorAll('[data-line]')].map((line) => ({
+        line: line.getAttribute('data-line'),
+        letter: letterOf(line),
+      })),
+    ).toEqual(fakeLines.map(({ line, letter }) => ({ line, letter })))
+    const note = document.querySelector('[data-slot="shipping-note"]')!
+    expect([...boxOf(note), ...letterOf(note)]).toEqual(fakeNoteBox)
+    expect(note.textContent).toBe(fakeNoteText)
+  })
+})
+
+describe('ShippingCalculator — o CEP calculado ocupa o lugar do campo', () => {
+  test('rótulo na mesma letra e a linha de 44 px, no mesmo vão: o resumo não pula na troca', async () => {
+    const reply = deferred()
+    route.mockReturnValue(reply.promise)
+    renderPage(cartWith(vela()))
+    await screen.findByText('1 item')
+    await calculate('09010000')
+    const label = within(summary()).getByText('Calcular entrega', { selector: 'label' })
+    const field = label.parentElement!
+    const formBox = [...boxOf(field), ...field.className.split(' ').filter((c) => /^flex/.test(c))]
+    const formLabel = [
+      ...letterOf(label),
+      ...label.className.split(' ').filter((c) => /^font-semi/.test(c)),
+    ]
+    expect(cepInput().className.split(' ')).toContain('min-h-11')
+
+    await act(async () => reply.release(ok(SANTO_ANDRE)))
+    const chip = document.querySelector('[data-slot="shipping-cep"]')!
+    expect([...boxOf(chip), ...chip.className.split(' ').filter((c) => /^flex/.test(c))]).toEqual(
+      formBox,
+    )
+    const chipLabel = chip.firstElementChild!
+    expect(chipLabel.textContent).toBe('Entrega para ')
+    expect([
+      ...letterOf(chipLabel),
+      ...chipLabel.className.split(' ').filter((c) => /^font-semi/.test(c)),
+    ]).toEqual(formLabel)
+    const row = chip.lastElementChild!
+    expect(row.className.split(' ')).toContain('min-h-11')
+    // "Alterar" com 44 px por cima da borda da linha (sem aumentar a linha)
+    const change = within(row as HTMLElement).getByRole('button', { name: 'Alterar CEP' })
+    expect(change.className.split(' ')).toEqual(expect.arrayContaining(['min-h-11', '-my-px']))
+  })
+})
+
+describe('ShippingCalculator — o cartão cabe em 320 px', () => {
+  test('o preço sobe para a linha de cima (canto superior direito); "chega até" inteiro numa linha', async () => {
+    storage.removeItem('frete')
+    route.mockResolvedValue(
+      ok({ ...SANTO_ANDRE, opcoes: [PAC, { ...SEDEX, precoCentavos: 12090 }] }),
+    )
+    renderPage(cartWith(vela()))
+    await screen.findByText('1 item')
+    await calculate('09010000')
+    await waitFor(() => expect(options()).toHaveLength(2))
+    const card = document.querySelectorAll('[data-slot="shipping-option"]')[1]!
+    // item da grade que pode encolher abaixo do conteúdo (senão passa a margem do resumo)
+    expect(card.className.split(' ')).toContain('min-w-0')
+    const top = card.querySelector('[data-line="topo"]')!
+    expect(top.textContent).toBe(`Correios${formatBRL(12090)}`)
+    const arrival = card.querySelector('[data-line="chegada"]')!
+    // (o selo vem depois, só para o leitor)
+    expect(arrival.textContent).toMatch(/^chega até qua\., 18 de nov\.,/)
+    expect(arrival.className.split(' ')).toContain('whitespace-nowrap')
   })
 })
 
@@ -332,6 +440,22 @@ describe('ShippingCalculator — opções', () => {
     expect(shippingLine()).toBe('EntregaCalcule pelo CEP')
   })
 
+  test('a descrição do rádio diz o dia e os selos, sem ponto duplo', async () => {
+    await quoted()
+    const sedex = options()[1]!
+    const details = document.getElementById(sedex.getAttribute('aria-describedby')!)!
+    expect(details.textContent).toBe('chega até qua., 18 de nov., Mais rápido')
+  })
+
+  test('o CEP do chip em negrito, sem espaçamento de letra (como o protótipo)', async () => {
+    await quoted()
+    const cep = within(
+      document.querySelector<HTMLElement>('[data-slot="shipping-cep"]')!,
+    ).getByText('09010-000')
+    expect(cep.className).toContain('font-semiforte')
+    expect(cep.className).not.toMatch(/\btracking-/)
+  })
+
   test('"Finalizar compra" segue ativo sem frete escolhido', async () => {
     await quoted()
     for (const link of screen.getAllByRole('link', { name: 'Finalizar compra' })) {
@@ -370,6 +494,24 @@ describe('ShippingCalculator — erros', () => {
     route.mockResolvedValue(ok(SANTO_ANDRE))
     await act(async () => fireEvent.click(calcButton()))
     await waitFor(() => expect(options()).toHaveLength(2))
+  })
+
+  test('erro e depois uma recotação sozinha (quantidade): o foco fica onde o cliente está (WCAG 3.2)', async () => {
+    await failing({ status: 503, body: { erro: 'indisponivel' } })
+    await within(summary()).findByText(
+      'Não foi possível calcular o frete agora. Tente de novo em instantes.',
+      VISIBLE,
+    )
+    route.mockResolvedValue(ok(SANTO_ANDRE))
+    server.mockImplementation(async (action) => {
+      if (action === 'increment') return cartWith(vela(2))
+      throw new Error(`pedido inesperado: ${action}`)
+    })
+    const plus = screen.getByRole('button', { name: 'Aumentar quantidade' })
+    plus.focus()
+    fireEvent.click(plus)
+    await waitFor(() => expect(options()).toHaveLength(2), { timeout: 2000 })
+    expect(document.activeElement).toBe(plus)
   })
 
   test('rede fora do ar → a mesma mensagem de "agora não"', async () => {
