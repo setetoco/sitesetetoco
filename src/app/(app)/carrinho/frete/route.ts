@@ -37,10 +37,37 @@ const STATUS = { itens: 400, naoEncontrado: 404, indisponivel: 503 } as const
 const fail = (erro: 'cep' | keyof typeof STATUS) =>
   Response.json({ erro }, { status: erro === 'cep' ? 400 : STATUS[erro], headers: noStore })
 
+/** Teto do corpo: o maior pedido válido (CEP e `MAX_STOCK_IDS` itens) cabe com folga. */
+const MAX_QUOTE_BODY_BYTES = 16_384
+
+/**
+ * O corpo em texto, ou `null` acima do teto. Recusa pelo `Content-Length` e,
+ * como ele pode faltar ou mentir, conta os bytes lidos e para no teto.
+ */
+async function readBody(request: Request): Promise<string | null> {
+  if (Number(request.headers.get('content-length')) > MAX_QUOTE_BODY_BYTES) return null
+  if (!request.body) return ''
+  const reader = request.body.getReader()
+  const decoder = new TextDecoder()
+  let text = ''
+  let bytes = 0
+  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+    bytes += chunk.value.byteLength
+    if (bytes > MAX_QUOTE_BODY_BYTES) {
+      await reader.cancel()
+      return null
+    }
+    text += decoder.decode(chunk.value, { stream: true })
+  }
+  return text + decoder.decode()
+}
+
 export async function POST(request: Request): Promise<Response> {
   let body: unknown
   try {
-    body = await request.json()
+    const text = await readBody(request)
+    if (text === null) return fail('itens')
+    body = JSON.parse(text)
   } catch {
     return fail('itens')
   }

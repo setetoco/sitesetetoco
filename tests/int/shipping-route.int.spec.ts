@@ -51,16 +51,25 @@ const fetchSpy = vi.fn<typeof fetch>(async (url) => {
   throw new Error(`URL inesperada no teste: ${href}`)
 })
 
-const post = (body: unknown) =>
+const post = (body: unknown, headers: Record<string, string> = {}) =>
   route.POST(
     new Request('http://localhost/carrinho/frete', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...headers },
       body: typeof body === 'string' ? body : JSON.stringify(body),
     }),
   )
 
 const sellable = () => [{ produto: published, quantidade: 1 }]
+
+/** Teto do corpo da cotação (16 KB, `MAX_QUOTE_BODY_BYTES` da rota). */
+const MAX_BODY = 16_384
+
+/** Pedido válido com espaços no fim até ter `bytes` bytes (o JSON aceita o espaço). */
+function paddedBody(bytes: number) {
+  const body = JSON.stringify({ cep: CEP, itens: sellable() })
+  return body + ' '.repeat(bytes - Buffer.byteLength(body))
+}
 
 /** O corpo que a rota mandou ao Melhor Envio. */
 function melhorEnvioBody() {
@@ -244,6 +253,34 @@ describe('POST /carrinho/frete', () => {
       ...Array.from({ length: MAX_STOCK_IDS - 1 }, () => ({ produto: draft, quantidade: 1 })),
     ]
     expect((await post({ cep: CEP, itens })).status).toBe(200)
+  })
+
+  // Cada corpo traz um pedido válido: sem o teto, ele seria cotado (200).
+  test.each<[string, () => [string, Record<string, string>]]>([
+    [
+      'Content-Length acima do teto',
+      () => [
+        JSON.stringify({ cep: CEP, itens: sellable() }),
+        { 'Content-Length': `${MAX_BODY + 1}` },
+      ],
+    ],
+    ['corpo acima do teto sem Content-Length', () => [paddedBody(MAX_BODY + 1), {}]],
+    [
+      'corpo acima do teto com Content-Length que mente',
+      () => [paddedBody(MAX_BODY + 1), { 'Content-Length': '100' }],
+    ],
+  ])('%s (16 KB) → 400 itens, sem chamar nenhum cliente', async (_, request) => {
+    const response = await post(...request())
+    expect(response.status).toBe(400)
+    expect(response.headers.get('Cache-Control')).toBe('no-store')
+    expect(await response.json()).toEqual({ erro: 'itens' })
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  test('corpo de exatamente 16 KB ainda cota', async () => {
+    const body = paddedBody(MAX_BODY)
+    expect(Buffer.byteLength(body)).toBe(MAX_BODY)
+    expect((await post(body, { 'Content-Length': `${MAX_BODY}` })).status).toBe(200)
   })
 
   test('sem item vendável (rascunho) → 400 itens', async () => {
