@@ -43,10 +43,20 @@ export function brazilNationalHolidays(year: number): string[] {
 }
 
 /**
- * Soma dias úteis contando no fuso de São Paulo: pula sábado, domingo e
- * feriados nacionais; o dia de `from` não conta. Devolve o meio-dia UTC do dia
- * de chegada, que cai no mesmo dia do calendário em São Paulo (formatar com
- * `TIME_ZONE` ou ler com `saoPauloDayKey`).
+ * Feriados de onde os pacotes saem (`YYYY-MM-DD`, em ordem), para a data
+ * prometida nunca cair antes do real: 08/04, aniversário de Santo André (Lei
+ * Municipal 2.634/1967), e 09/07, Revolução Constitucionalista, feriado do
+ * estado de São Paulo (Lei Estadual 9.497/1997).
+ */
+export function originHolidays(year: number): string[] {
+  return [`${year}-04-08`, `${year}-07-09`]
+}
+
+/**
+ * Soma dias úteis contando no fuso de São Paulo: pula sábado, domingo,
+ * feriados nacionais e os da origem; o dia de `from` não conta. Devolve o
+ * meio-dia UTC do dia de chegada, que cai no mesmo dia do calendário em São
+ * Paulo (formatar com `TIME_ZONE` ou ler com `saoPauloDayKey`).
  */
 export function addBusinessDays(from: Date, days: number): Date {
   if (!Number.isInteger(days) || days < 0) {
@@ -60,7 +70,9 @@ export function addBusinessDays(from: Date, days: number): Date {
     const weekday = date.getUTCDay()
     if (weekday === 0 || weekday === 6) continue
     const y = date.getUTCFullYear()
-    if (!holidays.has(y)) holidays.set(y, new Set(brazilNationalHolidays(y)))
+    if (!holidays.has(y)) {
+      holidays.set(y, new Set([...brazilNationalHolidays(y), ...originHolidays(y)]))
+    }
     if (holidays.get(y)?.has(isoDay(date))) continue
     counted++
   }

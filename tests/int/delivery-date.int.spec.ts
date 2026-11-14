@@ -5,6 +5,7 @@ import {
   addBusinessDays,
   brazilNationalHolidays,
   deliveryWindow,
+  originHolidays,
 } from '@/lib/shipping/deliveryDate'
 
 /** Meio da tarde em São Paulo, longe da meia-noite (datas fixas, nunca o relógio real). */
@@ -38,6 +39,12 @@ describe('feriados nacionais', () => {
   })
 })
 
+describe('feriados da origem (SP e Santo André)', () => {
+  test('2026: 08/04 (Santo André) e 09/07 (estado de SP), em ordem do calendário', () => {
+    expect(originHolidays(2026)).toEqual(['2026-04-08', '2026-07-09'])
+  })
+})
+
 describe('addBusinessDays', () => {
   test('sexta 13/11/2026 + 3 = quarta 18/11: pula sábado e domingo (15/11 cai no domingo)', () => {
     expect(saoPauloDayKey(addBusinessDays(sp('2026-11-13'), 3))).toBe('2026-11-18')
@@ -49,6 +56,18 @@ describe('addBusinessDays', () => {
 
   test('feriado móvel: quinta 02/04/2026 + 1 = segunda 06/04 (pula a Sexta-feira Santa)', () => {
     expect(saoPauloDayKey(addBusinessDays(sp('2026-04-02'), 1))).toBe('2026-04-06')
+  })
+
+  test('origem: quarta 08/07/2026 + 1 = sexta 10/07 (pula 09/07, feriado do estado de SP)', () => {
+    expect(saoPauloDayKey(addBusinessDays(sp('2026-07-08'), 1))).toBe('2026-07-10')
+  })
+
+  test('origem: terça 07/04/2026 + 1 = quinta 09/04 (pula 08/04, aniversário de Santo André)', () => {
+    expect(saoPauloDayKey(addBusinessDays(sp('2026-04-07'), 1))).toBe('2026-04-09')
+  })
+
+  test('origem em outro ano: quinta 08/07/2027 + 1 = segunda 12/07 (09/07 cai na sexta)', () => {
+    expect(saoPauloDayKey(addBusinessDays(sp('2027-07-08'), 1))).toBe('2027-07-12')
   })
 
   test('virada de ano: 30/12/2026 + 2 = 04/01/2027 (pula 01/01 e o fim de semana)', () => {
