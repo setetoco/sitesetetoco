@@ -2,35 +2,15 @@ import type { Payload, Where } from 'payload'
 
 import { forSaleUnitCents } from '@/lib/cart/rules'
 import { saoPauloDayKey } from '@/lib/locale'
+import type { QuoteBody, QuoteItem, ShippingOption } from '@/lib/shipping/contract'
 import { addBusinessDays, deliveryWindow } from '@/lib/shipping/deliveryDate'
 import type { MelhorEnvioEnv } from '@/lib/shipping/env'
 import { getShippingSettings } from '@/lib/shipping/getShippingSettings'
 import { quoteMelhorEnvio, type ShippingPackageItem } from '@/lib/shipping/melhorEnvio'
-import { SHIPPING_SERVICES, type ShippingServiceKey } from '@/lib/shipping/services'
+import { SHIPPING_SERVICES } from '@/lib/shipping/services'
 import { lookupCep } from '@/lib/shipping/viaCep'
 
-type KnownService = (typeof SHIPPING_SERVICES)[number]
-
-/** Uma linha do carrinho na cotação: só ids e quantidade (preço e peso vêm do banco). */
-export type QuoteItem = { produto: number; variacao?: number; quantidade: number }
-
-/** Uma opção de entrega para o cliente, com o prazo já somado aos dias para postar. */
-type ShippingOption = {
-  servico: ShippingServiceKey
-  transportadora: KnownService['carrier']
-  nome: KnownService['name']
-  precoCentavos: number
-  prazoMin: number
-  prazoMax: number
-  /** Dia de chegada no calendário de São Paulo, `YYYY-MM-DD`. */
-  chegaAte: string
-}
-
-type QuoteBody = {
-  local: { cidade: string; uf: string } | null
-  diasPostagem: number
-  opcoes: ShippingOption[]
-}
+export type { QuoteItem }
 
 type QuoteResult =
   { ok: true; body: QuoteBody } | { ok: false; erro: 'itens' | 'naoEncontrado' | 'indisponivel' }

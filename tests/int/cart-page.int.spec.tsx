@@ -744,7 +744,7 @@ describe('CartPage — resumo do pedido e barra do celular', () => {
     )
   })
 
-  test('carregando: o esqueleto do resumo tem as caixas do resumo, das 5 linhas de valor ao "Continuar comprando"', async () => {
+  test('carregando: o esqueleto do resumo tem as caixas do resumo, do "Calcular entrega" ao "Continuar comprando"', async () => {
     /** As classes que decidem a altura de um bloco de botão (o `Button` real traz as dele). */
     const buttonBox = (block: Element) =>
       block.className
@@ -772,13 +772,31 @@ describe('CartPage — resumo do pedido e barra do celular', () => {
     const real = summary()!
     expect(within(real as HTMLElement).getByText(/^ou \d+x de /)).toBeTruthy()
 
-    // os mesmos 5 blocos: título, valores, "Finalizar compra", "Continuar comprando", confiança
-    expect(fake.children).toHaveLength(5)
-    expect(real.children).toHaveLength(5)
-    const [title, values, checkout, keepShopping, trust] = [...real.children] as Element[]
-    const [fakeTitle, fakeValues, fakeCheckout, fakeKeepShopping, fakeTrust] = [
+    // os mesmos 6 blocos: título, "Calcular entrega", valores, "Finalizar compra",
+    // "Continuar comprando", confiança
+    expect(fake.children).toHaveLength(6)
+    expect(real.children).toHaveLength(6)
+    const [title, calculator, values, checkout, keepShopping, trust] = [
+      ...real.children,
+    ] as Element[]
+    const [fakeTitle, fakeCalculator, fakeValues, fakeCheckout, fakeKeepShopping, fakeTrust] = [
       ...fake.children,
     ] as Element[]
+
+    // "Calcular entrega": a mesma margem; o rótulo numa linha da letra dele; o campo e o botão de 44 px
+    expect(fakeCalculator!.className).toBe(calculator!.className)
+    const label = calculator!.querySelector('label')!
+    const fakeLabel = fakeCalculator!.querySelector('[data-slot="skeleton-label"]')!
+    expect(isOneTextLine(fakeLabel)).toBe(true)
+    expect(letter(fakeLabel)).toEqual(['leading-compacta', 'text-sm'])
+    expect(label.className).toContain('text-sm')
+    expect(label.className).toContain('leading-compacta')
+    const fields = fakeCalculator!.querySelectorAll('.esqueleto.rounded-controle')
+    expect(fields).toHaveLength(2)
+    for (const box of fields) {
+      expect(box.className.split(' ')).toContain('min-h-11')
+    }
+    expect(calculator!.querySelector('input')!.className).toContain('min-h-11')
 
     // título, valores e confiança: a mesma caixa (margem, respiro, letra), com uma linha de texto
     expect(fakeTitle!.className).toBe(title!.className)

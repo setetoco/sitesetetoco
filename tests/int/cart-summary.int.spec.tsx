@@ -76,11 +76,12 @@ describe('CartSummary — resumo do pedido', () => {
     ).toBeTruthy()
   })
 
-  test('Subtotal, "Entrega: calculada na próxima etapa" e Total = subtotal, pelo Price', () => {
+  test('Subtotal, Entrega "Calcule pelo CEP" e Total = subtotal, pelo Price', () => {
     render(<CartSummary subtotalCents={7470} canCheckout />)
     const box = within(summary())
     expect(box.getByText('Subtotal').parentElement?.textContent).toBe(`Subtotal${formatBRL(7470)}`)
-    expect(box.getByText('Entrega: calculada na próxima etapa')).toBeTruthy()
+    expect(box.getByText('Entrega').parentElement?.textContent).toBe('EntregaCalcule pelo CEP')
+    expect(box.queryByText(/calculada na próxima etapa/)).toBeNull()
     const total = box.getByText('Total').parentElement!
     expect(total.textContent).toBe(`Total${formatBRL(7470)}`)
     expect(total.querySelector('.tnum')).toBeTruthy()
@@ -310,5 +311,95 @@ describe('CartSummary — o novo subtotal é anunciado', () => {
     const { rerender } = render(<CartSummary subtotalCents={2490} canCheckout />)
     rerender(<CartSummary subtotalCents={2490} canCheckout={false} />)
     expect(announcers()[0]!.textContent).toBe('')
+  })
+})
+
+/**
+ * Etapa 10, tarefa 10 (spec do frete, "Textos" e "Total, Pix e parcelas"): a
+ * linha "Entrega" passa por "Calcule pelo CEP" → "Escolha uma opção" → a opção
+ * escolhida com o preço; o Total só soma o frete no 3º estado; o desconto do
+ * Pix vale só nos produtos (`orderTotals`); as parcelas são sobre o total com
+ * frete. A barra do celular mostra o mesmo total.
+ */
+describe('CartSummary — entrega, total, Pix e parcelas com frete', () => {
+  const SEDEX = { name: 'Correios SEDEX', cents: 994 }
+
+  test('com opções e nenhuma escolhida: "Escolha uma opção"; o Total segue = subtotal', () => {
+    render(<CartSummary subtotalCents={7470} canCheckout shipping="choose" />)
+    const box = within(summary())
+    expect(box.getByText('Entrega').parentElement?.textContent).toBe('EntregaEscolha uma opção')
+    expect(box.getByText('Total').parentElement?.textContent).toBe(`Total${formatBRL(7470)}`)
+    expect(box.getByText(priceText({ cents: 7470, variant: 'pix' }))).toBeTruthy()
+  })
+
+  test('escolhida: "Correios SEDEX" + preço; Total = subtotal + frete, na página e na barra', () => {
+    render(<CartSummary subtotalCents={7470} canCheckout shipping={SEDEX} />)
+    const box = within(summary())
+    expect(box.getByText('Entrega').parentElement?.textContent).toBe(
+      `EntregaCorreios SEDEX ${formatBRL(994)}`,
+    )
+    expect(box.getByText('Total').parentElement?.textContent).toBe(`Total${formatBRL(8464)}`)
+    expect(within(bar()).getByText('Total').parentElement?.textContent).toBe(
+      `Total${formatBRL(8464)}`,
+    )
+  })
+
+  test('escolhida: Pix = produtos com desconto + frete cheio; parcelas sobre o total com frete', () => {
+    render(<CartSummary subtotalCents={10000} canCheckout shipping={{ ...SEDEX, cents: 2000 }} />)
+    const box = within(summary())
+    // produtos R$ 100 + frete R$ 20 → no Pix R$ 115 (spec "Total, Pix e parcelas")
+    expect(box.getByText(priceText({ cents: 11500, variant: 'pixTotal' }))).toBeTruthy()
+    expect(box.getByText(priceText({ cents: 12000, variant: 'installments' }))).toBeTruthy()
+    expect(box.queryByText(priceText({ cents: 12000, variant: 'pix' }))).toBeNull()
+  })
+
+  test('o módulo de entrega fica dentro do resumo, acima dos valores, ligado ao motivo da trava', () => {
+    render(
+      <CartSummary
+        subtotalCents={7470}
+        canCheckout={false}
+        calculator={(lockedReasonId) => <p data-testid="modulo">{lockedReasonId}</p>}
+      />,
+    )
+    const modulo = screen.getByTestId('modulo')
+    expect(summary().contains(modulo)).toBe(true)
+    const subtotal = within(summary()).getByText('Subtotal')
+    expect(modulo.compareDocumentPosition(subtotal) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(modulo.textContent).toBe(screen.getByText(REASON).id)
+  })
+})
+
+describe('CartSummary — a troca do total pelo frete é anunciada', () => {
+  const region = () => document.querySelector('[data-slot="cart-total-announcer"]')!
+  const SEDEX = { name: 'Correios SEDEX', cents: 994 }
+  const PAC = { name: 'Correios PAC', cents: 700 }
+
+  test('uma região educada, só para o leitor, fora do resumo e da barra; nada ao abrir', () => {
+    render(<CartSummary subtotalCents={7470} canCheckout shipping={SEDEX} />)
+    expect(region().getAttribute('aria-live')).toBe('polite')
+    expect(region().className.split(' ')).toContain('sr-only')
+    expect(region().textContent).toBe('')
+    expect(summary().contains(region())).toBe(false)
+    expect(bar().contains(region())).toBe(false)
+  })
+
+  test('escolher ou trocar a opção anuncia o novo total', () => {
+    const { rerender } = render(<CartSummary subtotalCents={7470} canCheckout shipping="choose" />)
+    rerender(<CartSummary subtotalCents={7470} canCheckout shipping={SEDEX} />)
+    expect(region().textContent).toBe(`Total: ${formatBRL(8464)}`)
+    rerender(<CartSummary subtotalCents={7470} canCheckout shipping={PAC} />)
+    expect(region().textContent).toBe(`Total: ${formatBRL(8170)}`)
+  })
+
+  test('a escolha some na recotação: anuncia "Escolha uma opção de entrega." e o total sem frete', () => {
+    const { rerender } = render(<CartSummary subtotalCents={7470} canCheckout shipping={SEDEX} />)
+    rerender(<CartSummary subtotalCents={7470} canCheckout shipping="choose" />)
+    expect(region().textContent).toBe(`Escolha uma opção de entrega. Total: ${formatBRL(7470)}`)
+  })
+
+  test('as opções chegam sem escolha (o total não muda): nada anunciado aqui', () => {
+    const { rerender } = render(<CartSummary subtotalCents={7470} canCheckout />)
+    rerender(<CartSummary subtotalCents={7470} canCheckout shipping="choose" />)
+    expect(region().textContent).toBe('')
   })
 })

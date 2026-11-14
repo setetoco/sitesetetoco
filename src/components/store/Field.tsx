@@ -7,7 +7,8 @@ import { Icon } from '@/components/ui/icon'
 
 type ShellProps = {
   id: string
-  label: string
+  /** Texto do rótulo; pode levar um ícone decorativo antes (ex.: "Calcular entrega" do carrinho). */
+  label: React.ReactNode
   hint?: string
   /** Mensagem: o que houve + como resolver, sem culpar. */
   error?: string

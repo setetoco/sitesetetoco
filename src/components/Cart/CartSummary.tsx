@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useId, useRef, useState } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 
 import { Price } from '@/components/store/Price'
 import { SkeletonText } from '@/components/store/Skeleton'
@@ -9,8 +9,11 @@ import { Button } from '@/components/ui/button'
 import { useFixedBarSpace } from '@/components/ui/fixedBar'
 import { Icon } from '@/components/ui/icon'
 import { formatBRL } from '@/lib/locale'
+import { orderTotals } from '@/lib/payment'
 import { cn } from '@/utilities/cn'
 import { usePrefersReducedMotion } from '@/utilities/usePrefersReducedMotion'
+
+import type { CartShipping } from './useShippingQuote'
 
 /**
  * Preso ao rolar a partir de `lg` (`.summary` de carrinho.html), 16 px abaixo da
@@ -32,6 +35,8 @@ const STICKY =
 const BOX = {
   frame: cn('min-w-0 rounded-cartao border border-borda-padrao bg-superficie-cartao p-5', STICKY),
   title: 'mb-3.5 font-display text-xl font-semiforte leading-titulo text-texto-primario',
+  // "Calcular entrega" (`ShippingCalculator`, a mesma margem)
+  calculator: 'mb-3.5',
   values: 'grid gap-2 border-t border-borda-padrao pt-3.5 text-sm',
   total: 'mt-1 flex items-baseline justify-between gap-3 border-t border-borda-padrao pt-3',
   totalLabel: 'text-base font-semiforte',
@@ -131,6 +136,49 @@ export function SubtotalAnnouncer({ subtotalCents }: { subtotalCents: number }) 
   )
 }
 
+const shippingKey = (shipping: CartShipping) =>
+  typeof shipping === 'object' ? `${shipping.name}:${shipping.cents}` : shipping
+
+/**
+ * Anuncia a troca do total pelo frete (spec do frete, "Como funciona" 5): ao
+ * escolher ou trocar a opção, "Total: R$ 84,64"; se a escolha some numa
+ * recotação, "Escolha uma opção de entrega. Total: …". As opções chegarem sem
+ * escolha não muda o total: quem fala é o módulo de entrega. Começa calada.
+ */
+function ShippingTotalAnnouncer({
+  shipping,
+  totalCents,
+}: {
+  shipping: CartShipping
+  totalCents: number
+}) {
+  const key = shippingKey(shipping)
+  const [previous, setPrevious] = useState<{ key: string; chosen: boolean }>({
+    key,
+    chosen: typeof shipping === 'object',
+  })
+  const [message, setMessage] = useState('')
+  if (key !== previous.key) {
+    const chosen = typeof shipping === 'object'
+    setPrevious({ key, chosen })
+    const total = `Total: ${formatBRL(totalCents)}`
+    setMessage(
+      chosen
+        ? total
+        : previous.chosen
+          ? shipping === 'choose'
+            ? `Escolha uma opção de entrega. ${total}`
+            : total
+          : '',
+    )
+  }
+  return (
+    <div data-slot="cart-total-announcer" aria-live="polite" className="sr-only">
+      {message}
+    </div>
+  )
+}
+
 /**
  * Barra presa embaixo, abaixo de `lg` (docs/design.md Layout 5: resumo sempre
  * alcançável; camada `fixo`). A altura dela vira espaço no fim da página e sobe
@@ -185,8 +233,11 @@ function MobileBar({
 }
 
 /**
- * Resumo do pedido (spec "A página `/carrinho`" 5–6): Subtotal, entrega (até a
- * etapa 10) e Total = subtotal, com Pix e parcelas pelo `Price`. Uma linha
+ * Resumo do pedido (spec "A página `/carrinho`" 5–6; spec do frete, Meta 2):
+ * o módulo "Calcular entrega" (`calculator`, recebe o id do motivo da trava),
+ * Subtotal, a linha "Entrega" ("Calcule pelo CEP" → "Escolha uma opção" → a
+ * opção escolhida com o preço) e Total, Pix e parcelas por `orderTotals` (o
+ * frete só entra escolhido; o desconto do Pix vale só nos produtos). Uma linha
  * indisponível ou acima do estoque trava "Finalizar compra" (`canCheckout`; o
  * pagamento recusaria o carrinho inteiro) e o resumo diz o motivo. Com uma
  * ação do carrinho em andamento (`pending`), "Finalizar compra" espera por ela.
@@ -202,15 +253,19 @@ export function CartSummary({
   subtotalCents,
   canCheckout,
   pending = false,
+  shipping = 'none',
+  calculator,
 }: {
   subtotalCents: number
   canCheckout: boolean
   pending?: boolean
+  shipping?: CartShipping
+  calculator?: (lockedReasonId: string) => ReactNode
 }) {
   const headingId = useId()
   const reasonId = useId()
-  // Total = subtotal até o frete (etapa 10).
-  const totalCents = subtotalCents
+  const chosen = typeof shipping === 'object' ? shipping : null
+  const { totalCents, pixCents } = orderTotals(subtotalCents, chosen?.cents ?? null)
   return (
     <>
       <aside aria-labelledby={headingId} className={BOX.frame}>
@@ -218,22 +273,44 @@ export function CartSummary({
           Resumo do pedido
         </h2>
 
+        {calculator?.(reasonId)}
+
         <div className={BOX.values}>
           <p className="flex justify-between gap-3">
             <span className="text-texto-secundario">Subtotal</span>
             <Price cents={subtotalCents} />
           </p>
-          <p className="text-texto-secundario">Entrega: calculada na próxima etapa</p>
+          <p className="flex justify-between gap-3">
+            <span className="text-texto-secundario">Entrega</span>
+            {chosen ? (
+              <span className="text-right">
+                {chosen.name} <Price cents={chosen.cents} />
+              </span>
+            ) : (
+              <span className="text-right">
+                {shipping === 'choose' ? 'Escolha uma opção' : 'Calcule pelo CEP'}
+              </span>
+            )}
+          </p>
           <p className={BOX.total}>
             <span className={BOX.totalLabel}>Total</span>
             <Price cents={totalCents} className={BOX.totalValue} />
           </p>
-          <Price
-            as="p"
-            variant="pix"
-            cents={totalCents}
-            className="text-right text-texto-secundario"
-          />
+          {chosen ? (
+            <Price
+              as="p"
+              variant="pixTotal"
+              cents={pixCents}
+              className="text-right text-pretty text-texto-secundario"
+            />
+          ) : (
+            <Price
+              as="p"
+              variant="pix"
+              cents={subtotalCents}
+              className="text-right text-texto-secundario"
+            />
+          )}
           <Price
             as="p"
             variant="installments"
@@ -264,6 +341,7 @@ export function CartSummary({
         </p>
       </aside>
       <SubtotalAnnouncer subtotalCents={subtotalCents} />
+      <ShippingTotalAnnouncer shipping={shipping} totalCents={totalCents} />
       {/* Fora do bloco: a barra repete o Total e o botão, e o leitor não ouve o resumo duas vezes. */}
       <MobileBar
         totalCents={totalCents}
@@ -277,7 +355,8 @@ export function CartSummary({
 
 /**
  * O resumo enquanto o carrinho chega: os blocos do `CartSummary` destravado
- * (título, as 5 linhas de valor, "Finalizar compra" só a partir de `lg`,
+ * (título, o campo "Calcular entrega" com o botão, as 5 linhas de valor,
+ * "Finalizar compra" só a partir de `lg`,
  * "Continuar comprando" e a linha de confiança), cada um na caixa real (`BOX`)
  * e com a altura de uma linha da letra dela (`SkeletonText`). As alturas mínimas
  * são as do `Button` (`lg` 48 px, `md` 44 px). Decorativo para o leitor.
@@ -289,6 +368,21 @@ export function CartSummarySkeleton() {
     <div aria-hidden className={cn(BOX.frame, 'lg:overflow-hidden')}>
       <div className={BOX.title}>
         <SkeletonText bar="h-4 w-40" />
+      </div>
+      {/* o `FieldShell` do CEP: rótulo e a linha do campo de 44 px com o botão */}
+      <div className={BOX.calculator}>
+        <div className="flex flex-col gap-1.5">
+          <span
+            data-slot="skeleton-label"
+            className="flex h-[1lh] items-center text-sm leading-compacta"
+          >
+            <span className="esqueleto h-3 w-32 rounded-miudo" />
+          </span>
+          <div className="flex gap-2">
+            <div className="esqueleto min-h-11 flex-1 rounded-controle" />
+            <div className="esqueleto min-h-11 w-24 rounded-controle" />
+          </div>
+        </div>
       </div>
       <div className={BOX.values}>
         <SkeletonText bar="h-3 w-full" />

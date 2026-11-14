@@ -11,8 +11,10 @@ import type { Cart } from '@/payload-types'
 import { CartLine } from './CartLine'
 import { CartLoadError } from './CartLoadError'
 import { CartSummary, CartSummarySkeleton } from './CartSummary'
+import { ShippingCalculator } from './ShippingCalculator'
 import { useCartActions } from './useCartActions'
 import { useCartRemoval } from './useCartRemoval'
+import { useShippingQuote } from './useShippingQuote'
 
 type CategoryLink = { title: string; href: string }
 
@@ -103,6 +105,8 @@ export function CartPage({ categories }: { categories: CategoryLink[] }) {
   const lines = toCartLines(cart, actions.stock)
   const { shown, listRef, headingRef, onRemoved } = useCartRemoval(lines, actions)
   const { count, subtotalCents, canCheckout } = cartSummary(shown)
+  // Cota só as linhas vendáveis; recota quando elas mudam (spec do frete, "Como funciona" 5).
+  const shippingQuote = useShippingQuote(shown)
 
   return (
     <>
@@ -146,6 +150,10 @@ export function CartPage({ categories }: { categories: CategoryLink[] }) {
               subtotalCents={subtotalCents}
               canCheckout={canCheckout}
               pending={actions.pending}
+              shipping={shippingQuote.shipping}
+              calculator={(lockedReasonId) => (
+                <ShippingCalculator quote={shippingQuote} lockedReasonId={lockedReasonId} />
+              )}
             />
           </div>
         ) : null}

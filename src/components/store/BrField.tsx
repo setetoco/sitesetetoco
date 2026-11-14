@@ -1,5 +1,6 @@
 'use client'
 
+import type React from 'react'
 import { Controller, type Control, type FieldPath, type FieldValues } from 'react-hook-form'
 import { PatternFormat } from 'react-number-format'
 
@@ -12,10 +13,15 @@ type Props<T extends FieldValues> = {
   control: Control<T>
   name: FieldPath<T>
   kind: BrFieldKind
-  label: string
+  label: React.ReactNode
   hint?: string
   /** id do input; padrão: o nome do campo. */
   id?: string
+  placeholder?: string
+  /** Ids de descrição de quem usa (ex.: uma mensagem fora do campo), somados aos do campo. */
+  describedBy?: string
+  /** Botão ao lado do campo, na mesma linha (ex.: "Calcular" do CEP do carrinho). */
+  action?: React.ReactNode
 }
 
 /**
@@ -23,7 +29,17 @@ type Props<T extends FieldValues> = {
  * recebe só os números (o esquema zod de src/lib/brFields.ts valida). A
  * validação roda no blur e no envio (`mode: 'onBlur'` no useForm).
  */
-export function BrField<T extends FieldValues>({ control, name, kind, label, hint, id }: Props<T>) {
+export function BrField<T extends FieldValues>({
+  control,
+  name,
+  kind,
+  label,
+  hint,
+  id,
+  placeholder,
+  describedBy,
+  action,
+}: Props<T>) {
   const { format, ...attrs } = BR_FIELDS[kind]
   return (
     <Controller
@@ -36,22 +52,34 @@ export function BrField<T extends FieldValues>({ control, name, kind, label, hin
           hint={hint}
           error={fieldState.error?.message}
           disabled={field.disabled}
+          describedBy={describedBy}
         >
-          {(a11y) => (
-            <PatternFormat
-              {...attrs}
-              {...a11y}
-              format={format}
-              customInput={Input}
-              className={fieldControlClass}
-              name={field.name}
-              value={field.value ?? ''}
-              onValueChange={(values) => field.onChange(values.value)}
-              onBlur={field.onBlur}
-              disabled={field.disabled}
-              getInputRef={field.ref}
-            />
-          )}
+          {(a11y) => {
+            const input = (
+              <PatternFormat
+                {...attrs}
+                {...a11y}
+                format={format}
+                customInput={Input}
+                className={fieldControlClass}
+                name={field.name}
+                value={field.value ?? ''}
+                onValueChange={(values) => field.onChange(values.value)}
+                onBlur={field.onBlur}
+                disabled={field.disabled}
+                getInputRef={field.ref}
+                placeholder={placeholder}
+              />
+            )
+            return action ? (
+              <div className="flex gap-2">
+                {input}
+                {action}
+              </div>
+            ) : (
+              input
+            )
+          }}
         </FieldShell>
       )}
     />
