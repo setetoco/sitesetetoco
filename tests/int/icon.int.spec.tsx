@@ -150,6 +150,13 @@ const OWN_ICONS: Record<
     paths: ['m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z'],
     circles: [{ cx: 12, cy: 12, r: 10 }],
   },
+  // alfinete de mapa do "Calcular entrega" e do CEP calculado (carrinho.html ~L1474)
+  mapPin: {
+    paths: ['M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z'],
+    circles: [{ cx: 12, cy: 10, r: 3 }],
+  },
+  // raio do SEDEX nas opções de entrega (carrinho.html ICON_SEDEX, ~L2001)
+  bolt: { paths: ['M13 2 3 14h7l-1 8 10-12h-7l1-8Z'] },
 }
 
 describe('Icon: componente único de ícone', () => {

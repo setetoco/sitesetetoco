@@ -223,11 +223,27 @@ const Trash = createLucideIcon('trash', [
   ['path', { d: 'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2', key: 'handle' }],
 ])
 
+/*
+ * Módulo "Calcular entrega" do carrinho, de docs/prototypes/carrinho.html
+ * (~L1474 e ICON_SEDEX ~L2001). O PAC usa o `truck` do rodapé.
+ */
+/** Alfinete de mapa (rótulo do CEP e CEP calculado): gota até y 22 e furo r 3 em (12, 10). */
+const MapPin = createLucideIcon('map-pin', [
+  ['path', { d: 'M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z', key: 'pin' }],
+  ['circle', { cx: '12', cy: '10', r: '3', key: 'hole' }],
+])
+
+/** Raio (SEDEX, o serviço rápido): x 3–19, y 2–22. */
+const Bolt = createLucideIcon('bolt', [
+  ['path', { d: 'M13 2 3 14h7l-1 8 10-12h-7l1-8Z', key: 'bolt' }],
+])
+
 /** Catálogo de desenhos; a ilustração decorativa (`ui/illustration.tsx`) usa os mesmos. */
 export const ICONS = {
   alert: CircleAlert,
   arrowRight: ArrowRight,
   beads: Beads,
+  bolt: Bolt,
   candle: Candle,
   cart: Cart,
   check: Check,
@@ -245,6 +261,7 @@ export const ICONS = {
   key: Key,
   leaf: Leaf,
   loading: LoaderCircle,
+  mapPin: MapPin,
   menu: Menu,
   message: Message,
   minus: Minus,
