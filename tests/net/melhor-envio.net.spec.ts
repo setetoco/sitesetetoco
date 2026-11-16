@@ -69,6 +69,18 @@ describe('Melhor Envio (sandbox)', () => {
     expect(result.services.length).toBeGreaterThan(0)
     result.services.forEach(expectCoherent)
   })
+
+  // A referência do Melhor Envio descreve as medidas como inteiros; o painel aceita decimais.
+  test('medidas decimais (16,5 × 11,5 × 11,5 cm) e peso decimal (0,325 kg) também são cotados', async () => {
+    const decimal = { ...ITEM, weightGrams: 325, heightCm: 16.5, widthCm: 11.5, lengthCm: 11.5 }
+
+    const result = await quote(RIO, [decimal])
+
+    expect(result).toMatchObject({ ok: true })
+    if (!result.ok) return
+    expect(result.services.map((s) => s.service).sort()).toEqual(['pac', 'sedex'])
+    result.services.forEach(expectCoherent)
+  })
 })
 
 describe('ViaCEP (real)', () => {
