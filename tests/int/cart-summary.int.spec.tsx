@@ -412,4 +412,42 @@ describe('CartSummary — a troca do total pelo frete é anunciada', () => {
     rerender(<CartSummary subtotalCents={7470} canCheckout shipping="choose" />)
     expect(region().textContent).toBe('')
   })
+
+  // /code-review CR4: na volta ao carrinho, a escolha guardada no aparelho chega com a 1ª
+  // cotação sem o cliente fazer nada; só o que vem depois é troca.
+  test('a escolha guardada volta com a 1ª cotação: nada anunciado; trocar a opção depois anuncia', () => {
+    const { rerender } = render(
+      <CartSummary subtotalCents={7470} canCheckout shipping="restoring" />,
+    )
+    expect(within(summary()).getByText('Entrega').parentElement?.textContent).toBe(
+      'EntregaCalcule pelo CEP',
+    )
+    rerender(<CartSummary subtotalCents={7470} canCheckout shipping={SEDEX} />)
+    expect(within(summary()).getByText('Total').parentElement?.textContent).toBe(
+      `Total${formatBRL(8464)}`,
+    )
+    expect(region().textContent).toBe('')
+    rerender(<CartSummary subtotalCents={7470} canCheckout shipping={PAC} />)
+    expect(region().textContent).toBe(`Total: ${formatBRL(8170)}`)
+  })
+
+  test('depois da volta, a recotação que muda o preço da escolha anuncia o novo total', () => {
+    const { rerender } = render(
+      <CartSummary subtotalCents={7470} canCheckout shipping="restoring" />,
+    )
+    rerender(<CartSummary subtotalCents={7470} canCheckout shipping={SEDEX} />)
+    rerender(<CartSummary subtotalCents={7470} canCheckout shipping={{ ...SEDEX, cents: 1200 }} />)
+    expect(region().textContent).toBe(`Total: ${formatBRL(8670)}`)
+  })
+
+  test('a 1ª cotação do CEP guardado volta sem a escolha (ou com erro): nada anunciado', () => {
+    for (const next of ['choose', 'none'] as const) {
+      const { rerender, unmount } = render(
+        <CartSummary subtotalCents={7470} canCheckout shipping="restoring" />,
+      )
+      rerender(<CartSummary subtotalCents={7470} canCheckout shipping={next} />)
+      expect(region().textContent).toBe('')
+      unmount()
+    }
+  })
 })

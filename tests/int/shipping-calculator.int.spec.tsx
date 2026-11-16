@@ -130,6 +130,7 @@ const totalLine = (box: HTMLElement) => within(box).getByText('Total').parentEle
 /** A mensagem na tela (a região viva, só para o leitor, repete o texto). */
 const VISIBLE = { ignore: '[data-slot="shipping-announcer"]' }
 const announcer = () => document.querySelector('[data-slot="shipping-announcer"]')!
+const totalAnnouncer = () => document.querySelector('[data-slot="cart-total-announcer"]')!
 /** O texto que o `Price` escreve para este valor (com espaço comum, como o `getByText` compara). */
 const priceText = (props: Parameters<typeof Price>[0]) =>
   renderToStaticMarkup(<Price {...props} />)
@@ -816,6 +817,33 @@ describe('ShippingCalculator — guardado no aparelho e recotado', () => {
     expect(options()[1]!.checked).toBe(true)
     // o preço é sempre o da última cotação
     expect(shippingLine()).toBe(`EntregaCorreios SEDEX ${formatBRL(3100)}`)
+  })
+
+  // /code-review CR4: a escolha que volta do aparelho não é ação do cliente; o total só é
+  // anunciado quando ele escolhe.
+  test('de volta ao carrinho com a escolha guardada: a região do total fica calada; escolher outra anuncia', async () => {
+    storage.setItem('frete', JSON.stringify({ cep: '09010000', servico: 'sedex' }))
+    route.mockResolvedValue(ok(SANTO_ANDRE))
+    renderPage(cartWith(vela()))
+    await waitFor(() => expect(options()[1]?.checked).toBe(true))
+    expect(totalLine(summary())).toBe(`Total${formatBRL(2490 + 2990)}`)
+    expect(totalAnnouncer().textContent).toBe('')
+    await act(async () => fireEvent.click(options()[0]!))
+    expect(totalAnnouncer().textContent).toBe(`Total: ${formatBRL(2490 + 1890)}`)
+  })
+
+  test('escolha guardada → "Alterar" → "Calcular" o mesmo CEP (ação do cliente): o total com frete é anunciado', async () => {
+    storage.setItem('frete', JSON.stringify({ cep: '09010000', servico: 'sedex' }))
+    route.mockResolvedValue(ok(SANTO_ANDRE))
+    renderPage(cartWith(vela()))
+    await waitFor(() => expect(options()[1]?.checked).toBe(true))
+    await act(async () =>
+      fireEvent.click(within(summary()).getByRole('button', { name: 'Alterar CEP' })),
+    )
+    expect(totalAnnouncer().textContent).toBe(`Total: ${formatBRL(2490)}`)
+    await act(async () => fireEvent.click(calcButton()))
+    await waitFor(() => expect(options()[1]?.checked).toBe(true))
+    expect(totalAnnouncer().textContent).toBe(`Total: ${formatBRL(2490 + 2990)}`)
   })
 
   test('serviço guardado some → "Escolha uma opção", e a escolha sai do aparelho', async () => {

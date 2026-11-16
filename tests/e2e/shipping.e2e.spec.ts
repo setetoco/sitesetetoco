@@ -486,5 +486,9 @@ test.describe('frete no carrinho', () => {
       'R$ 72,80',
       'R$ 71,16 no Pix (5% de desconto nos produtos)',
     )
+    // A escolha voltou do aparelho, sem ação do cliente: o total não é anunciado. Trocar, sim.
+    await expect(totalAnnouncer(page)).toHaveText('')
+    await choose(page, PAC)
+    await expect(totalAnnouncer(page)).toHaveText('Total: R$ 57,80')
   })
 })

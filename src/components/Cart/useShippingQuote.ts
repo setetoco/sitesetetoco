@@ -29,8 +29,12 @@ export type ShippingQuoteView =
   | { status: 'ready'; cep: string; body: QuoteBody }
   | { status: 'error'; cep: string; erro: QuoteError }
 
-/** A linha "Entrega" do resumo: sem cotação, com opções e nenhuma escolhida, ou a escolhida. */
-export type CartShipping = { name: string; cents: number } | 'none' | 'choose'
+/**
+ * A linha "Entrega" do resumo: sem cotação, com opções e nenhuma escolhida, ou a
+ * escolhida. `restoring`: a 1ª cotação do CEP guardado no aparelho ainda não voltou;
+ * o que ela trouxer (a escolha guardada inclusive) não é ação do cliente.
+ */
+export type CartShipping = { name: string; cents: number } | 'none' | 'choose' | 'restoring'
 
 export type ShippingQuote = {
   view: ShippingQuoteView
@@ -178,11 +182,15 @@ export function useShippingQuote(lines: CartLineData[]): ShippingQuote {
 
   const options = view.status === 'ready' ? view.body.opcoes : []
   const chosen = options.find((option) => option.servico === servico)
+  // Só o CEP guardado tem a tentativa 0: `calculate` sempre soma uma.
+  const restoring = view.status === 'loading' && target?.attempt === 0
   const shipping: CartShipping = chosen
     ? { name: `${chosen.transportadora} ${chosen.nome}`, cents: chosen.precoCentavos }
     : options.length > 0
       ? 'choose'
-      : 'none'
+      : restoring
+        ? 'restoring'
+        : 'none'
 
   return {
     view,

@@ -148,7 +148,9 @@ const shippingKey = (shipping: CartShipping) =>
  * escolher ou trocar a opção, "Total: R$ 84,64"; se a escolha some numa
  * recotação que ainda traz opções, "Escolha uma opção de entrega. Total: …";
  * se não sobra opção (nenhuma ou erro), só "Total: …". As opções chegarem sem
- * escolha não muda o total: quem fala é o módulo de entrega. Começa calada.
+ * escolha não muda o total: quem fala é o módulo de entrega. Começa calada, e
+ * segue calada quando a 1ª cotação do CEP guardado volta (`restoring`): a
+ * escolha que vem do aparelho não é ação do cliente (WCAG 4.1.3).
  */
 function ShippingTotalAnnouncer({
   shipping,
@@ -168,13 +170,15 @@ function ShippingTotalAnnouncer({
     setPrevious({ key, chosen })
     const total = `Total: ${formatBRL(totalCents)}`
     setMessage(
-      chosen
-        ? total
-        : previous.chosen
-          ? shipping === 'choose'
-            ? `Escolha uma opção de entrega. ${total}`
-            : total
-          : '',
+      previous.key === 'restoring'
+        ? ''
+        : chosen
+          ? total
+          : previous.chosen
+            ? shipping === 'choose'
+              ? `Escolha uma opção de entrega. ${total}`
+              : total
+            : '',
     )
   }
   return (
