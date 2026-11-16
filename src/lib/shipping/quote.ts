@@ -163,21 +163,19 @@ export async function quoteCart(
   if (!quote.ok) return { ok: false, erro: notFound ? 'naoEncontrado' : 'indisponivel' }
 
   const opcoes = quote.services
-    .flatMap((quoted): ShippingOption[] => {
-      const known = SHIPPING_SERVICES.find(({ key }) => key === quoted.service)
-      if (!known) return []
+    .map((quoted): ShippingOption => {
+      // A chave do serviço cotado saiu desta lista (`toQuoted`): a linha sempre existe.
+      const known = SHIPPING_SERVICES.find(({ key }) => key === quoted.service)!
       const { minDays, maxDays } = deliveryWindow(quoted, settings.handlingDays)
-      return [
-        {
-          servico: known.key,
-          transportadora: known.carrier,
-          nome: known.name,
-          precoCentavos: quoted.priceCents,
-          prazoMin: minDays,
-          prazoMax: maxDays,
-          chegaAte: saoPauloDayKey(addBusinessDays(deps.now, maxDays)),
-        },
-      ]
+      return {
+        servico: known.key,
+        transportadora: known.carrier,
+        nome: known.name,
+        precoCentavos: quoted.priceCents,
+        prazoMin: minDays,
+        prazoMax: maxDays,
+        chegaAte: saoPauloDayKey(addBusinessDays(deps.now, maxDays)),
+      }
     })
     .sort((a, b) => a.precoCentavos - b.precoCentavos)
   if (notFound && opcoes.length === 0) return { ok: false, erro: 'naoEncontrado' }

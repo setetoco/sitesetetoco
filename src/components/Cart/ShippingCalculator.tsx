@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, type FormEvent, type RefObject } from 'react'
 import { useForm, type Resolver } from 'react-hook-form'
 import { z } from 'zod'
 
-import { BrField } from '@/components/store/BrField'
+import { BrField, formatBrValue } from '@/components/store/BrField'
 import { Price } from '@/components/store/Price'
 import { LoadingAnnouncer } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
@@ -62,8 +62,6 @@ const NO_DELIVERY = 'Não entregamos neste CEP pelos Correios.'
 /** Ícone de cada serviço, como o protótipo: caminhão no PAC, raio no SEDEX. */
 const SERVICE_ICON: Record<ShippingServiceKey, IconName> = { pac: 'truck', sedex: 'bolt' }
 
-const formatCep = (cep: string) => `${cep.slice(0, 5)}-${cep.slice(5)}`
-
 const businessDays = (days: number) => (days === 1 ? '1 dia útil' : `${days} dias úteis`)
 
 /** "2 a 3 dias úteis" (ou "3 dias úteis" quando o mínimo e o máximo batem). */
@@ -101,7 +99,7 @@ function tagsOf(options: ShippingOption[]): Map<ShippingServiceKey, string[]> {
 }
 
 const placeOf = (body: QuoteBody, cep: string) =>
-  body.local ? `${body.local.cidade}/${body.local.uf}` : formatCep(cep)
+  body.local ? `${body.local.cidade}/${body.local.uf}` : formatBrValue('cep', cep)
 
 /** O que a região viva diz quando a cotação volta. */
 function announcementOf(view: ShippingQuoteView): string {
@@ -438,7 +436,7 @@ export function ShippingCalculator({
                 em 320 px e na coluna de 340 px. */}
             <p className="min-w-0 leading-compacta">
               <span className="block font-semiforte whitespace-nowrap tnum">
-                {formatCep(ready.cep)}
+                {formatBrValue('cep', ready.cep)}
               </span>
               {ready.body.local ? (
                 <>

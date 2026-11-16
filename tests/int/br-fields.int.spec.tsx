@@ -4,8 +4,14 @@ import { useForm } from 'react-hook-form'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { z } from 'zod'
 
-import { BrField } from '@/components/store/BrField'
-import { BR_FIELDS, cepSchema, cpfSchema, mobilePhoneSchema } from '@/lib/brFields'
+import { BrField, formatBrValue } from '@/components/store/BrField'
+import {
+  BR_FIELDS,
+  cepSchema,
+  cpfSchema,
+  mobilePhoneSchema,
+  type BrFieldKind,
+} from '@/lib/brFields'
 
 afterEach(cleanup)
 
@@ -129,5 +135,28 @@ describe('BrField (react-hook-form + máscara)', () => {
     expect(phone.getAttribute('autocomplete')).toBe('tel-national')
     expect(screen.getByLabelText('CEP').getAttribute('inputmode')).toBe('numeric')
     expect(screen.getByLabelText('CPF').getAttribute('inputmode')).toBe('numeric')
+  })
+})
+
+// /code-review CR6: o valor mostrado fora do campo (o CEP calculado do carrinho) usa a
+// máscara do `BR_FIELDS`, a mesma do campo: uma fonte só.
+describe('formatBrValue: o valor fora do campo, com a máscara do campo', () => {
+  const SAMPLES: [BrFieldKind, string, string, string][] = [
+    ['cpf', 'CPF', '52998224725', '529.982.247-25'],
+    ['cep', 'CEP', '09010000', '09010-000'],
+    ['mobilePhone', 'Celular', '11987654321', '(11) 98765-4321'],
+  ]
+
+  test.each(SAMPLES)('%s: só números → o texto com a máscara', (kind, _, digits, masked) => {
+    expect(formatBrValue(kind, digits)).toBe(masked)
+  })
+
+  test('é o mesmo texto que o campo mostra para os mesmos números', () => {
+    render(<Form />)
+    for (const [kind, label, digits] of SAMPLES) {
+      const input = screen.getByLabelText(label) as HTMLInputElement
+      fireEvent.change(input, { target: { value: digits } })
+      expect(formatBrValue(kind, digits)).toBe(input.value)
+    }
   })
 })

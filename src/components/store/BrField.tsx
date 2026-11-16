@@ -2,7 +2,7 @@
 
 import type React from 'react'
 import { Controller, type Control, type FieldPath, type FieldValues } from 'react-hook-form'
-import { PatternFormat } from 'react-number-format'
+import { PatternFormat, patternFormatter } from 'react-number-format'
 
 import { Input } from '@/components/ui/input'
 import { BR_FIELDS, type BrFieldKind } from '@/lib/brFields'
@@ -23,6 +23,13 @@ type Props<T extends FieldValues> = {
   /** Botão ao lado do campo, na mesma linha (ex.: "Calcular" do CEP do carrinho). */
   action?: React.ReactNode
 }
+
+/**
+ * O valor só com números no texto com a máscara do campo ("09010000" →
+ * "09010-000"), para mostrar fora dele: a mesma máscara do `BR_FIELDS`.
+ */
+export const formatBrValue = (kind: BrFieldKind, value: string) =>
+  patternFormatter(value, { format: BR_FIELDS[kind].format })
 
 /**
  * CPF, CEP ou celular com máscara, ligado ao react-hook-form. O formulário
