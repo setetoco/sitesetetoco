@@ -71,7 +71,10 @@ async function calculate(request: IncomingMessage, response: ServerResponse) {
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? '/', `http://localhost:${FAKE_SHIPPING_PORT}`)
   if (request.method === 'POST' && url.pathname === '/api/v2/me/shipment/calculate') {
-    void calculate(request, response)
+    // Corpo abortado no meio (quem chamou desistiu da cotação): 500, e o servidor segue de pé.
+    calculate(request, response).catch(() =>
+      send(response, 500, { message: 'Falha no servidor falso.' }),
+    )
     return
   }
   const viaCep = /^\/viacep\/ws\/(\d{8})\/json\/$/.exec(url.pathname)
