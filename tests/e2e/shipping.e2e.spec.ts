@@ -312,6 +312,28 @@ test.describe('frete no carrinho', () => {
     await expect(summaryLine(page, 'Total')).toHaveText('TotalR$ 57,80')
   })
 
+  test('quem segue para "Finalizar compra" enquanto calcula fica com o foco lá', async ({
+    page,
+  }) => {
+    await guideInCartPage(page)
+    // Segura a resposta da cotação até o cliente sair do módulo.
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(`${base}/carrinho/frete`, async (route) => {
+      await held
+      await route.continue()
+    })
+    await calculate(page, RIO.cep)
+    await expect(summary(page).locator('[data-slot="shipping-skeleton"]')).toBeVisible()
+    const checkout = summary(page).getByRole('link', { name: 'Finalizar compra' })
+    await checkout.focus()
+    release()
+
+    // As opções chegam e o foco não é levado a elas (WCAG 3.2).
+    await expectRioOptions(page)
+    await expect(checkout).toBeFocused()
+  })
+
   test('Tab pelo campo vazio até "Finalizar compra" não acusa erro; Enter no vazio acusa', async ({
     page,
   }) => {

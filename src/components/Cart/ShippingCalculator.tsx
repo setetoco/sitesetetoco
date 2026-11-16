@@ -308,9 +308,10 @@ function OptionsSkeleton() {
  * da trava do resumo (`lockedReasonId`): a rota não é chamada.
  *
  * Foco: depois de "Calcular" com opções, vai para a 1ª opção (o campo sai da
- * tela; o foco não marca o rádio); "Alterar" volta ao campo com o CEP
- * selecionado; uma recotação que tira da tela o controle em foco leva o foco ao
- * campo (nunca ao `body`).
+ * tela; o foco não marca o rádio), a não ser que o cliente já esteja noutro
+ * controle da página (aí o foco fica com ele); "Alterar" volta ao campo com o
+ * CEP selecionado; uma recotação que tira da tela o controle em foco leva o
+ * foco ao campo (nunca ao `body`).
  */
 export function ShippingCalculator({
   quote,
@@ -366,15 +367,18 @@ export function ShippingCalculator({
     // (opções, erro ou "não entregamos"), ele cai. Uma recotação sozinha depois (o "+")
     // nunca leva o foco às opções (WCAG 3.2).
     if (view.status !== 'loading') focusNext.current = null
+    const active = document.activeElement
+    /** O foco ficou sem dono (o controle em foco saiu da tela). */
+    const lost = active === null || active === document.body
     if (wanted === 'options' && calculated) {
-      root.querySelector<HTMLInputElement>('input[type="radio"]')?.focus()
+      // Quem foi para outro controle da página enquanto calculava (o "+", "Finalizar
+      // compra") fica onde está: o pedido de foco cai (WCAG 3.2, 2.4.3).
+      if (lost || root.contains(active)) {
+        root.querySelector<HTMLInputElement>('input[type="radio"]')?.focus()
+      }
     } else if (wanted === 'input' && !calculated) {
       setFocus('cep', { shouldSelect: true })
-    } else if (
-      lastFocused.current &&
-      !lastFocused.current.isConnected &&
-      (document.activeElement === document.body || document.activeElement === null)
-    ) {
+    } else if (lastFocused.current && !lastFocused.current.isConnected && lost) {
       lastFocused.current = null
       if (calculated) root.querySelector<HTMLInputElement>('input[type="radio"]')?.focus()
       else setFocus('cep')

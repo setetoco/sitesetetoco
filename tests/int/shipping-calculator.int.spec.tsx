@@ -545,6 +545,40 @@ describe('ShippingCalculator — opções', () => {
   })
 })
 
+describe('ShippingCalculator — foco depois de "Calcular"', () => {
+  async function calculating() {
+    const reply = deferred()
+    route.mockReturnValue(reply.promise)
+    renderPage(cartWith(vela()))
+    await screen.findByText('1 item')
+    fireEvent.change(cepInput(), { target: { value: '09010000' } })
+    calcButton().focus()
+    await act(async () => fireEvent.click(calcButton()))
+    expect(document.querySelector('[data-slot="shipping-skeleton"]')).toBeTruthy()
+    return reply
+  }
+
+  test('o cliente esperou no módulo → o foco vai à 1ª opção, sem marcá-la', async () => {
+    const reply = await calculating()
+    await act(async () => reply.release(ok(SANTO_ANDRE)))
+    await waitFor(() => expect(options()).toHaveLength(2))
+    expect(document.activeElement).toBe(options()[0])
+    expect(options()[0]!.checked).toBe(false)
+  })
+
+  test.each([
+    ['o "+" da linha', () => screen.getByRole('button', { name: 'Aumentar quantidade' })],
+    ['"Finalizar compra"', () => within(summary()).getByRole('link', { name: 'Finalizar compra' })],
+  ])('o cliente foi para %s enquanto calculava → o foco fica lá (WCAG 3.2)', async (_, control) => {
+    const reply = await calculating()
+    const target = control()
+    target.focus()
+    await act(async () => reply.release(ok(SANTO_ANDRE)))
+    await waitFor(() => expect(options()).toHaveLength(2))
+    expect(document.activeElement).toBe(target)
+  })
+})
+
 describe('ShippingCalculator — erros', () => {
   async function failing(reply: Reply) {
     route.mockResolvedValue(reply)
