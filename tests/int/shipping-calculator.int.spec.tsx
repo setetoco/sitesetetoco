@@ -176,6 +176,77 @@ describe('ShippingCalculator — digitar o CEP', () => {
     expect(route).not.toHaveBeenCalled()
   })
 
+  // Tarefa 12c: o frete é opcional antes do checkout; passar pelo campo vazio não é erro.
+  const leave = async (value: string) => {
+    fireEvent.change(cepInput(), { target: { value } })
+    await act(async () => fireEvent.blur(cepInput()))
+    // a validação do blur é assíncrona: espera ela terminar antes de olhar
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+  }
+  const fieldError = () =>
+    within(summary()).queryByText(/^Informe (o CEP|um CEP válido)/, VISIBLE)?.textContent ?? null
+
+  test('campo vazio + sair dele (Tab) → nenhum erro, nada anunciado', async () => {
+    renderPage(cartWith(vela()))
+    await screen.findByText('1 item')
+    await act(async () => fireEvent.focus(cepInput()))
+    await leave('')
+    expect(cepInput().hasAttribute('aria-invalid')).toBe(false)
+    expect(fieldError()).toBeNull()
+    expect(announcer().textContent).toBe('')
+  })
+
+  test('algo digitado e incompleto + sair → "Informe um CEP válido (8 números)." no campo', async () => {
+    renderPage(cartWith(vela()))
+    await screen.findByText('1 item')
+    await leave('0901')
+    const error = await within(summary()).findByText('Informe um CEP válido (8 números).')
+    expect(cepInput().getAttribute('aria-invalid')).toBe('true')
+    expect(cepInput().getAttribute('aria-describedby')?.split(' ')).toContain(
+      error.closest('[id]')?.id,
+    )
+    expect(route).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['"Calcular"', () => fireEvent.click(calcButton())],
+    ['Enter (envio do formulário)', () => fireEvent.submit(cepInput().form!)],
+  ])(
+    'campo vazio + %s → "Informe o CEP." no campo, foco nele, sem chamar a rota',
+    async (_, send) => {
+      renderPage(cartWith(vela()))
+      await screen.findByText('1 item')
+      await act(async () => send())
+      const error = await within(summary()).findByText('Informe o CEP.')
+      expect(cepInput().getAttribute('aria-invalid')).toBe('true')
+      expect(cepInput().getAttribute('aria-describedby')?.split(' ')).toContain(
+        error.closest('[id]')?.id,
+      )
+      expect(document.activeElement).toBe(cepInput())
+      expect(route).not.toHaveBeenCalled()
+    },
+  )
+
+  test('depois de um erro: corrigir e sair reavalia; apagar tudo e sair limpa o erro', async () => {
+    renderPage(cartWith(vela()))
+    await screen.findByText('1 item')
+    await act(async () => fireEvent.click(calcButton()))
+    await within(summary()).findByText('Informe o CEP.')
+
+    await leave('0901')
+    expect(fieldError()).toBe('Informe um CEP válido (8 números).')
+    await leave('09010000')
+    expect(fieldError()).toBeNull()
+    expect(cepInput().hasAttribute('aria-invalid')).toBe(false)
+
+    await leave('0901')
+    expect(fieldError()).toBe('Informe um CEP válido (8 números).')
+    await leave('')
+    expect(fieldError()).toBeNull()
+    expect(cepInput().hasAttribute('aria-invalid')).toBe(false)
+    expect(route).not.toHaveBeenCalled()
+  })
+
   test('manda o CEP só com números e só as linhas vendáveis, sem `variacao` quando não há', async () => {
     route.mockResolvedValue(ok(SANTO_ANDRE))
     renderPage(cartWith(vela(2), esgotada()))

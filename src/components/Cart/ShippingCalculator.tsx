@@ -1,8 +1,8 @@
 'use client'
 
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect, useId, useMemo, useRef, type FormEvent } from 'react'
-import { useForm, type FieldErrors } from 'react-hook-form'
+import { useEffect, useId, useMemo, useRef, type FormEvent, type RefObject } from 'react'
+import { useForm, type FieldErrors, type Resolver } from 'react-hook-form'
 import { z } from 'zod'
 
 import { BrField } from '@/components/store/BrField'
@@ -20,6 +20,18 @@ import type { QuoteError, ShippingQuote, ShippingQuoteView } from './useShipping
 
 const schema = z.object({ cep: cepSchema })
 type Values = z.infer<typeof schema>
+
+const validate = zodResolver(schema)
+/**
+ * O frete é opcional antes do checkout: quem só passa pelo campo vazio (Tab até
+ * "Finalizar compra") não ouve "Informe o CEP."; o vazio só é erro no "Calcular"
+ * ou Enter (`submitting`, o `context` do useForm). Com algo digitado, o blur valida
+ * como os outros campos.
+ */
+const resolver: Resolver<Values, RefObject<boolean>> = (values, submitting, options) =>
+  !values.cep && !submitting?.current
+    ? { values, errors: {} }
+    : validate(values, submitting, options)
 
 /** Erros do campo (o cliente corrige o CEP): ficam no campo, com `aria-invalid`. */
 const FIELD_ERRORS: Partial<Record<QuoteError, string>> = {
@@ -303,8 +315,11 @@ export function ShippingCalculator({
     const message = view.status === 'error' ? FIELD_ERRORS[view.erro] : undefined
     return message ? { cep: { type: 'server', message } } : undefined
   }, [view])
-  const { control, handleSubmit, setFocus } = useForm<Values>({
-    resolver: zodResolver(schema),
+  /** Lido pelo `resolver`: é envio ("Calcular" ou Enter) ou só blur. */
+  const submitting = useRef(false)
+  const { control, handleSubmit, setFocus } = useForm<Values, RefObject<boolean>>({
+    resolver,
+    context: submitting,
     defaultValues: { cep: quote.cep },
     errors,
     mode: 'onBlur',
@@ -344,11 +359,17 @@ export function ShippingCalculator({
     }
   }, [view, calculated, setFocus])
 
-  const onSubmit = (event: FormEvent<HTMLFormElement>) =>
-    handleSubmit(({ cep }) => {
-      focusNext.current = 'options'
-      quote.calculate(cep)
-    })(event)
+  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    submitting.current = true
+    try {
+      await handleSubmit(({ cep }) => {
+        focusNext.current = 'options'
+        quote.calculate(cep)
+      })(event)
+    } finally {
+      submitting.current = false
+    }
+  }
 
   const tags = tagsOf(options)
 

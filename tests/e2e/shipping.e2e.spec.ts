@@ -282,6 +282,31 @@ test.describe('frete no carrinho', () => {
     await expect(summaryLine(page, 'Total')).toHaveText('TotalR$ 57,80')
   })
 
+  test('Tab pelo campo vazio até "Finalizar compra" não acusa erro; Enter no vazio acusa', async ({
+    page,
+  }) => {
+    await guideInCartPage(page)
+    await expectHydrated(calculateButton(page))
+    await page.locator('body').focus()
+    await tabTo(page, cepField(page))
+    // O frete é opcional antes do checkout: só passar pelo campo não é erro.
+    await tabTo(page, summary(page).getByRole('link', { name: 'Finalizar compra' }), 5)
+    // a validação do blur é assíncrona: deixa a tela assentar antes de olhar
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    )
+    await expect(summary(page).locator('[aria-invalid]')).toHaveCount(0)
+    await expect(summary(page).getByText(/^Informe (o CEP|um CEP válido)/)).toHaveCount(0)
+    await expect(announcer(page)).toHaveText('')
+
+    // Enter no campo vazio: aí sim, "Informe o CEP." no campo, com o foco nele.
+    await cepField(page).focus()
+    await page.keyboard.press('Enter')
+    await expect(cepField(page)).toHaveAttribute('aria-invalid', 'true')
+    await expect(cepField(page)).toHaveAccessibleDescription(/Informe o CEP\./)
+    await expect(cepField(page)).toBeFocused()
+  })
+
   test('com opções e uma escolhida: axe em 1440 e 320 px; em 320 px, toque ≥ 44 px e sem rolagem lateral', async ({
     page,
   }) => {
