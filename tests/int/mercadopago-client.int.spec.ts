@@ -45,4 +45,22 @@ describe('cliente do Mercado Pago', () => {
     // MP sem `results`: lista vazia, nunca undefined
     expect(await gateway.searchPayments('ref-2')).toEqual([])
   })
+
+  test('deviceId vira o cabeçalho de sessão; ausente → sem cabeçalho', async () => {
+    process.env.MERCADOPAGO_ACCESS_TOKEN = 'TEST-sentinela-nao-real'
+    const create = vi
+      .spyOn(Payment.prototype, 'create')
+      .mockResolvedValue({ id: 1 } as Awaited<ReturnType<Payment['create']>>)
+    const gateway = mercadoPagoGateway()
+    const body = { transaction_amount: 10 }
+    await gateway.createPayment(body, 'ref-1', { meliSessionId: 'aparelho-1' })
+    await gateway.createPayment(body, 'ref-2')
+    await gateway.createPayment(body, 'ref-3', {})
+    // O SDK manda `meliSessionId` como X-Meli-Session-Id (dist/types.d.ts).
+    expect(create.mock.calls.map(([data]) => data.requestOptions)).toEqual([
+      { idempotencyKey: 'ref-1', meliSessionId: 'aparelho-1' },
+      { idempotencyKey: 'ref-2' },
+      { idempotencyKey: 'ref-3' },
+    ])
+  })
 })

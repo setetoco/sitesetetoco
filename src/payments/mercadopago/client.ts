@@ -9,7 +9,12 @@ export type { PaymentCreateRequest, PaymentResponse, PaymentSearchResult }
 
 /** O que o adaptador usa do Mercado Pago (API de Payments). Trocável nos testes. */
 export type MercadoPagoGateway = {
-  createPayment(body: PaymentCreateRequest, idempotencyKey: string): Promise<PaymentResponse>
+  /** `meliSessionId`: identificação do aparelho (X-Meli-Session-Id); sem ela o pagamento segue. */
+  createPayment(
+    body: PaymentCreateRequest,
+    idempotencyKey: string,
+    opts?: { meliSessionId?: string },
+  ): Promise<PaymentResponse>
   getPayment(id: string): Promise<PaymentResponse>
   /** Pagamentos da tentativa (`external_reference`), mesmo os que nunca responderam. */
   searchPayments(externalReference: string): Promise<PaymentSearchResult[]>
@@ -25,8 +30,11 @@ export function mercadoPagoGateway(): MercadoPagoGateway {
   if (!accessToken) throw new PaymentError('Pagamento indisponível no momento.', 503)
   const payments = new Payment(new MercadoPagoConfig({ accessToken, options: { timeout: 10_000 } }))
   return {
-    createPayment: (body, idempotencyKey) =>
-      payments.create({ body, requestOptions: { idempotencyKey } }),
+    createPayment: (body, idempotencyKey, { meliSessionId } = {}) =>
+      payments.create({
+        body,
+        requestOptions: { idempotencyKey, ...(meliSessionId ? { meliSessionId } : {}) },
+      }),
     getPayment: (id) => payments.get({ id }),
     searchPayments: async (external_reference) =>
       (await payments.search({ options: { external_reference } })).results ?? [],
