@@ -194,11 +194,16 @@ export function AnnouncementBar({ items, isProduction }: Props) {
         <p
           data-slot="announcement"
           className={cn(
-            'line-clamp-2 min-w-0 text-center leading-compacta transicao-suave',
+            // `-mx-1.5` + `px-1.5`: folga de meio "…" de cada lado, fora da largura do texto.
+            // No corte centralizado, o Chrome centra a 2ª linha sem contar as reticências: elas
+            // passariam até meio "…" da caixa e o recorte as morderia. O texto não muda de lugar.
+            '-mx-1.5 line-clamp-2 min-w-0 text-center leading-compacta transicao-suave',
             fading && 'opacity-0',
           )}
         >
-          <Message {...current} />
+          <span className="block px-1.5">
+            <Message {...current} />
+          </span>
         </p>
         {/* No fluxo, depois do texto (nunca por cima dele em 320 px); realce: a cor padrão do selo é a da barra. */}
         <ExampleSeal
