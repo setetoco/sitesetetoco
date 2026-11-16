@@ -11,6 +11,7 @@ import type {
 } from '@/payments/mercadopago/client'
 import type { Cart } from '@/payload-types'
 
+import { checkoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
@@ -89,6 +90,31 @@ async function initiate(
   return initiateOn(cart, paymentData, customerEmail)
 }
 
+/** Token de teste do Turnstile (a conferência com a Cloudflare é da Tarefa 4). */
+const TURNSTILE_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX'
+
+/**
+ * O que a tela manda além do pagamento, válido por padrão: contato, entrega, frete
+ * visto, token do Turnstile e, no cartão, o CPF do titular. O teste sobrescreve
+ * (`campo: undefined` tira o campo). Corpo que não é objeto vai como está.
+ */
+function withCheckout(paymentData: unknown): unknown {
+  if (!paymentData || typeof paymentData !== 'object') return paymentData
+  const data = paymentData as Record<string, unknown>
+  const payment = data.payment as Record<string, unknown> | undefined
+  const { contact, delivery, shipping } = checkoutData()
+  return {
+    contact,
+    delivery,
+    shipping: { service: shipping.service, seenCents: shipping.cents },
+    turnstileToken: TURNSTILE_TOKEN,
+    ...data,
+    ...(payment?.method === 'card' && !('holderCpf' in payment)
+      ? { payment: { ...payment, holderCpf: CPF } }
+      : {}),
+  }
+}
+
 /** Nova tentativa de pagamento no mesmo carrinho (cliente apertou "pagar" de novo). */
 async function initiateOn(
   cart: Cart,
@@ -96,7 +122,7 @@ async function initiateOn(
   customerEmail = 'cliente@exemplo.com.br',
 ) {
   const req = await createLocalReq({}, payload)
-  req.data = paymentData as Record<string, unknown>
+  req.data = withCheckout(paymentData) as Record<string, unknown>
   const result = await adapter.initiatePayment({
     data: {
       cart: cart as never,
@@ -1045,3 +1071,133 @@ async function staleAttempt(
   }
   return { cart: first.cart, old, paymentId }
 }
+
+describe('entrada do checkout: contato, entrega, frete, Turnstile e CPF do titular', () => {
+  const { contact, delivery } = checkoutData()
+  const withContact = (patch: Record<string, unknown>) => ({
+    ...PIX,
+    contact: { ...contact, ...patch },
+  })
+  const withDelivery = (patch: Record<string, unknown>) => ({
+    ...PIX,
+    delivery: { ...delivery, ...patch },
+  })
+  const withShipping = (patch: Record<string, unknown>) => ({
+    ...PIX,
+    shipping: { service: 'sedex', seenCents: 2350, ...patch },
+  })
+  const withHolder = (holderCpf: unknown) => ({
+    ...CARD,
+    payment: { ...CARD.payment, holderCpf },
+  })
+  const ROBOT = 'Não conseguimos confirmar que você não é um robô. Tente de novo.'
+  const INVALID = 'Dados de pagamento inválidos.'
+  const SHIPPING = 'Escolha uma opção de entrega.'
+  const long = (n: number) => 'a'.repeat(n)
+
+  async function expectRefused(data: unknown, message: string) {
+    const { result, txs } = await initiate(data)
+    expect(result).toEqual({ error: true, status: 400, message })
+    expect(txs).toHaveLength(0)
+    expect(calls).toHaveLength(0)
+  }
+
+  test.each([
+    ['nome vazio', withContact({ name: '' }), 'Digite seu nome e sobrenome.'],
+    ['nome sem sobrenome', withContact({ name: 'Maria' }), 'Digite seu nome e sobrenome.'],
+    ['nome longo', withContact({ name: `Maria ${long(80)}` }), 'Use no máximo 80 caracteres.'],
+    ['celular vazio', withContact({ phone: '' }), 'Informe o celular.'],
+    [
+      'celular sem DDD',
+      withContact({ phone: '987654321' }),
+      'Informe um celular com DDD (11 números).',
+    ],
+    ['CEP vazio', withDelivery({ postalCode: '' }), 'Informe o CEP.'],
+    ['CEP curto', withDelivery({ postalCode: '0131010' }), 'Informe um CEP válido (8 números).'],
+    ['rua vazia', withDelivery({ street: '  ' }), 'Digite a rua.'],
+    ['rua longa', withDelivery({ street: long(81) }), 'Use no máximo 80 caracteres.'],
+    ['número vazio', withDelivery({ number: '' }), 'Obrigatório.'],
+    ['número longo', withDelivery({ number: long(11) }), 'Use no máximo 10 caracteres.'],
+    ['complemento longo', withDelivery({ complement: long(81) }), 'Use no máximo 80 caracteres.'],
+    ['bairro vazio', withDelivery({ district: '' }), 'Digite o bairro.'],
+    ['cidade vazia', withDelivery({ city: '' }), 'Digite a cidade.'],
+    ['UF vazia', withDelivery({ state: '' }), 'Selecione.'],
+    ['UF minúscula', withDelivery({ state: 'sp' }), 'Selecione.'],
+    ['UF fora da lista', withDelivery({ state: 'XX' }), 'Selecione.'],
+    ['destinatário longo', withDelivery({ recipient: long(81) }), 'Use no máximo 80 caracteres.'],
+    ['referência longa', withDelivery({ reference: long(81) }), 'Use no máximo 80 caracteres.'],
+    ['serviço de frete desconhecido', withShipping({ service: 'motoboy' }), SHIPPING],
+    ['sem serviço de frete', withShipping({ service: undefined }), SHIPPING],
+    ['sem token do Turnstile', { ...PIX, turnstileToken: undefined }, ROBOT],
+    ['token do Turnstile vazio', { ...PIX, turnstileToken: '' }, ROBOT],
+    ['cartão sem CPF do titular', withHolder(undefined), 'Informe o CPF.'],
+    ['CPF do titular vazio', withHolder(''), 'Informe o CPF.'],
+    ['CPF do titular inválido', withHolder('11111111111'), 'Informe um CPF válido (11 números).'],
+  ])('%s: 400 com a mensagem do campo, nada criado, MP não chamado', async (_, data, message) => {
+    await expectRefused(data, message)
+  })
+
+  test.each([
+    ['sem contato', { ...PIX, contact: undefined }],
+    ['sem entrega', { ...PIX, delivery: undefined }],
+    ['entrega sem a chave da rua', { ...PIX, delivery: { ...delivery, street: undefined } }],
+    ['sem frete', { ...PIX, shipping: undefined }],
+    ['frete sem valor visto', withShipping({ seenCents: undefined })],
+    ['valor visto negativo', withShipping({ seenCents: -1 })],
+    ['valor visto fracionado', withShipping({ seenCents: 23.5 })],
+    ['valor visto em texto', withShipping({ seenCents: '2350' })],
+    ['token do Turnstile acima de 2048', { ...PIX, turnstileToken: long(2049) }],
+    ['identificação do aparelho acima de 200', { ...PIX, deviceId: long(201) }],
+    ['identificação do aparelho em número', { ...PIX, deviceId: 123 }],
+    ['token do cartão acima de 200', { ...CARD, payment: { ...CARD.payment, token: long(201) } }],
+    [
+      'bandeira acima de 200',
+      { ...CARD, payment: { ...CARD.payment, paymentMethodID: long(201) } },
+    ],
+    ['emissor acima de 200', { ...CARD, payment: { ...CARD.payment, issuerID: '1'.repeat(201) } }],
+  ])('%s: 400 "Dados de pagamento inválidos.", nada criado', async (_, data) => {
+    await expectRefused(data, INVALID)
+  })
+
+  test.each([
+    ['S/N aceito no número', withDelivery({ number: 'S/N' })],
+    [
+      'sem complemento, destinatário e referência',
+      withDelivery({
+        complement: undefined,
+        recipient: undefined,
+        reference: undefined,
+      }),
+    ],
+    ['Pix sem CPF do titular (só o cartão pede)', PIX],
+    ['identificação do aparelho com 200', { ...PIX, deviceId: long(200) }],
+    ['token do Turnstile com 2048', { ...PIX, turnstileToken: long(2048) }],
+    ['cartão com CPF do titular', withHolder(CPF)],
+  ])('%s: pagamento criado', async (_, data) => {
+    const { result, txs } = await initiate(data)
+    expect(result).not.toHaveProperty('error')
+    expect(txs).toHaveLength(1)
+    expect(calls).toHaveLength(1)
+  })
+
+  test('PaymentError com code e details: os dois chegam ao corpo da resposta', async () => {
+    fail = new PaymentError('O frete mudou.', 409, {
+      code: 'SHIPPING_CHANGED',
+      details: { cents: 2500 },
+    })
+    const { result } = await initiate(PIX)
+    expect(result).toEqual({
+      error: true,
+      status: 409,
+      message: 'O frete mudou.',
+      code: 'SHIPPING_CHANGED',
+      details: { cents: 2500 },
+    })
+  })
+
+  test('PaymentError sem code: o corpo não ganha code nem details', async () => {
+    fail = new PaymentError('Recusado.', 409)
+    const { result } = await initiate(PIX)
+    expect(result).toEqual({ error: true, status: 409, message: 'Recusado.' })
+  })
+})

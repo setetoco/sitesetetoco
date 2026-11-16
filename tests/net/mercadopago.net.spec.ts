@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import config from '@/payload.config'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 
+import { checkoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
 import { webhookRequest } from '../helpers/mercadopagoWebhook'
@@ -53,7 +54,16 @@ async function pay(payment: Record<string, unknown>) {
     data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
   })
   const req = await createLocalReq({}, payload)
-  req.data = { payment, payer: { cpf: CPF } }
+  const { contact, delivery, shipping } = checkoutData()
+  // Contato, entrega, frete visto e token de teste do Turnstile; no cartão, o CPF do titular.
+  req.data = {
+    payment: payment.method === 'card' ? { ...payment, holderCpf: CPF } : payment,
+    payer: { cpf: CPF },
+    contact,
+    delivery,
+    shipping: { service: shipping.service, seenCents: shipping.cents },
+    turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX',
+  }
   const result = await adapter.initiatePayment({
     data: {
       cart: cart as never,

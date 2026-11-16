@@ -11,8 +11,10 @@ import { z } from 'zod'
 import { lockCart } from '@/collections/Carts/lockCart'
 import { brand } from '@/lib/brand'
 import { cpfSchema } from '@/lib/brFields'
+import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
 import { TIME_ZONE } from '@/lib/locale'
 import { PAYMENT } from '@/lib/payment'
+import { SHIPPING_SERVICES } from '@/lib/shipping/services'
 import type { Transaction } from '@/payload-types'
 
 import { cartCharge, chargeFor, INSTALLMENTS_UNAVAILABLE, PaymentError, PURCHASED } from './amount'
@@ -23,11 +25,24 @@ const emailSchema = z.email()
 
 const INVALID_INPUT = 'Dados de pagamento inválidos.'
 const CARD_DATA = 'Não foi possível ler os dados do cartão. Confira e tente de novo.'
-const cardField = z.string({ error: CARD_DATA }).min(1, { error: CARD_DATA })
+const ROBOT = 'Não conseguimos confirmar que você não é um robô. Tente de novo.'
+/** Teto dos textos técnicos (token, bandeira, emissor, aparelho): acima disso é corpo forjado. */
+const ID_MAX = 200
+/** Token do Turnstile: a Cloudflare garante até 2048 caracteres. */
+const TURNSTILE_TOKEN_MAX = 2048
+const cardField = z
+  .string({ error: CARD_DATA })
+  .min(1, { error: CARD_DATA })
+  .max(ID_MAX, { error: INVALID_INPUT })
+// Sem o campo vira '' (prefault passa pela validação): mensagem do cpfSchema.
+const cpfField = cpfSchema.prefault('')
+const SHIPPING_KEYS = SHIPPING_SERVICES.map((s) => s.key)
 
 /**
- * O que o navegador manda (etapa 11: Payment Brick) além do carrinho. Todo erro
- * tem mensagem em PT-BR: as do campo aqui, o resto cai em INVALID_INPUT no safeParse.
+ * O que a tela do checkout manda além do carrinho. Todo erro tem mensagem em PT-BR:
+ * as do campo aqui e no contrato do checkout (`contactSchema`, `deliverySchema`), o
+ * resto (campo técnico, chave ausente, texto acima do teto) cai em INVALID_INPUT no
+ * safeParse. Contato, entrega e frete visto ainda não mudam a cobrança (Tarefas 4–7).
  */
 const inputSchema = z.object({
   payment: z.discriminatedUnion(
@@ -38,14 +53,34 @@ const inputSchema = z.object({
         method: z.literal('card'),
         token: cardField,
         paymentMethodID: cardField,
-        issuerID: z.string({ error: CARD_DATA }).regex(/^\d+$/, { error: CARD_DATA }).optional(),
+        issuerID: z
+          .string({ error: CARD_DATA })
+          .max(ID_MAX, { error: INVALID_INPUT })
+          .regex(/^\d+$/, { error: CARD_DATA })
+          .optional(),
         installments: z.number({ error: INSTALLMENTS_UNAVAILABLE }),
+        // CPF de quem é dono do cartão (pode não ser o comprador).
+        holderCpf: cpfField,
       }),
     ],
     { error: 'Forma de pagamento indisponível. Escolha Pix ou cartão.' },
   ),
-  // Sem pagador ou sem CPF vira '' (prefault passa pela validação): mensagem do cpfSchema.
-  payer: z.object({ cpf: cpfSchema.prefault('') }).prefault({}),
+  // CPF do comprador (contato e nota fiscal). Sem pagador vira {}: mensagem do cpfSchema.
+  payer: z.object({ cpf: cpfField }).prefault({}),
+  contact: contactSchema,
+  delivery: deliverySchema,
+  // Frete que a pessoa viu na tela; o servidor recota (Tarefa 5).
+  shipping: z.object({
+    service: z.enum(SHIPPING_KEYS, { error: 'Escolha uma opção de entrega.' }),
+    seenCents: z.number().int().nonnegative(),
+  }),
+  // Sem token = o Turnstile não carregou na tela: a mesma mensagem da conferência.
+  turnstileToken: z
+    .string({ error: ROBOT })
+    .min(1, { error: ROBOT })
+    .max(TURNSTILE_TOKEN_MAX, { error: INVALID_INPUT }),
+  // Identificação do aparelho (script de segurança do MP); sem ela o pagamento segue.
+  deviceId: z.string().max(ID_MAX, { error: INVALID_INPUT }).optional(),
 })
 
 /** Data no formato do Mercado Pago, no fuso da loja: 2026-11-03T15:00:00.000-03:00. */
@@ -387,8 +422,16 @@ export const initiatePayment =
           })
         }
       }
-      if (error instanceof PaymentError)
-        return { error: true, status: error.status, message: error.message }
+      if (error instanceof PaymentError) {
+        const { status, message, code, details } = error
+        return {
+          error: true,
+          status,
+          message,
+          ...(code ? { code } : {}),
+          ...(details ? { details } : {}),
+        }
+      }
       // Sem dados do pagador nem detalhe do MP no log: só a transação e o tipo do erro.
       payload.logger.error({
         msg: paymentCreated

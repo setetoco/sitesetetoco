@@ -10,14 +10,24 @@ import {
 import { installmentPlan, orderTotals } from '@/lib/payment'
 import { idOf } from '@/lib/product/stock'
 
-/** Erro de pagamento com mensagem para o cliente (PT-BR) e o status HTTP da resposta. */
+/**
+ * Erro de pagamento com mensagem para o cliente (PT-BR) e o status HTTP da resposta.
+ * `code` e `details` (opcionais) vão ao corpo para a tela reagir (ex.: frete que mudou);
+ * nunca levam dado pessoal.
+ */
 export class PaymentError extends Error {
+  readonly code?: string
+  readonly details?: Record<string, unknown>
+
   constructor(
     message: string,
     readonly status = 400,
+    extra: { code?: string; details?: Record<string, unknown> } = {},
   ) {
     super(message)
     this.name = 'PaymentError'
+    this.code = extra.code
+    this.details = extra.details
   }
 }
 
