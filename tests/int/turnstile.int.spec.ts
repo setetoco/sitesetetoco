@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {
   requestIp,
@@ -17,7 +17,10 @@ const SITEVERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 const SITE = 'NEXT_PUBLIC_TURNSTILE_SITE_KEY'
 const SECRET = 'TURNSTILE_SECRET_KEY'
 
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 describe('variáveis do Turnstile', () => {
   test('em produção, cada variável ausente, vazia ou com espaço para a subida com o nome, nunca o valor', () => {
@@ -74,6 +77,13 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
 describe('conferência do token (siteverify)', () => {
+  /** Tudo o que foi para o log de erro, numa linha só. */
+  let logged: () => string
+  beforeEach(() => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    logged = () => spy.mock.calls.map((call) => call.map(String).join(' ')).join('\n')
+  })
+
   test('POST de formulário com segredo, token e IP; success true → true', async () => {
     const cf = cloudflare(() => json({ success: true }))
     const ok = await verifyTurnstile('tok-1', '203.0.113.7', { fetch: cf.fetch, secretKey: 'seg' })
@@ -114,6 +124,57 @@ describe('conferência do token (siteverify)', () => {
   ])('%s → false', async (_, respond) => {
     const cf = cloudflare(respond)
     expect(await verifyTurnstile('tok', null, { fetch: cf.fetch, secretKey: 'seg' })).toBe(false)
+  })
+
+  test('aceito → nada no log', async () => {
+    const cf = cloudflare(() => json({ success: true, 'error-codes': [] }))
+    await verifyTurnstile('tok', null, { fetch: cf.fetch, secretKey: 'seg' })
+    expect(logged()).toBe('')
+  })
+
+  test('recusa vai para o log com os códigos da Cloudflare, sem token, segredo nem IP', async () => {
+    const cf = cloudflare(() =>
+      json({ success: false, 'error-codes': ['invalid-input-secret', 'internal-error'] }),
+    )
+    const ok = await verifyTurnstile('0.TokDoCliente_123', '203.0.113.7', {
+      fetch: cf.fetch,
+      secretKey: '0x4SegredoDaLoja',
+    })
+    expect(ok).toBe(false)
+    expect(logged()).toBe('Turnstile: recusado (invalid-input-secret, internal-error)')
+  })
+
+  test.each([
+    ['sem `error-codes`', { success: false }],
+    ['`error-codes` que não é lista', { success: false, 'error-codes': 'invalid-input-secret' }],
+    ['lista vazia', { success: false, 'error-codes': [] }],
+  ])('recusa com %s → log sem código', async (_, body) => {
+    const cf = cloudflare(() => json(body))
+    await verifyTurnstile('tok', null, { fetch: cf.fetch, secretKey: 'seg' })
+    expect(logged()).toBe('Turnstile: recusado (sem código)')
+  })
+
+  test('só código no formato da Cloudflare vai para o log: o resto da resposta fica fora', async () => {
+    const cf = cloudflare(() =>
+      json({
+        success: false,
+        'error-codes': [
+          'timeout-or-duplicate',
+          '0.TokDoCliente_123',
+          '0x4SegredoDaLoja',
+          'linha\nfalsa no log',
+          42,
+          { cpf: '12345678909' },
+          null,
+        ],
+        hostname: 'loja.example',
+      }),
+    )
+    await verifyTurnstile('0.TokDoCliente_123', null, {
+      fetch: cf.fetch,
+      secretKey: '0x4SegredoDaLoja',
+    })
+    expect(logged()).toBe('Turnstile: recusado (timeout-or-duplicate)')
   })
 
   test('sem resposta em 5 s → aborta e dá false', async () => {

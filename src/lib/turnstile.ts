@@ -6,6 +6,7 @@ export const TURNSTILE_TEST_SECRET_KEY = '1x0000000000000000000000000000000AA'
 
 const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 const TIMEOUT_MS = 5_000
+const ERROR_CODE = /^[a-z-]{1,40}$/
 
 export type TurnstileEnv = { siteKey: string; secretKey: string }
 
@@ -41,9 +42,20 @@ export function requestIp(headers: Headers): string | null {
 }
 
 /**
+ * Motivos da recusa para o log: só o que tem o formato dos códigos da Cloudflare
+ * (`invalid-input-secret`, `timeout-or-duplicate`). O resto da resposta fica fora.
+ */
+const errorCodes = (raw: unknown): string[] =>
+  Array.isArray(raw)
+    ? raw.filter((code): code is string => typeof code === 'string' && ERROR_CODE.test(code))
+    : []
+
+/**
  * Confere o token do Turnstile na Cloudflare. Só `success: true` passa: recusa,
  * resposta estranha, rede fora ou 5 s sem resposta dão `false` (segurança antes
- * de disponibilidade). Token e segredo nunca vão para log.
+ * de disponibilidade). A recusa vai para o log com os códigos da Cloudflare
+ * (segredo errado ou vencido não pode recusar todo cliente sem rastro); token e
+ * segredo nunca vão para log.
  */
 export async function verifyTurnstile(
   token: string,
@@ -64,8 +76,11 @@ export async function verifyTurnstile(
       console.error(`Turnstile: siteverify respondeu HTTP ${res.status}`)
       return false
     }
-    const result = (await res.json()) as { success?: unknown }
-    return result.success === true
+    const result = (await res.json()) as { success?: unknown; 'error-codes'?: unknown }
+    if (result.success === true) return true
+    const codes = errorCodes(result['error-codes']).join(', ') || 'sem código'
+    console.error(`Turnstile: recusado (${codes})`)
+    return false
   } catch (error) {
     console.error(`Turnstile: siteverify falhou (${(error as Error)?.name})`)
     return false
