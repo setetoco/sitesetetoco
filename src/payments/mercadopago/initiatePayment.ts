@@ -12,6 +12,7 @@ import { lockCart } from '@/collections/Carts/lockCart'
 import { brand } from '@/lib/brand'
 import { cpfSchema } from '@/lib/brFields'
 import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
+import { shippingForCharge } from '@/lib/checkout/shippingCharge'
 import { TIME_ZONE } from '@/lib/locale'
 import { PAYMENT } from '@/lib/payment'
 import type { QuoteDeps } from '@/lib/shipping/quote'
@@ -44,7 +45,7 @@ const SHIPPING_KEYS = SHIPPING_SERVICES.map((s) => s.key)
  * O que a tela do checkout manda além do carrinho. Todo erro tem mensagem em PT-BR:
  * as do campo aqui e no contrato do checkout (`contactSchema`, `deliverySchema`), o
  * resto (campo técnico, chave ausente, texto acima do teto) cai em INVALID_INPUT no
- * safeParse. Contato, entrega e frete visto ainda não mudam a cobrança (Tarefas 4–7).
+ * safeParse.
  */
 const inputSchema = z.object({
   payment: z.discriminatedUnion(
@@ -71,7 +72,7 @@ const inputSchema = z.object({
   payer: z.object({ cpf: cpfField }).prefault({}),
   contact: contactSchema,
   delivery: deliverySchema,
-  // Frete que a pessoa viu na tela; o servidor recota (Tarefa 5).
+  // Frete que a pessoa viu na tela; o servidor recota (`shippingForCharge`) e cobra o dele.
   shipping: z.object({
     service: z.enum(SHIPPING_KEYS, { error: 'Escolha uma opção de entrega.' }),
     seenCents: z.number().int().nonnegative(),
@@ -104,7 +105,7 @@ type Initiate = PaymentAdapter['initiatePayment']
 
 /**
  * O que o checkout usa de fora (rede, relógio, segredos), injetável nos testes:
- * Turnstile e cotação do frete (Tarefa 5). Montado a cada pedido.
+ * Turnstile e cotação do frete (`shippingForCharge`). Montado a cada pedido.
  */
 export type CheckoutDeps = {
   fetch: typeof fetch
@@ -288,8 +289,9 @@ async function createAttempt(
 
 /**
  * Inicia o pagamento: valida o pedido do navegador, confere o Turnstile (recusa
- * → 403 `turnstile`, sem tocar no carrinho nem no MP), calcula o valor pelo banco,
- * cria a transação `pending` com uma referência própria (UUID) e só então o
+ * → 403 `turnstile`, sem tocar no carrinho nem no MP), calcula o valor pelo banco
+ * (produtos do `cartCharge` + frete recotado do `shippingForCharge`, gravados com
+ * a entrega e o contato), cria a transação `pending` com uma referência própria (UUID) e só então o
  * pagamento no MP, com essa referência como `external_reference` e chave de
  * idempotência. Antes, resolve as tentativas anteriores do mesmo carrinho e cria
  * a transação com o carrinho travado (sem cobrança em dobro). Erro esperado volta como dado
@@ -308,7 +310,7 @@ export const initiatePayment =
       // Mensagem padrão só desta validação (o locale global do zod fica como está).
       const parsed = inputSchema.safeParse(req.data, { error: () => INVALID_INPUT })
       if (!parsed.success) throw new PaymentError(parsed.error.issues[0]?.message ?? INVALID_INPUT)
-      const { payment, payer } = parsed.data
+      const { payment, payer, contact, delivery } = parsed.data
       method = payment.method
       // E-mail do comprador (convidado): vai ao MP como `payer.email`; inválido lá vira 400 sem campo.
       if (!emailSchema.safeParse(data.customerEmail).success) {
@@ -323,11 +325,24 @@ export const initiatePayment =
       if (!human) throw new PaymentError(ROBOT, 403, { code: 'turnstile' })
 
       const { items, totalCents } = await cartCharge(req, data.cart)
-      // Frete 0 até o checkout cotar e gravar o frete (etapa 11, Tarefa 5).
+      // Frete recotado com o CEP da entrega e todos os itens cobrados; recusado = nada gravado.
+      const shipping = await shippingForCharge(
+        req,
+        {
+          delivery,
+          shipping: parsed.data.shipping,
+          items: items.map(({ product, variant, quantity }) => ({
+            produto: product,
+            ...(variant ? { variacao: variant } : {}),
+            quantidade: quantity,
+          })),
+        },
+        deps.quote,
+      )
       const { amountCents, installments } = chargeFor(
         payment.method,
         totalCents,
-        0,
+        shipping.cents,
         payment.method === 'card' ? payment.installments : 1,
       )
       const client = gateway() // sem Access Token: para aqui, antes de criar a transação
@@ -353,6 +368,9 @@ export const initiatePayment =
         mercadopago: { reference },
         status: 'pending',
         billingAddress: data.billingAddress,
+        delivery,
+        shipping,
+        contact,
       })
       transactionID = transaction.id
 

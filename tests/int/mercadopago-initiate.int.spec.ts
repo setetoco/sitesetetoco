@@ -1,3 +1,4 @@
+import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import { createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -10,7 +11,7 @@ import type {
   PaymentResponse,
 } from '@/payments/mercadopago/client'
 import type { CheckoutDeps } from '@/payments/mercadopago/initiatePayment'
-import type { Cart } from '@/payload-types'
+import type { Cart, Shipping as ShippingDoc } from '@/payload-types'
 
 import { checkoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
@@ -87,7 +88,22 @@ let siteverify: () => Promise<Response>
 /** Corpos (segredo, token, IP) que chegaram ao `siteverify` falso. */
 let siteverified: Record<string, string>[]
 
-/** Dependências do checkout sem rede: Turnstile falso; a cotação do frete fica para a Tarefa 5. */
+const VIACEP = 'http://viacep.teste'
+const ME = 'http://melhorenvio.teste'
+/** URLs que a cotação do frete chamou (ViaCEP e Melhor Envio falsos). */
+let quoted: string[]
+/** ViaCEP falso: o CEP das fixtures (`checkoutData`) é São Paulo/SP. */
+let viaCep: () => Response
+/** Melhor Envio falso: PAC R$ 18,27 e SEDEX R$ 23,50 (o frete visto das fixtures). */
+let melhorEnvio: () => Response
+const meService = (id: number, price = id === 1 ? '18.27' : '23.50') => ({
+  id,
+  name: id === 1 ? 'PAC' : 'SEDEX',
+  price,
+  delivery_range: { min: id === 1 ? 5 : 1, max: id === 1 ? 7 : 2 },
+})
+
+/** Dependências do checkout sem rede: Turnstile, ViaCEP e Melhor Envio falsos. */
 const checkoutDeps = (): CheckoutDeps => ({
   fetch: (async (_url: string, init: RequestInit) => {
     siteverified.push(Object.fromEntries(new URLSearchParams(init.body as URLSearchParams)))
@@ -96,11 +112,15 @@ const checkoutDeps = (): CheckoutDeps => ({
   now: () => new Date(),
   turnstileSecret: 'segredo-do-teste',
   quote: {
-    fetch: async () => {
-      throw new Error('cotação não usada aqui')
-    },
-    melhorEnvio: { token: 'x', baseUrl: 'http://127.0.0.1:9', contactEmail: 'loja@exemplo.com.br' },
-    viaCepBaseUrl: 'http://127.0.0.1:9',
+    fetch: (async (url: string) => {
+      const href = String(url)
+      quoted.push(href)
+      if (href.startsWith(VIACEP)) return viaCep()
+      if (href.startsWith(ME)) return melhorEnvio()
+      throw new Error(`URL inesperada no teste: ${href}`)
+    }) as unknown as typeof fetch,
+    melhorEnvio: { token: 'x', baseUrl: ME, contactEmail: 'loja@exemplo.com.br' },
+    viaCepBaseUrl: VIACEP,
     now: new Date(),
   },
 })
@@ -175,8 +195,16 @@ async function initiateOn(
   return { result, txs: txs.docs, cart }
 }
 
+let shippingBefore: ShippingDoc
+
 beforeAll(async () => {
   payload = await getPayload({ config })
+  // A cotação lê o painel "Frete": CEP de origem e os dois serviços ligados.
+  shippingBefore = await payload.findGlobal({ slug: 'shipping', depth: 0, overrideAccess: true })
+  await payload.updateGlobal({
+    slug: 'shipping',
+    data: { originCep: '09010000', handlingDays: 2, services: ['pac', 'sedex'] },
+  })
   const photo = await fakeMedia(payload)
   productID = (
     await payload.create({
@@ -213,6 +241,9 @@ beforeEach(() => {
   gatewayBuilt = 0
   siteverify = async () => Response.json({ success: true })
   siteverified = []
+  quoted = []
+  viaCep = () => Response.json({ cep: '01310-100', localidade: 'São Paulo', uf: 'SP' })
+  melhorEnvio = () => Response.json([meService(1), meService(2)])
   calls = []
   fail = null
   searched = []
@@ -224,7 +255,17 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
-afterAll(() => deleteDocsCreatedSince(startedAt))
+// o global é um só no banco de teste: devolve o que estava lá (nunca salvo: sem linha)
+afterAll(async () => {
+  if (!shippingBefore.createdAt) {
+    const adapter = payload.db as unknown as PostgresAdapter
+    await adapter.drizzle.delete(adapter.tables.shipping!)
+  } else {
+    const { originCep, handlingDays, services } = shippingBefore
+    await payload.db.updateGlobal({ slug: 'shipping', data: { originCep, handlingDays, services } })
+  }
+  await deleteDocsCreatedSince(startedAt)
+})
 
 describe('iniciar pagamento no Mercado Pago', () => {
   test('Pix: transação pending antes do pagamento, referência própria da tentativa, desconto e validade de 1 h', async () => {
@@ -244,7 +285,7 @@ describe('iniciar pagamento no Mercado Pago', () => {
     expect(body.external_reference).toBe(reference)
     expect(key).toBe(reference)
     expect(body.payment_method_id).toBe('pix')
-    expect(body.transaction_amount).toBe(95) // 2 × R$ 50,00 com 5%
+    expect(body.transaction_amount).toBe(118.5) // 2 × R$ 50,00 com 5% + SEDEX R$ 23,50 cheio
     // Qualidade do MP: nome na fatura do cartão e itens do pedido (antifraude).
     expect(body.statement_descriptor).toBe('LOJA 7 TOCO')
     expect(body.additional_info?.items).toEqual([
@@ -265,7 +306,7 @@ describe('iniciar pagamento no Mercado Pago', () => {
     expect(expires - before).toBeLessThanOrEqual(60 * 60_000 + 60_000)
     expect(tx).toMatchObject({
       status: 'pending',
-      amount: 9500,
+      amount: 11850,
       currency: 'BRL',
       paymentMethod: 'mercadopago',
     })
@@ -292,7 +333,7 @@ describe('iniciar pagamento no Mercado Pago', () => {
     })
   })
 
-  test('cartão: total sem desconto, parcelas pedidas, token e emissor', async () => {
+  test('cartão: total com frete sem desconto, parcelas pedidas, token e emissor', async () => {
     const { result, txs } = await initiate({
       payment: {
         method: 'card',
@@ -305,14 +346,14 @@ describe('iniciar pagamento no Mercado Pago', () => {
     })
     const { body } = calls[0]!
     expect(body).toMatchObject({
-      transaction_amount: 100,
+      transaction_amount: 123.5, // 2 × R$ 50,00 + SEDEX R$ 23,50, sem desconto
       installments: 3,
       token: 'tok_1',
       payment_method_id: 'master',
       issuer_id: 24,
     })
     expect(body.date_of_expiration).toBeUndefined()
-    expect(txs[0]).toMatchObject({ amount: 10000, status: 'pending' })
+    expect(txs[0]).toMatchObject({ amount: 12350, status: 'pending' })
     expect(result).not.toHaveProperty('pix')
   })
 
@@ -1256,6 +1297,8 @@ describe('entrada do checkout: contato, entrega, frete, Turnstile e CPF do titul
       expect(gatewayBuilt).toBe(0)
       expect(calls).toHaveLength(0)
       expect(txs).toHaveLength(0)
+      // Turnstile recusado não chama o Melhor Envio (nem o ViaCEP).
+      expect(quoted).toEqual([])
     },
   )
 
@@ -1283,5 +1326,87 @@ describe('entrada do checkout: contato, entrega, frete, Turnstile e CPF do titul
     fail = new PaymentError('Recusado.', 409)
     const { result } = await initiate(PIX)
     expect(result).toEqual({ error: true, status: 409, message: 'Recusado.' })
+  })
+})
+
+describe('frete recotado no pagamento: o servidor cobra produtos + frete', () => {
+  const { contact, delivery } = checkoutData()
+  const SEDEX = { service: 'sedex', cents: 2350, minDays: 3, maxDays: 4 }
+
+  /** Nada criado: nem transação, nem cliente do MP, nem pagamento. */
+  function expectNothingCreated(txs: unknown[]) {
+    expect(txs).toHaveLength(0)
+    expect(gatewayBuilt).toBe(0)
+    expect(calls).toHaveLength(0)
+  }
+
+  test('transação gravada com delivery/shipping/contact; cotação com o CEP da entrega', async () => {
+    const { result, txs } = await initiate(PIX)
+    expect(result).not.toHaveProperty('error')
+    expect(txs).toHaveLength(1)
+    expect(txs[0]).toMatchObject({ delivery, shipping: SEDEX, contact, amount: 11850 })
+    expect(quoted.some((url) => url === `${VIACEP}/ws/${delivery.postalCode}/json/`)).toBe(true)
+  })
+
+  test('cartão com PAC: produtos + PAC, em 3x, e o PAC gravado', async () => {
+    const { result, txs } = await initiate({
+      ...CARD,
+      payment: { ...CARD.payment, installments: 3 },
+      shipping: { service: 'pac', seenCents: 1827 },
+    })
+    expect(result).not.toHaveProperty('error')
+    expect(calls[0]!.body).toMatchObject({ transaction_amount: 118.27, installments: 3 })
+    expect(txs[0]).toMatchObject({
+      amount: 11827,
+      shipping: { service: 'pac', cents: 1827, minDays: 7, maxDays: 9 },
+    })
+  })
+
+  test('preço mudou → 409 frete_mudou com cents, nada criado', async () => {
+    melhorEnvio = () => Response.json([meService(1), meService(2, '25.00')])
+    const { result, txs } = await initiate(PIX)
+    expect(result).toEqual({
+      error: true,
+      status: 409,
+      code: 'frete_mudou',
+      details: { cents: 2500 },
+      message: 'O frete mudou para R$\u00a025,00. Confira o novo total e confirme.',
+    })
+    expectNothingCreated(txs)
+  })
+
+  test('serviço sumiu → 409 frete_indisponivel, nada criado', async () => {
+    melhorEnvio = () => Response.json([meService(1)])
+    const { result, txs } = await initiate(PIX)
+    expect(result).toMatchObject({ error: true, status: 409, code: 'frete_indisponivel' })
+    expectNothingCreated(txs)
+  })
+
+  test('UF do ViaCEP diferente → 400 endereco_cep, nada criado', async () => {
+    viaCep = () => Response.json({ cep: '01310-100', localidade: 'São Paulo', uf: 'RJ' })
+    const { result, txs } = await initiate(PIX)
+    expect(result).toEqual({
+      error: true,
+      status: 400,
+      code: 'endereco_cep',
+      message: 'A cidade e o estado não batem com o CEP. Confira.',
+    })
+    expectNothingCreated(txs)
+  })
+
+  test('ViaCEP fora → aceita o endereço digitado e cobra', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    viaCep = () => Response.json({}, { status: 500 })
+    const { result, txs } = await initiate(PIX)
+    expect(result).not.toHaveProperty('error')
+    expect(txs[0]).toMatchObject({ amount: 11850, shipping: SEDEX })
+  })
+
+  test('Melhor Envio fora → 503 frete_fora, nada criado', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    melhorEnvio = () => Response.json({ message: 'x' }, { status: 500 })
+    const { result, txs } = await initiate(PIX)
+    expect(result).toMatchObject({ error: true, status: 503, code: 'frete_fora' })
+    expectNothingCreated(txs)
   })
 })
