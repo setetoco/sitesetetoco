@@ -695,6 +695,53 @@ describe('ShippingCalculator — erros', () => {
     expect(document.activeElement).toBe(plus)
   })
 
+  // /code-review CR2: o erro é da resposta que o trouxe; a resposta seguinte sem ele o tira.
+  test('404 → recotação sozinha traz opções → "Alterar": o campo volta sem o erro antigo', async () => {
+    await failing({ status: 404, body: { erro: 'naoEncontrado' } })
+    await within(summary()).findByText(NOT_FOUND, VISIBLE)
+    route.mockResolvedValue(ok(SANTO_ANDRE))
+    pressPlus()
+    await waitFor(() => expect(options()).toHaveLength(2), { timeout: 2000 })
+    await act(async () =>
+      fireEvent.click(within(summary()).getByRole('button', { name: 'Alterar CEP' })),
+    )
+    await waitFor(() => expect(document.activeElement).toBe(cepInput()))
+    expect(cepInput().value).toBe('09010-000')
+    expect(notFound()).toBeNull()
+    expect(cepInput().hasAttribute('aria-invalid')).toBe(false)
+  })
+
+  test('404 → recotação sozinha volta "agora não": o campo perde o erro do CEP e fica só a mensagem', async () => {
+    await failing({ status: 404, body: { erro: 'naoEncontrado' } })
+    await within(summary()).findByText(NOT_FOUND, VISIBLE)
+    route.mockResolvedValue({ status: 503, body: { erro: 'indisponivel' } })
+    pressPlus()
+    await within(summary()).findByText(
+      'Não foi possível calcular o frete agora. Tente de novo em instantes.',
+      VISIBLE,
+      { timeout: 2000 },
+    )
+    expect(notFound()).toBeNull()
+    expect(cepInput().hasAttribute('aria-invalid')).toBe(false)
+  })
+
+  test('erro de digitação na tela + recotação sozinha que volta "agora não": o erro de digitação fica', async () => {
+    await failing({ status: 404, body: { erro: 'naoEncontrado' } })
+    await within(summary()).findByText(NOT_FOUND, VISIBLE)
+    await leave('0901')
+    const typed = () => within(summary()).queryByText('Informe um CEP válido (8 números).', VISIBLE)
+    expect(typed()).not.toBeNull()
+    route.mockResolvedValue({ status: 503, body: { erro: 'indisponivel' } })
+    pressPlus()
+    await within(summary()).findByText(
+      'Não foi possível calcular o frete agora. Tente de novo em instantes.',
+      VISIBLE,
+      { timeout: 2000 },
+    )
+    expect(typed()).not.toBeNull()
+    expect(cepInput().getAttribute('aria-invalid')).toBe('true')
+  })
+
   test('503 → "Não foi possível calcular o frete agora. Tente de novo em instantes."', async () => {
     await failing({ status: 503, body: { erro: 'indisponivel' } })
     const text = 'Não foi possível calcular o frete agora. Tente de novo em instantes.'

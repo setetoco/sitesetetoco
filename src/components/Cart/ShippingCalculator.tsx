@@ -335,7 +335,10 @@ export function ShippingCalculator({
 
   const serverError = view.status === 'error' ? FIELD_ERRORS[view.erro] : undefined
   const submitting = useRef(false)
-  const { control, handleSubmit, setFocus, setError } = useForm<Values, Validation>({
+  const { control, handleSubmit, setFocus, setError, clearErrors, getFieldState } = useForm<
+    Values,
+    Validation
+  >({
     resolver,
     context: {
       submitting,
@@ -347,12 +350,14 @@ export function ShippingCalculator({
     reValidateMode: 'onBlur',
   })
 
-  // O erro da rota é da resposta na tela (`view`): cada resposta com ele marca o campo. Por
+  // O erro da rota é da resposta na tela (`view`): cada resposta com ele marca o campo, a
+  // seguinte sem ele o tira (o erro de digitação, do `resolver`, não é mexido). Por
   // `setError`, que não toca no foco: a prop `errors` do useForm leva o foco ao campo a
   // cada resposta, até na recotação que o cliente não pediu (WCAG 3.2).
   useEffect(() => {
     if (serverError) setError('cep', { type: 'server', message: serverError })
-  }, [view, serverError, setError])
+    else if (getFieldState('cep').error?.type === 'server') clearErrors('cep')
+  }, [view, serverError, setError, clearErrors, getFieldState])
 
   const ready = view.status === 'ready' ? view : null
   const options = ready?.body.opcoes ?? []
