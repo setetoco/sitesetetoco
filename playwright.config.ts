@@ -46,17 +46,31 @@ export default defineConfig({
   // No fim da rodada, as linhas do catálogo do e2e saem do banco de teste, mesmo com
   // `--grep`, rodada abortada ou depois dos retries (tests/helpers/globalTeardown.ts).
   globalTeardown: './tests/helpers/globalTeardown.ts',
-  webServer: {
-    // Antes de subir: limpa só o cache de dados do dev (globais e categorias de outro
-    // banco ou de outra rodada ficariam lá) e grava no banco de teste a home do protótipo
-    // e o catálogo do e2e (o catálogo é cacheado: gravado depois, não apareceria).
-    command:
-      'rm -rf .next/dev/cache/fetch-cache && pnpm exec tsx tests/helpers/seedHomeCli.ts --catalog-fixtures && pnpm dev',
-    // o seed fala com o Neon antes do servidor subir: mais que o minuto padrão
-    timeout: 180_000,
-    // Never reuse a running dev server: it would be connected to the dev database.
-    reuseExistingServer: false,
-    env: testEnv,
-    url: 'http://localhost:3000',
-  },
+  webServer: [
+    {
+      // O Melhor Envio e o ViaCEP falsos do e2e do frete (tests/helpers/fakeShipping.ts).
+      command: 'pnpm exec tsx tests/helpers/fakeShipping.ts',
+      port: 3999,
+      reuseExistingServer: false,
+    },
+    {
+      // Antes de subir: limpa só o cache de dados do dev (globais e categorias de outro
+      // banco ou de outra rodada ficariam lá) e grava no banco de teste a home do protótipo,
+      // o global "Frete" e o catálogo do e2e (o catálogo é cacheado: gravado depois, não
+      // apareceria).
+      command:
+        'rm -rf .next/dev/cache/fetch-cache && pnpm exec tsx tests/helpers/seedHomeCli.ts --catalog-fixtures && pnpm dev',
+      // o seed fala com o banco antes do servidor subir: mais que o minuto padrão
+      timeout: 180_000,
+      // Never reuse a running dev server: it would be connected to the dev database.
+      reuseExistingServer: false,
+      // A cotação do carrinho fala com o servidor falso, nunca com a rede.
+      env: {
+        ...testEnv,
+        MELHOR_ENVIO_BASE_URL: 'http://localhost:3999',
+        VIACEP_BASE_URL: 'http://localhost:3999/viacep',
+      },
+      url: 'http://localhost:3000',
+    },
+  ],
 })

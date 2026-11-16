@@ -5,7 +5,8 @@
  * `--real-announcement` (só o `test:perf`), soma ao cabeçalho um aviso real
  * (tests/helpers/realAnnouncement.ts). Com `--catalog-fixtures` (e2e e
  * `test:perf`), grava também o catálogo do e2e (tests/helpers/catalogFixtures.ts),
- * antes de o servidor subir e cachear o catálogo.
+ * antes de o servidor subir e cachear o catálogo. Grava sempre o global "Frete"
+ * do seed (sem o CEP de origem, a cotação do carrinho responde "agora não").
  */
 import 'dotenv/config'
 
@@ -18,11 +19,13 @@ loadTestEnv()
 
 const { default: config } = await import('../../src/payload.config')
 const { seedHome } = await import('../../src/endpoints/seed/seedHome')
+const { shippingSettingsData } = await import('../../src/endpoints/seed')
 const { REAL_ANNOUNCEMENT } = await import('./realAnnouncement')
 const { seedCatalogFixtures } = await import('./catalogFixtures')
 
 const payload = await getPayload({ config })
 await seedHome(payload)
+await payload.updateGlobal({ slug: 'shipping', data: shippingSettingsData })
 if (process.argv.includes('--real-announcement')) {
   const header = await payload.findGlobal({ slug: 'header', depth: 0 })
   await payload.updateGlobal({
