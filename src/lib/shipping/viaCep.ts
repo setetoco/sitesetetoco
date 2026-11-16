@@ -1,5 +1,7 @@
+/** Rua e bairro só quando o ViaCEP os tem (CEP geral da cidade vem sem eles). */
 type LookupResult =
-  { ok: true; city: string; uf: string } | { ok: false; reason: 'notFound' | 'unavailable' }
+  | { ok: true; city: string; uf: string; street?: string; district?: string }
+  | { ok: false; reason: 'notFound' | 'unavailable' }
 
 /** Base do ViaCEP em produção (a dos testes vem de `viaCepBaseUrl`). */
 export const VIACEP_PRODUCTION_URL = 'https://viacep.com.br'
@@ -11,7 +13,7 @@ const isFilled = (value: unknown): value is string =>
   typeof value === 'string' && value.trim() !== ''
 
 /**
- * Confirma a cidade/UF de um CEP no ViaCEP (`GET /ws/{cep}/json/`). CEP fora
+ * Confirma a cidade/UF (e a rua e o bairro, se houver) de um CEP no ViaCEP (`GET /ws/{cep}/json/`). CEP fora
  * de 8 números nem vai ao ViaCEP; `{ "erro": true }` (CEP inexistente) →
  * `notFound`; rede, HTTP ≠ 200, 4 s ou resposta fora do formato →
  * `unavailable`. O CEP do cliente (dado pessoal) nunca vai para log.
@@ -38,12 +40,18 @@ export async function lookupCep(
     return { ok: false, reason: 'unavailable' }
   }
 
-  const { erro, localidade, uf } = (data ?? {}) as Record<string, unknown>
+  const { erro, localidade, uf, logradouro, bairro } = (data ?? {}) as Record<string, unknown>
   // A doc do ViaCEP diz `"erro": "true"`; o booleano também vale.
   if (erro === true || erro === 'true') return { ok: false, reason: 'notFound' }
   if (!isFilled(localidade) || !isFilled(uf)) {
     console.error('ViaCEP: resposta sem cidade/UF')
     return { ok: false, reason: 'unavailable' }
   }
-  return { ok: true, city: localidade, uf }
+  return {
+    ok: true,
+    city: localidade,
+    uf,
+    ...(isFilled(logradouro) ? { street: logradouro } : {}),
+    ...(isFilled(bairro) ? { district: bairro } : {}),
+  }
 }

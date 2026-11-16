@@ -363,6 +363,28 @@ describe('quoteCart: a resposta', () => {
     })
   })
 
+  test('local traz rua e bairro do ViaCEP quando ele os tem (a Entrega preenche)', async () => {
+    const result = await quote(
+      [{ produto: ids.published, quantidade: 1 }],
+      fakeFetch({
+        viaCep: () =>
+          json({
+            cep: '01310-930',
+            logradouro: 'Avenida Paulista',
+            bairro: 'Bela Vista',
+            localidade: 'São Paulo',
+            uf: 'SP',
+          }),
+      }),
+    )
+    expect(result.ok && result.body.local).toEqual({
+      cidade: 'São Paulo',
+      uf: 'SP',
+      rua: 'Avenida Paulista',
+      bairro: 'Bela Vista',
+    })
+  })
+
   test('prazo soma handlingDays e chegaAte = addBusinessDays(hoje, prazoMax)', async () => {
     await saveSettings({ handlingDays: 0 })
     const result = await quote([{ produto: ids.published, quantidade: 1 }])

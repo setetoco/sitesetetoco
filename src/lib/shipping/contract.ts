@@ -24,9 +24,12 @@ export type ShippingOption = {
   chegaAte: string
 }
 
-/** Resposta 200: a cidade (ViaCEP; `null` se ele não respondeu), os dias para postar e as opções por preço. */
+/**
+ * Resposta 200: a cidade (ViaCEP; `null` se ele não respondeu), os dias para postar e as opções
+ * por preço. Rua e bairro só quando o ViaCEP os tem: a Entrega os preenche, o carrinho ignora.
+ */
 export type QuoteBody = {
-  local: { cidade: string; uf: string } | null
+  local: { cidade: string; uf: string; rua?: string; bairro?: string } | null
   diasPostagem: number
   opcoes: ShippingOption[]
 }

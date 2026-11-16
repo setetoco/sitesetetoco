@@ -62,6 +62,29 @@ describe('lookupCep', () => {
     })
   })
 
+  test('ViaCEP devolve rua e bairro; vazios ficam ausentes', async () => {
+    const paulista = {
+      ...SANTO_ANDRE,
+      logradouro: 'Avenida Paulista',
+      bairro: 'Bela Vista',
+      localidade: 'São Paulo',
+    }
+    expect(await lookupCep(CEP, { fetch: fakeFetch(json(paulista)) })).toEqual({
+      ok: true,
+      city: 'São Paulo',
+      uf: 'SP',
+      street: 'Avenida Paulista',
+      district: 'Bela Vista',
+    })
+    // CEP geral da cidade: o ViaCEP manda rua e bairro vazios (ou em branco).
+    const result = await lookupCep(CEP, {
+      fetch: fakeFetch(json({ ...SANTO_ANDRE, logradouro: '  ', bairro: '' })),
+    })
+    expect(result).toEqual({ ok: true, city: 'Santo André', uf: 'SP' })
+    expect(result).not.toHaveProperty('street')
+    expect(result).not.toHaveProperty('district')
+  })
+
   test('baseUrl troca a base (servidor falso dos testes)', async () => {
     const fetch = fakeFetch(json(SANTO_ANDRE))
     await lookupCep(CEP, { fetch, baseUrl: 'http://127.0.0.1:4011' })

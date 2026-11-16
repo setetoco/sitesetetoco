@@ -183,7 +183,14 @@ export async function quoteCart(
   return {
     ok: true,
     body: {
-      local: place.ok ? { cidade: place.city, uf: place.uf } : null,
+      local: place.ok
+        ? {
+            cidade: place.city,
+            uf: place.uf,
+            ...(place.street ? { rua: place.street } : {}),
+            ...(place.district ? { bairro: place.district } : {}),
+          }
+        : null,
       diasPostagem: settings.handlingDays,
       opcoes,
     },
