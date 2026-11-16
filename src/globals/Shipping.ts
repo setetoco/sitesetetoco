@@ -2,7 +2,11 @@ import type { FieldHook, GlobalConfig } from 'payload'
 
 import { adminOnly } from '@/access/adminOnly'
 import { cepSchema } from '@/lib/brFields'
-import { DEFAULT_HANDLING_DAYS, SHIPPING_SERVICES } from '@/lib/shipping/services'
+import {
+  DEFAULT_HANDLING_DAYS,
+  MAX_HANDLING_DAYS,
+  SHIPPING_SERVICES,
+} from '@/lib/shipping/services'
 
 /** Tira a máscara (espaços, hífen, ponto) antes de validar; letra fica e é recusada. */
 const stripCepMask: FieldHook = ({ value }) =>
@@ -38,11 +42,21 @@ export const Shipping: GlobalConfig = {
       label: 'Dias úteis para postar',
       required: true,
       min: 0,
+      max: MAX_HANDLING_DAYS,
       defaultValue: DEFAULT_HANDLING_DAYS,
-      admin: { description: 'Somados ao prazo dos Correios na cotação do carrinho.' },
-      validate: (value: unknown) =>
-        (Number.isInteger(value) && (value as number) >= 0) ||
-        'Informe um número inteiro de dias úteis (0 ou mais).',
+      admin: {
+        description: `Somados ao prazo dos Correios na cotação do carrinho. De 0 a ${MAX_HANDLING_DAYS}.`,
+      },
+      // O `validate` próprio vale no lugar do padrão (`min`/`max` ficam para o campo do painel).
+      validate: (value: unknown) => {
+        if (!Number.isInteger(value) || (value as number) < 0) {
+          return 'Informe um número inteiro de dias úteis (0 ou mais).'
+        }
+        return (
+          (value as number) <= MAX_HANDLING_DAYS ||
+          `Informe no máximo ${MAX_HANDLING_DAYS} dias úteis.`
+        )
+      },
     },
     {
       name: 'services',

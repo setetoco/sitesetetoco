@@ -12,3 +12,9 @@ export type ShippingServiceKey = (typeof SHIPPING_SERVICES)[number]['key']
 
 /** Dias úteis para postar quando o painel não diz outro. */
 export const DEFAULT_HANDLING_DAYS = 1
+
+/**
+ * Teto dos dias úteis para postar (campo do global "Frete"). O "chega até" conta
+ * dia a dia (`addBusinessDays`): sem teto, um número absurdo travaria o servidor.
+ */
+export const MAX_HANDLING_DAYS = 30

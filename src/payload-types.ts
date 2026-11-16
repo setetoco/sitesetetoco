@@ -2826,7 +2826,7 @@ export interface Shipping {
    */
   originCep: string;
   /**
-   * Somados ao prazo dos Correios na cotação do carrinho.
+   * Somados ao prazo dos Correios na cotação do carrinho. De 0 a 30.
    */
   handlingDays: number;
   /**

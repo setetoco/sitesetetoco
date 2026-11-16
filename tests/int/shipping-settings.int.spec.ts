@@ -8,7 +8,7 @@ import { shippingSettingsData } from '@/endpoints/seed'
 import { Shipping } from '@/globals/Shipping'
 import { cepSchema } from '@/lib/brFields'
 import { getShippingSettings } from '@/lib/shipping/getShippingSettings'
-import { SHIPPING_SERVICES } from '@/lib/shipping/services'
+import { MAX_HANDLING_DAYS, SHIPPING_SERVICES } from '@/lib/shipping/services'
 import type { Shipping as ShippingDoc } from '@/payload-types'
 import config from '@/payload.config'
 
@@ -48,6 +48,16 @@ describe('global shipping: configuração', () => {
         { value: 'sedex', label: 'Correios SEDEX' },
       ],
       defaultValue: ['pac', 'sedex'],
+    })
+  })
+
+  // /code-review CR3: o prazo vira um laço dia a dia no "chega até"; o painel limita os dias.
+  test('dias para postar: de 0 a 30 no campo do painel', () => {
+    expect(MAX_HANDLING_DAYS).toBe(30)
+    expect(Shipping.fields.find((f) => 'name' in f && f.name === 'handlingDays')).toMatchObject({
+      type: 'number',
+      min: 0,
+      max: 30,
     })
   })
 })
@@ -152,9 +162,23 @@ describe('global shipping no banco de teste', () => {
     ])
   })
 
-  test('handlingDays 0 aceito', async () => {
-    const saved = await save({ handlingDays: 0 })
-    expect(saved.handlingDays).toBe(0)
+  test.each([
+    ['31', 31],
+    ['absurdo (o laço do "chega até" travaria o servidor)', 100_000_000],
+  ])('handlingDays %s recusado em pt-BR', async (_, handlingDays) => {
+    const error = await errorOf(save({ handlingDays }))
+    expect(error).toBeInstanceOf(ValidationError)
+    expect(fieldErrors(error)).toEqual([
+      expect.objectContaining({
+        path: 'handlingDays',
+        message: 'Informe no máximo 30 dias úteis.',
+      }),
+    ])
+  })
+
+  test.each([0, 30])('handlingDays %d aceito', async (handlingDays) => {
+    const saved = await save({ handlingDays })
+    expect(saved.handlingDays).toBe(handlingDays)
   })
 
   test('getShippingSettings devolve o que o painel gravou', async () => {

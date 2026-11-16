@@ -43,7 +43,14 @@ export function priceToCents(text: string): number | null {
   return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'))
 }
 
-const isDays = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 0
+/**
+ * Teto do prazo aceito, em dias úteis (o PAC mais longo fica bem abaixo). O "chega até"
+ * conta dia a dia (`addBusinessDays`): um prazo absurdo na resposta travaria o servidor.
+ */
+const MAX_DELIVERY_DAYS = 60
+
+const isDays = (value: unknown): value is number =>
+  Number.isInteger(value) && Number(value) >= 0 && Number(value) <= MAX_DELIVERY_DAYS
 
 /**
  * Uma linha da resposta → serviço cotado; com `error` (trecho não atendido) →

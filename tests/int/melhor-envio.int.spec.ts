@@ -223,6 +223,9 @@ describe('quoteMelhorEnvio', () => {
     ['prazo sem max', service(1, { delivery_range: { min: 1 } })],
     ['prazo negativo', service(1, { delivery_range: { min: -1, max: 2 } })],
     ['sem delivery_range', service(1, { delivery_range: undefined })],
+    // /code-review CR3: o prazo vira um laço dia a dia no "chega até"; acima do teto, não entra.
+    ['prazo acima do teto (max 61)', service(1, { delivery_range: { min: 5, max: 61 } })],
+    ['prazo absurdo', service(1, { delivery_range: { min: 100_000_000, max: 100_000_000 } })],
   ])(
     'linha sem error fora do formato (%s): log com o id e unavailable se nada sobrar (nunca "sem entrega" falso)',
     async (_, pac) => {
@@ -256,6 +259,32 @@ describe('quoteMelhorEnvio', () => {
       services: [{ service: 'sedex', priceCents: 994, minDays: 1, maxDays: 2 }],
     })
     expect(log).toHaveBeenCalledWith('Melhor Envio: serviço 1 com resposta fora do formato')
+  })
+
+  test('prazo: 60 dias úteis ainda é opção; com 61, o serviço sai com log e o outro fica', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const atLimit = await quote(
+      fakeFetch(json([service(1, { delivery_range: { min: 60, max: 60 } }), service(2)])),
+    )
+    expect(atLimit).toEqual({
+      ok: true,
+      services: [
+        { service: 'pac', priceCents: 1827, minDays: 60, maxDays: 60 },
+        { service: 'sedex', priceCents: 994, minDays: 1, maxDays: 2 },
+      ],
+    })
+    expect(log).not.toHaveBeenCalled()
+
+    const over = await quote(
+      fakeFetch(json([service(1, { delivery_range: { min: 5, max: 61 } }), service(2)])),
+    )
+    expect(over).toEqual({
+      ok: true,
+      services: [{ service: 'sedex', priceCents: 994, minDays: 1, maxDays: 2 }],
+    })
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      'Melhor Envio: serviço 1 com resposta fora do formato',
+    )
   })
 
   test('PAC com error e SEDEX fora do formato: unavailable (o PAC some calado, o SEDEX com log)', async () => {
