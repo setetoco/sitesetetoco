@@ -144,8 +144,11 @@ function melhorEnvioBody(fetch: ReturnType<typeof fakeFetch>) {
   }
 }
 
-const quote = (itens: QuoteItem[], fetch = fakeFetch(), cep = CEP) =>
-  quoteCart(payload, { cep, itens }, { fetch, melhorEnvio, viaCepBaseUrl: VIACEP, now: NOW })
+const quote = (itens: QuoteItem[], fetch = fakeFetch(), cep = CEP, opts?: { strict?: boolean }) =>
+  quoteCart(payload, { cep, itens }, { fetch, melhorEnvio, viaCepBaseUrl: VIACEP, now: NOW }, opts)
+/** Cotação do pagamento: toda linha precisa ser cotável. */
+const strictQuote = (itens: QuoteItem[], fetch = fakeFetch()) =>
+  quote(itens, fetch, CEP, { strict: true })
 
 const errorLog = () => vi.spyOn(console, 'error').mockImplementation(() => {})
 const logged = (spy: ReturnType<typeof errorLog>) => JSON.stringify(spy.mock.calls)
@@ -327,6 +330,84 @@ describe('quoteCart: o que vai ao Melhor Envio', () => {
     const result = await quote([{ produto: ids.published, quantidade: 1 }], fetch)
     expect(melhorEnvioBody(fetch).services).toBe('2')
     expect(result.ok && result.body.opcoes.map((o) => o.servico)).toEqual(['sedex'])
+  })
+})
+
+describe('quoteCart: mesmo item em várias linhas', () => {
+  test('mesmo item em duas linhas soma por stockKeyOf (variação: um pacote só)', async () => {
+    const fetch = fakeFetch()
+    const variantLine = { produto: ids.withVariants, variacao: ids.variant, quantidade: 1 }
+    await quote([variantLine, variantLine], fetch)
+    expect(melhorEnvioBody(fetch).products).toEqual([
+      expect.objectContaining({ insurance_value: 9.9, quantity: 2 }),
+    ])
+  })
+
+  test('mesmo item em duas linhas acima do estoque somado: as duas ficam fora', async () => {
+    const fetch = fakeFetch()
+    const result = await quote(
+      [
+        { produto: ids.published, quantidade: 1 },
+        { produto: ids.withVariants, variacao: ids.variant, quantidade: 1 },
+        { produto: ids.withVariants, variacao: ids.variant, quantidade: 2 },
+      ],
+      fetch,
+    )
+    expect(result.ok).toBe(true)
+    expect(melhorEnvioBody(fetch).products).toEqual([
+      expect.objectContaining({ insurance_value: 29.9, quantity: 1 }),
+    ])
+  })
+})
+
+describe('quoteCart strict (pagamento): toda linha cotada', () => {
+  test('strict com tudo vendável: cota todas as linhas', async () => {
+    const fetch = fakeFetch()
+    const result = await strictQuote(
+      [
+        { produto: ids.published, quantidade: 2 },
+        { produto: ids.withVariants, variacao: ids.variant, quantidade: 1 },
+      ],
+      fetch,
+    )
+    expect(result.ok).toBe(true)
+    expect(melhorEnvioBody(fetch).products).toHaveLength(2)
+  })
+
+  test.each<[string, () => QuoteItem]>([
+    ['linha em rascunho', () => ({ produto: ids.draft, quantidade: 1 })],
+    ['produto na lixeira', () => ({ produto: ids.trashed, quantidade: 1 })],
+    ['produto que não existe', () => ({ produto: 999_999_999, quantidade: 1 })],
+    ['sem preço', () => ({ produto: ids.noPrice, quantidade: 1 })],
+    [
+      'acima do estoque',
+      () => ({ produto: ids.withVariants, variacao: ids.variant, quantidade: 3 }),
+    ],
+    [
+      'variação em rascunho',
+      () => ({ produto: ids.withVariants, variacao: ids.draftVariant, quantidade: 1 }),
+    ],
+    ['variação faltando', () => ({ produto: ids.withVariants, quantidade: 1 })],
+    [
+      'variação de outro produto',
+      () => ({ produto: ids.published, variacao: ids.variant, quantidade: 1 }),
+    ],
+  ])('strict: %s → itens, sem chamar ViaCEP nem Melhor Envio', async (_, bad) => {
+    const fetch = fakeFetch()
+    const result = await strictQuote([{ produto: ids.published, quantidade: 1 }, bad()], fetch)
+    expect(result).toEqual({ ok: false, erro: 'itens' })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  test('strict: mesmo item em duas linhas acima do estoque somado → itens', async () => {
+    const fetch = fakeFetch()
+    const variantLine = { produto: ids.withVariants, variacao: ids.variant, quantidade: 2 }
+    const result = await strictQuote(
+      [{ produto: ids.published, quantidade: 1 }, variantLine, { ...variantLine, quantidade: 1 }],
+      fetch,
+    )
+    expect(result).toEqual({ ok: false, erro: 'itens' })
+    expect(fetch).not.toHaveBeenCalled()
   })
 })
 

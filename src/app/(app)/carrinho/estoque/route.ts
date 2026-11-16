@@ -1,8 +1,9 @@
 import configPromise from '@payload-config'
 import type { NextRequest } from 'next/server'
-import { getPayload, type Where } from 'payload'
+import { getPayload } from 'payload'
 import { z } from 'zod'
 
+import { asThePublicReads, publishedIn } from '@/lib/cart/publicRead'
 import { MAX_DB_ID, MAX_STOCK_IDS, type StockSnapshot } from '@/lib/cart/rules'
 import { idOf } from '@/lib/product/stock'
 
@@ -37,18 +38,6 @@ const querySchema = z
   .refine(({ produtos, variacoes }) => produtos.length + variacoes.length <= MAX_STOCK_IDS)
 
 const noStore = { 'Cache-Control': 'no-store' }
-
-/** Como o público lê: rascunho nunca entra, lixeira fica de fora (padrão do `find`). */
-const asThePublicReads = {
-  draft: false,
-  overrideAccess: false,
-  pagination: false,
-  depth: 0,
-} as const
-
-const publishedIn = (ids: number[]): Where => ({
-  and: [{ id: { in: ids } }, { _status: { equals: 'published' } }],
-})
 
 /** Todo id pedido, com o estoque de quem está à venda e 0 para o resto. */
 const stockOfEach = (ids: number[], forSale: ReadonlyMap<number, number>) =>

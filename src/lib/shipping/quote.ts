@@ -1,6 +1,7 @@
-import type { Payload, Where } from 'payload'
+import type { Payload } from 'payload'
 
-import { forSaleUnitCents } from '@/lib/cart/rules'
+import { asThePublicReads, publishedIn } from '@/lib/cart/publicRead'
+import { forSaleUnitCents, type StockKey, stockKeyOf, totalsByStockKey } from '@/lib/cart/rules'
 import { saoPauloDayKey } from '@/lib/locale'
 import type { QuoteBody, QuoteItem, ShippingOption } from '@/lib/shipping/contract'
 import { addBusinessDays, deliveryWindow } from '@/lib/shipping/deliveryDate'
@@ -31,18 +32,6 @@ type Sized = {
   length?: number | null
 }
 
-/** Como o público lê: rascunho nunca entra, lixeira fica de fora (padrão do `find`). */
-const asThePublicReads = {
-  draft: false,
-  overrideAccess: false,
-  pagination: false,
-  depth: 0,
-} as const
-
-const publishedIn = (ids: number[]): Where => ({
-  and: [{ id: { in: ids } }, { _status: { equals: 'published' } }],
-})
-
 const priceAndStock = {
   _status: true,
   deletedAt: true,
@@ -61,26 +50,23 @@ const isPositive = (value: number | null | undefined): value is number =>
 /**
  * Linhas vendáveis do pedido, com preço, peso e medidas do banco: só publicadas,
  * fora da lixeira, com preço vendável (`forSaleUnitCents`) e estoque para a
- * quantidade somada (linhas iguais somam). O resto fica fora calado: o carrinho
- * já trava a compra delas. Item vendável sem peso ou medidas → `'semMedidas'`
- * (o painel precisa de conserto; log com o id).
+ * quantidade somada por item de estoque (`stockKeyOf`, a regra do carrinho e do
+ * `cartCharge`); o mesmo item em várias linhas vira um pacote só. O resto fica
+ * fora calado (o carrinho já trava a compra delas), menos com `strict` (o
+ * pagamento): qualquer linha fora → `'itens'`, para nunca cobrar item que o
+ * frete não cotou. Item vendável sem peso ou medidas → `'semMedidas'` (o painel
+ * precisa de conserto; log com o id).
  */
 async function sellableItems(
   payload: Payload,
   itens: QuoteItem[],
-): Promise<ShippingPackageItem[] | 'semMedidas'> {
-  const wanted = new Map<string, QuoteItem>()
-  for (const item of itens) {
-    const key = `${item.produto}:${item.variacao ?? ''}`
-    const seen = wanted.get(key)
-    wanted.set(key, { ...item, quantidade: (seen?.quantidade ?? 0) + item.quantidade })
-  }
-  const lines = [...wanted.values()]
-  const variantIds = [...new Set(lines.flatMap(({ variacao }) => variacao ?? []))]
+  strict: boolean,
+): Promise<ShippingPackageItem[] | 'semMedidas' | 'itens'> {
+  const variantIds = [...new Set(itens.flatMap(({ variacao }) => variacao ?? []))]
   const [products, variants] = await Promise.all([
     payload.find({
       collection: 'products',
-      where: publishedIn([...new Set(lines.map(({ produto }) => produto))]),
+      where: publishedIn([...new Set(itens.map(({ produto }) => produto))]),
       ...asThePublicReads,
       select: { ...priceAndStock, enableVariants: true },
     }),
@@ -96,53 +82,71 @@ async function sellableItems(
   const productById = new Map(products.docs.map((doc) => [doc.id, doc]))
   const variantById = new Map(variants.docs.map((doc) => [doc.id, doc]))
 
-  const items: ShippingPackageItem[] = []
-  for (const { produto, variacao, quantidade } of lines) {
+  // Preço de cada linha; a que não tem preço vendável não conta no estoque somado.
+  const priced = itens.flatMap(({ produto, variacao, quantidade }) => {
     const product = productById.get(produto)
     const variant = variacao ? (variantById.get(variacao) ?? null) : null
     const unitCents = product ? forSaleUnitCents(product, { id: variacao, doc: variant }) : null
     const stocked: (Sized & { inventory?: number | null }) | undefined = variant ?? product
-    if (unitCents === null || !stocked || (stocked.inventory ?? 0) < quantidade) continue
+    if (unitCents === null || !stocked) return []
+    const key = stockKeyOf({ product: produto, variant: variacao })
+    return [{ key, stocked, unitCents, product: produto, variant: variacao, quantity: quantidade }]
+  })
+  if (strict && priced.length < itens.length) return 'itens'
+  const wanted = totalsByStockKey(priced)
+
+  // Uma linha por item de estoque: linhas do mesmo item têm o mesmo preço e as mesmas medidas.
+  const packed = new Map<StockKey, ShippingPackageItem>()
+  for (const { key, stocked, unitCents, product, variant } of priced) {
+    const quantity = wanted.get(key) ?? 0
+    if ((stocked.inventory ?? 0) < quantity) {
+      if (strict) return 'itens'
+      continue
+    }
+    if (packed.has(key)) continue
     const { weight, height, width, length } = stocked
     if (!isPositive(weight) || !isPositive(height) || !isPositive(width) || !isPositive(length)) {
       console.error(
-        `Frete: ${variant ? `variação ${variacao}` : `produto ${produto}`} sem peso ou medidas`,
+        `Frete: ${variant ? `variação ${variant}` : `produto ${product}`} sem peso ou medidas`,
       )
       return 'semMedidas'
     }
-    items.push({
+    packed.set(key, {
       weightGrams: weight,
       heightCm: height,
       widthCm: width,
       lengthCm: length,
       unitCents,
-      quantity: quantidade,
+      quantity,
     })
   }
-  return items
+  return [...packed.values()]
 }
 
 /**
- * Cotação do frete do carrinho (`POST /carrinho/frete`): CEP de origem, dias
- * para postar e serviços do painel "Frete"; preço, peso e medidas do banco;
- * cidade pelo ViaCEP e preço/prazo pelo Melhor Envio, em paralelo. ViaCEP fora
- * ou sem o CEP (CEP novo) = segue sem a cidade; sem o CEP e sem opção =
- * `naoEncontrado`. Opções por preço; lista vazia = "não entregamos neste CEP". O CEP (dado do cliente) nunca vai para log. `input.cep` já validado
- * (8 números).
+ * Cotação do frete do carrinho (`POST /carrinho/frete`) e do pagamento
+ * (`shippingForCharge`, com `strict`: toda linha precisa ser cotável): CEP de
+ * origem, dias para postar e serviços do painel "Frete"; preço, peso e medidas
+ * do banco; cidade (e rua e bairro, se houver) pelo ViaCEP e preço/prazo pelo
+ * Melhor Envio, em paralelo. ViaCEP fora ou sem o CEP (CEP novo) = segue sem a
+ * cidade; sem o CEP e sem opção = `naoEncontrado`. Opções por preço; lista
+ * vazia = "não entregamos neste CEP". O CEP (dado do cliente) nunca vai para
+ * log. `input.cep` já validado (8 números).
  */
 export async function quoteCart(
   payload: Payload,
   input: { cep: string; itens: QuoteItem[] },
   deps: QuoteDeps,
+  opts: { strict?: boolean } = {},
 ): Promise<QuoteResult> {
   const settings = await getShippingSettings(payload)
   if (!settings.originCep) {
     console.error('Frete: CEP de origem não configurado no painel')
     return { ok: false, erro: 'indisponivel' }
   }
-  const items = await sellableItems(payload, input.itens)
+  const items = await sellableItems(payload, input.itens, opts.strict === true)
   if (items === 'semMedidas') return { ok: false, erro: 'indisponivel' }
-  if (items.length === 0) return { ok: false, erro: 'itens' }
+  if (items === 'itens' || items.length === 0) return { ok: false, erro: 'itens' }
 
   const [place, quote] = await Promise.all([
     lookupCep(input.cep, { fetch: deps.fetch, baseUrl: deps.viaCepBaseUrl }),
