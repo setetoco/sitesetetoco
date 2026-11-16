@@ -6,6 +6,7 @@ import {
   TURNSTILE_TEST_SECRET_KEY,
   TURNSTILE_TEST_SITE_KEY,
   turnstileEnv,
+  turnstileSiteKey,
   verifyTurnstile,
 } from '@/lib/turnstile'
 
@@ -60,6 +61,29 @@ describe('variáveis do Turnstile', () => {
       siteKey: 'site',
       secretKey: 'segredo',
     })
+  })
+})
+
+describe('chave pública para as páginas (sem o segredo junto)', () => {
+  test('em produção, devolve só a chave pública e nem lê o segredo', () => {
+    expect(turnstileSiteKey({ NODE_ENV: 'production', [SITE]: 'site-real' })).toBe('site-real')
+    expect(
+      turnstileSiteKey({ NODE_ENV: 'production', [SITE]: 'site-real', [SECRET]: 'segredo-real' }),
+    ).toBe('site-real')
+  })
+
+  test('em produção, ausente, vazia ou com espaço para com o nome, nunca o valor', () => {
+    for (const value of [undefined, '', ' site-com-espaco ']) {
+      const run = () => turnstileSiteKey({ NODE_ENV: 'production', [SITE]: value })
+      expect(run).toThrow(SITE)
+      if (value) expect(run).not.toThrow(value.trim())
+    }
+  })
+
+  test('fora de produção, ausente ou vazia → chave pública de teste; presente → é a usada', () => {
+    expect(turnstileSiteKey({ NODE_ENV: 'development' })).toBe('1x00000000000000000000AA')
+    expect(turnstileSiteKey({ NODE_ENV: 'test', [SITE]: '' })).toBe('1x00000000000000000000AA')
+    expect(turnstileSiteKey({ NODE_ENV: 'development', [SITE]: 'site' })).toBe('site')
   })
 })
 

@@ -13,23 +13,34 @@ const ERROR_CODE = /^[a-z-]{1,40}$/
 
 export type TurnstileEnv = { siteKey: string; secretKey: string }
 
+type Env = Record<string, string | undefined>
+
 /**
- * Lê e valida as chaves do Turnstile na subida do app (como `melhorEnvioEnv`).
- * Em produção as duas são obrigatórias: faltando, para com o nome (nunca o
- * valor). Fora dela, a variável ausente cai na chave de teste da Cloudflare.
+ * Uma chave do Turnstile. Em produção é obrigatória: faltando, para com o nome
+ * (nunca o valor). Fora dela, a variável ausente cai na chave de teste da Cloudflare.
  */
-export function turnstileEnv(env: Record<string, string | undefined> = process.env): TurnstileEnv {
-  const read = (name: string, testKey: string): string => {
-    const value = env[name]
-    if (env.NODE_ENV !== 'production' && !value) return testKey
-    if (typeof value !== 'string' || value.trim() === '' || value !== value.trim()) {
-      throw new Error(`${name} precisa estar definida no .env (sem espaços).`)
-    }
-    return value
+function readKey(env: Env, name: string, testKey: string): string {
+  const value = env[name]
+  if (env.NODE_ENV !== 'production' && !value) return testKey
+  if (typeof value !== 'string' || value.trim() === '' || value !== value.trim()) {
+    throw new Error(`${name} precisa estar definida no .env (sem espaços).`)
   }
+  return value
+}
+
+/**
+ * Chave pública, a única que vai para o navegador: é esta que as páginas passam
+ * ao componente do cliente (nunca o retorno de `turnstileEnv`, que traz o segredo).
+ */
+export function turnstileSiteKey(env: Env = process.env): string {
+  return readKey(env, 'NEXT_PUBLIC_TURNSTILE_SITE_KEY', TURNSTILE_TEST_SITE_KEY)
+}
+
+/** As duas chaves, só para o servidor (o `siteverify` usa o segredo). */
+export function turnstileEnv(env: Env = process.env): TurnstileEnv {
   return {
-    siteKey: read('NEXT_PUBLIC_TURNSTILE_SITE_KEY', TURNSTILE_TEST_SITE_KEY),
-    secretKey: read('TURNSTILE_SECRET_KEY', TURNSTILE_TEST_SECRET_KEY),
+    siteKey: turnstileSiteKey(env),
+    secretKey: readKey(env, 'TURNSTILE_SECRET_KEY', TURNSTILE_TEST_SECRET_KEY),
   }
 }
 
@@ -38,9 +49,7 @@ export function turnstileEnv(env: Record<string, string | undefined> = process.e
  * com chave de teste da Cloudflare. Não para a subida, porque o build local e o
  * `test:perf` rodam em produção com elas; o aviso nunca traz o valor.
  */
-export function checkTurnstileAtStartup(
-  env: Record<string, string | undefined> = process.env,
-): void {
+export function checkTurnstileAtStartup(env: Env = process.env): void {
   const keys = Object.values(turnstileEnv(env))
   if (env.NODE_ENV === 'production' && keys.some((key) => TEST_KEY.test(key))) {
     console.warn(
