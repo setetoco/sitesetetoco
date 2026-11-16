@@ -126,6 +126,18 @@ describe('quoteMelhorEnvio', () => {
     })
   })
 
+  // A API descreve as medidas como inteiros e encolhe as decimais (16,5 → 16 no sandbox,
+  // 16/11/2026): pacote declarado menor cota abaixo do custo real.
+  test('corpo: medidas em cm arredondadas para cima; o peso em kg segue decimal', async () => {
+    const fetch = fakeFetch(json([service(1), service(2)]))
+    await quote(fetch, {
+      items: [{ ...item, weightGrams: 325, heightCm: 16.5, widthCm: 11.1, lengthCm: 11 }],
+    })
+
+    const [product] = JSON.parse(String(fetch.mock.calls[0]![1]?.body)).products
+    expect(product).toMatchObject({ weight: 0.325, height: 17, width: 12, length: 11 })
+  })
+
   test('só SEDEX pedido: corpo com "2" e PAC que vier na resposta fica de fora', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const fetch = fakeFetch(json([service(1), service(2)]))

@@ -107,9 +107,11 @@ export async function quoteMelhorEnvio(
     products: input.items.map((item, index) => ({
       id: String(index + 1),
       weight: item.weightGrams / 1000,
-      height: item.heightCm,
-      width: item.widthCm,
-      length: item.lengthCm,
+      // Cm inteiros, para cima: a API encolhe a medida decimal (16,5 → 16) e o pacote
+      // declarado menor cota abaixo do custo real.
+      height: Math.ceil(item.heightCm),
+      width: Math.ceil(item.widthCm),
+      length: Math.ceil(item.lengthCm),
       insurance_value: item.unitCents / 100,
       quantity: item.quantity,
     })),
