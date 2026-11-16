@@ -52,6 +52,14 @@ describe('Price: variações (Pix e parcelado) da configuração única', () => 
     expect(text(container.firstElementChild)).toBe('R$ 115,00 no Pix (5% de desconto nos produtos)')
   })
 
+  test('Pix do total com frete: "nos produtos)" não se separa na quebra de linha (espaço sem quebra)', () => {
+    const { container } = render(<Price cents={11500} variant="pixTotal" />)
+    const label = container.firstElementChild!.textContent ?? ''
+    expect(label).toContain('nos\u00a0produtos)')
+    // só esse espaço (e o do "R$"): o resto da linha quebra normalmente
+    expect(label.split('\u00a0')).toHaveLength(3)
+  })
+
   test('Pix curto (card): só o valor no Pix, o % fica para a página do produto', () => {
     const { container } = render(<Price cents={1290} variant="pixShort" />)
     expect(text(container.firstElementChild)).toBe('R$ 12,26 no Pix')

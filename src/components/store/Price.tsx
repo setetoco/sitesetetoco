@@ -32,7 +32,8 @@ function label({ cents, minCents, maxCents, variant = 'default' }: Amount): stri
   }
   if (variant === 'pixShort') return `${formatBRL(pixPrice(cents))} no Pix`
   if (variant === 'pixTotal') {
-    return `${formatBRL(cents)} no Pix (${PAYMENT.pixDiscountPercent}% de desconto nos produtos)`
+    // Espaço sem quebra: na quebra da linha, "produtos)" nunca sobra sozinho.
+    return `${formatBRL(cents)} no Pix (${PAYMENT.pixDiscountPercent}% de desconto nos\u00a0produtos)`
   }
   if (variant === 'installments') {
     const plan = installmentPlan(cents)
