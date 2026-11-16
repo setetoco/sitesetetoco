@@ -141,10 +141,13 @@ async function calculate(cep: string) {
   await act(async () => fireEvent.click(calcButton()))
 }
 
+/** Um giro do relógio: o que estava pendente (resposta lida, efeitos, novo render) assenta. */
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+
 /** Sai do campo (blur) e espera a validação do blur, que é assíncrona, terminar. */
 async function blur() {
   await act(async () => fireEvent.blur(cepInput()))
-  await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+  await settle()
 }
 
 /** Troca o valor do campo e sai dele. */
@@ -602,7 +605,7 @@ describe('ShippingCalculator — erros', () => {
   /** A recotação sozinha (400 ms depois do "+") saiu e a resposta dela já está na tela. */
   async function requoted() {
     await waitFor(() => expect(route).toHaveBeenCalledTimes(2), { timeout: 2000 })
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+    await settle()
   }
 
   test('404 → "CEP não encontrado. Confira os números." no campo, anunciado', async () => {
@@ -721,6 +724,8 @@ describe('ShippingCalculator — erros', () => {
       VISIBLE,
       { timeout: 2000 },
     )
+    // o erro do campo sai um render depois de a mensagem entrar
+    await settle()
     expect(notFound()).toBeNull()
     expect(cepInput().hasAttribute('aria-invalid')).toBe(false)
   })
@@ -738,6 +743,7 @@ describe('ShippingCalculator — erros', () => {
       VISIBLE,
       { timeout: 2000 },
     )
+    await settle()
     expect(typed()).not.toBeNull()
     expect(cepInput().getAttribute('aria-invalid')).toBe('true')
   })
