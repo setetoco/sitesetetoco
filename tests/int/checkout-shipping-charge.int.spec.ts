@@ -1,0 +1,303 @@
+// @vitest-environment node
+import type { PostgresAdapter } from '@payloadcms/db-postgres'
+import { createLocalReq, getPayload, type Payload, type PayloadRequest } from 'payload'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+
+import { addressMatchesCep } from '@/lib/checkout/address'
+import { shippingForCharge } from '@/lib/checkout/shippingCharge'
+import type { QuoteItem } from '@/lib/shipping/quote'
+import type { Shipping as ShippingDoc } from '@/payload-types'
+import config from '@/payload.config'
+import { PaymentError } from '@/payments/mercadopago/amount'
+
+import { checkoutData } from '../helpers/checkoutData'
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
+
+/**
+ * Etapa 11, tarefa 5: o frete que o pagamento cobra (`shippingForCharge`) é o
+ * recotado no servidor com o CEP do endereço e os itens do banco, e o endereço
+ * confere com o CEP (`addressMatchesCep`). ViaCEP e Melhor Envio falsos, sem rede.
+ */
+
+let payload: Payload
+let req: PayloadRequest
+const startedAt = new Date()
+const stamp = startedAt.getTime()
+const context = { disableRevalidate: true }
+let before: ShippingDoc
+let published: number
+let draft: number
+
+const VIACEP = 'http://viacep.teste'
+const ME = 'http://melhorenvio.teste'
+const NOW = new Date('2026-11-13T18:00:00Z')
+const { delivery } = checkoutData()
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+/** PAC R$ 18,27 e SEDEX R$ 23,50 (o frete visto das fixtures). */
+const service = (id: number, price = id === 1 ? '18.27' : '23.50') => ({
+  id,
+  name: id === 1 ? 'PAC' : 'SEDEX',
+  price,
+  delivery_range: { min: id === 1 ? 5 : 1, max: id === 1 ? 7 : 2 },
+})
+const paulista = () =>
+  json({ cep: '01310-100', localidade: 'São Paulo', uf: 'SP', logradouro: 'Avenida Paulista' })
+
+type Handler = () => Response
+function fakeFetch({
+  viaCep = paulista,
+  me = () => json([service(1), service(2)]),
+}: { viaCep?: Handler; me?: Handler } = {}) {
+  return vi.fn<typeof fetch>(async (url) => {
+    const href = String(url)
+    if (href.startsWith(VIACEP)) return viaCep()
+    if (href.startsWith(ME)) return me()
+    throw new Error(`URL inesperada no teste: ${href}`)
+  })
+}
+
+const quoteDeps = (fetch = fakeFetch()) => ({
+  fetch,
+  melhorEnvio: { token: 'tok-falso', baseUrl: ME, contactEmail: 'contato@exemplo.com.br' },
+  viaCepBaseUrl: VIACEP,
+  now: NOW,
+})
+
+const items = (): QuoteItem[] => [{ produto: published, quantidade: 2 }]
+
+const charge = (
+  {
+    seenCents = 2350,
+    service: chosen = 'sedex' as const,
+    itens = items(),
+    address = delivery,
+  }: {
+    seenCents?: number
+    service?: 'pac' | 'sedex'
+    itens?: QuoteItem[]
+    address?: typeof delivery
+  } = {},
+  fetch = fakeFetch(),
+) =>
+  shippingForCharge(
+    req,
+    { delivery: address, shipping: { service: chosen, seenCents }, items: itens },
+    quoteDeps(fetch),
+  )
+
+/** O PaymentError que a cobrança do frete lançou (falha o teste se não lançou). */
+async function refusal(promise: Promise<unknown>): Promise<PaymentError> {
+  const error = await promise.then(
+    () => null,
+    (e: unknown) => e,
+  )
+  expect(error).toBeInstanceOf(PaymentError)
+  return error as PaymentError
+}
+
+const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {})
+
+beforeAll(async () => {
+  payload = await getPayload({ config })
+  req = await createLocalReq({}, payload)
+  before = await payload.findGlobal({ slug: 'shipping', depth: 0, overrideAccess: true })
+  const photo = await fakeMedia(payload, 'Foto do frete do pagamento')
+  const product = async (name: string, _status: 'published' | 'draft') =>
+    (
+      await payload.create({
+        collection: 'products',
+        data: {
+          title: `Vela ${name} pagamento ${stamp}`,
+          slug: `${name}-pagamento-${stamp}`,
+          gallery: [{ image: photo }],
+          priceInBRLEnabled: true,
+          priceInBRL: 5000,
+          inventory: 3,
+          _status,
+          ...shippingData(),
+        },
+        context,
+      })
+    ).id
+  published = await product('publicada', 'published')
+  draft = await product('rascunho', 'draft')
+})
+
+beforeEach(async () => {
+  await payload.updateGlobal({
+    slug: 'shipping',
+    data: { originCep: '09010000', handlingDays: 2, services: ['pac', 'sedex'] },
+  })
+})
+
+afterEach(() => vi.restoreAllMocks())
+
+// o global é um só no banco de teste: devolve o que estava lá (nunca salvo: sem linha)
+afterAll(async () => {
+  if (!before.createdAt) {
+    const adapter = payload.db as unknown as PostgresAdapter
+    await adapter.drizzle.delete(adapter.tables.shipping!)
+  } else {
+    const { originCep, handlingDays, services } = before
+    await payload.db.updateGlobal({ slug: 'shipping', data: { originCep, handlingDays, services } })
+  }
+  await deleteDocsCreatedSince(startedAt)
+})
+
+describe('addressMatchesCep', () => {
+  const sp = { city: 'São Paulo', state: 'SP' as const }
+
+  test('ViaCEP fora ou CEP que ele não conhece (null) → aceita o que o cliente digitou', () => {
+    expect(addressMatchesCep(null, sp)).toBe(true)
+  })
+
+  test('mesma cidade e UF sem acento, caixa nem espaços extras → bate', () => {
+    expect(addressMatchesCep({ cidade: 'São Paulo', uf: 'SP' }, sp)).toBe(true)
+    expect(
+      addressMatchesCep({ cidade: 'São Paulo', uf: 'SP' }, { ...sp, city: '  sao   PAULO ' }),
+    ).toBe(true)
+    expect(
+      addressMatchesCep(
+        { cidade: "Santa Bárbara d'Oeste", uf: 'SP' },
+        {
+          city: "SANTA BARBARA D'OESTE",
+          state: 'SP',
+        },
+      ),
+    ).toBe(true)
+  })
+
+  test('UF diferente → não bate', () => {
+    expect(addressMatchesCep({ cidade: 'São Paulo', uf: 'SP' }, { ...sp, state: 'RJ' })).toBe(false)
+  })
+
+  test('cidade diferente → não bate', () => {
+    expect(
+      addressMatchesCep({ cidade: 'São Paulo', uf: 'SP' }, { ...sp, city: 'Santo André' }),
+    ).toBe(false)
+  })
+})
+
+describe('shippingForCharge', () => {
+  test('preço igual ao visto → o frete cotado no servidor, com o prazo', async () => {
+    const fetch = fakeFetch()
+    expect(await charge({}, fetch)).toEqual({
+      service: 'sedex',
+      cents: 2350,
+      minDays: 3,
+      maxDays: 4,
+    })
+    // CEP do endereço e itens do banco na cotação.
+    const meCall = fetch.mock.calls.find(([url]) => String(url).startsWith(ME))
+    const body = JSON.parse(String(meCall?.[1]?.body)) as {
+      to: { postal_code: string }
+      products: { quantity: number; insurance_value: number }[]
+    }
+    expect(body.to).toEqual({ postal_code: delivery.postalCode })
+    expect(body.products).toEqual([expect.objectContaining({ quantity: 2, insurance_value: 50 })])
+  })
+
+  test('outro serviço da cotação → cobra o dele', async () => {
+    expect(await charge({ service: 'pac', seenCents: 1827 })).toEqual({
+      service: 'pac',
+      cents: 1827,
+      minDays: 7,
+      maxDays: 9,
+    })
+  })
+
+  test('serviço sumiu → 409 frete_indisponivel', async () => {
+    const error = await refusal(charge({}, fakeFetch({ me: () => json([service(1)]) })))
+    expect(error).toMatchObject({
+      status: 409,
+      code: 'frete_indisponivel',
+      message: 'Esta forma de envio não está mais disponível para o seu CEP. Escolha outra.',
+    })
+  })
+
+  test('CEP que nem o ViaCEP nem o Melhor Envio atendem → 409 frete_indisponivel', async () => {
+    quiet()
+    const error = await refusal(
+      charge(
+        {},
+        fakeFetch({ viaCep: () => json({ erro: 'true' }), me: () => json({ message: 'x' }, 500) }),
+      ),
+    )
+    expect(error).toMatchObject({ status: 409, code: 'frete_indisponivel' })
+  })
+
+  test('preço mudou → 409 frete_mudou com cents (só o número)', async () => {
+    const error = await refusal(charge({ seenCents: 2000 }))
+    expect(error).toMatchObject({
+      status: 409,
+      code: 'frete_mudou',
+      message: 'O frete mudou para R$ 23,50. Confira o novo total e confirme.',
+    })
+    expect(error.details).toEqual({ cents: 2350 })
+  })
+
+  test('UF do ViaCEP diferente → 400 endereco_cep, sem o endereço na mensagem', async () => {
+    const error = await refusal(charge({ address: { ...delivery, state: 'RJ' } }))
+    expect(error).toMatchObject({
+      status: 400,
+      code: 'endereco_cep',
+      message: 'A cidade e o estado não batem com o CEP. Confira.',
+    })
+    expect(error.details).toBeUndefined()
+  })
+
+  test('cidade do ViaCEP diferente → 400 endereco_cep', async () => {
+    const error = await refusal(charge({ address: { ...delivery, city: 'Santo André' } }))
+    expect(error).toMatchObject({ status: 400, code: 'endereco_cep' })
+  })
+
+  test('ViaCEP fora → aceita a cidade e a UF digitadas', async () => {
+    quiet()
+    const result = await charge(
+      { address: { ...delivery, city: 'Qualquer', state: 'RJ' } },
+      fakeFetch({ viaCep: () => json({}, 500) }),
+    )
+    expect(result).toMatchObject({ service: 'sedex', cents: 2350 })
+  })
+
+  test('linha que o servidor não vende → 409 itens, sem chamar ninguém', async () => {
+    const fetch = fakeFetch()
+    const error = await refusal(
+      charge({ itens: [...items(), { produto: draft, quantidade: 1 }] }, fetch),
+    )
+    expect(error).toMatchObject({
+      status: 409,
+      code: 'itens',
+      message: 'Algum item do carrinho mudou. Volte ao carrinho para conferir.',
+    })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  test('Melhor Envio fora → 503 frete_fora com a mensagem do frete', async () => {
+    quiet()
+    const error = await refusal(charge({}, fakeFetch({ me: () => json({ message: 'x' }, 500) })))
+    expect(error).toMatchObject({
+      status: 503,
+      code: 'frete_fora',
+      message: 'Não foi possível calcular o frete agora. Tente de novo em instantes.',
+    })
+  })
+
+  test('frete cotado fora de um inteiro seguro de centavos → 503 frete_fora, nunca cobrado', async () => {
+    const log = quiet()
+    const huge = '99999999999999999999'
+    const error = await refusal(
+      charge(
+        { seenCents: Number(huge) * 100 },
+        fakeFetch({ me: () => json([service(1), service(2, huge)]) }),
+      ),
+    )
+    expect(error).toMatchObject({ status: 503, code: 'frete_fora' })
+    expect(JSON.stringify(log.mock.calls)).not.toContain(delivery.postalCode)
+  })
+})
