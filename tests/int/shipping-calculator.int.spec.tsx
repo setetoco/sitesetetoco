@@ -391,7 +391,7 @@ describe('ShippingCalculator — o CEP calculado ocupa o lugar do campo', () => 
 })
 
 describe('ShippingCalculator — o cartão cabe em 320 px', () => {
-  test('o preço sobe para a linha de cima (canto superior direito); "chega até" inteiro numa linha', async () => {
+  test('o preço sobe para a linha de cima (canto superior direito); em "chega até", só a data não quebra', async () => {
     storage.removeItem('frete')
     route.mockResolvedValue(
       ok({ ...SANTO_ANDRE, opcoes: [PAC, { ...SEDEX, precoCentavos: 12090 }] }),
@@ -408,7 +408,10 @@ describe('ShippingCalculator — o cartão cabe em 320 px', () => {
     const arrival = card.querySelector('[data-line="chegada"]')!
     // (o selo vem depois, só para o leitor)
     expect(arrival.textContent).toMatch(/^chega até qua\., 18 de nov\.,/)
-    expect(arrival.className.split(' ')).toContain('whitespace-nowrap')
+    // A linha quebra se o texto crescer (WCAG 1.4.12); a data fica inteira numa linha.
+    expect(arrival.className.split(' ')).not.toContain('whitespace-nowrap')
+    const date = within(arrival as HTMLElement).getByText('qua., 18 de nov.')
+    expect(date.className.split(' ')).toContain('whitespace-nowrap')
   })
 })
 

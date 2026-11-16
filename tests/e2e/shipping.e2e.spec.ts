@@ -41,6 +41,12 @@ const SAO_PAULO = { cep: '01310100', masked: '01310-100', place: 'São Paulo/SP'
 const PAC = 'Correios PAC, 5 a 7 dias úteis, R$ 24,90'
 const SEDEX = 'Correios SEDEX, 2 a 3 dias úteis, R$ 39,90'
 
+/** O espaçamento de texto que o cliente pode impor sem perder conteúdo (WCAG 1.4.12). */
+const TEXT_SPACING = `
+  * { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }
+  p { margin-bottom: 2em !important; }
+`
+
 const startedAt = new Date()
 
 test.beforeAll(async ({ request }) => {
@@ -344,6 +350,44 @@ test.describe('frete no carrinho', () => {
     // Sem avisos na tela: o `<li>` do toast (focável) não é alvo de toque.
     await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 })
     expect(await smallTouchTargets(page, 'body')).toEqual([])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      MOBILE.width,
+    )
+  })
+
+  test('320 px com o espaçamento de texto do WCAG 1.4.12: nenhuma linha passa do cartão da opção', async ({
+    page,
+  }) => {
+    await guideInCartPage(page)
+    await calculate(page, RIO.cep)
+    await expectRioOptions(page)
+    await page.setViewportSize(MOBILE)
+    await page.addStyleTag({ content: TEXT_SPACING })
+
+    // O texto à vista de cada linha (o `sr-only` fica de fora) contra a área útil do cartão.
+    const overflowing = await options(page)
+      .locator('[data-slot="shipping-option"]')
+      .evaluateAll((cards) =>
+        cards.flatMap((card) => {
+          const limit =
+            card.getBoundingClientRect().right - parseFloat(getComputedStyle(card).paddingRight)
+          return [...card.querySelectorAll('[data-line]')].flatMap((line) => {
+            const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT)
+            let right = -Infinity
+            while (walker.nextNode()) {
+              if (walker.currentNode.parentElement?.closest('.sr-only')) continue
+              const range = document.createRange()
+              range.selectNodeContents(walker.currentNode)
+              for (const rect of range.getClientRects()) right = Math.max(right, rect.right)
+            }
+            const over = Math.round(right - limit)
+            return over > 0
+              ? [`${line.getAttribute('data-line')}: sobra ${over} px ("${line.textContent}")`]
+              : []
+          })
+        }),
+      )
+    expect(overflowing).toEqual([])
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       MOBILE.width,
     )

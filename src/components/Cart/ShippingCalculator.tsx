@@ -134,7 +134,8 @@ function OptionTag({ tag }: { tag: string }) {
  * cotação chega. Cada linha tem a letra dela (o esqueleto usa `h-[1lh]`).
  * - `topo`: transportadora e preço (o preço no canto superior direito: não
  *   disputa a largura do nome e do selo, que cabem em 320 px);
- * - `nome`: nome e selos; `prazo`; `chegada` ("chega até …" numa linha só).
+ * - `nome`: nome e selos; `prazo`; `chegada` ("chega até …": a linha quebra se o
+ *   texto crescer, WCAG 1.4.12; só a data fica inteira numa linha).
  */
 const CARD = {
   box: 'relative flex min-w-0 items-center gap-3 rounded-controle border px-3 py-3 sm:px-3.5',
@@ -143,7 +144,7 @@ const CARD = {
   top: 'flex items-baseline justify-between gap-2 text-sm',
   name: 'flex flex-wrap items-center gap-x-1.75 gap-y-0.75 text-sm',
   range: 'block text-xs',
-  arrival: 'block text-xs whitespace-nowrap',
+  arrival: 'block text-xs',
 } as const
 
 /** A dica abaixo das opções; o esqueleto reserva a mesma linha. */
@@ -228,7 +229,7 @@ function OptionCard({
           data-line="chegada"
           className={cn(CARD.arrival, 'font-medio text-destaque-texto')}
         >
-          chega até {arrival(option.chegaAte)}
+          chega até <span className="whitespace-nowrap">{arrival(option.chegaAte)}</span>
           {tags.length > 0 ? <span className="sr-only">, {tags.join(', ')}</span> : null}
         </span>
       </span>
