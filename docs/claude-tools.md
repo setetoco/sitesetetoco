@@ -109,7 +109,7 @@ Desligadas em `.claude/settings.local.json` (`skillOverrides: off`): `canvas-des
 
 ## Subagentes
 
-Todo subagente (implementar, revisar, corrigir, revisão final) roda com Opus 5.5 em esforço alto (`model: opus`), por decisão do dono de 12/11/2026; Fable (`model: fable`) só se o dono pedir de novo; nunca Sonnet nem Haiku. Usar o tipo mais específico:
+Modelos (decisão do dono, de volta em 16/11/2026, quando o limite do Fable renovou): implementar e revisar tarefa (inclusive a revisão da rodada no lugar do Codex) com Opus 5.5 em esforço alto (`model: opus`); corrigir achados (fixer, corretor em lote) e a revisão final do branch com Fable em esforço alto (`model: fable`). Se o limite do Fable acabar, tudo em Opus. Nunca Sonnet nem Haiku. Usar o tipo mais específico:
 
 | Tipo | Para quê |
 |---|---|
