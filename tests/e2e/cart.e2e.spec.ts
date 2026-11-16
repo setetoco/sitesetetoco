@@ -940,7 +940,7 @@ test.describe('carrinho: acessibilidade', () => {
     await expectMobileFit(page)
   })
 
-  test('teclado: nome, "Remover", "−", "+", "Finalizar compra" e "Continuar comprando", na ordem; Enter e Espaço mudam a quantidade', async ({
+  test('teclado: nome, "Remover", "−", "+", o CEP, "Calcular", "Finalizar compra" e "Continuar comprando", na ordem; Enter e Espaço mudam a quantidade', async ({
     page,
   }) => {
     const line = await guideInCartPage(page)
@@ -971,6 +971,12 @@ test.describe('carrinho: acessibilidade', () => {
     await expectKeyboardFocus(minus(line))
 
     await page.keyboard.press('Tab')
+    await expectKeyboardFocus(plus(line))
+    // O módulo "Calcular entrega" fica no resumo, antes do "Finalizar compra" (carrinho.html).
+    await page.keyboard.press('Tab')
+    await expectKeyboardFocus(summary(page).getByRole('textbox', { name: 'Calcular entrega' }))
+    await page.keyboard.press('Tab')
+    await expectKeyboardFocus(summary(page).getByRole('button', { name: 'Calcular' }))
     await page.keyboard.press('Tab')
     await expectKeyboardFocus(summary(page).getByRole('link', { name: 'Finalizar compra' }))
     await page.keyboard.press('Tab')
