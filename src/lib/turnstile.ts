@@ -4,6 +4,9 @@ import { isIP } from 'node:net'
 export const TURNSTILE_TEST_SITE_KEY = '1x00000000000000000000AA'
 export const TURNSTILE_TEST_SECRET_KEY = '1x0000000000000000000000000000000AA'
 
+/** Toda chave de teste da Cloudflare, pública ou secreta (`1x…AA`, `2x…AB`, `3x…FF`); a real começa com `0x`. */
+const TEST_KEY = /^[123]x0+[A-Z]{2}$/
+
 const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 const TIMEOUT_MS = 5_000
 const ERROR_CODE = /^[a-z-]{1,40}$/
@@ -27,6 +30,22 @@ export function turnstileEnv(env: Record<string, string | undefined> = process.e
   return {
     siteKey: read('NEXT_PUBLIC_TURNSTILE_SITE_KEY', TURNSTILE_TEST_SITE_KEY),
     secretKey: read('TURNSTILE_SECRET_KEY', TURNSTILE_TEST_SECRET_KEY),
+  }
+}
+
+/**
+ * Na subida do app: valida as chaves (`turnstileEnv`) e avisa se a produção está
+ * com chave de teste da Cloudflare. Não para a subida, porque o build local e o
+ * `test:perf` rodam em produção com elas; o aviso nunca traz o valor.
+ */
+export function checkTurnstileAtStartup(
+  env: Record<string, string | undefined> = process.env,
+): void {
+  const keys = Object.values(turnstileEnv(env))
+  if (env.NODE_ENV === 'production' && keys.some((key) => TEST_KEY.test(key))) {
+    console.warn(
+      'Turnstile: chaves de TESTE em produção — o anti-robô aceita qualquer pedido. Troque pelas chaves reais antes de vender.',
+    )
   }
 }
 

@@ -39,7 +39,7 @@ import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import { brand } from '@/lib/brand'
 import { cloudinaryEnv } from '@/lib/cloudinaryEnv'
 import { melhorEnvioEnv } from '@/lib/shipping/env'
-import { turnstileEnv } from '@/lib/turnstile'
+import { checkTurnstileAtStartup } from '@/lib/turnstile'
 import { productHref } from '@/lib/product/href'
 import { adminDatesPlugin } from './adminDates'
 import { productSearchPlugin } from './search'
@@ -61,8 +61,9 @@ export const generateURL: GenerateURL<Product | Page> = ({ collectionConfig, doc
 const cloudinary = cloudinaryEnv()
 // Idem para o Melhor Envio (src/lib/shipping/env.ts): sem token, o app nem sobe.
 melhorEnvioEnv()
-// Idem para o Turnstile (src/lib/turnstile.ts): em produção, sem as duas chaves o app nem sobe.
-turnstileEnv()
+// Idem para o Turnstile (src/lib/turnstile.ts): em produção, sem as duas chaves o app nem sobe;
+// com chave de teste da Cloudflare, sobe com um aviso.
+checkTurnstileAtStartup()
 
 /** Hooks da coleção do plugin mais a revalidação do `catalog` ao salvar ou apagar. */
 const withCatalogRevalidation = (hooks: CollectionConfig['hooks']): CollectionConfig['hooks'] => ({

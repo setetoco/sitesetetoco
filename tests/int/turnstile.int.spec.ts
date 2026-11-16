@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {
+  checkTurnstileAtStartup,
   requestIp,
   TURNSTILE_TEST_SECRET_KEY,
   TURNSTILE_TEST_SITE_KEY,
@@ -58,6 +59,95 @@ describe('variáveis do Turnstile', () => {
     expect(turnstileEnv({ NODE_ENV: 'development', [SITE]: 'site', [SECRET]: 'segredo' })).toEqual({
       siteKey: 'site',
       secretKey: 'segredo',
+    })
+  })
+})
+
+describe('chave de teste da Cloudflare em produção', () => {
+  const WARNING =
+    'Turnstile: chaves de TESTE em produção — o anti-robô aceita qualquer pedido. Troque pelas chaves reais antes de vender.'
+  const real = {
+    NODE_ENV: 'production',
+    [SITE]: '0x4AAAAAAAChaveDaLoja',
+    [SECRET]: '0x4AAAAAAASegredoDaLoja',
+  }
+  /** Chaves de teste da doc da Cloudflare (Turnstile → Testing). */
+  const testSiteKeys = [
+    '1x00000000000000000000AA',
+    '2x00000000000000000000AB',
+    '1x00000000000000000000BB',
+    '2x00000000000000000000BB',
+    '3x00000000000000000000FF',
+  ]
+  const testSecretKeys = [
+    '1x0000000000000000000000000000000AA',
+    '2x0000000000000000000000000000000AA',
+    '3x0000000000000000000000000000000AA',
+  ]
+
+  let warn: ReturnType<typeof vi.spyOn>
+  beforeEach(() => {
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+
+  test.each([
+    ...testSiteKeys.map((key) => [SITE, key]),
+    ...testSecretKeys.map((key) => [SECRET, key]),
+  ])('produção com %s = %s → um aviso na subida, sem o valor', (name, key) => {
+    checkTurnstileAtStartup({ ...real, [name!]: key })
+    expect(warn.mock.calls).toEqual([[WARNING]])
+  })
+
+  test('produção com as duas de teste → um aviso só', () => {
+    checkTurnstileAtStartup({
+      NODE_ENV: 'production',
+      [SITE]: testSiteKeys[0],
+      [SECRET]: testSecretKeys[0],
+    })
+    expect(warn.mock.calls).toEqual([[WARNING]])
+  })
+
+  test('produção com chaves reais → nada', () => {
+    checkTurnstileAtStartup(real)
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  test('fora de produção, chave de teste é o normal → nada', () => {
+    checkTurnstileAtStartup({ NODE_ENV: 'development' })
+    checkTurnstileAtStartup({
+      NODE_ENV: 'test',
+      [SITE]: testSiteKeys[0],
+      [SECRET]: testSecretKeys[0],
+    })
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  test('produção sem a variável → continua parando a subida com o nome', () => {
+    expect(() => checkTurnstileAtStartup({ ...real, [SECRET]: undefined })).toThrow(SECRET)
+  })
+
+  describe('subida do app', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs()
+      vi.resetModules()
+    })
+
+    test('produção com chaves de teste: carregar os plugins do Payload avisa', async () => {
+      vi.stubEnv('NODE_ENV', 'production')
+      vi.stubEnv(SITE, testSiteKeys[0]!)
+      vi.stubEnv(SECRET, testSecretKeys[0]!)
+      vi.resetModules()
+      await import('@/plugins')
+      expect(warn).toHaveBeenCalledWith(WARNING)
+    })
+
+    test('produção com chaves reais: carregar os plugins do Payload não avisa', async () => {
+      vi.stubEnv('NODE_ENV', 'production')
+      vi.stubEnv(SITE, real[SITE])
+      vi.stubEnv(SECRET, real[SECRET])
+      vi.resetModules()
+      await import('@/plugins')
+      expect(warn).not.toHaveBeenCalledWith(WARNING)
     })
   })
 })
