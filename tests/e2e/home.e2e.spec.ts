@@ -128,7 +128,7 @@ test.describe('home em 320 px', () => {
  */
 test.describe('home em 320 px com textos de 120 caracteres', () => {
   const LONG_ANNOUNCEMENT =
-    'Frete grátis para todo o Brasil nas compras acima de R$ 199 com entrega veloz e embalagem discreta, nesta semana na loja'
+    'Enviamos pelos Correios para todo o Brasil: velas, guias, firmas, pedras e ervas para Umbanda e Candomblé, com muito axé'
   const LONG_ORIXA =
     'Iemanjá, Rainha do Mar, Mãe de todas as cabeças, Senhora das águas salgadas, protetora dos pescadores e de cada família.'
   const LONG_PRODUCT =
@@ -230,6 +230,53 @@ test.describe('home em 320 px com textos de 120 caracteres', () => {
         expect(html, 'cache do dev regravado com o conteúdo original').not.toContain(text)
       }
     }
+  })
+
+  test('aviso longo: corte em 2 linhas, centralizado, com as reticências dentro da caixa', async ({
+    page,
+  }) => {
+    // O antigo, o novo e mais 3 de 100 a 120 caracteres; cada um também girado palavra
+    // a palavra, para o corte cair em pontos diferentes (vale para qualquer texto).
+    const texts = [
+      'Frete grátis para todo o Brasil nas compras acima de R$ 199 com entrega veloz e embalagem discreta, nesta semana na loja',
+      LONG_ANNOUNCEMENT,
+      'Velas de sete dias, guias de miçangas e ervas frescas para banho e defumação, separadas com cuidado para você',
+      'Atendimento de segunda a sábado: dúvidas sobre firmezas, oferendas e kits respondidas com calma e respeito',
+      'Pagamento por Pix ou cartão pelo Mercado Pago; acompanhe seu pedido pelo código de rastreio dos Correios',
+    ]
+    for (const text of texts) expect(text.length).toBeGreaterThanOrEqual(100)
+    const variants = texts.flatMap((text) => {
+      const words = text.split(' ')
+      return words.map((_, at) => [...words.slice(at), ...words.slice(0, at)].join(' '))
+    })
+
+    // Movimento reduzido: o aviso não gira enquanto o texto é trocado.
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await open(page, MOBILE)
+    // Troca só o texto dentro do mesmo elemento, sem mexer na estrutura (nada vai ao banco).
+    const problems = await announcement(page).evaluate((el, all) => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+      const nodes: Text[] = []
+      while (walker.nextNode()) nodes.push(walker.currentNode as Text)
+      const [first, ...rest] = nodes
+      if (!first) return ['aviso sem texto']
+      const original = nodes.map((node) => node.data)
+      for (const node of rest) node.data = ''
+      const found: string[] = []
+      const align = getComputedStyle(first.parentElement!).textAlign
+      if (align !== 'center') found.push(`text-align ${align}`)
+      const lineHeight = parseFloat(getComputedStyle(el).lineHeight)
+      for (const text of all) {
+        first.data = text
+        const over = el.scrollWidth - el.clientWidth
+        const lines = el.getBoundingClientRect().height / lineHeight
+        if (over > 0) found.push(`sobra ${over} px: ${text}`)
+        if (lines > 2.01) found.push(`${lines.toFixed(1)} linhas: ${text}`)
+      }
+      nodes.forEach((node, at) => (node.data = original[at]!))
+      return found
+    }, variants)
+    expect(problems).toEqual([])
   })
 })
 
