@@ -1,0 +1,147 @@
+import { afterEach, describe, expect, test, vi } from 'vitest'
+
+import {
+  requestIp,
+  TURNSTILE_TEST_SECRET_KEY,
+  TURNSTILE_TEST_SITE_KEY,
+  turnstileEnv,
+  verifyTurnstile,
+} from '@/lib/turnstile'
+
+/**
+ * Turnstile no servidor (docs/superpowers/specs/2026-11-16-checkout-design.md,
+ * Servidor 2): chaves validadas na subida e conferência do token com a
+ * Cloudflare (`siteverify`); qualquer falha conta como robô.
+ */
+const SITEVERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
+const SITE = 'NEXT_PUBLIC_TURNSTILE_SITE_KEY'
+const SECRET = 'TURNSTILE_SECRET_KEY'
+
+afterEach(() => vi.useRealTimers())
+
+describe('variáveis do Turnstile', () => {
+  test('em produção, cada variável ausente, vazia ou com espaço para a subida com o nome, nunca o valor', () => {
+    const full = { NODE_ENV: 'production', [SITE]: 'site-real', [SECRET]: 'segredo-real' }
+    for (const name of [SITE, SECRET]) {
+      for (const value of [undefined, '', ' segredo-com-espaco ']) {
+        const run = () => turnstileEnv({ ...full, [name]: value })
+        expect(run).toThrow(name)
+        if (value) expect(run).not.toThrow(value.trim())
+      }
+    }
+  })
+
+  test('em produção, as duas presentes → são as usadas', () => {
+    expect(
+      turnstileEnv({ NODE_ENV: 'production', [SITE]: 'site-real', [SECRET]: 'segredo-real' }),
+    ).toEqual({ siteKey: 'site-real', secretKey: 'segredo-real' })
+  })
+
+  test('fora de produção, sem as variáveis → chaves de teste públicas da Cloudflare', () => {
+    expect(TURNSTILE_TEST_SITE_KEY).toBe('1x00000000000000000000AA')
+    expect(TURNSTILE_TEST_SECRET_KEY).toBe('1x0000000000000000000000000000000AA')
+    for (const env of [
+      { NODE_ENV: 'test' },
+      { NODE_ENV: 'development', [SITE]: '', [SECRET]: '' },
+    ]) {
+      expect(turnstileEnv(env)).toEqual({
+        siteKey: TURNSTILE_TEST_SITE_KEY,
+        secretKey: TURNSTILE_TEST_SECRET_KEY,
+      })
+    }
+  })
+
+  test('fora de produção, com as variáveis → são as usadas', () => {
+    expect(turnstileEnv({ NODE_ENV: 'development', [SITE]: 'site', [SECRET]: 'segredo' })).toEqual({
+      siteKey: 'site',
+      secretKey: 'segredo',
+    })
+  })
+})
+
+type Sent = { url: string; init: RequestInit }
+
+/** `fetch` falso da Cloudflare: guarda o pedido e responde o que o teste mandar. */
+function cloudflare(respond: () => Promise<Response> | Response) {
+  const sent: Sent[] = []
+  const fetch = (async (url: string, init: RequestInit) => {
+    sent.push({ url, init })
+    return respond()
+  }) as unknown as typeof globalThis.fetch
+  return { sent, fetch }
+}
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+
+describe('conferência do token (siteverify)', () => {
+  test('POST de formulário com segredo, token e IP; success true → true', async () => {
+    const cf = cloudflare(() => json({ success: true }))
+    const ok = await verifyTurnstile('tok-1', '203.0.113.7', { fetch: cf.fetch, secretKey: 'seg' })
+    expect(ok).toBe(true)
+    expect(cf.sent).toHaveLength(1)
+    const { url, init } = cf.sent[0]!
+    expect(url).toBe(SITEVERIFY)
+    expect(init.method).toBe('POST')
+    const body = new URLSearchParams(init.body as URLSearchParams)
+    expect(Object.fromEntries(body)).toEqual({
+      secret: 'seg',
+      response: 'tok-1',
+      remoteip: '203.0.113.7',
+    })
+  })
+
+  test('sem IP → não manda `remoteip`', async () => {
+    const cf = cloudflare(() => json({ success: true }))
+    await verifyTurnstile('tok-1', null, { fetch: cf.fetch, secretKey: 'seg' })
+    const body = new URLSearchParams(cf.sent[0]!.init.body as URLSearchParams)
+    expect(body.has('remoteip')).toBe(false)
+  })
+
+  test.each([
+    [
+      'recusado pela Cloudflare',
+      () => json({ success: false, 'error-codes': ['invalid-input-response'] }),
+    ],
+    ['success que não é true', () => json({ success: 'true' })],
+    ['resposta sem JSON', () => new Response('<html>erro</html>', { status: 200 })],
+    ['HTTP 500', () => json({ success: true }, 500)],
+    [
+      'siteverify fora do ar (rede)',
+      () => {
+        throw new TypeError('fetch failed')
+      },
+    ],
+  ])('%s → false', async (_, respond) => {
+    const cf = cloudflare(respond)
+    expect(await verifyTurnstile('tok', null, { fetch: cf.fetch, secretKey: 'seg' })).toBe(false)
+  })
+
+  test('sem resposta em 5 s → aborta e dá false', async () => {
+    vi.useFakeTimers()
+    let signal: AbortSignal | undefined
+    const fetch = ((_: string, init: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        signal = init.signal!
+        signal.addEventListener('abort', () => reject(signal!.reason))
+      })) as unknown as typeof globalThis.fetch
+    const result = verifyTurnstile('tok', null, { fetch, secretKey: 'seg' })
+    await vi.advanceTimersByTimeAsync(4_999)
+    expect(signal?.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await result).toBe(false)
+    expect(signal?.aborted).toBe(true)
+  })
+})
+
+describe('IP do pedido', () => {
+  test('cf-connecting-ip primeiro, senão o 1º item de x-forwarded-for; inválido ou ausente → null', () => {
+    const ip = (h: Record<string, string>) => requestIp(new Headers(h))
+    expect(ip({ 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-for': '198.51.100.1' })).toBe(
+      '203.0.113.7',
+    )
+    expect(ip({ 'x-forwarded-for': ' 198.51.100.1 , 10.0.0.1' })).toBe('198.51.100.1')
+    expect(ip({ 'x-forwarded-for': '2001:db8::1' })).toBe('2001:db8::1')
+    expect(ip({ 'x-forwarded-for': 'nao-e-ip' })).toBeNull()
+    expect(ip({})).toBeNull()
+  })
+})

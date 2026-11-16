@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 import 'dotenv/config'
 
+import { TURNSTILE_TEST_SECRET_KEY, TURNSTILE_TEST_SITE_KEY } from './src/lib/turnstile'
 import { loadTestEnv } from './tests/helpers/testEnv'
 
 // Banco e pasta do Cloudinary de teste (.env.test), nunca os do dev.
@@ -52,7 +53,14 @@ export default defineConfig({
     reuseExistingServer: false,
     // O `tsx/esm` do `test:perf` é só para o globalTeardown e a spec do produto importarem
     // o Payload: o build e o servidor de produção rodam sem ele, como antes.
-    env: { ...testEnv, NODE_OPTIONS: '--no-deprecation' },
+    // O build de produção exige as chaves do Turnstile (src/lib/turnstile.ts): aqui, as de
+    // teste da Cloudflare, a menos que o .env.test traga outras.
+    env: {
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: TURNSTILE_TEST_SITE_KEY,
+      TURNSTILE_SECRET_KEY: TURNSTILE_TEST_SECRET_KEY,
+      ...testEnv,
+      NODE_OPTIONS: '--no-deprecation',
+    },
     url: 'http://localhost:3000',
   },
 })

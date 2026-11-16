@@ -1,0 +1,75 @@
+import { isIP } from 'node:net'
+
+/** Chaves de teste públicas da Cloudflare: sempre passam (só aceitam o token falso dela). */
+export const TURNSTILE_TEST_SITE_KEY = '1x00000000000000000000AA'
+export const TURNSTILE_TEST_SECRET_KEY = '1x0000000000000000000000000000000AA'
+
+const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
+const TIMEOUT_MS = 5_000
+
+export type TurnstileEnv = { siteKey: string; secretKey: string }
+
+/**
+ * Lê e valida as chaves do Turnstile na subida do app (como `melhorEnvioEnv`).
+ * Em produção as duas são obrigatórias: faltando, para com o nome (nunca o
+ * valor). Fora dela, a variável ausente cai na chave de teste da Cloudflare.
+ */
+export function turnstileEnv(env: Record<string, string | undefined> = process.env): TurnstileEnv {
+  const read = (name: string, testKey: string): string => {
+    const value = env[name]
+    if (env.NODE_ENV !== 'production' && !value) return testKey
+    if (typeof value !== 'string' || value.trim() === '' || value !== value.trim()) {
+      throw new Error(`${name} precisa estar definida no .env (sem espaços).`)
+    }
+    return value
+  }
+  return {
+    siteKey: read('NEXT_PUBLIC_TURNSTILE_SITE_KEY', TURNSTILE_TEST_SITE_KEY),
+    secretKey: read('TURNSTILE_SECRET_KEY', TURNSTILE_TEST_SECRET_KEY),
+  }
+}
+
+/**
+ * IP de quem fez o pedido, para o `siteverify` (opcional lá): `cf-connecting-ip`
+ * ou o 1º item de `x-forwarded-for`. Ausente ou fora do formato → null.
+ */
+export function requestIp(headers: Headers): string | null {
+  const ip = (
+    headers.get('cf-connecting-ip') ?? headers.get('x-forwarded-for')?.split(',')[0]
+  )?.trim()
+  return ip && isIP(ip) ? ip : null
+}
+
+/**
+ * Confere o token do Turnstile na Cloudflare. Só `success: true` passa: recusa,
+ * resposta estranha, rede fora ou 5 s sem resposta dão `false` (segurança antes
+ * de disponibilidade). Token e segredo nunca vão para log.
+ */
+export async function verifyTurnstile(
+  token: string,
+  ip: string | null,
+  deps: { fetch: typeof fetch; secretKey: string },
+): Promise<boolean> {
+  const body = new URLSearchParams({ secret: deps.secretKey, response: token })
+  if (ip) body.set('remoteip', ip)
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
+  try {
+    const res = await deps.fetch(SITEVERIFY_URL, {
+      method: 'POST',
+      body,
+      signal: controller.signal,
+    })
+    if (!res.ok) {
+      console.error(`Turnstile: siteverify respondeu HTTP ${res.status}`)
+      return false
+    }
+    const result = (await res.json()) as { success?: unknown }
+    return result.success === true
+  } catch (error) {
+    console.error(`Turnstile: siteverify falhou (${(error as Error)?.name})`)
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
+}
