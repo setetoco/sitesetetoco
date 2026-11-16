@@ -133,10 +133,11 @@ describe('CartSummary — resumo do pedido', () => {
         'lg:sticky',
         'lg:top-[calc(var(--spacing-altura-cabecalho)+var(--spacing-altura-menu-categorias)+--spacing(4))]',
         // mais alto que a tela (zoom, espaçamento de texto, tela baixa): rola por dentro, e o
-        // foco que entra nele vem para a tela com o anel inteiro (WCAG 2.4.11)
+        // foco que entra nele vem para a tela com o anel inteiro (WCAG 2.4.11): a margem de
+        // rolagem de cada controle vale para a rolagem do resumo e para a da página
         'lg:max-h-[calc(100dvh_-_var(--spacing-altura-cabecalho)_-_var(--spacing-altura-menu-categorias)_-_--spacing(8))]',
         'lg:overflow-y-auto',
-        'lg:scroll-py-2',
+        'lg:**:scroll-my-2',
       ]),
     )
     expect(classes).not.toContain('sticky')

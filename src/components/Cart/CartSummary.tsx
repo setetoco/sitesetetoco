@@ -21,11 +21,15 @@ import type { CartShipping } from './useShippingQuote'
  * Mais alto que a tela (zoom, espaçamento de texto, tela baixa), o resumo preso
  * esconderia o fim dele até o fim da lista (o motivo de a coluna de filtros do
  * catálogo não ficar presa): aqui ele nunca passa da tela e rola por dentro. O
- * respiro de 20 px (`p-5`) e o `scroll-padding` de 8 px deixam o anel de foco
- * (4 px para fora) inteiro quando o foco entra num controle meio escondido.
+ * respiro de 20 px (`p-5`) e a margem de rolagem de 8 px de cada controle
+ * (`scroll-margin`) deixam o anel de foco (4 px para fora) inteiro quando o foco
+ * entra num controle meio escondido. Margem no controle, não `scroll-padding` no
+ * resumo: ela vale para as duas rolagens, a do resumo e a da página. Antes de
+ * prender, a página rola sozinha e o `html` não tem folga embaixo; sem ela, o
+ * "Finalizar compra" parava rente à base da tela, com o anel cortado.
  */
 const STICKY =
-  'lg:sticky lg:top-[calc(var(--spacing-altura-cabecalho)+var(--spacing-altura-menu-categorias)+--spacing(4))] lg:max-h-[calc(100dvh_-_var(--spacing-altura-cabecalho)_-_var(--spacing-altura-menu-categorias)_-_--spacing(8))] lg:overflow-y-auto lg:scroll-py-2'
+  'lg:sticky lg:top-[calc(var(--spacing-altura-cabecalho)+var(--spacing-altura-menu-categorias)+--spacing(4))] lg:max-h-[calc(100dvh_-_var(--spacing-altura-cabecalho)_-_var(--spacing-altura-menu-categorias)_-_--spacing(8))] lg:overflow-y-auto lg:**:scroll-my-2'
 
 /**
  * As caixas do resumo (margem, respiro e letra de cada bloco). O resumo e o
