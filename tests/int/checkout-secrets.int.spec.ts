@@ -47,14 +47,22 @@ function logArguments(source: string): string[] {
   return found
 }
 
-const PERSONAL = /\b(?:cpf|email|phone|contact|delivery|holderCpf|customerEmail)\b/i
-const SECRET_IN_LOG = /TURNSTILE_SECRET_KEY|secretKey|turnstileSecret/
+/**
+ * Sem limite de palavra e sem diferenciar maiúsculas: pega o camelCase
+ * (`payerEmail`, `holderCpf`) e o objeto inteiro que carrega o dado (`payer`,
+ * `req.data`, `parsed.data`).
+ */
+const PERSONAL = /cpf|email|phone|contact|delivery|payer|(?:req|parsed)\??\.data/i
+/** O segredo e os objetos que o carregam (`deps`, `checkoutDeps`). */
+const SECRET_IN_LOG = /TURNSTILE_SECRET_KEY|secretKey|turnstileSecret|deps/i
+
+/** Chamadas de log do fonte cujos argumentos batem no padrão. */
+const flagged = (source: string, pattern: RegExp) =>
+  logArguments(source).filter((args) => pattern.test(args))
 
 const offendersIn = (files: string[], pattern: RegExp) =>
   files.flatMap((f) =>
-    logArguments(read(f))
-      .filter((args) => pattern.test(args))
-      .map((args) => `${f}: ${args.replace(/\s+/g, ' ').trim()}`),
+    flagged(read(f), pattern).map((args) => `${f}: ${args.replace(/\s+/g, ' ').trim()}`),
   )
 
 describe('segredo do Turnstile', () => {
@@ -107,7 +115,40 @@ describe('dado pessoal fora dos logs do pagamento e do checkout', () => {
     expect(args).toHaveLength(3)
     expect(args.filter((a) => PERSONAL.test(a))).toHaveLength(2)
     expect(PERSONAL.test(args[1]!)).toBe(false)
-    expect(PERSONAL.test("{ msg: 'Falha', transactionID, errorName }")).toBe(false)
-    expect(SECRET_IN_LOG.test('deps.secretKey')).toBe(true)
+  })
+
+  test.each([
+    'console.log(payerEmail)',
+    'console.log(cpfDigits)',
+    'payload.logger.info({ msg: "x", phoneNumber })',
+    'console.warn(deliveryAddress)',
+    'console.log(data.holderCpf)',
+    'logger.info({ payer })',
+    'console.log(req.data)',
+    'console.log(req?.data)',
+    'console.error(parsed.data)',
+    'console.error("Falha", input.contact)',
+  ])('a trava reprova dado pessoal em camelCase e o objeto inteiro: %s', (source) => {
+    expect(flagged(source, PERSONAL)).toHaveLength(1)
+  })
+
+  test.each([
+    'console.error(deps)',
+    'console.error("x", checkoutDeps)',
+    'console.log(deps.turnstileSecret)',
+    'payload.logger.error({ secretKey })',
+    'console.log(process.env.TURNSTILE_SECRET_KEY)',
+  ])('a trava reprova o segredo e o objeto que o carrega: %s', (source) => {
+    expect(flagged(source, SECRET_IN_LOG)).toHaveLength(1)
+  })
+
+  test.each([
+    "payload.logger.error({ msg: 'Falha ao criar pagamento', transactionID, errorName })",
+    "payload.logger.warn({ msg: 'Webhook para pagamento sem transação', paymentId })",
+    'console.error(`Turnstile: siteverify respondeu HTTP ${res.status}`)',
+    "console.error('Turnstile: recusado', codes)",
+  ])('a trava deixa passar log sem dado pessoal nem segredo: %s', (source) => {
+    expect(flagged(source, PERSONAL)).toEqual([])
+    expect(flagged(source, SECRET_IN_LOG)).toEqual([])
   })
 })
