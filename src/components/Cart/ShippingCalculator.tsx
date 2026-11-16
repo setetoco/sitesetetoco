@@ -299,10 +299,10 @@ function OptionsSkeleton() {
 /**
  * Módulo "Calcular entrega" do resumo do pedido (`.cep` de carrinho.html, spec
  * do frete "Como funciona" 5), em 3 estados: digitar o CEP (`BrField`, botão
- * "Calcular" marrom) → calculando (esqueleto) → opções (o CEP vira o chip
- * "Entrega para 09010-000 · Santo André/SP" com "Alterar" e as opções num grupo
- * de rádio, nenhuma marcada ao chegar). O resultado e os erros são anunciados
- * numa região educada que existe desde o 1º render.
+ * "Calcular" marrom) → calculando (esqueleto) → opções (no lugar do campo, o
+ * rótulo "Entrega para" + a caixa com o CEP, a cidade/UF e "Alterar"; as opções
+ * num grupo de rádio, nenhuma marcada ao chegar). O resultado e os erros são
+ * anunciados numa região educada que existe desde o 1º render.
  *
  * Sem linha vendável (`canQuote`), "Calcular" fica travado e ligado ao motivo
  * da trava do resumo (`lockedReasonId`): a rota não é chamada.

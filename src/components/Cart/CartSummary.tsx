@@ -146,7 +146,8 @@ const shippingKey = (shipping: CartShipping) =>
 /**
  * Anuncia a troca do total pelo frete (spec do frete, "Como funciona" 5): ao
  * escolher ou trocar a opção, "Total: R$ 84,64"; se a escolha some numa
- * recotação, "Escolha uma opção de entrega. Total: …". As opções chegarem sem
+ * recotação que ainda traz opções, "Escolha uma opção de entrega. Total: …";
+ * se não sobra opção (nenhuma ou erro), só "Total: …". As opções chegarem sem
  * escolha não muda o total: quem fala é o módulo de entrega. Começa calada.
  */
 function ShippingTotalAnnouncer({

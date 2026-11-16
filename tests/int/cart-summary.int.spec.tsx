@@ -398,6 +398,15 @@ describe('CartSummary — a troca do total pelo frete é anunciada', () => {
     expect(region().textContent).toBe(`Escolha uma opção de entrega. Total: ${formatBRL(7470)}`)
   })
 
+  test('a escolha some e não sobra opção (nenhuma ou erro): só o total sem frete, "Calcule pelo CEP"', () => {
+    const { rerender } = render(<CartSummary subtotalCents={7470} canCheckout shipping={SEDEX} />)
+    rerender(<CartSummary subtotalCents={7470} canCheckout shipping="none" />)
+    expect(region().textContent).toBe(`Total: ${formatBRL(7470)}`)
+    expect(within(summary()).getByText('Entrega').parentElement?.textContent).toBe(
+      'EntregaCalcule pelo CEP',
+    )
+  })
+
   test('as opções chegam sem escolha (o total não muda): nada anunciado aqui', () => {
     const { rerender } = render(<CartSummary subtotalCents={7470} canCheckout />)
     rerender(<CartSummary subtotalCents={7470} canCheckout shipping="choose" />)
