@@ -170,7 +170,7 @@ describe('Mercado Pago no sandbox', () => {
     const minutes = (Date.parse(pix.expiresAt) - before) / 60_000
     expect(minutes).toBeGreaterThan(58)
     expect(minutes).toBeLessThan(62)
-    expect((await transaction(result.transactionID)).amount).toBe(4750) // R$ 50,00 com 5%
+    expect((await transaction(result.transactionID)).amount).toBe(4750) // R$ 50,00 de produtos com 5%, frete 0
     // pendente no MP: o webhook não muda nada
     await deliver(String(result.paymentID))
     expect((await transaction(result.transactionID)).status).toBe('pending')

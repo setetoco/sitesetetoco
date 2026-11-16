@@ -7,7 +7,7 @@ import {
   stockKeyOf,
   totalsByStockKey,
 } from '@/lib/cart/rules'
-import { installmentPlan, pixPrice } from '@/lib/payment'
+import { installmentPlan, orderTotals } from '@/lib/payment'
 import { idOf } from '@/lib/product/stock'
 
 /** Erro de pagamento com mensagem para o cliente (PT-BR) e o status HTTP da resposta. */
@@ -121,15 +121,18 @@ export async function cartCharge(
 export const INSTALLMENTS_UNAVAILABLE = 'Número de parcelas indisponível para este valor.'
 
 /**
- * Quanto cobrar e em quantas parcelas, só pelas regras de src/lib/payment.ts:
- * Pix com desconto à vista; cartão pelo total, sem juros, até o plano permitido.
+ * Quanto cobrar e em quantas parcelas, só pelas regras de src/lib/payment.ts
+ * (`orderTotals`): Pix com desconto só nos produtos, frete cheio; cartão pelo
+ * total com frete, sem juros, até o plano permitido sobre esse total.
  */
 export function chargeFor(
   method: 'pix' | 'card',
-  totalCents: number,
+  productsCents: number,
+  shippingCents: number,
   installments = 1,
 ): { amountCents: number; installments: number } {
-  if (method === 'pix') return { amountCents: pixPrice(totalCents), installments: 1 }
+  const { totalCents, pixCents } = orderTotals(productsCents, shippingCents)
+  if (method === 'pix') return { amountCents: pixCents, installments: 1 }
   const max = installmentPlan(totalCents)?.count ?? 1
   if (!Number.isInteger(installments) || installments < 1 || installments > max) {
     throw new PaymentError(INSTALLMENTS_UNAVAILABLE)

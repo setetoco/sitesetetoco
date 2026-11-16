@@ -2,7 +2,12 @@ import { createLocalReq, getPayload, type Payload, type PayloadRequest } from 'p
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import config from '@/payload.config'
-import { cartCharge, chargeFor, PaymentError } from '@/payments/mercadopago/amount'
+import {
+  cartCharge,
+  chargeFor,
+  INSTALLMENTS_UNAVAILABLE,
+  PaymentError,
+} from '@/payments/mercadopago/amount'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
@@ -344,19 +349,28 @@ describe('cartCharge: valor e estoque pelo banco', () => {
   })
 })
 
-describe('chargeFor: Pix e parcelas de src/lib/payment.ts', () => {
-  test('Pix tem desconto e 1 parcela', () => {
-    expect(chargeFor('pix', 10000)).toEqual({ amountCents: 9500, installments: 1 })
+describe('chargeFor: produtos e frete pelas regras de src/lib/payment.ts', () => {
+  test('Pix desconta só os produtos; o frete entra cheio, em 1 parcela', () => {
+    expect(chargeFor('pix', 10000, 2000)).toEqual({ amountCents: 11500, installments: 1 })
   })
 
-  test('cartão cobra o total nas parcelas pedidas', () => {
-    expect(chargeFor('card', 10000, 3)).toEqual({ amountCents: 10000, installments: 3 })
-    expect(chargeFor('card', 10000, 1)).toEqual({ amountCents: 10000, installments: 1 })
+  test('cartão cobra produtos + frete nas parcelas pedidas', () => {
+    expect(chargeFor('card', 10000, 2000, 3)).toEqual({ amountCents: 12000, installments: 3 })
+    expect(chargeFor('card', 10000, 2000, 1)).toEqual({ amountCents: 12000, installments: 1 })
+  })
+
+  test('sem frete (0), cobra igual ao de antes', () => {
+    expect(chargeFor('pix', 10000, 0)).toEqual({ amountCents: 9500, installments: 1 })
+    expect(chargeFor('card', 10000, 0, 3)).toEqual({ amountCents: 10000, installments: 3 })
   })
 
   test('parcelas acima do permitido reprovam', () => {
-    expect(() => chargeFor('card', 10000, 4)).toThrow(PaymentError)
-    expect(() => chargeFor('card', 900, 2)).toThrow(PaymentError) // parcela < R$ 5
-    expect(() => chargeFor('card', 10000, 0)).toThrow(PaymentError)
+    expect(() => chargeFor('card', 10000, 2000, 4)).toThrow(INSTALLMENTS_UNAVAILABLE)
+    expect(() => chargeFor('card', 900, 0, 2)).toThrow(INSTALLMENTS_UNAVAILABLE) // parcela < R$ 5
+    expect(() => chargeFor('card', 10000, 0, 0)).toThrow(INSTALLMENTS_UNAVAILABLE)
+  })
+
+  test('as parcelas contam o frete: 800 + 200 = R$ 10,00 aceita 2x', () => {
+    expect(chargeFor('card', 800, 200, 2)).toEqual({ amountCents: 1000, installments: 2 })
   })
 })

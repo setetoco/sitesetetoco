@@ -267,9 +267,11 @@ export const initiatePayment =
       }
 
       const { items, totalCents } = await cartCharge(req, data.cart)
+      // Frete 0 até o checkout cotar e gravar o frete (etapa 11, Tarefa 5).
       const { amountCents, installments } = chargeFor(
         payment.method,
         totalCents,
+        0,
         payment.method === 'card' ? payment.installments : 1,
       )
       const client = gateway() // sem Access Token: para aqui, antes de criar a transação
