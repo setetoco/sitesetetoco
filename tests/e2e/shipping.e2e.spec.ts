@@ -164,6 +164,12 @@ async function expectKeyboardFocus(target: Locator) {
   expect(await target.evaluate((el) => el.matches(':focus-visible'))).toBe(true)
 }
 
+/** A validação do blur é assíncrona: deixa a tela assentar (2 quadros) antes de olhar. */
+const settled = (page: Page) =>
+  page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  )
+
 /** Página inteira, WCAG 2.2 AA (como em cart.e2e.spec.ts). */
 async function expectNoAxeViolations(page: Page) {
   const found = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
@@ -255,6 +261,24 @@ test.describe('frete no carrinho', () => {
     )
     await expect(options(page)).toHaveCount(0)
     await expectSummary(page, 'Calcule pelo CEP', 'R$ 32,90', 'R$ 31,26 no Pix (5% de desconto)')
+
+    // Sair do campo não apaga o erro do servidor: ele é daquele CEP (WCAG 3.3.1).
+    await cepField(page).focus()
+    await page.keyboard.press('Tab')
+    await expect(calculateButton(page)).toBeFocused()
+    await settled(page)
+    await expect(cepField(page)).toHaveAttribute('aria-invalid', 'true')
+    await expect(cepField(page)).toHaveAccessibleDescription(
+      /CEP não encontrado\. Confira os números\./,
+    )
+    // À vista, no campo (a região viva, só para o leitor, repete o texto).
+    await expect(
+      summary(page)
+        .getByText('CEP não encontrado. Confira os números.')
+        .and(page.locator(':not([data-slot="shipping-announcer"])')),
+    ).toBeVisible()
+    // O estado de erro também passa no axe (campo inválido, ícone e texto do erro).
+    await expectNoAxeViolations(page)
   })
 
   test('teclado: Tab chega ao campo, Enter calcula, setas trocam o rádio', async ({ page }) => {
@@ -291,10 +315,7 @@ test.describe('frete no carrinho', () => {
     await tabTo(page, cepField(page))
     // O frete é opcional antes do checkout: só passar pelo campo não é erro.
     await tabTo(page, summary(page).getByRole('link', { name: 'Finalizar compra' }), 5)
-    // a validação do blur é assíncrona: deixa a tela assentar antes de olhar
-    await page.evaluate(
-      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
-    )
+    await settled(page)
     await expect(summary(page).locator('[aria-invalid]')).toHaveCount(0)
     await expect(summary(page).getByText(/^Informe (o CEP|um CEP válido)/)).toHaveCount(0)
     await expect(announcer(page)).toHaveText('')

@@ -22,16 +22,34 @@ const schema = z.object({ cep: cepSchema })
 type Values = z.infer<typeof schema>
 
 const validate = zodResolver(schema)
+
+/** O que o `resolver` lê a cada validação (o `context` do useForm). */
+type Validation = {
+  /** É envio ("Calcular" ou Enter) ou só blur. */
+  submitting: RefObject<boolean>
+  /** O CEP que a rota recusou e a mensagem dela, enquanto essa for a resposta na tela. */
+  rejected: { cep: string; message: string } | null
+}
+
 /**
  * O frete é opcional antes do checkout: quem só passa pelo campo vazio (Tab até
  * "Finalizar compra") não ouve "Informe o CEP."; o vazio só é erro no "Calcular"
- * ou Enter (`submitting`, o `context` do useForm). Com algo digitado, o blur valida
- * como os outros campos.
+ * ou Enter (`submitting`). Com algo digitado, o blur valida como os outros campos.
+ *
+ * O erro da rota ("CEP não encontrado…") é daquele CEP: no blur, ele fica enquanto
+ * o campo tiver o CEP recusado (sem isto, a validação do blur o apagava: o CEP tem
+ * 8 números); outro valor volta à regra comum, e o envio sempre cota de novo.
  */
-const resolver: Resolver<Values, RefObject<boolean>> = (values, submitting, options) =>
-  !values.cep && !submitting?.current
-    ? { values, errors: {} }
-    : validate(values, submitting, options)
+const resolver: Resolver<Values, Validation> = (values, validation, options) => {
+  if (!validation?.submitting.current) {
+    if (!values.cep) return { values, errors: {} }
+    const rejected = validation?.rejected
+    if (rejected?.cep === values.cep) {
+      return { values: {}, errors: { cep: { type: 'server', message: rejected.message } } }
+    }
+  }
+  return validate(values, validation, options)
+}
 
 /** Erros do campo (o cliente corrige o CEP): ficam no campo, com `aria-invalid`. */
 const FIELD_ERRORS: Partial<Record<QuoteError, string>> = {
@@ -315,11 +333,14 @@ export function ShippingCalculator({
     const message = view.status === 'error' ? FIELD_ERRORS[view.erro] : undefined
     return message ? { cep: { type: 'server', message } } : undefined
   }, [view])
-  /** Lido pelo `resolver`: é envio ("Calcular" ou Enter) ou só blur. */
   const submitting = useRef(false)
-  const { control, handleSubmit, setFocus } = useForm<Values, RefObject<boolean>>({
+  const { control, handleSubmit, setFocus } = useForm<Values, Validation>({
     resolver,
-    context: submitting,
+    context: {
+      submitting,
+      rejected:
+        view.status === 'error' && serverError ? { cep: view.cep, message: serverError } : null,
+    },
     defaultValues: { cep: quote.cep },
     errors,
     mode: 'onBlur',

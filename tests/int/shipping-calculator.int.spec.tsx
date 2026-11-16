@@ -141,6 +141,18 @@ async function calculate(cep: string) {
   await act(async () => fireEvent.click(calcButton()))
 }
 
+/** Sai do campo (blur) e espera a validação do blur, que é assíncrona, terminar. */
+async function blur() {
+  await act(async () => fireEvent.blur(cepInput()))
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+}
+
+/** Troca o valor do campo e sai dele. */
+async function leave(value: string) {
+  fireEvent.change(cepInput(), { target: { value } })
+  await blur()
+}
+
 /** Uma resposta que só sai quando o teste manda. */
 function deferred() {
   let release: (reply: Reply) => void = () => {}
@@ -177,12 +189,6 @@ describe('ShippingCalculator — digitar o CEP', () => {
   })
 
   // Tarefa 12c: o frete é opcional antes do checkout; passar pelo campo vazio não é erro.
-  const leave = async (value: string) => {
-    fireEvent.change(cepInput(), { target: { value } })
-    await act(async () => fireEvent.blur(cepInput()))
-    // a validação do blur é assíncrona: espera ela terminar antes de olhar
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
-  }
   const fieldError = () =>
     within(summary()).queryByText(/^Informe (o CEP|um CEP válido)/, VISIBLE)?.textContent ?? null
 
@@ -551,6 +557,50 @@ describe('ShippingCalculator — erros', () => {
     expect(cepInput().getAttribute('aria-invalid')).toBe('true')
     expect(announcer().textContent).toBe(text)
     expect(shippingLine()).toBe('EntregaCalcule pelo CEP')
+  })
+
+  // O erro é daquele CEP: sair do campo não o apaga (WCAG 3.3.1); outro valor, sim.
+  const NOT_FOUND = 'CEP não encontrado. Confira os números.'
+  const notFound = () => within(summary()).queryByText(NOT_FOUND, VISIBLE)
+
+  test('404 → sair do campo (blur) → o erro do servidor fica no campo', async () => {
+    await failing({ status: 404, body: { erro: 'naoEncontrado' } })
+    const error = await within(summary()).findByText(NOT_FOUND, VISIBLE)
+    await blur()
+    expect(notFound()).toBe(error)
+    expect(cepInput().getAttribute('aria-invalid')).toBe('true')
+    expect(cepInput().getAttribute('aria-describedby')?.split(' ')).toContain(
+      error.closest('[id]')?.id,
+    )
+  })
+
+  test('404 → outro valor e sair → o erro some; de volta ao CEP recusado, o erro volta', async () => {
+    await failing({ status: 404, body: { erro: 'naoEncontrado' } })
+    await within(summary()).findByText(NOT_FOUND, VISIBLE)
+    await leave('09010001')
+    expect(notFound()).toBeNull()
+    expect(cepInput().hasAttribute('aria-invalid')).toBe(false)
+    await leave('09010000')
+    expect(notFound()).not.toBeNull()
+    expect(cepInput().getAttribute('aria-invalid')).toBe('true')
+  })
+
+  test('404 → apagar tudo e sair → o erro some (o vazio não é erro no blur)', async () => {
+    await failing({ status: 404, body: { erro: 'naoEncontrado' } })
+    await within(summary()).findByText(NOT_FOUND, VISIBLE)
+    await leave('')
+    expect(notFound()).toBeNull()
+    expect(cepInput().hasAttribute('aria-invalid')).toBe(false)
+  })
+
+  test('404 → sair do campo → "Calcular" de novo com o mesmo CEP cota de novo', async () => {
+    await failing({ status: 404, body: { erro: 'naoEncontrado' } })
+    await within(summary()).findByText(NOT_FOUND, VISIBLE)
+    await blur()
+    route.mockResolvedValue(ok(SANTO_ANDRE))
+    await act(async () => fireEvent.click(calcButton()))
+    await waitFor(() => expect(options()).toHaveLength(2))
+    expect(route).toHaveBeenCalledTimes(2)
   })
 
   test('503 → "Não foi possível calcular o frete agora. Tente de novo em instantes."', async () => {
