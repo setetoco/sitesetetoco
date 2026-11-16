@@ -280,6 +280,10 @@ async function approve(
           : { customerEmail: transaction.customerEmail }),
         // Nome e preço da compra vêm da transação, não do produto de agora.
         items,
+        // Endereço, frete e contato que o cliente informou no checkout.
+        delivery: transaction.delivery,
+        shipping: transaction.shipping,
+        contact: transaction.contact,
         status: 'processing',
         transactions: [transaction.id],
         ...(issue ? { stockIssue: issue } : {}),

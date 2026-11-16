@@ -271,6 +271,57 @@ export interface Order {
   status?: OrderStatus;
   amount?: number | null;
   currency?: 'BRL' | null;
+  delivery?: {
+    postalCode?: string | null;
+    street?: string | null;
+    number?: string | null;
+    complement?: string | null;
+    district?: string | null;
+    city?: string | null;
+    state?:
+      | (
+          | 'AC'
+          | 'AL'
+          | 'AP'
+          | 'AM'
+          | 'BA'
+          | 'CE'
+          | 'DF'
+          | 'ES'
+          | 'GO'
+          | 'MA'
+          | 'MT'
+          | 'MS'
+          | 'MG'
+          | 'PA'
+          | 'PB'
+          | 'PR'
+          | 'PE'
+          | 'PI'
+          | 'RJ'
+          | 'RN'
+          | 'RS'
+          | 'RO'
+          | 'RR'
+          | 'SC'
+          | 'SP'
+          | 'SE'
+          | 'TO'
+        )
+      | null;
+    recipient?: string | null;
+    reference?: string | null;
+  };
+  shipping?: {
+    service?: ('pac' | 'sedex') | null;
+    cents?: number | null;
+    minDays?: number | null;
+    maxDays?: number | null;
+  };
+  contact?: {
+    name?: string | null;
+    phone?: string | null;
+  };
   accessToken?: string | null;
   updatedAt: string;
   createdAt: string;
@@ -576,6 +627,58 @@ export interface Transaction {
   cart?: (number | null) | Cart;
   amount?: number | null;
   currency?: 'BRL' | null;
+  delivery?: {
+    postalCode?: string | null;
+    street?: string | null;
+    number?: string | null;
+    complement?: string | null;
+    district?: string | null;
+    city?: string | null;
+    state?:
+      | (
+          | 'AC'
+          | 'AL'
+          | 'AP'
+          | 'AM'
+          | 'BA'
+          | 'CE'
+          | 'DF'
+          | 'ES'
+          | 'GO'
+          | 'MA'
+          | 'MT'
+          | 'MS'
+          | 'MG'
+          | 'PA'
+          | 'PB'
+          | 'PR'
+          | 'PE'
+          | 'PI'
+          | 'RJ'
+          | 'RN'
+          | 'RS'
+          | 'RO'
+          | 'RR'
+          | 'SC'
+          | 'SP'
+          | 'SE'
+          | 'TO'
+        )
+      | null;
+    recipient?: string | null;
+    reference?: string | null;
+  };
+  shipping?: {
+    service?: ('pac' | 'sedex') | null;
+    cents?: number | null;
+    minDays?: number | null;
+    maxDays?: number | null;
+  };
+  contact?: {
+    name?: string | null;
+    phone?: string | null;
+  };
+  checkoutFingerprint?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -2458,6 +2561,33 @@ export interface OrdersSelect<T extends boolean = true> {
   status?: T;
   amount?: T;
   currency?: T;
+  delivery?:
+    | T
+    | {
+        postalCode?: T;
+        street?: T;
+        number?: T;
+        complement?: T;
+        district?: T;
+        city?: T;
+        state?: T;
+        recipient?: T;
+        reference?: T;
+      };
+  shipping?:
+    | T
+    | {
+        service?: T;
+        cents?: T;
+        minDays?: T;
+        maxDays?: T;
+      };
+  contact?:
+    | T
+    | {
+        name?: T;
+        phone?: T;
+      };
   accessToken?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -2508,6 +2638,34 @@ export interface TransactionsSelect<T extends boolean = true> {
   cart?: T;
   amount?: T;
   currency?: T;
+  delivery?:
+    | T
+    | {
+        postalCode?: T;
+        street?: T;
+        number?: T;
+        complement?: T;
+        district?: T;
+        city?: T;
+        state?: T;
+        recipient?: T;
+        reference?: T;
+      };
+  shipping?:
+    | T
+    | {
+        service?: T;
+        cents?: T;
+        minDays?: T;
+        maxDays?: T;
+      };
+  contact?:
+    | T
+    | {
+        name?: T;
+        phone?: T;
+      };
+  checkoutFingerprint?: T;
   updatedAt?: T;
   createdAt?: T;
 }

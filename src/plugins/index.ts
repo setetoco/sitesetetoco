@@ -26,6 +26,11 @@ import { customerOnlyFieldAccess } from '@/access/customerOnlyFieldAccess'
 import { isAdmin } from '@/access/isAdmin'
 import { isDocumentOwner } from '@/access/isDocumentOwner'
 import { currenciesConfig } from '@/lib/locale'
+import {
+  contactFields,
+  deliveryFields,
+  shippingFields as shippingChargeFields,
+} from '@/fields/checkoutData'
 import { withItemSnapshot } from '@/fields/itemSnapshot'
 import { withPriceValidation } from '@/fields/price'
 import { shippingFields, withShippingValidation } from '@/fields/shippingData'
@@ -162,6 +167,10 @@ export const plugins: Plugin[] = [
           },
           // Nome e preço da compra em cada item (src/fields/itemSnapshot.ts), copiados da transação.
           ...withItemSnapshot(defaultCollection.fields),
+          // Endereço, frete e contato copiados da transação pelo webhook (src/fields/checkoutData.ts).
+          deliveryFields,
+          shippingChargeFields,
+          contactFields,
           {
             name: 'accessToken',
             type: 'text',
@@ -213,8 +222,17 @@ export const plugins: Plugin[] = [
     transactions: {
       transactionsCollectionOverride: ({ defaultCollection }) => ({
         ...defaultCollection,
-        // Nome e preço da compra em cada item, gravados pelo initiatePayment (src/fields/itemSnapshot.ts).
-        fields: withItemSnapshot(defaultCollection.fields),
+        // Nome e preço da compra em cada item (src/fields/itemSnapshot.ts) e endereço, frete e
+        // contato (src/fields/checkoutData.ts), gravados pelo initiatePayment.
+        fields: [
+          ...withItemSnapshot(defaultCollection.fields),
+          deliveryFields,
+          shippingChargeFields,
+          contactFields,
+          // Resumo do checkout (itens, frete, endereço e contato) para reabrir o Pix pendente
+          // só quando nada mudou; uso interno, fora do painel.
+          { name: 'checkoutFingerprint', type: 'text', index: true, admin: { hidden: true } },
+        ],
         admin: {
           ...defaultCollection.admin,
           group: 'Loja',

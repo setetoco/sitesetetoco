@@ -7,6 +7,7 @@ import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
 import type { Cart, Transaction } from '@/payload-types'
 
+import { checkoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
@@ -799,5 +800,34 @@ describe('retrato do item: nome e preço da compra', () => {
 
   test('withItemSnapshot sem o array items (o plugin mudou) → erro claro', () => {
     expect(() => withItemSnapshot([{ name: 'status', type: 'text' }])).toThrow(/items/)
+  })
+})
+
+describe('endereço, frete e contato do checkout', () => {
+  /** Grava na transação o que o initiatePayment grava (src/lib/checkout/contract.ts). */
+  const withCheckout = (txID: number) =>
+    payload.update({ collection: 'transactions', id: txID, data: checkoutData() })
+
+  test('webhook aprovado copia delivery, shipping e contact para o pedido', async () => {
+    const id = nextId()
+    const { tx } = await pending(id)
+    await withCheckout(tx.id)
+    expect((await notify(id)).status).toBe(200)
+    const orders = (await ordersFor(tx.id)).docs
+    expect(orders).toHaveLength(1)
+    expect(orders[0]).toMatchObject(checkoutData())
+  })
+
+  test('pedido de "pagamento em dobro" também recebe a cópia', async () => {
+    const [p1, p2] = [nextId(), nextId()]
+    const a = await pending(p1)
+    const b = await pending(p2, { cart: a.cart })
+    await withCheckout(b.tx.id)
+    await notify(p1)
+    await notify(p2)
+    const second = (await ordersFor(b.tx.id)).docs
+    expect(second).toHaveLength(1)
+    expect(second[0]!.stockIssue).toBe('pagamento em dobro — reembolsar')
+    expect(second[0]).toMatchObject(checkoutData())
   })
 })
