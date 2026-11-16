@@ -319,8 +319,8 @@ describe('CartSummary — o novo subtotal é anunciado', () => {
  * Etapa 10, tarefa 10 (spec do frete, "Textos" e "Total, Pix e parcelas"): a
  * linha "Entrega" passa por "Calcule pelo CEP" → "Escolha uma opção" → a opção
  * escolhida com o preço; o Total só soma o frete no 3º estado; o desconto do
- * Pix vale só nos produtos (`orderTotals`); as parcelas são sobre o total com
- * frete. A barra do celular mostra o mesmo total.
+ * Pix vale só nos produtos (`orderTotals`); as parcelas são `installmentPlan`
+ * sobre o total com frete. A barra do celular mostra o mesmo total.
  */
 describe('CartSummary — entrega, total, Pix e parcelas com frete', () => {
   const SEDEX = { name: 'Correios SEDEX', cents: 994 }

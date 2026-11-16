@@ -245,8 +245,9 @@ function MobileBar({
  * Resumo do pedido (spec "A página `/carrinho`" 5–6; spec do frete, Meta 2):
  * o módulo "Calcular entrega" (`calculator`, recebe o id do motivo da trava),
  * Subtotal, a linha "Entrega" ("Calcule pelo CEP" → "Escolha uma opção" → a
- * opção escolhida com o preço) e Total, Pix e parcelas por `orderTotals` (o
- * frete só entra escolhido; o desconto do Pix vale só nos produtos). Uma linha
+ * opção escolhida com o preço), Total e Pix por `orderTotals` (o frete só
+ * entra escolhido; o desconto do Pix vale só nos produtos) e as parcelas sobre
+ * esse Total (`Price` `installments`, que chama `installmentPlan`). Uma linha
  * indisponível ou acima do estoque trava "Finalizar compra" (`canCheckout`; o
  * pagamento recusaria o carrinho inteiro) e o resumo diz o motivo. Com uma
  * ação do carrinho em andamento (`pending`), "Finalizar compra" espera por ela.

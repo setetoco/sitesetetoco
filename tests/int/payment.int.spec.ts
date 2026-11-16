@@ -57,34 +57,26 @@ describe('installmentPlan: parcelas sem juros', () => {
   })
 })
 
-describe('orderTotals: Total, Pix e parcelas com frete (regra única do carrinho e do pagamento)', () => {
-  test('R$ 100 + frete R$ 20: total R$ 120, Pix R$ 115 (desconto só nos produtos), 3x de R$ 40', () => {
-    expect(orderTotals(10000, 2000)).toEqual({
-      totalCents: 12000,
-      pixCents: 11500,
-      installments: { count: 3, installmentCents: 4000 },
-    })
+describe('orderTotals: Total e Pix com frete (regra única do carrinho e do pagamento)', () => {
+  test('R$ 100 + frete R$ 20: total R$ 120, Pix R$ 115 (desconto só nos produtos)', () => {
+    expect(orderTotals(10000, 2000)).toEqual({ totalCents: 12000, pixCents: 11500 })
   })
 
-  test('sem frete: igual ao de hoje (pixPrice e installmentPlan do subtotal)', () => {
-    expect(orderTotals(1290, null)).toEqual({
-      totalCents: 1290,
-      pixCents: pixPrice(1290),
-      installments: installmentPlan(1290),
-    })
+  test('sem frete: o subtotal e o pixPrice dele', () => {
+    expect(orderTotals(1290, null)).toEqual({ totalCents: 1290, pixCents: pixPrice(1290) })
   })
 
   test('frete 0 é número, não null: soma zero e dá o mesmo que sem frete', () => {
-    expect(orderTotals(10000, 0)).toEqual({
-      totalCents: 10000,
-      pixCents: 9500,
-      installments: { count: 3, installmentCents: 3333 },
-    })
+    expect(orderTotals(10000, 0)).toEqual({ totalCents: 10000, pixCents: 9500 })
   })
 
-  test('parcelas sobre o total com frete: subtotal sem parcelamento passa a ter', () => {
+  // As parcelas não são um campo à parte: é `installmentPlan` sobre o Total (um caminho só).
+  test('parcelas = installmentPlan do total com frete: subtotal sem parcelamento passa a ter', () => {
     expect(installmentPlan(900)).toBeNull()
-    expect(orderTotals(900, 2000).installments).toEqual({ count: 3, installmentCents: 966 })
+    expect(installmentPlan(orderTotals(900, 2000).totalCents)).toEqual({
+      count: 3,
+      installmentCents: 966,
+    })
   })
 
   test('sempre centavos inteiros', () => {
