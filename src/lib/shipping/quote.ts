@@ -15,7 +15,7 @@ export type { QuoteItem }
 type QuoteResult =
   { ok: true; body: QuoteBody } | { ok: false; erro: 'itens' | 'naoEncontrado' | 'indisponivel' }
 
-type QuoteDeps = {
+export type QuoteDeps = {
   fetch: typeof fetch
   melhorEnvio: MelhorEnvioEnv
   viaCepBaseUrl: string

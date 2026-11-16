@@ -14,7 +14,9 @@ import { cpfSchema } from '@/lib/brFields'
 import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
 import { TIME_ZONE } from '@/lib/locale'
 import { PAYMENT } from '@/lib/payment'
+import type { QuoteDeps } from '@/lib/shipping/quote'
 import { SHIPPING_SERVICES } from '@/lib/shipping/services'
+import { requestIp, verifyTurnstile } from '@/lib/turnstile'
 import type { Transaction } from '@/payload-types'
 
 import { cartCharge, chargeFor, INSTALLMENTS_UNAVAILABLE, PaymentError, PURCHASED } from './amount'
@@ -99,6 +101,17 @@ function mercadoPagoDate(date: Date): string {
 }
 
 type Initiate = PaymentAdapter['initiatePayment']
+
+/**
+ * O que o checkout usa de fora (rede, relógio, segredos), injetável nos testes:
+ * Turnstile e cotação do frete (Tarefa 5). Montado a cada pedido.
+ */
+export type CheckoutDeps = {
+  fetch: typeof fetch
+  now: () => Date
+  turnstileSecret: string
+  quote: QuoteDeps
+}
 
 /** Categoria do item na taxonomia do MP (artigos religiosos não têm categoria própria lá). */
 const MP_CATEGORY = 'others'
@@ -274,7 +287,8 @@ async function createAttempt(
 }
 
 /**
- * Inicia o pagamento: valida o pedido do navegador, calcula o valor pelo banco,
+ * Inicia o pagamento: valida o pedido do navegador, confere o Turnstile (recusa
+ * → 403 `turnstile`, sem tocar no carrinho nem no MP), calcula o valor pelo banco,
  * cria a transação `pending` com uma referência própria (UUID) e só então o
  * pagamento no MP, com essa referência como `external_reference` e chave de
  * idempotência. Antes, resolve as tentativas anteriores do mesmo carrinho e cria
@@ -283,7 +297,7 @@ async function createAttempt(
  * exceção por uma mensagem genérica em inglês.
  */
 export const initiatePayment =
-  (gateway: () => MercadoPagoGateway): Initiate =>
+  (gateway: () => MercadoPagoGateway, checkoutDeps: () => CheckoutDeps): Initiate =>
   async ({ data, req, transactionsSlug }) => {
     const { payload } = req
     let transactionID: number | string | undefined
@@ -300,6 +314,13 @@ export const initiatePayment =
       if (!emailSchema.safeParse(data.customerEmail).success) {
         throw new PaymentError('Informe um e-mail válido para receber o pedido.')
       }
+      // Turnstile antes de ler o carrinho e de falar com o MP: robô não gasta nada além disso.
+      const deps = checkoutDeps()
+      const human = await verifyTurnstile(parsed.data.turnstileToken, requestIp(req.headers), {
+        fetch: deps.fetch,
+        secretKey: deps.turnstileSecret,
+      })
+      if (!human) throw new PaymentError(ROBOT, 403, { code: 'turnstile' })
 
       const { items, totalCents } = await cartCharge(req, data.cart)
       // Frete 0 até o checkout cotar e gravar o frete (etapa 11, Tarefa 5).

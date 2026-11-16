@@ -9,6 +9,7 @@ import type {
   PaymentCreateRequest,
   PaymentResponse,
 } from '@/payments/mercadopago/client'
+import type { CheckoutDeps } from '@/payments/mercadopago/initiatePayment'
 import type { Cart } from '@/payload-types'
 
 import { checkoutData } from '../helpers/checkoutData'
@@ -79,7 +80,38 @@ const fakeGateway = (): MercadoPagoGateway => ({
   },
 })
 
-const adapter = mercadoPagoAdapter({ gateway: fakeGateway })
+/** Vezes que o adaptador montou o cliente do MP (0 = nem chegou ao Mercado Pago). */
+let gatewayBuilt: number
+/** Resposta da Cloudflare ao `siteverify` falso: aceita por padrão. */
+let siteverify: () => Promise<Response>
+/** Corpos (segredo, token, IP) que chegaram ao `siteverify` falso. */
+let siteverified: Record<string, string>[]
+
+/** Dependências do checkout sem rede: Turnstile falso; a cotação do frete fica para a Tarefa 5. */
+const checkoutDeps = (): CheckoutDeps => ({
+  fetch: (async (_url: string, init: RequestInit) => {
+    siteverified.push(Object.fromEntries(new URLSearchParams(init.body as URLSearchParams)))
+    return siteverify()
+  }) as unknown as typeof fetch,
+  now: () => new Date(),
+  turnstileSecret: 'segredo-do-teste',
+  quote: {
+    fetch: async () => {
+      throw new Error('cotação não usada aqui')
+    },
+    melhorEnvio: { token: 'x', baseUrl: 'http://127.0.0.1:9', contactEmail: 'loja@exemplo.com.br' },
+    viaCepBaseUrl: 'http://127.0.0.1:9',
+    now: new Date(),
+  },
+})
+
+const adapter = mercadoPagoAdapter({
+  gateway: () => {
+    gatewayBuilt++
+    return fakeGateway()
+  },
+  checkoutDeps,
+})
 
 async function initiate(
   paymentData: unknown,
@@ -90,7 +122,7 @@ async function initiate(
   return initiateOn(cart, paymentData, customerEmail)
 }
 
-/** Token de teste do Turnstile (a conferência com a Cloudflare é da Tarefa 4). */
+/** Token de teste do Turnstile (o `siteverify` falso aceita qualquer um). */
 const TURNSTILE_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX'
 
 /**
@@ -120,8 +152,10 @@ async function initiateOn(
   cart: Cart,
   paymentData: unknown,
   customerEmail = 'cliente@exemplo.com.br',
+  headers: Record<string, string> = {},
 ) {
   const req = await createLocalReq({}, payload)
+  req.headers = new Headers(headers)
   req.data = withCheckout(paymentData) as Record<string, unknown>
   const result = await adapter.initiatePayment({
     data: {
@@ -176,6 +210,9 @@ function failPaymentWrite(error: Error) {
 }
 
 beforeEach(() => {
+  gatewayBuilt = 0
+  siteverify = async () => Response.json({ success: true })
+  siteverified = []
   calls = []
   fail = null
   searched = []
@@ -1178,6 +1215,53 @@ describe('entrada do checkout: contato, entrega, frete, Turnstile e CPF do titul
     expect(result).not.toHaveProperty('error')
     expect(txs).toHaveLength(1)
     expect(calls).toHaveLength(1)
+  })
+
+  test('Turnstile: token e IP do pedido vão ao siteverify com o segredo', async () => {
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
+    })
+    const { result } = await initiateOn(cart, PIX, undefined, {
+      'x-forwarded-for': '203.0.113.7, 10.0.0.1',
+    })
+    expect(result).not.toHaveProperty('error')
+    expect(siteverified).toEqual([
+      { secret: 'segredo-do-teste', response: TURNSTILE_TOKEN, remoteip: '203.0.113.7' },
+    ])
+  })
+
+  test.each([
+    ['token recusado pela Cloudflare', async () => Response.json({ success: false })],
+    [
+      'siteverify fora do ar',
+      async (): Promise<Response> => {
+        throw new TypeError('fetch failed')
+      },
+    ],
+  ])(
+    '%s: 403 code turnstile, sem ler o carrinho nem chamar o MP',
+    async (_, answer) => {
+      siteverify = answer
+      const cart = await payload.create({
+        collection: 'carts',
+        data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
+      })
+      const findByID = vi.spyOn(payload, 'findByID')
+      const { result, txs } = await initiateOn(cart, PIX)
+      expect(result).toEqual({ error: true, status: 403, message: ROBOT, code: 'turnstile' })
+      expect(siteverified).toHaveLength(1)
+      // cartCharge lê o carrinho no banco: não leu, e o cliente do MP nem foi montado.
+      expect(findByID.mock.calls.map(([a]) => a.collection)).not.toContain('carts')
+      expect(gatewayBuilt).toBe(0)
+      expect(calls).toHaveLength(0)
+      expect(txs).toHaveLength(0)
+    },
+  )
+
+  test('entrada inválida para antes do Turnstile (a conferência mais barata primeiro)', async () => {
+    await expectRefused({ ...PIX, contact: undefined }, INVALID)
+    expect(siteverified).toEqual([])
   })
 
   test('PaymentError com code e details: os dois chegam ao corpo da resposta', async () => {

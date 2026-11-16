@@ -1,10 +1,24 @@
 import type { PaymentAdapter } from '@payloadcms/plugin-ecommerce/types'
 import type { GroupField } from 'payload'
 
+import { melhorEnvioEnv, viaCepBaseUrl } from '@/lib/shipping/env'
+import { turnstileEnv } from '@/lib/turnstile'
+
 import { PaymentError } from './amount'
 import { mercadoPagoGateway, type MercadoPagoGateway } from './client'
-import { initiatePayment } from './initiatePayment'
+import { type CheckoutDeps, initiatePayment } from './initiatePayment'
 import { webhookEndpoint } from './webhook'
+
+/** Rede de verdade e variáveis do ambiente (já validadas na subida). */
+function defaultCheckoutDeps(): CheckoutDeps {
+  const now = new Date()
+  return {
+    fetch,
+    now: () => new Date(),
+    turnstileSecret: turnstileEnv().secretKey,
+    quote: { fetch, melhorEnvio: melhorEnvioEnv(), viaCepBaseUrl: viaCepBaseUrl(), now },
+  }
+}
 
 /** Dados do Mercado Pago gravados na transação (só leitura no admin). */
 const group: GroupField = {
@@ -44,14 +58,14 @@ const group: GroupField = {
  * navegador (`confirmOrder`) fica desligada.
  */
 export function mercadoPagoAdapter(
-  opts: { gateway?: () => MercadoPagoGateway } = {},
+  opts: { gateway?: () => MercadoPagoGateway; checkoutDeps?: () => CheckoutDeps } = {},
 ): PaymentAdapter {
   const gateway = opts.gateway ?? mercadoPagoGateway
   return {
     name: 'mercadopago',
     label: 'Mercado Pago',
     group,
-    initiatePayment: initiatePayment(gateway),
+    initiatePayment: initiatePayment(gateway, opts.checkoutDeps ?? defaultCheckoutDeps),
     confirmOrder: async () => {
       throw new PaymentError('O pedido é confirmado pelo Mercado Pago.', 409)
     },
