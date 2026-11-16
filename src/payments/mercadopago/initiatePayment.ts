@@ -16,7 +16,7 @@ import { shippingForCharge } from '@/lib/checkout/shippingCharge'
 import { TIME_ZONE } from '@/lib/locale'
 import { PAYMENT } from '@/lib/payment'
 import type { QuoteDeps } from '@/lib/shipping/quote'
-import { SHIPPING_SERVICES } from '@/lib/shipping/services'
+import { SHIPPING_SERVICES, type ShippingServiceKey } from '@/lib/shipping/services'
 import { requestIp, verifyTurnstile } from '@/lib/turnstile'
 import type { Transaction } from '@/payload-types'
 
@@ -82,8 +82,9 @@ const inputSchema = z.object({
     .string({ error: ROBOT })
     .min(1, { error: ROBOT })
     .max(TURNSTILE_TOKEN_MAX, { error: INVALID_INPUT }),
-  // Identificação do aparelho (script de segurança do MP); sem ela o pagamento segue.
-  deviceId: z.string().max(ID_MAX, { error: INVALID_INPUT }).optional(),
+  // Identificação do aparelho (script de segurança do MP): nunca bloqueia. Inválida ou
+  // acima do teto é descartada e o pagamento segue sem ela.
+  deviceId: z.string().max(ID_MAX).optional().catch(undefined),
 })
 
 /** Data no formato do Mercado Pago, no fuso da loja: 2026-11-03T15:00:00.000-03:00. */
@@ -116,6 +117,24 @@ export type CheckoutDeps = {
 
 /** Categoria do item na taxonomia do MP (artigos religiosos não têm categoria própria lá). */
 const MP_CATEGORY = 'others'
+
+/** "Maria da Silva" → Maria / da Silva (o contrato garante nome e sobrenome). */
+function splitName(name: string): { first_name: string; last_name: string } {
+  const [first = '', ...rest] = name.trim().split(/\s+/)
+  return { first_name: first, last_name: rest.join(' ') }
+}
+
+/** Frete como item próprio: a criação do pagamento no MP não tem campo de frete. */
+function shippingItem(service: ShippingServiceKey, cents: number) {
+  const { carrier, name } = SHIPPING_SERVICES.find((s) => s.key === service)!
+  return {
+    id: `frete-${service}`,
+    title: `Frete ${carrier} ${name}`,
+    quantity: 1,
+    unit_price: cents / 100,
+    category_id: MP_CATEGORY,
+  }
+}
 
 /**
  * Erro com resposta 4xx do MP (`MercadoPagoError.status`): o pedido foi recusado,
@@ -378,23 +397,56 @@ export const initiatePayment =
         payment.method === 'pix'
           ? mercadoPagoDate(new Date(Date.now() + PAYMENT.pixExpirationMinutes * 60_000))
           : undefined
+      const name = splitName(contact.name)
       const body: PaymentCreateRequest = {
         transaction_amount: amountCents / 100,
         description: `Compra na ${brand.name}`,
         external_reference: reference,
-        // Qualidade do MP: nome na fatura (menos contestação) e itens (antifraude aprova mais).
+        // Qualidade do MP: nome na fatura (menos contestação); itens, comprador e entrega
+        // (antifraude aprova mais). O frete já está no `transaction_amount` (`chargeFor`).
         statement_descriptor: brand.statementDescriptor,
         additional_info: {
-          items: items.map((i) => ({
-            id: String(i.variant ?? i.product),
-            title: i.title,
-            quantity: i.quantity,
-            unit_price: i.unitCents / 100,
-            category_id: MP_CATEGORY,
-          })),
+          items: [
+            ...items.map((i) => ({
+              id: String(i.variant ?? i.product),
+              title: i.title,
+              quantity: i.quantity,
+              unit_price: i.unitCents / 100,
+              category_id: MP_CATEGORY,
+            })),
+            shippingItem(shipping.service, shipping.cents),
+          ],
+          payer: {
+            ...name,
+            // Celular com DDD (11 dígitos, `mobilePhoneSchema`): DDD + número.
+            phone: { area_code: contact.phone.slice(0, 2), number: contact.phone.slice(2) },
+            address: {
+              zip_code: delivery.postalCode,
+              street_name: delivery.street,
+              street_number: delivery.number,
+            },
+          },
+          // Complemento é texto livre: não vira `floor`/`apartment`.
+          shipments: {
+            receiver_address: {
+              zip_code: delivery.postalCode,
+              street_name: delivery.street,
+              street_number: delivery.number,
+              city_name: delivery.city,
+              state_name: delivery.state,
+            },
+          },
         },
         installments,
-        payer: { email: data.customerEmail, identification: { type: 'CPF', number: payer.cpf } },
+        // CPF de quem paga: o do titular no cartão, o do comprador no Pix.
+        payer: {
+          email: data.customerEmail,
+          ...name,
+          identification: {
+            type: 'CPF',
+            number: payment.method === 'card' ? payment.holderCpf : payer.cpf,
+          },
+        },
         ...(payment.method === 'pix'
           ? { payment_method_id: 'pix', date_of_expiration: expiresAt }
           : {
@@ -405,7 +457,9 @@ export const initiatePayment =
       }
       // Chave de idempotência = referência: o SDK repete a mesma chamada com a mesma chave.
       paymentSent = true
-      const created = await client.createPayment(body, reference)
+      const created = await client.createPayment(body, reference, {
+        meliSessionId: parsed.data.deviceId,
+      })
       paymentCreated = true // daqui em diante, erro (mesmo 4xx do Payload) não pode fechar a transação
       const paymentID = String(created.id)
       // Recusado ou cancelado já na resposta é final no MP: a transação fecha agora,

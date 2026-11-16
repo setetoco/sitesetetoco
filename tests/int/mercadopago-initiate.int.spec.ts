@@ -3,7 +3,7 @@ import { createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import config from '@/payload.config'
-import { PaymentError } from '@/payments/mercadopago/amount'
+import { chargeFor, PaymentError } from '@/payments/mercadopago/amount'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import type {
   MercadoPagoGateway,
@@ -27,7 +27,13 @@ const startedAt = new Date()
 let productID: number
 const CPF = '12345678909'
 
-type Call = { body: PaymentCreateRequest; key: string; txStatusAtCall?: string }
+type Call = {
+  body: PaymentCreateRequest
+  key: string
+  /** Identificação do aparelho (cabeçalho X-Meli-Session-Id). */
+  meliSessionId?: string
+  txStatusAtCall?: string
+}
 let calls: Call[]
 let fail: Error | null
 /** Busca por `external_reference` no MP (reconciliação da tentativa anterior do carrinho). */
@@ -43,13 +49,18 @@ const CARD_OUTCOME: Record<string, { status: string; detail: string }> = {
 }
 
 const fakeGateway = (): MercadoPagoGateway => ({
-  async createPayment(body, key) {
+  async createPayment(body, key, opts) {
     const { docs } = await payload.find({
       collection: 'transactions',
       depth: 0,
       where: { 'mercadopago.reference': { equals: body.external_reference } },
     })
-    calls.push({ body, key, txStatusAtCall: docs.length === 1 ? docs[0]!.status : undefined })
+    calls.push({
+      body,
+      key,
+      meliSessionId: opts?.meliSessionId,
+      txStatusAtCall: docs.length === 1 ? docs[0]!.status : undefined,
+    })
     if (fail) throw fail
     const pix = body.payment_method_id === 'pix'
     // Cartão que o MP recusa ou cancela já na resposta (201 com status final).
@@ -294,6 +305,14 @@ describe('iniciar pagamento no Mercado Pago', () => {
         title: 'Vela de sete dias',
         quantity: 2,
         unit_price: 50,
+        category_id: 'others',
+      },
+      // Frete como item próprio: o MP não tem campo de frete na criação do pagamento.
+      {
+        id: 'frete-sedex',
+        title: 'Frete Correios SEDEX',
+        quantity: 1,
+        unit_price: 23.5,
         category_id: 'others',
       },
     ])
@@ -1225,8 +1244,6 @@ describe('entrada do checkout: contato, entrega, frete, Turnstile e CPF do titul
     ['valor visto fracionado', withShipping({ seenCents: 23.5 })],
     ['valor visto em texto', withShipping({ seenCents: '2350' })],
     ['token do Turnstile acima de 2048', { ...PIX, turnstileToken: long(2049) }],
-    ['identificação do aparelho acima de 200', { ...PIX, deviceId: long(201) }],
-    ['identificação do aparelho em número', { ...PIX, deviceId: 123 }],
     ['token do cartão acima de 200', { ...CARD, payment: { ...CARD.payment, token: long(201) } }],
     [
       'bandeira acima de 200',
@@ -1280,27 +1297,24 @@ describe('entrada do checkout: contato, entrega, frete, Turnstile e CPF do titul
         throw new TypeError('fetch failed')
       },
     ],
-  ])(
-    '%s: 403 code turnstile, sem ler o carrinho nem chamar o MP',
-    async (_, answer) => {
-      siteverify = answer
-      const cart = await payload.create({
-        collection: 'carts',
-        data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
-      })
-      const findByID = vi.spyOn(payload, 'findByID')
-      const { result, txs } = await initiateOn(cart, PIX)
-      expect(result).toEqual({ error: true, status: 403, message: ROBOT, code: 'turnstile' })
-      expect(siteverified).toHaveLength(1)
-      // cartCharge lê o carrinho no banco: não leu, e o cliente do MP nem foi montado.
-      expect(findByID.mock.calls.map(([a]) => a.collection)).not.toContain('carts')
-      expect(gatewayBuilt).toBe(0)
-      expect(calls).toHaveLength(0)
-      expect(txs).toHaveLength(0)
-      // Turnstile recusado não chama o Melhor Envio (nem o ViaCEP).
-      expect(quoted).toEqual([])
-    },
-  )
+  ])('%s: 403 code turnstile, sem ler o carrinho nem chamar o MP', async (_, answer) => {
+    siteverify = answer
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
+    })
+    const findByID = vi.spyOn(payload, 'findByID')
+    const { result, txs } = await initiateOn(cart, PIX)
+    expect(result).toEqual({ error: true, status: 403, message: ROBOT, code: 'turnstile' })
+    expect(siteverified).toHaveLength(1)
+    // cartCharge lê o carrinho no banco: não leu, e o cliente do MP nem foi montado.
+    expect(findByID.mock.calls.map(([a]) => a.collection)).not.toContain('carts')
+    expect(gatewayBuilt).toBe(0)
+    expect(calls).toHaveLength(0)
+    expect(txs).toHaveLength(0)
+    // Turnstile recusado não chama o Melhor Envio (nem o ViaCEP).
+    expect(quoted).toEqual([])
+  })
 
   test('entrada inválida para antes do Turnstile (a conferência mais barata primeiro)', async () => {
     await expectRefused({ ...PIX, contact: undefined }, INVALID)
@@ -1408,5 +1422,92 @@ describe('frete recotado no pagamento: o servidor cobra produtos + frete', () =>
     const { result, txs } = await initiate(PIX)
     expect(result).toMatchObject({ error: true, status: 503, code: 'frete_fora' })
     expectNothingCreated(txs)
+  })
+})
+
+describe('dados ao Mercado Pago: pagador, entrega, frete e aparelho (aprovação)', () => {
+  /** CPF de outra pessoa (dona do cartão), válido e fictício. */
+  const HOLDER_CPF = '52998224725'
+  const { contact, delivery } = checkoutData()
+
+  test('corpo do cartão leva o CPF do titular', async () => {
+    await initiate({ ...CARD, payment: { ...CARD.payment, holderCpf: HOLDER_CPF } })
+    expect(calls[0]!.body.payer?.identification).toEqual({ type: 'CPF', number: HOLDER_CPF })
+  })
+
+  test('Pix leva o CPF do comprador', async () => {
+    await initiate({ ...PIX, payer: { cpf: HOLDER_CPF } })
+    expect(calls[0]!.body.payer?.identification).toEqual({ type: 'CPF', number: HOLDER_CPF })
+  })
+
+  test.each([
+    ['Maria da Silva', 'Maria', 'da Silva'],
+    ['  José   Carlos  ', 'José', 'Carlos'],
+  ])('nome "%s" → first %s, last %s', async (name, first, last) => {
+    await initiate({ ...PIX, contact: { ...contact, name } })
+    const { payer, additional_info } = calls[0]!.body
+    expect(payer).toMatchObject({ first_name: first, last_name: last })
+    expect(additional_info?.payer).toMatchObject({ first_name: first, last_name: last })
+  })
+
+  test('telefone, endereço do comprador e endereço de entrega vão em additional_info', async () => {
+    await initiate(PIX)
+    const { additional_info } = calls[0]!.body
+    expect(additional_info?.payer).toEqual({
+      first_name: 'Maria',
+      last_name: 'da Silva',
+      phone: { area_code: '11', number: '987654321' },
+      address: { zip_code: '01310100', street_name: 'Avenida Paulista', street_number: '1000' },
+    })
+    // Complemento é texto livre: não vira andar/apartamento.
+    expect(additional_info?.shipments).toEqual({
+      receiver_address: {
+        zip_code: delivery.postalCode,
+        street_name: delivery.street,
+        street_number: delivery.number,
+        city_name: delivery.city,
+        state_name: delivery.state,
+      },
+    })
+  })
+
+  test.each([
+    [
+      'deviceId do script de segurança → cabeçalho',
+      { ...PIX, deviceId: 'aparelho-1' },
+      'aparelho-1',
+    ],
+    ['sem deviceId → sem cabeçalho', PIX, undefined],
+    ['deviceId com 500 caracteres → descartado', { ...PIX, deviceId: 'a'.repeat(500) }, undefined],
+    ['deviceId com 201 caracteres → descartado', { ...PIX, deviceId: 'a'.repeat(201) }, undefined],
+    ['deviceId em número → descartado', { ...PIX, deviceId: 123 }, undefined],
+  ])(
+    'deviceId vira o cabeçalho de sessão; ausente → sem cabeçalho: %s',
+    async (_, data, header) => {
+      // A identificação do aparelho nunca bloqueia o pagamento.
+      const { result, txs } = await initiate(data)
+      expect(result).not.toHaveProperty('error')
+      expect(txs).toHaveLength(1)
+      expect(calls).toHaveLength(1)
+      expect(calls[0]!.meliSessionId).toBe(header)
+    },
+  )
+
+  test.each([
+    ['pix', PIX],
+    ['card', CARD],
+  ] as const)('transaction_amount = valor de chargeFor (com frete): %s', async (method, data) => {
+    await initiate(data)
+    const { body } = calls[0]!
+    // 2 × R$ 50,00 + SEDEX R$ 23,50 (o frete visto das fixtures).
+    expect(body.transaction_amount).toBe(chargeFor(method, 10000, 2350).amountCents / 100)
+    // Frete uma vez só, como item; nenhum campo de frete que o MP somaria de novo.
+    const freight = body.additional_info?.items?.filter((i) => i.id.startsWith('frete-'))
+    expect(freight).toEqual([expect.objectContaining({ quantity: 1, unit_price: 23.5 })])
+    expect(body).not.toHaveProperty('shipping_amount')
+    if (method === 'card') {
+      const sum = body.additional_info!.items!.reduce((t, i) => t + i.unit_price * i.quantity, 0)
+      expect(sum).toBe(body.transaction_amount)
+    }
   })
 })
