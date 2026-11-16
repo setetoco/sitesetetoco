@@ -287,6 +287,40 @@ test.describe('frete no carrinho', () => {
     await expectNoAxeViolations(page)
   })
 
+  test('erro do CEP na tela e o "+" recota sozinho: o erro fica e o foco não sai do "+"', async ({
+    page,
+  }) => {
+    await guideInCartPage(page)
+    await calculate(page, '99999999')
+    await expect(cepField(page)).toHaveAccessibleDescription(
+      /CEP não encontrado\. Confira os números\./,
+    )
+    // O "Calcular" foi da própria pessoa: o foco vai ao campo com o erro.
+    await expect(cepField(page)).toBeFocused()
+
+    // O "+" muda os itens e a cotação se refaz sozinha, com o mesmo erro.
+    const plus = page
+      .getByRole('list', { name: 'Itens do carrinho' })
+      .getByRole('button', { name: 'Aumentar quantidade' })
+    const requoted = page.waitForResponse(
+      (response) =>
+        response.url() === `${base}/carrinho/frete` && response.request().method() === 'POST',
+    )
+    await plus.focus()
+    await page.keyboard.press('Enter')
+    const response = await requoted
+    expect(response.status()).toBe(404)
+    expect(response.request().postDataJSON()).toMatchObject({ itens: [{ quantidade: 2 }] })
+    await settled(page)
+
+    // O erro continua no campo e o foco não foi puxado para ele (WCAG 3.2).
+    await expect(cepField(page)).toHaveAttribute('aria-invalid', 'true')
+    await expect(cepField(page)).toHaveAccessibleDescription(
+      /CEP não encontrado\. Confira os números\./,
+    )
+    await expect(plus).toBeFocused()
+  })
+
   test('teclado: Tab chega ao campo, Enter calcula, setas trocam o rádio', async ({ page }) => {
     await guideInCartPage(page)
     await expectHydrated(calculateButton(page))

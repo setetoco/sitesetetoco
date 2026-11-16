@@ -1,8 +1,8 @@
 'use client'
 
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect, useId, useMemo, useRef, type FormEvent, type RefObject } from 'react'
-import { useForm, type FieldErrors, type Resolver } from 'react-hook-form'
+import { useEffect, useId, useRef, type FormEvent, type RefObject } from 'react'
+import { useForm, type Resolver } from 'react-hook-form'
 import { z } from 'zod'
 
 import { BrField } from '@/components/store/BrField'
@@ -308,10 +308,11 @@ function OptionsSkeleton() {
  * da trava do resumo (`lockedReasonId`): a rota não é chamada.
  *
  * Foco: depois de "Calcular" com opções, vai para a 1ª opção (o campo sai da
- * tela; o foco não marca o rádio), a não ser que o cliente já esteja noutro
- * controle da página (aí o foco fica com ele); "Alterar" volta ao campo com o
- * CEP selecionado; uma recotação que tira da tela o controle em foco leva o
- * foco ao campo (nunca ao `body`).
+ * tela; o foco não marca o rádio) e, se a rota recusar o CEP, para o campo, a
+ * não ser que o cliente já esteja noutro controle da página (aí o foco fica
+ * com ele); "Alterar" volta ao campo com o CEP selecionado; uma recotação que
+ * tira da tela o controle em foco leva o foco ao campo (nunca ao `body`). A
+ * recotação que o cliente não pediu (o "+") nunca move o foco, nem com erro.
  */
 export function ShippingCalculator({
   quote,
@@ -324,19 +325,17 @@ export function ShippingCalculator({
   const id = useId()
   const messageId = `${id}-mensagem`
   const rootRef = useRef<HTMLDivElement>(null)
-  /** Para onde o foco vai quando a tela trocar (pedido pelo cliente). */
-  const focusNext = useRef<'options' | 'input' | null>(null)
+  /**
+   * Para onde o foco vai quando a tela trocar (pedido pelo cliente): ao resultado do
+   * "Calcular" (a 1ª opção, ou o campo se a rota recusar o CEP) ou ao campo ("Alterar").
+   */
+  const focusNext = useRef<'result' | 'input' | null>(null)
   /** O último controle do módulo com foco: se ele sai da tela, o foco não cai no `body`. */
   const lastFocused = useRef<HTMLElement | null>(null)
 
   const serverError = view.status === 'error' ? FIELD_ERRORS[view.erro] : undefined
-  // Por resposta (`view`): uma resposta nova, mesmo com o mesmo erro, volta a marcar o campo.
-  const errors = useMemo<FieldErrors<Values> | undefined>(() => {
-    const message = view.status === 'error' ? FIELD_ERRORS[view.erro] : undefined
-    return message ? { cep: { type: 'server', message } } : undefined
-  }, [view])
   const submitting = useRef(false)
-  const { control, handleSubmit, setFocus } = useForm<Values, Validation>({
+  const { control, handleSubmit, setFocus, setError } = useForm<Values, Validation>({
     resolver,
     context: {
       submitting,
@@ -344,10 +343,16 @@ export function ShippingCalculator({
         view.status === 'error' && serverError ? { cep: view.cep, message: serverError } : null,
     },
     defaultValues: { cep: quote.cep },
-    errors,
     mode: 'onBlur',
     reValidateMode: 'onBlur',
   })
+
+  // O erro da rota é da resposta na tela (`view`): cada resposta com ele marca o campo. Por
+  // `setError`, que não toca no foco: a prop `errors` do useForm leva o foco ao campo a
+  // cada resposta, até na recotação que o cliente não pediu (WCAG 3.2).
+  useEffect(() => {
+    if (serverError) setError('cep', { type: 'server', message: serverError })
+  }, [view, serverError, setError])
 
   const ready = view.status === 'ready' ? view : null
   const options = ready?.body.opcoes ?? []
@@ -370,11 +375,12 @@ export function ShippingCalculator({
     const active = document.activeElement
     /** O foco ficou sem dono (o controle em foco saiu da tela). */
     const lost = active === null || active === document.body
-    if (wanted === 'options' && calculated) {
+    if (wanted === 'result' && (calculated || serverError)) {
       // Quem foi para outro controle da página enquanto calculava (o "+", "Finalizar
       // compra") fica onde está: o pedido de foco cai (WCAG 3.2, 2.4.3).
       if (lost || root.contains(active)) {
-        root.querySelector<HTMLInputElement>('input[type="radio"]')?.focus()
+        if (calculated) root.querySelector<HTMLInputElement>('input[type="radio"]')?.focus()
+        else setFocus('cep')
       }
     } else if (wanted === 'input' && !calculated) {
       setFocus('cep', { shouldSelect: true })
@@ -383,13 +389,13 @@ export function ShippingCalculator({
       if (calculated) root.querySelector<HTMLInputElement>('input[type="radio"]')?.focus()
       else setFocus('cep')
     }
-  }, [view, calculated, setFocus])
+  }, [view, calculated, serverError, setFocus])
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     submitting.current = true
     try {
       await handleSubmit(({ cep }) => {
-        focusNext.current = 'options'
+        focusNext.current = 'result'
         quote.calculate(cep)
       })(event)
     } finally {

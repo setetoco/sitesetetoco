@@ -587,6 +587,24 @@ describe('ShippingCalculator — erros', () => {
     await calculate('09010000')
   }
 
+  /** O "+" da linha, em foco e clicado: o carrinho passa a 2 velas e a cotação se refaz sozinha. */
+  function pressPlus() {
+    server.mockImplementation(async (action) => {
+      if (action === 'increment') return cartWith(vela(2))
+      throw new Error(`pedido inesperado: ${action}`)
+    })
+    const plus = screen.getByRole('button', { name: 'Aumentar quantidade' })
+    plus.focus()
+    fireEvent.click(plus)
+    return plus
+  }
+
+  /** A recotação sozinha (400 ms depois do "+") saiu e a resposta dela já está na tela. */
+  async function requoted() {
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(2), { timeout: 2000 })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+  }
+
   test('404 → "CEP não encontrado. Confira os números." no campo, anunciado', async () => {
     await failing({ status: 404, body: { erro: 'naoEncontrado' } })
     const text = 'CEP não encontrado. Confira os números.'
@@ -640,6 +658,43 @@ describe('ShippingCalculator — erros', () => {
     expect(route).toHaveBeenCalledTimes(2)
   })
 
+  // /code-review CR1: o erro da rota entra no campo sem mexer no foco; só o "Calcular" da
+  // própria pessoa leva o foco ao campo.
+  test('404 depois do "Calcular" → o foco vai ao campo', async () => {
+    route.mockResolvedValue({ status: 404, body: { erro: 'naoEncontrado' } })
+    renderPage(cartWith(vela()))
+    await screen.findByText('1 item')
+    fireEvent.change(cepInput(), { target: { value: '09010000' } })
+    calcButton().focus()
+    await act(async () => fireEvent.click(calcButton()))
+    await within(summary()).findByText(NOT_FOUND, VISIBLE)
+    expect(document.activeElement).toBe(cepInput())
+  })
+
+  test('404 com o cliente já noutro controle (foi ao "+" enquanto calculava) → o foco fica lá', async () => {
+    const reply = deferred()
+    route.mockReturnValue(reply.promise)
+    renderPage(cartWith(vela()))
+    await screen.findByText('1 item')
+    await calculate('09010000')
+    const plus = screen.getByRole('button', { name: 'Aumentar quantidade' })
+    plus.focus()
+    await act(async () => reply.release({ status: 404, body: { erro: 'naoEncontrado' } }))
+    await within(summary()).findByText(NOT_FOUND, VISIBLE)
+    expect(cepInput().getAttribute('aria-invalid')).toBe('true')
+    expect(document.activeElement).toBe(plus)
+  })
+
+  test('404 → recotação sozinha (quantidade) com o mesmo erro: o erro fica e o foco não sai do "+" (WCAG 3.2)', async () => {
+    await failing({ status: 404, body: { erro: 'naoEncontrado' } })
+    await within(summary()).findByText(NOT_FOUND, VISIBLE)
+    const plus = pressPlus()
+    await requoted()
+    expect(notFound()).not.toBeNull()
+    expect(cepInput().getAttribute('aria-invalid')).toBe('true')
+    expect(document.activeElement).toBe(plus)
+  })
+
   test('503 → "Não foi possível calcular o frete agora. Tente de novo em instantes."', async () => {
     await failing({ status: 503, body: { erro: 'indisponivel' } })
     const text = 'Não foi possível calcular o frete agora. Tente de novo em instantes.'
@@ -661,13 +716,7 @@ describe('ShippingCalculator — erros', () => {
       VISIBLE,
     )
     route.mockResolvedValue(ok(SANTO_ANDRE))
-    server.mockImplementation(async (action) => {
-      if (action === 'increment') return cartWith(vela(2))
-      throw new Error(`pedido inesperado: ${action}`)
-    })
-    const plus = screen.getByRole('button', { name: 'Aumentar quantidade' })
-    plus.focus()
-    fireEvent.click(plus)
+    const plus = pressPlus()
     await waitFor(() => expect(options()).toHaveLength(2), { timeout: 2000 })
     expect(document.activeElement).toBe(plus)
   })
