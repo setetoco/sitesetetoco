@@ -163,7 +163,7 @@ const custom = (label: string, url: string, newTab = false) => ({
 const PROTOTYPE: Footer = {
   id: 1,
   trust: [
-    { icon: 'truck', text: 'Frete grátis acima de R$ 199', isExample: true },
+    { icon: 'truck', text: 'Envio pelos Correios para todo o Brasil', isExample: true },
     { icon: 'refresh', text: 'Troca garantida em 30 dias', isExample: true },
     { icon: 'shieldCheck', text: 'Pagamento 100% seguro', isExample: true },
     { icon: 'message', text: 'Atendimento pelo WhatsApp', isExample: true },

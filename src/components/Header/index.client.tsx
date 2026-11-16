@@ -196,7 +196,7 @@ export function HeaderClient({ header, categories, isProduction }: Props) {
                 </div>
               ) : null}
               <AccountLink />
-              <MiniCart isProduction={isProduction} />
+              <MiniCart />
             </div>
           </div>
         </div>

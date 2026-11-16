@@ -7,13 +7,11 @@ import * as React from 'react'
 
 import { actionButton } from '@/components/Header/styles'
 import { EmptyState } from '@/components/store/EmptyState'
-import { ExampleSeal } from '@/components/store/ExampleSeal'
 import { Price } from '@/components/store/Price'
 import { LoadingAnnouncer } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { cartCount, cartSummary, itemsLabel, toCartLines } from '@/lib/cart/lines'
-import { envOf, isExampleOnlyVisible } from '@/lib/example'
 import { formatCount } from '@/lib/locale'
 import type { Cart } from '@/payload-types'
 import { cn } from '@/utilities/cn'
@@ -27,9 +25,6 @@ import { useCartRemoval } from './useCartRemoval'
 
 /** A página do carrinho. */
 const CART_PATH = '/carrinho'
-
-/** Frete grátis de exemplo (o R$ 199 do protótipo). Frete real é da etapa 10. */
-const EXAMPLE_FREE_SHIPPING_CENTS = 19_900
 
 /** Atraso para fechar ao tirar o mouse (hover intent do protótipo). */
 const HOVER_CLOSE_MS = 220
@@ -47,38 +42,6 @@ const HOVER_CLOSE_MS = 220
  */
 const FITS_SCREEN =
   'max-h-[calc(100dvh_-_var(--spacing-altura-avisos)_-_var(--spacing-altura-cabecalho-movel)_-_--spacing(4))] overflow-y-auto scroll-py-2 lg:max-h-[calc(100dvh_-_var(--spacing-altura-avisos)_-_var(--spacing-altura-cabecalho)_-_--spacing(4))]'
-
-/** Barra "faltam R$ X para o frete grátis" (`.ship-progress`): só exemplo, só no desenvolvimento. */
-function ShippingProgress({ subtotal }: { subtotal: number }) {
-  const missing = EXAMPLE_FREE_SHIPPING_CENTS - subtotal
-  const percent = Math.min(100, Math.round((subtotal / EXAMPLE_FREE_SHIPPING_CENTS) * 100))
-  return (
-    <div className="relative mt-3 mb-3.5">
-      <p className="mb-1.5 pr-22 text-xs text-texto-secundario">
-        {missing > 0 ? (
-          <>
-            Faltam{' '}
-            <strong className="font-semiforte text-feedback-sucesso-texto">
-              <Price cents={missing} />
-            </strong>{' '}
-            para o frete grátis
-          </>
-        ) : (
-          <strong className="font-semiforte text-feedback-sucesso-texto">
-            Você ganhou frete grátis!
-          </strong>
-        )}
-      </p>
-      <div aria-hidden className="h-1.5 overflow-hidden rounded-pill bg-superficie-elevada">
-        <div
-          className="h-full rounded-pill bg-linear-to-r from-acao-destaque-forte to-destaque-texto-inverso"
-          style={{ width: `${percent}%` }}
-        />
-      </div>
-      <ExampleSeal show />
-    </div>
-  )
-}
 
 /** Ícone do carrinho com a contagem (`.cart-badge`), que pulsa quando a pessoa adiciona. */
 function CartIcon({
@@ -150,19 +113,16 @@ function MiniCartSkeleton() {
  * "Desfazer" são os da página `/carrinho` (`CartLine compact`, `cartSummary`,
  * `CheckoutButton`, `useCartRemoval`), e o estado do carrinho também (o
  * `state` do `useCartActions`): esqueleto enquanto o salvo chega, o aviso de
- * erro se não chegar, e só então "vazio" ou as linhas. A barra de frete grátis
- * é exemplo (só no desenvolvimento) até a etapa 10.
+ * erro se não chegar, e só então "vazio" ou as linhas.
  */
 function MiniCartToggle({
   count,
   icon,
-  isProduction,
   buttonRef,
 }: {
   /** A contagem do ícone (o nome do botão a cita quando o carrinho já chegou). */
   count: number
   icon: React.ReactNode
-  isProduction: boolean
   /** O botão do carrinho (o `MiniCart` leva o foco a ele quando o link vira o botão). */
   buttonRef: React.RefObject<HTMLButtonElement | null>
 }) {
@@ -183,7 +143,6 @@ function MiniCartToggle({
   const panelId = React.useId()
   const titleId = React.useId()
   const reasonId = React.useId()
-  const showExample = isExampleOnlyVisible(envOf(isProduction))
 
   const close = React.useCallback(() => {
     clearTimeout(closeTimer.current)
@@ -305,7 +264,6 @@ function MiniCartToggle({
           </EmptyState>
         ) : (
           <>
-            {showExample ? <ShippingProgress subtotal={subtotalCents} /> : null}
             <ul ref={listRef} aria-label="Itens do carrinho">
               {shown.map((line, index) => (
                 <CartLine
@@ -410,7 +368,7 @@ function cartLinkLabel(count: number, onCartPage: boolean): string {
  * (`LinkFocusHandoff`, também ao contrário). Na própria `/carrinho` fica o
  * link, com `aria-current="page"` e sem painel (a página já é o carrinho).
  */
-export function MiniCart({ isProduction }: { isProduction: boolean }) {
+export function MiniCart() {
   const { cart, isLoading } = useCart()
   const count = cartCount(cart as Cart | undefined)
   const onCartPage = usePathname() === CART_PATH
@@ -438,12 +396,7 @@ export function MiniCart({ isProduction }: { isProduction: boolean }) {
   return (
     <>
       {isButton ? (
-        <MiniCartToggle
-          count={count}
-          icon={icon}
-          isProduction={isProduction}
-          buttonRef={buttonRef}
-        />
+        <MiniCartToggle count={count} icon={icon} buttonRef={buttonRef} />
       ) : (
         <Button asChild variant="link" size="clear" className={actionButton}>
           <Link

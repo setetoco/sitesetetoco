@@ -64,10 +64,10 @@ const esgotada = (): Item =>
 const ilegivel = (quantity = 1): Item =>
   ({ id: 'linha-ilegivel', product: 99, quantity }) as unknown as Item
 
-function renderMiniCart(initial?: Cart, isProduction = true) {
+function renderMiniCart(initial?: Cart) {
   return render(
     <FakeEcommerceProvider initial={initial}>
-      <MiniCart isProduction={isProduction} />
+      <MiniCart />
     </FakeEcommerceProvider>,
   )
 }
@@ -118,7 +118,7 @@ describe('botão do carrinho', () => {
   test('sem JavaScript (HTML do servidor): um link para /carrinho, sem botão', () => {
     const html = renderToString(
       <FakeEcommerceProvider>
-        <MiniCart isProduction />
+        <MiniCart />
       </FakeEcommerceProvider>,
     )
     const doc = new DOMParser().parseFromString(html, 'text/html')
@@ -178,7 +178,7 @@ describe('botão do carrinho', () => {
     nav.pathname = '/carrinho'
     const html = renderToString(
       <FakeEcommerceProvider>
-        <MiniCart isProduction />
+        <MiniCart />
       </FakeEcommerceProvider>,
     )
     const doc = new DOMParser().parseFromString(html, 'text/html')
@@ -195,7 +195,7 @@ describe('botão do carrinho', () => {
 describe('botão do carrinho: hidratação do HTML do servidor', () => {
   const ui = () => (
     <FakeEcommerceProvider>
-      <MiniCart isProduction />
+      <MiniCart />
     </FakeEcommerceProvider>
   )
 
@@ -494,8 +494,8 @@ describe('painel: "Finalizar compra" e "Ver carrinho completo"', () => {
     }
   })
 
-  test('"Ver carrinho completo" é um link para /carrinho, também em produção, sem selo', () => {
-    renderMiniCart(cartWith(vela()), true)
+  test('"Ver carrinho completo" é um link para /carrinho, sem selo', () => {
+    renderMiniCart(cartWith(vela()))
     const dialog = openPanel()
     const full = within(dialog).getByRole('link', { name: 'Ver carrinho completo' })
     expect(full.getAttribute('href')).toBe('/carrinho')
@@ -594,7 +594,7 @@ describe('painel: remover e "Desfazer" (como na página)', () => {
     }
     render(
       <FakeEcommerceProvider initial={cartWith(vela(), guia(), firma())}>
-        <MiniCart isProduction />
+        <MiniCart />
         <AddGuiaAgain />
       </FakeEcommerceProvider>,
     )
@@ -870,7 +870,7 @@ describe('estoque reposto depois de uma falha: a aba volta e as duas listas dest
       server.mockRejectedValue(new Error('engolido pelo plugin'))
       render(
         <FakeEcommerceProvider initial={cartWith(vela())}>
-          <MiniCart isProduction />
+          <MiniCart />
           <main>
             <CartPage categories={[]} />
           </main>

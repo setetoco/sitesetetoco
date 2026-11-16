@@ -901,19 +901,19 @@ describe('mini-carrinho', () => {
     )
   })
 
-  test('no desenvolvimento, barra de frete grátis de exemplo, com selo; em produção, sem', () => {
+  test('mini-carrinho continua só com o subtotal, sem frete, no desenvolvimento e em produção', () => {
     shop.cart = { items: [line('a', 'Vela branca', 1, 15780)], subtotal: 15780 }
-    renderHeader()
-    fireEvent.click(cartButton())
-    const dialog = panel()!
-    expect(dialog.textContent).toContain(`Faltam ${formatBRL(4120)} para o frete grátis`)
-    // um selo só, o da barra: "Ver carrinho completo" não é mais exemplo
-    expect(within(dialog).getAllByText('EXEMPLO')).toHaveLength(1)
-    cleanup()
-    renderHeader({}, true)
-    fireEvent.click(cartButton())
-    expect(panel()!.textContent).not.toContain('frete grátis')
-    expect(within(panel()!).queryByText('EXEMPLO')).toBeNull()
+    for (const isProduction of [false, true]) {
+      renderHeader({}, isProduction)
+      fireEvent.click(cartButton())
+      const dialog = panel()!
+      expect(dialog.textContent).not.toMatch(/frete/i)
+      expect(within(dialog).queryByText('EXEMPLO')).toBeNull()
+      expect(within(dialog).getByText('Subtotal').parentElement?.textContent).toBe(
+        `Subtotal${formatBRL(15780)}`,
+      )
+      cleanup()
+    }
   })
 
   test('"Ver carrinho completo" deixou de ser exemplo: link real para /carrinho', () => {

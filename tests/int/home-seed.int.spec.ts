@@ -241,6 +241,21 @@ describe('seedHome: cabeçalho e rodapé', () => {
     expect(footer.legal).toMatchObject({ isExample: true, madeWith: 'Feito com axé no Brasil' })
     expect(footer.legal?.cnpj).toBeTruthy()
   })
+
+  test('nenhum "frete grátis" na home de exemplo: o aviso e a faixa falam do envio pelos Correios', async () => {
+    const [header, footer, [home]] = await Promise.all([
+      payload.findGlobal({ slug: 'header', depth: 0 }),
+      payload.findGlobal({ slug: 'footer', depth: 0 }),
+      findHome(),
+    ])
+    for (const doc of [header, footer, home])
+      expect(JSON.stringify(doc)).not.toMatch(/frete grátis/i)
+    expect(header.announcements?.[0]?.text).toBe('Envio pelos Correios para todo o Brasil')
+    expect(footer.trust?.[0]).toMatchObject({
+      icon: 'truck',
+      text: 'Envio pelos Correios para todo o Brasil',
+    })
+  })
 })
 
 /** Endereço do link `label` da coluna `column` no submenu da categoria `slug`. */

@@ -40,8 +40,8 @@ const whatsappLink = (label: string): ExampleLink => ({
 /** Barra de avisos (home.html L2713–2717). O trecho em destaque é o `<strong>`. */
 export const EXAMPLE_ANNOUNCEMENTS: NonNullable<Header['announcements']> = [
   {
-    text: 'Frete grátis acima de R$ 199 para todo o Brasil',
-    highlight: 'R$ 199',
+    text: 'Envio pelos Correios para todo o Brasil',
+    highlight: 'todo o Brasil',
     isExample: true,
   },
   {
@@ -237,7 +237,7 @@ export const EXAMPLE_INSTITUTIONAL = {
 
 /** Faixa de confiança (home.html L2527–2532). */
 export const EXAMPLE_TRUST: NonNullable<Footer['trust']> = [
-  { icon: 'truck', text: 'Frete grátis acima de R$ 199', isExample: true },
+  { icon: 'truck', text: 'Envio pelos Correios para todo o Brasil', isExample: true },
   { icon: 'refresh', text: 'Troca garantida em 30 dias', isExample: true },
   { icon: 'shieldCheck', text: 'Pagamento 100% seguro', isExample: true },
   { icon: 'message', text: 'Atendimento pelo WhatsApp', isExample: true },
