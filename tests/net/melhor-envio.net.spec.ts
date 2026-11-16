@@ -71,7 +71,8 @@ describe('Melhor Envio (sandbox)', () => {
   })
 
   // A referência do Melhor Envio descreve as medidas como inteiros; o painel aceita decimais.
-  test('medidas decimais (16,5 × 11,5 × 11,5 cm) e peso decimal (0,325 kg) também são cotados', async () => {
+  // As medidas vão arredondadas para cima (17 × 12 × 12); o peso segue decimal.
+  test('medidas decimais do painel (16,5 × 11,5 × 11,5 cm, arredondadas para cima) e peso decimal (0,325 kg) são cotados', async () => {
     const decimal = { ...ITEM, weightGrams: 325, heightCm: 16.5, widthCm: 11.5, lengthCm: 11.5 }
 
     const result = await quote(RIO, [decimal])
