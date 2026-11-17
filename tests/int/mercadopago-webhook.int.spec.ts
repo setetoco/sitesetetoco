@@ -35,6 +35,9 @@ const gateway = (): MercadoPagoGateway => ({
     if (p instanceof Error) throw p // falha simulada do MP (rede, 5xx)
     return p as PaymentResponse
   },
+  async cancelPayment() {
+    throw new Error('não usado aqui')
+  },
   async searchPayments() {
     throw new Error('não usado aqui')
   },

@@ -46,6 +46,24 @@ describe('cliente do Mercado Pago', () => {
     expect(await gateway.searchPayments('ref-2')).toEqual([])
   })
 
+  test('cancelar: PUT do status cancelled pelo SDK com chave de idempotência própria do pagamento', async () => {
+    process.env.MERCADOPAGO_ACCESS_TOKEN = 'TEST-sentinela-nao-real'
+    const cancel = vi
+      .spyOn(Payment.prototype, 'cancel')
+      .mockResolvedValue({ id: 7, status: 'cancelled' } as Awaited<ReturnType<Payment['cancel']>>)
+    const gateway = mercadoPagoGateway()
+    expect(await gateway.cancelPayment('7')).toEqual({ id: 7, status: 'cancelled' })
+    // Mesma chave para o mesmo pagamento: dois pedidos que cancelam o mesmo Pix recebem a
+    // mesma resposta do MP.
+    await gateway.cancelPayment('7')
+    await gateway.cancelPayment('8')
+    expect(cancel.mock.calls.map(([data]) => data)).toEqual([
+      { id: '7', requestOptions: { idempotencyKey: 'cancel-7' } },
+      { id: '7', requestOptions: { idempotencyKey: 'cancel-7' } },
+      { id: '8', requestOptions: { idempotencyKey: 'cancel-8' } },
+    ])
+  })
+
   test('deviceId vira o cabeçalho de sessão; ausente → sem cabeçalho', async () => {
     process.env.MERCADOPAGO_ACCESS_TOKEN = 'TEST-sentinela-nao-real'
     const create = vi

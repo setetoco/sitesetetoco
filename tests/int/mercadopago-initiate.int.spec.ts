@@ -42,6 +42,10 @@ let search: (reference: string) => Promise<{ status?: string; payment_method_id?
 /** Leitura de um pagamento no MP (cartão antigo sem confirmação do webhook). */
 let gotten: string[]
 let getPaid: (id: string) => Promise<Partial<PaymentResponse>>
+/** Cancelamento de um pagamento no MP (Pix antigo trocado por um pagamento novo). */
+let cancelPaid: (id: string) => Promise<Partial<PaymentResponse>>
+/** Chamadas ao MP na ordem em que chegaram: `get:<id>`, `cancel:<id>`, `create:<referência>`. */
+let events: string[]
 
 const CARD_OUTCOME: Record<string, { status: string; detail: string }> = {
   tok_rejected: { status: 'rejected', detail: 'cc_rejected_other_reason' },
@@ -55,6 +59,7 @@ const fakeGateway = (): MercadoPagoGateway => ({
       depth: 0,
       where: { 'mercadopago.reference': { equals: body.external_reference } },
     })
+    events.push(`create:${body.external_reference}`)
     calls.push({
       body,
       key,
@@ -84,7 +89,12 @@ const fakeGateway = (): MercadoPagoGateway => ({
   },
   async getPayment(id) {
     gotten.push(id)
+    events.push(`get:${id}`)
     return getPaid(id) as never
+  },
+  async cancelPayment(id) {
+    events.push(`cancel:${id}`)
+    return cancelPaid(id) as never
   },
   async searchPayments(reference) {
     searched.push(reference)
@@ -262,6 +272,26 @@ beforeEach(() => {
   gotten = []
   getPaid = async () => {
     throw new Error('não usado aqui')
+  }
+  events = []
+  // O MP cancela o Pix pendente da transação com esse id (`by_collector`: quem cancelou foi a loja).
+  cancelPaid = async (id) => {
+    const { docs } = await payload.find({
+      collection: 'transactions',
+      depth: 0,
+      limit: 1,
+      where: { 'mercadopago.paymentId': { equals: id } },
+    })
+    const tx = docs[0]!
+    return {
+      id: Number(id),
+      status: 'cancelled',
+      status_detail: 'by_collector',
+      transaction_amount: tx.amount! / 100,
+      currency_id: 'BRL',
+      external_reference: tx.mercadopago!.reference!,
+      payment_method_id: 'pix',
+    }
   }
 })
 afterEach(() => vi.restoreAllMocks())

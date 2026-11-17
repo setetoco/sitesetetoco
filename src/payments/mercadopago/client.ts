@@ -16,6 +16,11 @@ export type MercadoPagoGateway = {
     opts?: { meliSessionId?: string },
   ): Promise<PaymentResponse>
   getPayment(id: string): Promise<PaymentResponse>
+  /**
+   * Cancela um pagamento ainda não aprovado (Pix pendente). Chave de idempotência
+   * fixa por pagamento: dois pedidos que cancelam o mesmo Pix recebem a mesma resposta.
+   */
+  cancelPayment(id: string): Promise<PaymentResponse>
   /** Pagamentos da tentativa (`external_reference`), mesmo os que nunca responderam. */
   searchPayments(externalReference: string): Promise<PaymentSearchResult[]>
 }
@@ -36,6 +41,8 @@ export function mercadoPagoGateway(): MercadoPagoGateway {
         requestOptions: { idempotencyKey, ...(meliSessionId ? { meliSessionId } : {}) },
       }),
     getPayment: (id) => payments.get({ id }),
+    cancelPayment: (id) =>
+      payments.cancel({ id, requestOptions: { idempotencyKey: `cancel-${id}` } }),
     searchPayments: async (external_reference) =>
       (await payments.search({ options: { external_reference } })).results ?? [],
   }
