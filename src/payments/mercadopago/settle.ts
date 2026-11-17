@@ -30,10 +30,7 @@ export async function settlePayment(
     payload.logger.warn({ msg: 'Webhook do Mercado Pago para pagamento sem transação', paymentId })
     return 'ignored'
   }
-  if (
-    !payment.external_reference ||
-    payment.external_reference !== transaction.mercadopago?.reference
-  ) {
+  if (!sameReference(transaction, payment)) {
     payload.logger.error({
       msg: 'Pagamento do MP aponta para outra transação',
       paymentId,
@@ -51,6 +48,16 @@ export async function settlePayment(
   })
   return closed ? closedAs : 'already-settled'
 }
+
+/**
+ * O pagamento do MP é o desta transação: a `external_reference` dele é a referência da
+ * tentativa. Sem isso nada do pagamento vale para ela (nem liquidar, nem cancelar).
+ */
+export const sameReference = (
+  transaction: Transaction,
+  payment: Pick<PaymentResponse, 'external_reference'>,
+): boolean =>
+  !!payment.external_reference && payment.external_reference === transaction.mercadopago?.reference
 
 /**
  * Status da transação para um pagamento que o MP fechou sem cobrar (recusado,

@@ -1330,6 +1330,25 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
     expect(events).toContain(`cancel:${paymentId}`)
   })
 
+  test('pagamento do MP com outra referência (não é o Pix desta transação) → não é cancelado, log só com ids, o novo segue', async () => {
+    const { cart, old, paymentId } = await recentPix({
+      ...PIX_PENDING,
+      external_reference: crypto.randomUUID(),
+    })
+    const log = vi.spyOn(payload.logger, 'error')
+    events = []
+    const { result, txs } = await initiateOn(cart, PIX)
+    expect(events).toEqual([`get:${paymentId}`, expect.stringMatching(/^create:/)])
+    expect(result).toMatchObject({ status: 'pending' })
+    expect(result).not.toHaveProperty('error')
+    expect(txs.find((t) => t.id === old.id)!.status).toBe('pending')
+    expect(log.mock.calls.map(([entry]) => entry)).toContainEqual({
+      msg: 'Pix anterior não cancelado: o pagamento do MP aponta para outra transação',
+      transactionID: old.id,
+      paymentId,
+    })
+  })
+
   test('outra aba mostrou um Pix depois da leitura das tentativas → 409 "em andamento", nada criado (nunca dois Pix pagáveis)', async () => {
     const cart = await payload.create({
       collection: 'carts',

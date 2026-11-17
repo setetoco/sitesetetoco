@@ -28,7 +28,13 @@ import type {
   PaymentResponse,
   PaymentSearchResult,
 } from './client'
-import { closedStatus, type SettleResult, settlePayment, updatePending } from './settle'
+import {
+  closedStatus,
+  sameReference,
+  type SettleResult,
+  settlePayment,
+  updatePending,
+} from './settle'
 
 const emailSchema = z.email()
 
@@ -288,9 +294,17 @@ async function settlePreviousAttempts(
   // no MP antes de criar o novo. Vencido não é cancelado (não se paga mais).
   for (const [i, r] of results.entries()) {
     const tx = read[i]!
-    if (r.status === 'fulfilled' && isPixShown(tx) && pixPayable(r.value)) {
-      await cancelPix(req, client, tx)
+    if (r.status !== 'fulfilled' || !isPixShown(tx) || !pixPayable(r.value)) continue
+    // Só o Pix desta transação: o de outra compra nunca é cancelado por aqui.
+    if (!sameReference(tx, r.value)) {
+      req.payload.logger.error({
+        msg: 'Pix anterior não cancelado: o pagamento do MP aponta para outra transação',
+        transactionID: tx.id,
+        paymentId: tx.mercadopago!.paymentId,
+      })
+      continue
     }
+    await cancelPix(req, client, tx)
   }
 
   for (const tx of attempts.filter((tx) => !answered(tx))) {
