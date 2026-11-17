@@ -395,8 +395,9 @@ async function settlePreviousAttempts(
  * aprovado outra tentativa agora há pouco) ou se há tentativa em andamento:
  * sendo liquidada ou cartão em análise → 409 "sendo confirmado"; sem resposta
  * do MP → 409 "em andamento". Pix com QR mostrado que o `settlePreviousAttempts`
- * já olhou (vencido que o MP não cancelou) não impede; um que ele não viu (outra aba o criou depois da
- * leitura) ainda pode ser pago → 409 "em andamento": nunca dois Pix pagáveis.
+ * já olhou (vencido que o MP não cancelou) não impede; um que ele não viu (outra
+ * aba o criou depois da leitura) ainda pode ser pago → 409 "em andamento": nunca
+ * dois Pix pagáveis.
  */
 async function createAttempt(
   req: PayloadRequest,
