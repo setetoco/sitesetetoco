@@ -1502,6 +1502,150 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
   })
 })
 
+describe('carrinho comprado por um Pix: os outros Pix pendentes dele são cancelados "se der" antes do 409', () => {
+  let inventory: number | null | undefined
+  beforeEach(async () => {
+    inventory = (await payload.findByID({ collection: 'products', id: productID })).inventory
+  })
+  // O pedido criado baixa o estoque do produto dos outros testes: devolve.
+  afterEach(async () => {
+    await payload.update({ collection: 'products', id: productID, data: { inventory } })
+  })
+
+  /**
+   * Dois Pix com QR mostrado no mesmo carrinho (dados de antes do cancelamento): o MP diz
+   * que o 2º foi pago (webhook perdido) e que o 1º está como `open`.
+   */
+  async function paidAndOpenPix(open: Partial<PaymentResponse> = PIX_PENDING) {
+    const { cart, old, paymentId } = await recentPix(PIX_PENDING)
+    const second = await initiateOn(cart, PIX) // 2º QR do mesmo carrinho: cancelou o 1º
+    await payload.update({ collection: 'transactions', id: old.id, data: { status: 'pending' } })
+    const found = second.txs.find((t) => t.id !== old.id)!
+    // id próprio (o MP falso devolve sempre o mesmo): o settle acha a transação por ele.
+    const paidId = String(Date.now() + 1)
+    const paid = await payload.update({
+      collection: 'transactions',
+      id: found.id,
+      data: { mercadopago: { ...found.mercadopago, paymentId: paidId } },
+    })
+    getPaid = async (id) => {
+      const tx = id === paidId ? paid : old
+      return {
+        id: Number(id),
+        transaction_amount: tx.amount! / 100,
+        currency_id: 'BRL',
+        external_reference: tx.mercadopago!.reference!,
+        payment_method_id: 'pix',
+        ...(id === paidId ? { status: 'approved', status_detail: 'accredited' } : open),
+      }
+    }
+    events = []
+    return { cart, open: old, openId: paymentId, paid, paidId }
+  }
+
+  /** Estado depois da tentativa: sempre 409 "já comprado", o pago virou pedido, nada novo criado. */
+  async function expectPurchased(
+    { cart, open, openId, paid, paidId }: Awaited<ReturnType<typeof paidAndOpenPix>>,
+    openStatus: string,
+    afterReads: string[],
+  ) {
+    const { result, txs } = await initiateOn(cart, CARD)
+    expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+    expect(events.slice(0, 2).sort()).toEqual([`get:${openId}`, `get:${paidId}`].sort())
+    expect(events.slice(2)).toEqual(afterReads) // nenhum `create:`: o cartão não foi cobrado
+    expect(txs.map((t) => [t.id, t.status]).sort()).toEqual(
+      [
+        [open.id, openStatus],
+        [paid.id, 'succeeded'],
+      ].sort(),
+    )
+  }
+
+  test.each([
+    ['ainda válido', () => PIX_PENDING],
+    ['vencido', () => pixExpiredFor(10 * 60_000)],
+  ])('o outro Pix (%s) é cancelado no MP e fecha cancelled', async (_, open) => {
+    const setup = await paidAndOpenPix(open())
+    await expectPurchased(setup, 'cancelled', [`cancel:${setup.openId}`])
+  })
+
+  test('cancelamento falhou (rede) → 409 igual, o outro Pix fica pending e o log leva só ids e o nome do erro', async () => {
+    const setup = await paidAndOpenPix()
+    cancelPaid = async () => {
+      throw new TypeError('fetch failed')
+    }
+    const logError = vi.spyOn(payload.logger, 'error')
+    const logWarn = vi.spyOn(payload.logger, 'warn')
+    await expectPurchased(setup, 'pending', [`cancel:${setup.openId}`, `get:${setup.openId}`])
+    expect(logError.mock.calls.map(([entry]) => entry)).toEqual([
+      {
+        msg: 'Falha ao cancelar o Pix anterior no Mercado Pago',
+        transactionID: setup.open.id,
+        errorName: 'TypeError',
+      },
+    ])
+    expect(logWarn.mock.calls.map(([entry]) => entry)).toEqual([
+      { msg: 'Pix anterior não cancelado no Mercado Pago', transactionID: setup.open.id },
+    ])
+  })
+
+  test('gravar o cancelamento falhou (banco) → 409 igual, log só com ids e o nome do erro', async () => {
+    const setup = await paidAndOpenPix()
+    const updateOne = payload.db.updateOne.bind(payload.db)
+    vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) => {
+      if ((args.data as { status?: string }).status === 'cancelled') {
+        throw new RangeError('banco indisponível')
+      }
+      return updateOne(args)
+    })
+    const logError = vi.spyOn(payload.logger, 'error')
+    await expectPurchased(setup, 'pending', [`cancel:${setup.openId}`])
+    expect(logError.mock.calls.map(([entry]) => entry)).toEqual([
+      {
+        msg: 'Falha ao cancelar o outro Pix do carrinho já comprado',
+        transactionID: setup.open.id,
+        errorName: 'RangeError',
+      },
+    ])
+  })
+
+  test('o pagamento do outro Pix aponta para outra referência → não é cancelado, 409 igual', async () => {
+    const setup = await paidAndOpenPix({ ...PIX_PENDING, external_reference: crypto.randomUUID() })
+    await expectPurchased(setup, 'pending', [])
+  })
+
+  test('o outro Pix também foi pago (o MP recusa cancelar) → 409 igual e ele vira pedido "pagamento em dobro" (regra da etapa 5)', async () => {
+    const setup = await paidAndOpenPix()
+    const readOpen = getPaid
+    cancelPaid = async () => {
+      getPaid = async (id) => ({
+        ...(await readOpen(id)),
+        status: 'approved',
+        status_detail: 'accredited',
+      })
+      throw Object.assign(new Error('Payment cannot be cancelled'), { status: 400 })
+    }
+    const { cart, open, openId, paid } = setup
+    const logError = vi.spyOn(payload.logger, 'error')
+    const { result, txs } = await initiateOn(cart, CARD)
+    expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+    expect(events.slice(2)).toEqual([`cancel:${openId}`, `get:${openId}`])
+    // Só a recusa do MP vai para o log de erro: o "já comprado" do 2º pedido não é falha.
+    expect(logError.mock.calls.map(([entry]) => (entry as { msg: string }).msg)).toEqual([
+      'Falha ao cancelar o Pix anterior no Mercado Pago',
+    ])
+    expect(txs.map((t) => t.status)).toEqual(['succeeded', 'succeeded'])
+    const orders = await payload.find({
+      collection: 'orders',
+      depth: 0,
+      where: { transactions: { in: [open.id, paid.id] } },
+    })
+    expect(orders.docs.map((o) => o.stockIssue ?? null).sort()).toEqual(
+      [null, 'pagamento em dobro — reembolsar'].sort(),
+    )
+  })
+})
+
 describe('entrada do checkout: contato, entrega, frete, Turnstile e CPF do titular', () => {
   const { contact, delivery } = checkoutData()
   const withContact = (patch: Record<string, unknown>) => ({

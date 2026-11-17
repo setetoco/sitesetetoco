@@ -277,12 +277,13 @@ async function cancelPixIfPossible(
  * sem notícia do webhook ou Pix com QR mostrado) → lê os pagamentos no MP todos
  * de uma vez e aplica um por um como o webhook faria (aprovado vira pedido,
  * recusado fecha; leitura que falhou → 503 depois de aplicar as outras, ou 409
- * se uma delas virou pedido); Pix ainda pendente → cancelado no MP (`cancelPix`)
- * antes do novo: o válido tem de cancelar (senão 503), o vencido só "se der".
- * Sem resposta do MP → busca pela
- * referência: aprovado lá é lido e aplicado do mesmo jeito, sem cobrança lá ela
- * fecha (`failed`). Na dúvida, não cobra: 409 ou 503. As mais novas ficam para
- * o `createAttempt` decidir. Devolve os ids das tentativas que olhou.
+ * se uma delas virou pedido, e aí os outros Pix pendentes do carrinho são
+ * cancelados "se der"); Pix ainda pendente → cancelado no MP (`cancelPix`) antes
+ * do novo: o válido tem de cancelar (senão 503), o vencido só "se der". Sem
+ * resposta do MP → busca pela referência: aprovado lá é lido e aplicado do mesmo
+ * jeito, sem cobrança lá ela fecha (`failed`). Na dúvida, não cobra: 409 ou 503.
+ * As mais novas ficam para o `createAttempt` decidir. Devolve os ids das
+ * tentativas que olhou.
  */
 async function settlePreviousAttempts(
   req: PayloadRequest,
@@ -303,7 +304,37 @@ async function settlePreviousAttempts(
   // Pix pago com webhook perdido vira pedido aqui; o createAttempt então recusa (409).
   for (const r of results)
     if (r.status === 'fulfilled') applied.push(await settlePayment(req, r.value))
-  if (applied.includes('order-created')) throw new PaymentError(PURCHASED, 409)
+  // Pix com QR mostrado que o MP ainda tem como pendente (válido ou vencido). Só o da
+  // própria transação: o de outra compra nunca é cancelado por aqui.
+  const openPix = results.flatMap((r, i) => {
+    const tx = read[i]!
+    if (r.status !== 'fulfilled' || !isPixShown(tx) || r.value.status !== 'pending') return []
+    if (sameReference(tx, r.value)) return [{ tx, payment: r.value }]
+    req.payload.logger.error({
+      msg: 'Pix anterior não cancelado: o pagamento do MP aponta para outra transação',
+      transactionID: tx.id,
+      paymentId: tx.mercadopago!.paymentId,
+    })
+    return []
+  })
+  if (applied.includes('order-created')) {
+    // Carrinho comprado agora: os outros Pix dele são cancelados "se der" (ninguém paga
+    // duas vezes); o que falhar vai para o log e a resposta continua "já comprado".
+    for (const { tx } of openPix) {
+      try {
+        await cancelPixIfPossible(req, client, tx)
+      } catch (error) {
+        // PaymentError: o outro Pix também foi pago e já virou pedido "pagamento em dobro".
+        if (error instanceof PaymentError) continue
+        req.payload.logger.error({
+          msg: 'Falha ao cancelar o outro Pix do carrinho já comprado',
+          transactionID: tx.id,
+          errorName: (error as Error)?.name,
+        })
+      }
+    }
+    throw new PaymentError(PURCHASED, 409)
+  }
   const failed = results.findIndex((r) => r.status === 'rejected')
   if (failed !== -1) {
     unconfirmed(
@@ -313,22 +344,11 @@ async function settlePreviousAttempts(
       (results[failed] as PromiseRejectedResult).reason,
     )
   }
-  // Nunca dois Pix pagáveis: o QR mostrado que o MP ainda tem como pendente é cancelado
-  // antes de criar o novo; se não cancelar, 503 `pix_cancelamento` e nada é criado.
-  for (const [i, r] of results.entries()) {
-    const tx = read[i]!
-    if (r.status !== 'fulfilled' || !isPixShown(tx) || r.value.status !== 'pending') continue
-    // Só o Pix desta transação: o de outra compra nunca é cancelado por aqui.
-    if (!sameReference(tx, r.value)) {
-      req.payload.logger.error({
-        msg: 'Pix anterior não cancelado: o pagamento do MP aponta para outra transação',
-        transactionID: tx.id,
-        paymentId: tx.mercadopago!.paymentId,
-      })
-      continue
-    }
-    // Vencido: o MP recomenda cancelar, mas ninguém o paga mais; não cancelou → segue.
-    if (pixExpired(r.value)) await cancelPixIfPossible(req, client, tx)
+  // Nunca dois Pix pagáveis: o válido é cancelado antes de criar o novo (não cancelou →
+  // 503 `pix_cancelamento`, nada criado). Vencido: o MP recomenda cancelar, mas ninguém
+  // o paga mais; não cancelou → segue.
+  for (const { tx, payment } of openPix) {
+    if (pixExpired(payment)) await cancelPixIfPossible(req, client, tx)
     else if (!(await cancelPix(req, client, tx))) {
       throw new PaymentError(SWITCH_FAILED, 503, { code: 'pix_cancelamento' })
     }
