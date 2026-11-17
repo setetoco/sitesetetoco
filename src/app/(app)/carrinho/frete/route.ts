@@ -4,6 +4,7 @@ import { z } from 'zod'
 
 import { cepSchema } from '@/lib/brFields'
 import { MAX_DB_ID, MAX_STOCK_IDS } from '@/lib/cart/rules'
+import { readBody } from '@/lib/http/readBody'
 import { melhorEnvioEnv, viaCepBaseUrl } from '@/lib/shipping/env'
 import { quoteCart } from '@/lib/shipping/quote'
 
@@ -40,32 +41,10 @@ const fail = (erro: 'cep' | keyof typeof STATUS) =>
 /** Teto do corpo: o maior pedido válido (CEP e `MAX_STOCK_IDS` itens) cabe com folga. */
 const MAX_QUOTE_BODY_BYTES = 16_384
 
-/**
- * O corpo em texto, ou `null` acima do teto. Recusa pelo `Content-Length` e,
- * como ele pode faltar ou mentir, conta os bytes lidos e para no teto.
- */
-async function readBody(request: Request): Promise<string | null> {
-  if (Number(request.headers.get('content-length')) > MAX_QUOTE_BODY_BYTES) return null
-  if (!request.body) return ''
-  const reader = request.body.getReader()
-  const decoder = new TextDecoder()
-  let text = ''
-  let bytes = 0
-  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
-    bytes += chunk.value.byteLength
-    if (bytes > MAX_QUOTE_BODY_BYTES) {
-      await reader.cancel()
-      return null
-    }
-    text += decoder.decode(chunk.value, { stream: true })
-  }
-  return text + decoder.decode()
-}
-
 export async function POST(request: Request): Promise<Response> {
   let body: unknown
   try {
-    const text = await readBody(request)
+    const text = await readBody(request, MAX_QUOTE_BODY_BYTES)
     if (text === null) return fail('itens')
     body = JSON.parse(text)
   } catch {
