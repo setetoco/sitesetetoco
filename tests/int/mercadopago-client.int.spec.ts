@@ -46,22 +46,34 @@ describe('cliente do Mercado Pago', () => {
     expect(await gateway.searchPayments('ref-2')).toEqual([])
   })
 
-  test('cancelar: PUT do status cancelled pelo SDK com chave de idempotência própria do pagamento', async () => {
+  test('cancelar: PUT do status cancelled com chave de idempotência nova a cada chamada (nunca fixa por pagamento nem a do pagamento criado antes)', async () => {
     process.env.MERCADOPAGO_ACCESS_TOKEN = 'TEST-sentinela-nao-real'
-    const cancel = vi
-      .spyOn(Payment.prototype, 'cancel')
-      .mockResolvedValue({ id: 7, status: 'cancelled' } as Awaited<ReturnType<Payment['cancel']>>)
+    // Rede falsa por baixo do SDK: o que conta é o cabeçalho que chega ao MP.
+    const sent = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => Response.json({ id: 7, status: 'cancelled' }))
     const gateway = mercadoPagoGateway()
-    expect(await gateway.cancelPayment('7')).toEqual({ id: 7, status: 'cancelled' })
-    // Mesma chave para o mesmo pagamento: dois pedidos que cancelam o mesmo Pix recebem a
-    // mesma resposta do MP.
+    // O SDK guarda as opções da chamada anterior no cliente: a chave do pagamento criado
+    // não pode vazar para o cancelamento.
+    await gateway.createPayment({ transaction_amount: 10 }, 'ref-1')
+    expect(await gateway.cancelPayment('7')).toMatchObject({ id: 7, status: 'cancelled' })
+    // 1ª tentativa falhou (erro passageiro do MP): a nova tentativa não repete a chave.
     await gateway.cancelPayment('7')
     await gateway.cancelPayment('8')
-    expect(cancel.mock.calls.map(([data]) => data)).toEqual([
-      { id: '7', requestOptions: { idempotencyKey: 'cancel-7' } },
-      { id: '7', requestOptions: { idempotencyKey: 'cancel-7' } },
-      { id: '8', requestOptions: { idempotencyKey: 'cancel-8' } },
+    const requests = sent.mock.calls.slice(1).map(([url, init]) => ({
+      url: String(url),
+      method: init?.method,
+      body: init?.body,
+      key: new Headers(init?.headers).get('X-Idempotency-Key'),
+    }))
+    expect(requests.map(({ url, method, body }) => [url, method, body])).toEqual([
+      ['https://api.mercadopago.com/v1/payments/7', 'PUT', '{"status":"cancelled"}'],
+      ['https://api.mercadopago.com/v1/payments/7', 'PUT', '{"status":"cancelled"}'],
+      ['https://api.mercadopago.com/v1/payments/8', 'PUT', '{"status":"cancelled"}'],
     ])
+    const keys = requests.map((r) => r.key)
+    for (const key of keys) expect(key).toMatch(/^[0-9a-f-]{36}$/)
+    expect(new Set(keys).size).toBe(3)
   })
 
   test('deviceId vira o cabeçalho de sessão; ausente → sem cabeçalho', async () => {

@@ -17,8 +17,9 @@ export type MercadoPagoGateway = {
   ): Promise<PaymentResponse>
   getPayment(id: string): Promise<PaymentResponse>
   /**
-   * Cancela um pagamento ainda não aprovado (Pix pendente). Chave de idempotência
-   * fixa por pagamento: dois pedidos que cancelam o mesmo Pix recebem a mesma resposta.
+   * Cancela um pagamento ainda não aprovado (Pix pendente). Chave de idempotência nova
+   * a cada chamada: cancelar duas vezes dá no mesmo, e uma chave repetida faria o MP
+   * devolver de novo a falha passageira (5xx, 423) da 1ª tentativa.
    */
   cancelPayment(id: string): Promise<PaymentResponse>
   /** Pagamentos da tentativa (`external_reference`), mesmo os que nunca responderam. */
@@ -41,8 +42,10 @@ export function mercadoPagoGateway(): MercadoPagoGateway {
         requestOptions: { idempotencyKey, ...(meliSessionId ? { meliSessionId } : {}) },
       }),
     getPayment: (id) => payments.get({ id }),
+    // Chave explícita: o SDK guarda as opções da chamada anterior no cliente e, sem ela,
+    // repetiria aqui a chave do último pagamento criado.
     cancelPayment: (id) =>
-      payments.cancel({ id, requestOptions: { idempotencyKey: `cancel-${id}` } }),
+      payments.cancel({ id, requestOptions: { idempotencyKey: crypto.randomUUID() } }),
     searchPayments: async (external_reference) =>
       (await payments.search({ options: { external_reference } })).results ?? [],
   }
