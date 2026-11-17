@@ -1,0 +1,149 @@
+import configPromise from '@payload-config'
+import { createLocalReq, getPayload } from 'payload'
+import { z } from 'zod'
+
+import { MAX_DB_ID } from '@/lib/cart/rules'
+import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
+import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
+import { readBody } from '@/lib/http/readBody'
+import { SHIPPING_SERVICES } from '@/lib/shipping/services'
+import { cartCharge, PaymentError } from '@/payments/mercadopago/amount'
+import { mercadoPagoGateway } from '@/payments/mercadopago/client'
+import type { Cart } from '@/payload-types'
+
+/**
+ * Reabrir o Pix pendente (spec do checkout, Servidor 8): `POST /checkout/pix-aberto`
+ * com `{ cartID, secret?, email, contact, delivery, shipping: { service } }`, sem
+ * CPF. O servidor refaz a impressão do checkout (`checkoutFingerprint`) com os
+ * itens e preços do banco e o frete gravado na tentativa; Pix pendente no MP,
+ * dentro da validade e com a mesma impressão → `{ reference, pix }`; senão
+ * `{ reference: null }` (a tela segue para um pagamento novo, que cancela este).
+ * Carrinho de convidado só com o segredo certo; de conta, só o dono logado; senão
+ * 404. Só POST, sempre sem cache.
+ */
+
+const SHIPPING_KEYS = SHIPPING_SERVICES.map((s) => s.key)
+/** O segredo do plugin tem 40 caracteres; acima disso é corpo forjado. */
+const SECRET_MAX = 200
+
+const requestSchema = z.object({
+  cartID: z.number().int().min(1).max(MAX_DB_ID),
+  secret: z.string().min(1).max(SECRET_MAX).optional(),
+  email: z.email(),
+  contact: contactSchema,
+  delivery: deliverySchema,
+  shipping: z.object({ service: z.enum(SHIPPING_KEYS) }),
+})
+
+/** Teto do corpo: o maior pedido válido (endereço e contato no limite) cabe com folga. */
+const MAX_BODY_BYTES = 16_384
+
+const noStore = { 'Cache-Control': 'no-store' }
+const none = (status = 200) => Response.json({ reference: null }, { status, headers: noStore })
+
+export async function POST(request: Request): Promise<Response> {
+  let body: unknown
+  try {
+    const text = await readBody(request, MAX_BODY_BYTES)
+    if (text === null) return none(400)
+    body = JSON.parse(text)
+  } catch {
+    return none(400)
+  }
+  const parsed = requestSchema.safeParse(body)
+  if (!parsed.success) return none(400)
+  const { cartID, secret, contact, delivery } = parsed.data
+
+  try {
+    const payload = await getPayload({ config: configPromise })
+    const { user } = await payload.auth({ headers: request.headers })
+    // Mesma regra do plugin: convidado pelo segredo, conta pelo dono logado.
+    if (!secret && !user) return none(404)
+    const cart = await payload.db.findOne<Cart>({
+      collection: 'carts',
+      where: {
+        and: [
+          { id: { equals: cartID } },
+          secret ? { secret: { equals: secret } } : { customer: { equals: user!.id } },
+        ],
+      },
+    })
+    if (!cart) return none(404)
+
+    // A tentativa mais nova com QR mostrado; as anteriores o pagamento novo cancela.
+    const { docs } = await payload.find({
+      collection: 'transactions',
+      depth: 0,
+      limit: 1,
+      pagination: false,
+      sort: '-createdAt',
+      where: {
+        and: [
+          { cart: { equals: cart.id } },
+          { status: { equals: 'pending' } },
+          { 'mercadopago.paymentMethodId': { equals: 'pix' } },
+          { 'mercadopago.paymentId': { exists: true } },
+        ],
+      },
+    })
+    const tx = docs[0]
+    const shipping = tx?.shipping
+    const { reference, paymentId } = tx?.mercadopago ?? {}
+    if (
+      !tx?.checkoutFingerprint ||
+      !reference ||
+      !paymentId ||
+      shipping?.service !== parsed.data.shipping.service ||
+      shipping.cents == null ||
+      shipping.minDays == null ||
+      shipping.maxDays == null
+    ) {
+      return none()
+    }
+
+    let items
+    try {
+      items = (await cartCharge(await createLocalReq({}, payload), cart)).items
+    } catch (error) {
+      // Carrinho comprado, item fora de venda ou sem estoque: não há o que reabrir.
+      if (error instanceof PaymentError && error.status < 500) return none()
+      throw error
+    }
+    const fingerprint = checkoutFingerprint({
+      // Logado, o plugin cobra no e-mail da conta (o do corpo não vale).
+      email: user?.email ?? parsed.data.email,
+      contact,
+      delivery,
+      shipping: {
+        service: shipping.service,
+        cents: shipping.cents,
+        minDays: shipping.minDays,
+        maxDays: shipping.maxDays,
+      },
+      items,
+    })
+    if (fingerprint !== tx.checkoutFingerprint) return none()
+
+    // O estado e o QR de verdade estão no MP (pago, cancelado ou vencido não reabre).
+    const payment = await mercadoPagoGateway().getPayment(paymentId)
+    const qr = payment.point_of_interaction?.transaction_data
+    const expiresAt = payment.date_of_expiration
+    if (
+      payment.status !== 'pending' ||
+      payment.external_reference !== reference ||
+      !qr?.qr_code ||
+      !expiresAt ||
+      !(Date.parse(expiresAt) > Date.now())
+    ) {
+      return none()
+    }
+    return Response.json(
+      { reference, pix: { qrCode: qr.qr_code, qrCodeBase64: qr.qr_code_base64, expiresAt } },
+      { headers: noStore },
+    )
+  } catch (error) {
+    // Banco, Access Token ausente ou MP fora: só o tipo do erro, nada do cliente nem do MP.
+    console.error('Pix aberto: falhou', (error as Error)?.name)
+    return none(503)
+  }
+}

@@ -1,9 +1,17 @@
 // @vitest-environment node
-import { describe, expect, test } from 'vitest'
+import { Payment } from 'mercadopago'
+import { getPayload, type Payload } from 'payload'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import * as route from '@/app/(app)/checkout/pix-aberto/route'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
+import type { Cart, User } from '@/payload-types'
+import config from '@/payload.config'
 
 import { checkoutData } from '../helpers/checkoutData'
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
 
 /**
  * Etapa 11, tarefa 7: reabrir o Pix pendente (`POST /checkout/pix-aberto`) só
@@ -75,5 +83,307 @@ describe('impressão digital do checkout', () => {
     ],
   ])('%s diferente → outra impressão', (_, change) => {
     expect(checkoutFingerprint({ ...base(), ...change })).not.toBe(checkoutFingerprint(base()))
+  })
+})
+
+let payload: Payload
+const startedAt = new Date()
+const stamp = startedAt.getTime()
+let productID: number
+let owner: User
+let ownerToken: string
+let otherToken: string
+const EMAIL = 'cliente@exemplo.com.br'
+const PASSWORD = 'senha-de-teste'
+
+/** Resposta do MP ao ler o Pix (`Payment.get` do SDK, sem rede): pendente e válido por padrão. */
+let mpPayment: (id: string) => Record<string, unknown>
+let mpReads: string[]
+const savedToken = process.env.MERCADOPAGO_ACCESS_TOKEN
+
+beforeAll(async () => {
+  payload = await getPayload({ config })
+  const photo = await fakeMedia(payload, 'Foto do Pix aberto')
+  productID = (
+    await payload.create({
+      collection: 'products',
+      data: {
+        title: `Vela Pix aberto ${stamp}`,
+        slug: `vela-pix-aberto-${stamp}`,
+        gallery: [{ image: photo }],
+        priceInBRLEnabled: true,
+        priceInBRL: 5000,
+        inventory: 5,
+        _status: 'published',
+        ...shippingData(),
+      },
+      context: { disableRevalidate: true },
+    })
+  ).id
+  const user = async (name: string) => {
+    const email = `pix-aberto-${name}-${stamp}@exemplo.com.br`
+    const doc = await payload.create({
+      collection: 'users',
+      data: { email, password: PASSWORD, roles: ['customer'] },
+    })
+    const { token } = await payload.login({
+      collection: 'users',
+      data: { email, password: PASSWORD },
+    })
+    return { doc, token: token! }
+  }
+  // O admin nasce antes: num banco vazio o primeiro usuário vira admin.
+  await payload.create({
+    collection: 'users',
+    data: {
+      email: `pix-aberto-admin-${stamp}@exemplo.com.br`,
+      password: PASSWORD,
+      roles: ['admin'],
+    },
+  })
+  ;({ doc: owner, token: ownerToken } = await user('dono'))
+  otherToken = (await user('outro')).token
+})
+
+beforeEach(() => {
+  process.env.MERCADOPAGO_ACCESS_TOKEN = 'TEST-sentinela-nao-real'
+  mpReads = []
+  mpPayment = () => ({ status: 'pending' })
+  vi.spyOn(Payment.prototype, 'get').mockImplementation((async ({ id }: { id: string }) => {
+    mpReads.push(String(id))
+    return mpPayment(String(id))
+  }) as never)
+})
+afterEach(() => vi.restoreAllMocks())
+afterAll(async () => {
+  process.env.MERCADOPAGO_ACCESS_TOKEN = savedToken
+  await deleteDocsCreatedSince(startedAt)
+})
+
+const post = (body: unknown, headers: Record<string, string> = {}) =>
+  route.POST(
+    new Request('http://localhost/checkout/pix-aberto', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    }),
+  )
+
+/**
+ * Carrinho com um Pix pendente gravado como o `initiatePayment` grava (impressão do
+ * checkout, frete, QR mostrado: `paymentId`); convidado com segredo, ou de conta.
+ * O MP falso responde por esse Pix: pendente, válido por 1 h, com o QR.
+ */
+async function pendingPix(opts: { customer?: User } = {}) {
+  const { contact, delivery, shipping } = checkoutData()
+  const cart = await payload.create({
+    collection: 'carts',
+    data: {
+      items: [{ product: productID, quantity: 2 }],
+      currency: 'BRL',
+      ...(opts.customer ? { customer: opts.customer.id } : {}),
+    },
+  })
+  const secret = opts.customer
+    ? undefined
+    : (cart.secret ??
+      (await payload.db.findOne<Cart>({ collection: 'carts', where: { id: { equals: cart.id } } }))
+        ?.secret)
+  const email = opts.customer?.email ?? EMAIL
+  const reference = crypto.randomUUID()
+  const paymentId = String(Date.now() + Math.floor(Math.random() * 1000))
+  const tx = await payload.create({
+    collection: 'transactions',
+    data: {
+      ...(opts.customer ? { customer: opts.customer.id } : { customerEmail: email }),
+      amount: 11850,
+      currency: 'BRL',
+      cart: cart.id,
+      paymentMethod: 'mercadopago',
+      status: 'pending',
+      mercadopago: { reference, paymentId, paymentMethodId: 'pix' },
+      // Retrato da compra (preço de quando o Pix foi criado): a impressão usa o preço de agora.
+      items: [{ product: productID, quantity: 2, title: 'Vela', unitPrice: 5000 }],
+      delivery,
+      shipping,
+      contact,
+      checkoutFingerprint: checkoutFingerprint({
+        email,
+        contact,
+        delivery,
+        shipping,
+        items: [{ product: productID, quantity: 2, unitCents: 5000 }],
+      }),
+    },
+  })
+  const expiresAt = new Date(Date.now() + 60 * 60_000).toISOString()
+  mpPayment = (id) => ({
+    id: Number(id),
+    status: 'pending',
+    status_detail: 'pending_waiting_transfer',
+    external_reference: reference,
+    date_of_expiration: expiresAt,
+    point_of_interaction: {
+      transaction_data: { qr_code: 'copia-e-cola', qr_code_base64: 'aW1n', ticket_url: 'x' },
+    },
+  })
+  // O que a tela manda: sem CPF.
+  const body = {
+    cartID: cart.id,
+    ...(secret ? { secret } : {}),
+    email,
+    contact,
+    delivery,
+    shipping: { service: shipping.service },
+  }
+  return { cart, tx, reference, paymentId, expiresAt, body }
+}
+
+describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout', () => {
+  test('mesma impressão → o mesmo código do Pix, lido no MP, sem cache', async () => {
+    const { body, reference, paymentId, expiresAt } = await pendingPix()
+    const res = await post(body)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
+    expect(await res.json()).toEqual({
+      reference,
+      pix: { qrCode: 'copia-e-cola', qrCodeBase64: 'aW1n', expiresAt },
+    })
+    expect(mpReads).toEqual([paymentId])
+  })
+
+  test.each([
+    ['frete', { shipping: { service: 'pac' } }],
+    ['endereço', { delivery: { ...checkoutData().delivery, number: '1001' } }],
+    ['contato', { contact: { ...checkoutData().contact, phone: '11912345678' } }],
+    ['e-mail', { email: 'outra@exemplo.com.br' }],
+  ])('%s diferente → { reference: null }, sem ler o MP', async (_, change) => {
+    const { body } = await pendingPix()
+    const res = await post({ ...body, ...change })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ reference: null })
+    expect(mpReads).toEqual([])
+  })
+
+  test.each([
+    ['quantidade', 'quantity'],
+    ['preço', 'price'],
+  ])('itens diferentes (%s, lidos do banco) → { reference: null }', async (_, what) => {
+    const { body, cart } = await pendingPix()
+    if (what === 'quantity') {
+      await payload.update({
+        collection: 'carts',
+        id: cart.id,
+        data: { items: [{ product: productID, quantity: 1 }] },
+      })
+    } else {
+      await payload.update({
+        collection: 'products',
+        id: productID,
+        data: { priceInBRL: 4990 },
+        context: { disableRevalidate: true },
+      })
+    }
+    try {
+      expect(await (await post(body)).json()).toEqual({ reference: null })
+    } finally {
+      await payload.update({
+        collection: 'products',
+        id: productID,
+        data: { priceInBRL: 5000 },
+        context: { disableRevalidate: true },
+      })
+    }
+  })
+
+  test.each([
+    ['vencido', { date_of_expiration: new Date(Date.now() - 60_000).toISOString() }],
+    ['cancelado no MP', { status: 'cancelled', status_detail: 'expired' }],
+    ['pago', { status: 'approved', status_detail: 'accredited' }],
+    ['de outra tentativa', { external_reference: 'outra-referencia' }],
+  ])('Pix %s → { reference: null }', async (_, mp) => {
+    const { body } = await pendingPix()
+    const read = mpPayment
+    mpPayment = (id) => ({ ...read(id), ...mp })
+    expect(await (await post(body)).json()).toEqual({ reference: null })
+  })
+
+  test('transação já fechada (cancelada) → { reference: null }, sem ler o MP', async () => {
+    const { body, tx } = await pendingPix()
+    await payload.update({ collection: 'transactions', id: tx.id, data: { status: 'cancelled' } })
+    expect(await (await post(body)).json()).toEqual({ reference: null })
+    expect(mpReads).toEqual([])
+  })
+
+  test.each([
+    ['errado', { secret: 'a'.repeat(40) }],
+    ['ausente', { secret: undefined }],
+  ])('carrinho de convidado com segredo %s → 404, nada revelado', async (_, change) => {
+    const { body } = await pendingPix()
+    const res = await post({ ...body, ...change })
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ reference: null })
+    expect(mpReads).toEqual([])
+  })
+
+  test('carrinho de conta: o dono logado → o mesmo código; outra conta ou sem login → 404', async () => {
+    const { body, reference } = await pendingPix({ customer: owner })
+    const asOwner = await post(body, { Authorization: `JWT ${ownerToken}` })
+    expect(asOwner.status).toBe(200)
+    expect(await asOwner.json()).toMatchObject({ reference, pix: { qrCode: 'copia-e-cola' } })
+    const asOther = await post(body, { Authorization: `JWT ${otherToken}` })
+    expect(asOther.status).toBe(404)
+    expect(await asOther.json()).toEqual({ reference: null })
+    expect((await post(body)).status).toBe(404)
+  })
+
+  test('logado: vale o e-mail da conta (o que o plugin cobra), não o do corpo', async () => {
+    const { body, reference } = await pendingPix({ customer: owner })
+    const res = await post(
+      { ...body, email: 'outro@exemplo.com.br' },
+      {
+        Authorization: `JWT ${ownerToken}`,
+      },
+    )
+    expect(await res.json()).toMatchObject({ reference })
+  })
+
+  test('MP fora do ar → 503 { reference: null } (a tela segue para um pagamento novo)', async () => {
+    const { body } = await pendingPix()
+    mpPayment = () => {
+      throw new Error('fetch failed')
+    }
+    const res = await post(body)
+    expect(res.status).toBe(503)
+    expect(await res.json()).toEqual({ reference: null })
+  })
+
+  test.each([
+    ['JSON inválido', '{'],
+    [
+      'sem o contato',
+      {
+        cartID: 1,
+        email: EMAIL,
+        delivery: checkoutData().delivery,
+        shipping: { service: 'sedex' },
+      },
+    ],
+  ])('%s → 400 { reference: null }', async (_, body) => {
+    const res = await post(body)
+    expect(res.status).toBe(400)
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
+    expect(await res.json()).toEqual({ reference: null })
+  })
+
+  test('corpo acima de 16 KB → 400, mesmo sendo um pedido válido (com o teto exato passa)', async () => {
+    const { body, reference } = await pendingPix()
+    const json = JSON.stringify(body)
+    // O JSON aceita espaços no fim: o mesmo pedido com exatamente o teto e 1 byte acima.
+    const padded = (bytes: number) => json + ' '.repeat(bytes - Buffer.byteLength(json))
+    expect(await (await post(padded(16_384))).json()).toMatchObject({ reference })
+    const res = await post(padded(16_385))
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ reference: null })
   })
 })
