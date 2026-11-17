@@ -213,22 +213,33 @@ function unconfirmed(req: PayloadRequest, msg: string, tx: Transaction, error: u
   throw new PaymentError(UNCONFIRMED, 503)
 }
 
-/** Pix que o cliente ainda pode pagar: pendente no MP e dentro da validade (sem data = válido). */
-const pixPayable = (p: PaymentResponse) =>
-  p.status === 'pending' && (!p.date_of_expiration || Date.parse(p.date_of_expiration) > Date.now())
+/**
+ * Folga depois da validade do Pix: o relógio do MP pode estar atrás do nosso e um Pix
+ * pago no último segundo leva um instante para aparecer como aprovado.
+ */
+const PIX_EXPIRY_MARGIN_MS = 120_000
 
 /**
- * Cancela no MP o Pix com QR mostrado (nunca dois Pix pagáveis ao mesmo tempo) e
- * aplica a resposta como o webhook faria (a transação fecha `cancelled`). O MP
- * recusou ou não respondeu: lê o Pix de novo, porque o cliente pode tê-lo pago
- * agora mesmo; pago → vira pedido e 409 "já comprado". Qualquer outro caso
- * (continua pendente, leitura falhou) → 503 `pix_cancelamento`, sem criar o novo.
+ * Pix vencido há mais que a folga: ninguém o paga mais, mas o MP ainda o mantém
+ * `pending` (só o fecha sozinho até 30 dias depois). Sem data, com data ilegível ou
+ * perto do vencimento → não conta como vencido (vale a regra do válido).
+ */
+const pixExpired = (p: PaymentResponse) =>
+  !!p.date_of_expiration &&
+  Date.parse(p.date_of_expiration) + PIX_EXPIRY_MARGIN_MS <= Date.now()
+
+/**
+ * Cancela no MP o Pix com QR mostrado e aplica a resposta como o webhook faria (a
+ * transação fecha `cancelled`). O MP recusou ou não respondeu: lê o Pix de novo,
+ * porque o cliente pode tê-lo pago agora mesmo; pago → vira pedido e 409 "já
+ * comprado". Devolve se o Pix ficou cancelado (falso: continua pendente ou a
+ * leitura falhou); quem chama decide se isso impede a compra.
  */
 async function cancelPix(
   req: PayloadRequest,
   client: MercadoPagoGateway,
   tx: Transaction,
-): Promise<void> {
+): Promise<boolean> {
   const paymentId = tx.mercadopago!.paymentId!
   let payment: PaymentResponse | undefined
   try {
@@ -243,9 +254,20 @@ async function cancelPix(
   }
   if (payment) await settlePayment(req, payment)
   if (payment?.status === 'approved') throw new PaymentError(PURCHASED, 409)
-  if (payment?.status !== 'cancelled') {
-    throw new PaymentError(SWITCH_FAILED, 503, { code: 'pix_cancelamento' })
-  }
+  return payment?.status === 'cancelled'
+}
+
+/** Cancela "se der": o Pix que ficou aberto vai para o log e nada é impedido por ele. */
+async function cancelPixIfPossible(
+  req: PayloadRequest,
+  client: MercadoPagoGateway,
+  tx: Transaction,
+): Promise<void> {
+  if (await cancelPix(req, client, tx)) return
+  req.payload.logger.warn({
+    msg: 'Pix anterior não cancelado no Mercado Pago',
+    transactionID: tx.id,
+  })
 }
 
 /**
@@ -255,8 +277,9 @@ async function cancelPix(
  * sem notícia do webhook ou Pix com QR mostrado) → lê os pagamentos no MP todos
  * de uma vez e aplica um por um como o webhook faria (aprovado vira pedido,
  * recusado fecha; leitura que falhou → 503 depois de aplicar as outras, ou 409
- * se uma delas virou pedido); Pix ainda pendente e válido → cancelado no MP
- * (`cancelPix`) antes do novo. Sem resposta do MP → busca pela
+ * se uma delas virou pedido); Pix ainda pendente → cancelado no MP (`cancelPix`)
+ * antes do novo: o válido tem de cancelar (senão 503), o vencido só "se der".
+ * Sem resposta do MP → busca pela
  * referência: aprovado lá é lido e aplicado do mesmo jeito, sem cobrança lá ela
  * fecha (`failed`). Na dúvida, não cobra: 409 ou 503. As mais novas ficam para
  * o `createAttempt` decidir. Devolve os ids das tentativas que olhou.
@@ -290,11 +313,11 @@ async function settlePreviousAttempts(
       (results[failed] as PromiseRejectedResult).reason,
     )
   }
-  // Nunca dois Pix pagáveis: o QR mostrado que o cliente ainda pode pagar é cancelado
-  // no MP antes de criar o novo. Vencido não é cancelado (não se paga mais).
+  // Nunca dois Pix pagáveis: o QR mostrado que o MP ainda tem como pendente é cancelado
+  // antes de criar o novo; se não cancelar, 503 `pix_cancelamento` e nada é criado.
   for (const [i, r] of results.entries()) {
     const tx = read[i]!
-    if (r.status !== 'fulfilled' || !isPixShown(tx) || !pixPayable(r.value)) continue
+    if (r.status !== 'fulfilled' || !isPixShown(tx) || r.value.status !== 'pending') continue
     // Só o Pix desta transação: o de outra compra nunca é cancelado por aqui.
     if (!sameReference(tx, r.value)) {
       req.payload.logger.error({
@@ -304,7 +327,11 @@ async function settlePreviousAttempts(
       })
       continue
     }
-    await cancelPix(req, client, tx)
+    // Vencido: o MP recomenda cancelar, mas ninguém o paga mais; não cancelou → segue.
+    if (pixExpired(r.value)) await cancelPixIfPossible(req, client, tx)
+    else if (!(await cancelPix(req, client, tx))) {
+      throw new PaymentError(SWITCH_FAILED, 503, { code: 'pix_cancelamento' })
+    }
   }
 
   for (const tx of attempts.filter((tx) => !answered(tx))) {
@@ -348,7 +375,7 @@ async function settlePreviousAttempts(
  * aprovado outra tentativa agora há pouco) ou se há tentativa em andamento:
  * sendo liquidada ou cartão em análise → 409 "sendo confirmado"; sem resposta
  * do MP → 409 "em andamento". Pix com QR mostrado que o `settlePreviousAttempts`
- * já olhou (vencido) não impede; um que ele não viu (outra aba o criou depois da
+ * já olhou (vencido que o MP não cancelou) não impede; um que ele não viu (outra aba o criou depois da
  * leitura) ainda pode ser pago → 409 "em andamento": nunca dois Pix pagáveis.
  */
 async function createAttempt(

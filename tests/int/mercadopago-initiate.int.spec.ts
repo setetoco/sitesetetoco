@@ -1224,6 +1224,11 @@ const SWITCH_FAILED =
   'Não foi possível trocar a forma de pagamento agora. Tente de novo em instantes.'
 /** Pix pendente no MP (QR mostrado e ainda não pago). */
 const PIX_PENDING = { status: 'pending', status_detail: 'pending_waiting_transfer' }
+/** Pix pendente no MP com a validade vencida há `ms` (o MP ainda não o fechou). */
+const pixExpiredFor = (ms: number) => ({
+  ...PIX_PENDING,
+  date_of_expiration: new Date(Date.now() - ms).toISOString(),
+})
 
 describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinho', () => {
   test('antigo já pago (o MP recusa cancelar: pago entre a leitura e o cancelamento) → lido de novo, pedido criado, 409 "já comprado", nada novo', async () => {
@@ -1307,18 +1312,113 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
     expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
   })
 
-  test('Pix antigo já vencido (validade passou, o MP ainda não o fechou) → não é cancelado, o novo segue', async () => {
-    const { cart, old, paymentId } = await recentPix({
-      ...PIX_PENDING,
-      date_of_expiration: new Date(Date.now() - 60_000).toISOString(),
-    })
+  test('Pix antigo vencido e ainda pendente no MP (ele só o fecha até 30 dias depois) → cancelado, o novo segue', async () => {
+    const { cart, old, paymentId } = await recentPix(pixExpiredFor(10 * 60_000))
     events = []
     const { result, txs } = await initiateOn(cart, PIX)
     expect(result).toMatchObject({ status: 'pending' })
     expect(result).not.toHaveProperty('error')
-    expect(events).toEqual([`get:${paymentId}`, expect.stringMatching(/^create:/)])
-    expect(txs.find((t) => t.id === old.id)!.status).toBe('pending')
+    expect(events).toEqual([
+      `get:${paymentId}`,
+      `cancel:${paymentId}`,
+      expect.stringMatching(/^create:/),
+    ])
+    expect(txs.find((t) => t.id === old.id)!.status).toBe('cancelled')
   })
+
+  test.each([
+    ['rede', new Error('fetch failed'), 'pendente'],
+    ['rede, e a nova leitura também falhou', new TypeError('fetch failed'), 'falhou'],
+    ['o MP respondeu sem cancelar', null, 'pendente'],
+  ])(
+    'Pix antigo vencido e o cancelamento falhou (%s) → sem 503: o novo segue e o log leva só ids e o nome do erro',
+    async (_, error, reread) => {
+      const { cart, old, paymentId } = await recentPix(pixExpiredFor(10 * 60_000))
+      const readPending = getPaid
+      cancelPaid = async (id) => {
+        if (reread === 'falhou') {
+          getPaid = async () => {
+            throw new Error('fetch failed')
+          }
+        }
+        if (error) throw error
+        return readPending(id)
+      }
+      const logError = vi.spyOn(payload.logger, 'error')
+      const logWarn = vi.spyOn(payload.logger, 'warn')
+      events = []
+      const { result, txs } = await initiateOn(cart, CARD)
+      expect(result).toMatchObject({ status: 'approved' })
+      expect(result).not.toHaveProperty('error')
+      expect(events).toEqual([
+        `get:${paymentId}`,
+        `cancel:${paymentId}`,
+        ...(error ? [`get:${paymentId}`] : []),
+        expect.stringMatching(/^create:/),
+      ])
+      expect(txs.find((t) => t.id === old.id)!.status).toBe('pending')
+      expect(logError.mock.calls.map(([entry]) => entry)).toEqual(
+        error
+          ? [
+              {
+                msg: 'Falha ao cancelar o Pix anterior no Mercado Pago',
+                transactionID: old.id,
+                errorName: error.name,
+              },
+            ]
+          : [],
+      )
+      expect(logWarn.mock.calls.map(([entry]) => entry)).toEqual([
+        { msg: 'Pix anterior não cancelado no Mercado Pago', transactionID: old.id },
+      ])
+    },
+  )
+
+  test('Pix antigo vencido e pago mesmo assim (o MP recusa cancelar) → lido de novo, pedido criado, 409 "já comprado", nada novo', async () => {
+    const inventory = (await payload.findByID({ collection: 'products', id: productID })).inventory
+    const { cart, old, paymentId } = await recentPix(pixExpiredFor(10 * 60_000))
+    const readPending = getPaid
+    cancelPaid = async () => {
+      getPaid = async (id) => ({
+        ...(await readPending(id)),
+        status: 'approved',
+        status_detail: 'accredited',
+      })
+      throw Object.assign(new Error('Payment cannot be cancelled'), { status: 400 })
+    }
+    try {
+      events = []
+      const { result, txs } = await initiateOn(cart, CARD)
+      expect(result).toMatchObject({ error: true, status: 409, message: PURCHASED })
+      expect(events).toEqual([`get:${paymentId}`, `cancel:${paymentId}`, `get:${paymentId}`])
+      expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'succeeded']])
+    } finally {
+      await payload.update({ collection: 'products', id: productID, data: { inventory } })
+    }
+  })
+
+  test.each([
+    ['vencido há 30 s (relógio do MP pode estar atrás do nosso)', () => pixExpiredFor(30_000)],
+    ['validade ilegível', () => ({ ...PIX_PENDING, date_of_expiration: 'sem data' })],
+  ])(
+    'Pix antigo perto do vencimento (%s) vale a regra do válido: cancelamento falhou → 503 pix_cancelamento, nada criado',
+    async (_, mp) => {
+      const { cart, old, paymentId } = await recentPix(mp())
+      cancelPaid = async () => {
+        throw new Error('fetch failed')
+      }
+      events = []
+      const { result, txs } = await initiateOn(cart, CARD)
+      expect(result).toEqual({
+        error: true,
+        status: 503,
+        code: 'pix_cancelamento',
+        message: SWITCH_FAILED,
+      })
+      expect(events).toEqual([`get:${paymentId}`, `cancel:${paymentId}`, `get:${paymentId}`])
+      expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+    },
+  )
 
   test('Pix antigo ainda dentro da validade → cancelado', async () => {
     const { cart, paymentId } = await recentPix({
