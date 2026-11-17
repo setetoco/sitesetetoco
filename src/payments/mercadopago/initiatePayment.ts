@@ -12,6 +12,7 @@ import { lockCart } from '@/collections/Carts/lockCart'
 import { brand } from '@/lib/brand'
 import { cpfSchema } from '@/lib/brFields'
 import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
+import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
 import { shippingForCharge } from '@/lib/checkout/shippingCharge'
 import { TIME_ZONE } from '@/lib/locale'
 import { PAYMENT } from '@/lib/payment'
@@ -21,7 +22,12 @@ import { requestIp, verifyTurnstile } from '@/lib/turnstile'
 import type { Transaction } from '@/payload-types'
 
 import { cartCharge, chargeFor, INSTALLMENTS_UNAVAILABLE, PaymentError, PURCHASED } from './amount'
-import type { MercadoPagoGateway, PaymentCreateRequest, PaymentSearchResult } from './client'
+import type {
+  MercadoPagoGateway,
+  PaymentCreateRequest,
+  PaymentResponse,
+  PaymentSearchResult,
+} from './client'
 import { closedStatus, type SettleResult, settlePayment, updatePending } from './settle'
 
 const emailSchema = z.email()
@@ -159,6 +165,8 @@ const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo: av
 const IN_PROGRESS =
   'Seu pagamento anterior ainda está em andamento. Aguarde um instante antes de tentar de novo.'
 const UNCONFIRMED = 'Não conseguimos confirmar seu pagamento anterior. Tente de novo em instantes.'
+const SWITCH_FAILED =
+  'Não foi possível trocar a forma de pagamento agora. Tente de novo em instantes.'
 
 /**
  * Status do MP que não tiram dinheiro do cliente (recusado, cancelado, estornado
@@ -199,23 +207,59 @@ function unconfirmed(req: PayloadRequest, msg: string, tx: Transaction, error: u
   throw new PaymentError(UNCONFIRMED, 503)
 }
 
+/** Pix que o cliente ainda pode pagar: pendente no MP e dentro da validade (sem data = válido). */
+const pixPayable = (p: PaymentResponse) =>
+  p.status === 'pending' && (!p.date_of_expiration || Date.parse(p.date_of_expiration) > Date.now())
+
+/**
+ * Cancela no MP o Pix com QR mostrado (nunca dois Pix pagáveis ao mesmo tempo) e
+ * aplica a resposta como o webhook faria (a transação fecha `cancelled`). O MP
+ * recusou ou não respondeu: lê o Pix de novo, porque o cliente pode tê-lo pago
+ * agora mesmo; pago → vira pedido e 409 "já comprado". Qualquer outro caso
+ * (continua pendente, leitura falhou) → 503 `pix_cancelamento`, sem criar o novo.
+ */
+async function cancelPix(
+  req: PayloadRequest,
+  client: MercadoPagoGateway,
+  tx: Transaction,
+): Promise<void> {
+  const paymentId = tx.mercadopago!.paymentId!
+  let payment: PaymentResponse | undefined
+  try {
+    payment = await client.cancelPayment(paymentId)
+  } catch (error) {
+    req.payload.logger.error({
+      msg: 'Falha ao cancelar o Pix anterior no Mercado Pago',
+      transactionID: tx.id,
+      errorName: (error as Error)?.name,
+    })
+    payment = await client.getPayment(paymentId).catch(() => undefined)
+  }
+  if (payment) await settlePayment(req, payment)
+  if (payment?.status === 'approved') throw new PaymentError(PURCHASED, 409)
+  if (payment?.status !== 'cancelled') {
+    throw new PaymentError(SWITCH_FAILED, 503, { code: 'pix_cancelamento' })
+  }
+}
+
 /**
  * Antes de cobrar de novo o mesmo carrinho, resolve no MP as tentativas
  * `pending`: Pix com QR mostrado em qualquer idade (pago há segundos, o webhook
  * pode não ter chegado) e as demais com mais de 2 min. Com `paymentId` (cartão
  * sem notícia do webhook ou Pix com QR mostrado) → lê os pagamentos no MP todos
  * de uma vez e aplica um por um como o webhook faria (aprovado vira pedido,
- * recusado fecha, Pix ainda pendente segue; leitura que falhou → 503 depois de
- * aplicar as outras, ou 409 se uma delas virou pedido); sem resposta do MP → busca pela
+ * recusado fecha; leitura que falhou → 503 depois de aplicar as outras, ou 409
+ * se uma delas virou pedido); Pix ainda pendente e válido → cancelado no MP
+ * (`cancelPix`) antes do novo. Sem resposta do MP → busca pela
  * referência: aprovado lá é lido e aplicado do mesmo jeito, sem cobrança lá ela
  * fecha (`failed`). Na dúvida, não cobra: 409 ou 503. As mais novas ficam para
- * o `createAttempt` decidir.
+ * o `createAttempt` decidir. Devolve os ids das tentativas que olhou.
  */
 async function settlePreviousAttempts(
   req: PayloadRequest,
   cartID: number | string,
   client: MercadoPagoGateway,
-): Promise<void> {
+): Promise<Set<number>> {
   const attempts = (await attemptsOf(req, cartID, ['pending'])).filter(
     (tx) => isOld(tx) || isPixShown(tx),
   )
@@ -230,15 +274,23 @@ async function settlePreviousAttempts(
   // Pix pago com webhook perdido vira pedido aqui; o createAttempt então recusa (409).
   for (const r of results)
     if (r.status === 'fulfilled') applied.push(await settlePayment(req, r.value))
+  if (applied.includes('order-created')) throw new PaymentError(PURCHASED, 409)
   const failed = results.findIndex((r) => r.status === 'rejected')
   if (failed !== -1) {
-    if (applied.includes('order-created')) throw new PaymentError(PURCHASED, 409)
     unconfirmed(
       req,
       'Falha ao ler a tentativa anterior no Mercado Pago',
       read[failed]!,
       (results[failed] as PromiseRejectedResult).reason,
     )
+  }
+  // Nunca dois Pix pagáveis: o QR mostrado que o cliente ainda pode pagar é cancelado
+  // no MP antes de criar o novo. Vencido não é cancelado (não se paga mais).
+  for (const [i, r] of results.entries()) {
+    const tx = read[i]!
+    if (r.status === 'fulfilled' && isPixShown(tx) && pixPayable(r.value)) {
+      await cancelPix(req, client, tx)
+    }
   }
 
   for (const tx of attempts.filter((tx) => !answered(tx))) {
@@ -272,6 +324,7 @@ async function settlePreviousAttempts(
     // estado atual (succeeded → "já comprado", processing → "sendo confirmado").
     await updatePending(req, tx.id, { status: 'failed' })
   }
+  return new Set(attempts.map((tx) => tx.id))
 }
 
 /**
@@ -280,11 +333,14 @@ async function settlePreviousAttempts(
  * a 1ª. Recusa se o carrinho já foi comprado (o webhook pode ter
  * aprovado outra tentativa agora há pouco) ou se há tentativa em andamento:
  * sendo liquidada ou cartão em análise → 409 "sendo confirmado"; sem resposta
- * do MP → 409 "em andamento". Pix com QR mostrado não impede.
+ * do MP → 409 "em andamento". Pix com QR mostrado que o `settlePreviousAttempts`
+ * já olhou (vencido) não impede; um que ele não viu (outra aba o criou depois da
+ * leitura) ainda pode ser pago → 409 "em andamento": nunca dois Pix pagáveis.
  */
 async function createAttempt(
   req: PayloadRequest,
   cartID: number | string,
+  settled: Set<number>,
   data: RequiredDataFromCollectionSlug<'transactions'>,
 ): Promise<Transaction> {
   const { payload } = req
@@ -295,7 +351,9 @@ async function createAttempt(
     if (docs.some((tx) => tx.status === 'succeeded')) throw new PaymentError(PURCHASED, 409)
     if (docs.some((tx) => tx.status === 'processing' || isCard(tx)))
       throw new PaymentError(CONFIRMING, 409)
-    if (docs.some((tx) => !tx.mercadopago?.paymentId)) throw new PaymentError(IN_PROGRESS, 409)
+    if (docs.some((tx) => !tx.mercadopago?.paymentId || !settled.has(tx.id))) {
+      throw new PaymentError(IN_PROGRESS, 409)
+    }
 
     const transaction = await payload.create({ collection: 'transactions', data, req })
     if (shouldCommit) await commitTransaction(req)
@@ -365,12 +423,13 @@ export const initiatePayment =
         payment.method === 'card' ? payment.installments : 1,
       )
       const client = gateway() // sem Access Token: para aqui, antes de criar a transação
-      await settlePreviousAttempts(req, data.cart.id, client)
+      // Depois do frete (recusado não cancela o Pix que o cliente ainda pode pagar).
+      const settled = await settlePreviousAttempts(req, data.cart.id, client)
 
       // Referência da tentativa, não o id da transação: dev e o banco de teste usam as
       // mesmas credenciais do MP e geram os mesmos ids seriais.
       const reference = crypto.randomUUID()
-      const transaction = await createAttempt(req, data.cart.id, {
+      const transaction = await createAttempt(req, data.cart.id, settled, {
         ...(req.user ? { customer: req.user.id } : { customerEmail: data.customerEmail }),
         amount: amountCents,
         currency: 'BRL',
@@ -390,6 +449,14 @@ export const initiatePayment =
         delivery,
         shipping,
         contact,
+        // Sem CPF: reabrir o Pix pendente (`/checkout/pix-aberto`) só com o mesmo checkout.
+        checkoutFingerprint: checkoutFingerprint({
+          email: data.customerEmail,
+          contact,
+          delivery,
+          shipping,
+          items,
+        }),
       })
       transactionID = transaction.id
 

@@ -3,6 +3,7 @@ import { createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import config from '@/payload.config'
+import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
 import { chargeFor, PaymentError } from '@/payments/mercadopago/amount'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import type {
@@ -761,18 +762,27 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     expect(txs).toHaveLength(1)
   })
 
-  test('Pix anterior com QR mostrado agora (< 2 min) e o MP diz que continua pendente → segue: novo QR, lido no MP sem busca', async () => {
+  test('novo pagamento cancela o Pix antigo antes de criar: Pix com QR mostrado agora (< 2 min) e pendente no MP → lido, cancelado no MP e só então o novo é criado', async () => {
     const { cart, old, paymentId } = await recentPix({
       status: 'pending',
       status_detail: 'pending_waiting_transfer',
     })
-    const { result, txs } = await initiateOn(cart, PIX)
-    expect(result).toMatchObject({ status: 'pending', pix: { qrCode: 'copia-e-cola' } })
+    events = []
+    const { result, txs } = await initiateOn(cart, CARD)
+    expect(result).toMatchObject({ status: 'approved' })
     expect(result).not.toHaveProperty('error')
-    expect(gotten).toEqual([paymentId])
+    const fresh = txs.find((t) => t.id !== old.id)!
+    expect(events).toEqual([
+      `get:${paymentId}`,
+      `cancel:${paymentId}`,
+      `create:${fresh.mercadopago!.reference}`,
+    ])
     expect(searched).toEqual([])
-    expect(calls).toHaveLength(2)
-    expect(txs.map((t) => [t.id, t.status])).toContainEqual([old.id, 'pending'])
+    // Fechado pela resposta do cancelamento, como o webhook faria: nunca dois Pix pagáveis.
+    expect(txs.find((t) => t.id === old.id)).toMatchObject({
+      status: 'cancelled',
+      mercadopago: { statusDetail: 'by_collector' },
+    })
     expect(txs).toHaveLength(2)
   })
 
@@ -921,7 +931,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
   ])(
     'webhook aprovou a tentativa anterior durante a reconciliação (%s) → 409 "já comprado", sem cobrar de novo',
     async (_, what) => {
-      // QR já mostrado e ainda pendente no MP: a reconciliação deixa seguir.
+      // QR já mostrado e ainda pendente no MP: a reconciliação o cancelaria e seguiria.
       const { cart, old } = await recentPix({
         status: 'pending',
         status_detail: 'pending_waiting_transfer',
@@ -1025,7 +1035,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     }
   })
 
-  test('Pix anterior com QR mostrado há mais de 2 min e o MP diz que continua pendente → a nova tentativa segue (novo QR), a antiga fica pending', async () => {
+  test('Pix anterior com QR mostrado há mais de 2 min e o MP diz que continua pendente → cancelado no MP e a nova tentativa segue (novo QR)', async () => {
     const { cart, old, paymentId } = await stalePix({
       status: 'pending',
       status_detail: 'pending_waiting_transfer',
@@ -1034,8 +1044,9 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     expect(result).toMatchObject({ status: 'pending', pix: { qrCode: 'copia-e-cola' } })
     expect(result).not.toHaveProperty('error')
     expect(gotten).toEqual([paymentId])
+    expect(events).toContain(`cancel:${paymentId}`)
     expect(calls).toHaveLength(2)
-    expect(txs.find((t) => t.id === old.id)!.status).toBe('pending')
+    expect(txs.find((t) => t.id === old.id)!.status).toBe('cancelled')
   })
 
   test('Pix anterior com QR mostrado agora (< 2 min) e a consulta ao MP falhou → 503, cartão não cobrado, nada criado', async () => {
@@ -1058,6 +1069,8 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
       status_detail: 'pending_waiting_transfer',
     })
     const second = await initiateOn(cart, PIX) // 2º QR do mesmo carrinho
+    // Dois QR pendentes ao mesmo tempo (dados de antes do cancelamento): o 2º cancelou o 1º.
+    await payload.update({ collection: 'transactions', id: old.id, data: { status: 'pending' } })
     const found = second.txs.find((t) => t.id !== old.id)!
     // id próprio (o MP falso devolve sempre o mesmo): o settle acha a transação por ele.
     const otherId = String(Date.now() + 1)
@@ -1103,6 +1116,8 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
       status_detail: 'pending_waiting_transfer',
     })
     const second = await initiateOn(cart, PIX) // 2º QR do mesmo carrinho
+    // Dois QR pendentes ao mesmo tempo (dados de antes do cancelamento): o 2º cancelou o 1º.
+    await payload.update({ collection: 'transactions', id: old.id, data: { status: 'pending' } })
     const other = second.txs.find((t) => t.id !== old.id)!
     expect(other.mercadopago?.paymentId).toBeTruthy()
     const byPayment = new Map([
@@ -1112,6 +1127,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     let finished = 0
     const finishedWhenStarted: number[] = []
     gotten = []
+    events = []
     getPaid = async (id) => {
       finishedWhenStarted.push(finished)
       await new Promise((resolve) => setTimeout(resolve, 50))
@@ -1132,6 +1148,11 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     expect(finishedWhenStarted).toEqual([0, 0]) // nenhuma leitura terminou antes de a outra começar
     expect(result).toMatchObject({ status: 'pending', pix: { qrCode: 'copia-e-cola' } })
     expect(result).not.toHaveProperty('error')
+    // Os dois QR pendentes são cancelados antes do novo.
+    expect(events.filter((e) => e.startsWith('cancel:')).sort()).toEqual(
+      [...byPayment.keys()].map((id) => `cancel:${id}`).sort(),
+    )
+    expect(events.at(-1)).toMatch(/^create:/)
     expect(txs).toHaveLength(3)
   })
 
@@ -1198,6 +1219,169 @@ async function staleAttempt(
   }
   return { cart: first.cart, old, paymentId }
 }
+
+const SWITCH_FAILED =
+  'Não foi possível trocar a forma de pagamento agora. Tente de novo em instantes.'
+/** Pix pendente no MP (QR mostrado e ainda não pago). */
+const PIX_PENDING = { status: 'pending', status_detail: 'pending_waiting_transfer' }
+
+describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinho', () => {
+  test('antigo já pago (o MP recusa cancelar: pago entre a leitura e o cancelamento) → lido de novo, pedido criado, 409 "já comprado", nada novo', async () => {
+    const inventory = (await payload.findByID({ collection: 'products', id: productID })).inventory
+    const { cart, old, paymentId } = await recentPix(PIX_PENDING)
+    const readPending = getPaid
+    cancelPaid = async () => {
+      // O cliente pagou o QR agora mesmo: o MP não cancela pagamento aprovado.
+      getPaid = async (id) => ({
+        ...(await readPending(id)),
+        status: 'approved',
+        status_detail: 'accredited',
+      })
+      throw Object.assign(new Error('Payment cannot be cancelled'), { status: 400 })
+    }
+    try {
+      events = []
+      const { result, txs } = await initiateOn(cart, CARD)
+      expect(result).toMatchObject({ error: true, status: 409, message: PURCHASED })
+      expect(events).toEqual([`get:${paymentId}`, `cancel:${paymentId}`, `get:${paymentId}`])
+      expect(calls).toHaveLength(1) // só o Pix chegou ao MP: o cartão não foi cobrado
+      expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'succeeded']])
+      const orders = await payload.find({
+        collection: 'orders',
+        depth: 0,
+        where: { transactions: { equals: old.id } },
+      })
+      expect(orders.totalDocs).toBe(1)
+    } finally {
+      await payload.update({ collection: 'products', id: productID, data: { inventory } })
+    }
+  })
+
+  test.each([
+    ['rede', new Error('fetch failed'), 'pendente'],
+    ['erro do MP', Object.assign(new Error('internal_error'), { status: 500 }), 'pendente'],
+    ['rede, e a nova leitura também falhou', new Error('fetch failed'), 'falhou'],
+  ])(
+    'cancelamento falhou (%s) → 503 pix_cancelamento e nada criado: o antigo continua pendente',
+    async (_, error, reread) => {
+      const { cart, old, paymentId } = await recentPix(PIX_PENDING)
+      cancelPaid = async () => {
+        if (reread === 'falhou') {
+          getPaid = async () => {
+            throw new Error('fetch failed')
+          }
+        }
+        throw error
+      }
+      events = []
+      const { result, txs } = await initiateOn(cart, CARD)
+      expect(result).toEqual({
+        error: true,
+        status: 503,
+        code: 'pix_cancelamento',
+        message: SWITCH_FAILED,
+      })
+      expect(events).toEqual([`get:${paymentId}`, `cancel:${paymentId}`, `get:${paymentId}`])
+      expect(calls).toHaveLength(1)
+      expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+    },
+  )
+
+  test('MP respondeu ao cancelamento sem cancelar (continua pendente) → 503 pix_cancelamento, nada criado', async () => {
+    const { cart, old } = await recentPix(PIX_PENDING)
+    const readPending = getPaid
+    cancelPaid = (id) => readPending(id)
+    const { result, txs } = await initiateOn(cart, PIX)
+    expect(result).toMatchObject({ error: true, status: 503, code: 'pix_cancelamento' })
+    expect(calls).toHaveLength(1)
+    expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+  })
+
+  test('frete recusado (preço mudou) não cancela o Pix: nem lido nem cancelado, 409 frete_mudou', async () => {
+    const { cart, old } = await recentPix(PIX_PENDING)
+    events = []
+    melhorEnvio = () => Response.json([meService(1), meService(2, '30.00')])
+    const { result, txs } = await initiateOn(cart, CARD)
+    expect(result).toMatchObject({ error: true, status: 409, code: 'frete_mudou' })
+    expect(events).toEqual([])
+    expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+  })
+
+  test('Pix antigo já vencido (validade passou, o MP ainda não o fechou) → não é cancelado, o novo segue', async () => {
+    const { cart, old, paymentId } = await recentPix({
+      ...PIX_PENDING,
+      date_of_expiration: new Date(Date.now() - 60_000).toISOString(),
+    })
+    events = []
+    const { result, txs } = await initiateOn(cart, PIX)
+    expect(result).toMatchObject({ status: 'pending' })
+    expect(result).not.toHaveProperty('error')
+    expect(events).toEqual([`get:${paymentId}`, expect.stringMatching(/^create:/)])
+    expect(txs.find((t) => t.id === old.id)!.status).toBe('pending')
+  })
+
+  test('Pix antigo ainda dentro da validade → cancelado', async () => {
+    const { cart, paymentId } = await recentPix({
+      ...PIX_PENDING,
+      date_of_expiration: new Date(Date.now() + 60_000).toISOString(),
+    })
+    events = []
+    await initiateOn(cart, PIX)
+    expect(events).toContain(`cancel:${paymentId}`)
+  })
+
+  test('outra aba mostrou um Pix depois da leitura das tentativas → 409 "em andamento", nada criado (nunca dois Pix pagáveis)', async () => {
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
+    })
+    const find = payload.find.bind(payload)
+    let other: { id: number } | undefined
+    let created = false
+    vi.spyOn(payload, 'find').mockImplementation((async (args: Parameters<typeof find>[0]) => {
+      const result = await find(args)
+      // Logo depois de este pedido ler as tentativas, a outra aba cria o Pix dela e mostra o QR.
+      if (attemptsQuery(args) && !created) {
+        created = true
+        other = await payload.create({
+          collection: 'transactions',
+          data: {
+            customerEmail: 'cliente@exemplo.com.br',
+            amount: 5000,
+            currency: 'BRL',
+            cart: cart.id,
+            paymentMethod: 'mercadopago',
+            status: 'pending',
+            mercadopago: {
+              reference: crypto.randomUUID(),
+              paymentId: String(Date.now()),
+              paymentMethodId: 'pix',
+            },
+          },
+        })
+      }
+      return result
+    }) as never)
+    const { result, txs } = await initiateOn(cart, CARD)
+    expect(result).toMatchObject({ error: true, status: 409, message: IN_PROGRESS })
+    expect(calls).toHaveLength(0)
+    expect(txs.map((t) => t.id)).toEqual([other!.id])
+  })
+
+  test('transação gravada com a impressão digital do checkout (itens cobrados, frete, endereço, contato e e-mail)', async () => {
+    const { txs } = await initiate(PIX)
+    const { contact, delivery } = checkoutData()
+    expect(txs[0]!.checkoutFingerprint).toBe(
+      checkoutFingerprint({
+        email: 'cliente@exemplo.com.br',
+        contact,
+        delivery,
+        shipping: { service: 'sedex', cents: 2350, minDays: 3, maxDays: 4 },
+        items: [{ product: productID, quantity: 2, unitCents: 5000 }],
+      }),
+    )
+  })
+})
 
 describe('entrada do checkout: contato, entrega, frete, Turnstile e CPF do titular', () => {
   const { contact, delivery } = checkoutData()
