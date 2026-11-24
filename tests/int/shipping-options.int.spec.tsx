@@ -1,0 +1,396 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
+import { NO_DELIVERY, UNAVAILABLE } from '@/components/Shipping/messages'
+import { ShippingOptions } from '@/components/Shipping/ShippingOptions'
+import {
+  useShippingQuoteFor,
+  type ShippingQuoteView,
+} from '@/components/Shipping/useShippingQuoteFor'
+import type { CartLineData } from '@/lib/cart/lines'
+import { formatBRL } from '@/lib/locale'
+import type { QuoteBody } from '@/lib/shipping/contract'
+import type { ShippingServiceKey } from '@/lib/shipping/services'
+
+/**
+ * Etapa 11, tarefa 13A: a escolha do frete sai do carrinho para a Entrega
+ * reaproveitar. `ShippingOptions` são as opções que o "Calcular entrega" mostra
+ * abaixo do campo; `useShippingQuoteFor` é o núcleo da cotação com o CEP vindo de
+ * fora e sem `localStorage` (quem guarda é a casca do carrinho). O carrinho segue
+ * provado por `shipping-calculator.int.spec.tsx`.
+ */
+
+const PAC = {
+  servico: 'pac',
+  transportadora: 'Correios',
+  nome: 'PAC',
+  precoCentavos: 1890,
+  prazoMin: 6,
+  prazoMax: 9,
+  chegaAte: '2026-11-26',
+} as const
+const SEDEX = {
+  servico: 'sedex',
+  transportadora: 'Correios',
+  nome: 'SEDEX',
+  precoCentavos: 2990,
+  prazoMin: 2,
+  prazoMax: 3,
+  chegaAte: '2026-11-18',
+} as const
+const SANTO_ANDRE: QuoteBody = {
+  local: { cidade: 'Santo André', uf: 'SP' },
+  diasPostagem: 1,
+  opcoes: [PAC, SEDEX],
+}
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+describe('ShippingOptions', () => {
+  const ready = (body: QuoteBody = SANTO_ANDRE): ShippingQuoteView => ({
+    status: 'ready',
+    cep: '09010000',
+    body,
+  })
+  const announcer = () => document.querySelector('[data-slot="shipping-announcer"]')!
+  const show = (
+    view: ShippingQuoteView,
+    servico: ShippingServiceKey | null = null,
+    choose = vi.fn(),
+  ) => {
+    render(<ShippingOptions view={view} servico={servico} choose={choose} />)
+    return choose
+  }
+
+  test('um grupo de rádio "Opções de entrega" com o nome completo de cada opção', () => {
+    show(ready())
+    const group = screen.getByRole('radiogroup', { name: 'Opções de entrega' })
+    expect(
+      within(group)
+        .getAllByRole('radio')
+        .map((radio) => radio.getAttribute('aria-label')),
+    ).toEqual([
+      `Correios PAC, 6 a 9 dias úteis, ${formatBRL(1890)}`,
+      `Correios SEDEX, 2 a 3 dias úteis, ${formatBRL(2990)}`,
+    ])
+  })
+
+  test('o cartão mostra o prazo, "chega até" no dia de São Paulo e o preço; a descrição soma as etiquetas', () => {
+    show(ready())
+    const sedex = screen.getAllByRole('radio')[1]!
+    const card = sedex.closest('label')!
+    expect(card.querySelector('[data-line="prazo"]')!.textContent).toBe('2 a 3 dias úteis')
+    expect(card.textContent).toContain('chega até qua., 18 de nov.')
+    expect(card.textContent).toContain(formatBRL(2990))
+    expect(document.getElementById(sedex.getAttribute('aria-describedby')!)!.textContent).toBe(
+      'chega até qua., 18 de nov., Mais rápido',
+    )
+  })
+
+  test('mínimo igual ao máximo: "3 dias úteis"; um dia: "1 dia útil"', () => {
+    show(
+      ready({
+        ...SANTO_ANDRE,
+        opcoes: [
+          { ...PAC, prazoMin: 3, prazoMax: 3 },
+          { ...SEDEX, prazoMin: 1, prazoMax: 1 },
+        ],
+      }),
+    )
+    expect(
+      [...document.querySelectorAll('[data-line="prazo"]')].map((line) => line.textContent),
+    ).toEqual(['3 dias úteis', '1 dia útil'])
+  })
+
+  test('"Econômico" na mais barata e "Mais rápido" na mais rápida; com uma opção só, nenhuma', () => {
+    show(ready())
+    const [pac, sedex] = screen
+      .getAllByRole('radio')
+      .map((radio) => radio.closest('label')!.textContent)
+    expect(pac).toContain('Econômico')
+    expect(pac).not.toContain('Mais rápido')
+    expect(sedex).toContain('Mais rápido')
+    expect(sedex).not.toContain('Econômico')
+    cleanup()
+    show(ready({ ...SANTO_ANDRE, opcoes: [SEDEX] }))
+    const only = screen.getByRole('radio').closest('label')!.textContent
+    expect(only).not.toContain('Econômico')
+    expect(only).not.toContain('Mais rápido')
+  })
+
+  test('nenhuma marcada sem escolha; `servico` marca a dela; escolher outra chama `choose` com o serviço', () => {
+    show(ready())
+    expect(screen.getAllByRole('radio').some((radio) => (radio as HTMLInputElement).checked)).toBe(
+      false,
+    )
+    cleanup()
+    const choose = show(ready(), 'sedex')
+    const [pac, sedex] = screen.getAllByRole('radio') as HTMLInputElement[]
+    expect(sedex!.checked).toBe(true)
+    expect(pac!.checked).toBe(false)
+    fireEvent.click(pac!)
+    expect(choose).toHaveBeenCalledWith('pac')
+  })
+
+  test('a dica com os dias para postar; 0 dia → sem dica', () => {
+    show(ready())
+    expect(screen.getByText('Prazo já inclui 1 dia útil para postarmos.')).toBeTruthy()
+    cleanup()
+    show(ready({ ...SANTO_ANDRE, diasPostagem: 0 }))
+    expect(document.querySelector('[data-slot="shipping-note"]')).toBeNull()
+  })
+
+  test('calculando: esqueleto escondido do leitor, com 2 cartões falsos e "Carregando…" uma vez; sem rádios', async () => {
+    show({ status: 'loading', cep: '09010000' })
+    const skeleton = document.querySelector('[data-slot="shipping-skeleton"]')!
+    expect(skeleton.getAttribute('aria-hidden')).toBe('true')
+    expect(skeleton.querySelectorAll('[data-slot="shipping-option-skeleton"]')).toHaveLength(2)
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Carregando…'))
+    expect(screen.queryAllByRole('radio')).toHaveLength(0)
+  })
+
+  test.each<[string, ShippingQuoteView, string]>([
+    ['sem cotação', { status: 'idle' }, ''],
+    ['calculando', { status: 'loading', cep: '09010000' }, ''],
+    ['2 opções com cidade', ready(), '2 opções de entrega para Santo André/SP'],
+    [
+      '1 opção sem cidade',
+      ready({ local: null, diasPostagem: 1, opcoes: [SEDEX] }),
+      '1 opção de entrega para 09010-000',
+    ],
+    ['nenhuma opção', ready({ ...SANTO_ANDRE, opcoes: [] }), NO_DELIVERY],
+    [
+      'CEP recusado',
+      { status: 'error', cep: '09010000', erro: 'naoEncontrado' },
+      'CEP não encontrado. Confira os números.',
+    ],
+    [
+      'CEP inválido',
+      { status: 'error', cep: '09010000', erro: 'cep' },
+      'Informe um CEP válido (8 números).',
+    ],
+    ['agora não', { status: 'error', cep: '09010000', erro: 'indisponivel' }, UNAVAILABLE],
+  ])('região viva educada, %s', (_, view, text) => {
+    show(view)
+    expect(announcer().getAttribute('aria-live')).toBe('polite')
+    expect(announcer().textContent).toBe(text)
+  })
+
+  test('nenhuma opção ou erro: sem grupo de rádio e sem dica (a mensagem visível é de quem usa a peça)', () => {
+    show(ready({ ...SANTO_ANDRE, opcoes: [] }))
+    expect(screen.queryByRole('radiogroup')).toBeNull()
+    expect(document.querySelector('[data-slot="shipping-note"]')).toBeNull()
+    expect(
+      screen.queryByText(NO_DELIVERY, { ignore: '[data-slot="shipping-announcer"]' }),
+    ).toBeNull()
+  })
+})
+
+describe('useShippingQuoteFor', () => {
+  const line = (quantity = 1): CartLineData =>
+    ({ id: 'linha-vela', status: 'ok', productId: 3, quantity }) as CartLineData
+  const LINES = [line()]
+
+  type Reply = { status: number; body: unknown }
+  const ok = (body: QuoteBody): Reply => ({ status: 200, body })
+  const route = vi.fn<(request: { cep: string; itens: unknown[] }) => Promise<Reply> | Reply>()
+  const signals: AbortSignal[] = []
+
+  beforeEach(() => {
+    route.mockReset()
+    signals.length = 0
+    vi.stubGlobal('fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
+      if (String(url) !== '/carrinho/frete' || init?.method !== 'POST') {
+        throw new Error(`pedido inesperado: ${String(url)}`)
+      }
+      if (init.signal) signals.push(init.signal)
+      const { status, body } = await route(JSON.parse(String(init.body)))
+      return new Response(JSON.stringify(body), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+  })
+
+  function deferred() {
+    let release: (reply: Reply) => void = () => {}
+    const promise = new Promise<Reply>((resolve) => (release = resolve))
+    return { promise, release }
+  }
+
+  /** Um giro do relógio: a resposta lida, os efeitos e o novo render assentam. */
+  const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+
+  type Props = {
+    cep: string | null
+    lines?: CartLineData[]
+    initialService?: ShippingServiceKey | null
+  }
+  function quoteFor(initialProps: Props) {
+    return renderHook(
+      ({ cep, lines = LINES, initialService }: Props) =>
+        useShippingQuoteFor(cep, lines, { initialService }),
+      { initialProps },
+    )
+  }
+
+  test('CEP `null` não cota (fica sem cotação); com CEP, cota só as linhas à venda', async () => {
+    route.mockResolvedValue(ok(SANTO_ANDRE))
+    const hook = quoteFor({ cep: null })
+    await settle()
+    expect(route).not.toHaveBeenCalled()
+    expect(hook.result.current.view).toEqual({ status: 'idle' })
+
+    hook.rerender({ cep: '09010000' })
+    expect(hook.result.current.view).toEqual({ status: 'loading', cep: '09010000' })
+    await settle()
+    expect(route).toHaveBeenCalledOnce()
+    expect(route.mock.calls[0]![0]).toEqual({
+      cep: '09010000',
+      itens: [{ produto: 3, quantidade: 1 }],
+    })
+    expect(hook.result.current.view).toEqual({
+      status: 'ready',
+      cep: '09010000',
+      body: SANTO_ANDRE,
+    })
+    expect(hook.result.current.canQuote).toBe(true)
+  })
+
+  test('sem linha à venda: `canQuote` falso e a rota não é chamada', async () => {
+    route.mockResolvedValue(ok(SANTO_ANDRE))
+    const hook = quoteFor({ cep: '09010000', lines: [{ ...line(), status: 'unavailable' }] })
+    await settle()
+    expect(route).not.toHaveBeenCalled()
+    expect(hook.result.current.canQuote).toBe(false)
+    expect(hook.result.current.view).toEqual({ status: 'idle' })
+  })
+
+  test('CEP muda → recota; a escolha que segue na nova cotação fica, a que sumiu cai', async () => {
+    route.mockResolvedValue(ok(SANTO_ANDRE))
+    const hook = quoteFor({ cep: '09010000' })
+    await settle()
+    act(() => hook.result.current.choose('sedex'))
+    expect(hook.result.current.servico).toBe('sedex')
+
+    hook.rerender({ cep: '20040020' })
+    await settle()
+    expect(route).toHaveBeenCalledTimes(2)
+    expect(route.mock.calls[1]![0].cep).toBe('20040020')
+    expect(hook.result.current.servico).toBe('sedex')
+
+    route.mockResolvedValue(ok({ ...SANTO_ANDRE, opcoes: [PAC] }))
+    hook.rerender({ cep: '01001000' })
+    await settle()
+    expect(hook.result.current.view).toMatchObject({ status: 'ready', cep: '01001000' })
+    expect(hook.result.current.servico).toBeNull()
+    // a escolha que caiu não volta numa cotação seguinte que a traga de novo
+    route.mockResolvedValue(ok(SANTO_ANDRE))
+    hook.rerender({ cep: '09010000' })
+    await settle()
+    expect(hook.result.current.servico).toBeNull()
+  })
+
+  test('a resposta velha nunca vence a nova (a anterior é cancelada)', async () => {
+    const first = deferred()
+    const second = deferred()
+    route.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    const hook = quoteFor({ cep: '09010000' })
+    await settle()
+    hook.rerender({ cep: '20040020' })
+    await settle()
+    expect(route).toHaveBeenCalledTimes(2)
+    expect(signals[0]!.aborted).toBe(true)
+
+    const newer = { ...SANTO_ANDRE, opcoes: [{ ...SEDEX, precoCentavos: 4000 }] }
+    await act(async () => second.release(ok(newer)))
+    await act(async () => first.release(ok(SANTO_ANDRE)))
+    await settle()
+    expect(hook.result.current.view).toEqual({ status: 'ready', cep: '20040020', body: newer })
+  })
+
+  test('os itens mudam → recota 400 ms depois, com a resposta anterior na tela até a nova chegar', async () => {
+    route.mockResolvedValue(ok(SANTO_ANDRE))
+    const hook = quoteFor({ cep: '09010000' })
+    await settle()
+    vi.useFakeTimers()
+    try {
+      hook.rerender({ cep: '09010000', lines: [line(2)] })
+      await act(async () => vi.advanceTimersByTime(399))
+      expect(route).toHaveBeenCalledOnce()
+      expect(hook.result.current.view.status).toBe('ready')
+      await act(async () => vi.advanceTimersByTime(1))
+      expect(route).toHaveBeenCalledTimes(2)
+      expect(route.mock.calls[1]![0].itens).toEqual([{ produto: 3, quantidade: 2 }])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('`initialService` vem marcado só se estiver na cotação', async () => {
+    route.mockResolvedValue(ok(SANTO_ANDRE))
+    const hook = quoteFor({ cep: '09010000', initialService: 'sedex' })
+    // antes da cotação, nada marcado
+    expect(hook.result.current.servico).toBeNull()
+    await settle()
+    expect(hook.result.current.servico).toBe('sedex')
+    hook.unmount()
+
+    route.mockResolvedValue(ok({ ...SANTO_ANDRE, opcoes: [PAC] }))
+    const missing = quoteFor({ cep: '09010000', initialService: 'sedex' })
+    await settle()
+    expect(missing.result.current.servico).toBeNull()
+  })
+
+  test('`retry` cota de novo o mesmo CEP ("Tentar de novo"), mostrando o "calculando"', async () => {
+    route.mockResolvedValue({ status: 503, body: { erro: 'indisponivel' } })
+    const hook = quoteFor({ cep: '09010000' })
+    await settle()
+    expect(hook.result.current.view).toEqual({
+      status: 'error',
+      cep: '09010000',
+      erro: 'indisponivel',
+    })
+
+    route.mockResolvedValue(ok(SANTO_ANDRE))
+    act(() => hook.result.current.retry())
+    expect(hook.result.current.view).toEqual({ status: 'loading', cep: '09010000' })
+    await settle()
+    expect(route).toHaveBeenCalledTimes(2)
+    expect(route.mock.calls[1]![0].cep).toBe('09010000')
+    expect(hook.result.current.view.status).toBe('ready')
+  })
+
+  test('nunca toca o `localStorage` (quem guarda o CEP do carrinho é a casca)', async () => {
+    const touched: PropertyKey[] = []
+    const spy = new Proxy({} as Storage, {
+      get: (_, key) => {
+        touched.push(key)
+        return () => null
+      },
+    })
+    vi.stubGlobal('localStorage', spy)
+    route.mockResolvedValue(ok(SANTO_ANDRE))
+    const hook = quoteFor({ cep: '09010000', initialService: 'pac' })
+    await settle()
+    act(() => hook.result.current.choose('sedex'))
+    hook.rerender({ cep: '20040020' })
+    await settle()
+    act(() => hook.result.current.retry())
+    await settle()
+    expect(hook.result.current.servico).toBe('sedex')
+    expect(touched).toEqual([])
+  })
+})

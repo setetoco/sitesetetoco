@@ -25,6 +25,7 @@ export const GUARDED = [
   'src/components/forms/FormItem.tsx',
   'src/components/Cart',
   'src/components/Checkout',
+  'src/components/Shipping',
   'src/components/StoreChrome.tsx',
   'src/components/Footer',
   'src/components/Header',
