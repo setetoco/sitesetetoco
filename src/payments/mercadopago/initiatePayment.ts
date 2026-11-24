@@ -103,6 +103,9 @@ const inputSchema = z.object({
   deviceId: z.string().max(ID_MAX).optional().catch(undefined),
 })
 
+/** O que o `inputSchema` aceita: o cliente do navegador (`Checkout/api.ts`) prova no teste que cabe. */
+export type InitiatePaymentInput = z.input<typeof inputSchema>
+
 /** Data no formato do Mercado Pago, no fuso da loja: 2026-11-03T15:00:00.000-03:00. */
 function mercadoPagoDate(date: Date): string {
   const offset = new Intl.DateTimeFormat('en-US', {

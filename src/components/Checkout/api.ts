@@ -1,0 +1,226 @@
+import type { CheckoutContact, CheckoutDelivery, CheckoutStatus } from '@/lib/checkout/contract'
+import type { ShippingServiceKey } from '@/lib/shipping/services'
+
+/**
+ * Cliente do pagamento no navegador (spec do checkout, Servidor 3, 7, 8 e 10): as
+ * chamadas das telas ao servidor. Lê sempre o corpo da resposta (o initiate do
+ * plugin responde 200 também no erro esperado) e devolve um resultado tipado; nada
+ * vai a log. Texto ao cliente só em pt-BR: a `message` de um corpo com `error: true`
+ * (as do servidor) ou um dos textos daqui, nunca a mensagem em inglês do plugin.
+ *
+ * Abortar (`signal`): não vira resultado. O `AbortError` do `fetch` é propagado e a
+ * tela, que abortou, o ignora; qualquer outra falha vira o resultado de erro.
+ */
+
+const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
+const OFFLINE = 'Sem conexão. Confira a internet e tente de novo.'
+
+type Pix = { qrCode: string; qrCodeBase64: string; expiresAt: string }
+
+/** Pagamento escolhido: Pix ou o token do cartão (número, validade e CVV nunca passam por aqui). */
+type PaymentChoice =
+  | { method: 'pix' }
+  | {
+      method: 'card'
+      token: string
+      paymentMethodID: string
+      issuerID?: string
+      installments: number
+      /** CPF do dono do cartão (pode não ser o comprador). */
+      holderCpf: string
+    }
+
+/** Corpo do `POST /api/payments/mercadopago/initiate` (o servidor confere tudo de novo). */
+export type InitiateInput = {
+  cartID: number
+  secret: string | null
+  currency: 'BRL'
+  customerEmail: string
+  payment: PaymentChoice
+  payer: { cpf: string }
+  contact: CheckoutContact
+  delivery: CheckoutDelivery
+  /** Frete que a tela mostra; o servidor recota (409 `frete_mudou` se mudou). */
+  shipping: { service: ShippingServiceKey; seenCents: number }
+  /** Total dos produtos que a tela mostra, sem o desconto do Pix (409 `total_mudou` se mudou). */
+  seenProductsCents: number
+  deviceId?: string
+  turnstileToken: string
+}
+
+export type InitiateOutcome =
+  | {
+      ok: true
+      /** Referência da tentativa: a Confirmação consulta o estado da compra por ela. */
+      reference: string
+      status: string
+      statusDetail?: string
+      pix?: Pix & { ticketUrl?: string }
+    }
+  | {
+      ok: false
+      /** HTTP do erro (o `status` do corpo, quando há); 0 = sem conexão. */
+      status: number
+      message: string
+      code?: string
+      details?: Record<string, unknown>
+    }
+
+export type CheckoutStatusResult =
+  | { ok: true; status: CheckoutStatus }
+  /** 400/404: referência inválida; outro (503, 0 = sem conexão): tentar de novo depois. */
+  | { ok: false; httpStatus: number }
+
+/** Corpo do `POST /checkout/pix-aberto`: sem CPF. */
+export type OpenPixInput = {
+  cartID: number
+  /** Carrinho de convidado; o de conta vai sem (`null`). */
+  secret: string | null
+  email: string
+  contact: CheckoutContact
+  delivery: CheckoutDelivery
+  shipping: { service: ShippingServiceKey }
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+const isText = (value: unknown): value is string => typeof value === 'string' && value !== ''
+
+function readPix(value: unknown): Pix | undefined {
+  if (!isObject(value)) return undefined
+  const { qrCode, qrCodeBase64, expiresAt } = value
+  if (!isText(qrCode) || !isText(qrCodeBase64) || !isText(expiresAt)) return undefined
+  return { qrCode, qrCodeBase64, expiresAt }
+}
+
+/** Corpo em JSON, ou `undefined` se não for JSON. */
+const readJson = (response: Response): Promise<unknown> => response.json().catch(() => undefined)
+
+/** Inicia o pagamento. Nunca lança: rede, plugin e servidor viram `InitiateOutcome`. */
+export async function initiateCheckoutPayment(input: InitiateInput): Promise<InitiateOutcome> {
+  // Só os campos do contrato: nada que venha junto no objeto vai ao servidor.
+  const body = {
+    cartID: input.cartID,
+    secret: input.secret,
+    currency: input.currency,
+    customerEmail: input.customerEmail,
+    payment: input.payment,
+    payer: input.payer,
+    contact: input.contact,
+    delivery: input.delivery,
+    shipping: input.shipping,
+    seenProductsCents: input.seenProductsCents,
+    deviceId: input.deviceId,
+    turnstileToken: input.turnstileToken,
+  }
+  let response: Response
+  try {
+    // `credentials` como o provider do plugin nas chamadas à API dele.
+    response = await fetch('/api/payments/mercadopago/initiate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      credentials: 'include',
+      cache: 'no-store',
+    })
+  } catch {
+    return { ok: false, status: 0, message: OFFLINE }
+  }
+  const data = await readJson(response)
+  const failed = { ok: false as const, status: response.status, message: GENERIC }
+  if (!isObject(data)) return failed
+
+  if (data.error === true) {
+    const { status, message, code, details } = data
+    return {
+      ok: false,
+      status: typeof status === 'number' ? status : response.status,
+      message: isText(message) ? message : GENERIC,
+      ...(isText(code) ? { code } : {}),
+      ...(isObject(details) ? { details } : {}),
+    }
+  }
+  // Sem referência não há como seguir para a Confirmação: é erro, nunca sucesso.
+  const { reference, status, statusDetail } = data
+  if (!response.ok || !isText(reference) || !isText(status)) return failed
+  const pix = readPix(data.pix)
+  const ticketUrl =
+    isObject(data.pix) && isText(data.pix.ticketUrl) ? data.pix.ticketUrl : undefined
+  return {
+    ok: true,
+    reference,
+    status,
+    ...(isText(statusDetail) ? { statusDetail } : {}),
+    ...(pix ? { pix: { ...pix, ...(ticketUrl ? { ticketUrl } : {}) } } : {}),
+  }
+}
+
+const ESTADOS: readonly CheckoutStatus['estado'][] = [
+  'aguardando',
+  'pago',
+  'em_analise',
+  'recusado',
+  'expirado',
+  'cancelado',
+]
+
+/** Estado da compra (`GET /checkout/estado?ref=`). Abortado: lança o `AbortError`. */
+export async function fetchCheckoutStatus(
+  ref: string,
+  signal?: AbortSignal,
+): Promise<CheckoutStatusResult> {
+  let response: Response
+  try {
+    response = await fetch(`/checkout/estado?ref=${encodeURIComponent(ref)}`, {
+      cache: 'no-store',
+      signal,
+    })
+  } catch (error) {
+    if (signal?.aborted) throw error
+    return { ok: false, httpStatus: 0 }
+  }
+  if (!response.ok) return { ok: false, httpStatus: response.status }
+  const data = await readJson(response)
+  if (signal?.aborted) throw signal.reason
+  if (!isObject(data) || !ESTADOS.includes(data.estado as CheckoutStatus['estado'])) {
+    return { ok: false, httpStatus: response.status }
+  }
+  return { ok: true, status: data as CheckoutStatus }
+}
+
+/**
+ * Pix pendente que pode ser reaberto (`POST /checkout/pix-aberto`): `{ reference, pix }`,
+ * ou `null` (nenhum, erro ou sem conexão: a tela segue para um pagamento novo).
+ * Abortado: lança o `AbortError`.
+ */
+export async function fetchOpenPix(
+  input: OpenPixInput,
+  signal?: AbortSignal,
+): Promise<{ reference: string; pix: Pix } | null> {
+  // Só os campos do contrato (nenhum CPF); a rota recusa `secret: null`, então vai sem ele.
+  const body = {
+    cartID: input.cartID,
+    ...(input.secret ? { secret: input.secret } : {}),
+    email: input.email,
+    contact: input.contact,
+    delivery: input.delivery,
+    shipping: { service: input.shipping.service },
+  }
+  try {
+    const response = await fetch('/checkout/pix-aberto', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      cache: 'no-store',
+      signal,
+    })
+    const data = await readJson(response)
+    if (signal?.aborted) throw signal.reason
+    if (!response.ok || !isObject(data) || !isText(data.reference)) return null
+    const pix = readPix(data.pix)
+    return pix ? { reference: data.reference, pix } : null
+  } catch (error) {
+    if (signal?.aborted) throw error
+    return null
+  }
+}

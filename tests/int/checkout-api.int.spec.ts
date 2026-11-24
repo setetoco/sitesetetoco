@@ -1,0 +1,340 @@
+import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from 'vitest'
+
+import {
+  fetchCheckoutStatus,
+  fetchOpenPix,
+  initiateCheckoutPayment,
+  type InitiateInput,
+  type InitiateOutcome,
+  type OpenPixInput,
+} from '@/components/Checkout/api'
+import type { CheckoutStatus } from '@/lib/checkout/contract'
+import type { InitiatePaymentInput } from '@/payments/mercadopago/initiatePayment'
+
+/**
+ * Cliente do pagamento no navegador (spec do checkout, Servidor 3, 7, 8 e 10): as
+ * 3 chamadas das telas ao servidor, sempre pelo corpo da resposta. O `fetch` é
+ * falso: cada teste diz o que o servidor responde.
+ */
+
+const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
+const OFFLINE = 'Sem conexão. Confira a internet e tente de novo.'
+const CPF = '52998224725'
+const REF = '0b6c1f9e-2d4a-4c1b-9f3e-7a8d5e6f1a2b'
+
+const contact = { name: 'Maria da Silva', phone: '11987654321' }
+const delivery = {
+  postalCode: '01310100',
+  street: 'Avenida Paulista',
+  number: '1000',
+  district: 'Bela Vista',
+  city: 'São Paulo',
+  state: 'SP' as const,
+}
+
+const pixInput: InitiateInput = {
+  cartID: 12,
+  secret: 'segredo-do-carrinho',
+  currency: 'BRL',
+  customerEmail: 'maria@example.com',
+  payment: { method: 'pix' },
+  payer: { cpf: CPF },
+  contact,
+  delivery,
+  shipping: { service: 'pac', seenCents: 2590 },
+  seenProductsCents: 15000,
+  turnstileToken: 'token-turnstile',
+}
+
+const openPixInput: OpenPixInput = {
+  cartID: 12,
+  secret: 'segredo-do-carrinho',
+  email: 'maria@example.com',
+  contact,
+  delivery,
+  shipping: { service: 'pac' },
+}
+
+const fetchMock = vi.fn<typeof fetch>()
+
+beforeEach(() => {
+  fetchMock.mockReset()
+  vi.stubGlobal('fetch', fetchMock)
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+const json = (body: unknown, status = 200) =>
+  fetchMock.mockResolvedValueOnce(Response.json(body, { status }))
+const offline = () => fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+/** O que o navegador faz ao abortar: rejeita o `fetch` com `AbortError`. */
+const abortedFetch = () =>
+  fetchMock.mockImplementationOnce((_url, init) =>
+    Promise.reject(init?.signal?.reason ?? new DOMException('aborted', 'AbortError')),
+  )
+
+const sent = (call = 0) => {
+  const [url, init] = fetchMock.mock.calls[call]!
+  return {
+    url: String(url),
+    init: init ?? {},
+    body: init?.body ? JSON.parse(String(init.body)) : undefined,
+  }
+}
+
+describe('initiateCheckoutPayment', () => {
+  test('manda POST ao initiate do plugin com o corpo inteiro, seenProductsCents incluso, e o cookie', async () => {
+    json({ message: 'Pagamento iniciado.', reference: REF, status: 'pending' })
+    await initiateCheckoutPayment(pixInput)
+    const { url, init, body } = sent()
+    expect(url).toBe('/api/payments/mercadopago/initiate')
+    expect(init.method).toBe('POST')
+    expect(init.credentials).toBe('include')
+    expect(init.cache).toBe('no-store')
+    expect(new Headers(init.headers).get('Content-Type')).toBe('application/json')
+    expect(body).toEqual(pixInput)
+    expect(body.seenProductsCents).toBe(15000)
+  })
+
+  test('só os campos da entrada vão no corpo (nada que venha junto no objeto)', async () => {
+    json({ reference: REF, status: 'pending' })
+    await initiateCheckoutPayment({ ...pixInput, extra: 'não vai' } as InitiateInput)
+    expect(sent().body).not.toHaveProperty('extra')
+  })
+
+  test('nenhum CPF na URL', async () => {
+    json({ reference: REF, status: 'pending' })
+    await initiateCheckoutPayment(pixInput)
+    expect(sent().url).not.toContain(CPF)
+  })
+
+  test('200 de sucesso traz reference, status, statusDetail e o pix', async () => {
+    const pix = {
+      qrCode: '000201...',
+      qrCodeBase64: 'iVBORw0KGgo=',
+      ticketUrl: 'https://www.mercadopago.com.br/payments/1/ticket',
+      expiresAt: '2026-11-24T18:00:00.000-03:00',
+    }
+    json({
+      message: 'Pagamento iniciado.',
+      transactionID: 7,
+      paymentID: '123',
+      reference: REF,
+      status: 'pending',
+      statusDetail: 'pending_waiting_transfer',
+      pix,
+    })
+    const expected: InitiateOutcome = {
+      ok: true,
+      reference: REF,
+      status: 'pending',
+      statusDetail: 'pending_waiting_transfer',
+      pix,
+    }
+    expect(await initiateCheckoutPayment(pixInput)).toEqual(expected)
+  })
+
+  test('200 de cartão sem pix → sem pix no resultado', async () => {
+    json({ reference: REF, status: 'approved', statusDetail: 'accredited' })
+    expect(await initiateCheckoutPayment(pixInput)).toEqual({
+      ok: true,
+      reference: REF,
+      status: 'approved',
+      statusDetail: 'accredited',
+    })
+  })
+
+  test.each([
+    ['frete_mudou', 'O valor do frete mudou para R$ 27,90. Confira e confirme de novo.', 2790],
+    [
+      'total_mudou',
+      'O total dos produtos mudou para R$ 160,00. Confira e confirme de novo.',
+      16000,
+    ],
+  ])('200 com error:true (%s) vira ok:false com code e details', async (code, message, cents) => {
+    json({ error: true, status: 409, message, code, details: { cents } })
+    expect(await initiateCheckoutPayment(pixInput)).toEqual({
+      ok: false,
+      status: 409,
+      message,
+      code,
+      details: { cents },
+    })
+  })
+
+  test('413 com error:true → a mensagem do servidor', async () => {
+    json({ error: true, status: 413, message: 'Dados de pagamento inválidos.' }, 413)
+    expect(await initiateCheckoutPayment(pixInput)).toEqual({
+      ok: false,
+      status: 413,
+      message: 'Dados de pagamento inválidos.',
+    })
+  })
+
+  test.each([
+    [400, 'Cart ID is required.'],
+    [404, 'Cart with ID 12 not found.'],
+    [500, 'Error initiating payment.'],
+  ])('%i do plugin, em inglês e sem error → o texto genérico em pt-BR', async (status, english) => {
+    json({ message: english }, status)
+    const outcome = await initiateCheckoutPayment(pixInput)
+    expect(outcome).toEqual({ ok: false, status, message: GENERIC })
+    expect(JSON.stringify(outcome)).not.toContain(english)
+  })
+
+  test('erro com error:true mas sem mensagem → o texto genérico', async () => {
+    json({ error: true, status: 502 })
+    expect(await initiateCheckoutPayment(pixInput)).toEqual({
+      ok: false,
+      status: 502,
+      message: GENERIC,
+    })
+  })
+
+  test('corpo que não é JSON → o texto genérico', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('<html>Bad Gateway</html>', { status: 502 }))
+    expect(await initiateCheckoutPayment(pixInput)).toEqual({
+      ok: false,
+      status: 502,
+      message: GENERIC,
+    })
+  })
+
+  test.each([
+    ['sem reference', { message: 'Pagamento iniciado.', status: 'pending' }],
+    ['reference vazia', { reference: '', status: 'pending' }],
+    ['sem status', { reference: REF }],
+  ])('200 %s → erro, nunca sucesso', async (_name, body) => {
+    json(body)
+    expect(await initiateCheckoutPayment(pixInput)).toEqual({
+      ok: false,
+      status: 200,
+      message: GENERIC,
+    })
+  })
+
+  test('rede caiu → mensagem de conexão, status 0', async () => {
+    offline()
+    expect(await initiateCheckoutPayment(pixInput)).toEqual({
+      ok: false,
+      status: 0,
+      message: OFFLINE,
+    })
+  })
+})
+
+describe('fetchCheckoutStatus', () => {
+  const status: CheckoutStatus = { estado: 'aguardando' }
+
+  test('200 → ok com o estado, sem cache', async () => {
+    json(status)
+    expect(await fetchCheckoutStatus(REF)).toEqual({ ok: true, status })
+    expect(sent().init.cache).toBe('no-store')
+  })
+
+  test('a referência vai codificada na URL', async () => {
+    json(status)
+    await fetchCheckoutStatus('a b&ref=x')
+    expect(sent().url).toBe('/checkout/estado?ref=a%20b%26ref%3Dx')
+  })
+
+  test.each([400, 404, 503])('%i → o mesmo httpStatus', async (code) => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: code }))
+    expect(await fetchCheckoutStatus(REF)).toEqual({ ok: false, httpStatus: code })
+  })
+
+  test('200 com estado desconhecido → não é ok', async () => {
+    json({ estado: 'qualquer' })
+    expect(await fetchCheckoutStatus(REF)).toEqual({ ok: false, httpStatus: 200 })
+  })
+
+  test('rede caiu → httpStatus 0', async () => {
+    offline()
+    expect(await fetchCheckoutStatus(REF)).toEqual({ ok: false, httpStatus: 0 })
+  })
+
+  test('abortar não vira resultado: propaga o AbortError, que a tela ignora', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    abortedFetch()
+    await expect(fetchCheckoutStatus(REF, controller.signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    })
+    expect(sent().init.signal).toBe(controller.signal)
+  })
+})
+
+describe('fetchOpenPix', () => {
+  const pix = {
+    qrCode: '000201...',
+    qrCodeBase64: 'iVBORw0KGgo=',
+    expiresAt: '2026-11-24T18:00:00.000-03:00',
+  }
+
+  test('Pix aberto → { reference, pix }; POST à rota da loja sem cache', async () => {
+    json({ reference: REF, pix })
+    expect(await fetchOpenPix(openPixInput)).toEqual({ reference: REF, pix })
+    const { url, init, body } = sent()
+    expect(url).toBe('/checkout/pix-aberto')
+    expect(init.method).toBe('POST')
+    expect(init.cache).toBe('no-store')
+    expect(body).toEqual(openPixInput)
+  })
+
+  test('o corpo não leva CPF, nem o que vier junto no objeto', async () => {
+    json({ reference: null })
+    await fetchOpenPix({ ...openPixInput, cpf: CPF, payer: { cpf: CPF } } as OpenPixInput)
+    const { url, init } = sent()
+    expect(String(init.body)).not.toContain(CPF)
+    expect(url).not.toContain(CPF)
+  })
+
+  test('carrinho de conta (secret null) → o corpo vai sem secret (a rota recusaria null)', async () => {
+    json({ reference: null })
+    await fetchOpenPix({ ...openPixInput, secret: null })
+    expect(sent().body).not.toHaveProperty('secret')
+  })
+
+  test('{ reference: null } → null', async () => {
+    json({ reference: null })
+    expect(await fetchOpenPix(openPixInput)).toBeNull()
+  })
+
+  test('pix sem reference → null (sem referência não há o que reabrir)', async () => {
+    json({ reference: null, pix })
+    expect(await fetchOpenPix(openPixInput)).toBeNull()
+  })
+
+  test.each([400, 404, 503])('%i → null', async (code) => {
+    json({ reference: null }, code)
+    expect(await fetchOpenPix(openPixInput)).toBeNull()
+  })
+
+  test('pix incompleto → null', async () => {
+    json({ reference: REF, pix: { qrCode: '000201...' } })
+    expect(await fetchOpenPix(openPixInput)).toBeNull()
+  })
+
+  test('rede caiu → null', async () => {
+    offline()
+    expect(await fetchOpenPix(openPixInput)).toBeNull()
+  })
+
+  test('abortar não vira resultado: propaga o AbortError, que a tela ignora', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    abortedFetch()
+    await expect(fetchOpenPix(openPixInput, controller.signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    })
+    expect(sent().init.signal).toBe(controller.signal)
+  })
+})
+
+describe('tipos', () => {
+  test('a entrada do cliente cabe na entrada do servidor (inputSchema do initiate)', () => {
+    expectTypeOf<InitiateInput>().toExtend<InitiatePaymentInput>()
+  })
+})
