@@ -171,7 +171,8 @@ function mercadoPagoRejected(error: unknown): boolean {
  */
 const PREVIOUS_ATTEMPT_GRACE_MS = 120_000
 
-const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo: avisaremos por e-mail.'
+// Sem prometer e-mail: a loja só manda e-mail de pedido na etapa 12 (docs/roadmap.md).
+const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo.'
 const IN_PROGRESS =
   'Seu pagamento anterior ainda está em andamento. Aguarde um instante antes de tentar de novo.'
 const UNCONFIRMED = 'Não conseguimos confirmar seu pagamento anterior. Tente de novo em instantes.'

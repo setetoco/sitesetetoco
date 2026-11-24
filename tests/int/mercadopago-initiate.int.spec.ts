@@ -662,7 +662,8 @@ const CARD = {
   payment: { method: 'card', token: 'tok_1', paymentMethodID: 'master', installments: 1 },
   payer: { cpf: CPF },
 }
-const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo: avisaremos por e-mail.'
+// Sem prometer e-mail: a loja só manda e-mail de pedido na etapa 12.
+const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo.'
 const IN_PROGRESS =
   'Seu pagamento anterior ainda está em andamento. Aguarde um instante antes de tentar de novo.'
 const PURCHASED = 'Este carrinho já foi comprado.'
