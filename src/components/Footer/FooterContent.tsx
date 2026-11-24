@@ -7,19 +7,17 @@ import { ExampleSeal } from '@/components/store/ExampleSeal'
 import { Icon } from '@/components/ui/icon'
 import { brand } from '@/lib/brand'
 import { envOf, isVisible } from '@/lib/example'
-import { LOCALE, TIME_ZONE } from '@/lib/locale'
 import type { Footer } from '@/payload-types'
 import { cn } from '@/utilities/cn'
 import type { NavCategory } from '@/utilities/getCategories'
+
+import { LegalLine } from './LegalLine'
 
 type Props = {
   footer: Footer
   categories: NavCategory[]
   isProduction: boolean
 }
-
-/** O ano do © é o de São Paulo (na virada, o servidor em UTC já estaria no ano seguinte). */
-const yearFormat = new Intl.DateTimeFormat(LOCALE, { timeZone: TIME_ZONE, year: 'numeric' })
 
 /**
  * Selo "EXEMPLO" no fluxo do texto (não no canto): os blocos do rodapé são
@@ -78,9 +76,6 @@ export function FooterContent({ footer, categories, isProduction }: Props) {
     }))
     .filter((column) => column.links.length > 0)
   const seo = footer.seo?.text && isVisible(footer.seo.isExample, env) ? footer.seo : null
-  const legal = footer.legal
-  const cnpj = legal?.cnpj && isVisible(legal.isExample, env) ? legal.cnpj : null
-  const year = yearFormat.format(new Date())
 
   return (
     <footer
@@ -178,16 +173,12 @@ export function FooterContent({ footer, categories, isProduction }: Props) {
           </div>
         ) : null}
 
-        <div className="flex flex-wrap justify-between gap-3 border-t border-borda-sobre-inverso pt-4.5 pb-6.5 text-xs">
-          <p className="flex flex-wrap items-center gap-2">
-            <span>
-              © {year} {brand.name}
-              {cnpj ? ` · CNPJ ${cnpj}` : null}
-            </span>
-            <ExampleSeal show={cnpj !== null && legal?.isExample === true} className={SEAL} />
-          </p>
-          {legal?.madeWith ? <p>{legal.madeWith}</p> : null}
-        </div>
+        <LegalLine
+          legal={footer.legal}
+          isProduction={isProduction}
+          sealClassName={SEAL}
+          className="justify-between border-t border-borda-sobre-inverso pt-4.5 pb-6.5 text-xs"
+        />
       </div>
     </footer>
   )
