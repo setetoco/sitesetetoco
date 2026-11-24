@@ -1,0 +1,187 @@
+'use client'
+
+import { createContext, use, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { z } from 'zod'
+
+import {
+  contactSchema,
+  deliverySchema,
+  type CheckoutContact,
+  type CheckoutDelivery,
+} from '@/lib/checkout/contract'
+import { SHIPPING_SERVICES, type ShippingServiceKey } from '@/lib/shipping/services'
+
+/** O que o cliente preencheu na Entrega e o Pagamento usa (spec, "Telas" 14). */
+export type CheckoutData = {
+  email: string | null
+  contact: CheckoutContact | null
+  /** Só em memória: nunca vai ao `sessionStorage` (nem a nenhum outro armazenamento). */
+  cpf: string | null
+  delivery: CheckoutDelivery | null
+  /** O serviço escolhido e o valor que o cliente viu; o servidor recota e confere. */
+  shipping: { service: ShippingServiceKey; seenCents: number } | null
+}
+
+/** Campo que a Entrega deve focar ao abrir (pedido do Pagamento, vale uma vez). */
+type FocusField = 'cpf'
+
+type CheckoutState = CheckoutData & {
+  /** `false` no servidor e na hidratação: o `sessionStorage` ainda não foi lido. */
+  hydrated: boolean
+  save: (partial: Partial<CheckoutData>) => void
+  clear: () => void
+  requestFocus: (field: FocusField) => void
+  takeFocusRequest: () => FocusField | null
+}
+
+const EMPTY: CheckoutData = {
+  email: null,
+  contact: null,
+  cpf: null,
+  delivery: null,
+  shipping: null,
+}
+
+const KEY = 'checkout'
+
+/**
+ * Versão do formato gravado: mudou o formato, sobe o número, e o que estava
+ * gravado com outro é descartado na leitura.
+ */
+const VERSION = 1
+
+/** O formato gravado, sem o CPF; o que não passar (velho, corrompido) é descartado. */
+const storedSchema = z.object({
+  version: z.literal(VERSION),
+  email: z.string().nullable(),
+  contact: contactSchema.nullable(),
+  delivery: deliverySchema.nullable(),
+  shipping: z
+    .object({
+      service: z.enum(SHIPPING_SERVICES.map((s) => s.key)),
+      seenCents: z.number().int().nonnegative(),
+    })
+    .nullable(),
+})
+
+/**
+ * O que está no `sessionStorage`. Formato velho ou corrompido: apaga a chave e
+ * começa vazio. `sessionStorage` bloqueado (lança): vazio, o checkout segue só em
+ * memória.
+ */
+function readStored(): Partial<CheckoutData> {
+  try {
+    const raw = sessionStorage.getItem(KEY)
+    if (raw === null) return {}
+    const parsed = storedSchema.safeParse(JSON.parse(raw))
+    if (parsed.success) {
+      const { version: _version, ...data } = parsed.data
+      return data
+    }
+  } catch {
+    // JSON quebrado ou armazenamento bloqueado: cai no descarte abaixo
+  }
+  removeStored()
+  return {}
+}
+
+/** Grava tudo menos o CPF (os campos um a um, nunca o objeto inteiro). */
+function writeStored({ email, contact, delivery, shipping }: CheckoutData) {
+  try {
+    sessionStorage.setItem(
+      KEY,
+      JSON.stringify({ version: VERSION, email, contact, delivery, shipping }),
+    )
+  } catch {
+    // bloqueado ou cheio: fica só em memória
+  }
+}
+
+function removeStored() {
+  try {
+    sessionStorage.removeItem(KEY)
+  } catch {
+    // bloqueado: não há o que apagar
+  }
+}
+
+/**
+ * O estado de um provider. `read` lê o `sessionStorage` na primeira vez (no
+ * navegador, depois da hidratação, ou num `save` que vier antes) e devolve sempre
+ * o mesmo objeto até a próxima mudança; no servidor não há estado (`null`).
+ */
+function createCheckoutStore() {
+  let data: CheckoutData | null = null
+  let focus: FocusField | null = null
+  const listeners = new Set<() => void>()
+  const read = () => (data ??= { ...EMPTY, ...readStored() })
+  const set = (next: CheckoutData) => {
+    data = next
+    listeners.forEach((listener) => listener())
+  }
+  return {
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+    read,
+    readOnServer: () => null,
+    save: (partial: Partial<CheckoutData>) => {
+      const next = { ...read(), ...partial }
+      set(next)
+      writeStored(next)
+    },
+    clear: () => {
+      focus = null
+      set(EMPTY)
+      removeStored()
+    },
+    requestFocus: (field: FocusField) => {
+      focus = field
+    },
+    takeFocusRequest: () => {
+      const field = focus
+      focus = null
+      return field
+    },
+  }
+}
+
+const CheckoutStateContext = createContext<CheckoutState | null>(null)
+
+/**
+ * O estado do checkout, um só para as telas de `/checkout/*` (montado no layout:
+ * sobrevive à troca entre Entrega e Pagamento). O `sessionStorage['checkout']`
+ * (some ao fechar a aba) guarda tudo menos o CPF, para o F5 não perder a
+ * Entrega; o CPF some no F5 e o Pagamento manda de volta à Entrega
+ * (`useCheckoutGuard`).
+ *
+ * O HTML do servidor e a hidratação nascem vazios (`hydrated` falso, sem
+ * diferença entre servidor e navegador); o `sessionStorage` é lido logo depois.
+ */
+export function CheckoutStateProvider({ children }: { children: ReactNode }) {
+  const [store] = useState(createCheckoutStore)
+  const data = useSyncExternalStore(store.subscribe, store.read, store.readOnServer)
+
+  const value = useMemo(
+    () => ({
+      ...(data ?? EMPTY),
+      hydrated: data !== null,
+      save: store.save,
+      clear: store.clear,
+      requestFocus: store.requestFocus,
+      takeFocusRequest: store.takeFocusRequest,
+    }),
+    [data, store],
+  )
+
+  return <CheckoutStateContext value={value}>{children}</CheckoutStateContext>
+}
+
+export function useCheckoutState(): CheckoutState {
+  const state = use(CheckoutStateContext)
+  if (!state) {
+    throw new Error('useCheckoutState precisa do CheckoutStateProvider (layout do checkout).')
+  }
+  return state
+}
