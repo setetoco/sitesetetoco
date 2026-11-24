@@ -27,17 +27,22 @@ const hasCompleteDelivery = ({ email, contact, delivery, shipping }: CheckoutDat
 /**
  * Quem pode estar nesta tela do checkout (spec, "Telas" 11 e 14). Nada se decide
  * antes de o carrinho e o estado do checkout serem conhecidos (`checking`): o
- * carrinho salvo carregando, o `sessionStorage` ainda não lido (um F5 no
- * Pagamento mandaria à Entrega com os dados guardados) ou o Pix reabrível sendo
- * conferido. O carrinho que não chegou no prazo dá `error` (a tela mostra o
- * `CartLoadError`). Depois, nesta ordem, com `router.replace` (o "voltar" do
- * navegador não prende o cliente; `checking` enquanto isso):
+ * carrinho salvo carregando ou o `sessionStorage` ainda não lido (um F5 no
+ * Pagamento mandaria à Entrega com os dados guardados). O carrinho que não chegou
+ * no prazo dá `error` (a tela mostra o `CartLoadError`). Depois, nesta ordem, com
+ * `router.replace` (o "voltar" do navegador não prende o cliente; `checking`
+ * enquanto isso):
  * 1. carrinho vazio (sem linhas, `canCheckout` falso), comprado (`purchasedAt`)
  *    ou com linha que não pode ser paga → `/carrinho` (que mostra o motivo);
  * 2. no Pagamento, Entrega incompleta → `/checkout/entrega`;
- * 3. no Pagamento, sem o CPF em memória (some no F5) e sem Pix reabrível
- *    (`pixReopen` `'none'`, o padrão) → `/checkout/entrega`, que foca o CPF
- *    (`takeFocusRequest`). Com o Pix reabrível o código volta sem pedir nada.
+ * 3. no Pagamento, sem o CPF em memória (some no F5), vale o Pix reabrível
+ *    (`pixReopen`): `'none'` (o padrão) → `/checkout/entrega`, que foca o CPF
+ *    (`takeFocusRequest`); `'checking'` → `checking`, sem redirecionar;
+ *    `'available'` → abre (o código volta sem pedir nada).
+ *
+ * `pixReopen: 'checking'` só segura a regra 3; as regras 1 e 2 valem com
+ * qualquer valor. Por isso chame a rota do Pix sem esperar `ready` (sem o CPF, o
+ * `status` fica `checking` até ela responder); erro da rota vira `'none'`.
  *
  * `lines` são as linhas do carrinho (as da `/carrinho`): o resumo e o pagamento
  * usam estas, sem montar de novo.
@@ -59,7 +64,7 @@ export function useCheckoutGuard(
   let focusCpf = false
   const payment = step === 'pagamento'
 
-  if (!checkout.hydrated || cartState === 'loading' || (payment && pixReopen === 'checking')) {
+  if (!checkout.hydrated || cartState === 'loading') {
     status = 'checking'
   } else if (cartState === 'error') {
     status = 'error'
@@ -67,6 +72,8 @@ export function useCheckoutGuard(
     redirect = '/carrinho'
   } else if (payment && !hasCompleteDelivery(checkout)) {
     redirect = '/checkout/entrega'
+  } else if (payment && !checkout.cpf && pixReopen === 'checking') {
+    status = 'checking'
   } else if (payment && !checkout.cpf && pixReopen === 'none') {
     redirect = '/checkout/entrega'
     focusCpf = true

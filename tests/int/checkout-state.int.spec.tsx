@@ -373,7 +373,28 @@ describe('useCheckoutGuard — o Pagamento', () => {
     expect(result.current.guard.status).toBe('ready')
   })
 
-  test('Pix sendo conferido: espera (`checking`), sem redirecionar', () => {
+  // O Pix sendo conferido só segura a regra do CPF: as do carrinho e da entrega valem.
+  test('Pix sendo conferido e carrinho vazio → /carrinho', () => {
+    renderGuard('pagamento', { pixReopen: 'checking' })
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
+  })
+
+  test('Pix sendo conferido e entrega incompleta → /checkout/entrega, sem pedido de foco', () => {
+    const { result } = renderGuard('pagamento', { cart: OK_CART, pixReopen: 'checking' })
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/entrega')
+    expect(result.current.checkout.takeFocusRequest()).toBeNull()
+  })
+
+  test('Pix sendo conferido com o CPF em memória: abre (não há regra do CPF a segurar)', () => {
+    deliverySaved()
+    const { result, rerender } = renderGuard('entrega', { cart: OK_CART })
+    act(() => result.current.checkout.save({ cpf: CPF }))
+    rerender({ step: 'pagamento', options: { pixReopen: 'checking' } })
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(result.current.guard.status).toBe('ready')
+  })
+
+  test('Pix sendo conferido, entrega completa e sem CPF: espera (`checking`), sem redirecionar', () => {
     deliverySaved()
     const { result, rerender } = renderGuard('pagamento', { cart: OK_CART, pixReopen: 'checking' })
     expect(result.current.guard.status).toBe('checking')
