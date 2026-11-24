@@ -225,8 +225,7 @@ const PIX_EXPIRY_MARGIN_MS = 120_000
  * perto do vencimento → não conta como vencido (vale a regra do válido).
  */
 const pixExpired = (p: PaymentResponse) =>
-  !!p.date_of_expiration &&
-  Date.parse(p.date_of_expiration) + PIX_EXPIRY_MARGIN_MS <= Date.now()
+  !!p.date_of_expiration && Date.parse(p.date_of_expiration) + PIX_EXPIRY_MARGIN_MS <= Date.now()
 
 /**
  * Cancela no MP o Pix com QR mostrado e aplica a resposta como o webhook faria (a
@@ -611,7 +610,11 @@ export const initiatePayment =
         message: 'Pagamento iniciado.',
         transactionID: transaction.id,
         paymentID,
+        // A tela consulta o estado da compra por ela (`GET /checkout/estado?ref=`).
+        reference,
         status: created.status,
+        // Cartão recusado: a tela escolhe a mensagem por ele (`cardRejectionMessage`).
+        statusDetail: created.status_detail,
         ...(payment.method === 'pix' && pix
           ? {
               pix: {

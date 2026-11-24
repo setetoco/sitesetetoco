@@ -408,6 +408,34 @@ describe('iniciar pagamento no Mercado Pago', () => {
   })
 
   test.each([
+    ['Pix', { payment: { method: 'pix' } }, 'pending', 'pending_waiting_transfer'],
+    [
+      'cartão recusado',
+      {
+        payment: {
+          method: 'card',
+          token: 'tok_rejected',
+          paymentMethodID: 'visa',
+          installments: 1,
+        },
+      },
+      'rejected',
+      'cc_rejected_other_reason',
+    ],
+  ])(
+    'resposta do initiate traz reference e statusDetail (%s): a tela consulta o estado e escolhe a mensagem',
+    async (_, paymentData, status, statusDetail) => {
+      const { result, txs } = await initiate({ ...paymentData, payer: { cpf: CPF } })
+      expect(result).toMatchObject({
+        message: 'Pagamento iniciado.',
+        reference: txs[0]!.mercadopago!.reference,
+        status,
+        statusDetail,
+      })
+    },
+  )
+
+  test.each([
     [
       'parcelas acima do permitido',
       {
