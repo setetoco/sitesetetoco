@@ -47,6 +47,15 @@ export const contactSchema = z.object({
 export type CheckoutDelivery = z.infer<typeof deliverySchema>
 export type CheckoutContact = z.infer<typeof contactSchema>
 
+/**
+ * Só os campos que o schema conhece (as chaves saem dele, sem lista à parte): o
+ * que vier a mais no objeto, como um CPF de carona, fica fora. É o filtro de tudo
+ * que sai da memória da tela: o que é gravado no navegador e o que vai ao servidor.
+ */
+export const knownFields = (schema: z.ZodObject, value: object | null) =>
+  value &&
+  Object.fromEntries(Object.entries(value).filter(([key]) => Object.hasOwn(schema.shape, key)))
+
 /** Frete cobrado: serviço, valor em centavos e prazo em dias úteis (da cotação do servidor). */
 export type CheckoutShipping = {
   service: ShippingServiceKey

@@ -6,6 +6,7 @@ import { z } from 'zod'
 import {
   contactSchema,
   deliverySchema,
+  knownFields,
   type CheckoutContact,
   type CheckoutDelivery,
 } from '@/lib/checkout/contract'
@@ -84,14 +85,6 @@ function readStored(): Partial<CheckoutData> {
   removeStored()
   return {}
 }
-
-/**
- * Só os campos que o schema conhece (as chaves saem dele, sem lista à parte): o
- * que vier a mais no objeto, como um CPF de carona, fica fora.
- */
-const knownFields = (schema: z.ZodObject, value: object | null) =>
-  value &&
-  Object.fromEntries(Object.entries(value).filter(([key]) => Object.hasOwn(schema.shape, key)))
 
 /**
  * Grava tudo menos o CPF: os campos um a um, nunca o objeto inteiro, e do
