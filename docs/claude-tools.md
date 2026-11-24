@@ -90,6 +90,8 @@ Vêm com o próprio Claude Code (não são plugin). As que o projeto usa:
 | `/security-review` | Revisão de segurança das mudanças do branch |
 | `/simplify` | Limpeza (reuso, simplificação) do código mudado |
 | `run` | Abrir a loja e ver a mudança funcionando |
+| `ship`, `steward` | Commit, push, PR e acompanhar o PR no GitHub; só o dono os inicia (digitando `/ship` ou `/steward`), e push continua pedindo o OK dele |
+| `claude-approvals` | Regras do Claude Approvals no GitHub (`.claude/approvals.yml`); o projeto não usa |
 | `deep-research` | Pesquisa longa com fontes (comparar ferramentas, regras legais) |
 | `claude-api`, `init`, `update-config`, `fewer-permission-prompts`, `keybindings-help`, `loop`, `schedule`, `workflow-authoring`, `plugin-authoring`, `skill-creator`, `mcp-builder` | Configuração e automação do próprio Claude Code; só quando o dono pedir |
 | `artifact-design`, `artifact-diagramming`, `artifact-capabilities`, `dataviz`, `web-artifacts-builder` | Páginas e diagramas para o dono ver (relatórios); nada vai para a loja |
@@ -117,6 +119,8 @@ Modelos (decisão do dono, de volta em 16/11/2026, quando o limite do Fable reno
 | `Explore` | Achar código e arquivos (só leitura) |
 | `general-purpose` | Implementar uma tarefa do plano |
 | `pr-review-toolkit:*` (6) | Revisar código: `code-reviewer`, `silent-failure-hunter`, `pr-test-analyzer`, `type-design-analyzer`, `comment-analyzer`, `code-simplifier` (pode editar) |
+| `mercadopago:mp-integration-expert` | Especialista do plugin do Mercado Pago: implementar, revisar ou depurar a integração (etapas 11, 15); usa as skills do plugin e só conecta o MCP na hora de uma ferramenta ao vivo |
+| `web-fetch` | Lê uma página pública da internet e devolve a resposta (desde o Claude Code 2.1.331, 24/11/2026, substitui a ferramenta WebFetch); não abre página com login |
 | `claude-code-guide` | Dúvida sobre o próprio Claude Code |
 | `fork` | Cópia do Claude com o contexto da conversa, para uma tarefa paralela |
 | `claude`, `statusline-setup` | Genérico / linha de status do terminal (raro) |
@@ -128,7 +132,7 @@ Subagente já despachado: `SendMessage` continua a conversa com ele (mesmo conte
 | Ferramenta | Para quê |
 |---|---|
 | LSP (typescript-lsp) | Erros de tipo, "ir para definição", referências |
-| WebSearch, WebFetch | Pesquisa na internet; documentação de biblioteca vai primeiro pelo Context7 |
+| WebSearch | Pesquisa na internet (ler uma página: subagente `web-fetch`); documentação de biblioteca vai primeiro pelo Context7 |
 | Monitor | Acompanhar processo longo (build, e2e) até terminar |
 | Worktree (`EnterWorktree`) | Cópia isolada do projeto para trabalhar sem mexer no checkout atual |
 | Workflow | Vários subagentes orquestrados; liberado sem perguntar quando a tarefa precisar (dono, 10/11/2026), no tamanho que a tarefa pede (gasta muito) |
