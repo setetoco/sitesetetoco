@@ -21,6 +21,8 @@ import { shippingData } from '../helpers/shippingData'
 // 5031 4332 1540 6351 das referências do plugin responde "bin_not_found" (400) no Brasil.
 const CARD = { number: '5480832801033311', month: '11', year: '2030', cvv: '123', brand: 'master' }
 const CPF = '12345678909'
+/** Preço do produto do teste: 1 unidade por carrinho, é também o total dos produtos visto. */
+const PRICE_CENTS = 5000
 // Segredo só deste teste: a notificação é assinada aqui e validada pelo endpoint.
 const SECRET = 'segredo-do-teste-de-rede'
 const savedSecret = process.env.MERCADOPAGO_WEBHOOK_SECRET
@@ -55,13 +57,15 @@ async function pay(payment: Record<string, unknown>) {
   })
   const req = await createLocalReq({}, payload)
   const { contact, delivery, shipping } = checkoutData()
-  // Contato, entrega, frete visto e token de teste do Turnstile; no cartão, o CPF do titular.
+  // Contato, entrega, frete e total dos produtos vistos e token de teste do Turnstile; no
+  // cartão, o CPF do titular.
   req.data = {
     payment: payment.method === 'card' ? { ...payment, holderCpf: CPF } : payment,
     payer: { cpf: CPF },
     contact,
     delivery,
     shipping: { service: shipping.service, seenCents: shipping.cents },
+    seenProductsCents: PRICE_CENTS,
     turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX',
   }
   const result = await adapter.initiatePayment({
@@ -106,7 +110,7 @@ beforeAll(async () => {
         _status: 'published',
         inventory: 5,
         priceInBRLEnabled: true,
-        priceInBRL: 5000,
+        priceInBRL: PRICE_CENTS,
       },
     })
   ).id

@@ -14,7 +14,7 @@ import { cpfSchema } from '@/lib/brFields'
 import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
 import { shippingForCharge } from '@/lib/checkout/shippingCharge'
-import { TIME_ZONE } from '@/lib/locale'
+import { formatBRL, TIME_ZONE } from '@/lib/locale'
 import { PAYMENT } from '@/lib/payment'
 import type { QuoteDeps } from '@/lib/shipping/quote'
 import { SHIPPING_SERVICES, type ShippingServiceKey } from '@/lib/shipping/services'
@@ -90,6 +90,9 @@ const inputSchema = z.object({
     service: z.enum(SHIPPING_KEYS, { error: 'Escolha uma opção de entrega.' }),
     seenCents: z.number().int().nonnegative(),
   }),
+  // Total dos produtos que a pessoa viu na tela, sem o desconto do Pix (o `totalCents` do
+  // `cartCharge`): diferente do banco, o servidor avisa em vez de cobrar outro valor.
+  seenProductsCents: z.number().int().nonnegative(),
   // Sem token = o Turnstile não carregou na tela: a mesma mensagem da conferência.
   turnstileToken: z
     .string({ error: ROBOT })
@@ -415,7 +418,8 @@ async function createAttempt(
 /**
  * Inicia o pagamento: valida o pedido do navegador, confere o Turnstile (recusa
  * → 403 `turnstile`, sem tocar no carrinho nem no MP), calcula o valor pelo banco
- * (produtos do `cartCharge` + frete recotado do `shippingForCharge`, gravados com
+ * (produtos do `cartCharge`, que têm de somar o total visto na tela, senão 409
+ * `total_mudou` + frete recotado do `shippingForCharge`, gravados com
  * a entrega e o contato), cria a transação `pending` com uma referência própria (UUID) e só então o
  * pagamento no MP, com essa referência como `external_reference` e chave de
  * idempotência. Antes, resolve as tentativas anteriores do mesmo carrinho e cria
@@ -450,6 +454,15 @@ export const initiatePayment =
       if (!human) throw new PaymentError(ROBOT, 403, { code: 'turnstile' })
 
       const { items, totalCents } = await cartCharge(req, data.cart)
+      // Carrinho mudado em outra aba ou preço mudado no painel: a tela mostra o total novo
+      // e pede para confirmar (como o `frete_mudou`), antes do frete e de mexer em qualquer Pix.
+      if (totalCents !== parsed.data.seenProductsCents) {
+        throw new PaymentError(
+          `O total dos produtos mudou para ${formatBRL(totalCents)}. Confira o novo total e confirme.`,
+          409,
+          { code: 'total_mudou', details: { cents: totalCents } },
+        )
+      }
       // Frete recotado com o CEP da entrega e todos os itens cobrados; recusado = nada gravado.
       const shipping = await shippingForCharge(
         req,

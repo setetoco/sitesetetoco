@@ -27,6 +27,8 @@ let payload: Payload
 const startedAt = new Date()
 let productID: number
 const CPF = '12345678909'
+/** Preço do único produto dos carrinhos daqui. */
+const PRICE_CENTS = 5000
 
 type Call = {
   body: PaymentCreateRequest
@@ -169,10 +171,11 @@ const TURNSTILE_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX'
 
 /**
  * O que a tela manda além do pagamento, válido por padrão: contato, entrega, frete
- * visto, token do Turnstile e, no cartão, o CPF do titular. O teste sobrescreve
- * (`campo: undefined` tira o campo). Corpo que não é objeto vai como está.
+ * visto, total dos produtos visto, token do Turnstile e, no cartão, o CPF do titular.
+ * O teste sobrescreve (`campo: undefined` tira o campo). Corpo que não é objeto vai
+ * como está.
  */
-function withCheckout(paymentData: unknown): unknown {
+function withCheckout(paymentData: unknown, seenProductsCents: number): unknown {
   if (!paymentData || typeof paymentData !== 'object') return paymentData
   const data = paymentData as Record<string, unknown>
   const payment = data.payment as Record<string, unknown> | undefined
@@ -181,6 +184,7 @@ function withCheckout(paymentData: unknown): unknown {
     contact,
     delivery,
     shipping: { service: shipping.service, seenCents: shipping.cents },
+    seenProductsCents,
     turnstileToken: TURNSTILE_TOKEN,
     ...data,
     ...(payment?.method === 'card' && !('holderCpf' in payment)
@@ -198,7 +202,9 @@ async function initiateOn(
 ) {
   const req = await createLocalReq({}, payload)
   req.headers = new Headers(headers)
-  req.data = withCheckout(paymentData) as Record<string, unknown>
+  // Total dos produtos que a tela mostrou: o do carrinho, ao preço de quando ele foi montado.
+  const units = (cart.items ?? []).reduce((sum, item) => sum + item.quantity, 0)
+  req.data = withCheckout(paymentData, units * PRICE_CENTS) as Record<string, unknown>
   const result = await adapter.initiatePayment({
     data: {
       cart: cart as never,
@@ -239,7 +245,7 @@ beforeAll(async () => {
         ...shippingData(),
         inventory: 3,
         priceInBRLEnabled: true,
-        priceInBRL: 5000,
+        priceInBRL: PRICE_CENTS,
       },
     })
   ).id
@@ -1748,6 +1754,10 @@ describe('entrada do checkout: contato, entrega, frete, Turnstile e CPF do titul
     ['valor visto negativo', withShipping({ seenCents: -1 })],
     ['valor visto fracionado', withShipping({ seenCents: 23.5 })],
     ['valor visto em texto', withShipping({ seenCents: '2350' })],
+    ['sem total dos produtos visto', { ...PIX, seenProductsCents: undefined }],
+    ['total dos produtos visto negativo', { ...PIX, seenProductsCents: -1 }],
+    ['total dos produtos visto fracionado', { ...PIX, seenProductsCents: 100.5 }],
+    ['total dos produtos visto em texto', { ...PIX, seenProductsCents: '10000' }],
     ['token do Turnstile acima de 2048', { ...PIX, turnstileToken: long(2049) }],
     ['token do cartão acima de 200', { ...CARD, payment: { ...CARD.payment, token: long(201) } }],
     [
@@ -1845,6 +1855,69 @@ describe('entrada do checkout: contato, entrega, frete, Turnstile e CPF do titul
     fail = new PaymentError('Recusado.', 409)
     const { result } = await initiate(PIX)
     expect(result).toEqual({ error: true, status: 409, message: 'Recusado.' })
+  })
+})
+
+describe('total dos produtos visto: o servidor só cobra o total que a tela mostrou', () => {
+  const TOTAL_CHANGED = {
+    error: true,
+    status: 409,
+    code: 'total_mudou',
+    details: { cents: 11000 },
+    message: 'O total dos produtos mudou para R$\u00a0110,00. Confira o novo total e confirme.',
+  }
+  /** O dono muda o preço no painel com o Pagamento aberto: 2 × R$ 55,00 em vez de 2 × R$ 50,00. */
+  async function withNewPrice<T>(run: () => Promise<T>): Promise<T> {
+    await payload.update({ collection: 'products', id: productID, data: { priceInBRL: 5500 } })
+    try {
+      return await run()
+    } finally {
+      await payload.update({
+        collection: 'products',
+        id: productID,
+        data: { priceInBRL: PRICE_CENTS },
+      })
+    }
+  }
+
+  test('igual ao do banco → pagamento criado', async () => {
+    const { result, txs } = await initiate({ ...PIX, seenProductsCents: 10000 })
+    expect(result).not.toHaveProperty('error')
+    expect(txs).toHaveLength(1)
+    expect(calls).toHaveLength(1)
+  })
+
+  test.each([
+    ['Pix', PIX],
+    ['cartão', CARD],
+  ])(
+    'preço mudou no painel (%s) → 409 total_mudou com o total novo sem o desconto do Pix, nada criado, frete nem cotado',
+    async (_, paymentData) => {
+      const { result, txs } = await withNewPrice(() => initiate(paymentData))
+      expect(result).toEqual(TOTAL_CHANGED)
+      expect(txs).toHaveLength(0)
+      expect(gatewayBuilt).toBe(0)
+      expect(calls).toHaveLength(0)
+      // Depois do Turnstile e do carrinho, antes do frete.
+      expect(siteverified).toHaveLength(1)
+      expect(quoted).toEqual([])
+    },
+  )
+
+  test('carrinho mudou em outra aba (a tela mostrava 1 unidade) → 409 total_mudou, nada criado', async () => {
+    const { result, txs } = await initiate({ ...PIX, seenProductsCents: 5000 })
+    expect(result).toMatchObject({ status: 409, code: 'total_mudou', details: { cents: 10000 } })
+    expect(txs).toHaveLength(0)
+    expect(calls).toHaveLength(0)
+  })
+
+  test('total mudou não cancela o Pix antigo: nem lido nem cancelado', async () => {
+    const { cart, old } = await recentPix(PIX_PENDING)
+    events = []
+    const { result, txs } = await withNewPrice(() => initiateOn(cart, CARD))
+    expect(result).toEqual(TOTAL_CHANGED)
+    expect(events).toEqual([])
+    expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
   })
 })
 
