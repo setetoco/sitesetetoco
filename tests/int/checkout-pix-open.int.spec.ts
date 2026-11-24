@@ -8,7 +8,7 @@ import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
 import type { Cart, User } from '@/payload-types'
 import config from '@/payload.config'
 
-import { checkoutData } from '../helpers/checkoutData'
+import { BUYER_CPF, checkoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
@@ -206,7 +206,8 @@ async function pendingPix(opts: { customer?: User } = {}) {
       items: [{ product: productID, quantity: 2, title: 'Vela', unitPrice: 5000 }],
       delivery,
       shipping,
-      contact,
+      // A tentativa guarda o CPF do comprador; a tela não o manda e a resposta não o traz.
+      contact: { ...contact, cpf: BUYER_CPF },
       checkoutFingerprint: checkoutFingerprint({
         email,
         contact,
@@ -241,15 +242,20 @@ async function pendingPix(opts: { customer?: User } = {}) {
 
 describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout', () => {
   test('mesma impressão → o mesmo código do Pix, lido no MP, sem cache', async () => {
-    const { body, reference, paymentId, expiresAt } = await pendingPix()
+    const { body, tx, reference, paymentId, expiresAt } = await pendingPix()
     const res = await post(body)
     expect(res.status).toBe(200)
     expect(res.headers.get('Cache-Control')).toBe('no-store')
-    expect(await res.json()).toEqual({
+    const text = await res.text()
+    expect(JSON.parse(text)).toEqual({
       reference,
       pix: { qrCode: 'copia-e-cola', qrCodeBase64: 'aW1n', expiresAt },
     })
     expect(mpReads).toEqual([paymentId])
+    // A tentativa reaberta tem o CPF do comprador gravado: ele não sai daqui.
+    const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
+    expect(stored.contact?.cpf).toBe(BUYER_CPF)
+    expect(text).not.toContain(BUYER_CPF)
   })
 
   test.each([

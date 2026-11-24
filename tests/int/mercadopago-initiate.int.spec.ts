@@ -1940,6 +1940,17 @@ describe('frete recotado no pagamento: o servidor cobra produtos + frete', () =>
     expect(quoted.some((url) => url === `${VIACEP}/ws/${delivery.postalCode}/json/`)).toBe(true)
   })
 
+  test('CPF do comprador gravado em contact.cpf, só dígitos; no cartão de outra pessoa, não o do titular', async () => {
+    const HOLDER_CPF = '52998224725'
+    const card = await initiate({ ...CARD, payment: { ...CARD.payment, holderCpf: HOLDER_CPF } })
+    expect(card.result).not.toHaveProperty('error')
+    expect(card.txs[0]!.contact).toEqual({ ...contact, cpf: CPF })
+    // Ao MP vai o CPF de quem paga (o titular); a loja guarda o de quem comprou.
+    expect(calls[0]!.body.payer?.identification?.number).toBe(HOLDER_CPF)
+    const pix = await initiate(PIX)
+    expect(pix.txs[0]!.contact).toEqual({ ...contact, cpf: CPF })
+  })
+
   test('cartão com PAC: produtos + PAC, em 3x, e o PAC gravado', async () => {
     const { result, txs } = await initiate({
       ...CARD,

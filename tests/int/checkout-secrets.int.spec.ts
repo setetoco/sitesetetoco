@@ -128,6 +128,9 @@ describe('dado pessoal fora dos logs do pagamento e do checkout', () => {
     'console.log(req?.data)',
     'console.error(parsed.data)',
     'console.error("Falha", input.contact)',
+    // CPF do comprador gravado na transação e no pedido (`contact.cpf`).
+    'payload.logger.warn({ msg: "x", cpf: transaction.contact?.cpf })',
+    'console.log(order.contact)',
   ])('a trava reprova dado pessoal em camelCase e o objeto inteiro: %s', (source) => {
     expect(flagged(source, PERSONAL)).toHaveLength(1)
   })

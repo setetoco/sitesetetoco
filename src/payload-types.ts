@@ -321,6 +321,7 @@ export interface Order {
   contact?: {
     name?: string | null;
     phone?: string | null;
+    cpf?: string | null;
   };
   accessToken?: string | null;
   updatedAt: string;
@@ -677,6 +678,7 @@ export interface Transaction {
   contact?: {
     name?: string | null;
     phone?: string | null;
+    cpf?: string | null;
   };
   checkoutFingerprint?: string | null;
   updatedAt: string;
@@ -2587,6 +2589,7 @@ export interface OrdersSelect<T extends boolean = true> {
     | {
         name?: T;
         phone?: T;
+        cpf?: T;
       };
   accessToken?: T;
   updatedAt?: T;
@@ -2664,6 +2667,7 @@ export interface TransactionsSelect<T extends boolean = true> {
     | {
         name?: T;
         phone?: T;
+        cpf?: T;
       };
   checkoutFingerprint?: T;
   updatedAt?: T;

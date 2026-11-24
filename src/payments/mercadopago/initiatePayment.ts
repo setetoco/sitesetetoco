@@ -420,7 +420,7 @@ async function createAttempt(
  * → 403 `turnstile`, sem tocar no carrinho nem no MP), calcula o valor pelo banco
  * (produtos do `cartCharge`, que têm de somar o total visto na tela, senão 409
  * `total_mudou` + frete recotado do `shippingForCharge`, gravados com
- * a entrega e o contato), cria a transação `pending` com uma referência própria (UUID) e só então o
+ * a entrega e o contato, este com o CPF do comprador), cria a transação `pending` com uma referência própria (UUID) e só então o
  * pagamento no MP, com essa referência como `external_reference` e chave de
  * idempotência. Antes, resolve as tentativas anteriores do mesmo carrinho e cria
  * a transação com o carrinho travado (sem cobrança em dobro). Erro esperado volta como dado
@@ -509,7 +509,9 @@ export const initiatePayment =
         billingAddress: data.billingAddress,
         delivery,
         shipping,
-        contact,
+        // Com o CPF do comprador (nota fiscal e etiqueta; só o admin o lê): no cartão, ao MP
+        // vai o do titular, que pode ser outra pessoa.
+        contact: { ...contact, cpf: payer.cpf },
         // Sem CPF: reabrir o Pix pendente (`/checkout/pix-aberto`) só com o mesmo checkout.
         checkoutFingerprint: checkoutFingerprint({
           email: data.customerEmail,

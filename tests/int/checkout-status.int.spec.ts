@@ -9,7 +9,7 @@ import { settlePayment } from '@/payments/mercadopago/settle'
 import type { Transaction } from '@/payload-types'
 import config from '@/payload.config'
 
-import { checkoutData } from '../helpers/checkoutData'
+import { BUYER_CPF, checkoutData, storedCheckoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
@@ -26,7 +26,6 @@ const startedAt = new Date()
 const stamp = startedAt.getTime()
 let productID: number
 const EMAIL = 'cliente@exemplo.com.br'
-const CPF = '12345678909'
 
 /** Relógio do leitor (ms): os testes o põem a N s da criação da transação. */
 let clock: number
@@ -106,7 +105,8 @@ async function attempt(opts: AttemptOptions = {}) {
     opts.paymentId === null
       ? undefined
       : (opts.paymentId ?? String(Date.now() + Math.floor(Math.random() * 1_000_000)))
-  const { contact, delivery, shipping } = checkoutData()
+  // Com o CPF do comprador no contato, como o `initiatePayment` grava.
+  const { contact, delivery, shipping } = storedCheckoutData()
   const tx = await payload.create({
     collection: 'transactions',
     data: {
@@ -247,7 +247,10 @@ describe('estado a partir da transação e do pedido', () => {
 
   test('nada pessoal na resposta: sem CPF, e-mail, telefone, rua, CEP nem sobrenome', async () => {
     const a = await attempt()
-    await paid(a)
+    const orderID = await paid(a)
+    // O pedido guarda o CPF do comprador (só o admin lê): a resposta não pode trazê-lo.
+    const order = await payload.findByID({ collection: 'orders', id: orderID, depth: 0 })
+    expect(order.contact?.cpf).toBe(BUYER_CPF)
     const pago = JSON.stringify(await status(a.reference))
     const b = await attempt()
     mp = () => b.payment(pixShown(new Date(b.created + 3_600_000).toISOString()))
@@ -257,7 +260,7 @@ describe('estado a partir da transação e do pedido', () => {
     const { contact, delivery } = checkoutData()
     for (const json of [pago, aguardando]) {
       for (const personal of [
-        CPF,
+        BUYER_CPF,
         EMAIL,
         contact.phone,
         'da Silva',

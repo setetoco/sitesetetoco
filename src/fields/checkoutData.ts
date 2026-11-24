@@ -1,5 +1,6 @@
 import type { Field } from 'payload'
 
+import { adminOnlyFieldAccess } from '@/access/adminOnlyFieldAccess'
 import { BR_STATES } from '@/lib/brStates'
 import { SHIPPING_SERVICES } from '@/lib/shipping/services'
 
@@ -9,7 +10,8 @@ import { SHIPPING_SERVICES } from '@/lib/shipping/services'
  * webhook (src/payments/mercadopago/settle.ts). Grupos próprios porque a
  * transação do plugin não tem endereço de entrega e o endereço do plugin não tem
  * número nem bairro; o `shippingAddress` do plugin no pedido fica sem uso.
- * Só leitura no painel: o que o cliente informou não se edita.
+ * Só leitura no painel: o que o cliente informou não se edita. O contato leva o
+ * CPF do comprador (`payer.cpf`, para a nota fiscal e a etiqueta), que só o admin lê.
  */
 
 export const deliveryFields: Field = {
@@ -61,5 +63,13 @@ export const contactFields: Field = {
   fields: [
     { name: 'name', type: 'text', label: 'Nome' },
     { name: 'phone', type: 'text', label: 'Celular' },
+    // Só dígitos. O cliente dono do pedido lê o contato sem ele (API REST, GraphQL e
+    // Local API com `overrideAccess: false`) e nunca o muda.
+    {
+      name: 'cpf',
+      type: 'text',
+      label: 'CPF',
+      access: { read: adminOnlyFieldAccess, update: adminOnlyFieldAccess },
+    },
   ],
 }

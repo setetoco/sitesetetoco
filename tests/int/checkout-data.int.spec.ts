@@ -1,12 +1,21 @@
-import { getPayload, type Field, type Payload } from 'payload'
+// @vitest-environment node
+import {
+  createLocalReq,
+  getPayload,
+  handleEndpoints,
+  type Field,
+  type FieldAccess,
+  type Payload,
+} from 'payload'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import { BR_STATES } from '@/lib/brStates'
 import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
+import type { User } from '@/payload-types'
 import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
-import { checkoutData } from '../helpers/checkoutData'
+import { BUYER_CPF, checkoutData, storedCheckoutData } from '../helpers/checkoutData'
 
 /**
  * Endereço, frete e contato do checkout (etapa 11): o formato que a tela e o
@@ -128,15 +137,15 @@ describe('deliverySchema e contactSchema', () => {
 })
 
 describe('transação e pedido: endereço, frete e contato', () => {
-  test('transação aceita delivery/shipping/contact e os devolve', async () => {
-    const data = checkoutData()
+  test('transação aceita delivery/shipping/contact (com o CPF do comprador) e os devolve', async () => {
+    const data = storedCheckoutData()
     const tx = await transaction({ ...data, checkoutFingerprint: 'a'.repeat(64) })
     const read = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
     expect(read).toMatchObject({ ...data, checkoutFingerprint: 'a'.repeat(64) })
   })
 
-  test('pedido aceita delivery/shipping/contact e os devolve', async () => {
-    const data = checkoutData()
+  test('pedido aceita delivery/shipping/contact (com o CPF do comprador) e os devolve', async () => {
+    const data = storedCheckoutData()
     const order = await payload.create({
       collection: 'orders',
       data: { customerEmail: 'cliente@exemplo.com.br', amount: 5000, currency: 'BRL', ...data },
@@ -181,5 +190,125 @@ describe('transação e pedido: endereço, frete e contato', () => {
     expect(
       named(collections.find((c) => c.slug === 'orders')!.fields, 'checkoutFingerprint'),
     ).toBeUndefined()
+  })
+})
+
+describe('CPF do comprador (contact.cpf): só o admin lê e grava', () => {
+  const PASSWORD = 'senha-de-teste'
+  const user = (role: 'admin' | 'customer') =>
+    payload.create({
+      collection: 'users',
+      data: {
+        email: `${role}-${Date.now()}-${Math.random()}@exemplo.com.br`,
+        password: PASSWORD,
+        roles: [role],
+      },
+    })
+  let admin: User
+  let customer: User
+  beforeAll(async () => {
+    // O admin nasce antes: num banco vazio o primeiro usuário vira admin.
+    admin = await user('admin')
+    customer = await user('customer')
+  })
+  /** Pedido do cliente, com o CPF gravado como o webhook grava (sem conferir acesso). */
+  const orderOf = (customer?: number) =>
+    payload.create({
+      collection: 'orders',
+      data: {
+        ...(customer ? { customer } : { customerEmail: 'cliente@exemplo.com.br' }),
+        amount: 5000,
+        currency: 'BRL',
+        ...storedCheckoutData(),
+      },
+    })
+  /** GET na API REST (`/api/...`) com o login de `email`, ou sem login. */
+  async function rest(path: string, email?: string) {
+    const headers = new Headers()
+    if (email) {
+      const { token } = await payload.login({
+        collection: 'users',
+        data: { email, password: PASSWORD },
+      })
+      headers.set('Authorization', `JWT ${token}`)
+    }
+    const response = await handleEndpoints({
+      config,
+      request: new Request(`http://localhost:3000/api${path}`, { headers }),
+    })
+    return { status: response.status, text: await response.text() }
+  }
+  const { contact } = checkoutData()
+
+  test('Local API com overrideAccess: false → o admin lê o CPF; o cliente dono do pedido recebe o contato sem ele', async () => {
+    const order = await orderOf(customer.id)
+    const read = (as: User) =>
+      payload.findByID({
+        collection: 'orders',
+        id: order.id,
+        depth: 0,
+        overrideAccess: false,
+        user: as,
+      })
+    expect((await read(admin)).contact).toEqual({ ...contact, cpf: BUYER_CPF })
+    const mine = await read(customer)
+    expect(mine.contact).toEqual(contact)
+    expect(JSON.stringify(mine)).not.toContain(BUYER_CPF)
+  })
+
+  test('API REST → o cliente dono (logado) recebe o pedido sem o CPF, por id e na lista; o admin recebe', async () => {
+    const order = await orderOf(customer.id)
+    const asAdmin = await rest(`/orders/${order.id}?depth=0`, admin.email)
+    expect(asAdmin.status).toBe(200)
+    expect(JSON.parse(asAdmin.text).contact).toEqual({ ...contact, cpf: BUYER_CPF })
+    for (const path of [`/orders/${order.id}?depth=0`, '/orders?depth=0']) {
+      const mine = await rest(path, customer.email)
+      expect(mine.status).toBe(200)
+      // O pedido veio (com o nome do contato), só o CPF ficou de fora.
+      expect(mine.text).toContain(contact.name)
+      expect(mine.text).not.toContain(BUYER_CPF)
+    }
+  })
+
+  test('sem login, pela chave de acesso do pedido (accessToken) → nenhum pedido, nem pela REST nem pela Local API', async () => {
+    const order = await orderOf()
+    expect(order.accessToken).toBeTruthy()
+    const where = { accessToken: { equals: order.accessToken } }
+    const guest = await rest(`/orders?depth=0&where[accessToken][equals]=${order.accessToken}`)
+    expect(guest.status).toBe(403)
+    expect(guest.text).not.toContain(BUYER_CPF)
+    await expect(
+      payload.find({ collection: 'orders', depth: 0, overrideAccess: false, where }),
+    ).rejects.toThrow()
+  })
+
+  test('transação: o cliente dono não a lê (403), então o CPF dela também não sai', async () => {
+    const tx = await transaction({
+      customer: customer.id,
+      customerEmail: undefined,
+      ...storedCheckoutData(),
+    })
+    const mine = await rest(`/transactions/${tx.id}?depth=0`, customer.email)
+    expect(mine.status).toBe(403)
+    expect(mine.text).not.toContain(BUYER_CPF)
+  })
+
+  test('acesso do campo nas duas coleções: ler e mudar só o admin (nunca o cliente nem o convidado)', async () => {
+    const { collections } = await config
+    for (const slug of ['transactions', 'orders']) {
+      const group = collections
+        .find((c) => c.slug === slug)!
+        .fields.find((f) => 'name' in f && f.name === 'contact') as { fields: Field[] }
+      const cpf = group.fields.find((f) => 'name' in f && f.name === 'cpf') as Field & {
+        access?: { read?: FieldAccess; update?: FieldAccess }
+      }
+      for (const operation of ['read', 'update'] as const) {
+        const allowed = async (as?: User) =>
+          cpf.access?.[operation]?.({ req: await createLocalReq({ user: as }, payload) } as never)
+        expect(await allowed(admin), `${slug} ${operation} admin`).toBe(true)
+        expect(await allowed(customer), `${slug} ${operation} cliente`).toBe(false)
+        expect(await allowed(), `${slug} ${operation} convidado`).toBe(false)
+      }
+    }
   })
 })
