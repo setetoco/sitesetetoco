@@ -1,4 +1,11 @@
-import type { CheckoutContact, CheckoutDelivery, CheckoutStatus } from '@/lib/checkout/contract'
+import {
+  contactSchema,
+  deliverySchema,
+  knownFields,
+  type CheckoutContact,
+  type CheckoutDelivery,
+  type CheckoutStatus,
+} from '@/lib/checkout/contract'
 import type { ShippingServiceKey } from '@/lib/shipping/services'
 
 /**
@@ -197,13 +204,14 @@ export async function fetchOpenPix(
   input: OpenPixInput,
   signal?: AbortSignal,
 ): Promise<{ reference: string; pix: Pix } | null> {
-  // Só os campos do contrato (nenhum CPF); a rota recusa `secret: null`, então vai sem ele.
+  // Só os campos do contrato, também dentro de `contact` e `delivery` (nenhum CPF);
+  // a rota recusa `secret: null`, então vai sem ele.
   const body = {
     cartID: input.cartID,
     ...(input.secret ? { secret: input.secret } : {}),
     email: input.email,
-    contact: input.contact,
-    delivery: input.delivery,
+    contact: knownFields(contactSchema, input.contact),
+    delivery: knownFields(deliverySchema, input.delivery),
     shipping: { service: input.shipping.service },
   }
   try {

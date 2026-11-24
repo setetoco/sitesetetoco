@@ -291,6 +291,21 @@ describe('fetchOpenPix', () => {
     expect(url).not.toContain(CPF)
   })
 
+  // O estado do checkout guarda `contact` e `delivery` em memória como recebe:
+  // um CPF de carona dentro deles não pode sair do navegador.
+  test('CPF de carona dentro de `contact` e `delivery` não vai no corpo', async () => {
+    json({ reference: null })
+    await fetchOpenPix({
+      ...openPixInput,
+      contact: { ...contact, cpf: CPF },
+      delivery: { ...delivery, cpf: CPF },
+    } as OpenPixInput)
+    const { init, body } = sent()
+    expect(String(init.body)).not.toContain(CPF)
+    expect(body.contact).toEqual(contact)
+    expect(body.delivery).toEqual(delivery)
+  })
+
   test('carrinho de conta (secret null) → o corpo vai sem secret (a rota recusaria null)', async () => {
     json({ reference: null })
     await fetchOpenPix({ ...openPixInput, secret: null })
