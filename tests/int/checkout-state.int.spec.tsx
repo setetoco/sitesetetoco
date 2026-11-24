@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import CheckoutLayout from '@/app/(app)/checkout/layout'
 import {
   CheckoutStateProvider,
   useCheckoutState,
@@ -383,5 +384,34 @@ describe('useCheckoutGuard — o Pagamento', () => {
     expect(statuses[0]).toBe('checking')
     expect(statuses.at(-1)).toBe('ready')
     expect(router.replace).not.toHaveBeenCalled()
+  })
+})
+
+describe('layout do checkout', () => {
+  test('monta o estado: o que a Entrega gravou (o CPF também) segue no Pagamento', () => {
+    function Delivery() {
+      const { save } = useCheckoutState()
+      return (
+        <button type="button" onClick={() => save({ email: EMAIL, cpf: CPF })}>
+          Continuar
+        </button>
+      )
+    }
+    function Payment() {
+      const { email, cpf } = useCheckoutState()
+      return <p>{`${email} ${cpf}`}</p>
+    }
+    const { getByRole, getByText, rerender } = render(
+      <CheckoutLayout>
+        <Delivery />
+      </CheckoutLayout>,
+    )
+    act(() => getByRole('button', { name: 'Continuar' }).click())
+    rerender(
+      <CheckoutLayout>
+        <Payment />
+      </CheckoutLayout>,
+    )
+    expect(getByText(`${EMAIL} ${CPF}`)).toBeTruthy()
   })
 })

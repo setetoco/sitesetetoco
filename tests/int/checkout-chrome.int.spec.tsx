@@ -136,7 +136,7 @@ describe('rotas do checkout', () => {
 
   test('noindex', () => {
     expect(checkoutMetadata.robots).toEqual({ index: false, follow: false })
-    // o layout só repassa as páginas
+    // o layout repassa as páginas (dentro do estado do checkout)
     render(<CheckoutLayout>{<p>Tela</p>}</CheckoutLayout>)
     expect(screen.getByText('Tela')).toBeTruthy()
   })
