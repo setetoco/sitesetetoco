@@ -21,7 +21,8 @@ const dot =
  * concluída = visto verde e link de volta; atual = dourado com brilho e
  * `aria-current="step"`; próxima = número. No celular o nome da etapa
  * concluída sai da tela (fica para o leitor de tela) e o link é o círculo,
- * com alvo de 44 px.
+ * com alvo de 44 px. O respiro de cima desconta a altura do alvo de 44 px,
+ * para as etapas ficarem onde o protótipo as põe.
  */
 export function CheckoutSteps({ current }: { current: Step }) {
   const currentIndex = STEPS.findIndex((step) => step.key === current)
@@ -29,7 +30,7 @@ export function CheckoutSteps({ current }: { current: Step }) {
   return (
     <nav
       aria-label="Etapas da compra"
-      className="mx-auto max-w-estreito px-3.5 pt-4 pb-1 sm:px-5 sm:pt-5.5 sm:pb-2"
+      className="mx-auto max-w-estreito px-3.5 pt-2 sm:px-5 sm:pt-3.5"
     >
       <ol className="flex items-center text-sm text-texto-secundario">
         {STEPS.map((step, index) => {
@@ -41,7 +42,7 @@ export function CheckoutSteps({ current }: { current: Step }) {
                 <li
                   aria-hidden
                   className={cn(
-                    'mx-2 h-[1.5px] min-w-4 flex-1 sm:mx-3 sm:min-w-6',
+                    'mx-1.5 h-[1.5px] min-w-3 flex-1 sm:mx-3 sm:min-w-6',
                     index <= currentIndex ? 'bg-feedback-sucesso-texto' : 'bg-borda-padrao',
                   )}
                 />
@@ -57,7 +58,7 @@ export function CheckoutSteps({ current }: { current: Step }) {
                 {done && step.href ? (
                   <Link
                     href={step.href}
-                    className="flex min-h-11 min-w-11 items-center gap-2 rounded-controle underline-offset-4 hover:underline"
+                    className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-controle underline-offset-4 hover:underline"
                   >
                     <span
                       aria-hidden

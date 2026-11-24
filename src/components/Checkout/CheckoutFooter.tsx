@@ -23,7 +23,7 @@ export async function CheckoutFooter() {
           legal={footer.legal}
           isProduction={isProduction}
           sealClassName="static shrink-0"
-          className="gap-x-3 gap-y-1"
+          className="gap-y-1"
         />
         <ul aria-label="Formas de pagamento aceitas" className="flex flex-wrap gap-1.5">
           {PAYMENT_SEALS.map((label) => (
