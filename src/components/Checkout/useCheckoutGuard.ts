@@ -22,7 +22,7 @@ const hasCompleteDelivery = ({ email, contact, delivery, shipping }: CheckoutDat
   emailSchema.safeParse(email).success &&
   contactSchema.safeParse(contact).success &&
   deliverySchema.safeParse(delivery).success &&
-  shipping !== null
+  shipping != null
 
 /**
  * Quem pode estar nesta tela do checkout (spec, "Telas" 11 e 14). Nada se decide

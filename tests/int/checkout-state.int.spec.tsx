@@ -340,6 +340,7 @@ describe('useCheckoutGuard — o Pagamento', () => {
     ['contato incompleto', { contact: { name: 'Maria', phone: CONTACT.phone } }],
     ['endereço incompleto', { delivery: { ...DELIVERY, street: '' } }],
     ['sem frete escolhido', { shipping: null }],
+    ['frete indefinido', { shipping: undefined }],
   ])('entrega incompleta (%s) → /checkout/entrega, sem pedido de foco', (_case, change) => {
     deliverySaved()
     const { result, rerender } = renderGuard('entrega', { cart: OK_CART })
