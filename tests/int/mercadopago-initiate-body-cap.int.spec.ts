@@ -1,0 +1,305 @@
+// @vitest-environment node
+import { Payment } from 'mercadopago'
+import {
+  createLocalReq,
+  getPayload,
+  handleEndpoints,
+  type Endpoint,
+  type Payload,
+  type PayloadRequest,
+} from 'payload'
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+
+import { MAX_JSON_BODY_BYTES } from '@/lib/http/readBody'
+import type { Cart } from '@/payload-types'
+import config from '@/payload.config'
+import { capInitiateBody } from '@/payments/mercadopago/initiateBodyCap'
+
+import { BUYER_CPF, checkoutData } from '../helpers/checkoutData'
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
+
+/**
+ * Teto de bytes no corpo do `POST /api/payments/mercadopago/initiate` (revisão da
+ * rodada 11A): o plugin lê o JSON inteiro antes do nosso Zod, então o envelope
+ * recusa com 413 antes de o plugin ler, com e sem `Content-Length`.
+ */
+const PATH = '/payments/mercadopago/initiate'
+const URL = `http://localhost:3000/api${PATH}`
+const TOO_LARGE = { error: true, status: 413, message: 'Dados de pagamento inválidos.' }
+const JSON_HEADERS = { 'Content-Type': 'application/json' }
+
+/** JSON válido com exatamente `bytes` (o JSON aceita espaços no fim). */
+const padded = (body: unknown, bytes: number) => {
+  const json = JSON.stringify(body)
+  return json + ' '.repeat(bytes - Buffer.byteLength(json))
+}
+
+/**
+ * Corpo sem `Content-Length`, entregue em pedaços de 1 KB, que conta quantos bytes
+ * o servidor puxou e se ele desistiu de ler.
+ */
+function streamed(text: string) {
+  const bytes = new TextEncoder().encode(text)
+  const seen = { pulled: 0, cancelled: false }
+  let offset = 0
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (offset >= bytes.byteLength) return controller.close()
+      const chunk = bytes.subarray(offset, offset + 1024)
+      offset += chunk.byteLength
+      seen.pulled += chunk.byteLength
+      controller.enqueue(chunk)
+    },
+    cancel() {
+      seen.cancelled = true
+    },
+  })
+  return { body, seen }
+}
+
+const post = (body: BodyInit, headers: Record<string, string> = {}) =>
+  new Request(URL, {
+    method: 'POST',
+    headers: { ...JSON_HEADERS, ...headers },
+    body,
+    // O Node exige para corpo em stream.
+    duplex: 'half',
+  } as RequestInit)
+
+describe('envelope do endpoint initiate: teto de bytes antes de o plugin ler o corpo', () => {
+  /** Handler do plugin falso: guarda o corpo que conseguiu ler, como o `addDataAndFileToRequest`. */
+  function wrapped() {
+    const read: string[] = []
+    const inner: Endpoint = {
+      path: PATH,
+      method: 'post',
+      handler: async (req) => {
+        read.push((await req.text?.()) ?? '')
+        return Response.json({ ok: true })
+      },
+    }
+    const other: Endpoint = { path: '/outro', method: 'post', handler: inner.handler }
+    const endpoints = capInitiateBody({ endpoints: [other, inner] } as never).endpoints!
+    return { read, other, endpoint: endpoints.find((e) => e.path === PATH)!, endpoints }
+  }
+  const call = (endpoint: Endpoint, request: Request) =>
+    endpoint.handler(request as unknown as PayloadRequest)
+
+  test('o teto é o das outras rotas da loja (16 KB) e fica anotado no endpoint', () => {
+    const { endpoint, endpoints, other } = wrapped()
+    expect(MAX_JSON_BODY_BYTES).toBe(16_384)
+    expect(endpoint.custom).toMatchObject({ maxBodyBytes: MAX_JSON_BODY_BYTES })
+    // Só o initiate ganha o envelope.
+    expect(endpoints).toHaveLength(2)
+    expect(endpoints[0]).toBe(other)
+  })
+
+  test('Content-Length acima do teto → 413 sem puxar nenhum byte do corpo, plugin não chamado', async () => {
+    const { endpoint, read } = wrapped()
+    const { body, seen } = streamed(padded({ cartID: 1 }, 2048))
+    const response = await call(
+      endpoint,
+      post(body, { 'Content-Length': `${MAX_JSON_BODY_BYTES + 1}` }),
+    )
+    expect(response.status).toBe(413)
+    expect(await response.json()).toEqual(TOO_LARGE)
+    expect(read).toEqual([])
+    expect(seen.pulled).toBeLessThanOrEqual(2048)
+    expect(seen.cancelled).toBe(true)
+  })
+
+  test.each([
+    ['sem Content-Length', {}],
+    ['com Content-Length que mente', { 'Content-Length': '100' }],
+  ])(
+    'corpo de 1 MB %s → 413, a leitura para logo depois do teto, plugin não chamado',
+    async (_, headers) => {
+      const { endpoint, read } = wrapped()
+      const { body, seen } = streamed(padded({ cartID: 1 }, 1024 * 1024))
+      const response = await call(endpoint, post(body, headers))
+      expect(response.status).toBe(413)
+      expect(await response.json()).toEqual(TOO_LARGE)
+      expect(read).toEqual([])
+      // Parou no teto (mais os pedaços que o stream adianta), longe do 1 MB.
+      expect(seen.pulled).toBeLessThan(MAX_JSON_BODY_BYTES + 8 * 1024)
+      expect(seen.cancelled).toBe(true)
+    },
+  )
+
+  test('1 byte acima do teto → 413; exatamente o teto → o plugin lê o corpo inteiro', async () => {
+    const { endpoint, read } = wrapped()
+    const over = await call(endpoint, post(padded({ cartID: 1 }, MAX_JSON_BODY_BYTES + 1)))
+    expect(over.status).toBe(413)
+    expect(read).toEqual([])
+    const exact = padded({ cartID: 1 }, MAX_JSON_BODY_BYTES)
+    const response = await call(endpoint, post(streamed(exact).body))
+    expect(response.status).toBe(200)
+    expect(read).toEqual([exact])
+  })
+
+  test('pedido da Local API (sem corpo de rede, dados já em req.data) → segue para o plugin', async () => {
+    const { endpoint, read } = wrapped()
+    const response = await endpoint.handler({ data: { cartID: 1 } } as unknown as PayloadRequest)
+    expect(response.status).toBe(200)
+    expect(read).toEqual([''])
+  })
+
+  test.each([
+    ['sem endpoints', undefined],
+    ['sem o initiate do Mercado Pago', [{ path: '/outro', method: 'post', handler: vi.fn() }]],
+    ['com o initiate só em GET', [{ path: PATH, method: 'get', handler: vi.fn() }]],
+  ])('%s → erro na subida (o teto não some calado)', (_, endpoints) => {
+    expect(() => capInitiateBody({ endpoints } as never)).toThrow(/initiate/)
+  })
+
+  test('o maior pedido válido (todo texto no limite, 3 bytes por caractere) cabe no teto com folga', () => {
+    const wide = (n: number) => '€'.repeat(n)
+    const { delivery } = checkoutData()
+    const largest = {
+      cartID: 2_147_483_647,
+      secret: 'a'.repeat(40),
+      currency: 'BRL',
+      customerEmail: `${'a'.repeat(242)}@exemplo.com`,
+      payment: {
+        method: 'card',
+        token: 'a'.repeat(200),
+        paymentMethodID: 'a'.repeat(200),
+        issuerID: '1'.repeat(200),
+        installments: 3,
+        holderCpf: BUYER_CPF,
+      },
+      payer: { cpf: BUYER_CPF },
+      contact: { name: wide(80), phone: '11987654321' },
+      delivery: {
+        ...delivery,
+        street: wide(80),
+        number: wide(10),
+        complement: wide(80),
+        district: wide(80),
+        city: wide(80),
+        recipient: wide(80),
+        reference: wide(80),
+      },
+      shipping: { service: 'sedex', seenCents: 99_999_999 },
+      seenProductsCents: 99_999_999,
+      turnstileToken: 'a'.repeat(2048),
+      deviceId: 'a'.repeat(200),
+    }
+    expect(Buffer.byteLength(JSON.stringify(largest))).toBeLessThan(MAX_JSON_BODY_BYTES / 2)
+  })
+})
+
+describe('POST /api/payments/mercadopago/initiate de verdade (config da loja)', () => {
+  let payload: Payload
+  const startedAt = new Date()
+  let cart: Cart
+  let secret: string
+  const savedToken = process.env.MERCADOPAGO_ACCESS_TOKEN
+
+  beforeAll(async () => {
+    payload = await getPayload({ config })
+    const photo = await fakeMedia(payload, 'Foto do teto do corpo')
+    const product = await payload.create({
+      collection: 'products',
+      data: {
+        title: `Vela teto do corpo ${startedAt.getTime()}`,
+        slug: `vela-teto-do-corpo-${startedAt.getTime()}`,
+        gallery: [{ image: photo }],
+        priceInBRLEnabled: true,
+        priceInBRL: 5000,
+        inventory: 5,
+        _status: 'published',
+        ...shippingData(),
+      },
+      context: { disableRevalidate: true },
+    })
+    cart = await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: product.id, quantity: 1 }], currency: 'BRL' },
+    })
+    // O segredo do convidado só sai na criação (afterRead do plugin) ou direto do banco.
+    secret =
+      cart.secret ??
+      (await payload.db.findOne<Cart>({ collection: 'carts', where: { id: { equals: cart.id } } }))!
+        .secret!
+    process.env.MERCADOPAGO_ACCESS_TOKEN = 'TEST-sentinela-nao-real'
+  })
+  afterEach(() => vi.restoreAllMocks())
+  afterAll(async () => {
+    process.env.MERCADOPAGO_ACCESS_TOKEN = savedToken
+    await deleteDocsCreatedSince(startedAt)
+  })
+
+  /** Um pedido de pagamento válido deste carrinho, como a tela manda. */
+  const valid = () => {
+    const { contact, delivery, shipping } = checkoutData()
+    return {
+      cartID: cart.id,
+      secret,
+      currency: 'BRL',
+      customerEmail: 'cliente@exemplo.com.br',
+      payment: { method: 'pix' },
+      payer: { cpf: BUYER_CPF },
+      contact,
+      delivery,
+      shipping: { service: shipping.service, seenCents: shipping.cents },
+      seenProductsCents: 5000,
+      turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX',
+    }
+  }
+  /** Rede e Mercado Pago vigiados: a Cloudflare falsa recusa o Turnstile, o MP nunca é chamado. */
+  function watch() {
+    const fetched = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => Response.json({ success: false }))
+    const created = vi.spyOn(Payment.prototype, 'create')
+    return { fetched, created }
+  }
+  const send = (body: BodyInit, headers: Record<string, string> = {}) =>
+    handleEndpoints({ config, request: post(body, headers) })
+
+  test('o endpoint do plugin está com o envelope do teto', async () => {
+    const endpoint = (await config).endpoints.find((e) => e.path === PATH && e.method === 'post')
+    expect(endpoint?.custom).toMatchObject({ maxBodyBytes: MAX_JSON_BODY_BYTES })
+  })
+
+  test.each([
+    ['sem Content-Length', {}],
+    ['com Content-Length', { 'Content-Length': `${MAX_JSON_BODY_BYTES + 1}` }],
+  ])(
+    'pedido válido acima do teto %s → 413, sem Turnstile, sem gateway, sem transação',
+    async (_, headers) => {
+      const { fetched, created } = watch()
+      const response = await send(streamed(padded(valid(), MAX_JSON_BODY_BYTES + 1)).body, headers)
+      expect(response.status).toBe(413)
+      expect(await response.json()).toEqual(TOO_LARGE)
+      expect(fetched).not.toHaveBeenCalled()
+      expect(created).not.toHaveBeenCalled()
+      const { totalDocs } = await payload.count({
+        collection: 'transactions',
+        where: { cart: { equals: cart.id } },
+      })
+      expect(totalDocs).toBe(0)
+    },
+  )
+
+  test('o mesmo pedido dentro do teto → segue: o plugin lê o corpo e o pagamento chega ao Turnstile', async () => {
+    const { fetched, created } = watch()
+    const response = await send(padded(valid(), MAX_JSON_BODY_BYTES))
+    expect(response.status).toBe(200)
+    // Passou pelo teto, pelo plugin (carrinho achado pelo segredo do corpo) e pelo Zod.
+    expect(await response.json()).toMatchObject({ error: true, status: 403, code: 'turnstile' })
+    expect(fetched).toHaveBeenCalledTimes(1)
+    expect(created).not.toHaveBeenCalled()
+  })
+
+  test('Local API: createLocalReq continua passando pelo envelope', async () => {
+    const endpoint = (await config).endpoints.find((e) => e.path === PATH && e.method === 'post')!
+    const req = Object.assign(await createLocalReq({}, payload), { data: {} })
+    const response = await endpoint.handler(req)
+    // Sem e-mail: a recusa é do plugin, não do teto.
+    expect(response.status).toBe(400)
+  })
+})

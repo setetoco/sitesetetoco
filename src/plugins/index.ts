@@ -36,6 +36,7 @@ import { withPriceValidation } from '@/fields/price'
 import { shippingFields, withShippingValidation } from '@/fields/shippingData'
 import { withUniqueOptionValue, withVariantOptionsValidation } from '@/fields/variantOptions'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
+import { capInitiateBody } from '@/payments/mercadopago/initiateBodyCap'
 import { brand } from '@/lib/brand'
 import { cloudinaryEnv } from '@/lib/cloudinaryEnv'
 import { melhorEnvioEnv } from '@/lib/shipping/env'
@@ -300,6 +301,9 @@ export const plugins: Plugin[] = [
       },
     },
   }),
+  // Depois do e-commerce, que cria o endpoint: teto de bytes no corpo do initiate do
+  // Mercado Pago (src/payments/mercadopago/initiateBodyCap.ts).
+  capInitiateBody,
   // Depois do e-commerce, que cria a coleção `products` (src/plugins/search.ts).
   productSearchPlugin,
   adminDatesPlugin,

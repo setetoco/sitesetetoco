@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { MAX_DB_ID } from '@/lib/cart/rules'
 import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
-import { readBody } from '@/lib/http/readBody'
+import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 import { SHIPPING_SERVICES } from '@/lib/shipping/services'
 import { cartCharge, PaymentError } from '@/payments/mercadopago/amount'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
@@ -35,16 +35,14 @@ const requestSchema = z.object({
   shipping: z.object({ service: z.enum(SHIPPING_KEYS) }),
 })
 
-/** Teto do corpo: o maior pedido válido (endereço e contato no limite) cabe com folga. */
-const MAX_BODY_BYTES = 16_384
-
 const noStore = { 'Cache-Control': 'no-store' }
 const none = (status = 200) => Response.json({ reference: null }, { status, headers: noStore })
 
 export async function POST(request: Request): Promise<Response> {
   let body: unknown
   try {
-    const text = await readBody(request, MAX_BODY_BYTES)
+    // O maior pedido válido (endereço e contato no limite) cabe com folga no teto.
+    const text = await readBody(request, MAX_JSON_BODY_BYTES)
     if (text === null) return none(400)
     body = JSON.parse(text)
   } catch {

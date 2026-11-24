@@ -4,7 +4,7 @@ import { z } from 'zod'
 
 import { cepSchema } from '@/lib/brFields'
 import { MAX_DB_ID, MAX_STOCK_IDS } from '@/lib/cart/rules'
-import { readBody } from '@/lib/http/readBody'
+import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 import { melhorEnvioEnv, viaCepBaseUrl } from '@/lib/shipping/env'
 import { quoteCart } from '@/lib/shipping/quote'
 
@@ -38,13 +38,11 @@ const STATUS = { itens: 400, naoEncontrado: 404, indisponivel: 503 } as const
 const fail = (erro: 'cep' | keyof typeof STATUS) =>
   Response.json({ erro }, { status: erro === 'cep' ? 400 : STATUS[erro], headers: noStore })
 
-/** Teto do corpo: o maior pedido válido (CEP e `MAX_STOCK_IDS` itens) cabe com folga. */
-const MAX_QUOTE_BODY_BYTES = 16_384
-
 export async function POST(request: Request): Promise<Response> {
   let body: unknown
   try {
-    const text = await readBody(request, MAX_QUOTE_BODY_BYTES)
+    // O maior pedido válido (CEP e `MAX_STOCK_IDS` itens) cabe com folga no teto.
+    const text = await readBody(request, MAX_JSON_BODY_BYTES)
     if (text === null) return fail('itens')
     body = JSON.parse(text)
   } catch {
