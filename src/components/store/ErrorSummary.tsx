@@ -1,0 +1,78 @@
+'use client'
+
+import React, { useEffect, useId, useRef } from 'react'
+
+import { Icon } from '@/components/ui/icon'
+import { cn } from '@/utilities/cn'
+
+type Props = {
+  /** Um item por campo com erro, na ordem dos campos na tela. */
+  errors: { fieldId: string; message: string }[]
+  title?: string
+  /**
+   * Muda a cada envio (ex.: o `submitCount` do react-hook-form): com erros,
+   * o resumo recebe o foco de novo. Mudar só os erros não move o foco.
+   */
+  focusKey?: unknown
+  className?: string
+}
+
+/** Leva o foco ao campo (o `focus()` também rola até ele); sem o campo, o link segue o `#`. */
+function focusField(event: React.MouseEvent<HTMLAnchorElement>, fieldId: string) {
+  const field = document.getElementById(fieldId)
+  if (!field) return
+  event.preventDefault()
+  field.focus()
+}
+
+/**
+ * Resumo de erros no topo do formulário (docs/design.md, Formulários 4).
+ * Sem erros, não renderiza nada. Ao aparecer e a cada `focusKey` novo, o
+ * próprio resumo recebe o foco: o leitor de tela diz o título (o nome da
+ * região) e a lista; sem `role="alert"`, que repetiria o anúncio do foco.
+ */
+export function ErrorSummary({
+  errors,
+  title = 'Corrija os campos marcados:',
+  focusKey,
+  className,
+}: Props) {
+  const ref = useRef<HTMLElement>(null)
+  const titleId = useId()
+  const visible = errors.length > 0
+
+  useEffect(() => {
+    if (visible) ref.current?.focus()
+  }, [visible, focusKey])
+
+  if (!visible) return null
+  return (
+    <section
+      ref={ref}
+      tabIndex={-1}
+      aria-labelledby={titleId}
+      className={cn(
+        'rounded-controle border border-feedback-erro-texto bg-feedback-erro-fundo px-4 py-3 text-feedback-erro-texto',
+        className,
+      )}
+    >
+      <h2 id={titleId} className="flex items-start gap-1.5 font-texto text-sm font-semiforte">
+        <Icon name="alert" className="mt-0.5 shrink-0" />
+        <span>{title}</span>
+      </h2>
+      <ul className="mt-1 flex flex-col">
+        {errors.map(({ fieldId, message }) => (
+          <li key={fieldId}>
+            <a
+              href={`#${fieldId}`}
+              onClick={(event) => focusField(event, fieldId)}
+              className="inline-flex min-h-11 items-center text-sm underline underline-offset-4"
+            >
+              {message}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
