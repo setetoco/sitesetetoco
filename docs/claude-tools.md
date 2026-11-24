@@ -150,3 +150,4 @@ Subagente já despachado: `SendMessage` continua a conversa com ele (mesmo conte
 | Web Quality Skills (Addy Osmani) | Core Web Vitals, acessibilidade e SEO para Next.js | Etapas de SEO técnico e testes/performance |
 | Chrome DevTools MCP | Análise de desempenho e rede no navegador | Só na etapa de performance; desligar depois |
 | Motion skill (opcional) | Animações suaves | Só se a biblioteca Motion for adotada |
+| Cloudflare (plugin ou MCP oficial, a conferir) | DNS do domínio e chaves reais do Turnstile | Etapa 23 (decisão do dono, 24/11/2026); só com OK do dono |
