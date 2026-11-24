@@ -19,6 +19,12 @@ type Props = {
   shipping: { name: string; cents: number } | null
   /** A forma escolhida no Pagamento; `null` na Entrega (e antes de escolher). */
   method: Method
+  /**
+   * A página está pronta: passe `status === 'ready'` do `useCheckoutGuard`.
+   * Antes disso o Total muda sem ação do cliente (o estado do checkout lê o
+   * `sessionStorage` depois de montar) e o anúncio fica calado.
+   */
+  ready: boolean
 }
 
 /** Nome da linha que o navegador não lê (o guarda de entrada já tira o cliente daqui antes). */
@@ -102,16 +108,23 @@ function SummaryLine({ line }: { line: CartLineData }) {
 
 /**
  * Anuncia o novo Total ao leitor de tela ("Total: R$ 115,00"), numa região
- * educada fora do painel (o painel fechado no celular não fala). Começa calada
- * e só fala quando o Total muda; o mesmo valor de novo não muda o texto.
+ * educada fora do painel (o painel fechado no celular não fala). Calada até a
+ * página ficar pronta (`ready`): o Total desse momento é a base, e o que mudou
+ * antes (o frete guardado no aparelho) não é ação do cliente (WCAG 4.1.3). Dali
+ * em diante fala cada mudança do Total; o mesmo valor de novo não muda o texto.
  */
-function TotalAnnouncer({ cents }: { cents: number }) {
-  const [initialCents] = useState(cents)
-  const [changed, setChanged] = useState(false)
-  if (!changed && cents !== initialCents) setChanged(true)
+function TotalAnnouncer({ cents, ready }: { cents: number; ready: boolean }) {
+  // O último Total visto com a página pronta; `null` enquanto ela não está.
+  const current = ready ? cents : null
+  const [previous, setPrevious] = useState(current)
+  const [message, setMessage] = useState('')
+  if (current !== previous) {
+    setPrevious(current)
+    if (current !== null && previous !== null) setMessage(`Total: ${formatBRL(current)}`)
+  }
   return (
     <div data-slot="checkout-total-announcer" aria-live="polite" className="sr-only">
-      {changed ? `Total: ${formatBRL(cents)}` : null}
+      {message}
     </div>
   )
 }
@@ -129,10 +142,10 @@ function TotalAnnouncer({ cents }: { cents: number }) {
  *
  * Os dois modos vêm juntos; quem posiciona é a página. A partir de `lg`, o
  * cartão com tudo à vista; abaixo, o botão "Resumo do pedido (N itens) · R$
- * total" abre e fecha o painel (fechado ao chegar). A mudança do Total é
- * anunciada uma vez (`TotalAnnouncer`).
+ * total" abre e fecha o painel (fechado ao chegar). Com a página pronta
+ * (`ready`), a mudança do Total é anunciada uma vez (`TotalAnnouncer`).
  */
-export function CheckoutSummary({ lines, shipping, method }: Props) {
+export function CheckoutSummary({ lines, shipping, method, ready }: Props) {
   const headingId = useId()
   const panelId = useId()
   const [open, setOpen] = useState(false)
@@ -225,7 +238,7 @@ export function CheckoutSummary({ lines, shipping, method }: Props) {
           </div>
         </div>
       </aside>
-      <TotalAnnouncer cents={shownTotal} />
+      <TotalAnnouncer cents={shownTotal} ready={ready} />
     </>
   )
 }

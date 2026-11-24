@@ -50,6 +50,7 @@ const LINES: CartLineData[] = [
   }),
 ]
 const PAC = { name: 'Correios PAC', cents: 2000 }
+const SEDEX = { name: 'Correios SEDEX', cents: 3500 }
 
 const summary = () => screen.getByRole('complementary', { name: 'Resumo do pedido' })
 const toggle = () => screen.getByRole('button', { name: /^Resumo do pedido/ })
@@ -68,14 +69,14 @@ const row = (label: string) =>
 
 describe('CheckoutSummary — linhas', () => {
   test('h2 "Resumo do pedido" dá nome ao bloco', () => {
-    render(<CheckoutSummary lines={LINES} shipping={null} method={null} />)
+    render(<CheckoutSummary lines={LINES} shipping={null} method={null} ready />)
     expect(
       within(summary()).getByRole('heading', { level: 2, name: 'Resumo do pedido' }),
     ).toBeTruthy()
   })
 
   test('cada linha só leitura: miniatura decorativa, nome, variação, quantidade e preço da linha', () => {
-    render(<CheckoutSummary lines={LINES} shipping={null} method={null} />)
+    render(<CheckoutSummary lines={LINES} shipping={null} method={null} ready />)
     const items = within(summary()).getAllByRole('listitem')
     expect(items).toHaveLength(2)
     const [vela, guia] = items.map((item) => within(item))
@@ -98,7 +99,7 @@ describe('CheckoutSummary — linhas', () => {
   })
 
   test('"Editar carrinho" é um link para /carrinho', () => {
-    render(<CheckoutSummary lines={LINES} shipping={null} method={null} />)
+    render(<CheckoutSummary lines={LINES} shipping={null} method={null} ready />)
     expect(
       within(summary()).getByRole('link', { name: 'Editar carrinho' }).getAttribute('href'),
     ).toBe('/carrinho')
@@ -107,7 +108,7 @@ describe('CheckoutSummary — linhas', () => {
 
 describe('CheckoutSummary — totais por forma de pagamento', () => {
   test('Pix: 10000 + 2000 → "Desconto Pix − R$ 5,00", Total R$ 115,00, sem parcelas', () => {
-    render(<CheckoutSummary lines={LINES} shipping={PAC} method="pix" />)
+    render(<CheckoutSummary lines={LINES} shipping={PAC} method="pix" ready />)
     expect(row('Subtotal')).toBe(`Subtotal ${priceText({ cents: 10000 })}`)
     expect(row('Entrega')).toBe(`Entrega Correios PAC ${priceText({ cents: 2000 })}`)
     expect(row('Total')).toBe(`Total ${priceText({ cents: 11500 })}`)
@@ -118,7 +119,7 @@ describe('CheckoutSummary — totais por forma de pagamento', () => {
   })
 
   test('Pix: o sinal de menos do desconto chega ao leitor de tela como "menos"', () => {
-    render(<CheckoutSummary lines={LINES} shipping={PAC} method="pix" />)
+    render(<CheckoutSummary lines={LINES} shipping={PAC} method="pix" ready />)
     const discount = within(summary()).getByText('Desconto Pix').parentElement!
     const minus = within(discount).getByText('−')
     expect(minus.getAttribute('aria-hidden')).toBe('true')
@@ -127,7 +128,7 @@ describe('CheckoutSummary — totais por forma de pagamento', () => {
   })
 
   test('cartão: Total R$ 120,00 e "ou 3x de R$ 40,00 sem juros", sem desconto nem linha do Pix', () => {
-    render(<CheckoutSummary lines={LINES} shipping={PAC} method="card" />)
+    render(<CheckoutSummary lines={LINES} shipping={PAC} method="card" ready />)
     expect(row('Total')).toBe(`Total ${priceText({ cents: 12000 })}`)
     expect(
       within(summary()).getByText(priceText({ cents: 12000, variant: 'installments' })),
@@ -138,7 +139,7 @@ describe('CheckoutSummary — totais por forma de pagamento', () => {
   })
 
   test('sem forma (Entrega), com frete: Total, a linha do Pix com frete (pixTotal) e as parcelas', () => {
-    render(<CheckoutSummary lines={LINES} shipping={PAC} method={null} />)
+    render(<CheckoutSummary lines={LINES} shipping={PAC} method={null} ready />)
     expect(row('Total')).toBe(`Total ${priceText({ cents: 12000 })}`)
     expect(
       within(summary()).getByText(priceText({ cents: 11500, variant: 'pixTotal' })),
@@ -150,7 +151,7 @@ describe('CheckoutSummary — totais por forma de pagamento', () => {
   })
 
   test('sem forma e sem frete: Entrega "A escolher", Total = subtotal e o Pix sobre o subtotal', () => {
-    render(<CheckoutSummary lines={LINES} shipping={null} method={null} />)
+    render(<CheckoutSummary lines={LINES} shipping={null} method={null} ready />)
     expect(row('Entrega')).toBe('Entrega A escolher')
     expect(row('Total')).toBe(`Total ${priceText({ cents: 10000 })}`)
     expect(within(summary()).getByText(priceText({ cents: 10000, variant: 'pix' }))).toBeTruthy()
@@ -166,7 +167,9 @@ describe('CheckoutSummary — sem salto de layout', () => {
 
   test('a área abaixo do Total existe em toda forma, mesmo vazia (Pix) ou sem parcelas', () => {
     for (const method of [null, 'card', 'pix'] as const) {
-      const { unmount } = render(<CheckoutSummary lines={LINES} shipping={PAC} method={method} />)
+      const { unmount } = render(
+        <CheckoutSummary lines={LINES} shipping={PAC} method={method} ready />,
+      )
       expect(notes().className).toMatch(/min-h-/)
       unmount()
     }
@@ -176,6 +179,7 @@ describe('CheckoutSummary — sem salto de layout', () => {
         lines={[line({ lineCents: 800, unitCents: 400 })]}
         shipping={null}
         method="card"
+        ready
       />,
     )
     expect(within(summary()).queryByText(/sem juros/)).toBeNull()
@@ -185,19 +189,21 @@ describe('CheckoutSummary — sem salto de layout', () => {
   test('Pix e cartão têm a mesma altura: a reserva do Pix desconta a linha do desconto (acima do Total)', () => {
     // sem forma e cartão: 2 linhas para o Pix (pixTotal quebra em 2) + o vão + 1 para as parcelas
     for (const method of [null, 'card'] as const) {
-      const { unmount } = render(<CheckoutSummary lines={LINES} shipping={PAC} method={method} />)
+      const { unmount } = render(
+        <CheckoutSummary lines={LINES} shipping={PAC} method={method} ready />,
+      )
       expect(notes().className.split(' ')).toContain('min-h-[calc(3lh+--spacing(2))]')
       unmount()
     }
     // Pix: a linha do desconto (1 linha + o vão da grade) entra acima do Total
-    render(<CheckoutSummary lines={LINES} shipping={PAC} method="pix" />)
+    render(<CheckoutSummary lines={LINES} shipping={PAC} method="pix" ready />)
     expect(notes().className.split(' ')).toContain('min-h-[2lh]')
   })
 })
 
 describe('CheckoutSummary — celular', () => {
   test('botão "Resumo do pedido (N itens) · R$ total", só abaixo de lg, fechado ao chegar', () => {
-    render(<CheckoutSummary lines={LINES} shipping={PAC} method="pix" />)
+    render(<CheckoutSummary lines={LINES} shipping={PAC} method="pix" ready />)
     const button = toggle()
     expect(flat(button.textContent)).toBe(
       `Resumo do pedido (3 itens) · ${priceText({ cents: 11500 })}`,
@@ -207,7 +213,7 @@ describe('CheckoutSummary — celular', () => {
   })
 
   test('o botão controla o painel (aria-controls), escondido abaixo de lg até abrir', () => {
-    render(<CheckoutSummary lines={LINES} shipping={PAC} method="card" />)
+    render(<CheckoutSummary lines={LINES} shipping={PAC} method="card" ready />)
     const button = toggle()
     const panel = document.getElementById(button.getAttribute('aria-controls') ?? '')!
     expect(panel).toBeTruthy()
@@ -227,7 +233,7 @@ describe('CheckoutSummary — celular', () => {
   })
 
   test('o botão tem alvo de 44 px', () => {
-    render(<CheckoutSummary lines={LINES} shipping={null} method={null} />)
+    render(<CheckoutSummary lines={LINES} shipping={null} method={null} ready />)
     expect(toggle().className.split(' ')).toContain('min-h-11')
   })
 })
@@ -235,26 +241,79 @@ describe('CheckoutSummary — celular', () => {
 describe('CheckoutSummary — anúncio do Total', () => {
   const region = () =>
     document.querySelector<HTMLElement>('[data-slot="checkout-total-announcer"]')!
+  /**
+   * Conta as vezes que o conteúdo da região mudou desde aqui: é a mudança no
+   * DOM que faz o leitor de tela falar.
+   */
+  const watch = (node: HTMLElement) => {
+    let changes = 0
+    const observer = new MutationObserver(() => {})
+    observer.observe(node, { childList: true, characterData: true, subtree: true })
+    return () => {
+      changes += observer.takeRecords().length
+      return changes
+    }
+  }
 
   test('calado ao chegar e no mesmo Total; fala "Total: …" uma vez quando ele muda', () => {
-    const { rerender } = render(<CheckoutSummary lines={LINES} shipping={PAC} method={null} />)
+    const { rerender } = render(
+      <CheckoutSummary lines={LINES} shipping={PAC} method={null} ready />,
+    )
     expect(region().getAttribute('aria-live')).toBe('polite')
     expect(summary().contains(region())).toBe(false)
     expect(region().textContent).toBe('')
 
-    rerender(<CheckoutSummary lines={LINES} shipping={PAC} method="card" />)
+    rerender(<CheckoutSummary lines={LINES} shipping={PAC} method="card" ready />)
     expect(region().textContent).toBe('')
 
-    rerender(<CheckoutSummary lines={LINES} shipping={PAC} method="pix" />)
+    rerender(<CheckoutSummary lines={LINES} shipping={PAC} method="pix" ready />)
     expect(flat(region().textContent)).toBe(`Total: ${priceText({ cents: 11500 })}`)
     const node = region().firstChild
 
     // mesmo Total de novo: o texto não muda (nada a repetir)
-    rerender(<CheckoutSummary lines={LINES} shipping={PAC} method="pix" />)
+    rerender(<CheckoutSummary lines={LINES} shipping={PAC} method="pix" ready />)
     expect(region().firstChild).toBe(node)
     expect(flat(region().textContent)).toBe(`Total: ${priceText({ cents: 11500 })}`)
 
-    rerender(<CheckoutSummary lines={LINES} shipping={PAC} method="card" />)
+    rerender(<CheckoutSummary lines={LINES} shipping={PAC} method="card" ready />)
     expect(flat(region().textContent)).toBe(`Total: ${priceText({ cents: 12000 })}`)
+  })
+
+  test('antes de `ready`, o Total que muda sozinho (frete guardado no aparelho) não é anunciado, nem ao ficar pronta', () => {
+    const { rerender } = render(
+      <CheckoutSummary lines={LINES} shipping={null} method={null} ready={false} />,
+    )
+    // o estado do checkout lê o `sessionStorage` depois de montar: o frete chega sem ação do cliente
+    rerender(<CheckoutSummary lines={LINES} shipping={PAC} method={null} ready={false} />)
+    expect(row('Total')).toBe(`Total ${priceText({ cents: 12000 })}`)
+    expect(region().textContent).toBe('')
+
+    rerender(<CheckoutSummary lines={LINES} shipping={PAC} method={null} ready />)
+    expect(region().textContent).toBe('')
+  })
+
+  test('com `ready`, trocar o frete anuncia o novo Total uma vez', () => {
+    const { rerender } = render(
+      <CheckoutSummary lines={LINES} shipping={PAC} method={null} ready />,
+    )
+    expect(region().textContent).toBe('')
+    const spoken = watch(region())
+
+    rerender(<CheckoutSummary lines={LINES} shipping={SEDEX} method={null} ready />)
+    expect(flat(region().textContent)).toBe(`Total: ${priceText({ cents: 13500 })}`)
+    expect(spoken()).toBe(1)
+  })
+
+  test('com `ready`, o mesmo Total redesenhado não é anunciado de novo', () => {
+    const { rerender } = render(
+      <CheckoutSummary lines={LINES} shipping={PAC} method={null} ready />,
+    )
+    rerender(<CheckoutSummary lines={LINES} shipping={SEDEX} method={null} ready />)
+    const spoken = watch(region())
+
+    // outro desenho, com objetos novos e os mesmos valores
+    rerender(<CheckoutSummary lines={[...LINES]} shipping={{ ...SEDEX }} method={null} ready />)
+    expect(spoken()).toBe(0)
+    expect(flat(region().textContent)).toBe(`Total: ${priceText({ cents: 13500 })}`)
   })
 })
