@@ -1,12 +1,45 @@
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, render, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { CheckoutStateProvider, useCheckoutState } from '@/components/Checkout/CheckoutState'
+import {
+  CheckoutStateProvider,
+  useCheckoutState,
+  type CheckoutData,
+} from '@/components/Checkout/CheckoutState'
+import { useCheckoutGuard } from '@/components/Checkout/useCheckoutGuard'
 import type { CheckoutContact, CheckoutDelivery } from '@/lib/checkout/contract'
+import type { Cart } from '@/payload-types'
 
+import {
+  FakeEcommerceProvider,
+  cartWith,
+  product,
+  server,
+  type CartItem as Item,
+} from '../helpers/fakeEcommerce'
 import { memoryStorage } from '../helpers/memoryStorage'
+
+// O carrinho do provider falso do plugin (como em tests/int/cart-page.int.spec.tsx);
+// o estado e as ações do carrinho são os de verdade (`useCartActions`, `useCartState`).
+vi.mock('@payloadcms/plugin-ecommerce/client/react', async () => ({
+  useCart: (await import('../helpers/fakeEcommerce')).useFakeCart,
+}))
+vi.mock('@/providers/Auth', () => ({ useAuth: () => ({ user: null }) }))
+
+const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => router }))
+
+/**
+ * O `useCartState` conhece o carrinho já na hidratação (o real só depois dela):
+ * isola a regra da guarda que espera o estado do checkout ser lido.
+ */
+const cartOnHydration = vi.hoisted(() => ({ known: false }))
+vi.mock('@/utilities/useHydrated', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utilities/useHydrated')>()
+  return { useHydrated: () => actual.useHydrated() || cartOnHydration.known }
+})
 
 /**
  * Etapa 11, tarefa 10: o estado do checkout (dados entre a Entrega e o
@@ -46,12 +79,18 @@ const storedRaw = () => sessionStorage.getItem(KEY)
 
 beforeEach(() => {
   vi.stubGlobal('sessionStorage', memoryStorage())
+  vi.stubGlobal('localStorage', memoryStorage())
 })
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  server.mockReset()
+  router.replace.mockReset()
+  router.push.mockReset()
+  cartOnHydration.known = false
 })
 
 describe('useCheckoutState', () => {
@@ -136,7 +175,10 @@ describe('useCheckoutState', () => {
   })
 
   test('formato corrompido (JSON quebrado ou campo inválido) é descartado e apagado', () => {
-    for (const raw of ['{quebrado', JSON.stringify({ ...STORED, shipping: { service: 'x', seenCents: 100 } })]) {
+    for (const raw of [
+      '{quebrado',
+      JSON.stringify({ ...STORED, shipping: { service: 'x', seenCents: 100 } }),
+    ]) {
       sessionStorage.setItem(KEY, raw)
       const { result, unmount } = renderState()
       expect(result.current.shipping).toBeNull()
@@ -169,5 +211,177 @@ describe('useCheckoutState', () => {
   test('fora do provider: erro claro', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(() => renderHook(() => useCheckoutState())).toThrow(/CheckoutStateProvider/)
+  })
+})
+
+const vela = (inventory = 10): Item =>
+  ({
+    id: 'linha-vela',
+    product: { ...product(3, 'Vela de sete dias'), inventory },
+    quantity: 1,
+  }) as unknown as Item
+
+const OK_CART = cartWith(vela())
+
+type Step = Parameters<typeof useCheckoutGuard>[0]
+type Options = NonNullable<Parameters<typeof useCheckoutGuard>[1]>
+
+/** O provider do plugin com `cart` (sem ele: nenhum carrinho salvo) e o do checkout. */
+function shopWrapper(cart?: Cart) {
+  return function Shop({ children }: { children: ReactNode }) {
+    return (
+      <FakeEcommerceProvider initial={cart}>
+        <CheckoutStateProvider>{children}</CheckoutStateProvider>
+      </FakeEcommerceProvider>
+    )
+  }
+}
+
+/** A guarda numa tela, com o estado do checkout ao lado (o mesmo provider). */
+function renderGuard(step: Step, { cart, ...options }: Options & { cart?: Cart } = {}) {
+  return renderHook(
+    (props: { step: Step; options: Options }) => ({
+      guard: useCheckoutGuard(props.step, props.options),
+      checkout: useCheckoutState(),
+    }),
+    { initialProps: { step, options }, wrapper: shopWrapper(cart) },
+  )
+}
+
+/** A Entrega gravou tudo (no `sessionStorage`, como faz ao continuar); o CPF não fica lá. */
+const deliverySaved = (stored: object = STORED) =>
+  sessionStorage.setItem(KEY, JSON.stringify(stored))
+
+describe('useCheckoutGuard — o carrinho', () => {
+  test('vazio → /carrinho (replace, nunca push)', () => {
+    const { result } = renderGuard('entrega')
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
+    expect(router.push).not.toHaveBeenCalled()
+    expect(result.current.guard.status).toBe('checking')
+  })
+
+  test('comprado (`purchasedAt`) → /carrinho', () => {
+    renderGuard('entrega', { cart: { ...OK_CART, purchasedAt: '2026-11-20T10:00:00.000Z' } })
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
+  })
+
+  test('com linha que não pode ser paga (sem estoque) → /carrinho', () => {
+    renderGuard('entrega', { cart: cartWith(vela(0)) })
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
+  })
+
+  test('carrinho que pode ser pago: a Entrega abre, com as linhas', () => {
+    const { result } = renderGuard('entrega', { cart: OK_CART })
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(result.current.guard.status).toBe('ready')
+    expect(result.current.guard.lines.map((line) => [line.title, line.status])).toEqual([
+      ['Vela de sete dias', 'ok'],
+    ])
+  })
+
+  test('carregando: espera (`checking`), sem redirecionar', () => {
+    localStorage.setItem('cart', '1')
+    server.mockImplementation(() => new Promise<Cart>(() => {}))
+    const { result } = renderGuard('pagamento')
+    expect(result.current.guard.status).toBe('checking')
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+
+  test('não chegou no prazo: `error`, sem redirecionar', () => {
+    vi.useFakeTimers()
+    localStorage.setItem('cart', '1')
+    server.mockImplementation(() => new Promise<Cart>(() => {}))
+    const { result } = renderGuard('pagamento')
+    act(() => vi.advanceTimersByTime(10_000))
+    expect(result.current.guard.status).toBe('error')
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+})
+
+describe('useCheckoutGuard — o Pagamento', () => {
+  test('a regra do carrinho vem antes: carrinho inválido e entrega incompleta → /carrinho', () => {
+    renderGuard('pagamento', { cart: cartWith(vela(0)) })
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
+  })
+
+  test('nada gravado (entrou direto no Pagamento) → /checkout/entrega, sem pedido de foco', () => {
+    const { result } = renderGuard('pagamento', { cart: OK_CART })
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/entrega')
+    expect(result.current.checkout.takeFocusRequest()).toBeNull()
+  })
+
+  // Cada parte da "entrega completa" sozinha: o resto completo e o CPF em memória.
+  test.each<[string, Partial<CheckoutData>]>([
+    ['e-mail inválido', { email: 'maria@' }],
+    ['contato incompleto', { contact: { name: 'Maria', phone: CONTACT.phone } }],
+    ['endereço incompleto', { delivery: { ...DELIVERY, street: '' } }],
+    ['sem frete escolhido', { shipping: null }],
+  ])('entrega incompleta (%s) → /checkout/entrega, sem pedido de foco', (_case, change) => {
+    deliverySaved()
+    const { result, rerender } = renderGuard('entrega', { cart: OK_CART })
+    act(() => result.current.checkout.save({ cpf: CPF, ...change }))
+    rerender({ step: 'pagamento', options: {} })
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/entrega')
+    expect(result.current.checkout.takeFocusRequest()).toBeNull()
+  })
+
+  test('sem CPF em memória e sem Pix reabrível → /checkout/entrega com foco no CPF', () => {
+    deliverySaved()
+    const { result } = renderGuard('pagamento', { cart: OK_CART })
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/entrega')
+    expect(result.current.checkout.takeFocusRequest()).toBe('cpf')
+  })
+
+  test('da Entrega ao Pagamento com o CPF em memória: abre, com as linhas', () => {
+    deliverySaved()
+    const { result, rerender } = renderGuard('entrega', { cart: OK_CART })
+    act(() => result.current.checkout.save({ cpf: CPF }))
+    rerender({ step: 'pagamento', options: {} })
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(result.current.guard.status).toBe('ready')
+    expect(result.current.guard.lines).toHaveLength(1)
+  })
+
+  test('Pix reabrível sem CPF: abre (o código volta sem pedir nada)', () => {
+    deliverySaved()
+    const { result } = renderGuard('pagamento', { cart: OK_CART, pixReopen: 'available' })
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(result.current.guard.status).toBe('ready')
+  })
+
+  test('Pix sendo conferido: espera (`checking`), sem redirecionar', () => {
+    deliverySaved()
+    const { result, rerender } = renderGuard('pagamento', { cart: OK_CART, pixReopen: 'checking' })
+    expect(result.current.guard.status).toBe('checking')
+    expect(router.replace).not.toHaveBeenCalled()
+    // a rota respondeu que não há Pix: aí a regra do CPF vale
+    rerender({ step: 'pagamento', options: { pixReopen: 'none' } })
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/entrega')
+  })
+
+  test('F5 no Pagamento (hidratação) com a entrega gravada e o Pix reabrível: fica no Pagamento', () => {
+    cartOnHydration.known = true
+    deliverySaved()
+    const statuses: string[] = []
+    function PaymentPage() {
+      statuses.push(useCheckoutGuard('pagamento', { pixReopen: 'available' }).status)
+      return null
+    }
+    const page = (
+      <FakeEcommerceProvider initial={OK_CART}>
+        <CheckoutStateProvider>
+          <PaymentPage />
+        </CheckoutStateProvider>
+      </FakeEcommerceProvider>
+    )
+    const container = document.createElement('div')
+    container.innerHTML = renderToString(page)
+    document.body.append(container)
+    statuses.length = 0
+
+    render(page, { container, hydrate: true })
+    expect(statuses[0]).toBe('checking')
+    expect(statuses.at(-1)).toBe('ready')
+    expect(router.replace).not.toHaveBeenCalled()
   })
 })
