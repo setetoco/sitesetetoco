@@ -105,7 +105,8 @@ const readJson = (response: Response): Promise<unknown> => response.json().catch
 
 /** Inicia o pagamento. Nunca lança: rede, plugin e servidor viram `InitiateOutcome`. */
 export async function initiateCheckoutPayment(input: InitiateInput): Promise<InitiateOutcome> {
-  // Só os campos do contrato: nada que venha junto no objeto vai ao servidor.
+  // Só os campos do contrato, no nível de cima e dentro de `contact` e `delivery`: o
+  // que vier junto neles não vai ao servidor (o CPF do comprador, só em `payer.cpf`).
   const body = {
     cartID: input.cartID,
     secret: input.secret,
@@ -113,8 +114,8 @@ export async function initiateCheckoutPayment(input: InitiateInput): Promise<Ini
     customerEmail: input.customerEmail,
     payment: input.payment,
     payer: input.payer,
-    contact: input.contact,
-    delivery: input.delivery,
+    contact: knownFields(contactSchema, input.contact),
+    delivery: knownFields(deliverySchema, input.delivery),
     shipping: input.shipping,
     seenProductsCents: input.seenProductsCents,
     deviceId: input.deviceId,

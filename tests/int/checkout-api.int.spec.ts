@@ -104,6 +104,20 @@ describe('initiateCheckoutPayment', () => {
     expect(sent().body).not.toHaveProperty('extra')
   })
 
+  test('de `contact` e `delivery` só vão os campos do contrato; o CPF segue só em payer.cpf', async () => {
+    json({ reference: REF, status: 'pending' })
+    await initiateCheckoutPayment({
+      ...pixInput,
+      contact: { ...contact, cpf: CPF },
+      delivery: { ...delivery, cpf: CPF },
+    } as InitiateInput)
+    const { init, body } = sent()
+    expect(body.contact).toEqual(contact)
+    expect(body.delivery).toEqual(delivery)
+    expect(body.payer).toEqual({ cpf: CPF })
+    expect(String(init.body).split(CPF)).toHaveLength(2)
+  })
+
   test('nenhum CPF na URL', async () => {
     json({ reference: REF, status: 'pending' })
     await initiateCheckoutPayment(pixInput)
