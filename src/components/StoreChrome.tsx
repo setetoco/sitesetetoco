@@ -1,0 +1,47 @@
+'use client'
+
+import { usePathname } from 'next/navigation'
+import type { ReactNode } from 'react'
+
+import { cn } from '@/utilities/cn'
+
+type Props = {
+  header: ReactNode
+  footer: ReactNode
+  checkoutHeader: ReactNode
+  checkoutFooter: ReactNode
+  children: ReactNode
+}
+
+/** Brilho dourado do topo (`body` de checkout-entrega.html), opaco: a cor com transparência não passa no gate. */
+const CHECKOUT_BACKGROUND =
+  'bg-radial-[900px_420px_at_18%_-8%] from-superficie-elevada to-superficie-base to-60%'
+
+/** `/checkout` e tudo abaixo dele (não `/checkoutx`). */
+const isCheckoutPath = (pathname: string) =>
+  pathname === '/checkout' || pathname.startsWith('/checkout/')
+
+/**
+ * Troca a moldura pelo caminho, sem mover as rotas: no checkout, o cabeçalho
+ * e o rodapé mínimos (sem menu, busca nem mini-carrinho); no resto, os da
+ * loja. As molduras chegam prontas do servidor (props). O `<main>` é o mesmo
+ * nos dois casos e fica no mesmo lugar: o link "Ir para o conteúdo" sempre
+ * acha `#conteudo`.
+ */
+export function StoreChrome({ header, footer, checkoutHeader, checkoutFooter, children }: Props) {
+  const checkout = isCheckoutPath(usePathname())
+
+  return (
+    <>
+      {checkout ? checkoutHeader : header}
+      <main
+        id="conteudo"
+        tabIndex={-1}
+        className={cn('focus:outline-none', checkout && CHECKOUT_BACKGROUND)}
+      >
+        {children}
+      </main>
+      {checkout ? checkoutFooter : footer}
+    </>
+  )
+}

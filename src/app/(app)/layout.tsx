@@ -2,9 +2,12 @@ import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
 
 import { AdminBar } from '@/components/AdminBar'
+import { CheckoutFooter } from '@/components/Checkout/CheckoutFooter'
+import { CheckoutHeader } from '@/components/Checkout/CheckoutHeader'
 import { Footer } from '@/components/Footer'
 import { Header } from '@/components/Header'
 import { LivePreviewListener } from '@/components/LivePreviewListener'
+import { StoreChrome } from '@/components/StoreChrome'
 import { Providers } from '@/providers'
 import { brand } from '@/lib/brand'
 import { getServerSideURL } from '@/utilities/getURL'
@@ -35,11 +38,14 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           >
             Ir para o conteúdo
           </a>
-          <Header />
-          <main id="conteudo" tabIndex={-1} className="focus:outline-none">
+          <StoreChrome
+            header={<Header />}
+            footer={<Footer />}
+            checkoutHeader={<CheckoutHeader />}
+            checkoutFooter={<CheckoutFooter />}
+          >
             {children}
-          </main>
-          <Footer />
+          </StoreChrome>
         </Providers>
       </body>
     </html>

@@ -338,4 +338,10 @@ export const USAGE_PAIRS: readonly UsagePair[] = [
     background: 'superficie-cartao',
     kind: 'ui',
   },
+  {
+    name: 'visto inverso sobre sucesso (etapa concluída do checkout)',
+    foreground: 'texto-inverso',
+    background: 'feedback-sucesso-texto',
+    kind: 'ui',
+  },
 ]

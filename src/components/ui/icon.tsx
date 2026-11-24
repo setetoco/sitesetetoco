@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ChevronUp,
   CircleAlert,
+  Copy,
   createLucideIcon,
   Droplet,
   Info,
@@ -117,6 +118,11 @@ const Search = createLucideIcon('search', [
 /** Seta do botão "ir" da busca: x 5–19, y 6–18. */
 const ArrowRight = createLucideIcon('arrow-right', [
   ['path', { d: 'M5 12h14M13 6l6 6-6 6', key: 'arrow' }],
+])
+
+/** Seta de voltar ("Voltar ao carrinho" do checkout), de docs/prototypes/checkout-entrega.html: x 5–19, y 6–18. */
+const ArrowLeft = createLucideIcon('arrow-left', [
+  ['path', { d: 'M19 12H5M11 18l-6-6 6-6', key: 'arrow' }],
 ])
 
 /** Balão (WhatsApp): círculo de raio 9 com a ponta em (2, 22). */
@@ -241,6 +247,7 @@ const Bolt = createLucideIcon('bolt', [
 /** Catálogo de desenhos; a ilustração decorativa (`ui/illustration.tsx`) usa os mesmos. */
 export const ICONS = {
   alert: CircleAlert,
+  arrowLeft: ArrowLeft,
   arrowRight: ArrowRight,
   beads: Beads,
   bolt: Bolt,
@@ -251,6 +258,7 @@ export const ICONS = {
   chevronUp: ChevronUp,
   close: Close,
   compass: Compass,
+  copy: Copy,
   droplet: Droplet,
   filter: Filter,
   gem: Gem,
