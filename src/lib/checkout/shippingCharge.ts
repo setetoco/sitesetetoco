@@ -10,7 +10,7 @@ import { PaymentError } from '@/payments/mercadopago/amount'
 const GONE = 'Esta forma de envio não está mais disponível para o seu CEP. Escolha outra.'
 const ADDRESS = 'A cidade e o estado não batem com o CEP. Confira.'
 const ITEMS = 'Algum item do carrinho mudou. Volte ao carrinho para conferir.'
-/** A mesma do carrinho (`ShippingCalculator`, etapa 10). */
+/** A mesma da tela (`UNAVAILABLE`, `src/components/Shipping/messages.ts`). */
 const UNAVAILABLE = 'Não foi possível calcular o frete agora. Tente de novo em instantes.'
 
 /**
