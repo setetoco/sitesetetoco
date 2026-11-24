@@ -1,0 +1,168 @@
+import { createLocalReq, type Payload } from 'payload'
+
+import type { CheckoutStatus } from '@/lib/checkout/contract'
+import { idOf } from '@/lib/product/stock'
+import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
+import { pixExpired, sameReference, settlePayment } from '@/payments/mercadopago/settle'
+import type { Order, Transaction } from '@/payload-types'
+
+/**
+ * Estado da compra pela referência da tentativa (spec do checkout, Servidor 7): lido
+ * da transação e do pedido. Tentativa `pending` sem notícia do webhook há mais de
+ * 10 s → lê o pagamento no MP e o aplica como o webhook (`settlePayment`), no máximo
+ * 1 vez a cada 10 s por referência. O Pix lido fica junto da última leitura (QR e
+ * validade, que só o MP tem) até a próxima.
+ */
+
+/** Espera pelo webhook antes de ler o MP, e intervalo mínimo entre leituras. */
+const READ_INTERVAL_MS = 10_000
+
+type LastRead = { at: number; pix?: NonNullable<CheckoutStatus['pix']>; expired?: boolean }
+
+export type StatusDeps = { gateway: () => MercadoPagoGateway; now: () => number }
+
+/**
+ * Leitor do estado com a sua própria janela de leituras (memória do processo).
+ * Devolve `null` para referência sem tentativa.
+ */
+export function checkoutStatusReader({ gateway, now }: StatusDeps) {
+  const lastRead = new Map<string, LastRead>()
+  return async (payload: Payload, reference: string): Promise<CheckoutStatus | null> => {
+    let tx = await findAttempt(payload, reference)
+    if (!tx) return null
+    const at = now()
+    // Leituras com mais de 10 s não seguram nada: saem (o mapa não cresce sem fim).
+    for (const [ref, last] of lastRead) if (at - last.at >= READ_INTERVAL_MS) lastRead.delete(ref)
+
+    const paymentId = tx.mercadopago?.paymentId
+    if (
+      tx.status === 'pending' &&
+      paymentId &&
+      at - Date.parse(tx.createdAt) > READ_INTERVAL_MS &&
+      !lastRead.has(reference)
+    ) {
+      // Marca antes de ler: outra consulta ao mesmo tempo não lê de novo.
+      const last: LastRead = { at }
+      lastRead.set(reference, last)
+      try {
+        const payment = await gateway().getPayment(paymentId)
+        await settlePayment(await createLocalReq({}, payload), payment)
+        if (sameReference(tx, payment)) Object.assign(last, pixOf(payment, at))
+        tx = (await findAttempt(payload, reference)) ?? tx
+      } catch (error) {
+        // MP fora ou sem Access Token: vale o que o banco tem. Só o tipo do erro no log.
+        payload.logger.error({
+          msg: 'Estado da compra: falha ao ler o pagamento no Mercado Pago',
+          transactionID: tx.id,
+          errorName: (error as Error)?.name,
+        })
+      }
+    }
+    return statusOf(payload, tx, lastRead.get(reference))
+  }
+}
+
+async function findAttempt(payload: Payload, reference: string): Promise<Transaction | undefined> {
+  const { docs } = await payload.find({
+    collection: 'transactions',
+    depth: 0,
+    limit: 1,
+    pagination: false,
+    where: { 'mercadopago.reference': { equals: reference } },
+  })
+  return docs[0]
+}
+
+/** Pix ainda pendente no MP: o QR e a validade, ou só "vencido". */
+function pixOf(payment: PaymentResponse, at: number): Omit<LastRead, 'at'> {
+  if (payment.status !== 'pending' || payment.payment_method_id !== 'pix') return {}
+  if (pixExpired(payment, at)) return { expired: true }
+  const qr = payment.point_of_interaction?.transaction_data
+  if (!qr?.qr_code || !qr.qr_code_base64 || !payment.date_of_expiration) return {}
+  return {
+    pix: {
+      qrCode: qr.qr_code,
+      qrCodeBase64: qr.qr_code_base64,
+      expiresAt: payment.date_of_expiration,
+    },
+  }
+}
+
+async function statusOf(
+  payload: Payload,
+  tx: Transaction,
+  last: LastRead | undefined,
+): Promise<CheckoutStatus> {
+  const statusDetail = tx.mercadopago?.statusDetail
+  const status = (estado: CheckoutStatus['estado']): CheckoutStatus => ({
+    estado,
+    ...(statusDetail ? { statusDetail } : {}),
+  })
+  switch (tx.status) {
+    case 'succeeded': {
+      const orderID = idOf(tx.order)
+      const order =
+        orderID === undefined
+          ? null
+          : await payload.findByID({
+              collection: 'orders',
+              id: orderID,
+              depth: 0,
+              disableErrors: true,
+            })
+      if (!order) return status('aguardando')
+      const resumo = summaryOf(tx, order)
+      return { ...status('pago'), pedido: order.id, ...(resumo ? { resumo } : {}) }
+    }
+    case 'pending': {
+      // Cartão enviado ao MP: aprovado espera o pedido; o resto está em análise lá.
+      if (tx.mercadopago?.paymentId && tx.mercadopago.paymentMethodId !== 'pix') {
+        return status(statusDetail === 'accredited' ? 'aguardando' : 'em_analise')
+      }
+      if (last?.expired) return status('expirado')
+      return { ...status('aguardando'), ...(last?.pix ? { pix: last.pix } : {}) }
+    }
+    case 'processing':
+      return status('aguardando')
+    case 'failed':
+      return status('recusado')
+    case 'expired':
+      return status('expirado')
+    case 'cancelled':
+    case 'refunded':
+      return status('cancelado')
+  }
+}
+
+/**
+ * Resumo do pedido pago: itens e total da compra, forma, primeiro nome, cidade/UF e
+ * prazo. Pedido sem entrega, frete ou contato (anterior ao checkout) → sem resumo.
+ */
+function summaryOf(tx: Transaction, order: Order): CheckoutStatus['resumo'] {
+  const { contact, delivery, shipping, amount } = order
+  const primeiroNome = contact?.name?.trim().split(/\s+/)[0]
+  if (
+    !primeiroNome ||
+    !delivery?.city ||
+    !delivery.state ||
+    shipping?.minDays == null ||
+    shipping.maxDays == null ||
+    amount == null
+  ) {
+    return undefined
+  }
+  return {
+    itens: (order.items ?? []).map((i) => ({
+      title: i.title ?? '',
+      quantity: i.quantity,
+      unitCents: i.unitPrice ?? 0,
+    })),
+    totalCents: amount,
+    forma: tx.mercadopago?.paymentMethodId === 'pix' ? 'pix' : 'card',
+    primeiroNome,
+    cidade: delivery.city,
+    uf: delivery.state,
+    prazoMin: shipping.minDays,
+    prazoMax: shipping.maxDays,
+  }
+}

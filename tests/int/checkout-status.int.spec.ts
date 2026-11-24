@@ -1,0 +1,378 @@
+// @vitest-environment node
+import { createLocalReq, getPayload, type Payload } from 'payload'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
+
+import * as route from '@/app/(app)/checkout/estado/route'
+import { checkoutStatusReader } from '@/lib/checkout/status'
+import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
+import { settlePayment } from '@/payments/mercadopago/settle'
+import type { Transaction } from '@/payload-types'
+import config from '@/payload.config'
+
+import { checkoutData } from '../helpers/checkoutData'
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
+
+/**
+ * Etapa 11, tarefa 8: estado da compra pela referência da tentativa
+ * (`GET /checkout/estado?ref=`): lido da transação e do pedido; pendente sem
+ * notícia há mais de 10 s → no máximo 1 leitura no MP a cada 10 s por referência,
+ * aplicada como o webhook. Nada pessoal na resposta (só primeiro nome e cidade/UF).
+ */
+
+let payload: Payload
+const startedAt = new Date()
+const stamp = startedAt.getTime()
+let productID: number
+const EMAIL = 'cliente@exemplo.com.br'
+const CPF = '12345678909'
+
+/** Relógio do leitor (ms): os testes o põem a N s da criação da transação. */
+let clock: number
+/** Ids lidos no MP falso, na ordem. */
+let reads: string[]
+/** Resposta do MP falso para a leitura de um pagamento. */
+let mp: (id: string) => Partial<PaymentResponse>
+
+const gateway = (): MercadoPagoGateway => ({
+  createPayment: async () => {
+    throw new Error('não usado aqui')
+  },
+  getPayment: async (id) => {
+    reads.push(id)
+    return mp(id) as PaymentResponse
+  },
+  cancelPayment: async () => {
+    throw new Error('não usado aqui')
+  },
+  searchPayments: async () => {
+    throw new Error('não usado aqui')
+  },
+})
+
+let read: ReturnType<typeof checkoutStatusReader>
+const status = (reference: string) => read(payload, reference)
+
+beforeAll(async () => {
+  payload = await getPayload({ config })
+  const photo = await fakeMedia(payload, 'Foto do estado da compra')
+  productID = (
+    await payload.create({
+      collection: 'products',
+      data: {
+        title: `Vela estado ${stamp}`,
+        slug: `vela-estado-${stamp}`,
+        gallery: [{ image: photo }],
+        priceInBRLEnabled: true,
+        priceInBRL: 5000,
+        inventory: 100,
+        _status: 'published',
+        ...shippingData(),
+      },
+      context: { disableRevalidate: true },
+    })
+  ).id
+})
+
+beforeEach(() => {
+  reads = []
+  mp = () => {
+    throw new Error('MP não configurado no teste')
+  }
+  read = checkoutStatusReader({ gateway, now: () => clock })
+})
+
+afterAll(async () => {
+  await deleteDocsCreatedSince(startedAt)
+})
+
+type AttemptOptions = {
+  method?: 'pix' | 'card'
+  status?: Transaction['status']
+  /** `null`: o MP não respondeu à criação (sem `paymentId`). */
+  paymentId?: string | null
+  statusDetail?: string
+}
+
+/**
+ * Tentativa gravada como o `initiatePayment` grava (entrega, frete, contato, itens) e
+ * o relógio do leitor 1 s depois da criação. Pix R$ 118,50; cartão R$ 123,50.
+ */
+async function attempt(opts: AttemptOptions = {}) {
+  const { method = 'pix', status = 'pending' } = opts
+  const reference = crypto.randomUUID()
+  const paymentId =
+    opts.paymentId === null
+      ? undefined
+      : (opts.paymentId ?? String(Date.now() + Math.floor(Math.random() * 1_000_000)))
+  const { contact, delivery, shipping } = checkoutData()
+  const tx = await payload.create({
+    collection: 'transactions',
+    data: {
+      customerEmail: EMAIL,
+      amount: method === 'pix' ? 11850 : 12350,
+      currency: 'BRL',
+      paymentMethod: 'mercadopago',
+      status,
+      mercadopago: {
+        reference,
+        ...(paymentId ? { paymentId, paymentMethodId: method === 'pix' ? 'pix' : 'visa' } : {}),
+        ...(opts.statusDetail ? { statusDetail: opts.statusDetail } : {}),
+      },
+      items: [{ product: productID, quantity: 2, title: 'Vela de sete dias', unitPrice: 5000 }],
+      delivery,
+      shipping,
+      contact,
+    },
+  })
+  const created = Date.parse(tx.createdAt)
+  clock = created + 1_000
+  /** Pagamento do MP desta tentativa (o mesmo valor, a mesma referência). */
+  const payment = (change: Partial<PaymentResponse> = {}): Partial<PaymentResponse> => ({
+    id: Number(paymentId),
+    status: 'pending',
+    status_detail: 'pending_waiting_transfer',
+    external_reference: reference,
+    transaction_amount: tx.amount! / 100,
+    currency_id: 'BRL',
+    payment_method_id: method === 'pix' ? 'pix' : 'visa',
+    ...change,
+  })
+  return { tx, reference, paymentId: paymentId!, created, payment }
+}
+
+const pixShown = (expiresAt: string) => ({
+  date_of_expiration: expiresAt,
+  point_of_interaction: {
+    transaction_data: { qr_code: 'copia-e-cola', qr_code_base64: 'aW1n', ticket_url: 'x' },
+  },
+})
+
+/** Pedido criado pelo caminho do webhook (`settlePayment` com o pagamento aprovado). */
+async function paid(a: Awaited<ReturnType<typeof attempt>>) {
+  const result = await settlePayment(
+    await createLocalReq({}, payload),
+    a.payment({ status: 'approved', status_detail: 'accredited' }) as PaymentResponse,
+  )
+  expect(result).toBe('order-created')
+  const tx = await payload.findByID({ collection: 'transactions', id: a.tx.id, depth: 0 })
+  return tx.order as number
+}
+
+const get = (query: string) => route.GET(new Request(`http://localhost/checkout/estado${query}`))
+
+describe('GET /checkout/estado', () => {
+  test.each([
+    ['sem ref', ''],
+    ['ref vazia', '?ref='],
+    ['ref fora do formato UUID', '?ref=123'],
+    ['ref com texto a mais', `?ref=${crypto.randomUUID()}x`],
+  ])('%s → 400, sem cache', async (_, query) => {
+    const res = await get(query)
+    expect(res.status).toBe(400)
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
+  })
+
+  test('ref desconhecida → 404, sem cache', async () => {
+    const res = await get(`?ref=${crypto.randomUUID()}`)
+    expect(res.status).toBe(404)
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
+  })
+
+  test('ref de uma tentativa → 200 com o estado, sem cache', async () => {
+    const { reference } = await attempt({ statusDetail: 'pending_waiting_transfer' })
+    const res = await get(`?ref=${reference}`)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
+    expect(await res.json()).toEqual({
+      estado: 'aguardando',
+      statusDetail: 'pending_waiting_transfer',
+    })
+  })
+})
+
+describe('estado a partir da transação e do pedido', () => {
+  test.each<[string, string, AttemptOptions]>([
+    ['Pix com QR mostrado', 'aguardando', { statusDetail: 'pending_waiting_transfer' }],
+    ['tentativa sem resposta do MP', 'aguardando', { paymentId: null }],
+    ['sendo liquidada pelo webhook', 'aguardando', { status: 'processing' }],
+    [
+      'cartão aprovado, pedido ainda não criado',
+      'aguardando',
+      { method: 'card', statusDetail: 'accredited' },
+    ],
+    ['cartão em análise', 'em_analise', { method: 'card', statusDetail: 'pending_review_manual' }],
+    [
+      'cartão recusado',
+      'recusado',
+      { method: 'card', status: 'failed', statusDetail: 'cc_rejected_high_risk' },
+    ],
+    ['Pix vencido', 'expirado', { status: 'expired', statusDetail: 'expired' }],
+    ['Pix cancelado', 'cancelado', { status: 'cancelled', statusDetail: 'by_collector' }],
+    // Estorno é da etapa 15; até lá, reembolsado não é mais pago.
+    ['pagamento reembolsado', 'cancelado', { status: 'refunded' }],
+  ])('%s → %s (sem ler o MP)', async (_, estado, opts) => {
+    const { reference } = await attempt(opts)
+    const result = await status(reference)
+    expect(result).toEqual({
+      estado,
+      ...(opts.statusDetail ? { statusDetail: opts.statusDetail } : {}),
+    })
+    expect(reads).toEqual([])
+  })
+
+  test.each([
+    ['cartão', 'card', 12350],
+    ['Pix', 'pix', 11850],
+  ] as const)('pago traz o nº do pedido e o resumo mínimo (%s)', async (_, method, totalCents) => {
+    const a = await attempt({ method })
+    const order = await paid(a)
+    expect(await status(a.reference)).toEqual({
+      estado: 'pago',
+      pedido: order,
+      statusDetail: 'accredited',
+      resumo: {
+        itens: [{ title: 'Vela de sete dias', quantity: 2, unitCents: 5000 }],
+        totalCents,
+        forma: method,
+        primeiroNome: 'Maria',
+        cidade: 'São Paulo',
+        uf: 'SP',
+        prazoMin: 2,
+        prazoMax: 4,
+      },
+    })
+  })
+
+  test('nada pessoal na resposta: sem CPF, e-mail, telefone, rua, CEP nem sobrenome', async () => {
+    const a = await attempt()
+    await paid(a)
+    const pago = JSON.stringify(await status(a.reference))
+    const b = await attempt()
+    mp = () => b.payment(pixShown(new Date(b.created + 3_600_000).toISOString()))
+    clock = b.created + 11_000
+    const aguardando = JSON.stringify(await status(b.reference))
+    expect(aguardando).toContain('copia-e-cola')
+    const { contact, delivery } = checkoutData()
+    for (const json of [pago, aguardando]) {
+      for (const personal of [
+        CPF,
+        EMAIL,
+        contact.phone,
+        'da Silva',
+        delivery.street,
+        delivery.postalCode,
+        delivery.district,
+        delivery.complement!,
+        delivery.recipient!,
+        delivery.reference!,
+      ]) {
+        expect(json).not.toContain(personal)
+      }
+      expect(json).not.toMatch(/@|\d{11}/)
+    }
+  })
+})
+
+describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webhook', () => {
+  test.each([
+    [
+      'cartão aprovado → pedido criado agora, pago',
+      'card',
+      { status: 'approved', status_detail: 'accredited' },
+      'pago',
+    ],
+    [
+      'cartão em análise recusado depois → recusado',
+      'card',
+      { status: 'rejected', status_detail: 'cc_rejected_other_reason' },
+      'recusado',
+    ],
+    [
+      'Pix vencido no MP → expirado',
+      'pix',
+      { status: 'cancelled', status_detail: 'expired' },
+      'expirado',
+    ],
+  ] as const)('%s', async (_, method, change, estado) => {
+    const a = await attempt({ method, statusDetail: 'pending_review_manual' })
+    mp = () => a.payment(change)
+    clock = a.created + 11_000
+    const result = await status(a.reference)
+    expect(result).toMatchObject({ estado, statusDetail: change.status_detail })
+    expect(reads).toEqual([a.paymentId])
+    if (estado === 'pago') {
+      const tx = await payload.findByID({ collection: 'transactions', id: a.tx.id, depth: 0 })
+      expect(tx).toMatchObject({ status: 'succeeded', order: result!.pedido })
+    }
+  })
+
+  test('Pix pendente no MP → aguardando com o QR e a validade', async () => {
+    const a = await attempt()
+    const expiresAt = new Date(a.created + 3_600_000).toISOString()
+    mp = () => a.payment(pixShown(expiresAt))
+    clock = a.created + 11_000
+    expect(await status(a.reference)).toEqual({
+      estado: 'aguardando',
+      pix: { qrCode: 'copia-e-cola', qrCodeBase64: 'aW1n', expiresAt },
+    })
+  })
+
+  test('Pix vencido que o MP ainda tem como pendente → expirado, sem o QR', async () => {
+    const a = await attempt()
+    mp = () => a.payment(pixShown(new Date(a.created - 60 * 60_000).toISOString()))
+    clock = a.created + 11_000
+    expect(await status(a.reference)).toEqual({ estado: 'expirado' })
+  })
+
+  test('pagamento do MP de outra tentativa → não aplica nem mostra o QR dele', async () => {
+    const a = await attempt()
+    mp = () =>
+      a.payment({
+        ...pixShown(new Date(a.created + 3_600_000).toISOString()),
+        external_reference: crypto.randomUUID(),
+      })
+    clock = a.created + 11_000
+    expect(await status(a.reference)).toEqual({ estado: 'aguardando' })
+  })
+
+  test('throttle de 10 s no getPayment: no máximo 1 leitura por referência a cada 10 s', async () => {
+    const a = await attempt()
+    const b = await attempt()
+    const expiresAt = new Date(a.created + 3_600_000).toISOString()
+    mp = (id) => (id === a.paymentId ? a : b).payment(pixShown(expiresAt))
+    const at = async (ms: number, x = a) => {
+      clock = x.created + ms
+      return status(x.reference)
+    }
+    // Recém-criada: espera o webhook.
+    await at(10_000)
+    expect(reads).toEqual([])
+    expect(await at(10_001)).toMatchObject({ pix: { expiresAt } })
+    expect(reads).toEqual([a.paymentId])
+    // Dentro dos 10 s da última leitura: o QR da última leitura, sem ler de novo.
+    expect(await at(20_000)).toMatchObject({ estado: 'aguardando', pix: { expiresAt } })
+    expect(reads).toEqual([a.paymentId])
+    // Outra referência tem a sua própria janela.
+    await at(20_000, b)
+    expect(reads).toEqual([a.paymentId, b.paymentId])
+    await at(20_001)
+    expect(reads).toEqual([a.paymentId, b.paymentId, a.paymentId])
+  })
+
+  test('MP fora do ar → o estado do banco, e a próxima leitura só depois de 10 s', async () => {
+    const a = await attempt({ statusDetail: 'pending_waiting_transfer' })
+    mp = () => {
+      throw new Error('fetch failed')
+    }
+    clock = a.created + 11_000
+    expect(await status(a.reference)).toEqual({
+      estado: 'aguardando',
+      statusDetail: 'pending_waiting_transfer',
+    })
+    clock += 5_000
+    await status(a.reference)
+    expect(reads).toEqual([a.paymentId])
+  })
+})
