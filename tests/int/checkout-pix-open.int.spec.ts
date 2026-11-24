@@ -307,6 +307,14 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     ['cancelado no MP', { status: 'cancelled', status_detail: 'expired' }],
     ['pago', { status: 'approved', status_detail: 'accredited' }],
     ['de outra tentativa', { external_reference: 'outra-referencia' }],
+    [
+      'sem a imagem do QR (a tela mostraria um QR quebrado)',
+      { point_of_interaction: { transaction_data: { qr_code: 'copia-e-cola' } } },
+    ],
+    [
+      'sem o código copia e cola',
+      { point_of_interaction: { transaction_data: { qr_code_base64: 'aW1n' } } },
+    ],
   ])('Pix %s → { reference: null }', async (_, mp) => {
     const { body } = await pendingPix()
     const read = mpPayment

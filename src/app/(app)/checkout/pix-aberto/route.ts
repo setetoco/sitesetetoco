@@ -124,7 +124,8 @@ export async function POST(request: Request): Promise<Response> {
     })
     if (fingerprint !== tx.checkoutFingerprint) return none()
 
-    // O estado e o QR de verdade estão no MP (pago, cancelado ou vencido não reabre).
+    // O estado e o QR de verdade estão no MP (pago, cancelado, vencido ou sem o código e a
+    // imagem do QR não reabre: a tela segue para um pagamento novo).
     const payment = await mercadoPagoGateway().getPayment(paymentId)
     const qr = payment.point_of_interaction?.transaction_data
     const expiresAt = payment.date_of_expiration
@@ -132,6 +133,7 @@ export async function POST(request: Request): Promise<Response> {
       payment.status !== 'pending' ||
       payment.external_reference !== reference ||
       !qr?.qr_code ||
+      !qr.qr_code_base64 ||
       !expiresAt ||
       !(Date.parse(expiresAt) > Date.now())
     ) {
