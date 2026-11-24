@@ -30,6 +30,7 @@ import type {
 } from './client'
 import {
   closedStatus,
+  pixExpired,
   sameReference,
   type SettleResult,
   settlePayment,
@@ -212,20 +213,6 @@ function unconfirmed(req: PayloadRequest, msg: string, tx: Transaction, error: u
   req.payload.logger.error({ msg, transactionID: tx.id, errorName: (error as Error)?.name })
   throw new PaymentError(UNCONFIRMED, 503)
 }
-
-/**
- * Folga depois da validade do Pix: o relógio do MP pode estar atrás do nosso e um Pix
- * pago no último segundo leva um instante para aparecer como aprovado.
- */
-const PIX_EXPIRY_MARGIN_MS = 120_000
-
-/**
- * Pix vencido há mais que a folga: ninguém o paga mais, mas o MP ainda o mantém
- * `pending` (só o fecha sozinho até 30 dias depois). Sem data, com data ilegível ou
- * perto do vencimento → não conta como vencido (vale a regra do válido).
- */
-const pixExpired = (p: PaymentResponse) =>
-  !!p.date_of_expiration && Date.parse(p.date_of_expiration) + PIX_EXPIRY_MARGIN_MS <= Date.now()
 
 /**
  * Cancela no MP o Pix com QR mostrado e aplica a resposta como o webhook faria (a

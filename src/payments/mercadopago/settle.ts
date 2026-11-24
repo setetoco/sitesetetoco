@@ -72,6 +72,24 @@ export function closedStatus(
   return undefined
 }
 
+/**
+ * Folga depois da validade do Pix: o relógio do MP pode estar atrás do nosso e um Pix
+ * pago no último segundo leva um instante para aparecer como aprovado.
+ */
+const PIX_EXPIRY_MARGIN_MS = 120_000
+
+/**
+ * Pix vencido há mais que a folga: ninguém o paga mais, mas o MP ainda o mantém
+ * `pending` (só o fecha sozinho até 30 dias depois). Sem data, com data ilegível ou
+ * perto do vencimento → não conta como vencido (vale a regra do válido).
+ */
+export const pixExpired = (
+  payment: Pick<PaymentResponse, 'date_of_expiration'>,
+  now = Date.now(),
+): boolean =>
+  !!payment.date_of_expiration &&
+  Date.parse(payment.date_of_expiration) + PIX_EXPIRY_MARGIN_MS <= now
+
 type TransactionWrite = {
   status?: Transaction['status']
   mercadopago?: Partial<NonNullable<Transaction['mercadopago']>>
