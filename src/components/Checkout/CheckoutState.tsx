@@ -85,12 +85,29 @@ function readStored(): Partial<CheckoutData> {
   return {}
 }
 
-/** Grava tudo menos o CPF (os campos um a um, nunca o objeto inteiro). */
+/**
+ * Só os campos que o schema conhece (as chaves saem dele, sem lista à parte): o
+ * que vier a mais no objeto, como um CPF de carona, fica fora.
+ */
+const knownFields = (schema: z.ZodObject, value: object | null) =>
+  value &&
+  Object.fromEntries(Object.entries(value).filter(([key]) => Object.hasOwn(schema.shape, key)))
+
+/**
+ * Grava tudo menos o CPF: os campos um a um, nunca o objeto inteiro, e do
+ * contato e do endereço só os campos do contrato.
+ */
 function writeStored({ email, contact, delivery, shipping }: CheckoutData) {
   try {
     sessionStorage.setItem(
       KEY,
-      JSON.stringify({ version: VERSION, email, contact, delivery, shipping }),
+      JSON.stringify({
+        version: VERSION,
+        email,
+        contact: knownFields(contactSchema, contact),
+        delivery: knownFields(deliverySchema, delivery),
+        shipping,
+      }),
     )
   } catch {
     // bloqueado ou cheio: fica só em memória

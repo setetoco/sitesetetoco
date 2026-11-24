@@ -123,6 +123,29 @@ describe('useCheckoutState', () => {
     expect(JSON.parse(storedRaw()!)).toEqual(STORED)
   })
 
+  // O CPF de carona num objeto inteiro (a tela tem `{ name, phone, cpf }` numa
+  // variável só): do contato e do endereço só vão os campos do contrato.
+  test.each<[string, Partial<CheckoutData>, object]>([
+    ['contact', { contact: { ...CONTACT, cpf: CPF } as CheckoutContact }, { contact: CONTACT }],
+    [
+      'delivery',
+      { delivery: { ...DELIVERY, complement: 'Apto 12', cpf: CPF } as CheckoutDelivery },
+      { delivery: { ...DELIVERY, complement: 'Apto 12' } },
+    ],
+  ])('CPF dentro de `%s` não chega ao sessionStorage', (_field, partial, stored) => {
+    const { result } = renderState()
+    act(() => result.current.save(partial))
+    expect(storedRaw()).not.toContain(CPF)
+    expect(JSON.parse(storedRaw()!)).toEqual({
+      version: 1,
+      email: null,
+      contact: null,
+      delivery: null,
+      shipping: null,
+      ...stored,
+    })
+  })
+
   test('save mescla com o que já existe (memória e sessionStorage)', () => {
     const { result } = renderState()
     act(() => result.current.save({ email: EMAIL, cpf: CPF }))
