@@ -110,7 +110,7 @@ function Card({
     >
       <h2
         id={id}
-        className="flex items-center gap-3 font-display text-xl font-semiforte leading-titulo text-texto-primario"
+        className="flex items-center gap-3 font-display text-xl font-semiforte leading-titulo text-balance text-texto-primario"
       >
         <span
           aria-hidden
@@ -120,7 +120,7 @@ function Card({
         </span>
         {title}
       </h2>
-      <p className="mt-1.5 mb-4.5 text-sm text-texto-secundario sm:ml-10.5">{intro}</p>
+      <p className="mt-1.5 mb-4.5 text-sm text-pretty text-texto-secundario sm:ml-10.5">{intro}</p>
       {children}
     </section>
   )
