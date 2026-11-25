@@ -83,6 +83,38 @@ describe('ErrorSummary (docs/design.md, Formulários 4)', () => {
     expect(document.activeElement).toBe(screen.getByLabelText('CPF'))
   })
 
+  test('some e volta com o mesmo focusKey (erro no blur, sem novo envio): o foco fica no campo', () => {
+    const { rerender } = render(<Form errors={ERRORS} focusKey={1} />)
+    expect(document.activeElement).toBe(summary())
+    screen.getByLabelText('E-mail').focus()
+    rerender(<Form errors={[]} focusKey={1} />)
+    expect(screen.queryByRole('region')).toBeNull()
+    rerender(<Form errors={ERRORS.slice(1)} focusKey={1} />)
+    expect(document.activeElement).toBe(screen.getByLabelText('E-mail'))
+  })
+
+  test('monta já com erros: recebe o foco', () => {
+    render(<Form errors={ERRORS} focusKey={1} />)
+    expect(document.activeElement).toBe(summary())
+  })
+
+  test('some e volta com focusKey novo (novo envio com erro): recebe o foco', () => {
+    const { rerender } = render(<Form errors={ERRORS} focusKey={1} />)
+    screen.getByLabelText('E-mail').focus()
+    rerender(<Form errors={[]} focusKey={1} />)
+    rerender(<Form errors={ERRORS} focusKey={2} />)
+    expect(document.activeElement).toBe(summary())
+  })
+
+  test('focusKey muda sem erros e o erro chega na renderização seguinte: recebe o foco', () => {
+    const { rerender } = render(<Form errors={ERRORS} focusKey={1} />)
+    screen.getByLabelText('E-mail').focus()
+    rerender(<Form errors={[]} focusKey={1} />)
+    rerender(<Form errors={[]} focusKey={2} />)
+    rerender(<Form errors={ERRORS} focusKey={2} />)
+    expect(document.activeElement).toBe(summary())
+  })
+
   test('axe sem violações', async () => {
     const { container } = render(<Form errors={ERRORS} />)
     expect(await axeViolations(container)).toEqual([])

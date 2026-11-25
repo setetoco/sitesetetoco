@@ -10,8 +10,10 @@ type Props = {
   errors: { fieldId: string; message: string }[]
   title?: string
   /**
-   * Muda a cada envio (ex.: o `submitCount` do react-hook-form): com erros,
-   * o resumo recebe o foco de novo. Mudar só os erros não move o foco.
+   * Muda a cada envio (ex.: o `submitCount` do react-hook-form). O resumo
+   * recebe o foco uma vez por chave: mudar só os erros, ou o resumo sumir e
+   * voltar com a mesma chave (erro no blur), não move o foco. Sem a prop, só
+   * a 1ª vez que aparece.
    */
   focusKey?: unknown
   className?: string
@@ -27,9 +29,12 @@ function focusField(event: React.MouseEvent<HTMLAnchorElement>, fieldId: string)
 
 /**
  * Resumo de erros no topo do formulário (docs/design.md, Formulários 4).
- * Sem erros, não renderiza nada. Ao aparecer e a cada `focusKey` novo, o
- * próprio resumo recebe o foco: o leitor de tela diz o título (o nome da
- * região) e a lista; sem `role="alert"`, que repetiria o anúncio do foco.
+ * Sem erros, não renderiza nada. O próprio resumo recebe o foco uma vez por
+ * `focusKey`, quando está na tela com uma chave ainda não focada (montar já
+ * com erros, 1º envio, cada novo envio); nunca ao sumir e voltar com a mesma
+ * chave, que seria mover o foco sem envio (WCAG 3.2.2). O leitor de tela diz
+ * o título (o nome da região) e a lista; sem `role="alert"`, que repetiria o
+ * anúncio do foco.
  */
 export function ErrorSummary({
   errors,
@@ -38,11 +43,16 @@ export function ErrorSummary({
   className,
 }: Props) {
   const ref = useRef<HTMLElement>(null)
+  // Última chave que recebeu o foco; o `Symbol()` nunca é igual a uma chave de quem usa.
+  const focusedKey = useRef<unknown>(Symbol())
   const titleId = useId()
   const visible = errors.length > 0
 
   useEffect(() => {
-    if (visible) ref.current?.focus()
+    // Sem erros a chave não é gravada: o erro que chegar depois ainda recebe o foco.
+    if (!visible || focusedKey.current === focusKey) return
+    focusedKey.current = focusKey
+    ref.current?.focus()
   }, [visible, focusKey])
 
   if (!visible) return null
