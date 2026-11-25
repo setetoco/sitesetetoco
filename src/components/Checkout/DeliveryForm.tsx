@@ -78,6 +78,18 @@ const EMPTY: Record<Name, string> = {
 const FIELD_ORDER = Object.keys(EMPTY) as Name[]
 
 /**
+ * Textos só do resumo de erros: longe do campo, "Obrigatório." e "Selecione."
+ * não dizem qual campo corrigir (WCAG 2.4.4). Ao lado do campo fica o texto do
+ * contrato (o rótulo já diz qual é). Valem para o erro de campo vazio (`type`:
+ * o código do Zod); outro erro do campo (ex.: o limite de caracteres) segue o
+ * texto do contrato.
+ */
+const SUMMARY_TEXT: Partial<Record<Name, { type: string; message: string }>> = {
+  number: { type: 'too_small', message: 'Digite o número ou marque "Sem número".' },
+  state: { type: 'invalid_value', message: 'Selecione a UF.' },
+}
+
+/**
  * De onde cada campo nasce ("Alterar" e F5, spec "Telas" 14): o estado do
  * checkout (o CPF só se ainda estiver em memória) e o e-mail da conta, que
  * vence. Sem CEP no estado, o do carrinho (`localStorage['frete']`, só leitura).
@@ -206,8 +218,11 @@ export function DeliveryForm() {
     submitCount === 0
       ? []
       : FIELD_ORDER.flatMap((name) => {
-          const message = errors[name]?.message
-          return message ? [{ fieldId: idOf(name), message }] : []
+          const error = errors[name]
+          if (!error?.message) return []
+          const own = SUMMARY_TEXT[name]
+          const message = own?.type === error.type ? own.message : error.message
+          return [{ fieldId: idOf(name), message }]
         })
 
   const onValid = (values: z.output<typeof schema>) => {

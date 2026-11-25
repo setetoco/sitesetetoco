@@ -63,8 +63,17 @@ const change = (label: string, value: string) =>
 const submitButton = () => screen.getByRole('button', { name: 'Continuar para o pagamento' })
 const submit = (button = submitButton()) => act(async () => void fireEvent.click(button))
 const summary = () => screen.queryByRole('region', { name: 'Corrija os campos marcados:' })
+/** Os textos dos links do resumo, na ordem em que aparecem (sem resumo, nenhum). */
+const summaryTexts = () => {
+  const region = summary()
+  return region
+    ? within(region)
+        .getAllByRole('link')
+        .map((link) => link.textContent)
+    : []
+}
 
-function fillValid({ number = true, email = true } = {}) {
+function fillValid({ number = true, email = true, state = true } = {}) {
   if (email) change('E-mail', EMAIL)
   change('Nome completo', CONTACT.name)
   change('Celular / WhatsApp', CONTACT.phone)
@@ -74,7 +83,7 @@ function fillValid({ number = true, email = true } = {}) {
   if (number) change('Número', DELIVERY.number)
   change('Bairro', DELIVERY.district)
   change('Cidade', DELIVERY.city)
-  change('UF', DELIVERY.state)
+  if (state) change('UF', DELIVERY.state)
 }
 
 let local: ReturnType<typeof memoryStorage>
@@ -255,11 +264,14 @@ describe('DeliveryForm: erros', () => {
       'Informe o CPF.',
       'Informe o CEP.',
       'Digite a rua.',
-      'Obrigatório.',
+      'Digite o número ou marque "Sem número".',
       'Digite o bairro.',
       'Digite a cidade.',
-      'Selecione.',
+      'Selecione a UF.',
     ])
+    // ao lado do campo, o rótulo já diz qual é: o texto curto do contrato fica
+    screen.getByText('Obrigatório.')
+    screen.getByText('Selecione.')
     // cada link leva ao input real do campo (no BrField, o da máscara)
     const targets = [
       'E-mail',
@@ -275,6 +287,39 @@ describe('DeliveryForm: erros', () => {
     ]
     expect(links.map((link) => link.getAttribute('href'))).toEqual(
       targets.map((label) => `#${field(label).id}`),
+    )
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  test('número longo demais: o resumo mostra o erro do limite, não o texto do campo vazio', async () => {
+    render(page())
+    fillValid()
+    change('Número', '12345678901')
+    await submit()
+    await waitFor(() => expect(summaryTexts()).toEqual(['Use no máximo 10 caracteres.']))
+  })
+
+  test('o resumo segue a ordem dos campos na tela, não a ordem em que os erros surgiram', async () => {
+    render(page())
+    fillValid({ state: false })
+    await submit()
+    await waitFor(() => expect(summaryTexts()).toEqual(['Selecione a UF.']))
+    // o erro do nome surge depois (no blur), mas o campo vem antes da UF na tela
+    change('Nome completo', '')
+    fireEvent.blur(field('Nome completo'))
+    await waitFor(() =>
+      expect(summaryTexts()).toEqual(['Digite seu nome e sobrenome.', 'Selecione a UF.']),
+    )
+  })
+
+  test('e-mail inválido sem blur: o envio chega ao formulário e o erro vai ao resumo', async () => {
+    render(page())
+    fillValid()
+    // sem `noValidate`, o navegador barraria o envio com o balão dele (`type="email"`)
+    change('E-mail', 'maria@')
+    await submit()
+    await waitFor(() =>
+      expect(summaryTexts()).toEqual(['Digite um e-mail válido, como nome@exemplo.com.']),
     )
     expect(router.push).not.toHaveBeenCalled()
   })
@@ -379,6 +424,26 @@ describe('DeliveryForm: envio válido', () => {
     expect(sessionStorage.getItem('checkout')).not.toContain(CPF)
     // durante o envio (e até a troca de tela) o botão fica bloqueado, sem perder o foco
     expect(button.getAttribute('aria-disabled')).toBe('true')
+  })
+
+  test('o CPF não é gravado em nenhum armazenamento, nem em dígitos nem com máscara', async () => {
+    const sessionSetItem = vi.spyOn(sessionStorage, 'setItem')
+    const localSetItem = vi.spyOn(local, 'setItem')
+    render(page())
+    fillValid()
+    for (const control of [...screen.getAllByRole('textbox'), screen.getByRole('combobox')]) {
+      fireEvent.blur(control)
+    }
+    await submit()
+    await waitFor(() => expect(router.push).toHaveBeenCalled())
+
+    // o espião está ligado: o envio gravou o estado do checkout
+    expect(sessionSetItem).toHaveBeenCalled()
+    const stored = [...sessionSetItem.mock.calls, ...localSetItem.mock.calls]
+    for (const [key, value] of stored) {
+      expect([key, value.includes(CPF)]).toEqual([key, false])
+      expect([key, value.includes('529.982.247-25')]).toEqual([key, false])
+    }
   })
 
   test('nada pessoal vai ao localStorage', async () => {
