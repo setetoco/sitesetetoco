@@ -36,7 +36,8 @@ export type ShippingQuote = {
   edit: () => void
 }
 
-function readSaved(): Saved | null {
+/** O CEP e o serviço que o aparelho guardou; inválido ou bloqueado → `null`. A Entrega também lê. */
+export function readSaved(): Saved | null {
   try {
     if (typeof window === 'undefined') return null
     const value: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null')
