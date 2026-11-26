@@ -553,7 +553,7 @@ describe('ShippingCalculator — opções', () => {
   test('"Finalizar compra" segue ativo sem frete escolhido', async () => {
     await quoted()
     for (const link of screen.getAllByRole('link', { name: 'Finalizar compra' })) {
-      expect(link.getAttribute('href')).toBe('/checkout')
+      expect(link.getAttribute('href')).toBe('/checkout/entrega')
       expect(link.hasAttribute('aria-disabled')).toBe(false)
     }
   })

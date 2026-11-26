@@ -69,7 +69,7 @@ export function CheckoutLockedReason({ id, className }: { id: string; className?
  * "Finalizar compra": dourado no resumo e na barra da página, marrom
  * (`primary`) no mini-carrinho. Travado, é um botão com `aria-disabled`
  * (focável, anunciado; o `Button` barra clique e Enter) ligado ao motivo
- * (`CheckoutLockedReason`); livre, é o link para `/checkout`. Com uma ação do
+ * (`CheckoutLockedReason`); livre, é o link para `/checkout/entrega`. Com uma ação do
  * carrinho em andamento (`pending`), o link fica `aria-disabled` e não navega,
  * como os outros controles (focável, cursor de espera, a cor da variante:
  * carregando ≠ indisponível); é o mesmo elemento, e o foco não se perde quando
@@ -106,7 +106,7 @@ export function CheckoutButton({
   )
   return canCheckout ? (
     <Button asChild pending={pending} variant={variant} size={size} className={className}>
-      <Link href="/checkout">{label}</Link>
+      <Link href="/checkout/entrega">{label}</Link>
     </Button>
   ) : (
     <Button

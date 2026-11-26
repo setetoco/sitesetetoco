@@ -430,12 +430,12 @@ describe('painel: carregando e erro (spec "Carregando")', () => {
 describe('painel: "Finalizar compra" e "Ver carrinho completo"', () => {
   const reason = 'Remova os itens indisponíveis ou ajuste a quantidade para continuar.'
 
-  test('tudo à venda: "Finalizar compra" leva a /checkout, sem motivo', () => {
+  test('tudo à venda: "Finalizar compra" leva a /checkout/entrega, sem motivo', () => {
     renderMiniCart(cartWith(vela()))
     const dialog = openPanel()
     expect(
       within(dialog).getByRole('link', { name: 'Finalizar compra' }).getAttribute('href'),
-    ).toBe('/checkout')
+    ).toBe('/checkout/entrega')
     expect(within(dialog).queryByText(reason)).toBeNull()
   })
 

@@ -90,11 +90,11 @@ describe('CartSummary — resumo do pedido', () => {
     expect(box.getByText(priceText({ cents: 7470, variant: 'installments' }))).toBeTruthy()
   })
 
-  test('dourado "Finalizar compra" → /checkout e "Continuar comprando" → /shop', () => {
+  test('dourado "Finalizar compra" → /checkout/entrega e "Continuar comprando" → /shop', () => {
     render(<CartSummary subtotalCents={7470} canCheckout />)
     const box = within(summary())
     const checkout = box.getByRole('link', { name: 'Finalizar compra' })
-    expect(checkout.getAttribute('href')).toBe('/checkout')
+    expect(checkout.getAttribute('href')).toBe('/checkout/entrega')
     expect(checkout.className).toContain('bg-acao-destaque-forte')
     expect(box.getByRole('link', { name: 'Continuar comprando' }).getAttribute('href')).toBe(
       '/shop',
@@ -186,7 +186,7 @@ describe('CartSummary — ação do carrinho em andamento (`pending`)', () => {
     expect(links).toHaveLength(2)
     for (const link of links) {
       expect(link.getAttribute('aria-disabled')).toBe('true')
-      expect(link.getAttribute('href')).toBe('/checkout')
+      expect(link.getAttribute('href')).toBe('/checkout/entrega')
       expect(link.className).toContain('aria-disabled:cursor-progress')
       expect(link.className).not.toContain('border-dashed')
       link.focus()
@@ -242,7 +242,7 @@ describe('CartSummary — barra do celular', () => {
     const inBar = within(mobileBar)
     expect(inBar.getByText('Total').parentElement?.textContent).toBe(`Total${formatBRL(7470)}`)
     expect(inBar.getByRole('link', { name: 'Finalizar compra' }).getAttribute('href')).toBe(
-      '/checkout',
+      '/checkout/entrega',
     )
   })
 

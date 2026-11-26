@@ -572,7 +572,7 @@ async function expectMobileFit(page: Page) {
 /**
  * "Finalizar compra" dentro de `root`, o visível (no resumo a partir de `lg`, na barra
  * abaixo; o mini-carrinho tem o dele): travado = botão `aria-disabled` com o motivo como
- * descrição, sem link; livre = o link para `/checkout`, sem o motivo.
+ * descrição, sem link; livre = o link para `/checkout/entrega`, sem o motivo.
  */
 async function expectCheckoutLocked(root: Locator, locked: boolean) {
   const button = root.getByRole('button', { name: 'Finalizar compra' })
@@ -582,7 +582,7 @@ async function expectCheckoutLocked(root: Locator, locked: boolean) {
     await expect(button).toHaveAccessibleDescription(LOCKED_REASON)
     await expect(link).toHaveCount(0)
   } else {
-    await expect(link).toHaveAttribute('href', '/checkout')
+    await expect(link).toHaveAttribute('href', '/checkout/entrega')
     await expect(button).toHaveCount(0)
     await expect(root.getByText(LOCKED_REASON)).toHaveCount(0)
   }
