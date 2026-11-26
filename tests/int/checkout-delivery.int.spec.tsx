@@ -1409,6 +1409,28 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     expect(radio('PAC').checked).toBe(false)
   })
 
+  test('F5: o serviço guardado no sessionStorage só chega depois de hidratar, e é o marcado (vence o do carrinho)', async () => {
+    local.setItem('frete', JSON.stringify({ cep: DELIVERY.postalCode, servico: 'pac' }))
+    sessionStorage.setItem(
+      'checkout',
+      JSON.stringify({
+        version: 1,
+        email: EMAIL,
+        contact: CONTACT,
+        delivery: DELIVERY,
+        shipping: { service: 'sedex', seenCents: 3450 },
+      }),
+    )
+    route.mockResolvedValue(ok(BOTH))
+    // como no navegador: o HTML do servidor (sem o estado) e a hidratação por cima dele
+    const container = document.createElement('div')
+    container.innerHTML = renderToString(shop())
+    document.body.append(container)
+    render(shop(), { container, hydrate: true })
+    await waitFor(() => expect(radio('SEDEX').checked).toBe(true))
+    expect(radio('PAC').checked).toBe(false)
+  })
+
   test('sem estado: o serviço do carrinho (localStorage["frete"]) marcado ao abrir', async () => {
     local.setItem('frete', JSON.stringify({ cep: DELIVERY.postalCode, servico: 'sedex' }))
     route.mockResolvedValue(ok(BOTH))
