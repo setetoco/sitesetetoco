@@ -18,11 +18,12 @@ import { smallTouchTargets } from '../helpers/touch'
  * `/checkout` leva à Entrega.
  *
  * A Entrega só abre com um carrinho que pode ser comprado (a guarda leva o
- * carrinho vazio ao `/carrinho`; tarefa 13D). Como em cart.e2e.spec.ts, um
- * `page.goto` no dev perde o carrinho de convidado: cada teste põe o 13 na
- * Pequena no carrinho e chega à Entrega pela navegação do site ("Finalizar
- * compra" do `/carrinho`). O `beforeAll` grava o catálogo do e2e; o `afterAll`
- * apaga os carrinhos da rodada e o catálogo.
+ * carrinho vazio ao `/carrinho`; tarefa 13D). Cada teste põe o 13 na Pequena no
+ * carrinho (contexto novo, carrinho de convidado) e chega à Entrega pelo
+ * "Finalizar compra" do `/carrinho` ou pelo endereço (no dev, o StrictMode faz o
+ * plugin apagar a chave do carrinho ao montar até a leitura dele voltar: a tela
+ * espera o carrinho; tarefa 13D1B). O `beforeAll` grava o catálogo do e2e; o
+ * `afterAll` apaga os carrinhos da rodada e o catálogo.
  */
 const base = 'http://localhost:3000'
 const entrega = `${base}/checkout/entrega`
@@ -107,6 +108,17 @@ async function expectDeliveryReady(page: Page) {
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 })
 }
 
+/** A leitura do carrinho salvo (`GET /api/carts/<id>`) chega `CART_READ_DELAY_MS` depois. */
+const CART_READ_DELAY_MS = 1_500
+async function delayCartReads(page: Page) {
+  await page.route(/\/api\/carts\/\d+(\?|$)/, async (route) => {
+    if (route.request().method() === 'GET') {
+      await new Promise((resolve) => setTimeout(resolve, CART_READ_DELAY_MS))
+    }
+    await route.continue()
+  })
+}
+
 /** A Entrega aberta com o 13 na Pequena no carrinho. */
 async function openDelivery(page: Page) {
   await guideInCartPage(page)
@@ -116,16 +128,27 @@ async function openDelivery(page: Page) {
 test.describe('moldura do checkout', () => {
   test('/checkout redireciona para a Entrega', async ({ page }) => {
     await guideInCartPage(page)
-    // Sem link para `/checkout` na loja: a navegação do próprio Next (o `page.goto` perderia
-    // o carrinho), pelo roteador público do App Router.
-    await page.evaluate(() =>
-      (
-        window as unknown as { next: { router: { push: (href: string) => void } } }
-      ).next.router.push('/checkout'),
-    )
+    await page.goto(`${base}/checkout`)
     await expect(page).toHaveURL(entrega)
     await expect(page.getByRole('heading', { level: 1, name: 'Entrega' })).toBeAttached()
     await expect(page).toHaveTitle(/^Entrega — Finalizar compra/)
+  })
+
+  // Spec, "Telas" 11 e 14: abrir pelo endereço e o F5 mantêm a Entrega. A leitura do
+  // carrinho salvo demora mais que a do login (como numa rede lenta): o carrinho ainda
+  // chegando não é carrinho vazio.
+  test('abrir pelo endereço e recarregar mantêm a Entrega', async ({ page }) => {
+    await guideInCartPage(page)
+    await delayCartReads(page)
+    await page.goto(entrega)
+    await expectDeliveryReady(page)
+    await expect(page).toHaveURL(entrega)
+    await page.reload()
+    await expectDeliveryReady(page)
+    await expect(page).toHaveURL(entrega)
+    await page.goto(`${base}/checkout`)
+    await expectDeliveryReady(page)
+    await expect(page).toHaveURL(entrega)
   })
 
   test('em /checkout/entrega não há menu, busca nem mini-carrinho', async ({ page }) => {
