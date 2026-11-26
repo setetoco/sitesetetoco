@@ -853,7 +853,8 @@ describe('ShippingCalculator — guardado no aparelho e recotado', () => {
     await waitFor(() => expect(options()).toHaveLength(1))
     expect(options()[0]!.checked).toBe(false)
     expect(shippingLine()).toBe('EntregaEscolha uma opção')
-    expect(JSON.parse(storage.getItem('frete')!)).toEqual({ cep: '09010000' })
+    // A gravação é um efeito depois da renderização: o `waitFor` acima pode ver a tela antes dele.
+    await waitFor(() => expect(JSON.parse(storage.getItem('frete')!)).toEqual({ cep: '09010000' }))
   })
 
   test('outro CEP não herda a escolha do anterior', async () => {
