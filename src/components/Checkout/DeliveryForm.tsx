@@ -254,7 +254,7 @@ function Card({
  *   esqueleto; as opções num grupo de rádio, marcado ao abrir o serviço do estado,
  *   senão o do carrinho, se vier na cotação. Sem cotação (rota fora ou nenhuma
  *   opção): o aviso no cartão ("Tentar de novo" com a rota fora) e o "Continuar"
- *   travado com ele. Tentando de novo, o aviso e o botão ("Enviando…") ficam até a
+ *   travado com ele. Tentando de novo, o aviso e o botão ficam (com o esqueleto) até a
  *   resposta; ela leva o foco ao rádio marcado ou ao 1º (nunca ao `body`). Sem cotação,
  *   a tentativa de envio (o Enter num campo, o "Continuar" travado) leva o foco ao
  *   aviso. CEP recusado: nada à vista no cartão (o erro está no CEP); a região
@@ -504,8 +504,9 @@ export function DeliveryForm({
   )
 
   /**
-   * "Tentar de novo" em andamento (o CEP dele): até a resposta, o aviso e o botão ("Enviando…")
-   * ficam na tela, e o foco fica no botão. Outro CEP no meio encerra.
+   * "Tentar de novo" em andamento (o CEP dele): até a resposta, o aviso e o botão ficam na
+   * tela, e o foco fica no botão. O botão não gira: quem diz a espera é o esqueleto das
+   * opções (um indicador por bloco). Outro CEP no meio encerra.
    */
   const [retrying, setRetrying] = useState<string | null>(null)
   const retryPending = retrying !== null && view.status === 'loading' && view.cep === retrying
@@ -515,6 +516,7 @@ export function DeliveryForm({
   /** O pedido de foco do "Tentar de novo": vale só para a resposta dele. */
   const retryFocus = useRef(false)
   const retryQuote = () => {
+    // Consultando, o botão segue na tela: outro clique não cota de novo.
     if (view.status !== 'error') return
     retryFocus.current = true
     setRetrying(view.cep)
@@ -871,13 +873,7 @@ export function DeliveryForm({
               {shippingNotice}
             </CardAlert>
             {view.status === 'error' || retryPending ? (
-              <Button
-                id={shippingIds.retry}
-                variant="primary"
-                size="md"
-                pending={retryPending}
-                onClick={retryQuote}
-              >
+              <Button id={shippingIds.retry} variant="primary" size="md" onClick={retryQuote}>
                 Tentar de novo
               </Button>
             ) : null}

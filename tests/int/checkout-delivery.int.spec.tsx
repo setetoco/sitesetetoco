@@ -1350,7 +1350,6 @@ const checkedRadios = () =>
     .filter((input) => (input as HTMLInputElement).checked)
 const optionsSkeleton = () =>
   shippingCard().querySelector<HTMLElement>('[data-slot="shipping-skeleton"]')
-/** O texto ligado ao "Continuar" pelo `aria-describedby` (o motivo da trava). */
 /** O que a região viva das opções diz (só o leitor de tela a ouve). */
 const announcement = () =>
   shippingCard().querySelector('[data-slot="shipping-announcer"]')!.textContent
@@ -1360,6 +1359,7 @@ const visibleText = (card: HTMLElement) => {
   for (const hidden of copy.querySelectorAll('.sr-only')) hidden.remove()
   return copy.textContent
 }
+/** O texto ligado ao "Continuar" pelo `aria-describedby` (o motivo da trava). */
 const submitReason = () => {
   const ids = submitButton().getAttribute('aria-describedby')
   return ids ? ids.split(' ').map((id) => document.getElementById(id)?.textContent) : []
@@ -1507,9 +1507,11 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     expect(skeleton()).toBeNull()
     expectVisible(optionsSkeleton())
     expect(submitButton().getAttribute('aria-disabled')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
+    // o botão fica até a resposta (o foco está nele); com as opções, sai
+    expectVisible(screen.getByRole('button', { name: 'Tentar de novo' }))
     await again.resolve(ok(BOTH))
     await waitFor(() => radio('PAC'))
+    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
     expectAddressVisible()
     expect(submitButton().getAttribute('aria-disabled')).toBeNull()
   })
@@ -1530,13 +1532,15 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
   const notice = (text: string) =>
     within(shippingCard()).getByText(text, { ignore: '.sr-only' }).closest<HTMLElement>('[id]')
 
-  test('"Tentar de novo" pelo teclado: durante a consulta o aviso e o botão ficam ("Enviando…"), com o foco no botão', async () => {
+  test('"Tentar de novo" pelo teclado: durante a consulta o aviso e o botão ficam, com o foco no botão; quem diz a espera é só o esqueleto', async () => {
     const { button } = await retryWithFocus()
     expect(document.activeElement).toBe(button)
-    expect(button.getAttribute('aria-busy')).toBe('true')
-    expect(within(button).getByText('Enviando…')).toBeTruthy()
+    // o mesmo botão, com o nome dele e sem indicador próprio (nunca dois no mesmo bloco)
+    expect(within(shippingCard()).getByRole('button', { name: 'Tentar de novo' })).toBe(button)
+    expect(button.getAttribute('aria-busy')).toBeNull()
+    expectVisible(optionsSkeleton())
     expectVisible(notice(UNAVAILABLE_TEXT))
-    // travado enquanto consulta: outro Enter não cota de novo
+    // enquanto consulta, outro Enter não cota de novo
     fireEvent.click(button)
     await settle()
     expect(route).toHaveBeenCalledTimes(2)
@@ -1555,16 +1559,13 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
       { status: 404, body: { erro: 'naoEncontrado' } },
       () => cepField(),
     ],
-  ])(
-    'a resposta do "Tentar de novo" nunca deixa o foco no body: %s',
-    async (_, reply, target) => {
-      const { again } = await retryWithFocus()
-      await again.resolve(reply)
-      await waitFor(() => expect(optionsSkeleton()).toBeNull())
-      expect(document.activeElement).toBe(target())
-      expectVisible(document.activeElement)
-    },
-  )
+  ])('a resposta do "Tentar de novo" nunca deixa o foco no body: %s', async (_, reply, target) => {
+    const { again } = await retryWithFocus()
+    await again.resolve(reply)
+    await waitFor(() => expect(optionsSkeleton()).toBeNull())
+    expect(document.activeElement).toBe(target())
+    expectVisible(document.activeElement)
+  })
 
   test('a resposta do "Tentar de novo" com um serviço já marcado: o foco vai ao rádio marcado', async () => {
     local.setItem('frete', JSON.stringify({ cep: DELIVERY.postalCode, servico: 'sedex' }))
