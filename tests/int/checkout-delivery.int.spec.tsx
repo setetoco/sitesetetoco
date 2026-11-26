@@ -11,6 +11,9 @@ import {
   type CheckoutDelivery,
 } from '@/lib/checkout/contract'
 
+import type { CartLineData } from '@/lib/cart/lines'
+import type { QuoteBody } from '@/lib/shipping/contract'
+
 import { axeViolations } from '../helpers/axe'
 import { memoryStorage } from '../helpers/memoryStorage'
 
@@ -49,13 +52,52 @@ function Probe() {
   return null
 }
 
-/** A tela da Entrega: o estado do checkout (do layout) e o formulário. */
-const page = (form = true) => (
+/** Uma linha vendável da guarda (a 13D passa as linhas do carrinho). */
+const VELA: CartLineData = {
+  id: 'linha-1',
+  status: 'ok',
+  productId: 7,
+  variantId: 21,
+  title: 'Vela de 7 dias',
+  category: 'Velas',
+  variantLabel: 'Cor: Branca',
+  href: '/produto/vela-de-7-dias?variacao=branca',
+  photo: null,
+  unitCents: 3000,
+  quantity: 2,
+  max: 5,
+  itemStock: 5,
+  lineCents: 6000,
+}
+const LINES = [VELA]
+
+/**
+ * A tela da Entrega: o estado do checkout (do layout) e o formulário. Sem linha
+ * vendável (o padrão dos testes da 13C1) nada é cotado e os campos ficam à vista.
+ */
+const page = (form = true, lines: CartLineData[] = []) => (
   <CheckoutStateProvider>
     <Probe />
-    {form ? <DeliveryForm /> : null}
+    {form ? <DeliveryForm lines={lines} /> : null}
   </CheckoutStateProvider>
 )
+/** Com linha vendável: o endereço vem pelo CEP (13C2). */
+const shop = (form = true) => page(form, LINES)
+
+type Reply = { status: number; body: unknown }
+const ok = (body: QuoteBody): Reply => ({ status: 200, body })
+/** O `fetch` da página: só a rota de frete; cada teste diz o que ela responde. */
+const route = vi.fn<(request: { cep: string; itens: unknown[] }) => Promise<Reply> | Reply>()
+async function fakeFetch(url: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  if (String(url) !== '/carrinho/frete' || init?.method !== 'POST') {
+    throw new Error(`pedido inesperado: ${String(url)}`)
+  }
+  const { status, body } = await route(JSON.parse(String(init.body)))
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
 
 const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement
 const change = (label: string, value: string) =>
@@ -100,6 +142,7 @@ beforeEach(() => {
   local = memoryStorage()
   vi.stubGlobal('localStorage', local)
   vi.stubGlobal('ResizeObserver', NoResizeObserver)
+  vi.stubGlobal('fetch', fakeFetch)
   auth.user = null
 })
 
@@ -109,6 +152,7 @@ afterEach(() => {
   vi.restoreAllMocks()
   router.push.mockReset()
   router.replace.mockReset()
+  route.mockReset()
 })
 
 describe('DeliveryForm: campos e textos', () => {
@@ -504,5 +548,480 @@ describe('DeliveryForm: pedido de foco do Pagamento', () => {
     render(page())
     await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))
     expect(document.activeElement).toBe(document.body)
+  })
+})
+
+/* --- 13C2: o endereço pelo CEP ("CEP primeiro" de checkout-entrega.html) --- */
+
+const PAC = {
+  servico: 'pac',
+  transportadora: 'Correios',
+  nome: 'PAC',
+  precoCentavos: 1890,
+  prazoMin: 6,
+  prazoMax: 9,
+  chegaAte: '2026-11-26',
+} as const
+const PAULISTA: QuoteBody = {
+  local: { cidade: 'São Paulo', uf: 'SP', rua: 'Avenida Paulista', bairro: 'Bela Vista' },
+  diasPostagem: 1,
+  opcoes: [PAC],
+}
+const CENTRO_RIO: QuoteBody = {
+  local: { cidade: 'Rio de Janeiro', uf: 'RJ', rua: 'Rua Primeiro de Março', bairro: 'Centro' },
+  diasPostagem: 1,
+  opcoes: [PAC],
+}
+/** CEP geral da cidade: o ViaCEP não traz rua nem bairro. */
+const SANTO_ANDRE: QuoteBody = {
+  local: { cidade: 'Santo André', uf: 'SP' },
+  diasPostagem: 1,
+  opcoes: [PAC],
+}
+const NO_PLACE: QuoteBody = { local: null, diasPostagem: 1, opcoes: [PAC] }
+const UNAVAILABLE_REPLY: Reply = { status: 503, body: { erro: 'indisponivel' } }
+
+/**
+ * À vista como o `toBeVisible()` do jest-dom (que o projeto não instala): na
+ * página, sem `hidden` nele nem acima e sem `display: none` ou `visibility:
+ * hidden`. O jsdom não carrega o Tailwind: o `hidden` é o que esconde.
+ */
+function isVisible(element: Element | null): boolean {
+  if (!element?.isConnected) return false
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    if (node.hasAttribute('hidden')) return false
+    const style = getComputedStyle(node)
+    if (style.display === 'none' || style.visibility === 'hidden') return false
+  }
+  return true
+}
+const expectVisible = (element: Element | null, name = '') =>
+  expect([name, isVisible(element)]).toEqual([name, true])
+const expectHidden = (element: Element | null, name = '') =>
+  expect([name, isVisible(element)]).toEqual([name, false])
+
+/** Os campos que a consulta revela (escondidos até haver endereço). */
+const ADDRESS_LABELS = [
+  'Rua / Avenida',
+  'Número',
+  'Complemento (opcional)',
+  'Bairro',
+  'Cidade',
+  'UF',
+  'Quem vai receber (opcional)',
+  'Ponto de referência (opcional)',
+]
+const cepField = () => field('Comece pelo CEP')
+const typeCep = (cep: string) => change('Comece pelo CEP', cep)
+const skeleton = () => document.querySelector<HTMLElement>('[data-slot="address-skeleton"]')
+/** A linha "bairro, cidade — UF · CEP" (sem o botão). */
+const placeLine = () => document.querySelector<HTMLElement>('[data-slot="cep-place"] p')
+const changeCepButton = () => screen.getByRole('button', { name: 'Trocar CEP', hidden: true })
+const expectAddressHidden = () => {
+  for (const label of ADDRESS_LABELS) expectHidden(field(label), label)
+}
+const expectAddressVisible = () => {
+  for (const label of ADDRESS_LABELS) expectVisible(field(label), label)
+}
+/** Uma resposta da rota que só chega quando o teste mandar. */
+function pending() {
+  let resolve!: (reply: Reply) => void
+  const promise = new Promise<Reply>((done) => {
+    resolve = done
+  })
+  return { promise, resolve: (reply: Reply) => act(async () => resolve(reply)) }
+}
+/** Espera a rota responder e a tela trocar (o endereço à vista). */
+const revealed = () => waitFor(() => expectVisible(field('Rua / Avenida')))
+/** Deixa as tarefas pendentes rodarem (o `setTimeout` do hook, o `fetch`). */
+const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)))
+
+function fillIdentification() {
+  change('E-mail', EMAIL)
+  change('Nome completo', CONTACT.name)
+  change('Celular / WhatsApp', CONTACT.phone)
+  change('CPF', CPF)
+}
+
+describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
+  test('sem CEP: só o CEP à vista, com a dica e "Não sei meu CEP"; nada é cotado', async () => {
+    render(shop())
+    expectVisible(cepField())
+    const hint = screen.getByText('Só o CEP — a gente preenche o resto.')
+    expectVisible(hint)
+    expect((cepField().getAttribute('aria-describedby') ?? '').split(' ')).toContain(hint.id)
+    expectVisible(screen.getByRole('link', { name: 'Não sei meu CEP (abre em nova aba)' }))
+    expectAddressHidden()
+    expectHidden(placeLine())
+    // CEP incompleto ou inválido também não cota
+    typeCep('0131010')
+    await settle()
+    expect(route).not.toHaveBeenCalled()
+    expect(skeleton()).toBeNull()
+  })
+
+  test('8 números: cota já; consultando, o esqueleto (aria-hidden, sem aria-busy nem anúncio próprio)', async () => {
+    const reply = pending()
+    route.mockReturnValue(reply.promise)
+    const { container } = render(shop())
+    typeCep('01310100')
+    await waitFor(() =>
+      expect(route).toHaveBeenCalledExactlyOnceWith({
+        cep: '01310100',
+        itens: [{ produto: 7, variacao: 21, quantidade: 2 }],
+      }),
+    )
+    expectVisible(skeleton())
+    expect(skeleton()!.getAttribute('aria-hidden')).toBe('true')
+    expect(container.querySelector('[aria-busy]')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+    expectAddressHidden()
+    await reply.resolve(ok(PAULISTA))
+    await revealed()
+    expect(skeleton()).toBeNull()
+  })
+
+  test('resposta com local: preenche rua, bairro, cidade e UF; campos e a linha com "Trocar CEP" à vista', async () => {
+    route.mockResolvedValue(ok(PAULISTA))
+    render(shop())
+    typeCep('01310100')
+    await revealed()
+    expectAddressVisible()
+    expect(field('Rua / Avenida').value).toBe('Avenida Paulista')
+    expect(field('Bairro').value).toBe('Bela Vista')
+    expect(field('Cidade').value).toBe('São Paulo')
+    expect(field('UF').value).toBe('SP')
+    expect(field('Número').value).toBe('')
+    expectVisible(placeLine())
+    expect(placeLine()!.textContent).toBe('Bela Vista, São Paulo — SP · CEP 01310-100')
+    expectVisible(changeCepButton())
+    // o CEP grande (e a dica) sai da tela
+    expectHidden(cepField())
+    expectHidden(screen.queryByText('Só o CEP — a gente preenche o resto.'))
+  })
+
+  test('CEP geral da cidade (sem rua nem bairro): a linha "cidade — UF"', async () => {
+    route.mockResolvedValue(ok(SANTO_ANDRE))
+    render(shop())
+    typeCep('09010000')
+    await revealed()
+    expect(placeLine()!.textContent).toBe('Santo André — SP · CEP 09010-000')
+    expect(field('Rua / Avenida').value).toBe('')
+    expect(field('Bairro').value).toBe('')
+    expect(field('Cidade').value).toBe('Santo André')
+    expect(field('UF').value).toBe('SP')
+  })
+
+  test('UF fora das 27 não é preenchida: a UF fica vazia e é o 1º campo vazio (recebe o foco)', async () => {
+    const elsewhere: QuoteBody = {
+      ...PAULISTA,
+      local: { cidade: 'Cidade Nova', uf: 'XX', rua: 'Rua A', bairro: 'Bairro B' },
+    }
+    route.mockResolvedValueOnce(ok(PAULISTA)).mockResolvedValueOnce(ok(elsewhere))
+    render(shop())
+    typeCep('01310100')
+    await revealed()
+    change('Número', '1000')
+    // "Trocar CEP" leva o foco ao CEP; a nova consulta o tira de lá
+    fireEvent.click(changeCepButton())
+    typeCep('20010000')
+    await revealed()
+    expect(field('Cidade').value).toBe('Cidade Nova')
+    expect(field('UF').value).toBe('')
+    // a UF ficou vazia de verdade (não só na tela): o foco a acha como o 1º campo vazio
+    expect(document.activeElement).toBe(field('UF'))
+  })
+
+  test.each([
+    ['sem local (ViaCEP fora ou CEP sem cadastro)', ok(NO_PLACE)],
+    ['Melhor Envio fora (indisponivel)', UNAVAILABLE_REPLY],
+  ])('%s: campos à vista e vazios, a linha só com o CEP', async (_, reply) => {
+    route.mockResolvedValue(reply)
+    render(shop())
+    typeCep('01310100')
+    await revealed()
+    expectAddressVisible()
+    for (const label of ['Rua / Avenida', 'Bairro', 'Cidade', 'UF']) {
+      expect(field(label).value, label).toBe('')
+    }
+    expect(placeLine()!.textContent).toBe('CEP 01310-100')
+    expectVisible(changeCepButton())
+  })
+
+  test.each([
+    ['cep', 400, 'Informe um CEP válido (8 números).'],
+    ['naoEncontrado', 404, 'CEP não encontrado. Confira os números.'],
+  ])(
+    'CEP recusado (%s): erro no campo do CEP, campos escondidos, o foco fica',
+    async (erro, status, message) => {
+      route.mockResolvedValue({ status, body: { erro } })
+      render(shop())
+      cepField().focus()
+      typeCep('01310100')
+      await screen.findByText(message)
+      expectVisible(cepField())
+      expect(cepField().getAttribute('aria-invalid')).toBe('true')
+      expect(document.activeElement).toBe(cepField())
+      expectAddressHidden()
+      expect(skeleton()).toBeNull()
+      // o blur não apaga o erro da rota (o CEP tem 8 números válidos)
+      fireEvent.blur(cepField())
+      await settle()
+      expectVisible(screen.getByText(message))
+    },
+  )
+
+  test('endereço salvo ("Alterar"): campos à vista ao abrir, e a consulta não pisa no que veio do estado', async () => {
+    route.mockResolvedValue(ok(CENTRO_RIO))
+    const { rerender } = render(shop(false))
+    act(() => checkout.save({ email: EMAIL, contact: CONTACT, delivery: DELIVERY }))
+    rerender(shop())
+    expectAddressVisible()
+    expectHidden(cepField())
+    await waitFor(() => expect(route).toHaveBeenCalled())
+    await settle()
+    expect(field('Rua / Avenida').value).toBe('Avenida Paulista')
+    expect(field('Bairro').value).toBe('Bela Vista')
+    expect(field('Cidade').value).toBe('São Paulo')
+    expect(field('UF').value).toBe('SP')
+    expectAddressVisible()
+  })
+
+  test('F5: o endereço guardado no sessionStorage deixa os campos à vista depois de hidratar', async () => {
+    route.mockResolvedValue(ok(PAULISTA))
+    sessionStorage.setItem(
+      'checkout',
+      JSON.stringify({
+        version: 1,
+        email: EMAIL,
+        contact: CONTACT,
+        delivery: DELIVERY,
+        shipping: null,
+      }),
+    )
+    const container = document.createElement('div')
+    container.innerHTML = renderToString(shop())
+    document.body.append(container)
+    render(shop(), { container, hydrate: true })
+    expectAddressVisible()
+    expect(field('Rua / Avenida').value).toBe('Avenida Paulista')
+    await settle()
+  })
+
+  test('"Trocar CEP": o CEP volta com foco e texto selecionado; os campos somem guardando o que foi digitado', async () => {
+    route.mockResolvedValue(ok(PAULISTA))
+    render(shop())
+    typeCep('01310100')
+    await revealed()
+    change('Número', '1000')
+    changeCepButton().focus()
+    fireEvent.click(changeCepButton())
+    expectVisible(cepField())
+    expect(document.activeElement).toBe(cepField())
+    expect([cepField().selectionStart, cepField().selectionEnd]).toEqual([0, 9])
+    expectAddressHidden()
+    expectHidden(placeLine())
+    expect(field('Número').value).toBe('1000')
+    expect(field('Rua / Avenida').value).toBe('Avenida Paulista')
+    // com o mesmo CEP no campo, nada volta sozinho
+    await settle()
+    expectAddressHidden()
+  })
+
+  test('novo CEP depois de "Trocar CEP": troca só o que a consulta preencheu', async () => {
+    route.mockResolvedValueOnce(ok(PAULISTA)).mockResolvedValueOnce(ok(CENTRO_RIO))
+    render(shop())
+    typeCep('01310100')
+    await revealed()
+    // o cliente corrige o bairro: agora é dele
+    change('Bairro', 'Jardins')
+    change('Número', '1000')
+    fireEvent.click(changeCepButton())
+    typeCep('20010000')
+    await revealed()
+    expect(field('Rua / Avenida').value).toBe('Rua Primeiro de Março')
+    expect(field('Bairro').value).toBe('Jardins')
+    expect(field('Cidade').value).toBe('Rio de Janeiro')
+    expect(field('UF').value).toBe('RJ')
+    expect(field('Número').value).toBe('1000')
+    expect(placeLine()!.textContent).toBe('Centro, Rio de Janeiro — RJ · CEP 20010-000')
+  })
+
+  test('novo CEP sem local depois de "Trocar CEP": o que a consulta tinha preenchido sai', async () => {
+    route.mockResolvedValueOnce(ok(PAULISTA)).mockResolvedValueOnce(ok(NO_PLACE))
+    render(shop())
+    typeCep('01310100')
+    await revealed()
+    change('Cidade', 'São Paulo (capital)')
+    fireEvent.click(changeCepButton())
+    typeCep('20010000')
+    await waitFor(() => expect(placeLine()!.textContent).toBe('CEP 20010-000'))
+    await revealed()
+    expect(field('Rua / Avenida').value).toBe('')
+    expect(field('Bairro').value).toBe('')
+    expect(field('UF').value).toBe('')
+    // o que o cliente digitou fica
+    expect(field('Cidade').value).toBe('São Paulo (capital)')
+  })
+
+  test('o mesmo CEP digitado de novo revela os campos sem esperar outra resposta', async () => {
+    route.mockResolvedValueOnce(ok(PAULISTA)).mockReturnValue(new Promise<Reply>(() => {}))
+    render(shop())
+    typeCep('01310100')
+    await revealed()
+    fireEvent.click(changeCepButton())
+    typeCep('0131010')
+    expectAddressHidden()
+    typeCep('01310100')
+    expectAddressVisible()
+    expect(field('Rua / Avenida').value).toBe('Avenida Paulista')
+  })
+
+  test('recotação (os itens mudam) não esconde os campos já à vista', async () => {
+    route.mockResolvedValueOnce(ok(PAULISTA)).mockReturnValue(new Promise<Reply>(() => {}))
+    const { rerender } = render(shop())
+    typeCep('01310100')
+    await revealed()
+    rerender(page(true, [{ ...VELA, quantity: 3 }]))
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
+    expectAddressVisible()
+    expect(skeleton()).toBeNull()
+  })
+
+  test('sem linha vendável: campos à vista e nada é cotado', async () => {
+    render(page())
+    typeCep('01310100')
+    await settle()
+    expectAddressVisible()
+    expectVisible(cepField())
+    // a dica prometeria preencher o que já está à vista
+    expectHidden(screen.queryByText('Só o CEP — a gente preenche o resto.'))
+    expect(route).not.toHaveBeenCalled()
+  })
+
+  test('axe sem violações consultando e com o endereço à vista', async () => {
+    const reply = pending()
+    route.mockReturnValue(reply.promise)
+    const { container } = render(shop())
+    typeCep('01310100')
+    await waitFor(() => expect(skeleton()).not.toBeNull())
+    expect(await axeViolations(container)).toEqual([])
+    await reply.resolve(ok(PAULISTA))
+    await revealed()
+    expect(await axeViolations(container)).toEqual([])
+  })
+})
+
+describe('DeliveryForm: foco quando o CEP sai da tela (13C2)', () => {
+  test('estava no CEP: depois da consulta, vai ao Número', async () => {
+    route.mockResolvedValue(ok(PAULISTA))
+    render(shop())
+    cepField().focus()
+    typeCep('01310100')
+    await revealed()
+    expect(document.activeElement).toBe(field('Número'))
+  })
+
+  test('estava no CEP, endereço à mão (sem local): vai à Rua', async () => {
+    route.mockResolvedValue(ok(NO_PLACE))
+    render(shop())
+    cepField().focus()
+    typeCep('01310100')
+    await revealed()
+    expect(document.activeElement).toBe(field('Rua / Avenida'))
+  })
+
+  test('com "Sem número" marcado: vai à caixa', async () => {
+    route.mockResolvedValue(ok(CENTRO_RIO))
+    const { rerender } = render(shop(false))
+    act(() => checkout.save({ delivery: { ...DELIVERY, number: 'S/N' } }))
+    rerender(shop())
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(1))
+    await settle()
+    fireEvent.click(changeCepButton())
+    typeCep('20010000')
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
+    await revealed()
+    expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'Sem número' }))
+  })
+
+  test('estava em outro campo: o foco fica nele (WCAG 3.2.2)', async () => {
+    route.mockResolvedValue(ok(PAULISTA))
+    render(shop())
+    typeCep('01310100')
+    const name = field('Nome completo')
+    name.focus()
+    await revealed()
+    expect(document.activeElement).toBe(name)
+  })
+})
+
+describe('DeliveryForm: envio e resumo com o endereço escondido (13C2)', () => {
+  test('o resumo não tem link para campo escondido: só Identificação e CEP', async () => {
+    render(shop())
+    await submit()
+    await waitFor(() => expect(document.activeElement).toBe(summary()))
+    expect(summaryTexts()).toEqual([
+      'Digite seu e-mail.',
+      'Digite seu nome e sobrenome.',
+      'Informe o celular.',
+      'Informe o CPF.',
+      'Informe o CEP.',
+    ])
+    expectAddressHidden()
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  test('consulta em andamento e nenhum erro à vista: os campos aparecem e os erros deles vão ao resumo', async () => {
+    route.mockReturnValue(new Promise<Reply>(() => {}))
+    render(shop())
+    fillIdentification()
+    typeCep('01310100')
+    await waitFor(() => expect(skeleton()).not.toBeNull())
+    await submit()
+    await waitFor(() => expect(document.activeElement).toBe(summary()))
+    expectAddressVisible()
+    expect(skeleton()).toBeNull()
+    expect(summaryTexts()).toEqual([
+      'Digite a rua.',
+      'Digite o número ou marque "Sem número".',
+      'Digite o bairro.',
+      'Digite a cidade.',
+      'Selecione a UF.',
+    ])
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  test('CEP recusado pela rota: o envio não passa e o erro volta no campo e no resumo', async () => {
+    route.mockResolvedValue({ status: 404, body: { erro: 'naoEncontrado' } })
+    render(shop())
+    fillIdentification()
+    typeCep('01310100')
+    await screen.findByText('CEP não encontrado. Confira os números.')
+    await submit()
+    await waitFor(() => expect(summaryTexts()).toEqual(['CEP não encontrado. Confira os números.']))
+    expect(cepField().getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getAllByText('CEP não encontrado. Confira os números.')).toHaveLength(2)
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  test('"Trocar CEP" sem CEP novo e enviar: os campos voltam e nada é enviado', async () => {
+    route.mockResolvedValue(ok(PAULISTA))
+    render(shop())
+    fillIdentification()
+    typeCep('01310100')
+    await revealed()
+    change('Número', '1000')
+    fireEvent.click(changeCepButton())
+    expectAddressHidden()
+    await submit()
+    await waitFor(() => expectAddressVisible())
+    expect(router.push).not.toHaveBeenCalled()
+    expect(document.activeElement).not.toBe(document.body)
+    // o botão não fica preso em "Enviando…"
+    expect(submitButton().getAttribute('aria-disabled')).toBeNull()
+    // agora com o endereço à vista, o envio passa
+    await submit()
+    await waitFor(() => expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/pagamento'))
   })
 })

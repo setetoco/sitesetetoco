@@ -3,20 +3,31 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useId, useRef, type ReactNode } from 'react'
-import { useForm, useWatch } from 'react-hook-form'
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react'
+import { useForm, useWatch, type FieldErrors, type Resolver } from 'react-hook-form'
 import { z } from 'zod'
 
 import { readSaved } from '@/components/Cart/useShippingQuote'
-import { BrField } from '@/components/store/BrField'
+import { CEP_ERRORS } from '@/components/Shipping/messages'
+import { useShippingQuoteFor } from '@/components/Shipping/useShippingQuoteFor'
+import { BrField, formatBrValue } from '@/components/store/BrField'
 import { ErrorSummary } from '@/components/store/ErrorSummary'
 import { Field, FieldShell, fieldControlClass } from '@/components/store/Field'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Icon } from '@/components/ui/icon'
 import { Label } from '@/components/ui/label'
-import { cpfSchema } from '@/lib/brFields'
+import { cepSchema, cpfSchema } from '@/lib/brFields'
 import { BR_STATES } from '@/lib/brStates'
+import type { CartLineData } from '@/lib/cart/lines'
 import {
   contactSchema,
   deliverySchema,
@@ -76,6 +87,50 @@ const EMPTY: Record<Name, string> = {
   reference: '',
 }
 const FIELD_ORDER = Object.keys(EMPTY) as Name[]
+
+/** Os campos do cartão Endereço abaixo do CEP: escondidos até haver endereço. */
+const ADDRESS_FIELDS: Name[] = [
+  'street',
+  'number',
+  'complement',
+  'district',
+  'city',
+  'state',
+  'recipient',
+  'reference',
+]
+
+/** O que a consulta do CEP preenche (`local` da cotação). */
+type FilledName = 'street' | 'district' | 'city' | 'state'
+
+const isUf = (uf: string) => BR_STATES.some((state) => state.uf === uf)
+
+/** O que o `resolver` lê a cada validação (o `context` do useForm). */
+type Validation = {
+  /** O CEP que a rota recusou e a mensagem dela, enquanto essa for a resposta na tela. */
+  rejected: RefObject<{ cep: string; message: string } | null>
+}
+
+const validate = zodResolver(schema)
+
+/**
+ * O erro da rota ("CEP não encontrado…") é daquele CEP: o blur e o envio o
+ * mantêm enquanto o campo tiver o CEP recusado. Sem isto, a validação o
+ * apagava (o CEP tem 8 números válidos) e o envio passaria.
+ */
+const resolver: Resolver<Values, Validation, z.output<typeof schema>> = async (
+  values,
+  validation,
+  options,
+) => {
+  const result = await validate(values, validation, options)
+  const rejected = validation?.rejected.current
+  if (!rejected || values.postalCode !== rejected.cep) return result
+  return {
+    values: {},
+    errors: { ...result.errors, postalCode: { type: 'server', message: rejected.message } },
+  }
+}
 
 /**
  * Textos só do resumo de erros: longe do campo, "Obrigatório." e "Selecione."
@@ -152,14 +207,24 @@ function Card({
  * - Envio válido: o estado do checkout recebe só os campos do contrato (o CPF
  *   fica em memória) e a tela vai ao Pagamento.
  * - Pedido de foco do Pagamento (sem o CPF): consumido uma vez, foca o CPF.
+ * - Endereço "CEP primeiro" (`cep-hero`, `addr-skel` e `cep-loc` do protótipo): o
+ *   CEP válido vai à cotação do frete (`lines`: as linhas da guarda); consultando,
+ *   o esqueleto; a resposta preenche rua, bairro, cidade e UF (só o campo vazio
+ *   ou o que ela mesma preencheu) e mostra os campos, com a linha do lugar e
+ *   "Trocar CEP". Sem endereço na resposta ou com o frete fora: à mão. CEP
+ *   recusado: erro no campo. Os campos escondidos ficam no formulário (`hidden`,
+ *   fora do Tab, do leitor e do resumo); só "Trocar CEP" os esconde de novo.
+ * - Envio com o endereço escondido nunca passa: os campos aparecem (com os
+ *   erros deles no resumo, se não houver erro à vista).
  */
-export function DeliveryForm() {
+export function DeliveryForm({ lines }: { lines: CartLineData[] }) {
   const uid = useId()
   const idOf = (name: Name) => `${uid}${name}`
   const router = useRouter()
   const checkout = useCheckoutState()
   const { hydrated, save, takeFocusRequest } = checkout
   const accountEmail = useAuth().user?.email ?? undefined
+  const rejectedCep = useRef<{ cep: string; message: string } | null>(null)
   const {
     control,
     register,
@@ -167,10 +232,13 @@ export function DeliveryForm() {
     getValues,
     setValue,
     setFocus,
+    setError,
     clearErrors,
-    formState: { errors, submitCount, isSubmitting, isSubmitSuccessful },
-  } = useForm<Values, unknown, z.output<typeof schema>>({
-    resolver: zodResolver(schema),
+    getFieldState,
+    formState: { errors, submitCount, isSubmitting },
+  } = useForm<Values, Validation, z.output<typeof schema>>({
+    resolver,
+    context: { rejected: rejectedCep },
     defaultValues: { ...EMPTY, noNumber: false },
     mode: 'onBlur',
     reValidateMode: 'onBlur',
@@ -206,6 +274,112 @@ export function DeliveryForm() {
     if (takeFocusRequest() === 'cpf') setFocus('cpf')
   }, [hydrated, takeFocusRequest, setFocus])
 
+  // A cotação do frete pelo CEP do campo (só o válido); a 13C3 usa a mesma para a Forma de envio.
+  const parsedCep = cepSchema.safeParse(useWatch({ control, name: 'postalCode' }))
+  const cep = parsedCep.success ? parsedCep.data : null
+  const { view, canQuote } = useShippingQuoteFor(cep, lines)
+  /** A rota respondeu por este CEP com endereço (ou sem) para preencher à mão. */
+  const answered =
+    view.status === 'ready' || (view.status === 'error' && view.erro === 'indisponivel')
+  const serverError = view.status === 'error' ? CEP_ERRORS[view.erro] : undefined
+
+  // O erro da rota é da resposta na tela: cada resposta com ele marca o campo, a seguinte sem
+  // ele o tira. Por `setError`, que não move o foco (o padrão do carrinho).
+  useEffect(() => {
+    rejectedCep.current =
+      view.status === 'error' && serverError ? { cep: view.cep, message: serverError } : null
+    if (serverError) setError('postalCode', { type: 'server', message: serverError })
+    else if (getFieldState('postalCode').error?.type === 'server') clearErrors('postalCode')
+  }, [view, serverError, setError, clearErrors, getFieldState])
+
+  /**
+   * O que a consulta escreveu (e para qual CEP): o campo é dela enquanto tiver esse valor.
+   * O que veio do estado ou o cliente digitou nunca é trocado. Antes da pintura e antes do
+   * efeito do foco: os campos aparecem já preenchidos e o foco acha o 1º vazio de verdade.
+   */
+  const filled = useRef<{ cep: string | null; values: Partial<Record<FilledName, string>> }>({
+    cep: null,
+    values: {},
+  })
+  useLayoutEffect(() => {
+    if (view.status !== 'ready' && !(view.status === 'error' && view.erro === 'indisponivel')) {
+      return
+    }
+    const local = view.status === 'ready' ? view.body.local : null
+    // O mesmo CEP sem endereço (ViaCEP fora numa recotação): o que a consulta pôs segue certo.
+    if (!local && filled.current.cep === view.cep) return
+    const next: Record<FilledName, string> = {
+      street: local?.rua ?? '',
+      district: local?.bairro ?? '',
+      city: local?.cidade ?? '',
+      state: local && isUf(local.uf) ? local.uf : '',
+    }
+    for (const name of Object.keys(next) as FilledName[]) {
+      const current = getValues(name)
+      if (current !== '' && current !== filled.current.values[name]) continue
+      filled.current.values[name] = next[name]
+      if (current !== next[name]) {
+        setValue(name, next[name], { shouldValidate: !!getFieldState(name).error })
+      }
+    }
+    filled.current.cep = view.cep
+  }, [view, getValues, setValue, getFieldState])
+
+  /** Os campos do endereço à vista: pela resposta, pelo endereço salvo ou pelo envio. */
+  const [revealed, setRevealed] = useState(false)
+  /** "Trocar CEP" com este CEP no campo: a resposta dele só revela de novo depois de o CEP mudar. */
+  const [changing, setChanging] = useState<{ cep: string | null } | null>(null)
+  /** O endereço salvo ("Alterar", F5) é lido uma vez, depois do `hydrated`. */
+  const [savedRead, setSavedRead] = useState(false)
+  if (hydrated && !savedRead) {
+    setSavedRead(true)
+    if (checkout.delivery) setRevealed(true)
+  }
+  if (changing && changing.cep !== cep) setChanging(null)
+  if (!revealed && !changing && answered) setRevealed(true)
+
+  // Sem linha vendável a rota não é chamada (a guarda da 13D já leva ao carrinho): à vista, por defesa.
+  const addressShown = !canQuote || revealed
+  /** O CEP grande: até haver endereço, sem cotação possível ou com o CEP recusado. */
+  const heroShown = !addressShown || !canQuote || !!serverError
+  const isShown = (name: Name) =>
+    name === 'postalCode' ? heroShown : ADDRESS_FIELDS.includes(name) ? addressShown : true
+
+  /** O pedido de foco para quando a tela trocar: o CEP ("Trocar CEP") ou o endereço (envio). */
+  const focusNext = useRef<'cep' | 'address' | null>(null)
+  const heroRef = useRef<HTMLDivElement>(null)
+  // Antes da pintura (o navegador ainda não tirou o foco do campo escondido): o foco nunca cai no `body`.
+  useLayoutEffect(() => {
+    const wanted = focusNext.current
+    if (heroShown) {
+      if (wanted !== 'cep') return
+      focusNext.current = null
+      // Direto no input: o `setFocus` do react-hook-form espera um `setTimeout`, e até lá o
+      // foco cairia no `body` (o botão em foco acabou de sair da tela).
+      const input = document.getElementById(`${uid}postalCode`) as HTMLInputElement | null
+      input?.focus()
+      input?.select()
+      return
+    }
+    // O CEP grande saiu da tela com o foco nele: vai ao 1º campo vazio do endereço (o Número
+    // depois da consulta, a Rua à mão); fora dele, o foco fica onde está (WCAG 3.2.2).
+    if (wanted !== 'address' && !heroRef.current?.contains(document.activeElement)) return
+    focusNext.current = null
+    const empty = (['street', 'number', 'district', 'city', 'state'] as const).find(
+      (name) => !getValues(name),
+    )
+    const target = empty ?? 'number'
+    // Com "Sem número" o campo fica desligado: o foco vai à caixa.
+    const id = target === 'number' && getValues('noNumber') ? `${uid}noNumber` : `${uid}${target}`
+    document.getElementById(id)?.focus()
+  }, [heroShown, getValues, uid])
+
+  const changeCep = () => {
+    focusNext.current = 'cep'
+    setChanging({ cep })
+    setRevealed(false)
+  }
+
   const noNumber = useWatch({ control, name: 'noNumber' })
   const toggleNoNumber = (checked: boolean) => {
     setValue('noNumber', checked)
@@ -219,13 +393,24 @@ export function DeliveryForm() {
       ? []
       : FIELD_ORDER.flatMap((name) => {
           const error = errors[name]
-          if (!error?.message) return []
+          // campo escondido: o link não teria onde focar
+          if (!error?.message || !isShown(name)) return []
           const own = SUMMARY_TEXT[name]
           const message = own?.type === error.type ? own.message : error.message
           return [{ fieldId: idOf(name), message }]
         })
 
+  /** Pedido de envio já aceito: o botão fica "Enviando…" até a troca de tela. */
+  const [leaving, setLeaving] = useState(false)
+
+  // Envio com o endereço escondido nunca passa: o cliente vê o endereço antes de seguir.
   const onValid = (values: z.output<typeof schema>) => {
+    if (!addressShown) {
+      focusNext.current = 'address'
+      setRevealed(true)
+      return
+    }
+    setLeaving(true)
     save({
       email: values.email,
       contact: knownFields(contactSchema, values) as CheckoutContact,
@@ -235,8 +420,27 @@ export function DeliveryForm() {
     router.push('/checkout/pagamento')
   }
 
+  // Com o endereço escondido e nenhum erro à vista, os campos aparecem com os erros deles.
+  const onInvalid = (invalid: FieldErrors<Values>) => {
+    if (!addressShown && !FIELD_ORDER.some((name) => invalid[name] && isShown(name))) {
+      setRevealed(true)
+    }
+  }
+
+  const ready = view.status === 'ready' ? view : null
+  const local = ready?.body.local
+  const place = local
+    ? `${local.bairro ? `${local.bairro}, ` : ''}${local.cidade} — ${local.uf}`
+    : null
+  const hintId = `${uid}cepHint`
+
   return (
-    <form noValidate onSubmit={handleSubmit(onValid)} className="flex flex-col gap-4.5">
+    <form
+      noValidate
+      // dentro do evento: o `onValid` grava o pedido de foco (um `ref`)
+      onSubmit={(event) => handleSubmit(onValid, onInvalid)(event)}
+      className="flex flex-col gap-4.5"
+    >
       <ErrorSummary errors={summaryErrors} focusKey={submitCount} />
 
       <Card
@@ -293,7 +497,11 @@ export function DeliveryForm() {
         intro="Informe onde o pedido deve chegar. Nada é cobrado nesta etapa."
       >
         {/* `.cep-hero`: o CEP no topo, maior e com o espaçamento de código. */}
-        <div className="mb-4.5 flex max-w-80 flex-col gap-1 [&_input]:min-h-13 [&_input]:text-lg [&_input]:font-semiforte [&_input]:tracking-codigo">
+        <div
+          ref={heroRef}
+          hidden={!heroShown}
+          className="mb-4.5 flex max-w-80 flex-col gap-1 [&_input]:min-h-13 [&_input]:text-lg [&_input]:font-semiforte [&_input]:tracking-codigo"
+        >
           <BrField
             control={control}
             name="postalCode"
@@ -306,18 +514,62 @@ export function DeliveryForm() {
               </>
             }
             placeholder="00000-000"
+            describedBy={addressShown ? undefined : hintId}
           />
-          <a
-            href={CEP_SEARCH_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-11 items-center self-start text-sm text-destaque-texto underline underline-offset-4 hover:text-texto-primario"
-          >
-            Não sei meu CEP <span className="sr-only">(abre em nova aba)</span>
-          </a>
+          {/* `.ch-help`: a dica e o link na mesma linha (quebra em 320 px). */}
+          <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-texto-secundario">
+            {addressShown ? null : <span id={hintId}>Só o CEP — a gente preenche o resto.</span>}
+            <a
+              href={CEP_SEARCH_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center text-destaque-texto underline underline-offset-4 hover:text-texto-primario"
+            >
+              Não sei meu CEP <span className="sr-only">(abre em nova aba)</span>
+            </a>
+          </p>
         </div>
 
-        <div className="grid gap-3.5 sm:grid-cols-2">
+        {/* `.addr-skel`: consultando, reserva o lugar do endereço. Sem `aria-busy` (calaria o
+            anúncio da espera, que é da Forma de envio). */}
+        {!addressShown && view.status === 'loading' ? (
+          <div data-slot="address-skeleton" aria-hidden className="grid gap-3">
+            <div className="esqueleto h-11 rounded-controle" />
+            <div className="esqueleto h-11 w-11/20 rounded-controle" />
+            <div className="esqueleto h-11 rounded-controle" />
+          </div>
+        ) : null}
+
+        {/* `.cep-loc`: o lugar do CEP e "Trocar CEP", no lugar do CEP grande. */}
+        <div
+          data-slot="cep-place"
+          hidden={heroShown}
+          className="mb-4 flex min-h-11 items-center gap-2 rounded-controle border border-borda-padrao bg-superficie-elevada pl-3.5 text-sm"
+        >
+          <Icon name="mapPin" className="shrink-0 text-destaque-texto" />
+          <p className="min-w-0 py-2 leading-compacta text-pretty">
+            {place ? (
+              <>
+                <span className="font-semiforte text-texto-primario">{place}</span>
+                {' · '}
+              </>
+            ) : null}
+            <span className="whitespace-nowrap text-texto-secundario tnum">
+              CEP {formatBrValue('cep', cep ?? '')}
+            </span>
+          </p>
+          <Button
+            variant="link"
+            size="md"
+            onClick={changeCep}
+            // 44 px por cima da borda da linha (`-my-px`): a linha fica com os 44 px do campo.
+            className="-my-px ml-auto shrink-0 px-3 text-sm font-medio text-destaque-texto no-underline hover:text-acao-primaria-hover hover:underline"
+          >
+            Trocar CEP
+          </Button>
+        </div>
+
+        <div hidden={!addressShown} className="grid gap-3.5 sm:grid-cols-2">
           <Field
             id={idOf('street')}
             label="Rua / Avenida"
@@ -427,12 +679,7 @@ export function DeliveryForm() {
             <Icon name="arrowLeft" />
             Voltar ao carrinho
           </Link>
-          <Button
-            type="submit"
-            variant="highlight"
-            size="lg"
-            pending={isSubmitting || isSubmitSuccessful}
-          >
+          <Button type="submit" variant="highlight" size="lg" pending={isSubmitting || leaving}>
             Continuar para o pagamento
             <Icon name="arrowRight" />
           </Button>
