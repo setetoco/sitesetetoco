@@ -167,6 +167,24 @@ const startValues = (data: CheckoutData, accountEmail: string | undefined): Part
   postalCode: data.delivery?.postalCode ?? readSaved()?.cep,
 })
 
+/** Aviso de erro dentro de um cartão (ícone + texto), como o erro de campo. */
+function CardAlert({
+  id,
+  className,
+  children,
+}: {
+  id: string
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <p id={id} className={cn('flex items-start gap-1.5 text-sm text-feedback-erro-texto', className)}>
+      <Icon name="alert" className="mt-0.5 shrink-0" />
+      <span>{children}</span>
+    </p>
+  )
+}
+
 /** Cartão numerado do formulário (`.card` de checkout-entrega.html); o número é decorativo. */
 function Card({
   step,
@@ -478,16 +496,14 @@ export function DeliveryForm({
   // O resumo do pedido acompanha a opção marcada: nome e preço (a recotação pode mudar o
   // preço) ou `null`. Só quando muda: o `ref` guarda o último enviado.
   const chosenName = chosen ? `${chosen.transportadora} ${chosen.nome}` : null
-  const chosenCents = chosen?.precoCentavos ?? null
-  const reported = useRef<string>(JSON.stringify(null))
+  const chosenCents = chosen?.precoCentavos ?? 0
+  const reported = useRef<string | null>(null)
   useEffect(() => {
     if (!onShippingChange) return
-    const shipping =
-      chosenName !== null && chosenCents !== null ? { name: chosenName, cents: chosenCents } : null
-    const key = JSON.stringify(shipping)
+    const key = chosenName === null ? null : `${chosenName}|${chosenCents}`
     if (reported.current === key) return
     reported.current = key
-    onShippingChange(shipping)
+    onShippingChange(chosenName === null ? null : { name: chosenName, cents: chosenCents })
   }, [chosenName, chosenCents, onShippingChange])
 
   // Antes do 1º envio, o erro do blur fica só no campo. O da escolha vem depois do endereço.
@@ -790,13 +806,9 @@ export function DeliveryForm({
         ) : null}
         {noQuote ? (
           <div className="flex flex-col items-start gap-3">
-            <p
-              id={shippingIds.noQuote}
-              className="flex items-start gap-1.5 text-sm text-pretty text-feedback-erro-texto"
-            >
-              <Icon name="alert" className="mt-0.5 shrink-0" />
-              <span>{noQuote}</span>
-            </p>
+            <CardAlert id={shippingIds.noQuote} className="text-pretty">
+              {noQuote}
+            </CardAlert>
             {view.status === 'error' ? (
               <Button variant="primary" size="md" onClick={retry}>
                 Tentar de novo
@@ -813,13 +825,9 @@ export function DeliveryForm({
         />
         {/* `.ship-err-wrap`: sem `role="alert"` (quem anuncia é o resumo, que recebe o foco). */}
         {shippingMissing ? (
-          <p
-            id={shippingIds.error}
-            className="mt-2.5 flex items-start gap-1.5 text-sm text-feedback-erro-texto"
-          >
-            <Icon name="alert" className="mt-0.5 shrink-0" />
-            <span>{CHOOSE_SHIPPING}</span>
-          </p>
+          <CardAlert id={shippingIds.error} className="mt-2.5">
+            {CHOOSE_SHIPPING}
+          </CardAlert>
         ) : null}
       </Card>
 

@@ -608,9 +608,10 @@ async function chooseShipping() {
   change('Comece pelo CEP', DELIVERY.postalCode)
   fireEvent.click(await screen.findByRole('radio', { name: /^Correios PAC,/ }))
 }
+const radio = (name: 'PAC' | 'SEDEX') =>
+  screen.getByRole('radio', { name: new RegExp(`^Correios ${name},`) }) as HTMLInputElement
 /** Escolhe a opção (o rádio) já na tela. */
-const pick = (name: 'PAC' | 'SEDEX') =>
-  fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^Correios ${name},`) }))
+const pick = (name: 'PAC' | 'SEDEX') => fireEvent.click(radio(name))
 const UNAVAILABLE_REPLY: Reply = { status: 503, body: { erro: 'indisponivel' } }
 
 /**
@@ -1334,8 +1335,6 @@ const NO_DELIVERY_TEXT = 'Não entregamos neste CEP pelos Correios.'
 const CHOOSE_TEXT = 'Escolha uma forma de envio.'
 
 const shippingCard = () => screen.getByRole('region', { name: 'Forma de envio' })
-const radio = (name: 'PAC' | 'SEDEX') =>
-  screen.getByRole('radio', { name: new RegExp(`^Correios ${name},`) }) as HTMLInputElement
 const checkedRadios = () =>
   within(shippingCard())
     .queryAllByRole('radio')
