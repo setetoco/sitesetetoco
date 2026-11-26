@@ -77,16 +77,16 @@ export function useCartState(timeoutMs = 10_000): {
   // ele), antes do 1º desenho depois da hidratação. Por isso vale também a chave
   // do 1º desenho (o inicializador já roda no navegador, antes dos efeitos) até a
   // chave ou o carrinho aparecerem depois da hidratação; daí em diante, a chave
-  // sumir é o plugin descartando. Na produção (sem StrictMode) a chave fica lá.
-  const [savedOnMount] = useState(hasSavedCart)
-  const [mountSettled, setMountSettled] = useState(false)
-  if (hydrated && (savedCart || cart) && !mountSettled) setMountSettled(true)
+  // sumir é o plugin descartando. Na produção (sem StrictMode) a espera não existe.
+  const [awaitingMountKey, setAwaitingMountKey] = useState(
+    () => process.env.NODE_ENV !== 'production' && hasSavedCart(),
+  )
+  if (awaitingMountKey && hydrated && (savedCart || cart)) setAwaitingMountKey(false)
   const [timedOut, setTimedOut] = useState(false)
 
   const waiting =
     !hydrated ||
-    (!cart &&
-      (user === undefined || hasAccountCart(user) || savedCart || (savedOnMount && !mountSettled)))
+    (!cart && (user === undefined || hasAccountCart(user) || savedCart || awaitingMountKey))
   // Ajuste no desenho (padrão do React para estado que segue outro valor).
   if (!waiting && timedOut) setTimedOut(false)
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 
 import { CartLoadError } from '@/components/Cart/CartLoadError'
 import { LoadingAnnouncer, SkeletonText } from '@/components/store/Skeleton'
@@ -11,7 +11,7 @@ import { CheckoutSummary } from './CheckoutSummary'
 import { DeliveryForm } from './DeliveryForm'
 import { useCheckoutGuard } from './useCheckoutGuard'
 
-type Shipping = { name: string; cents: number } | null
+type Shipping = ComponentProps<typeof CheckoutSummary>['shipping']
 
 /**
  * O `main#conteudo` de checkout-entrega.html (1080 px; 10/14/56 px no celular,
