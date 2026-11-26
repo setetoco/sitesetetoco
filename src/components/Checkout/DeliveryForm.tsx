@@ -351,8 +351,9 @@ export function DeliveryForm({ lines }: { lines: CartLineData[] }) {
   if (changing && changing.cep !== cep) setChanging(null)
   if (!revealed && !changing && answered) setRevealed(true)
   /**
-   * O cliente está corrigindo o CEP: desde a recusa da rota até a próxima resposta com
-   * endereço. O erro sumir ou o CEP ficar incompleto no meio da correção não o encerra.
+   * O cliente está corrigindo o CEP: desde a recusa da rota até a próxima resposta que não
+   * o recuse (`answered`). O erro sumir ou o CEP ficar incompleto no meio da correção não o
+   * encerra.
    */
   const [fixingCep, setFixingCep] = useState(false)
   if (serverError && !fixingCep) setFixingCep(true)
