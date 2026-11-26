@@ -210,10 +210,12 @@ function Card({
  * - Pedido de foco do Pagamento (sem o CPF): consumido uma vez, foca o CPF.
  * - Endereço "CEP primeiro" (`cep-hero`, `addr-skel` e `cep-loc` do protótipo): o
  *   CEP válido vai à cotação do frete (`lines`: as linhas da guarda); consultando,
- *   o esqueleto; a resposta preenche rua, bairro, cidade e UF (só o campo vazio
- *   ou o que ela mesma preencheu; outro CEP no campo já apaga o que ela
- *   preencheu) e mostra os campos, com a linha do lugar e
- *   "Trocar CEP". Sem endereço na resposta ou com o frete fora: à mão. CEP
+ *   o esqueleto; a resposta preenche rua, bairro, cidade e UF e mostra os campos,
+ *   com a linha do lugar e "Trocar CEP". Esses 4 campos são do CEP: outro CEP
+ *   válido no campo os esvazia já (também os do endereço salvo e os que o cliente
+ *   digitou) e a resposta dele os preenche; com o mesmo CEP, a resposta só mexe no
+ *   campo vazio ou no que ela mesma preencheu. Número, complemento, quem recebe e
+ *   referência nunca mudam. Sem endereço na resposta ou com o frete fora: à mão. CEP
  *   recusado: erro no campo, e o CEP fica à vista até a resposta do CEP corrigido.
  *   Os campos escondidos ficam no formulário (`hidden`, fora do Tab, do leitor e
  *   do resumo); só "Trocar CEP" os esconde de novo.
@@ -250,6 +252,15 @@ export function DeliveryForm({ lines }: { lines: CartLineData[] }) {
     shouldFocusError: false,
   })
 
+  /**
+   * De qual CEP são rua, bairro, cidade e UF, e o que a consulta escreveu neles: o campo é
+   * da consulta enquanto tiver esse valor.
+   */
+  const filled = useRef<{ cep: string | null; values: Partial<Record<FilledName, string>> }>({
+    cep: null,
+    values: {},
+  })
+
   // Valores iniciais: depois de ler o `sessionStorage` (`hydrated`), uma vez só.
   const started = useRef(false)
   useEffect(() => {
@@ -261,6 +272,8 @@ export function DeliveryForm({ lines }: { lines: CartLineData[] }) {
       if (value && !getValues(name)) setValue(name, value)
     }
     if (getValues('number') === NO_NUMBER) setValue('noNumber', true)
+    // O endereço salvo é do CEP salvo.
+    filled.current.cep = checkout.delivery?.postalCode ?? null
   }, [hydrated, checkout, accountEmail, getValues, setValue])
 
   // O e-mail da conta, quando o login chegar (pode ser depois da 1ª renderização).
@@ -306,21 +319,22 @@ export function DeliveryForm({ lines }: { lines: CartLineData[] }) {
   }, [view, serverError, setError, clearErrors, getFieldState])
 
   /**
-   * O que a consulta escreveu (e para qual CEP): o campo é dela enquanto tiver esse valor.
-   * O que veio do estado ou o cliente digitou nunca é trocado. Antes da pintura e antes do
-   * efeito do foco: os campos aparecem já preenchidos e o foco acha o 1º vazio de verdade.
+   * Rua, bairro, cidade e UF são do CEP (`filled`):
+   * - outro CEP válido: os 4 saem já, no `loading`, sem esperar a resposta (ela pode não vir,
+   *   e o envio gravaria o endereço antigo com o CEP novo), e passam a ser do CEP novo; a
+   *   resposta dele os preenche (vazio onde ela não traz);
+   * - o mesmo CEP (recotação, "Tentar de novo", o CEP salvo ao abrir): a resposta só mexe no
+   *   campo vazio ou no que a consulta escreveu e o cliente não mudou. O que veio do estado ou
+   *   o cliente digitou para este CEP (também durante a consulta dele) nunca é trocado.
+   * Antes da pintura e antes do efeito do foco: os campos aparecem já preenchidos e o foco
+   * acha o 1º vazio de verdade.
    */
-  const filled = useRef<{ cep: string | null; values: Partial<Record<FilledName, string>> }>({
-    cep: null,
-    values: {},
-  })
   useLayoutEffect(() => {
     // CEP incompleto: nada muda.
     if (view.status === 'idle') return
-    // O mesmo CEP sem endereço novo (ViaCEP fora numa recotação): o que a consulta pôs segue certo.
-    if (!local && filled.current.cep === view.cep) return
-    // CEP novo: o que a consulta do anterior escreveu sai já, sem esperar a resposta (ela pode
-    // não vir, e o envio gravaria o endereço antigo com o CEP novo).
+    const sameCep = filled.current.cep === view.cep
+    // O mesmo CEP sem endereço novo (consultando, ViaCEP ou frete fora): nada muda.
+    if (!local && sameCep) return
     const next: Record<FilledName, string> = {
       street: local?.rua ?? '',
       district: local?.bairro ?? '',
@@ -329,7 +343,7 @@ export function DeliveryForm({ lines }: { lines: CartLineData[] }) {
     }
     for (const name of Object.keys(next) as FilledName[]) {
       const current = getValues(name)
-      if (current !== '' && current !== filled.current.values[name]) continue
+      if (sameCep && current !== '' && current !== filled.current.values[name]) continue
       filled.current.values[name] = next[name]
       if (current !== next[name]) {
         setValue(name, next[name], { shouldValidate: !!getFieldState(name).error })

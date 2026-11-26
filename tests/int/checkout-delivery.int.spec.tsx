@@ -789,6 +789,41 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     expectAddressVisible()
   })
 
+  test('endereço salvo ("Alterar") e outro CEP: rua, bairro, cidade e UF passam a ser os do CEP novo; número e complemento ficam', async () => {
+    route.mockResolvedValueOnce(ok(PAULISTA)).mockResolvedValueOnce(ok(CENTRO_RIO))
+    const { rerender } = render(shop(false))
+    act(() =>
+      checkout.save({
+        email: EMAIL,
+        contact: CONTACT,
+        cpf: CPF,
+        delivery: { ...DELIVERY, complement: 'Apto 12' },
+      }),
+    )
+    rerender(shop())
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(1))
+    await settle()
+    fireEvent.click(changeCepButton())
+    typeCep('20010000')
+    await revealed()
+    expect(placeLine()!.textContent).toBe('Centro, Rio de Janeiro — RJ · CEP 20010-000')
+    expectAddress('Rua Primeiro de Março', 'Centro', 'Rio de Janeiro', 'RJ')
+    expect(field('Número').value).toBe('1000')
+    expect(field('Complemento (opcional)').value).toBe('Apto 12')
+    // o que é gravado é o endereço do CEP novo, não a Paulista com o CEP do Rio
+    await submit()
+    await waitFor(() => expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/pagamento'))
+    expect(checkout.delivery).toMatchObject({
+      postalCode: '20010000',
+      street: 'Rua Primeiro de Março',
+      number: '1000',
+      complement: 'Apto 12',
+      district: 'Centro',
+      city: 'Rio de Janeiro',
+      state: 'RJ',
+    })
+  })
+
   test('F5: o endereço guardado no sessionStorage deixa os campos à vista depois de hidratar', async () => {
     route.mockResolvedValue(ok(PAULISTA))
     sessionStorage.setItem(
@@ -830,37 +865,57 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     expectAddressHidden()
   })
 
-  test('novo CEP depois de "Trocar CEP": troca só o que a consulta preencheu', async () => {
-    route.mockResolvedValueOnce(ok(PAULISTA)).mockResolvedValueOnce(ok(CENTRO_RIO))
-    render(shop())
-    typeCep('01310100')
-    await revealed()
-    // o cliente corrige o bairro: agora é dele
-    change('Bairro', 'Jardins')
-    change('Número', '1000')
-    fireEvent.click(changeCepButton())
-    typeCep('20010000')
-    await revealed()
-    expectAddress('Rua Primeiro de Março', 'Jardins', 'Rio de Janeiro', 'RJ')
-    expect(field('Número').value).toBe('1000')
-    expect(placeLine()!.textContent).toBe('Centro, Rio de Janeiro — RJ · CEP 20010-000')
-  })
+  test.each([
+    [
+      'com rua e bairro',
+      '20010000',
+      CENTRO_RIO,
+      ['Rua Primeiro de Março', 'Centro', 'Rio de Janeiro', 'RJ'],
+      'Centro, Rio de Janeiro — RJ · CEP 20010-000',
+    ],
+    [
+      'geral da cidade, sem rua nem bairro',
+      '09010000',
+      SANTO_ANDRE,
+      ['', '', 'Santo André', 'SP'],
+      'Santo André — SP · CEP 09010-000',
+    ],
+  ] as const)(
+    'novo CEP depois de "Trocar CEP" (%s): rua, bairro, cidade e UF passam a ser os dele, também os que o cliente digitou',
+    async (_, cep, reply, [street, district, city, state], line) => {
+      route.mockResolvedValueOnce(ok(PAULISTA)).mockResolvedValueOnce(ok(reply))
+      render(shop())
+      typeCep('01310100')
+      await revealed()
+      // o cliente digita a rua e o bairro à mão: valem para este CEP
+      change('Rua / Avenida', 'Alameda Santos')
+      change('Bairro', 'Jardins')
+      change('Número', '1000')
+      change('Complemento (opcional)', 'Apto 12')
+      fireEvent.click(changeCepButton())
+      typeCep(cep)
+      await revealed()
+      expect(placeLine()!.textContent).toBe(line)
+      expectAddress(street, district, city, state)
+      // o que a consulta nunca toca
+      expect(field('Número').value).toBe('1000')
+      expect(field('Complemento (opcional)').value).toBe('Apto 12')
+    },
+  )
 
-  test('novo CEP sem local depois de "Trocar CEP": o que a consulta tinha preenchido sai', async () => {
+  test('novo CEP sem local depois de "Trocar CEP": rua, bairro, cidade e UF ficam vazios para preencher à mão, também os que o cliente digitou', async () => {
     route.mockResolvedValueOnce(ok(PAULISTA)).mockResolvedValueOnce(ok(NO_PLACE))
     render(shop())
     typeCep('01310100')
     await revealed()
     change('Cidade', 'São Paulo (capital)')
+    change('Número', '1000')
     fireEvent.click(changeCepButton())
     typeCep('20010000')
     await waitFor(() => expect(placeLine()!.textContent).toBe('CEP 20010-000'))
     await revealed()
-    expect(field('Rua / Avenida').value).toBe('')
-    expect(field('Bairro').value).toBe('')
-    expect(field('UF').value).toBe('')
-    // o que o cliente digitou fica
-    expect(field('Cidade').value).toBe('São Paulo (capital)')
+    expectAddress('', '', '', '')
+    expect(field('Número').value).toBe('1000')
   })
 
   test('o mesmo CEP digitado de novo revela os campos sem esperar outra resposta', async () => {
@@ -1033,16 +1088,21 @@ describe('DeliveryForm: envio e resumo com o endereço escondido (13C2)', () => 
     // CEP incompleto: nada sai
     typeCep('2004000')
     expectAddress('Avenida Paulista', 'Jardins', 'São Paulo', 'SP')
-    // CEP novo (a consulta dele não volta): sai o que a consulta do anterior escreveu
+    // CEP novo (a consulta dele não volta): rua, bairro, cidade e UF eram do anterior e saem
     typeCep('20040002')
-    expectAddress('', 'Jardins', '', '')
+    expectAddress('', '', '', '')
     expect(field('Número').value).toBe('1000')
     await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
     // o 1º envio mostra os campos, com os erros dos que ficaram vazios
     await submit()
     await waitFor(() => expect(document.activeElement).toBe(summary()))
     expectAddressVisible()
-    expect(summaryTexts()).toEqual(['Digite a rua.', 'Digite a cidade.', 'Selecione a UF.'])
+    expect(summaryTexts()).toEqual([
+      'Digite a rua.',
+      'Digite o bairro.',
+      'Digite a cidade.',
+      'Selecione a UF.',
+    ])
     // o 2º envio não grava a Paulista com o CEP do Rio
     await submit()
     await settle()
@@ -1148,9 +1208,11 @@ describe('DeliveryForm: CEP recusado com o endereço à vista (13C2)', () => {
     await waitFor(() => expectHidden(cepField()))
     expect(placeLine()!.textContent).toBe('Centro, Rio de Janeiro — RJ · CEP 20010-000')
     expectVisible(placeLine())
-    // o CEP saiu da tela com o foco nele: vai ao endereço (o que veio do estado fica)
+    // o CEP saiu da tela com o foco nele: vai ao endereço (o número, do estado, fica)
     expect(document.activeElement).toBe(field('Número'))
-    expectAddress('Avenida Paulista', 'Bela Vista', 'São Paulo', 'SP')
+    expect(field('Número').value).toBe('1000')
+    // rua, bairro, cidade e UF eram do CEP recusado: agora são os do CEP corrigido
+    expectAddress('Rua Primeiro de Março', 'Centro', 'Rio de Janeiro', 'RJ')
   })
 
   test('rede de segurança: erro do CEP com o CEP escondido (estado com CEP incompleto) → o envio o mostra e o erro entra no resumo', async () => {
