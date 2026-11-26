@@ -7,6 +7,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -164,15 +165,22 @@ const startValues = (data: CheckoutData, accountEmail: string | undefined): Part
 /** Aviso de erro dentro de um cartão (ícone + texto), como o erro de campo. */
 function CardAlert({
   id,
+  focusable = false,
   className,
   children,
 }: {
   id: string
+  /** Pode receber o foco pelo código (`tabIndex={-1}`: fora do Tab). */
+  focusable?: boolean
   className?: string
   children: ReactNode
 }) {
   return (
-    <p id={id} className={cn('flex items-start gap-1.5 text-sm text-feedback-erro-texto', className)}>
+    <p
+      id={id}
+      tabIndex={focusable ? -1 : undefined}
+      className={cn('flex items-start gap-1.5 text-sm text-feedback-erro-texto', className)}
+    >
       <Icon name="alert" className="mt-0.5 shrink-0" />
       <span>{children}</span>
     </p>
@@ -246,7 +254,8 @@ function Card({
  *   esqueleto; as opções num grupo de rádio, marcado ao abrir o serviço do estado,
  *   senão o do carrinho, se vier na cotação. Sem cotação (rota fora ou nenhuma
  *   opção): o aviso no cartão ("Tentar de novo" com a rota fora) e o "Continuar"
- *   travado com ele. CEP recusado: nada à vista no cartão (o erro está no CEP); a região
+ *   travado com ele. Tentando de novo, o aviso e o botão ("Enviando…") ficam até a
+ *   resposta; ela leva o foco ao rádio marcado ou ao 1º (nunca ao `body`). CEP recusado: nada à vista no cartão (o erro está no CEP); a região
  *   viva das opções o anuncia, como anuncia as opções.
  * - Envio sem frete escolhido com um CEP válido (também consultando) nunca passa:
  *   "Escolha uma forma de envio." no cartão e no resumo, até haver escolha. O envio
@@ -482,11 +491,52 @@ export function DeliveryForm({
    * o aviso do cartão.
    */
   const shippingMissing = submitCount > 0 && !chosen && cep !== null && !noQuote && !serverError
-  const shippingIds = {
-    firstOption: `${uid}shipping`,
-    error: `${uid}shippingError`,
-    noQuote: `${uid}shippingNoQuote`,
+  const shippingIds = useMemo(
+    () => ({
+      firstOption: `${uid}shipping`,
+      error: `${uid}shippingError`,
+      noQuote: `${uid}shippingNoQuote`,
+      retry: `${uid}shippingRetry`,
+    }),
+    [uid],
+  )
+
+  /**
+   * "Tentar de novo" em andamento (o CEP dele): até a resposta, o aviso e o botão ("Enviando…")
+   * ficam na tela, e o foco fica no botão. Outro CEP no meio encerra.
+   */
+  const [retrying, setRetrying] = useState<string | null>(null)
+  const retryPending = retrying !== null && view.status === 'loading' && view.cep === retrying
+  if (retrying !== null && !retryPending) setRetrying(null)
+  /** O aviso do cartão: sem cotação, ou tentando de novo. */
+  const shippingNotice = noQuote ?? (retryPending ? UNAVAILABLE : null)
+  /** O pedido de foco do "Tentar de novo": vale só para a resposta dele. */
+  const retryFocus = useRef(false)
+  const retryQuote = () => {
+    if (view.status !== 'error') return
+    retryFocus.current = true
+    setRetrying(view.cep)
+    retry()
   }
+  // A resposta do "Tentar de novo" pode tirar da tela o botão em foco. Antes da pintura: o
+  // foco nunca cai no `body`.
+  useLayoutEffect(() => {
+    if (!retryFocus.current || retryPending) return
+    retryFocus.current = false
+    // O foco tem dono: o botão que ficou (a rota fora de novo) ou o controle aonde o cliente
+    // foi enquanto consultava (WCAG 3.2.2).
+    const active = document.activeElement
+    if (active && active !== document.body) return
+    // O rádio marcado ou o 1º; sem opções, o que sobrou: o botão, o aviso ou o CEP recusado.
+    const first = document.getElementById(shippingIds.firstOption)
+    const target =
+      first?.closest('[role="radiogroup"]')?.querySelector<HTMLElement>('input:checked') ??
+      first ??
+      document.getElementById(shippingIds.retry) ??
+      document.getElementById(shippingIds.noQuote) ??
+      document.getElementById(`${uid}postalCode`)
+    target?.focus()
+  }, [retryPending, shippingIds, uid])
 
   // O resumo do pedido acompanha a opção marcada: nome e preço (a recotação pode mudar o
   // preço) ou `null`. Só quando muda: o `ref` guarda o último enviado.
@@ -799,13 +849,19 @@ export function DeliveryForm({
             Preencha o CEP acima para ver as opções e os prazos.
           </p>
         ) : null}
-        {noQuote ? (
+        {shippingNotice ? (
           <div className="flex flex-col items-start gap-3">
-            <CardAlert id={shippingIds.noQuote} className="text-pretty">
-              {noQuote}
+            <CardAlert id={shippingIds.noQuote} focusable className="text-pretty">
+              {shippingNotice}
             </CardAlert>
-            {view.status === 'error' ? (
-              <Button variant="primary" size="md" onClick={retry}>
+            {view.status === 'error' || retryPending ? (
+              <Button
+                id={shippingIds.retry}
+                variant="primary"
+                size="md"
+                pending={retryPending}
+                onClick={retryQuote}
+              >
                 Tentar de novo
               </Button>
             ) : null}

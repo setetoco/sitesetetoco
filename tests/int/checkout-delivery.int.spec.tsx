@@ -1492,6 +1492,81 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     expect(submitButton().getAttribute('aria-disabled')).toBeNull()
   })
 
+  /** A rota fora, o foco no "Tentar de novo" e o clique: a nova consulta responde quando o teste mandar. */
+  async function retryWithFocus() {
+    const again = pending()
+    route.mockResolvedValueOnce(UNAVAILABLE_REPLY).mockReturnValueOnce(again.promise)
+    render(shop())
+    typeCep('01310100')
+    const button = await within(shippingCard()).findByRole('button', { name: 'Tentar de novo' })
+    button.focus()
+    fireEvent.click(button)
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
+    return { again, button }
+  }
+  /** O aviso à vista no cartão (a região viva, só do leitor de tela, pode dizer o mesmo texto). */
+  const notice = (text: string) =>
+    within(shippingCard()).getByText(text, { ignore: '.sr-only' }).closest<HTMLElement>('[id]')
+
+  test('"Tentar de novo" pelo teclado: durante a consulta o aviso e o botão ficam ("Enviando…"), com o foco no botão', async () => {
+    const { button } = await retryWithFocus()
+    expect(document.activeElement).toBe(button)
+    expect(button.getAttribute('aria-busy')).toBe('true')
+    expect(within(button).getByText('Enviando…')).toBeTruthy()
+    expectVisible(notice(UNAVAILABLE_TEXT))
+    // travado enquanto consulta: outro Enter não cota de novo
+    fireEvent.click(button)
+    await settle()
+    expect(route).toHaveBeenCalledTimes(2)
+  })
+
+  test.each([
+    ['com opções: o 1º rádio', ok(BOTH), () => radio('PAC')],
+    [
+      'a rota fora de novo: o botão',
+      UNAVAILABLE_REPLY,
+      () => within(shippingCard()).getByRole('button', { name: 'Tentar de novo' }),
+    ],
+    ['não entregamos (o botão sai): o aviso', ok(NONE), () => notice(NO_DELIVERY_TEXT)],
+    [
+      'CEP recusado (o aviso sai): o campo do CEP',
+      { status: 404, body: { erro: 'naoEncontrado' } },
+      () => cepField(),
+    ],
+  ])(
+    'a resposta do "Tentar de novo" nunca deixa o foco no body: %s',
+    async (_, reply, target) => {
+      const { again } = await retryWithFocus()
+      await again.resolve(reply)
+      await waitFor(() => expect(optionsSkeleton()).toBeNull())
+      expect(document.activeElement).toBe(target())
+      expectVisible(document.activeElement)
+    },
+  )
+
+  test('a resposta do "Tentar de novo" com um serviço já marcado: o foco vai ao rádio marcado', async () => {
+    local.setItem('frete', JSON.stringify({ cep: DELIVERY.postalCode, servico: 'sedex' }))
+    const again = pending()
+    route.mockResolvedValueOnce(UNAVAILABLE_REPLY).mockReturnValueOnce(again.promise)
+    render(shop())
+    const button = await within(shippingCard()).findByRole('button', { name: 'Tentar de novo' })
+    button.focus()
+    fireEvent.click(button)
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
+    await again.resolve(ok(BOTH))
+    await waitFor(() => expect(radio('SEDEX').checked).toBe(true))
+    expect(document.activeElement).toBe(radio('SEDEX'))
+  })
+
+  test('a resposta do "Tentar de novo" com o cliente já em outro campo: o foco fica nele (WCAG 3.2.2)', async () => {
+    const { again } = await retryWithFocus()
+    const name = field('Nome completo')
+    name.focus()
+    await again.resolve(ok(BOTH))
+    await waitFor(() => radio('PAC'))
+    expect(document.activeElement).toBe(name)
+  })
+
   test('não entregamos no CEP: o aviso e o "Continuar" travado com ele, sem "Tentar de novo"', async () => {
     route.mockResolvedValue(ok(NONE))
     render(shop())
