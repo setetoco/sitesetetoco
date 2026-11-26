@@ -36,11 +36,20 @@ const FORM_CELL = 'min-w-0 lg:col-start-1 lg:row-start-1'
 const CARD =
   'rounded-cartao border border-borda-padrao bg-superficie-cartao p-5 shadow-cartao sm:p-6.5'
 
-/** Um campo falso: o rótulo (1 linha de `text-sm`) e o controle de 44 px. */
-function SkeletonField({ className, control = 'h-11' }: { className?: string; control?: string }) {
+/** Um campo falso: o rótulo (1 linha de `text-sm`), a dica (se houver) e o controle de 44 px. */
+function SkeletonField({
+  className,
+  hint = false,
+  control = 'h-11',
+}: {
+  className?: string
+  hint?: boolean
+  control?: string
+}) {
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
       <SkeletonText className="text-sm" bar="h-3 w-24" />
+      {hint ? <SkeletonText className="text-sm" bar="h-3 w-3/4" /> : null}
       <span className={cn('esqueleto rounded-controle', control)} />
     </div>
   )
@@ -115,12 +124,17 @@ function DeliverySkeleton() {
             <div className="grid gap-3.5 sm:grid-cols-2">
               <SkeletonField className="sm:col-span-2" />
               <SkeletonField className="sm:col-span-2" />
-              <SkeletonField />
-              <SkeletonField />
+              <SkeletonField hint />
+              <SkeletonField hint />
             </div>
           </SkeletonCard>
           <SkeletonCard>
-            <SkeletonField className="mb-4.5 max-w-80" control="h-13" />
+            {/* o CEP grande, a dica e "Não sei meu CEP" (alvo de 44 px) */}
+            <div className="mb-4.5 flex max-w-80 flex-col gap-1 text-xs">
+              <SkeletonField control="h-13" />
+              <SkeletonText bar="h-2.5 w-48" />
+              <SkeletonText className="min-h-11" bar="h-2.5 w-24" />
+            </div>
           </SkeletonCard>
           <SkeletonCard>
             <SkeletonText className="py-1 text-sm" bar="h-3 w-2/3" />
