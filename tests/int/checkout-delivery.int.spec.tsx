@@ -755,14 +755,18 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
   ])(
     'CEP recusado (%s): erro no campo do CEP, campos escondidos, o foco fica',
     async (erro, status, message) => {
-      route.mockResolvedValue({ status, body: { erro } })
+      const reply = pending()
+      route.mockReturnValue(reply.promise)
       render(shop())
-      cepField().focus()
       typeCep('01310100')
+      // o cliente já está em outro campo quando a recusa chega
+      const name = field('Nome completo')
+      name.focus()
+      await reply.resolve({ status, body: { erro } })
       await screen.findByText(message)
       expectVisible(cepField())
       expect(cepField().getAttribute('aria-invalid')).toBe('true')
-      expect(document.activeElement).toBe(cepField())
+      expect(document.activeElement).toBe(name)
       expectAddressHidden()
       expect(skeleton()).toBeNull()
       // o blur não apaga o erro da rota (o CEP tem 8 números válidos)
@@ -892,6 +896,22 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     // a dica prometeria preencher o que já está à vista
     expectHidden(screen.queryByText('Só o CEP — a gente preenche o resto.'))
     expect(route).not.toHaveBeenCalled()
+  })
+
+  test('com a cotação do frete, nada é gravado no localStorage: da resposta ao envio (o "frete" é só leitura)', async () => {
+    const setItem = vi.spyOn(local, 'setItem')
+    route.mockResolvedValue(ok(PAULISTA))
+    render(shop())
+    fillIdentification()
+    typeCep('01310100')
+    // a resposta da cotação chegou: o endereço veio dela
+    await revealed()
+    expectAddress('Avenida Paulista', 'Bela Vista', 'São Paulo', 'SP')
+    change('Número', '1000')
+    await submit()
+    await waitFor(() => expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/pagamento'))
+    expect(setItem).not.toHaveBeenCalled()
+    expect(local.getItem('frete')).toBeNull()
   })
 
   test('axe sem violações consultando e com o endereço à vista', async () => {
@@ -1039,10 +1059,12 @@ describe('DeliveryForm: envio e resumo com o endereço escondido (13C2)', () => 
     change('Número', '1000')
     fireEvent.click(changeCepButton())
     expectAddressHidden()
+    // o foco sai do CEP antes do envio: só o pedido de foco do envio o leva ao endereço
+    submitButton().focus()
     await submit()
     await waitFor(() => expectAddressVisible())
     expect(router.push).not.toHaveBeenCalled()
-    expect(document.activeElement).not.toBe(document.body)
+    expect(document.activeElement).toBe(field('Número'))
     // o botão não fica preso em "Enviando…"
     expect(submitButton().getAttribute('aria-disabled')).toBeNull()
     // agora com o endereço à vista, o envio passa
