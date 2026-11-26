@@ -1567,6 +1567,38 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     expect(document.activeElement).toBe(name)
   })
 
+  test.each([
+    ['a rota fora', UNAVAILABLE_REPLY, UNAVAILABLE_TEXT],
+    ['não entregamos', ok(NONE), NO_DELIVERY_TEXT],
+  ])(
+    'envio sem cotação (%s): o foco vai ao aviso do cartão; nada é gravado nem navega',
+    async (_, reply, text) => {
+      route.mockResolvedValue(reply)
+      const { container } = render(shop())
+      fillValid()
+      await waitFor(() => expect(submitButton().getAttribute('aria-disabled')).toBe('true'))
+      const name = field('Nome completo')
+      // o envio do formulário (o que o teste alcança do Enter num campo)
+      name.focus()
+      await act(async () => void fireEvent.submit(container.querySelector('form')!))
+      expect(document.activeElement).toBe(notice(text))
+      // no navegador, o Enter num campo é um clique no "Continuar", que travado cancela o
+      // envio (o `submit` nem dispara; o jsdom não faz esse caminho): o clique responde igual
+      name.focus()
+      await submit()
+      expect(document.activeElement).toBe(notice(text))
+      await settle()
+      expect(summary()).toBeNull()
+      expect(router.push).not.toHaveBeenCalled()
+      expect([checkout.email, checkout.contact, checkout.delivery, checkout.shipping]).toEqual([
+        null,
+        null,
+        null,
+        null,
+      ])
+    },
+  )
+
   test('não entregamos no CEP: o aviso e o "Continuar" travado com ele, sem "Tentar de novo"', async () => {
     route.mockResolvedValue(ok(NONE))
     render(shop())

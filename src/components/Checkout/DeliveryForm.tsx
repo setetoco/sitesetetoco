@@ -255,7 +255,9 @@ function Card({
  *   senão o do carrinho, se vier na cotação. Sem cotação (rota fora ou nenhuma
  *   opção): o aviso no cartão ("Tentar de novo" com a rota fora) e o "Continuar"
  *   travado com ele. Tentando de novo, o aviso e o botão ("Enviando…") ficam até a
- *   resposta; ela leva o foco ao rádio marcado ou ao 1º (nunca ao `body`). CEP recusado: nada à vista no cartão (o erro está no CEP); a região
+ *   resposta; ela leva o foco ao rádio marcado ou ao 1º (nunca ao `body`). Sem cotação,
+ *   a tentativa de envio (o Enter num campo, o "Continuar" travado) leva o foco ao
+ *   aviso. CEP recusado: nada à vista no cartão (o erro está no CEP); a região
  *   viva das opções o anuncia, como anuncia as opções.
  * - Envio sem frete escolhido com um CEP válido (também consultando) nunca passa:
  *   "Escolha uma forma de envio." no cartão e no resumo, até haver escolha. O envio
@@ -569,6 +571,13 @@ export function DeliveryForm({
             : []),
         ]
 
+  /**
+   * Sem cotação, toda tentativa de envio responde no aviso do cartão: o foco vai a ele (e a
+   * tela rola até ele; no celular o cartão pode estar fora da vista). Nada é validado,
+   * gravado nem navega.
+   */
+  const focusNoQuote = () => document.getElementById(shippingIds.noQuote)?.focus()
+
   /** Pedido de envio já aceito: o botão fica "Enviando…" até a troca de tela. */
   const [leaving, setLeaving] = useState(false)
 
@@ -609,8 +618,15 @@ export function DeliveryForm({
   return (
     <form
       noValidate
-      // dentro do evento: o `onValid` grava o pedido de foco (um `ref`)
-      onSubmit={(event) => handleSubmit(onValid, onInvalid)(event)}
+      onSubmit={(event) => {
+        if (noQuote) {
+          event.preventDefault()
+          focusNoQuote()
+          return
+        }
+        // dentro do evento: o `onValid` grava o pedido de foco (um `ref`)
+        return handleSubmit(onValid, onInvalid)(event)
+      }}
       className="flex flex-col gap-4.5"
     >
       <ErrorSummary errors={summaryErrors} focusKey={submitCount} />
@@ -891,7 +907,9 @@ export function DeliveryForm({
             <Icon name="arrowLeft" />
             Voltar ao carrinho
           </Link>
-          {/* Sem cotação, travado com o motivo (como o "Finalizar compra"); segue focável. */}
+          {/* Sem cotação, travado com o motivo (como o "Finalizar compra"); segue focável. O
+              Enter num campo chega como clique neste botão, e o `Button` travado o cancela
+              antes do `submit` do formulário: o clique responde aqui (na captura). */}
           <Button
             type="submit"
             variant="highlight"
@@ -899,6 +917,7 @@ export function DeliveryForm({
             pending={isSubmitting || leaving}
             aria-disabled={noQuote !== null}
             aria-describedby={noQuote ? shippingIds.noQuote : undefined}
+            onClickCapture={noQuote ? focusNoQuote : undefined}
           >
             Continuar para o pagamento
             <Icon name="arrowRight" />
