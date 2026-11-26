@@ -1000,6 +1000,36 @@ describe('DeliveryForm: envio e resumo com o endereço escondido (13C2)', () => 
     expect(router.push).not.toHaveBeenCalled()
   })
 
+  test('CEP novo sem resposta: o endereço do CEP anterior sai na hora e nunca é gravado com o CEP novo', async () => {
+    route.mockResolvedValueOnce(ok(PAULISTA)).mockReturnValue(new Promise<Reply>(() => {}))
+    render(shop())
+    fillIdentification()
+    typeCep('01310100')
+    await revealed()
+    // o bairro e o número são do cliente
+    change('Bairro', 'Jardins')
+    change('Número', '1000')
+    fireEvent.click(changeCepButton())
+    // CEP incompleto: nada sai
+    typeCep('2004000')
+    expectAddress('Avenida Paulista', 'Jardins', 'São Paulo', 'SP')
+    // CEP novo (a consulta dele não volta): sai o que a consulta do anterior escreveu
+    typeCep('20040002')
+    expectAddress('', 'Jardins', '', '')
+    expect(field('Número').value).toBe('1000')
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
+    // o 1º envio mostra os campos, com os erros dos que ficaram vazios
+    await submit()
+    await waitFor(() => expect(document.activeElement).toBe(summary()))
+    expectAddressVisible()
+    expect(summaryTexts()).toEqual(['Digite a rua.', 'Digite a cidade.', 'Selecione a UF.'])
+    // o 2º envio não grava a Paulista com o CEP do Rio
+    await submit()
+    await settle()
+    expect(router.push).not.toHaveBeenCalled()
+    expect(checkout.delivery).toBeNull()
+  })
+
   test('"Trocar CEP" sem CEP novo e enviar: os campos voltam e nada é enviado', async () => {
     route.mockResolvedValue(ok(PAULISTA))
     render(shop())

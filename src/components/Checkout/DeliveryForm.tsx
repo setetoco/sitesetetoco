@@ -211,7 +211,8 @@ function Card({
  * - Endereço "CEP primeiro" (`cep-hero`, `addr-skel` e `cep-loc` do protótipo): o
  *   CEP válido vai à cotação do frete (`lines`: as linhas da guarda); consultando,
  *   o esqueleto; a resposta preenche rua, bairro, cidade e UF (só o campo vazio
- *   ou o que ela mesma preencheu) e mostra os campos, com a linha do lugar e
+ *   ou o que ela mesma preencheu; outro CEP no campo já apaga o que ela
+ *   preencheu) e mostra os campos, com a linha do lugar e
  *   "Trocar CEP". Sem endereço na resposta ou com o frete fora: à mão. CEP
  *   recusado: erro no campo, e o CEP fica à vista até a resposta do CEP corrigido.
  *   Os campos escondidos ficam no formulário (`hidden`, fora do Tab, do leitor e
@@ -314,11 +315,12 @@ export function DeliveryForm({ lines }: { lines: CartLineData[] }) {
     values: {},
   })
   useLayoutEffect(() => {
-    if (view.status !== 'ready' && !(view.status === 'error' && view.erro === 'indisponivel')) {
-      return
-    }
-    // O mesmo CEP sem endereço (ViaCEP fora numa recotação): o que a consulta pôs segue certo.
+    // CEP incompleto: nada muda.
+    if (view.status === 'idle') return
+    // O mesmo CEP sem endereço novo (ViaCEP fora numa recotação): o que a consulta pôs segue certo.
     if (!local && filled.current.cep === view.cep) return
+    // CEP novo: o que a consulta do anterior escreveu sai já, sem esperar a resposta (ela pode
+    // não vir, e o envio gravaria o endereço antigo com o CEP novo).
     const next: Record<FilledName, string> = {
       street: local?.rua ?? '',
       district: local?.bairro ?? '',
