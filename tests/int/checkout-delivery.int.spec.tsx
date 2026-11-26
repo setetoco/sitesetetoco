@@ -92,10 +92,18 @@ async function fakeFetch(url: RequestInfo | URL, init?: RequestInit): Promise<Re
   if (String(url) !== '/carrinho/frete' || init?.method !== 'POST') {
     throw new Error(`pedido inesperado: ${String(url)}`)
   }
-  const { status, body } = await route(JSON.parse(String(init.body)))
+  const { status, body } = await untilAborted(route(JSON.parse(String(init.body))), init.signal)
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json' },
+  })
+}
+/** Como o `fetch` de verdade: o `signal` abortado (o tempo limite da cotação) rejeita na hora. */
+function untilAborted(reply: Promise<Reply> | Reply, signal?: AbortSignal | null) {
+  return new Promise<Reply>((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason)
+    signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
+    Promise.resolve(reply).then(resolve, reject)
   })
 }
 
@@ -336,7 +344,8 @@ describe('DeliveryForm: erros', () => {
   })
 
   test('número longo demais: o resumo mostra o erro do limite, não o texto do campo vazio', async () => {
-    render(page())
+    render(shop())
+    await chooseShipping()
     fillValid()
     change('Número', '12345678901')
     await submit()
@@ -344,7 +353,8 @@ describe('DeliveryForm: erros', () => {
   })
 
   test('o resumo segue a ordem dos campos na tela, não a ordem em que os erros surgiram', async () => {
-    render(page())
+    render(shop())
+    await chooseShipping()
     fillValid({ state: false })
     await submit()
     await waitFor(() => expect(summaryTexts()).toEqual(['Selecione a UF.']))
@@ -357,7 +367,8 @@ describe('DeliveryForm: erros', () => {
   })
 
   test('e-mail inválido sem blur: o envio chega ao formulário e o erro vai ao resumo', async () => {
-    render(page())
+    render(shop())
+    await chooseShipping()
     fillValid()
     // sem `noValidate`, o navegador barraria o envio com o balão dele (`type="email"`)
     change('E-mail', 'maria@')
@@ -378,7 +389,8 @@ describe('DeliveryForm: erros', () => {
   })
 
   test('o resumo que volta por um erro no blur (sem novo envio) não move o foco', async () => {
-    render(page())
+    render(shop())
+    await chooseShipping()
     fillValid()
     change('Nome completo', '')
     await submit()
@@ -419,7 +431,8 @@ describe('DeliveryForm: erros', () => {
 
 describe('DeliveryForm: "Sem número"', () => {
   test('marcar grava S/N e desliga o campo; desmarcar limpa e religa; o foco fica na caixa', async () => {
-    render(page())
+    render(shop())
+    await chooseShipping()
     const box = screen.getByRole('checkbox', { name: 'Sem número' })
     change('Número', '12')
     box.focus()
@@ -444,7 +457,8 @@ describe('DeliveryForm: "Sem número"', () => {
 
 describe('DeliveryForm: envio válido', () => {
   test('salva só os campos do contrato, o CPF só em memória, e vai ao Pagamento', async () => {
-    render(page())
+    render(shop())
+    await chooseShipping()
     fillValid()
     change('Complemento (opcional)', 'Apto 12')
     change('Quem vai receber (opcional)', 'João Silva')
@@ -466,6 +480,8 @@ describe('DeliveryForm: envio válido', () => {
       expect(Object.hasOwn(deliverySchema.shape, key)).toBe(true)
     }
     expect(sessionStorage.getItem('checkout')).not.toContain(CPF)
+    // 13C3B: o frete escolhido e o valor que o cliente viu
+    expect(checkout.shipping).toEqual({ service: 'pac', seenCents: 1890 })
     // durante o envio (e até a troca de tela) o botão fica bloqueado, sem perder o foco
     expect(button.getAttribute('aria-disabled')).toBe('true')
   })
@@ -473,7 +489,8 @@ describe('DeliveryForm: envio válido', () => {
   test('o CPF não é gravado em nenhum armazenamento, nem em dígitos nem com máscara', async () => {
     const sessionSetItem = vi.spyOn(sessionStorage, 'setItem')
     const localSetItem = vi.spyOn(local, 'setItem')
-    render(page())
+    render(shop())
+    await chooseShipping()
     fillValid()
     for (const control of [...screen.getAllByRole('textbox'), screen.getByRole('combobox')]) {
       fireEvent.blur(control)
@@ -492,7 +509,8 @@ describe('DeliveryForm: envio válido', () => {
 
   test('nada pessoal vai ao localStorage', async () => {
     const setItem = vi.spyOn(local, 'setItem')
-    render(page())
+    render(shop())
+    await chooseShipping()
     fillValid()
     await submit()
     await waitFor(() => expect(router.push).toHaveBeenCalled())
@@ -503,9 +521,9 @@ describe('DeliveryForm: envio válido', () => {
 describe('DeliveryForm: cliente logado', () => {
   test('e-mail da conta, só leitura e dito na ajuda (vence o do estado)', async () => {
     auth.user = { email: ACCOUNT_EMAIL }
-    const { rerender } = render(page(false))
+    const { rerender } = render(shop(false))
     act(() => checkout.save({ email: EMAIL }))
-    rerender(page())
+    rerender(shop())
     const email = field('E-mail')
     expect(email.value).toBe(ACCOUNT_EMAIL)
     expect(email.readOnly).toBe(true)
@@ -516,6 +534,7 @@ describe('DeliveryForm: cliente logado', () => {
     expect(help).toContain('É o e-mail da sua conta.')
 
     // campo só leitura: o cliente não digita nele
+    await chooseShipping()
     fillValid({ email: false })
     await submit()
     await waitFor(() => expect(router.push).toHaveBeenCalled())
@@ -579,6 +598,19 @@ const SANTO_ANDRE: QuoteBody = {
   opcoes: [PAC],
 }
 const NO_PLACE: QuoteBody = { local: null, diasPostagem: 1, opcoes: [PAC] }
+
+/**
+ * 13C3B: sem frete escolhido o envio não passa. Os testes que enviam escolhem o PAC antes
+ * (com a linha vendável, `shop()`); a resposta sem endereço não mexe no que eles digitam.
+ */
+async function chooseShipping() {
+  route.mockResolvedValue(ok(NO_PLACE))
+  change('Comece pelo CEP', DELIVERY.postalCode)
+  fireEvent.click(await screen.findByRole('radio', { name: /^Correios PAC,/ }))
+}
+/** Escolhe a opção (o rádio) já na tela. */
+const pick = (name: 'PAC' | 'SEDEX') =>
+  fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^Correios ${name},`) }))
 const UNAVAILABLE_REPLY: Reply = { status: 503, body: { erro: 'indisponivel' } }
 
 /**
@@ -681,7 +713,10 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     expectVisible(skeleton())
     expect(skeleton()!.getAttribute('aria-hidden')).toBe('true')
     expect(container.querySelector('[aria-busy]')).toBeNull()
-    expect(screen.queryByRole('status')).toBeNull()
+    // 13C3B: o único "Carregando…" é o da Forma de envio
+    expect(screen.getAllByRole('status').map((status) => shippingCard().contains(status))).toEqual([
+      true,
+    ])
     expectAddressHidden()
     await reply.resolve(ok(PAULISTA))
     await revealed()
@@ -810,6 +845,7 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     expectAddress('Rua Primeiro de Março', 'Centro', 'Rio de Janeiro', 'RJ')
     expect(field('Número').value).toBe('1000')
     expect(field('Complemento (opcional)').value).toBe('Apto 12')
+    pick('PAC')
     // o que é gravado é o endereço do CEP novo, não a Paulista com o CEP do Rio
     await submit()
     await waitFor(() => expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/pagamento'))
@@ -1008,6 +1044,7 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     await revealed()
     expectAddress('Avenida Paulista', 'Bela Vista', 'São Paulo', 'SP')
     change('Número', '1000')
+    pick('PAC')
     await submit()
     await waitFor(() => expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/pagamento'))
     expect(setItem).not.toHaveBeenCalled()
@@ -1103,6 +1140,8 @@ describe('DeliveryForm: envio e resumo com o endereço escondido (13C2)', () => 
       'Digite o bairro.',
       'Digite a cidade.',
       'Selecione a UF.',
+      // 13C3B: consultando, ainda sem frete escolhido
+      'Escolha uma forma de envio.',
     ])
     expect(router.push).not.toHaveBeenCalled()
   })
@@ -1147,6 +1186,8 @@ describe('DeliveryForm: envio e resumo com o endereço escondido (13C2)', () => 
       'Digite o bairro.',
       'Digite a cidade.',
       'Selecione a UF.',
+      // 13C3B: consultando, ainda sem frete escolhido
+      'Escolha uma forma de envio.',
     ])
     // o 2º envio não grava a Paulista com o CEP do Rio
     await submit()
@@ -1162,6 +1203,7 @@ describe('DeliveryForm: envio e resumo com o endereço escondido (13C2)', () => 
     typeCep('01310100')
     await revealed()
     change('Número', '1000')
+    pick('PAC')
     fireEvent.click(changeCepButton())
     expectAddressHidden()
     // o foco sai do CEP antes do envio: só o pedido de foco do envio o leva ao endereço
@@ -1269,5 +1311,354 @@ describe('DeliveryForm: CEP recusado com o endereço à vista (13C2)', () => {
     expectVisible(cepField())
     expect(summaryTexts()).toEqual(['Informe um CEP válido (8 números).'])
     expect(router.push).not.toHaveBeenCalled()
+  })
+})
+
+/* --- 13C3B: a Forma de envio (cartão "Forma de envio" de checkout-entrega.html) --- */
+
+const SEDEX = {
+  servico: 'sedex',
+  transportadora: 'Correios',
+  nome: 'SEDEX',
+  precoCentavos: 3450,
+  prazoMin: 2,
+  prazoMax: 3,
+  chegaAte: '2026-11-20',
+} as const
+/** PAC e SEDEX, sem endereço (não mexe no que o teste digita). */
+const BOTH: QuoteBody = { local: null, diasPostagem: 1, opcoes: [PAC, SEDEX] }
+const NONE: QuoteBody = { local: null, diasPostagem: 1, opcoes: [] }
+const WAIT_TEXT = 'Preencha o CEP acima para ver as opções e os prazos.'
+const UNAVAILABLE_TEXT = 'Não foi possível calcular o frete agora. Tente de novo em instantes.'
+const NO_DELIVERY_TEXT = 'Não entregamos neste CEP pelos Correios.'
+const CHOOSE_TEXT = 'Escolha uma forma de envio.'
+
+const shippingCard = () => screen.getByRole('region', { name: 'Forma de envio' })
+const radio = (name: 'PAC' | 'SEDEX') =>
+  screen.getByRole('radio', { name: new RegExp(`^Correios ${name},`) }) as HTMLInputElement
+const checkedRadios = () =>
+  within(shippingCard())
+    .queryAllByRole('radio')
+    .filter((input) => (input as HTMLInputElement).checked)
+const optionsSkeleton = () =>
+  shippingCard().querySelector<HTMLElement>('[data-slot="shipping-skeleton"]')
+/** O texto ligado ao "Continuar" pelo `aria-describedby` (o motivo da trava). */
+const submitReason = () => {
+  const ids = submitButton().getAttribute('aria-describedby')
+  return ids ? ids.split(' ').map((id) => document.getElementById(id)?.textContent) : []
+}
+
+describe('DeliveryForm: forma de envio (13C3B)', () => {
+  test('o cartão: título, número e a linha do protótipo; sem CEP, o texto de espera', () => {
+    render(shop())
+    const card = shippingCard()
+    within(card).getByText('Todas as opções incluem código de rastreio.')
+    expectVisible(within(card).getByText(WAIT_TEXT))
+    expect(within(card).queryAllByRole('radio')).toEqual([])
+    expect(card.querySelector('[aria-hidden]')?.textContent).toBe('03')
+  })
+
+  test('consultando: o esqueleto das opções no lugar do texto de espera; a resposta traz os rádios', async () => {
+    const reply = pending()
+    route.mockReturnValue(reply.promise)
+    render(shop())
+    typeCep('01310100')
+    await waitFor(() => expect(route).toHaveBeenCalled())
+    expect(within(shippingCard()).queryByText(WAIT_TEXT)).toBeNull()
+    expectVisible(optionsSkeleton())
+    await reply.resolve(ok(BOTH))
+    await waitFor(() => expect(optionsSkeleton()).toBeNull())
+    expect(within(shippingCard()).getAllByRole('radio')).toHaveLength(2)
+    // nenhum serviço do estado nem do carrinho: nenhum marcado
+    expect(checkedRadios()).toEqual([])
+  })
+
+  test('sem linha vendável (por defesa): o texto de espera, também com o CEP válido', async () => {
+    render(page())
+    typeCep('01310100')
+    await settle()
+    expectVisible(within(shippingCard()).getByText(WAIT_TEXT))
+  })
+
+  test('serviço do estado marcado ao abrir (vence o do carrinho)', async () => {
+    local.setItem('frete', JSON.stringify({ cep: DELIVERY.postalCode, servico: 'pac' }))
+    route.mockResolvedValue(ok(BOTH))
+    const { rerender } = render(shop(false))
+    act(() =>
+      checkout.save({ delivery: DELIVERY, shipping: { service: 'sedex', seenCents: 3450 } }),
+    )
+    rerender(shop())
+    await waitFor(() => expect(radio('SEDEX').checked).toBe(true))
+    expect(radio('PAC').checked).toBe(false)
+  })
+
+  test('sem estado: o serviço do carrinho (localStorage["frete"]) marcado ao abrir', async () => {
+    local.setItem('frete', JSON.stringify({ cep: DELIVERY.postalCode, servico: 'sedex' }))
+    route.mockResolvedValue(ok(BOTH))
+    render(shop())
+    await waitFor(() => expect(radio('SEDEX').checked).toBe(true))
+    expect(radio('PAC').checked).toBe(false)
+  })
+
+  test('serviço guardado fora da cotação: nenhum marcado', async () => {
+    local.setItem('frete', JSON.stringify({ cep: DELIVERY.postalCode, servico: 'sedex' }))
+    route.mockResolvedValue(ok(NO_PLACE))
+    render(shop())
+    await waitFor(() => expect(within(shippingCard()).getAllByRole('radio')).toHaveLength(1))
+    expect(checkedRadios()).toEqual([])
+  })
+
+  test('troca de CEP: a escolha que continua na cotação fica, a que some cai', async () => {
+    route
+      .mockResolvedValueOnce(ok(BOTH))
+      .mockResolvedValueOnce(ok(BOTH))
+      .mockResolvedValueOnce(ok(NO_PLACE))
+      .mockResolvedValueOnce(ok(BOTH))
+    render(shop())
+    typeCep('01310100')
+    await waitFor(() => radio('SEDEX'))
+    pick('SEDEX')
+    fireEvent.click(changeCepButton())
+    typeCep('20010000')
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(radio('SEDEX').checked).toBe(true))
+    fireEvent.click(changeCepButton())
+    typeCep('09010000')
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(3))
+    await waitFor(() => radio('PAC'))
+    expect(checkedRadios()).toEqual([])
+    // a escolha caiu de vez: o SEDEX de volta numa cotação seguinte não volta marcado
+    fireEvent.click(changeCepButton())
+    typeCep('20040002')
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(4))
+    await waitFor(() => radio('SEDEX'))
+    expect(checkedRadios()).toEqual([])
+  })
+
+  test('Melhor Envio fora: o aviso e "Tentar de novo"; o "Continuar" travado com o motivo', async () => {
+    route.mockResolvedValue(UNAVAILABLE_REPLY)
+    render(shop())
+    fillIdentification()
+    typeCep('01310100')
+    const retry = await within(shippingCard()).findByRole('button', { name: 'Tentar de novo' })
+    expect(submitButton().getAttribute('aria-disabled')).toBe('true')
+    expect((submitButton() as HTMLButtonElement).disabled).toBe(false)
+    expect(submitReason()).toEqual([UNAVAILABLE_TEXT])
+    const reason = document.getElementById(submitButton().getAttribute('aria-describedby')!)
+    expectVisible(reason)
+    expect(shippingCard().contains(reason)).toBe(true)
+    expect(retry.closest('[role="alert"]')).toBeNull()
+    // travado: o envio não acontece, e só "Tentar de novo" cota de novo
+    await submit()
+    await settle()
+    expect(summary()).toBeNull()
+    expect(router.push).not.toHaveBeenCalled()
+    expect(route).toHaveBeenCalledTimes(1)
+  })
+
+  test('"Tentar de novo" cota de novo sem esconder o endereço, e destrava o "Continuar"', async () => {
+    const again = pending()
+    route.mockResolvedValueOnce(UNAVAILABLE_REPLY).mockReturnValueOnce(again.promise)
+    render(shop())
+    typeCep('01310100')
+    fireEvent.click(await screen.findByRole('button', { name: 'Tentar de novo' }))
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
+    expect(route.mock.calls[1]![0].cep).toBe('01310100')
+    expectAddressVisible()
+    expect(skeleton()).toBeNull()
+    expectVisible(optionsSkeleton())
+    expect(submitButton().getAttribute('aria-disabled')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
+    await again.resolve(ok(BOTH))
+    await waitFor(() => radio('PAC'))
+    expectAddressVisible()
+    expect(submitButton().getAttribute('aria-disabled')).toBeNull()
+  })
+
+  test('não entregamos no CEP: o aviso e o "Continuar" travado com ele, sem "Tentar de novo"', async () => {
+    route.mockResolvedValue(ok(NONE))
+    render(shop())
+    typeCep('01310100')
+    await waitFor(() => expect(submitButton().getAttribute('aria-disabled')).toBe('true'))
+    expect(submitReason()).toEqual([NO_DELIVERY_TEXT])
+    expectVisible(document.getElementById(submitButton().getAttribute('aria-describedby')!))
+    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
+    expect(within(shippingCard()).queryAllByRole('radio')).toEqual([])
+  })
+
+  test('CEP recusado: nenhuma mensagem no cartão (o erro está no CEP) e o "Continuar" livre', async () => {
+    route.mockResolvedValue({ status: 404, body: { erro: 'naoEncontrado' } })
+    render(shop())
+    typeCep('01310100')
+    await screen.findByText('CEP não encontrado. Confira os números.')
+    const card = shippingCard()
+    expect(within(card).queryByText('CEP não encontrado. Confira os números.')).toBeNull()
+    expect(within(card).queryByText(WAIT_TEXT)).toBeNull()
+    expect(within(card).queryByText(UNAVAILABLE_TEXT)).toBeNull()
+    expect(submitButton().getAttribute('aria-disabled')).toBeNull()
+  })
+
+  test('tempo esgotado (15 s, a rota nunca responde): o aviso, "Tentar de novo" e o endereço à vista', async () => {
+    route.mockReturnValue(new Promise<Reply>(() => {}))
+    vi.useFakeTimers()
+    try {
+      render(shop())
+      typeCep('01310100')
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(route).toHaveBeenCalledOnce()
+      await act(() => vi.advanceTimersByTimeAsync(14_999))
+      expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
+      await act(() => vi.advanceTimersByTimeAsync(1))
+      await act(async () => {})
+      within(shippingCard()).getByRole('button', { name: 'Tentar de novo' })
+      expect(submitReason()).toEqual([UNAVAILABLE_TEXT])
+      expectAddressVisible()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('envio sem escolha: o erro no cartão (ligado ao grupo) e no resumo; o link foca o 1º rádio', async () => {
+    route.mockResolvedValue(ok(BOTH))
+    render(shop())
+    fillValid()
+    await waitFor(() => radio('PAC'))
+    await submit()
+    await waitFor(() => expect(summaryTexts()).toEqual([CHOOSE_TEXT]))
+    expect(router.push).not.toHaveBeenCalled()
+    const card = shippingCard()
+    const error = within(card).getByText(CHOOSE_TEXT).closest('[id]')!
+    expectVisible(error)
+    const group = within(card).getByRole('radiogroup')
+    expect((group.getAttribute('aria-describedby') ?? '').split(' ')).toContain(error.id)
+    // quem anuncia é o resumo (com o foco)
+    expect(card.querySelector('[role="alert"]')).toBeNull()
+    fireEvent.click(within(summary()!).getByRole('link', { name: CHOOSE_TEXT }))
+    expect(document.activeElement).toBe(radio('PAC'))
+  })
+
+  test('escolher uma opção tira o erro do cartão e do resumo', async () => {
+    route.mockResolvedValue(ok(BOTH))
+    render(shop())
+    fillValid()
+    await waitFor(() => radio('PAC'))
+    await submit()
+    await waitFor(() => expect(summaryTexts()).toEqual([CHOOSE_TEXT]))
+    pick('SEDEX')
+    expect(within(shippingCard()).queryByText(CHOOSE_TEXT)).toBeNull()
+    expect(summary()).toBeNull()
+    expect(
+      within(shippingCard()).getByRole('radiogroup').getAttribute('aria-describedby'),
+    ).toBeNull()
+  })
+
+  test('envio sem escolha e com outros erros: o erro da escolha vem depois dos campos do endereço', async () => {
+    route.mockResolvedValue(ok(BOTH))
+    render(shop())
+    fillValid({ state: false })
+    await waitFor(() => radio('PAC'))
+    change('Nome completo', '')
+    await submit()
+    await waitFor(() =>
+      expect(summaryTexts()).toEqual([
+        'Digite seu nome e sobrenome.',
+        'Selecione a UF.',
+        CHOOSE_TEXT,
+      ]),
+    )
+  })
+
+  test('envio com a consulta em andamento: o mesmo erro; a cotação chega com o serviço marcado e ele some', async () => {
+    const reply = pending()
+    route.mockReturnValue(reply.promise)
+    const { rerender } = render(shop(false))
+    act(() =>
+      checkout.save({
+        email: EMAIL,
+        contact: CONTACT,
+        cpf: CPF,
+        delivery: DELIVERY,
+        shipping: { service: 'pac', seenCents: 1890 },
+      }),
+    )
+    rerender(shop())
+    await waitFor(() => expect(route).toHaveBeenCalled())
+    await submit()
+    await waitFor(() => expect(summaryTexts()).toEqual([CHOOSE_TEXT]))
+    expectVisible(within(shippingCard()).getByText(CHOOSE_TEXT))
+    expect(router.push).not.toHaveBeenCalled()
+    await reply.resolve(ok(BOTH))
+    await waitFor(() => expect(radio('PAC').checked).toBe(true))
+    expect(summary()).toBeNull()
+    expect(within(shippingCard()).queryByText(CHOOSE_TEXT)).toBeNull()
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  test('envio válido: grava o serviço e o preço da opção marcada na tela (o da recotação) e vai ao Pagamento', async () => {
+    const pricier: QuoteBody = { ...BOTH, opcoes: [PAC, { ...SEDEX, precoCentavos: 3990 }] }
+    route.mockResolvedValueOnce(ok(BOTH)).mockResolvedValueOnce(ok(pricier))
+    const { rerender } = render(shop())
+    fillValid()
+    await waitFor(() => radio('SEDEX'))
+    pick('SEDEX')
+    // os itens mudam: a recotação traz outro preço para o SEDEX, que continua marcado
+    rerender(page(true, [{ ...VELA, quantity: 3 }]))
+    await waitFor(() => expect(radio('SEDEX').getAttribute('aria-label')).toContain('39,90'), {
+      timeout: 2000,
+    })
+    expect(radio('SEDEX').checked).toBe(true)
+    await submit()
+    await waitFor(() => expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/pagamento'))
+    expect(checkout.shipping).toEqual({ service: 'sedex', seenCents: 3990 })
+  })
+
+  test('onShippingChange: nome e valor ao escolher e na recotação com outro preço; null quando a escolha cai', async () => {
+    const onShippingChange = vi.fn()
+    const tree = (lines: CartLineData[]) => (
+      <CheckoutStateProvider>
+        <Probe />
+        <DeliveryForm lines={lines} onShippingChange={onShippingChange} />
+      </CheckoutStateProvider>
+    )
+    const pricier: QuoteBody = { ...BOTH, opcoes: [PAC, { ...SEDEX, precoCentavos: 3990 }] }
+    route
+      .mockResolvedValueOnce(ok(BOTH))
+      .mockResolvedValueOnce(ok(pricier))
+      .mockResolvedValueOnce(ok(NO_PLACE))
+    const { rerender } = render(tree(LINES))
+    typeCep('01310100')
+    await waitFor(() => radio('SEDEX'))
+    // as opções chegam sem escolha: nada muda
+    expect(onShippingChange).not.toHaveBeenCalled()
+    pick('SEDEX')
+    await waitFor(() =>
+      expect(onShippingChange).toHaveBeenLastCalledWith({ name: 'Correios SEDEX', cents: 3450 }),
+    )
+    rerender(tree([{ ...VELA, quantity: 3 }]))
+    await waitFor(
+      () =>
+        expect(onShippingChange).toHaveBeenLastCalledWith({ name: 'Correios SEDEX', cents: 3990 }),
+      { timeout: 2000 },
+    )
+    fireEvent.click(changeCepButton())
+    typeCep('09010000')
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(3))
+    await waitFor(() => radio('PAC'))
+    expect(onShippingChange).toHaveBeenLastCalledWith(null)
+    expect(onShippingChange).toHaveBeenCalledTimes(3)
+  })
+
+  test('axe sem violações: opções com o erro da escolha e sem cotação', async () => {
+    route.mockResolvedValueOnce(ok(BOTH)).mockResolvedValueOnce(UNAVAILABLE_REPLY)
+    const { container } = render(shop())
+    fillValid()
+    await waitFor(() => radio('PAC'))
+    await submit()
+    await waitFor(() => expect(summaryTexts()).toEqual([CHOOSE_TEXT]))
+    expect(await axeViolations(container)).toEqual([])
+    fireEvent.click(changeCepButton())
+    typeCep('20010000')
+    await screen.findByRole('button', { name: 'Tentar de novo' })
+    expect(await axeViolations(container)).toEqual([])
   })
 })

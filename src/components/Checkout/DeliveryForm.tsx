@@ -16,8 +16,12 @@ import { useForm, useWatch, type FieldErrors, type Resolver } from 'react-hook-f
 import { z } from 'zod'
 
 import { readSaved } from '@/components/Cart/useShippingQuote'
-import { CEP_ERRORS } from '@/components/Shipping/messages'
-import { useShippingQuoteFor } from '@/components/Shipping/useShippingQuoteFor'
+import { CEP_ERRORS, NO_DELIVERY, UNAVAILABLE } from '@/components/Shipping/messages'
+import { ShippingOptions } from '@/components/Shipping/ShippingOptions'
+import {
+  useShippingQuoteFor,
+  type ShippingQuoteView,
+} from '@/components/Shipping/useShippingQuoteFor'
 import { BrField, formatBrValue } from '@/components/store/BrField'
 import { ErrorSummary } from '@/components/store/ErrorSummary'
 import { Field, FieldShell, fieldControlClass } from '@/components/store/Field'
@@ -46,6 +50,11 @@ const NO_NUMBER = 'S/N'
 const ACCOUNT_HINT = 'É o e-mail da sua conta.'
 
 const CEP_SEARCH_URL = 'https://buscacepinter.correios.com.br/app/endereco/index.php'
+
+const CHOOSE_SHIPPING = 'Escolha uma forma de envio.'
+
+/** As opções com o CEP recusado: nenhuma, e nada a anunciar (o erro já está no CEP). */
+const NO_QUOTE: ShippingQuoteView = { status: 'idle' }
 
 /**
  * A regra do e-mail é da tela (o servidor confere de novo no `initiatePayment`).
@@ -221,8 +230,24 @@ function Card({
  *   do resumo); só "Trocar CEP" os esconde de novo.
  * - Envio com o endereço escondido nunca passa: os campos aparecem (com os
  *   erros deles no resumo, se não houver erro à vista).
+ * - Forma de envio (a mesma cotação): sem CEP, o texto de espera; consultando, o
+ *   esqueleto; as opções num grupo de rádio, marcado ao abrir o serviço do estado,
+ *   senão o do carrinho, se vier na cotação. Sem cotação (rota fora ou nenhuma
+ *   opção): o aviso no cartão ("Tentar de novo" com a rota fora) e o "Continuar"
+ *   travado com ele. CEP recusado: nada no cartão (o erro está no CEP).
+ * - Envio sem frete escolhido com um CEP válido (também consultando) nunca passa:
+ *   "Escolha uma forma de envio." no cartão e no resumo, até haver escolha. O envio
+ *   válido grava o serviço e o preço da opção marcada na tela.
+ * - `onShippingChange` (o resumo do pedido): o nome e o preço da opção marcada a cada
+ *   mudança, `null` quando nenhuma fica marcada.
  */
-export function DeliveryForm({ lines }: { lines: CartLineData[] }) {
+export function DeliveryForm({
+  lines,
+  onShippingChange,
+}: {
+  lines: CartLineData[]
+  onShippingChange?: (shipping: { name: string; cents: number } | null) => void
+}) {
   const uid = useId()
   const idOf = (name: Name) => `${uid}${name}`
   const noNumberId = `${uid}noNumber`
@@ -261,6 +286,18 @@ export function DeliveryForm({ lines }: { lines: CartLineData[] }) {
     values: {},
   })
 
+  // A cotação do frete pelo CEP do campo (só o válido): a mesma para o endereço e a Forma de envio.
+  // `compute`: re-renderiza só quando o CEP válido muda, não a cada tecla.
+  const cep = useWatch({
+    control,
+    name: 'postalCode',
+    compute: (value) => {
+      const parsed = cepSchema.safeParse(value)
+      return parsed.success ? parsed.data : null
+    },
+  })
+  const { view, canQuote, servico, choose, retry } = useShippingQuoteFor(cep, lines)
+
   // Valores iniciais: depois de ler o `sessionStorage` (`hydrated`), uma vez só.
   const started = useRef(false)
   useEffect(() => {
@@ -274,7 +311,10 @@ export function DeliveryForm({ lines }: { lines: CartLineData[] }) {
     if (getValues('number') === NO_NUMBER) setValue('noNumber', true)
     // O endereço salvo é do CEP salvo.
     filled.current.cep = checkout.delivery?.postalCode ?? null
-  }, [hydrated, checkout, accountEmail, getValues, setValue])
+    // O serviço do estado, senão o do carrinho: o hook só o marca se vier na cotação.
+    const service = checkout.shipping?.service ?? readSaved()?.servico
+    if (service) choose(service)
+  }, [hydrated, checkout, accountEmail, getValues, setValue, choose])
 
   // O e-mail da conta, quando o login chegar (pode ser depois da 1ª renderização).
   useEffect(() => {
@@ -291,17 +331,6 @@ export function DeliveryForm({ lines }: { lines: CartLineData[] }) {
     if (takeFocusRequest() === 'cpf') setFocus('cpf')
   }, [hydrated, takeFocusRequest, setFocus])
 
-  // A cotação do frete pelo CEP do campo (só o válido); a 13C3 usa a mesma para a Forma de envio.
-  // `compute`: re-renderiza só quando o CEP válido muda, não a cada tecla.
-  const cep = useWatch({
-    control,
-    name: 'postalCode',
-    compute: (value) => {
-      const parsed = cepSchema.safeParse(value)
-      return parsed.success ? parsed.data : null
-    },
-  })
-  const { view, canQuote } = useShippingQuoteFor(cep, lines)
   /** A rota respondeu por este CEP com endereço (ou sem) para preencher à mão. */
   const answered =
     view.status === 'ready' || (view.status === 'error' && view.erro === 'indisponivel')
@@ -422,35 +451,82 @@ export function DeliveryForm({ lines }: { lines: CartLineData[] }) {
     clearErrors('number')
   }
 
-  // Antes do 1º envio, o erro do blur fica só no campo.
+  /** A opção marcada na tela (a da última cotação). */
+  const chosen =
+    view.status === 'ready'
+      ? view.body.opcoes.find((option) => option.servico === servico)
+      : undefined
+  /** Sem cotação para escolher: o aviso do cartão, que também trava o "Continuar". */
+  const noQuote =
+    view.status === 'error' && view.erro === 'indisponivel'
+      ? UNAVAILABLE
+      : view.status === 'ready' && view.body.opcoes.length === 0
+        ? NO_DELIVERY
+        : null
+  /**
+   * Depois de um envio, sem opção marcada e com um CEP válido que a rota não recusou: o
+   * erro da escolha (consultando também; some quando há escolha). Sem cotação, quem fala é
+   * o aviso do cartão.
+   */
+  const shippingMissing = submitCount > 0 && !chosen && cep !== null && !noQuote && !serverError
+  const shippingIds = {
+    firstOption: `${uid}shipping`,
+    error: `${uid}shippingError`,
+    noQuote: `${uid}shippingNoQuote`,
+  }
+
+  // O resumo do pedido acompanha a opção marcada: nome e preço (a recotação pode mudar o
+  // preço) ou `null`. Só quando muda: o `ref` guarda o último enviado.
+  const chosenName = chosen ? `${chosen.transportadora} ${chosen.nome}` : null
+  const chosenCents = chosen?.precoCentavos ?? null
+  const reported = useRef<string>(JSON.stringify(null))
+  useEffect(() => {
+    if (!onShippingChange) return
+    const shipping =
+      chosenName !== null && chosenCents !== null ? { name: chosenName, cents: chosenCents } : null
+    const key = JSON.stringify(shipping)
+    if (reported.current === key) return
+    reported.current = key
+    onShippingChange(shipping)
+  }, [chosenName, chosenCents, onShippingChange])
+
+  // Antes do 1º envio, o erro do blur fica só no campo. O da escolha vem depois do endereço.
   const summaryErrors =
     submitCount === 0
       ? []
-      : FIELD_ORDER.flatMap((name) => {
-          const error = errors[name]
-          // campo escondido: o link não teria onde focar
-          if (!error?.message || !isShown(name)) return []
-          const own = SUMMARY_TEXT[name]
-          const message = own?.type === error.type ? own.message : error.message
-          return [{ fieldId: idOf(name), message }]
-        })
+      : [
+          ...FIELD_ORDER.flatMap((name) => {
+            const error = errors[name]
+            // campo escondido: o link não teria onde focar
+            if (!error?.message || !isShown(name)) return []
+            const own = SUMMARY_TEXT[name]
+            const message = own?.type === error.type ? own.message : error.message
+            return [{ fieldId: idOf(name), message }]
+          }),
+          ...(shippingMissing
+            ? [{ fieldId: shippingIds.firstOption, message: CHOOSE_SHIPPING }]
+            : []),
+        ]
 
   /** Pedido de envio já aceito: o botão fica "Enviando…" até a troca de tela. */
   const [leaving, setLeaving] = useState(false)
 
-  // Envio com o endereço escondido nunca passa: o cliente vê o endereço antes de seguir.
+  // Envio com o endereço escondido nunca passa: o cliente vê o endereço antes de seguir. Sem
+  // opção marcada também não (o cartão e o resumo dizem por quê).
   const onValid = (values: z.output<typeof schema>) => {
     if (!addressShown) {
       focusNext.current = 'address'
       setRevealed(true)
       return
     }
+    if (!chosen) return
     setLeaving(true)
     save({
       email: values.email,
       contact: knownFields(contactSchema, values) as CheckoutContact,
       cpf: values.cpf,
       delivery: knownFields(deliverySchema, values) as CheckoutDelivery,
+      shipping: { service: chosen.servico, seenCents: chosen.precoCentavos },
     })
     router.push('/checkout/pagamento')
   }
@@ -705,6 +781,48 @@ export function DeliveryForm({ lines }: { lines: CartLineData[] }) {
         </div>
       </Card>
 
+      <Card step="03" title="Forma de envio" intro="Todas as opções incluem código de rastreio.">
+        {view.status === 'idle' ? (
+          // `.ship-wait`: sem CEP válido (ou sem linha vendável, por defesa).
+          <p className="py-1 text-sm text-pretty text-texto-secundario">
+            Preencha o CEP acima para ver as opções e os prazos.
+          </p>
+        ) : null}
+        {noQuote ? (
+          <div className="flex flex-col items-start gap-3">
+            <p
+              id={shippingIds.noQuote}
+              className="flex items-start gap-1.5 text-sm text-pretty text-feedback-erro-texto"
+            >
+              <Icon name="alert" className="mt-0.5 shrink-0" />
+              <span>{noQuote}</span>
+            </p>
+            {view.status === 'error' ? (
+              <Button variant="primary" size="md" onClick={retry}>
+                Tentar de novo
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+        <ShippingOptions
+          view={serverError ? NO_QUOTE : view}
+          servico={servico}
+          choose={choose}
+          describedBy={shippingMissing ? shippingIds.error : undefined}
+          firstOptionId={shippingIds.firstOption}
+        />
+        {/* `.ship-err-wrap`: sem `role="alert"` (quem anuncia é o resumo, que recebe o foco). */}
+        {shippingMissing ? (
+          <p
+            id={shippingIds.error}
+            className="mt-2.5 flex items-start gap-1.5 text-sm text-feedback-erro-texto"
+          >
+            <Icon name="alert" className="mt-0.5 shrink-0" />
+            <span>{CHOOSE_SHIPPING}</span>
+          </p>
+        ) : null}
+      </Card>
+
       <div>
         <div className="flex flex-col-reverse items-stretch gap-4 sm:flex-row sm:items-center sm:justify-between">
           <Link
@@ -714,7 +832,15 @@ export function DeliveryForm({ lines }: { lines: CartLineData[] }) {
             <Icon name="arrowLeft" />
             Voltar ao carrinho
           </Link>
-          <Button type="submit" variant="highlight" size="lg" pending={isSubmitting || leaving}>
+          {/* Sem cotação, travado com o motivo (como o "Finalizar compra"); segue focável. */}
+          <Button
+            type="submit"
+            variant="highlight"
+            size="lg"
+            pending={isSubmitting || leaving}
+            aria-disabled={noQuote !== null}
+            aria-describedby={noQuote ? shippingIds.noQuote : undefined}
+          >
             Continuar para o pagamento
             <Icon name="arrowRight" />
           </Button>
