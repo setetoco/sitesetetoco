@@ -1,27 +1,135 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { getPayload } from 'payload'
 
+import config from '../../src/payload.config.js'
+import {
+  deleteCatalogFixtures,
+  FIXTURE_PRODUCTS,
+  seedCatalogFixtures,
+} from '../helpers/catalogFixtures'
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { refreshDevCache, refreshPage, refreshProductPage } from '../helpers/devCache'
 import { smallTouchTargets } from '../helpers/touch'
 
 /**
  * Etapa 11, tarefa 9: moldura do checkout. Em `/checkout*` o cabeçalho, as
  * etapas e o rodapé são os do checkout (sem menu, busca nem mini-carrinho);
- * `/checkout` leva à Entrega (provisória até a tarefa 13).
+ * `/checkout` leva à Entrega.
+ *
+ * A Entrega só abre com um carrinho que pode ser comprado (a guarda leva o
+ * carrinho vazio ao `/carrinho`; tarefa 13D). Como em cart.e2e.spec.ts, um
+ * `page.goto` no dev perde o carrinho de convidado: cada teste põe o 13 na
+ * Pequena no carrinho e chega à Entrega pela navegação do site ("Finalizar
+ * compra" do `/carrinho`). O `beforeAll` grava o catálogo do e2e; o `afterAll`
+ * apaga os carrinhos da rodada e o catálogo.
  */
 const base = 'http://localhost:3000'
 const entrega = `${base}/checkout/entrega`
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+const DESKTOP = { width: 1440, height: 900 }
+const CART_PATH = '/carrinho'
+
+const GUIDE = FIXTURE_PRODUCTS.find(({ slug }) => slug === 'e2e-catalogo-13')!
+const SMALL = 'e2e-pequena'
+
+const startedAt = new Date()
+
+test.beforeAll(async ({ request }) => {
+  // A 1ª chamada ao Payload neste processo sobe o schema: pode passar de 30 s.
+  test.setTimeout(120_000)
+  const payload = await getPayload({ config })
+  if ((await seedCatalogFixtures(payload)) > 0) await refreshDevCache(request)
+  expect(await refreshProductPage(request, GUIDE.slug)).toBe(200)
+  // Também compila as rotas no dev, antes das checagens com prazo curto.
+  for (const path of [CART_PATH, '/checkout/entrega']) {
+    expect(await refreshPage(request, path), path).toBe(200)
+  }
+})
+
+test.afterAll(async ({ request }) => {
+  test.setTimeout(120_000)
+  const payload = await getPayload({ config })
+  await deleteDocsCreatedSince(startedAt)
+  await deleteCatalogFixtures(payload)
+  await refreshDevCache(request)
+  expect(await refreshProductPage(request, GUIDE.slug)).toBe(404)
+})
+
+/** O React já ligou os eventos neste elemento (o mesmo de cart.e2e.spec.ts). */
+async function expectHydrated(target: Locator) {
+  await expect(async () => {
+    expect(
+      await target.evaluate((el) => Object.keys(el).some((key) => key.startsWith('__reactProps'))),
+    ).toBe(true)
+  }).toPass()
+}
+
+const headerCart = (page: Page) =>
+  page.getByRole('banner').getByRole('button', { name: /^Carrinho, / })
+
+/** O 13 na Pequena no carrinho e a página `/carrinho` aberta (pelo mini-carrinho), em 1440 px. */
+async function guideInCartPage(page: Page) {
+  await page.setViewportSize(DESKTOP)
+  await page.goto(`${base}/produto/${GUIDE.slug}?variacao=${SMALL}`)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(GUIDE.title)
+  const buy = page
+    .getByRole('region', { name: 'Informações de compra' })
+    .getByRole('button', { name: 'Adicionar ao carrinho' })
+  await expectHydrated(buy)
+  await buy.click()
+  await expect(headerCart(page)).toHaveAccessibleName('Carrinho, 1 item')
+  await headerCart(page).click()
+  await page
+    .getByRole('dialog', { name: 'Seu carrinho' })
+    .getByRole('link', { name: 'Ver carrinho completo' })
+    .click()
+  await expect(page).toHaveURL(`${base}${CART_PATH}`)
+}
+
+/**
+ * Da `/carrinho` à Entrega pelo "Finalizar compra" do resumo, até a tela pronta
+ * (o formulário à vista) e sem aviso na tela (o `<li>` do toast, focável, não é
+ * alvo de toque).
+ */
+async function cartToDelivery(page: Page) {
+  const finish = page
+    .getByRole('complementary', { name: 'Resumo do pedido' })
+    .getByRole('link', { name: 'Finalizar compra' })
+  await expectHydrated(finish)
+  await finish.click()
+  await expect(page).toHaveURL(entrega)
+  await expectDeliveryReady(page)
+}
+
+async function expectDeliveryReady(page: Page) {
+  await expect(page.getByRole('button', { name: 'Continuar para o pagamento' })).toBeVisible()
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 })
+}
+
+/** A Entrega aberta com o 13 na Pequena no carrinho. */
+async function openDelivery(page: Page) {
+  await guideInCartPage(page)
+  await cartToDelivery(page)
+}
 
 test.describe('moldura do checkout', () => {
   test('/checkout redireciona para a Entrega', async ({ page }) => {
-    await page.goto(`${base}/checkout`)
+    await guideInCartPage(page)
+    // Sem link para `/checkout` na loja: a navegação do próprio Next (o `page.goto` perderia
+    // o carrinho), pelo roteador público do App Router.
+    await page.evaluate(() =>
+      (
+        window as unknown as { next: { router: { push: (href: string) => void } } }
+      ).next.router.push('/checkout'),
+    )
     await expect(page).toHaveURL(entrega)
     await expect(page.getByRole('heading', { level: 1, name: 'Entrega' })).toBeAttached()
     await expect(page).toHaveTitle(/^Entrega — Finalizar compra/)
   })
 
   test('em /checkout/entrega não há menu, busca nem mini-carrinho', async ({ page }) => {
-    await page.goto(entrega, { waitUntil: 'networkidle' })
+    await openDelivery(page)
     const banner = page.getByRole('banner')
     await expect(banner).toHaveCount(1)
     await expect(banner.getByRole('link', { name: 'Voltar ao carrinho' })).toHaveAttribute(
@@ -46,7 +154,7 @@ test.describe('moldura do checkout', () => {
   })
 
   test('a etapa atual tem aria-current', async ({ page }) => {
-    await page.goto(entrega)
+    await openDelivery(page)
     const steps = page.getByRole('navigation', { name: 'Etapas da compra' })
     await expect(steps.locator('[aria-current="step"]')).toHaveText(/Entrega/)
     await expect(steps.locator('[aria-current]')).toHaveCount(1)
@@ -54,7 +162,7 @@ test.describe('moldura do checkout', () => {
   })
 
   test('noindex', async ({ page }) => {
-    await page.goto(entrega)
+    await openDelivery(page)
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
       'content',
       'noindex, nofollow',
@@ -67,10 +175,10 @@ test.describe('moldura do checkout', () => {
         .getByRole('contentinfo')
         .locator('[data-slot="legal-line"]')
         .evaluate((el) => el.textContent)
-    await page.goto(`${base}/carrinho`)
+    await guideInCartPage(page)
     const storeLine = await legalLine()
     expect(storeLine).toMatch(/^© \d{4} Loja 7 Toco/)
-    await page.goto(entrega)
+    await cartToDelivery(page)
     const footer = page.getByRole('contentinfo')
     expect(await legalLine()).toBe(storeLine)
     await expect(footer.getByRole('list', { name: 'Formas de pagamento aceitas' })).toHaveText(
@@ -90,8 +198,8 @@ test.describe('moldura do checkout', () => {
     [320, 800],
   ]) {
     test(`axe sem violações (WCAG 2.2 AA) em ${width} px`, async ({ page }, testInfo) => {
+      await openDelivery(page)
       await page.setViewportSize({ width, height })
-      await page.goto(entrega, { waitUntil: 'networkidle' })
       await expect(page.getByRole('navigation', { name: 'Etapas da compra' })).toBeVisible()
 
       // Página inteira: cabeçalho, etapas, conteúdo e rodapé.
@@ -105,14 +213,14 @@ test.describe('moldura do checkout', () => {
   }
 
   test('reflow em 320 px sem rolagem lateral', async ({ page }) => {
+    await openDelivery(page)
     await page.setViewportSize({ width: 320, height: 800 })
-    await page.goto(entrega, { waitUntil: 'networkidle' })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   })
 
   test('toque mínimo de 44 px em todo elemento clicável (320 px)', async ({ page }) => {
+    await openDelivery(page)
     await page.setViewportSize({ width: 320, height: 800 })
-    await page.goto(entrega, { waitUntil: 'networkidle' })
     for (const root of ['header', '#conteudo', 'footer']) {
       expect(await smallTouchTargets(page, root), root).toEqual([])
     }
