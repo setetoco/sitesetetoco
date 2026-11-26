@@ -108,12 +108,14 @@ const noteText = (days: number) => `Prazo já inclui ${businessDays(days)} para 
  * não só cor), ícone em dourado e o visto no canto.
  */
 function OptionCard({
+  id,
   option,
   name,
   tags,
   checked,
   onChoose,
 }: {
+  id?: string
   option: ShippingOption
   name: string
   tags: string[]
@@ -132,6 +134,7 @@ function OptionCard({
       )}
     >
       <input
+        id={id}
         type="radio"
         name={name}
         value={option.servico}
@@ -256,11 +259,17 @@ export function ShippingOptions({
   view,
   servico,
   choose,
+  describedBy,
+  firstOptionId,
 }: {
   view: ShippingQuoteView
   /** O serviço marcado (nenhum ao chegar a cotação, até o cliente escolher). */
   servico: ShippingServiceKey | null
   choose: (servico: ShippingServiceKey) => void
+  /** O erro da escolha, de quem usa a peça, ligado ao grupo (a Entrega: "Escolha uma forma de envio."). */
+  describedBy?: string
+  /** O `id` do 1º rádio: o link do resumo de erros leva o foco a ele. */
+  firstOptionId?: string
 }) {
   const name = `${useId()}-opcao`
   const ready = view.status === 'ready' ? view : null
@@ -273,10 +282,16 @@ export function ShippingOptions({
 
       {ready && options.length > 0 ? (
         <>
-          <div role="radiogroup" aria-label="Opções de entrega" className="mt-2.5 grid gap-2">
-            {options.map((option) => (
+          <div
+            role="radiogroup"
+            aria-label="Opções de entrega"
+            aria-describedby={describedBy}
+            className="mt-2.5 grid gap-2"
+          >
+            {options.map((option, index) => (
               <OptionCard
                 key={option.servico}
+                id={index === 0 ? firstOptionId : undefined}
                 option={option}
                 name={name}
                 tags={tags.get(option.servico) ?? []}
