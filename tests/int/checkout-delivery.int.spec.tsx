@@ -599,6 +599,13 @@ const expectVisible = (element: Element | null, name = '') =>
   expect([name, isVisible(element)]).toEqual([name, true])
 const expectHidden = (element: Element | null, name = '') =>
   expect([name, isVisible(element)]).toEqual([name, false])
+/** Rua, Bairro, Cidade e UF do cartão Endereço. */
+const expectAddress = (street: string, district: string, city: string, state: string) => {
+  expect(field('Rua / Avenida').value).toBe(street)
+  expect(field('Bairro').value).toBe(district)
+  expect(field('Cidade').value).toBe(city)
+  expect(field('UF').value).toBe(state)
+}
 
 /** Os campos que a consulta revela (escondidos até haver endereço). */
 const ADDRESS_LABELS = [
@@ -687,10 +694,7 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     typeCep('01310100')
     await revealed()
     expectAddressVisible()
-    expect(field('Rua / Avenida').value).toBe('Avenida Paulista')
-    expect(field('Bairro').value).toBe('Bela Vista')
-    expect(field('Cidade').value).toBe('São Paulo')
-    expect(field('UF').value).toBe('SP')
+    expectAddress('Avenida Paulista', 'Bela Vista', 'São Paulo', 'SP')
     expect(field('Número').value).toBe('')
     expectVisible(placeLine())
     expect(placeLine()!.textContent).toBe('Bela Vista, São Paulo — SP · CEP 01310-100')
@@ -706,10 +710,7 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     typeCep('09010000')
     await revealed()
     expect(placeLine()!.textContent).toBe('Santo André — SP · CEP 09010-000')
-    expect(field('Rua / Avenida').value).toBe('')
-    expect(field('Bairro').value).toBe('')
-    expect(field('Cidade').value).toBe('Santo André')
-    expect(field('UF').value).toBe('SP')
+    expectAddress('', '', 'Santo André', 'SP')
   })
 
   test('UF fora das 27 não é preenchida: a UF fica vazia e é o 1º campo vazio (recebe o foco)', async () => {
@@ -780,10 +781,7 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     expectHidden(cepField())
     await waitFor(() => expect(route).toHaveBeenCalled())
     await settle()
-    expect(field('Rua / Avenida').value).toBe('Avenida Paulista')
-    expect(field('Bairro').value).toBe('Bela Vista')
-    expect(field('Cidade').value).toBe('São Paulo')
-    expect(field('UF').value).toBe('SP')
+    expectAddress('Avenida Paulista', 'Bela Vista', 'São Paulo', 'SP')
     expectAddressVisible()
   })
 
@@ -839,10 +837,7 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     fireEvent.click(changeCepButton())
     typeCep('20010000')
     await revealed()
-    expect(field('Rua / Avenida').value).toBe('Rua Primeiro de Março')
-    expect(field('Bairro').value).toBe('Jardins')
-    expect(field('Cidade').value).toBe('Rio de Janeiro')
-    expect(field('UF').value).toBe('RJ')
+    expectAddress('Rua Primeiro de Março', 'Jardins', 'Rio de Janeiro', 'RJ')
     expect(field('Número').value).toBe('1000')
     expect(placeLine()!.textContent).toBe('Centro, Rio de Janeiro — RJ · CEP 20010-000')
   })

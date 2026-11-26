@@ -103,7 +103,8 @@ const ADDRESS_FIELDS: Name[] = [
 /** O que a consulta do CEP preenche (`local` da cotação). */
 type FilledName = 'street' | 'district' | 'city' | 'state'
 
-const isUf = (uf: string) => BR_STATES.some((state) => state.uf === uf)
+/** A UF só se for uma das 27: a regra do contrato. */
+const isUf = (uf: string) => deliverySchema.shape.state.safeParse(uf).success
 
 /** O que o `resolver` lê a cada validação (o `context` do useForm). */
 type Validation = {
@@ -220,6 +221,7 @@ function Card({
 export function DeliveryForm({ lines }: { lines: CartLineData[] }) {
   const uid = useId()
   const idOf = (name: Name) => `${uid}${name}`
+  const noNumberId = `${uid}noNumber`
   const router = useRouter()
   const checkout = useCheckoutState()
   const { hydrated, save, takeFocusRequest } = checkout
@@ -275,13 +277,22 @@ export function DeliveryForm({ lines }: { lines: CartLineData[] }) {
   }, [hydrated, takeFocusRequest, setFocus])
 
   // A cotação do frete pelo CEP do campo (só o válido); a 13C3 usa a mesma para a Forma de envio.
-  const parsedCep = cepSchema.safeParse(useWatch({ control, name: 'postalCode' }))
-  const cep = parsedCep.success ? parsedCep.data : null
+  // `compute`: re-renderiza só quando o CEP válido muda, não a cada tecla.
+  const cep = useWatch({
+    control,
+    name: 'postalCode',
+    compute: (value) => {
+      const parsed = cepSchema.safeParse(value)
+      return parsed.success ? parsed.data : null
+    },
+  })
   const { view, canQuote } = useShippingQuoteFor(cep, lines)
   /** A rota respondeu por este CEP com endereço (ou sem) para preencher à mão. */
   const answered =
     view.status === 'ready' || (view.status === 'error' && view.erro === 'indisponivel')
   const serverError = view.status === 'error' ? CEP_ERRORS[view.erro] : undefined
+  /** O endereço da resposta na tela (`null` sem resposta ou sem ViaCEP). */
+  const local = view.status === 'ready' ? view.body.local : null
 
   // O erro da rota é da resposta na tela: cada resposta com ele marca o campo, a seguinte sem
   // ele o tira. Por `setError`, que não move o foco (o padrão do carrinho).
@@ -305,7 +316,6 @@ export function DeliveryForm({ lines }: { lines: CartLineData[] }) {
     if (view.status !== 'ready' && !(view.status === 'error' && view.erro === 'indisponivel')) {
       return
     }
-    const local = view.status === 'ready' ? view.body.local : null
     // O mesmo CEP sem endereço (ViaCEP fora numa recotação): o que a consulta pôs segue certo.
     if (!local && filled.current.cep === view.cep) return
     const next: Record<FilledName, string> = {
@@ -323,7 +333,7 @@ export function DeliveryForm({ lines }: { lines: CartLineData[] }) {
       }
     }
     filled.current.cep = view.cep
-  }, [view, getValues, setValue, getFieldState])
+  }, [view, local, getValues, setValue, getFieldState])
 
   /** Os campos do endereço à vista: pela resposta, pelo endereço salvo ou pelo envio. */
   const [revealed, setRevealed] = useState(false)
@@ -341,7 +351,7 @@ export function DeliveryForm({ lines }: { lines: CartLineData[] }) {
   // Sem linha vendável a rota não é chamada (a guarda da 13D já leva ao carrinho): à vista, por defesa.
   const addressShown = !canQuote || revealed
   /** O CEP grande: até haver endereço, sem cotação possível ou com o CEP recusado. */
-  const heroShown = !addressShown || !canQuote || !!serverError
+  const heroShown = !revealed || !canQuote || !!serverError
   const isShown = (name: Name) =>
     name === 'postalCode' ? heroShown : ADDRESS_FIELDS.includes(name) ? addressShown : true
 
@@ -370,9 +380,9 @@ export function DeliveryForm({ lines }: { lines: CartLineData[] }) {
     )
     const target = empty ?? 'number'
     // Com "Sem número" o campo fica desligado: o foco vai à caixa.
-    const id = target === 'number' && getValues('noNumber') ? `${uid}noNumber` : `${uid}${target}`
+    const id = target === 'number' && getValues('noNumber') ? noNumberId : `${uid}${target}`
     document.getElementById(id)?.focus()
-  }, [heroShown, getValues, uid])
+  }, [heroShown, getValues, uid, noNumberId])
 
   const changeCep = () => {
     focusNext.current = 'cep'
@@ -427,8 +437,6 @@ export function DeliveryForm({ lines }: { lines: CartLineData[] }) {
     }
   }
 
-  const ready = view.status === 'ready' ? view : null
-  const local = ready?.body.local
   const place = local
     ? `${local.bairro ? `${local.bairro}, ` : ''}${local.cidade} — ${local.uf}`
     : null
@@ -589,11 +597,11 @@ export function DeliveryForm({ lines }: { lines: CartLineData[] }) {
               />
               <div className="flex min-h-11 items-center gap-2">
                 <Checkbox
-                  id={`${uid}noNumber`}
+                  id={noNumberId}
                   checked={noNumber}
                   onCheckedChange={(checked) => toggleNoNumber(checked === true)}
                 />
-                <Label htmlFor={`${uid}noNumber`} className="text-texto-secundario">
+                <Label htmlFor={noNumberId} className="text-texto-secundario">
                   Sem número
                 </Label>
               </div>
