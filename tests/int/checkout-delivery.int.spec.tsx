@@ -918,6 +918,51 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     expect(field('Número').value).toBe('1000')
   })
 
+  test('o mesmo CEP respondido de novo (recotação): a rua que o cliente corrigiu fica', async () => {
+    const again: QuoteBody = {
+      ...PAULISTA,
+      local: { ...PAULISTA.local!, rua: 'Av. Paulista', bairro: 'Cerqueira César' },
+    }
+    route.mockResolvedValueOnce(ok(PAULISTA)).mockResolvedValueOnce(ok(again))
+    const { rerender } = render(shop())
+    typeCep('01310100')
+    await revealed()
+    change('Rua / Avenida', 'Alameda Santos')
+    rerender(page(true, [{ ...VELA, quantity: 3 }]))
+    // a nova resposta chegou à tela (a linha do lugar é dela)
+    await waitFor(
+      () =>
+        expect(placeLine()!.textContent).toBe('Cerqueira César, São Paulo — SP · CEP 01310-100'),
+      { timeout: 2000 },
+    )
+    // a rua é do cliente; o bairro, que a consulta preencheu e ele não mexeu, segue a resposta
+    expectAddress('Alameda Santos', 'Cerqueira César', 'São Paulo', 'SP')
+  })
+
+  test('o que o cliente digita durante a consulta do CEP novo já é do CEP novo: fica quando a resposta chega', async () => {
+    const reply = pending()
+    route.mockResolvedValueOnce(ok(PAULISTA)).mockReturnValueOnce(reply.promise)
+    render(shop())
+    fillIdentification()
+    typeCep('01310100')
+    await revealed()
+    change('Número', '1000')
+    fireEvent.click(changeCepButton())
+    typeCep('20010000')
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
+    // o envio durante a consulta põe os campos (já vazios) à vista
+    await submit()
+    await waitFor(() => expectAddressVisible())
+    expectAddress('', '', '', '')
+    change('Rua / Avenida', 'Rua do Ouvidor')
+    await reply.resolve(ok(CENTRO_RIO))
+    await waitFor(() =>
+      expect(placeLine()!.textContent).toBe('Centro, Rio de Janeiro — RJ · CEP 20010-000'),
+    )
+    expectAddress('Rua do Ouvidor', 'Centro', 'Rio de Janeiro', 'RJ')
+    expect(field('Número').value).toBe('1000')
+  })
+
   test('o mesmo CEP digitado de novo revela os campos sem esperar outra resposta', async () => {
     route.mockResolvedValueOnce(ok(PAULISTA)).mockReturnValue(new Promise<Reply>(() => {}))
     render(shop())
