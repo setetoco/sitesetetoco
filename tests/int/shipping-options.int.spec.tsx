@@ -216,13 +216,25 @@ describe('useShippingQuoteFor', () => {
         throw new Error(`pedido inesperado: ${String(url)}`)
       }
       if (init.signal) signals.push(init.signal)
-      const { status, body } = await route(JSON.parse(String(init.body)))
+      const { status, body } = await untilAborted(
+        route(JSON.parse(String(init.body))),
+        init.signal,
+      )
       return new Response(JSON.stringify(body), {
         status,
         headers: { 'Content-Type': 'application/json' },
       })
     })
   })
+
+  /** Como o `fetch` de verdade: o `signal` abortado rejeita o pedido na hora, mesmo sem resposta. */
+  function untilAborted(reply: Promise<Reply> | Reply, signal?: AbortSignal | null) {
+    return new Promise<Reply>((resolve, reject) => {
+      if (signal?.aborted) return reject(signal.reason)
+      signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
+      Promise.resolve(reply).then(resolve, reject)
+    })
+  }
 
   function deferred() {
     let release: (reply: Reply) => void = () => {}
@@ -371,6 +383,85 @@ describe('useShippingQuoteFor', () => {
     expect(route).toHaveBeenCalledTimes(2)
     expect(route.mock.calls[1]![0].cep).toBe('09010000')
     expect(hook.result.current.view.status).toBe('ready')
+  })
+
+  describe('tempo limite de 15 s', () => {
+    /** Uma rota que nunca responde (rede travada). */
+    const never = () => new Promise<Reply>(() => {})
+    /** Avança o relógio falso e deixa a resposta, os efeitos e o render assentarem. */
+    const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    test('a rota não responde → `loading` até 14 999 ms; aos 15 s, "agora não" (`indisponivel`)', async () => {
+      route.mockImplementation(never)
+      const hook = quoteFor({ cep: '09010000' })
+      await advance(0)
+      expect(route).toHaveBeenCalledOnce()
+      await advance(14_999)
+      expect(hook.result.current.view).toEqual({ status: 'loading', cep: '09010000' })
+      await advance(1)
+      expect(hook.result.current.view).toEqual({
+        status: 'error',
+        cep: '09010000',
+        erro: 'indisponivel',
+      })
+    })
+
+    test('cotação nova antes dos 15 s → o tempo da anterior nunca vira erro, nem de volta ao mesmo CEP', async () => {
+      const back = deferred()
+      route
+        .mockImplementationOnce(never)
+        .mockResolvedValueOnce(ok(SANTO_ANDRE))
+        .mockReturnValueOnce(back.promise)
+      const hook = quoteFor({ cep: '09010000' })
+      await advance(5_000)
+      hook.rerender({ cep: '20040020' })
+      await advance(3_000)
+      expect(hook.result.current.view).toMatchObject({ status: 'ready', cep: '20040020' })
+      // de volta ao primeiro CEP: a mesma chave da cotação que ficou sem resposta
+      hook.rerender({ cep: '09010000' })
+      await advance(0)
+      await act(async () => back.release(ok(SANTO_ANDRE)))
+      await advance(0)
+      expect(route).toHaveBeenCalledTimes(3)
+      expect(hook.result.current.view).toEqual({
+        status: 'ready',
+        cep: '09010000',
+        body: SANTO_ANDRE,
+      })
+      await advance(30_000)
+      expect(hook.result.current.view).toEqual({
+        status: 'ready',
+        cep: '09010000',
+        body: SANTO_ANDRE,
+      })
+    })
+
+    test('resposta dentro do prazo (aos 14 999 ms) → fica, e nada muda depois dos 15 s', async () => {
+      const late = deferred()
+      route.mockReturnValueOnce(late.promise)
+      const hook = quoteFor({ cep: '09010000' })
+      await advance(14_999)
+      await act(async () => late.release(ok(SANTO_ANDRE)))
+      await advance(0)
+      expect(hook.result.current.view).toEqual({
+        status: 'ready',
+        cep: '09010000',
+        body: SANTO_ANDRE,
+      })
+      await advance(30_000)
+      expect(hook.result.current.view).toEqual({
+        status: 'ready',
+        cep: '09010000',
+        body: SANTO_ANDRE,
+      })
+    })
   })
 
   test('nunca toca o `localStorage` (quem guarda o CEP do carrinho é a casca)', async () => {

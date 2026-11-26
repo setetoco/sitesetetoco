@@ -9,6 +9,8 @@ import type { ShippingServiceKey } from '@/lib/shipping/services'
 
 /** Espera depois da última mudança dos itens antes de recotar. */
 const REQUOTE_DELAY_MS = 400
+/** A rota já corta ViaCEP (4 s) e Melhor Envio (8 s): 15 s só pega a rede travada. */
+const QUOTE_TIMEOUT_MS = 15_000
 
 /** `cep` e `naoEncontrado` são do campo; `indisponivel` é "agora não" (rota, rede ou resposta fora do contrato). */
 export type QuoteError = 'cep' | 'naoEncontrado' | 'indisponivel'
@@ -58,13 +60,18 @@ async function requestQuote(
   itens: QuoteItem[],
   signal: AbortSignal,
 ): Promise<QuoteResult> {
+  // Um controlador só deste pedido: o tempo esgotado não aborta o `signal` de quem chamou.
+  const request = new AbortController()
+  const abort = () => request.abort()
+  signal.addEventListener('abort', abort)
+  const timer = setTimeout(abort, QUOTE_TIMEOUT_MS)
   try {
     const response = await fetch('/carrinho/frete', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ cep, itens }),
       cache: 'no-store',
-      signal,
+      signal: request.signal,
     })
     const body: unknown = await response.json()
     if (response.ok) {
@@ -77,6 +84,9 @@ async function requestQuote(
     return { ok: false, erro: erro === 'cep' || erro === 'naoEncontrado' ? erro : 'indisponivel' }
   } catch {
     return { ok: false, erro: 'indisponivel' }
+  } finally {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', abort)
   }
 }
 

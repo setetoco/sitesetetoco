@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { CartPage } from '@/components/Cart/CartPage.client'
+import { UNAVAILABLE } from '@/components/Shipping/messages'
 import { Price } from '@/components/store/Price'
 import { formatBRL } from '@/lib/locale'
 import { pixPrice } from '@/lib/payment'
@@ -77,10 +78,19 @@ async function fakeFetch(url: RequestInfo | URL, init?: RequestInit): Promise<Re
     throw new Error(`pedido inesperado: ${String(url)}`)
   }
   if (init.signal) signals.push(init.signal)
-  const { status, body } = await route(JSON.parse(String(init.body)))
+  const { status, body } = await untilAborted(route(JSON.parse(String(init.body))), init.signal)
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+/** Como o `fetch` de verdade: o `signal` abortado rejeita o pedido na hora, mesmo sem resposta. */
+function untilAborted(reply: Promise<Reply> | Reply, signal?: AbortSignal | null) {
+  return new Promise<Reply>((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason)
+    signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
+    Promise.resolve(reply).then(resolve, reject)
   })
 }
 
@@ -786,6 +796,24 @@ describe('ShippingCalculator — erros', () => {
         VISIBLE,
       ),
     ).toBeTruthy()
+  })
+
+  test('a rota não responde → aos 15 s, a mesma mensagem de "agora não"', async () => {
+    route.mockImplementation(() => new Promise<Reply>(() => {}))
+    renderPage(cartWith(vela()))
+    await screen.findByText('1 item')
+    vi.useFakeTimers()
+    try {
+      await calculate('09010000')
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(route).toHaveBeenCalledOnce()
+      await act(() => vi.advanceTimersByTimeAsync(14_999))
+      expect(within(summary()).queryByText(UNAVAILABLE, VISIBLE)).toBeNull()
+      await act(() => vi.advanceTimersByTimeAsync(1))
+      expect(within(summary()).getByText(UNAVAILABLE, VISIBLE)).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   test('nenhuma opção → "Não entregamos neste CEP pelos Correios."', async () => {
