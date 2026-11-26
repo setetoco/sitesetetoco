@@ -213,8 +213,9 @@ function Card({
  *   o esqueleto; a resposta preenche rua, bairro, cidade e UF (só o campo vazio
  *   ou o que ela mesma preencheu) e mostra os campos, com a linha do lugar e
  *   "Trocar CEP". Sem endereço na resposta ou com o frete fora: à mão. CEP
- *   recusado: erro no campo. Os campos escondidos ficam no formulário (`hidden`,
- *   fora do Tab, do leitor e do resumo); só "Trocar CEP" os esconde de novo.
+ *   recusado: erro no campo, e o CEP fica à vista até a resposta do CEP corrigido.
+ *   Os campos escondidos ficam no formulário (`hidden`, fora do Tab, do leitor e
+ *   do resumo); só "Trocar CEP" os esconde de novo.
  * - Envio com o endereço escondido nunca passa: os campos aparecem (com os
  *   erros deles no resumo, se não houver erro à vista).
  */
@@ -347,11 +348,18 @@ export function DeliveryForm({ lines }: { lines: CartLineData[] }) {
   }
   if (changing && changing.cep !== cep) setChanging(null)
   if (!revealed && !changing && answered) setRevealed(true)
+  /**
+   * O cliente está corrigindo o CEP: desde a recusa da rota até a próxima resposta com
+   * endereço. O erro sumir ou o CEP ficar incompleto no meio da correção não o encerra.
+   */
+  const [fixingCep, setFixingCep] = useState(false)
+  if (serverError && !fixingCep) setFixingCep(true)
+  if (answered && fixingCep) setFixingCep(false)
 
   // Sem linha vendável a rota não é chamada (a guarda da 13D já leva ao carrinho): à vista, por defesa.
   const addressShown = !canQuote || revealed
-  /** O CEP grande: até haver endereço, sem cotação possível ou com o CEP recusado. */
-  const heroShown = !revealed || !canQuote || !!serverError
+  /** O CEP grande: até haver endereço, sem cotação possível ou com o CEP em correção. */
+  const heroShown = !revealed || !canQuote || fixingCep
   const isShown = (name: Name) =>
     name === 'postalCode' ? heroShown : ADDRESS_FIELDS.includes(name) ? addressShown : true
 
@@ -432,6 +440,8 @@ export function DeliveryForm({ lines }: { lines: CartLineData[] }) {
 
   // Com o endereço escondido e nenhum erro à vista, os campos aparecem com os erros deles.
   const onInvalid = (invalid: FieldErrors<Values>) => {
+    // Rede de segurança: erro no CEP com o CEP grande escondido. Ele aparece e entra no resumo.
+    if (invalid.postalCode && !heroShown) setFixingCep(true)
     if (!addressShown && !FIELD_ORDER.some((name) => invalid[name] && isShown(name))) {
       setRevealed(true)
     }

@@ -1020,3 +1020,95 @@ describe('DeliveryForm: envio e resumo com o endereço escondido (13C2)', () => 
     await waitFor(() => expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/pagamento'))
   })
 })
+
+describe('DeliveryForm: CEP recusado com o endereço à vista (13C2)', () => {
+  const NOT_FOUND: Reply = { status: 404, body: { erro: 'naoEncontrado' } }
+  const NOT_FOUND_TEXT = 'CEP não encontrado. Confira os números.'
+
+  /** "Alterar": tudo salvo (o CPF em memória) e o formulário aberto. */
+  function openSaved(delivery: CheckoutDelivery = DELIVERY) {
+    const { rerender } = render(shop(false))
+    act(() => checkout.save({ email: EMAIL, contact: CONTACT, cpf: CPF, delivery }))
+    rerender(shop())
+  }
+  /** O cliente vai ao CEP recusado e apaga 1 número: o CEP segue à vista, com o foco. */
+  function eraseOneDigit() {
+    cepField().focus()
+    typeCep('0131010')
+    expectVisible(cepField())
+    expect(document.activeElement).toBe(cepField())
+    // a linha do lugar não aparece no lugar dele (seria "CEP " vazio)
+    expectHidden(placeLine())
+  }
+
+  test('endereço salvo: apagar 1 número não esconde o CEP, e o envio responde no resumo', async () => {
+    route.mockResolvedValue(NOT_FOUND)
+    openSaved()
+    await screen.findByText(NOT_FOUND_TEXT)
+    expectVisible(cepField())
+    expectAddressVisible()
+    eraseOneDigit()
+    await submit()
+    await waitFor(() => expect(document.activeElement).toBe(summary()))
+    expect(summaryTexts()).toEqual(['Informe um CEP válido (8 números).'])
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  test('envio durante a consulta e depois a recusa: apagar 1 número não esconde o CEP, e o envio responde no resumo', async () => {
+    const reply = pending()
+    route.mockReturnValue(reply.promise)
+    render(shop())
+    fillIdentification()
+    typeCep('01310100')
+    await waitFor(() => expect(skeleton()).not.toBeNull())
+    // o envio revela o endereço (vazio) antes de a consulta voltar
+    await submit()
+    await waitFor(() => expectAddressVisible())
+    await reply.resolve(NOT_FOUND)
+    // a recusa traz o CEP de volta, com o erro (no campo e, já tendo havido envio, no resumo)
+    await waitFor(() => expect(summaryTexts()).toContain(NOT_FOUND_TEXT))
+    expectVisible(cepField())
+    eraseOneDigit()
+    await submit()
+    await waitFor(() => expect(document.activeElement).toBe(summary()))
+    expect(summaryTexts()).toEqual([
+      'Informe um CEP válido (8 números).',
+      'Digite a rua.',
+      'Digite o número ou marque "Sem número".',
+      'Digite o bairro.',
+      'Digite a cidade.',
+      'Selecione a UF.',
+    ])
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  test('o CEP corrigido: à vista durante a nova consulta; a resposta com endereço o troca pela linha do lugar', async () => {
+    const reply = pending()
+    route.mockResolvedValueOnce(NOT_FOUND).mockReturnValueOnce(reply.promise)
+    openSaved()
+    await screen.findByText(NOT_FOUND_TEXT)
+    cepField().focus()
+    typeCep('20010000')
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
+    expectVisible(cepField())
+    expect(document.activeElement).toBe(cepField())
+    await reply.resolve(ok(CENTRO_RIO))
+    await waitFor(() => expectHidden(cepField()))
+    expect(placeLine()!.textContent).toBe('Centro, Rio de Janeiro — RJ · CEP 20010-000')
+    expectVisible(placeLine())
+    // o CEP saiu da tela com o foco nele: vai ao endereço (o que veio do estado fica)
+    expect(document.activeElement).toBe(field('Número'))
+    expectAddress('Avenida Paulista', 'Bela Vista', 'São Paulo', 'SP')
+  })
+
+  test('rede de segurança: erro do CEP com o CEP escondido (estado com CEP incompleto) → o envio o mostra e o erro entra no resumo', async () => {
+    openSaved({ ...DELIVERY, postalCode: '0131010' })
+    expectAddressVisible()
+    expectHidden(cepField())
+    await submit()
+    await waitFor(() => expect(document.activeElement).toBe(summary()))
+    expectVisible(cepField())
+    expect(summaryTexts()).toEqual(['Informe um CEP válido (8 números).'])
+    expect(router.push).not.toHaveBeenCalled()
+  })
+})
