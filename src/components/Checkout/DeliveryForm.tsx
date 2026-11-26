@@ -18,10 +18,7 @@ import { z } from 'zod'
 import { readSaved } from '@/components/Cart/useShippingQuote'
 import { CEP_ERRORS, NO_DELIVERY, UNAVAILABLE } from '@/components/Shipping/messages'
 import { ShippingOptions } from '@/components/Shipping/ShippingOptions'
-import {
-  useShippingQuoteFor,
-  type ShippingQuoteView,
-} from '@/components/Shipping/useShippingQuoteFor'
+import { useShippingQuoteFor } from '@/components/Shipping/useShippingQuoteFor'
 import { BrField, formatBrValue } from '@/components/store/BrField'
 import { ErrorSummary } from '@/components/store/ErrorSummary'
 import { Field, FieldShell, fieldControlClass } from '@/components/store/Field'
@@ -52,9 +49,6 @@ const ACCOUNT_HINT = 'É o e-mail da sua conta.'
 const CEP_SEARCH_URL = 'https://buscacepinter.correios.com.br/app/endereco/index.php'
 
 const CHOOSE_SHIPPING = 'Escolha uma forma de envio.'
-
-/** As opções com o CEP recusado: nenhuma, e nada a anunciar (o erro já está no CEP). */
-const NO_QUOTE: ShippingQuoteView = { status: 'idle' }
 
 /**
  * A regra do e-mail é da tela (o servidor confere de novo no `initiatePayment`).
@@ -252,7 +246,8 @@ function Card({
  *   esqueleto; as opções num grupo de rádio, marcado ao abrir o serviço do estado,
  *   senão o do carrinho, se vier na cotação. Sem cotação (rota fora ou nenhuma
  *   opção): o aviso no cartão ("Tentar de novo" com a rota fora) e o "Continuar"
- *   travado com ele. CEP recusado: nada no cartão (o erro está no CEP).
+ *   travado com ele. CEP recusado: nada à vista no cartão (o erro está no CEP); a região
+ *   viva das opções o anuncia, como anuncia as opções.
  * - Envio sem frete escolhido com um CEP válido (também consultando) nunca passa:
  *   "Escolha uma forma de envio." no cartão e no resumo, até haver escolha. O envio
  *   válido grava o serviço e o preço da opção marcada na tela.
@@ -817,7 +812,7 @@ export function DeliveryForm({
           </div>
         ) : null}
         <ShippingOptions
-          view={serverError ? NO_QUOTE : view}
+          view={view}
           servico={servico}
           choose={choose}
           describedBy={shippingMissing ? shippingIds.error : undefined}

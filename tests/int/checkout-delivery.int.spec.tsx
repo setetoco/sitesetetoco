@@ -653,6 +653,13 @@ const ADDRESS_LABELS = [
 ]
 const cepField = () => field('Comece pelo CEP')
 const typeCep = (cep: string) => change('Comece pelo CEP', cep)
+/**
+ * O erro ao lado do campo do CEP (o `-error` do `FieldShell`, ligado pelo `aria-describedby`).
+ * Pelo campo, não pelo texto na tela inteira: a região viva das opções diz o mesmo texto.
+ */
+const cepError = () => document.getElementById(`${cepField().id}-error`)
+const cepErrorShown = (message: string) =>
+  waitFor(() => expect(cepError()?.textContent).toBe(message))
 const skeleton = () => document.querySelector<HTMLElement>('[data-slot="address-skeleton"]')
 /** A linha "bairro, cidade — UF · CEP" (sem o botão). */
 const placeLine = () => document.querySelector<HTMLElement>('[data-slot="cep-place"] p')
@@ -799,7 +806,7 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
       const name = field('Nome completo')
       name.focus()
       await reply.resolve({ status, body: { erro } })
-      await screen.findByText(message)
+      await cepErrorShown(message)
       expectVisible(cepField())
       expect(cepField().getAttribute('aria-invalid')).toBe('true')
       expect(document.activeElement).toBe(name)
@@ -808,7 +815,8 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
       // o blur não apaga o erro da rota (o CEP tem 8 números válidos)
       fireEvent.blur(cepField())
       await settle()
-      expectVisible(screen.getByText(message))
+      expect(cepError()?.textContent).toBe(message)
+      expectVisible(cepError())
     },
   )
 
@@ -1152,11 +1160,12 @@ describe('DeliveryForm: envio e resumo com o endereço escondido (13C2)', () => 
     render(shop())
     fillIdentification()
     typeCep('01310100')
-    await screen.findByText('CEP não encontrado. Confira os números.')
+    await cepErrorShown('CEP não encontrado. Confira os números.')
     await submit()
     await waitFor(() => expect(summaryTexts()).toEqual(['CEP não encontrado. Confira os números.']))
     expect(cepField().getAttribute('aria-invalid')).toBe('true')
-    expect(screen.getAllByText('CEP não encontrado. Confira os números.')).toHaveLength(2)
+    // no campo e no resumo (a linha acima)
+    expect(cepError()?.textContent).toBe('CEP não encontrado. Confira os números.')
     expect(router.push).not.toHaveBeenCalled()
   })
 
@@ -1244,7 +1253,7 @@ describe('DeliveryForm: CEP recusado com o endereço à vista (13C2)', () => {
   test('endereço salvo: apagar 1 número não esconde o CEP, e o envio responde no resumo', async () => {
     route.mockResolvedValue(NOT_FOUND)
     openSaved()
-    await screen.findByText(NOT_FOUND_TEXT)
+    await cepErrorShown(NOT_FOUND_TEXT)
     expectVisible(cepField())
     expectAddressVisible()
     eraseOneDigit()
@@ -1286,7 +1295,7 @@ describe('DeliveryForm: CEP recusado com o endereço à vista (13C2)', () => {
     const reply = pending()
     route.mockResolvedValueOnce(NOT_FOUND).mockReturnValueOnce(reply.promise)
     openSaved()
-    await screen.findByText(NOT_FOUND_TEXT)
+    await cepErrorShown(NOT_FOUND_TEXT)
     cepField().focus()
     typeCep('20010000')
     await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
@@ -1342,6 +1351,15 @@ const checkedRadios = () =>
 const optionsSkeleton = () =>
   shippingCard().querySelector<HTMLElement>('[data-slot="shipping-skeleton"]')
 /** O texto ligado ao "Continuar" pelo `aria-describedby` (o motivo da trava). */
+/** O que a região viva das opções diz (só o leitor de tela a ouve). */
+const announcement = () =>
+  shippingCard().querySelector('[data-slot="shipping-announcer"]')!.textContent
+/** O texto à vista no cartão: tudo menos o que é só do leitor de tela (`sr-only`). */
+const visibleText = (card: HTMLElement) => {
+  const copy = card.cloneNode(true) as HTMLElement
+  for (const hidden of copy.querySelectorAll('.sr-only')) hidden.remove()
+  return copy.textContent
+}
 const submitReason = () => {
   const ids = submitButton().getAttribute('aria-describedby')
   return ids ? ids.split(' ').map((id) => document.getElementById(id)?.textContent) : []
@@ -1485,17 +1503,30 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     expect(within(shippingCard()).queryAllByRole('radio')).toEqual([])
   })
 
-  test('CEP recusado: nenhuma mensagem no cartão (o erro está no CEP) e o "Continuar" livre', async () => {
-    route.mockResolvedValue({ status: 404, body: { erro: 'naoEncontrado' } })
-    render(shop())
-    typeCep('01310100')
-    await screen.findByText('CEP não encontrado. Confira os números.')
-    const card = shippingCard()
-    expect(within(card).queryByText('CEP não encontrado. Confira os números.')).toBeNull()
-    expect(within(card).queryByText(WAIT_TEXT)).toBeNull()
-    expect(within(card).queryByText(UNAVAILABLE_TEXT)).toBeNull()
-    expect(submitButton().getAttribute('aria-disabled')).toBeNull()
-  })
+  test.each([
+    ['cep', 400, 'Informe um CEP válido (8 números).'],
+    ['naoEncontrado', 404, 'CEP não encontrado. Confira os números.'],
+  ])(
+    'CEP recusado (%s): nada à vista no cartão (o erro está no CEP), a região viva das opções anuncia a recusa e o "Continuar" fica livre',
+    async (erro, status, message) => {
+      const reply = pending()
+      route.mockReturnValue(reply.promise)
+      render(shop())
+      typeCep('01310100')
+      await waitFor(() =>
+        expect(within(shippingCard()).getByRole('status').textContent).toBe('Carregando…'),
+      )
+      await reply.resolve({ status, body: { erro } })
+      await cepErrorShown(message)
+      // quem só ouve a tela ouviu "Carregando…": a recusa também é dita (WCAG 4.1.3)
+      expect(announcement()).toBe(message)
+      // à vista, só o título e a linha do cartão: nem o erro, nem o texto de espera, nem aviso
+      expect(visibleText(shippingCard())).toBe(
+        '03Forma de envioTodas as opções incluem código de rastreio.',
+      )
+      expect(submitButton().getAttribute('aria-disabled')).toBeNull()
+    },
+  )
 
   test('tempo esgotado (15 s, a rota nunca responde): o aviso, "Tentar de novo" e o endereço à vista', async () => {
     route.mockReturnValue(new Promise<Reply>(() => {}))
