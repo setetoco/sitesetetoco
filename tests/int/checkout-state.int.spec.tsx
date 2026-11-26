@@ -1,5 +1,5 @@
 import { act, cleanup, render, renderHook } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -319,6 +319,64 @@ describe('useCheckoutGuard — o carrinho', () => {
     act(() => vi.advanceTimersByTime(10_000))
     expect(result.current.guard.status).toBe('error')
     expect(router.replace).not.toHaveBeenCalled()
+  })
+})
+
+/**
+ * No dev, o StrictMode roda os efeitos do plugin de novo ao montar a página, e o
+ * que grava a chave `cart` a apaga (o id do carrinho ainda não chegou); ela volta
+ * com o carrinho. Aqui, um efeito acima do provider falso a apaga logo depois de
+ * ele pedir o carrinho salvo, e o login (`useAuth`, `null`) já respondeu.
+ */
+function DropsSavedCartKeyOnMount({ children }: { children: ReactNode }) {
+  useEffect(() => localStorage.removeItem('cart'), [])
+  return children
+}
+
+/** F5 na Entrega: o HTML do servidor e a hidratação; devolve o `status` de cada desenho. */
+function reloadDelivery() {
+  const statuses: string[] = []
+  function DeliveryPage() {
+    statuses.push(useCheckoutGuard('entrega').status)
+    return null
+  }
+  const page = (
+    <DropsSavedCartKeyOnMount>
+      <FakeEcommerceProvider>
+        <CheckoutStateProvider>
+          <DeliveryPage />
+        </CheckoutStateProvider>
+      </FakeEcommerceProvider>
+    </DropsSavedCartKeyOnMount>
+  )
+  const container = document.createElement('div')
+  container.innerHTML = renderToString(page)
+  document.body.append(container)
+  statuses.length = 0
+  render(page, { container, hydrate: true })
+  return statuses
+}
+
+describe('useCheckoutGuard — F5 com o carrinho salvo', () => {
+  test('a chave apagada ao montar (StrictMode do dev), carrinho ainda chegando: espera, sem redirecionar; abre quando ele chega', async () => {
+    localStorage.setItem('cart', '1')
+    let arrive: (cart: Cart) => void = () => {}
+    server.mockImplementation(() => new Promise<Cart>((resolve) => (arrive = resolve)))
+    const statuses = reloadDelivery()
+    expect(server).toHaveBeenCalledExactlyOnceWith('restore')
+    expect(localStorage.getItem('cart')).toBeNull()
+    expect(statuses.at(-1)).toBe('checking')
+    expect(router.replace).not.toHaveBeenCalled()
+
+    await act(async () => arrive(OK_CART))
+    expect(statuses.at(-1)).toBe('ready')
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+
+  test('sem carrinho salvo: /carrinho', () => {
+    reloadDelivery()
+    expect(server).not.toHaveBeenCalled()
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
   })
 })
 

@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, render, renderHook } from '@testing-library/react'
+import { useEffect, type ReactNode } from 'react'
+import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { hasSavedCart, useCartState } from '@/components/Cart/useCartState'
@@ -236,5 +238,66 @@ describe('useCartState', () => {
     rerender()
     act(() => vi.advanceTimersByTime(10_000))
     expect(result.current.state).toBe('ready')
+  })
+})
+
+/**
+ * No dev, o StrictMode roda os efeitos do plugin de novo ao montar a página, e o
+ * que grava a chave `cart` a apaga (o id do carrinho ainda não chegou); ela volta
+ * com o carrinho. Aqui, um efeito acima do hook a apaga ao montar, depois da
+ * hidratação e antes do 1º desenho que lê a chave.
+ */
+function DropsSavedCartKeyOnMount({ children }: { children: ReactNode }) {
+  useEffect(() => localStorage.removeItem('cart'), [])
+  return children
+}
+
+/** Abre a página pelo endereço (HTML do servidor e hidratação); `states` de cada desenho. */
+function loadPage() {
+  const states: string[] = []
+  function Page() {
+    states.push(useCartState(10_000).state)
+    return null
+  }
+  // Elemento novo a cada desenho (o mesmo elemento o React não desenha de novo).
+  const page = () => (
+    <DropsSavedCartKeyOnMount>
+      <Page />
+    </DropsSavedCartKeyOnMount>
+  )
+  const container = document.createElement('div')
+  container.innerHTML = renderToString(page())
+  document.body.append(container)
+  states.length = 0
+  const view = render(page(), { container, hydrate: true })
+  return { states, rerender: () => view.rerender(page()) }
+}
+
+describe('useCartState — a chave apagada ao montar (StrictMode do dev)', () => {
+  test('com a chave na hidratação: `loading` até o `cart` chegar, nunca `empty`', () => {
+    localStorage.setItem('cart', '4')
+    const { states, rerender } = loadPage()
+    expect(localStorage.getItem('cart')).toBeNull()
+    act(() => vi.advanceTimersByTime(1_000))
+    expect(states.at(-1)).toBe('loading')
+    expect(states).not.toContain('empty')
+
+    shop.cart = cart([{ id: 'linha', product: 3, quantity: 1 }])
+    rerender()
+    expect(states.at(-1)).toBe('ready')
+  })
+
+  test('o carrinho não chega: `error` no prazo (no dev não dá para ver o plugin descartar a chave)', () => {
+    localStorage.setItem('cart', '4')
+    const { states } = loadPage()
+    act(() => vi.advanceTimersByTime(9_999))
+    expect(states.at(-1)).toBe('loading')
+    act(() => vi.advanceTimersByTime(1))
+    expect(states.at(-1)).toBe('error')
+  })
+
+  test('sem a chave na hidratação: `empty`', () => {
+    const { states } = loadPage()
+    expect(states.at(-1)).toBe('empty')
   })
 })

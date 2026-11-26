@@ -49,7 +49,9 @@ function watchSavedCartRemoval(onRemoved: () => void) {
  * enquanto busca. Então espera (`loading`) enquanto há o que esperar: o login
  * ainda respondendo (`useAuth().user` `undefined`), o carrinho da conta do
  * cliente logado ou a chave salva no navegador. Sem nada disso, `empty` na hora
- * (também quando o plugin descarta a chave no meio da espera).
+ * (também quando o plugin descarta a chave no meio da espera). No dev, a chave
+ * que o StrictMode apagou ao montar ainda conta (ver abaixo): lá, o carrinho
+ * salvo que não existe mais dá `error` no prazo, não `empty`.
  * Passou `timeoutMs` esperando: `error` (nunca "vazio", seria aviso falso).
  * Cada espera tem o próprio prazo: quando ela acaba (o carrinho chegou ou não
  * há o que esperar), o prazo zera, e a próxima (o plugin zera o carrinho, o
@@ -70,9 +72,21 @@ export function useCartState(timeoutMs = 10_000): {
     hasSavedCart,
     () => false,
   )
+  // No dev, o StrictMode roda os efeitos do plugin de novo ao montar a página e o
+  // que grava a chave a apaga (o id do carrinho ainda não chegou; ela volta com
+  // ele), antes do 1º desenho depois da hidratação. Por isso vale também a chave
+  // do 1º desenho (o inicializador já roda no navegador, antes dos efeitos) até a
+  // chave ou o carrinho aparecerem depois da hidratação; daí em diante, a chave
+  // sumir é o plugin descartando. Na produção (sem StrictMode) a chave fica lá.
+  const [savedOnMount] = useState(hasSavedCart)
+  const [mountSettled, setMountSettled] = useState(false)
+  if (hydrated && (savedCart || cart) && !mountSettled) setMountSettled(true)
   const [timedOut, setTimedOut] = useState(false)
 
-  const waiting = !hydrated || (!cart && (user === undefined || hasAccountCart(user) || savedCart))
+  const waiting =
+    !hydrated ||
+    (!cart &&
+      (user === undefined || hasAccountCart(user) || savedCart || (savedOnMount && !mountSettled)))
   // Ajuste no desenho (padrão do React para estado que segue outro valor).
   if (!waiting && timedOut) setTimedOut(false)
 
