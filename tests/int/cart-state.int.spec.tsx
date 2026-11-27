@@ -62,6 +62,7 @@ afterEach(() => {
   cleanup()
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
 })
 
 describe('hasSavedCart', () => {
@@ -299,5 +300,19 @@ describe('useCartState — a chave apagada ao montar (StrictMode do dev)', () =>
   test('sem a chave na hidratação: `empty`', () => {
     const { states } = loadPage()
     expect(states.at(-1)).toBe('empty')
+  })
+
+  // A loja publicada não tem StrictMode: lá a chave que some ao montar é o plugin
+  // descartando o carrinho, e a tela fica como antes da 13D1B.
+  test('na produção a espera não existe: a chave apagada ao montar dá `empty` na hora, nunca `error`', () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    localStorage.setItem('cart', '4')
+    const { states } = loadPage()
+    expect(localStorage.getItem('cart')).toBeNull()
+    expect(states.at(-1)).toBe('empty')
+
+    act(() => vi.advanceTimersByTime(10_000))
+    expect(states.at(-1)).toBe('empty')
+    expect(states).not.toContain('error')
   })
 })
