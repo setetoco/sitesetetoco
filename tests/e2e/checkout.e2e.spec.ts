@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page, type Request } from '@playwright/test'
 import { getPayload } from 'payload'
 
 import config from '../../src/payload.config.js'
@@ -108,15 +108,55 @@ async function expectDeliveryReady(page: Page) {
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 })
 }
 
-/** A leitura do carrinho salvo (`GET /api/carts/<id>`) chega `CART_READ_DELAY_MS` depois. */
-const CART_READ_DELAY_MS = 1_500
-async function delayCartReads(page: Page) {
-  await page.route(/\/api\/carts\/\d+(\?|$)/, async (route) => {
+/** O `GET /api/users/me` do login da loja (`src/providers/Auth`), sem consulta. */
+const LOGIN_READ = `${base}/api/users/me`
+const CART_READ = /\/api\/carts\/\d+(\?|$)/
+
+/**
+ * A ordem da rede lenta, garantida: a leitura do carrinho salvo (`GET
+ * /api/carts/<id>`) fica presa até a do login daquela navegação responder e a
+ * página terminar de usar a resposta (ociosa: o login já está na tela). Cada
+ * navegação tem o próprio marcador (o login de uma página anterior não conta).
+ * Sem a resposta do login, o carrinho nunca chega: o teste falha no prazo, nunca
+ * passa sem a corrida. `held()`: quantas leituras a navegação atual prendeu.
+ */
+async function holdCartReadsUntilLogin(page: Page) {
+  const newNavigation = () => {
+    let release = () => {}
+    const loginUsed = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    return { loginUsed, release, held: 0 }
+  }
+  let navigation = newNavigation()
+  /** De qual navegação é cada leitura do login. */
+  const loginReads = new WeakMap<Request, ReturnType<typeof newNavigation>>()
+  page.on('request', (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+      navigation = newNavigation()
+    } else if (request.url() === LOGIN_READ) {
+      loginReads.set(request, navigation)
+    }
+  })
+  page.on('response', async (response) => {
+    const from = loginReads.get(response.request())
+    if (!from) return
+    await response.finished()
+    // A página saiu no meio (outra navegação): o marcador dela já é outro.
+    await page
+      .evaluate(() => new Promise<void>((resolve) => requestIdleCallback(() => resolve())))
+      .catch(() => {})
+    from.release()
+  })
+  await page.route(CART_READ, async (route) => {
     if (route.request().method() === 'GET') {
-      await new Promise((resolve) => setTimeout(resolve, CART_READ_DELAY_MS))
+      const from = navigation
+      from.held += 1
+      await from.loginUsed
     }
     await route.continue()
   })
+  return { held: () => navigation.held }
 }
 
 /** A Entrega aberta com o 13 na Pequena no carrinho. */
@@ -135,20 +175,23 @@ test.describe('moldura do checkout', () => {
   })
 
   // Spec, "Telas" 11 e 14: abrir pelo endereço e o F5 mantêm a Entrega. A leitura do
-  // carrinho salvo demora mais que a do login (como numa rede lenta): o carrinho ainda
-  // chegando não é carrinho vazio.
+  // carrinho salvo chega depois da do login (como numa rede lenta), em cada uma das 3
+  // navegações: o carrinho ainda chegando não é carrinho vazio.
   test('abrir pelo endereço e recarregar mantêm a Entrega', async ({ page }) => {
     await guideInCartPage(page)
-    await delayCartReads(page)
+    const cartReads = await holdCartReadsUntilLogin(page)
     await page.goto(entrega)
     await expectDeliveryReady(page)
     await expect(page).toHaveURL(entrega)
+    expect(cartReads.held(), 'leituras do carrinho presas ao abrir').toBeGreaterThan(0)
     await page.reload()
     await expectDeliveryReady(page)
     await expect(page).toHaveURL(entrega)
+    expect(cartReads.held(), 'leituras do carrinho presas ao recarregar').toBeGreaterThan(0)
     await page.goto(`${base}/checkout`)
     await expectDeliveryReady(page)
     await expect(page).toHaveURL(entrega)
+    expect(cartReads.held(), 'leituras do carrinho presas em /checkout').toBeGreaterThan(0)
   })
 
   test('em /checkout/entrega não há menu, busca nem mini-carrinho', async ({ page }) => {
