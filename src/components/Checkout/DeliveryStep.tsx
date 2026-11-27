@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ComponentProps, type ReactNode } from 'react'
+import { useReducer, useState, type ComponentProps, type ReactNode } from 'react'
 
 import { CartLoadError } from '@/components/Cart/CartLoadError'
 import { LoadingAnnouncer, SkeletonText } from '@/components/store/Skeleton'
@@ -153,11 +153,14 @@ function DeliverySkeleton() {
  * - `error`: o carrinho não chegou (`CartLoadError`);
  * - `ready`: o resumo e o `DeliveryForm`, com as linhas da guarda. O frete
  *   marcado no formulário vai ao resumo (`null` = "A escolher", também durante
- *   a consulta de um CEP novo: o preço velho seria de outro CEP).
+ *   a consulta de um CEP novo: o preço velho seria de outro CEP). O resumo só
+ *   anuncia o Total depois de o formulário restaurar o frete salvo (`onRestored`):
+ *   ele volta sozinho, sem ação do cliente (WCAG 4.1.3).
  */
 export function DeliveryStep() {
   const { status, lines } = useCheckoutGuard('entrega')
   const [shipping, setShipping] = useState<Shipping>(null)
+  const [restored, markRestored] = useReducer(() => true, false)
 
   return (
     <>
@@ -169,10 +172,14 @@ export function DeliveryStep() {
         {status === 'ready' ? (
           <div className={GRID}>
             <div className={SUMMARY_CELL}>
-              <CheckoutSummary lines={lines} shipping={shipping} method={null} ready />
+              <CheckoutSummary lines={lines} shipping={shipping} method={null} ready={restored} />
             </div>
             <div className={FORM_CELL}>
-              <DeliveryForm lines={lines} onShippingChange={setShipping} />
+              <DeliveryForm
+                lines={lines}
+                onShippingChange={setShipping}
+                onRestored={markRestored}
+              />
             </div>
           </div>
         ) : null}

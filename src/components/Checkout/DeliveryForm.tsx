@@ -264,13 +264,18 @@ function Card({
  *   válido grava o serviço e o preço da opção marcada na tela.
  * - `onShippingChange` (o resumo do pedido): o nome e o preço da opção marcada a cada
  *   mudança, `null` quando nenhuma fica marcada.
+ * - `onRestored`: uma vez, quando o que estava salvo já voltou à tela: a 1ª cotação do
+ *   CEP salvo respondeu (com o frete guardado já enviado ao `onShippingChange`), ou não
+ *   há o que cotar. O que muda depois disso é ação do cliente.
  */
 export function DeliveryForm({
   lines,
   onShippingChange,
+  onRestored,
 }: {
   lines: CartLineData[]
   onShippingChange?: (shipping: { name: string; cents: number } | null) => void
+  onRestored?: () => void
 }) {
   const uid = useId()
   const idOf = (name: Name) => `${uid}${name}`
@@ -554,6 +559,18 @@ export function DeliveryForm({
     reported.current = key
     onShippingChange(chosenName === null ? null : { name: chosenName, cents: chosenCents })
   }, [chosenName, chosenCents, onShippingChange])
+
+  // Depois do efeito acima: o frete restaurado e este aviso saem na mesma rodada. Espera os
+  // valores iniciais e, com um CEP válido no campo (lido dele: o `cep` deste desenho ainda
+  // pode ser o de antes deles), a 1ª resposta da cotação.
+  const restoredSent = useRef(false)
+  useEffect(() => {
+    if (!onRestored || restoredSent.current || !started.current) return
+    const quoting = canQuote && cepSchema.safeParse(getValues('postalCode')).success
+    if (quoting && (view.status === 'idle' || view.status === 'loading')) return
+    restoredSent.current = true
+    onRestored()
+  }, [hydrated, view, canQuote, getValues, onRestored])
 
   // Antes do 1º envio, o erro do blur fica só no campo. O da escolha vem depois do endereço.
   const summaryErrors =

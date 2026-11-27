@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { CheckoutStateProvider, useCheckoutState } from '@/components/Checkout/CheckoutState'
 import { DeliveryForm } from '@/components/Checkout/DeliveryForm'
+import { DeliveryStep } from '@/components/Checkout/DeliveryStep'
 import {
   deliverySchema,
   type CheckoutContact,
@@ -23,6 +24,12 @@ vi.mock('@/providers/Auth', () => ({ useAuth: () => auth }))
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
+
+/** A guarda da tela (só a `DeliveryStep` a usa): pronta, com as linhas do teste. */
+const guard = vi.hoisted(() => ({ lines: [] as CartLineData[] }))
+vi.mock('@/components/Checkout/useCheckoutGuard', () => ({
+  useCheckoutGuard: () => ({ status: 'ready', lines: guard.lines }),
+}))
 
 /**
  * Etapa 11, tarefa 13C1: o formulário da Entrega, cartões Identificação e
@@ -1820,5 +1827,130 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     typeCep('20010000')
     await screen.findByRole('button', { name: 'Tentar de novo' })
     expect(await axeViolations(container)).toEqual([])
+  })
+})
+
+/**
+ * 13D1: `onRestored` diz à tela que os dados salvos já voltaram (o CEP e o
+ * serviço do estado ou do carrinho). Até lá o Total muda sem ação do cliente, e
+ * o resumo fica calado (WCAG 4.1.3).
+ */
+describe('DeliveryForm: onRestored (13D1)', () => {
+  const onShippingChange = vi.fn()
+  const onRestored = vi.fn()
+  const tree = (lines: CartLineData[] = LINES) => (
+    <CheckoutStateProvider>
+      <Probe />
+      <DeliveryForm lines={lines} onShippingChange={onShippingChange} onRestored={onRestored} />
+    </CheckoutStateProvider>
+  )
+  /** Abre a tela como no navegador: o HTML do servidor e a hidratação por cima dele. */
+  const open = (lines?: CartLineData[]) => {
+    const container = document.createElement('div')
+    container.innerHTML = renderToString(tree(lines))
+    document.body.append(container)
+    expect(onRestored).not.toHaveBeenCalled()
+    return render(tree(lines), { container, hydrate: true })
+  }
+  /** O CEP e o serviço do carrinho, salvos no aparelho. */
+  const saveCartShipping = () =>
+    local.setItem('frete', JSON.stringify({ cep: DELIVERY.postalCode, servico: 'sedex' }))
+
+  afterEach(() => {
+    onShippingChange.mockReset()
+    onRestored.mockReset()
+  })
+
+  test('com CEP salvo: uma vez, com a 1ª resposta e depois do frete restaurado; a recotação não chama de novo', async () => {
+    const first = pending()
+    const pricier: QuoteBody = { ...BOTH, opcoes: [PAC, { ...SEDEX, precoCentavos: 3990 }] }
+    route.mockReturnValueOnce(first.promise).mockResolvedValueOnce(ok(pricier))
+    saveCartShipping()
+    const { rerender } = open()
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(1))
+    await settle()
+    // consultando o CEP salvo: o frete guardado ainda vai chegar
+    expect(onRestored).not.toHaveBeenCalled()
+
+    await first.resolve(ok(BOTH))
+    await waitFor(() => expect(onRestored).toHaveBeenCalledTimes(1))
+    // o frete restaurado chega ao resumo antes do aviso (nunca depois: seria anunciado)
+    expect(onShippingChange).toHaveBeenCalledExactlyOnceWith({
+      name: 'Correios SEDEX',
+      cents: 3450,
+    })
+    expect(onShippingChange.mock.invocationCallOrder[0]).toBeLessThan(
+      onRestored.mock.invocationCallOrder[0],
+    )
+
+    rerender(tree([{ ...VELA, quantity: 3 }]))
+    await waitFor(
+      () =>
+        expect(onShippingChange).toHaveBeenLastCalledWith({ name: 'Correios SEDEX', cents: 3990 }),
+      { timeout: 2000 },
+    )
+    expect(onRestored).toHaveBeenCalledTimes(1)
+  })
+
+  test.each([
+    ['o frete fora do ar', UNAVAILABLE_REPLY],
+    ['o CEP recusado', { status: 404, body: { erro: 'naoEncontrado' } }],
+  ])('com CEP salvo e %s: a 1ª resposta também conta, uma vez', async (_name, reply) => {
+    const first = pending()
+    route.mockReturnValue(first.promise)
+    saveCartShipping()
+    open()
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(1))
+    await settle()
+    expect(onRestored).not.toHaveBeenCalled()
+
+    await first.resolve(reply)
+    await waitFor(() => expect(onRestored).toHaveBeenCalledTimes(1))
+    await settle()
+    expect(onRestored).toHaveBeenCalledTimes(1)
+    expect(onShippingChange).not.toHaveBeenCalled()
+  })
+
+  test('sem CEP salvo: logo depois de hidratar; o CEP que o cliente digita não chama de novo', async () => {
+    route.mockResolvedValue(ok(BOTH))
+    open()
+    expect(onRestored).toHaveBeenCalledTimes(1)
+
+    typeCep('01310100')
+    await waitFor(() => radio('SEDEX'))
+    pick('SEDEX')
+    await waitFor(() => expect(onShippingChange).toHaveBeenCalledTimes(1))
+    expect(onRestored).toHaveBeenCalledTimes(1)
+  })
+
+  // A tela de verdade (a `DeliveryStep` com este formulário e o resumo): só a guarda é falsa.
+  test('na tela: o frete salvo volta ao resumo sem anúncio do Total; a troca do cliente é anunciada', async () => {
+    guard.lines = LINES
+    local.setItem('frete', JSON.stringify({ cep: DELIVERY.postalCode, servico: 'sedex' }))
+    route.mockResolvedValue(ok(BOTH))
+    render(
+      <CheckoutStateProvider>
+        <DeliveryStep />
+      </CheckoutStateProvider>,
+    )
+    const orderSummary = screen.getByRole('complementary', { name: 'Resumo do pedido' })
+    const announcer = document.querySelector('[data-slot="checkout-total-announcer"]')!
+    await waitFor(() => expect(radio('SEDEX').checked).toBe(true))
+    await waitFor(() => within(orderSummary).getByText(/Correios SEDEX/))
+    await settle()
+    expect(announcer.textContent).toBe('')
+
+    // 6000 + 1890
+    pick('PAC')
+    await waitFor(() => expect(announcer.textContent).toMatch(/^Total: R\$\s78,90$/))
+  })
+
+  test('CEP salvo sem linha vendável (nada a cotar): logo ao abrir', async () => {
+    saveCartShipping()
+    open([])
+    expect(onRestored).toHaveBeenCalledTimes(1)
+    await settle()
+    expect(route).not.toHaveBeenCalled()
+    expect(onRestored).toHaveBeenCalledTimes(1)
   })
 })

@@ -25,20 +25,29 @@ vi.mock('@/components/Checkout/useCheckoutGuard', () => ({
   },
 }))
 
-/** O que o formulário falso recebeu: as linhas de cada montagem e cada `onShippingChange`. */
+/**
+ * O que o formulário falso recebeu: as linhas de cada montagem e cada
+ * `onShippingChange`. Ele avisa que restaurou os dados salvos (`onRestored`) ao
+ * montar, como o de verdade sem CEP salvo; com `holdRestore`, só quando o teste
+ * chamar `restore` (a 1ª cotação do CEP salvo respondeu).
+ */
 const form = vi.hoisted(() => ({
   mounts: [] as CartLineData[][],
   callbacks: [] as unknown[],
   emit: null as ((shipping: Shipping) => void) | null,
+  holdRestore: false,
+  restore: null as (() => void) | null,
 }))
 vi.mock('@/components/Checkout/DeliveryForm', async () => {
   const { useEffect, useState } = await import('react')
   function FakeDeliveryForm({
     lines,
     onShippingChange,
+    onRestored,
   }: {
     lines: CartLineData[]
     onShippingChange?: (shipping: Shipping) => void
+    onRestored?: () => void
   }) {
     // as linhas que o formulário recebeu ao nascer, uma vez por montagem
     const [initial] = useState(lines)
@@ -47,6 +56,10 @@ vi.mock('@/components/Checkout/DeliveryForm', async () => {
     }, [initial])
     form.callbacks.push(onShippingChange)
     form.emit = onShippingChange ?? null
+    form.restore = onRestored ?? null
+    useEffect(() => {
+      if (!form.holdRestore) onRestored?.()
+    }, [onRestored])
     return <form aria-label="Formulário da Entrega" />
   }
   return { DeliveryForm: FakeDeliveryForm }
@@ -70,6 +83,7 @@ const VELA: CartLineData = {
 }
 const LINES = [VELA]
 const PAC = { name: 'Correios PAC', cents: 2490 }
+const SEDEX = { name: 'Correios SEDEX', cents: 3450 }
 
 const summary = () => screen.queryByRole('complementary', { name: 'Resumo do pedido' })
 const deliveryForm = () => screen.queryByRole('form', { name: 'Formulário da Entrega' })
@@ -86,6 +100,8 @@ beforeEach(() => {
   form.mounts = []
   form.callbacks = []
   form.emit = null
+  form.holdRestore = false
+  form.restore = null
 })
 
 afterEach(cleanup)
@@ -175,6 +191,26 @@ describe('DeliveryStep — frete no resumo', () => {
     act(() => form.emit!(PAC))
     // 6000 + 2490
     expect(announcer.textContent).toMatch(/^Total: R\$\s84,90$/)
+  })
+
+  // WCAG 4.1.3: o frete salvo (do `/carrinho` ou do "Alterar") volta sozinho depois de a
+  // tela montar; só o que o cliente muda depois disso é dito.
+  test('o frete restaurado depois de montar não é anunciado; a troca do cliente depois é', () => {
+    guard.current = { status: 'ready', lines: LINES }
+    form.holdRestore = true
+    render(<DeliveryStep />)
+    const announcer = document.querySelector('[data-slot="checkout-total-announcer"]')!
+
+    // a 1ª cotação do CEP salvo respondeu: o serviço guardado é marcado
+    act(() => form.emit!(PAC))
+    expect(shippingRow()).toMatch(/^Entrega Correios PAC R\$\s24,90$/)
+    expect(announcer.textContent).toBe('')
+    act(() => form.restore!())
+    expect(announcer.textContent).toBe('')
+
+    // o cliente troca o serviço: 6000 + 3450
+    act(() => form.emit!(SEDEX))
+    expect(announcer.textContent).toMatch(/^Total: R\$\s94,50$/)
   })
 
   test('o formulário recebe sempre a mesma função (sem uma nova a cada render)', () => {
