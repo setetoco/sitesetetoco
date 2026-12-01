@@ -1,11 +1,19 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import {
+  expect,
+  type APIRequestContext,
+  type Browser,
+  type Locator,
+  type Page,
+} from '@playwright/test'
 import { getPayload } from 'payload'
 
 import config from '../../src/payload.config.js'
 import { deleteCatalogFixtures, FIXTURE_PRODUCTS, seedCatalogFixtures } from './catalogFixtures'
 import { deleteDocsCreatedSince } from './cleanup'
 import { refreshDevCache, refreshPage, refreshProductPage } from './devCache'
+import { withScriptlessCopy } from './scriptless'
+import { smallTouchTargets } from './touch'
 
 /**
  * O carrinho e a Entrega do checkout no e2e (tests/e2e/checkout*.e2e.spec.ts): o 13
@@ -130,4 +138,43 @@ export async function expectDeliveryReady(page: Page) {
 export async function openDelivery(page: Page) {
   await guideInCartPage(page)
   await cartToDelivery(page)
+}
+
+/**
+ * Uma tela do checkout aberta sem JavaScript (spec "Telas" 18; docs/design.md Formulários
+ * 7): o `h1`, o aviso e nada do que só funciona com JavaScript (o esqueleto de
+ * `skeletonSlot`, um botão morto). O axe em 1440 e 320 px, com o toque de 44 px e sem
+ * rolagem lateral em 320 px, rodam na cópia da página (`withScriptlessCopy`). O
+ * `getByText` e o `getByRole` do Playwright pulam o `<noscript>`: o aviso é achado por CSS.
+ */
+export async function expectCheckoutWithoutScripts(
+  browser: Browser,
+  path: string,
+  { title, skeletonSlot }: { title: string; skeletonSlot: string },
+) {
+  const context = await browser.newContext({ javaScriptEnabled: false, viewport: DESKTOP })
+  try {
+    const page = await context.newPage()
+    await page.goto(`${base}${path}`)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
+    const notice = page.getByRole('main').locator('noscript > p')
+    await expect(notice).toHaveText('Ative o JavaScript para finalizar a compra.')
+    await expect(notice).toBeVisible()
+    await expect(page.locator(`[data-slot="${skeletonSlot}"]`)).toHaveCount(1)
+    await expect(page.locator(`[data-slot="${skeletonSlot}"]`)).toBeHidden()
+    await expect(page.getByRole('main').getByRole('button')).toHaveCount(0)
+    await expect(page.getByRole('status')).toHaveCount(0)
+
+    await withScriptlessCopy(page, browser, (copy) => expectNoAxeViolations(copy))
+    await page.setViewportSize({ width: 320, height: 800 })
+    await withScriptlessCopy(page, browser, async (copy) => {
+      await expectNoAxeViolations(copy)
+      expect(await smallTouchTargets(copy, 'body')).toEqual([])
+      expect(await copy.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        320,
+      )
+    })
+  } finally {
+    await context.close()
+  }
 }

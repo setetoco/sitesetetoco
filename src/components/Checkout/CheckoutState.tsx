@@ -52,6 +52,12 @@ type CheckoutState = CheckoutData & {
   takeFocusRequest: () => FocusField | null
   /** O pedido de foco sem consumi-lo (para a Entrega decidir o que mostrar ao montar). */
   peekFocusRequest: () => FocusField | null
+  /**
+   * Uma tela do checkout já abriu com este estado (`markScreenOpened`): a próxima é uma
+   * troca de tela dentro do checkout, não a 1ª carga (vinda de fora do checkout ou F5).
+   */
+  screenOpened: () => boolean
+  markScreenOpened: () => void
 }
 
 const EMPTY: CheckoutData = {
@@ -146,6 +152,7 @@ function removeStored() {
 function createCheckoutStore() {
   let data: CheckoutData | null = null
   let focus: FocusField | null = null
+  let opened = false
   const listeners = new Set<() => void>()
   const read = () => (data ??= { ...EMPTY, ...readStored() })
   const set = (next: CheckoutData) => {
@@ -178,6 +185,10 @@ function createCheckoutStore() {
       return field
     },
     peekFocusRequest: () => focus,
+    screenOpened: () => opened,
+    markScreenOpened: () => {
+      opened = true
+    },
   }
 }
 
@@ -206,6 +217,8 @@ export function CheckoutStateProvider({ children }: { children: ReactNode }) {
       requestFocus: store.requestFocus,
       takeFocusRequest: store.takeFocusRequest,
       peekFocusRequest: store.peekFocusRequest,
+      screenOpened: store.screenOpened,
+      markScreenOpened: store.markScreenOpened,
     }),
     [data, store],
   )

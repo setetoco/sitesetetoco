@@ -278,7 +278,8 @@ Como `docs/prototypes/carrinho.html`. Código: `src/app/(app)/carrinho/`, `src/c
    - página de produto: no lugar do botão de compra, "Ative o JavaScript para comprar." (a escolha da variação sem JS continua, Página de produto 16; "Esgotado" fica, é o estado);
    - card com compra real (`CatalogCard`, no catálogo e na vitrine da home com produtos reais): o botão "Adicionar" some e o card segue levando ao produto ("Esgotado" e "Ver opções" ficam);
    - cabeçalho: o carrinho é link para `/carrinho` (Cabeçalho e rodapé 5);
-   - `/carrinho`: abaixo do título, "Ative o JavaScript para ver o seu carrinho.".
+   - `/carrinho`: abaixo do título, "Ative o JavaScript para ver o seu carrinho.";
+   - checkout (Entrega e Pagamento): abaixo do título, "Ative o JavaScript para finalizar a compra." (`Checkout/CheckoutNoScript`); o esqueleto e a tela, que só funcionam com JavaScript, somem (`noscript:hidden`).
 8. CEP `#####-###` com teclado numérico. `autocomplete` em e-mail, nome e endereço. Não pedir dado que não é necessário.
 9. CPF, CEP e celular: `BrField` (react-hook-form + zod). Máscara pela `react-number-format`, validação pela `@brazilian-utils/brazilian-utils` (dígitos do CPF, DDD existente); esquemas e máscaras (`BR_FIELDS`) em `src/lib/brFields.ts`. O formulário guarda só os números; para mostrar o valor fora do campo com a mesma máscara (o CEP calculado do carrinho), `formatBrValue` (`store/BrField.tsx`), nunca uma máscara escrita à mão. `useForm` com `mode: 'onBlur'` e `reValidateMode: 'onBlur'`. Props além de `control`, `name`, `kind`, `label`, `hint` e `id`: `placeholder`, `describedBy` (ids de quem usa, somados aos da dica e do erro: o erro nunca perde a ligação), `action` (botão na mesma linha do campo, como o "Calcular" do carrinho) e `icon` (ícone decorativo dentro do campo, à esquerda, como o alfinete do CEP da Entrega); o `label` aceita um ícone decorativo antes do texto (o `FieldShell` também).
 

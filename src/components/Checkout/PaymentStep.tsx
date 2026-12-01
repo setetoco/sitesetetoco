@@ -14,6 +14,7 @@ import { cn } from '@/utilities/cn'
 
 import { fetchOpenPix } from './api'
 import { CardPanel } from './CardPanel'
+import { CheckoutNoScript } from './CheckoutNoScript'
 import { useCheckoutState } from './CheckoutState'
 import {
   CARD,
@@ -29,6 +30,7 @@ import { CheckoutSummary } from './CheckoutSummary'
 import { DeliveryRecap, DeliveryRecapSkeleton, shippingName } from './DeliveryRecap'
 import { cartSecret, PixPanel, usePixWatch } from './PixPanel'
 import { useCheckoutGuard } from './useCheckoutGuard'
+import { useStepHeadingFocus } from './useStepHeadingFocus'
 
 type Method = 'pix' | 'card'
 
@@ -221,9 +223,10 @@ function PaymentSkeleton() {
 }
 
 /**
- * A tela do Pagamento (spec "Telas" 11, 12, 14 e 15; checkout-pagamento.html): as
- * etapas, o `h1` (só para o leitor) e a tela pela guarda de entrada
- * (`useCheckoutGuard`).
+ * A tela do Pagamento (spec "Telas" 11, 12, 14, 15 e 18; checkout-pagamento.html): as
+ * etapas, o `h1` (só para o leitor; recebe o foco ao chegar de outra tela,
+ * `useStepHeadingFocus`), o aviso sem JavaScript (`CheckoutNoScript`) e, num bloco
+ * escondido sem ele, a tela pela guarda de entrada (`useCheckoutGuard`).
  *
  * Ao abrir, antes de tudo, o Pix aberto (spec "Telas" 14; Servidor 8): com a Entrega
  * gravada e o carrinho conhecido, `fetchOpenPix` (sem CPF), sem esperar a guarda, que
@@ -273,6 +276,7 @@ export function PaymentStep({
   const status = guard.status === 'ready' && pixReopen === 'checking' ? 'checking' : guard.status
   const titleId = useId()
   const group = useId()
+  const heading = useStepHeadingFocus()
 
   useEffect(() => {
     if (reopen !== 'checking' || !hydrated || cartID === undefined) return
@@ -317,69 +321,76 @@ export function PaymentStep({
     <>
       <CheckoutSteps current="pagamento" />
       <div className={cn(CONTAINER, FOOTER_BELOW_FOLD)}>
-        <h1 className="sr-only">Pagamento</h1>
-        {status === 'checking' ? <PaymentSkeleton /> : null}
-        {status === 'error' ? <CartLoadError /> : null}
-        {status === 'ready' && recap ? (
-          <div className={GRID}>
-            {/* A entrada do resumo, depois dos 2 blocos, só a partir de `lg` (como na Entrega). */}
-            <div className={cn(SUMMARY_CELL, 'lg:entrada-2')}>
-              <CheckoutSummary
-                lines={lines}
-                shipping={{
-                  name: shippingName(recap.shipping.service),
-                  cents: recap.shipping.seenCents,
-                }}
-                method={method}
-                ready
-              />
-            </div>
-            <div data-slot="payment-task" className={cn(FORM_CELL, 'flex flex-col gap-4')}>
-              <div className="entrada-0">
-                <DeliveryRecap {...recap} />
+        <h1 ref={heading} tabIndex={-1} className="sr-only">
+          Pagamento
+        </h1>
+        <CheckoutNoScript />
+        <div className="noscript:hidden">
+          {status === 'checking' ? <PaymentSkeleton /> : null}
+          {status === 'error' ? <CartLoadError /> : null}
+          {status === 'ready' && recap ? (
+            <div className={GRID}>
+              {/* A entrada do resumo, depois dos 2 blocos, só a partir de `lg` (como na Entrega). */}
+              <div className={cn(SUMMARY_CELL, 'lg:entrada-2')}>
+                <CheckoutSummary
+                  lines={lines}
+                  shipping={{
+                    name: shippingName(recap.shipping.service),
+                    cents: recap.shipping.seenCents,
+                  }}
+                  method={method}
+                  ready
+                />
               </div>
-              <section aria-labelledby={titleId} className={cn(CARD, 'entrada-1')}>
-                <h2
-                  id={titleId}
-                  className="mb-4 font-display text-xl font-semiforte leading-titulo text-balance text-texto-primario"
-                >
-                  {TITLE}
-                </h2>
-                <div role="radiogroup" aria-label="Forma de pagamento" className="grid gap-2.5">
-                  <PaymentMethod
-                    group={group}
-                    value="pix"
-                    label={PIX.name}
-                    note={PIX.note}
-                    tag={PIX.tag}
-                    mark={<PixMark />}
-                    checked={method === 'pix'}
-                    onChoose={setMethod}
-                    panel={<PixPanel lines={lines} turnstileSiteKey={turnstileSiteKey} pix={pix} />}
-                  />
-                  <PaymentMethod
-                    group={group}
-                    value="card"
-                    label={CARD_NAME}
-                    // A linha da vitrine; sem 2 parcelas, o `Price` não mostra nada.
-                    note={<Price variant="installments" cents={totalCents} />}
-                    checked={method === 'card'}
-                    onChoose={setMethod}
-                    panel={
-                      <CardPanel
-                        publicKey={mercadoPagoPublicKey}
-                        totalCents={totalCents}
-                        lines={lines}
-                        turnstileSiteKey={turnstileSiteKey}
-                        watch={pix}
-                      />
-                    }
-                  />
+              <div data-slot="payment-task" className={cn(FORM_CELL, 'flex flex-col gap-4')}>
+                <div className="entrada-0">
+                  <DeliveryRecap {...recap} />
                 </div>
-              </section>
+                <section aria-labelledby={titleId} className={cn(CARD, 'entrada-1')}>
+                  <h2
+                    id={titleId}
+                    className="mb-4 font-display text-xl font-semiforte leading-titulo text-balance text-texto-primario"
+                  >
+                    {TITLE}
+                  </h2>
+                  <div role="radiogroup" aria-label="Forma de pagamento" className="grid gap-2.5">
+                    <PaymentMethod
+                      group={group}
+                      value="pix"
+                      label={PIX.name}
+                      note={PIX.note}
+                      tag={PIX.tag}
+                      mark={<PixMark />}
+                      checked={method === 'pix'}
+                      onChoose={setMethod}
+                      panel={
+                        <PixPanel lines={lines} turnstileSiteKey={turnstileSiteKey} pix={pix} />
+                      }
+                    />
+                    <PaymentMethod
+                      group={group}
+                      value="card"
+                      label={CARD_NAME}
+                      // A linha da vitrine; sem 2 parcelas, o `Price` não mostra nada.
+                      note={<Price variant="installments" cents={totalCents} />}
+                      checked={method === 'card'}
+                      onChoose={setMethod}
+                      panel={
+                        <CardPanel
+                          publicKey={mercadoPagoPublicKey}
+                          totalCents={totalCents}
+                          lines={lines}
+                          turnstileSiteKey={turnstileSiteKey}
+                          watch={pix}
+                        />
+                      }
+                    />
+                  </div>
+                </section>
+              </div>
             </div>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
       </div>
     </>
   )

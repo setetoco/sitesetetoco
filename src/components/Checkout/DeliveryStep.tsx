@@ -15,10 +15,12 @@ import {
   SUMMARY_CELL,
   SummarySkeleton,
 } from './CheckoutStepLayout'
+import { CheckoutNoScript } from './CheckoutNoScript'
 import { CheckoutSteps } from './CheckoutSteps'
 import { CheckoutSummary } from './CheckoutSummary'
 import { DeliveryForm } from './DeliveryForm'
 import { useCheckoutGuard } from './useCheckoutGuard'
+import { useStepHeadingFocus } from './useStepHeadingFocus'
 
 type Shipping = ComponentProps<typeof CheckoutSummary>['shipping']
 
@@ -136,8 +138,10 @@ function DeliverySkeleton() {
 }
 
 /**
- * A tela da Entrega (spec "Telas" 11–14; checkout-entrega.html): as etapas, o
- * `h1` (só para o leitor) e a tela pela guarda de entrada (`useCheckoutGuard`):
+ * A tela da Entrega (spec "Telas" 11–14 e 18; checkout-entrega.html): as etapas, o
+ * `h1` (só para o leitor; recebe o foco ao chegar de outra tela, `useStepHeadingFocus`),
+ * o aviso sem JavaScript (`CheckoutNoScript`) e, num bloco escondido sem ele, a tela
+ * pela guarda de entrada (`useCheckoutGuard`):
  * - `checking`: o esqueleto (o formulário não monta antes: com as linhas vazias
  *   ele esconderia os campos do endereço);
  * - `error`: o carrinho não chegou (`CartLoadError`);
@@ -157,39 +161,45 @@ export function DeliveryStep() {
   const [shipping, setShipping] = useState<Shipping>(null)
   const [restored, markRestored] = useReducer(() => true, false)
   const [quoting, setQuoting] = useState(false)
+  const heading = useStepHeadingFocus()
 
   return (
     <>
       <CheckoutSteps current="entrega" />
       <div className={CONTAINER}>
-        <h1 className="sr-only">Entrega</h1>
-        {status === 'checking' ? <DeliverySkeleton /> : null}
-        {status === 'error' ? <CartLoadError /> : null}
-        {status === 'ready' ? (
-          <div className={GRID}>
-            {/* A entrada do resumo, depois dos 3 cartões, só a partir de `lg`: abaixo dele a
+        <h1 ref={heading} tabIndex={-1} className="sr-only">
+          Entrega
+        </h1>
+        <CheckoutNoScript />
+        <div className="noscript:hidden">
+          {status === 'checking' ? <DeliverySkeleton /> : null}
+          {status === 'error' ? <CartLoadError /> : null}
+          {status === 'ready' ? (
+            <div className={GRID}>
+              {/* A entrada do resumo, depois dos 3 cartões, só a partir de `lg`: abaixo dele a
                 linha do resumo fica no topo, parada (a `.m-summary` do protótipo não anima). */}
-            <div className={cn(SUMMARY_CELL, 'lg:entrada-3')}>
-              <CheckoutSummary
-                lines={lines}
-                shipping={shipping}
-                method={null}
-                ready={restored}
-                quoting={quoting}
-              />
+              <div className={cn(SUMMARY_CELL, 'lg:entrada-3')}>
+                <CheckoutSummary
+                  lines={lines}
+                  shipping={shipping}
+                  method={null}
+                  ready={restored}
+                  quoting={quoting}
+                />
+              </div>
+              <div className={FORM_CELL}>
+                <DeliveryForm
+                  lines={lines}
+                  onShippingChange={setShipping}
+                  onQuotingChange={setQuoting}
+                  onRestored={markRestored}
+                  // Até o `onRestored`, a espera é a da abertura, que o esqueleto já anunciou.
+                  loadingAnnounced={!restored}
+                />
+              </div>
             </div>
-            <div className={FORM_CELL}>
-              <DeliveryForm
-                lines={lines}
-                onShippingChange={setShipping}
-                onQuotingChange={setQuoting}
-                onRestored={markRestored}
-                // Até o `onRestored`, a espera é a da abertura, que o esqueleto já anunciou.
-                loadingAnnounced={!restored}
-              />
-            </div>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
       </div>
     </>
   )

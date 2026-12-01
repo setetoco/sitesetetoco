@@ -8,6 +8,7 @@ import {
   cartToDelivery,
   deleteCheckoutCatalog,
   entrega,
+  expectCheckoutWithoutScripts,
   expectDeliveryReady,
   expectHydrated,
   expectNoAxeViolations,
@@ -335,6 +336,28 @@ test.describe('Entrega do checkout', () => {
     const storage = await allStorage(page)
     expect(storage).not.toContain(BUYER_CPF)
     expect(storage).not.toContain('123.456.789-09')
+  })
+
+  test('ao chegar do carrinho o foco fica; "Continuar" leva o foco ao h1 do Pagamento', async ({
+    page,
+  }) => {
+    await rioWithPacInCart(page)
+    await cartToDelivery(page)
+    const heading = page.getByRole('heading', { level: 1, name: 'Entrega' })
+    await expect(heading).toHaveAttribute('tabindex', '-1')
+    await expect(heading).not.toBeFocused()
+    await expectRioAddress(page)
+    await submitValidDelivery(page)
+    await expect(page.getByRole('heading', { level: 1, name: 'Pagamento' })).toBeFocused()
+  })
+
+  test('sem JavaScript: o aviso, sem esqueleto; axe, toque e largura (1440 e 320 px)', async ({
+    browser,
+  }) => {
+    await expectCheckoutWithoutScripts(browser, '/checkout/entrega', {
+      title: 'Entrega',
+      skeletonSlot: 'delivery-skeleton',
+    })
   })
 
   test('F5 depois do envio: tudo volta preenchido, menos o CPF', async ({ page }) => {

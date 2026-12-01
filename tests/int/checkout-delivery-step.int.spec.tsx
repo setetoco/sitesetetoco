@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { CheckoutStateProvider } from '@/components/Checkout/CheckoutState'
 import { DeliveryStep } from '@/components/Checkout/DeliveryStep'
 import type { CartLineData } from '@/lib/cart/lines'
 
@@ -90,6 +91,9 @@ const LINES = [VELA]
 const PAC = { name: 'Correios PAC', cents: 2490 }
 const SEDEX = { name: 'Correios SEDEX', cents: 3450 }
 
+/** A tela sob o estado do checkout (o do layout; o foco no `h1` ao trocar de tela o lê). */
+const renderStep = () => render(<DeliveryStep />, { wrapper: CheckoutStateProvider })
+
 const summary = () => screen.queryByRole('complementary', { name: 'Resumo do pedido' })
 const deliveryForm = () => screen.queryByRole('form', { name: 'Formulário da Entrega' })
 const skeleton = () => document.querySelector('[data-slot="delivery-skeleton"]')
@@ -116,7 +120,7 @@ describe('DeliveryStep — moldura', () => {
   test('pede a guarda da Entrega; etapas com a Entrega atual e o h1 em todos os estados', () => {
     for (const status of ['checking', 'error', 'ready'] as const) {
       guard.current = { status, lines: status === 'ready' ? LINES : [] }
-      render(<DeliveryStep />)
+      renderStep()
       const steps = screen.getByRole('navigation', { name: 'Etapas da compra' })
       expect(steps.querySelector('[aria-current="step"]')?.textContent).toMatch(/Entrega/)
       expect(screen.getByRole('heading', { level: 1, name: 'Entrega' })).toBeTruthy()
@@ -128,7 +132,7 @@ describe('DeliveryStep — moldura', () => {
 
 describe('DeliveryStep — pela guarda', () => {
   test('checking: o esqueleto anuncia "Carregando…" e o formulário nunca monta', async () => {
-    render(<DeliveryStep />)
+    renderStep()
     expect(skeleton()).toBeTruthy()
     // os blocos são decorativos; só o anúncio fala
     expect(skeleton()!.querySelector('[aria-hidden="true"]')).toBeTruthy()
@@ -141,7 +145,7 @@ describe('DeliveryStep — pela guarda', () => {
 
   test('error: o aviso do carrinho que não chegou, sem formulário nem resumo', () => {
     guard.current = { status: 'error', lines: [] }
-    render(<DeliveryStep />)
+    renderStep()
     expect(screen.getByText('Não foi possível carregar o seu carrinho.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
     expect(deliveryForm()).toBeNull()
@@ -152,7 +156,7 @@ describe('DeliveryStep — pela guarda', () => {
 
   test('ready: formulário e resumo (um só), sem esqueleto', () => {
     guard.current = { status: 'ready', lines: LINES }
-    render(<DeliveryStep />)
+    renderStep()
     expect(deliveryForm()).toBeTruthy()
     expect(screen.getAllByRole('complementary', { name: 'Resumo do pedido' })).toHaveLength(1)
     // as linhas da guarda
@@ -161,7 +165,7 @@ describe('DeliveryStep — pela guarda', () => {
   })
 
   test('de checking a ready: o formulário monta uma vez só, já com as linhas da guarda', () => {
-    const { rerender } = render(<DeliveryStep />)
+    const { rerender } = renderStep()
     expect(form.mounts).toEqual([])
     guard.current = { status: 'ready', lines: LINES }
     rerender(<DeliveryStep />)
@@ -170,7 +174,7 @@ describe('DeliveryStep — pela guarda', () => {
 
   test('no DOM o resumo vem antes do formulário (no celular ele fica acima)', () => {
     guard.current = { status: 'ready', lines: LINES }
-    render(<DeliveryStep />)
+    renderStep()
     const position = summary()!.compareDocumentPosition(deliveryForm()!)
     expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
@@ -179,7 +183,7 @@ describe('DeliveryStep — pela guarda', () => {
 describe('DeliveryStep — frete no resumo', () => {
   test('a escolha do frete chega ao resumo; null volta a "A escolher"', () => {
     guard.current = { status: 'ready', lines: LINES }
-    render(<DeliveryStep />)
+    renderStep()
     expect(shippingRow()).toBe('Entrega A escolher')
 
     act(() => form.emit!(PAC))
@@ -191,7 +195,7 @@ describe('DeliveryStep — frete no resumo', () => {
 
   test('o resumo está pronto (`ready`): a mudança do Total é anunciada', () => {
     guard.current = { status: 'ready', lines: LINES }
-    render(<DeliveryStep />)
+    renderStep()
     const announcer = document.querySelector('[data-slot="checkout-total-announcer"]')!
     expect(announcer.textContent).toBe('')
     act(() => form.emit!(PAC))
@@ -204,7 +208,7 @@ describe('DeliveryStep — frete no resumo', () => {
   test('o frete restaurado depois de montar não é anunciado; a troca do cliente depois é', () => {
     guard.current = { status: 'ready', lines: LINES }
     form.holdRestore = true
-    render(<DeliveryStep />)
+    renderStep()
     const announcer = document.querySelector('[data-slot="checkout-total-announcer"]')!
 
     // a 1ª cotação do CEP salvo respondeu: o serviço guardado é marcado
@@ -223,7 +227,7 @@ describe('DeliveryStep — frete no resumo', () => {
   // e tira o frete na mesma rodada; o Total sem frete desse meio não é dito.
   test('durante a cotação de um CEP novo o Total do meio não é anunciado; o final é, uma vez', () => {
     guard.current = { status: 'ready', lines: LINES }
-    render(<DeliveryStep />)
+    renderStep()
     const announcer = document.querySelector('[data-slot="checkout-total-announcer"]')!
     act(() => form.emit!(SEDEX))
     expect(announcer.textContent).toMatch(/^Total: R\$\s94,50$/)
@@ -246,7 +250,7 @@ describe('DeliveryStep — frete no resumo', () => {
 
   test('o formulário recebe sempre a mesma função (sem uma nova a cada render)', () => {
     guard.current = { status: 'ready', lines: LINES }
-    render(<DeliveryStep />)
+    renderStep()
     act(() => form.emit!(PAC))
     act(() => form.emit!(null))
     expect(form.callbacks.length).toBeGreaterThan(1)

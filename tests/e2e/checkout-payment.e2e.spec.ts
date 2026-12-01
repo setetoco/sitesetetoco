@@ -8,6 +8,7 @@ import {
   cartToDelivery,
   deleteCheckoutCatalog,
   entrega,
+  expectCheckoutWithoutScripts,
   expectDeliveryReady,
   expectNoAxeViolations,
   guideInCartPage,
@@ -180,6 +181,25 @@ test.describe('Pagamento do checkout', () => {
       page.locator('main form').getByRole('textbox', { name: 'Rua / Avenida' }),
     ).toHaveValue(BUYER.delivery.street)
     await expect(cpfField(page)).toHaveValue('123.456.789-09')
+  })
+
+  test('o foco vai ao h1 da tela nova: Pagamento pelo "Continuar", Entrega pelo "Alterar"', async ({
+    page,
+  }) => {
+    await openPayment(page)
+    await expect(page.getByRole('heading', { level: 1, name: 'Pagamento' })).toBeFocused()
+    await recap(page).getByRole('link', { name: 'Alterar entrega' }).click()
+    await expect(page).toHaveURL(entrega)
+    await expect(page.getByRole('heading', { level: 1, name: 'Entrega' })).toBeFocused()
+  })
+
+  test('sem JavaScript: o aviso, sem esqueleto; axe, toque e largura (1440 e 320 px)', async ({
+    browser,
+  }) => {
+    await expectCheckoutWithoutScripts(browser, '/checkout/pagamento', {
+      title: 'Pagamento',
+      skeletonSlot: 'payment-skeleton',
+    })
   })
 
   test('F5 no Pagamento (o CPF some): volta à Entrega com o foco no CPF', async ({ page }) => {
