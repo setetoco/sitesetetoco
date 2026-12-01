@@ -163,6 +163,39 @@ export async function initiateCheckoutPayment(input: InitiateInput): Promise<Ini
   }
 }
 
+/** Inteiro de `min` para cima (centavos, quantidade, dias, número do pedido). */
+const isCount = (value: unknown, min: number): value is number =>
+  Number.isSafeInteger(value) && (value as number) >= min
+
+type Summary = NonNullable<CheckoutStatus['resumo']>
+
+/** O resumo do pedido pago, só com os campos e tipos do contrato; qualquer um torto → `undefined`. */
+function readSummary(value: unknown): Summary | undefined {
+  if (!isObject(value) || !Array.isArray(value.itens)) return undefined
+  const itens: Summary['itens'] = []
+  for (const item of value.itens as unknown[]) {
+    if (!isObject(item)) return undefined
+    const { title, quantity, unitCents } = item
+    if (typeof title !== 'string' || !isCount(quantity, 1) || !isCount(unitCents, 0)) {
+      return undefined
+    }
+    itens.push({ title, quantity, unitCents })
+  }
+  const { totalCents, forma, primeiroNome, cidade, uf, prazoMin, prazoMax } = value
+  if (
+    !isCount(totalCents, 0) ||
+    (forma !== 'pix' && forma !== 'card') ||
+    !isText(primeiroNome) ||
+    !isText(cidade) ||
+    !isText(uf) ||
+    !isCount(prazoMin, 0) ||
+    !isCount(prazoMax, 0)
+  ) {
+    return undefined
+  }
+  return { itens, totalCents, forma, primeiroNome, cidade, uf, prazoMin, prazoMax }
+}
+
 const ESTADOS: readonly CheckoutStatus['estado'][] = [
   'aguardando',
   'pago',
@@ -172,7 +205,10 @@ const ESTADOS: readonly CheckoutStatus['estado'][] = [
   'cancelado',
 ]
 
-/** Estado da compra (`GET /checkout/estado?ref=`). Abortado: lança o `AbortError`. */
+/**
+ * Estado da compra (`GET /checkout/estado?ref=`), conferido campo a campo: o que não
+ * segue o contrato sai do resultado (o estado fica). Abortado: lança o `AbortError`.
+ */
 export async function fetchCheckoutStatus(
   ref: string,
   signal?: AbortSignal,
@@ -193,7 +229,20 @@ export async function fetchCheckoutStatus(
   if (!isObject(data) || !ESTADOS.includes(data.estado as CheckoutStatus['estado'])) {
     return { ok: false, httpStatus: response.status }
   }
-  return { ok: true, status: data as CheckoutStatus }
+  // Só o que passa no contrato: um campo torto sai sozinho (um `pix` vazio viraria QR vazio).
+  const { pedido, statusDetail } = data
+  const pix = readPix(data.pix)
+  const resumo = readSummary(data.resumo)
+  return {
+    ok: true,
+    status: {
+      estado: data.estado as CheckoutStatus['estado'],
+      ...(isCount(pedido, 1) ? { pedido } : {}),
+      ...(isText(statusDetail) ? { statusDetail } : {}),
+      ...(pix ? { pix } : {}),
+      ...(resumo ? { resumo } : {}),
+    },
+  }
 }
 
 /**

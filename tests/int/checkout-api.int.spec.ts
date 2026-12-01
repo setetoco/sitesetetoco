@@ -269,6 +269,63 @@ describe('fetchCheckoutStatus', () => {
     expect(await fetchCheckoutStatus(REF)).toEqual({ ok: false, httpStatus: 0 })
   })
 
+  const pix = {
+    qrCode: '000201...',
+    qrCodeBase64: 'iVBORw0KGgo=',
+    expiresAt: '2026-11-24T18:00:00.000-03:00',
+  }
+  const resumo: NonNullable<CheckoutStatus['resumo']> = {
+    itens: [{ title: 'Vela de 7 dias', quantity: 2, unitCents: 3000 }],
+    totalCents: 8190,
+    forma: 'pix',
+    primeiroNome: 'Maria',
+    cidade: 'Rio de Janeiro',
+    uf: 'RJ',
+    prazoMin: 5,
+    prazoMax: 7,
+  }
+
+  test('corpo do contrato passa inteiro; campo a mais sai', async () => {
+    json({ estado: 'pago', pedido: 12, statusDetail: 'accredited', pix, resumo, cpf: 'x' })
+    expect(await fetchCheckoutStatus(REF)).toEqual({
+      ok: true,
+      status: { estado: 'pago', pedido: 12, statusDetail: 'accredited', pix, resumo },
+    })
+  })
+
+  test('pix vazio, pedido em texto e resumo torto saem; o estado e o resto ficam', async () => {
+    json({
+      estado: 'pago',
+      pedido: '12',
+      statusDetail: 'accredited',
+      pix: { qrCode: '', qrCodeBase64: '', expiresAt: '' },
+      resumo: { ...resumo, itens: [{ title: 'Vela', quantity: '2', unitCents: 3000 }] },
+    })
+    expect(await fetchCheckoutStatus(REF)).toEqual({
+      ok: true,
+      status: { estado: 'pago', statusDetail: 'accredited' },
+    })
+  })
+
+  test.each([
+    ['pedido 0', { pedido: 0 }],
+    ['pedido quebrado', { pedido: 1.5 }],
+    ['resumo sem a UF', { resumo: { ...resumo, uf: undefined } }],
+    ['resumo com forma fora do contrato', { resumo: { ...resumo, forma: 'boleto' } }],
+    ['resumo com itens fora de lista', { resumo: { ...resumo, itens: {} } }],
+    [
+      'resumo com quantidade 0',
+      { resumo: { ...resumo, itens: [{ ...resumo.itens[0], quantity: 0 }] } },
+    ],
+    ['resumo com total negativo', { resumo: { ...resumo, totalCents: -1 } }],
+    ['resumo com prazo em texto', { resumo: { ...resumo, prazoMax: '7' } }],
+    ['pix sem a validade', { pix: { ...pix, expiresAt: undefined } }],
+    ['statusDetail que não é texto', { statusDetail: 7 }],
+  ])('%s → o campo sai, ok mantido', async (_name, extra) => {
+    json({ estado: 'aguardando', ...extra })
+    expect(await fetchCheckoutStatus(REF)).toEqual({ ok: true, status: { estado: 'aguardando' } })
+  })
+
   test('abortar não vira resultado: propaga o AbortError, que a tela ignora', async () => {
     const controller = new AbortController()
     controller.abort()
