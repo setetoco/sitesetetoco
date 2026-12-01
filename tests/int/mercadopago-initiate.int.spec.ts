@@ -2147,6 +2147,25 @@ describe('dados ao Mercado Pago: pagador, entrega, frete e aparelho (aprovação
   )
 
   test.each([
+    ['veio', { ...PIX, deviceId: 'aparelho-1' }, true],
+    ['não veio', PIX, false],
+    ['veio inválida e foi descartada', { ...PIX, deviceId: 'b'.repeat(201) }, false],
+  ])(
+    'o log do pagamento criado diz se a identificação do aparelho chegou, nunca o valor: %s',
+    async (_, data, sent) => {
+      const logs = (['info', 'warn', 'error'] as const).map((level) =>
+        vi.spyOn(payload.logger, level),
+      )
+      const { txs } = await initiate(data)
+      const logged = logs.flatMap((log) => log.mock.calls)
+      expect(logged.filter(([entry]) => JSON.stringify(entry).includes('deviceId'))).toEqual([
+        [{ msg: 'Pagamento criado no Mercado Pago', transactionID: txs[0]!.id, deviceId: sent }],
+      ])
+      if ('deviceId' in data) expect(JSON.stringify(logged)).not.toContain(data.deviceId)
+    },
+  )
+
+  test.each([
     ['pix', PIX],
     ['card', CARD],
   ] as const)('transaction_amount = valor de chargeFor (com frete): %s', async (method, data) => {

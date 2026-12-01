@@ -607,6 +607,13 @@ export const initiatePayment =
         meliSessionId: parsed.data.deviceId,
       })
       paymentCreated = true // daqui em diante, erro (mesmo 4xx do Payload) não pode fechar a transação
+      // Só se a identificação do aparelho chegou (ausente ou inválida = false), nunca o
+      // valor: se a tela parar de mandá-la, o log mostra.
+      payload.logger.info({
+        msg: 'Pagamento criado no Mercado Pago',
+        transactionID: transaction.id,
+        deviceId: parsed.data.deviceId !== undefined,
+      })
       const paymentID = String(created.id)
       // Recusado ou cancelado já na resposta é final no MP: a transação fecha agora,
       // senão a próxima tentativa no carrinho a veria como cartão em análise.
