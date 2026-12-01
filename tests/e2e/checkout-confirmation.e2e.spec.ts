@@ -4,8 +4,12 @@ import type { CheckoutStatus } from '@/lib/checkout/contract'
 
 import {
   base,
+  deleteCheckoutCatalog,
   expectCheckoutWithoutScripts,
+  expectHydrated,
   expectNoAxeViolations,
+  guideInCartPage,
+  seedCheckoutCatalog,
   waitForFiniteAnimations,
 } from '../helpers/checkoutE2e'
 import { refreshPage } from '../helpers/devCache'
@@ -110,5 +114,71 @@ test.describe('Confirmação do checkout', () => {
       title: 'Pedido',
       skeletonSlot: 'confirmation-skeleton',
     })
+  })
+})
+
+/**
+ * Tarefa 18B: no `pago`, o carrinho comprado sai só do navegador (spec "Telas" 17). Um
+ * carrinho de convidado de verdade (o 13 na Pequena, do catálogo do e2e), para o plugin
+ * buscá-lo ao abrir a Confirmação como na loja; o do banco fica. O `beforeAll` grava o
+ * catálogo e compila a loja; o `afterAll` apaga os carrinhos da rodada e o catálogo.
+ */
+test.describe('Confirmação — o carrinho comprado', () => {
+  const startedAt = new Date()
+
+  test.beforeAll(async ({ request }) => {
+    test.setTimeout(120_000)
+    await seedCheckoutCatalog(request)
+    expect(await refreshPage(request, '/')).toBe(200)
+  })
+
+  test.afterAll(async ({ request }) => {
+    test.setTimeout(120_000)
+    await deleteCheckoutCatalog(request, startedAt)
+  })
+
+  const savedKeys = (page: Page) =>
+    page.evaluate(() => [localStorage.getItem('cart'), localStorage.getItem('cart_secret')])
+
+  test('pago → uma recarga, as chaves somem e o cabeçalho mostra o carrinho vazio; nenhum /api/carts/*/clear; o do banco fica', async ({
+    page,
+  }) => {
+    await guideInCartPage(page)
+    const [cartID, secret] = await savedKeys(page)
+    expect(cartID).toBeTruthy()
+    expect(secret).toBeTruthy()
+
+    const loads: string[] = []
+    const cartWrites: string[] = []
+    page.on('request', (request) => {
+      const url = request.url()
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loads.push(url)
+      if (url.includes('/api/carts') && (request.method() !== 'GET' || /\/clear(\?|$)/.test(url))) {
+        cartWrites.push(`${request.method()} ${url}`)
+      }
+    })
+
+    const asked = await openWith(page, PAGO, 'Pedido nº 123 confirmado')
+    // A recarga da própria Confirmação, que consulta o estado de novo.
+    await expect.poll(() => loads).toEqual([`${base}${confirmacao}`, `${base}${confirmacao}`])
+    await expect.poll(() => asked.length).toBeGreaterThanOrEqual(2)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pedido nº 123 confirmado')
+    expect(await savedKeys(page)).toEqual([null, null])
+
+    const shop = page.getByRole('main').getByRole('link', { name: 'Voltar à loja' })
+    await expectHydrated(shop)
+    await shop.click()
+    await expect(page).toHaveURL(`${base}/`)
+    await expect(
+      page.getByRole('banner').getByRole('button', { name: /^Carrinho, / }),
+    ).toHaveAccessibleName('Carrinho, 0 itens')
+    expect(await savedKeys(page)).toEqual([null, null])
+
+    // Nenhuma 2ª recarga e nenhum carrinho apagado no servidor.
+    expect(loads).toEqual([`${base}${confirmacao}`, `${base}${confirmacao}`])
+    expect(cartWrites).toEqual([])
+    const kept = await page.request.get(`${base}/api/carts/${cartID}?secret=${secret}`)
+    expect(kept.status()).toBe(200)
+    expect((await kept.json()).items).toHaveLength(1)
   })
 })
