@@ -187,6 +187,12 @@ function CardAlert({
   )
 }
 
+/**
+ * A entrada de cada cartão quando a tela fica pronta (`ck-rise`, `entrada-<n>` de
+ * tokens.css): um depois do outro; o resumo da `DeliveryStep` é o 4º.
+ */
+const ENTRY = { '01': 'entrada-0', '02': 'entrada-1', '03': 'entrada-2' } as const
+
 /** Cartão numerado do formulário (`.card` de checkout-entrega.html); o número é decorativo. */
 function Card({
   step,
@@ -194,7 +200,7 @@ function Card({
   intro,
   children,
 }: {
-  step: string
+  step: keyof typeof ENTRY
   title: string
   intro: string
   children: ReactNode
@@ -203,7 +209,10 @@ function Card({
   return (
     <section
       aria-labelledby={id}
-      className="rounded-cartao border border-borda-padrao bg-superficie-cartao p-5 shadow-cartao sm:p-6.5"
+      className={cn(
+        'rounded-cartao border border-borda-padrao bg-superficie-cartao p-5 shadow-cartao sm:p-6.5',
+        ENTRY[step],
+      )}
     >
       <h2
         id={id}
@@ -714,12 +723,8 @@ export function DeliveryForm({
             name="postalCode"
             kind="cep"
             id={idOf('postalCode')}
-            label={
-              <>
-                <Icon name="mapPin" className="text-destaque-texto" />
-                Comece pelo CEP
-              </>
-            }
+            label="Comece pelo CEP"
+            icon="mapPin"
             placeholder="00000-000"
             describedBy={addressShown ? undefined : hintId}
           />

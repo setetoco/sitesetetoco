@@ -153,6 +153,31 @@ const footerTop = (page: Page) =>
     return footer.getBoundingClientRect().top + window.scrollY
   })
 
+/** Os blocos que entram quando a tela fica pronta (`ck-rise`): os 3 cartões e, por último, o resumo. */
+const entering = (page: Page) => [
+  ...['Identificação', 'Endereço de entrega', 'Forma de envio'].map((name) =>
+    form(page).getByRole('region', { name, exact: true }),
+  ),
+  cartSummary(page),
+]
+
+/** A animação do bloco: a dele ou a do 1º ancestral que anima (até o `main`), em ms. */
+const entryOf = (block: Locator) =>
+  block.evaluate((el) => {
+    const ms = (time: string) => parseFloat(time) * 1000
+    for (
+      let node: Element | null = el;
+      node && node.tagName !== 'MAIN';
+      node = node.parentElement
+    ) {
+      const { animationName, animationDuration, animationDelay } = getComputedStyle(node)
+      if (animationName !== 'none') {
+        return { name: animationName, duration: ms(animationDuration), delay: ms(animationDelay) }
+      }
+    }
+    return { name: 'none', duration: 0, delay: 0 }
+  })
+
 /** O Rio na tela: a linha do lugar com o CEP, PAC e SEDEX do servidor falso. */
 async function expectRioAddress(page: Page) {
   await expect(cepPlace(page)).toBeVisible()
@@ -434,6 +459,55 @@ test.describe('Entrega do checkout', () => {
       ).toBeLessThanOrEqual(2)
     })
   }
+
+  test('em 1440 px os cartões e o resumo entram em sequência quando a tela fica pronta', async ({
+    page,
+  }) => {
+    await openDelivery(page)
+    const entries = await Promise.all(entering(page).map(entryOf))
+    // Os atrasos do protótipo: 60 ms e um passo de 80 ms por bloco.
+    expect(entries).toEqual(
+      [60, 140, 220, 300].map((delay) => ({
+        name: entries[0]!.name,
+        duration: 520,
+        delay: expect.closeTo(delay, 3),
+      })),
+    )
+    expect(entries[0]!.name).not.toBe('none')
+  })
+
+  test('com movimento reduzido nada entra animado', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openDelivery(page)
+    for (const entry of await Promise.all(entering(page).map(entryOf))) {
+      // A regra global deixa 0,01 ms: o bloco aparece já no lugar, sem esperar atraso.
+      expect(entry.duration + entry.delay, entry.name).toBeLessThanOrEqual(0.01)
+    }
+  })
+
+  test('o alfinete do CEP fica dentro do campo, fora do rótulo e do nome', async ({ page }) => {
+    await openDelivery(page)
+    const cep = cepField(page)
+    await expect(cep).toBeVisible()
+    await expect(cep).toHaveAccessibleName('Comece pelo CEP')
+    const label = form(page).locator(`label[for="${await cep.getAttribute('id')}"]`)
+    await expect(label).toHaveText('Comece pelo CEP')
+    await expect(label.locator('svg')).toHaveCount(0)
+
+    // O bloco do campo (rótulo, controle e mensagens): o alfinete é o único desenho nele.
+    const icon = label.locator('xpath=..').locator('svg')
+    await expect(icon).toHaveCount(1)
+    await expect(icon).toHaveAttribute('aria-hidden', 'true')
+    const box = (await cep.boundingBox())!
+    const pin = (await icon.boundingBox())!
+    // À esquerda, dentro da caixa e centrado na altura dela.
+    expect(pin.x).toBeGreaterThan(box.x)
+    expect(pin.x + pin.width).toBeLessThan(box.x + box.width / 4)
+    expect(Math.abs(pin.y + pin.height / 2 - (box.y + box.height / 2))).toBeLessThanOrEqual(1)
+    // O texto do campo começa depois do alfinete.
+    const textStart = await cep.evaluate((input) => parseFloat(getComputedStyle(input).paddingLeft))
+    expect(box.x + textStart).toBeGreaterThanOrEqual(pin.x + pin.width)
+  })
 
   /** O axe na largura do computador e na do celular, no mesmo estado da tela. */
   async function expectNoAxeViolationsAt1440And320(page: Page) {

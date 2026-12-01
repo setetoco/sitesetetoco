@@ -4,8 +4,10 @@ import type React from 'react'
 import { Controller, type Control, type FieldPath, type FieldValues } from 'react-hook-form'
 import { PatternFormat, patternFormatter } from 'react-number-format'
 
+import { Icon, type IconName } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
 import { BR_FIELDS, type BrFieldKind } from '@/lib/brFields'
+import { cn } from '@/utilities/cn'
 
 import { fieldControlClass, FieldShell } from './Field'
 
@@ -22,6 +24,8 @@ type Props<T extends FieldValues> = {
   describedBy?: string
   /** Botão ao lado do campo, na mesma linha (ex.: "Calcular" do CEP do carrinho). */
   action?: React.ReactNode
+  /** Ícone decorativo dentro do campo, à esquerda (ex.: o alfinete do CEP da Entrega). */
+  icon?: IconName
 }
 
 /**
@@ -46,6 +50,7 @@ export function BrField<T extends FieldValues>({
   placeholder,
   describedBy,
   action,
+  icon,
 }: Props<T>) {
   const { format, ...attrs } = BR_FIELDS[kind]
   return (
@@ -68,7 +73,7 @@ export function BrField<T extends FieldValues>({
                 {...a11y}
                 format={format}
                 customInput={Input}
-                className={fieldControlClass}
+                className={cn(fieldControlClass, icon && 'pl-10')}
                 name={field.name}
                 value={field.value ?? ''}
                 onValueChange={(values) => field.onChange(values.value)}
@@ -78,13 +83,25 @@ export function BrField<T extends FieldValues>({
                 placeholder={placeholder}
               />
             )
-            return action ? (
-              <div className="flex gap-2">
+            // `.ch-wrap` de checkout-entrega.html: o ícone no início do texto do campo.
+            const control = icon ? (
+              <div className="relative">
+                <Icon
+                  name={icon}
+                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-destaque-texto"
+                />
                 {input}
-                {action}
               </div>
             ) : (
               input
+            )
+            return action ? (
+              <div className="flex gap-2">
+                {control}
+                {action}
+              </div>
+            ) : (
+              control
             )
           }}
         </FieldShell>

@@ -231,7 +231,9 @@ export function DeliveryStep() {
         {status === 'error' ? <CartLoadError /> : null}
         {status === 'ready' ? (
           <div className={GRID}>
-            <div className={SUMMARY_CELL}>
+            {/* A entrada do resumo, depois dos 3 cartões, só a partir de `lg`: abaixo dele a
+                linha do resumo fica no topo, parada (a `.m-summary` do protótipo não anima). */}
+            <div className={cn(SUMMARY_CELL, 'lg:entrada-3')}>
               <CheckoutSummary lines={lines} shipping={shipping} method={null} ready={restored} />
             </div>
             <div className={FORM_CELL}>

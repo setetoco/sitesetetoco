@@ -55,8 +55,25 @@ export async function expectHydrated(target: Locator) {
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
+/**
+ * Espera o fim das animações finitas (a entrada dos cartões e do resumo, as transições):
+ * nada é medido no meio delas. O brilho infinito do esqueleto fica de fora.
+ */
+export async function waitForFiniteAnimations(page: Page) {
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every(
+        (animation) =>
+          animation.playState !== 'running' ||
+          animation.effect?.getComputedTiming().iterations === Infinity,
+      ),
+  )
+}
+
 /** Página inteira (cabeçalho, etapas, conteúdo e rodapé) sem violação WCAG 2.2 AA. */
 export async function expectNoAxeViolations(page: Page) {
+  await waitForFiniteAnimations(page)
   const found = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
   expect(
     found.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`),
