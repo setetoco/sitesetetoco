@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vit
 
 import { CheckoutStateProvider, useCheckoutState } from '@/components/Checkout/CheckoutState'
 import { PaymentStep } from '@/components/Checkout/PaymentStep'
+import type { CardPaymentSettings } from '@/components/Checkout/useMercadoPago'
 import type { CartLineData } from '@/lib/cart/lines'
 import type { CheckoutContact, CheckoutDelivery } from '@/lib/checkout/contract'
 import { TURNSTILE_TEST_SITE_KEY } from '@/lib/turnstile'
@@ -160,13 +161,17 @@ const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(0))
 
 /**
  * A tela pronta com a Entrega gravada e o CPF em memória (como depois de "Continuar"),
- * já com a resposta da rota do Pix aberto; `{ cpf: false }`: depois de um F5.
+ * já com a resposta da rota do Pix aberto; `{ cpf: false }`: depois de um F5;
+ * `mercadoPagoPublicKey`: com ela o Cartão monta o Brick (sem, ele fica na falha de carga).
  */
-async function renderStep({ cpf = true } = {}) {
+async function renderStep({ cpf = true, mercadoPagoPublicKey = '' } = {}) {
   const view = render(
     <CheckoutStateProvider>
       <Probe />
-      <PaymentStep turnstileSiteKey={TURNSTILE_TEST_SITE_KEY} mercadoPagoPublicKey="" />
+      <PaymentStep
+        turnstileSiteKey={TURNSTILE_TEST_SITE_KEY}
+        mercadoPagoPublicKey={mercadoPagoPublicKey}
+      />
     </CheckoutStateProvider>,
   )
   if (cpf) act(() => checkout.save({ cpf: CPF }))
@@ -686,9 +691,9 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
   const qr = () => within(panel()).queryByRole('img')
 
   /** A tela com o código gerado agora (o foco no "Copiar código"). */
-  async function generated() {
+  async function generated(options?: Parameters<typeof renderStep>[0]) {
     initiate.mockResolvedValueOnce({ status: 200, body: CREATED })
-    await renderStep()
+    await renderStep(options)
     await choosePix()
     await generate()
     await settle()
@@ -977,8 +982,9 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     expect(notice().textContent).toBe('')
   })
 
+  const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo.'
+
   describe('409 `confirmando` (o pagamento anterior está sendo confirmado)', () => {
-    const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo.'
     const confirming = () =>
       initiate.mockResolvedValueOnce({
         status: 200,
@@ -1179,6 +1185,288 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
         estado.mockReturnValue({ status: 200, body: { estado: 'pago' } })
         await advance(5_000)
         expect(router.replace).toHaveBeenCalledExactlyOnceWith(ONGOING_URL)
+      })
+    })
+  })
+
+  describe('código na tela e tentativa em curso: uma espera nunca pausa a outra', () => {
+    /** A tentativa que o servidor diz estar em curso (a recusa do "Pagar" do Cartão). */
+    const ONGOING = 'ref-em-curso'
+    const IN_PROGRESS =
+      'Seu pagamento anterior ainda está em andamento. Aguarde um instante antes de tentar de novo.'
+    const CARD = { mercadoPagoPublicKey: 'TEST-chave-publica-de-teste' }
+    /** O que o "Pagar" do Brick entrega: o token e o CPF do titular. */
+    const FORM = {
+      token: 'token-do-cartao',
+      payment_method_id: 'master',
+      installments: 1,
+      payer: { identification: { type: 'CPF', number: CPF } },
+    }
+
+    /** O SDK falso do Mercado Pago: o Brick fica pronto sozinho e guarda o "Pagar" dele. */
+    let brickPay: CardPaymentSettings['callbacks']['onSubmit'] | undefined
+    beforeEach(() => {
+      brickPay = undefined
+      vi.stubGlobal(
+        'MercadoPago',
+        class {
+          bricks() {
+            return {
+              create: async (_name: string, _id: string, settings: CardPaymentSettings) => {
+                brickPay = settings.callbacks.onSubmit
+                queueMicrotask(settings.callbacks.onReady)
+                return { unmount: () => undefined }
+              },
+            }
+          }
+        },
+      )
+    })
+
+    /** O Cartão marcado e o "Pagar" recusado pelo servidor, que indica a tentativa em curso. */
+    async function cardRefused(code: string, message: string, reference = ONGOING) {
+      initiate.mockResolvedValueOnce({
+        status: 200,
+        body: refused(409, message, { code, details: { reference } }),
+      })
+      await chooseCard()
+      await settle()
+      await act(async () => void brickPay!(FORM).catch(() => undefined))
+      await settle()
+      expect(focusedText()).toBe(message)
+    }
+    const saying = (state: string): Reply => ({ status: 200, body: { estado: state } })
+    const UNKNOWN: Reply = { status: 404, body: null }
+    /** O estado de cada tentativa no servidor; a que não está aqui, `aguardando`. */
+    const serverSays = (replies: Record<string, Reply>) =>
+      estado.mockImplementation((ref) => replies[ref] ?? saying('aguardando'))
+    const checksOf = (reference: string) =>
+      estado.mock.calls.filter(([ref]) => ref === reference).length
+    const actions = () =>
+      within(panel())
+        .queryAllByRole('button')
+        .map((element) => element.textContent)
+
+    test('Cartão `confirmando` com outra referência: o código segue conferido no ritmo dele; pago nesse minuto → a Confirmação dele', async () => {
+      await generated(CARD)
+      await advance(3_000)
+      await cardRefused('confirmando', CONFIRMING)
+      expect(actions()).toEqual([])
+      expect(estado.mock.calls).toEqual([[ONGOING]])
+      await advance(2_000)
+      expect(estado.mock.calls).toEqual([[ONGOING], [REF]])
+      await advance(3_000)
+      expect(estado.mock.calls).toEqual([[ONGOING], [REF], [ONGOING]])
+      expect(router.replace).not.toHaveBeenCalled()
+
+      serverSays({ [REF]: saying('pago') })
+      await advance(2_000)
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith(PAID_URL)
+    })
+
+    test('Cartão `confirmando` com outra referência, o código vence nesse minuto: a última consulta na hora do vencimento; a mensagem sai → "venceu", sem consultar de novo', async () => {
+      await generated(CARD)
+      await advance(90_000)
+      await cardRefused('confirmando', CONFIRMING)
+      await choosePix()
+      expect(panel().textContent).toContain(CONFIRMING)
+      expect(qr()).toBeNull()
+      // a cada 5 s até o vencimento (18 antes da recusa + 5), e a última na hora dele
+      await advance(29_999)
+      expect(checksOf(REF)).toBe(23)
+      await advance(1)
+      expect(checksOf(REF)).toBe(24)
+      // a mensagem segue no lugar do código: o motivo só é dito quando ela sai
+      expect(panel().textContent).toContain(CONFIRMING)
+      expect(panel().textContent).not.toContain(ENDED.expirado)
+      expect(notice().textContent).toBe('')
+      expect(actions()).toEqual([])
+
+      await advance(30_000)
+      expect(panel().textContent).not.toContain(CONFIRMING)
+      expect(panel().textContent).toContain(ENDED.expirado)
+      expect(notice().textContent).toBe(ENDED.expirado)
+      expect(actions()).toEqual(['Gerar novo código'])
+      expect(checksOf(REF)).toBe(24)
+    })
+
+    test('Cartão `em_andamento` com a referência: o QR segue à vista e conferido; o servidor diz `cancelado` → o QR sai com o motivo na consulta seguinte', async () => {
+      await generated(CARD)
+      await advance(3_000)
+      await cardRefused('em_andamento', IN_PROGRESS)
+      await choosePix()
+      expect(qr()).toBeTruthy()
+      await advance(2_000)
+      expect(estado.mock.calls).toEqual([[ONGOING], [REF]])
+      expect(qr()).toBeTruthy()
+
+      // o servidor cancelou o Pix antes de cobrar o cartão
+      serverSays({ [REF]: saying('cancelado') })
+      await advance(4_999)
+      expect(qr()).toBeTruthy()
+      await advance(1)
+      expect(qr()).toBeNull()
+      expect(panel().textContent).toContain(ENDED.cancelado)
+      expect(notice().textContent).toBe(ENDED.cancelado)
+      expect(actions()).toEqual(['Gerar novo código'])
+    })
+
+    test('Cartão `em_andamento` com a referência: o código vence pelo relógio dele, não pelo da tentativa', async () => {
+      await generated(CARD)
+      await advance(90_000)
+      await cardRefused('em_andamento', IN_PROGRESS)
+      await choosePix()
+      await advance(29_999)
+      expect(qr()).toBeTruthy()
+      await advance(1)
+      expect(qr()).toBeNull()
+      expect(notice().textContent).toBe(ENDED.expirado)
+      expect(actions()).toEqual(['Gerar novo código'])
+    })
+
+    test.each([
+      ['404 (referência desconhecida)', UNKNOWN],
+      ['recusado', saying('recusado')],
+    ])(
+      'a espera da tentativa em curso acaba (%s): nenhum "não conferido" no código, que segue conferido sem atraso',
+      async (_name, reply) => {
+        await generated(CARD)
+        await advance(3_000)
+        serverSays({ [ONGOING]: reply })
+        await cardRefused('em_andamento', IN_PROGRESS)
+        await choosePix()
+        expect(qr()).toBeTruthy()
+        expect(panel().textContent).not.toContain(UNCHECKED)
+        expect(notice().textContent).toBe('')
+        expect(actions()).toEqual(['Copiar código'])
+        await advance(2_000)
+        expect(estado.mock.calls).toEqual([[ONGOING], [REF]])
+        await advance(5_000)
+        expect(estado.mock.calls).toEqual([[ONGOING], [REF], [REF]])
+      },
+    )
+
+    test('o minuto do `confirmando` acaba: o código volta à vista na hora, conferido o minuto inteiro, sem "não conferido"', async () => {
+      await generated(CARD)
+      await advance(3_000)
+      await cardRefused('confirmando', CONFIRMING)
+      await choosePix()
+      await advance(59_999)
+      expect(qr()).toBeNull()
+      expect(panel().textContent).toContain(CONFIRMING)
+      expect(checksOf(REF)).toBe(12)
+      await advance(1)
+      expect(qr()).toBeTruthy()
+      expect(panel().textContent).not.toContain(UNCHECKED)
+      expect(notice().textContent).toBe('')
+      // 1 na hora + 11 a cada 5 s + a última
+      expect(checksOf(ONGOING)).toBe(13)
+      await advance(2_000)
+      expect(checksOf(REF)).toBe(13)
+      await advance(30_000)
+      expect(checksOf(ONGOING)).toBe(13)
+    })
+
+    test('a espera do código parou (404): o fim da espera da tentativa em curso não a religa por baixo do "não conferido"', async () => {
+      serverSays({ [REF]: UNKNOWN })
+      await generated(CARD)
+      await advance(5_000)
+      expect(panel().textContent).toContain(UNCHECKED)
+
+      serverSays({ [ONGOING]: saying('recusado') })
+      await cardRefused('em_andamento', IN_PROGRESS)
+      await choosePix()
+      await advance(30_000)
+      expect(estado.mock.calls).toEqual([[REF], [ONGOING]])
+      expect(panel().textContent).toContain(UNCHECKED)
+
+      await click(button('Tentar de novo'))
+      await settle()
+      expect(checksOf(REF)).toBe(2)
+      expect(panel().textContent).not.toContain(UNCHECKED)
+    })
+
+    describe('a tentativa em curso é a do código na tela (a mesma referência)', () => {
+      test('uma consulta só por ciclo, a do código; o minuto acaba → "Tentar de novo" no Cartão', async () => {
+        await generated(CARD)
+        await advance(3_000)
+        await cardRefused('confirmando', CONFIRMING, REF)
+        expect(actions()).toEqual([])
+        expect(checks()).toBe(0)
+        await advance(2_000)
+        expect(checks()).toBe(1)
+        await advance(55_000)
+        expect(checks()).toBe(12)
+        await advance(2_999)
+        expect(actions()).toEqual([])
+        await advance(1)
+        expect(panel().textContent).toContain(CONFIRMING)
+        expect(actions()).toEqual(['Tentar de novo'])
+        expect(checks()).toBe(12)
+        expect(estado.mock.calls.every(([ref]) => ref === REF)).toBe(true)
+        // o código segue valendo e conferido
+        await advance(2_000)
+        expect(checks()).toBe(13)
+        await choosePix()
+        expect(qr()).toBeTruthy()
+      })
+
+      test.each(['pago', 'em_analise'])('%s → a Confirmação, uma vez só', async (state) => {
+        await generated(CARD)
+        await advance(3_000)
+        await cardRefused('confirmando', CONFIRMING, REF)
+        serverSays({ [REF]: saying(state) })
+        await advance(2_000)
+        expect(router.replace).toHaveBeenCalledExactlyOnceWith(PAID_URL)
+        expect(checks()).toBe(1)
+      })
+
+      test('cancelada → o código sai e, conferida de novo na hora, "Tentar de novo" no Cartão; o motivo no Pix', async () => {
+        await generated(CARD)
+        await advance(3_000)
+        await cardRefused('confirmando', CONFIRMING, REF)
+        serverSays({ [REF]: saying('cancelado') })
+        await advance(2_000)
+        expect(actions()).toEqual(['Tentar de novo'])
+        expect(checks()).toBe(2)
+        await advance(60_000)
+        expect(checks()).toBe(2)
+        await choosePix()
+        expect(panel().textContent).toContain(ENDED.cancelado)
+        expect(actions()).toEqual(['Gerar novo código'])
+      })
+
+      test('o código vence no minuto, ainda `aguardando`: a mensagem fica e a tentativa segue conferida, agora pela espera dela', async () => {
+        await generated(CARD)
+        await advance(90_000)
+        await cardRefused('confirmando', CONFIRMING, REF)
+        // 18 antes da recusa + 5 a cada 5 s
+        await advance(29_999)
+        expect(checks()).toBe(23)
+        // a última do código e, com ele fora, a da tentativa na hora
+        await advance(1)
+        expect(checks()).toBe(25)
+        expect(panel().textContent).toContain(CONFIRMING)
+        expect(actions()).toEqual([])
+        await advance(5_000)
+        expect(checks()).toBe(26)
+        expect(actions()).toEqual([])
+
+        serverSays({ [REF]: saying('pago') })
+        await advance(5_000)
+        expect(router.replace).toHaveBeenCalledExactlyOnceWith(PAID_URL)
+      })
+
+      test('com a espera do código parada (404), a da tentativa confere na hora', async () => {
+        serverSays({ [REF]: UNKNOWN })
+        await generated(CARD)
+        await advance(5_000)
+        expect(checks()).toBe(1)
+        await cardRefused('confirmando', CONFIRMING, REF)
+        expect(checks()).toBe(2)
+        expect(actions()).toEqual(['Tentar de novo'])
+        await advance(60_000)
+        expect(checks()).toBe(2)
       })
     })
   })

@@ -291,12 +291,15 @@ function useStatusWatch(
  * recusado → o código sai e fica o motivo (`ended`), até outro código. Referência
  * desconhecida → a espera para (`lost`) até o `watchAgain`.
  *
- * A tentativa em curso (a recusa de uma tentativa nova, do Pix ou do Cartão): a espera
- * vai a ela, na hora e a cada 5 s, por até 1 min, antes do código na tela (que volta a
- * ser conferido depois). Dela só vale o estado: o `pix` que o estado traga nunca entra
- * na tela (o QR de outra aba pode cobrar outro frete ou endereço). Confirmada → a
- * Confirmação dela; senão (outro estado final, referência desconhecida, o minuto passou)
- * a espera dela acaba e o painel deixa tentar de novo.
+ * A tentativa em curso (a recusa de uma tentativa nova, do Pix ou do Cartão) tem a
+ * espera dela, na hora e a cada 5 s, por até 1 min. As duas esperas são independentes:
+ * o código na tela segue conferido e vence pelo relógio dele, com ou sem tentativa em
+ * curso. Da tentativa só vale o estado: o `pix` que o estado traga nunca entra na tela
+ * (o QR de outra aba pode cobrar outro frete ou endereço). Confirmada → a Confirmação
+ * dela; senão (outro estado final, referência desconhecida, o minuto passou) a espera
+ * dela acaba e o painel deixa tentar de novo. Se ela é a do código na tela, uma consulta
+ * só: enquanto a espera do código roda, é ela que a confere, no ritmo dele, e a da
+ * tentativa só conta o minuto; o código saiu ou a espera dele parou, a da tentativa segue.
  * - `confirm(message, reference?)`, o `confirmando` ("sendo confirmado"): espera a
  *   `reference` do servidor ou, sem ela, a do código que saiu desta tela (o Pix pago no
  *   último instante; sem nenhum, nada a esperar), com a mensagem em `confirming` (os
@@ -318,22 +321,40 @@ export function usePixWatch() {
   /** O código saiu com o foco no painel: o foco vai ao "Gerar novo código". */
   const endFocusRef = useRef(false)
 
-  const watch = ongoing
-    ? { reference: ongoing.reference, until: ongoing.until, now: true }
-    : shown
-      ? { reference: shown.reference, until: shown.pix.expiresAt, now: false }
-      : null
-  useStatusWatch(watch, round, {
-    paid: (reference) => router.replace(`/checkout/confirmacao/${encodeURIComponent(reference)}`),
-    ended: (message) => {
-      if (ongoing || !shown) return setOngoing(null)
-      endFocusRef.current = document.activeElement?.closest('[data-slot="pix-panel"]') != null
-      setShown(null)
-      setLost(false)
-      setEnded({ reference: shown.reference, message })
+  const paid = (reference: string) =>
+    router.replace(`/checkout/confirmacao/${encodeURIComponent(reference)}`)
+  /** A tentativa em curso é a do código na tela, e a espera dele, rodando, já a confere. */
+  const covered = ongoing !== null && ongoing.reference === shown?.reference && !lost
+  const coveredUntil = covered ? ongoing.until : null
+
+  // O código na tela.
+  useStatusWatch(
+    shown ? { reference: shown.reference, until: shown.pix.expiresAt, now: false } : null,
+    round,
+    {
+      paid,
+      ended: (message) => {
+        if (!shown) return
+        endFocusRef.current = document.activeElement?.closest('[data-slot="pix-panel"]') != null
+        setShown(null)
+        setLost(false)
+        setEnded({ reference: shown.reference, message })
+      },
+      lost: () => setLost(true),
     },
-    lost: () => (ongoing ? setOngoing(null) : setLost(true)),
-  })
+  )
+  // A tentativa em curso.
+  useStatusWatch(
+    ongoing && !covered ? { reference: ongoing.reference, until: ongoing.until, now: true } : null,
+    0,
+    { paid, ended: () => setOngoing(null), lost: () => setOngoing(null) },
+  )
+  // A tentativa em curso conferida pela espera do código: aqui só o minuto dela.
+  useEffect(() => {
+    if (!coveredUntil) return
+    const timer = setTimeout(() => setOngoing(null), Date.parse(coveredUntil) - Date.now())
+    return () => clearTimeout(timer)
+  }, [coveredUntil])
 
   /** O código gerado ou reaberto entra na tela. */
   const show = useCallback((pix: ShownPix) => {
@@ -539,8 +560,11 @@ export function PixPanel({
     view?.action === 'cart' || view?.action === 'wait'
       ? null
       : GENERATE_LABEL[view?.action ?? 'first']
-  /** O que o leitor ouve sem o foco mudar (a espera que parou, o código que saiu). */
-  const notice = shown ? (lost ? UNCHECKED : '') : (ended ?? '')
+  /**
+   * O que o leitor ouve sem o foco mudar (a espera que parou, o código que saiu): só o
+   * que está à vista, nada enquanto a mensagem da tentativa sendo confirmada o cobre.
+   */
+  const notice = pix.confirming ? '' : shown ? (lost ? UNCHECKED : '') : (ended ?? '')
 
   return (
     <div data-slot="pix-panel" className="grid justify-items-start gap-3.5">
