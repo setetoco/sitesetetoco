@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { CheckoutStatusResult } from '@/components/Checkout/api'
-import { CheckoutStateProvider } from '@/components/Checkout/CheckoutState'
+import { CheckoutStateProvider, useCheckoutState } from '@/components/Checkout/CheckoutState'
 import { ConfirmationView } from '@/components/Checkout/ConfirmationView'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 
@@ -385,5 +385,155 @@ describe('Confirmação — anúncio e foco', () => {
     expect(title().textContent).toBe('Pedido nº 123 confirmado')
     // O foco já diz o estado novo: a região viva não repete.
     expect(notice()).toBe('Confirmando seu pagamento…')
+  })
+})
+
+describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B)', () => {
+  /** O endereço da própria Confirmação: a recarga volta a ele. */
+  const HREF = `http://localhost:3000/checkout/confirmacao/${REF}`
+  /** O e-mail que a Entrega deixou no estado do checkout (fictício). */
+  const EMAIL = 'cliente@exemplo.com'
+  const CHECKOUT = JSON.stringify({
+    version: 2,
+    email: EMAIL,
+    contact: null,
+    delivery: null,
+    shipping: null,
+  })
+
+  let replace: ReturnType<typeof vi.fn<(url: string) => void>>
+  let fetchSpy: ReturnType<typeof vi.fn<typeof fetch>>
+
+  /** O que o estado do checkout tem agora (o e-mail), para ver a limpeza. */
+  function CheckoutEmail() {
+    return <output data-testid="checkout-email">{useCheckoutState().email ?? ''}</output>
+  }
+  const checkoutEmail = () => screen.getByTestId('checkout-email').textContent
+
+  async function renderWithState() {
+    render(
+      <CheckoutStateProvider>
+        <CheckoutEmail />
+        <ConfirmationView reference={REF} />
+      </CheckoutStateProvider>,
+    )
+    await settle()
+  }
+
+  /** O carrinho de convidado do plugin no `localStorage` (id e segredo fictícios). */
+  const saveGuestCart = () => {
+    localStorage.setItem('cart', '42')
+    localStorage.setItem('cart_secret', 'segredo-do-convidado')
+  }
+  const savedKeys = () => [localStorage.getItem('cart'), localStorage.getItem('cart_secret')]
+  const cartCalls = () =>
+    fetchSpy.mock.calls.filter(([input]) => String(input).includes('/api/carts'))
+
+  beforeEach(() => {
+    replace = vi.fn<(url: string) => void>()
+    vi.stubGlobal('location', { href: HREF, replace })
+    fetchSpy = vi.fn<typeof fetch>()
+    vi.stubGlobal('fetch', fetchSpy)
+    sessionStorage.setItem('checkout', CHECKOUT)
+    saveGuestCart()
+  })
+
+  // A página "saiu": a guarda da saída (uma vez) de um teste não sobra para o próximo.
+  afterEach(() => void window.dispatchEvent(new Event('pagehide')))
+
+  test.each<[string, CheckoutStatus]>([
+    ['pago', PAGO],
+    ['em_analise', { estado: 'em_analise' }],
+  ])(
+    '%s → as 2 chaves saem, o estado do checkout é limpo e a página recarrega 1 vez; nenhuma chamada a /api/carts',
+    async (_, value) => {
+      answer(value)
+      await renderWithState()
+      expect(savedKeys()).toEqual([null, null])
+      expect(checkoutEmail()).toBe('')
+      expect(sessionStorage.getItem('checkout')).toBeNull()
+      expect(replace).toHaveBeenCalledTimes(1)
+      expect(replace).toHaveBeenCalledWith(HREF)
+      expect(cartCalls()).toEqual([])
+    },
+  )
+
+  test.each<[string, CheckoutStatus | number]>([
+    ['aguardando', { estado: 'aguardando' }],
+    ['recusado', { estado: 'recusado' }],
+    ['expirado', { estado: 'expirado' }],
+    ['cancelado', { estado: 'cancelado' }],
+    ['referência inválida', 404],
+  ])('%s → o carrinho e o estado ficam; sem recarga', async (_, value) => {
+    answer(value)
+    await renderWithState()
+    await advance(5_000)
+    expect(savedKeys()).toEqual(['42', 'segredo-do-convidado'])
+    expect(checkoutEmail()).toBe(EMAIL)
+    expect(sessionStorage.getItem('checkout')).toBe(CHECKOUT)
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  test('depois da recarga (sem as chaves), o pago não recarrega de novo', async () => {
+    localStorage.removeItem('cart')
+    localStorage.removeItem('cart_secret')
+    answer(PAGO)
+    await renderWithState()
+    expect(title().textContent).toBe('Pedido nº 123 confirmado')
+    expect(checkoutEmail()).toBe('')
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  test('em análise, de volta a aguardando e depois pago na mesma página → uma recarga só', async () => {
+    answer({ estado: 'em_analise' })
+    await renderWithState()
+    answer({ estado: 'aguardando' })
+    await advance(5_000)
+    expect(title().textContent).toBe('Confirmando seu pagamento…')
+    answer(PAGO)
+    await advance(5_000)
+    expect(title().textContent).toBe('Pedido nº 123 confirmado')
+    expect(replace).toHaveBeenCalledTimes(1)
+  })
+
+  test('cliente logado (o carrinho da conta, sem segredo): a chave e o estado saem, sem recarga', async () => {
+    localStorage.removeItem('cart_secret')
+    answer(PAGO)
+    await renderWithState()
+    expect(savedKeys()).toEqual([null, null])
+    expect(checkoutEmail()).toBe('')
+    expect(replace).not.toHaveBeenCalled()
+    expect(cartCalls()).toEqual([])
+  })
+
+  test('o plugin regrava as chaves antes de a página sair (leitura do carrinho que chega depois) → elas saem ao sair', async () => {
+    answer(PAGO)
+    await renderWithState()
+    saveGuestCart()
+    window.dispatchEvent(new Event('pagehide'))
+    expect(savedKeys()).toEqual([null, null])
+  })
+
+  test('as chaves sumiram entre o 1º desenho e o pago (StrictMode do dev) → recarrega mesmo assim', async () => {
+    let release = (_: CheckoutStatusResult) => {}
+    status.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)))
+    await renderWithState()
+    // O plugin apaga as chaves ao montar (no dev) e as regrava quando a leitura do carrinho volta.
+    localStorage.removeItem('cart')
+    localStorage.removeItem('cart_secret')
+    await act(async () => release(ok(PAGO)))
+    expect(replace).toHaveBeenCalledTimes(1)
+  })
+
+  test('localStorage que lança erro → a tela segue, o estado é limpo e não recarrega', async () => {
+    const blocked = () => {
+      throw new DOMException('bloqueado', 'SecurityError')
+    }
+    vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked, removeItem: blocked })
+    answer(PAGO)
+    await renderWithState()
+    expect(title().textContent).toBe('Pedido nº 123 confirmado')
+    expect(checkoutEmail()).toBe('')
+    expect(replace).not.toHaveBeenCalled()
   })
 })

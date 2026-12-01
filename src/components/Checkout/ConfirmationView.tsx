@@ -13,7 +13,9 @@ import { arrival, deliveryRange } from '@/lib/shipping/deliveryText'
 import { cn } from '@/utilities/cn'
 
 import { CheckoutNoScript } from './CheckoutNoScript'
+import { useCheckoutState } from './CheckoutState'
 import { CARD, CONTAINER } from './CheckoutStepLayout'
+import { forgetPurchasedCart, hasGuestCart } from './forgetPurchasedCart'
 import { useStatusWatch } from './useStatusWatch'
 import { useStepHeadingFocus } from './useStepHeadingFocus'
 
@@ -31,6 +33,8 @@ const waitFrom = (now: boolean): Watch => ({
 })
 /** Estados que não mudam mais: a espera para. */
 const FINAL: readonly Estado[] = ['pago', 'recusado', 'expirado', 'cancelado']
+/** Estados em que a compra foi feita: o carrinho sai do navegador (`forgetPurchasedCart`). */
+const PURCHASED: readonly Estado[] = ['pago', 'em_analise']
 
 const LOADING_TITLE = 'Pedido'
 const STOPPED = 'Esta página parou de se atualizar sozinha.'
@@ -247,10 +251,18 @@ function ConfirmationSkeleton() {
  * região viva, sem mexer no foco, salvo se o foco estava no título (ao chegar do
  * Pagamento, `useStepHeadingFocus`): aí ele vai ao título novo. Depois, cada mudança de
  * estado leva o foco ao título novo (o foco é o anúncio). Sem JavaScript, o aviso
- * (`CheckoutNoScript`) e nada mais. O carrinho comprado não sai daqui (Tarefa 18B).
+ * (`CheckoutNoScript`) e nada mais.
+ *
+ * No 1º `pago` ou `em_analise`, uma vez, o carrinho comprado sai do navegador
+ * (`forgetPurchasedCart`).
  */
 export function ConfirmationView({ reference }: { reference: string }) {
   const heading = useStepHeadingFocus()
+  const { clear } = useCheckoutState()
+  // Lido no 1º desenho, antes dos efeitos: no dev, o StrictMode faz o plugin apagar as
+  // chaves ao montar (e regravá-las quando a leitura do carrinho volta).
+  const [guestAtLoad] = useState(hasGuestCart)
+  const forgotten = useRef(false)
   const [shown, setShown] = useState<Shown>(null)
   const [watch, setWatch] = useState<Watch | null>(() => waitFrom(true))
   const [notice, setNotice] = useState('')
@@ -295,6 +307,13 @@ export function ConfirmationView({ reference }: { reference: string }) {
     if (focusNext.current) heading.current?.focus()
     else setNotice(heading.current?.textContent ?? '')
   }, [key, heading])
+
+  const purchased = shown !== null && shown !== 'lost' && PURCHASED.includes(shown.estado)
+  useEffect(() => {
+    if (!purchased || forgotten.current) return
+    forgotten.current = true
+    forgetPurchasedCart(clear, guestAtLoad)
+  }, [purchased, clear, guestAtLoad])
 
   function refresh() {
     heading.current?.focus()
