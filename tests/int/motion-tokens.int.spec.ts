@@ -13,22 +13,22 @@ const css = readFileSync('src/app/(app)/tokens.css', 'utf8').replace(/\/\*[\s\S]
 
 const MOTION_TOKEN = /(--(?:duracao|atraso)-[a-z0-9-]+)\s*:\s*([^;]+);/g
 
-/** O conteúdo do bloco `@media (prefers-reduced-motion: reduce) { … }`, chaves equilibradas. */
-function reducedMotionBlock(): string {
-  const start = css.indexOf('@media (prefers-reduced-motion: reduce)')
-  expect(start, 'bloco de movimento reduzido em tokens.css').toBeGreaterThanOrEqual(0)
+/** O conteúdo do bloco `<cabeçalho> { … }` de `tokens.css`, chaves equilibradas. */
+function blockOf(header: string): string {
+  const start = css.indexOf(`${header} {`)
+  expect(start, `bloco "${header}" em tokens.css`).toBeGreaterThanOrEqual(0)
   const open = css.indexOf('{', start)
   let depth = 0
   for (let i = open; i < css.length; i++) {
     if (css[i] === '{') depth++
     if (css[i] === '}' && --depth === 0) return css.slice(open + 1, i)
   }
-  throw new Error('bloco de movimento reduzido sem fechamento')
+  throw new Error(`bloco "${header}" sem fechamento`)
 }
 
 describe('tokens de movimento', () => {
   test('todo token de duração e de atraso é zerado com movimento reduzido', () => {
-    const reduced = reducedMotionBlock()
+    const reduced = blockOf('@media (prefers-reduced-motion: reduce)')
     const declared = new Set(
       [...css.replace(reduced, '').matchAll(MOTION_TOKEN)].map(([, name]) => name!),
     )
@@ -40,6 +40,20 @@ describe('tokens de movimento', () => {
     expect(
       [...declared].filter((name) => zeroed.get(name) !== '0ms'),
       'tokens que seguem animando com movimento reduzido',
+    ).toEqual([])
+  })
+
+  // O e2e da Entrega lê só o nome da animação no elemento: sem o `@keyframes`, o
+  // nome segue lá e nada se move. E a entrada não pode mexer no layout (CLS).
+  test('a entrada tem `@keyframes` e só mexe em opacidade e transform', () => {
+    const properties = [...blockOf('@keyframes entrada').matchAll(/([a-z-]+)\s*:/g)].map(
+      ([, property]) => property!,
+    )
+
+    expect(properties.length, 'propriedades animadas').toBeGreaterThan(0)
+    expect(
+      properties.filter((property) => property !== 'opacity' && property !== 'transform'),
+      'propriedades que mexem no layout',
     ).toEqual([])
   })
 })
