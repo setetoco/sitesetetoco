@@ -385,6 +385,57 @@ test.describe('Pagamento do checkout', () => {
     await expectNoAxeViolations(page)
   })
 
+  test('Cartão: "sendo confirmado" → o Brick sai, sem "Pagar", e a tela espera a tentativa do servidor; axe 1440 e 320 px; confirmada → a Confirmação dela', async ({
+    page,
+  }) => {
+    const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo.'
+    const ONGOING = 'ref-em-curso'
+    await page.route(INITIATE, (route) =>
+      route.fulfill({
+        json: {
+          error: true,
+          status: 409,
+          code: 'confirmando',
+          message: CONFIRMING,
+          details: { reference: ONGOING },
+        },
+      }),
+    )
+    // O estado da compra: "aguardando" até o teste dizer que a tentativa foi paga.
+    let paid = false
+    const asked: string[] = []
+    await page.route(
+      (url) => url.pathname === '/checkout/estado',
+      (route) => {
+        asked.push(new URL(route.request().url()).searchParams.get('ref') ?? '')
+        return route.fulfill({ json: { estado: paid ? 'pago' : 'aguardando' } })
+      },
+    )
+    await openPayment(page)
+    await chooseCard(page)
+    await brick(page).getByRole('button', { name: 'Pagar' }).click()
+
+    const panel = page.locator('[data-slot="card-panel"]')
+    const message = panel.locator('p[tabindex="-1"]')
+    await expect(message).toHaveText(CONFIRMING)
+    await expect(message).toBeFocused()
+    await expect(brick(page)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Pagar' })).toHaveCount(0)
+    await expect(panel.getByRole('button')).toHaveCount(0)
+    await expect.poll(() => asked).toContain(ONGOING)
+    await expect(page).toHaveURL(pagamento)
+
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expectNoAxeViolations(page)
+    await page.setViewportSize({ width: 320, height: 800 })
+    await expectNoAxeViolations(page)
+
+    paid = true
+    // a próxima consulta (a cada 5 s) vê a tentativa paga
+    await expect(page).toHaveURL(`${base}/checkout/confirmacao/${ONGOING}`, { timeout: 15_000 })
+    expect(new Set(asked)).toEqual(new Set([ONGOING]))
+  })
+
   test('Cartão: nada cortado e sem rolagem lateral (320 px)', async ({ page }) => {
     await openPayment(page)
     await chooseCard(page)
