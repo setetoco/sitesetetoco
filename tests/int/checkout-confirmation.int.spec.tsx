@@ -32,6 +32,8 @@ const RESUMO: NonNullable<CheckoutStatus['resumo']> = {
     { title: 'Vela de 7 dias', quantity: 2, unitCents: 3000 },
     { title: 'Guia de miçangas', quantity: 1, unitCents: 4590 },
   ],
+  freteCents: 2509,
+  descontoCents: 529,
   totalCents: 12_570,
   forma: 'pix',
   primeiroNome: 'Maria',

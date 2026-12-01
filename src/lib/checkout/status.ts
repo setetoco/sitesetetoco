@@ -124,7 +124,7 @@ async function statusOf(
               disableErrors: true,
             })
       if (!order) return status('aguardando')
-      const resumo = summaryOf(tx, order)
+      const resumo = summaryOf(payload, tx, order)
       return { ...status('pago'), pedido: order.id, ...(resumo ? { resumo } : {}) }
     }
     case 'pending': {
@@ -148,30 +148,44 @@ async function statusOf(
 }
 
 /**
- * Resumo do pedido pago: itens e total da compra, forma, primeiro nome, cidade/UF,
- * prazo e o "chega até" (o dia do pedido em São Paulo + o prazo máximo em dias úteis,
- * pela regra da cotação). Pedido sem entrega, frete ou contato (anterior ao checkout)
- * → sem resumo.
+ * Resumo do pedido pago: itens, frete, desconto e total da compra, forma, primeiro nome,
+ * cidade/UF, prazo e o "chega até" (o dia do pedido em São Paulo + o prazo máximo em dias
+ * úteis, pela regra da cotação). O desconto é o que falta dos itens + frete para o valor
+ * pago (o do Pix, só nos produtos: `orderTotals`); se o valor pago passa dessa soma, fica
+ * 0 e o pedido vai ao log. Pedido sem entrega, frete ou contato (anterior ao checkout) →
+ * sem resumo.
  */
-function summaryOf(tx: Transaction, order: Order): CheckoutStatus['resumo'] {
+function summaryOf(payload: Payload, tx: Transaction, order: Order): CheckoutStatus['resumo'] {
   const { contact, delivery, shipping, amount } = order
   const primeiroNome = contact?.name?.trim().split(/\s+/)[0]
   if (
     !primeiroNome ||
     !delivery?.city ||
     !delivery.state ||
-    shipping?.minDays == null ||
+    shipping?.cents == null ||
+    shipping.minDays == null ||
     shipping.maxDays == null ||
     amount == null
   ) {
     return undefined
   }
+  const itens = (order.items ?? []).map((i) => ({
+    title: i.title ?? '',
+    quantity: i.quantity,
+    unitCents: i.unitPrice ?? 0,
+  }))
+  const itensCents = itens.reduce((sum, i) => sum + i.unitCents * i.quantity, 0)
+  const descontoCents = itensCents + shipping.cents - amount
+  if (descontoCents < 0) {
+    payload.logger.warn({
+      msg: 'Estado da compra: o valor pago passa dos itens mais o frete do pedido',
+      orderID: order.id,
+    })
+  }
   return {
-    itens: (order.items ?? []).map((i) => ({
-      title: i.title ?? '',
-      quantity: i.quantity,
-      unitCents: i.unitPrice ?? 0,
-    })),
+    itens,
+    freteCents: shipping.cents,
+    descontoCents: Math.max(0, descontoCents),
     totalCents: amount,
     forma: tx.mercadopago?.paymentMethodId === 'pix' ? 'pix' : 'card',
     primeiroNome,

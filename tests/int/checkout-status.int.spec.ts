@@ -1,10 +1,11 @@
 // @vitest-environment node
 import { createLocalReq, getPayload, type Payload } from 'payload'
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import * as route from '@/app/(app)/checkout/estado/route'
 import { checkoutStatusReader } from '@/lib/checkout/status'
 import { saoPauloDayKey } from '@/lib/locale'
+import { orderTotals } from '@/lib/payment'
 import { addBusinessDays } from '@/lib/shipping/deliveryDate'
 import type {
   MercadoPagoGateway,
@@ -239,29 +240,95 @@ describe('estado a partir da transação e do pedido', () => {
     expect(searches).toEqual([])
   })
 
+  // Itens R$ 100,00 + frete R$ 23,50: o cartão paga tudo; o Pix desconta 5% só dos itens.
   test.each([
-    ['cartão', 'card', 12350],
-    ['Pix', 'pix', 11850],
-  ] as const)('pago traz o nº do pedido e o resumo mínimo (%s)', async (_, method, totalCents) => {
-    const a = await attempt({ method })
-    const order = await paid(a)
-    const { createdAt } = await payload.findByID({ collection: 'orders', id: order, depth: 0 })
+    ['cartão', 'card', 12350, 0],
+    ['Pix', 'pix', 11850, 500],
+  ] as const)(
+    'pago traz o nº do pedido e o resumo mínimo, com o frete e o desconto (%s)',
+    async (_, method, totalCents, descontoCents) => {
+      const a = await attempt({ method })
+      const order = await paid(a)
+      const { createdAt } = await payload.findByID({ collection: 'orders', id: order, depth: 0 })
+      expect(await status(a.reference)).toEqual({
+        estado: 'pago',
+        pedido: order,
+        statusDetail: 'accredited',
+        resumo: {
+          itens: [{ title: 'Vela de sete dias', quantity: 2, unitCents: 5000 }],
+          freteCents: 2350,
+          descontoCents,
+          totalCents,
+          forma: method,
+          primeiroNome: 'Maria',
+          cidade: 'São Paulo',
+          uf: 'SP',
+          prazoMin: 2,
+          prazoMax: 4,
+          chegaAte: saoPauloDayKey(addBusinessDays(new Date(createdAt), 4)),
+        },
+      })
+    },
+  )
+
+  test('o desconto do Pix é só dos produtos (regra de `orderTotals`): o frete entra cheio', async () => {
+    const a = await attempt()
+    await paid(a)
+    const { resumo } = (await status(a.reference))!
+    const { totalCents, pixCents } = orderTotals(10_000, 2350)
+    expect(resumo).toMatchObject({ freteCents: 2350, descontoCents: totalCents - pixCents })
+    // Os itens + o frete − o desconto dão o que foi pago.
+    expect(10_000 + resumo!.freteCents - resumo!.descontoCents).toBe(resumo!.totalCents)
+  })
+
+  test('pedido sem o valor do frete → pago, sem resumo', async () => {
+    const a = await attempt()
+    const orderID = await paid(a)
+    const { shipping } = await payload.findByID({ collection: 'orders', id: orderID, depth: 0 })
+    await payload.update({
+      collection: 'orders',
+      id: orderID,
+      data: { shipping: { ...shipping, cents: null } },
+    })
     expect(await status(a.reference)).toEqual({
       estado: 'pago',
-      pedido: order,
+      pedido: orderID,
       statusDetail: 'accredited',
-      resumo: {
-        itens: [{ title: 'Vela de sete dias', quantity: 2, unitCents: 5000 }],
-        totalCents,
-        forma: method,
-        primeiroNome: 'Maria',
-        cidade: 'São Paulo',
-        uf: 'SP',
-        prazoMin: 2,
-        prazoMax: 4,
-        chegaAte: saoPauloDayKey(addBusinessDays(new Date(createdAt), 4)),
-      },
     })
+  })
+
+  test('valor pago maior que os itens + o frete → desconto 0, e o aviso no log só com o id do pedido', async () => {
+    const a = await attempt({ method: 'card' })
+    const orderID = await paid(a)
+    // R$ 0,50 acima de R$ 100,00 + R$ 23,50: a conta daria um desconto negativo.
+    await payload.update({ collection: 'orders', id: orderID, data: { amount: 12_400 } })
+    const log = vi.spyOn(payload.logger, 'warn')
+    try {
+      expect(await status(a.reference)).toMatchObject({
+        estado: 'pago',
+        resumo: { freteCents: 2350, descontoCents: 0, totalCents: 12_400 },
+      })
+      expect(log.mock.calls).toEqual([[{ msg: expect.any(String), orderID }]])
+      const logged = JSON.stringify(log.mock.calls)
+      const { contact, delivery } = checkoutData()
+      for (const personal of [BUYER_CPF, EMAIL, contact.phone, 'Maria', delivery.street]) {
+        expect(logged).not.toContain(personal)
+      }
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  test('conta que fecha → nenhum aviso no log', async () => {
+    const a = await attempt()
+    await paid(a)
+    const log = vi.spyOn(payload.logger, 'warn')
+    try {
+      await status(a.reference)
+      expect(log).not.toHaveBeenCalled()
+    } finally {
+      log.mockRestore()
+    }
   })
 
   test('"chega até" = dia do pedido em São Paulo + prazo máximo em dias úteis, pulando o feriado', async () => {

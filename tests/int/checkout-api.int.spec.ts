@@ -276,6 +276,8 @@ describe('fetchCheckoutStatus', () => {
   }
   const resumo: NonNullable<CheckoutStatus['resumo']> = {
     itens: [{ title: 'Vela de 7 dias', quantity: 2, unitCents: 3000 }],
+    freteCents: 2490,
+    descontoCents: 300,
     totalCents: 8190,
     forma: 'pix',
     primeiroNome: 'Maria',
@@ -319,6 +321,11 @@ describe('fetchCheckoutStatus', () => {
       { resumo: { ...resumo, itens: [{ ...resumo.itens[0], quantity: 0 }] } },
     ],
     ['resumo com total negativo', { resumo: { ...resumo, totalCents: -1 } }],
+    ['resumo sem o frete', { resumo: { ...resumo, freteCents: undefined } }],
+    ['resumo com frete negativo', { resumo: { ...resumo, freteCents: -1 } }],
+    ['resumo sem o desconto', { resumo: { ...resumo, descontoCents: undefined } }],
+    ['resumo com desconto negativo', { resumo: { ...resumo, descontoCents: -1 } }],
+    ['resumo com desconto quebrado', { resumo: { ...resumo, descontoCents: 1.5 } }],
     ['resumo com prazo em texto', { resumo: { ...resumo, prazoMax: '7' } }],
     ['resumo sem o "chega até"', { resumo: { ...resumo, chegaAte: undefined } }],
     ['resumo com "chega até" fora do formato', { resumo: { ...resumo, chegaAte: '10/12/2026' } }],

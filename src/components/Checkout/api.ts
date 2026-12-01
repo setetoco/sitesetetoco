@@ -185,8 +185,11 @@ function readSummary(value: unknown): Summary | undefined {
     }
     itens.push({ title, quantity, unitCents })
   }
-  const { totalCents, forma, primeiroNome, cidade, uf, prazoMin, prazoMax, chegaAte } = value
+  const { freteCents, descontoCents, totalCents, forma, primeiroNome, cidade, uf } = value
+  const { prazoMin, prazoMax, chegaAte } = value
   if (
+    !isCount(freteCents, 0) ||
+    !isCount(descontoCents, 0) ||
     !isCount(totalCents, 0) ||
     (forma !== 'pix' && forma !== 'card') ||
     !isText(primeiroNome) ||
@@ -199,7 +202,19 @@ function readSummary(value: unknown): Summary | undefined {
   ) {
     return undefined
   }
-  return { itens, totalCents, forma, primeiroNome, cidade, uf, prazoMin, prazoMax, chegaAte }
+  return {
+    itens,
+    freteCents,
+    descontoCents,
+    totalCents,
+    forma,
+    primeiroNome,
+    cidade,
+    uf,
+    prazoMin,
+    prazoMax,
+    chegaAte,
+  }
 }
 
 const ESTADOS: readonly CheckoutStatus['estado'][] = [

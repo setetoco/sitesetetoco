@@ -76,6 +76,10 @@ export type CheckoutStatus = {
   pix?: { qrCode: string; qrCodeBase64: string; expiresAt: string }
   resumo?: {
     itens: { title: string; quantity: number; unitCents: number }[]
+    /** O frete do pedido, cheio. */
+    freteCents: number
+    /** Itens + frete − o valor pago (o desconto do Pix; 0 no cartão). */
+    descontoCents: number
     totalCents: number
     forma: 'pix' | 'card'
     primeiroNome: string
