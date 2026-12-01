@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { getPayload } from 'payload'
 
@@ -30,6 +31,10 @@ export async function seedCheckoutCatalog(request: APIRequestContext) {
   for (const path of [CART_PATH, '/checkout/entrega']) {
     expect(await refreshPage(request, path), path).toBe(200)
   }
+  // O "Continuar" vai ao Pagamento (404 até a tarefa 14) e a Entrega cota pelo
+  // `POST /carrinho/frete` (o GET só compila a rota: 405).
+  expect(await refreshPage(request, '/checkout/pagamento')).toBe(404)
+  expect(await refreshPage(request, '/carrinho/frete')).toBe(405)
 }
 
 /** O `afterAll`: apaga os carrinhos da rodada (criados desde `startedAt`) e o catálogo. */
@@ -49,6 +54,20 @@ export async function expectHydrated(target: Locator) {
     ).toBe(true)
   }).toPass()
 }
+
+const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+
+/** Página inteira (cabeçalho, etapas, conteúdo e rodapé) sem violação WCAG 2.2 AA. */
+export async function expectNoAxeViolations(page: Page) {
+  const found = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
+  expect(
+    found.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`),
+    `axe em ${page.viewportSize()?.width} px`,
+  ).toEqual([])
+}
+
+export const cartSummary = (page: Page) =>
+  page.getByRole('complementary', { name: 'Resumo do pedido' })
 
 const headerCart = (page: Page) =>
   page.getByRole('banner').getByRole('button', { name: /^Carrinho, / })
@@ -78,9 +97,7 @@ export async function guideInCartPage(page: Page) {
  * alvo de toque).
  */
 export async function cartToDelivery(page: Page) {
-  const finish = page
-    .getByRole('complementary', { name: 'Resumo do pedido' })
-    .getByRole('link', { name: 'Finalizar compra' })
+  const finish = cartSummary(page).getByRole('link', { name: 'Finalizar compra' })
   await expectHydrated(finish)
   await finish.click()
   await expect(page).toHaveURL(entrega)

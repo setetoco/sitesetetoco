@@ -1,18 +1,20 @@
-import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page, type Request } from '@playwright/test'
 
 import { BUYER_CPF } from '../helpers/checkoutData'
 import {
   base,
+  cartSummary,
   cartToDelivery,
   deleteCheckoutCatalog,
   entrega,
   expectDeliveryReady,
   expectHydrated,
+  expectNoAxeViolations,
   guideInCartPage,
   openDelivery,
   seedCheckoutCatalog,
 } from '../helpers/checkoutE2e'
+import { installObservers, measures, settle } from '../helpers/slowPhone'
 
 /**
  * Etapa 11, tarefa 13D2A: a tela da Entrega de ponta a ponta num navegador de
@@ -27,7 +29,6 @@ import {
  * URL e o `sessionStorage` são conferidos. Cada teste põe o 13 na Pequena no
  * carrinho de convidado de um contexto novo. Dados fictícios.
  */
-const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const pagamento = `${base}/checkout/pagamento`
 
 const RIO = { cep: '20040020', masked: '20040-020' }
@@ -40,7 +41,6 @@ const BUYER = {
   email: 'maria@exemplo.com',
   name: 'Maria da Silva',
   phone: '11987654321',
-  phoneMasked: '(11) 98765-4321',
   street: 'Avenida Rio Branco',
   number: '156',
   complement: 'Sala 3',
@@ -48,6 +48,22 @@ const BUYER = {
   recipient: 'Ana Souza',
   reference: 'Perto do metrô',
 }
+
+/**
+ * Cada campo que o envio preenche e o F5 devolve (o CPF fica à parte: nunca volta).
+ * `masked`: digitado tecla a tecla (a máscara do `BrField`) e mostrado assim.
+ */
+const FIELDS: { label: string; value: string; masked?: string }[] = [
+  { label: 'E-mail', value: BUYER.email },
+  { label: 'Nome completo', value: BUYER.name },
+  { label: 'Celular / WhatsApp', value: BUYER.phone, masked: '(11) 98765-4321' },
+  { label: 'Rua / Avenida', value: BUYER.street },
+  { label: 'Número', value: BUYER.number },
+  { label: 'Complemento (opcional)', value: BUYER.complement },
+  { label: 'Bairro', value: BUYER.district },
+  { label: 'Quem vai receber (opcional)', value: BUYER.recipient },
+  { label: 'Ponto de referência (opcional)', value: BUYER.reference },
+]
 
 const startedAt = new Date()
 
@@ -64,7 +80,15 @@ test.afterAll(async ({ request }) => {
 
 // --- carrinho -------------------------------------------------------------------
 
-const cartSummary = (page: Page) => page.getByRole('complementary', { name: 'Resumo do pedido' })
+/** Marca a opção pelo cartão dela (o rádio fica escondido sob o desenho). */
+async function choose(options: Locator, name: string) {
+  await options
+    .locator('[data-slot="shipping-option"]')
+    // O `has` é procurado dentro de cada cartão: começa da página, não do grupo.
+    .filter({ has: options.page().getByRole('radio', { name }) })
+    .click()
+  await expect(options.getByRole('radio', { name })).toBeChecked()
+}
 
 /** No `/carrinho`: o Rio calculado e o PAC escolhido (vão ao `localStorage['frete']`). */
 async function rioWithPacInCart(page: Page) {
@@ -73,12 +97,7 @@ async function rioWithPacInCart(page: Page) {
   await expectHydrated(calculate)
   await cartSummary(page).getByRole('textbox', { name: 'Calcular entrega' }).fill(RIO.cep)
   await calculate.click()
-  const options = cartSummary(page).getByRole('radiogroup', { name: 'Opções de entrega' })
-  await options
-    .locator('[data-slot="shipping-option"]')
-    .filter({ has: page.getByRole('radio', { name: PAC }) })
-    .click()
-  await expect(options.getByRole('radio', { name: PAC })).toBeChecked()
+  await choose(cartSummary(page).getByRole('radiogroup', { name: 'Opções de entrega' }), PAC)
 }
 
 // --- Entrega --------------------------------------------------------------------
@@ -126,21 +145,12 @@ async function typeInto(page: Page, name: string, value: string) {
 
 /** Com o Rio na tela: preenche tudo, marca a opção (o PAC já vem do carrinho) e clica "Continuar". */
 async function submitValidDelivery(page: Page, option = PAC) {
-  await field(page, 'E-mail').fill(BUYER.email)
-  await field(page, 'Nome completo').fill(BUYER.name)
-  await typeInto(page, 'Celular / WhatsApp', BUYER.phone)
+  for (const { label, value, masked } of FIELDS) {
+    if (masked) await typeInto(page, label, value)
+    else await field(page, label).fill(value)
+  }
   await typeInto(page, 'CPF', BUYER_CPF)
-  await field(page, 'Rua / Avenida').fill(BUYER.street)
-  await field(page, 'Número').fill(BUYER.number)
-  await field(page, 'Complemento (opcional)').fill(BUYER.complement)
-  await field(page, 'Bairro').fill(BUYER.district)
-  await field(page, 'Quem vai receber (opcional)').fill(BUYER.recipient)
-  await field(page, 'Ponto de referência (opcional)').fill(BUYER.reference)
-  await deliveryOptions(page)
-    .locator('[data-slot="shipping-option"]')
-    .filter({ has: page.getByRole('radio', { name: option }) })
-    .click()
-  await expect(deliveryOption(page, option)).toBeChecked()
+  await choose(deliveryOptions(page), option)
   await continueButton(page).click()
   await expect(page).toHaveURL(pagamento)
 }
@@ -159,14 +169,6 @@ async function switchRioToSaoPaulo(page: Page) {
   await expect(deliveryOption(page, SEDEX)).toBeAttached()
 }
 
-/** Página inteira, WCAG 2.2 AA (como em checkout.e2e.spec.ts). */
-async function expectNoAxeViolations(page: Page) {
-  const found = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
-  expect(
-    found.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`),
-  ).toEqual([])
-}
-
 /** Tudo o que está no `sessionStorage` e no `localStorage`, em texto. */
 const allStorage = (page: Page) =>
   page.evaluate(() =>
@@ -175,68 +177,51 @@ const allStorage = (page: Page) =>
       .join('\n'),
   )
 
+/** Com o Rio e o PAC do carrinho: a Entrega aberta e pronta, com o frete do carrinho. */
+async function openRioDelivery(page: Page) {
+  await page.goto(entrega)
+  await expectDeliveryReady(page)
+  await expectRioAddress(page)
+  await expect(deliveryOption(page, PAC)).toBeChecked()
+  await expect(summaryShipping(page)).toHaveText('EntregaCorreios PAC R$ 24,90')
+}
+
 /**
- * O CLS da página desde o início do documento (`addInitScript`), sem o deslocamento
- * logo depois de uma entrada do usuário (`hadRecentInput`), como em
- * tests/helpers/slowPhone.ts. `read()` deixa a tela pintar (2 quadros) e soma também
- * as entradas que o observador ainda não entregou (`takeRecords`).
+ * O CLS do documento atual dentro do limite, pelo observador do `test:perf`
+ * (tests/helpers/slowPhone.ts: desde o início do documento, sem o deslocamento logo
+ * depois de uma entrada do usuário), depois de a tela pintar. Exige
+ * `page.addInitScript(installObservers)` antes da navegação. Cada deslocamento vai à
+ * mensagem e ao relatório.
  */
-async function measureCls(page: Page) {
-  await page.addInitScript(() => {
-    type Shift = PerformanceEntry & {
-      value: number
-      hadRecentInput: boolean
-      sources?: { node?: Node | null }[]
-    }
-    const describe = (node: Node | null | undefined) =>
-      node instanceof Element
-        ? `${node.tagName.toLowerCase()}[${node.getAttribute('data-slot') ?? ''}].${String(node.className).slice(0, 50)}`
-        : String(node?.nodeName)
-    const state = { cls: 0, shifts: [] as string[] }
-    const add = (entries: PerformanceEntryList) => {
-      for (const entry of entries as Shift[]) {
-        if (entry.hadRecentInput) continue
-        state.cls += entry.value
-        state.shifts.push(
-          `${entry.value.toFixed(4)} ${(entry.sources ?? []).map((s) => describe(s.node)).join(' | ')}`,
-        )
-      }
-    }
-    const observer = new PerformanceObserver((list) => add(list.getEntries()))
-    observer.observe({ type: 'layout-shift', buffered: true })
-    Object.assign(window, {
-      __readCls: () => {
-        add(observer.takeRecords())
-        return state
-      },
-    })
-  })
-  return {
-    read: () =>
-      page.evaluate(async () => {
-        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
-        return (
-          window as unknown as { __readCls: () => { cls: number; shifts: string[] } }
-        ).__readCls()
-      }),
-  }
+async function expectClsWithinBudget(page: Page, label: string) {
+  await settle(page)
+  const { cls, shifts } = await measures(page)
+  test.info().annotations.push({ type: label, description: JSON.stringify({ cls, shifts }) })
+  expect(cls, shifts.join('\n')).toBeLessThanOrEqual(0.1)
 }
 
 test.describe('Entrega do checkout', () => {
   test('o CEP e o frete do carrinho chegam à Entrega cotados', async ({ page }) => {
     await rioWithPacInCart(page)
-    const quote = page.waitForResponse(
-      (response) =>
-        response.url() === `${base}/carrinho/frete` &&
-        response.request().method() === 'POST' &&
-        page.url() === entrega,
-    )
+    // As cotações pedidas já na Entrega (as do carrinho ficam de fora).
+    const quotes: Request[] = []
+    page.on('request', (request) => {
+      if (
+        request.url() === `${base}/carrinho/frete` &&
+        request.method() === 'POST' &&
+        page.url() === entrega
+      ) {
+        quotes.push(request)
+      }
+    })
     await cartToDelivery(page)
-    const response = await quote
-    expect(response.status()).toBe(200)
-    expect(response.request().postDataJSON()).toMatchObject({ cep: RIO.cep })
 
     await expectRioAddress(page)
+    expect(quotes.map((request) => request.postDataJSON())).toContainEqual(
+      expect.objectContaining({ cep: RIO.cep }),
+    )
+    const answered = await Promise.all(quotes.map((request) => request.response()))
+    expect(answered.map((response) => response?.status())).toContain(200)
     await expect(deliveryOption(page, PAC)).toBeChecked()
     await expect(deliveryOption(page, SEDEX)).not.toBeChecked()
     await expect(summaryShipping(page)).toHaveText('EntregaCorreios PAC R$ 24,90')
@@ -298,16 +283,10 @@ test.describe('Entrega do checkout', () => {
     await page.goto(entrega)
     await expectDeliveryReady(page)
     await expectRioAddress(page)
-    await expect(field(page, 'E-mail')).toHaveValue(BUYER.email)
-    await expect(field(page, 'Nome completo')).toHaveValue(BUYER.name)
-    await expect(field(page, 'Celular / WhatsApp')).toHaveValue(BUYER.phoneMasked)
+    for (const { label, value, masked } of FIELDS) {
+      await expect(field(page, label), label).toHaveValue(masked ?? value)
+    }
     await expect(field(page, 'CPF')).toHaveValue('')
-    await expect(field(page, 'Rua / Avenida')).toHaveValue(BUYER.street)
-    await expect(field(page, 'Número')).toHaveValue(BUYER.number)
-    await expect(field(page, 'Complemento (opcional)')).toHaveValue(BUYER.complement)
-    await expect(field(page, 'Bairro')).toHaveValue(BUYER.district)
-    await expect(field(page, 'Quem vai receber (opcional)')).toHaveValue(BUYER.recipient)
-    await expect(field(page, 'Ponto de referência (opcional)')).toHaveValue(BUYER.reference)
     await expect(deliveryOption(page, SEDEX)).toBeChecked()
     await expect(summaryShipping(page)).toHaveText('EntregaCorreios SEDEX R$ 39,90')
   })
@@ -356,31 +335,24 @@ test.describe('Entrega do checkout', () => {
     await expect(field(page, 'Complemento (opcional)')).toHaveValue(BUYER.complement)
   })
 
-  test('CLS ≤ 0,1 ao abrir a Entrega e no F5', async ({ page }) => {
+  test('CLS ≤ 0,1 ao abrir a Entrega', async ({ page }) => {
     await rioWithPacInCart(page)
-    const cls = await measureCls(page)
+    await page.addInitScript(installObservers)
+    // Do esqueleto (HTML do servidor) até a tela pronta, com o frete do carrinho.
+    await openRioDelivery(page)
+    await expectClsWithinBudget(page, 'CLS ao abrir')
+  })
 
-    // Abrir: do esqueleto (HTML do servidor) até a tela pronta, com o frete do carrinho.
-    await page.goto(entrega)
-    await expectDeliveryReady(page)
+  test('CLS ≤ 0,1 no F5 depois do envio', async ({ page }) => {
+    await rioWithPacInCart(page)
+    await cartToDelivery(page)
     await expectRioAddress(page)
-    await expect(deliveryOption(page, PAC)).toBeChecked()
-    await expect(summaryShipping(page)).toHaveText('EntregaCorreios PAC R$ 24,90')
-    const opened = await cls.read()
-    test.info().annotations.push({ type: 'CLS ao abrir', description: JSON.stringify(opened) })
-    expect(opened.cls, opened.shifts.join('\n')).toBeLessThanOrEqual(0.1)
-
-    // F5 depois do envio: tudo volta do `sessionStorage`.
     await submitValidDelivery(page)
-    await page.goto(entrega)
-    await expectDeliveryReady(page)
-    await expectRioAddress(page)
+    await page.addInitScript(installObservers)
+    // Tudo volta do `sessionStorage`.
+    await openRioDelivery(page)
     await expect(field(page, 'Rua / Avenida')).toHaveValue(BUYER.street)
-    await expect(deliveryOption(page, PAC)).toBeChecked()
-    await expect(summaryShipping(page)).toHaveText('EntregaCorreios PAC R$ 24,90')
-    const reloaded = await cls.read()
-    test.info().annotations.push({ type: 'CLS no F5', description: JSON.stringify(reloaded) })
-    expect(reloaded.cls, reloaded.shifts.join('\n')).toBeLessThanOrEqual(0.1)
+    await expectClsWithinBudget(page, 'CLS no F5')
   })
 
   test('em 1440 px a altura do resumo não muda quando o frete chega', async ({ page }) => {
@@ -407,26 +379,27 @@ test.describe('Entrega do checkout', () => {
     expect(after).toBe(before)
   })
 
-  for (const [width, height] of [
-    [1440, 900],
-    [320, 800],
-  ]) {
-    test(`axe sem violações com o resumo de erros em ${width} px`, async ({ page }) => {
-      await openDelivery(page)
-      await page.setViewportSize({ width, height })
-      await continueButton(page).click()
-      await expect(errorSummary(page)).toBeFocused()
-      await expectNoAxeViolations(page)
-    })
-
-    test(`axe sem violações com o endereço e as opções em ${width} px`, async ({ page }) => {
-      await rioWithPacInCart(page)
-      await cartToDelivery(page)
-      await page.setViewportSize({ width, height })
-      await expectRioAddress(page)
-      await switchRioToSaoPaulo(page)
-      await expect(field(page, 'Rua / Avenida')).toBeVisible()
-      await expectNoAxeViolations(page)
-    })
+  /** O axe na largura do computador e na do celular, no mesmo estado da tela. */
+  async function expectNoAxeViolationsAt1440And320(page: Page) {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expectNoAxeViolations(page)
+    await page.setViewportSize({ width: 320, height: 800 })
+    await expectNoAxeViolations(page)
   }
+
+  test('axe sem violações com o resumo de erros (1440 e 320 px)', async ({ page }) => {
+    await openDelivery(page)
+    await continueButton(page).click()
+    await expect(errorSummary(page)).toBeFocused()
+    await expectNoAxeViolationsAt1440And320(page)
+  })
+
+  test('axe sem violações com o endereço e as opções (1440 e 320 px)', async ({ page }) => {
+    await rioWithPacInCart(page)
+    await cartToDelivery(page)
+    await expectRioAddress(page)
+    await switchRioToSaoPaulo(page)
+    await expect(field(page, 'Rua / Avenida')).toBeVisible()
+    await expectNoAxeViolationsAt1440And320(page)
+  })
 })

@@ -45,7 +45,7 @@ declare global {
  * INP: maior duração de evento com `interactionId` (a partir de 16 ms, o mínimo
  * da Event Timing; abaixo disso nem é registrado).
  */
-function installObservers() {
+export function installObservers() {
   window.__perf = {
     lcp: 0,
     lcpElement: '',

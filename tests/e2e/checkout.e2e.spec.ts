@@ -1,4 +1,3 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page, type Request } from '@playwright/test'
 
 import {
@@ -7,6 +6,7 @@ import {
   deleteCheckoutCatalog,
   entrega,
   expectDeliveryReady,
+  expectNoAxeViolations,
   guideInCartPage,
   openDelivery,
   seedCheckoutCatalog,
@@ -26,7 +26,6 @@ import { smallTouchTargets } from '../helpers/touch'
  * espera o carrinho; tarefa 13D1B). O `beforeAll` grava o catálogo do e2e; o
  * `afterAll` apaga os carrinhos da rodada e o catálogo.
  */
-const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
 const startedAt = new Date()
 
@@ -195,11 +194,7 @@ test.describe('moldura do checkout', () => {
       await page.setViewportSize({ width, height })
       await expect(page.getByRole('navigation', { name: 'Etapas da compra' })).toBeVisible()
 
-      // Página inteira: cabeçalho, etapas, conteúdo e rodapé.
-      const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
-      expect(
-        results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`),
-      ).toEqual([])
+      await expectNoAxeViolations(page)
 
       await page.screenshot({ path: testInfo.outputPath(`checkout-${width}.png`), fullPage: true })
     })
