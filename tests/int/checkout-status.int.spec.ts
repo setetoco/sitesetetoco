@@ -4,7 +4,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 
 import * as route from '@/app/(app)/checkout/estado/route'
 import { checkoutStatusReader } from '@/lib/checkout/status'
-import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
+import type {
+  MercadoPagoGateway,
+  PaymentResponse,
+  PaymentSearchResult,
+} from '@/payments/mercadopago/client'
 import { settlePayment } from '@/payments/mercadopago/settle'
 import type { Transaction } from '@/payload-types'
 import config from '@/payload.config'
@@ -18,7 +22,8 @@ import { shippingData } from '../helpers/shippingData'
  * Etapa 11, tarefa 8: estado da compra pela referência da tentativa
  * (`GET /checkout/estado?ref=`): lido da transação e do pedido; pendente sem
  * notícia há mais de 10 s → no máximo 1 leitura no MP a cada 10 s por referência,
- * aplicada como o webhook. Nada pessoal na resposta (só primeiro nome e cidade/UF).
+ * aplicada como o webhook (sem `paymentId`, o pagamento é buscado pela referência).
+ * Nada pessoal na resposta (só primeiro nome e cidade/UF).
  */
 
 let payload: Payload
@@ -33,6 +38,10 @@ let clock: number
 let reads: string[]
 /** Resposta do MP falso para a leitura de um pagamento. */
 let mp: (id: string) => Partial<PaymentResponse>
+/** Referências buscadas no MP falso, na ordem. */
+let searches: string[]
+/** Resposta do MP falso para a busca pela referência. */
+let found: (reference: string) => PaymentSearchResult[]
 
 const gateway = (): MercadoPagoGateway => ({
   createPayment: async () => {
@@ -45,8 +54,9 @@ const gateway = (): MercadoPagoGateway => ({
   cancelPayment: async () => {
     throw new Error('não usado aqui')
   },
-  searchPayments: async () => {
-    throw new Error('não usado aqui')
+  searchPayments: async (reference) => {
+    searches.push(reference)
+    return found(reference)
   },
 })
 
@@ -79,6 +89,10 @@ beforeEach(() => {
   mp = () => {
     throw new Error('MP não configurado no teste')
   }
+  searches = []
+  found = () => {
+    throw new Error('MP não configurado no teste')
+  }
   read = checkoutStatusReader({ gateway, now: () => clock })
 })
 
@@ -89,8 +103,8 @@ afterAll(async () => {
 type AttemptOptions = {
   method?: 'pix' | 'card'
   status?: Transaction['status']
-  /** `null`: o MP não respondeu à criação (sem `paymentId`). */
-  paymentId?: string | null
+  /** `null`: o MP não respondeu à criação (a transação fica sem `paymentId`). */
+  paymentId?: null
   statusDetail?: string
 }
 
@@ -101,10 +115,8 @@ type AttemptOptions = {
 async function attempt(opts: AttemptOptions = {}) {
   const { method = 'pix', status = 'pending' } = opts
   const reference = crypto.randomUUID()
-  const paymentId =
-    opts.paymentId === null
-      ? undefined
-      : (opts.paymentId ?? String(Date.now() + Math.floor(Math.random() * 1_000_000)))
+  /** Id do pagamento no MP: a transação o guarda, salvo com `paymentId: null`. */
+  const paymentId = String(Date.now() + Math.floor(Math.random() * 1_000_000))
   // Com o CPF do comprador no contato, como o `initiatePayment` grava.
   const { contact, delivery, shipping } = storedCheckoutData()
   const tx = await payload.create({
@@ -117,7 +129,9 @@ async function attempt(opts: AttemptOptions = {}) {
       status,
       mercadopago: {
         reference,
-        ...(paymentId ? { paymentId, paymentMethodId: method === 'pix' ? 'pix' : 'visa' } : {}),
+        ...(opts.paymentId === null
+          ? {}
+          : { paymentId, paymentMethodId: method === 'pix' ? 'pix' : 'visa' }),
         ...(opts.statusDetail ? { statusDetail: opts.statusDetail } : {}),
       },
       items: [{ product: productID, quantity: 2, title: 'Vela de sete dias', unitPrice: 5000 }],
@@ -139,7 +153,7 @@ async function attempt(opts: AttemptOptions = {}) {
     payment_method_id: method === 'pix' ? 'pix' : 'visa',
     ...change,
   })
-  return { tx, reference, paymentId: paymentId!, created, payment }
+  return { tx, reference, paymentId, created, payment }
 }
 
 const pixShown = (expiresAt: string) => ({
@@ -195,7 +209,7 @@ describe('GET /checkout/estado', () => {
 describe('estado a partir da transação e do pedido', () => {
   test.each<[string, string, AttemptOptions]>([
     ['Pix com QR mostrado', 'aguardando', { statusDetail: 'pending_waiting_transfer' }],
-    ['tentativa sem resposta do MP', 'aguardando', { paymentId: null }],
+    ['tentativa sem resposta do MP há menos de 10 s', 'aguardando', { paymentId: null }],
     ['sendo liquidada pelo webhook', 'aguardando', { status: 'processing' }],
     [
       'cartão aprovado, pedido ainda não criado',
@@ -220,6 +234,7 @@ describe('estado a partir da transação e do pedido', () => {
       ...(opts.statusDetail ? { statusDetail: opts.statusDetail } : {}),
     })
     expect(reads).toEqual([])
+    expect(searches).toEqual([])
   })
 
   test.each([
@@ -378,4 +393,96 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
     await status(a.reference)
     expect(reads).toEqual([a.paymentId])
   })
+})
+
+describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pela referência', () => {
+  /** Tentativa de cartão sem resposta do MP, e o que a busca pela referência dela acha. */
+  async function unanswered(change?: Partial<PaymentResponse>) {
+    const a = await attempt({ method: 'card', paymentId: null })
+    found = () => (change ? [{ id: a.paymentId, status: change.status }] : [])
+    mp = () => a.payment(change)
+    const at = (ms: number) => {
+      clock = a.created + ms
+      return status(a.reference)
+    }
+    const tx = () => payload.findByID({ collection: 'transactions', id: a.tx.id, depth: 0 })
+    return { ...a, at, tx }
+  }
+
+  test.each([
+    [
+      'aprovado → aplicado, pedido criado agora, pago',
+      { status: 'approved', status_detail: 'accredited' },
+      { estado: 'pago', statusDetail: 'accredited' },
+      'succeeded',
+    ],
+    [
+      'recusado → recusado',
+      { status: 'rejected', status_detail: 'cc_rejected_other_reason' },
+      { estado: 'recusado', statusDetail: 'cc_rejected_other_reason' },
+      'failed',
+    ],
+    [
+      'em análise → em análise',
+      { status: 'in_process', status_detail: 'pending_review_manual' },
+      { estado: 'em_analise' },
+      'pending',
+    ],
+  ] as const)('a busca acha o cartão %s', async (_, change, expected, txStatus) => {
+    const a = await unanswered(change)
+    const result = await a.at(11_000)
+    expect(result).toMatchObject(expected)
+    expect(searches).toEqual([a.reference])
+    expect(reads).toEqual([a.paymentId])
+    // Aplicado como o webhook: a transação ganha o `paymentId` e o status do pagamento.
+    expect(await a.tx()).toMatchObject({
+      status: txStatus,
+      mercadopago: { paymentId: a.paymentId },
+      ...(txStatus === 'succeeded' ? { order: result!.pedido } : {}),
+    })
+    if (txStatus === 'succeeded') expect(result!.pedido).toEqual(expect.any(Number))
+  })
+
+  test('nada achado → aguardando, sem ler pagamento nem mexer na transação', async () => {
+    const a = await unanswered()
+    expect(await a.at(11_000)).toEqual({ estado: 'aguardando' })
+    expect(searches).toEqual([a.reference])
+    expect(reads).toEqual([])
+    const tx = await a.tx()
+    expect(tx.status).toBe('pending')
+    expect(tx.mercadopago?.paymentId ?? null).toBeNull()
+  })
+
+  test('throttle de 10 s na busca: no máximo 1 por referência a cada 10 s', async () => {
+    const a = await unanswered()
+    // Recém-criada: o pagamento pode ainda estar chegando ao MP.
+    await a.at(10_000)
+    expect(searches).toEqual([])
+    await a.at(10_001)
+    expect(searches).toEqual([a.reference])
+    // Dentro dos 10 s da última busca: não busca de novo.
+    expect(await a.at(20_000)).toEqual({ estado: 'aguardando' })
+    expect(searches).toEqual([a.reference])
+    await a.at(20_001)
+    expect(searches).toEqual([a.reference, a.reference])
+  })
+
+  test.each([
+    ['na busca', 'search'],
+    ['na leitura do pagamento achado', 'read'],
+  ] as const)(
+    'MP fora do ar %s → aguardando, e a próxima busca só depois de 10 s',
+    async (_, where) => {
+      const a = await unanswered({ status: 'approved', status_detail: 'accredited' })
+      const down = () => {
+        throw new Error('fetch failed')
+      }
+      if (where === 'search') found = down
+      else mp = down
+      expect(await a.at(11_000)).toEqual({ estado: 'aguardando' })
+      expect(await a.at(16_000)).toEqual({ estado: 'aguardando' })
+      expect(searches).toEqual([a.reference])
+      expect((await a.tx()).status).toBe('pending')
+    },
+  )
 })

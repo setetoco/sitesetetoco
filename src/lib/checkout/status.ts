@@ -10,8 +10,9 @@ import type { Order, Transaction } from '@/payload-types'
  * Estado da compra pela referência da tentativa (spec do checkout, Servidor 7): lido
  * da transação e do pedido. Tentativa `pending` sem notícia do webhook há mais de
  * 10 s → lê o pagamento no MP e o aplica como o webhook (`settlePayment`), no máximo
- * 1 vez a cada 10 s por referência. O Pix lido fica junto da última leitura (QR e
- * validade, que só o MP tem) até a próxima.
+ * 1 vez a cada 10 s por referência. Sem `paymentId` (a resposta do MP à criação não
+ * foi gravada), o pagamento é buscado no MP pela referência. O Pix lido fica junto da
+ * última leitura (QR e validade, que só o MP tem) até a próxima.
  */
 
 /** Espera pelo webhook antes de ler o MP, e intervalo mínimo entre leituras. */
@@ -37,7 +38,6 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
     const paymentId = tx.mercadopago?.paymentId
     if (
       tx.status === 'pending' &&
-      paymentId &&
       at - Date.parse(tx.createdAt) > READ_INTERVAL_MS &&
       !lastRead.has(reference)
     ) {
@@ -45,9 +45,20 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
       const last: LastRead = { at }
       lastRead.set(reference, last)
       try {
-        const payment = await gateway().getPayment(paymentId)
-        await settlePayment(await createLocalReq({}, payload), payment)
-        if (sameReference(tx, payment)) Object.assign(last, pixOf(payment, at))
+        const mp = gateway()
+        const req = await createLocalReq({}, payload)
+        if (paymentId) {
+          const payment = await mp.getPayment(paymentId)
+          await settlePayment(req, payment)
+          if (sameReference(tx, payment)) Object.assign(last, pixOf(payment, at))
+        } else {
+          // Sem resposta do MP gravada (cartão cobrado lá e não registrado aqui, webhook
+          // perdido): a busca só aponta os pagamentos da referência; cada um é lido e
+          // aplicado, e o `settlePayment` grava o `paymentId` do que tem o valor certo.
+          for (const found of await mp.searchPayments(reference)) {
+            await settlePayment(req, await mp.getPayment(String(found.id)))
+          }
+        }
         tx = (await findAttempt(payload, reference)) ?? tx
       } catch (error) {
         // MP fora ou sem Access Token: vale o que o banco tem. Só o tipo do erro no log.
