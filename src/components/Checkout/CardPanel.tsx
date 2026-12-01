@@ -31,8 +31,13 @@ import { useTurnstile } from './useTurnstile'
 const FAILED = 'Não foi possível carregar o pagamento com cartão. Use o Pix ou tente de novo.'
 /** O servidor só aceita o CPF do titular, e o Brick oferece também o CNPJ (spec "Telas" 15). */
 const CPF_ONLY = 'Use o CPF do titular do cartão.'
-/** As respostas do cartão que vão à Confirmação (spec "Telas" 16): pago ou em análise. */
-const CHARGED = ['approved', 'in_process', 'pending']
+/**
+ * Os status do Mercado Pago que não cobram: só eles viram a mensagem de recusa. A mesma
+ * lista do servidor (`NOT_CHARGING`, src/payments/mercadopago/initiatePayment.ts; um teste
+ * de checkout-card.int.spec.tsx trava as duas iguais). Qualquer outro, inclusive um
+ * desconhecido, vai à Confirmação: o valor pode estar reservado no cartão.
+ */
+export const NOT_CHARGED = ['rejected', 'cancelled', 'refunded', 'charged_back']
 /** O prazo para o Brick ficar pronto (o script e o Brick): pendurado, vira a falha. */
 const READY_TIMEOUT_MS = 30_000
 
@@ -285,9 +290,11 @@ type CardPanelProps = {
  * compradora, a Entrega e o frete e o total dos produtos que a tela mostra (o valor do
  * Brick nunca vai: quem cobra é o servidor). Nada do cartão fica no estado nem no
  * navegador. As respostas:
- * - `approved`, `in_process`, `pending`: a Confirmação da tentativa (a Promise resolve);
- * - recusado: a mensagem do `status_detail` (`cardRejectionMessage`) com o foco, e o
- *   Brick volta ao formulário (a Promise rejeita) para outro cartão;
+ * - recusado (os status de `NOT_CHARGED`, os que não cobram): a mensagem do
+ *   `status_detail` (`cardRejectionMessage`) com o foco, e o Brick volta ao formulário (a
+ *   Promise rejeita) para outro cartão;
+ * - qualquer outro status (`approved`, `in_process`, `pending`, `authorized`, um
+ *   desconhecido): a Confirmação da tentativa (a Promise resolve);
  * - as recusas do servidor pela `paymentRefusal`, como no Pix: `frete_mudou`/`total_mudou`
  *   → o resumo com o valor novo e "Confirmar", sem o Brick (nada a pagar antes); se o
  *   carrinho relido não soma o total do servidor, o erro e o Brick para tentar de novo;
@@ -368,11 +375,11 @@ export function CardPanel({ publicKey, totalCents, lines, turnstileSiteKey }: Ca
       turnstileToken: turnstile.token,
     })
     if (outcome.ok) {
-      if (CHARGED.includes(outcome.status)) {
-        router.replace(`/checkout/confirmacao/${encodeURIComponent(outcome.reference)}`)
-        return null
+      if (NOT_CHARGED.includes(outcome.status)) {
+        return { message: cardRejectionMessage(outcome.statusDetail ?? ''), action: 'retry' }
       }
-      return { message: cardRejectionMessage(outcome.statusDetail ?? ''), action: 'retry' }
+      router.replace(`/checkout/confirmacao/${encodeURIComponent(outcome.reference)}`)
+      return null
     }
     const refused = paymentRefusal(outcome)
     const { message } = refused

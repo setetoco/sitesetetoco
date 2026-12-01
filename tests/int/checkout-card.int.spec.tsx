@@ -1,7 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
 import { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { NOT_CHARGED } from '@/components/Checkout/CardPanel'
 import { CheckoutStateProvider, useCheckoutState } from '@/components/Checkout/CheckoutState'
 import { PaymentStep } from '@/components/Checkout/PaymentStep'
 import type { CardPaymentSettings } from '@/components/Checkout/useMercadoPago'
@@ -724,6 +726,29 @@ describe('CardPanel — envio', () => {
       expect(cardPanel()!.querySelector('p[tabindex="-1"]')).toBeNull()
     },
   )
+
+  // `authorized` e `in_mediation` podem ter o valor reservado; o inventado é um status que
+  // o Mercado Pago ainda não tem. Para o servidor, os 3 contam como cobrança.
+  test.each(['authorized', 'in_mediation', 'status_que_nao_existe'])(
+    '%s (o servidor não o tem como recusa) → a Confirmação, nunca a mensagem de recusa',
+    async (status) => {
+      api.initiate.mockResolvedValue(charged(status))
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('resolveu')
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref-1')
+      expect(cardPanel()!.querySelector('p[tabindex="-1"]')).toBeNull()
+    },
+  )
+
+  test('a recusa na tela vale para os mesmos status que não cobram no servidor (NOT_CHARGING)', () => {
+    // Lida do fonte: o módulo do servidor não carrega no navegador.
+    const source = readFileSync('src/payments/mercadopago/initiatePayment.ts', 'utf8')
+    const list = /const NOT_CHARGING = new Set\(\[([^\]]*)\]\)/.exec(source)
+    const server = [...(list?.[1] ?? '').matchAll(/'([^']+)'/g)].map((match) => match[1])
+    expect(server).toContain('rejected')
+    expect([...NOT_CHARGED].sort()).toEqual(server.sort())
+  })
 
   test.each([
     ['CNPJ', { type: 'CNPJ', number: '11222333000181' }],
