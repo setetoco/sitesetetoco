@@ -338,14 +338,28 @@ test.describe('Entrega do checkout', () => {
     expect(storage).not.toContain('123.456.789-09')
   })
 
-  test('ao chegar do carrinho o foco fica; "Continuar" leva o foco ao h1 do Pagamento', async ({
+  test('o foco vai ao h1 ao chegar do carrinho e no "Continuar"; no F5 fica onde está', async ({
     page,
   }) => {
     await rioWithPacInCart(page)
     await cartToDelivery(page)
     const heading = page.getByRole('heading', { level: 1, name: 'Entrega' })
     await expect(heading).toHaveAttribute('tabindex', '-1')
+    await expect(heading).toBeFocused()
+
+    // F5: a carga nova do documento não mexe no foco.
+    await page.reload()
+    await expectDeliveryReady(page)
     await expect(heading).not.toBeFocused()
+    // Sair e voltar por dentro do site, com o documento carregado na própria Entrega.
+    await page
+      .getByRole('navigation', { name: 'Etapas da compra' })
+      .getByRole('link', { name: 'Carrinho' })
+      .click()
+    await expect(page).toHaveURL(`${base}/carrinho`)
+    await cartToDelivery(page)
+    await expect(heading).toBeFocused()
+
     await expectRioAddress(page)
     await submitValidDelivery(page)
     await expect(page.getByRole('heading', { level: 1, name: 'Pagamento' })).toBeFocused()

@@ -15,7 +15,8 @@ import { memoryStorage } from '../helpers/memoryStorage'
  * "Telas" 11 e 18). As páginas de verdade (a Entrega com o `DeliveryForm` de verdade);
  * só a guarda é falsa (cada teste diz o estado de cada tela). A troca de tela é a de
  * uma navegação do App Router: a página de antes sai e a nova monta, sob o mesmo
- * estado do checkout (o do layout).
+ * estado do checkout (o do layout). A carga nova do documento é a do navegador: o HTML
+ * do servidor, hidratado (`hydrate`); o `render` é a chegada por navegação dentro do site.
  */
 
 type Step = 'entrega' | 'pagamento'
@@ -75,6 +76,13 @@ const tree = (step: Step) => {
       </CheckoutStateProvider>
     </StrictMode>
   )
+}
+
+/** A carga nova do documento (endereço aberto direto ou F5): o HTML do servidor, hidratado. */
+const hydrate = (step: Step) => {
+  const container = document.body.appendChild(document.createElement('div'))
+  container.innerHTML = renderToString(tree(step))
+  return render(tree(step), { container, hydrate: true })
 }
 
 /** Deixa os efeitos e as promessas pendentes terminarem. */
@@ -182,19 +190,32 @@ describe('checkout sem JavaScript (spec "Telas" 18)', () => {
 })
 
 describe('checkout: o foco vai ao título da tela nova (spec "Telas" 11)', () => {
-  test('1ª carga (vinda de fora do checkout ou F5): nenhum foco, em nenhuma das telas', async () => {
-    for (const step of ['entrega', 'pagamento'] as const) {
-      render(tree(step))
+  test('carga nova do documento (endereço aberto direto ou F5): nenhum foco; a troca de tela seguinte leva ao h1', async () => {
+    for (const [step, next, title] of [
+      ['entrega', 'pagamento', 'Pagamento'],
+      ['pagamento', 'entrega', 'Entrega'],
+    ] as const) {
+      const { rerender } = hydrate(step)
       await settle()
       expect([step, document.activeElement]).toEqual([step, document.body])
+
+      rerender(tree(next))
+      await settle()
+      expect([step, document.activeElement]).toEqual([step, heading(title)])
       cleanup()
     }
+  })
+
+  // O estado do checkout nasce com a tela (o layout monta junto): não é ele quem diz de onde ela veio.
+  test('chegada por navegação dentro do site (o "Finalizar compra" do carrinho): o h1 da Entrega', async () => {
+    render(tree('entrega'))
+    await settle()
+    expect(document.activeElement).toBe(heading('Entrega'))
   })
 
   test('Entrega → Pagamento → Entrega: o h1 da tela nova, focável só por script', async () => {
     const { rerender } = render(tree('entrega'))
     await settle()
-    expect(document.activeElement).toBe(document.body)
 
     rerender(tree('pagamento'))
     await settle()

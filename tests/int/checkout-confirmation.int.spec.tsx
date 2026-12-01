@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { CheckoutStatusResult } from '@/components/Checkout/api'
@@ -61,14 +62,25 @@ const answer = (value: CheckoutStatus | number) =>
 const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
 const settle = () => advance(0)
 
+const view = (
+  <CheckoutStateProvider>
+    <ConfirmationView reference={REF} />
+  </CheckoutStateProvider>
+)
+
+/** A tela que chega por navegação dentro do site (a do Pagamento): monta no navegador. */
 async function renderView() {
-  const view = render(
-    <CheckoutStateProvider>
-      <ConfirmationView reference={REF} />
-    </CheckoutStateProvider>,
-  )
+  const rendered = render(view)
   await settle()
-  return view
+  return rendered
+}
+
+/** A carga nova do documento (endereço aberto direto ou F5): o HTML do servidor, hidratado. */
+async function loadView() {
+  const container = document.body.appendChild(document.createElement('div'))
+  container.innerHTML = renderToString(view)
+  render(view, { container, hydrate: true })
+  await settle()
 }
 
 const title = () => screen.getByRole('heading', { level: 1 })
@@ -360,8 +372,8 @@ describe('Confirmação — a espera', () => {
 })
 
 describe('Confirmação — anúncio e foco', () => {
-  test('o 1º estado é anunciado uma vez, sem mexer no foco', async () => {
-    await renderView()
+  test('carga nova do documento: o 1º estado é anunciado uma vez, sem mexer no foco', async () => {
+    await loadView()
     expect(notice()).toBe('Confirmando seu pagamento…')
     expect(document.activeElement).toBe(document.body)
     await advance(5_000)
@@ -369,8 +381,20 @@ describe('Confirmação — anúncio e foco', () => {
     expect(document.activeElement).toBe(document.body)
   })
 
-  test('o estado mudou → o foco vai ao título novo (só na mudança)', async () => {
+  test('chegada do Pagamento: o foco no título; o 1º estado leva o foco ao título dele, sem anúncio', async () => {
+    let release = (_: CheckoutStatusResult) => {}
+    status.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)))
     await renderView()
+    expect(title().textContent).toBe('Pedido')
+    expect(document.activeElement).toBe(title())
+    await act(async () => release(ok({ estado: 'aguardando' })))
+    expect(title().textContent).toBe('Confirmando seu pagamento…')
+    expect(document.activeElement).toBe(title())
+    expect(notice()).toBe('')
+  })
+
+  test('o estado mudou → o foco vai ao título novo (só na mudança)', async () => {
+    await loadView()
     answer({ estado: 'em_analise' })
     await advance(5_000)
     expect(document.activeElement).toBe(title())
