@@ -21,6 +21,7 @@ import {
   type InitiateOutcome,
 } from './api'
 import { useCheckoutState } from './CheckoutState'
+import { BLOCKED, GENERIC, paymentRefusal, ROBOT } from './paymentRefusal'
 import { useTurnstile } from './useTurnstile'
 
 type PixCode = NonNullable<Extract<InitiateOutcome, { ok: true }>['pix']>
@@ -39,14 +40,6 @@ type Problem = {
   /** No `confirm` do `total_mudou`: o total dos produtos que o servidor vai cobrar. */
   productsCents?: number
 }
-
-/** O texto do servidor para o Turnstile recusado (spec, Servidor 2): o mesmo sem token. */
-const ROBOT = 'Não conseguimos confirmar que você não é um robô. Tente de novo.'
-/** A verificação nem carregou (bloqueador, firewall, sem conexão): o que o cliente pode fazer. */
-const BLOCKED =
-  'Não conseguimos carregar a verificação de segurança. Confira a internet, desative o bloqueador de anúncios para este site e tente de novo.'
-/** O texto genérico do cliente do pagamento (`api.ts`). */
-const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
 
 /** O código que saiu da tela: o motivo, em 1 linha. */
 const ENDED = {
@@ -93,11 +86,6 @@ export function cartSecret(): string | null {
   } catch {
     return null
   }
-}
-
-const centsOf = (details: Record<string, unknown> | undefined): number | null => {
-  const cents = details?.cents
-  return typeof cents === 'number' && Number.isSafeInteger(cents) && cents >= 0 ? cents : null
 }
 
 /**
@@ -471,27 +459,31 @@ export function PixPanel({
       setFresh(true)
       return null
     }
-    const { status, code, message, details } = outcome
-    const cents = centsOf(details)
-    if (code === 'frete_mudou' && cents !== null) {
-      save({ shipping: { ...shipping, seenCents: cents } })
-      return { message, action: 'confirm' }
+    const refused = paymentRefusal(outcome)
+    const { message } = refused
+    switch (refused.action) {
+      case 'confirm':
+        if (refused.changed === 'shipping') {
+          save({ shipping: { ...shipping, seenCents: refused.cents } })
+          return { message, action: 'confirm' }
+        }
+        // O resumo refeito pelo carrinho de agora (mudado em outra aba, preço novo), antes
+        // de pedir o "Confirmar". Se ele não chegar, não há "Confirmar" (ver `refusal`).
+        await refreshCart().catch(() => undefined)
+        return { message, action: 'confirm', productsCents: refused.cents }
+      case 'delivery':
+        requestFocus({ field: 'postalCode', message })
+        router.push('/checkout/entrega')
+        return null
+      case 'cart':
+        return { message, action: 'cart' }
+      case 'wait':
+        // Enquanto a tela confere o pagamento anterior, o "Tentar de novo" não aparece.
+        pix.confirm(message)
+        return { message, action: 'retry' }
+      case 'retry':
+        return { message, action: 'retry' }
     }
-    if (code === 'total_mudou' && cents !== null) {
-      // O resumo refeito pelo carrinho de agora (mudado em outra aba, preço novo), antes
-      // de pedir o "Confirmar". Se ele não chegar, não há "Confirmar" (ver `refusal`).
-      await refreshCart().catch(() => undefined)
-      return { message, action: 'confirm', productsCents: cents }
-    }
-    if (code === 'frete_indisponivel' || code === 'endereco_cep') {
-      requestFocus({ field: 'postalCode', message })
-      router.push('/checkout/entrega')
-      return null
-    }
-    if (code === 'itens' || (status === 409 && !code)) return { message, action: 'cart' }
-    // Enquanto a tela confere o pagamento anterior, o "Tentar de novo" não aparece.
-    if (code === 'confirmando') pix.confirm(message)
-    return { message, action: 'retry' }
   }
 
   async function generate() {

@@ -1,0 +1,110 @@
+import { describe, expect, test } from 'vitest'
+
+import type { InitiateOutcome } from '@/components/Checkout/api'
+import { paymentRefusal } from '@/components/Checkout/paymentRefusal'
+
+/**
+ * Etapa 11, tarefa 16B1: a recusa do `initiate` lida num lugar só (o Pix e o Cartão usam a
+ * mesma). Um caso por código, iguais ao que o painel do Pix fazia antes de a regra sair
+ * dele: o efeito de cada caso (gravar o frete, ler o carrinho, ir à Entrega) segue no painel.
+ */
+
+type Failure = Extract<InitiateOutcome, { ok: false }>
+const fail = (status: number, code?: string, details?: Record<string, unknown>): Failure => ({
+  ok: false,
+  status,
+  message: `mensagem do servidor (${code ?? status})`,
+  ...(code ? { code } : {}),
+  ...(details ? { details } : {}),
+})
+
+describe('paymentRefusal', () => {
+  test('frete_mudou com os centavos: confirmar com o frete novo', () => {
+    expect(paymentRefusal(fail(409, 'frete_mudou', { cents: 3190 }))).toEqual({
+      action: 'confirm',
+      changed: 'shipping',
+      cents: 3190,
+      message: 'mensagem do servidor (frete_mudou)',
+    })
+  })
+
+  test('total_mudou com os centavos: confirmar com o total dos produtos novo', () => {
+    expect(paymentRefusal(fail(409, 'total_mudou', { cents: 9000 }))).toEqual({
+      action: 'confirm',
+      changed: 'products',
+      cents: 9000,
+      message: 'mensagem do servidor (total_mudou)',
+    })
+  })
+
+  test('0 centavos ainda é um valor (frete grátis da cotação)', () => {
+    expect(paymentRefusal(fail(409, 'frete_mudou', { cents: 0 }))).toMatchObject({
+      action: 'confirm',
+      cents: 0,
+    })
+  })
+
+  test.each([
+    ['sem details', undefined],
+    ['centavos ausentes', {}],
+    ['texto', { cents: '3190' }],
+    ['quebrado', { cents: 31.9 }],
+    ['negativo', { cents: -1 }],
+    ['acima do inteiro seguro', { cents: 2 ** 53 }],
+  ])('frete_mudou/total_mudou com centavos tortos (%s): tentar de novo', (_, details) => {
+    for (const code of ['frete_mudou', 'total_mudou']) {
+      expect(paymentRefusal(fail(409, code, details))).toEqual({
+        action: 'retry',
+        message: `mensagem do servidor (${code})`,
+      })
+    }
+  })
+
+  test.each(['frete_indisponivel', 'endereco_cep'])(
+    '%s: volta à Entrega com o erro no CEP',
+    (code) => {
+      expect(paymentRefusal(fail(409, code))).toEqual({
+        action: 'delivery',
+        message: `mensagem do servidor (${code})`,
+      })
+    },
+  )
+
+  test('itens: voltar ao carrinho', () => {
+    expect(paymentRefusal(fail(409, 'itens'))).toEqual({
+      action: 'cart',
+      message: 'mensagem do servidor (itens)',
+    })
+  })
+
+  test('409 sem código (já comprado): voltar ao carrinho; outro status sem código não', () => {
+    expect(paymentRefusal(fail(409))).toEqual({
+      action: 'cart',
+      message: 'mensagem do servidor (409)',
+    })
+    expect(paymentRefusal(fail(400)).action).toBe('retry')
+  })
+
+  test('confirmando: esperar', () => {
+    expect(paymentRefusal(fail(409, 'confirmando'))).toEqual({
+      action: 'wait',
+      message: 'mensagem do servidor (confirmando)',
+    })
+  })
+
+  test.each([
+    [403, 'turnstile'],
+    [503, 'frete_fora'],
+    [503, 'pix_cancelamento'],
+    [409, 'em_andamento'],
+    [400, undefined],
+    [502, undefined],
+    [503, undefined],
+    [0, undefined],
+  ])('o resto (%s %s): tentar de novo com a mensagem do servidor', (status, code) => {
+    expect(paymentRefusal(fail(status, code))).toEqual({
+      action: 'retry',
+      message: `mensagem do servidor (${code ?? status})`,
+    })
+  })
+})
