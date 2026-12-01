@@ -58,6 +58,9 @@ export default defineConfig({
     env: {
       NEXT_PUBLIC_TURNSTILE_SITE_KEY: TURNSTILE_TEST_SITE_KEY,
       TURNSTILE_SECRET_KEY: TURNSTILE_TEST_SECRET_KEY,
+      // E a chave pública do Mercado Pago (src/lib/mercadoPagoPublicKey.ts): uma fictícia
+      // (nenhuma medida paga), a menos que o .env.test traga a de teste.
+      NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY: 'TEST-chave-publica-de-teste',
       ...testEnv,
       NODE_OPTIONS: '--no-deprecation',
     },
