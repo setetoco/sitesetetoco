@@ -43,5 +43,6 @@ export function forgetPurchasedCart(clearCheckout: () => void, guestAtLoad: bool
   clearCheckout()
   if (!guest) return
   window.addEventListener('pagehide', removeCartKeys, { once: true })
-  location.replace(location.href)
+  // Sem a âncora (`#conteudo`, do "Ir para o conteúdo"): com ela, o navegador só rolaria até lá.
+  location.replace(location.pathname + location.search)
 }

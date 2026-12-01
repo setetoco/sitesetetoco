@@ -389,8 +389,8 @@ describe('Confirmação — anúncio e foco', () => {
 })
 
 describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B)', () => {
-  /** O endereço da própria Confirmação: a recarga volta a ele. */
-  const HREF = `http://localhost:3000/checkout/confirmacao/${REF}`
+  /** O caminho da própria Confirmação: a recarga volta a ele. */
+  const PATH = `/checkout/confirmacao/${REF}`
   /** O e-mail que a Entrega deixou no estado do checkout (fictício). */
   const EMAIL = 'cliente@exemplo.com'
   const CHECKOUT = JSON.stringify({
@@ -428,10 +428,15 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
   const savedKeys = () => [localStorage.getItem('cart'), localStorage.getItem('cart_secret')]
   const cartCalls = () =>
     fetchSpy.mock.calls.filter(([input]) => String(input).includes('/api/carts'))
+  /** A Confirmação aberta neste endereço (o caminho dela, com o que vier depois). */
+  const openAt = (suffix = '') => {
+    const { href, pathname, search, hash } = new URL(`http://localhost:3000${PATH}${suffix}`)
+    vi.stubGlobal('location', { href, pathname, search, hash, replace })
+  }
 
   beforeEach(() => {
     replace = vi.fn<(url: string) => void>()
-    vi.stubGlobal('location', { href: HREF, replace })
+    openAt()
     fetchSpy = vi.fn<typeof fetch>()
     vi.stubGlobal('fetch', fetchSpy)
     sessionStorage.setItem('checkout', CHECKOUT)
@@ -448,8 +453,20 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     expect(checkoutEmail()).toBe('')
     expect(sessionStorage.getItem('checkout')).toBeNull()
     expect(replace).toHaveBeenCalledTimes(1)
-    expect(replace).toHaveBeenCalledWith(HREF)
+    expect(replace).toHaveBeenCalledWith(PATH)
     expect(cartCalls()).toEqual([])
+  })
+
+  // Com `#` no endereço, `location.replace` do mesmo endereço só rola até a âncora.
+  test.each([
+    ['#conteudo', PATH],
+    ['?origem=pix#conteudo', `${PATH}?origem=pix`],
+  ])('endereço terminado em "%s" → recarrega sem a âncora', async (suffix, reloaded) => {
+    openAt(suffix)
+    answer(PAGO)
+    await renderWithState()
+    expect(replace).toHaveBeenCalledTimes(1)
+    expect(replace).toHaveBeenCalledWith(reloaded)
   })
 
   // `em_analise` ainda pode terminar em recusa: o cliente voltaria ao Pagamento sem carrinho.
