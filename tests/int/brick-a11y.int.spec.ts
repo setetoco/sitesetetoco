@@ -193,14 +193,20 @@ describe('patchBrickA11y — as mensagens de erro do Brick (Tarefa 16B2b)', () =
     expect(root.querySelector('button')!.hasAttribute('aria-describedby')).toBe(false)
   })
 
-  test('toda mensagem é anunciada (role="alert"), também o resumo ao lado do "Pagar"', () => {
+  test('só o resumo ao lado do "Pagar" é anunciado (role="alert"); as mensagens de campo ficam sem role', () => {
     const root = mountBrick({ errors: true })
     patchBrickA11y(root)
     const announced = messages(root).map((p) => [p.textContent, p.getAttribute('role')])
     expect(announced).toEqual([
-      ...Array(5).fill(['Dado obrigatório', 'alert']),
+      ...Array(5).fill(['Dado obrigatório', null]),
       ['Preencha todos os dados para continuar', 'alert'],
     ])
+    // nenhum outro anúncio no Brick (nem região viva)
+    expect(
+      Array.from(root.querySelectorAll('[role="alert"], [role="status"], [aria-live]')).map(
+        (element) => element.textContent,
+      ),
+    ).toEqual(['Preencha todos os dados para continuar'])
   })
 
   test('as parcelas (rádios, depois de digitar o cartão): "Escolha uma opção para avançar" descreve cada opção', () => {
@@ -217,6 +223,10 @@ describe('patchBrickA11y — as mensagens de erro do Brick (Tarefa 16B2b)', () =
     expect(radios.map(description)).toEqual([
       'Escolha uma opção para avançar',
       'Escolha uma opção para avançar',
+    ])
+    // ligada às opções, não anunciada sozinha
+    expect(messages(root).map((p) => [p.textContent, p.getAttribute('role')])).toEqual([
+      ['Escolha uma opção para avançar', null],
     ])
   })
 
@@ -242,7 +252,7 @@ describe('patchBrickA11y — as mensagens de erro do Brick (Tarefa 16B2b)', () =
     expect(box.hasAttribute('aria-describedby')).toBe(false)
   })
 
-  test('o texto da mensagem muda no lugar ("Dado inválido"): segue ligada e anunciada; esvaziada, a ligação sai', () => {
+  test('o texto da mensagem muda no lugar ("Dado inválido"): segue ligada e sem role; esvaziada, a ligação sai', () => {
     const root = mountBrick({ errors: true })
     patchBrickA11y(root)
     const document_ = root.querySelector('input[name="DOCUMENT"]')!
@@ -250,18 +260,20 @@ describe('patchBrickA11y — as mensagens de erro do Brick (Tarefa 16B2b)', () =
     message.textContent = 'Dado inválido'
     patchBrickA11y(root)
     expect(description(document_)).toBe('Dado inválido')
-    expect(message.getAttribute('role')).toBe('alert')
+    expect(message.hasAttribute('role')).toBe(false)
 
     message.textContent = ''
     patchBrickA11y(root)
     expect(document_.hasAttribute('aria-describedby')).toBe(false)
   })
 
-  test('o id da mensagem não repete um que já existe na página', () => {
+  test('o id da mensagem de campo não repete um que já existe na página; o resumo, ligado a nada, fica sem id', () => {
     document.body.insertAdjacentHTML('beforeend', '<p id="brick-erro-1">outra coisa</p>')
     const root = mountBrick({ errors: true })
     patchBrickA11y(root)
     const ids = messages(root).map((p) => p.id)
+    expect(ids.pop()).toBe('')
+    expect(ids).toHaveLength(5)
     expect(ids.every(Boolean)).toBe(true)
     expect(new Set([...ids, 'brick-erro-1']).size).toBe(ids.length + 1)
   })
@@ -275,18 +287,21 @@ describe('patchBrickA11y — as mensagens de erro do Brick (Tarefa 16B2b)', () =
 })
 
 describe('watchBrickA11y — o Brick redesenha', () => {
-  test('a mensagem que o Brick desenha depois já entra ligada e anunciada', async () => {
+  test('o que o Brick desenha depois: a mensagem de campo já entra ligada (sem role) e o resumo, anunciado', async () => {
     const root = mountBrick()
     const stop = watchBrickA11y(root)
+    const drawn = (text: string) =>
+      `<div><svg role="img" data-testid="sm" viewBox="0 0 12 12" aria-hidden="true"></svg> <p>${text}</p></div>`
     const holder = root.querySelector('input[name="HOLDER_NAME"]')!
-    holder.parentElement!.insertAdjacentHTML(
-      'beforeend',
-      '<div><svg role="img" data-testid="sm" viewBox="0 0 12 12" aria-hidden="true"></svg> <p>Dado obrigatório</p></div>',
-    )
+    holder.parentElement!.insertAdjacentHTML('beforeend', drawn('Dado obrigatório'))
+    const submit = root.querySelector('[data-testid="submit-wrapper"]')!
+    submit.insertAdjacentHTML('afterbegin', drawn('Preencha todos os dados para continuar'))
     await new Promise((resolve) => setTimeout(resolve, 0))
     const message = holder.parentElement!.querySelector('p')!
-    expect(message.getAttribute('role')).toBe('alert')
+    expect(message.hasAttribute('role')).toBe(false)
     expect(holder.getAttribute('aria-describedby')).toBe(message.id)
+    expect(submit.querySelector('p')!.getAttribute('role')).toBe('alert')
+    expect(root.querySelectorAll('[role="alert"]')).toHaveLength(1)
     stop()
   })
 

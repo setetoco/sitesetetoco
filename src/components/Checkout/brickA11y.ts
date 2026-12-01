@@ -77,23 +77,29 @@ export function patchBrickA11y(root: HTMLElement): void {
 
   // As mensagens de erro do Brick (Tarefa 16B2b): o `<p>` logo depois do ícone do alerta,
   // no fim da linha do campo (ou do resumo ao lado do "Pagar"). O Brick as desenha novas,
-  // sem anúncio nem ligação: cada uma vira `role="alert"` (o observador abaixo roda antes
-  // de o navegador desenhar o nó) e descreve os campos da sua linha (`aria-describedby`): a
-  // caixa do campo seguro, o campo de texto ou as opções das parcelas, nunca o seletor
-  // CPF/CNPJ nem o "Pagar". A ligação sai quando a mensagem sai.
+  // sem anúncio nem ligação. A mensagem de um campo descreve os campos da sua linha
+  // (`aria-describedby`): a caixa do campo seguro, o campo de texto ou as opções das
+  // parcelas, nunca o seletor CPF/CNPJ nem o "Pagar"; é lida quando o cliente chega no
+  // campo, e a ligação sai quando a mensagem sai. Só a que não tem campo na linha (o
+  // resumo) é anunciada, com `role="alert"` (o observador abaixo roda antes de o navegador
+  // desenhar o nó): um anúncio por tentativa, não um por campo (decisão do dono,
+  // 01/12/2026). O Brick guarda o nó do resumo enquanto houver erro, então nada o repete.
   const PREFIX = 'brick-erro-'
   const FIELDS = '[role="textbox"], input:not([type="hidden"])'
   const describes = new Map<Element, string[]>()
   for (const message of root.querySelectorAll('svg + p')) {
     if (!message.textContent?.trim()) continue
-    set(message, 'role', 'alert')
+    const fields = message.parentElement?.parentElement?.querySelectorAll(FIELDS) ?? []
+    if (fields.length === 0) {
+      set(message, 'role', 'alert')
+      continue
+    }
     if (!message.id) {
       let n = 1
       while (message.ownerDocument.getElementById(`${PREFIX}${n}`)) n++
       message.id = `${PREFIX}${n}`
     }
-    const row = message.parentElement?.parentElement
-    for (const field of row?.querySelectorAll(FIELDS) ?? []) {
+    for (const field of fields) {
       describes.set(field, [...(describes.get(field) ?? []), message.id])
     }
   }
