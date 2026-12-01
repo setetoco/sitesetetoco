@@ -1,0 +1,279 @@
+'use client'
+
+import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useEffect, useId, useRef, useState } from 'react'
+
+import { Button } from '@/components/ui/button'
+import { Icon } from '@/components/ui/icon'
+import { cartSummary, type CartLineData } from '@/lib/cart/lines'
+import { formatBRL, LOCALE, TIME_ZONE } from '@/lib/locale'
+import { orderTotals, PAYMENT } from '@/lib/payment'
+import type { Cart } from '@/payload-types'
+import { cn } from '@/utilities/cn'
+
+import { initiateCheckoutPayment, type InitiateOutcome } from './api'
+import { useCheckoutState } from './CheckoutState'
+import { useTurnstile } from './useTurnstile'
+
+type PixCode = NonNullable<Extract<InitiateOutcome, { ok: true }>['pix']>
+
+/** O que a tela faz com a recusa: confirmar o valor novo, tentar de novo ou voltar ao carrinho. */
+type Problem = { message: string; action: 'confirm' | 'retry' | 'cart' }
+
+/** O texto do servidor para o Turnstile recusado (spec, Servidor 2): o mesmo sem token. */
+const ROBOT = 'Não conseguimos confirmar que você não é um robô. Tente de novo.'
+/** O texto genérico do cliente do pagamento (`api.ts`). */
+const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
+
+const timeFormatter = new Intl.DateTimeFormat(LOCALE, {
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: TIME_ZONE,
+})
+
+/** "15:30" no fuso da loja; data fora do formato → `null` (a linha não aparece). */
+function validUntil(expiresAt: string): string | null {
+  const date = new Date(expiresAt)
+  return Number.isNaN(date.getTime()) ? null : timeFormatter.format(date)
+}
+
+/** O segredo do carrinho de convidado (a chave que o plugin grava); carrinho de conta → `null`. */
+function cartSecret(): string | null {
+  try {
+    return localStorage.getItem('cart_secret')
+  } catch {
+    return null
+  }
+}
+
+const centsOf = (details: Record<string, unknown> | undefined): number | null => {
+  const cents = details?.cents
+  return typeof cents === 'number' && Number.isSafeInteger(cents) && cents >= 0 ? cents : null
+}
+
+/**
+ * O código gerado (`.pix-result` de checkout-pagamento.html): "Copiar código" com o
+ * código num campo só leitura, o QR e a validade. No celular o botão vem antes do QR
+ * (a pessoa paga no mesmo aparelho; é a ordem do DOM); a partir de `lg`, o QR antes.
+ * Copiou: "Código copiado." à vista e anunciado. Sem área de transferência: o campo
+ * recebe o foco com o código selecionado. Ao aparecer, o foco vai ao "Copiar código",
+ * que traz a validade como descrição.
+ */
+function PixResult({ pix, pixCents }: { pix: PixCode; pixCents: number }) {
+  const id = useId()
+  const copyRef = useRef<HTMLButtonElement>(null)
+  const codeRef = useRef<HTMLInputElement>(null)
+  const [copied, setCopied] = useState('')
+  const until = validUntil(pix.expiresAt)
+
+  useEffect(() => copyRef.current?.focus(), [])
+
+  async function copy() {
+    setCopied('')
+    try {
+      await navigator.clipboard.writeText(pix.qrCode)
+      setCopied('Código copiado.')
+    } catch {
+      codeRef.current?.focus()
+      codeRef.current?.select()
+    }
+  }
+
+  return (
+    <div data-slot="pix-result" className="flex flex-col items-start gap-3">
+      <div className="w-full max-w-105">
+        <div className="flex gap-2">
+          <input
+            ref={codeRef}
+            type="text"
+            readOnly
+            value={pix.qrCode}
+            aria-label="Código Pix copia e cola"
+            className="min-h-11 min-w-0 flex-1 rounded-controle border border-borda-padrao bg-superficie-base px-3 text-xs text-texto-secundario"
+          />
+          <Button
+            ref={copyRef}
+            variant="primary"
+            size="md"
+            onClick={copy}
+            aria-describedby={`${id}expire`}
+            className="shrink-0 px-3.5 text-sm"
+          >
+            Copiar código
+          </Button>
+        </div>
+        <p aria-live="polite" className="mt-1 min-h-[1lh] text-xs text-feedback-sucesso-texto">
+          {copied}
+        </p>
+      </div>
+      {/* `.pix-qr`: fundo branco e respiro, para o leitor do banco. O QR vem em base64 na
+          resposta do pagamento: nada a otimizar (e o `StoreImage` é só para as fotos). */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- QR em base64 da resposta */}
+      <img
+        src={`data:image/png;base64,${pix.qrCodeBase64}`}
+        alt={`QR Code do Pix de ${formatBRL(pixCents)}`}
+        width={168}
+        height={168}
+        className="size-42 rounded-controle border border-borda-padrao bg-superficie-cartao p-2.5 lg:order-first"
+      />
+      <p id={`${id}expire`} className="text-xs text-texto-secundario">
+        Este código vale por {PAYMENT.pixExpirationMinutes} minutos.
+        {until ? ` Vale até ${until}` : null}
+      </p>
+    </div>
+  )
+}
+
+/**
+ * O painel do Pix na tela do Pagamento (spec "Telas" 15 e 16; `.pay-panel` do Pix em
+ * checkout-pagamento.html), parte "gerar" (Tarefa 14B1):
+ * - "Gerar código Pix" pede um token novo ao Turnstile e inicia o pagamento com o que a
+ *   tela mostra (frete visto e total dos produtos sem o desconto); durante o envio o
+ *   botão fica `aria-disabled` e um 2º clique não chama de novo;
+ * - gerado: o código, o QR e a validade (`PixResult`); a `reference` fica guardada;
+ * - recusa: a mensagem perto do botão, com o foco nela, e o que fazer:
+ *   - `frete_mudou`/`total_mudou`: o resumo já mostra o valor novo (frete gravado no
+ *     estado; carrinho lido de novo) e "Confirmar" gera de novo com ele, nunca antes;
+ *   - `frete_indisponivel`/`endereco_cep`: volta à Entrega com a mensagem no CEP;
+ *   - `itens` ou 409 sem `code` (estoque, preço, carrinho já comprado): "Voltar ao carrinho";
+ *   - Turnstile sem token ou recusado, `frete_fora`, `pix_cancelamento`, 503, sem
+ *     conexão e o resto: "Tentar de novo".
+ */
+export function PixPanel({
+  lines,
+  turnstileSiteKey,
+}: {
+  lines: CartLineData[]
+  turnstileSiteKey: string
+}) {
+  const { email, cpf, contact, delivery, shipping, save, requestFocus } = useCheckoutState()
+  const { cart, refreshCart } = useCart()
+  const cartID = (cart as Cart | undefined)?.id
+  const router = useRouter()
+  const { getToken, container } = useTurnstile(turnstileSiteKey)
+
+  /** O total dos produtos que o cliente confirmou depois de um `total_mudou`. */
+  const [confirmedProducts, setConfirmedProducts] = useState<number | null>(null)
+  const productsCents = confirmedProducts ?? cartSummary(lines).subtotalCents
+  const { pixCents } = orderTotals(productsCents, shipping?.seenCents ?? null)
+
+  const sendingRef = useRef(false)
+  const [sending, setSending] = useState(false)
+  const [problem, setProblem] = useState<Problem | null>(null)
+  const [created, setCreated] = useState<{ reference: string; pix: PixCode } | null>(null)
+  const messageRef = useRef<HTMLParagraphElement>(null)
+
+  useEffect(() => {
+    if (problem) messageRef.current?.focus()
+  }, [problem])
+
+  /** Uma tentativa: o resultado é o código gerado ou a recusa a mostrar. */
+  async function attempt(): Promise<Problem | null> {
+    const token = await getToken()
+    if (!token) return { message: ROBOT, action: 'retry' }
+    if (cartID === undefined || !email || !cpf || !contact || !delivery || !shipping) {
+      return { message: GENERIC, action: 'retry' }
+    }
+    const outcome = await initiateCheckoutPayment({
+      cartID,
+      secret: cartSecret(),
+      currency: 'BRL',
+      customerEmail: email,
+      payment: { method: 'pix' },
+      payer: { cpf },
+      contact,
+      delivery,
+      shipping: { service: shipping.service, seenCents: shipping.seenCents },
+      seenProductsCents: productsCents,
+      turnstileToken: token,
+    })
+    if (outcome.ok) {
+      if (!outcome.pix) return { message: GENERIC, action: 'retry' }
+      setCreated({ reference: outcome.reference, pix: outcome.pix })
+      return null
+    }
+    const { status, code, message, details } = outcome
+    const cents = centsOf(details)
+    if (code === 'frete_mudou' && cents !== null) {
+      save({ shipping: { ...shipping, seenCents: cents } })
+      return { message, action: 'confirm' }
+    }
+    if (code === 'total_mudou' && cents !== null) {
+      setConfirmedProducts(cents)
+      // O resumo refeito pelo carrinho de agora (mudado em outra aba, preço novo).
+      void refreshCart().catch(() => undefined)
+      return { message, action: 'confirm' }
+    }
+    if (code === 'frete_indisponivel' || code === 'endereco_cep') {
+      requestFocus({ field: 'postalCode', message })
+      router.push('/checkout/entrega')
+      return null
+    }
+    if (code === 'itens' || (status === 409 && !code)) return { message, action: 'cart' }
+    return { message, action: 'retry' }
+  }
+
+  async function generate() {
+    if (sendingRef.current) return
+    sendingRef.current = true
+    setSending(true)
+    try {
+      setProblem(await attempt())
+    } finally {
+      sendingRef.current = false
+      setSending(false)
+    }
+  }
+
+  const label =
+    problem?.action === 'confirm'
+      ? 'Confirmar'
+      : problem?.action === 'retry'
+        ? 'Tentar de novo'
+        : 'Gerar código Pix'
+
+  return (
+    <div data-slot="pix-panel" className="grid justify-items-start gap-3.5">
+      {created ? (
+        <PixResult pix={created.pix} pixCents={pixCents} />
+      ) : (
+        <>
+          {problem ? (
+            <p
+              ref={messageRef}
+              tabIndex={-1}
+              className={cn(
+                'flex items-start gap-1.5 text-sm text-pretty',
+                problem.action === 'confirm'
+                  ? 'text-feedback-aviso-texto'
+                  : 'text-feedback-erro-texto',
+              )}
+            >
+              <Icon name="alert" className="mt-0.5 shrink-0" />
+              <span>{problem.message}</span>
+            </p>
+          ) : null}
+          {problem?.action === 'cart' ? (
+            <Button asChild variant="secondary" size="md">
+              <Link href="/carrinho">Voltar ao carrinho</Link>
+            </Button>
+          ) : (
+            <Button
+              variant="highlight"
+              size="lg"
+              pending={sending}
+              onClick={generate}
+              className="w-full sm:w-auto"
+            >
+              {label}
+            </Button>
+          )}
+        </>
+      )}
+      {/* O desafio da Cloudflare, se ela pedir interação (sem ela, nada aparece). */}
+      <div ref={container} className="empty:hidden" />
+    </div>
+  )
+}

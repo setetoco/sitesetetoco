@@ -5,6 +5,7 @@ import { CheckoutStateProvider } from '@/components/Checkout/CheckoutState'
 import { PaymentStep } from '@/components/Checkout/PaymentStep'
 import type { CartLineData } from '@/lib/cart/lines'
 import type { CheckoutContact, CheckoutDelivery } from '@/lib/checkout/contract'
+import { TURNSTILE_TEST_SITE_KEY } from '@/lib/turnstile'
 
 import { memoryStorage } from '../helpers/memoryStorage'
 
@@ -27,6 +28,18 @@ vi.mock('@/components/Checkout/useCheckoutGuard', () => ({
     guard.calls.push(args)
     return guard.current
   },
+}))
+
+/**
+ * O painel do Pix (14B1) monta com o Pix marcado: o carrinho do plugin, o roteador e o
+ * Turnstile são falsos aqui (o painel é testado em `checkout-pix.int.spec.tsx`).
+ */
+vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
+  useCart: () => ({ cart: { id: 42 }, refreshCart: async () => undefined }),
+}))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
+vi.mock('@/components/Checkout/useTurnstile', () => ({
+  useTurnstile: () => ({ getToken: async () => null, failed: false, container: { current: null } }),
 }))
 
 const VELA: CartLineData = {
@@ -84,7 +97,7 @@ function deliverySaved(change: { delivery?: CheckoutDelivery; shipping?: object 
 const renderStep = () =>
   render(
     <CheckoutStateProvider>
-      <PaymentStep />
+      <PaymentStep turnstileSiteKey={TURNSTILE_TEST_SITE_KEY} />
     </CheckoutStateProvider>,
   )
 
@@ -295,9 +308,14 @@ describe('PaymentStep — escolha da forma', () => {
     expect(announcer.textContent).toMatch(/^Total: R\$\s81,90$/)
   })
 
-  test('nenhum painel de forma ainda (o Pix e o cartão chegam nas próximas tarefas)', () => {
+  test('com o Pix marcado, o painel do Pix aparece; o do cartão segue vazio (Tarefa 16)', () => {
     renderStep()
     act(() => fireEvent.click(radio('Pix')))
+    const panels = document.querySelectorAll('[data-slot="payment-panel"]')
+    expect(panels).toHaveLength(1)
+    expect(panels[0]!.querySelector('[data-slot="pix-panel"]')).toBeTruthy()
+    expect(within(methods()!).getByRole('button', { name: 'Gerar código Pix' })).toBeTruthy()
+    act(() => fireEvent.click(radio('Cartão de crédito')))
     expect(document.querySelector('[data-slot="payment-panel"]')).toBeNull()
     expect(within(methods()!).queryAllByRole('button')).toEqual([])
   })

@@ -22,6 +22,7 @@ import {
 import { CheckoutSteps } from './CheckoutSteps'
 import { CheckoutSummary } from './CheckoutSummary'
 import { DeliveryRecap, DeliveryRecapSkeleton, shippingName } from './DeliveryRecap'
+import { PixPanel } from './PixPanel'
 import { useCheckoutGuard } from './useCheckoutGuard'
 
 type Method = 'pix' | 'card'
@@ -195,9 +196,9 @@ function PaymentSkeleton() {
 }
 
 /**
- * A tela do Pagamento (spec "Telas" 11, 12, 14 e 15; checkout-pagamento.html), ainda
- * sem cobrança: as etapas, o `h1` (só para o leitor) e a tela pela guarda de entrada
- * (`useCheckoutGuard`, sem Pix reabrível até a Tarefa 14B):
+ * A tela do Pagamento (spec "Telas" 11, 12, 14 e 15; checkout-pagamento.html): as
+ * etapas, o `h1` (só para o leitor) e a tela pela guarda de entrada
+ * (`useCheckoutGuard`, sem Pix reabrível até a Tarefa 14B2):
  * - `checking`: o esqueleto;
  * - `error`: o carrinho não chegou (`CartLoadError`);
  * - `ready`: o resumo da Entrega (com "Alterar"), a escolha da forma e o resumo do
@@ -205,8 +206,10 @@ function PaymentSkeleton() {
  *   forma vem marcada (spec, Antimetas); o resumo segue a escolha (no Pix, "Desconto
  *   Pix" e o Total do Pix) e anuncia o Total novo. As parcelas do cartão são as da
  *   vitrine, sobre o Total com frete (`installmentPlan`); sem parcelamento, sem texto.
+ *   O Pix marcado mostra o `PixPanel` (gerar o código; o Turnstile com a chave
+ *   pública `turnstileSiteKey`, que a página passa); o cartão, nada ainda (Tarefa 16).
  */
-export function PaymentStep() {
+export function PaymentStep({ turnstileSiteKey }: { turnstileSiteKey: string }) {
   const { status, lines } = useCheckoutGuard('pagamento', { pixReopen: 'none' })
   const { contact, delivery, shipping } = useCheckoutState()
   const [method, setMethod] = useState<Method | null>(null)
@@ -258,6 +261,7 @@ export function PaymentStep() {
                     tag={PIX.tag}
                     checked={method === 'pix'}
                     onChoose={setMethod}
+                    panel={<PixPanel lines={lines} turnstileSiteKey={turnstileSiteKey} />}
                   />
                   <PaymentMethod
                     group={group}
