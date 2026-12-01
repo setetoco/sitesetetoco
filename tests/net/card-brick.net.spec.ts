@@ -1,5 +1,4 @@
 // @vitest-environment node
-import AxeBuilder from '@axe-core/playwright'
 import { chromium, type Browser, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
@@ -7,7 +6,9 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { patchBrickA11y } from '@/components/Checkout/brickA11y'
 import { brickCustomization } from '@/components/Checkout/CardPanel'
 
-import { smallTouchTargets } from '../helpers/touch'
+import { TOKENS_PATH } from '../../scripts/contrast/tokens'
+import { axeViolationsOf } from '../helpers/checkoutE2e'
+import { overflowingRight, smallTouchTargets } from '../helpers/touch'
 
 /**
  * Etapa 11, tarefa 16A (decisão do dono, 01/12/2026): o Card Payment Brick REAL (SDK JS
@@ -21,7 +22,6 @@ import { smallTouchTargets } from '../helpers/touch'
  */
 
 const ORIGIN = 'https://loja.teste'
-const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 /** As falhas do Brick sem o remendo (o que o remendo existe para cobrir). */
 const KNOWN = ['aria-input-field-name', 'frame-title', 'select-name', 'svg-img-alt']
 /** A largura do lugar do Brick no painel do Cartão, por largura de tela (passo 0). */
@@ -31,7 +31,7 @@ const TOTAL_CENTS = 8490
 
 /** As variáveis de tokens.css (`--nome: valor;`), como a página da loja as tem. */
 function tokens(): Record<string, string> {
-  const css = readFileSync('src/app/(app)/tokens.css', 'utf8')
+  const css = readFileSync(TOKENS_PATH, 'utf8')
   return Object.fromEntries(
     [...css.matchAll(/^\s*(--[a-z0-9-]+):\s*([^;]+);/gm)].map(([, name, value]) => [
       name!,
@@ -64,12 +64,6 @@ const PAGE = `<!doctype html>
 
 let browser: Browser
 let page: Page
-
-/** As regras do axe que falham na página (sem repetir), com os nós para a mensagem. */
-async function axe(target: Page) {
-  const { violations } = await new AxeBuilder({ page: target }).withTags(WCAG_TAGS).analyze()
-  return violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)
-}
 
 beforeAll(async () => {
   const publicKey = process.env.NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY ?? ''
@@ -140,7 +134,7 @@ async function screen(width: 1440 | 320) {
 describe('Card Payment Brick real com o remendo', () => {
   test('sem o remendo, o axe acusa só as 4 falhas conhecidas (o Mercado Pago não mudou a marcação)', async () => {
     await screen(1440)
-    const ids = [...new Set((await axe(page)).map((line) => line.split(':')[0]))].sort()
+    const ids = [...new Set((await axeViolationsOf(page)).map((line) => line.split(':')[0]))].sort()
     expect(ids).toEqual(KNOWN)
   })
 
@@ -149,15 +143,9 @@ describe('Card Payment Brick real com o remendo', () => {
     async (width) => {
       await screen(width)
       await page.evaluate(`(${patchBrickA11y.toString()})(document.getElementById('cartao'))`)
-      expect(await axe(page)).toEqual([])
+      expect(await axeViolationsOf(page)).toEqual([])
       expect(await smallTouchTargets(page, '#cartao')).toEqual([])
-      const overflow = await page.locator('#cartao').evaluate((root) => {
-        const right = root.getBoundingClientRect().right
-        return Array.from(root.querySelectorAll('*')).filter(
-          (element) => element.getBoundingClientRect().right > right + 1,
-        ).length
-      })
-      expect(overflow).toBe(0)
+      expect(await overflowingRight(page.locator('#cartao'))).toBe(0)
     },
   )
 })

@@ -71,14 +71,16 @@ export async function waitForFiniteAnimations(page: Page) {
   )
 }
 
+/** As violações WCAG 2.2 AA da página inteira, em "regra: alvo | alvo". */
+export async function axeViolationsOf(page: Page): Promise<string[]> {
+  const found = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
+  return found.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)
+}
+
 /** Página inteira (cabeçalho, etapas, conteúdo e rodapé) sem violação WCAG 2.2 AA. */
 export async function expectNoAxeViolations(page: Page) {
   await waitForFiniteAnimations(page)
-  const found = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
-  expect(
-    found.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`),
-    `axe em ${page.viewportSize()?.width} px`,
-  ).toEqual([])
+  expect(await axeViolationsOf(page), `axe em ${page.viewportSize()?.width} px`).toEqual([])
 }
 
 export const cartSummary = (page: Page) =>

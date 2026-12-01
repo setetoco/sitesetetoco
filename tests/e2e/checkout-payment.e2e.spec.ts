@@ -17,7 +17,7 @@ import {
 import { refreshPage } from '../helpers/devCache'
 import { fakeMercadoPagoSdk } from '../helpers/fakeMercadoPagoSdk'
 import { fakeTurnstile, TURNSTILE_HOST } from '../helpers/fakeTurnstile'
-import { smallTouchTargets } from '../helpers/touch'
+import { overflowingRight, smallTouchTargets } from '../helpers/touch'
 
 /**
  * Etapa 11, tarefa 14A: a tela do Pagamento, ainda sem cobrança (spec
@@ -315,15 +315,8 @@ test.describe('Pagamento do checkout', () => {
     await page.setViewportSize({ width: 320, height: 800 })
     await waitForFiniteAnimations(page)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
-    // nada do Brick sai do painel do cartão (o formulário dele pede 282 px; o painel tem
-    // menos, e a caixa da forma cortaria o resto)
-    const overflow = await brick(page).evaluate((root) => {
-      const right = root.closest('[data-slot="card-panel"]')!.getBoundingClientRect().right
-      return Array.from(root.querySelectorAll('*')).filter(
-        (element) => element.getBoundingClientRect().right > right + 1,
-      ).length
-    })
-    expect(overflow).toBe(0)
+    // nada do Brick passa do painel do cartão (o formulário dele pede 282 px)
+    expect(await overflowingRight(brick(page), '[data-slot="card-panel"]')).toBe(0)
   })
 
   test('toque mínimo de 44 px e sem rolagem lateral (320 px)', async ({ page }) => {

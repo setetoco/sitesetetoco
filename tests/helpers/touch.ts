@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 /**
  * Elementos clicáveis dentro de `root` cuja área clicável real (medida com
@@ -88,4 +88,17 @@ export function smallTouchTargets(page: Page, root = '#conteudo'): Promise<strin
     }
     return out
   }, root)
+}
+
+/**
+ * Quantos elementos dentro de `root` passam da borda direita (de `root`, ou do ancestral
+ * `boundary` que corta o que sobra). 0 = nada cortado nem empurrando a página.
+ */
+export function overflowingRight(root: Locator, boundary?: string): Promise<number> {
+  return root.evaluate((element, boundary) => {
+    const edge = (boundary ? element.closest(boundary)! : element).getBoundingClientRect().right
+    return Array.from(element.querySelectorAll('*')).filter(
+      (child) => child.getBoundingClientRect().right > edge + 1,
+    ).length
+  }, boundary)
 }
