@@ -3,26 +3,21 @@
 import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { cartSummary, type CartLineData } from '@/lib/cart/lines'
-import type { CheckoutStatus } from '@/lib/checkout/contract'
 import { formatBRL, LOCALE, TIME_ZONE } from '@/lib/locale'
 import { orderTotals, PAYMENT } from '@/lib/payment'
 import type { Cart } from '@/payload-types'
 import { cn } from '@/utilities/cn'
 
-import {
-  fetchCheckoutStatus,
-  initiateCheckoutPayment,
-  type CheckoutStatusResult,
-  type InitiateOutcome,
-} from './api'
+import { initiateCheckoutPayment, type InitiateOutcome } from './api'
 import { useCheckoutState } from './CheckoutState'
 import { BLOCKED, GENERIC, paymentRefusal, ROBOT } from './paymentRefusal'
 import { useDeviceId } from './useDeviceId'
+import { useStatusWatch } from './useStatusWatch'
 import { useTurnstile } from './useTurnstile'
 
 type PixCode = NonNullable<Extract<InitiateOutcome, { ok: true }>['pix']>
@@ -71,16 +66,10 @@ const GENERATE_LABEL = {
   renew: 'Gerar novo código',
 } as const
 
-/** A espera pelo estado da compra: uma consulta a cada 5 s com a aba à vista. */
-const WATCH_MS = 5_000
 /** Por quanto tempo a tela confere um pagamento "sendo confirmado" antes de deixar tentar de novo. */
 const CONFIRMING_MS = 60_000
 /** O fim da espera por uma tentativa em curso, contado de agora. */
 const confirmUntil = () => new Date(Date.now() + CONFIRMING_MS).toISOString()
-/** O prazo da última consulta, na hora em que o código vence. */
-const LAST_CHECK_MS = 10_000
-/** O maior prazo do `setTimeout` (acima dele, dispara na hora). */
-const MAX_TIMEOUT_MS = 2 ** 31 - 1
 
 const timeFormatter = new Intl.DateTimeFormat(LOCALE, {
   hour: '2-digit',
@@ -188,21 +177,16 @@ function PixResult({
 }
 
 /**
- * Espera pelo pagamento de uma tentativa (spec "Telas" 15; Servidor 7): o estado da
- * compra pela `reference`, a cada 5 s (a 1ª consulta já na hora com `now`), só com a
- * aba à vista (escondida, para; ao voltar, confere na hora), uma consulta por vez
- * (sair ou pausar aborta a que está no ar). Para em estado final:
+ * Espera pelo pagamento de uma tentativa (spec "Telas" 15; Servidor 7), pelo
+ * `useStatusWatch`. Para em estado final:
  * - `pago`/`em_analise` → `paid`;
  * - `expirado`/`cancelado`/`recusado` → `ended` com o estado;
- * - 400/404 (referência que o servidor não conhece) → `lost`;
- * - sem conexão ou 503: segue no próximo ciclo, sem aviso.
- * No `until` a espera para e o estado é conferido uma última vez, com prazo de
- * 10 s: o Pix pago no último instante vai ao `paid`; expirado, cancelado ou recusado, ao
- * `ended` com o estado; qualquer outra resposta, ou nenhuma, ao `ended` sem estado
- * (`null`: o prazo passou).
- * Um `round` novo recomeça a espera (depois do `lost`) já com uma consulta.
+ * - 400/404 (referência que o servidor não conhece) → `lost`.
+ * No `until`, a última consulta: o Pix pago no último instante vai ao `paid`; expirado,
+ * cancelado ou recusado, ao `ended` com o estado; qualquer outra resposta, ou nenhuma,
+ * ao `ended` sem estado (`null`: o prazo passou).
  */
-function useStatusWatch(
+function usePaymentWatch(
   watch: { reference: string; until: string; now: boolean } | null,
   round: number,
   on: {
@@ -211,92 +195,25 @@ function useStatusWatch(
     lost: () => void
   },
 ) {
-  const paid = useEffectEvent((reference: string) => on.paid(reference))
-  const ended = useEffectEvent((state: keyof typeof ENDED | null) => on.ended(state))
-  const lost = useEffectEvent(() => on.lost())
-  const reference = watch?.reference
-  const until = watch?.until
-  const now = round > 0 || watch?.now
-
-  useEffect(() => {
-    if (!reference || !until) return
-    let controller: AbortController | undefined
-    let timer: ReturnType<typeof setTimeout> | undefined
-    let clock: ReturnType<typeof setTimeout> | undefined
-    let stopped = false
-    const visible = () => document.visibilityState === 'visible'
-    const pause = () => {
-      clearTimeout(timer)
-      controller?.abort()
-    }
-    const onVisibility = () => (visible() ? void check() : pause())
-    const stop = () => {
-      stopped = true
-      pause()
-      clearTimeout(clock)
-      document.removeEventListener('visibilitychange', onVisibility)
-    }
-
-    const check = async () => {
-      if (stopped) return
-      pause()
-      const current = (controller = new AbortController())
-      let result: CheckoutStatusResult
-      try {
-        result = await fetchCheckoutStatus(reference, current.signal)
-      } catch {
-        return // abortada: quem abortou decide o próximo passo
+  useStatusWatch(watch, round, {
+    status: ({ estado }, reference) => {
+      if (estado === 'pago' || estado === 'em_analise') {
+        on.paid(reference)
+        return true
       }
-      if (stopped) return
-      if (result.ok) {
-        const { estado } = result.status
-        if (estado === 'pago' || estado === 'em_analise') {
-          stop()
-          return paid(reference)
-        }
-        if (estado !== 'aguardando') {
-          stop()
-          return ended(estado)
-        }
-      } else if (result.httpStatus === 400 || result.httpStatus === 404) {
-        stop()
-        return lost()
-      }
-      if (visible()) timer = setTimeout(() => void check(), WATCH_MS)
-    }
-
-    // O relógio da espera: na hora marcada, a última consulta (aba à vista ou não).
-    const expire = async () => {
-      stop()
-      const current = (controller = new AbortController())
-      let estado: CheckoutStatus['estado'] | undefined
-      const answered = fetchCheckoutStatus(reference, current.signal).then(
-        (result) => {
-          if (result.ok) estado = result.status.estado
-        },
-        () => undefined, // abortada
-      )
-      const deadline = new Promise<void>((resolve) => {
-        clock = setTimeout(resolve, LAST_CHECK_MS)
-      })
-      await Promise.race([answered, deadline])
-      clearTimeout(clock)
-      // Abortada antes do prazo: a tela saiu, e a última consulta não decide mais nada.
-      if (current.signal.aborted) return
-      current.abort()
-      if (estado === 'pago' || estado === 'em_analise') return paid(reference)
-      ended(
+      if (estado === 'aguardando') return false
+      on.ended(estado)
+      return true
+    },
+    expired: (status, reference) => {
+      const estado = status?.estado
+      if (estado === 'pago' || estado === 'em_analise') return on.paid(reference)
+      on.ended(
         estado === 'expirado' || estado === 'cancelado' || estado === 'recusado' ? estado : null,
       )
-    }
-    const left = Date.parse(until) - Date.now()
-    if (left <= MAX_TIMEOUT_MS) clock = setTimeout(() => void expire(), Math.max(0, left))
-
-    document.addEventListener('visibilitychange', onVisibility)
-    if (now) void check()
-    else if (visible()) timer = setTimeout(() => void check(), WATCH_MS)
-    return stop
-  }, [reference, until, round, now])
+    },
+    lost: on.lost,
+  })
 }
 
 /**
@@ -344,7 +261,7 @@ export function usePixWatch() {
   const coveredUntil = covered ? awaited.until : null
 
   // O código na tela.
-  useStatusWatch(
+  usePaymentWatch(
     shown ? { reference: shown.reference, until: shown.pix.expiresAt, now: false } : null,
     round,
     {
@@ -361,7 +278,7 @@ export function usePixWatch() {
     },
   )
   // A tentativa em curso.
-  useStatusWatch(
+  usePaymentWatch(
     awaited && !covered ? { reference: awaited.reference, until: awaited.until, now: true } : null,
     0,
     {
