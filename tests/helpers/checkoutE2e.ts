@@ -1,0 +1,99 @@
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { getPayload } from 'payload'
+
+import config from '../../src/payload.config.js'
+import { deleteCatalogFixtures, FIXTURE_PRODUCTS, seedCatalogFixtures } from './catalogFixtures'
+import { deleteDocsCreatedSince } from './cleanup'
+import { refreshDevCache, refreshPage, refreshProductPage } from './devCache'
+
+/**
+ * O carrinho e a Entrega do checkout no e2e (tests/e2e/checkout*.e2e.spec.ts): o 13
+ * na Pequena (R$ 32,90) do catálogo do e2e, posto no carrinho de convidado de um
+ * contexto novo, e a Entrega aberta pelo "Finalizar compra" do `/carrinho`.
+ */
+export const base = 'http://localhost:3000'
+export const entrega = `${base}/checkout/entrega`
+const DESKTOP = { width: 1440, height: 900 }
+const CART_PATH = '/carrinho'
+
+const GUIDE = FIXTURE_PRODUCTS.find(({ slug }) => slug === 'e2e-catalogo-13')!
+const SMALL = 'e2e-pequena'
+
+/**
+ * O `beforeAll` dos specs do checkout: grava o catálogo do e2e e compila no dev as
+ * rotas, antes das checagens com prazo curto.
+ */
+export async function seedCheckoutCatalog(request: APIRequestContext) {
+  const payload = await getPayload({ config })
+  if ((await seedCatalogFixtures(payload)) > 0) await refreshDevCache(request)
+  expect(await refreshProductPage(request, GUIDE.slug)).toBe(200)
+  for (const path of [CART_PATH, '/checkout/entrega']) {
+    expect(await refreshPage(request, path), path).toBe(200)
+  }
+}
+
+/** O `afterAll`: apaga os carrinhos da rodada (criados desde `startedAt`) e o catálogo. */
+export async function deleteCheckoutCatalog(request: APIRequestContext, startedAt: Date) {
+  const payload = await getPayload({ config })
+  await deleteDocsCreatedSince(startedAt)
+  await deleteCatalogFixtures(payload)
+  await refreshDevCache(request)
+  expect(await refreshProductPage(request, GUIDE.slug)).toBe(404)
+}
+
+/** O React já ligou os eventos neste elemento (o mesmo de cart.e2e.spec.ts). */
+export async function expectHydrated(target: Locator) {
+  await expect(async () => {
+    expect(
+      await target.evaluate((el) => Object.keys(el).some((key) => key.startsWith('__reactProps'))),
+    ).toBe(true)
+  }).toPass()
+}
+
+const headerCart = (page: Page) =>
+  page.getByRole('banner').getByRole('button', { name: /^Carrinho, / })
+
+/** O 13 na Pequena no carrinho e a página `/carrinho` aberta (pelo mini-carrinho), em 1440 px. */
+export async function guideInCartPage(page: Page) {
+  await page.setViewportSize(DESKTOP)
+  await page.goto(`${base}/produto/${GUIDE.slug}?variacao=${SMALL}`)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(GUIDE.title)
+  const buy = page
+    .getByRole('region', { name: 'Informações de compra' })
+    .getByRole('button', { name: 'Adicionar ao carrinho' })
+  await expectHydrated(buy)
+  await buy.click()
+  await expect(headerCart(page)).toHaveAccessibleName('Carrinho, 1 item')
+  await headerCart(page).click()
+  await page
+    .getByRole('dialog', { name: 'Seu carrinho' })
+    .getByRole('link', { name: 'Ver carrinho completo' })
+    .click()
+  await expect(page).toHaveURL(`${base}${CART_PATH}`)
+}
+
+/**
+ * Da `/carrinho` à Entrega pelo "Finalizar compra" do resumo, até a tela pronta
+ * (o formulário à vista) e sem aviso na tela (o `<li>` do toast, focável, não é
+ * alvo de toque).
+ */
+export async function cartToDelivery(page: Page) {
+  const finish = page
+    .getByRole('complementary', { name: 'Resumo do pedido' })
+    .getByRole('link', { name: 'Finalizar compra' })
+  await expectHydrated(finish)
+  await finish.click()
+  await expect(page).toHaveURL(entrega)
+  await expectDeliveryReady(page)
+}
+
+export async function expectDeliveryReady(page: Page) {
+  await expect(page.getByRole('button', { name: 'Continuar para o pagamento' })).toBeVisible()
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 })
+}
+
+/** A Entrega aberta com o 13 na Pequena no carrinho. */
+export async function openDelivery(page: Page) {
+  await guideInCartPage(page)
+  await cartToDelivery(page)
+}

@@ -1,15 +1,16 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Locator, type Page, type Request } from '@playwright/test'
-import { getPayload } from 'payload'
+import { expect, test, type Page, type Request } from '@playwright/test'
 
-import config from '../../src/payload.config.js'
 import {
-  deleteCatalogFixtures,
-  FIXTURE_PRODUCTS,
-  seedCatalogFixtures,
-} from '../helpers/catalogFixtures'
-import { deleteDocsCreatedSince } from '../helpers/cleanup'
-import { refreshDevCache, refreshPage, refreshProductPage } from '../helpers/devCache'
+  base,
+  cartToDelivery,
+  deleteCheckoutCatalog,
+  entrega,
+  expectDeliveryReady,
+  guideInCartPage,
+  openDelivery,
+  seedCheckoutCatalog,
+} from '../helpers/checkoutE2e'
 import { smallTouchTargets } from '../helpers/touch'
 
 /**
@@ -25,88 +26,20 @@ import { smallTouchTargets } from '../helpers/touch'
  * espera o carrinho; tarefa 13D1B). O `beforeAll` grava o catálogo do e2e; o
  * `afterAll` apaga os carrinhos da rodada e o catálogo.
  */
-const base = 'http://localhost:3000'
-const entrega = `${base}/checkout/entrega`
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
-const DESKTOP = { width: 1440, height: 900 }
-const CART_PATH = '/carrinho'
-
-const GUIDE = FIXTURE_PRODUCTS.find(({ slug }) => slug === 'e2e-catalogo-13')!
-const SMALL = 'e2e-pequena'
 
 const startedAt = new Date()
 
 test.beforeAll(async ({ request }) => {
   // A 1ª chamada ao Payload neste processo sobe o schema: pode passar de 30 s.
   test.setTimeout(120_000)
-  const payload = await getPayload({ config })
-  if ((await seedCatalogFixtures(payload)) > 0) await refreshDevCache(request)
-  expect(await refreshProductPage(request, GUIDE.slug)).toBe(200)
-  // Também compila as rotas no dev, antes das checagens com prazo curto.
-  for (const path of [CART_PATH, '/checkout/entrega']) {
-    expect(await refreshPage(request, path), path).toBe(200)
-  }
+  await seedCheckoutCatalog(request)
 })
 
 test.afterAll(async ({ request }) => {
   test.setTimeout(120_000)
-  const payload = await getPayload({ config })
-  await deleteDocsCreatedSince(startedAt)
-  await deleteCatalogFixtures(payload)
-  await refreshDevCache(request)
-  expect(await refreshProductPage(request, GUIDE.slug)).toBe(404)
+  await deleteCheckoutCatalog(request, startedAt)
 })
-
-/** O React já ligou os eventos neste elemento (o mesmo de cart.e2e.spec.ts). */
-async function expectHydrated(target: Locator) {
-  await expect(async () => {
-    expect(
-      await target.evaluate((el) => Object.keys(el).some((key) => key.startsWith('__reactProps'))),
-    ).toBe(true)
-  }).toPass()
-}
-
-const headerCart = (page: Page) =>
-  page.getByRole('banner').getByRole('button', { name: /^Carrinho, / })
-
-/** O 13 na Pequena no carrinho e a página `/carrinho` aberta (pelo mini-carrinho), em 1440 px. */
-async function guideInCartPage(page: Page) {
-  await page.setViewportSize(DESKTOP)
-  await page.goto(`${base}/produto/${GUIDE.slug}?variacao=${SMALL}`)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(GUIDE.title)
-  const buy = page
-    .getByRole('region', { name: 'Informações de compra' })
-    .getByRole('button', { name: 'Adicionar ao carrinho' })
-  await expectHydrated(buy)
-  await buy.click()
-  await expect(headerCart(page)).toHaveAccessibleName('Carrinho, 1 item')
-  await headerCart(page).click()
-  await page
-    .getByRole('dialog', { name: 'Seu carrinho' })
-    .getByRole('link', { name: 'Ver carrinho completo' })
-    .click()
-  await expect(page).toHaveURL(`${base}${CART_PATH}`)
-}
-
-/**
- * Da `/carrinho` à Entrega pelo "Finalizar compra" do resumo, até a tela pronta
- * (o formulário à vista) e sem aviso na tela (o `<li>` do toast, focável, não é
- * alvo de toque).
- */
-async function cartToDelivery(page: Page) {
-  const finish = page
-    .getByRole('complementary', { name: 'Resumo do pedido' })
-    .getByRole('link', { name: 'Finalizar compra' })
-  await expectHydrated(finish)
-  await finish.click()
-  await expect(page).toHaveURL(entrega)
-  await expectDeliveryReady(page)
-}
-
-async function expectDeliveryReady(page: Page) {
-  await expect(page.getByRole('button', { name: 'Continuar para o pagamento' })).toBeVisible()
-  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 })
-}
 
 /** O `GET /api/users/me` do login da loja (`src/providers/Auth`), sem consulta. */
 const LOGIN_READ = `${base}/api/users/me`
@@ -157,12 +90,6 @@ async function holdCartReadsUntilLogin(page: Page) {
     await route.continue()
   })
   return { held: () => navigation.held }
-}
-
-/** A Entrega aberta com o 13 na Pequena no carrinho. */
-async function openDelivery(page: Page) {
-  await guideInCartPage(page)
-  await cartToDelivery(page)
 }
 
 test.describe('moldura do checkout', () => {
