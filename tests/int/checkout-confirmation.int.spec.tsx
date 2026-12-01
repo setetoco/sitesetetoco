@@ -441,25 +441,21 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
   // A página "saiu": a guarda da saída (uma vez) de um teste não sobra para o próximo.
   afterEach(() => void window.dispatchEvent(new Event('pagehide')))
 
-  test.each<[string, CheckoutStatus]>([
-    ['pago', PAGO],
-    ['em_analise', { estado: 'em_analise' }],
-  ])(
-    '%s → as 2 chaves saem, o estado do checkout é limpo e a página recarrega 1 vez; nenhuma chamada a /api/carts',
-    async (_, value) => {
-      answer(value)
-      await renderWithState()
-      expect(savedKeys()).toEqual([null, null])
-      expect(checkoutEmail()).toBe('')
-      expect(sessionStorage.getItem('checkout')).toBeNull()
-      expect(replace).toHaveBeenCalledTimes(1)
-      expect(replace).toHaveBeenCalledWith(HREF)
-      expect(cartCalls()).toEqual([])
-    },
-  )
+  test('pago → as 2 chaves saem, o estado do checkout é limpo e a página recarrega 1 vez; nenhuma chamada a /api/carts', async () => {
+    answer(PAGO)
+    await renderWithState()
+    expect(savedKeys()).toEqual([null, null])
+    expect(checkoutEmail()).toBe('')
+    expect(sessionStorage.getItem('checkout')).toBeNull()
+    expect(replace).toHaveBeenCalledTimes(1)
+    expect(replace).toHaveBeenCalledWith(HREF)
+    expect(cartCalls()).toEqual([])
+  })
 
+  // `em_analise` ainda pode terminar em recusa: o cliente voltaria ao Pagamento sem carrinho.
   test.each<[string, CheckoutStatus | number]>([
     ['aguardando', { estado: 'aguardando' }],
+    ['em_analise', { estado: 'em_analise' }],
     ['recusado', { estado: 'recusado' }],
     ['expirado', { estado: 'expirado' }],
     ['cancelado', { estado: 'cancelado' }],
@@ -484,15 +480,19 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     expect(replace).not.toHaveBeenCalled()
   })
 
-  test('em análise, de volta a aguardando e depois pago na mesma página → uma recarga só', async () => {
+  test('em análise e depois pago na mesma página → o carrinho fica na análise e sai, uma vez, no pago', async () => {
     answer({ estado: 'em_analise' })
     await renderWithState()
-    answer({ estado: 'aguardando' })
     await advance(5_000)
-    expect(title().textContent).toBe('Confirmando seu pagamento…')
+    expect(title().textContent).toBe('Pagamento em análise')
+    expect(savedKeys()).toEqual(['42', 'segredo-do-convidado'])
+    expect(checkoutEmail()).toBe(EMAIL)
+    expect(replace).not.toHaveBeenCalled()
     answer(PAGO)
     await advance(5_000)
     expect(title().textContent).toBe('Pedido nº 123 confirmado')
+    expect(savedKeys()).toEqual([null, null])
+    expect(checkoutEmail()).toBe('')
     expect(replace).toHaveBeenCalledTimes(1)
   })
 

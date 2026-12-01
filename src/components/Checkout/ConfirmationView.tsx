@@ -33,8 +33,12 @@ const waitFrom = (now: boolean): Watch => ({
 })
 /** Estados que não mudam mais: a espera para. */
 const FINAL: readonly Estado[] = ['pago', 'recusado', 'expirado', 'cancelado']
-/** Estados em que a compra foi feita: o carrinho sai do navegador (`forgetPurchasedCart`). */
-const PURCHASED: readonly Estado[] = ['pago', 'em_analise']
+/**
+ * Estados em que o carrinho comprado sai do navegador (`forgetPurchasedCart`): só o `pago`.
+ * Em `em_analise` ele fica: a análise pode terminar em recusa, e o cliente volta ao
+ * Pagamento com o carrinho.
+ */
+const PURCHASED: readonly Estado[] = ['pago']
 
 const LOADING_TITLE = 'Pedido'
 const STOPPED = 'Esta página parou de se atualizar sozinha.'
@@ -253,8 +257,8 @@ function ConfirmationSkeleton() {
  * estado leva o foco ao título novo (o foco é o anúncio). Sem JavaScript, o aviso
  * (`CheckoutNoScript`) e nada mais.
  *
- * No 1º `pago` ou `em_analise`, uma vez, o carrinho comprado sai do navegador
- * (`forgetPurchasedCart`).
+ * No 1º `pago` (nunca em `em_analise`: ver `PURCHASED`), uma vez, o carrinho comprado sai
+ * do navegador (`forgetPurchasedCart`).
  */
 export function ConfirmationView({ reference }: { reference: string }) {
   const heading = useStepHeadingFocus()
