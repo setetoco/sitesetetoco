@@ -264,7 +264,9 @@ test.describe('Pagamento do checkout', () => {
     await expect(page.getByRole('button', { name: 'Gerar código Pix' })).toBeVisible()
     // o painel do Pix carregou o script: o falso, respondido aqui
     await expect
-      .poll(() => page.evaluate(() => (window as { turnstile?: { fake?: boolean } }).turnstile?.fake))
+      .poll(() =>
+        page.evaluate(() => (window as { turnstile?: { fake?: boolean } }).turnstile?.fake),
+      )
       .toBe(true)
     expect(seen.length).toBeGreaterThan(0)
     expect(seen.filter((url) => !turnstile.served.includes(url))).toEqual([])

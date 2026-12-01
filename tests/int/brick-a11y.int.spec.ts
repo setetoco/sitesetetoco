@@ -114,10 +114,12 @@ describe('patchBrickA11y — o que ele põe', () => {
 
   test('ícone sem nome vira decorativo; o do CVV e o que tem <title>, que têm nome, seguem com ele', () => {
     const root = mountBrick({ errors: true })
-    root.querySelector('form')!.insertAdjacentHTML(
-      'beforeend',
-      '<svg id="com-titulo" role="img"><title>Cartão</title></svg>',
-    )
+    root
+      .querySelector('form')!
+      .insertAdjacentHTML(
+        'beforeend',
+        '<svg id="com-titulo" role="img"><title>Cartão</title></svg>',
+      )
     patchBrickA11y(root)
     expect(root.querySelector('#com-titulo')!.hasAttribute('aria-hidden')).toBe(false)
     const icons = Array.from(root.querySelectorAll('svg[role="img"]'))

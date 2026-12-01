@@ -179,10 +179,7 @@ function CardBrick({
             ...(cpf ? { identification: { type: 'CPF', number: cpf } } : {}),
           },
         },
-        customization: brickCustomization(
-          totalCents,
-          getComputedStyle(document.documentElement),
-        ),
+        customization: brickCustomization(totalCents, getComputedStyle(document.documentElement)),
         callbacks: {
           onReady: () => {
             if (!active) return
