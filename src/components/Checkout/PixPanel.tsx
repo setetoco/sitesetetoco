@@ -8,12 +8,18 @@ import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { cartSummary, type CartLineData } from '@/lib/cart/lines'
+import type { CheckoutStatus } from '@/lib/checkout/contract'
 import { formatBRL, LOCALE, TIME_ZONE } from '@/lib/locale'
 import { orderTotals, PAYMENT } from '@/lib/payment'
 import type { Cart } from '@/payload-types'
 import { cn } from '@/utilities/cn'
 
-import { fetchCheckoutStatus, initiateCheckoutPayment, type InitiateOutcome } from './api'
+import {
+  fetchCheckoutStatus,
+  initiateCheckoutPayment,
+  type CheckoutStatusResult,
+  type InitiateOutcome,
+} from './api'
 import { useCheckoutState } from './CheckoutState'
 import { useTurnstile } from './useTurnstile'
 
@@ -52,6 +58,8 @@ const GENERATE_LABEL = {
 
 /** A espera pelo estado da compra: uma consulta a cada 5 s com a aba à vista. */
 const WATCH_MS = 5_000
+/** O prazo da última consulta, na hora em que o código vence. */
+const LAST_CHECK_MS = 10_000
 /** O maior prazo do `setTimeout` (acima dele, dispara na hora). */
 const MAX_TIMEOUT_MS = 2 ** 31 - 1
 
@@ -174,7 +182,9 @@ function PixResult({
  * - `expirado`/`cancelado`/`recusado` → `ended` com o motivo;
  * - 400/404 (referência que o servidor não conhece) → `lost`;
  * - sem conexão ou 503: segue no próximo ciclo, sem aviso.
- * No `expiresAt`, mesmo sem resposta do servidor, para com `ended` ("venceu").
+ * No `expiresAt` a espera para e o estado é conferido uma última vez, com prazo de
+ * 10 s: o Pix pago no último instante vai ao `paid`; cancelado ou recusado, ao `ended`
+ * com o motivo; qualquer outra resposta, ou nenhuma, ao `ended` ("venceu").
  * Um `round` novo recomeça a espera (depois do `lost`) já com uma consulta.
  */
 function useStatusWatch(
@@ -203,17 +213,19 @@ function useStatusWatch(
       clearTimeout(timer)
       controller?.abort()
     }
+    const onVisibility = () => (visible() ? void check() : pause())
     const stop = () => {
       stopped = true
       pause()
       clearTimeout(clock)
+      document.removeEventListener('visibilitychange', onVisibility)
     }
 
     const check = async () => {
       if (stopped) return
       pause()
       const current = (controller = new AbortController())
-      let result: Awaited<ReturnType<typeof fetchCheckoutStatus>>
+      let result: CheckoutStatusResult
       try {
         result = await fetchCheckoutStatus(reference, current.signal)
       } catch {
@@ -237,26 +249,35 @@ function useStatusWatch(
       if (visible()) timer = setTimeout(() => void check(), WATCH_MS)
     }
 
-    // O relógio do código: vence na hora marcada, responda o servidor ou não.
-    const left = Date.parse(expiresAt) - Date.now()
-    if (left <= MAX_TIMEOUT_MS) {
-      clock = setTimeout(
-        () => {
-          stop()
-          ended(ENDED.expirado)
+    // O relógio do código: na hora marcada, a última consulta (aba à vista ou não).
+    const expire = async () => {
+      stop()
+      const current = (controller = new AbortController())
+      let estado: CheckoutStatus['estado'] | undefined
+      const answered = fetchCheckoutStatus(reference, current.signal).then(
+        (result) => {
+          if (result.ok) estado = result.status.estado
         },
-        Math.max(0, left),
+        () => undefined, // abortada
       )
+      const deadline = new Promise<void>((resolve) => {
+        clock = setTimeout(resolve, LAST_CHECK_MS)
+      })
+      await Promise.race([answered, deadline])
+      clearTimeout(clock)
+      // Abortada antes do prazo: a tela saiu, e a última consulta não decide mais nada.
+      if (current.signal.aborted) return
+      current.abort()
+      if (estado === 'pago' || estado === 'em_analise') return paid(reference)
+      ended(estado === 'cancelado' || estado === 'recusado' ? ENDED[estado] : ENDED.expirado)
     }
+    const left = Date.parse(expiresAt) - Date.now()
+    if (left <= MAX_TIMEOUT_MS) clock = setTimeout(() => void expire(), Math.max(0, left))
 
-    const onVisibility = () => (visible() ? void check() : pause())
     document.addEventListener('visibilitychange', onVisibility)
     if (round > 0) void check()
     else if (visible()) timer = setTimeout(() => void check(), WATCH_MS)
-    return () => {
-      stop()
-      document.removeEventListener('visibilitychange', onVisibility)
-    }
+    return stop
   }, [reference, expiresAt, round])
 }
 

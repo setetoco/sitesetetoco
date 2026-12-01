@@ -627,7 +627,94 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     },
   )
 
-  test('venceu pelo relógio, sem resposta do servidor → "Gerar novo código", anunciado uma vez', async () => {
+  test.each(['pago', 'em_analise'])(
+    'no vencimento confere o estado uma última vez: %s → a Confirmação, sem "venceu"',
+    async (state) => {
+      await generated()
+      // aba escondida: nenhuma consulta a cada 5 s, só a do vencimento
+      await setVisibility('hidden')
+      estado.mockReturnValue({ status: 200, body: { estado: state } })
+      await advance(2 * 60_000)
+      expect(estado.mock.calls).toEqual([[REF]])
+      expect(router.replace).toHaveBeenCalledWith(PAID_URL)
+      expect(qr()).toBeTruthy()
+      expect(notice().textContent).toBe('')
+      await advance(60_000)
+      expect(checks()).toBe(1)
+      expect(router.replace).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  test.each([
+    ['aguardando', { status: 200, body: { estado: 'aguardando' } }, ENDED.expirado],
+    ['expirado', { status: 200, body: { estado: 'expirado' } }, ENDED.expirado],
+    ['cancelado', { status: 200, body: { estado: 'cancelado' } }, ENDED.cancelado],
+    ['recusado', { status: 200, body: { estado: 'recusado' } }, ENDED.recusado],
+    ['503', { status: 503, body: null }, ENDED.expirado],
+    ['404', { status: 404, body: null }, ENDED.expirado],
+  ])(
+    'no vencimento, a última consulta em %s → o código sai com o motivo e "Gerar novo código"',
+    async (_name, reply, reason) => {
+      await generated()
+      await setVisibility('hidden')
+      estado.mockReturnValue(reply)
+      await advance(2 * 60_000 - 1)
+      expect(checks()).toBe(0)
+      expect(qr()).toBeTruthy()
+      await advance(1)
+      expect(checks()).toBe(1)
+      expect(qr()).toBeNull()
+      expect(notice().textContent).toBe(reason)
+      expect(button('Gerar novo código')).toBeTruthy()
+      expect(router.replace).not.toHaveBeenCalled()
+    },
+  )
+
+  test('no vencimento sem conexão → "Este código Pix venceu" e "Gerar novo código"', async () => {
+    await generated()
+    vi.stubGlobal('fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(url).startsWith('/checkout/estado')) return fakeFetch(url, init)
+      throw new TypeError('Failed to fetch')
+    })
+    await advance(2 * 60_000)
+    expect(qr()).toBeNull()
+    expect(notice().textContent).toBe(ENDED.expirado)
+    expect(button('Gerar novo código')).toBeTruthy()
+  })
+
+  test('no vencimento, a última consulta sem resposta: em 10 s o código vence (e a resposta atrasada não muda nada)', async () => {
+    await generated()
+    await setVisibility('hidden')
+    let answer!: (reply: Reply) => void
+    estado.mockReturnValue(new Promise<Reply>((resolve) => (answer = resolve)))
+    await advance(2 * 60_000 + 9_999)
+    expect(checks()).toBe(1)
+    expect(qr()).toBeTruthy()
+    await advance(1)
+    expect(qr()).toBeNull()
+    expect(notice().textContent).toBe(ENDED.expirado)
+    await act(async () => answer({ status: 200, body: { estado: 'pago' } }))
+    await settle()
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  test('sair da tela durante a última consulta: nenhum temporizador fica e a resposta atrasada não navega', async () => {
+    await generated()
+    await setVisibility('hidden')
+    let answer!: (reply: Reply) => void
+    estado.mockReturnValue(new Promise<Reply>((resolve) => (answer = resolve)))
+    await advance(2 * 60_000)
+    expect(checks()).toBe(1)
+    cleanup()
+    expect(vi.getTimerCount()).toBe(0)
+    await act(async () => answer({ status: 200, body: { estado: 'pago' } }))
+    await settle()
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  test('venceu pelo relógio, com o servidor ainda em "aguardando" → "Gerar novo código", anunciado uma vez', async () => {
     await generated()
     const said: string[] = []
     new MutationObserver(() => said.push(notice().textContent ?? '')).observe(notice(), {
