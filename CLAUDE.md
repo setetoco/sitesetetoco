@@ -6,7 +6,7 @@ Brazilian e-commerce store. Only Brazil, prices in BRL, physical inventory.
 
 - Scope: read `docs/escopo.md`. Build only items from "1ª venda". Never build items from "Depois da 1ª venda".
 - Stack: read `docs/stack.md`. Do not add or replace tools without asking.
-- Claude Code tools (plugins, skills, MCPs): read `docs/claude-tools.md`. Do not install, enable, disable or replace them without asking. For each planned task and each subagent prompt, choose the tools from its "Quando usar cada ferramenta" table and show the owner what goes in and what stays out, with a one-line reason for each (in a prompt, that is its Ferramentas section). Showing is not asking for approval.
+- Claude Code tools (plugins, skills, MCPs): read `docs/claude-tools.md`. Do not install, enable, disable or replace them without asking. For each planned task and each subagent prompt, choose the tools from its "Quando usar cada ferramenta" table and show the owner what goes in and what stays out, with a one-line reason for each (in a prompt, that is its Ferramentas section). Showing the tools is not asking for approval, but the subagent prompt itself needs the owner's OK before it is dispatched; a prompt edited after the OK is shown again.
 - Roadmap: read `docs/roadmap.md`. Work only on the current stage (first one not marked ✅).
 - Design: read `docs/design.md` before any visual, UI or customer-facing text work.
 
