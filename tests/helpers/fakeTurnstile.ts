@@ -35,15 +35,24 @@ const SCRIPT = `(() => {
 })()`
 
 /**
- * Troca o Turnstile da Cloudflare pelo falso nesta página (spec do checkout, Escolhas
- * 5: e2e sem rede de terceiros): todo pedido ao host dela é respondido aqui, com o
- * script falso, e nada sai do navegador. `served` lista o que foi respondido.
+ * Troca o script de terceiro de `host` pelo falso `body` nesta página (spec do checkout,
+ * Escolhas 5: e2e sem rede de terceiros): todo pedido a esse host é respondido aqui, e nada
+ * sai do navegador. `served` lista o que foi respondido.
  */
-export async function fakeTurnstile(page: Page): Promise<{ served: string[] }> {
+export async function fakeScript(
+  page: Page,
+  host: string,
+  body: string,
+): Promise<{ served: string[] }> {
   const served: string[] = []
-  await page.route(`https://${TURNSTILE_HOST}/**`, (route) => {
+  await page.route(`https://${host}/**`, (route) => {
     served.push(route.request().url())
-    return route.fulfill({ status: 200, contentType: 'text/javascript', body: SCRIPT })
+    return route.fulfill({ status: 200, contentType: 'text/javascript', body })
   })
   return { served }
+}
+
+/** Troca o Turnstile da Cloudflare pelo falso nesta página (`fakeScript`). */
+export function fakeTurnstile(page: Page): Promise<{ served: string[] }> {
+  return fakeScript(page, TURNSTILE_HOST, SCRIPT)
 }

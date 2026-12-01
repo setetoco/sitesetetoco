@@ -309,7 +309,7 @@ test.describe('Pagamento do checkout', () => {
     expect(seen.filter((url) => !mercadoPago.served.includes(url))).toEqual([])
   })
 
-  test('Cartão: toque mínimo de 44 px e sem rolagem lateral (320 px)', async ({ page }) => {
+  test('Cartão: nada cortado e sem rolagem lateral (320 px)', async ({ page }) => {
     await openPayment(page)
     await chooseCard(page)
     await page.setViewportSize({ width: 320, height: 800 })
@@ -324,7 +324,6 @@ test.describe('Pagamento do checkout', () => {
       ).length
     })
     expect(overflow).toBe(0)
-    expect(await smallTouchTargets(page)).toEqual([])
   })
 
   test('toque mínimo de 44 px e sem rolagem lateral (320 px)', async ({ page }) => {
