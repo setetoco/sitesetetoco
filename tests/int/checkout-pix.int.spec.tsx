@@ -47,15 +47,17 @@ vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({ useCart: () => plu
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
 
+/** O que uma tentativa do Turnstile dá: o token, ou por que não há um. */
+type TurnstileResult = { token: string } | { token: null; reason: 'blocked' | 'failed' }
 /** O Turnstile falso: um token novo a cada pedido (`token-1`, `token-2`…), ou o que o teste disser. */
 const turnstile = vi.hoisted(() => ({
   siteKeys: [] as string[],
-  getToken: vi.fn<() => Promise<string | null>>(),
+  getToken: vi.fn<() => Promise<TurnstileResult>>(),
 }))
 vi.mock('@/components/Checkout/useTurnstile', () => ({
   useTurnstile: (siteKey: string) => {
     turnstile.siteKeys.push(siteKey)
-    return { getToken: turnstile.getToken, failed: false, container: { current: null } }
+    return { getToken: turnstile.getToken, container: { current: null } }
   },
 }))
 
@@ -208,7 +210,7 @@ beforeEach(() => {
   openPix.mockReturnValue({ status: 200, body: { reference: null } })
   estado.mockReturnValue({ status: 200, body: { estado: 'aguardando' } })
   let issued = 0
-  turnstile.getToken.mockImplementation(async () => `token-${++issued}`)
+  turnstile.getToken.mockImplementation(async () => ({ token: `token-${++issued}` }))
   turnstile.siteKeys = []
   localStorage.setItem('cart_secret', 'segredo-do-convidado')
   sessionStorage.setItem(
@@ -606,8 +608,35 @@ describe('PixPanel — respostas de erro', () => {
     expect(button('Tentar de novo')).toBeTruthy()
   })
 
+  test('a verificação de segurança não carregou (bloqueador, firewall) → o texto que diz o que fazer, nenhuma chamada e "Tentar de novo"', async () => {
+    const BLOCKED =
+      'Não conseguimos carregar a verificação de segurança. Confira a internet, desative o bloqueador de anúncios para este site e tente de novo.'
+    turnstile.getToken.mockResolvedValueOnce({ token: null, reason: 'blocked' })
+    turnstile.getToken.mockResolvedValueOnce({ token: null, reason: 'blocked' })
+    initiate.mockResolvedValue({ status: 200, body: CREATED })
+    await renderStep()
+    await choosePix()
+    await generate()
+    await settle()
+    expect(focusedText()).toBe(BLOCKED)
+    expect(initiate).not.toHaveBeenCalled()
+
+    // de novo bloqueada: o mesmo texto, nunca o do robô
+    await click(button('Tentar de novo'))
+    await settle()
+    expect(focusedText()).toBe(BLOCKED)
+    expect(panel().textContent).not.toContain(ROBOT)
+    expect(initiate).not.toHaveBeenCalled()
+
+    // liberada: a tentativa seguinte gera o código
+    await click(button('Tentar de novo'))
+    await settle()
+    expect(bodies()[0]!.turnstileToken).toBe('token-1')
+    expect(within(panel()).getByRole('img')).toBeTruthy()
+  })
+
   test('Turnstile falhou → mensagem e nenhuma chamada; a recusa 403 do servidor mostra o mesmo texto', async () => {
-    turnstile.getToken.mockResolvedValueOnce(null)
+    turnstile.getToken.mockResolvedValueOnce({ token: null, reason: 'failed' })
     initiate.mockResolvedValue({ status: 200, body: refused(403, ROBOT, { code: 'turnstile' }) })
     await renderStep()
     await choosePix()
@@ -1165,11 +1194,11 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
     const { useTurnstile } = await vi.importActual<
       typeof import('@/components/Checkout/useTurnstile')
     >('@/components/Checkout/useTurnstile')
-    type Seen = Pick<ReturnType<typeof useTurnstile>, 'getToken' | 'failed'>
+    type Seen = Pick<ReturnType<typeof useTurnstile>, 'getToken'>
     const hook = {} as { current: Seen }
     function Host({ onRender }: { onRender: (seen: Seen) => void }) {
-      const { getToken, failed, container } = useTurnstile(TURNSTILE_TEST_SITE_KEY)
-      useEffect(() => onRender({ getToken, failed }))
+      const { getToken, container } = useTurnstile(TURNSTILE_TEST_SITE_KEY)
+      useEffect(() => onRender({ getToken }))
       return <div ref={container} />
     }
     render(
@@ -1194,52 +1223,71 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
     Object.assign(window, { turnstile: api })
     await act(async () => void scripts()[0]!.dispatchEvent(new Event('load')))
 
-    let first: string | null = null
-    let second: string | null = null
+    let first: TurnstileResult | undefined
+    let second: TurnstileResult | undefined
     await act(async () => {
       first = await hook.current.getToken()
       second = await hook.current.getToken()
     })
-    expect([first, second]).toEqual(['cf-token-1', 'cf-token-2'])
+    expect([first, second]).toEqual([{ token: 'cf-token-1' }, { token: 'cf-token-2' }])
     expect(api.render).toHaveBeenCalledTimes(2)
     for (const [, options] of api.render.mock.calls) {
       expect(options).toMatchObject({ sitekey: TURNSTILE_TEST_SITE_KEY, execution: 'execute' })
     }
     // cada widget sai depois de dar o token (o da Cloudflare vale uma vez só)
     expect(api.remove).toHaveBeenCalledTimes(2)
-    expect(hook.current.failed).toBe(false)
     // e o prazo de cada tentativa sai junto: nenhum temporizador fica para trás
     expect(vi.getTimerCount()).toBe(0)
   })
 
   const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
 
-  test('desafio sem resposta da Cloudflare: em 30 s a tentativa dá null e o widget sai', async () => {
+  test('desafio sem resposta da Cloudflare: em 30 s a tentativa acaba sem token (`failed`) e o widget sai', async () => {
     const hook = await mountHook()
     const api = fakeApi()
     api.execute.mockImplementation(() => undefined)
     Object.assign(window, { turnstile: api })
     await act(async () => void scripts()[0]!.dispatchEvent(new Event('load')))
 
-    let token: string | null | undefined
+    let token: TurnstileResult | undefined
     void hook.current.getToken().then((value) => (token = value))
     await advance(29_999)
     expect(api.execute).toHaveBeenCalledTimes(1)
     expect(token).toBeUndefined()
     expect(api.remove).not.toHaveBeenCalled()
     await advance(1)
-    expect(token).toBeNull()
+    expect(token).toEqual({ token: null, reason: 'failed' })
     expect(api.remove.mock.calls).toEqual([['w1']])
   })
 
-  test('script pendurado (nem carrega nem falha): em 30 s dá null; se chegar depois, nada é desenhado e a tentativa seguinte funciona', async () => {
+  test('o desafio deu erro (a Cloudflare recusou) → sem token, `failed`', async () => {
     const hook = await mountHook()
-    let token: string | null | undefined
+    const api = fakeApi()
+    api.execute.mockImplementation(() => {
+      const [, options] = api.render.mock.calls.at(-1)!
+      queueMicrotask(() =>
+        (options as Options & { 'error-callback': () => void })['error-callback'](),
+      )
+    })
+    Object.assign(window, { turnstile: api })
+    await act(async () => void scripts()[0]!.dispatchEvent(new Event('load')))
+
+    let token: TurnstileResult | undefined
+    await act(async () => {
+      token = await hook.current.getToken()
+    })
+    expect(token).toEqual({ token: null, reason: 'failed' })
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  test('script pendurado (nem carrega nem falha): em 30 s acaba sem token (`blocked`); se chegar depois, nada é desenhado e a tentativa seguinte funciona', async () => {
+    const hook = await mountHook()
+    let token: TurnstileResult | undefined
     void hook.current.getToken().then((value) => (token = value))
     await advance(29_999)
     expect(token).toBeUndefined()
     await advance(1)
-    expect(token).toBeNull()
+    expect(token).toEqual({ token: null, reason: 'blocked' })
 
     // o script chega atrasado: a tentativa já acabou, nenhum widget órfão
     const api = fakeApi()
@@ -1250,24 +1298,24 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
     await act(async () => {
       token = await hook.current.getToken()
     })
-    expect(token).toBe('cf-token-1')
+    expect(token).toEqual({ token: 'cf-token-1' })
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  test('failed sem o script; a próxima tentativa carrega de novo e dá null se falhar outra vez', async () => {
+  test('o script não carrega (bloqueado): sai da página; a próxima tentativa carrega de novo e, falhando outra vez, acaba sem token (`blocked`)', async () => {
     const hook = await mountHook()
     await act(async () => void scripts()[0]!.dispatchEvent(new Event('error')))
-    expect(hook.current.failed).toBe(true)
     expect(scripts()).toHaveLength(0)
 
-    let token: string | null | undefined
+    let token: TurnstileResult | undefined
     await act(async () => {
       const pending = hook.current.getToken()
       await Promise.resolve()
       scripts()[0]!.dispatchEvent(new Event('error'))
       token = await pending
     })
-    expect(token).toBeNull()
-    expect(hook.current.failed).toBe(true)
+    expect(token).toEqual({ token: null, reason: 'blocked' })
+    expect(scripts()).toHaveLength(0)
+    expect(vi.getTimerCount()).toBe(0)
   })
 })

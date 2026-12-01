@@ -54,7 +54,10 @@ vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
 vi.mock('@/components/Checkout/useTurnstile', () => ({
-  useTurnstile: () => ({ getToken: async () => null, failed: false, container: { current: null } }),
+  useTurnstile: () => ({
+    getToken: async () => ({ token: null, reason: 'failed' }),
+    container: { current: null },
+  }),
 }))
 
 const VELA: CartLineData = {

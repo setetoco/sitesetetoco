@@ -42,6 +42,9 @@ type Problem = {
 
 /** O texto do servidor para o Turnstile recusado (spec, Servidor 2): o mesmo sem token. */
 const ROBOT = 'Não conseguimos confirmar que você não é um robô. Tente de novo.'
+/** A verificação nem carregou (bloqueador, firewall, sem conexão): o que o cliente pode fazer. */
+const BLOCKED =
+  'Não conseguimos carregar a verificação de segurança. Confira a internet, desative o bloqueador de anúncios para este site e tente de novo.'
 /** O texto genérico do cliente do pagamento (`api.ts`). */
 const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
 
@@ -392,8 +395,9 @@ export function usePixWatch() {
  *   - `confirmando` (o pagamento anterior está sendo confirmado): a mensagem, sem botão
  *     de gerar, enquanto a tela confere o estado (`pix.confirming`); sem confirmação,
  *     "Tentar de novo";
- *   - Turnstile sem token ou recusado, `frete_fora`, `pix_cancelamento`, `em_andamento`
- *     (a tentativa anterior ainda sem resposta), 503, sem conexão e o resto: "Tentar de
+ *   - Turnstile sem token (a verificação que nem carregou tem texto próprio, que diz o
+ *     que fazer) ou recusado, `frete_fora`, `pix_cancelamento`, `em_andamento` (a
+ *     tentativa anterior ainda sem resposta), 503, sem conexão e o resto: "Tentar de
  *     novo".
  */
 export function PixPanel({
@@ -441,8 +445,10 @@ export function PixPanel({
       router.push('/checkout/entrega')
       return null
     }
-    const token = await getToken()
-    if (!token) return { message: ROBOT, action: 'retry' }
+    const turnstile = await getToken()
+    if (turnstile.token === null) {
+      return { message: turnstile.reason === 'blocked' ? BLOCKED : ROBOT, action: 'retry' }
+    }
     if (cartID === undefined || !email || !contact || !delivery || !shipping) {
       return { message: GENERIC, action: 'retry' }
     }
@@ -457,7 +463,7 @@ export function PixPanel({
       delivery,
       shipping: { service: shipping.service, seenCents: shipping.seenCents },
       seenProductsCents: productsCents,
-      turnstileToken: token,
+      turnstileToken: turnstile.token,
     })
     if (outcome.ok) {
       if (!outcome.pix) return { message: GENERIC, action: 'retry' }

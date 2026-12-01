@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 
 /** O script oficial da Cloudflare, com o widget desenhado só quando pedido (`render`). */
 const SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
@@ -25,6 +25,13 @@ type TurnstileApi = {
   execute: (widget: string) => void
   remove: (widget: string) => void
 }
+
+/**
+ * O que uma tentativa dá: o token, ou por que não há um. `blocked`: a verificação não
+ * carregou (o script falhou ou não chegou no prazo: bloqueador, firewall, sem conexão);
+ * `failed`: carregou, mas o desafio deu erro, esgotou o tempo ou não respondeu.
+ */
+type TurnstileResult = { token: string } | { token: null; reason: 'blocked' | 'failed' }
 
 declare global {
   interface Window {
@@ -58,28 +65,26 @@ function loadTurnstile(): Promise<TurnstileApi> {
  * script oficial, sem pacote, carregado ao montar. `getToken` pede um token novo a cada
  * tentativa de pagar (o da Cloudflare vale uma vez só e por 5 min): um widget em modo de
  * execução sob pedido, invisível salvo se a Cloudflare exigir interação, que sai da
- * página ao dar o token. Script fora do ar, erro ou tempo esgotado → `null` (nada é
- * enviado); sem resposta em 30 s (script ou desafio pendurado) → `null` também, para a
- * tela nunca ficar esperando. `failed` diz que o script não carregou. Recebe só a
+ * página ao dar o token. Script fora do ar, erro ou tempo esgotado → sem token (nada é
+ * enviado); sem resposta em 30 s (script ou desafio pendurado) → sem token também, para
+ * a tela nunca ficar esperando. Sem token, a tentativa diz o motivo (`TurnstileResult`):
+ * a tela diz ao cliente o que fazer quando a verificação nem carregou. Recebe só a
  * chave pública.
  *
  * `container`: o lugar do widget na tela (perto do botão de pagar), onde a Cloudflare
  * mostra o desafio quando precisa de interação.
  */
 export function useTurnstile(siteKey: string) {
-  const [failed, setFailed] = useState(false)
   const container = useRef<HTMLDivElement>(null)
 
+  // Adianta o script; se falhar, a tentativa de pagar carrega de novo e diz o motivo.
   useEffect(() => {
-    loadTurnstile().then(
-      () => setFailed(false),
-      () => setFailed(true),
-    )
+    loadTurnstile().catch(() => undefined)
   }, [])
 
   const getToken = useCallback(
     () =>
-      new Promise<string | null>((resolve) => {
+      new Promise<TurnstileResult>((resolve) => {
         let turnstile: TurnstileApi | undefined
         let widget: string | undefined
         let settled = false
@@ -87,7 +92,8 @@ export function useTurnstile(siteKey: string) {
           if (settled) return
           settled = true
           clearTimeout(deadline)
-          resolve(token)
+          // Sem a API até aqui, a verificação não carregou.
+          resolve(token ? { token } : { token: null, reason: turnstile ? 'failed' : 'blocked' })
           // Depois de o `render` devolver o id (o retorno pode chegar dentro dele).
           queueMicrotask(() => {
             if (widget !== undefined) turnstile?.remove(widget)
@@ -96,11 +102,10 @@ export function useTurnstile(siteKey: string) {
         const deadline = setTimeout(() => finish(null), TOKEN_TIMEOUT_MS)
         loadTurnstile().then(
           (api) => {
-            setFailed(false)
+            turnstile = api
             const element = container.current
             // Fora do prazo (o script chegou tarde) ou sem lugar na tela: nenhum widget.
             if (settled || !element) return finish(null)
-            turnstile = api
             try {
               widget = api.render(element, {
                 sitekey: siteKey,
@@ -117,14 +122,11 @@ export function useTurnstile(siteKey: string) {
               finish(null)
             }
           },
-          () => {
-            setFailed(true)
-            finish(null)
-          },
+          () => finish(null),
         )
       }),
     [siteKey],
   )
 
-  return { getToken, failed, container }
+  return { getToken, container }
 }
