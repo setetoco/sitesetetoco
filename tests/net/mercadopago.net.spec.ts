@@ -2,8 +2,12 @@ import { CardToken, MercadoPagoConfig } from 'mercadopago'
 import { createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
+import { melhorEnvioEnv, viaCepBaseUrl } from '@/lib/shipping/env'
+import { quoteCart } from '@/lib/shipping/quote'
+import type { Cart } from '@/payload-types'
 import config from '@/payload.config'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
+import { mercadoPagoGateway } from '@/payments/mercadopago/client'
 
 import { checkoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
@@ -14,7 +18,9 @@ import { shippingData } from '../helpers/shippingData'
 /**
  * Ponta a ponta no SANDBOX do Mercado Pago (credenciais de teste do .env.test):
  * pagamento real criado pelo adaptador, notificação assinada entregue ao webhook
- * local, que busca o pagamento REAL no MP e muda a transação/pedido.
+ * local, que busca o pagamento REAL no MP e muda a transação/pedido. O frete é o
+ * de verdade: o adaptador recota no sandbox do Melhor Envio e no ViaCEP, e o teste
+ * manda como "visto" o valor da mesma cotação (`quoteCart`), como a tela faria.
  * Cartões de teste (/mp-test-cards, Brasil): o nome do titular define o resultado.
  */
 // Mastercard de teste do Brasil (documentação oficial, "Cartões de teste", bloco MLB). O número
@@ -23,15 +29,24 @@ const CARD = { number: '5480832801033311', month: '11', year: '2030', cvv: '123'
 const CPF = '12345678909'
 /** Preço do produto do teste: 1 unidade por carrinho, é também o total dos produtos visto. */
 const PRICE_CENTS = 5000
+/** R$ 50,00 de produtos com 5% de Pix: o desconto vale só nos produtos (`orderTotals`). */
+const PIX_PRODUCTS_CENTS = 4750
 // Segredo só deste teste: a notificação é assinada aqui e validada pelo endpoint.
 const SECRET = 'segredo-do-teste-de-rede'
 const savedSecret = process.env.MERCADOPAGO_WEBHOOK_SECRET
 
 let payload: Payload
 let productID: number
+/** Frete cotado agora no sandbox para o endereço do `checkoutData` (SEDEX, 1 unidade). */
+let shippingCents: number
 const startedAt = new Date()
 const adapter = mercadoPagoAdapter()
 const webhook = adapter.endpoints!.find((e) => e.path === '/webhooks')!.handler
+const { delivery: DELIVERY, shipping: SHIPPING } = checkoutData()
+
+/** Total no cartão (produtos + frete) e no Pix (produtos com desconto + frete cheio). */
+const cardCents = () => PRICE_CENTS + shippingCents
+const pixCents = () => PIX_PRODUCTS_CENTS + shippingCents
 
 async function cardToken(holder: 'APRO' | 'OTHE'): Promise<string> {
   const tokens = new CardToken(
@@ -50,21 +65,26 @@ async function cardToken(holder: 'APRO' | 'OTHE'): Promise<string> {
   return token.id!
 }
 
-async function pay(payment: Record<string, unknown>) {
-  const cart = await payload.create({
-    collection: 'carts',
-    data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
-  })
+/**
+ * Inicia o pagamento como a tela: carrinho novo (ou o dado, para uma 2ª tentativa),
+ * contato, entrega, frete e total dos produtos vistos e token de teste do Turnstile;
+ * no cartão, o CPF do titular. `number` troca o número do endereço.
+ */
+async function pay(payment: Record<string, unknown>, opts: { cart?: Cart; number?: string } = {}) {
+  const cart =
+    opts.cart ??
+    (await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
+    }))
   const req = await createLocalReq({}, payload)
-  const { contact, delivery, shipping } = checkoutData()
-  // Contato, entrega, frete e total dos produtos vistos e token de teste do Turnstile; no
-  // cartão, o CPF do titular.
+  const { contact, delivery } = checkoutData()
   req.data = {
     payment: payment.method === 'card' ? { ...payment, holderCpf: CPF } : payment,
     payer: { cpf: CPF },
     contact,
-    delivery,
-    shipping: { service: shipping.service, seenCents: shipping.cents },
+    delivery: { ...delivery, ...(opts.number ? { number: opts.number } : {}) },
+    shipping: { service: SHIPPING.service, seenCents: shippingCents },
     seenProductsCents: PRICE_CENTS,
     turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX',
   }
@@ -91,6 +111,9 @@ async function deliver(paymentId: string) {
 const transaction = (id: unknown) =>
   payload.findByID({ collection: 'transactions', id: id as number, depth: 0 })
 
+/** O pagamento como está no MP agora. */
+const realPayment = (id: unknown) => mercadoPagoGateway().getPayment(String(id))
+
 beforeAll(async () => {
   if (!process.env.MERCADOPAGO_ACCESS_TOKEN?.trim()) {
     throw new Error(
@@ -114,6 +137,21 @@ beforeAll(async () => {
       },
     })
   ).id
+  // A cotação que a tela mostraria (`POST /carrinho/frete` usa a mesma função e a mesma rede).
+  const quote = await quoteCart(
+    payload,
+    { cep: DELIVERY.postalCode, itens: [{ produto: productID, quantidade: 1 }] },
+    { fetch, melhorEnvio: melhorEnvioEnv(), viaCepBaseUrl: viaCepBaseUrl(), now: new Date() },
+    { strict: true },
+  )
+  if (!quote.ok) throw new Error(`Cotação do frete no sandbox falhou: ${quote.erro}`)
+  const option = quote.body.opcoes.find(({ servico }) => servico === SHIPPING.service)
+  if (!option) throw new Error(`O sandbox não cotou ${SHIPPING.service} para o CEP do teste.`)
+  shippingCents = option.precoCentavos
+  // Frete zero não provaria que ele entra no total.
+  if (!(shippingCents > 0))
+    throw new Error('O sandbox cotou frete zero: os totais não provam nada.')
+  process.stderr.write(`[sandbox] frete ${SHIPPING.service}: ${shippingCents} centavos\n`)
 })
 
 afterAll(async () => {
@@ -122,7 +160,7 @@ afterAll(async () => {
 })
 
 describe('Mercado Pago no sandbox', () => {
-  test('cartão APRO: aprovado no MP → webhook → pedido pago, estoque baixado', async () => {
+  test('cartão APRO em 1x: aprovado no MP com o total com frete → webhook → pedido pago com esse total, estoque baixado', async () => {
     const { result } = await pay({
       method: 'card',
       token: await cardToken('APRO'),
@@ -130,14 +168,23 @@ describe('Mercado Pago no sandbox', () => {
       installments: 1,
     })
     expect(result).toMatchObject({ status: 'approved' })
-    expect((await transaction(result.transactionID)).status).toBe('pending') // só o webhook muda
+    const pending = await transaction(result.transactionID)
+    expect(pending).toMatchObject({ status: 'pending', amount: cardCents() }) // só o webhook muda
+    expect(await realPayment(result.paymentID)).toMatchObject({
+      transaction_amount: cardCents() / 100,
+      installments: 1,
+    })
 
     const res = await deliver(String(result.paymentID))
     expect(res.status).toBe(200)
     const tx = await transaction(result.transactionID)
     expect(tx.status).toBe('succeeded')
     const order = await payload.findByID({ collection: 'orders', id: tx.order as number, depth: 0 })
-    expect(order).toMatchObject({ status: 'processing', amount: 5000 })
+    expect(order).toMatchObject({
+      status: 'processing',
+      amount: cardCents(),
+      shipping: { service: SHIPPING.service, cents: shippingCents },
+    })
     expect(
       (await payload.findByID({ collection: 'products', id: productID, depth: 0 })).inventory,
     ).toBe(4)
@@ -153,11 +200,11 @@ describe('Mercado Pago no sandbox', () => {
     expect(result).toMatchObject({ status: 'rejected' })
     await deliver(String(result.paymentID))
     const tx = await transaction(result.transactionID)
-    expect(tx.status).toBe('failed')
+    expect(tx).toMatchObject({ status: 'failed', amount: cardCents() })
     expect(tx.order ?? null).toBeNull()
   })
 
-  test('cartão em 3x: o MP recebe o total e as 3 parcelas', async () => {
+  test('cartão em 3x: o MP recebe o total com frete e as 3 parcelas', async () => {
     const { result } = await pay({
       method: 'card',
       token: await cardToken('APRO'),
@@ -165,16 +212,19 @@ describe('Mercado Pago no sandbox', () => {
       installments: 3,
     })
     expect(result).toMatchObject({ status: 'approved' })
-    const { getPayment } = (await import('@/payments/mercadopago/client')).mercadoPagoGateway()
-    const real = await getPayment(String(result.paymentID))
+    const real = await realPayment(result.paymentID)
     expect(real).toMatchObject({
-      transaction_amount: 50,
+      transaction_amount: cardCents() / 100,
       installments: 3,
       external_reference: (await transaction(result.transactionID)).mercadopago?.reference,
     })
+    // Só relatório: o que o comprador pagaria no total nesta conta de teste (juros ou não).
+    process.stderr.write(
+      `[sandbox] 3x: transaction_amount ${real.transaction_amount}, parcela ${real.transaction_details?.installment_amount}, total pago ${real.transaction_details?.total_paid_amount}\n`,
+    )
   })
 
-  test('Pix: pagamento pendente com QR, desconto e validade de 1 h', async () => {
+  test('Pix: pendente com QR e validade de 1 h; valor = produtos com desconto + frete cheio; item de frete aceito pelo MP', async () => {
     const before = Date.now()
     const { result } = await pay({ method: 'pix' })
     expect(result).toMatchObject({ status: 'pending' })
@@ -184,10 +234,46 @@ describe('Mercado Pago no sandbox', () => {
     const minutes = (Date.parse(pix.expiresAt) - before) / 60_000
     expect(minutes).toBeGreaterThan(58)
     expect(minutes).toBeLessThan(62)
-    expect((await transaction(result.transactionID)).amount).toBe(4750) // R$ 50,00 de produtos com 5%, frete 0
+    expect((await transaction(result.transactionID)).amount).toBe(pixCents())
+
+    // No MP: cobra o valor do Pix, e os itens (produto cheio + frete) somam mais que ele.
+    const real = await realPayment(result.paymentID)
+    expect(real.transaction_amount).toBe(pixCents() / 100)
+    const items = real.additional_info?.items ?? []
+    expect(items).toContainEqual(
+      expect.objectContaining({ id: `frete-${SHIPPING.service}`, title: expect.any(String) }),
+    )
+    const freight = items.find((i) => i.id === `frete-${SHIPPING.service}`)!
+    expect(Number(freight.unit_price)).toBe(shippingCents / 100)
+    const itemsSum = items.reduce((sum, i) => sum + Number(i.unit_price) * Number(i.quantity), 0)
+    expect(Math.round(itemsSum * 100)).toBe(cardCents())
+    expect(itemsSum).toBeGreaterThan(real.transaction_amount!)
+
     // pendente no MP: o webhook não muda nada
     await deliver(String(result.paymentID))
     expect((await transaction(result.transactionID)).status).toBe('pending')
+  })
+
+  test('Pix novo no mesmo carrinho cancela o anterior no MP', async () => {
+    const first = await pay({ method: 'pix' })
+    expect(first.result).toMatchObject({ status: 'pending' })
+
+    const second = await pay({ method: 'pix' }, { cart: first.cart })
+    expect(second.result).toMatchObject({ status: 'pending' })
+    expect(second.result.paymentID).not.toBe(first.result.paymentID)
+
+    expect((await realPayment(first.result.paymentID)).status).toBe('cancelled')
+    expect((await transaction(first.result.transactionID)).status).toBe('cancelled')
+    expect((await realPayment(second.result.paymentID)).status).toBe('pending')
+    expect((await transaction(second.result.transactionID)).status).toBe('pending')
+  })
+
+  test('endereço com número "S/N" é aceito pelo MP e chega como está', async () => {
+    const { result } = await pay({ method: 'pix' }, { number: 'S/N' })
+    expect(result).toMatchObject({ status: 'pending' })
+    const real = await realPayment(result.paymentID)
+    expect(real.additional_info?.payer?.address?.street_number).toBe('S/N')
+    expect((await transaction(result.transactionID)).delivery?.number).toBe('S/N')
   })
 
   // Premissa da reconciliação (initiatePayment.ts): 2 min depois de criado, um pagamento
@@ -196,7 +282,7 @@ describe('Mercado Pago no sandbox', () => {
     const { result } = await pay({ method: 'pix' })
     const reference = (await transaction(result.transactionID)).mercadopago?.reference
     expect(reference).toBeTruthy()
-    const { searchPayments } = (await import('@/payments/mercadopago/client')).mercadoPagoGateway()
+    const { searchPayments } = mercadoPagoGateway()
     const started = Date.now()
     let found: { id?: unknown; external_reference?: string }[] = []
     while (Date.now() - started < 120_000) {
@@ -212,4 +298,29 @@ describe('Mercado Pago no sandbox', () => {
     expect(found[0]!.external_reference).toBe(reference)
     expect(elapsed).toBeLessThan(120_000)
   }, 150_000)
+
+  // Só relatório, nunca reprova: as parcelas sem juros que a conta de teste oferece hoje para
+  // o total com frete (a loja promete até `PAYMENT.maxInstallments` sem juros).
+  test('registra as parcelas sem juros que a conta de teste oferece (só relatório)', async () => {
+    try {
+      const url = new URL('https://api.mercadopago.com/v1/payment_methods/installments')
+      url.searchParams.set('amount', String(cardCents() / 100))
+      url.searchParams.set('payment_method_id', CARD.brand)
+      url.searchParams.set('bin', CARD.number.slice(0, 6))
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${process.env.MERCADOPAGO_ACCESS_TOKEN!.trim()}` },
+      })
+      const body = (await res.json()) as {
+        payer_costs?: { installments: number; installment_rate: number }[]
+      }[]
+      const costs = Array.isArray(body) ? (body[0]?.payer_costs ?? []) : []
+      const free = costs.filter((c) => c.installment_rate === 0).map((c) => c.installments)
+      const all = costs.map((c) => `${c.installments}x ${c.installment_rate}%`).join(', ')
+      process.stderr.write(
+        `[sandbox] parcelas (HTTP ${res.status}) sem juros: [${free.join(', ')}]; todas: ${all}\n`,
+      )
+    } catch (error) {
+      process.stderr.write(`[sandbox] parcelas: consulta falhou (${(error as Error)?.name})\n`)
+    }
+  })
 })
