@@ -62,6 +62,8 @@ const GENERATE_LABEL = {
 const WATCH_MS = 5_000
 /** Por quanto tempo a tela confere um pagamento "sendo confirmado" antes de deixar tentar de novo. */
 const CONFIRMING_MS = 60_000
+/** O fim da espera por uma tentativa em curso, contado de agora. */
+const confirmUntil = () => new Date(Date.now() + CONFIRMING_MS).toISOString()
 /** O prazo da última consulta, na hora em que o código vence. */
 const LAST_CHECK_MS = 10_000
 /** O maior prazo do `setTimeout` (acima dele, dispara na hora). */
@@ -289,54 +291,69 @@ function useStatusWatch(
  * recusado → o código sai e fica o motivo (`ended`), até outro código. Referência
  * desconhecida → a espera para (`lost`) até o `watchAgain`.
  *
- * "Sendo confirmado" (`confirm`, o 409 `confirmando` de uma tentativa nova): sem código
- * na tela, a espera segue pela referência do código que saiu dela (o Pix pago no último
- * instante), por até 1 min, com a mensagem em `confirming`. Confirmado → a Confirmação;
- * senão (outro estado final, referência desconhecida, o minuto passou, ou nenhum código
- * saiu desta tela), `confirming` fica `null` e o painel deixa tentar de novo.
+ * A tentativa em curso (a recusa de uma tentativa nova, do Pix ou do Cartão): a espera
+ * vai a ela, na hora e a cada 5 s, por até 1 min, antes do código na tela (que volta a
+ * ser conferido depois). Dela só vale o estado: o `pix` que o estado traga nunca entra
+ * na tela (o QR de outra aba pode cobrar outro frete ou endereço). Confirmada → a
+ * Confirmação dela; senão (outro estado final, referência desconhecida, o minuto passou)
+ * a espera dela acaba e o painel deixa tentar de novo.
+ * - `confirm(message, reference?)`, o `confirmando` ("sendo confirmado"): espera a
+ *   `reference` do servidor ou, sem ela, a do código que saiu desta tela (o Pix pago no
+ *   último instante; sem nenhum, nada a esperar), com a mensagem em `confirming` (os
+ *   painéis a mostram sem nenhum botão de pagar);
+ * - `follow(reference)`, o `em_andamento` (a tentativa anterior ainda sem resposta): a
+ *   mesma espera, sem mensagem (o painel segue com a dele e "Tentar de novo").
  */
 export function usePixWatch() {
   const router = useRouter()
   const [shown, setShown] = useState<ShownPix | null>(null)
   const [ended, setEnded] = useState<{ reference: string; message: string } | null>(null)
-  const [confirming, setConfirming] = useState<{ message: string; until: string } | null>(null)
+  const [ongoing, setOngoing] = useState<{
+    reference: string
+    until: string
+    message: string | null
+  } | null>(null)
   const [lost, setLost] = useState(false)
   const [round, setRound] = useState(0)
   /** O código saiu com o foco no painel: o foco vai ao "Gerar novo código". */
   const endFocusRef = useRef(false)
 
-  const watch = shown
-    ? { reference: shown.reference, until: shown.pix.expiresAt, now: false }
-    : confirming && ended
-      ? { reference: ended.reference, until: confirming.until, now: true }
+  const watch = ongoing
+    ? { reference: ongoing.reference, until: ongoing.until, now: true }
+    : shown
+      ? { reference: shown.reference, until: shown.pix.expiresAt, now: false }
       : null
   useStatusWatch(watch, round, {
     paid: (reference) => router.replace(`/checkout/confirmacao/${encodeURIComponent(reference)}`),
     ended: (message) => {
-      if (!shown) return setConfirming(null)
+      if (ongoing || !shown) return setOngoing(null)
       endFocusRef.current = document.activeElement?.closest('[data-slot="pix-panel"]') != null
       setShown(null)
       setLost(false)
       setEnded({ reference: shown.reference, message })
     },
-    lost: () => (shown ? setLost(true) : setConfirming(null)),
+    lost: () => (ongoing ? setOngoing(null) : setLost(true)),
   })
 
   /** O código gerado ou reaberto entra na tela. */
   const show = useCallback((pix: ShownPix) => {
     setShown(pix)
     setEnded(null)
-    setConfirming(null)
+    setOngoing(null)
     setLost(false)
   }, [])
   const lastReference = ended?.reference
   const confirm = useCallback(
-    (message: string) => {
-      if (!lastReference) return
-      setConfirming({ message, until: new Date(Date.now() + CONFIRMING_MS).toISOString() })
+    (message: string, reference?: string) => {
+      const target = reference ?? lastReference
+      if (!target) return
+      setOngoing({ reference: target, message, until: confirmUntil() })
     },
     [lastReference],
   )
+  const follow = useCallback((reference: string) => {
+    setOngoing({ reference, message: null, until: confirmUntil() })
+  }, [])
   const watchAgain = useCallback(() => {
     setLost(false)
     setRound((value) => value + 1)
@@ -351,10 +368,11 @@ export function usePixWatch() {
   return {
     shown,
     ended: ended?.message ?? null,
-    confirming: confirming?.message ?? null,
+    confirming: ongoing?.message ?? null,
     lost,
     show,
     confirm,
+    follow,
     watchAgain,
     takeEndFocus,
   }
@@ -381,12 +399,13 @@ export function usePixWatch() {
  *   - `frete_indisponivel`/`endereco_cep`: volta à Entrega com a mensagem no CEP;
  *   - `itens` ou 409 sem `code` (estoque, preço, carrinho já comprado): "Voltar ao carrinho";
  *   - `confirmando` (o pagamento anterior está sendo confirmado): a mensagem, sem botão
- *     de gerar, enquanto a tela confere o estado (`pix.confirming`); sem confirmação,
- *     "Tentar de novo";
+ *     de gerar nem código, enquanto a tela confere a tentativa (`pix.confirming`, também
+ *     a do Cartão); sem confirmação, "Tentar de novo";
+ *   - `em_andamento` (a tentativa anterior ainda sem resposta): "Tentar de novo", e a
+ *     tela também confere a tentativa, se o servidor a indicou;
  *   - Turnstile sem token (a verificação que nem carregou tem texto próprio, que diz o
- *     que fazer) ou recusado, `frete_fora`, `pix_cancelamento`, `em_andamento` (a
- *     tentativa anterior ainda sem resposta), 503, sem conexão e o resto: "Tentar de
- *     novo".
+ *     que fazer) ou recusado, `frete_fora`, `pix_cancelamento`, 503, sem conexão e o
+ *     resto: "Tentar de novo".
  */
 export function PixPanel({
   lines,
@@ -479,7 +498,12 @@ export function PixPanel({
         return { message, action: 'cart' }
       case 'wait':
         // Enquanto a tela confere o pagamento anterior, o "Tentar de novo" não aparece.
-        pix.confirm(message)
+        pix.confirm(message, refused.reference)
+        return { message, action: 'retry' }
+      case 'ongoing':
+        // A tentativa anterior, se o servidor a indicou, também é conferida (paga → a
+        // Confirmação), com o "Tentar de novo" à vista.
+        if (refused.reference) pix.follow(refused.reference)
         return { message, action: 'retry' }
       case 'retry':
         return { message, action: 'retry' }
@@ -520,7 +544,8 @@ export function PixPanel({
 
   return (
     <div data-slot="pix-panel" className="grid justify-items-start gap-3.5">
-      {shown ? (
+      {/* Uma tentativa sendo confirmada (a do Cartão, por exemplo): a mensagem no lugar do código. */}
+      {shown && !pix.confirming ? (
         <>
           <PixResult
             key={shown.reference}

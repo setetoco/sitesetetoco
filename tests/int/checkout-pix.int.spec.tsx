@@ -1092,6 +1092,95 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       await advance(30_000)
       expect(checks()).toBe(0)
     })
+
+    describe('com a referência da tentativa em curso (`details.reference`)', () => {
+      /** A tentativa que o servidor diz estar em curso (de outra aba, ou do cartão). */
+      const ONGOING = 'ref-em-curso'
+      const ONGOING_URL = `/checkout/confirmacao/${ONGOING}`
+      const refusedWith = (code: string, message: string) =>
+        initiate.mockResolvedValueOnce({
+          status: 200,
+          body: refused(409, message, { code, details: { reference: ONGOING } }),
+        })
+      /** A tela pronta, sem nenhum código antes, e "Gerar código Pix" recusado. */
+      async function refusedFirst(code = 'confirmando', message = CONFIRMING) {
+        refusedWith(code, message)
+        await renderStep()
+        await choosePix()
+        await generate()
+        await settle()
+      }
+
+      test('espera ela, mesmo sem código vencido antes: na hora e a cada 5 s, sem botão; confirmada → a Confirmação dela', async () => {
+        await refusedFirst()
+        expect(focusedText()).toBe(CONFIRMING)
+        expect(actions()).toEqual([])
+        expect(estado.mock.calls).toEqual([[ONGOING]])
+        await advance(5_000)
+        expect(estado.mock.calls).toEqual([[ONGOING], [ONGOING]])
+        expect(router.replace).not.toHaveBeenCalled()
+
+        estado.mockReturnValue({ status: 200, body: { estado: 'pago' } })
+        await advance(5_000)
+        expect(router.replace).toHaveBeenCalledExactlyOnceWith(ONGOING_URL)
+      })
+
+      test('com um código que venceu antes, espera a do servidor, não a do código', async () => {
+        await generated()
+        await advance(2 * 60_000)
+        const before = checks()
+        refusedWith('confirmando', CONFIRMING)
+        await click(button('Gerar novo código'))
+        await settle()
+        await advance(5_000)
+        expect(estado.mock.calls.slice(before)).toEqual([[ONGOING], [ONGOING]])
+        estado.mockReturnValue({ status: 200, body: { estado: 'em_analise' } })
+        await advance(5_000)
+        expect(router.replace).toHaveBeenCalledExactlyOnceWith(ONGOING_URL)
+      })
+
+      test.each(['recusado', 'cancelado', 'expirado'])(
+        'a tentativa em curso %s: para de conferir e deixa tentar de novo',
+        async (state) => {
+          await refusedFirst()
+          estado.mockReturnValue({ status: 200, body: { estado: state } })
+          await advance(5_000)
+          expect(panel().textContent).toContain(CONFIRMING)
+          expect(actions()).toEqual(['Tentar de novo'])
+          await advance(60_000)
+          expect(checks()).toBe(2)
+          expect(router.replace).not.toHaveBeenCalled()
+        },
+      )
+
+      // O QR de outra aba pode cobrar outro frete ou endereço: dela, só o estado.
+      test.each(['aguardando', 'recusado'])(
+        'o estado dela (%s) traz um Pix: nenhum QR aparece',
+        async (state) => {
+          estado.mockReturnValue({ status: 200, body: { estado: state, pix: PIX } })
+          await refusedFirst()
+          expect(checks()).toBe(1)
+          expect(qr()).toBeNull()
+          await advance(5_000)
+          expect(checks()).toBeGreaterThan(0)
+          expect(qr()).toBeNull()
+          expect(within(panel()).queryByRole('textbox')).toBeNull()
+          expect(panel().textContent).not.toContain(PIX.qrCode)
+        },
+      )
+
+      test('`em_andamento`: a mensagem e "Tentar de novo", e a tela também espera ela; confirmada → a Confirmação dela', async () => {
+        const IN_PROGRESS =
+          'Seu pagamento anterior ainda está em andamento. Aguarde um instante antes de tentar de novo.'
+        await refusedFirst('em_andamento', IN_PROGRESS)
+        expect(focusedText()).toBe(IN_PROGRESS)
+        expect(actions()).toEqual(['Tentar de novo'])
+        expect(estado.mock.calls).toEqual([[ONGOING]])
+        estado.mockReturnValue({ status: 200, body: { estado: 'pago' } })
+        await advance(5_000)
+        expect(router.replace).toHaveBeenCalledExactlyOnceWith(ONGOING_URL)
+      })
+    })
   })
 
   test('Pix reaberto sem o CPF (F5) que vence: "Gerar novo código" leva à Entrega com o foco no CPF', async () => {

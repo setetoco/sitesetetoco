@@ -371,6 +371,7 @@ export function PaymentStep({
                         totalCents={totalCents}
                         lines={lines}
                         turnstileSiteKey={turnstileSiteKey}
+                        watch={pix}
                       />
                     }
                   />

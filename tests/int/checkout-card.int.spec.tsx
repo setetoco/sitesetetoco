@@ -45,12 +45,13 @@ const turnstile = vi.hoisted(() => ({
 vi.mock('@/components/Checkout/useTurnstile', () => ({
   useTurnstile: () => ({ getToken: turnstile.getToken, container: { current: null } }),
 }))
-/** O cliente do pagamento: sem Pix aberto; o `initiate` vigiado. */
-const api = vi.hoisted(() => ({ initiate: vi.fn(), openPix: vi.fn() }))
+/** O cliente do pagamento: sem Pix aberto; o `initiate` e o estado da compra vigiados. */
+const api = vi.hoisted(() => ({ initiate: vi.fn(), openPix: vi.fn(), status: vi.fn() }))
 vi.mock('@/components/Checkout/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/Checkout/api')>()),
   initiateCheckoutPayment: api.initiate,
   fetchOpenPix: api.openPix,
+  fetchCheckoutStatus: api.status,
 }))
 
 const PUBLIC_KEY = 'TEST-chave-publica-de-teste'
@@ -188,6 +189,8 @@ beforeEach(() => {
   turnstile.getToken.mockImplementation(async () => ({ token: `token-${++tokens}` }))
   api.openPix.mockReset()
   api.openPix.mockResolvedValue(null)
+  api.status.mockReset()
+  api.status.mockResolvedValue({ ok: true, status: { estado: 'aguardando' } })
   sessionStorage.setItem(
     'checkout',
     JSON.stringify({
@@ -953,6 +956,186 @@ describe('CardPanel — envio', () => {
     expect(await pay()).toBe('rejeitou')
     expect(focusedText()).toBe(ROBOT)
     expect(brickPlace()).toBeTruthy()
+  })
+
+  describe('a tentativa em curso (`confirmando`, `em_andamento`): a tela espera por ela', () => {
+    /** A tentativa que o servidor diz estar em curso (`details.reference`). */
+    const ONGOING = 'ref-em-curso'
+    const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo.'
+    const IN_PROGRESS =
+      'Seu pagamento anterior ainda está em andamento. Aguarde um instante antes de tentar de novo.'
+    const RECEIVED =
+      'Seu pagamento foi recebido pelo Mercado Pago, mas houve uma falha ao registrá-lo aqui. Não pague de novo: o pedido será confirmado em instantes.'
+    const details = { details: { reference: ONGOING } }
+    /** O 409 `confirmando` e o 502 do cartão cobrado e não registrado (agora `confirmando`). */
+    const CONFIRMING_OUTCOMES = {
+      '409 `confirmando`': refused(409, CONFIRMING, { code: 'confirmando', ...details }),
+      '502 "pagamento recebido"': refused(502, RECEIVED, { code: 'confirmando', ...details }),
+    }
+    const confirmingCases = Object.entries(CONFIRMING_OUTCOMES)
+    const actions = () =>
+      [
+        ...within(cardPanel()!).queryAllByRole('button'),
+        ...within(cardPanel()!).queryAllByRole('link'),
+      ].map((element) => element.textContent)
+    const checked = () => api.status.mock.calls.map(([reference]) => reference)
+    const attemptState = (estado: string) =>
+      api.status.mockResolvedValue({ ok: true, status: { estado } })
+
+    test.each(confirmingCases)(
+      '%s → o Brick sai: a mensagem com o foco, sem "Pagar" nem outro botão; a espera confere aquela referência',
+      async (_, outcome) => {
+        api.initiate.mockResolvedValueOnce(outcome)
+        await renderStep()
+        await choose('Cartão de crédito')
+        const first = lastBrick()
+        expect(await pay()).toBe('rejeitou')
+        expect(focusedText()).toBe(outcome.message)
+        expect(first.unmount).toHaveBeenCalledTimes(1)
+        expect(brickPlace()).toBeNull()
+        expect(sdk.bricks).toHaveLength(1)
+        expect(screen.queryByRole('button', { name: 'Pagar' })).toBeNull()
+        expect(actions()).toEqual([])
+        expect(checked()).toEqual([ONGOING])
+        expect(router.replace).not.toHaveBeenCalled()
+        expect(await axeViolations(cardPanel()!)).toEqual([])
+      },
+    )
+
+    test.each(
+      confirmingCases.flatMap(([name, outcome]) =>
+        ['pago', 'em_analise'].map((estado) => [name, estado, outcome] as const),
+      ),
+    )('%s, a tentativa em curso %s → a Confirmação dela', async (_, estado, outcome) => {
+      attemptState(estado)
+      api.initiate.mockResolvedValueOnce(outcome)
+      await renderStep()
+      await choose('Cartão de crédito')
+      await pay()
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith(`/checkout/confirmacao/${ONGOING}`)
+      expect(api.initiate).toHaveBeenCalledTimes(1)
+    })
+
+    test.each(['recusado', 'cancelado', 'expirado'])(
+      'a tentativa em curso %s → a mensagem e "Tentar de novo", que traz o Brick de volta',
+      async (estado) => {
+        attemptState(estado)
+        api.initiate.mockResolvedValueOnce(CONFIRMING_OUTCOMES['409 `confirmando`'])
+        api.initiate.mockResolvedValueOnce(charged('approved'))
+        await renderStep()
+        await choose('Cartão de crédito')
+        expect(await pay()).toBe('rejeitou')
+        expect(cardPanel()!.textContent).toContain(CONFIRMING)
+        expect(actions()).toEqual(['Tentar de novo'])
+        expect(brickPlace()).toBeNull()
+        expect(router.replace).not.toHaveBeenCalled()
+
+        act(() =>
+          fireEvent.click(within(cardPanel()!).getByRole('button', { name: 'Tentar de novo' })),
+        )
+        await settle()
+        expect(document.activeElement).toBe(cardPanel())
+        expect(sdk.bricks).toHaveLength(2)
+        expect(brickPlace()).toBeTruthy()
+        expect(cardPanel()!.textContent).not.toContain(CONFIRMING)
+        expect(actions()).toEqual([])
+
+        // outra tentativa: outra chamada, com token novo do Turnstile
+        expect(await pay()).toBe('resolveu')
+        expect(sent(1).turnstileToken).toBe('token-2')
+        expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref-1')
+      },
+    )
+
+    test('durante a espera, trocar para o Pix: a mesma mensagem, sem "Gerar código Pix"; de volta ao Cartão, sem o Brick', async () => {
+      api.initiate.mockResolvedValueOnce(CONFIRMING_OUTCOMES['409 `confirmando`'])
+      await renderStep()
+      await choose('Cartão de crédito')
+      await pay()
+      await choose('Pix')
+      const pixPanel = document.querySelector<HTMLElement>('[data-slot="pix-panel"]')!
+      expect(pixPanel.textContent).toContain(CONFIRMING)
+      expect(within(pixPanel).queryAllByRole('button')).toEqual([])
+      await choose('Cartão de crédito')
+      expect(cardPanel()!.textContent).toContain(CONFIRMING)
+      expect(brickPlace()).toBeNull()
+      expect(sdk.bricks).toHaveLength(1)
+      expect(actions()).toEqual([])
+    })
+
+    test('com um código Pix na tela, o Cartão em `confirmando`: a espera confere a tentativa do servidor, e o Pix mostra a mensagem no lugar do código', async () => {
+      api.initiate.mockResolvedValueOnce({
+        ok: true,
+        reference: 'ref-pix',
+        status: 'pending',
+        pix: {
+          qrCode: 'codigo-pix',
+          qrCodeBase64: 'iVBORw0KGgo=',
+          expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+        },
+      })
+      api.initiate.mockResolvedValueOnce(CONFIRMING_OUTCOMES['409 `confirmando`'])
+      await renderStep()
+      await choose('Pix')
+      act(() => fireEvent.click(screen.getByRole('button', { name: 'Gerar código Pix' })))
+      await settle()
+      expect(screen.getByRole('img', { name: /^QR Code do Pix/ })).toBeTruthy()
+
+      await choose('Cartão de crédito')
+      await pay()
+      expect(checked()).toEqual([ONGOING])
+      await choose('Pix')
+      const pixPanel = document.querySelector<HTMLElement>('[data-slot="pix-panel"]')!
+      expect(within(pixPanel).queryByRole('img')).toBeNull()
+      expect(within(pixPanel).queryByRole('textbox')).toBeNull()
+      expect(pixPanel.textContent).toContain(CONFIRMING)
+      expect(within(pixPanel).queryAllByRole('button')).toEqual([])
+    })
+
+    test('`em_andamento` com a referência → a mensagem com o foco e "Tentar de novo", sem o Brick; a espera confere ela', async () => {
+      api.initiate.mockResolvedValueOnce(
+        refused(409, IN_PROGRESS, { code: 'em_andamento', ...details }),
+      )
+      await renderStep()
+      await choose('Cartão de crédito')
+      const first = lastBrick()
+      expect(await pay()).toBe('rejeitou')
+      expect(focusedText()).toBe(IN_PROGRESS)
+      expect(first.unmount).toHaveBeenCalledTimes(1)
+      expect(brickPlace()).toBeNull()
+      expect(actions()).toEqual(['Tentar de novo'])
+      expect(checked()).toEqual([ONGOING])
+      expect(await axeViolations(cardPanel()!)).toEqual([])
+
+      act(() =>
+        fireEvent.click(within(cardPanel()!).getByRole('button', { name: 'Tentar de novo' })),
+      )
+      await settle()
+      expect(document.activeElement).toBe(cardPanel())
+      expect(brickPlace()).toBeTruthy()
+    })
+
+    test('`em_andamento`, a tentativa em curso pago → a Confirmação dela', async () => {
+      attemptState('pago')
+      api.initiate.mockResolvedValueOnce(
+        refused(409, IN_PROGRESS, { code: 'em_andamento', ...details }),
+      )
+      await renderStep()
+      await choose('Cartão de crédito')
+      await pay()
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith(`/checkout/confirmacao/${ONGOING}`)
+    })
+
+    test('`em_andamento` sem referência → a mensagem e "Tentar de novo", nada a conferir', async () => {
+      api.initiate.mockResolvedValueOnce(refused(409, IN_PROGRESS, { code: 'em_andamento' }))
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+      expect(focusedText()).toBe(IN_PROGRESS)
+      expect(brickPlace()).toBeNull()
+      expect(actions()).toEqual(['Tentar de novo'])
+      expect(checked()).toEqual([])
+    })
   })
 
   test('nenhum dado do cartão nem CPF do titular no armazenamento nem em log', async () => {

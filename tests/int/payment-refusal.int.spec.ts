@@ -93,10 +93,44 @@ describe('paymentRefusal', () => {
   })
 
   test.each([
+    ['confirmando', 409, 'wait'],
+    ['confirmando', 502, 'wait'],
+    ['em_andamento', 409, 'ongoing'],
+  ])('%s (%s) com a referência da tentativa em curso: %s, com ela', (code, status, action) => {
+    expect(paymentRefusal(fail(status, code, { reference: 'ref-em-curso' }))).toEqual({
+      action,
+      message: `mensagem do servidor (${code})`,
+      reference: 'ref-em-curso',
+    })
+  })
+
+  test('em_andamento sem referência: a tentativa anterior ainda sem resposta', () => {
+    expect(paymentRefusal(fail(409, 'em_andamento'))).toEqual({
+      action: 'ongoing',
+      message: 'mensagem do servidor (em_andamento)',
+    })
+  })
+
+  test.each([
+    ['vazia', { reference: '' }],
+    ['número', { reference: 42 }],
+    ['objeto', { reference: { id: 'ref' } }],
+  ])('referência torta (%s): sem referência', (_, details) => {
+    for (const [code, action] of [
+      ['confirmando', 'wait'],
+      ['em_andamento', 'ongoing'],
+    ]) {
+      expect(paymentRefusal(fail(409, code, details))).toEqual({
+        action,
+        message: `mensagem do servidor (${code})`,
+      })
+    }
+  })
+
+  test.each([
     [403, 'turnstile'],
     [503, 'frete_fora'],
     [503, 'pix_cancelamento'],
-    [409, 'em_andamento'],
     [400, undefined],
     [502, undefined],
     [503, undefined],

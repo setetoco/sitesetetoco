@@ -18,7 +18,7 @@ import { initiateCheckoutPayment } from './api'
 import { watchBrickA11y } from './brickA11y'
 import { useCheckoutState } from './CheckoutState'
 import { BLOCKED, GENERIC, paymentRefusal, ROBOT } from './paymentRefusal'
-import { cartSecret } from './PixPanel'
+import { cartSecret, type usePixWatch } from './PixPanel'
 import {
   useMercadoPago,
   type BrickController,
@@ -258,8 +258,10 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
 
 /**
  * O que a tela mostra depois de um "Pagar" que não cobrou: a mensagem e o que fazer.
- * `retry` e `wait`: o Brick fica pronto para outra tentativa; `confirm` (o valor mudou):
- * "Confirmar" monta o Brick com o valor novo; `cart`: "Voltar ao carrinho", sem o Brick.
+ * `retry`: o Brick fica pronto para outra tentativa; `confirm` (o valor mudou):
+ * "Confirmar" monta o Brick com o valor novo; `wait` (uma tentativa em curso): sem o
+ * Brick, e "Tentar de novo" o monta (enquanto a tela confere a tentativa, nenhum botão);
+ * `cart`: "Voltar ao carrinho", sem o Brick.
  */
 type CardProblem = {
   message: string
@@ -275,6 +277,8 @@ type CardPanelProps = {
   /** As linhas do resumo: o total dos produtos que vai ao servidor é o delas. */
   lines: CartLineData[]
   turnstileSiteKey: string
+  /** A espera pela tentativa em curso, a mesma do Pix, guardada por quem usa. */
+  watch: ReturnType<typeof usePixWatch>
 }
 
 /**
@@ -299,10 +303,23 @@ type CardPanelProps = {
  *   → o resumo com o valor novo e "Confirmar", sem o Brick (nada a pagar antes); se o
  *   carrinho relido não soma o total do servidor, o erro e o Brick para tentar de novo;
  *   `frete_indisponivel`/`endereco_cep` → a Entrega com o erro no CEP; `itens` ou 409 sem
- *   código → "Voltar ao carrinho"; o resto (e o `confirmando`) → a mensagem com o foco e o
- *   Brick pronto.
+ *   código → "Voltar ao carrinho"; o resto → a mensagem com o foco e o Brick pronto;
+ * - a tentativa em curso (`confirmando`, também o 502 do cartão cobrado e não registrado;
+ *   `em_andamento`): o Brick sai, e fica a mensagem com o foco. No `confirmando`, a tela
+ *   espera a tentativa que o servidor indicou (`watch.confirm`, a mesma espera do Pix),
+ *   sem nenhum botão; confirmada → a Confirmação dela; senão, "Tentar de novo" traz o
+ *   Brick de volta. No `em_andamento`, "Tentar de novo" já à vista, e a tentativa
+ *   indicada também é conferida (`watch.follow`).
+ * Com uma tentativa sendo confirmada (`watch.confirming`, também a que veio do Pix), o
+ * painel mostra só a mensagem dela: nada a pagar de novo.
  */
-export function CardPanel({ publicKey, totalCents, lines, turnstileSiteKey }: CardPanelProps) {
+export function CardPanel({
+  publicKey,
+  totalCents,
+  lines,
+  turnstileSiteKey,
+  watch,
+}: CardPanelProps) {
   const { email, cpf, contact, delivery, shipping, save, requestFocus } = useCheckoutState()
   const { cart, refreshCart } = useCart()
   const cartID = (cart as Cart | undefined)?.id
@@ -331,8 +348,8 @@ export function CardPanel({ publicKey, totalCents, lines, turnstileSiteKey }: Ca
     setAttempt((count) => count + 1)
     panelRef.current?.focus()
   }
-  /** O valor novo conferido: o Brick volta, montado com ele. */
-  const confirm = () => {
+  /** O Brick volta: com o valor novo conferido, ou para outra tentativa depois da espera. */
+  const showBrick = () => {
     setProblem(null)
     panelRef.current?.focus()
   }
@@ -396,6 +413,12 @@ export function CardPanel({ publicKey, totalCents, lines, turnstileSiteKey }: Ca
         requestFocus({ field: 'postalCode', message })
         router.push('/checkout/entrega')
         return null
+      case 'wait':
+        watch.confirm(message, refused.reference)
+        return { message, action: 'wait' }
+      case 'ongoing':
+        if (refused.reference) watch.follow(refused.reference)
+        return { message, action: 'wait' }
       default:
         return { message, action: refused.action }
     }
@@ -419,12 +442,23 @@ export function CardPanel({ publicKey, totalCents, lines, turnstileSiteKey }: Ca
     return sending
   }
 
-  /** O "Confirmar" do `total_mudou` só com o resumo já no total que o servidor vai cobrar. */
-  const view: CardProblem | null =
-    problem?.productsCents !== undefined && problem.productsCents !== productsCents
+  /**
+   * A tentativa sendo confirmada vem antes de tudo (só a mensagem dela). O "Confirmar" do
+   * `total_mudou` só com o resumo já no total que o servidor vai cobrar.
+   */
+  const view: CardProblem | null = watch.confirming
+    ? { message: watch.confirming, action: 'wait' }
+    : problem?.productsCents !== undefined && problem.productsCents !== productsCents
       ? { message: GENERIC, action: 'retry' }
       : problem
-  const brick = view?.action !== 'confirm' && view?.action !== 'cart'
+  const brick = !view || view.action === 'retry'
+  /** O botão que traz o Brick de volta (nenhum enquanto a tentativa é conferida). */
+  const brickBack =
+    view?.action === 'confirm'
+      ? 'Confirmar'
+      : view?.action === 'wait' && !watch.confirming
+        ? 'Tentar de novo'
+        : null
   const brickTotal = sendingTotal ?? totalCents
 
   return (
@@ -460,14 +494,14 @@ export function CardPanel({ publicKey, totalCents, lines, turnstileSiteKey }: Ca
           <span>{view.message}</span>
         </p>
       ) : null}
-      {view?.action === 'confirm' ? (
+      {brickBack ? (
         <Button
           variant="highlight"
           size="lg"
-          onClick={confirm}
+          onClick={showBrick}
           className="w-full justify-self-start sm:w-auto"
         >
-          Confirmar
+          {brickBack}
         </Button>
       ) : null}
       {view?.action === 'cart' ? (

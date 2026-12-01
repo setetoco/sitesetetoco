@@ -15,17 +15,27 @@ export const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
  *   a tela mostra o valor novo e pede "Confirmar" antes de cobrar;
  * - `delivery`: o frete sumiu ou o CEP não serve: volta à Entrega com o erro no CEP;
  * - `cart`: os itens (estoque, preço) ou o carrinho já comprado (409 sem código);
- * - `wait`: o pagamento anterior está sendo confirmado;
- * - `retry`: o resto (Turnstile, frete fora, tentativa em andamento, 503, sem conexão).
+ * - `wait`: o pagamento anterior está sendo confirmado (`confirmando`);
+ * - `ongoing`: a tentativa anterior ainda sem resposta (`em_andamento`);
+ * - `retry`: o resto (Turnstile, frete fora, 503, sem conexão).
+ * Em `wait` e `ongoing`, `reference` é a tentativa em curso que o servidor indicou (a tela
+ * espera por ela), quando ele a mandou.
  */
 export type PaymentRefusal =
   | { action: 'confirm'; changed: 'shipping' | 'products'; cents: number; message: string }
-  | { action: 'delivery' | 'cart' | 'wait' | 'retry'; message: string }
+  | { action: 'delivery' | 'cart' | 'retry'; message: string }
+  | { action: 'wait' | 'ongoing'; message: string; reference?: string }
 
 /** Os centavos do `details` do 409: inteiro de 0 para cima, ou `null`. */
 const centsOf = (details: Record<string, unknown> | undefined): number | null => {
   const cents = details?.cents
   return typeof cents === 'number' && Number.isSafeInteger(cents) && cents >= 0 ? cents : null
+}
+
+/** A referência da tentativa em curso no `details`: texto não vazio, ou nada. */
+const referenceOf = (details: Record<string, unknown> | undefined): { reference?: string } => {
+  const reference = details?.reference
+  return typeof reference === 'string' && reference !== '' ? { reference } : {}
 }
 
 export function paymentRefusal({
@@ -46,6 +56,7 @@ export function paymentRefusal({
   if (code === 'frete_indisponivel' || code === 'endereco_cep')
     return { action: 'delivery', message }
   if (code === 'itens' || (status === 409 && !code)) return { action: 'cart', message }
-  if (code === 'confirmando') return { action: 'wait', message }
+  if (code === 'confirmando') return { action: 'wait', message, ...referenceOf(details) }
+  if (code === 'em_andamento') return { action: 'ongoing', message, ...referenceOf(details) }
   return { action: 'retry', message }
 }
