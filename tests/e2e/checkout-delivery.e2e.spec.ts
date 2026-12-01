@@ -14,6 +14,7 @@ import {
   openDelivery,
   seedCheckoutCatalog,
 } from '../helpers/checkoutE2e'
+import { refreshPage } from '../helpers/devCache'
 import { installObservers, measures, settle } from '../helpers/slowPhone'
 
 /**
@@ -71,6 +72,11 @@ test.beforeAll(async ({ request }) => {
   // A 1ª chamada ao Payload neste processo sobe o schema: pode passar de 30 s.
   test.setTimeout(120_000)
   await seedCheckoutCatalog(request)
+  // Compila no dev as rotas que só este spec usa. O "Continuar" vai ao Pagamento (a página
+  // nasce na tarefa 14: 404 até lá, 200 depois) e a Entrega cota pelo `POST /carrinho/frete`
+  // (o GET só compila a rota: 405).
+  expect([200, 404]).toContain(await refreshPage(request, '/checkout/pagamento'))
+  expect(await refreshPage(request, '/carrinho/frete')).toBe(405)
 })
 
 test.afterAll(async ({ request }) => {

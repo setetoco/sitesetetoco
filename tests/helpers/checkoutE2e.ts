@@ -31,10 +31,6 @@ export async function seedCheckoutCatalog(request: APIRequestContext) {
   for (const path of [CART_PATH, '/checkout/entrega']) {
     expect(await refreshPage(request, path), path).toBe(200)
   }
-  // O "Continuar" vai ao Pagamento (404 até a tarefa 14) e a Entrega cota pelo
-  // `POST /carrinho/frete` (o GET só compila a rota: 405).
-  expect(await refreshPage(request, '/checkout/pagamento')).toBe(404)
-  expect(await refreshPage(request, '/carrinho/frete')).toBe(405)
 }
 
 /** O `afterAll`: apaga os carrinhos da rodada (criados desde `startedAt`) e o catálogo. */
