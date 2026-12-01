@@ -15,7 +15,7 @@ import {
   waitForFiniteAnimations,
 } from '../helpers/checkoutE2e'
 import { refreshPage } from '../helpers/devCache'
-import { fakeMercadoPagoSdk } from '../helpers/fakeMercadoPagoSdk'
+import { FAKE_DEVICE_ID, fakeMercadoPagoSdk } from '../helpers/fakeMercadoPagoSdk'
 import { fakeTurnstile, TURNSTILE_HOST } from '../helpers/fakeTurnstile'
 import { overflowingRight, smallTouchTargets } from '../helpers/touch'
 
@@ -31,8 +31,8 @@ import { overflowingRight, smallTouchTargets } from '../helpers/touch'
  * é provado em checkout-delivery.e2e.spec.ts), abre a Entrega pelo "Finalizar compra",
  * digita o CPF (nunca guardado) e segue pelo "Continuar". Dados fictícios. O Turnstile
  * da Cloudflare é o falso (tests/helpers/fakeTurnstile.ts): nada vai à rede dela. O SDK do
- * Mercado Pago também (tests/helpers/fakeMercadoPagoSdk.ts): o Cartão monta o
- * Brick falso, com a marcação do real.
+ * Mercado Pago e o script de segurança dele também (tests/helpers/fakeMercadoPagoSdk.ts): o
+ * Cartão monta o Brick falso, com a marcação do real, e a identificação do aparelho é a falsa.
  */
 const pagamento = `${base}/checkout/pagamento`
 
@@ -341,6 +341,39 @@ test.describe('Pagamento do checkout', () => {
       seenProductsCents: 3290,
     })
     expect(JSON.stringify(bodies[0])).not.toContain('57.8')
+  })
+
+  test('a identificação do aparelho (o script de segurança falso) vai no initiate do Pix e do Cartão', async ({
+    page,
+  }) => {
+    const bodies: Record<string, unknown>[] = []
+    await page.route(INITIATE, (route) => {
+      bodies.push(route.request().postDataJSON())
+      return route.fulfill({
+        json: { error: true, status: 503, message: 'Pagamento indisponível no momento.' },
+      })
+    })
+    const { mercadoPago } = await openPayment(page)
+    await methods(page).getByRole('radio', { name: 'Pix' }).check()
+    // o painel baixou o script de segurança (o falso, respondido aqui), que criou a identificação
+    await expect
+      .poll(() =>
+        page.evaluate(() => (window as { MP_DEVICE_SESSION_ID?: unknown }).MP_DEVICE_SESSION_ID),
+      )
+      .toBe(FAKE_DEVICE_ID)
+    expect(mercadoPago.served.some((url) => new URL(url).host === 'www.mercadopago.com')).toBe(true)
+    await page.getByRole('button', { name: 'Gerar código Pix' }).click()
+    await expect.poll(() => bodies.length).toBe(1)
+
+    await chooseCard(page)
+    await brick(page).getByRole('button', { name: 'Pagar' }).click()
+    await expect.poll(() => bodies.length).toBe(2)
+    expect(
+      bodies.map((body) => [(body.payment as { method: string }).method, body.deviceId]),
+    ).toEqual([
+      ['pix', FAKE_DEVICE_ID],
+      ['card', FAKE_DEVICE_ID],
+    ])
   })
 
   test('Cartão: recusado → a mensagem do banco com o foco e o Brick pronto; axe 1440 e 320 px', async ({

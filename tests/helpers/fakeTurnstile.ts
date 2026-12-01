@@ -37,14 +37,15 @@ const SCRIPT = `(() => {
 /**
  * Troca o script de terceiro de `host` pelo falso `body` nesta página (spec do checkout,
  * Escolhas 5: e2e sem rede de terceiros): todo pedido a esse host é respondido aqui, e nada
- * sai do navegador. `served` lista o que foi respondido.
+ * sai do navegador. `served` lista o que foi respondido (passada, a lista de quem troca
+ * mais de um host).
  */
 export async function fakeScript(
   page: Page,
   host: string,
   body: string,
+  served: string[] = [],
 ): Promise<{ served: string[] }> {
-  const served: string[] = []
   await page.route(`https://${host}/**`, (route) => {
     served.push(route.request().url())
     return route.fulfill({ status: 200, contentType: 'text/javascript', body })

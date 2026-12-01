@@ -73,7 +73,19 @@ const SCRIPT = `(() => {
   window.__fakeMercadoPago = { bricks }
 })()`
 
-/** Troca o SDK do Mercado Pago pelo falso nesta página (`fakeScript`). */
-export function fakeMercadoPagoSdk(page: Page): Promise<{ served: string[] }> {
-  return fakeScript(page, 'sdk.mercadopago.com', SCRIPT)
+/** A identificação do aparelho que o script de segurança falso cria. */
+export const FAKE_DEVICE_ID = 'armor.aparelho-e2e'
+
+/** O script de segurança falso: cria `MP_DEVICE_SESSION_ID`, como o real. */
+const SECURITY_SCRIPT = `window.MP_DEVICE_SESSION_ID = ${JSON.stringify(FAKE_DEVICE_ID)}`
+
+/**
+ * Troca os scripts do Mercado Pago pelos falsos nesta página (`fakeScript`): o SDK e o
+ * script de segurança (`www.mercadopago.com`). `served`: o que os dois responderam.
+ */
+export async function fakeMercadoPagoSdk(page: Page): Promise<{ served: string[] }> {
+  const served: string[] = []
+  await fakeScript(page, 'sdk.mercadopago.com', SCRIPT, served)
+  await fakeScript(page, 'www.mercadopago.com', SECURITY_SCRIPT, served)
+  return { served }
 }
