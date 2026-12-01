@@ -1,14 +1,17 @@
 'use client'
 
-import { useId, useState, type ReactNode } from 'react'
+import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 
 import { CartLoadError } from '@/components/Cart/CartLoadError'
 import { Price } from '@/components/store/Price'
 import { LoadingAnnouncer, SkeletonText } from '@/components/store/Skeleton'
 import { cartSummary } from '@/lib/cart/lines'
 import { orderTotals, PAYMENT } from '@/lib/payment'
+import type { Cart } from '@/payload-types'
 import { cn } from '@/utilities/cn'
 
+import { fetchOpenPix } from './api'
 import { useCheckoutState } from './CheckoutState'
 import {
   CARD,
@@ -22,7 +25,7 @@ import {
 import { CheckoutSteps } from './CheckoutSteps'
 import { CheckoutSummary } from './CheckoutSummary'
 import { DeliveryRecap, DeliveryRecapSkeleton, shippingName } from './DeliveryRecap'
-import { PixPanel } from './PixPanel'
+import { cartSecret, PixPanel, type ShownPix } from './PixPanel'
 import { useCheckoutGuard } from './useCheckoutGuard'
 
 type Method = 'pix' | 'card'
@@ -198,23 +201,63 @@ function PaymentSkeleton() {
 /**
  * A tela do Pagamento (spec "Telas" 11, 12, 14 e 15; checkout-pagamento.html): as
  * etapas, o `h1` (só para o leitor) e a tela pela guarda de entrada
- * (`useCheckoutGuard`, sem Pix reabrível até a Tarefa 14B2):
+ * (`useCheckoutGuard`).
+ *
+ * Ao abrir, antes de tudo, o Pix aberto (spec "Telas" 14; Servidor 8): com a Entrega
+ * gravada e o carrinho conhecido, `fetchOpenPix` (sem CPF), sem esperar a guarda, que
+ * recebe `pixReopen: 'checking'` até a resposta. Pix válido → `'available'` (abre sem
+ * pedir o CPF) com o Pix marcado e o código à vista; nenhum → `'none'` (sem o CPF, a
+ * Entrega). A tela espera a resposta no esqueleto também com o CPF em memória: nada
+ * muda de lugar nem desmarca a escolha do cliente quando ela chega. O Pix na tela
+ * (gerado ou reaberto) fica guardado aqui: trocar de forma e voltar mostra o mesmo.
+ *
+ * Pela guarda:
  * - `checking`: o esqueleto;
  * - `error`: o carrinho não chegou (`CartLoadError`);
  * - `ready`: o resumo da Entrega (com "Alterar"), a escolha da forma e o resumo do
  *   pedido, com as linhas da guarda e o frete que o cliente viu na Entrega. Nenhuma
- *   forma vem marcada (spec, Antimetas); o resumo segue a escolha (no Pix, "Desconto
+ *   forma vem marcada (spec, Antimetas), salvo o Pix reaberto; o resumo segue a escolha (no Pix, "Desconto
  *   Pix" e o Total do Pix) e anuncia o Total novo. As parcelas do cartão são as da
  *   vitrine, sobre o Total com frete (`installmentPlan`); sem parcelamento, sem texto.
- *   O Pix marcado mostra o `PixPanel` (gerar o código; o Turnstile com a chave
- *   pública `turnstileSiteKey`, que a página passa); o cartão, nada ainda (Tarefa 16).
+ *   O Pix marcado mostra o `PixPanel` (gerar e esperar o código; o Turnstile com a
+ *   chave pública `turnstileSiteKey`, que a página passa); o cartão, nada ainda
+ *   (Tarefa 16).
  */
 export function PaymentStep({ turnstileSiteKey }: { turnstileSiteKey: string }) {
-  const { status, lines } = useCheckoutGuard('pagamento', { pixReopen: 'none' })
-  const { contact, delivery, shipping } = useCheckoutState()
+  const { hydrated, email, contact, delivery, shipping } = useCheckoutState()
+  const cartID = (useCart().cart as Cart | undefined)?.id
   const [method, setMethod] = useState<Method | null>(null)
+  const [shownPix, setShownPix] = useState<ShownPix | null>(null)
+  const [reopen, setReopen] = useState<'checking' | 'available' | 'none'>('checking')
+  // Entrega incompleta: não há o que perguntar (a guarda manda à Entrega).
+  const incomplete = hydrated && !(email && contact && delivery && shipping)
+  const pixReopen = incomplete ? 'none' : reopen
+  const service = shipping?.service
+  const guard = useCheckoutGuard('pagamento', { pixReopen })
+  const { lines } = guard
+  const status = guard.status === 'ready' && pixReopen === 'checking' ? 'checking' : guard.status
   const titleId = useId()
   const group = useId()
+
+  useEffect(() => {
+    if (reopen !== 'checking' || !hydrated || cartID === undefined) return
+    if (!email || !contact || !delivery || !service) return
+    const controller = new AbortController()
+    fetchOpenPix(
+      { cartID, secret: cartSecret(), email, contact, delivery, shipping: { service } },
+      controller.signal,
+    ).then(
+      (open) => {
+        if (open) {
+          setShownPix(open)
+          setMethod('pix')
+        }
+        setReopen(open ? 'available' : 'none')
+      },
+      () => undefined, // abortada ao sair da tela
+    )
+    return () => controller.abort()
+  }, [reopen, hydrated, cartID, email, contact, delivery, service])
 
   // Com `ready`, a guarda já conferiu a Entrega completa.
   const recap = contact && delivery && shipping ? { contact, delivery, shipping } : null
@@ -261,7 +304,14 @@ export function PaymentStep({ turnstileSiteKey }: { turnstileSiteKey: string }) 
                     tag={PIX.tag}
                     checked={method === 'pix'}
                     onChoose={setMethod}
-                    panel={<PixPanel lines={lines} turnstileSiteKey={turnstileSiteKey} />}
+                    panel={
+                      <PixPanel
+                        lines={lines}
+                        turnstileSiteKey={turnstileSiteKey}
+                        shown={shownPix}
+                        onShown={setShownPix}
+                      />
+                    }
                   />
                   <PaymentMethod
                     group={group}

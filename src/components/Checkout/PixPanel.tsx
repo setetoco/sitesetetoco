@@ -3,7 +3,7 @@
 import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
@@ -13,19 +13,47 @@ import { orderTotals, PAYMENT } from '@/lib/payment'
 import type { Cart } from '@/payload-types'
 import { cn } from '@/utilities/cn'
 
-import { initiateCheckoutPayment, type InitiateOutcome } from './api'
+import { fetchCheckoutStatus, initiateCheckoutPayment, type InitiateOutcome } from './api'
 import { useCheckoutState } from './CheckoutState'
 import { useTurnstile } from './useTurnstile'
 
 type PixCode = NonNullable<Extract<InitiateOutcome, { ok: true }>['pix']>
 
-/** O que a tela faz com a recusa: confirmar o valor novo, tentar de novo ou voltar ao carrinho. */
-type Problem = { message: string; action: 'confirm' | 'retry' | 'cart' }
+/** O Pix na tela: a tentativa (a Confirmação a lê pela `reference`) e o código. */
+export type ShownPix = { reference: string; pix: PixCode }
+
+/**
+ * O que a tela faz com a recusa: confirmar o valor novo, tentar de novo, voltar ao
+ * carrinho ou gerar outro código (o anterior venceu, foi cancelado ou recusado).
+ */
+type Problem = { message: string; action: 'confirm' | 'retry' | 'cart' | 'renew' }
 
 /** O texto do servidor para o Turnstile recusado (spec, Servidor 2): o mesmo sem token. */
 const ROBOT = 'Não conseguimos confirmar que você não é um robô. Tente de novo.'
 /** O texto genérico do cliente do pagamento (`api.ts`). */
 const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
+
+/** O código que saiu da tela: o motivo, em 1 linha. */
+const ENDED = {
+  expirado: 'Este código Pix venceu. Gere um novo para pagar.',
+  cancelado: 'Este código Pix foi cancelado. Gere um novo para pagar.',
+  recusado: 'O pagamento deste código Pix não foi aprovado. Gere um novo para pagar.',
+} as const
+/** A referência que o servidor não conhece (400/404): a espera para. */
+const UNCHECKED = 'Não foi possível conferir o pagamento. Tente de novo.'
+
+/** O botão de gerar pelo que houve antes (`cart` não tem botão: é o link do carrinho). */
+const GENERATE_LABEL = {
+  first: 'Gerar código Pix',
+  confirm: 'Confirmar',
+  retry: 'Tentar de novo',
+  renew: 'Gerar novo código',
+} as const
+
+/** A espera pelo estado da compra: uma consulta a cada 5 s com a aba à vista. */
+const WATCH_MS = 5_000
+/** O maior prazo do `setTimeout` (acima dele, dispara na hora). */
+const MAX_TIMEOUT_MS = 2 ** 31 - 1
 
 const timeFormatter = new Intl.DateTimeFormat(LOCALE, {
   hour: '2-digit',
@@ -40,7 +68,7 @@ function validUntil(expiresAt: string): string | null {
 }
 
 /** O segredo do carrinho de convidado (a chave que o plugin grava); carrinho de conta → `null`. */
-function cartSecret(): string | null {
+export function cartSecret(): string | null {
   try {
     return localStorage.getItem('cart_secret')
   } catch {
@@ -58,17 +86,28 @@ const centsOf = (details: Record<string, unknown> | undefined): number | null =>
  * código num campo só leitura, o QR e a validade. No celular o botão vem antes do QR
  * (a pessoa paga no mesmo aparelho; é a ordem do DOM); a partir de `lg`, o QR antes.
  * Copiou: "Código copiado." à vista e anunciado. Sem área de transferência: o campo
- * recebe o foco com o código selecionado. Ao aparecer, o foco vai ao "Copiar código",
- * que traz a validade como descrição.
+ * recebe o foco com o código selecionado. Ao aparecer gerado agora, o foco vai ao
+ * "Copiar código", que traz a validade como descrição.
  */
-function PixResult({ pix, pixCents }: { pix: PixCode; pixCents: number }) {
+function PixResult({
+  pix,
+  pixCents,
+  focusOnShow,
+}: {
+  pix: PixCode
+  pixCents: number
+  /** Só o código que o cliente acabou de gerar leva o foco (o reaberto ou o da volta à forma, não). */
+  focusOnShow: boolean
+}) {
   const id = useId()
   const copyRef = useRef<HTMLButtonElement>(null)
   const codeRef = useRef<HTMLInputElement>(null)
   const [copied, setCopied] = useState('')
   const until = validUntil(pix.expiresAt)
 
-  useEffect(() => copyRef.current?.focus(), [])
+  useEffect(() => {
+    if (focusOnShow) copyRef.current?.focus()
+  }, [focusOnShow])
 
   async function copy() {
     setCopied('')
@@ -127,12 +166,113 @@ function PixResult({ pix, pixCents }: { pix: PixCode; pixCents: number }) {
 }
 
 /**
+ * Espera pelo pagamento do Pix na tela (spec "Telas" 15; Servidor 7): o estado da
+ * compra a cada 5 s, só com a aba à vista (escondida, para; ao voltar, confere na
+ * hora), uma consulta por vez (sair ou pausar aborta a que está no ar). Para em
+ * estado final:
+ * - `pago`/`em_analise` → `paid`;
+ * - `expirado`/`cancelado`/`recusado` → `ended` com o motivo;
+ * - 400/404 (referência que o servidor não conhece) → `lost`;
+ * - sem conexão ou 503: segue no próximo ciclo, sem aviso.
+ * No `expiresAt`, mesmo sem resposta do servidor, para com `ended` ("venceu").
+ * Um `round` novo recomeça a espera (depois do `lost`) já com uma consulta.
+ */
+function usePixWatch(
+  shown: ShownPix | null,
+  round: number,
+  on: {
+    paid: (reference: string) => void
+    ended: (message: string) => void
+    lost: () => void
+  },
+) {
+  const paid = useEffectEvent((reference: string) => on.paid(reference))
+  const ended = useEffectEvent((message: string) => on.ended(message))
+  const lost = useEffectEvent(() => on.lost())
+  const reference = shown?.reference
+  const expiresAt = shown?.pix.expiresAt
+
+  useEffect(() => {
+    if (!reference || !expiresAt) return
+    let controller: AbortController | undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let clock: ReturnType<typeof setTimeout> | undefined
+    let stopped = false
+    const visible = () => document.visibilityState === 'visible'
+    const pause = () => {
+      clearTimeout(timer)
+      controller?.abort()
+    }
+    const stop = () => {
+      stopped = true
+      pause()
+      clearTimeout(clock)
+    }
+
+    const check = async () => {
+      if (stopped) return
+      pause()
+      const current = (controller = new AbortController())
+      let result: Awaited<ReturnType<typeof fetchCheckoutStatus>>
+      try {
+        result = await fetchCheckoutStatus(reference, current.signal)
+      } catch {
+        return // abortada: quem abortou decide o próximo passo
+      }
+      if (stopped) return
+      if (result.ok) {
+        const { estado } = result.status
+        if (estado === 'pago' || estado === 'em_analise') {
+          stop()
+          return paid(reference)
+        }
+        if (estado !== 'aguardando') {
+          stop()
+          return ended(ENDED[estado])
+        }
+      } else if (result.httpStatus === 400 || result.httpStatus === 404) {
+        stop()
+        return lost()
+      }
+      if (visible()) timer = setTimeout(() => void check(), WATCH_MS)
+    }
+
+    // O relógio do código: vence na hora marcada, responda o servidor ou não.
+    const left = Date.parse(expiresAt) - Date.now()
+    if (left <= MAX_TIMEOUT_MS) {
+      clock = setTimeout(
+        () => {
+          stop()
+          ended(ENDED.expirado)
+        },
+        Math.max(0, left),
+      )
+    }
+
+    const onVisibility = () => (visible() ? void check() : pause())
+    document.addEventListener('visibilitychange', onVisibility)
+    if (round > 0) void check()
+    else if (visible()) timer = setTimeout(() => void check(), WATCH_MS)
+    return () => {
+      stop()
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [reference, expiresAt, round])
+}
+
+/**
  * O painel do Pix na tela do Pagamento (spec "Telas" 15 e 16; `.pay-panel` do Pix em
- * checkout-pagamento.html), parte "gerar" (Tarefa 14B1):
+ * checkout-pagamento.html):
  * - "Gerar código Pix" pede um token novo ao Turnstile e inicia o pagamento com o que a
  *   tela mostra (frete visto e total dos produtos sem o desconto); durante o envio o
- *   botão fica `aria-disabled` e um 2º clique não chama de novo;
- * - gerado: o código, o QR e a validade (`PixResult`); a `reference` fica guardada;
+ *   botão fica `aria-disabled` e um 2º clique não chama de novo. Sem o CPF em memória
+ *   (o Pix reaberto não o pede): volta à Entrega com o foco no CPF;
+ * - gerado: o código, o QR e a validade (`PixResult`), guardados por quem usa
+ *   (`shown`/`onShown`: trocar de forma e voltar mostra o mesmo código);
+ * - código na tela: a espera pelo pagamento (`usePixWatch`). Pago ou em análise → a
+ *   Confirmação; vencido, cancelado ou recusado → o código sai, com o motivo em 1
+ *   linha (anunciado uma vez) e "Gerar novo código" (o foco vai a ele se estava no
+ *   código); referência desconhecida → a espera para, com "Tentar de novo";
  * - recusa: a mensagem perto do botão, com o foco nela, e o que fazer:
  *   - `frete_mudou`/`total_mudou`: o resumo já mostra o valor novo (frete gravado no
  *     estado; carrinho lido de novo) e "Confirmar" gera de novo com ele, nunca antes;
@@ -144,9 +284,14 @@ function PixResult({ pix, pixCents }: { pix: PixCode; pixCents: number }) {
 export function PixPanel({
   lines,
   turnstileSiteKey,
+  shown,
+  onShown,
 }: {
   lines: CartLineData[]
   turnstileSiteKey: string
+  /** O Pix na tela (gerado ou reaberto), guardado por quem usa. */
+  shown: ShownPix | null
+  onShown: (pix: ShownPix | null) => void
 }) {
   const { email, cpf, contact, delivery, shipping, save, requestFocus } = useCheckoutState()
   const { cart, refreshCart } = useCart()
@@ -162,18 +307,53 @@ export function PixPanel({
   const sendingRef = useRef(false)
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
-  const [created, setCreated] = useState<{ reference: string; pix: PixCode } | null>(null)
+  /** O código foi gerado neste painel agora (só ele leva o foco ao aparecer). */
+  const [fresh, setFresh] = useState(false)
+  /** A espera parou com a referência desconhecida; `round` a recomeça. */
+  const [lost, setLost] = useState(false)
+  const [round, setRound] = useState(0)
+  /** O que o leitor ouve sem o foco mudar (o código que venceu, a espera que parou). */
+  const [notice, setNotice] = useState('')
+  const rootRef = useRef<HTMLDivElement>(null)
   const messageRef = useRef<HTMLParagraphElement>(null)
+  const actionRef = useRef<HTMLButtonElement>(null)
+  /** O código saiu com o foco nele: o foco vai ao "Gerar novo código". */
+  const focusActionRef = useRef(false)
 
   useEffect(() => {
-    if (problem) messageRef.current?.focus()
+    if (!problem) return
+    if (problem.action !== 'renew') messageRef.current?.focus()
+    else if (focusActionRef.current) {
+      focusActionRef.current = false
+      actionRef.current?.focus()
+    }
   }, [problem])
+
+  usePixWatch(shown, round, {
+    paid: (reference) => router.replace(`/checkout/confirmacao/${encodeURIComponent(reference)}`),
+    ended: (message) => {
+      focusActionRef.current = rootRef.current?.contains(document.activeElement) ?? false
+      onShown(null)
+      setLost(false)
+      setProblem({ message, action: 'renew' })
+      setNotice(message)
+    },
+    lost: () => {
+      setLost(true)
+      setNotice(UNCHECKED)
+    },
+  })
 
   /** Uma tentativa: o resultado é o código gerado ou a recusa a mostrar. */
   async function attempt(): Promise<Problem | null> {
+    if (!cpf) {
+      requestFocus('cpf')
+      router.push('/checkout/entrega')
+      return null
+    }
     const token = await getToken()
     if (!token) return { message: ROBOT, action: 'retry' }
-    if (cartID === undefined || !email || !cpf || !contact || !delivery || !shipping) {
+    if (cartID === undefined || !email || !contact || !delivery || !shipping) {
       return { message: GENERIC, action: 'retry' }
     }
     const outcome = await initiateCheckoutPayment({
@@ -191,7 +371,10 @@ export function PixPanel({
     })
     if (outcome.ok) {
       if (!outcome.pix) return { message: GENERIC, action: 'retry' }
-      setCreated({ reference: outcome.reference, pix: outcome.pix })
+      onShown({ reference: outcome.reference, pix: outcome.pix })
+      setFresh(true)
+      setNotice('')
+      setLost(false)
       return null
     }
     const { status, code, message, details } = outcome
@@ -227,17 +410,36 @@ export function PixPanel({
     }
   }
 
-  const label =
-    problem?.action === 'confirm'
-      ? 'Confirmar'
-      : problem?.action === 'retry'
-        ? 'Tentar de novo'
-        : 'Gerar código Pix'
+  function watchAgain() {
+    setLost(false)
+    setNotice('')
+    setRound((value) => value + 1)
+  }
+
+  const label = GENERATE_LABEL[problem && problem.action !== 'cart' ? problem.action : 'first']
 
   return (
-    <div data-slot="pix-panel" className="grid justify-items-start gap-3.5">
-      {created ? (
-        <PixResult pix={created.pix} pixCents={pixCents} />
+    <div ref={rootRef} data-slot="pix-panel" className="grid justify-items-start gap-3.5">
+      {shown ? (
+        <>
+          <PixResult
+            key={shown.reference}
+            pix={shown.pix}
+            pixCents={pixCents}
+            focusOnShow={fresh}
+          />
+          {lost ? (
+            <div className="grid justify-items-start gap-2">
+              <p className="flex items-start gap-1.5 text-sm text-pretty text-feedback-erro-texto">
+                <Icon name="alert" className="mt-0.5 shrink-0" />
+                <span>{UNCHECKED}</span>
+              </p>
+              <Button variant="secondary" size="md" onClick={watchAgain}>
+                Tentar de novo
+              </Button>
+            </div>
+          ) : null}
+        </>
       ) : (
         <>
           {problem ? (
@@ -261,6 +463,7 @@ export function PixPanel({
             </Button>
           ) : (
             <Button
+              ref={actionRef}
               variant="highlight"
               size="lg"
               pending={sending}
@@ -272,6 +475,10 @@ export function PixPanel({
           )}
         </>
       )}
+      {/* Desde o 1º desenho, para o anúncio sair (docs/design.md, Formulários 6). */}
+      <p data-slot="pix-notice" aria-live="polite" className="sr-only">
+        {notice}
+      </p>
       {/* O desafio da Cloudflare, se ela pedir interação (sem ela, nada aparece). */}
       <div ref={container} className="empty:hidden" />
     </div>

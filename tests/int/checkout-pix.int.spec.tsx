@@ -11,10 +11,12 @@ import { TURNSTILE_TEST_SITE_KEY } from '@/lib/turnstile'
 import { memoryStorage } from '../helpers/memoryStorage'
 
 /**
- * Etapa 11, tarefa 14B1: o painel do Pix gera o código (spec "Telas" 15 e 16, Servidor
- * 2, 3 e 7). A guarda, o carrinho do plugin, o roteador e o Turnstile são falsos; o
+ * Etapa 11, tarefa 14B: o painel do Pix gera o código (14B1) e espera o pagamento,
+ * com o código reaberto ao abrir a tela (14B2) (spec "Telas" 14, 15 e 16, Servidor 2,
+ * 3, 7 e 8). A guarda, o carrinho do plugin, o roteador e o Turnstile são falsos; o
  * estado do checkout e o cliente do pagamento (`api.ts`) são os de verdade, com o
- * `fetch` falso respondendo como o `initiate` do plugin.
+ * `fetch` falso respondendo como o `initiate` do plugin, a rota do Pix aberto e a do
+ * estado da compra.
  */
 
 /**
@@ -113,13 +115,24 @@ const ROBOT = 'Não conseguimos confirmar que você não é um robô. Tente de n
 type Reply = { status: number; body: unknown }
 /** O `initiate` falso: recebe o corpo enviado; cada teste diz o que ele responde. */
 const initiate = vi.fn<(body: Record<string, unknown>) => Promise<Reply> | Reply>()
+/** A rota do Pix aberto (`POST /checkout/pix-aberto`); por padrão, nenhum. */
+const openPix = vi.fn<(body: Record<string, unknown>) => Reply>()
+/** O estado da compra (`GET /checkout/estado?ref=`) pela referência; por padrão, aguardando. */
+const estado = vi.fn<(ref: string) => Reply | Promise<Reply>>()
 async function fakeFetch(url: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  if (String(url) !== '/api/payments/mercadopago/initiate' || init?.method !== 'POST') {
-    throw new Error(`pedido inesperado: ${String(url)}`)
+  const path = String(url)
+  let reply: Reply
+  if (path === '/api/payments/mercadopago/initiate' && init?.method === 'POST') {
+    reply = await initiate(JSON.parse(String(init.body)))
+  } else if (path === '/checkout/pix-aberto' && init?.method === 'POST') {
+    reply = openPix(JSON.parse(String(init.body)))
+  } else if (path.startsWith('/checkout/estado?ref=')) {
+    reply = await estado(decodeURIComponent(path.slice('/checkout/estado?ref='.length)))
+  } else {
+    throw new Error(`pedido inesperado: ${path}`)
   }
-  const { status, body } = await initiate(JSON.parse(String(init.body)))
-  return new Response(JSON.stringify(body), {
-    status,
+  return new Response(JSON.stringify(reply.body), {
+    status: reply.status,
     headers: { 'Content-Type': 'application/json' },
   })
 }
@@ -134,15 +147,26 @@ function Probe() {
   return null
 }
 
-/** A tela pronta com a Entrega gravada e o CPF em memória (como depois de "Continuar"). */
-function renderStep() {
+/** Deixa as promessas pendentes (o token, o `fetch`, o corpo) terminarem. */
+const settle = () =>
+  act(async () => {
+    if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0)
+    else await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+
+/**
+ * A tela pronta com a Entrega gravada e o CPF em memória (como depois de "Continuar"),
+ * já com a resposta da rota do Pix aberto; `{ cpf: false }`: depois de um F5.
+ */
+async function renderStep({ cpf = true } = {}) {
   const view = render(
     <CheckoutStateProvider>
       <Probe />
       <PaymentStep turnstileSiteKey={TURNSTILE_TEST_SITE_KEY} />
     </CheckoutStateProvider>,
   )
-  act(() => checkout.save({ cpf: CPF }))
+  if (cpf) act(() => checkout.save({ cpf: CPF }))
+  await settle()
   return view
 }
 
@@ -157,8 +181,6 @@ const choosePix = () =>
 const button = (name: string) => screen.getByRole('button', { name })
 const click = (element: HTMLElement) => act(async () => void fireEvent.click(element))
 const generate = () => click(button('Gerar código Pix'))
-/** Deixa as promessas pendentes (o token, o `fetch`, o corpo) terminarem. */
-const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
 const panel = () => document.querySelector<HTMLElement>('[data-slot="payment-panel"]')!
 /** A mensagem do painel: o elemento em foco tem de ser ela. */
 const focusedText = () => (document.activeElement?.textContent ?? '').replace(/\s+/g, ' ').trim()
@@ -180,6 +202,8 @@ beforeEach(() => {
   })
   guard.lines = [VELA]
   plugin.cart = { id: 42 }
+  openPix.mockReturnValue({ status: 200, body: { reference: null } })
+  estado.mockReturnValue({ status: 200, body: { estado: 'aguardando' } })
   let issued = 0
   turnstile.getToken.mockImplementation(async () => `token-${++issued}`)
   turnstile.siteKeys = []
@@ -200,16 +224,19 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   initiate.mockReset()
+  openPix.mockReset()
+  estado.mockReset()
   turnstile.getToken.mockReset()
   plugin.refreshCart.mockClear()
   router.push.mockReset()
+  router.replace.mockReset()
   Reflect.deleteProperty(navigator, 'clipboard')
 })
 
 describe('PixPanel — gerar', () => {
   test('gerar → QR com alt, copiar com anúncio, validade 60 min e "vale até"', async () => {
     initiate.mockResolvedValue({ status: 200, body: CREATED })
-    renderStep()
+    await renderStep()
     await choosePix()
     expect(turnstile.siteKeys.at(-1)).toBe(TURNSTILE_TEST_SITE_KEY)
     await generate()
@@ -236,7 +263,7 @@ describe('PixPanel — gerar', () => {
 
   test('no celular o "Copiar código" vem antes do QR no DOM', async () => {
     initiate.mockResolvedValue({ status: 200, body: CREATED })
-    renderStep()
+    await renderStep()
     await choosePix()
     await generate()
     await settle()
@@ -248,7 +275,7 @@ describe('PixPanel — gerar', () => {
   test('área de transferência bloqueada → o campo do código, só leitura, em foco e selecionado', async () => {
     initiate.mockResolvedValue({ status: 200, body: CREATED })
     clipboardWrite.mockRejectedValue(new Error('NotAllowedError'))
-    renderStep()
+    await renderStep()
     await choosePix()
     await generate()
     await settle()
@@ -264,7 +291,7 @@ describe('PixPanel — gerar', () => {
   test('clique duplo → uma chamada (o botão fica aria-disabled durante o envio)', async () => {
     let answer!: (reply: Reply) => void
     initiate.mockReturnValue(new Promise<Reply>((resolve) => (answer = resolve)))
-    renderStep()
+    await renderStep()
     await choosePix()
     const generateButton = button('Gerar código Pix')
     // os dois cliques antes de a tela redesenhar (o 2º ainda vê o botão livre)
@@ -284,7 +311,7 @@ describe('PixPanel — gerar', () => {
 
   test('corpo do initiate: pix, CPF da memória, seenCents e seenProductsCents certos, secret do localStorage, nenhum campo a mais', async () => {
     initiate.mockResolvedValue({ status: 200, body: CREATED })
-    renderStep()
+    await renderStep()
     await choosePix()
     await generate()
     await settle()
@@ -309,7 +336,7 @@ describe('PixPanel — gerar', () => {
   test('carrinho de conta (sem segredo no localStorage) → secret null', async () => {
     initiate.mockResolvedValue({ status: 200, body: CREATED })
     localStorage.removeItem('cart_secret')
-    renderStep()
+    await renderStep()
     await choosePix()
     await generate()
     await settle()
@@ -325,7 +352,7 @@ describe('PixPanel — respostas de erro', () => {
       body: refused(409, message, { code: 'frete_mudou', details: { cents: 3190 } }),
     })
     initiate.mockResolvedValueOnce({ status: 200, body: CREATED })
-    renderStep()
+    await renderStep()
     await choosePix()
     await generate()
     await settle()
@@ -357,7 +384,7 @@ describe('PixPanel — respostas de erro', () => {
       body: refused(409, message, { code: 'total_mudou', details: { cents: 7000 } }),
     })
     initiate.mockResolvedValueOnce({ status: 200, body: CREATED })
-    renderStep()
+    await renderStep()
     await choosePix()
     await generate()
     await settle()
@@ -385,7 +412,7 @@ describe('PixPanel — respostas de erro', () => {
     ['endereco_cep', 'A cidade e o estado não batem com o CEP. Confira.', 400],
   ])('%s → volta à Entrega com o erro no CEP', async (code, message, status) => {
     initiate.mockResolvedValue({ status: 200, body: refused(status, message, { code }) })
-    renderStep()
+    await renderStep()
     await choosePix()
     await generate()
     await settle()
@@ -403,7 +430,7 @@ describe('PixPanel — respostas de erro', () => {
     ],
   ])('%s → a mensagem do servidor e "Voltar ao carrinho"', async (_name, body) => {
     initiate.mockResolvedValue({ status: 200, body })
-    renderStep()
+    await renderStep()
     await choosePix()
     await generate()
     await settle()
@@ -436,7 +463,7 @@ describe('PixPanel — respostas de erro', () => {
   ])('%s → a mensagem e "Tentar de novo" (com token novo)', async (_name, status, body) => {
     initiate.mockResolvedValueOnce({ status, body })
     initiate.mockResolvedValueOnce({ status: 200, body: CREATED })
-    renderStep()
+    await renderStep()
     await choosePix()
     await generate()
     await settle()
@@ -457,7 +484,7 @@ describe('PixPanel — respostas de erro', () => {
       'fetch',
       vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))),
     )
-    renderStep()
+    await renderStep()
     await choosePix()
     await generate()
     await settle()
@@ -468,7 +495,7 @@ describe('PixPanel — respostas de erro', () => {
   test('Turnstile falhou → mensagem e nenhuma chamada; a recusa 403 do servidor mostra o mesmo texto', async () => {
     turnstile.getToken.mockResolvedValueOnce(null)
     initiate.mockResolvedValue({ status: 200, body: refused(403, ROBOT, { code: 'turnstile' }) })
-    renderStep()
+    await renderStep()
     await choosePix()
     await generate()
     await settle()
@@ -480,6 +507,218 @@ describe('PixPanel — respostas de erro', () => {
     expect(initiate).toHaveBeenCalledTimes(1)
     expect(focusedText()).toBe(ROBOT)
     expect(button('Tentar de novo')).toBeTruthy()
+  })
+})
+
+describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
+  /** 2 minutos antes de o código vencer (18:30 UTC). */
+  const NOW = new Date('2026-12-01T18:28:00.000Z')
+  const REF = CREATED.reference
+  const PAID_URL = `/checkout/confirmacao/${REF}`
+  const ENDED = {
+    expirado: 'Este código Pix venceu. Gere um novo para pagar.',
+    cancelado: 'Este código Pix foi cancelado. Gere um novo para pagar.',
+    recusado: 'O pagamento deste código Pix não foi aprovado. Gere um novo para pagar.',
+  }
+  const UNCHECKED = 'Não foi possível conferir o pagamento. Tente de novo.'
+
+  let visibility: DocumentVisibilityState
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW, toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    visibility = 'visible'
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
+    })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    Reflect.deleteProperty(document, 'visibilityState')
+  })
+
+  const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+  const setVisibility = async (next: DocumentVisibilityState) => {
+    visibility = next
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
+    await settle()
+  }
+  const checks = () => estado.mock.calls.length
+  const notice = () => panel().querySelector('[data-slot="pix-notice"]')!
+  const qr = () => within(panel()).queryByRole('img')
+
+  /** A tela com o código gerado agora (o foco no "Copiar código"). */
+  async function generated() {
+    initiate.mockResolvedValueOnce({ status: 200, body: CREATED })
+    await renderStep()
+    await choosePix()
+    await generate()
+    await settle()
+    expect(qr()).toBeTruthy()
+  }
+
+  test('confere o estado a cada 5 s, pela referência, com o código na tela', async () => {
+    await generated()
+    expect(checks()).toBe(0)
+    await advance(4_999)
+    expect(checks()).toBe(0)
+    await advance(1)
+    expect(estado.mock.calls).toEqual([[REF]])
+    await advance(5_000)
+    expect(checks()).toBe(2)
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(qr()).toBeTruthy()
+  })
+
+  test('aba escondida: para; ao voltar, confere na hora e segue a cada 5 s', async () => {
+    await generated()
+    await setVisibility('hidden')
+    await advance(30_000)
+    expect(checks()).toBe(0)
+    await setVisibility('visible')
+    expect(checks()).toBe(1)
+    await advance(5_000)
+    expect(checks()).toBe(2)
+  })
+
+  test.each(['pago', 'em_analise'])('%s → a Confirmação da referência, e a espera para', async (state) => {
+    estado.mockReturnValue({ status: 200, body: { estado: state } })
+    await generated()
+    await advance(5_000)
+    expect(router.replace).toHaveBeenCalledWith(PAID_URL)
+    // até depois da validade: nem consulta nova, nem o "venceu" do relógio
+    await advance(3 * 60_000)
+    expect(checks()).toBe(1)
+    expect(router.replace).toHaveBeenCalledTimes(1)
+    expect(notice().textContent).toBe('')
+    expect(qr()).toBeTruthy()
+  })
+
+  test.each(['expirado', 'cancelado', 'recusado'] as const)(
+    '%s → o código sai, o motivo em 1 linha e "Gerar novo código" (token novo)',
+    async (state) => {
+      estado.mockReturnValue({ status: 200, body: { estado: state } })
+      await generated()
+      expect(document.activeElement).toBe(button('Copiar código'))
+      await advance(5_000)
+
+      expect(qr()).toBeNull()
+      expect(within(panel()).queryByRole('textbox')).toBeNull()
+      expect(panel().textContent).toContain(ENDED[state])
+      expect(notice().textContent).toBe(ENDED[state])
+      // o foco estava no código que saiu: vai ao botão, não se perde no `body`
+      const renew = button('Gerar novo código')
+      expect(document.activeElement).toBe(renew)
+      await advance(20_000)
+      expect(checks()).toBe(1)
+
+      initiate.mockResolvedValueOnce({
+        status: 200,
+        body: { ...CREATED, reference: 'ref-pix-2', pix: { ...PIX, qrCode: 'codigo-novo' } },
+      })
+      await click(renew)
+      await settle()
+      expect(bodies()[1]!.turnstileToken).toBe('token-2')
+      const code = within(panel()).getByRole('textbox', { name: 'Código Pix copia e cola' })
+      expect((code as HTMLInputElement).value).toBe('codigo-novo')
+      expect(notice().textContent).toBe('')
+    },
+  )
+
+  test('venceu pelo relógio, sem resposta do servidor → "Gerar novo código", anunciado uma vez', async () => {
+    await generated()
+    const said: string[] = []
+    new MutationObserver(() => said.push(notice().textContent ?? '')).observe(notice(), {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    })
+    await advance(60_000)
+    expect(said).toEqual([])
+    expect(qr()).toBeTruthy()
+
+    await advance(60_000)
+    expect(qr()).toBeNull()
+    expect(button('Gerar novo código')).toBeTruthy()
+    expect(panel().textContent).toContain(ENDED.expirado)
+    const before = checks()
+    // mais 10 minutos com a tela parada: nada é dito de novo, nada é consultado
+    await advance(10 * 60_000)
+    expect(said).toEqual([ENDED.expirado])
+    expect(checks()).toBe(before)
+  })
+
+  test('rede caída ou 503: segue tentando a cada 5 s, sem aviso', async () => {
+    await generated()
+    let replies = 0
+    vi.stubGlobal('fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(url).startsWith('/checkout/estado')) return fakeFetch(url, init)
+      replies++
+      if (replies === 1) throw new TypeError('Failed to fetch')
+      return new Response(null, { status: 503 })
+    })
+    await advance(5_000)
+    await advance(5_000)
+    await advance(5_000)
+    expect(replies).toBe(3)
+    expect(qr()).toBeTruthy()
+    expect(notice().textContent).toBe('')
+    expect(within(panel()).queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
+  })
+
+  test('404 (referência desconhecida): a espera para, com "Tentar de novo", que confere na hora', async () => {
+    estado.mockReturnValueOnce({ status: 404, body: null })
+    await generated()
+    await advance(5_000)
+    await advance(30_000)
+    expect(checks()).toBe(1)
+    // o código segue na tela (o Pix ainda pode ser pago)
+    expect(qr()).toBeTruthy()
+    expect(panel().textContent).toContain(UNCHECKED)
+    expect(notice().textContent).toBe(UNCHECKED)
+
+    await click(button('Tentar de novo'))
+    await settle()
+    expect(checks()).toBe(2)
+    expect(within(panel()).queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
+    await advance(5_000)
+    expect(checks()).toBe(3)
+  })
+
+  test('trocar para Cartão e voltar → o mesmo código, sem chamada nova e sem pular o foco', async () => {
+    await generated()
+    const card = within(screen.getByRole('radiogroup', { name: 'Forma de pagamento' })).getByRole(
+      'radio',
+      { name: 'Cartão de crédito' },
+    )
+    await act(async () => void fireEvent.click(card))
+    // sem o código na tela, sem espera
+    await advance(20_000)
+    expect(checks()).toBe(0)
+    await choosePix()
+    const code = within(panel()).getByRole('textbox', { name: 'Código Pix copia e cola' })
+    expect((code as HTMLInputElement).value).toBe(PIX.qrCode)
+    expect(document.activeElement).not.toBe(button('Copiar código'))
+    expect(initiate).toHaveBeenCalledTimes(1)
+    expect(openPix).toHaveBeenCalledTimes(1)
+    expect(turnstile.getToken).toHaveBeenCalledTimes(1)
+    await advance(5_000)
+    expect(estado.mock.calls).toEqual([[REF]])
+  })
+
+  test('Pix reaberto sem o CPF (F5) que vence: "Gerar novo código" leva à Entrega com o foco no CPF', async () => {
+    openPix.mockReturnValue({ status: 200, body: { reference: REF, pix: PIX } })
+    estado.mockReturnValue({ status: 200, body: { estado: 'expirado' } })
+    await renderStep({ cpf: false })
+    // reaberto: o Pix marcado e o código à vista, sem gerar
+    expect(qr()).toBeTruthy()
+    expect(openPix.mock.calls[0]![0]).not.toHaveProperty('cpf')
+    await advance(5_000)
+    await click(button('Gerar novo código'))
+    await settle()
+    expect(turnstile.getToken).not.toHaveBeenCalled()
+    expect(initiate).not.toHaveBeenCalled()
+    expect(router.push).toHaveBeenCalledWith('/checkout/entrega')
+    expect(checkout.takeFocusRequest()).toBe('cpf')
   })
 })
 

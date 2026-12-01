@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import type { OpenPixInput } from '@/components/Checkout/api'
 import { CheckoutStateProvider } from '@/components/Checkout/CheckoutState'
 import { PaymentStep } from '@/components/Checkout/PaymentStep'
 import type { CartLineData } from '@/lib/cart/lines'
@@ -18,16 +19,30 @@ import { memoryStorage } from '../helpers/memoryStorage'
  */
 
 type Guard = { status: 'checking' | 'ready' | 'error'; lines: CartLineData[] }
+type PixReopen = 'checking' | 'available' | 'none'
 
+/** A guarda falsa: o estado fixo do teste, ou o que `decide` disser pelo `pixReopen`. */
 const guard = vi.hoisted(() => ({
   current: { status: 'checking', lines: [] } as Guard,
+  decide: null as ((pixReopen: PixReopen) => Guard) | null,
   calls: [] as unknown[][],
 }))
 vi.mock('@/components/Checkout/useCheckoutGuard', () => ({
   useCheckoutGuard: (...args: unknown[]) => {
     guard.calls.push(args)
-    return guard.current
+    const { pixReopen } = args[1] as { pixReopen: PixReopen }
+    return guard.decide ? guard.decide(pixReopen) : guard.current
   },
+}))
+
+/**
+ * A rota do Pix aberto (Tarefa 14B2): a tela pergunta ao montar. Por padrão não há
+ * Pix aberto (`null`); o resto do cliente do pagamento é o de verdade.
+ */
+const openPix = vi.hoisted(() => vi.fn<(input: OpenPixInput) => Promise<unknown>>())
+vi.mock('@/components/Checkout/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/Checkout/api')>()),
+  fetchOpenPix: openPix,
 }))
 
 /**
@@ -94,12 +109,19 @@ function deliverySaved(change: { delivery?: CheckoutDelivery; shipping?: object 
   )
 }
 
-const renderStep = () =>
-  render(
+/** Deixa as promessas pendentes (a rota do Pix aberto) terminarem. */
+const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+
+/** A tela montada, já com a resposta da rota do Pix aberto (por padrão, nenhum). */
+async function renderStep() {
+  const view = render(
     <CheckoutStateProvider>
       <PaymentStep turnstileSiteKey={TURNSTILE_TEST_SITE_KEY} />
     </CheckoutStateProvider>,
   )
+  await settle()
+  return view
+}
 
 const summary = () => screen.queryByRole('complementary', { name: 'Resumo do pedido' })
 const skeleton = () => document.querySelector('[data-slot="payment-skeleton"]')
@@ -127,7 +149,10 @@ beforeEach(() => {
   vi.stubGlobal('sessionStorage', memoryStorage())
   vi.stubGlobal('localStorage', memoryStorage())
   guard.current = { status: 'checking', lines: [] }
+  guard.decide = null
   guard.calls = []
+  openPix.mockReset()
+  openPix.mockResolvedValue(null)
   deliverySaved()
 })
 
@@ -137,23 +162,110 @@ afterEach(() => {
 })
 
 describe('PaymentStep — moldura', () => {
-  test('pede a guarda do Pagamento, ainda sem Pix reabrível; etapas e h1 em todos os estados', () => {
+  test('pede a guarda do Pagamento (Pix reabrível pela rota); etapas e h1 em todos os estados', async () => {
     for (const status of ['checking', 'error', 'ready'] as const) {
       guard.current = { status, lines: status === 'ready' ? LINES : [] }
-      renderStep()
+      await renderStep()
       const steps = screen.getByRole('navigation', { name: 'Etapas da compra' })
       expect(steps.querySelector('[aria-current="step"]')?.textContent).toMatch(/Pagamento/)
       expect(screen.getByRole('heading', { level: 1, name: 'Pagamento' })).toBeTruthy()
       cleanup()
     }
     expect(guard.calls.length).toBeGreaterThan(0)
-    for (const call of guard.calls) expect(call).toEqual(['pagamento', { pixReopen: 'none' }])
+    // `checking` até a rota do Pix aberto responder; sem Pix aberto, `none` (Tarefa 14B2)
+    for (const call of guard.calls) {
+      expect(call).toEqual(['pagamento', { pixReopen: expect.stringMatching(/^(checking|none)$/) }])
+    }
+    expect(guard.calls[0]).toEqual(['pagamento', { pixReopen: 'checking' }])
+    expect(guard.calls.at(-1)).toEqual(['pagamento', { pixReopen: 'none' }])
+  })
+})
+
+describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () => {
+  /** O Pix pendente que a rota devolve. */
+  const PIX = {
+    qrCode: '00020126580014BR.GOV.BCB.PIX0136codigo-aberto',
+    qrCodeBase64: 'iVBORw0KGgoAAAANSUhEUg==',
+    expiresAt: '2099-12-01T18:30:00.000Z',
+  }
+  const lastReopen = () => (guard.calls.at(-1)![1] as { pixReopen: PixReopen }).pixReopen
+
+  test('a rota é chamada antes de `ready`, sem CPF; a guarda recebe `checking` até a resposta', async () => {
+    let answer!: (value: null) => void
+    openPix.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    localStorage.setItem('cart_secret', 'segredo-do-convidado')
+    await renderStep()
+
+    expect(openPix).toHaveBeenCalledTimes(1)
+    expect(openPix.mock.calls[0]![0]).toEqual({
+      cartID: 42,
+      secret: 'segredo-do-convidado',
+      email: 'maria@exemplo.com',
+      contact: CONTACT,
+      delivery: DELIVERY,
+      shipping: { service: 'pac' },
+    })
+    expect(lastReopen()).toBe('checking')
+    expect(skeleton()).toBeTruthy()
+
+    await act(async () => answer(null))
+    expect(lastReopen()).toBe('none')
+    expect(openPix).toHaveBeenCalledTimes(1)
+  })
+
+  test('Pix aberto: abre sem CPF, com o Pix marcado, o código e a validade; o foco fica onde estava', async () => {
+    // a guarda de verdade sem o CPF: espera com `checking`, abre com `available`
+    guard.decide = (pixReopen) =>
+      pixReopen === 'available'
+        ? { status: 'ready', lines: LINES }
+        : { status: 'checking', lines: [] }
+    openPix.mockResolvedValue({ reference: 'ref-aberta', pix: PIX })
+    await renderStep()
+
+    expect(lastReopen()).toBe('available')
+    expect((radio('Pix') as HTMLInputElement).checked).toBe(true)
+    const code = within(methods()!).getByRole('textbox', { name: 'Código Pix copia e cola' })
+    expect((code as HTMLInputElement).value).toBe(PIX.qrCode)
+    expect(within(methods()!).getByRole('img', { name: /^QR Code do Pix de R\$\s81,90$/ })).toBeTruthy()
+    expect(methods()!.textContent).toContain('Este código vale por 60 minutos.')
+    expect(within(methods()!).queryByRole('button', { name: 'Gerar código Pix' })).toBeNull()
+    // não foi o cliente quem gerou: o foco não pula para o "Copiar código"
+    expect(document.activeElement).not.toBe(
+      within(methods()!).getByRole('button', { name: 'Copiar código' }),
+    )
+  })
+
+  test('sem Pix aberto: a regra do CPF de hoje (`none`) e nada marcado', async () => {
+    guard.current = { status: 'ready', lines: LINES }
+    await renderStep()
+    expect(lastReopen()).toBe('none')
+    const radios = within(methods()!).getAllByRole('radio') as HTMLInputElement[]
+    expect(radios.map((r) => r.checked)).toEqual([false, false])
+  })
+
+  test('com o CPF em memória (guarda `ready`), a tela espera a resposta no esqueleto', async () => {
+    guard.current = { status: 'ready', lines: LINES }
+    let answer!: (value: null) => void
+    openPix.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    await renderStep()
+    expect(skeleton()).toBeTruthy()
+    expect(methods()).toBeNull()
+    await act(async () => answer(null))
+    expect(skeleton()).toBeNull()
+    expect(methods()).toBeTruthy()
+  })
+
+  test('Entrega incompleta: nenhuma chamada e `none` (a guarda manda à Entrega)', async () => {
+    deliverySaved({ shipping: undefined })
+    await renderStep()
+    expect(openPix).not.toHaveBeenCalled()
+    expect(lastReopen()).toBe('none')
   })
 })
 
 describe('PaymentStep — pela guarda', () => {
   test('checking: o esqueleto anuncia "Carregando…" uma vez; nada da tela pronta', async () => {
-    renderStep()
+    await renderStep()
     expect(skeleton()).toBeTruthy()
     // os blocos são decorativos; só o anúncio fala
     expect(skeleton()!.querySelector('[aria-hidden="true"]')).toBeTruthy()
@@ -167,9 +279,9 @@ describe('PaymentStep — pela guarda', () => {
     expect(within(skeleton() as HTMLElement).queryAllByRole('link')).toEqual([])
   })
 
-  test('error: o aviso do carrinho que não chegou, sem a tela nem o esqueleto', () => {
+  test('error: o aviso do carrinho que não chegou, sem a tela nem o esqueleto', async () => {
     guard.current = { status: 'error', lines: [] }
-    renderStep()
+    await renderStep()
     expect(screen.getByText('Não foi possível carregar o seu carrinho.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
     expect(recap()).toBeNull()
@@ -178,9 +290,9 @@ describe('PaymentStep — pela guarda', () => {
     expect(skeleton()).toBeNull()
   })
 
-  test('ready: o resumo da Entrega, a escolha da forma e o resumo do pedido (com as linhas da guarda)', () => {
+  test('ready: o resumo da Entrega, a escolha da forma e o resumo do pedido (com as linhas da guarda)', async () => {
     guard.current = { status: 'ready', lines: LINES }
-    renderStep()
+    await renderStep()
     expect(skeleton()).toBeNull()
     expect(recap()).toBeTruthy()
     expect(methods()).toBeTruthy()
@@ -194,8 +306,8 @@ describe('PaymentStep — resumo da Entrega', () => {
     guard.current = { status: 'ready', lines: LINES }
   })
 
-  test('nome, endereço, serviço e prazo da Entrega', () => {
-    renderStep()
+  test('nome, endereço, serviço e prazo da Entrega', async () => {
+    await renderStep()
     expect(recapLines()).toEqual([
       'Entrega para Maria da Silva',
       'Avenida Rio Branco, 156, Sala 3 — Centro, Rio de Janeiro/RJ · CEP 20040-020',
@@ -203,13 +315,13 @@ describe('PaymentStep — resumo da Entrega', () => {
     ])
   })
 
-  test('quem vai receber, se informado, é o nome; sem complemento e com o mesmo prazo nos dois dias', () => {
+  test('quem vai receber, se informado, é o nome; sem complemento e com o mesmo prazo nos dois dias', async () => {
     const { complement: _complement, ...noComplement } = DELIVERY
     deliverySaved({
       delivery: { ...noComplement, number: 'S/N', recipient: 'Ana Souza' },
       shipping: { ...PAC, service: 'sedex', seenCents: 3990, minDays: 3, maxDays: 3 },
     })
-    renderStep()
+    await renderStep()
     expect(recapLines()).toEqual([
       'Entrega para Ana Souza',
       'Avenida Rio Branco, S/N — Centro, Rio de Janeiro/RJ · CEP 20040-020',
@@ -217,16 +329,16 @@ describe('PaymentStep — resumo da Entrega', () => {
     ])
   })
 
-  test('"Alterar" leva à Entrega (que volta preenchida)', () => {
-    renderStep()
+  test('"Alterar" leva à Entrega (que volta preenchida)', async () => {
+    await renderStep()
     const change = within(recap()!).getByRole('link', { name: /^Alterar/ })
     expect(change.getAttribute('href')).toBe('/checkout/entrega')
     // o nome diz o que muda, sem perder o texto à vista (WCAG 2.5.3)
     expect(change.textContent?.replace(/\s+/g, ' ').trim()).toBe('Alterar entrega')
   })
 
-  test('o frete visto na Entrega vai ao resumo do pedido', () => {
-    renderStep()
+  test('o frete visto na Entrega vai ao resumo do pedido', async () => {
+    await renderStep()
     expect(summaryValues()).toEqual([
       expect.stringMatching(/^Subtotal R\$\s60,00$/),
       expect.stringMatching(/^Entrega Correios PAC R\$\s24,90$/),
@@ -248,16 +360,16 @@ describe('PaymentStep — escolha da forma', () => {
       .replace(/\s+/g, ' ')
       .trim()
 
-  test('Pix e Cartão, nada marcado ao chegar', () => {
-    renderStep()
+  test('Pix e Cartão, nada marcado ao chegar', async () => {
+    await renderStep()
     const radios = within(methods()!).getAllByRole('radio') as HTMLInputElement[]
     expect(radios.map((r) => r.checked)).toEqual([false, false])
     expect(radio('Pix')).toBeTruthy()
     expect(radio('Cartão de crédito')).toBeTruthy()
   })
 
-  test('Pix diz o desconto nos produtos; Cartão, as parcelas da vitrine sobre o Total com frete', () => {
-    renderStep()
+  test('Pix diz o desconto nos produtos; Cartão, as parcelas da vitrine sobre o Total com frete', async () => {
+    await renderStep()
     expect(description(radio('Pix'))).toBe(
       'Aprovação na hora, direto no app do seu banco 5% de desconto nos produtos',
     )
@@ -265,17 +377,17 @@ describe('PaymentStep — escolha da forma', () => {
     expect(description(radio('Cartão de crédito'))).toMatch(/^ou 3x de R\$\s28,30 sem juros$/)
   })
 
-  test('Cartão sem parcelamento (Total abaixo de 2 parcelas mínimas): sem texto de parcelas', () => {
+  test('Cartão sem parcelamento (Total abaixo de 2 parcelas mínimas): sem texto de parcelas', async () => {
     const cheap = { ...VELA, quantity: 1, unitCents: 400, lineCents: 400 }
     guard.current = { status: 'ready', lines: [cheap] }
     deliverySaved({ shipping: { ...PAC, seenCents: 500 } })
-    renderStep()
+    await renderStep()
     expect(description(radio('Cartão de crédito'))).toBe('')
     expect(within(methods()!).queryByText(/sem juros/)).toBeNull()
   })
 
-  test('marcar Pix: o resumo mostra "Desconto Pix" e o Total do Pix', () => {
-    renderStep()
+  test('marcar Pix: o resumo mostra "Desconto Pix" e o Total do Pix', async () => {
+    await renderStep()
     act(() => fireEvent.click(radio('Pix')))
     expect((radio('Pix') as HTMLInputElement).checked).toBe(true)
     // desconto só nos produtos: 5% de 6000 = 300; Total 5700 + 2490
@@ -287,8 +399,8 @@ describe('PaymentStep — escolha da forma', () => {
     ])
   })
 
-  test('marcar Cartão depois do Pix: o resumo volta ao Total cheio, sem desconto', () => {
-    renderStep()
+  test('marcar Cartão depois do Pix: o resumo volta ao Total cheio, sem desconto', async () => {
+    await renderStep()
     act(() => fireEvent.click(radio('Pix')))
     act(() => fireEvent.click(radio('Cartão de crédito')))
     expect((radio('Pix') as HTMLInputElement).checked).toBe(false)
@@ -300,16 +412,16 @@ describe('PaymentStep — escolha da forma', () => {
     ])
   })
 
-  test('a troca de forma muda o Total e o leitor ouve o novo, uma vez', () => {
-    renderStep()
+  test('a troca de forma muda o Total e o leitor ouve o novo, uma vez', async () => {
+    await renderStep()
     const announcer = document.querySelector('[data-slot="checkout-total-announcer"]')!
     expect(announcer.textContent).toBe('')
     act(() => fireEvent.click(radio('Pix')))
     expect(announcer.textContent).toMatch(/^Total: R\$\s81,90$/)
   })
 
-  test('com o Pix marcado, o painel do Pix aparece; o do cartão segue vazio (Tarefa 16)', () => {
-    renderStep()
+  test('com o Pix marcado, o painel do Pix aparece; o do cartão segue vazio (Tarefa 16)', async () => {
+    await renderStep()
     act(() => fireEvent.click(radio('Pix')))
     const panels = document.querySelectorAll('[data-slot="payment-panel"]')
     expect(panels).toHaveLength(1)
