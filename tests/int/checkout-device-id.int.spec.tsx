@@ -65,6 +65,46 @@ describe('useDeviceId', () => {
     expect(hook.read()).toBe('armor.aparelho-2')
   })
 
+  test('o script carregou e a identificação ainda não existe: a tag fica, e o painel montado depois não baixa de novo', async () => {
+    const first = mountHook()
+    const script = scripts()[0]!
+    await act(async () => void script.dispatchEvent(new Event('load')))
+    expect(first.read()).toBeUndefined()
+    expect(scripts()).toEqual([script])
+    expect(vi.getTimerCount()).toBe(0)
+    // Pix → Cartão: outro painel monta o hook antes de a identificação existir.
+    cleanup()
+    const second = mountHook()
+    expect(scripts()).toEqual([script])
+    expect(vi.getTimerCount()).toBe(0)
+    window.MP_DEVICE_SESSION_ID = 'armor.aparelho-4'
+    expect(second.read()).toBe('armor.aparelho-4')
+  })
+
+  test('outro painel montado durante a carga: o mesmo script, nenhuma 2ª baixa', async () => {
+    mountHook()
+    const script = scripts()[0]!
+    mountHook()
+    expect(scripts()).toEqual([script])
+    await act(async () => void script.dispatchEvent(new Event('load')))
+    expect(scripts()).toEqual([script])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  test.each([
+    ['falha de rede', () => act(async () => void scripts()[0]!.dispatchEvent(new Event('error')))],
+    ['prazo de 30 s vencido', () => advance(30_000)],
+  ])('%s: o script sai, e a próxima montagem baixa de novo', async (_, fail) => {
+    mountHook()
+    const failed = scripts()[0]!
+    await fail()
+    expect(scripts()).toHaveLength(0)
+    cleanup()
+    mountHook()
+    expect(scripts()).toHaveLength(1)
+    expect(scripts()[0]).not.toBe(failed)
+  })
+
   test('com o valor já na página, nada é baixado', () => {
     window.MP_DEVICE_SESSION_ID = 'armor.aparelho-3'
     const hook = mountHook()

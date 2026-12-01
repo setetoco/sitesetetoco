@@ -24,16 +24,28 @@ function readDeviceId(): string | undefined {
 }
 
 /**
+ * Nada a baixar: a identificação já existe, ou o script de segurança já está na página
+ * (baixando ou carregado; o `loadScript` tira da página o que falha ou trava).
+ */
+function isCollecting(): boolean {
+  return (
+    readDeviceId() !== undefined || document.querySelector(`script[src="${SECURITY_URL}"]`) !== null
+  )
+}
+
+/**
  * A identificação do aparelho para o pagamento (spec do checkout, Servidor 5): o script de
- * segurança do Mercado Pago (`loadScript`), baixado só no cliente e só pelos painéis do
- * Pagamento. Devolve quem lê a identificação na hora de pagar, porque o script a cria
- * depois de colher os dados do aparelho (às vezes depois do `load`; então o `loadScript`
- * o dá como sem a API, mas ele segue colhendo e a cria). Falhou, travou ou ainda não
- * existe → `undefined`: o pagamento nunca espera por ela.
+ * segurança do Mercado Pago (`loadScript`), baixado só no cliente, só pelos painéis do
+ * Pagamento e uma vez por página (outra coleta poderia trocar a identificação). Para o
+ * `loadScript`, carregar é o script estar na página, não a identificação existir: ele a
+ * cria depois de colher os dados do aparelho, às vezes depois do `load`. Por isso devolve
+ * quem a lê na hora de pagar. Falhou, travou ou ainda não existe → `undefined`: o
+ * pagamento nunca espera por ela, e o script que falhou ou travou é baixado de novo pelo
+ * próximo painel.
  */
 export function useDeviceId(): () => string | undefined {
   useEffect(() => {
-    loadScript(SECURITY_URL, readDeviceId).catch(() => undefined)
+    loadScript(SECURITY_URL, isCollecting).catch(() => undefined)
   }, [])
   return readDeviceId
 }
