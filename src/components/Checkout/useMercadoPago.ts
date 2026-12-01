@@ -34,7 +34,7 @@ export type CardPaymentSettings = {
 }
 
 /** A parte do SDK que a loja usa: os Bricks e o do cartão. */
-export type MercadoPagoInstance = {
+type MercadoPagoInstance = {
   bricks: () => {
     create: (
       brick: 'cardPayment',
