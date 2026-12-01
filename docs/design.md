@@ -75,7 +75,7 @@ Regras de visual, marca, texto e acessibilidade da loja. Vêm do projeto antigo 
    - Tamanho mínimo digital: símbolo 24 px; marca sem mensagem 145 px; com mensagem 240 px (sempre pelo comprimento).
    - Área de proteção: X/2 em volta do símbolo (X = 1/5 da largura do símbolo); X em volta da marca completa.
    - Fundo claro: versão monocromática positiva ou policromática; fundo escuro: monocromática negativa.
-   - Situação (03/11/2026): o BCB não publica os arquivos num link público (o manual fica em "Normas Pix"). Decisão: o símbolo entra só no checkout (etapa 11), com arquivo oficial; o Brick do Mercado Pago já desenha o Pix com a arte dele. Até lá, o Pix aparece só em texto.
+   - Situação (03/11/2026): o BCB não publica os arquivos num link público (o manual fica em "Normas Pix"). Decisão: o símbolo entra só no checkout (etapa 11, Tarefa 15), com arquivo oficial; o Pix do checkout é nosso (o Brick do Mercado Pago cuida só do cartão). Até lá, o Pix aparece só em texto.
 
 ## Nomes
 
