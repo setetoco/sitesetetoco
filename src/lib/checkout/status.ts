@@ -1,7 +1,9 @@
 import { createLocalReq, type Payload } from 'payload'
 
 import type { CheckoutStatus } from '@/lib/checkout/contract'
+import { saoPauloDayKey } from '@/lib/locale'
 import { idOf } from '@/lib/product/stock'
+import { addBusinessDays } from '@/lib/shipping/deliveryDate'
 import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
 import { pixExpired, sameReference, settlePayment } from '@/payments/mercadopago/settle'
 import type { Order, Transaction } from '@/payload-types'
@@ -146,8 +148,10 @@ async function statusOf(
 }
 
 /**
- * Resumo do pedido pago: itens e total da compra, forma, primeiro nome, cidade/UF e
- * prazo. Pedido sem entrega, frete ou contato (anterior ao checkout) → sem resumo.
+ * Resumo do pedido pago: itens e total da compra, forma, primeiro nome, cidade/UF,
+ * prazo e o "chega até" (o dia do pedido em São Paulo + o prazo máximo em dias úteis,
+ * pela regra da cotação). Pedido sem entrega, frete ou contato (anterior ao checkout)
+ * → sem resumo.
  */
 function summaryOf(tx: Transaction, order: Order): CheckoutStatus['resumo'] {
   const { contact, delivery, shipping, amount } = order
@@ -175,5 +179,6 @@ function summaryOf(tx: Transaction, order: Order): CheckoutStatus['resumo'] {
     uf: delivery.state,
     prazoMin: shipping.minDays,
     prazoMax: shipping.maxDays,
+    chegaAte: saoPauloDayKey(addBusinessDays(new Date(order.createdAt), shipping.maxDays)),
   }
 }

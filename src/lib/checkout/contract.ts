@@ -83,5 +83,7 @@ export type CheckoutStatus = {
     uf: string
     prazoMin: number
     prazoMax: number
+    /** O "chega até": `YYYY-MM-DD`, dia de São Paulo (data do pedido + `prazoMax` dias úteis). */
+    chegaAte: string
   }
 }

@@ -283,6 +283,7 @@ describe('fetchCheckoutStatus', () => {
     uf: 'RJ',
     prazoMin: 5,
     prazoMax: 7,
+    chegaAte: '2026-12-10',
   }
 
   test('corpo do contrato passa inteiro; campo a mais sai', async () => {
@@ -319,6 +320,8 @@ describe('fetchCheckoutStatus', () => {
     ],
     ['resumo com total negativo', { resumo: { ...resumo, totalCents: -1 } }],
     ['resumo com prazo em texto', { resumo: { ...resumo, prazoMax: '7' } }],
+    ['resumo sem o "chega até"', { resumo: { ...resumo, chegaAte: undefined } }],
+    ['resumo com "chega até" fora do formato', { resumo: { ...resumo, chegaAte: '10/12/2026' } }],
     ['pix sem a validade', { pix: { ...pix, expiresAt: undefined } }],
     ['statusDetail que não é texto', { statusDetail: 7 }],
   ])('%s → o campo sai, ok mantido', async (_name, extra) => {

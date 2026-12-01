@@ -170,6 +170,9 @@ const isCount = (value: unknown, min: number): value is number =>
 
 type Summary = NonNullable<CheckoutStatus['resumo']>
 
+/** Um dia `YYYY-MM-DD` (o "chega até"). */
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
 /** O resumo do pedido pago, só com os campos e tipos do contrato; qualquer um torto → `undefined`. */
 function readSummary(value: unknown): Summary | undefined {
   if (!isObject(value) || !Array.isArray(value.itens)) return undefined
@@ -182,7 +185,7 @@ function readSummary(value: unknown): Summary | undefined {
     }
     itens.push({ title, quantity, unitCents })
   }
-  const { totalCents, forma, primeiroNome, cidade, uf, prazoMin, prazoMax } = value
+  const { totalCents, forma, primeiroNome, cidade, uf, prazoMin, prazoMax, chegaAte } = value
   if (
     !isCount(totalCents, 0) ||
     (forma !== 'pix' && forma !== 'card') ||
@@ -190,11 +193,13 @@ function readSummary(value: unknown): Summary | undefined {
     !isText(cidade) ||
     !isText(uf) ||
     !isCount(prazoMin, 0) ||
-    !isCount(prazoMax, 0)
+    !isCount(prazoMax, 0) ||
+    typeof chegaAte !== 'string' ||
+    !DAY.test(chegaAte)
   ) {
     return undefined
   }
-  return { itens, totalCents, forma, primeiroNome, cidade, uf, prazoMin, prazoMax }
+  return { itens, totalCents, forma, primeiroNome, cidade, uf, prazoMin, prazoMax, chegaAte }
 }
 
 const ESTADOS: readonly CheckoutStatus['estado'][] = [

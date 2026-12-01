@@ -4,6 +4,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 
 import * as route from '@/app/(app)/checkout/estado/route'
 import { checkoutStatusReader } from '@/lib/checkout/status'
+import { saoPauloDayKey } from '@/lib/locale'
+import { addBusinessDays } from '@/lib/shipping/deliveryDate'
 import type {
   MercadoPagoGateway,
   PaymentResponse,
@@ -243,6 +245,7 @@ describe('estado a partir da transação e do pedido', () => {
   ] as const)('pago traz o nº do pedido e o resumo mínimo (%s)', async (_, method, totalCents) => {
     const a = await attempt({ method })
     const order = await paid(a)
+    const { createdAt } = await payload.findByID({ collection: 'orders', id: order, depth: 0 })
     expect(await status(a.reference)).toEqual({
       estado: 'pago',
       pedido: order,
@@ -256,7 +259,25 @@ describe('estado a partir da transação e do pedido', () => {
         uf: 'SP',
         prazoMin: 2,
         prazoMax: 4,
+        chegaAte: saoPauloDayKey(addBusinessDays(new Date(createdAt), 4)),
       },
+    })
+  })
+
+  test('"chega até" = dia do pedido em São Paulo + prazo máximo em dias úteis, pulando o feriado', async () => {
+    const a = await attempt()
+    const orderID = await paid(a)
+    // 23:00 de qua., 18/11/2026 em São Paulo (já 19/11 em UTC); 4 dias úteis pulam o
+    // 20/11 (Consciência Negra, sexta) e o fim de semana: 19, 23, 24 e 25/11. Contado do
+    // dia em UTC, ou sem o feriado, daria outro dia.
+    await payload.update({
+      collection: 'orders',
+      id: orderID,
+      data: { createdAt: '2026-11-19T02:00:00.000Z' },
+    })
+    expect(await status(a.reference)).toMatchObject({
+      estado: 'pago',
+      resumo: { prazoMax: 4, chegaAte: '2026-11-25' },
     })
   })
 
