@@ -161,6 +161,24 @@ describe('ShippingOptions', () => {
     expect(screen.queryAllByRole('radio')).toHaveLength(0)
   })
 
+  // Rodada 11B: a Entrega abre com o esqueleto da página, que já disse "Carregando…".
+  test('calculando com `silentLoading`: o mesmo esqueleto, sem o anúncio (quem usa a peça já anunciou)', async () => {
+    render(
+      <ShippingOptions
+        view={{ status: 'loading', cep: '09010000' }}
+        servico={null}
+        choose={vi.fn()}
+        silentLoading
+      />,
+    )
+    const skeleton = document.querySelector('[data-slot="shipping-skeleton"]')!
+    expect(skeleton.querySelectorAll('[data-slot="shipping-option-skeleton"]')).toHaveLength(2)
+    // o anúncio entra depois de montar: o momento dele passa sem região nem texto
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.queryByText('Carregando…')).toBeNull()
+  })
+
   test.each<[string, ShippingQuoteView, string]>([
     ['sem cotação', { status: 'idle' }, ''],
     ['calculando', { status: 'loading', cep: '09010000' }, ''],

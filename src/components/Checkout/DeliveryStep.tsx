@@ -217,7 +217,10 @@ function DeliverySkeleton() {
  *   anuncia o Total depois de o formulário restaurar o frete salvo (`onRestored`):
  *   ele volta sozinho, sem ação do cliente (WCAG 4.1.3). Durante a consulta
  *   (`onQuotingChange`) o Total sem frete é só de passagem e não é anunciado: o
- *   resumo fala o Total final, quando ela responde.
+ *   resumo fala o Total final, quando ela responde. A 1ª cotação do CEP salvo
+ *   roda logo depois do esqueleto, que já disse "Carregando…": até o `onRestored`
+ *   o formulário não repete o anúncio (`loadingAnnounced`); as cotações seguintes
+ *   são do cliente e anunciam.
  */
 export function DeliveryStep() {
   const { status, lines } = useCheckoutGuard('entrega')
@@ -251,6 +254,8 @@ export function DeliveryStep() {
                 onShippingChange={setShipping}
                 onQuotingChange={setQuoting}
                 onRestored={markRestored}
+                // Até o `onRestored`, a espera é a da abertura, que o esqueleto já anunciou.
+                loadingAnnounced={!restored}
               />
             </div>
           </div>

@@ -260,7 +260,8 @@ function Card({
  * - Envio com o endereço escondido nunca passa: os campos aparecem (com os
  *   erros deles no resumo, se não houver erro à vista).
  * - Forma de envio (a mesma cotação): sem CEP, o texto de espera; consultando, o
- *   esqueleto; as opções num grupo de rádio, marcado ao abrir o serviço do estado,
+ *   esqueleto (com "Carregando…", menos com `loadingAnnounced`); as opções num
+ *   grupo de rádio, marcado ao abrir o serviço do estado,
  *   senão o do carrinho, se vier na cotação. Sem cotação (rota fora ou nenhuma
  *   opção): o aviso no cartão ("Tentar de novo" com a rota fora) e o "Continuar"
  *   travado com ele. Tentando de novo, o aviso e o botão ficam (com o esqueleto) até a
@@ -278,17 +279,21 @@ function Card({
  * - `onRestored`: uma vez, quando o que estava salvo já voltou à tela: a 1ª cotação do
  *   CEP salvo respondeu (com o frete guardado já enviado ao `onShippingChange`), ou não
  *   há o que cotar. O que muda depois disso é ação do cliente.
+ * - `loadingAnnounced`: quem monta o formulário acabou de anunciar "Carregando…" (o
+ *   esqueleto da página) e a espera ainda é a mesma: o esqueleto das opções não repete.
  */
 export function DeliveryForm({
   lines,
   onShippingChange,
   onQuotingChange,
   onRestored,
+  loadingAnnounced = false,
 }: {
   lines: CartLineData[]
   onShippingChange?: (shipping: { name: string; cents: number } | null) => void
   onQuotingChange?: (quoting: boolean) => void
   onRestored?: () => void
+  loadingAnnounced?: boolean
 }) {
   const uid = useId()
   const idOf = (name: Name) => `${uid}${name}`
@@ -918,6 +923,7 @@ export function DeliveryForm({
           choose={choose}
           describedBy={shippingMissing ? shippingIds.error : undefined}
           firstOptionId={shippingIds.firstOption}
+          silentLoading={loadingAnnounced}
         />
         {/* `.ship-err-wrap`: sem `role="alert"` (quem anuncia é o resumo, que recebe o foco). */}
         {shippingMissing ? (

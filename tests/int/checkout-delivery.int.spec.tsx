@@ -25,10 +25,16 @@ vi.mock('@/providers/Auth', () => ({ useAuth: () => auth }))
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
 
-/** A guarda da tela (só a `DeliveryStep` a usa): pronta, com as linhas do teste. */
-const guard = vi.hoisted(() => ({ lines: [] as CartLineData[] }))
+/**
+ * A guarda da tela (só a `DeliveryStep` a usa): pronta, com as linhas do teste; o teste
+ * que abre a tela desde o esqueleto começa em `checking`.
+ */
+const guard = vi.hoisted(() => ({
+  status: 'ready' as 'checking' | 'ready',
+  lines: [] as CartLineData[],
+}))
 vi.mock('@/components/Checkout/useCheckoutGuard', () => ({
-  useCheckoutGuard: () => ({ status: 'ready', lines: guard.lines }),
+  useCheckoutGuard: () => ({ status: guard.status, lines: guard.lines }),
 }))
 
 /**
@@ -168,6 +174,7 @@ afterEach(() => {
   router.push.mockReset()
   router.replace.mockReset()
   route.mockReset()
+  guard.status = 'ready'
 })
 
 describe('DeliveryForm: campos e textos', () => {
@@ -2008,6 +2015,24 @@ describe('Entrega: anúncios ao leitor de tela (rodada 11B)', () => {
     observer.observe(region, { childList: true, characterData: true, subtree: true })
     return heard
   }
+  /**
+   * O que entra nas regiões `status` da página desde aqui, na ordem (o "Carregando…" de
+   * cada esqueleto): a região que nasce vazia e ganha o texto é a que o leitor fala.
+   */
+  const hearStatus = () => {
+    const heard: string[] = []
+    const observer = new MutationObserver((records) => {
+      for (const { target } of records) {
+        const element = target instanceof Element ? target : target.parentElement
+        const region = element?.closest('[role="status"]')
+        if (region?.textContent) heard.push(region.textContent)
+      }
+    })
+    observer.observe(document.body, { childList: true, characterData: true, subtree: true })
+    return heard
+  }
+  const saveCartCep = () =>
+    local.setItem('frete', JSON.stringify({ cep: DELIVERY.postalCode, servico: 'sedex' }))
 
   test('trocar o CEP com o SEDEX marcado: o Total sem frete do meio da cotação não é anunciado; só o final, uma vez', async () => {
     guard.lines = LINES
@@ -2056,5 +2081,73 @@ describe('Entrega: anúncios ao leitor de tela (rodada 11B)', () => {
     await waitFor(() => within(orderSummary).getByText(/Correios SEDEX/))
     await settle()
     expect(heard).toEqual([])
+  })
+
+  test('abrir com o CEP do carrinho: "Carregando…" uma vez (o esqueleto da página), não de novo na 1ª cotação; trocar o CEP depois anuncia', async () => {
+    guard.lines = LINES
+    guard.status = 'checking'
+    saveCartCep()
+    const first = pending()
+    const second = pending()
+    route.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    const heard = hearStatus()
+    const { rerender } = render(screenTree())
+    // a guarda confere o carrinho: o esqueleto da página fala
+    await waitFor(() => expect(heard).toEqual(['Carregando…']))
+
+    guard.status = 'ready'
+    rerender(screenTree())
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(1))
+    // a 1ª cotação do CEP salvo roda com o esqueleto das opções à vista, sem outro anúncio
+    expectVisible(optionsSkeleton())
+    await settle()
+    expect(heard).toEqual(['Carregando…'])
+    expect(within(shippingCard()).queryByRole('status')).toBeNull()
+
+    await first.resolve(ok(BOTH))
+    await waitFor(() => expect(radio('SEDEX').checked).toBe(true))
+    await settle()
+    expect(heard).toEqual(['Carregando…'])
+
+    // o cliente troca o CEP: a espera é dele, e é dita
+    fireEvent.click(changeCepButton())
+    typeCep('20040020')
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
+    expectVisible(optionsSkeleton())
+    await waitFor(() => expect(heard).toEqual(['Carregando…', 'Carregando…']))
+    expect(within(shippingCard()).getByRole('status').textContent).toBe('Carregando…')
+  })
+
+  test('abrir sem CEP salvo: o CEP que o cliente digita anuncia "Carregando…" (depois do da página)', async () => {
+    guard.lines = LINES
+    guard.status = 'checking'
+    route.mockReturnValue(pending().promise)
+    const heard = hearStatus()
+    const { rerender } = render(screenTree())
+    await waitFor(() => expect(heard).toEqual(['Carregando…']))
+
+    guard.status = 'ready'
+    rerender(screenTree())
+    typeCep('01310100')
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(heard).toEqual(['Carregando…', 'Carregando…']))
+  })
+
+  test('a 1ª cotação do CEP do carrinho com o frete fora: "Tentar de novo" anuncia "Carregando…"', async () => {
+    guard.lines = LINES
+    saveCartCep()
+    const first = pending()
+    const again = pending()
+    route.mockReturnValueOnce(first.promise).mockReturnValueOnce(again.promise)
+    const heard = hearStatus()
+    render(screenTree())
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(1))
+    await settle()
+    expect(heard).toEqual([])
+
+    await first.resolve(UNAVAILABLE_REPLY)
+    fireEvent.click(await screen.findByRole('button', { name: 'Tentar de novo' }))
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(heard).toEqual(['Carregando…']))
   })
 })

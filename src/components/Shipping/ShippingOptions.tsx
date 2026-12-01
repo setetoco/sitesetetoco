@@ -221,14 +221,14 @@ function OptionCardSkeleton() {
 
 /**
  * "Calculando": dois cartões falsos com as caixas reais e a linha da dica (o
- * resumo não pula quando a cotação chega), "Carregando…" uma vez. Sem
- * `aria-busy` no módulo (o protótipo usava): ele calaria o anúncio e a região
- * viva do resultado, que moram dentro dele.
+ * resumo não pula quando a cotação chega), "Carregando…" uma vez (`silent`: quem
+ * usa a peça já anunciou a espera). Sem `aria-busy` no módulo (o protótipo usava):
+ * ele calaria o anúncio e a região viva do resultado, que moram dentro dele.
  */
-function OptionsSkeleton() {
+function OptionsSkeleton({ silent }: { silent: boolean }) {
   return (
     <>
-      <LoadingAnnouncer />
+      {silent ? null : <LoadingAnnouncer />}
       <div data-slot="shipping-skeleton" aria-hidden>
         <div className="mt-2.5 grid gap-2">
           <OptionCardSkeleton />
@@ -261,6 +261,7 @@ export function ShippingOptions({
   choose,
   describedBy,
   firstOptionId,
+  silentLoading = false,
 }: {
   view: ShippingQuoteView
   /** O serviço marcado (nenhum ao chegar a cotação, até o cliente escolher). */
@@ -270,6 +271,11 @@ export function ShippingOptions({
   describedBy?: string
   /** O `id` do 1º rádio: o link do resumo de erros leva o foco a ele. */
   firstOptionId?: string
+  /**
+   * Esta espera já foi anunciada por quem usa a peça (a Entrega ao abrir, pelo esqueleto
+   * da página): o esqueleto das opções não repete o "Carregando…". O resultado é anunciado igual.
+   */
+  silentLoading?: boolean
 }) {
   const name = `${useId()}-opcao`
   const ready = view.status === 'ready' ? view : null
@@ -278,7 +284,7 @@ export function ShippingOptions({
 
   return (
     <>
-      {view.status === 'loading' ? <OptionsSkeleton /> : null}
+      {view.status === 'loading' ? <OptionsSkeleton silent={silentLoading} /> : null}
 
       {ready && options.length > 0 ? (
         <>
