@@ -15,6 +15,16 @@ export const CONTAINER =
   'mx-auto w-full max-w-estreito px-3.5 pt-2.5 pb-14 sm:px-5 sm:pt-3.5 sm:pb-18'
 
 /**
+ * Para a tela curta (o Pagamento), junto do `CONTAINER`: a partir de `lg`, onde o
+ * resumo do pedido fica ao lado e pode ser o mais alto, a altura mínima é a da janela
+ * menos o cabeçalho do checkout (`h-16`) e as etapas (`pt-3.5` e o alvo `min-h-11`).
+ * O rodapé começa abaixo da 1ª tela: o que o resumo crescer quando o carrinho chega
+ * (o esqueleto só reserva uma linha do pedido) não move nada à vista.
+ */
+export const FOOTER_BELOW_FOLD =
+  'lg:min-h-[calc(100dvh_-_--spacing(16)_-_--spacing(3.5)_-_--spacing(11))]'
+
+/**
  * A `.ck-grid`: 1 coluna abaixo de `lg`, com o resumo acima do formulário (o
  * `.m-summary` do protótipo, 16 px antes do 1º cartão); a partir de `lg`, a
  * tarefa e o resumo lado a lado (`grid-cols-tarefa-resumo`, como o carrinho),

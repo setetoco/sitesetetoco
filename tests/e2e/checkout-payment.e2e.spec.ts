@@ -171,10 +171,11 @@ test.describe('Pagamento do checkout', () => {
     ).toHaveValue(BUYER.delivery.street)
   })
 
-  // A coluna da tarefa tem de bater nas duas larguras. O rodapé, só no celular: no
-  // computador a página curta acaba no resumo do pedido, e o esqueleto dele reserva uma
-  // linha do pedido com o nome numa linha (o carrinho ainda não chegou; o mesmo da
-  // Entrega), enquanto o nome do produto do e2e quebra em 4.
+  // A coluna da tarefa e o rodapé têm de bater nas duas larguras. No computador a tela
+  // curta acabaria no resumo do pedido, e o esqueleto dele só reserva uma linha do pedido
+  // com o nome numa linha (o carrinho ainda não chegou), enquanto o nome do produto do
+  // e2e quebra em 4: por isso a tela tem altura mínima e o rodapé começa abaixo da 1ª
+  // tela, onde nem um resumo mais alto que ela move algo à vista.
   for (const [width, height] of [
     [1440, 900],
     [320, 800],
@@ -208,9 +209,8 @@ test.describe('Pagamento do checkout', () => {
       })
       const message = `esqueleto ${JSON.stringify(loading)}, pronta ${JSON.stringify(ready)}`
       expect(Math.abs(ready.task - loading.task), message).toBeLessThanOrEqual(2)
-      if (width < 1024) {
-        expect(Math.abs(ready.footer - loading.footer), message).toBeLessThanOrEqual(2)
-      }
+      expect(Math.abs(ready.footer - loading.footer), message).toBeLessThanOrEqual(2)
+      if (width >= 1024) expect(loading.footer, message).toBeGreaterThanOrEqual(height)
     })
   }
 

@@ -13,6 +13,7 @@ import { useCheckoutState } from './CheckoutState'
 import {
   CARD,
   CONTAINER,
+  FOOTER_BELOW_FOLD,
   FORM_CELL,
   GRID,
   SUMMARY_CELL,
@@ -219,7 +220,7 @@ export function PaymentStep() {
   return (
     <>
       <CheckoutSteps current="pagamento" />
-      <div className={CONTAINER}>
+      <div className={cn(CONTAINER, FOOTER_BELOW_FOLD)}>
         <h1 className="sr-only">Pagamento</h1>
         {status === 'checking' ? <PaymentSkeleton /> : null}
         {status === 'error' ? <CartLoadError /> : null}
