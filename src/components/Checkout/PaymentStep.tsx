@@ -247,7 +247,8 @@ function PaymentSkeleton() {
  *   vitrine, sobre o Total com frete (`installmentPlan`); sem parcelamento, sem texto.
  *   O Pix marcado mostra o `PixPanel` (gerar e mostrar o código; o Turnstile com a
  *   chave pública `turnstileSiteKey`, que a página passa); o Cartão, o `CardPanel`
- *   (o Card Payment Brick com a chave pública `mercadoPagoPublicKey` e o Total da tela).
+ *   (o Card Payment Brick com a chave pública `mercadoPagoPublicKey` e o Total da tela;
+ *   o "Pagar" dele cobra, com o mesmo Turnstile).
  */
 export function PaymentStep({
   turnstileSiteKey,
@@ -256,7 +257,7 @@ export function PaymentStep({
   turnstileSiteKey: string
   mercadoPagoPublicKey: string
 }) {
-  const { hydrated, email, cpf, contact, delivery, shipping } = useCheckoutState()
+  const { hydrated, email, contact, delivery, shipping } = useCheckoutState()
   const cartID = (useCart().cart as Cart | undefined)?.id
   const [method, setMethod] = useState<Method | null>(null)
   const pix = usePixWatch()
@@ -368,8 +369,8 @@ export function PaymentStep({
                       <CardPanel
                         publicKey={mercadoPagoPublicKey}
                         totalCents={totalCents}
-                        email={email}
-                        cpf={cpf}
+                        lines={lines}
+                        turnstileSiteKey={turnstileSiteKey}
                       />
                     }
                   />

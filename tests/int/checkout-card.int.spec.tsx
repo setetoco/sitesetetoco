@@ -6,6 +6,7 @@ import { CheckoutStateProvider, useCheckoutState } from '@/components/Checkout/C
 import { PaymentStep } from '@/components/Checkout/PaymentStep'
 import type { CardPaymentSettings } from '@/components/Checkout/useMercadoPago'
 import type { CartLineData } from '@/lib/cart/lines'
+import { cardRejectionMessage } from '@/lib/checkout/cardMessages'
 import type { CheckoutContact, CheckoutDelivery } from '@/lib/checkout/contract'
 import { installmentPlan } from '@/lib/payment'
 import { TURNSTILE_TEST_SITE_KEY } from '@/lib/turnstile'
@@ -15,28 +16,34 @@ import { brickMarkup } from '../helpers/brickMarkup'
 import { memoryStorage } from '../helpers/memoryStorage'
 
 /**
- * Etapa 11, tarefa 16A: o Card Payment Brick montado no painel do Cartão, sem cobrar
- * (spec "Telas" 15; plano, Tarefa 16). O SDK JS v2 do Mercado Pago é o falso, por
+ * Etapa 11, tarefas 16A e 16B1: o Card Payment Brick montado no painel do Cartão e o
+ * "Pagar" dele (spec "Telas" 15 e 16; plano, Tarefa 16). O SDK JS v2 do Mercado Pago é o falso, por
  * `window.MercadoPago` (o hook só baixa o script oficial quando ele não está na página);
  * a guarda, o carrinho do plugin, o roteador, o Turnstile e a rota do Pix aberto são
- * falsos como em checkout-payment-step.int.spec.tsx; o estado do checkout é o de verdade.
+ * falsos como em checkout-payment-step.int.spec.tsx (o `initiate`, vigiado); o estado do
+ * checkout é o de verdade.
  */
 
 const guard = vi.hoisted(() => ({ lines: [] as CartLineData[] }))
 vi.mock('@/components/Checkout/useCheckoutGuard', () => ({
   useCheckoutGuard: () => ({ status: 'ready', lines: guard.lines }),
 }))
-vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
-  useCart: () => ({ cart: { id: 42 }, refreshCart: async () => undefined }),
+const plugin = vi.hoisted(() => ({
+  cart: { id: 42 },
+  refreshCart: vi.fn(async () => undefined),
 }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
+vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({ useCart: () => plugin }))
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => router }))
+/** O Turnstile falso: um token novo a cada pedido (`token-1`, `token-2`…), ou o que o teste disser. */
+const turnstile = vi.hoisted(() => ({
+  getToken:
+    vi.fn<() => Promise<{ token: string } | { token: null; reason: 'blocked' | 'failed' }>>(),
+}))
 vi.mock('@/components/Checkout/useTurnstile', () => ({
-  useTurnstile: () => ({
-    getToken: vi.fn(async () => ({ token: 'token-1' })),
-    container: { current: null },
-  }),
+  useTurnstile: () => ({ getToken: turnstile.getToken, container: { current: null } }),
 }))
-/** O cliente do pagamento: sem Pix aberto; o `initiate` vigiado (nesta tarefa, nunca chamado). */
+/** O cliente do pagamento: sem Pix aberto; o `initiate` vigiado. */
 const api = vi.hoisted(() => ({ initiate: vi.fn(), openPix: vi.fn() }))
 vi.mock('@/components/Checkout/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/Checkout/api')>()),
@@ -47,7 +54,6 @@ vi.mock('@/components/Checkout/api', async (importOriginal) => ({
 const PUBLIC_KEY = 'TEST-chave-publica-de-teste'
 const SDK_URL = 'https://sdk.mercadopago.com/js/v2'
 const FAILED = 'Não foi possível carregar o pagamento com cartão. Use o Pix ou tente de novo.'
-const NOT_YET = 'O pagamento com cartão ainda não está disponível. Use o Pix.'
 
 const VELA: CartLineData = {
   id: 'linha-1',
@@ -171,6 +177,13 @@ beforeEach(() => {
   sdk.createError = null
   guard.lines = [VELA]
   api.initiate.mockReset()
+  plugin.refreshCart.mockReset()
+  plugin.refreshCart.mockResolvedValue(undefined)
+  router.push.mockReset()
+  router.replace.mockReset()
+  let tokens = 0
+  turnstile.getToken.mockReset()
+  turnstile.getToken.mockImplementation(async () => ({ token: `token-${++tokens}` }))
   api.openPix.mockReset()
   api.openPix.mockResolvedValue(null)
   sessionStorage.setItem(
@@ -576,25 +589,7 @@ describe('CardPanel — falhas de carga (o Pix segue)', () => {
   })
 })
 
-describe('CardPanel — envio (nesta tarefa, nada é cobrado)', () => {
-  test('onSubmit rejeita, não chama o initiate e mostra que o cartão ainda não está disponível, com o foco', async () => {
-    await renderStep()
-    await choose('Cartão de crédito')
-    let outcome: unknown
-    await act(async () => {
-      outcome = await lastBrick()
-        .settings.callbacks.onSubmit({ token: 'tok', installments: 1 })
-        .then(
-          () => 'resolveu',
-          () => 'rejeitou',
-        )
-    })
-    expect(outcome).toBe('rejeitou')
-    expect(api.initiate).not.toHaveBeenCalled()
-    expect(document.activeElement?.textContent).toBe(NOT_YET)
-    expect(await axeViolations(cardPanel()!)).toEqual([])
-  })
-
+describe('CardPanel — envio', () => {
   test('o CPF não vai ao sessionStorage nem ao localStorage', async () => {
     const written: string[] = []
     for (const name of ['sessionStorage', 'localStorage']) {
@@ -612,5 +607,359 @@ describe('CardPanel — envio (nesta tarefa, nada é cobrado)', () => {
     await choose('Cartão de crédito')
     expect(lastBrick().settings.initialization.payer?.identification?.number).toBe(CPF)
     expect(written.join(' ')).not.toContain(CPF)
+  })
+
+  /** O titular do cartão (não é a compradora). */
+  const HOLDER_CPF = '11144477735'
+  /**
+   * O que o "Pagar" do Brick entrega (doc "Card Payment Brick", `cardFormData`): o token,
+   * nunca o número do cartão. O `transaction_amount` dele nunca vai ao servidor.
+   */
+  const FORM = {
+    token: 'token-do-cartao',
+    issuer_id: '24',
+    payment_method_id: 'master',
+    transaction_amount: 1,
+    installments: 3,
+    payer: { email: EMAIL, identification: { type: 'CPF', number: HOLDER_CPF } },
+  }
+  const CPF_ONLY = 'Use o CPF do titular do cartão.'
+  const ROBOT = 'Não conseguimos confirmar que você não é um robô. Tente de novo.'
+  const BLOCKED =
+    'Não conseguimos carregar a verificação de segurança. Confira a internet, desative o bloqueador de anúncios para este site e tente de novo.'
+  const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
+  const CHANGED = 'O total dos produtos mudou para R$ 90,00. Confira o novo total e confirme.'
+
+  const charged = (status: string, statusDetail?: string) => ({
+    ok: true,
+    reference: 'ref-1',
+    status,
+    ...(statusDetail ? { statusDetail } : {}),
+  })
+  const refused = (status: number, message: string, extra: Record<string, unknown> = {}) => ({
+    ok: false,
+    status,
+    message,
+    ...extra,
+  })
+
+  /** "Pagar" no Brick: como a Promise do `onSubmit` acabou. */
+  async function pay(formData: unknown = FORM) {
+    let result: string | undefined
+    await act(async () => {
+      result = await lastBrick()
+        .settings.callbacks.onSubmit(
+          formData as Parameters<Brick['settings']['callbacks']['onSubmit']>[0],
+        )
+        .then(
+          () => 'resolveu',
+          () => 'rejeitou',
+        )
+    })
+    await settle()
+    return result
+  }
+  const focusedText = () => document.activeElement?.textContent
+  const sent = (call = 0) => api.initiate.mock.calls[call]![0]
+  const summaryTotal = () =>
+    within(screen.getByRole('complementary', { name: 'Resumo do pedido' }))
+      .getByText('Total')
+      .parentElement!.textContent!.replace(/\s+/g, ' ')
+  const brickPlace = () => document.querySelector('[data-slot="card-brick"]')
+
+  test('onSubmit leva token, bandeira, emissor, parcelas e CPF do titular ao initiate, com a Entrega da tela (nunca o valor do Brick)', async () => {
+    api.initiate.mockResolvedValue(charged('approved', 'accredited'))
+    await renderStep()
+    await choose('Cartão de crédito')
+    expect(await pay()).toBe('resolveu')
+    expect(api.initiate).toHaveBeenCalledTimes(1)
+    expect(sent()).toEqual({
+      cartID: 42,
+      secret: null,
+      currency: 'BRL',
+      customerEmail: EMAIL,
+      payment: {
+        method: 'card',
+        token: 'token-do-cartao',
+        paymentMethodID: 'master',
+        issuerID: '24',
+        installments: 3,
+        holderCpf: HOLDER_CPF,
+      },
+      payer: { cpf: CPF },
+      contact: CONTACT,
+      delivery: DELIVERY,
+      shipping: { service: 'pac', seenCents: 2490 },
+      seenProductsCents: 6000,
+      turnstileToken: 'token-1',
+    })
+  })
+
+  test('o CPF do titular vai só com os números; sem emissor, sem issuerID', async () => {
+    api.initiate.mockResolvedValue(charged('approved'))
+    await renderStep()
+    await choose('Cartão de crédito')
+    await pay({
+      ...FORM,
+      issuer_id: '',
+      payer: { identification: { type: 'CPF', number: '111.444.777-35' } },
+    })
+    expect(sent().payment).toEqual({
+      method: 'card',
+      token: 'token-do-cartao',
+      paymentMethodID: 'master',
+      installments: 3,
+      holderCpf: HOLDER_CPF,
+    })
+  })
+
+  test.each(['approved', 'in_process', 'pending'])(
+    '%s → a Confirmação da tentativa, e o Brick fica sabendo que deu certo',
+    async (status) => {
+      api.initiate.mockResolvedValue({ ...charged(status), reference: 'ref 1/a' })
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('resolveu')
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref%201%2Fa')
+      expect(cardPanel()!.querySelector('p[tabindex="-1"]')).toBeNull()
+    },
+  )
+
+  test.each([
+    ['CNPJ', { type: 'CNPJ', number: '11222333000181' }],
+    ['sem documento', undefined],
+  ])(
+    '%s → "Use o CPF do titular do cartão." com o foco, sem chamar o servidor',
+    async (_, identification) => {
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay({ ...FORM, payer: { email: EMAIL, identification } })).toBe('rejeitou')
+      expect(focusedText()).toBe(CPF_ONLY)
+      expect(turnstile.getToken).not.toHaveBeenCalled()
+      expect(api.initiate).not.toHaveBeenCalled()
+      expect(lastBrick().unmount).not.toHaveBeenCalled()
+    },
+  )
+
+  test.each([
+    ['failed', ROBOT],
+    ['blocked', BLOCKED],
+  ] as const)(
+    'Turnstile sem token (%s) → a mensagem do Pix, nada enviado',
+    async (reason, text) => {
+      turnstile.getToken.mockResolvedValueOnce({ token: null, reason })
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+      expect(focusedText()).toBe(text)
+      expect(api.initiate).not.toHaveBeenCalled()
+    },
+  )
+
+  test('sem o CPF da compradora em memória: volta à Entrega, sem pedir token nem cobrar', async () => {
+    render(tree())
+    await settle()
+    await choose('Cartão de crédito')
+    await pay()
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/entrega')
+    expect(turnstile.getToken).not.toHaveBeenCalled()
+    expect(api.initiate).not.toHaveBeenCalled()
+  })
+
+  test('envio duplo → uma chamada só; as duas Promises acabam com ela', async () => {
+    let answer!: () => void
+    api.initiate.mockImplementationOnce(
+      () => new Promise((resolve) => (answer = () => resolve(charged('approved')))),
+    )
+    await renderStep()
+    await choose('Cartão de crédito')
+    const { onSubmit } = lastBrick().settings.callbacks
+    const results: string[] = []
+    const track = (promise: Promise<void>) =>
+      promise.then(
+        () => results.push('resolveu'),
+        () => results.push('rejeitou'),
+      )
+    let both!: Promise<unknown>
+    act(() => {
+      both = Promise.all([track(onSubmit(FORM as never)), track(onSubmit(FORM as never))])
+    })
+    await settle()
+    expect(turnstile.getToken).toHaveBeenCalledTimes(1)
+    expect(api.initiate).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      answer()
+      await both
+    })
+    expect(results).toEqual(['resolveu', 'resolveu'])
+    expect(router.replace).toHaveBeenCalledTimes(1)
+  })
+
+  test('recusado → a mensagem do status_detail com o foco e o Brick pronto para outra tentativa', async () => {
+    api.initiate.mockResolvedValueOnce(charged('rejected', 'cc_rejected_insufficient_amount'))
+    api.initiate.mockResolvedValueOnce(charged('approved'))
+    await renderStep()
+    await choose('Cartão de crédito')
+    const brick = lastBrick()
+    expect(await pay()).toBe('rejeitou')
+    expect(focusedText()).toBe(cardRejectionMessage('cc_rejected_insufficient_amount'))
+    expect(router.replace).not.toHaveBeenCalled()
+    // o mesmo Brick, montado: o cliente corrige ou troca o cartão
+    expect(brick.unmount).not.toHaveBeenCalled()
+    expect(sdk.bricks).toHaveLength(1)
+    expect(cardPanel()!.contains(brick.container)).toBe(true)
+    expect(await axeViolations(cardPanel()!)).toEqual([])
+
+    // outra tentativa: outra chamada, com token novo do Turnstile
+    expect(await pay()).toBe('resolveu')
+    expect(api.initiate).toHaveBeenCalledTimes(2)
+    expect(sent(1).turnstileToken).toBe('token-2')
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref-1')
+  })
+
+  test('recusado sem status_detail → a mensagem genérica do cartão', async () => {
+    api.initiate.mockResolvedValueOnce(charged('cancelled'))
+    await renderStep()
+    await choose('Cartão de crédito')
+    expect(await pay()).toBe('rejeitou')
+    expect(focusedText()).toBe(cardRejectionMessage(''))
+  })
+
+  describe('total_mudou', () => {
+    /** As 3 velas, R$ 90,00: o carrinho lido de novo. */
+    const MORE = [{ ...VELA, quantity: 3, lineCents: 9000 }]
+    const totalChanged = () =>
+      api.initiate.mockResolvedValueOnce(
+        refused(409, CHANGED, { code: 'total_mudou', details: { cents: 9000 } }),
+      )
+
+    test('total novo no resumo e "Confirmar", sem cobrar; confirmar monta o Brick com o valor novo e paga com ele', async () => {
+      totalChanged()
+      api.initiate.mockResolvedValueOnce(charged('approved'))
+      plugin.refreshCart.mockImplementationOnce(async () => {
+        guard.lines = MORE
+        checkout.save({})
+      })
+      await renderStep()
+      await choose('Cartão de crédito')
+      const first = lastBrick()
+      expect(await pay()).toBe('rejeitou')
+
+      expect(focusedText()).toBe(CHANGED)
+      expect(plugin.refreshCart).toHaveBeenCalledTimes(1)
+      expect(summaryTotal()).toMatch(/R\$\s114,90/)
+      // nada a pagar antes de confirmar: o Brick saiu
+      expect(first.unmount).toHaveBeenCalledTimes(1)
+      expect(brickPlace()).toBeNull()
+      expect(api.initiate).toHaveBeenCalledTimes(1)
+      // nenhum Brick montado com o valor novo antes do "Confirmar"
+      expect(sdk.bricks).toHaveLength(1)
+
+      act(() => fireEvent.click(within(cardPanel()!).getByRole('button', { name: 'Confirmar' })))
+      await settle()
+      expect(document.activeElement).toBe(cardPanel())
+      expect(lastBrick()).not.toBe(first)
+      expect(lastBrick().settings.initialization.amount).toBe(114.9)
+      expect(within(cardPanel()!).queryByRole('button', { name: 'Confirmar' })).toBeNull()
+
+      expect(await pay()).toBe('resolveu')
+      expect(api.initiate).toHaveBeenCalledTimes(2)
+      expect(sent(1)).toMatchObject({ seenProductsCents: 9000, turnstileToken: 'token-2' })
+    })
+
+    test('o carrinho relido não soma o total do servidor → sem "Confirmar": o erro e o Brick para tentar de novo', async () => {
+      totalChanged()
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+      expect(focusedText()).toBe(GENERIC)
+      expect(within(cardPanel()!).queryByRole('button', { name: 'Confirmar' })).toBeNull()
+      expect(lastBrick().unmount).not.toHaveBeenCalled()
+      expect(brickPlace()).toBeTruthy()
+    })
+  })
+
+  test('frete_mudou → o frete novo gravado e "Confirmar"; confirmar monta o Brick com o Total novo', async () => {
+    const message = 'O frete mudou para R$ 31,90. Confira o novo total e confirme.'
+    api.initiate.mockResolvedValueOnce(
+      refused(409, message, { code: 'frete_mudou', details: { cents: 3190 } }),
+    )
+    await renderStep()
+    await choose('Cartão de crédito')
+    expect(await pay()).toBe('rejeitou')
+    expect(focusedText()).toBe(message)
+    expect(checkout.shipping?.seenCents).toBe(3190)
+    expect(brickPlace()).toBeNull()
+    expect(sdk.bricks).toHaveLength(1)
+    act(() => fireEvent.click(within(cardPanel()!).getByRole('button', { name: 'Confirmar' })))
+    await settle()
+    expect(lastBrick().settings.initialization.amount).toBe(91.9)
+  })
+
+  test('409 sem código (carrinho já comprado) → "Voltar ao carrinho", sem o Brick', async () => {
+    const message = 'Este carrinho já foi comprado.'
+    api.initiate.mockResolvedValueOnce(refused(409, message))
+    await renderStep()
+    await choose('Cartão de crédito')
+    expect(await pay()).toBe('rejeitou')
+    expect(focusedText()).toBe(message)
+    expect(
+      within(cardPanel()!).getByRole('link', { name: 'Voltar ao carrinho' }).getAttribute('href'),
+    ).toBe('/carrinho')
+    expect(brickPlace()).toBeNull()
+  })
+
+  test('frete_indisponivel → volta à Entrega', async () => {
+    api.initiate.mockResolvedValueOnce(
+      refused(409, 'Esta forma de envio não está mais disponível para o seu CEP. Escolha outra.', {
+        code: 'frete_indisponivel',
+      }),
+    )
+    await renderStep()
+    await choose('Cartão de crédito')
+    await pay()
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/entrega')
+  })
+
+  test('outra recusa do servidor (Turnstile recusado) → a mensagem dele, o Brick pronto', async () => {
+    api.initiate.mockResolvedValueOnce(refused(403, ROBOT, { code: 'turnstile' }))
+    await renderStep()
+    await choose('Cartão de crédito')
+    expect(await pay()).toBe('rejeitou')
+    expect(focusedText()).toBe(ROBOT)
+    expect(brickPlace()).toBeTruthy()
+  })
+
+  test('nenhum dado do cartão nem CPF do titular no armazenamento nem em log', async () => {
+    const written: string[] = []
+    for (const name of ['sessionStorage', 'localStorage']) {
+      const storage = memoryStorage()
+      const setItem = storage.setItem
+      storage.setItem = (key, value) => {
+        written.push(`${key}=${value}`)
+        setItem(key, value)
+      }
+      if (name === 'sessionStorage')
+        storage.setItem('checkout', sessionStorage.getItem('checkout')!)
+      vi.stubGlobal(name, storage)
+    }
+    const logged = (['log', 'info', 'warn', 'error', 'debug'] as const).map((method) =>
+      vi.spyOn(console, method).mockImplementation(() => undefined),
+    )
+    api.initiate.mockResolvedValueOnce(charged('rejected', 'cc_rejected_other_reason'))
+    api.initiate.mockResolvedValueOnce(charged('approved'))
+    await renderStep()
+    await choose('Cartão de crédito')
+    await pay()
+    await pay()
+    expect(api.initiate).toHaveBeenCalledTimes(2)
+    const everything = [
+      ...written,
+      ...logged.flatMap((spy) => spy.mock.calls.map((call) => JSON.stringify(call))),
+    ].join(' ')
+    for (const secret of ['token-do-cartao', HOLDER_CPF, 'master', CPF]) {
+      expect(everything).not.toContain(secret)
+    }
+    for (const spy of logged) spy.mockRestore()
   })
 })

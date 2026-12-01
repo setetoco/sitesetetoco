@@ -1,20 +1,38 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 
 import { LoadingAnnouncer } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
+import { cartSummary, type CartLineData } from '@/lib/cart/lines'
+import { cardRejectionMessage } from '@/lib/checkout/cardMessages'
 import { installmentPlan } from '@/lib/payment'
+import type { Cart } from '@/payload-types'
 import { cn } from '@/utilities/cn'
 
+import { initiateCheckoutPayment } from './api'
 import { watchBrickA11y } from './brickA11y'
-import { useMercadoPago, type BrickController, type CardPaymentSettings } from './useMercadoPago'
+import { useCheckoutState } from './CheckoutState'
+import { BLOCKED, GENERIC, paymentRefusal, ROBOT } from './paymentRefusal'
+import { cartSecret } from './PixPanel'
+import {
+  useMercadoPago,
+  type BrickController,
+  type CardFormData,
+  type CardPaymentSettings,
+} from './useMercadoPago'
+import { useTurnstile } from './useTurnstile'
 
 /** O SDK ou o Brick não carregou (spec "Telas" 15, Falhas de carga): o Pix segue. */
 const FAILED = 'Não foi possível carregar o pagamento com cartão. Use o Pix ou tente de novo.'
-/** PROVISÓRIO (Tarefa 16A): o envio do cartão chega na 16B, que troca este texto. */
-const NOT_YET = 'O pagamento com cartão ainda não está disponível. Use o Pix.'
+/** O servidor só aceita o CPF do titular, e o Brick oferece também o CNPJ (spec "Telas" 15). */
+const CPF_ONLY = 'Use o CPF do titular do cartão.'
+/** As respostas do cartão que vão à Confirmação (spec "Telas" 16): pago ou em análise. */
+const CHARGED = ['approved', 'in_process', 'pending']
 /** O prazo para o Brick ficar pronto (o script e o Brick): pendurado, vira a falha. */
 const READY_TIMEOUT_MS = 30_000
 
@@ -80,7 +98,7 @@ export function brickCustomization(
   } satisfies CardPaymentSettings['customization']
 }
 
-type CardPanelProps = {
+type CardBrickProps = {
   /** A chave pública do Mercado Pago (`NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY`); vazia, a falha. */
   publicKey: string
   /** O Total da tela (com frete, sem o desconto do Pix): o valor do Brick e das parcelas. */
@@ -88,6 +106,9 @@ type CardPanelProps = {
   email: string | null
   /** O CPF da Entrega, só em memória (nunca guardado); sem ele, o Brick pede o documento. */
   cpf: string | null
+  onRetry: () => void
+  /** O "Pagar" do Brick: a Promise que ele espera (resolvida, pago; rejeitada, o formulário). */
+  onSubmit: (formData: CardFormData) => Promise<void>
 }
 
 /** Um campo do Brick no esqueleto: o rótulo e a caixa. */
@@ -136,20 +157,14 @@ const BRICK_HEIGHT = 'min-h-134 sm:min-h-104'
  * sai; falhou (sem SDK, `create` recusado, erro crítico ou sem ficar pronto no prazo), o
  * Brick é desmontado e fica a mensagem com "Tentar de novo". Sai da tela, desmonta.
  */
-function CardBrick({
-  publicKey,
-  totalCents,
-  email,
-  cpf,
-  onRetry,
-}: CardPanelProps & { onRetry: () => void }) {
+function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: CardBrickProps) {
   const { mp, failed: sdkFailed } = useMercadoPago(publicKey)
   // O id do lugar do Brick (o SDK o procura no documento): só letras, números e hífen.
   const id = `cartao-${useId().replace(/[^a-zA-Z0-9-]/g, '')}`
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
-  const [submits, setSubmits] = useState(0)
-  const refusedRef = useRef<HTMLParagraphElement>(null)
   const broken = sdkFailed || status === 'failed'
+  // O envio de agora (com o estado de agora), sem remontar o Brick a cada desenho.
+  const submit = useEffectEvent((formData: CardFormData) => onSubmit(formData))
 
   useEffect(() => {
     if (status !== 'loading') return
@@ -184,11 +199,7 @@ function CardBrick({
           onError: (error) => {
             if (active && error.type === 'critical') setStatus('failed')
           },
-          // Nada é cobrado nesta tarefa: o Brick volta ao formulário (Tarefa 16B).
-          onSubmit: () => {
-            if (active) setSubmits((count) => count + 1)
-            return Promise.reject(new Error('cartão indisponível'))
-          },
+          onSubmit: (formData) => submit(formData),
         },
       })
       .then(
@@ -206,10 +217,6 @@ function CardBrick({
       controller?.unmount()
     }
   }, [mp, broken, id, totalCents, email, cpf])
-
-  useEffect(() => {
-    if (submits > 0) refusedRef.current?.focus()
-  }, [submits])
 
   return (
     <div className="grid justify-items-stretch gap-3">
@@ -240,37 +247,229 @@ function CardBrick({
           Tentar de novo
         </Button>
       ) : null}
-      {submits > 0 && !broken ? (
-        <p
-          ref={refusedRef}
-          tabIndex={-1}
-          className="flex items-start gap-1.5 text-sm text-pretty text-feedback-aviso-texto"
-        >
-          <Icon name="alert" className="mt-0.5 shrink-0" />
-          <span>{NOT_YET}</span>
-        </p>
-      ) : null}
     </div>
   )
 }
 
 /**
- * O painel do Cartão (spec "Telas" 15; plano, Tarefa 16): o Card Payment Brick do Mercado
- * Pago, montado só com o Cartão marcado. O valor é o Total da tela (`totalCents`, a
- * mesma conta do resumo); mudou, o Brick é desmontado e montado com o novo. "Tentar de
- * novo" monta outro (e baixa o SDK de novo, se ele falhou), com o foco no painel.
- * Nesta tarefa nada é cobrado: o envio fica para a 16B.
+ * O que a tela mostra depois de um "Pagar" que não cobrou: a mensagem e o que fazer.
+ * `retry` e `wait`: o Brick fica pronto para outra tentativa; `confirm` (o valor mudou):
+ * "Confirmar" monta o Brick com o valor novo; `cart`: "Voltar ao carrinho", sem o Brick.
  */
-export function CardPanel(props: CardPanelProps) {
+type CardProblem = {
+  message: string
+  action: 'retry' | 'wait' | 'confirm' | 'cart'
+  /** No `confirm` do `total_mudou`: o total dos produtos que o servidor vai cobrar. */
+  productsCents?: number
+}
+
+type CardPanelProps = {
+  publicKey: string
+  /** O Total da tela (com frete, sem o desconto do Pix): o valor do Brick e das parcelas. */
+  totalCents: number
+  /** As linhas do resumo: o total dos produtos que vai ao servidor é o delas. */
+  lines: CartLineData[]
+  turnstileSiteKey: string
+}
+
+/**
+ * O painel do Cartão (spec "Telas" 15 e 16; plano, Tarefa 16): o Card Payment Brick do
+ * Mercado Pago, montado só com o Cartão marcado. O valor é o Total da tela (`totalCents`,
+ * a mesma conta do resumo); mudou, o Brick é desmontado e montado com o novo (o
+ * `update({ amount })` do Brick não muda as parcelas). "Tentar de novo" monta outro (e
+ * baixa o SDK de novo, se ele falhou), com o foco no painel.
+ *
+ * "Pagar" (o `onSubmit` do Brick), uma tentativa por vez (o 2º envio recebe a Promise do
+ * 1º): só o CPF do titular; token novo do Turnstile; `initiateCheckoutPayment` com o token
+ * do cartão, a bandeira, o emissor, as parcelas e o CPF do titular, mais o CPF da
+ * compradora, a Entrega e o frete e o total dos produtos que a tela mostra (o valor do
+ * Brick nunca vai: quem cobra é o servidor). Nada do cartão fica no estado nem no
+ * navegador. As respostas:
+ * - `approved`, `in_process`, `pending`: a Confirmação da tentativa (a Promise resolve);
+ * - recusado: a mensagem do `status_detail` (`cardRejectionMessage`) com o foco, e o
+ *   Brick volta ao formulário (a Promise rejeita) para outro cartão;
+ * - as recusas do servidor pela `paymentRefusal`, como no Pix: `frete_mudou`/`total_mudou`
+ *   → o resumo com o valor novo e "Confirmar", sem o Brick (nada a pagar antes); se o
+ *   carrinho relido não soma o total do servidor, o erro e o Brick para tentar de novo;
+ *   `frete_indisponivel`/`endereco_cep` → a Entrega com o erro no CEP; `itens` ou 409 sem
+ *   código → "Voltar ao carrinho"; o resto (e o `confirmando`) → a mensagem com o foco e o
+ *   Brick pronto.
+ */
+export function CardPanel({ publicKey, totalCents, lines, turnstileSiteKey }: CardPanelProps) {
+  const { email, cpf, contact, delivery, shipping, save, requestFocus } = useCheckoutState()
+  const { cart, refreshCart } = useCart()
+  const cartID = (cart as Cart | undefined)?.id
+  const router = useRouter()
+  const { getToken, container } = useTurnstile(turnstileSiteKey)
+  /** O total dos produtos que o resumo mostra: é ele que vai ao servidor. */
+  const productsCents = cartSummary(lines).subtotalCents
+
   const [attempt, setAttempt] = useState(0)
+  const [problem, setProblem] = useState<CardProblem | null>(null)
+  /**
+   * O Total do Brick durante o envio: o valor que muda no meio dele (`frete_mudou`,
+   * `total_mudou`) não monta um Brick novo antes do "Confirmar".
+   */
+  const [sendingTotal, setSendingTotal] = useState<number | null>(null)
+  const sendingRef = useRef<Promise<void> | null>(null)
   const panelRef = useRef<HTMLDivElement>(null)
+  const messageRef = useRef<HTMLParagraphElement>(null)
+
+  // A recusa leva o foco à mensagem.
+  useEffect(() => {
+    if (problem) messageRef.current?.focus()
+  }, [problem])
+
   const retry = () => {
     setAttempt((count) => count + 1)
     panelRef.current?.focus()
   }
+  /** O valor novo conferido: o Brick volta, montado com ele. */
+  const confirm = () => {
+    setProblem(null)
+    panelRef.current?.focus()
+  }
+
+  /** Uma tentativa: `null` se pagou (ou a tela saiu para a Entrega), senão o que mostrar. */
+  async function pay(formData: CardFormData): Promise<CardProblem | null> {
+    const holder = formData.payer?.identification
+    const holderCpf = holder?.type === 'CPF' ? (holder.number ?? '').replace(/\D/g, '') : ''
+    if (!holderCpf) return { message: CPF_ONLY, action: 'retry' }
+    if (!cpf) {
+      requestFocus('cpf')
+      router.push('/checkout/entrega')
+      return null
+    }
+    const turnstile = await getToken()
+    if (turnstile.token === null) {
+      return { message: turnstile.reason === 'blocked' ? BLOCKED : ROBOT, action: 'retry' }
+    }
+    if (cartID === undefined || !email || !contact || !delivery || !shipping) {
+      return { message: GENERIC, action: 'retry' }
+    }
+    const outcome = await initiateCheckoutPayment({
+      cartID,
+      secret: cartSecret(),
+      currency: 'BRL',
+      customerEmail: email,
+      payment: {
+        method: 'card',
+        token: formData.token,
+        paymentMethodID: formData.payment_method_id,
+        ...(formData.issuer_id ? { issuerID: String(formData.issuer_id) } : {}),
+        installments: formData.installments,
+        holderCpf,
+      },
+      payer: { cpf },
+      contact,
+      delivery,
+      shipping: { service: shipping.service, seenCents: shipping.seenCents },
+      seenProductsCents: productsCents,
+      turnstileToken: turnstile.token,
+    })
+    if (outcome.ok) {
+      if (CHARGED.includes(outcome.status)) {
+        router.replace(`/checkout/confirmacao/${encodeURIComponent(outcome.reference)}`)
+        return null
+      }
+      return { message: cardRejectionMessage(outcome.statusDetail ?? ''), action: 'retry' }
+    }
+    const refused = paymentRefusal(outcome)
+    const { message } = refused
+    switch (refused.action) {
+      case 'confirm':
+        if (refused.changed === 'shipping') {
+          save({ shipping: { ...shipping, seenCents: refused.cents } })
+          return { message, action: 'confirm' }
+        }
+        // O resumo refeito pelo carrinho de agora, antes de pedir o "Confirmar".
+        await refreshCart().catch(() => undefined)
+        return { message, action: 'confirm', productsCents: refused.cents }
+      case 'delivery':
+        requestFocus({ field: 'postalCode', message })
+        router.push('/checkout/entrega')
+        return null
+      default:
+        return { message, action: refused.action }
+    }
+  }
+
+  function submit(formData: CardFormData): Promise<void> {
+    if (sendingRef.current) return sendingRef.current
+    setSendingTotal(totalCents)
+    const sending = pay(formData)
+      .catch((): CardProblem => ({ message: GENERIC, action: 'retry' }))
+      .then((found) => {
+        setProblem(found)
+        setSendingTotal(null)
+        // Rejeitada, o Brick volta ao formulário (outro cartão, ou o mesmo corrigido).
+        if (found) throw new Error('cartão não cobrado')
+      })
+      .finally(() => {
+        sendingRef.current = null
+      })
+    sendingRef.current = sending
+    return sending
+  }
+
+  /** O "Confirmar" do `total_mudou` só com o resumo já no total que o servidor vai cobrar. */
+  const view: CardProblem | null =
+    problem?.productsCents !== undefined && problem.productsCents !== productsCents
+      ? { message: GENERIC, action: 'retry' }
+      : problem
+  const brick = view?.action !== 'confirm' && view?.action !== 'cart'
+  const brickTotal = sendingTotal ?? totalCents
+
   return (
-    <div ref={panelRef} tabIndex={-1} data-slot="card-panel">
-      <CardBrick key={`${attempt}:${props.totalCents}`} {...props} onRetry={retry} />
+    <div
+      ref={panelRef}
+      tabIndex={-1}
+      data-slot="card-panel"
+      className="grid justify-items-stretch gap-3"
+    >
+      {brick ? (
+        <CardBrick
+          key={`${attempt}:${brickTotal}`}
+          publicKey={publicKey}
+          totalCents={brickTotal}
+          email={email}
+          cpf={cpf}
+          onRetry={retry}
+          onSubmit={submit}
+        />
+      ) : null}
+      {view ? (
+        <p
+          ref={messageRef}
+          tabIndex={-1}
+          className={cn(
+            'flex items-start gap-1.5 text-sm text-pretty',
+            view.action === 'confirm' || view.action === 'wait'
+              ? 'text-feedback-aviso-texto'
+              : 'text-feedback-erro-texto',
+          )}
+        >
+          <Icon name="alert" className="mt-0.5 shrink-0" />
+          <span>{view.message}</span>
+        </p>
+      ) : null}
+      {view?.action === 'confirm' ? (
+        <Button
+          variant="highlight"
+          size="lg"
+          onClick={confirm}
+          className="w-full justify-self-start sm:w-auto"
+        >
+          Confirmar
+        </Button>
+      ) : null}
+      {view?.action === 'cart' ? (
+        <Button asChild variant="secondary" size="md" className="justify-self-start">
+          <Link href="/carrinho">Voltar ao carrinho</Link>
+        </Button>
+      ) : null}
+      {/* O desafio da Cloudflare, se ela pedir interação (sem ela, nada aparece). */}
+      <div ref={container} className="empty:hidden" />
     </div>
   )
 }

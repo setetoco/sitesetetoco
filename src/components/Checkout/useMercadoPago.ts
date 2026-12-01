@@ -13,6 +13,19 @@ export type BrickController = { unmount: () => void }
 /** O erro que o Brick passa ao `onError`: `critical` = ele não funciona. */
 type BrickError = { type: string; cause: string; message: string }
 
+/**
+ * O que o "Pagar" do Brick entrega ao `onSubmit` (doc "Card Payment Brick", `cardFormData`):
+ * o token do cartão, nunca o número, a validade nem o CVV. O `transaction_amount` dele fica
+ * de fora de propósito: o valor cobrado é sempre o do servidor.
+ */
+export type CardFormData = {
+  token: string
+  issuer_id?: string
+  payment_method_id: string
+  installments: number
+  payer?: { email?: string; identification?: { type?: string; number?: string } }
+}
+
 /** As opções do Card Payment Brick que a loja usa (doc oficial "Card Payment Brick"). */
 export type CardPaymentSettings = {
   initialization: {
@@ -29,7 +42,8 @@ export type CardPaymentSettings = {
   callbacks: {
     onReady: () => void
     onError: (error: BrickError) => void
-    onSubmit: (formData: unknown) => Promise<void>
+    /** Resolvida: pago (a tela segue); rejeitada: o Brick volta ao formulário. */
+    onSubmit: (formData: CardFormData) => Promise<void>
   }
 }
 
