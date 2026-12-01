@@ -91,7 +91,46 @@ async function holdCartReadsUntilLogin(page: Page) {
   return { held: () => navigation.held }
 }
 
+/**
+ * As ilustrações presas na tela dentro do `<main>` (a marca-d'água do checkout), com a
+ * página rolada até o fim: se estão fora do leitor de tela e o que fica no canto de baixo
+ * à direita delas (o que o clique acharia ali, por cima do rodapé).
+ */
+const watermarks = async (page: Page) => {
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  return page.locator('main [data-slot="illustration"]').evaluateAll((drawings) =>
+    drawings
+      .filter((drawing) => getComputedStyle(drawing).position === 'fixed')
+      .map((drawing) => {
+        const box = drawing.getBoundingClientRect()
+        const hit = document.elementFromPoint(
+          Math.min(box.right, window.innerWidth) - 8,
+          Math.min(box.bottom, window.innerHeight) - 8,
+        )
+        return {
+          hidden: drawing.getAttribute('aria-hidden') === 'true',
+          corner: !hit
+            ? null
+            : drawing.contains(hit)
+              ? 'desenho'
+              : hit.closest('footer')
+                ? 'rodapé'
+                : hit.tagName,
+        }
+      }),
+  )
+}
+
 test.describe('moldura do checkout', () => {
+  test("marca-d'água do heptagrama só no checkout, fora do leitor e sem clique", async ({
+    page,
+  }) => {
+    await guideInCartPage(page)
+    expect(await watermarks(page), '/carrinho').toEqual([])
+    await cartToDelivery(page)
+    expect(await watermarks(page)).toEqual([{ hidden: true, corner: 'rodapé' }])
+  })
+
   test('/checkout redireciona para a Entrega', async ({ page }) => {
     await guideInCartPage(page)
     await page.goto(`${base}/checkout`)
