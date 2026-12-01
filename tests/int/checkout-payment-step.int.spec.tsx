@@ -439,6 +439,19 @@ describe('PaymentStep — escolha da forma', () => {
     expect(radio('Cartão de crédito')).toBeTruthy()
   })
 
+  test('o símbolo do Pix, decorativo, antes do nome; o nome do rádio segue "Pix" e o Cartão não tem símbolo', async () => {
+    await renderStep()
+    const mark = (option: HTMLElement) =>
+      option.closest('[data-slot="payment-method"]')!.querySelector('svg.text-marca-pix')
+    const pix = mark(radio('Pix'))
+    expect(pix?.getAttribute('aria-hidden')).toBe('true')
+    // antes do nome, na mesma linha
+    const name = document.getElementById(radio('Pix').getAttribute('aria-labelledby')!)!
+    expect(pix!.nextElementSibling).toBe(name)
+    expect(radio('Pix').getAttribute('aria-labelledby')).not.toContain(' ')
+    expect(mark(radio('Cartão de crédito'))).toBeNull()
+  })
+
   test('Pix diz o desconto nos produtos; Cartão, as parcelas da vitrine sobre o Total com frete', async () => {
     await renderStep()
     expect(description(radio('Pix'))).toBe(

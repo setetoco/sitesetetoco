@@ -6,6 +6,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react'
 import { CartLoadError } from '@/components/Cart/CartLoadError'
 import { Price } from '@/components/store/Price'
 import { LoadingAnnouncer, SkeletonText } from '@/components/store/Skeleton'
+import { PixMark } from '@/components/ui/pixMark'
 import { cartSummary } from '@/lib/cart/lines'
 import { orderTotals, PAYMENT } from '@/lib/payment'
 import type { Cart } from '@/payload-types'
@@ -63,7 +64,8 @@ const METHOD = {
  * vista, como o protótipo). O nome do rádio é só o da forma; a nota e o selo são a
  * descrição. Escolhida: borda dourada e fundo do cartão (o rádio marcado diz o estado,
  * não só a cor). `panel` é o que a forma mostra escolhida (o Pix na Tarefa 14B, o
- * cartão na 16); sem ele, nada abaixo do rótulo.
+ * cartão na 16); sem ele, nada abaixo do rótulo. `mark` é o símbolo antes do nome,
+ * decorativo (o nome do rádio não o repete).
  */
 function PaymentMethod({
   group,
@@ -74,6 +76,7 @@ function PaymentMethod({
   checked,
   onChoose,
   panel,
+  mark,
 }: {
   /** O `name` comum dos rádios: um grupo nativo (setas e um ponto de Tab). */
   group: string
@@ -84,6 +87,7 @@ function PaymentMethod({
   checked: boolean
   onChoose: (method: Method) => void
   panel?: ReactNode
+  mark?: ReactNode
 }) {
   const id = useId()
   return (
@@ -107,6 +111,7 @@ function PaymentMethod({
         />
         <span className={METHOD.body}>
           <span className={METHOD.nameRow}>
+            {mark}
             <span id={`${id}name`} className="text-texto-primario">
               {label}
             </span>
@@ -146,14 +151,28 @@ function SkeletonInline({ className, children }: { className?: string; children:
   )
 }
 
-/** Uma forma falsa com as caixas do `PaymentMethod` e os textos dele (quebram igual). */
-function PaymentMethodSkeleton({ name, note, tag }: { name: string; note: string; tag?: string }) {
+/**
+ * Uma forma falsa com as caixas do `PaymentMethod` e os textos dele (quebram igual);
+ * `mark` reserva o lugar do símbolo (os 24 px do `PixMark`).
+ */
+function PaymentMethodSkeleton({
+  name,
+  note,
+  tag,
+  mark = false,
+}: {
+  name: string
+  note: string
+  tag?: string
+  mark?: boolean
+}) {
   return (
     <div className={cn(METHOD.box, 'border-borda-padrao')}>
       <div className={METHOD.head}>
         <span className={cn(METHOD.radio, 'esqueleto rounded-pill')} />
         <span className={METHOD.body}>
           <span className={METHOD.nameRow}>
+            {mark ? <span className="esqueleto size-6 shrink-0 rounded-miudo" /> : null}
             <SkeletonInline>{name}</SkeletonInline>
             {tag ? (
               <SkeletonInline className={cn(METHOD.tag, 'border-transparent')}>
@@ -190,7 +209,7 @@ function PaymentSkeleton() {
           <div className={CARD}>
             <SkeletonText className="mb-4 font-display text-xl leading-titulo" bar="h-5 w-52" />
             <div className="grid gap-2.5">
-              <PaymentMethodSkeleton name={PIX.name} note={PIX.note} tag={PIX.tag} />
+              <PaymentMethodSkeleton name={PIX.name} note={PIX.note} tag={PIX.tag} mark />
               <PaymentMethodSkeleton name={CARD_NAME} note={INSTALLMENTS_PLACEHOLDER} />
             </div>
           </div>
@@ -325,6 +344,7 @@ export function PaymentStep({ turnstileSiteKey }: { turnstileSiteKey: string }) 
                     label={PIX.name}
                     note={PIX.note}
                     tag={PIX.tag}
+                    mark={<PixMark />}
                     checked={method === 'pix'}
                     onChoose={setMethod}
                     panel={<PixPanel lines={lines} turnstileSiteKey={turnstileSiteKey} pix={pix} />}
