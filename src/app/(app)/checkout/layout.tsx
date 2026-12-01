@@ -13,8 +13,8 @@ export const metadata: Metadata = {
  * O estado do checkout fica aqui: sobrevive à troca entre Entrega e Pagamento.
  * A marca-d'água do heptagrama (`body::after` de checkout-entrega.html: 520 px,
  * presa no canto de baixo à direita, opacidade 0,05) fica atrás das telas sem
- * z-index: vem antes no DOM e as telas ficam numa caixa posicionada, pintada
- * depois dela. Decorativa: fora do leitor (`Illustration`) e do clique.
+ * token de camada: vem antes no DOM e as telas ficam numa caixa posicionada,
+ * pintada depois dela. Decorativa: fora do leitor (`Illustration`) e do clique.
  */
 export default function CheckoutLayout({ children }: { children: ReactNode }) {
   return (
