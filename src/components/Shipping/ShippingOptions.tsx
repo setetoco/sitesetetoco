@@ -5,8 +5,9 @@ import { useId } from 'react'
 import { Price } from '@/components/store/Price'
 import { LoadingAnnouncer } from '@/components/store/Skeleton'
 import { Icon, type IconName } from '@/components/ui/icon'
-import { formatBRL, TIME_ZONE } from '@/lib/locale'
+import { formatBRL } from '@/lib/locale'
 import type { ShippingOption } from '@/lib/shipping/contract'
+import { arrival, businessDays, deliveryRange } from '@/lib/shipping/deliveryText'
 import { DEFAULT_HANDLING_DAYS, type ShippingServiceKey } from '@/lib/shipping/services'
 import { cn } from '@/utilities/cn'
 
@@ -15,22 +16,6 @@ import type { ShippingQuoteView } from './useShippingQuoteFor'
 
 /** Ícone de cada serviço, como o protótipo: caminhão no PAC, raio no SEDEX. */
 const SERVICE_ICON: Record<ShippingServiceKey, IconName> = { pac: 'truck', sedex: 'bolt' }
-
-const businessDays = (days: number) => (days === 1 ? '1 dia útil' : `${days} dias úteis`)
-
-/** "2 a 3 dias úteis" (ou "3 dias úteis" quando o mínimo e o máximo batem). */
-const deliveryRange = ({ prazoMin, prazoMax }: ShippingOption) =>
-  prazoMin === prazoMax ? businessDays(prazoMax) : `${prazoMin} a ${prazoMax} dias úteis`
-
-const arrivalFormatter = new Intl.DateTimeFormat('pt-BR', {
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-  timeZone: TIME_ZONE,
-})
-
-/** `YYYY-MM-DD` (dia de São Paulo) → "qua., 18 de nov.": meio-dia UTC cai no mesmo dia em São Paulo. */
-const arrival = (day: string) => arrivalFormatter.format(new Date(`${day}T12:00:00Z`))
 
 /** A mais barata ("Econômico") e a mais rápida ("Mais rápido"): só com mais de uma opção e sem empate. */
 function tagsOf(options: ShippingOption[]): Map<ShippingServiceKey, string[]> {
@@ -140,7 +125,7 @@ function OptionCard({
         value={option.servico}
         checked={checked}
         onChange={onChoose}
-        aria-label={`${option.transportadora} ${option.nome}, ${deliveryRange(option)}, ${formatBRL(option.precoCentavos)}`}
+        aria-label={`${option.transportadora} ${option.nome}, ${deliveryRange(option.prazoMin, option.prazoMax)}, ${formatBRL(option.precoCentavos)}`}
         aria-describedby={detailsId}
         className="sr-only"
       />
@@ -174,7 +159,7 @@ function OptionCard({
             protótipo sobrava no começo da 2ª linha. O nome do rádio já diz o prazo; a
             descrição soma o dia e os selos. */}
         <span data-line="prazo" className={cn(CARD.range, 'mt-px text-texto-secundario')}>
-          {deliveryRange(option)}
+          {deliveryRange(option.prazoMin, option.prazoMax)}
         </span>
         <span
           id={detailsId}
