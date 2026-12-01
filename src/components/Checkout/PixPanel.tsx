@@ -3,7 +3,7 @@
 import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
@@ -20,7 +20,7 @@ import { useTurnstile } from './useTurnstile'
 type PixCode = NonNullable<Extract<InitiateOutcome, { ok: true }>['pix']>
 
 /** O Pix na tela: a tentativa (a Confirmação a lê pela `reference`) e o código. */
-export type ShownPix = { reference: string; pix: PixCode }
+type ShownPix = { reference: string; pix: PixCode }
 
 /**
  * O que a tela faz com a recusa: confirmar o valor novo, tentar de novo, voltar ao
@@ -166,7 +166,7 @@ function PixResult({
 }
 
 /**
- * Espera pelo pagamento do Pix na tela (spec "Telas" 15; Servidor 7): o estado da
+ * Espera pelo pagamento de um Pix (spec "Telas" 15; Servidor 7): o estado da
  * compra a cada 5 s, só com a aba à vista (escondida, para; ao voltar, confere na
  * hora), uma consulta por vez (sair ou pausar aborta a que está no ar). Para em
  * estado final:
@@ -177,7 +177,7 @@ function PixResult({
  * No `expiresAt`, mesmo sem resposta do servidor, para com `ended` ("venceu").
  * Um `round` novo recomeça a espera (depois do `lost`) já com uma consulta.
  */
-function usePixWatch(
+function useStatusWatch(
   shown: ShownPix | null,
   round: number,
   on: {
@@ -261,18 +261,65 @@ function usePixWatch(
 }
 
 /**
+ * O Pix da tela do Pagamento e a espera pelo pagamento dele, para quem monta a tela
+ * (a `PaymentStep`): a espera roda enquanto houver um código pagável, qualquer que
+ * seja a forma marcada (o `PixPanel` só existe com o Pix marcado, e o código segue
+ * valendo com o Cartão). Pago ou em análise → a Confirmação. Vencido, cancelado ou
+ * recusado → o código sai e fica o motivo (`ended`), até outro código. Referência
+ * desconhecida → a espera para (`lost`) até o `watchAgain`.
+ */
+export function usePixWatch() {
+  const router = useRouter()
+  const [shown, setShown] = useState<ShownPix | null>(null)
+  const [ended, setEnded] = useState<string | null>(null)
+  const [lost, setLost] = useState(false)
+  const [round, setRound] = useState(0)
+  /** O código saiu com o foco no painel: o foco vai ao "Gerar novo código". */
+  const endFocusRef = useRef(false)
+
+  useStatusWatch(shown, round, {
+    paid: (reference) => router.replace(`/checkout/confirmacao/${encodeURIComponent(reference)}`),
+    ended: (message) => {
+      endFocusRef.current = document.activeElement?.closest('[data-slot="pix-panel"]') != null
+      setShown(null)
+      setLost(false)
+      setEnded(message)
+    },
+    lost: () => setLost(true),
+  })
+
+  /** O código gerado ou reaberto entra na tela. */
+  const show = useCallback((pix: ShownPix) => {
+    setShown(pix)
+    setEnded(null)
+    setLost(false)
+  }, [])
+  const watchAgain = useCallback(() => {
+    setLost(false)
+    setRound((value) => value + 1)
+  }, [])
+  /** O foco pedido pelo código que saiu, lido uma vez só. */
+  const takeEndFocus = useCallback(() => {
+    const focus = endFocusRef.current
+    endFocusRef.current = false
+    return focus
+  }, [])
+
+  return { shown, ended, lost, show, watchAgain, takeEndFocus }
+}
+
+/**
  * O painel do Pix na tela do Pagamento (spec "Telas" 15 e 16; `.pay-panel` do Pix em
  * checkout-pagamento.html):
  * - "Gerar código Pix" pede um token novo ao Turnstile e inicia o pagamento com o que a
  *   tela mostra (frete visto e total dos produtos sem o desconto); durante o envio o
  *   botão fica `aria-disabled` e um 2º clique não chama de novo. Sem o CPF em memória
  *   (o Pix reaberto não o pede): volta à Entrega com o foco no CPF;
- * - gerado: o código, o QR e a validade (`PixResult`), guardados por quem usa
- *   (`shown`/`onShown`: trocar de forma e voltar mostra o mesmo código);
- * - código na tela: a espera pelo pagamento (`usePixWatch`). Pago ou em análise → a
- *   Confirmação; vencido, cancelado ou recusado → o código sai, com o motivo em 1
+ * - gerado: o código, o QR e a validade (`PixResult`), guardados por quem usa, com a
+ *   espera pelo pagamento (`pix`, do `usePixWatch`: trocar de forma e voltar mostra o
+ *   mesmo código). Vencido, cancelado ou recusado → o código sai, com o motivo em 1
  *   linha (anunciado uma vez) e "Gerar novo código" (o foco vai a ele se estava no
- *   código); referência desconhecida → a espera para, com "Tentar de novo";
+ *   painel); referência desconhecida → a espera para, com "Tentar de novo";
  * - recusa: a mensagem perto do botão, com o foco nela, e o que fazer:
  *   - `frete_mudou`/`total_mudou`: o resumo já mostra o valor novo (frete gravado no
  *     estado; carrinho lido de novo) e "Confirmar" gera de novo com ele, nunca antes;
@@ -284,15 +331,14 @@ function usePixWatch(
 export function PixPanel({
   lines,
   turnstileSiteKey,
-  shown,
-  onShown,
+  pix,
 }: {
   lines: CartLineData[]
   turnstileSiteKey: string
-  /** O Pix na tela (gerado ou reaberto), guardado por quem usa. */
-  shown: ShownPix | null
-  onShown: (pix: ShownPix | null) => void
+  /** O Pix na tela (gerado ou reaberto) e a espera dele, guardados por quem usa. */
+  pix: ReturnType<typeof usePixWatch>
 }) {
+  const { shown, ended, lost, takeEndFocus } = pix
   const { email, cpf, contact, delivery, shipping, save, requestFocus } = useCheckoutState()
   const { cart, refreshCart } = useCart()
   const cartID = (cart as Cart | undefined)?.id
@@ -309,40 +355,17 @@ export function PixPanel({
   const [problem, setProblem] = useState<Problem | null>(null)
   /** O código foi gerado neste painel agora (só ele leva o foco ao aparecer). */
   const [fresh, setFresh] = useState(false)
-  /** A espera parou com a referência desconhecida; `round` a recomeça. */
-  const [lost, setLost] = useState(false)
-  const [round, setRound] = useState(0)
-  /** O que o leitor ouve sem o foco mudar (o código que venceu, a espera que parou). */
-  const [notice, setNotice] = useState('')
-  const rootRef = useRef<HTMLDivElement>(null)
   const messageRef = useRef<HTMLParagraphElement>(null)
   const actionRef = useRef<HTMLButtonElement>(null)
-  /** O código saiu com o foco nele: o foco vai ao "Gerar novo código". */
-  const focusActionRef = useRef(false)
 
+  // A recusa leva o foco à mensagem.
   useEffect(() => {
-    if (!problem) return
-    if (problem.action !== 'renew') messageRef.current?.focus()
-    else if (focusActionRef.current) {
-      focusActionRef.current = false
-      actionRef.current?.focus()
-    }
+    if (problem) messageRef.current?.focus()
   }, [problem])
-
-  usePixWatch(shown, round, {
-    paid: (reference) => router.replace(`/checkout/confirmacao/${encodeURIComponent(reference)}`),
-    ended: (message) => {
-      focusActionRef.current = rootRef.current?.contains(document.activeElement) ?? false
-      onShown(null)
-      setLost(false)
-      setProblem({ message, action: 'renew' })
-      setNotice(message)
-    },
-    lost: () => {
-      setLost(true)
-      setNotice(UNCHECKED)
-    },
-  })
+  // O código saiu com o foco no painel: o foco vai ao "Gerar novo código".
+  useEffect(() => {
+    if (ended && takeEndFocus()) actionRef.current?.focus()
+  }, [ended, takeEndFocus])
 
   /** Uma tentativa: o resultado é o código gerado ou a recusa a mostrar. */
   async function attempt(): Promise<Problem | null> {
@@ -371,10 +394,8 @@ export function PixPanel({
     })
     if (outcome.ok) {
       if (!outcome.pix) return { message: GENERIC, action: 'retry' }
-      onShown({ reference: outcome.reference, pix: outcome.pix })
+      pix.show({ reference: outcome.reference, pix: outcome.pix })
       setFresh(true)
-      setNotice('')
-      setLost(false)
       return null
     }
     const { status, code, message, details } = outcome
@@ -410,16 +431,14 @@ export function PixPanel({
     }
   }
 
-  function watchAgain() {
-    setLost(false)
-    setNotice('')
-    setRound((value) => value + 1)
-  }
-
-  const label = GENERATE_LABEL[problem && problem.action !== 'cart' ? problem.action : 'first']
+  /** O que há a dizer sem código na tela: a recusa, ou o motivo do código que saiu. */
+  const view: Problem | null = problem ?? (ended ? { message: ended, action: 'renew' } : null)
+  const label = GENERATE_LABEL[view && view.action !== 'cart' ? view.action : 'first']
+  /** O que o leitor ouve sem o foco mudar (a espera que parou, o código que saiu). */
+  const notice = shown ? (lost ? UNCHECKED : '') : (ended ?? '')
 
   return (
-    <div ref={rootRef} data-slot="pix-panel" className="grid justify-items-start gap-3.5">
+    <div data-slot="pix-panel" className="grid justify-items-start gap-3.5">
       {shown ? (
         <>
           <PixResult
@@ -434,7 +453,7 @@ export function PixPanel({
                 <Icon name="alert" className="mt-0.5 shrink-0" />
                 <span>{UNCHECKED}</span>
               </p>
-              <Button variant="secondary" size="md" onClick={watchAgain}>
+              <Button variant="secondary" size="md" onClick={pix.watchAgain}>
                 Tentar de novo
               </Button>
             </div>
@@ -442,22 +461,22 @@ export function PixPanel({
         </>
       ) : (
         <>
-          {problem ? (
+          {view ? (
             <p
               ref={messageRef}
               tabIndex={-1}
               className={cn(
                 'flex items-start gap-1.5 text-sm text-pretty',
-                problem.action === 'confirm'
+                view.action === 'confirm'
                   ? 'text-feedback-aviso-texto'
                   : 'text-feedback-erro-texto',
               )}
             >
               <Icon name="alert" className="mt-0.5 shrink-0" />
-              <span>{problem.message}</span>
+              <span>{view.message}</span>
             </p>
           ) : null}
-          {problem?.action === 'cart' ? (
+          {view?.action === 'cart' ? (
             <Button asChild variant="secondary" size="md">
               <Link href="/carrinho">Voltar ao carrinho</Link>
             </Button>

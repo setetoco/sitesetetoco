@@ -687,16 +687,24 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     expect(checks()).toBe(3)
   })
 
-  test('trocar para Cartão e voltar → o mesmo código, sem chamada nova e sem pular o foco', async () => {
-    await generated()
-    const card = within(screen.getByRole('radiogroup', { name: 'Forma de pagamento' })).getByRole(
-      'radio',
-      { name: 'Cartão de crédito' },
+  const chooseCard = () =>
+    act(
+      async () =>
+        void fireEvent.click(
+          within(screen.getByRole('radiogroup', { name: 'Forma de pagamento' })).getByRole(
+            'radio',
+            { name: 'Cartão de crédito' },
+          ),
+        ),
     )
-    await act(async () => void fireEvent.click(card))
-    // sem o código na tela, sem espera
+
+  test('trocar para Cartão e voltar → o mesmo código, sem chamada nova e sem pular o foco; a espera segue no Cartão', async () => {
+    await generated()
+    await chooseCard()
+    // o código saiu da vista, mas ainda pode ser pago: a espera segue a cada 5 s
+    expect(document.querySelector('[data-slot="payment-panel"]')).toBeNull()
     await advance(20_000)
-    expect(checks()).toBe(0)
+    expect(checks()).toBe(4)
     await choosePix()
     const code = within(panel()).getByRole('textbox', { name: 'Código Pix copia e cola' })
     expect((code as HTMLInputElement).value).toBe(PIX.qrCode)
@@ -704,8 +712,43 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     expect(initiate).toHaveBeenCalledTimes(1)
     expect(openPix).toHaveBeenCalledTimes(1)
     expect(turnstile.getToken).toHaveBeenCalledTimes(1)
+    // voltar ao Pix não recomeça a espera: o mesmo ritmo, a mesma referência
     await advance(5_000)
-    expect(estado.mock.calls).toEqual([[REF]])
+    expect(estado.mock.calls).toEqual(Array.from({ length: 5 }, () => [REF]))
+  })
+
+  test.each(['pago', 'em_analise'])(
+    'com o Cartão marcado, o Pix %s leva à Confirmação',
+    async (state) => {
+      await generated()
+      await chooseCard()
+      estado.mockReturnValue({ status: 200, body: { estado: state } })
+      await advance(5_000)
+      expect(router.replace).toHaveBeenCalledWith(PAID_URL)
+    },
+  )
+
+  test('com o Cartão marcado, o código vence: ao voltar ao Pix, o motivo e "Gerar novo código", sem pular o foco', async () => {
+    await generated()
+    await chooseCard()
+    estado.mockReturnValue({ status: 200, body: { estado: 'cancelado' } })
+    await advance(5_000)
+    await advance(20_000)
+    expect(checks()).toBe(1)
+
+    await choosePix()
+    expect(qr()).toBeNull()
+    expect(panel().textContent).toContain(ENDED.cancelado)
+    // o cliente não estava no código: o foco fica onde está
+    expect(document.activeElement).not.toBe(button('Gerar novo código'))
+    initiate.mockResolvedValueOnce({
+      status: 200,
+      body: { ...CREATED, reference: 'ref-pix-2' },
+    })
+    await click(button('Gerar novo código'))
+    await settle()
+    expect(qr()).toBeTruthy()
+    expect(notice().textContent).toBe('')
   })
 
   test('Pix reaberto sem o CPF (F5) que vence: "Gerar novo código" leva à Entrega com o foco no CPF', async () => {

@@ -25,7 +25,7 @@ import {
 import { CheckoutSteps } from './CheckoutSteps'
 import { CheckoutSummary } from './CheckoutSummary'
 import { DeliveryRecap, DeliveryRecapSkeleton, shippingName } from './DeliveryRecap'
-import { cartSecret, PixPanel, type ShownPix } from './PixPanel'
+import { cartSecret, PixPanel, usePixWatch } from './PixPanel'
 import { useCheckoutGuard } from './useCheckoutGuard'
 
 type Method = 'pix' | 'card'
@@ -210,8 +210,9 @@ function PaymentSkeleton() {
  * nenhum (ou o frete foi recotado com outro preço: o QR cobraria outro total) →
  * `'none'` (sem o CPF, a Entrega). A tela espera a resposta no esqueleto também com
  * o CPF em memória: nada muda de lugar nem desmarca a escolha do cliente quando ela
- * chega. O Pix na tela (gerado ou reaberto) fica guardado aqui: trocar de forma e
- * voltar mostra o mesmo.
+ * chega. O Pix na tela (gerado ou reaberto) e a espera pelo pagamento dele ficam aqui
+ * (`usePixWatch`): trocar de forma e voltar mostra o mesmo, e com o Cartão marcado o
+ * código segue sendo conferido (pago → a Confirmação).
  *
  * Pela guarda:
  * - `checking`: o esqueleto;
@@ -221,7 +222,7 @@ function PaymentSkeleton() {
  *   forma vem marcada (spec, Antimetas), salvo o Pix reaberto; o resumo segue a escolha (no Pix, "Desconto
  *   Pix" e o Total do Pix) e anuncia o Total novo. As parcelas do cartão são as da
  *   vitrine, sobre o Total com frete (`installmentPlan`); sem parcelamento, sem texto.
- *   O Pix marcado mostra o `PixPanel` (gerar e esperar o código; o Turnstile com a
+ *   O Pix marcado mostra o `PixPanel` (gerar e mostrar o código; o Turnstile com a
  *   chave pública `turnstileSiteKey`, que a página passa); o cartão, nada ainda
  *   (Tarefa 16).
  */
@@ -229,7 +230,8 @@ export function PaymentStep({ turnstileSiteKey }: { turnstileSiteKey: string }) 
   const { hydrated, email, contact, delivery, shipping } = useCheckoutState()
   const cartID = (useCart().cart as Cart | undefined)?.id
   const [method, setMethod] = useState<Method | null>(null)
-  const [shownPix, setShownPix] = useState<ShownPix | null>(null)
+  const pix = usePixWatch()
+  const { show: showPix } = pix
   const [reopen, setReopen] = useState<'checking' | 'available' | 'none'>('checking')
   // Entrega incompleta: não há o que perguntar (a guarda manda à Entrega).
   const incomplete = hydrated && !(email && contact && delivery && shipping)
@@ -259,7 +261,7 @@ export function PaymentStep({ turnstileSiteKey }: { turnstileSiteKey: string }) 
     ).then(
       (open) => {
         if (open) {
-          setShownPix(open)
+          showPix(open)
           setMethod('pix')
         }
         setReopen(open ? 'available' : 'none')
@@ -267,7 +269,7 @@ export function PaymentStep({ turnstileSiteKey }: { turnstileSiteKey: string }) 
       () => undefined, // abortada ao sair da tela
     )
     return () => controller.abort()
-  }, [reopen, hydrated, cartID, email, contact, delivery, service, seenCents])
+  }, [reopen, hydrated, cartID, email, contact, delivery, service, seenCents, showPix])
 
   // Com `ready`, a guarda já conferiu a Entrega completa.
   const recap = contact && delivery && shipping ? { contact, delivery, shipping } : null
@@ -314,14 +316,7 @@ export function PaymentStep({ turnstileSiteKey }: { turnstileSiteKey: string }) 
                     tag={PIX.tag}
                     checked={method === 'pix'}
                     onChoose={setMethod}
-                    panel={
-                      <PixPanel
-                        lines={lines}
-                        turnstileSiteKey={turnstileSiteKey}
-                        shown={shownPix}
-                        onShown={setShownPix}
-                      />
-                    }
+                    panel={<PixPanel lines={lines} turnstileSiteKey={turnstileSiteKey} pix={pix} />}
                   />
                   <PaymentMethod
                     group={group}
