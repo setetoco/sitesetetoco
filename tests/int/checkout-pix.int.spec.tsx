@@ -96,6 +96,12 @@ const PAC = {
   chegaAte: '2026-11-26',
 } as const
 
+/**
+ * O "agora" de todos os testes: 2 minutos antes de o Pix de teste vencer. O relógio é
+ * falso no arquivo inteiro: com o de verdade, depois das 18:30 UTC de 01/12/2026 o código
+ * já nasceria vencido e sairia da tela.
+ */
+const NOW = new Date('2026-12-01T18:28:00.000Z')
 /** O Pix pendente que o `initiate` devolve: vence às 15:30 de São Paulo (18:30 UTC). */
 const PIX = {
   qrCode: '00020126580014BR.GOV.BCB.PIX0136codigo-de-teste',
@@ -148,11 +154,7 @@ function Probe() {
 }
 
 /** Deixa as promessas pendentes (o token, o `fetch`, o corpo) terminarem. */
-const settle = () =>
-  act(async () => {
-    if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0)
-    else await new Promise((resolve) => setTimeout(resolve, 0))
-  })
+const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(0)))
 
 /**
  * A tela pronta com a Entrega gravada e o CPF em memória (como depois de "Continuar"),
@@ -192,6 +194,7 @@ const summaryShipping = () =>
 let clipboardWrite: ReturnType<typeof vi.fn<(text: string) => Promise<void>>>
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: NOW, toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   vi.stubGlobal('sessionStorage', memoryStorage())
   vi.stubGlobal('localStorage', memoryStorage())
   vi.stubGlobal('fetch', fakeFetch)
@@ -222,6 +225,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   initiate.mockReset()
   openPix.mockReset()
@@ -511,8 +515,6 @@ describe('PixPanel — respostas de erro', () => {
 })
 
 describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
-  /** 2 minutos antes de o código vencer (18:30 UTC). */
-  const NOW = new Date('2026-12-01T18:28:00.000Z')
   const REF = CREATED.reference
   const PAID_URL = `/checkout/confirmacao/${REF}`
   const ENDED = {
@@ -524,7 +526,6 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
 
   let visibility: DocumentVisibilityState
   beforeEach(() => {
-    vi.useFakeTimers({ now: NOW, toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     visibility = 'visible'
     Object.defineProperty(document, 'visibilityState', {
       configurable: true,
@@ -532,7 +533,6 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     })
   })
   afterEach(() => {
-    vi.useRealTimers()
     Reflect.deleteProperty(document, 'visibilityState')
   })
 
