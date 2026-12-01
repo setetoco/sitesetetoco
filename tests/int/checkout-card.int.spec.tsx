@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { CheckoutStateProvider, useCheckoutState } from '@/components/Checkout/CheckoutState'
 import { PaymentStep } from '@/components/Checkout/PaymentStep'
+import type { CardPaymentSettings } from '@/components/Checkout/useMercadoPago'
 import type { CartLineData } from '@/lib/cart/lines'
 import type { CheckoutContact, CheckoutDelivery } from '@/lib/checkout/contract'
 import { installmentPlan } from '@/lib/payment'
@@ -78,26 +79,10 @@ const DELIVERY: CheckoutDelivery = {
 /** O PAC de R$ 24,90: com as 2 velas, o Total da tela é R$ 84,90. */
 const PAC = { service: 'pac', seenCents: 2490, minDays: 5, maxDays: 7, chegaAte: '2026-11-26' }
 
-/** Os callbacks e o que mais a tela passa ao Brick (a parte que o teste lê). */
-type BrickSettings = {
-  initialization: {
-    amount: number
-    payer?: { email?: string; identification?: { type: string; number: string } }
-  }
-  customization: {
-    paymentMethods: { maxInstallments: number; types: { excluded: string[] } }
-    visual: { hideFormTitle: boolean; style: { customVariables: Record<string, string> } }
-  }
-  callbacks: {
-    onReady: () => void
-    onError: (error: { type: string; cause: string; message: string }) => void
-    onSubmit: (formData: unknown) => Promise<unknown>
-  }
-}
 type Brick = {
   name: string
   container: HTMLElement | null
-  settings: BrickSettings
+  settings: CardPaymentSettings
   unmount: ReturnType<typeof vi.fn>
 }
 
@@ -119,7 +104,7 @@ function fakeSdk() {
     }
     bricks() {
       return {
-        create: async (name: string, containerId: string, settings: BrickSettings) => {
+        create: async (name: string, containerId: string, settings: CardPaymentSettings) => {
           if (sdk.createError) throw sdk.createError
           const brick: Brick = {
             name,

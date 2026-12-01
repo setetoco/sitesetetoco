@@ -31,7 +31,7 @@ import { overflowingRight, smallTouchTargets } from '../helpers/touch'
  * é provado em checkout-delivery.e2e.spec.ts), abre a Entrega pelo "Finalizar compra",
  * digita o CPF (nunca guardado) e segue pelo "Continuar". Dados fictícios. O Turnstile
  * da Cloudflare é o falso (tests/helpers/fakeTurnstile.ts): nada vai à rede dela. O SDK do
- * Mercado Pago também (tests/helpers/fakeMercadoPagoSdk.ts, tarefa 16A): o Cartão monta o
+ * Mercado Pago também (tests/helpers/fakeMercadoPagoSdk.ts): o Cartão monta o
  * Brick falso, com a marcação do real.
  */
 const pagamento = `${base}/checkout/pagamento`
@@ -235,7 +235,6 @@ test.describe('Pagamento do checkout', () => {
     })
   }
 
-  // Tarefa 16A: o Cartão entra na lista (o Brick falso tem a marcação do real, com o remendo).
   test('axe sem violações, sem forma, com o Pix e com o Cartão (1440 e 320 px)', async ({
     page,
   }) => {

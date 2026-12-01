@@ -927,8 +927,7 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
   test('trocar para Cartão e voltar → o mesmo código, sem chamada nova e sem pular o foco; a espera segue no Cartão', async () => {
     await generated()
     await chooseCard()
-    // o código saiu da vista, mas ainda pode ser pago: a espera segue a cada 5 s. (Tarefa
-    // 16A: o Cartão agora tem painel; o que não pode haver é o painel do Pix.)
+    // o código saiu da vista, mas ainda pode ser pago: a espera segue a cada 5 s
     expect(document.querySelector('[data-slot="pix-panel"]')).toBeNull()
     await advance(20_000)
     expect(checks()).toBe(4)

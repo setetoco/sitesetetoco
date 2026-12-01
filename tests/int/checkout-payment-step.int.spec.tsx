@@ -504,10 +504,8 @@ describe('PaymentStep — escolha da forma', () => {
     expect(announcer.textContent).toMatch(/^Total: R\$\s81,90$/)
   })
 
-  // Tarefa 16A: o Cartão ganhou o painel dele (o Brick; testado em checkout-card.int.spec.tsx).
-  // Antes, marcado o Cartão, não havia painel nem botão; agora há o painel do cartão (aqui sem
-  // a chave pública, com a mensagem de falha e o "Tentar de novo" dele) e nada do Pix.
-  test('com o Pix marcado, o painel do Pix aparece; com o Cartão, só o painel do cartão (Tarefa 16)', async () => {
+  // Sem a chave pública, o painel do cartão só tem a falha e o "Tentar de novo".
+  test('com o Pix marcado, o painel do Pix aparece; com o Cartão, só o painel do cartão', async () => {
     await renderStep()
     act(() => fireEvent.click(radio('Pix')))
     const panels = document.querySelectorAll('[data-slot="payment-panel"]')

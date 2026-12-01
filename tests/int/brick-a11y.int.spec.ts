@@ -143,18 +143,11 @@ describe('patchBrickA11y — o que ele põe', () => {
     const root = mountBrick()
     const holder = root.querySelector<HTMLInputElement>('input[name="HOLDER_NAME"]')!
     holder.value = 'MARIA DA SILVA'
-    const before = root.innerHTML.length
+    const before = root.querySelectorAll('*').length
     patchBrickA11y(root)
     expect(holder.value).toBe('MARIA DA SILVA')
     // nada entra nem sai da árvore
-    expect(root.querySelectorAll('*').length).toBe(
-      (() => {
-        const copy = document.createElement('div')
-        copy.innerHTML = brickMarkup()
-        return copy.querySelectorAll('*').length
-      })(),
-    )
-    expect(before).toBeGreaterThan(0)
+    expect(root.querySelectorAll('*').length).toBe(before)
   })
 })
 
