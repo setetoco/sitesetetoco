@@ -2150,6 +2150,8 @@ describe('dados ao Mercado Pago: pagador, entrega, frete e aparelho (aprovação
     ['veio', { ...PIX, deviceId: 'aparelho-1' }, true],
     ['não veio', PIX, false],
     ['veio inválida e foi descartada', { ...PIX, deviceId: 'b'.repeat(201) }, false],
+    // Vazia não vira cabeçalho (client.ts): o log não pode dizer que chegou.
+    ['veio vazia', { ...PIX, deviceId: '' }, false],
   ])(
     'o log do pagamento criado diz se a identificação do aparelho chegou, nunca o valor: %s',
     async (_, data, sent) => {
@@ -2161,7 +2163,9 @@ describe('dados ao Mercado Pago: pagador, entrega, frete e aparelho (aprovação
       expect(logged.filter(([entry]) => JSON.stringify(entry).includes('deviceId'))).toEqual([
         [{ msg: 'Pagamento criado no Mercado Pago', transactionID: txs[0]!.id, deviceId: sent }],
       ])
-      if ('deviceId' in data) expect(JSON.stringify(logged)).not.toContain(data.deviceId)
+      if ('deviceId' in data && data.deviceId) {
+        expect(JSON.stringify(logged)).not.toContain(data.deviceId)
+      }
     },
   )
 
