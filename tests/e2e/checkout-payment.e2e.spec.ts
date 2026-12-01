@@ -15,6 +15,7 @@ import {
   waitForFiniteAnimations,
 } from '../helpers/checkoutE2e'
 import { refreshPage } from '../helpers/devCache'
+import { fakeMercadoPagoSdk } from '../helpers/fakeMercadoPagoSdk'
 import { fakeTurnstile, TURNSTILE_HOST } from '../helpers/fakeTurnstile'
 import { smallTouchTargets } from '../helpers/touch'
 
@@ -29,7 +30,9 @@ import { smallTouchTargets } from '../helpers/touch'
  * a Entrega no `sessionStorage` (como um F5 depois de preenchê-la; o formulário em si
  * é provado em checkout-delivery.e2e.spec.ts), abre a Entrega pelo "Finalizar compra",
  * digita o CPF (nunca guardado) e segue pelo "Continuar". Dados fictícios. O Turnstile
- * da Cloudflare é o falso (tests/helpers/fakeTurnstile.ts): nada vai à rede dela.
+ * da Cloudflare é o falso (tests/helpers/fakeTurnstile.ts): nada vai à rede dela. O SDK do
+ * Mercado Pago também (tests/helpers/fakeMercadoPagoSdk.ts, tarefa 16A): o Cartão monta o
+ * Brick falso, com a marcação do real.
  */
 const pagamento = `${base}/checkout/pagamento`
 
@@ -96,10 +99,12 @@ const heights = (page: Page) =>
 /**
  * Do `/carrinho` ao Pagamento: a Entrega gravada (o PAC; o dia de chegada a cotação da
  * Entrega troca), o CPF digitado e "Continuar para o pagamento". Termina com a tela pronta.
- * Devolve o Turnstile falso, já no lugar do da Cloudflare (`served`: o que ele respondeu).
+ * Devolve o Turnstile falso, já no lugar do da Cloudflare (`served`: o que ele respondeu),
+ * e o SDK do Mercado Pago falso (`mercadoPago.served`).
  */
 async function openPayment(page: Page) {
   const turnstile = await fakeTurnstile(page)
+  const mercadoPago = await fakeMercadoPagoSdk(page)
   await guideInCartPage(page)
   await page.evaluate((buyer) => {
     const shipping = {
@@ -118,7 +123,16 @@ async function openPayment(page: Page) {
   await page.getByRole('button', { name: 'Continuar para o pagamento' }).click()
   await expect(page).toHaveURL(pagamento)
   await expect(methods(page)).toBeVisible()
-  return turnstile
+  return { served: turnstile.served, mercadoPago }
+}
+
+/** O lugar do Brick no painel do Cartão (o falso desenha a marcação do real dentro). */
+const brick = (page: Page) => page.locator('[data-slot="card-brick"]')
+/** O Cartão marcado, com o Brick (falso) pronto: o esqueleto saiu e o "Pagar" dele à vista. */
+async function chooseCard(page: Page) {
+  await methods(page).getByRole('radio', { name: 'Cartão de crédito' }).check()
+  await expect(page.locator('[data-slot="card-skeleton"]')).toHaveCount(0)
+  await expect(brick(page).getByRole('button', { name: 'Pagar' })).toBeVisible()
 }
 
 test.describe('Pagamento do checkout', () => {
@@ -221,9 +235,12 @@ test.describe('Pagamento do checkout', () => {
     })
   }
 
-  test('axe sem violações, sem forma e com o Pix (1440 e 320 px)', async ({ page }) => {
+  // Tarefa 16A: o Cartão entra na lista (o Brick falso tem a marcação do real, com o remendo).
+  test('axe sem violações, sem forma, com o Pix e com o Cartão (1440 e 320 px)', async ({
+    page,
+  }) => {
     await openPayment(page)
-    for (const choose of [null, 'Pix']) {
+    for (const choose of [null, 'Pix', 'Cartão de crédito']) {
       if (choose) {
         await page.setViewportSize({ width: 1440, height: 900 })
         await methods(page).getByRole('radio', { name: choose }).check()
@@ -251,6 +268,61 @@ test.describe('Pagamento do checkout', () => {
       .toBe(true)
     expect(seen.length).toBeGreaterThan(0)
     expect(seen.filter((url) => !turnstile.served.includes(url))).toEqual([])
+  })
+
+  test('Cartão: o Brick (falso) aparece com o valor da tela; trocar para o Pix o desmonta; nada vai ao Mercado Pago', async ({
+    page,
+  }) => {
+    const seen: string[] = []
+    page.on('request', (request) => {
+      if (/(^|\.)mercadopago\.com$|(^|\.)mlstatic\.com$/.test(new URL(request.url()).host)) {
+        seen.push(request.url())
+      }
+    })
+    const { mercadoPago } = await openPayment(page)
+    await chooseCard(page)
+    const bricks = () =>
+      page.evaluate(() =>
+        (
+          window as unknown as {
+            __fakeMercadoPago: {
+              bricks: { settings: { initialization: { amount: number } }; unmounted: boolean }[]
+            }
+          }
+        ).__fakeMercadoPago.bricks.map((b) => ({
+          amount: b.settings.initialization.amount,
+          unmounted: b.unmounted,
+        })),
+      )
+    // R$ 32,90 do 13 na Pequena + PAC R$ 24,90: o Total do resumo
+    await expect(cartSummary(page).getByText('R$ 57,80').first()).toBeAttached()
+    expect(await bricks()).toEqual([{ amount: 57.8, unmounted: false }])
+    await expect(brick(page).getByRole('textbox', { name: 'Número do cartão' })).toBeVisible()
+
+    await methods(page).getByRole('radio', { name: 'Pix' }).check()
+    await expect(brick(page)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Gerar código Pix' })).toBeVisible()
+    expect(await bricks()).toEqual([{ amount: 57.8, unmounted: true }])
+    expect(mercadoPago.served.length).toBeGreaterThan(0)
+    expect(seen.filter((url) => !mercadoPago.served.includes(url))).toEqual([])
+  })
+
+  test('Cartão: toque mínimo de 44 px e sem rolagem lateral (320 px)', async ({ page }) => {
+    await openPayment(page)
+    await chooseCard(page)
+    await page.setViewportSize({ width: 320, height: 800 })
+    await waitForFiniteAnimations(page)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    // nada do Brick sai do painel do cartão (o formulário dele pede 282 px; o painel tem
+    // menos, e a caixa da forma cortaria o resto)
+    const overflow = await brick(page).evaluate((root) => {
+      const right = root.closest('[data-slot="card-panel"]')!.getBoundingClientRect().right
+      return Array.from(root.querySelectorAll('*')).filter(
+        (element) => element.getBoundingClientRect().right > right + 1,
+      ).length
+    })
+    expect(overflow).toBe(0)
+    expect(await smallTouchTargets(page)).toEqual([])
   })
 
   test('toque mínimo de 44 px e sem rolagem lateral (320 px)', async ({ page }) => {
