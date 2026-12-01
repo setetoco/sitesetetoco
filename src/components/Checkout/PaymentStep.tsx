@@ -13,6 +13,7 @@ import type { Cart } from '@/payload-types'
 import { cn } from '@/utilities/cn'
 
 import { fetchOpenPix } from './api'
+import { CardPanel } from './CardPanel'
 import { useCheckoutState } from './CheckoutState'
 import {
   CARD,
@@ -245,11 +246,17 @@ function PaymentSkeleton() {
  *   Pix" e o Total do Pix) e anuncia o Total novo. As parcelas do cartão são as da
  *   vitrine, sobre o Total com frete (`installmentPlan`); sem parcelamento, sem texto.
  *   O Pix marcado mostra o `PixPanel` (gerar e mostrar o código; o Turnstile com a
- *   chave pública `turnstileSiteKey`, que a página passa); o cartão, nada ainda
- *   (Tarefa 16).
+ *   chave pública `turnstileSiteKey`, que a página passa); o Cartão, o `CardPanel`
+ *   (o Card Payment Brick com a chave pública `mercadoPagoPublicKey` e o Total da tela).
  */
-export function PaymentStep({ turnstileSiteKey }: { turnstileSiteKey: string }) {
-  const { hydrated, email, contact, delivery, shipping } = useCheckoutState()
+export function PaymentStep({
+  turnstileSiteKey,
+  mercadoPagoPublicKey,
+}: {
+  turnstileSiteKey: string
+  mercadoPagoPublicKey: string
+}) {
+  const { hydrated, email, cpf, contact, delivery, shipping } = useCheckoutState()
   const cartID = (useCart().cart as Cart | undefined)?.id
   const [method, setMethod] = useState<Method | null>(null)
   const pix = usePixWatch()
@@ -357,6 +364,14 @@ export function PaymentStep({ turnstileSiteKey }: { turnstileSiteKey: string }) 
                     note={<Price variant="installments" cents={totalCents} />}
                     checked={method === 'card'}
                     onChoose={setMethod}
+                    panel={
+                      <CardPanel
+                        publicKey={mercadoPagoPublicKey}
+                        totalCents={totalCents}
+                        email={email}
+                        cpf={cpf}
+                      />
+                    }
                   />
                 </div>
               </section>

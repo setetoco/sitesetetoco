@@ -5,11 +5,17 @@ import { turnstileSiteKey } from '@/lib/turnstile'
 
 /**
  * `/checkout/pagamento` (spec "Telas" 11, 12, 14 e 15). O carrinho e o estado do
- * checkout só existem no navegador: a tela inteira é o `PaymentStep`. Daqui vai só a
- * chave pública do Turnstile (nunca o segredo de `turnstileEnv`).
+ * checkout só existem no navegador: a tela inteira é o `PaymentStep`. Daqui vão só as
+ * chaves públicas: a do Turnstile (nunca o segredo de `turnstileEnv`) e a do Mercado
+ * Pago (o SDK do cartão; vazia, o Cartão mostra a falha e o Pix segue).
  */
 export default function Pagamento() {
-  return <PaymentStep turnstileSiteKey={turnstileSiteKey()} />
+  return (
+    <PaymentStep
+      turnstileSiteKey={turnstileSiteKey()}
+      mercadoPagoPublicKey={process.env.NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY ?? ''}
+    />
+  )
 }
 
 export const metadata: Metadata = {

@@ -119,7 +119,7 @@ const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve
 async function renderStep() {
   const view = render(
     <CheckoutStateProvider>
-      <PaymentStep turnstileSiteKey={TURNSTILE_TEST_SITE_KEY} />
+      <PaymentStep turnstileSiteKey={TURNSTILE_TEST_SITE_KEY} mercadoPagoPublicKey="" />
     </CheckoutStateProvider>,
   )
   await settle()
@@ -275,7 +275,7 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
       openPix.mockReturnValue(new Promise((resolve) => (answer = resolve)))
       render(
         <CheckoutStateProvider>
-          <PaymentStep turnstileSiteKey={TURNSTILE_TEST_SITE_KEY} />
+          <PaymentStep turnstileSiteKey={TURNSTILE_TEST_SITE_KEY} mercadoPagoPublicKey="" />
         </CheckoutStateProvider>,
       )
       await advance(0)
@@ -504,7 +504,10 @@ describe('PaymentStep — escolha da forma', () => {
     expect(announcer.textContent).toMatch(/^Total: R\$\s81,90$/)
   })
 
-  test('com o Pix marcado, o painel do Pix aparece; o do cartão segue vazio (Tarefa 16)', async () => {
+  // Tarefa 16A: o Cartão ganhou o painel dele (o Brick; testado em checkout-card.int.spec.tsx).
+  // Antes, marcado o Cartão, não havia painel nem botão; agora há o painel do cartão (aqui sem
+  // a chave pública, com a mensagem de falha e o "Tentar de novo" dele) e nada do Pix.
+  test('com o Pix marcado, o painel do Pix aparece; com o Cartão, só o painel do cartão (Tarefa 16)', async () => {
     await renderStep()
     act(() => fireEvent.click(radio('Pix')))
     const panels = document.querySelectorAll('[data-slot="payment-panel"]')
@@ -512,7 +515,14 @@ describe('PaymentStep — escolha da forma', () => {
     expect(panels[0]!.querySelector('[data-slot="pix-panel"]')).toBeTruthy()
     expect(within(methods()!).getByRole('button', { name: 'Gerar código Pix' })).toBeTruthy()
     act(() => fireEvent.click(radio('Cartão de crédito')))
-    expect(document.querySelector('[data-slot="payment-panel"]')).toBeNull()
-    expect(within(methods()!).queryAllByRole('button')).toEqual([])
+    const card = document.querySelectorAll('[data-slot="payment-panel"]')
+    expect(card).toHaveLength(1)
+    expect(card[0]!.querySelector('[data-slot="card-panel"]')).toBeTruthy()
+    expect(document.querySelector('[data-slot="pix-panel"]')).toBeNull()
+    expect(
+      within(methods()!)
+        .queryAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Tentar de novo'])
   })
 })

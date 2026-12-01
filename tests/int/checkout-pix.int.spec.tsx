@@ -166,7 +166,7 @@ async function renderStep({ cpf = true } = {}) {
   const view = render(
     <CheckoutStateProvider>
       <Probe />
-      <PaymentStep turnstileSiteKey={TURNSTILE_TEST_SITE_KEY} />
+      <PaymentStep turnstileSiteKey={TURNSTILE_TEST_SITE_KEY} mercadoPagoPublicKey="" />
     </CheckoutStateProvider>,
   )
   if (cpf) act(() => checkout.save({ cpf: CPF }))
@@ -927,8 +927,9 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
   test('trocar para Cartão e voltar → o mesmo código, sem chamada nova e sem pular o foco; a espera segue no Cartão', async () => {
     await generated()
     await chooseCard()
-    // o código saiu da vista, mas ainda pode ser pago: a espera segue a cada 5 s
-    expect(document.querySelector('[data-slot="payment-panel"]')).toBeNull()
+    // o código saiu da vista, mas ainda pode ser pago: a espera segue a cada 5 s. (Tarefa
+    // 16A: o Cartão agora tem painel; o que não pode haver é o painel do Pix.)
+    expect(document.querySelector('[data-slot="pix-panel"]')).toBeNull()
     await advance(20_000)
     expect(checks()).toBe(4)
     await choosePix()
