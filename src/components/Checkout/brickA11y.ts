@@ -29,15 +29,6 @@ export function patchBrickA11y(root: HTMLElement): void {
       element.getAttribute('title')?.trim(),
     )
 
-  // Os iframes dos campos seguros e a caixa `role="textbox"` em volta de cada um.
-  for (const frame of root.querySelectorAll('iframe[name]')) {
-    const title = FRAMES[frame.getAttribute('name') ?? '']
-    if (!title) continue
-    set(frame, 'title', title)
-    const box = frame.closest('[role="textbox"]')
-    if (box && root.contains(box) && !named(box)) set(box, 'aria-label', title)
-  }
-
   // Rótulos soltos: o `for` vira o id do campo de mesmo `name` na mesma linha; sem ele, a
   // caixa do campo seguro da linha leva o nome pelo rótulo (o texto à vista).
   for (const label of root.querySelectorAll('label[for]')) {
@@ -56,7 +47,16 @@ export function patchBrickA11y(root: HTMLElement): void {
     if (!box) continue
     if (!label.id) label.id = `${target}-rotulo`
     set(box, 'aria-labelledby', label.id)
-    if (box.getAttribute('aria-label')) box.removeAttribute('aria-label')
+  }
+
+  // Os iframes dos campos seguros; a caixa `role="textbox"` em volta, se o rótulo não a
+  // nomeou acima, leva o título.
+  for (const frame of root.querySelectorAll('iframe[name]')) {
+    const title = FRAMES[frame.getAttribute('name') ?? '']
+    if (!title) continue
+    set(frame, 'title', title)
+    const box = frame.closest('[role="textbox"]')
+    if (box && root.contains(box) && !named(box)) set(box, 'aria-label', title)
   }
 
   // O seletor do tipo de documento (o das opções CPF/CNPJ), sem nome.
