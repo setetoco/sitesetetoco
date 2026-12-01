@@ -91,18 +91,33 @@ describe('useDeviceId', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  test.each([
-    ['falha de rede', () => act(async () => void scripts()[0]!.dispatchEvent(new Event('error')))],
-    ['prazo de 30 s vencido', () => advance(30_000)],
-  ])('%s: o script sai, e a próxima montagem baixa de novo', async (_, fail) => {
+  test('falha de rede: o script sai, e a próxima montagem baixa de novo', async () => {
     mountHook()
     const failed = scripts()[0]!
-    await fail()
+    await act(async () => void failed.dispatchEvent(new Event('error')))
     expect(scripts()).toHaveLength(0)
     cleanup()
     mountHook()
     expect(scripts()).toHaveLength(1)
     expect(scripts()[0]).not.toBe(failed)
+  })
+
+  test('prazo de 30 s vencido: o script fica (uma coleta só), e a próxima montagem não baixa outro; se ele falhar depois, aí sim', async () => {
+    mountHook()
+    const late = scripts()[0]!
+    await advance(30_000)
+    expect(scripts()).toEqual([late])
+    cleanup()
+    mountHook()
+    expect(scripts()).toEqual([late])
+    expect(vi.getTimerCount()).toBe(0)
+
+    await act(async () => void late.dispatchEvent(new Event('error')))
+    expect(scripts()).toHaveLength(0)
+    cleanup()
+    mountHook()
+    expect(scripts()).toHaveLength(1)
+    expect(scripts()[0]).not.toBe(late)
   })
 
   test('com o valor já na página, nada é baixado', () => {
@@ -120,14 +135,19 @@ describe('useDeviceId', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  test('o script travou: o pagamento nunca espera (nenhum valor na hora), e em 30 s ele sai da página', async () => {
+  test('o script atrasou: o pagamento nunca espera (nenhum valor na hora); passados 30 s ele segue na página, e o valor que ele criar depois é lido', async () => {
     const hook = mountHook()
+    const late = scripts()[0]!
     expect(hook.read()).toBeUndefined()
-    await advance(29_999)
-    expect(scripts()).toHaveLength(1)
-    await advance(1)
-    expect(scripts()).toHaveLength(0)
+    await advance(30_000)
+    expect(scripts()).toEqual([late])
     expect(hook.read()).toBeUndefined()
+    expect(vi.getTimerCount()).toBe(0)
+    // o script chega, enfim, e colhe: uma coleta só
+    window.MP_DEVICE_SESSION_ID = 'armor.aparelho-5'
+    await act(async () => void late.dispatchEvent(new Event('load')))
+    expect(scripts()).toEqual([late])
+    expect(hook.read()).toBe('armor.aparelho-5')
   })
 
   test('valor que não é texto, ou vazio: nenhum', () => {

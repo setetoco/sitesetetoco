@@ -1,43 +1,60 @@
-/** O script de cada endereço que está carregando (ou já carregou), e a promessa dele. */
-const loading = new Map<string, { script: HTMLScriptElement; promise: Promise<unknown> }>()
+/** A tag de cada endereço que está na página (carregando ou carregada), e a resposta dela. */
+const loading = new Map<string, { script: HTMLScriptElement; answer: Promise<unknown> }>()
 
 /**
- * O prazo de um script: sem `load` nem `error` até aqui, ele travou (o mesmo prazo de quem
- * espera por ele: `useTurnstile` e o `CardPanel`).
+ * O prazo de quem espera por um script: sem `load` nem `error` até aqui, o pedido acaba
+ * (o mesmo prazo de quem pede: `useTurnstile` e o `CardPanel`).
  */
 const SCRIPT_TIMEOUT_MS = 30_000
 
 /**
- * Um script oficial de terceiro (Turnstile, SDK do Mercado Pago), sem pacote: a API que
- * `read` acha na página, já carregada, ou a do script de `url`, baixado uma vez só (quem
- * pede de novo enquanto ele carrega recebe a mesma promessa). Script que falha, que
- * carrega sem a API ou que trava (30 s sem `load` nem `error`) sai da página e do
- * registro e a promessa rejeita: o próximo pedido baixa de novo.
+ * A tag de `url`, posta na página, e a resposta dela: a API no `load`; no `error`, ou no
+ * `load` sem a API, a tag sai da página e do registro e a resposta rejeita.
  */
-export function loadScript<T>(url: string, read: () => T | undefined): Promise<T> {
-  const ready = read()
-  if (ready) return Promise.resolve(ready)
-  const known = loading.get(url)
-  // Script que saiu da página (falhou, travou, ou alguém o tirou) não vale mais.
-  if (known?.script.isConnected) return known.promise as Promise<T>
+function download<T>(url: string, read: () => T | undefined): Promise<T> {
   const script = Object.assign(document.createElement('script'), { src: url, async: true })
-  const promise = new Promise<T>((resolve, reject) => {
+  const answer = new Promise<T>((resolve, reject) => {
     const fail = () => {
-      clearTimeout(deadline)
       script.remove()
       if (loading.get(url)?.script === script) loading.delete(url)
       reject(new Error(`script não carregou: ${url}`))
     }
-    const deadline = setTimeout(fail, SCRIPT_TIMEOUT_MS)
     script.addEventListener('load', () => {
-      clearTimeout(deadline)
       const api = read()
       if (api) resolve(api)
       else fail()
     })
     script.addEventListener('error', fail)
   })
-  loading.set(url, { script, promise })
+  loading.set(url, { script, answer })
   document.head.append(script)
-  return promise
+  return answer
+}
+
+/**
+ * Um script oficial de terceiro (Turnstile, SDK e script de segurança do Mercado Pago), sem
+ * pacote: a API que `read` acha na página, já carregada, ou a do script de `url`, que nunca
+ * é baixado duas vezes enquanto a tag dele está na página (um script que rodasse duas vezes
+ * repetiria o que faz ao carregar). Quem pede com a tag ainda carregando espera a mesma
+ * tag. Script que falha, ou que carrega sem a API, sai da página e do registro: o próximo
+ * pedido baixa de novo.
+ *
+ * O prazo (30 s sem `load` nem `error`) é só de quem pediu: a promessa dele rejeita, e a
+ * tag fica, porque tirá-la não cancela o download (o script atrasado rodaria do mesmo
+ * jeito, e outro download rodaria de novo). Se ela carregar depois, o próximo pedido acha
+ * a API pronta.
+ */
+export function loadScript<T>(url: string, read: () => T | undefined): Promise<T> {
+  const ready = read()
+  if (ready) return Promise.resolve(ready)
+  const known = loading.get(url)
+  // Tag que alguém tirou da página não vale mais.
+  const answer = known?.script.isConnected ? (known.answer as Promise<T>) : download(url, read)
+  return new Promise<T>((resolve, reject) => {
+    const deadline = setTimeout(
+      () => reject(new Error(`script não carregou no prazo: ${url}`)),
+      SCRIPT_TIMEOUT_MS,
+    )
+    answer.finally(() => clearTimeout(deadline)).then(resolve, reject)
+  })
 }

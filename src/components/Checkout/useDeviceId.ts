@@ -25,7 +25,7 @@ function readDeviceId(): string | undefined {
 
 /**
  * Nada a baixar: a identificação já existe, ou o script de segurança já está na página
- * (baixando ou carregado; o `loadScript` tira da página o que falha ou trava).
+ * (baixando ou carregado; o `loadScript` só tira da página o que falha).
  */
 function isCollecting(): boolean {
   return (
@@ -39,9 +39,9 @@ function isCollecting(): boolean {
  * Pagamento e uma vez por página (outra coleta poderia trocar a identificação). Para o
  * `loadScript`, carregar é o script estar na página, não a identificação existir: ele a
  * cria depois de colher os dados do aparelho, às vezes depois do `load`. Por isso devolve
- * quem a lê na hora de pagar. Falhou, travou ou ainda não existe → `undefined`: o
- * pagamento nunca espera por ela, e o script que falhou ou travou é baixado de novo pelo
- * próximo painel.
+ * quem a lê na hora de pagar. Falhou, atrasou ou ainda não existe → `undefined`: o
+ * pagamento nunca espera por ela. O script que falhou é baixado de novo pelo próximo
+ * painel; o atrasado fica na página, e o que ele criar ao chegar é lido.
  */
 export function useDeviceId(): () => string | undefined {
   useEffect(() => {

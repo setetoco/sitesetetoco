@@ -1781,7 +1781,6 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
 
   test('script pendurado (nem carrega nem falha): em 30 s acaba sem token (`blocked`); se chegar depois, nada é desenhado e a tentativa seguinte funciona', async () => {
     const hook = await mountHook()
-    // no prazo, o script travado sai da página (`loadScript`): o atrasado chega por ele
     const hung = scripts()[0]!
     let token: TurnstileResult | undefined
     void hook.current.getToken().then((value) => (token = value))
@@ -1789,6 +1788,8 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
     expect(token).toBeUndefined()
     await advance(1)
     expect(token).toEqual({ token: null, reason: 'blocked' })
+    // o prazo é só da tentativa: o script segue na página (`loadScript`), para nunca rodar 2 vezes
+    expect(scripts()).toEqual([hung])
 
     // o script chega atrasado: a tentativa já acabou, nenhum widget órfão
     const api = fakeApi()
@@ -1800,6 +1801,8 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
       token = await hook.current.getToken()
     })
     expect(token).toEqual({ token: 'cf-token-1' })
+    // a tentativa seguinte usa a API do mesmo script: nada é baixado de novo
+    expect(scripts()).toEqual([hung])
     expect(vi.getTimerCount()).toBe(0)
   })
 
