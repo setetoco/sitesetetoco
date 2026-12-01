@@ -23,7 +23,7 @@ import { overflowingRight, smallTouchTargets } from '../helpers/touch'
  *
  * Tarefa 16B2b: o que só o SDK falso do e2e provava, agora com o Brick real e os cartões de
  * teste do Mercado Pago (doc "Cartões de teste", Checkout Bricks, MLB): as mensagens de erro
- * ligadas e anunciadas, o débito recusado, a Promise rejeitada do `onSubmit`, o CPF só com
+ * ligadas ao campo e só o resumo anunciado, o débito recusado, a Promise rejeitada do `onSubmit`, o CPF só com
  * números e o script de segurança. Nenhuma cobrança: o `onSubmit` daqui só guarda o
  * `formData` e rejeita (nada vai ao nosso servidor nem cria pagamento).
  */
@@ -39,6 +39,8 @@ const TOTAL_CENTS = 8490
 const CARDS = { credit: '5031433215406351', debit: '5067766783888311' } as const
 /** O CPF de teste da doc (pagamento aprovado com o titular `APRO`). */
 const TEST_CPF = '12345678909'
+/** O resumo que o Brick mostra ao lado do "Pagar" quando falta algum dado. */
+const SUMMARY = 'Preencha todos os dados para continuar'
 /** A mensagem que o Brick mostra ao lado do "Pagar" quando não aceita o cartão digitado. */
 const NOT_ACCEPTED = 'Ocorreu um erro. Por favor, tente novamente mais tarde.'
 
@@ -80,6 +82,9 @@ type BrickLog = {
   submits: { token: string; payer?: { identification?: { type?: string; number?: string } } }[]
   errors: { type: string; cause: string; message: string }[]
 }
+
+/** Uma mensagem do Brick (o `<p>` depois do ícone do alerta) e o papel dela. */
+type Drawn = { text: string; role: string | null }
 
 let browser: Browser
 let page: Page
@@ -163,8 +168,8 @@ async function openBrick({
 const brickLog = (page: Page) =>
   page.evaluate(() => (window as unknown as { brick: BrickLog }).brick)
 
-/** As mensagens do Brick à vista (o `<p>` depois do ícone do alerta), com o papel delas. */
-const messages = (page: Page) =>
+/** As mensagens do Brick à vista, com o papel delas. */
+const messages = (page: Page): Promise<Drawn[]> =>
   page.evaluate(() =>
     Array.from(document.querySelectorAll('#cartao svg + p'))
       .filter((p) => p.textContent?.trim())
@@ -215,62 +220,97 @@ describe('Card Payment Brick real com o remendo', () => {
 })
 
 describe('Card Payment Brick real — o que só o falso provava (Tarefa 16B2b)', () => {
-  test('"Pagar" vazio: cada mensagem de erro ligada ao seu campo e anunciada desde que nasce; axe sem violações em 1440 e 320', async () => {
+  test('"Pagar" vazio: só o resumo é anunciado, uma vez; cada mensagem de campo ligada ao seu campo, sem role; axe sem violações em 1440 e 320', async () => {
     const brick = await openBrick({ cpf: false, watch: true })
     try {
-      // Depois do remendo (o observador dele foi criado antes): a mensagem nova já tem o
-      // papel quando o navegador a vê; nenhuma passa sem ele.
+      // Um observador criado depois do remendo (o do remendo roda antes) guarda:
+      // - `announced`, o que um leitor de tela anuncia: cada nó `role="alert"` (ou região
+      //   viva) que aparece com texto, ou muda de texto. Um resumo redesenhado (nó novo com
+      //   o mesmo texto) entraria de novo na lista;
+      // - `drawn`, cada mensagem do Brick com o papel que tinha quando o navegador a viu
+      //   pela 1ª vez: o resumo já nasce `alert` (papel posto depois pode não ser lido).
       await brick.evaluate(() => {
-        const w = window as unknown as { drawn: { text: string; role: string | null }[] }
+        const w = window as unknown as { announced: string[]; drawn: Drawn[] }
+        w.announced = []
         w.drawn = []
+        const heard = new Map<Element, string>()
+        const seen = new Set<Element>()
         new MutationObserver(() => {
+          for (const node of heard.keys()) if (!node.isConnected) heard.delete(node)
+          for (const node of document.querySelectorAll(
+            '[role="alert"], [role="status"], [aria-live]',
+          )) {
+            const text = node.textContent?.trim() ?? ''
+            if (text && heard.get(node) !== text) w.announced.push(text)
+            heard.set(node, text)
+          }
           for (const p of document.querySelectorAll('#cartao svg + p')) {
-            if (!p.textContent?.trim() || p.hasAttribute('data-visto')) continue
-            p.setAttribute('data-visto', '')
+            if (!p.textContent?.trim() || seen.has(p)) continue
+            seen.add(p)
             w.drawn.push({ text: p.textContent.trim(), role: p.getAttribute('role') })
           }
-        }).observe(document.getElementById('cartao')!, { childList: true, subtree: true })
+        }).observe(document.body, {
+          childList: true,
+          subtree: true,
+          characterData: true,
+          attributes: true,
+          attributeFilter: ['role', 'aria-live'],
+        })
       })
+      const announced = () =>
+        brick.evaluate(() => (window as unknown as { announced: string[] }).announced)
+
       await brick.getByRole('button', { name: 'Pagar' }).click()
-      // as 5 mensagens dos campos (as dos campos seguros chegam depois) e o resumo
+      // as 5 mensagens dos campos, ligadas (as dos campos seguros chegam depois)
       await brick.waitForFunction(
-        () => document.querySelectorAll('#cartao p[role="alert"]').length === 6,
+        () => document.querySelectorAll('#cartao [aria-describedby]').length === 5,
         null,
         { timeout: 20_000 },
       )
-      expect(await messages(brick)).toEqual([
-        ...Array(5).fill({ text: 'Dado obrigatório', role: 'alert' }),
-        { text: 'Preencha todos os dados para continuar', role: 'alert' },
-      ])
-      expect(await brick.getByRole('alert').count()).toBe(6)
-      const drawn = await brick.evaluate(
-        () => (window as unknown as { drawn: { role: string | null }[] }).drawn,
-      )
-      expect(drawn.length).toBeGreaterThanOrEqual(6)
-      expect(drawn.filter((message) => message.role !== 'alert')).toEqual([])
+      const expected: Drawn[] = [
+        ...Array(5).fill({ text: 'Dado obrigatório', role: null }),
+        { text: SUMMARY, role: 'alert' },
+      ]
+      expect(await messages(brick)).toEqual(expected)
+      expect(await brick.getByRole('alert').allInnerTexts()).toEqual([SUMMARY])
+      expect(await announced()).toEqual([SUMMARY])
+      // cada mensagem desenhada uma vez, já com o papel final (o resumo sai primeiro)
+      const drawn = await brick.evaluate(() => (window as unknown as { drawn: Drawn[] }).drawn)
+      expect(drawn.toSorted((a, b) => a.text.localeCompare(b.text))).toEqual(expected)
 
-      // cada campo descrito pela mensagem da própria linha
+      // as ligações, todas: cada campo descrito só pela mensagem da própria linha
       const described = await brick.evaluate(() =>
-        [
-          '#card-number-container',
-          '#expiration-date-container',
-          '#security-code-container',
-          'input[name="HOLDER_NAME"]',
-          'input[name="DOCUMENT"]',
-        ].map((selector) => {
-          const field = document.querySelector(selector)!
-          const id = field.getAttribute('aria-describedby') ?? ''
-          const message = id ? document.getElementById(id) : null
+        Array.from(document.querySelectorAll('#cartao [aria-describedby]')).map((field) => {
           const row = (element: Element) => element.closest('div:has(> label), section')
-          return [selector, message?.textContent, message ? row(message) === row(field) : false]
+          const linked = field
+            .getAttribute('aria-describedby')!
+            .split(/\s+/)
+            .map((id) => document.getElementById(id))
+          return {
+            field: field.id,
+            ids: field.getAttribute('aria-describedby'),
+            messages: linked.map((message) => message?.textContent),
+            sameRow: linked.every((message) => message && row(message) === row(field)),
+          }
         }),
       )
-      expect(described).toEqual(described.map(([selector]) => [selector, 'Dado obrigatório', true]))
+      expect(described.map(({ ids: _, ...link }) => link)).toEqual(
+        [
+          'card-number-container',
+          'expiration-date-container',
+          'security-code-container',
+          'HOLDER_NAME',
+          'DOCUMENT',
+        ].map((field) => ({ field, messages: ['Dado obrigatório'], sameRow: true })),
+      )
+      expect(new Set(described.map(({ ids }) => ids)).size).toBe(5)
 
       for (const width of [1440, 320] as const) {
         await screen(width, brick)
         expect(await axeViolationsOf(brick), `${width} px`).toEqual([])
       }
+      // o resumo foi anunciado uma vez só (nem o redesenho em 320 px o repete)
+      expect(await announced()).toEqual([SUMMARY])
     } finally {
       await brick.context().close()
     }
