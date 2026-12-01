@@ -42,6 +42,7 @@ export const TOKEN_SCALES = {
     'borda-sobre-inverso',
     'arte-provisoria-escura',
     'arte-provisoria-quente',
+    'marca-pix',
     'overlay',
     'foco',
     'foco-inverso',

@@ -69,6 +69,8 @@
      (o glifo dourado é aria-hidden); o par do glifo entra no gate como `ui`. */
   --color-arte-provisoria-escura: #3b2a1e; /* marrom 800: a borda escura dos gradientes */
   --color-arte-provisoria-quente: #7a5636; /* terra 500: o centro quente */
+  /* verde oficial do Pix (manual do BCB); só no símbolo, decorativo ao lado do texto */
+  --color-marca-pix: #77b6a8;
   /* foco (WCAG 2.4.7): o anel nunca improvisa cor */
   --color-foco: #8a6318;
   --color-foco-inverso: #d9a644; /* sobre superfícies escuras, via `.superficie-escura` */
