@@ -355,6 +355,8 @@ test.describe('Entrega do checkout', () => {
     await expectRioAddress(page)
     await switchRioToSaoPaulo(page)
 
+    // À vista antes do texto: o `toHaveText` também lê a linha escondida.
+    await expect(cepPlace(page)).toBeVisible()
     await expect(cepPlace(page).locator('p')).toHaveText(`São Paulo — SP · CEP ${SAO_PAULO.masked}`)
     await expect(field(page, 'Rua / Avenida')).toHaveValue('')
     await expect(field(page, 'Bairro')).toHaveValue('')
