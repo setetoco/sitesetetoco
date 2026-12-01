@@ -1,17 +1,27 @@
-import { expect, test, type Page, type Request } from '@playwright/test'
+import { expect, test, type Locator, type Page, type Request } from '@playwright/test'
 
+import type { CheckoutStatus } from '@/lib/checkout/contract'
+import { formatBRL } from '@/lib/locale'
+
+import { BUYER_CPF } from '../helpers/checkoutData'
 import {
   base,
   CART_READ,
+  cartSummary,
   cartToDelivery,
   deleteCheckoutCatalog,
   entrega,
   expectDeliveryReady,
+  expectHydrated,
   expectNoAxeViolations,
   guideInCartPage,
+  headerCart,
   openDelivery,
   seedCheckoutCatalog,
 } from '../helpers/checkoutE2e'
+import { refreshPage } from '../helpers/devCache'
+import { fakeMercadoPagoSdk } from '../helpers/fakeMercadoPagoSdk'
+import { fakeTurnstile } from '../helpers/fakeTurnstile'
 import { smallTouchTargets } from '../helpers/touch'
 
 /**
@@ -251,5 +261,440 @@ test.describe('moldura do checkout', () => {
     for (const root of ['header', '#conteudo', 'footer']) {
       expect(await smallTouchTargets(page, root), root).toEqual([])
     }
+  })
+})
+
+/**
+ * Etapa 11, tarefa 19A: os fluxos da compra de ponta a ponta (spec
+ * docs/superpowers/specs/2026-11-16-checkout-design.md, "Telas" 15–17 e "Provas"; plano,
+ * Tarefa 19 e os "Foco" 3 e 5). Do `/carrinho` à Confirmação pela Entrega de verdade
+ * (preenchida campo a campo; o Rio do servidor falso da porta 3999, PAC R$ 24,90). O
+ * Turnstile e os scripts do Mercado Pago são os falsos (tests/helpers/fakeTurnstile.ts,
+ * fakeMercadoPagoSdk.ts); o `initiate`, o estado da compra e o Pix aberto são respondidos
+ * aqui (`page.route`): nada vai ao Mercado Pago. Dados fictícios.
+ */
+test.describe('fluxos da compra', () => {
+  const pagamento = `${base}/checkout/pagamento`
+  const REF = '7c1e2a52-5d0b-4c8e-9f7a-2b6f1d3e4a10'
+  const confirmacao = `${base}/checkout/confirmacao/${REF}`
+  const INITIATE = '**/api/payments/mercadopago/initiate'
+
+  const BUYER = {
+    email: 'maria@exemplo.com',
+    name: 'Maria da Silva',
+    phone: '11987654321',
+    cep: '20040020',
+    street: 'Avenida Rio Branco',
+    number: '156',
+    district: 'Centro',
+  }
+  const PAC = 'Correios PAC, 5 a 7 dias úteis, R$ 24,90'
+
+  /** O Pix que o `initiate` falso gera (o QR é um PNG de 1 px). */
+  const PIX = {
+    qrCode: '00020101021226850014br.gov.bcb.pix-codigo-e2e',
+    qrCodeBase64:
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+    expiresAt: new Date(Date.now() + 2 * 60 * 60_000).toISOString(),
+  }
+  const PIX_CREATED = {
+    message: 'Pagamento iniciado.',
+    reference: REF,
+    status: 'pending',
+    pix: PIX,
+  }
+
+  const AGUARDANDO: CheckoutStatus = { estado: 'aguardando' }
+  const EM_ANALISE: CheckoutStatus = { estado: 'em_analise', statusDetail: 'pending_review_manual' }
+  const paid = (forma: 'pix' | 'card'): CheckoutStatus => ({
+    estado: 'pago',
+    pedido: 123,
+    statusDetail: 'accredited',
+    resumo: {
+      itens: [{ title: 'Guia de 13', quantity: 1, unitCents: 3290 }],
+      freteCents: 2490,
+      descontoCents: forma === 'pix' ? 165 : 0,
+      totalCents: forma === 'pix' ? 5615 : 5780,
+      forma,
+      primeiroNome: 'Maria',
+      cidade: 'Rio de Janeiro',
+      uf: 'RJ',
+      prazoMin: 5,
+      prazoMax: 7,
+      chegaAte: '2026-12-10',
+    },
+  })
+  const PAID_TITLE = 'Pedido nº 123 confirmado'
+
+  test.beforeAll(async ({ request }) => {
+    test.setTimeout(120_000)
+    // Compila no dev as rotas dos fluxos (o GET da cotação e o do Pix aberto só compilam: 405).
+    expect(await refreshPage(request, '/checkout/pagamento')).toBe(200)
+    expect(await refreshPage(request, `/checkout/confirmacao/${REF}`)).toBe(200)
+    expect(await refreshPage(request, '/carrinho/frete')).toBe(405)
+    expect(await refreshPage(request, '/checkout/pix-aberto')).toBe(405)
+    expect(await refreshPage(request, '/')).toBe(200)
+  })
+
+  const form = (page: Page) => page.locator('main form')
+  const field = (page: Page, name: string) => form(page).getByRole('textbox', { name, exact: true })
+  const pacRadio = (page: Page) =>
+    form(page).getByRole('radiogroup', { name: 'Opções de entrega' }).getByRole('radio', {
+      name: PAC,
+    })
+  const methods = (page: Page) => page.getByRole('radiogroup', { name: 'Forma de pagamento' })
+  const pixRadio = (page: Page) => methods(page).getByRole('radio', { name: 'Pix' })
+  const generate = (page: Page) => page.getByRole('button', { name: 'Gerar código Pix' })
+  const pixCode = (page: Page) => page.getByRole('textbox', { name: 'Código Pix copia e cola' })
+  const heading = (page: Page) => page.getByRole('heading', { level: 1 })
+  const cartKeys = (page: Page) =>
+    page.evaluate(() => [localStorage.getItem('cart'), localStorage.getItem('cart_secret')])
+
+  /** O `initiate` respondido aqui, uma resposta por chamada (a última se repete); devolve os corpos. */
+  async function answerInitiate(page: Page, ...answers: object[]) {
+    const bodies: Record<string, unknown>[] = []
+    await page.route(INITIATE, (route) => {
+      bodies.push(route.request().postDataJSON())
+      return route.fulfill({ json: answers[Math.min(bodies.length, answers.length) - 1] })
+    })
+    return bodies
+  }
+
+  /** O estado da compra respondido aqui: `set` troca o que ele diz; `asked`, as referências. */
+  async function answerStatus(page: Page, first: CheckoutStatus) {
+    let current = first
+    const asked: string[] = []
+    await page.route(
+      (url) => url.pathname === '/checkout/estado',
+      (route) => {
+        asked.push(new URL(route.request().url()).searchParams.get('ref') ?? '')
+        return route.fulfill({ json: current, headers: { 'Cache-Control': 'no-store' } })
+      },
+    )
+    return {
+      asked,
+      set: (next: CheckoutStatus) => {
+        current = next
+      },
+    }
+  }
+
+  /** Digita como a pessoa (as máscaras recebem tecla a tecla). */
+  async function typeInto(page: Page, name: string, value: string) {
+    await field(page, name).click()
+    await field(page, name).pressSequentially(value)
+  }
+
+  /**
+   * Os falsos no lugar do Turnstile e do Mercado Pago, o 13 na Pequena no carrinho e a
+   * Entrega preenchida do zero até o Pagamento. Devolve as chaves do carrinho de convidado.
+   */
+  async function cartToPayment(page: Page) {
+    await fakeTurnstile(page)
+    await fakeMercadoPagoSdk(page)
+    await guideInCartPage(page)
+    const keys = await cartKeys(page)
+    expect(keys.every(Boolean)).toBe(true)
+    await cartToDelivery(page)
+    await field(page, 'E-mail').fill(BUYER.email)
+    await field(page, 'Nome completo').fill(BUYER.name)
+    await typeInto(page, 'Celular / WhatsApp', BUYER.phone)
+    await typeInto(page, 'CPF', BUYER_CPF)
+    await typeInto(page, 'Comece pelo CEP', BUYER.cep)
+    await expect(field(page, 'Cidade')).toHaveValue('Rio de Janeiro')
+    await field(page, 'Rua / Avenida').fill(BUYER.street)
+    await field(page, 'Número').fill(BUYER.number)
+    await field(page, 'Bairro').fill(BUYER.district)
+    // O rádio fica sob o desenho do cartão da opção: o clique vai ao cartão.
+    await form(page)
+      .locator('[data-slot="shipping-option"]')
+      .filter({ has: page.getByRole('radio', { name: PAC }) })
+      .click()
+    await expect(pacRadio(page)).toBeChecked()
+    await page.getByRole('button', { name: 'Continuar para o pagamento' }).click()
+    await expect(page).toHaveURL(pagamento)
+    await expect(methods(page)).toBeVisible()
+    return keys
+  }
+
+  /** Pix marcado e "Gerar código Pix": o código do `initiate` falso à vista. */
+  async function generatePix(page: Page) {
+    await pixRadio(page).check()
+    await generate(page).click()
+    await expect(pixCode(page)).toHaveValue(PIX.qrCode)
+  }
+
+  /**
+   * A Confirmação paga: as chaves do carrinho saem (pela recarga) e "Voltar à loja" mostra
+   * o carrinho vazio no cabeçalho. O `pago` chega na consulta seguinte (a cada 5 s).
+   */
+  async function expectCartGone(page: Page) {
+    await expect(page).toHaveURL(confirmacao, { timeout: 15_000 })
+    await expect(heading(page)).toHaveText(PAID_TITLE, { timeout: 15_000 })
+    await expect.poll(() => cartKeys(page)).toEqual([null, null])
+    const shop = page.getByRole('main').getByRole('link', { name: 'Voltar à loja' })
+    await expectHydrated(shop)
+    await shop.click()
+    await expect(page).toHaveURL(`${base}/`)
+    await expect(headerCart(page)).toHaveAccessibleName('Carrinho, 0 itens')
+    expect(await cartKeys(page)).toEqual([null, null])
+  }
+
+  test('Pix do começo ao fim: carrinho → Entrega → Pagamento → QR → pago → Confirmação, sem o carrinho', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000)
+    const bodies = await answerInitiate(page, PIX_CREATED)
+    const status = await answerStatus(page, AGUARDANDO)
+    await cartToPayment(page)
+    await generatePix(page)
+    await expect(page.getByRole('img', { name: /^QR Code do Pix de R\$/ })).toBeVisible()
+    expect(bodies).toHaveLength(1)
+    expect(bodies[0]).toMatchObject({
+      payment: { method: 'pix' },
+      payer: { cpf: BUYER_CPF },
+      shipping: { service: 'pac', seenCents: 2490 },
+      seenProductsCents: 3290,
+    })
+    // O Pagamento confere o código pela referência e segue na tela enquanto ele espera.
+    await expect.poll(() => status.asked, { timeout: 15_000 }).toContain(REF)
+    await expect(page).toHaveURL(pagamento)
+
+    status.set(paid('pix'))
+    await expectCartGone(page)
+    expect(new Set(status.asked)).toEqual(new Set([REF]))
+  })
+
+  test('Cartão em análise: a Confirmação diz que está em análise e o carrinho fica; depois pago, ele sai', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000)
+    await answerInitiate(page, {
+      message: 'Pagamento iniciado.',
+      reference: REF,
+      status: 'in_process',
+    })
+    const status = await answerStatus(page, EM_ANALISE)
+    const keys = await cartToPayment(page)
+    await methods(page).getByRole('radio', { name: 'Cartão de crédito' }).check()
+    const pay = page.locator('[data-slot="card-brick"]').getByRole('button', { name: 'Pagar' })
+    await expect(pay).toBeVisible()
+    await pay.click()
+
+    await expect(page).toHaveURL(confirmacao)
+    await expect(heading(page)).toHaveText('Pagamento em análise')
+    await expect(page.getByRole('main')).toContainText(
+      'O Mercado Pago está analisando o pagamento. Quando ele responder, o resultado aparece nesta página.',
+    )
+    // Uma consulta a mais (a espera segue no `em_analise`) e o carrinho ainda no navegador.
+    const seen = status.asked.length
+    await expect.poll(() => status.asked.length, { timeout: 15_000 }).toBeGreaterThan(seen)
+    await expect.poll(() => cartKeys(page)).toEqual(keys)
+
+    status.set(paid('card'))
+    await expectCartGone(page)
+  })
+
+  test('frete_mudou: o aviso com o foco, o frete novo no resumo e "Confirmar" gera com ele; axe 1440 e 320 px', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000)
+    const NEW_CENTS = 3190
+    // O texto do servidor (src/lib/checkout/shippingCharge.ts), com o valor novo.
+    const CHANGED = `O frete mudou para ${formatBRL(NEW_CENTS)}. Confira o novo total e confirme.`
+    const bodies = await answerInitiate(
+      page,
+      {
+        error: true,
+        status: 409,
+        code: 'frete_mudou',
+        message: CHANGED,
+        details: { cents: NEW_CENTS },
+      },
+      PIX_CREATED,
+    )
+    await answerStatus(page, AGUARDANDO)
+    await cartToPayment(page)
+    await pixRadio(page).check()
+    await generate(page).click()
+
+    const panel = page.locator('[data-slot="pix-panel"]')
+    const message = panel.locator('p[tabindex="-1"]')
+    await expect(message).toHaveText(CHANGED)
+    await expect(message).toBeFocused()
+    await expect(
+      cartSummary(page)
+        .locator('p')
+        .filter({ hasText: /^Entrega/ }),
+    ).toHaveText(`EntregaCorreios PAC ${formatBRL(NEW_CENTS)}`)
+    const confirm = panel.getByRole('button', { name: 'Confirmar' })
+    await expect(confirm).toBeVisible()
+    await expect(pixCode(page)).toHaveCount(0)
+    expect(bodies).toHaveLength(1)
+
+    await expectNoAxeViolations(page)
+    await page.setViewportSize({ width: 320, height: 800 })
+    await expectNoAxeViolations(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+
+    // Só o "Confirmar" cobra, e com o frete novo.
+    await confirm.click()
+    await expect(pixCode(page)).toHaveValue(PIX.qrCode)
+    expect(bodies).toHaveLength(2)
+    expect(bodies[1]).toMatchObject({ shipping: { service: 'pac', seenCents: NEW_CENTS } })
+  })
+
+  test('F5 no Pagamento com Pix pendente: o mesmo código volta, sem pedir o CPF nem gerar outro (Foco 3)', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000)
+    const bodies = await answerInitiate(page, PIX_CREATED)
+    await answerStatus(page, AGUARDANDO)
+    await cartToPayment(page)
+    await generatePix(page)
+
+    // Daqui em diante o servidor (falso) conhece o Pix pendente deste carrinho.
+    const asked: string[] = []
+    await page.route('**/checkout/pix-aberto', (route) => {
+      asked.push(route.request().postData() ?? '')
+      return route.fulfill({
+        json: { reference: REF, pix: PIX },
+        headers: { 'Cache-Control': 'no-store' },
+      })
+    })
+    await page.reload()
+    await expect(pixCode(page)).toHaveValue(PIX.qrCode)
+    await expect(page).toHaveURL(pagamento)
+    await expect(pixRadio(page)).toBeChecked()
+    await expect(generate(page)).toHaveCount(0)
+    await expect(page.locator('[data-slot="pix-result"] img')).toBeVisible()
+    // Uma pergunta ao Pix aberto, sem CPF; nenhuma cobrança nova.
+    expect(asked).toHaveLength(1)
+    expect(asked[0]).not.toContain(BUYER_CPF)
+    expect(JSON.parse(asked[0]!)).not.toHaveProperty('payer')
+    expect(bodies).toHaveLength(1)
+  })
+
+  test('SDK do Mercado Pago bloqueado: o Cartão dá a mensagem e o Pix vai até a Confirmação (Foco 5)', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000)
+    const bodies = await answerInitiate(page, PIX_CREATED)
+    const status = await answerStatus(page, AGUARDANDO)
+    await cartToPayment(page)
+    // O bloqueador de anúncios: o SDK e o script de segurança não chegam. A rota posta
+    // depois vale antes da do falso (o Playwright confere da última para a primeira).
+    const blocked: string[] = []
+    page.on('requestfailed', (request) => blocked.push(new URL(request.url()).host))
+    for (const host of ['sdk.mercadopago.com', 'www.mercadopago.com']) {
+      await page.route(`https://${host}/**`, (route) => route.abort('blockedbyclient'))
+    }
+
+    await methods(page).getByRole('radio', { name: 'Cartão de crédito' }).check()
+    const cardPanel = page.locator('[data-slot="card-panel"]')
+    await expect(cardPanel).toContainText(
+      'Não foi possível carregar o pagamento com cartão. Use o Pix ou tente de novo.',
+    )
+    await expect(cardPanel.getByRole('button', { name: 'Tentar de novo' })).toBeVisible()
+    await expect(page.locator('[data-slot="card-brick"]')).toHaveCount(0)
+    expect(blocked).toContain('sdk.mercadopago.com')
+
+    await generatePix(page)
+    // Sem o script de segurança, o Pix vai sem a identificação do aparelho.
+    expect(bodies).toHaveLength(1)
+    expect(bodies[0]).toMatchObject({ payment: { method: 'pix' } })
+    expect(bodies[0]).not.toHaveProperty('deviceId')
+    expect(blocked).toContain('www.mercadopago.com')
+    status.set(paid('pix'))
+    await expectCartGone(page)
+  })
+
+  test('só teclado: o fluxo do Pix inteiro com Tab, Enter e Espaço, sem o foco cair no body', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000)
+    await answerInitiate(page, PIX_CREATED)
+    const status = await answerStatus(page, AGUARDANDO)
+    await fakeTurnstile(page)
+    await fakeMercadoPagoSdk(page)
+    await guideInCartPage(page)
+    // A `/carrinho` carregada de novo: o teclado começa do topo dela.
+    await page.goto(`${base}/carrinho`)
+
+    const focusOffBody = async (where: string) =>
+      expect(
+        await page.evaluate(
+          () => document.activeElement !== null && document.activeElement !== document.body,
+        ),
+        `foco no body: ${where}`,
+      ).toBe(true)
+    const press = async (key: string, where: string) => {
+      await page.keyboard.press(key)
+      await focusOffBody(`${key} em ${where}`)
+    }
+    /** Tab até `target` ter o foco, conferindo o foco a cada tecla. */
+    const tabTo = async (target: Locator, where: string) => {
+      await expect(target).toBeVisible()
+      for (let step = 0; step < 80; step++) {
+        if (await target.evaluate((el) => el === document.activeElement)) return
+        await press('Tab', where)
+      }
+      throw new Error(`Tab não chegou a ${where}`)
+    }
+    const typeIn = async (target: Locator, where: string, value: string) => {
+      await tabTo(target, where)
+      await page.keyboard.type(value)
+      await focusOffBody(where)
+    }
+
+    const finish = cartSummary(page).getByRole('link', { name: 'Finalizar compra' })
+    await expectHydrated(finish)
+    await tabTo(finish, '"Finalizar compra"')
+    await press('Enter', '"Finalizar compra"')
+    await expect(page).toHaveURL(entrega)
+    await expectDeliveryReady(page)
+    // Vinda de fora do checkout, a Entrega deixa o foco onde estava (useStepHeadingFocus;
+    // "ao chegar do carrinho o foco fica", checkout-delivery.e2e.spec.ts): o link do
+    // carrinho saiu da página e o foco está no documento. Daí, cada tecla é conferida.
+
+    await typeIn(field(page, 'E-mail'), 'E-mail', BUYER.email)
+    await typeIn(field(page, 'Nome completo'), 'Nome', BUYER.name)
+    await typeIn(field(page, 'Celular / WhatsApp'), 'Celular', BUYER.phone)
+    await typeIn(field(page, 'CPF'), 'CPF', BUYER_CPF)
+    await typeIn(field(page, 'Comece pelo CEP'), 'CEP', BUYER.cep)
+    // O CEP consultado sai da tela e o foco vai à Rua (o 1º campo vazio).
+    await expect(field(page, 'Rua / Avenida')).toBeFocused()
+    await page.keyboard.type(BUYER.street)
+    await typeIn(field(page, 'Número'), 'Número', BUYER.number)
+    await typeIn(field(page, 'Bairro'), 'Bairro', BUYER.district)
+    await tabTo(pacRadio(page), 'PAC')
+    await press('Space', 'PAC')
+    await expect(pacRadio(page)).toBeChecked()
+    await tabTo(page.getByRole('button', { name: 'Continuar para o pagamento' }), 'Continuar')
+    await press('Enter', 'Continuar')
+
+    await expect(page).toHaveURL(pagamento)
+    await expect(heading(page)).toBeFocused()
+    await tabTo(pixRadio(page), 'Pix')
+    await press('Space', 'Pix')
+    await expect(pixRadio(page)).toBeChecked()
+    await tabTo(generate(page), 'Gerar código Pix')
+    await press('Enter', 'Gerar código Pix')
+    // O código gerado agora leva o foco ao "Copiar código".
+    await expect(pixCode(page)).toHaveValue(PIX.qrCode)
+    await expect(page.getByRole('button', { name: 'Copiar código' })).toBeFocused()
+
+    status.set(paid('pix'))
+    await expect(page).toHaveURL(confirmacao, { timeout: 15_000 })
+    await expect(heading(page)).toHaveText(PAID_TITLE)
+    // O carrinho sai pela recarga da página: o navegador começa do topo, com o foco no
+    // documento (é a carga nova de uma página, não uma troca de tela); daí, só o teclado.
+    await expect.poll(() => cartKeys(page)).toEqual([null, null])
+    const shop = page.getByRole('main').getByRole('link', { name: 'Voltar à loja' })
+    await expectHydrated(shop)
+    await tabTo(shop, '"Voltar à loja"')
+    await press('Enter', '"Voltar à loja"')
+    await expect(page).toHaveURL(`${base}/`)
+    await expect(headerCart(page)).toHaveAccessibleName('Carrinho, 0 itens')
   })
 })

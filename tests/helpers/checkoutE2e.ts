@@ -94,7 +94,8 @@ export async function expectNoAxeViolations(page: Page) {
 export const cartSummary = (page: Page) =>
   page.getByRole('complementary', { name: 'Resumo do pedido' })
 
-const headerCart = (page: Page) =>
+/** O botão do carrinho no cabeçalho da loja ("Carrinho, N itens"). */
+export const headerCart = (page: Page) =>
   page.getByRole('banner').getByRole('button', { name: /^Carrinho, / })
 
 /** O 13 na Pequena no carrinho e a página `/carrinho` aberta (pelo mini-carrinho), em 1440 px. */
