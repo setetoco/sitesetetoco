@@ -3,14 +3,15 @@
  * Pagamento com a chave de teste e a `customization` da loja (sem título, só crédito):
  * os mesmos elementos, papéis, rótulos, `for`, `name` e ícones, sem as classes geradas
  * (mudam a cada versão), os estilos e o endereço dos campos seguros (os iframes ficam
- * vazios). `errors`: depois de "Pagar" com tudo vazio (as mensagens "Dado obrigatório" e
- * o ícone do alerta sem nome). Usada pelo teste do remendo (`brick-a11y.int.spec.ts`) e
- * pelo SDK falso do e2e (`fakeMercadoPagoSdk.ts`).
+ * vazios). `errors`: depois de "Pagar" com tudo vazio e sem o CPF no `initialization`
+ * (a mensagem "Dado obrigatório" no fim da linha de cada campo, depois do ícone do alerta,
+ * e o resumo ao lado do "Pagar"; conferido no Brick real em 01/12/2026). Usada pelo teste
+ * do remendo (`brick-a11y.int.spec.ts`) e pelo SDK falso do e2e (`fakeMercadoPagoSdk.ts`).
  */
 export function brickMarkup({ errors = false } = {}): string {
   const error = (text: string) =>
     errors
-      ? `<div><svg role="img" viewBox="0 0 12 12" aria-hidden="true" width="13px" height="13px"></svg><p>${text}</p></div>`
+      ? `<div><svg role="img" data-testid="sm" viewBox="0 0 12 12" aria-hidden="true" width="13px" height="13px"></svg> <p>${text}</p></div>`
       : ''
   const secure = (label: string, forId: string, boxId: string, name: string, extra = '') => `
     <div>
@@ -58,13 +59,14 @@ export function brickMarkup({ errors = false } = {}): string {
         <input inputmode="numeric" maxlength="14" type="text" name="DOCUMENT" placeholder="999.999.999-99" />
       </div>
       <iframe aria-hidden="true" tabindex="-1"></iframe>
+      ${error('Dado obrigatório')}
     </section>
   </div>
   <div>
     <div data-testid="submit-wrapper">
       ${
         errors
-          ? `<div><svg role="img" viewBox="0 0 12 12" aria-hidden="true" width="13px" height="13px"></svg><p>Preencha todos os dados para continuar</p><svg role="img" width="18" height="18" viewBox="0 0 24 24"></svg></div>`
+          ? `<div><svg role="img" data-testid="sm" viewBox="0 0 12 12" aria-hidden="true" width="13px" height="13px"></svg> <p>Preencha todos os dados para continuar</p> <svg role="img" width="18" height="18" viewBox="0 0 24 24"></svg></div>`
           : ''
       }
       <div data-testid="submit-button">

@@ -4,10 +4,11 @@
  * iframes) com 4 falhas que o axe acusa e a `customization` não resolve: iframes sem
  * título, as caixas `role="textbox"` desses iframes sem nome, o seletor CPF/CNPJ sem nome
  * e ícones `svg role="img"` sem nome; e rótulos com `for` para ids que não existem (o
- * nome dos campos vira o exemplo do placeholder). Esta função só põe atributos que faltam,
- * por elemento e atributo (as classes do Brick mudam sem aviso; doc "Alterar variáveis
- * CSS"), e pode rodar quantas vezes for: o que já está certo não muda. Nunca lê nem guarda
- * o que o cliente digita.
+ * nome dos campos vira o exemplo do placeholder). As mensagens de erro dele também não são
+ * anunciadas nem ligadas ao campo (o axe não acusa; Tarefa 16B2b). Esta função só põe
+ * atributos que faltam (e tira a ligação a uma mensagem que saiu), por elemento e atributo
+ * (as classes do Brick mudam sem aviso; doc "Alterar variáveis CSS"), e pode rodar quantas
+ * vezes for: o que já está certo não muda. Nunca lê nem guarda o que o cliente digita.
  *
  * Autocontida (nenhuma referência fora dela): o teste do Brick real
  * (`tests/net/card-brick.net.spec.ts`) a roda dentro do navegador.
@@ -72,6 +73,37 @@ export function patchBrickA11y(root: HTMLElement): void {
     if (icon.getAttribute('aria-hidden') === 'true' || named(icon)) continue
     if (icon.querySelector('title')?.textContent?.trim()) continue
     set(icon, 'aria-hidden', 'true')
+  }
+
+  // As mensagens de erro do Brick (Tarefa 16B2b): o `<p>` logo depois do ícone do alerta,
+  // no fim da linha do campo (ou do resumo ao lado do "Pagar"). O Brick as desenha novas,
+  // sem anúncio nem ligação: cada uma vira `role="alert"` (o observador abaixo roda antes
+  // de o navegador desenhar o nó) e descreve os campos da sua linha (`aria-describedby`): a
+  // caixa do campo seguro, o campo de texto ou as opções das parcelas, nunca o seletor
+  // CPF/CNPJ nem o "Pagar". A ligação sai quando a mensagem sai.
+  const PREFIX = 'brick-erro-'
+  const FIELDS = '[role="textbox"], input:not([type="hidden"])'
+  const describes = new Map<Element, string[]>()
+  for (const message of root.querySelectorAll('svg + p')) {
+    if (!message.textContent?.trim()) continue
+    set(message, 'role', 'alert')
+    if (!message.id) {
+      let n = 1
+      while (message.ownerDocument.getElementById(`${PREFIX}${n}`)) n++
+      message.id = `${PREFIX}${n}`
+    }
+    const row = message.parentElement?.parentElement
+    for (const field of row?.querySelectorAll(FIELDS) ?? []) {
+      describes.set(field, [...(describes.get(field) ?? []), message.id])
+    }
+  }
+  for (const field of root.querySelectorAll(`${FIELDS}, [aria-describedby]`)) {
+    const own = (field.getAttribute('aria-describedby') ?? '')
+      .split(/\s+/)
+      .filter((id) => id && !id.startsWith(PREFIX))
+    const ids = [...own, ...(describes.get(field) ?? [])].join(' ')
+    if (ids) set(field, 'aria-describedby', ids)
+    else field.removeAttribute('aria-describedby')
   }
 }
 

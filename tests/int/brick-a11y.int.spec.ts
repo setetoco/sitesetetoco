@@ -151,7 +151,145 @@ describe('patchBrickA11y — o que ele põe', () => {
   })
 })
 
+describe('patchBrickA11y — as mensagens de erro do Brick (Tarefa 16B2b)', () => {
+  /** O texto do que descreve o elemento (os ids do `aria-describedby`), ou null. */
+  const description = (element: Element) => {
+    const ids = element.getAttribute('aria-describedby')?.split(/\s+/).filter(Boolean)
+    if (!ids?.length) return null
+    return ids.map((id) => document.getElementById(id)?.textContent ?? `(sem #${id})`).join(' ')
+  }
+  /** As mensagens do Brick: o `<p>` depois do ícone do alerta. */
+  const messages = (root: Element) => Array.from(root.querySelectorAll('svg[data-testid="sm"] + p'))
+
+  test('cada mensagem fica ligada ao seu campo (aria-describedby): os 3 campos seguros, o nome e o documento', () => {
+    const root = mountBrick({ errors: true })
+    patchBrickA11y(root)
+    const fields = [
+      ...Array.from(root.querySelectorAll('[role="textbox"]')).map((box) => box.id),
+      'HOLDER_NAME',
+      'DOCUMENT',
+    ].map((id) => [id, description(document.getElementById(id)!)])
+    expect(fields).toEqual([
+      ['card-number-container', 'Dado obrigatório'],
+      ['expiration-date-container', 'Dado obrigatório'],
+      ['security-code-container', 'Dado obrigatório'],
+      ['HOLDER_NAME', 'Dado obrigatório'],
+      ['DOCUMENT', 'Dado obrigatório'],
+    ])
+    // cada campo aponta a mensagem da própria linha, não a de outro campo
+    const describedBy = fields.map(([id]) =>
+      document.getElementById(id!)!.getAttribute('aria-describedby'),
+    )
+    expect(new Set(describedBy).size).toBe(5)
+    for (const [id] of fields) {
+      const field = document.getElementById(id!)!
+      const message = document.getElementById(field.getAttribute('aria-describedby')!)!
+      expect(message.closest('div:has(> label), section')).toBe(
+        field.closest('div:has(> label), section'),
+      )
+    }
+    // o seletor CPF/CNPJ e o "Pagar" não são descritos pelas mensagens
+    expect(root.querySelector('select')!.hasAttribute('aria-describedby')).toBe(false)
+    expect(root.querySelector('button')!.hasAttribute('aria-describedby')).toBe(false)
+  })
+
+  test('toda mensagem é anunciada (role="alert"), também o resumo ao lado do "Pagar"', () => {
+    const root = mountBrick({ errors: true })
+    patchBrickA11y(root)
+    const announced = messages(root).map((p) => [p.textContent, p.getAttribute('role')])
+    expect(announced).toEqual([
+      ...Array(5).fill(['Dado obrigatório', 'alert']),
+      ['Preencha todos os dados para continuar', 'alert'],
+    ])
+  })
+
+  test('as parcelas (rádios, depois de digitar o cartão): "Escolha uma opção para avançar" descreve cada opção', () => {
+    const root = mountBrick()
+    root.querySelector('form > div')!.insertAdjacentHTML(
+      'beforeend',
+      `<div><h2>Selecione o número de parcelas</h2> <section> <div><div>
+        <label><input data-testid="id-1" type="radio" name="installments" value="1" /> <div><span>1x R$ 84,90</span></div></label>
+        <label><input data-testid="id-2" type="radio" name="installments" value="2" /> <div><span>2x R$ 46,54</span></div></label>
+      </div> <div></div> </div> <div><svg role="img" data-testid="sm" viewBox="0 0 12 12" aria-hidden="true"></svg> <p>Escolha uma opção para avançar</p></div></section></div>`,
+    )
+    patchBrickA11y(root)
+    const radios = Array.from(root.querySelectorAll('input[type="radio"]'))
+    expect(radios.map(description)).toEqual([
+      'Escolha uma opção para avançar',
+      'Escolha uma opção para avançar',
+    ])
+  })
+
+  test('a mensagem que sai leva junto a ligação; a descrição própria do campo fica', () => {
+    const root = mountBrick({ errors: true })
+    const holder = root.querySelector('input[name="HOLDER_NAME"]')!
+    holder.setAttribute('aria-describedby', 'dica-do-brick')
+    holder.insertAdjacentHTML('afterend', '<span id="dica-do-brick">Como no cartão</span>')
+    patchBrickA11y(root)
+    expect(description(holder)).toBe('Como no cartão Dado obrigatório')
+
+    // o cliente preenche: o Brick tira a mensagem da linha
+    holder.parentElement!.querySelector('svg[data-testid="sm"]')!.parentElement!.remove()
+    patchBrickA11y(root)
+    expect(holder.getAttribute('aria-describedby')).toBe('dica-do-brick')
+
+    // sem descrição própria, o atributo sai (nenhum id solto)
+    const box = root.querySelector('#card-number-container')!
+    box
+      .parentElement!.parentElement!.querySelector('svg[data-testid="sm"]')!
+      .parentElement!.remove()
+    patchBrickA11y(root)
+    expect(box.hasAttribute('aria-describedby')).toBe(false)
+  })
+
+  test('o texto da mensagem muda no lugar ("Dado inválido"): segue ligada e anunciada; esvaziada, a ligação sai', () => {
+    const root = mountBrick({ errors: true })
+    patchBrickA11y(root)
+    const document_ = root.querySelector('input[name="DOCUMENT"]')!
+    const message = document.getElementById(document_.getAttribute('aria-describedby')!)!
+    message.textContent = 'Dado inválido'
+    patchBrickA11y(root)
+    expect(description(document_)).toBe('Dado inválido')
+    expect(message.getAttribute('role')).toBe('alert')
+
+    message.textContent = ''
+    patchBrickA11y(root)
+    expect(document_.hasAttribute('aria-describedby')).toBe(false)
+  })
+
+  test('o id da mensagem não repete um que já existe na página', () => {
+    document.body.insertAdjacentHTML('beforeend', '<p id="brick-erro-1">outra coisa</p>')
+    const root = mountBrick({ errors: true })
+    patchBrickA11y(root)
+    const ids = messages(root).map((p) => p.id)
+    expect(ids.every(Boolean)).toBe(true)
+    expect(new Set([...ids, 'brick-erro-1']).size).toBe(ids.length + 1)
+  })
+
+  test('sem erro à vista, nenhum campo é descrito nem há alerta', () => {
+    const root = mountBrick()
+    patchBrickA11y(root)
+    expect(root.querySelectorAll('[aria-describedby]')).toHaveLength(0)
+    expect(root.querySelectorAll('[role="alert"]')).toHaveLength(0)
+  })
+})
+
 describe('watchBrickA11y — o Brick redesenha', () => {
+  test('a mensagem que o Brick desenha depois já entra ligada e anunciada', async () => {
+    const root = mountBrick()
+    const stop = watchBrickA11y(root)
+    const holder = root.querySelector('input[name="HOLDER_NAME"]')!
+    holder.parentElement!.insertAdjacentHTML(
+      'beforeend',
+      '<div><svg role="img" data-testid="sm" viewBox="0 0 12 12" aria-hidden="true"></svg> <p>Dado obrigatório</p></div>',
+    )
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const message = holder.parentElement!.querySelector('p')!
+    expect(message.getAttribute('role')).toBe('alert')
+    expect(holder.getAttribute('aria-describedby')).toBe(message.id)
+    stop()
+  })
+
   const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
   test('nós novos do Brick são remendados; depois de parar, não', async () => {
