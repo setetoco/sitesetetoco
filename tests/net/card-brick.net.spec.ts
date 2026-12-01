@@ -3,8 +3,9 @@ import { chromium, type Browser, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
-import { patchBrickA11y } from '@/components/Checkout/brickA11y'
+import { patchBrickA11y, watchBrickA11y } from '@/components/Checkout/brickA11y'
 import { brickCustomization } from '@/components/Checkout/CardPanel'
+import { SECURITY_URL } from '@/components/Checkout/useDeviceId'
 
 import { TOKENS_PATH } from '../../scripts/contrast/tokens'
 import { axeViolationsOf } from '../helpers/checkoutE2e'
@@ -19,6 +20,12 @@ import { overflowingRight, smallTouchTargets } from '../helpers/touch'
  * `CardPanel` para a largura mínima do formulário. Prova que o axe (WCAG 2.2 AA) fica sem
  * violações em 1440 e 320, toque ≥ 44 px e nada cortado; e falha se o Mercado Pago mudar a
  * marcação (as falhas de antes do remendo deixam de ser as 4 conhecidas).
+ *
+ * Tarefa 16B2b: o que só o SDK falso do e2e provava, agora com o Brick real e os cartões de
+ * teste do Mercado Pago (doc "Cartões de teste", Checkout Bricks, MLB): as mensagens de erro
+ * ligadas e anunciadas, o débito recusado, a Promise rejeitada do `onSubmit`, o CPF só com
+ * números e o script de segurança. Nenhuma cobrança: o `onSubmit` daqui só guarda o
+ * `formData` e rejeita (nada vai ao nosso servidor nem cria pagamento).
  */
 
 const ORIGIN = 'https://loja.teste'
@@ -28,6 +35,12 @@ const KNOWN = ['aria-input-field-name', 'frame-title', 'select-name', 'svg-img-a
 const PANEL = { 1440: 552, 320: 216 } as const
 /** R$ 84,90: 3 parcelas na loja. */
 const TOTAL_CENTS = 8490
+/** Cartões de teste do Mercado Pago no Brasil (validade 11/30, CVV 123). */
+const CARDS = { credit: '5031433215406351', debit: '5067766783888311' } as const
+/** O CPF de teste da doc (pagamento aprovado com o titular `APRO`). */
+const TEST_CPF = '12345678909'
+/** A mensagem que o Brick mostra ao lado do "Pagar" quando não aceita o cartão digitado. */
+const NOT_ACCEPTED = 'Ocorreu um erro. Por favor, tente novamente mais tarde.'
 
 /** As variáveis de tokens.css (`--nome: valor;`), como a página da loja as tem. */
 function tokens(): Record<string, string> {
@@ -62,16 +75,30 @@ const PAGE = `<!doctype html>
   </body>
 </html>`
 
+/** O que o Brick da página devolveu: os `formData` do "Pagar" e os erros do `onError`. */
+type BrickLog = {
+  submits: { token: string; payer?: { identification?: { type?: string; number?: string } } }[]
+  errors: { type: string; cause: string; message: string }[]
+}
+
 let browser: Browser
 let page: Page
 
-beforeAll(async () => {
+/**
+ * Uma página nova com o Brick real pronto: `cpf` = o CPF no `initialization` (como o
+ * `CardPanel` faz quando o tem); `watch` = o remendo ligado como no `CardPanel`
+ * (`watchBrickA11y` no `onReady`); `excluded` troca os tipos excluídos da loja.
+ */
+async function openBrick({
+  cpf = true,
+  watch = false,
+  excluded,
+}: { cpf?: boolean; watch?: boolean; excluded?: [] } = {}): Promise<Page> {
   const publicKey = process.env.NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY ?? ''
   expect(publicKey.startsWith('TEST-'), 'a chave pública de teste').toBe(true)
-  browser = await chromium.launch()
   // O axe do Playwright pede a página de um contexto próprio.
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-  page = await context.newPage()
+  const page = await context.newPage()
   await page.route(`${ORIGIN}/`, (route) =>
     route.fulfill({ status: 200, contentType: 'text/html', body: PAGE }),
   )
@@ -80,8 +107,9 @@ beforeAll(async () => {
   const customization = brickCustomization(TOTAL_CENTS, {
     getPropertyValue: (name: string) => TOKENS[name] ?? '',
   })
+  if (excluded) customization.paymentMethods.types.excluded = excluded
   await page.evaluate(
-    async ({ publicKey, customization, amount }) => {
+    async ({ publicKey, customization, amount, cpf }) => {
       const w = window as unknown as {
         MercadoPago: new (
           key: string,
@@ -89,10 +117,11 @@ beforeAll(async () => {
         ) => {
           bricks: () => { create: (...args: unknown[]) => Promise<unknown> }
         }
-        brickReady: Promise<void>
+        brick: BrickLog
       }
+      w.brick = { submits: [], errors: [] }
       let ready!: () => void
-      w.brickReady = new Promise<void>((resolve) => (ready = resolve))
+      const brickReady = new Promise<void>((resolve) => (ready = resolve))
       await new w.MercadoPago(publicKey, { locale: 'pt-BR' })
         .bricks()
         .create('cardPayment', 'cartao', {
@@ -100,23 +129,58 @@ beforeAll(async () => {
             amount,
             payer: {
               email: 'comprador@exemplo.com',
-              identification: { type: 'CPF', number: '12345678909' },
+              ...(cpf ? { identification: { type: 'CPF', number: cpf } } : {}),
             },
           },
           customization,
           callbacks: {
             onReady: () => ready(),
-            onError: () => undefined,
-            onSubmit: () => Promise.reject(new Error('teste')),
+            onError: (error: BrickLog['errors'][number]) => {
+              w.brick.errors.push({ type: error.type, cause: error.cause, message: error.message })
+            },
+            // Como o `CardPanel` quando a cobrança não acontece: a Promise rejeita.
+            onSubmit: (formData: BrickLog['submits'][number]) => {
+              w.brick.submits.push(formData)
+              return Promise.reject(new Error('teste'))
+            },
           },
         })
-      await w.brickReady
+      await brickReady
     },
-    { publicKey, customization, amount: TOTAL_CENTS / 100 },
+    { publicKey, customization, amount: TOTAL_CENTS / 100, cpf: cpf ? TEST_CPF : '' },
   )
   // os campos seguros (iframes do Mercado Pago) carregados
   await page.locator('#cartao iframe[name="securityCode"]').waitFor()
   await page.waitForLoadState('networkidle')
+  if (watch) {
+    await page.evaluate(
+      `(() => { const patchBrickA11y = ${patchBrickA11y.toString()}; (${watchBrickA11y.toString()})(document.getElementById('cartao')) })()`,
+    )
+  }
+  return page
+}
+
+const brickLog = (page: Page) =>
+  page.evaluate(() => (window as unknown as { brick: BrickLog }).brick)
+
+/** As mensagens do Brick à vista (o `<p>` depois do ícone do alerta), com o papel delas. */
+const messages = (page: Page) =>
+  page.evaluate(() =>
+    Array.from(document.querySelectorAll('#cartao svg + p'))
+      .filter((p) => p.textContent?.trim())
+      .map((p) => ({ text: p.textContent!.trim(), role: p.getAttribute('role') })),
+  )
+
+/** Digita num campo seguro (dentro do iframe do Mercado Pago). */
+const typeSecure = (page: Page, name: string, value: string) =>
+  page
+    .frameLocator(`#cartao iframe[name="${name}"]`)
+    .locator(`input[name="${name}"]`)
+    .pressSequentially(value, { delay: 20 })
+
+beforeAll(async () => {
+  browser = await chromium.launch()
+  page = await openBrick()
 }, 120_000)
 
 afterAll(async () => {
@@ -124,9 +188,9 @@ afterAll(async () => {
 })
 
 /** O lugar do Brick com a largura do painel nesta tela. */
-async function screen(width: 1440 | 320) {
-  await page.setViewportSize({ width, height: 900 })
-  await page.evaluate((px) => {
+async function screen(width: 1440 | 320, target = page) {
+  await target.setViewportSize({ width, height: 900 })
+  await target.evaluate((px) => {
     document.getElementById('painel')!.style.width = `${px}px`
   }, PANEL[width])
 }
@@ -148,4 +212,241 @@ describe('Card Payment Brick real com o remendo', () => {
       expect(await overflowingRight(page.locator('#cartao'))).toBe(0)
     },
   )
+})
+
+describe('Card Payment Brick real — o que só o falso provava (Tarefa 16B2b)', () => {
+  test('"Pagar" vazio: cada mensagem de erro ligada ao seu campo e anunciada desde que nasce; axe sem violações em 1440 e 320', async () => {
+    const brick = await openBrick({ cpf: false, watch: true })
+    try {
+      // Depois do remendo (o observador dele foi criado antes): a mensagem nova já tem o
+      // papel quando o navegador a vê; nenhuma passa sem ele.
+      await brick.evaluate(() => {
+        const w = window as unknown as { drawn: { text: string; role: string | null }[] }
+        w.drawn = []
+        new MutationObserver(() => {
+          for (const p of document.querySelectorAll('#cartao svg + p')) {
+            if (!p.textContent?.trim() || p.hasAttribute('data-visto')) continue
+            p.setAttribute('data-visto', '')
+            w.drawn.push({ text: p.textContent.trim(), role: p.getAttribute('role') })
+          }
+        }).observe(document.getElementById('cartao')!, { childList: true, subtree: true })
+      })
+      await brick.getByRole('button', { name: 'Pagar' }).click()
+      // as 5 mensagens dos campos (as dos campos seguros chegam depois) e o resumo
+      await brick.waitForFunction(
+        () => document.querySelectorAll('#cartao p[role="alert"]').length === 6,
+        null,
+        { timeout: 20_000 },
+      )
+      expect(await messages(brick)).toEqual([
+        ...Array(5).fill({ text: 'Dado obrigatório', role: 'alert' }),
+        { text: 'Preencha todos os dados para continuar', role: 'alert' },
+      ])
+      expect(await brick.getByRole('alert').count()).toBe(6)
+      const drawn = await brick.evaluate(
+        () => (window as unknown as { drawn: { role: string | null }[] }).drawn,
+      )
+      expect(drawn.length).toBeGreaterThanOrEqual(6)
+      expect(drawn.filter((message) => message.role !== 'alert')).toEqual([])
+
+      // cada campo descrito pela mensagem da própria linha
+      const described = await brick.evaluate(() =>
+        [
+          '#card-number-container',
+          '#expiration-date-container',
+          '#security-code-container',
+          'input[name="HOLDER_NAME"]',
+          'input[name="DOCUMENT"]',
+        ].map((selector) => {
+          const field = document.querySelector(selector)!
+          const id = field.getAttribute('aria-describedby') ?? ''
+          const message = id ? document.getElementById(id) : null
+          const row = (element: Element) => element.closest('div:has(> label), section')
+          return [selector, message?.textContent, message ? row(message) === row(field) : false]
+        }),
+      )
+      expect(described).toEqual(described.map(([selector]) => [selector, 'Dado obrigatório', true]))
+
+      for (const width of [1440, 320] as const) {
+        await screen(width, brick)
+        expect(await axeViolationsOf(brick), `${width} px`).toEqual([])
+      }
+    } finally {
+      await brick.context().close()
+    }
+  })
+
+  test('débito: o cartão de débito de teste não é aceito (o Mercado Pago não reconhece o BIN dele)', async () => {
+    const brick = await openBrick({ watch: true })
+    try {
+      await typeSecure(brick, 'cardNumber', CARDS.debit)
+      await brick.waitForFunction(
+        () => (window as unknown as { brick: BrickLog }).brick.errors.length > 0,
+        null,
+        { timeout: 20_000 },
+      )
+      expect((await brickLog(brick)).errors).toEqual([
+        {
+          type: 'non_critical',
+          cause: 'missing_payment_information',
+          message: 'no_payment_method_for_provided_bin',
+        },
+      ])
+      expect(await messages(brick)).toEqual([{ text: NOT_ACCEPTED, role: 'alert' }])
+      expect(await brick.locator('#cartao input[name="installments"]').count()).toBe(0)
+    } finally {
+      await brick.context().close()
+    }
+  })
+
+  test('débito: com a exclusão da loja, o Brick recusa um cartão que o Mercado Pago diz ser de débito', async () => {
+    const brick = await openBrick({ watch: true })
+    try {
+      // O cartão de crédito de teste, com a resposta da busca pelo BIN dita como débito: o
+      // sandbox não reconhece nenhum BIN de débito (teste acima), e a exclusão é do Brick.
+      const types: string[] = []
+      await brick.route(/api\.mercadopago\.com\/v1\/payment_methods\/search/, async (route) => {
+        const response = await route.fetch()
+        const body = (await response.json()) as {
+          results?: { id: string; payment_type_id: string }[]
+        }
+        for (const method of body.results ?? []) {
+          types.push(method.payment_type_id)
+          method.payment_type_id = 'debit_card'
+        }
+        await route.fulfill({ response, json: body })
+      })
+      await typeSecure(brick, 'cardNumber', CARDS.credit)
+      await brick.waitForFunction(
+        () => (window as unknown as { brick: BrickLog }).brick.errors.length > 0,
+        null,
+        { timeout: 20_000 },
+      )
+      expect(types).toEqual(['credit_card'])
+      expect((await brickLog(brick)).errors).toEqual([
+        {
+          type: 'non_critical',
+          cause: 'missing_payment_information',
+          message: 'payment_method_not_in_allowed_types',
+        },
+      ])
+      expect(await messages(brick)).toEqual([{ text: NOT_ACCEPTED, role: 'alert' }])
+      expect(await brick.locator('#cartao input[name="installments"]').count()).toBe(0)
+    } finally {
+      await brick.context().close()
+    }
+  })
+
+  test('onSubmit rejeitado: o Brick volta ao formulário, sem mensagem dele, e aceita outra tentativa; o CPF chega só com números', async () => {
+    const brick = await openBrick({ cpf: false })
+    try {
+      await typeSecure(brick, 'cardNumber', CARDS.credit)
+      await typeSecure(brick, 'expirationDate', '1130')
+      await typeSecure(brick, 'securityCode', '123')
+      await brick.locator('#cartao input[name="HOLDER_NAME"]').fill('APRO')
+      await brick.locator('#cartao input[name="DOCUMENT"]').pressSequentially(TEST_CPF)
+      await brick.locator('#cartao input[name="installments"][value="1"]').check()
+      // o campo mostra o CPF com a máscara
+      expect(await brick.locator('#cartao input[name="DOCUMENT"]').inputValue()).toBe(
+        '123.456.789-09',
+      )
+
+      const pay = brick.getByRole('button', { name: 'Pagar' })
+      const submitted = (count: number) =>
+        brick.waitForFunction(
+          (count) => (window as unknown as { brick: BrickLog }).brick.submits.length === count,
+          count,
+          { timeout: 30_000 },
+        )
+      await pay.click()
+      await submitted(1)
+      // de volta ao formulário: o "Pagar" de novo à vista e habilitado, nenhuma mensagem
+      await brick.waitForFunction(
+        () => {
+          const button = document.querySelector<HTMLButtonElement>('#cartao button[type="submit"]')
+          return Boolean(button && !button.disabled && button.textContent?.includes('Pagar'))
+        },
+        null,
+        { timeout: 20_000 },
+      )
+      expect(await messages(brick)).toEqual([])
+      await pay.click()
+      await submitted(2)
+
+      const { submits, errors } = await brickLog(brick)
+      expect(errors).toEqual([])
+      for (const formData of submits) {
+        // só números: o mesmo que o `CardPanel` manda no `holderCpf` (ele tira o que não é
+        // dígito, por garantia)
+        expect(formData.payer?.identification).toEqual({ type: 'CPF', number: TEST_CPF })
+        expect(formData.token).toMatch(/^\w+$/)
+      }
+    } finally {
+      await brick.context().close()
+    }
+  })
+
+  test('identificação do aparelho: o script de segurança real cria MP_DEVICE_SESSION_ID, e a tag segue na página', async () => {
+    // O SDK do Brick não põe o script de segurança na página (o `useDeviceId` baixa o dele).
+    expect(await page.locator(`script[src="${SECURITY_URL}"]`).count()).toBe(0)
+
+    const context = await browser.newContext()
+    const blank = await context.newPage()
+    try {
+      await blank.route(`${ORIGIN}/`, (route) =>
+        route.fulfill({ status: 200, contentType: 'text/html', body: PAGE }),
+      )
+      await blank.goto(`${ORIGIN}/`)
+      // A tag como o `loadScript` a põe.
+      const timing = await blank.evaluate(
+        (url) =>
+          new Promise<{
+            load: number | null
+            atLoad: boolean
+            id: number | null
+            length: number
+          }>((resolve) => {
+            const w = window as unknown as { MP_DEVICE_SESSION_ID?: unknown }
+            const start = performance.now()
+            const script = Object.assign(document.createElement('script'), {
+              src: url,
+              async: true,
+            })
+            const created = () =>
+              typeof w.MP_DEVICE_SESSION_ID === 'string' && w.MP_DEVICE_SESSION_ID !== ''
+            script.addEventListener('error', () =>
+              resolve({ load: null, atLoad: false, id: null, length: 0 }),
+            )
+            script.addEventListener('load', () => {
+              const load = performance.now() - start
+              const atLoad = created()
+              // até o prazo do `loadScript` (30 s)
+              const timer = setInterval(() => {
+                if (!created() && performance.now() - start < 30_000) return
+                clearInterval(timer)
+                resolve({
+                  load,
+                  atLoad,
+                  id: created() ? performance.now() - start : null,
+                  length: String(w.MP_DEVICE_SESSION_ID ?? '').length,
+                })
+              }, 50)
+            })
+            document.head.append(script)
+          }),
+        SECURITY_URL,
+      )
+      // Só o tempo e o tamanho, nunca o valor.
+      const ms = (value: number | null) => (value === null ? 'nunca' : `${Math.round(value)} ms`)
+      console.info(
+        `script de segurança: load em ${ms(timing.load)}; MP_DEVICE_SESSION_ID ${timing.atLoad ? 'já no load' : 'depois do load'}, em ${ms(timing.id)} (${timing.length} caracteres)`,
+      )
+      expect(timing.load, 'o script carregou').not.toBeNull()
+      expect(timing.id, 'MP_DEVICE_SESSION_ID criado em até 30 s').not.toBeNull()
+      expect(timing.length).toBeGreaterThan(0)
+      expect(await blank.locator(`script[src="${SECURITY_URL}"]`).count()).toBe(1)
+    } finally {
+      await context.close()
+    }
+  })
 })

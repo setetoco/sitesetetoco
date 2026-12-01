@@ -7,9 +7,10 @@ import { loadScript } from './loadScript'
 /**
  * O script de segurança oficial do Mercado Pago (doc "Melhorar a aprovação de pagamentos",
  * Checkout Bricks, conferida em 01/12/2026): cria no navegador a variável global
- * `MP_DEVICE_SESSION_ID`, a identificação do aparelho.
+ * `MP_DEVICE_SESSION_ID`, a identificação do aparelho. Exportado para o teste do script
+ * real (`tests/net/card-brick.net.spec.ts`).
  */
-const SECURITY_URL = 'https://www.mercadopago.com/v2/security.js'
+export const SECURITY_URL = 'https://www.mercadopago.com/v2/security.js'
 
 declare global {
   interface Window {
