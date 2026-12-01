@@ -628,9 +628,19 @@ test.describe('fluxos da compra', () => {
         ),
         `foco no body: ${where}`,
       ).toBe(true)
+    /**
+     * Uma tecla, com o foco conferido antes (a tela não o perdeu desde a tecla anterior,
+     * por exemplo ao trocar um painel) e depois dela.
+     */
     const press = async (key: string, where: string) => {
+      await focusOffBody(`antes de ${key} em ${where}`)
       await page.keyboard.press(key)
-      await focusOffBody(`${key} em ${where}`)
+      await focusOffBody(`depois de ${key} em ${where}`)
+    }
+    /** O 1º Tab de uma página carregada de novo: o foco sai do documento, sem conferir antes. */
+    const firstTab = async (where: string) => {
+      await page.keyboard.press('Tab')
+      await focusOffBody(`depois do 1º Tab em ${where}`)
     }
     /** Tab até `target` ter o foco, conferindo o foco a cada tecla. */
     const tabTo = async (target: Locator, where: string) => {
@@ -649,13 +659,12 @@ test.describe('fluxos da compra', () => {
 
     const finish = cartSummary(page).getByRole('link', { name: 'Finalizar compra' })
     await expectHydrated(finish)
+    await firstTab('/carrinho')
     await tabTo(finish, '"Finalizar compra"')
     await press('Enter', '"Finalizar compra"')
     await expect(page).toHaveURL(entrega)
     await expectDeliveryReady(page)
-    // Vinda de fora do checkout, a Entrega deixa o foco onde estava (useStepHeadingFocus;
-    // "ao chegar do carrinho o foco fica", checkout-delivery.e2e.spec.ts): o link do
-    // carrinho saiu da página e o foco está no documento. Daí, cada tecla é conferida.
+    await expect(page.getByRole('heading', { level: 1, name: 'Entrega' })).toBeFocused()
 
     await typeIn(field(page, 'E-mail'), 'E-mail', BUYER.email)
     await typeIn(field(page, 'Nome completo'), 'Nome', BUYER.name)
@@ -670,6 +679,7 @@ test.describe('fluxos da compra', () => {
     await tabTo(pacRadio(page), 'PAC')
     await press('Space', 'PAC')
     await expect(pacRadio(page)).toBeChecked()
+    await expect(pacRadio(page)).toBeFocused()
     await tabTo(page.getByRole('button', { name: 'Continuar para o pagamento' }), 'Continuar')
     await press('Enter', 'Continuar')
 
@@ -678,6 +688,7 @@ test.describe('fluxos da compra', () => {
     await tabTo(pixRadio(page), 'Pix')
     await press('Space', 'Pix')
     await expect(pixRadio(page)).toBeChecked()
+    await expect(pixRadio(page)).toBeFocused()
     await tabTo(generate(page), 'Gerar código Pix')
     await press('Enter', 'Gerar código Pix')
     // O código gerado agora leva o foco ao "Copiar código".
@@ -692,6 +703,7 @@ test.describe('fluxos da compra', () => {
     await expect.poll(() => cartKeys(page)).toEqual([null, null])
     const shop = page.getByRole('main').getByRole('link', { name: 'Voltar à loja' })
     await expectHydrated(shop)
+    await firstTab('a Confirmação recarregada')
     await tabTo(shop, '"Voltar à loja"')
     await press('Enter', '"Voltar à loja"')
     await expect(page).toHaveURL(`${base}/`)
