@@ -344,7 +344,7 @@ test.describe('Pagamento do checkout', () => {
     await openPayment(page)
     await chooseCard(page)
     await brick(page).getByRole('button', { name: 'Pagar' }).click()
-    // a Confirmação é a Tarefa 18: até lá, a rota responde 404 (só a URL importa aqui)
+    // a Confirmação da tentativa (provada em checkout-confirmation.e2e.spec.ts): só a URL importa aqui
     await expect(page).toHaveURL(`${base}/checkout/confirmacao/ref-e2e`)
     expect(bodies).toHaveLength(1)
     expect(bodies[0]).toMatchObject({
