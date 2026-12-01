@@ -1047,6 +1047,63 @@ describe('CardPanel — envio', () => {
       },
     )
 
+    describe('o minuto do `confirmando` (temporizador falso)', () => {
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+      })
+      afterEach(() => {
+        vi.useRealTimers()
+      })
+      const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+
+      test.each([
+        ['`aguardando`', { ok: true, status: { estado: 'aguardando' } }],
+        ['rede caída', { ok: false, httpStatus: 0 }],
+      ])(
+        '1 minuto sem confirmação (%s): confere uma última vez e "Tentar de novo" traz o Brick de volta',
+        async (_, reply) => {
+          api.status.mockResolvedValue(reply)
+          api.initiate.mockResolvedValueOnce(CONFIRMING_OUTCOMES['409 `confirmando`'])
+          render(tree())
+          act(() => checkout.save({ cpf: CPF }))
+          await advance(0)
+          act(() => fireEvent.click(radio('Cartão de crédito')))
+          await advance(0)
+          await act(
+            async () =>
+              void lastBrick()
+                .settings.callbacks.onSubmit(FORM)
+                .catch(() => {}),
+          )
+          await advance(0)
+          expect(focusedText()).toBe(CONFIRMING)
+          expect(actions()).toEqual([])
+
+          await advance(59_999)
+          expect(actions()).toEqual([])
+          expect(brickPlace()).toBeNull()
+          await advance(1)
+          expect(cardPanel()!.textContent).toContain(CONFIRMING)
+          expect(actions()).toEqual(['Tentar de novo'])
+          expect(brickPlace()).toBeNull()
+          // 1 na hora + 11 a cada 5 s + a última, todas da tentativa em curso
+          expect(checked()).toEqual(Array.from({ length: 13 }, () => ONGOING))
+          expect(router.replace).not.toHaveBeenCalled()
+          await advance(60_000)
+          expect(checked()).toHaveLength(13)
+
+          act(() =>
+            fireEvent.click(within(cardPanel()!).getByRole('button', { name: 'Tentar de novo' })),
+          )
+          await advance(0)
+          expect(document.activeElement).toBe(cardPanel())
+          expect(sdk.bricks).toHaveLength(2)
+          expect(brickPlace()).toBeTruthy()
+          expect(cardPanel()!.textContent).not.toContain(CONFIRMING)
+        },
+      )
+    })
+
     test('durante a espera, trocar para o Pix: a mesma mensagem, sem "Gerar código Pix"; de volta ao Cartão, sem o Brick', async () => {
       api.initiate.mockResolvedValueOnce(CONFIRMING_OUTCOMES['409 `confirmando`'])
       await renderStep()
