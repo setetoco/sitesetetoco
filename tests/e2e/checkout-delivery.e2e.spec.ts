@@ -96,15 +96,17 @@ async function choose(options: Locator, name: string) {
   await expect(options.getByRole('radio', { name })).toBeChecked()
 }
 
-/** No `/carrinho`: o Rio calculado e o PAC escolhido (vão ao `localStorage['frete']`). */
-async function rioWithPacInCart(page: Page) {
+/** No `/carrinho`: o Rio calculado e a opção escolhida (vão ao `localStorage['frete']`). */
+async function rioInCart(page: Page, option: string) {
   await guideInCartPage(page)
   const calculate = cartSummary(page).getByRole('button', { name: 'Calcular' })
   await expectHydrated(calculate)
   await cartSummary(page).getByRole('textbox', { name: 'Calcular entrega' }).fill(RIO.cep)
   await calculate.click()
-  await choose(cartSummary(page).getByRole('radiogroup', { name: 'Opções de entrega' }), PAC)
+  await choose(cartSummary(page).getByRole('radiogroup', { name: 'Opções de entrega' }), option)
 }
+
+const rioWithPacInCart = (page: Page) => rioInCart(page, PAC)
 
 // --- Entrega --------------------------------------------------------------------
 
@@ -209,7 +211,8 @@ async function expectClsWithinBudget(page: Page, label: string) {
 
 test.describe('Entrega do checkout', () => {
   test('o CEP e o frete do carrinho chegam à Entrega cotados', async ({ page }) => {
-    await rioWithPacInCart(page)
+    // O SEDEX, não a 1ª opção (o PAC): marcar sempre a 1ª não passa.
+    await rioInCart(page, SEDEX)
     // As cotações pedidas já na Entrega (as do carrinho ficam de fora).
     const quotes: Request[] = []
     page.on('request', (request) => {
@@ -229,9 +232,9 @@ test.describe('Entrega do checkout', () => {
     )
     const answered = await Promise.all(quotes.map((request) => request.response()))
     expect(answered.map((response) => response?.status())).toContain(200)
-    await expect(deliveryOption(page, PAC)).toBeChecked()
-    await expect(deliveryOption(page, SEDEX)).not.toBeChecked()
-    await expect(summaryShipping(page)).toHaveText('EntregaCorreios PAC R$ 24,90')
+    await expect(deliveryOption(page, SEDEX)).toBeChecked()
+    await expect(deliveryOption(page, PAC)).not.toBeChecked()
+    await expect(summaryShipping(page)).toHaveText('EntregaCorreios SEDEX R$ 39,90')
   })
 
   test('enviar vazio: resumo de erros com foco e um link para cada campo', async ({ page }) => {
