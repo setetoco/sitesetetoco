@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react'
 
+import { loadScript } from './loadScript'
+
 /** O SDK JS v2 oficial do Mercado Pago (sem pacote npm: o script, como o Turnstile). */
 const SDK_URL = 'https://sdk.mercadopago.com/js/v2'
 
@@ -9,11 +11,7 @@ const SDK_URL = 'https://sdk.mercadopago.com/js/v2'
 export type BrickController = { unmount: () => void }
 
 /** O erro que o Brick passa ao `onError`: `critical` = ele não funciona. */
-type BrickError = {
-  type: 'critical' | 'non_critical' | string
-  cause: string
-  message: string
-}
+type BrickError = { type: string; cause: string; message: string }
 
 /** As opções do Card Payment Brick que a loja usa (doc oficial "Card Payment Brick"). */
 export type CardPaymentSettings = {
@@ -57,70 +55,54 @@ declare global {
   }
 }
 
-/**
- * O construtor do SDK: o que já está na página, ou o do script (o que está carregando,
- * ou um novo). Script que não carrega sai da página: a próxima tentativa baixa de novo.
- */
-function loadSdk(): Promise<MercadoPagoConstructor> {
-  if (window.MercadoPago) return Promise.resolve(window.MercadoPago)
-  return new Promise((resolve, reject) => {
-    const script =
-      document.querySelector<HTMLScriptElement>(`script[src="${SDK_URL}"]`) ??
-      Object.assign(document.createElement('script'), { src: SDK_URL, async: true })
-    script.addEventListener('load', () =>
-      window.MercadoPago ? resolve(window.MercadoPago) : reject(new Error('mercadopago')),
-    )
-    script.addEventListener('error', () => {
-      script.remove()
-      reject(new Error('mercadopago'))
-    })
-    if (!script.isConnected) document.head.append(script)
-  })
-}
+/** O SDK e a instância que a tela usa; `failed`: sem chave, sem script ou chave recusada. */
+type SdkState = { mp: MercadoPagoInstance | null; failed: boolean }
 
-/** Uma instância por SDK e chave: voltar ao Cartão reaproveita a mesma. */
-const instances = new WeakMap<
-  MercadoPagoConstructor,
-  { publicKey: string; mp: MercadoPagoInstance }
->()
+/** A instância de agora: voltar ao Cartão reaproveita a mesma (o mesmo SDK e a mesma chave). */
+let cached: {
+  MercadoPago: MercadoPagoConstructor
+  publicKey: string
+  mp: MercadoPagoInstance
+} | null = null
 
-function instanceFor(MercadoPago: MercadoPagoConstructor, publicKey: string) {
-  const known = instances.get(MercadoPago)
-  if (known?.publicKey === publicKey) return known.mp
-  const mp = new MercadoPago(publicKey, { locale: 'pt-BR' })
-  instances.set(MercadoPago, { publicKey, mp })
-  return mp
+/** A instância do SDK com a chave, em pt-BR; o SDK que recusa a chave é a falha. */
+function connect(MercadoPago: MercadoPagoConstructor, publicKey: string): SdkState {
+  try {
+    if (cached?.MercadoPago !== MercadoPago || cached.publicKey !== publicKey) {
+      cached = { MercadoPago, publicKey, mp: new MercadoPago(publicKey, { locale: 'pt-BR' }) }
+    }
+    return { mp: cached.mp, failed: false }
+  } catch {
+    return { mp: null, failed: true }
+  }
 }
 
 /**
  * O SDK JS v2 do Mercado Pago no navegador (spec do checkout, "Telas" 15): o script
- * oficial, baixado só no cliente e só por quem o usa (o painel do Cartão, ao ser
- * marcado), com a chave pública e os textos em pt-BR. `failed`: sem chave, o script não
- * carregou (rede, bloqueador) ou o SDK recusou a chave; quem usa mostra a mensagem e o
- * Pix segue. Para tentar de novo, quem usa remonta (o script que falhou já saiu).
+ * oficial (`loadScript`), baixado só no cliente e só por quem o usa (o painel do Cartão, ao
+ * ser marcado), com a chave pública e os textos em pt-BR. Com o SDK já na página, a
+ * instância vem no 1º desenho. `failed`: sem chave, o script não carregou (rede,
+ * bloqueador) ou o SDK recusou a chave; quem usa mostra a mensagem e o Pix segue. Para
+ * tentar de novo, quem usa remonta (o script que falhou já saiu).
  */
-export function useMercadoPago(publicKey: string): {
-  mp: MercadoPagoInstance | null
-  failed: boolean
-} {
-  const [state, setState] = useState<{ mp: MercadoPagoInstance | null; failed: boolean }>({
-    mp: null,
-    failed: !publicKey,
+export function useMercadoPago(publicKey: string): SdkState {
+  const [state, setState] = useState<SdkState>(() => {
+    if (!publicKey) return { mp: null, failed: true }
+    return window.MercadoPago ? connect(window.MercadoPago, publicKey) : { mp: null, failed: false }
   })
+  const waiting = Boolean(publicKey) && !state.mp && !state.failed
 
   useEffect(() => {
-    if (!publicKey) return
+    if (!waiting) return
     let active = true
-    loadSdk()
-      .then((MercadoPago) => instanceFor(MercadoPago, publicKey))
-      .then(
-        (mp) => active && setState({ mp, failed: false }),
-        () => active && setState({ mp: null, failed: true }),
-      )
+    loadScript(SDK_URL, () => window.MercadoPago).then(
+      (MercadoPago) => active && setState(connect(MercadoPago, publicKey)),
+      () => active && setState({ mp: null, failed: true }),
+    )
     return () => {
       active = false
     }
-  }, [publicKey])
+  }, [waiting, publicKey])
 
   return state
 }

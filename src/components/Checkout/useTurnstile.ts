@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef } from 'react'
 
+import { loadScript } from './loadScript'
+
 /** O script oficial da Cloudflare, com o widget desenhado só quando pedido (`render`). */
 const SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
 
@@ -39,26 +41,8 @@ declare global {
   }
 }
 
-/**
- * A API do Turnstile: a que já está na página, ou a do script (o que está carregando,
- * ou um novo). Script que não carrega sai da página: a próxima tentativa carrega de novo.
- */
-function loadTurnstile(): Promise<TurnstileApi> {
-  if (window.turnstile) return Promise.resolve(window.turnstile)
-  return new Promise((resolve, reject) => {
-    const script =
-      document.querySelector<HTMLScriptElement>(`script[src="${SCRIPT_URL}"]`) ??
-      Object.assign(document.createElement('script'), { src: SCRIPT_URL, async: true })
-    script.addEventListener('load', () =>
-      window.turnstile ? resolve(window.turnstile) : reject(new Error('turnstile')),
-    )
-    script.addEventListener('error', () => {
-      script.remove()
-      reject(new Error('turnstile'))
-    })
-    if (!script.isConnected) document.head.append(script)
-  })
-}
+/** A API do Turnstile: a que já está na página, ou a do script oficial (`loadScript`). */
+const loadTurnstile = () => loadScript(SCRIPT_URL, () => window.turnstile)
 
 /**
  * Anti-robô da Cloudflare no navegador (spec do checkout, Servidor 2 e "Telas" 15): o
