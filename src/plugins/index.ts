@@ -40,6 +40,7 @@ import { capInitiateBody } from '@/payments/mercadopago/initiateBodyCap'
 import { brand } from '@/lib/brand'
 import { cloudinaryEnv } from '@/lib/cloudinaryEnv'
 import { melhorEnvioEnv } from '@/lib/shipping/env'
+import { mercadoPagoPublicKey } from '@/lib/mercadoPagoPublicKey'
 import { checkTurnstileAtStartup } from '@/lib/turnstile'
 import { productHref } from '@/lib/product/href'
 import { adminDatesPlugin } from './adminDates'
@@ -65,6 +66,9 @@ melhorEnvioEnv()
 // Idem para o Turnstile (src/lib/turnstile.ts): em produção, sem as duas chaves o app nem sobe;
 // com chave de teste da Cloudflare, sobe com um aviso.
 checkTurnstileAtStartup()
+// Idem para a chave pública do Mercado Pago (src/lib/mercadoPagoPublicKey.ts): em produção,
+// sem ela o app nem sobe.
+mercadoPagoPublicKey()
 
 /** Hooks da coleção do plugin mais a revalidação do `catalog` ao salvar ou apagar. */
 const withCatalogRevalidation = (hooks: CollectionConfig['hooks']): CollectionConfig['hooks'] => ({

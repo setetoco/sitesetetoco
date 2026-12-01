@@ -1,5 +1,7 @@
 import { isIP } from 'node:net'
 
+import { readKey, type Env } from './envKey'
+
 /** Chaves de teste públicas da Cloudflare: sempre passam (só aceitam o token falso dela). */
 export const TURNSTILE_TEST_SITE_KEY = '1x00000000000000000000AA'
 export const TURNSTILE_TEST_SECRET_KEY = '1x0000000000000000000000000000000AA'
@@ -12,21 +14,6 @@ const TIMEOUT_MS = 5_000
 const ERROR_CODE = /^[a-z-]{1,40}$/
 
 export type TurnstileEnv = { siteKey: string; secretKey: string }
-
-type Env = Record<string, string | undefined>
-
-/**
- * Uma chave do Turnstile. Em produção é obrigatória: faltando, para com o nome
- * (nunca o valor). Fora dela, a variável ausente cai na chave de teste da Cloudflare.
- */
-function readKey(env: Env, name: string, testKey: string): string {
-  const value = env[name]
-  if (env.NODE_ENV !== 'production' && !value) return testKey
-  if (typeof value !== 'string' || value.trim() === '' || value !== value.trim()) {
-    throw new Error(`${name} precisa estar definida no .env (sem espaços).`)
-  }
-  return value
-}
 
 /**
  * Chave pública, a única que vai para o navegador: é esta que as páginas passam
