@@ -688,6 +688,9 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
   }
   const checks = () => estado.mock.calls.length
   const notice = () => panel().querySelector('[data-slot="pix-notice"]')!
+  /** A mensagem à vista no painel (o parágrafo que recebe o foco). */
+  const message = () =>
+    (panel().querySelector('p[tabindex="-1"]')?.textContent ?? '').replace(/\s+/g, ' ').trim()
   const qr = () => within(panel()).queryByRole('img')
 
   /** A tela com o código gerado agora (o foco no "Copiar código"). */
@@ -1036,16 +1039,17 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     })
 
     test.each([
-      ['expirado', { status: 200, body: { estado: 'expirado' } }],
-      ['404', { status: 404, body: null }],
+      ['expirado', { status: 200, body: { estado: 'expirado' } }, ENDED.expirado],
+      ['404', { status: 404, body: null }, UNCHECKED],
     ])(
       'a referência conferida não é a que está sendo confirmada (%s): para de conferir e deixa tentar de novo',
-      async (_name, reply) => {
+      async (_name, reply, ended) => {
         const before = await refusedAfterTheCodeLeft()
         expect(actions()).toEqual([])
         estado.mockReturnValue(reply)
         await advance(5_000)
-        expect(panel().textContent).toContain(CONFIRMING)
+        expect(message()).toBe(ended)
+        expect(panel().textContent).not.toContain(CONFIRMING)
         expect(actions()).toEqual(['Tentar de novo'])
         await advance(60_000)
         expect(checks()).toBe(before + 2)
@@ -1057,7 +1061,8 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       await advance(59_999)
       expect(actions()).toEqual([])
       await advance(1)
-      expect(panel().textContent).toContain(CONFIRMING)
+      expect(message()).toBe(UNCHECKED)
+      expect(panel().textContent).not.toContain(CONFIRMING)
       expect(actions()).toEqual(['Tentar de novo'])
       // 1 na hora + 11 a cada 5 s + a última
       expect(checks()).toBe(before + 13)
@@ -1103,6 +1108,8 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       /** A tentativa que o servidor diz estar em curso (de outra aba, ou do cartão). */
       const ONGOING = 'ref-em-curso'
       const ONGOING_URL = `/checkout/confirmacao/${ONGOING}`
+      const IN_PROGRESS =
+        'Seu pagamento anterior ainda está em andamento. Aguarde um instante antes de tentar de novo.'
       const refusedWith = (code: string, message: string) =>
         initiate.mockResolvedValueOnce({
           status: 200,
@@ -1145,17 +1152,95 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
         expect(router.replace).toHaveBeenCalledExactlyOnceWith(ONGOING_URL)
       })
 
-      test.each(['recusado', 'cancelado', 'expirado'])(
+      test.each(['recusado', 'cancelado', 'expirado'] as const)(
         'a tentativa em curso %s: para de conferir e deixa tentar de novo',
         async (state) => {
           await refusedFirst()
           estado.mockReturnValue({ status: 200, body: { estado: state } })
           await advance(5_000)
-          expect(panel().textContent).toContain(CONFIRMING)
+          expect(message()).toBe(ENDED[state])
           expect(actions()).toEqual(['Tentar de novo'])
           await advance(60_000)
           expect(checks()).toBe(2)
           expect(router.replace).not.toHaveBeenCalled()
+        },
+      )
+
+      test.each(['recusado', 'cancelado', 'expirado'] as const)(
+        'a tentativa em curso %s: a mensagem dela sai e entra o motivo, anunciado sem mexer no foco',
+        async (state) => {
+          await refusedFirst()
+          expect(message()).toBe(CONFIRMING)
+          expect(notice().textContent).toBe('')
+          // o cliente saiu da mensagem: o fim da espera não traz o foco de volta
+          const radio = screen.getByRole('radio', { name: 'Pix' })
+          act(() => radio.focus())
+
+          estado.mockReturnValue({ status: 200, body: { estado: state } })
+          await advance(5_000)
+          expect(message()).toBe(ENDED[state])
+          expect(panel().textContent).not.toContain(CONFIRMING)
+          expect(notice().textContent).toBe(ENDED[state])
+          expect(document.activeElement).toBe(radio)
+          expect(qr()).toBeNull()
+        },
+      )
+
+      test('a referência que o servidor não conhece (404) → "Não foi possível conferir o pagamento" no lugar da mensagem, anunciado, com "Tentar de novo"', async () => {
+        estado.mockReturnValue({ status: 404, body: null })
+        await refusedFirst()
+        expect(message()).toBe(UNCHECKED)
+        expect(panel().textContent).not.toContain(CONFIRMING)
+        expect(notice().textContent).toBe(UNCHECKED)
+        expect(actions()).toEqual(['Tentar de novo'])
+        await advance(60_000)
+        expect(checks()).toBe(1)
+      })
+
+      test.each([
+        ['`aguardando`', { status: 200, body: { estado: 'aguardando' } }, UNCHECKED],
+        ['503', { status: 503, body: null }, UNCHECKED],
+        ['`cancelado`', { status: 200, body: { estado: 'cancelado' } }, ENDED.cancelado],
+        ['`recusado`', { status: 200, body: { estado: 'recusado' } }, ENDED.recusado],
+        ['`expirado`', { status: 200, body: { estado: 'expirado' } }, ENDED.expirado],
+      ])(
+        'o minuto acaba e a última consulta diz %s: a mensagem dela sai e entra o que houve, anunciado, com "Tentar de novo"',
+        async (_name, last, ended) => {
+          await refusedFirst()
+          await advance(59_999)
+          expect(message()).toBe(CONFIRMING)
+          expect(notice().textContent).toBe('')
+          expect(actions()).toEqual([])
+          estado.mockReturnValue(last)
+          await advance(1)
+          expect(message()).toBe(ended)
+          expect(panel().textContent).not.toContain(CONFIRMING)
+          expect(notice().textContent).toBe(ended)
+          expect(actions()).toEqual(['Tentar de novo'])
+          // 1 na hora + 11 a cada 5 s + a última
+          expect(checks()).toBe(13)
+        },
+      )
+
+      test.each([
+        ['`confirmando` sem referência', 'confirmando', CONFIRMING],
+        ['`em_andamento` sem referência', 'em_andamento', IN_PROGRESS],
+      ])(
+        'depois de uma espera que acabou em recusa, outra tentativa recusada (%s) mostra a mensagem dela, não o fim da espera anterior',
+        async (_name, code, refusal) => {
+          await refusedFirst()
+          estado.mockReturnValue({ status: 200, body: { estado: 'recusado' } })
+          await advance(5_000)
+          expect(message()).toBe(ENDED.recusado)
+
+          initiate.mockResolvedValueOnce({ status: 200, body: refused(409, refusal, { code }) })
+          await click(button('Tentar de novo'))
+          await settle()
+          expect(focusedText()).toBe(refusal)
+          expect(panel().textContent).not.toContain(ENDED.recusado)
+          expect(notice().textContent).toBe('')
+          expect(actions()).toEqual(['Tentar de novo'])
+          expect(checks()).toBe(2)
         },
       )
 
@@ -1176,8 +1261,6 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       )
 
       test('`em_andamento`: a mensagem e "Tentar de novo", e a tela também espera ela; confirmada → a Confirmação dela', async () => {
-        const IN_PROGRESS =
-          'Seu pagamento anterior ainda está em andamento. Aguarde um instante antes de tentar de novo.'
         await refusedFirst('em_andamento', IN_PROGRESS)
         expect(focusedText()).toBe(IN_PROGRESS)
         expect(actions()).toEqual(['Tentar de novo'])
@@ -1223,8 +1306,16 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       )
     })
 
-    /** O Cartão marcado e o "Pagar" recusado pelo servidor, que indica a tentativa em curso. */
-    async function cardRefused(code: string, message: string, reference = ONGOING) {
+    /**
+     * O Cartão marcado e o "Pagar" recusado pelo servidor, que indica a tentativa em curso;
+     * `shown`: a mensagem em foco (a da recusa, ou o fim da espera que já acabou).
+     */
+    async function cardRefused(
+      code: string,
+      message: string,
+      reference = ONGOING,
+      shown = message,
+    ) {
       initiate.mockResolvedValueOnce({
         status: 200,
         body: refused(409, message, { code, details: { reference } }),
@@ -1233,7 +1324,7 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       await settle()
       await act(async () => void brickPay!(FORM).catch(() => undefined))
       await settle()
-      expect(focusedText()).toBe(message)
+      expect(focusedText()).toBe(shown)
     }
     const saying = (state: string): Reply => ({ status: 200, body: { estado: state } })
     const UNKNOWN: Reply = { status: 404, body: null }
@@ -1400,7 +1491,8 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
         await advance(2_999)
         expect(actions()).toEqual([])
         await advance(1)
-        expect(panel().textContent).toContain(CONFIRMING)
+        expect(panel().textContent).toContain(UNCHECKED)
+        expect(panel().textContent).not.toContain(CONFIRMING)
         expect(actions()).toEqual(['Tentar de novo'])
         expect(checks()).toBe(12)
         expect(estado.mock.calls.every(([ref]) => ref === REF)).toBe(true)
@@ -1462,8 +1554,9 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
         await generated(CARD)
         await advance(5_000)
         expect(checks()).toBe(1)
-        await cardRefused('confirmando', CONFIRMING, REF)
+        await cardRefused('confirmando', CONFIRMING, REF, UNCHECKED)
         expect(checks()).toBe(2)
+        expect(panel().textContent).not.toContain(CONFIRMING)
         expect(actions()).toEqual(['Tentar de novo'])
         await advance(60_000)
         expect(checks()).toBe(2)

@@ -981,6 +981,23 @@ describe('CardPanel — envio', () => {
     const checked = () => api.status.mock.calls.map(([reference]) => reference)
     const attemptState = (estado: string) =>
       api.status.mockResolvedValue({ ok: true, status: { estado } })
+    /** A espera acabou sem confirmação: a recusa genérica do cartão, ou o "não conferido". */
+    const REJECTED = 'Não foi possível aprovar o pagamento. Use outro cartão ou pague com Pix.'
+    const UNCHECKED = 'Não foi possível conferir o pagamento. Tente de novo.'
+    /** A mensagem à vista no painel (o parágrafo que recebe o foco). */
+    const message = () => cardPanel()!.querySelector('p[tabindex="-1"]')?.textContent
+    /** O que o leitor de tela ouve sem o foco mudar. */
+    const notice = () => cardPanel()!.querySelector('[data-slot="card-notice"]')
+    const tryAgain = () =>
+      act(() =>
+        fireEvent.click(within(cardPanel()!).getByRole('button', { name: 'Tentar de novo' })),
+      )
+    /** O estado da tentativa em curso só chega quando o teste mandar: a espera fica à vista. */
+    function pendingState() {
+      let answer!: (reply: unknown) => void
+      api.status.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+      return (reply: unknown) => act(async () => answer(reply))
+    }
 
     test.each(confirmingCases)(
       '%s → o Brick sai: a mensagem com o foco, sem "Pagar" nem outro botão; a espera confere aquela referência',
@@ -1025,25 +1042,96 @@ describe('CardPanel — envio', () => {
         await renderStep()
         await choose('Cartão de crédito')
         expect(await pay()).toBe('rejeitou')
-        expect(cardPanel()!.textContent).toContain(CONFIRMING)
+        expect(message()).toBe(REJECTED)
         expect(actions()).toEqual(['Tentar de novo'])
         expect(brickPlace()).toBeNull()
         expect(router.replace).not.toHaveBeenCalled()
 
-        act(() =>
-          fireEvent.click(within(cardPanel()!).getByRole('button', { name: 'Tentar de novo' })),
-        )
+        tryAgain()
         await settle()
         expect(document.activeElement).toBe(cardPanel())
         expect(sdk.bricks).toHaveLength(2)
         expect(brickPlace()).toBeTruthy()
         expect(cardPanel()!.textContent).not.toContain(CONFIRMING)
+        expect(cardPanel()!.textContent).not.toContain(REJECTED)
         expect(actions()).toEqual([])
 
         // outra tentativa: outra chamada, com token novo do Turnstile
         expect(await pay()).toBe('resolveu')
         expect(sent(1).turnstileToken).toBe('token-2')
         expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref-1')
+      },
+    )
+
+    test.each(
+      confirmingCases.flatMap(([name, outcome]) =>
+        ['recusado', 'cancelado', 'expirado'].map((estado) => [name, estado, outcome] as const),
+      ),
+    )(
+      '%s, a tentativa em curso %s → a mensagem dela sai e entra a recusa genérica, anunciada sem mexer no foco, com "Tentar de novo"',
+      async (_, estado, outcome) => {
+        const answer = pendingState()
+        api.initiate.mockResolvedValueOnce(outcome)
+        await renderStep()
+        await choose('Cartão de crédito')
+        expect(await pay()).toBe('rejeitou')
+        expect(message()).toBe(outcome.message)
+        expect(notice()!.textContent).toBe('')
+        expect(actions()).toEqual([])
+        // o cliente saiu da mensagem: o fim da espera não traz o foco de volta
+        act(() => radio('Pix').focus())
+
+        await answer({ ok: true, status: { estado } })
+        expect(message()).toBe(REJECTED)
+        expect(cardPanel()!.textContent).not.toContain(outcome.message)
+        expect(notice()!.textContent).toBe(REJECTED)
+        expect(document.activeElement).toBe(radio('Pix'))
+        expect(actions()).toEqual(['Tentar de novo'])
+        expect(brickPlace()).toBeNull()
+        expect(router.replace).not.toHaveBeenCalled()
+        expect(await axeViolations(cardPanel()!)).toEqual([])
+      },
+    )
+
+    test('a referência que o servidor não conhece (404) → "Não foi possível conferir o pagamento" no lugar da mensagem, anunciado, com "Tentar de novo"', async () => {
+      const answer = pendingState()
+      api.initiate.mockResolvedValueOnce(CONFIRMING_OUTCOMES['502 "pagamento recebido"'])
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+      expect(message()).toBe(RECEIVED)
+
+      await answer({ ok: false, httpStatus: 404 })
+      expect(message()).toBe(UNCHECKED)
+      expect(cardPanel()!.textContent).not.toContain(RECEIVED)
+      expect(notice()!.textContent).toBe(UNCHECKED)
+      expect(actions()).toEqual(['Tentar de novo'])
+      expect(brickPlace()).toBeNull()
+      expect(checked()).toEqual([ONGOING])
+    })
+
+    test.each([
+      ['`confirmando` sem referência', refused(409, CONFIRMING, { code: 'confirmando' })],
+      ['`em_andamento` sem referência', refused(409, IN_PROGRESS, { code: 'em_andamento' })],
+    ])(
+      'depois de uma espera que acabou em recusa, outra tentativa recusada (%s) mostra a mensagem dela, não o fim da espera anterior',
+      async (_, second) => {
+        attemptState('recusado')
+        api.initiate.mockResolvedValueOnce(CONFIRMING_OUTCOMES['502 "pagamento recebido"'])
+        api.initiate.mockResolvedValueOnce(second)
+        await renderStep()
+        await choose('Cartão de crédito')
+        expect(await pay()).toBe('rejeitou')
+        expect(message()).toBe(REJECTED)
+
+        tryAgain()
+        await settle()
+        expect(await pay()).toBe('rejeitou')
+        expect(focusedText()).toBe(second.message)
+        expect(cardPanel()!.textContent).not.toContain(REJECTED)
+        expect(notice()!.textContent).toBe('')
+        expect(actions()).toEqual(['Tentar de novo'])
+        expect(checked()).toEqual([ONGOING])
       },
     )
 
@@ -1055,6 +1143,24 @@ describe('CardPanel — envio', () => {
         vi.useRealTimers()
       })
       const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+      /** O Cartão marcado e o "Pagar" recusado com o 409 `confirmando`, no relógio falso. */
+      async function refusedOnFakeClock() {
+        api.initiate.mockResolvedValueOnce(CONFIRMING_OUTCOMES['409 `confirmando`'])
+        render(tree())
+        act(() => checkout.save({ cpf: CPF }))
+        await advance(0)
+        act(() => fireEvent.click(radio('Cartão de crédito')))
+        await advance(0)
+        await act(
+          async () =>
+            void lastBrick()
+              .settings.callbacks.onSubmit(FORM)
+              .catch(() => {}),
+        )
+        await advance(0)
+        expect(focusedText()).toBe(CONFIRMING)
+        expect(actions()).toEqual([])
+      }
 
       test.each([
         ['`aguardando`', { ok: true, status: { estado: 'aguardando' } }],
@@ -1063,27 +1169,17 @@ describe('CardPanel — envio', () => {
         '1 minuto sem confirmação (%s): confere uma última vez e "Tentar de novo" traz o Brick de volta',
         async (_, reply) => {
           api.status.mockResolvedValue(reply)
-          api.initiate.mockResolvedValueOnce(CONFIRMING_OUTCOMES['409 `confirmando`'])
-          render(tree())
-          act(() => checkout.save({ cpf: CPF }))
-          await advance(0)
-          act(() => fireEvent.click(radio('Cartão de crédito')))
-          await advance(0)
-          await act(
-            async () =>
-              void lastBrick()
-                .settings.callbacks.onSubmit(FORM)
-                .catch(() => {}),
-          )
-          await advance(0)
-          expect(focusedText()).toBe(CONFIRMING)
-          expect(actions()).toEqual([])
+          await refusedOnFakeClock()
 
           await advance(59_999)
+          expect(message()).toBe(CONFIRMING)
+          expect(notice()!.textContent).toBe('')
           expect(actions()).toEqual([])
           expect(brickPlace()).toBeNull()
           await advance(1)
-          expect(cardPanel()!.textContent).toContain(CONFIRMING)
+          expect(message()).toBe(UNCHECKED)
+          expect(cardPanel()!.textContent).not.toContain(CONFIRMING)
+          expect(notice()!.textContent).toBe(UNCHECKED)
           expect(actions()).toEqual(['Tentar de novo'])
           expect(brickPlace()).toBeNull()
           // 1 na hora + 11 a cada 5 s + a última, todas da tentativa em curso
@@ -1092,14 +1188,28 @@ describe('CardPanel — envio', () => {
           await advance(60_000)
           expect(checked()).toHaveLength(13)
 
-          act(() =>
-            fireEvent.click(within(cardPanel()!).getByRole('button', { name: 'Tentar de novo' })),
-          )
+          tryAgain()
           await advance(0)
           expect(document.activeElement).toBe(cardPanel())
           expect(sdk.bricks).toHaveLength(2)
           expect(brickPlace()).toBeTruthy()
           expect(cardPanel()!.textContent).not.toContain(CONFIRMING)
+          expect(cardPanel()!.textContent).not.toContain(UNCHECKED)
+        },
+      )
+
+      test.each(['recusado', 'cancelado', 'expirado'])(
+        'a última consulta do minuto diz %s → a recusa genérica, não o "não conferido"',
+        async (estado) => {
+          await refusedOnFakeClock()
+          await advance(59_999)
+          expect(message()).toBe(CONFIRMING)
+          attemptState(estado)
+          await advance(1)
+          expect(message()).toBe(REJECTED)
+          expect(notice()!.textContent).toBe(REJECTED)
+          expect(actions()).toEqual(['Tentar de novo'])
+          expect(checked()).toHaveLength(13)
         },
       )
     })

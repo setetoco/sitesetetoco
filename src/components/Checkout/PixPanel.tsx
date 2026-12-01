@@ -39,6 +39,8 @@ type Problem = {
   action: 'confirm' | 'retry' | 'cart' | 'renew' | 'wait'
   /** No `confirm` do `total_mudou`: o total dos produtos que o servidor vai cobrar. */
   productsCents?: number
+  /** A mensagem é a do pagamento "sendo confirmado": acabada a espera, o que houve entra no lugar. */
+  confirming?: true
 }
 
 /** O código que saiu da tela: o motivo, em 1 linha. */
@@ -48,7 +50,17 @@ const ENDED = {
   recusado: 'O pagamento deste código Pix não foi aprovado. Gere um novo para pagar.',
 } as const
 /** A referência que o servidor não conhece (400/404): a espera para. */
-const UNCHECKED = 'Não foi possível conferir o pagamento. Tente de novo.'
+export const UNCHECKED = 'Não foi possível conferir o pagamento. Tente de novo.'
+
+/**
+ * Como a espera de uma tentativa em curso acabou sem confirmação: o estado final dela, ou
+ * não conferida (`unchecked`: referência desconhecida, sem resposta ou o minuto passou).
+ */
+type Unconfirmed = keyof typeof ENDED | 'unchecked'
+/** A tentativa em curso: a mensagem do `confirmando` (o `em_andamento` não tem) e o fim da espera. */
+type Ongoing = { reference: string; until: string; message: string | null; end: Unconfirmed | null }
+/** A espera da tentativa em curso acabou sem confirmação. */
+const finished = (end: Unconfirmed) => (ongoing: Ongoing | null) => ongoing && { ...ongoing, end }
 
 /** O botão de gerar pelo que houve antes (`cart` é o link do carrinho; `wait` não tem botão). */
 const GENERATE_LABEL = {
@@ -180,12 +192,13 @@ function PixResult({
  * aba à vista (escondida, para; ao voltar, confere na hora), uma consulta por vez
  * (sair ou pausar aborta a que está no ar). Para em estado final:
  * - `pago`/`em_analise` → `paid`;
- * - `expirado`/`cancelado`/`recusado` → `ended` com o motivo;
+ * - `expirado`/`cancelado`/`recusado` → `ended` com o estado;
  * - 400/404 (referência que o servidor não conhece) → `lost`;
  * - sem conexão ou 503: segue no próximo ciclo, sem aviso.
  * No `until` a espera para e o estado é conferido uma última vez, com prazo de
- * 10 s: o Pix pago no último instante vai ao `paid`; cancelado ou recusado, ao `ended`
- * com o motivo; qualquer outra resposta, ou nenhuma, ao `ended` ("venceu").
+ * 10 s: o Pix pago no último instante vai ao `paid`; expirado, cancelado ou recusado, ao
+ * `ended` com o estado; qualquer outra resposta, ou nenhuma, ao `ended` sem estado
+ * (`null`: o prazo passou).
  * Um `round` novo recomeça a espera (depois do `lost`) já com uma consulta.
  */
 function useStatusWatch(
@@ -193,12 +206,12 @@ function useStatusWatch(
   round: number,
   on: {
     paid: (reference: string) => void
-    ended: (message: string) => void
+    ended: (state: keyof typeof ENDED | null) => void
     lost: () => void
   },
 ) {
   const paid = useEffectEvent((reference: string) => on.paid(reference))
-  const ended = useEffectEvent((message: string) => on.ended(message))
+  const ended = useEffectEvent((state: keyof typeof ENDED | null) => on.ended(state))
   const lost = useEffectEvent(() => on.lost())
   const reference = watch?.reference
   const until = watch?.until
@@ -242,7 +255,7 @@ function useStatusWatch(
         }
         if (estado !== 'aguardando') {
           stop()
-          return ended(ENDED[estado])
+          return ended(estado)
         }
       } else if (result.httpStatus === 400 || result.httpStatus === 404) {
         stop()
@@ -271,7 +284,9 @@ function useStatusWatch(
       if (current.signal.aborted) return
       current.abort()
       if (estado === 'pago' || estado === 'em_analise') return paid(reference)
-      ended(estado === 'cancelado' || estado === 'recusado' ? ENDED[estado] : ENDED.expirado)
+      ended(
+        estado === 'expirado' || estado === 'cancelado' || estado === 'recusado' ? estado : null,
+      )
     }
     const left = Date.parse(until) - Date.now()
     if (left <= MAX_TIMEOUT_MS) clock = setTimeout(() => void expire(), Math.max(0, left))
@@ -297,13 +312,15 @@ function useStatusWatch(
  * curso. Da tentativa só vale o estado: o `pix` que o estado traga nunca entra na tela
  * (o QR de outra aba pode cobrar outro frete ou endereço). Confirmada → a Confirmação
  * dela; senão (outro estado final, referência desconhecida, o minuto passou) a espera
- * dela acaba e o painel deixa tentar de novo. Se ela é a do código na tela, uma consulta
- * só: enquanto a espera do código roda, é ela que a confere, no ritmo dele, e a da
- * tentativa só conta o minuto; o código saiu ou a espera dele parou, a da tentativa segue.
+ * dela acaba, com o que houve em `unconfirmed` (até outra espera ou outro código), e o
+ * painel deixa tentar de novo. Se ela é a do código na tela, uma consulta só: enquanto a
+ * espera do código roda, é ela que a confere, no ritmo dele, e a da tentativa só conta o
+ * minuto; o código saiu ou a espera dele parou, a da tentativa segue.
  * - `confirm(message, reference?)`, o `confirmando` ("sendo confirmado"): espera a
  *   `reference` do servidor ou, sem ela, a do código que saiu desta tela (o Pix pago no
  *   último instante; sem nenhum, nada a esperar), com a mensagem em `confirming` (os
- *   painéis a mostram sem nenhum botão de pagar);
+ *   painéis a mostram sem nenhum botão de pagar). Acabada sem confirmação, o painel que
+ *   guardou a mensagem a troca pelo que houve (`unconfirmed`);
  * - `follow(reference)`, o `em_andamento` (a tentativa anterior ainda sem resposta): a
  *   mesma espera, sem mensagem (o painel segue com a dele e "Tentar de novo").
  */
@@ -311,11 +328,7 @@ export function usePixWatch() {
   const router = useRouter()
   const [shown, setShown] = useState<ShownPix | null>(null)
   const [ended, setEnded] = useState<{ reference: string; message: string } | null>(null)
-  const [ongoing, setOngoing] = useState<{
-    reference: string
-    until: string
-    message: string | null
-  } | null>(null)
+  const [ongoing, setOngoing] = useState<Ongoing | null>(null)
   const [lost, setLost] = useState(false)
   const [round, setRound] = useState(0)
   /** O código saiu com o foco no painel: o foco vai ao "Gerar novo código". */
@@ -323,9 +336,11 @@ export function usePixWatch() {
 
   const paid = (reference: string) =>
     router.replace(`/checkout/confirmacao/${encodeURIComponent(reference)}`)
+  /** A tentativa em curso com a espera ainda rodando. */
+  const awaited = ongoing?.end ? null : ongoing
   /** A tentativa em curso é a do código na tela, e a espera dele, rodando, já a confere. */
-  const covered = ongoing !== null && ongoing.reference === shown?.reference && !lost
-  const coveredUntil = covered ? ongoing.until : null
+  const covered = awaited !== null && awaited.reference === shown?.reference && !lost
+  const coveredUntil = covered ? awaited.until : null
 
   // O código na tela.
   useStatusWatch(
@@ -333,26 +348,34 @@ export function usePixWatch() {
     round,
     {
       paid,
-      ended: (message) => {
+      // Sem estado final no vencimento (o servidor ainda diz "aguardando", ou nada): venceu.
+      ended: (state) => {
         if (!shown) return
         endFocusRef.current = document.activeElement?.closest('[data-slot="pix-panel"]') != null
         setShown(null)
         setLost(false)
-        setEnded({ reference: shown.reference, message })
+        setEnded({ reference: shown.reference, message: ENDED[state ?? 'expirado'] })
       },
       lost: () => setLost(true),
     },
   )
   // A tentativa em curso.
   useStatusWatch(
-    ongoing && !covered ? { reference: ongoing.reference, until: ongoing.until, now: true } : null,
+    awaited && !covered ? { reference: awaited.reference, until: awaited.until, now: true } : null,
     0,
-    { paid, ended: () => setOngoing(null), lost: () => setOngoing(null) },
+    {
+      paid,
+      ended: (state) => setOngoing(finished(state ?? 'unchecked')),
+      lost: () => setOngoing(finished('unchecked')),
+    },
   )
   // A tentativa em curso conferida pela espera do código: aqui só o minuto dela.
   useEffect(() => {
     if (!coveredUntil) return
-    const timer = setTimeout(() => setOngoing(null), Date.parse(coveredUntil) - Date.now())
+    const timer = setTimeout(
+      () => setOngoing(finished('unchecked')),
+      Date.parse(coveredUntil) - Date.now(),
+    )
     return () => clearTimeout(timer)
   }, [coveredUntil])
 
@@ -367,13 +390,14 @@ export function usePixWatch() {
   const confirm = useCallback(
     (message: string, reference?: string) => {
       const target = reference ?? lastReference
-      if (!target) return
-      setOngoing({ reference: target, message, until: confirmUntil() })
+      if (target) setOngoing({ reference: target, message, until: confirmUntil(), end: null })
+      // Nada a esperar: a espera anterior, se já acabou, não fala por esta mensagem.
+      else setOngoing((current) => (current?.end ? null : current))
     },
     [lastReference],
   )
   const follow = useCallback((reference: string) => {
-    setOngoing({ reference, message: null, until: confirmUntil() })
+    setOngoing({ reference, message: null, until: confirmUntil(), end: null })
   }, [])
   const watchAgain = useCallback(() => {
     setLost(false)
@@ -389,7 +413,8 @@ export function usePixWatch() {
   return {
     shown,
     ended: ended?.message ?? null,
-    confirming: ongoing?.message ?? null,
+    confirming: awaited?.message ?? null,
+    unconfirmed: ongoing?.end ?? null,
     lost,
     show,
     confirm,
@@ -421,7 +446,8 @@ export function usePixWatch() {
  *   - `itens` ou 409 sem `code` (estoque, preço, carrinho já comprado): "Voltar ao carrinho";
  *   - `confirmando` (o pagamento anterior está sendo confirmado): a mensagem, sem botão
  *     de gerar nem código, enquanto a tela confere a tentativa (`pix.confirming`, também
- *     a do Cartão); sem confirmação, "Tentar de novo";
+ *     a do Cartão); sem confirmação, o que houve no lugar da mensagem (o motivo do
+ *     `ENDED`, ou o "não conferido"), anunciado sem mexer no foco, com "Tentar de novo";
  *   - `em_andamento` (a tentativa anterior ainda sem resposta): "Tentar de novo", e a
  *     tela também confere a tentativa, se o servidor a indicou;
  *   - Turnstile sem token (a verificação que nem carregou tem texto próprio, que diz o
@@ -520,7 +546,7 @@ export function PixPanel({
       case 'wait':
         // Enquanto a tela confere o pagamento anterior, o "Tentar de novo" não aparece.
         pix.confirm(message, refused.reference)
-        return { message, action: 'retry' }
+        return { message, action: 'retry', confirming: true }
       case 'ongoing':
         // A tentativa anterior, se o servidor a indicou, também é conferida (paga → a
         // Confirmação), com o "Tentar de novo" à vista.
@@ -543,8 +569,16 @@ export function PixPanel({
     }
   }
 
+  /** A espera do "sendo confirmado" deste painel acabou sem confirmação: o que houve. */
+  const unconfirmed =
+    problem?.confirming && pix.unconfirmed
+      ? pix.unconfirmed === 'unchecked'
+        ? UNCHECKED
+        : ENDED[pix.unconfirmed]
+      : null
   /**
-   * O que há a dizer sem código na tela: o pagamento sendo confirmado, a recusa, ou o
+   * O que há a dizer sem código na tela: o pagamento sendo confirmado, a recusa (a do
+   * "sendo confirmado", acabada a espera, com o que houve no lugar da mensagem), ou o
    * motivo do código que saiu. O "Confirmar" do `total_mudou` só aparece com o resumo já
    * no total que o servidor vai cobrar; com outro, "Tentar de novo" (que manda o do
    * resumo, e o servidor confere outra vez).
@@ -552,7 +586,9 @@ export function PixPanel({
   const refusal: Problem | null =
     problem?.productsCents !== undefined && problem.productsCents !== productsCents
       ? { message: GENERIC, action: 'retry' }
-      : problem
+      : problem && unconfirmed
+        ? { ...problem, message: unconfirmed }
+        : problem
   const view: Problem | null = pix.confirming
     ? { message: pix.confirming, action: 'wait' }
     : (refusal ?? (ended ? { message: ended, action: 'renew' } : null))
@@ -561,10 +597,12 @@ export function PixPanel({
       ? null
       : GENERATE_LABEL[view?.action ?? 'first']
   /**
-   * O que o leitor ouve sem o foco mudar (a espera que parou, o código que saiu): só o
-   * que está à vista, nada enquanto a mensagem da tentativa sendo confirmada o cobre.
+   * O que o leitor ouve sem o foco mudar (a espera que parou, o código que saiu, o fim da
+   * espera do "sendo confirmado"): só o que está à vista, nada enquanto a mensagem da
+   * tentativa sendo confirmada o cobre.
    */
-  const notice = pix.confirming ? '' : shown ? (lost ? UNCHECKED : '') : (ended ?? '')
+  const said = shown ? (lost ? UNCHECKED : '') : (unconfirmed ?? ended ?? '')
+  const notice = pix.confirming ? '' : said
 
   return (
     <div data-slot="pix-panel" className="grid justify-items-start gap-3.5">

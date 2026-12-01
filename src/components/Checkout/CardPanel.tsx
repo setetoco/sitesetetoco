@@ -18,7 +18,7 @@ import { initiateCheckoutPayment } from './api'
 import { watchBrickA11y } from './brickA11y'
 import { useCheckoutState } from './CheckoutState'
 import { BLOCKED, GENERIC, paymentRefusal, ROBOT } from './paymentRefusal'
-import { cartSecret, type usePixWatch } from './PixPanel'
+import { cartSecret, UNCHECKED, type usePixWatch } from './PixPanel'
 import {
   useMercadoPago,
   type BrickController,
@@ -268,6 +268,8 @@ type CardProblem = {
   action: 'retry' | 'wait' | 'confirm' | 'cart'
   /** No `confirm` do `total_mudou`: o total dos produtos que o servidor vai cobrar. */
   productsCents?: number
+  /** A mensagem é a do pagamento "sendo confirmado": acabada a espera, o que houve entra no lugar. */
+  confirming?: true
 }
 
 type CardPanelProps = {
@@ -307,9 +309,11 @@ type CardPanelProps = {
  * - a tentativa em curso (`confirmando`, também o 502 do cartão cobrado e não registrado;
  *   `em_andamento`): o Brick sai, e fica a mensagem com o foco. No `confirmando`, a tela
  *   espera a tentativa que o servidor indicou (`watch.confirm`, a mesma espera do Pix),
- *   sem nenhum botão; confirmada → a Confirmação dela; senão, "Tentar de novo" traz o
- *   Brick de volta. No `em_andamento`, "Tentar de novo" já à vista, e a tentativa
- *   indicada também é conferida (`watch.follow`).
+ *   sem nenhum botão; confirmada → a Confirmação dela; senão, o que houve entra no lugar
+ *   da mensagem (`watch.unconfirmed`: recusada, cancelada ou expirada → a recusa genérica
+ *   do cartão; não conferida → o "não conferido" do Pix), anunciado sem mexer no foco, e
+ *   "Tentar de novo" traz o Brick de volta. No `em_andamento`, "Tentar de novo" já à
+ *   vista, e a tentativa indicada também é conferida (`watch.follow`).
  * Com uma tentativa sendo confirmada (`watch.confirming`, também a que veio do Pix), o
  * painel mostra só a mensagem dela: nada a pagar de novo.
  */
@@ -415,7 +419,7 @@ export function CardPanel({
         return null
       case 'wait':
         watch.confirm(message, refused.reference)
-        return { message, action: 'wait' }
+        return { message, action: 'wait', confirming: true }
       case 'ongoing':
         if (refused.reference) watch.follow(refused.reference)
         return { message, action: 'wait' }
@@ -442,15 +446,25 @@ export function CardPanel({
     return sending
   }
 
+  /** A espera do "sendo confirmado" deste painel acabou sem confirmação: o que houve. */
+  const unconfirmed =
+    problem?.confirming && watch.unconfirmed
+      ? watch.unconfirmed === 'unchecked'
+        ? UNCHECKED
+        : cardRejectionMessage('')
+      : null
   /**
-   * A tentativa sendo confirmada vem antes de tudo (só a mensagem dela). O "Confirmar" do
+   * A tentativa sendo confirmada vem antes de tudo (só a mensagem dela); acabada a espera
+   * sem confirmação, o que houve no lugar da mensagem guardada. O "Confirmar" do
    * `total_mudou` só com o resumo já no total que o servidor vai cobrar.
    */
   const view: CardProblem | null = watch.confirming
     ? { message: watch.confirming, action: 'wait' }
     : problem?.productsCents !== undefined && problem.productsCents !== productsCents
       ? { message: GENERIC, action: 'retry' }
-      : problem
+      : problem && unconfirmed
+        ? { ...problem, message: unconfirmed }
+        : problem
   const brick = !view || view.action === 'retry'
   /** O botão que traz o Brick de volta (nenhum enquanto a tentativa é conferida). */
   const brickBack =
@@ -509,6 +523,11 @@ export function CardPanel({
           <Link href="/carrinho">Voltar ao carrinho</Link>
         </Button>
       ) : null}
+      {/* O fim da espera troca a mensagem sem mexer no foco: o leitor ouve por aqui. Desde o
+          1º desenho, para o anúncio sair (docs/design.md, Formulários 6). */}
+      <p data-slot="card-notice" aria-live="polite" className="sr-only">
+        {unconfirmed ?? ''}
+      </p>
       {/* O desafio da Cloudflare, se ela pedir interação (sem ela, nada aparece). */}
       <div ref={container} className="empty:hidden" />
     </div>
