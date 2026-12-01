@@ -14,6 +14,7 @@ import {
   guideInCartPage,
   openDelivery,
   seedCheckoutCatalog,
+  waitForFiniteAnimations,
 } from '../helpers/checkoutE2e'
 import { refreshPage } from '../helpers/devCache'
 import { installObservers, measures, settle } from '../helpers/slowPhone'
@@ -420,11 +421,14 @@ test.describe('Entrega do checkout', () => {
     await expectDeliveryReady(page)
     await expect(page.locator('[data-slot="shipping-skeleton"]')).toBeVisible()
     await expect(summaryShipping(page)).toHaveText('EntregaA escolher')
+    // Medido depois da entrada do resumo: no meio dela o `transform` muda as casas decimais.
+    await waitForFiniteAnimations(page)
     const before = (await cartSummary(page).boundingBox())!.height
 
     release()
     await expect(deliveryOption(page, PAC)).toBeChecked()
     await expect(summaryShipping(page)).toHaveText('EntregaCorreios PAC R$ 24,90')
+    await waitForFiniteAnimations(page)
     const after = (await cartSummary(page).boundingBox())!.height
     expect(after).toBe(before)
   })
