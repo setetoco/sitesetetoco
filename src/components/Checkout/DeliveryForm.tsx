@@ -271,7 +271,7 @@ function Card({
  *   viva das opções o anuncia, como anuncia as opções.
  * - Envio sem frete escolhido com um CEP válido (também consultando) nunca passa:
  *   "Escolha uma forma de envio." no cartão e no resumo, até haver escolha. O envio
- *   válido grava o serviço e o preço da opção marcada na tela.
+ *   válido grava o serviço, o preço e o prazo da opção marcada na tela.
  * - `onShippingChange` (o resumo do pedido): o nome e o preço da opção marcada a cada
  *   mudança, `null` quando nenhuma fica marcada.
  * - `onQuotingChange` (o resumo do pedido): `true` enquanto a cotação de um CEP novo (ou o
@@ -640,7 +640,13 @@ export function DeliveryForm({
       contact: knownFields(contactSchema, values) as CheckoutContact,
       cpf: values.cpf,
       delivery: knownFields(deliverySchema, values) as CheckoutDelivery,
-      shipping: { service: chosen.servico, seenCents: chosen.precoCentavos },
+      shipping: {
+        service: chosen.servico,
+        seenCents: chosen.precoCentavos,
+        minDays: chosen.prazoMin,
+        maxDays: chosen.prazoMax,
+        chegaAte: chosen.chegaAte,
+      },
     })
     router.push('/checkout/pagamento')
   }

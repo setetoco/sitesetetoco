@@ -309,7 +309,7 @@ test.describe('Entrega do checkout', () => {
 
     const stored = await page.evaluate(() => sessionStorage.getItem('checkout'))
     expect(JSON.parse(stored ?? 'null')).toEqual({
-      version: 1,
+      version: 2,
       email: BUYER.email,
       contact: { name: BUYER.name, phone: BUYER.phone },
       delivery: {
@@ -323,7 +323,14 @@ test.describe('Entrega do checkout', () => {
         recipient: BUYER.recipient,
         reference: BUYER.reference,
       },
-      shipping: { service: 'pac', seenCents: 2490 },
+      // O prazo do PAC na tela (5 a 7 dias úteis) e o dia de chegada da cotação.
+      shipping: {
+        service: 'pac',
+        seenCents: 2490,
+        minDays: 5,
+        maxDays: 7,
+        chegaAte: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      },
     })
     const storage = await allStorage(page)
     expect(storage).not.toContain(BUYER_CPF)

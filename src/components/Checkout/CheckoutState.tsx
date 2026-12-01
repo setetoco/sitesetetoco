@@ -19,8 +19,21 @@ export type CheckoutData = {
   /** Só em memória: nunca vai ao `sessionStorage` (nem a nenhum outro armazenamento). */
   cpf: string | null
   delivery: CheckoutDelivery | null
-  /** O serviço escolhido e o valor que o cliente viu; o servidor recota e confere. */
-  shipping: { service: ShippingServiceKey; seenCents: number } | null
+  /**
+   * O serviço escolhido e o valor que o cliente viu (o servidor recota e confere) e o
+   * prazo da mesma cotação, só para a tela do Pagamento (não vai ao servidor).
+   */
+  shipping: CheckoutShipping | null
+}
+
+type CheckoutShipping = {
+  service: ShippingServiceKey
+  seenCents: number
+  /** Dias úteis, já com os dias para postar (`prazoMin`/`prazoMax` da cotação). */
+  minDays: number
+  maxDays: number
+  /** O "chega até" da cotação, `YYYY-MM-DD` (dia de São Paulo). */
+  chegaAte: string
 }
 
 /** Campo que a Entrega deve focar ao abrir (pedido do Pagamento, vale uma vez). */
@@ -49,7 +62,7 @@ const KEY = 'checkout'
  * Versão do formato gravado: mudou o formato, sobe o número, e o que estava
  * gravado com outro é descartado na leitura.
  */
-const VERSION = 1
+const VERSION = 2
 
 /** O formato gravado, sem o CPF; o que não passar (velho, corrompido) é descartado. */
 const storedSchema = z.object({
@@ -61,7 +74,11 @@ const storedSchema = z.object({
     .object({
       service: z.enum(SHIPPING_SERVICES.map((s) => s.key)),
       seenCents: z.number().int().nonnegative(),
+      minDays: z.number().int().nonnegative(),
+      maxDays: z.number().int().nonnegative(),
+      chegaAte: z.iso.date(),
     })
+    .refine(({ minDays, maxDays }) => minDays <= maxDays)
     .nullable(),
 })
 

@@ -60,11 +60,18 @@ const DELIVERY: CheckoutDelivery = {
   city: 'São Paulo',
   state: 'SP',
 }
-const SHIPPING = { service: 'pac', seenCents: 2350 } as const
+/** O serviço, o valor visto e o prazo da cotação (o prazo é só da tela do Pagamento). */
+const SHIPPING = {
+  service: 'pac',
+  seenCents: 2350,
+  minDays: 5,
+  maxDays: 7,
+  chegaAte: '2026-11-27',
+} as const
 
 /** O que a Entrega grava ao continuar (tudo menos o CPF). */
 const STORED = {
-  version: 1,
+  version: 2,
   email: EMAIL,
   contact: CONTACT,
   delivery: DELIVERY,
@@ -137,7 +144,7 @@ describe('useCheckoutState', () => {
     act(() => result.current.save(partial))
     expect(storedRaw()).not.toContain(CPF)
     expect(JSON.parse(storedRaw()!)).toEqual({
-      version: 1,
+      version: 2,
       email: null,
       contact: null,
       delivery: null,
@@ -198,10 +205,32 @@ describe('useCheckoutState', () => {
     expect(storedRaw()).toBeNull()
   })
 
+  // A versão 1 guardava só o serviço e o valor do frete: sem o prazo o Pagamento não monta o
+  // resumo da Entrega. Ela é apagada e o checkout começa vazio (volta à Entrega).
+  test('formato da versão 1 (frete sem prazo) é descartado e apagado', () => {
+    const { minDays: _min, maxDays: _max, chegaAte: _day, ...oldShipping } = SHIPPING
+    sessionStorage.setItem(KEY, JSON.stringify({ ...STORED, version: 1, shipping: oldShipping }))
+    const { result } = renderState()
+    expect(result.current).toMatchObject({ hydrated: true, email: null, shipping: null })
+    expect(storedRaw()).toBeNull()
+  })
+
+  test.each<[string, object]>([
+    ['sem o dia de chegada', { chegaAte: undefined }],
+    ['dia de chegada fora do formato', { chegaAte: '27/11/2026' }],
+    ['prazo máximo menor que o mínimo', { minDays: 7, maxDays: 5 }],
+    ['prazo não inteiro', { minDays: 1.5 }],
+  ])('prazo inválido (%s) é descartado e apagado', (_case, change) => {
+    sessionStorage.setItem(KEY, JSON.stringify({ ...STORED, shipping: { ...SHIPPING, ...change } }))
+    const { result } = renderState()
+    expect(result.current.shipping).toBeNull()
+    expect(storedRaw()).toBeNull()
+  })
+
   test('formato corrompido (JSON quebrado ou campo inválido) é descartado e apagado', () => {
     for (const raw of [
       '{quebrado',
-      JSON.stringify({ ...STORED, shipping: { service: 'x', seenCents: 100 } }),
+      JSON.stringify({ ...STORED, shipping: { ...SHIPPING, service: 'x' } }),
     ]) {
       sessionStorage.setItem(KEY, raw)
       const { result, unmount } = renderState()

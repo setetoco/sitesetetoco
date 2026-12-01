@@ -274,7 +274,7 @@ describe('DeliveryForm: valores iniciais (spec "Telas" 14)', () => {
     sessionStorage.setItem(
       'checkout',
       JSON.stringify({
-        version: 1,
+        version: 2,
         email: EMAIL,
         contact: CONTACT,
         delivery: DELIVERY,
@@ -495,7 +495,14 @@ describe('DeliveryForm: envio válido', () => {
     }
     expect(sessionStorage.getItem('checkout')).not.toContain(CPF)
     // 13C3B: o frete escolhido e o valor que o cliente viu
-    expect(checkout.shipping).toEqual({ service: 'pac', seenCents: 1890 })
+    expect(checkout.shipping).toEqual({
+      service: 'pac',
+      seenCents: 1890,
+      // o prazo da opção marcada, só para o resumo da Entrega no Pagamento
+      minDays: 6,
+      maxDays: 9,
+      chegaAte: '2026-11-26',
+    })
     // durante o envio (e até a troca de tela) o botão fica bloqueado, sem perder o foco
     expect(button.getAttribute('aria-disabled')).toBe('true')
   })
@@ -888,7 +895,7 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     sessionStorage.setItem(
       'checkout',
       JSON.stringify({
-        version: 1,
+        version: 2,
         email: EMAIL,
         contact: CONTACT,
         delivery: DELIVERY,
@@ -1416,7 +1423,16 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     route.mockResolvedValue(ok(BOTH))
     const { rerender } = render(shop(false))
     act(() =>
-      checkout.save({ delivery: DELIVERY, shipping: { service: 'sedex', seenCents: 3450 } }),
+      checkout.save({
+        delivery: DELIVERY,
+        shipping: {
+          service: 'sedex',
+          seenCents: 3450,
+          minDays: 2,
+          maxDays: 3,
+          chegaAte: '2026-11-20',
+        },
+      }),
     )
     rerender(shop())
     await waitFor(() => expect(radio('SEDEX').checked).toBe(true))
@@ -1428,11 +1444,17 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     sessionStorage.setItem(
       'checkout',
       JSON.stringify({
-        version: 1,
+        version: 2,
         email: EMAIL,
         contact: CONTACT,
         delivery: DELIVERY,
-        shipping: { service: 'sedex', seenCents: 3450 },
+        shipping: {
+          service: 'sedex',
+          seenCents: 3450,
+          minDays: 2,
+          maxDays: 3,
+          chegaAte: '2026-11-20',
+        },
       }),
     )
     route.mockResolvedValue(ok(BOTH))
@@ -1752,7 +1774,13 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
         contact: CONTACT,
         cpf: CPF,
         delivery: DELIVERY,
-        shipping: { service: 'pac', seenCents: 1890 },
+        shipping: {
+          service: 'pac',
+          seenCents: 1890,
+          minDays: 6,
+          maxDays: 9,
+          chegaAte: '2026-11-26',
+        },
       }),
     )
     rerender(shop())
@@ -1783,7 +1811,13 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     expect(radio('SEDEX').checked).toBe(true)
     await submit()
     await waitFor(() => expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/pagamento'))
-    expect(checkout.shipping).toEqual({ service: 'sedex', seenCents: 3990 })
+    expect(checkout.shipping).toEqual({
+      service: 'sedex',
+      seenCents: 3990,
+      minDays: 2,
+      maxDays: 3,
+      chegaAte: '2026-11-20',
+    })
   })
 
   test('onShippingChange: nome e valor ao escolher e na recotação com outro preço; null quando a escolha cai', async () => {
