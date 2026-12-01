@@ -263,10 +263,10 @@ describe('Icon: componente único de ícone', () => {
  * sempre fora do leitor de tela e com o traço do protótipo em cada tamanho.
  */
 describe('Illustration: ilustração decorativa, grande, sempre oculta', () => {
-  test('três tamanhos do protótipo: cartão 56, painel 110 e marca-d’água 220 px', () => {
+  test('quatro tamanhos do protótipo: cartão 56, painel 110, marca-d’água 220 e fundo 520 px', () => {
     expect(
       Object.fromEntries(Object.entries(ILLUSTRATION_SIZES).map(([k, v]) => [k, v.px])),
-    ).toEqual({ card: 56, panel: 110, watermark: 220 })
+    ).toEqual({ card: 56, panel: 110, watermark: 220, backdrop: 520 })
     for (const [size, { px }] of Object.entries(ILLUSTRATION_SIZES)) {
       const { container } = render(
         <Illustration name="heptagram" size={size as keyof typeof ILLUSTRATION_SIZES} />,
@@ -280,7 +280,7 @@ describe('Illustration: ilustração decorativa, grande, sempre oculta', () => {
     }
   })
 
-  test('traço do protótipo por tamanho (no desenho de 24): cartão 1.3, painel 1.1, marca-d’água 0.6', () => {
+  test('traço do protótipo por tamanho (no desenho de 24): cartão 1.3, painel 1.1, marca-d’água 0.6, fundo 0.45', () => {
     for (const [size, { strokeWidth }] of Object.entries(ILLUSTRATION_SIZES)) {
       const { container } = render(
         <Illustration name="candle" size={size as keyof typeof ILLUSTRATION_SIZES} />,
@@ -291,6 +291,7 @@ describe('Illustration: ilustração decorativa, grande, sempre oculta', () => {
     expect(ILLUSTRATION_SIZES.card.strokeWidth).toBe(1.3)
     expect(ILLUSTRATION_SIZES.panel.strokeWidth).toBe(1.1)
     expect(ILLUSTRATION_SIZES.watermark.strokeWidth).toBe(0.6)
+    expect(ILLUSTRATION_SIZES.backdrop.strokeWidth).toBe(0.45)
   })
 
   test('sempre decorativa: oculta do leitor de tela, sem rótulo possível', () => {

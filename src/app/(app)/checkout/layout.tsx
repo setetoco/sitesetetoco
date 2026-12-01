@@ -21,8 +21,8 @@ export default function CheckoutLayout({ children }: { children: ReactNode }) {
     <CheckoutStateProvider>
       <Illustration
         name="heptagram"
-        size="watermark"
-        className="pointer-events-none fixed -right-35 -bottom-35 size-130 text-texto-secundario opacity-5"
+        size="backdrop"
+        className="pointer-events-none fixed -right-35 -bottom-35 text-texto-secundario opacity-5"
       />
       <div className="relative">{children}</div>
     </CheckoutStateProvider>
