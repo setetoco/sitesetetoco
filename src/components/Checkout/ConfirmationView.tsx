@@ -257,8 +257,9 @@ function ConfirmationSkeleton() {
  * estado leva o foco ao título novo (o foco é o anúncio). Sem JavaScript, o aviso
  * (`CheckoutNoScript`) e nada mais.
  *
- * No 1º `pago` (nunca em `em_analise`: ver `PURCHASED`), uma vez, o carrinho comprado sai
- * do navegador (`forgetPurchasedCart`).
+ * No 1º `pago` (nunca em `em_analise`: ver `PURCHASED`), o carrinho comprado sai do
+ * navegador, uma vez por compra (`forgetPurchasedCart` marca a referência): reabrir esta
+ * tela depois não mexe no carrinho novo.
  */
 export function ConfirmationView({ reference }: { reference: string }) {
   const heading = useStepHeadingFocus()
@@ -316,8 +317,8 @@ export function ConfirmationView({ reference }: { reference: string }) {
   useEffect(() => {
     if (!purchased || forgotten.current) return
     forgotten.current = true
-    forgetPurchasedCart(clear, guestAtLoad)
-  }, [purchased, clear, guestAtLoad])
+    forgetPurchasedCart(reference, clear, guestAtLoad)
+  }, [purchased, reference, clear, guestAtLoad])
 
   function refresh() {
     heading.current?.focus()

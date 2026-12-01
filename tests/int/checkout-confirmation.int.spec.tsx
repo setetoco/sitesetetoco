@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { CheckoutStatusResult } from '@/components/Checkout/api'
 import { CheckoutStateProvider, useCheckoutState } from '@/components/Checkout/CheckoutState'
 import { ConfirmationView } from '@/components/Checkout/ConfirmationView'
+import { forgetPurchasedCart } from '@/components/Checkout/forgetPurchasedCart'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 
 import { memoryStorage } from '../helpers/memoryStorage'
@@ -410,21 +411,31 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
   }
   const checkoutEmail = () => screen.getByTestId('checkout-email').textContent
 
-  async function renderWithState() {
+  async function renderWithState(reference = REF) {
     render(
       <CheckoutStateProvider>
         <CheckoutEmail />
-        <ConfirmationView reference={REF} />
+        <ConfirmationView reference={reference} />
       </CheckoutStateProvider>,
     )
     await settle()
   }
 
   /** O carrinho de convidado do plugin no `localStorage` (id e segredo fictícios). */
-  const saveGuestCart = () => {
-    localStorage.setItem('cart', '42')
-    localStorage.setItem('cart_secret', 'segredo-do-convidado')
+  const saveGuestCart = (id = '42', secret = 'segredo-do-convidado') => {
+    localStorage.setItem('cart', id)
+    localStorage.setItem('cart_secret', secret)
   }
+  /** A página da compra paga saiu, e o cliente montou outro carrinho e voltou à Entrega. */
+  const leaveAndShopAgain = () => {
+    window.dispatchEvent(new Event('pagehide'))
+    cleanup()
+    saveGuestCart('43', 'segredo-novo')
+    sessionStorage.setItem('checkout', CHECKOUT)
+  }
+  /** As referências que este navegador marcou como já tratadas. */
+  const MARK = 'checkout_forgotten_carts'
+  const marked = (): unknown => JSON.parse(localStorage.getItem(MARK)!)
   const savedKeys = () => [localStorage.getItem('cart'), localStorage.getItem('cart_secret')]
   const cartCalls = () =>
     fetchSpy.mock.calls.filter(([input]) => String(input).includes('/api/carts'))
@@ -512,6 +523,77 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     expect(checkoutEmail()).toBe('')
     expect(replace).toHaveBeenCalledTimes(1)
   })
+
+  test('a mesma Confirmação reaberta com um carrinho novo (voltar, o link de novo ou F5) → o carrinho novo e o estado ficam; sem recarga', async () => {
+    answer(PAGO)
+    await renderWithState()
+    expect(replace).toHaveBeenCalledTimes(1)
+    leaveAndShopAgain()
+    await renderWithState()
+    expect(title().textContent).toBe('Pedido nº 123 confirmado')
+    expect(savedKeys()).toEqual(['43', 'segredo-novo'])
+    expect(checkoutEmail()).toBe(EMAIL)
+    expect(sessionStorage.getItem('checkout')).toBe(CHECKOUT)
+    expect(replace).toHaveBeenCalledTimes(1)
+    // Nem ao sair: nenhuma guarda da saída ficou para apagar o carrinho novo.
+    window.dispatchEvent(new Event('pagehide'))
+    expect(savedKeys()).toEqual(['43', 'segredo-novo'])
+  })
+
+  test('a marca é por referência: outra compra paga tira o carrinho dela', async () => {
+    answer(PAGO)
+    await renderWithState()
+    leaveAndShopAgain()
+    await renderWithState('7c1e5b0a-52f1-4f0b-8a3e-2d9f6c4b1e77')
+    expect(savedKeys()).toEqual([null, null])
+    expect(checkoutEmail()).toBe('')
+    expect(replace).toHaveBeenCalledTimes(2)
+  })
+
+  test('a referência é marcada antes de as chaves saírem', async () => {
+    const order: string[] = []
+    const storage = memoryStorage()
+    vi.stubGlobal('localStorage', {
+      ...storage,
+      setItem: (key: string, value: string) => {
+        order.push(`set ${key}`)
+        storage.setItem(key, value)
+      },
+      removeItem: (key: string) => {
+        order.push(`remove ${key}`)
+        storage.removeItem(key)
+      },
+    })
+    forgetPurchasedCart(REF, () => order.push('clear'), true)
+    expect(order).toEqual([`set ${MARK}`, 'remove cart', 'remove cart_secret', 'clear'])
+    expect(marked()).toEqual([REF])
+  })
+
+  test('a marca guarda só as últimas 10 referências', () => {
+    const refs = Array.from({ length: 12 }, (_, index) => `referencia-${index}`)
+    const clear = vi.fn<() => void>()
+    for (const ref of refs) forgetPurchasedCart(ref, clear, false)
+    expect(clear).toHaveBeenCalledTimes(12)
+    expect(marked()).toEqual(refs.slice(-10))
+    // As 10 últimas seguem marcadas (nada acontece); as 2 mais antigas, não.
+    for (const ref of refs.slice(-10)) forgetPurchasedCart(ref, clear, false)
+    expect(clear).toHaveBeenCalledTimes(12)
+    forgetPurchasedCart(refs[0]!, clear, false)
+    expect(clear).toHaveBeenCalledTimes(13)
+    expect(marked()).toHaveLength(10)
+  })
+
+  test.each(['não é JSON', '{"de":"outro formato"}'])(
+    'marca ilegível (%s) → vale como nenhuma: o carrinho comprado sai e a marca é regravada',
+    async (saved) => {
+      localStorage.setItem(MARK, saved)
+      answer(PAGO)
+      await renderWithState()
+      expect(savedKeys()).toEqual([null, null])
+      expect(replace).toHaveBeenCalledTimes(1)
+      expect(marked()).toEqual([REF])
+    },
+  )
 
   test('cliente logado (o carrinho da conta, sem segredo): a chave e o estado saem, sem recarga', async () => {
     localStorage.removeItem('cart_secret')
