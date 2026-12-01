@@ -18,6 +18,7 @@ import {
 } from '../helpers/checkoutE2e'
 import { refreshPage } from '../helpers/devCache'
 import { installObservers, measures, settle } from '../helpers/slowPhone'
+import { smallTouchTargets } from '../helpers/touch'
 
 /**
  * Etapa 11, tarefa 13D2A: a tela da Entrega de ponta a ponta num navegador de
@@ -521,19 +522,45 @@ test.describe('Entrega do checkout', () => {
     await expectNoAxeViolations(page)
   }
 
-  test('axe sem violações com o resumo de erros (1440 e 320 px)', async ({ page }) => {
-    await openDelivery(page)
-    await continueButton(page).click()
-    await expect(errorSummary(page)).toBeFocused()
-    await expectNoAxeViolationsAt1440And320(page)
-  })
+  /** No celular (320 px), no estado em que a tela está: nada rola de lado e todo toque tem 44 px. */
+  async function expectFitsPhone(page: Page) {
+    await page.setViewportSize({ width: 320, height: 800 })
+    await waitForFiniteAnimations(page)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    expect(await smallTouchTargets(page)).toEqual([])
+  }
 
-  test('axe sem violações com o endereço e as opções (1440 e 320 px)', async ({ page }) => {
-    await rioWithPacInCart(page)
-    await cartToDelivery(page)
-    await expectRioAddress(page)
-    await switchRioToSaoPaulo(page)
-    await expect(field(page, 'Rua / Avenida')).toBeVisible()
-    await expectNoAxeViolationsAt1440And320(page)
-  })
+  /** Os estados da Entrega além do vazio (este é medido em checkout.e2e.spec.ts). */
+  const STATES: { name: string; show: (page: Page) => Promise<void> }[] = [
+    {
+      name: 'com o resumo de erros',
+      show: async (page) => {
+        await openDelivery(page)
+        await continueButton(page).click()
+        await expect(errorSummary(page)).toBeFocused()
+      },
+    },
+    {
+      name: 'com o endereço e as opções',
+      show: async (page) => {
+        await rioWithPacInCart(page)
+        await cartToDelivery(page)
+        await expectRioAddress(page)
+        await switchRioToSaoPaulo(page)
+        await expect(field(page, 'Rua / Avenida')).toBeVisible()
+      },
+    },
+  ]
+
+  for (const { name, show } of STATES) {
+    test(`axe sem violações ${name} (1440 e 320 px)`, async ({ page }) => {
+      await show(page)
+      await expectNoAxeViolationsAt1440And320(page)
+    })
+
+    test(`toque mínimo de 44 px e sem rolagem lateral ${name} (320 px)`, async ({ page }) => {
+      await show(page)
+      await expectFitsPhone(page)
+    })
+  }
 })

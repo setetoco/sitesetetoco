@@ -34,6 +34,14 @@ export function smallTouchTargets(page: Page, root = '#conteudo'): Promise<strin
       return prev
     }
     for (const el of els) {
+      // Fora do toque e do leitor de tela: o espelho que o Radix põe ao lado do checkbox dentro
+      // de um <form> não é alvo (o alvo é o botão, medido como os outros).
+      if (
+        el.getAttribute('aria-hidden') === 'true' &&
+        getComputedStyle(el).pointerEvents === 'none'
+      ) {
+        continue
+      }
       el.scrollIntoView({ block: 'center' })
       await new Promise((r) => requestAnimationFrame(() => r(null)))
       let r = el.getBoundingClientRect()
