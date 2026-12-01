@@ -60,6 +60,15 @@ const nextConfig: NextConfig = {
   },
   reactStrictMode: true,
   redirects,
+  // Checkout sem cache (docs/superpowers/specs/2026-11-16-checkout-design.md, "Telas" 11):
+  // `/checkout` e tudo abaixo. No build a Entrega é pré-renderizada e sairia com `s-maxage`;
+  // o cabeçalho daqui vence (prova: tests/perf/checkout-cache.prod.spec.ts).
+  headers: async () => [
+    {
+      source: '/checkout/:path*',
+      headers: [{ key: 'Cache-Control', value: 'no-store' }],
+    },
+  ],
   webpack: (webpackConfig) => {
     webpackConfig.resolve.extensionAlias = {
       '.cjs': ['.cts', '.cjs'],
