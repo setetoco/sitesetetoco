@@ -109,11 +109,12 @@ async function rioWithPacInCart(page: Page) {
 // --- Entrega --------------------------------------------------------------------
 
 const form = (page: Page) => page.locator('main form')
-const field = (page: Page, name: string) =>
-  form(page).getByRole('textbox', { name, exact: true, includeHidden: true })
-const ufField = (page: Page) =>
-  form(page).getByRole('combobox', { name: 'UF', exact: true, includeHidden: true })
-const cepField = (page: Page) => field(page, 'Comece pelo CEP')
+/** Só o campo à vista: com o endereço escondido ele não é achado (e o `toHaveValue` falha). */
+const field = (page: Page, name: string) => form(page).getByRole('textbox', { name, exact: true })
+const ufField = (page: Page) => form(page).getByRole('combobox', { name: 'UF', exact: true })
+/** O CEP grande sai da tela (com o valor) quando o endereço aparece: achado também escondido. */
+const cepField = (page: Page) =>
+  form(page).getByRole('textbox', { name: 'Comece pelo CEP', exact: true, includeHidden: true })
 const cepPlace = (page: Page) => page.locator('[data-slot="cep-place"]')
 const changeCep = (page: Page) => cepPlace(page).getByRole('button', { name: 'Trocar CEP' })
 const deliveryOptions = (page: Page) =>
