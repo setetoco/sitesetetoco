@@ -52,15 +52,18 @@ test.beforeAll(async ({ request }) => {
   expect(await refreshPage(request, confirmacao)).toBe(200)
 })
 
-/** A Confirmação aberta com o estado que o servidor (falso) responde; termina com o título dele. */
-async function openWith(page: Page, status: CheckoutStatus, heading: string) {
+/**
+ * A Confirmação aberta com o estado que o servidor (falso) responde; termina com o título
+ * dele. `hash`: a âncora no endereço (a do "Ir para o conteúdo").
+ */
+async function openWith(page: Page, status: CheckoutStatus, heading: string, hash = '') {
   const asked: string[] = []
   await page.route('**/checkout/estado?ref=*', (route) => {
     asked.push(new URL(route.request().url()).searchParams.get('ref')!)
     return route.fulfill({ json: status, headers: { 'Cache-Control': 'no-store' } })
   })
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto(`${base}${confirmacao}`)
+  await page.goto(`${base}${confirmacao}${hash}`)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading)
   expect(asked[0]).toBe(REF)
   return asked
@@ -118,7 +121,8 @@ test.describe('Confirmação do checkout', () => {
 })
 
 /**
- * Tarefa 18B: no `pago`, o carrinho comprado sai só do navegador (spec "Telas" 17). Um
+ * Tarefa 18B: no `pago`, o carrinho comprado sai só do navegador (spec "Telas" 17), uma
+ * vez por compra: a mesma Confirmação aberta de novo não mexe no carrinho novo. Um
  * carrinho de convidado de verdade (o 13 na Pequena, do catálogo do e2e), para o plugin
  * buscá-lo ao abrir a Confirmação como na loja; o do banco fica. O `beforeAll` grava o
  * catálogo e compila a loja; o `afterAll` apaga os carrinhos da rodada e o catálogo.
@@ -180,5 +184,46 @@ test.describe('Confirmação — o carrinho comprado', () => {
     const kept = await page.request.get(`${base}/api/carts/${cartID}?secret=${secret}`)
     expect(kept.status()).toBe(200)
     expect((await kept.json()).items).toHaveLength(1)
+  })
+
+  test('a mesma Confirmação reaberta com um carrinho novo → as chaves novas ficam e o cabeçalho mostra o carrinho novo; com âncora no endereço, a 1ª visita recarrega de verdade', async ({
+    page,
+  }) => {
+    await guideInCartPage(page)
+    const bought = await savedKeys(page)
+
+    /** As cargas da Confirmação (o endereço chega sem a âncora). */
+    const loads: string[] = []
+    page.on('request', (request) => {
+      if (!request.isNavigationRequest() || request.frame() !== page.mainFrame()) return
+      if (new URL(request.url()).pathname === confirmacao) loads.push(request.url())
+    })
+
+    // A compra paga, aberta com a âncora: a carga e a recarga, e o carrinho comprado sai.
+    await openWith(page, PAGO, 'Pedido nº 123 confirmado', '#conteudo')
+    await expect.poll(() => loads).toHaveLength(2)
+    await expect(page).toHaveURL(`${base}${confirmacao}`)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pedido nº 123 confirmado')
+    expect(await savedKeys(page)).toEqual([null, null])
+
+    // Um carrinho novo, ainda não comprado.
+    await guideInCartPage(page)
+    const fresh = await savedKeys(page)
+    expect(fresh.every(Boolean)).toBe(true)
+    expect(fresh[0]).not.toBe(bought[0])
+
+    // A mesma Confirmação de novo (o servidor segue dizendo `pago`).
+    await openWith(page, PAGO, 'Pedido nº 123 confirmado')
+    const shop = page.getByRole('main').getByRole('link', { name: 'Voltar à loja' })
+    await expectHydrated(shop)
+    await shop.click()
+    await expect(page).toHaveURL(`${base}/`)
+    await expect(
+      page.getByRole('banner').getByRole('button', { name: /^Carrinho, / }),
+    ).toHaveAccessibleName('Carrinho, 1 item')
+    // No dev, o plugin apaga as chaves ao montar e as regrava quando a leitura do carrinho volta.
+    await expect.poll(() => savedKeys(page)).toEqual(fresh)
+    // As 2 da compra e a da volta: nenhuma recarga na volta.
+    expect(loads).toHaveLength(3)
   })
 })
