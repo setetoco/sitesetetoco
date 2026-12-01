@@ -584,6 +584,25 @@ describe('DeliveryForm: pedido de foco do Pagamento', () => {
     expect(checkout.takeFocusRequest()).toBeNull()
   })
 
+  test('CEP recusado no Pagamento: o CEP grande com a mensagem do servidor, em foco, uma vez', async () => {
+    const message = 'A cidade e o estado não batem com o CEP. Confira.'
+    route.mockResolvedValue(ok(PAULISTA))
+    const { rerender } = render(shop(false))
+    act(() => {
+      checkout.save({ email: EMAIL, contact: CONTACT, cpf: CPF, delivery: DELIVERY })
+      checkout.requestFocus({ field: 'postalCode', message })
+    })
+    rerender(shop())
+    await waitFor(() => expect(document.activeElement).toBe(cepField()))
+    expect(cepError()?.textContent).toBe(message)
+    // a cotação do mesmo CEP responde: o CEP e a mensagem seguem à vista
+    await settle()
+    expectVisible(cepField(), 'CEP')
+    expect(cepError()?.textContent).toBe(message)
+    expectVisible(field('Rua / Avenida'), 'Rua')
+    expect(checkout.takeFocusRequest()).toBeNull()
+  })
+
   test('sem pedido, o foco não é movido', async () => {
     render(page())
     await act(async () => new Promise((resolve) => setTimeout(resolve, 10)))

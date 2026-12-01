@@ -36,8 +36,12 @@ type CheckoutShipping = {
   chegaAte: string
 }
 
-/** Campo que a Entrega deve focar ao abrir (pedido do Pagamento, vale uma vez). */
-type FocusField = 'cpf'
+/**
+ * Campo que a Entrega deve focar ao abrir (pedido do Pagamento, vale uma vez): o CPF
+ * (sumiu no F5) ou o CEP, com a mensagem do servidor que o recusou ao pagar (forma de
+ * envio que sumiu, cidade e UF que não batem com o CEP).
+ */
+type FocusField = 'cpf' | { field: 'postalCode'; message: string }
 
 type CheckoutState = CheckoutData & {
   /** `false` no servidor e na hidratação: o `sessionStorage` ainda não foi lido. */
@@ -46,6 +50,8 @@ type CheckoutState = CheckoutData & {
   clear: () => void
   requestFocus: (field: FocusField) => void
   takeFocusRequest: () => FocusField | null
+  /** O pedido de foco sem consumi-lo (para a Entrega decidir o que mostrar ao montar). */
+  peekFocusRequest: () => FocusField | null
 }
 
 const EMPTY: CheckoutData = {
@@ -171,6 +177,7 @@ function createCheckoutStore() {
       focus = null
       return field
     },
+    peekFocusRequest: () => focus,
   }
 }
 
@@ -198,6 +205,7 @@ export function CheckoutStateProvider({ children }: { children: ReactNode }) {
       clear: store.clear,
       requestFocus: store.requestFocus,
       takeFocusRequest: store.takeFocusRequest,
+      peekFocusRequest: store.peekFocusRequest,
     }),
     [data, store],
   )

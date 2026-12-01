@@ -300,7 +300,7 @@ export function DeliveryForm({
   const noNumberId = `${uid}noNumber`
   const router = useRouter()
   const checkout = useCheckoutState()
-  const { hydrated, save, takeFocusRequest } = checkout
+  const { hydrated, save, takeFocusRequest, peekFocusRequest } = checkout
   const accountEmail = useAuth().user?.email ?? undefined
   const rejectedCep = useRef<{ cep: string; message: string } | null>(null)
   const {
@@ -370,13 +370,21 @@ export function DeliveryForm({
     clearErrors('email')
   }, [accountEmail, setValue, clearErrors])
 
-  // O pedido do Pagamento vale uma vez: o `ref` segura a 2ª rodada do StrictMode.
+  // O pedido do Pagamento vale uma vez: o `ref` segura a 2ª rodada do StrictMode. O CEP que o
+  // servidor recusou ao pagar recebe a mensagem dele e o foco (o CEP grande já está à vista:
+  // `paymentRefused`), por `setError` de tipo próprio, que a resposta da cotação não apaga (o
+  // blur e o envio, sim).
   const focusTaken = useRef(false)
   useEffect(() => {
     if (!hydrated || focusTaken.current) return
     focusTaken.current = true
-    if (takeFocusRequest() === 'cpf') setFocus('cpf')
-  }, [hydrated, takeFocusRequest, setFocus])
+    const request = takeFocusRequest()
+    if (request === 'cpf') setFocus('cpf')
+    else if (request) {
+      setError('postalCode', { type: 'payment', message: request.message })
+      document.getElementById(`${uid}postalCode`)?.focus()
+    }
+  }, [hydrated, takeFocusRequest, setFocus, setError, uid])
 
   /** A rota respondeu por este CEP com endereço (ou sem) para preencher à mão. */
   const answered =
@@ -448,11 +456,26 @@ export function DeliveryForm({
   const [fixingCep, setFixingCep] = useState(false)
   if (serverError && !fixingCep) setFixingCep(true)
   if (answered && fixingCep) setFixingCep(false)
+  /**
+   * O Pagamento recusou o CEP (pedido de foco com a mensagem do servidor): o CEP grande à
+   * vista desde a montagem, até a resposta de outro CEP. Lido sem consumir o pedido (quem
+   * o consome é o efeito do foco).
+   */
+  const [paymentRefused, setPaymentRefused] = useState(() => {
+    const request = peekFocusRequest()
+    return request !== null && request !== 'cpf'
+  })
+  if (paymentRefused && answered && view.cep !== checkout.delivery?.postalCode) {
+    setPaymentRefused(false)
+  }
 
   // Sem linha vendável a rota não é chamada (a guarda da 13D já leva ao carrinho): à vista, por defesa.
   const addressShown = !canQuote || revealed
-  /** O CEP grande: até haver endereço, sem cotação possível ou com o CEP em correção. */
-  const heroShown = !revealed || !canQuote || fixingCep
+  /**
+   * O CEP grande: até haver endereço, sem cotação possível, com o CEP em correção ou
+   * recusado no Pagamento.
+   */
+  const heroShown = !revealed || !canQuote || fixingCep || paymentRefused
   const isShown = (name: Name) =>
     name === 'postalCode' ? heroShown : ADDRESS_FIELDS.includes(name) ? addressShown : true
 
