@@ -30,9 +30,10 @@ type ShownPix = { reference: string; pix: PixCode }
 
 /**
  * O que a tela faz com a recusa: confirmar o valor novo, tentar de novo, voltar ao
- * carrinho ou gerar outro código (o anterior venceu, foi cancelado ou recusado).
+ * carrinho, gerar outro código (o anterior venceu, foi cancelado ou recusado) ou só
+ * esperar (o pagamento anterior está sendo confirmado: nenhum botão).
  */
-type Problem = { message: string; action: 'confirm' | 'retry' | 'cart' | 'renew' }
+type Problem = { message: string; action: 'confirm' | 'retry' | 'cart' | 'renew' | 'wait' }
 
 /** O texto do servidor para o Turnstile recusado (spec, Servidor 2): o mesmo sem token. */
 const ROBOT = 'Não conseguimos confirmar que você não é um robô. Tente de novo.'
@@ -48,7 +49,7 @@ const ENDED = {
 /** A referência que o servidor não conhece (400/404): a espera para. */
 const UNCHECKED = 'Não foi possível conferir o pagamento. Tente de novo.'
 
-/** O botão de gerar pelo que houve antes (`cart` não tem botão: é o link do carrinho). */
+/** O botão de gerar pelo que houve antes (`cart` é o link do carrinho; `wait` não tem botão). */
 const GENERATE_LABEL = {
   first: 'Gerar código Pix',
   confirm: 'Confirmar',
@@ -58,6 +59,8 @@ const GENERATE_LABEL = {
 
 /** A espera pelo estado da compra: uma consulta a cada 5 s com a aba à vista. */
 const WATCH_MS = 5_000
+/** Por quanto tempo a tela confere um pagamento "sendo confirmado" antes de deixar tentar de novo. */
+const CONFIRMING_MS = 60_000
 /** O prazo da última consulta, na hora em que o código vence. */
 const LAST_CHECK_MS = 10_000
 /** O maior prazo do `setTimeout` (acima dele, dispara na hora). */
@@ -174,21 +177,21 @@ function PixResult({
 }
 
 /**
- * Espera pelo pagamento de um Pix (spec "Telas" 15; Servidor 7): o estado da
- * compra a cada 5 s, só com a aba à vista (escondida, para; ao voltar, confere na
- * hora), uma consulta por vez (sair ou pausar aborta a que está no ar). Para em
- * estado final:
+ * Espera pelo pagamento de uma tentativa (spec "Telas" 15; Servidor 7): o estado da
+ * compra pela `reference`, a cada 5 s (a 1ª consulta já na hora com `now`), só com a
+ * aba à vista (escondida, para; ao voltar, confere na hora), uma consulta por vez
+ * (sair ou pausar aborta a que está no ar). Para em estado final:
  * - `pago`/`em_analise` → `paid`;
  * - `expirado`/`cancelado`/`recusado` → `ended` com o motivo;
  * - 400/404 (referência que o servidor não conhece) → `lost`;
  * - sem conexão ou 503: segue no próximo ciclo, sem aviso.
- * No `expiresAt` a espera para e o estado é conferido uma última vez, com prazo de
+ * No `until` a espera para e o estado é conferido uma última vez, com prazo de
  * 10 s: o Pix pago no último instante vai ao `paid`; cancelado ou recusado, ao `ended`
  * com o motivo; qualquer outra resposta, ou nenhuma, ao `ended` ("venceu").
  * Um `round` novo recomeça a espera (depois do `lost`) já com uma consulta.
  */
 function useStatusWatch(
-  shown: ShownPix | null,
+  watch: { reference: string; until: string; now: boolean } | null,
   round: number,
   on: {
     paid: (reference: string) => void
@@ -199,11 +202,12 @@ function useStatusWatch(
   const paid = useEffectEvent((reference: string) => on.paid(reference))
   const ended = useEffectEvent((message: string) => on.ended(message))
   const lost = useEffectEvent(() => on.lost())
-  const reference = shown?.reference
-  const expiresAt = shown?.pix.expiresAt
+  const reference = watch?.reference
+  const until = watch?.until
+  const now = round > 0 || watch?.now
 
   useEffect(() => {
-    if (!reference || !expiresAt) return
+    if (!reference || !until) return
     let controller: AbortController | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
     let clock: ReturnType<typeof setTimeout> | undefined
@@ -249,7 +253,7 @@ function useStatusWatch(
       if (visible()) timer = setTimeout(() => void check(), WATCH_MS)
     }
 
-    // O relógio do código: na hora marcada, a última consulta (aba à vista ou não).
+    // O relógio da espera: na hora marcada, a última consulta (aba à vista ou não).
     const expire = async () => {
       stop()
       const current = (controller = new AbortController())
@@ -271,14 +275,14 @@ function useStatusWatch(
       if (estado === 'pago' || estado === 'em_analise') return paid(reference)
       ended(estado === 'cancelado' || estado === 'recusado' ? ENDED[estado] : ENDED.expirado)
     }
-    const left = Date.parse(expiresAt) - Date.now()
+    const left = Date.parse(until) - Date.now()
     if (left <= MAX_TIMEOUT_MS) clock = setTimeout(() => void expire(), Math.max(0, left))
 
     document.addEventListener('visibilitychange', onVisibility)
-    if (round > 0) void check()
+    if (now) void check()
     else if (visible()) timer = setTimeout(() => void check(), WATCH_MS)
     return stop
-  }, [reference, expiresAt, round])
+  }, [reference, until, round, now])
 }
 
 /**
@@ -288,33 +292,55 @@ function useStatusWatch(
  * valendo com o Cartão). Pago ou em análise → a Confirmação. Vencido, cancelado ou
  * recusado → o código sai e fica o motivo (`ended`), até outro código. Referência
  * desconhecida → a espera para (`lost`) até o `watchAgain`.
+ *
+ * "Sendo confirmado" (`confirm`, o 409 `confirmando` de uma tentativa nova): sem código
+ * na tela, a espera segue pela referência do código que saiu dela (o Pix pago no último
+ * instante), por até 1 min, com a mensagem em `confirming`. Confirmado → a Confirmação;
+ * senão (outro estado final, referência desconhecida, o minuto passou, ou nenhum código
+ * saiu desta tela), `confirming` fica `null` e o painel deixa tentar de novo.
  */
 export function usePixWatch() {
   const router = useRouter()
   const [shown, setShown] = useState<ShownPix | null>(null)
-  const [ended, setEnded] = useState<string | null>(null)
+  const [ended, setEnded] = useState<{ reference: string; message: string } | null>(null)
+  const [confirming, setConfirming] = useState<{ message: string; until: string } | null>(null)
   const [lost, setLost] = useState(false)
   const [round, setRound] = useState(0)
   /** O código saiu com o foco no painel: o foco vai ao "Gerar novo código". */
   const endFocusRef = useRef(false)
 
-  useStatusWatch(shown, round, {
+  const watch = shown
+    ? { reference: shown.reference, until: shown.pix.expiresAt, now: false }
+    : confirming && ended
+      ? { reference: ended.reference, until: confirming.until, now: true }
+      : null
+  useStatusWatch(watch, round, {
     paid: (reference) => router.replace(`/checkout/confirmacao/${encodeURIComponent(reference)}`),
     ended: (message) => {
+      if (!shown) return setConfirming(null)
       endFocusRef.current = document.activeElement?.closest('[data-slot="pix-panel"]') != null
       setShown(null)
       setLost(false)
-      setEnded(message)
+      setEnded({ reference: shown.reference, message })
     },
-    lost: () => setLost(true),
+    lost: () => (shown ? setLost(true) : setConfirming(null)),
   })
 
   /** O código gerado ou reaberto entra na tela. */
   const show = useCallback((pix: ShownPix) => {
     setShown(pix)
     setEnded(null)
+    setConfirming(null)
     setLost(false)
   }, [])
+  const lastReference = ended?.reference
+  const confirm = useCallback(
+    (message: string) => {
+      if (!lastReference) return
+      setConfirming({ message, until: new Date(Date.now() + CONFIRMING_MS).toISOString() })
+    },
+    [lastReference],
+  )
   const watchAgain = useCallback(() => {
     setLost(false)
     setRound((value) => value + 1)
@@ -326,7 +352,16 @@ export function usePixWatch() {
     return focus
   }, [])
 
-  return { shown, ended, lost, show, watchAgain, takeEndFocus }
+  return {
+    shown,
+    ended: ended?.message ?? null,
+    confirming: confirming?.message ?? null,
+    lost,
+    show,
+    confirm,
+    watchAgain,
+    takeEndFocus,
+  }
 }
 
 /**
@@ -346,8 +381,12 @@ export function usePixWatch() {
  *     estado; carrinho lido de novo) e "Confirmar" gera de novo com ele, nunca antes;
  *   - `frete_indisponivel`/`endereco_cep`: volta à Entrega com a mensagem no CEP;
  *   - `itens` ou 409 sem `code` (estoque, preço, carrinho já comprado): "Voltar ao carrinho";
- *   - Turnstile sem token ou recusado, `frete_fora`, `pix_cancelamento`, 503, sem
- *     conexão e o resto: "Tentar de novo".
+ *   - `confirmando` (o pagamento anterior está sendo confirmado): a mensagem, sem botão
+ *     de gerar, enquanto a tela confere o estado (`pix.confirming`); sem confirmação,
+ *     "Tentar de novo";
+ *   - Turnstile sem token ou recusado, `frete_fora`, `pix_cancelamento`, `em_andamento`
+ *     (a tentativa anterior ainda sem resposta), 503, sem conexão e o resto: "Tentar de
+ *     novo".
  */
 export function PixPanel({
   lines,
@@ -437,6 +476,8 @@ export function PixPanel({
       return null
     }
     if (code === 'itens' || (status === 409 && !code)) return { message, action: 'cart' }
+    // Enquanto a tela confere o pagamento anterior, o "Tentar de novo" não aparece.
+    if (code === 'confirmando') pix.confirm(message)
     return { message, action: 'retry' }
   }
 
@@ -452,9 +493,17 @@ export function PixPanel({
     }
   }
 
-  /** O que há a dizer sem código na tela: a recusa, ou o motivo do código que saiu. */
-  const view: Problem | null = problem ?? (ended ? { message: ended, action: 'renew' } : null)
-  const label = GENERATE_LABEL[view && view.action !== 'cart' ? view.action : 'first']
+  /**
+   * O que há a dizer sem código na tela: o pagamento sendo confirmado, a recusa, ou o
+   * motivo do código que saiu.
+   */
+  const view: Problem | null = pix.confirming
+    ? { message: pix.confirming, action: 'wait' }
+    : (problem ?? (ended ? { message: ended, action: 'renew' } : null))
+  const label =
+    view?.action === 'cart' || view?.action === 'wait'
+      ? null
+      : GENERATE_LABEL[view?.action ?? 'first']
   /** O que o leitor ouve sem o foco mudar (a espera que parou, o código que saiu). */
   const notice = shown ? (lost ? UNCHECKED : '') : (ended ?? '')
 
@@ -488,7 +537,7 @@ export function PixPanel({
               tabIndex={-1}
               className={cn(
                 'flex items-start gap-1.5 text-sm text-pretty',
-                view.action === 'confirm'
+                view.action === 'confirm' || view.action === 'wait'
                   ? 'text-feedback-aviso-texto'
                   : 'text-feedback-erro-texto',
               )}
@@ -501,7 +550,7 @@ export function PixPanel({
             <Button asChild variant="secondary" size="md">
               <Link href="/carrinho">Voltar ao carrinho</Link>
             </Button>
-          ) : (
+          ) : label ? (
             <Button
               ref={actionRef}
               variant="highlight"
@@ -512,7 +561,7 @@ export function PixPanel({
             >
               {label}
             </Button>
-          )}
+          ) : null}
         </>
       )}
       {/* Desde o 1º desenho, para o anúncio sair (docs/design.md, Formulários 6). */}

@@ -463,6 +463,16 @@ describe('PixPanel — respostas de erro', () => {
         { code: 'pix_cancelamento' },
       ),
     ],
+    // tentativa anterior ainda sem resposta: 409 com `code`, o cliente fica na tela (com o CPF)
+    [
+      'em_andamento',
+      200,
+      refused(
+        409,
+        'Seu pagamento anterior ainda está em andamento. Aguarde um instante antes de tentar de novo.',
+        { code: 'em_andamento' },
+      ),
+    ],
     ['503 sem corpo', 503, 'fora do ar'],
   ])('%s → a mensagem e "Tentar de novo" (com token novo)', async (_name, status, body) => {
     initiate.mockResolvedValueOnce({ status, body })
@@ -476,6 +486,7 @@ describe('PixPanel — respostas de erro', () => {
         ? 'Não foi possível iniciar o pagamento. Tente de novo.'
         : body.message
     expect(focusedText()).toBe(shown)
+    expect(within(panel()).queryByRole('link', { name: 'Voltar ao carrinho' })).toBeNull()
     await click(button('Tentar de novo'))
     await settle()
     expect(initiate).toHaveBeenCalledTimes(2)
@@ -836,6 +847,123 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     await settle()
     expect(qr()).toBeTruthy()
     expect(notice().textContent).toBe('')
+  })
+
+  describe('409 `confirmando` (o pagamento anterior está sendo confirmado)', () => {
+    const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo.'
+    const confirming = () =>
+      initiate.mockResolvedValueOnce({
+        status: 200,
+        body: refused(409, CONFIRMING, { code: 'confirmando' }),
+      })
+    const actions = () =>
+      [...within(panel()).queryAllByRole('button'), ...within(panel()).queryAllByRole('link')].map(
+        (element) => element.textContent,
+      )
+
+    /** O código venceu na tela (o servidor ainda diz "aguardando") e o cliente pede outro. */
+    async function refusedAfterTheCodeLeft() {
+      await generated()
+      await advance(2 * 60_000)
+      const before = checks()
+      confirming()
+      await click(button('Gerar novo código'))
+      await settle()
+      return before
+    }
+
+    test('a mensagem com o foco, sem botão de gerar nem carrinho; confere a referência do código que saiu, na hora e a cada 5 s, até a Confirmação', async () => {
+      const before = await refusedAfterTheCodeLeft()
+      expect(focusedText()).toBe(CONFIRMING)
+      expect(actions()).toEqual([])
+      expect(checks()).toBe(before + 1)
+      await advance(5_000)
+      expect(checks()).toBe(before + 2)
+      expect(estado.mock.calls.every(([ref]) => ref === REF)).toBe(true)
+      expect(router.replace).not.toHaveBeenCalled()
+
+      estado.mockReturnValue({ status: 200, body: { estado: 'pago' } })
+      await advance(5_000)
+      expect(router.replace).toHaveBeenCalledWith(PAID_URL)
+      expect(initiate).toHaveBeenCalledTimes(2)
+    })
+
+    test('trocar para Cartão e voltar: segue conferindo, com a mensagem e sem botão de gerar', async () => {
+      const before = await refusedAfterTheCodeLeft()
+      await chooseCard()
+      await advance(5_000)
+      expect(checks()).toBe(before + 2)
+      await choosePix()
+      expect(panel().textContent).toContain(CONFIRMING)
+      expect(actions()).toEqual([])
+      estado.mockReturnValue({ status: 200, body: { estado: 'em_analise' } })
+      await advance(5_000)
+      expect(router.replace).toHaveBeenCalledWith(PAID_URL)
+    })
+
+    test.each([
+      ['expirado', { status: 200, body: { estado: 'expirado' } }],
+      ['404', { status: 404, body: null }],
+    ])(
+      'a referência conferida não é a que está sendo confirmada (%s): para de conferir e deixa tentar de novo',
+      async (_name, reply) => {
+        const before = await refusedAfterTheCodeLeft()
+        expect(actions()).toEqual([])
+        estado.mockReturnValue(reply)
+        await advance(5_000)
+        expect(panel().textContent).toContain(CONFIRMING)
+        expect(actions()).toEqual(['Tentar de novo'])
+        await advance(60_000)
+        expect(checks()).toBe(before + 2)
+      },
+    )
+
+    test('1 minuto sem confirmação: confere uma última vez e deixa tentar de novo (token novo)', async () => {
+      const before = await refusedAfterTheCodeLeft()
+      await advance(59_999)
+      expect(actions()).toEqual([])
+      await advance(1)
+      expect(panel().textContent).toContain(CONFIRMING)
+      expect(actions()).toEqual(['Tentar de novo'])
+      // 1 na hora + 11 a cada 5 s + a última
+      expect(checks()).toBe(before + 13)
+      await advance(60_000)
+      expect(checks()).toBe(before + 13)
+
+      // o código novo vence 1 h depois (o relógio do teste já passou do 1º vencimento)
+      initiate.mockResolvedValueOnce({
+        status: 200,
+        body: {
+          ...CREATED,
+          reference: 'ref-pix-2',
+          pix: { ...PIX, expiresAt: '2026-12-01T19:31:00.000Z' },
+        },
+      })
+      await click(button('Tentar de novo'))
+      await settle()
+      expect(bodies()[2]!.turnstileToken).toBe('token-3')
+      expect(qr()).toBeTruthy()
+    })
+
+    test('confirmado na última consulta do minuto → a Confirmação', async () => {
+      await refusedAfterTheCodeLeft()
+      await setVisibility('hidden')
+      estado.mockReturnValue({ status: 200, body: { estado: 'pago' } })
+      await advance(60_000)
+      expect(router.replace).toHaveBeenCalledWith(PAID_URL)
+    })
+
+    test('sem código nesta tela (nada a conferir): a mensagem e "Tentar de novo", sem ir ao carrinho', async () => {
+      confirming()
+      await renderStep()
+      await choosePix()
+      await generate()
+      await settle()
+      expect(focusedText()).toBe(CONFIRMING)
+      expect(actions()).toEqual(['Tentar de novo'])
+      await advance(30_000)
+      expect(checks()).toBe(0)
+    })
   })
 
   test('Pix reaberto sem o CPF (F5) que vence: "Gerar novo código" leva à Entrega com o foco no CPF', async () => {
