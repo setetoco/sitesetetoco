@@ -84,8 +84,9 @@ export function BrField<T extends FieldValues>({
               />
             )
             // `.ch-wrap` de checkout-entrega.html: o ícone no início do texto do campo.
+            // Ao lado de um botão, a caixa ocupa o resto da linha, como o campo sem ícone.
             const control = icon ? (
-              <div className="relative">
+              <div className={cn('relative', action && 'min-w-0 flex-1')}>
                 <Icon
                   name={icon}
                   className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-destaque-texto"
