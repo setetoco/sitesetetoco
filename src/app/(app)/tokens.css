@@ -198,6 +198,10 @@
   --duracao-media: 250ms;
   --duracao-longa: 700ms; /* fade do carrossel do hero */
   --duracao-esqueleto: 1100ms; /* brilho do esqueleto de carregamento */
+  /* Entrada dos cartões e do resumo do checkout (`ck-rise` de checkout-entrega.html):
+     a duração e o passo entre um bloco e o seguinte. */
+  --duracao-entrada: 520ms;
+  --atraso-entrada: 80ms;
 }
 
 /* Alvo de rolagem (âncora, campo focado) nunca fica escondido sob o
@@ -228,6 +232,10 @@ html {
     --duracao-media: 0ms;
     --duracao-longa: 0ms;
     --duracao-esqueleto: 0ms;
+    --duracao-entrada: 0ms;
+    /* O atraso também: a regra abaixo corta a duração, não o `animation-delay`, e o
+       bloco que entra ficaria invisível até o atraso passar. */
+    --atraso-entrada: 0ms;
   }
 
   *,
@@ -333,6 +341,22 @@ html {
 
 @utility pulso-contador {
   animation: pulso-contador calc(var(--duracao-media) * 2) var(--ease-padrao);
+}
+
+/* Entrada de um bloco quando a tela fica pronta (`ck-rise` de checkout-entrega.html):
+   sobe 14 px e aparece. `entrada-<n>` é o bloco n (a partir de 0): espera ¾ de passo
+   mais n passos (os 60, 140, 220 e 300 ms do protótipo). Só opacidade e transform, o
+   layout não se move (CLS). Com movimento reduzido a duração e o passo são 0. */
+@keyframes entrada {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--spacing) * 3.5));
+  }
+}
+
+@utility entrada-* {
+  animation: entrada var(--duracao-entrada) var(--ease-padrao) backwards;
+  animation-delay: calc(var(--atraso-entrada) * (--value(integer) + 0.75));
 }
 
 /* Preço e tabela sempre em números tabulares. */
