@@ -4,6 +4,7 @@ import { useReducer, useState, type ComponentProps, type ReactNode } from 'react
 
 import { CartLoadError } from '@/components/Cart/CartLoadError'
 import { LoadingAnnouncer, SkeletonText } from '@/components/store/Skeleton'
+import { itemsLabel } from '@/lib/cart/lines'
 import { cn } from '@/utilities/cn'
 
 import { CheckoutSteps } from './CheckoutSteps'
@@ -36,34 +37,65 @@ const FORM_CELL = 'min-w-0 lg:col-start-1 lg:row-start-1'
 const CARD =
   'rounded-cartao border border-borda-padrao bg-superficie-cartao p-5 shadow-cartao sm:p-6.5'
 
-/** Um campo falso: o rótulo (1 linha de `text-sm`), a dica (se houver) e o controle de 44 px. */
+/**
+ * Os textos da tela pronta que quebram em mais linhas conforme a largura (os mesmos do
+ * `DeliveryForm` e do `CheckoutSummary`): o esqueleto os usa só para ocupar as mesmas linhas.
+ */
+const COPY = {
+  summary: `Resumo do pedido (${itemsLabel(1)})`,
+  identification: 'Usamos o e-mail para confirmar a compra e acompanhar o pedido.',
+  phoneHint: 'Para a transportadora falar com você, se precisar.',
+  cpfHint: 'Obrigatório para emissão da nota fiscal.',
+  address: 'Informe onde o pedido deve chegar. Nada é cobrado nesta etapa.',
+  cepHint: 'Só o CEP — a gente preenche o resto.',
+  cepSearch: 'Não sei meu CEP',
+  shipping: 'Todas as opções incluem código de rastreio.',
+  shippingWait: 'Preencha o CEP acima para ver as opções e os prazos.',
+  submit: 'Continuar para o pagamento',
+} as const
+
+/**
+ * Um texto falso que quebra como o real: o texto da tela pronta, invisível debaixo do
+ * brilho, ocupa as mesmas linhas em qualquer largura (o padrão da dica do `ShippingOptions`).
+ * O brilho é mais baixo que a linha: lê-se como texto, não como campo.
+ */
+function SkeletonCopy({ className, children }: { className?: string; children: string }) {
+  return (
+    <span className={cn('relative block w-fit', className)}>
+      <span className="invisible">{children}</span>
+      <span className="esqueleto absolute inset-x-0 inset-y-1 rounded-miudo" />
+    </span>
+  )
+}
+
+/** Um campo falso (o `FieldShell`): o rótulo, a dica (se houver) e o controle de 44 px. */
 function SkeletonField({
   className,
-  hint = false,
+  hint,
   control = 'h-11',
 }: {
   className?: string
-  hint?: boolean
+  hint?: string
   control?: string
 }) {
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
-      <SkeletonText className="text-sm" bar="h-3 w-24" />
-      {hint ? <SkeletonText className="text-sm" bar="h-3 w-3/4" /> : null}
+      <SkeletonText className="text-sm leading-compacta" bar="h-3 w-24" />
+      {hint ? <SkeletonCopy className="text-sm">{hint}</SkeletonCopy> : null}
       <span className={cn('esqueleto rounded-controle', control)} />
     </div>
   )
 }
 
-/** Um cartão falso: o número, o título, a introdução e o conteúdo. */
-function SkeletonCard({ children }: { children: ReactNode }) {
+/** Um cartão falso (o `Card` do `DeliveryForm`): o número, o título, a introdução e o conteúdo. */
+function SkeletonCard({ intro, children }: { intro: string; children: ReactNode }) {
   return (
     <div className={CARD}>
       <div className="flex items-center gap-3">
         <span className="esqueleto size-7.5 shrink-0 rounded-controle" />
         <SkeletonText className="font-display text-xl leading-titulo" bar="h-5 w-44" />
       </div>
-      <SkeletonText className="mt-1.5 mb-4.5 text-sm sm:ml-10.5" bar="h-3 w-3/4" />
+      <SkeletonCopy className="mt-1.5 mb-4.5 text-sm text-pretty sm:ml-10.5">{intro}</SkeletonCopy>
       {children}
     </div>
   )
@@ -71,16 +103,21 @@ function SkeletonCard({ children }: { children: ReactNode }) {
 
 /**
  * O resumo falso com as caixas do `CheckoutSummary`: abaixo de `lg`, a linha do
- * botão que abre o painel; a partir dele, o cartão com o título, uma linha do
- * pedido, os valores, o Total e a reserva das notas. Preso como o resumo, mas
- * corta em vez de rolar (uma área de rolagem sem controle vira parada do Tab).
+ * botão que abre o painel (o rótulo, o Total e a seta); a partir dele, o cartão com
+ * o título, uma linha do pedido, os valores, o Total e a reserva das notas. As linhas
+ * do pedido só chegam com o carrinho: o cartão reserva uma, com o nome numa linha.
+ * Preso como o resumo, mas corta em vez de rolar (uma área de rolagem sem controle
+ * vira parada do Tab).
  */
 function SummarySkeleton() {
   return (
     <div className="min-w-0 rounded-cartao border border-borda-padrao bg-superficie-cartao lg:sticky lg:top-5 lg:overflow-hidden lg:p-5.5 lg:shadow-cartao">
-      <div className="flex min-h-11 items-center justify-between gap-3 px-4 py-3.5 text-sm lg:hidden">
-        <SkeletonText bar="h-3 w-44" />
-        <SkeletonText className="font-display text-lg leading-titulo" bar="h-4 w-20" />
+      <div className="flex min-h-11 items-center justify-between gap-3 px-4 py-3.5 text-sm font-medio lg:hidden">
+        <SkeletonCopy>{COPY.summary}</SkeletonCopy>
+        <div className="flex shrink-0 items-center gap-2">
+          <SkeletonText className="font-display text-lg leading-titulo" bar="h-4 w-20" />
+          <span className="size-4" />
+        </div>
       </div>
       <div className="max-lg:hidden">
         <SkeletonText className="mb-3.5 font-display text-lg leading-titulo" bar="h-4 w-40" />
@@ -94,10 +131,9 @@ function SummarySkeleton() {
         <div className="mt-2 grid gap-2 border-t border-borda-padrao pt-3 text-sm">
           <SkeletonText bar="h-3 w-full" />
           <SkeletonText bar="h-3 w-full" />
-          <SkeletonText
-            className="mt-0.5 border-t border-borda-padrao pt-3 font-display text-2xl leading-titulo"
-            bar="h-5 w-full"
-          />
+          <div className="mt-0.5 border-t border-borda-padrao pt-3">
+            <SkeletonText className="font-display text-2xl leading-titulo" bar="h-5 w-full" />
+          </div>
           <div className="min-h-[calc(3lh+--spacing(2))]" />
         </div>
       </div>
@@ -105,11 +141,28 @@ function SummarySkeleton() {
   )
 }
 
+/** O fim do formulário falso: "Voltar ao carrinho", o botão de envio (`Button` `lg`) e a nota. */
+function SkeletonActions() {
+  return (
+    <div>
+      <div className="flex flex-col-reverse items-stretch gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <SkeletonText className="min-h-11 justify-center text-sm" bar="h-3 w-36" />
+        <span className="esqueleto flex min-h-12 items-center justify-center gap-2 rounded-controle border border-transparent px-6 py-2.5 font-texto text-lg leading-compacta font-semiforte">
+          <span className="invisible">{COPY.submit}</span>
+          <span className="size-4 shrink-0" />
+        </span>
+      </div>
+      <SkeletonText className="mt-2.5 justify-center text-xs sm:justify-end" bar="h-2.5 w-56" />
+    </div>
+  )
+}
+
 /**
  * Esqueleto enquanto a guarda confere o carrinho e o estado do checkout (spec
- * "Carregando"; docs/design.md Componentes 13): a mesma grade, o resumo e os 3
- * cartões com a altura de chegada (o endereço nasce só com o CEP). Anuncia
- * "Carregando…" uma vez; os blocos ficam ocultos do leitor.
+ * "Carregando"; docs/design.md Componentes 13): a mesma grade, o resumo, os 3
+ * cartões e o fim do formulário, com as caixas e os textos da tela pronta sem
+ * endereço (o endereço nasce só com o CEP): o rodapé não sai do lugar quando ela
+ * chega. Anuncia "Carregando…" uma vez; os blocos ficam ocultos do leitor.
  */
 function DeliverySkeleton() {
   return (
@@ -120,25 +173,32 @@ function DeliverySkeleton() {
           <SummarySkeleton />
         </div>
         <div className={cn(FORM_CELL, 'flex flex-col gap-4.5')}>
-          <SkeletonCard>
+          <SkeletonCard intro={COPY.identification}>
             <div className="grid gap-3.5 sm:grid-cols-2">
               <SkeletonField className="sm:col-span-2" />
               <SkeletonField className="sm:col-span-2" />
-              <SkeletonField hint />
-              <SkeletonField hint />
+              <SkeletonField hint={COPY.phoneHint} />
+              <SkeletonField hint={COPY.cpfHint} />
             </div>
           </SkeletonCard>
-          <SkeletonCard>
-            {/* o CEP grande, a dica e "Não sei meu CEP" (alvo de 44 px) */}
-            <div className="mb-4.5 flex max-w-80 flex-col gap-1 text-xs">
+          <SkeletonCard intro={COPY.address}>
+            {/* o CEP grande e, na linha de baixo (quebra como a real), a dica e "Não sei meu CEP" (alvo de 44 px) */}
+            <div className="mb-4.5 flex max-w-80 flex-col gap-1">
               <SkeletonField control="h-13" />
-              <SkeletonText bar="h-2.5 w-48" />
-              <SkeletonText className="min-h-11" bar="h-2.5 w-24" />
+              <div className="flex flex-wrap items-center gap-x-1.5 text-xs">
+                <SkeletonCopy>{COPY.cepHint}</SkeletonCopy>
+                <span className="flex min-h-11 items-center">
+                  <SkeletonCopy>{COPY.cepSearch}</SkeletonCopy>
+                </span>
+              </div>
             </div>
           </SkeletonCard>
-          <SkeletonCard>
-            <SkeletonText className="py-1 text-sm" bar="h-3 w-2/3" />
+          <SkeletonCard intro={COPY.shipping}>
+            <div className="py-1">
+              <SkeletonCopy className="text-sm text-pretty">{COPY.shippingWait}</SkeletonCopy>
+            </div>
           </SkeletonCard>
+          <SkeletonActions />
         </div>
       </div>
     </div>

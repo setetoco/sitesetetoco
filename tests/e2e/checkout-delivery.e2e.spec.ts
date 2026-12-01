@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page, type Request } from '@playwright
 import { BUYER_CPF } from '../helpers/checkoutData'
 import {
   base,
+  CART_READ,
   cartSummary,
   cartToDelivery,
   deleteCheckoutCatalog,
@@ -108,6 +109,19 @@ async function rioInCart(page: Page, option: string) {
 
 const rioWithPacInCart = (page: Page) => rioInCart(page, PAC)
 
+/** Prende as requisições a `url` com este método até a função devolvida ser chamada. */
+async function hold(page: Page, url: string | RegExp, method: 'GET' | 'POST') {
+  let release = () => {}
+  const released = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(url, async (route) => {
+    if (route.request().method() === method) await released
+    await route.continue()
+  })
+  return release
+}
+
 // --- Entrega --------------------------------------------------------------------
 
 const form = (page: Page) => page.locator('main form')
@@ -132,6 +146,12 @@ const summaryShipping = (page: Page) =>
   cartSummary(page)
     .locator('p')
     .filter({ hasText: /^Entrega/ })
+/** O topo do rodapé na página (com a rolagem), em px, com as fontes já carregadas. */
+const footerTop = (page: Page) =>
+  page.getByRole('contentinfo').evaluate(async (footer) => {
+    await document.fonts.ready
+    return footer.getBoundingClientRect().top + window.scrollY
+  })
 
 /** O Rio na tela: a linha do lugar com o CEP, PAC e SEDEX do servidor falso. */
 async function expectRioAddress(page: Page) {
@@ -368,14 +388,7 @@ test.describe('Entrega do checkout', () => {
   test('em 1440 px a altura do resumo não muda quando o frete chega', async ({ page }) => {
     await rioWithPacInCart(page)
     // A cotação da Entrega fica presa até o resumo ser medido sem frete.
-    let release = () => {}
-    const released = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    await page.route(`${base}/carrinho/frete`, async (route) => {
-      await released
-      await route.continue()
-    })
+    const release = await hold(page, `${base}/carrinho/frete`, 'POST')
     await page.goto(entrega)
     await expectDeliveryReady(page)
     await expect(page.locator('[data-slot="shipping-skeleton"]')).toBeVisible()
@@ -388,6 +401,37 @@ test.describe('Entrega do checkout', () => {
     const after = (await cartSummary(page).boundingBox())!.height
     expect(after).toBe(before)
   })
+
+  for (const [width, height] of [
+    [1440, 900],
+    [320, 800],
+  ]) {
+    test(`o esqueleto reserva a altura da Entrega sem endereço (${width} px)`, async ({ page }) => {
+      await guideInCartPage(page)
+      await page.setViewportSize({ width, height })
+      // A guarda espera o carrinho: com a leitura dele presa, a tela fica no esqueleto.
+      const release = await hold(page, CART_READ, 'GET')
+      await page.goto(entrega)
+      const skeleton = page.locator('[data-slot="delivery-skeleton"]')
+      await expect(skeleton).toBeVisible()
+      const before = await footerTop(page)
+      // Medido com o esqueleto ainda na tela (ele não volta depois de sair).
+      await expect(skeleton).toBeVisible()
+
+      release()
+      await expectDeliveryReady(page)
+      await expect(cepField(page)).toBeVisible()
+      const after = await footerTop(page)
+      test.info().annotations.push({
+        type: `topo do rodapé em ${width} px`,
+        description: JSON.stringify({ esqueleto: before, pronta: after }),
+      })
+      expect(
+        Math.abs(after - before),
+        `esqueleto ${before} px, pronta ${after} px`,
+      ).toBeLessThanOrEqual(2)
+    })
+  }
 
   /** O axe na largura do computador e na do celular, no mesmo estado da tela. */
   async function expectNoAxeViolationsAt1440And320(page: Page) {

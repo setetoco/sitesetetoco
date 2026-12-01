@@ -2,6 +2,7 @@ import { expect, test, type Page, type Request } from '@playwright/test'
 
 import {
   base,
+  CART_READ,
   cartToDelivery,
   deleteCheckoutCatalog,
   entrega,
@@ -42,7 +43,6 @@ test.afterAll(async ({ request }) => {
 
 /** O `GET /api/users/me` do login da loja (`src/providers/Auth`), sem consulta. */
 const LOGIN_READ = `${base}/api/users/me`
-const CART_READ = /\/api\/carts\/\d+(\?|$)/
 
 /**
  * A ordem da rede lenta, garantida: a leitura do carrinho salvo (`GET

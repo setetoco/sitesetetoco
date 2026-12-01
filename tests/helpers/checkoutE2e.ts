@@ -16,6 +16,8 @@ export const base = 'http://localhost:3000'
 export const entrega = `${base}/checkout/entrega`
 const DESKTOP = { width: 1440, height: 900 }
 const CART_PATH = '/carrinho'
+/** A leitura do carrinho salvo (`GET /api/carts/<id>`), que a guarda da Entrega espera. */
+export const CART_READ = /\/api\/carts\/\d+(\?|$)/
 
 const GUIDE = FIXTURE_PRODUCTS.find(({ slug }) => slug === 'e2e-catalogo-13')!
 const SMALL = 'e2e-pequena'
