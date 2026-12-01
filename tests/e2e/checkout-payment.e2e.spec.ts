@@ -126,6 +126,9 @@ async function openPayment(page: Page) {
   return { served: turnstile.served, mercadoPago }
 }
 
+/** O `initiate` do pagamento: nos testes do cartão, respondido aqui (nada vai ao Mercado Pago). */
+const INITIATE = '**/api/payments/mercadopago/initiate'
+
 /** O lugar do Brick no painel do Cartão (o falso desenha a marcação do real dentro). */
 const brick = (page: Page) => page.locator('[data-slot="card-brick"]')
 /** O Cartão marcado, com o Brick (falso) pronto: o esqueleto saiu e o "Pagar" dele à vista. */
@@ -306,6 +309,80 @@ test.describe('Pagamento do checkout', () => {
     expect(await bricks()).toEqual([{ amount: 57.8, unmounted: true }])
     expect(mercadoPago.served.length).toBeGreaterThan(0)
     expect(seen.filter((url) => !mercadoPago.served.includes(url))).toEqual([])
+  })
+
+  test('Cartão: "Pagar" aprovado → a Confirmação da tentativa, com o token e o CPF do titular, nunca o valor do Brick', async ({
+    page,
+  }) => {
+    const bodies: Record<string, unknown>[] = []
+    await page.route(INITIATE, (route) => {
+      bodies.push(route.request().postDataJSON())
+      return route.fulfill({
+        json: { message: 'Pagamento iniciado.', reference: 'ref-e2e', status: 'approved' },
+      })
+    })
+    await openPayment(page)
+    await chooseCard(page)
+    await brick(page).getByRole('button', { name: 'Pagar' }).click()
+    // a Confirmação é a Tarefa 18: até lá, a rota responde 404 (só a URL importa aqui)
+    await expect(page).toHaveURL(`${base}/checkout/confirmacao/ref-e2e`)
+    expect(bodies).toHaveLength(1)
+    expect(bodies[0]).toMatchObject({
+      payment: {
+        method: 'card',
+        token: 'token-falso',
+        paymentMethodID: 'master',
+        issuerID: '24',
+        installments: 1,
+        holderCpf: BUYER_CPF,
+      },
+      payer: { cpf: BUYER_CPF },
+      shipping: { service: 'pac', seenCents: 2490 },
+      seenProductsCents: 3290,
+    })
+    expect(JSON.stringify(bodies[0])).not.toContain('57.8')
+  })
+
+  test('Cartão: recusado → a mensagem do banco com o foco e o Brick pronto; axe 1440 e 320 px', async ({
+    page,
+  }) => {
+    await page.route(INITIATE, (route) =>
+      route.fulfill({
+        json: {
+          message: 'Pagamento iniciado.',
+          reference: 'ref-e2e',
+          status: 'rejected',
+          statusDetail: 'cc_rejected_insufficient_amount',
+        },
+      }),
+    )
+    await openPayment(page)
+    await chooseCard(page)
+    await brick(page).getByRole('button', { name: 'Pagar' }).click()
+    const message = page.locator('[data-slot="card-panel"] p[tabindex="-1"]')
+    await expect(message).toHaveText(
+      'O cartão não tem limite disponível para esta compra. Use outro cartão ou pague com Pix.',
+    )
+    await expect(message).toBeFocused()
+    await expect(page).toHaveURL(pagamento)
+    // o Brick volta ao formulário (a Promise do "Pagar" rejeitada), montado
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          (
+            window as unknown as {
+              __fakeMercadoPago: { bricks: { submits: string[]; unmounted: boolean }[] }
+            }
+          ).__fakeMercadoPago.bricks.map((b) => ({ submits: b.submits, unmounted: b.unmounted })),
+        ),
+      )
+      .toEqual([{ submits: ['rejeitou'], unmounted: false }])
+    await expect(brick(page).getByRole('button', { name: 'Pagar' })).toBeVisible()
+
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expectNoAxeViolations(page)
+    await page.setViewportSize({ width: 320, height: 800 })
+    await expectNoAxeViolations(page)
   })
 
   test('Cartão: nada cortado e sem rolagem lateral (320 px)', async ({ page }) => {

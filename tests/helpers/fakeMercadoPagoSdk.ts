@@ -7,8 +7,10 @@ import { fakeScript } from './fakeTurnstile'
  * O SDK JS v2 falso, na parte que a loja usa: `new MercadoPago(...)` e
  * `bricks().create('cardPayment', id, settings)`, que desenha a marcação do Brick real
  * (tests/helpers/brickMarkup.ts) com a largura mínima de 282 px do formulário dele, chama
- * `onReady` e devolve o `unmount`. "Pagar" chama o `onSubmit` (nenhum dado de cartão).
- * `window.__fakeMercadoPago.bricks`: as opções de cada Brick e se ele foi desmontado.
+ * `onReady` e devolve o `unmount`. "Pagar" chama o `onSubmit` com o `cardFormData` do real
+ * (um token falso, nenhum número de cartão; o documento do titular é o do formulário, ou o
+ * do `initialization`). `window.__fakeMercadoPago.bricks`: as opções de cada Brick, se ele
+ * foi desmontado e como acabou cada Promise do `onSubmit` (`submits`).
  */
 const SCRIPT = `(() => {
   const markup = ${JSON.stringify(brickMarkup())}
@@ -19,7 +21,7 @@ const SCRIPT = `(() => {
         create: async (name, id, settings) => {
           const container = document.getElementById(id)
           if (name !== 'cardPayment' || !container) throw new Error('Brick falso: ' + name + ' em ' + id)
-          const record = { settings, unmounted: false }
+          const record = { settings, unmounted: false, submits: [] }
           bricks.push(record)
           container.innerHTML = markup
           const style = document.createElement('style')
@@ -32,7 +34,29 @@ const SCRIPT = `(() => {
           container.prepend(style)
           container.querySelector('form').addEventListener('submit', (event) => {
             event.preventDefault()
-            settings.callbacks.onSubmit({ token: 'token-falso', installments: 1 }).catch(() => undefined)
+            const form = event.currentTarget
+            const payer = settings.initialization.payer || {}
+            settings.callbacks
+              .onSubmit({
+                token: 'token-falso',
+                issuer_id: '24',
+                payment_method_id: 'master',
+                transaction_amount: settings.initialization.amount,
+                installments: 1,
+                payer: {
+                  email: payer.email,
+                  identification: {
+                    type: form.querySelector('select').value,
+                    number:
+                      form.querySelector('input[name="DOCUMENT"]').value ||
+                      (payer.identification && payer.identification.number),
+                  },
+                },
+              })
+              .then(
+                () => record.submits.push('resolveu'),
+                () => record.submits.push('rejeitou'),
+              )
           })
           setTimeout(() => settings.callbacks.onReady(), 0)
           return {
