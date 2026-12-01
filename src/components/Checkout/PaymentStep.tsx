@@ -1,0 +1,278 @@
+'use client'
+
+import { useId, useState, type ReactNode } from 'react'
+
+import { CartLoadError } from '@/components/Cart/CartLoadError'
+import { Price } from '@/components/store/Price'
+import { LoadingAnnouncer, SkeletonText } from '@/components/store/Skeleton'
+import { cartSummary } from '@/lib/cart/lines'
+import { orderTotals, PAYMENT } from '@/lib/payment'
+import { cn } from '@/utilities/cn'
+
+import { useCheckoutState } from './CheckoutState'
+import {
+  CARD,
+  CONTAINER,
+  FORM_CELL,
+  GRID,
+  SUMMARY_CELL,
+  SummarySkeleton,
+} from './CheckoutStepLayout'
+import { CheckoutSteps } from './CheckoutSteps'
+import { CheckoutSummary } from './CheckoutSummary'
+import { DeliveryRecap, DeliveryRecapSkeleton, shippingName } from './DeliveryRecap'
+import { useCheckoutGuard } from './useCheckoutGuard'
+
+type Method = 'pix' | 'card'
+
+const TITLE = 'Como você quer pagar?'
+
+/** Os textos de cada forma (o `.pay-method` de checkout-pagamento.html, sem o Boleto). */
+const PIX = {
+  name: 'Pix',
+  note: 'Aprovação na hora, direto no app do seu banco',
+  tag: `${PAYMENT.pixDiscountPercent}% de desconto nos produtos`,
+} as const
+const CARD_NAME = 'Cartão de crédito'
+/** Uma linha de parcelas do tamanho da real, para o esqueleto (o Total ainda não chegou). */
+const INSTALLMENTS_PLACEHOLDER = 'ou 3x de R$ 00,00 sem juros'
+
+/**
+ * As caixas de uma forma, iguais na tela pronta e no esqueleto. A linha da nota
+ * existe sempre (sem parcelas, vazia): a caixa não muda de altura com o Total.
+ */
+const METHOD = {
+  box: 'overflow-hidden rounded-controle border transicao-suave',
+  head: 'flex items-center gap-3 px-4 py-3.75',
+  radio: 'size-4 shrink-0',
+  body: 'min-w-0 flex-1',
+  nameRow: 'flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semiforte',
+  tag: 'rounded-pill border px-2 py-px text-xs font-semiforte whitespace-nowrap',
+  note: 'block min-h-[1lh] text-xs text-pretty text-texto-secundario',
+} as const
+
+/**
+ * Uma forma de pagamento (`.pay-method`): o rótulo inteiro marca o rádio nativo (à
+ * vista, como o protótipo). O nome do rádio é só o da forma; a nota e o selo são a
+ * descrição. Escolhida: borda dourada e fundo do cartão (o rádio marcado diz o estado,
+ * não só a cor). `panel` é o que a forma mostra escolhida (o Pix na Tarefa 14B, o
+ * cartão na 16); sem ele, nada abaixo do rótulo.
+ */
+function PaymentMethod({
+  group,
+  value,
+  label,
+  note,
+  tag,
+  checked,
+  onChoose,
+  panel,
+}: {
+  /** O `name` comum dos rádios: um grupo nativo (setas e um ponto de Tab). */
+  group: string
+  value: Method
+  label: string
+  note: ReactNode
+  tag?: string
+  checked: boolean
+  onChoose: (method: Method) => void
+  panel?: ReactNode
+}) {
+  const id = useId()
+  return (
+    <div
+      data-slot="payment-method"
+      className={cn(
+        METHOD.box,
+        'border-borda-padrao bg-superficie-base has-[:checked]:border-acao-destaque-forte has-[:checked]:bg-superficie-cartao',
+      )}
+    >
+      <label className={cn(METHOD.head, 'cursor-pointer')}>
+        <input
+          type="radio"
+          name={group}
+          value={value}
+          checked={checked}
+          onChange={() => onChoose(value)}
+          aria-labelledby={`${id}name`}
+          aria-describedby={tag ? `${id}note ${id}tag` : `${id}note`}
+          className={cn(METHOD.radio, 'cursor-pointer accent-acao-destaque-forte')}
+        />
+        <span className={METHOD.body}>
+          <span className={METHOD.nameRow}>
+            <span id={`${id}name`} className="text-texto-primario">
+              {label}
+            </span>
+            {tag ? (
+              <span
+                id={`${id}tag`}
+                className={cn(
+                  METHOD.tag,
+                  'border-feedback-sucesso-texto text-feedback-sucesso-texto',
+                )}
+              >
+                {tag}
+              </span>
+            ) : null}
+          </span>
+          <span id={`${id}note`} className={METHOD.note}>
+            {note}
+          </span>
+        </span>
+      </label>
+      {checked && panel ? (
+        <div data-slot="payment-panel" className="px-4 pb-4.5 sm:pl-11">
+          {panel}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/** Um texto falso com o tamanho do real (o `SkeletonCopy` em linha, sem quebrar o bloco). */
+function SkeletonInline({ className, children }: { className?: string; children: string }) {
+  return (
+    <span className={cn('relative', className)}>
+      <span className="invisible">{children}</span>
+      <span className="esqueleto absolute inset-x-0 inset-y-0.5 rounded-miudo" />
+    </span>
+  )
+}
+
+/** Uma forma falsa com as caixas do `PaymentMethod` e os textos dele (quebram igual). */
+function PaymentMethodSkeleton({ name, note, tag }: { name: string; note: string; tag?: string }) {
+  return (
+    <div className={cn(METHOD.box, 'border-borda-padrao')}>
+      <div className={METHOD.head}>
+        <span className={cn(METHOD.radio, 'esqueleto rounded-pill')} />
+        <span className={METHOD.body}>
+          <span className={METHOD.nameRow}>
+            <SkeletonInline>{name}</SkeletonInline>
+            {tag ? (
+              <SkeletonInline className={cn(METHOD.tag, 'border-transparent')}>
+                {tag}
+              </SkeletonInline>
+            ) : null}
+          </span>
+          <SkeletonInline className={METHOD.note}>{note}</SkeletonInline>
+        </span>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Esqueleto enquanto a guarda confere o carrinho e o estado do checkout (spec
+ * "Carregando"; docs/design.md Componentes 13): a mesma grade, o resumo do pedido,
+ * o resumo da Entrega (com o texto gravado, quando o estado já foi lido) e o cartão
+ * das formas, com as caixas e os textos da tela pronta: o rodapé não sai do lugar
+ * quando ela chega. Anuncia "Carregando…" uma vez; os blocos ficam ocultos do leitor.
+ */
+function PaymentSkeleton() {
+  const { contact, delivery, shipping } = useCheckoutState()
+  const recap = contact && delivery && shipping ? { contact, delivery, shipping } : null
+  return (
+    <div data-slot="payment-skeleton">
+      <LoadingAnnouncer />
+      <div aria-hidden className={GRID}>
+        <div className={SUMMARY_CELL}>
+          <SummarySkeleton />
+        </div>
+        <div data-slot="payment-task" className={cn(FORM_CELL, 'flex flex-col gap-4')}>
+          <DeliveryRecapSkeleton recap={recap} />
+          <div className={CARD}>
+            <SkeletonText className="mb-4 font-display text-xl leading-titulo" bar="h-5 w-52" />
+            <div className="grid gap-2.5">
+              <PaymentMethodSkeleton name={PIX.name} note={PIX.note} tag={PIX.tag} />
+              <PaymentMethodSkeleton name={CARD_NAME} note={INSTALLMENTS_PLACEHOLDER} />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * A tela do Pagamento (spec "Telas" 11, 12, 14 e 15; checkout-pagamento.html), ainda
+ * sem cobrança: as etapas, o `h1` (só para o leitor) e a tela pela guarda de entrada
+ * (`useCheckoutGuard`, sem Pix reabrível até a Tarefa 14B):
+ * - `checking`: o esqueleto;
+ * - `error`: o carrinho não chegou (`CartLoadError`);
+ * - `ready`: o resumo da Entrega (com "Alterar"), a escolha da forma e o resumo do
+ *   pedido, com as linhas da guarda e o frete que o cliente viu na Entrega. Nenhuma
+ *   forma vem marcada (spec, Antimetas); o resumo segue a escolha (no Pix, "Desconto
+ *   Pix" e o Total do Pix) e anuncia o Total novo. As parcelas do cartão são as da
+ *   vitrine, sobre o Total com frete (`installmentPlan`); sem parcelamento, sem texto.
+ */
+export function PaymentStep() {
+  const { status, lines } = useCheckoutGuard('pagamento', { pixReopen: 'none' })
+  const { contact, delivery, shipping } = useCheckoutState()
+  const [method, setMethod] = useState<Method | null>(null)
+  const titleId = useId()
+  const group = useId()
+
+  // Com `ready`, a guarda já conferiu a Entrega completa.
+  const recap = contact && delivery && shipping ? { contact, delivery, shipping } : null
+  const { totalCents } = orderTotals(cartSummary(lines).subtotalCents, shipping?.seenCents ?? null)
+
+  return (
+    <>
+      <CheckoutSteps current="pagamento" />
+      <div className={CONTAINER}>
+        <h1 className="sr-only">Pagamento</h1>
+        {status === 'checking' ? <PaymentSkeleton /> : null}
+        {status === 'error' ? <CartLoadError /> : null}
+        {status === 'ready' && recap ? (
+          <div className={GRID}>
+            {/* A entrada do resumo, depois dos 2 blocos, só a partir de `lg` (como na Entrega). */}
+            <div className={cn(SUMMARY_CELL, 'lg:entrada-2')}>
+              <CheckoutSummary
+                lines={lines}
+                shipping={{
+                  name: shippingName(recap.shipping.service),
+                  cents: recap.shipping.seenCents,
+                }}
+                method={method}
+                ready
+              />
+            </div>
+            <div data-slot="payment-task" className={cn(FORM_CELL, 'flex flex-col gap-4')}>
+              <div className="entrada-0">
+                <DeliveryRecap {...recap} />
+              </div>
+              <section aria-labelledby={titleId} className={cn(CARD, 'entrada-1')}>
+                <h2
+                  id={titleId}
+                  className="mb-4 font-display text-xl font-semiforte leading-titulo text-balance text-texto-primario"
+                >
+                  {TITLE}
+                </h2>
+                <div role="radiogroup" aria-label="Forma de pagamento" className="grid gap-2.5">
+                  <PaymentMethod
+                    group={group}
+                    value="pix"
+                    label={PIX.name}
+                    note={PIX.note}
+                    tag={PIX.tag}
+                    checked={method === 'pix'}
+                    onChoose={setMethod}
+                  />
+                  <PaymentMethod
+                    group={group}
+                    value="card"
+                    label={CARD_NAME}
+                    // A linha da vitrine; sem 2 parcelas, o `Price` não mostra nada.
+                    note={<Price variant="installments" cents={totalCents} />}
+                    checked={method === 'card'}
+                    onChoose={setMethod}
+                  />
+                </div>
+              </section>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </>
+  )
+}
