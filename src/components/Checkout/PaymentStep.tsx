@@ -39,6 +39,8 @@ const PIX = {
   tag: `${PAYMENT.pixDiscountPercent}% de desconto nos produtos`,
 } as const
 const CARD_NAME = 'Cartão de crédito'
+/** O prazo da rota do Pix aberto: sem resposta, a tela segue sem Pix a reabrir. */
+const OPEN_PIX_TIMEOUT_MS = 10_000
 /** Uma linha de parcelas do tamanho da real, para o esqueleto (o Total ainda não chegou). */
 const INSTALLMENTS_PLACEHOLDER = 'ou 3x de R$ 00,00 sem juros'
 
@@ -208,9 +210,10 @@ function PaymentSkeleton() {
  * recebe `pixReopen: 'checking'` até a resposta. Pix válido e com o frete que a tela
  * mostra → `'available'` (abre sem pedir o CPF) com o Pix marcado e o código à vista;
  * nenhum (ou o frete foi recotado com outro preço: o QR cobraria outro total) →
- * `'none'` (sem o CPF, a Entrega). A tela espera a resposta no esqueleto também com
- * o CPF em memória: nada muda de lugar nem desmarca a escolha do cliente quando ela
- * chega. O Pix na tela (gerado ou reaberto) e a espera pelo pagamento dele ficam aqui
+ * `'none'` (sem o CPF, a Entrega); sem resposta em 10 s, o pedido é abortado e vale
+ * `'none'` (a tela nunca fica no esqueleto para sempre). A tela espera a resposta no
+ * esqueleto também com o CPF em memória: nada muda de lugar nem desmarca a escolha do
+ * cliente quando ela chega. O Pix na tela (gerado ou reaberto) e a espera pelo pagamento dele ficam aqui
  * (`usePixWatch`): trocar de forma e voltar mostra o mesmo, e com o Cartão marcado o
  * código segue sendo conferido (pago → a Confirmação).
  *
@@ -247,7 +250,10 @@ export function PaymentStep({ turnstileSiteKey }: { turnstileSiteKey: string }) 
   useEffect(() => {
     if (reopen !== 'checking' || !hydrated || cartID === undefined) return
     if (!email || !contact || !delivery || !service || seenCents === undefined) return
+    // Sem resposta no prazo, vale "nenhum", e a limpeza do efeito aborta o pedido pelo
+    // controle daqui (sem `AbortSignal.any`, que falta antes do iOS 17.4).
     const controller = new AbortController()
+    const deadline = setTimeout(() => setReopen('none'), OPEN_PIX_TIMEOUT_MS)
     fetchOpenPix(
       {
         cartID,
@@ -260,15 +266,20 @@ export function PaymentStep({ turnstileSiteKey }: { turnstileSiteKey: string }) 
       controller.signal,
     ).then(
       (open) => {
+        // Depois do prazo, a resposta atrasada não troca a tela que o cliente já usa.
+        if (controller.signal.aborted) return
         if (open) {
           showPix(open)
           setMethod('pix')
         }
         setReopen(open ? 'available' : 'none')
       },
-      () => undefined, // abortada ao sair da tela
+      () => undefined, // abortada: pelo prazo ou ao sair da tela
     )
-    return () => controller.abort()
+    return () => {
+      clearTimeout(deadline)
+      controller.abort()
+    }
   }, [reopen, hydrated, cartID, email, contact, delivery, service, seenCents, showPix])
 
   // Com `ready`, a guarda já conferiu a Entrega completa.

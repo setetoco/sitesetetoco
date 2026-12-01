@@ -260,6 +260,72 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
     expect(methods()).toBeTruthy()
   })
 
+  describe('prazo da rota (temporizador falso)', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+    /** A tela montada com a rota ainda sem resposta; devolve como responder e o sinal do pedido. */
+    async function renderWaiting() {
+      let answer!: (value: unknown) => void
+      openPix.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+      render(
+        <CheckoutStateProvider>
+          <PaymentStep turnstileSiteKey={TURNSTILE_TEST_SITE_KEY} />
+        </CheckoutStateProvider>,
+      )
+      await advance(0)
+      const signal = (openPix.mock.calls[0] as unknown[])[1] as AbortSignal
+      return { answer: (value: unknown) => act(async () => answer(value)), signal }
+    }
+    const checked = () =>
+      (within(methods()!).getAllByRole('radio') as HTMLInputElement[]).map((r) => r.checked)
+
+    test('sem resposta em 10 s: a tela sai do esqueleto sem Pix aberto, o pedido é abortado e a resposta atrasada não muda nada', async () => {
+      guard.current = { status: 'ready', lines: LINES }
+      const { answer, signal } = await renderWaiting()
+      await advance(9_999)
+      expect(skeleton()).toBeTruthy()
+      expect(signal.aborted).toBe(false)
+
+      await advance(1)
+      expect(skeleton()).toBeNull()
+      expect(lastReopen()).toBe('none')
+      expect(checked()).toEqual([false, false])
+      expect(signal.aborted).toBe(true)
+
+      // o Pix aberto que chega depois do prazo não marca o Pix nem troca a tela
+      await answer({ reference: 'ref-aberta', pix: PIX })
+      expect(lastReopen()).toBe('none')
+      expect(checked()).toEqual([false, false])
+      expect(openPix).toHaveBeenCalledTimes(1)
+    })
+
+    test('resposta no prazo: o prazo é desfeito (o Pix reaberto segue na tela depois dos 10 s)', async () => {
+      guard.decide = (pixReopen) =>
+        pixReopen === 'available'
+          ? { status: 'ready', lines: LINES }
+          : { status: 'checking', lines: [] }
+      const { answer, signal } = await renderWaiting()
+      await advance(9_999)
+      await answer({ reference: 'ref-aberta', pix: PIX })
+      expect(lastReopen()).toBe('available')
+      expect(checked()).toEqual([true, false])
+
+      await advance(60_000)
+      expect(lastReopen()).toBe('available')
+      expect(checked()).toEqual([true, false])
+      expect(
+        within(methods()!).getByRole('textbox', { name: 'Código Pix copia e cola' }),
+      ).toBeTruthy()
+      expect(signal.aborted).toBe(true) // só ao desmontar o pedido (a limpeza do efeito)
+    })
+  })
+
   test('Entrega incompleta: nenhuma chamada e `none` (a guarda manda à Entrega)', async () => {
     deliverySaved({ shipping: undefined })
     await renderStep()
