@@ -1,0 +1,238 @@
+import { expect, test, type Page } from '@playwright/test'
+
+import { BUYER_CPF } from '../helpers/checkoutData'
+import {
+  base,
+  CART_READ,
+  cartSummary,
+  cartToDelivery,
+  deleteCheckoutCatalog,
+  entrega,
+  expectDeliveryReady,
+  expectNoAxeViolations,
+  guideInCartPage,
+  seedCheckoutCatalog,
+  waitForFiniteAnimations,
+} from '../helpers/checkoutE2e'
+import { refreshPage } from '../helpers/devCache'
+import { smallTouchTargets } from '../helpers/touch'
+
+/**
+ * Etapa 11, tarefa 14A: a tela do Pagamento, ainda sem cobrança (spec
+ * docs/superpowers/specs/2026-11-16-checkout-design.md, "Telas" 11, 12, 14 e 15).
+ * O Melhor Envio e o ViaCEP são o servidor falso da porta 3999
+ * (tests/helpers/fakeShipping.ts): 20040-020 (Rio de Janeiro/RJ) tem PAC R$ 24,90
+ * (5 a 7 dias úteis) e SEDEX R$ 39,90.
+ *
+ * Cada teste põe o 13 na Pequena no carrinho de convidado de um contexto novo, grava
+ * a Entrega no `sessionStorage` (como um F5 depois de preenchê-la; o formulário em si
+ * é provado em checkout-delivery.e2e.spec.ts), abre a Entrega pelo "Finalizar compra",
+ * digita o CPF (nunca guardado) e segue pelo "Continuar". Dados fictícios.
+ */
+const pagamento = `${base}/checkout/pagamento`
+
+const BUYER = {
+  email: 'maria@exemplo.com',
+  contact: { name: 'Maria da Silva', phone: '11987654321' },
+  delivery: {
+    postalCode: '20040020',
+    street: 'Avenida Rio Branco',
+    number: '156',
+    complement: 'Sala 3',
+    district: 'Centro',
+    city: 'Rio de Janeiro',
+    state: 'RJ',
+  },
+}
+const PAC = 'Correios PAC, 5 a 7 dias úteis, R$ 24,90'
+
+const startedAt = new Date()
+
+test.beforeAll(async ({ request }) => {
+  // A 1ª chamada ao Payload neste processo sobe o schema: pode passar de 30 s.
+  test.setTimeout(120_000)
+  await seedCheckoutCatalog(request)
+  // Compila no dev as rotas que só este spec usa (o GET da cotação só compila a rota: 405).
+  expect(await refreshPage(request, '/checkout/pagamento')).toBe(200)
+  expect(await refreshPage(request, '/carrinho/frete')).toBe(405)
+})
+
+test.afterAll(async ({ request }) => {
+  test.setTimeout(120_000)
+  await deleteCheckoutCatalog(request, startedAt)
+})
+
+const recap = (page: Page) => page.locator('[data-slot="delivery-recap"]')
+const methods = (page: Page) => page.getByRole('radiogroup', { name: 'Forma de pagamento' })
+const cpfField = (page: Page) =>
+  page.locator('main form').getByRole('textbox', { name: 'CPF', exact: true })
+const pacOption = (page: Page) =>
+  page.getByRole('radiogroup', { name: 'Opções de entrega' }).getByRole('radio', { name: PAC })
+/** A linha "Entrega" do resumo do pedido (a partir de `lg`, à vista). */
+const summaryShipping = (page: Page) =>
+  cartSummary(page)
+    .locator('p')
+    .filter({ hasText: /^Entrega/ })
+/**
+ * Em px na página (com a rolagem), com as fontes já carregadas: o topo do rodapé e a base
+ * da coluna da tarefa (o resumo da Entrega e as formas, também no esqueleto).
+ */
+const heights = (page: Page) =>
+  page.evaluate(async () => {
+    await document.fonts.ready
+    const bottom = (el: Element | null | undefined) =>
+      el!.getBoundingClientRect().bottom + window.scrollY
+    const footer = document.querySelector('footer')!
+    return {
+      footer: footer.getBoundingClientRect().top + window.scrollY,
+      task: bottom(document.querySelector('[data-slot="payment-task"]')),
+    }
+  })
+
+/**
+ * Do `/carrinho` ao Pagamento: a Entrega gravada (o PAC; o dia de chegada a cotação da
+ * Entrega troca), o CPF digitado e "Continuar para o pagamento". Termina com a tela pronta.
+ */
+async function openPayment(page: Page) {
+  await guideInCartPage(page)
+  await page.evaluate((buyer) => {
+    const shipping = {
+      service: 'pac',
+      seenCents: 2490,
+      minDays: 5,
+      maxDays: 7,
+      chegaAte: '2026-01-01',
+    }
+    sessionStorage.setItem('checkout', JSON.stringify({ version: 2, ...buyer, shipping }))
+  }, BUYER)
+  await cartToDelivery(page)
+  await expect(pacOption(page)).toBeChecked()
+  await cpfField(page).click()
+  await cpfField(page).pressSequentially(BUYER_CPF)
+  await page.getByRole('button', { name: 'Continuar para o pagamento' }).click()
+  await expect(page).toHaveURL(pagamento)
+  await expect(methods(page)).toBeVisible()
+}
+
+test.describe('Pagamento do checkout', () => {
+  test('da Entrega ao Pagamento: o resumo da Entrega, nada marcado e o frete no resumo', async ({
+    page,
+  }) => {
+    await openPayment(page)
+    await expect(page).toHaveTitle(/^Pagamento — Finalizar compra/)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pagamento')
+
+    const lines = recap(page).locator('p')
+    await expect(lines).toHaveText([
+      'Entrega para Maria da Silva',
+      'Avenida Rio Branco, 156, Sala 3 — Centro, Rio de Janeiro/RJ · CEP 20040-020',
+      /^Correios PAC — 5 a 7 dias úteis · chega até \S+, \d{1,2} de \S+$/,
+    ])
+    // O dia de chegada é o da cotação da Entrega (o gravado antes dela era 01/01).
+    await expect(lines.nth(2)).not.toContainText('1 de jan.')
+
+    const radios = methods(page).getByRole('radio')
+    await expect(radios).toHaveCount(2)
+    await expect(methods(page).getByRole('radio', { name: 'Pix' })).not.toBeChecked()
+    await expect(methods(page).getByRole('radio', { name: 'Cartão de crédito' })).not.toBeChecked()
+    await expect(summaryShipping(page)).toHaveText('EntregaCorreios PAC R$ 24,90')
+    await expect(cartSummary(page).getByText('Desconto Pix')).toHaveCount(0)
+
+    // O rótulo inteiro marca a forma; com o Pix, o resumo dá o desconto.
+    await methods(page).getByText('Aprovação na hora, direto no app do seu banco').click()
+    await expect(methods(page).getByRole('radio', { name: 'Pix' })).toBeChecked()
+    await expect(cartSummary(page).getByText('Desconto Pix')).toBeVisible()
+  })
+
+  test('"Alterar" volta à Entrega preenchida (o CPF também, ainda em memória)', async ({
+    page,
+  }) => {
+    await openPayment(page)
+    await recap(page).getByRole('link', { name: 'Alterar entrega' }).click()
+    await expect(page).toHaveURL(entrega)
+    await expectDeliveryReady(page)
+    await expect(pacOption(page)).toBeChecked()
+    await expect(
+      page.locator('main form').getByRole('textbox', { name: 'Rua / Avenida' }),
+    ).toHaveValue(BUYER.delivery.street)
+    await expect(cpfField(page)).toHaveValue('123.456.789-09')
+  })
+
+  test('F5 no Pagamento (o CPF some): volta à Entrega com o foco no CPF', async ({ page }) => {
+    await openPayment(page)
+    await page.reload()
+    await expect(page).toHaveURL(entrega)
+    await expectDeliveryReady(page)
+    await expect(cpfField(page)).toBeFocused()
+    await expect(cpfField(page)).toHaveValue('')
+    // O resto da Entrega volta do `sessionStorage`.
+    await expect(
+      page.locator('main form').getByRole('textbox', { name: 'Rua / Avenida' }),
+    ).toHaveValue(BUYER.delivery.street)
+  })
+
+  // A coluna da tarefa tem de bater nas duas larguras. O rodapé, só no celular: no
+  // computador a página curta acaba no resumo do pedido, e o esqueleto dele reserva uma
+  // linha do pedido com o nome numa linha (o carrinho ainda não chegou; o mesmo da
+  // Entrega), enquanto o nome do produto do e2e quebra em 4.
+  for (const [width, height] of [
+    [1440, 900],
+    [320, 800],
+  ]) {
+    test(`o esqueleto reserva a altura da tela pronta (${width} px)`, async ({ page }) => {
+      await openPayment(page)
+      await page.setViewportSize({ width, height })
+      await waitForFiniteAnimations(page)
+      const ready = await heights(page)
+
+      // F5 com a leitura do carrinho presa: a guarda espera e a tela fica no esqueleto, com o
+      // resumo da Entrega já lido do `sessionStorage` (o mesmo texto, invisível).
+      let release = () => {}
+      const released = new Promise<void>((resolve) => (release = resolve))
+      await page.route(CART_READ, async (route) => {
+        if (route.request().method() === 'GET') await released
+        await route.continue()
+      })
+      await page.reload()
+      const skeleton = page.locator('[data-slot="payment-skeleton"]')
+      await expect(skeleton).toBeVisible()
+      await expect(skeleton).toContainText(BUYER.delivery.street)
+      const loading = await heights(page)
+      // Medido com o esqueleto ainda na tela.
+      await expect(skeleton).toBeVisible()
+      release()
+
+      test.info().annotations.push({
+        type: `alturas em ${width} px`,
+        description: JSON.stringify({ esqueleto: loading, pronta: ready }),
+      })
+      const message = `esqueleto ${JSON.stringify(loading)}, pronta ${JSON.stringify(ready)}`
+      expect(Math.abs(ready.task - loading.task), message).toBeLessThanOrEqual(2)
+      if (width < 1024) {
+        expect(Math.abs(ready.footer - loading.footer), message).toBeLessThanOrEqual(2)
+      }
+    })
+  }
+
+  test('axe sem violações, sem forma e com o Pix (1440 e 320 px)', async ({ page }) => {
+    await openPayment(page)
+    for (const choose of [null, 'Pix']) {
+      if (choose) {
+        await page.setViewportSize({ width: 1440, height: 900 })
+        await methods(page).getByRole('radio', { name: choose }).check()
+      }
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await expectNoAxeViolations(page)
+      await page.setViewportSize({ width: 320, height: 800 })
+      await expectNoAxeViolations(page)
+    }
+  })
+
+  test('toque mínimo de 44 px e sem rolagem lateral (320 px)', async ({ page }) => {
+    await openPayment(page)
+    await page.setViewportSize({ width: 320, height: 800 })
+    await waitForFiniteAnimations(page)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    expect(await smallTouchTargets(page)).toEqual([])
+  })
+})

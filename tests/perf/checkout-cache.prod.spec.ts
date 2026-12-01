@@ -4,15 +4,21 @@ import { expect, test, type APIResponse } from '@playwright/test'
  * Checkout sem cache no build de produção (`pnpm test:perf`; spec
  * docs/superpowers/specs/2026-11-16-checkout-design.md, "Telas" 11). Só o build
  * mostra a regra do `next.config.ts`: no dev o Next já manda `no-store` em toda
- * página, e no build a Entrega é pré-renderizada (sem a regra, sai com `s-maxage`).
+ * página, e no build a Entrega e o Pagamento são pré-renderizados (sem a regra, saem
+ * com `s-maxage`).
  */
 const base = 'http://localhost:3000'
 const cacheControl = (response: APIResponse) => response.headers()['cache-control']
 
 test('toda página do checkout responde com Cache-Control: no-store', async ({ request }) => {
   // `/checkout` é o 307 para a Entrega (sem seguir: o cabeçalho é o do próprio redirecionamento).
-  for (const path of ['/checkout', '/checkout/entrega']) {
+  for (const [path, status] of [
+    ['/checkout', 307],
+    ['/checkout/entrega', 200],
+    ['/checkout/pagamento', 200],
+  ] as const) {
     const document = await request.get(`${base}${path}`, { maxRedirects: 0 })
+    expect(document.status(), path).toBe(status)
     expect(cacheControl(document), path).toBe('no-store')
   }
   // A troca de tela dentro da loja busca o RSC do mesmo endereço.
