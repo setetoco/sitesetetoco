@@ -1815,6 +1815,34 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     expect(onShippingChange).toHaveBeenCalledTimes(3)
   })
 
+  // Rodada 11B: o resumo não anuncia o Total enquanto a cotação de um CEP novo roda.
+  test('onQuotingChange: true enquanto a cotação de um CEP novo (ou o "Tentar de novo") roda, false com a resposta', async () => {
+    const onQuotingChange = vi.fn()
+    const first = pending()
+    const again = pending()
+    route.mockReturnValueOnce(first.promise).mockReturnValueOnce(again.promise)
+    render(
+      <CheckoutStateProvider>
+        <DeliveryForm lines={LINES} onQuotingChange={onQuotingChange} />
+      </CheckoutStateProvider>,
+    )
+    const calls = () => onQuotingChange.mock.calls.map(([quoting]) => quoting)
+    // sem CEP: nada roda
+    expect(calls()).toEqual([false])
+
+    typeCep('01310100')
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(1))
+    expect(calls()).toEqual([false, true])
+    await first.resolve(UNAVAILABLE_REPLY)
+    await waitFor(() => expect(calls()).toEqual([false, true, false]))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Tentar de novo' }))
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
+    expect(calls()).toEqual([false, true, false, true])
+    await again.resolve(ok(BOTH))
+    await waitFor(() => expect(calls()).toEqual([false, true, false, true, false]))
+  })
+
   test('axe sem violações: opções com o erro da escolha e sem cotação', async () => {
     route.mockResolvedValueOnce(ok(BOTH)).mockResolvedValueOnce(UNAVAILABLE_REPLY)
     const { container } = render(shop())
@@ -1952,5 +1980,81 @@ describe('DeliveryForm: onRestored (13D1)', () => {
     await settle()
     expect(route).not.toHaveBeenCalled()
     expect(onRestored).toHaveBeenCalledTimes(1)
+  })
+})
+
+/**
+ * Rodada 11B: o que o leitor de tela ouve na tela de verdade (a `DeliveryStep` com o
+ * formulário e o resumo; só a guarda é falsa). Um anúncio certo em cada momento.
+ */
+describe('Entrega: anúncios ao leitor de tela (rodada 11B)', () => {
+  const screenTree = () => (
+    <CheckoutStateProvider>
+      <DeliveryStep />
+    </CheckoutStateProvider>
+  )
+  const totalAnnouncer = () =>
+    document.querySelector<HTMLElement>('[data-slot="checkout-total-announcer"]')!
+  /**
+   * O que entra na região viva do Total desde aqui, na ordem: é a mudança no DOM que faz
+   * o leitor de tela falar.
+   */
+  const hearTotal = () => {
+    const heard: string[] = []
+    const region = totalAnnouncer()
+    const observer = new MutationObserver(() => {
+      heard.push(region.textContent ?? '')
+    })
+    observer.observe(region, { childList: true, characterData: true, subtree: true })
+    return heard
+  }
+
+  test('trocar o CEP com o SEDEX marcado: o Total sem frete do meio da cotação não é anunciado; só o final, uma vez', async () => {
+    guard.lines = LINES
+    const saoPaulo = pending()
+    const pricier: QuoteBody = { ...BOTH, opcoes: [PAC, { ...SEDEX, precoCentavos: 3990 }] }
+    route.mockResolvedValueOnce(ok(BOTH)).mockReturnValueOnce(saoPaulo.promise)
+    render(screenTree())
+    const orderSummary = screen.getByRole('complementary', { name: 'Resumo do pedido' })
+    typeCep('20040020')
+    await waitFor(() => radio('SEDEX'))
+    // 6000 + 3450
+    pick('SEDEX')
+    await waitFor(() => expect(totalAnnouncer().textContent).toMatch(/^Total: R\$\s94,50$/))
+    const heard = hearTotal()
+
+    fireEvent.click(changeCepButton())
+    typeCep('01310100')
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
+    await settle()
+    // consultando: o frete sai do resumo, e o Total sem ele (60,00) não é dito
+    within(orderSummary).getByText('A escolher')
+    expect(heard).toEqual([])
+
+    // o SEDEX segue marcado no CEP novo, mais caro: 6000 + 3990
+    await saoPaulo.resolve(ok(pricier))
+    await waitFor(() => within(orderSummary).getByText(/Correios SEDEX/))
+    await settle()
+    expect(heard).toHaveLength(1)
+    expect(heard[0]).toMatch(/^Total: R\$\s99,90$/)
+  })
+
+  test('trocar o CEP com o SEDEX marcado e o mesmo preço no CEP novo: nada é anunciado', async () => {
+    guard.lines = LINES
+    route.mockResolvedValue(ok(BOTH))
+    render(screenTree())
+    const orderSummary = screen.getByRole('complementary', { name: 'Resumo do pedido' })
+    typeCep('20040020')
+    await waitFor(() => radio('SEDEX'))
+    pick('SEDEX')
+    await waitFor(() => expect(totalAnnouncer().textContent).toMatch(/^Total: R\$\s94,50$/))
+    const heard = hearTotal()
+
+    fireEvent.click(changeCepButton())
+    typeCep('01310100')
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
+    await waitFor(() => within(orderSummary).getByText(/Correios SEDEX/))
+    await settle()
+    expect(heard).toEqual([])
   })
 })

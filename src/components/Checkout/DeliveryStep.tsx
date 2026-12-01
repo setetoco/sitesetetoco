@@ -215,12 +215,15 @@ function DeliverySkeleton() {
  *   marcado no formulário vai ao resumo (`null` = "A escolher", também durante
  *   a consulta de um CEP novo: o preço velho seria de outro CEP). O resumo só
  *   anuncia o Total depois de o formulário restaurar o frete salvo (`onRestored`):
- *   ele volta sozinho, sem ação do cliente (WCAG 4.1.3).
+ *   ele volta sozinho, sem ação do cliente (WCAG 4.1.3). Durante a consulta
+ *   (`onQuotingChange`) o Total sem frete é só de passagem e não é anunciado: o
+ *   resumo fala o Total final, quando ela responde.
  */
 export function DeliveryStep() {
   const { status, lines } = useCheckoutGuard('entrega')
   const [shipping, setShipping] = useState<Shipping>(null)
   const [restored, markRestored] = useReducer(() => true, false)
+  const [quoting, setQuoting] = useState(false)
 
   return (
     <>
@@ -234,12 +237,19 @@ export function DeliveryStep() {
             {/* A entrada do resumo, depois dos 3 cartões, só a partir de `lg`: abaixo dele a
                 linha do resumo fica no topo, parada (a `.m-summary` do protótipo não anima). */}
             <div className={cn(SUMMARY_CELL, 'lg:entrada-3')}>
-              <CheckoutSummary lines={lines} shipping={shipping} method={null} ready={restored} />
+              <CheckoutSummary
+                lines={lines}
+                shipping={shipping}
+                method={null}
+                ready={restored}
+                quoting={quoting}
+              />
             </div>
             <div className={FORM_CELL}>
               <DeliveryForm
                 lines={lines}
                 onShippingChange={setShipping}
+                onQuotingChange={setQuoting}
                 onRestored={markRestored}
               />
             </div>

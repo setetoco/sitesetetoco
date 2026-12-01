@@ -273,6 +273,8 @@ function Card({
  *   válido grava o serviço e o preço da opção marcada na tela.
  * - `onShippingChange` (o resumo do pedido): o nome e o preço da opção marcada a cada
  *   mudança, `null` quando nenhuma fica marcada.
+ * - `onQuotingChange` (o resumo do pedido): `true` enquanto a cotação de um CEP novo (ou o
+ *   "Tentar de novo") roda, `false` com a resposta; na mesma rodada do `onShippingChange`.
  * - `onRestored`: uma vez, quando o que estava salvo já voltou à tela: a 1ª cotação do
  *   CEP salvo respondeu (com o frete guardado já enviado ao `onShippingChange`), ou não
  *   há o que cotar. O que muda depois disso é ação do cliente.
@@ -280,10 +282,12 @@ function Card({
 export function DeliveryForm({
   lines,
   onShippingChange,
+  onQuotingChange,
   onRestored,
 }: {
   lines: CartLineData[]
   onShippingChange?: (shipping: { name: string; cents: number } | null) => void
+  onQuotingChange?: (quoting: boolean) => void
   onRestored?: () => void
 }) {
   const uid = useId()
@@ -580,6 +584,13 @@ export function DeliveryForm({
     restoredSent.current = true
     onRestored()
   }, [hydrated, view, canQuote, getValues, onRestored])
+
+  // A cotação rodando, para o resumo. Na mesma rodada do `onShippingChange`: o frete que sai
+  // da tela com o CEP novo e este aviso chegam juntos (o Total sem frete não é anunciado).
+  const quoteRunning = view.status === 'loading'
+  useEffect(() => {
+    onQuotingChange?.(quoteRunning)
+  }, [quoteRunning, onQuotingChange])
 
   // Antes do 1º envio, o erro do blur fica só no campo. O da escolha vem depois do endereço.
   const summaryErrors =

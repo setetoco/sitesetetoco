@@ -26,15 +26,17 @@ vi.mock('@/components/Checkout/useCheckoutGuard', () => ({
 }))
 
 /**
- * O que o formulário falso recebeu: as linhas de cada montagem e cada
- * `onShippingChange`. Ele avisa que restaurou os dados salvos (`onRestored`) ao
- * montar, como o de verdade sem CEP salvo; com `holdRestore`, só quando o teste
- * chamar `restore` (a 1ª cotação do CEP salvo respondeu).
+ * O que o formulário falso recebeu: as linhas de cada montagem, cada
+ * `onShippingChange` e o `onQuotingChange` (a cotação de um CEP novo roda ou não).
+ * Ele avisa que restaurou os dados salvos (`onRestored`) ao montar, como o de
+ * verdade sem CEP salvo; com `holdRestore`, só quando o teste chamar `restore`
+ * (a 1ª cotação do CEP salvo respondeu).
  */
 const form = vi.hoisted(() => ({
   mounts: [] as CartLineData[][],
   callbacks: [] as unknown[],
   emit: null as ((shipping: Shipping) => void) | null,
+  quoting: null as ((quoting: boolean) => void) | null,
   holdRestore: false,
   restore: null as (() => void) | null,
 }))
@@ -43,10 +45,12 @@ vi.mock('@/components/Checkout/DeliveryForm', async () => {
   function FakeDeliveryForm({
     lines,
     onShippingChange,
+    onQuotingChange,
     onRestored,
   }: {
     lines: CartLineData[]
     onShippingChange?: (shipping: Shipping) => void
+    onQuotingChange?: (quoting: boolean) => void
     onRestored?: () => void
   }) {
     // as linhas que o formulário recebeu ao nascer, uma vez por montagem
@@ -56,6 +60,7 @@ vi.mock('@/components/Checkout/DeliveryForm', async () => {
     }, [initial])
     form.callbacks.push(onShippingChange)
     form.emit = onShippingChange ?? null
+    form.quoting = onQuotingChange ?? null
     form.restore = onRestored ?? null
     useEffect(() => {
       if (!form.holdRestore) onRestored?.()
@@ -100,6 +105,7 @@ beforeEach(() => {
   form.mounts = []
   form.callbacks = []
   form.emit = null
+  form.quoting = null
   form.holdRestore = false
   form.restore = null
 })
@@ -211,6 +217,31 @@ describe('DeliveryStep — frete no resumo', () => {
     // o cliente troca o serviço: 6000 + 3450
     act(() => form.emit!(SEDEX))
     expect(announcer.textContent).toMatch(/^Total: R\$\s94,50$/)
+  })
+
+  // Rodada 11B: SEDEX marcado, o cliente troca o CEP. O formulário avisa que a cotação roda
+  // e tira o frete na mesma rodada; o Total sem frete desse meio não é dito.
+  test('durante a cotação de um CEP novo o Total do meio não é anunciado; o final é, uma vez', () => {
+    guard.current = { status: 'ready', lines: LINES }
+    render(<DeliveryStep />)
+    const announcer = document.querySelector('[data-slot="checkout-total-announcer"]')!
+    act(() => form.emit!(SEDEX))
+    expect(announcer.textContent).toMatch(/^Total: R\$\s94,50$/)
+
+    act(() => {
+      form.quoting?.(true)
+      form.emit!(null)
+    })
+    // à vista como sempre; o leitor não ouve o Total sem frete (60,00)
+    expect(shippingRow()).toBe('Entrega A escolher')
+    expect(announcer.textContent).toMatch(/^Total: R\$\s94,50$/)
+
+    // a cotação respondeu: o SEDEX segue marcado, mais caro (6000 + 3990)
+    act(() => {
+      form.quoting?.(false)
+      form.emit!({ ...SEDEX, cents: 3990 })
+    })
+    expect(announcer.textContent).toMatch(/^Total: R\$\s99,90$/)
   })
 
   test('o formulário recebe sempre a mesma função (sem uma nova a cada render)', () => {

@@ -316,4 +316,65 @@ describe('CheckoutSummary — anúncio do Total', () => {
     expect(spoken()).toBe(0)
     expect(flat(region().textContent)).toBe(`Total: ${priceText({ cents: 13500 })}`)
   })
+
+  // Rodada 11B: SEDEX marcado, o cliente troca o CEP. Enquanto a cotação do CEP novo roda
+  // (`quoting`), o frete sai da tela e o Total do meio (sem frete) não é o Total do pedido.
+  test('com `quoting`, o Total sem frete do meio da cotação fica à vista e não é anunciado; o final é, uma vez', () => {
+    const { rerender } = render(
+      <CheckoutSummary lines={LINES} shipping={SEDEX} method={null} ready />,
+    )
+    const spoken = watch(region())
+
+    rerender(<CheckoutSummary lines={LINES} shipping={null} method={null} ready quoting />)
+    expect(row('Entrega')).toBe('Entrega A escolher')
+    expect(row('Total')).toBe(`Total ${priceText({ cents: 10000 })}`)
+    expect(spoken()).toBe(0)
+    expect(region().textContent).toBe('')
+
+    // a cotação respondeu: o SEDEX segue marcado, com o preço do CEP novo
+    rerender(
+      <CheckoutSummary lines={LINES} shipping={{ ...SEDEX, cents: 3990 }} method={null} ready />,
+    )
+    expect(flat(region().textContent)).toBe(`Total: ${priceText({ cents: 13990 })}`)
+    expect(spoken()).toBe(1)
+  })
+
+  test('com `quoting`, o Total final igual ao de antes da cotação não é anunciado', () => {
+    const { rerender } = render(
+      <CheckoutSummary lines={LINES} shipping={PAC} method={null} ready />,
+    )
+    // o cliente escolhe o SEDEX: o último Total anunciado
+    rerender(<CheckoutSummary lines={LINES} shipping={SEDEX} method={null} ready />)
+    const spoken = watch(region())
+
+    rerender(<CheckoutSummary lines={LINES} shipping={null} method={null} ready quoting />)
+    rerender(<CheckoutSummary lines={LINES} shipping={SEDEX} method={null} ready quoting={false} />)
+    expect(spoken()).toBe(0)
+    expect(flat(region().textContent)).toBe(`Total: ${priceText({ cents: 13500 })}`)
+  })
+
+  test('com `quoting`, a cotação que acaba sem frete marcado anuncia o Total sem ele, uma vez', () => {
+    const { rerender } = render(
+      <CheckoutSummary lines={LINES} shipping={SEDEX} method={null} ready />,
+    )
+    const spoken = watch(region())
+
+    rerender(<CheckoutSummary lines={LINES} shipping={null} method={null} ready quoting />)
+    expect(spoken()).toBe(0)
+    // o CEP novo não tem SEDEX: a escolha caiu
+    rerender(<CheckoutSummary lines={LINES} shipping={null} method={null} ready quoting={false} />)
+    expect(flat(region().textContent)).toBe(`Total: ${priceText({ cents: 10000 })}`)
+    expect(spoken()).toBe(1)
+  })
+
+  test('sem `quoting` (o padrão, o Pagamento), o frete que sai da tela é anunciado na hora', () => {
+    const { rerender } = render(
+      <CheckoutSummary lines={LINES} shipping={SEDEX} method={null} ready />,
+    )
+    const spoken = watch(region())
+
+    rerender(<CheckoutSummary lines={LINES} shipping={null} method={null} ready />)
+    expect(flat(region().textContent)).toBe(`Total: ${priceText({ cents: 10000 })}`)
+    expect(spoken()).toBe(1)
+  })
 })

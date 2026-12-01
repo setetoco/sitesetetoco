@@ -25,6 +25,12 @@ type Props = {
    * `sessionStorage` depois de montar) e o anúncio fica calado.
    */
   ready: boolean
+  /**
+   * A cotação de um CEP novo está rodando (a Entrega): o frete sai da tela até a
+   * resposta, e o Total desse meio não é anunciado. Sem ela (o padrão), toda
+   * mudança do Total é anunciada.
+   */
+  quoting?: boolean
 }
 
 /** Nome da linha que o navegador não lê (o guarda de entrada já tira o cliente daqui antes). */
@@ -112,13 +118,24 @@ function SummaryLine({ line }: { line: CartLineData }) {
  * página ficar pronta (`ready`): o Total desse momento é a base, e o que mudou
  * antes (o frete guardado no aparelho) não é ação do cliente (WCAG 4.1.3). Dali
  * em diante fala cada mudança do Total; o mesmo valor de novo não muda o texto.
+ * Enquanto a cotação de um CEP novo roda (`quoting`), o Total fica sem o frete só
+ * de passagem: a base não muda e nada é dito; a resposta traz o Total final, dito
+ * uma vez, e só se for outro.
  */
-function TotalAnnouncer({ cents, ready }: { cents: number; ready: boolean }) {
-  // O último Total visto com a página pronta; `null` enquanto ela não está.
+function TotalAnnouncer({
+  cents,
+  ready,
+  quoting,
+}: {
+  cents: number
+  ready: boolean
+  quoting: boolean
+}) {
+  // O último Total visto com a página pronta e sem cotação rodando; `null` enquanto ela não está pronta.
   const current = ready ? cents : null
   const [previous, setPrevious] = useState(current)
   const [message, setMessage] = useState('')
-  if (current !== previous) {
+  if (!quoting && current !== previous) {
     setPrevious(current)
     if (current !== null && previous !== null) setMessage(`Total: ${formatBRL(current)}`)
   }
@@ -143,9 +160,10 @@ function TotalAnnouncer({ cents, ready }: { cents: number; ready: boolean }) {
  * Os dois modos vêm juntos; quem posiciona é a página. A partir de `lg`, o
  * cartão com tudo à vista; abaixo, o botão "Resumo do pedido (N itens) · R$
  * total" abre e fecha o painel (fechado ao chegar). Com a página pronta
- * (`ready`), a mudança do Total é anunciada uma vez (`TotalAnnouncer`).
+ * (`ready`), a mudança do Total é anunciada uma vez (`TotalAnnouncer`), menos a
+ * do meio de uma cotação (`quoting`).
  */
-export function CheckoutSummary({ lines, shipping, method, ready }: Props) {
+export function CheckoutSummary({ lines, shipping, method, ready, quoting = false }: Props) {
   const headingId = useId()
   const panelId = useId()
   const [open, setOpen] = useState(false)
@@ -238,7 +256,7 @@ export function CheckoutSummary({ lines, shipping, method, ready }: Props) {
           </div>
         </div>
       </aside>
-      <TotalAnnouncer cents={shownTotal} ready={ready} />
+      <TotalAnnouncer cents={shownTotal} ready={ready} quoting={quoting} />
     </>
   )
 }
