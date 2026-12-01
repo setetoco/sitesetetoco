@@ -851,6 +851,50 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
     // cada widget sai depois de dar o token (o da Cloudflare vale uma vez só)
     expect(api.remove).toHaveBeenCalledTimes(2)
     expect(hook.current.failed).toBe(false)
+    // e o prazo de cada tentativa sai junto: nenhum temporizador fica para trás
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+
+  test('desafio sem resposta da Cloudflare: em 30 s a tentativa dá null e o widget sai', async () => {
+    const hook = await mountHook()
+    const api = fakeApi()
+    api.execute.mockImplementation(() => undefined)
+    Object.assign(window, { turnstile: api })
+    await act(async () => void scripts()[0]!.dispatchEvent(new Event('load')))
+
+    let token: string | null | undefined
+    void hook.current.getToken().then((value) => (token = value))
+    await advance(29_999)
+    expect(api.execute).toHaveBeenCalledTimes(1)
+    expect(token).toBeUndefined()
+    expect(api.remove).not.toHaveBeenCalled()
+    await advance(1)
+    expect(token).toBeNull()
+    expect(api.remove.mock.calls).toEqual([['w1']])
+  })
+
+  test('script pendurado (nem carrega nem falha): em 30 s dá null; se chegar depois, nada é desenhado e a tentativa seguinte funciona', async () => {
+    const hook = await mountHook()
+    let token: string | null | undefined
+    void hook.current.getToken().then((value) => (token = value))
+    await advance(29_999)
+    expect(token).toBeUndefined()
+    await advance(1)
+    expect(token).toBeNull()
+
+    // o script chega atrasado: a tentativa já acabou, nenhum widget órfão
+    const api = fakeApi()
+    Object.assign(window, { turnstile: api })
+    await act(async () => void scripts()[0]!.dispatchEvent(new Event('load')))
+    expect(api.render).not.toHaveBeenCalled()
+
+    await act(async () => {
+      token = await hook.current.getToken()
+    })
+    expect(token).toBe('cf-token-1')
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   test('failed sem o script; a próxima tentativa carrega de novo e dá null se falhar outra vez', async () => {
