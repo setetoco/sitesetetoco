@@ -15,6 +15,7 @@ import {
   waitForFiniteAnimations,
 } from '../helpers/checkoutE2e'
 import { refreshPage } from '../helpers/devCache'
+import { fakeTurnstile, TURNSTILE_HOST } from '../helpers/fakeTurnstile'
 import { smallTouchTargets } from '../helpers/touch'
 
 /**
@@ -27,7 +28,8 @@ import { smallTouchTargets } from '../helpers/touch'
  * Cada teste põe o 13 na Pequena no carrinho de convidado de um contexto novo, grava
  * a Entrega no `sessionStorage` (como um F5 depois de preenchê-la; o formulário em si
  * é provado em checkout-delivery.e2e.spec.ts), abre a Entrega pelo "Finalizar compra",
- * digita o CPF (nunca guardado) e segue pelo "Continuar". Dados fictícios.
+ * digita o CPF (nunca guardado) e segue pelo "Continuar". Dados fictícios. O Turnstile
+ * da Cloudflare é o falso (tests/helpers/fakeTurnstile.ts): nada vai à rede dela.
  */
 const pagamento = `${base}/checkout/pagamento`
 
@@ -55,6 +57,8 @@ test.beforeAll(async ({ request }) => {
   // Compila no dev as rotas que só este spec usa (o GET da cotação só compila a rota: 405).
   expect(await refreshPage(request, '/checkout/pagamento')).toBe(200)
   expect(await refreshPage(request, '/carrinho/frete')).toBe(405)
+  // A rota do Pix aberto, que o Pagamento chama ao abrir (só POST: o GET só compila).
+  expect(await refreshPage(request, '/checkout/pix-aberto')).toBe(405)
 })
 
 test.afterAll(async ({ request }) => {
@@ -92,8 +96,10 @@ const heights = (page: Page) =>
 /**
  * Do `/carrinho` ao Pagamento: a Entrega gravada (o PAC; o dia de chegada a cotação da
  * Entrega troca), o CPF digitado e "Continuar para o pagamento". Termina com a tela pronta.
+ * Devolve o Turnstile falso, já no lugar do da Cloudflare (`served`: o que ele respondeu).
  */
 async function openPayment(page: Page) {
+  const turnstile = await fakeTurnstile(page)
   await guideInCartPage(page)
   await page.evaluate((buyer) => {
     const shipping = {
@@ -112,6 +118,7 @@ async function openPayment(page: Page) {
   await page.getByRole('button', { name: 'Continuar para o pagamento' }).click()
   await expect(page).toHaveURL(pagamento)
   await expect(methods(page)).toBeVisible()
+  return turnstile
 }
 
 test.describe('Pagamento do checkout', () => {
@@ -226,6 +233,24 @@ test.describe('Pagamento do checkout', () => {
       await page.setViewportSize({ width: 320, height: 800 })
       await expectNoAxeViolations(page)
     }
+  })
+
+  test('com o Pix, o Turnstile é o falso: nenhum pedido à Cloudflare sai do navegador', async ({
+    page,
+  }) => {
+    const seen: string[] = []
+    page.on('request', (request) => {
+      if (new URL(request.url()).host === TURNSTILE_HOST) seen.push(request.url())
+    })
+    const turnstile = await openPayment(page)
+    await methods(page).getByRole('radio', { name: 'Pix' }).check()
+    await expect(page.getByRole('button', { name: 'Gerar código Pix' })).toBeVisible()
+    // o painel do Pix carregou o script: o falso, respondido aqui
+    await expect
+      .poll(() => page.evaluate(() => (window as { turnstile?: { fake?: boolean } }).turnstile?.fake))
+      .toBe(true)
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen.filter((url) => !turnstile.served.includes(url))).toEqual([])
   })
 
   test('toque mínimo de 44 px e sem rolagem lateral (320 px)', async ({ page }) => {
