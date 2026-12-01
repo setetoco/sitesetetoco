@@ -1,0 +1,355 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
+import type { CheckoutStatusResult } from '@/components/Checkout/api'
+import { CheckoutStateProvider } from '@/components/Checkout/CheckoutState'
+import { ConfirmationView } from '@/components/Checkout/ConfirmationView'
+import type { CheckoutStatus } from '@/lib/checkout/contract'
+
+import { memoryStorage } from '../helpers/memoryStorage'
+
+/**
+ * Etapa 11, tarefa 18A: a Confirmação (`/checkout/confirmacao/<referência>`; spec
+ * "Telas" 11 e 17, "Metas" 3, "Escolhas" 3). O estado da compra vem do
+ * `fetchCheckoutStatus` falso (cada teste diz o que ele responde); o relógio é falso.
+ * A tela só mostra o que o servidor diz: nunca confirma pagamento sozinha.
+ */
+
+const status = vi.hoisted(() =>
+  vi.fn<(ref: string, signal?: AbortSignal) => Promise<CheckoutStatusResult>>(),
+)
+vi.mock('@/components/Checkout/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/Checkout/api')>()),
+  fetchCheckoutStatus: status,
+}))
+
+const REF = '0b9d4c4e-3f43-4d6e-9d55-1f0c3f9b7a10'
+const NOW = new Date('2026-12-01T15:00:00.000Z')
+const WAIT_MS = 5 * 60_000
+
+const RESUMO: NonNullable<CheckoutStatus['resumo']> = {
+  itens: [
+    { title: 'Vela de 7 dias', quantity: 2, unitCents: 3000 },
+    { title: 'Guia de miçangas', quantity: 1, unitCents: 4590 },
+  ],
+  totalCents: 12_570,
+  forma: 'pix',
+  primeiroNome: 'Maria',
+  cidade: 'Rio de Janeiro',
+  uf: 'RJ',
+  prazoMin: 5,
+  prazoMax: 7,
+  chegaAte: '2026-12-10',
+}
+const PAGO: CheckoutStatus = { estado: 'pago', pedido: 123, resumo: RESUMO }
+
+const ok = (value: CheckoutStatus): CheckoutStatusResult => ({ ok: true, status: value })
+/** O servidor responde sempre `value` (o estado, ou o erro HTTP). */
+const answer = (value: CheckoutStatus | number) =>
+  status.mockImplementation(async () =>
+    typeof value === 'number' ? { ok: false, httpStatus: value } : ok(value),
+  )
+
+const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+const settle = () => advance(0)
+
+async function renderView() {
+  const view = render(
+    <CheckoutStateProvider>
+      <ConfirmationView reference={REF} />
+    </CheckoutStateProvider>,
+  )
+  await settle()
+  return view
+}
+
+const title = () => screen.getByRole('heading', { level: 1 })
+const text = () => document.body.textContent!.replace(/\s+/g, ' ')
+const notice = () => document.querySelector('[data-slot="confirmation-notice"]')!.textContent
+/** Uma linha do resumo (o termo e o valor), com espaço entre as partes. */
+const row = (term: string) =>
+  [...screen.getByText(term).parentElement!.children].map((part) => part.textContent).join(' ')
+const link = (name: string) => screen.getByRole('link', { name })
+const calls = () => status.mock.calls.length
+
+let visibility: DocumentVisibilityState
+const setVisibility = async (next: DocumentVisibilityState) => {
+  visibility = next
+  await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW, toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  vi.stubGlobal('sessionStorage', memoryStorage())
+  vi.stubGlobal('localStorage', memoryStorage())
+  visibility = 'visible'
+  Object.defineProperty(document, 'visibilityState', {
+    configurable: true,
+    get: () => visibility,
+  })
+  answer({ estado: 'aguardando' })
+})
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  status.mockReset()
+  Reflect.deleteProperty(document, 'visibilityState')
+})
+
+describe('Confirmação — cada estado', () => {
+  test('ao abrir, consulta o estado pela referência na hora; antes da resposta, o esqueleto', async () => {
+    let release = (_: CheckoutStatusResult) => {}
+    status.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)))
+    await renderView()
+    expect(status).toHaveBeenCalledTimes(1)
+    expect(status.mock.calls[0]![0]).toBe(REF)
+    expect(document.querySelector('[data-slot="confirmation-skeleton"]')).not.toBeNull()
+    expect(title().textContent).toBe('Pedido')
+    await act(async () => release(ok({ estado: 'aguardando' })))
+    expect(document.querySelector('[data-slot="confirmation-skeleton"]')).toBeNull()
+  })
+
+  test('aguardando → "Confirmando seu pagamento…", e segue conferindo a cada 5 s', async () => {
+    await renderView()
+    expect(title().textContent).toBe('Confirmando seu pagamento…')
+    expect(text()).toContain('Assim que o Mercado Pago confirmar, o número do pedido aparece aqui.')
+    await advance(5_000)
+    expect(calls()).toBe(2)
+    await advance(5_000)
+    expect(calls()).toBe(3)
+  })
+
+  test('pago → o nº do pedido, os itens, o total, a forma, a entrega e o prazo; a espera para', async () => {
+    answer(PAGO)
+    await renderView()
+    expect(title().textContent).toBe('Pedido nº 123 confirmado')
+    const page = text()
+    expect(page).toContain('Anote o número do pedido para falar com a loja.')
+    const items = screen.getAllByRole('listitem').map((li) => li.textContent!.replace(/\s+/g, ' '))
+    expect(items).toEqual([
+      expect.stringMatching(/^Vela de 7 dias.*Quantidade: 2.*R\$\s60,00$/),
+      expect.stringMatching(/^Guia de miçangas.*Quantidade: 1.*R\$\s45,90$/),
+    ])
+    expect(row('Total pago')).toMatch(/^Total pago R\$\s125,70$/)
+    expect(row('Forma de pagamento')).toBe('Forma de pagamento Pix')
+    expect(page).toContain('Entrega para Maria — Rio de Janeiro/RJ')
+    expect(page).toContain('5 a 7 dias úteis após a confirmação')
+    expect(page).toContain('chega até qui., 10 de dez.')
+    expect(link('Voltar à loja').getAttribute('href')).toBe('/')
+    await advance(60_000)
+    expect(calls()).toBe(1)
+  })
+
+  test('pago com cartão → "Cartão de crédito"', async () => {
+    answer({ ...PAGO, resumo: { ...RESUMO, forma: 'card' } })
+    await renderView()
+    expect(row('Forma de pagamento')).toBe('Forma de pagamento Cartão de crédito')
+  })
+
+  test('o resumo mostra só o primeiro nome e a cidade/UF da entrega', async () => {
+    answer(PAGO)
+    await renderView()
+    const delivery = screen.getByText(/^Entrega para/)
+    expect(delivery.textContent).toBe('Entrega para Maria — Rio de Janeiro/RJ')
+    // Nada de endereço, CEP, CPF, e-mail ou telefone: a tela não tem onde mostrá-los.
+    expect(text()).not.toMatch(/CEP|CPF|@|\d{5}-?\d{3}/)
+  })
+
+  test('pago sem o resumo (pedido anterior ao checkout) → o nº do pedido e "Voltar à loja"', async () => {
+    answer({ estado: 'pago', pedido: 77 })
+    await renderView()
+    expect(title().textContent).toBe('Pedido nº 77 confirmado')
+    expect(text()).toContain('Anote o número do pedido para falar com a loja.')
+    expect(screen.queryByText('Total pago')).toBeNull()
+    expect(link('Voltar à loja').getAttribute('href')).toBe('/')
+  })
+
+  test('em análise → o que acontece, sem prazo inventado; a espera continua', async () => {
+    answer({ estado: 'em_analise', statusDetail: 'pending_review_manual' })
+    await renderView()
+    expect(title().textContent).toBe('Pagamento em análise')
+    expect(text()).toContain(
+      'O Mercado Pago está analisando o pagamento. Quando ele responder, o resultado aparece nesta página.',
+    )
+    expect(text()).not.toMatch(/\d+\s*(minuto|hora|dia)/)
+    await advance(10_000)
+    expect(calls()).toBe(3)
+  })
+
+  test.each<[CheckoutStatus, string, string]>([
+    [
+      { estado: 'recusado', statusDetail: 'cc_rejected_insufficient_amount' },
+      'Pagamento não aprovado',
+      'O cartão não tem limite disponível para esta compra. Use outro cartão ou pague com Pix.',
+    ],
+    [
+      { estado: 'recusado' },
+      'Pagamento não aprovado',
+      'Você pode tentar de novo com Pix ou com outro cartão.',
+    ],
+    [
+      { estado: 'expirado', statusDetail: 'expired' },
+      'Código Pix vencido',
+      'Este código Pix venceu. Gere um novo para pagar.',
+    ],
+    [
+      { estado: 'cancelado', statusDetail: 'by_collector' },
+      'Pagamento cancelado',
+      'Este pagamento foi cancelado. Escolha como pagar para tentar de novo.',
+    ],
+  ])('%j → o motivo e "Voltar ao pagamento"; a espera para', async (value, heading, reason) => {
+    answer(value)
+    await renderView()
+    expect(title().textContent).toBe(heading)
+    expect(text()).toContain(reason)
+    expect(link('Voltar ao pagamento').getAttribute('href')).toBe('/checkout/pagamento')
+    await advance(60_000)
+    expect(calls()).toBe(1)
+  })
+
+  test.each([400, 404])(
+    'referência inválida (%i) → a mensagem e "Voltar à loja"; a espera para',
+    async (code) => {
+      answer(code)
+      await renderView()
+      expect(title().textContent).toBe('Pedido não encontrado')
+      expect(text()).toContain('Confira se o endereço desta página está completo.')
+      expect(link('Voltar à loja').getAttribute('href')).toBe('/')
+      await advance(60_000)
+      expect(calls()).toBe(1)
+    },
+  )
+
+  test('nenhum estado promete e-mail', async () => {
+    const states: (CheckoutStatus | number)[] = [
+      { estado: 'aguardando' },
+      PAGO,
+      { estado: 'em_analise' },
+      { estado: 'recusado' },
+      { estado: 'expirado' },
+      { estado: 'cancelado' },
+      404,
+    ]
+    for (const value of states) {
+      answer(value)
+      await renderView()
+      expect(text(), JSON.stringify(value)).not.toMatch(/e-?mail/i)
+      cleanup()
+    }
+  })
+})
+
+describe('Confirmação — a espera', () => {
+  test('rede caída ou 503: segue tentando a cada 5 s, sem aviso, no esqueleto', async () => {
+    answer(0)
+    await renderView()
+    answer(503)
+    await advance(5_000)
+    expect(calls()).toBe(2)
+    expect(document.querySelector('[data-slot="confirmation-skeleton"]')).not.toBeNull()
+    answer({ estado: 'aguardando' })
+    await advance(5_000)
+    expect(title().textContent).toBe('Confirmando seu pagamento…')
+  })
+
+  test('aba escondida: para; ao voltar, confere na hora e segue a cada 5 s', async () => {
+    await renderView()
+    await setVisibility('hidden')
+    await advance(60_000)
+    expect(calls()).toBe(1)
+    await setVisibility('visible')
+    expect(calls()).toBe(2)
+    await advance(5_000)
+    expect(calls()).toBe(3)
+  })
+
+  test('~5 min sem mudança: para, com o aviso e "Atualizar", que confere na hora e volta a esperar', async () => {
+    await renderView()
+    expect(screen.queryByRole('button', { name: 'Atualizar' })).toBeNull()
+    await advance(WAIT_MS)
+    const atWait = calls()
+    await advance(60_000)
+    expect(calls()).toBe(atWait)
+    expect(text()).toContain('Esta página parou de se atualizar sozinha.')
+    expect(notice()).toBe('Esta página parou de se atualizar sozinha.')
+    const refresh = screen.getByRole('button', { name: 'Atualizar' })
+    refresh.focus()
+    await act(async () => void fireEvent.click(refresh))
+    await settle()
+    expect(calls()).toBe(atWait + 1)
+    // O botão sai: o foco vai ao título do estado, não ao `body`.
+    expect(document.activeElement).toBe(title())
+    expect(screen.queryByRole('button', { name: 'Atualizar' })).toBeNull()
+    await advance(5_000)
+    expect(calls()).toBe(atWait + 2)
+  })
+
+  test('mudança de estado recomeça os ~5 min', async () => {
+    await renderView()
+    await advance(4 * 60_000)
+    answer({ estado: 'em_analise' })
+    await advance(5_000)
+    expect(title().textContent).toBe('Pagamento em análise')
+    // 5 min depois da 1ª consulta, mas só 1 depois da mudança: segue esperando.
+    await advance(60_000)
+    expect(screen.queryByRole('button', { name: 'Atualizar' })).toBeNull()
+    const before = calls()
+    await advance(5_000)
+    expect(calls()).toBe(before + 1)
+    await advance(WAIT_MS)
+    expect(screen.getByRole('button', { name: 'Atualizar' })).toBeTruthy()
+  })
+
+  test('na última consulta dos ~5 min, um estado final vale sem "Atualizar"', async () => {
+    await renderView()
+    await advance(WAIT_MS - 1)
+    answer(PAGO)
+    await advance(1)
+    expect(title().textContent).toBe('Pedido nº 123 confirmado')
+    expect(screen.queryByRole('button', { name: 'Atualizar' })).toBeNull()
+  })
+
+  test('sem nenhuma resposta em ~5 min → "Não foi possível consultar o pedido agora." e "Atualizar"', async () => {
+    answer(0)
+    await renderView()
+    await advance(WAIT_MS + 10_000)
+    expect(document.querySelector('[data-slot="confirmation-skeleton"]')).toBeNull()
+    expect(text()).toContain('Não foi possível consultar o pedido agora.')
+    answer(PAGO)
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Atualizar' })))
+    await settle()
+    expect(title().textContent).toBe('Pedido nº 123 confirmado')
+  })
+})
+
+describe('Confirmação — anúncio e foco', () => {
+  test('o 1º estado é anunciado uma vez, sem mexer no foco', async () => {
+    await renderView()
+    expect(notice()).toBe('Confirmando seu pagamento…')
+    expect(document.activeElement).toBe(document.body)
+    await advance(5_000)
+    expect(notice()).toBe('Confirmando seu pagamento…')
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  test('o estado mudou → o foco vai ao título novo (só na mudança)', async () => {
+    await renderView()
+    answer({ estado: 'em_analise' })
+    await advance(5_000)
+    expect(document.activeElement).toBe(title())
+    expect(title().textContent).toBe('Pagamento em análise')
+    screen.getByText(/^O Mercado Pago está analisando/).setAttribute('tabindex', '-1')
+    screen.getByText(/^O Mercado Pago está analisando/).focus()
+    await advance(5_000)
+    // O mesmo estado: o foco fica onde o cliente o deixou.
+    expect(document.activeElement).not.toBe(title())
+    answer(PAGO)
+    await advance(5_000)
+    expect(document.activeElement).toBe(title())
+    expect(title().textContent).toBe('Pedido nº 123 confirmado')
+    // O foco já diz o estado novo: a região viva não repete.
+    expect(notice()).toBe('Confirmando seu pagamento…')
+  })
+})
