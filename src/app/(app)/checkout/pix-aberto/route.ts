@@ -13,11 +13,13 @@ import type { Cart } from '@/payload-types'
 
 /**
  * Reabrir o Pix pendente (spec do checkout, Servidor 8): `POST /checkout/pix-aberto`
- * com `{ cartID, secret?, email, contact, delivery, shipping: { service } }`, sem
- * CPF. O servidor refaz a impressão do checkout (`checkoutFingerprint`) com os
+ * com `{ cartID, secret?, email, contact, delivery, shipping: { service, seenCents } }`,
+ * sem CPF. O servidor refaz a impressão do checkout (`checkoutFingerprint`) com os
  * itens e preços do banco e o frete gravado na tentativa; Pix pendente no MP,
- * dentro da validade e com a mesma impressão → `{ reference, pix }`; senão
- * `{ reference: null }` (a tela segue para um pagamento novo, que cancela este).
+ * dentro da validade, com a mesma impressão e o frete que a tela mostra
+ * (`seenCents` igual ao gravado: o QR nunca cobra outro total que o do resumo) →
+ * `{ reference, pix }`; senão `{ reference: null }` (a tela segue para um
+ * pagamento novo, que confere o frete e cancela este).
  * Carrinho de convidado só com o segredo certo; de conta, só o dono logado; senão
  * 404. Só POST, sempre sem cache.
  */
@@ -32,7 +34,10 @@ const requestSchema = z.object({
   email: z.email(),
   contact: contactSchema,
   delivery: deliverySchema,
-  shipping: z.object({ service: z.enum(SHIPPING_KEYS) }),
+  shipping: z.object({
+    service: z.enum(SHIPPING_KEYS),
+    seenCents: z.number().int().nonnegative(),
+  }),
 })
 
 const noStore = { 'Cache-Control': 'no-store' }
@@ -92,7 +97,7 @@ export async function POST(request: Request): Promise<Response> {
       !reference ||
       !paymentId ||
       shipping?.service !== parsed.data.shipping.service ||
-      shipping.cents == null ||
+      shipping.cents !== parsed.data.shipping.seenCents ||
       shipping.minDays == null ||
       shipping.maxDays == null
     ) {

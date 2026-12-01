@@ -580,18 +580,21 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     expect(checks()).toBe(2)
   })
 
-  test.each(['pago', 'em_analise'])('%s → a Confirmação da referência, e a espera para', async (state) => {
-    estado.mockReturnValue({ status: 200, body: { estado: state } })
-    await generated()
-    await advance(5_000)
-    expect(router.replace).toHaveBeenCalledWith(PAID_URL)
-    // até depois da validade: nem consulta nova, nem o "venceu" do relógio
-    await advance(3 * 60_000)
-    expect(checks()).toBe(1)
-    expect(router.replace).toHaveBeenCalledTimes(1)
-    expect(notice().textContent).toBe('')
-    expect(qr()).toBeTruthy()
-  })
+  test.each(['pago', 'em_analise'])(
+    '%s → a Confirmação da referência, e a espera para',
+    async (state) => {
+      estado.mockReturnValue({ status: 200, body: { estado: state } })
+      await generated()
+      await advance(5_000)
+      expect(router.replace).toHaveBeenCalledWith(PAID_URL)
+      // até depois da validade: nem consulta nova, nem o "venceu" do relógio
+      await advance(3 * 60_000)
+      expect(checks()).toBe(1)
+      expect(router.replace).toHaveBeenCalledTimes(1)
+      expect(notice().textContent).toBe('')
+      expect(qr()).toBeTruthy()
+    },
+  )
 
   test.each(['expirado', 'cancelado', 'recusado'] as const)(
     '%s → o código sai, o motivo em 1 linha e "Gerar novo código" (token novo)',
@@ -719,6 +722,57 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     expect(initiate).not.toHaveBeenCalled()
     expect(router.push).toHaveBeenCalledWith('/checkout/entrega')
     expect(checkout.takeFocusRequest()).toBe('cpf')
+  })
+})
+
+describe('Pix reaberto — só com o frete que o cliente vê', () => {
+  const REF = CREATED.reference
+  /** A rota de verdade: reabre só com o frete visto igual ao gravado na tentativa. */
+  const pixChargedWith = (cents: number) =>
+    openPix.mockImplementation((body) => ({
+      status: 200,
+      body:
+        (body.shipping as { seenCents?: number }).seenCents === cents
+          ? { reference: REF, pix: PIX }
+          : { reference: null },
+    }))
+  const pixRadio = () =>
+    within(screen.getByRole('radiogroup', { name: 'Forma de pagamento' })).getByRole('radio', {
+      name: 'Pix',
+    }) as HTMLInputElement
+
+  test('frete visto igual ao da tentativa → reabre, e o QR diz o total do resumo', async () => {
+    pixChargedWith(PAC.seenCents)
+    await renderStep({ cpf: false })
+    expect(openPix.mock.calls[0]![0].shipping).toEqual({ service: 'pac', seenCents: 2490 })
+    expect(pixRadio().checked).toBe(true)
+    expect(
+      within(panel()).getByRole('img', { name: /^QR Code do Pix de R\$\s81,90$/ }),
+    ).toBeTruthy()
+  })
+
+  test('mesmo serviço recotado com outro preço → não reabre: "Gerar código Pix", com o frete novo no resumo', async () => {
+    // gerou o Pix com R$ 24,90, voltou à Entrega e o PAC foi recotado para R$ 31,90
+    sessionStorage.setItem(
+      'checkout',
+      JSON.stringify({
+        version: 2,
+        email: EMAIL,
+        contact: CONTACT,
+        delivery: DELIVERY,
+        shipping: { ...PAC, seenCents: 3190 },
+      }),
+    )
+    pixChargedWith(PAC.seenCents)
+    await renderStep()
+    expect(openPix.mock.calls[0]![0].shipping).toEqual({ service: 'pac', seenCents: 3190 })
+    expect(pixRadio().checked).toBe(false)
+    expect(summaryShipping()).toMatch(/R\$\s31,90/)
+    await choosePix()
+    // nenhum código antigo na tela: o próximo "Gerar" passa pela conferência do frete
+    expect(within(panel()).queryByRole('img')).toBeNull()
+    expect(button('Gerar código Pix')).toBeTruthy()
+    expect(initiate).not.toHaveBeenCalled()
   })
 })
 

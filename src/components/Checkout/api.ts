@@ -86,7 +86,8 @@ export type OpenPixInput = {
   email: string
   contact: CheckoutContact
   delivery: CheckoutDelivery
-  shipping: { service: ShippingServiceKey }
+  /** Frete que a tela mostra: a rota não reabre um Pix que cobra outro. */
+  shipping: { service: ShippingServiceKey; seenCents: number }
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -262,7 +263,7 @@ export async function fetchOpenPix(
     email: input.email,
     contact: knownFields(contactSchema, input.contact),
     delivery: knownFields(deliverySchema, input.delivery),
-    shipping: { service: input.shipping.service },
+    shipping: { service: input.shipping.service, seenCents: input.shipping.seenCents },
   }
   try {
     const response = await fetch('/checkout/pix-aberto', {

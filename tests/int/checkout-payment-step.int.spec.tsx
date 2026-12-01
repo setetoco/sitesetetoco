@@ -190,7 +190,7 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
   }
   const lastReopen = () => (guard.calls.at(-1)![1] as { pixReopen: PixReopen }).pixReopen
 
-  test('a rota é chamada antes de `ready`, sem CPF; a guarda recebe `checking` até a resposta', async () => {
+  test('a rota é chamada antes de `ready`, sem CPF e com o frete visto; a guarda recebe `checking` até a resposta', async () => {
     let answer!: (value: null) => void
     openPix.mockReturnValue(new Promise((resolve) => (answer = resolve)))
     localStorage.setItem('cart_secret', 'segredo-do-convidado')
@@ -203,7 +203,7 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
       email: 'maria@exemplo.com',
       contact: CONTACT,
       delivery: DELIVERY,
-      shipping: { service: 'pac' },
+      shipping: { service: 'pac', seenCents: 2490 },
     })
     expect(lastReopen()).toBe('checking')
     expect(skeleton()).toBeTruthy()
@@ -226,7 +226,9 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
     expect((radio('Pix') as HTMLInputElement).checked).toBe(true)
     const code = within(methods()!).getByRole('textbox', { name: 'Código Pix copia e cola' })
     expect((code as HTMLInputElement).value).toBe(PIX.qrCode)
-    expect(within(methods()!).getByRole('img', { name: /^QR Code do Pix de R\$\s81,90$/ })).toBeTruthy()
+    expect(
+      within(methods()!).getByRole('img', { name: /^QR Code do Pix de R\$\s81,90$/ }),
+    ).toBeTruthy()
     expect(methods()!.textContent).toContain('Este código vale por 60 minutos.')
     expect(within(methods()!).queryByRole('button', { name: 'Gerar código Pix' })).toBeNull()
     // não foi o cliente quem gerou: o foco não pula para o "Copiar código"

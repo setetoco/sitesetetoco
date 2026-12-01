@@ -228,14 +228,14 @@ async function pendingPix(opts: { customer?: User } = {}) {
       transaction_data: { qr_code: 'copia-e-cola', qr_code_base64: 'aW1n', ticket_url: 'x' },
     },
   })
-  // O que a tela manda: sem CPF.
+  // O que a tela manda: sem CPF, com o frete que o cliente vê (aqui, o da tentativa).
   const body = {
     cartID: cart.id,
     ...(secret ? { secret } : {}),
     email,
     contact,
     delivery,
-    shipping: { service: shipping.service },
+    shipping: { service: shipping.service, seenCents: shipping.cents },
   }
   return { cart, tx, reference, paymentId, expiresAt, body }
 }
@@ -259,7 +259,10 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
   })
 
   test.each([
-    ['frete', { shipping: { service: 'pac' } }],
+    ['serviço do frete', { shipping: { service: 'pac', seenCents: 2350 } }],
+    // O mesmo serviço recotado na Entrega: o QR antigo cobraria outro frete que o da tela.
+    ['frete visto (recotado, mais caro)', { shipping: { service: 'sedex', seenCents: 2351 } }],
+    ['frete visto (recotado, mais barato)', { shipping: { service: 'sedex', seenCents: 2349 } }],
     ['endereço', { delivery: { ...checkoutData().delivery, number: '1001' } }],
     ['contato', { contact: { ...checkoutData().contact, phone: '11912345678' } }],
     ['e-mail', { email: 'outra@exemplo.com.br' }],
@@ -380,7 +383,29 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
         cartID: 1,
         email: EMAIL,
         delivery: checkoutData().delivery,
+        shipping: { service: 'sedex', seenCents: 2350 },
+      },
+    ],
+    [
+      'sem o frete visto',
+      {
+        cartID: 1,
+        secret: 'a'.repeat(40),
+        email: EMAIL,
+        contact: checkoutData().contact,
+        delivery: checkoutData().delivery,
         shipping: { service: 'sedex' },
+      },
+    ],
+    [
+      'frete visto que não é um valor em centavos',
+      {
+        cartID: 1,
+        secret: 'a'.repeat(40),
+        email: EMAIL,
+        contact: checkoutData().contact,
+        delivery: checkoutData().delivery,
+        shipping: { service: 'sedex', seenCents: 23.5 },
       },
     ],
   ])('%s → 400 { reference: null }', async (_, body) => {

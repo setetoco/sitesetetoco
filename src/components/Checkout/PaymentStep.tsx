@@ -205,11 +205,13 @@ function PaymentSkeleton() {
  *
  * Ao abrir, antes de tudo, o Pix aberto (spec "Telas" 14; Servidor 8): com a Entrega
  * gravada e o carrinho conhecido, `fetchOpenPix` (sem CPF), sem esperar a guarda, que
- * recebe `pixReopen: 'checking'` até a resposta. Pix válido → `'available'` (abre sem
- * pedir o CPF) com o Pix marcado e o código à vista; nenhum → `'none'` (sem o CPF, a
- * Entrega). A tela espera a resposta no esqueleto também com o CPF em memória: nada
- * muda de lugar nem desmarca a escolha do cliente quando ela chega. O Pix na tela
- * (gerado ou reaberto) fica guardado aqui: trocar de forma e voltar mostra o mesmo.
+ * recebe `pixReopen: 'checking'` até a resposta. Pix válido e com o frete que a tela
+ * mostra → `'available'` (abre sem pedir o CPF) com o Pix marcado e o código à vista;
+ * nenhum (ou o frete foi recotado com outro preço: o QR cobraria outro total) →
+ * `'none'` (sem o CPF, a Entrega). A tela espera a resposta no esqueleto também com
+ * o CPF em memória: nada muda de lugar nem desmarca a escolha do cliente quando ela
+ * chega. O Pix na tela (gerado ou reaberto) fica guardado aqui: trocar de forma e
+ * voltar mostra o mesmo.
  *
  * Pela guarda:
  * - `checking`: o esqueleto;
@@ -233,6 +235,7 @@ export function PaymentStep({ turnstileSiteKey }: { turnstileSiteKey: string }) 
   const incomplete = hydrated && !(email && contact && delivery && shipping)
   const pixReopen = incomplete ? 'none' : reopen
   const service = shipping?.service
+  const seenCents = shipping?.seenCents
   const guard = useCheckoutGuard('pagamento', { pixReopen })
   const { lines } = guard
   const status = guard.status === 'ready' && pixReopen === 'checking' ? 'checking' : guard.status
@@ -241,10 +244,17 @@ export function PaymentStep({ turnstileSiteKey }: { turnstileSiteKey: string }) 
 
   useEffect(() => {
     if (reopen !== 'checking' || !hydrated || cartID === undefined) return
-    if (!email || !contact || !delivery || !service) return
+    if (!email || !contact || !delivery || !service || seenCents === undefined) return
     const controller = new AbortController()
     fetchOpenPix(
-      { cartID, secret: cartSecret(), email, contact, delivery, shipping: { service } },
+      {
+        cartID,
+        secret: cartSecret(),
+        email,
+        contact,
+        delivery,
+        shipping: { service, seenCents },
+      },
       controller.signal,
     ).then(
       (open) => {
@@ -257,7 +267,7 @@ export function PaymentStep({ turnstileSiteKey }: { turnstileSiteKey: string }) 
       () => undefined, // abortada ao sair da tela
     )
     return () => controller.abort()
-  }, [reopen, hydrated, cartID, email, contact, delivery, service])
+  }, [reopen, hydrated, cartID, email, contact, delivery, service, seenCents])
 
   // Com `ready`, a guarda já conferiu a Entrega completa.
   const recap = contact && delivery && shipping ? { contact, delivery, shipping } : null
