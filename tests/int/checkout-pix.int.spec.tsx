@@ -381,29 +381,128 @@ describe('PixPanel — respostas de erro', () => {
     ).toBeTruthy()
   })
 
-  test('total_mudou → idem: total novo, carrinho lido de novo, confirmar gera com o total novo', async () => {
-    const message = 'O total dos produtos mudou para R$ 70,00. Confira o novo total e confirme.'
-    initiate.mockResolvedValueOnce({
-      status: 200,
-      body: refused(409, message, { code: 'total_mudou', details: { cents: 7000 } }),
+  describe('total_mudou', () => {
+    const CHANGED = 'O total dos produtos mudou para R$ 70,00. Confira o novo total e confirme.'
+    const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
+    const totalChanged = () =>
+      initiate.mockResolvedValueOnce({
+        status: 200,
+        body: refused(409, CHANGED, { code: 'total_mudou', details: { cents: 7000 } }),
+      })
+    /**
+     * O carrinho lido de novo traz estas linhas. O provider do plugin redesenha a tela
+     * com o carrinho novo; aqui, a guarda falsa passa a devolvê-las e o `save` redesenha.
+     */
+    const cartRefreshesTo = (lines: CartLineData[]) =>
+      plugin.refreshCart.mockImplementationOnce(async () => {
+        guard.lines = lines
+        checkout.save({})
+      })
+    /** A vela subiu para R$ 35,00: 2 × = R$ 70,00. */
+    const DEARER = [{ ...VELA, unitCents: 3500, lineCents: 7000 }]
+    const summaryTotal = () =>
+      within(screen.getByRole('complementary', { name: 'Resumo do pedido' }))
+        .getByText('Total')
+        .parentElement!.textContent!.replace(/\s+/g, ' ')
+
+    test('o carrinho é lido de novo e o resumo mostra o total novo antes do "Confirmar"; confirmar gera com ele e token novo', async () => {
+      totalChanged()
+      initiate.mockResolvedValueOnce({ status: 200, body: CREATED })
+      cartRefreshesTo(DEARER)
+      await renderStep()
+      await choosePix()
+      expect(summaryTotal()).toMatch(/R\$\s81,90/)
+      await generate()
+      await settle()
+
+      expect(focusedText()).toBe(CHANGED)
+      expect(plugin.refreshCart).toHaveBeenCalledTimes(1)
+      expect(initiate).toHaveBeenCalledTimes(1)
+      // o que vai ser cobrado, já no resumo: R$ 70,00 − 5% + R$ 24,90 de frete
+      expect(summaryTotal()).toMatch(/R\$\s91,40/)
+
+      await click(button('Confirmar'))
+      await settle()
+      expect(initiate).toHaveBeenCalledTimes(2)
+      expect(bodies()[1]).toMatchObject({
+        shipping: { service: 'pac', seenCents: 2490 },
+        seenProductsCents: 7000,
+        turnstileToken: 'token-2',
+      })
+      expect(
+        within(panel()).getByRole('img', { name: /^QR Code do Pix de R\$\s91,40$/ }),
+      ).toBeTruthy()
     })
-    initiate.mockResolvedValueOnce({ status: 200, body: CREATED })
-    await renderStep()
-    await choosePix()
-    await generate()
-    await settle()
 
-    expect(focusedText()).toBe(message)
-    expect(plugin.refreshCart).toHaveBeenCalledTimes(1)
-    expect(initiate).toHaveBeenCalledTimes(1)
+    test('enquanto o carrinho é lido de novo, o botão segue ocupado e nada é pedido ao cliente', async () => {
+      totalChanged()
+      let arrive!: () => void
+      plugin.refreshCart.mockImplementationOnce(
+        () =>
+          new Promise<undefined>((resolve) => {
+            arrive = () => {
+              guard.lines = DEARER
+              checkout.save({})
+              resolve(undefined)
+            }
+          }),
+      )
+      await renderStep()
+      await choosePix()
+      const generateButton = button('Gerar código Pix')
+      await click(generateButton)
+      await settle()
+      expect(generateButton.getAttribute('aria-disabled')).toBe('true')
+      expect(panel().textContent).not.toContain(CHANGED)
+      expect(panel().textContent).not.toContain(GENERIC)
 
-    await click(button('Confirmar'))
-    await settle()
-    expect(initiate).toHaveBeenCalledTimes(2)
-    expect(bodies()[1]).toMatchObject({
-      shipping: { service: 'pac', seenCents: 2490 },
-      seenProductsCents: 7000,
-      turnstileToken: 'token-2',
+      await act(async () => arrive())
+      await settle()
+      expect(focusedText()).toBe(CHANGED)
+      expect(button('Confirmar').getAttribute('aria-disabled')).not.toBe('true')
+    })
+
+    test('o carrinho não pôde ser lido de novo → erro com "Tentar de novo", sem "Confirmar" e sem cobrar o total que o resumo não mostra', async () => {
+      totalChanged()
+      plugin.refreshCart.mockRejectedValueOnce(new Error('Failed to fetch cart'))
+      await renderStep()
+      await choosePix()
+      await generate()
+      await settle()
+
+      expect(focusedText()).toBe(GENERIC)
+      expect(within(panel()).queryByRole('button', { name: 'Confirmar' })).toBeNull()
+      expect(summaryTotal()).toMatch(/R\$\s81,90/)
+      expect(initiate).toHaveBeenCalledTimes(1)
+
+      // tentar de novo manda o total que o resumo mostra: o servidor confere outra vez
+      totalChanged()
+      cartRefreshesTo(DEARER)
+      await click(button('Tentar de novo'))
+      await settle()
+      expect(bodies()[1]!.seenProductsCents).toBe(6000)
+      expect(focusedText()).toBe(CHANGED)
+      expect(summaryTotal()).toMatch(/R\$\s91,40/)
+      expect(button('Confirmar')).toBeTruthy()
+    })
+
+    test('o carrinho relido não soma o total do servidor → sem "Confirmar": erro com "Tentar de novo", que manda o total do resumo', async () => {
+      totalChanged()
+      // lido de novo, mas igual: o resumo segue em R$ 60,00
+      await renderStep()
+      await choosePix()
+      await generate()
+      await settle()
+
+      expect(plugin.refreshCart).toHaveBeenCalledTimes(1)
+      expect(focusedText()).toBe(GENERIC)
+      expect(within(panel()).queryByRole('button', { name: 'Confirmar' })).toBeNull()
+      expect(initiate).toHaveBeenCalledTimes(1)
+
+      initiate.mockResolvedValueOnce({ status: 200, body: CREATED })
+      await click(button('Tentar de novo'))
+      await settle()
+      expect(bodies()[1]!.seenProductsCents).toBe(6000)
     })
   })
 

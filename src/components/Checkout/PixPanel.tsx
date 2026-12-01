@@ -33,7 +33,12 @@ type ShownPix = { reference: string; pix: PixCode }
  * carrinho, gerar outro código (o anterior venceu, foi cancelado ou recusado) ou só
  * esperar (o pagamento anterior está sendo confirmado: nenhum botão).
  */
-type Problem = { message: string; action: 'confirm' | 'retry' | 'cart' | 'renew' | 'wait' }
+type Problem = {
+  message: string
+  action: 'confirm' | 'retry' | 'cart' | 'renew' | 'wait'
+  /** No `confirm` do `total_mudou`: o total dos produtos que o servidor vai cobrar. */
+  productsCents?: number
+}
 
 /** O texto do servidor para o Turnstile recusado (spec, Servidor 2): o mesmo sem token. */
 const ROBOT = 'Não conseguimos confirmar que você não é um robô. Tente de novo.'
@@ -378,7 +383,10 @@ export function usePixWatch() {
  *   painel); referência desconhecida → a espera para, com "Tentar de novo";
  * - recusa: a mensagem perto do botão, com o foco nela, e o que fazer:
  *   - `frete_mudou`/`total_mudou`: o resumo já mostra o valor novo (frete gravado no
- *     estado; carrinho lido de novo) e "Confirmar" gera de novo com ele, nunca antes;
+ *     estado; carrinho lido de novo) e "Confirmar" gera de novo com ele, nunca antes. O
+ *     total dos produtos que vai ao servidor é sempre o do resumo: se o carrinho não pôde
+ *     ser lido de novo, ou não soma o total do servidor, não há "Confirmar" (mensagem de
+ *     erro com "Tentar de novo");
  *   - `frete_indisponivel`/`endereco_cep`: volta à Entrega com a mensagem no CEP;
  *   - `itens` ou 409 sem `code` (estoque, preço, carrinho já comprado): "Voltar ao carrinho";
  *   - `confirmando` (o pagamento anterior está sendo confirmado): a mensagem, sem botão
@@ -405,9 +413,8 @@ export function PixPanel({
   const router = useRouter()
   const { getToken, container } = useTurnstile(turnstileSiteKey)
 
-  /** O total dos produtos que o cliente confirmou depois de um `total_mudou`. */
-  const [confirmedProducts, setConfirmedProducts] = useState<number | null>(null)
-  const productsCents = confirmedProducts ?? cartSummary(lines).subtotalCents
+  /** O total dos produtos que o resumo mostra: é ele que vai ao servidor. */
+  const productsCents = cartSummary(lines).subtotalCents
   const { pixCents } = orderTotals(productsCents, shipping?.seenCents ?? null)
 
   const sendingRef = useRef(false)
@@ -465,10 +472,10 @@ export function PixPanel({
       return { message, action: 'confirm' }
     }
     if (code === 'total_mudou' && cents !== null) {
-      setConfirmedProducts(cents)
-      // O resumo refeito pelo carrinho de agora (mudado em outra aba, preço novo).
-      void refreshCart().catch(() => undefined)
-      return { message, action: 'confirm' }
+      // O resumo refeito pelo carrinho de agora (mudado em outra aba, preço novo), antes
+      // de pedir o "Confirmar". Se ele não chegar, não há "Confirmar" (ver `refusal`).
+      await refreshCart().catch(() => undefined)
+      return { message, action: 'confirm', productsCents: cents }
     }
     if (code === 'frete_indisponivel' || code === 'endereco_cep') {
       requestFocus({ field: 'postalCode', message })
@@ -495,11 +502,17 @@ export function PixPanel({
 
   /**
    * O que há a dizer sem código na tela: o pagamento sendo confirmado, a recusa, ou o
-   * motivo do código que saiu.
+   * motivo do código que saiu. O "Confirmar" do `total_mudou` só aparece com o resumo já
+   * no total que o servidor vai cobrar; com outro, "Tentar de novo" (que manda o do
+   * resumo, e o servidor confere outra vez).
    */
+  const refusal: Problem | null =
+    problem?.productsCents !== undefined && problem.productsCents !== productsCents
+      ? { message: GENERIC, action: 'retry' }
+      : problem
   const view: Problem | null = pix.confirming
     ? { message: pix.confirming, action: 'wait' }
-    : (problem ?? (ended ? { message: ended, action: 'renew' } : null))
+    : (refusal ?? (ended ? { message: ended, action: 'renew' } : null))
   const label =
     view?.action === 'cart' || view?.action === 'wait'
       ? null
