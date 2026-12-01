@@ -49,16 +49,8 @@ const STYLE_TOKENS = {
 } as const
 
 /**
- * O que a loja muda no Brick (doc "Card Payment Brick"), com os tokens lidos de `css`
- * (o `getComputedStyle` da página; token que falta fica de fora e o Brick usa o dele):
- * - só crédito (`types.excluded`: débito e pré-pago), até as parcelas da loja
- *   (`installmentPlan` sobre o Total; sem parcelamento, 1);
- * - sem o título dele (seria um 2º `h1`; o rádio já diz "Cartão de crédito");
- * - o tema pelos tokens; os campos com 3,5 passos da escala de espaço por dentro (toque
- *   ≥ 44 px) e sem a margem própria do formulário (o painel já tem a dele).
- * Medidas em `rem` vão em px (o tamanho da fonte da raiz; sem ele, os 16 px padrão do
- * navegador): os campos seguros (iframes) não entendem `calc` nem `rem` e saíam com
- * 180 px de altura (passo 0 com o Brick real).
+ * `rem` vai ao Brick em px (pela fonte da raiz; sem ela, os 16 px do navegador): os campos
+ * seguros (iframes) não entendem `rem` nem `calc` e saíam com 180 px de altura.
  */
 export function brickCustomization(
   totalCents: number,
