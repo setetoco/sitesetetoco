@@ -135,8 +135,13 @@ function screenOf(shown: CheckoutStatus | 'lost'): Screen {
 const TITLE = 'font-display text-2xl font-semiforte leading-titulo text-balance sm:text-3xl'
 const ICON_FRAME = 'flex size-12 items-center justify-center rounded-pill'
 
-/** O resumo do pedido pago: itens, total pago, forma, para quem e onde, e o prazo. */
+/**
+ * O resumo do pedido pago: itens, a conta do que foi pago (Subtotal + Entrega − "Desconto
+ * Pix", quando houve, = Total pago; as linhas do `CheckoutSummary`), forma, para quem e
+ * onde, e o prazo.
+ */
 function PaidSummary({ resumo }: { resumo: NonNullable<CheckoutStatus['resumo']> }) {
+  const subtotalCents = resumo.itens.reduce((sum, item) => sum + item.unitCents * item.quantity, 0)
   return (
     <section aria-labelledby="confirmacao-resumo" className={cn(CARD, 'grid gap-4 text-left')}>
       <h2
@@ -164,7 +169,29 @@ function PaidSummary({ resumo }: { resumo: NonNullable<CheckoutStatus['resumo']>
         ))}
       </ul>
       <dl className="grid gap-2 text-sm">
-        <div className="flex items-baseline justify-between gap-3">
+        <div className="flex justify-between gap-3">
+          <dt className="text-texto-secundario">Subtotal</dt>
+          <dd>
+            <Price cents={subtotalCents} />
+          </dd>
+        </div>
+        <div className="flex justify-between gap-3">
+          <dt className="text-texto-secundario">Entrega</dt>
+          <dd>
+            <Price cents={resumo.freteCents} />
+          </dd>
+        </div>
+        {resumo.descontoCents > 0 ? (
+          // Como no `CheckoutSummary`: o sinal some para o leitor e vira a palavra "menos".
+          <div className="flex justify-between gap-3 font-semiforte text-feedback-sucesso-texto">
+            <dt>Desconto Pix</dt>
+            <dd className="whitespace-nowrap">
+              <span aria-hidden>−</span>
+              <span className="sr-only">menos</span> <Price cents={resumo.descontoCents} />
+            </dd>
+          </div>
+        ) : null}
+        <div className="mt-0.5 flex items-baseline justify-between gap-3 border-t border-borda-padrao pt-3">
           <dt className="text-base font-semiforte">Total pago</dt>
           <dd>
             <Price

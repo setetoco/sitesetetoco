@@ -44,6 +44,11 @@ const RESUMO: NonNullable<CheckoutStatus['resumo']> = {
   chegaAte: '2026-12-10',
 }
 const PAGO: CheckoutStatus = { estado: 'pago', pedido: 123, resumo: RESUMO }
+/** O mesmo pedido pago com cartão: sem desconto, os itens e o frete cheios. */
+const PAGO_CARTAO: CheckoutStatus = {
+  ...PAGO,
+  resumo: { ...RESUMO, forma: 'card', descontoCents: 0, totalCents: 13_099 },
+}
 
 const ok = (value: CheckoutStatus): CheckoutStatusResult => ({ ok: true, status: value })
 /** O servidor responde sempre `value` (o estado, ou o erro HTTP). */
@@ -71,6 +76,10 @@ const notice = () => document.querySelector('[data-slot="confirmation-notice"]')
 /** Uma linha do resumo (o termo e o valor), com espaço entre as partes. */
 const row = (term: string) =>
   [...screen.getByText(term).parentElement!.children].map((part) => part.textContent).join(' ')
+/** O valor de uma linha do resumo, em centavos (lido do "R$ 1.234,56" da tela). */
+const cents = (term: string) => Number(row(term).split('R$')[1]!.replace(/\D/g, ''))
+/** Os termos do resumo, na ordem da tela. */
+const terms = () => [...document.querySelectorAll('dt')].map((dt) => dt.textContent)
 const link = (name: string) => screen.getByRole('link', { name })
 const calls = () => status.mock.calls.length
 
@@ -123,7 +132,7 @@ describe('Confirmação — cada estado', () => {
     expect(calls()).toBe(3)
   })
 
-  test('pago → o nº do pedido, os itens, o total, a forma, a entrega e o prazo; a espera para', async () => {
+  test('pago → o nº do pedido, os itens, os valores, a forma, a entrega e o prazo; a espera para', async () => {
     answer(PAGO)
     await renderView()
     expect(title().textContent).toBe('Pedido nº 123 confirmado')
@@ -134,6 +143,15 @@ describe('Confirmação — cada estado', () => {
       expect.stringMatching(/^Vela de 7 dias.*Quantidade: 2.*R\$\s60,00$/),
       expect.stringMatching(/^Guia de miçangas.*Quantidade: 1.*R\$\s45,90$/),
     ])
+    expect(terms()).toEqual([
+      'Subtotal',
+      'Entrega',
+      'Desconto Pix',
+      'Total pago',
+      'Forma de pagamento',
+    ])
+    expect(row('Subtotal')).toMatch(/^Subtotal R\$\s105,90$/)
+    expect(row('Entrega')).toMatch(/^Entrega R\$\s25,09$/)
     expect(row('Total pago')).toMatch(/^Total pago R\$\s125,70$/)
     expect(row('Forma de pagamento')).toBe('Forma de pagamento Pix')
     expect(page).toContain('Entrega para Maria — Rio de Janeiro/RJ')
@@ -144,10 +162,24 @@ describe('Confirmação — cada estado', () => {
     expect(calls()).toBe(1)
   })
 
-  test('pago com cartão → "Cartão de crédito"', async () => {
-    answer({ ...PAGO, resumo: { ...RESUMO, forma: 'card' } })
+  test('pago no Pix → "Desconto Pix − R$ X", e Subtotal + Entrega − Desconto = Total pago', async () => {
+    answer(PAGO)
+    await renderView()
+    // O sinal é só para os olhos; o leitor de tela ouve "menos".
+    expect(row('Desconto Pix')).toMatch(/^Desconto Pix −menos R\$\s5,29$/)
+    expect(screen.getByText('−').getAttribute('aria-hidden')).toBe('true')
+    expect(cents('Subtotal') + cents('Entrega') - cents('Desconto Pix')).toBe(cents('Total pago'))
+    expect(cents('Total pago')).toBe(12_570)
+  })
+
+  test('pago com cartão → "Cartão de crédito", sem a linha do desconto, e Subtotal + Entrega = Total pago', async () => {
+    answer(PAGO_CARTAO)
     await renderView()
     expect(row('Forma de pagamento')).toBe('Forma de pagamento Cartão de crédito')
+    expect(terms()).toEqual(['Subtotal', 'Entrega', 'Total pago', 'Forma de pagamento'])
+    expect(text()).not.toContain('Desconto')
+    expect(cents('Subtotal') + cents('Entrega')).toBe(cents('Total pago'))
+    expect(cents('Total pago')).toBe(13_099)
   })
 
   test('o resumo mostra só o primeiro nome e a cidade/UF da entrega', async () => {
