@@ -667,6 +667,9 @@ const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo.'
 const IN_PROGRESS =
   'Seu pagamento anterior ainda está em andamento. Aguarde um instante antes de tentar de novo.'
 const PURCHASED = 'Este carrinho já foi comprado.'
+/** As 2 recusas de tentativa em curso, com o `code` que a tela lê (sem ele, ela manda ao carrinho). */
+const REFUSED_CONFIRMING = { error: true, status: 409, message: CONFIRMING, code: 'confirmando' }
+const REFUSED_IN_PROGRESS = { error: true, status: 409, message: IN_PROGRESS, code: 'em_andamento' }
 
 /** Envelhece a transação pela Local API (sem relógio falso): "criada há `minutes` min". */
 async function age(id: number, minutes: number) {
@@ -765,7 +768,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
   test('(d) tentativa anterior sem resposta há menos de 2 min → 409, sem buscar nem cobrar', async () => {
     const { cart, old } = await unansweredAttempt(1)
     const { result, txs } = await initiateOn(cart, PIX)
-    expect(result).toMatchObject({ error: true, status: 409, message: IN_PROGRESS })
+    expect(result).toMatchObject(REFUSED_IN_PROGRESS)
     expect(searched).toEqual([])
     expect(calls).toHaveLength(1)
     expect(txs.map((t) => t.id)).toEqual([old.id])
@@ -779,7 +782,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
       data: { status: 'processing' },
     })
     const { result, txs } = await initiateOn(first.cart, PIX)
-    expect(result).toMatchObject({ error: true, status: 409, message: CONFIRMING })
+    expect(result).toMatchObject(REFUSED_CONFIRMING)
     expect(calls).toHaveLength(1)
     expect(txs).toHaveLength(1)
   })
@@ -791,7 +794,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
       mercadopago: { paymentMethodId: 'master' },
     })
     const { result, txs } = await initiateOn(first.cart, PIX)
-    expect(result).toMatchObject({ error: true, status: 409, message: CONFIRMING })
+    expect(result).toMatchObject(REFUSED_CONFIRMING)
     expect(gotten).toEqual([]) // há menos de 2 min: o webhook ainda deve chegar
     expect(calls).toHaveLength(1)
     expect(txs).toHaveLength(1)
@@ -852,7 +855,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
       const { cart, old } = await unansweredAttempt(3)
       search = async () => [{ status, payment_method_id: 'master' }]
       const { result, txs } = await initiateOn(cart, PIX)
-      expect(result).toMatchObject({ error: true, status: 409, message: CONFIRMING })
+      expect(result).toMatchObject(REFUSED_CONFIRMING)
       expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
     },
   )
@@ -908,18 +911,19 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
 
   // A troca pending → failed não acontece; quem decide é o createAttempt, pelo estado atual.
   test.each([
-    ['liquidando (processing)', 'processing', CONFIRMING],
-    ['aprovou (succeeded)', 'succeeded', PURCHASED],
+    ['liquidando (processing)', 'processing', REFUSED_CONFIRMING],
+    // "já comprado" segue sem `code`: a tela manda ao carrinho
+    ['aprovou (succeeded)', 'succeeded', { error: true, status: 409, message: PURCHASED }],
   ] as const)(
     'webhook pegou a tentativa antiga durante a busca e a %s → 409 com a mensagem certa, nada criado',
-    async (_, status, message) => {
+    async (_, status, refusal) => {
       const { cart, old } = await unansweredAttempt(3)
       search = async () => {
         await payload.update({ collection: 'transactions', id: old.id, data: { status } })
         return []
       }
       const { result, txs } = await initiateOn(cart, PIX)
-      expect(result).toMatchObject({ error: true, status: 409, message })
+      expect(result).toEqual(refusal)
       expect(calls).toHaveLength(1)
       expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, status]])
     },
@@ -951,7 +955,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     const refused = results.filter((r) => r.error)
     expect(refused).toHaveLength(1)
     expect(refused[0]!.status).toBe(409)
-    expect([IN_PROGRESS, CONFIRMING]).toContain(refused[0]!.message)
+    expect([REFUSED_IN_PROGRESS, REFUSED_CONFIRMING]).toContainEqual(refused[0])
     const { docs } = await payload.find({
       collection: 'transactions',
       depth: 0,
@@ -1041,7 +1045,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
       status_detail: 'pending_review_manual',
     })
     const { result, txs } = await initiateOn(cart, CARD)
-    expect(result).toMatchObject({ error: true, status: 409, message: CONFIRMING })
+    expect(result).toMatchObject(REFUSED_CONFIRMING)
     expect(gotten).toEqual([paymentId])
     expect(calls).toHaveLength(1)
     expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
@@ -1517,7 +1521,7 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
       return result
     }) as never)
     const { result, txs } = await initiateOn(cart, CARD)
-    expect(result).toMatchObject({ error: true, status: 409, message: IN_PROGRESS })
+    expect(result).toMatchObject(REFUSED_IN_PROGRESS)
     expect(calls).toHaveLength(0)
     expect(txs.map((t) => t.id)).toEqual([other!.id])
   })

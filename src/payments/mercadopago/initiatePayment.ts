@@ -178,6 +178,12 @@ const PREVIOUS_ATTEMPT_GRACE_MS = 120_000
 const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo.'
 const IN_PROGRESS =
   'Seu pagamento anterior ainda está em andamento. Aguarde um instante antes de tentar de novo.'
+/**
+ * As 2 recusas de tentativa em curso (409), com o `code` que a tela lê: sem ele, ela
+ * manda ao carrinho (como no "já comprado"), e o cliente perderia o CPF digitado.
+ */
+const confirming = () => new PaymentError(CONFIRMING, 409, { code: 'confirmando' })
+const inProgress = () => new PaymentError(IN_PROGRESS, 409, { code: 'em_andamento' })
 const UNCONFIRMED = 'Não conseguimos confirmar seu pagamento anterior. Tente de novo em instantes.'
 const SWITCH_FAILED =
   'Não foi possível trocar a forma de pagamento agora. Tente de novo em instantes.'
@@ -373,7 +379,7 @@ async function settlePreviousAttempts(
       continue
     }
     // Pix pendente que o cliente nunca viu: se ele pagar, o webhook aceita a transação failed.
-    if (found.some(charging)) throw new PaymentError(CONFIRMING, 409)
+    if (found.some(charging)) throw confirming()
     // Troca atômica: se o webhook chegou antes, não fecha; o createAttempt decide pelo
     // estado atual (succeeded → "já comprado", processing → "sendo confirmado").
     await updatePending(req, tx.id, { status: 'failed' })
@@ -404,11 +410,8 @@ async function createAttempt(
     if (!(await lockCart(req, cartID))) throw new PaymentError(PURCHASED, 409)
     const docs = await attemptsOf(req, cartID, ['pending', 'processing', 'succeeded'])
     if (docs.some((tx) => tx.status === 'succeeded')) throw new PaymentError(PURCHASED, 409)
-    if (docs.some((tx) => tx.status === 'processing' || isCard(tx)))
-      throw new PaymentError(CONFIRMING, 409)
-    if (docs.some((tx) => !tx.mercadopago?.paymentId || !settled.has(tx.id))) {
-      throw new PaymentError(IN_PROGRESS, 409)
-    }
+    if (docs.some((tx) => tx.status === 'processing' || isCard(tx))) throw confirming()
+    if (docs.some((tx) => !tx.mercadopago?.paymentId || !settled.has(tx.id))) throw inProgress()
 
     const transaction = await payload.create({ collection: 'transactions', data, req })
     if (shouldCommit) await commitTransaction(req)
