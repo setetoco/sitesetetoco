@@ -167,7 +167,7 @@ Por tarefa entra **um** revisor: o da linha cujo risco é o da tarefa.
 | Arquivo | Vale para | Vai para o git |
 |---|---|---|
 | `.claude/settings.json` | plugins do projeto (escopo projeto) e o hook do Prettier | sim |
-| `.claude/settings.local.json` | skills desligadas (`skillOverrides`) nesta máquina | não |
+| `.claude/settings.local.json` | skills desligadas (`skillOverrides`) e commits e PRs sem assinatura do Claude (`attribution` vazio; decisão do dono, 01/12/2026) nesta máquina | não |
 | `~/.claude/settings.json` | plugins do usuário (escopo usuário) e permissões, em todos os projetos | não |
 | `.claude/skills/` | skills do projeto | sim |
 
@@ -232,7 +232,7 @@ O hook `session-start` carrega o `using-superpowers` em toda sessão; ele manda 
 
 - `~/.claude/settings.json`: `defaultMode: bypassPermissions` (o Claude não pede confirmação de ferramenta). Desde 10/11/2026, a pedido do dono, sem listas `ask` e `deny` (saíram `rm -rf`, `git commit`, `git push`, `git reset --hard`, `git clean`, `sudo` e `git push --force`).
 - Sem trava técnica, valem as regras escritas: commit só durante a etapa (fluxo do dono); push, force push, `sudo`, apagar dados, migração e tudo que é difícil de desfazer só com OK do dono a cada vez (`~/.claude/CLAUDE.md`, "Honesty and safety").
-- `.claude/settings.local.json` não guarda permissões (só `skillOverrides`).
+- `.claude/settings.local.json` não guarda permissões (só `skillOverrides` e `attribution`).
 
 ## Skills embutidas do Claude Code
 
