@@ -61,6 +61,12 @@ vi.mock('@/components/Checkout/useTurnstile', () => ({
     return { getToken: turnstile.getToken, container: { current: null } }
   },
 }))
+/**
+ * A identificação do aparelho falsa (o hook de verdade é provado em
+ * checkout-device-id.int.spec.tsx): `id` é o que o script de segurança criou; nenhum, por padrão.
+ */
+const device = vi.hoisted(() => ({ id: undefined as string | undefined }))
+vi.mock('@/components/Checkout/useDeviceId', () => ({ useDeviceId: () => () => device.id }))
 
 const VELA: CartLineData = {
   id: 'linha-1',
@@ -238,6 +244,7 @@ afterEach(() => {
   openPix.mockReset()
   estado.mockReset()
   turnstile.getToken.mockReset()
+  device.id = undefined
   plugin.refreshCart.mockClear()
   router.push.mockReset()
   router.replace.mockReset()
@@ -342,6 +349,28 @@ describe('PixPanel — gerar', () => {
         turnstileToken: 'token-1',
       },
     ])
+  })
+
+  test('a identificação do aparelho (script de segurança) vai no deviceId, lida na hora de gerar', async () => {
+    initiate.mockResolvedValue({ status: 200, body: CREATED })
+    await renderStep()
+    await choosePix()
+    device.id = 'armor.aparelho-pix'
+    await generate()
+    await settle()
+    expect(bodies()).toHaveLength(1)
+    expect(bodies()[0]!.deviceId).toBe('armor.aparelho-pix')
+  })
+
+  test('sem a identificação do aparelho (o script falhou ou travou): o código sai, sem deviceId', async () => {
+    initiate.mockResolvedValue({ status: 200, body: CREATED })
+    await renderStep()
+    await choosePix()
+    await generate()
+    await settle()
+    expect(bodies()).toHaveLength(1)
+    expect(bodies()[0]).not.toHaveProperty('deviceId')
+    expect(button('Copiar código')).toBeTruthy()
   })
 
   test('carrinho de conta (sem segredo no localStorage) → secret null', async () => {

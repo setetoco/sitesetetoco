@@ -25,6 +25,7 @@ import {
   type CardFormData,
   type CardPaymentSettings,
 } from './useMercadoPago'
+import { useDeviceId } from './useDeviceId'
 import { useTurnstile } from './useTurnstile'
 
 /** O SDK ou o Brick não carregou (spec "Telas" 15, Falhas de carga): o Pix segue. */
@@ -294,7 +295,8 @@ type CardPanelProps = {
  * 1º): só o CPF do titular; token novo do Turnstile; `initiateCheckoutPayment` com o token
  * do cartão, a bandeira, o emissor, as parcelas e o CPF do titular, mais o CPF da
  * compradora, a Entrega e o frete e o total dos produtos que a tela mostra (o valor do
- * Brick nunca vai: quem cobra é o servidor). Nada do cartão fica no estado nem no
+ * Brick nunca vai: quem cobra é o servidor) e a identificação do aparelho, se o script de
+ * segurança já a criou (`useDeviceId`). Nada do cartão fica no estado nem no
  * navegador. As respostas:
  * - recusado (os status de `NOT_CHARGED`, os que não cobram): a mensagem do
  *   `status_detail` (`cardRejectionMessage`) com o foco, e o Brick volta ao formulário (a
@@ -329,6 +331,7 @@ export function CardPanel({
   const cartID = (cart as Cart | undefined)?.id
   const router = useRouter()
   const { getToken, container } = useTurnstile(turnstileSiteKey)
+  const readDeviceId = useDeviceId()
   /** O total dos produtos que o resumo mostra: é ele que vai ao servidor. */
   const productsCents = cartSummary(lines).subtotalCents
 
@@ -393,6 +396,7 @@ export function CardPanel({
       delivery,
       shipping: { service: shipping.service, seenCents: shipping.seenCents },
       seenProductsCents: productsCents,
+      deviceId: readDeviceId(),
       turnstileToken: turnstile.token,
     })
     if (outcome.ok) {

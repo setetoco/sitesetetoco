@@ -45,6 +45,12 @@ const turnstile = vi.hoisted(() => ({
 vi.mock('@/components/Checkout/useTurnstile', () => ({
   useTurnstile: () => ({ getToken: turnstile.getToken, container: { current: null } }),
 }))
+/**
+ * A identificação do aparelho falsa (o hook de verdade é provado em
+ * checkout-device-id.int.spec.tsx): `id` é o que o script de segurança criou; nenhum, por padrão.
+ */
+const device = vi.hoisted(() => ({ id: undefined as string | undefined }))
+vi.mock('@/components/Checkout/useDeviceId', () => ({ useDeviceId: () => () => device.id }))
 /** O cliente do pagamento: sem Pix aberto; o `initiate` e o estado da compra vigiados. */
 const api = vi.hoisted(() => ({ initiate: vi.fn(), openPix: vi.fn(), status: vi.fn() }))
 vi.mock('@/components/Checkout/api', async (importOriginal) => ({
@@ -187,6 +193,7 @@ beforeEach(() => {
   let tokens = 0
   turnstile.getToken.mockReset()
   turnstile.getToken.mockImplementation(async () => ({ token: `token-${++tokens}` }))
+  device.id = undefined
   api.openPix.mockReset()
   api.openPix.mockResolvedValue(null)
   api.status.mockReset()
@@ -698,6 +705,26 @@ describe('CardPanel — envio', () => {
       seenProductsCents: 6000,
       turnstileToken: 'token-1',
     })
+  })
+
+  test('a identificação do aparelho (script de segurança) vai no deviceId, lida na hora de pagar', async () => {
+    api.initiate.mockResolvedValue(charged('approved', 'accredited'))
+    await renderStep()
+    await choose('Cartão de crédito')
+    device.id = 'armor.aparelho-cartao'
+    expect(await pay()).toBe('resolveu')
+    expect(api.initiate).toHaveBeenCalledTimes(1)
+    expect(sent().deviceId).toBe('armor.aparelho-cartao')
+  })
+
+  test('sem a identificação do aparelho (o script falhou ou travou): o pagamento segue, sem deviceId', async () => {
+    api.initiate.mockResolvedValue(charged('approved', 'accredited'))
+    await renderStep()
+    await choose('Cartão de crédito')
+    expect(await pay()).toBe('resolveu')
+    expect(api.initiate).toHaveBeenCalledTimes(1)
+    expect(sent().deviceId).toBeUndefined()
+    expect(router.replace).toHaveBeenCalledTimes(1)
   })
 
   test('o CPF do titular vai só com os números; sem emissor, sem issuerID', async () => {

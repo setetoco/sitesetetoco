@@ -22,6 +22,7 @@ import {
 } from './api'
 import { useCheckoutState } from './CheckoutState'
 import { BLOCKED, GENERIC, paymentRefusal, ROBOT } from './paymentRefusal'
+import { useDeviceId } from './useDeviceId'
 import { useTurnstile } from './useTurnstile'
 
 type PixCode = NonNullable<Extract<InitiateOutcome, { ok: true }>['pix']>
@@ -428,7 +429,8 @@ export function usePixWatch() {
  * O painel do Pix na tela do Pagamento (spec "Telas" 15 e 16; `.pay-panel` do Pix em
  * checkout-pagamento.html):
  * - "Gerar código Pix" pede um token novo ao Turnstile e inicia o pagamento com o que a
- *   tela mostra (frete visto e total dos produtos sem o desconto); durante o envio o
+ *   tela mostra (frete visto e total dos produtos sem o desconto) e a identificação do
+ *   aparelho, se o script de segurança já a criou (`useDeviceId`); durante o envio o
  *   botão fica `aria-disabled` e um 2º clique não chama de novo. Sem o CPF em memória
  *   (o Pix reaberto não o pede): volta à Entrega com o foco no CPF;
  * - gerado: o código, o QR e a validade (`PixResult`), guardados por quem usa, com a
@@ -470,6 +472,7 @@ export function PixPanel({
   const cartID = (cart as Cart | undefined)?.id
   const router = useRouter()
   const { getToken, container } = useTurnstile(turnstileSiteKey)
+  const readDeviceId = useDeviceId()
 
   /** O total dos produtos que o resumo mostra: é ele que vai ao servidor. */
   const productsCents = cartSummary(lines).subtotalCents
@@ -517,6 +520,7 @@ export function PixPanel({
       delivery,
       shipping: { service: shipping.service, seenCents: shipping.seenCents },
       seenProductsCents: productsCents,
+      deviceId: readDeviceId(),
       turnstileToken: turnstile.token,
     })
     if (outcome.ok) {
