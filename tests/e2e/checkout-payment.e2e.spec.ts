@@ -499,6 +499,107 @@ test.describe('Pagamento do checkout', () => {
     expect(await overflowingRight(brick(page), '[data-slot="card-panel"]')).toBe(0)
   })
 
+  test('Pix com o código (à espera e sem conferir): nada cortado pela caixa da forma, "Copiar código" inteiro e com 44 px (1440 e 320 px)', async ({
+    page,
+  }) => {
+    // Um copia e cola do tamanho do real (o campo encolhe; o valor nunca alarga o painel).
+    const qrCode = `00020101021226850014br.gov.bcb.pix2563qr.mercadopago.com/instore/o/v2/${'a'.repeat(36)}5204000053039865802BR5925Loja7Toco6014Rio de Janeiro62070503***6304ABCD`
+    await page.route(INITIATE, (route) =>
+      route.fulfill({
+        json: {
+          message: 'Pagamento iniciado.',
+          reference: 'ref-e2e',
+          status: 'pending',
+          pix: {
+            qrCode,
+            qrCodeBase64:
+              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+            expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+          },
+        },
+      }),
+    )
+    // O estado da compra: à espera; depois, a referência que o servidor não conhece (o
+    // código fica, com "Não foi possível conferir" e "Tentar de novo").
+    let known = true
+    await page.route(
+      (url) => url.pathname === '/checkout/estado',
+      (route) =>
+        known
+          ? route.fulfill({
+              json: { estado: 'aguardando' },
+              headers: { 'Cache-Control': 'no-store' },
+            })
+          : route.fulfill({ status: 404, json: { error: true } }),
+    )
+    await openPayment(page)
+    await methods(page).getByRole('radio', { name: 'Pix' }).check()
+    await page.getByRole('button', { name: 'Gerar código Pix' }).click()
+    const panel = page.locator('[data-slot="payment-panel"]')
+    const copyButton = panel.getByRole('button', { name: 'Copiar código' })
+    const expire = panel.getByText(/Vale até \d{2}:\d{2}/)
+    await expect(copyButton).toBeVisible()
+    await expect(expire).toBeVisible()
+
+    /**
+     * Medido de verdade, com as fontes carregadas: o que passa da borda de dentro do painel
+     * da forma (a caixa dela corta a sobra, sem rolagem lateral), o botão e a validade
+     * inteiros (nem cortados por dentro) e o tamanho do botão.
+     */
+    const measure = () =>
+      panel.evaluate(async (box) => {
+        await document.fonts.ready
+        const style = getComputedStyle(box)
+        const rect = box.getBoundingClientRect()
+        const left = rect.left + parseFloat(style.paddingLeft)
+        const right = rect.right - parseFloat(style.paddingRight)
+        const out = (el: Element) => {
+          const r = el.getBoundingClientRect()
+          return r.width > 0 && (r.left < left - 1 || r.right > right + 1)
+        }
+        const clipped = (el: Element) => el.scrollWidth > el.clientWidth + 1
+        const button = [...box.querySelectorAll('button')].find(
+          (b) => b.textContent?.trim() === 'Copiar código',
+        )!
+        const expire = box.querySelector('[data-slot="pix-result"] > p:last-child')!
+        return {
+          outside: [...box.querySelectorAll('*')]
+            .filter(out)
+            .map((el) => `${el.tagName.toLowerCase()} ${el.textContent?.trim().slice(0, 20)}`),
+          button: { out: out(button), clipped: clipped(button) },
+          expire: { out: out(expire), clipped: clipped(expire) },
+          buttonHeight: button.getBoundingClientRect().height,
+        }
+      })
+    const fits = {
+      outside: [],
+      button: { out: false, clipped: false },
+      expire: { out: false, clipped: false },
+    }
+    for (const state of ['à espera', 'sem conferir']) {
+      if (state === 'sem conferir') {
+        known = false
+        await expect(panel.getByRole('button', { name: 'Tentar de novo' })).toBeVisible({
+          timeout: 15_000,
+        })
+      }
+      for (const [width, height] of [
+        [1440, 900],
+        [320, 800],
+      ]) {
+        await page.setViewportSize({ width, height })
+        await waitForFiniteAnimations(page)
+        const measured = await measure()
+        expect(measured, `${state}, ${width} px`).toMatchObject(fits)
+        expect(measured.buttonHeight, `${state}, ${width} px`).toBeGreaterThanOrEqual(44)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          width,
+        )
+        expect(await smallTouchTargets(page)).toEqual([])
+      }
+    }
+  })
+
   test('toque mínimo de 44 px e sem rolagem lateral (320 px)', async ({ page }) => {
     await openPayment(page)
     await page.setViewportSize({ width: 320, height: 800 })

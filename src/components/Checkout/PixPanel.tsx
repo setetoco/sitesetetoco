@@ -132,7 +132,7 @@ function PixResult({
   }
 
   return (
-    <div data-slot="pix-result" className="flex flex-col items-start gap-3">
+    <div data-slot="pix-result" className="flex w-full min-w-0 flex-col items-start gap-3">
       <div className="w-full max-w-105">
         <div className="flex gap-2">
           <input
