@@ -426,6 +426,21 @@ test.describe('fluxos da compra', () => {
   }
 
   /**
+   * O pagamento aprovado, como o webhook o deixa: o carrinho do navegador marcado como
+   * comprado no banco (é por ele que a Confirmação sabe que o carrinho de lá é o comprado)
+   * e o estado da compra `pago`.
+   */
+  async function approve(
+    page: Page,
+    status: Awaited<ReturnType<typeof answerStatus>>,
+    forma: 'pix' | 'card',
+  ) {
+    const [cartID] = await cartKeys(page)
+    await markCartPurchased(cartID)
+    status.set(paid(forma))
+  }
+
+  /**
    * A Confirmação paga: as chaves do carrinho saem (pela recarga) e "Voltar à loja" mostra
    * o carrinho vazio no cabeçalho. O `pago` chega na consulta seguinte (a cada 5 s).
    */
@@ -461,7 +476,7 @@ test.describe('fluxos da compra', () => {
     await expect.poll(() => status.asked, { timeout: 15_000 }).toContain(REF)
     await expect(page).toHaveURL(pagamento)
 
-    status.set(paid('pix'))
+    await approve(page, status, 'pix')
     await expectCartGone(page)
     expect(new Set(status.asked)).toEqual(new Set([REF]))
   })
@@ -561,7 +576,7 @@ test.describe('fluxos da compra', () => {
     await expect.poll(() => status.asked.length, { timeout: 15_000 }).toBeGreaterThan(seen)
     await expect.poll(() => cartKeys(page)).toEqual(keys)
 
-    status.set(paid('card'))
+    await approve(page, status, 'card')
     await expectCartGone(page)
   })
 
@@ -675,7 +690,7 @@ test.describe('fluxos da compra', () => {
     expect(bodies[0]).toMatchObject({ payment: { method: 'pix' } })
     expect(bodies[0]).not.toHaveProperty('deviceId')
     expect(blocked).toContain('www.mercadopago.com')
-    status.set(paid('pix'))
+    await approve(page, status, 'pix')
     await expectCartGone(page)
   })
 
@@ -765,7 +780,7 @@ test.describe('fluxos da compra', () => {
     await expect(pixCode(page)).toHaveValue(PIX.qrCode)
     await expect(page.getByRole('button', { name: 'Copiar código' })).toBeFocused()
 
-    status.set(paid('pix'))
+    await approve(page, status, 'pix')
     await expect(page).toHaveURL(confirmacao, { timeout: 15_000 })
     await expect(heading(page)).toHaveText(PAID_TITLE)
     // O carrinho sai pela recarga da página: o navegador começa do topo, com o foco no

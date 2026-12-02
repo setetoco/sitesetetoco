@@ -9,6 +9,7 @@ import {
   expectHydrated,
   expectNoAxeViolations,
   guideInCartPage,
+  markCartPurchased,
   seedCheckoutCatalog,
   waitForFiniteAnimations,
 } from '../helpers/checkoutE2e'
@@ -121,11 +122,13 @@ test.describe('Confirmação do checkout', () => {
 })
 
 /**
- * Tarefa 18B: no `pago`, o carrinho comprado sai só do navegador (spec "Telas" 17), uma
- * vez por compra: a mesma Confirmação aberta de novo não mexe no carrinho novo. Um
- * carrinho de convidado de verdade (o 13 na Pequena, do catálogo do e2e), para o plugin
- * buscá-lo ao abrir a Confirmação como na loja; o do banco fica. O `beforeAll` grava o
- * catálogo e compila a loja; o `afterAll` apaga os carrinhos da rodada e o catálogo.
+ * Tarefa 18B: no `pago`, o carrinho comprado sai só do navegador (spec "Telas" 17), e só
+ * ele: a mesma Confirmação aberta de novo, ou aberta noutro aparelho, não mexe no carrinho
+ * que não foi comprado. Um carrinho de convidado de verdade (o 13 na Pequena, do catálogo
+ * do e2e), para o plugin buscá-lo ao abrir a Confirmação como na loja, marcado como
+ * comprado no banco como o webhook faz (`markCartPurchased`); o do banco fica. O
+ * `beforeAll` grava o catálogo e compila a loja; o `afterAll` apaga os carrinhos da rodada
+ * e o catálogo.
  */
 test.describe('Confirmação — o carrinho comprado', () => {
   const startedAt = new Date()
@@ -151,6 +154,7 @@ test.describe('Confirmação — o carrinho comprado', () => {
     const [cartID, secret] = await savedKeys(page)
     expect(cartID).toBeTruthy()
     expect(secret).toBeTruthy()
+    await markCartPurchased(cartID)
 
     const loads: string[] = []
     const cartWrites: string[] = []
@@ -191,6 +195,7 @@ test.describe('Confirmação — o carrinho comprado', () => {
   }) => {
     await guideInCartPage(page)
     const bought = await savedKeys(page)
+    await markCartPurchased(bought[0])
 
     /** As cargas da Confirmação (o endereço chega sem a âncora). */
     const loads: string[] = []
@@ -225,5 +230,44 @@ test.describe('Confirmação — o carrinho comprado', () => {
     await expect.poll(() => savedKeys(page)).toEqual(fresh)
     // As 2 da compra e a da volta: nenhuma recarga na volta.
     expect(loads).toHaveLength(3)
+  })
+
+  // O COMUM da revisão da rodada 11D: a referência paga apagava o carrinho do navegador
+  // mesmo que fosse outro (o link da Confirmação aberto noutro aparelho).
+  test('pago de outro carrinho (o link aberto noutro aparelho) → o carrinho do navegador, que não foi comprado, fica; sem recarga', async ({
+    page,
+  }) => {
+    await guideInCartPage(page)
+    const kept = await savedKeys(page)
+    expect(kept.every(Boolean)).toBe(true)
+
+    const loads: string[] = []
+    page.on('request', (request) => {
+      if (!request.isNavigationRequest() || request.frame() !== page.mainFrame()) return
+      if (new URL(request.url()).pathname === confirmacao) loads.push(request.url())
+    })
+    /** As leituras do carrinho pela Confirmação: a do carrinho salvo e a conferência no `pago`. */
+    const reads: Promise<{ purchasedAt?: string | null }>[] = []
+    page.on('response', (response) => {
+      const read = response.request().method() === 'GET'
+      if (read && new URL(response.url()).pathname === `/api/carts/${kept[0]}`) {
+        reads.push(response.json())
+      }
+    })
+    await openWith(page, PAGO, 'Pedido nº 123 confirmado')
+    // A tela confere no servidor se o carrinho do navegador é o comprado: não é.
+    await expect.poll(() => reads.length).toBeGreaterThanOrEqual(2)
+    for (const cart of await Promise.all(reads)) expect(cart.purchasedAt ?? null).toBeNull()
+
+    const shop = page.getByRole('main').getByRole('link', { name: 'Voltar à loja' })
+    await expectHydrated(shop)
+    await shop.click()
+    await expect(page).toHaveURL(`${base}/`)
+    await expect(
+      page.getByRole('banner').getByRole('button', { name: /^Carrinho, / }),
+    ).toHaveAccessibleName('Carrinho, 1 item')
+    // No dev, o plugin apaga as chaves ao montar e as regrava quando a leitura do carrinho volta.
+    await expect.poll(() => savedKeys(page)).toEqual(kept)
+    expect(loads).toHaveLength(1)
   })
 })

@@ -7,7 +7,15 @@ import { CheckoutStateProvider, useCheckoutState } from '@/components/Checkout/C
 import { ConfirmationView } from '@/components/Checkout/ConfirmationView'
 import { forgetPurchasedCart } from '@/components/Checkout/forgetPurchasedCart'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
+import type { Cart } from '@/payload-types'
 
+import {
+  FakeEcommerceProvider,
+  cartWith,
+  product,
+  server,
+  type CartItem,
+} from '../helpers/fakeEcommerce'
 import { memoryStorage } from '../helpers/memoryStorage'
 
 /**
@@ -23,6 +31,12 @@ const status = vi.hoisted(() =>
 vi.mock('@/components/Checkout/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/Checkout/api')>()),
   fetchCheckoutStatus: status,
+}))
+
+// O carrinho do provider falso do plugin (como em tests/int/cart-page.int.spec.tsx): a
+// Confirmação lê nele se o carrinho do navegador é o comprado.
+vi.mock('@payloadcms/plugin-ecommerce/client/react', async () => ({
+  useCart: (await import('../helpers/fakeEcommerce')).useFakeCart,
 }))
 
 const REF = '0b9d4c4e-3f43-4d6e-9d55-1f0c3f9b7a10'
@@ -62,10 +76,13 @@ const answer = (value: CheckoutStatus | number) =>
 const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
 const settle = () => advance(0)
 
+/** Sem carrinho no navegador (o provider falso do plugin, vazio). */
 const view = (
-  <CheckoutStateProvider>
-    <ConfirmationView reference={REF} />
-  </CheckoutStateProvider>
+  <FakeEcommerceProvider>
+    <CheckoutStateProvider>
+      <ConfirmationView reference={REF} />
+    </CheckoutStateProvider>
+  </FakeEcommerceProvider>
 )
 
 /** A tela que chega por navegação dentro do site (a do Pagamento): monta no navegador. */
@@ -119,6 +136,7 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
   status.mockReset()
+  server.mockReset()
   Reflect.deleteProperty(document, 'visibilityState')
 })
 
@@ -413,6 +431,13 @@ describe('Confirmação — anúncio e foco', () => {
   })
 })
 
+/**
+ * O carrinho do navegador só sai se for o comprado (o COMUM da revisão da rodada 11D: o link
+ * da Confirmação aberto noutro aparelho apagava o carrinho de lá). Quem diz é o `purchasedAt`
+ * do carrinho do plugin: a tela o lê de novo ao ver o `pago` (o que está em memória pode ser
+ * de antes do pagamento). Aqui o carrinho é o do provider falso, e `server('refresh')` é a
+ * leitura: por padrão, o servidor responde o carrinho já comprado.
+ */
 describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B)', () => {
   /** O caminho da própria Confirmação: a recarga volta a ele. */
   const PATH = `/checkout/confirmacao/${REF}`
@@ -425,9 +450,15 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     delivery: null,
     shipping: null,
   })
+  const VELA = { id: 'linha-vela', product: product(3, 'Vela de sete dias'), quantity: 1 }
+  /** O carrinho como estava no navegador antes do pagamento. */
+  const CART = cartWith(VELA as unknown as CartItem)
+  /** O mesmo carrinho depois de pago: o webhook marcou a compra (`settle.ts`). */
+  const BOUGHT: Cart = { ...CART, purchasedAt: '2026-12-01T14:59:00.000Z' }
+  /** Outro carrinho, montado depois (ou noutro aparelho) e ainda não comprado. */
+  const OTHER: Cart = { ...CART, id: 43 }
 
   let replace: ReturnType<typeof vi.fn<(url: string) => void>>
-  let fetchSpy: ReturnType<typeof vi.fn<typeof fetch>>
 
   /** O que o estado do checkout tem agora (o e-mail), para ver a limpeza. */
   function CheckoutEmail() {
@@ -435,18 +466,21 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
   }
   const checkoutEmail = () => screen.getByTestId('checkout-email').textContent
 
-  async function renderWithState(reference = REF) {
+  /** A Confirmação com `cart` em memória no plugin (`null`: nenhum, ou o salvo ainda chegando). */
+  async function renderWithState(reference = REF, cart: Cart | null = CART) {
     render(
-      <CheckoutStateProvider>
-        <CheckoutEmail />
-        <ConfirmationView reference={reference} />
-      </CheckoutStateProvider>,
+      <FakeEcommerceProvider initial={cart ?? undefined}>
+        <CheckoutStateProvider>
+          <CheckoutEmail />
+          <ConfirmationView reference={reference} />
+        </CheckoutStateProvider>
+      </FakeEcommerceProvider>,
     )
     await settle()
   }
 
   /** O carrinho de convidado do plugin no `localStorage` (id e segredo fictícios). */
-  const saveGuestCart = (id = '42', secret = 'segredo-do-convidado') => {
+  const saveGuestCart = (id = '1', secret = 'segredo-do-convidado') => {
     localStorage.setItem('cart', id)
     localStorage.setItem('cart_secret', secret)
   }
@@ -457,12 +491,21 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     saveGuestCart('43', 'segredo-novo')
     sessionStorage.setItem('checkout', CHECKOUT)
   }
+  /**
+   * O servidor responde `cart` a cada leitura do carrinho (um objeto novo por resposta, como
+   * na rede); outro pedido é erro do teste.
+   */
+  const cartOnServer = (cart: Cart) =>
+    server.mockImplementation(async (action) => {
+      if (action === 'refresh') return { ...cart }
+      throw new Error(`pedido inesperado: ${action}`)
+    })
   /** As referências que este navegador marcou como já tratadas. */
   const MARK = 'checkout_forgotten_carts'
   const marked = (): unknown => JSON.parse(localStorage.getItem(MARK)!)
   const savedKeys = () => [localStorage.getItem('cart'), localStorage.getItem('cart_secret')]
-  const cartCalls = () =>
-    fetchSpy.mock.calls.filter(([input]) => String(input).includes('/api/carts'))
+  /** O que a tela pediu ao servidor do carrinho. */
+  const cartRequests = () => server.mock.calls.map(([action]) => action)
   /** A Confirmação aberta neste endereço (o caminho dela, com o que vier depois). */
   const openAt = (suffix = '') => {
     const { href, pathname, search, hash } = new URL(`http://localhost:3000${PATH}${suffix}`)
@@ -472,8 +515,7 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
   beforeEach(() => {
     replace = vi.fn<(url: string) => void>()
     openAt()
-    fetchSpy = vi.fn<typeof fetch>()
-    vi.stubGlobal('fetch', fetchSpy)
+    cartOnServer(BOUGHT)
     sessionStorage.setItem('checkout', CHECKOUT)
     saveGuestCart()
   })
@@ -481,7 +523,7 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
   // A página "saiu": a guarda da saída (uma vez) de um teste não sobra para o próximo.
   afterEach(() => void window.dispatchEvent(new Event('pagehide')))
 
-  test('pago → as 2 chaves saem, o estado do checkout é limpo e a página recarrega 1 vez; nenhuma chamada a /api/carts', async () => {
+  test('pago → o carrinho é lido de novo (1 vez) e, comprado, as 2 chaves saem, o estado do checkout é limpo e a página recarrega 1 vez; nada é gravado no servidor', async () => {
     answer(PAGO)
     await renderWithState()
     expect(savedKeys()).toEqual([null, null])
@@ -489,7 +531,38 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     expect(sessionStorage.getItem('checkout')).toBeNull()
     expect(replace).toHaveBeenCalledTimes(1)
     expect(replace).toHaveBeenCalledWith(PATH)
-    expect(cartCalls()).toEqual([])
+    // Só a leitura: nenhum `clear`, nenhuma escrita.
+    expect(cartRequests()).toEqual(['refresh'])
+  })
+
+  test('o carrinho em memória já veio comprado (a carga nova, depois do pagamento) → sai sem ler de novo', async () => {
+    answer(PAGO)
+    await renderWithState(REF, BOUGHT)
+    expect(savedKeys()).toEqual([null, null])
+    expect(checkoutEmail()).toBe('')
+    expect(replace).toHaveBeenCalledTimes(1)
+    expect(cartRequests()).toEqual([])
+  })
+
+  test('o carrinho salvo chega depois do pago (a carga nova da Confirmação) → é lido de novo e sai', async () => {
+    let arrive: (cart: Cart) => void = () => {}
+    server.mockImplementation((action) =>
+      action === 'restore'
+        ? new Promise<Cart>((resolve) => (arrive = resolve))
+        : Promise.resolve(BOUGHT),
+    )
+    answer(PAGO)
+    await renderWithState(REF, null)
+    expect(title().textContent).toBe('Pedido nº 123 confirmado')
+    expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
+    expect(replace).not.toHaveBeenCalled()
+
+    await act(async () => arrive(CART))
+    await settle()
+    expect(cartRequests()).toEqual(['restore', 'refresh'])
+    expect(savedKeys()).toEqual([null, null])
+    expect(checkoutEmail()).toBe('')
+    expect(replace).toHaveBeenCalledTimes(1)
   })
 
   // Com `#` no endereço, `location.replace` do mesmo endereço só rola até a âncora.
@@ -512,24 +585,28 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     ['expirado', { estado: 'expirado' }],
     ['cancelado', { estado: 'cancelado' }],
     ['referência inválida', 404],
-  ])('%s → o carrinho e o estado ficam; sem recarga', async (_, value) => {
+  ])('%s → o carrinho e o estado ficam; sem recarga nem leitura do carrinho', async (_, value) => {
     answer(value)
     await renderWithState()
     await advance(5_000)
-    expect(savedKeys()).toEqual(['42', 'segredo-do-convidado'])
+    expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
     expect(checkoutEmail()).toBe(EMAIL)
     expect(sessionStorage.getItem('checkout')).toBe(CHECKOUT)
     expect(replace).not.toHaveBeenCalled()
+    expect(cartRequests()).toEqual([])
   })
 
-  test('depois da recarga (sem as chaves), o pago não recarrega de novo', async () => {
+  // Depois da recarga não há carrinho no navegador nem estado do checkout (saíram antes dela).
+  test('depois da recarga (sem carrinho no navegador), o pago não recarrega de novo', async () => {
     localStorage.removeItem('cart')
     localStorage.removeItem('cart_secret')
+    sessionStorage.removeItem('checkout')
     answer(PAGO)
-    await renderWithState()
+    await renderWithState(REF, null)
     expect(title().textContent).toBe('Pedido nº 123 confirmado')
     expect(checkoutEmail()).toBe('')
     expect(replace).not.toHaveBeenCalled()
+    expect(cartRequests()).toEqual([])
   })
 
   test('em análise e depois pago na mesma página → o carrinho fica na análise e sai, uma vez, no pago', async () => {
@@ -537,7 +614,7 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     await renderWithState()
     await advance(5_000)
     expect(title().textContent).toBe('Pagamento em análise')
-    expect(savedKeys()).toEqual(['42', 'segredo-do-convidado'])
+    expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
     expect(checkoutEmail()).toBe(EMAIL)
     expect(replace).not.toHaveBeenCalled()
     answer(PAGO)
@@ -553,7 +630,8 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     await renderWithState()
     expect(replace).toHaveBeenCalledTimes(1)
     leaveAndShopAgain()
-    await renderWithState()
+    cartOnServer(OTHER)
+    await renderWithState(REF, OTHER)
     expect(title().textContent).toBe('Pedido nº 123 confirmado')
     expect(savedKeys()).toEqual(['43', 'segredo-novo'])
     expect(checkoutEmail()).toBe(EMAIL)
@@ -564,14 +642,39 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     expect(savedKeys()).toEqual(['43', 'segredo-novo'])
   })
 
-  test('a marca é por referência: outra compra paga tira o carrinho dela', async () => {
+  // Expectativa trocada por decisão do dono (02/12/2026): antes, uma referência paga ainda
+  // não marcada neste navegador apagava o carrinho dele, qualquer que fosse.
+  test('referência paga de outro carrinho (o link da Confirmação aberto noutro aparelho) → o carrinho do navegador, que não foi comprado, e o estado ficam; sem recarga', async () => {
+    saveGuestCart('43', 'segredo-de-outro-aparelho')
+    cartOnServer(OTHER)
+    answer(PAGO)
+    await renderWithState(REF, OTHER)
+    expect(title().textContent).toBe('Pedido nº 123 confirmado')
+    // A tela conferiu no servidor, uma vez só (nem a cada desenho, nem de tempo em tempo), e
+    // o carrinho de lá não é o comprado.
+    await advance(30_000)
+    expect(cartRequests()).toEqual(['refresh'])
+    expect(savedKeys()).toEqual(['43', 'segredo-de-outro-aparelho'])
+    expect(checkoutEmail()).toBe(EMAIL)
+    expect(sessionStorage.getItem('checkout')).toBe(CHECKOUT)
+    expect(replace).not.toHaveBeenCalled()
+    expect(localStorage.getItem(MARK)).toBeNull()
+    // Nem ao sair: nenhuma guarda da saída ficou para apagar o carrinho.
+    window.dispatchEvent(new Event('pagehide'))
+    expect(savedKeys()).toEqual(['43', 'segredo-de-outro-aparelho'])
+  })
+
+  // Sem saber se é o comprado, o carrinho fica: a guarda da Entrega e o `/carrinho` o
+  // tiram depois, quando o lerem comprado (`usePurchasedCartExit`).
+  test('a leitura do carrinho falha → o carrinho e o estado ficam; sem recarga', async () => {
+    server.mockRejectedValue(new Error('Failed to fetch cart'))
     answer(PAGO)
     await renderWithState()
-    leaveAndShopAgain()
-    await renderWithState('7c1e5b0a-52f1-4f0b-8a3e-2d9f6c4b1e77')
-    expect(savedKeys()).toEqual([null, null])
-    expect(checkoutEmail()).toBe('')
-    expect(replace).toHaveBeenCalledTimes(2)
+    expect(title().textContent).toBe('Pedido nº 123 confirmado')
+    expect(cartRequests()).toEqual(['refresh'])
+    expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
+    expect(checkoutEmail()).toBe(EMAIL)
+    expect(replace).not.toHaveBeenCalled()
   })
 
   test('a referência é marcada antes de as chaves saírem', async () => {
@@ -626,7 +729,7 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     expect(savedKeys()).toEqual([null, null])
     expect(checkoutEmail()).toBe('')
     expect(replace).not.toHaveBeenCalled()
-    expect(cartCalls()).toEqual([])
+    expect(cartRequests()).toEqual(['refresh'])
   })
 
   test('o plugin regrava as chaves antes de a página sair (leitura do carrinho que chega depois) → elas saem ao sair', async () => {
@@ -645,6 +748,7 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     localStorage.removeItem('cart')
     localStorage.removeItem('cart_secret')
     await act(async () => release(ok(PAGO)))
+    await settle()
     expect(replace).toHaveBeenCalledTimes(1)
   })
 

@@ -1,5 +1,6 @@
 'use client'
 
+import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 
@@ -11,6 +12,7 @@ import { Icon, type IconName } from '@/components/ui/icon'
 import { cardRejectionMessage } from '@/lib/checkout/cardMessages'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 import { arrival, deliveryRange } from '@/lib/shipping/deliveryText'
+import type { Cart } from '@/payload-types'
 import { cn } from '@/utilities/cn'
 
 import { CheckoutNoScript } from './CheckoutNoScript'
@@ -258,13 +260,22 @@ function ConfirmationSkeleton() {
  * estado leva o foco ao título novo (o foco é o anúncio). Sem JavaScript, o aviso
  * (`CheckoutNoScript`) e nada mais.
  *
- * No 1º `pago` (nunca em `em_analise`: ver `PURCHASED`), o carrinho comprado sai do
- * navegador, uma vez por compra (`forgetPurchasedCart` marca a referência): reabrir esta
- * tela depois não mexe no carrinho novo.
+ * No `pago` (nunca em `em_analise`: ver `PURCHASED`), o carrinho comprado sai do navegador
+ * (`forgetPurchasedCart`), e só ele: o carrinho do navegador que não foi comprado (o link
+ * aberto noutro aparelho, ou esta tela reaberta com um carrinho novo) fica, com o estado do
+ * checkout. Quem diz é o `purchasedAt` do carrinho do plugin; o que está em memória pode
+ * ser de antes do pagamento, então a tela o lê de novo, uma vez. Se a leitura falhar, o
+ * carrinho fica: a guarda da Entrega e o `/carrinho` o tiram quando o lerem comprado
+ * (`usePurchasedCartExit`).
  */
 export function ConfirmationView({ reference }: { reference: string }) {
   const heading = useStepHeadingFocus()
   const { clear } = useCheckoutState()
+  const { cart, refreshCart } = useCart()
+  const hasCart = cart !== undefined
+  const cartPurchased = Boolean((cart as Cart | undefined)?.purchasedAt)
+  /** O carrinho já foi lido de novo depois do `pago`. */
+  const reread = useRef(false)
   // Lido no 1º desenho, antes dos efeitos: no dev, o StrictMode faz o plugin apagar as
   // chaves ao montar (e regravá-las quando a leitura do carrinho volta).
   const [guestAtLoad] = useState(hasGuestCart)
@@ -317,9 +328,15 @@ export function ConfirmationView({ reference }: { reference: string }) {
   const purchased = shown !== null && shown !== 'lost' && PURCHASED.includes(shown.estado)
   useEffect(() => {
     if (!purchased || forgotten.current) return
-    forgotten.current = true
-    forgetPurchasedCart(reference, clear, guestAtLoad)
-  }, [purchased, reference, clear, guestAtLoad])
+    if (cartPurchased) {
+      forgotten.current = true
+      forgetPurchasedCart(reference, clear, guestAtLoad)
+    } else if (hasCart && !reread.current) {
+      reread.current = true
+      // Sem resposta, não se sabe se é o comprado: o carrinho fica (ver acima).
+      void refreshCart().catch(() => undefined)
+    }
+  }, [purchased, cartPurchased, hasCart, refreshCart, reference, clear, guestAtLoad])
 
   function refresh() {
     heading.current?.focus()

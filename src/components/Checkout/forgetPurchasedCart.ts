@@ -27,17 +27,18 @@ function mark(reference: string, marked: unknown[]) {
 
 /**
  * O carrinho comprado sai só deste navegador (spec "Telas" 17), ao ver a compra `reference`
- * paga: o do banco fica, marcado como comprado. Nunca chama o servidor (o `clearCart` do
- * plugin chama; o `clearSession` zera também o login). Tira as chaves do carrinho e limpa o
- * estado do checkout.
+ * paga: o do banco fica, marcado como comprado. Quem chama já conferiu que o carrinho do
+ * navegador é o comprado (`purchasedAt`; `ConfirmationView`): o de outra compra nunca chega
+ * aqui. Nunca chama o servidor (o `clearCart` do plugin chama; o `clearSession` zera também
+ * o login). Tira as chaves do carrinho e limpa o estado do checkout.
  *
- * Uma vez por compra: a referência é marcada antes da limpeza, e a marcada não faz nada. O
- * estado segue `pago` para sempre: sem a marca, voltar a esta Confirmação (pelo histórico,
- * pelo link ou com F5) apagaria o carrinho novo, ainda não comprado.
+ * Uma vez por compra: a referência é marcada antes da limpeza, e a marcada não faz nada (o
+ * carrinho da conta volta comprado a cada carga: sem a marca, reabrir esta Confirmação
+ * limparia de novo o estado do checkout).
  *
  * Com carrinho de convidado (`guestAtLoad`: havia o segredo ao abrir a tela; ou há agora),
  * recarrega a própria página (`loadWithoutCart`: o provider do plugin começa sem carrinho).
- * Depois da recarga a referência está marcada, e nada recarrega (nenhum laço).
+ * Depois da recarga não há carrinho no navegador, e nada recarrega (nenhum laço).
  *
  * Cliente logado (o carrinho da conta, sem segredo): só as chaves e o estado, sem recarga
  * (ao abrir, o plugin buscaria o mesmo carrinho da conta de novo; a mescla é da etapa 13).
