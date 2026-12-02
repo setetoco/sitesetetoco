@@ -16,3 +16,12 @@ export function safeErrorFields(error: unknown): { errorName?: string; code?: st
   }
   return { errorName: label(name), code: label(code) ?? label(cause?.code) }
 }
+
+/**
+ * O número do pedido que um log pode levar. Ele vem do visitante (campo do
+ * "Acompanhar pedido", URL da tela do pedido): só de 1 a 20 dígitos passam;
+ * qualquer outro texto (um e-mail digitado no campo errado) vira `'invalid'`.
+ */
+export function safeOrderID(orderID: unknown): string {
+  return typeof orderID === 'string' && /^\d{1,20}$/.test(orderID) ? orderID : 'invalid'
+}

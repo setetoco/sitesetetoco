@@ -9,10 +9,14 @@ import { sendOrderAccessEmail } from '@/components/forms/FindOrderForm/sendOrder
  * pedido falham, o log diz o bastante para achar a causa (código do erro e,
  * no envio do link, o passo que falhou) sem levar o e-mail, o token nem a
  * mensagem do erro. O cliente continua vendo o mesmo de antes.
+ * Correção 2: o número do pedido vem do visitante (campo do formulário, URL):
+ * só entra no log quando é número; outro texto vira `'invalid'`.
  */
 const EMAIL = 'cliente@example.com'
 const TOKEN = 'token-de-teste'
 const ORDER_ID = '99999999999999999999'
+/** Um e-mail digitado no campo (ou na URL) do número do pedido. */
+const TYPED_EMAIL = 'outro@example.com'
 
 const mocks = vi.hoisted(() => ({
   find: vi.fn(),
@@ -48,7 +52,7 @@ const mailError = () =>
 /** Tudo o que o log recebeu, como texto: nada de e-mail, token ou mensagem do erro. */
 const expectNoPersonalData = () =>
   expect(JSON.stringify(mocks.logError.mock.calls)).not.toMatch(
-    new RegExp(`${EMAIL}|${TOKEN}|Failed query|No recipients`),
+    new RegExp(`${EMAIL}|${TYPED_EMAIL}|${TOKEN}|Failed query|No recipients`),
   )
 
 afterEach(() => {
@@ -94,6 +98,26 @@ describe('sendOrderAccessEmail', () => {
     ])
     expectNoPersonalData()
   })
+
+  test('e-mail digitado no campo do número do pedido: o log grava `invalid`', async () => {
+    mocks.find.mockRejectedValue(databaseError())
+
+    expect(await sendOrderAccessEmail({ email: EMAIL, orderID: TYPED_EMAIL })).toEqual({
+      success: true,
+    })
+    expect(mocks.logError.mock.calls).toEqual([
+      [
+        {
+          msg: 'Falha ao enviar o acesso ao pedido',
+          orderID: 'invalid',
+          step: 'find',
+          errorName: 'Error',
+          code: '22003',
+        },
+      ],
+    ])
+    expectNoPersonalData()
+  })
 })
 
 describe('tela do pedido', () => {
@@ -108,6 +132,21 @@ describe('tela do pedido', () => {
     ).rejects.toThrow('NEXT_NOT_FOUND')
     expect(mocks.logError.mock.calls).toEqual([
       [{ msg: 'Falha ao buscar o pedido', orderID: ORDER_ID, errorName: 'Error', code: '22003' }],
+    ])
+    expectNoPersonalData()
+  })
+
+  test('e-mail no lugar do número do pedido na URL: 404 como antes e o log grava `invalid`', async () => {
+    mocks.find.mockRejectedValue(databaseError())
+
+    await expect(
+      OrderPage({
+        params: Promise.resolve({ id: TYPED_EMAIL }),
+        searchParams: Promise.resolve({ email: EMAIL, accessToken: TOKEN }),
+      }),
+    ).rejects.toThrow('NEXT_NOT_FOUND')
+    expect(mocks.logError.mock.calls).toEqual([
+      [{ msg: 'Falha ao buscar o pedido', orderID: 'invalid', errorName: 'Error', code: '22003' }],
     ])
     expectNoPersonalData()
   })

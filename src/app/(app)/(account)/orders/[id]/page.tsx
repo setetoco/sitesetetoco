@@ -3,7 +3,7 @@ import type { Metadata } from 'next'
 
 import { Price } from '@/components/store/Price'
 import { Button } from '@/components/ui/button'
-import { safeErrorFields } from '@/lib/safeErrorFields'
+import { safeErrorFields, safeOrderID } from '@/lib/safeErrorFields'
 import { formatDateTime } from '@/utilities/formatDateTime'
 import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
 import Link from 'next/link'
@@ -108,7 +108,7 @@ export default async function Order({ params, searchParams }: PageProps) {
   } catch (error) {
     payload.logger.error({
       msg: 'Falha ao buscar o pedido',
-      orderID: id,
+      orderID: safeOrderID(id),
       ...safeErrorFields(error),
     })
   }

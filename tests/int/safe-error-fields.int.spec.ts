@@ -2,7 +2,7 @@
 import { getPayload } from 'payload'
 import { describe, expect, test } from 'vitest'
 
-import { safeErrorFields } from '@/lib/safeErrorFields'
+import { safeErrorFields, safeOrderID } from '@/lib/safeErrorFields'
 import config from '@/payload.config'
 
 /**
@@ -84,5 +84,38 @@ describe('safeErrorFields', () => {
     expect((error as Error).message).toContain(EMAIL)
     expect((error as Error).message).toContain(TOKEN)
     expect(safeErrorFields(error)).toEqual({ errorName: 'Error', code: '22003' })
+  })
+})
+
+/**
+ * Etapa 11, tarefa 20E (correção 2): o número do pedido que vai para o log vem
+ * do visitante (campo do "Acompanhar pedido" e URL da tela do pedido). Só
+ * número de pedido passa; qualquer outro texto vira `'invalid'`.
+ */
+describe('safeOrderID', () => {
+  test.each(['7', '0042', '99999999999999999999'])('número de pedido passa como veio: %s', (id) => {
+    expect(safeOrderID(id)).toBe(id)
+  })
+
+  test.each([
+    EMAIL,
+    TOKEN,
+    '',
+    ' 7',
+    '7 ',
+    '7\n',
+    `7\n${EMAIL}`,
+    '-7',
+    '7.5',
+    '1e3',
+    '٧',
+    '999999999999999999999',
+    7,
+    null,
+    undefined,
+    [['7']],
+    { id: '7' },
+  ])('o que não é número de pedido vira `invalid`: %j', (value) => {
+    expect(safeOrderID(value)).toBe('invalid')
   })
 })

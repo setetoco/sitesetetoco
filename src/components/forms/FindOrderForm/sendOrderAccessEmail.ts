@@ -2,7 +2,7 @@
 
 import configPromise from '@payload-config'
 import { getPayload } from 'payload'
-import { safeErrorFields } from '@/lib/safeErrorFields'
+import { safeErrorFields, safeOrderID } from '@/lib/safeErrorFields'
 import { getServerSideURL } from '@/utilities/getURL'
 
 type SendOrderAccessEmailArgs = {
@@ -62,7 +62,7 @@ export async function sendOrderAccessEmail({
   } catch (err) {
     payload.logger.error({
       msg: 'Falha ao enviar o acesso ao pedido',
-      orderID,
+      orderID: safeOrderID(orderID),
       step,
       ...safeErrorFields(err),
     })
