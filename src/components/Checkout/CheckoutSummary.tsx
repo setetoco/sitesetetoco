@@ -20,9 +20,10 @@ type Props = {
   /** A forma escolhida no Pagamento; `null` na Entrega (e antes de escolher). */
   method: Method
   /**
-   * A página está pronta: passe `status === 'ready'` do `useCheckoutGuard`.
-   * Antes disso o Total muda sem ação do cliente (o estado do checkout lê o
-   * `sessionStorage` depois de montar) e o anúncio fica calado.
+   * O Total já pode ser anunciado: no Pagamento, a tela pronta (`ready` fixo,
+   * montado só com a guarda em `ready`); na Entrega, só depois de o formulário
+   * restaurar o frete salvo (`ready={restored}`, pelo `onRestored`). Antes disso o
+   * Total muda sem ação do cliente e o anúncio fica calado.
    */
   ready: boolean
   /**
@@ -114,9 +115,10 @@ function SummaryLine({ line }: { line: CartLineData }) {
 
 /**
  * Anuncia o novo Total ao leitor de tela ("Total: R$ 115,00"), numa região
- * educada fora do painel (o painel fechado no celular não fala). Calada até a
- * página ficar pronta (`ready`): o Total desse momento é a base, e o que mudou
- * antes (o frete guardado no aparelho) não é ação do cliente (WCAG 4.1.3). Dali
+ * educada fora do painel (o painel fechado no celular não fala). Calada até o
+ * `ready` (na Entrega, o frete salvo já restaurado): o Total desse momento é a
+ * base, e o que mudou antes (o frete guardado no aparelho) não é ação do cliente
+ * (WCAG 4.1.3). Dali
  * em diante fala cada mudança do Total; o mesmo valor de novo não muda o texto.
  * Enquanto a cotação de um CEP novo roda (`quoting`), o Total fica sem o frete só
  * de passagem: a base não muda e nada é dito; a resposta traz o Total final, dito
@@ -159,9 +161,9 @@ function TotalAnnouncer({
  *
  * Os dois modos vêm juntos; quem posiciona é a página. A partir de `lg`, o
  * cartão com tudo à vista; abaixo, o botão "Resumo do pedido (N itens) · R$
- * total" abre e fecha o painel (fechado ao chegar). Com a página pronta
- * (`ready`), a mudança do Total é anunciada uma vez (`TotalAnnouncer`), menos a
- * do meio de uma cotação (`quoting`).
+ * total" abre e fecha o painel (fechado ao chegar). Depois do `ready`, a
+ * mudança do Total é anunciada uma vez (`TotalAnnouncer`), menos a do meio de
+ * uma cotação (`quoting`).
  */
 export function CheckoutSummary({ lines, shipping, method, ready, quoting = false }: Props) {
   const headingId = useId()

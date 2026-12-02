@@ -100,7 +100,7 @@ export const ProductsCollection: CollectionOverride = ({ defaultCollection }) =>
               label: 'Galeria',
               labels: { singular: 'Foto', plural: 'Fotos' },
               minRows: 1,
-              // `minRows` não vale para lista vazia: produto publicado precisa de foto (docs/design.md).
+              // `minRows` não vale para lista vazia: produto publicado precisa de foto (tests/int/product-model.int.spec.ts).
               validate: (value, { data }) =>
                 (data as { _status?: string } | undefined)?._status === 'published' &&
                 !(Array.isArray(value) && value.length > 0)

@@ -3,8 +3,8 @@ import { getCachedGlobal } from '@/utilities/getGlobals'
 
 /**
  * Formas de pagamento do checkout, em texto como o protótipo (sem Boleto: a
- * loja não vende por boleto). O símbolo oficial do Pix entra com o arquivo do
- * BCB (docs/design.md, Ícones 7).
+ * loja não vende por boleto). O símbolo do Pix (`PixMark`, desenho da Simple
+ * Icons, CC0) fica só na escolha da forma do Pagamento (docs/design.md, Ícones 7).
  */
 const PAYMENT_SEALS = ['Pix', 'Visa', 'Master', 'Elo'] as const
 
