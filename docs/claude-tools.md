@@ -60,7 +60,7 @@ Tabela por situação: para cada momento do trabalho, a ferramenta que resolve. 
 
 | # | Quando | Usar |
 |---|---|---|
-| 26 | Mudar ou depurar `src/payments/mercadopago/` ou o webhook, quando o risco é a regra do Mercado Pago | subagente `mercadopago:mp-integration-expert`, sempre com `model: opus` (o padrão dele é Sonnet) e "não usar mp-integrate" no prompt. Ele não carrega skills nem chama auxiliares |
+| 26 | Mudar ou depurar `src/payments/mercadopago/` ou o webhook, quando o risco é a regra do Mercado Pago | subagente `mercadopago:mp-integration-expert`, sempre com `model: opus` (o padrão dele é Sonnet) e "não usar mp-integrate" no prompt. Ele escolhe uma das quatro skills do plugin (`mp-integrate`, `mp-webhooks`, `mp-test-setup`, `mp-review`) e a lê e segue pelo `Read`; não tem as ferramentas `Skill` nem `Agent` (não chama skills como ferramenta nem auxiliares) |
 | 27 | Dúvida sobre a API do Mercado Pago | MCP `search_documentation` (documentação oficial) antes de escrever |
 | 28 | Precisa de cartão de teste | `/mp-test-cards` (não pede login) |
 | 29 | Precisa de usuário de teste com saldo | `mercadopago:mp-test-setup` (`create_test_user`, `add_money_test_user`) |
@@ -275,7 +275,7 @@ Modelos (decisão do dono, de volta em 16/11/2026, quando o limite do Fable reno
 | `Explore` | Achar código e arquivos (só leitura) |
 | `general-purpose` | Implementar o que não tem especialista, com as skills da tarefa escritas no prompt |
 | `pr-review-toolkit:*` (6) | Revisar código: `code-reviewer`, `silent-failure-hunter`, `pr-test-analyzer`, `type-design-analyzer`, `comment-analyzer`, `code-simplifier` (pode editar) |
-| `mercadopago:mp-integration-expert` | Especialista do plugin do Mercado Pago: implementar, revisar ou depurar a integração (etapas 11, 15); usa as skills do plugin e só conecta o MCP na hora de uma ferramenta ao vivo. Vem com Sonnet como padrão: sempre passar `model: opus` ou `fable`. Pode encaminhar para o `mp-integrate`, que o projeto não usa: proibir no prompt. Não tem as ferramentas Skill nem Agent |
+| `mercadopago:mp-integration-expert` | Especialista do plugin do Mercado Pago: implementar, revisar ou depurar a integração (etapas 11, 15); escolhe uma das quatro skills do plugin (`mp-integrate`, `mp-webhooks`, `mp-test-setup`, `mp-review`) e a lê e segue pelo `Read`; não tem as ferramentas `Skill` nem `Agent` (não chama skills como ferramenta nem auxiliares), e só conecta o MCP na hora de uma ferramenta ao vivo. Vem com Sonnet como padrão: sempre passar `model: opus` ou `fable`. Pode encaminhar para o `mp-integrate`, que o projeto não usa: proibir no prompt |
 | `web-fetch` | Lê uma página pública da internet e devolve a resposta (desde o Claude Code 2.1.331, 24/11/2026, substitui a ferramenta WebFetch); não abre página com login |
 | `claude-code-guide` | Dúvida sobre o próprio Claude Code |
 | `fork` | Cópia do Claude com o contexto da conversa, para uma tarefa paralela |
