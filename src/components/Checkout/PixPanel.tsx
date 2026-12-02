@@ -141,7 +141,7 @@ function PixResult({
             readOnly
             value={pix.qrCode}
             aria-label="Código Pix copia e cola"
-            className="min-h-11 min-w-0 flex-1 rounded-controle border border-borda-padrao bg-superficie-base px-3 text-xs text-texto-secundario"
+            className="min-h-11 min-w-0 flex-1 rounded-controle border border-borda-enfase bg-superficie-base px-3 text-xs text-texto-secundario"
           />
           <Button
             ref={copyRef}

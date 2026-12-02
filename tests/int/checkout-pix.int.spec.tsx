@@ -306,6 +306,19 @@ describe('PixPanel — gerar', () => {
     expect(panel().querySelector('[aria-live="polite"]')!.textContent).toBe('')
   })
 
+  test('o campo do código tem a borda de campo (`borda-enfase`, Tokens 12); o quadro do QR fica na `borda-padrao`', async () => {
+    initiate.mockResolvedValue({ status: 200, body: CREATED })
+    await renderStep()
+    await choosePix()
+    await generate()
+    await settle()
+    const code = within(panel()).getByRole('textbox', { name: 'Código Pix copia e cola' })
+    const classes = code.className.split(' ')
+    expect(classes).toContain('border-borda-enfase')
+    expect(classes).not.toContain('border-borda-padrao')
+    expect(within(panel()).getByRole('img').className.split(' ')).toContain('border-borda-padrao')
+  })
+
   test('clique duplo → uma chamada (o botão fica aria-disabled durante o envio)', async () => {
     let answer!: (reply: Reply) => void
     initiate.mockReturnValue(new Promise<Reply>((resolve) => (answer = resolve)))
