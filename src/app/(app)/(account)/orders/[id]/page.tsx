@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 
 import { Price } from '@/components/store/Price'
 import { Button } from '@/components/ui/button'
+import { safeErrorFields } from '@/lib/safeErrorFields'
 import { formatDateTime } from '@/utilities/formatDateTime'
 import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
 import Link from 'next/link'
@@ -105,11 +106,10 @@ export default async function Order({ params, searchParams }: PageProps) {
       order = orderResult
     }
   } catch (error) {
-    // Só o nome: o erro do banco repete os parâmetros da consulta (e-mail e token).
     payload.logger.error({
       msg: 'Falha ao buscar o pedido',
       orderID: id,
-      errorName: (error as Error)?.name,
+      ...safeErrorFields(error),
     })
   }
 

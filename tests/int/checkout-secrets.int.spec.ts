@@ -158,16 +158,51 @@ describe('dado pessoal fora dos logs do pagamento e do checkout', () => {
 
 /**
  * "Acompanhar pedido": o link `/orders/<id>?email=…&accessToken=…` abre o
- * pedido sem senha. Nenhum log leva o e-mail, o token ou o link, nem o erro
- * inteiro: o erro do banco (`DrizzleQueryError`) repete na mensagem os
- * parâmetros da consulta, e a consulta filtra por e-mail e token.
+ * pedido sem senha. Nenhum log leva o e-mail, o token, o link ou o pedido
+ * inteiro, e o erro só entra por `safeErrorFields` (`src/lib/safeErrorFields.ts`):
+ * o erro do banco (`DrizzleQueryError`) repete na mensagem os parâmetros da
+ * consulta, e a consulta filtra por e-mail e token.
  */
 const ORDER_DIRS = ['src/components/forms/FindOrderForm', 'src/app/(app)/(account)/orders']
 const orderFiles = ORDER_DIRS.flatMap(filesUnder).filter((f) => /\.[cm]?[jt]sx?$/.test(f))
 /** O token, o link e o corpo do e-mail que o traz. */
 const ACCESS_LINK = /token|url|emailBody/i
-/** O erro inteiro; só o nome passa (`(error as Error)?.name`). */
-const RAW_ERROR = /\b(?:err|error)\b(?!(?:\s+as\s+Error\))?\s*\??\.\s*name\b)/
+/**
+ * O pedido inteiro (traz `customerEmail` e `accessToken`), os parâmetros da URL
+ * e o filtro da consulta. Com limite de palavra: o `orderID` passa.
+ */
+const WHOLE_RECORD = /\b(?:orders?|orderResult|searchParams|where)\b/
+/** A única leitura aceita de um erro: `safeErrorFields(x)` (nome e código, sem a mensagem). */
+const SAFE_ERROR = /\bsafeErrorFields\(\s*\w+\s*\)/g
+/** Função de log passada adiante sem chamada (`.catch(console.error)`): recebe o erro inteiro. */
+const LOG_AS_VALUE = /\b(?:console|logger)\.\w+\b(?!\s*\()/g
+/** O parâmetro de `catch (x)` e de `.catch((x) => …)`, também desestruturado (`{ message }`). */
+const CAUGHT = /\bcatch\s*\(\s*(?:async\s*)?(?:function\b\s*\w*\s*)?\(?\s*(\{[^}]*\}|\w+)/g
+
+/** Nomes que guardam um erro no fonte: `err`, `error` e o que cada `catch` recebe. */
+function errorNames(source: string): string[] {
+  const names = new Set(['err', 'error'])
+  for (const [, param] of source.matchAll(CAUGHT)) {
+    for (const [name] of param!.matchAll(/\w+/g)) names.add(name)
+  }
+  return [...names]
+}
+
+/**
+ * Logs do fonte que levam dado pessoal, o link, o registro inteiro ou um erro
+ * fora da função segura, mais as funções de log passadas adiante sem chamada.
+ */
+function orderLogOffenders(source: string): string[] {
+  const rawError = new RegExp(`\\b(?:${errorNames(source).join('|')})\\b`)
+  return [
+    ...logArguments(source).filter(
+      (args) =>
+        [PERSONAL, ACCESS_LINK, WHOLE_RECORD].some((p) => p.test(args)) ||
+        rawError.test(args.replace(SAFE_ERROR, '')),
+    ),
+    ...(source.match(LOG_AS_VALUE) ?? []),
+  ]
+}
 
 describe('link de acesso ao pedido fora dos logs', () => {
   test('as pastas vigiadas têm código (a trava não vigia caminho errado)', () => {
@@ -176,12 +211,11 @@ describe('link de acesso ao pedido fora dos logs', () => {
     }
   })
 
-  test('nenhum console.* ou logger.* recebe e-mail, token, link ou o erro inteiro', () => {
-    expect([
-      ...offendersIn(orderFiles, PERSONAL),
-      ...offendersIn(orderFiles, ACCESS_LINK),
-      ...offendersIn(orderFiles, RAW_ERROR),
-    ]).toEqual([])
+  test('nenhum log recebe e-mail, token, link, o pedido inteiro ou o erro fora da função segura', () => {
+    const offenders = orderFiles.flatMap((f) =>
+      orderLogOffenders(read(f)).map((hit) => `${f}: ${hit.replace(/\s+/g, ' ').trim()}`),
+    )
+    expect(offenders).toEqual([])
   })
 
   test.each([
@@ -192,14 +226,52 @@ describe('link de acesso ao pedido fora dos logs', () => {
     "payload.logger.error({ msg: 'x', err })",
     'console.error((error as Error).message)',
   ])('a trava reprova o link, o token e o erro inteiro: %s', (source) => {
-    const hits = [PERSONAL, ACCESS_LINK, RAW_ERROR].flatMap((p) => flagged(source, p))
-    expect(hits.length).toBeGreaterThan(0)
+    expect(orderLogOffenders(source)).toHaveLength(1)
   })
 
   test.each([
-    "payload.logger.error({ msg: 'Falha ao buscar o pedido', orderID: id, errorName: (error as Error)?.name })",
-    "payload.logger.error({ msg: 'x', errorName: (err as Error)?.name })",
-  ])('a trava deixa passar log só com o nome do erro: %s', (source) => {
-    for (const p of [PERSONAL, ACCESS_LINK, RAW_ERROR]) expect(flagged(source, p)).toEqual([])
+    // O erro com outro nome: vale o parâmetro de cada `catch`.
+    'try { run() } catch (e) { console.error(e) }',
+    "try { run() } catch (failure) { payload.logger.error({ msg: 'x', failure }) }",
+    'try { run() } catch (e: unknown) { console.error((e as Error).message) }',
+    'try { run() } catch ({ message }) { console.error(message) }',
+    'run().catch((reason) => console.error(reason))',
+    'run().catch(async (reason) => console.error(reason))',
+    'run().catch(function (reason) { console.error(reason) })',
+    // Só a função segura lê o erro: o nome solto e o erro ao lado dela não passam.
+    "payload.logger.error({ msg: 'x', errorName: (error as Error)?.name })",
+    "payload.logger.error({ msg: 'x', ...safeErrorFields(error), error })",
+    'console.error(safeErrorFields(error), error.message)',
+    'console.error(safeErrorFields(wrap(error)))',
+  ])('a trava reprova o erro fora da função segura: %s', (source) => {
+    expect(orderLogOffenders(source)).toHaveLength(1)
+  })
+
+  test.each(['run().catch(console.error)', 'const log = payload.logger.error'])(
+    'a trava reprova a função de log passada adiante sem chamada: %s',
+    (source) => {
+      expect(orderLogOffenders(source)).toHaveLength(1)
+    },
+  )
+
+  test.each([
+    // O pedido inteiro traz `customerEmail` e `accessToken`.
+    'console.log(order)',
+    'console.log(orders[0])',
+    "payload.logger.info({ msg: 'x', orderResult })",
+    // Os parâmetros da URL e o filtro da consulta trazem o e-mail e o token.
+    'console.log(await searchParams)',
+    'logger.error({ where })',
+  ])('a trava reprova o pedido inteiro, os parâmetros da URL e o filtro: %s', (source) => {
+    expect(orderLogOffenders(source)).toHaveLength(1)
+  })
+
+  test.each([
+    "payload.logger.error({ msg: 'Falha ao buscar o pedido', orderID: id, ...safeErrorFields(error) })",
+    "try { run() } catch (e) { payload.logger.error({ msg: 'x', orderID, step, ...safeErrorFields(e) }) }",
+    "run().catch((reason) => payload.logger.error({ msg: 'x', ...safeErrorFields(reason) }))",
+    "payload.logger.info({ msg: 'x', orderID })",
+  ])('a trava deixa passar o número do pedido e o erro pela função segura: %s', (source) => {
+    expect(orderLogOffenders(source)).toEqual([])
   })
 })

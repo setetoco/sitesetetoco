@@ -2,6 +2,7 @@
 
 import configPromise from '@payload-config'
 import { getPayload } from 'payload'
+import { safeErrorFields } from '@/lib/safeErrorFields'
 import { getServerSideURL } from '@/utilities/getURL'
 
 type SendOrderAccessEmailArgs = {
@@ -19,6 +20,8 @@ export async function sendOrderAccessEmail({
   orderID,
 }: SendOrderAccessEmailArgs): Promise<SendOrderAccessEmailResult> {
   const payload = await getPayload({ config: configPromise })
+  /** Em que passo a falha aconteceu: vai para o log. */
+  let step: 'find' | 'send' = 'find'
 
   try {
     const { docs: orders } = await payload.find({
@@ -48,6 +51,7 @@ export async function sendOrderAccessEmail({
         <p>This link will give you access to view your order details.</p>
       `
 
+    step = 'send'
     await payload.sendEmail({
       to: email,
       subject: `Access your order #${order.id}`,
@@ -59,7 +63,8 @@ export async function sendOrderAccessEmail({
     payload.logger.error({
       msg: 'Falha ao enviar o acesso ao pedido',
       orderID,
-      errorName: (err as Error)?.name,
+      step,
+      ...safeErrorFields(err),
     })
     return { success: true }
   }
