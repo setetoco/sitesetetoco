@@ -1,12 +1,14 @@
 import { createLocalReq, getPayload, type Payload, type PayloadRequest } from 'payload'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
+import { PURCHASED_CART } from '@/components/Cart/purchasedCart'
 import config from '@/payload.config'
 import {
   cartCharge,
   chargeFor,
   INSTALLMENTS_UNAVAILABLE,
   PaymentError,
+  PURCHASED,
 } from '@/payments/mercadopago/amount'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
@@ -320,6 +322,12 @@ describe('cartCharge: valor e estoque pelo banco', () => {
       purchasedAt: new Date().toISOString(),
     })
     await expect(cartCharge(req, bought)).rejects.toThrow('já foi')
+  })
+
+  // O navegador mostra o mesmo texto quando tira o carrinho comprado de lá
+  // (`src/components/Cart/purchasedCart.ts`): um texto só para o cliente.
+  test('o aviso da loja para o carrinho já comprado é o texto do servidor', () => {
+    expect(PURCHASED_CART).toBe(PURCHASED)
   })
 
   test('carrinho que não existe no banco reprova', async () => {

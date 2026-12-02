@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 
+import { hasGuestCart } from '@/components/Cart/purchasedCart'
 import { Price } from '@/components/store/Price'
 import { LoadingAnnouncer, SkeletonText } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
@@ -15,7 +16,7 @@ import { cn } from '@/utilities/cn'
 import { CheckoutNoScript } from './CheckoutNoScript'
 import { useCheckoutState } from './CheckoutState'
 import { CARD, CONTAINER } from './CheckoutStepLayout'
-import { forgetPurchasedCart, hasGuestCart } from './forgetPurchasedCart'
+import { forgetPurchasedCart } from './forgetPurchasedCart'
 import { useStatusWatch } from './useStatusWatch'
 import { useStepHeadingFocus } from './useStepHeadingFocus'
 

@@ -307,7 +307,8 @@ type CardPanelProps = {
  *   → o resumo com o valor novo e "Confirmar", sem o Brick (nada a pagar antes); se o
  *   carrinho relido não soma o total do servidor, o erro e o Brick para tentar de novo;
  *   `frete_indisponivel`/`endereco_cep` → a Entrega com o erro no CEP; `itens` ou 409 sem
- *   código → "Voltar ao carrinho"; o resto → a mensagem com o foco e o Brick pronto;
+ *   código → o carrinho lido de novo (comprado, a guarda o tira do navegador) e "Voltar ao
+ *   carrinho"; o resto → a mensagem com o foco e o Brick pronto;
  * - a tentativa em curso (`confirmando`, também o 502 do cartão cobrado e não registrado;
  *   `em_andamento`): o Brick sai, e fica a mensagem com o foco. No `confirmando`, a tela
  *   espera a tentativa que o servidor indicou (`watch.confirm`, a mesma espera do Pix),
@@ -427,6 +428,11 @@ export function CardPanel({
       case 'ongoing':
         if (refused.reference) watch.follow(refused.reference)
         return { message, action: 'wait' }
+      case 'cart':
+        // O carrinho de agora: se já foi comprado, a guarda o tira do navegador
+        // (`usePurchasedCartExit`); se não chegar, a mensagem e o "Voltar ao carrinho".
+        await refreshCart().catch(() => undefined)
+        return { message, action: 'cart' }
       default:
         return { message, action: refused.action }
     }

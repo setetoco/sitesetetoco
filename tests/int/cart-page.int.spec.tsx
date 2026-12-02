@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } fro
 
 import CartRoute, { metadata } from '@/app/(app)/carrinho/page'
 import { CartPage } from '@/components/Cart/CartPage.client'
+import { PURCHASED_CART } from '@/components/Cart/purchasedCart'
 import { useCartActions } from '@/components/Cart/useCartActions'
 import { NOINDEX } from '@/lib/catalog/route'
 import { formatBRL } from '@/lib/locale'
@@ -136,6 +137,7 @@ class FakeResizeObserver {
 
 beforeEach(() => {
   vi.stubGlobal('localStorage', memoryStorage())
+  vi.stubGlobal('sessionStorage', memoryStorage())
   // a barra do celular mede a própria altura e lê a preferência de movimento
   // (tests/int/cart-summary.int.spec.tsx); o jsdom não tem nenhum dos dois
   vi.stubGlobal('ResizeObserver', FakeResizeObserver)
@@ -895,5 +897,95 @@ describe('CartPage — o novo subtotal é anunciado', () => {
     await act(async () => answer(cartWith(vela(2))))
     await screen.findByText('2 itens')
     expect(announced()).toBe('')
+  })
+})
+
+/**
+ * O GRAVE da revisão da rodada 11D: o carrinho de convidado já comprado (a Confirmação não
+ * chegou a ver o `pago`) seguia no `/carrinho` com os mesmos itens. Com `purchasedAt` no
+ * carrinho lido, ele sai do navegador (as chaves do plugin) e a página recarrega
+ * (`location.replace`: o provider do plugin começa sem carrinho) com o aviso, uma vez.
+ */
+describe('CartPage — o carrinho de convidado já comprado sai do navegador', () => {
+  const bought = (...items: Item[]): Cart => ({
+    ...cartWith(...items),
+    purchasedAt: '2026-11-20T10:00:00.000Z',
+  })
+  let replace: ReturnType<typeof vi.fn<(url: string) => void>>
+  const saveGuestCart = () => {
+    localStorage.setItem('cart', '1')
+    localStorage.setItem('cart_secret', 'segredo-do-convidado')
+  }
+  const savedKeys = () => [localStorage.getItem('cart'), localStorage.getItem('cart_secret')]
+  const lines = () => screen.queryByRole('list', { name: 'Itens do carrinho' })
+  const skeleton = () => document.querySelector('[data-slot="cart-skeleton"]')
+
+  beforeEach(() => {
+    replace = vi.fn<(url: string) => void>()
+    vi.stubGlobal('location', { replace })
+    saveGuestCart()
+  })
+
+  // A página "saiu": a guarda da saída (uma vez) de um teste não sobra para o próximo.
+  afterEach(() => void window.dispatchEvent(new Event('pagehide')))
+
+  test('comprado → o esqueleto no lugar das linhas, as chaves saem e o /carrinho recarrega; depois da recarga, o carrinho vazio com o aviso, uma vez só', async () => {
+    const loaded = renderPage(bought(vela(2)))
+    expect(savedKeys()).toEqual([null, null])
+    expect(replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
+    expect(skeleton()).not.toBeNull()
+    expect(lines()).toBeNull()
+    expect(screen.queryByText('2 itens')).toBeNull()
+    expect(toasts.error).not.toHaveBeenCalled()
+
+    // A recarga: a página abre de novo, agora sem carrinho no navegador.
+    loaded.unmount()
+    const reloaded = renderPage()
+    await screen.findByText('Seu carrinho está vazio')
+    expect(toasts.error).toHaveBeenCalledExactlyOnceWith('Este carrinho já foi comprado.')
+    expect(PURCHASED_CART).toBe('Este carrinho já foi comprado.')
+
+    // Outra carga (F5): o aviso não volta.
+    reloaded.unmount()
+    renderPage()
+    await screen.findByText('Seu carrinho está vazio')
+    expect(toasts.error).toHaveBeenCalledTimes(1)
+  })
+
+  test('o carrinho lido de novo chega comprado (a aba voltou à vista) → sai do mesmo jeito', async () => {
+    renderPage(cartWith(vela()))
+    await screen.findByText('1 item')
+    expect(replace).not.toHaveBeenCalled()
+    server.mockImplementation(async (action) => {
+      if (action === 'refresh') return bought(vela())
+      throw new Error(`pedido inesperado: ${action}`)
+    })
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
+    await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith('/carrinho'))
+    expect(savedKeys()).toEqual([null, null])
+    expect(lines()).toBeNull()
+  })
+
+  test('carrinho não comprado nunca sai: as linhas e as chaves ficam, sem aviso', async () => {
+    renderPage({ ...cartWith(vela(2)), purchasedAt: null })
+    await screen.findByText('2 itens')
+    expect(lines()).not.toBeNull()
+    expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
+    expect(replace).not.toHaveBeenCalled()
+    window.dispatchEvent(new Event('pagehide'))
+    expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
+    expect(toasts.error).not.toHaveBeenCalled()
+  })
+
+  // O carrinho da conta volta pelo login: esquecê-lo aqui recarregaria a página sem fim.
+  // Segue como antes (nota da etapa 13 em docs/roadmap.md).
+  test('carrinho da conta comprado (sem o segredo do convidado): as linhas seguem na tela, sem recarga', async () => {
+    localStorage.removeItem('cart_secret')
+    renderPage(bought(vela(2)))
+    await screen.findByText('2 itens')
+    expect(lines()).not.toBeNull()
+    expect(localStorage.getItem('cart')).toBe('1')
+    expect(replace).not.toHaveBeenCalled()
+    expect(toasts.error).not.toHaveBeenCalled()
   })
 })

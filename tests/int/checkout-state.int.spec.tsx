@@ -9,6 +9,7 @@ import {
   useCheckoutState,
   type CheckoutData,
 } from '@/components/Checkout/CheckoutState'
+import { takePurchasedCartNotice } from '@/components/Cart/purchasedCart'
 import { useCheckoutGuard } from '@/components/Checkout/useCheckoutGuard'
 import type { CheckoutContact, CheckoutDelivery } from '@/lib/checkout/contract'
 import type { Cart } from '@/payload-types'
@@ -18,6 +19,7 @@ import {
   cartWith,
   product,
   server,
+  useFakeCart,
   type CartItem as Item,
 } from '../helpers/fakeEcommerce'
 import { memoryStorage } from '../helpers/memoryStorage'
@@ -275,8 +277,12 @@ const vela = (inventory = 10): Item =>
   }) as unknown as Item
 
 const OK_CART = cartWith(vela())
+/** O mesmo carrinho depois de pago: o webhook marcou a compra (`settle.ts`). */
+const PURCHASED_CART: Cart = { ...OK_CART, purchasedAt: '2026-11-20T10:00:00.000Z' }
 
 type Step = Parameters<typeof useCheckoutGuard>[0]
+/** O que o teste usa do provider falso do plugin. */
+type RefreshableCart = { refreshCart: () => Promise<void> }
 type Options = NonNullable<Parameters<typeof useCheckoutGuard>[1]>
 
 /** O provider do plugin com `cart` (sem ele: nenhum carrinho salvo) e o do checkout. */
@@ -313,9 +319,17 @@ describe('useCheckoutGuard — o carrinho', () => {
     expect(result.current.guard.status).toBe('checking')
   })
 
-  test('comprado (`purchasedAt`) → /carrinho', () => {
-    renderGuard('entrega', { cart: { ...OK_CART, purchasedAt: '2026-11-20T10:00:00.000Z' } })
+  // O carrinho da conta (sem o segredo do convidado) volta pelo login: não há como esquecê-lo
+  // no navegador (nota da etapa 13). Segue como antes: o /carrinho pelo roteador.
+  test('comprado (`purchasedAt`), carrinho da conta → /carrinho pelo roteador, sem carga nova', () => {
+    const replace = vi.fn<(url: string) => void>()
+    vi.stubGlobal('location', { replace })
+    localStorage.setItem('cart', '1')
+    renderGuard('entrega', { cart: PURCHASED_CART })
     expect(router.replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
+    expect(replace).not.toHaveBeenCalled()
+    expect(localStorage.getItem('cart')).toBe('1')
+    expect(takePurchasedCartNotice()).toBe(false)
   })
 
   test('com linha que não pode ser paga (sem estoque) → /carrinho', () => {
@@ -353,12 +367,16 @@ describe('useCheckoutGuard — o carrinho', () => {
 
 /**
  * No dev, o StrictMode roda os efeitos do plugin de novo ao montar a página, e o
- * que grava a chave `cart` a apaga (o id do carrinho ainda não chegou); ela volta
- * com o carrinho. Aqui, um efeito acima do provider falso a apaga logo depois de
- * ele pedir o carrinho salvo, e o login (`useAuth`, `null`) já respondeu.
+ * que grava as chaves `cart` e `cart_secret` as apaga (o id do carrinho ainda não
+ * chegou); elas voltam com o carrinho. Aqui, um efeito acima do provider falso as
+ * apaga logo depois de ele pedir o carrinho salvo, e o login (`useAuth`, `null`) já
+ * respondeu.
  */
 function DropsSavedCartKeyOnMount({ children }: { children: ReactNode }) {
-  useEffect(() => localStorage.removeItem('cart'), [])
+  useEffect(() => {
+    localStorage.removeItem('cart')
+    localStorage.removeItem('cart_secret')
+  }, [])
   return children
 }
 
@@ -406,6 +424,148 @@ describe('useCheckoutGuard — F5 com o carrinho salvo', () => {
     reloadDelivery()
     expect(server).not.toHaveBeenCalled()
     expect(router.replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
+  })
+})
+
+/**
+ * O GRAVE da revisão da rodada 11D: o carrinho de convidado já comprado (a Confirmação não
+ * chegou a ver o `pago`) ficava no navegador, e o cliente rodava entre a Entrega, o 409 do
+ * pagamento e o `/carrinho` com os mesmos itens. Com `purchasedAt` no carrinho lido, a
+ * guarda o tira do navegador (as chaves do plugin) e abre o `/carrinho` numa carga nova
+ * (`location.replace`: o provider do plugin começa sem carrinho), com o aviso marcado.
+ */
+describe('useCheckoutGuard — o carrinho de convidado já comprado sai do navegador', () => {
+  let replace: ReturnType<typeof vi.fn<(url: string) => void>>
+  const saveGuestCart = () => {
+    localStorage.setItem('cart', '1')
+    localStorage.setItem('cart_secret', 'segredo-do-convidado')
+  }
+  const savedKeys = () => [localStorage.getItem('cart'), localStorage.getItem('cart_secret')]
+
+  beforeEach(() => {
+    replace = vi.fn<(url: string) => void>()
+    vi.stubGlobal('location', { replace })
+    saveGuestCart()
+  })
+
+  // A página "saiu": a guarda da saída (uma vez) de um teste não sobra para o próximo.
+  afterEach(() => void window.dispatchEvent(new Event('pagehide')))
+
+  test.each<Step>(['entrega', 'pagamento'])(
+    'na tela "%s": as chaves saem, o /carrinho abre numa carga nova com o aviso marcado, e o roteador não é usado',
+    (step) => {
+      const { result } = renderGuard(step, { cart: PURCHASED_CART })
+      expect(savedKeys()).toEqual([null, null])
+      expect(replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
+      expect(router.replace).not.toHaveBeenCalled()
+      expect(result.current.guard.status).toBe('checking')
+      // O aviso vale uma vez (o `/carrinho` o mostra ao abrir).
+      expect(takePurchasedCartNotice()).toBe(true)
+      expect(takePurchasedCartNotice()).toBe(false)
+    },
+  )
+
+  test('carrinho não comprado nunca sai: as chaves, a tela e o aviso ficam como estão', () => {
+    const { result } = renderGuard('entrega', { cart: { ...OK_CART, purchasedAt: null } })
+    expect(result.current.guard.status).toBe('ready')
+    expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
+    expect(replace).not.toHaveBeenCalled()
+    expect(router.replace).not.toHaveBeenCalled()
+    window.dispatchEvent(new Event('pagehide'))
+    expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
+    expect(takePurchasedCartNotice()).toBe(false)
+  })
+
+  // O 409 do pagamento faz o painel ler o carrinho de novo (`refreshCart`): é aí que a
+  // tela aberta antes da compra descobre que ele já foi comprado.
+  test('o carrinho lido de novo chega comprado (depois do 409 do pagamento) → sai do mesmo jeito', async () => {
+    server.mockImplementation(async (action) => {
+      if (action === 'refresh') return PURCHASED_CART
+      throw new Error(`pedido inesperado: ${action}`)
+    })
+    const { result } = renderHook(
+      () => ({ guard: useCheckoutGuard('entrega'), plugin: useFakeCart() as RefreshableCart }),
+      { wrapper: shopWrapper(OK_CART) },
+    )
+    expect(result.current.guard.status).toBe('ready')
+    expect(replace).not.toHaveBeenCalled()
+
+    await act(() => result.current.plugin.refreshCart())
+    expect(savedKeys()).toEqual([null, null])
+    expect(replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(result.current.guard.status).toBe('checking')
+  })
+
+  /**
+   * O Pix pago no app do banco, e o cliente volta à aba do Pagamento: o carrinho é lido de
+   * novo (comprado) na mesma hora em que a espera confere o estado. Com um pagamento
+   * acompanhado pela tela (`paying`), quem age é a espera, que leva à Confirmação (lá o
+   * carrinho sai, e o cliente vê o número do pedido): a guarda não tira ninguém do lugar.
+   */
+  test.each<[string, Cart]>([
+    ['com as linhas ainda à venda', PURCHASED_CART],
+    // A compra levou a última unidade: a linha relida já não pode ser paga.
+    ['com a linha sem estoque', { ...cartWith(vela(0)), purchasedAt: PURCHASED_CART.purchasedAt }],
+  ])(
+    'no Pagamento com um pagamento acompanhado (`paying`), o carrinho comprado %s fica e a tela segue pronta; a espera acabou sem confirmação → sai',
+    (_case, cart) => {
+      deliverySaved()
+      const { result, rerender } = renderGuard('pagamento', {
+        cart,
+        pixReopen: 'available',
+        paying: true,
+      })
+      expect(result.current.guard.status).toBe('ready')
+      expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
+      expect(replace).not.toHaveBeenCalled()
+      expect(router.replace).not.toHaveBeenCalled()
+      expect(takePurchasedCartNotice()).toBe(false)
+
+      rerender({ step: 'pagamento', options: { pixReopen: 'none', paying: false } })
+      expect(savedKeys()).toEqual([null, null])
+      expect(replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
+      expect(router.replace).not.toHaveBeenCalled()
+      expect(result.current.guard.status).toBe('checking')
+    },
+  )
+
+  test('`paying` só segura o carrinho comprado: o não comprado com linha que não pode ser paga → /carrinho', () => {
+    renderGuard('pagamento', { cart: cartWith(vela(0)), paying: true })
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  test('o plugin regrava as chaves antes de a página sair → elas saem de novo ao sair', () => {
+    renderGuard('entrega', { cart: PURCHASED_CART })
+    saveGuestCart()
+    window.dispatchEvent(new Event('pagehide'))
+    expect(savedKeys()).toEqual([null, null])
+  })
+
+  test('F5 no dev (as chaves apagadas ao montar) e o carrinho salvo chega comprado → sai mesmo assim', async () => {
+    let arrive: (cart: Cart) => void = () => {}
+    server.mockImplementation(() => new Promise<Cart>((resolve) => (arrive = resolve)))
+    const statuses = reloadDelivery()
+    expect(savedKeys()).toEqual([null, null])
+    expect(replace).not.toHaveBeenCalled()
+
+    await act(async () => arrive(PURCHASED_CART))
+    expect(replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(statuses.at(-1)).toBe('checking')
+    expect(takePurchasedCartNotice()).toBe(true)
+  })
+
+  test('`sessionStorage` bloqueado → o carrinho sai do mesmo jeito, só sem o aviso', () => {
+    const denied = () => {
+      throw new DOMException('O acesso ao armazenamento foi negado.', 'SecurityError')
+    }
+    vi.stubGlobal('sessionStorage', { getItem: denied, setItem: denied, removeItem: denied })
+    renderGuard('entrega', { cart: PURCHASED_CART })
+    expect(savedKeys()).toEqual([null, null])
+    expect(replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
+    expect(takePurchasedCartNotice()).toBe(false)
   })
 })
 

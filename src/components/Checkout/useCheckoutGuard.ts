@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect } from 'react'
 import { z } from 'zod'
 
+import { usePurchasedCartExit } from '@/components/Cart/purchasedCart'
 import { useCartActions } from '@/components/Cart/useCartActions'
 import { cartSummary, toCartLines, type CartLineData } from '@/lib/cart/lines'
 import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
@@ -29,11 +30,26 @@ const hasCompleteDelivery = ({ email, contact, delivery, shipping }: CheckoutDat
  * antes de o carrinho e o estado do checkout serem conhecidos (`checking`): o
  * carrinho salvo carregando ou o `sessionStorage` ainda não lido (um F5 no
  * Pagamento mandaria à Entrega com os dados guardados). O carrinho que não chegou
- * no prazo dá `error` (a tela mostra o `CartLoadError`). Depois, nesta ordem, com
- * `router.replace` (o "voltar" do navegador não prende o cliente; `checking`
- * enquanto isso):
- * 1. carrinho vazio (sem linhas, `canCheckout` falso), comprado (`purchasedAt`)
- *    ou com linha que não pode ser paga → `/carrinho` (que mostra o motivo);
+ * no prazo dá `error` (a tela mostra o `CartLoadError`).
+ *
+ * Antes de tudo, o carrinho de convidado já comprado (`purchasedAt`) sai do navegador e o
+ * `/carrinho` abre numa carga nova, vazio, com o aviso "Este carrinho já foi comprado."
+ * (`usePurchasedCartExit`; `checking` enquanto a página sai, sem o roteador). Vale também
+ * para o carrinho que chega comprado com a tela aberta (o painel o lê de novo no 409 do
+ * pagamento; a aba que volta à vista também).
+ *
+ * `paying`: o Pagamento acompanha um pagamento (o código Pix à vista ou uma tentativa
+ * sendo conferida). Com ele, o carrinho comprado não tira ninguém do lugar (nem a regra 1,
+ * se a compra levou a última unidade): a tela segue pronta e a espera leva à Confirmação,
+ * onde o cliente vê o pedido e o carrinho sai. É o Pix pago no app do banco: ao voltar à
+ * aba, o carrinho é lido de novo na mesma hora em que o estado é conferido. Acabada a
+ * espera sem confirmação, vale o parágrafo acima.
+ *
+ * Depois, nesta ordem, com `router.replace` (o "voltar" do navegador não prende o
+ * cliente; `checking` enquanto isso):
+ * 1. carrinho vazio (sem linhas, `canCheckout` falso), com linha que não pode ser paga
+ *    (o `/carrinho` mostra o motivo na linha) ou o da conta já comprado (volta pelo
+ *    login, não há como esquecê-lo aqui: nota da etapa 13) → `/carrinho`;
  * 2. no Pagamento, Entrega incompleta → `/checkout/entrega`;
  * 3. no Pagamento, sem o CPF em memória (some no F5), vale o Pix reabrível
  *    (`pixReopen`): `'none'` (o padrão) → `/checkout/entrega`, que foca o CPF
@@ -49,7 +65,10 @@ const hasCompleteDelivery = ({ email, contact, delivery, shipping }: CheckoutDat
  */
 export function useCheckoutGuard(
   step: 'entrega' | 'pagamento',
-  { pixReopen = 'none' }: { pixReopen?: 'checking' | 'available' | 'none' } = {},
+  {
+    pixReopen = 'none',
+    paying = false,
+  }: { pixReopen?: 'checking' | 'available' | 'none'; paying?: boolean } = {},
 ): { status: 'checking' | 'ready' | 'error'; lines: CartLineData[] } {
   const cart = useCart().cart as Cart | undefined
   // Um `useCartActions` por tela: o mesmo estado e estoque da `/carrinho`.
@@ -57,6 +76,7 @@ export function useCheckoutGuard(
   const checkout = useCheckoutState()
   const { requestFocus } = checkout
   const router = useRouter()
+  const leaving = usePurchasedCartExit(cart, paying)
   const lines = toCartLines(cart, stock)
 
   let status: 'checking' | 'ready' | 'error' = 'ready'
@@ -64,10 +84,12 @@ export function useCheckoutGuard(
   let focusCpf = false
   const payment = step === 'pagamento'
 
-  if (!checkout.hydrated || cartState === 'loading') {
+  if (leaving || !checkout.hydrated || cartState === 'loading') {
     status = 'checking'
   } else if (cartState === 'error') {
     status = 'error'
+  } else if (paying && cart?.purchasedAt) {
+    // pronta: a espera do pagamento leva à Confirmação
   } else if (cart?.purchasedAt || !cartSummary(lines).canCheckout) {
     redirect = '/carrinho'
   } else if (payment && !hasCompleteDelivery(checkout)) {

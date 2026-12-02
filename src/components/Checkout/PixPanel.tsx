@@ -330,6 +330,8 @@ export function usePixWatch() {
 
   return {
     shown,
+    /** Alguma espera roda: o código na tela, conferido, ou a tentativa em curso. */
+    watching: (shown !== null && !lost) || awaited !== null,
     ended: ended?.message ?? null,
     confirming: awaited?.message ?? null,
     unconfirmed: ongoing?.end ?? null,
@@ -362,7 +364,9 @@ export function usePixWatch() {
  *     ser lido de novo, ou não soma o total do servidor, não há "Confirmar" (mensagem de
  *     erro com "Tentar de novo");
  *   - `frete_indisponivel`/`endereco_cep`: volta à Entrega com a mensagem no CEP;
- *   - `itens` ou 409 sem `code` (estoque, preço, carrinho já comprado): "Voltar ao carrinho";
+ *   - `itens` ou 409 sem `code` (estoque, preço, carrinho já comprado): o carrinho é lido
+ *     de novo (comprado, a guarda o tira do navegador e abre o `/carrinho` vazio, com o
+ *     aviso) e fica "Voltar ao carrinho";
  *   - `confirmando` (o pagamento anterior está sendo confirmado): a mensagem, sem botão
  *     de gerar nem código, enquanto a tela confere a tentativa (`pix.confirming`, também
  *     a do Cartão); sem confirmação, o que houve no lugar da mensagem (o motivo do
@@ -463,6 +467,9 @@ export function PixPanel({
         router.push('/checkout/entrega')
         return null
       case 'cart':
+        // O carrinho de agora: se já foi comprado, a guarda o tira do navegador
+        // (`usePurchasedCartExit`); se não chegar, a mensagem e o "Voltar ao carrinho".
+        await refreshCart().catch(() => undefined)
         return { message, action: 'cart' }
       case 'wait':
         // Enquanto a tela confere o pagamento anterior, o "Tentar de novo" não aparece.

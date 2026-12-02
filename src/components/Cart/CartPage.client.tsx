@@ -2,15 +2,18 @@
 
 import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import Link from 'next/link'
+import { useEffect } from 'react'
 import { Chip } from '@/components/store/Chip'
 import { EmptyState } from '@/components/store/EmptyState'
 import { LoadingAnnouncer } from '@/components/store/Skeleton'
+import { toast } from '@/components/ui/sonner'
 import { toCartLines, cartSummary, itemsLabel } from '@/lib/cart/lines'
 import type { Cart } from '@/payload-types'
 
 import { CartLine } from './CartLine'
 import { CartLoadError } from './CartLoadError'
 import { CartSummary, CartSummarySkeleton } from './CartSummary'
+import { PURCHASED_CART, takePurchasedCartNotice, usePurchasedCartExit } from './purchasedCart'
 import { ShippingCalculator } from './ShippingCalculator'
 import { useCartActions } from './useCartActions'
 import { useCartRemoval } from './useCartRemoval'
@@ -97,16 +100,27 @@ function CartSkeleton() {
  *
  * Remover: aviso com "Desfazer", o item volta no lugar e o foco vai ao nome da
  * linha ao lado, senão ao h1 (`useCartRemoval`, o mesmo do mini-carrinho).
+ *
+ * O carrinho de convidado já comprado sai do navegador e a página recarrega
+ * (`usePurchasedCartExit`; o esqueleto enquanto isso, nunca as linhas dele). Na carga
+ * nova, daqui ou da guarda do checkout, o carrinho vazio e o aviso "Este carrinho já foi
+ * comprado.", uma vez.
  */
 export function CartPage({ categories }: { categories: CategoryLink[] }) {
   const cart = useCart().cart as Cart | undefined
   const actions = useCartActions()
-  const { state } = actions
+  const leaving = usePurchasedCartExit(cart)
+  const state = leaving ? 'loading' : actions.state
   const lines = toCartLines(cart, actions.stock)
   const { shown, listRef, headingRef, onRemoved } = useCartRemoval(lines, actions)
   const { count, subtotalCents, canCheckout } = cartSummary(shown)
   // Cota só as linhas vendáveis; recota quando elas mudam (spec do frete, "Como funciona" 5).
   const shippingQuote = useShippingQuote(shown)
+
+  // Saindo, a marca do aviso acabou de ser gravada: quem a lê é a carga nova.
+  useEffect(() => {
+    if (!leaving && takePurchasedCartNotice()) toast.error(PURCHASED_CART)
+  }, [leaving])
 
   return (
     <>

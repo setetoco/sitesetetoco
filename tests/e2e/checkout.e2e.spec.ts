@@ -16,6 +16,7 @@ import {
   expectNoAxeViolations,
   guideInCartPage,
   headerCart,
+  markCartPurchased,
   openDelivery,
   seedCheckoutCatalog,
 } from '../helpers/checkoutE2e'
@@ -463,6 +464,75 @@ test.describe('fluxos da compra', () => {
     status.set(paid('pix'))
     await expectCartGone(page)
     expect(new Set(status.asked)).toEqual(new Set([REF]))
+  })
+
+  // O Pix pago no app do banco, e a volta à aba do Pagamento: o carrinho é lido de novo
+  // (já comprado) na mesma hora em que o estado é conferido. O carrinho comprado não pode
+  // tirar o cliente dali para o /carrinho: a espera o leva à Confirmação, com o pedido.
+  test('Pix pago fora da aba: o carrinho relido já comprado não tira o cliente do Pagamento; a espera leva à Confirmação, sem o carrinho', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000)
+    await answerInitiate(page, PIX_CREATED)
+    const status = await answerStatus(page, AGUARDANDO)
+    const [cartID] = await cartToPayment(page)
+    await generatePix(page)
+    await markCartPurchased(cartID)
+
+    // A aba volta à vista: o carrinho é lido de novo, e chega comprado.
+    const reread = page.waitForResponse(
+      (response) => CART_READ.test(response.url()) && response.request().method() === 'GET',
+    )
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    expect(await (await reread).json()).toHaveProperty('purchasedAt')
+    // O estado ainda diz "aguardando": a tela segue no Pagamento, com o código e o carrinho.
+    const seen = status.asked.length
+    await expect.poll(() => status.asked.length, { timeout: 15_000 }).toBeGreaterThan(seen)
+    await expect(page).toHaveURL(pagamento)
+    await expect(pixCode(page)).toHaveValue(PIX.qrCode)
+    expect((await cartKeys(page))[0]).toBe(cartID)
+
+    status.set(paid('pix'))
+    await expectCartGone(page)
+  })
+
+  // O GRAVE da revisão da rodada 11D: a Confirmação não chegou a ver o `pago` (o Pix pago no
+  // app do banco, a aba fechada) e o carrinho comprado ficava no navegador, preso num laço
+  // (Entrega → pagar → 409 "Este carrinho já foi comprado." → /carrinho com os mesmos itens).
+  test('carrinho já comprado no banco: a Entrega leva ao /carrinho vazio, com o aviso; um carrinho novo chega ao Pagamento', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000)
+    await guideInCartPage(page)
+    const bought = await cartKeys(page)
+    expect(bought.every(Boolean)).toBe(true)
+    await markCartPurchased(bought[0])
+
+    // A volta à loja, direto na Entrega (carga nova: o carrinho salvo é lido do servidor).
+    await page.goto(entrega)
+    await expect(page).toHaveURL(`${base}/carrinho`)
+    const main = page.getByRole('main')
+    await expect(main.getByRole('heading', { name: 'Seu carrinho está vazio' })).toBeVisible()
+    const notice = page.locator('[data-sonner-toast]')
+    await expect(notice).toHaveCount(1)
+    await expect(notice.getByRole('alert')).toHaveText('Este carrinho já foi comprado.')
+    // O cabeçalho também: o carrinho sem contagem.
+    await expect(
+      page.getByRole('banner').getByRole('link', { name: 'Carrinho, você está nesta página' }),
+    ).toBeVisible()
+    await expect.poll(() => cartKeys(page)).toEqual([null, null])
+
+    // O aviso vale uma vez: recarregar o /carrinho não o repete.
+    await page.reload()
+    await expect(main.getByRole('heading', { name: 'Seu carrinho está vazio' })).toBeVisible()
+    await expect(notice).toHaveCount(0)
+
+    // Um carrinho novo, do zero ao Pagamento; o comprado segue no banco.
+    const fresh = await cartToPayment(page)
+    expect(fresh[0]).not.toBe(bought[0])
+    const kept = await page.request.get(`${base}/api/carts/${bought[0]}?secret=${bought[1]}`)
+    expect(kept.status()).toBe(200)
+    expect((await kept.json()).items).toHaveLength(1)
   })
 
   test('Cartão em análise: a Confirmação diz que está em análise e o carrinho fica; depois pago, ele sai', async ({

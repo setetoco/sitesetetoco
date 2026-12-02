@@ -34,9 +34,16 @@ afterAll(() => {
   else process.env.TZ = machineTz
 })
 
-const guard = vi.hoisted(() => ({ lines: [] as CartLineData[] }))
+/** A guarda falsa: sempre pronta; `paying` é o que a tela lhe disse no último desenho. */
+const guard = vi.hoisted(() => ({
+  lines: [] as CartLineData[],
+  paying: undefined as boolean | undefined,
+}))
 vi.mock('@/components/Checkout/useCheckoutGuard', () => ({
-  useCheckoutGuard: () => ({ status: 'ready', lines: guard.lines }),
+  useCheckoutGuard: (_step: string, options: { paying?: boolean }) => {
+    guard.paying = options.paying
+    return { status: 'ready', lines: guard.lines }
+  },
 }))
 
 const plugin = vi.hoisted(() => ({
@@ -580,18 +587,35 @@ describe('PixPanel — respostas de erro', () => {
         code: 'itens',
       }),
     ],
-  ])('%s → a mensagem do servidor e "Voltar ao carrinho"', async (_name, body) => {
-    initiate.mockResolvedValue({ status: 200, body })
+  ])(
+    '%s → o carrinho é lido de novo (comprado, a guarda o tira do navegador), a mensagem do servidor e "Voltar ao carrinho"',
+    async (_name, body) => {
+      initiate.mockResolvedValue({ status: 200, body })
+      await renderStep()
+      await choosePix()
+      await generate()
+      await settle()
+      expect(plugin.refreshCart).toHaveBeenCalledTimes(1)
+      expect(focusedText()).toBe(body.message)
+      const back = within(panel()).getByRole('link', { name: 'Voltar ao carrinho' })
+      expect(back.getAttribute('href')).toBe('/carrinho')
+      expect(
+        within(panel()).queryByRole('button', { name: /Gerar código Pix|Tentar de novo/ }),
+      ).toBeNull()
+    },
+  )
+
+  test('409 sem code e o carrinho não pôde ser lido de novo → a mensagem e "Voltar ao carrinho" do mesmo jeito', async () => {
+    const message = 'Este carrinho já foi comprado.'
+    initiate.mockResolvedValue({ status: 200, body: refused(409, message) })
+    plugin.refreshCart.mockRejectedValueOnce(new Error('Failed to fetch cart'))
     await renderStep()
     await choosePix()
     await generate()
     await settle()
-    expect(focusedText()).toBe(body.message)
-    const back = within(panel()).getByRole('link', { name: 'Voltar ao carrinho' })
-    expect(back.getAttribute('href')).toBe('/carrinho')
-    expect(
-      within(panel()).queryByRole('button', { name: /Gerar código Pix|Tentar de novo/ }),
-    ).toBeNull()
+    expect(plugin.refreshCart).toHaveBeenCalledTimes(1)
+    expect(focusedText()).toBe(message)
+    expect(within(panel()).getByRole('link', { name: 'Voltar ao carrinho' })).toBeTruthy()
   })
 
   test.each([
@@ -942,6 +966,55 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     expect(qr()).toBeTruthy()
     expect(notice().textContent).toBe('')
     expect(within(panel()).queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
+  })
+
+  /**
+   * A tela diz à guarda quando acompanha um pagamento (`paying`): com ele, o carrinho que
+   * chega comprado não tira o cliente do Pagamento, porque a espera o leva à Confirmação
+   * (o Pix pago no app do banco: ao voltar à aba, o carrinho é lido de novo e o estado é
+   * conferido ao mesmo tempo). Sem espera rodando, ninguém o levaria: a guarda age.
+   */
+  describe('a guarda sabe se a tela acompanha um pagamento (`paying`)', () => {
+    test('sem código: não; com o código na tela: sim; o código venceu: não', async () => {
+      await renderStep()
+      expect(guard.paying).toBe(false)
+      initiate.mockResolvedValueOnce({ status: 200, body: CREATED })
+      await choosePix()
+      await generate()
+      await settle()
+      expect(guard.paying).toBe(true)
+      await advance(2 * 60_000)
+      expect(message()).toBe(ENDED.expirado)
+      expect(guard.paying).toBe(false)
+    })
+
+    test('a espera do código parou (404, "Tentar de novo"): não; conferindo de novo: sim', async () => {
+      estado.mockReturnValueOnce({ status: 404, body: null })
+      await generated()
+      expect(guard.paying).toBe(true)
+      await advance(5_000)
+      expect(panel().textContent).toContain(UNCHECKED)
+      expect(guard.paying).toBe(false)
+      await click(button('Tentar de novo'))
+      await settle()
+      expect(guard.paying).toBe(true)
+    })
+
+    test('`confirmando`: sim enquanto a tentativa é conferida; 1 minuto sem confirmação: não', async () => {
+      await generated()
+      await advance(2 * 60_000)
+      expect(guard.paying).toBe(false)
+      initiate.mockResolvedValueOnce({
+        status: 200,
+        body: refused(409, CONFIRMING, { code: 'confirmando' }),
+      })
+      await click(button('Gerar novo código'))
+      await settle()
+      expect(guard.paying).toBe(true)
+      await advance(60_000)
+      expect(message()).toBe(UNCHECKED)
+      expect(guard.paying).toBe(false)
+    })
   })
 
   test('404 (referência desconhecida): a espera para, com "Tentar de novo", que confere na hora', async () => {

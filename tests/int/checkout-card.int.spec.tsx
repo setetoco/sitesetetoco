@@ -951,17 +951,30 @@ describe('CardPanel — envio', () => {
     expect(lastBrick().settings.initialization.amount).toBe(91.9)
   })
 
-  test('409 sem código (carrinho já comprado) → "Voltar ao carrinho", sem o Brick', async () => {
+  test('409 sem código (carrinho já comprado) → o carrinho é lido de novo (comprado, a guarda o tira do navegador) e "Voltar ao carrinho", sem o Brick', async () => {
     const message = 'Este carrinho já foi comprado.'
     api.initiate.mockResolvedValueOnce(refused(409, message))
     await renderStep()
     await choose('Cartão de crédito')
     expect(await pay()).toBe('rejeitou')
+    expect(plugin.refreshCart).toHaveBeenCalledTimes(1)
     expect(focusedText()).toBe(message)
     expect(
       within(cardPanel()!).getByRole('link', { name: 'Voltar ao carrinho' }).getAttribute('href'),
     ).toBe('/carrinho')
     expect(brickPlace()).toBeNull()
+  })
+
+  test('409 sem código e o carrinho não pôde ser lido de novo → a mensagem e "Voltar ao carrinho" do mesmo jeito', async () => {
+    const message = 'Este carrinho já foi comprado.'
+    api.initiate.mockResolvedValueOnce(refused(409, message))
+    plugin.refreshCart.mockRejectedValueOnce(new Error('Failed to fetch cart'))
+    await renderStep()
+    await choose('Cartão de crédito')
+    expect(await pay()).toBe('rejeitou')
+    expect(plugin.refreshCart).toHaveBeenCalledTimes(1)
+    expect(focusedText()).toBe(message)
+    expect(within(cardPanel()!).getByRole('link', { name: 'Voltar ao carrinho' })).toBeTruthy()
   })
 
   test('frete_indisponivel → volta à Entrega', async () => {

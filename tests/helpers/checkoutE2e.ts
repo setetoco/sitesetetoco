@@ -52,6 +52,21 @@ export async function deleteCheckoutCatalog(request: APIRequestContext, startedA
   expect(await refreshProductPage(request, GUIDE.slug)).toBe(404)
 }
 
+/**
+ * Marca o carrinho como comprado no banco, como o webhook do pagamento faz ao criar o
+ * pedido (`src/payments/mercadopago/settle.ts`): os e2e respondem o estado da compra pelo
+ * `page.route`, e o carrinho de verdade segue no banco.
+ */
+export async function markCartPurchased(cartID: number | string | null) {
+  const payload = await getPayload({ config })
+  const marked = await payload.db.updateOne({
+    collection: 'carts',
+    id: Number(cartID),
+    data: { purchasedAt: new Date().toISOString() },
+  })
+  expect(marked?.purchasedAt, `carrinho ${cartID} marcado como comprado`).toBeTruthy()
+}
+
 /** O React já ligou os eventos neste elemento (o mesmo de cart.e2e.spec.ts). */
 export async function expectHydrated(target: Locator) {
   await expect(async () => {

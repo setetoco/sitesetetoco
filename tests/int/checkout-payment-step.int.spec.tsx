@@ -175,12 +175,16 @@ describe('PaymentStep — moldura', () => {
       cleanup()
     }
     expect(guard.calls.length).toBeGreaterThan(0)
-    // `checking` até a rota do Pix aberto responder; sem Pix aberto, `none` (Tarefa 14B2)
+    // `checking` até a rota do Pix aberto responder; sem Pix aberto, `none` (Tarefa 14B2).
+    // Sem código Pix nem tentativa sendo conferida: nenhum pagamento acompanhado (`paying`).
     for (const call of guard.calls) {
-      expect(call).toEqual(['pagamento', { pixReopen: expect.stringMatching(/^(checking|none)$/) }])
+      expect(call).toEqual([
+        'pagamento',
+        { pixReopen: expect.stringMatching(/^(checking|none)$/), paying: false },
+      ])
     }
-    expect(guard.calls[0]).toEqual(['pagamento', { pixReopen: 'checking' }])
-    expect(guard.calls.at(-1)).toEqual(['pagamento', { pixReopen: 'none' }])
+    expect(guard.calls[0]).toEqual(['pagamento', { pixReopen: 'checking', paying: false }])
+    expect(guard.calls.at(-1)).toEqual(['pagamento', { pixReopen: 'none', paying: false }])
   })
 })
 
