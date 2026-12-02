@@ -161,7 +161,9 @@ describe('dado pessoal fora dos logs do pagamento e do checkout', () => {
  * pedido sem senha. Nenhum log leva o e-mail, o token, o link ou o pedido
  * inteiro, e o erro só entra por `safeErrorFields` (`src/lib/safeErrorFields.ts`):
  * o erro do banco (`DrizzleQueryError`) repete na mensagem os parâmetros da
- * consulta, e a consulta filtra por e-mail e token.
+ * consulta, e a consulta filtra por e-mail e token. O número do pedido vem do
+ * visitante (campo do formulário, URL) e só entra por `safeOrderID`, do mesmo
+ * arquivo.
  */
 const ORDER_DIRS = ['src/components/forms/FindOrderForm', 'src/app/(app)/(account)/orders']
 const orderFiles = ORDER_DIRS.flatMap(filesUnder).filter((f) => /\.[cm]?[jt]sx?$/.test(f))
@@ -169,11 +171,15 @@ const orderFiles = ORDER_DIRS.flatMap(filesUnder).filter((f) => /\.[cm]?[jt]sx?$
 const ACCESS_LINK = /token|url|emailBody/i
 /**
  * O pedido inteiro (traz `customerEmail` e `accessToken`), os parâmetros da URL
- * e o filtro da consulta. Com limite de palavra: o `orderID` passa.
+ * e o filtro da consulta. Com limite de palavra: a chave `orderID` não bate aqui.
  */
 const WHOLE_RECORD = /\b(?:orders?|orderResult|searchParams|where)\b/
 /** A única leitura aceita de um erro: `safeErrorFields(x)` (nome e código, sem a mensagem). */
 const SAFE_ERROR = /\bsafeErrorFields\(\s*\w+\s*\)/g
+/** A única forma aceita do número do pedido: `orderID: safeOrderID(x)` (só dígitos ou `'invalid'`). */
+const SAFE_ORDER_ID = /\borderID:\s*safeOrderID\(\s*\w+\s*\)/g
+/** O número do pedido como o visitante mandou: `orderID` (campo do formulário) e `id` (URL). */
+const RAW_ORDER_ID = /\b(?:orderID|id)\b/
 /** Função de log passada adiante sem chamada (`.catch(console.error)`): recebe o erro inteiro. */
 const LOG_AS_VALUE = /\b(?:console|logger)\.\w+\b(?!\s*\()/g
 /** O parâmetro de `catch (x)` e de `.catch((x) => …)`, também desestruturado (`{ message }`). */
@@ -189,8 +195,9 @@ function errorNames(source: string): string[] {
 }
 
 /**
- * Logs do fonte que levam dado pessoal, o link, o registro inteiro ou um erro
- * fora da função segura, mais as funções de log passadas adiante sem chamada.
+ * Logs do fonte que levam dado pessoal, o link, o registro inteiro, um erro ou
+ * o número do pedido fora da função segura de cada um, mais as funções de log
+ * passadas adiante sem chamada.
  */
 function orderLogOffenders(source: string): string[] {
   const rawError = new RegExp(`\\b(?:${errorNames(source).join('|')})\\b`)
@@ -198,7 +205,8 @@ function orderLogOffenders(source: string): string[] {
     ...logArguments(source).filter(
       (args) =>
         [PERSONAL, ACCESS_LINK, WHOLE_RECORD].some((p) => p.test(args)) ||
-        rawError.test(args.replace(SAFE_ERROR, '')),
+        rawError.test(args.replace(SAFE_ERROR, '')) ||
+        RAW_ORDER_ID.test(args.replace(SAFE_ORDER_ID, '')),
     ),
     ...(source.match(LOG_AS_VALUE) ?? []),
   ]
@@ -211,7 +219,7 @@ describe('link de acesso ao pedido fora dos logs', () => {
     }
   })
 
-  test('nenhum log recebe e-mail, token, link, o pedido inteiro ou o erro fora da função segura', () => {
+  test('nenhum log recebe e-mail, token, link, o pedido inteiro, nem o erro ou o número do pedido fora da função segura', () => {
     const offenders = orderFiles.flatMap((f) =>
       orderLogOffenders(read(f)).map((hit) => `${f}: ${hit.replace(/\s+/g, ' ').trim()}`),
     )
@@ -267,11 +275,27 @@ describe('link de acesso ao pedido fora dos logs', () => {
   })
 
   test.each([
-    "payload.logger.error({ msg: 'Falha ao buscar o pedido', orderID: id, ...safeErrorFields(error) })",
-    "try { run() } catch (e) { payload.logger.error({ msg: 'x', orderID, step, ...safeErrorFields(e) }) }",
-    "run().catch((reason) => payload.logger.error({ msg: 'x', ...safeErrorFields(reason) }))",
+    // O número do pedido vem do visitante (campo do formulário, URL): cru, não passa.
     "payload.logger.info({ msg: 'x', orderID })",
-  ])('a trava deixa passar o número do pedido e o erro pela função segura: %s', (source) => {
+    "payload.logger.error({ msg: 'x', orderID: id, ...safeErrorFields(error) })",
+    "payload.logger.error({ msg: 'x', id })",
+    "console.error('Falha ao buscar o pedido', orderID)",
+    'console.error(`Falha ao buscar o pedido ${id}`)',
+    // Só a função segura lê o número: o cru ao lado dela e o embrulhado não passam.
+    "payload.logger.error({ msg: 'x', orderID: safeOrderID(orderID), id })",
+    "payload.logger.error({ msg: 'x', orderID: safeOrderID(orderID), raw: orderID })",
+    "payload.logger.error({ msg: 'x', orderID: safeOrderID(String(orderID)) })",
+    "payload.logger.error({ msg: 'x', orderID: safeOrderID(id) || id })",
+  ])('a trava reprova o número do pedido fora da função segura: %s', (source) => {
+    expect(orderLogOffenders(source)).toHaveLength(1)
+  })
+
+  test.each([
+    "payload.logger.error({ msg: 'Falha ao buscar o pedido', orderID: safeOrderID(id), ...safeErrorFields(error) })",
+    "try { run() } catch (e) { payload.logger.error({ msg: 'x', orderID: safeOrderID(orderID), step, ...safeErrorFields(e) }) }",
+    "run().catch((reason) => payload.logger.error({ msg: 'x', ...safeErrorFields(reason) }))",
+    "payload.logger.info({ msg: 'x', orderID: safeOrderID(orderID) })",
+  ])('a trava deixa passar o número do pedido e o erro pelas funções seguras: %s', (source) => {
     expect(orderLogOffenders(source)).toEqual([])
   })
 })
