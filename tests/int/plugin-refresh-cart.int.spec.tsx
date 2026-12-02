@@ -3,6 +3,8 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { Providers } from '@/providers'
+
 import { memoryStorage } from '../helpers/memoryStorage'
 
 /**
@@ -15,12 +17,15 @@ import { memoryStorage } from '../helpers/memoryStorage'
  * É o provider DE VERDADE do plugin instalado, com o `fetch` no lugar do
  * servidor: se o patch se perder (troca de versão do plugin), este arquivo
  * falha. Se o plugin corrigir isso sozinho, o patch sai e este arquivo fica.
+ *
+ * No fim, o que a loja pede a esse provider em cada leitura do carrinho (`cartFetchQuery`,
+ * pelo `Providers` de verdade): o `purchasedAt` junto com as linhas.
  */
 const CART_ID = 7
 const GUEST_SECRET = 'segredo-do-convidado'
 
 type Line = { id: string; product: number; quantity: number }
-const cartWith = (quantity: number): { id: number; items: Line[] } => ({
+const cartWith = (quantity: number): { id: number; items: Line[]; purchasedAt?: string } => ({
   id: CART_ID,
   items: [{ id: 'linha-vela', product: 3, quantity }],
 })
@@ -108,5 +113,36 @@ describe('plugin de e-commerce: `refreshCart()` (patch da loja)', () => {
     expect(read).toBeDefined()
     expect(read?.searchParams.has('secret')).toBe(false)
     expect(quantityOf(result.current.cart)).toBe(2)
+  })
+})
+
+/**
+ * O provider do plugin só pede `items` e `subtotal` (`select`); o que a loja pede a mais
+ * (`cartFetchQuery`, `src/lib/cart/lines.ts`) é juntado ao pedido dele. Sem o `purchasedAt`
+ * o navegador nunca sabe que o carrinho já foi comprado (o GRAVE da revisão da rodada 11D:
+ * o carrinho comprado ficava preso no navegador).
+ */
+describe('plugin de e-commerce: o pedido do carrinho da loja (`cartFetchQuery`)', () => {
+  const PURCHASED_AT = '2026-12-01T14:59:00.000Z'
+
+  test('a leitura do carrinho salvo e a releitura pedem `purchasedAt` com as linhas; o carrinho comprado chega marcado', async () => {
+    localStorage.setItem('cart', String(CART_ID))
+    localStorage.setItem('cart_secret', GUEST_SECRET)
+    shop.cart = { ...cartWith(1), purchasedAt: PURCHASED_AT }
+    const { result } = renderHook(() => useCart(), {
+      wrapper: ({ children }: { children: ReactNode }) => <Providers>{children}</Providers>,
+    })
+    const purchasedAt = () =>
+      (result.current.cart as { purchasedAt?: string } | undefined)?.purchasedAt
+    await waitFor(() => expect(purchasedAt()).toBe(PURCHASED_AT))
+    await act(() => result.current.refreshCart())
+
+    const selected = cartReads().map((url) =>
+      ['items', 'subtotal', 'purchasedAt'].map((field) => url.searchParams.get(`select[${field}]`)),
+    )
+    expect(selected).toEqual([
+      ['true', 'true', 'true'],
+      ['true', 'true', 'true'],
+    ])
   })
 })

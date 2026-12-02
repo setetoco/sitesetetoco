@@ -1,4 +1,4 @@
-import type { PopulateType } from 'payload'
+import type { PopulateType, SelectType } from 'payload'
 
 import type { StoreImageData } from '@/components/store/StoreImage'
 import { slugifyPt } from '@/fields/slug'
@@ -23,9 +23,14 @@ import {
  * como id; o rótulo e a ordem dos tipos vêm do `variantTypes` do produto, na
  * mesma profundidade) e só os campos que as linhas leem. Preço e estoque daqui
  * são só exibição: o servidor recalcula tudo.
+ *
+ * Do carrinho, as linhas e o `purchasedAt` (o provider junta o `subtotal` dele): é
+ * por ele que o navegador sabe que o carrinho já foi comprado e o esquece
+ * (`src/components/Cart/purchasedCart.ts`).
  */
-export const cartFetchQuery = {
+export const cartFetchQuery: { depth: number; select: SelectType; populate: PopulateType } = {
   depth: 2,
+  select: { items: true, purchasedAt: true },
   populate: {
     products: {
       slug: true,
@@ -52,7 +57,7 @@ export const cartFetchQuery = {
       deletedAt: true,
     },
   },
-} satisfies { depth: number; populate: PopulateType }
+}
 
 /**
  * `unavailable` = fora de venda (sem preço vendável ou sem estoque) ou com

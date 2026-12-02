@@ -542,4 +542,17 @@ describe('cartFetchQuery no banco', () => {
       max: 3,
     })
   })
+
+  // Sem o `purchasedAt` no pedido, o navegador nunca sabe que o carrinho já foi comprado
+  // (o GRAVE da revisão da rodada 11D). Fica por último: marca o carrinho do bloco.
+  test('o carrinho não comprado chega sem `purchasedAt`; o comprado, com ele e com as linhas', async () => {
+    const read = () => payload.findByID({ collection: 'carts', id: cartId, ...cartFetchQuery })
+    expect((await read()).purchasedAt ?? null).toBeNull()
+
+    const purchasedAt = '2026-12-01T14:59:00.000Z'
+    await payload.db.updateOne({ collection: 'carts', id: cartId, data: { purchasedAt } })
+    const bought = await read()
+    expect(new Date(bought.purchasedAt!).toISOString()).toBe(purchasedAt)
+    expect(toCartLines(bought)).toHaveLength(1)
+  })
 })
