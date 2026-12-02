@@ -105,7 +105,12 @@ export default async function Order({ params, searchParams }: PageProps) {
       order = orderResult
     }
   } catch (error) {
-    console.error(error)
+    // Só o nome: o erro do banco repete os parâmetros da consulta (e-mail e token).
+    payload.logger.error({
+      msg: 'Falha ao buscar o pedido',
+      orderID: id,
+      errorName: (error as Error)?.name,
+    })
   }
 
   if (!order) {

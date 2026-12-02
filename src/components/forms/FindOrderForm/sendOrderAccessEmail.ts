@@ -48,8 +48,6 @@ export async function sendOrderAccessEmail({
         <p>This link will give you access to view your order details.</p>
       `
 
-    console.log('[sendOrderAccessEmail] Email body:', emailBody)
-
     await payload.sendEmail({
       to: email,
       subject: `Access your order #${order.id}`,
@@ -58,7 +56,11 @@ export async function sendOrderAccessEmail({
 
     return { success: true }
   } catch (err) {
-    payload.logger.error({ msg: 'Failed to send order access email', err })
+    payload.logger.error({
+      msg: 'Falha ao enviar o acesso ao pedido',
+      orderID,
+      errorName: (err as Error)?.name,
+    })
     return { success: true }
   }
 }

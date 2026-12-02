@@ -155,3 +155,51 @@ describe('dado pessoal fora dos logs do pagamento e do checkout', () => {
     expect(flagged(source, SECRET_IN_LOG)).toEqual([])
   })
 })
+
+/**
+ * "Acompanhar pedido": o link `/orders/<id>?email=…&accessToken=…` abre o
+ * pedido sem senha. Nenhum log leva o e-mail, o token ou o link, nem o erro
+ * inteiro: o erro do banco (`DrizzleQueryError`) repete na mensagem os
+ * parâmetros da consulta, e a consulta filtra por e-mail e token.
+ */
+const ORDER_DIRS = ['src/components/forms/FindOrderForm', 'src/app/(app)/(account)/orders']
+const orderFiles = ORDER_DIRS.flatMap(filesUnder).filter((f) => /\.[cm]?[jt]sx?$/.test(f))
+/** O token, o link e o corpo do e-mail que o traz. */
+const ACCESS_LINK = /token|url|emailBody/i
+/** O erro inteiro; só o nome passa (`(error as Error)?.name`). */
+const RAW_ERROR = /\b(?:err|error)\b(?!(?:\s+as\s+Error\))?\s*\??\.\s*name\b)/
+
+describe('link de acesso ao pedido fora dos logs', () => {
+  test('as pastas vigiadas têm código (a trava não vigia caminho errado)', () => {
+    for (const dir of ORDER_DIRS) {
+      expect(orderFiles.some((f) => f.startsWith(path.join(dir)))).toBe(true)
+    }
+  })
+
+  test('nenhum console.* ou logger.* recebe e-mail, token, link ou o erro inteiro', () => {
+    expect([
+      ...offendersIn(orderFiles, PERSONAL),
+      ...offendersIn(orderFiles, ACCESS_LINK),
+      ...offendersIn(orderFiles, RAW_ERROR),
+    ]).toEqual([])
+  })
+
+  test.each([
+    "console.log('[sendOrderAccessEmail] Email body:', emailBody)",
+    'console.log(orderURL)',
+    'console.log({ accessToken })',
+    'console.error(error)',
+    "payload.logger.error({ msg: 'x', err })",
+    'console.error((error as Error).message)',
+  ])('a trava reprova o link, o token e o erro inteiro: %s', (source) => {
+    const hits = [PERSONAL, ACCESS_LINK, RAW_ERROR].flatMap((p) => flagged(source, p))
+    expect(hits.length).toBeGreaterThan(0)
+  })
+
+  test.each([
+    "payload.logger.error({ msg: 'Falha ao buscar o pedido', orderID: id, errorName: (error as Error)?.name })",
+    "payload.logger.error({ msg: 'x', errorName: (err as Error)?.name })",
+  ])('a trava deixa passar log só com o nome do erro: %s', (source) => {
+    for (const p of [PERSONAL, ACCESS_LINK, RAW_ERROR]) expect(flagged(source, p)).toEqual([])
+  })
+})
