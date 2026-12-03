@@ -40,7 +40,7 @@ export function checkTurnstileAtStartup(env: Env = process.env): void {
   const keys = Object.values(turnstileEnv(env))
   if (env.NODE_ENV === 'production' && keys.some((key) => TEST_KEY.test(key))) {
     console.warn(
-      'Turnstile: chaves de TESTE em produção — o anti-robô aceita qualquer pedido. Troque pelas chaves reais antes de vender.',
+      'Turnstile: chaves de TESTE em produção — o anti-robô não protege a loja. Troque pelas chaves reais antes de vender.',
     )
   }
 }
@@ -57,6 +57,17 @@ export function requestIp(headers: Headers): string | null {
 }
 
 /**
+ * Códigos do `siteverify` causados pelo token do visitante (documentação da Cloudflare,
+ * "Error codes reference"): token vencido, repetido ou malformado. Os outros
+ * (`missing-input-secret`, `invalid-input-secret`, `missing-input-response`, `bad-request`,
+ * `internal-error`) indicam problema da loja ou da Cloudflare.
+ */
+const VISITOR_CODES: ReadonlySet<string> = new Set([
+  'timeout-or-duplicate',
+  'invalid-input-response',
+])
+
+/**
  * Motivos da recusa para o log: só o que tem o formato dos códigos da Cloudflare
  * (`invalid-input-secret`, `timeout-or-duplicate`). O resto da resposta fica fora.
  */
@@ -69,7 +80,8 @@ const errorCodes = (raw: unknown): string[] =>
  * Confere o token do Turnstile na Cloudflare. Só `success: true` passa: recusa,
  * resposta estranha, rede fora ou 5 s sem resposta dão `false` (segurança antes
  * de disponibilidade). A recusa vai para o log com os códigos da Cloudflare
- * (segredo errado ou vencido não pode recusar todo cliente sem rastro); token e
+ * (segredo errado ou vencido não pode recusar todo cliente sem rastro): aviso
+ * quando todos os códigos são do token do visitante, erro no resto; token e
  * segredo nunca vão para log.
  */
 export async function verifyTurnstile(
@@ -93,8 +105,13 @@ export async function verifyTurnstile(
     }
     const result = (await res.json()) as { success?: unknown; 'error-codes'?: unknown }
     if (result.success === true) return true
-    const codes = errorCodes(result['error-codes']).join(', ') || 'sem código'
-    console.error(`Turnstile: recusado (${codes})`)
+    const codes = errorCodes(result['error-codes'])
+    // Só token do visitante (vencido, repetido ou malformado) é aviso; código da loja,
+    // desconhecido ou nenhum é erro: alguém precisa olhar.
+    const byVisitor = codes.length > 0 && codes.every((code) => VISITOR_CODES.has(code))
+    const message = `Turnstile: recusado (${codes.join(', ') || 'sem código'})`
+    if (byVisitor) console.warn(message)
+    else console.error(message)
     return false
   } catch (error) {
     console.error(`Turnstile: siteverify falhou (${(error as Error)?.name})`)

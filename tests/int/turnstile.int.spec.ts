@@ -89,7 +89,7 @@ describe('chave pública para as páginas (sem o segredo junto)', () => {
 
 describe('chave de teste da Cloudflare em produção', () => {
   const WARNING =
-    'Turnstile: chaves de TESTE em produção — o anti-robô aceita qualquer pedido. Troque pelas chaves reais antes de vender.'
+    'Turnstile: chaves de TESTE em produção — o anti-robô não protege a loja. Troque pelas chaves reais antes de vender.'
   const real = {
     NODE_ENV: 'production',
     [SITE]: '0x4AAAAAAAChaveDaLoja',
@@ -193,9 +193,13 @@ const json = (body: unknown, status = 200) =>
 describe('conferência do token (siteverify)', () => {
   /** Tudo o que foi para o log de erro, numa linha só. */
   let logged: () => string
+  /** Tudo o que foi para o log de aviso. */
+  let warned: () => string
   beforeEach(() => {
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    logged = () => spy.mock.calls.map((call) => call.map(String).join(' ')).join('\n')
+    const lines = (spy: ReturnType<typeof vi.spyOn>) => () =>
+      spy.mock.calls.map((call) => call.map(String).join(' ')).join('\n')
+    logged = lines(vi.spyOn(console, 'error').mockImplementation(() => {}))
+    warned = lines(vi.spyOn(console, 'warn').mockImplementation(() => {}))
   })
 
   test('POST de formulário com segredo, token e IP; success true → true', async () => {
@@ -258,6 +262,41 @@ describe('conferência do token (siteverify)', () => {
     expect(logged()).toBe('Turnstile: recusado (invalid-input-secret, internal-error)')
   })
 
+  // Códigos do siteverify (documentação da Cloudflare, 03/12/2026): estes dois vêm do token
+  // do visitante (vencido, repetido ou malformado); os outros indicam problema da loja.
+  test.each([['timeout-or-duplicate'], ['invalid-input-response']])(
+    'recusa causada pelo visitante (%s) → aviso, não erro',
+    async (code) => {
+      const cf = cloudflare(() => json({ success: false, 'error-codes': [code] }))
+      expect(await verifyTurnstile('tok', null, { fetch: cf.fetch, secretKey: 'seg' })).toBe(false)
+      expect(warned()).toBe(`Turnstile: recusado (${code})`)
+      expect(logged()).toBe('')
+    },
+  )
+
+  test.each([
+    ['missing-input-secret'],
+    ['invalid-input-secret'],
+    ['missing-input-response'],
+    ['bad-request'],
+    ['internal-error'],
+    ['codigo-novo-da-cloudflare'],
+  ])('recusa por problema da loja ou desconhecida (%s) → erro', async (code) => {
+    const cf = cloudflare(() => json({ success: false, 'error-codes': [code] }))
+    await verifyTurnstile('tok', null, { fetch: cf.fetch, secretKey: 'seg' })
+    expect(logged()).toBe(`Turnstile: recusado (${code})`)
+    expect(warned()).toBe('')
+  })
+
+  test('código do visitante junto com um da loja → erro', async () => {
+    const cf = cloudflare(() =>
+      json({ success: false, 'error-codes': ['timeout-or-duplicate', 'invalid-input-secret'] }),
+    )
+    await verifyTurnstile('tok', null, { fetch: cf.fetch, secretKey: 'seg' })
+    expect(logged()).toBe('Turnstile: recusado (timeout-or-duplicate, invalid-input-secret)')
+    expect(warned()).toBe('')
+  })
+
   test.each([
     ['sem `error-codes`', { success: false }],
     ['`error-codes` que não é lista', { success: false, 'error-codes': 'invalid-input-secret' }],
@@ -288,7 +327,8 @@ describe('conferência do token (siteverify)', () => {
       fetch: cf.fetch,
       secretKey: '0x4SegredoDaLoja',
     })
-    expect(logged()).toBe('Turnstile: recusado (timeout-or-duplicate)')
+    expect(warned()).toBe('Turnstile: recusado (timeout-or-duplicate)')
+    expect(logged()).toBe('')
   })
 
   test('sem resposta em 5 s → aborta e dá false', async () => {
