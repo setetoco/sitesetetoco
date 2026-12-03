@@ -17,7 +17,7 @@ const ITEMS = 'Algum item do carrinho mudou. Volte ao carrinho para conferir.'
  * aqui com o CEP do endereço e os itens do carrinho lidos do banco, em modo
  * estrito (todo item cobrado precisa ser cotado). Recusa com `PaymentError`
  * (`code` para a tela reagir), sem gravar nada: linha que o servidor não vende
- * → 409 `itens`; Melhor Envio fora → 503 `frete_fora`; cidade/UF diferentes das
+ * → 409 `itens`; Melhor Envio fora (mesmo com o CEP fora do ViaCEP) → 503 `frete_fora`; cidade/UF diferentes das
  * do ViaCEP → 400 `endereco_cep`; serviço que sumiu (ou CEP que ninguém atende)
  * → 409 `frete_indisponivel`; valor diferente do visto → 409 `frete_mudou` com
  * `details: { cents }`. Nenhum dado do cliente em log ou mensagem.
