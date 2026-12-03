@@ -34,8 +34,9 @@ export function cartSecret(): string | null {
  * - `refused`: o que mostrar, e o passo (`step`) que o painel traduz no botão dele. Em
  *   `confirm`, o valor novo já está no resumo (o frete gravado, ou o carrinho lido de
  *   novo; `productsCents` é o total dos produtos que o servidor vai cobrar); em `cart`, o
- *   carrinho já foi lido de novo; em `wait` e `ongoing`, a tela já espera pela tentativa
- *   em curso (`watch.confirm`, `watch.follow`).
+ *   carrinho já foi lido de novo; em `wait`, a tela já espera pela tentativa em curso
+ *   (`watch.confirm`); em `ongoing`, também, se o servidor a indicou (`watch.follow`;
+ *   `watched` diz se há essa espera).
  */
 export type AttemptEnd =
   | { kind: 'left' }
@@ -45,6 +46,7 @@ export type AttemptEnd =
       step: 'retry' | 'confirm' | 'cart' | 'wait' | 'ongoing'
       message: string
       productsCents?: number
+      watched?: boolean
     }
 
 const retry = (message: string): AttemptEnd => ({ kind: 'refused', step: 'retry', message })
@@ -139,7 +141,12 @@ export function usePaymentAttempt({
         // A tentativa anterior, se o servidor a indicou, também é conferida (paga → a
         // Confirmação).
         if (refused.reference) watch.follow(refused.reference)
-        return { kind: 'refused', step: 'ongoing', message }
+        return {
+          kind: 'refused',
+          step: 'ongoing',
+          message,
+          watched: refused.reference !== undefined,
+        }
       case 'retry':
         return retry(message)
     }

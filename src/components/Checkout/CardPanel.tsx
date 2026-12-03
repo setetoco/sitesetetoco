@@ -258,8 +258,10 @@ type CardProblem = {
   action: 'retry' | 'wait' | 'confirm' | 'cart'
   /** No `confirm` do `total_mudou`: o total dos produtos que o servidor vai cobrar. */
   productsCents?: number
-  /** A mensagem é a do pagamento "sendo confirmado": acabada a espera, o que houve entra no lugar. */
-  confirming?: true
+  /** A tela espera uma tentativa por esta mensagem: acabada a espera, o que houve entra no lugar. */
+  awaited?: true
+  /** A espera acabou sem confirmação: a mensagem já é o que houve (um erro, não um aviso). */
+  ended?: true
 }
 
 /** O fim de uma tentativa: cobrou, a tela saiu sem cobrar (nada a mostrar), ou o que mostrar. */
@@ -375,7 +377,9 @@ type CardPanelProps = {
  *   da mensagem (`watch.unconfirmed`: recusada, cancelada ou expirada → a recusa genérica
  *   do cartão; não conferida → o "não conferido" do Pix), anunciado sem mexer no foco, e
  *   "Tentar de novo" traz o Brick de volta. No `em_andamento`, "Tentar de novo" já à
- *   vista, e a tentativa indicada também é conferida (`watch.follow`).
+ *   vista, e a tentativa indicada também é conferida (`watch.follow`), com o mesmo fim; sem
+ *   tentativa indicada não há o que esperar: a mensagem com o foco e o Brick pronto. O que
+ *   houve entra em cor de erro (a espera, em cor de aviso).
  * Com uma tentativa sendo confirmada (`watch.confirming`, também a que veio do Pix), o
  * painel mostra só a mensagem dela: nada a pagar de novo.
  */
@@ -466,9 +470,12 @@ export function CardPanel({
           ...(cents === undefined ? {} : { productsCents: cents }),
         }
       case 'wait':
-        return { message, action: 'wait', confirming: true }
+        return { message, action: 'wait', awaited: true }
       case 'ongoing':
-        return { message, action: 'wait' }
+        // Sem a tentativa indicada não há o que esperar: a mensagem, com o Brick pronto.
+        return end.watched
+          ? { message, action: 'wait', awaited: true }
+          : { message, action: 'retry' }
       case 'cart':
       case 'retry':
         return { message, action: end.step }
@@ -485,9 +492,9 @@ export function CardPanel({
    */
   const waiting = card.paying && !sentHere
 
-  /** A espera do "sendo confirmado" deste painel acabou sem confirmação: o que houve. */
+  /** A espera pela tentativa em curso deste painel acabou sem confirmação: o que houve. */
   const unconfirmed =
-    problem?.confirming && watch.unconfirmed
+    problem?.awaited && watch.unconfirmed
       ? watch.unconfirmed === 'unchecked'
         ? UNCHECKED
         : cardRejectionMessage('')
@@ -502,7 +509,7 @@ export function CardPanel({
     : problem?.productsCents !== undefined && problem.productsCents !== productsCents
       ? { message: GENERIC, action: 'retry' }
       : problem && unconfirmed
-        ? { ...problem, message: unconfirmed }
+        ? { ...problem, message: unconfirmed, ended: true }
         : waiting
           ? { message: SENDING, action: 'wait' }
           : problem
@@ -538,7 +545,11 @@ export function CardPanel({
         <CardAlert
           ref={messageRef}
           focusable
-          tone={view.action === 'confirm' || view.action === 'wait' ? 'warning' : 'error'}
+          tone={
+            !view.ended && (view.action === 'confirm' || view.action === 'wait')
+              ? 'warning'
+              : 'error'
+          }
           className="text-pretty"
         >
           {view.message}

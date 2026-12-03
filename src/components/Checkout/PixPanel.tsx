@@ -32,8 +32,8 @@ type Problem = {
   action: 'confirm' | 'retry' | 'cart' | 'renew' | 'wait'
   /** No `confirm` do `total_mudou`: o total dos produtos que o servidor vai cobrar. */
   productsCents?: number
-  /** A mensagem é a do pagamento "sendo confirmado": acabada a espera, o que houve entra no lugar. */
-  confirming?: true
+  /** A tela espera uma tentativa por esta mensagem: acabada a espera, o que houve entra no lugar. */
+  awaited?: true
 }
 
 /** O código que saiu da tela: o motivo, em 1 linha. */
@@ -399,7 +399,8 @@ export function usePixWatch() {
  *     a do Cartão); sem confirmação, o que houve no lugar da mensagem (o motivo do
  *     `ENDED`, ou o "não conferido"), anunciado sem mexer no foco, com "Tentar de novo";
  *   - `em_andamento` (a tentativa anterior ainda sem resposta): "Tentar de novo", e a
- *     tela também confere a tentativa, se o servidor a indicou;
+ *     tela também confere a tentativa, se o servidor a indicou (sem confirmação, o que
+ *     houve no lugar da mensagem, como no `confirmando`);
  *   - Turnstile sem token (a verificação que nem carregou tem texto próprio, que diz o
  *     que fazer) ou recusado, `frete_fora`, `pix_cancelamento`, 503, sem conexão e o
  *     resto: "Tentar de novo".
@@ -465,9 +466,11 @@ export function PixPanel({
         return { message, action: 'cart' }
       case 'wait':
         // Enquanto a tela confere o pagamento anterior, o "Tentar de novo" não aparece.
-        return { message, action: 'retry', confirming: true }
-      // `ongoing`: a tentativa anterior também é conferida, com o "Tentar de novo" à vista.
+        return { message, action: 'retry', awaited: true }
       case 'ongoing':
+        // A tentativa anterior, se o servidor a indicou, também é conferida, com o "Tentar
+        // de novo" à vista; acabada sem confirmação, o que houve entra no lugar da mensagem.
+        return { message, action: 'retry', ...(end.watched ? { awaited: true } : {}) }
       case 'retry':
         return { message, action: 'retry' }
     }
@@ -475,9 +478,9 @@ export function PixPanel({
 
   const generate = () => pix.send(generateOnce)
 
-  /** A espera do "sendo confirmado" deste painel acabou sem confirmação: o que houve. */
+  /** A espera pela tentativa em curso deste painel acabou sem confirmação: o que houve. */
   const unconfirmed =
-    problem?.confirming && pix.unconfirmed
+    problem?.awaited && pix.unconfirmed
       ? pix.unconfirmed === 'unchecked'
         ? UNCHECKED
         : ENDED[pix.unconfirmed]
