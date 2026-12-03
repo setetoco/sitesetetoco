@@ -208,8 +208,13 @@ const isOld = (tx: Transaction) =>
   Date.now() - Date.parse(tx.createdAt) >= PREVIOUS_ATTEMPT_GRACE_MS
 /** O MP respondeu à tentativa: tem `paymentId`. */
 const answered = (tx: Transaction) => !!tx.mercadopago?.paymentId
-/** Cartão já enviado ao MP (Pix com `paymentId` é um QR mostrado, não cobrança). */
-const isCard = (tx: Transaction) => answered(tx) && tx.mercadopago?.paymentMethodId !== 'pix'
+/**
+ * Cartão já enviado ao MP, com ou sem resposta gravada: o meio pedido entra na transação
+ * quando ela é criada, e sem resposta não se sabe se o MP cobrou (na dúvida, não cobra).
+ * Pix não conta: com `paymentId` é um QR mostrado, não cobrança.
+ */
+const isCard = (tx: Transaction) =>
+  !!tx.mercadopago?.paymentMethodId && tx.mercadopago.paymentMethodId !== 'pix'
 /** Pix com QR mostrado: o cliente pode tê-lo pago agora mesmo, antes de o webhook chegar. */
 const isPixShown = (tx: Transaction) => answered(tx) && tx.mercadopago?.paymentMethodId === 'pix'
 
@@ -429,8 +434,8 @@ async function settlePreviousAttempts(
  * duas tentativas do mesmo carrinho ao mesmo tempo passam uma por vez, e a 2ª vê
  * a 1ª. Recusa se o carrinho já foi comprado (o webhook pode ter
  * aprovado outra tentativa agora há pouco) ou se há tentativa em andamento:
- * sendo liquidada ou cartão em análise → 409 "sendo confirmado"; sem resposta
- * do MP → 409 "em andamento". Pix com QR mostrado que o `settlePreviousAttempts`
+ * sendo liquidada ou cartão enviado ao MP (em análise, ou ainda sem resposta
+ * gravada) → 409 "sendo confirmado"; Pix sem resposta do MP → 409 "em andamento". Pix com QR mostrado que o `settlePreviousAttempts`
  * já olhou (vencido que o MP não cancelou) não impede; um que ele não viu (outra
  * aba o criou depois da leitura) ainda pode ser pago → 409 "em andamento": nunca
  * dois Pix pagáveis.
@@ -551,7 +556,12 @@ export const initiatePayment =
           unitPrice: unitCents,
         })),
         paymentMethod: 'mercadopago',
-        mercadopago: { reference },
+        // O meio pedido já na criação: se a resposta do MP não for gravada, a próxima
+        // tentativa ainda sabe que esta era cartão (`isCard`). A resposta grava o do MP.
+        mercadopago: {
+          reference,
+          paymentMethodId: payment.method === 'pix' ? 'pix' : payment.paymentMethodID,
+        },
         status: 'pending',
         billingAddress: data.billingAddress,
         delivery,

@@ -36,6 +36,8 @@ type Call = {
   /** Identificação do aparelho (cabeçalho X-Meli-Session-Id). */
   meliSessionId?: string
   txStatusAtCall?: string
+  /** Meio de pagamento já gravado na transação quando o pagamento chega ao MP. */
+  txMethodAtCall?: string | null
 }
 let calls: Call[]
 let fail: Error | null
@@ -68,6 +70,7 @@ const fakeGateway = (): MercadoPagoGateway => ({
       key,
       meliSessionId: opts?.meliSessionId,
       txStatusAtCall: docs.length === 1 ? docs[0]!.status : undefined,
+      txMethodAtCall: docs.length === 1 ? docs[0]!.mercadopago?.paymentMethodId : undefined,
     })
     if (fail) throw fail
     const pix = body.payment_method_id === 'pix'
@@ -740,10 +743,10 @@ async function age(id: number, minutes: number) {
   })
 }
 
-/** 1ª tentativa em que o MP não respondeu: transação `pending` sem `paymentId`. */
-async function unansweredAttempt(minutesAgo: number) {
+/** 1ª tentativa (Pix, salvo outro pedido) em que o MP não respondeu: transação `pending` sem `paymentId`. */
+async function unansweredAttempt(minutesAgo: number, paymentData: unknown = PIX) {
   fail = new Error('fetch failed')
-  const first = await initiate(PIX)
+  const first = await initiate(paymentData)
   fail = null
   const old = first.txs[0]!
   expect(old.status).toBe('pending')
@@ -864,6 +867,48 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     expect(result).toEqual({ error: true, status: 409, message: IN_PROGRESS, code: 'em_andamento' })
     expect(calls).toHaveLength(0)
     expect(txs.map((t) => t.id)).toEqual([old.id])
+  })
+
+  test.each([
+    ['Pix', PIX, 'pix'],
+    ['cartão', CARD, 'master'],
+  ])(
+    '%s: a transação já leva o meio pedido quando o pagamento vai ao MP (antes da resposta)',
+    async (_, paymentData, method) => {
+      await initiate(paymentData)
+      expect(calls.map((c) => c.txMethodAtCall)).toEqual([method])
+    },
+  )
+
+  test('cartão cobrado no MP e não registrado aqui (502 "não pague de novo") → a tentativa seguinte recebe 409 "sendo confirmado" com a referência dele, nada criado', async () => {
+    failPaymentWrite(new Error('banco indisponível'))
+    const first = await initiate(CARD)
+    expect(first.result).toMatchObject({ error: true, status: 502, code: 'confirmando' })
+    expect(first.txs[0]!.mercadopago?.paymentId ?? null).toBeNull()
+    const { result, txs } = await initiateOn(first.cart, PIX)
+    expect(result).toEqual(refusedConfirming(first.txs[0]!.mercadopago!.reference!))
+    expect(searched).toEqual([]) // há menos de 2 min: o webhook ainda deve chegar
+    expect(calls).toHaveLength(1)
+    expect(txs.map((t) => [t.id, t.status])).toEqual([[first.txs[0]!.id, 'pending']])
+  })
+
+  test('cartão sem resposta do MP (rede) há menos de 2 min → 409 "sendo confirmado": não se sabe se o MP recebeu o cartão', async () => {
+    const { cart, old } = await unansweredAttempt(1, CARD)
+    const { result, txs } = await initiateOn(cart, CARD)
+    expect(result).toEqual(refusedConfirming(old.mercadopago!.reference!))
+    expect(searched).toEqual([])
+    expect(calls).toHaveLength(1)
+    expect(txs.map((t) => t.id)).toEqual([old.id])
+  })
+
+  test('cartão sem resposta do MP há mais de 2 min e a busca não acha cobrança → a antiga fecha como failed e a nova é criada (a busca decide, como antes)', async () => {
+    const { cart, old } = await unansweredAttempt(3, CARD)
+    const { result, txs } = await initiateOn(cart, CARD)
+    expect(result).toMatchObject({ status: 'approved' })
+    expect(result).not.toHaveProperty('error')
+    expect(searched).toEqual([old.mercadopago!.reference])
+    expect(calls).toHaveLength(2)
+    expect(txs.find((t) => t.id === old.id)!.status).toBe('failed')
   })
 
   test('transação anterior em processing (webhook liquidando) → 409 "sendo confirmado" com a referência dela, nada criado', async () => {
