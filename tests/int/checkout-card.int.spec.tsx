@@ -908,6 +908,38 @@ describe('CardPanel — envio', () => {
       expect(guard.paying.at(-1)).toBe(false)
     })
 
+    // Trocar de forma e voltar monta um painel novo, que não sabe do envio em voo: o fim
+    // do 2º envio não pode soltar a trava do 1º.
+    test('dois envios em voo (o painel remontado no meio): o 2º recusado não acaba o `paying` do 1º', async () => {
+      const answers: ((outcome: unknown) => void)[] = []
+      api.initiate.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+      await renderStep()
+      await choose('Cartão de crédito')
+      const first = lastBrick()
+        .settings.callbacks.onSubmit(FORM as never)
+        .catch(() => undefined)
+      await settle()
+      await choose('Pix')
+      await choose('Cartão de crédito')
+      const second = lastBrick()
+        .settings.callbacks.onSubmit(FORM as never)
+        .catch(() => undefined)
+      await settle()
+      expect(answers).toHaveLength(2)
+      await act(async () => {
+        answers[1]!(refused(409, 'Seu pagamento está em andamento.', { code: 'em_andamento' }))
+        await second
+      })
+      await settle()
+      expect(guard.paying.at(-1)).toBe(true)
+      await act(async () => {
+        answers[0]!(charged('rejected', 'cc_rejected_other_reason'))
+        await first
+      })
+      await settle()
+      expect(guard.paying.at(-1)).toBe(false)
+    })
+
     test('o `initiate` lança (rede) → `paying` acaba', async () => {
       api.initiate.mockRejectedValueOnce(new TypeError('fetch failed'))
       await renderStep()

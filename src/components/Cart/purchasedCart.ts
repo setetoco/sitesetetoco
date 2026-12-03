@@ -100,24 +100,33 @@ export function takePurchasedCartNotice(): boolean {
  * em vez do comprado que esta aba tinha na memória. Sem chave nenhuma não é "outro
  * carrinho": é o comprado, que já saiu (noutra aba) ou cujas chaves o plugin ainda vai
  * regravar (no dev, o StrictMode as apaga ao montar; a saída da página as tira).
+ *
+ * Devolve se a carga nova foi pedida (`false`: o navegador não deixou apagar as chaves).
  */
-export function leavePurchasedCart(cartID: Cart['id'], url: string) {
+export function leavePurchasedCart(cartID: Cart['id'], url: string): boolean {
   if (anotherCartSaved(cartID)) {
     loadWithoutCart(samePage(), cartID)
-    return
+    return true
   }
   removeCartKeys(cartID)
   // O navegador não deixou apagar as chaves: recarregar traria o mesmo carrinho comprado de
   // volta, sem fim. A página fica, sem aviso marcado; as telas seguem sem as linhas dele e,
   // no prazo do carrinho, mostram o erro com "recarregar" (`useCartState`).
-  if (savedCartID() === String(cartID)) return
+  if (savedCartID() === String(cartID)) return false
   try {
     sessionStorage.setItem(NOTICE_KEY, '1')
   } catch {
     // bloqueado: o carrinho sai sem o aviso
   }
   loadWithoutCart(url, cartID)
+  return true
 }
+
+/**
+ * A carga nova da saída já pedida passa a abrir `url`: o cliente navegou pela loja antes de
+ * ela acontecer. Só o endereço muda; as chaves e o aviso são os da saída.
+ */
+export const redirectExit = (url: string) => location.replace(url)
 
 /**
  * O clique do "Voltar ao carrinho" que o pagamento mostra quando o servidor recusa o

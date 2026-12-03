@@ -16,6 +16,8 @@ import { usePurchasedCartLeaving } from './PurchasedCartWatch'
  * plugin instalado). `localStorage` bloqueado: false.
  */
 export function hasSavedCart(): boolean {
+  // No servidor, sem tocar no `localStorage` (o Node avisaria a cada página).
+  if (typeof window === 'undefined') return false
   try {
     return localStorage.getItem('cart') !== null
   } catch {
@@ -28,6 +30,12 @@ const hasAccountCart = (user: User | null | undefined) => (user?.cart?.docs?.len
 const subscribeNothing = () => () => {}
 
 const SAVED_CART_POLL_MS = 250
+
+/**
+ * O prazo para a recarga da saída do carrinho comprado acontecer: maior que o da espera do
+ * carrinho, porque com a internet lenta a página nova ainda está a caminho.
+ */
+const EXIT_TIMEOUT_MS = 30_000
 
 /**
  * Avisa quando a chave salva some. Quando o plugin não acha o carrinho salvo
@@ -110,14 +118,14 @@ export function useCartState(
   // só fica sabendo no efeito dela, um desenho depois.
   const leaving = usePurchasedCartLeaving() && !holdsPurchased
   // A recarga da saída pode não vir (cancelada com Esc, ou o navegador não deixou apagar as
-  // chaves): no mesmo prazo, `error` em vez do esqueleto para sempre.
+  // chaves): no prazo dela, `error` em vez do esqueleto para sempre.
   const [exitTimedOut, setExitTimedOut] = useState(false)
   if (!leaving && exitTimedOut) setExitTimedOut(false)
   useEffect(() => {
     if (!leaving || exitTimedOut) return
-    const timer = setTimeout(() => setExitTimedOut(true), timeoutMs)
+    const timer = setTimeout(() => setExitTimedOut(true), EXIT_TIMEOUT_MS)
     return () => clearTimeout(timer)
-  }, [leaving, exitTimedOut, timeoutMs])
+  }, [leaving, exitTimedOut])
   if (leaving) return { state: exitTimedOut ? 'error' : 'loading' }
   const state = waiting ? (timedOut ? 'error' : 'loading') : cart?.items?.length ? 'ready' : 'empty'
   return { state }

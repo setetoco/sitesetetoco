@@ -10,6 +10,7 @@ import {
 } from '@/components/Cart/PurchasedCartWatch'
 import { hasGuestCart } from '@/components/Cart/purchasedCart'
 import { useCartActions } from '@/components/Cart/useCartActions'
+import { hasSavedCart } from '@/components/Cart/useCartState'
 import type { Cart } from '@/payload-types'
 
 import {
@@ -206,12 +207,13 @@ describe('PurchasedCartWatch — enquanto a página sai', () => {
 
   // A recarga pode não acontecer (o cliente a cancelou com Esc, ou o navegador não deixou
   // apagar as chaves): a tela não fica no esqueleto para sempre.
-  test('a página não saiu em 10 s → o carrinho dá erro (a tela mostra "recarregar"), não o esqueleto para sempre', () => {
+  // 30 s, não os 10 s da espera do carrinho: com a internet lenta a recarga ainda está a caminho.
+  test('a página não saiu em 30 s → o carrinho dá erro (a tela mostra "recarregar"), não o esqueleto para sempre', () => {
     vi.useFakeTimers()
     try {
       render(shop(BOUGHT))
       expect(seen().cart).toBe('loading')
-      act(() => void vi.advanceTimersByTime(9_999))
+      act(() => void vi.advanceTimersByTime(29_999))
       expect(seen().cart).toBe('loading')
       act(() => void vi.advanceTimersByTime(1))
       expect(seen()).toEqual({ exit: true, leaving: true, cart: 'error' })
@@ -220,14 +222,32 @@ describe('PurchasedCartWatch — enquanto a página sai', () => {
     }
   })
 
-  test('navegar pela loja com a saída já pedida não pede a saída de novo', () => {
+  // O link do Next troca o endereço antes de a recarga acontecer: a saída (chaves, aviso) é
+  // uma só, mas a recarga segue o endereço novo; senão o cliente voltaria à página antiga.
+  test('navegar pela loja com a saída já pedida: a recarga segue o endereço novo, sem sair de novo', () => {
     const { rerender } = render(shop(BOUGHT))
     expect(replace).toHaveBeenCalledExactlyOnceWith(PRODUCT)
-    // O link do Next troca o endereço antes de a recarga acontecer.
+    // O plugin regravou as chaves (a leitura do carrinho voltou): a saída não se repete,
+    // elas saem ao sair da página.
+    saveGuestCart()
     openAt('/busca?q=vela')
     rerender(shop(BOUGHT))
-    expect(replace).toHaveBeenCalledTimes(1)
+    expect(replace).toHaveBeenCalledTimes(2)
+    expect(replace).toHaveBeenLastCalledWith('/busca?q=vela')
+    expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
     expect(seen()).toMatchObject({ leaving: true, cart: 'loading' })
+    // O mesmo endereço de novo (outro desenho): nada mais é pedido.
+    rerender(shop(BOUGHT))
+    expect(replace).toHaveBeenCalledTimes(2)
+    window.dispatchEvent(new Event('pagehide'))
+    expect(savedKeys()).toEqual([null, null])
+  })
+
+  test('da loja para o checkout com a saída já pedida: a recarga vai ao /carrinho', () => {
+    const { rerender } = render(shop(BOUGHT))
+    openAt(ENTREGA)
+    rerender(shop(BOUGHT))
+    expect(replace).toHaveBeenLastCalledWith('/carrinho')
   })
 
   // Recarregar com as chaves ainda lá traria o mesmo carrinho comprado de volta, sem fim.
@@ -531,12 +551,13 @@ describe('PurchasedCartWatch — o aviso na carga nova', () => {
 })
 
 describe('no servidor (sem `window`)', () => {
-  test('`hasGuestCart` não toca no `localStorage` (o Node avisaria a cada página) e diz "não"', () => {
+  test('`hasGuestCart` e `hasSavedCart` não tocam no `localStorage` (o Node avisaria a cada página) e dizem "não"', () => {
     const getItem = vi.fn(() => 'segredo')
     vi.stubGlobal('localStorage', { getItem })
     vi.stubGlobal('window', undefined)
     try {
       expect(hasGuestCart()).toBe(false)
+      expect(hasSavedCart()).toBe(false)
       expect(getItem).not.toHaveBeenCalled()
     } finally {
       // O `afterEach` usa o `window`.

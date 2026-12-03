@@ -547,7 +547,7 @@ describe('useCheckoutGuard — o carrinho de convidado já comprado sai do naveg
 
   // A recarga da saída não veio (cancelada com Esc): a tela não fica no esqueleto para sempre.
   test.each<[Step]>([['entrega'], ['pagamento']])(
-    'em %s, a saída do carrinho comprado não aconteceu em 10 s → `error` (a tela mostra "recarregar")',
+    'em %s, a saída do carrinho comprado não aconteceu em 30 s → `error` (a tela mostra "recarregar")',
     (step) => {
       vi.useFakeTimers()
       try {
@@ -555,7 +555,7 @@ describe('useCheckoutGuard — o carrinho de convidado já comprado sai do naveg
         const { result } = renderGuard(step, { cart: PURCHASED_CART })
         expect(result.current.guard.status).toBe('checking')
         expect(replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
-        act(() => void vi.advanceTimersByTime(9_999))
+        act(() => void vi.advanceTimersByTime(29_999))
         expect(result.current.guard.status).toBe('checking')
         act(() => void vi.advanceTimersByTime(1))
         expect(result.current.guard.status).toBe('error')

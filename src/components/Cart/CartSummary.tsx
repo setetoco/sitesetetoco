@@ -64,13 +64,16 @@ export function CheckoutLockedReason({
   id,
   className,
   purchased = false,
+  hidden = false,
 }: {
   id: string
   className?: string
   purchased?: boolean
+  /** Fora da tela e da leitura normal: só quem aponta para ele (`aria-describedby`) o lê. */
+  hidden?: boolean
 }) {
   return (
-    <p id={id} className={className}>
+    <p id={id} className={className} hidden={hidden}>
       {purchased
         ? PURCHASED_CART
         : 'Remova os itens indisponíveis ou ajuste a quantidade para continuar.'}
@@ -296,7 +299,8 @@ export function CartSummary({
   const linesReasonId = useId()
   const free = canCheckout && !purchased
   // Comprado e com linha indisponível: à vista fica o aviso de comprado, mas a calculadora
-  // está travada pelas linhas; ela aponta para esse motivo, só para o leitor de tela.
+  // pode estar travada pelas linhas; ela aponta para esse motivo, escondido de todos (o
+  // leitor de tela só o ouve no "Calcular" travado, pela ligação).
   const hiddenLinesReason = Boolean(calculator) && purchased && !canCheckout
   const chosen = typeof shipping === 'object' ? shipping : null
   const { totalCents, pixCents } = orderTotals(subtotalCents, chosen?.cents ?? null)
@@ -308,7 +312,7 @@ export function CartSummary({
         </h2>
 
         {calculator?.(hiddenLinesReason ? linesReasonId : reasonId)}
-        {hiddenLinesReason ? <CheckoutLockedReason id={linesReasonId} className="sr-only" /> : null}
+        {hiddenLinesReason ? <CheckoutLockedReason id={linesReasonId} hidden /> : null}
 
         <div className={BOX.values}>
           <p className="flex justify-between gap-3">

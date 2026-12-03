@@ -226,8 +226,9 @@ describe('CartSummary — trava do carrinho já comprado (`purchased`)', () => {
     )
     const described = document.getElementById(given)
     expect(described?.textContent).toBe(REASON)
-    // Só para o leitor de tela: à vista fica o aviso de comprado.
-    expect(described?.className).toContain('sr-only')
+    // Escondido de todos: só o "Calcular" travado o lê, pela ligação (`aria-describedby`).
+    // À vista (e na leitura normal) fica o aviso de comprado.
+    expect(described?.hidden).toBe(true)
     expect(within(summary()).getByText(PURCHASED).id).not.toBe(given)
   })
 

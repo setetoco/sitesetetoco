@@ -23,6 +23,7 @@ import {
   hasGuestCart,
   leavePurchasedCart,
   PURCHASED_CART,
+  redirectExit,
   samePage,
   takePurchasedCartNotice,
 } from './purchasedCart'
@@ -101,14 +102,24 @@ export function PurchasedCartWatch({ children }: { children: ReactNode }) {
     if (takePurchasedCartNotice()) toast.error(PURCHASED_CART)
   }, [])
 
-  // O carrinho cuja saída já foi pedida: navegar pela loja antes de a recarga acontecer
-  // (o link do Next troca o endereço) não a pede de novo.
-  const left = useRef<Cart['id'] | undefined>(undefined)
+  // A saída já pedida (o carrinho e para onde a carga nova vai): ela é uma só. Se o cliente
+  // navega pela loja antes de a recarga acontecer (o link do Next troca o endereço), só o
+  // destino da recarga muda; senão ele voltaria à página de antes.
+  const left = useRef<{ cart: Cart['id']; url: string } | undefined>(undefined)
   useEffect(() => {
-    if (!leaving || holds.current > 0 || left.current === purchasedID) return
+    if (!leaving || holds.current > 0) return
+    const url = isCheckoutPath(pathname) ? '/carrinho' : samePage()
+    const asked = left.current
+    if (asked?.cart === purchasedID) {
+      if (asked.url !== url) {
+        asked.url = url
+        redirectExit(url)
+      }
+      return
+    }
     const leave = () => {
-      left.current = purchasedID
-      leavePurchasedCart(purchasedID, isCheckoutPath(pathname) ? '/carrinho' : samePage())
+      // Sem carga nova pedida (as chaves não saíram), nada a seguir depois.
+      if (leavePurchasedCart(purchasedID, url)) left.current = { cart: purchasedID, url }
     }
     if (!anotherCartSaved(purchasedID)) {
       leave()
