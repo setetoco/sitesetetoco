@@ -1792,6 +1792,65 @@ describe('carrinho comprado por um Pix: os outros Pix pendentes dele são cancel
       [null, 'pagamento em dobro — reembolsar'].sort(),
     )
   })
+
+  // Nenhum Pix pago na leitura: o pagamento chega entre a leitura e o cancelamento.
+  test.each([
+    ['é cancelado no MP e fecha cancelled', false, 'cancelled'],
+    ['não cancela (rede) → fica pending, com o aviso no log', true, 'pending'],
+  ])(
+    'um Pix é pago antes do cancelamento (o MP recusa cancelar) → o outro Pix aberto %s, e só então 409 "já comprado"',
+    async (_, otherFails, otherStatus) => {
+      const { cart, open, openId, paid, paidId } = await paidAndOpenPix()
+      const txOf = (id: string) => (id === paidId ? paid : open)
+      const pending = async (id: string) => ({
+        id: Number(id),
+        transaction_amount: txOf(id).amount! / 100,
+        currency_id: 'BRL',
+        external_reference: txOf(id).mercadopago!.reference!,
+        payment_method_id: 'pix',
+        ...PIX_PENDING,
+      })
+      getPaid = pending
+      const cancel = cancelPaid
+      // O 1º Pix que o servidor tenta cancelar foi pago agora mesmo.
+      let paidNow: string | undefined
+      cancelPaid = async (id) => {
+        if (paidNow) {
+          if (otherFails) throw new TypeError('fetch failed')
+          return cancel(id)
+        }
+        paidNow = id
+        getPaid = async (read) => ({
+          ...(await pending(read)),
+          ...(read === id ? { status: 'approved', status_detail: 'accredited' } : {}),
+        })
+        throw Object.assign(new Error('Payment cannot be cancelled'), { status: 400 })
+      }
+      const logWarn = vi.spyOn(payload.logger, 'warn')
+      const { result, txs } = await initiateOn(cart, CARD)
+      expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+      const otherId = paidNow === paidId ? openId : paidId
+      // Depois das 2 leituras: o pago (cancelamento recusado, lido de novo) e então o outro.
+      expect(events.slice(2)).toEqual([
+        `cancel:${paidNow}`,
+        `get:${paidNow}`,
+        `cancel:${otherId}`,
+        ...(otherFails ? [`get:${otherId}`] : []),
+      ])
+      expect(calls).toHaveLength(2) // os 2 Pix de antes: o cartão não foi cobrado
+      expect(txs.map((t) => [t.id, t.status]).sort()).toEqual(
+        [
+          [txOf(paidNow!).id, 'succeeded'],
+          [txOf(otherId).id, otherStatus],
+        ].sort(),
+      )
+      expect(logWarn.mock.calls.map(([entry]) => entry)).toEqual(
+        otherFails
+          ? [{ msg: 'Pix anterior não cancelado no Mercado Pago', transactionID: txOf(otherId).id }]
+          : [],
+      )
+    },
+  )
 })
 
 describe('entrada do checkout: contato, entrega, frete, Turnstile e CPF do titular', () => {

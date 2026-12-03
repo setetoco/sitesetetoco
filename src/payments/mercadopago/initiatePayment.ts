@@ -237,15 +237,15 @@ function unconfirmed(req: PayloadRequest, msg: string, tx: Transaction, error: u
 /**
  * Cancela no MP o Pix com QR mostrado e aplica a resposta como o webhook faria (a
  * transação fecha `cancelled`). O MP recusou ou não respondeu: lê o Pix de novo,
- * porque o cliente pode tê-lo pago agora mesmo; pago → vira pedido e 409 "já
- * comprado". Devolve se o Pix ficou cancelado (falso: continua pendente ou a
- * leitura falhou); quem chama decide se isso impede a compra.
+ * porque o cliente pode tê-lo pago agora mesmo; pago → vira pedido (`paid`). Devolve
+ * como o Pix ficou (`open`: continua pendente ou a leitura falhou); quem chama decide
+ * o que isso impede.
  */
 async function cancelPix(
   req: PayloadRequest,
   client: MercadoPagoGateway,
   tx: Transaction,
-): Promise<boolean> {
+): Promise<'cancelled' | 'paid' | 'open'> {
   const paymentId = tx.mercadopago!.paymentId!
   let payment: PaymentResponse | undefined
   try {
@@ -268,21 +268,40 @@ async function cancelPix(
     }
   }
   if (payment) await settlePayment(req, payment)
-  if (payment?.status === 'approved') throw new PaymentError(PURCHASED, 409)
-  return payment?.status === 'cancelled'
+  if (payment?.status === 'approved') return 'paid'
+  return payment?.status === 'cancelled' ? 'cancelled' : 'open'
 }
 
-/** Cancela "se der": o Pix que ficou aberto vai para o log e nada é impedido por ele. */
-async function cancelPixIfPossible(
-  req: PayloadRequest,
-  client: MercadoPagoGateway,
-  tx: Transaction,
-): Promise<void> {
-  if (await cancelPix(req, client, tx)) return
+/** O Pix que ficou aberto no MP vai para o log; quem chama decide se ele impede a compra. */
+function logOpenPix(req: PayloadRequest, tx: Transaction): void {
   req.payload.logger.warn({
     msg: 'Pix anterior não cancelado no Mercado Pago',
     transactionID: tx.id,
   })
+}
+
+/**
+ * Carrinho comprado agora: os outros Pix abertos dele são cancelados "se der" (ninguém
+ * paga duas vezes); o que falhar vai para o log e a resposta é sempre 409 "já comprado".
+ */
+async function refusePurchased(
+  req: PayloadRequest,
+  client: MercadoPagoGateway,
+  otherOpenPix: Transaction[],
+): Promise<never> {
+  for (const tx of otherOpenPix) {
+    try {
+      // `paid`: o outro Pix também foi pago e já virou pedido "pagamento em dobro".
+      if ((await cancelPix(req, client, tx)) === 'open') logOpenPix(req, tx)
+    } catch (error) {
+      req.payload.logger.error({
+        msg: 'Falha ao cancelar o outro Pix do carrinho já comprado',
+        transactionID: tx.id,
+        ...safeErrorFields(error),
+      })
+    }
+  }
+  throw new PaymentError(PURCHASED, 409)
 }
 
 /**
@@ -332,23 +351,13 @@ async function settlePreviousAttempts(
     })
     return []
   })
+  // Pix pago com webhook perdido: o carrinho foi comprado agora.
   if (applied.includes('order-created')) {
-    // Carrinho comprado agora: os outros Pix dele são cancelados "se der" (ninguém paga
-    // duas vezes); o que falhar vai para o log e a resposta continua "já comprado".
-    for (const { tx } of openPix) {
-      try {
-        await cancelPixIfPossible(req, client, tx)
-      } catch (error) {
-        // PaymentError: o outro Pix também foi pago e já virou pedido "pagamento em dobro".
-        if (error instanceof PaymentError) continue
-        req.payload.logger.error({
-          msg: 'Falha ao cancelar o outro Pix do carrinho já comprado',
-          transactionID: tx.id,
-          ...safeErrorFields(error),
-        })
-      }
-    }
-    throw new PaymentError(PURCHASED, 409)
+    await refusePurchased(
+      req,
+      client,
+      openPix.map((open) => open.tx),
+    )
   }
   const failed = results.findIndex((r) => r.status === 'rejected')
   if (failed !== -1) {
@@ -362,10 +371,22 @@ async function settlePreviousAttempts(
   // Nunca dois Pix pagáveis: o válido é cancelado antes de criar o novo (não cancelou →
   // 503 `pix_cancelamento`, nada criado). Vencido: o MP recomenda cancelar, mas ninguém
   // o paga mais; não cancelou → segue.
-  for (const { tx, payment } of openPix) {
-    if (pixExpired(payment)) await cancelPixIfPossible(req, client, tx)
-    else if (!(await cancelPix(req, client, tx))) {
-      throw new PaymentError(SWITCH_FAILED, 503, { code: 'pix_cancelamento' })
+  for (const [i, { tx, payment }] of openPix.entries()) {
+    const result = await cancelPix(req, client, tx)
+    // Pago entre a leitura e o cancelamento: o carrinho foi comprado agora, e os Pix que
+    // faltam não podem ficar pagáveis.
+    if (result === 'paid') {
+      await refusePurchased(
+        req,
+        client,
+        openPix.slice(i + 1).map((open) => open.tx),
+      )
+    }
+    if (result === 'open') {
+      if (!pixExpired(payment)) {
+        throw new PaymentError(SWITCH_FAILED, 503, { code: 'pix_cancelamento' })
+      }
+      logOpenPix(req, tx)
     }
   }
 
