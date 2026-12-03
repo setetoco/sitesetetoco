@@ -28,6 +28,37 @@ describe('paymentRefusal', () => {
     })
   })
 
+  test('frete_mudou com o prazo da cotação nova: vai junto, nos nomes do estado da tela', () => {
+    const details = { cents: 3190, prazoMin: 6, prazoMax: 9, chegaAte: '2026-12-15' }
+    expect(paymentRefusal(fail(409, 'frete_mudou', details))).toEqual({
+      action: 'confirm',
+      changed: 'shipping',
+      cents: 3190,
+      days: { minDays: 6, maxDays: 9, chegaAte: '2026-12-15' },
+      message: 'mensagem do servidor (frete_mudou)',
+    })
+  })
+
+  test.each([
+    ['sem o dia', { prazoMin: 6, prazoMax: 9 }],
+    ['prazo quebrado', { prazoMin: 6.5, prazoMax: 9, chegaAte: '2026-12-15' }],
+    ['prazo negativo', { prazoMin: -1, prazoMax: 9, chegaAte: '2026-12-15' }],
+    ['mínimo acima do máximo', { prazoMin: 10, prazoMax: 9, chegaAte: '2026-12-15' }],
+    ['dia fora do formato', { prazoMin: 6, prazoMax: 9, chegaAte: '15/12/2026' }],
+  ])('frete_mudou com o prazo torto (%s): confirmar o frete novo, sem prazo', (_, days) => {
+    expect(paymentRefusal(fail(409, 'frete_mudou', { cents: 3190, ...days }))).toEqual({
+      action: 'confirm',
+      changed: 'shipping',
+      cents: 3190,
+      message: 'mensagem do servidor (frete_mudou)',
+    })
+  })
+
+  test('total_mudou nunca leva prazo (o frete não mudou)', () => {
+    const details = { cents: 9000, prazoMin: 6, prazoMax: 9, chegaAte: '2026-12-15' }
+    expect(paymentRefusal(fail(409, 'total_mudou', details))).not.toHaveProperty('days')
+  })
+
   test('total_mudou com os centavos: confirmar com o total dos produtos novo', () => {
     expect(paymentRefusal(fail(409, 'total_mudou', { cents: 9000 }))).toEqual({
       action: 'confirm',

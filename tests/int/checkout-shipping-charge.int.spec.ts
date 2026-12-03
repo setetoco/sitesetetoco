@@ -267,14 +267,21 @@ describe('shippingForCharge', () => {
     expect(error).toMatchObject({ status: 503, code: 'frete_fora' })
   })
 
-  test('preço mudou → 409 frete_mudou com cents (só o número)', async () => {
+  test('preço mudou → 409 frete_mudou com o preço e o prazo da cotação nova (só números e o dia)', async () => {
     const error = await refusal(charge({ seenCents: 2000 }))
     expect(error).toMatchObject({
       status: 409,
       code: 'frete_mudou',
       message: 'O frete mudou para R$ 23,50. Confira o novo total e confirme.',
     })
-    expect(error.details).toEqual({ cents: 2350 })
+    expect(error.details).toEqual({
+      cents: 2350,
+      prazoMin: expect.any(Number),
+      prazoMax: expect.any(Number),
+      chegaAte: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+    })
+    // o prazo do SEDEX da cotação (1 a 2 dias) mais os 2 dias para postar
+    expect(error.details).toMatchObject({ prazoMin: 3, prazoMax: 4 })
   })
 
   test('UF do ViaCEP diferente → 400 endereco_cep, sem o endereço na mensagem', async () => {

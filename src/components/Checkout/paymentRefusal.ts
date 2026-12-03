@@ -12,7 +12,9 @@ export const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
  * O que a tela faz com a recusa do `initiate` (o Pix e o Cartão leem a mesma; o efeito de
  * cada caso fica no painel):
  * - `confirm`: o frete (`shipping`) ou o total dos produtos (`products`) mudou para `cents`;
- *   a tela mostra o valor novo e pede "Confirmar" antes de cobrar;
+ *   a tela mostra o valor novo e pede "Confirmar" antes de cobrar. No frete, `days` é o
+ *   prazo da cotação nova, quando o servidor o mandou inteiro (senão a tela segue com o
+ *   prazo que tinha);
  * - `delivery`: o frete sumiu ou o CEP não serve: volta à Entrega com o erro no CEP;
  * - `cart`: os itens (estoque, preço) ou o carrinho já comprado (409 sem código); o
  *   painel lê o carrinho de novo, e o comprado sai do navegador (`PurchasedCartWatch`);
@@ -23,9 +25,29 @@ export const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
  * espera por ela), quando ele a mandou.
  */
 export type PaymentRefusal =
-  | { action: 'confirm'; changed: 'shipping' | 'products'; cents: number; message: string }
+  | {
+      action: 'confirm'
+      changed: 'shipping' | 'products'
+      cents: number
+      days?: ShippingDays
+      message: string
+    }
   | { action: 'delivery' | 'cart' | 'retry'; message: string }
   | { action: 'wait' | 'ongoing'; message: string; reference?: string }
+
+/** O prazo de uma cotação, nos nomes do estado do checkout (`CheckoutState`). */
+type ShippingDays = { minDays: number; maxDays: number; chegaAte: string }
+
+const isDays = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+
+/** O prazo no `details` do `frete_mudou`: inteiro (dias de 0 para cima, em ordem, e o dia) ou nada. */
+const daysOf = (details: Record<string, unknown> | undefined): { days?: ShippingDays } => {
+  const { prazoMin, prazoMax, chegaAte } = details ?? {}
+  if (!isDays(prazoMin) || !isDays(prazoMax) || prazoMin > prazoMax) return {}
+  if (typeof chegaAte !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(chegaAte)) return {}
+  return { days: { minDays: prazoMin, maxDays: prazoMax, chegaAte } }
+}
 
 /** Os centavos do `details` do 409: inteiro de 0 para cima, ou `null`. */
 const centsOf = (details: Record<string, unknown> | undefined): number | null => {
@@ -47,12 +69,8 @@ export function paymentRefusal({
 }: Extract<InitiateOutcome, { ok: false }>): PaymentRefusal {
   const cents = centsOf(details)
   if ((code === 'frete_mudou' || code === 'total_mudou') && cents !== null) {
-    return {
-      action: 'confirm',
-      changed: code === 'frete_mudou' ? 'shipping' : 'products',
-      cents,
-      message,
-    }
+    if (code === 'total_mudou') return { action: 'confirm', changed: 'products', cents, message }
+    return { action: 'confirm', changed: 'shipping', cents, ...daysOf(details), message }
   }
   if (code === 'frete_indisponivel' || code === 'endereco_cep')
     return { action: 'delivery', message }

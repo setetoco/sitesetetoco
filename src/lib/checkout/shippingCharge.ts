@@ -20,7 +20,9 @@ const ITEMS = 'Algum item do carrinho mudou. Volte ao carrinho para conferir.'
  * → 409 `itens`; Melhor Envio fora (mesmo com o CEP fora do ViaCEP) → 503 `frete_fora`; cidade/UF diferentes das
  * do ViaCEP → 400 `endereco_cep`; serviço que sumiu (ou CEP que ninguém atende)
  * → 409 `frete_indisponivel`; valor diferente do visto → 409 `frete_mudou` com
- * `details: { cents }`. Nenhum dado do cliente em log ou mensagem.
+ * `details: { cents, prazoMin, prazoMax, chegaAte }` (o preço e o prazo da cotação nova,
+ * para a tela mostrar os dois antes do "Confirmar"). Nenhum dado do cliente em log ou
+ * mensagem.
  */
 export async function shippingForCharge(
   req: PayloadRequest,
@@ -65,7 +67,15 @@ export async function shippingForCharge(
     throw new PaymentError(
       `O frete mudou para ${formatBRL(cents)}. Confira o novo total e confirme.`,
       409,
-      { code: 'frete_mudou', details: { cents } },
+      {
+        code: 'frete_mudou',
+        details: {
+          cents,
+          prazoMin: option.prazoMin,
+          prazoMax: option.prazoMax,
+          chegaAte: option.chegaAte,
+        },
+      },
     )
   }
   return { service: option.servico, cents, minDays: option.prazoMin, maxDays: option.prazoMax }

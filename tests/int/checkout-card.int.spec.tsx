@@ -1050,6 +1050,24 @@ describe('CardPanel — envio', () => {
     expect(lastBrick().settings.initialization.amount).toBe(91.9)
   })
 
+  test('frete_mudou com o prazo da cotação nova: o prazo novo fica gravado com o frete novo', async () => {
+    api.initiate.mockResolvedValueOnce(
+      refused(409, 'O frete mudou para R$ 31,90. Confira o novo total e confirme.', {
+        code: 'frete_mudou',
+        details: { cents: 3190, prazoMin: 8, prazoMax: 11, chegaAte: '2026-12-16' },
+      }),
+    )
+    await renderStep()
+    await choose('Cartão de crédito')
+    expect(await pay()).toBe('rejeitou')
+    expect(checkout.shipping).toMatchObject({
+      seenCents: 3190,
+      minDays: 8,
+      maxDays: 11,
+      chegaAte: '2026-12-16',
+    })
+  })
+
   test('409 sem código (carrinho já comprado) → o carrinho é lido de novo (comprado, a guarda o tira do navegador) e "Voltar ao carrinho", sem o Brick', async () => {
     const message = 'Este carrinho já foi comprado.'
     api.initiate.mockResolvedValueOnce(refused(409, message))

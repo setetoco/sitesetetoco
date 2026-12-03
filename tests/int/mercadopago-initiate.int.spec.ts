@@ -2669,14 +2669,19 @@ describe('frete recotado no pagamento: o servidor cobra produtos + frete', () =>
     })
   })
 
-  test('preço mudou → 409 frete_mudou com cents, nada criado', async () => {
+  test('preço mudou → 409 frete_mudou com o preço e o prazo da cotação nova, nada criado', async () => {
     melhorEnvio = () => Response.json([meService(1), meService(2, '25.00')])
     const { result, txs } = await initiate(PIX)
     expect(result).toEqual({
       error: true,
       status: 409,
       code: 'frete_mudou',
-      details: { cents: 2500 },
+      details: {
+        cents: 2500,
+        prazoMin: 3,
+        prazoMax: 4,
+        chegaAte: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      },
       message: 'O frete mudou para R$\u00a025,00. Confira o novo total e confirme.',
     })
     expectNothingCreated(txs)

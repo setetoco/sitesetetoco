@@ -411,7 +411,7 @@ export function CardPanel({
     switch (refused.action) {
       case 'confirm':
         if (refused.changed === 'shipping') {
-          save({ shipping: { ...shipping, seenCents: refused.cents } })
+          save({ shipping: { ...shipping, seenCents: refused.cents, ...refused.days } })
           return { message, action: 'confirm' }
         }
         // O resumo refeito pelo carrinho de agora, antes de pedir o "Confirmar".

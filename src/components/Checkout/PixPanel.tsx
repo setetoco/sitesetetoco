@@ -378,7 +378,7 @@ export function usePixWatch() {
  *   painel); referência desconhecida → a espera para, com "Tentar de novo";
  * - recusa: a mensagem perto do botão, com o foco nela, e o que fazer:
  *   - `frete_mudou`/`total_mudou`: o resumo já mostra o valor novo (frete gravado no
- *     estado; carrinho lido de novo) e "Confirmar" gera de novo com ele, nunca antes. O
+ *     estado, com o prazo da cotação nova quando o servidor o manda; carrinho lido de novo) e "Confirmar" gera de novo com ele, nunca antes. O
  *     total dos produtos que vai ao servidor é sempre o do resumo: se o carrinho não pôde
  *     ser lido de novo, ou não soma o total do servidor, não há "Confirmar" (mensagem de
  *     erro com "Tentar de novo");
@@ -472,7 +472,7 @@ export function PixPanel({
     switch (refused.action) {
       case 'confirm':
         if (refused.changed === 'shipping') {
-          save({ shipping: { ...shipping, seenCents: refused.cents } })
+          save({ shipping: { ...shipping, seenCents: refused.cents, ...refused.days } })
           return { message, action: 'confirm' }
         }
         // O resumo refeito pelo carrinho de agora (mudado em outra aba, preço novo), antes

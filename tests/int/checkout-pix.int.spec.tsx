@@ -466,6 +466,33 @@ describe('PixPanel — respostas de erro', () => {
     ).toBeTruthy()
   })
 
+  test('frete_mudou com o prazo da cotação nova: o resumo da Entrega mostra o prazo novo, e ele fica gravado', async () => {
+    initiate.mockResolvedValueOnce({
+      status: 200,
+      body: refused(409, 'O frete mudou para R$ 31,90. Confira o novo total e confirme.', {
+        code: 'frete_mudou',
+        details: { cents: 3190, prazoMin: 8, prazoMax: 11, chegaAte: '2026-12-16' },
+      }),
+    })
+    await renderStep()
+    const recap = () =>
+      document.querySelector('[data-slot="delivery-recap"]')!.textContent!.replace(/\s+/g, ' ')
+    expect(recap()).toContain('5 a 7 dias úteis')
+    await choosePix()
+    await generate()
+    await settle()
+
+    expect(recap()).toContain('8 a 11 dias úteis')
+    expect(recap()).not.toContain('5 a 7 dias úteis')
+    expect(checkout.shipping).toEqual({
+      service: 'pac',
+      seenCents: 3190,
+      minDays: 8,
+      maxDays: 11,
+      chegaAte: '2026-12-16',
+    })
+  })
+
   describe('total_mudou', () => {
     const CHANGED = 'O total dos produtos mudou para R$ 70,00. Confira o novo total e confirme.'
     const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
