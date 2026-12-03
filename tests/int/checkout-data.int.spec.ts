@@ -9,6 +9,7 @@ import {
 } from 'payload'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
+import { hidePluginField } from '@/fields/hidePluginField'
 import { BR_STATES } from '@/lib/brStates'
 import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
 import type { User } from '@/payload-types'
@@ -190,6 +191,38 @@ describe('transação e pedido: endereço, frete e contato', () => {
     expect(
       named(collections.find((c) => c.slug === 'orders')!.fields, 'checkoutFingerprint'),
     ).toBeUndefined()
+  })
+})
+
+describe('endereço do plugin, que o checkout não usa (grava o grupo `delivery`)', () => {
+  /** O campo com esse nome, também dentro das abas. */
+  const deep = (fields: Field[], name: string): Field | undefined => {
+    for (const field of fields) {
+      if ('name' in field && field.name === name) return field
+      if (field.type === 'tabs') {
+        for (const tab of field.tabs) {
+          const found = deep(tab.fields, name)
+          if (found) return found
+        }
+      }
+    }
+    return undefined
+  }
+
+  test.each([
+    ['orders', 'shippingAddress'],
+    ['transactions', 'billingAddress'],
+  ])('%s.%s fica fora do painel, sem sair do schema', async (slug, name) => {
+    const { collections } = await config
+    const field = deep(collections.find((c) => c.slug === slug)!.fields, name)
+    expect(field, `${slug}.${name} existe`).toBeDefined()
+    expect((field!.admin as { hidden?: boolean } | undefined)?.hidden).toBe(true)
+  })
+
+  test('campo que o plugin deixou de ter → erro na subida, não um painel com o campo de volta', () => {
+    expect(() => hidePluginField([{ name: 'outro', type: 'text' }], 'shippingAddress')).toThrow(
+      /shippingAddress/,
+    )
   })
 })
 

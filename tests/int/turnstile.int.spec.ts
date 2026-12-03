@@ -197,7 +197,7 @@ describe('conferência do token (siteverify)', () => {
   let warned: () => string
   beforeEach(() => {
     const lines = (spy: ReturnType<typeof vi.spyOn>) => () =>
-      spy.mock.calls.map((call) => call.map(String).join(' ')).join('\n')
+      spy.mock.calls.map((call: unknown[]) => call.map(String).join(' ')).join('\n')
     logged = lines(vi.spyOn(console, 'error').mockImplementation(() => {}))
     warned = lines(vi.spyOn(console, 'warn').mockImplementation(() => {}))
   })

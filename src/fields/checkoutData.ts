@@ -37,7 +37,7 @@ export const deliveryFields: Field = {
   ],
 }
 
-export const shippingFields: Field = {
+export const shippingChargeFields: Field = {
   name: 'shipping',
   type: 'group',
   label: 'Frete',

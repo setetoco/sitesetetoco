@@ -26,11 +26,8 @@ import { customerOnlyFieldAccess } from '@/access/customerOnlyFieldAccess'
 import { isAdmin } from '@/access/isAdmin'
 import { isDocumentOwner } from '@/access/isDocumentOwner'
 import { currenciesConfig } from '@/lib/locale'
-import {
-  contactFields,
-  deliveryFields,
-  shippingFields as shippingChargeFields,
-} from '@/fields/checkoutData'
+import { contactFields, deliveryFields, shippingChargeFields } from '@/fields/checkoutData'
+import { hidePluginField } from '@/fields/hidePluginField'
 import { withItemSnapshot } from '@/fields/itemSnapshot'
 import { withPriceValidation } from '@/fields/price'
 import { shippingFields, withShippingValidation } from '@/fields/shippingData'
@@ -175,7 +172,8 @@ export const plugins: Plugin[] = [
             },
           },
           // Nome e preço da compra em cada item (src/fields/itemSnapshot.ts), copiados da transação.
-          ...withItemSnapshot(defaultCollection.fields),
+          // O `shippingAddress` do plugin fica fora do painel: o checkout grava o `delivery`.
+          ...withItemSnapshot(hidePluginField(defaultCollection.fields, 'shippingAddress')),
           // Endereço, frete e contato copiados da transação pelo webhook (src/fields/checkoutData.ts).
           deliveryFields,
           shippingChargeFields,
@@ -234,7 +232,8 @@ export const plugins: Plugin[] = [
         // Nome e preço da compra em cada item (src/fields/itemSnapshot.ts) e endereço, frete e
         // contato (src/fields/checkoutData.ts), gravados pelo initiatePayment.
         fields: [
-          ...withItemSnapshot(defaultCollection.fields),
+          // O `billingAddress` do plugin fica fora do painel: a tela do checkout não o manda.
+          ...withItemSnapshot(hidePluginField(defaultCollection.fields, 'billingAddress')),
           deliveryFields,
           shippingChargeFields,
           contactFields,
