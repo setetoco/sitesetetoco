@@ -87,13 +87,12 @@ describe('envelope do endpoint initiate: teto de bytes antes de o plugin ler o c
   const call = (endpoint: Endpoint, request: Request) =>
     endpoint.handler(request as unknown as PayloadRequest)
 
-  test('o teto é o das outras rotas da loja (16 KB) e fica anotado no endpoint', () => {
+  test('o teto é o das outras rotas da loja (16 KB) e só o initiate ganha o envelope', () => {
     const { endpoint, endpoints, other } = wrapped()
     expect(MAX_JSON_BODY_BYTES).toBe(16_384)
-    expect(endpoint.custom).toMatchObject({ maxBodyBytes: MAX_JSON_BODY_BYTES })
-    // Só o initiate ganha o envelope.
     expect(endpoints).toHaveLength(2)
     expect(endpoints[0]).toBe(other)
+    expect(endpoints[1]).toBe(endpoint)
   })
 
   test('Content-Length acima do teto → 413 sem puxar nenhum byte do corpo, plugin não chamado', async () => {
@@ -259,11 +258,6 @@ describe('POST /api/payments/mercadopago/initiate de verdade (config da loja)', 
   }
   const send = (body: BodyInit, headers: Record<string, string> = {}) =>
     handleEndpoints({ config, request: post(body, headers) })
-
-  test('o endpoint do plugin está com o envelope do teto', async () => {
-    const endpoint = (await config).endpoints.find((e) => e.path === PATH && e.method === 'post')
-    expect(endpoint?.custom).toMatchObject({ maxBodyBytes: MAX_JSON_BODY_BYTES })
-  })
 
   test.each([
     ['sem Content-Length', {}],

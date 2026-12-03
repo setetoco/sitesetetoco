@@ -16,7 +16,6 @@ const TOO_LARGE = 'Dados de pagamento inválidos.'
  */
 const withBodyCap = (endpoint: Endpoint): Endpoint => ({
   ...endpoint,
-  custom: { ...endpoint.custom, maxBodyBytes: MAX_JSON_BODY_BYTES },
   handler: async (req) => {
     const copy = req.clone?.()
     if (copy && (await readBody(copy, MAX_JSON_BODY_BYTES)) === null) {
