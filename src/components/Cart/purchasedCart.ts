@@ -111,7 +111,7 @@ export function leavePurchasedCart(cartID: Cart['id'], url: string): boolean {
   removeCartKeys(cartID)
   // O navegador não deixou apagar as chaves: recarregar traria o mesmo carrinho comprado de
   // volta, sem fim. A página fica, sem aviso marcado; as telas seguem sem as linhas dele e,
-  // no prazo do carrinho, mostram o erro com "recarregar" (`useCartState`).
+  // no prazo da saída (30 s), mostram o erro com "recarregar" (`useCartState`).
   if (savedCartID() === String(cartID)) return false
   try {
     sessionStorage.setItem(NOTICE_KEY, '1')

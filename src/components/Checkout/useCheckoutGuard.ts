@@ -32,7 +32,7 @@ const hasCompleteDelivery = ({ email, contact, delivery, shipping }: CheckoutDat
  * Antes de tudo, o carrinho de convidado já comprado (`purchasedAt`) sai do navegador e o
  * `/carrinho` abre numa carga nova, vazio, com o aviso "Este carrinho já foi comprado.".
  * Quem o tira é o vigia único da loja (`PurchasedCartWatch`); aqui, só `checking` enquanto
- * a página sai, sem o roteador (se ela não sair no prazo do carrinho, `error`). Vale também para o carrinho que chega comprado com a tela
+ * a página sai, sem o roteador (se ela não sair no prazo da saída, 30 s, `error`). Vale também para o carrinho que chega comprado com a tela
  * aberta (o painel o lê de novo no 409 do pagamento; a aba que volta à vista também).
  *
  * `paying`: o Pagamento acompanha um pagamento (o código Pix à vista, uma tentativa
