@@ -952,6 +952,17 @@ describe('CardPanel — envio', () => {
       expect(brickPlace()).not.toBeNull()
     })
 
+    test('cobrado com o painel de volta: o aviso fica até a tela sair, sem montar outro Brick', async () => {
+      const answer = await sending()
+      await choose('Pix')
+      await choose('Cartão de crédito')
+      await answer(charged('approved'))
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref-1')
+      expect(within(cardPanel()!).getByText(SENDING)).toBeTruthy()
+      expect(brickPlace()).toBeNull()
+      expect(sdk.bricks).toHaveLength(1)
+    })
+
     test('o painel que enviou segue com o Brick dele durante o envio (o aviso é só do painel que voltou)', async () => {
       const answer = await sending()
       expect(within(cardPanel()!).queryByText(SENDING)).toBeNull()

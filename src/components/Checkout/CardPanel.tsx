@@ -477,8 +477,11 @@ export function CardPanel({
     setSentHere(true)
     return card.send(totalCents, () => pay(formData))
   }
-  /** O envio de um painel que já saiu da tela ainda sem resposta: nada a pagar agora. */
-  const waiting = sendingTotal !== null && !sentHere
+  /**
+   * O envio de um painel que já saiu da tela, sem resposta ou já cobrado (a tela está
+   * saindo para a Confirmação): nada a pagar agora.
+   */
+  const waiting = card.paying && !sentHere
 
   /** A espera do "sendo confirmado" deste painel acabou sem confirmação: o que houve. */
   const unconfirmed =
