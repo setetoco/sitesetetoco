@@ -523,6 +523,7 @@ const noRevalidate = { disableRevalidate: true }
 
 const summary = (page: Page) => page.getByRole('complementary', { name: 'Resumo do pedido' })
 const subtotalOf = (root: Locator) => root.locator('p').filter({ hasText: /^Subtotal/ })
+const totalOf = (root: Locator) => root.locator('p').filter({ hasText: /^Total/ })
 const mobileBar = (page: Page) => page.locator('[data-slot="cart-mobile-bar"]')
 const toasts = (page: Page) => page.locator('[data-sonner-toast]')
 const toastWith = (page: Page, text: string) => toasts(page).filter({ hasText: text })
@@ -667,7 +668,7 @@ async function delayCartReads(page: Page) {
 }
 
 test.describe('carrinho: estoque que mudou depois de adicionar', () => {
-  test('linha acima do estoque: "Só N disponíveis", "−" funciona, "Finalizar compra" travado (página, barra e mini-carrinho)', async ({
+  test('linha acima do estoque: "Só N disponíveis", "−" funciona, fora do Subtotal, "Finalizar compra" travado (página, barra e mini-carrinho)', async ({
     page,
     request,
   }) => {
@@ -692,17 +693,21 @@ test.describe('carrinho: estoque que mudou depois de adicionar', () => {
       await expect(plus(line)).toHaveAttribute('aria-disabled', 'true')
       await expectCheckoutLocked(page.getByRole('main'), true)
 
-      // "−" funciona acima do estoque; com 3 segue acima: trava e motivo continuam.
+      // "−" funciona acima do estoque; com 3 segue acima: trava e motivo continuam. A
+      // contagem mostra o que está no carrinho; o Subtotal e o Total, só o que dá para
+      // comprar agora (decisão do dono, 03/12/2026): a linha fica fora até caber.
       await minus(line).click()
       await expectQuantity(line, GUIDE.title, 3)
       await expect(overStock).toBeVisible()
       await expect(page.getByText(itemsLabel(3), { exact: true })).toBeVisible()
-      await expect(subtotalOf(summary(page))).toHaveText('SubtotalR$ 98,70')
+      await expect(subtotalOf(summary(page))).toHaveText('SubtotalR$ 0,00')
+      await expect(totalOf(summary(page))).toHaveText('TotalR$ 0,00')
       await expectCheckoutLocked(page.getByRole('main'), true)
 
       // Celular: a barra presa segue a mesma trava (o motivo é o do resumo).
       await page.setViewportSize(MOBILE)
       await expect(mobileBar(page)).toBeVisible()
+      await expect(totalOf(mobileBar(page))).toHaveText('TotalR$ 0,00')
       await expectCheckoutLocked(mobileBar(page), true)
       // O "Fechar" do aviso de erro (que não some sozinho) é alvo de toque de 44 px.
       await expectToastButtonTarget(
@@ -718,14 +723,27 @@ test.describe('carrinho: estoque que mudou depois de adicionar', () => {
       const panel = miniCart(page)
       const miniLine = cartLine(panel.getByRole('list', { name: 'Itens do carrinho' }), GUIDE.title)
       await expect(miniLine.getByText('Só 2 disponíveis. Diminua a quantidade.')).toBeVisible()
+      await expect(subtotalOf(panel)).toHaveText('SubtotalR$ 0,00')
       await expectCheckoutLocked(panel, true)
 
-      // Com 2 (o estoque), a linha volta ao normal e "Finalizar compra" libera.
+      // Com 2 (o estoque), a linha volta ao normal, ao Subtotal (anunciado) e "Finalizar
+      // compra" libera.
       await minus(miniLine).click()
       await expectQuantity(miniLine, GUIDE.title, 2)
       await expect(miniLine.getByText(/disponíveis\. Diminua/)).toHaveCount(0)
       await expect(plus(miniLine)).toHaveAttribute('aria-disabled', 'true')
+      await expect(subtotalOf(panel)).toHaveText('SubtotalR$ 65,80')
+      await expect(panel.locator('[data-slot="cart-subtotal-announcer"]')).toHaveText(
+        'Subtotal: R$ 65,80',
+      )
       await expectCheckoutLocked(panel, false)
+
+      // De volta à página: o Subtotal e o Total com a linha.
+      await panel.getByRole('link', { name: 'Ver carrinho completo' }).click()
+      await expect(page).toHaveURL(`${base}${CART_PATH}`)
+      await expect(subtotalOf(summary(page))).toHaveText('SubtotalR$ 65,80')
+      await expect(totalOf(summary(page))).toHaveText('TotalR$ 65,80')
+      await expectCheckoutLocked(page.getByRole('main'), false)
     } finally {
       await updateInDb('variants', variant, { inventory: SMALL_STOCK })
       expect(await refreshProductPage(request, GUIDE.slug)).toBe(200)
