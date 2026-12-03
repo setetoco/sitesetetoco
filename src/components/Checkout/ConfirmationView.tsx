@@ -2,7 +2,7 @@
 
 import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import Link from 'next/link'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
 import { hasGuestCart } from '@/components/Cart/purchasedCart'
 import { Price } from '@/components/store/Price'
@@ -44,6 +44,9 @@ const FINAL: readonly Estado[] = ['pago', 'recusado', 'expirado', 'cancelado']
 const PURCHASED: readonly Estado[] = ['pago']
 
 const LOADING_TITLE = 'Pedido'
+/** A leitura do carrinho depois do `pago`: quantas tentativas, e o intervalo entre elas. */
+const REREAD_TRIES = 3
+const REREAD_RETRY_MS = 5_000
 const STOPPED = 'Esta página parou de se atualizar sozinha.'
 const NO_ANSWER = 'Não foi possível consultar o pedido agora.'
 const NOTE = 'Anote o número do pedido para falar com a loja.'
@@ -67,11 +70,25 @@ type Screen = {
   next: 'shop' | 'payment' | null
 }
 
-/** O motivo da recusa: o do cartão pelo `status_detail`; sem ele (ou no Pix), o geral. */
-const refusal = (statusDetail?: string) =>
-  statusDetail?.startsWith('cc_')
+const REFUSED = 'Você pode tentar de novo com Pix ou com outro cartão.'
+/**
+ * Motivos do cartão cujo texto é do painel do Cartão e não serve aqui: esta tela não tem o
+ * seletor de parcelas ("Escolha outra opção"), e o "acabou de ser feito" pode ser lido
+ * horas depois (o link aberto mais tarde). Ficam com o texto geral.
+ */
+const PANEL_ONLY = new Set(['cc_rejected_invalid_installments', 'cc_rejected_duplicated_payment'])
+
+/**
+ * O motivo da recusa: o do cartão pelo `status_detail`, só para a tentativa de cartão
+ * (`forma`, que o servidor manda; sem ela, vale o prefixo `cc_` do código). No Pix, sem
+ * código ou nos motivos de `PANEL_ONLY`, o geral.
+ */
+function refusal({ statusDetail, forma }: Pick<CheckoutStatus, 'statusDetail' | 'forma'>) {
+  const card = forma ? forma === 'card' : statusDetail?.startsWith('cc_')
+  return card && statusDetail && !PANEL_ONLY.has(statusDetail)
     ? cardRejectionMessage(statusDetail)
-    : 'Você pode tentar de novo com Pix ou com outro cartão.'
+    : REFUSED
+}
 
 function screenOf(shown: CheckoutStatus | 'lost'): Screen {
   if (shown === 'lost') {
@@ -84,7 +101,7 @@ function screenOf(shown: CheckoutStatus | 'lost'): Screen {
       next: 'shop',
     }
   }
-  const { estado, pedido, statusDetail } = shown
+  const { estado, pedido } = shown
   switch (estado) {
     case 'aguardando':
       return {
@@ -117,7 +134,7 @@ function screenOf(shown: CheckoutStatus | 'lost'): Screen {
       return {
         key: estado,
         title: 'Pagamento não aprovado',
-        lead: refusal(statusDetail),
+        lead: refusal(shown),
         icon: 'alert',
         tone: 'erro',
         next: 'payment',
@@ -264,9 +281,10 @@ function ConfirmationSkeleton() {
  * (`forgetPurchasedCart`), e só ele: o carrinho do navegador que não foi comprado (o link
  * aberto noutro aparelho, ou esta tela reaberta com um carrinho novo) fica, com o estado do
  * checkout. Quem diz é o `purchasedAt` do carrinho do plugin; o que está em memória pode
- * ser de antes do pagamento, então a tela o lê de novo, uma vez. Se a leitura falhar, o
- * carrinho fica: o vigia da loja (`PurchasedCartWatch`) o tira na página seguinte, quando o
- * ler comprado. Nesta tela o vigia não age: o cliente vê o pedido antes de qualquer saída.
+ * ser de antes do pagamento, então a tela o lê de novo, uma vez (se a leitura falhar, mais
+ * duas, a cada 5 s). Sem nenhuma resposta, o carrinho fica: o vigia da loja
+ * (`PurchasedCartWatch`) o tira quando o ler comprado, numa carga nova da página ou quando a
+ * aba voltar à vista. Nesta tela o vigia não age: o cliente vê o pedido antes de qualquer saída.
  */
 export function ConfirmationView({ reference }: { reference: string }) {
   const heading = useStepHeadingFocus()
@@ -276,8 +294,12 @@ export function ConfirmationView({ reference }: { reference: string }) {
   const hasCart = cart !== undefined
   /** O id do carrinho do navegador, se ele é o comprado. */
   const purchasedCartID = cart?.purchasedAt ? cart.id : undefined
-  /** O carrinho já foi lido de novo depois do `pago`. */
-  const reread = useRef(false)
+  /** Quantas vezes o carrinho já foi lido de novo depois do `pago`. */
+  const rereads = useRef(0)
+  /** As leituras que falharam: cada uma pede a seguinte, até `REREAD_TRIES`. */
+  const [failedRereads, setFailedRereads] = useState(0)
+  const retryTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(retryTimer.current), [])
   // Lido no 1º desenho, antes dos efeitos: no dev, o StrictMode faz o plugin apagar as
   // chaves ao montar (e regravá-las quando a leitura do carrinho volta).
   const [guestAtLoad] = useState(hasGuestCart)
@@ -333,17 +355,48 @@ export function ConfirmationView({ reference }: { reference: string }) {
     if (purchasedCartID !== undefined) {
       forgotten.current = true
       forgetPurchasedCart(reference, purchasedCartID, clear, guestAtLoad)
-    } else if (hasCart && !reread.current) {
-      reread.current = true
-      // Sem resposta, não se sabe se é o comprado: o carrinho fica (ver acima).
-      void refreshCart().catch(() => undefined)
+    } else if (hasCart && rereads.current === failedRereads && failedRereads < REREAD_TRIES) {
+      rereads.current += 1
+      // Sem resposta, não se sabe se é o comprado: o carrinho fica, e a leitura é tentada
+      // de novo daqui a pouco (a rede caiu por um instante). A que responde encerra.
+      void refreshCart().catch(() => {
+        retryTimer.current = setTimeout(
+          () => setFailedRereads((count) => count + 1),
+          REREAD_RETRY_MS,
+        )
+      })
     }
-  }, [purchased, purchasedCartID, hasCart, refreshCart, reference, clear, guestAtLoad])
+  }, [
+    purchased,
+    purchasedCartID,
+    hasCart,
+    refreshCart,
+    reference,
+    clear,
+    guestAtLoad,
+    failedRereads,
+  ])
 
-  function refresh() {
-    heading.current?.focus()
+  /** A espera recomeça com uma consulta na hora; o aviso da parada sai (a próxima é anunciada de novo). */
+  const resume = () => {
+    setNotice('')
     setWatch(waitFrom(true))
   }
+  function refresh() {
+    heading.current?.focus()
+    resume()
+  }
+  // Parada, a página volta a conferir sozinha quando a aba volta à vista: os ~5 min correm
+  // também com ela escondida (o Pix pago no app do banco).
+  const resumeOnReturn = useEffectEvent(resume)
+  useEffect(() => {
+    if (!stopped) return
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') resumeOnReturn()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [stopped])
 
   const screen = shown === null ? null : screenOf(shown)
   const resumo = shown !== null && shown !== 'lost' ? shown.resumo : undefined

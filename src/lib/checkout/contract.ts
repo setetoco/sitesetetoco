@@ -79,6 +79,8 @@ export type CheckoutStatus = {
   estado: 'aguardando' | 'pago' | 'em_analise' | 'recusado' | 'expirado' | 'cancelado'
   pedido?: number
   statusDetail?: string
+  /** Só no `recusado`: a forma da tentativa, para a Confirmação escolher o motivo. */
+  forma?: 'pix' | 'card'
   pix?: { qrCode: string; qrCodeBase64: string; expiresAt: string }
   resumo?: {
     itens: { title: string; quantity: number; unitCents: number }[]

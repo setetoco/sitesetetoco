@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { CheckoutStatusResult } from '@/components/Checkout/api'
 import { CheckoutStateProvider, useCheckoutState } from '@/components/Checkout/CheckoutState'
 import { ConfirmationView } from '@/components/Checkout/ConfirmationView'
-import { forgetPurchasedCart } from '@/components/Checkout/forgetPurchasedCart'
+import { forgetPurchasedCart, purchaseMark } from '@/components/Checkout/forgetPurchasedCart'
 import { PurchasedCartWatch } from '@/components/Cart/PurchasedCartWatch'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 import type { Cart } from '@/payload-types'
@@ -259,6 +259,40 @@ describe('Confirmação — cada estado', () => {
       'Pagamento não aprovado',
       'Você pode tentar de novo com Pix ou com outro cartão.',
     ],
+    // O servidor diz a forma da tentativa recusada: o cartão ganha o motivo dele também nos
+    // códigos sem o prefixo `cc_`; o Pix nunca recebe texto de cartão.
+    [
+      { estado: 'recusado', statusDetail: 'rejected_by_bank', forma: 'card' },
+      'Pagamento não aprovado',
+      'O banco recusou o pagamento. Use outro cartão ou pague com Pix.',
+    ],
+    [
+      { estado: 'recusado', statusDetail: 'rejected_by_bank', forma: 'pix' },
+      'Pagamento não aprovado',
+      'Você pode tentar de novo com Pix ou com outro cartão.',
+    ],
+    [
+      { estado: 'recusado', statusDetail: 'cc_rejected_other_reason', forma: 'pix' },
+      'Pagamento não aprovado',
+      'Você pode tentar de novo com Pix ou com outro cartão.',
+    ],
+    [
+      { estado: 'recusado', statusDetail: 'rejected_by_bank' },
+      'Pagamento não aprovado',
+      'Você pode tentar de novo com Pix ou com outro cartão.',
+    ],
+    // Textos do painel do Cartão que não servem aqui: não há seletor de parcelas nesta tela,
+    // e o "acabou de ser feito" pode ser lido horas depois (decisão do dono, 03/12/2026).
+    [
+      { estado: 'recusado', statusDetail: 'cc_rejected_invalid_installments', forma: 'card' },
+      'Pagamento não aprovado',
+      'Você pode tentar de novo com Pix ou com outro cartão.',
+    ],
+    [
+      { estado: 'recusado', statusDetail: 'cc_rejected_duplicated_payment', forma: 'card' },
+      'Pagamento não aprovado',
+      'Você pode tentar de novo com Pix ou com outro cartão.',
+    ],
     [
       { estado: 'expirado', statusDetail: 'expired' },
       'Código Pix vencido',
@@ -354,6 +388,42 @@ describe('Confirmação — a espera', () => {
     expect(screen.queryByRole('button', { name: 'Atualizar' })).toBeNull()
     await advance(5_000)
     expect(calls()).toBe(atWait + 2)
+  })
+
+  test('a 2ª parada é anunciada de novo: o "Atualizar" limpa o aviso da 1ª', async () => {
+    await renderView()
+    await advance(WAIT_MS + 60_000)
+    expect(notice()).toBe('Esta página parou de se atualizar sozinha.')
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Atualizar' })))
+    await settle()
+    expect(notice()).toBe('')
+    await advance(WAIT_MS + 60_000)
+    expect(notice()).toBe('Esta página parou de se atualizar sozinha.')
+  })
+
+  // Os ~5 min correm com a aba escondida (o Pix pago no app do banco): ao voltar, a página
+  // não fica parada esperando um "Atualizar".
+  test('parou com a aba escondida → ao voltar, confere na hora e volta a esperar, sem mexer no foco', async () => {
+    await renderView()
+    await setVisibility('hidden')
+    await advance(WAIT_MS + 60_000)
+    expect(screen.getByRole('button', { name: 'Atualizar' })).toBeTruthy()
+    const before = calls()
+    answer(PAGO)
+    await setVisibility('visible')
+    await settle()
+    expect(calls()).toBe(before + 1)
+    expect(screen.queryByRole('button', { name: 'Atualizar' })).toBeNull()
+    expect(title().textContent).toBe('Pedido nº 123 confirmado')
+  })
+
+  test('parou com a aba à vista → fica parada até o "Atualizar" (nada confere sozinho)', async () => {
+    await renderView()
+    await advance(WAIT_MS + 60_000)
+    const before = calls()
+    await advance(10 * 60_000)
+    expect(calls()).toBe(before)
+    expect(screen.getByRole('button', { name: 'Atualizar' })).toBeTruthy()
   })
 
   test('mudança de estado recomeça os ~5 min', async () => {
@@ -682,6 +752,39 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     expect(replace).not.toHaveBeenCalled()
   })
 
+  test('a leitura do carrinho falha e a seguinte responde → o carrinho comprado sai (a tela tenta de novo em 5 s)', async () => {
+    server.mockRejectedValueOnce(new Error('Failed to fetch cart'))
+    answer(PAGO)
+    await renderWithState()
+    expect(cartRequests()).toEqual(['refresh'])
+    expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
+    await advance(4_999)
+    expect(cartRequests()).toEqual(['refresh'])
+    await advance(1)
+    expect(cartRequests()).toEqual(['refresh', 'refresh'])
+    expect(savedKeys()).toEqual([null, null])
+    expect(replace).toHaveBeenCalledTimes(1)
+  })
+
+  test('a leitura do carrinho falha sempre → 3 tentativas e para; o carrinho fica', async () => {
+    server.mockRejectedValue(new Error('Failed to fetch cart'))
+    answer(PAGO)
+    await renderWithState()
+    // Um passo por tentativa: o `act` só aplica o estado novo quando o passo acaba.
+    for (let step = 0; step < 6; step += 1) await advance(5_000)
+    expect(cartRequests()).toEqual(['refresh', 'refresh', 'refresh'])
+    expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  test('a leitura responde um carrinho não comprado (o link aberto noutro aparelho) → não lê de novo', async () => {
+    cartOnServer(OTHER)
+    answer(PAGO)
+    await renderWithState(REF, OTHER)
+    await advance(60_000)
+    expect(cartRequests()).toEqual(['refresh'])
+  })
+
   test('a referência é marcada antes de as chaves saírem', async () => {
     const order: string[] = []
     const storage = memoryStorage()
@@ -700,21 +803,33 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     order.length = 0
     forgetPurchasedCart(REF, BOUGHT.id, () => order.push('clear'), true)
     expect(order).toEqual([`set ${MARK}`, 'remove cart', 'remove cart_secret', 'clear'])
-    expect(marked()).toEqual([REF])
+    expect(marked()).toEqual([purchaseMark(REF)])
   })
 
-  test('a marca guarda só as últimas 10 referências', () => {
-    const refs = Array.from({ length: 12 }, (_, index) => `referencia-${index}`)
+  // A referência é a chave da Confirmação e do estado da compra: não fica guardada inteira
+  // no navegador (um computador dividido), só uma marca curta que não leva de volta a ela.
+  test('a marca não guarda a referência: só um resumo curto dela', () => {
+    forgetPurchasedCart(REF, BOUGHT.id, () => {}, false)
+    const saved = localStorage.getItem(MARK)!
+    expect(saved).not.toContain(REF)
+    for (const part of REF.split('-')) expect(saved).not.toContain(part)
+    expect(purchaseMark(REF)).toMatch(/^[0-9a-z]{6,13}$/)
+    expect(purchaseMark(REF)).toBe(purchaseMark(REF))
+    expect(purchaseMark(REF)).not.toBe(purchaseMark(REF.replace(/0$/, '1')))
+  })
+
+  test('a marca guarda as últimas 50 compras', () => {
+    const refs = Array.from({ length: 52 }, (_, index) => `referencia-${index}`)
     const clear = vi.fn<() => void>()
     for (const ref of refs) forgetPurchasedCart(ref, BOUGHT.id, clear, false)
-    expect(clear).toHaveBeenCalledTimes(12)
-    expect(marked()).toEqual(refs.slice(-10))
-    // As 10 últimas seguem marcadas (nada acontece); as 2 mais antigas, não.
-    for (const ref of refs.slice(-10)) forgetPurchasedCart(ref, BOUGHT.id, clear, false)
-    expect(clear).toHaveBeenCalledTimes(12)
+    expect(clear).toHaveBeenCalledTimes(52)
+    expect(marked()).toEqual(refs.slice(-50).map(purchaseMark))
+    // As 50 últimas seguem marcadas (nada acontece); as 2 mais antigas, não.
+    for (const ref of refs.slice(-50)) forgetPurchasedCart(ref, BOUGHT.id, clear, false)
+    expect(clear).toHaveBeenCalledTimes(52)
     forgetPurchasedCart(refs[0]!, BOUGHT.id, clear, false)
-    expect(clear).toHaveBeenCalledTimes(13)
-    expect(marked()).toHaveLength(10)
+    expect(clear).toHaveBeenCalledTimes(53)
+    expect(marked()).toHaveLength(50)
   })
 
   test.each(['não é JSON', '{"de":"outro formato"}'])(
@@ -725,7 +840,7 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
       await renderWithState()
       expect(savedKeys()).toEqual([null, null])
       expect(replace).toHaveBeenCalledTimes(1)
-      expect(marked()).toEqual([REF])
+      expect(marked()).toEqual([purchaseMark(REF)])
     },
   )
 

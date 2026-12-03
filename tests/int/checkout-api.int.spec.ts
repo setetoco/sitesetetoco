@@ -296,6 +296,19 @@ describe('fetchCheckoutStatus', () => {
     })
   })
 
+  test.each(['pix', 'card'] as const)('a forma da tentativa recusada (%s) passa', async (forma) => {
+    json({ estado: 'recusado', statusDetail: 'rejected_by_bank', forma })
+    expect(await fetchCheckoutStatus(REF)).toEqual({
+      ok: true,
+      status: { estado: 'recusado', statusDetail: 'rejected_by_bank', forma },
+    })
+  })
+
+  test.each(['boleto', 1, null, { a: 1 }])('forma fora do contrato (%j) sai', async (forma) => {
+    json({ estado: 'recusado', forma })
+    expect(await fetchCheckoutStatus(REF)).toEqual({ ok: true, status: { estado: 'recusado' } })
+  })
+
   test('pix vazio, pedido em texto e resumo torto saem; o estado e o resto ficam', async () => {
     json({
       estado: 'pago',

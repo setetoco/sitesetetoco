@@ -175,8 +175,14 @@ async function statusOf(
     }
     case 'processing':
       return status('aguardando')
-    case 'failed':
-      return status('recusado')
+    case 'failed': {
+      // A forma da tentativa recusada: a Confirmação só mostra o motivo do cartão ao cartão.
+      const method = tx.mercadopago?.paymentMethodId
+      return {
+        ...status('recusado'),
+        ...(method ? { forma: method === 'pix' ? ('pix' as const) : ('card' as const) } : {}),
+      }
+    }
     case 'expired':
       return status('expirado')
     case 'cancelled':

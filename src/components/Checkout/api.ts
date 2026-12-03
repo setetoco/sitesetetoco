@@ -251,7 +251,7 @@ export async function fetchCheckoutStatus(
     return { ok: false, httpStatus: response.status }
   }
   // Só o que passa no contrato: um campo torto sai sozinho (um `pix` vazio viraria QR vazio).
-  const { pedido, statusDetail } = data
+  const { pedido, statusDetail, forma } = data
   const pix = readPix(data.pix)
   const resumo = readSummary(data.resumo)
   return {
@@ -260,6 +260,7 @@ export async function fetchCheckoutStatus(
       estado: data.estado as CheckoutStatus['estado'],
       ...(isCount(pedido, 1) ? { pedido } : {}),
       ...(isText(statusDetail) ? { statusDetail } : {}),
+      ...(forma === 'pix' || forma === 'card' ? { forma } : {}),
       ...(pix ? { pix } : {}),
       ...(resumo ? { resumo } : {}),
     },

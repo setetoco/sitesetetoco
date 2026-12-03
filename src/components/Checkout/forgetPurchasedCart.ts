@@ -7,13 +7,37 @@ import {
 import type { Cart } from '@/payload-types'
 
 /**
- * A marca das compras já tratadas neste navegador: as últimas `MARK_LIMIT` referências, numa
- * chave só do `localStorage` (vale em qualquer aba e depois de fechar o navegador).
+ * A marca das compras já tratadas neste navegador: as últimas `MARK_LIMIT`, numa chave só do
+ * `localStorage` (vale em qualquer aba e depois de fechar o navegador). De cada compra fica
+ * só um resumo curto da referência (`purchaseMark`), nunca ela: a referência é a chave da
+ * Confirmação e do estado da compra, e o navegador pode ser de mais gente.
  */
 const MARK_KEY = 'checkout_forgotten_carts'
-const MARK_LIMIT = 10
+const MARK_LIMIT = 50
 
-/** As referências marcadas. `localStorage` bloqueado ou marca ilegível: nenhuma. */
+/** FNV-1a de 32 bits do texto, a partir de `seed`. */
+function fnv1a(text: string, seed: number): number {
+  let hash = seed
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return hash >>> 0
+}
+
+/**
+ * O resumo da referência que a marca guarda: 11 letras e números (52 bits de dois FNV-1a),
+ * o mesmo para a mesma referência, sem caminho de volta a ela. Não é segredo nem assinatura:
+ * só distingue as compras deste navegador (duas iguais por acaso: a 2ª só não é limpa aqui,
+ * e o vigia da loja tira o carrinho comprado do mesmo jeito).
+ */
+export function purchaseMark(reference: string): string {
+  const a = fnv1a(reference, 0x811c9dc5).toString(36).padStart(7, '0')
+  const b = (fnv1a(reference, 0x01234567) >>> 12).toString(36).padStart(4, '0')
+  return a + b
+}
+
+/** As marcas guardadas. `localStorage` bloqueado ou marca ilegível: nenhuma. */
 function markedReferences(): unknown[] {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(MARK_KEY) ?? '[]')
@@ -23,9 +47,9 @@ function markedReferences(): unknown[] {
   }
 }
 
-function mark(reference: string, marked: unknown[]) {
+function mark(purchase: string, marked: unknown[]) {
   try {
-    localStorage.setItem(MARK_KEY, JSON.stringify([...marked, reference].slice(-MARK_LIMIT)))
+    localStorage.setItem(MARK_KEY, JSON.stringify([...marked, purchase].slice(-MARK_LIMIT)))
   } catch {
     // bloqueado ou cheio: a limpeza segue, sem a marca
   }
@@ -41,7 +65,7 @@ function mark(reference: string, marked: unknown[]) {
  * As chaves só saem se ainda são as do `cartID` (`removeCartKeys`): com as de um carrinho
  * novo, montado noutra aba, nada sai, e a recarga mostra o carrinho atual.
  *
- * Uma vez por compra: a referência é marcada antes da limpeza, e a marcada não faz nada (o
+ * Uma vez por compra: a compra é marcada antes da limpeza, e a marcada não faz nada (o
  * carrinho da conta volta comprado a cada carga: sem a marca, reabrir esta Confirmação
  * limparia de novo o estado do checkout).
  *
@@ -59,8 +83,9 @@ export function forgetPurchasedCart(
   guestAtLoad: boolean,
 ) {
   const marked = markedReferences()
-  if (marked.includes(reference)) return
-  mark(reference, marked)
+  const purchase = purchaseMark(reference)
+  if (marked.includes(purchase)) return
+  mark(purchase, marked)
   const guest = guestAtLoad || hasGuestCart()
   removeCartKeys(cartID)
   clearCheckout()
