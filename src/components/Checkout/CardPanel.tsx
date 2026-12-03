@@ -313,8 +313,13 @@ export function useCardSend() {
     sendingRef.current = sending
     return sending
   }, [])
-  /** A mensagem sai: o Brick volta ("Confirmar", "Tentar de novo"), ou o Pix foi ao servidor. */
-  const forget = useCallback(() => setProblem(null), [])
+  /**
+   * A mensagem sai: o Brick volta ("Confirmar", "Tentar de novo"), ou o Pix foi ao servidor.
+   * A recusa que o cliente ainda não viu (chegou com o painel fora da tela) fica.
+   */
+  const forget = useCallback(() => {
+    if (!focusRef.current) setProblem(null)
+  }, [])
   /** O foco pedido pela recusa que ninguém viu ainda, lido uma vez só. */
   const takeFocus = useCallback(() => {
     const focus = focusRef.current

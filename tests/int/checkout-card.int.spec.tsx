@@ -1022,6 +1022,34 @@ describe('CardPanel — envio', () => {
       expect(brickPlace()).not.toBeNull()
     })
 
+    test('o "Gerar código Pix" que para antes do servidor (anti-robô sem token) não apaga a recusa do Cartão', async () => {
+      api.initiate.mockResolvedValueOnce(charged('rejected', 'cc_rejected_other_reason'))
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+      await choose('Pix')
+      turnstile.getToken.mockResolvedValueOnce({ token: null, reason: 'failed' })
+      act(() => fireEvent.click(screen.getByRole('button', { name: 'Gerar código Pix' })))
+      await settle()
+      expect(api.initiate).toHaveBeenCalledTimes(1)
+      await choose('Cartão de crédito')
+      expect(
+        within(cardPanel()!).getByText(cardRejectionMessage('cc_rejected_other_reason')),
+      ).toBeTruthy()
+    })
+
+    test('a recusa do Cartão que o cliente ainda não viu não é apagada pelo Pix: aparece na volta, com o foco', async () => {
+      const answer = await sending()
+      await choose('Pix')
+      await answer(charged('rejected', 'cc_rejected_other_reason'))
+      api.initiate.mockResolvedValueOnce(refused(403, ROBOT, { code: 'turnstile' }))
+      act(() => fireEvent.click(screen.getByRole('button', { name: 'Gerar código Pix' })))
+      await settle()
+      expect(api.initiate).toHaveBeenCalledTimes(2)
+      await choose('Cartão de crédito')
+      expect(focusedText()).toBe(cardRejectionMessage('cc_rejected_other_reason'))
+    })
+
     test('aprovado com o Pix marcado → a Confirmação do mesmo jeito', async () => {
       const answer = await sending()
       await choose('Pix')
