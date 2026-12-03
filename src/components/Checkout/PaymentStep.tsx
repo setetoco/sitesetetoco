@@ -241,7 +241,8 @@ function PaymentSkeleton() {
  * (`usePixWatch`): trocar de forma e voltar mostra o mesmo, e com o Cartão marcado o
  * código segue sendo conferido (pago → a Confirmação). O envio do "Pagar" do Cartão
  * também fica aqui (`useCardSend`): trocar de forma no meio dele não o perde nem deixa
- * cobrar de novo. Enquanto alguma espera ou o envio do Cartão roda, a guarda sabe (`paying`): o carrinho que chega comprado não tira o cliente daqui, e as
+ * cobrar de novo. Enquanto alguma espera ou o envio do Cartão roda, a guarda sabe
+ * (`paying`): o carrinho que chega comprado não tira o cliente daqui, e as
  * linhas dela (o resumo, os totais e os painéis) seguem as de antes da compra.
  *
  * Pela guarda:

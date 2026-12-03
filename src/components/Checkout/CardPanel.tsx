@@ -33,6 +33,8 @@ const FAILED = 'Não foi possível carregar o pagamento com cartão. Use o Pix o
 const CPF_ONLY = 'Use o CPF do titular do cartão.'
 /** O prazo para o Brick ficar pronto (o script e o Brick): pendurado, vira a falha. */
 const READY_TIMEOUT_MS = SCRIPT_TIMEOUT_MS
+/** O "Pagar" ainda em envio quando o painel volta à tela (o cliente trocou de forma no meio). */
+const SENDING = 'Seu pagamento com cartão está sendo enviado. Aguarde a resposta.'
 
 /**
  * O tema do Brick (`customization.visual.style.customVariables`, doc "Alterar variáveis
@@ -272,9 +274,9 @@ type CardAttempt = CardProblem | 'paid' | 'left'
  * O envio do "Pagar" do Cartão, para quem monta a tela (a `PaymentStep`): o `CardPanel` só
  * existe com o Cartão marcado, e o envio segue quando o cliente troca de forma no meio.
  * - `send`: um envio por vez (o 2º "Pagar", também o de um painel montado depois, recebe a
- *   Promise do 1º, sem chamar o servidor de novo). A Promise é a que o Brick espera: só
- *   resolve se cobrou (doc "Card Payment Brick", `onSubmit`); rejeitada, o Brick volta ao
- *   formulário. A recusa de antes sai no começo do envio;
+ *   Promise do 1º, sem chamar o servidor de novo; cobrado, nenhum outro envio). A Promise
+ *   é a que o Brick espera: só resolve se cobrou (doc "Card Payment Brick", `onSubmit`);
+ *   rejeitada, o Brick volta ao formulário. A recusa de antes sai no começo do envio;
  * - `problem`: o que o último envio deixou a mostrar, para o painel que estiver na tela
  *   (a recusa segue à vista ao trocar de forma e voltar);
  * - `paying`: do envio até a recusa; cobrado, até a tela sair para a Confirmação (o
@@ -299,14 +301,13 @@ export function useCardSend() {
       .catch((): CardProblem => ({ message: GENERIC, action: 'retry' }))
       .then((found) => {
         setSendingTotal(null)
+        // Cobrado, a trava fica: outro "Pagar" antes de a tela sair recebe esta Promise.
         if (found === 'paid') return
+        sendingRef.current = null
         focusRef.current = found !== 'left'
         setProblem(found === 'left' ? null : found)
         setPaying(false)
         throw new Error('cartão não cobrado')
-      })
-      .finally(() => {
-        sendingRef.current = null
       })
     sendingRef.current = sending
     return sending
@@ -343,16 +344,18 @@ type CardPanelProps = {
  * `update({ amount })` do Brick não muda as parcelas). "Tentar de novo" monta outro (e
  * baixa o SDK de novo, se ele falhou), com o foco no painel.
  *
- * "Pagar" (o `onSubmit` do Brick), uma tentativa por vez, guardada por quem usa
- * (`card`, do `useCardSend`: trocar de forma no meio do envio não o perde, e a recusa
- * que chega com o painel fora da tela leva o foco na volta): só o CPF do titular; token novo do Turnstile; `initiateCheckoutPayment` com o token
- * do cartão, a bandeira, o emissor, as parcelas e o CPF do titular, mais o CPF da
- * compradora, a Entrega e o frete e o total dos produtos que a tela mostra (o valor do
- * Brick nunca vai: quem cobra é o servidor) e a identificação do aparelho, se o script de
- * segurança já a criou (`useDeviceId`). Nada do cartão fica no estado nem no
- * navegador. As respostas:
- * A Promise que o Brick espera só resolve se cobrou; em todo o resto rejeita, também
- * quando a tela sai para a Entrega (sem o CPF da compradora, ou o CEP recusado).
+ * "Pagar" (o `onSubmit` do Brick), uma tentativa por vez, guardada por quem usa (`card`,
+ * do `useCardSend`): trocar de forma no meio do envio não o perde; o painel que volta com
+ * ele ainda em voo mostra só o aviso do envio, sem o Brick (o resultado é do cartão já
+ * enviado, não de outro digitado agora), e a recusa que chega com o painel fora da tela
+ * leva o foco na volta. Vai só o CPF do titular; token novo do Turnstile; o `initiate`
+ * (`usePaymentAttempt`) com o token do cartão, a bandeira, o emissor, as parcelas e o CPF
+ * do titular, mais o CPF da compradora, a Entrega e o frete e o total dos produtos que a
+ * tela mostra (o valor do Brick nunca vai: quem cobra é o servidor) e a identificação do
+ * aparelho, se o script de segurança já a criou (`useDeviceId`). Nada do cartão fica no
+ * estado nem no navegador. A Promise que o Brick espera só resolve se cobrou; em todo o
+ * resto rejeita, também quando a tela sai para a Entrega (sem o CPF da compradora, ou o
+ * CEP recusado). As respostas:
  * - recusado (os status de `NOT_CHARGING`, os que não cobram): a mensagem do
  *   `status_detail` (`cardRejectionMessage`) com o foco, e o Brick volta ao formulário
  *   para outro cartão;
@@ -386,17 +389,16 @@ export function CardPanel({
   const { email, cpf } = useCheckoutState()
   const router = useRouter()
   const {
-    attempt: send,
+    attempt: tryPayment,
     container,
     productsCents,
-  } = usePaymentAttempt({
-    lines,
-    turnstileSiteKey,
-    watch,
-  })
+  } = usePaymentAttempt({ lines, turnstileSiteKey, watch })
 
   const { problem, sendingTotal, takeFocus } = card
-  const [attempt, setAttempt] = useState(0)
+  /** "Tentar de novo" da falha de carga: outro Brick. */
+  const [brickRound, setBrickRound] = useState(0)
+  /** O envio em voo saiu deste painel (o de um painel de antes só mostra o aviso). */
+  const [sentHere, setSentHere] = useState(false)
   const panelRef = useRef<HTMLDivElement>(null)
   const messageRef = useRef<HTMLParagraphElement>(null)
 
@@ -407,7 +409,7 @@ export function CardPanel({
   }, [problem, takeFocus])
 
   const retry = () => {
-    setAttempt((count) => count + 1)
+    setBrickRound((count) => count + 1)
     panelRef.current?.focus()
   }
   /** O Brick volta: com o valor novo conferido, ou para outra tentativa depois da espera. */
@@ -424,7 +426,7 @@ export function CardPanel({
     const holder = formData.payer?.identification
     const holderCpf = holder?.type === 'CPF' ? (holder.number ?? '').replace(/\D/g, '') : ''
     if (!holderCpf) return { message: CPF_ONLY, action: 'retry' }
-    const end = await send(
+    const end = await tryPayment(
       {
         method: 'card',
         token: formData.token,
@@ -471,7 +473,12 @@ export function CardPanel({
     }
   }
 
-  const submit = (formData: CardFormData) => card.send(totalCents, () => pay(formData))
+  const submit = (formData: CardFormData) => {
+    setSentHere(true)
+    return card.send(totalCents, () => pay(formData))
+  }
+  /** O envio de um painel que já saiu da tela ainda sem resposta: nada a pagar agora. */
+  const waiting = sendingTotal !== null && !sentHere
 
   /** A espera do "sendo confirmado" deste painel acabou sem confirmação: o que houve. */
   const unconfirmed =
@@ -491,13 +498,15 @@ export function CardPanel({
       ? { message: GENERIC, action: 'retry' }
       : problem && unconfirmed
         ? { ...problem, message: unconfirmed }
-        : problem
+        : waiting
+          ? { message: SENDING, action: 'wait' }
+          : problem
   const brick = !view || view.action === 'retry'
   /** O botão que traz o Brick de volta (nenhum enquanto a tentativa é conferida). */
   const brickBack =
     view?.action === 'confirm'
       ? 'Confirmar'
-      : view?.action === 'wait' && !watch.confirming
+      : view?.action === 'wait' && !watch.confirming && !waiting
         ? 'Tentar de novo'
         : null
   const brickTotal = sendingTotal ?? totalCents
@@ -511,7 +520,7 @@ export function CardPanel({
     >
       {brick ? (
         <CardBrick
-          key={`${attempt}:${brickTotal}`}
+          key={`${brickRound}:${brickTotal}`}
           publicKey={publicKey}
           totalCents={brickTotal}
           email={email}

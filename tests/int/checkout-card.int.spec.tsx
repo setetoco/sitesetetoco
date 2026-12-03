@@ -645,6 +645,7 @@ describe('CardPanel — envio', () => {
     payer: { email: EMAIL, identification: { type: 'CPF', number: HOLDER_CPF } },
   }
   const CPF_ONLY = 'Use o CPF do titular do cartão.'
+  const SENDING = 'Seu pagamento com cartão está sendo enviado. Aguarde a resposta.'
   const ROBOT = 'Não conseguimos confirmar que você não é um robô. Tente de novo.'
   const BLOCKED =
     'Não conseguimos carregar a verificação de segurança. Confira a internet, desative o bloqueador de anúncios para este site e tente de novo.'
@@ -931,35 +932,42 @@ describe('CardPanel — envio', () => {
 
     // Trocar de forma e voltar monta um painel novo: o envio em voo é guardado por quem
     // monta a tela, e o painel novo não cobra de novo.
-    test('trocar de forma no meio do envio e voltar: o 2º "Pagar" não chama o servidor e acaba com o 1º', async () => {
-      const answers: ((outcome: unknown) => void)[] = []
-      api.initiate.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
-      await renderStep()
-      await choose('Cartão de crédito')
-      const results: string[] = []
-      const track = (promise: Promise<void>) =>
-        promise.then(
-          () => results.push('resolveu'),
-          () => results.push('rejeitou'),
-        )
-      const first = track(lastBrick().settings.callbacks.onSubmit(FORM as never))
-      await settle()
+    test('trocar de forma no meio do envio e voltar: só o aviso do envio, sem Brick para outro cartão; recusado, a mensagem com o foco e o Brick', async () => {
+      const answer = await sending()
       await choose('Pix')
       expect(guard.paying.at(-1)).toBe(true)
       await choose('Cartão de crédito')
-      const second = track(lastBrick().settings.callbacks.onSubmit(FORM as never))
-      await settle()
-      expect(answers).toHaveLength(1)
-      expect(turnstile.getToken).toHaveBeenCalledTimes(1)
+      // o resultado que vem é do cartão já enviado: nada a digitar nem a pagar agora
+      expect(within(cardPanel()!).getByText(SENDING)).toBeTruthy()
+      expect(brickPlace()).toBeNull()
+      expect(within(cardPanel()!).queryByRole('button')).toBeNull()
+      expect(sdk.bricks).toHaveLength(1)
       expect(guard.paying.at(-1)).toBe(true)
-      await act(async () => {
-        answers[0]!(charged('rejected', 'cc_rejected_other_reason'))
-        await Promise.all([first, second])
-      })
-      await settle()
-      expect(results).toEqual(['rejeitou', 'rejeitou'])
+
+      await answer(charged('rejected', 'cc_rejected_other_reason'))
+      expect(api.initiate).toHaveBeenCalledTimes(1)
       expect(guard.paying.at(-1)).toBe(false)
+      expect(within(cardPanel()!).queryByText(SENDING)).toBeNull()
       expect(focusedText()).toBe(cardRejectionMessage('cc_rejected_other_reason'))
+      expect(brickPlace()).not.toBeNull()
+    })
+
+    test('o painel que enviou segue com o Brick dele durante o envio (o aviso é só do painel que voltou)', async () => {
+      const answer = await sending()
+      expect(within(cardPanel()!).queryByText(SENDING)).toBeNull()
+      expect(brickPlace()).not.toBeNull()
+      await answer(charged('approved'))
+    })
+
+    test('cobrado: outro "Pagar" antes de a tela sair não chama o servidor de novo', async () => {
+      api.initiate.mockResolvedValue(charged('approved'))
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('resolveu')
+      expect(await pay()).toBe('resolveu')
+      expect(api.initiate).toHaveBeenCalledTimes(1)
+      expect(router.replace).toHaveBeenCalledTimes(1)
+      expect(guard.paying.at(-1)).toBe(true)
     })
 
     test('a recusa que chega com o Pix marcado aparece na volta ao Cartão, com o foco, uma vez só', async () => {
