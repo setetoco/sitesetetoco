@@ -296,9 +296,11 @@ type CardPanelProps = {
  * Brick nunca vai: quem cobra é o servidor) e a identificação do aparelho, se o script de
  * segurança já a criou (`useDeviceId`). Nada do cartão fica no estado nem no
  * navegador. As respostas:
+ * A Promise que o Brick espera só resolve se cobrou; em todo o resto rejeita, também
+ * quando a tela sai para a Entrega (sem o CPF da compradora, ou o CEP recusado).
  * - recusado (os status de `NOT_CHARGING`, os que não cobram): a mensagem do
- *   `status_detail` (`cardRejectionMessage`) com o foco, e o Brick volta ao formulário (a
- *   Promise rejeita) para outro cartão;
+ *   `status_detail` (`cardRejectionMessage`) com o foco, e o Brick volta ao formulário
+ *   para outro cartão;
  * - qualquer outro status (`approved`, `in_process`, `pending`, `authorized`, um
  *   desconhecido): a Confirmação da tentativa (a Promise resolve);
  * - as recusas do servidor pela `paymentRefusal`, como no Pix: `frete_mudou`/`total_mudou`
@@ -361,15 +363,18 @@ export function CardPanel({
     panelRef.current?.focus()
   }
 
-  /** Uma tentativa: `null` se pagou (ou a tela saiu para a Entrega), senão o que mostrar. */
-  async function pay(formData: CardFormData): Promise<CardProblem | null> {
+  /**
+   * Uma tentativa: `paid` se cobrou (a tela vai à Confirmação); `left` se a tela saiu para a
+   * Entrega sem cobrar (nada a mostrar); senão, o que mostrar.
+   */
+  async function pay(formData: CardFormData): Promise<CardProblem | 'paid' | 'left'> {
     const holder = formData.payer?.identification
     const holderCpf = holder?.type === 'CPF' ? (holder.number ?? '').replace(/\D/g, '') : ''
     if (!holderCpf) return { message: CPF_ONLY, action: 'retry' }
     if (!cpf) {
       requestFocus('cpf')
       router.push('/checkout/entrega')
-      return null
+      return 'left'
     }
     const turnstile = await getToken()
     if (turnstile.token === null) {
@@ -416,7 +421,7 @@ export function CardPanel({
       } catch {
         location.assign(confirmation)
       }
-      return null
+      return 'paid'
     }
     const refused = paymentRefusal(outcome)
     const { message } = refused
@@ -432,7 +437,7 @@ export function CardPanel({
       case 'delivery':
         requestFocus({ field: 'postalCode', message })
         router.push('/checkout/entrega')
-        return null
+        return 'left'
       case 'wait':
         watch.confirm(message, refused.reference)
         return { message, action: 'wait', confirming: true }
@@ -460,11 +465,13 @@ export function CardPanel({
     const sending = pay(formData)
       .catch((): CardProblem => ({ message: GENERIC, action: 'retry' }))
       .then((found) => {
-        setProblem(found)
         setSendingTotal(null)
-        if (found) onPaying(false)
-        // Rejeitada, o Brick volta ao formulário (outro cartão, ou o mesmo corrigido).
-        if (found) throw new Error('cartão não cobrado')
+        if (found === 'paid') return
+        setProblem(found === 'left' ? null : found)
+        onPaying(false)
+        // Rejeitada, o Brick volta ao formulário (outro cartão, ou o mesmo corrigido): só
+        // o que cobrou resolve (doc "Card Payment Brick", `onSubmit`).
+        throw new Error('cartão não cobrado')
       })
       .finally(() => {
         sendingRef.current = null

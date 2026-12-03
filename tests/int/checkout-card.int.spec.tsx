@@ -845,10 +845,13 @@ describe('CardPanel — envio', () => {
     render(tree())
     await settle()
     await choose('Cartão de crédito')
-    await pay()
+    // nada foi pago: o Brick não pode ouvir "deu certo"
+    expect(await pay()).toBe('rejeitou')
     expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/entrega')
     expect(turnstile.getToken).not.toHaveBeenCalled()
     expect(api.initiate).not.toHaveBeenCalled()
+    expect(cardPanel()!.querySelector('p[tabindex="-1"]')).toBeNull()
+    expect(guard.paying.at(-1)).toBe(false)
   })
 
   test('envio duplo → uma chamada só; as duas Promises acabam com ela', async () => {
@@ -1159,8 +1162,11 @@ describe('CardPanel — envio', () => {
     )
     await renderStep()
     await choose('Cartão de crédito')
-    await pay()
+    // nada foi pago: o Brick não pode ouvir "deu certo"
+    expect(await pay()).toBe('rejeitou')
     expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/entrega')
+    expect(cardPanel()!.querySelector('p[tabindex="-1"]')).toBeNull()
+    expect(guard.paying.at(-1)).toBe(false)
   })
 
   test('outra recusa do servidor (Turnstile recusado) → a mensagem dele, o Brick pronto', async () => {
