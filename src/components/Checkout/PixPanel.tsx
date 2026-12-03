@@ -254,6 +254,7 @@ export function usePixWatch() {
   const endFocusRef = useRef(false)
   const sendingRef = useRef(false)
   const [sending, setSending] = useState(false)
+  const [problem, setProblem] = useState<Problem | null>(null)
 
   const paid = (reference: string) =>
     router.replace(`/checkout/confirmacao/${encodeURIComponent(reference)}`)
@@ -324,13 +325,16 @@ export function usePixWatch() {
     setLost(false)
     setRound((value) => value + 1)
   }, [])
-  /** Um envio por vez: com outro em voo (também o de um painel que já saiu da tela), nada roda. */
-  const send = useCallback(async (run: () => Promise<void>) => {
+  /**
+   * Um envio por vez: com outro em voo (também o de um painel que já saiu da tela), nada
+   * roda. A recusa que ele der fica aqui (`problem`), para o painel que estiver na tela.
+   */
+  const send = useCallback(async (run: () => Promise<Problem | null>) => {
     if (sendingRef.current) return
     sendingRef.current = true
     setSending(true)
     try {
-      await run()
+      setProblem(await run())
     } finally {
       sendingRef.current = false
       setSending(false)
@@ -351,8 +355,9 @@ export function usePixWatch() {
     confirming: awaited?.message ?? null,
     unconfirmed: ongoing?.end ?? null,
     lost,
-    /** O "Gerar" em envio. */
+    /** O "Gerar" em envio, e a recusa do último (o painel sai da tela com o Cartão marcado). */
     sending,
+    problem,
     send,
     show,
     confirm,
@@ -369,7 +374,8 @@ export function usePixWatch() {
  *   tela mostra (frete visto e total dos produtos sem o desconto) e a identificação do
  *   aparelho, se o script de segurança já a criou (`useDeviceId`); durante o envio o
  *   botão fica `aria-disabled` e um 2º clique não chama de novo, também depois de trocar
- *   de forma e voltar (o envio é guardado com o Pix, em `pix.send`). Sem o CPF em memória
+ *   de forma e voltar: o envio e a recusa dele são guardados com o Pix (`pix.send`,
+ *   `pix.problem`), e a recusa segue à vista na volta, sem levar o foco de novo. Sem o CPF em memória
  *   (o Pix reaberto não o pede): volta à Entrega com o foco no CPF;
  * - gerado: o código, o QR e a validade (`PixResult`), guardados por quem usa, com a
  *   espera pelo pagamento (`pix`, do `usePixWatch`: trocar de forma e voltar mostra o
@@ -406,7 +412,7 @@ export function PixPanel({
   /** O Pix na tela (gerado ou reaberto) e a espera dele, guardados por quem usa. */
   pix: ReturnType<typeof usePixWatch>
 }) {
-  const { shown, ended, lost, takeEndFocus } = pix
+  const { shown, ended, lost, problem, takeEndFocus } = pix
   const { email, cpf, contact, delivery, shipping, save, requestFocus } = useCheckoutState()
   const { cart, refreshCart } = useCart()
   const cartID = (cart as Cart | undefined)?.id
@@ -418,15 +424,16 @@ export function PixPanel({
   const productsCents = cartSummary(lines).subtotalCents
   const { pixCents } = orderTotals(productsCents, shipping?.seenCents ?? null)
 
-  const [problem, setProblem] = useState<Problem | null>(null)
   /** O código foi gerado neste painel agora (só ele leva o foco ao aparecer). */
   const [fresh, setFresh] = useState(false)
   const messageRef = useRef<HTMLParagraphElement>(null)
   const actionRef = useRef<HTMLButtonElement>(null)
 
-  // A recusa leva o foco à mensagem.
+  // A recusa nova leva o foco à mensagem; a que o painel já achou ao voltar à tela, não.
+  const focusedProblemRef = useRef(problem)
   useEffect(() => {
-    if (problem) messageRef.current?.focus()
+    if (problem && problem !== focusedProblemRef.current) messageRef.current?.focus()
+    focusedProblemRef.current = problem
   }, [problem])
   // O código saiu com o foco no painel: o foco vai ao "Gerar novo código".
   useEffect(() => {
@@ -502,7 +509,7 @@ export function PixPanel({
     }
   }
 
-  const generate = () => pix.send(async () => setProblem(await attempt()))
+  const generate = () => pix.send(attempt)
 
   /** A espera do "sendo confirmado" deste painel acabou sem confirmação: o que houve. */
   const unconfirmed =

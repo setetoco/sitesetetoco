@@ -1,3 +1,5 @@
+import { z } from 'zod'
+
 import type { InitiateOutcome } from './api'
 
 /** O texto do servidor para o Turnstile recusado (spec, Servidor 2): o mesmo sem token. */
@@ -45,7 +47,8 @@ const isDays = (value: unknown): value is number =>
 const daysOf = (details: Record<string, unknown> | undefined): { days?: ShippingDays } => {
   const { prazoMin, prazoMax, chegaAte } = details ?? {}
   if (!isDays(prazoMin) || !isDays(prazoMax) || prazoMin > prazoMax) return {}
-  if (typeof chegaAte !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(chegaAte)) return {}
+  // Um dia que existe, como o estado gravado exige (`CheckoutState`): outro apagaria a Entrega no F5.
+  if (typeof chegaAte !== 'string' || !z.iso.date().safeParse(chegaAte).success) return {}
   return { days: { minDays: prazoMin, maxDays: prazoMax, chegaAte } }
 }
 

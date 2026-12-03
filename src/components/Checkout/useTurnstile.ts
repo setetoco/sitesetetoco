@@ -7,11 +7,11 @@ import { loadScript, SCRIPT_TIMEOUT_MS } from './loadScript'
 /** O script oficial da Cloudflare, com o widget desenhado só quando pedido (`render`). */
 const SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
 
-/**
- * O prazo de uma tentativa (o script e o desafio): pendurada, ela acaba sem token. Não
- * corre enquanto o cliente resolve um desafio com interação (o tempo desse é da Cloudflare).
- */
+/** O prazo de uma tentativa (o script e o desafio), fora da interação: pendurada, ela acaba sem token. */
 const TOKEN_TIMEOUT_MS = SCRIPT_TIMEOUT_MS
+
+/** O teto de um desafio com interação: a validade de um token da Cloudflare (5 min). */
+const INTERACTIVE_TIMEOUT_MS = 300_000
 
 /** A parte da API `window.turnstile` que a loja usa. */
 type TurnstileApi = {
@@ -56,9 +56,11 @@ const loadTurnstile = () => loadScript(SCRIPT_URL, () => window.turnstile)
  * execução sob pedido, invisível salvo se a Cloudflare exigir interação, que sai da
  * página ao dar o token. Script fora do ar, erro ou tempo esgotado → sem token (nada é
  * enviado); sem resposta em 30 s (script ou desafio pendurado) → sem token também, para
- * a tela nunca ficar esperando. Se a Cloudflare pedir interação, esse prazo para enquanto
- * o cliente resolve (quem esgota o tempo ali é ela, pelo `timeout-callback`) e recomeça,
- * inteiro, quando a interação acaba. Sem token, a tentativa diz o motivo (`TurnstileResult`):
+ * a tela nunca ficar esperando. Se a Cloudflare pedir interação, o prazo passa a 5 min
+ * enquanto o cliente resolve (antes disso, quem esgota o tempo é ela, pelo
+ * `timeout-callback`) e volta aos 30 s, inteiros, quando a interação acaba. O painel que
+ * sai da tela leva o desafio junto: a tentativa parada na interação acaba ali, sem token
+ * (as outras seguem: o token ainda pode chegar). Sem token, a tentativa diz o motivo (`TurnstileResult`):
  * a tela diz ao cliente o que fazer quando a verificação nem carregou. Recebe só a
  * chave pública.
  *
@@ -67,6 +69,15 @@ const loadTurnstile = () => loadScript(SCRIPT_URL, () => window.turnstile)
  */
 export function useTurnstile(siteKey: string) {
   const container = useRef<HTMLDivElement>(null)
+  /** O que cada tentativa em curso faz quando o painel sai da tela. */
+  const leaving = useRef(new Set<() => void>())
+
+  useEffect(() => {
+    const attempts = leaving.current
+    return () => {
+      for (const leave of Array.from(attempts)) leave()
+    }
+  }, [])
 
   // Adianta o script; se falhar, a tentativa de pagar carrega de novo e diz o motivo.
   useEffect(() => {
@@ -79,11 +90,17 @@ export function useTurnstile(siteKey: string) {
         let turnstile: TurnstileApi | undefined
         let widget: string | undefined
         let settled = false
+        let interactive = false
         let deadline: ReturnType<typeof setTimeout> | undefined
+        // Sem o lugar do desafio na tela, ninguém mais responde a ele.
+        const leave = () => {
+          if (interactive) finish(null)
+        }
         const finish = (token: string | null) => {
           if (settled) return
           settled = true
           clearTimeout(deadline)
+          leaving.current.delete(leave)
           // Sem a API até aqui, a verificação não carregou.
           resolve(token ? { token } : { token: null, reason: turnstile ? 'failed' : 'blocked' })
           // Depois de o `render` devolver o id (o retorno pode chegar dentro dele).
@@ -91,11 +108,17 @@ export function useTurnstile(siteKey: string) {
             if (widget !== undefined) turnstile?.remove(widget)
           })
         }
-        const startDeadline = () => {
+        const startDeadline = (nowInteractive: boolean) => {
+          interactive = nowInteractive
           clearTimeout(deadline)
-          if (!settled) deadline = setTimeout(() => finish(null), TOKEN_TIMEOUT_MS)
+          if (settled) return
+          deadline = setTimeout(
+            () => finish(null),
+            nowInteractive ? INTERACTIVE_TIMEOUT_MS : TOKEN_TIMEOUT_MS,
+          )
         }
-        startDeadline()
+        leaving.current.add(leave)
+        startDeadline(false)
         loadTurnstile().then(
           (api) => {
             turnstile = api
@@ -111,8 +134,8 @@ export function useTurnstile(siteKey: string) {
                 callback: (token) => finish(token),
                 'error-callback': () => finish(null),
                 'timeout-callback': () => finish(null),
-                'before-interactive-callback': () => clearTimeout(deadline),
-                'after-interactive-callback': startDeadline,
+                'before-interactive-callback': () => startDeadline(true),
+                'after-interactive-callback': () => startDeadline(false),
               })
               if (widget === undefined) finish(null)
               else api.execute(widget)

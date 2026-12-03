@@ -493,6 +493,50 @@ describe('PixPanel — respostas de erro', () => {
     })
   })
 
+  describe('a recusa é guardada com o Pix, não com o painel (que sai da tela com o Cartão marcado)', () => {
+    const message = 'O frete mudou para R$ 31,90. Confira o novo total e confirme.'
+    const changed = {
+      status: 200,
+      body: refused(409, message, { code: 'frete_mudou', details: { cents: 3190 } }),
+    }
+    const radio = (name: string) =>
+      within(screen.getByRole('radiogroup', { name: 'Forma de pagamento' })).getByRole('radio', {
+        name,
+      })
+
+    test('a recusa chega com o Cartão marcado: de volta ao Pix, a mensagem com o foco e o "Confirmar", nunca um "Gerar" direto', async () => {
+      let answer!: (reply: Reply) => void
+      initiate.mockReturnValueOnce(new Promise<Reply>((resolve) => (answer = resolve)))
+      await renderStep()
+      await choosePix()
+      await generate()
+      await settle()
+      await click(radio('Cartão de crédito'))
+      await choosePix()
+      await act(async () => answer(changed))
+      await settle()
+
+      expect(focusedText()).toBe(message)
+      expect(button('Confirmar')).toBeTruthy()
+      expect(screen.queryByRole('button', { name: 'Gerar código Pix' })).toBeNull()
+    })
+
+    test('a recusa já vista, trocar para Cartão e voltar: segue à vista com o "Confirmar", sem pular o foco', async () => {
+      initiate.mockResolvedValueOnce(changed)
+      await renderStep()
+      await choosePix()
+      await generate()
+      await settle()
+      await click(radio('Cartão de crédito'))
+      radio('Pix').focus()
+      await choosePix()
+
+      expect(within(panel()).getByText(message)).toBeTruthy()
+      expect(button('Confirmar')).toBeTruthy()
+      expect(document.activeElement).toBe(radio('Pix'))
+    })
+  })
+
   describe('total_mudou', () => {
     const CHANGED = 'O total dos produtos mudou para R$ 70,00. Confira o novo total e confirme.'
     const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
@@ -1958,6 +2002,34 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
       await act(async () => options['timeout-callback']!())
       expect(seen.token).toEqual({ token: null, reason: 'failed' })
       expect(api.remove.mock.calls).toEqual([['w1']])
+    })
+
+    test('o painel sai da tela no meio da interação (o desafio foi junto): a tentativa acaba na hora, sem token, e o widget sai', async () => {
+      const { api, seen, options } = await challenged()
+      await act(async () => options['before-interactive-callback']!())
+      cleanup()
+      await advance(0)
+      expect(seen.token).toEqual({ token: null, reason: 'failed' })
+      expect(api.remove.mock.calls).toEqual([['w1']])
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    test('sem interação, o painel sair da tela não acaba a tentativa: o token ainda chega', async () => {
+      const { seen, options } = await challenged()
+      cleanup()
+      await advance(0)
+      expect(seen.token).toBeUndefined()
+      await act(async () => options.callback('cf-token-tardio'))
+      expect(seen.token).toEqual({ token: 'cf-token-tardio' })
+    })
+
+    test('a interação tem o teto dela: 5 min (a validade de um token) sem nenhuma resposta → sem token, `failed`', async () => {
+      const { seen, options } = await challenged()
+      await act(async () => options['before-interactive-callback']!())
+      await advance(299_999)
+      expect(seen.token).toBeUndefined()
+      await advance(1)
+      expect(seen.token).toEqual({ token: null, reason: 'failed' })
     })
 
     test('saiu da interação e a Cloudflare não responde: o prazo de 30 s volta a correr, inteiro', async () => {

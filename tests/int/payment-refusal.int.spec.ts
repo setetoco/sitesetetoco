@@ -45,6 +45,8 @@ describe('paymentRefusal', () => {
     ['prazo negativo', { prazoMin: -1, prazoMax: 9, chegaAte: '2026-12-15' }],
     ['mínimo acima do máximo', { prazoMin: 10, prazoMax: 9, chegaAte: '2026-12-15' }],
     ['dia fora do formato', { prazoMin: 6, prazoMax: 9, chegaAte: '15/12/2026' }],
+    // o estado gravado só aceita um dia que existe: outro apagaria a Entrega no F5
+    ['dia que não existe', { prazoMin: 6, prazoMax: 9, chegaAte: '2026-02-30' }],
   ])('frete_mudou com o prazo torto (%s): confirmar o frete novo, sem prazo', (_, days) => {
     expect(paymentRefusal(fail(409, 'frete_mudou', { cents: 3190, ...days }))).toEqual({
       action: 'confirm',
