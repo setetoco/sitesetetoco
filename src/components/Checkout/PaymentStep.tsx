@@ -239,7 +239,8 @@ function PaymentSkeleton() {
  * cliente quando ela chega. O Pix na tela (gerado ou reaberto) e a espera pelo pagamento dele ficam aqui
  * (`usePixWatch`): trocar de forma e voltar mostra o mesmo, e com o Cartão marcado o
  * código segue sendo conferido (pago → a Confirmação). Enquanto alguma espera roda, a
- * guarda sabe (`paying`): o carrinho que chega comprado não tira o cliente daqui.
+ * guarda sabe (`paying`): o carrinho que chega comprado não tira o cliente daqui, e as
+ * linhas dela (o resumo, os totais e os painéis) seguem as de antes da compra.
  *
  * Pela guarda:
  * - `checking`: o esqueleto;

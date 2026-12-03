@@ -12,6 +12,7 @@ import {
 import { takePurchasedCartNotice } from '@/components/Cart/purchasedCart'
 import { PurchasedCartWatch } from '@/components/Cart/PurchasedCartWatch'
 import { useCheckoutGuard } from '@/components/Checkout/useCheckoutGuard'
+import { cartSummary, type CartLineData } from '@/lib/cart/lines'
 import type { CheckoutContact, CheckoutDelivery } from '@/lib/checkout/contract'
 import type { Cart } from '@/payload-types'
 
@@ -579,6 +580,109 @@ describe('useCheckoutGuard — o carrinho de convidado já comprado sai do naveg
     renderGuard('pagamento', { cart: cartWith(vela(0)), paying: true })
     expect(router.replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
     expect(replace).not.toHaveBeenCalled()
+  })
+
+  /**
+   * O Important do `/code-review` do item (a) da Arrumação: na espera acima, o carrinho
+   * relido chega comprado e com o estoque que a própria compra baixou; a linha virava
+   * "acima do estoque" (ou "Indisponível") e saía do Subtotal: o resumo e os totais do
+   * Pagamento caíam para R$ 0,00 enquanto a tela esperava. Enquanto a guarda segura o
+   * carrinho comprado, as linhas são as da última vez em que ele podia ser pago.
+   */
+  describe('as linhas na espera do pagamento (`paying` com o carrinho comprado)', () => {
+    /** `quantity` velas (R$ 24,90 cada) numa linha, com `inventory` no estoque. */
+    const velas = (quantity: number, inventory: number): Item => ({ ...vela(inventory), quantity })
+    const boughtAt = PURCHASED_CART.purchasedAt
+
+    /** A guarda do Pagamento (Pix reaberto: sem pedir o CPF) com o carrinho que o teste relê. */
+    function renderPaying(cart: Cart, paying: boolean) {
+      deliverySaved()
+      nav.pathname = '/checkout/pagamento'
+      return renderHook(
+        (props: { paying: boolean }) => ({
+          guard: useCheckoutGuard('pagamento', { pixReopen: 'available', paying: props.paying }),
+          plugin: useFakeCart() as RefreshableCart,
+        }),
+        { initialProps: { paying }, wrapper: shopWrapper(cart) },
+      )
+    }
+    /** O carrinho lido de novo (a aba volta à vista; o 409 do pagamento) chega assim. */
+    const readAgain = async (result: { current: { plugin: RefreshableCart } }, cart: Cart) => {
+      server.mockImplementation(async (action) => {
+        if (action === 'refresh') return cart
+        throw new Error(`pedido inesperado: ${action}`)
+      })
+      await act(() => result.current.plugin.refreshCart())
+    }
+    const shown = (lines: CartLineData[]) =>
+      lines.map(({ status, quantity, lineCents }) => ({ status, quantity, lineCents }))
+
+    test.each<[string, number, CartLineData['status']]>([
+      // Estoque 3, compra de 2: sobra 1, e a linha de 2 fica acima do estoque.
+      ['acima do estoque', 1, 'overStock'],
+      // A compra levou as últimas 2 unidades.
+      ['indisponível', 0, 'unavailable'],
+    ])(
+      'o carrinho relido comprado, com a linha %s pela própria compra → as linhas e o Subtotal seguem os de antes; acabada a espera, valem as de agora',
+      async (_case, left, status) => {
+        const { result, rerender } = renderPaying(cartWith(velas(2, 2 + left)), true)
+        const before = result.current.guard.lines
+        expect(shown(before)).toEqual([{ status: 'ok', quantity: 2, lineCents: 4980 }])
+
+        await readAgain(result, { ...cartWith(velas(2, left)), purchasedAt: boughtAt })
+        expect(result.current.guard.status).toBe('ready')
+        expect(result.current.guard.lines).toEqual(before)
+        expect(cartSummary(result.current.guard.lines).subtotalCents).toBe(4980)
+        expect(replace).not.toHaveBeenCalled()
+        expect(router.replace).not.toHaveBeenCalled()
+
+        // A espera acabou sem confirmação: o carrinho comprado sai, julgado pelo estoque de agora.
+        rerender({ paying: false })
+        expect(result.current.guard.status).toBe('checking')
+        expect(shown(result.current.guard.lines)).toEqual([
+          { status, quantity: 2, lineCents: 4980 },
+        ])
+        expect(replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
+      },
+    )
+
+    // Fora da espera de um carrinho comprado, nada muda: a regra do item (a) e a guarda.
+    test.each<[string, boolean]>([
+      ['sem `paying`', false],
+      ['com `paying`', true],
+    ])(
+      '%s, o carrinho relido NÃO comprado com a linha acima do estoque → a linha de agora, fora do Subtotal, e o /carrinho',
+      async (_case, paying) => {
+        const { result } = renderPaying(cartWith(velas(2, 3)), paying)
+        expect(result.current.guard.status).toBe('ready')
+
+        await readAgain(result, cartWith(velas(2, 1)))
+        expect(shown(result.current.guard.lines)).toEqual([
+          { status: 'overStock', quantity: 2, lineCents: 4980 },
+        ])
+        expect(cartSummary(result.current.guard.lines).subtotalCents).toBe(0)
+        expect(result.current.guard.status).toBe('checking')
+        expect(router.replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
+        expect(replace).not.toHaveBeenCalled()
+      },
+    )
+
+    // O carrinho mudado noutra aba com o código Pix à vista: a tentativa nova manda o
+    // total do carrinho de agora. Só o comprado fica como estava, no último valor pronto.
+    test('com `paying`, o carrinho não comprado que muda segue o de agora; comprado depois, fica nesse último', async () => {
+      const { result } = renderPaying(cartWith(velas(2, 4)), true)
+      await readAgain(result, cartWith(velas(3, 4)))
+      expect(result.current.guard.status).toBe('ready')
+      expect(shown(result.current.guard.lines)).toEqual([
+        { status: 'ok', quantity: 3, lineCents: 7470 },
+      ])
+
+      await readAgain(result, { ...cartWith(velas(3, 1)), purchasedAt: boughtAt })
+      expect(result.current.guard.status).toBe('ready')
+      expect(shown(result.current.guard.lines)).toEqual([
+        { status: 'ok', quantity: 3, lineCents: 7470 },
+      ])
+    })
   })
 
   test('o plugin regrava as chaves antes de a página sair → elas saem de novo ao sair', () => {

@@ -2,7 +2,7 @@
 
 import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import { useRouter } from 'next/navigation'
-import { useEffect } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { z } from 'zod'
 
 import { usePurchasedCartExit } from '@/components/Cart/PurchasedCartWatch'
@@ -44,6 +44,12 @@ const hasCompleteDelivery = ({ email, contact, delivery, shipping }: CheckoutDat
  * segue pronta e a espera leva à Confirmação, onde o cliente vê o pedido e o carrinho sai.
  * É o Pix pago no app do banco: ao voltar à aba, o carrinho é lido de novo na mesma hora em
  * que o estado é conferido. Acabada a espera sem confirmação, vale o parágrafo acima.
+ * Enquanto a guarda segura o carrinho comprado, as `lines` são as da última vez em que a
+ * tela esteve pronta com ele ainda por comprar: o carrinho como o cliente o pagou. O relido
+ * já vem com o estoque que a própria compra baixou, e a linha, julgada por ele, sairia do
+ * Subtotal (acima do estoque ou indisponível): o resumo e os totais cairiam no meio da espera.
+ * Só o comprado fica assim: o que muda sem estar comprado (outra aba) segue o de agora, e é
+ * dele o total de uma tentativa nova (a do carrinho comprado o servidor recusa antes do total).
  *
  * Depois, nesta ordem, com `router.replace` (o "voltar" do navegador não prende o
  * cliente; `checking` enquanto isso):
@@ -60,8 +66,9 @@ const hasCompleteDelivery = ({ email, contact, delivery, shipping }: CheckoutDat
  * qualquer valor. Por isso chame a rota do Pix sem esperar `ready` (sem o CPF, o
  * `status` fica `checking` até ela responder); erro da rota vira `'none'`.
  *
- * `lines` são as linhas do carrinho (as da `/carrinho`): o resumo e o pagamento
- * usam estas, sem montar de novo.
+ * `lines` são as linhas do carrinho (as da `/carrinho`; na espera com o carrinho
+ * comprado, as de antes da compra: ver `paying`): o resumo e o pagamento usam estas,
+ * sem montar de novo.
  */
 export function useCheckoutGuard(
   step: 'entrega' | 'pagamento',
@@ -77,7 +84,11 @@ export function useCheckoutGuard(
   const { requestFocus } = checkout
   const router = useRouter()
   const leaving = usePurchasedCartExit(paying)
-  const lines = toCartLines(cart, stock)
+  const current = useMemo(() => toCartLines(cart, stock), [cart, stock])
+  /** O carrinho comprado que a espera do pagamento segura (ver `paying`). */
+  const held = paying && Boolean(cart?.purchasedAt)
+  /** As linhas da última vez em que a tela esteve pronta sem segurar um carrinho comprado. */
+  const [payable, setPayable] = useState<CartLineData[] | null>(null)
 
   let status: 'checking' | 'ready' | 'error' = 'ready'
   let redirect: '/carrinho' | '/checkout/entrega' | null = null
@@ -88,9 +99,9 @@ export function useCheckoutGuard(
     status = 'checking'
   } else if (cartState === 'error') {
     status = 'error'
-  } else if (paying && cart?.purchasedAt) {
+  } else if (held) {
     // pronta: a espera do pagamento leva à Confirmação
-  } else if (cart?.purchasedAt || !cartSummary(lines).canCheckout) {
+  } else if (cart?.purchasedAt || !cartSummary(current).canCheckout) {
     redirect = '/carrinho'
   } else if (payment && !hasCompleteDelivery(checkout)) {
     redirect = '/checkout/entrega'
@@ -101,6 +112,7 @@ export function useCheckoutGuard(
     focusCpf = true
   }
   if (redirect) status = 'checking'
+  if (status === 'ready' && !held && payable !== current) setPayable(current)
 
   useEffect(() => {
     if (!redirect) return
@@ -108,5 +120,5 @@ export function useCheckoutGuard(
     router.replace(redirect)
   }, [redirect, focusCpf, requestFocus, router])
 
-  return { status, lines }
+  return { status, lines: held ? (payable ?? current) : current }
 }
