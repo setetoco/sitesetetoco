@@ -581,7 +581,7 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
     })
   })
 
-  test('um pagamento achado falha na leitura → vai ao log (só ids, nome e código do erro) e os outros achados são aplicados', async () => {
+  test('um aprovado achado falha na leitura → vai ao log (só ids, nome e código do erro) e os outros aprovados achados são aplicados', async () => {
     const a = await unanswered()
     const brokenId = String(Number(a.paymentId) + 1)
     found = () => [
@@ -612,6 +612,42 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
       log.mockRestore()
     }
   })
+
+  const REJECTED = { status: 'rejected', status_detail: 'cc_rejected_other_reason' } as const
+
+  test.each([
+    ['um aprovado', APPROVED],
+    ['um pagamento em análise', { status: 'in_process', status_detail: 'pending_review_manual' }],
+  ] as const)(
+    '%s achado falha na leitura → o recusado achado depois não é lido nem aplicado: a tentativa segue pendente e sem `paymentId`, e a consulta seguinte tenta de novo',
+    async (_, change) => {
+      const a = await unanswered()
+      const rejectedId = String(Number(a.paymentId) + 1)
+      const rejected = { id: rejectedId, status: 'rejected' }
+      const failing = { id: a.paymentId, status: change.status }
+      // O aprovado vai na frente mesmo vindo depois na busca; o resto, na ordem da busca.
+      found = () => (change.status === 'approved' ? [rejected, failing] : [failing, rejected])
+      // Os dois com a referência e o valor da tentativa: o recusado, aplicado, ficaria com ela.
+      let down = true
+      mp = (id) => {
+        if (id === rejectedId) return a.payment({ id: Number(rejectedId), ...REJECTED })
+        if (down) throw new Error('fetch failed')
+        return a.payment(change)
+      }
+      expect(await a.at(11_000)).toEqual({ estado: 'aguardando' })
+      expect(reads).toEqual([a.paymentId])
+      const tx = await a.tx()
+      expect(tx.status).toBe('pending')
+      expect(tx.mercadopago?.paymentId ?? null).toBeNull()
+
+      // O MP volta: o pagamento que tinha falhado é aplicado e fica com a tentativa.
+      down = false
+      reads = []
+      await a.at(22_000)
+      expect(reads[0]).toBe(a.paymentId)
+      expect((await a.tx()).mercadopago?.paymentId).toBe(a.paymentId)
+    },
+  )
 
   test('cartão aprovado achado e a criação do pedido falha → o `paymentId` fica gravado com o detalhe do status: "aguardando", nunca "em análise"; a leitura seguinte cria o pedido', async () => {
     const a = await unanswered(APPROVED)
