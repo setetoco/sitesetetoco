@@ -4,7 +4,7 @@ import { cardRejectionMessage } from '@/lib/checkout/cardMessages'
 
 /**
  * Etapa 11, tarefa 8: cartão recusado → mensagem em pt-BR pelo `status_detail` do
- * Mercado Pago (lista oficial: Checkout Transparente, "Resultados de cobrança"). O que
+ * Mercado Pago (lista oficial: API de Payments, "Resultados da criação de um pagamento"). O que
  * houve + o que fazer, sem culpar o cliente; código desconhecido → texto genérico.
  */
 
@@ -60,8 +60,28 @@ describe('cardRejectionMessage: status_detail do cartão recusado → texto para
       'cc_rejected_card_error',
       'Não foi possível processar o cartão agora. Tente de novo em alguns minutos, use outro cartão ou pague com Pix.',
     ],
+    // Códigos da lista oficial (03/12/2026) que usam um texto que já existia, do mesmo sentido.
+    [
+      'cc_rejected_3ds_mandatory',
+      'Não foi possível aprovar o pagamento com este cartão. Use outro cartão ou pague com Pix.',
+    ],
+    ['rejected_by_bank', 'O banco recusou o pagamento. Use outro cartão ou pague com Pix.'],
+    [
+      'insufficient_amount',
+      'O cartão não tem limite disponível para esta compra. Use outro cartão ou pague com Pix.',
+    ],
   ])('%s', (statusDetail, message) => {
     expect(cardRejectionMessage(statusDetail)).toBe(message)
+  })
+
+  // Da lista oficial, sem texto próprio ainda (esperam a tabela de textos do dono) ou sem
+  // nada que o cliente possa fazer além de trocar de forma de pagamento.
+  test.each([
+    ['cc_rejected_card_type_not_allowed'],
+    ['rejected_insufficient_data'],
+    ['rejected_by_regulations'],
+  ])('%s → texto genérico', (statusDetail) => {
+    expect(cardRejectionMessage(statusDetail)).toBe(GENERIC)
   })
 
   test.each([['cc_rejected_codigo_novo'], [''], ['toString'], ['__proto__']])(
