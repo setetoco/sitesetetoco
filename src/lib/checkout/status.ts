@@ -3,6 +3,7 @@ import { createLocalReq, type Payload } from 'payload'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 import { saoPauloDayKey } from '@/lib/locale'
 import { idOf } from '@/lib/product/stock'
+import { safeErrorFields } from '@/lib/safeErrorFields'
 import { addBusinessDays } from '@/lib/shipping/deliveryDate'
 import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
 import { pixExpired, sameReference, settlePayment } from '@/payments/mercadopago/settle'
@@ -63,11 +64,11 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
         }
         tx = (await findAttempt(payload, reference)) ?? tx
       } catch (error) {
-        // MP fora ou sem Access Token: vale o que o banco tem. Só o tipo do erro no log.
+        // MP fora ou sem Access Token: vale o que o banco tem. Só o nome e o código do erro no log.
         payload.logger.error({
           msg: 'Estado da compra: falha ao ler o pagamento no Mercado Pago',
           transactionID: tx.id,
-          errorName: (error as Error)?.name,
+          ...safeErrorFields(error),
         })
       }
     }

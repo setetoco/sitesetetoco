@@ -194,20 +194,38 @@ function errorNames(source: string): string[] {
   return [...names]
 }
 
+/** Diz se os argumentos de um log do fonte leem um erro fora de `safeErrorFields`. */
+function readsRawError(source: string): (args: string) => boolean {
+  const rawError = new RegExp(`\\b(?:${errorNames(source).join('|')})\\b`)
+  return (args) => rawError.test(args.replace(SAFE_ERROR, ''))
+}
+
 /**
  * Logs do fonte que levam dado pessoal, o link, o registro inteiro, um erro ou
  * o número do pedido fora da função segura de cada um, mais as funções de log
  * passadas adiante sem chamada.
  */
 function orderLogOffenders(source: string): string[] {
-  const rawError = new RegExp(`\\b(?:${errorNames(source).join('|')})\\b`)
+  const rawError = readsRawError(source)
   return [
     ...logArguments(source).filter(
       (args) =>
         [PERSONAL, ACCESS_LINK, WHOLE_RECORD].some((p) => p.test(args)) ||
-        rawError.test(args.replace(SAFE_ERROR, '')) ||
+        rawError(args) ||
         RAW_ORDER_ID.test(args.replace(SAFE_ORDER_ID, '')),
     ),
+    ...(source.match(LOG_AS_VALUE) ?? []),
+  ]
+}
+
+/**
+ * Logs do fonte que leem um erro fora de `safeErrorFields`, mais as funções de log
+ * passadas adiante sem chamada. Só a regra do erro: os ids da transação e do pagamento
+ * (`tx.id`, `paymentId`) são nossos ou do Mercado Pago e entram como estão.
+ */
+function errorLogOffenders(source: string): string[] {
+  return [
+    ...logArguments(source).filter(readsRawError(source)),
     ...(source.match(LOG_AS_VALUE) ?? []),
   ]
 }
@@ -297,5 +315,46 @@ describe('link de acesso ao pedido fora dos logs', () => {
     "payload.logger.info({ msg: 'x', orderID: safeOrderID(orderID) })",
   ])('a trava deixa passar o número do pedido e o erro pelas funções seguras: %s', (source) => {
     expect(orderLogOffenders(source)).toEqual([])
+  })
+})
+
+/**
+ * Pagamento e checkout: o erro do banco se chama só `Error`, e a mensagem dele repete
+ * os parâmetros da consulta. Nos logs daqui o erro também só entra por
+ * `safeErrorFields` (nome e código), nunca por `(error as Error)?.name` nem inteiro.
+ */
+const ERROR_LOG_DIRS = ['src/payments', 'src/lib/checkout']
+const errorLogFiles = ERROR_LOG_DIRS.flatMap(filesUnder).filter((f) => /\.[cm]?[jt]sx?$/.test(f))
+
+describe('erro só por `safeErrorFields` nos logs do pagamento e do checkout', () => {
+  test('as pastas vigiadas têm código (a trava não vigia caminho errado)', () => {
+    for (const dir of ERROR_LOG_DIRS) {
+      expect(errorLogFiles.some((f) => f.startsWith(path.join(dir)))).toBe(true)
+    }
+  })
+
+  test('nenhum log lê o erro fora de `safeErrorFields`, nem a função de log é passada adiante', () => {
+    const offenders = errorLogFiles.flatMap((f) =>
+      errorLogOffenders(read(f)).map((hit) => `${f}: ${hit.replace(/\s+/g, ' ').trim()}`),
+    )
+    expect(offenders).toEqual([])
+  })
+
+  test.each([
+    "payload.logger.error({ msg: 'x', transactionID: tx.id, errorName: (error as Error)?.name })",
+    "try { run() } catch (updateError) { payload.logger.error({ msg: 'x', transactionID, errorName: (updateError as Error)?.name }) }",
+    "payload.logger.error({ msg: 'x', paymentId: dataId, error })",
+    "payload.logger.error({ msg: 'x', transactionID: tx.id, ...safeErrorFields(error), error })",
+    'client.getPayment(paymentId).catch(payload.logger.error)',
+  ])('a trava reprova o erro fora da função segura: %s', (source) => {
+    expect(errorLogOffenders(source)).toHaveLength(1)
+  })
+
+  test.each([
+    "payload.logger.error({ msg: 'x', transactionID: tx.id, ...safeErrorFields(error) })",
+    "try { run() } catch (updateError) { payload.logger.error({ msg: 'x', transactionID, ...safeErrorFields(updateError) }) }",
+    "payload.logger.warn({ msg: 'Pix anterior não cancelado', transactionID: tx.id, paymentId })",
+  ])('a trava deixa passar os ids e o erro pela função segura: %s', (source) => {
+    expect(errorLogOffenders(source)).toEqual([])
   })
 })

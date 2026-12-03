@@ -251,6 +251,12 @@ beforeAll(async () => {
   ).id
 })
 
+/** O formato do erro do banco (`DrizzleQueryError`): nome `Error`, parâmetros na mensagem, código em `cause`. */
+const databaseError = (code: string) =>
+  Object.assign(new Error('Failed query: update …\nparams: cliente@exemplo.com.br'), {
+    cause: Object.assign(new Error('banco indisponível'), { code }),
+  })
+
 /** A gravação do pagamento na transação (depois do createPayment) falha uma vez. */
 function failPaymentWrite(error: Error) {
   const updateOne = payload.db.updateOne.bind(payload.db)
@@ -562,6 +568,26 @@ describe('iniciar pagamento no Mercado Pago', () => {
     expect(logged).not.toContain('recusa do MP')
   })
 
+  test('MP recusou e gravar failed falhou no banco: os dois logs levam o nome e o código do erro, sem a mensagem', async () => {
+    fail = Object.assign(new RangeError('recusa do MP'), { status: 400 })
+    vi.spyOn(payload, 'update').mockRejectedValueOnce(databaseError('57P01'))
+    const log = vi.spyOn(payload.logger, 'error')
+    const { txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
+    expect(log.mock.calls.map(([entry]) => entry)).toEqual([
+      {
+        msg: 'Falha ao marcar a transação como failed',
+        transactionID: txs[0]!.id,
+        errorName: 'Error',
+        code: '57P01',
+      },
+      {
+        msg: 'Falha ao criar pagamento no Mercado Pago',
+        transactionID: txs[0]!.id,
+        errorName: 'RangeError',
+      },
+    ])
+  })
+
   test('MP criou o pagamento e a gravação no banco falhou com 4xx do Payload: transação fica pending (o webhook acha pela referência)', async () => {
     failPaymentWrite(Object.assign(new Error('validação do Payload'), { status: 400 }))
     const { result, txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
@@ -787,8 +813,9 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
   test('(c) busca no MP falhou → 503, nenhuma transação nova, a antiga continua pending', async () => {
     const { cart, old } = await unansweredAttempt(3)
     search = async () => {
-      throw new Error('fetch failed')
+      throw Object.assign(new Error('fetch failed'), { cause: { code: 'ECONNRESET' } })
     }
+    const log = vi.spyOn(payload.logger, 'error')
     const { result, txs } = await initiateOn(cart, PIX)
     expect(result).toMatchObject({
       error: true,
@@ -797,6 +824,15 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     })
     expect(calls).toHaveLength(1)
     expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+    // Só o id da transação, o nome e o código do erro.
+    expect(log.mock.calls.map(([entry]) => entry)).toEqual([
+      {
+        msg: 'Falha ao buscar a tentativa anterior no Mercado Pago',
+        transactionID: old.id,
+        errorName: 'Error',
+        code: 'ECONNRESET',
+      },
+    ])
   })
 
   test('(d) tentativa anterior sem resposta há menos de 2 min → 409 com a referência dela, sem buscar nem cobrar', async () => {
@@ -1667,10 +1703,10 @@ describe('carrinho comprado por um Pix: os outros Pix pendentes dele são cancel
     await expectPurchased(setup, 'cancelled', [`cancel:${setup.openId}`])
   })
 
-  test('cancelamento falhou (rede) → 409 igual, o outro Pix fica pending e o log leva só ids e o nome do erro', async () => {
+  test('cancelamento falhou (rede) → 409 igual, o outro Pix fica pending e o log leva só ids, o nome e o código do erro', async () => {
     const setup = await paidAndOpenPix()
     cancelPaid = async () => {
-      throw new TypeError('fetch failed')
+      throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } })
     }
     const logError = vi.spyOn(payload.logger, 'error')
     const logWarn = vi.spyOn(payload.logger, 'warn')
@@ -1680,6 +1716,7 @@ describe('carrinho comprado por um Pix: os outros Pix pendentes dele são cancel
         msg: 'Falha ao cancelar o Pix anterior no Mercado Pago',
         transactionID: setup.open.id,
         errorName: 'TypeError',
+        code: 'ECONNRESET',
       },
     ])
     expect(logWarn.mock.calls.map(([entry]) => entry)).toEqual([
@@ -1687,12 +1724,12 @@ describe('carrinho comprado por um Pix: os outros Pix pendentes dele são cancel
     ])
   })
 
-  test('gravar o cancelamento falhou (banco) → 409 igual, log só com ids e o nome do erro', async () => {
+  test('gravar o cancelamento falhou (banco) → 409 igual, log só com ids, o nome e o código do erro', async () => {
     const setup = await paidAndOpenPix()
     const updateOne = payload.db.updateOne.bind(payload.db)
     vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) => {
       if ((args.data as { status?: string }).status === 'cancelled') {
-        throw new RangeError('banco indisponível')
+        throw databaseError('57P01')
       }
       return updateOne(args)
     })
@@ -1702,7 +1739,8 @@ describe('carrinho comprado por um Pix: os outros Pix pendentes dele são cancel
       {
         msg: 'Falha ao cancelar o outro Pix do carrinho já comprado',
         transactionID: setup.open.id,
-        errorName: 'RangeError',
+        errorName: 'Error',
+        code: '57P01',
       },
     ])
   })

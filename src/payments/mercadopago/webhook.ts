@@ -1,6 +1,8 @@
 import { InvalidWebhookSignatureError, WebhookSignatureValidator } from 'mercadopago'
 import type { Endpoint } from 'payload'
 
+import { safeErrorFields } from '@/lib/safeErrorFields'
+
 import type { MercadoPagoGateway, PaymentResponse } from './client'
 import { settlePayment } from './settle'
 
@@ -88,7 +90,7 @@ export const webhookEndpoint = (gateway: () => MercadoPagoGateway): Endpoint => 
       payload.logger.error({
         msg: 'Falha ao consultar pagamento no Mercado Pago',
         paymentId: dataId,
-        errorName: (error as Error)?.name,
+        ...safeErrorFields(error),
       })
       return json({ message: 'Tente de novo.' }, 500)
     }

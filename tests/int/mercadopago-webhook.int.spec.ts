@@ -518,6 +518,24 @@ describe('webhook do Mercado Pago: liquidação', () => {
     payments.set(id, Object.assign(new Error('internal_error'), { status: 500 }) as never)
     expect((await notify(id)).status).toBe(500)
   })
+
+  test('falha ao consultar o MP: o log leva o id do pagamento, o nome e o código do erro, sem a mensagem', async () => {
+    const id = nextId()
+    const down = Object.assign(new Error('fetch failed: cliente@exemplo.com.br'), {
+      cause: { code: 'ECONNRESET' },
+    })
+    payments.set(id, down as never)
+    const log = vi.spyOn(payload.logger, 'error')
+    expect((await notify(id)).status).toBe(500)
+    expect(log.mock.calls.map(([entry]) => entry)).toEqual([
+      {
+        msg: 'Falha ao consultar pagamento no Mercado Pago',
+        paymentId: id,
+        errorName: 'Error',
+        code: 'ECONNRESET',
+      },
+    ])
+  })
 })
 
 describe('webhook do Mercado Pago: último item no estoque', () => {

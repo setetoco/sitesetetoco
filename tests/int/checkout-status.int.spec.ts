@@ -481,6 +481,28 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
     await status(a.reference)
     expect(reads).toEqual([a.paymentId])
   })
+
+  test('falha ao ler o MP: o log leva o id da transação, o nome e o código do erro, sem a mensagem', async () => {
+    const a = await attempt()
+    mp = () => {
+      throw Object.assign(new Error(`fetch failed: ${EMAIL}`), { cause: { code: 'ECONNRESET' } })
+    }
+    const log = vi.spyOn(payload.logger, 'error')
+    clock = a.created + 11_000
+    try {
+      await status(a.reference)
+      expect(log.mock.calls.map(([entry]) => entry)).toEqual([
+        {
+          msg: 'Estado da compra: falha ao ler o pagamento no Mercado Pago',
+          transactionID: a.tx.id,
+          errorName: 'Error',
+          code: 'ECONNRESET',
+        },
+      ])
+    } finally {
+      log.mockRestore()
+    }
+  })
 })
 
 describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pela referência', () => {

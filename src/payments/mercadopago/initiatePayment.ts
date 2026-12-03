@@ -16,6 +16,7 @@ import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
 import { shippingForCharge } from '@/lib/checkout/shippingCharge'
 import { formatBRL, TIME_ZONE } from '@/lib/locale'
 import { PAYMENT } from '@/lib/payment'
+import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { QuoteDeps } from '@/lib/shipping/quote'
 import { SHIPPING_SERVICES, type ShippingServiceKey } from '@/lib/shipping/services'
 import { requestIp, verifyTurnstile } from '@/lib/turnstile'
@@ -229,7 +230,7 @@ async function attemptsOf(
 }
 
 function unconfirmed(req: PayloadRequest, msg: string, tx: Transaction, error: unknown): never {
-  req.payload.logger.error({ msg, transactionID: tx.id, errorName: (error as Error)?.name })
+  req.payload.logger.error({ msg, transactionID: tx.id, ...safeErrorFields(error) })
   throw new PaymentError(UNCONFIRMED, 503)
 }
 
@@ -253,7 +254,7 @@ async function cancelPix(
     req.payload.logger.error({
       msg: 'Falha ao cancelar o Pix anterior no Mercado Pago',
       transactionID: tx.id,
-      errorName: (error as Error)?.name,
+      ...safeErrorFields(error),
     })
     payment = await client.getPayment(paymentId).catch(() => undefined)
   }
@@ -334,7 +335,7 @@ async function settlePreviousAttempts(
         req.payload.logger.error({
           msg: 'Falha ao cancelar o outro Pix do carrinho já comprado',
           transactionID: tx.id,
-          errorName: (error as Error)?.name,
+          ...safeErrorFields(error),
         })
       }
     }
@@ -669,7 +670,7 @@ export const initiatePayment =
           payload.logger.error({
             msg: 'Falha ao marcar a transação como failed',
             transactionID,
-            errorName: (updateError as Error)?.name,
+            ...safeErrorFields(updateError),
           })
         }
       }
@@ -683,13 +684,13 @@ export const initiatePayment =
           ...(details ? { details } : {}),
         }
       }
-      // Sem dados do pagador nem detalhe do MP no log: só a transação e o tipo do erro.
+      // Sem dados do pagador nem detalhe do MP no log: só a transação, o nome e o código do erro.
       payload.logger.error({
         msg: paymentCreated
           ? 'Pagamento criado no Mercado Pago, mas não registrado na transação'
           : 'Falha ao criar pagamento no Mercado Pago',
         transactionID,
-        errorName: (error as Error)?.name,
+        ...safeErrorFields(error),
       })
       // Cartão já cobrado (ou em cobrança) no MP: "tente de novo" levaria a pagar 2×; a
       // tela espera por esta tentativa (`confirmando` + referência), como na recusa 409.
