@@ -798,6 +798,129 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     }
   })
 
+  /**
+   * Tentativa sem resposta há 3 min cuja busca acha 2 pagamentos aprovados; o MP falso
+   * responde por cada um com `read` (o padrão: aprovado, com o valor e a referência dela).
+   */
+  async function twoApprovedFound() {
+    const { cart, old } = await unansweredAttempt(3)
+    const [first, second] = [String(Date.now()), String(Date.now() + 1)]
+    search = async () => [first, second].map((id) => ({ id: Number(id), status: 'approved' }))
+    const approved = (id: string): Partial<PaymentResponse> => ({
+      id: Number(id),
+      status: 'approved',
+      status_detail: 'accredited',
+      transaction_amount: old.amount! / 100,
+      currency_id: 'BRL',
+      external_reference: old.mercadopago!.reference!,
+      payment_method_id: 'pix',
+    })
+    const ordersOf = async () =>
+      (
+        await payload.find({
+          collection: 'orders',
+          depth: 0,
+          where: { transactions: { equals: old.id } },
+        })
+      ).totalDocs
+    return { cart, old, first, second, approved, ordersOf }
+  }
+  const READ_FAILED = Object.assign(new Error('fetch failed: cliente@exemplo.com.br'), {
+    cause: { code: 'ECONNRESET' },
+  })
+  const APPLY_FAILED_LOG = 'Falha ao aplicar o pagamento aprovado achado pela referência'
+
+  test.each([
+    ['o 1º vira pedido e a leitura do 2º falha', 'second'],
+    ['a leitura do 1º falha e o 2º vira pedido', 'first'],
+  ] as const)(
+    'a busca acha 2 aprovados, %s → 409 "já comprado" (o pedido existe), a falha vai ao log só com ids, nome e código do erro',
+    async (_, broken) => {
+      const inventory = (await payload.findByID({ collection: 'products', id: productID }))
+        .inventory
+      const found = await twoApprovedFound()
+      const { cart, old, approved, ordersOf } = found
+      getPaid = async (id) => {
+        if (id === found[broken]) throw READ_FAILED
+        return approved(id)
+      }
+      const logError = vi.spyOn(payload.logger, 'error')
+      try {
+        const { result, txs } = await initiateOn(cart, PIX)
+        expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+        expect(gotten).toEqual([found.first, found.second])
+        expect(calls).toHaveLength(1) // só a 1ª tentativa chegou ao MP
+        expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'succeeded']])
+        expect(await ordersOf()).toBe(1)
+        expect(logError.mock.calls.map(([entry]) => entry)).toEqual([
+          {
+            msg: APPLY_FAILED_LOG,
+            transactionID: old.id,
+            paymentId: found[broken],
+            errorName: 'Error',
+            code: 'ECONNRESET',
+          },
+        ])
+      } finally {
+        await payload.update({ collection: 'products', id: productID, data: { inventory } })
+      }
+    },
+  )
+
+  test('a busca acha 2 aprovados, o 1º vira pedido e aplicar o 2º falha (banco) → 409 "já comprado"', async () => {
+    const inventory = (await payload.findByID({ collection: 'products', id: productID })).inventory
+    const { cart, old, first, second, approved, ordersOf } = await twoApprovedFound()
+    getPaid = async (id) => approved(id)
+    // O 2º pagamento não acha tentativa livre pelo `paymentId`: a consulta dele falha.
+    const find = payload.find.bind(payload)
+    vi.spyOn(payload, 'find').mockImplementation(async (args) => {
+      if (JSON.stringify(args.where).includes(second)) throw databaseError('57P01')
+      return find(args as never) as never
+    })
+    const logError = vi.spyOn(payload.logger, 'error')
+    try {
+      const { result } = await initiateOn(cart, PIX)
+      expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+      expect(gotten).toEqual([first, second])
+      expect(calls).toHaveLength(1)
+      expect(await ordersOf()).toBe(1)
+      expect(logError.mock.calls.map(([entry]) => entry)).toEqual([
+        {
+          msg: APPLY_FAILED_LOG,
+          transactionID: old.id,
+          paymentId: second,
+          errorName: 'Error',
+          code: '57P01',
+        },
+      ])
+    } finally {
+      await payload.update({ collection: 'products', id: productID, data: { inventory } })
+    }
+  })
+
+  test('a busca acha 2 aprovados e as 2 leituras falham → 503, as 2 falhas no log, nenhum pedido, nada criado: a antiga continua pending', async () => {
+    const { cart, old, first, second, ordersOf } = await twoApprovedFound()
+    getPaid = async () => {
+      throw READ_FAILED
+    }
+    const logError = vi.spyOn(payload.logger, 'error')
+    const { result, txs } = await initiateOn(cart, PIX)
+    expect(result).toEqual({ error: true, status: 503, message: UNCONFIRMED })
+    expect(gotten).toEqual([first, second])
+    expect(calls).toHaveLength(1)
+    expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+    expect(await ordersOf()).toBe(0)
+    expect(logError.mock.calls.map(([entry]) => entry)).toEqual(
+      [first, second].map((paymentId) => ({
+        msg: APPLY_FAILED_LOG,
+        transactionID: old.id,
+        paymentId,
+        errorName: 'Error',
+        code: 'ECONNRESET',
+      })),
+    )
+  })
+
   test.each([
     ['busca vazia', []],
     ['só pagamentos recusados ou cancelados', [{ status: 'rejected' }, { status: 'cancelled' }]],

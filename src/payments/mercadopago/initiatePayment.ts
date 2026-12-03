@@ -330,7 +330,9 @@ async function refusePurchased(
  * do novo: o válido tem de cancelar (senão 503), o vencido só "se der"; aprovado
  * no meio do cancelamento → 409 "já comprado" só se virou pedido, senão 503. Sem
  * resposta do MP → busca pela referência: aprovado lá é lido e aplicado do mesmo
- * jeito, sem cobrança lá ela fecha (`failed`). Na dúvida, não cobra: 409 ou 503.
+ * jeito, cada um com a sua falha (algum virou pedido → 409 "já comprado"; nenhum
+ * virou e houve falha → 503); sem cobrança lá ela fecha (`failed`). Na dúvida,
+ * não cobra: 409 ou 503.
  * As mais novas ficam para o `createAttempt` decidir. Devolve os ids das
  * tentativas que olhou.
  */
@@ -419,18 +421,30 @@ async function settlePreviousAttempts(
       unconfirmed(req, 'Falha ao buscar a tentativa anterior no Mercado Pago', tx, error)
     }
     // Aprovado com webhook perdido: lê cada um no MP (a busca só aponta, nunca liquida) e o
-    // aplica como o webhook faria; o createAttempt então recusa pelo estado atual (409).
+    // aplica como o webhook faria. Cada um com a sua falha: a de um não esconde o pedido
+    // que outro criou.
     const approved = found.filter((p) => p.status === 'approved')
     if (approved.length) {
+      let ordered = false
+      let failed = false
       for (const p of approved) {
-        let payment
+        const paymentId = String(p.id)
         try {
-          payment = await client.getPayment(String(p.id))
+          const applied = await settlePayment(req, await client.getPayment(paymentId))
+          ordered ||= applied === 'order-created'
         } catch (error) {
-          unconfirmed(req, 'Falha ao ler a tentativa anterior no Mercado Pago', tx, error)
+          failed = true
+          req.payload.logger.error({
+            msg: 'Falha ao aplicar o pagamento aprovado achado pela referência',
+            transactionID: tx.id,
+            paymentId,
+            ...safeErrorFields(error),
+          })
         }
-        await settlePayment(req, payment)
       }
+      if (ordered) throw new PaymentError(PURCHASED, 409)
+      if (failed) throw new PaymentError(UNCONFIRMED, 503)
+      // Nenhum pedido criado aqui e nenhuma falha: o createAttempt recusa pelo estado atual.
       continue
     }
     // Pix pendente que o cliente nunca viu: se ele pagar, o webhook aceita a transação failed.
