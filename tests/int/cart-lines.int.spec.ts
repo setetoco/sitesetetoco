@@ -403,11 +403,31 @@ describe('cartSummary', () => {
     expect(cartSummary(toCartLines(cartOf(half))).canCheckout).toBe(false)
   })
 
-  test('linha overStock: entra no subtotal pela quantidade atual, não finaliza', () => {
+  // Decisão do dono (03/12/2026): o Subtotal soma só o que dá para comprar agora, como a
+  // cotação do frete (`useShippingQuoteFor`); a contagem segue mostrando o que está no carrinho.
+  test('linha overStock: count conta, fica fora do subtotal, não finaliza', () => {
     expect(cartSummary(toCartLines(cartOf(ok, over)))).toEqual({
       count: 5,
-      subtotalCents: 4980 + 3 * 2490,
+      subtotalCents: 4980,
       canCheckout: false,
+    })
+  })
+
+  test('ok + overStock + unavailable juntas: count soma as três, o subtotal só a ok', () => {
+    expect(cartSummary(toCartLines(cartOf(ok, over, unavailable)))).toEqual({
+      count: 6,
+      subtotalCents: 4980,
+      canCheckout: false,
+    })
+  })
+
+  test('a linha overStock volta ao subtotal quando a quantidade cabe no estoque', () => {
+    const lines = toCartLines(cartOf(ok, { ...over, quantity: 1 }))
+    expect(lines.map((line) => line.status)).toEqual(['ok', 'ok'])
+    expect(cartSummary(lines)).toEqual({
+      count: 3,
+      subtotalCents: 4980 + 2490,
+      canCheckout: true,
     })
   })
 

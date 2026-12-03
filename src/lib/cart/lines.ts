@@ -249,10 +249,11 @@ export const cartCount = (cart: Cart | undefined): number => sumQuantities(items
 
 /**
  * Resumo do carrinho: `count` soma todas as linhas (é o que está no carrinho);
- * o subtotal soma as `ok` e as `overStock` pela quantidade atual (o cliente vê
- * o item no total enquanto ajusta); só finaliza com linhas e todas `ok` (o
- * pagamento recusa o carrinho inteiro por uma linha fora de venda ou acima do
- * estoque).
+ * o subtotal soma só as `ok`, o que dá para comprar agora, como a cotação do
+ * frete (`useShippingQuoteFor`): a `overStock` fica fora até a quantidade caber
+ * no estoque, como a `unavailable` (decisão do dono, 03/12/2026); só finaliza
+ * com linhas e todas `ok` (o pagamento recusa o carrinho inteiro por uma linha
+ * fora de venda ou acima do estoque).
  */
 export function cartSummary(lines: CartLineData[]): {
   count: number
@@ -262,8 +263,7 @@ export function cartSummary(lines: CartLineData[]): {
   return {
     count: sumQuantities(lines),
     subtotalCents: lines.reduce(
-      (total, line) =>
-        line.status === 'ok' || line.status === 'overStock' ? total + (line.lineCents ?? 0) : total,
+      (total, line) => (line.status === 'ok' ? total + (line.lineCents ?? 0) : total),
       0,
     ),
     canCheckout: lines.length > 0 && lines.every((line) => line.status === 'ok'),
