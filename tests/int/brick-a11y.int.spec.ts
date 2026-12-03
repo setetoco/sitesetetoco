@@ -449,6 +449,42 @@ describe('watchBrickA11y — o Brick redesenha', () => {
       stop()
     })
 
+    // O erro do tipo de cartão ("Ocorreu um erro…") também é um alerta sem campo na linha, e
+    // vem antes do resumo na página: o que se repete é o resumo, o da linha do "Pagar".
+    test('com outro alerta do Brick na tela (o erro do cartão): o que se repete é o resumo do "Pagar"', async () => {
+      const { root, stop, pay } = mounted({ errors: true })
+      root
+        .querySelector('form')!
+        .insertAdjacentHTML(
+          'afterbegin',
+          '<div><div><svg role="img" viewBox="0 0 12 12"></svg> <p>Ocorreu um erro. Por favor, tente novamente mais tarde.</p></div></div>',
+        )
+      await wait(0)
+      expect(root.querySelectorAll('[role="alert"]')).toHaveLength(2)
+      pay()
+      await wait(450)
+      expect(region()!.textContent).toBe(SUMMARY)
+      stop()
+    })
+
+    test('só o erro do cartão e o resumo na tela, nenhuma mensagem de campo: nada a repetir', async () => {
+      const { root, stop, pay } = mounted({ errors: true })
+      for (const message of root.querySelectorAll('svg + p:not([role="alert"])')) {
+        message.parentElement!.remove()
+      }
+      root
+        .querySelector('form')!
+        .insertAdjacentHTML(
+          'afterbegin',
+          '<div><div><svg role="img" viewBox="0 0 12 12"></svg> <p>Ocorreu um erro. Por favor, tente novamente mais tarde.</p></div></div>',
+        )
+      await wait(0)
+      pay()
+      await wait(450)
+      expect(region()!.textContent).toBe('')
+      stop()
+    })
+
     test('um clique fora do "Pagar" (um campo, o seletor) não repete nada', async () => {
       const { root, stop } = mounted({ errors: true })
       root.querySelector('select')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))

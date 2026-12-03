@@ -336,7 +336,8 @@ describe('Card Payment Brick real — o que só o falso provava (Tarefa 16B2b)',
       expect(await brick.getByRole('alert').allInnerTexts()).toEqual([SUMMARY])
       expect(await messages(brick)).toEqual(expected)
 
-      // corrigido tudo, o "Pagar" é um envio: o resumo não é repetido no meio dele
+      // corrigido tudo, o Brick tira o resumo e o "Pagar" é um envio: nada é repetido no meio
+      // dele, e a região do remendo esvazia junto com o resumo
       await typeSecure(brick, 'cardNumber', CARDS.credit)
       await typeSecure(brick, 'expirationDate', '1130')
       await typeSecure(brick, 'securityCode', '123')
@@ -426,7 +427,10 @@ describe('Card Payment Brick real — o que só o falso provava (Tarefa 16B2b)',
       expect(binChanges.every((errorsBefore) => errorsBefore === 0)).toBe(true)
       // O `CardPanel` tira o aviso dele quando a mensagem do Brick sai ou o número muda. Fatos
       // do Brick real (03/12/2026): apagar o número tira a mensagem dele SEM `onBinChange`;
-      // digitar outro número dispara o `onBinChange` (já com 1 erro dado antes).
+      // digitar outro número dispara o `onBinChange` (já com 1 erro dado antes). Se o
+      // Mercado Pago passar a avisar também ao apagar, a 2ª afirmação abaixo quebra sem a
+      // loja estar errada (as duas saídas tiram o aviso): o observador do `CardBrick` é que
+      // pode ter ficado sobrando.
       const number = brick
         .frameLocator('#cartao iframe[name="cardNumber"]')
         .locator('input[name="cardNumber"]')

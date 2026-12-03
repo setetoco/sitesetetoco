@@ -189,20 +189,36 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
     failureRef.current?.focus()
   }, [broken])
 
-  // O aviso do tipo não aceito dura enquanto a mensagem de erro do próprio Brick: apagado o
-  // número, o Brick a tira sem avisar a mudança (visto com o Brick real, test:net). Só
-  // depois de ela aparecer: o Brick pode desenhar outra coisa antes.
+  // O aviso do tipo não aceito dura enquanto a mensagem de erro do cartão do próprio Brick:
+  // apagado o número, o Brick a tira sem avisar a mudança (visto com o Brick real,
+  // test:net). Ela é o alerta do Brick fora da linha do "Pagar" (o de lá é o resumo; o
+  // remendo, que observa antes, já pôs o `role`). Só depois de ela aparecer: o Brick pode
+  // desenhar outra coisa antes; as mensagens de outros campos não a seguram.
   useEffect(() => {
     const place = creditOnly ? document.getElementById(id) : null
     if (!place) return
-    const shown = () =>
-      Array.from(place.querySelectorAll('svg + p')).some((message) => message.textContent?.trim())
-    let seen = shown()
+    const cardError = () => {
+      const pay = place.querySelector('button[type="submit"]')
+      return (
+        Array.from(place.querySelectorAll('[role="alert"]')).find(
+          (alert) =>
+            alert.textContent?.trim() &&
+            !(pay && alert.parentElement?.parentElement?.contains(pay)),
+        ) ?? null
+      )
+    }
+    let message = cardError()
     const observer = new MutationObserver(() => {
-      if (shown()) seen = true
-      else if (seen) setCreditOnly(false)
+      if (!message) message = cardError()
+      else if (!message.isConnected || !message.textContent?.trim()) setCreditOnly(false)
     })
-    observer.observe(place, { childList: true, subtree: true, characterData: true })
+    observer.observe(place, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['role'],
+    })
     return () => observer.disconnect()
   }, [creditOnly, id])
 

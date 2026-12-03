@@ -635,6 +635,38 @@ describe('CardPanel — falhas de carga (o Pix segue)', () => {
       expect(cardPanel()!.textContent).not.toContain(CREDIT_ONLY)
     })
 
+    test('a mensagem do cartão sai e as de outros campos ficam (o "Pagar" vazio de antes): o aviso da loja sai do mesmo jeito', async () => {
+      await renderStep()
+      await choose('Cartão de crédito')
+      const place = lastBrick().container!
+      // as mensagens de um "Pagar" vazio: a de um campo e o resumo, ao lado do botão
+      act(
+        () =>
+          void place.insertAdjacentHTML(
+            'beforeend',
+            `<div><label for="HOLDER_NAME">Nome</label><div><input name="HOLDER_NAME" /></div><div><svg role="img"></svg> <p>Dado obrigatório</p></div></div>
+             <div data-testid="submit-wrapper"><div><svg role="img"></svg> <p>Preencha todos os dados para continuar</p></div><button type="submit">Pagar</button></div>`,
+          ),
+      )
+      await settle()
+      notAllowed()
+      await settle()
+      act(
+        () =>
+          void place.insertAdjacentHTML(
+            'afterbegin',
+            '<div data-testid="erro"><div><svg role="img"></svg> <p>Ocorreu um erro. Por favor, tente novamente mais tarde.</p></div></div>',
+          ),
+      )
+      await settle()
+      expect(cardPanel()!.textContent).toContain(CREDIT_ONLY)
+
+      act(() => place.querySelector('[data-testid="erro"]')!.remove())
+      await settle()
+      expect(place.textContent).toContain('Dado obrigatório')
+      expect(cardPanel()!.textContent).not.toContain(CREDIT_ONLY)
+    })
+
     test('outro erro não crítico (BIN desconhecido): só a mensagem do Brick, nada da loja', async () => {
       await renderStep()
       await choose('Cartão de crédito')

@@ -116,9 +116,8 @@ export function patchBrickA11y(root: HTMLElement): void {
     const ids = [...new Set([...own, ...(describes.get(field) ?? [])])].join(' ')
     if (ids) set(field, 'aria-describedby', ids)
     else field.removeAttribute('aria-describedby')
-    // Só o campo de texto: num rádio (as parcelas) o `aria-invalid` não vale.
-    const type = field.getAttribute('type')
-    if (field.tagName !== 'INPUT' || type === 'radio' || type === 'checkbox') continue
+    // Só o campo de texto: num rádio (as parcelas) o `aria-invalid` não vale (ARIA 1.2).
+    if (field.tagName !== 'INPUT' || field.getAttribute('type') === 'radio') continue
     if (describes.has(field)) {
       if (field.hasAttribute('aria-invalid') && !field.hasAttribute(INVALID)) continue
       set(field, 'aria-invalid', 'true')
@@ -149,10 +148,23 @@ export function watchBrickA11y(root: HTMLElement): () => void {
   const REPEAT_MS = 100
   patchBrickA11y(root)
   const region = root.ownerDocument.createElement('p')
+  /**
+   * O resumo de erros: o alerta da linha do "Pagar". O Brick tem outro alerta sem campo na
+   * linha, o do cartão não aceito ("Ocorreu um erro…"), que vem antes na página.
+   */
+  const summary = () => {
+    const button = root.querySelector('button[type="submit"]')
+    if (!button) return null
+    return (
+      Array.from(root.querySelectorAll('[role="alert"]')).find((alert) =>
+        alert.parentElement?.parentElement?.contains(button),
+      ) ?? null
+    )
+  }
   const observer = new MutationObserver(() => {
     patchBrickA11y(root)
     // O resumo saiu do Brick (o cliente corrigiu os campos): o texto repetido sai também.
-    if (!root.querySelector('[role="alert"]')) region.textContent = ''
+    if (!summary()) region.textContent = ''
   })
   observer.observe(root, { childList: true, subtree: true })
 
@@ -174,17 +186,17 @@ export function watchBrickA11y(root: HTMLElement): () => void {
   const onPay = (event: Event) => {
     const target = event.target
     if (!(target instanceof Element) || !target.closest('button[type="submit"]')) return
-    const before = root.querySelector('[role="alert"]')
+    const before = summary()
     const text = before?.textContent?.trim()
     // Sem resumo antes: o que o Brick desenhar agora já nasce alerta.
     if (!before || !text) return
     later(() => {
-      const after = root.querySelector('[role="alert"]')
+      const after = summary()
       if (after !== before || after.textContent?.trim() !== text) return
-      // Sem mensagem de campo à vista, o cliente já corrigiu tudo: este "Pagar" é um envio,
-      // não o mesmo erro de novo.
+      // Sem mensagem de campo à vista (as que não são alerta), o cliente já corrigiu tudo:
+      // este "Pagar" é um envio, não o mesmo erro de novo.
       const fieldErrors = Array.from(root.querySelectorAll('svg + p')).some(
-        (message) => message !== after && message.textContent?.trim(),
+        (message) => message.getAttribute('role') !== 'alert' && message.textContent?.trim(),
       )
       if (!fieldErrors) return
       region.textContent = ''
