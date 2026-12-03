@@ -399,6 +399,26 @@ describe('iniciar pagamento no Mercado Pago', () => {
     })
   })
 
+  test('frete de R$ 0,00: nenhum item de frete vai ao MP, e o valor cobrado é só o dos produtos', async () => {
+    melhorEnvio = () => Response.json([meService(1), meService(2, '0.00')])
+    const { result } = await initiate({
+      ...PIX,
+      shipping: { service: 'sedex', seenCents: 0 },
+    })
+    expect(result).toMatchObject({ status: 'pending' })
+    const { body } = calls[0]!
+    expect(body.transaction_amount).toBe(95) // 2 × R$ 50,00 com 5%, sem frete
+    expect(body.additional_info?.items).toEqual([
+      {
+        id: String(productID),
+        title: 'Vela de sete dias',
+        quantity: 2,
+        unit_price: 50,
+        category_id: 'others',
+      },
+    ])
+  })
+
   test('cartão: total com frete sem desconto, parcelas pedidas, token e emissor', async () => {
     const { result, txs } = await initiate({
       payment: {

@@ -146,16 +146,22 @@ function splitName(name: string): { first_name: string; last_name: string } {
   return { first_name: first, last_name: rest.join(' ') }
 }
 
-/** Frete como item próprio: a criação do pagamento no MP não tem campo de frete. */
-function shippingItem(service: ShippingServiceKey, cents: number) {
+/**
+ * Frete como item próprio: a criação do pagamento no MP não tem campo de frete.
+ * Frete de R$ 0,00 não vira item (nenhum item de preço 0 vai ao MP).
+ */
+function shippingItems(service: ShippingServiceKey, cents: number) {
+  if (cents === 0) return []
   const { carrier, name } = SHIPPING_SERVICES.find((s) => s.key === service)!
-  return {
-    id: `frete-${service}`,
-    title: `Frete ${carrier} ${name}`,
-    quantity: 1,
-    unit_price: cents / 100,
-    category_id: MP_CATEGORY,
-  }
+  return [
+    {
+      id: `frete-${service}`,
+      title: `Frete ${carrier} ${name}`,
+      quantity: 1,
+      unit_price: cents / 100,
+      category_id: MP_CATEGORY,
+    },
+  ]
 }
 
 /**
@@ -652,7 +658,7 @@ export const initiatePayment =
               unit_price: i.unitCents / 100,
               category_id: MP_CATEGORY,
             })),
-            shippingItem(shipping.service, shipping.cents),
+            ...shippingItems(shipping.service, shipping.cents),
           ],
           payer: {
             ...name,
