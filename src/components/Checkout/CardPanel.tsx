@@ -445,6 +445,8 @@ export function CardPanel({
   function submit(formData: CardFormData): Promise<void> {
     if (sendingRef.current) return sendingRef.current
     setSendingTotal(totalCents)
+    // A recusa de antes não fala por este envio.
+    setProblem(null)
     // Do envio até a tela sair (aprovado → a Confirmação): o carrinho que chega comprado no
     // meio não tira o cliente daqui. Não cobrado, a tela fica e o aviso acaba.
     onPaying(true)

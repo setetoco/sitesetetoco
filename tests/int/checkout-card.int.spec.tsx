@@ -979,6 +979,33 @@ describe('CardPanel — envio', () => {
     expect(focusedText()).toBe(cardRejectionMessage(''))
   })
 
+  test('outro "Pagar" depois de uma recusa: a recusa antiga sai da tela enquanto o envio novo corre', async () => {
+    api.initiate.mockResolvedValueOnce(charged('rejected', 'cc_rejected_insufficient_amount'))
+    let answer!: (outcome: unknown) => void
+    api.initiate.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    await renderStep()
+    await choose('Cartão de crédito')
+    expect(await pay()).toBe('rejeitou')
+    const message = () => cardPanel()!.querySelector('p[tabindex="-1"]')
+    expect(message()).not.toBeNull()
+
+    let done!: Promise<unknown>
+    act(() => {
+      done = lastBrick()
+        .settings.callbacks.onSubmit(FORM as never)
+        .catch(() => undefined)
+    })
+    await settle()
+    expect(api.initiate).toHaveBeenCalledTimes(2)
+    expect(message()).toBeNull()
+    // o mesmo Brick segue montado, com o envio dele
+    expect(sdk.bricks).toHaveLength(1)
+    await act(async () => {
+      answer(charged('approved'))
+      await done
+    })
+  })
+
   describe('total_mudou', () => {
     /** As 3 velas, R$ 90,00: o carrinho lido de novo. */
     const MORE = [{ ...VELA, quantity: 3, lineCents: 9000 }]
