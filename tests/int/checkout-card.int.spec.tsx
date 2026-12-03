@@ -778,6 +778,22 @@ describe('CardPanel — envio', () => {
     },
   )
 
+  // Cobrado, a tela nunca diz "tente de novo": o cliente pagaria outra vez.
+  test('cobrado e o roteador falha ao abrir a Confirmação → a Confirmação numa carga nova, sem mensagem de erro', async () => {
+    api.initiate.mockResolvedValueOnce(charged('approved'))
+    router.replace.mockImplementationOnce(() => {
+      throw new Error('roteador')
+    })
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    await renderStep()
+    await choose('Cartão de crédito')
+    expect(await pay()).toBe('resolveu')
+    expect(assign).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref-1')
+    expect(cardPanel()!.querySelector('p[tabindex="-1"]')).toBeNull()
+    expect(guard.paying.at(-1)).toBe(true)
+  })
+
   test('os status que não cobram são uma lista só, a do servidor e da tela', () => {
     expect([...NOT_CHARGING].sort()).toEqual(['cancelled', 'charged_back', 'refunded', 'rejected'])
   })

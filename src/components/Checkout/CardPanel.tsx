@@ -408,7 +408,14 @@ export function CardPanel({
       if (NOT_CHARGING.has(outcome.status)) {
         return { message: cardRejectionMessage(outcome.statusDetail ?? ''), action: 'retry' }
       }
-      router.replace(`/checkout/confirmacao/${encodeURIComponent(outcome.reference)}`)
+      // Cobrado: daqui em diante nenhum erro vira "tente de novo" (o `catch` do `submit`).
+      // O roteador falhou, a Confirmação abre numa carga nova.
+      const confirmation = `/checkout/confirmacao/${encodeURIComponent(outcome.reference)}`
+      try {
+        router.replace(confirmation)
+      } catch {
+        location.assign(confirmation)
+      }
       return null
     }
     const refused = paymentRefusal(outcome)
