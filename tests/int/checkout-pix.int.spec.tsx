@@ -1555,6 +1555,35 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       await settle()
       expect(focusedText()).toBe(shown)
     }
+    test('o "Pagar" do Cartão apaga a recusa guardada do Pix: de volta ao Pix, nada do frete antigo, só o "Gerar código Pix"', async () => {
+      const first = 'O frete mudou para R$ 31,90. Confira o novo total e confirme.'
+      const second = 'O frete mudou para R$ 35,00. Confira o novo total e confirme.'
+      initiate.mockResolvedValueOnce({
+        status: 200,
+        body: refused(409, first, { code: 'frete_mudou', details: { cents: 3190 } }),
+      })
+      await renderStep(CARD)
+      await choosePix()
+      await generate()
+      await settle()
+      expect(focusedText()).toBe(first)
+
+      initiate.mockResolvedValueOnce({
+        status: 200,
+        body: refused(409, second, { code: 'frete_mudou', details: { cents: 3500 } }),
+      })
+      await chooseCard()
+      await settle()
+      await act(async () => void brickPay!(FORM).catch(() => undefined))
+      await settle()
+      expect(focusedText()).toBe(second)
+
+      await choosePix()
+      expect(within(panel()).queryByText(first)).toBeNull()
+      expect(button('Gerar código Pix')).toBeTruthy()
+      expect(screen.queryByRole('button', { name: 'Confirmar' })).toBeNull()
+    })
+
     const saying = (state: string): Reply => ({ status: 200, body: { estado: state } })
     const UNKNOWN: Reply = { status: 404, body: null }
     /** O estado de cada tentativa no servidor; a que não está aqui, `aguardando`. */

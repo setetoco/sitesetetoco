@@ -340,6 +340,8 @@ export function usePixWatch() {
       setSending(false)
     }
   }, [])
+  /** Outra tentativa começou (o "Pagar" do Cartão): a recusa guardada do Pix já não fala por agora. */
+  const forgetProblem = useCallback(() => setProblem(null), [])
   /** O foco pedido pelo código que saiu, lido uma vez só. */
   const takeEndFocus = useCallback(() => {
     const focus = endFocusRef.current
@@ -358,6 +360,7 @@ export function usePixWatch() {
     /** O "Gerar" em envio, e a recusa do último (o painel sai da tela com o Cartão marcado). */
     sending,
     problem,
+    forgetProblem,
     send,
     show,
     confirm,

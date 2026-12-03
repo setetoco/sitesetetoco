@@ -60,7 +60,7 @@ const loadTurnstile = () => loadScript(SCRIPT_URL, () => window.turnstile)
  * enquanto o cliente resolve (antes disso, quem esgota o tempo é ela, pelo
  * `timeout-callback`) e volta aos 30 s, inteiros, quando a interação acaba. O painel que
  * sai da tela leva o desafio junto: a tentativa parada na interação acaba ali, sem token
- * (as outras seguem: o token ainda pode chegar). Sem token, a tentativa diz o motivo (`TurnstileResult`):
+ * (as outras seguem até o token ou o prazo de 30 s delas). Sem token, a tentativa diz o motivo (`TurnstileResult`):
  * a tela diz ao cliente o que fazer quando a verificação nem carregou. Recebe só a
  * chave pública.
  *
