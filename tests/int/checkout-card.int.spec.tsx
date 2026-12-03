@@ -446,6 +446,21 @@ describe('CardPanel — esqueleto, troca e desmontagem', () => {
     expect(lastBrick().settings.customization.paymentMethods.maxInstallments).toBe(3)
   })
 
+  test('o CPF da Entrega muda com o Brick na tela: outro Brick, num lugar novo, com o esqueleto até ficar pronto', async () => {
+    await renderStep()
+    await choose('Cartão de crédito')
+    const first = lastBrick()
+    expect(skeleton()).toBeNull()
+    sdk.autoReady = false
+    act(() => checkout.save({ cpf: '11144477735' }))
+    await settle()
+    expect(first.unmount).toHaveBeenCalledTimes(1)
+    expect(sdk.bricks).toHaveLength(2)
+    expect(lastBrick().container).not.toBe(first.container)
+    expect(lastBrick().settings.initialization.payer?.identification?.number).toBe('11144477735')
+    expect(skeleton()).not.toBeNull()
+  })
+
   test('desmontado antes de o create terminar: o Brick que chega é desmontado', async () => {
     let release!: () => void
     const gate = new Promise<void>((resolve) => (release = resolve))
@@ -558,6 +573,40 @@ describe('CardPanel — falhas de carga (o Pix segue)', () => {
     await expectFailureAndPixWorks()
     // trocar de forma depois da falha não desmonta de novo
     expect(lastBrick().unmount).toHaveBeenCalledTimes(1)
+  })
+
+  describe('erro crítico e o foco', () => {
+    const fail = () =>
+      act(() =>
+        lastBrick().settings.callbacks.onError({
+          type: 'critical',
+          cause: 'fields_setup_failed',
+          message: 'The integration with Secure Fields failed',
+        }),
+      )
+
+    test('com o foco dentro do Brick: o foco vai à mensagem da falha (não cai no body)', async () => {
+      await renderStep()
+      await choose('Cartão de crédito')
+      const field = document.createElement('input')
+      lastBrick().container!.append(field)
+      field.focus()
+      expect(document.activeElement).toBe(field)
+      fail()
+      await settle()
+      expect(document.activeElement?.textContent).toBe(FAILED)
+      expect(document.activeElement).not.toBe(document.body)
+    })
+
+    test('com o foco fora do Brick: o foco fica onde estava', async () => {
+      await renderStep()
+      await choose('Cartão de crédito')
+      const card = radio('Cartão de crédito')
+      act(() => card.focus())
+      fail()
+      await settle()
+      expect(document.activeElement).toBe(card)
+    })
   })
 
   test('a mensagem de falha é anunciada (região viva desde o 1º desenho do painel)', async () => {

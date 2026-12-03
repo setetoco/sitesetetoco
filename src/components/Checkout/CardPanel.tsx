@@ -155,7 +155,8 @@ const BRICK_HEIGHT = 'min-h-134 sm:min-h-104'
  * Um Brick montado: o `cardPayment` no lugar dele, com o valor, o e-mail e o CPF da
  * Entrega, as parcelas da loja e o tema pelos tokens. Pronto (`onReady`), o esqueleto
  * sai; falhou (sem SDK, `create` recusado, erro crítico ou sem ficar pronto no prazo), o
- * Brick é desmontado e fica a mensagem com "Tentar de novo". Sai da tela, desmonta.
+ * Brick é desmontado e fica a mensagem com "Tentar de novo" (o erro crítico que chega com
+ * o foco dentro do Brick leva o foco à mensagem). Sai da tela, desmonta.
  */
 function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: CardBrickProps) {
   const { mp, failed: sdkFailed } = useMercadoPago(publicKey)
@@ -165,6 +166,16 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
   const broken = sdkFailed || status === 'failed'
   // O envio de agora (com o estado de agora), sem remontar o Brick a cada desenho.
   const submit = useEffectEvent((formData: CardFormData) => onSubmit(formData))
+  const failureRef = useRef<HTMLParagraphElement>(null)
+  /** O erro crítico chegou com o foco dentro do Brick, que vai ser desmontado. */
+  const focusFailureRef = useRef(false)
+
+  // O Brick saiu com o foco dentro dele: o foco vai à mensagem da falha, não ao `body`.
+  useEffect(() => {
+    if (!broken || !focusFailureRef.current) return
+    focusFailureRef.current = false
+    failureRef.current?.focus()
+  }, [broken])
 
   useEffect(() => {
     if (status !== 'loading') return
@@ -197,7 +208,10 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
           },
           // Não crítico (um token que falhou, por exemplo): o Brick mostra o dele.
           onError: (error) => {
-            if (active && error.type === 'critical') setStatus('failed')
+            if (!active || error.type !== 'critical') return
+            focusFailureRef.current =
+              document.getElementById(id)?.contains(document.activeElement) ?? false
+            setStatus('failed')
           },
           onSubmit: (formData) => submit(formData),
         },
@@ -235,7 +249,11 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
       )}
       {/* Desde o 1º desenho, para o anúncio sair (docs/design.md, Formulários 6). */}
       <div aria-live="polite">
-        {broken ? <CardAlert className="text-pretty">{FAILED}</CardAlert> : null}
+        {broken ? (
+          <CardAlert ref={failureRef} focusable className="text-pretty">
+            {FAILED}
+          </CardAlert>
+        ) : null}
       </div>
       {broken ? (
         <Button variant="secondary" size="md" onClick={onRetry} className="justify-self-start">
@@ -344,7 +362,8 @@ type CardPanelProps = {
  * O painel do Cartão (spec "Telas" 15 e 16; plano, Tarefa 16): o Card Payment Brick do
  * Mercado Pago, montado só com o Cartão marcado. O valor é o Total da tela (`totalCents`,
  * a mesma conta do resumo); mudou, o Brick é desmontado e montado com o novo (o
- * `update({ amount })` do Brick não muda as parcelas). "Tentar de novo" monta outro (e
+ * `update({ amount })` do Brick não muda as parcelas), com o esqueleto de novo; o mesmo
+ * se o e-mail ou o CPF da Entrega mudarem com ele na tela. "Tentar de novo" monta outro (e
  * baixa o SDK de novo, se ele falhou), com o foco no painel.
  *
  * "Pagar" (o `onSubmit` do Brick), uma tentativa por vez, guardada por quem usa (`card`,
@@ -532,7 +551,7 @@ export function CardPanel({
     >
       {brick ? (
         <CardBrick
-          key={`${brickRound}:${brickTotal}`}
+          key={`${brickRound}:${brickTotal}:${email}:${cpf}`}
           publicKey={publicKey}
           totalCents={brickTotal}
           email={email}
