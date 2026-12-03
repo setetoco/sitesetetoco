@@ -101,16 +101,16 @@ export function leavePurchasedCart(cartID: Cart['id'], url: string) {
     loadWithoutCart(samePage(), cartID)
     return
   }
+  removeCartKeys(cartID)
+  // O navegador não deixou apagar as chaves: recarregar traria o mesmo carrinho comprado de
+  // volta, sem fim. A página fica, sem aviso marcado; as telas seguem sem as linhas dele e,
+  // no prazo do carrinho, mostram o erro com "recarregar" (`useCartState`).
+  if (savedCartID() === String(cartID)) return
   try {
     sessionStorage.setItem(NOTICE_KEY, '1')
   } catch {
     // bloqueado: o carrinho sai sem o aviso
   }
-  removeCartKeys(cartID)
-  // O navegador não deixou apagar as chaves: recarregar traria o mesmo carrinho comprado de
-  // volta, sem fim. A página fica; as telas seguem sem as linhas dele e, no prazo do
-  // carrinho, mostram o erro com "recarregar" (`useCartState`).
-  if (savedCartID() === String(cartID)) return
   loadWithoutCart(url, cartID)
 }
 
@@ -121,7 +121,15 @@ export function leavePurchasedCart(cartID: Cart['id'], url: string) {
  * (`PurchasedCartWatch`); pelo roteador, se a releitura do painel falhou, o `/carrinho`
  * mostraria as linhas compradas que ainda estão na memória, sem aviso.
  */
-export function openCartFresh(event: { preventDefault: () => void }) {
+export function openCartFresh(event: {
+  preventDefault: () => void
+  ctrlKey: boolean
+  metaKey: boolean
+  shiftKey: boolean
+  altKey: boolean
+}) {
+  // Com tecla de atalho o clique é do navegador (aba ou janela nova, já uma carga nova).
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
   event.preventDefault()
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- carga nova de propósito: o roteador manteria o carrinho da memória
   location.assign('/carrinho')

@@ -244,6 +244,8 @@ describe('PurchasedCartWatch — enquanto a página sai', () => {
     expect(replace).not.toHaveBeenCalled()
     expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
     expect(seen()).toMatchObject({ leaving: true, cart: 'loading' })
+    // Sem carga nova, nenhum aviso fica marcado para aparecer depois, fora de hora.
+    expect(noticeMarked()).toBe(false)
   })
 
   test('o carrinho lido de novo chega comprado (a aba voltou à vista) → sai do mesmo jeito', async () => {

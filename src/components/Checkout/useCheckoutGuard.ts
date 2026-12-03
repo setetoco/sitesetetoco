@@ -32,11 +32,11 @@ const hasCompleteDelivery = ({ email, contact, delivery, shipping }: CheckoutDat
  * Antes de tudo, o carrinho de convidado já comprado (`purchasedAt`) sai do navegador e o
  * `/carrinho` abre numa carga nova, vazio, com o aviso "Este carrinho já foi comprado.".
  * Quem o tira é o vigia único da loja (`PurchasedCartWatch`); aqui, só `checking` enquanto
- * a página sai, sem o roteador. Vale também para o carrinho que chega comprado com a tela
+ * a página sai, sem o roteador (se ela não sair no prazo do carrinho, `error`). Vale também para o carrinho que chega comprado com a tela
  * aberta (o painel o lê de novo no 409 do pagamento; a aba que volta à vista também).
  *
- * `paying`: o Pagamento acompanha um pagamento (o código Pix à vista ou uma tentativa
- * sendo conferida). Com ele, o vigia espera (`usePurchasedCartExit`) e o carrinho comprado
+ * `paying`: o Pagamento acompanha um pagamento (o código Pix à vista, uma tentativa
+ * sendo conferida ou o "Pagar" do cartão em envio). Com ele, o vigia espera (`usePurchasedCartExit`) e o carrinho comprado
  * não tira ninguém do lugar (nem a regra 1, se a compra levou a última unidade): a tela
  * segue pronta e a espera leva à Confirmação, onde o cliente vê o pedido e o carrinho sai.
  * É o Pix pago no app do banco: ao voltar à aba, o carrinho é lido de novo na mesma hora em
@@ -92,10 +92,12 @@ export function useCheckoutGuard(
   let focusCpf = false
   const payment = step === 'pagamento'
 
-  if (leaving || !checkout.hydrated || cartState === 'loading') {
-    status = 'checking'
-  } else if (cartState === 'error') {
+  // O `error` vem antes do `leaving`: a saída do carrinho comprado que não aconteceu no
+  // prazo (`useCartState`) mostra o "recarregar", não o esqueleto para sempre.
+  if (cartState === 'error') {
     status = 'error'
+  } else if (leaving || !checkout.hydrated || cartState === 'loading') {
+    status = 'checking'
   } else if (held) {
     // pronta: a espera do pagamento leva à Confirmação
   } else if (cart?.purchasedAt || !cartSummary(current).canCheckout) {

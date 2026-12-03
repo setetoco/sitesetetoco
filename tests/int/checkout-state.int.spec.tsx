@@ -543,6 +543,27 @@ describe('useCheckoutGuard — o carrinho de convidado já comprado sai do naveg
     expect(result.current.guard.status).toBe('checking')
   })
 
+  // A recarga da saída não veio (cancelada com Esc): a tela não fica no esqueleto para sempre.
+  test.each<[Step]>([['entrega'], ['pagamento']])(
+    'em %s, a saída do carrinho comprado não aconteceu em 10 s → `error` (a tela mostra "recarregar")',
+    (step) => {
+      vi.useFakeTimers()
+      try {
+        deliverySaved()
+        const { result } = renderGuard(step, { cart: PURCHASED_CART })
+        expect(result.current.guard.status).toBe('checking')
+        expect(replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
+        act(() => void vi.advanceTimersByTime(9_999))
+        expect(result.current.guard.status).toBe('checking')
+        act(() => void vi.advanceTimersByTime(1))
+        expect(result.current.guard.status).toBe('error')
+        expect(router.replace).not.toHaveBeenCalled()
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
+
   /**
    * O Pix pago no app do banco, e o cliente volta à aba do Pagamento: o carrinho é lido de
    * novo (comprado) na mesma hora em que a espera confere o estado. Com um pagamento

@@ -1050,6 +1050,12 @@ describe('CardPanel — envio', () => {
     act(() => void back.dispatchEvent(click))
     expect(click.defaultPrevented).toBe(true)
     expect(assign).toHaveBeenCalledExactlyOnceWith('/carrinho')
+    // Ctrl/Cmd/Shift/Alt + clique é do navegador (aba ou janela nova): a tela não se mete.
+    for (const key of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey']) {
+      const modified = new MouseEvent('click', { bubbles: true, cancelable: true, [key]: true })
+      act(() => void back.dispatchEvent(modified))
+    }
+    expect(assign).toHaveBeenCalledTimes(1)
   })
 
   test('frete_indisponivel → volta à Entrega', async () => {
