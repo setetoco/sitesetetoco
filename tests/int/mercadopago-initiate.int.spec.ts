@@ -1364,6 +1364,90 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     }
   })
 
+  // Dinheiro recebido sem pedido (o `settlePayment` não aplica o aprovado): nem "já
+  // comprado", nem cobrança nova por cima. O carrinho fica recusado enquanto ele existir.
+  test.each([
+    [
+      'Pix com QR mostrado agora (< 2 min), valor diferente',
+      () => recentPix({ ...APPROVED, transaction_amount: 1 }),
+      'Pagamento aprovado com valor diferente da transação: pedido não criado',
+    ],
+    [
+      'Pix com QR mostrado agora (< 2 min), moeda diferente',
+      () => recentPix({ ...APPROVED, currency_id: 'USD' }),
+      'Pagamento aprovado com valor diferente da transação: pedido não criado',
+    ],
+    [
+      'Pix com QR mostrado há mais de 2 min, valor diferente',
+      () => stalePix({ ...APPROVED, transaction_amount: 1 }),
+      'Pagamento aprovado com valor diferente da transação: pedido não criado',
+    ],
+    [
+      'Pix com QR mostrado agora (< 2 min), referência de outra transação',
+      () => recentPix({ ...APPROVED, external_reference: crypto.randomUUID() }),
+      'Pagamento do MP aponta para outra transação',
+    ],
+    [
+      'cartão em análise há mais de 2 min, valor diferente',
+      () => staleCard({ ...APPROVED, transaction_amount: 1 }),
+      'Pagamento aprovado com valor diferente da transação: pedido não criado',
+    ],
+  ])(
+    'tentativa anterior aprovada no MP e sem pedido aqui (%s) → 503 "não conseguimos confirmar", nunca "já comprado": nada criado nem cobrado, o erro no log, e o clique seguinte recebe o mesmo 503',
+    async (_, previous, logged) => {
+      const { cart, old, paymentId } = await previous()
+      const logError = vi.spyOn(payload.logger, 'error')
+      events = []
+      for (const click of [1, 2]) {
+        const { result, txs } = await initiateOn(cart, CARD)
+        expect(result).toEqual({ error: true, status: 503, message: UNCONFIRMED })
+        // Só a leitura: nenhum `cancel:` nem `create:` (o cartão novo não foi cobrado).
+        expect(events).toEqual(Array(click).fill(`get:${paymentId}`))
+        expect(calls).toHaveLength(1) // só a tentativa de antes chegou ao MP
+        expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+        expect(logError.mock.calls.map(([entry]) => entry)).toEqual(
+          Array(click).fill({ msg: logged, paymentId, transactionID: old.id }),
+        )
+      }
+      const orders = await payload.find({
+        collection: 'orders',
+        depth: 0,
+        where: { transactions: { equals: old.id } },
+      })
+      expect(orders.totalDocs).toBe(0)
+    },
+  )
+
+  test('Pix anterior aprovado no MP e o webhook cria o pedido entre a leitura e a aplicação daqui (transação já liquidada) → 409 "já comprado", um pedido só, nada novo', async () => {
+    const inventory = (await payload.findByID({ collection: 'products', id: productID })).inventory
+    const { cart, old } = await recentPix(APPROVED)
+    const readApproved = getPaid
+    getPaid = async (id) => {
+      const approved = await readApproved(id)
+      // O webhook chega logo depois da leitura e fica com a transação.
+      const settled = await settlePayment(
+        await createLocalReq({}, payload),
+        approved as PaymentResponse,
+      )
+      expect(settled).toBe('order-created')
+      return approved
+    }
+    try {
+      const { result, txs } = await initiateOn(cart, CARD)
+      expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+      expect(calls).toHaveLength(1) // só o Pix chegou ao MP: o cartão não foi cobrado
+      expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'succeeded']])
+      const orders = await payload.find({
+        collection: 'orders',
+        depth: 0,
+        where: { transactions: { equals: old.id } },
+      })
+      expect(orders.totalDocs).toBe(1)
+    } finally {
+      await payload.update({ collection: 'products', id: productID, data: { inventory } })
+    }
+  })
+
   test('Pix anterior com QR mostrado há mais de 2 min e o MP diz que continua pendente → cancelado no MP e a nova tentativa segue (novo QR)', async () => {
     const { cart, old, paymentId } = await stalePix({
       status: 'pending',
@@ -1553,6 +1637,8 @@ const SWITCH_FAILED =
   'Não foi possível trocar a forma de pagamento agora. Tente de novo em instantes.'
 /** Pix pendente no MP (QR mostrado e ainda não pago). */
 const PIX_PENDING = { status: 'pending', status_detail: 'pending_waiting_transfer' }
+/** Pagamento aprovado no MP (Pix pago ou cartão aprovado). */
+const APPROVED = { status: 'approved', status_detail: 'accredited' }
 /** Pix pendente no MP com a validade vencida há `ms` (o MP ainda não o fechou). */
 const pixExpiredFor = (ms: number) => ({
   ...PIX_PENDING,
@@ -2149,6 +2235,53 @@ describe('carrinho comprado por um Pix: os outros Pix pendentes dele são cancel
       collection: 'orders',
       depth: 0,
       where: { transactions: { equals: setup.open.id } },
+    })
+    expect(orders.totalDocs).toBe(0)
+  })
+
+  // A ordem: o pedido criado vale mais que o aprovado sem pedido (que já foi ao log).
+  test('já na leitura, um Pix virou pedido e o outro está aprovado no MP com outro valor (sem pedido aqui) → 409 "já comprado", nunca 503, sem 2º pedido, e o erro no log', async () => {
+    const setup = await paidAndOpenPix({ ...APPROVED, transaction_amount: 1 })
+    const logError = vi.spyOn(payload.logger, 'error')
+    await expectPurchased(setup, 'pending', [])
+    expect(logError.mock.calls.map(([entry]) => entry)).toEqual([
+      {
+        msg: 'Pagamento aprovado com valor diferente da transação: pedido não criado',
+        paymentId: setup.openId,
+        transactionID: setup.open.id,
+      },
+    ])
+    const orders = await payload.find({
+      collection: 'orders',
+      depth: 0,
+      where: { transactions: { equals: setup.open.id } },
+    })
+    expect(orders.totalDocs).toBe(0)
+  })
+
+  // Carrinho não comprado: o Pix pendente fica pagável (pago, ele vira o pedido do carrinho).
+  test('um Pix aprovado no MP com outro valor (sem pedido aqui) e o outro ainda pendente → 503 "não conseguimos confirmar" sem cancelar o pendente, nada criado nem cobrado', async () => {
+    const { cart, open, openId, paid, paidId } = await paidAndOpenPix()
+    const read = getPaid
+    getPaid = async (id) => ({
+      ...(await read(id)),
+      ...(id === paidId ? { transaction_amount: 1 } : {}),
+    })
+    const { result, txs } = await initiateOn(cart, CARD)
+    expect(result).toEqual({ error: true, status: 503, message: UNCONFIRMED })
+    // Só as 2 leituras: nenhum `cancel:` nem `create:`.
+    expect([...events].sort()).toEqual([`get:${openId}`, `get:${paidId}`].sort())
+    expect(calls).toHaveLength(2) // os 2 Pix de antes: o cartão não foi cobrado
+    expect(txs.map((t) => [t.id, t.status]).sort()).toEqual(
+      [
+        [open.id, 'pending'],
+        [paid.id, 'pending'],
+      ].sort(),
+    )
+    const orders = await payload.find({
+      collection: 'orders',
+      depth: 0,
+      where: { transactions: { in: [open.id, paid.id] } },
     })
     expect(orders.totalDocs).toBe(0)
   })

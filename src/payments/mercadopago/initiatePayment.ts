@@ -243,12 +243,24 @@ function unconfirmed(req: PayloadRequest, msg: string, tx: Transaction, error: u
 }
 
 /**
+ * Aprovado no MP e sem pedido aqui: o `settlePayment` não o aplicou (valor ou moeda
+ * diferentes dos da tentativa, referência de outra transação) e já mandou o erro ao log.
+ * Aprovado só é "pago" com pedido: criado agora (`order-created`) ou por quem pegou a
+ * transação antes (`already-settled`). É dinheiro recebido sem pedido: quem chama não
+ * responde "já comprado" nem cobra de novo por cima.
+ */
+const approvedWithoutOrder = (
+  payment: Pick<PaymentResponse, 'status'>,
+  applied: SettleResult,
+): boolean =>
+  payment.status === 'approved' && applied !== 'order-created' && applied !== 'already-settled'
+
+/**
  * Cancela no MP o Pix com QR mostrado e aplica a resposta como o webhook faria (a
  * transação fecha `cancelled`). O MP recusou ou não respondeu: lê o Pix de novo,
  * porque o cliente pode tê-lo pago agora mesmo; pago → vira pedido (`paid`). Devolve
  * como o Pix ficou (`open`: continua pendente ou a leitura falhou; `unsettled`: aprovado
- * no MP e sem pedido aqui, porque o `settlePayment` não o aplicou e já mandou o erro ao
- * log); quem chama decide o que isso impede.
+ * no MP e sem pedido aqui, `approvedWithoutOrder`); quem chama decide o que isso impede.
  */
 async function cancelPix(
   req: PayloadRequest,
@@ -278,10 +290,8 @@ async function cancelPix(
   }
   if (!payment) return 'open'
   const applied = await settlePayment(req, payment)
-  // Aprovado só é "pago" com pedido: criado agora, ou por quem pegou a transação antes.
-  if (payment.status === 'approved') {
-    return applied === 'order-created' || applied === 'already-settled' ? 'paid' : 'unsettled'
-  }
+  if (approvedWithoutOrder(payment, applied)) return 'unsettled'
+  if (payment.status === 'approved') return 'paid'
   return payment.status === 'cancelled' ? 'cancelled' : 'open'
 }
 
@@ -326,7 +336,9 @@ async function refusePurchased(
  * de uma vez e aplica um por um como o webhook faria (aprovado vira pedido,
  * recusado fecha; leitura que falhou → 503 depois de aplicar as outras, ou 409
  * se uma delas virou pedido, e aí os outros Pix pendentes do carrinho são
- * cancelados "se der"); Pix ainda pendente → cancelado no MP (`cancelPix`) antes
+ * cancelados "se der"; aprovado que não virou pedido, `approvedWithoutOrder` →
+ * 503 sem criar a tentativa nem cancelar os outros Pix, ou o mesmo 409 se outro
+ * virou pedido); Pix ainda pendente → cancelado no MP (`cancelPix`) antes
  * do novo: o válido tem de cancelar (senão 503), o vencido só "se der"; aprovado
  * no meio do cancelamento → 409 "já comprado" só se virou pedido, senão 503. Sem
  * resposta do MP → busca pela referência: aprovado lá é lido e aplicado do mesmo
@@ -352,9 +364,14 @@ async function settlePreviousAttempts(
     read.map((tx) => client.getPayment(tx.mercadopago!.paymentId!)),
   )
   const applied: SettleResult[] = []
+  let unsettled = false
   // Pix pago com webhook perdido vira pedido aqui; o createAttempt então recusa (409).
-  for (const r of results)
-    if (r.status === 'fulfilled') applied.push(await settlePayment(req, r.value))
+  for (const r of results) {
+    if (r.status !== 'fulfilled') continue
+    const result = await settlePayment(req, r.value)
+    applied.push(result)
+    unsettled ||= approvedWithoutOrder(r.value, result)
+  }
   // Pix com QR mostrado que o MP ainda tem como pendente (válido ou vencido). Só o da
   // própria transação: o de outra compra nunca é cancelado por aqui.
   const openPix = results.flatMap((r, i) => {
@@ -385,6 +402,13 @@ async function settlePreviousAttempts(
       (results[failed] as PromiseRejectedResult).reason,
     )
   }
+  // Pix ou cartão aprovado no MP e sem pedido aqui (`approvedWithoutOrder`): a tentativa
+  // nova é recusada, sem "já comprado" e sem cancelar os outros Pix abertos (pago um
+  // deles, ele vira o pedido do carrinho). Enquanto o MP o der como aprovado, toda
+  // tentativa nova deste carrinho recebe o mesmo 503: o cliente fica recusado nele. É o
+  // lado seguro (na dúvida, não cobra), e o erro que o `settlePayment` mandou ao log é o
+  // que leva a loja a conferir e reembolsar.
+  if (unsettled) throw new PaymentError(UNCONFIRMED, 503)
   // Nunca dois Pix pagáveis: o válido é cancelado antes de criar o novo (não cancelou →
   // 503 `pix_cancelamento`, nada criado). Vencido: o MP recomenda cancelar, mas ninguém
   // o paga mais; não cancelou → segue.
