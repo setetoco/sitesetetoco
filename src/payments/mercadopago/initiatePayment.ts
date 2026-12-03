@@ -256,7 +256,16 @@ async function cancelPix(
       transactionID: tx.id,
       ...safeErrorFields(error),
     })
-    payment = await client.getPayment(paymentId).catch(() => undefined)
+    try {
+      payment = await client.getPayment(paymentId)
+    } catch (rereadError) {
+      // Sem a nova leitura não se sabe se o Pix foi pago: fica como não cancelado.
+      req.payload.logger.error({
+        msg: 'Falha ao ler de novo o Pix anterior no Mercado Pago',
+        transactionID: tx.id,
+        ...safeErrorFields(rereadError),
+      })
+    }
   }
   if (payment) await settlePayment(req, payment)
   if (payment?.status === 'approved') throw new PaymentError(PURCHASED, 409)

@@ -1464,14 +1464,14 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
     ['rede, e a nova leitura também falhou', new TypeError('fetch failed'), 'falhou'],
     ['o MP respondeu sem cancelar', null, 'pendente'],
   ])(
-    'Pix antigo vencido e o cancelamento falhou (%s) → sem 503: o novo segue e o log leva só ids e o nome do erro',
+    'Pix antigo vencido e o cancelamento falhou (%s) → sem 503: o novo segue e o log leva só ids, o nome e o código do erro',
     async (_, error, reread) => {
       const { cart, old, paymentId } = await recentPix(pixExpiredFor(10 * 60_000))
       const readPending = getPaid
       cancelPaid = async (id) => {
         if (reread === 'falhou') {
           getPaid = async () => {
-            throw new Error('fetch failed')
+            throw Object.assign(new RangeError('fetch failed'), { cause: { code: 'ETIMEDOUT' } })
           }
         }
         if (error) throw error
@@ -1490,8 +1490,10 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
         expect.stringMatching(/^create:/),
       ])
       expect(txs.find((t) => t.id === old.id)!.status).toBe('pending')
-      expect(logError.mock.calls.map(([entry]) => entry)).toEqual(
-        error
+      // A falha do cancelamento e, se a nova leitura também falhou, a dela: sem ela no log,
+      // ninguém saberia por que o Pix ficou aberto.
+      expect(logError.mock.calls.map(([entry]) => entry)).toEqual([
+        ...(error
           ? [
               {
                 msg: 'Falha ao cancelar o Pix anterior no Mercado Pago',
@@ -1499,8 +1501,18 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
                 errorName: error.name,
               },
             ]
-          : [],
-      )
+          : []),
+        ...(reread === 'falhou'
+          ? [
+              {
+                msg: 'Falha ao ler de novo o Pix anterior no Mercado Pago',
+                transactionID: old.id,
+                errorName: 'RangeError',
+                code: 'ETIMEDOUT',
+              },
+            ]
+          : []),
+      ])
       expect(logWarn.mock.calls.map(([entry]) => entry)).toEqual([
         { msg: 'Pix anterior não cancelado no Mercado Pago', transactionID: old.id },
       ])
