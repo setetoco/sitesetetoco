@@ -440,6 +440,46 @@ test.describe('Pagamento do checkout', () => {
     await expectNoAxeViolations(page)
   })
 
+  test('Cartão de um tipo que a loja não aceita (débito, pré-pago): o aviso da loja, com o Brick na tela; axe e sem rolagem lateral em 1440 e 320 px', async ({
+    page,
+  }, testInfo) => {
+    await openPayment(page)
+    await chooseCard(page)
+    // O que o Brick real avisa para o tipo excluído (tests/net/card-brick.net.spec.ts).
+    await page.evaluate(() =>
+      (
+        window as unknown as {
+          __fakeMercadoPago: {
+            bricks: { settings: { callbacks: { onError: (error: unknown) => void } } }[]
+          }
+        }
+      ).__fakeMercadoPago.bricks[0]!.settings.callbacks.onError({
+        type: 'non_critical',
+        cause: 'missing_payment_information',
+        message: 'payment_method_not_in_allowed_types',
+      }),
+    )
+    const notice = page
+      .locator('[data-slot="card-panel"]')
+      .getByText('Aceitamos só cartão de crédito. Use um cartão de crédito ou pague com Pix.')
+    await expect(notice).toBeVisible()
+    await expect(brick(page).getByRole('button', { name: 'Pagar' })).toBeVisible()
+
+    for (const width of [1440, 320] as const) {
+      await page.setViewportSize({ width, height: width === 1440 ? 900 : 800 })
+      await notice.scrollIntoViewIfNeeded()
+      await expectNoAxeViolations(page)
+      expect(await overflowingRight(page.locator('[data-slot="card-panel"]')), `${width} px`).toBe(
+        0,
+      )
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+        `rolagem lateral em ${width} px`,
+      ).toBeLessThanOrEqual(0)
+      await page.screenshot({ path: testInfo.outputPath(`cartao-so-credito-${width}.png`) })
+    }
+  })
+
   test('Cartão: "sendo confirmado" → o Brick sai, sem "Pagar", e a tela espera a tentativa do servidor; axe 1440 e 320 px; confirmada → a Confirmação dela', async ({
     page,
   }) => {
