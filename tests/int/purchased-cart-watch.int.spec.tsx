@@ -298,19 +298,51 @@ describe('PurchasedCartWatch — a chave do navegador já é de outro carrinho',
     ['a Entrega', ENTREGA, ENTREGA],
   ])(
     '%s: nada sai, nem ao sair; a página recarrega no lugar para mostrar o carrinho atual, sem o aviso',
-    (_page, url, reloaded) => {
+    async (_page, url, reloaded) => {
       openAt(url)
       saveNewCart()
       render(shop(BOUGHT))
+      expect(seen().cart).toBe('loading')
+      // A chave é conferida de novo depois dos efeitos deste desenho (o plugin pode ainda
+      // não ter gravado a do carrinho que chegou): continua a do outro carrinho.
+      expect(replace).not.toHaveBeenCalled()
+      await act(async () => {})
       expect(savedKeys()).toEqual(['2', 'segredo-novo'])
       // Nunca fica no esqueleto: a carga nova vem.
-      expect(seen().cart).toBe('loading')
       expect(replace).toHaveBeenCalledExactlyOnceWith(reloaded)
       expect(noticeMarked()).toBe(false)
       window.dispatchEvent(new Event('pagehide'))
       expect(savedKeys()).toEqual(['2', 'segredo-novo'])
     },
   )
+
+  /**
+   * O plugin grava a chave do carrinho que chegou num efeito dele, e o efeito do vigia (abaixo
+   * do provider) roda antes. Com uma chave antiga no navegador (o carrinho de convidado de
+   * antes do login), o vigia a via como "outro carrinho" e só recarregava a página: uma
+   * recarga a mais, sem tirar nada. Aqui, um efeito acima do vigia faz o papel do plugin.
+   */
+  test('chave antiga no navegador e o plugin grava a do carrinho comprado logo depois → sai de verdade, com o aviso, numa recarga só', async () => {
+    saveGuestCart('9', 'segredo-antigo')
+    function PluginSavesKey({ children }: { children: ReactNode }) {
+      useEffect(() => localStorage.setItem('cart', '1'), [])
+      return children
+    }
+    render(<PluginSavesKey>{shop(BOUGHT)}</PluginSavesKey>)
+    await act(async () => {})
+    expect(savedKeys()).toEqual([null, null])
+    expect(noticeMarked()).toBe(true)
+    expect(replace).toHaveBeenCalledExactlyOnceWith(PRODUCT)
+  })
+
+  test('a tela sai do lugar antes de a chave ser conferida de novo → nada é pedido', async () => {
+    saveNewCart()
+    const { unmount } = render(shop(BOUGHT))
+    unmount()
+    await act(async () => {})
+    expect(replace).not.toHaveBeenCalled()
+    expect(savedKeys()).toEqual(['2', 'segredo-novo'])
+  })
 
   test('outra aba monta o carrinho novo entre a saída das chaves e a saída da página → o novo fica', () => {
     render(shop(BOUGHT))

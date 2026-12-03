@@ -31,6 +31,12 @@ function savedCartID(): string | null {
   }
 }
 
+/** A chave do navegador é de outro carrinho que não o `cartID`? Sem chave nenhuma: não. */
+export function anotherCartSaved(cartID: Cart['id']): boolean {
+  const saved = savedCartID()
+  return saved !== null && saved !== String(cartID)
+}
+
 /**
  * Tira o carrinho `cartID` só deste navegador: o do banco fica, e o servidor não é chamado.
  * As chaves só saem se ainda são as dele. As abas dividem o `localStorage`: a aba que ainda
@@ -96,8 +102,7 @@ export function takePurchasedCartNotice(): boolean {
  * regravar (no dev, o StrictMode as apaga ao montar; a saída da página as tira).
  */
 export function leavePurchasedCart(cartID: Cart['id'], url: string) {
-  const saved = savedCartID()
-  if (saved !== null && saved !== String(cartID)) {
+  if (anotherCartSaved(cartID)) {
     loadWithoutCart(samePage(), cartID)
     return
   }

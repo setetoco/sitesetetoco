@@ -19,6 +19,7 @@ import { toast } from '@/components/ui/sonner'
 import type { Cart } from '@/payload-types'
 
 import {
+  anotherCartSaved,
   hasGuestCart,
   leavePurchasedCart,
   PURCHASED_CART,
@@ -105,8 +106,25 @@ export function PurchasedCartWatch({ children }: { children: ReactNode }) {
   const left = useRef<Cart['id'] | undefined>(undefined)
   useEffect(() => {
     if (!leaving || holds.current > 0 || left.current === purchasedID) return
-    left.current = purchasedID
-    leavePurchasedCart(purchasedID, isCheckoutPath(pathname) ? '/carrinho' : samePage())
+    const leave = () => {
+      left.current = purchasedID
+      leavePurchasedCart(purchasedID, isCheckoutPath(pathname) ? '/carrinho' : samePage())
+    }
+    if (!anotherCartSaved(purchasedID)) {
+      leave()
+      return
+    }
+    // A chave é de outro carrinho… ou é a antiga, e o plugin ainda não gravou a deste: o
+    // efeito dele (acima na árvore) roda depois deste. Confere de novo depois dos efeitos
+    // deste desenho, para não recarregar a página à toa (o carrinho de convidado de antes
+    // do login, com o da conta já comprado).
+    let cancelled = false
+    queueMicrotask(() => {
+      if (!cancelled) leave()
+    })
+    return () => {
+      cancelled = true
+    }
   }, [leaving, purchasedID, pathname])
 
   const watch = useMemo(() => ({ exits, leaving, hold }), [exits, leaving, hold])

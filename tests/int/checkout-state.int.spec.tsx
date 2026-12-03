@@ -475,12 +475,14 @@ describe('useCheckoutGuard — o carrinho de convidado já comprado sai do naveg
    * apagava as chaves do navegador mesmo quando elas já eram de um carrinho novo, montado
    * noutra aba. As chaves só saem quando a chave `cart` é a do carrinho comprado.
    */
-  test('a chave já é de outro carrinho (montado noutra aba) → nada sai, nem ao sair; a aba recarrega no lugar, sem o aviso', () => {
+  test('a chave já é de outro carrinho (montado noutra aba) → nada sai, nem ao sair; a aba recarrega no lugar, sem o aviso', async () => {
     saveNewCart()
     const { result } = renderGuard('entrega', { cart: PURCHASED_CART })
     expect(savedKeys()).toEqual(['2', 'segredo-novo'])
-    // Nunca fica no esqueleto: a carga nova mostra o carrinho atual.
+    // Nunca fica no esqueleto: a carga nova mostra o carrinho atual. O vigia confere a
+    // chave de novo depois dos efeitos do desenho (o plugin pode ainda não ter gravado).
     expect(result.current.guard.status).toBe('checking')
+    await act(async () => {})
     expect(replace).toHaveBeenCalledExactlyOnceWith('/checkout/entrega')
     expect(router.replace).not.toHaveBeenCalled()
     expect(takePurchasedCartNotice()).toBe(false)
