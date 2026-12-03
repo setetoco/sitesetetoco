@@ -36,9 +36,10 @@ type TurnstileApi = {
 /**
  * O que uma tentativa dá: o token, ou por que não há um. `blocked`: a verificação não
  * carregou (o script falhou ou não chegou no prazo: bloqueador, firewall, sem conexão);
- * `failed`: carregou, mas o desafio deu erro, esgotou o tempo ou não respondeu.
+ * `failed`: carregou, mas o desafio deu erro, esgotou o tempo ou não respondeu; `left`: o
+ * painel saiu da tela no meio da tentativa (nada a dizer ao cliente: não é uma recusa).
  */
-type TurnstileResult = { token: string } | { token: null; reason: 'blocked' | 'failed' }
+type TurnstileResult = { token: string } | { token: null; reason: 'blocked' | 'failed' | 'left' }
 
 declare global {
   interface Window {
@@ -59,8 +60,8 @@ const loadTurnstile = () => loadScript(SCRIPT_URL, () => window.turnstile)
  * a tela nunca ficar esperando. Se a Cloudflare pedir interação, o prazo passa a 5 min
  * enquanto o cliente resolve (antes disso, quem esgota o tempo é ela, pelo
  * `timeout-callback`) e volta aos 30 s, inteiros, quando a interação acaba. O painel que
- * sai da tela leva o desafio junto: a tentativa parada na interação acaba ali, sem token
- * (as outras seguem até o token ou o prazo de 30 s delas). Sem token, a tentativa diz o motivo (`TurnstileResult`):
+ * sai da tela leva o lugar do widget junto: toda tentativa em curso acaba ali, sem token
+ * (`left`), com ou sem interação. Sem token, a tentativa diz o motivo (`TurnstileResult`):
  * a tela diz ao cliente o que fazer quando a verificação nem carregou. Recebe só a
  * chave pública.
  *
@@ -90,31 +91,29 @@ export function useTurnstile(siteKey: string) {
         let turnstile: TurnstileApi | undefined
         let widget: string | undefined
         let settled = false
-        let interactive = false
         let deadline: ReturnType<typeof setTimeout> | undefined
-        // Sem o lugar do desafio na tela, ninguém mais responde a ele.
-        const leave = () => {
-          if (interactive) finish(null)
-        }
-        const finish = (token: string | null) => {
+        // Sem o lugar do widget na tela, ninguém mais responde a esta tentativa.
+        const leave = () => finish(null, 'left')
+        const finish = (token: string | null, why?: 'left') => {
           if (settled) return
           settled = true
           clearTimeout(deadline)
           leaving.current.delete(leave)
           // Sem a API até aqui, a verificação não carregou.
-          resolve(token ? { token } : { token: null, reason: turnstile ? 'failed' : 'blocked' })
+          resolve(
+            token ? { token } : { token: null, reason: why ?? (turnstile ? 'failed' : 'blocked') },
+          )
           // Depois de o `render` devolver o id (o retorno pode chegar dentro dele).
           queueMicrotask(() => {
             if (widget !== undefined) turnstile?.remove(widget)
           })
         }
-        const startDeadline = (nowInteractive: boolean) => {
-          interactive = nowInteractive
+        const startDeadline = (interactive: boolean) => {
           clearTimeout(deadline)
           if (settled) return
           deadline = setTimeout(
             () => finish(null),
-            nowInteractive ? INTERACTIVE_TIMEOUT_MS : TOKEN_TIMEOUT_MS,
+            interactive ? INTERACTIVE_TIMEOUT_MS : TOKEN_TIMEOUT_MS,
           )
         }
         leaving.current.add(leave)

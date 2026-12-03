@@ -255,6 +255,8 @@ export function usePixWatch() {
   const sendingRef = useRef(false)
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
+  /** A recusa ainda não levou o foco (chegou agora, ou com o painel fora da tela). */
+  const problemFocusRef = useRef(false)
 
   const paid = (reference: string) =>
     router.replace(`/checkout/confirmacao/${encodeURIComponent(reference)}`)
@@ -334,7 +336,9 @@ export function usePixWatch() {
     sendingRef.current = true
     setSending(true)
     try {
-      setProblem(await run())
+      const found = await run()
+      problemFocusRef.current = found !== null
+      setProblem(found)
     } finally {
       sendingRef.current = false
       setSending(false)
@@ -342,6 +346,12 @@ export function usePixWatch() {
   }, [])
   /** Outra tentativa começou (o "Pagar" do Cartão): a recusa guardada do Pix já não fala por agora. */
   const forgetProblem = useCallback(() => setProblem(null), [])
+  /** O foco pedido pela recusa que ninguém viu ainda, lido uma vez só. */
+  const takeProblemFocus = useCallback(() => {
+    const focus = problemFocusRef.current
+    problemFocusRef.current = false
+    return focus
+  }, [])
   /** O foco pedido pelo código que saiu, lido uma vez só. */
   const takeEndFocus = useCallback(() => {
     const focus = endFocusRef.current
@@ -366,6 +376,7 @@ export function usePixWatch() {
     confirm,
     follow,
     watchAgain,
+    takeProblemFocus,
     takeEndFocus,
   }
 }
@@ -378,7 +389,8 @@ export function usePixWatch() {
  *   aparelho, se o script de segurança já a criou (`useDeviceId`); durante o envio o
  *   botão fica `aria-disabled` e um 2º clique não chama de novo, também depois de trocar
  *   de forma e voltar: o envio e a recusa dele são guardados com o Pix (`pix.send`,
- *   `pix.problem`), e a recusa segue à vista na volta, sem levar o foco de novo. Sem o CPF em memória
+ *   `pix.problem`), e a recusa segue à vista na volta, sem levar o foco de novo (a que
+ *   chegou com o painel fora da tela leva o foco na volta). Sem o CPF em memória
  *   (o Pix reaberto não o pede): volta à Entrega com o foco no CPF;
  * - gerado: o código, o QR e a validade (`PixResult`), guardados por quem usa, com a
  *   espera pelo pagamento (`pix`, do `usePixWatch`: trocar de forma e voltar mostra o
@@ -415,7 +427,7 @@ export function PixPanel({
   /** O Pix na tela (gerado ou reaberto) e a espera dele, guardados por quem usa. */
   pix: ReturnType<typeof usePixWatch>
 }) {
-  const { shown, ended, lost, problem, takeEndFocus } = pix
+  const { shown, ended, lost, problem, takeProblemFocus, takeEndFocus } = pix
   const { email, cpf, contact, delivery, shipping, save, requestFocus } = useCheckoutState()
   const { cart, refreshCart } = useCart()
   const cartID = (cart as Cart | undefined)?.id
@@ -432,12 +444,11 @@ export function PixPanel({
   const messageRef = useRef<HTMLParagraphElement>(null)
   const actionRef = useRef<HTMLButtonElement>(null)
 
-  // A recusa nova leva o foco à mensagem; a que o painel já achou ao voltar à tela, não.
-  const focusedProblemRef = useRef(problem)
+  // A recusa leva o foco à mensagem uma vez: ao chegar ou, se chegou com o painel fora da
+  // tela, quando ele volta; a que o cliente já viu, não.
   useEffect(() => {
-    if (problem && problem !== focusedProblemRef.current) messageRef.current?.focus()
-    focusedProblemRef.current = problem
-  }, [problem])
+    if (problem && takeProblemFocus()) messageRef.current?.focus()
+  }, [problem, takeProblemFocus])
   // O código saiu com o foco no painel: o foco vai ao "Gerar novo código".
   useEffect(() => {
     if (ended && takeEndFocus()) actionRef.current?.focus()
@@ -452,6 +463,8 @@ export function PixPanel({
     }
     const turnstile = await getToken()
     if (turnstile.token === null) {
+      // O painel saiu da tela no meio da verificação: nada foi enviado, nada a dizer.
+      if (turnstile.reason === 'left') return null
       return { message: turnstile.reason === 'blocked' ? BLOCKED : ROBOT, action: 'retry' }
     }
     if (cartID === undefined || !email || !contact || !delivery || !shipping) {

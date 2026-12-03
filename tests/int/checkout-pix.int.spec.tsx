@@ -56,7 +56,7 @@ const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
 
 /** O que uma tentativa do Turnstile dá: o token, ou por que não há um. */
-type TurnstileResult = { token: string } | { token: null; reason: 'blocked' | 'failed' }
+type TurnstileResult = { token: string } | { token: null; reason: 'blocked' | 'failed' | 'left' }
 /** O Turnstile falso: um token novo a cada pedido (`token-1`, `token-2`…), ou o que o teste disser. */
 const turnstile = vi.hoisted(() => ({
   siteKeys: [] as string[],
@@ -504,7 +504,7 @@ describe('PixPanel — respostas de erro', () => {
         name,
       })
 
-    test('a recusa chega com o Cartão marcado: de volta ao Pix, a mensagem com o foco e o "Confirmar", nunca um "Gerar" direto', async () => {
+    test('a recusa chega com o Cartão marcado (ninguém a viu): de volta ao Pix, a mensagem com o foco e o "Confirmar", nunca um "Gerar" direto', async () => {
       let answer!: (reply: Reply) => void
       initiate.mockReturnValueOnce(new Promise<Reply>((resolve) => (answer = resolve)))
       await renderStep()
@@ -512,13 +512,32 @@ describe('PixPanel — respostas de erro', () => {
       await generate()
       await settle()
       await click(radio('Cartão de crédito'))
-      await choosePix()
       await act(async () => answer(changed))
       await settle()
+      await choosePix()
 
       expect(focusedText()).toBe(message)
       expect(button('Confirmar')).toBeTruthy()
       expect(screen.queryByRole('button', { name: 'Gerar código Pix' })).toBeNull()
+    })
+
+    test('o painel sai da tela durante a verificação anti-robô: a tentativa acaba sem recusa, e o "Gerar código Pix" volta livre', async () => {
+      let release!: (result: TurnstileResult) => void
+      turnstile.getToken.mockImplementationOnce(
+        () => new Promise<TurnstileResult>((resolve) => (release = resolve)),
+      )
+      await renderStep()
+      await choosePix()
+      await generate()
+      await click(radio('Cartão de crédito'))
+      // o que o `useTurnstile` de verdade responde quando o painel dele sai da tela
+      await act(async () => release({ token: null, reason: 'left' }))
+      await settle()
+      await choosePix()
+
+      expect(initiate).not.toHaveBeenCalled()
+      expect(button('Gerar código Pix').getAttribute('aria-disabled')).toBeNull()
+      expect(within(panel()).queryByText(ROBOT)).toBeNull()
     })
 
     test('a recusa já vista, trocar para Cartão e voltar: segue à vista com o "Confirmar", sem pular o foco', async () => {
@@ -1584,6 +1603,28 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       expect(screen.queryByRole('button', { name: 'Confirmar' })).toBeNull()
     })
 
+    test('o "Pagar" do Cartão que nem vai ao servidor (CNPJ no documento) não apaga a recusa do Pix', async () => {
+      const first = 'O frete mudou para R$ 31,90. Confira o novo total e confirme.'
+      initiate.mockResolvedValueOnce({
+        status: 200,
+        body: refused(409, first, { code: 'frete_mudou', details: { cents: 3190 } }),
+      })
+      await renderStep(CARD)
+      await choosePix()
+      await generate()
+      await settle()
+      await chooseCard()
+      await settle()
+      const company = { identification: { type: 'CNPJ', number: '11222333000181' } }
+      await act(async () => void brickPay!({ ...FORM, payer: company }).catch(() => undefined))
+      await settle()
+      expect(initiate).toHaveBeenCalledTimes(1)
+
+      await choosePix()
+      expect(within(panel()).getByText(first)).toBeTruthy()
+      expect(button('Confirmar')).toBeTruthy()
+    })
+
     const saying = (state: string): Reply => ({ status: 200, body: { estado: state } })
     const UNKNOWN: Reply = { status: 404, body: null }
     /** O estado de cada tentativa no servidor; a que não está aqui, `aguardando`. */
@@ -2033,23 +2074,29 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
       expect(api.remove.mock.calls).toEqual([['w1']])
     })
 
-    test('o painel sai da tela no meio da interação (o desafio foi junto): a tentativa acaba na hora, sem token, e o widget sai', async () => {
+    test('o painel sai da tela no meio da interação (o desafio foi junto): a tentativa acaba na hora, sem token (`left`), e o widget sai', async () => {
       const { api, seen, options } = await challenged()
       await act(async () => options['before-interactive-callback']!())
       cleanup()
       await advance(0)
-      expect(seen.token).toEqual({ token: null, reason: 'failed' })
+      expect(seen.token).toEqual({ token: null, reason: 'left' })
       expect(api.remove.mock.calls).toEqual([['w1']])
       expect(vi.getTimerCount()).toBe(0)
     })
 
-    test('sem interação, o painel sair da tela não acaba a tentativa: o token ainda chega', async () => {
-      const { seen, options } = await challenged()
+    test('o painel sai da tela antes de qualquer interação: a tentativa também acaba na hora (`left`), e a resposta atrasada não muda nada', async () => {
+      const { api, seen, options } = await challenged()
       cleanup()
       await advance(0)
-      expect(seen.token).toBeUndefined()
-      await act(async () => options.callback('cf-token-tardio'))
-      expect(seen.token).toEqual({ token: 'cf-token-tardio' })
+      expect(seen.token).toEqual({ token: null, reason: 'left' })
+      expect(api.remove.mock.calls).toEqual([['w1']])
+      // a interação que a Cloudflare pedir depois não arma prazo nenhum
+      await act(async () => {
+        options['before-interactive-callback']!()
+        options.callback('cf-token-tardio')
+      })
+      expect(seen.token).toEqual({ token: null, reason: 'left' })
+      expect(vi.getTimerCount()).toBe(0)
     })
 
     test('a interação tem o teto dela: 5 min (a validade de um token) sem nenhuma resposta → sem token, `failed`', async () => {

@@ -373,11 +373,16 @@ export function CardPanel({
     }
     const turnstile = await getToken()
     if (turnstile.token === null) {
+      // `left`: o painel saiu da tela no meio da verificação; a mensagem não chega a aparecer.
+      if (turnstile.reason === 'left') return { message: GENERIC, action: 'retry' }
       return { message: turnstile.reason === 'blocked' ? BLOCKED : ROBOT, action: 'retry' }
     }
     if (cartID === undefined || !email || !contact || !delivery || !shipping) {
       return { message: GENERIC, action: 'retry' }
     }
+    // A recusa que o Pix guardou é de antes desta tentativa, que vai ao servidor agora (o
+    // frete ou o estado dela pode mudar).
+    watch.forgetProblem()
     const outcome = await initiateCheckoutPayment({
       cartID,
       secret: cartSecret(),
@@ -440,8 +445,6 @@ export function CardPanel({
   function submit(formData: CardFormData): Promise<void> {
     if (sendingRef.current) return sendingRef.current
     setSendingTotal(totalCents)
-    // A recusa que o Pix guardou é de antes desta tentativa (o frete ou o estado dela pode mudar).
-    watch.forgetProblem()
     // Do envio até a tela sair (aprovado → a Confirmação): o carrinho que chega comprado no
     // meio não tira o cliente daqui. Não cobrado, a tela fica e o aviso acaba.
     onPaying(true)

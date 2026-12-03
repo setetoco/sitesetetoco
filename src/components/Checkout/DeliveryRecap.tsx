@@ -59,7 +59,8 @@ const BOX = {
  * "Telas" 15; `.recap` de checkout-pagamento.html): o que a Entrega gravou, numa
  * caixa só leitura. "Alterar" volta à Entrega, que abre preenchida (o CPF também,
  * enquanto estiver em memória). O prazo e o "chega até" são os da cotação que o
- * cliente viu na Entrega, com o mesmo texto das opções de frete.
+ * cliente viu na Entrega (ou os da cotação nova, se o pagamento avisou que o frete mudou),
+ * com o mesmo texto das opções de frete.
  */
 export function DeliveryRecap(recap: Recap) {
   const text = recapText(recap)
