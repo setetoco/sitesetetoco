@@ -82,17 +82,18 @@ describe('envelope do endpoint initiate: teto de bytes antes de o plugin ler o c
     }
     const other: Endpoint = { path: '/outro', method: 'post', handler: inner.handler }
     const endpoints = capInitiateBody({ endpoints: [other, inner] } as never).endpoints!
-    return { read, other, endpoint: endpoints.find((e) => e.path === PATH)!, endpoints }
+    return { read, other, inner, endpoint: endpoints.find((e) => e.path === PATH)!, endpoints }
   }
   const call = (endpoint: Endpoint, request: Request) =>
     endpoint.handler(request as unknown as PayloadRequest)
 
   test('o teto é o das outras rotas da loja (16 KB) e só o initiate ganha o envelope', () => {
-    const { endpoint, endpoints, other } = wrapped()
+    const { endpoint, endpoints, other, inner } = wrapped()
     expect(MAX_JSON_BODY_BYTES).toBe(16_384)
     expect(endpoints).toHaveLength(2)
     expect(endpoints[0]).toBe(other)
-    expect(endpoints[1]).toBe(endpoint)
+    // O initiate foi trocado pelo envelope: outro handler, não o do plugin.
+    expect(endpoint.handler).not.toBe(inner.handler)
   })
 
   test('Content-Length acima do teto → 413 sem puxar nenhum byte do corpo, plugin não chamado', async () => {

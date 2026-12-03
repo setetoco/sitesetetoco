@@ -255,7 +255,7 @@ Como `docs/prototypes/checkout-entrega.html` e `checkout-pagamento.html` (desenh
 10. Dados entre as telas (`CheckoutState`, montado no layout): sobrevivem à troca de tela; o `sessionStorage['checkout']` (some ao fechar a aba) guarda tudo **menos o CPF**, que fica só em memória (some no F5: guarda, 4).
 11. Confirmação (`ConfirmationView`): o estado pela `GET /checkout/estado` (a tela nunca confirma um pagamento). Esqueleto até o 1º estado; depois, um `h1` por estado, com o ícone num quadro redondo:
     - "Confirmando seu pagamento…";
-    - "Pedido nº N confirmado" com "Anote o número do pedido para falar com a loja.", o "Resumo do pedido" pago (itens, Subtotal, Entrega, "Desconto Pix" quando houve, "Total pago", forma, "Entrega para <primeiro nome> — <cidade>/<UF>", "N a M dias úteis após a confirmação" e "chega até …"; o resumo não aparece quando o pedido não traz entrega, frete ou contato, ou tem item sem título ou preço gravado) e "Voltar à loja";
+    - "Pedido nº N confirmado" com "Anote o número do pedido para falar com a loja.", o "Resumo do pedido" pago (itens, Subtotal, Entrega, "Desconto Pix" quando houve, "Total pago", forma, "Entrega para <primeiro nome> — <cidade>/<UF>", "N a M dias úteis após a confirmação" e "chega até …"; o resumo não aparece quando o pedido não traz entrega, frete ou contato, não tem itens ou tem item sem título ou preço gravado) e "Voltar à loja";
     - "Pagamento em análise";
     - "Pagamento não aprovado" (o motivo do cartão, senão "Você pode tentar de novo com Pix ou com outro cartão."), "Código Pix vencido" e "Pagamento cancelado", com "Voltar ao pagamento";
     - referência desconhecida: "Pedido não encontrado" e "Voltar à loja".

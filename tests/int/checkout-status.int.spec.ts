@@ -321,6 +321,23 @@ describe('estado a partir da transação e do pedido', () => {
     })
   })
 
+  test('pedido sem nenhum item → pago, sem resumo, e o aviso no log só com o id do pedido', async () => {
+    const a = await attempt()
+    const orderID = await paid(a)
+    await payload.update({ collection: 'orders', id: orderID, data: { items: [] } })
+    const log = vi.spyOn(payload.logger, 'warn')
+    try {
+      expect(await status(a.reference)).toEqual({
+        estado: 'pago',
+        pedido: orderID,
+        statusDetail: 'accredited',
+      })
+      expect(log.mock.calls).toEqual([[{ msg: expect.any(String), orderID }]])
+    } finally {
+      log.mockRestore()
+    }
+  })
+
   test.each([
     ['sem o preço gravado', { unitPrice: null }],
     ['sem o título gravado', { title: null }],

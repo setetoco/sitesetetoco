@@ -191,7 +191,8 @@ async function statusOf(
  * úteis, pela regra da cotação). O desconto é o que falta dos itens + frete para o valor
  * pago (o do Pix, só nos produtos: `orderTotals`); se o valor pago passa dessa soma, fica
  * 0 e o pedido vai ao log. Pedido sem entrega, frete ou contato (anterior ao checkout),
- * ou com item sem título ou preço gravado → sem resumo (o item vai ao log, só com o id).
+ * sem itens ou com item sem título ou preço gravado → sem resumo (o pedido vai ao log, só
+ * com o id).
  */
 function summaryOf(payload: Payload, tx: Transaction, order: Order): CheckoutStatus['resumo'] {
   const { contact, delivery, shipping, amount } = order
@@ -207,18 +208,21 @@ function summaryOf(payload: Payload, tx: Transaction, order: Order): CheckoutSta
   ) {
     return undefined
   }
-  const itens: NonNullable<CheckoutStatus['resumo']>['itens'] = []
-  for (const { title, quantity, unitPrice } of order.items ?? []) {
-    // Sem o título ou o preço gravados no item, o resumo mostraria nome vazio ou R$ 0,00.
-    if (!title?.trim() || unitPrice == null) {
-      payload.logger.warn({
-        msg: 'Estado da compra: item do pedido sem título ou preço gravado, resumo não mostrado',
-        orderID: order.id,
-      })
-      return undefined
-    }
-    itens.push({ title, quantity, unitCents: unitPrice })
+  // Sem itens, ou com item sem o título ou o preço gravados, o resumo mostraria lista
+  // vazia, nome vazio ou R$ 0,00.
+  const lines = order.items ?? []
+  if (lines.length === 0 || lines.some((i) => !i.title?.trim() || i.unitPrice == null)) {
+    payload.logger.warn({
+      msg: 'Estado da compra: pedido sem itens ou com item sem título ou preço gravado, resumo não mostrado',
+      orderID: order.id,
+    })
+    return undefined
   }
+  const itens = lines.map((i) => ({
+    title: i.title!,
+    quantity: i.quantity,
+    unitCents: i.unitPrice!,
+  }))
   const itensCents = itens.reduce((sum, i) => sum + i.unitCents * i.quantity, 0)
   const descontoCents = itensCents + shipping.cents - amount
   if (descontoCents < 0) {
