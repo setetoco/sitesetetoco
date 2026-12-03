@@ -276,6 +276,8 @@ type CardPanelProps = {
   turnstileSiteKey: string
   /** A espera pela tentativa em curso, a mesma do Pix, guardada por quem usa. */
   watch: ReturnType<typeof usePixWatch>
+  /** O "Pagar" está em envio (ou aprovado, com a tela saindo para a Confirmação)? */
+  onPaying: (paying: boolean) => void
 }
 
 /**
@@ -320,6 +322,7 @@ export function CardPanel({
   lines,
   turnstileSiteKey,
   watch,
+  onPaying,
 }: CardPanelProps) {
   const { email, cpf, contact, delivery, shipping, save, requestFocus } = useCheckoutState()
   const { cart, refreshCart } = useCart()
@@ -435,11 +438,15 @@ export function CardPanel({
   function submit(formData: CardFormData): Promise<void> {
     if (sendingRef.current) return sendingRef.current
     setSendingTotal(totalCents)
+    // Do envio até a tela sair (aprovado → a Confirmação): o carrinho que chega comprado no
+    // meio não tira o cliente daqui. Não cobrado, a tela fica e o aviso acaba.
+    onPaying(true)
     const sending = pay(formData)
       .catch((): CardProblem => ({ message: GENERIC, action: 'retry' }))
       .then((found) => {
         setProblem(found)
         setSendingTotal(null)
+        if (found) onPaying(false)
         // Rejeitada, o Brick volta ao formulário (outro cartão, ou o mesmo corrigido).
         if (found) throw new Error('cartão não cobrado')
       })

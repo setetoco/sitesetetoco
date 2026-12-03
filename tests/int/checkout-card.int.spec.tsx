@@ -25,9 +25,16 @@ import { memoryStorage } from '../helpers/memoryStorage'
  * checkout é o de verdade.
  */
 
-const guard = vi.hoisted(() => ({ lines: [] as CartLineData[] }))
+const guard = vi.hoisted(() => ({
+  lines: [] as CartLineData[],
+  /** O `paying` de cada desenho: a tela acompanha um pagamento deste carrinho? */
+  paying: [] as boolean[],
+}))
 vi.mock('@/components/Checkout/useCheckoutGuard', () => ({
-  useCheckoutGuard: () => ({ status: 'ready', lines: guard.lines }),
+  useCheckoutGuard: (_step: string, options: { paying?: boolean } = {}) => {
+    guard.paying.push(options.paying === true)
+    return { status: 'ready', lines: guard.lines }
+  },
 }))
 const plugin = vi.hoisted(() => ({
   cart: { id: 42 },
@@ -184,6 +191,7 @@ beforeEach(() => {
   sdk.autoReady = true
   sdk.createError = null
   guard.lines = [VELA]
+  guard.paying = []
   api.initiate.mockReset()
   plugin.refreshCart.mockReset()
   plugin.refreshCart.mockResolvedValue(undefined)
@@ -854,6 +862,59 @@ describe('CardPanel — envio', () => {
     })
     expect(results).toEqual(['resolveu', 'resolveu'])
     expect(router.replace).toHaveBeenCalledTimes(1)
+  })
+
+  // O carrinho que chega comprado no meio do envio não pode tirar o cliente do Pagamento
+  // (o vigia da loja, `PurchasedCartWatch`): ele perderia a Confirmação com o nº do pedido.
+  describe('o envio do cartão conta como pagamento acompanhado (`paying` da guarda)', () => {
+    /** Um envio em voo: `answer` responde o `initiate`. */
+    async function sending() {
+      let answer!: (outcome: unknown) => void
+      api.initiate.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(guard.paying.at(-1)).toBe(false)
+      let done!: Promise<unknown>
+      act(() => {
+        done = lastBrick()
+          .settings.callbacks.onSubmit(FORM as never)
+          .catch(() => undefined)
+      })
+      await settle()
+      return async (outcome: unknown) => {
+        await act(async () => {
+          answer(outcome)
+          await done
+        })
+        await settle()
+      }
+    }
+
+    test('em voo → `paying`; aprovado → segue `paying` até a tela sair para a Confirmação', async () => {
+      const answer = await sending()
+      expect(guard.paying.at(-1)).toBe(true)
+      await answer(charged('approved'))
+      expect(router.replace).toHaveBeenCalledTimes(1)
+      expect(guard.paying.at(-1)).toBe(true)
+    })
+
+    test.each([
+      ['recusado pelo banco', () => charged('rejected', 'cc_rejected_other_reason')],
+      ['recusado pelo servidor', () => refused(400, 'Dados de pagamento inválidos.')],
+    ])('%s → o Brick volta e `paying` acaba', async (_case, outcome) => {
+      const answer = await sending()
+      expect(guard.paying.at(-1)).toBe(true)
+      await answer(outcome())
+      expect(guard.paying.at(-1)).toBe(false)
+    })
+
+    test('o `initiate` lança (rede) → `paying` acaba', async () => {
+      api.initiate.mockRejectedValueOnce(new TypeError('fetch failed'))
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+      expect(guard.paying.at(-1)).toBe(false)
+    })
   })
 
   test('recusado → a mensagem do status_detail com o foco e o Brick pronto para outra tentativa', async () => {

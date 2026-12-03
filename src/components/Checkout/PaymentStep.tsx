@@ -273,7 +273,9 @@ export function PaymentStep({
   const pixReopen = incomplete ? 'none' : reopen
   const service = shipping?.service
   const seenCents = shipping?.seenCents
-  const guard = useCheckoutGuard('pagamento', { pixReopen, paying: pix.watching })
+  // O "Pagar" do cartão em envio também é um pagamento acompanhado, como a espera do Pix.
+  const [cardPaying, setCardPaying] = useState(false)
+  const guard = useCheckoutGuard('pagamento', { pixReopen, paying: pix.watching || cardPaying })
   const { lines } = guard
   const status = guard.status === 'ready' && pixReopen === 'checking' ? 'checking' : guard.status
   const titleId = useId()
@@ -384,6 +386,7 @@ export function PaymentStep({
                           lines={lines}
                           turnstileSiteKey={turnstileSiteKey}
                           watch={pix}
+                          onPaying={setCardPaying}
                         />
                       }
                     />
