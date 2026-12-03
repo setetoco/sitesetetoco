@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef } from 'react'
 
-import { loadScript } from './loadScript'
+import { loadScript, SCRIPT_TIMEOUT_MS } from './loadScript'
 
 /** O script oficial da Cloudflare, com o widget desenhado só quando pedido (`render`). */
 const SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
@@ -11,7 +11,7 @@ const SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render
  * O prazo de uma tentativa (o script e o desafio): pendurada, ela acaba sem token. Não
  * corre enquanto o cliente resolve um desafio com interação (o tempo desse é da Cloudflare).
  */
-const TOKEN_TIMEOUT_MS = 30_000
+const TOKEN_TIMEOUT_MS = SCRIPT_TIMEOUT_MS
 
 /** A parte da API `window.turnstile` que a loja usa. */
 type TurnstileApi = {

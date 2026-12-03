@@ -2,10 +2,11 @@
 const loading = new Map<string, { script: HTMLScriptElement; answer: Promise<unknown> }>()
 
 /**
- * O prazo de quem espera por um script: sem `load` nem `error` até aqui, o pedido acaba
- * (o mesmo prazo de quem pede: `useTurnstile` e o `CardPanel`).
+ * O prazo de quem espera por um script: sem `load` nem `error` até aqui, o pedido acaba.
+ * É também o prazo de quem pede (a tentativa do `useTurnstile`, o Brick do `CardPanel`):
+ * um número só, aqui.
  */
-const SCRIPT_TIMEOUT_MS = 30_000
+export const SCRIPT_TIMEOUT_MS = 30_000
 
 /**
  * A tag de `url`, posta na página, e a resposta dela: a API no `load`; no `error`, ou no

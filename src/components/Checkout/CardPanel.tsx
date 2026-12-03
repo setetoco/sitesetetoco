@@ -17,6 +17,7 @@ import type { Cart } from '@/payload-types'
 import { cn } from '@/utilities/cn'
 
 import { initiateCheckoutPayment } from './api'
+import { SCRIPT_TIMEOUT_MS } from './loadScript'
 import { watchBrickA11y } from './brickA11y'
 import { useCheckoutState } from './CheckoutState'
 import { BLOCKED, GENERIC, paymentRefusal, ROBOT } from './paymentRefusal'
@@ -35,7 +36,7 @@ const FAILED = 'Não foi possível carregar o pagamento com cartão. Use o Pix o
 /** O servidor só aceita o CPF do titular, e o Brick oferece também o CNPJ (spec "Telas" 15). */
 const CPF_ONLY = 'Use o CPF do titular do cartão.'
 /** O prazo para o Brick ficar pronto (o script e o Brick): pendurado, vira a falha. */
-const READY_TIMEOUT_MS = 30_000
+const READY_TIMEOUT_MS = SCRIPT_TIMEOUT_MS
 
 /**
  * O tema do Brick (`customization.visual.style.customVariables`, doc "Alterar variáveis
