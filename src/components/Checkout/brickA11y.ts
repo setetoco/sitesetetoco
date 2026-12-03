@@ -116,7 +116,9 @@ export function patchBrickA11y(root: HTMLElement): void {
     const ids = [...new Set([...own, ...(describes.get(field) ?? [])])].join(' ')
     if (ids) set(field, 'aria-describedby', ids)
     else field.removeAttribute('aria-describedby')
-    if (field.tagName !== 'INPUT') continue
+    // Só o campo de texto: num rádio (as parcelas) o `aria-invalid` não vale.
+    const type = field.getAttribute('type')
+    if (field.tagName !== 'INPUT' || type === 'radio' || type === 'checkbox') continue
     if (describes.has(field)) {
       if (field.hasAttribute('aria-invalid') && !field.hasAttribute(INVALID)) continue
       set(field, 'aria-invalid', 'true')
@@ -136,8 +138,9 @@ export function patchBrickA11y(root: HTMLElement): void {
  * muda nada (os mesmos campos seguem vazios): o `role="alert"` do resumo já está na tela e
  * o leitor de tela não o diz outra vez. O texto vai a uma região viva própria, fora do
  * Brick e da vista (criada vazia aqui, tirada ao parar), esvaziada antes de cada anúncio
- * para o mesmo texto ser dito de novo. Se o Brick redesenhar o resumo (nó novo ou texto
- * novo), o alerta dele fala por si e nada é repetido.
+ * para o mesmo texto ser dito de novo, e de vez quando o resumo sai do Brick. Se o Brick
+ * redesenhar o resumo (nó novo ou texto novo), o alerta dele fala por si e nada é
+ * repetido; sem nenhuma mensagem de campo à vista (tudo corrigido), também não.
  */
 export function watchBrickA11y(root: HTMLElement): () => void {
   /** O tempo para o Brick validar e redesenhar depois do "Pagar". */
@@ -145,10 +148,14 @@ export function watchBrickA11y(root: HTMLElement): () => void {
   /** A região vazia por um instante: o mesmo texto volta como um anúncio novo. */
   const REPEAT_MS = 100
   patchBrickA11y(root)
-  const observer = new MutationObserver(() => patchBrickA11y(root))
+  const region = root.ownerDocument.createElement('p')
+  const observer = new MutationObserver(() => {
+    patchBrickA11y(root)
+    // O resumo saiu do Brick (o cliente corrigiu os campos): o texto repetido sai também.
+    if (!root.querySelector('[role="alert"]')) region.textContent = ''
+  })
   observer.observe(root, { childList: true, subtree: true })
 
-  const region = root.ownerDocument.createElement('p')
   region.setAttribute('data-slot', 'brick-notice')
   region.setAttribute('aria-live', 'assertive')
   region.className = 'sr-only'
@@ -174,6 +181,12 @@ export function watchBrickA11y(root: HTMLElement): () => void {
     later(() => {
       const after = root.querySelector('[role="alert"]')
       if (after !== before || after.textContent?.trim() !== text) return
+      // Sem mensagem de campo à vista, o cliente já corrigiu tudo: este "Pagar" é um envio,
+      // não o mesmo erro de novo.
+      const fieldErrors = Array.from(root.querySelectorAll('svg + p')).some(
+        (message) => message !== after && message.textContent?.trim(),
+      )
+      if (!fieldErrors) return
       region.textContent = ''
       later(() => {
         region.textContent = text

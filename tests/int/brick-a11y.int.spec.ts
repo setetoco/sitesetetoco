@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { patchBrickA11y, watchBrickA11y } from '@/components/Checkout/brickA11y'
 
@@ -323,6 +323,22 @@ describe('patchBrickA11y — as mensagens de erro do Brick (Tarefa 16B2b)', () =
       expect(document_!.getAttribute('aria-invalid')).toBe('true')
     })
 
+    test('os rádios das parcelas com mensagem na linha: descritos por ela, sem aria-invalid (não vale em rádio)', () => {
+      const root = mountBrick()
+      root.querySelector('form')!.insertAdjacentHTML(
+        'afterbegin',
+        `<section><div><input type="radio" name="installments" value="1" aria-label="1x" /><input type="radio" name="installments" value="2" aria-label="2x" /></div>
+         <div><svg role="img" viewBox="0 0 12 12"></svg> <p>Selecione as parcelas</p></div></section>`,
+      )
+      patchBrickA11y(root)
+      const radios = Array.from(root.querySelectorAll('input[name="installments"]'))
+      expect(radios.map((radio) => description(radio))).toEqual([
+        'Selecione as parcelas',
+        'Selecione as parcelas',
+      ])
+      expect(radios.some((radio) => radio.hasAttribute('aria-invalid'))).toBe(false)
+    })
+
     test('sem erro à vista, nenhum campo inválido; o aria-invalid que o próprio Brick pôs fica', () => {
       const root = mountBrick()
       const [holder] = plain(root)
@@ -365,7 +381,14 @@ describe('watchBrickA11y — o Brick redesenha', () => {
   describe('o "Pagar" de novo com os mesmos erros', () => {
     const SUMMARY = 'Preencha todos os dados para continuar'
     const region = () => document.querySelector('[data-slot="brick-notice"]')
-    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+    // Relógio falso: os 300 ms e os 100 ms do remendo não dependem da carga da máquina.
+    const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
     function mounted(options?: { errors?: boolean }) {
       const root = mountBrick(options)
       root.querySelector('form')!.addEventListener('submit', (event) => event.preventDefault())
@@ -399,6 +422,30 @@ describe('watchBrickA11y — o Brick redesenha', () => {
       expect(region()!.textContent).toBe('')
       await wait(130)
       expect(region()!.textContent).toBe(SUMMARY)
+      stop()
+    })
+
+    test('o resumo sai do Brick (o cliente corrigiu os campos): o texto repetido sai junto', async () => {
+      const { root, stop, pay } = mounted({ errors: true })
+      pay()
+      await wait(450)
+      expect(region()!.textContent).toBe(SUMMARY)
+      root.querySelector('[role="alert"]')!.parentElement!.remove()
+      await wait(0)
+      expect(region()!.textContent).toBe('')
+      stop()
+    })
+
+    test('o resumo ainda na tela, mas nenhuma mensagem de campo (tudo corrigido): o "Pagar" é um envio, nada a repetir', async () => {
+      const { root, stop, pay } = mounted({ errors: true })
+      for (const message of root.querySelectorAll('svg + p:not([role="alert"])')) {
+        message.parentElement!.remove()
+      }
+      await wait(0)
+      pay()
+      await wait(450)
+      expect(root.querySelectorAll('[role="alert"]')).toHaveLength(1)
+      expect(region()!.textContent).toBe('')
       stop()
     })
 

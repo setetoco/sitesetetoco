@@ -335,6 +335,28 @@ describe('Card Payment Brick real — o que só o falso provava (Tarefa 16B2b)',
       await expect.poll(announced, { timeout: 5_000 }).toEqual([SUMMARY, SUMMARY])
       expect(await brick.getByRole('alert').allInnerTexts()).toEqual([SUMMARY])
       expect(await messages(brick)).toEqual(expected)
+
+      // corrigido tudo, o "Pagar" é um envio: o resumo não é repetido no meio dele
+      await typeSecure(brick, 'cardNumber', CARDS.credit)
+      await typeSecure(brick, 'expirationDate', '1130')
+      await typeSecure(brick, 'securityCode', '123')
+      await brick.locator('#cartao input[name="HOLDER_NAME"]').fill('APRO')
+      await brick.locator('#cartao input[name="DOCUMENT"]').pressSequentially(TEST_CPF)
+      await brick.locator('#cartao input[name="installments"][value="1"]').check()
+      await brick.getByRole('button', { name: 'Pagar' }).click()
+      await brick.waitForFunction(
+        () => (window as unknown as { brick: BrickLog }).brick.submits.length === 1,
+        null,
+        { timeout: 30_000 },
+      )
+      // o tempo do remendo (300 ms + 100 ms) já passou
+      await brick.waitForTimeout(1_000)
+      expect(await announced()).toEqual([SUMMARY, SUMMARY])
+      expect(
+        await brick.evaluate(
+          () => document.querySelector('[data-slot="brick-notice"]')?.textContent,
+        ),
+      ).toBe('')
     } finally {
       await brick.context().close()
     }
@@ -402,6 +424,24 @@ describe('Card Payment Brick real — o que só o falso provava (Tarefa 16B2b)',
       const { binChanges } = await brickLog(brick)
       expect(binChanges.length).toBeGreaterThan(0)
       expect(binChanges.every((errorsBefore) => errorsBefore === 0)).toBe(true)
+      // O `CardPanel` tira o aviso dele quando a mensagem do Brick sai ou o número muda. Fatos
+      // do Brick real (03/12/2026): apagar o número tira a mensagem dele SEM `onBinChange`;
+      // digitar outro número dispara o `onBinChange` (já com 1 erro dado antes).
+      const number = brick
+        .frameLocator('#cartao iframe[name="cardNumber"]')
+        .locator('input[name="cardNumber"]')
+      for (let i = 0; i < 20; i++) await number.press('Backspace')
+      await expect.poll(() => messages(brick), { timeout: 20_000 }).toEqual([])
+      expect((await brickLog(brick)).binChanges).toEqual(binChanges)
+      await number.pressSequentially(CARDS.credit, { delay: 20 })
+      await brick.waitForFunction(
+        () =>
+          (window as unknown as { brick: BrickLog }).brick.binChanges.some(
+            (errorsBefore) => errorsBefore >= 1,
+          ),
+        null,
+        { timeout: 20_000 },
+      )
     } finally {
       await brick.context().close()
     }

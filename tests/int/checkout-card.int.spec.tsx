@@ -609,6 +609,32 @@ describe('CardPanel — falhas de carga (o Pix segue)', () => {
       expect(cardPanel()!.textContent).not.toContain(CREDIT_ONLY)
     })
 
+    // O Brick real tira a mensagem dele quando o cliente apaga o número, sem avisar a
+    // mudança (tests/net/card-brick.net.spec.ts): o aviso da loja sai junto.
+    test('a mensagem de erro do Brick sai (o cliente apagou o número): o aviso da loja sai junto', async () => {
+      await renderStep()
+      await choose('Cartão de crédito')
+      const place = lastBrick().container!
+      // o Brick desenha outra coisa antes da mensagem dele: o aviso fica
+      notAllowed()
+      act(() => void place.insertAdjacentHTML('beforeend', '<span>parcelas</span>'))
+      await settle()
+      expect(cardPanel()!.textContent).toContain(CREDIT_ONLY)
+      act(
+        () =>
+          void place.insertAdjacentHTML(
+            'beforeend',
+            '<div data-testid="erro"><svg role="img"></svg> <p>Ocorreu um erro. Por favor, tente novamente mais tarde.</p></div>',
+          ),
+      )
+      await settle()
+      expect(cardPanel()!.textContent).toContain(CREDIT_ONLY)
+
+      act(() => place.querySelector('[data-testid="erro"]')!.remove())
+      await settle()
+      expect(cardPanel()!.textContent).not.toContain(CREDIT_ONLY)
+    })
+
     test('outro erro não crítico (BIN desconhecido): só a mensagem do Brick, nada da loja', async () => {
       await renderStep()
       await choose('Cartão de crédito')

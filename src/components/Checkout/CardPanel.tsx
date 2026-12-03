@@ -166,7 +166,7 @@ const BRICK_HEIGHT = 'min-h-134 sm:min-h-104'
  * Brick é desmontado e fica a mensagem com "Tentar de novo" (o erro crítico que chega com
  * o foco dentro do Brick leva o foco à mensagem). O cartão de um tipo que a loja exclui
  * (débito, pré-pago): o Brick segue na tela, com o aviso do que a loja aceita, anunciado,
- * até o número mudar. Sai da tela, desmonta.
+ * até o número mudar ou a mensagem de erro do próprio Brick sair. Sai da tela, desmonta.
  */
 function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: CardBrickProps) {
   const { mp, failed: sdkFailed } = useMercadoPago(publicKey)
@@ -188,6 +188,23 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
     focusFailureRef.current = false
     failureRef.current?.focus()
   }, [broken])
+
+  // O aviso do tipo não aceito dura enquanto a mensagem de erro do próprio Brick: apagado o
+  // número, o Brick a tira sem avisar a mudança (visto com o Brick real, test:net). Só
+  // depois de ela aparecer: o Brick pode desenhar outra coisa antes.
+  useEffect(() => {
+    const place = creditOnly ? document.getElementById(id) : null
+    if (!place) return
+    const shown = () =>
+      Array.from(place.querySelectorAll('svg + p')).some((message) => message.textContent?.trim())
+    let seen = shown()
+    const observer = new MutationObserver(() => {
+      if (shown()) seen = true
+      else if (seen) setCreditOnly(false)
+    })
+    observer.observe(place, { childList: true, subtree: true, characterData: true })
+    return () => observer.disconnect()
+  }, [creditOnly, id])
 
   useEffect(() => {
     if (status !== 'loading') return
