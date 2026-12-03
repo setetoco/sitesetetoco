@@ -53,6 +53,13 @@ function logArguments(source: string): string[] {
  * `req.data`, `parsed.data`).
  */
 const PERSONAL = /cpf|email|phone|contact|delivery|payer|(?:req|parsed)\??\.data/i
+/**
+ * A referência da tentativa (`mercadopago.reference`, a `external_reference` do MP, o
+ * `ref` da rota do estado): é a chave de `/checkout/estado?ref=` e de
+ * `/checkout/confirmacao/<ref>`, que mostram primeiro nome, cidade/UF, itens e total.
+ * Nos logs, a tentativa é o `transactionID` e o pagamento é o `paymentId`.
+ */
+const ACCESS_KEY = /reference|\bref\b/i
 /** O segredo e os objetos que o carregam (`deps`, `checkoutDeps`). */
 const SECRET_IN_LOG = /TURNSTILE_SECRET_KEY|secretKey|turnstileSecret|deps/i
 
@@ -102,6 +109,29 @@ describe('dado pessoal fora dos logs do pagamento e do checkout', () => {
     expect(offendersIn(checkoutFiles, PERSONAL)).toEqual([])
   })
 
+  test('nenhum console.* ou logger.* recebe a referência da tentativa (chave do estado e da confirmação)', () => {
+    expect(offendersIn(checkoutFiles, ACCESS_KEY)).toEqual([])
+  })
+
+  test.each([
+    "payload.logger.error({ msg: 'x', paymentId, reference: payment.external_reference })",
+    "payload.logger.error({ msg: 'x', reference })",
+    "payload.logger.warn({ msg: 'x', transactionID: tx.id, ref: tx.mercadopago?.reference })",
+    "console.error('x', payment.external_reference)",
+    "payload.logger.info({ msg: 'x', externalReference })",
+    "console.error('Estado da compra: falhou', ref.data)",
+  ])('a trava reprova a referência da tentativa: %s', (source) => {
+    expect(flagged(source, ACCESS_KEY)).toHaveLength(1)
+  })
+
+  test.each([
+    // "referência" no texto do aviso não é o valor dela.
+    "payload.logger.error({ msg: 'Estado da compra: falha ao aplicar o pagamento achado pela referência', transactionID: tx.id, paymentId: String(found.id), ...safeErrorFields(error) })",
+    "payload.logger.error({ msg: 'Pagamento aprovado sem pedido: conferir e reembolsar', paymentId })",
+  ])('a trava deixa passar os ids e o texto "referência": %s', (source) => {
+    expect(flagged(source, ACCESS_KEY)).toEqual([])
+  })
+
   test('o parser lê a chamada em várias linhas e ignora parêntese dentro de texto', () => {
     const source = [
       "console.error('Falha :) (rede', {",
@@ -147,7 +177,7 @@ describe('dado pessoal fora dos logs do pagamento e do checkout', () => {
 
   test.each([
     "payload.logger.error({ msg: 'Falha ao criar pagamento', transactionID, errorName })",
-    "payload.logger.warn({ msg: 'Webhook para pagamento sem transação', paymentId })",
+    "payload.logger.warn({ msg: 'Pagamento do Mercado Pago sem tentativa livre: ignorado', paymentId })",
     'console.error(`Turnstile: siteverify respondeu HTTP ${res.status}`)',
     "console.error('Turnstile: recusado', codes)",
   ])('a trava deixa passar log sem dado pessoal nem segredo: %s', (source) => {

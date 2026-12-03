@@ -27,19 +27,20 @@ export async function settlePayment(
   }
   const transaction = docs[0] ?? (await recoverByReference(req, payment))
   if (!transaction) {
-    // Aprovado sem transação é dinheiro recebido sem pedido (ex.: outro pagamento da mesma
-    // referência ficou com a tentativa): vai como erro, só com ids. No dev pode ser só
-    // ruído: ele e os testes usam a mesma conta de teste do MP, e com o túnel ligado o dev
-    // recebe o webhook de pagamentos criados pelos testes. Na produção a conta é só da loja.
+    // Sem tentativa livre: nenhuma transação com a referência dele, ou a que existe já é
+    // de outro pagamento. Aprovado assim é dinheiro recebido sem pedido: vai como erro. Só o
+    // id do pagamento: a referência abre o estado e a confirmação da compra, fica fora do
+    // log. No dev pode ser só ruído: ele e os testes usam a mesma conta de teste do MP, e
+    // com o túnel ligado o dev recebe o webhook de pagamentos criados pelos testes. Na
+    // produção a conta é só da loja.
     if (payment.status === 'approved') {
       payload.logger.error({
         msg: 'Pagamento aprovado sem pedido: conferir e reembolsar',
         paymentId,
-        reference: payment.external_reference,
       })
     } else {
       payload.logger.warn({
-        msg: 'Webhook do Mercado Pago para pagamento sem transação',
+        msg: 'Pagamento do Mercado Pago sem tentativa livre: ignorado',
         paymentId,
       })
     }

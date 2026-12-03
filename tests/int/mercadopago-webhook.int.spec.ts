@@ -507,7 +507,7 @@ describe('webhook do Mercado Pago: liquidação', () => {
     expect((await notify(id)).status).toBe(200)
   })
 
-  test('aprovado com a referência de uma tentativa que já tem outro pagamento → sem pedido, e o log de erro "aprovado sem pedido" só com os ids', async () => {
+  test('aprovado com a referência de uma tentativa que já tem outro pagamento → sem pedido, e o log de erro "aprovado sem pedido" só com o id do pagamento (a referência abre o estado e a confirmação da compra: fica fora)', async () => {
     const other = nextId()
     // Um recusado da mesma referência ficou com a tentativa.
     const { tx } = await pending(other, {
@@ -533,7 +533,6 @@ describe('webhook do Mercado Pago: liquidação', () => {
       {
         msg: 'Pagamento aprovado sem pedido: conferir e reembolsar',
         paymentId: id,
-        reference: tx.mercadopago!.reference,
       },
     ])
     expect(warn).not.toHaveBeenCalled()
@@ -545,7 +544,7 @@ describe('webhook do Mercado Pago: liquidação', () => {
   })
 
   test.each(['rejected', 'cancelled', 'pending', 'in_process', 'refunded'])(
-    'pagamento %s sem transação → só o aviso "sem transação" com o id do pagamento, nenhum erro',
+    'pagamento %s sem transação → só o aviso "sem tentativa livre" com o id do pagamento, nenhum erro',
     async (status) => {
       const id = nextId()
       payments.set(id, {
@@ -562,7 +561,7 @@ describe('webhook do Mercado Pago: liquidação', () => {
       expect(res.status).toBe(200)
       expect(await res.json()).toMatchObject({ result: 'ignored' })
       expect(warn.mock.calls.map(([entry]) => entry)).toEqual([
-        { msg: 'Webhook do Mercado Pago para pagamento sem transação', paymentId: id },
+        { msg: 'Pagamento do Mercado Pago sem tentativa livre: ignorado', paymentId: id },
       ])
       expect(error).not.toHaveBeenCalled()
     },
