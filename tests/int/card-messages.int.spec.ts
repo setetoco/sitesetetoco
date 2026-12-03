@@ -80,6 +80,8 @@ describe('cardRejectionMessage: status_detail do cartão recusado → texto para
     ['cc_rejected_card_type_not_allowed'],
     ['rejected_insufficient_data'],
     ['rejected_by_regulations'],
+    // Só de transferência bancária: não chega ao cartão.
+    ['bank_error'],
   ])('%s → texto genérico', (statusDetail) => {
     expect(cardRejectionMessage(statusDetail)).toBe(GENERIC)
   })

@@ -5,7 +5,10 @@
  * culpar o cliente. Só texto, sem nada de servidor: a tela do cartão usa direto. Da lista,
  * caem no texto genérico: `cc_rejected_card_type_not_allowed` (cartão múltiplo sem a função
  * crédito; espera texto do dono), `rejected_insufficient_data` e `rejected_by_regulations`
- * (nada que o cliente possa corrigir).
+ * (nada que o cliente possa corrigir); o `bank_error` da lista é só de transferência, não
+ * chega ao cartão. A Confirmação só usa este mapa para os códigos `cc_*`
+ * (`ConfirmationView.tsx`, `refusal`): ela não sabe a forma de pagamento, e um Pix recusado
+ * não pode receber texto de cartão; os outros códigos mostram lá o texto geral.
  */
 
 const OTHER_CARD = 'Use outro cartão ou pague com Pix.'
