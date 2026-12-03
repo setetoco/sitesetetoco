@@ -32,7 +32,7 @@ const MESSAGES: Record<string, string> = {
   // Valor acima do teto do meio de pagamento (CAP, "Capacidade Máxima Permitida").
   cc_amount_rate_limit_exceeded: `O valor passa do limite permitido para este cartão. ${OTHER_CARD}`,
   cc_rejected_duplicated_payment:
-    'Um pagamento igual a este acabou de ser feito. Confira no app do seu cartão se ele foi aprovado antes de tentar de novo.',
+    'Um pagamento igual a este acabou de ser feito. Confira no app do seu cartão se ele foi aprovado antes de tentar de novo. Se quiser pagar de novo, use outro cartão ou pague com Pix.',
   cc_rejected_high_risk: NOT_APPROVED,
   cc_rejected_max_attempts: `Você chegou ao limite de tentativas com este cartão. ${OTHER_CARD}`,
   cc_rejected_blacklist: NOT_APPROVED,

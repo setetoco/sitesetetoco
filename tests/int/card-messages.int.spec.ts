@@ -37,7 +37,7 @@ describe('cardRejectionMessage: status_detail do cartão recusado → texto para
     ],
     [
       'cc_rejected_duplicated_payment',
-      'Um pagamento igual a este acabou de ser feito. Confira no app do seu cartão se ele foi aprovado antes de tentar de novo.',
+      'Um pagamento igual a este acabou de ser feito. Confira no app do seu cartão se ele foi aprovado antes de tentar de novo. Se quiser pagar de novo, use outro cartão ou pague com Pix.',
     ],
     [
       'cc_rejected_high_risk',
