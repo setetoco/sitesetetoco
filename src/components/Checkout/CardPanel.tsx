@@ -7,7 +7,6 @@ import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 
 import { openCartFresh } from '@/components/Cart/purchasedCart'
 import { LoadingAnnouncer } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
-import { Icon } from '@/components/ui/icon'
 import type { CartLineData } from '@/lib/cart/lines'
 import { cardRejectionMessage } from '@/lib/checkout/cardMessages'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
@@ -16,6 +15,7 @@ import { cn } from '@/utilities/cn'
 
 import { SCRIPT_TIMEOUT_MS } from './loadScript'
 import { watchBrickA11y } from './brickA11y'
+import { CardAlert } from './CardAlert'
 import { useCheckoutState } from './CheckoutState'
 import { GENERIC } from './paymentRefusal'
 import { UNCHECKED, type usePixWatch } from './PixPanel'
@@ -235,12 +235,7 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
       )}
       {/* Desde o 1º desenho, para o anúncio sair (docs/design.md, Formulários 6). */}
       <div aria-live="polite">
-        {broken ? (
-          <p className="flex items-start gap-1.5 text-sm text-pretty text-feedback-erro-texto">
-            <Icon name="alert" className="mt-0.5 shrink-0" />
-            <span>{FAILED}</span>
-          </p>
-        ) : null}
+        {broken ? <CardAlert className="text-pretty">{FAILED}</CardAlert> : null}
       </div>
       {broken ? (
         <Button variant="secondary" size="md" onClick={onRetry} className="justify-self-start">
@@ -540,19 +535,14 @@ export function CardPanel({
         />
       ) : null}
       {view ? (
-        <p
+        <CardAlert
           ref={messageRef}
-          tabIndex={-1}
-          className={cn(
-            'flex items-start gap-1.5 text-sm text-pretty',
-            view.action === 'confirm' || view.action === 'wait'
-              ? 'text-feedback-aviso-texto'
-              : 'text-feedback-erro-texto',
-          )}
+          focusable
+          tone={view.action === 'confirm' || view.action === 'wait' ? 'warning' : 'error'}
+          className="text-pretty"
         >
-          <Icon name="alert" className="mt-0.5 shrink-0" />
-          <span>{view.message}</span>
-        </p>
+          {view.message}
+        </CardAlert>
       ) : null}
       {brickBack ? (
         <Button

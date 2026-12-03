@@ -42,6 +42,7 @@ import {
 import { useAuth } from '@/providers/Auth'
 import { cn } from '@/utilities/cn'
 
+import { CardAlert } from './CardAlert'
 import { useCheckoutState, type CheckoutData } from './CheckoutState'
 
 /** O número de quem marca "Sem número" (o contrato aceita; a etiqueta sai com ele). */
@@ -159,31 +160,6 @@ const startValues = (data: CheckoutData, accountEmail: string | undefined): Part
   cpf: data.cpf ?? undefined,
   postalCode: data.delivery?.postalCode ?? readSaved()?.cep,
 })
-
-/** Aviso de erro dentro de um cartão (ícone + texto), como o erro de campo. */
-function CardAlert({
-  id,
-  focusable = false,
-  className,
-  children,
-}: {
-  id: string
-  /** Pode receber o foco pelo código (`tabIndex={-1}`: fora do Tab). */
-  focusable?: boolean
-  className?: string
-  children: ReactNode
-}) {
-  return (
-    <p
-      id={id}
-      tabIndex={focusable ? -1 : undefined}
-      className={cn('flex items-start gap-1.5 text-sm text-feedback-erro-texto', className)}
-    >
-      <Icon name="alert" className="mt-0.5 shrink-0" />
-      <span>{children}</span>
-    </p>
-  )
-}
 
 /**
  * A entrada de cada cartão quando a tela fica pronta (`ck-rise`, `entrada-<n>` de

@@ -6,13 +6,12 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 
 import { openCartFresh } from '@/components/Cart/purchasedCart'
 import { Button } from '@/components/ui/button'
-import { Icon } from '@/components/ui/icon'
 import type { CartLineData } from '@/lib/cart/lines'
 import { formatBRL, LOCALE, TIME_ZONE } from '@/lib/locale'
 import { orderTotals, PAYMENT } from '@/lib/payment'
-import { cn } from '@/utilities/cn'
 
 import type { InitiateOutcome } from './api'
+import { CardAlert } from './CardAlert'
 import { useCheckoutState } from './CheckoutState'
 import { GENERIC } from './paymentRefusal'
 import { usePaymentAttempt } from './usePaymentAttempt'
@@ -524,10 +523,7 @@ export function PixPanel({
           />
           {lost ? (
             <div className="grid justify-items-start gap-2">
-              <p className="flex items-start gap-1.5 text-sm text-pretty text-feedback-erro-texto">
-                <Icon name="alert" className="mt-0.5 shrink-0" />
-                <span>{UNCHECKED}</span>
-              </p>
+              <CardAlert className="text-pretty">{UNCHECKED}</CardAlert>
               <Button variant="secondary" size="md" onClick={pix.watchAgain}>
                 Tentar de novo
               </Button>
@@ -537,19 +533,14 @@ export function PixPanel({
       ) : (
         <>
           {view ? (
-            <p
+            <CardAlert
               ref={messageRef}
-              tabIndex={-1}
-              className={cn(
-                'flex items-start gap-1.5 text-sm text-pretty',
-                view.action === 'confirm' || view.action === 'wait'
-                  ? 'text-feedback-aviso-texto'
-                  : 'text-feedback-erro-texto',
-              )}
+              focusable
+              tone={view.action === 'confirm' || view.action === 'wait' ? 'warning' : 'error'}
+              className="text-pretty"
             >
-              <Icon name="alert" className="mt-0.5 shrink-0" />
-              <span>{view.message}</span>
-            </p>
+              {view.message}
+            </CardAlert>
           ) : null}
           {view?.action === 'cart' ? (
             <Button asChild variant="secondary" size="md">
