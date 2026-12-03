@@ -1792,7 +1792,14 @@ describe('Pix reaberto — só com o frete que o cliente vê', () => {
 
 describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => {
   const SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
-  type Options = { sitekey: string; execution?: string; callback: (token: string) => void }
+  type Options = {
+    sitekey: string
+    execution?: string
+    callback: (token: string) => void
+    'before-interactive-callback'?: () => void
+    'after-interactive-callback'?: () => void
+    'timeout-callback'?: () => void
+  }
 
   /** A API `window.turnstile` falsa: cada `execute` devolve um token novo. */
   function fakeApi() {
@@ -1886,6 +1893,56 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
     await advance(1)
     expect(token).toEqual({ token: null, reason: 'failed' })
     expect(api.remove.mock.calls).toEqual([['w1']])
+  })
+
+  describe('desafio com interação (a Cloudflare pede um clique ao cliente)', () => {
+    /** A tentativa parada no desafio: `options` são as que a loja deu ao widget. */
+    async function challenged() {
+      const hook = await mountHook()
+      const api = fakeApi()
+      api.execute.mockImplementation(() => undefined)
+      Object.assign(window, { turnstile: api })
+      await act(async () => void scripts()[0]!.dispatchEvent(new Event('load')))
+      const seen: { token?: TurnstileResult } = {}
+      void hook.current.getToken().then((value) => (seen.token = value))
+      await advance(10_000)
+      const options = api.render.mock.calls[0]![1]
+      return { api, seen, options }
+    }
+
+    test('enquanto o cliente resolve, o prazo de 30 s não corre; resolvido, o token', async () => {
+      const { api, seen, options } = await challenged()
+      await act(async () => options['before-interactive-callback']!())
+      await advance(120_000)
+      expect(seen.token).toBeUndefined()
+      expect(api.remove).not.toHaveBeenCalled()
+      await act(async () => {
+        options['after-interactive-callback']!()
+        options.callback('cf-token-resolvido')
+      })
+      expect(seen.token).toEqual({ token: 'cf-token-resolvido' })
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    test('o cliente não resolve e a Cloudflare esgota o tempo dela → sem token, `failed`', async () => {
+      const { api, seen, options } = await challenged()
+      await act(async () => options['before-interactive-callback']!())
+      await advance(120_000)
+      await act(async () => options['timeout-callback']!())
+      expect(seen.token).toEqual({ token: null, reason: 'failed' })
+      expect(api.remove.mock.calls).toEqual([['w1']])
+    })
+
+    test('saiu da interação e a Cloudflare não responde: o prazo de 30 s volta a correr, inteiro', async () => {
+      const { seen, options } = await challenged()
+      await act(async () => options['before-interactive-callback']!())
+      await advance(120_000)
+      await act(async () => options['after-interactive-callback']!())
+      await advance(29_999)
+      expect(seen.token).toBeUndefined()
+      await advance(1)
+      expect(seen.token).toEqual({ token: null, reason: 'failed' })
+    })
   })
 
   test('o desafio deu erro (a Cloudflare recusou) → sem token, `failed`', async () => {
