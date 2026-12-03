@@ -507,6 +507,67 @@ describe('webhook do Mercado Pago: liquidação', () => {
     expect((await notify(id)).status).toBe(200)
   })
 
+  test('aprovado com a referência de uma tentativa que já tem outro pagamento → sem pedido, e o log de erro "aprovado sem pedido" só com os ids', async () => {
+    const other = nextId()
+    // Um recusado da mesma referência ficou com a tentativa.
+    const { tx } = await pending(other, {
+      status: 'failed',
+      mp: { status: 'rejected', status_detail: 'cc_rejected_other_reason' },
+    })
+    const id = nextId()
+    payments.set(id, {
+      id: Number(id),
+      status: 'approved',
+      status_detail: 'accredited',
+      transaction_amount: 50,
+      currency_id: 'BRL',
+      external_reference: tx.mercadopago!.reference!,
+      payer: { email: 'cliente@exemplo.com.br' } as never,
+    })
+    const error = vi.spyOn(payload.logger, 'error')
+    const warn = vi.spyOn(payload.logger, 'warn')
+    const res = await notify(id)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ result: 'ignored' })
+    expect(error.mock.calls.map(([entry]) => entry)).toEqual([
+      {
+        msg: 'Pagamento aprovado sem pedido: conferir e reembolsar',
+        paymentId: id,
+        reference: tx.mercadopago!.reference,
+      },
+    ])
+    expect(warn).not.toHaveBeenCalled()
+    expect((await ordersFor(tx.id)).totalDocs).toBe(0)
+    expect(await reload(tx.id)).toMatchObject({
+      status: 'failed',
+      mercadopago: { paymentId: other },
+    })
+  })
+
+  test.each(['rejected', 'cancelled', 'pending', 'in_process', 'refunded'])(
+    'pagamento %s sem transação → só o aviso "sem transação" com o id do pagamento, nenhum erro',
+    async (status) => {
+      const id = nextId()
+      payments.set(id, {
+        id: Number(id),
+        status,
+        transaction_amount: 50,
+        currency_id: 'BRL',
+        external_reference: crypto.randomUUID(),
+        payer: { email: 'cliente@exemplo.com.br' } as never,
+      })
+      const error = vi.spyOn(payload.logger, 'error')
+      const warn = vi.spyOn(payload.logger, 'warn')
+      const res = await notify(id)
+      expect(res.status).toBe(200)
+      expect(await res.json()).toMatchObject({ result: 'ignored' })
+      expect(warn.mock.calls.map(([entry]) => entry)).toEqual([
+        { msg: 'Webhook do Mercado Pago para pagamento sem transação', paymentId: id },
+      ])
+      expect(error).not.toHaveBeenCalled()
+    },
+  )
+
   test('pagamento inexistente no MP (404, como a "Simular notificação" do painel) → 200 ignorado, sem reenvio', async () => {
     const res = await notify(nextId())
     expect(res.status).toBe(200)
