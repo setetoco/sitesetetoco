@@ -138,7 +138,7 @@ function amountMatches(transaction: Transaction, payment: PaymentResponse): bool
  * O initiatePayment criou o pagamento no MP mas não recebeu a resposta (rede,
  * tempo esgotado): a transação ficou `pending` sem `paymentId`. Acha pela
  * referência da tentativa (`external_reference`) e, se o valor bate, grava o id
- * para o resto do fluxo.
+ * (com o meio de pagamento e o detalhe do status) para o resto do fluxo.
  */
 async function recoverByReference(
   req: PayloadRequest,
@@ -171,10 +171,16 @@ async function recoverByReference(
     })
     return undefined
   }
-  // Grava só o id e o meio de pagamento, e só se ninguém gravou o id antes: regravar
-  // a linha inteira desfaria o que o initiatePayment ou outro webhook gravou nela.
+  // Grava só o id, o meio de pagamento e o detalhe do status, e só se ninguém gravou o
+  // id antes: regravar a linha inteira desfaria o que o initiatePayment ou outro webhook
+  // gravou nela. O detalhe vai junto com o id: se a liquidação falhar logo depois, o
+  // estado da compra não mostra um cartão aprovado como "em análise".
   const paymentId = String(payment.id)
-  const mercadopago = { paymentId, paymentMethodId: payment.payment_method_id }
+  const mercadopago = {
+    paymentId,
+    paymentMethodId: payment.payment_method_id,
+    statusDetail: payment.status_detail,
+  }
   const recovered = await payload.db.updateOne({
     collection: 'transactions',
     where: {

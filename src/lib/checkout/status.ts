@@ -5,7 +5,11 @@ import { saoPauloDayKey } from '@/lib/locale'
 import { idOf } from '@/lib/product/stock'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { addBusinessDays } from '@/lib/shipping/deliveryDate'
-import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
+import type {
+  MercadoPagoGateway,
+  PaymentResponse,
+  PaymentSearchResult,
+} from '@/payments/mercadopago/client'
 import { pixExpired, sameReference, settlePayment } from '@/payments/mercadopago/settle'
 import type { Order, Transaction } from '@/payload-types'
 
@@ -14,8 +18,9 @@ import type { Order, Transaction } from '@/payload-types'
  * da transação e do pedido. Tentativa `pending` sem notícia do webhook há mais de
  * 10 s → lê o pagamento no MP e o aplica como o webhook (`settlePayment`), no máximo
  * 1 vez a cada 10 s por referência. Sem `paymentId` (a resposta do MP à criação não
- * foi gravada), o pagamento é buscado no MP pela referência. O Pix lido fica junto da
- * última leitura (QR e validade, que só o MP tem) até a próxima.
+ * foi gravada), os pagamentos são buscados no MP pela referência e aplicados um a um,
+ * os aprovados primeiro. O Pix lido fica junto da última leitura (QR e validade, que
+ * só o MP tem) até a próxima.
  */
 
 /** Espera pelo webhook antes de ler o MP, e intervalo mínimo entre leituras. */
@@ -57,9 +62,20 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
         } else {
           // Sem resposta do MP gravada (cartão cobrado lá e não registrado aqui, webhook
           // perdido): a busca só aponta os pagamentos da referência; cada um é lido e
-          // aplicado, e o `settlePayment` grava o `paymentId` do que tem o valor certo.
-          for (const found of await mp.searchPayments(reference)) {
-            await settlePayment(req, await mp.getPayment(String(found.id)))
+          // aplicado, e o `settlePayment` grava o `paymentId` do 1º que tem o valor certo.
+          // Por isso os aprovados vão primeiro: um recusado não fica com a tentativa.
+          for (const found of approvedFirst(await mp.searchPayments(reference))) {
+            // Cada achado com a sua falha: a de um não impede os outros de serem aplicados.
+            try {
+              await settlePayment(req, await mp.getPayment(String(found.id)))
+            } catch (error) {
+              payload.logger.error({
+                msg: 'Estado da compra: falha ao aplicar o pagamento achado pela referência',
+                transactionID: tx.id,
+                paymentId: String(found.id),
+                ...safeErrorFields(error),
+              })
+            }
           }
         }
         tx = (await findAttempt(payload, reference)) ?? tx
@@ -75,6 +91,12 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
     return statusOf(payload, tx, lastRead.get(reference))
   }
 }
+
+/** Os pagamentos achados, com os aprovados na frente (o resto na ordem em que veio). */
+const approvedFirst = (found: PaymentSearchResult[]): PaymentSearchResult[] => [
+  ...found.filter((p) => p.status === 'approved'),
+  ...found.filter((p) => p.status !== 'approved'),
+]
 
 async function findAttempt(payload: Payload, reference: string): Promise<Transaction | undefined> {
   const { docs } = await payload.find({

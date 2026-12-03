@@ -535,7 +535,7 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
     [
       'em análise → em análise',
       { status: 'in_process', status_detail: 'pending_review_manual' },
-      { estado: 'em_analise' },
+      { estado: 'em_analise', statusDetail: 'pending_review_manual' },
       'pending',
     ],
   ] as const)('a busca acha o cartão %s', async (_, change, expected, txStatus) => {
@@ -544,13 +544,103 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
     expect(result).toMatchObject(expected)
     expect(searches).toEqual([a.reference])
     expect(reads).toEqual([a.paymentId])
-    // Aplicado como o webhook: a transação ganha o `paymentId` e o status do pagamento.
+    // Aplicado como o webhook: a transação ganha o `paymentId`, o detalhe e o status do pagamento.
     expect(await a.tx()).toMatchObject({
       status: txStatus,
-      mercadopago: { paymentId: a.paymentId },
+      mercadopago: { paymentId: a.paymentId, statusDetail: change.status_detail },
       ...(txStatus === 'succeeded' ? { order: result!.pedido } : {}),
     })
     if (txStatus === 'succeeded') expect(result!.pedido).toEqual(expect.any(Number))
+  })
+
+  const APPROVED = { status: 'approved', status_detail: 'accredited' } as const
+
+  test('a busca acha um recusado antes do aprovado → o aprovado é aplicado primeiro: pedido criado, pago', async () => {
+    const a = await unanswered()
+    const rejectedId = String(Number(a.paymentId) + 1)
+    found = () => [
+      { id: rejectedId, status: 'rejected' },
+      { id: a.paymentId, status: 'approved' },
+    ]
+    // Os dois com a referência e o valor da tentativa: o 1º aplicado fica com ela.
+    mp = (id) =>
+      id === a.paymentId
+        ? a.payment(APPROVED)
+        : a.payment({
+            id: Number(rejectedId),
+            status: 'rejected',
+            status_detail: 'cc_rejected_other_reason',
+          })
+    const result = await a.at(11_000)
+    expect(result).toMatchObject({ estado: 'pago', statusDetail: 'accredited' })
+    expect(reads).toEqual([a.paymentId, rejectedId])
+    expect(await a.tx()).toMatchObject({
+      status: 'succeeded',
+      order: result!.pedido,
+      mercadopago: { paymentId: a.paymentId },
+    })
+  })
+
+  test('um pagamento achado falha na leitura → vai ao log (só ids, nome e código do erro) e os outros achados são aplicados', async () => {
+    const a = await unanswered()
+    const brokenId = String(Number(a.paymentId) + 1)
+    found = () => [
+      { id: brokenId, status: 'approved' },
+      { id: a.paymentId, status: 'approved' },
+    ]
+    mp = (id) => {
+      if (id === brokenId) {
+        throw Object.assign(new Error(`fetch failed: ${EMAIL}`), { cause: { code: 'ECONNRESET' } })
+      }
+      return a.payment(APPROVED)
+    }
+    const log = vi.spyOn(payload.logger, 'error')
+    try {
+      const result = await a.at(11_000)
+      expect(result).toMatchObject({ estado: 'pago', statusDetail: 'accredited' })
+      expect(reads).toEqual([brokenId, a.paymentId])
+      expect(log.mock.calls.map(([entry]) => entry)).toEqual([
+        {
+          msg: 'Estado da compra: falha ao aplicar o pagamento achado pela referência',
+          transactionID: (await a.tx()).id,
+          paymentId: brokenId,
+          errorName: 'Error',
+          code: 'ECONNRESET',
+        },
+      ])
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  test('cartão aprovado achado e a criação do pedido falha → o `paymentId` fica gravado com o detalhe do status: "aguardando", nunca "em análise"; a leitura seguinte cria o pedido', async () => {
+    const a = await unanswered(APPROVED)
+    const updateOne = payload.db.updateOne.bind(payload.db)
+    // A liquidação (pending → processing) falha uma vez, depois de o `paymentId` ser gravado.
+    const db = vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) => {
+      if ((args.data as { status?: string }).status === 'processing') {
+        throw new Error('banco indisponível')
+      }
+      return updateOne(args)
+    })
+    const log = vi.spyOn(payload.logger, 'error')
+    try {
+      const waiting = { estado: 'aguardando', statusDetail: 'accredited' }
+      expect(await a.at(11_000)).toEqual(waiting)
+      // Dentro dos 10 s da leitura: o estado vem só do banco.
+      expect(await a.at(12_000)).toEqual(waiting)
+      expect(await a.tx()).toMatchObject({
+        status: 'pending',
+        mercadopago: { paymentId: a.paymentId, statusDetail: 'accredited' },
+      })
+      expect(log.mock.calls.map(([entry]) => (entry as { msg: string }).msg)).toEqual([
+        'Estado da compra: falha ao aplicar o pagamento achado pela referência',
+      ])
+    } finally {
+      db.mockRestore()
+      log.mockRestore()
+    }
+    expect(await a.at(22_000)).toMatchObject({ estado: 'pago', statusDetail: 'accredited' })
   })
 
   test('nada achado → aguardando, sem ler pagamento nem mexer na transação', async () => {
