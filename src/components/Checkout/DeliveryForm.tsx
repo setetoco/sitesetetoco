@@ -34,6 +34,7 @@ import type { CartLineData } from '@/lib/cart/lines'
 import {
   contactSchema,
   deliverySchema,
+  emailSchema,
   knownFields,
   type CheckoutContact,
   type CheckoutDelivery,
@@ -53,16 +54,12 @@ const CEP_SEARCH_URL = 'https://buscacepinter.correios.com.br/app/endereco/index
 const CHOOSE_SHIPPING = 'Escolha uma forma de envio.'
 
 /**
- * A regra do e-mail é da tela (o servidor confere de novo no `initiatePayment`).
- * Os outros campos: os esquemas do contrato e o do CPF. A UF nasce vazia no
+ * O e-mail vazio tem mensagem própria; a regra é a do contrato (`emailSchema`, a mesma
+ * do servidor). Os outros campos: os esquemas do contrato e o do CPF. A UF nasce vazia no
  * `select` (texto) e só passa se for uma das 27.
  */
 const schema = z.object({
-  email: z
-    .string()
-    .trim()
-    .min(1, 'Digite seu e-mail.')
-    .pipe(z.email('Digite um e-mail válido, como nome@exemplo.com.')),
+  email: z.string().trim().min(1, 'Digite seu e-mail.').pipe(emailSchema),
   ...contactSchema.shape,
   cpf: cpfSchema,
   ...deliverySchema.shape,

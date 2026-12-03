@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import { hidePluginField } from '@/fields/hidePluginField'
 import { BR_STATES } from '@/lib/brStates'
-import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
+import { contactSchema, deliverySchema, emailSchema } from '@/lib/checkout/contract'
 import type { User } from '@/payload-types'
 import config from '@/payload.config'
 
@@ -192,6 +192,23 @@ describe('transação e pedido: endereço, frete e contato', () => {
       named(collections.find((c) => c.slug === 'orders')!.fields, 'checkoutFingerprint'),
     ).toBeUndefined()
   })
+})
+
+describe('regra do e-mail do checkout: uma só, para a tela, a guarda e o servidor', () => {
+  test.each(['cliente@exemplo.com.br', 'a.b+c@d.co'])('%s → válido', (email) => {
+    expect(emailSchema.safeParse(email).success).toBe(true)
+  })
+
+  test.each(['', 'cliente', 'cliente@', '@exemplo.com', 'cliente@exemplo', 'a b@exemplo.com'])(
+    '"%s" → inválido, com a mensagem da tela',
+    (email) => {
+      const result = emailSchema.safeParse(email)
+      expect(result.success).toBe(false)
+      expect(result.error?.issues[0]?.message).toBe(
+        'Digite um e-mail válido, como nome@exemplo.com.',
+      )
+    },
+  )
 })
 
 describe('endereço do plugin, que o checkout não usa (grava o grupo `delivery`)', () => {

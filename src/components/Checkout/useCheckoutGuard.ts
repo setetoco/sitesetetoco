@@ -3,17 +3,14 @@
 import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
-import { z } from 'zod'
 
 import { usePurchasedCartExit } from '@/components/Cart/PurchasedCartWatch'
 import { useCartActions } from '@/components/Cart/useCartActions'
 import { cartSummary, toCartLines, type CartLineData } from '@/lib/cart/lines'
-import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
+import { contactSchema, deliverySchema, emailSchema } from '@/lib/checkout/contract'
 import type { Cart } from '@/payload-types'
 
 import { useCheckoutState, type CheckoutData } from './CheckoutState'
-
-const emailSchema = z.email()
 
 /**
  * A Entrega está completa? E-mail válido, contato e endereço pelas regras da

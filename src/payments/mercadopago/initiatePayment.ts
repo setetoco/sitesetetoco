@@ -11,7 +11,7 @@ import { z } from 'zod'
 import { lockCart } from '@/collections/Carts/lockCart'
 import { brand } from '@/lib/brand'
 import { cpfSchema } from '@/lib/brFields'
-import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
+import { contactSchema, deliverySchema, emailSchema } from '@/lib/checkout/contract'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { shippingForCharge } from '@/lib/checkout/shippingCharge'
@@ -38,8 +38,6 @@ import {
   settlePayment,
   updatePending,
 } from './settle'
-
-const emailSchema = z.email()
 
 const INVALID_INPUT = 'Dados de pagamento inválidos.'
 const CARD_DATA = 'Não foi possível ler os dados do cartão. Confira e tente de novo.'
