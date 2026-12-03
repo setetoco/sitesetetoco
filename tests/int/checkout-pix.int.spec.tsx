@@ -347,6 +347,35 @@ describe('PixPanel — gerar', () => {
     expect(initiate).toHaveBeenCalledTimes(1)
   })
 
+  // O painel do Pix sai da tela com o Cartão marcado: o envio em voo é de quem guarda o Pix.
+  test('trocar para Cartão e voltar durante o envio: o botão segue ocupado, o 2º clique não envia de novo e o código chega', async () => {
+    let answer!: (reply: Reply) => void
+    initiate.mockReturnValue(new Promise<Reply>((resolve) => (answer = resolve)))
+    const radio = (name: string) =>
+      within(screen.getByRole('radiogroup', { name: 'Forma de pagamento' })).getByRole('radio', {
+        name,
+      })
+    await renderStep()
+    await choosePix()
+    await generate()
+    await settle()
+    expect(initiate).toHaveBeenCalledTimes(1)
+
+    await click(radio('Cartão de crédito'))
+    await choosePix()
+    // ocupado, o botão troca o nome pelo "carregando": é o único do painel
+    const busy = within(panel()).getByRole('button')
+    expect(busy.getAttribute('aria-disabled')).toBe('true')
+    await click(busy)
+    await settle()
+    expect(turnstile.getToken).toHaveBeenCalledTimes(1)
+    expect(initiate).toHaveBeenCalledTimes(1)
+
+    await act(async () => answer({ status: 200, body: CREATED }))
+    await settle()
+    expect(within(panel()).getByRole('img', { name: /^QR Code do Pix de/ })).toBeTruthy()
+  })
+
   test('corpo do initiate: pix, CPF da memória, seenCents e seenProductsCents certos, secret do localStorage, nenhum campo a mais', async () => {
     initiate.mockResolvedValue({ status: 200, body: CREATED })
     await renderStep()

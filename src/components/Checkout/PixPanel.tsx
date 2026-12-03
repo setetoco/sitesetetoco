@@ -252,6 +252,8 @@ export function usePixWatch() {
   const [round, setRound] = useState(0)
   /** O código saiu com o foco no painel: o foco vai ao "Gerar novo código". */
   const endFocusRef = useRef(false)
+  const sendingRef = useRef(false)
+  const [sending, setSending] = useState(false)
 
   const paid = (reference: string) =>
     router.replace(`/checkout/confirmacao/${encodeURIComponent(reference)}`)
@@ -322,6 +324,18 @@ export function usePixWatch() {
     setLost(false)
     setRound((value) => value + 1)
   }, [])
+  /** Um envio por vez: com outro em voo (também o de um painel que já saiu da tela), nada roda. */
+  const send = useCallback(async (run: () => Promise<void>) => {
+    if (sendingRef.current) return
+    sendingRef.current = true
+    setSending(true)
+    try {
+      await run()
+    } finally {
+      sendingRef.current = false
+      setSending(false)
+    }
+  }, [])
   /** O foco pedido pelo código que saiu, lido uma vez só. */
   const takeEndFocus = useCallback(() => {
     const focus = endFocusRef.current
@@ -337,6 +351,9 @@ export function usePixWatch() {
     confirming: awaited?.message ?? null,
     unconfirmed: ongoing?.end ?? null,
     lost,
+    /** O "Gerar" em envio. */
+    sending,
+    send,
     show,
     confirm,
     follow,
@@ -351,7 +368,8 @@ export function usePixWatch() {
  * - "Gerar código Pix" pede um token novo ao Turnstile e inicia o pagamento com o que a
  *   tela mostra (frete visto e total dos produtos sem o desconto) e a identificação do
  *   aparelho, se o script de segurança já a criou (`useDeviceId`); durante o envio o
- *   botão fica `aria-disabled` e um 2º clique não chama de novo. Sem o CPF em memória
+ *   botão fica `aria-disabled` e um 2º clique não chama de novo, também depois de trocar
+ *   de forma e voltar (o envio é guardado com o Pix, em `pix.send`). Sem o CPF em memória
  *   (o Pix reaberto não o pede): volta à Entrega com o foco no CPF;
  * - gerado: o código, o QR e a validade (`PixResult`), guardados por quem usa, com a
  *   espera pelo pagamento (`pix`, do `usePixWatch`: trocar de forma e voltar mostra o
@@ -400,8 +418,6 @@ export function PixPanel({
   const productsCents = cartSummary(lines).subtotalCents
   const { pixCents } = orderTotals(productsCents, shipping?.seenCents ?? null)
 
-  const sendingRef = useRef(false)
-  const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
   /** O código foi gerado neste painel agora (só ele leva o foco ao aparecer). */
   const [fresh, setFresh] = useState(false)
@@ -486,17 +502,7 @@ export function PixPanel({
     }
   }
 
-  async function generate() {
-    if (sendingRef.current) return
-    sendingRef.current = true
-    setSending(true)
-    try {
-      setProblem(await attempt())
-    } finally {
-      sendingRef.current = false
-      setSending(false)
-    }
-  }
+  const generate = () => pix.send(async () => setProblem(await attempt()))
 
   /** A espera do "sendo confirmado" deste painel acabou sem confirmação: o que houve. */
   const unconfirmed =
@@ -584,7 +590,7 @@ export function PixPanel({
               ref={actionRef}
               variant="highlight"
               size="lg"
-              pending={sending}
+              pending={pix.sending}
               onClick={generate}
               className="w-full sm:w-auto"
             >
