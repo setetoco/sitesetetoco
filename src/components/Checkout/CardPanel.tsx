@@ -278,7 +278,8 @@ type CardAttempt = CardProblem | 'paid' | 'left'
  *   é a que o Brick espera: só resolve se cobrou (doc "Card Payment Brick", `onSubmit`);
  *   rejeitada, o Brick volta ao formulário. A recusa de antes sai no começo do envio;
  * - `problem`: o que o último envio deixou a mostrar, para o painel que estiver na tela
- *   (a recusa segue à vista ao trocar de forma e voltar);
+ *   (a recusa segue à vista ao trocar de forma e voltar, até outro envio, do Cartão ou
+ *   do Pix, ir ao servidor: `forget`);
  * - `paying`: do envio até a recusa; cobrado, até a tela sair para a Confirmação (o
  *   carrinho que chega comprado no meio não tira o cliente do Pagamento);
  * - `sendingTotal`: o Total do Brick durante o envio (o valor que muda no meio dele,
@@ -312,7 +313,7 @@ export function useCardSend() {
     sendingRef.current = sending
     return sending
   }, [])
-  /** O Brick volta ("Confirmar", "Tentar de novo"): a mensagem sai. */
+  /** A mensagem sai: o Brick volta ("Confirmar", "Tentar de novo"), ou o Pix foi ao servidor. */
   const forget = useCallback(() => setProblem(null), [])
   /** O foco pedido pela recusa que ninguém viu ainda, lido uma vez só. */
   const takeFocus = useCallback(() => {
@@ -419,8 +420,9 @@ export function CardPanel({
   }
 
   /**
-   * Uma tentativa: `paid` se cobrou (a tela vai à Confirmação); `left` se a tela saiu para a
-   * Entrega sem cobrar (nada a mostrar); senão, o que mostrar.
+   * Uma tentativa: `paid` se cobrou (a tela vai à Confirmação); `left` se nada foi cobrado
+   * e não há o que mostrar (a tela saiu para a Entrega, ou o painel saiu da tela no meio da
+   * verificação anti-robô: `AttemptEnd`); senão, o que mostrar.
    */
   async function pay(formData: CardFormData): Promise<CardAttempt> {
     const holder = formData.payer?.identification

@@ -371,7 +371,12 @@ export function PaymentStep({
                       checked={method === 'pix'}
                       onChoose={setMethod}
                       panel={
-                        <PixPanel lines={lines} turnstileSiteKey={turnstileSiteKey} pix={pix} />
+                        <PixPanel
+                          lines={lines}
+                          turnstileSiteKey={turnstileSiteKey}
+                          pix={pix}
+                          card={card}
+                        />
                       }
                     />
                     <PaymentMethod

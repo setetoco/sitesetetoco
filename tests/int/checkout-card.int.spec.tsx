@@ -1000,6 +1000,28 @@ describe('CardPanel — envio', () => {
       expect(focusedText()).not.toBe(text)
     })
 
+    // A recusa guardada do Cartão é de antes: o Pix que vai ao servidor muda o estado da
+    // compra (o "sendo confirmado" ou o "frete mudou" velhos não falam mais por agora).
+    test('um "Gerar código Pix" que vai ao servidor apaga a recusa guardada do Cartão', async () => {
+      api.initiate.mockResolvedValueOnce(charged('rejected', 'cc_rejected_other_reason'))
+      api.initiate.mockResolvedValueOnce(refused(403, ROBOT, { code: 'turnstile' }))
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+      await choose('Pix')
+      await choose('Cartão de crédito')
+      // só trocar de forma não apaga
+      expect(cardPanel()!.querySelector('p[tabindex="-1"]')).not.toBeNull()
+
+      await choose('Pix')
+      act(() => fireEvent.click(screen.getByRole('button', { name: 'Gerar código Pix' })))
+      await settle()
+      expect(api.initiate).toHaveBeenCalledTimes(2)
+      await choose('Cartão de crédito')
+      expect(cardPanel()!.querySelector('p[tabindex="-1"]')).toBeNull()
+      expect(brickPlace()).not.toBeNull()
+    })
+
     test('aprovado com o Pix marcado → a Confirmação do mesmo jeito', async () => {
       const answer = await sending()
       await choose('Pix')

@@ -344,8 +344,10 @@ test.describe('Pagamento do checkout', () => {
     await openPayment(page)
     await chooseCard(page)
     await brick(page).getByRole('button', { name: 'Pagar' }).click()
-    // a Confirmação da tentativa (provada em checkout-confirmation.e2e.spec.ts): só a URL importa aqui
-    await expect(page).toHaveURL(`${base}/checkout/confirmacao/ref-e2e`)
+    // a Confirmação da tentativa (provada em checkout-confirmation.e2e.spec.ts): só a URL importa
+    // aqui. 15 s, como na espera do "sendo confirmado" abaixo: é a 1ª visita à rota nesta
+    // rodada, e o `pnpm dev` a compila na hora (com a máquina carregada passa dos 5 s).
+    await expect(page).toHaveURL(`${base}/checkout/confirmacao/ref-e2e`, { timeout: 15_000 })
     expect(bodies).toHaveLength(1)
     expect(bodies[0]).toMatchObject({
       payment: {

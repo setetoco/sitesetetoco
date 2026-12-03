@@ -409,11 +409,14 @@ export function PixPanel({
   lines,
   turnstileSiteKey,
   pix,
+  card,
 }: {
   lines: CartLineData[]
   turnstileSiteKey: string
   /** O Pix na tela (gerado ou reaberto) e a espera dele, guardados por quem usa. */
   pix: ReturnType<typeof usePixWatch>
+  /** O envio do Cartão (`useCardSend`): a recusa que ele guarda sai quando o Pix vai ao servidor. */
+  card: { forget: () => void }
 }) {
   const { shown, ended, lost, problem, takeProblemFocus, takeEndFocus } = pix
   const { shipping } = useCheckoutState()
@@ -441,7 +444,8 @@ export function PixPanel({
 
   /** Uma tentativa (`usePaymentAttempt`): o resultado é o código gerado ou a recusa a mostrar. */
   async function generateOnce(): Promise<Problem | null> {
-    const end = await attempt({ method: 'pix' })
+    // A recusa que o Cartão guardou é de antes desta tentativa, que vai ao servidor agora.
+    const end = await attempt({ method: 'pix' }, card.forget)
     if (end.kind === 'left') return null
     if (end.kind === 'answered') {
       const { reference, pix: code } = end.outcome
