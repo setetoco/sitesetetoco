@@ -271,9 +271,11 @@ function ConfirmationSkeleton() {
 export function ConfirmationView({ reference }: { reference: string }) {
   const heading = useStepHeadingFocus()
   const { clear } = useCheckoutState()
-  const { cart, refreshCart } = useCart()
+  const { cart: pluginCart, refreshCart } = useCart()
+  const cart = pluginCart as Cart | undefined
   const hasCart = cart !== undefined
-  const cartPurchased = Boolean((cart as Cart | undefined)?.purchasedAt)
+  /** O id do carrinho do navegador, se ele é o comprado. */
+  const purchasedCartID = cart?.purchasedAt ? cart.id : undefined
   /** O carrinho já foi lido de novo depois do `pago`. */
   const reread = useRef(false)
   // Lido no 1º desenho, antes dos efeitos: no dev, o StrictMode faz o plugin apagar as
@@ -328,15 +330,15 @@ export function ConfirmationView({ reference }: { reference: string }) {
   const purchased = shown !== null && shown !== 'lost' && PURCHASED.includes(shown.estado)
   useEffect(() => {
     if (!purchased || forgotten.current) return
-    if (cartPurchased) {
+    if (purchasedCartID !== undefined) {
       forgotten.current = true
-      forgetPurchasedCart(reference, clear, guestAtLoad)
+      forgetPurchasedCart(reference, purchasedCartID, clear, guestAtLoad)
     } else if (hasCart && !reread.current) {
       reread.current = true
       // Sem resposta, não se sabe se é o comprado: o carrinho fica (ver acima).
       void refreshCart().catch(() => undefined)
     }
-  }, [purchased, cartPurchased, hasCart, refreshCart, reference, clear, guestAtLoad])
+  }, [purchased, purchasedCartID, hasCart, refreshCart, reference, clear, guestAtLoad])
 
   function refresh() {
     heading.current?.focus()

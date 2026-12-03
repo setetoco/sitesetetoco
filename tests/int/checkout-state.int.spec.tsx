@@ -442,14 +442,46 @@ describe('useCheckoutGuard — o carrinho de convidado já comprado sai do naveg
   }
   const savedKeys = () => [localStorage.getItem('cart'), localStorage.getItem('cart_secret')]
 
+  /** Outra aba montou um carrinho novo: as chaves do navegador passam a ser as dele. */
+  const saveNewCart = () => {
+    localStorage.setItem('cart', '2')
+    localStorage.setItem('cart_secret', 'segredo-novo')
+  }
+
   beforeEach(() => {
     replace = vi.fn<(url: string) => void>()
-    vi.stubGlobal('location', { replace })
+    vi.stubGlobal('location', { replace, pathname: '/checkout/entrega', search: '' })
     saveGuestCart()
   })
 
   // A página "saiu": a guarda da saída (uma vez) de um teste não sobra para o próximo.
   afterEach(() => void window.dispatchEvent(new Event('pagehide')))
+
+  /**
+   * O Important da revisão da correção 1: a aba que ainda tem o carrinho comprado na memória
+   * apagava as chaves do navegador mesmo quando elas já eram de um carrinho novo, montado
+   * noutra aba. As chaves só saem quando a chave `cart` é a do carrinho comprado.
+   */
+  test('a chave já é de outro carrinho (montado noutra aba) → nada sai, nem ao sair; a aba recarrega no lugar, sem o aviso', () => {
+    saveNewCart()
+    const { result } = renderGuard('entrega', { cart: PURCHASED_CART })
+    expect(savedKeys()).toEqual(['2', 'segredo-novo'])
+    // Nunca fica no esqueleto: a carga nova mostra o carrinho atual.
+    expect(result.current.guard.status).toBe('checking')
+    expect(replace).toHaveBeenCalledExactlyOnceWith('/checkout/entrega')
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(takePurchasedCartNotice()).toBe(false)
+    window.dispatchEvent(new Event('pagehide'))
+    expect(savedKeys()).toEqual(['2', 'segredo-novo'])
+  })
+
+  test('outra aba monta um carrinho novo entre a saída das chaves e a saída da página → o novo fica', () => {
+    renderGuard('entrega', { cart: PURCHASED_CART })
+    expect(savedKeys()).toEqual([null, null])
+    saveNewCart()
+    window.dispatchEvent(new Event('pagehide'))
+    expect(savedKeys()).toEqual(['2', 'segredo-novo'])
+  })
 
   test.each<Step>(['entrega', 'pagamento'])(
     'na tela "%s": as chaves saem, o /carrinho abre numa carga nova com o aviso marcado, e o roteador não é usado',
@@ -550,11 +582,16 @@ describe('useCheckoutGuard — o carrinho de convidado já comprado sai do naveg
     expect(savedKeys()).toEqual([null, null])
     expect(replace).not.toHaveBeenCalled()
 
+    // Nesse instante a chave não existe: não é "outro carrinho", é o comprado.
     await act(async () => arrive(PURCHASED_CART))
     expect(replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
     expect(router.replace).not.toHaveBeenCalled()
     expect(statuses.at(-1)).toBe('checking')
     expect(takePurchasedCartNotice()).toBe(true)
+    // O plugin regrava as chaves do comprado logo depois: elas saem quando a página sai.
+    saveGuestCart()
+    window.dispatchEvent(new Event('pagehide'))
+    expect(savedKeys()).toEqual([null, null])
   })
 
   test('`sessionStorage` bloqueado → o carrinho sai do mesmo jeito, só sem o aviso', () => {

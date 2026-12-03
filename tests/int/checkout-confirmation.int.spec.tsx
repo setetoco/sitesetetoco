@@ -691,7 +691,9 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
         storage.removeItem(key)
       },
     })
-    forgetPurchasedCart(REF, () => order.push('clear'), true)
+    saveGuestCart()
+    order.length = 0
+    forgetPurchasedCart(REF, BOUGHT.id, () => order.push('clear'), true)
     expect(order).toEqual([`set ${MARK}`, 'remove cart', 'remove cart_secret', 'clear'])
     expect(marked()).toEqual([REF])
   })
@@ -699,13 +701,13 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
   test('a marca guarda só as últimas 10 referências', () => {
     const refs = Array.from({ length: 12 }, (_, index) => `referencia-${index}`)
     const clear = vi.fn<() => void>()
-    for (const ref of refs) forgetPurchasedCart(ref, clear, false)
+    for (const ref of refs) forgetPurchasedCart(ref, BOUGHT.id, clear, false)
     expect(clear).toHaveBeenCalledTimes(12)
     expect(marked()).toEqual(refs.slice(-10))
     // As 10 últimas seguem marcadas (nada acontece); as 2 mais antigas, não.
-    for (const ref of refs.slice(-10)) forgetPurchasedCart(ref, clear, false)
+    for (const ref of refs.slice(-10)) forgetPurchasedCart(ref, BOUGHT.id, clear, false)
     expect(clear).toHaveBeenCalledTimes(12)
-    forgetPurchasedCart(refs[0]!, clear, false)
+    forgetPurchasedCart(refs[0]!, BOUGHT.id, clear, false)
     expect(clear).toHaveBeenCalledTimes(13)
     expect(marked()).toHaveLength(10)
   })
@@ -732,6 +734,32 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     expect(cartRequests()).toEqual(['refresh'])
   })
 
+  /**
+   * O Important da revisão da correção 1: as chaves do navegador já eram de um carrinho novo,
+   * montado noutra aba, e a aba com o comprado na memória as apagava. Elas só saem quando a
+   * chave `cart` é a do carrinho comprado.
+   */
+  test('a chave já é de outro carrinho (montado noutra aba) → nada sai, nem ao sair; o estado do checkout é limpo e a página recarrega', async () => {
+    saveGuestCart('43', 'segredo-novo')
+    answer(PAGO)
+    await renderWithState(REF, BOUGHT)
+    expect(savedKeys()).toEqual(['43', 'segredo-novo'])
+    expect(checkoutEmail()).toBe('')
+    // A carga nova mostra o carrinho atual.
+    expect(replace).toHaveBeenCalledExactlyOnceWith(PATH)
+    window.dispatchEvent(new Event('pagehide'))
+    expect(savedKeys()).toEqual(['43', 'segredo-novo'])
+  })
+
+  test('outra aba monta um carrinho novo entre a saída das chaves e a saída da página → o novo fica', async () => {
+    answer(PAGO)
+    await renderWithState()
+    expect(savedKeys()).toEqual([null, null])
+    saveGuestCart('43', 'segredo-novo')
+    window.dispatchEvent(new Event('pagehide'))
+    expect(savedKeys()).toEqual(['43', 'segredo-novo'])
+  })
+
   test('o plugin regrava as chaves antes de a página sair (leitura do carrinho que chega depois) → elas saem ao sair', async () => {
     answer(PAGO)
     await renderWithState()
@@ -747,9 +775,14 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     // O plugin apaga as chaves ao montar (no dev) e as regrava quando a leitura do carrinho volta.
     localStorage.removeItem('cart')
     localStorage.removeItem('cart_secret')
+    // Nesse instante a chave não existe: não é "outro carrinho", é o comprado.
     await act(async () => release(ok(PAGO)))
     await settle()
     expect(replace).toHaveBeenCalledTimes(1)
+    // O plugin regrava as chaves do comprado logo depois: elas saem quando a página sai.
+    saveGuestCart()
+    window.dispatchEvent(new Event('pagehide'))
+    expect(savedKeys()).toEqual([null, null])
   })
 
   test('localStorage que lança erro → a tela segue, o estado é limpo e não recarrega', async () => {

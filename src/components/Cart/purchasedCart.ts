@@ -6,7 +6,8 @@ import type { Cart } from '@/payload-types'
 
 /**
  * As chaves do carrinho no `localStorage` do plugin de e-commerce (a padrão,
- * `defaultLocalStorage.key`, e o segredo do carrinho de convidado; o projeto não as muda).
+ * `defaultLocalStorage.key`, com o id; e o segredo do carrinho de convidado; o projeto não
+ * as muda).
  */
 const CART_KEYS = ['cart', 'cart_secret'] as const
 
@@ -19,8 +20,22 @@ export function hasGuestCart(): boolean {
   }
 }
 
-/** Tira o carrinho só deste navegador: o do banco fica, e o servidor não é chamado. */
-export function removeCartKeys() {
+/** O id do carrinho que o navegador guarda agora. Nenhum, ou `localStorage` bloqueado: `null`. */
+function savedCartID(): string | null {
+  try {
+    return localStorage.getItem('cart')
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Tira o carrinho `cartID` só deste navegador: o do banco fica, e o servidor não é chamado.
+ * As chaves só saem se ainda são as dele. As abas dividem o `localStorage`: a aba que ainda
+ * tem o carrinho comprado na memória não apaga o carrinho novo que outra aba montou.
+ */
+export function removeCartKeys(cartID: Cart['id']) {
+  if (savedCartID() !== String(cartID)) return
   for (const key of CART_KEYS) {
     try {
       localStorage.removeItem(key)
@@ -31,13 +46,13 @@ export function removeCartKeys() {
 }
 
 /**
- * Abre `url` numa carga nova da página, depois de as chaves do carrinho saírem
+ * Abre `url` numa carga nova da página, depois de as chaves do carrinho `cartID` saírem
  * (`removeCartKeys`): o provider do plugin, que guarda o carrinho na memória e regrava as
- * chaves quando o id dele muda, começa sem carrinho. A leitura do carrinho que chegar antes
- * de a página sair regravaria as chaves: elas saem de novo ao sair.
+ * chaves quando o id dele muda, começa sem ele. A leitura do carrinho que chegar antes de a
+ * página sair regravaria as chaves: elas saem de novo ao sair (também só se forem as dele).
  */
-export function loadWithoutCart(url: string) {
-  window.addEventListener('pagehide', removeCartKeys, { once: true })
+export function loadWithoutCart(url: string, cartID: Cart['id']) {
+  window.addEventListener('pagehide', () => removeCartKeys(cartID), { once: true })
   location.replace(url)
 }
 
@@ -62,18 +77,30 @@ export function takePurchasedCartNotice(): boolean {
 }
 
 /**
- * O carrinho de convidado já comprado sai deste navegador e o `/carrinho` abre numa carga
- * nova, vazio, com o aviso marcado (`sessionStorage` bloqueado: sai do mesmo jeito, só sem
- * o aviso).
+ * O carrinho de convidado `cartID`, já comprado, sai deste navegador e o `/carrinho` abre
+ * numa carga nova, vazio, com o aviso marcado (`sessionStorage` bloqueado: sai do mesmo
+ * jeito, só sem o aviso).
+ *
+ * O navegador já guarda outro carrinho (montado noutra aba depois de o comprado sair de lá):
+ * nada sai e nada é avisado; a página só recarrega, para mostrar o carrinho atual no lugar
+ * do comprado que esta aba tinha na memória. Sem chave nenhuma não é "outro carrinho": é o
+ * comprado, que já saiu (noutra aba) ou cujas chaves o plugin ainda vai regravar (no dev, o
+ * StrictMode as apaga ao montar; a saída da página as tira).
  */
-function leavePurchasedCart() {
+function leavePurchasedCart(cartID: Cart['id']) {
+  const saved = savedCartID()
+  if (saved !== null && saved !== String(cartID)) {
+    // Sem a âncora: com ela, o navegador só rolaria até lá.
+    loadWithoutCart(location.pathname + location.search, cartID)
+    return
+  }
   try {
     sessionStorage.setItem(NOTICE_KEY, '1')
   } catch {
     // bloqueado: o carrinho sai sem o aviso
   }
-  removeCartKeys()
-  loadWithoutCart('/carrinho')
+  removeCartKeys(cartID)
+  loadWithoutCart('/carrinho', cartID)
 }
 
 const subscribeNothing = () => () => {}
@@ -97,11 +124,12 @@ export function usePurchasedCartExit(cart: Cart | undefined, hold = false): bool
   // chaves ao montar (e regravá-las quando a leitura do carrinho volta).
   const [guestAtLoad] = useState(hasGuestCart)
   const guestNow = useSyncExternalStore(subscribeNothing, hasGuestCart, () => false)
-  const leaving = !hold && Boolean(cart?.purchasedAt) && (guestAtLoad || guestNow)
+  const purchasedID = cart?.purchasedAt ? cart.id : undefined
+  const leaving = !hold && purchasedID !== undefined && (guestAtLoad || guestNow)
 
   useEffect(() => {
-    if (leaving) leavePurchasedCart()
-  }, [leaving])
+    if (leaving) leavePurchasedCart(purchasedID)
+  }, [leaving, purchasedID])
 
   return leaving
 }
