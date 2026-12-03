@@ -54,6 +54,18 @@ describe('impressão digital do checkout', () => {
     expect(checkoutFingerprint({ ...base(), email: ' Cliente@Exemplo.com.BR ' })).toBe(fp)
   })
 
+  test('duas linhas do mesmo produto e variação: a ordem delas não muda o resultado', () => {
+    // O "Desfazer" do carrinho cria uma linha nova do mesmo item.
+    const lines = [
+      { product: 10, quantity: 2, unitCents: 5000 },
+      { product: 10, quantity: 1, unitCents: 5000 },
+      { product: 11, variant: 3, quantity: 1, unitCents: 1990 },
+      { product: 11, variant: 3, quantity: 1, unitCents: 2490 },
+    ]
+    const fp = checkoutFingerprint({ ...base(), items: lines })
+    expect(checkoutFingerprint({ ...base(), items: [...lines].reverse() })).toBe(fp)
+  })
+
   test.each([
     ['e-mail', { email: 'outra@exemplo.com.br' }],
     ['telefone', { contact: { ...checkoutData().contact, phone: '11912345678' } }],

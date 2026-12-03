@@ -11,7 +11,8 @@ type FingerprintItem = { product: number; variant?: number; quantity: number; un
  * na transação pelo `initiatePayment`; o Pix pendente só é reaberto
  * (`POST /checkout/pix-aberto`) com a mesma impressão. Só os campos listados
  * aqui entram, em ordem fixa (nunca o CPF nem outro campo que vier junto);
- * itens em ordem de produto e variação; e-mail sem maiúsculas nem espaços nas
+ * itens em ordem de produto e variação (linhas do mesmo item: por quantidade e
+ * preço, para a ordem delas no carrinho não mudar o resultado); e-mail sem maiúsculas nem espaços nas
  * pontas; texto opcional vazio vale o mesmo que ausente.
  */
 export function checkoutFingerprint(x: {
@@ -29,7 +30,13 @@ export function checkoutFingerprint(x: {
       quantity,
       unitCents,
     }))
-    .sort((a, b) => a.product - b.product || (a.variant ?? 0) - (b.variant ?? 0))
+    .sort(
+      (a, b) =>
+        a.product - b.product ||
+        (a.variant ?? 0) - (b.variant ?? 0) ||
+        a.quantity - b.quantity ||
+        a.unitCents - b.unitCents,
+    )
   const canonical = {
     email: x.email.trim().toLowerCase(),
     contact: { name: contact.name, phone: contact.phone },
