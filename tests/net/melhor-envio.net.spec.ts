@@ -86,6 +86,12 @@ describe('Melhor Envio (sandbox)', () => {
 
 describe('ViaCEP (real)', () => {
   test('09010000 → Santo André/SP', async () => {
-    expect(await lookupCep(FROM, { fetch })).toEqual({ ok: true, city: 'Santo André', uf: 'SP' })
+    // A rua e o bairro vêm quando o ViaCEP os tem para o CEP (mudam na base dele): só a
+    // cidade e a UF são fixas.
+    expect(await lookupCep(FROM, { fetch })).toMatchObject({
+      ok: true,
+      city: 'Santo André',
+      uf: 'SP',
+    })
   })
 })
