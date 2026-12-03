@@ -375,6 +375,18 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     expect(await res.json()).toEqual({ reference: null })
   })
 
+  test('MP fora do ar: o log leva só o nome e o código do erro, sem a mensagem', async () => {
+    const { body } = await pendingPix()
+    mpPayment = () => {
+      throw Object.assign(new Error(`fetch failed: ${EMAIL}`), { cause: { code: 'ECONNRESET' } })
+    }
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect((await post(body)).status).toBe(503)
+    expect(log.mock.calls).toEqual([
+      ['Pix aberto: falhou', { errorName: 'Error', code: 'ECONNRESET' }],
+    ])
+  })
+
   test.each([
     ['JSON inválido', '{'],
     [

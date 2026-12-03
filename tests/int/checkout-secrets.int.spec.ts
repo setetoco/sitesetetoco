@@ -353,7 +353,7 @@ describe('link de acesso ao pedido fora dos logs', () => {
  * os parâmetros da consulta. Nos logs daqui o erro também só entra por
  * `safeErrorFields` (nome e código), nunca por `(error as Error)?.name` nem inteiro.
  */
-const ERROR_LOG_DIRS = ['src/payments', 'src/lib/checkout']
+const ERROR_LOG_DIRS = ['src/payments', 'src/lib/checkout', 'src/app/(app)/checkout']
 const errorLogFiles = ERROR_LOG_DIRS.flatMap(filesUnder).filter((f) => /\.[cm]?[jt]sx?$/.test(f))
 
 describe('erro só por `safeErrorFields` nos logs do pagamento e do checkout', () => {
@@ -376,6 +376,7 @@ describe('erro só por `safeErrorFields` nos logs do pagamento e do checkout', (
     "payload.logger.error({ msg: 'x', paymentId: dataId, error })",
     "payload.logger.error({ msg: 'x', transactionID: tx.id, ...safeErrorFields(error), error })",
     'client.getPayment(paymentId).catch(payload.logger.error)',
+    "try { run() } catch (error) { console.error('Estado da compra: falhou', (error as Error)?.name) }",
   ])('a trava reprova o erro fora da função segura: %s', (source) => {
     expect(errorLogOffenders(source)).toHaveLength(1)
   })
@@ -384,6 +385,7 @@ describe('erro só por `safeErrorFields` nos logs do pagamento e do checkout', (
     "payload.logger.error({ msg: 'x', transactionID: tx.id, ...safeErrorFields(error) })",
     "try { run() } catch (updateError) { payload.logger.error({ msg: 'x', transactionID, ...safeErrorFields(updateError) }) }",
     "payload.logger.warn({ msg: 'Pix anterior não cancelado', transactionID: tx.id, paymentId })",
+    "try { run() } catch (error) { console.error('Estado da compra: falhou', safeErrorFields(error)) }",
   ])('a trava deixa passar os ids e o erro pela função segura: %s', (source) => {
     expect(errorLogOffenders(source)).toEqual([])
   })

@@ -209,6 +209,30 @@ describe('GET /checkout/estado', () => {
   })
 })
 
+describe('GET /checkout/estado com o banco fora', () => {
+  test('→ 503 sem cache, e o log leva só o nome e o código do erro, sem a mensagem', async () => {
+    // O erro do banco repete na mensagem os parâmetros da consulta (aqui, a referência).
+    const reference = crypto.randomUUID()
+    const find = vi.spyOn(payload, 'find').mockRejectedValue(
+      Object.assign(new Error(`Failed query: select …\nparams: ${reference}`), {
+        cause: Object.assign(new Error('banco indisponível'), { code: '57P01' }),
+      }),
+    )
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const res = await get(`?ref=${reference}`)
+      expect(res.status).toBe(503)
+      expect(res.headers.get('Cache-Control')).toBe('no-store')
+      expect(log.mock.calls).toEqual([
+        ['Estado da compra: falhou', { errorName: 'Error', code: '57P01' }],
+      ])
+    } finally {
+      find.mockRestore()
+      log.mockRestore()
+    }
+  })
+})
+
 describe('estado a partir da transação e do pedido', () => {
   test.each<[string, string, AttemptOptions]>([
     ['Pix com QR mostrado', 'aguardando', { statusDetail: 'pending_waiting_transfer' }],

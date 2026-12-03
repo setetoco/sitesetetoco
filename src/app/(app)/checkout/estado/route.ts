@@ -3,6 +3,7 @@ import { getPayload } from 'payload'
 import { z } from 'zod'
 
 import { checkoutStatusReader } from '@/lib/checkout/status'
+import { safeErrorFields } from '@/lib/safeErrorFields'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
 
 /**
@@ -27,8 +28,8 @@ export async function GET(request: Request): Promise<Response> {
     if (!status) return empty(404)
     return Response.json(status, { headers: noStore })
   } catch (error) {
-    // Banco fora: só o tipo do erro, nada da compra.
-    console.error('Estado da compra: falhou', (error as Error)?.name)
+    // Banco fora: só o nome e o código do erro, nada da compra.
+    console.error('Estado da compra: falhou', safeErrorFields(error))
     return empty(503)
   }
 }

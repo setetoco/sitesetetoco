@@ -6,6 +6,7 @@ import { MAX_DB_ID } from '@/lib/cart/rules'
 import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
+import { safeErrorFields } from '@/lib/safeErrorFields'
 import { SHIPPING_SERVICES } from '@/lib/shipping/services'
 import { cartCharge, PaymentError } from '@/payments/mercadopago/amount'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
@@ -147,8 +148,9 @@ export async function POST(request: Request): Promise<Response> {
       { headers: noStore },
     )
   } catch (error) {
-    // Banco, Access Token ausente ou MP fora: só o tipo do erro, nada do cliente nem do MP.
-    console.error('Pix aberto: falhou', (error as Error)?.name)
+    // Banco, Access Token ausente ou MP fora: só o nome e o código do erro, nada do cliente
+    // nem do MP.
+    console.error('Pix aberto: falhou', safeErrorFields(error))
     return none(503)
   }
 }
