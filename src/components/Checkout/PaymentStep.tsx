@@ -1,7 +1,7 @@
 'use client'
 
 import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
-import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 
 import { CartLoadError } from '@/components/Cart/CartLoadError'
 import { Price } from '@/components/store/Price'
@@ -13,7 +13,7 @@ import type { Cart } from '@/payload-types'
 import { cn } from '@/utilities/cn'
 
 import { fetchOpenPix } from './api'
-import { CardPanel } from './CardPanel'
+import { CardPanel, useCardSend } from './CardPanel'
 import { CheckoutNoScript } from './CheckoutNoScript'
 import { useCheckoutState } from './CheckoutState'
 import {
@@ -274,14 +274,8 @@ export function PaymentStep({
   const service = shipping?.service
   const seenCents = shipping?.seenCents
   // O "Pagar" do cartão em envio também é um pagamento acompanhado, como a espera do Pix.
-  // Contados: trocar de forma e voltar monta um painel novo, e o fim do envio dele não solta
-  // o do painel de antes, ainda em voo.
-  const [cardSends, setCardSends] = useState(0)
-  const onCardPaying = useCallback(
-    (paying: boolean) => setCardSends((count) => count + (paying ? 1 : -1)),
-    [],
-  )
-  const guard = useCheckoutGuard('pagamento', { pixReopen, paying: pix.watching || cardSends > 0 })
+  const card = useCardSend()
+  const guard = useCheckoutGuard('pagamento', { pixReopen, paying: pix.watching || card.paying })
   const { lines } = guard
   const status = guard.status === 'ready' && pixReopen === 'checking' ? 'checking' : guard.status
   const titleId = useId()
@@ -392,7 +386,7 @@ export function PaymentStep({
                           lines={lines}
                           turnstileSiteKey={turnstileSiteKey}
                           watch={pix}
-                          onPaying={onCardPaying}
+                          card={card}
                         />
                       }
                     />

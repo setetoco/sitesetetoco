@@ -46,7 +46,9 @@ vi.mock('next/navigation', () => ({ useRouter: () => router }))
 /** O Turnstile falso: um token novo a cada pedido (`token-1`, `token-2`…), ou o que o teste disser. */
 const turnstile = vi.hoisted(() => ({
   getToken:
-    vi.fn<() => Promise<{ token: string } | { token: null; reason: 'blocked' | 'failed' }>>(),
+    vi.fn<
+      () => Promise<{ token: string } | { token: null; reason: 'blocked' | 'failed' | 'left' }>
+    >(),
 }))
 vi.mock('@/components/Checkout/useTurnstile', () => ({
   useTurnstile: () => ({ getToken: turnstile.getToken, container: { current: null } }),
@@ -784,12 +786,12 @@ describe('CardPanel — envio', () => {
     router.replace.mockImplementationOnce(() => {
       throw new Error('roteador')
     })
-    const assign = vi.fn()
-    vi.stubGlobal('location', { ...window.location, assign })
+    const replace = vi.fn()
+    vi.stubGlobal('location', { ...window.location, replace })
     await renderStep()
     await choose('Cartão de crédito')
     expect(await pay()).toBe('resolveu')
-    expect(assign).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref-1')
+    expect(replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref-1')
     expect(cardPanel()!.querySelector('p[tabindex="-1"]')).toBeNull()
     expect(guard.paying.at(-1)).toBe(true)
   })
@@ -927,36 +929,88 @@ describe('CardPanel — envio', () => {
       expect(guard.paying.at(-1)).toBe(false)
     })
 
-    // Trocar de forma e voltar monta um painel novo, que não sabe do envio em voo: o fim
-    // do 2º envio não pode soltar a trava do 1º.
-    test('dois envios em voo (o painel remontado no meio): o 2º recusado não acaba o `paying` do 1º', async () => {
+    // Trocar de forma e voltar monta um painel novo: o envio em voo é guardado por quem
+    // monta a tela, e o painel novo não cobra de novo.
+    test('trocar de forma no meio do envio e voltar: o 2º "Pagar" não chama o servidor e acaba com o 1º', async () => {
       const answers: ((outcome: unknown) => void)[] = []
       api.initiate.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
       await renderStep()
       await choose('Cartão de crédito')
-      const first = lastBrick()
-        .settings.callbacks.onSubmit(FORM as never)
-        .catch(() => undefined)
+      const results: string[] = []
+      const track = (promise: Promise<void>) =>
+        promise.then(
+          () => results.push('resolveu'),
+          () => results.push('rejeitou'),
+        )
+      const first = track(lastBrick().settings.callbacks.onSubmit(FORM as never))
       await settle()
       await choose('Pix')
+      expect(guard.paying.at(-1)).toBe(true)
       await choose('Cartão de crédito')
-      const second = lastBrick()
-        .settings.callbacks.onSubmit(FORM as never)
-        .catch(() => undefined)
+      const second = track(lastBrick().settings.callbacks.onSubmit(FORM as never))
       await settle()
-      expect(answers).toHaveLength(2)
-      await act(async () => {
-        answers[1]!(refused(409, 'Seu pagamento está em andamento.', { code: 'em_andamento' }))
-        await second
-      })
-      await settle()
+      expect(answers).toHaveLength(1)
+      expect(turnstile.getToken).toHaveBeenCalledTimes(1)
       expect(guard.paying.at(-1)).toBe(true)
       await act(async () => {
         answers[0]!(charged('rejected', 'cc_rejected_other_reason'))
-        await first
+        await Promise.all([first, second])
       })
       await settle()
+      expect(results).toEqual(['rejeitou', 'rejeitou'])
       expect(guard.paying.at(-1)).toBe(false)
+      expect(focusedText()).toBe(cardRejectionMessage('cc_rejected_other_reason'))
+    })
+
+    test('a recusa que chega com o Pix marcado aparece na volta ao Cartão, com o foco, uma vez só', async () => {
+      const answer = await sending()
+      await choose('Pix')
+      await answer(charged('rejected', 'cc_rejected_other_reason'))
+      expect(guard.paying.at(-1)).toBe(false)
+      expect(cardPanel()).toBeNull()
+
+      await choose('Cartão de crédito')
+      const text = cardRejectionMessage('cc_rejected_other_reason')
+      expect(focusedText()).toBe(text)
+      expect(brickPlace()).not.toBeNull()
+
+      // já vista: segue na tela na outra volta, sem levar o foco de novo
+      await choose('Pix')
+      await choose('Cartão de crédito')
+      expect(within(cardPanel()!).getByText(text)).toBeTruthy()
+      expect(focusedText()).not.toBe(text)
+    })
+
+    test('aprovado com o Pix marcado → a Confirmação do mesmo jeito', async () => {
+      const answer = await sending()
+      await choose('Pix')
+      await answer(charged('approved'))
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref-1')
+      expect(guard.paying.at(-1)).toBe(true)
+    })
+
+    test('o painel sai da tela durante a verificação anti-robô → nada enviado, nenhuma mensagem na volta', async () => {
+      let token!: (result: { token: null; reason: 'left' }) => void
+      turnstile.getToken.mockImplementationOnce(() => new Promise((resolve) => (token = resolve)))
+      await renderStep()
+      await choose('Cartão de crédito')
+      let done!: Promise<unknown>
+      act(() => {
+        done = lastBrick()
+          .settings.callbacks.onSubmit(FORM as never)
+          .catch(() => 'rejeitou')
+      })
+      await settle()
+      await choose('Pix')
+      await act(async () => {
+        token({ token: null, reason: 'left' })
+        expect(await done).toBe('rejeitou')
+      })
+      await settle()
+      expect(api.initiate).not.toHaveBeenCalled()
+      expect(guard.paying.at(-1)).toBe(false)
+      await choose('Cartão de crédito')
+      expect(cardPanel()!.querySelector('p[tabindex="-1"]')).toBeNull()
     })
 
     test('o `initiate` lança (rede) → `paying` acaba', async () => {
