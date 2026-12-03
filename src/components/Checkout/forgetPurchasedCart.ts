@@ -14,6 +14,7 @@ import type { Cart } from '@/payload-types'
  */
 const MARK_KEY = 'checkout_forgotten_carts'
 const MARK_LIMIT = 50
+const MARK_FORMAT = /^[0-9a-z]{11}$/
 
 /** FNV-1a de 32 bits do texto, a partir de `seed`. */
 function fnv1a(text: string, seed: number): number {
@@ -37,17 +38,23 @@ export function purchaseMark(reference: string): string {
   return a + b
 }
 
-/** As marcas guardadas. `localStorage` bloqueado ou marca ilegível: nenhuma. */
-function markedReferences(): unknown[] {
+/**
+ * As marcas guardadas. `localStorage` bloqueado ou marca ilegível: nenhuma. Só o que tem o
+ * formato da marca: a referência inteira que uma versão anterior guardou aqui é descartada
+ * (e sai do navegador na próxima gravação).
+ */
+function markedReferences(): string[] {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(MARK_KEY) ?? '[]')
-    return Array.isArray(saved) ? saved : []
+    return Array.isArray(saved)
+      ? saved.filter((item): item is string => typeof item === 'string' && MARK_FORMAT.test(item))
+      : []
   } catch {
     return []
   }
 }
 
-function mark(purchase: string, marked: unknown[]) {
+function mark(purchase: string, marked: string[]) {
   try {
     localStorage.setItem(MARK_KEY, JSON.stringify([...marked, purchase].slice(-MARK_LIMIT)))
   } catch {

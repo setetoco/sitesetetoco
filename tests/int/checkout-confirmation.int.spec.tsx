@@ -403,7 +403,7 @@ describe('Confirmação — a espera', () => {
 
   // Os ~5 min correm com a aba escondida (o Pix pago no app do banco): ao voltar, a página
   // não fica parada esperando um "Atualizar".
-  test('parou com a aba escondida → ao voltar, confere na hora e volta a esperar, sem mexer no foco', async () => {
+  test('parou com a aba escondida → ao voltar, confere na hora e volta a esperar', async () => {
     await renderView()
     await setVisibility('hidden')
     await advance(WAIT_MS + 60_000)
@@ -415,6 +415,53 @@ describe('Confirmação — a espera', () => {
     expect(calls()).toBe(before + 1)
     expect(screen.queryByRole('button', { name: 'Atualizar' })).toBeNull()
     expect(title().textContent).toBe('Pedido nº 123 confirmado')
+  })
+
+  // No celular a página congela em segundo plano: os ~5 min vencem só quando ela volta, e a
+  // volta à vista chega antes da parada. A página não pode parar com o cliente olhando.
+  test('os ~5 min vencem logo depois de a aba voltar à vista → volta a esperar, sem parar', async () => {
+    await renderView()
+    await setVisibility('hidden')
+    await advance(WAIT_MS - 2_000)
+    await setVisibility('visible')
+    await advance(2_000)
+    await settle()
+    expect(screen.queryByRole('button', { name: 'Atualizar' })).toBeNull()
+    expect(notice()).not.toBe('Esta página parou de se atualizar sozinha.')
+    const before = calls()
+    await advance(5_000)
+    expect(calls()).toBe(before + 1)
+  })
+
+  test('a aba voltou à vista há mais de 15 s e os ~5 min vencem → para, com "Atualizar"', async () => {
+    await renderView()
+    await setVisibility('hidden')
+    await setVisibility('visible')
+    await advance(WAIT_MS + 60_000)
+    expect(screen.getByRole('button', { name: 'Atualizar' })).toBeTruthy()
+  })
+
+  test('a retomada ao voltar à aba tira o "Atualizar" focado → o foco vai ao título, não ao body', async () => {
+    await renderView()
+    await advance(WAIT_MS + 60_000)
+    screen.getByRole('button', { name: 'Atualizar' }).focus()
+    await setVisibility('hidden')
+    await setVisibility('visible')
+    await settle()
+    expect(screen.queryByRole('button', { name: 'Atualizar' })).toBeNull()
+    expect(document.activeElement).toBe(title())
+  })
+
+  test('a retomada ao voltar à aba com o foco noutro lugar não mexe no foco', async () => {
+    await renderView()
+    await advance(WAIT_MS + 60_000)
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    expect(document.activeElement).toBe(document.body)
+    await setVisibility('hidden')
+    await setVisibility('visible')
+    await settle()
+    expect(screen.queryByRole('button', { name: 'Atualizar' })).toBeNull()
+    expect(document.activeElement).toBe(document.body)
   })
 
   test('parou com a aba à vista → fica parada até o "Atualizar" (nada confere sozinho)', async () => {
@@ -777,6 +824,51 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     expect(replace).not.toHaveBeenCalled()
   })
 
+  // Sem resposta nas 3 leituras, o carrinho comprado segue na memória como não comprado:
+  // pelo roteador, a loja mostraria os itens já pagos. Numa carga nova, o carrinho é lido do
+  // servidor e o vigia da loja o tira.
+  test('as 3 leituras falharam → "Voltar à loja" abre a loja numa carga nova', async () => {
+    server.mockRejectedValue(new Error('Failed to fetch cart'))
+    answer(PAGO)
+    await renderWithState()
+    for (let step = 0; step < 6; step += 1) await advance(5_000)
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+    act(() => void link('Voltar à loja').dispatchEvent(click))
+    expect(click.defaultPrevented).toBe(true)
+    expect(assign).toHaveBeenCalledExactlyOnceWith('/')
+  })
+
+  test('o carrinho foi lido (não é o comprado) → "Voltar à loja" segue pelo roteador', async () => {
+    cartOnServer(OTHER)
+    answer(PAGO)
+    await renderWithState(REF, OTHER)
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    act(() => {
+      link('Voltar à loja').dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true }),
+      )
+    })
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  test('a tela sai com a leitura do carrinho no ar e ela falha depois → nenhuma tentativa nova', async () => {
+    let fail!: (error: Error) => void
+    server.mockImplementation(() => new Promise((_resolve, reject) => (fail = reject)))
+    answer(PAGO)
+    await renderWithState()
+    expect(cartRequests()).toEqual(['refresh'])
+    cleanup()
+    const timers = vi.getTimerCount()
+    await act(async () => fail(new Error('Failed to fetch cart')))
+    // Nenhum relógio agendado para a tentativa seguinte.
+    expect(vi.getTimerCount()).toBe(timers)
+    await advance(60_000)
+    expect(cartRequests()).toEqual(['refresh'])
+  })
+
   test('a leitura responde um carrinho não comprado (o link aberto noutro aparelho) → não lê de novo', async () => {
     cartOnServer(OTHER)
     answer(PAGO)
@@ -816,6 +908,14 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     expect(purchaseMark(REF)).toMatch(/^[0-9a-z]{6,13}$/)
     expect(purchaseMark(REF)).toBe(purchaseMark(REF))
     expect(purchaseMark(REF)).not.toBe(purchaseMark(REF.replace(/0$/, '1')))
+  })
+
+  // Navegadores que usaram a versão anterior têm a referência inteira guardada.
+  test('referência inteira deixada pela versão anterior → sai da marca na compra seguinte', () => {
+    localStorage.setItem(MARK, JSON.stringify([REF, 'outra-referencia-antiga', 42, null]))
+    forgetPurchasedCart('referencia-nova', BOUGHT.id, () => {}, false)
+    expect(marked()).toEqual([purchaseMark('referencia-nova')])
+    expect(localStorage.getItem(MARK)).not.toContain(REF)
   })
 
   test('a marca guarda as últimas 50 compras', () => {

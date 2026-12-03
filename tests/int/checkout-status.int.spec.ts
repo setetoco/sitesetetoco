@@ -250,6 +250,8 @@ describe('estado a partir da transação e do pedido', () => {
       { method: 'card', status: 'failed', statusDetail: 'cc_rejected_high_risk' },
     ],
     ['Pix recusado', 'recusado', { status: 'failed', statusDetail: 'rejected_by_bank' }],
+    // Sem o meio gravado (a tentativa nunca chegou ao MP), o recusado sai sem a forma.
+    ['tentativa recusada sem o meio gravado', 'recusado', { status: 'failed', paymentId: null }],
     ['Pix vencido', 'expirado', { status: 'expired', statusDetail: 'expired' }],
     ['Pix cancelado', 'cancelado', { status: 'cancelled', statusDetail: 'by_collector' }],
     // Estorno é da etapa 15; até lá, reembolsado não é mais pago.
@@ -261,7 +263,7 @@ describe('estado a partir da transação e do pedido', () => {
       estado,
       ...(opts.statusDetail ? { statusDetail: opts.statusDetail } : {}),
       // Só o recusado leva a forma: a Confirmação escolhe o motivo por ela.
-      ...(estado === 'recusado' ? { forma: opts.method ?? 'pix' } : {}),
+      ...(estado === 'recusado' && opts.paymentId !== null ? { forma: opts.method ?? 'pix' } : {}),
     })
     expect(reads).toEqual([])
     expect(searches).toEqual([])

@@ -4,7 +4,7 @@ import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import Link from 'next/link'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
-import { hasGuestCart } from '@/components/Cart/purchasedCart'
+import { hasGuestCart, openShopFresh } from '@/components/Cart/purchasedCart'
 import { Price } from '@/components/store/Price'
 import { LoadingAnnouncer, SkeletonText } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
@@ -47,6 +47,8 @@ const LOADING_TITLE = 'Pedido'
 /** A leitura do carrinho depois do `pago`: quantas tentativas, e o intervalo entre elas. */
 const REREAD_TRIES = 3
 const REREAD_RETRY_MS = 5_000
+/** "A aba acabou de voltar à vista": cobre a última consulta da espera (até 10 s). */
+const JUST_RETURNED_MS = 15_000
 const STOPPED = 'Esta página parou de se atualizar sozinha.'
 const NO_ANSWER = 'Não foi possível consultar o pedido agora.'
 const NOTE = 'Anote o número do pedido para falar com a loja.'
@@ -299,7 +301,19 @@ export function ConfirmationView({ reference }: { reference: string }) {
   /** As leituras que falharam: cada uma pede a seguinte, até `REREAD_TRIES`. */
   const [failedRereads, setFailedRereads] = useState(0)
   const retryTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(retryTimer.current), [])
+  /** A tela ainda está na página: a leitura que falha depois de ela sair não agenda nada. */
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      clearTimeout(retryTimer.current)
+    }
+  }, [])
+  /** Quando a aba voltou à vista pela última vez (0: nunca saiu). */
+  const lastReturn = useRef(0)
+  /** O aviso da parada com o "Atualizar". */
+  const stoppedBlock = useRef<HTMLDivElement>(null)
   // Lido no 1º desenho, antes dos efeitos: no dev, o StrictMode faz o plugin apagar as
   // chaves ao montar (e regravá-las quando a leitura do carrinho volta).
   const [guestAtLoad] = useState(hasGuestCart)
@@ -334,6 +348,15 @@ export function ConfirmationView({ reference }: { reference: string }) {
     status: (next) => apply(next) === 'final',
     expired: (next) => {
       if (next && apply(next) !== 'same') return
+      // A aba acabou de voltar à vista: no celular a página congela em segundo plano, e os
+      // ~5 min vencem só na volta (a volta chega antes da parada). A espera recomeça.
+      if (
+        document.visibilityState === 'visible' &&
+        Date.now() - lastReturn.current < JUST_RETURNED_MS
+      ) {
+        setWatch(waitFrom(false))
+        return
+      }
       setWatch(null)
       setNotice(shown === null ? NO_ANSWER : STOPPED)
     },
@@ -360,6 +383,7 @@ export function ConfirmationView({ reference }: { reference: string }) {
       // Sem resposta, não se sabe se é o comprado: o carrinho fica, e a leitura é tentada
       // de novo daqui a pouco (a rede caiu por um instante). A que responde encerra.
       void refreshCart().catch(() => {
+        if (!mounted.current) return
         retryTimer.current = setTimeout(
           () => setFailedRereads((count) => count + 1),
           REREAD_RETRY_MS,
@@ -386,17 +410,23 @@ export function ConfirmationView({ reference }: { reference: string }) {
     heading.current?.focus()
     resume()
   }
-  // Parada, a página volta a conferir sozinha quando a aba volta à vista: os ~5 min correm
-  // também com ela escondida (o Pix pago no app do banco).
-  const resumeOnReturn = useEffectEvent(resume)
-  useEffect(() => {
+  // A aba voltou à vista. Parada, a página volta a conferir sozinha: os ~5 min correm também
+  // com ela escondida (o Pix pago no app do banco). O "Atualizar" sai da tela; se o foco
+  // estava nele, vai ao título, não ao `body`. A hora da volta fica para a parada que vier
+  // logo depois (`expired`).
+  const onReturn = useEffectEvent(() => {
+    lastReturn.current = Date.now()
     if (!stopped) return
+    if (stoppedBlock.current?.contains(document.activeElement)) heading.current?.focus()
+    resume()
+  })
+  useEffect(() => {
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') resumeOnReturn()
+      if (document.visibilityState === 'visible') onReturn()
     }
     document.addEventListener('visibilitychange', onVisibility)
     return () => document.removeEventListener('visibilitychange', onVisibility)
-  }, [stopped])
+  }, [])
 
   const screen = shown === null ? null : screenOf(shown)
   const resumo = shown !== null && shown !== 'lost' ? shown.resumo : undefined
@@ -437,7 +467,7 @@ export function ConfirmationView({ reference }: { reference: string }) {
           {shown === null && !stopped ? <ConfirmationSkeleton /> : null}
           {resumo ? <PaidSummary resumo={resumo} /> : null}
           {stopped ? (
-            <div className="flex flex-col items-center gap-3">
+            <div ref={stoppedBlock} className="flex flex-col items-center gap-3">
               <p className="text-sm text-pretty text-texto-secundario">
                 {shown === null ? NO_ANSWER : STOPPED}
               </p>
@@ -451,7 +481,14 @@ export function ConfirmationView({ reference }: { reference: string }) {
             <div>
               <Button asChild variant="primary" size="md">
                 {screen.next === 'shop' ? (
-                  <Link href="/">Voltar à loja</Link>
+                  // Sem resposta nas leituras do carrinho, ele pode ser o comprado: a loja
+                  // abre numa carga nova, que o lê do servidor (o vigia da loja o tira).
+                  <Link
+                    href="/"
+                    onClick={failedRereads >= REREAD_TRIES ? openShopFresh : undefined}
+                  >
+                    Voltar à loja
+                  </Link>
                 ) : (
                   <Link href="/checkout/pagamento">Voltar ao pagamento</Link>
                 )}

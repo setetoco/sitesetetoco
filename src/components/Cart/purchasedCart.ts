@@ -128,6 +128,23 @@ export function leavePurchasedCart(cartID: Cart['id'], url: string): boolean {
  */
 export const redirectExit = (url: string) => location.replace(url)
 
+type LinkClick = {
+  preventDefault: () => void
+  ctrlKey: boolean
+  metaKey: boolean
+  shiftKey: boolean
+  altKey: boolean
+}
+
+/** O clique que abre `url` numa carga nova da página, em vez de pelo roteador. */
+const openFresh = (url: string) => (event: LinkClick) => {
+  // Com tecla de atalho o clique é do navegador (aba ou janela nova, já uma carga nova).
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  // Carga nova de propósito: o roteador manteria o carrinho da memória.
+  location.assign(url)
+}
+
 /**
  * O clique do "Voltar ao carrinho" que o pagamento mostra quando o servidor recusa o
  * carrinho (já comprado, ou um item mudou): abre o `/carrinho` numa carga nova, em vez de
@@ -135,16 +152,10 @@ export const redirectExit = (url: string) => location.replace(url)
  * (`PurchasedCartWatch`); pelo roteador, se a releitura do painel falhou, o `/carrinho`
  * mostraria as linhas compradas que ainda estão na memória, sem aviso.
  */
-export function openCartFresh(event: {
-  preventDefault: () => void
-  ctrlKey: boolean
-  metaKey: boolean
-  shiftKey: boolean
-  altKey: boolean
-}) {
-  // Com tecla de atalho o clique é do navegador (aba ou janela nova, já uma carga nova).
-  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
-  event.preventDefault()
-  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- carga nova de propósito: o roteador manteria o carrinho da memória
-  location.assign('/carrinho')
-}
+export const openCartFresh = openFresh('/carrinho')
+
+/**
+ * O clique do "Voltar à loja" da Confirmação quando o carrinho não pôde ser lido de novo
+ * depois do `pago`: a loja abre numa carga nova, pelo mesmo motivo.
+ */
+export const openShopFresh = openFresh('/')
