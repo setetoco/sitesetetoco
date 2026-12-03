@@ -34,8 +34,8 @@ export function hidePluginField(fields: Field[], name: string): Field[] {
   const result = hide(fields)
   if (!found) {
     throw new Error(
-      `hidePluginField: campo "${name}" não encontrado (o plugin de e-commerce mudou).`,
-    ) // check-launch-ok: nome do campo do plugin, erro de programação, nunca chega ao cliente
+      `hidePluginField: campo "${name}" não encontrado (o plugin de e-commerce mudou).`, // check-launch-ok: nome do campo do plugin, erro de programação, nunca chega ao cliente
+    )
   }
   return result
 }

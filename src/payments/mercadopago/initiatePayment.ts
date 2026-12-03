@@ -614,7 +614,8 @@ export const initiatePayment =
           paymentMethodId: payment.method === 'pix' ? 'pix' : payment.paymentMethodID,
         },
         status: 'pending',
-        billingAddress: data.billingAddress,
+        // O `billingAddress` do plugin não é gravado: viria do navegador sem conferência, e o
+        // checkout não o usa (o endereço conferido é o `delivery`).
         delivery,
         shipping,
         // Com o CPF do comprador (nota fiscal e etiqueta; só o admin o lê): no cartão, ao MP

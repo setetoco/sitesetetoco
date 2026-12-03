@@ -203,6 +203,7 @@ async function initiateOn(
   paymentData: unknown,
   customerEmail = 'cliente@exemplo.com.br',
   headers: Record<string, string> = {},
+  billingAddress: unknown = {},
 ) {
   const req = await createLocalReq({}, payload)
   req.headers = new Headers(headers)
@@ -214,7 +215,7 @@ async function initiateOn(
       cart: cart as never,
       currency: 'BRL',
       customerEmail,
-      billingAddress: {} as never,
+      billingAddress: billingAddress as never,
     },
     req,
     transactionsSlug: 'transactions',
@@ -417,6 +418,23 @@ describe('iniciar pagamento no Mercado Pago', () => {
         category_id: 'others',
       },
     ])
+  })
+
+  test('endereço de cobrança vindo do navegador não é gravado: o checkout só grava a entrega conferida', async () => {
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: productID, quantity: 2 }], currency: 'BRL' },
+    })
+    const { result, txs } = await initiateOn(
+      cart,
+      PIX,
+      'cliente@exemplo.com.br',
+      {},
+      { city: 'Texto qualquer do navegador', addressLine1: 'Rua X', country: 'BR' },
+    )
+    expect(result).toMatchObject({ status: 'pending' })
+    expect(JSON.stringify(txs[0]!.billingAddress ?? {})).not.toContain('Texto qualquer')
+    expect(txs[0]!.delivery).toMatchObject({ city: checkoutData().delivery.city })
   })
 
   test('cartão: total com frete sem desconto, parcelas pedidas, token e emissor', async () => {
