@@ -129,7 +129,8 @@ async function sellableItems(
  * origem, dias para postar e serviços do painel "Frete"; preço, peso e medidas
  * do banco; cidade (e rua e bairro, se houver) pelo ViaCEP e preço/prazo pelo
  * Melhor Envio, em paralelo. ViaCEP fora ou sem o CEP (CEP novo) = segue sem a
- * cidade; sem o CEP e sem opção = `naoEncontrado`. Opções por preço; lista
+ * cidade; sem o CEP e sem opção = `naoEncontrado` (com `strict`, o Melhor Envio
+ * fora é sempre `indisponivel`). Opções por preço; lista
  * vazia = "não entregamos neste CEP". O CEP (dado do cliente) nunca vai para
  * log. `input.cep` já validado (8 números).
  */
@@ -162,9 +163,13 @@ export async function quoteCart(
   ])
   // ViaCEP sem o CEP e nenhuma opção: "CEP não encontrado" vale mais que "agora
   // não" (o cliente consegue corrigir). Com opção, é CEP novo fora da base do
-  // ViaCEP: a venda segue sem a cidade.
+  // ViaCEP: a venda segue sem a cidade. No pagamento (`strict`) o CEP já foi
+  // aceito na Entrega: Melhor Envio fora é sempre "agora não", para o cliente
+  // tentar de novo em vez de trocar de forma de envio.
   const notFound = !place.ok && place.reason === 'notFound'
-  if (!quote.ok) return { ok: false, erro: notFound ? 'naoEncontrado' : 'indisponivel' }
+  if (!quote.ok) {
+    return { ok: false, erro: notFound && !opts.strict ? 'naoEncontrado' : 'indisponivel' }
+  }
 
   const opcoes = quote.services
     .map((quoted): ShippingOption => {

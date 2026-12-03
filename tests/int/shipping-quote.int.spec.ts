@@ -536,6 +536,27 @@ describe('quoteCart: a resposta', () => {
     expect(logged(spy)).not.toContain(CEP)
   })
 
+  test('strict (pagamento): CEP que o ViaCEP não acha e o Melhor Envio fora → indisponivel ("agora não")', async () => {
+    errorLog()
+    const result = await strictQuote(
+      [{ produto: ids.published, quantidade: 1 }],
+      fakeFetch({ viaCep: () => json({ erro: 'true' }), me: () => json({ message: 'x' }, 500) }),
+    )
+    expect(result).toEqual({ ok: false, erro: 'indisponivel' })
+  })
+
+  test('strict (pagamento): CEP que o ViaCEP não acha e nenhum serviço atende → naoEncontrado', async () => {
+    errorLog()
+    const result = await strictQuote(
+      [{ produto: ids.published, quantidade: 1 }],
+      fakeFetch({
+        viaCep: () => json({ erro: 'true' }),
+        me: () => json([service(1, { error: 'x' }), service(2, { error: 'x' })]),
+      }),
+    )
+    expect(result).toEqual({ ok: false, erro: 'naoEncontrado' })
+  })
+
   test('nenhum serviço atende o trecho: opcoes vazia ("não entregamos"), sem o CEP no log', async () => {
     const spy = errorLog()
     const result = await quote(

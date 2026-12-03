@@ -43,7 +43,7 @@ export async function shippingForCharge(
     if (quote.erro === 'indisponivel') {
       throw new PaymentError(UNAVAILABLE, 503, { code: 'frete_fora' })
     }
-    // `naoEncontrado`: o ViaCEP não conhece o CEP e o Melhor Envio não o atende.
+    // `naoEncontrado`: o ViaCEP não conhece o CEP e nenhum serviço do Melhor Envio o atende.
     throw new PaymentError(GONE, 409, { code: 'frete_indisponivel' })
   }
   if (!addressMatchesCep(quote.body.local, input.delivery)) {

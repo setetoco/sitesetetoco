@@ -172,6 +172,20 @@ describe('addressMatchesCep', () => {
     ).toBe(true)
   })
 
+  test.each([
+    ["Santa Bárbara d'Oeste", 'Santa Bárbara d’Oeste'],
+    ['Embu-Guaçu', 'Embu Guaçu'],
+    ['Mogi das Cruzes.', 'Mogi das Cruzes'],
+  ])('pontuação diferente (%s × %s) → bate', (typed, cidade) => {
+    expect(addressMatchesCep({ cidade, uf: 'SP' }, { city: typed, state: 'SP' })).toBe(true)
+  })
+
+  test('só pontuação não vira cidade igual a outra: nomes diferentes → não bate', () => {
+    expect(addressMatchesCep({ cidade: 'São Paulo', uf: 'SP' }, { city: '---', state: 'SP' })).toBe(
+      false,
+    )
+  })
+
   test('UF diferente → não bate', () => {
     expect(addressMatchesCep({ cidade: 'São Paulo', uf: 'SP' }, { ...sp, state: 'RJ' })).toBe(false)
   })
@@ -220,7 +234,25 @@ describe('shippingForCharge', () => {
     })
   })
 
-  test('CEP que nem o ViaCEP nem o Melhor Envio atendem → 409 frete_indisponivel', async () => {
+  test('CEP que o ViaCEP não acha e nenhum serviço atende → 409 frete_indisponivel', async () => {
+    quiet()
+    const error = await refusal(
+      charge(
+        {},
+        fakeFetch({
+          viaCep: () => json({ erro: 'true' }),
+          me: () =>
+            json([
+              { ...service(1), error: 'x' },
+              { ...service(2), error: 'x' },
+            ]),
+        }),
+      ),
+    )
+    expect(error).toMatchObject({ status: 409, code: 'frete_indisponivel' })
+  })
+
+  test('CEP que o ViaCEP não acha e o Melhor Envio fora → 503 frete_fora ("agora não")', async () => {
     quiet()
     const error = await refusal(
       charge(
@@ -228,7 +260,7 @@ describe('shippingForCharge', () => {
         fakeFetch({ viaCep: () => json({ erro: 'true' }), me: () => json({ message: 'x' }, 500) }),
       ),
     )
-    expect(error).toMatchObject({ status: 409, code: 'frete_indisponivel' })
+    expect(error).toMatchObject({ status: 503, code: 'frete_fora' })
   })
 
   test('preço mudou → 409 frete_mudou com cents (só o número)', async () => {
