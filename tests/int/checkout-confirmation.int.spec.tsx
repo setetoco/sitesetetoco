@@ -433,6 +433,20 @@ describe('Confirmação — a espera', () => {
     expect(calls()).toBe(before + 1)
   })
 
+  // O limite: voltou há menos de 15 s → recomeça; há mais → para.
+  test.each([
+    [12_000, false],
+    [20_000, true],
+  ])('a aba voltou há %i ms quando os ~5 min vencem → parada: %s', async (ago, stops) => {
+    await renderView()
+    await setVisibility('hidden')
+    await advance(WAIT_MS - ago)
+    await setVisibility('visible')
+    await advance(ago)
+    await settle()
+    expect(screen.queryByRole('button', { name: 'Atualizar' }) !== null).toBe(stops)
+  })
+
   test('a aba voltou à vista há mais de 15 s e os ~5 min vencem → para, com "Atualizar"', async () => {
     await renderView()
     await setVisibility('hidden')
@@ -838,6 +852,46 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     act(() => void link('Voltar à loja').dispatchEvent(click))
     expect(click.defaultPrevented).toBe(true)
     expect(assign).toHaveBeenCalledExactlyOnceWith('/')
+  })
+
+  test('a 1ª leitura falhou e a tela ainda vai tentar de novo → "Voltar à loja" já abre a loja numa carga nova', async () => {
+    server.mockRejectedValue(new Error('Failed to fetch cart'))
+    answer(PAGO)
+    await renderWithState()
+    expect(cartRequests()).toEqual(['refresh'])
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+    act(() => void link('Voltar à loja').dispatchEvent(click))
+    expect(click.defaultPrevented).toBe(true)
+    expect(assign).toHaveBeenCalledExactlyOnceWith('/')
+  })
+
+  test('a leitura do carrinho ainda no ar → "Voltar à loja" abre a loja numa carga nova', async () => {
+    server.mockImplementation(() => new Promise(() => {}))
+    answer(PAGO)
+    await renderWithState()
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    act(() => {
+      link('Voltar à loja').dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true }),
+      )
+    })
+    expect(assign).toHaveBeenCalledExactlyOnceWith('/')
+  })
+
+  test('sem carrinho no navegador → "Voltar à loja" segue pelo roteador', async () => {
+    answer(PAGO)
+    await renderWithState(REF, null)
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    act(() => {
+      link('Voltar à loja').dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true }),
+      )
+    })
+    expect(assign).not.toHaveBeenCalled()
   })
 
   test('o carrinho foi lido (não é o comprado) → "Voltar à loja" segue pelo roteador', async () => {

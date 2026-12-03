@@ -300,6 +300,8 @@ export function ConfirmationView({ reference }: { reference: string }) {
   const rereads = useRef(0)
   /** As leituras que falharam: cada uma pede a seguinte, até `REREAD_TRIES`. */
   const [failedRereads, setFailedRereads] = useState(0)
+  /** Uma leitura do carrinho depois do `pago` respondeu: sabe-se se ele é o comprado. */
+  const [cartRead, setCartRead] = useState(false)
   const retryTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   /** A tela ainda está na página: a leitura que falha depois de ela sair não agenda nada. */
   const mounted = useRef(true)
@@ -382,13 +384,18 @@ export function ConfirmationView({ reference }: { reference: string }) {
       rereads.current += 1
       // Sem resposta, não se sabe se é o comprado: o carrinho fica, e a leitura é tentada
       // de novo daqui a pouco (a rede caiu por um instante). A que responde encerra.
-      void refreshCart().catch(() => {
-        if (!mounted.current) return
-        retryTimer.current = setTimeout(
-          () => setFailedRereads((count) => count + 1),
-          REREAD_RETRY_MS,
-        )
-      })
+      void refreshCart().then(
+        () => {
+          if (mounted.current) setCartRead(true)
+        },
+        () => {
+          if (!mounted.current) return
+          retryTimer.current = setTimeout(
+            () => setFailedRereads((count) => count + 1),
+            REREAD_RETRY_MS,
+          )
+        },
+      )
     }
   }, [
     purchased,
@@ -400,6 +407,9 @@ export function ConfirmationView({ reference }: { reference: string }) {
     guestAtLoad,
     failedRereads,
   ])
+
+  /** No `pago`, o carrinho do navegador que ainda não se sabe se é o comprado. */
+  const unreadCart = purchased && hasCart && purchasedCartID === undefined && !cartRead
 
   /** A espera recomeça com uma consulta na hora; o aviso da parada sai (a próxima é anunciada de novo). */
   const resume = () => {
@@ -481,12 +491,10 @@ export function ConfirmationView({ reference }: { reference: string }) {
             <div>
               <Button asChild variant="primary" size="md">
                 {screen.next === 'shop' ? (
-                  // Sem resposta nas leituras do carrinho, ele pode ser o comprado: a loja
-                  // abre numa carga nova, que o lê do servidor (o vigia da loja o tira).
-                  <Link
-                    href="/"
-                    onClick={failedRereads >= REREAD_TRIES ? openShopFresh : undefined}
-                  >
+                  // O carrinho do navegador ainda não foi lido depois do `pago` (a leitura
+                  // está no ar, falhou ou desistiu): ele pode ser o comprado. A loja abre
+                  // numa carga nova, que o lê do servidor (o vigia da loja o tira).
+                  <Link href="/" onClick={unreadCart ? openShopFresh : undefined}>
                     Voltar à loja
                   </Link>
                 ) : (
