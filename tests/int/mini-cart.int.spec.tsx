@@ -123,7 +123,8 @@ describe('botão do carrinho', () => {
    */
   describe('o carrinho de convidado já comprado, saindo do navegador', () => {
     const bought: Cart = { ...cartWith(vela(2)), purchasedAt: '2026-12-01T14:59:00.000Z' }
-    const withWatch = (onCartPage = false) => {
+    /** O cabeçalho com o vigia acima, como na loja, e o carrinho de convidado no navegador. */
+    const withWatch = (cart: Cart, onCartPage = false) => {
       nav.pathname = onCartPage ? '/carrinho' : '/'
       vi.stubGlobal('location', { replace: vi.fn(), pathname: nav.pathname, search: '' })
       localStorage.setItem('cart', '1')
@@ -131,7 +132,7 @@ describe('botão do carrinho', () => {
       // A página "saiu": a guarda da saída (uma vez) não sobra para o próximo teste.
       onTestFinished(() => void window.dispatchEvent(new Event('pagehide')))
       return render(
-        <FakeEcommerceProvider initial={bought}>
+        <FakeEcommerceProvider initial={cart}>
           <PurchasedCartWatch>
             <MiniCart />
           </PurchasedCartWatch>
@@ -140,7 +141,7 @@ describe('botão do carrinho', () => {
     }
 
     test('o botão não mostra a contagem dele, nem no nome; aberto, o painel é o esqueleto, sem as linhas', () => {
-      const { container } = withWatch()
+      const { container } = withWatch(bought)
       expect(cartButton().getAttribute('aria-label')).toBe('Carrinho')
       expect(cartButton().textContent).toBe('')
       const opened = openPanel()
@@ -150,21 +151,14 @@ describe('botão do carrinho', () => {
     })
 
     test('no /carrinho (o link): sem a contagem dele', () => {
-      withWatch(true)
+      withWatch(bought, true)
       const link = screen.getByRole('link', { name: /^Carrinho/ })
       expect(link.getAttribute('aria-label')).toBe('Carrinho, você está nesta página')
       expect(link.textContent).toBe('')
     })
 
     test('sem compra, o mesmo carrinho aparece inteiro (a contagem e as linhas)', () => {
-      nav.pathname = '/'
-      render(
-        <FakeEcommerceProvider initial={{ ...bought, purchasedAt: null }}>
-          <PurchasedCartWatch>
-            <MiniCart />
-          </PurchasedCartWatch>
-        </FakeEcommerceProvider>,
-      )
+      withWatch({ ...bought, purchasedAt: null })
       expect(cartButton().getAttribute('aria-label')).toBe('Carrinho, 2 itens')
       expect(cartButton().textContent).toBe('2')
       openPanel()
