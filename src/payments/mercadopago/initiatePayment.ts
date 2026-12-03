@@ -310,19 +310,39 @@ async function refusePurchased(
 }
 
 /**
+ * A recusa (409) que as tentativas em curso do carrinho pedem, ou `undefined`: sendo
+ * liquidada ou cartão enviado ao MP (em análise, ou ainda sem resposta gravada) →
+ * "sendo confirmado"; Pix sem resposta do MP → "em andamento". Pix com QR mostrado que
+ * o `settlePreviousAttempts` já olhou (`settled`: vencido que o MP não cancelou) não
+ * impede; um que ele não viu (outra aba o criou depois da leitura) ainda pode ser pago
+ * → "em andamento": nunca dois Pix pagáveis. A recusa aponta para a tentativa que a
+ * causou.
+ */
+function ongoingRefusal(docs: Transaction[], settled: Set<number>): PaymentError | undefined {
+  const confirmingTx = docs.find((tx) => tx.status === 'processing' || isCard(tx))
+  if (confirmingTx) return confirming(confirmingTx.mercadopago?.reference)
+  const ongoingTx = docs.find((tx) => !answered(tx) || !settled.has(tx.id))
+  if (ongoingTx) return inProgress(ongoingTx.mercadopago?.reference)
+  return undefined
+}
+
+/**
  * Antes de cobrar de novo o mesmo carrinho, resolve no MP as tentativas
  * `pending`: Pix com QR mostrado em qualquer idade (pago há segundos, o webhook
  * pode não ter chegado) e as demais com mais de 2 min. Com `paymentId` (cartão
  * sem notícia do webhook ou Pix com QR mostrado) → lê os pagamentos no MP todos
  * de uma vez e aplica um por um como o webhook faria (aprovado vira pedido,
- * recusado fecha; leitura que falhou → 503 depois de aplicar as outras, ou 409
- * se uma delas virou pedido, e aí os outros Pix pendentes do carrinho são
- * cancelados "se der"); Pix ainda pendente → cancelado no MP (`cancelPix`) antes
- * do novo: o válido tem de cancelar (senão 503), o vencido só "se der". Sem
+ * recusado fecha; leitura que falhou → 503 depois de aplicar as outras). Sem
  * resposta do MP → busca pela referência: aprovado lá é lido e aplicado do mesmo
- * jeito, sem cobrança lá ela fecha (`failed`). Na dúvida, não cobra: 409 ou 503.
- * As mais novas ficam para o `createAttempt` decidir. Devolve os ids das
- * tentativas que olhou.
+ * jeito, sem cobrança lá ela fecha (`failed`). Carrinho que virou pedido em
+ * qualquer desses passos → 409 "já comprado", e os Pix ainda pendentes dele são
+ * cancelados "se der" (`refusePurchased`). Por último, o Pix ainda pendente é
+ * cancelado no MP (`cancelPix`) antes do novo: o válido tem de cancelar (senão
+ * 503), o vencido só "se der". O cancelamento vem depois de tudo o que pode
+ * recusar a tentativa nova (inclusive a recusa por tentativa em curso, conferida
+ * aqui antes dele): quem vai ser recusado não perde o QR que ainda pode pagar. Na
+ * dúvida, não cobra: 409 ou 503. A decisão final sobre as tentativas em curso é do
+ * `createAttempt`, com o carrinho travado. Devolve os ids das tentativas que olhou.
  */
 async function settlePreviousAttempts(
   req: PayloadRequest,
@@ -340,7 +360,6 @@ async function settlePreviousAttempts(
     read.map((tx) => client.getPayment(tx.mercadopago!.paymentId!)),
   )
   const applied: SettleResult[] = []
-  // Pix pago com webhook perdido vira pedido aqui; o createAttempt então recusa (409).
   for (const r of results)
     if (r.status === 'fulfilled') applied.push(await settlePayment(req, r.value))
   // Pix com QR mostrado que o MP ainda tem como pendente (válido ou vencido). Só o da
@@ -356,14 +375,14 @@ async function settlePreviousAttempts(
     })
     return []
   })
-  // Pix pago com webhook perdido: o carrinho foi comprado agora.
-  if (applied.includes('order-created')) {
-    await refusePurchased(
+  const purchased = (otherOpenPix = openPix) =>
+    refusePurchased(
       req,
       client,
-      openPix.map((open) => open.tx),
+      otherOpenPix.map((open) => open.tx),
     )
-  }
+  // Pix ou cartão pago com webhook perdido: o carrinho foi comprado agora.
+  if (applied.includes('order-created')) await purchased()
   const failed = results.findIndex((r) => r.status === 'rejected')
   if (failed !== -1) {
     unconfirmed(
@@ -372,27 +391,6 @@ async function settlePreviousAttempts(
       read[failed]!,
       (results[failed] as PromiseRejectedResult).reason,
     )
-  }
-  // Nunca dois Pix pagáveis: o válido é cancelado antes de criar o novo (não cancelou →
-  // 503 `pix_cancelamento`, nada criado). Vencido: o MP recomenda cancelar, mas ninguém
-  // o paga mais; não cancelou → segue.
-  for (const [i, { tx, payment }] of openPix.entries()) {
-    const result = await cancelPix(req, client, tx)
-    // Pago entre a leitura e o cancelamento: o carrinho foi comprado agora, e os Pix que
-    // faltam não podem ficar pagáveis.
-    if (result === 'paid') {
-      await refusePurchased(
-        req,
-        client,
-        openPix.slice(i + 1).map((open) => open.tx),
-      )
-    }
-    if (result === 'open') {
-      if (!pixExpired(payment)) {
-        throw new PaymentError(SWITCH_FAILED, 503, { code: 'pix_cancelamento' })
-      }
-      logOpenPix(req, tx)
-    }
   }
 
   for (const tx of attempts.filter((tx) => !answered(tx))) {
@@ -406,7 +404,8 @@ async function settlePreviousAttempts(
       unconfirmed(req, 'Falha ao buscar a tentativa anterior no Mercado Pago', tx, error)
     }
     // Aprovado com webhook perdido: lê cada um no MP (a busca só aponta, nunca liquida) e o
-    // aplica como o webhook faria; o createAttempt então recusa pelo estado atual (409).
+    // aplica como o webhook faria. Virou pedido → "já comprado"; se o webhook o aplicou
+    // antes, o createAttempt recusa pelo estado atual (409).
     const approved = found.filter((p) => p.status === 'approved')
     if (approved.length) {
       for (const p of approved) {
@@ -416,7 +415,7 @@ async function settlePreviousAttempts(
         } catch (error) {
           unconfirmed(req, 'Falha ao ler a tentativa anterior no Mercado Pago', tx, error)
         }
-        await settlePayment(req, payment)
+        if ((await settlePayment(req, payment)) === 'order-created') await purchased()
       }
       continue
     }
@@ -426,19 +425,42 @@ async function settlePreviousAttempts(
     // estado atual (succeeded → "já comprado", processing → "sendo confirmado").
     await updatePending(req, tx.id, { status: 'failed' })
   }
-  return new Set(attempts.map((tx) => tx.id))
+
+  const settled = new Set(attempts.map((tx) => tx.id))
+  // Antes de cancelar: a tentativa nova que o createAttempt vai recusar ("sendo
+  // confirmado" ou "em andamento") é recusada aqui, com o Pix do cliente ainda pagável.
+  // Leitura sem trava: passou aqui, o createAttempt ainda decide com o carrinho travado.
+  if (openPix.length) {
+    const refusal = ongoingRefusal(
+      await attemptsOf(req, cartID, ['pending', 'processing']),
+      settled,
+    )
+    if (refusal) throw refusal
+  }
+  // Nunca dois Pix pagáveis: o válido é cancelado antes de criar o novo (não cancelou →
+  // 503 `pix_cancelamento`, nada criado). Vencido: o MP recomenda cancelar, mas ninguém
+  // o paga mais; não cancelou → segue.
+  for (const [i, { tx, payment }] of openPix.entries()) {
+    const result = await cancelPix(req, client, tx)
+    // Pago entre a leitura e o cancelamento: o carrinho foi comprado agora, e os Pix que
+    // faltam não podem ficar pagáveis.
+    if (result === 'paid') await purchased(openPix.slice(i + 1))
+    if (result === 'open') {
+      if (!pixExpired(payment)) {
+        throw new PaymentError(SWITCH_FAILED, 503, { code: 'pix_cancelamento' })
+      }
+      logOpenPix(req, tx)
+    }
+  }
+  return settled
 }
 
 /**
  * Cria a transação da tentativa com o carrinho travado (`lockCart`, até o commit):
  * duas tentativas do mesmo carrinho ao mesmo tempo passam uma por vez, e a 2ª vê
- * a 1ª. Recusa se o carrinho já foi comprado (o webhook pode ter
- * aprovado outra tentativa agora há pouco) ou se há tentativa em andamento:
- * sendo liquidada ou cartão enviado ao MP (em análise, ou ainda sem resposta
- * gravada) → 409 "sendo confirmado"; Pix sem resposta do MP → 409 "em andamento". Pix com QR mostrado que o `settlePreviousAttempts`
- * já olhou (vencido que o MP não cancelou) não impede; um que ele não viu (outra
- * aba o criou depois da leitura) ainda pode ser pago → 409 "em andamento": nunca
- * dois Pix pagáveis.
+ * a 1ª. Recusa se o carrinho já foi comprado (o webhook pode ter aprovado outra
+ * tentativa agora há pouco) ou se há tentativa em curso (`ongoingRefusal`: 409
+ * "sendo confirmado" ou "em andamento").
  */
 async function createAttempt(
   req: PayloadRequest,
@@ -452,11 +474,8 @@ async function createAttempt(
     if (!(await lockCart(req, cartID))) throw new PaymentError(PURCHASED, 409)
     const docs = await attemptsOf(req, cartID, ['pending', 'processing', 'succeeded'])
     if (docs.some((tx) => tx.status === 'succeeded')) throw new PaymentError(PURCHASED, 409)
-    // A recusa aponta para a tentativa que a causou.
-    const confirmingTx = docs.find((tx) => tx.status === 'processing' || isCard(tx))
-    if (confirmingTx) throw confirming(confirmingTx.mercadopago?.reference)
-    const ongoingTx = docs.find((tx) => !tx.mercadopago?.paymentId || !settled.has(tx.id))
-    if (ongoingTx) throw inProgress(ongoingTx.mercadopago?.reference)
+    const refusal = ongoingRefusal(docs, settled)
+    if (refusal) throw refusal
 
     const transaction = await payload.create({ collection: 'transactions', data, req })
     if (shouldCommit) await commitTransaction(req)
