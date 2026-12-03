@@ -13,6 +13,7 @@ import { orderTotals } from '@/lib/payment'
 import { cn } from '@/utilities/cn'
 import { usePrefersReducedMotion } from '@/utilities/usePrefersReducedMotion'
 
+import { PURCHASED_CART } from './purchasedCart'
 import type { CartShipping } from './useShippingQuote'
 
 /**
@@ -53,14 +54,26 @@ const BOX = {
 } as const
 
 /**
- * Por que "Finalizar compra" está travado (uma linha indisponível ou acima do
- * estoque: o pagamento recusaria o carrinho inteiro). O `id` liga o texto ao
- * botão (`reasonId` do `CheckoutButton`).
+ * Por que "Finalizar compra" está travado: uma linha indisponível ou acima do
+ * estoque (o pagamento recusaria o carrinho inteiro) ou, com `purchased`, o
+ * carrinho já comprado (o aviso do servidor, `PURCHASED_CART`; vale mais que o
+ * outro motivo: tirar itens não o destrava). O `id` liga o texto ao botão
+ * (`reasonId` do `CheckoutButton`).
  */
-export function CheckoutLockedReason({ id, className }: { id: string; className?: string }) {
+export function CheckoutLockedReason({
+  id,
+  className,
+  purchased = false,
+}: {
+  id: string
+  className?: string
+  purchased?: boolean
+}) {
   return (
     <p id={id} className={className}>
-      Remova os itens indisponíveis ou ajuste a quantidade para continuar.
+      {purchased
+        ? PURCHASED_CART
+        : 'Remova os itens indisponíveis ou ajuste a quantidade para continuar.'}
     </p>
   )
 }
@@ -249,7 +262,11 @@ function MobileBar({
  * entra escolhido; o desconto do Pix vale só nos produtos) e as parcelas sobre
  * esse Total (`Price` `installments`, que chama `installmentPlan`). Uma linha
  * indisponível ou acima do estoque trava "Finalizar compra" (`canCheckout`; o
- * pagamento recusaria o carrinho inteiro) e o resumo diz o motivo. Com uma
+ * pagamento recusaria o carrinho inteiro) e o resumo diz o motivo. O carrinho
+ * já comprado que segue à vista (`purchased`: o da conta, que volta pelo login;
+ * nota da etapa 13 em `docs/roadmap.md`) trava do mesmo jeito, com o aviso
+ * "Este carrinho já foi comprado." no lugar do motivo: sem a trava, a Entrega
+ * devolvia o cliente ao `/carrinho` a cada clique, sem dizer por quê. Com uma
  * ação do carrinho em andamento (`pending`), "Finalizar compra" espera por ela.
  *
  * O novo subtotal é anunciado pela região do `SubtotalAnnouncer` (a barra não
@@ -262,18 +279,21 @@ function MobileBar({
 export function CartSummary({
   subtotalCents,
   canCheckout,
+  purchased = false,
   pending = false,
   shipping = 'none',
   calculator,
 }: {
   subtotalCents: number
   canCheckout: boolean
+  purchased?: boolean
   pending?: boolean
   shipping?: CartShipping
   calculator?: (lockedReasonId: string) => ReactNode
 }) {
   const headingId = useId()
   const reasonId = useId()
+  const free = canCheckout && !purchased
   const chosen = typeof shipping === 'object' ? shipping : null
   const { totalCents, pixCents } = orderTotals(subtotalCents, chosen?.cents ?? null)
   return (
@@ -329,11 +349,15 @@ export function CartSummary({
           />
         </div>
 
-        {canCheckout ? null : (
-          <CheckoutLockedReason id={reasonId} className="mt-4 text-sm text-texto-primario" />
+        {free ? null : (
+          <CheckoutLockedReason
+            id={reasonId}
+            purchased={purchased}
+            className="mt-4 text-sm text-texto-primario"
+          />
         )}
         <CheckoutButton
-          canCheckout={canCheckout}
+          canCheckout={free}
           pending={pending}
           reasonId={reasonId}
           variant="highlight"
@@ -353,12 +377,7 @@ export function CartSummary({
       <SubtotalAnnouncer subtotalCents={subtotalCents} />
       <ShippingTotalAnnouncer shipping={shipping} totalCents={totalCents} />
       {/* Fora do bloco: a barra repete o Total e o botão, e o leitor não ouve o resumo duas vezes. */}
-      <MobileBar
-        totalCents={totalCents}
-        canCheckout={canCheckout}
-        pending={pending}
-        reasonId={reasonId}
-      />
+      <MobileBar totalCents={totalCents} canCheckout={free} pending={pending} reasonId={reasonId} />
     </>
   )
 }

@@ -179,6 +179,53 @@ describe('CartSummary — trava (linha indisponível ou acima do estoque)', () =
   })
 })
 
+/**
+ * Ruling 97 (rodada 11D, correção 2a): o carrinho da conta já comprado segue à vista no
+ * `/carrinho` (volta pelo login: etapa 13). O "Finalizar compra" dele fica travado como as
+ * outras travas, e o motivo é o aviso do servidor.
+ */
+describe('CartSummary — trava do carrinho já comprado (`purchased`)', () => {
+  const PURCHASED = 'Este carrinho já foi comprado.'
+
+  test.each([
+    ['com as linhas à venda', true],
+    // Tirar os itens indisponíveis não destrava: o aviso vale mais que o outro motivo.
+    ['com linha indisponível', false],
+  ])(
+    '%s: o resumo e a barra travados (botão focável com aria-disabled) e ligados ao aviso; não navega',
+    (_case, canCheckout) => {
+      render(<CartSummary subtotalCents={7470} canCheckout={canCheckout} purchased />)
+      const reason = within(summary()).getByText(PURCHASED)
+      expect(screen.queryByText(REASON)).toBeNull()
+      expect(screen.queryAllByRole('link', { name: 'Finalizar compra' })).toEqual([])
+      const buttons = screen.getAllByRole('button', { name: 'Finalizar compra' })
+      expect(buttons).toHaveLength(2)
+      for (const button of buttons) {
+        expect(button.getAttribute('aria-disabled')).toBe('true')
+        expect(button.hasAttribute('disabled')).toBe(false)
+        expect(button.getAttribute('aria-describedby')).toBe(reason.id)
+        const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+        button.dispatchEvent(click)
+        expect(click.defaultPrevented).toBe(true)
+      }
+    },
+  )
+
+  test('o aviso fica logo acima do "Finalizar compra" do resumo, como o outro motivo', () => {
+    render(<CartSummary subtotalCents={7470} canCheckout purchased />)
+    const reason = within(summary()).getByText(PURCHASED)
+    expect(reason.nextElementSibling).toBe(
+      within(summary()).getByRole('button', { name: 'Finalizar compra' }),
+    )
+  })
+
+  test('sem `purchased`: livre e sem o aviso', () => {
+    render(<CartSummary subtotalCents={7470} canCheckout />)
+    expect(screen.getAllByRole('link', { name: 'Finalizar compra' })).toHaveLength(2)
+    expect(screen.queryByText(PURCHASED)).toBeNull()
+  })
+})
+
 describe('CartSummary — ação do carrinho em andamento (`pending`)', () => {
   test('o resumo e a barra: o mesmo link, focável, com aria-disabled, cursor de espera e sem o visual de indisponível; não navega', () => {
     const { rerender } = render(<CartSummary subtotalCents={7470} canCheckout pending />)

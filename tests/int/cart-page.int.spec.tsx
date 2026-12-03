@@ -983,9 +983,13 @@ describe('CartPage — o carrinho de convidado já comprado sai do navegador', (
     expect(toasts.error).not.toHaveBeenCalled()
   })
 
-  // O carrinho da conta volta pelo login: esquecê-lo aqui recarregaria a página sem fim.
-  // Segue como antes (nota da etapa 13 em docs/roadmap.md).
-  test('carrinho da conta comprado (sem o segredo do convidado): as linhas seguem na tela, sem recarga', async () => {
+  /**
+   * O carrinho da conta volta pelo login: esquecê-lo aqui recarregaria a página sem fim
+   * (nota da etapa 13 em docs/roadmap.md), então ele segue à vista. Ruling 97: o "Finalizar
+   * compra" dele levava à Entrega, que devolvia ao `/carrinho`, a cada clique e sem nenhuma
+   * mensagem. Agora fica travado, com o aviso no lugar do motivo da trava.
+   */
+  test('carrinho da conta comprado (sem o segredo do convidado): as linhas seguem na tela, sem recarga; "Finalizar compra" travado com o aviso, no resumo e na barra', async () => {
     localStorage.removeItem('cart_secret')
     renderPage(bought(vela(2)))
     await screen.findByText('2 itens')
@@ -993,5 +997,22 @@ describe('CartPage — o carrinho de convidado já comprado sai do navegador', (
     expect(localStorage.getItem('cart')).toBe('1')
     expect(replace).not.toHaveBeenCalled()
     expect(toasts.error).not.toHaveBeenCalled()
+
+    expect(screen.queryAllByRole('link', { name: 'Finalizar compra' })).toEqual([])
+    const reason = screen.getByText(PURCHASED_CART)
+    const locked = screen.getAllByRole('button', { name: 'Finalizar compra' })
+    expect(locked).toHaveLength(2)
+    for (const button of locked) {
+      expect(button.getAttribute('aria-disabled')).toBe('true')
+      expect(button.getAttribute('aria-describedby')).toBe(reason.id)
+    }
+  })
+
+  test('carrinho da conta sem compra: "Finalizar compra" livre, sem o aviso', async () => {
+    localStorage.removeItem('cart_secret')
+    renderPage({ ...cartWith(vela(2)), purchasedAt: null })
+    await screen.findByText('2 itens')
+    expect(screen.getAllByRole('link', { name: 'Finalizar compra' })).toHaveLength(2)
+    expect(screen.queryByText(PURCHASED_CART)).toBeNull()
   })
 })
