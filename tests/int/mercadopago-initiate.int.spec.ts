@@ -1190,6 +1190,26 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
   })
 
+  test('tentativa anterior com resposta do MP e sem o meio de pagamento gravado, em análise há mais de 2 min → 409 "sendo confirmado" com a referência dela, nada criado', async () => {
+    const { cart, old, paymentId } = await staleCard({
+      status: 'in_process',
+      status_detail: 'pending_review_manual',
+    })
+    // Só o `paymentId`: com resposta do MP e sem o meio, a tentativa conta como cartão.
+    const { mercadopago } = await payload.update({
+      collection: 'transactions',
+      id: old.id,
+      data: { mercadopago: { ...old.mercadopago, paymentId, paymentMethodId: null } },
+    })
+    expect(mercadopago).toMatchObject({ paymentId, reference: old.mercadopago!.reference })
+    expect(mercadopago?.paymentMethodId ?? null).toBeNull()
+    const { result, txs } = await initiateOn(cart, CARD)
+    expect(result).toEqual(refusedConfirming(old.mercadopago!.reference!))
+    expect(gotten).toEqual([paymentId])
+    expect(calls).toHaveLength(1)
+    expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+  })
+
   test('Pix anterior com QR mostrado há mais de 2 min e o MP diz aprovado (webhook perdido) → pedido criado agora, 409 "já comprado", sem cobrar de novo', async () => {
     const inventory = (await payload.findByID({ collection: 'products', id: productID })).inventory
     const { cart, old, paymentId } = await stalePix({

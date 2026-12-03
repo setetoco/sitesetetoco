@@ -211,10 +211,11 @@ const answered = (tx: Transaction) => !!tx.mercadopago?.paymentId
 /**
  * Cartão já enviado ao MP, com ou sem resposta gravada: o meio pedido entra na transação
  * quando ela é criada, e sem resposta não se sabe se o MP cobrou (na dúvida, não cobra).
- * Pix não conta: com `paymentId` é um QR mostrado, não cobrança.
+ * Com resposta e sem o meio gravado também conta: só o Pix fica de fora (com `paymentId`
+ * é um QR mostrado, não cobrança).
  */
 const isCard = (tx: Transaction) =>
-  !!tx.mercadopago?.paymentMethodId && tx.mercadopago.paymentMethodId !== 'pix'
+  (answered(tx) || !!tx.mercadopago?.paymentMethodId) && tx.mercadopago?.paymentMethodId !== 'pix'
 /** Pix com QR mostrado: o cliente pode tê-lo pago agora mesmo, antes de o webhook chegar. */
 const isPixShown = (tx: Transaction) => answered(tx) && tx.mercadopago?.paymentMethodId === 'pix'
 
