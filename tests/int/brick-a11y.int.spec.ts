@@ -158,6 +158,11 @@ describe('patchBrickA11y — as mensagens de erro do Brick (Tarefa 16B2b)', () =
     if (!ids?.length) return null
     return ids.map((id) => document.getElementById(id)?.textContent ?? `(sem #${id})`).join(' ')
   }
+  /** A mensagem de erro da linha do campo. */
+  const messageOf = (root: Element, field: Element) =>
+    Array.from(root.querySelectorAll('svg + p')).find((p) =>
+      p.parentElement?.parentElement?.contains(field),
+    )!
   /** As mensagens do Brick: o `<p>` depois do ícone do alerta. */
   const messages = (root: Element) => Array.from(root.querySelectorAll('svg[data-testid="sm"] + p'))
 
@@ -278,6 +283,56 @@ describe('patchBrickA11y — as mensagens de erro do Brick (Tarefa 16B2b)', () =
     expect(new Set([...ids, 'brick-erro-1']).size).toBe(ids.length + 1)
   })
 
+  test('a mensagem que o Brick já ligou ao campo (id e aria-describedby dele) não é ligada duas vezes', () => {
+    const root = mountBrick({ errors: true })
+    const holder = root.querySelector('input[name="HOLDER_NAME"]')!
+    const message = messageOf(root, holder)
+    message.id = 'erro-do-brick'
+    holder.setAttribute('aria-describedby', 'erro-do-brick')
+    patchBrickA11y(root)
+    expect(holder.getAttribute('aria-describedby')).toBe('erro-do-brick')
+    patchBrickA11y(root)
+    expect(holder.getAttribute('aria-describedby')).toBe('erro-do-brick')
+  })
+
+  describe('campo inválido (aria-invalid no nome e no documento)', () => {
+    const plain = (root: Element) => [
+      root.querySelector('input[name="HOLDER_NAME"]')!,
+      root.querySelector('input[name="DOCUMENT"]')!,
+    ]
+
+    test('com a mensagem de erro na linha, o campo diz que está inválido; os campos seguros e o seletor, não', () => {
+      const root = mountBrick({ errors: true })
+      patchBrickA11y(root)
+      expect(plain(root).map((field) => field.getAttribute('aria-invalid'))).toEqual([
+        'true',
+        'true',
+      ])
+      for (const other of root.querySelectorAll('[role="textbox"], select, iframe, button')) {
+        expect(other.hasAttribute('aria-invalid')).toBe(false)
+      }
+    })
+
+    test('a mensagem sai: o campo deixa de dizer inválido', () => {
+      const root = mountBrick({ errors: true })
+      patchBrickA11y(root)
+      const [holder, document_] = plain(root)
+      messageOf(root, holder!).textContent = ''
+      patchBrickA11y(root)
+      expect(holder!.hasAttribute('aria-invalid')).toBe(false)
+      expect(document_!.getAttribute('aria-invalid')).toBe('true')
+    })
+
+    test('sem erro à vista, nenhum campo inválido; o aria-invalid que o próprio Brick pôs fica', () => {
+      const root = mountBrick()
+      const [holder] = plain(root)
+      holder!.setAttribute('aria-invalid', 'true')
+      patchBrickA11y(root)
+      expect(holder!.getAttribute('aria-invalid')).toBe('true')
+      expect(root.querySelectorAll('[aria-invalid]')).toHaveLength(1)
+    })
+  })
+
   test('sem erro à vista, nenhum campo é descrito nem há alerta', () => {
     const root = mountBrick()
     patchBrickA11y(root)
@@ -303,6 +358,87 @@ describe('watchBrickA11y — o Brick redesenha', () => {
     expect(submit.querySelector('p')!.getAttribute('role')).toBe('alert')
     expect(root.querySelectorAll('[role="alert"]')).toHaveLength(1)
     stop()
+  })
+
+  // O Brick não muda nada no 2º "Pagar" com os mesmos erros: o alerta do resumo, já na
+  // tela, não é dito de novo, e quem usa leitor de tela fica sem resposta.
+  describe('o "Pagar" de novo com os mesmos erros', () => {
+    const SUMMARY = 'Preencha todos os dados para continuar'
+    const region = () => document.querySelector('[data-slot="brick-notice"]')
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+    function mounted(options?: { errors?: boolean }) {
+      const root = mountBrick(options)
+      root.querySelector('form')!.addEventListener('submit', (event) => event.preventDefault())
+      const stop = watchBrickA11y(root)
+      // o clique chega num nó de dentro do botão, como no Brick real
+      const pay = () =>
+        root
+          .querySelector('button[type="submit"] *')!
+          .dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      return { root, stop, pay }
+    }
+
+    test('a região de anúncio existe desde o começo, vazia, fora da vista; some ao parar', () => {
+      const { stop } = mounted()
+      expect(region()!.textContent).toBe('')
+      expect(region()!.getAttribute('aria-live')).toBe('assertive')
+      expect(region()!.className).toBe('sr-only')
+      stop()
+      expect(region()).toBeNull()
+    })
+
+    test('o resumo já está na tela e nada muda: é anunciado de novo, a cada "Pagar"', async () => {
+      const { stop, pay } = mounted({ errors: true })
+      expect(region()!.textContent).toBe('')
+      pay()
+      await wait(450)
+      expect(region()!.textContent).toBe(SUMMARY)
+      // o mesmo texto de novo: a região esvazia antes, senão o leitor não o repete
+      pay()
+      await wait(320)
+      expect(region()!.textContent).toBe('')
+      await wait(130)
+      expect(region()!.textContent).toBe(SUMMARY)
+      stop()
+    })
+
+    test('um clique fora do "Pagar" (um campo, o seletor) não repete nada', async () => {
+      const { root, stop } = mounted({ errors: true })
+      root.querySelector('select')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      root
+        .querySelector('input[name="HOLDER_NAME"]')!
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      await wait(450)
+      expect(region()!.textContent).toBe('')
+      stop()
+    })
+
+    test('o 1º "Pagar" (sem resumo antes): o resumo novo já é um alerta, nada a repetir', async () => {
+      const { root, stop, pay } = mounted()
+      pay()
+      root
+        .querySelector('[data-testid="submit-wrapper"]')!
+        .insertAdjacentHTML(
+          'afterbegin',
+          `<div><svg role="img" data-testid="sm" viewBox="0 0 12 12"></svg> <p>${SUMMARY}</p></div>`,
+        )
+      await wait(450)
+      expect(root.querySelectorAll('[role="alert"]')).toHaveLength(1)
+      expect(region()!.textContent).toBe('')
+      stop()
+    })
+
+    test('o Brick redesenha o resumo (nó novo): o alerta novo fala por si, nada a repetir', async () => {
+      const { root, stop, pay } = mounted({ errors: true })
+      pay()
+      const old = root.querySelector('[role="alert"]')!
+      const fresh = old.cloneNode(true) as Element
+      fresh.removeAttribute('role')
+      old.replaceWith(fresh)
+      await wait(450)
+      expect(region()!.textContent).toBe('')
+      stop()
+    })
   })
 
   const flush = () => new Promise((resolve) => setTimeout(resolve, 0))

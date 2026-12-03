@@ -311,6 +311,22 @@ describe('Card Payment Brick real — o que só o falso provava (Tarefa 16B2b)',
       }
       // o resumo foi anunciado uma vez só (nem o redesenho em 320 px o repete)
       expect(await announced()).toEqual([SUMMARY])
+
+      // o nome e o documento dizem que estão inválidos; os campos seguros ficam como o Brick os deixa
+      expect(
+        await brick.evaluate(() =>
+          Array.from(document.querySelectorAll('#cartao [aria-invalid="true"]')).map(
+            (field) => field.id,
+          ),
+        ),
+      ).toEqual(['HOLDER_NAME', 'DOCUMENT'])
+
+      // "Pagar" de novo com os mesmos erros: o Brick não muda nada (o mesmo alerta, mudo), e
+      // o remendo repete o resumo na região dele
+      await brick.getByRole('button', { name: 'Pagar' }).click()
+      await expect.poll(announced, { timeout: 5_000 }).toEqual([SUMMARY, SUMMARY])
+      expect(await brick.getByRole('alert').allInnerTexts()).toEqual([SUMMARY])
+      expect(await messages(brick)).toEqual(expected)
     } finally {
       await brick.context().close()
     }

@@ -83,8 +83,13 @@ export function patchBrickA11y(root: HTMLElement): void {
   // campo, e a ligação sai quando a mensagem sai. Só a que não tem campo na linha (o
   // resumo) é anunciada, com `role="alert"` (o observador abaixo roda antes de o navegador
   // desenhar o nó): um anúncio por tentativa, não um por campo (decisão do dono,
-  // 01/12/2026). O Brick guarda o nó do resumo enquanto houver erro, então nada o repete.
+  // 01/12/2026). O Brick guarda o nó do resumo enquanto houver erro, então nada o repete
+  // (o "Pagar" de novo com os mesmos erros é anunciado pelo `watchBrickA11y`).
+  // O campo de texto comum (nome, documento) com mensagem na linha também diz que está
+  // inválido (`aria-invalid`, decisão do dono, 03/12/2026), e deixa de dizer quando ela sai;
+  // o que o próprio Brick puser não é mexido. Os campos seguros ficam como estão.
   const PREFIX = 'brick-erro-'
+  const INVALID = 'data-brick-invalido'
   const FIELDS = '[role="textbox"], input:not([type="hidden"])'
   const describes = new Map<Element, string[]>()
   for (const message of root.querySelectorAll('svg + p')) {
@@ -107,19 +112,80 @@ export function patchBrickA11y(root: HTMLElement): void {
     const own = (field.getAttribute('aria-describedby') ?? '')
       .split(/\s+/)
       .filter((id) => id && !id.startsWith(PREFIX))
-    const ids = [...own, ...(describes.get(field) ?? [])].join(' ')
+    // Sem repetir: o Brick pode já ter ligado a mensagem dele ao campo.
+    const ids = [...new Set([...own, ...(describes.get(field) ?? [])])].join(' ')
     if (ids) set(field, 'aria-describedby', ids)
     else field.removeAttribute('aria-describedby')
+    if (field.tagName !== 'INPUT') continue
+    if (describes.has(field)) {
+      if (field.hasAttribute('aria-invalid') && !field.hasAttribute(INVALID)) continue
+      set(field, 'aria-invalid', 'true')
+      set(field, INVALID, '')
+    } else if (field.hasAttribute(INVALID)) {
+      field.removeAttribute('aria-invalid')
+      field.removeAttribute(INVALID)
+    }
   }
 }
 
 /**
  * Remenda o Brick agora e de novo a cada redesenho dele (um `MutationObserver` só no
  * lugar do Brick, para nós novos). Devolve como parar (ao desmontar o Brick).
+ *
+ * Também repete o resumo de erros quando o cliente aperta "Pagar" de novo e o Brick não
+ * muda nada (os mesmos campos seguem vazios): o `role="alert"` do resumo já está na tela e
+ * o leitor de tela não o diz outra vez. O texto vai a uma região viva própria, fora do
+ * Brick e da vista (criada vazia aqui, tirada ao parar), esvaziada antes de cada anúncio
+ * para o mesmo texto ser dito de novo. Se o Brick redesenhar o resumo (nó novo ou texto
+ * novo), o alerta dele fala por si e nada é repetido.
  */
 export function watchBrickA11y(root: HTMLElement): () => void {
+  /** O tempo para o Brick validar e redesenhar depois do "Pagar". */
+  const SETTLE_MS = 300
+  /** A região vazia por um instante: o mesmo texto volta como um anúncio novo. */
+  const REPEAT_MS = 100
   patchBrickA11y(root)
   const observer = new MutationObserver(() => patchBrickA11y(root))
   observer.observe(root, { childList: true, subtree: true })
-  return () => observer.disconnect()
+
+  const region = root.ownerDocument.createElement('p')
+  region.setAttribute('data-slot', 'brick-notice')
+  region.setAttribute('aria-live', 'assertive')
+  region.className = 'sr-only'
+  root.ownerDocument.body.append(region)
+  const timers = new Set<ReturnType<typeof setTimeout>>()
+  const later = (run: () => void, ms: number) => {
+    const timer = setTimeout(() => {
+      timers.delete(timer)
+      run()
+    }, ms)
+    timers.add(timer)
+  }
+  // O Brick real não dispara `submit` (ele trata o clique do "Pagar", que chega num nó de
+  // dentro do botão; visto em 03/12/2026): vale o clique no botão de envio, que também é o
+  // que o navegador faz com o Enter num campo.
+  const onPay = (event: Event) => {
+    const target = event.target
+    if (!(target instanceof Element) || !target.closest('button[type="submit"]')) return
+    const before = root.querySelector('[role="alert"]')
+    const text = before?.textContent?.trim()
+    // Sem resumo antes: o que o Brick desenhar agora já nasce alerta.
+    if (!before || !text) return
+    later(() => {
+      const after = root.querySelector('[role="alert"]')
+      if (after !== before || after.textContent?.trim() !== text) return
+      region.textContent = ''
+      later(() => {
+        region.textContent = text
+      }, REPEAT_MS)
+    }, SETTLE_MS)
+  }
+  root.addEventListener('click', onPay, true)
+
+  return () => {
+    observer.disconnect()
+    root.removeEventListener('click', onPay, true)
+    for (const timer of timers) clearTimeout(timer)
+    region.remove()
+  }
 }
