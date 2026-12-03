@@ -147,7 +147,9 @@ test.describe('Confirmação — o carrinho comprado', () => {
   const savedKeys = (page: Page) =>
     page.evaluate(() => [localStorage.getItem('cart'), localStorage.getItem('cart_secret')])
 
-  test('pago → uma recarga, as chaves somem e o cabeçalho mostra o carrinho vazio; nenhum /api/carts/*/clear; o do banco fica', async ({
+  // O vigia do carrinho comprado vale para a loja inteira (`PurchasedCartWatch`), menos aqui:
+  // o cliente que pagou vê o pedido, não o `/carrinho` com "Este carrinho já foi comprado.".
+  test('pago → o pedido fica à vista (o /carrinho não toma o lugar), uma recarga, as chaves somem e o cabeçalho mostra o carrinho vazio; nenhum /api/carts/*/clear; o do banco fica', async ({
     page,
   }) => {
     await guideInCartPage(page)
@@ -172,6 +174,10 @@ test.describe('Confirmação — o carrinho comprado', () => {
     await expect.poll(() => asked.length).toBeGreaterThanOrEqual(2)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pedido nº 123 confirmado')
     expect(await savedKeys(page)).toEqual([null, null])
+    // A tela segue a da Confirmação, sem o aviso do carrinho comprado.
+    await expect(page).toHaveURL(`${base}${confirmacao}`)
+    const notice = page.locator('[data-sonner-toast]')
+    await expect(notice).toHaveCount(0)
 
     const shop = page.getByRole('main').getByRole('link', { name: 'Voltar à loja' })
     await expectHydrated(shop)
@@ -181,6 +187,8 @@ test.describe('Confirmação — o carrinho comprado', () => {
       page.getByRole('banner').getByRole('button', { name: /^Carrinho, / }),
     ).toHaveAccessibleName('Carrinho, 0 itens')
     expect(await savedKeys(page)).toEqual([null, null])
+    // Nem na volta à loja: o carrinho saiu pela Confirmação, sem aviso a mostrar.
+    await expect(notice).toHaveCount(0)
 
     // Nenhuma 2ª recarga e nenhum carrinho apagado no servidor.
     expect(loads).toEqual([`${base}${confirmacao}`, `${base}${confirmacao}`])

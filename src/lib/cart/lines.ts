@@ -26,7 +26,7 @@ import {
  *
  * Do carrinho, as linhas e o `purchasedAt` (o provider junta o `subtotal` dele): é
  * por ele que o navegador sabe que o carrinho já foi comprado e o esquece
- * (`src/components/Cart/purchasedCart.ts`).
+ * (`src/components/Cart/PurchasedCartWatch.tsx`).
  */
 export const cartFetchQuery: { depth: number; select: SelectType; populate: PopulateType } = {
   depth: 2,

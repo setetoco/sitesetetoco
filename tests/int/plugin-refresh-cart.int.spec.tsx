@@ -7,6 +7,9 @@ import { Providers } from '@/providers'
 
 import { memoryStorage } from '../helpers/memoryStorage'
 
+// O endereço da página, para o vigia do carrinho comprado que o `Providers` monta.
+vi.mock('next/navigation', () => ({ usePathname: () => '/' }))
+
 /**
  * Trava o patch do plugin (`patches/@payloadcms__plugin-ecommerce@3.92.1.patch`,
  * ver `docs/stack.md`): no 3.92.1 o `refreshCart()` do provider busca o carrinho
@@ -19,7 +22,8 @@ import { memoryStorage } from '../helpers/memoryStorage'
  * falha. Se o plugin corrigir isso sozinho, o patch sai e este arquivo fica.
  *
  * No fim, o que a loja pede a esse provider em cada leitura do carrinho (`cartFetchQuery`,
- * pelo `Providers` de verdade): o `purchasedAt` junto com as linhas.
+ * pelo `Providers` de verdade): o `purchasedAt` junto com as linhas. E quem age com ele: o
+ * vigia do carrinho comprado (`PurchasedCartWatch`), montado uma vez no `Providers`.
  */
 const CART_ID = 7
 const GUEST_SECRET = 'segredo-do-convidado'
@@ -125,7 +129,10 @@ describe('plugin de e-commerce: `refreshCart()` (patch da loja)', () => {
 describe('plugin de e-commerce: o pedido do carrinho da loja (`cartFetchQuery`)', () => {
   const PURCHASED_AT = '2026-12-01T14:59:00.000Z'
 
-  test('a leitura do carrinho salvo e a releitura pedem `purchasedAt` com as linhas; o carrinho comprado chega marcado', async () => {
+  test('a leitura do carrinho salvo e a releitura pedem `purchasedAt` com as linhas; o carrinho comprado chega marcado, e o vigia da loja (no `Providers`) o tira do navegador', async () => {
+    const replace = vi.fn<(url: string) => void>()
+    vi.stubGlobal('location', { replace, pathname: '/', search: '' })
+    vi.stubGlobal('sessionStorage', memoryStorage())
     localStorage.setItem('cart', String(CART_ID))
     localStorage.setItem('cart_secret', GUEST_SECRET)
     shop.cart = { ...cartWith(1), purchasedAt: PURCHASED_AT }
@@ -143,6 +150,15 @@ describe('plugin de e-commerce: o pedido do carrinho da loja (`cartFetchQuery`)'
     expect(selected).toEqual([
       ['true', 'true', 'true'],
       ['true', 'true', 'true'],
+    ])
+
+    // O vigia único, pelo `Providers`: a mesma página numa carga nova. O provider de verdade
+    // regrava as chaves quando o carrinho chega; elas saem quando a página sai.
+    expect(replace).toHaveBeenCalledExactlyOnceWith('/')
+    window.dispatchEvent(new Event('pagehide'))
+    expect([localStorage.getItem('cart'), localStorage.getItem('cart_secret')]).toEqual([
+      null,
+      null,
     ])
   })
 })

@@ -265,8 +265,8 @@ function ConfirmationSkeleton() {
  * aberto noutro aparelho, ou esta tela reaberta com um carrinho novo) fica, com o estado do
  * checkout. Quem diz é o `purchasedAt` do carrinho do plugin; o que está em memória pode
  * ser de antes do pagamento, então a tela o lê de novo, uma vez. Se a leitura falhar, o
- * carrinho fica: a guarda da Entrega e o `/carrinho` o tiram quando o lerem comprado
- * (`usePurchasedCartExit`).
+ * carrinho fica: o vigia da loja (`PurchasedCartWatch`) o tira na página seguinte, quando o
+ * ler comprado. Nesta tela o vigia não age: o cliente vê o pedido antes de qualquer saída.
  */
 export function ConfirmationView({ reference }: { reference: string }) {
   const heading = useStepHeadingFocus()

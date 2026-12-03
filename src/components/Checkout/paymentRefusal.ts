@@ -15,7 +15,7 @@ export const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
  *   a tela mostra o valor novo e pede "Confirmar" antes de cobrar;
  * - `delivery`: o frete sumiu ou o CEP não serve: volta à Entrega com o erro no CEP;
  * - `cart`: os itens (estoque, preço) ou o carrinho já comprado (409 sem código); o
- *   painel lê o carrinho de novo, e o comprado sai do navegador (`usePurchasedCartExit`);
+ *   painel lê o carrinho de novo, e o comprado sai do navegador (`PurchasedCartWatch`);
  * - `wait`: o pagamento anterior está sendo confirmado (`confirmando`);
  * - `ongoing`: a tentativa anterior ainda sem resposta (`em_andamento`);
  * - `retry`: o resto (Turnstile, frete fora, 503, sem conexão).

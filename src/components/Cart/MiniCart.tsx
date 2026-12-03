@@ -20,6 +20,7 @@ import { useHydrated } from '@/utilities/useHydrated'
 import { CartLine } from './CartLine'
 import { CartLoadError } from './CartLoadError'
 import { CheckoutButton, CheckoutLockedReason, SubtotalAnnouncer } from './CartSummary'
+import { usePurchasedCartLeaving } from './PurchasedCartWatch'
 import { useCartActions } from './useCartActions'
 import { useCartRemoval } from './useCartRemoval'
 
@@ -370,7 +371,9 @@ function cartLinkLabel(count: number, onCartPage: boolean): string {
  */
 export function MiniCart() {
   const { cart, isLoading } = useCart()
-  const count = cartCount(cart as Cart | undefined)
+  // O carrinho já comprado, saindo do navegador (`PurchasedCartWatch`): a contagem não é a dele.
+  const leaving = usePurchasedCartLeaving()
+  const count = leaving ? 0 : cartCount(cart as Cart | undefined)
   const onCartPage = usePathname() === CART_PATH
   const hydrated = useHydrated()
   const isButton = hydrated && !onCartPage

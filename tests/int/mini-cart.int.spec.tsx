@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } fro
 
 import { CartPage } from '@/components/Cart/CartPage.client'
 import { MiniCart } from '@/components/Cart/MiniCart'
+import { PurchasedCartWatch } from '@/components/Cart/PurchasedCartWatch'
 import { useCartActions } from '@/components/Cart/useCartActions'
 import { formatBRL } from '@/lib/locale'
 import type { Cart } from '@/payload-types'
@@ -113,6 +114,62 @@ describe('botão do carrinho', () => {
   test('a contagem soma todas as linhas, também a que o navegador não lê', () => {
     renderMiniCart(cartWith(vela(2), ilegivel(3)))
     expect(cartButton().getAttribute('aria-label')).toBe('Carrinho, 5 itens')
+  })
+
+  /**
+   * Decisão do dono (03/12/2026): o carrinho de convidado já comprado sai em qualquer página
+   * (`PurchasedCartWatch`). Antes, fora do checkout e do `/carrinho`, o mini-carrinho seguia
+   * mostrando os itens já comprados. Enquanto a página recarrega, nada dele aparece.
+   */
+  describe('o carrinho de convidado já comprado, saindo do navegador', () => {
+    const bought: Cart = { ...cartWith(vela(2)), purchasedAt: '2026-12-01T14:59:00.000Z' }
+    const withWatch = (onCartPage = false) => {
+      nav.pathname = onCartPage ? '/carrinho' : '/'
+      vi.stubGlobal('location', { replace: vi.fn(), pathname: nav.pathname, search: '' })
+      localStorage.setItem('cart', '1')
+      localStorage.setItem('cart_secret', 'segredo-do-convidado')
+      // A página "saiu": a guarda da saída (uma vez) não sobra para o próximo teste.
+      onTestFinished(() => void window.dispatchEvent(new Event('pagehide')))
+      return render(
+        <FakeEcommerceProvider initial={bought}>
+          <PurchasedCartWatch>
+            <MiniCart />
+          </PurchasedCartWatch>
+        </FakeEcommerceProvider>,
+      )
+    }
+
+    test('o botão não mostra a contagem dele, nem no nome; aberto, o painel é o esqueleto, sem as linhas', () => {
+      const { container } = withWatch()
+      expect(cartButton().getAttribute('aria-label')).toBe('Carrinho')
+      expect(cartButton().textContent).toBe('')
+      const opened = openPanel()
+      expect(container.querySelector('[data-slot="mini-cart-skeleton"]')).not.toBeNull()
+      expect(within(opened).queryByRole('list', { name: 'Itens do carrinho' })).toBeNull()
+      expect(within(opened).queryByText('Seu carrinho está vazio')).toBeNull()
+    })
+
+    test('no /carrinho (o link): sem a contagem dele', () => {
+      withWatch(true)
+      const link = screen.getByRole('link', { name: /^Carrinho/ })
+      expect(link.getAttribute('aria-label')).toBe('Carrinho, você está nesta página')
+      expect(link.textContent).toBe('')
+    })
+
+    test('sem compra, o mesmo carrinho aparece inteiro (a contagem e as linhas)', () => {
+      nav.pathname = '/'
+      render(
+        <FakeEcommerceProvider initial={{ ...bought, purchasedAt: null }}>
+          <PurchasedCartWatch>
+            <MiniCart />
+          </PurchasedCartWatch>
+        </FakeEcommerceProvider>,
+      )
+      expect(cartButton().getAttribute('aria-label')).toBe('Carrinho, 2 itens')
+      expect(cartButton().textContent).toBe('2')
+      openPanel()
+      expect(lineNames()).toEqual(['Vela de sete dias'])
+    })
   })
 
   test('sem JavaScript (HTML do servidor): um link para /carrinho, sem botão', () => {

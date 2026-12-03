@@ -429,8 +429,8 @@ export function CardPanel({
         if (refused.reference) watch.follow(refused.reference)
         return { message, action: 'wait' }
       case 'cart':
-        // O carrinho de agora: se já foi comprado, a guarda o tira do navegador
-        // (`usePurchasedCartExit`); se não chegar, a mensagem e o "Voltar ao carrinho".
+        // O carrinho de agora: se já foi comprado, o vigia da loja o tira do navegador
+        // (`PurchasedCartWatch`); se não chegar, a mensagem e o "Voltar ao carrinho".
         await refreshCart().catch(() => undefined)
         return { message, action: 'cart' }
       default:

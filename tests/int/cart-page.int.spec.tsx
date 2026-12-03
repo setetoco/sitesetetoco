@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } fro
 import CartRoute, { metadata } from '@/app/(app)/carrinho/page'
 import { CartPage } from '@/components/Cart/CartPage.client'
 import { PURCHASED_CART } from '@/components/Cart/purchasedCart'
+import { PurchasedCartWatch } from '@/components/Cart/PurchasedCartWatch'
 import { useCartActions } from '@/components/Cart/useCartActions'
 import { NOINDEX } from '@/lib/catalog/route'
 import { formatBRL } from '@/lib/locale'
@@ -45,6 +46,8 @@ vi.mock('@/components/ui/sonner', async (importOriginal) => ({
 }))
 
 vi.mock('@/providers/Auth', () => ({ useAuth: () => ({ user: null }) }))
+// O endereço da página, para o vigia do carrinho comprado (`PurchasedCartWatch`).
+vi.mock('next/navigation', () => ({ usePathname: () => '/carrinho' }))
 
 const categories = vi.hoisted(() => [
   { id: 1, title: 'Velas', slug: 'velas', icon: 'flame', href: '/categoria/velas' },
@@ -61,10 +64,13 @@ const firma = (quantity = 1, id = 'linha-firma'): Item =>
 
 const CATEGORY_LINKS = categories.map(({ title, href }) => ({ title, href }))
 
+/** A página com o vigia do carrinho comprado acima dela, como na loja (`src/providers`). */
 function renderPage(initial?: Cart) {
   return render(
     <FakeEcommerceProvider initial={initial}>
-      <CartPage categories={CATEGORY_LINKS} />
+      <PurchasedCartWatch>
+        <CartPage categories={CATEGORY_LINKS} />
+      </PurchasedCartWatch>
     </FakeEcommerceProvider>,
   )
 }
@@ -922,7 +928,7 @@ describe('CartPage — o carrinho de convidado já comprado sai do navegador', (
 
   beforeEach(() => {
     replace = vi.fn<(url: string) => void>()
-    vi.stubGlobal('location', { replace })
+    vi.stubGlobal('location', { replace, pathname: '/carrinho', search: '' })
     saveGuestCart()
   })
 

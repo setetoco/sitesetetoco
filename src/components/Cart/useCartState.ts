@@ -7,6 +7,8 @@ import type { Cart, User } from '@/payload-types'
 import { useAuth } from '@/providers/Auth'
 import { useHydrated } from '@/utilities/useHydrated'
 
+import { usePurchasedCartLeaving } from './PurchasedCartWatch'
+
 /**
  * O navegador tem um carrinho salvo? Única leitura do `localStorage` do plugin
  * na loja: só a chave `cart` (a padrão do plugin, `defaultLocalStorage.key`; o
@@ -57,6 +59,10 @@ function watchSavedCartRemoval(onRemoved: () => void) {
  * há o que esperar), o prazo zera, e a próxima (o plugin zera o carrinho, o
  * login junta os carrinhos) começa em `loading`. Buscar de novo depois do
  * `error` é recarregar a página (`CartLoadError`).
+ *
+ * O carrinho de convidado já comprado, saindo do navegador (`PurchasedCartWatch`): `loading`
+ * até a página recarregar. Ninguém desenha as linhas dele, e o "Adicionar" espera
+ * (`useCartActions`) em vez de pôr o item num carrinho que já virou pedido.
  */
 export function useCartState(timeoutMs = 10_000): {
   state: 'loading' | 'empty' | 'error' | 'ready'
@@ -96,6 +102,8 @@ export function useCartState(timeoutMs = 10_000): {
     return () => clearTimeout(timer)
   }, [waiting, timedOut, timeoutMs])
 
+  const leaving = usePurchasedCartLeaving()
+  if (leaving) return { state: 'loading' }
   const state = waiting ? (timedOut ? 'error' : 'loading') : cart?.items?.length ? 'ready' : 'empty'
   return { state }
 }

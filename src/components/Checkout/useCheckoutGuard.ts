@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect } from 'react'
 import { z } from 'zod'
 
-import { usePurchasedCartExit } from '@/components/Cart/purchasedCart'
+import { usePurchasedCartExit } from '@/components/Cart/PurchasedCartWatch'
 import { useCartActions } from '@/components/Cart/useCartActions'
 import { cartSummary, toCartLines, type CartLineData } from '@/lib/cart/lines'
 import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
@@ -33,17 +33,17 @@ const hasCompleteDelivery = ({ email, contact, delivery, shipping }: CheckoutDat
  * no prazo dá `error` (a tela mostra o `CartLoadError`).
  *
  * Antes de tudo, o carrinho de convidado já comprado (`purchasedAt`) sai do navegador e o
- * `/carrinho` abre numa carga nova, vazio, com o aviso "Este carrinho já foi comprado."
- * (`usePurchasedCartExit`; `checking` enquanto a página sai, sem o roteador). Vale também
- * para o carrinho que chega comprado com a tela aberta (o painel o lê de novo no 409 do
- * pagamento; a aba que volta à vista também).
+ * `/carrinho` abre numa carga nova, vazio, com o aviso "Este carrinho já foi comprado.".
+ * Quem o tira é o vigia único da loja (`PurchasedCartWatch`); aqui, só `checking` enquanto
+ * a página sai, sem o roteador. Vale também para o carrinho que chega comprado com a tela
+ * aberta (o painel o lê de novo no 409 do pagamento; a aba que volta à vista também).
  *
  * `paying`: o Pagamento acompanha um pagamento (o código Pix à vista ou uma tentativa
- * sendo conferida). Com ele, o carrinho comprado não tira ninguém do lugar (nem a regra 1,
- * se a compra levou a última unidade): a tela segue pronta e a espera leva à Confirmação,
- * onde o cliente vê o pedido e o carrinho sai. É o Pix pago no app do banco: ao voltar à
- * aba, o carrinho é lido de novo na mesma hora em que o estado é conferido. Acabada a
- * espera sem confirmação, vale o parágrafo acima.
+ * sendo conferida). Com ele, o vigia espera (`usePurchasedCartExit`) e o carrinho comprado
+ * não tira ninguém do lugar (nem a regra 1, se a compra levou a última unidade): a tela
+ * segue pronta e a espera leva à Confirmação, onde o cliente vê o pedido e o carrinho sai.
+ * É o Pix pago no app do banco: ao voltar à aba, o carrinho é lido de novo na mesma hora em
+ * que o estado é conferido. Acabada a espera sem confirmação, vale o parágrafo acima.
  *
  * Depois, nesta ordem, com `router.replace` (o "voltar" do navegador não prende o
  * cliente; `checking` enquanto isso):
@@ -76,7 +76,7 @@ export function useCheckoutGuard(
   const checkout = useCheckoutState()
   const { requestFocus } = checkout
   const router = useRouter()
-  const leaving = usePurchasedCartExit(cart, paying)
+  const leaving = usePurchasedCartExit(paying)
   const lines = toCartLines(cart, stock)
 
   let status: 'checking' | 'ready' | 'error' = 'ready'

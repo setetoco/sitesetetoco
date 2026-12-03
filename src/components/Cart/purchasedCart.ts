@@ -1,7 +1,5 @@
 'use client'
 
-import { useEffect, useState, useSyncExternalStore } from 'react'
-
 import type { Cart } from '@/payload-types'
 
 /**
@@ -46,6 +44,12 @@ export function removeCartKeys(cartID: Cart['id']) {
 }
 
 /**
+ * O endereço desta página, para abri-la de novo numa carga nova (`loadWithoutCart`). Sem a
+ * âncora (`#conteudo`, do "Ir para o conteúdo"): com ela, o navegador só rolaria até lá.
+ */
+export const samePage = () => location.pathname + location.search
+
+/**
  * Abre `url` numa carga nova da página, depois de as chaves do carrinho `cartID` saírem
  * (`removeCartKeys`): o provider do plugin, que guarda o carrinho na memória e regrava as
  * chaves quando o id dele muda, começa sem ele. A leitura do carrinho que chegar antes de a
@@ -59,11 +63,11 @@ export function loadWithoutCart(url: string, cartID: Cart['id']) {
 /** O aviso do carrinho já comprado: o mesmo texto do servidor (`PURCHASED`, `amount.ts`). */
 export const PURCHASED_CART = 'Este carrinho já foi comprado.'
 
-/** A marca do aviso a mostrar no `/carrinho` depois da carga nova (some ao fechar a aba). */
+/** A marca do aviso a mostrar na carga nova, depois da saída (some ao fechar a aba). */
 const NOTICE_KEY = 'cart_purchased_notice'
 
 /**
- * O `/carrinho` deve avisar que o carrinho já foi comprado? Vale uma vez: a leitura apaga a
+ * A página deve avisar que o carrinho já foi comprado? Vale uma vez: a leitura apaga a
  * marca. `sessionStorage` bloqueado: não.
  */
 export function takePurchasedCartNotice(): boolean {
@@ -77,21 +81,20 @@ export function takePurchasedCartNotice(): boolean {
 }
 
 /**
- * O carrinho de convidado `cartID`, já comprado, sai deste navegador e o `/carrinho` abre
- * numa carga nova, vazio, com o aviso marcado (`sessionStorage` bloqueado: sai do mesmo
- * jeito, só sem o aviso).
+ * O carrinho de convidado `cartID`, já comprado, sai deste navegador e `url` abre numa carga
+ * nova, sem ele, com o aviso marcado (`sessionStorage` bloqueado: sai do mesmo jeito, só sem
+ * o aviso). Quem decide quando e para onde é o vigia da loja (`PurchasedCartWatch`).
  *
  * O navegador já guarda outro carrinho (montado noutra aba depois de o comprado sair de lá):
- * nada sai e nada é avisado; a página só recarrega, para mostrar o carrinho atual no lugar
- * do comprado que esta aba tinha na memória. Sem chave nenhuma não é "outro carrinho": é o
- * comprado, que já saiu (noutra aba) ou cujas chaves o plugin ainda vai regravar (no dev, o
- * StrictMode as apaga ao montar; a saída da página as tira).
+ * nada sai e nada é avisado; a página só recarrega no lugar, para mostrar o carrinho atual
+ * em vez do comprado que esta aba tinha na memória. Sem chave nenhuma não é "outro
+ * carrinho": é o comprado, que já saiu (noutra aba) ou cujas chaves o plugin ainda vai
+ * regravar (no dev, o StrictMode as apaga ao montar; a saída da página as tira).
  */
-function leavePurchasedCart(cartID: Cart['id']) {
+export function leavePurchasedCart(cartID: Cart['id'], url: string) {
   const saved = savedCartID()
   if (saved !== null && saved !== String(cartID)) {
-    // Sem a âncora: com ela, o navegador só rolaria até lá.
-    loadWithoutCart(location.pathname + location.search, cartID)
+    loadWithoutCart(samePage(), cartID)
     return
   }
   try {
@@ -100,36 +103,5 @@ function leavePurchasedCart(cartID: Cart['id']) {
     // bloqueado: o carrinho sai sem o aviso
   }
   removeCartKeys(cartID)
-  loadWithoutCart('/carrinho', cartID)
-}
-
-const subscribeNothing = () => () => {}
-
-/**
- * O carrinho do navegador já foi comprado (`purchasedAt`, que o servidor grava ao criar o
- * pedido)? Acontece quando a Confirmação não chegou a ver o `pago` (o Pix pago no app do
- * banco, a aba fechada). Então ele sai do navegador (`leavePurchasedCart`) e o cliente
- * recomeça de um carrinho vazio. Devolve `true` enquanto a página sai: quem usa mostra o
- * esqueleto, nunca as linhas do carrinho comprado. Carrinho sem `purchasedAt` nunca sai.
- *
- * Só o carrinho de convidado (com o segredo no navegador). O da conta volta pelo login a
- * cada carga, e a página recarregaria sem fim: fica como está (`false`; nota da etapa 13
- * em `docs/roadmap.md`).
- *
- * `hold` segura a saída: a tela acompanha o pagamento deste carrinho e vai levar o cliente
- * à Confirmação, que mostra o pedido e tira o carrinho de lá (`useCheckoutGuard`).
- */
-export function usePurchasedCartExit(cart: Cart | undefined, hold = false): boolean {
-  // Lido no 1º desenho, antes dos efeitos: no dev, o StrictMode faz o plugin apagar as
-  // chaves ao montar (e regravá-las quando a leitura do carrinho volta).
-  const [guestAtLoad] = useState(hasGuestCart)
-  const guestNow = useSyncExternalStore(subscribeNothing, hasGuestCart, () => false)
-  const purchasedID = cart?.purchasedAt ? cart.id : undefined
-  const leaving = !hold && purchasedID !== undefined && (guestAtLoad || guestNow)
-
-  useEffect(() => {
-    if (leaving) leavePurchasedCart(purchasedID)
-  }, [leaving, purchasedID])
-
-  return leaving
+  loadWithoutCart(url, cartID)
 }

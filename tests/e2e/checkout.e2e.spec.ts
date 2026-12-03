@@ -5,6 +5,7 @@ import { formatBRL } from '@/lib/locale'
 
 import { BUYER_CPF } from '../helpers/checkoutData'
 import {
+  addToCart,
   base,
   CART_READ,
   cartSummary,
@@ -15,6 +16,7 @@ import {
   expectHydrated,
   expectNoAxeViolations,
   guideInCartPage,
+  guideProduct,
   headerCart,
   markCartPurchased,
   openDelivery,
@@ -548,6 +550,45 @@ test.describe('fluxos da compra', () => {
     const kept = await page.request.get(`${base}/api/carts/${bought[0]}?secret=${bought[1]}`)
     expect(kept.status()).toBe(200)
     expect((await kept.json()).items).toHaveLength(1)
+  })
+
+  // Decisão do dono (03/12/2026): o carrinho comprado sai em qualquer página da loja, não só
+  // no checkout e no `/carrinho`. Antes, no produto, o mini-carrinho seguia com os itens já
+  // comprados e o "Adicionar" punha o item novo nele (perdido ao abrir o `/carrinho`).
+  test('carrinho já comprado no banco: abrir um produto deixa o cliente nele, com o mini-carrinho vazio e o aviso; o "Adicionar" seguinte cria um carrinho novo', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000)
+    await guideInCartPage(page)
+    const bought = await cartKeys(page)
+    expect(bought.every(Boolean)).toBe(true)
+    await markCartPurchased(bought[0])
+
+    // A volta à loja, direto num produto (carga nova: o carrinho salvo é lido do servidor).
+    await page.goto(guideProduct)
+    const notice = page.locator('[data-sonner-toast]')
+    await expect(notice).toHaveCount(1)
+    await expect(notice.getByRole('alert')).toHaveText('Este carrinho já foi comprado.')
+    // O cliente segue no produto (a página só recarregou), sem o carrinho comprado.
+    await expect(page).toHaveURL(guideProduct)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(headerCart(page)).toHaveAccessibleName('Carrinho, 0 itens')
+    await expect.poll(() => cartKeys(page)).toEqual([null, null])
+
+    // O "Adicionar" cria um carrinho novo; o comprado segue no banco, só com o item dele.
+    await addToCart(page)
+    await expect(headerCart(page)).toHaveAccessibleName('Carrinho, 1 item')
+    const fresh = await cartKeys(page)
+    expect(fresh.every(Boolean)).toBe(true)
+    expect(fresh[0]).not.toBe(bought[0])
+    const kept = await page.request.get(`${base}/api/carts/${bought[0]}?secret=${bought[1]}`)
+    expect(kept.status()).toBe(200)
+    expect((await kept.json()).items).toHaveLength(1)
+
+    // O aviso vale uma vez: recarregar o produto não o repete, e o carrinho novo fica.
+    await page.reload()
+    await expect(headerCart(page)).toHaveAccessibleName('Carrinho, 1 item')
+    await expect(notice).toHaveCount(0)
   })
 
   test('Cartão em análise: a Confirmação diz que está em análise e o carrinho fica; depois pago, ele sai', async ({

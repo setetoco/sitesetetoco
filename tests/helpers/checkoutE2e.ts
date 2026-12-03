@@ -113,16 +113,24 @@ export const cartSummary = (page: Page) =>
 export const headerCart = (page: Page) =>
   page.getByRole('banner').getByRole('button', { name: /^Carrinho, / })
 
-/** O 13 na Pequena no carrinho e a página `/carrinho` aberta (pelo mini-carrinho), em 1440 px. */
-export async function guideInCartPage(page: Page) {
-  await page.setViewportSize(DESKTOP)
-  await page.goto(`${base}/produto/${GUIDE.slug}?variacao=${SMALL}`)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(GUIDE.title)
+/** A página do 13 na Pequena. */
+export const guideProduct = `${base}/produto/${GUIDE.slug}?variacao=${SMALL}`
+
+/** O "Adicionar ao carrinho" da página do produto, depois de o React ligar os eventos nele. */
+export async function addToCart(page: Page) {
   const buy = page
     .getByRole('region', { name: 'Informações de compra' })
     .getByRole('button', { name: 'Adicionar ao carrinho' })
   await expectHydrated(buy)
   await buy.click()
+}
+
+/** O 13 na Pequena no carrinho e a página `/carrinho` aberta (pelo mini-carrinho), em 1440 px. */
+export async function guideInCartPage(page: Page) {
+  await page.setViewportSize(DESKTOP)
+  await page.goto(guideProduct)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(GUIDE.title)
+  await addToCart(page)
   await expect(headerCart(page)).toHaveAccessibleName('Carrinho, 1 item')
   await headerCart(page).click()
   await page

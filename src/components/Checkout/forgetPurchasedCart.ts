@@ -1,4 +1,9 @@
-import { hasGuestCart, loadWithoutCart, removeCartKeys } from '@/components/Cart/purchasedCart'
+import {
+  hasGuestCart,
+  loadWithoutCart,
+  removeCartKeys,
+  samePage,
+} from '@/components/Cart/purchasedCart'
 import type { Cart } from '@/payload-types'
 
 /**
@@ -60,6 +65,5 @@ export function forgetPurchasedCart(
   removeCartKeys(cartID)
   clearCheckout()
   if (!guest) return
-  // Sem a âncora (`#conteudo`, do "Ir para o conteúdo"): com ela, o navegador só rolaria até lá.
-  loadWithoutCart(location.pathname + location.search, cartID)
+  loadWithoutCart(samePage(), cartID)
 }

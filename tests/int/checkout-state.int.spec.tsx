@@ -10,6 +10,7 @@ import {
   type CheckoutData,
 } from '@/components/Checkout/CheckoutState'
 import { takePurchasedCartNotice } from '@/components/Cart/purchasedCart'
+import { PurchasedCartWatch } from '@/components/Cart/PurchasedCartWatch'
 import { useCheckoutGuard } from '@/components/Checkout/useCheckoutGuard'
 import type { CheckoutContact, CheckoutDelivery } from '@/lib/checkout/contract'
 import type { Cart } from '@/payload-types'
@@ -32,7 +33,9 @@ vi.mock('@payloadcms/plugin-ecommerce/client/react', async () => ({
 vi.mock('@/providers/Auth', () => ({ useAuth: () => ({ user: null }) }))
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }))
-vi.mock('next/navigation', () => ({ useRouter: () => router }))
+/** O endereço da tela, para o vigia do carrinho comprado (`PurchasedCartWatch`). */
+const nav = vi.hoisted(() => ({ pathname: '/checkout/entrega' }))
+vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => nav.pathname }))
 
 /**
  * O `useCartState` conhece o carrinho já na hidratação (o real só depois dela):
@@ -285,12 +288,17 @@ type Step = Parameters<typeof useCheckoutGuard>[0]
 type RefreshableCart = { refreshCart: () => Promise<void> }
 type Options = NonNullable<Parameters<typeof useCheckoutGuard>[1]>
 
-/** O provider do plugin com `cart` (sem ele: nenhum carrinho salvo) e o do checkout. */
+/**
+ * O provider do plugin com `cart` (sem ele: nenhum carrinho salvo), o vigia do carrinho
+ * comprado, como na loja (`src/providers`), e o estado do checkout.
+ */
 function shopWrapper(cart?: Cart) {
   return function Shop({ children }: { children: ReactNode }) {
     return (
       <FakeEcommerceProvider initial={cart}>
-        <CheckoutStateProvider>{children}</CheckoutStateProvider>
+        <PurchasedCartWatch>
+          <CheckoutStateProvider>{children}</CheckoutStateProvider>
+        </PurchasedCartWatch>
       </FakeEcommerceProvider>
     )
   }
@@ -298,6 +306,7 @@ function shopWrapper(cart?: Cart) {
 
 /** A guarda numa tela, com o estado do checkout ao lado (o mesmo provider). */
 function renderGuard(step: Step, { cart, ...options }: Options & { cart?: Cart } = {}) {
+  nav.pathname = `/checkout/${step}`
   return renderHook(
     (props: { step: Step; options: Options }) => ({
       guard: useCheckoutGuard(props.step, props.options),
@@ -382,6 +391,7 @@ function DropsSavedCartKeyOnMount({ children }: { children: ReactNode }) {
 
 /** F5 na Entrega: o HTML do servidor e a hidratação; devolve o `status` de cada desenho. */
 function reloadDelivery() {
+  nav.pathname = '/checkout/entrega'
   const statuses: string[] = []
   function DeliveryPage() {
     statuses.push(useCheckoutGuard('entrega').status)
@@ -390,9 +400,11 @@ function reloadDelivery() {
   const page = (
     <DropsSavedCartKeyOnMount>
       <FakeEcommerceProvider>
-        <CheckoutStateProvider>
-          <DeliveryPage />
-        </CheckoutStateProvider>
+        <PurchasedCartWatch>
+          <CheckoutStateProvider>
+            <DeliveryPage />
+          </CheckoutStateProvider>
+        </PurchasedCartWatch>
       </FakeEcommerceProvider>
     </DropsSavedCartKeyOnMount>
   )
@@ -515,6 +527,7 @@ describe('useCheckoutGuard — o carrinho de convidado já comprado sai do naveg
       if (action === 'refresh') return PURCHASED_CART
       throw new Error(`pedido inesperado: ${action}`)
     })
+    nav.pathname = '/checkout/entrega'
     const { result } = renderHook(
       () => ({ guard: useCheckoutGuard('entrega'), plugin: useFakeCart() as RefreshableCart }),
       { wrapper: shopWrapper(OK_CART) },

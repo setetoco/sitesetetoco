@@ -18,7 +18,7 @@ const CHECKOUT_BACKGROUND =
   'bg-radial-[900px_420px_at_18%_-8%] from-superficie-elevada to-superficie-base to-60%'
 
 /** `/checkout` e tudo abaixo dele (não `/checkoutx`). */
-const isCheckoutPath = (pathname: string) =>
+export const isCheckoutPath = (pathname: string) =>
   pathname === '/checkout' || pathname.startsWith('/checkout/')
 
 /**

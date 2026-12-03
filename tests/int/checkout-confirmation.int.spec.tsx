@@ -6,6 +6,7 @@ import type { CheckoutStatusResult } from '@/components/Checkout/api'
 import { CheckoutStateProvider, useCheckoutState } from '@/components/Checkout/CheckoutState'
 import { ConfirmationView } from '@/components/Checkout/ConfirmationView'
 import { forgetPurchasedCart } from '@/components/Checkout/forgetPurchasedCart'
+import { PurchasedCartWatch } from '@/components/Cart/PurchasedCartWatch'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 import type { Cart } from '@/payload-types'
 
@@ -38,6 +39,10 @@ vi.mock('@/components/Checkout/api', async (importOriginal) => ({
 vi.mock('@payloadcms/plugin-ecommerce/client/react', async () => ({
   useCart: (await import('../helpers/fakeEcommerce')).useFakeCart,
 }))
+
+// O endereço da tela, para o vigia do carrinho comprado (`PurchasedCartWatch`).
+const nav = vi.hoisted(() => ({ pathname: '/' }))
+vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname }))
 
 const REF = '0b9d4c4e-3f43-4d6e-9d55-1f0c3f9b7a10'
 const NOW = new Date('2026-12-01T15:00:00.000Z')
@@ -664,8 +669,8 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     expect(savedKeys()).toEqual(['43', 'segredo-de-outro-aparelho'])
   })
 
-  // Sem saber se é o comprado, o carrinho fica: a guarda da Entrega e o `/carrinho` o
-  // tiram depois, quando o lerem comprado (`usePurchasedCartExit`).
+  // Sem saber se é o comprado, o carrinho fica: o vigia da loja o tira depois, quando o ler
+  // comprado (`PurchasedCartWatch`).
   test('a leitura do carrinho falha → o carrinho e o estado ficam; sem recarga', async () => {
     server.mockRejectedValue(new Error('Failed to fetch cart'))
     answer(PAGO)
@@ -733,6 +738,37 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     expect(replace).not.toHaveBeenCalled()
     expect(cartRequests()).toEqual(['refresh'])
   })
+
+  /**
+   * O vigia do carrinho comprado vale para a loja inteira (`PurchasedCartWatch`, decisão do
+   * dono de 03/12/2026) e fica acima desta tela. Aqui ele não age: quem tira o carrinho é a
+   * Confirmação, depois de mostrar o pedido. Se agisse, o cliente que acabou de pagar iria
+   * ao `/carrinho` com "Este carrinho já foi comprado." sem ver o número do pedido.
+   */
+  test.each<[string, Cart]>([
+    ['o carrinho em memória já veio comprado', BOUGHT],
+    ['o carrinho é lido de novo no pago e chega comprado', CART],
+  ])(
+    'com o vigia da loja acima (%s) → o pedido fica à vista e só a Confirmação recarrega, uma vez; o /carrinho não abre e nenhum aviso é marcado',
+    async (_case, cart) => {
+      nav.pathname = PATH
+      answer(PAGO)
+      render(
+        <FakeEcommerceProvider initial={cart}>
+          <PurchasedCartWatch>
+            <CheckoutStateProvider>
+              <ConfirmationView reference={REF} />
+            </CheckoutStateProvider>
+          </PurchasedCartWatch>
+        </FakeEcommerceProvider>,
+      )
+      await settle()
+      expect(title().textContent).toBe('Pedido nº 123 confirmado')
+      expect(savedKeys()).toEqual([null, null])
+      expect(replace).toHaveBeenCalledExactlyOnceWith(PATH)
+      expect(sessionStorage.getItem('cart_purchased_notice')).toBeNull()
+    },
+  )
 
   /**
    * O Important da revisão da correção 1: as chaves do navegador já eram de um carrinho novo,
