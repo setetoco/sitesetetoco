@@ -10,7 +10,7 @@ import {
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { NO_DELIVERY, UNAVAILABLE } from '@/components/Shipping/messages'
+import { NO_DELIVERY, UNAVAILABLE } from '@/lib/shipping/messages'
 import { ShippingOptions } from '@/components/Shipping/ShippingOptions'
 import {
   useShippingQuoteFor,
@@ -234,10 +234,7 @@ describe('useShippingQuoteFor', () => {
         throw new Error(`pedido inesperado: ${String(url)}`)
       }
       if (init.signal) signals.push(init.signal)
-      const { status, body } = await untilAborted(
-        route(JSON.parse(String(init.body))),
-        init.signal,
-      )
+      const { status, body } = await untilAborted(route(JSON.parse(String(init.body))), init.signal)
       return new Response(JSON.stringify(body), {
         status,
         headers: { 'Content-Type': 'application/json' },

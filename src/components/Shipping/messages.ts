@@ -8,10 +8,7 @@ export const CEP_ERRORS: Partial<Record<QuoteError, string>> = {
   cep: 'Informe um CEP válido (8 números).',
   naoEncontrado: 'CEP não encontrado. Confira os números.',
 }
-/** "Agora não": rota, rede ou resposta fora do contrato. */
-export const UNAVAILABLE = 'Não foi possível calcular o frete agora. Tente de novo em instantes.'
-/** A cotação voltou sem nenhuma opção. */
-export const NO_DELIVERY = 'Não entregamos neste CEP pelos Correios.'
+// "Agora não" e "não entregamos" ficam em `src/lib/shipping/messages.ts` (o servidor também usa).
 
 /** "Santo André/SP" (do ViaCEP) ou, sem ele, o CEP com máscara. */
 export const placeOf = (body: QuoteBody, cep: string) =>

@@ -3,6 +3,7 @@ import type { PayloadRequest } from 'payload'
 import { addressMatchesCep } from '@/lib/checkout/address'
 import type { CheckoutDelivery, CheckoutShipping } from '@/lib/checkout/contract'
 import { formatBRL } from '@/lib/locale'
+import { UNAVAILABLE } from '@/lib/shipping/messages'
 import { type QuoteDeps, type QuoteItem, quoteCart } from '@/lib/shipping/quote'
 import type { ShippingServiceKey } from '@/lib/shipping/services'
 import { PaymentError } from '@/payments/mercadopago/amount'
@@ -10,8 +11,6 @@ import { PaymentError } from '@/payments/mercadopago/amount'
 const GONE = 'Esta forma de envio não está mais disponível para o seu CEP. Escolha outra.'
 const ADDRESS = 'A cidade e o estado não batem com o CEP. Confira.'
 const ITEMS = 'Algum item do carrinho mudou. Volte ao carrinho para conferir.'
-/** A mesma da tela (`UNAVAILABLE`, `src/components/Shipping/messages.ts`). */
-const UNAVAILABLE = 'Não foi possível calcular o frete agora. Tente de novo em instantes.'
 
 /**
  * O frete que o pagamento cobra (spec do checkout, Servidor 3 e 9): recotado

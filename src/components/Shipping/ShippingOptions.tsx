@@ -11,7 +11,9 @@ import { arrival, businessDays, deliveryRange } from '@/lib/shipping/deliveryTex
 import { DEFAULT_HANDLING_DAYS, type ShippingServiceKey } from '@/lib/shipping/services'
 import { cn } from '@/utilities/cn'
 
-import { CEP_ERRORS, NO_DELIVERY, placeOf, UNAVAILABLE } from './messages'
+import { NO_DELIVERY, UNAVAILABLE } from '@/lib/shipping/messages'
+
+import { CEP_ERRORS, placeOf } from './messages'
 import type { ShippingQuoteView } from './useShippingQuoteFor'
 
 /** Ícone de cada serviço, como o protótipo: caminhão no PAC, raio no SEDEX. */

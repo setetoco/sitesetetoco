@@ -17,7 +17,8 @@ import { useForm, useWatch, type FieldErrors, type Resolver } from 'react-hook-f
 import { z } from 'zod'
 
 import { readSaved } from '@/components/Cart/useShippingQuote'
-import { CEP_ERRORS, NO_DELIVERY, UNAVAILABLE } from '@/components/Shipping/messages'
+import { CEP_ERRORS } from '@/components/Shipping/messages'
+import { NO_DELIVERY, UNAVAILABLE } from '@/lib/shipping/messages'
 import { ShippingOptions } from '@/components/Shipping/ShippingOptions'
 import { useShippingQuoteFor } from '@/components/Shipping/useShippingQuoteFor'
 import { BrField, formatBrValue } from '@/components/store/BrField'

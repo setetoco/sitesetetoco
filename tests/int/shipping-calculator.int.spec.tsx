@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { CartPage } from '@/components/Cart/CartPage.client'
-import { UNAVAILABLE } from '@/components/Shipping/messages'
+import { UNAVAILABLE } from '@/lib/shipping/messages'
 import { Price } from '@/components/store/Price'
 import { formatBRL } from '@/lib/locale'
 import { pixPrice } from '@/lib/payment'
