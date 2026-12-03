@@ -488,6 +488,12 @@ describe('iniciar pagamento no Mercado Pago', () => {
       { payment: { ...card, issuerID: 'abc' }, payer: { cpf: CPF } },
       CARD_DATA,
     ],
+    // Corpo forjado: a tentativa ficaria gravada como Pix (`isCard` decide por esse campo).
+    [
+      'cartão com "pix" como bandeira',
+      { payment: { ...card, paymentMethodID: 'pix' }, payer: { cpf: CPF } },
+      INVALID,
+    ],
     [
       'parcelas em texto',
       { payment: { ...card, installments: '3' }, payer: { cpf: CPF } },

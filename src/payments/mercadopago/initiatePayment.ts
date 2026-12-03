@@ -69,7 +69,9 @@ const inputSchema = z.object({
       z.object({
         method: z.literal('card'),
         token: cardField,
-        paymentMethodID: cardField,
+        // Nunca 'pix' (corpo forjado): a tentativa de cartão ficaria gravada como Pix e
+        // deixaria de contar como cartão em curso (`isCard`).
+        paymentMethodID: cardField.refine((id) => id !== 'pix', { error: INVALID_INPUT }),
         issuerID: z
           .string({ error: CARD_DATA })
           .max(ID_MAX, { error: INVALID_INPUT })
