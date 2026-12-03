@@ -28,7 +28,8 @@ import {
 import { CheckoutSteps } from './CheckoutSteps'
 import { CheckoutSummary } from './CheckoutSummary'
 import { DeliveryRecap, DeliveryRecapSkeleton, shippingName } from './DeliveryRecap'
-import { cartSecret, PixPanel, usePixWatch } from './PixPanel'
+import { PixPanel, usePixWatch } from './PixPanel'
+import { cartSecret } from './usePaymentAttempt'
 import { useCheckoutGuard } from './useCheckoutGuard'
 import { useStepHeadingFocus } from './useStepHeadingFocus'
 
@@ -238,8 +239,9 @@ function PaymentSkeleton() {
  * esqueleto também com o CPF em memória: nada muda de lugar nem desmarca a escolha do
  * cliente quando ela chega. O Pix na tela (gerado ou reaberto) e a espera pelo pagamento dele ficam aqui
  * (`usePixWatch`): trocar de forma e voltar mostra o mesmo, e com o Cartão marcado o
- * código segue sendo conferido (pago → a Confirmação). Enquanto alguma espera roda, a
- * guarda sabe (`paying`): o carrinho que chega comprado não tira o cliente daqui, e as
+ * código segue sendo conferido (pago → a Confirmação). O envio do "Pagar" do Cartão
+ * também fica aqui (`useCardSend`): trocar de forma no meio dele não o perde nem deixa
+ * cobrar de novo. Enquanto alguma espera ou o envio do Cartão roda, a guarda sabe (`paying`): o carrinho que chega comprado não tira o cliente daqui, e as
  * linhas dela (o resumo, os totais e os painéis) seguem as de antes da compra.
  *
  * Pela guarda:

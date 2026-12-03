@@ -1,6 +1,5 @@
 'use client'
 
-import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
@@ -8,18 +7,16 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { openCartFresh } from '@/components/Cart/purchasedCart'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
-import { cartSummary, type CartLineData } from '@/lib/cart/lines'
+import type { CartLineData } from '@/lib/cart/lines'
 import { formatBRL, LOCALE, TIME_ZONE } from '@/lib/locale'
 import { orderTotals, PAYMENT } from '@/lib/payment'
-import type { Cart } from '@/payload-types'
 import { cn } from '@/utilities/cn'
 
-import { initiateCheckoutPayment, type InitiateOutcome } from './api'
+import type { InitiateOutcome } from './api'
 import { useCheckoutState } from './CheckoutState'
-import { BLOCKED, GENERIC, paymentRefusal, ROBOT } from './paymentRefusal'
-import { useDeviceId } from './useDeviceId'
+import { GENERIC } from './paymentRefusal'
+import { usePaymentAttempt } from './usePaymentAttempt'
 import { useStatusWatch } from './useStatusWatch'
-import { useTurnstile } from './useTurnstile'
 
 type PixCode = NonNullable<Extract<InitiateOutcome, { ok: true }>['pix']>
 
@@ -82,15 +79,6 @@ const timeFormatter = new Intl.DateTimeFormat(LOCALE, {
 function validUntil(expiresAt: string): string | null {
   const date = new Date(expiresAt)
   return Number.isNaN(date.getTime()) ? null : timeFormatter.format(date)
-}
-
-/** O segredo do carrinho de convidado (a chave que o plugin grava); carrinho de conta → `null`. */
-export function cartSecret(): string | null {
-  try {
-    return localStorage.getItem('cart_secret')
-  } catch {
-    return null
-  }
 }
 
 /**
@@ -428,15 +416,12 @@ export function PixPanel({
   pix: ReturnType<typeof usePixWatch>
 }) {
   const { shown, ended, lost, problem, takeProblemFocus, takeEndFocus } = pix
-  const { email, cpf, contact, delivery, shipping, save, requestFocus } = useCheckoutState()
-  const { cart, refreshCart } = useCart()
-  const cartID = (cart as Cart | undefined)?.id
-  const router = useRouter()
-  const { getToken, container } = useTurnstile(turnstileSiteKey)
-  const readDeviceId = useDeviceId()
-
-  /** O total dos produtos que o resumo mostra: é ele que vai ao servidor. */
-  const productsCents = cartSummary(lines).subtotalCents
+  const { shipping } = useCheckoutState()
+  const { attempt, container, productsCents } = usePaymentAttempt({
+    lines,
+    turnstileSiteKey,
+    watch: pix,
+  })
   const { pixCents } = orderTotals(productsCents, shipping?.seenCents ?? null)
 
   /** O código foi gerado neste painel agora (só ele leva o foco ao aparecer). */
@@ -454,78 +439,38 @@ export function PixPanel({
     if (ended && takeEndFocus()) actionRef.current?.focus()
   }, [ended, takeEndFocus])
 
-  /** Uma tentativa: o resultado é o código gerado ou a recusa a mostrar. */
-  async function attempt(): Promise<Problem | null> {
-    if (!cpf) {
-      requestFocus('cpf')
-      router.push('/checkout/entrega')
-      return null
-    }
-    const turnstile = await getToken()
-    if (turnstile.token === null) {
-      // O painel saiu da tela no meio da verificação: nada foi enviado, nada a dizer.
-      if (turnstile.reason === 'left') return null
-      return { message: turnstile.reason === 'blocked' ? BLOCKED : ROBOT, action: 'retry' }
-    }
-    if (cartID === undefined || !email || !contact || !delivery || !shipping) {
-      return { message: GENERIC, action: 'retry' }
-    }
-    const outcome = await initiateCheckoutPayment({
-      cartID,
-      secret: cartSecret(),
-      currency: 'BRL',
-      customerEmail: email,
-      payment: { method: 'pix' },
-      payer: { cpf },
-      contact,
-      delivery,
-      shipping: { service: shipping.service, seenCents: shipping.seenCents },
-      seenProductsCents: productsCents,
-      deviceId: readDeviceId(),
-      turnstileToken: turnstile.token,
-    })
-    if (outcome.ok) {
-      if (!outcome.pix) return { message: GENERIC, action: 'retry' }
-      pix.show({ reference: outcome.reference, pix: outcome.pix })
+  /** Uma tentativa (`usePaymentAttempt`): o resultado é o código gerado ou a recusa a mostrar. */
+  async function generateOnce(): Promise<Problem | null> {
+    const end = await attempt({ method: 'pix' })
+    if (end.kind === 'left') return null
+    if (end.kind === 'answered') {
+      const { reference, pix: code } = end.outcome
+      if (!code) return { message: GENERIC, action: 'retry' }
+      pix.show({ reference, pix: code })
       setFresh(true)
       return null
     }
-    const refused = paymentRefusal(outcome)
-    const { message } = refused
-    switch (refused.action) {
+    const { message, productsCents: cents } = end
+    switch (end.step) {
       case 'confirm':
-        if (refused.changed === 'shipping') {
-          save({ shipping: { ...shipping, seenCents: refused.cents, ...refused.days } })
-          return { message, action: 'confirm' }
+        return {
+          message,
+          action: 'confirm',
+          ...(cents === undefined ? {} : { productsCents: cents }),
         }
-        // O resumo refeito pelo carrinho de agora (mudado em outra aba, preço novo), antes
-        // de pedir o "Confirmar". Se ele não chegar, não há "Confirmar" (ver `refusal`).
-        await refreshCart().catch(() => undefined)
-        return { message, action: 'confirm', productsCents: refused.cents }
-      case 'delivery':
-        requestFocus({ field: 'postalCode', message })
-        router.push('/checkout/entrega')
-        return null
       case 'cart':
-        // O carrinho de agora: se já foi comprado, o vigia da loja o tira do navegador
-        // (`PurchasedCartWatch`); se não chegar, a mensagem e o "Voltar ao carrinho".
-        await refreshCart().catch(() => undefined)
         return { message, action: 'cart' }
       case 'wait':
         // Enquanto a tela confere o pagamento anterior, o "Tentar de novo" não aparece.
-        pix.confirm(message, refused.reference)
         return { message, action: 'retry', confirming: true }
+      // `ongoing`: a tentativa anterior também é conferida, com o "Tentar de novo" à vista.
       case 'ongoing':
-        // A tentativa anterior, se o servidor a indicou, também é conferida (paga → a
-        // Confirmação), com o "Tentar de novo" à vista.
-        if (refused.reference) pix.follow(refused.reference)
-        return { message, action: 'retry' }
       case 'retry':
         return { message, action: 'retry' }
     }
   }
 
-  const generate = () => pix.send(attempt)
+  const generate = () => pix.send(generateOnce)
 
   /** A espera do "sendo confirmado" deste painel acabou sem confirmação: o que houve. */
   const unconfirmed =

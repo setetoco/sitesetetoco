@@ -1,0 +1,149 @@
+'use client'
+
+import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
+import { useRouter } from 'next/navigation'
+
+import { cartSummary, type CartLineData } from '@/lib/cart/lines'
+import type { Cart } from '@/payload-types'
+
+import { initiateCheckoutPayment, type InitiateInput, type InitiateOutcome } from './api'
+import { useCheckoutState } from './CheckoutState'
+import { BLOCKED, GENERIC, paymentRefusal, ROBOT } from './paymentRefusal'
+import { useDeviceId } from './useDeviceId'
+import { useTurnstile } from './useTurnstile'
+
+/**
+ * O segredo do carrinho de convidado, que o provider do plugin grava no navegador (o
+ * `useCart` não o expõe); o carrinho de conta não tem (`null`).
+ */
+export function cartSecret(): string | null {
+  try {
+    return localStorage.getItem('cart_secret')
+  } catch {
+    return null
+  }
+}
+
+/**
+ * O fim de uma tentativa de pagamento, igual para o Pix e o Cartão:
+ * - `left`: a tela saiu para a Entrega (sem o CPF em memória, ou o servidor recusou o
+ *   frete ou o CEP), ou o painel saiu da tela no meio da verificação anti-robô. Nada foi
+ *   cobrado e não há o que mostrar;
+ * - `answered`: o servidor criou o pagamento (o painel lê o `outcome`: o código do Pix, ou
+ *   o status do cartão);
+ * - `refused`: o que mostrar, e o passo (`step`) que o painel traduz no botão dele. Em
+ *   `confirm`, o valor novo já está no resumo (o frete gravado, ou o carrinho lido de
+ *   novo; `productsCents` é o total dos produtos que o servidor vai cobrar); em `cart`, o
+ *   carrinho já foi lido de novo; em `wait` e `ongoing`, a tela já espera pela tentativa
+ *   em curso (`watch.confirm`, `watch.follow`).
+ */
+export type AttemptEnd =
+  | { kind: 'left' }
+  | { kind: 'answered'; outcome: Extract<InitiateOutcome, { ok: true }> }
+  | {
+      kind: 'refused'
+      step: 'retry' | 'confirm' | 'cart' | 'wait' | 'ongoing'
+      message: string
+      productsCents?: number
+    }
+
+const retry = (message: string): AttemptEnd => ({ kind: 'refused', step: 'retry', message })
+
+/**
+ * Uma tentativa de pagamento com o que a tela mostra (spec "Telas" 15 e 16), a parte igual
+ * do "Gerar código Pix" e do "Pagar" do Cartão: o CPF da compradora em memória (sem ele, a
+ * Entrega com o foco no CPF), um token novo do Turnstile, o `initiate` com a Entrega, o
+ * frete visto, o total dos produtos do resumo e a identificação do aparelho, e a recusa do
+ * servidor pela `paymentRefusal`. `container` é o lugar do desafio da Cloudflare.
+ */
+export function usePaymentAttempt({
+  lines,
+  turnstileSiteKey,
+  watch,
+}: {
+  lines: CartLineData[]
+  turnstileSiteKey: string
+  /** A espera pela tentativa em curso (`usePixWatch`). */
+  watch: {
+    confirm: (message: string, reference?: string) => void
+    follow: (reference: string) => void
+  }
+}) {
+  const { email, cpf, contact, delivery, shipping, save, requestFocus } = useCheckoutState()
+  const { cart, refreshCart } = useCart()
+  const cartID = (cart as Cart | undefined)?.id
+  const router = useRouter()
+  const { getToken, container } = useTurnstile(turnstileSiteKey)
+  const readDeviceId = useDeviceId()
+  /** O total dos produtos que o resumo mostra: é ele que vai ao servidor. */
+  const productsCents = cartSummary(lines).subtotalCents
+
+  /** `beforeSend` roda logo antes do pedido ao servidor (nada roda se a tentativa para antes). */
+  async function attempt(
+    payment: InitiateInput['payment'],
+    beforeSend?: () => void,
+  ): Promise<AttemptEnd> {
+    if (!cpf) {
+      requestFocus('cpf')
+      router.push('/checkout/entrega')
+      return { kind: 'left' }
+    }
+    const turnstile = await getToken()
+    if (turnstile.token === null) {
+      // O painel saiu da tela no meio da verificação: nada foi enviado, nada a dizer.
+      if (turnstile.reason === 'left') return { kind: 'left' }
+      return retry(turnstile.reason === 'blocked' ? BLOCKED : ROBOT)
+    }
+    if (cartID === undefined || !email || !contact || !delivery || !shipping) return retry(GENERIC)
+    beforeSend?.()
+    const outcome = await initiateCheckoutPayment({
+      cartID,
+      secret: cartSecret(),
+      currency: 'BRL',
+      customerEmail: email,
+      payment,
+      payer: { cpf },
+      contact,
+      delivery,
+      shipping: { service: shipping.service, seenCents: shipping.seenCents },
+      seenProductsCents: productsCents,
+      deviceId: readDeviceId(),
+      turnstileToken: turnstile.token,
+    })
+    if (outcome.ok) return { kind: 'answered', outcome }
+    const refused = paymentRefusal(outcome)
+    const { message } = refused
+    switch (refused.action) {
+      case 'confirm':
+        if (refused.changed === 'shipping') {
+          save({ shipping: { ...shipping, seenCents: refused.cents, ...refused.days } })
+          return { kind: 'refused', step: 'confirm', message }
+        }
+        // O resumo refeito pelo carrinho de agora (mudado em outra aba, preço novo), antes
+        // de pedir o "Confirmar". Se ele não chegar, o painel não mostra o "Confirmar".
+        await refreshCart().catch(() => undefined)
+        return { kind: 'refused', step: 'confirm', message, productsCents: refused.cents }
+      case 'delivery':
+        requestFocus({ field: 'postalCode', message })
+        router.push('/checkout/entrega')
+        return { kind: 'left' }
+      case 'cart':
+        // O carrinho de agora: se já foi comprado, o vigia da loja o tira do navegador
+        // (`PurchasedCartWatch`); se não chegar, a mensagem e o "Voltar ao carrinho".
+        await refreshCart().catch(() => undefined)
+        return { kind: 'refused', step: 'cart', message }
+      case 'wait':
+        watch.confirm(message, refused.reference)
+        return { kind: 'refused', step: 'wait', message }
+      case 'ongoing':
+        // A tentativa anterior, se o servidor a indicou, também é conferida (paga → a
+        // Confirmação).
+        if (refused.reference) watch.follow(refused.reference)
+        return { kind: 'refused', step: 'ongoing', message }
+      case 'retry':
+        return retry(message)
+    }
+  }
+
+  return { attempt, container, productsCents }
+}

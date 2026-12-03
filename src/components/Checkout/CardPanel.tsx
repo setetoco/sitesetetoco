@@ -1,6 +1,5 @@
 'use client'
 
-import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
@@ -9,27 +8,24 @@ import { openCartFresh } from '@/components/Cart/purchasedCart'
 import { LoadingAnnouncer } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
-import { cartSummary, type CartLineData } from '@/lib/cart/lines'
+import type { CartLineData } from '@/lib/cart/lines'
 import { cardRejectionMessage } from '@/lib/checkout/cardMessages'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { installmentPlan } from '@/lib/payment'
-import type { Cart } from '@/payload-types'
 import { cn } from '@/utilities/cn'
 
-import { initiateCheckoutPayment } from './api'
 import { SCRIPT_TIMEOUT_MS } from './loadScript'
 import { watchBrickA11y } from './brickA11y'
 import { useCheckoutState } from './CheckoutState'
-import { BLOCKED, GENERIC, paymentRefusal, ROBOT } from './paymentRefusal'
-import { cartSecret, UNCHECKED, type usePixWatch } from './PixPanel'
+import { GENERIC } from './paymentRefusal'
+import { UNCHECKED, type usePixWatch } from './PixPanel'
 import {
   useMercadoPago,
   type BrickController,
   type CardFormData,
   type CardPaymentSettings,
 } from './useMercadoPago'
-import { useDeviceId } from './useDeviceId'
-import { useTurnstile } from './useTurnstile'
+import { usePaymentAttempt } from './usePaymentAttempt'
 
 /** O SDK ou o Brick não carregou (spec "Telas" 15, Falhas de carga): o Pix segue. */
 const FAILED = 'Não foi possível carregar o pagamento com cartão. Use o Pix ou tente de novo.'
@@ -387,14 +383,17 @@ export function CardPanel({
   watch,
   card,
 }: CardPanelProps) {
-  const { email, cpf, contact, delivery, shipping, save, requestFocus } = useCheckoutState()
-  const { cart, refreshCart } = useCart()
-  const cartID = (cart as Cart | undefined)?.id
+  const { email, cpf } = useCheckoutState()
   const router = useRouter()
-  const { getToken, container } = useTurnstile(turnstileSiteKey)
-  const readDeviceId = useDeviceId()
-  /** O total dos produtos que o resumo mostra: é ele que vai ao servidor. */
-  const productsCents = cartSummary(lines).subtotalCents
+  const {
+    attempt: send,
+    container,
+    productsCents,
+  } = usePaymentAttempt({
+    lines,
+    turnstileSiteKey,
+    watch,
+  })
 
   const { problem, sendingTotal, takeFocus } = card
   const [attempt, setAttempt] = useState(0)
@@ -425,29 +424,8 @@ export function CardPanel({
     const holder = formData.payer?.identification
     const holderCpf = holder?.type === 'CPF' ? (holder.number ?? '').replace(/\D/g, '') : ''
     if (!holderCpf) return { message: CPF_ONLY, action: 'retry' }
-    if (!cpf) {
-      requestFocus('cpf')
-      router.push('/checkout/entrega')
-      return 'left'
-    }
-    const turnstile = await getToken()
-    if (turnstile.token === null) {
-      // O painel saiu da tela no meio da verificação: nada foi enviado, nada a dizer.
-      if (turnstile.reason === 'left') return 'left'
-      return { message: turnstile.reason === 'blocked' ? BLOCKED : ROBOT, action: 'retry' }
-    }
-    if (cartID === undefined || !email || !contact || !delivery || !shipping) {
-      return { message: GENERIC, action: 'retry' }
-    }
-    // A recusa que o Pix guardou é de antes desta tentativa, que vai ao servidor agora (o
-    // frete ou o estado dela pode mudar).
-    watch.forgetProblem()
-    const outcome = await initiateCheckoutPayment({
-      cartID,
-      secret: cartSecret(),
-      currency: 'BRL',
-      customerEmail: email,
-      payment: {
+    const end = await send(
+      {
         method: 'card',
         token: formData.token,
         paymentMethodID: formData.payment_method_id,
@@ -455,21 +433,19 @@ export function CardPanel({
         installments: formData.installments,
         holderCpf,
       },
-      payer: { cpf },
-      contact,
-      delivery,
-      shipping: { service: shipping.service, seenCents: shipping.seenCents },
-      seenProductsCents: productsCents,
-      deviceId: readDeviceId(),
-      turnstileToken: turnstile.token,
-    })
-    if (outcome.ok) {
-      if (NOT_CHARGING.has(outcome.status)) {
-        return { message: cardRejectionMessage(outcome.statusDetail ?? ''), action: 'retry' }
+      // A recusa que o Pix guardou é de antes desta tentativa, que vai ao servidor agora (o
+      // frete ou o estado dela pode mudar).
+      watch.forgetProblem,
+    )
+    if (end.kind === 'left') return 'left'
+    if (end.kind === 'answered') {
+      const { status, statusDetail, reference } = end.outcome
+      if (NOT_CHARGING.has(status)) {
+        return { message: cardRejectionMessage(statusDetail ?? ''), action: 'retry' }
       }
-      // Cobrado: daqui em diante nenhum erro vira "tente de novo" (o `catch` do `submit`).
-      // O roteador falhou, a Confirmação abre numa carga nova.
-      const confirmation = `/checkout/confirmacao/${encodeURIComponent(outcome.reference)}`
+      // Cobrado: daqui em diante nenhum erro vira "tente de novo" (o `catch` do envio). O
+      // roteador falhou, a Confirmação abre numa carga nova.
+      const confirmation = `/checkout/confirmacao/${encodeURIComponent(reference)}`
       try {
         router.replace(confirmation)
       } catch {
@@ -477,34 +453,21 @@ export function CardPanel({
       }
       return 'paid'
     }
-    const refused = paymentRefusal(outcome)
-    const { message } = refused
-    switch (refused.action) {
+    const { message, productsCents: cents } = end
+    switch (end.step) {
       case 'confirm':
-        if (refused.changed === 'shipping') {
-          save({ shipping: { ...shipping, seenCents: refused.cents, ...refused.days } })
-          return { message, action: 'confirm' }
+        return {
+          message,
+          action: 'confirm',
+          ...(cents === undefined ? {} : { productsCents: cents }),
         }
-        // O resumo refeito pelo carrinho de agora, antes de pedir o "Confirmar".
-        await refreshCart().catch(() => undefined)
-        return { message, action: 'confirm', productsCents: refused.cents }
-      case 'delivery':
-        requestFocus({ field: 'postalCode', message })
-        router.push('/checkout/entrega')
-        return 'left'
       case 'wait':
-        watch.confirm(message, refused.reference)
         return { message, action: 'wait', confirming: true }
       case 'ongoing':
-        if (refused.reference) watch.follow(refused.reference)
         return { message, action: 'wait' }
       case 'cart':
-        // O carrinho de agora: se já foi comprado, o vigia da loja o tira do navegador
-        // (`PurchasedCartWatch`); se não chegar, a mensagem e o "Voltar ao carrinho".
-        await refreshCart().catch(() => undefined)
-        return { message, action: 'cart' }
-      default:
-        return { message, action: refused.action }
+      case 'retry':
+        return { message, action: end.step }
     }
   }
 
