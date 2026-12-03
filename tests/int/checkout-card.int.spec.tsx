@@ -1,15 +1,14 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { readFileSync } from 'node:fs'
 import { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { NOT_CHARGED } from '@/components/Checkout/CardPanel'
 import { CheckoutStateProvider, useCheckoutState } from '@/components/Checkout/CheckoutState'
 import { PaymentStep } from '@/components/Checkout/PaymentStep'
 import type { CardPaymentSettings } from '@/components/Checkout/useMercadoPago'
 import type { CartLineData } from '@/lib/cart/lines'
 import { cardRejectionMessage } from '@/lib/checkout/cardMessages'
 import type { CheckoutContact, CheckoutDelivery } from '@/lib/checkout/contract'
+import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { installmentPlan } from '@/lib/payment'
 import { TURNSTILE_TEST_SITE_KEY } from '@/lib/turnstile'
 
@@ -771,14 +770,21 @@ describe('CardPanel — envio', () => {
     },
   )
 
-  test('a recusa na tela vale para os mesmos status que não cobram no servidor (NOT_CHARGING)', () => {
-    // Lida do fonte: o módulo do servidor não carrega no navegador.
-    const source = readFileSync('src/payments/mercadopago/initiatePayment.ts', 'utf8')
-    const list = /const NOT_CHARGING = new Set\(\[([^\]]*)\]\)/.exec(source)
-    const server = [...(list?.[1] ?? '').matchAll(/'([^']+)'/g)].map((match) => match[1])
-    expect(server).toContain('rejected')
-    expect([...NOT_CHARGED].sort()).toEqual(server.sort())
+  test('os status que não cobram são uma lista só, a do servidor e da tela', () => {
+    expect([...NOT_CHARGING].sort()).toEqual(['cancelled', 'charged_back', 'refunded', 'rejected'])
   })
+
+  test.each([...NOT_CHARGING])(
+    '%s (não cobra) → a mensagem de recusa, sem ir à Confirmação',
+    async (status) => {
+      api.initiate.mockResolvedValueOnce(charged(status))
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+      expect(focusedText()).toBe(cardRejectionMessage(''))
+      expect(router.replace).not.toHaveBeenCalled()
+    },
+  )
 
   test.each([
     ['CNPJ', { type: 'CNPJ', number: '11222333000181' }],

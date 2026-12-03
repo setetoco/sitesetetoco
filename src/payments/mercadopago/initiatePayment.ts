@@ -13,6 +13,7 @@ import { brand } from '@/lib/brand'
 import { cpfSchema } from '@/lib/brFields'
 import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
+import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { shippingForCharge } from '@/lib/checkout/shippingCharge'
 import { formatBRL, TIME_ZONE } from '@/lib/locale'
 import { PAYMENT } from '@/lib/payment'
@@ -203,12 +204,7 @@ const UNCONFIRMED = 'Não conseguimos confirmar seu pagamento anterior. Tente de
 const SWITCH_FAILED =
   'Não foi possível trocar a forma de pagamento agora. Tente de novo em instantes.'
 
-/**
- * Status do MP que não tiram dinheiro do cliente (recusado, cancelado, estornado
- * ou contestado e devolvido). Qualquer outro, inclusive um desconhecido, conta como
- * cobrança: na dúvida, não cobra. Pix pendente só cobra se ele pagar o QR.
- */
-export const NOT_CHARGING = new Set(['rejected', 'cancelled', 'refunded', 'charged_back'])
+/** Pode cobrar: fora de `NOT_CHARGING`. Pix pendente só cobra se o cliente pagar o QR. */
 const charging = (p: PaymentSearchResult) =>
   !NOT_CHARGING.has(p.status ?? '') && !(p.status === 'pending' && p.payment_method_id === 'pix')
 

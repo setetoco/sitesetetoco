@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { cartSummary, type CartLineData } from '@/lib/cart/lines'
 import { cardRejectionMessage } from '@/lib/checkout/cardMessages'
+import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { installmentPlan } from '@/lib/payment'
 import type { Cart } from '@/payload-types'
 import { cn } from '@/utilities/cn'
@@ -32,13 +33,6 @@ import { useTurnstile } from './useTurnstile'
 const FAILED = 'Não foi possível carregar o pagamento com cartão. Use o Pix ou tente de novo.'
 /** O servidor só aceita o CPF do titular, e o Brick oferece também o CNPJ (spec "Telas" 15). */
 const CPF_ONLY = 'Use o CPF do titular do cartão.'
-/**
- * Os status do Mercado Pago que não cobram: só eles viram a mensagem de recusa. A mesma
- * lista do servidor (`NOT_CHARGING`, src/payments/mercadopago/initiatePayment.ts; um teste
- * de checkout-card.int.spec.tsx trava as duas iguais). Qualquer outro, inclusive um
- * desconhecido, vai à Confirmação: o valor pode estar reservado no cartão.
- */
-export const NOT_CHARGED = ['rejected', 'cancelled', 'refunded', 'charged_back']
 /** O prazo para o Brick ficar pronto (o script e o Brick): pendurado, vira a falha. */
 const READY_TIMEOUT_MS = 30_000
 
@@ -298,7 +292,7 @@ type CardPanelProps = {
  * Brick nunca vai: quem cobra é o servidor) e a identificação do aparelho, se o script de
  * segurança já a criou (`useDeviceId`). Nada do cartão fica no estado nem no
  * navegador. As respostas:
- * - recusado (os status de `NOT_CHARGED`, os que não cobram): a mensagem do
+ * - recusado (os status de `NOT_CHARGING`, os que não cobram): a mensagem do
  *   `status_detail` (`cardRejectionMessage`) com o foco, e o Brick volta ao formulário (a
  *   Promise rejeita) para outro cartão;
  * - qualquer outro status (`approved`, `in_process`, `pending`, `authorized`, um
@@ -401,7 +395,7 @@ export function CardPanel({
       turnstileToken: turnstile.token,
     })
     if (outcome.ok) {
-      if (NOT_CHARGED.includes(outcome.status)) {
+      if (NOT_CHARGING.has(outcome.status)) {
         return { message: cardRejectionMessage(outcome.statusDetail ?? ''), action: 'retry' }
       }
       router.replace(`/checkout/confirmacao/${encodeURIComponent(outcome.reference)}`)

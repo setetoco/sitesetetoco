@@ -1,6 +1,7 @@
 import { createLocalReq, type Payload } from 'payload'
 
 import type { CheckoutStatus } from '@/lib/checkout/contract'
+import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { saoPauloDayKey } from '@/lib/locale'
 import { idOf } from '@/lib/product/stock'
 import { safeErrorFields } from '@/lib/safeErrorFields'
@@ -10,7 +11,6 @@ import type {
   PaymentResponse,
   PaymentSearchResult,
 } from '@/payments/mercadopago/client'
-import { NOT_CHARGING } from '@/payments/mercadopago/initiatePayment'
 import { pixExpired, sameReference, settlePayment } from '@/payments/mercadopago/settle'
 import type { Order, Transaction } from '@/payload-types'
 
