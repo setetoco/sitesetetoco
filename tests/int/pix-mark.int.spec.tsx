@@ -31,13 +31,23 @@ describe('PixMark', () => {
   })
 
   test('cor pelo token `marca-pix` e 24 px fixos (mínimo do manual)', () => {
-    const { container } = render(<PixMark className="mt-1" />)
+    const { container } = render(<PixMark />)
     const svg = svgOf(container)
-    const classes = svg.getAttribute('class')!.split(' ')
-    expect(classes).toEqual(
-      expect.arrayContaining(['text-marca-pix', 'size-6', 'shrink-0', 'mt-1']),
+    expect(svg.getAttribute('class')!.split(' ').sort()).toEqual(
+      ['shrink-0', 'size-6', 'text-marca-pix'].sort(),
     )
     expect(svg.getAttribute('fill')).toBe('currentColor')
+  })
+
+  // Marca do Banco Central: quem usa não muda o tamanho nem a cor (a posição é do pai).
+  test('não aceita classes de quem usa: o tamanho e a cor seguem os fixos', () => {
+    const { container } = render(
+      // @ts-expect-error -- `className` não faz parte do contrato do `PixMark`
+      <PixMark className="size-10 text-feedback-erro-texto" />,
+    )
+    expect(svgOf(container).getAttribute('class')!.split(' ').sort()).toEqual(
+      ['shrink-0', 'size-6', 'text-marca-pix'].sort(),
+    )
   })
 
   test('o desenho da Simple Icons sem alteração', () => {
