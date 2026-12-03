@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 
+import { openCartFresh } from '@/components/Cart/purchasedCart'
 import { LoadingAnnouncer } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
@@ -531,7 +532,9 @@ export function CardPanel({
       ) : null}
       {view?.action === 'cart' ? (
         <Button asChild variant="secondary" size="md" className="justify-self-start">
-          <Link href="/carrinho">Voltar ao carrinho</Link>
+          <Link href="/carrinho" onClick={openCartFresh}>
+            Voltar ao carrinho
+          </Link>
         </Button>
       ) : null}
       {/* O fim da espera troca a mensagem sem mexer no foco: o leitor ouve por aqui. Desde o

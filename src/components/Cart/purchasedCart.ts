@@ -113,3 +113,16 @@ export function leavePurchasedCart(cartID: Cart['id'], url: string) {
   if (savedCartID() === String(cartID)) return
   loadWithoutCart(url, cartID)
 }
+
+/**
+ * O clique do "Voltar ao carrinho" que o pagamento mostra quando o servidor recusa o
+ * carrinho (já comprado, ou um item mudou): abre o `/carrinho` numa carga nova, em vez de
+ * pelo roteador. O carrinho é lido do servidor de novo, e o já comprado sai com o aviso
+ * (`PurchasedCartWatch`); pelo roteador, se a releitura do painel falhou, o `/carrinho`
+ * mostraria as linhas compradas que ainda estão na memória, sem aviso.
+ */
+export function openCartFresh(event: { preventDefault: () => void }) {
+  event.preventDefault()
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- carga nova de propósito: o roteador manteria o carrinho da memória
+  location.assign('/carrinho')
+}

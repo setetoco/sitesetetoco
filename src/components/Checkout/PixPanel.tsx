@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 
+import { openCartFresh } from '@/components/Cart/purchasedCart'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { cartSummary, type CartLineData } from '@/lib/cart/lines'
@@ -574,7 +575,9 @@ export function PixPanel({
           ) : null}
           {view?.action === 'cart' ? (
             <Button asChild variant="secondary" size="md">
-              <Link href="/carrinho">Voltar ao carrinho</Link>
+              <Link href="/carrinho" onClick={openCartFresh}>
+                Voltar ao carrinho
+              </Link>
             </Button>
           ) : label ? (
             <Button

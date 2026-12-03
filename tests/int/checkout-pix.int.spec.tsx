@@ -615,7 +615,15 @@ describe('PixPanel — respostas de erro', () => {
     await settle()
     expect(plugin.refreshCart).toHaveBeenCalledTimes(1)
     expect(focusedText()).toBe(message)
-    expect(within(panel()).getByRole('link', { name: 'Voltar ao carrinho' })).toBeTruthy()
+    const back = within(panel()).getByRole('link', { name: 'Voltar ao carrinho' })
+    // Numa carga nova da página: o carrinho é lido do servidor de novo e, comprado, sai com
+    // o aviso; pelo roteador, o `/carrinho` mostraria as linhas compradas que estão na memória.
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+    act(() => void back.dispatchEvent(click))
+    expect(click.defaultPrevented).toBe(true)
+    expect(assign).toHaveBeenCalledExactlyOnceWith('/carrinho')
   })
 
   test.each([
