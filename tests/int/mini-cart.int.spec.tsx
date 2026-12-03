@@ -502,6 +502,25 @@ describe('painel: "Finalizar compra" e "Ver carrinho completo"', () => {
     expect(dialog.contains(described)).toBe(true)
   })
 
+  // O carrinho da conta já comprado volta pelo login e segue à vista (o vigia só tira o de
+  // convidado): o painel trava como o resumo do `/carrinho`.
+  test.each([
+    ['com as linhas à venda', () => cartWith(vela())],
+    ['com linha indisponível', () => cartWith(vela(), esgotada())],
+  ])(
+    'carrinho já comprado, %s: "Finalizar compra" travado e ligado ao aviso de comprado',
+    (_case, cart) => {
+      renderMiniCart({ ...cart(), purchasedAt: '2026-12-01T14:59:00.000Z' })
+      const dialog = openPanel()
+      expect(within(dialog).queryByRole('link', { name: 'Finalizar compra' })).toBeNull()
+      const locked = within(dialog).getByRole('button', { name: 'Finalizar compra' })
+      expect(locked.getAttribute('aria-disabled')).toBe('true')
+      const described = document.getElementById(locked.getAttribute('aria-describedby') ?? '')
+      expect(described?.textContent).toBe('Este carrinho já foi comprado.')
+      expect(within(dialog).queryByText(reason)).toBeNull()
+    },
+  )
+
   test('ação em andamento: "Finalizar compra" fica aria-disabled até ela terminar', async () => {
     renderMiniCart(cartWith(vela()))
     const dialog = openPanel()

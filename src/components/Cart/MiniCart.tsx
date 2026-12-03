@@ -138,6 +138,10 @@ function MiniCartToggle({
     buttonRef,
   )
   const { subtotalCents, canCheckout } = cartSummary(shown)
+  // O carrinho da conta já comprado segue à vista (o vigia só tira o de convidado): trava
+  // como o resumo do `/carrinho` (`CartSummary` `purchased`).
+  const purchased = Boolean(cart?.purchasedAt)
+  const free = canCheckout && !purchased
   const [open, setOpen] = React.useState(false)
   const openedByHover = React.useRef(false)
   const closeTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -282,11 +286,15 @@ function MiniCartToggle({
               <Price cents={subtotalCents} />
             </p>
             <SubtotalAnnouncer subtotalCents={subtotalCents} />
-            {canCheckout ? null : (
-              <CheckoutLockedReason id={reasonId} className="mb-3 text-sm text-texto-primario" />
+            {free ? null : (
+              <CheckoutLockedReason
+                id={reasonId}
+                purchased={purchased}
+                className="mb-3 text-sm text-texto-primario"
+              />
             )}
             <CheckoutButton
-              canCheckout={canCheckout}
+              canCheckout={free}
               pending={actions.pending}
               reasonId={reasonId}
               variant="primary"

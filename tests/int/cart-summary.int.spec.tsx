@@ -211,6 +211,43 @@ describe('CartSummary — trava do carrinho já comprado (`purchased`)', () => {
     },
   )
 
+  test('comprado e com linha indisponível: a calculadora recebe o motivo das linhas, não o aviso de comprado', () => {
+    let given = ''
+    render(
+      <CartSummary
+        subtotalCents={7470}
+        canCheckout={false}
+        purchased
+        calculator={(lockedReasonId) => {
+          given = lockedReasonId
+          return null
+        }}
+      />,
+    )
+    const described = document.getElementById(given)
+    expect(described?.textContent).toBe(REASON)
+    // Só para o leitor de tela: à vista fica o aviso de comprado.
+    expect(described?.className).toContain('sr-only')
+    expect(within(summary()).getByText(PURCHASED).id).not.toBe(given)
+  })
+
+  test('comprado com as linhas à venda: a calculadora recebe o id do aviso à vista (não é usado: ela cota)', () => {
+    let given = ''
+    render(
+      <CartSummary
+        subtotalCents={7470}
+        canCheckout
+        purchased
+        calculator={(lockedReasonId) => {
+          given = lockedReasonId
+          return null
+        }}
+      />,
+    )
+    expect(screen.queryByText(REASON)).toBeNull()
+    expect(given).toBe(within(summary()).getByText(PURCHASED).id)
+  })
+
   test('o aviso fica logo acima do "Finalizar compra" do resumo, como o outro motivo', () => {
     render(<CartSummary subtotalCents={7470} canCheckout purchased />)
     const reason = within(summary()).getByText(PURCHASED)
