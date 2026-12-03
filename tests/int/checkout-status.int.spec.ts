@@ -321,6 +321,35 @@ describe('estado a partir da transação e do pedido', () => {
     })
   })
 
+  test.each([
+    ['sem o preço gravado', { unitPrice: null }],
+    ['sem o título gravado', { title: null }],
+    ['com o título em branco', { title: '  ' }],
+  ])(
+    'item do pedido %s → pago, sem resumo, e o aviso no log só com o id do pedido',
+    async (_, patch) => {
+      const a = await attempt()
+      const orderID = await paid(a)
+      const { items } = await payload.findByID({ collection: 'orders', id: orderID, depth: 0 })
+      await payload.update({
+        collection: 'orders',
+        id: orderID,
+        data: { items: items!.map((item) => ({ ...item, ...patch })) },
+      })
+      const log = vi.spyOn(payload.logger, 'warn')
+      try {
+        expect(await status(a.reference)).toEqual({
+          estado: 'pago',
+          pedido: orderID,
+          statusDetail: 'accredited',
+        })
+        expect(log.mock.calls).toEqual([[{ msg: expect.any(String), orderID }]])
+      } finally {
+        log.mockRestore()
+      }
+    },
+  )
+
   test('valor pago maior que os itens + o frete → desconto 0, e o aviso no log só com o id do pedido', async () => {
     const a = await attempt({ method: 'card' })
     const orderID = await paid(a)
