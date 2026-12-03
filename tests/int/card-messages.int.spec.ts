@@ -25,7 +25,7 @@ describe('cardRejectionMessage: status_detail do cartão recusado → texto para
     ],
     [
       'cc_rejected_call_for_authorize',
-      'O banco do cartão pede que você autorize este pagamento. Fale com ele e tente de novo, ou pague com Pix.',
+      'O banco do cartão pede que você autorize este pagamento. Fale com o banco e tente de novo, ou pague com Pix.',
     ],
     [
       'cc_rejected_card_disabled',
@@ -37,7 +37,7 @@ describe('cardRejectionMessage: status_detail do cartão recusado → texto para
     ],
     [
       'cc_rejected_duplicated_payment',
-      'Já existe um pagamento igual a este. Confira a fatura do cartão antes de tentar de novo.',
+      'Um pagamento igual a este acabou de ser feito. Confira no app do seu cartão se ele foi aprovado antes de tentar de novo.',
     ],
     [
       'cc_rejected_high_risk',
@@ -52,6 +52,14 @@ describe('cardRejectionMessage: status_detail do cartão recusado → texto para
       'Não foi possível aprovar o pagamento com este cartão. Use outro cartão ou pague com Pix.',
     ],
     ['cc_rejected_other_reason', 'O banco recusou o pagamento. Use outro cartão ou pague com Pix.'],
+    [
+      'cc_rejected_invalid_installments',
+      'Este cartão não aceita pagar nesse número de parcelas. Escolha outra opção, use outro cartão ou pague com Pix.',
+    ],
+    [
+      'cc_rejected_card_error',
+      'Não foi possível processar o cartão agora. Tente de novo em alguns minutos, use outro cartão ou pague com Pix.',
+    ],
   ])('%s', (statusDetail, message) => {
     expect(cardRejectionMessage(statusDetail)).toBe(message)
   })

@@ -16,17 +16,21 @@ const MESSAGES: Record<string, string> = {
   cc_rejected_bad_filled_other: 'Confira os dados do cartão e tente de novo.',
   cc_rejected_insufficient_amount: `O cartão não tem limite disponível para esta compra. ${OTHER_CARD}`,
   cc_rejected_call_for_authorize:
-    'O banco do cartão pede que você autorize este pagamento. Fale com ele e tente de novo, ou pague com Pix.',
+    'O banco do cartão pede que você autorize este pagamento. Fale com o banco e tente de novo, ou pague com Pix.',
   cc_rejected_card_disabled:
     'O cartão não está liberado para compras online. Fale com o banco, use outro cartão ou pague com Pix.',
   // Valor acima do teto do meio de pagamento (CAP, "Capacidade Máxima Permitida").
   cc_amount_rate_limit_exceeded: `O valor passa do limite permitido para este cartão. ${OTHER_CARD}`,
   cc_rejected_duplicated_payment:
-    'Já existe um pagamento igual a este. Confira a fatura do cartão antes de tentar de novo.',
+    'Um pagamento igual a este acabou de ser feito. Confira no app do seu cartão se ele foi aprovado antes de tentar de novo.',
   cc_rejected_high_risk: NOT_APPROVED,
   cc_rejected_max_attempts: `Você chegou ao limite de tentativas com este cartão. ${OTHER_CARD}`,
   cc_rejected_blacklist: NOT_APPROVED,
   cc_rejected_other_reason: `O banco recusou o pagamento. ${OTHER_CARD}`,
+  cc_rejected_invalid_installments:
+    'Este cartão não aceita pagar nesse número de parcelas. Escolha outra opção, use outro cartão ou pague com Pix.',
+  cc_rejected_card_error:
+    'Não foi possível processar o cartão agora. Tente de novo em alguns minutos, use outro cartão ou pague com Pix.',
 }
 
 export function cardRejectionMessage(statusDetail: string): string {
