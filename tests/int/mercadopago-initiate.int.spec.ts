@@ -12,6 +12,7 @@ import type {
   PaymentResponse,
 } from '@/payments/mercadopago/client'
 import type { CheckoutDeps } from '@/payments/mercadopago/initiatePayment'
+import { settlePayment } from '@/payments/mercadopago/settle'
 import type { Cart, Shipping as ShippingDoc } from '@/payload-types'
 
 import { checkoutData } from '../helpers/checkoutData'
@@ -720,6 +721,7 @@ const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo.'
 const IN_PROGRESS =
   'Seu pagamento anterior ainda está em andamento. Aguarde um instante antes de tentar de novo.'
 const PURCHASED = 'Este carrinho já foi comprado.'
+const UNCONFIRMED = 'Não conseguimos confirmar seu pagamento anterior. Tente de novo em instantes.'
 /**
  * As 2 recusas de tentativa em curso, com o `code` que a tela lê (sem ele, ela manda ao
  * carrinho) e a referência da tentativa que está em curso (a tela espera por ela). Corpo
@@ -1466,6 +1468,93 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
     }
   })
 
+  test('antigo pago e o webhook cria o pedido no meio do cancelamento (a leitura daqui acha a transação já liquidada) → 409 "já comprado", um pedido só, nada novo', async () => {
+    const inventory = (await payload.findByID({ collection: 'products', id: productID })).inventory
+    const { cart, old } = await recentPix(PIX_PENDING)
+    const readPending = getPaid
+    cancelPaid = async (id) => {
+      const approved = {
+        ...(await readPending(id)),
+        status: 'approved',
+        status_detail: 'accredited',
+      }
+      getPaid = async () => approved
+      // O webhook chega antes da nova leitura e fica com a transação.
+      const settled = await settlePayment(
+        await createLocalReq({}, payload),
+        approved as PaymentResponse,
+      )
+      expect(settled).toBe('order-created')
+      throw Object.assign(new Error('Payment cannot be cancelled'), { status: 400 })
+    }
+    try {
+      const { result, txs } = await initiateOn(cart, CARD)
+      expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+      expect(calls).toHaveLength(1) // só o Pix chegou ao MP: o cartão não foi cobrado
+      expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'succeeded']])
+      const orders = await payload.find({
+        collection: 'orders',
+        depth: 0,
+        where: { transactions: { equals: old.id } },
+      })
+      expect(orders.totalDocs).toBe(1)
+    } finally {
+      await payload.update({ collection: 'products', id: productID, data: { inventory } })
+    }
+  })
+
+  test.each([
+    ['valor diferente', () => PIX_PENDING, { transaction_amount: 1 }],
+    ['moeda diferente', () => PIX_PENDING, { currency_id: 'USD' }],
+    // Vencido que não cancelou deixaria a compra seguir: aprovado sem pedido, nunca.
+    [
+      'valor diferente, Pix já vencido',
+      () => pixExpiredFor(10 * 60_000),
+      { transaction_amount: 1 },
+    ],
+  ])(
+    'antigo aprovado no MP no meio do cancelamento e sem pedido aqui (%s) → 503 "não conseguimos confirmar", nunca "já comprado": nada criado nem cobrado, o erro no log',
+    async (_, pending, mismatch) => {
+      const { cart, old, paymentId } = await recentPix(pending())
+      const readPending = getPaid
+      cancelPaid = async () => {
+        // O MP diz aprovado, mas o `settlePayment` não o aplica: nenhum pedido nasce.
+        getPaid = async (id) => ({
+          ...(await readPending(id)),
+          status: 'approved',
+          status_detail: 'accredited',
+          ...mismatch,
+        })
+        throw Object.assign(new Error('Payment cannot be cancelled'), { status: 400 })
+      }
+      const logError = vi.spyOn(payload.logger, 'error')
+      events = []
+      const { result, txs } = await initiateOn(cart, CARD)
+      expect(result).toEqual({ error: true, status: 503, message: UNCONFIRMED })
+      expect(events).toEqual([`get:${paymentId}`, `cancel:${paymentId}`, `get:${paymentId}`])
+      expect(calls).toHaveLength(1) // só o Pix de antes chegou ao MP: o cartão não foi cobrado
+      expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+      const orders = await payload.find({
+        collection: 'orders',
+        depth: 0,
+        where: { transactions: { equals: old.id } },
+      })
+      expect(orders.totalDocs).toBe(0)
+      expect(logError.mock.calls.map(([entry]) => entry)).toEqual([
+        {
+          msg: 'Falha ao cancelar o Pix anterior no Mercado Pago',
+          transactionID: old.id,
+          errorName: 'Error',
+        },
+        {
+          msg: 'Pagamento aprovado com valor diferente da transação: pedido não criado',
+          paymentId,
+          transactionID: old.id,
+        },
+      ])
+    },
+  )
+
   test.each([
     ['rede', new Error('fetch failed'), 'pendente'],
     ['erro do MP', Object.assign(new Error('internal_error'), { status: 500 }), 'pendente'],
@@ -1910,6 +1999,35 @@ describe('carrinho comprado por um Pix: os outros Pix pendentes dele são cancel
     expect(orders.docs.map((o) => o.stockIssue ?? null).sort()).toEqual(
       [null, 'pagamento em dobro — reembolsar'].sort(),
     )
+  })
+
+  test('o outro Pix foi aprovado no MP com outro valor (sem pedido aqui) → 409 igual (o carrinho foi comprado pelo 1º), sem 2º pedido, e o erro no log', async () => {
+    const setup = await paidAndOpenPix()
+    const readOpen = getPaid
+    cancelPaid = async () => {
+      getPaid = async (id) => ({
+        ...(await readOpen(id)),
+        status: 'approved',
+        status_detail: 'accredited',
+        transaction_amount: 1,
+      })
+      throw Object.assign(new Error('Payment cannot be cancelled'), { status: 400 })
+    }
+    const logError = vi.spyOn(payload.logger, 'error')
+    const logWarn = vi.spyOn(payload.logger, 'warn')
+    await expectPurchased(setup, 'pending', [`cancel:${setup.openId}`, `get:${setup.openId}`])
+    expect(logError.mock.calls.map(([entry]) => (entry as { msg: string }).msg)).toEqual([
+      'Falha ao cancelar o Pix anterior no Mercado Pago',
+      'Pagamento aprovado com valor diferente da transação: pedido não criado',
+    ])
+    // Não é um Pix que ficou aberto: o aviso de "não cancelado" não sai.
+    expect(logWarn).not.toHaveBeenCalled()
+    const orders = await payload.find({
+      collection: 'orders',
+      depth: 0,
+      where: { transactions: { equals: setup.open.id } },
+    })
+    expect(orders.totalDocs).toBe(0)
   })
 
   // Nenhum Pix pago na leitura: o pagamento chega entre a leitura e o cancelamento.
