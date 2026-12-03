@@ -10,6 +10,7 @@ import type {
   PaymentResponse,
   PaymentSearchResult,
 } from '@/payments/mercadopago/client'
+import { NOT_CHARGING } from '@/payments/mercadopago/initiatePayment'
 import { pixExpired, sameReference, settlePayment } from '@/payments/mercadopago/settle'
 import type { Order, Transaction } from '@/payload-types'
 
@@ -19,8 +20,9 @@ import type { Order, Transaction } from '@/payload-types'
  * 10 s → lê o pagamento no MP e o aplica como o webhook (`settlePayment`), no máximo
  * 1 vez a cada 10 s por referência. Sem `paymentId` (a resposta do MP à criação não
  * foi gravada), os pagamentos são buscados no MP pela referência e aplicados um a um,
- * os aprovados primeiro; depois de uma falha, só os aprovados. O Pix lido fica junto da
- * última leitura (QR e validade, que só o MP tem) até a próxima.
+ * por estado de cobrança (os aprovados, os que ainda podem cobrar, os que não cobram);
+ * depois de uma falha, só os aprovados. O Pix lido fica junto da última leitura (QR e
+ * validade, que só o MP tem) até a próxima.
  */
 
 /** Espera pelo webhook antes de ler o MP, e intervalo mínimo entre leituras. */
@@ -63,9 +65,10 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
           // Sem resposta do MP gravada (cartão cobrado lá e não registrado aqui, webhook
           // perdido): a busca só aponta os pagamentos da referência; cada um é lido e
           // aplicado, e o `settlePayment` grava o `paymentId` do 1º que tem o valor certo.
-          // Por isso os aprovados vão primeiro: um recusado não fica com a tentativa.
+          // Por isso vão por estado de cobrança: um recusado não fica com a tentativa de
+          // um pagamento aprovado ou que o MP ainda pode aprovar.
           let failed = false
-          for (const found of approvedFirst(await mp.searchPayments(reference))) {
+          for (const found of byChargeState(await mp.searchPayments(reference))) {
             // Cada achado com a sua falha: a de um não impede os aprovados de serem aplicados.
             // Os outros param na 1ª falha: o pagamento que falhou pode ser o desta tentativa,
             // e um recusado aplicado depois ficaria com ela (`paymentId` gravado, tentativa
@@ -98,11 +101,17 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
   }
 }
 
-/** Os pagamentos achados, com os aprovados na frente (o resto na ordem em que veio). */
-const approvedFirst = (found: PaymentSearchResult[]): PaymentSearchResult[] => [
-  ...found.filter((p) => p.status === 'approved'),
-  ...found.filter((p) => p.status !== 'approved'),
-]
+/** 0: aprovado; 1: ainda pode cobrar (em análise, pendente, autorizado, desconhecido); 2: não cobra. */
+const chargeRank = ({ status }: PaymentSearchResult): number =>
+  status === 'approved' ? 0 : NOT_CHARGING.has(status ?? '') ? 2 : 1
+
+/**
+ * Os pagamentos achados por estado de cobrança: os aprovados, depois os que ainda podem
+ * cobrar (um Pix pendente também: o cliente pode pagá-lo) e, por último, os que não
+ * cobram (`NOT_CHARGING`). Em cada grupo, a ordem em que vieram.
+ */
+const byChargeState = (found: PaymentSearchResult[]): PaymentSearchResult[] =>
+  [...found].sort((a, b) => chargeRank(a) - chargeRank(b))
 
 async function findAttempt(payload: Payload, reference: string): Promise<Transaction | undefined> {
   const { docs } = await payload.find({

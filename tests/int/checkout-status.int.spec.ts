@@ -554,6 +554,7 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
   })
 
   const APPROVED = { status: 'approved', status_detail: 'accredited' } as const
+  const REJECTED = { status: 'rejected', status_detail: 'cc_rejected_other_reason' } as const
 
   test('a busca acha um recusado antes do aprovado → o aprovado é aplicado primeiro: pedido criado, pago', async () => {
     const a = await unanswered()
@@ -579,6 +580,63 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
       order: result!.pedido,
       mercadopago: { paymentId: a.paymentId },
     })
+  })
+
+  test.each([
+    ['em análise', { status: 'in_process', status_detail: 'pending_review_manual' }],
+    ['autorizado', { status: 'authorized', status_detail: 'pending_capture' }],
+    // O cliente ainda pode pagar o QR: conta como "ainda pode cobrar".
+    [
+      'Pix pendente',
+      { status: 'pending', status_detail: 'pending_waiting_transfer', payment_method_id: 'pix' },
+    ],
+    ['de status desconhecido', { status: 'novo_status', status_detail: 'novo_detalhe' }],
+  ] as const)(
+    'a busca acha um recusado antes de um pagamento %s → o que ainda pode cobrar é aplicado primeiro e fica com a tentativa; aprovado depois, o webhook cria o pedido',
+    async (_, change) => {
+      const a = await unanswered()
+      const rejectedId = String(Number(a.paymentId) + 1)
+      found = () => [
+        { id: rejectedId, status: 'rejected' },
+        { id: a.paymentId, status: change.status },
+      ]
+      // Os dois com a referência e o valor da tentativa: o 1º aplicado fica com ela.
+      mp = (id) =>
+        id === a.paymentId ? a.payment(change) : a.payment({ id: Number(rejectedId), ...REJECTED })
+      await a.at(11_000)
+      expect(reads).toEqual([a.paymentId, rejectedId])
+      expect(await a.tx()).toMatchObject({
+        status: 'pending',
+        mercadopago: { paymentId: a.paymentId, statusDetail: change.status_detail },
+      })
+
+      // O MP aprova depois: o webhook acha a tentativa pelo `paymentId` e cria o pedido.
+      const settled = await settlePayment(
+        await createLocalReq({}, payload),
+        a.payment({ ...change, ...APPROVED }) as PaymentResponse,
+      )
+      expect(settled).toBe('order-created')
+      expect((await a.tx()).status).toBe('succeeded')
+    },
+  )
+
+  test('a busca acha um cancelado, um em análise e um aprovado → lidos por estado de cobrança: o aprovado, o que ainda pode cobrar e, por último, o que não cobra', async () => {
+    const a = await unanswered()
+    const cancelledId = String(Number(a.paymentId) + 1)
+    const reviewId = String(Number(a.paymentId) + 2)
+    found = () => [
+      { id: cancelledId, status: 'cancelled' },
+      { id: reviewId, status: 'in_process' },
+      { id: a.paymentId, status: 'approved' },
+    ]
+    mp = (id) => {
+      if (id === a.paymentId) return a.payment(APPROVED)
+      return id === reviewId
+        ? a.payment({ id: Number(reviewId), status: 'in_process' })
+        : a.payment({ id: Number(cancelledId), status: 'cancelled', status_detail: 'by_collector' })
+    }
+    expect(await a.at(11_000)).toMatchObject({ estado: 'pago' })
+    expect(reads).toEqual([a.paymentId, reviewId, cancelledId])
   })
 
   test('um aprovado achado falha na leitura → vai ao log (só ids, nome e código do erro) e os outros aprovados achados são aplicados', async () => {
@@ -613,8 +671,6 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
     }
   })
 
-  const REJECTED = { status: 'rejected', status_detail: 'cc_rejected_other_reason' } as const
-
   test.each([
     ['um aprovado', APPROVED],
     ['um pagamento em análise', { status: 'in_process', status_detail: 'pending_review_manual' }],
@@ -625,8 +681,8 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
       const rejectedId = String(Number(a.paymentId) + 1)
       const rejected = { id: rejectedId, status: 'rejected' }
       const failing = { id: a.paymentId, status: change.status }
-      // O aprovado vai na frente mesmo vindo depois na busca; o resto, na ordem da busca.
-      found = () => (change.status === 'approved' ? [rejected, failing] : [failing, rejected])
+      // O recusado vem antes na busca e vai para o fim: só o que não cobra fica depois da falha.
+      found = () => [rejected, failing]
       // Os dois com a referência e o valor da tentativa: o recusado, aplicado, ficaria com ela.
       let down = true
       mp = (id) => {

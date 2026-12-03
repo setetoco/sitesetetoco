@@ -200,7 +200,7 @@ const SWITCH_FAILED =
  * ou contestado e devolvido). Qualquer outro, inclusive um desconhecido, conta como
  * cobrança: na dúvida, não cobra. Pix pendente só cobra se ele pagar o QR.
  */
-const NOT_CHARGING = new Set(['rejected', 'cancelled', 'refunded', 'charged_back'])
+export const NOT_CHARGING = new Set(['rejected', 'cancelled', 'refunded', 'charged_back'])
 const charging = (p: PaymentSearchResult) =>
   !NOT_CHARGING.has(p.status ?? '') && !(p.status === 'pending' && p.payment_method_id === 'pix')
 
