@@ -42,6 +42,8 @@ export type CardPaymentSettings = {
   callbacks: {
     onReady: () => void
     onError: (error: BrickError) => void
+    /** Os primeiros dígitos do cartão mudaram (doc "Callbacks adicionais"); nunca guardados. */
+    onBinChange?: (bin: string) => void
     /** Resolvida: pago (a tela segue); rejeitada: o Brick volta ao formulário. */
     onSubmit: (formData: CardFormData) => Promise<void>
   }

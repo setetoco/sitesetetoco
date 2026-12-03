@@ -77,10 +77,15 @@ const PAGE = `<!doctype html>
   </body>
 </html>`
 
-/** O que o Brick da página devolveu: os `formData` do "Pagar" e os erros do `onError`. */
+/**
+ * O que o Brick da página devolveu: os `formData` do "Pagar", os erros do `onError` e o
+ * que havia de erro a cada `onBinChange` (quantos erros o Brick já tinha dado quando o
+ * número mudou; os dígitos não são guardados).
+ */
 type BrickLog = {
   submits: { token: string; payer?: { identification?: { type?: string; number?: string } } }[]
   errors: { type: string; cause: string; message: string }[]
+  binChanges: number[]
 }
 
 /** Uma mensagem do Brick (o `<p>` depois do ícone do alerta) e o papel dela. */
@@ -124,7 +129,7 @@ async function openBrick({
         }
         brick: BrickLog
       }
-      w.brick = { submits: [], errors: [] }
+      w.brick = { submits: [], errors: [], binChanges: [] }
       let ready!: () => void
       const brickReady = new Promise<void>((resolve) => (ready = resolve))
       await new w.MercadoPago(publicKey, { locale: 'pt-BR' })
@@ -142,6 +147,9 @@ async function openBrick({
             onReady: () => ready(),
             onError: (error: BrickLog['errors'][number]) => {
               w.brick.errors.push({ type: error.type, cause: error.cause, message: error.message })
+            },
+            onBinChange: () => {
+              w.brick.binChanges.push(w.brick.errors.length)
             },
             // Como o `CardPanel` quando a cobrança não acontece: a Promise rejeita.
             onSubmit: (formData: BrickLog['submits'][number]) => {
@@ -388,6 +396,12 @@ describe('Card Payment Brick real — o que só o falso provava (Tarefa 16B2b)',
       ])
       expect(await messages(brick)).toEqual([{ text: NOT_ACCEPTED, role: 'alert' }])
       expect(await brick.locator('#cartao input[name="installments"]').count()).toBe(0)
+      // O `CardPanel` mostra "Aceitamos só cartão de crédito…" neste erro e o tira quando o
+      // número muda: o Brick avisa a mudança (`onBinChange`) antes do erro do cartão novo,
+      // nunca depois (o aviso não some logo que aparece).
+      const { binChanges } = await brickLog(brick)
+      expect(binChanges.length).toBeGreaterThan(0)
+      expect(binChanges.every((errorsBefore) => errorsBefore === 0)).toBe(true)
     } finally {
       await brick.context().close()
     }

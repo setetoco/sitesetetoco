@@ -575,6 +575,54 @@ describe('CardPanel — falhas de carga (o Pix segue)', () => {
     expect(lastBrick().unmount).toHaveBeenCalledTimes(1)
   })
 
+  // O Brick só mostra "Ocorreu um erro. Por favor, tente novamente mais tarde." para o cartão
+  // de débito ou pré-pago (tipos que a loja exclui): a loja diz o que aceita.
+  describe('cartão de um tipo que a loja não aceita (débito, pré-pago)', () => {
+    const CREDIT_ONLY = 'Aceitamos só cartão de crédito. Use um cartão de crédito ou pague com Pix.'
+    const notAllowed = () =>
+      act(() =>
+        lastBrick().settings.callbacks.onError({
+          type: 'non_critical',
+          cause: 'missing_payment_information',
+          message: 'payment_method_not_in_allowed_types',
+        }),
+      )
+
+    test('o Brick avisa o tipo não aceito → "Aceitamos só cartão de crédito…" anunciado, com o Brick na tela', async () => {
+      await renderStep()
+      await choose('Cartão de crédito')
+      const live = cardPanel()!.querySelector('[aria-live="polite"]')!
+      expect(live.textContent).toBe('')
+      notAllowed()
+      expect(live.textContent).toBe(CREDIT_ONLY)
+      expect(lastBrick().unmount).not.toHaveBeenCalled()
+      expect(cardPanel()!.textContent).not.toContain(FAILED)
+      expect(within(cardPanel()!).queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
+      expect(await axeViolations(cardPanel()!)).toEqual([])
+    })
+
+    test('o cliente digita outro número (o BIN muda): o aviso sai', async () => {
+      await renderStep()
+      await choose('Cartão de crédito')
+      notAllowed()
+      act(() => lastBrick().settings.callbacks.onBinChange?.('503143'))
+      expect(cardPanel()!.textContent).not.toContain(CREDIT_ONLY)
+    })
+
+    test('outro erro não crítico (BIN desconhecido): só a mensagem do Brick, nada da loja', async () => {
+      await renderStep()
+      await choose('Cartão de crédito')
+      act(() =>
+        lastBrick().settings.callbacks.onError({
+          type: 'non_critical',
+          cause: 'missing_payment_information',
+          message: 'no_payment_method_for_provided_bin',
+        }),
+      )
+      expect(cardPanel()!.textContent).not.toContain(CREDIT_ONLY)
+    })
+  })
+
   describe('erro crítico e o foco', () => {
     const fail = () =>
       act(() =>

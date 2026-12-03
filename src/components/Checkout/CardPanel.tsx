@@ -29,6 +29,14 @@ import { usePaymentAttempt } from './usePaymentAttempt'
 
 /** O SDK ou o Brick não carregou (spec "Telas" 15, Falhas de carga): o Pix segue. */
 const FAILED = 'Não foi possível carregar o pagamento com cartão. Use o Pix ou tente de novo.'
+/**
+ * O cartão é de um tipo que a loja exclui do Brick (débito, pré-pago; `brickCustomization`):
+ * o Brick só diz "Ocorreu um erro. Por favor, tente novamente mais tarde." (decisão do
+ * dono, 03/12/2026).
+ */
+const CREDIT_ONLY = 'Aceitamos só cartão de crédito. Use um cartão de crédito ou pague com Pix.'
+/** O `message` do `onError` do Brick para o tipo excluído (visto com o Brick real, test:net). */
+const TYPE_NOT_ALLOWED = 'payment_method_not_in_allowed_types'
 /** O servidor só aceita o CPF do titular, e o Brick oferece também o CNPJ (spec "Telas" 15). */
 const CPF_ONLY = 'Use o CPF do titular do cartão.'
 /** O prazo para o Brick ficar pronto (o script e o Brick): pendurado, vira a falha. */
@@ -156,7 +164,9 @@ const BRICK_HEIGHT = 'min-h-134 sm:min-h-104'
  * Entrega, as parcelas da loja e o tema pelos tokens. Pronto (`onReady`), o esqueleto
  * sai; falhou (sem SDK, `create` recusado, erro crítico ou sem ficar pronto no prazo), o
  * Brick é desmontado e fica a mensagem com "Tentar de novo" (o erro crítico que chega com
- * o foco dentro do Brick leva o foco à mensagem). Sai da tela, desmonta.
+ * o foco dentro do Brick leva o foco à mensagem). O cartão de um tipo que a loja exclui
+ * (débito, pré-pago): o Brick segue na tela, com o aviso do que a loja aceita, anunciado,
+ * até o número mudar. Sai da tela, desmonta.
  */
 function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: CardBrickProps) {
   const { mp, failed: sdkFailed } = useMercadoPago(publicKey)
@@ -164,6 +174,8 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
   const id = `cartao-${useId().replace(/[^a-zA-Z0-9-]/g, '')}`
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
   const broken = sdkFailed || status === 'failed'
+  /** O cartão digitado é de um tipo que a loja não aceita (até o número mudar). */
+  const [creditOnly, setCreditOnly] = useState(false)
   // O envio de agora (com o estado de agora), sem remontar o Brick a cada desenho.
   const submit = useEffectEvent((formData: CardFormData) => onSubmit(formData))
   const failureRef = useRef<HTMLParagraphElement>(null)
@@ -208,10 +220,15 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
           },
           // Não crítico (um token que falhou, por exemplo): o Brick mostra o dele.
           onError: (error) => {
-            if (!active || error.type !== 'critical') return
+            if (!active) return
+            if (error.message === TYPE_NOT_ALLOWED) setCreditOnly(true)
+            if (error.type !== 'critical') return
             focusFailureRef.current =
               document.getElementById(id)?.contains(document.activeElement) ?? false
             setStatus('failed')
+          },
+          onBinChange: () => {
+            if (active) setCreditOnly(false)
           },
           onSubmit: (formData) => submit(formData),
         },
@@ -253,6 +270,8 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
           <CardAlert ref={failureRef} focusable className="text-pretty">
             {FAILED}
           </CardAlert>
+        ) : creditOnly ? (
+          <CardAlert className="text-pretty">{CREDIT_ONLY}</CardAlert>
         ) : null}
       </div>
       {broken ? (
