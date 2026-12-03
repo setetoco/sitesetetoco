@@ -236,6 +236,47 @@ describe('endereço do plugin, que o checkout não usa (grava o grupo `delivery`
     expect((field!.admin as { hidden?: boolean } | undefined)?.hidden).toBe(true)
   })
 
+  test.each([
+    ['orders', 'shippingAddress'],
+    ['transactions', 'billingAddress'],
+  ])('%s: a aba que só tinha o %s some do painel; as outras ficam', async (slug, name) => {
+    const { collections } = await config
+    const tabs = collections
+      .find((c) => c.slug === slug)!
+      .fields.flatMap((f) => (f.type === 'tabs' ? f.tabs : []))
+    const shown = (tab: (typeof tabs)[number]) =>
+      (tab.admin as { condition?: (...args: never[]) => boolean } | undefined)?.condition?.() ??
+      true
+    const emptied = tabs.filter((tab) => deep(tab.fields, name))
+    expect(emptied).toHaveLength(1)
+    expect(shown(emptied[0]!)).toBe(false)
+    const others = tabs.filter((tab) => !deep(tab.fields, name))
+    expect(others.length).toBeGreaterThan(0)
+    for (const tab of others) expect(shown(tab)).toBe(true)
+  })
+
+  test('aba com outro campo à vista continua no painel', () => {
+    const [tabs] = hidePluginField(
+      [
+        {
+          type: 'tabs',
+          tabs: [
+            {
+              label: 'Mista',
+              fields: [
+                { name: 'shippingAddress', type: 'text' },
+                { name: 'outro', type: 'text' },
+              ],
+            },
+          ],
+        },
+      ],
+      'shippingAddress',
+    )
+    expect(tabs).toMatchObject({ type: 'tabs' })
+    expect((tabs as { tabs: { admin?: unknown }[] }).tabs[0]!.admin).toBeUndefined()
+  })
+
   test('campo que o plugin deixou de ter → erro na subida, não um painel com o campo de volta', () => {
     expect(() => hidePluginField([{ name: 'outro', type: 'text' }], 'shippingAddress')).toThrow(
       /shippingAddress/,

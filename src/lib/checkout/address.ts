@@ -23,8 +23,11 @@ export function addressMatchesCep(
   delivery: Pick<CheckoutDelivery, 'city' | 'state'>,
 ): boolean {
   if (!local) return true
+  const city = comparable(delivery.city)
+  // Cidade que fica vazia sem a pontuação não bate com nada, nem com outra vazia.
   return (
     comparable(local.uf) === comparable(delivery.state) &&
-    comparable(local.cidade) === comparable(delivery.city)
+    city !== '' &&
+    comparable(local.cidade) === city
   )
 }

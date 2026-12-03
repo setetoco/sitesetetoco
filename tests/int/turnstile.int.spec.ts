@@ -262,22 +262,21 @@ describe('conferência do token (siteverify)', () => {
     expect(logged()).toBe('Turnstile: recusado (invalid-input-secret, internal-error)')
   })
 
-  // Códigos do siteverify (documentação da Cloudflare, 03/12/2026): estes dois vêm do token
-  // do visitante (vencido, repetido ou malformado); os outros indicam problema da loja.
-  test.each([['timeout-or-duplicate'], ['invalid-input-response']])(
-    'recusa causada pelo visitante (%s) → aviso, não erro',
-    async (code) => {
-      const cf = cloudflare(() => json({ success: false, 'error-codes': [code] }))
-      expect(await verifyTurnstile('tok', null, { fetch: cf.fetch, secretKey: 'seg' })).toBe(false)
-      expect(warned()).toBe(`Turnstile: recusado (${code})`)
-      expect(logged()).toBe('')
-    },
-  )
+  // Códigos do siteverify (documentação da Cloudflare, 03/12/2026). Só o token vencido ou
+  // repetido é com certeza do visitante; `invalid-input-response` também aparece quando a
+  // chave pública e o segredo não são do mesmo widget (problema da loja): fica como erro.
+  test('recusa causada pelo visitante (timeout-or-duplicate) → aviso, não erro', async () => {
+    const cf = cloudflare(() => json({ success: false, 'error-codes': ['timeout-or-duplicate'] }))
+    expect(await verifyTurnstile('tok', null, { fetch: cf.fetch, secretKey: 'seg' })).toBe(false)
+    expect(warned()).toBe('Turnstile: recusado (timeout-or-duplicate)')
+    expect(logged()).toBe('')
+  })
 
   test.each([
     ['missing-input-secret'],
     ['invalid-input-secret'],
     ['missing-input-response'],
+    ['invalid-input-response'],
     ['bad-request'],
     ['internal-error'],
     ['codigo-novo-da-cloudflare'],
@@ -285,6 +284,15 @@ describe('conferência do token (siteverify)', () => {
     const cf = cloudflare(() => json({ success: false, 'error-codes': [code] }))
     await verifyTurnstile('tok', null, { fetch: cf.fetch, secretKey: 'seg' })
     expect(logged()).toBe(`Turnstile: recusado (${code})`)
+    expect(warned()).toBe('')
+  })
+
+  test('código do visitante junto com um fora do formato (descartado do log) → erro', async () => {
+    const cf = cloudflare(() =>
+      json({ success: false, 'error-codes': ['timeout-or-duplicate', 'Codigo_Novo', 42] }),
+    )
+    await verifyTurnstile('tok', null, { fetch: cf.fetch, secretKey: 'seg' })
+    expect(logged()).toBe('Turnstile: recusado (timeout-or-duplicate)')
     expect(warned()).toBe('')
   })
 
@@ -327,8 +335,8 @@ describe('conferência do token (siteverify)', () => {
       fetch: cf.fetch,
       secretKey: '0x4SegredoDaLoja',
     })
-    expect(warned()).toBe('Turnstile: recusado (timeout-or-duplicate)')
-    expect(logged()).toBe('')
+    expect(logged()).toBe('Turnstile: recusado (timeout-or-duplicate)')
+    expect(warned()).toBe('')
   })
 
   test('sem resposta em 5 s → aborta e dá false', async () => {

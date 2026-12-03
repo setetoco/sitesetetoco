@@ -57,15 +57,12 @@ export function requestIp(headers: Headers): string | null {
 }
 
 /**
- * Códigos do `siteverify` causados pelo token do visitante (documentação da Cloudflare,
- * "Error codes reference"): token vencido, repetido ou malformado. Os outros
- * (`missing-input-secret`, `invalid-input-secret`, `missing-input-response`, `bad-request`,
- * `internal-error`) indicam problema da loja ou da Cloudflare.
+ * O único código do `siteverify` que é com certeza do visitante (documentação da
+ * Cloudflare, "Error codes reference"): token vencido ou já usado. Os outros indicam
+ * problema da loja ou da Cloudflare, ou podem indicar: `invalid-input-response` (token
+ * inválido) também vem quando a chave pública e o segredo não são do mesmo widget.
  */
-const VISITOR_CODES: ReadonlySet<string> = new Set([
-  'timeout-or-duplicate',
-  'invalid-input-response',
-])
+const VISITOR_CODE = 'timeout-or-duplicate'
 
 /**
  * Motivos da recusa para o log: só o que tem o formato dos códigos da Cloudflare
@@ -81,7 +78,7 @@ const errorCodes = (raw: unknown): string[] =>
  * resposta estranha, rede fora ou 5 s sem resposta dão `false` (segurança antes
  * de disponibilidade). A recusa vai para o log com os códigos da Cloudflare
  * (segredo errado ou vencido não pode recusar todo cliente sem rastro): aviso
- * quando todos os códigos são do token do visitante, erro no resto; token e
+ * quando o único código é o do token vencido ou repetido, erro no resto; token e
  * segredo nunca vão para log.
  */
 export async function verifyTurnstile(
@@ -105,10 +102,12 @@ export async function verifyTurnstile(
     }
     const result = (await res.json()) as { success?: unknown; 'error-codes'?: unknown }
     if (result.success === true) return true
-    const codes = errorCodes(result['error-codes'])
-    // Só token do visitante (vencido, repetido ou malformado) é aviso; código da loja,
-    // desconhecido ou nenhum é erro: alguém precisa olhar.
-    const byVisitor = codes.length > 0 && codes.every((code) => VISITOR_CODES.has(code))
+    const raw: unknown = result['error-codes']
+    const codes = errorCodes(raw)
+    // Aviso só quando tudo o que veio é o código do visitante; código da loja, desconhecido,
+    // fora do formato (descartado do log) ou nenhum é erro: alguém precisa olhar.
+    const byVisitor =
+      Array.isArray(raw) && raw.length > 0 && raw.every((code) => code === VISITOR_CODE)
     const message = `Turnstile: recusado (${codes.join(', ') || 'sem código'})`
     if (byVisitor) console.warn(message)
     else console.error(message)

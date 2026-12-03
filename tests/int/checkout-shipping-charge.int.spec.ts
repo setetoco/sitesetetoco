@@ -186,6 +186,10 @@ describe('addressMatchesCep', () => {
     )
   })
 
+  test('cidade que fica vazia sem a pontuação, dos dois lados → não bate', () => {
+    expect(addressMatchesCep({ cidade: '-', uf: 'SP' }, { city: '...', state: 'SP' })).toBe(false)
+  })
+
   test('UF diferente → não bate', () => {
     expect(addressMatchesCep({ cidade: 'São Paulo', uf: 'SP' }, { ...sp, state: 'RJ' })).toBe(false)
   })
