@@ -1698,6 +1698,54 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
     expect(txs.map((t) => t.id)).toEqual([other!.id])
   })
 
+  // Decisão do dono (03/12/2026), "na dúvida, não cobra": o Pix aberto é cancelado mesmo
+  // quando a tentativa nova acaba recusada por outra tentativa em curso do carrinho.
+  test.each([
+    [
+      'outro Pix ainda sem resposta do MP → 409 "em andamento"',
+      { status: 'pending', paymentMethodId: 'pix' },
+      refusedInProgress,
+    ],
+    [
+      'um cartão ainda sem resposta do MP → 409 "sendo confirmado"',
+      { status: 'pending', paymentMethodId: 'master' },
+      refusedConfirming,
+    ],
+    [
+      'outra tentativa sendo liquidada pelo webhook → 409 "sendo confirmado"',
+      { status: 'processing', paymentMethodId: 'pix' },
+      refusedConfirming,
+    ],
+  ] as const)(
+    'o carrinho tem %s com a referência dela, e o Pix à vista é cancelado no MP antes da recusa; nada criado',
+    async (_, { status, paymentMethodId }, refusal) => {
+      const { cart, old, paymentId } = await recentPix(PIX_PENDING)
+      // Tentativa de outra aba, criada agora (há menos de 2 min).
+      const other = await payload.create({
+        collection: 'transactions',
+        data: {
+          customerEmail: 'cliente@exemplo.com.br',
+          amount: 12350,
+          currency: 'BRL',
+          cart: cart.id,
+          paymentMethod: 'mercadopago',
+          status,
+          mercadopago: { reference: crypto.randomUUID(), paymentMethodId },
+        },
+      })
+      events = []
+      const { result, txs } = await initiateOn(cart, PIX)
+      expect(result).toEqual(refusal(other.mercadopago!.reference!))
+      expect(events).toEqual([`get:${paymentId}`, `cancel:${paymentId}`])
+      expect(txs.map((t) => [t.id, t.status]).sort()).toEqual(
+        [
+          [old.id, 'cancelled'],
+          [other.id, status],
+        ].sort(),
+      )
+    },
+  )
+
   test('transação gravada com a impressão digital do checkout (itens cobrados, frete, endereço, contato e e-mail)', async () => {
     const { txs } = await initiate(PIX)
     const { contact, delivery } = checkoutData()
