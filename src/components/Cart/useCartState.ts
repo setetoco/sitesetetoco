@@ -62,9 +62,13 @@ function watchSavedCartRemoval(onRemoved: () => void) {
  *
  * O carrinho de convidado já comprado, saindo do navegador (`PurchasedCartWatch`): `loading`
  * até a página recarregar. Ninguém desenha as linhas dele, e o "Adicionar" espera
- * (`useCartActions`) em vez de pôr o item num carrinho que já virou pedido.
+ * (`useCartActions`) em vez de pôr o item num carrinho que já virou pedido. A tela que segura
+ * a saída (o Pagamento acompanhando um pagamento, `holdsPurchased`) segue com o carrinho.
  */
-export function useCartState(timeoutMs = 10_000): {
+export function useCartState(
+  timeoutMs = 10_000,
+  { holdsPurchased = false }: { holdsPurchased?: boolean } = {},
+): {
   state: 'loading' | 'empty' | 'error' | 'ready'
 } {
   const cart = useCart().cart as Cart | undefined
@@ -102,7 +106,9 @@ export function useCartState(timeoutMs = 10_000): {
     return () => clearTimeout(timer)
   }, [waiting, timedOut, timeoutMs])
 
-  const leaving = usePurchasedCartLeaving()
+  // A tela que segura a saída (`holdsPurchased`) diz isso aqui, no próprio desenho: o vigia
+  // só fica sabendo no efeito dela, um desenho depois.
+  const leaving = usePurchasedCartLeaving() && !holdsPurchased
   if (leaving) return { state: 'loading' }
   const state = waiting ? (timedOut ? 'error' : 'loading') : cart?.items?.length ? 'ready' : 'empty'
   return { state }

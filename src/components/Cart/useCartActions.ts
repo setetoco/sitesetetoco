@@ -205,11 +205,11 @@ let handledVisibility: Event | undefined
  * Se sair ainda na espera do `add` (pelo carrinho salvo ou pela vez na fila), o
  * pedido não é feito e o toast de erro avisa.
  */
-export function useCartActions() {
+export function useCartActions({ holdsPurchased = false }: { holdsPurchased?: boolean } = {}) {
   const plugin = useCart()
   const cart = plugin.cart as Cart | undefined
   const { isLoading } = plugin
-  const { state } = useCartState()
+  const { state } = useCartState(undefined, { holdsPurchased })
   // Ações deste componente na fila ou em andamento.
   const [queued, setQueued] = useState(0)
   const stock = useSyncExternalStore(routeStock.subscribe, routeStock.read, routeStock.readOnServer)

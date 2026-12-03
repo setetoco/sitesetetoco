@@ -82,7 +82,8 @@ const noticeMarked = () => sessionStorage.getItem('cart_purchased_notice') !== n
 function Screen({ hold = false }: { hold?: boolean }) {
   const exit = usePurchasedCartExit(hold)
   const leaving = usePurchasedCartLeaving()
-  const actions = useCartActions()
+  const actions = useCartActions({ holdsPurchased: hold })
+  drawn.push(actions.state)
   const plugin = useFakeCart() as { refreshCart: () => Promise<void> }
   return (
     <>
@@ -96,6 +97,9 @@ function Screen({ hold = false }: { hold?: boolean }) {
     </>
   )
 }
+
+/** O estado do carrinho em cada desenho da tela, na ordem. */
+let drawn: string[] = []
 
 /** O que a tela vê agora. */
 const seen = (): { exit: boolean; leaving: boolean; cart: string } =>
@@ -113,6 +117,7 @@ beforeEach(() => {
   vi.stubGlobal('sessionStorage', memoryStorage())
   replace = vi.fn<(url: string) => void>()
   openAt(PRODUCT)
+  drawn = []
   saveGuestCart()
 })
 
@@ -390,6 +395,22 @@ describe('PurchasedCartWatch — a tela que segura a saída', () => {
     expect(seen()).toEqual({ exit: false, leaving: false, cart: 'ready' })
     expect(replace).not.toHaveBeenCalled()
     expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
+  })
+
+  // O vigia só sabe que a tela segura depois do efeito dela: sem a tela dizer ao estado do
+  // carrinho que segura, um desenho sairia `loading` (o esqueleto), e o Pagamento
+  // desmontaria o Brick com o cartão digitado.
+  test('a tela que segura entra junto com o carrinho comprado → nenhum desenho dela no esqueleto', () => {
+    render(shop(BOUGHT, <Screen hold />))
+    expect(seen()).toEqual({ exit: false, leaving: false, cart: 'ready' })
+    expect(drawn.length).toBeGreaterThan(0)
+    expect(drawn).not.toContain('loading')
+  })
+
+  test('sem segurar, o carrinho comprado fica no esqueleto desde o 1º desenho', () => {
+    render(shop(BOUGHT))
+    expect(drawn.length).toBeGreaterThan(0)
+    expect(new Set(drawn)).toEqual(new Set(['loading']))
   })
 })
 

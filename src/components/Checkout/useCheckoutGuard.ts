@@ -76,7 +76,7 @@ export function useCheckoutGuard(
 ): { status: 'checking' | 'ready' | 'error'; lines: CartLineData[] } {
   const cart = useCart().cart as Cart | undefined
   // Um `useCartActions` por tela: o mesmo estado e estoque da `/carrinho`.
-  const { stock, state: cartState } = useCartActions()
+  const { stock, state: cartState } = useCartActions({ holdsPurchased: paying })
   const checkout = useCheckoutState()
   const { requestFocus } = checkout
   const router = useRouter()
