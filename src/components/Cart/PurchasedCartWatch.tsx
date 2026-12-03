@@ -100,8 +100,12 @@ export function PurchasedCartWatch({ children }: { children: ReactNode }) {
     if (takePurchasedCartNotice()) toast.error(PURCHASED_CART)
   }, [])
 
+  // O carrinho cuja saída já foi pedida: navegar pela loja antes de a recarga acontecer
+  // (o link do Next troca o endereço) não a pede de novo.
+  const left = useRef<Cart['id'] | undefined>(undefined)
   useEffect(() => {
-    if (!leaving || holds.current > 0) return
+    if (!leaving || holds.current > 0 || left.current === purchasedID) return
+    left.current = purchasedID
     leavePurchasedCart(purchasedID, isCheckoutPath(pathname) ? '/carrinho' : samePage())
   }, [leaving, purchasedID, pathname])
 

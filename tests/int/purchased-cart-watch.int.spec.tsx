@@ -8,6 +8,7 @@ import {
   usePurchasedCartExit,
   usePurchasedCartLeaving,
 } from '@/components/Cart/PurchasedCartWatch'
+import { hasGuestCart } from '@/components/Cart/purchasedCart'
 import { useCartActions } from '@/components/Cart/useCartActions'
 import type { Cart } from '@/payload-types'
 
@@ -201,6 +202,48 @@ describe('PurchasedCartWatch — enquanto a página sai', () => {
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Adicionar' })))
     expect(server).not.toHaveBeenCalled()
     expect(toasts.success).not.toHaveBeenCalled()
+  })
+
+  // A recarga pode não acontecer (o cliente a cancelou com Esc, ou o navegador não deixou
+  // apagar as chaves): a tela não fica no esqueleto para sempre.
+  test('a página não saiu em 10 s → o carrinho dá erro (a tela mostra "recarregar"), não o esqueleto para sempre', () => {
+    vi.useFakeTimers()
+    try {
+      render(shop(BOUGHT))
+      expect(seen().cart).toBe('loading')
+      act(() => void vi.advanceTimersByTime(9_999))
+      expect(seen().cart).toBe('loading')
+      act(() => void vi.advanceTimersByTime(1))
+      expect(seen()).toEqual({ exit: true, leaving: true, cart: 'error' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('navegar pela loja com a saída já pedida não pede a saída de novo', () => {
+    const { rerender } = render(shop(BOUGHT))
+    expect(replace).toHaveBeenCalledExactlyOnceWith(PRODUCT)
+    // O link do Next troca o endereço antes de a recarga acontecer.
+    openAt('/busca?q=vela')
+    rerender(shop(BOUGHT))
+    expect(replace).toHaveBeenCalledTimes(1)
+    expect(seen()).toMatchObject({ leaving: true, cart: 'loading' })
+  })
+
+  // Recarregar com as chaves ainda lá traria o mesmo carrinho comprado de volta, sem fim.
+  test('o navegador não deixa apagar as chaves → não recarrega (sem laço), e as telas seguem sem as linhas', () => {
+    const storage = memoryStorage()
+    vi.stubGlobal('localStorage', {
+      ...storage,
+      removeItem: () => {
+        throw new Error('bloqueado')
+      },
+    })
+    saveGuestCart()
+    render(shop(BOUGHT))
+    expect(replace).not.toHaveBeenCalled()
+    expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
+    expect(seen()).toMatchObject({ leaving: true, cart: 'loading' })
   })
 
   test('o carrinho lido de novo chega comprado (a aba voltou à vista) → sai do mesmo jeito', async () => {
@@ -450,6 +493,21 @@ describe('PurchasedCartWatch — o aviso na carga nova', () => {
     expect(savedKeys()).toEqual([null, null])
     expect(replace).toHaveBeenCalledExactlyOnceWith(PRODUCT)
     expect(toasts.error).not.toHaveBeenCalled()
+  })
+})
+
+describe('no servidor (sem `window`)', () => {
+  test('`hasGuestCart` não toca no `localStorage` (o Node avisaria a cada página) e diz "não"', () => {
+    const getItem = vi.fn(() => 'segredo')
+    vi.stubGlobal('localStorage', { getItem })
+    vi.stubGlobal('window', undefined)
+    try {
+      expect(hasGuestCart()).toBe(false)
+      expect(getItem).not.toHaveBeenCalled()
+    } finally {
+      // O `afterEach` usa o `window`.
+      vi.unstubAllGlobals()
+    }
   })
 })
 

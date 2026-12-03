@@ -61,7 +61,7 @@ function watchSavedCartRemoval(onRemoved: () => void) {
  * `error` é recarregar a página (`CartLoadError`).
  *
  * O carrinho de convidado já comprado, saindo do navegador (`PurchasedCartWatch`): `loading`
- * até a página recarregar. Ninguém desenha as linhas dele, e o "Adicionar" espera
+ * até a página recarregar (não recarregou no prazo: `error`). Ninguém desenha as linhas dele, e o "Adicionar" espera
  * (`useCartActions`) em vez de pôr o item num carrinho que já virou pedido. A tela que segura
  * a saída (o Pagamento acompanhando um pagamento, `holdsPurchased`) segue com o carrinho.
  */
@@ -109,7 +109,16 @@ export function useCartState(
   // A tela que segura a saída (`holdsPurchased`) diz isso aqui, no próprio desenho: o vigia
   // só fica sabendo no efeito dela, um desenho depois.
   const leaving = usePurchasedCartLeaving() && !holdsPurchased
-  if (leaving) return { state: 'loading' }
+  // A recarga da saída pode não vir (cancelada com Esc, ou o navegador não deixou apagar as
+  // chaves): no mesmo prazo, `error` em vez do esqueleto para sempre.
+  const [exitTimedOut, setExitTimedOut] = useState(false)
+  if (!leaving && exitTimedOut) setExitTimedOut(false)
+  useEffect(() => {
+    if (!leaving || exitTimedOut) return
+    const timer = setTimeout(() => setExitTimedOut(true), timeoutMs)
+    return () => clearTimeout(timer)
+  }, [leaving, exitTimedOut, timeoutMs])
+  if (leaving) return { state: exitTimedOut ? 'error' : 'loading' }
   const state = waiting ? (timedOut ? 'error' : 'loading') : cart?.items?.length ? 'ready' : 'empty'
   return { state }
 }

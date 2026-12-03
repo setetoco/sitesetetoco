@@ -9,8 +9,12 @@ import type { Cart } from '@/payload-types'
  */
 const CART_KEYS = ['cart', 'cart_secret'] as const
 
-/** O navegador guarda um carrinho de convidado (o segredo dele)? `localStorage` bloqueado: não. */
+/**
+ * O navegador guarda um carrinho de convidado (o segredo dele)? `localStorage` bloqueado:
+ * não. No servidor também não, sem tocar no `localStorage` (o Node avisaria a cada página).
+ */
 export function hasGuestCart(): boolean {
+  if (typeof window === 'undefined') return false
   try {
     return localStorage.getItem('cart_secret') !== null
   } catch {
@@ -103,5 +107,9 @@ export function leavePurchasedCart(cartID: Cart['id'], url: string) {
     // bloqueado: o carrinho sai sem o aviso
   }
   removeCartKeys(cartID)
+  // O navegador não deixou apagar as chaves: recarregar traria o mesmo carrinho comprado de
+  // volta, sem fim. A página fica; as telas seguem sem as linhas dele e, no prazo do
+  // carrinho, mostram o erro com "recarregar" (`useCartState`).
+  if (savedCartID() === String(cartID)) return
   loadWithoutCart(url, cartID)
 }
