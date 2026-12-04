@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useForm } from 'react-hook-form'
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { BrField } from '@/components/store/BrField'
 import { ErrorSummary } from '@/components/store/ErrorSummary'
@@ -15,14 +15,14 @@ const ERRORS = [
   { fieldId: 'cpf', message: 'Informe o CPF.' },
 ]
 
-type Props = { errors: typeof ERRORS; focusKey?: number }
+type Props = { errors: typeof ERRORS; focusKey?: number; onLeave?: () => void }
 
 /** Um formulário de verdade: um `Field` simples e um `BrField` com máscara. */
-function Form({ errors, focusKey }: Props) {
+function Form({ errors, focusKey, onLeave }: Props) {
   const { control } = useForm<{ cpf: string }>({ defaultValues: { cpf: '' } })
   return (
     <form noValidate>
-      <ErrorSummary errors={errors} focusKey={focusKey} />
+      <ErrorSummary errors={errors} focusKey={focusKey} onLeave={onLeave} />
       <Field id="email" label="E-mail" error="Informe o e-mail." />
       <BrField control={control} name="cpf" kind="cpf" label="CPF" />
       <button type="submit">Continuar</button>
@@ -123,6 +123,30 @@ describe('ErrorSummary (docs/design.md, Formulários 4)', () => {
     rerender(<Form errors={[]} focusKey={2} />)
     rerender(<Form errors={ERRORS} focusKey={2} />)
     expect(document.activeElement).toBe(summary())
+  })
+
+  test('some com o foco nele (ou num link dele): chama o `onLeave`, uma vez', () => {
+    const onLeave = vi.fn()
+    const { rerender } = render(<Form errors={ERRORS} focusKey={1} onLeave={onLeave} />)
+    expect(document.activeElement).toBe(summary())
+    rerender(<Form errors={[]} focusKey={1} onLeave={onLeave} />)
+    expect(onLeave).toHaveBeenCalledTimes(1)
+    rerender(<Form errors={[]} focusKey={1} onLeave={onLeave} />)
+    expect(onLeave).toHaveBeenCalledTimes(1)
+
+    rerender(<Form errors={ERRORS} focusKey={2} onLeave={onLeave} />)
+    within(summary()).getAllByRole('link')[0]!.focus()
+    rerender(<Form errors={[]} focusKey={2} onLeave={onLeave} />)
+    expect(onLeave).toHaveBeenCalledTimes(2)
+  })
+
+  test('some com o foco fora dele: o `onLeave` não é chamado (o foco fica onde está)', () => {
+    const onLeave = vi.fn()
+    const { rerender } = render(<Form errors={ERRORS} focusKey={1} onLeave={onLeave} />)
+    screen.getByLabelText('E-mail').focus()
+    rerender(<Form errors={[]} focusKey={1} onLeave={onLeave} />)
+    expect(onLeave).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(screen.getByLabelText('E-mail'))
   })
 
   test('axe sem violações', async () => {

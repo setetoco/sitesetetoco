@@ -1919,6 +1919,166 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
 })
 
 /**
+ * Lote da etapa 11, grupo G8a: o resumo de erros e o foco. O foco nunca cai no `body`, o
+ * link do resumo sempre tem aonde ir e o erro da escolha do frete só fala do envio que o
+ * cliente fez.
+ */
+describe('DeliveryForm: resumo de erros e foco (G8a)', () => {
+  const NOT_FOUND: Reply = { status: 404, body: { erro: 'naoEncontrado' } }
+  const NAME_TEXT = 'Digite seu nome e sobrenome.'
+  const chooseError = () => within(shippingCard()).queryByText(CHOOSE_TEXT)
+
+  /** "Alterar": tudo salvo, com o PAC, e o formulário aberto com a cotação ainda em curso. */
+  async function openSavedWhileQuoting() {
+    const reply = pending()
+    route.mockReturnValue(reply.promise)
+    const { rerender } = render(shop(false))
+    act(() =>
+      checkout.save({
+        email: EMAIL,
+        contact: CONTACT,
+        cpf: CPF,
+        delivery: DELIVERY,
+        shipping: {
+          service: 'pac',
+          seenCents: 1890,
+          minDays: 6,
+          maxDays: 9,
+          chegaAte: '2026-11-26',
+        },
+      }),
+    )
+    rerender(shop())
+    await waitFor(() => expect(route).toHaveBeenCalled())
+    return reply
+  }
+
+  test('o endereço à vista sem linha vendável fica à vista quando a cotação passa a ser possível: o foco não sai do campo', async () => {
+    const reply = pending()
+    route.mockReturnValue(reply.promise)
+    const { rerender } = render(page(true, []))
+    const street = field('Rua / Avenida')
+    street.focus()
+    change('Rua / Avenida', 'Rua das Flores')
+    rerender(page(true, LINES))
+    await settle()
+    expectAddressVisible()
+    expectVisible(cepField())
+    expect(document.activeElement).toBe(street)
+    expect(street.value).toBe('Rua das Flores')
+  })
+
+  test('sem linha vendável e depois com: a resposta do CEP troca o CEP grande pela linha do lugar, como sempre', async () => {
+    route.mockResolvedValue(ok(NO_PLACE))
+    const { rerender } = render(page(true, []))
+    typeCep(DELIVERY.postalCode)
+    rerender(page(true, LINES))
+    await waitFor(() => radio('PAC'))
+    expectHidden(cepField())
+    expectVisible(placeLine())
+    expectAddressVisible()
+  })
+
+  test('a recotação do mesmo CEP é recusada com o foco em "Trocar CEP": o foco vai ao CEP, que volta com o erro', async () => {
+    route.mockResolvedValueOnce(ok(PAULISTA)).mockResolvedValue(NOT_FOUND)
+    const { rerender } = render(shop())
+    typeCep(DELIVERY.postalCode)
+    await revealed()
+    changeCepButton().focus()
+    expect(document.activeElement).toBe(changeCepButton())
+    // os itens mudam: o mesmo CEP é cotado de novo (400 ms depois)
+    rerender(page(true, [{ ...VELA, quantity: 3 }]))
+    await waitFor(() => expectVisible(cepField()), { timeout: 2000 })
+    expectHidden(changeCepButton())
+    expect(document.activeElement).toBe(cepField())
+  })
+
+  test('envio durante a consulta: o link do resumo leva ao erro da escolha no cartão (ainda não há opções)', async () => {
+    await openSavedWhileQuoting()
+    await submit()
+    await waitFor(() => expect(summaryTexts()).toEqual([CHOOSE_TEXT]))
+    const link = within(summary()!).getByRole('link', { name: CHOOSE_TEXT })
+    // cancelado: o foco foi movido pela loja
+    expect(fireEvent.click(link)).toBe(false)
+    const error = chooseError()!.closest('[id]')
+    expect(document.activeElement).toBe(error)
+    expect(link.getAttribute('href')).toBe(`#${error!.id}`)
+  })
+
+  test('envio durante a consulta: quando a cotação chega com o serviço marcado, o foco sai do resumo que some e vai ao rádio marcado', async () => {
+    const reply = await openSavedWhileQuoting()
+    await submit()
+    await waitFor(() => expect(document.activeElement).toBe(summary()))
+    await reply.resolve(ok(BOTH))
+    await waitFor(() => expect(radio('PAC').checked).toBe(true))
+    expect(summary()).toBeNull()
+    expect(document.activeElement).toBe(radio('PAC'))
+  })
+
+  test('o resumo some com o foco em outro lugar: o foco fica onde está (WCAG 3.2.2)', async () => {
+    const reply = await openSavedWhileQuoting()
+    await submit()
+    await waitFor(() => expect(document.activeElement).toBe(summary()))
+    const name = field('Nome completo')
+    fireEvent.blur(summary()!)
+    name.focus()
+    await reply.resolve(ok(BOTH))
+    await waitFor(() => expect(radio('PAC').checked).toBe(true))
+    expect(summary()).toBeNull()
+    expect(document.activeElement).toBe(name)
+  })
+
+  test('trocar o CEP depois de um envio com outro erro: o erro da escolha não aparece durante a consulta (havia escolha no envio)', async () => {
+    route.mockResolvedValueOnce(ok(BOTH))
+    render(shop())
+    fillValid()
+    await waitFor(() => radio('PAC'))
+    pick('PAC')
+    change('Nome completo', '')
+    await submit()
+    await waitFor(() => expect(summaryTexts()).toEqual([NAME_TEXT]))
+    const reply = pending()
+    route.mockReturnValue(reply.promise)
+    fireEvent.click(changeCepButton())
+    typeCep('20010000')
+    await waitFor(() => expect(optionsSkeleton()).not.toBeNull())
+    expect(chooseError()).toBeNull()
+    expect(summaryTexts()).toEqual([NAME_TEXT])
+    await reply.resolve(ok(BOTH))
+    await waitFor(() => expect(radio('PAC').checked).toBe(true))
+    expect(chooseError()).toBeNull()
+  })
+
+  test('envio sem CEP e depois o CEP: "Informe o CEP." sai do campo e do resumo, e o erro da escolha espera o próximo envio', async () => {
+    const reply = pending()
+    route.mockReturnValue(reply.promise)
+    render(shop())
+    fillIdentification()
+    await submit()
+    await waitFor(() => expect(summaryTexts()).toEqual(['Informe o CEP.']))
+    typeCep(DELIVERY.postalCode)
+    await waitFor(() => expect(optionsSkeleton()).not.toBeNull())
+    expect(chooseError()).toBeNull()
+    expect(summary()).toBeNull()
+    expect(cepError()).toBeNull()
+    await reply.resolve(ok(BOTH))
+    await waitFor(() => radio('PAC'))
+    expect(chooseError()).toBeNull()
+    // o endereço apareceu: os erros dele, do envio anterior, entram; o do CEP e o da escolha, não
+    expect(summaryTexts()).not.toContain('Informe o CEP.')
+    expect(summaryTexts()).not.toContain(CHOOSE_TEXT)
+    // o próximo envio, sem escolha, diz
+    change('Rua / Avenida', DELIVERY.street)
+    change('Número', DELIVERY.number)
+    change('Bairro', DELIVERY.district)
+    change('Cidade', DELIVERY.city)
+    change('UF', DELIVERY.state)
+    await submit()
+    await waitFor(() => expect(summaryTexts()).toEqual([CHOOSE_TEXT]))
+  })
+})
+
+/**
  * 13D1: `onRestored` diz à tela que os dados salvos já voltaram (o CEP e o
  * serviço do estado ou do carrinho). Até lá o Total muda sem ação do cliente, e
  * o resumo fica calado (WCAG 4.1.3).

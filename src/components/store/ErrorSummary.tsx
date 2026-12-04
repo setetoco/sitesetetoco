@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useId, useRef } from 'react'
+import React, { useEffect, useId, useLayoutEffect, useRef } from 'react'
 
 import { Icon } from '@/components/ui/icon'
 import { cn } from '@/utilities/cn'
@@ -16,6 +16,11 @@ type Props = {
    * a 1ª vez que aparece.
    */
   focusKey?: unknown
+  /**
+   * O resumo saiu da tela (os erros acabaram) com o foco nele: quem usa diz aonde o foco
+   * vai. Sem a prop, o navegador o deixa no `body`.
+   */
+  onLeave?: () => void
   className?: string
 }
 
@@ -42,6 +47,7 @@ export function ErrorSummary({
   errors,
   title = 'Corrija os campos marcados:',
   focusKey,
+  onLeave,
   className,
 }: Props) {
   const ref = useRef<HTMLElement>(null)
@@ -57,12 +63,32 @@ export function ErrorSummary({
     ref.current?.focus()
   }, [visible, focusKey])
 
+  // O foco está no resumo (nele ou num link): o React não avisa do `blur` de quem sai da tela.
+  const focusInside = useRef(false)
+  const leave = useRef(onLeave)
+  // Antes do efeito abaixo, na mesma rodada: ele chama o `onLeave` deste desenho.
+  useLayoutEffect(() => {
+    leave.current = onLeave
+  })
+  // Antes da pintura: o foco não chega a ser visto no `body`.
+  useLayoutEffect(() => {
+    if (visible || !focusInside.current) return
+    focusInside.current = false
+    leave.current?.()
+  }, [visible])
+
   if (!visible) return null
   return (
     <section
       ref={ref}
       tabIndex={-1}
       aria-labelledby={titleId}
+      onFocus={() => {
+        focusInside.current = true
+      }}
+      onBlur={() => {
+        focusInside.current = false
+      }}
       className={cn(
         'rounded-controle border border-feedback-erro-texto bg-feedback-erro-fundo px-4 py-3 text-feedback-erro-texto',
         className,

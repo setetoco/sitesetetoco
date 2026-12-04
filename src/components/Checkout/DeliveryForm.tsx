@@ -360,6 +360,15 @@ export function DeliveryForm({
     }
   }, [hydrated, takeFocusRequest, setFocus, setError, uid])
 
+  // O CEP válido que chega ao campo tira o erro de formato ou de campo vazio do envio anterior
+  // (o formulário só confere de novo no blur, e a cotação deste CEP já está na tela). O da
+  // rota e o do Pagamento têm dono: a resposta da cotação e o blur.
+  useEffect(() => {
+    if (cep === null) return
+    const type = getFieldState('postalCode').error?.type
+    if (type && type !== 'server' && type !== 'payment') clearErrors('postalCode')
+  }, [cep, getFieldState, clearErrors])
+
   /** A rota respondeu por este CEP com endereço (ou sem) para preencher à mão. */
   const answered =
     view.status === 'ready' || (view.status === 'error' && view.erro === 'indisponivel')
@@ -443,30 +452,42 @@ export function DeliveryForm({
     setPaymentRefused(false)
   }
 
-  // Sem linha vendável a rota não é chamada (a guarda da 13D já leva ao carrinho): à vista, por defesa.
-  const addressShown = !canQuote || revealed
+  /**
+   * Sem linha vendável a rota não é chamada (a guarda da 13D já leva ao carrinho): o endereço
+   * e o CEP à vista, por defesa. Uma vez à vista assim, ficam (a cotação passar a ser possível
+   * não os esconde: o foco pode estar neles) até a resposta do CEP, que troca a tela como sempre.
+   */
+  const [unquoted, setUnquoted] = useState(false)
+  if (!canQuote && !unquoted) setUnquoted(true)
+  if (unquoted && canQuote && answered) setUnquoted(false)
+  const addressShown = unquoted || revealed
   /**
    * O CEP grande: até haver endereço, sem cotação possível, com o CEP em correção ou
    * recusado no Pagamento.
    */
-  const heroShown = !revealed || !canQuote || fixingCep || paymentRefused
+  const heroShown = !revealed || unquoted || fixingCep || paymentRefused
   const isShown = (name: Name) =>
     name === 'postalCode' ? heroShown : ADDRESS_FIELDS.includes(name) ? addressShown : true
 
   /** O pedido de foco para quando a tela trocar: o CEP ("Trocar CEP") ou o endereço (envio). */
   const focusNext = useRef<'cep' | 'address' | null>(null)
   const heroRef = useRef<HTMLDivElement>(null)
+  const placeRef = useRef<HTMLDivElement>(null)
   // Antes da pintura (o navegador ainda não tirou o foco do campo escondido): o foco nunca cai no `body`.
   useLayoutEffect(() => {
     const wanted = focusNext.current
     if (heroShown) {
-      if (wanted !== 'cep') return
+      // A linha do lugar saiu da tela com o foco em "Trocar CEP" (a recotação do mesmo CEP
+      // foi recusada): o foco vai ao CEP, que voltou com o erro. Fora dela, fica onde está.
+      const fromPlace = placeRef.current?.contains(document.activeElement) ?? false
+      if (wanted !== 'cep' && !fromPlace) return
       focusNext.current = null
       // Direto no input: o `setFocus` do react-hook-form espera um `setTimeout`, e até lá o
       // foco cairia no `body` (o botão em foco acabou de sair da tela).
       const input = document.getElementById(`${uid}postalCode`) as HTMLInputElement | null
       input?.focus()
-      input?.select()
+      // "Trocar CEP": o texto selecionado, para digitar por cima.
+      if (wanted === 'cep') input?.select()
       return
     }
     // O CEP grande saiu da tela com o foco nele: vai ao 1º campo vazio do endereço (o Número
@@ -508,11 +529,19 @@ export function DeliveryForm({
         ? NO_DELIVERY
         : null
   /**
-   * Depois de um envio, sem opção marcada e com um CEP válido que a rota não recusou: o
-   * erro da escolha (consultando também; some quando há escolha). Sem cotação, quem fala é
-   * o aviso do cartão.
+   * O último envio foi feito com um CEP válido e sem opção marcada (consultando também). O
+   * envio com escolha, ou sem CEP, não cobra a escolha depois: trocar o CEP não traz o erro
+   * de volta, e o CEP digitado depois do envio espera o próximo.
    */
-  const shippingMissing = submitCount > 0 && !chosen && cep !== null && !noQuote && !serverError
+  const [choiceAsked, setChoiceAsked] = useState(false)
+  if (choiceAsked && chosen) setChoiceAsked(false)
+  /**
+   * O erro da escolha: desde esse envio até haver escolha, com um CEP válido que a rota não
+   * recusou. Sem cotação, quem fala é o aviso do cartão.
+   */
+  const shippingMissing = choiceAsked && !chosen && cep !== null && !noQuote && !serverError
+  /** Há rádios na tela (a cotação respondeu com opções). */
+  const hasOptions = view.status === 'ready' && view.body.opcoes.length > 0
   const shippingIds = useMemo(
     () => ({
       firstOption: `${uid}shipping`,
@@ -607,8 +636,14 @@ export function DeliveryForm({
             const message = own?.type === error.type ? own.message : error.message
             return [{ fieldId: idOf(name), message }]
           }),
+          // Sem rádios (consultando), o link leva ao erro do cartão.
           ...(shippingMissing
-            ? [{ fieldId: shippingIds.firstOption, message: CHOOSE_SHIPPING }]
+            ? [
+                {
+                  fieldId: hasOptions ? shippingIds.firstOption : shippingIds.error,
+                  message: CHOOSE_SHIPPING,
+                },
+              ]
             : []),
         ]
 
@@ -618,6 +653,19 @@ export function DeliveryForm({
    * gravado nem navega.
    */
   const focusNoQuote = () => document.getElementById(shippingIds.noQuote)?.focus()
+
+  /**
+   * O resumo saiu da tela com o foco nele, sem ação do cliente (a cotação chegou com o serviço
+   * marcado): o foco vai ao rádio marcado, o que resolveu o erro; sem ele, ao "Continuar".
+   */
+  const submitRef = useRef<HTMLButtonElement>(null)
+  const focusAfterSummary = () => {
+    const first = document.getElementById(shippingIds.firstOption)
+    const checked = first
+      ?.closest('[role="radiogroup"]')
+      ?.querySelector<HTMLElement>('input:checked')
+    ;(checked ?? submitRef.current)?.focus()
+  }
 
   /** Pedido de envio já aceito: o botão fica "Enviando…" até a troca de tela. */
   const [leaving, setLeaving] = useState(false)
@@ -671,12 +719,13 @@ export function DeliveryForm({
           focusNoQuote()
           return
         }
+        setChoiceAsked(!chosen && cep !== null)
         // dentro do evento: o `onValid` grava o pedido de foco (um `ref`)
         return handleSubmit(onValid, onInvalid)(event)
       }}
       className="flex flex-col gap-4.5"
     >
-      <ErrorSummary errors={summaryErrors} focusKey={submitCount} />
+      <ErrorSummary errors={summaryErrors} focusKey={submitCount} onLeave={focusAfterSummary} />
 
       <Card
         step="01"
@@ -773,6 +822,7 @@ export function DeliveryForm({
 
         {/* `.cep-loc`: o lugar do CEP e "Trocar CEP", no lugar do CEP grande. */}
         <div
+          ref={placeRef}
           data-slot="cep-place"
           hidden={heroShown}
           className="mb-4 flex min-h-11 items-center gap-2 rounded-controle border border-borda-padrao bg-superficie-elevada pl-3.5 text-sm"
@@ -930,7 +980,7 @@ export function DeliveryForm({
         />
         {/* `.ship-err-wrap`: sem `role="alert"` (quem anuncia é o resumo, que recebe o foco). */}
         {shippingMissing ? (
-          <CardAlert id={shippingIds.error} className="mt-2.5">
+          <CardAlert id={shippingIds.error} focusable={!hasOptions} className="mt-2.5">
             {CHOOSE_SHIPPING}
           </CardAlert>
         ) : null}
@@ -949,6 +999,7 @@ export function DeliveryForm({
               Enter num campo chega como clique neste botão, e o `Button` travado o cancela
               antes do `submit` do formulário: o clique responde aqui (na captura). */}
           <Button
+            ref={submitRef}
             type="submit"
             variant="highlight"
             size="lg"
