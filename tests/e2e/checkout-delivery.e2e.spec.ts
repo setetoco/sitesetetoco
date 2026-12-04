@@ -418,6 +418,39 @@ test.describe('Entrega do checkout', () => {
     ).toEqual([0, RIO.masked.length, RIO.masked.length])
   })
 
+  test('envio durante a consulta: o link do resumo leva ao erro do frete; a cotação chega e o foco vai ao rádio marcado, nunca ao body', async ({
+    page,
+  }) => {
+    await rioWithPacInCart(page)
+    await cartToDelivery(page)
+    await expectRioAddress(page)
+    await submitValidDelivery(page)
+    // "Alterar": a Entrega volta preenchida (o CPF em memória), com a cotação presa.
+    const release = await hold(page, `${base}/carrinho/frete`, 'POST')
+    await page.getByRole('link', { name: 'Alterar entrega' }).click()
+    await expect(page).toHaveURL(entrega)
+    await expect(field(page, 'CPF')).not.toHaveValue('')
+    await expect(deliveryOptions(page)).toHaveCount(0)
+    await continueButton(page).click()
+
+    const choose = 'Escolha uma forma de envio.'
+    await expect(errorSummary(page)).toBeFocused()
+    await expect(errorSummary(page).getByRole('link')).toHaveText([choose])
+    // Sem rádios na tela, o link leva ao erro no cartão do frete.
+    await errorSummary(page).getByRole('link', { name: choose }).click()
+    const shipping = form(page).getByRole('region', { name: 'Forma de envio', exact: true })
+    await expect(shipping.locator('p[tabindex="-1"]').filter({ hasText: choose })).toBeFocused()
+    await expectNoAxeViolations(page)
+
+    // O foco de volta ao resumo (um link dele), e a cotação chega com o PAC salvo.
+    await errorSummary(page).getByRole('link', { name: choose }).focus()
+    release()
+    await expect(deliveryOption(page, PAC)).toBeChecked()
+    await expect(errorSummary(page)).toHaveCount(0)
+    await expect(deliveryOption(page, PAC)).toBeFocused()
+    expect(page.url()).toBe(entrega)
+  })
+
   test('outro CEP troca rua, bairro, cidade, UF e o frete; número e complemento ficam', async ({
     page,
   }) => {
