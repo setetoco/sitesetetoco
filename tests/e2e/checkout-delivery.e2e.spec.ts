@@ -467,6 +467,9 @@ test.describe('Entrega do checkout', () => {
     await expect(page).toHaveURL(entrega)
     await expect(field(page, 'CPF')).not.toHaveValue('')
     await field(page, 'Nome completo').fill('')
+    // O erro do blur aparece antes do clique (ele desloca a tela, e o clique no meio erraria o botão).
+    await field(page, 'Nome completo').blur()
+    await expect(form(page).getByText('Digite seu nome e sobrenome.')).toBeVisible()
     await continueButton(page).click()
 
     const choose = 'Escolha uma forma de envio.'
