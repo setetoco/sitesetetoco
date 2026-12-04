@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useId, useLayoutEffect, useRef } from 'react'
+import React, { useEffect, useEffectEvent, useId, useLayoutEffect, useRef } from 'react'
 
 import { Icon } from '@/components/ui/icon'
 import { cn } from '@/utilities/cn'
@@ -65,16 +65,12 @@ export function ErrorSummary({
 
   // O foco está no resumo (nele ou num link): o React não avisa do `blur` de quem sai da tela.
   const focusInside = useRef(false)
-  const leave = useRef(onLeave)
-  // Antes do efeito abaixo, na mesma rodada: ele chama o `onLeave` deste desenho.
-  useLayoutEffect(() => {
-    leave.current = onLeave
-  })
+  const leave = useEffectEvent(() => onLeave?.())
   // Antes da pintura: o foco não chega a ser visto no `body`.
   useLayoutEffect(() => {
     if (visible || !focusInside.current) return
     focusInside.current = false
-    leave.current?.()
+    leave()
   }, [visible])
 
   if (!visible) return null

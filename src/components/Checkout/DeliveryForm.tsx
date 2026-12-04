@@ -148,6 +148,13 @@ const SUMMARY_TEXT: Partial<Record<Name, { type: string; message: string }>> = {
   state: { type: 'invalid_value', message: 'Selecione a UF.' },
 }
 
+/** O rádio marcado do grupo de opções de envio (achado pelo id da 1ª opção); `null` sem escolha. */
+const checkedOption = (firstOptionId: string) =>
+  document
+    .getElementById(firstOptionId)
+    ?.closest('[role="radiogroup"]')
+    ?.querySelector<HTMLElement>('input:checked') ?? null
+
 /**
  * De onde cada campo nasce ("Alterar" e F5, spec "Telas" 14): o estado do
  * checkout (o CPF só se ainda estiver em memória) e o e-mail da conta, que
@@ -581,10 +588,9 @@ export function DeliveryForm({
     const active = document.activeElement
     if (active && active !== document.body) return
     // O rádio marcado ou o 1º; sem opções, o que sobrou: o botão, o aviso ou o CEP recusado.
-    const first = document.getElementById(shippingIds.firstOption)
     const target =
-      first?.closest('[role="radiogroup"]')?.querySelector<HTMLElement>('input:checked') ??
-      first ??
+      checkedOption(shippingIds.firstOption) ??
+      document.getElementById(shippingIds.firstOption) ??
       document.getElementById(shippingIds.retry) ??
       document.getElementById(shippingIds.noQuote) ??
       document.getElementById(`${uid}postalCode`)
@@ -660,11 +666,7 @@ export function DeliveryForm({
    */
   const submitRef = useRef<HTMLButtonElement>(null)
   const focusAfterSummary = () => {
-    const first = document.getElementById(shippingIds.firstOption)
-    const checked = first
-      ?.closest('[role="radiogroup"]')
-      ?.querySelector<HTMLElement>('input:checked')
-    ;(checked ?? submitRef.current)?.focus()
+    ;(checkedOption(shippingIds.firstOption) ?? submitRef.current)?.focus()
   }
 
   /** Pedido de envio já aceito: o botão fica "Enviando…" até a troca de tela. */
