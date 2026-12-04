@@ -1,9 +1,11 @@
 'use client'
 
-import React, { useEffect, useEffectEvent, useId, useLayoutEffect, useRef } from 'react'
+import React, { useEffect, useId, useRef } from 'react'
 
 import { Icon } from '@/components/ui/icon'
 import { cn } from '@/utilities/cn'
+
+import { useFocusLeave } from './useFocusLeave'
 
 type Props = {
   /** Um item por campo com erro, na ordem dos campos na tela. */
@@ -63,15 +65,7 @@ export function ErrorSummary({
     ref.current?.focus()
   }, [visible, focusKey])
 
-  // O foco está no resumo (nele ou num link): o React não avisa do `blur` de quem sai da tela.
-  const focusInside = useRef(false)
-  const leave = useEffectEvent(() => onLeave?.())
-  // Antes da pintura: o foco não chega a ser visto no `body`.
-  useLayoutEffect(() => {
-    if (visible || !focusInside.current) return
-    focusInside.current = false
-    leave()
-  }, [visible])
+  const focusLeave = useFocusLeave(visible, onLeave)
 
   if (!visible) return null
   return (
@@ -79,12 +73,7 @@ export function ErrorSummary({
       ref={ref}
       tabIndex={-1}
       aria-labelledby={titleId}
-      onFocus={() => {
-        focusInside.current = true
-      }}
-      onBlur={() => {
-        focusInside.current = false
-      }}
+      {...focusLeave}
       className={cn(
         'rounded-controle border border-feedback-erro-texto bg-feedback-erro-fundo px-4 py-3 text-feedback-erro-texto',
         className,

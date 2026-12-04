@@ -1928,8 +1928,8 @@ describe('DeliveryForm: resumo de erros e foco (G8a)', () => {
   const NAME_TEXT = 'Digite seu nome e sobrenome.'
   const chooseError = () => within(shippingCard()).queryByText(CHOOSE_TEXT)
 
-  /** "Alterar": tudo salvo, com o PAC, e o formulário aberto com a cotação ainda em curso. */
-  async function openSavedWhileQuoting() {
+  /** "Alterar": tudo salvo (com o PAC, ou sem frete) e o formulário aberto com a cotação ainda em curso. */
+  async function openSavedWhileQuoting({ service = true } = {}) {
     const reply = pending()
     route.mockReturnValue(reply.promise)
     const { rerender } = render(shop(false))
@@ -1939,29 +1939,39 @@ describe('DeliveryForm: resumo de erros e foco (G8a)', () => {
         contact: CONTACT,
         cpf: CPF,
         delivery: DELIVERY,
-        shipping: {
-          service: 'pac',
-          seenCents: 1890,
-          minDays: 6,
-          maxDays: 9,
-          chegaAte: '2026-11-26',
-        },
+        ...(service
+          ? {
+              shipping: {
+                service: 'pac',
+                seenCents: 1890,
+                minDays: 6,
+                maxDays: 9,
+                chegaAte: '2026-11-26',
+              },
+            }
+          : {}),
       }),
     )
     rerender(shop())
     await waitFor(() => expect(route).toHaveBeenCalled())
     return reply
   }
+  /** Envia durante a consulta e segue o link do resumo: o foco fica no erro da escolha, no cartão. */
+  async function focusChooseError() {
+    await submit()
+    await waitFor(() => expect(summaryTexts()).toEqual([CHOOSE_TEXT]))
+    fireEvent.click(within(summary()!).getByRole('link', { name: CHOOSE_TEXT }))
+    const error = chooseError()!.closest<HTMLElement>('[id]')!
+    expect(document.activeElement).toBe(error)
+    return error
+  }
 
-  test('o endereço à vista sem linha vendável fica à vista quando a cotação passa a ser possível: o foco não sai do campo', async () => {
-    const reply = pending()
-    route.mockReturnValue(reply.promise)
+  test('o endereço à vista sem linha vendável fica à vista quando a cotação passa a ser possível: o foco não sai do campo', () => {
     const { rerender } = render(page(true, []))
     const street = field('Rua / Avenida')
     street.focus()
     change('Rua / Avenida', 'Rua das Flores')
     rerender(page(true, LINES))
-    await settle()
     expectAddressVisible()
     expectVisible(cepField())
     expect(document.activeElement).toBe(street)
@@ -2020,12 +2030,59 @@ describe('DeliveryForm: resumo de erros e foco (G8a)', () => {
     await submit()
     await waitFor(() => expect(document.activeElement).toBe(summary()))
     const name = field('Nome completo')
-    fireEvent.blur(summary()!)
     name.focus()
     await reply.resolve(ok(BOTH))
     await waitFor(() => expect(radio('PAC').checked).toBe(true))
     expect(summary()).toBeNull()
     expect(document.activeElement).toBe(name)
+  })
+
+  test('o erro da escolha some com o foco nele (a cotação chega com o serviço marcado): o foco vai ao rádio marcado', async () => {
+    const reply = await openSavedWhileQuoting()
+    await focusChooseError()
+    await reply.resolve(ok(BOTH))
+    await waitFor(() => expect(radio('PAC').checked).toBe(true))
+    expect(chooseError()).toBeNull()
+    expect(document.activeElement).toBe(radio('PAC'))
+  })
+
+  test('o erro da escolha fica (a cotação chega sem serviço marcado) com o foco nele: segue focável', async () => {
+    const reply = await openSavedWhileQuoting({ service: false })
+    const error = await focusChooseError()
+    await reply.resolve(ok(BOTH))
+    await waitFor(() => radio('PAC'))
+    expect(chooseError()!.closest('[id]')).toBe(error)
+    expect(error.getAttribute('tabindex')).toBe('-1')
+    expect(document.activeElement).toBe(error)
+    // com rádios na tela, o link do resumo volta a levar ao 1º
+    fireEvent.click(within(summary()!).getByRole('link', { name: CHOOSE_TEXT }))
+    expect(document.activeElement).toBe(radio('PAC'))
+  })
+
+  test('envio durante a consulta e a rota recusa o CEP: o foco sai do resumo que some e vai ao CEP, que volta com o erro', async () => {
+    const reply = await openSavedWhileQuoting()
+    await submit()
+    await waitFor(() => expect(document.activeElement).toBe(summary()))
+    await reply.resolve(NOT_FOUND)
+    await cepErrorShown('CEP não encontrado. Confira os números.')
+    expectVisible(cepField())
+    expect(document.activeElement).toBe(cepField())
+  })
+
+  test('envio com o CEP recusado pela rota e depois o CEP certo: o erro da escolha espera o próximo envio', async () => {
+    route.mockResolvedValueOnce(NOT_FOUND)
+    render(shop())
+    fillIdentification()
+    typeCep('01310100')
+    await cepErrorShown('CEP não encontrado. Confira os números.')
+    await submit()
+    await waitFor(() => expect(summaryTexts()).toContain('CEP não encontrado. Confira os números.'))
+    const reply = pending()
+    route.mockReturnValue(reply.promise)
+    typeCep('20010000')
+    await waitFor(() => expect(optionsSkeleton()).not.toBeNull())
+    expect(chooseError()).toBeNull()
+    expect(summaryTexts()).not.toContain(CHOOSE_TEXT)
   })
 
   test('trocar o CEP depois de um envio com outro erro: o erro da escolha não aparece durante a consulta (havia escolha no envio)', async () => {

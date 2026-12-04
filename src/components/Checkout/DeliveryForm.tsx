@@ -23,6 +23,7 @@ import { ShippingOptions } from '@/components/Shipping/ShippingOptions'
 import { useShippingQuoteFor } from '@/components/Shipping/useShippingQuoteFor'
 import { BrField, formatBrValue } from '@/components/store/BrField'
 import { ErrorSummary } from '@/components/store/ErrorSummary'
+import { useFocusLeave } from '@/components/store/useFocusLeave'
 import { Field, FieldShell, fieldControlClass } from '@/components/store/Field'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -536,8 +537,9 @@ export function DeliveryForm({
         ? NO_DELIVERY
         : null
   /**
-   * O último envio foi feito com um CEP válido e sem opção marcada (consultando também). O
-   * envio com escolha, ou sem CEP, não cobra a escolha depois: trocar o CEP não traz o erro
+   * O último envio foi feito com um CEP válido, que a rota não recusou, e sem opção marcada
+   * (consultando também). O envio com escolha, sem CEP ou com o CEP recusado não cobra a
+   * escolha depois: trocar o CEP não traz o erro
    * de volta, e o CEP digitado depois do envio espera o próximo.
    */
   const [choiceAsked, setChoiceAsked] = useState(false)
@@ -661,13 +663,18 @@ export function DeliveryForm({
   const focusNoQuote = () => document.getElementById(shippingIds.noQuote)?.focus()
 
   /**
-   * O resumo saiu da tela com o foco nele, sem ação do cliente (a cotação chegou com o serviço
-   * marcado): o foco vai ao rádio marcado, o que resolveu o erro; sem ele, ao "Continuar".
+   * O resumo de erros ou o erro da escolha saiu da tela com o foco nele, sem ação do cliente
+   * (a resposta da cotação chegou): o foco vai ao que a resposta trouxe. O CEP recusado → o
+   * CEP, que voltou com o erro; o serviço marcado → o rádio dele; senão, o "Continuar".
    */
   const submitRef = useRef<HTMLButtonElement>(null)
-  const focusAfterSummary = () => {
-    ;(checkedOption(shippingIds.firstOption) ?? submitRef.current)?.focus()
+  const focusAfterErrorLeft = () => {
+    const target = serverError
+      ? document.getElementById(`${uid}postalCode`)
+      : (checkedOption(shippingIds.firstOption) ?? submitRef.current)
+    target?.focus()
   }
+  const choiceErrorFocus = useFocusLeave(shippingMissing, focusAfterErrorLeft)
 
   /** Pedido de envio já aceito: o botão fica "Enviando…" até a troca de tela. */
   const [leaving, setLeaving] = useState(false)
@@ -721,13 +728,13 @@ export function DeliveryForm({
           focusNoQuote()
           return
         }
-        setChoiceAsked(!chosen && cep !== null)
+        setChoiceAsked(!chosen && cep !== null && !serverError)
         // dentro do evento: o `onValid` grava o pedido de foco (um `ref`)
         return handleSubmit(onValid, onInvalid)(event)
       }}
       className="flex flex-col gap-4.5"
     >
-      <ErrorSummary errors={summaryErrors} focusKey={submitCount} onLeave={focusAfterSummary} />
+      <ErrorSummary errors={summaryErrors} focusKey={submitCount} onLeave={focusAfterErrorLeft} />
 
       <Card
         step="01"
@@ -982,9 +989,12 @@ export function DeliveryForm({
         />
         {/* `.ship-err-wrap`: sem `role="alert"` (quem anuncia é o resumo, que recebe o foco). */}
         {shippingMissing ? (
-          <CardAlert id={shippingIds.error} focusable={!hasOptions} className="mt-2.5">
-            {CHOOSE_SHIPPING}
-          </CardAlert>
+          // Focável: sem rádios, o link do resumo traz o foco para cá.
+          <div className="mt-2.5" {...choiceErrorFocus}>
+            <CardAlert id={shippingIds.error} focusable>
+              {CHOOSE_SHIPPING}
+            </CardAlert>
+          </div>
         ) : null}
       </Card>
 
