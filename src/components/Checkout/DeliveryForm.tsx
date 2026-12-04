@@ -648,6 +648,7 @@ export function DeliveryForm({
           ...(shippingMissing
             ? [
                 {
+                  key: 'shipping',
                   fieldId: hasOptions ? shippingIds.firstOption : shippingIds.error,
                   message: CHOOSE_SHIPPING,
                 },
@@ -674,7 +675,8 @@ export function DeliveryForm({
       : (checkedOption(shippingIds.firstOption) ?? submitRef.current)
     target?.focus()
   }
-  const choiceErrorFocus = useFocusLeave(shippingMissing, focusAfterErrorLeft)
+  const choiceErrorRef = useRef<HTMLParagraphElement>(null)
+  const choiceErrorFocus = useFocusLeave(choiceErrorRef, shippingMissing, focusAfterErrorLeft)
 
   /** Pedido de envio já aceito: o botão fica "Enviando…" até a troca de tela. */
   const [leaving, setLeaving] = useState(false)
@@ -991,7 +993,7 @@ export function DeliveryForm({
         {shippingMissing ? (
           // Focável: sem rádios, o link do resumo traz o foco para cá.
           <div className="mt-2.5" {...choiceErrorFocus}>
-            <CardAlert id={shippingIds.error} focusable>
+            <CardAlert id={shippingIds.error} ref={choiceErrorRef} focusable>
               {CHOOSE_SHIPPING}
             </CardAlert>
           </div>

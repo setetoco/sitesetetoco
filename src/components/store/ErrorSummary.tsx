@@ -8,8 +8,11 @@ import { cn } from '@/utilities/cn'
 import { useFocusLeave } from './useFocusLeave'
 
 type Props = {
-  /** Um item por campo com erro, na ordem dos campos na tela. */
-  errors: { fieldId: string; message: string }[]
+  /**
+   * Um item por campo com erro, na ordem dos campos na tela. `key`: para o erro cujo destino
+   * (`fieldId`) muda com a tela; o link é o mesmo, e o foco nele fica. Sem ela, o `fieldId`.
+   */
+  errors: { fieldId: string; message: string; key?: string }[]
   title?: string
   /**
    * Muda a cada envio (ex.: o `submitCount` do react-hook-form). O resumo
@@ -20,7 +23,8 @@ type Props = {
   focusKey?: unknown
   /**
    * O resumo saiu da tela (os erros acabaram) com o foco nele: quem usa diz aonde o foco
-   * vai. Sem a prop, o navegador o deixa no `body`.
+   * vai. Sem a prop, o navegador o deixa no `body`. O link que sai com o foco nele, com o
+   * resumo ainda na tela, devolve o foco ao resumo.
    */
   onLeave?: () => void
   className?: string
@@ -65,7 +69,7 @@ export function ErrorSummary({
     ref.current?.focus()
   }, [visible, focusKey])
 
-  const focusLeave = useFocusLeave(visible, onLeave)
+  const focusLeave = useFocusLeave(ref, visible, onLeave)
 
   if (!visible) return null
   return (
@@ -84,8 +88,8 @@ export function ErrorSummary({
         <span>{title}</span>
       </h2>
       <ul className="mt-1 flex flex-col">
-        {errors.map(({ fieldId, message }) => (
-          <li key={fieldId}>
+        {errors.map(({ fieldId, message, key = fieldId }) => (
+          <li key={key}>
             <a
               href={`#${fieldId}`}
               onClick={(event) => focusField(event, fieldId)}

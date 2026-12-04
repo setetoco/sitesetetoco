@@ -140,6 +140,19 @@ describe('ErrorSummary (docs/design.md, Formulários 4)', () => {
     expect(onLeave).toHaveBeenCalledTimes(2)
   })
 
+  test('um link some com o foco nele e o resumo fica: o foco vai ao resumo; o `onLeave` não é chamado, nem depois', () => {
+    const onLeave = vi.fn()
+    const { rerender } = render(<Form errors={ERRORS} focusKey={1} onLeave={onLeave} />)
+    screen.getByRole('link', { name: 'Informe o e-mail.' }).focus()
+    rerender(<Form errors={ERRORS.slice(1)} focusKey={1} onLeave={onLeave} />)
+    expect(document.activeElement).toBe(summary())
+    // o foco vai a um campo e o resumo some: nada é movido
+    screen.getByLabelText('CPF').focus()
+    rerender(<Form errors={[]} focusKey={1} onLeave={onLeave} />)
+    expect(onLeave).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(screen.getByLabelText('CPF'))
+  })
+
   test('some com o foco fora dele: o `onLeave` não é chamado (o foco fica onde está)', () => {
     const onLeave = vi.fn()
     const { rerender } = render(<Form errors={ERRORS} focusKey={1} onLeave={onLeave} />)

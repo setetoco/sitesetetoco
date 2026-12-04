@@ -455,6 +455,30 @@ test.describe('Entrega do checkout', () => {
     })
   }
 
+  test('envio durante a consulta com outro erro: o link do frete some com o foco nele e o foco vai ao resumo, que fica', async ({
+    page,
+  }) => {
+    await rioWithPacInCart(page)
+    await cartToDelivery(page)
+    await expectRioAddress(page)
+    await submitValidDelivery(page)
+    const release = await hold(page, `${base}/carrinho/frete`, 'POST')
+    await page.getByRole('link', { name: 'Alterar entrega' }).click()
+    await expect(page).toHaveURL(entrega)
+    await expect(field(page, 'CPF')).not.toHaveValue('')
+    await field(page, 'Nome completo').fill('')
+    await continueButton(page).click()
+
+    const choose = 'Escolha uma forma de envio.'
+    const links = errorSummary(page).getByRole('link')
+    await expect(links).toHaveText(['Digite seu nome e sobrenome.', choose])
+    await links.filter({ hasText: choose }).focus()
+    release()
+    await expect(deliveryOption(page, PAC)).toBeChecked()
+    await expect(links).toHaveText(['Digite seu nome e sobrenome.'])
+    await expect(errorSummary(page)).toBeFocused()
+  })
+
   test('outro CEP troca rua, bairro, cidade, UF e o frete; número e complemento ficam', async ({
     page,
   }) => {

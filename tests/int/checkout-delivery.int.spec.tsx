@@ -2085,6 +2085,39 @@ describe('DeliveryForm: resumo de erros e foco (G8a)', () => {
     expect(summaryTexts()).not.toContain(CHOOSE_TEXT)
   })
 
+  test('um link do resumo some com o foco nele e o resumo fica: o foco vai ao resumo, e depois não é puxado de outro campo', async () => {
+    const reply = await openSavedWhileQuoting()
+    change('Nome completo', '')
+    await submit()
+    await waitFor(() => expect(summaryTexts()).toEqual([NAME_TEXT, CHOOSE_TEXT]))
+    within(summary()!).getByRole('link', { name: CHOOSE_TEXT }).focus()
+    await reply.resolve(ok(BOTH))
+    await waitFor(() => expect(summaryTexts()).toEqual([NAME_TEXT]))
+    expect(document.activeElement).toBe(summary())
+    // o cliente corrige o nome e segue para o celular: o resumo some, o foco é dele
+    const name = field('Nome completo')
+    name.focus()
+    change('Nome completo', CONTACT.name)
+    const phone = field('Celular / WhatsApp')
+    phone.focus()
+    fireEvent.blur(name)
+    await waitFor(() => expect(summary()).toBeNull())
+    expect(document.activeElement).toBe(phone)
+  })
+
+  test('as opções chegam com o foco no link do erro da escolha: o link é o mesmo (só o destino muda) e o foco fica nele', async () => {
+    const reply = await openSavedWhileQuoting({ service: false })
+    await submit()
+    await waitFor(() => expect(summaryTexts()).toEqual([CHOOSE_TEXT]))
+    const link = within(summary()!).getByRole('link', { name: CHOOSE_TEXT })
+    link.focus()
+    await reply.resolve(ok(BOTH))
+    await waitFor(() => radio('PAC'))
+    expect(link.isConnected).toBe(true)
+    expect(document.activeElement).toBe(link)
+    expect(link.getAttribute('href')).toBe(`#${radio('PAC').id}`)
+  })
+
   test('trocar o CEP depois de um envio com outro erro: o erro da escolha não aparece durante a consulta (havia escolha no envio)', async () => {
     route.mockResolvedValueOnce(ok(BOTH))
     render(shop())
