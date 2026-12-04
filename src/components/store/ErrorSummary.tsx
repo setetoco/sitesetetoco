@@ -19,12 +19,14 @@ type Props = {
   className?: string
 }
 
-/** Leva o foco ao campo (o `focus()` também rola até ele); sem o campo, o link segue o `#`. */
+/**
+ * Leva o foco ao campo (o `focus()` também rola até ele). Sem o campo, ou com um que não
+ * aceita o foco (desligado), o link segue o `#`: o navegador rola até ele.
+ */
 function focusField(event: React.MouseEvent<HTMLAnchorElement>, fieldId: string) {
   const field = document.getElementById(fieldId)
-  if (!field) return
-  event.preventDefault()
-  field.focus()
+  field?.focus()
+  if (field && document.activeElement === field) event.preventDefault()
 }
 
 /**

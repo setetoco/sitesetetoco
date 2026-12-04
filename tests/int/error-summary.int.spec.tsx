@@ -62,6 +62,16 @@ describe('ErrorSummary (docs/design.md, Formulários 4)', () => {
     expect(document.activeElement).toBe(cpf)
   })
 
+  test('campo que não aceita o foco (desligado): o link segue o `#`, como sem o campo', () => {
+    render(<Form errors={ERRORS} />)
+    const email = screen.getByLabelText('E-mail') as HTMLInputElement
+    email.disabled = true
+    // `fireEvent` devolve `false` quando alguém cancelou o clique.
+    expect(fireEvent.click(screen.getByRole('link', { name: 'Informe o e-mail.' }))).toBe(true)
+    // o campo que aceita o foco: o clique é da loja (cancelado)
+    expect(fireEvent.click(screen.getByRole('link', { name: 'Informe o CPF.' }))).toBe(false)
+  })
+
   test('recebe o foco quando aparece', () => {
     const { rerender } = render(<Form errors={[]} />)
     expect(screen.queryByRole('region')).toBeNull()
