@@ -309,6 +309,12 @@ export const USAGE_PAIRS: readonly UsagePair[] = [
     kind: 'ui',
   },
   {
+    name: 'anel de foco sobre fundo de erro (links do resumo de erros)',
+    foreground: 'foco',
+    background: 'feedback-erro-fundo',
+    kind: 'ui',
+  },
+  {
     name: 'sucesso como texto sobre cartão',
     foreground: 'feedback-sucesso-texto',
     background: 'superficie-cartao',
