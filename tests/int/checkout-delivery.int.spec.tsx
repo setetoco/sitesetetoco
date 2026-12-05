@@ -392,10 +392,14 @@ describe('DeliveryForm: erros', () => {
     )
   })
 
-  test('UF: a opção vazia tem nome ("Selecione"); para o leitor de tela o campo não fica "em branco"', () => {
+  test('UF: a opção vazia fica vazia na tela e tem nome para o leitor de tela ("Selecione")', () => {
     render(page())
     const empty = field('UF').querySelector('option')!
-    expect([empty.value, empty.textContent]).toEqual(['', 'Selecione'])
+    expect([empty.value, empty.textContent, empty.getAttribute('aria-label')]).toEqual([
+      '',
+      '',
+      'Selecione',
+    ])
   })
 
   test('o resumo segue a ordem dos campos na tela, não a ordem em que os erros surgiram', async () => {

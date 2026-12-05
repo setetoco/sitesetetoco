@@ -983,7 +983,9 @@ export function DeliveryForm({
                       'min-h-11 w-full appearance-none border pr-8 text-base',
                     )}
                   >
-                    <option value="">Selecione</option>
+                    {/* Vazia na tela ("Selecione" não cabe nos 90 px do campo: 73,5 px de texto
+                        em 44 px); o nome é para o leitor de tela, que sem ele diz "em branco". */}
+                    <option value="" aria-label="Selecione" />
                     {BR_STATES.map(({ uf }) => (
                       <option key={uf} value={uf}>
                         {uf}

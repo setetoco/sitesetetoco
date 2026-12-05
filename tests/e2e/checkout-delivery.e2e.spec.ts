@@ -709,7 +709,43 @@ test.describe('Entrega do checkout', () => {
         await expect(field(page, 'Rua / Avenida')).toBeVisible()
       },
     },
+    {
+      // "Trocar CEP" sem CEP novo e o envio válido: o endereço volta com o aviso, e o foco nele.
+      name: 'com o aviso de conferir o endereço',
+      show: async (page) => {
+        await rioWithPacInCart(page)
+        await cartToDelivery(page)
+        await expectRioAddress(page)
+        await fillValidDelivery(page)
+        await changeCep(page).click()
+        await continueButton(page).click()
+        await expect(
+          form(page).locator('p', { hasText: 'Confira o endereço antes de continuar.' }),
+        ).toBeVisible()
+        await expect(field(page, 'Número')).toBeFocused()
+        expect(page.url()).toBe(entrega)
+      },
+    },
   ]
+
+  // O nome acessível é conta do navegador: aqui, o que o Chrome entrega ao leitor de tela.
+  test('a opção vazia da UF: vazia na tela (o texto não caberia no campo) e "Selecione" para o leitor de tela', async ({
+    page,
+  }) => {
+    await rioWithPacInCart(page)
+    await cartToDelivery(page)
+    await expectRioAddress(page)
+    await ufField(page).selectOption('')
+    expect(
+      await ufField(page).evaluate(
+        (select: HTMLSelectElement) => select.selectedOptions[0]?.textContent,
+      ),
+    ).toBe('')
+    await expect(ufField(page)).toMatchAriaSnapshot(`
+      - combobox "UF":
+        - option "Selecione" [selected]
+    `)
+  })
 
   for (const { name, show } of STATES) {
     test(`axe sem violações ${name} (1440 e 320 px)`, async ({ page }) => {
