@@ -149,6 +149,10 @@ export function ShippingCalculator({
   }, [view, calculated, serverError, setFocus])
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    // Apertado com o ponteiro, o "Calcular" não recebe o foco (`keepFocusOnPress`, no
+    // resumo). Com o foco fora do módulo (o "+" de uma linha), ele entra aqui ao pedir:
+    // a resposta o leva às opções ou ao campo, como o pedido feito pelo teclado.
+    if (!rootRef.current?.contains(document.activeElement)) setFocus('cep')
     submitting.current = true
     try {
       await handleSubmit(({ cep }) => {

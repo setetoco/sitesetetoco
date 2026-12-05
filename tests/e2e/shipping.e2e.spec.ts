@@ -196,9 +196,30 @@ test.describe('frete no carrinho', () => {
     await cepField(page).click()
     await cepField(page).pressSequentially('2004')
     await expect(cepField(page)).toBeFocused()
-    await summary(page).getByRole('link', { name: 'Finalizar compra' }).click({ delay: 150 })
+    // Apertar não tira o foco do campo (nada se move); soltar é o clique.
+    await summary(page).getByRole('link', { name: 'Finalizar compra' }).hover()
+    await page.mouse.down()
+    await expect(cepField(page)).toBeFocused()
+    await page.mouse.up()
 
     await expect(page).toHaveURL(`${base}/checkout/entrega`)
+  })
+
+  // Revisão: apertado com o ponteiro, o "Calcular" não recebe o foco. Com o foco fora do
+  // módulo ao pedir, ele entra no módulo e a resposta o leva à 1ª opção (design.md, Carrinho 13).
+  test('"Calcular" clicado com o foco fora do módulo: a resposta leva o foco à 1ª opção', async ({
+    page,
+  }) => {
+    await guideInCartPage(page)
+    await expectHydrated(calculateButton(page))
+    await cepField(page).fill(RIO.cep)
+    const outside = page.getByRole('button', { name: 'Aumentar quantidade' })
+    await outside.focus()
+    await expect(outside).toBeFocused()
+    await calculateButton(page).click()
+
+    await expect(options(page).getByRole('radio')).toHaveCount(2)
+    await expect(options(page).getByRole('radio').first()).toBeFocused()
   })
 
   for (const [width, height] of [
@@ -219,7 +240,12 @@ test.describe('frete no carrinho', () => {
       await cepField(page).click()
       await cepField(page).pressSequentially('0020')
       await expect(cepField(page)).toHaveValue(RIO.masked)
-      await summary(page).getByRole('link', { name: 'Continuar comprando' }).click({ delay: 150 })
+      // Apertar não tira o foco do campo (o erro segue na tela, nada se move); soltar é o clique.
+      await summary(page).getByRole('link', { name: 'Continuar comprando' }).hover()
+      await page.mouse.down()
+      await expect(cepField(page)).toBeFocused()
+      await expect(cepField(page)).toHaveAttribute('aria-invalid', 'true')
+      await page.mouse.up()
 
       await expect(page).toHaveURL(`${base}/shop`)
     })

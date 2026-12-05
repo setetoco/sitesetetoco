@@ -484,7 +484,11 @@ test.describe('Entrega do checkout', () => {
     await fillValidDelivery(page)
     await field(page, 'Nome completo').fill('')
     await expect(field(page, 'Nome completo')).toBeFocused()
-    await changeCep(page).click({ delay: 100 })
+    // Apertar não tira o foco do campo (nada se move); soltar é o clique.
+    await changeCep(page).hover()
+    await page.mouse.down()
+    await expect(field(page, 'Nome completo')).toBeFocused()
+    await page.mouse.up()
 
     await expect(cepField(page)).toBeVisible()
     await expect(cepField(page)).toBeFocused()
@@ -501,7 +505,10 @@ test.describe('Entrega do checkout', () => {
     await fillValidDelivery(page)
     await field(page, 'Bairro').fill('')
     await expect(field(page, 'Bairro')).toBeFocused()
-    await form(page).getByRole('link', { name: 'Voltar ao carrinho' }).click({ delay: 100 })
+    await form(page).getByRole('link', { name: 'Voltar ao carrinho' }).hover()
+    await page.mouse.down()
+    await expect(field(page, 'Bairro')).toBeFocused()
+    await page.mouse.up()
 
     await expect(page).toHaveURL(`${base}/carrinho`)
   })
