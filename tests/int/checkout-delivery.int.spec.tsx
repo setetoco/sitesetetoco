@@ -495,6 +495,14 @@ describe('DeliveryForm: erros', () => {
     expect(fireEvent.mouseDown(field('E-mail').labels![0])).toBe(false)
     expect(fireEvent.mouseDown(field('E-mail'))).toBe(true)
   })
+
+  test('com o endereço à vista: a caixa "Sem número" e o rádio do envio não tiram o foco; a lista da UF abre como sempre', async () => {
+    render(shop())
+    await chooseShipping()
+    expect(fireEvent.mouseDown(screen.getByRole('checkbox', { name: 'Sem número' }))).toBe(false)
+    expect(fireEvent.mouseDown(screen.getAllByRole('radio')[0])).toBe(false)
+    expect(fireEvent.mouseDown(screen.getByRole('combobox', { name: 'UF' }))).toBe(true)
+  })
 })
 
 describe('DeliveryForm: "Sem número"', () => {
@@ -513,6 +521,14 @@ describe('DeliveryForm: "Sem número"', () => {
     expect(field('Número').value).toBe('')
     expect(field('Número').disabled).toBe(false)
     expect(document.activeElement).toBe(box)
+
+    // Com o ponteiro, o apertar não leva o foco à caixa (`keepFocusOnPress`): se ele estava
+    // no Número, que a caixa desliga, vai à caixa em vez de cair no `body`.
+    field('Número').focus()
+    fireEvent.click(box)
+    expect(field('Número').disabled).toBe(true)
+    expect(document.activeElement).toBe(box)
+    fireEvent.click(box)
 
     // o react-hook-form tira do envio o campo `disabled`: o S/N tem de chegar ao `save`
     fillValid({ number: false })

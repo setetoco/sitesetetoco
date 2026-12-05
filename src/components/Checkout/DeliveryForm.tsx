@@ -287,7 +287,8 @@ function Card({
  *   senão o do carrinho, se vier na cotação. Sem cotação (rota fora ou nenhuma
  *   opção): o aviso no cartão ("Tentar de novo" com a rota fora) e o "Continuar"
  *   travado com ele. Tentando de novo, o aviso e o botão ficam (com o esqueleto) até a
- *   resposta; ela leva o foco ao rádio marcado ou ao 1º (nunca ao `body`). Sem cotação,
+ *   resposta; ela leva o foco que estava no botão ao rádio marcado ou ao 1º (nunca ao
+ *   `body`; apertado com o ponteiro, o botão não recebe o foco, que fica onde estava). Sem cotação,
  *   a tentativa de envio (o Enter num campo, o "Continuar" travado) leva o foco ao
  *   aviso. CEP recusado: nada à vista no cartão (o erro está no CEP); a região
  *   viva das opções o anuncia, como anuncia as opções.
@@ -577,6 +578,11 @@ export function DeliveryForm({
 
   const noNumber = useWatch({ control, name: 'noNumber' })
   const toggleNoNumber = (checked: boolean) => {
+    // A caixa desliga o Número. Com o ponteiro o foco não vem à caixa (`keepFocusOnPress`; no
+    // Safari, nunca veio): se ele está no Número, vem agora, em vez de cair no `body`.
+    if (checked && document.activeElement?.id === idOf('number')) {
+      document.getElementById(noNumberId)?.focus()
+    }
     setValue('noNumber', checked)
     setValue('number', checked ? NO_NUMBER : '', { shouldDirty: true })
     clearErrors('number')

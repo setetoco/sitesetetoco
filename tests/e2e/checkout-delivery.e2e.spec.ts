@@ -506,6 +506,24 @@ test.describe('Entrega do checkout', () => {
     await expect(page).toHaveURL(`${base}/carrinho`)
   })
 
+  // G10c (revisão): com o ponteiro, o apertar não leva o foco à caixa; a caixa desliga o
+  // Número, e o foco que estava nele iria ao `body`.
+  test('marcar "Sem número" com o ponteiro, com o cursor no Número: o foco vai à caixa, nunca ao body', async ({
+    page,
+  }) => {
+    await rioWithPacInCart(page)
+    await cartToDelivery(page)
+    await expectRioAddress(page)
+    await field(page, 'Número').click()
+    await expect(field(page, 'Número')).toBeFocused()
+    const noNumber = form(page).getByRole('checkbox', { name: 'Sem número' })
+    await noNumber.click()
+
+    await expect(noNumber).toBeChecked()
+    await expect(form(page).getByRole('textbox', { name: 'Número', exact: true })).toBeDisabled()
+    await expect(noNumber).toBeFocused()
+  })
+
   // Os dois lugares onde o foco pode estar quando a cotação chega e os erros somem.
   for (const from of ['no resumo de erros', 'no erro do frete'] as const) {
     test(`envio durante a consulta, com o foco ${from}: a cotação chega e o foco vai ao rádio marcado, nunca ao body`, async ({
