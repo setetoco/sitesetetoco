@@ -6,13 +6,10 @@ import { QuantitySelector } from '@/components/store/QuantitySelector'
 import { StoreImage } from '@/components/store/StoreImage'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
-import type { CartLineData } from '@/lib/cart/lines'
+import { UNREADABLE_NAME, type CartLineData } from '@/lib/cart/lines'
 import { cn } from '@/utilities/cn'
 
 import type { useCartActions } from './useCartActions'
-
-/** Nome da linha que o navegador não consegue ler (produto despublicado ou na lixeira). */
-const UNREADABLE_NAME = 'Produto indisponível'
 
 /**
  * Linha acima do estoque: o cliente sabe quanto há do item (o estoque inteiro,

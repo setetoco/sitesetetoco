@@ -67,6 +67,12 @@ export const cartFetchQuery: { depth: number; select: SelectType; populate: Popu
  */
 type CartLineStatus = 'ok' | 'overStock' | 'unavailable' | 'unreadable'
 
+/**
+ * O nome que a loja mostra na linha que o navegador não consegue ler (`title`
+ * `null`: produto despublicado ou na lixeira), no carrinho e no resumo do checkout.
+ */
+export const UNREADABLE_NAME = 'Produto indisponível'
+
 /** Uma linha do carrinho como a loja mostra. Dinheiro em centavos. */
 export type CartLineData = {
   id: string

@@ -377,4 +377,26 @@ describe('CheckoutSummary — anúncio do Total', () => {
     expect(flat(region().textContent)).toBe(`Total: ${priceText({ cents: 10000 })}`)
     expect(spoken()).toBe(1)
   })
+
+  // G10b: o carrinho é relido (a página deixa de estar pronta) depois de um Total dito. Com
+  // o texto velho na região, o mesmo valor dito de novo não mudaria o DOM: o leitor ficaria calado.
+  test('a página deixa de estar pronta: a região esvazia, e o Total de antes, de volta por ação do cliente, é dito de novo', () => {
+    const { rerender } = render(
+      <CheckoutSummary lines={LINES} shipping={PAC} method={null} ready />,
+    )
+    rerender(<CheckoutSummary lines={LINES} shipping={SEDEX} method={null} ready />)
+    expect(flat(region().textContent)).toBe(`Total: ${priceText({ cents: 13500 })}`)
+
+    rerender(<CheckoutSummary lines={LINES} shipping={SEDEX} method={null} ready={false} />)
+    expect(region().textContent).toBe('')
+
+    // pronta de novo, com outro frete: é a base nova, nada é dito
+    rerender(<CheckoutSummary lines={LINES} shipping={PAC} method={null} ready />)
+    expect(region().textContent).toBe('')
+    const spoken = watch(region())
+
+    rerender(<CheckoutSummary lines={LINES} shipping={SEDEX} method={null} ready />)
+    expect(flat(region().textContent)).toBe(`Total: ${priceText({ cents: 13500 })}`)
+    expect(spoken()).toBe(1)
+  })
 })

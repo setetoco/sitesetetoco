@@ -59,7 +59,9 @@ export function SkeletonCopy({ className, children }: { className?: string; chil
  * O resumo falso com as caixas do `CheckoutSummary`: abaixo de `lg`, a linha do
  * botão que abre o painel (o rótulo, o Total e a seta); a partir dele, o cartão com
  * o título, uma linha do pedido, os valores, o Total e a reserva das notas. As linhas
- * do pedido só chegam com o carrinho: o cartão reserva uma, com o nome numa linha.
+ * do pedido só chegam com o carrinho: o cartão reserva uma, com o nome numa linha,
+ * e o rótulo do botão reserva a largura de "(1 item)" (texto invisível, só a barra:
+ * com "N itens" ela muda uma letra de largura, sem mexer na altura nem no Total ao lado).
  * Preso como o resumo, mas corta em vez de rolar (uma área de rolagem sem controle
  * vira parada do Tab).
  */

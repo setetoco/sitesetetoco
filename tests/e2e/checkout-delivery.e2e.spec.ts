@@ -593,6 +593,69 @@ test.describe('Entrega do checkout', () => {
     expect(after).toBe(before)
   })
 
+  // G10b: em tela baixa o resumo rola por dentro (Layout 5); a linha dourada é do cartão, não
+  // do conteúdo que rola.
+  test('em tela baixa o resumo rola por dentro e a linha dourada fica no topo do cartão', async ({
+    page,
+  }) => {
+    await rioWithPacInCart(page)
+    await page.goto(entrega)
+    await expectDeliveryReady(page)
+    // Só agora: o caminho pelo carrinho repõe o tamanho da janela.
+    await page.setViewportSize({ width: 1280, height: 320 })
+    await expect(summaryShipping(page)).toHaveText('EntregaCorreios PAC R$ 24,90')
+    await waitForFiniteAnimations(page)
+
+    const summary = cartSummary(page)
+    const box = (await summary.boundingBox())!
+    // A faixa de 3 px logo abaixo da borda de cima, longe dos cantos redondos e da barra de rolagem.
+    const strip = (down: number) =>
+      page.screenshot({
+        clip: { x: box.x + 32, y: box.y + 1 + down, width: box.width - 64, height: 3 },
+      })
+    const line = await strip(0)
+    // É a linha dourada mesmo: o fundo liso do cartão, logo abaixo, é outro desenho.
+    expect(line.equals(await strip(8))).toBe(false)
+
+    const scrolled = await summary.evaluate((aside) => {
+      const scroller =
+        [aside, ...aside.querySelectorAll('*')].find(
+          (node) => node.scrollHeight > node.clientHeight + 1,
+        ) ?? aside
+      scroller.scrollTop = scroller.scrollHeight
+      return scroller.scrollTop
+    })
+    expect(scrolled).toBeGreaterThan(20)
+    expect((await strip(0)).equals(line)).toBe(true)
+  })
+
+  // G10b: abaixo de lg com mouse (janela estreita, tablet), o botão que abre o resumo responde
+  // ao ponteiro como os outros botões de superfície clara (Componentes 14: hover se prova aqui).
+  test('abaixo de lg, o botão do resumo muda de fundo com o ponteiro em cima', async ({ page }) => {
+    // A Entrega abre pelo resumo do carrinho, que só tem o "Finalizar compra" a partir de lg.
+    await openDelivery(page)
+    await page.setViewportSize({ width: 800, height: 900 })
+    const toggle = page.getByRole('button', { name: /^Resumo do pedido/ })
+    await expectHydrated(toggle)
+    await page.mouse.move(0, 0)
+    await waitForFiniteAnimations(page)
+    const idle = await toggle.evaluate((button) => getComputedStyle(button).backgroundColor)
+
+    await toggle.hover()
+    await expect(toggle).not.toHaveCSS('background-color', idle)
+    await waitForFiniteAnimations(page)
+    // O fundo do hover é o token da superfície elevada (o do botão `secondary`).
+    const elevated = await page.evaluate(() => {
+      const probe = document.createElement('div')
+      probe.style.backgroundColor = 'var(--color-superficie-elevada)'
+      document.body.append(probe)
+      const color = getComputedStyle(probe).backgroundColor
+      probe.remove()
+      return color
+    })
+    await expect(toggle).toHaveCSS('background-color', elevated)
+  })
+
   for (const [width, height] of [
     [1440, 900],
     [320, 800],

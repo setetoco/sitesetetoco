@@ -5,6 +5,7 @@ import { useId, useRef, useState, type ReactNode } from 'react'
 
 import { Price } from '@/components/store/Price'
 import { SkeletonText } from '@/components/store/Skeleton'
+import { ValueAnnouncer } from '@/components/store/ValueAnnouncer'
 import { Button } from '@/components/ui/button'
 import { useFixedBarSpace } from '@/components/ui/fixedBar'
 import { Icon } from '@/components/ui/icon'
@@ -146,14 +147,7 @@ export function CheckoutButton({
  * e só fala quando o subtotal muda; o mesmo valor de novo não muda o texto.
  */
 export function SubtotalAnnouncer({ subtotalCents }: { subtotalCents: number }) {
-  const [initialCents] = useState(subtotalCents)
-  const [changed, setChanged] = useState(false)
-  if (!changed && subtotalCents !== initialCents) setChanged(true)
-  return (
-    <div data-slot="cart-subtotal-announcer" aria-live="polite" className="sr-only">
-      {changed ? `Subtotal: ${formatBRL(subtotalCents)}` : null}
-    </div>
-  )
+  return <ValueAnnouncer slot="cart-subtotal-announcer" label="Subtotal" cents={subtotalCents} />
 }
 
 const shippingKey = (shipping: CartShipping) =>

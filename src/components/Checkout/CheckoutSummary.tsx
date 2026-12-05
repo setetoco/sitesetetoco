@@ -5,9 +5,9 @@ import { useId, useState } from 'react'
 
 import { Price } from '@/components/store/Price'
 import { StoreImage } from '@/components/store/StoreImage'
+import { ValueAnnouncer } from '@/components/store/ValueAnnouncer'
 import { Icon } from '@/components/ui/icon'
-import { cartSummary, itemsLabel, type CartLineData } from '@/lib/cart/lines'
-import { formatBRL } from '@/lib/locale'
+import { cartSummary, itemsLabel, UNREADABLE_NAME, type CartLineData } from '@/lib/cart/lines'
 import { orderTotals } from '@/lib/payment'
 import { cn } from '@/utilities/cn'
 
@@ -34,26 +34,29 @@ type Props = {
   quoting?: boolean
 }
 
-/** Nome da linha que o navegador não lê (o guarda de entrada já tira o cliente daqui antes). */
-const UNREADABLE_NAME = 'Produto indisponível'
-
 /**
  * As caixas do `.ck-summary` de checkout-entrega.html, por tokens. A partir de
- * `lg`, o cartão com a linha dourada no topo (`::before`, decorativa), preso ao
- * rolar 20 px abaixo do topo; mais alto que a tela, rola por dentro (como o
- * resumo do carrinho), e a margem de rolagem de cada controle deixa o anel de
- * foco inteiro. Abaixo de `lg`, o `.m-summary`: o mesmo cartão, sem a linha nem
- * a sombra, com o botão que abre e fecha (sem `overflow`: o anel do botão, rente
- * à borda, não é cortado).
+ * `lg`, o cartão com a linha dourada no topo (decorativa), preso ao rolar 20 px
+ * abaixo do topo; mais alto que a tela, rola por dentro (como o resumo do
+ * carrinho), e a margem de rolagem de cada controle deixa o anel de foco
+ * inteiro. Quem rola é a caixa de dentro (`scroll`): a linha dourada é do cartão
+ * e fica no topo dele, por cima do que rola (`::after`, o último a ser pintado;
+ * num `::before` da caixa que rola, ela subia junto com o conteúdo). Abaixo de
+ * `lg`, o `.m-summary`: o mesmo cartão, sem a linha nem a sombra, com o botão
+ * que abre e fecha (sem `overflow`: o anel do botão, rente à borda, não é
+ * cortado).
  */
 const BOX = {
   frame: cn(
     'relative min-w-0 rounded-cartao border border-borda-padrao bg-superficie-cartao',
-    'lg:sticky lg:top-5 lg:max-h-[calc(100dvh_-_--spacing(10))] lg:overflow-y-auto lg:p-5.5 lg:shadow-cartao lg:**:scroll-my-2',
-    'lg:before:absolute lg:before:inset-x-0 lg:before:top-0 lg:before:h-0.75 lg:before:bg-linear-to-r lg:before:from-acao-destaque-forte lg:before:via-borda-destaque lg:before:to-acao-destaque-forte',
+    'lg:sticky lg:top-5 lg:flex lg:max-h-[calc(100dvh_-_--spacing(10))] lg:flex-col lg:overflow-hidden lg:shadow-cartao',
+    'lg:after:pointer-events-none lg:after:absolute lg:after:inset-x-0 lg:after:top-0 lg:after:h-0.75 lg:after:bg-linear-to-r lg:after:from-acao-destaque-forte lg:after:via-borda-destaque lg:after:to-acao-destaque-forte',
   ),
+  scroll: 'lg:min-h-0 lg:overflow-y-auto lg:p-5.5 lg:**:scroll-my-2',
+  // O fundo do hover é o do botão `secondary` (superfície de cartão → elevada); o
+  // protótipo só trocava o cursor.
   toggle:
-    'flex min-h-11 w-full items-center justify-between gap-3 rounded-cartao px-4 py-3.5 text-left text-sm font-medio text-texto-primario lg:hidden',
+    'flex min-h-11 w-full items-center justify-between gap-3 rounded-cartao px-4 py-3.5 text-left text-sm font-medio text-texto-primario transicao-suave hover:bg-superficie-elevada lg:hidden',
   // `.m-body` abaixo de `lg`; a partir dele, sempre à vista.
   panel: 'max-lg:px-4 max-lg:pb-3.5',
   head: 'mb-3.5 flex items-center justify-between gap-3 max-lg:justify-end',
@@ -114,41 +117,6 @@ function SummaryLine({ line }: { line: CartLineData }) {
 }
 
 /**
- * Anuncia o novo Total ao leitor de tela ("Total: R$ 115,00"), numa região
- * educada fora do painel (o painel fechado no celular não fala). Calada até o
- * `ready` (na Entrega, o frete salvo já restaurado): o Total desse momento é a
- * base, e o que mudou antes (o frete guardado no aparelho) não é ação do cliente
- * (WCAG 4.1.3). Dali
- * em diante fala cada mudança do Total; o mesmo valor de novo não muda o texto.
- * Enquanto a cotação de um CEP novo roda (`quoting`), o Total fica sem o frete só
- * de passagem: a base não muda e nada é dito; a resposta traz o Total final, dito
- * uma vez, e só se for outro.
- */
-function TotalAnnouncer({
-  cents,
-  ready,
-  quoting,
-}: {
-  cents: number
-  ready: boolean
-  quoting: boolean
-}) {
-  // O último Total visto com a página pronta e sem cotação rodando; `null` enquanto ela não está pronta.
-  const current = ready ? cents : null
-  const [previous, setPrevious] = useState(current)
-  const [message, setMessage] = useState('')
-  if (!quoting && current !== previous) {
-    setPrevious(current)
-    if (current !== null && previous !== null) setMessage(`Total: ${formatBRL(current)}`)
-  }
-  return (
-    <div data-slot="checkout-total-announcer" aria-live="polite" className="sr-only">
-      {message}
-    </div>
-  )
-}
-
-/**
  * Resumo do pedido da Entrega e do Pagamento (spec "Telas" 12; `.ck-summary` e
  * `.m-summary` de checkout-entrega.html e checkout-pagamento.html): as linhas
  * só leitura, "Editar carrinho" (→ `/carrinho`), Subtotal, Entrega ("A
@@ -162,8 +130,10 @@ function TotalAnnouncer({
  * Os dois modos vêm juntos; quem posiciona é a página. A partir de `lg`, o
  * cartão com tudo à vista; abaixo, o botão "Resumo do pedido (N itens) · R$
  * total" abre e fecha o painel (fechado ao chegar). Depois do `ready`, a
- * mudança do Total é anunciada uma vez (`TotalAnnouncer`), menos a do meio de
- * uma cotação (`quoting`).
+ * mudança do Total é anunciada uma vez ("Total: R$ 115,00", pelo
+ * `ValueAnnouncer`, numa região fora do painel: fechado no celular, ele não
+ * fala), menos a do meio de uma cotação (`quoting`): o Total fica sem o frete só
+ * de passagem, e a resposta traz o Total final, dito uma vez e só se for outro.
  */
 export function CheckoutSummary({ lines, shipping, method, ready, quoting = false }: Props) {
   const headingId = useId()
@@ -176,89 +146,99 @@ export function CheckoutSummary({ lines, shipping, method, ready, quoting = fals
   return (
     <>
       <aside aria-labelledby={headingId} className={BOX.frame}>
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={() => setOpen((current) => !current)}
-          className={BOX.toggle}
-        >
-          <span>Resumo do pedido ({itemsLabel(count)})</span>
-          <span className="sr-only"> · </span>
-          <span className="flex shrink-0 items-center gap-2">
-            <Price
-              cents={shownTotal}
-              className="font-display text-lg font-semiforte leading-titulo"
-            />
-            <Icon name={open ? 'chevronUp' : 'chevronDown'} className="text-texto-secundario" />
-          </span>
-        </button>
+        <div className={BOX.scroll}>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={panelId}
+            onClick={() => setOpen((current) => !current)}
+            className={BOX.toggle}
+          >
+            <span>Resumo do pedido ({itemsLabel(count)})</span>
+            <span className="sr-only"> · </span>
+            <span className="flex shrink-0 items-center gap-2">
+              <Price
+                cents={shownTotal}
+                className="font-display text-lg font-semiforte leading-titulo"
+              />
+              <Icon name={open ? 'chevronUp' : 'chevronDown'} className="text-texto-secundario" />
+            </span>
+          </button>
 
-        <div id={panelId} className={cn(BOX.panel, !open && 'max-lg:hidden')}>
-          <div className={BOX.head}>
-            <h2 id={headingId} className={cn(BOX.title, 'max-lg:sr-only')}>
-              Resumo do pedido
-            </h2>
-            <Link href="/carrinho" className={BOX.edit}>
-              Editar carrinho
-            </Link>
-          </div>
+          <div id={panelId} className={cn(BOX.panel, !open && 'max-lg:hidden')}>
+            <div className={BOX.head}>
+              <h2 id={headingId} className={cn(BOX.title, 'max-lg:sr-only')}>
+                Resumo do pedido
+              </h2>
+              <Link href="/carrinho" className={BOX.edit}>
+                Editar carrinho
+              </Link>
+            </div>
 
-          <ul>
-            {lines.map((line) => (
-              <SummaryLine key={line.id} line={line} />
-            ))}
-          </ul>
+            <ul>
+              {lines.map((line) => (
+                <SummaryLine key={line.id} line={line} />
+              ))}
+            </ul>
 
-          <div className={BOX.values}>
-            <p className="flex justify-between gap-3">
-              <span className="text-texto-secundario">Subtotal</span>
-              <Price cents={subtotalCents} />
-            </p>
-            <p className="flex justify-between gap-3">
-              <span className="text-texto-secundario">Entrega</span>
-              {shipping ? (
-                <span className="text-right">
-                  {shipping.name} <Price cents={shipping.cents} />
-                </span>
-              ) : (
-                <span className="text-right">A escolher</span>
-              )}
-            </p>
-            {method === 'pix' ? (
-              // `.free-v`: verde e forte; o sinal some para o leitor e vira a palavra "menos".
-              <p className="flex justify-between gap-3 font-semiforte text-feedback-sucesso-texto">
-                <span>Desconto Pix</span>
-                <span className="whitespace-nowrap">
-                  <span aria-hidden>−</span>
-                  <span className="sr-only">menos</span> <Price cents={totalCents - pixCents} />
-                </span>
+            <div className={BOX.values}>
+              <p className="flex justify-between gap-3">
+                <span className="text-texto-secundario">Subtotal</span>
+                <Price cents={subtotalCents} />
               </p>
-            ) : null}
-            <p className={BOX.total}>
-              <span className={BOX.totalLabel}>Total</span>
-              <Price cents={shownTotal} className={BOX.totalValue} />
-            </p>
-            <div
-              data-slot="checkout-summary-notes"
-              className={cn(
-                'grid content-start gap-2 text-right text-texto-secundario',
-                NOTES_RESERVE[method === 'pix' ? 'pix' : 'other'],
-              )}
-            >
-              {method === null ? (
-                shipping ? (
-                  <Price as="p" variant="pixTotal" cents={pixCents} className="text-pretty" />
+              <p className="flex justify-between gap-3">
+                <span className="text-texto-secundario">Entrega</span>
+                {shipping ? (
+                  <span className="text-right">
+                    {shipping.name} <Price cents={shipping.cents} />
+                  </span>
                 ) : (
-                  <Price as="p" variant="pix" cents={subtotalCents} />
-                )
+                  <span className="text-right">A escolher</span>
+                )}
+              </p>
+              {method === 'pix' ? (
+                // `.free-v`: verde e forte; o sinal some para o leitor e vira a palavra "menos".
+                <p className="flex justify-between gap-3 font-semiforte text-feedback-sucesso-texto">
+                  <span>Desconto Pix</span>
+                  <span className="whitespace-nowrap">
+                    <span aria-hidden>−</span>
+                    <span className="sr-only">menos</span> <Price cents={totalCents - pixCents} />
+                  </span>
+                </p>
               ) : null}
-              {method === 'pix' ? null : <Price as="p" variant="installments" cents={totalCents} />}
+              <p className={BOX.total}>
+                <span className={BOX.totalLabel}>Total</span>
+                <Price cents={shownTotal} className={BOX.totalValue} />
+              </p>
+              <div
+                data-slot="checkout-summary-notes"
+                className={cn(
+                  'grid content-start gap-2 text-right text-texto-secundario',
+                  NOTES_RESERVE[method === 'pix' ? 'pix' : 'other'],
+                )}
+              >
+                {method === null ? (
+                  shipping ? (
+                    <Price as="p" variant="pixTotal" cents={pixCents} className="text-pretty" />
+                  ) : (
+                    <Price as="p" variant="pix" cents={subtotalCents} />
+                  )
+                ) : null}
+                {method === 'pix' ? null : (
+                  <Price as="p" variant="installments" cents={totalCents} />
+                )}
+              </div>
             </div>
           </div>
         </div>
       </aside>
-      <TotalAnnouncer cents={shownTotal} ready={ready} quoting={quoting} />
+      <ValueAnnouncer
+        slot="checkout-total-announcer"
+        label="Total"
+        cents={shownTotal}
+        ready={ready}
+        quoting={quoting}
+      />
     </>
   )
 }
