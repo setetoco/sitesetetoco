@@ -10,7 +10,7 @@
 
 **Spec:** este arquivo é o desenho: o levantamento (seções 1 a 5), as decisões aprovadas pelo dono (seção 6) e as medições da Tarefa 1 (seção 7). O desenho de origem do checkout é `docs/superpowers/specs/2026-11-16-checkout-design.md`.
 
-**Estado (05/12/2026, tarde):** Tarefas 1 a 6 feitas, com commit, sem push. Próximo: Tarefa 7 até a Parada 3 (frete falso no `test:net`, túnel novo; o dono salva a URL antes da compra de ponta a ponta). O `test:net` do Mercado Pago ficou pendente na Tarefa 5: o sandbox do Melhor Envio parou de cotar ("Serviço indisponível no momento" em todo serviço e rota, 05/12 às 15:50), e o teste precisa do frete antes de chegar ao Mercado Pago. O branch não vai para produção antes da Tarefa 7.
+**Estado (05/12/2026, noite):** Tarefas 1 a 7 feitas e com commit, sem push; o `test:net` do Mercado Pago roda com frete falso, sem depender do sandbox do Melhor Envio. O "Pronto" inteiro roda no fechamento da etapa 11.
 
 ## Global Constraints
 
@@ -323,10 +323,10 @@ Regras medidas na Tarefa 1 (seção 7, medição 4):
 **Files:**
 - Modify: `tests/net/mercadopago.net.spec.ts`, `tests/net/card-brick.net.spec.ts`, `docs/stack.md`, `docs/roadmap.md`, `docs/claude-tools.md`, `CLAUDE.md`
 
-- [ ] **Step 1:** `test:net`: cartão aprovado, recusado, 3x, Pix pendente, Pix novo cancela o anterior, busca pela referência e, novo, Pix aprovado (`APRO`) vira pedido pago. Rodar `pnpm test:net tests/net/mercadopago.net.spec.ts`. Esperado: tudo verde, código de saída 0.
-- [ ] **Step 2:** uma compra de ponta a ponta no `pnpm dev` com o Brick real e o túnel ligado: cartão aprovado vira pedido pelo webhook. Medir também se o reenvio de uma notificação (responder 500 a uma de propósito) traz `ts` novo no `x-signature`; se trouxer o antigo, a janela de 5 min (`TOLERANCE_SECONDS`, `webhook.ts`) recusa todo reenvio: levar ao dono.
-- [ ] **Step 3:** docs: `docs/stack.md` (linha do pagamento), notas das etapas 15 e 24 no `docs/roadmap.md`, `CLAUDE.md` se a regra de chaves mudar.
-- [ ] **Step 4:** revisões de pagamento (2 revisores, `/code-review`, `/mp-review`, `/security-review`), correções, e o "Pronto" inteiro. Commit.
+- [x] **Step 1:** `test:net` do Mercado Pago com frete falso e fixo, sem rede (decisão do dono, 05/12/2026: não depender do sandbox do Melhor Envio): `tests/helpers/fakeShippingRoutes.ts` (respostas do servidor falso do e2e, agora compartilhadas, e o `fakeShippingFetch` no próprio processo), injetado no adaptador (`checkoutDeps`) e na cotação do teste. Novo: Pix aprovado (comprador `APRO`) → webhook → pedido pago. 9 de 9, saída 0. Provas de quebra: o adaptador sem o frete falso falha (com o Melhor Envio fora); o Pix sem o nome `APRO` falha. O servidor falso do e2e responde igual antes e depois (12 respostas comparadas). `card-brick.net`: a chave pública agora é `APP_USR-` (conferida só pelo prefixo); o cartão de débito de teste passou a ser reconhecido e recusado pelo próprio Mercado Pago (a quebra da exclusão da loja não o mudou: o teste diz agora só o que prova; a exclusão da loja é provada pelo teste do débito forçado). 10 de 10.
+- [x] **Step 2:** compras de ponta a ponta no `pnpm dev` com o Brick real e o túnel (05/12/2026): 1x e 3x aprovados, pedidos criados pelo webhook (antes de qualquer leitura do `/checkout/estado`); 3x com "Sem acréscimo" no Brick e, na order, total pago igual ao total (R$ 45,34; o pagamento registra R$ 45,33 pelo arredondamento das parcelas: nota da etapa 24). Reenvio do webhook: notificações que falharam 5 h antes passaram na assinatura ao chegar de novo, então o reenvio traz `ts` novo (medição indireta).
+- [x] **Step 3:** `docs/stack.md` (pagamento, webhook em dev, pacote `mercadopago`, pendência 1), `docs/roadmap.md` (etapa 24: checklist da conta real; etapa 15 já anotada na Tarefa 5), comentário do `adapter.ts`. O "Pronto" inteiro fica para o fechamento da etapa (decisão do dono, 05/12/2026).
+- [x] **Step 4:** revisões (`code-reviewer`, `mp-integration-expert`, `/security-review`, `/code-review`, `/mp-review` local): nenhum Critical. Corrigido: a order com o próprio status `expired` fecha como vencida (antes travaria o carrinho); o `test:net` só roda em conta de teste (`test_user` em `GET /users/me`, medido) e grava a origem do frete do seed; notas da etapa 24 (ativar credenciais de produção, webhook HTTPS no modo produção). Medido e sem mudança: a busca com janela de 30 dias cruzando fevereiro responde 200 (o achado do `/code-review` não se confirma). Re-revisão das correções sem achado. `--changed 221b128`: 60 arquivos, 1 579 testes; `test:net` Mercado Pago + Brick 19 de 19; tsc 0, lint 0/47, knip 0. Commit.
 
 ## Ferramentas
 

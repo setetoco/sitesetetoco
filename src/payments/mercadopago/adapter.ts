@@ -53,7 +53,7 @@ const group: GroupField = {
 }
 
 /**
- * Adaptador do Mercado Pago (API de Payments) para o plugin de e-commerce.
+ * Adaptador do Mercado Pago (API de Orders) para o plugin de e-commerce.
  * O pedido só nasce no webhook, quando o MP aprova: a confirmação pelo
  * navegador (`confirmOrder`) fica desligada.
  */

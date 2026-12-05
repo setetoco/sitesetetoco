@@ -138,6 +138,11 @@ describe('order do Mercado Pago → pagamento que a loja lê (fromOrder)', () =>
     // O "vencido" só no pagamento: a order ainda diz só que falhou ou foi cancelada.
     ['failed', 'failed', 'expired', 'expired'],
     ['canceled', 'canceled', 'expired', 'expired'],
+    // `expired` como status da própria order: a página "Status da order" não o lista, mas a
+    // busca de orders de teste o aceita como filtro (05/12/2026). Vencida não se paga mais:
+    // contar como cobrança travaria o carrinho em "sendo confirmado".
+    ['expired', 'expired', 'expired', 'expired'],
+    ['expired', 'expired', 'action_required', 'waiting_transfer'],
   ])(
     'Pix vencido (order %s/%s, pagamento %s/%s) → cancelled/expired, que a loja fecha como vencido',
     (status, statusDetail, paymentStatus, paymentDetail) => {
@@ -157,6 +162,7 @@ describe('order do Mercado Pago → pagamento que a loja lê (fromOrder)', () =>
     ['canceled', 'expired', 'canceled', 'expired'],
     ['canceled', 'canceled', 'expired', 'expired'],
     ['canceled', 'expired', 'canceled', 'canceled_transaction'],
+    ['expired', 'expired', 'expired', 'expired'],
   ])(
     'cartão que o Mercado Pago encerra por tempo (order %s/%s, pagamento %s/%s) é recusa, nunca "Pix vencido"',
     (status, statusDetail, paymentStatus, paymentDetail) => {

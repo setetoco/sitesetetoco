@@ -2,15 +2,18 @@ import { CardToken, MercadoPagoConfig, Order } from 'mercadopago'
 import { createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
-import { melhorEnvioEnv, viaCepBaseUrl } from '@/lib/shipping/env'
 import { quoteCart } from '@/lib/shipping/quote'
-import type { Cart } from '@/payload-types'
+import { turnstileEnv } from '@/lib/turnstile'
+import { shippingSettingsData } from '@/endpoints/seed'
+import type { Cart, Shipping } from '@/payload-types'
 import config from '@/payload.config'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
 
 import { checkoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { FAKE_SHIPPING_BASE, fakeShippingFetch } from '../helpers/fakeShippingRoutes'
+import { assertMercadoPagoTestAccount } from '../helpers/mercadopagoTestAccount'
 import { fakeMedia } from '../helpers/media'
 import { webhookRequest } from '../helpers/mercadopagoWebhook'
 import { shippingData } from '../helpers/shippingData'
@@ -18,9 +21,12 @@ import { shippingData } from '../helpers/shippingData'
 /**
  * Ponta a ponta no SANDBOX do Mercado Pago (credenciais de teste do .env.test):
  * pagamento real criado pelo adaptador, notificação assinada entregue ao webhook
- * local, que busca o pagamento REAL no MP e muda a transação/pedido. O frete é o
- * de verdade: o adaptador recota no sandbox do Melhor Envio e no ViaCEP, e o teste
- * manda como "visto" o valor da mesma cotação (`quoteCart`), como a tela faria.
+ * local, que busca o pagamento REAL no MP e muda a transação/pedido. O frete é falso
+ * e fixo, sem rede (`fakeShippingFetch`, as mesmas respostas do servidor falso do e2e:
+ * SEDEX de R$ 39,90 para o CEP do teste), para este teste não depender do sandbox do
+ * Melhor Envio (decisão do dono, 05/12/2026; o sandbox dele tem o próprio teste,
+ * `melhor-envio.net.spec.ts`). O adaptador recota com ele, e o teste manda como "visto"
+ * o valor da mesma cotação (`quoteCart`), como a tela faria.
  * Cartões de teste (/mp-test-cards, Brasil): o nome do titular define o resultado.
  */
 // Mastercard de teste do Brasil (documentação oficial, "Cartões de teste", bloco MLB). O número
@@ -36,11 +42,30 @@ const SECRET = 'segredo-do-teste-de-rede'
 const savedSecret = process.env.MERCADOPAGO_WEBHOOK_SECRET
 
 let payload: Payload
+let savedShipping: Shipping | undefined
 let productID: number
-/** Frete cotado agora no sandbox para o endereço do `checkoutData` (SEDEX, 1 unidade). */
+/** Frete do Melhor Envio falso (`fakeShippingRoutes`) para o endereço do `checkoutData` (SEDEX, 1 unidade). */
 let shippingCents: number
 const startedAt = new Date()
-const adapter = mercadoPagoAdapter()
+/** Frete pelo Melhor Envio e ViaCEP falsos: a mesma cotação no adaptador e no teste. */
+const shippingDeps = (now: Date) => ({
+  fetch: fakeShippingFetch,
+  melhorEnvio: {
+    token: 'token-do-frete-falso',
+    baseUrl: FAKE_SHIPPING_BASE,
+    contactEmail: 'teste@exemplo.com',
+  },
+  viaCepBaseUrl: `${FAKE_SHIPPING_BASE}/viacep`,
+  now,
+})
+const adapter = mercadoPagoAdapter({
+  checkoutDeps: () => ({
+    fetch,
+    now: () => new Date(),
+    turnstileSecret: turnstileEnv().secretKey,
+    quote: shippingDeps(new Date()),
+  }),
+})
 const webhook = adapter.endpoints!.find((e) => e.path === '/webhooks')!.handler
 const { delivery: DELIVERY, shipping: SHIPPING } = checkoutData()
 
@@ -68,9 +93,13 @@ async function cardToken(holder: 'APRO' | 'OTHE'): Promise<string> {
 /**
  * Inicia o pagamento como a tela: carrinho novo (ou o dado, para uma 2ª tentativa),
  * contato, entrega, frete e total dos produtos vistos e token de teste do Turnstile;
- * no cartão, o CPF do titular. `number` troca o número do endereço.
+ * no cartão, o CPF do titular. `number` troca o número do endereço; `name`, o nome do
+ * comprador (no sandbox, o primeiro nome decide o resultado do Pix).
  */
-async function pay(payment: Record<string, unknown>, opts: { cart?: Cart; number?: string } = {}) {
+async function pay(
+  payment: Record<string, unknown>,
+  opts: { cart?: Cart; number?: string; name?: string } = {},
+) {
   const cart =
     opts.cart ??
     (await payload.create({
@@ -82,7 +111,7 @@ async function pay(payment: Record<string, unknown>, opts: { cart?: Cart; number
   req.data = {
     payment: payment.method === 'card' ? { ...payment, holderCpf: CPF } : payment,
     payer: { cpf: CPF },
-    contact,
+    contact: { ...contact, ...(opts.name ? { name: opts.name } : {}) },
     delivery: { ...delivery, ...(opts.number ? { number: opts.number } : {}) },
     shipping: { service: SHIPPING.service, seenCents: shippingCents },
     seenProductsCents: PRICE_CENTS,
@@ -126,7 +155,13 @@ beforeAll(async () => {
       'Faltam as credenciais DE TESTE do Mercado Pago no .env.test (MERCADOPAGO_ACCESS_TOKEN).',
     )
   }
+  await assertMercadoPagoTestAccount(process.env.MERCADOPAGO_ACCESS_TOKEN.trim())
   payload = await getPayload({ config })
+  // O frete falso só cota a partir da origem do seed: o global "Frete" do banco de teste é
+  // gravado com ela aqui (o seed do e2e pode não ter rodado) e volta ao que era no fim, se já
+  // existia (o Payload não apaga um global: sem ele antes, ficam os valores do seed).
+  savedShipping = await payload.findGlobal({ slug: 'shipping', depth: 0, overrideAccess: true })
+  await payload.updateGlobal({ slug: 'shipping', data: shippingSettingsData })
   const photo = await fakeMedia(payload)
   productID = (
     await payload.create({
@@ -143,25 +178,28 @@ beforeAll(async () => {
       },
     })
   ).id
-  // A cotação que a tela mostraria (`POST /carrinho/frete` usa a mesma função e a mesma rede).
+  // A cotação que a tela mostraria (`POST /carrinho/frete` usa a mesma função; aqui, o frete falso).
   const quote = await quoteCart(
     payload,
     { cep: DELIVERY.postalCode, itens: [{ produto: productID, quantidade: 1 }] },
-    { fetch, melhorEnvio: melhorEnvioEnv(), viaCepBaseUrl: viaCepBaseUrl(), now: new Date() },
+    shippingDeps(new Date()),
     { strict: true },
   )
-  if (!quote.ok) throw new Error(`Cotação do frete no sandbox falhou: ${quote.erro}`)
+  if (!quote.ok) throw new Error(`Cotação do frete falso falhou: ${quote.erro}`)
   const option = quote.body.opcoes.find(({ servico }) => servico === SHIPPING.service)
-  if (!option) throw new Error(`O sandbox não cotou ${SHIPPING.service} para o CEP do teste.`)
+  if (!option) throw new Error(`O frete falso não cotou ${SHIPPING.service} para o CEP do teste.`)
   shippingCents = option.precoCentavos
   // Frete zero não provaria que ele entra no total.
-  if (!(shippingCents > 0))
-    throw new Error('O sandbox cotou frete zero: os totais não provam nada.')
-  process.stderr.write(`[sandbox] frete ${SHIPPING.service}: ${shippingCents} centavos\n`)
+  if (!(shippingCents > 0)) throw new Error('O frete falso cotou zero: os totais não provam nada.')
+  process.stderr.write(`[frete falso] ${SHIPPING.service}: ${shippingCents} centavos\n`)
 })
 
 afterAll(async () => {
   process.env.MERCADOPAGO_WEBHOOK_SECRET = savedSecret
+  if (savedShipping?.createdAt) {
+    const { originCep, handlingDays, services } = savedShipping
+    await payload.db.updateGlobal({ slug: 'shipping', data: { originCep, handlingDays, services } })
+  }
   await deleteDocsCreatedSince(startedAt)
 })
 
@@ -276,6 +314,35 @@ describe('Mercado Pago no sandbox', () => {
     expect((await realPayment(second.result.paymentID)).status).toBe('pending')
     expect((await transaction(second.result.transactionID)).status).toBe('pending')
   })
+
+  test('Pix aprovado no sandbox (comprador APRO) → webhook → pedido pago com o valor do Pix, estoque baixado', async () => {
+    const inventory = (await payload.findByID({ collection: 'products', id: productID, depth: 0 }))
+      .inventory!
+    const { result } = await pay({ method: 'pix' }, { name: 'APRO Teste' })
+    expect(result).toMatchObject({ status: 'pending' })
+    // O sandbox da Orders aprova sozinho o Pix do comprador "APRO" (cerca de 8 s, medido em
+    // 05/12/2026): o Pix pago de ponta a ponta, que a API de Payments não deixava testar.
+    await expect
+      .poll(async () => (await realPayment(result.paymentID)).status, {
+        timeout: 60_000,
+        interval: 3_000,
+      })
+      .toBe('approved')
+
+    const res = await deliver(String(result.paymentID))
+    expect(res.status).toBe(200)
+    const tx = await transaction(result.transactionID)
+    expect(tx.status).toBe('succeeded')
+    const order = await payload.findByID({ collection: 'orders', id: tx.order as number, depth: 0 })
+    expect(order).toMatchObject({
+      status: 'processing',
+      amount: pixCents(),
+      shipping: { service: SHIPPING.service, cents: shippingCents },
+    })
+    expect(
+      (await payload.findByID({ collection: 'products', id: productID, depth: 0 })).inventory,
+    ).toBe(inventory - 1)
+  }, 90_000)
 
   test('endereço com número "S/N" é aceito pelo MP', async () => {
     // A Orders valida o corpo na criação (um campo recusado dá 400 e nenhum Pix nasce) e

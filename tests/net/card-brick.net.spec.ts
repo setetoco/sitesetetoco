@@ -112,7 +112,10 @@ async function openBrick({
   excluded,
 }: { cpf?: boolean; watch?: boolean; keepFocus?: boolean; excluded?: [] } = {}): Promise<Page> {
   const publicKey = process.env.NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY ?? ''
-  expect(publicKey.startsWith('TEST-'), 'a chave pública de teste').toBe(true)
+  // Na API de Orders a chave de teste é `APP_USR-` (a da conta vendedor de teste), igual à de
+  // produção no formato: o prefixo não diz mais qual é. Este teste não cria cobrança (só abre
+  // o Brick); a trava da conta de teste fica no `mercadopago.net` (`test_user`).
+  expect(publicKey, 'a chave pública do arquivo de ambiente dos testes').not.toBe('')
   // O axe do Playwright pede a página de um contexto próprio.
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const page = await context.newPage()
@@ -376,7 +379,7 @@ describe('Card Payment Brick real — o que só o falso provava (Tarefa 16B2b)',
     }
   })
 
-  test('débito: o cartão de débito de teste não é aceito (o Mercado Pago não reconhece o BIN dele)', async () => {
+  test('débito: o Brick recusa o cartão de débito de teste (a conta de teste da Orders reconhece o BIN como débito)', async () => {
     const brick = await openBrick({ watch: true })
     try {
       await typeSecure(brick, 'cardNumber', CARDS.debit)
@@ -385,11 +388,15 @@ describe('Card Payment Brick real — o que só o falso provava (Tarefa 16B2b)',
         null,
         { timeout: 20_000 },
       )
+      // Com as chaves da conta vendedor de teste (API de Orders, 05/12/2026) o sandbox
+      // reconhece o BIN de débito; com as antigas (`TEST-`) ele não o reconhecia
+      // (`no_payment_method_for_provided_bin`). Medido: a recusa vem mesmo sem a exclusão da
+      // loja (causa não documentada); quem prova a exclusão da loja é o teste abaixo.
       expect((await brickLog(brick)).errors).toEqual([
         {
           type: 'non_critical',
           cause: 'missing_payment_information',
-          message: 'no_payment_method_for_provided_bin',
+          message: 'payment_method_not_in_allowed_types',
         },
       ])
       expect(await messages(brick)).toEqual([{ text: NOT_ACCEPTED, role: 'alert' }])
@@ -402,8 +409,8 @@ describe('Card Payment Brick real — o que só o falso provava (Tarefa 16B2b)',
   test('débito: com a exclusão da loja, o Brick recusa um cartão que o Mercado Pago diz ser de débito', async () => {
     const brick = await openBrick({ watch: true })
     try {
-      // O cartão de crédito de teste, com a resposta da busca pelo BIN dita como débito: o
-      // sandbox não reconhece nenhum BIN de débito (teste acima), e a exclusão é do Brick.
+      // O cartão de crédito de teste, com a resposta da busca pelo BIN dita como débito: prova
+      // a exclusão também com uma bandeira de crédito (o teste acima usa o BIN de débito real).
       const types: string[] = []
       await brick.route(/api\.mercadopago\.com\/v1\/payment_methods\/search/, async (route) => {
         const response = await route.fetch()
