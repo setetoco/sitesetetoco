@@ -45,12 +45,13 @@ import { useAuth } from '@/providers/Auth'
 import { cn } from '@/utilities/cn'
 
 import { CardAlert } from './CardAlert'
+import { DELIVERY_COPY } from './deliveryCopy'
 import { useCheckoutState, type CheckoutData } from './CheckoutState'
 
 /** O número de quem marca "Sem número" (o contrato aceita; a etiqueta sai com ele). */
 const NO_NUMBER = 'S/N'
 
-const ACCOUNT_HINT = 'É o e-mail da sua conta.'
+const ACCOUNT_HINT = 'É o e-mail da sua conta e não muda aqui.'
 
 const CEP_SEARCH_URL = 'https://buscacepinter.correios.com.br/app/endereco/index.php'
 
@@ -74,6 +75,26 @@ const schema = z.object({
 type Values = z.input<typeof schema>
 /** Os campos com texto (com rótulo, id e erro). */
 type Name = Exclude<keyof Values, 'noNumber'>
+
+/**
+ * O rótulo de cada campo: na tela (os opcionais com "(opcional)") e, no resumo de erros, na
+ * frente do erro que sozinho não diz qual campo corrigir. O CEP grande tem rótulo próprio.
+ */
+const LABEL: Record<Exclude<Name, 'postalCode'>, string> = {
+  email: 'E-mail',
+  name: 'Nome completo',
+  phone: 'Celular / WhatsApp',
+  cpf: 'CPF',
+  street: 'Rua / Avenida',
+  number: 'Número',
+  complement: 'Complemento',
+  district: 'Bairro',
+  city: 'Cidade',
+  state: 'UF',
+  recipient: 'Quem vai receber',
+  reference: 'Ponto de referência',
+}
+const optional = (label: string) => `${label} (opcional)`
 
 /** Valores vazios, na ordem dos campos na tela: a ordem do resumo de erros. */
 const EMPTY: Record<Name, string> = {
@@ -138,16 +159,29 @@ const resolver: Resolver<Values, Validation, z.output<typeof schema>> = async (
   }
 }
 
+/** O código do erro do Zod (o `type` do erro no react-hook-form). */
+type IssueCode = z.core.$ZodIssue['code']
+
 /**
  * Textos só do resumo de erros: longe do campo, "Obrigatório." e "Selecione."
  * não dizem qual campo corrigir (WCAG 2.4.4). Ao lado do campo fica o texto do
  * contrato (o rótulo já diz qual é). Valem para o erro de campo vazio (`type`:
- * o código do Zod); outro erro do campo (ex.: o limite de caracteres) segue o
- * texto do contrato.
+ * o código do Zod).
  */
-const SUMMARY_TEXT: Partial<Record<Name, { type: string; message: string }>> = {
+const SUMMARY_TEXT: Partial<Record<Name, { type: IssueCode; message: string }>> = {
   number: { type: 'too_small', message: 'Digite o número ou marque "Sem número".' },
   state: { type: 'invalid_value', message: 'Selecione a UF.' },
+}
+/** O limite de caracteres ("Use no máximo N caracteres."): no resumo, com o rótulo na frente. */
+const TOO_LONG: IssueCode = 'too_big'
+
+/** O texto do erro de um campo no resumo: o próprio do resumo, o do limite com o rótulo, ou o do campo. */
+function summaryText(name: Name, error: { type?: string | number; message?: string }) {
+  const own = SUMMARY_TEXT[name]
+  if (own && own.type === error.type) return own.message
+  const message = error.message ?? ''
+  if (error.type !== TOO_LONG || name === 'postalCode') return message
+  return `${LABEL[name]}: ${message.charAt(0).toLowerCase()}${message.slice(1)}`
 }
 
 /** O rádio marcado do grupo de opções de envio (achado pelo id da 1ª opção); `null` sem escolha. */
@@ -657,9 +691,7 @@ export function DeliveryForm({
             const error = errors[name]
             // campo escondido: o link não teria onde focar
             if (!error?.message || !isShown(name)) return []
-            const own = SUMMARY_TEXT[name]
-            const message = own?.type === error.type ? own.message : error.message
-            return [{ fieldId: idOf(name), message }]
+            return [{ fieldId: idOf(name), message: summaryText(name, error) }]
           }),
           // Sem rádios (consultando), o link leva ao erro do cartão.
           ...(shippingMissing
@@ -755,15 +787,11 @@ export function DeliveryForm({
     >
       <ErrorSummary errors={summaryErrors} focusKey={submitCount} onLeave={focusAfterErrorLeft} />
 
-      <Card
-        step="01"
-        title="Identificação"
-        intro="Usamos o e-mail para confirmar a compra e acompanhar o pedido."
-      >
+      <Card step="01" title="Identificação" intro={DELIVERY_COPY.identification}>
         <div className="grid gap-3.5 sm:grid-cols-2">
           <Field
             id={idOf('email')}
-            label="E-mail"
+            label={LABEL.email}
             type="email"
             autoComplete="email"
             placeholder="seu@email.com"
@@ -775,7 +803,7 @@ export function DeliveryForm({
           />
           <Field
             id={idOf('name')}
-            label="Nome completo"
+            label={LABEL.name}
             autoComplete="name"
             autoCapitalize="words"
             error={errors.name?.message}
@@ -787,8 +815,8 @@ export function DeliveryForm({
             name="phone"
             kind="mobilePhone"
             id={idOf('phone')}
-            label="Celular / WhatsApp"
-            hint="Para a transportadora falar com você, se precisar."
+            label={LABEL.phone}
+            hint={DELIVERY_COPY.phoneHint}
             placeholder="(11) 99999-9999"
           />
           <BrField
@@ -796,18 +824,14 @@ export function DeliveryForm({
             name="cpf"
             kind="cpf"
             id={idOf('cpf')}
-            label="CPF"
-            hint="Obrigatório para emissão da nota fiscal."
+            label={LABEL.cpf}
+            hint={DELIVERY_COPY.cpfHint}
             placeholder="000.000.000-00"
           />
         </div>
       </Card>
 
-      <Card
-        step="02"
-        title="Endereço de entrega"
-        intro="Informe onde o pedido deve chegar. Nada é cobrado nesta etapa."
-      >
+      <Card step="02" title="Endereço de entrega" intro={DELIVERY_COPY.address}>
         {/* `.cep-hero`: o CEP no topo, maior e com o espaçamento de código. */}
         <div
           ref={heroRef}
@@ -827,14 +851,14 @@ export function DeliveryForm({
           />
           {/* `.ch-help`: a dica e o link na mesma linha (quebra em 320 px). */}
           <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-texto-secundario">
-            {addressShown ? null : <span id={hintId}>Só o CEP — a gente preenche o resto.</span>}
+            {addressShown ? null : <span id={hintId}>{DELIVERY_COPY.cepHint}</span>}
             <a
               href={CEP_SEARCH_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex min-h-11 items-center text-destaque-texto underline underline-offset-4 hover:text-texto-primario"
             >
-              Não sei meu CEP <span className="sr-only">(abre em nova aba)</span>
+              {DELIVERY_COPY.cepSearch} <span className="sr-only">(abre em nova aba)</span>
             </a>
           </p>
         </div>
@@ -882,7 +906,7 @@ export function DeliveryForm({
         <div hidden={!addressShown} className="grid gap-3.5 sm:grid-cols-2">
           <Field
             id={idOf('street')}
-            label="Rua / Avenida"
+            label={LABEL.street}
             autoComplete="address-line1"
             error={errors.street?.message}
             className="sm:col-span-2"
@@ -892,7 +916,7 @@ export function DeliveryForm({
             <div className="flex flex-col gap-1">
               <Field
                 id={idOf('number')}
-                label="Número"
+                label={LABEL.number}
                 error={errors.number?.message}
                 {...register('number')}
                 disabled={noNumber}
@@ -910,7 +934,7 @@ export function DeliveryForm({
             </div>
             <Field
               id={idOf('complement')}
-              label="Complemento (opcional)"
+              label={optional(LABEL.complement)}
               autoComplete="address-line2"
               placeholder="Apto, bloco, casa…"
               error={errors.complement?.message}
@@ -919,7 +943,7 @@ export function DeliveryForm({
           </div>
           <Field
             id={idOf('district')}
-            label="Bairro"
+            label={LABEL.district}
             autoComplete="address-level3"
             error={errors.district?.message}
             {...register('district')}
@@ -927,12 +951,12 @@ export function DeliveryForm({
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,5.625rem)] gap-3.5">
             <Field
               id={idOf('city')}
-              label="Cidade"
+              label={LABEL.city}
               autoComplete="address-level2"
               error={errors.city?.message}
               {...register('city')}
             />
-            <FieldShell id={idOf('state')} label="UF" error={errors.state?.message}>
+            <FieldShell id={idOf('state')} label={LABEL.state} error={errors.state?.message}>
               {(a11y) => (
                 <div className="relative">
                   <select
@@ -944,7 +968,7 @@ export function DeliveryForm({
                       'min-h-11 w-full appearance-none border pr-8 text-base',
                     )}
                   >
-                    <option value="" />
+                    <option value="">Selecione</option>
                     {BR_STATES.map(({ uf }) => (
                       <option key={uf} value={uf}>
                         {uf}
@@ -961,7 +985,7 @@ export function DeliveryForm({
           </div>
           <Field
             id={idOf('recipient')}
-            label="Quem vai receber (opcional)"
+            label={optional(LABEL.recipient)}
             autoComplete="off"
             autoCapitalize="words"
             placeholder="Se for presente ou entrega para outra pessoa"
@@ -971,7 +995,7 @@ export function DeliveryForm({
           />
           <Field
             id={idOf('reference')}
-            label="Ponto de referência (opcional)"
+            label={optional(LABEL.reference)}
             placeholder="Ex.: perto do mercado, portão de madeira"
             error={errors.reference?.message}
             className="sm:col-span-2"
@@ -980,11 +1004,11 @@ export function DeliveryForm({
         </div>
       </Card>
 
-      <Card step="03" title="Forma de envio" intro="Todas as opções incluem código de rastreio.">
+      <Card step="03" title="Forma de envio" intro={DELIVERY_COPY.shipping}>
         {view.status === 'idle' ? (
           // `.ship-wait`: sem CEP válido (ou sem linha vendável, por defesa).
           <p className="py-1 text-sm text-pretty text-texto-secundario">
-            Preencha o CEP acima para ver as opções e os prazos.
+            {DELIVERY_COPY.shippingWait}
           </p>
         ) : null}
         {shippingNotice ? (
@@ -1044,7 +1068,7 @@ export function DeliveryForm({
             onClickCapture={noQuote ? focusNoQuote : undefined}
             onMouseDown={(event) => event.preventDefault()}
           >
-            Continuar para o pagamento
+            {DELIVERY_COPY.submit}
             <Icon name="arrowRight" />
           </Button>
         </div>

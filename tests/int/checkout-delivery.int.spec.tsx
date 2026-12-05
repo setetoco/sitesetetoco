@@ -357,13 +357,45 @@ describe('DeliveryForm: erros', () => {
     expect(router.push).not.toHaveBeenCalled()
   })
 
-  test('número longo demais: o resumo mostra o erro do limite, não o texto do campo vazio', async () => {
+  test('número longo demais: o resumo mostra o erro do limite com o nome do campo, não o texto do campo vazio', async () => {
     render(shop())
     await chooseShipping()
     fillValid()
     change('Número', '12345678901')
     await submit()
-    await waitFor(() => expect(summaryTexts()).toEqual(['Use no máximo 10 caracteres.']))
+    await waitFor(() => expect(summaryTexts()).toEqual(['Número: use no máximo 10 caracteres.']))
+    // ao lado do campo, o rótulo já diz qual é: o texto do contrato fica
+    expect(document.getElementById(`${field('Número').id}-error`)?.textContent).toBe(
+      'Use no máximo 10 caracteres.',
+    )
+  })
+
+  test('limite de caracteres no resumo: cada erro diz o campo, pelo rótulo da tela sem o "(opcional)"', async () => {
+    render(shop())
+    await chooseShipping()
+    fillValid()
+    const long = 'a'.repeat(81)
+    change('Nome completo', `Maria ${long}`)
+    change('Rua / Avenida', long)
+    change('Complemento (opcional)', long)
+    change('Quem vai receber (opcional)', long)
+    change('Ponto de referência (opcional)', long)
+    await submit()
+    await waitFor(() =>
+      expect(summaryTexts()).toEqual([
+        'Nome completo: use no máximo 80 caracteres.',
+        'Rua / Avenida: use no máximo 80 caracteres.',
+        'Complemento: use no máximo 80 caracteres.',
+        'Quem vai receber: use no máximo 80 caracteres.',
+        'Ponto de referência: use no máximo 80 caracteres.',
+      ]),
+    )
+  })
+
+  test('UF: a opção vazia tem nome ("Selecione"); para o leitor de tela o campo não fica "em branco"', () => {
+    render(page())
+    const empty = field('UF').querySelector('option')!
+    expect([empty.value, empty.textContent]).toEqual(['', 'Selecione'])
   })
 
   test('o resumo segue a ordem dos campos na tela, não a ordem em que os erros surgiram', async () => {
@@ -559,7 +591,7 @@ describe('DeliveryForm: cliente logado', () => {
     const help = (email.getAttribute('aria-describedby') ?? '')
       .split(' ')
       .map((id) => document.getElementById(id)?.textContent)
-    expect(help).toContain('É o e-mail da sua conta.')
+    expect(help).toContain('É o e-mail da sua conta e não muda aqui.')
 
     // campo só leitura: o cliente não digita nele
     await chooseShipping()
@@ -741,7 +773,7 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
   test('sem CEP: só o CEP à vista, com a dica e "Não sei meu CEP"; nada é cotado', async () => {
     render(shop())
     expectVisible(cepField())
-    const hint = screen.getByText('Só o CEP — a gente preenche o resto.')
+    const hint = screen.getByText('Digite o CEP e buscamos o endereço.')
     expectVisible(hint)
     expect((cepField().getAttribute('aria-describedby') ?? '').split(' ')).toContain(hint.id)
     expectVisible(screen.getByRole('link', { name: 'Não sei meu CEP (abre em nova aba)' }))
@@ -791,7 +823,7 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     expectVisible(changeCepButton())
     // o CEP grande (e a dica) sai da tela
     expectHidden(cepField())
-    expectHidden(screen.queryByText('Só o CEP — a gente preenche o resto.'))
+    expectHidden(screen.queryByText('Digite o CEP e buscamos o endereço.'))
   })
 
   test('CEP geral da cidade (sem rua nem bairro): a linha "cidade — UF"', async () => {
@@ -1105,7 +1137,7 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     expectAddressVisible()
     expectVisible(cepField())
     // a dica prometeria preencher o que já está à vista
-    expectHidden(screen.queryByText('Só o CEP — a gente preenche o resto.'))
+    expectHidden(screen.queryByText('Digite o CEP e buscamos o endereço.'))
     expect(route).not.toHaveBeenCalled()
   })
 

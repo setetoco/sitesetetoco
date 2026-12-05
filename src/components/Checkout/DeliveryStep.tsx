@@ -18,27 +18,12 @@ import {
 import { CheckoutNoScript } from './CheckoutNoScript'
 import { CheckoutSteps } from './CheckoutSteps'
 import { CheckoutSummary } from './CheckoutSummary'
+import { DELIVERY_COPY as COPY } from './deliveryCopy'
 import { DeliveryForm } from './DeliveryForm'
 import { useCheckoutGuard } from './useCheckoutGuard'
 import { useStepHeadingFocus } from './useStepHeadingFocus'
 
 type Shipping = ComponentProps<typeof CheckoutSummary>['shipping']
-
-/**
- * Os textos da tela pronta que quebram em mais linhas conforme a largura (os mesmos do
- * `DeliveryForm`): o esqueleto os usa só para ocupar as mesmas linhas.
- */
-const COPY = {
-  identification: 'Usamos o e-mail para confirmar a compra e acompanhar o pedido.',
-  phoneHint: 'Para a transportadora falar com você, se precisar.',
-  cpfHint: 'Obrigatório para emissão da nota fiscal.',
-  address: 'Informe onde o pedido deve chegar. Nada é cobrado nesta etapa.',
-  cepHint: 'Só o CEP — a gente preenche o resto.',
-  cepSearch: 'Não sei meu CEP',
-  shipping: 'Todas as opções incluem código de rastreio.',
-  shippingWait: 'Preencha o CEP acima para ver as opções e os prazos.',
-  submit: 'Continuar para o pagamento',
-} as const
 
 /** Um campo falso (o `FieldShell`): o rótulo, a dica (se houver) e o controle de 44 px. */
 function SkeletonField({
