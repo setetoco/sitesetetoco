@@ -26,6 +26,7 @@ import { BrField, formatBrValue } from '@/components/store/BrField'
 import { ErrorSummary } from '@/components/store/ErrorSummary'
 import { useFocusLeave } from '@/components/store/useFocusLeave'
 import { Field, FieldShell, fieldControlClass } from '@/components/store/Field'
+import { LoadingAnnouncer } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Icon } from '@/components/ui/icon'
@@ -56,6 +57,9 @@ const ACCOUNT_HINT = 'É o e-mail da sua conta e não muda aqui.'
 const CEP_SEARCH_URL = 'https://buscacepinter.correios.com.br/app/endereco/index.php'
 
 const CHOOSE_SHIPPING = 'Escolha uma forma de envio.'
+
+/** O envio válido com o endereço escondido só mostra o endereço: o aviso diz por quê. */
+const CONFIRM_ADDRESS = 'Confira o endereço antes de continuar.'
 
 /**
  * O e-mail vazio tem mensagem própria; a regra é a do contrato (`emailSchema`, a mesma
@@ -275,7 +279,9 @@ function Card({
  *   Os campos escondidos ficam no formulário (`hidden`, fora do Tab, do leitor e
  *   do resumo); só "Trocar CEP" os esconde de novo.
  * - Envio com o endereço escondido nunca passa: os campos aparecem (com os
- *   erros deles no resumo, se não houver erro à vista).
+ *   erros deles no resumo, se não houver erro à vista). Sem erro nenhum, o aviso
+ *   "Confira o endereço antes de continuar." no cartão e na região viva, até o próximo envio
+ *   ou "Trocar CEP".
  * - Forma de envio (a mesma cotação): sem CEP, o texto de espera; consultando, o
  *   esqueleto (com "Carregando…", menos com `loadingAnnounced`); as opções num
  *   grupo de rádio, marcado ao abrir o serviço do estado,
@@ -468,6 +474,8 @@ export function DeliveryForm({
 
   /** Os campos do endereço à vista: pela resposta, pelo endereço salvo ou pelo envio. */
   const [revealed, setRevealed] = useState(false)
+  /** O último envio era válido e só mostrou o endereço escondido: o aviso de conferir, até o próximo envio. */
+  const [confirming, setConfirming] = useState(false)
   /** "Trocar CEP" com este CEP no campo: a resposta dele só revela de novo depois de o CEP mudar. */
   const [changing, setChanging] = useState<{ cep: string | null } | null>(null)
   /** O endereço salvo ("Alterar", F5) é lido uma vez, depois do `hydrated`. */
@@ -554,6 +562,7 @@ export function DeliveryForm({
     focusNext.current = 'cep'
     setChanging({ cep })
     setRevealed(false)
+    setConfirming(false)
   }
   /**
    * Depois de "Trocar CEP", o mesmo CEP de novo no campo (colado por cima, ou o preenchimento
@@ -736,6 +745,7 @@ export function DeliveryForm({
     if (!addressShown) {
       focusNext.current = 'address'
       setRevealed(true)
+      setConfirming(true)
       return
     }
     if (!chosen) return
@@ -780,6 +790,7 @@ export function DeliveryForm({
           return
         }
         setChoiceAsked(!chosen && cep !== null && !serverError)
+        setConfirming(false)
         // dentro do evento: o `onValid` grava o pedido de foco (um `ref`)
         return handleSubmit(onValid, onInvalid)(event)
       }}
@@ -902,6 +913,17 @@ export function DeliveryForm({
             Trocar CEP
           </Button>
         </div>
+
+        {/* Na tela e, uma vez, na região viva: o foco vai a um campo do endereço, que sozinho
+            não diz por que o envio parou. */}
+        {addressShown && confirming ? (
+          <>
+            <LoadingAnnouncer label={CONFIRM_ADDRESS} />
+            <CardAlert tone="warning" className="mb-3.5">
+              {CONFIRM_ADDRESS}
+            </CardAlert>
+          </>
+        ) : null}
 
         <div hidden={!addressShown} className="grid gap-3.5 sm:grid-cols-2">
           <Field

@@ -1326,6 +1326,44 @@ describe('DeliveryForm: envio e resumo com o endereço escondido (13C2)', () => 
     await submit()
     await waitFor(() => expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/pagamento'))
   })
+
+  test('envio válido com o endereço escondido: os campos voltam com "Confira o endereço antes de continuar.", na tela e dito ao leitor; outro "Trocar CEP" o tira', async () => {
+    route.mockResolvedValue(ok(PAULISTA))
+    render(shop())
+    fillIdentification()
+    typeCep('01310100')
+    await revealed()
+    change('Número', '1000')
+    pick('PAC')
+    const notice = 'Confira o endereço antes de continuar.'
+    // antes do envio, com o endereço à vista: nada
+    expect(screen.queryByText(notice)).toBeNull()
+    fireEvent.click(changeCepButton())
+    submitButton().focus()
+    await submit()
+    await waitFor(() => expectAddressVisible())
+    // o aviso no cartão do endereço (à vista) e o mesmo texto na região viva
+    const shown = () => screen.queryAllByText(notice)
+    await waitFor(() => expect(shown()).toHaveLength(2))
+    expectVisible(shown().find((element) => !element.closest('[role="status"]'))!)
+    expect(shown().filter((element) => element.closest('[role="status"]'))).toHaveLength(1)
+    expect(router.push).not.toHaveBeenCalled()
+    // o cliente esconde o endereço de novo: o aviso sai (o próximo envio o traz outra vez)
+    fireEvent.click(changeCepButton())
+    expect(shown()).toEqual([])
+  })
+
+  test('envio com erro e o endereço escondido: quem fala é o resumo de erros, sem o aviso de conferir', async () => {
+    route.mockResolvedValue(ok(PAULISTA))
+    render(shop())
+    typeCep('01310100')
+    await revealed()
+    pick('PAC')
+    fireEvent.click(changeCepButton())
+    await submit()
+    await waitFor(() => expect(summary()).not.toBeNull())
+    expect(screen.queryByText('Confira o endereço antes de continuar.')).toBeNull()
+  })
 })
 
 describe('DeliveryForm: CEP recusado com o endereço à vista (13C2)', () => {
