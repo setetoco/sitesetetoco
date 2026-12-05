@@ -454,7 +454,16 @@ describe('painel: carregando e erro (spec "Carregando")', () => {
       within(dialog).getByRole('heading', { name: 'Não foi possível carregar o seu carrinho.' }),
     ).toBeTruthy()
     expect(within(dialog).queryByText('Seu carrinho está vazio')).toBeNull()
-    expect(within(dialog).queryByRole('status')).toBeNull()
+    // A única região viva é a do aviso (nem "Carregando…", nem o Subtotal): ele entrou no
+    // lugar do esqueleto sem ação do cliente, e é dito uma vez.
+    await act(async () => {
+      vi.advanceTimersByTime(0)
+    })
+    expect(
+      within(dialog)
+        .getAllByRole('status')
+        .map((region) => region.textContent),
+    ).toEqual(['Não foi possível carregar o seu carrinho.'])
     fireEvent.click(within(dialog).getByRole('button', { name: 'Tentar de novo' }))
     expect(reload).toHaveBeenCalledOnce()
   })
@@ -466,7 +475,11 @@ describe('painel: carregando e erro (spec "Carregando")', () => {
     await act(async () => {
       vi.advanceTimersByTime(10_000)
     })
-    expect(within(openPanel()).getByText('Não foi possível carregar o seu carrinho.')).toBeTruthy()
+    expect(
+      within(openPanel()).getByRole('heading', {
+        name: 'Não foi possível carregar o seu carrinho.',
+      }),
+    ).toBeTruthy()
     expect(cartButton().getAttribute('aria-label')).toBe('Carrinho')
   })
 

@@ -143,10 +143,13 @@ describe('DeliveryStep — pela guarda', () => {
     expect(summary()).toBeNull()
   })
 
-  test('error: o aviso do carrinho que não chegou, sem formulário nem resumo', () => {
+  test('error: o aviso do carrinho que não chegou, dito ao leitor de tela, sem formulário nem resumo', async () => {
     guard.current = { status: 'error', lines: [] }
     renderStep()
-    expect(screen.getByText('Não foi possível carregar o seu carrinho.')).toBeTruthy()
+    const title = 'Não foi possível carregar o seu carrinho.'
+    expect(screen.getByRole('heading', { name: title })).toBeTruthy()
+    // O aviso entra no lugar do esqueleto sem ação do cliente: a região viva o diz (WCAG 4.1.3).
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(title))
     expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
     expect(deliveryForm()).toBeNull()
     expect(summary()).toBeNull()

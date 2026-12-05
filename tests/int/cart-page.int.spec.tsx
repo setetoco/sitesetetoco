@@ -271,7 +271,10 @@ describe('CartPage — estados', () => {
     await act(async () => {
       vi.advanceTimersByTime(10_000)
     })
-    expect(screen.getByText('Não foi possível carregar o seu carrinho.')).toBeTruthy()
+    // pelo título: o mesmo texto também entra na região viva (só para o leitor de tela)
+    expect(
+      screen.getByRole('heading', { name: 'Não foi possível carregar o seu carrinho.' }),
+    ).toBeTruthy()
     expect(screen.queryByText('Seu carrinho está vazio')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
     expect(reload).toHaveBeenCalledOnce()

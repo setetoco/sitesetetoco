@@ -357,7 +357,10 @@ describe('PaymentStep — pela guarda', () => {
   test('error: o aviso do carrinho que não chegou, sem a tela nem o esqueleto', async () => {
     guard.current = { status: 'error', lines: [] }
     await renderStep()
-    expect(screen.getByText('Não foi possível carregar o seu carrinho.')).toBeTruthy()
+    // pelo título: o mesmo texto também entra na região viva (só para o leitor de tela)
+    expect(
+      screen.getByRole('heading', { name: 'Não foi possível carregar o seu carrinho.' }),
+    ).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
     expect(recap()).toBeNull()
     expect(methods()).toBeNull()
