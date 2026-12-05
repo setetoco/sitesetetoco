@@ -617,15 +617,24 @@ test.describe('Entrega do checkout', () => {
     // É a linha dourada mesmo: o fundo liso do cartão, logo abaixo, é outro desenho.
     expect(line.equals(await strip(8))).toBe(false)
 
-    const scrolled = await summary.evaluate((aside) => {
-      const scroller =
-        [aside, ...aside.querySelectorAll('*')].find(
-          (node) => node.scrollHeight > node.clientHeight + 1,
-        ) ?? aside
-      scroller.scrollTop = scroller.scrollHeight
-      return scroller.scrollTop
-    })
-    expect(scrolled).toBeGreaterThan(20)
+    // `to`: 'thumb' põe a miniatura da linha do pedido debaixo da faixa; 'end' rola até o fim.
+    const scrollInside = (to: 'thumb' | 'end') =>
+      summary.evaluate((aside, target) => {
+        const scroller =
+          [aside, ...aside.querySelectorAll('*')].find(
+            (node) => node.scrollHeight > node.clientHeight + 1,
+          ) ?? aside
+        const thumb = aside.querySelector('[data-slot="checkout-summary-thumb"]')!
+        scroller.scrollTop =
+          target === 'end'
+            ? scroller.scrollHeight
+            : thumb.getBoundingClientRect().top - aside.getBoundingClientRect().top + 10
+        return scroller.scrollTop
+      }, to)
+    // A miniatura (posicionada) passa por baixo da linha, não por cima dela.
+    expect(await scrollInside('thumb')).toBeGreaterThan(20)
+    expect((await strip(0)).equals(line)).toBe(true)
+    expect(await scrollInside('end')).toBeGreaterThan(20)
     expect((await strip(0)).equals(line)).toBe(true)
   })
 
@@ -654,6 +663,13 @@ test.describe('Entrega do checkout', () => {
       return color
     })
     await expect(toggle).toHaveCSS('background-color', elevated)
+
+    // Aberto, o realce é uma faixa reta em cima do painel: sem cantos redondos no meio do cartão.
+    await expect(toggle).not.toHaveCSS('border-bottom-left-radius', '0px')
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(toggle).toHaveCSS('border-bottom-left-radius', '0px')
+    await expect(toggle).toHaveCSS('border-bottom-right-radius', '0px')
   })
 
   for (const [width, height] of [

@@ -378,8 +378,9 @@ describe('CheckoutSummary — anúncio do Total', () => {
     expect(spoken()).toBe(1)
   })
 
-  // G10b: o carrinho é relido (a página deixa de estar pronta) depois de um Total dito. Com
-  // o texto velho na região, o mesmo valor dito de novo não mudaria o DOM: o leitor ficaria calado.
+  // G10b: a regra completa da peça (hoje nenhuma tela volta o `ready` a false: o carrinho
+  // relido desmonta o resumo). Com o texto velho na região, o mesmo valor dito de novo não
+  // mudaria o DOM: o leitor ficaria calado.
   test('a página deixa de estar pronta: a região esvazia, e o Total de antes, de volta por ação do cliente, é dito de novo', () => {
     const { rerender } = render(
       <CheckoutSummary lines={LINES} shipping={PAC} method={null} ready />,

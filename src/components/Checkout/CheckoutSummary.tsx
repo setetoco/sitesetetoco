@@ -54,9 +54,10 @@ const BOX = {
   ),
   scroll: 'lg:min-h-0 lg:overflow-y-auto lg:p-5.5 lg:**:scroll-my-2',
   // O fundo do hover é o do botão `secondary` (superfície de cartão → elevada); o
-  // protótipo só trocava o cursor.
+  // protótipo só trocava o cursor. Aberto, a base fica reta: o realce é uma faixa em
+  // cima do painel, sem cantos redondos no meio do cartão.
   toggle:
-    'flex min-h-11 w-full items-center justify-between gap-3 rounded-cartao px-4 py-3.5 text-left text-sm font-medio text-texto-primario transicao-suave hover:bg-superficie-elevada lg:hidden',
+    'flex min-h-11 w-full items-center justify-between gap-3 rounded-cartao px-4 py-3.5 text-left text-sm font-medio text-texto-primario transicao-suave hover:bg-superficie-elevada aria-expanded:rounded-b-none lg:hidden',
   // `.m-body` abaixo de `lg`; a partir dele, sempre à vista.
   panel: 'max-lg:px-4 max-lg:pb-3.5',
   head: 'mb-3.5 flex items-center justify-between gap-3 max-lg:justify-end',
