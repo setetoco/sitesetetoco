@@ -10,6 +10,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type FormEvent,
   type ReactNode,
   type RefObject,
 } from 'react'
@@ -516,6 +517,16 @@ export function DeliveryForm({
     setChanging({ cep })
     setRevealed(false)
   }
+  /**
+   * Depois de "Trocar CEP", o mesmo CEP de novo no campo (colado por cima, ou o preenchimento
+   * do navegador): o valor não muda, então o `cep` também não, e só o evento `input` avisa. O
+   * endereço volta, e o foco vai a ele (o CEP grande sai da tela). Sair do campo sem mexer
+   * nele não o traz: aí quem mostra o endereço é o envio.
+   */
+  const confirmSameCep = (event: FormEvent<HTMLElement>) => {
+    if (!changing || !(event.target instanceof HTMLInputElement)) return
+    if (event.target.value.replace(/\D/g, '') === changing.cep) setChanging(null)
+  }
 
   const noNumber = useWatch({ control, name: 'noNumber' })
   const toggleNoNumber = (checked: boolean) => {
@@ -795,6 +806,7 @@ export function DeliveryForm({
         <div
           ref={heroRef}
           hidden={!heroShown}
+          onInput={confirmSameCep}
           className="mb-4.5 flex max-w-80 flex-col gap-1 [&_input]:min-h-13 [&_input]:text-lg [&_input]:font-semiforte [&_input]:tracking-codigo"
         >
           <BrField

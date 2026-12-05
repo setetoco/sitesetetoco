@@ -422,6 +422,13 @@ test.describe('Entrega do checkout', () => {
         input.value.length,
       ]),
     ).toEqual([0, RIO.masked.length, RIO.masked.length])
+
+    // (c) O mesmo CEP colado por cima do selecionado (o valor não muda): o endereço volta e o
+    // foco vai a ele, de novo no 1º campo vazio.
+    await page.keyboard.insertText(RIO.masked)
+    await expect(cepPlace(page)).toBeVisible()
+    await expect(cepField(page)).toBeHidden()
+    await expect(field(page, 'Rua / Avenida')).toBeFocused()
   })
 
   // O erro do blur muda a altura da tela. Se o campo perdesse o foco quando o botão é apertado,

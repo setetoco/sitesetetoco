@@ -957,6 +957,25 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     expectAddressHidden()
   })
 
+  test('"Trocar CEP" e o mesmo CEP colado por cima (o valor não muda): o endereço volta, com o foco nele', async () => {
+    route.mockResolvedValue(ok(PAULISTA))
+    render(shop())
+    typeCep('01310100')
+    await revealed()
+    change('Número', '1000')
+    fireEvent.click(changeCepButton())
+    expectAddressHidden()
+    // Colar o mesmo CEP (ou o preenchimento do navegador) não muda o valor: só o `input` chega.
+    fireEvent.input(cepField(), { target: { value: '01310-100' } })
+    await waitFor(() => expectAddressVisible())
+    expectHidden(cepField())
+    expectVisible(placeLine())
+    // o foco sai do CEP, que saiu da tela, para o endereço (nunca o `body`)
+    expect(document.activeElement).toBe(field('Número'))
+    expect(field('Número').value).toBe('1000')
+    expect(field('Rua / Avenida').value).toBe('Avenida Paulista')
+  })
+
   test.each([
     [
       'com rua e bairro',
