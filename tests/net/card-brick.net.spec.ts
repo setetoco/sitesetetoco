@@ -35,8 +35,12 @@ const KNOWN = ['aria-input-field-name', 'frame-title', 'select-name', 'svg-img-a
 const PANEL = { 1440: 552, 320: 216 } as const
 /** R$ 84,90: 3 parcelas na loja. */
 const TOTAL_CENTS = 8490
-/** Cartões de teste do Mercado Pago no Brasil (validade 11/30, CVV 123). */
-const CARDS = { credit: '5031433215406351', debit: '5067766783888311' } as const
+/**
+ * Cartões de teste do Mercado Pago no Brasil (validade 11/30, CVV 123), como estão na página
+ * oficial "Cartões de teste" em 04/12/2026: Mastercard de crédito e Elo de débito. O Mastercard
+ * 5031 4332 1540 6351 das referências do plugin saiu dessa página.
+ */
+const CARDS = { credit: '5480832801033311', debit: '5067766783888311' } as const
 /** O CPF de teste da doc (pagamento aprovado com o titular `APRO`). */
 const TEST_CPF = '12345678909'
 /** O resumo que o Brick mostra ao lado do "Pagar" quando falta algum dado. */
@@ -447,6 +451,10 @@ describe('Card Payment Brick real — o que só o falso provava (Tarefa 16B2b)',
         { timeout: 20_000 },
       )
     } finally {
+      // A busca pelo BIN do número digitado por último pode estar a caminho: sem soltar a rota
+      // antes de fechar, o `route.fetch` dela rejeita solto ("Request context disposed") e o
+      // Vitest reprova a rodada com os 8 testes verdes.
+      await brick.unrouteAll({ behavior: 'ignoreErrors' })
       await brick.context().close()
     }
   })
