@@ -211,7 +211,9 @@
    celular só a linha principal; a partir de `lg`, linha principal + menu de
    categorias. A barra de avisos e a busca do celular rolam com a página.
    Embaixo, a barra presa (a do resumo do carrinho no celular) mede a própria
-   altura em `--altura-barra-fixa` (`components/ui/fixedBar.ts`; sem barra, 0). */
+   altura em `--altura-barra-fixa` (`components/ui/fixedBar.ts`; sem barra, 0).
+   Vale também no checkout, onde o cabeçalho não é preso, de propósito: o salto
+   por `#campo` para com o rótulo do campo à vista (e2e da Entrega). */
 html {
   scroll-padding-top: var(--spacing-altura-cabecalho-movel);
   scroll-padding-bottom: var(--altura-barra-fixa, 0px);

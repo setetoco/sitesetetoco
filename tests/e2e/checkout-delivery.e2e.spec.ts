@@ -728,21 +728,27 @@ test.describe('Entrega do checkout', () => {
     expect(loading).toBe(ready)
   })
 
-  // G10c: no checkout o cabeçalho não fica preso, mas a reserva de rolagem da loja continua
-  // valendo de propósito: o campo que recebe o foco acima da tela aparece com o rótulo à vista.
-  test('o campo focado acima da tela aparece com o rótulo dele à vista', async ({ page }) => {
+  // G10c: no checkout o cabeçalho não fica preso, mas a reserva de rolagem da loja (`html`,
+  // `scroll-padding-top`) continua valendo de propósito: o salto por `#campo` (o link do resumo
+  // de erros para um campo que não aceita o foco) para com o rótulo do campo à vista, não com o
+  // campo rente ao topo. No foco por script o Chrome centraliza o campo: ali a reserva não pesa.
+  test('o salto por "#campo" para um campo acima da tela deixa o rótulo dele à vista', async ({
+    page,
+  }) => {
     await rioWithPacInCart(page)
     await cartToDelivery(page)
     await expectRioAddress(page)
     await page.setViewportSize({ width: 1280, height: 500 })
-    await continueButton(page).scrollIntoViewIfNeeded()
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    const email = field(page, 'E-mail')
+    await expect(email).not.toBeInViewport()
 
-    await field(page, 'E-mail').focus()
-    const label = form(page)
-      .locator('label', { hasText: /^E-mail/ })
-      .first()
-    await expect(label).toBeInViewport({ ratio: 1 })
+    const id = await email.getAttribute('id')
+    await page.evaluate((hash) => {
+      location.hash = hash
+    }, id!)
+    await expect(form(page).locator(`label[for="${id}"]`)).toBeInViewport({ ratio: 1 })
+    await expect(email).toBeInViewport({ ratio: 1 })
   })
 
   for (const [width, height] of [

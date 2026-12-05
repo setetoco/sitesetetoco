@@ -26,7 +26,10 @@ export const isCheckoutPath = (pathname: string) =>
  * e o rodapé mínimos (sem menu, busca nem mini-carrinho); no resto, os da
  * loja. As molduras chegam prontas do servidor (props). O `<main>` é o mesmo
  * nos dois casos e fica no mesmo lugar: o link "Ir para o conteúdo" sempre
- * acha `#conteudo`.
+ * acha `#conteudo`. As duas molduras vão no HTML de toda página e só uma
+ * aparece: no checkout, a da loja pesa cerca de 8 KB comprimidos (medido em
+ * 05/12/2026 no dev, com o catálogo de teste: 18,7 → 10,6 KB sem ela). Aceito;
+ * medir de novo com o menu real.
  */
 export function StoreChrome({ header, footer, checkoutHeader, checkoutFooter, children }: Props) {
   const checkout = isCheckoutPath(usePathname())
