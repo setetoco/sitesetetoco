@@ -6,8 +6,10 @@
  * muda de altura e o controle sai de baixo do ponteiro antes de soltar: o clique se
  * perde (medido no Chrome: na Entrega, o "Continuar", o "Trocar CEP" e o "Voltar ao
  * carrinho" desciam 26 px; no Cartão, o "Pagar"). O clique segue normal; o campo é
- * conferido quando o foco sair dele (ou no envio), e o teclado não muda. Como no
- * Safari, que não leva o foco ao botão clicado.
+ * conferido quando o foco sair dele (ou no envio), e o teclado não muda. Quem depende
+ * de o foco ir ao controle clicado cuida disso por conta própria (a caixa "Sem
+ * número" da Entrega). Provado com mouse no Chrome; celular de verdade e Safari: nota
+ * da etapa 20 do `docs/roadmap.md`.
  *
  * Serve ao evento do React e ao do navegador, e não usa nada de fora dela: o teste do
  * Brick real (`tests/net/card-brick.net.spec.ts`) a leva inteira para a página.

@@ -520,8 +520,13 @@ test.describe('Entrega do checkout', () => {
     await noNumber.click()
 
     await expect(noNumber).toBeChecked()
-    await expect(form(page).getByRole('textbox', { name: 'Número', exact: true })).toBeDisabled()
+    const number = form(page).getByRole('textbox', { name: 'Número', exact: true })
+    await expect(number).toBeDisabled()
     await expect(noNumber).toBeFocused()
+    // O Número perdeu o foco vazio, mas a caixa o preencheu: nenhum erro fica preso nele.
+    await expect(number).toHaveValue('S/N')
+    await expect(number).not.toHaveAttribute('aria-invalid', 'true')
+    await expect(form(page).getByText('Digite o número ou marque "Sem número".')).toHaveCount(0)
   })
 
   // Os dois lugares onde o foco pode estar quando a cotação chega e os erros somem.

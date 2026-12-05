@@ -586,31 +586,39 @@ describe('Card Payment Brick real — o que só o falso provava (Tarefa 16B2b)',
 // recém-apagado, apertar o "Pagar" tira o foco do campo, o Brick mostra o erro dele, o botão
 // (48 px de altura) desce 26 px e sai de baixo do ponteiro antes de soltar: o clique se perdia.
 describe('Card Payment Brick real — o "Pagar" apertado logo depois de mexer num campo', () => {
-  test('com a regra do apertar do CardPanel, o clique no "Pagar" logo depois de apagar o nome chega ao Brick (1440 e 320 px)', async () => {
+  // Os dois lados na mesma medida: se o Mercado Pago mudar o Brick e o clique deixar de se
+  // perder sem a regra, o teste acusa (a regra pode sair) em vez de passar sem provar nada.
+  test('apagar o nome e apertar o "Pagar": sem a regra do apertar o clique se perde; com a do CardPanel, chega ao Brick (1440 e 320 px)', async () => {
     for (const width of [1440, 320] as const) {
-      const brick = await openBrick({ keepFocus: true })
-      try {
-        await screen(width, brick)
-        const name = brick.locator('#cartao input[name="HOLDER_NAME"]')
-        await name.fill('APRO')
-        await name.fill('')
-        expect(await name.evaluate((el) => el === document.activeElement)).toBe(true)
+      for (const keepFocus of [false, true]) {
+        const brick = await openBrick({ keepFocus })
+        try {
+          await screen(width, brick)
+          const name = brick.locator('#cartao input[name="HOLDER_NAME"]')
+          await name.fill('APRO')
+          await name.fill('')
+          expect(await name.evaluate((el) => el === document.activeElement)).toBe(true)
 
-        await brick.getByRole('button', { name: 'Pagar' }).click({ delay: 250 })
-        // O clique chegou: o Brick confere tudo e mostra o resumo dele (sem o remendo da
-        // loja ele não tem papel: é achado como mensagem).
-        await expect
-          .poll(async () => (await messages(brick)).map((message) => message.text), {
-            timeout: 10_000,
-          })
-          .toContain(SUMMARY)
-      } finally {
-        await brick.context().close()
+          await brick.getByRole('button', { name: 'Pagar' }).click({ delay: 250 })
+          // Sem o remendo da loja o resumo do Brick não tem papel: é achado como mensagem.
+          const shown = async () => (await messages(brick)).map((message) => message.text)
+          if (keepFocus) {
+            // O clique chegou: o Brick confere tudo e mostra o resumo dele.
+            await expect.poll(shown, { timeout: 10_000 }).toContain(SUMMARY)
+          } else {
+            // Só o erro do campo que perdeu o foco; o "Pagar" não aconteceu.
+            await expect.poll(shown, { timeout: 10_000 }).toHaveLength(1)
+            await brick.waitForTimeout(1500)
+            expect(await shown()).not.toContain(SUMMARY)
+          }
+        } finally {
+          await brick.context().close()
+        }
       }
     }
-  }, 180_000)
+  }, 300_000)
 
-  test('com a regra, o formulário segue igual: o clique põe o cursor no nome, a parcela marca com o ponteiro e o "Pagar" completo envia', async () => {
+  test('com a regra, o formulário segue igual: o clique põe o cursor no nome, a parcela marca com o ponteiro e o "Pagar" apertado com o cursor no código de segurança envia tudo', async () => {
     const brick = await openBrick({ cpf: false, keepFocus: true })
     try {
       const name = brick.locator('#cartao input[name="HOLDER_NAME"]')
@@ -621,12 +629,17 @@ describe('Card Payment Brick real — o "Pagar" apertado logo depois de mexer nu
 
       await typeSecure(brick, 'cardNumber', CARDS.credit)
       await typeSecure(brick, 'expirationDate', '1130')
-      await typeSecure(brick, 'securityCode', '123')
       await brick.locator('#cartao input[name="DOCUMENT"]').pressSequentially(TEST_CPF)
       // Com o ponteiro, não por script: o apertar cancelado não pode impedir a escolha.
       const one = brick.locator('#cartao input[name="installments"][value="1"]')
       await one.click({ force: true })
       expect(await one.isChecked()).toBe(true)
+      // O código de segurança por último: o foco fica dentro do campo seguro (um iframe do
+      // Mercado Pago) quando o "Pagar" é apertado.
+      await typeSecure(brick, 'securityCode', '123')
+      expect(await brick.evaluate(() => document.activeElement?.getAttribute('name') ?? null)).toBe(
+        'securityCode',
+      )
 
       await brick.getByRole('button', { name: 'Pagar' }).click()
       await brick.waitForFunction(
@@ -634,7 +647,10 @@ describe('Card Payment Brick real — o "Pagar" apertado logo depois de mexer nu
         null,
         { timeout: 30_000 },
       )
-      expect((await brickLog(brick)).errors).toEqual([])
+      const { submits, errors } = await brickLog(brick)
+      expect(errors).toEqual([])
+      expect(submits[0]!.token).toMatch(/^\w+$/)
+      expect(submits[0]!.payer?.identification).toEqual({ type: 'CPF', number: TEST_CPF })
     } finally {
       await brick.context().close()
     }
