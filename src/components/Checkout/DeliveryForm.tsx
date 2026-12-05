@@ -46,6 +46,7 @@ import { useAuth } from '@/providers/Auth'
 import { cn } from '@/utilities/cn'
 
 import { CardAlert } from './CardAlert'
+import { CARD } from './CheckoutStepLayout'
 import { DELIVERY_COPY } from './deliveryCopy'
 import { useCheckoutState, type CheckoutData } from './CheckoutState'
 
@@ -228,13 +229,7 @@ function Card({
 }) {
   const id = useId()
   return (
-    <section
-      aria-labelledby={id}
-      className={cn(
-        'rounded-cartao border border-borda-padrao bg-superficie-cartao p-5 shadow-cartao sm:p-6.5',
-        ENTRY[step],
-      )}
-    >
+    <section aria-labelledby={id} className={cn(CARD, ENTRY[step])}>
       <h2
         id={id}
         className="flex items-center gap-3 font-display text-xl font-semiforte leading-titulo text-balance text-texto-primario"
@@ -397,14 +392,12 @@ export function DeliveryForm({
     clearErrors('email')
   }, [accountEmail, setValue, clearErrors])
 
-  // O pedido do Pagamento vale uma vez: o `ref` segura a 2ª rodada do StrictMode. O CEP que o
-  // servidor recusou ao pagar recebe a mensagem dele e o foco (o CEP grande já está à vista:
-  // `paymentRefused`), por `setError` de tipo próprio, que a resposta da cotação não apaga (o
-  // blur e o envio, sim).
-  const focusTaken = useRef(false)
+  // O pedido do Pagamento vale uma vez: o `takeFocusRequest` o consome (a 2ª rodada do
+  // StrictMode não acha mais nada). O CEP que o servidor recusou ao pagar recebe a mensagem
+  // dele e o foco (o CEP grande já está à vista: `paymentRefused`), por `setError` de tipo
+  // próprio, que a resposta da cotação não apaga (o blur e o envio, sim).
   useEffect(() => {
-    if (!hydrated || focusTaken.current) return
-    focusTaken.current = true
+    if (!hydrated) return
     const request = takeFocusRequest()
     if (request === 'cpf') setFocus('cpf')
     else if (request) {
