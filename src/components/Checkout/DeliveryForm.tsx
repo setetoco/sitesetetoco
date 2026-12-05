@@ -59,6 +59,9 @@ const CEP_SEARCH_URL = 'https://buscacepinter.correios.com.br/app/endereco/index
 
 const CHOOSE_SHIPPING = 'Escolha uma forma de envio.'
 
+/** Um CEP inteiro como as pessoas o escrevem e colam: 01310100, 01310-100 ou 01.310-100. */
+const CEP_SHAPE = /^\d{2}\.?\d{3}-?\d{3}$/
+
 /** O envio válido com o endereço escondido só mostra o endereço: o aviso diz por quê. */
 const CONFIRM_ADDRESS = 'Confira o endereço antes de continuar.'
 
@@ -560,15 +563,15 @@ export function DeliveryForm({
   /**
    * Depois de "Trocar CEP", o mesmo CEP de novo no campo (colado por cima, ou o preenchimento
    * do navegador): o valor não muda, então o `cep` também não, e só o evento `input` avisa. O
-   * endereço volta, e o foco vai a ele (o CEP grande sai da tela). Só o CEP inteiro, com ou
-   * sem a máscara: a tecla que a máscara recusa (uma letra depois do CEP) também dispara o
-   * `input` e não conta. Sair do campo sem mexer nele não o traz: aí quem mostra o endereço
-   * é o envio.
+   * endereço volta, e o foco vai a ele (o CEP grande sai da tela). Só o CEP inteiro, num dos
+   * jeitos de escrevê-lo (`CEP_SHAPE`): a tecla que a máscara recusa (uma letra depois do
+   * CEP) também dispara o `input` e não conta. Sair do campo sem mexer nele não o traz: aí
+   * quem mostra o endereço é o envio.
    */
   const confirmSameCep = (event: FormEvent<HTMLElement>) => {
     if (!changing?.cep || !(event.target instanceof HTMLInputElement)) return
     const typed = event.target.value.trim()
-    if (typed === changing.cep || typed === formatBrValue('cep', changing.cep)) setChanging(null)
+    if (CEP_SHAPE.test(typed) && typed.replace(/\D/g, '') === changing.cep) setChanging(null)
   }
 
   const noNumber = useWatch({ control, name: 'noNumber' })

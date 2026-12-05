@@ -474,7 +474,26 @@ describe('painel: carregando e erro (spec "Carregando")', () => {
         .getAllByRole('status')
         .map((region) => region.textContent),
     ).toEqual(['Não foi possível carregar o seu carrinho.'])
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Tentar de novo' }))
+
+    // fechar e abrir de novo: o aviso sai com o painel e é dito outra vez na abertura
+    fireEvent.click(cartButton())
+    expect(screen.queryByText(title)).toBeNull()
+    const reopened = openPanel()
+    expect(
+      within(reopened)
+        .getAllByRole('status')
+        .map((region) => region.textContent),
+    ).toEqual([''])
+    await act(async () => {
+      vi.advanceTimersByTime(0)
+    })
+    expect(
+      within(reopened)
+        .getAllByRole('status')
+        .map((region) => region.textContent),
+    ).toEqual([title])
+
+    fireEvent.click(within(reopened).getByRole('button', { name: 'Tentar de novo' }))
     expect(reload).toHaveBeenCalledOnce()
   })
 

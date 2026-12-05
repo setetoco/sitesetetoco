@@ -1032,13 +1032,17 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     },
   )
 
-  test('"Trocar CEP" e o mesmo CEP colado só com os números: o endereço volta', async () => {
+  test.each([
+    ['só com os números', '01310100'],
+    ['com o ponto e o hífen (o formato antigo dos Correios)', '01.310-100'],
+    ['com espaço em volta', ' 01310-100 '],
+  ])('"Trocar CEP" e o mesmo CEP colado %s: o endereço volta', async (_name, pasted) => {
     route.mockResolvedValue(ok(PAULISTA))
     render(shop())
     typeCep('01310100')
     await revealed()
     fireEvent.click(changeCepButton())
-    fireEvent.input(cepField(), { target: { value: '01310100' } })
+    fireEvent.input(cepField(), { target: { value: pasted } })
     await waitFor(() => expectAddressVisible())
   })
 
