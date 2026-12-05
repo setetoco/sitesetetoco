@@ -79,7 +79,7 @@ O cliente sai do `/carrinho` e termina a compra em duas telas, sem conta: **Entr
 
 - Topo: "Pagamento seguro pelo Mercado Pago" (no lugar de "Ambiente 100% seguro").
 - Identificação: "Usamos o e-mail para confirmar a compra e acompanhar o pedido." (sem "E-mail confirmado"); celular: "Para a transportadora falar com você, se precisar."; CPF: "Obrigatório para emissão da nota fiscal."
-- Endereço: "Informe onde o pedido deve chegar. Nada é cobrado nesta etapa."; erros do protótipo ("Digite a rua.", "Obrigatório.", "Digite o bairro.", "Digite a cidade.", "Selecione.") e os do `BrField`.
+- Endereço: "Informe onde o pedido deve chegar. Nada é cobrado nesta etapa."; dica do CEP "Digite o CEP e buscamos o endereço." e, no envio válido com o endereço escondido, "Confira o endereço antes de continuar." (dono, 05/12/2026); erros do protótipo ("Digite a rua.", "Obrigatório.", "Digite o bairro.", "Digite a cidade.", "Selecione.") e os do `BrField`.
 - Forma de envio: "Todas as opções incluem código de rastreio." (verdade para PAC e SEDEX).
 - Pix: "Este código vale por 60 minutos." (sem "Pedido reservado enquanto isso").
 - Cartão: "Processado pelo Mercado Pago — não guardamos seu cartão." (verdade: só o token). Os rótulos dos campos do cartão são os do Brick.
