@@ -560,12 +560,15 @@ export function DeliveryForm({
   /**
    * Depois de "Trocar CEP", o mesmo CEP de novo no campo (colado por cima, ou o preenchimento
    * do navegador): o valor não muda, então o `cep` também não, e só o evento `input` avisa. O
-   * endereço volta, e o foco vai a ele (o CEP grande sai da tela). Sair do campo sem mexer
-   * nele não o traz: aí quem mostra o endereço é o envio.
+   * endereço volta, e o foco vai a ele (o CEP grande sai da tela). Só o CEP inteiro, com ou
+   * sem a máscara: a tecla que a máscara recusa (uma letra depois do CEP) também dispara o
+   * `input` e não conta. Sair do campo sem mexer nele não o traz: aí quem mostra o endereço
+   * é o envio.
    */
   const confirmSameCep = (event: FormEvent<HTMLElement>) => {
-    if (!changing || !(event.target instanceof HTMLInputElement)) return
-    if (event.target.value.replace(/\D/g, '') === changing.cep) setChanging(null)
+    if (!changing?.cep || !(event.target instanceof HTMLInputElement)) return
+    const typed = event.target.value.trim()
+    if (typed === changing.cep || typed === formatBrValue('cep', changing.cep)) setChanging(null)
   }
 
   const noNumber = useWatch({ control, name: 'noNumber' })

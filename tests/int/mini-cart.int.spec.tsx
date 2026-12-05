@@ -446,16 +446,26 @@ describe('painel: carregando e erro (spec "Carregando")', () => {
     const reload = vi.fn()
     vi.stubGlobal('location', { reload })
     renderMiniCart()
+    const title = 'Não foi possível carregar o seu carrinho.'
+    // O erro chega com o painel fechado, e o tempo passa: nada entra em região viva escondida
+    // (o leitor de tela não diz a região que aparece já com o texto).
     await act(async () => {
       vi.advanceTimersByTime(10_000)
     })
+    await act(async () => {
+      vi.advanceTimersByTime(1_000)
+    })
+    expect(screen.queryByText(title)).toBeNull()
     const dialog = openPanel()
-    expect(
-      within(dialog).getByRole('heading', { name: 'Não foi possível carregar o seu carrinho.' }),
-    ).toBeTruthy()
+    expect(within(dialog).getByRole('heading', { name: title })).toBeTruthy()
     expect(within(dialog).queryByText('Seu carrinho está vazio')).toBeNull()
-    // A única região viva é a do aviso (nem "Carregando…", nem o Subtotal): ele entrou no
-    // lugar do esqueleto sem ação do cliente, e é dito uma vez.
+    // A única região viva é a do aviso (nem "Carregando…", nem o Subtotal): nasce vazia quando
+    // o painel abre e o texto entra depois, uma vez a cada abertura.
+    expect(
+      within(dialog)
+        .getAllByRole('status')
+        .map((region) => region.textContent),
+    ).toEqual([''])
     await act(async () => {
       vi.advanceTimersByTime(0)
     })

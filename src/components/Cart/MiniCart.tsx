@@ -253,7 +253,11 @@ function MiniCartToggle({
             <MiniCartSkeleton />
           ) : null
         ) : actions.state === 'error' ? (
-          <CartLoadError as="h3" className="px-4 py-6" />
+          // Só com o painel aberto, como o esqueleto: o aviso é dito quando o painel abre (a
+          // região viva que aparece já com o texto não é anunciada).
+          open ? (
+            <CartLoadError as="h3" className="px-4 py-6" />
+          ) : null
         ) : shown.length === 0 ? (
           <EmptyState
             as="h3"

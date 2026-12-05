@@ -1013,6 +1013,36 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
   })
 
   test.each([
+    ['uma letra', '01310-100a'],
+    ['um hífen', '01310-100-'],
+    ['um espaço no meio', '01310 -100'],
+  ])(
+    '"Trocar CEP" e %s a mais no CEP (a máscara recusa a tecla): o endereço não volta',
+    async (_name, typed) => {
+      route.mockResolvedValue(ok(PAULISTA))
+      render(shop())
+      typeCep('01310100')
+      await revealed()
+      fireEvent.click(changeCepButton())
+      // A tecla recusada também dispara o `input`, com os mesmos 8 números no texto.
+      fireEvent.input(cepField(), { target: { value: typed } })
+      await settle()
+      expectAddressHidden()
+      expectVisible(cepField())
+    },
+  )
+
+  test('"Trocar CEP" e o mesmo CEP colado só com os números: o endereço volta', async () => {
+    route.mockResolvedValue(ok(PAULISTA))
+    render(shop())
+    typeCep('01310100')
+    await revealed()
+    fireEvent.click(changeCepButton())
+    fireEvent.input(cepField(), { target: { value: '01310100' } })
+    await waitFor(() => expectAddressVisible())
+  })
+
+  test.each([
     [
       'com rua e bairro',
       '20010000',
