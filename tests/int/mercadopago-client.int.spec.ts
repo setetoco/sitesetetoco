@@ -413,6 +413,28 @@ describe('criar o pagamento: POST /v1/orders', () => {
     expect(net).toHaveBeenCalledTimes(1)
   })
 
+  test('erro do servidor cujo corpo termina aos 20 s: ainda há tempo, a repetição sai e devolve o pagamento', async () => {
+    let call = 0
+    const net = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      call += 1
+      if (call > 1) return Response.json(order(), { status: 201 })
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            setTimeout(() => {
+              controller.enqueue(new TextEncoder().encode('{}'))
+              controller.close()
+            }, 20_000)
+          },
+        }),
+        { status: 503 },
+      )
+    })
+    const { value } = await settled(mercadoPagoGateway().createPayment(input(), 'ref-1'))
+    expect(value).toMatchObject({ status: 'approved' })
+    expect(net).toHaveBeenCalledTimes(2)
+  })
+
   test('erro do servidor cujo corpo só termina depois do teto: a chamada abandonada não manda outro POST', async () => {
     // O SDK lê o corpo do erro sem limite de tempo antes de repetir. Aos 25 s o gateway
     // desiste; quando o corpo enfim chega (40 s), a repetição não pode sair: a tentativa já
@@ -554,7 +576,11 @@ describe('ler, cancelar e buscar', () => {
   })
 
   test.each([
-    ['ler', (gateway: Gateway): Promise<unknown> => gateway.getPayment('ORD7')],
+    [
+      'ler',
+      (gateway: Gateway): Promise<unknown> =>
+        gateway.getPayment('ORDTST01M92WB9JP51KS4237KPQ2S0JM'),
+    ],
     ['buscar', (gateway: Gateway): Promise<unknown> => gateway.searchPayments('ref-1', new Date())],
   ])(
     '%s com o MP instável: uma repetição só (no pior caso 21 s, dentro dos 22 s que o webhook tem para responder)',
@@ -601,6 +627,61 @@ describe('ler, cancelar e buscar', () => {
     expect(sent(net)).toHaveLength(1)
   })
 
+  test.each([
+    ['sem corpo legível', json({}, 200)],
+    ['de outra order', json(order({ id: 'ORDTSTOUTRAORDER' }), 200)],
+  ])(
+    'ler: resposta de sucesso %s → erro que não é "não existe" (o webhook pede o reenvio), nunca um pagamento sem id',
+    async (_name, answer) => {
+      network(answer)
+      const { value, error } = await settled(
+        mercadoPagoGateway().getPayment('ORDTST01M92WB9JP51KS4237KPQ2S0JM'),
+      )
+      expect(value).toBeUndefined()
+      expect(error).toBeInstanceOf(Error)
+      expect((error as { status?: unknown }).status).toBeUndefined()
+    },
+  )
+
+  test('cancelar: resposta de sucesso sem o id da order → erro (quem chama lê a order de novo)', async () => {
+    network(json({}, 200))
+    const { value, error } = await settled(mercadoPagoGateway().cancelPayment('ORD7'))
+    expect(value).toBeUndefined()
+    expect(error).toBeInstanceOf(Error)
+    expect((error as { status?: unknown }).status).toBeUndefined()
+  })
+
+  test.each([
+    ['ler', 21_000, (gateway: Gateway): Promise<unknown> => gateway.getPayment('ORD7')],
+    [
+      'buscar',
+      21_000,
+      (gateway: Gateway): Promise<unknown> => gateway.searchPayments('ref-1', new Date()),
+    ],
+    ['cancelar', 10_000, (gateway: Gateway): Promise<unknown> => gateway.cancelPayment('ORD7')],
+  ])(
+    '%s: a resposta começa e trava no meio do corpo → erro no teto de %d ms (o tempo limite do SDK só vale até os cabeçalhos)',
+    async (_name, ceiling, call) => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(
+        async () => new Response(new ReadableStream({ start() {} }), { status: 200 }),
+      )
+      const started = Date.now()
+      let finished = 0
+      const outcome = call(mercadoPagoGateway()).then(
+        () => undefined,
+        (error: unknown) => {
+          finished = Date.now()
+          return error
+        },
+      )
+      await vi.advanceTimersByTimeAsync(120_000)
+      const error = await outcome
+      expect(error).toBeInstanceOf(Error)
+      expect((error as { status?: unknown }).status).toBeUndefined()
+      expect(finished - started).toBe(ceiling)
+    },
+  )
+
   test('ler uma order que não existe: lança com status 404', async () => {
     network(json({ errors: [{ code: 'order_not_found' }] }, 404))
     const { error } = await settled(mercadoPagoGateway().getPayment('ORD-nao-existe'))
@@ -608,7 +689,10 @@ describe('ler, cancelar e buscar', () => {
   })
 
   test('cancelar: POST /v1/orders/{id}/cancel com chave de idempotência nova a cada chamada (nunca a do pagamento criado antes)', async () => {
-    const net = network(json(order({ status: 'canceled', status_detail: 'canceled' }), 200))
+    const canceled = (id: string) =>
+      json(order({ id, status: 'canceled', status_detail: 'canceled' }), 200)
+    // 1ª resposta: a criação; depois, cada cancelamento devolve a order pedida.
+    const net = network(json(order(), 201), canceled('ORD7'), canceled('ORD7'), canceled('ORD8'))
     const gateway = mercadoPagoGateway()
     await settled(gateway.createPayment(input(), 'ref-1', { meliSessionId: 'aparelho-1' }))
     const { value } = await settled(gateway.cancelPayment('ORD7'))

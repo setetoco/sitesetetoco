@@ -301,10 +301,10 @@ Regras medidas na Tarefa 1 (seção 7, medição 4):
 - Chegam notificações repetidas da mesma order no mesmo segundo: aplicar duas vezes dá o mesmo resultado (um pedido só).
 - O corpo da notificação traz o status, mas a loja nunca confia nele: lê a order pelo id.
 
-- [ ] **Step 1:** testes que falham: `type=order` com o id em maiúsculas e a assinatura feita sobre o id em minúsculas é aceita, e a order é lida com o id em maiúsculas; a mesma notificação assinada sobre o id em maiúsculas responde 401; duas notificações iguais seguidas criam um pedido só; status do corpo diferente do da order lida: vale o da order; `type=payment` responde 200 e ignora; assinatura inválida ou vencida responde 401.
-- [ ] **Step 2:** rodar. Esperado: falha.
-- [ ] **Step 3:** implementar. Rodar o arquivo inteiro. Esperado: passa.
-- [ ] **Step 4:** prova de quebra; commit.
+- [x] **Step 1:** testes que falham (37 falharam): `type=order` com o id em maiúsculas e a assinatura feita sobre o id em minúsculas é aceita, e a order é lida com o id em maiúsculas; a mesma notificação assinada sobre o id em maiúsculas responde 401; status do corpo diferente do da order lida: vale o da order; `payment`, `merchant_order` e contestação respondem 200 e são ignorados, sem ler nada. Duas notificações iguais ao mesmo tempo criando um pedido só e a assinatura inválida ou vencida já tinham teste.
+- [x] **Step 2:** implementar: `webhook.ts` aceita `type=order`, confere a assinatura com `data.id` em minúsculas e lê a order com o id como veio; o helper `tests/helpers/mercadopagoWebhook.ts` monta a notificação como a real (medição 4). 56 de 56.
+- [x] **Step 3:** prova de quebra: 4 quebras, todas pegas. `--changed`: 58 arquivos, 1 439 testes; travas: 136; tsc, lint (47 avisos) e knip limpos; `test:net` 8 de 8 (as notificações do teste de rede já vão como `order`).
+- [ ] **Step 4:** revisões de pagamento e commit.
 
 ### Task 6: Recusas do cartão e tipo do cartão na tela
 

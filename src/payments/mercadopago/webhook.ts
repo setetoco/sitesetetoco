@@ -10,8 +10,9 @@ import { settlePayment } from './settle'
 const TOLERANCE_SECONDS = 300
 
 /**
- * `ts` do x-signature em segundos ou milissegundos: a documentação do MP mostra
- * 13 dígitos (ms) e o SDK supõe segundos. Aceita os dois; fora da janela, recusa.
+ * `ts` do x-signature em segundos ou milissegundos: as notificações reais trazem 10
+ * dígitos (segundos; medido em 05/12/2026), e a documentação do MP já mostrou 13 (ms).
+ * Aceita os dois; fora da janela, recusa.
  * Mais de um `ts` também recusa: o SDK valida o HMAC pelo último e aqui se leria
  * o primeiro, então uma notificação velha passaria com um `ts` novo na frente.
  * O cabeçalho é lido exatamente como o SDK (`parseSignatureHeader`): partes por
@@ -36,10 +37,12 @@ function fresh(xSignature: string): boolean {
 const json = (body: unknown, status = 200) => Response.json(body, { status })
 
 /**
- * `POST /api/payments/mercadopago/webhooks`: único caminho que muda o status de
- * transação e pedido. Valida a assinatura (HMAC do x-signature com a chave
- * secreta), lê o pagamento na API do MP e liquida. Responde 200 para tudo que
- * não deve ser reenviado; 500 só quando vale o MP tentar de novo.
+ * `POST /api/payments/mercadopago/webhooks`: recebe a notificação do evento "Order
+ * (Mercado Pago)" (`type=order`, `data.id` = id da order). Valida a assinatura (HMAC do
+ * x-signature com a chave secreta), lê a order na API do MP (nunca o status que vem no
+ * corpo) e liquida. Responde 200 para tudo que não deve ser reenviado; 500 só quando
+ * vale o MP tentar de novo. Outros eventos (o `payment` antigo, contestações) são
+ * ignorados com 200.
  */
 export const webhookEndpoint = (gateway: () => MercadoPagoGateway): Endpoint => ({
   path: '/webhooks',
@@ -59,7 +62,10 @@ export const webhookEndpoint = (gateway: () => MercadoPagoGateway): Endpoint => 
       WebhookSignatureValidator.validate({
         xSignature,
         xRequestId: req.headers.get('x-request-id') ?? '',
-        dataId,
+        // O MP assina com o id em minúsculas, embora o da order chegue em maiúsculas
+        // (`ORD…`) na query e no corpo: com o id como veio, a assinatura dele não confere
+        // (medido com notificações reais, 05/12/2026).
+        dataId: dataId.toLowerCase(),
         secret,
       })
     } catch (error) {
@@ -72,23 +78,33 @@ export const webhookEndpoint = (gateway: () => MercadoPagoGateway): Endpoint => 
     const body = (req.data ?? (await req.json?.().catch(() => undefined))) as
       { type?: string } | undefined
     const type = url.searchParams.get('type') ?? body?.type
-    if (type !== 'payment' || !dataId) return json({ received: true, result: 'ignored' })
+    if (type !== 'order' || !dataId) {
+      // Outro evento (o `payment` antigo, contestações) ou sem id: nada a fazer. O aviso
+      // mostra, no log, um painel do Mercado Pago com o evento errado marcado.
+      payload.logger.warn({
+        msg: 'Webhook do Mercado Pago: evento ignorado',
+        type: String(type ?? '').slice(0, 40),
+      })
+      return json({ received: true, result: 'ignored' })
+    }
 
     let payment: PaymentResponse
     try {
       payment = await gateway().getPayment(dataId)
     } catch (error) {
-      // Pagamento que não existe (a "Simular notificação" do painel manda um id fictício):
-      // não há o que reenviar; 500 faria o MP repetir a notificação por dias.
+      // Order que não existe (a "Simular notificação" do painel manda um id fictício; a
+      // Orders responde 404 a um id numérico, a um texto qualquer e a um id bem formado
+      // que não existe, medido em 05/12/2026): não há o que reenviar; 500 faria o MP
+      // repetir a notificação por dias.
       if ((error as { status?: unknown })?.status === 404) {
         payload.logger.warn({
-          msg: 'Webhook do Mercado Pago para pagamento inexistente',
+          msg: 'Webhook do Mercado Pago para order inexistente',
           paymentId: dataId,
         })
         return json({ received: true, result: 'ignored' })
       }
       payload.logger.error({
-        msg: 'Falha ao consultar pagamento no Mercado Pago',
+        msg: 'Falha ao consultar a order no Mercado Pago',
         paymentId: dataId,
         ...safeErrorFields(error),
       })

@@ -82,6 +82,9 @@ const READ_OPTIONS: Options = {
   maxDelay: 1_000,
 }
 const CANCEL_OPTIONS: Options = { timeout: 10_000, maxRetries: 0 }
+/** Tetos de ler/buscar e de cancelar: o tempo limite do SDK só vale até os cabeçalhos. */
+const READ_BUDGET_MS = 21_000
+const CANCEL_BUDGET_MS = 10_000
 
 const DAY_MS = 86_400_000
 /**
@@ -94,9 +97,11 @@ const SEARCH_BEFORE_MS = DAY_MS
 const SEARCH_AFTER_MS = 29 * DAY_MS
 
 /**
- * A criação terminou sem uma resposta definitiva: estourou o teto (ou não havia mais tempo
- * para outra chamada), veio um sucesso sem o id da order, ou a última chamada foi recusada
- * depois de outra ter ficado sem resposta. Sem `status`: para quem chama, a order pode existir.
+ * A chamada terminou sem uma resposta definitiva. Na criação: estourou o teto (ou não havia
+ * mais tempo para outra chamada), veio um sucesso sem o id da order, ou a última chamada
+ * foi recusada depois de outra ter ficado sem resposta. Ao ler, buscar ou cancelar:
+ * estourou o teto, ou veio um sucesso sem a order pedida. Sem `status`: para quem chama, a
+ * order pode existir, e uma leitura que falhou não é um "não existe" (404).
  */
 class UnconfirmedOrderError extends Error {
   override name = 'UnconfirmedOrderError'
@@ -143,6 +148,7 @@ export function mercadoPagoGateway(): MercadoPagoGateway {
       payment = fromOrder(
         await within(
           CREATE_BUDGET_MS,
+          'Criação da order sem resposta no tempo.',
           orders(options).create({ body, requestOptions: { idempotencyKey, ...session } }),
         ),
       )
@@ -189,43 +195,68 @@ export function mercadoPagoGateway(): MercadoPagoGateway {
   return {
     createPayment: (input, idempotencyKey, { meliSessionId } = {}) =>
       create(input, idempotencyKey, meliSessionId),
-    getPayment: async (id) => fromOrder(await orders(READ_OPTIONS).get({ id })),
+    getPayment: async (id) =>
+      theOrder(
+        id,
+        await within(
+          READ_BUDGET_MS,
+          'Leitura da order sem resposta no tempo.',
+          orders(READ_OPTIONS).get({ id }),
+        ),
+      ),
     cancelPayment: async (id) =>
-      fromOrder(
-        await orders(CANCEL_OPTIONS).cancel({
-          id,
-          requestOptions: { idempotencyKey: crypto.randomUUID() },
-        }),
+      theOrder(
+        id,
+        await within(
+          CANCEL_BUDGET_MS,
+          'Cancelamento da order sem resposta no tempo.',
+          orders(CANCEL_OPTIONS).cancel({
+            id,
+            requestOptions: { idempotencyKey: crypto.randomUUID() },
+          }),
+        ),
       ),
     searchPayments: async (external_reference, attemptCreatedAt) => {
       // Data ilegível: o `toISOString` abaixo lança (RangeError) antes de qualquer chamada.
       const createdAt = new Date(attemptCreatedAt).getTime()
-      const found = await orders(READ_OPTIONS).search({
-        options: {
-          external_reference,
-          begin_date: new Date(createdAt - SEARCH_BEFORE_MS).toISOString(),
-          end_date: new Date(createdAt + SEARCH_AFTER_MS).toISOString(),
-        },
-      })
+      const found = await within(
+        READ_BUDGET_MS,
+        'Busca das orders sem resposta no tempo.',
+        orders(READ_OPTIONS).search({
+          options: {
+            external_reference,
+            begin_date: new Date(createdAt - SEARCH_BEFORE_MS).toISOString(),
+            end_date: new Date(createdAt + SEARCH_AFTER_MS).toISOString(),
+          },
+        }),
+      )
       return (found.data ?? []).map(fromOrder)
     },
   }
 }
 
 /**
- * O teto da chamada do SDK na criação. O tempo limite dele só vale até os cabeçalhos da
- * resposta chegarem; uma resposta que trava no meio do corpo ficaria sem limite. Estourou:
- * lança sem `status` (a order pode existir) e abandona a chamada, que não repete mais (o
- * `onRetry` da criação não deixa sair chamada perto do teto). A leitura de uma recusa vem
- * depois e tem o seu próprio limite, com o que sobrar do teto.
+ * A order lida ou cancelada, traduzida. O SDK troca um corpo ilegível por `{}`: um sucesso
+ * sem a order pedida não pode virar um pagamento sem id (o webhook o responderia com 200
+ * "ignorado" e o Mercado Pago não reenviaria): é erro, sem `status`.
  */
-function within<T>(ms: number, work: Promise<T>): Promise<T> {
+function theOrder(id: string, order: Parameters<typeof fromOrder>[0]): GatewayPayment {
+  const payment = fromOrder(order)
+  if (payment.id !== id) throw new UnconfirmedOrderError('Resposta sem a order pedida.')
+  return payment
+}
+
+/**
+ * O teto de uma chamada do SDK. O tempo limite dele só vale até os cabeçalhos da resposta
+ * chegarem; uma resposta que trava no meio do corpo ficaria sem limite. Estourou: lança
+ * sem `status` e abandona a chamada (na criação, a order pode existir, e o `onRetry` não
+ * deixa sair outra chamada perto do teto; a leitura de uma recusa vem depois e tem o seu
+ * próprio limite, com o que sobrar).
+ */
+function within<T>(ms: number, timedOut: string, work: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(
-      () => reject(new UnconfirmedOrderError('Criação da order sem resposta no tempo.')),
-      ms,
-    )
+    timer = setTimeout(() => reject(new UnconfirmedOrderError(timedOut)), ms)
   })
   // A chamada abandonada pode falhar depois: sem isto, viraria uma rejeição solta.
   work.catch(() => undefined)

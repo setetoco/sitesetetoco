@@ -226,10 +226,66 @@ describe('webhook do Mercado Pago: assinatura', () => {
     expect(getCalls).toBe(0)
   })
 
-  test('notificação que não é de pagamento → 200 e ignorada', async () => {
-    const res = await notify(nextId(), { type: 'merchant_order' })
+  test.each([
+    // O evento antigo, da API de Payments: a loja só ouve o `order`.
+    'payment',
+    'merchant_order',
+    'topic_chargebacks_wh',
+  ])('notificação de outro evento (%s) → 200 e ignorada, nada lido no MP', async (type) => {
+    const id = nextId()
+    const { tx } = await pending(id)
+    const warn = vi.spyOn(payload.logger, 'warn')
+    const res = await notify(id, { type })
     expect(res.status).toBe(200)
     expect(getCalls).toBe(0)
+    // Fica um aviso com o tipo: se o painel estiver com o evento errado marcado, o log mostra.
+    expect(warn.mock.calls.map(([entry]) => entry)).toEqual([
+      { msg: 'Webhook do Mercado Pago: evento ignorado', type },
+    ])
+    expect((await payload.findByID({ collection: 'transactions', id: tx.id })).status).toBe(
+      'pending',
+    )
+  })
+
+  test('id da order em maiúsculas: a assinatura confere com o id em minúsculas (é como o MP assina), e a order é lida com o id como veio', async () => {
+    const id = `ORDTST${nextId()}ABCDEF`
+    const before = await stock(productID)
+    const { tx } = await pending(id)
+    try {
+      const res = await notify(id)
+      expect(res.status).toBe(200)
+      expect(await res.json()).toMatchObject({ received: true, result: 'order-created' })
+      expect((await payload.findByID({ collection: 'transactions', id: tx.id })).status).toBe(
+        'succeeded',
+      )
+    } finally {
+      // O pedido baixou o estoque que os testes seguintes contam.
+      await payload.update({ collection: 'products', id: productID, data: { inventory: before } })
+    }
+  })
+
+  test('id da order em maiúsculas com a assinatura feita sobre ele como veio → 401, nada lido (o MP nunca assina assim)', async () => {
+    const id = `ORDTST${nextId()}ABCDEF`
+    const { tx } = await pending(id)
+    const res = await notify(id, { signedId: id })
+    expect(res.status).toBe(401)
+    expect(getCalls).toBe(0)
+    expect((await payload.findByID({ collection: 'transactions', id: tx.id })).status).toBe(
+      'pending',
+    )
+  })
+
+  test('o corpo da notificação diz "processed", mas a order lida no MP está pendente → nada muda (a loja nunca confia no corpo)', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, {
+      mp: { status: 'pending', status_detail: 'waiting_transfer' },
+    })
+    const res = await notify(id, { data: { status: 'processed', status_detail: 'accredited' } })
+    expect(res.status).toBe(200)
+    expect(getCalls).toBe(1)
+    expect((await payload.findByID({ collection: 'transactions', id: tx.id })).status).toBe(
+      'pending',
+    )
   })
 })
 
@@ -572,7 +628,7 @@ describe('webhook do Mercado Pago: liquidação', () => {
     },
   )
 
-  test('pagamento inexistente no MP (404, como a "Simular notificação" do painel) → 200 ignorado, sem reenvio', async () => {
+  test('order inexistente no MP (404, como a "Simular notificação" do painel) → 200 ignorado, sem reenvio', async () => {
     const res = await notify(nextId())
     expect(res.status).toBe(200)
     expect(await res.json()).toMatchObject({ result: 'ignored' })
@@ -594,7 +650,7 @@ describe('webhook do Mercado Pago: liquidação', () => {
     expect((await notify(id)).status).toBe(500)
     expect(log.mock.calls.map(([entry]) => entry)).toEqual([
       {
-        msg: 'Falha ao consultar pagamento no Mercado Pago',
+        msg: 'Falha ao consultar a order no Mercado Pago',
         paymentId: id,
         errorName: 'Error',
         code: 'ECONNRESET',
