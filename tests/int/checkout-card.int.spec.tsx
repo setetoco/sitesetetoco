@@ -239,6 +239,19 @@ describe('CardPanel — o Brick montado', () => {
     expect(cardPanel()!.contains(lastBrick().container)).toBe(true)
   })
 
+  // G10c-cartão: medido no Brick real (tests/net/card-brick.net.spec.ts): apertar o "Pagar"
+  // com o cursor num campo recém-mexido tirava o foco, o erro do campo descia o botão 26 px
+  // e o clique se perdia. A regra do apertar fica na caixa onde o Brick monta.
+  test('apertar um botão do Brick com o ponteiro não tira o foco do campo; apertar um campo de texto dele, sim', async () => {
+    await renderStep()
+    await choose('Cartão de crédito')
+    const place = lastBrick().container!
+    const pay = place.appendChild(document.createElement('button'))
+    const name = place.appendChild(document.createElement('input'))
+    expect(fireEvent.mouseDown(pay)).toBe(false)
+    expect(fireEvent.mouseDown(name)).toBe(true)
+  })
+
   test('amount = o Total da tela; e-mail e CPF da Entrega no initialization', async () => {
     await renderStep()
     await choose('Cartão de crédito')

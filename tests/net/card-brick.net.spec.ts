@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import { patchBrickA11y, watchBrickA11y } from '@/components/Checkout/brickA11y'
 import { brickCustomization } from '@/components/Checkout/CardPanel'
+import { keepFocusOnPress } from '@/components/store/keepFocusOnPress'
 import { SECURITY_URL } from '@/components/Checkout/useDeviceId'
 
 import { TOKENS_PATH } from '../../scripts/contrast/tokens'
@@ -101,13 +102,15 @@ let page: Page
 /**
  * Uma página nova com o Brick real pronto: `cpf` = o CPF no `initialization` (como o
  * `CardPanel` faz quando o tem); `watch` = o remendo ligado como no `CardPanel`
- * (`watchBrickA11y` no `onReady`); `excluded` troca os tipos excluídos da loja.
+ * (`watchBrickA11y` no `onReady`); `excluded` troca os tipos excluídos da loja;
+ * `keepFocus` = a regra do apertar do `CardPanel` na caixa do Brick (`keepFocusOnPress`).
  */
 async function openBrick({
   cpf = true,
   watch = false,
+  keepFocus = false,
   excluded,
-}: { cpf?: boolean; watch?: boolean; excluded?: [] } = {}): Promise<Page> {
+}: { cpf?: boolean; watch?: boolean; keepFocus?: boolean; excluded?: [] } = {}): Promise<Page> {
   const publicKey = process.env.NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY ?? ''
   expect(publicKey.startsWith('TEST-'), 'a chave pública de teste').toBe(true)
   // O axe do Playwright pede a página de um contexto próprio.
@@ -169,6 +172,12 @@ async function openBrick({
   // os campos seguros (iframes do Mercado Pago) carregados
   await page.locator('#cartao iframe[name="securityCode"]').waitFor()
   await page.waitForLoadState('networkidle')
+  if (keepFocus) {
+    // Como o `CardPanel`: na captura, na caixa onde o Brick monta.
+    await page.evaluate(
+      `document.getElementById('cartao').addEventListener('mousedown', ${keepFocusOnPress.toString()}, true)`,
+    )
+  }
   if (watch) {
     await page.evaluate(
       `(() => { const patchBrickA11y = ${patchBrickA11y.toString()}; (${watchBrickA11y.toString()})(document.getElementById('cartao')) })()`,
@@ -571,4 +580,63 @@ describe('Card Payment Brick real — o que só o falso provava (Tarefa 16B2b)',
       await context.close()
     }
   })
+})
+
+// G10c-cartão: medido aqui em 05/12/2026 (1440 e 320 px): com o cursor no nome do titular
+// recém-apagado, apertar o "Pagar" tira o foco do campo, o Brick mostra o erro dele, o botão
+// (48 px de altura) desce 26 px e sai de baixo do ponteiro antes de soltar: o clique se perdia.
+describe('Card Payment Brick real — o "Pagar" apertado logo depois de mexer num campo', () => {
+  test('com a regra do apertar do CardPanel, o clique no "Pagar" logo depois de apagar o nome chega ao Brick (1440 e 320 px)', async () => {
+    for (const width of [1440, 320] as const) {
+      const brick = await openBrick({ keepFocus: true })
+      try {
+        await screen(width, brick)
+        const name = brick.locator('#cartao input[name="HOLDER_NAME"]')
+        await name.fill('APRO')
+        await name.fill('')
+        expect(await name.evaluate((el) => el === document.activeElement)).toBe(true)
+
+        await brick.getByRole('button', { name: 'Pagar' }).click({ delay: 250 })
+        // O clique chegou: o Brick confere tudo e mostra o resumo dele (sem o remendo da
+        // loja ele não tem papel: é achado como mensagem).
+        await expect
+          .poll(async () => (await messages(brick)).map((message) => message.text), {
+            timeout: 10_000,
+          })
+          .toContain(SUMMARY)
+      } finally {
+        await brick.context().close()
+      }
+    }
+  }, 180_000)
+
+  test('com a regra, o formulário segue igual: o clique põe o cursor no nome, a parcela marca com o ponteiro e o "Pagar" completo envia', async () => {
+    const brick = await openBrick({ cpf: false, keepFocus: true })
+    try {
+      const name = brick.locator('#cartao input[name="HOLDER_NAME"]')
+      await name.click()
+      expect(await name.evaluate((el) => el === document.activeElement)).toBe(true)
+      await brick.keyboard.type('APRO')
+      expect(await name.inputValue()).toBe('APRO')
+
+      await typeSecure(brick, 'cardNumber', CARDS.credit)
+      await typeSecure(brick, 'expirationDate', '1130')
+      await typeSecure(brick, 'securityCode', '123')
+      await brick.locator('#cartao input[name="DOCUMENT"]').pressSequentially(TEST_CPF)
+      // Com o ponteiro, não por script: o apertar cancelado não pode impedir a escolha.
+      const one = brick.locator('#cartao input[name="installments"][value="1"]')
+      await one.click({ force: true })
+      expect(await one.isChecked()).toBe(true)
+
+      await brick.getByRole('button', { name: 'Pagar' }).click()
+      await brick.waitForFunction(
+        () => (window as unknown as { brick: BrickLog }).brick.submits.length === 1,
+        null,
+        { timeout: 30_000 },
+      )
+      expect((await brickLog(brick)).errors).toEqual([])
+    } finally {
+      await brick.context().close()
+    }
+  }, 180_000)
 })

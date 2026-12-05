@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 
 import { openCartFresh } from '@/components/Cart/purchasedCart'
+import { keepFocusOnPress } from '@/components/store/keepFocusOnPress'
 import { LoadingAnnouncer } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
 import type { CartLineData } from '@/lib/cart/lines'
@@ -294,6 +295,11 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
             // cortado. Por elemento, não pelas classes dele (mudam sem aviso); `!` porque o
             // CSS do Brick fica fora de @layer e venceria o utilitário.
             className={cn('[&_form]:min-w-0!', status === 'loading' && 'invisible')}
+            // Apertar o "Pagar" (ou outro botão do Brick) com o ponteiro não tira o foco do
+            // campo: o erro que o Brick mostra ao sair do campo descia o botão 26 px antes de
+            // soltar e o clique se perdia (medido no Brick real, `test:net`). O Brick confere
+            // tudo no "Pagar"; os campos seguros são iframes e não passam por aqui.
+            onMouseDownCapture={keepFocusOnPress}
           />
         </div>
       )}
