@@ -10,7 +10,7 @@
 
 **Spec:** este arquivo é o desenho: o levantamento (seções 1 a 5), as decisões aprovadas pelo dono (seção 6) e as medições da Tarefa 1 (seção 7). O desenho de origem do checkout é `docs/superpowers/specs/2026-11-16-checkout-design.md`.
 
-**Estado (05/12/2026):** decisões da seção 6 aprovadas pelo dono. Tarefas 1 a 3 feitas (medições, tradução e gateway); o `test:net` do Mercado Pago passa 8 de 8 no sandbox. Parada 1 com o dono antes da Tarefa 4. Entre as Tarefas 3 e 5 o webhook ainda ouve só `payment`: o branch não vai para produção nesse meio.
+**Estado (05/12/2026, tarde):** Tarefas 1 a 5 feitas, com commit (`21d2029`, `530e1c9`, `211b331`, `c8e2780`), sem push. Próximo: Tarefa 6, passo 1 (Parada 2: tabela de recusas com o dono). O `test:net` do Mercado Pago ficou pendente na Tarefa 5: o sandbox do Melhor Envio parou de cotar ("Serviço indisponível no momento" em todo serviço e rota, 05/12 às 15:50), e o teste precisa do frete antes de chegar ao Mercado Pago. O branch não vai para produção antes da Tarefa 7.
 
 ## Global Constraints
 
@@ -192,13 +192,13 @@ Por que é contido: os testes trocam o `MercadoPagoGateway` (`adapter.ts:61`, `s
 - Produces: `toOrderBody(input: GatewayCreateInput): OrderCreateRequest` e `fromOrder(order: OrderResponse): GatewayPayment`, onde `GatewayPayment` tem os campos que a loja já lê (`id`, `status`, `status_detail`, `external_reference`, `transaction_amount`, `payment_method_id`, `date_of_expiration`, `point_of_interaction.transaction_data`).
 - Produces: `fromRefusalBody(body: unknown): GatewayPayment | null`: o corpo de um 402 com a order em `data` vira recusa, com o motivo de `transactions.payments[0].status_detail`; qualquer outro corpo, `null`.
 
-- [ ] **Step 1:** testes que falham: `processed/accredited → approved`; `action_required/waiting_transfer → pending` com QR, copia e cola e validade; `processing → in_process`; `failed → rejected` com o `status_detail` da transação; `canceled → cancelled`; `refunded`; `charged_back`; `in_review → in_process`; Pix vencido → `cancelled/expired` (só no Pix; cartão encerrado por tempo é recusa); status desconhecido **passa como veio** (fora de `NOT_CHARGING`, conta como cobrança: na dúvida, não cobra de novo; virar `pending` faria um Pix desconhecido parecer "não cobra").
-- [ ] **Step 2:** testes que falham para a ida: valor como texto `"30.00"`; Pix com `expiration_time: "PT60M"` vindo de `PAYMENT.pixExpirationMinutes`; cartão com `token`, `installments`, `type` e `statement_descriptor`; itens, comprador e entrega nos campos novos; itens só quando somam o total (medição 5); pedido sem valor é erro. O frete de R$ 0 sem item continua sendo regra do `initiatePayment` (`shippingItems`), com teste na Tarefa 4.
-- [ ] **Step 3:** testes que falham para o corpo do erro: 402 com `data` (order `failed`, pagamento `rejected_by_issuer`) → recusa com esse motivo; corpo com `errors` e sem `data` → `null`; corpo que não é objeto → `null`.
-- [ ] **Step 4:** rodar `pnpm test:int tests/int/mercadopago-order-mapping.int.spec.ts`. Esperado: tudo falha por função inexistente.
-- [ ] **Step 5:** implementar as três funções. Rodar de novo. Esperado: tudo passa.
-- [ ] **Step 6:** quebrar de propósito cada linha da tabela de status e ver o teste dela falhar; desfazer editando.
-- [ ] **Step 7:** commit.
+- [x] **Step 1:** testes que falham: `processed/accredited → approved`; `action_required/waiting_transfer → pending` com QR, copia e cola e validade; `processing → in_process`; `failed → rejected` com o `status_detail` da transação; `canceled → cancelled`; `refunded`; `charged_back`; `in_review → in_process`; Pix vencido → `cancelled/expired` (só no Pix; cartão encerrado por tempo é recusa); status desconhecido **passa como veio** (fora de `NOT_CHARGING`, conta como cobrança: na dúvida, não cobra de novo; virar `pending` faria um Pix desconhecido parecer "não cobra").
+- [x] **Step 2:** testes que falham para a ida: valor como texto `"30.00"`; Pix com `expiration_time: "PT60M"` vindo de `PAYMENT.pixExpirationMinutes`; cartão com `token`, `installments`, `type` e `statement_descriptor`; itens, comprador e entrega nos campos novos; itens só quando somam o total (medição 5); pedido sem valor é erro. O frete de R$ 0 sem item continua sendo regra do `initiatePayment` (`shippingItems`), com teste na Tarefa 4.
+- [x] **Step 3:** testes que falham para o corpo do erro: 402 com `data` (order `failed`, pagamento `rejected_by_issuer`) → recusa com esse motivo; corpo com `errors` e sem `data` → `null`; corpo que não é objeto → `null`.
+- [x] **Step 4:** rodar `pnpm test:int tests/int/mercadopago-order-mapping.int.spec.ts`. Esperado: tudo falha por função inexistente.
+- [x] **Step 5:** implementar as três funções. Rodar de novo. Esperado: tudo passa.
+- [x] **Step 6:** quebrar de propósito cada linha da tabela de status e ver o teste dela falhar; desfazer editando.
+- [x] **Step 7:** commit (`21d2029`).
 
 ### Task 3: Gateway pela API de Orders (`client.ts`)
 
@@ -304,7 +304,8 @@ Regras medidas na Tarefa 1 (seção 7, medição 4):
 - [x] **Step 1:** testes que falham (37 falharam): `type=order` com o id em maiúsculas e a assinatura feita sobre o id em minúsculas é aceita, e a order é lida com o id em maiúsculas; a mesma notificação assinada sobre o id em maiúsculas responde 401; status do corpo diferente do da order lida: vale o da order; `payment`, `merchant_order` e contestação respondem 200 e são ignorados, sem ler nada. Duas notificações iguais ao mesmo tempo criando um pedido só e a assinatura inválida ou vencida já tinham teste.
 - [x] **Step 2:** implementar: `webhook.ts` aceita `type=order`, confere a assinatura com `data.id` em minúsculas e lê a order com o id como veio; o helper `tests/helpers/mercadopagoWebhook.ts` monta a notificação como a real (medição 4). 56 de 56.
 - [x] **Step 3:** prova de quebra: 4 quebras, todas pegas. `--changed`: 58 arquivos, 1 439 testes; travas: 136; tsc, lint (47 avisos) e knip limpos; `test:net` 8 de 8 (as notificações do teste de rede já vão como `order`).
-- [ ] **Step 4:** revisões de pagamento e commit.
+- [x] **Step 4:** revisões de pagamento (`code-reviewer`, `mp-integration-expert`, `/security-review`, `/code-review`): nenhum Critical. Corrigido o que o `/code-review` achou: ler, buscar e cancelar com teto de tempo; leitura ou cancelamento que volta sem a order pedida é erro sem `status` (`theOrder`); evento ignorado deixa aviso no log. Commit `c8e2780`. Depois do commit (05/12, tarde): 6 provas de quebra das correções finais, todas pegas (`theOrder`, teto de ler, cancelar e buscar, teto que não cabe a repetição, aviso do evento ignorado); `--changed 42d055a`: 60 arquivos, 1 574 de 1 575 (o que falhou foi `home-top-blocks`, tempo de 5 s estourado sob carga; sozinho, 35 de 35); tsc 0, lint 0/47, knip 0. **`test:net` pendente:** o sandbox do Melhor Envio não cota (2 vezes; `melhor-envio.net` 4 de 6 vermelhos com "Serviço indisponível no momento"; frete não mudou desde `42d055a`). Rodar de novo quando ele voltar.
+- Da revisão do especialista: (1) não se sabe se o reenvio da notificação traz o `ts` novo ou o antigo; com o antigo, a janela de 5 min recusaria todo reenvio: medir na Tarefa 7; (2) estorno e contestação não mudam o pedido: nota na etapa 15 do `docs/roadmap.md`.
 
 ### Task 6: Recusas do cartão e tipo do cartão na tela
 
@@ -323,7 +324,7 @@ Regras medidas na Tarefa 1 (seção 7, medição 4):
 - Modify: `tests/net/mercadopago.net.spec.ts`, `tests/net/card-brick.net.spec.ts`, `docs/stack.md`, `docs/roadmap.md`, `docs/claude-tools.md`, `CLAUDE.md`
 
 - [ ] **Step 1:** `test:net`: cartão aprovado, recusado, 3x, Pix pendente, Pix novo cancela o anterior, busca pela referência e, novo, Pix aprovado (`APRO`) vira pedido pago. Rodar `pnpm test:net tests/net/mercadopago.net.spec.ts`. Esperado: tudo verde, código de saída 0.
-- [ ] **Step 2:** uma compra de ponta a ponta no `pnpm dev` com o Brick real e o túnel ligado: cartão aprovado vira pedido pelo webhook.
+- [ ] **Step 2:** uma compra de ponta a ponta no `pnpm dev` com o Brick real e o túnel ligado: cartão aprovado vira pedido pelo webhook. Medir também se o reenvio de uma notificação (responder 500 a uma de propósito) traz `ts` novo no `x-signature`; se trouxer o antigo, a janela de 5 min (`TOLERANCE_SECONDS`, `webhook.ts`) recusa todo reenvio: levar ao dono.
 - [ ] **Step 3:** docs: `docs/stack.md` (linha do pagamento), notas das etapas 15 e 24 no `docs/roadmap.md`, `CLAUDE.md` se a regra de chaves mudar.
 - [ ] **Step 4:** revisões de pagamento (2 revisores, `/code-review`, `/mp-review`, `/security-review`), correções, e o "Pronto" inteiro. Commit.
 
