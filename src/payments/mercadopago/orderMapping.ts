@@ -1,0 +1,235 @@
+import type { CreateOrderRequest } from 'mercadopago/dist/clients/order/create/types'
+import type { PaymentCreateRequest } from 'mercadopago/dist/clients/payment/create/types'
+
+import { PAYMENT } from '@/lib/payment'
+
+/**
+ * Tradução entre a loja e a API de Orders do Mercado Pago (`/v1/orders`). A loja nasceu
+ * na API de Payments e continua falando os status dela (`approved`, `pending`,
+ * `rejected`…): só este arquivo conhece os da Orders. O `status_detail` passa como a
+ * Orders o dá (`accredited`, `rejected_by_issuer`…). Formatos medidos na conta de teste
+ * (docs/superpowers/plans/2026-12-05-migracao-orders-api.md, seção 7).
+ */
+
+/**
+ * O pedido de pagamento que a loja monta (`initiatePayment`), no formato da API de
+ * Payments: só os campos que têm tradução. O que não está aqui (o emissor do cartão, a
+ * data de validade do Pix) não existe na Orders e não vai.
+ */
+export type GatewayCreateInput = Pick<
+  PaymentCreateRequest,
+  | 'transaction_amount'
+  | 'description'
+  | 'external_reference'
+  | 'statement_descriptor'
+  | 'additional_info'
+  | 'installments'
+  | 'payer'
+  | 'payment_method_id'
+  | 'token'
+>
+
+/** O que a loja lê de um pagamento do Mercado Pago, venha ele de onde vier. */
+export type GatewayPayment = {
+  /** Id da order (`ORD…`): é o que a loja guarda e usa para ler, cancelar e reembolsar. */
+  id?: string
+  /** No vocabulário da loja: `approved`, `pending`, `in_process`, `rejected`, `cancelled`… */
+  status?: string
+  status_detail?: string
+  /** A referência da tentativa (`mercadopago.reference` da transação). */
+  external_reference?: string
+  /** Em reais: o que a loja cobrou, sem os juros que o comprador paga ao parcelar. */
+  transaction_amount?: number
+  currency_id?: string
+  payment_method_id?: string
+  installments?: number
+  /** Validade do Pix (data ISO). */
+  date_of_expiration?: string
+  point_of_interaction?: {
+    transaction_data?: { qr_code?: string; qr_code_base64?: string; ticket_url?: string }
+  }
+}
+
+/** A parte de uma order que a loja lê (a resposta do Mercado Pago traz mais). */
+type OrderData = {
+  id?: string
+  status?: string
+  status_detail?: string
+  external_reference?: string
+  total_amount?: string
+  currency?: string
+  transactions?: {
+    payments?: Array<{
+      status_detail?: string
+      date_of_expiration?: string
+      payment_method?: {
+        id?: string
+        installments?: number
+        qr_code?: string
+        qr_code_base64?: string
+        ticket_url?: string
+      }
+    }>
+  }
+}
+
+/**
+ * Status da order → status que a loja conhece. O que não está aqui passa como veio:
+ * `refunded` e `charged_back` têm o mesmo nome nas duas APIs, e um status desconhecido,
+ * fora da lista dos que não cobram (`NOT_CHARGING`), conta como cobrança (na dúvida, a
+ * loja não cobra de novo).
+ */
+const STORE_STATUS: ReadonlyMap<string, string> = new Map([
+  ['processed', 'approved'],
+  ['action_required', 'pending'],
+  ['created', 'pending'],
+  ['processing', 'in_process'],
+  ['in_review', 'in_process'],
+  ['failed', 'rejected'],
+  ['canceled', 'cancelled'],
+])
+
+/** "36.05" → 36.05; texto que não é um valor em reais → `undefined`. */
+const amountOf = (text: string | undefined): number | undefined =>
+  text !== undefined && /^\d+(\.\d{1,2})?$/.test(text) ? Number(text) : undefined
+
+/** Uma order do Mercado Pago, lida ou recém-criada, no formato que a loja lê. */
+export function fromOrder(order: OrderData): GatewayPayment {
+  const payment = order.transactions?.payments?.[0]
+  const method = payment?.payment_method
+  const detail = payment?.status_detail ?? order.status_detail
+  // Pix que ninguém pagou: a order vem `canceled` ou `failed`, com `expired` nela ou no
+  // pagamento. Para a loja é o cancelado por vencimento (`closedStatus`), e a tela diz
+  // "código Pix vencido": só vale para o Pix. Cartão encerrado por tempo é recusa.
+  const expired =
+    method?.id === 'pix' &&
+    (order.status === 'canceled' || order.status === 'failed') &&
+    (order.status_detail === 'expired' || payment?.status_detail === 'expired')
+  const status =
+    order.status === undefined ? undefined : (STORE_STATUS.get(order.status) ?? order.status)
+  const pix =
+    method?.qr_code || method?.qr_code_base64 || method?.ticket_url
+      ? {
+          transaction_data: {
+            qr_code: method.qr_code,
+            qr_code_base64: method.qr_code_base64,
+            ticket_url: method.ticket_url,
+          },
+        }
+      : undefined
+  return {
+    id: order.id,
+    status: expired ? 'cancelled' : status,
+    status_detail: expired ? 'expired' : detail,
+    external_reference: order.external_reference,
+    transaction_amount: amountOf(order.total_amount),
+    currency_id: order.currency,
+    payment_method_id: method?.id,
+    installments: method?.installments,
+    date_of_expiration: payment?.date_of_expiration,
+    ...(pix ? { point_of_interaction: pix } : {}),
+  }
+}
+
+/**
+ * O corpo de uma criação recusada (HTTP 402): o Mercado Pago cria a order, recusa o
+ * pagamento e a devolve em `data`. Sem a order ali não dá para saber o que houve: `null`.
+ */
+export function fromRefusalBody(body: unknown): GatewayPayment | null {
+  if (typeof body !== 'object' || body === null) return null
+  const { data } = body as { data?: unknown }
+  if (typeof data !== 'object' || data === null) return null
+  if (typeof (data as OrderData).id !== 'string') return null
+  return fromOrder(data as OrderData)
+}
+
+const cents = (value: number | undefined): number => Math.round((value ?? 0) * 100)
+/** 36.05 → "36.05"; 30 → "30.00" (a Orders recebe os valores como texto). */
+const money = (value: number | undefined): string => (cents(value) / 100).toFixed(2)
+
+/**
+ * O pedido de pagamento da loja no formato de `POST /v1/orders`. Sem hora nem data: o
+ * mesmo pedido dá sempre o mesmo corpo, e a chamada repetida com a mesma chave de
+ * idempotência só é aceita com o corpo idêntico (a validade do Pix vai como duração).
+ */
+export function toOrderBody(input: GatewayCreateInput): CreateOrderRequest {
+  // Sem valor a cobrar o erro é da loja: falha aqui, com a causa, em vez de mandar uma
+  // order de R$ 0,00 e depender de o Mercado Pago recusar.
+  if (!(cents(input.transaction_amount) > 0)) {
+    throw new RangeError('Pedido de pagamento sem valor a cobrar.')
+  }
+  const total = money(input.transaction_amount)
+  const info = input.additional_info
+  const isPix = input.payment_method_id === 'pix'
+  // O Mercado Pago recusa a order (400 `order_items_total_amount_mismatch`) se os itens
+  // não somam o total. No Pix com desconto eles não somam (os itens levam o preço cheio).
+  // Os itens são dado de apoio (antifraude): vão só quando a conta fecha, e nunca impedem
+  // o pagamento.
+  const items = info?.items ?? []
+  const itemsCents = items.reduce((sum, item) => sum + cents(item.unit_price) * item.quantity, 0)
+  const address = info?.shipments?.receiver_address
+  return {
+    type: 'online',
+    processing_mode: 'automatic',
+    total_amount: total,
+    external_reference: input.external_reference,
+    ...(input.description ? { description: input.description } : {}),
+    payer: {
+      email: input.payer?.email,
+      first_name: input.payer?.first_name,
+      last_name: input.payer?.last_name,
+      identification: input.payer?.identification,
+      ...(info?.payer?.phone ? { phone: info.payer.phone } : {}),
+      ...(info?.payer?.address
+        ? {
+            address: {
+              zip_code: info.payer.address.zip_code,
+              street_name: info.payer.address.street_name,
+              street_number: info.payer.address.street_number,
+            },
+          }
+        : {}),
+    },
+    ...(items.length > 0 && itemsCents === cents(input.transaction_amount)
+      ? {
+          items: items.map((item) => ({
+            external_code: item.id,
+            title: item.title,
+            quantity: item.quantity,
+            unit_price: money(item.unit_price),
+            category_id: item.category_id,
+          })),
+        }
+      : {}),
+    ...(address
+      ? {
+          shipment: {
+            address: {
+              zip_code: address.zip_code,
+              street_name: address.street_name,
+              street_number: address.street_number,
+              city: address.city_name,
+              state: address.state_name,
+            },
+          },
+        }
+      : {}),
+    transactions: {
+      payments: [
+        {
+          amount: total,
+          ...(isPix ? { expiration_time: `PT${PAYMENT.pixExpirationMinutes}M` } : {}),
+          payment_method: {
+            id: input.payment_method_id,
+            // A loja só aceita crédito (o Brick exclui o débito); o Pix é transferência.
+            type: isPix ? 'bank_transfer' : 'credit_card',
+            ...(isPix ? {} : { token: input.token, installments: input.installments }),
+            ...(input.statement_descriptor
+              ? { statement_descriptor: input.statement_descriptor }
+              : {}),
+          },
+        },
+      ],
+    },
+  }
+}

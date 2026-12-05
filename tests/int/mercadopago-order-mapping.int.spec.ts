@@ -1,0 +1,534 @@
+import { afterEach, describe, expect, test, vi } from 'vitest'
+
+import { PAYMENT } from '@/lib/payment'
+import { fromOrder, fromRefusalBody, toOrderBody } from '@/payments/mercadopago/orderMapping'
+
+/**
+ * A tradução entre a loja e a API de Orders do Mercado Pago. Os formatos das orders vêm
+ * de respostas reais da conta de teste (05/12/2026, plano da migração, seção 7).
+ */
+
+/** Uma order como o Mercado Pago a devolve; `change` troca o que o caso precisa. */
+const order = (change: Record<string, unknown> = {}, payment: Record<string, unknown> = {}) => ({
+  id: 'ORDTST01M92WB9JP51KS4237KPQ2S0JM',
+  type: 'online',
+  processing_mode: 'automatic',
+  external_reference: 'ref-1',
+  total_amount: '36.05',
+  total_paid_amount: '36.05',
+  country_code: 'BRA',
+  status: 'processed',
+  status_detail: 'accredited',
+  capture_mode: 'automatic_async',
+  currency: 'BRL',
+  transactions: {
+    payments: [
+      {
+        id: 'PAY01M92WB9JP51KS4237KQ7A1B2C',
+        amount: '36.05',
+        paid_amount: '36.05',
+        status: 'processed',
+        status_detail: 'accredited',
+        payment_method: { id: 'master', type: 'credit_card', installments: 1 },
+        ...payment,
+      },
+    ],
+  },
+  ...change,
+})
+
+describe('order do Mercado Pago → pagamento que a loja lê (fromOrder)', () => {
+  test.each([
+    // order: status, detalhe | pagamento: status, detalhe | loja: status, detalhe
+    ['processed', 'accredited', 'processed', 'accredited', 'approved', 'accredited'],
+    [
+      'action_required',
+      'waiting_transfer',
+      'action_required',
+      'waiting_transfer',
+      'pending',
+      'waiting_transfer',
+    ],
+    ['created', 'created', 'created', 'created', 'pending', 'created'],
+    ['processing', 'in_process', 'processing', 'in_process', 'in_process', 'in_process'],
+    ['failed', 'failed', 'failed', 'rejected_by_issuer', 'rejected', 'rejected_by_issuer'],
+    [
+      'canceled',
+      'canceled',
+      'canceled',
+      'canceled_transaction',
+      'cancelled',
+      'canceled_transaction',
+    ],
+    ['refunded', 'refunded', 'refunded', 'refunded', 'refunded', 'refunded'],
+    ['charged_back', 'in_process', 'charged_back', 'in_process', 'charged_back', 'in_process'],
+    // Os outros pares da documentação (status da order e da transação, lidos em 05/12/2026).
+    [
+      'processed',
+      'partially_refunded',
+      'processed',
+      'partially_refunded',
+      'approved',
+      'partially_refunded',
+    ],
+    [
+      'action_required',
+      'waiting_payment',
+      'action_required',
+      'waiting_payment',
+      'pending',
+      'waiting_payment',
+    ],
+    [
+      'action_required',
+      'waiting_capture',
+      'action_required',
+      'waiting_capture',
+      'pending',
+      'waiting_capture',
+    ],
+    [
+      'action_required',
+      'waiting_retry',
+      'action_required',
+      'waiting_retry',
+      'pending',
+      'waiting_retry',
+    ],
+    [
+      'action_required',
+      'waiting_payment',
+      'action_required',
+      'pending_challenge',
+      'pending',
+      'pending_challenge',
+    ],
+    [
+      'processing',
+      'in_process',
+      'processing',
+      'pending_review_manual',
+      'in_process',
+      'pending_review_manual',
+    ],
+    ['processing', 'in_process', 'processing', 'in_review', 'in_process', 'in_review'],
+    ['in_review', 'in_review', 'in_review', 'in_review', 'in_process', 'in_review'],
+    ['charged_back', 'settled', 'charged_back', 'settled', 'charged_back', 'settled'],
+    ['charged_back', 'reimbursed', 'charged_back', 'reimbursed', 'charged_back', 'reimbursed'],
+  ])(
+    'order %s/%s (pagamento %s/%s) → %s/%s',
+    (status, statusDetail, paymentStatus, paymentDetail, expected, expectedDetail) => {
+      const payment = fromOrder(
+        order(
+          { status, status_detail: statusDetail },
+          { status: paymentStatus, status_detail: paymentDetail },
+        ),
+      )
+      expect(payment.status).toBe(expected)
+      expect(payment.status_detail).toBe(expectedDetail)
+    },
+  )
+
+  const pix = { id: 'pix', type: 'bank_transfer' }
+
+  test.each([
+    ['canceled', 'expired', 'canceled', 'expired'],
+    ['failed', 'expired', 'failed', 'expired'],
+    ['canceled', 'expired', 'canceled', 'canceled_transaction'],
+    // O "vencido" só no pagamento: a order ainda diz só que falhou ou foi cancelada.
+    ['failed', 'failed', 'expired', 'expired'],
+    ['canceled', 'canceled', 'expired', 'expired'],
+  ])(
+    'Pix vencido (order %s/%s, pagamento %s/%s) → cancelled/expired, que a loja fecha como vencido',
+    (status, statusDetail, paymentStatus, paymentDetail) => {
+      const payment = fromOrder(
+        order(
+          { status, status_detail: statusDetail },
+          { status: paymentStatus, status_detail: paymentDetail, payment_method: pix },
+        ),
+      )
+      expect(payment).toMatchObject({ status: 'cancelled', status_detail: 'expired' })
+    },
+  )
+
+  test.each([
+    ['failed', 'expired', 'failed', 'expired'],
+    ['failed', 'failed', 'expired', 'expired'],
+  ])(
+    'cartão que o Mercado Pago encerra por tempo (order %s/%s, pagamento %s/%s) é recusa, nunca "Pix vencido"',
+    (status, statusDetail, paymentStatus, paymentDetail) => {
+      const payment = fromOrder(
+        order(
+          { status, status_detail: statusDetail },
+          { status: paymentStatus, status_detail: paymentDetail },
+        ),
+      )
+      expect(payment).toMatchObject({ status: 'rejected', status_detail: 'expired' })
+    },
+  )
+
+  test('Pix pendente não é vencido só por ter a palavra no detalhe de outro estado', () => {
+    const payment = fromOrder(
+      order(
+        { status: 'action_required', status_detail: 'expired' },
+        { status: 'action_required', status_detail: 'expired', payment_method: pix },
+      ),
+    )
+    expect(payment.status).toBe('pending')
+  })
+
+  test('status desconhecido passa como veio: fora da lista dos que não cobram, conta como cobrança', () => {
+    const payment = fromOrder(order({ status: 'novo_status', status_detail: 'algo' }, {}))
+    expect(payment.status).toBe('novo_status')
+  })
+
+  test.each(['constructor', '__proto__', 'toString', 'hasOwnProperty'])(
+    'status com nome de propriedade interna de objeto (%s) também passa como texto',
+    (status) => {
+      expect(fromOrder(order({ status })).status).toBe(status)
+    },
+  )
+
+  test('sem o detalhe do pagamento, vale o da order', () => {
+    const payment = fromOrder(
+      order({ status: 'failed', status_detail: 'failed' }, { status_detail: undefined }),
+    )
+    expect(payment).toMatchObject({ status: 'rejected', status_detail: 'failed' })
+  })
+
+  test('id da order, referência, valor em reais, moeda, meio e parcelas', () => {
+    const payment = fromOrder(
+      order({}, { payment_method: { id: 'visa', type: 'credit_card', installments: 3 } }),
+    )
+    expect(payment).toMatchObject({
+      id: 'ORDTST01M92WB9JP51KS4237KPQ2S0JM',
+      external_reference: 'ref-1',
+      transaction_amount: 36.05,
+      currency_id: 'BRL',
+      payment_method_id: 'visa',
+      installments: 3,
+    })
+  })
+
+  test('parcelado com juros do comprador: o valor é o que a loja cobrou, não o total pago', () => {
+    const payment = fromOrder(order({ total_amount: '30.00', total_paid_amount: '33.37' }))
+    expect(payment.transaction_amount).toBe(30)
+  })
+
+  test.each([undefined, '', 'abc', '12,50'])(
+    'total ilegível (%j) → sem valor (a conferência de valor da loja reprova)',
+    (total) => {
+      expect(fromOrder(order({ total_amount: total })).transaction_amount).toBeUndefined()
+    },
+  )
+
+  test('Pix pendente: QR, copia e cola, link e validade', () => {
+    const payment = fromOrder(
+      order(
+        { status: 'action_required', status_detail: 'waiting_transfer' },
+        {
+          status: 'action_required',
+          status_detail: 'waiting_transfer',
+          date_of_expiration: '2026-12-05T11:40:57.302+00:00',
+          expiration_time: 'PT1H',
+          payment_method: {
+            id: 'pix',
+            type: 'bank_transfer',
+            qr_code: '00020126580014br.gov.bcb.pix',
+            qr_code_base64: 'iVBORw0KGgo=',
+            ticket_url: 'https://www.mercadopago.com.br/payments/1/ticket',
+          },
+        },
+      ),
+    )
+    expect(payment).toMatchObject({
+      status: 'pending',
+      payment_method_id: 'pix',
+      date_of_expiration: '2026-12-05T11:40:57.302+00:00',
+      point_of_interaction: {
+        transaction_data: {
+          qr_code: '00020126580014br.gov.bcb.pix',
+          qr_code_base64: 'iVBORw0KGgo=',
+          ticket_url: 'https://www.mercadopago.com.br/payments/1/ticket',
+        },
+      },
+    })
+  })
+
+  test('cartão não traz dados de Pix', () => {
+    expect(fromOrder(order()).point_of_interaction).toBeUndefined()
+  })
+
+  test.each([{}, { transactions: {} }, { transactions: { payments: [] } }])(
+    'order sem pagamento dentro (%j): não quebra, vale o que a order traz',
+    (change) => {
+      const payment = fromOrder({
+        id: 'ORD1',
+        status: 'processing',
+        status_detail: 'in_process',
+        ...change,
+      })
+      expect(payment).toMatchObject({
+        id: 'ORD1',
+        status: 'in_process',
+        status_detail: 'in_process',
+      })
+      expect(payment.payment_method_id).toBeUndefined()
+    },
+  )
+})
+
+/** O corpo que o `initiatePayment` monta hoje (formato da API de Payments). */
+const cardBody = () => ({
+  transaction_amount: 36.05,
+  description: 'Compra na 7 Toco',
+  external_reference: 'ref-1',
+  statement_descriptor: 'SETETOCO',
+  additional_info: {
+    items: [
+      { id: '12', title: 'Vela 7 dias', quantity: 2, unit_price: 12.45, category_id: 'others' },
+      {
+        id: 'frete-pac',
+        title: 'Frete Correios PAC',
+        quantity: 1,
+        unit_price: 11.15,
+        category_id: 'others',
+      },
+    ],
+    payer: {
+      first_name: 'Maria',
+      last_name: 'da Silva',
+      phone: { area_code: '11', number: '987654321' },
+      address: { zip_code: '01310100', street_name: 'Avenida Paulista', street_number: '1000' },
+    },
+    shipments: {
+      receiver_address: {
+        zip_code: '01310100',
+        street_name: 'Avenida Paulista',
+        street_number: '1000',
+        city_name: 'São Paulo',
+        state_name: 'SP',
+      },
+    },
+  },
+  installments: 3,
+  payer: {
+    email: 'maria@example.com',
+    first_name: 'Maria',
+    last_name: 'da Silva',
+    identification: { type: 'CPF', number: '12345678909' },
+  },
+  payment_method_id: 'master',
+  token: 'token-do-cartao',
+  issuer_id: 24,
+})
+
+const pixBody = (change: Record<string, unknown> = {}) => {
+  const { token: _token, issuer_id: _issuer, ...rest } = cardBody()
+  return {
+    ...rest,
+    installments: 1,
+    payment_method_id: 'pix',
+    date_of_expiration: '2026-12-05T08:40:57.000-03:00',
+    ...change,
+  }
+}
+
+describe('corpo de ida: do formato da loja para a API de Orders (toOrderBody)', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  test('cartão: order online automática, valor em texto, token, parcelas, nome na fatura, itens, comprador e entrega', () => {
+    expect(toOrderBody(cardBody())).toEqual({
+      type: 'online',
+      processing_mode: 'automatic',
+      total_amount: '36.05',
+      external_reference: 'ref-1',
+      description: 'Compra na 7 Toco',
+      payer: {
+        email: 'maria@example.com',
+        first_name: 'Maria',
+        last_name: 'da Silva',
+        identification: { type: 'CPF', number: '12345678909' },
+        phone: { area_code: '11', number: '987654321' },
+        address: { zip_code: '01310100', street_name: 'Avenida Paulista', street_number: '1000' },
+      },
+      items: [
+        {
+          external_code: '12',
+          title: 'Vela 7 dias',
+          quantity: 2,
+          unit_price: '12.45',
+          category_id: 'others',
+        },
+        {
+          external_code: 'frete-pac',
+          title: 'Frete Correios PAC',
+          quantity: 1,
+          unit_price: '11.15',
+          category_id: 'others',
+        },
+      ],
+      shipment: {
+        address: {
+          zip_code: '01310100',
+          street_name: 'Avenida Paulista',
+          street_number: '1000',
+          city: 'São Paulo',
+          state: 'SP',
+        },
+      },
+      transactions: {
+        payments: [
+          {
+            amount: '36.05',
+            payment_method: {
+              id: 'master',
+              type: 'credit_card',
+              token: 'token-do-cartao',
+              installments: 3,
+              statement_descriptor: 'SETETOCO',
+            },
+          },
+        ],
+      },
+    })
+  })
+
+  test('Pix: transferência, validade como duração (a do PAYMENT), sem token nem parcelas', () => {
+    const body = toOrderBody(pixBody({ transaction_amount: 36.05 }))
+    expect(body.transactions).toEqual({
+      payments: [
+        {
+          amount: '36.05',
+          expiration_time: 'PT60M',
+          payment_method: { id: 'pix', type: 'bank_transfer', statement_descriptor: 'SETETOCO' },
+        },
+      ],
+    })
+    // O texto acima é o que vai ao Mercado Pago. Ele vem do PAYMENT: se a validade mudar,
+    // este teste falha e obriga a conferir o novo valor (a Orders pede minutos inteiros,
+    // no mínimo 30).
+    expect(PAYMENT.pixExpirationMinutes).toBe(60)
+    expect(Number.isInteger(PAYMENT.pixExpirationMinutes)).toBe(true)
+    expect(PAYMENT.pixExpirationMinutes).toBeGreaterThanOrEqual(30)
+    // A data absoluta do formato antigo não vai: mudaria a cada repetição da chamada.
+    expect(JSON.stringify(body)).not.toContain('2026-12-05')
+  })
+
+  test.each([
+    [30, '30.00'],
+    [36.05, '36.05'],
+    [0.1 + 0.2, '0.30'],
+    [1234.5, '1234.50'],
+  ])('valor %d → texto %s, na order e no pagamento', (amount, text) => {
+    const { items: _items, ...additional } = cardBody().additional_info
+    const body = toOrderBody({
+      ...cardBody(),
+      transaction_amount: amount,
+      additional_info: additional,
+    })
+    expect(body.total_amount).toBe(text)
+    expect(body.transactions?.payments?.[0]?.amount).toBe(text)
+  })
+
+  test('itens que não somam o total (Pix com desconto) não vão: o Mercado Pago recusaria a order (400)', () => {
+    // 2 × 12,45 + 11,15 = 36,05; com o desconto do Pix a cobrança é 34,81.
+    const body = toOrderBody(pixBody({ transaction_amount: 34.81 }))
+    expect(body.items).toBeUndefined()
+    expect(body.total_amount).toBe('34.81')
+    // O resto dos dados do comprador e da entrega continua indo.
+    expect(body.shipment?.address?.zip_code).toBe('01310100')
+    expect(body.payer?.phone).toEqual({ area_code: '11', number: '987654321' })
+  })
+
+  test('itens que somam o total vão, mesmo com centavos quebrados na conta', () => {
+    const body = toOrderBody({
+      ...cardBody(),
+      transaction_amount: 0.3,
+      additional_info: {
+        items: [
+          { id: 'a', title: 'A', quantity: 1, unit_price: 0.1, category_id: 'others' },
+          { id: 'b', title: 'B', quantity: 1, unit_price: 0.2, category_id: 'others' },
+        ],
+      },
+    })
+    expect(body.items?.map((i) => i.unit_price)).toEqual(['0.10', '0.20'])
+  })
+
+  test('sem dados extras: só o essencial, sem itens, entrega, telefone ou endereço vazios', () => {
+    const { additional_info: _info, statement_descriptor: _descriptor, ...rest } = cardBody()
+    const body = toOrderBody(rest)
+    expect(body.items).toBeUndefined()
+    expect(body.shipment).toBeUndefined()
+    expect(body.payer).toEqual({
+      email: 'maria@example.com',
+      first_name: 'Maria',
+      last_name: 'da Silva',
+      identification: { type: 'CPF', number: '12345678909' },
+    })
+    expect(body.transactions?.payments?.[0]?.payment_method).toEqual({
+      id: 'master',
+      type: 'credit_card',
+      token: 'token-do-cartao',
+      installments: 3,
+    })
+  })
+
+  test.each([undefined, 0, -1, Number.NaN, 0.004])(
+    'pedido sem valor a cobrar (%j) é erro aqui, nunca uma order de R$ 0,00 no Mercado Pago',
+    (amount) => {
+      expect(() => toOrderBody({ ...cardBody(), transaction_amount: amount })).toThrow(RangeError)
+    },
+  )
+
+  test('o emissor do cartão não tem campo na Orders e não vai', () => {
+    expect(JSON.stringify(toOrderBody(cardBody()))).not.toContain('issuer')
+  })
+
+  test('o mesmo pedido dá o mesmo texto, seja qual for a hora (a repetição com a mesma chave exige corpo idêntico)', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-05T10:00:00Z'))
+    const first = JSON.stringify(toOrderBody(pixBody()))
+    vi.setSystemTime(new Date('2026-12-05T10:00:37Z'))
+    expect(JSON.stringify(toOrderBody(pixBody()))).toBe(first)
+  })
+})
+
+describe('corpo de uma recusa (HTTP 402) → pagamento recusado (fromRefusalBody)', () => {
+  const refusal = () => ({
+    errors: [
+      {
+        code: 'failed',
+        message: 'The following transactions failed',
+        details: ['PAY01M92XJ9E8XGQJ2A390THDK54W: rejected_by_issuer'],
+      },
+    ],
+    data: order(
+      { status: 'failed', status_detail: 'failed' },
+      { status: 'failed', status_detail: 'rejected_by_issuer' },
+    ),
+  })
+
+  test('com a order em `data`: recusado, com o motivo do pagamento e o id da order', () => {
+    expect(fromRefusalBody(refusal())).toMatchObject({
+      id: 'ORDTST01M92WB9JP51KS4237KPQ2S0JM',
+      status: 'rejected',
+      status_detail: 'rejected_by_issuer',
+      external_reference: 'ref-1',
+    })
+  })
+
+  test.each([
+    ['só os erros, sem a order', { errors: refusal().errors }],
+    ['order sem id', { ...refusal(), data: { status: 'failed' } }],
+    ['`data` que não é objeto', { ...refusal(), data: 'ORD1' }],
+    ['nulo', null],
+    ['texto', 'failed'],
+    ['número', 402],
+    ['lista', []],
+  ])('%s → null (não dá para saber o que houve com a order)', (_name, body) => {
+    expect(fromRefusalBody(body)).toBeNull()
+  })
+})
