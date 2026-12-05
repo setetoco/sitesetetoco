@@ -61,6 +61,9 @@ async function requestQuote(
   signal: AbortSignal,
 ): Promise<QuoteResult> {
   // Um controlador só deste pedido: o tempo esgotado não aborta o `signal` de quem chamou.
+  // O `signal` chega sempre vivo: quem o cancela (a limpeza do efeito do hook) cancela na
+  // mesma hora o timer que chamaria esta função. Um sinal já cancelado não dispararia o
+  // `abort` aqui, e o pedido sairia à toa (a resposta dele é descartada pelo hook).
   const request = new AbortController()
   const abort = () => request.abort()
   signal.addEventListener('abort', abort)
@@ -150,6 +153,9 @@ export function useShippingQuoteFor(
     }
   }, [cep, attempt, itemsKey])
 
+  // O CEP que sai do campo e volta igual (A → incompleto → A) acha a resposta guardada e a
+  // mostra já, sem esqueleto, enquanto a cotação nova roda por baixo e a troca se mudar. De
+  // propósito: é a resposta deste mesmo CEP, de segundos atrás, e a tela não pisca.
   const view = useMemo((): ShippingQuoteView => {
     if (cep === null || !canQuote) return { status: 'idle' }
     if (!answer || answer.cep !== cep || answer.attempt !== attempt) {
