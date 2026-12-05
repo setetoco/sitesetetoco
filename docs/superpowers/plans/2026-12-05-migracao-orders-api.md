@@ -1,0 +1,296 @@
+# Migração do pagamento para a API de Orders — levantamento e plano
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** a loja cria, lê, cancela e busca pagamentos pela API de Orders do Mercado Pago (`/v1/orders`), no lugar da API de Payments (`/v1/payments`), sem mudar a regra da loja (pedido só nasce no servidor, do pagamento lido no Mercado Pago).
+
+**Architecture:** tradução na borda. Só `src/payments/mercadopago/client.ts` fala com o Mercado Pago; ele passa a usar a API de Orders (criação por `fetch` direto, para ler a recusa; leitura, cancelamento e busca pelo cliente `Order` do SDK) e traduz a order para o mesmo formato que o resto da loja já lê (`MercadoPagoGateway` continua com os 4 métodos). `initiatePayment.ts`, `settle.ts`, `status.ts` e os testes que trocam o gateway mudam pouco. O webhook passa a ouvir o evento `order`.
+
+**Tech Stack:** SDK `mercadopago` 3.6.1 (já instalado; tem `Order` com `create`, `get`, `cancel`, `refund`, `search`), Payload 3.92.1, Vitest, Playwright. Nenhuma dependência nova.
+
+**Spec:** este arquivo é o desenho: o levantamento (seções 1 a 5), as decisões aprovadas pelo dono (seção 6) e as medições da Tarefa 1 (seção 7). O desenho de origem do checkout é `docs/superpowers/specs/2026-11-16-checkout-design.md`.
+
+**Estado (05/12/2026):** decisões da seção 6 aprovadas pelo dono. Tarefa 1 feita até o passo 3; o passo 4 (webhook real) espera o dono marcar o evento e ligar o túnel. Nada do código da loja foi tocado.
+
+## Global Constraints
+
+- Pagamento só pelo `PaymentAdapter` (`src/payments/mercadopago/`); pedido só no servidor, por `settlePayment` (webhook, `/checkout/estado`, novo `initiate`). O navegador nunca confirma pagamento. Valores sempre recalculados no servidor.
+- Segredos só no arquivo de ambiente local; nunca em log, teste ou commit. Log sem dado do pagador nem do cartão (`safeErrorFields`).
+- Teste antes do código; todo teste novo é provado quebrando o código de propósito.
+- Mudança de pagamento: 2 revisores (`code-reviewer` + `mp-integration-expert` em Opus) + `/code-review` + `/mp-review` + `/security-review` antes do commit final de cada tarefa.
+- Texto para o cliente: os já aprovados em `src/lib/checkout/cardMessages.ts`; nenhuma frase nova sem o dono.
+- Não voltar às chaves `TEST-` sem ordem do dono. Não usar `mercadopago:mp-integrate`.
+- O MCP do Mercado Pago está na conta vendedor de teste, a mesma das chaves do projeto (dono, 05/12/2026): pode ser usado para a documentação e para consultar essa conta. O que mexe na conta (`save_webhook`, `create_application`) continua só com pedido do dono.
+- Parcelamento: até 3x sem juros, a loja paga (dono, 05/12/2026). Valores e taxas ficam para depois.
+- e2e sempre sozinho (sem revisor, tsc ou lint junto).
+
+## Review Focus
+
+1. **Cartão recusado volta como HTTP 402, com a order criada dentro do erro.** Hoje todo 4xx significa "nada foi criado lá" (`mercadoPagoRejected`). Medido: o SDK 3.6.1 lança `MPPaymentError` e descarta o corpo (sem o id da order nem o motivo). Esperado: 402 vira recusa com `status_detail`, a tentativa fecha como recusada e o cliente vê o texto da recusa. Testes nas Tarefas 2 e 3.
+2. **Tentativa sem resposta do Mercado Pago.** A proteção contra cobrar duas vezes é a chave de idempotência (a referência da tentativa) mais o id da order salvo no banco; a busca pela referência é só apoio. Medido: a busca acha a order em 4 a 13 segundos, nunca na hora. Esperado: a loja repete a mesma chamada com a mesma chave até ter o id, e nunca fecha como "sem cobrança" uma tentativa que pode existir. Testes nas Tarefas 3 e 4.
+3. **Repetição com a mesma chave e corpo diferente dá 409 `idempotency_key_already_used`.** Esperado: tratado como "pode existir", nunca como recusa. O 409 já está na lista `MAYBE_CREATED` de `initiatePayment.ts`; o teste da Tarefa 4 fixa isso para a Orders.
+4. **Cartão em análise (`processing`).** Medido: a criação é assíncrona (`capture_mode: automatic_async`). O mesmo cartão voltou ora já aprovado, ora `processing/in_process`, e aí o resultado (aprovado ou recusado) chegou depois: uma vez em ~22 segundos, outra em mais de 40. Esperado: a tentativa fica pendente com o id salvo e a tela espera pelo resultado, como hoje no `in_process`; a recusa que chega depois mostra o texto da recusa. Testes nas Tarefas 2 e 4.
+5. **Notificação de um evento que a loja não usa** (`order.refunded`, contestação, tópico `payment` antigo). Esperado: assinatura conferida, resposta 200 e nada muda, ou o estado é aplicado como hoje. Teste na Tarefa 5.
+
+---
+
+## 1. Arquivos e testes afetados
+
+Medido em `etapa-11-checkout`, HEAD `42d055a`.
+
+| Arquivo | Linhas hoje | O que muda | Tamanho |
+|---|---|---|---|
+| `src/payments/mercadopago/client.ts` | 52 | Usa `Order` no lugar de `Payment`; trata o 402 | ~150 novas |
+| `src/payments/mercadopago/orderMapping.ts` (novo) | 0 | Traduz o corpo de ida e a order de volta; tabela de status | ~200 |
+| `src/payments/mercadopago/webhook.ts` | 100 | Aceita `type=order`; `data.id` é o id da order | ~20 |
+| `src/payments/mercadopago/initiatePayment.ts` | 813 | Corpo de ida vira dado neutro; caminho do erro (402 e 409) | ~50 |
+| `src/payments/mercadopago/settle.ts` | 403 | Só tipos, se a tradução devolver o mesmo formato | ~10 |
+| `src/lib/checkout/status.ts`, `src/app/(app)/checkout/pix-aberto/route.ts` | 253 + 156 | Só tipos | ~10 |
+| `src/lib/checkout/cardMessages.ts` | 52 | Chaves novas de recusa (os textos são os mesmos) | ~40 |
+| `src/components/Checkout/CardPanel.tsx`, `api.ts`, `src/lib/checkout/contract.ts` | 661 + 306 + 101 | Manda o tipo do cartão (`paymentTypeId` do Brick) | ~30 |
+| `docs/stack.md`, `docs/roadmap.md`, `docs/claude-tools.md`, `CLAUDE.md` | — | API de Orders, chaves, evento do webhook | ~80 |
+
+| Teste | Linhas hoje | O que muda | Tamanho |
+|---|---|---|---|
+| `tests/int/mercadopago-order-mapping.int.spec.ts` (novo) | 0 | Tradução de ida e de volta, status, 402 | ~350 |
+| `tests/int/mercadopago-client.int.spec.ts` | 96 | Reescrito para `Order` | ~250 |
+| `tests/int/mercadopago-webhook.int.spec.ts` + `tests/helpers/mercadopagoWebhook.ts` | 915 + 35 | Notificação `order`; o resto vale | ~100 |
+| `tests/int/mercadopago-initiate.int.spec.ts` | 2834 | Só os casos de erro (402, 409) e o corpo de ida | ~120 |
+| `tests/int/card-messages.int.spec.ts` | 95 | Chaves novas | ~80 |
+| `tests/net/mercadopago.net.spec.ts` | 326 | Lê a order real; Pix aprovado de ponta a ponta (novo) | ~200 |
+| `tests/net/card-brick.net.spec.ts` | 658 | Chave pública nova; conferir o `paymentTypeId` | ~30 |
+| `tests/int/checkout-status`, `checkout-pix-open`, `checkout-*` (tela) | ~9 000 | Nada, se o formato interno não mudar | 0 |
+
+**Total estimado:** ~500 linhas de código, ~1 100 de teste, ~80 de documentação. Cerca de 4 grupos do tamanho dos do lote (2 a 3 sessões), mais as revisões de pagamento.
+
+Por que é contido: os testes trocam o `MercadoPagoGateway` (`adapter.ts:61`, `status.ts:33`), não o SDK. Mantido o formato que o gateway devolve, os ~19 000 linhas de teste de pagamento continuam valendo.
+
+## 2. O que a Orders suporta no Brasil
+
+| Meio | Suporte | Fonte |
+|---|---|---|
+| Cartão de crédito | Sim. Medido: aprovado 5 de 5 com as chaves do vendedor de teste | sonda de 05/12 |
+| Parcelamento | Sim (`payment_method.installments`). Medido: 3x de R$ 30,00 cobrou R$ 33,37 (juros para o comprador na conta de teste) | sonda de 05/12 |
+| Pix | Sim (`id: pix`, `type: bank_transfer`). Medido: QR, copia e cola e link voltam; validade `PT1H` aceita (mínimo 30 min) | sonda de 05/12 e doc |
+| Boleto | Sim, pela doc. Fora do escopo (depois da 1ª venda) | guia de migração |
+| Débito | Só Elo e débito virtual Caixa (na Payments eram todas as bandeiras) | guia de migração |
+
+- **Brick:** o Card Payment Brick funciona com Orders. A doc de cartões da Orders traz o exemplo oficial com ele; a única novidade é ler `additionalData.paymentTypeId` para o campo `type`.
+- **Pix em produção:** a conta precisa de chave Pix cadastrada (já é nota da etapa 24).
+- **Débito:** a loja hoje só aceita crédito; o limite da Orders só importa se o dono quiser débito depois.
+
+## 3. Webhook
+
+- **Evento no painel:** "Order (Mercado Pago)" (hoje está "Pagamentos (legacy)"). Ação do dono, na aplicação nova.
+- **Formato:** `type: "order"`, `action` como `order.processed`, `data.id` com o id da order (prefixo `ORD`), também na query string. Fonte: doc de notificações da Orders.
+- **Assinatura:** a mesma de hoje. `x-signature` (`ts` e `v1`), `x-request-id`, manifest `id:<data.id>;request-id:<x-request-id>;ts:<ts>;`, HMAC-SHA256 com a chave secreta. O `WebhookSignatureValidator` do SDK, que a loja já usa, serve.
+- **Resposta:** 200 ou 201 em até 22 segundos; reenvio a cada 15 minutos.
+- **Não verificado:** se o id em maiúsculas (`ORD…`) entra no manifest como veio ou em minúsculas. Só uma notificação real, pelo túnel, responde (Tarefa 1).
+
+## 4. Idempotência e status
+
+**Idempotência** (medido em 05/12):
+
+- `X-Idempotency-Key` é obrigatório em criar, cancelar e reembolsar.
+- Mesma chave e mesmo corpo: devolve a mesma order (201). A regra de hoje, chave = referência da tentativa, continua valendo.
+- Mesma chave e corpo diferente: 409 `idempotency_key_already_used`.
+
+**Status** (guia de migração e sonda):
+
+| Payments (hoje) | Orders | Observação |
+|---|---|---|
+| `approved` | `processed` / `accredited` | medido |
+| `pending` (Pix) | `action_required` / `waiting_transfer` | medido |
+| `in_process` | `processing` / `in_process` | doc |
+| `rejected` | `failed`, e a criação responde **HTTP 402** com a order em `data` | medido: `rejected_by_issuer`, `insufficient_amount` |
+| `cancelled` | `canceled` (um L) / `canceled` ou `expired` | medido |
+| `refunded` | `refunded` | medido |
+| `charged_back` | `charged_back` | doc |
+
+**Outras diferenças medidas:**
+
+- Cancelar: `POST /v1/orders/{id}/cancel`. Já cancelada dá 409 `order_already_canceled`; paga dá 409 `cannot_cancel_order`.
+- Reembolso total: `POST /v1/orders/{id}/refund` com corpo vazio (etapa 15).
+- Busca: `GET /v1/orders` com `external_reference`, `begin_date` e `end_date` obrigatórios. `GET /v1/orders/search` não existe (404). A busca não achou uma order criada 1 segundo antes.
+- Pix de teste com `payer.first_name: "APRO"` se aprova sozinho em cerca de 8 segundos. Hoje a loja não consegue testar um Pix pago de ponta a ponta; com a Orders consegue.
+- Códigos de recusa mudam de nome (`cc_rejected_insufficient_amount` vira `insufficient_amount`).
+- Sem `notification_url`, `binary_mode` e `issuer_id` no corpo. `additional_info` vira `items[]`, `payer` e `shipment`.
+
+## 5. Riscos e o que muda no plano da etapa 11
+
+**Riscos:**
+
+1. **Recusa em 402 (decidido pela medição 1).** O SDK 3.6.1 descarta o corpo do 402. A criação passa a usar `fetch` direto, só ela; ler, cancelar e buscar seguem pelo SDK.
+2. **Cobrança dupla (revisto com o dono, 05/12/2026).** A proteção principal é a chave de idempotência mais o id da order salvo; a busca pela referência fica de apoio. Regra nova na Tarefa 4. O risco que sobra é o processo morrer antes de gravar o id: aí vale a busca, com a espera de 2 minutos.
+3. **Chave de teste igual à de produção no formato.** As duas são `APP_USR-`; a nota da etapa 24 que reprova chave `TEST-` em produção perde o sentido. Nova regra: conferir a conta pela API (`test_user`).
+4. **Juros no parcelado.** 3x cobrou juros do comprador na conta de teste (R$ 30,00 viraram R$ 33,37); a loja promete até 3x sem juros, pagos por ela. Como configurar: seção 6, decisão 5.
+5. **API de Payments segue quebrada no teste.** Enquanto a migração não chega à Tarefa 6, o `test:net` do Mercado Pago fica vermelho e o pagamento no dev falha (401 com as chaves novas).
+6. **E-mail do comprador (resolvido pela medição 3).** Qualquer e-mail válido serve: 3 de 3 orders com `comprador-<ts>@gmail.com` terminaram aprovadas. O `test:net` não precisa mudar o e-mail.
+7. **Resultado do cartão pode demorar (medição 1).** A tela precisa esperar bem um cartão que fica `processing` por dezenas de segundos. O caminho existe (`/checkout/estado`); conferir o texto e o tempo de espera na Tarefa 7, no navegador.
+
+**O que muda na etapa 11:**
+
+- Entra um grupo novo, "GM — migração para Orders", **antes** de G10a, G11c e da divisão do `initiatePayment.ts` (os três mexem no mesmo código).
+- G11a, G11b e G11d (testes de tela) não dependem da migração e podem ir antes.
+- G12 (docs) fica por último e passa a incluir a troca de API.
+- O "Pronto" da etapa deixa de depender do suporte do Mercado Pago e passa a depender da migração. O chamado deixa de bloquear.
+- Notas do roadmap a reescrever: etapa 15 (reembolso por `order.refund`), etapa 24 (chaves, evento do webhook, lista de qualidade: na Orders ela aceita uma order de teste dos últimos 7 dias, então dá para medir antes do lançamento).
+
+## 6. Decisões de desenho (aprovadas pelo dono em 05/12/2026)
+
+1. **Tradução na borda: aprovado.** A alternativa (trocar o vocabulário da loja inteira para o da Orders) é 3 a 4 vezes maior e não muda nada para o cliente.
+2. **Id da order no campo atual (`mercadopago.paymentId`, texto): aprovado.** Sem coluna nova.
+   - Reembolso total: só o id da order (`POST /v1/orders/{id}/refund`, corpo vazio). Medido.
+   - Reembolso parcial: a doc pede o valor **e o id da transação** (`PAY…`) no corpo.
+   - Contestação: a order traz `chargebacks[].transaction_id`; a notificação aponta para a order.
+   - O id da transação vem em toda leitura da order (`transactions.payments[].id`), então não precisa ficar no banco: a etapa 15 lê a order e usa o id na hora.
+   - Proposta: não guardar agora. Se o dono quiser ver o id da transação no painel, entra um campo `mercadopago.transactionId` (texto, só leitura) na etapa 15, com a coluna na lista da etapa 16.
+3. **Sem período de transição: aprovado.** A loja não tem venda real; troca direto de `payment` para `order`.
+4. **Tabela de recusas: aprovado.** Mostrar ao dono a tabela "código novo → texto já aprovado" antes de aplicar (Tarefa 6). Código sem texto equivalente cai no genérico de hoje.
+5. **Parcelamento: até 3x sem juros, a loja paga.** Como configurar, pelo material oficial consultado: é uma opção da **conta** do Mercado Pago (parcelamento sem acréscimo, o vendedor assume o custo), ligada no painel ou no aplicativo, onde se escolhe o limite de parcelas. Não achei campo da API de Orders que faça isso por pedido. A fazer: ligar até 3x na conta de teste e conferir que uma order em 3x volta com `total_paid_amount` igual a `total_amount` (Tarefa 7); repetir na conta de produção (nota da etapa 24). Valores e taxas: depois.
+
+## 7. Medições da Tarefa 1 (05/12/2026, conta vendedor de teste)
+
+| Medição | Resultado |
+|---|---|
+| 1. Recusa pelo SDK 3.6.1 | O 402 vira `MPPaymentError` com `status: 402` e mais nada: o corpo (`errors`, `data` com a order) é descartado. Pela chamada direta o corpo vem inteiro: `errors[0].details` com o motivo (`rejected_by_issuer`) e `data` com a order `failed`. |
+| 1b. Resposta assíncrona | A criação pode voltar `processing/in_process` para qualquer cartão e fechar depois (aprovado em ~22 s numa vez; mais de 40 s em outra). Não depende de usar o SDK ou a chamada direta. |
+| 1c. Idempotência pelo SDK | Mesma chave e mesmo corpo: a mesma order. Corpo diferente: `MPIdempotencyError`, `status: 409`. |
+| 2. Atraso da busca | 5 de 5 achadas, em 4, 6, 7, 10 e 13 segundos. Nenhum erro. Na hora (1 s), não acha. |
+| 3. E-mail qualquer | 3 de 3 orders com e-mail `@gmail.com` criadas e aprovadas. |
+| 4. Webhook real | Pendente: espera o dono (evento "Order (Mercado Pago)" e túnel). |
+
+---
+
+## Tarefas
+
+### Task 1: Medições que decidem o desenho (sem código da loja)
+
+**Files:** nenhum arquivo do projeto. Script temporário fora do repositório, apagado no fim.
+
+- [x] **Step 1:** criar uma order recusada (`OTHE`) pelo SDK 3.6.1 e anotar o que o erro traz. Feito em 05/12/2026: seção 7, medições 1, 1b e 1c.
+- [x] **Step 2:** criar uma order e repetir `order.search` pela referência a cada 5 segundos até achar. Feito: seção 7, medição 2.
+- [x] **Step 3:** criar uma order de cartão com `comprador-<ts>@gmail.com`. Feito: seção 7, medição 3.
+- [ ] **Step 4:** com o túnel ligado e o evento "Order (Mercado Pago)" marcado pelo dono, receber uma notificação real e conferir a assinatura com o `data.id` como veio e em minúsculas. Anotar qual passa. **Parado aqui: espera o dono.**
+- [ ] **Step 5:** registrar o resultado do passo 4 na seção 7 e levar ao dono o que mudar a Tarefa 5.
+
+### Task 2: Tradução da order (`orderMapping.ts`)
+
+**Files:**
+- Create: `src/payments/mercadopago/orderMapping.ts`
+- Test: `tests/int/mercadopago-order-mapping.int.spec.ts`
+
+**Interfaces:**
+- Produces: `toOrderBody(input: GatewayCreateInput): OrderCreateRequest` e `fromOrder(order: OrderResponse): GatewayPayment`, onde `GatewayPayment` tem os campos que a loja já lê (`id`, `status`, `status_detail`, `external_reference`, `transaction_amount`, `payment_method_id`, `date_of_expiration`, `point_of_interaction.transaction_data`).
+- Produces: `fromRefusalBody(body: unknown): GatewayPayment | null`: o corpo de um 402 com a order em `data` vira recusa, com o motivo de `transactions.payments[0].status_detail`; qualquer outro corpo, `null`.
+
+- [ ] **Step 1:** testes que falham: `processed/accredited → approved`; `action_required/waiting_transfer → pending` com QR, copia e cola e validade; `processing → in_process`; `failed → rejected` com o `status_detail` da transação; `canceled → cancelled`; `refunded`; `charged_back`; status desconhecido → `pending` (na dúvida, não cobra de novo).
+- [ ] **Step 2:** testes que falham para a ida: valor como texto `"30.00"`; Pix com `expiration_time: "PT60M"` vindo de `PAYMENT.pixExpirationMinutes`; cartão com `token`, `installments`, `type` e `statement_descriptor`; itens, comprador e entrega nos campos novos; frete de R$ 0 sem item.
+- [ ] **Step 3:** testes que falham para o corpo do erro: 402 com `data` (order `failed`, pagamento `rejected_by_issuer`) → recusa com esse motivo; corpo com `errors` e sem `data` → `null`; corpo que não é objeto → `null`.
+- [ ] **Step 4:** rodar `pnpm test:int tests/int/mercadopago-order-mapping.int.spec.ts`. Esperado: tudo falha por função inexistente.
+- [ ] **Step 5:** implementar as três funções. Rodar de novo. Esperado: tudo passa.
+- [ ] **Step 6:** quebrar de propósito cada linha da tabela de status e ver o teste dela falhar; desfazer editando.
+- [ ] **Step 7:** commit.
+
+### Task 3: Gateway pela API de Orders (`client.ts`)
+
+**Files:**
+- Modify: `src/payments/mercadopago/client.ts`
+- Test: `tests/int/mercadopago-client.int.spec.ts`
+
+**Interfaces:**
+- Consumes: `toOrderBody`, `fromOrder`, `fromRefusalBody` (Tarefa 2).
+- Produces: `MercadoPagoGateway` com os mesmos 4 métodos. `createPayment` chama `POST /v1/orders` por `fetch` direto (o SDK descarta o corpo do 402; medição 1), devolve a recusa do 402 em vez de lançar e repete a chamada sem resposta com a mesma chave. `getPayment`, `cancelPayment` e `searchPayments` usam o `Order` do SDK; `searchPayments(reference)` manda a janela de datas.
+- Produces: `GatewayError` (com `name` e `status` numérico), lançado pelo `createPayment`; o resto da loja continua lendo só `status` (`mercadoPagoRejected`).
+
+Regra da repetição (proteção principal contra cobrar duas vezes, junto com o id salvo):
+
+- Chave de idempotência = referência da tentativa, a mesma em todas as repetições; o corpo é o mesmo objeto.
+- Repete só o que pode ter criado a order sem responder: tempo esgotado, falha de rede, 5xx e 429 (este respeitando o `Retry-After`).
+- Até 2 repetições (3 chamadas), 10 segundos por chamada, teto total de 25 segundos. Os números ficam em constantes com nome, fixadas pelos testes.
+- Nunca repete 4xx. 402 com order é recusa; 409 lança (`status: 409`: a chave já foi usada, a order pode existir).
+
+- [ ] **Step 1:** testes que falham para `createPayment`: manda `Authorization`, `X-Idempotency-Key` igual à referência e `X-Meli-Session-Id` só quando há identificação do aparelho; 201 devolve o pagamento traduzido; 402 com order devolve a recusa, sem lançar; 402 sem order lança com `status: 402`; 409 lança com `status: 409`; 400, 401 e 403 lançam sem repetir; 500 seguido de 201 repete com a mesma chave e o mesmo corpo e devolve o pagamento; três falhas seguidas lançam; o teto de 25 segundos interrompe a repetição; nenhuma mensagem de erro traz o token nem o corpo.
+- [ ] **Step 1b:** testes que falham para os outros três: `getPayment` chama `order.get`; `cancelPayment` usa chave nova a cada chamada; `searchPayments` manda `external_reference`, `begin_date` e `end_date`.
+- [ ] **Step 2:** rodar o arquivo. Esperado: falha.
+- [ ] **Step 3:** implementar. Rodar. Esperado: passa. Rodar também `tests/int/mercadopago-secrets.int.spec.ts` (o SDK continua só no servidor).
+- [ ] **Step 4:** prova de quebra dos testes novos; commit.
+
+### Task 4: Criação e reconciliação (`initiatePayment.ts`, `settle.ts`, `status.ts`)
+
+**Files:**
+- Modify: `src/payments/mercadopago/initiatePayment.ts`, `src/payments/mercadopago/settle.ts`, `src/lib/checkout/status.ts`, `src/app/(app)/checkout/pix-aberto/route.ts`
+- Test: `tests/int/mercadopago-initiate.int.spec.ts`, `tests/int/checkout-status.int.spec.ts`
+
+**Interfaces:**
+- Consumes: `MercadoPagoGateway` e `GatewayError` (Tarefa 3).
+
+Regra contra a cobrança dupla (revista com o dono em 05/12/2026):
+
+1. **Proteção principal: chave de idempotência + id da order salvo.** A repetição da Tarefa 3 faz quase toda chamada sem resposta terminar com o id na mão; ele é gravado na tentativa. Com o id salvo, toda decisão lê a order pelo id (`getPayment`): a resposta é na hora, sem depender da busca.
+2. **Apoio: busca pela referência.** Só para a tentativa que ficou sem id (o processo caiu, ou as 3 chamadas falharam).
+3. **`PREVIOUS_ATTEMPT_GRACE_MS` continua em 120 000, valendo só para a tentativa sem id.** Motivo: a busca achou a order em até 13 segundos em 5 medições na conta de teste, não há medida de produção, e o caso ficou raro; 2 minutos dão uma folga de 9 vezes. Antes de a espera passar, a tentativa nova é recusada com "em andamento", como hoje. O comentário da constante passa a dizer isso.
+4. **Busca vazia depois da espera** fecha a tentativa como falha, como hoje. Se a order aparecer depois (webhook), o `settlePayment` a aplica na tentativa fechada, como hoje.
+5. **409 na criação** (chave já usada): a order pode existir. A tentativa fica pendente e a resposta é "aguarde"; nunca recusa.
+6. **`processing`** (cartão em análise): pendente com id salvo; a tela espera pelo `/checkout/estado`, que lê pelo id.
+
+- [ ] **Step 1:** testes que falham: recusa devolvida pelo gateway fecha a tentativa como recusada e responde com o `statusDetail`; resposta `in_process` grava o id e deixa a tentativa pendente; `GatewayError` com `status: 409` deixa a tentativa pendente e responde "aguarde"; `GatewayError` com `status: 402` sem order deixa pendente (pode existir); tentativa anterior **com** id é lida pelo id e nunca pela busca; tentativa anterior **sem** id, mais nova que a espera, recusa a tentativa nova sem buscar; mais velha que a espera, busca pela referência; busca que acha uma order aprovada aplica e responde "já comprado".
+- [ ] **Step 2:** rodar. Esperado: falha.
+- [ ] **Step 3:** implementar o mínimo (corpo de ida neutro, caminho do erro, tipos). Rodar os dois arquivos inteiros. Esperado: passa, sem mexer nos testes antigos.
+- [ ] **Step 4:** prova de quebra; commit.
+
+### Task 5: Webhook do evento `order`
+
+**Files:**
+- Modify: `src/payments/mercadopago/webhook.ts`, `tests/helpers/mercadopagoWebhook.ts`
+- Test: `tests/int/mercadopago-webhook.int.spec.ts`
+
+- [ ] **Step 1:** testes que falham: `type=order` com assinatura válida lê a order e aplica; `type=payment` responde 200 e ignora; assinatura inválida responde 401; id no formato decidido na Tarefa 1.
+- [ ] **Step 2:** rodar. Esperado: falha.
+- [ ] **Step 3:** implementar. Rodar o arquivo inteiro. Esperado: passa.
+- [ ] **Step 4:** prova de quebra; commit.
+
+### Task 6: Recusas do cartão e tipo do cartão na tela
+
+**Files:**
+- Modify: `src/lib/checkout/cardMessages.ts`, `src/lib/checkout/contract.ts`, `src/components/Checkout/CardPanel.tsx`, `src/components/Checkout/api.ts`
+- Test: `tests/int/card-messages.int.spec.ts`, `tests/int/checkout-card.int.spec.tsx`, `tests/int/checkout-api.int.spec.ts`
+
+- [ ] **Step 1:** levar ao dono a tabela "código novo → texto já aprovado" (lista oficial de motivos de recusa da Orders). Só segue com o OK.
+- [ ] **Step 2:** testes que falham: cada código novo dá o texto aprovado; código desconhecido dá o genérico; a tela manda o tipo do cartão e o servidor recusa o que não for crédito.
+- [ ] **Step 3:** implementar; rodar; prova de quebra; commit.
+
+### Task 7: Sandbox real e fechamento
+
+**Files:**
+- Modify: `tests/net/mercadopago.net.spec.ts`, `tests/net/card-brick.net.spec.ts`, `docs/stack.md`, `docs/roadmap.md`, `docs/claude-tools.md`, `CLAUDE.md`
+
+- [ ] **Step 1:** `test:net`: cartão aprovado, recusado, 3x, Pix pendente, Pix novo cancela o anterior, busca pela referência e, novo, Pix aprovado (`APRO`) vira pedido pago. Rodar `pnpm test:net tests/net/mercadopago.net.spec.ts`. Esperado: tudo verde, código de saída 0.
+- [ ] **Step 2:** uma compra de ponta a ponta no `pnpm dev` com o Brick real e o túnel ligado: cartão aprovado vira pedido pelo webhook.
+- [ ] **Step 3:** docs: `docs/stack.md` (linha do pagamento), notas das etapas 15 e 24 no `docs/roadmap.md`, `CLAUDE.md` se a regra de chaves mudar.
+- [ ] **Step 4:** revisões de pagamento (2 revisores, `/code-review`, `/mp-review`, `/security-review`), correções, e o "Pronto" inteiro. Commit.
+
+## Ferramentas
+
+| Entra | Por quê |
+|---|---|
+| `superpowers:test-driven-development` | toda tarefa muda comportamento de pagamento |
+| Context7 | API do SDK `mercadopago` e doc da Orders antes de escrever |
+| `pr-review-toolkit:code-reviewer` + `mercadopago:mp-integration-expert` (Opus) | dinheiro: dois revisores |
+| `/code-review`, `/mp-review`, `/security-review` | regra do "Pronto" para pagamento |
+| MCP do Mercado Pago (`search_documentation`, `notifications_history`, `quality_checklist`) | documentação da Orders, histórico do webhook e lista de qualidade; está na conta vendedor de teste, a das chaves do projeto |
+| `superpowers:systematic-debugging` | se uma medição ou um teste de rede falhar ou der resultado estranho |
+| Script temporário fora do repositório | medições no sandbox; apagado no fim |
+
+| Fica fora | Por quê |
+|---|---|
+| `mercadopago:mp-integrate` | monta integração do zero; a da loja existe |
+| MCP do Mercado Pago que mexe na conta (`save_webhook`, `create_application`) | só com pedido do dono |
+| skill `payload` | nenhuma coleção ou campo muda (decisão 2 da seção 6) |
+
+## Bloqueios
+
+1. Dono: marcar o evento "Order (Mercado Pago)" no webhook da aplicação nova e manter o túnel ligado na Tarefa 1 (passo 4) e na Tarefa 7 (passo 2).
+2. Dono: aprovar a tabela de recusas (Tarefa 6) e ligar o parcelamento sem acréscimo até 3x na conta de teste (decisão 5).
+3. O passo 4 da Tarefa 1 (webhook real) pode mudar a Tarefa 5.
+4. Hospedagem (etapa 23): a criação pode levar até 25 segundos (repetição da Tarefa 3); o limite de tempo da função precisa caber.
