@@ -228,6 +228,21 @@ describe('checkout: o foco vai ao título da tela nova (spec "Telas" 11)', () =>
     expect(heading('Entrega').tabIndex).toBe(-1)
   })
 
+  // G10c: o pedido de foco é para um campo da Entrega. Se ela não chegou a mostrar o formulário
+  // (a guarda ainda conferia e o cliente foi ao Pagamento), o pedido sobra; no Pagamento ele
+  // não vale, e o foco não pode cair no `body`.
+  test('um pedido de foco que sobrou sem uso não tira o foco do h1 do Pagamento', async () => {
+    guard.entrega = { status: 'checking', lines: [] }
+    const { rerender } = render(tree('entrega'))
+    await settle()
+    act(() => checkout.requestFocus('cpf'))
+
+    rerender(tree('pagamento'))
+    await settle()
+    expect(checkout.peekFocusRequest()).toBe('cpf')
+    expect(document.activeElement).toBe(heading('Pagamento'))
+  })
+
   // O `h1` nem passa pelo foco antes do campo: o leitor ouviria o título e logo o campo.
   test.each([
     ['o CPF', 'cpf' as const, 'CPF'],

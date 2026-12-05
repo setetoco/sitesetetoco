@@ -472,6 +472,40 @@ test.describe('Entrega do checkout', () => {
     await expect(page).toHaveURL(pagamento)
   })
 
+  // G10c: a mesma perda de clique nos outros controles pequenos do formulário, medida no
+  // Chrome (o erro do blur desce o controle 26 px entre apertar e soltar, em 1280 e em 320 px).
+  // O cartão da opção de envio e a caixa "Sem número" aguentam (o alvo é alto).
+  test('clicar em "Trocar CEP" logo depois de apagar um campo, com o cursor ainda nele, troca o CEP', async ({
+    page,
+  }) => {
+    await rioWithPacInCart(page)
+    await cartToDelivery(page)
+    await expectRioAddress(page)
+    await fillValidDelivery(page)
+    await field(page, 'Nome completo').fill('')
+    await expect(field(page, 'Nome completo')).toBeFocused()
+    await changeCep(page).click({ delay: 100 })
+
+    await expect(cepField(page)).toBeVisible()
+    await expect(cepField(page)).toBeFocused()
+    // O campo que ficou vazio é conferido quando o foco sai dele (o "Trocar CEP" o leva ao CEP).
+    await expect(field(page, 'Nome completo')).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  test('clicar em "Voltar ao carrinho" logo depois de apagar um campo, com o cursor ainda nele, volta ao carrinho', async ({
+    page,
+  }) => {
+    await rioWithPacInCart(page)
+    await cartToDelivery(page)
+    await expectRioAddress(page)
+    await fillValidDelivery(page)
+    await field(page, 'Bairro').fill('')
+    await expect(field(page, 'Bairro')).toBeFocused()
+    await form(page).getByRole('link', { name: 'Voltar ao carrinho' }).click({ delay: 100 })
+
+    await expect(page).toHaveURL(`${base}/carrinho`)
+  })
+
   // Os dois lugares onde o foco pode estar quando a cotação chega e os erros somem.
   for (const from of ['no resumo de erros', 'no erro do frete'] as const) {
     test(`envio durante a consulta, com o foco ${from}: a cotação chega e o foco vai ao rádio marcado, nunca ao body`, async ({
@@ -670,6 +704,45 @@ test.describe('Entrega do checkout', () => {
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
     await expect(toggle).toHaveCSS('border-bottom-left-radius', '0px')
     await expect(toggle).toHaveCSS('border-bottom-right-radius', '0px')
+  })
+
+  // G10c: em tela baixa o resumo pronto para na altura da janela e rola por dentro; o esqueleto
+  // dele tem o mesmo teto (corta em vez de rolar), senão o cartão encolhe quando o carrinho chega.
+  test('em tela baixa o esqueleto do resumo tem a altura do resumo pronto', async ({ page }) => {
+    await guideInCartPage(page)
+    const release = await hold(page, CART_READ, 'GET')
+    await page.goto(entrega)
+    await page.setViewportSize({ width: 1280, height: 320 })
+    const skeleton = page.locator('[data-slot="delivery-skeleton"]')
+    await expect(skeleton).toBeVisible()
+    const loading = await skeleton
+      .locator('[data-slot="summary-skeleton"]')
+      .evaluate((box) => box.getBoundingClientRect().height)
+    await expect(skeleton).toBeVisible()
+
+    release()
+    await expectDeliveryReady(page)
+    await waitForFiniteAnimations(page)
+    const ready = (await cartSummary(page).boundingBox())!.height
+    expect(ready).toBe(320 - 40)
+    expect(loading).toBe(ready)
+  })
+
+  // G10c: no checkout o cabeçalho não fica preso, mas a reserva de rolagem da loja continua
+  // valendo de propósito: o campo que recebe o foco acima da tela aparece com o rótulo à vista.
+  test('o campo focado acima da tela aparece com o rótulo dele à vista', async ({ page }) => {
+    await rioWithPacInCart(page)
+    await cartToDelivery(page)
+    await expectRioAddress(page)
+    await page.setViewportSize({ width: 1280, height: 500 })
+    await continueButton(page).scrollIntoViewIfNeeded()
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+
+    await field(page, 'E-mail').focus()
+    const label = form(page)
+      .locator('label', { hasText: /^E-mail/ })
+      .first()
+    await expect(label).toBeInViewport({ ratio: 1 })
   })
 
   for (const [width, height] of [

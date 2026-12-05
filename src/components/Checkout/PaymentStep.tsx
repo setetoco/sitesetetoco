@@ -283,7 +283,7 @@ export function PaymentStep({
   const status = guard.status === 'ready' && pixReopen === 'checking' ? 'checking' : guard.status
   const titleId = useId()
   const group = useId()
-  const heading = useStepHeadingFocus()
+  const heading = useStepHeadingFocus('pagamento')
 
   useEffect(() => {
     if (reopen !== 'checking' || !hydrated || cartID === undefined) return

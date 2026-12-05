@@ -11,6 +11,8 @@ import { cartSummary, itemsLabel, UNREADABLE_NAME, type CartLineData } from '@/l
 import { orderTotals } from '@/lib/payment'
 import { cn } from '@/utilities/cn'
 
+import { SUMMARY_MAX_HEIGHT } from './CheckoutStepLayout'
+
 type Method = 'pix' | 'card' | null
 
 type Props = {
@@ -49,7 +51,8 @@ type Props = {
 const BOX = {
   frame: cn(
     'relative min-w-0 rounded-cartao border border-borda-padrao bg-superficie-cartao',
-    'lg:sticky lg:top-5 lg:flex lg:max-h-[calc(100dvh_-_--spacing(10))] lg:flex-col lg:overflow-hidden lg:shadow-cartao',
+    'lg:sticky lg:top-5 lg:flex lg:flex-col lg:overflow-hidden lg:shadow-cartao',
+    SUMMARY_MAX_HEIGHT,
     'lg:after:pointer-events-none lg:after:absolute lg:after:inset-x-0 lg:after:top-0 lg:after:h-0.75 lg:after:bg-linear-to-r lg:after:from-acao-destaque-forte lg:after:via-borda-destaque lg:after:to-acao-destaque-forte',
   ),
   scroll: 'lg:min-h-0 lg:overflow-y-auto lg:p-5.5 lg:**:scroll-my-2',

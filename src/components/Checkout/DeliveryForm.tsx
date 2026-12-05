@@ -24,6 +24,7 @@ import { ShippingOptions } from '@/components/Shipping/ShippingOptions'
 import { useShippingQuoteFor } from '@/components/Shipping/useShippingQuoteFor'
 import { BrField, formatBrValue } from '@/components/store/BrField'
 import { ErrorSummary } from '@/components/store/ErrorSummary'
+import { keepFocusOnPress } from '@/components/store/keepFocusOnPress'
 import { useFocusLeave } from '@/components/store/useFocusLeave'
 import { Field, FieldShell, fieldControlClass } from '@/components/store/Field'
 import { LoadingAnnouncer } from '@/components/store/Skeleton'
@@ -782,6 +783,7 @@ export function DeliveryForm({
   return (
     <form
       noValidate
+      onMouseDownCapture={keepFocusOnPress}
       onSubmit={(event) => {
         if (noQuote) {
           event.preventDefault()
@@ -1077,9 +1079,8 @@ export function DeliveryForm({
           {/* Sem cotação, travado com o motivo (como o "Finalizar compra"); segue focável. O
               Enter num campo chega como clique neste botão, e o `Button` travado o cancela
               antes do `submit` do formulário: o clique responde aqui (na captura).
-              Apertar o botão com o ponteiro não tira o foco do campo: o blur poria ou tiraria
-              um erro, a tela mudaria de altura e o botão sairia de baixo do ponteiro antes de
-              soltar (o clique não enviava). Quem confere o campo é o envio; o teclado não muda. */}
+              Apertar o botão com o ponteiro não tira o foco do campo (`keepFocusOnPress`, no
+              formulário): quem confere o campo é o envio. */}
           <Button
             ref={submitRef}
             type="submit"
@@ -1089,7 +1090,6 @@ export function DeliveryForm({
             aria-disabled={noQuote !== null}
             aria-describedby={noQuote ? shippingIds.noQuote : undefined}
             onClickCapture={noQuote ? focusNoQuote : undefined}
-            onMouseDown={(event) => event.preventDefault()}
           >
             {DELIVERY_COPY.submit}
             <Icon name="arrowRight" />

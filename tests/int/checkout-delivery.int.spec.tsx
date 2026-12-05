@@ -484,6 +484,17 @@ describe('DeliveryForm: erros', () => {
     // O clique de verdade, com a tela se movendo, é provado no e2e da Entrega.
     expect(fireEvent.mouseDown(submitButton())).toBe(false)
   })
+
+  // G10c: a regra é do formulário inteiro (medido no Chrome: o clique também se perdia em
+  // "Trocar CEP" e em "Voltar ao carrinho"). Campo de texto fica de fora: nele o apertar põe o cursor.
+  test('apertar um link ou um rótulo do formulário com o ponteiro também não tira o foco; apertar um campo de texto, sim', () => {
+    render(page())
+    expect(fireEvent.mouseDown(screen.getByRole('link', { name: 'Voltar ao carrinho' }))).toBe(
+      false,
+    )
+    expect(fireEvent.mouseDown(field('E-mail').labels![0])).toBe(false)
+    expect(fireEvent.mouseDown(field('E-mail'))).toBe(true)
+  })
 })
 
 describe('DeliveryForm: "Sem número"', () => {

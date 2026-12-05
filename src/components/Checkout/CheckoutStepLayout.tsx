@@ -19,10 +19,20 @@ export const CONTAINER =
  * resumo do pedido fica ao lado e pode ser o mais alto, a altura mínima é a da janela
  * menos o cabeçalho do checkout (`h-16`) e as etapas (`pt-3.5` e o alvo `min-h-11`).
  * O rodapé começa abaixo da 1ª tela: o que o resumo crescer quando o carrinho chega
- * (o esqueleto só reserva uma linha do pedido) não move nada à vista.
+ * (o esqueleto só reserva uma linha do pedido) não move nada à vista. Por isso o
+ * Pagamento sempre rola um pouco a partir de `lg` (até o rodapé): é o desenho.
+ * A conta repete as medidas do `CheckoutHeader` e do `CheckoutSteps`: se uma mudar sem
+ * a conta, o e2e do Pagamento "o rodapé começa na dobra" reprova. Sem JavaScript nada
+ * chega (só o aviso): sem altura mínima, o rodapé fica logo abaixo.
  */
 export const FOOTER_BELOW_FOLD =
-  'lg:min-h-[calc(100dvh_-_--spacing(16)_-_--spacing(3.5)_-_--spacing(11))]'
+  'lg:min-h-[calc(100dvh_-_--spacing(16)_-_--spacing(3.5)_-_--spacing(11))] noscript:lg:min-h-0'
+
+/**
+ * O teto do resumo do pedido a partir de `lg`, preso 20 px abaixo do topo: a janela
+ * menos 20 px em cima e embaixo. O resumo pronto rola por dentro; o esqueleto corta.
+ */
+export const SUMMARY_MAX_HEIGHT = 'lg:max-h-[calc(100dvh_-_--spacing(10))]'
 
 /**
  * A `.ck-grid`: 1 coluna abaixo de `lg`, com o resumo acima do formulário (o
@@ -62,12 +72,19 @@ export function SkeletonCopy({ className, children }: { className?: string; chil
  * do pedido só chegam com o carrinho: o cartão reserva uma, com o nome numa linha,
  * e o rótulo do botão reserva a largura de "(1 item)" (texto invisível, só a barra:
  * com "N itens" ela muda uma letra de largura, sem mexer na altura nem no Total ao lado).
- * Preso como o resumo, mas corta em vez de rolar (uma área de rolagem sem controle
- * vira parada do Tab).
+ * Preso como o resumo e com o mesmo teto (`SUMMARY_MAX_HEIGHT`: em tela baixa o cartão
+ * não encolhe quando o carrinho chega), mas corta em vez de rolar (uma área de rolagem
+ * sem controle vira parada do Tab).
  */
 export function SummarySkeleton() {
   return (
-    <div className="min-w-0 rounded-cartao border border-borda-padrao bg-superficie-cartao lg:sticky lg:top-5 lg:overflow-hidden lg:p-5.5 lg:shadow-cartao">
+    <div
+      data-slot="summary-skeleton"
+      className={cn(
+        'min-w-0 rounded-cartao border border-borda-padrao bg-superficie-cartao lg:sticky lg:top-5 lg:overflow-hidden lg:p-5.5 lg:shadow-cartao',
+        SUMMARY_MAX_HEIGHT,
+      )}
+    >
       <div className="flex min-h-11 items-center justify-between gap-3 px-4 py-3.5 text-sm font-medio lg:hidden">
         <SkeletonCopy>{`Resumo do pedido (${itemsLabel(1)})`}</SkeletonCopy>
         <div className="flex shrink-0 items-center gap-2">

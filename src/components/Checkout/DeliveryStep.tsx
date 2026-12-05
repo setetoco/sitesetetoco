@@ -146,7 +146,7 @@ export function DeliveryStep() {
   const [shipping, setShipping] = useState<Shipping>(null)
   const [restored, markRestored] = useReducer(() => true, false)
   const [quoting, setQuoting] = useState(false)
-  const heading = useStepHeadingFocus()
+  const heading = useStepHeadingFocus('entrega')
 
   return (
     <>

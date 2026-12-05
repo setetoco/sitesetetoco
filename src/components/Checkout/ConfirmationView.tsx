@@ -289,7 +289,7 @@ function ConfirmationSkeleton() {
  * aba voltar à vista. Nesta tela o vigia não age: o cliente vê o pedido antes de qualquer saída.
  */
 export function ConfirmationView({ reference }: { reference: string }) {
-  const heading = useStepHeadingFocus()
+  const heading = useStepHeadingFocus('confirmacao')
   const { clear } = useCheckoutState()
   const { cart: pluginCart, refreshCart } = useCart()
   const cart = pluginCart as Cart | undefined

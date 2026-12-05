@@ -202,6 +202,40 @@ test.describe('Pagamento do checkout', () => {
     })
   })
 
+  // G10c: a altura mínima da tela (o rodapé abaixo da 1ª tela) é para o resumo que cresce
+  // quando o carrinho chega. Sem JavaScript nada chega: só o aviso, e o rodapé logo abaixo.
+  test('sem JavaScript, em 1440 px, o rodapé fica à vista na 1ª tela', async ({ browser }) => {
+    const context = await browser.newContext({
+      javaScriptEnabled: false,
+      viewport: { width: 1440, height: 900 },
+    })
+    try {
+      const page = await context.newPage()
+      await page.goto(pagamento)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pagamento')
+      const footer = (await page.locator('footer').boundingBox())!
+      expect(footer.y).toBeLessThan(900 - footer.height)
+    } finally {
+      await context.close()
+    }
+  })
+
+  // G10c: a conta da altura mínima repete a altura do cabeçalho e das etapas do checkout
+  // (`FOOTER_BELOW_FOLD`). Se uma delas mudar sem a conta, o rodapé sai da dobra: este teste acusa.
+  test('em 1440 px, com a tela mais alta que o conteúdo, o rodapé começa na dobra', async ({
+    page,
+  }) => {
+    await openPayment(page)
+    await page.setViewportSize({ width: 1440, height: 1400 })
+    await waitForFiniteAnimations(page)
+    // O fim da tela (o `main`): a dobra mais 1 px da borda de baixo do cabeçalho, que a
+    // conta não desconta. O rodapé vem depois da margem dele.
+    const end = await page.evaluate(
+      () => document.querySelector('main')!.getBoundingClientRect().bottom + window.scrollY,
+    )
+    expect(end).toBe(1400 + 1)
+  })
+
   test('F5 no Pagamento (o CPF some): volta à Entrega com o foco no CPF', async ({ page }) => {
     await openPayment(page)
     await page.reload()

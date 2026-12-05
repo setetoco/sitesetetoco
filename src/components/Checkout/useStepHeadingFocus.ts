@@ -25,8 +25,15 @@ function useHydrating() {
  * "Finalizar compra" do carrinho, o "Continuar" da Entrega, o "Alterar" do Pagamento, o
  * "voltar" do navegador ou a guarda que manda de uma tela à outra (o Next não move o
  * foco, que cairia no `body`). Na carga nova do documento (`useHydrating`) o foco fica
- * onde está. Um pedido de foco pendente (`peekFocusRequest`: o CPF ou o CEP que o
- * Pagamento mandou corrigir) vale mais que o `h1`.
+ * onde está. Na Entrega, um pedido de foco pendente (`peekFocusRequest`: o CPF ou o CEP
+ * que o Pagamento mandou corrigir) vale mais que o `h1`; nas outras telas ele não vale
+ * (é para um campo da Entrega: se sobrou sem uso, o foco não pode cair no `body`).
+ *
+ * Se a hidratação falhar (uma extensão mexeu no HTML), o React desenha a tela de novo no
+ * navegador e a carga nova passa por chegada de dentro do site: o `h1` recebe o foco.
+ * Aceito: é raro, e o foco no título da tela não atrapalha ninguém (uma marca "o site já
+ * montou" posta por um efeito da moldura não serve: com a página chegando em pedaços, a
+ * tela pode hidratar depois desse efeito).
  *
  * Quem diz de onde a tela veio é a hidratação, não o estado do checkout (nasce de novo a
  * cada entrada no checkout) nem o endereço (a Entrega carregada no F5, deixada e reaberta
@@ -36,11 +43,13 @@ function useHydrating() {
  * efeito dele, que roda antes do desta tela (os efeitos dos filhos vêm primeiro). O `h1`
  * leva o `ref` devolvido e `tabIndex={-1}` (focável só por script).
  */
-export function useStepHeadingFocus() {
+export function useStepHeadingFocus(step: 'entrega' | 'pagamento' | 'confirmacao') {
   const { peekFocusRequest } = useCheckoutState()
   const heading = useRef<HTMLHeadingElement>(null)
   const hydrating = useHydrating()
-  const [focusHeading] = useState(() => !hydrating && peekFocusRequest() === null)
+  const [focusHeading] = useState(
+    () => !hydrating && (step !== 'entrega' || peekFocusRequest() === null),
+  )
 
   useEffect(() => {
     if (focusHeading) heading.current?.focus()
