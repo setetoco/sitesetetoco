@@ -59,6 +59,16 @@ describe('Melhor Envio (sandbox)', () => {
     result.services.forEach(expectCoherent)
   })
 
+  // A loja só diz "CEP não encontrado" quando o Melhor Envio RESPONDE sem opção (fora do ar é
+  // "tente de novo"). Visto em 05/12/2026: o CEP 00000-000 volta com HTTP 200 e a recusa em
+  // cada serviço, nunca com 4xx (que a loja leria como "fora do ar"). Outro CEP que não existe
+  // pode vir com preço (o 99999-999 veio): a cotação é por faixa, e a venda segue sem a cidade.
+  test('CEP que não existe (00000-000): responde com a recusa de cada serviço, não com erro da API', async () => {
+    const result = await quote('00000000')
+
+    expect(result).toEqual({ ok: true, services: [] })
+  })
+
   test('item mínimo (25 g, 20×1×1 cm) também é cotado', async () => {
     const tiny = { ...ITEM, weightGrams: 25, heightCm: 1, widthCm: 1, lengthCm: 20 }
 

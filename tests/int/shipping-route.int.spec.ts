@@ -312,6 +312,16 @@ describe('POST /carrinho/frete', () => {
     expect(await response.json()).toEqual({ erro: 'naoEncontrado' })
   })
 
+  // Decisão do dono (03/12/2026): sem a resposta do Melhor Envio, "tente de novo", não "confira".
+  test('CEP que o ViaCEP não acha e o Melhor Envio fora → 503 indisponivel (não 404)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    viaCep = () => json({ erro: 'true' })
+    melhorEnvio = () => json({ message: 'x' }, 500)
+    const response = await post({ cep: CEP, itens: sellable() })
+    expect(response.status).toBe(503)
+    expect(await response.json()).toEqual({ erro: 'indisponivel' })
+  })
+
   test('Melhor Envio recusa a chave → 503 indisponivel, sem o CEP no log', async () => {
     melhorEnvio = () => json({ message: 'Unauthenticated.' }, 401)
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})

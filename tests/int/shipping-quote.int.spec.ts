@@ -557,6 +557,28 @@ describe('quoteCart: a resposta', () => {
     expect(result).toEqual({ ok: false, erro: 'indisponivel' })
   })
 
+  // O ViaCEP fora não muda o que o Melhor Envio diz: sem cidade, com a resposta dele.
+  test('ViaCEP fora e nenhum serviço atende: opcoes vazia ("não entregamos"), sem cidade', async () => {
+    errorLog()
+    const result = await quote(
+      [{ produto: ids.published, quantidade: 1 }],
+      fakeFetch({
+        viaCep: () => json({}, 500),
+        me: () => json([service(1, { error: 'x' }), service(2, { error: 'x' })]),
+      }),
+    )
+    expect(result).toMatchObject({ ok: true, body: { local: null, opcoes: [] } })
+  })
+
+  test('ViaCEP fora e o Melhor Envio fora: indisponivel ("agora não")', async () => {
+    errorLog()
+    const result = await quote(
+      [{ produto: ids.published, quantidade: 1 }],
+      fakeFetch({ viaCep: () => json({}, 500), me: () => json({ message: 'x' }, 500) }),
+    )
+    expect(result).toEqual({ ok: false, erro: 'indisponivel' })
+  })
+
   test('strict (pagamento): CEP que o ViaCEP não acha e nenhum serviço atende → naoEncontrado', async () => {
     errorLog()
     const result = await strictQuote(
