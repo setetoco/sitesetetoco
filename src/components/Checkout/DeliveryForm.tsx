@@ -1011,7 +1011,10 @@ export function DeliveryForm({
           </Link>
           {/* Sem cotação, travado com o motivo (como o "Finalizar compra"); segue focável. O
               Enter num campo chega como clique neste botão, e o `Button` travado o cancela
-              antes do `submit` do formulário: o clique responde aqui (na captura). */}
+              antes do `submit` do formulário: o clique responde aqui (na captura).
+              Apertar o botão com o ponteiro não tira o foco do campo: o blur poria ou tiraria
+              um erro, a tela mudaria de altura e o botão sairia de baixo do ponteiro antes de
+              soltar (o clique não enviava). Quem confere o campo é o envio; o teclado não muda. */}
           <Button
             ref={submitRef}
             type="submit"
@@ -1021,6 +1024,7 @@ export function DeliveryForm({
             aria-disabled={noQuote !== null}
             aria-describedby={noQuote ? shippingIds.noQuote : undefined}
             onClickCapture={noQuote ? focusNoQuote : undefined}
+            onMouseDown={(event) => event.preventDefault()}
           >
             Continuar para o pagamento
             <Icon name="arrowRight" />

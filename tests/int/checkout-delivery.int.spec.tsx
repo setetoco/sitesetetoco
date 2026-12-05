@@ -441,6 +441,13 @@ describe('DeliveryForm: erros', () => {
     expect(summary()).toBeNull()
     expect(document.activeElement).toBe(phone)
   })
+
+  test('apertar o "Continuar" com o ponteiro não tira o foco do campo (o erro do blur moveria o botão antes de soltar)', () => {
+    render(page())
+    // O apertar cancelado não troca o dono do foco; o `fireEvent` devolve `false` nesse caso.
+    // O clique de verdade, com a tela se movendo, é provado no e2e da Entrega.
+    expect(fireEvent.mouseDown(submitButton())).toBe(false)
+  })
 })
 
 describe('DeliveryForm: "Sem número"', () => {

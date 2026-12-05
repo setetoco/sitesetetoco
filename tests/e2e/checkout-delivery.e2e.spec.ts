@@ -200,14 +200,20 @@ async function typeInto(page: Page, name: string, value: string) {
   await field(page, name).pressSequentially(value)
 }
 
-/** Com o Rio na tela: preenche tudo, marca a opção (o PAC já vem do carrinho) e clica "Continuar". */
-async function submitValidDelivery(page: Page, option = PAC) {
+/** Com o Rio na tela: preenche tudo (menos o campo `skip`) e marca a opção (o PAC já vem do carrinho). */
+async function fillValidDelivery(page: Page, { option = PAC, skip = '' } = {}) {
   for (const { label, value, masked } of FIELDS) {
+    if (label === skip) continue
     if (masked) await typeInto(page, label, value)
     else await field(page, label).fill(value)
   }
   await typeInto(page, 'CPF', BUYER_CPF)
   await choose(deliveryOptions(page), option)
+}
+
+/** Com o Rio na tela: preenche tudo, marca a opção e clica "Continuar". */
+async function submitValidDelivery(page: Page, option = PAC) {
+  await fillValidDelivery(page, { option })
   await continueButton(page).click()
   await expect(page).toHaveURL(pagamento)
 }
@@ -418,6 +424,47 @@ test.describe('Entrega do checkout', () => {
     ).toEqual([0, RIO.masked.length, RIO.masked.length])
   })
 
+  // O erro do blur muda a altura da tela. Se o campo perdesse o foco quando o botão é apertado,
+  // o "Continuar" sairia de baixo do ponteiro antes de soltar (medido em 05/12/2026, em 1280 px:
+  // o botão desce 26 px e o clique cai no formulário, sem envio). `delay`: o apertar de uma pessoa.
+  test('clicar em "Continuar" logo depois de apagar um campo, com o cursor ainda nele, envia o formulário', async ({
+    page,
+  }) => {
+    await rioWithPacInCart(page)
+    await cartToDelivery(page)
+    await expectRioAddress(page)
+    await fillValidDelivery(page)
+    await field(page, 'Nome completo').fill('')
+    await expect(field(page, 'Nome completo')).toBeFocused()
+    await continueButton(page).click({ delay: 100 })
+
+    await expect(errorSummary(page)).toBeFocused()
+    await expect(errorSummary(page).getByRole('link')).toHaveText(['Digite seu nome e sobrenome.'])
+    expect(page.url()).toBe(entrega)
+  })
+
+  // O outro lado: o blur que TIRA um erro (o resumo encolhe). Entre apertar e soltar nada muda:
+  // o foco segue no campo e o resumo segue na tela; o envio é que confere o campo.
+  test('clicar em "Continuar" logo depois de corrigir um campo, com o cursor ainda nele: nada se move ao apertar e o envio passa', async ({
+    page,
+  }) => {
+    await rioWithPacInCart(page)
+    await cartToDelivery(page)
+    await expectRioAddress(page)
+    await fillValidDelivery(page, { skip: 'Nome completo' })
+    await continueButton(page).click()
+    await expect(errorSummary(page).getByRole('link')).toHaveText(['Digite seu nome e sobrenome.'])
+    await field(page, 'Nome completo').fill(BUYER.name)
+    await expect(field(page, 'Nome completo')).toBeFocused()
+
+    await continueButton(page).hover()
+    await page.mouse.down()
+    await expect(field(page, 'Nome completo')).toBeFocused()
+    await expect(errorSummary(page)).toBeVisible()
+    await page.mouse.up()
+    await expect(page).toHaveURL(pagamento)
+  })
+
   // Os dois lugares onde o foco pode estar quando a cotação chega e os erros somem.
   for (const from of ['no resumo de erros', 'no erro do frete'] as const) {
     test(`envio durante a consulta, com o foco ${from}: a cotação chega e o foco vai ao rádio marcado, nunca ao body`, async ({
@@ -467,9 +514,6 @@ test.describe('Entrega do checkout', () => {
     await expect(page).toHaveURL(entrega)
     await expect(field(page, 'CPF')).not.toHaveValue('')
     await field(page, 'Nome completo').fill('')
-    // O erro do blur aparece antes do clique (ele desloca a tela, e o clique no meio erraria o botão).
-    await field(page, 'Nome completo').blur()
-    await expect(form(page).getByText('Digite seu nome e sobrenome.')).toBeVisible()
     await continueButton(page).click()
 
     const choose = 'Escolha uma forma de envio.'
