@@ -68,7 +68,7 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
           // Por isso vão por estado de cobrança: um recusado não fica com a tentativa de
           // um pagamento aprovado ou que o MP ainda pode aprovar.
           let failed = false
-          for (const found of byChargeState(await mp.searchPayments(reference))) {
+          for (const found of byChargeState(await mp.searchPayments(reference, tx.createdAt))) {
             // Cada achado com a sua falha: a de um não impede os aprovados de serem aplicados.
             // Os outros param na 1ª falha: o pagamento que falhou pode ser o desta tentativa,
             // e um recusado aplicado depois ficaria com ela (`paymentId` gravado, tentativa

@@ -26,7 +26,7 @@ import type { Transaction } from '@/payload-types'
 import { cartCharge, chargeFor, INSTALLMENTS_UNAVAILABLE, PaymentError, PURCHASED } from './amount'
 import type {
   MercadoPagoGateway,
-  PaymentCreateRequest,
+  GatewayCreateInput,
   PaymentResponse,
   PaymentSearchResult,
 } from './client'
@@ -164,10 +164,15 @@ function shippingItems(service: ShippingServiceKey, cents: number) {
 }
 
 /**
- * Erro com resposta 4xx do MP (`MercadoPagoError.status`): o pedido foi recusado,
- * nada foi criado lá. Fora da regra: 409, 423 e 424, que o SDK devolve quando a
- * repetição automática (mesma chave de idempotência) encontra um pagamento já
- * criado ou a chave travada; nesses casos o pagamento pode existir.
+ * Erro com resposta 4xx do MP (`status` numérico): o pedido foi recusado e nada foi
+ * cobrado lá (o 402 é o cartão recusado cuja order o gateway não conseguiu ler). Fora da
+ * regra: 409, 423 e 424, que vêm quando a repetição automática (mesma chave de
+ * idempotência) encontra um pagamento já criado ou a chave travada; nesses casos o
+ * pagamento pode existir. Erro com outro `status` (0, que o SDK dá à falha de rede e ao
+ * tempo esgotado; 5xx) ou sem `status`: alguma chamada ficou sem resposta definitiva
+ * (mesmo que a última tenha sido recusada: client.ts), e o pagamento também pode existir.
+ * Nos dois casos a tentativa fica `pending` no banco: é essa linha que diz, a qualquer instância
+ * da loja, que não se pode cobrar de novo sem antes conferir no MP.
  */
 const MAYBE_CREATED = new Set([409, 423, 424])
 function mercadoPagoRejected(error: unknown): boolean {
@@ -176,9 +181,11 @@ function mercadoPagoRejected(error: unknown): boolean {
 }
 
 /**
- * Tentativa anterior sem notícia: até esse tempo depois de criada, o pagamento
- * dela pode ainda estar chegando ao MP (a busca não o acharia) e o webhook dela
- * ainda deve chegar.
+ * Tentativa anterior sem notícia (sem o id do pagamento gravado): até esse tempo depois
+ * de criada, o pagamento dela pode ainda estar chegando ao MP (a busca não o acharia) e o
+ * webhook dela ainda deve chegar. Vale só para a tentativa sem id: com o id gravado, a
+ * loja lê o pagamento por ele, na hora. A busca achou uma order nova em até 13 s (5
+ * medições na conta de teste, 05/12/2026); não há medida de produção, e os 2 min dão folga.
  */
 const PREVIOUS_ATTEMPT_GRACE_MS = 120_000
 
@@ -440,7 +447,7 @@ async function settlePreviousAttempts(
     if (!reference) throw new PaymentError(UNCONFIRMED, 503)
     let found
     try {
-      found = await client.searchPayments(reference)
+      found = await client.searchPayments(reference, tx.createdAt)
     } catch (error) {
       unconfirmed(req, 'Falha ao buscar a tentativa anterior no Mercado Pago', tx, error)
     }
@@ -637,7 +644,7 @@ export const initiatePayment =
           ? mercadoPagoDate(new Date(Date.now() + PAYMENT.pixExpirationMinutes * 60_000))
           : undefined
       const name = splitName(contact.name)
-      const body: PaymentCreateRequest = {
+      const body: GatewayCreateInput = {
         transaction_amount: amountCents / 100,
         description: `Compra na ${brand.name}`,
         external_reference: reference,
@@ -686,13 +693,11 @@ export const initiatePayment =
             number: payment.method === 'card' ? payment.holderCpf : payer.cpf,
           },
         },
+        // A validade do Pix vai como duração, na tradução (orderMapping.ts); o emissor do
+        // cartão não tem campo na API de Orders.
         ...(payment.method === 'pix'
-          ? { payment_method_id: 'pix', date_of_expiration: expiresAt }
-          : {
-              payment_method_id: payment.paymentMethodID,
-              token: payment.token,
-              ...(payment.issuerID ? { issuer_id: Number(payment.issuerID) } : {}),
-            }),
+          ? { payment_method_id: 'pix' }
+          : { payment_method_id: payment.paymentMethodID, token: payment.token }),
       }
       // Chave de idempotência = referência: o SDK repete a mesma chamada com a mesma chave.
       paymentSent = true
@@ -746,9 +751,10 @@ export const initiatePayment =
           : {}),
       }
     } catch (error) {
-      // O MP respondeu 4xx: não criou nada lá, a transação fecha. Sem resposta
-      // (rede, tempo esgotado, 5xx) o pagamento pode existir: fica `pending` e o
-      // webhook a encontra pela referência (`external_reference`, settle.ts).
+      // O MP recusou o pedido (`mercadoPagoRejected`): nada foi cobrado lá, a transação
+      // fecha. Sem resposta definitiva (rede, tempo esgotado, 5xx, chave travada) o
+      // pagamento pode existir: fica `pending` e o webhook a encontra pela referência
+      // (`external_reference`, settle.ts).
       if (transactionID !== undefined && !paymentCreated && mercadoPagoRejected(error)) {
         try {
           await payload.update({

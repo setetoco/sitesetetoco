@@ -43,6 +43,8 @@ let reads: string[]
 let mp: (id: string) => Partial<PaymentResponse>
 /** Referências buscadas no MP falso, na ordem. */
 let searches: string[]
+/** A data da tentativa que cada busca recebeu. */
+let searchDates: string[]
 /** Resposta do MP falso para a busca pela referência. */
 let found: (reference: string) => PaymentSearchResult[]
 
@@ -57,8 +59,9 @@ const gateway = (): MercadoPagoGateway => ({
   cancelPayment: async () => {
     throw new Error('não usado aqui')
   },
-  searchPayments: async (reference) => {
+  searchPayments: async (reference, attemptCreatedAt) => {
     searches.push(reference)
+    searchDates.push(new Date(attemptCreatedAt).toISOString())
     return found(reference)
   },
 })
@@ -93,6 +96,7 @@ beforeEach(() => {
     throw new Error('MP não configurado no teste')
   }
   searches = []
+  searchDates = []
   found = () => {
     throw new Error('MP não configurado no teste')
   }
@@ -618,6 +622,8 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
     const result = await a.at(11_000)
     expect(result).toMatchObject(expected)
     expect(searches).toEqual([a.reference])
+    // A busca olha em volta da data da tentativa.
+    expect(searchDates).toEqual([(await a.tx()).createdAt])
     expect(reads).toEqual([a.paymentId])
     // Aplicado como o webhook: a transação ganha o `paymentId`, o detalhe e o status do pagamento.
     expect(await a.tx()).toMatchObject({

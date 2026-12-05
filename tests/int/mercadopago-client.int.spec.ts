@@ -70,6 +70,11 @@ const refusal = () => ({
 })
 
 type Gateway = ReturnType<typeof mercadoPagoGateway>
+/** A regra de quem chama (`mercadoPagoRejected`, initiatePayment.ts): só um `status` 4xx é recusa. */
+const mercadoPagoRejectedLike = (error: unknown): boolean => {
+  const status = (error as { status?: unknown })?.status
+  return typeof status === 'number' && status >= 400 && status < 500
+}
 type Answer = (() => Response | Promise<Response>) | 'cai' | 'trava'
 
 /** Rede falsa: cada chamada recebe a próxima resposta da fila (a última se repete). */
@@ -124,7 +129,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  process.env.MERCADOPAGO_ACCESS_TOKEN = saved
+  if (saved === undefined) delete process.env.MERCADOPAGO_ACCESS_TOKEN
+  else process.env.MERCADOPAGO_ACCESS_TOKEN = saved
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -269,6 +275,49 @@ describe('criar o pagamento: POST /v1/orders', () => {
     },
   )
 
+  test.each([
+    ['ficou sem resposta até o tempo limite', 'trava' as const],
+    ['caiu na rede', 'cai' as const],
+    ['deu erro do servidor (500)', json({ message: 'internal_error' }, 500)],
+    ['achou a chave travada (423)', json({ errors: [{ code: 'resource_locked' }] }, 423)],
+  ])(
+    'uma chamada %s e as seguintes foram recusadas (429): o erro final não é recusa, porque a 1ª chamada pode ter criado a order',
+    async (_name, first) => {
+      // Sem isto a loja leria o 429 final como "nada foi criado", fecharia a tentativa e
+      // cobraria de novo numa tentativa nova.
+      const net = network(first, json({}, 429, { 'Retry-After': '1' }))
+      const { value, error } = await settled(mercadoPagoGateway().createPayment(input(), 'ref-1'))
+      expect(value).toBeUndefined()
+      expect(sent(net)).toHaveLength(3)
+      expect(error).toBeInstanceOf(Error)
+      expect((error as { status?: unknown }).status).toBeUndefined()
+    },
+  )
+
+  test.each([400, 401, 403, 422])(
+    'uma chamada sem resposta e depois a resposta %d: também não é recusa (não se sabe o que a 1ª chamada fez)',
+    async (status) => {
+      network('cai', json({ errors: [{ code: 'x' }] }, status))
+      const { error } = await settled(mercadoPagoGateway().createPayment(input(), 'ref-1'))
+      expect(error).toBeInstanceOf(Error)
+      expect((error as { status?: unknown }).status).toBeUndefined()
+    },
+  )
+
+  test('só limite de chamadas (429) do começo ao fim: nenhuma chamada foi processada, o erro leva o status 429', async () => {
+    const net = network(json({}, 429, { 'Retry-After': '1' }))
+    const { error } = await settled(mercadoPagoGateway().createPayment(input(), 'ref-1'))
+    expect(sent(net)).toHaveLength(3)
+    expect(error).toMatchObject({ status: 429 })
+  })
+
+  test('uma chamada sem resposta e depois a recusa do cartão (402): a recusa é lida e devolvida (é o resultado da order)', async () => {
+    network('cai', json(refusal(), 402))
+    const { value, error } = await settled(mercadoPagoGateway().createPayment(input(), 'ref-1'))
+    expect(error).toBeUndefined()
+    expect(value).toMatchObject({ status: 'rejected', status_detail: 'rejected_by_issuer' })
+  })
+
   test('falha três vezes seguidas: para na 3ª chamada (2 repetições) e lança um erro que não é recusa', async () => {
     const net = network(json({ message: 'internal_error' }, 500))
     const { error } = await settled(mercadoPagoGateway().createPayment(input(), 'ref-1'))
@@ -331,6 +380,37 @@ describe('criar o pagamento: POST /v1/orders', () => {
     expect(error).toBeInstanceOf(Error)
     expect((error as { status?: unknown }).status).toBeUndefined()
     expect(finished - started).toBe(25_000)
+  })
+
+  test('erro do servidor cujo corpo só termina perto do teto (24,5 s): não há tempo para outra chamada, e nenhum POST sai depois', async () => {
+    // Sem isto o SDK esperaria 1 s e mandaria outro POST aos 25,5 s, depois de a loja já
+    // ter respondido ao cliente.
+    const net = vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              setTimeout(() => {
+                controller.enqueue(new TextEncoder().encode('{}'))
+                controller.close()
+              }, 24_500)
+            },
+          }),
+          { status: 503 },
+        ),
+    )
+    const outcome = mercadoPagoGateway()
+      .createPayment(input(), 'ref-1')
+      .then(
+        () => undefined,
+        (error: unknown) => error,
+      )
+    await vi.advanceTimersByTimeAsync(120_000)
+    const error = await outcome
+    expect(error).toBeInstanceOf(Error)
+    // Não é recusa: a 1ª chamada pode ter criado a order.
+    expect(mercadoPagoRejectedLike(error)).toBe(false)
+    expect(net).toHaveBeenCalledTimes(1)
   })
 
   test('erro do servidor cujo corpo só termina depois do teto: a chamada abandonada não manda outro POST', async () => {
@@ -475,7 +555,7 @@ describe('ler, cancelar e buscar', () => {
 
   test.each([
     ['ler', (gateway: Gateway): Promise<unknown> => gateway.getPayment('ORD7')],
-    ['buscar', (gateway: Gateway): Promise<unknown> => gateway.searchPayments('ref-1')],
+    ['buscar', (gateway: Gateway): Promise<unknown> => gateway.searchPayments('ref-1', new Date())],
   ])(
     '%s com o MP instável: uma repetição só (no pior caso 21 s, dentro dos 22 s que o webhook tem para responder)',
     async (_name, call) => {
@@ -549,13 +629,14 @@ describe('ler, cancelar e buscar', () => {
     expect(requests.map((r) => r.session)).toEqual([null, null, null])
   })
 
-  test('buscar pela referência: só as orders daquela external_reference, numa janela de 30 dias (o máximo da API é 1 mês), e devolve a lista traduzida', async () => {
+  test('buscar pela referência: só as orders daquela external_reference, numa janela de 30 dias em volta da data da tentativa (o máximo da API), e devolve a lista traduzida', async () => {
     const net = network(
       json({ data: [order(), refused()], paging: { total: '2' } }, 200),
       json({ paging: { total: '0' } }, 200),
     )
     const gateway = mercadoPagoGateway()
-    const { value } = await settled(gateway.searchPayments('ref-1'))
+    // Tentativa de 45 dias atrás: uma janela contada de hoje não a alcançaria.
+    const { value } = await settled(gateway.searchPayments('ref-1', '2026-10-21T09:30:00.000Z'))
     expect(value).toMatchObject([
       { id: 'ORDTST01M92WB9JP51KS4237KPQ2S0JM', status: 'approved' },
       { status: 'rejected', status_detail: 'rejected_by_issuer' },
@@ -566,11 +647,23 @@ describe('ler, cancelar e buscar', () => {
     expect(call!.method).toBe('GET')
     expect(Object.fromEntries(url.searchParams)).toEqual({
       external_reference: 'ref-1',
-      // De 29 dias atrás até amanhã (folga para o relógio): 30 dias ao todo.
-      begin_date: '2026-11-06T12:00:00.000Z',
-      end_date: '2026-12-06T12:00:00.000Z',
+      // De 1 dia antes da tentativa (folga para o relógio) a 29 dias depois: 30 dias ao todo.
+      begin_date: '2026-10-20T09:30:00.000Z',
+      end_date: '2026-11-19T09:30:00.000Z',
     })
     // MP sem `data`: lista vazia, nunca undefined
-    expect((await settled(gateway.searchPayments('ref-2'))).value).toEqual([])
+    expect(
+      (await settled(gateway.searchPayments('ref-2', new Date('2026-12-05T12:00:00.000Z')))).value,
+    ).toEqual([])
+    const second = new URL(sent(net)[1]!.url)
+    expect(second.searchParams.get('begin_date')).toBe('2026-12-04T12:00:00.000Z')
+    expect(second.searchParams.get('end_date')).toBe('2027-01-03T12:00:00.000Z')
+  })
+
+  test('buscar com uma data ilegível: erro, nunca uma busca com a janela errada', async () => {
+    const net = network(json({ data: [] }, 200))
+    const { error } = await settled(mercadoPagoGateway().searchPayments('ref-1', 'ontem'))
+    expect(error).toBeInstanceOf(RangeError)
+    expect(net).not.toHaveBeenCalled()
   })
 })

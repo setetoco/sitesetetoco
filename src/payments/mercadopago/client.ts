@@ -1,11 +1,16 @@
 import { MercadoPagoConfig, Order } from 'mercadopago'
-import type { PaymentCreateRequest } from 'mercadopago/dist/clients/payment/create/types'
 import type { Options } from 'mercadopago/dist/types'
 
 import { PaymentError } from './amount'
-import { fromOrder, fromRefusalBody, toOrderBody, type GatewayPayment } from './orderMapping'
+import {
+  fromOrder,
+  fromRefusalBody,
+  toOrderBody,
+  type GatewayCreateInput,
+  type GatewayPayment,
+} from './orderMapping'
 
-export type { PaymentCreateRequest }
+export type { GatewayCreateInput }
 /** O pagamento que a loja lê do Mercado Pago (hoje, uma order traduzida: orderMapping.ts). */
 export type PaymentResponse = GatewayPayment
 export type PaymentSearchResult = GatewayPayment
@@ -16,12 +21,15 @@ export type MercadoPagoGateway = {
    * Cria a order. `idempotencyKey`: a referência da tentativa; a chamada sem resposta é
    * repetida com ela e com o corpo idêntico, e o Mercado Pago devolve a mesma order (nada
    * é cobrado duas vezes). Cartão recusado volta como pagamento `rejected`, sem lançar.
-   * Erro com `status` 4xx: resposta do Mercado Pago. Erro sem `status`: não houve
-   * resposta que se pudesse ler, e a order pode existir.
+   * Erro com `status` de 400 a 499: o Mercado Pago respondeu, e nada foi cobrado lá,
+   * salvo 409, 423 e 424 (a order pode existir). O 402 que chega como erro é o cartão
+   * recusado cuja order não deu para ler. Erro com outro `status` (0, que o SDK dá à falha
+   * de rede e ao tempo esgotado; 5xx) ou sem `status`: alguma chamada ficou sem resposta
+   * definitiva, e a order pode existir, mesmo que a última chamada tenha sido recusada.
    * `meliSessionId`: identificação do aparelho (X-Meli-Session-Id); sem ela o pagamento segue.
    */
   createPayment(
-    body: PaymentCreateRequest,
+    body: GatewayCreateInput,
     idempotencyKey: string,
     opts?: { meliSessionId?: string },
   ): Promise<PaymentResponse>
@@ -33,8 +41,14 @@ export type MercadoPagoGateway = {
    * automática: quem chama lê a order de novo.
    */
   cancelPayment(id: string): Promise<PaymentResponse>
-  /** Orders da tentativa (`external_reference`), mesmo as que nunca responderam. */
-  searchPayments(externalReference: string): Promise<PaymentSearchResult[]>
+  /**
+   * Orders da tentativa (`external_reference`), mesmo as que nunca responderam.
+   * `attemptCreatedAt`: quando a tentativa foi criada; a busca olha em volta dessa data.
+   */
+  searchPayments(
+    externalReference: string,
+    attemptCreatedAt: string | Date,
+  ): Promise<PaymentSearchResult[]>
 }
 
 const ORDERS_URL = 'https://api.mercadopago.com/v1/orders'
@@ -48,11 +62,12 @@ const ORDERS_URL = 'https://api.mercadopago.com/v1/orders'
  * ainda travada pela chamada anterior, que estourou o tempo).
  */
 const CREATE_TIMEOUT_MS = 7_000
+const CREATE_MAX_DELAY_MS = 2_000
 const CREATE_OPTIONS: Options = {
   timeout: CREATE_TIMEOUT_MS,
   maxRetries: 2,
   initialDelay: 1_000,
-  maxDelay: 2_000,
+  maxDelay: CREATE_MAX_DELAY_MS,
   retryOn: [423, 429, 500, 502, 503, 504],
 }
 const CREATE_BUDGET_MS = 25_000
@@ -69,13 +84,19 @@ const READ_OPTIONS: Options = {
 const CANCEL_OPTIONS: Options = { timeout: 10_000, maxRetries: 0 }
 
 const DAY_MS = 86_400_000
-/** A busca exige uma janela de datas de no máximo 30 dias: 29 dias atrás até amanhã. */
-const SEARCH_BACK_MS = 29 * DAY_MS
-const SEARCH_AHEAD_MS = DAY_MS
+/**
+ * A busca exige uma janela de datas de no máximo 30 dias (medido). Ela fica em volta da
+ * data da tentativa, e não de hoje: a order nasce segundos depois da tentativa, e uma
+ * tentativa antiga ficaria fora de uma janela contada de agora. 1 dia antes (folga para o
+ * relógio) a 29 dias depois.
+ */
+const SEARCH_BEFORE_MS = DAY_MS
+const SEARCH_AFTER_MS = 29 * DAY_MS
 
 /**
- * A criação terminou sem uma resposta que se pudesse ler (estourou o teto, ou veio um
- * sucesso sem o id da order). Sem `status`: para quem chama, a order pode existir.
+ * A criação terminou sem uma resposta definitiva: estourou o teto (ou não havia mais tempo
+ * para outra chamada), veio um sucesso sem o id da order, ou a última chamada foi recusada
+ * depois de outra ter ficado sem resposta. Sem `status`: para quem chama, a order pode existir.
  */
 class UnconfirmedOrderError extends Error {
   override name = 'UnconfirmedOrderError'
@@ -94,21 +115,27 @@ export function mercadoPagoGateway(): MercadoPagoGateway {
   const orders = (options: Options) => new Order(new MercadoPagoConfig({ accessToken, options }))
 
   const create = async (
-    input: PaymentCreateRequest,
+    input: GatewayCreateInput,
     idempotencyKey: string,
     meliSessionId: string | undefined,
   ): Promise<GatewayPayment> => {
     const body = toOrderBody(input)
     const startedAt = Date.now()
     const session = meliSessionId ? { meliSessionId } : {}
-    // Estourado o teto, a chamada do SDK é abandonada, mas o laço de repetição dele segue
-    // vivo: o `onRetry` o encerra, para nenhum POST sair quando a tentativa já pode ter sido
-    // resolvida de outro jeito.
-    let gaveUp = false
+    // Alguma chamada ficou sem uma resposta definitiva (rede, tempo, erro do servidor, chave
+    // travada): ela pode ter criado a order. O 429 é definitivo: aquela chamada não foi
+    // processada.
+    let unanswered = false
     const options: Options = {
       ...CREATE_OPTIONS,
-      onRetry: () => {
-        if (gaveUp) throw new UnconfirmedOrderError('Criação da order abandonada no teto.')
+      onRetry: (_attempt, error) => {
+        // O SDK chama isto antes de esperar e repetir. Sem tempo para a espera (até
+        // `maxDelay`) dentro do teto, a repetição não sai: senão um POST iria depois de a
+        // loja já ter respondido ao cliente (o SDK lê o corpo de um erro sem limite de tempo).
+        if (Date.now() - startedAt + CREATE_MAX_DELAY_MS >= CREATE_BUDGET_MS) {
+          throw new UnconfirmedOrderError('Criação da order sem tempo para outra chamada.')
+        }
+        if ((error as { status?: unknown }).status !== 429) unanswered = true
       },
     }
     let payment: GatewayPayment
@@ -117,15 +144,27 @@ export function mercadoPagoGateway(): MercadoPagoGateway {
         await within(
           CREATE_BUDGET_MS,
           orders(options).create({ body, requestOptions: { idempotencyKey, ...session } }),
-          () => {
-            gaveUp = true
-          },
         ),
       )
     } catch (error) {
+      const status = (error as { status?: unknown })?.status
+      // Uma recusa (4xx) na última chamada só diz que ELA não criou nada. Se uma chamada
+      // anterior ficou sem resposta, a order pode existir: o erro sai sem `status`, e a loja
+      // deixa a tentativa pendente em vez de fechá-la e cobrar de novo depois.
+      if (
+        unanswered &&
+        typeof status === 'number' &&
+        status >= 400 &&
+        status < 500 &&
+        status !== 402
+      ) {
+        throw new UnconfirmedOrderError(
+          'Criação da order recusada depois de uma chamada sem resposta.',
+        )
+      }
       // 402: o Mercado Pago criou a order e recusou o pagamento. O SDK descarta o corpo da
       // resposta (o id da order e o motivo), então a mesma chamada é repetida para lê-lo.
-      if ((error as { status?: unknown })?.status !== 402) throw error
+      if (status !== 402) throw error
       const refused = await readRefusal({
         accessToken,
         body: JSON.stringify(body),
@@ -158,13 +197,14 @@ export function mercadoPagoGateway(): MercadoPagoGateway {
           requestOptions: { idempotencyKey: crypto.randomUUID() },
         }),
       ),
-    searchPayments: async (external_reference) => {
-      const now = Date.now()
+    searchPayments: async (external_reference, attemptCreatedAt) => {
+      // Data ilegível: o `toISOString` abaixo lança (RangeError) antes de qualquer chamada.
+      const createdAt = new Date(attemptCreatedAt).getTime()
       const found = await orders(READ_OPTIONS).search({
         options: {
           external_reference,
-          begin_date: new Date(now - SEARCH_BACK_MS).toISOString(),
-          end_date: new Date(now + SEARCH_AHEAD_MS).toISOString(),
+          begin_date: new Date(createdAt - SEARCH_BEFORE_MS).toISOString(),
+          end_date: new Date(createdAt + SEARCH_AFTER_MS).toISOString(),
         },
       })
       return (found.data ?? []).map(fromOrder)
@@ -175,17 +215,17 @@ export function mercadoPagoGateway(): MercadoPagoGateway {
 /**
  * O teto da chamada do SDK na criação. O tempo limite dele só vale até os cabeçalhos da
  * resposta chegarem; uma resposta que trava no meio do corpo ficaria sem limite. Estourou:
- * avisa quem chamou (`onTimeout`), lança sem `status` (a order pode existir) e abandona a
- * chamada. A leitura de uma recusa vem depois e tem o seu próprio limite, com o que
- * sobrar do teto.
+ * lança sem `status` (a order pode existir) e abandona a chamada, que não repete mais (o
+ * `onRetry` da criação não deixa sair chamada perto do teto). A leitura de uma recusa vem
+ * depois e tem o seu próprio limite, com o que sobrar do teto.
  */
-function within<T>(ms: number, work: Promise<T>, onTimeout: () => void): Promise<T> {
+function within<T>(ms: number, work: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => {
-      onTimeout()
-      reject(new UnconfirmedOrderError('Criação da order sem resposta no tempo.'))
-    }, ms)
+    timer = setTimeout(
+      () => reject(new UnconfirmedOrderError('Criação da order sem resposta no tempo.')),
+      ms,
+    )
   })
   // A chamada abandonada pode falhar depois: sem isto, viraria uma rejeição solta.
   work.catch(() => undefined)

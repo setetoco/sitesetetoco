@@ -8,7 +8,7 @@ import { chargeFor, PaymentError } from '@/payments/mercadopago/amount'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import type {
   MercadoPagoGateway,
-  PaymentCreateRequest,
+  GatewayCreateInput,
   PaymentResponse,
 } from '@/payments/mercadopago/client'
 import type { CheckoutDeps } from '@/payments/mercadopago/initiatePayment'
@@ -32,7 +32,7 @@ const CPF = '12345678909'
 const PRICE_CENTS = 5000
 
 type Call = {
-  body: PaymentCreateRequest
+  body: GatewayCreateInput
   key: string
   /** Identificação do aparelho (cabeçalho X-Meli-Session-Id). */
   meliSessionId?: string
@@ -42,8 +42,12 @@ type Call = {
 }
 let calls: Call[]
 let fail: Error | null
+/** A validade que o MP falso devolve na criação de um Pix (por padrão, daqui a 1 h). */
+let pixExpiry: () => string | undefined
 /** Busca por `external_reference` no MP (reconciliação da tentativa anterior do carrinho). */
 let searched: string[]
+/** A data da tentativa que cada busca recebeu (a janela da busca fica em volta dela). */
+let searchedAt: string[]
 let search: (reference: string) => Promise<{ status?: string; payment_method_id?: string }[]>
 /** Leitura de um pagamento no MP (cartão antigo sem confirmação do webhook). */
 let gotten: string[]
@@ -82,7 +86,7 @@ const fakeGateway = (): MercadoPagoGateway => ({
       status: final?.status ?? (pix ? 'pending' : 'approved'),
       status_detail: final?.detail ?? (pix ? 'pending_waiting_transfer' : 'accredited'),
       payment_method_id: body.payment_method_id,
-      date_of_expiration: body.date_of_expiration,
+      date_of_expiration: pix ? pixExpiry() : undefined,
       point_of_interaction: pix
         ? {
             transaction_data: {
@@ -103,8 +107,9 @@ const fakeGateway = (): MercadoPagoGateway => ({
     events.push(`cancel:${id}`)
     return cancelPaid(id) as never
   },
-  async searchPayments(reference) {
+  async searchPayments(reference, attemptCreatedAt) {
     searched.push(reference)
+    searchedAt.push(new Date(attemptCreatedAt).toISOString())
     return search(reference) as never
   },
 })
@@ -285,7 +290,9 @@ beforeEach(() => {
   melhorEnvio = () => Response.json([meService(1), meService(2)])
   calls = []
   fail = null
+  pixExpiry = () => new Date(Date.now() + 60 * 60_000).toISOString()
   searched = []
+  searchedAt = []
   search = async () => []
   gotten = []
   getPaid = async () => {
@@ -368,9 +375,9 @@ describe('iniciar pagamento no Mercado Pago', () => {
       email: 'cliente@exemplo.com.br',
       identification: { type: 'CPF', number: CPF },
     })
-    const expires = Date.parse(body.date_of_expiration!)
-    expect(expires - before).toBeGreaterThanOrEqual(60 * 60_000 - 5_000)
-    expect(expires - before).toBeLessThanOrEqual(60 * 60_000 + 60_000)
+    // A validade não vai como data no pedido: a tradução manda a duração (orderMapping.ts),
+    // e a data do pedido antigo mudaria a cada repetição da chamada.
+    expect(body).not.toHaveProperty('date_of_expiration')
     expect(tx).toMatchObject({
       status: 'pending',
       amount: 11850,
@@ -395,9 +402,28 @@ describe('iniciar pagamento no Mercado Pago', () => {
         qrCode: 'copia-e-cola',
         qrCodeBase64: 'aW1n',
         ticketUrl: 'https://mp/ticket',
-        expiresAt: body.date_of_expiration,
+        expiresAt: expect.any(String),
       },
     })
+    // A validade mostrada é a que o Mercado Pago devolveu (aqui, 1 h depois da criação).
+    const expires = Date.parse((result as unknown as { pix: { expiresAt: string } }).pix.expiresAt)
+    expect(expires - before).toBeGreaterThanOrEqual(60 * 60_000 - 5_000)
+    expect(expires - before).toBeLessThanOrEqual(60 * 60_000 + 60_000)
+  })
+
+  test('Pix: a validade mostrada é a data que o Mercado Pago devolveu, como veio', async () => {
+    pixExpiry = () => '2031-03-04T05:06:07.000-04:00'
+    const { result } = await initiate(PIX)
+    expect(result).toMatchObject({ pix: { expiresAt: '2031-03-04T05:06:07.000-04:00' } })
+  })
+
+  test('Pix: sem a validade na resposta do Mercado Pago, vale a calculada aqui (agora + 1 h)', async () => {
+    pixExpiry = () => undefined
+    const before = Date.now()
+    const { result } = await initiate(PIX)
+    const expires = Date.parse((result as unknown as { pix: { expiresAt: string } }).pix.expiresAt)
+    expect(expires - before).toBeGreaterThanOrEqual(60 * 60_000 - 5_000)
+    expect(expires - before).toBeLessThanOrEqual(60 * 60_000 + 60_000)
   })
 
   test('frete de R$ 0,00: nenhum item de frete vai ao MP, e o valor cobrado é só o dos produtos', async () => {
@@ -454,9 +480,10 @@ describe('iniciar pagamento no Mercado Pago', () => {
       installments: 3,
       token: 'tok_1',
       payment_method_id: 'master',
-      issuer_id: 24,
     })
-    expect(body.date_of_expiration).toBeUndefined()
+    expect(body).not.toHaveProperty('date_of_expiration')
+    // O emissor não tem campo na API de Orders: não vai.
+    expect(body).not.toHaveProperty('issuer_id')
     expect(txs[0]).toMatchObject({ amount: 12350, status: 'pending' })
     expect(result).not.toHaveProperty('pix')
   })
@@ -589,16 +616,27 @@ describe('iniciar pagamento no Mercado Pago', () => {
     expect(txs).toHaveLength(0)
   })
 
-  test('MP recusou o pedido (4xx: nada foi criado lá): transação failed e mensagem sem detalhe interno', async () => {
-    fail = Object.assign(new Error('detalhe interno do MP: token TEST-xyz'), { status: 400 })
-    const { result, txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
-    expect(txs[0]?.status).toBe('failed')
-    expect(result).toMatchObject({
-      error: true,
-      message: 'Não foi possível iniciar o pagamento. Tente de novo.',
-    })
-    expect(JSON.stringify(result)).not.toContain('detalhe interno')
-  })
+  test.each([
+    [400, 'pedido inválido'],
+    [401, 'credencial recusada'],
+    // Recusa do cartão que o gateway não conseguiu ler: a order existe, recusada, sem cobrança.
+    [402, 'pagamento recusado, sem o motivo'],
+    // Só chega aqui com 429 em todas as chamadas: o gateway troca por um erro sem status
+    // quando alguma chamada ficou sem resposta (a order poderia existir).
+    [429, 'limite de chamadas em todas as chamadas'],
+  ])(
+    'MP recusou o pedido (%d, %s: nada foi cobrado lá): transação failed e mensagem sem detalhe interno',
+    async (status) => {
+      fail = Object.assign(new Error('detalhe interno do MP: token TEST-xyz'), { status })
+      const { result, txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
+      expect(txs[0]?.status).toBe('failed')
+      expect(result).toMatchObject({
+        error: true,
+        message: 'Não foi possível iniciar o pagamento. Tente de novo.',
+      })
+      expect(JSON.stringify(result)).not.toContain('detalhe interno')
+    },
+  )
 
   test('MP recusou e gravar failed também falhou: resposta igual, log com o erro original e o da gravação', async () => {
     fail = Object.assign(new RangeError('recusa do MP'), { status: 400 })
@@ -708,17 +746,28 @@ describe('iniciar pagamento no Mercado Pago', () => {
     expect(result).toMatchObject({ error: true, status: 502 })
   })
 
-  test('MP sem resposta (rede ou tempo esgotado: o pagamento pode existir lá): transação fica pending para o webhook', async () => {
-    fail = new Error('fetch failed') // sem status, como o MPConnectionError do SDK
-    const { result, txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
-    expect(txs[0]?.status).toBe('pending')
-    expect(txs[0]?.mercadopago?.paymentId ?? null).toBeNull()
-    // Repetir é seguro: a próxima tentativa reconcilia esta antes de cobrar de novo.
-    expect(result).toMatchObject({
-      error: true,
-      message: 'Não foi possível confirmar o pagamento. Aguarde um instante e tente de novo.',
-    })
-  })
+  test.each([
+    // O `MPConnectionError` do SDK (rede, tempo esgotado) traz `status: 0`.
+    ['queda de rede ou tempo esgotado (status 0, como o SDK lança)', { status: 0 }],
+    ['erro do servidor do MP (500)', { status: 500 }],
+    ['servidor do MP fora (503)', { status: 503 }],
+    // O erro do gateway quando uma chamada ficou sem resposta e a última foi recusada,
+    // quando o teto estourou ou quando o sucesso veio sem o id.
+    ['erro sem status nenhum', {}],
+  ])(
+    'MP sem resposta definitiva (%s: o pagamento pode existir lá): transação fica pending para o webhook',
+    async (_name, extra) => {
+      fail = Object.assign(new Error('fetch failed'), extra)
+      const { result, txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
+      expect(txs[0]?.status).toBe('pending')
+      expect(txs[0]?.mercadopago?.paymentId ?? null).toBeNull()
+      // Repetir é seguro: a próxima tentativa reconcilia esta antes de cobrar de novo.
+      expect(result).toMatchObject({
+        error: true,
+        message: 'Não foi possível confirmar o pagamento. Aguarde um instante e tente de novo.',
+      })
+    },
+  )
 
   test('erro antes de chamar o MP (banco fora do ar) → "Não foi possível iniciar o pagamento", MP não chamado', async () => {
     const create = payload.create.bind(payload)
@@ -822,6 +871,10 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
       expect(result).toMatchObject({ error: true, status: 409, message: PURCHASED })
       expect(calls).toHaveLength(1) // só a 1ª tentativa chegou ao MP
       expect(searched).toEqual([old.mercadopago!.reference])
+      // A busca olha em volta da data da tentativa (3 min atrás), não de agora.
+      expect(searchedAt).toEqual([
+        (await payload.findByID({ collection: 'transactions', id: old.id, depth: 0 })).createdAt,
+      ])
       expect(gotten).toEqual([paymentId])
       expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'succeeded']])
       expect(txs[0]!.mercadopago?.paymentId).toBe(paymentId)
@@ -2830,5 +2883,131 @@ describe('dados ao Mercado Pago: pagador, entrega, frete e aparelho (aprovação
       const sum = body.additional_info!.items!.reduce((t, i) => t + i.unit_price * i.quantity, 0)
       expect(sum).toBe(body.transaction_amount)
     }
+  })
+})
+
+describe('chamada sem resposta: a marca fica no banco, na própria tentativa', () => {
+  const savedToken = process.env.MERCADOPAGO_ACCESS_TOKEN
+  afterEach(() => {
+    if (savedToken === undefined) delete process.env.MERCADOPAGO_ACCESS_TOKEN
+    else process.env.MERCADOPAGO_ACCESS_TOKEN = savedToken
+  })
+
+  /**
+   * Faz as vezes de outra instância da loja (outro processo, ou o mesmo depois de
+   * reiniciar): adaptador e gateway de verdade, criados do zero a cada chamada, sem
+   * guardar nada entre uma e outra. Só a rede do Mercado Pago é falsa (o `fetch` global).
+   * O que prova a marca é a linha da tentativa lida direto do banco, mais abaixo.
+   */
+  async function initiateOnFreshStore(cart: Cart, paymentData: unknown) {
+    const store = mercadoPagoAdapter({ checkoutDeps })
+    const req = await createLocalReq({}, payload)
+    req.headers = new Headers()
+    const units = (cart.items ?? []).reduce((sum, item) => sum + item.quantity, 0)
+    req.data = withCheckout(paymentData, units * PRICE_CENTS) as Record<string, unknown>
+    return store.initiatePayment({
+      data: {
+        cart: cart as never,
+        currency: 'BRL',
+        customerEmail: 'cliente@exemplo.com.br',
+        billingAddress: {} as never,
+      },
+      req,
+      transactionsSlug: 'transactions',
+    })
+  }
+  const attemptsOfCart = async (cart: Cart) =>
+    (
+      await payload.find({
+        collection: 'transactions',
+        depth: 0,
+        sort: 'createdAt',
+        where: { cart: { equals: cart.id } },
+      })
+    ).docs
+
+  test('1ª chamada sem resposta e as seguintes recusadas (429): a tentativa fica pendente no banco; outra instância não cobra de novo e, achando a order aprovada, cria o pedido', async () => {
+    process.env.MERCADOPAGO_ACCESS_TOKEN = 'TEST-sentinela-nao-real'
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
+    })
+    /** Chamadas de criação (`POST /v1/orders`) que chegaram ao Mercado Pago falso. */
+    const creations: string[] = []
+    /** A order que o Mercado Pago falso mostra na busca e na leitura (nenhuma, no começo). */
+    const shown: { order?: Record<string, unknown> } = {}
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const href = String(url)
+      if (init?.method === 'POST' && href.endsWith('/v1/orders')) {
+        creations.push(new Headers(init.headers).get('X-Idempotency-Key') ?? '')
+        // A 1ª chamada dá erro do servidor (pode ter criado a order); as outras, 429.
+        return creations.length === 1
+          ? Response.json({ message: 'internal_error' }, { status: 500 })
+          : Response.json({}, { status: 429, headers: { 'Retry-After': '0' } })
+      }
+      // Busca pela referência e leitura pelo id: a order que a 1ª chamada criou, aprovada.
+      if (href.includes('/v1/orders?'))
+        return Response.json({ data: shown.order ? [shown.order] : [] })
+      if (shown.order && href.endsWith(`/v1/orders/${String(shown.order.id)}`)) {
+        return Response.json(shown.order)
+      }
+      throw new Error(`chamada inesperada ao Mercado Pago falso: ${init?.method} ${href}`)
+    })
+
+    // Instância A: o Mercado Pago não deu resposta definitiva.
+    const first = await initiateOnFreshStore(cart, CARD)
+    expect(first).toMatchObject({
+      error: true,
+      message: 'Não foi possível confirmar o pagamento. Aguarde um instante e tente de novo.',
+    })
+    expect(creations).toHaveLength(3)
+    expect(new Set(creations).size).toBe(1) // as 3 chamadas com a mesma chave
+    const [attempt] = await attemptsOfCart(cart)
+    // A marca: a tentativa fica `pending`, sem id do pagamento, no banco. Não `failed`.
+    expect(attempt).toMatchObject({ status: 'pending', mercadopago: { reference: creations[0] } })
+    expect(attempt!.mercadopago?.paymentId ?? null).toBeNull()
+
+    // Instância B, logo depois (reinício do servidor ou outra máquina): lê a tentativa do
+    // banco e recusa, sem cobrar de novo.
+    creations.length = 0
+    expect(await initiateOnFreshStore(cart, CARD)).toMatchObject({
+      error: true,
+      status: 409,
+      message: CONFIRMING,
+      code: 'confirmando',
+    })
+    expect(creations).toEqual([])
+
+    // Instância C, minutos depois: o Mercado Pago mostra a order que a 1ª chamada criou.
+    // Id único: o banco de teste guarda transações de outras rodadas.
+    const orderId = `ORDTST${crypto.randomUUID().replaceAll('-', '').toUpperCase()}`
+    shown.order = {
+      id: orderId,
+      external_reference: attempt!.mercadopago!.reference,
+      total_amount: (attempt!.amount! / 100).toFixed(2),
+      currency: 'BRL',
+      status: 'processed',
+      status_detail: 'accredited',
+      transactions: {
+        payments: [
+          {
+            status: 'processed',
+            status_detail: 'accredited',
+            payment_method: { id: 'master', type: 'credit_card', installments: 1 },
+          },
+        ],
+      },
+    }
+    await age(attempt!.id, 3)
+    expect(await initiateOnFreshStore(cart, CARD)).toMatchObject({
+      error: true,
+      status: 409,
+      message: PURCHASED,
+    })
+    expect(creations).toEqual([]) // nenhuma cobrança nova
+    const after = await attemptsOfCart(cart)
+    expect(after.map((tx) => tx.status)).toEqual(['succeeded'])
+    expect(after[0]!.mercadopago?.paymentId).toBe(orderId)
+    expect(after[0]!.order).toBeTruthy()
   })
 })

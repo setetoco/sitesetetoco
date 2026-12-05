@@ -297,7 +297,7 @@ describe('Mercado Pago no sandbox', () => {
     const started = Date.now()
     let found: { id?: unknown; external_reference?: string }[] = []
     while (Date.now() - started < 120_000) {
-      found = await searchPayments(reference!)
+      found = await searchPayments(reference!, new Date(started))
       if (found.length > 0) break
       await new Promise((resolve) => setTimeout(resolve, 5_000))
     }

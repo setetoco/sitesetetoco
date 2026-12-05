@@ -258,10 +258,36 @@ Regra contra a cobrança dupla (revista com o dono em 05/12/2026):
 9. **Outros ajustes do corpo de ida:** bairro e complemento do endereço (a Orders tem os campos; a Payments não tinha); o `initiatePayment` deixa de montar a data de validade do Pix (a duração vem do `PAYMENT`); teste de que, no cartão, os itens sempre somam o total (se não somarem, é erro de cálculo da loja, e hoje sairiam em silêncio).
 6. **`processing`** (cartão em análise; dono, 05/12/2026): pendente com id salvo. A tela mostra "em análise" e não trava: o resultado chega pelo webhook (e, de apoio, pelo `/checkout/estado`, que lê pelo id). Aprovado leva à Confirmação; recusado mostra o texto da recusa e deixa pagar de novo. A tradução `processing → in_process` é da Tarefa 2; o texto e o comportamento da tela são conferidos na Tarefa 6 (teste) e na Tarefa 7 (navegador).
 
-- [ ] **Step 1:** testes que falham: recusa devolvida pelo gateway fecha a tentativa como recusada e responde com o `statusDetail`; resposta `in_process` grava o id e deixa a tentativa pendente; erro com `status: 409` ou `423` deixa a tentativa pendente e responde "aguarde"; erro sem `status` deixa pendente; erro com `status: 402` (recusa que não deu para ler) fecha a tentativa como recusada, sem motivo: o 402 é sempre uma order recusada, sem cobrança (medições 1 e 7), e deixar pendente travaria o cliente por 2 minutos depois de uma recusa de verdade; tentativa anterior **com** id é lida pelo id e nunca pela busca; tentativa anterior **sem** id, mais nova que a espera, recusa a tentativa nova sem buscar; mais velha que a espera, busca pela referência; busca que acha uma order aprovada aplica e responde "já comprado".
-- [ ] **Step 2:** rodar. Esperado: falha.
-- [ ] **Step 3:** implementar o mínimo (corpo de ida neutro, caminho do erro, tipos). Rodar os dois arquivos inteiros. Esperado: passa, sem mexer nos testes antigos.
-- [ ] **Step 4:** prova de quebra; commit.
+Decisões do dono na Parada 1 (05/12/2026):
+
+- **Chamada sem resposta seguida de recusa:** opção (a). O gateway marca, pelo `onRetry` do SDK, a chamada que ficou sem resposta definitiva (rede, tempo, 500/502/503/504, 423; o 429 não conta, porque aquela chamada não foi processada). Se a última resposta for um 4xx que não seja o 402, o erro sai sem `status`.
+- **A marca fica no banco, na própria tentativa** (ajuste do dono: memória do processo não serve, por causa de reinício e de outra instância). A marca é a linha da tentativa: `pending`, sem o id do pagamento. O erro sem `status` faz o `initiatePayment` deixá-la assim, em vez de gravar `failed`; qualquer instância lê essa linha e não cobra de novo (recusa "sendo confirmado" dentro da espera; depois, busca pela referência). Nenhum campo novo: um segundo campo dizendo o mesmo poderia ficar diferente da linha. Se o dono quiser um campo visível no painel, entra na etapa 14, com a coluna na lista da etapa 16.
+- **Pix com desconto sem a lista de itens:** opção (a), mantido.
+
+Feito:
+
+- [x] **Gateway:** marca de chamada sem resposta; busca ancorada na data da tentativa (1 dia antes a 29 dias depois), recebida de quem chama.
+- [x] **`initiatePayment` e `/checkout/estado`:** passam a data da tentativa à busca; o corpo de ida deixou de levar a data de validade do Pix (a duração vem da tradução) e o emissor do cartão (sem campo na Orders); o tipo do corpo é o `GatewayCreateInput`; 402 e 429 puro fecham a tentativa como recusada; comentários de `MAYBE_CREATED` e `PREVIOUS_ATTEMPT_GRACE_MS` atualizados.
+- [x] **Teste da marca entre instâncias** (`tests/int/mercadopago-initiate.int.spec.ts`, "a marca fica no banco"): adaptador e gateway de verdade, criados do zero a cada chamada, com a rede do Mercado Pago falsa. 1ª chamada 500 e as outras 429 → tentativa `pending` no banco; instância nova logo depois → recusa sem cobrar; instância nova 3 min depois, com a order aprovada no Mercado Pago → pedido criado, "já comprado", nenhuma criação nova. Prova de quebra: sem a marca no gateway, o teste falha.
+- [x] **Provas de quebra:** 22 quebras (gateway, `initiatePayment`, `/checkout/estado`), todas pegas; uma apontou uma guarda redundante, removida.
+- [x] **Verificação:** `--changed`: 59 arquivos, 1 488 testes; travas de segredo e log: 136; tsc, lint (47 avisos) e knip limpos; `test:net` 8 de 8.
+- [x] **Revisões de pagamento** (2 revisores, `/code-review`, `/mp-review`, `/security-review`): nenhum Critical. Corrigido: o teste da queda de rede usava um erro sem `status`, e o SDK lança `status: 0` (agora os testes cobrem 0, 500, 503 e sem status); a repetição que ainda podia sair depois do teto (o `onRetry` não deixa repetir sem tempo para a espera); comentários; restauração da variável de ambiente nos testes. Commit.
+
+Pendente de decisão do dono (Parada 2; dinheiro, raro):
+
+- **Busca vazia depois de 2 minutos fecha a tentativa como "sem cobrança".** A documentação não diz em quanto tempo a busca passa a achar uma order nova; os 4 a 13 s são da conta de teste. Se em produção passar de 2 minutos, a tentativa nova cobra de novo (o dinheiro não some: o webhook aplica a order antiga e o pedido nasce "pagamento em dobro — reembolsar"). Opções: (a) no cartão, só fechar depois de duas buscas vazias separadas por alguns minutos (pede gravar na tentativa a hora da 1ª busca vazia: um campo novo); (b) manter como está e medir o atraso da busca em produção antes do lançamento (etapa 24).
+
+Ficou de fora, de propósito:
+
+- **Bairro e complemento no corpo de ida** (achado menor do especialista): pediria trocar o formato do corpo que o `initiatePayment` monta e as dezenas de testes que o conferem. Fica como nota para a lista de qualidade da etapa 24.
+- **Renomear os tipos `PaymentResponse`/`PaymentSearchResult`** nos arquivos que os usam: são só nomes; ficam como estão.
+- **O emissor do cartão (`issuerID`)** ainda é validado na entrada e enviado pela tela, mas não vai mais ao Mercado Pago: sai do contrato junto com a tela, na Tarefa 6.
+- **Pedido sem valor a cobrar** (erro de cálculo da loja, hoje inalcançável): a tradução lança antes de qualquer chamada, mas a tentativa fica pendente por 2 minutos em vez de fechar na hora. É o lado seguro; fica assim.
+- **`docs/stack.md` e o comentário de `adapter.ts`** ainda citam a API de Payments: entram nos documentos da Tarefa 7.
+
+Expectativas de testes antigos que mudaram (com o motivo):
+
+- `tests/int/mercadopago-initiate.int.spec.ts`: o corpo do Pix não leva mais `date_of_expiration`, e o do cartão não leva `issuer_id`; a validade conferida passou a ser a da resposta (a do Mercado Pago, ou a calculada aqui quando ela não vem).
 
 ### Task 5: Webhook do evento `order`
 
