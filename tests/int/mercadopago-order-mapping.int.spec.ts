@@ -154,6 +154,9 @@ describe('order do Mercado Pago → pagamento que a loja lê (fromOrder)', () =>
   test.each([
     ['failed', 'expired', 'failed', 'expired'],
     ['failed', 'failed', 'expired', 'expired'],
+    ['canceled', 'expired', 'canceled', 'expired'],
+    ['canceled', 'canceled', 'expired', 'expired'],
+    ['canceled', 'expired', 'canceled', 'canceled_transaction'],
   ])(
     'cartão que o Mercado Pago encerra por tempo (order %s/%s, pagamento %s/%s) é recusa, nunca "Pix vencido"',
     (status, statusDetail, paymentStatus, paymentDetail) => {
@@ -482,6 +485,15 @@ describe('corpo de ida: do formato da loja para a API de Orders (toOrderBody)', 
       expect(() => toOrderBody({ ...cardBody(), transaction_amount: amount })).toThrow(RangeError)
     },
   )
+
+  test('endereço sem número ("S/N") vai como o cliente digitou, no comprador e na entrega', () => {
+    const body = cardBody()
+    body.additional_info.payer.address.street_number = 'S/N'
+    body.additional_info.shipments.receiver_address.street_number = 'S/N'
+    const sent = toOrderBody(body)
+    expect(sent.payer?.address?.street_number).toBe('S/N')
+    expect(sent.shipment?.address?.street_number).toBe('S/N')
+  })
 
   test('o emissor do cartão não tem campo na Orders e não vai', () => {
     expect(JSON.stringify(toOrderBody(cardBody()))).not.toContain('issuer')

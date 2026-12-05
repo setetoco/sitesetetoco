@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { Payment } from 'mercadopago'
+import { Order } from 'mercadopago'
 import {
   createLocalReq,
   getPayload,
@@ -254,7 +254,7 @@ describe('POST /api/payments/mercadopago/initiate de verdade (config da loja)', 
     const fetched = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(async () => Response.json({ success: false }))
-    const created = vi.spyOn(Payment.prototype, 'create')
+    const created = vi.spyOn(Order.prototype, 'create')
     return { fetched, created }
   }
   const send = (body: BodyInit, headers: Record<string, string> = {}) =>

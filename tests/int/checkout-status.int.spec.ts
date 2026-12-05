@@ -147,7 +147,7 @@ async function attempt(opts: AttemptOptions = {}) {
   clock = created + 1_000
   /** Pagamento do MP desta tentativa (o mesmo valor, a mesma referência). */
   const payment = (change: Partial<PaymentResponse> = {}): Partial<PaymentResponse> => ({
-    id: Number(paymentId),
+    id: paymentId,
     status: 'pending',
     status_detail: 'pending_waiting_transfer',
     external_reference: reference,
@@ -643,7 +643,7 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
       id === a.paymentId
         ? a.payment(APPROVED)
         : a.payment({
-            id: Number(rejectedId),
+            id: rejectedId,
             status: 'rejected',
             status_detail: 'cc_rejected_other_reason',
           })
@@ -677,7 +677,7 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
       ]
       // Os dois com a referência e o valor da tentativa: o 1º aplicado fica com ela.
       mp = (id) =>
-        id === a.paymentId ? a.payment(change) : a.payment({ id: Number(rejectedId), ...REJECTED })
+        id === a.paymentId ? a.payment(change) : a.payment({ id: rejectedId, ...REJECTED })
       await a.at(11_000)
       expect(reads).toEqual([a.paymentId, rejectedId])
       expect(await a.tx()).toMatchObject({
@@ -707,8 +707,8 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
     mp = (id) => {
       if (id === a.paymentId) return a.payment(APPROVED)
       return id === reviewId
-        ? a.payment({ id: Number(reviewId), status: 'in_process' })
-        : a.payment({ id: Number(cancelledId), status: 'cancelled', status_detail: 'by_collector' })
+        ? a.payment({ id: reviewId, status: 'in_process' })
+        : a.payment({ id: cancelledId, status: 'cancelled', status_detail: 'by_collector' })
     }
     expect(await a.at(11_000)).toMatchObject({ estado: 'pago' })
     expect(reads).toEqual([a.paymentId, reviewId, cancelledId])
@@ -761,7 +761,7 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
       // Os dois com a referência e o valor da tentativa: o recusado, aplicado, ficaria com ela.
       let down = true
       mp = (id) => {
-        if (id === rejectedId) return a.payment({ id: Number(rejectedId), ...REJECTED })
+        if (id === rejectedId) return a.payment({ id: rejectedId, ...REJECTED })
         if (down) throw new Error('fetch failed')
         return a.payment(change)
       }

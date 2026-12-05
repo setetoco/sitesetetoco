@@ -21,6 +21,11 @@ let payload: Payload
 const startedAt = new Date()
 const SECRET = 'segredo-de-teste-do-webhook'
 const savedSecret = process.env.MERCADOPAGO_WEBHOOK_SECRET
+/**
+ * Dado do comprador que uma resposta do Mercado Pago pode trazer a mais. O tipo que a loja
+ * lê não o tem; ele entra nos dublês para provar que nenhum log o leva.
+ */
+const PAYER_FROM_MP = { payer: { email: 'cliente@exemplo.com.br' } }
 let payments: Map<string, Partial<PaymentResponse>>
 let getCalls: number
 
@@ -110,13 +115,13 @@ async function pending(
     },
   })
   payments.set(paymentId, {
-    id: Number(paymentId),
+    id: paymentId,
     status: 'approved',
     status_detail: 'accredited',
     transaction_amount: 50 * quantity,
     currency_id: 'BRL',
     external_reference: tx.mercadopago!.reference!,
-    payer: { email: 'cliente@exemplo.com.br' } as never,
+    ...PAYER_FROM_MP,
     ...opts.mp,
   })
   return { tx, cart }
@@ -341,7 +346,7 @@ describe('webhook do Mercado Pago: liquidação', () => {
     const before = await stock(productID)
     const tx = await unanswered()
     payments.set(id, {
-      id: Number(id),
+      id,
       status: 'approved',
       status_detail: 'accredited',
       transaction_amount: 50,
@@ -362,7 +367,7 @@ describe('webhook do Mercado Pago: liquidação', () => {
     const id = nextId()
     const tx = await unanswered()
     payments.set(id, {
-      id: Number(id),
+      id,
       status: 'approved',
       transaction_amount: 50,
       currency_id: 'BRL',
@@ -381,12 +386,12 @@ describe('webhook do Mercado Pago: liquidação', () => {
     const id = nextId()
     const tx = await unanswered()
     payments.set(id, {
-      id: Number(id),
+      id,
       status: 'approved',
       transaction_amount: 1,
       currency_id: 'BRL',
       external_reference: tx.mercadopago!.reference!,
-      payer: { email: 'cliente@exemplo.com.br' } as never,
+      ...PAYER_FROM_MP,
     })
     const log = vi.spyOn(payload.logger, 'error')
     const res = await notify(id)
@@ -404,7 +409,7 @@ describe('webhook do Mercado Pago: liquidação', () => {
     const id = nextId()
     const tx = await unanswered()
     payments.set(id, {
-      id: Number(id),
+      id,
       status: 'approved',
       status_detail: 'accredited',
       transaction_amount: 50,
@@ -498,7 +503,7 @@ describe('webhook do Mercado Pago: liquidação', () => {
   test('pagamento desconhecido → 200, nada criado', async () => {
     const id = nextId()
     payments.set(id, {
-      id: Number(id),
+      id,
       status: 'approved',
       external_reference: '1',
       transaction_amount: 50,
@@ -516,13 +521,13 @@ describe('webhook do Mercado Pago: liquidação', () => {
     })
     const id = nextId()
     payments.set(id, {
-      id: Number(id),
+      id,
       status: 'approved',
       status_detail: 'accredited',
       transaction_amount: 50,
       currency_id: 'BRL',
       external_reference: tx.mercadopago!.reference!,
-      payer: { email: 'cliente@exemplo.com.br' } as never,
+      ...PAYER_FROM_MP,
     })
     const error = vi.spyOn(payload.logger, 'error')
     const warn = vi.spyOn(payload.logger, 'warn')
@@ -548,12 +553,12 @@ describe('webhook do Mercado Pago: liquidação', () => {
     async (status) => {
       const id = nextId()
       payments.set(id, {
-        id: Number(id),
+        id,
         status,
         transaction_amount: 50,
         currency_id: 'BRL',
         external_reference: crypto.randomUUID(),
-        payer: { email: 'cliente@exemplo.com.br' } as never,
+        ...PAYER_FROM_MP,
       })
       const error = vi.spyOn(payload.logger, 'error')
       const warn = vi.spyOn(payload.logger, 'warn')
@@ -658,7 +663,7 @@ describe('webhook do Mercado Pago: último item no estoque', () => {
       },
     })
     payments.set(id, {
-      id: Number(id),
+      id,
       status: 'approved',
       transaction_amount: 100,
       currency_id: 'BRL',
@@ -712,7 +717,7 @@ describe('webhook do Mercado Pago: último item no estoque', () => {
       },
     })
     payments.set(id, {
-      id: Number(id),
+      id,
       status: 'approved',
       transaction_amount: 100,
       currency_id: 'BRL',

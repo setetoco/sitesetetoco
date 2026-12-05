@@ -98,11 +98,10 @@ export function fromOrder(order: OrderData): GatewayPayment {
   const payment = order.transactions?.payments?.[0]
   const method = payment?.payment_method
   const detail = payment?.status_detail ?? order.status_detail
-  // Pix que ninguém pagou: a order vem `canceled` ou `failed`, com `expired` nela ou no
-  // pagamento. Para a loja é o cancelado por vencimento (`closedStatus`), e a tela diz
-  // "código Pix vencido": só vale para o Pix. Cartão encerrado por tempo é recusa.
-  const expired =
-    method?.id === 'pix' &&
+  // Encerrada por tempo: a order vem `canceled` ou `failed`, com `expired` nela ou no
+  // pagamento. No Pix é o código que ninguém pagou: para a loja, o cancelado por vencimento
+  // (`closedStatus`), e a tela diz "código Pix vencido". Em outro meio é uma recusa.
+  const timedOut =
     (order.status === 'canceled' || order.status === 'failed') &&
     (order.status_detail === 'expired' || payment?.status_detail === 'expired')
   const status =
@@ -119,8 +118,8 @@ export function fromOrder(order: OrderData): GatewayPayment {
       : undefined
   return {
     id: order.id,
-    status: expired ? 'cancelled' : status,
-    status_detail: expired ? 'expired' : detail,
+    status: timedOut ? (method?.id === 'pix' ? 'cancelled' : 'rejected') : status,
+    status_detail: timedOut ? 'expired' : detail,
     external_reference: order.external_reference,
     transaction_amount: amountOf(order.total_amount),
     currency_id: order.currency,

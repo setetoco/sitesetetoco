@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { Payment } from 'mercadopago'
+import { Order } from 'mercadopago'
 import { getPayload, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -108,8 +108,15 @@ let otherToken: string
 const EMAIL = 'cliente@exemplo.com.br'
 const PASSWORD = 'senha-de-teste'
 
-/** Resposta do MP ao ler o Pix (`Payment.get` do SDK, sem rede): pendente e válido por padrão. */
-let mpPayment: (id: string) => Record<string, unknown>
+/** O Pix como está no MP: pendente por padrão. Vira a order que o `Order.get` do SDK devolve. */
+type MpPix = {
+  status?: string
+  status_detail?: string
+  external_reference?: string
+  date_of_expiration?: string
+  qr?: { qr_code?: string; qr_code_base64?: string; ticket_url?: string }
+}
+let mpPayment: (id: string) => MpPix
 let mpReads: string[]
 const savedToken = process.env.MERCADOPAGO_ACCESS_TOKEN
 
@@ -160,10 +167,25 @@ beforeAll(async () => {
 beforeEach(() => {
   process.env.MERCADOPAGO_ACCESS_TOKEN = 'TEST-sentinela-nao-real'
   mpReads = []
-  mpPayment = () => ({ status: 'pending' })
-  vi.spyOn(Payment.prototype, 'get').mockImplementation((async ({ id }: { id: string }) => {
+  mpPayment = () => ({})
+  // Sem rede: a order de um Pix, no formato da API de Orders (a tradução é a de verdade).
+  vi.spyOn(Order.prototype, 'get').mockImplementation((async ({ id }: { id: string }) => {
     mpReads.push(String(id))
-    return mpPayment(String(id))
+    const pix = mpPayment(String(id))
+    return {
+      id: String(id),
+      status: pix.status ?? 'action_required',
+      status_detail: pix.status_detail ?? 'waiting_transfer',
+      external_reference: pix.external_reference,
+      transactions: {
+        payments: [
+          {
+            date_of_expiration: pix.date_of_expiration,
+            payment_method: { id: 'pix', type: 'bank_transfer', ...pix.qr },
+          },
+        ],
+      },
+    }
   }) as never)
 })
 afterEach(() => vi.restoreAllMocks())
@@ -230,15 +252,10 @@ async function pendingPix(opts: { customer?: User } = {}) {
     },
   })
   const expiresAt = new Date(Date.now() + 60 * 60_000).toISOString()
-  mpPayment = (id) => ({
-    id: Number(id),
-    status: 'pending',
-    status_detail: 'pending_waiting_transfer',
+  mpPayment = () => ({
     external_reference: reference,
     date_of_expiration: expiresAt,
-    point_of_interaction: {
-      transaction_data: { qr_code: 'copia-e-cola', qr_code_base64: 'aW1n', ticket_url: 'x' },
-    },
+    qr: { qr_code: 'copia-e-cola', qr_code_base64: 'aW1n', ticket_url: 'x' },
   })
   // O que a tela manda: sem CPF, com o frete que o cliente vê (aqui, o da tentativa).
   const body = {
@@ -319,17 +336,11 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
 
   test.each([
     ['vencido', { date_of_expiration: new Date(Date.now() - 60_000).toISOString() }],
-    ['cancelado no MP', { status: 'cancelled', status_detail: 'expired' }],
-    ['pago', { status: 'approved', status_detail: 'accredited' }],
+    ['cancelado no MP', { status: 'canceled', status_detail: 'expired' }],
+    ['pago', { status: 'processed', status_detail: 'accredited' }],
     ['de outra tentativa', { external_reference: 'outra-referencia' }],
-    [
-      'sem a imagem do QR (a tela mostraria um QR quebrado)',
-      { point_of_interaction: { transaction_data: { qr_code: 'copia-e-cola' } } },
-    ],
-    [
-      'sem o código copia e cola',
-      { point_of_interaction: { transaction_data: { qr_code_base64: 'aW1n' } } },
-    ],
+    ['sem a imagem do QR (a tela mostraria um QR quebrado)', { qr: { qr_code: 'copia-e-cola' } }],
+    ['sem o código copia e cola', { qr: { qr_code_base64: 'aW1n' } }],
   ])('Pix %s → { reference: null }', async (_, mp) => {
     const { body } = await pendingPix()
     const read = mpPayment

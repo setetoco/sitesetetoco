@@ -78,7 +78,7 @@ const fakeGateway = (): MercadoPagoGateway => ({
     // Cartão que o MP recusa ou cancela já na resposta (201 com status final).
     const final = CARD_OUTCOME[body.token ?? '']
     return {
-      id: 987654321,
+      id: '987654321',
       status: final?.status ?? (pix ? 'pending' : 'approved'),
       status_detail: final?.detail ?? (pix ? 'pending_waiting_transfer' : 'accredited'),
       payment_method_id: body.payment_method_id,
@@ -302,7 +302,7 @@ beforeEach(() => {
     })
     const tx = docs[0]!
     return {
-      id: Number(id),
+      id,
       status: 'cancelled',
       status_detail: 'by_collector',
       transaction_amount: tx.amount! / 100,
@@ -806,10 +806,10 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     const inventory = (await payload.findByID({ collection: 'products', id: productID })).inventory
     const { cart, old } = await unansweredAttempt(3)
     const paymentId = String(Date.now())
-    search = async () => [{ id: Number(paymentId), status: 'approved', payment_method_id: 'pix' }]
+    search = async () => [{ id: paymentId, status: 'approved', payment_method_id: 'pix' }]
     // Liquida só pelo pagamento lido (getPayment), nunca pelo resultado da busca.
     getPaid = async () => ({
-      id: Number(paymentId),
+      id: paymentId,
       status: 'approved',
       status_detail: 'accredited',
       transaction_amount: old.amount! / 100,
@@ -843,9 +843,9 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
   async function twoApprovedFound() {
     const { cart, old } = await unansweredAttempt(3)
     const [first, second] = [String(Date.now()), String(Date.now() + 1)]
-    search = async () => [first, second].map((id) => ({ id: Number(id), status: 'approved' }))
+    search = async () => [first, second].map((id) => ({ id, status: 'approved' }))
     const approved = (id: string): Partial<PaymentResponse> => ({
-      id: Number(id),
+      id,
       status: 'approved',
       status_detail: 'accredited',
       transaction_amount: old.amount! / 100,
@@ -1533,7 +1533,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     getPaid = async (id) => {
       if (id === paymentId) throw new Error('fetch failed')
       return {
-        id: Number(id),
+        id,
         status: 'approved',
         status_detail: 'accredited',
         transaction_amount: other.amount! / 100,
@@ -1585,7 +1585,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
       finished++
       const tx = byPayment.get(id)!
       return {
-        id: Number(id),
+        id,
         status: 'pending',
         status_detail: 'pending_waiting_transfer',
         transaction_amount: tx.amount! / 100,
@@ -1660,7 +1660,7 @@ async function staleAttempt(
   getPaid = async () => {
     if (mp instanceof Error) throw mp
     return {
-      id: Number(paymentId),
+      id: paymentId,
       transaction_amount: old.amount! / 100,
       currency_id: 'BRL',
       external_reference: old.mercadopago!.reference!,
@@ -2132,7 +2132,7 @@ describe('carrinho comprado por um Pix: os outros Pix pendentes dele são cancel
     getPaid = async (id) => {
       const tx = id === paidId ? paid : old
       return {
-        id: Number(id),
+        id,
         transaction_amount: tx.amount! / 100,
         currency_id: 'BRL',
         external_reference: tx.mercadopago!.reference!,
@@ -2334,7 +2334,7 @@ describe('carrinho comprado por um Pix: os outros Pix pendentes dele são cancel
       const { cart, open, openId, paid, paidId } = await paidAndOpenPix()
       const txOf = (id: string) => (id === paidId ? paid : open)
       const pending = async (id: string) => ({
-        id: Number(id),
+        id,
         transaction_amount: txOf(id).amount! / 100,
         currency_id: 'BRL',
         external_reference: txOf(id).mercadopago!.reference!,

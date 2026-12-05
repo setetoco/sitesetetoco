@@ -1,4 +1,4 @@
-import { CardToken, MercadoPagoConfig } from 'mercadopago'
+import { CardToken, MercadoPagoConfig, Order } from 'mercadopago'
 import { createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
@@ -92,8 +92,8 @@ async function pay(payment: Record<string, unknown>, opts: { cart?: Cart; number
     data: {
       cart: cart as never,
       currency: 'BRL',
-      // Pagador diferente da conta vendedora (regra do sandbox). Domínio `@testuser.com`
-      // é recusado pela API de Payments com credencial de teste (403, código 4390).
+      // Pagador diferente da conta vendedora. A Orders aceita qualquer e-mail válido
+      // (medido em 05/12/2026 com a conta vendedor de teste).
       customerEmail: `comprador-${Date.now()}@gmail.com`,
       billingAddress: {} as never,
     },
@@ -111,8 +111,14 @@ async function deliver(paymentId: string) {
 const transaction = (id: unknown) =>
   payload.findByID({ collection: 'transactions', id: id as number, depth: 0 })
 
-/** O pagamento como está no MP agora. */
+/** O pagamento como está no MP agora, no formato que a loja lê. */
 const realPayment = (id: unknown) => mercadoPagoGateway().getPayment(String(id))
+
+/** A order como o MP a guarda (itens, entrega, total pago): o que a tradução não traz. */
+const realOrder = (id: unknown) =>
+  new Order(
+    new MercadoPagoConfig({ accessToken: process.env.MERCADOPAGO_ACCESS_TOKEN!.trim() }),
+  ).get({ id: String(id) })
 
 beforeAll(async () => {
   if (!process.env.MERCADOPAGO_ACCESS_TOKEN?.trim()) {
@@ -174,6 +180,13 @@ describe('Mercado Pago no sandbox', () => {
       transaction_amount: cardCents() / 100,
       installments: 1,
     })
+    // No MP: os itens (produto + frete) vão, porque no cartão somam o total cobrado.
+    const items = (await realOrder(result.paymentID)).items ?? []
+    const freight = items.find((i) => i.external_code === `frete-${SHIPPING.service}`)
+    expect(freight).toMatchObject({ title: expect.any(String) })
+    expect(Number(freight!.unit_price)).toBe(shippingCents / 100)
+    const itemsSum = items.reduce((sum, i) => sum + Number(i.unit_price) * Number(i.quantity), 0)
+    expect(Math.round(itemsSum * 100)).toBe(cardCents())
 
     const res = await deliver(String(result.paymentID))
     expect(res.status).toBe(200)
@@ -219,12 +232,13 @@ describe('Mercado Pago no sandbox', () => {
       external_reference: (await transaction(result.transactionID)).mercadopago?.reference,
     })
     // Só relatório: o que o comprador pagaria no total nesta conta de teste (juros ou não).
+    const order = await realOrder(result.paymentID)
     process.stderr.write(
-      `[sandbox] 3x: transaction_amount ${real.transaction_amount}, parcela ${real.transaction_details?.installment_amount}, total pago ${real.transaction_details?.total_paid_amount}\n`,
+      `[sandbox] 3x: total ${order.total_amount}, total pago pelo comprador ${order.total_paid_amount}\n`,
     )
   })
 
-  test('Pix: pendente com QR e validade de 1 h; valor = produtos com desconto + frete cheio; item de frete aceito pelo MP', async () => {
+  test('Pix: pendente com QR e validade de 1 h; valor = produtos com desconto + frete cheio; sem itens (não somam o total com desconto)', async () => {
     const before = Date.now()
     const { result } = await pay({ method: 'pix' })
     expect(result).toMatchObject({ status: 'pending' })
@@ -236,18 +250,13 @@ describe('Mercado Pago no sandbox', () => {
     expect(minutes).toBeLessThan(62)
     expect((await transaction(result.transactionID)).amount).toBe(pixCents())
 
-    // No MP: cobra o valor do Pix, e os itens (produto cheio + frete) somam mais que ele.
+    // No MP: cobra o valor do Pix. Os itens (produto cheio + frete) somariam mais que ele, e
+    // a Orders recusa a order cujos itens não somam o total: no Pix com desconto eles não vão.
     const real = await realPayment(result.paymentID)
     expect(real.transaction_amount).toBe(pixCents() / 100)
-    const items = real.additional_info?.items ?? []
-    expect(items).toContainEqual(
-      expect.objectContaining({ id: `frete-${SHIPPING.service}`, title: expect.any(String) }),
-    )
-    const freight = items.find((i) => i.id === `frete-${SHIPPING.service}`)!
-    expect(Number(freight.unit_price)).toBe(shippingCents / 100)
-    const itemsSum = items.reduce((sum, i) => sum + Number(i.unit_price) * Number(i.quantity), 0)
-    expect(Math.round(itemsSum * 100)).toBe(cardCents())
-    expect(itemsSum).toBeGreaterThan(real.transaction_amount!)
+    const order = await realOrder(result.paymentID)
+    expect(order.items ?? []).toEqual([])
+    expect(order.total_amount).toBe((pixCents() / 100).toFixed(2))
 
     // pendente no MP: o webhook não muda nada
     await deliver(String(result.paymentID))
@@ -268,11 +277,13 @@ describe('Mercado Pago no sandbox', () => {
     expect((await transaction(second.result.transactionID)).status).toBe('pending')
   })
 
-  test('endereço com número "S/N" é aceito pelo MP e chega como está', async () => {
+  test('endereço com número "S/N" é aceito pelo MP', async () => {
+    // A Orders valida o corpo na criação (um campo recusado dá 400 e nenhum Pix nasce) e
+    // só devolve o endereço na resposta da criação, nunca na leitura (medido em 05/12/2026):
+    // a prova é a order criada e o número guardado na transação.
     const { result } = await pay({ method: 'pix' }, { number: 'S/N' })
     expect(result).toMatchObject({ status: 'pending' })
-    const real = await realPayment(result.paymentID)
-    expect(real.additional_info?.payer?.address?.street_number).toBe('S/N')
+    expect((await realPayment(result.paymentID)).status).toBe('pending')
     expect((await transaction(result.transactionID)).delivery?.number).toBe('S/N')
   })
 
