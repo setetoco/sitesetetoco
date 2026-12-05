@@ -10,7 +10,7 @@
 
 **Spec:** este arquivo é o desenho: o levantamento (seções 1 a 5), as decisões aprovadas pelo dono (seção 6) e as medições da Tarefa 1 (seção 7). O desenho de origem do checkout é `docs/superpowers/specs/2026-11-16-checkout-design.md`.
 
-**Estado (05/12/2026):** decisões da seção 6 aprovadas pelo dono. Tarefa 1 feita até o passo 3; o passo 4 (webhook real) espera o dono marcar o evento e ligar o túnel. Nada do código da loja foi tocado.
+**Estado (05/12/2026):** decisões da seção 6 aprovadas pelo dono. Tarefa 1 (medições) concluída; as Tarefas 2 a 7 esperam o OK do dono. Nada do código da loja foi tocado.
 
 ## Global Constraints
 
@@ -85,7 +85,7 @@ Por que é contido: os testes trocam o `MercadoPagoGateway` (`adapter.ts:61`, `s
 - **Formato:** `type: "order"`, `action` como `order.processed`, `data.id` com o id da order (prefixo `ORD`), também na query string. Fonte: doc de notificações da Orders.
 - **Assinatura:** a mesma de hoje. `x-signature` (`ts` e `v1`), `x-request-id`, manifest `id:<data.id>;request-id:<x-request-id>;ts:<ts>;`, HMAC-SHA256 com a chave secreta. O `WebhookSignatureValidator` do SDK, que a loja já usa, serve.
 - **Resposta:** 200 ou 201 em até 22 segundos; reenvio a cada 15 minutos.
-- **Não verificado:** se o id em maiúsculas (`ORD…`) entra no manifest como veio ou em minúsculas. Só uma notificação real, pelo túnel, responde (Tarefa 1).
+- **Medido (05/12/2026):** o id chega em maiúsculas (`ORD…`) na query e no corpo, mas a assinatura só confere com o id **em minúsculas** no manifest. Detalhes na seção 7, medição 4.
 
 ## 4. Idempotência e status
 
@@ -158,7 +158,7 @@ Por que é contido: os testes trocam o `MercadoPagoGateway` (`adapter.ts:61`, `s
 | 1c. Idempotência pelo SDK | Mesma chave e mesmo corpo: a mesma order. Corpo diferente: `MPIdempotencyError`, `status: 409`. |
 | 2. Atraso da busca | 5 de 5 achadas, em 4, 6, 7, 10 e 13 segundos. Nenhum erro. Na hora (1 s), não acha. |
 | 3. E-mail qualquer | 3 de 3 orders com e-mail `@gmail.com` criadas e aprovadas. |
-| 4. Webhook real | Pendente: espera o dono (evento "Order (Mercado Pago)" e túnel). |
+| 4. Webhook real | 4 notificações reais pelo túnel (2 por order: um Pix e um cartão aprovados). Query: `type=order` e `data.id` em maiúsculas (32 caracteres). Corpo: `type: "order"`, `action: "order.processed"`, `data.id` igual ao da query. `ts` do `x-signature` em segundos (10 dígitos). **Assinatura: com o id como veio, falha (4 de 4); com o id em minúsculas, confere (4 de 4)**, tanto no HMAC feito à mão quanto no `WebhookSignatureValidator` do SDK. A loja de hoje respondeu 401 às quatro. Chegaram duas notificações iguais por order, no mesmo segundo; nenhuma `order.action_required` do Pix foi vista. |
 
 ---
 
@@ -171,8 +171,8 @@ Por que é contido: os testes trocam o `MercadoPagoGateway` (`adapter.ts:61`, `s
 - [x] **Step 1:** criar uma order recusada (`OTHE`) pelo SDK 3.6.1 e anotar o que o erro traz. Feito em 05/12/2026: seção 7, medições 1, 1b e 1c.
 - [x] **Step 2:** criar uma order e repetir `order.search` pela referência a cada 5 segundos até achar. Feito: seção 7, medição 2.
 - [x] **Step 3:** criar uma order de cartão com `comprador-<ts>@gmail.com`. Feito: seção 7, medição 3.
-- [ ] **Step 4:** com o túnel ligado e o evento "Order (Mercado Pago)" marcado pelo dono, receber uma notificação real e conferir a assinatura com o `data.id` como veio e em minúsculas. Anotar qual passa. **Parado aqui: espera o dono.**
-- [ ] **Step 5:** registrar o resultado do passo 4 na seção 7 e levar ao dono o que mudar a Tarefa 5.
+- [x] **Step 4:** com o túnel ligado e o evento "Order (Mercado Pago)" marcado pelo dono, receber uma notificação real e conferir a assinatura com o `data.id` como veio e em minúsculas. Anotar qual passa. Feito em 05/12/2026: seção 7, medição 4.
+- [x] **Step 5:** registrar o resultado do passo 4 na seção 7 e levar ao dono o que mudar a Tarefa 5. Feito em 05/12/2026.
 
 ### Task 2: Tradução da order (`orderMapping.ts`)
 
@@ -205,7 +205,8 @@ Por que é contido: os testes trocam o `MercadoPagoGateway` (`adapter.ts:61`, `s
 
 Regra da repetição (proteção principal contra cobrar duas vezes, junto com o id salvo):
 
-- Chave de idempotência = referência da tentativa, a mesma em todas as repetições; o corpo é o mesmo objeto.
+- Chave de idempotência = referência da tentativa, a mesma em todas as repetições.
+- **O corpo repetido é idêntico, byte a byte** (dono, 05/12/2026): o corpo é montado e serializado uma vez só, antes da 1ª chamada, e o mesmo texto vai em todas as repetições. Nada de hora, validade ou valor recalculado entre tentativas: corpo diferente com a mesma chave dá 409. A validade do Pix vai como duração (`expiration_time: "PT60M"`), não como data, então não muda com o relógio.
 - Repete só o que pode ter criado a order sem responder: tempo esgotado, falha de rede, 5xx e 429 (este respeitando o `Retry-After`).
 - Até 2 repetições (3 chamadas), 10 segundos por chamada, teto total de 25 segundos. Os números ficam em constantes com nome, fixadas pelos testes.
 - Nunca repete 4xx. 402 com order é recusa; 409 lança (`status: 409`: a chave já foi usada, a order pode existir).
@@ -232,7 +233,7 @@ Regra contra a cobrança dupla (revista com o dono em 05/12/2026):
 3. **`PREVIOUS_ATTEMPT_GRACE_MS` continua em 120 000, valendo só para a tentativa sem id.** Motivo: a busca achou a order em até 13 segundos em 5 medições na conta de teste, não há medida de produção, e o caso ficou raro; 2 minutos dão uma folga de 9 vezes. Antes de a espera passar, a tentativa nova é recusada com "em andamento", como hoje. O comentário da constante passa a dizer isso.
 4. **Busca vazia depois da espera** fecha a tentativa como falha, como hoje. Se a order aparecer depois (webhook), o `settlePayment` a aplica na tentativa fechada, como hoje.
 5. **409 na criação** (chave já usada): a order pode existir. A tentativa fica pendente e a resposta é "aguarde"; nunca recusa.
-6. **`processing`** (cartão em análise): pendente com id salvo; a tela espera pelo `/checkout/estado`, que lê pelo id.
+6. **`processing`** (cartão em análise; dono, 05/12/2026): pendente com id salvo. A tela mostra "em análise" e não trava: o resultado chega pelo webhook (e, de apoio, pelo `/checkout/estado`, que lê pelo id). Aprovado leva à Confirmação; recusado mostra o texto da recusa e deixa pagar de novo. A tradução `processing → in_process` é da Tarefa 2; o texto e o comportamento da tela são conferidos na Tarefa 6 (teste) e na Tarefa 7 (navegador).
 
 - [ ] **Step 1:** testes que falham: recusa devolvida pelo gateway fecha a tentativa como recusada e responde com o `statusDetail`; resposta `in_process` grava o id e deixa a tentativa pendente; `GatewayError` com `status: 409` deixa a tentativa pendente e responde "aguarde"; `GatewayError` com `status: 402` sem order deixa pendente (pode existir); tentativa anterior **com** id é lida pelo id e nunca pela busca; tentativa anterior **sem** id, mais nova que a espera, recusa a tentativa nova sem buscar; mais velha que a espera, busca pela referência; busca que acha uma order aprovada aplica e responde "já comprado".
 - [ ] **Step 2:** rodar. Esperado: falha.
@@ -245,7 +246,13 @@ Regra contra a cobrança dupla (revista com o dono em 05/12/2026):
 - Modify: `src/payments/mercadopago/webhook.ts`, `tests/helpers/mercadopagoWebhook.ts`
 - Test: `tests/int/mercadopago-webhook.int.spec.ts`
 
-- [ ] **Step 1:** testes que falham: `type=order` com assinatura válida lê a order e aplica; `type=payment` responde 200 e ignora; assinatura inválida responde 401; id no formato decidido na Tarefa 1.
+Regras medidas na Tarefa 1 (seção 7, medição 4):
+
+- A assinatura é conferida com o `data.id` **em minúsculas**; a order é lida no Mercado Pago com o id **como veio** (maiúsculas). São dois usos do mesmo valor: o helper de teste (`tests/helpers/mercadopagoWebhook.ts`) assina como o Mercado Pago, com o id em minúsculas.
+- Chegam notificações repetidas da mesma order no mesmo segundo: aplicar duas vezes dá o mesmo resultado (um pedido só).
+- O corpo da notificação traz o status, mas a loja nunca confia nele: lê a order pelo id.
+
+- [ ] **Step 1:** testes que falham: `type=order` com o id em maiúsculas e a assinatura feita sobre o id em minúsculas é aceita, e a order é lida com o id em maiúsculas; a mesma notificação assinada sobre o id em maiúsculas responde 401; duas notificações iguais seguidas criam um pedido só; status do corpo diferente do da order lida: vale o da order; `type=payment` responde 200 e ignora; assinatura inválida ou vencida responde 401.
 - [ ] **Step 2:** rodar. Esperado: falha.
 - [ ] **Step 3:** implementar. Rodar o arquivo inteiro. Esperado: passa.
 - [ ] **Step 4:** prova de quebra; commit.
@@ -292,5 +299,5 @@ Regra contra a cobrança dupla (revista com o dono em 05/12/2026):
 
 1. Dono: marcar o evento "Order (Mercado Pago)" no webhook da aplicação nova e manter o túnel ligado na Tarefa 1 (passo 4) e na Tarefa 7 (passo 2).
 2. Dono: aprovar a tabela de recusas (Tarefa 6) e ligar o parcelamento sem acréscimo até 3x na conta de teste (decisão 5).
-3. O passo 4 da Tarefa 1 (webhook real) pode mudar a Tarefa 5.
+3. O túnel rápido muda de endereço a cada vez: na Tarefa 7 o dono salva a URL nova no painel. As 4 notificações de teste de 05/12 receberam 401 e o Mercado Pago vai reenviá-las por um tempo para um endereço que não existe mais; não afeta nada.
 4. Hospedagem (etapa 23): a criação pode levar até 25 segundos (repetição da Tarefa 3); o limite de tempo da função precisa caber.
