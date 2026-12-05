@@ -185,6 +185,46 @@ async function expectNoAxeViolations(page: Page) {
 }
 
 test.describe('frete no carrinho', () => {
+  // G10c-carrinho: o CEP é conferido ao sair do campo; o erro que entra (ou sai) move o que
+  // está abaixo dele 26 px (46 px em 320 px, onde a mensagem quebra em 2 linhas) entre
+  // apertar e soltar, e o clique se perdia (medido no Chrome). "Calcular" fica na linha do campo.
+  test('clicar em "Finalizar compra" logo depois de digitar um CEP incompleto, com o cursor ainda nele, vai ao checkout', async ({
+    page,
+  }) => {
+    await guideInCartPage(page)
+    await expectHydrated(calculateButton(page))
+    await cepField(page).click()
+    await cepField(page).pressSequentially('2004')
+    await expect(cepField(page)).toBeFocused()
+    await summary(page).getByRole('link', { name: 'Finalizar compra' }).click({ delay: 150 })
+
+    await expect(page).toHaveURL(`${base}/checkout/entrega`)
+  })
+
+  for (const [width, height] of [
+    [DESKTOP.width, DESKTOP.height],
+    [MOBILE.width, MOBILE.height],
+  ]) {
+    test(`clicar em "Continuar comprando" logo depois de completar o CEP que estava com erro, com o cursor ainda nele, vai à loja (${width} px)`, async ({
+      page,
+    }) => {
+      await guideInCartPage(page)
+      await page.setViewportSize({ width, height })
+      await expectHydrated(calculateButton(page))
+      await cepField(page).click()
+      await cepField(page).pressSequentially('2004')
+      await page.keyboard.press('Tab')
+      await expect(cepField(page)).toHaveAttribute('aria-invalid', 'true')
+      // O erro sai quando o foco deixar o campo: o que está abaixo sobe.
+      await cepField(page).click()
+      await cepField(page).pressSequentially('0020')
+      await expect(cepField(page)).toHaveValue(RIO.masked)
+      await summary(page).getByRole('link', { name: 'Continuar comprando' }).click({ delay: 150 })
+
+      await expect(page).toHaveURL(`${base}/shop`)
+    })
+  }
+
   test('CEP → opções → escolher → total muda (página e barra do celular)', async ({ page }) => {
     await guideInCartPage(page)
     await expectSummary(page, 'Calcule pelo CEP', 'R$ 32,90', 'R$ 31,26 no Pix (5% de desconto)')

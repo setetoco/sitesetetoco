@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useId, useRef, useState, type ReactNode } from 'react'
 
+import { keepFocusOnPress } from '@/components/store/keepFocusOnPress'
 import { Price } from '@/components/store/Price'
 import { SkeletonText } from '@/components/store/Skeleton'
 import { ValueAnnouncer } from '@/components/store/ValueAnnouncer'
@@ -300,7 +301,15 @@ export function CartSummary({
   const { totalCents, pixCents } = orderTotals(subtotalCents, chosen?.cents ?? null)
   return (
     <>
-      <aside aria-labelledby={headingId} className={BOX.frame}>
+      {/* O CEP do "Calcular entrega" é conferido ao sair do campo: o erro que entra ou sai
+          move o que está abaixo dele. Apertar um botão ou link do resumo com o ponteiro não
+          tira o foco do campo, senão "Finalizar compra" e "Continuar comprando" saíam de
+          baixo do ponteiro antes de soltar e o clique se perdia (`keepFocusOnPress`). */}
+      <aside
+        aria-labelledby={headingId}
+        className={BOX.frame}
+        onMouseDownCapture={keepFocusOnPress}
+      >
         <h2 id={headingId} className={BOX.title}>
           Resumo do pedido
         </h2>

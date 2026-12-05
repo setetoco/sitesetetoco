@@ -175,6 +175,22 @@ function deferred() {
 }
 
 describe('ShippingCalculator — digitar o CEP', () => {
+  // G10c-carrinho: medido no Chrome (tests/e2e/shipping.e2e.spec.ts): o erro do CEP, que
+  // entra ou sai quando o foco deixa o campo, movia "Finalizar compra" e "Continuar
+  // comprando" entre apertar e soltar, e o clique se perdia.
+  test('apertar um botão ou link do resumo com o ponteiro não tira o foco do CEP; apertar o campo, sim', async () => {
+    renderPage(cartWith(vela()))
+    await screen.findByText('1 item')
+    for (const name of ['Finalizar compra', 'Continuar comprando']) {
+      expect([name, fireEvent.mouseDown(within(summary()).getByRole('link', { name }))]).toEqual([
+        name,
+        false,
+      ])
+    }
+    expect(fireEvent.mouseDown(calcButton())).toBe(false)
+    expect(fireEvent.mouseDown(cepInput())).toBe(true)
+  })
+
   test('rótulo "Calcular entrega", campo de CEP com máscara e teclado numérico, botão "Calcular"', async () => {
     renderPage(cartWith(vela()))
     await screen.findByText('1 item')

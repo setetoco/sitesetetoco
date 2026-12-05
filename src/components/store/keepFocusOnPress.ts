@@ -1,11 +1,13 @@
 /**
  * Para o `onMouseDownCapture` de uma caixa cujos campos são conferidos ao sair deles
- * (o formulário da Entrega, `mode: 'onBlur'`; o formulário de cartão do Mercado Pago):
+ * (o formulário da Entrega e o resumo do carrinho, `mode: 'onBlur'`; o formulário de
+ * cartão do Mercado Pago):
  * apertar um botão, link ou rótulo com o ponteiro não tira o foco do campo em que o
  * cliente está. Sem isto, o apertar tira o foco, o erro do blur entra (ou sai), a tela
  * muda de altura e o controle sai de baixo do ponteiro antes de soltar: o clique se
  * perde (medido no Chrome: na Entrega, o "Continuar", o "Trocar CEP" e o "Voltar ao
- * carrinho" desciam 26 px; no Cartão, o "Pagar"). O clique segue normal; o campo é
+ * carrinho" desciam 26 px; no Cartão, o "Pagar"; no carrinho, "Finalizar compra" e
+ * "Continuar comprando"). O clique segue normal; o campo é
  * conferido quando o foco sair dele (ou no envio), e o teclado não muda. Quem depende
  * de o foco ir ao controle clicado cuida disso por conta própria (a caixa "Sem
  * número" da Entrega). Provado com mouse no Chrome; celular de verdade e Safari: nota
