@@ -44,7 +44,8 @@ const PAGO: CheckoutStatus = {
 }
 const RECUSADO: CheckoutStatus = {
   estado: 'recusado',
-  statusDetail: 'cc_rejected_insufficient_amount',
+  statusDetail: 'insufficient_amount',
+  forma: 'card',
 }
 
 test.beforeAll(async ({ request }) => {

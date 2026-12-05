@@ -10,7 +10,7 @@
 
 **Spec:** este arquivo é o desenho: o levantamento (seções 1 a 5), as decisões aprovadas pelo dono (seção 6) e as medições da Tarefa 1 (seção 7). O desenho de origem do checkout é `docs/superpowers/specs/2026-11-16-checkout-design.md`.
 
-**Estado (05/12/2026, tarde):** Tarefas 1 a 5 feitas, com commit (`21d2029`, `530e1c9`, `211b331`, `c8e2780`), sem push. Próximo: Tarefa 6, passo 1 (Parada 2: tabela de recusas com o dono). O `test:net` do Mercado Pago ficou pendente na Tarefa 5: o sandbox do Melhor Envio parou de cotar ("Serviço indisponível no momento" em todo serviço e rota, 05/12 às 15:50), e o teste precisa do frete antes de chegar ao Mercado Pago. O branch não vai para produção antes da Tarefa 7.
+**Estado (05/12/2026, tarde):** Tarefas 1 a 6 feitas, com commit, sem push. Próximo: Tarefa 7 até a Parada 3 (frete falso no `test:net`, túnel novo; o dono salva a URL antes da compra de ponta a ponta). O `test:net` do Mercado Pago ficou pendente na Tarefa 5: o sandbox do Melhor Envio parou de cotar ("Serviço indisponível no momento" em todo serviço e rota, 05/12 às 15:50), e o teste precisa do frete antes de chegar ao Mercado Pago. O branch não vai para produção antes da Tarefa 7.
 
 ## Global Constraints
 
@@ -281,7 +281,7 @@ Ficou de fora, de propósito:
 
 - **Bairro e complemento no corpo de ida** (achado menor do especialista): pediria trocar o formato do corpo que o `initiatePayment` monta e as dezenas de testes que o conferem. Fica como nota para a lista de qualidade da etapa 24.
 - **Renomear os tipos `PaymentResponse`/`PaymentSearchResult`** nos arquivos que os usam: são só nomes; ficam como estão.
-- **O emissor do cartão (`issuerID`)** ainda é validado na entrada e enviado pela tela, mas não vai mais ao Mercado Pago: sai do contrato junto com a tela, na Tarefa 6.
+- **O emissor do cartão (`issuerID`)**: saiu do contrato e da tela na Tarefa 6.
 - **Pedido sem valor a cobrar** (erro de cálculo da loja, hoje inalcançável): a tradução lança antes de qualquer chamada, mas a tentativa fica pendente por 2 minutos em vez de fechar na hora. É o lado seguro; fica assim.
 - **`docs/stack.md` e o comentário de `adapter.ts`** ainda citam a API de Payments: entram nos documentos da Tarefa 7.
 
@@ -313,10 +313,10 @@ Regras medidas na Tarefa 1 (seção 7, medição 4):
 - Modify: `src/lib/checkout/cardMessages.ts`, `src/lib/checkout/contract.ts`, `src/components/Checkout/CardPanel.tsx`, `src/components/Checkout/api.ts`
 - Test: `tests/int/card-messages.int.spec.ts`, `tests/int/checkout-card.int.spec.tsx`, `tests/int/checkout-api.int.spec.ts`
 
-- [ ] **Step 1:** levar ao dono a tabela "código novo → texto já aprovado" (lista oficial de motivos de recusa da Orders: `bad_filled_card_data`, `invalid_card_token`, `high_risk`, `rejected_by_issuer`, `required_call_for_authorize`, `max_attempts_exceeded`, `card_disabled`, `insufficient_amount`, `amount_limit_exceeded`, `processing_error`, `invalid_installments`, `3ds_challenge_expired`, `card_insufficient_amount`, e `expired` para o cartão encerrado por tempo). Só segue com o OK.
-- [ ] **Step 1b:** decidir onde traduzir o motivo. O `status_detail` hoje passa como a Orders o dá; `src/components/Checkout/ConfirmationView.tsx` ainda decide pelo prefixo `cc_` e pela lista `PANEL_ONLY`, com códigos da Payments. Proposta: traduzir o motivo na borda (`orderMapping.ts`) para as chaves que a loja já usa, e conferir a Confirmação e os testes dela.
-- [ ] **Step 2:** testes que falham: cada código novo dá o texto aprovado; código desconhecido dá o genérico; a tela manda o tipo do cartão e o servidor recusa o que não for crédito.
-- [ ] **Step 3:** implementar; rodar; prova de quebra; commit.
+- [x] **Step 1:** tabela "código novo → texto" aprovada pelo dono (05/12/2026), com os códigos medidos no sandbox por titular de teste: OTHE/BLAC/UNSU `rejected_by_issuer`; CALL `required_call_for_authorize`; FUND `insufficient_amount`; SECU/EXPI/FORM/CARD `bad_filled_card_data`; INST `invalid_installments`; DUPL `processing_error`; LOCK `card_disabled`; CTNA `invalid_card_token`; ATTE `max_attempts_exceeded`; CONT `processing/in_process`. Textos novos do dono: `processing_error` → "Não conseguimos confirmar este pagamento. Antes de tentar de novo, confira no app do seu cartão se a compra foi aprovada." (também na Confirmação; ele é erro técnico na doc e o duplicado no sandbox); `invalid_card_token` → "Confira os dados do cartão e tente de novo.".
+- [x] **Step 1b:** decisão do dono: o `status_detail` fica gravado como o Mercado Pago o mandou e a tela aprende os códigos novos (`cardMessages.ts`). A Confirmação só mostra o motivo do cartão com `forma: 'card'` (saiu o atalho pelo prefixo `cc_`); `PANEL_ONLY` = `invalid_installments` e `cc_rejected_duplicated_payment`. Saíram as chaves que só a API de Payments mandava; ficam `cc_rejected_other_reason` e `cc_rejected_duplicated_payment`, que a página oficial da Orders lista.
+- [x] **Step 2:** testes vermelhos para cada código, a Confirmação, o `issuerID` fora do contrato e da tela, e o alerta da busca vazia (Parada 2, decisão 3 do dono: manter a espera de 2 min e registrar no log, só com o id da transação, cada tentativa fechada como "sem cobrança" por busca vazia). **Fora, por decisão minha:** a tela mandar o tipo do cartão e o servidor recusar o que não for crédito; o Brick já recusa débito (provado no `card-brick.net`) e um débito que passasse seria recusado pelo próprio Mercado Pago, com o texto de recusa.
+- [x] **Step 3:** implementado; 23 provas de quebra, todas pegas; `--changed f00ba66`: 66 arquivos, 1 875 testes; tsc 0, lint 0/47, knip 0; e2e do pagamento e da Confirmação sozinho: 26 de 26 na 2ª rodada (na 1ª, o "recusado → Voltar ao pagamento" estourou os 30 s esperando a rota do Pagamento; sozinho 6 de 6; anotado para o fechamento da etapa). Revisões: `code-reviewer`, `mp-integration-expert`, `/security-review`, `/code-review`, `/mp-review` local; nenhum Critical; Important corrigidos (a referência saiu do log do alerta; o teste da recusa no painel passou a provar o texto); re-revisão das correções sem achado. Commit.
 
 ### Task 7: Sandbox real e fechamento
 

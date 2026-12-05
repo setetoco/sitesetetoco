@@ -463,7 +463,7 @@ describe('iniciar pagamento no Mercado Pago', () => {
     expect(txs[0]!.delivery).toMatchObject({ city: checkoutData().delivery.city })
   })
 
-  test('cartão: total com frete sem desconto, parcelas pedidas, token e emissor', async () => {
+  test('cartão: total com frete sem desconto, parcelas pedidas e token; o emissor nunca vai ao Mercado Pago', async () => {
     const { result, txs } = await initiate({
       payment: {
         method: 'card',
@@ -482,7 +482,7 @@ describe('iniciar pagamento no Mercado Pago', () => {
       payment_method_id: 'master',
     })
     expect(body).not.toHaveProperty('date_of_expiration')
-    // O emissor não tem campo na API de Orders: não vai.
+    // O emissor não tem campo na API de Orders e saiu do contrato: não vai.
     expect(body).not.toHaveProperty('issuer_id')
     expect(txs[0]).toMatchObject({ amount: 12350, status: 'pending' })
     expect(result).not.toHaveProperty('pix')
@@ -547,11 +547,6 @@ describe('iniciar pagamento no Mercado Pago', () => {
     [
       'cartão sem bandeira',
       { payment: { ...card, paymentMethodID: '' }, payer: { cpf: CPF } },
-      CARD_DATA,
-    ],
-    [
-      'emissor não numérico',
-      { payment: { ...card, issuerID: 'abc' }, payer: { cpf: CPF } },
       CARD_DATA,
     ],
     // Corpo forjado: a tentativa ficaria gravada como Pix (`isCard` decide por esse campo).
@@ -1034,6 +1029,47 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
       expect(txs.find((t) => t.id === old.id)!.status).toBe('failed')
     },
   )
+
+  // A busca vazia depois da espera fecha a tentativa como "sem cobrança" (decisão do dono,
+  // 05/12/2026: manter e medir o atraso da busca em produção). Se o Mercado Pago demorar
+  // mais que a espera para achar uma order, isso cobraria duas vezes: o alerta no log mostra
+  // cada vez que aconteceu, só com o id da transação (nada do pagador nem do cartão, e nunca
+  // a referência, que abre o estado da compra e a Confirmação).
+  const EMPTY_SEARCH_LOG =
+    'Tentativa anterior fechada sem cobrança: a busca no Mercado Pago voltou vazia'
+  const alerts = (log: { mock: { calls: unknown[][] } }) =>
+    log.mock.calls
+      .map(([entry]) => entry)
+      .filter((entry) => (entry as { msg?: string }).msg === EMPTY_SEARCH_LOG)
+
+  test.each([
+    ['busca vazia', [], true],
+    ['só pagamentos recusados', [{ status: 'rejected' }], false],
+  ])(
+    '(b) tentativa antiga sem resposta e %s: alerta no log só quando ela fecha por busca vazia',
+    async (_, found, alerted) => {
+      const { cart, old } = await unansweredAttempt(3)
+      search = async () => found
+      const log = vi.spyOn(payload.logger, 'error')
+      await initiateOn(cart, PIX)
+      expect(alerts(log)).toEqual(alerted ? [{ msg: EMPTY_SEARCH_LOG, transactionID: old.id }] : [])
+    },
+  )
+
+  test('(b) busca vazia, mas o webhook mudou a tentativa antes de ela fechar: nada fecha e nenhum alerta', async () => {
+    const { cart, old } = await unansweredAttempt(3)
+    search = async () => {
+      await payload.db.updateOne({
+        collection: 'transactions',
+        where: { id: { equals: old.id } },
+        data: { status: 'processing' },
+      })
+      return []
+    }
+    const log = vi.spyOn(payload.logger, 'error')
+    await initiateOn(cart, PIX)
+    expect(alerts(log)).toEqual([])
+  })
 
   test('(c) busca no MP falhou → 503, nenhuma transação nova, a antiga continua pending', async () => {
     const { cart, old } = await unansweredAttempt(3)
@@ -2521,7 +2557,6 @@ describe('entrada do checkout: contato, entrega, frete, Turnstile e CPF do titul
       'bandeira acima de 200',
       { ...CARD, payment: { ...CARD.payment, paymentMethodID: long(201) } },
     ],
-    ['emissor acima de 200', { ...CARD, payment: { ...CARD.payment, issuerID: '1'.repeat(201) } }],
   ])('%s: 400 "Dados de pagamento inválidos.", nada criado', async (_, data) => {
     await expectRefused(data, INVALID)
   })

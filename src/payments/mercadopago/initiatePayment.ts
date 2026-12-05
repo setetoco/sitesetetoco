@@ -42,7 +42,7 @@ import {
 const INVALID_INPUT = 'Dados de pagamento inválidos.'
 const CARD_DATA = 'Não foi possível ler os dados do cartão. Confira e tente de novo.'
 const ROBOT = 'Não conseguimos confirmar que você não é um robô. Tente de novo.'
-/** Teto dos textos técnicos (token, bandeira, emissor, aparelho): acima disso é corpo forjado. */
+/** Teto dos textos técnicos (token, bandeira, aparelho): acima disso é corpo forjado. */
 const ID_MAX = 200
 /** Token do Turnstile: a Cloudflare garante até 2048 caracteres. */
 const TURNSTILE_TOKEN_MAX = 2048
@@ -71,11 +71,6 @@ const inputSchema = z.object({
         // Nunca 'pix' (corpo forjado): a tentativa de cartão ficaria gravada como Pix e
         // deixaria de contar como cartão em curso (`isCard`).
         paymentMethodID: cardField.refine((id) => id !== 'pix', { error: INVALID_INPUT }),
-        issuerID: z
-          .string({ error: CARD_DATA })
-          .max(ID_MAX, { error: INVALID_INPUT })
-          .regex(/^\d+$/, { error: CARD_DATA })
-          .optional(),
         installments: z.number({ error: INSTALLMENTS_UNAVAILABLE }),
         // CPF de quem é dono do cartão (pode não ser o comprador).
         holderCpf: cpfField,
@@ -482,7 +477,17 @@ async function settlePreviousAttempts(
     if (found.some(charging)) throw confirming(reference)
     // Troca atômica: se o webhook chegou antes, não fecha; o createAttempt decide pelo
     // estado atual (succeeded → "já comprado", processing → "sendo confirmado").
-    await updatePending(req, tx.id, { status: 'failed' })
+    const closed = await updatePending(req, tx.id, { status: 'failed' })
+    // Busca vazia depois da espera: fechada como "sem cobrança" sem o MP ter dito nada. Se
+    // a busca dele um dia demorar mais que a espera, a tentativa nova cobra de novo: o
+    // alerta mostra cada vez (decisão do dono, 05/12/2026). Só o id da transação: nada do
+    // pagador nem do cartão, e nunca a referência, que abre o estado e a Confirmação.
+    if (closed && found.length === 0) {
+      req.payload.logger.error({
+        msg: 'Tentativa anterior fechada sem cobrança: a busca no Mercado Pago voltou vazia',
+        transactionID: tx.id,
+      })
+    }
   }
   return new Set(attempts.map((tx) => tx.id))
 }

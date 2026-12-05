@@ -31,7 +31,6 @@ type PaymentChoice =
       method: 'card'
       token: string
       paymentMethodID: string
-      issuerID?: string
       installments: number
       /** CPF do dono do cartão (pode não ser o comprador). */
       holderCpf: string

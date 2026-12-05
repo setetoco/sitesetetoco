@@ -166,7 +166,6 @@ describe('envelope do endpoint initiate: teto de bytes antes de o plugin ler o c
         method: 'card',
         token: 'a'.repeat(200),
         paymentMethodID: 'a'.repeat(200),
-        issuerID: '1'.repeat(200),
         installments: 3,
         holderCpf: BUYER_CPF,
       },

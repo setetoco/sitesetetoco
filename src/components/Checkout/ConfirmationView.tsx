@@ -78,16 +78,15 @@ const REFUSED = 'Você pode tentar de novo com Pix ou com outro cartão.'
  * seletor de parcelas ("Escolha outra opção"), e o "acabou de ser feito" pode ser lido
  * horas depois (o link aberto mais tarde). Ficam com o texto geral.
  */
-const PANEL_ONLY = new Set(['cc_rejected_invalid_installments', 'cc_rejected_duplicated_payment'])
+const PANEL_ONLY = new Set(['invalid_installments', 'cc_rejected_duplicated_payment'])
 
 /**
  * O motivo da recusa: o do cartão pelo `status_detail`, só para a tentativa de cartão
- * (`forma`, que o servidor manda; sem ela, vale o prefixo `cc_` do código). No Pix, sem
- * código ou nos motivos de `PANEL_ONLY`, o geral.
+ * (`forma`, que o servidor manda). No Pix, sem a forma (tentativa sem meio gravado: não se
+ * sabe), sem código ou nos motivos de `PANEL_ONLY`, o geral.
  */
 function refusal({ statusDetail, forma }: Pick<CheckoutStatus, 'statusDetail' | 'forma'>) {
-  const card = forma ? forma === 'card' : statusDetail?.startsWith('cc_')
-  return card && statusDetail && !PANEL_ONLY.has(statusDetail)
+  return forma === 'card' && statusDetail && !PANEL_ONLY.has(statusDetail)
     ? cardRejectionMessage(statusDetail)
     : REFUSED
 }

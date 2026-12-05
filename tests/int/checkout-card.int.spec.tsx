@@ -857,7 +857,7 @@ describe('CardPanel — envio', () => {
       .parentElement!.textContent!.replace(/\s+/g, ' ')
   const brickPlace = () => document.querySelector('[data-slot="card-brick"]')
 
-  test('onSubmit leva token, bandeira, emissor, parcelas e CPF do titular ao initiate, com a Entrega da tela (nunca o valor do Brick)', async () => {
+  test('onSubmit leva token, bandeira, parcelas e CPF do titular ao initiate, com a Entrega da tela (nunca o valor do Brick nem o emissor, que a API de Orders não usa)', async () => {
     api.initiate.mockResolvedValue(charged('approved', 'accredited'))
     await renderStep()
     await choose('Cartão de crédito')
@@ -872,7 +872,6 @@ describe('CardPanel — envio', () => {
         method: 'card',
         token: 'token-do-cartao',
         paymentMethodID: 'master',
-        issuerID: '24',
         installments: 3,
         holderCpf: HOLDER_CPF,
       },
@@ -905,13 +904,12 @@ describe('CardPanel — envio', () => {
     expect(router.replace).toHaveBeenCalledTimes(1)
   })
 
-  test('o CPF do titular vai só com os números; sem emissor, sem issuerID', async () => {
+  test('o CPF do titular vai só com os números', async () => {
     api.initiate.mockResolvedValue(charged('approved'))
     await renderStep()
     await choose('Cartão de crédito')
     await pay({
       ...FORM,
-      issuer_id: '',
       payer: { identification: { type: 'CPF', number: '111.444.777-35' } },
     })
     expect(sent().payment).toEqual({
@@ -1260,13 +1258,15 @@ describe('CardPanel — envio', () => {
   })
 
   test('recusado → a mensagem do status_detail com o foco e o Brick pronto para outra tentativa', async () => {
-    api.initiate.mockResolvedValueOnce(charged('rejected', 'cc_rejected_insufficient_amount'))
+    api.initiate.mockResolvedValueOnce(charged('rejected', 'insufficient_amount'))
     api.initiate.mockResolvedValueOnce(charged('approved'))
     await renderStep()
     await choose('Cartão de crédito')
     const brick = lastBrick()
     expect(await pay()).toBe('rejeitou')
-    expect(focusedText()).toBe(cardRejectionMessage('cc_rejected_insufficient_amount'))
+    expect(focusedText()).toBe(
+      'O cartão não tem limite disponível para esta compra. Use outro cartão ou pague com Pix.',
+    )
     expect(router.replace).not.toHaveBeenCalled()
     // o mesmo Brick, montado: o cliente corrige ou troca o cartão
     expect(brick.unmount).not.toHaveBeenCalled()
@@ -1290,7 +1290,7 @@ describe('CardPanel — envio', () => {
   })
 
   test('outro "Pagar" depois de uma recusa: a recusa antiga sai da tela enquanto o envio novo corre', async () => {
-    api.initiate.mockResolvedValueOnce(charged('rejected', 'cc_rejected_insufficient_amount'))
+    api.initiate.mockResolvedValueOnce(charged('rejected', 'insufficient_amount'))
     let answer!: (outcome: unknown) => void
     api.initiate.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
     await renderStep()

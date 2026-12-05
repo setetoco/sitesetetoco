@@ -429,7 +429,7 @@ type CardPanelProps = {
  * ele ainda em voo mostra só o aviso do envio, sem o Brick (o resultado é do cartão já
  * enviado, não de outro digitado agora), e a recusa que chega com o painel fora da tela
  * leva o foco na volta. Vai só o CPF do titular; token novo do Turnstile; o `initiate`
- * (`usePaymentAttempt`) com o token do cartão, a bandeira, o emissor, as parcelas e o CPF
+ * (`usePaymentAttempt`) com o token do cartão, a bandeira, as parcelas e o CPF
  * do titular, mais o CPF da compradora, a Entrega e o frete e o total dos produtos que a
  * tela mostra (o valor do Brick nunca vai: quem cobra é o servidor) e a identificação do
  * aparelho, se o script de segurança já a criou (`useDeviceId`). Nada do cartão fica no
@@ -514,7 +514,6 @@ export function CardPanel({
         method: 'card',
         token: formData.token,
         paymentMethodID: formData.payment_method_id,
-        ...(formData.issuer_id ? { issuerID: String(formData.issuer_id) } : {}),
         installments: formData.installments,
         holderCpf,
       },

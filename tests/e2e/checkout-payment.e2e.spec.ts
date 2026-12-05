@@ -388,7 +388,6 @@ test.describe('Pagamento do checkout', () => {
         method: 'card',
         token: 'token-falso',
         paymentMethodID: 'master',
-        issuerID: '24',
         installments: 1,
         holderCpf: BUYER_CPF,
       },
@@ -441,7 +440,7 @@ test.describe('Pagamento do checkout', () => {
           message: 'Pagamento iniciado.',
           reference: 'ref-e2e',
           status: 'rejected',
-          statusDetail: 'cc_rejected_insufficient_amount',
+          statusDetail: 'insufficient_amount',
         },
       }),
     )

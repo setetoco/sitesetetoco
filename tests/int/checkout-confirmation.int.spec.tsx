@@ -250,7 +250,7 @@ describe('Confirmação — cada estado', () => {
 
   test.each<[CheckoutStatus, string, string]>([
     [
-      { estado: 'recusado', statusDetail: 'cc_rejected_insufficient_amount' },
+      { estado: 'recusado', statusDetail: 'insufficient_amount', forma: 'card' },
       'Pagamento não aprovado',
       'O cartão não tem limite disponível para esta compra. Use outro cartão ou pague com Pix.',
     ],
@@ -259,15 +259,15 @@ describe('Confirmação — cada estado', () => {
       'Pagamento não aprovado',
       'Você pode tentar de novo com Pix ou com outro cartão.',
     ],
-    // O servidor diz a forma da tentativa recusada: o cartão ganha o motivo dele também nos
-    // códigos sem o prefixo `cc_`; o Pix nunca recebe texto de cartão.
+    // Só a tentativa de cartão ganha o motivo do cartão, pela forma que o servidor diz; o Pix
+    // nunca recebe texto de cartão, e sem a forma (tentativa sem meio gravado) não se sabe.
     [
-      { estado: 'recusado', statusDetail: 'rejected_by_bank', forma: 'card' },
+      { estado: 'recusado', statusDetail: 'rejected_by_issuer', forma: 'card' },
       'Pagamento não aprovado',
       'O banco recusou o pagamento. Use outro cartão ou pague com Pix.',
     ],
     [
-      { estado: 'recusado', statusDetail: 'rejected_by_bank', forma: 'pix' },
+      { estado: 'recusado', statusDetail: 'rejected_by_issuer', forma: 'pix' },
       'Pagamento não aprovado',
       'Você pode tentar de novo com Pix ou com outro cartão.',
     ],
@@ -277,14 +277,26 @@ describe('Confirmação — cada estado', () => {
       'Você pode tentar de novo com Pix ou com outro cartão.',
     ],
     [
-      { estado: 'recusado', statusDetail: 'rejected_by_bank' },
+      { estado: 'recusado', statusDetail: 'rejected_by_issuer' },
       'Pagamento não aprovado',
       'Você pode tentar de novo com Pix ou com outro cartão.',
+    ],
+    [
+      { estado: 'recusado', statusDetail: 'cc_rejected_other_reason' },
+      'Pagamento não aprovado',
+      'Você pode tentar de novo com Pix ou com outro cartão.',
+    ],
+    // Erro técnico ou pagamento duplicado: o aviso de conferir antes de pagar de novo vale
+    // também aqui (dono, 05/12/2026).
+    [
+      { estado: 'recusado', statusDetail: 'processing_error', forma: 'card' },
+      'Pagamento não aprovado',
+      'Não conseguimos confirmar este pagamento. Antes de tentar de novo, confira no app do seu cartão se a compra foi aprovada.',
     ],
     // Textos do painel do Cartão que não servem aqui: não há seletor de parcelas nesta tela,
     // e o "acabou de ser feito" pode ser lido horas depois (decisão do dono, 03/12/2026).
     [
-      { estado: 'recusado', statusDetail: 'cc_rejected_invalid_installments', forma: 'card' },
+      { estado: 'recusado', statusDetail: 'invalid_installments', forma: 'card' },
       'Pagamento não aprovado',
       'Você pode tentar de novo com Pix ou com outro cartão.',
     ],
