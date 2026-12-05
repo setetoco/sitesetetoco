@@ -260,8 +260,9 @@ function Card({
  * - `onQuotingChange` (o resumo do pedido): `true` enquanto a cotação de um CEP novo (ou o
  *   "Tentar de novo") roda, `false` com a resposta; na mesma rodada do `onShippingChange`.
  * - `onRestored`: uma vez, quando o que estava salvo já voltou à tela: a 1ª cotação do
- *   CEP salvo respondeu (com o frete guardado já enviado ao `onShippingChange`), ou não
- *   há o que cotar. O que muda depois disso é ação do cliente.
+ *   CEP salvo respondeu (com o frete guardado já enviado ao `onShippingChange`), não há o
+ *   que cotar, ou o cliente pôs outro CEP no campo antes dessa resposta. O que muda depois
+ *   disso é ação do cliente.
  * - `loadingAnnounced`: quem monta o formulário acabou de anunciar "Carregando…" (o
  *   esqueleto da página) e a espera ainda é a mesma: o esqueleto das opções não repete.
  */
@@ -328,6 +329,8 @@ export function DeliveryForm({
   })
   const { view, canQuote, servico, choose, retry } = useShippingQuoteFor(cep, lines)
 
+  /** O CEP com que a tela abriu (o do estado ou o do carrinho; vazio sem nenhum). */
+  const openingCep = useRef('')
   // Valores iniciais: depois de ler o `sessionStorage` (`hydrated`), uma vez só.
   const started = useRef(false)
   useEffect(() => {
@@ -341,6 +344,7 @@ export function DeliveryForm({
     if (getValues('number') === NO_NUMBER) setValue('noNumber', true)
     // O endereço salvo é do CEP salvo.
     filled.current.cep = checkout.delivery?.postalCode ?? null
+    openingCep.current = getValues('postalCode')
     // O serviço do estado, senão o do carrinho: o hook só o marca se vier na cotação.
     const service = checkout.shipping?.service ?? readSaved()?.servico
     if (service) choose(service)
@@ -624,12 +628,14 @@ export function DeliveryForm({
   }, [chosenName, chosenCents, onShippingChange])
 
   // Depois do efeito acima: o frete restaurado e este aviso saem na mesma rodada. Espera os
-  // valores iniciais e, com um CEP válido no campo (lido dele: o `cep` deste desenho ainda
-  // pode ser o de antes deles), a 1ª resposta da cotação.
+  // valores iniciais e, com o CEP da abertura ainda no campo e válido (lido dele: o `cep`
+  // deste desenho ainda pode ser o de antes deles), a 1ª resposta da cotação. Outro CEP no
+  // campo antes dela: o que estava salvo não volta mais, e a espera já é ação do cliente.
   const restoredSent = useRef(false)
   useEffect(() => {
     if (!onRestored || restoredSent.current || !started.current) return
-    const quoting = canQuote && cepSchema.safeParse(getValues('postalCode')).success
+    const typed = getValues('postalCode')
+    const quoting = canQuote && typed === openingCep.current && cepSchema.safeParse(typed).success
     if (quoting && (view.status === 'idle' || view.status === 'loading')) return
     restoredSent.current = true
     onRestored()

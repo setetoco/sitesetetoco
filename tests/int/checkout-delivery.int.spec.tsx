@@ -2447,6 +2447,30 @@ describe('Entrega: anúncios ao leitor de tela (rodada 11B)', () => {
     expect(within(shippingCard()).getByRole('status').textContent).toBe('Carregando…')
   })
 
+  test('o cliente troca o CEP antes da 1ª resposta do CEP do carrinho: a espera do CEP novo é dele, e é dita', async () => {
+    guard.lines = LINES
+    guard.status = 'checking'
+    saveCartCep()
+    // nenhuma cotação responde: a do CEP salvo fica para trás, a do CEP novo roda
+    route.mockReturnValue(pending().promise)
+    const heard = hearStatus()
+    const { rerender } = render(screenTree())
+    await waitFor(() => expect(heard).toEqual(['Carregando…']))
+
+    guard.status = 'ready'
+    rerender(screenTree())
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(1))
+    await settle()
+    // a espera do CEP salvo é a da abertura: já foi dita
+    expect(heard).toEqual(['Carregando…'])
+
+    typeCep('20040020')
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
+    expectVisible(optionsSkeleton())
+    await waitFor(() => expect(heard).toEqual(['Carregando…', 'Carregando…']))
+    expect(within(shippingCard()).getByRole('status').textContent).toBe('Carregando…')
+  })
+
   test('abrir sem CEP salvo: o CEP que o cliente digita anuncia "Carregando…" (depois do da página)', async () => {
     guard.lines = LINES
     guard.status = 'checking'
