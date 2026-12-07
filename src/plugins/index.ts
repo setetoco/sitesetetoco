@@ -10,6 +10,7 @@ import { Page, Product } from '@/payload-types'
 import { getServerSideURL } from '@/utilities/getURL'
 import { refuseMergeWithPayment } from '@/collections/Carts/refuseMergeWithPayment'
 import { refuseDeleteWithTransactions } from '@/collections/Carts/refuseDeleteWithTransactions'
+import { cartSecretFromHeader } from '@/collections/Carts/cartSecretFromHeader'
 import { guardCartStock } from '@/collections/Carts/guardCartStock'
 import { ProductsCollection } from '@/collections/Products'
 import {
@@ -218,6 +219,11 @@ export const plugins: Plugin[] = [
         endpoints: refuseMergeWithPayment(defaultCollection.endpoints),
         hooks: {
           ...defaultCollection.hooks,
+          // O segredo do convidado pelo cabeçalho, não pela URL (src/collections/Carts/).
+          beforeOperation: [
+            cartSecretFromHeader,
+            ...(defaultCollection.hooks?.beforeOperation ?? []),
+          ],
           // Estoque e item à venda conferidos na escrita do cliente, antes do subtotal do
           // plugin (src/collections/Carts/guardCartStock.ts).
           beforeChange: [guardCartStock, ...(defaultCollection.hooks?.beforeChange ?? [])],

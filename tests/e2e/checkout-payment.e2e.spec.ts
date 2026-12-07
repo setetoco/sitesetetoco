@@ -140,6 +140,29 @@ async function chooseCard(page: Page) {
 }
 
 test.describe('Pagamento do checkout', () => {
+  // Decisão do dono (07/12/2026): o segredo do carrinho de convidado nunca vai na URL (ficaria
+  // no log da hospedagem); o provider do plugin, com o patch da loja, o manda no cabeçalho.
+  test('do carrinho ao Pagamento e numa carga nova do carrinho, nenhuma requisição leva o segredo do carrinho na URL; a leitura do carrinho o leva no cabeçalho', async ({
+    page,
+  }) => {
+    const urls: string[] = []
+    const headerSecrets: string[] = []
+    page.on('request', (request) => {
+      urls.push(request.url())
+      const secret = request.headers()['x-cart-secret']
+      if (secret) headerSecrets.push(secret)
+    })
+    await openPayment(page)
+    // Uma carga nova da página: o provider lê o carrinho salvo com o segredo do convidado
+    await page.goto(`${base}/carrinho`)
+    await expect(cartSummary(page)).toBeVisible()
+    await expect.poll(() => headerSecrets.length).toBeGreaterThan(0)
+    const secret = await page.evaluate(() => localStorage.getItem('cart_secret'))
+    expect(secret).toBeTruthy()
+    expect(urls.filter((url) => url.includes(secret!) || /[?&]secret=/.test(url))).toEqual([])
+    expect(headerSecrets).toContain(secret)
+  })
+
   test('da Entrega ao Pagamento: o resumo da Entrega, nada marcado e o frete no resumo', async ({
     page,
   }) => {

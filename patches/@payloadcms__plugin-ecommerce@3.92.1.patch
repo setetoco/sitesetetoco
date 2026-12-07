@@ -1,8 +1,34 @@
 diff --git a/dist/react/provider/index.js b/dist/react/provider/index.js
-index 401822f4d0ae3fed7c2c018c6bb8abcc3413b6f1..db7aea0d72273e2fb1ff2f07dafb5467b4f5de2e 100644
+index 401822f4d0ae3fed7c2c018c6bb8abcc3413b6f1..f78cf866d46e3004f6a7a99c047a733ef515b69d 100644
 --- a/dist/react/provider/index.js
 +++ b/dist/react/provider/index.js
-@@ -192,10 +192,10 @@ export const EcommerceProvider = ({ addressesSlug = 'addresses', api, cartsSlug
+@@ -158,19 +158,18 @@ export const EcommerceProvider = ({ addressesSlug = 'addresses', api, cartsSlug
+         user
+     ]);
+     const getCart = useCallback(async (cartID, options)=>{
+-        const query = qs.stringify({
+-            ...cartQuery,
+-            ...options?.secret ? {
+-                secret: options.secret
+-            } : {}
+-        });
++        // Patch da loja: o segredo do convidado vai no cabeçalho, nunca na URL (log da hospedagem).
++        const query = qs.stringify(cartQuery);
+         const response = await fetch(formatAdminURL({
+             apiRoute,
+             path: `/${cartsSlug}/${cartID}?${query}`
+         }), {
+             credentials: 'include',
+             headers: {
+-                'Content-Type': 'application/json'
++                'Content-Type': 'application/json',
++                ...options?.secret ? {
++                    'X-Cart-Secret': options.secret
++                } : {}
+             },
+             method: 'GET'
+         });
+@@ -192,10 +191,10 @@ export const EcommerceProvider = ({ addressesSlug = 'addresses', api, cartsSlug
          if (!cartID) {
              return;
          }
@@ -15,3 +41,23 @@ index 401822f4d0ae3fed7c2c018c6bb8abcc3413b6f1..db7aea0d72273e2fb1ff2f07dafb5467
          getCart
      ]);
      // Persist cart ID and secret to localStorage
+@@ -902,7 +901,7 @@ export const EcommerceProvider = ({ addressesSlug = 'addresses', api, cartsSlug
+                 try {
+                     const response = await fetch(formatAdminURL({
+                         apiRoute,
+-                        path: `/${cartsSlug}/${guestCartID}?secret=${guestSecret}`
++                        path: `/${cartsSlug}/${guestCartID}`
+                     }), {
+                         body: JSON.stringify({
+                             customer: fetchedUser.id,
+@@ -910,7 +909,9 @@ export const EcommerceProvider = ({ addressesSlug = 'addresses', api, cartsSlug
+                         }),
+                         credentials: 'include',
+                         headers: {
+-                            'Content-Type': 'application/json'
++                            'Content-Type': 'application/json',
++                            // Patch da loja: o segredo no cabeçalho, nunca na URL.
++                            'X-Cart-Secret': guestSecret
+                         },
+                         method: 'PATCH'
+                     });

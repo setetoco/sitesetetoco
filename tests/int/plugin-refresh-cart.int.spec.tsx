@@ -39,16 +39,22 @@ const shop = { loggedIn: false, cart: cartWith(1) }
 const fetchMock = vi.fn<typeof fetch>()
 
 /**
- * A regra de leitura do carrinho (`hasCartSecretAccess` do plugin): o dono
- * logado lê; o convidado só com `?secret=` certo; senão é recusado.
+ * A regra de leitura do carrinho (`hasCartSecretAccess` do plugin, com o cabeçalho que a loja
+ * copia para o contexto, `cartSecretFromHeader`): o dono logado lê; o convidado só com o
+ * cabeçalho `X-Cart-Secret` certo; senão é recusado. O segredo na URL não vale aqui: ele
+ * ficaria no log da hospedagem (decisão do dono, 07/12/2026).
  */
-async function answer(input: Parameters<typeof fetch>[0]): Promise<Response> {
+async function answer(
+  input: Parameters<typeof fetch>[0],
+  init?: Parameters<typeof fetch>[1],
+): Promise<Response> {
   const url = new URL(String(input), 'http://localhost')
   if (url.pathname === '/api/users/me') {
     return Response.json({ user: shop.loggedIn ? { id: 2, cart: { docs: [CART_ID] } } : null })
   }
   if (url.pathname === `/api/carts/${CART_ID}`) {
-    const allowed = shop.loggedIn || url.searchParams.get('secret') === GUEST_SECRET
+    const allowed =
+      shop.loggedIn || new Headers(init?.headers).get('X-Cart-Secret') === GUEST_SECRET
     return allowed
       ? Response.json(shop.cart)
       : Response.json({ errors: [{ message: 'Forbidden' }] }, { status: 403 })
@@ -59,7 +65,11 @@ async function answer(input: Parameters<typeof fetch>[0]): Promise<Response> {
 
 const cartReads = () =>
   fetchMock.mock.calls
-    .map(([input]) => new URL(String(input), 'http://localhost'))
+    .map(([input, init]) =>
+      Object.assign(new URL(String(input), 'http://localhost'), {
+        secretHeader: new Headers(init?.headers).get('X-Cart-Secret'),
+      }),
+    )
     .filter((url) => url.pathname === `/api/carts/${CART_ID}`)
 
 const quantityOf = (cart: unknown) => (cart as { items?: Line[] } | undefined)?.items?.[0]?.quantity
@@ -101,7 +111,9 @@ describe('plugin de e-commerce: `refreshCart()` (patch da loja)', () => {
     await act(() => result.current.refreshCart())
 
     const [read] = cartReads().slice(readsBefore)
-    expect(read?.searchParams.get('secret')).toBe(GUEST_SECRET)
+    // o segredo vai no cabeçalho, nunca na URL (nenhuma leitura do carrinho o leva na URL)
+    expect(read?.secretHeader).toBe(GUEST_SECRET)
+    expect(cartReads().every((url) => !url.href.includes(GUEST_SECRET))).toBe(true)
     expect(quantityOf(result.current.cart)).toBe(2)
   })
 
@@ -116,6 +128,7 @@ describe('plugin de e-commerce: `refreshCart()` (patch da loja)', () => {
     const [read] = cartReads().slice(readsBefore)
     expect(read).toBeDefined()
     expect(read?.searchParams.has('secret')).toBe(false)
+    expect(read?.secretHeader).toBeNull()
     expect(quantityOf(result.current.cart)).toBe(2)
   })
 })
@@ -160,5 +173,25 @@ describe('plugin de e-commerce: o pedido do carrinho da loja (`cartFetchQuery`)'
       null,
       null,
     ])
+  })
+})
+
+// O provider instalado (com o patch da loja) não monta o segredo em nenhuma URL: a leitura do
+// carrinho e a transferência do carrinho no login (que a loja ainda não usa) o mandam no
+// cabeçalho `X-Cart-Secret` (decisão do dono, 07/12/2026: segredo fora de URL e de log).
+describe('plugin de e-commerce: o segredo do carrinho nunca vai na URL (patch da loja)', () => {
+  test('o provider instalado não põe `secret` em URL nem em query string', async () => {
+    const { readFile } = await import('node:fs/promises')
+    const { createRequire } = await import('node:module')
+    const require = createRequire(import.meta.url)
+    const entry = require.resolve('@payloadcms/plugin-ecommerce/client/react')
+    // dist/exports/client/react.js → dist/react/provider/index.js
+    const provider = await readFile(
+      entry.replace(/exports\/client\/react\.js$/, 'react/provider/index.js'),
+      'utf8',
+    )
+    expect(provider).not.toMatch(/\?secret=/)
+    expect(provider).not.toMatch(/secret:\s*options\.secret/)
+    expect(provider).toMatch(/'X-Cart-Secret'/)
   })
 })
