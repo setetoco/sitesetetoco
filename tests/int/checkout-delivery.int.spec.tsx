@@ -329,8 +329,9 @@ describe('DeliveryForm: valores iniciais (spec "Telas" 14)', () => {
     )
     const writes = watchLocal()
     /**
-     * O preenchimento do navegador no 1º desenho do campo: num efeito de layout, que roda
-     * antes do efeito do formulário que aplica os dados salvos.
+     * Um valor no campo antes de os dados salvos entrarem: num efeito de layout, que roda antes
+     * do efeito do formulário que os aplica (no navegador eles entram antes do preenchimento
+     * dele; o e2e da Entrega prova esse caminho).
      */
     function FillBeforeStart() {
       useLayoutEffect(() => {

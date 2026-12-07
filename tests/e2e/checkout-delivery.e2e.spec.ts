@@ -280,7 +280,9 @@ const AUTOFILL = { name: 'Joana Souza', email: 'joana@exemplo.com' }
 /**
  * O preenchimento do navegador no instante mais cedo possível: assim que o campo entra no
  * DOM (pelo `autocomplete`), o valor e os eventos `input` e `change`, como o Chrome faz.
- * Vale para todo documento aberto depois desta chamada.
+ * Vale para todo documento aberto depois desta chamada. Medido em 07/12/2026: os dados salvos
+ * já entraram quando ele chega (o formulário só monta depois de lê-los); o teste pega quem
+ * escrever nos campos depois (o caso de os dados chegarem depois é o do teste int).
  */
 async function autofillOnAppear(page: Page, values: { name: string; email: string }) {
   await page.addInitScript((fill) => {
