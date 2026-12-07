@@ -99,4 +99,28 @@ Mais, do registro da etapa 11: `docs/claude-tools.md` (Neon 3.0.11 sem `neon-pos
 
 ## 6. Minors adiados do fechamento da etapa 11
 
-(Preenchido no item 1 do fechamento, 07/12/2026.)
+Triagem de 07/12/2026 (os Minors registrados depois da triagem de 03/12). Corrigidos no fechamento, por envolverem dinheiro: pagamento aprovado numa tentativa já cancelada ou vencida agora vai ao log de erro ("Pagamento aprovado sem pedido"); o `pix-aberto` só reabre o Pix quando o Mercado Pago cobra o valor da tentativa; o alerta de cobrança dupla aponta a compra da mesma versão do carrinho. Nenhum envolvia dado do cliente. O resto, por assunto:
+
+**Pagamento e Pix (tela e servidor)**
+- `total_mudou` com a releitura do carrinho falhando (rede caída): o QR antigo fica à vista e pagável com o total de antes (o mesmo do resumo, que não foi relido); esconder o QR com a mensagem do servidor e "Tentar de novo", sem trocar a marca do servidor.
+- Troca de CEP na Entrega no meio do "Pagar" com o mesmo serviço e valor: o prazo da recotação do endereço antigo é gravado com a marca (vai para o item 2, validade do pagamento pendente).
+- O cartão que esperou o "Gerar código Pix" manda o frete do clique (decisão do bloco A); se o Pix gravou um prazo menor nesse meio-tempo, o `seenMaxDays` vai maior que o do resumo.
+- Servidor recota duas vezes (o Pix recebeu A, o cartão recebe B): o cartão acaba em `left` calado (o Brick mostra o total novo; nada é cobrado sem vê-lo).
+- O cartão que esperou o Pix ainda vai ao servidor depois de o Pix responder "sendo confirmado" (uma ida e um token a mais; o servidor responde o mesmo 409).
+- `paymentSent` marcado antes do `toOrderBody` (um `RangeError` sem chamada ao MP vira "sendo confirmado").
+- `cardLost` não confere de quem é a espera que acabou; o "Conferir" não tem saída quando o acesso ao carrinho some no meio (F5 resolve; o servidor protege).
+- Melhor Envio com `prazoMin > prazoMax`: a tela nunca grava o prazo e cada "Confirmar" recebe `frete_mudou` de novo (recusar esse formato em `melhorEnvio.ts`).
+- A marca do frete em memória com mais de 300 caracteres (impossível hoje, ~90) leva a guarda ↔ Entrega em laço; a marca vazia `''` é aceita no armazenamento e ignorada pelo portão (só editando o armazenamento à mão); o formato da marca em dois lugares (um `confirmMessageSchema`).
+- O Pix reaberto promete o prazo gravado (menor) dentro dos 60 min dele (decisão 2b).
+- O "uma vez por código" do QR desatualizado vale por página aberta; o pedido de cancelamento depois de reabrir pode só reabrir (o teste confere só a contagem); o aviso "cancelado" do código aposentado é anunciado e leva o foco, contradizendo a mensagem à vista.
+- `createAttempt` roda `sameItems` antes das conferências de "sendo confirmado"/"em andamento" ("total mudou" enganoso com um cartão em análise); "total mudou" com os mesmos centavos (itens trocados ao mesmo preço); `pix-aberto` responde `{ reference: null }` quando o `cancelPix` o acha pago (a tela segue para um pagamento novo → "já comprado"); cancelamento + releitura até ~31 s contra os 10 s da espera da tela.
+- O `settle.ts`: `theOrder` compara ids diferenciando maiúsculas; `amountOf` aceita só até 2 casas decimais (falha fechada, com o alerta "valor diferente").
+- Confirmação: o fim da validade e um "pago" no mesmo instante anunciam "venceu" com o título de pago; o servidor mantém "aguardando" sem QR quando o MP aprovou e o pedido falhou (o QR, já pago, fica até a validade); o Pix reaberto (F5) ainda diz "vale por 60 minutos".
+- O alerta do Pix pagável: status não fechados além de `pending` (`in_process`) só avisam (alertar em todo status não fechado e pôr o `status` no log); o `refusePurchased` não passa a última leitura (alerta falso para um Pix vencido quando a releitura falha); o `getPayment` do `pix-aberto` que lança antes do cancelamento só registra "Pix aberto: falhou".
+
+**Testes**
+- Do passo 2 (e-mail da conta): `auth.user = undefined` é o estado "carregando", não "convidada" (tirar a linha); teste quase igual ao do e-mail já no estado (dizer a diferença no nome ou `test.each`); a variável de ambiente restaurada como `"undefined"` quando não existia (apagar); o teste da rota para no anti-robô (o `payer.email` fica com o teste do adaptador; comentar).
+- Do QR desatualizado: "o total volta a bater" não prova nada; o teste do 400 do `pix-aberto` confere só o status; o alerta do Pix pagável usa `toHaveBeenCalledWith` (não prova "um só"); sem teste de `in_process`; o teste do "Confirmar" velho só no Cartão (o Pix usa o mesmo `confirmShown`).
+- A trava de log: formas que nenhuma versão pega (`payload['logger'].error(…)`, `logger.child({}).error(…)`, `.then(ok, (r) => console.error(r))`, `.catch(onFail)` declarado em outro lugar, o erro copiado para outra variável); o `step` abreviado aceita qualquer valor; a trava da referência não pega objetos inteiros (`tx`, `transaction`, `payment`, `mercadopago` sem `.id`).
+- O teste do relógio da janela da busca (28/02, 29/02 em ano bissexto, 01/03, virada de mês e de ano; o dono não dispensou o achado de fevereiro).
+- Dívida dos 90 s numa requisição do pagamento (decidir com o dono no deploy, etapa 23).
