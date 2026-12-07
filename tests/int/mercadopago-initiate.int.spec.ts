@@ -2046,11 +2046,37 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
     const { result, txs } = await initiateOn(cart, PIX)
     // O Pix segue pagável: o alerta, só com o id da tentativa (passo 3 do dono, 07/12/2026).
     expect(logError.mock.calls.map(([entry]) => entry)).toEqual([
-      { msg: 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)', transactionID: old.id },
+      {
+        msg: 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)',
+        transactionID: old.id,
+      },
     ])
     expect(result).toMatchObject({ error: true, status: 503, code: 'pix_cancelamento' })
     expect(calls).toHaveLength(1)
     expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+  })
+
+  // silent-failure-hunter (07/12/2026): o banco que falha ao aplicar a leitura não cala o alerta.
+  test('cancelamento falhou, o Pix segue pendente e o banco falha ao aplicar a leitura → o alerta sai mesmo assim', async () => {
+    const { cart, old } = await recentPix(PIX_PENDING)
+    let cancelTried = false
+    cancelPaid = async () => {
+      cancelTried = true
+      throw new Error('fetch failed')
+    }
+    const find = payload.find.bind(payload)
+    vi.spyOn(payload, 'find').mockImplementation((async (args: Parameters<typeof find>[0]) => {
+      if (cancelTried && JSON.stringify(args.where ?? {}).includes('mercadopago.paymentId')) {
+        throw databaseError('57P01')
+      }
+      return find(args)
+    }) as typeof payload.find)
+    const logError = vi.spyOn(payload.logger, 'error')
+    await initiateOn(cart, CARD)
+    expect(logError.mock.calls.map(([entry]) => entry)).toContainEqual({
+      msg: 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)',
+      transactionID: old.id,
+    })
   })
 
   test('frete recusado (preço mudou) não cancela o Pix: nem lido nem cancelado, 409 frete_mudou', async () => {
@@ -2397,7 +2423,10 @@ describe('carrinho comprado por um Pix: os outros Pix pendentes dele são cancel
         errorName: 'TypeError',
         code: 'ECONNRESET',
       },
-      { msg: 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)', transactionID: setup.open.id },
+      {
+        msg: 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)',
+        transactionID: setup.open.id,
+      },
     ])
     expect(logWarn.mock.calls.map(([entry]) => entry)).toEqual([])
   })
@@ -2590,8 +2619,21 @@ describe('carrinho comprado por um Pix: os outros Pix pendentes dele são cancel
       )
       const alerts = logError.mock.calls
         .map(([entry]) => entry)
-        .filter((entry) => (entry as { msg?: string }).msg === 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)')
-      expect(alerts).toEqual(otherFails ? [{ msg: 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)', transactionID: txOf(otherId).id }] : [])
+        .filter(
+          (entry) =>
+            (entry as { msg?: string }).msg ===
+            'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)',
+        )
+      expect(alerts).toEqual(
+        otherFails
+          ? [
+              {
+                msg: 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)',
+                transactionID: txOf(otherId).id,
+              },
+            ]
+          : [],
+      )
     },
   )
 })

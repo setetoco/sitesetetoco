@@ -294,7 +294,17 @@ export async function cancelPix(
     }
   }
   if (payment) {
-    const applied = await settlePayment(req, payment)
+    let applied: SettleResult
+    try {
+      applied = await settlePayment(req, payment)
+    } catch (error) {
+      // O banco falhou ao aplicar a leitura: o Pix que o MP ainda tem aberto vai ao log mesmo
+      // assim (o alerta, se pagável), e o erro segue para quem chama.
+      if (payment.status !== 'approved' && payment.status !== 'cancelled') {
+        logOpenPix(req, tx, payment)
+      }
+      throw error
+    }
     if (approvedWithoutOrder(payment, applied)) return 'unsettled'
     if (payment.status === 'approved') return 'paid'
     if (payment.status === 'cancelled') return 'cancelled'

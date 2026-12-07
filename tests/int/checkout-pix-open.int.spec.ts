@@ -294,7 +294,11 @@ async function pendingPix(opts: { customer?: User } = {}) {
     email,
     contact,
     delivery,
-    shipping: { service: shipping.service, seenCents: shipping.cents, seenMaxDays: shipping.maxDays },
+    shipping: {
+      service: shipping.service,
+      seenCents: shipping.cents,
+      seenMaxDays: shipping.maxDays,
+    },
   }
   return { cart, tx, reference, paymentId, expiresAt, body }
 }
@@ -470,7 +474,10 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
     expect(stored.status).toBe('pending')
     // Segue pagável (dentro da validade): o alerta, só com o id da tentativa.
-    expect(error).toHaveBeenCalledWith({ msg: 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)', transactionID: tx.id })
+    expect(error).toHaveBeenCalledWith({
+      msg: 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)',
+      transactionID: tx.id,
+    })
   })
 
   test('pago no instante do cancelamento → vira pedido; { reference: null }', async () => {
