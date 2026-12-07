@@ -1035,12 +1035,14 @@ describe('pagamento que aparece depois de a tentativa ser fechada sem cobrança'
   // Pedido do dono (07/12/2026): a reabertura aprovada com o carrinho já pago por outra
   // tentativa → o pedido nasce marcado e o alerta leva os 2 pagamentos e os 2 pedidos.
   test('aprovado com o carrinho já pago por outra tentativa → pedido "pagamento em dobro", o alerta da reabertura e o de cobrança dupla com os 2 pagamentos e os 2 pedidos', async () => {
-    const paidId = nextId()
-    // produto próprio: o estoque do `productID` é contado pelos outros testes do arquivo
-    const paid = await pending(paidId, { product: await product(1) })
-    await notify(paidId)
+    // Como na vida: a tentativa fechada sem nada no MP é a mais antiga (o cartão sem resposta);
+    // depois o cliente paga outra do mesmo carrinho (o Pix), e só então o 1º pagamento aparece.
     const { id, tx } = await closedAsNotFound({})
-    await payload.update({ collection: 'transactions', id: tx.id, data: { cart: paid.cart.id } })
+    const paidId = nextId()
+    const { cart } = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 1 })
+    // produto próprio: o estoque do `productID` é contado pelos outros testes do arquivo
+    const paid = await pending(paidId, { cart: cart as Cart, product: await product(1) })
+    await notify(paidId)
     const error = vi.spyOn(payload.logger, 'error')
     expect(await (await notify(id)).json()).toMatchObject({ result: 'order-created' })
     const first = (await ordersFor(paid.tx.id)).docs[0]!
