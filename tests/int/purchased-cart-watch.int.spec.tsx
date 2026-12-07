@@ -344,8 +344,6 @@ describe('PurchasedCartWatch — o que nunca sai', () => {
     expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
   })
 
-  // O carrinho da conta volta pelo login: esquecê-lo aqui recarregaria a página sem fim
-  // (nota da etapa 13 em docs/roadmap.md).
   test.each(['/', '/login'])(
     'carrinho não comprado em %s (sem saída pedida): nada sai nem recarrega',
     (url) => {
@@ -357,6 +355,8 @@ describe('PurchasedCartWatch — o que nunca sai', () => {
     },
   )
 
+  // O carrinho da conta volta pelo login: esquecê-lo aqui recarregaria a página sem fim
+  // (nota da etapa 13 em docs/roadmap.md).
   test('carrinho da conta comprado (sem o segredo do convidado): segue à vista, sem recarga', () => {
     localStorage.removeItem('cart_secret')
     render(shop(BOUGHT))
