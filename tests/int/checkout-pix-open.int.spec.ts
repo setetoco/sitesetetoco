@@ -110,6 +110,7 @@ const PASSWORD = 'senha-de-teste'
 
 /** O Pix como está no MP: pendente por padrão. Vira a order que o `Order.get` do SDK devolve. */
 type MpPix = {
+  total_amount?: string
   status?: string
   status_detail?: string
   external_reference?: string
@@ -118,6 +119,9 @@ type MpPix = {
 }
 let mpPayment: (id: string) => MpPix
 let mpReads: string[]
+/** Os cancelamentos pedidos ao MP (ids) e como o MP responde a cada um. */
+let mpCancels: string[]
+let mpCancel: (id: string) => MpPix
 const savedToken = process.env.MERCADOPAGO_ACCESS_TOKEN
 
 beforeAll(async () => {
@@ -167,7 +171,9 @@ beforeAll(async () => {
 beforeEach(() => {
   process.env.MERCADOPAGO_ACCESS_TOKEN = 'TEST-sentinela-nao-real'
   mpReads = []
+  mpCancels = []
   mpPayment = () => ({})
+  mpCancel = (id) => ({ ...mpPayment(id), status: 'canceled', status_detail: 'canceled' })
   // Sem rede: a order de um Pix, no formato da API de Orders (a tradução é a de verdade).
   vi.spyOn(Order.prototype, 'get').mockImplementation((async ({ id }: { id: string }) => {
     mpReads.push(String(id))
@@ -176,6 +182,28 @@ beforeEach(() => {
       id: String(id),
       status: pix.status ?? 'action_required',
       status_detail: pix.status_detail ?? 'waiting_transfer',
+      external_reference: pix.external_reference,
+      transactions: {
+        payments: [
+          {
+            date_of_expiration: pix.date_of_expiration,
+            payment_method: { id: 'pix', type: 'bank_transfer', ...pix.qr },
+          },
+        ],
+      },
+    }
+  }) as never)
+})
+beforeEach(() => {
+  // O cancelamento no MP: devolve a order cancelada (ou o que `mpCancel` disser).
+  vi.spyOn(Order.prototype, 'cancel').mockImplementation((async ({ id }: { id: string }) => {
+    mpCancels.push(String(id))
+    const pix = mpCancel(String(id))
+    return {
+      id: String(id),
+      ...(pix.total_amount ? { total_amount: pix.total_amount, currency: 'BRL' } : {}),
+      status: pix.status,
+      status_detail: pix.status_detail,
       external_reference: pix.external_reference,
       transactions: {
         payments: [
@@ -295,12 +323,16 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     ['endereço', { delivery: { ...checkoutData().delivery, number: '1001' } }],
     ['contato', { contact: { ...checkoutData().contact, phone: '11912345678' } }],
     ['e-mail', { email: 'outra@exemplo.com.br' }],
-  ])('%s diferente → { reference: null }, sem ler o MP', async (_, change) => {
-    const { body } = await pendingPix()
+  ])('%s diferente → { reference: null }, e o Pix que não bate mais é cancelado no MP', async (_, change) => {
+    const { body, tx, paymentId } = await pendingPix()
     const res = await post({ ...body, ...change })
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ reference: null })
-    expect(mpReads).toEqual([])
+    // Decisão A do dono (07/12/2026): o QR antigo, que alguém ainda pode ter no app do banco,
+    // não fica pagável com o carrinho, o endereço ou o frete de antes.
+    expect(mpCancels).toEqual([paymentId])
+    const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
+    expect(stored.status).toBe('cancelled')
   })
 
   test.each([
@@ -324,6 +356,8 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     }
     try {
       expect(await (await post(body)).json()).toEqual({ reference: null })
+      // o carrinho ou o preço mudou depois do Pix: ele é cancelado (decisão A do dono)
+      expect(mpCancels).toHaveLength(1)
     } finally {
       await payload.update({
         collection: 'products',
@@ -346,6 +380,53 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     const read = mpPayment
     mpPayment = (id) => ({ ...read(id), ...mp })
     expect(await (await post(body)).json()).toEqual({ reference: null })
+  })
+
+  test('mesma impressão → nada é cancelado', async () => {
+    const { body } = await pendingPix()
+    await post(body)
+    expect(mpCancels).toEqual([])
+  })
+
+  test('tentativa sem a impressão gravada (anterior ao checkout) → { reference: null }, nada é cancelado', async () => {
+    const { body, tx } = await pendingPix()
+    await payload.db.updateOne({
+      collection: 'transactions',
+      where: { id: { equals: tx.id } },
+      data: { checkoutFingerprint: null },
+    })
+    expect(await (await post(body)).json()).toEqual({ reference: null })
+    expect(mpCancels).toEqual([])
+  })
+
+  test('o cancelamento falha e a nova leitura diz pendente → { reference: null }, a tentativa segue aberta e vai ao log', async () => {
+    const { body, tx } = await pendingPix()
+    vi.mocked(Order.prototype.cancel).mockRejectedValueOnce(new Error('fetch failed'))
+    const warn = vi.spyOn(payload.logger, 'warn')
+    expect(await (await post({ ...body, email: 'outra@exemplo.com.br' })).json()).toEqual({
+      reference: null,
+    })
+    const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
+    expect(stored.status).toBe('pending')
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ msg: 'Pix anterior não cancelado no Mercado Pago', transactionID: tx.id }),
+    )
+  })
+
+  test('pago no instante do cancelamento → vira pedido; { reference: null }', async () => {
+    const { body, tx } = await pendingPix()
+    mpCancel = (id) => ({
+      ...mpPayment(id),
+      status: 'processed',
+      status_detail: 'accredited',
+      total_amount: '118.50',
+    })
+    expect(await (await post({ ...body, email: 'outra@exemplo.com.br' })).json()).toEqual({
+      reference: null,
+    })
+    const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
+    expect(stored.status).toBe('succeeded')
+    expect(stored.order).toBeTruthy()
   })
 
   test('transação já fechada (cancelada) → { reference: null }, sem ler o MP', async () => {

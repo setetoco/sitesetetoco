@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Icon, type IconName } from '@/components/ui/icon'
 import { cardRejectionMessage } from '@/lib/checkout/cardMessages'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
+import { formatBRL } from '@/lib/locale'
 import { arrival, deliveryRange } from '@/lib/shipping/deliveryText'
 import type { Cart } from '@/payload-types'
 import { cn } from '@/utilities/cn'
@@ -559,9 +560,20 @@ export function ConfirmationView({ reference }: { reference: string }) {
           {pendingPix ? (
             // `min-w-0`: item de grade não encolhe abaixo do conteúdo (o código passava da margem em 320 px)
             <div ref={pixBlock} className="mx-auto w-full max-w-105 min-w-0 text-left">
+              {/* O valor e para quem é (decisão B do dono, 07/12/2026): só o primeiro nome e a
+                  cidade/UF, como no resumo pago. */}
+              <p className="mb-3 text-sm text-texto-secundario">
+                <span className="block text-base font-semiforte text-texto-primario">
+                  Pix de {formatBRL(pendingPix.totalCents)}
+                </span>
+                {pendingPix.primeiroNome && pendingPix.cidade && pendingPix.uf
+                  ? `Entrega para ${pendingPix.primeiroNome} — ${pendingPix.cidade}/${pendingPix.uf}`
+                  : null}
+              </p>
               <PixResult
                 key={pendingPix.qrCode}
                 pix={pendingPix}
+                pixCents={pendingPix.totalCents}
                 focusOnShow={false}
                 fullDuration={false}
               />

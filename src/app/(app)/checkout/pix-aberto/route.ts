@@ -10,6 +10,7 @@ import { safeErrorFields } from '@/lib/safeErrorFields'
 import { SHIPPING_SERVICES } from '@/lib/shipping/services'
 import { cartCharge, PaymentError } from '@/payments/mercadopago/amount'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
+import { cancelPix, logOpenPix } from '@/payments/mercadopago/initiatePayment'
 import type { Cart } from '@/payload-types'
 
 /**
@@ -97,20 +98,38 @@ export async function POST(request: Request): Promise<Response> {
       !tx?.checkoutFingerprint ||
       !reference ||
       !paymentId ||
-      shipping?.service !== parsed.data.shipping.service ||
-      shipping.cents !== parsed.data.shipping.seenCents ||
+      !shipping ||
       shipping.minDays == null ||
       shipping.maxDays == null
     ) {
       return none()
+    }
+    /**
+     * O Pix que não bate mais com o checkout da tela (carrinho, preço, endereço, contato,
+     * e-mail ou frete mudaram): cancelado no MP agora, não só deixado de lado, porque o QR
+     * antigo pode estar aberto no app do banco e cobraria o checkout de antes (decisão A do
+     * dono, 07/12/2026). Pago no instante do cancelamento, vira pedido (`cancelPix`); o
+     * cancelamento que falha vai ao log, e o pagamento novo tenta de novo.
+     */
+    const stale = async () => {
+      const req = await createLocalReq({}, payload)
+      if ((await cancelPix(req, mercadoPagoGateway(), tx)) === 'open') logOpenPix(req, tx)
+      return none()
+    }
+    if (
+      shipping.service !== parsed.data.shipping.service ||
+      shipping.cents !== parsed.data.shipping.seenCents
+    ) {
+      return await stale()
     }
 
     let items
     try {
       items = (await cartCharge(await createLocalReq({}, payload), cart)).items
     } catch (error) {
-      // Carrinho comprado, item fora de venda ou sem estoque: não há o que reabrir.
-      if (error instanceof PaymentError && error.status < 500) return none()
+      // Carrinho comprado, item fora de venda ou sem estoque: não há o que reabrir, e o
+      // QR antigo não fica pagável.
+      if (error instanceof PaymentError && error.status < 500) return await stale()
       throw error
     }
     const fingerprint = checkoutFingerprint({
@@ -126,7 +145,7 @@ export async function POST(request: Request): Promise<Response> {
       },
       items,
     })
-    if (fingerprint !== tx.checkoutFingerprint) return none()
+    if (fingerprint !== tx.checkoutFingerprint) return await stale()
 
     // O estado e o QR de verdade estão no MP (pago, cancelado, vencido ou sem o código e a
     // imagem do QR não reabre: a tela segue para um pagamento novo).

@@ -8,6 +8,7 @@ import { ConfirmationView } from '@/components/Checkout/ConfirmationView'
 import { forgetPurchasedCart, purchaseMark } from '@/components/Checkout/forgetPurchasedCart'
 import { PurchasedCartWatch } from '@/components/Cart/PurchasedCartWatch'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
+import { formatBRL } from '@/lib/locale'
 import type { Cart } from '@/payload-types'
 
 import {
@@ -605,8 +606,14 @@ describe('Confirmação — o Pix pendente', () => {
     qrCode: '00020101021226850014br.gov.bcb.pix-confirmacao',
     qrCodeBase64: 'iVBORw0KGgoAAAANSUhEUg==',
     expiresAt: '2026-12-01T16:00:00.000Z',
+    totalCents: 11_850,
+    primeiroNome: 'Maria',
+    cidade: 'Rio de Janeiro',
+    uf: 'RJ',
   }
   const PENDENTE: CheckoutStatus = { estado: 'aguardando', pix: PIX }
+  /** O valor como a tela o lê (o espaço fixo do `formatBRL` vira espaço comum). */
+  const brl = (cents: number) => formatBRL(cents).replace(/\s/g, ' ')
   const qr = () => screen.queryByRole('img', { name: /QR Code do Pix/ })
   const code = () =>
     screen.queryByRole<HTMLInputElement>('textbox', { name: 'Código Pix copia e cola' })
@@ -622,6 +629,26 @@ describe('Confirmação — o Pix pendente', () => {
     // aberta depois, a duração cheia enganaria: só a hora de vencer
     expect(text()).not.toContain('vale por')
     expect(document.activeElement).toBe(title())
+  })
+
+  // Decisão B do dono (07/12/2026): o valor e para quem é, sem dado pessoal além do
+  // primeiro nome e da cidade/UF (a página abre para quem tem o link).
+  test('com o Pix: "Pix de R$ X" e "Entrega para <primeiro nome> — <cidade>/<UF>"; o QR leva o valor no nome', async () => {
+    answer(PENDENTE)
+    await renderView()
+    expect(text()).toContain(`Pix de ${brl(11_850)}`)
+    expect(text()).toContain('Entrega para Maria — Rio de Janeiro/RJ')
+    expect(screen.getByRole('img', { name: /^QR Code do Pix de R\$\s118,50$/ })).toBeTruthy()
+  })
+
+  test('tentativa sem entrega gravada → "Pix de R$ X", sem a linha da entrega', async () => {
+    answer({
+      estado: 'aguardando',
+      pix: { qrCode: PIX.qrCode, qrCodeBase64: PIX.qrCodeBase64, expiresAt: PIX.expiresAt, totalCents: 11_850 },
+    })
+    await renderView()
+    expect(text()).toContain(`Pix de ${brl(11_850)}`)
+    expect(text()).not.toContain('Entrega para')
   })
 
   test('o Pix chega depois do 1º estado → a espera também vai até depois da validade', async () => {

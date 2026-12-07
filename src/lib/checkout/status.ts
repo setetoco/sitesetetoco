@@ -37,7 +37,10 @@ import type { Order, Transaction } from '@/payload-types'
 /** Espera pelo webhook antes de ler o MP, e intervalo mínimo entre leituras. */
 const READ_INTERVAL_MS = 10_000
 
-type LastRead = { at: number; pix?: NonNullable<CheckoutStatus['pix']>; expired?: boolean }
+/** O QR lido no MP: o código, a imagem e a validade (o resto vem da tentativa). */
+type PixRead = Pick<NonNullable<CheckoutStatus['pix']>, 'qrCode' | 'qrCodeBase64' | 'expiresAt'>
+
+type LastRead = { at: number; pix?: PixRead; expired?: boolean }
 
 export type StatusDeps = { gateway: () => MercadoPagoGateway; now: () => number }
 
@@ -163,6 +166,25 @@ function pixOf(payment: PaymentResponse, at: number): Omit<LastRead, 'at'> {
   }
 }
 
+/**
+ * O Pix pendente da Confirmação: o QR, o valor da tentativa e, para o cliente saber de qual
+ * compra é, só o primeiro nome e a cidade/UF da entrega, a mesma regra do resumo pago
+ * (decisão B do dono, 07/12/2026: a página abre para quem tem o link).
+ */
+function pendingPixOf(
+  tx: Transaction,
+  totalCents: number,
+  read: PixRead,
+): NonNullable<CheckoutStatus['pix']> {
+  const primeiroNome = tx.contact?.name?.trim().split(/\s+/)[0]
+  const { city, state } = tx.delivery ?? {}
+  return {
+    ...read,
+    totalCents,
+    ...(primeiroNome && city && state ? { primeiroNome, cidade: city, uf: state } : {}),
+  }
+}
+
 async function statusOf(
   payload: Payload,
   tx: Transaction,
@@ -195,7 +217,11 @@ async function statusOf(
         return status(statusDetail === 'accredited' ? 'aguardando' : 'em_analise')
       }
       if (last?.expired) return status('expirado')
-      return { ...status('aguardando'), ...(last?.pix ? { pix: last.pix } : {}) }
+      // Sem o valor gravado, nenhum QR: a tela nunca mostra um Pix sem dizer quanto ele cobra.
+      return {
+        ...status('aguardando'),
+        ...(last?.pix && tx.amount ? { pix: pendingPixOf(tx, tx.amount, last.pix) } : {}),
+      }
     }
     case 'processing':
       return status('aguardando')

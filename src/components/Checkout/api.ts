@@ -119,6 +119,21 @@ function readPix(value: unknown): Pix | undefined {
   return { qrCode, qrCodeBase64, expiresAt }
 }
 
+/**
+ * O Pix pendente do estado (Confirmação): o QR com o valor, sempre (sem ele, nenhum QR:
+ * decisão B do dono, 07/12/2026); o primeiro nome e a cidade/UF só os três juntos.
+ */
+function readStatusPix(value: unknown): CheckoutStatus['pix'] {
+  const pix = readPix(value)
+  if (!pix || !isObject(value) || !isCount(value.totalCents, 1)) return undefined
+  const { primeiroNome, cidade, uf } = value
+  return {
+    ...pix,
+    totalCents: value.totalCents,
+    ...(isText(primeiroNome) && isText(cidade) && isText(uf) ? { primeiroNome, cidade, uf } : {}),
+  }
+}
+
 /** Só os campos do contrato da forma escolhida (o que vier junto, como o emissor do Brick, fica). */
 const paymentOf = (payment: PaymentChoice): PaymentChoice =>
   payment.method === 'pix'
@@ -304,7 +319,7 @@ export async function fetchCheckoutStatus(
   }
   // Só o que passa no contrato: um campo torto sai sozinho (um `pix` vazio viraria QR vazio).
   const { pedido, statusDetail, forma } = data
-  const pix = readPix(data.pix)
+  const pix = readStatusPix(data.pix)
   const resumo = readSummary(data.resumo)
   return {
     ok: true,

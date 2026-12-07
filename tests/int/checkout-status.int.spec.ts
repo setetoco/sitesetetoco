@@ -502,9 +502,37 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
     const expiresAt = new Date(a.created + 3_600_000).toISOString()
     mp = () => a.payment(pixShown(expiresAt))
     clock = a.created + 11_000
+    // Com o valor do Pix e só o primeiro nome e a cidade/UF da entrega (decisão B do dono,
+    // 07/12/2026: a Confirmação mostra o Pix a quem tem o link; nada mais do cliente).
     expect(await status(a.reference)).toEqual({
       estado: 'aguardando',
-      pix: { qrCode: 'copia-e-cola', qrCodeBase64: 'aW1n', expiresAt },
+      pix: {
+        qrCode: 'copia-e-cola',
+        qrCodeBase64: 'aW1n',
+        expiresAt,
+        totalCents: 11850,
+        primeiroNome: 'Maria',
+        cidade: 'São Paulo',
+        uf: 'SP',
+      },
+    })
+  })
+
+  test('Pix pendente de uma tentativa sem entrega gravada (anterior ao checkout) → o QR com o valor, sem nome nem cidade', async () => {
+    const a = await attempt()
+    await payload.db.updateOne({
+      collection: 'transactions',
+      where: { id: { equals: a.tx.id } },
+      data: { delivery: { city: null, state: null }, contact: { name: null } },
+    })
+    const expiresAt = new Date(a.created + 3_600_000).toISOString()
+    mp = () => a.payment(pixShown(expiresAt))
+    clock = a.created + 11_000
+    expect((await status(a.reference))?.pix).toEqual({
+      qrCode: 'copia-e-cola',
+      qrCodeBase64: 'aW1n',
+      expiresAt,
+      totalCents: 11850,
     })
   })
 
@@ -527,6 +555,18 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
     const after = await status(a.reference)
     expect(after).toMatchObject({ estado: 'cancelado' })
     expect(after).not.toHaveProperty('pix')
+  })
+
+  test('Pix pendente de uma tentativa sem o valor gravado → aguardando, sem o QR (nunca um Pix sem dizer quanto cobra)', async () => {
+    const a = await attempt()
+    await payload.db.updateOne({
+      collection: 'transactions',
+      where: { id: { equals: a.tx.id } },
+      data: { amount: null },
+    })
+    mp = () => a.payment(pixShown(new Date(a.created + 3_600_000).toISOString()))
+    clock = a.created + 11_000
+    expect(await status(a.reference)).toEqual({ estado: 'aguardando' })
   })
 
   test('Pix vencido que o MP ainda tem como pendente → expirado, sem o QR', async () => {

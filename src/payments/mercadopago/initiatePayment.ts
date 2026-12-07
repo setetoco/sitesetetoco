@@ -260,7 +260,7 @@ const approvedWithoutOrder = (
  * como o Pix ficou (`open`: continua pendente ou a leitura falhou; `unsettled`: aprovado
  * no MP e sem pedido aqui, `approvedWithoutOrder`); quem chama decide o que isso impede.
  */
-async function cancelPix(
+export async function cancelPix(
   req: PayloadRequest,
   client: MercadoPagoGateway,
   tx: Transaction,
@@ -294,7 +294,7 @@ async function cancelPix(
 }
 
 /** O Pix que ficou aberto no MP vai para o log; quem chama decide se ele impede a compra. */
-function logOpenPix(req: PayloadRequest, tx: Transaction): void {
+export function logOpenPix(req: PayloadRequest, tx: Transaction): void {
   req.payload.logger.warn({
     msg: 'Pix anterior não cancelado no Mercado Pago',
     transactionID: tx.id,

@@ -48,6 +48,10 @@ const PIX = {
   qrCodeBase64:
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
   expiresAt: new Date(Date.now() + 2 * 60 * 60_000).toISOString(),
+  totalCents: 8490,
+  primeiroNome: 'Maria',
+  cidade: 'Rio de Janeiro',
+  uf: 'RJ',
 }
 const RECUSADO: CheckoutStatus = {
   estado: 'recusado',
@@ -124,7 +128,9 @@ test.describe('Confirmação do checkout', () => {
     await page.goto(`${base}${confirmacao}`)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Confirmando seu pagamento…')
     const main = page.getByRole('main')
-    await expect(main.getByRole('img', { name: /QR Code do Pix/ })).toBeVisible()
+    await expect(main.getByRole('img', { name: 'QR Code do Pix de R$ 84,90' })).toBeVisible()
+    await expect(main).toContainText('Pix de R$ 84,90')
+    await expect(main).toContainText('Entrega para Maria — Rio de Janeiro/RJ')
     await expect(main.getByRole('textbox', { name: 'Código Pix copia e cola' })).toHaveValue(
       PIX.qrCode,
     )

@@ -8,7 +8,7 @@ import { formatBRL, LOCALE, TIME_ZONE } from '@/lib/locale'
 import { PAYMENT } from '@/lib/payment'
 
 /** O código Pix gerado: copia e cola, o QR em base64 e a validade. */
-type PixCode = NonNullable<CheckoutStatus['pix']>
+type PixCode = Pick<NonNullable<CheckoutStatus['pix']>, 'qrCode' | 'qrCodeBase64' | 'expiresAt'>
 
 const timeFormatter = new Intl.DateTimeFormat(LOCALE, {
   hour: '2-digit',

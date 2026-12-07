@@ -120,7 +120,19 @@ export type CheckoutStatus = {
   statusDetail?: string
   /** Só no `recusado`: a forma da tentativa, para a Confirmação escolher o motivo. */
   forma?: 'pix' | 'card'
-  pix?: { qrCode: string; qrCodeBase64: string; expiresAt: string }
+  /**
+   * Só no `aguardando` de um Pix pendente: o QR, a validade, o valor e, do cliente, só o
+   * primeiro nome e a cidade/UF da entrega (a tentativa anterior ao checkout não os tem).
+   */
+  pix?: {
+    qrCode: string
+    qrCodeBase64: string
+    expiresAt: string
+    totalCents: number
+    primeiroNome?: string
+    cidade?: string
+    uf?: string
+  }
   resumo?: {
     itens: { title: string; quantity: number; unitCents: number }[]
     /** O frete do pedido, cheio. */

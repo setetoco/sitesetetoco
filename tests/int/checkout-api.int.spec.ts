@@ -485,6 +485,10 @@ describe('fetchCheckoutStatus', () => {
     qrCode: '000201...',
     qrCodeBase64: 'iVBORw0KGgo=',
     expiresAt: '2026-11-24T18:00:00.000-03:00',
+    totalCents: 8190,
+    primeiroNome: 'Maria',
+    cidade: 'Rio de Janeiro',
+    uf: 'RJ',
   }
   const resumo: NonNullable<CheckoutStatus['resumo']> = {
     itens: [{ title: 'Vela de 7 dias', quantity: 2, unitCents: 3000 }],
@@ -505,6 +509,30 @@ describe('fetchCheckoutStatus', () => {
     expect(await fetchCheckoutStatus(REF)).toEqual({
       ok: true,
       status: { estado: 'pago', pedido: 12, statusDetail: 'accredited', pix, resumo },
+    })
+  })
+
+  // Decisão B do dono (07/12/2026): o QR da Confirmação nunca aparece sem o valor.
+  test.each([
+    ['sem o valor', { totalCents: undefined }],
+    ['valor 0', { totalCents: 0 }],
+    ['valor quebrado', { totalCents: 81.9 }],
+    ['valor em texto', { totalCents: '8190' }],
+  ])('pix %s → o pix sai inteiro (nunca um QR sem dizer quanto cobra)', async (_, change) => {
+    json({ estado: 'aguardando', pix: { ...pix, ...change } })
+    expect(await fetchCheckoutStatus(REF)).toEqual({ ok: true, status: { estado: 'aguardando' } })
+  })
+
+  test.each([
+    ['sem a cidade', { cidade: undefined }],
+    ['nome vazio', { primeiroNome: '' }],
+    ['UF em número', { uf: 35 }],
+  ])('pix com a entrega torta (%s) → o QR e o valor ficam, sem nome, cidade nem UF', async (_, change) => {
+    json({ estado: 'aguardando', pix: { ...pix, ...change } })
+    const { qrCode, qrCodeBase64, expiresAt, totalCents } = pix
+    expect(await fetchCheckoutStatus(REF)).toEqual({
+      ok: true,
+      status: { estado: 'aguardando', pix: { qrCode, qrCodeBase64, expiresAt, totalCents } },
     })
   })
 
