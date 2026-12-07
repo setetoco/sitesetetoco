@@ -6,7 +6,8 @@ import { safeErrorFields } from '@/lib/safeErrorFields'
 /**
  * A marca de "pagamento em andamento" do carrinho (G10a-2, decisões do dono de 07/12/2026):
  * gravada no começo do `initiate`, antes do anti-robô, do frete e de tudo no Mercado Pago,
- * com o código do clique e a validade do prazo da tela (`PAYMENT_DEADLINE_MS`). O "Conferir"
+ * com o código do clique e a validade do prazo da tela (`PAYMENT_DEADLINE_MS`), renovada uma
+ * vez logo antes de gravar a tentativa (`renewInFlight`: até mais um prazo). O "Conferir"
  * da tela a lê enquanto a tentativa ainda não existe (`/checkout/tentativa`).
  *
  * Fora de qualquer transação de banco do pedido (sem `req`): cada escrita vale na hora,

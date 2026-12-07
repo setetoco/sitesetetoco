@@ -458,6 +458,8 @@ test.describe('Pagamento do checkout', () => {
     const pixPanel = page.locator('[data-slot="pix-panel"]')
     const notice = pixPanel.getByText(SENDING)
     await expect(notice).toBeVisible()
+    // A região do "Ainda processando" do Pix, vazia, já na árvore de acessibilidade.
+    await expect(page.getByRole('status').and(page.locator('[data-slot="pix-slow"]'))).toHaveCount(1)
     await expect(pixPanel.getByRole('button', { name: 'Gerar código Pix' })).toHaveCount(0)
 
     for (const width of [1440, 320] as const) {
@@ -476,6 +478,80 @@ test.describe('Pagamento do checkout', () => {
     release()
     await expect(notice).toHaveCount(0)
     await expect(pixPanel.getByRole('button', { name: 'Gerar código Pix' })).toBeVisible()
+  })
+
+  // G10a-2 (decisões do dono de 03, 06 e 07/12/2026): o "Pagar" cuja resposta se perde. A
+  // tela nunca diz "tente de novo" no cartão: "Conferir" pergunta pela tentativa do clique.
+  test('Cartão: envio lento → "Ainda processando"; resposta perdida → a mensagem e "Conferir", sem o Brick; o pedido ainda em andamento → "Ainda processando"; achou → a Confirmação; axe 1440 e 320 px', async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(120_000)
+    const LOST = 'Não conseguimos confirmar se o pagamento passou. Não pague de novo.'
+    const STILL = 'Ainda processando. Não feche esta página.'
+    const clicks: string[] = []
+    // Sem resposta por 14 s e então a conexão cai (o aviso dos 10 s aparece no meio).
+    await page.route(INITIATE, async (route) => {
+      clicks.push(route.request().postDataJSON().click)
+      await new Promise((resolve) => setTimeout(resolve, 14_000))
+      await route.abort('failed')
+    })
+    let attempt: Record<string, unknown> = { estado: 'processando' }
+    const asked: Record<string, unknown>[] = []
+    await page.route('**/checkout/tentativa', (route) => {
+      asked.push(route.request().postDataJSON())
+      return route.fulfill({ json: attempt })
+    })
+    await page.route('**/checkout/estado?ref=ref-perdida', (route) =>
+      route.fulfill({ json: { estado: 'pago', pedido: 7 } }),
+    )
+    await openPayment(page)
+    await chooseCard(page)
+    const panel = page.locator('[data-slot="card-panel"]')
+
+    /** axe, toque, rolagem lateral e a foto do estado, em 1440 e 320 px. */
+    async function check(name: string) {
+      for (const width of [1440, 320] as const) {
+        await page.setViewportSize({ width, height: width === 1440 ? 900 : 800 })
+        await panel.scrollIntoViewIfNeeded()
+        await waitForFiniteAnimations(page)
+        await expectNoAxeViolations(page)
+        expect(await smallTouchTargets(page, '[data-slot="card-panel"]'), `${width} px`).toEqual([])
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+          `rolagem lateral em ${width} px`,
+        ).toBeLessThanOrEqual(0)
+        await page.screenshot({ path: testInfo.outputPath(`${name}-${width}.png`) })
+      }
+    }
+
+    await page.setViewportSize({ width: 1440, height: 900 })
+    // A região do aviso está na árvore de acessibilidade desde antes (vazia): só assim o texto
+    // que entra nela é lido (docs/design.md, Formulários 6).
+    const region = page.getByRole('status').and(page.locator('[data-slot="card-slow"]'))
+    await expect(region).toHaveCount(1)
+    await expect(region).toHaveText('')
+    await brick(page).getByRole('button', { name: 'Pagar' }).click()
+    const slow = panel.getByRole('status').filter({ hasText: STILL })
+    await expect(slow).toBeVisible({ timeout: 12_000 })
+    await page.screenshot({ path: testInfo.outputPath('cartao-envio-lento-1440.png') })
+    await page.setViewportSize({ width: 320, height: 800 })
+    await slow.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: testInfo.outputPath('cartao-envio-lento-320.png') })
+
+    await expect(panel.getByText(LOST)).toBeVisible({ timeout: 10_000 })
+    await expect(brick(page)).toHaveCount(0)
+    const conferir = panel.getByRole('button', { name: 'Conferir' })
+    await expect(conferir).toBeVisible()
+    await check('cartao-resposta-perdida')
+
+    await conferir.click()
+    await expect(panel.getByText(STILL)).toBeVisible()
+    expect(asked[0]).toMatchObject({ click: clicks[0] })
+    await check('cartao-conferir-processando')
+
+    attempt = { estado: 'encontrada', reference: 'ref-perdida' }
+    await expect(page).toHaveURL(`${base}/checkout/confirmacao/ref-perdida`, { timeout: 15_000 })
+    expect(clicks).toHaveLength(1)
   })
 
   test('Cartão: recusado → a mensagem do banco com o foco e o Brick pronto; axe 1440 e 320 px', async ({

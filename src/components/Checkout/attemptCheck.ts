@@ -13,7 +13,8 @@ const CHECK_WINDOW_MS = 10_000
  * a cada `CHECK_INTERVAL_MS`.
  * - achou → `{ reference }` (a tela a acompanha pelo estado da compra);
  * - o pedido ainda em andamento no servidor → `processing()` e segue perguntando, sem prazo
- *   (a marca do servidor vence sozinha no prazo do pagamento);
+ *   (a marca do servidor vence sozinha: no prazo do pagamento, ou mais um prazo se o
+ *   servidor a renovou antes de gravar a tentativa);
  * - nada por `CHECK_WINDOW_MS` → `'none'`;
  * - sem resposta (rede, erro) → `'unknown'`: a tela não conclui nada;
  * - a tela saiu (`signal`) → `'left'`: para de perguntar.

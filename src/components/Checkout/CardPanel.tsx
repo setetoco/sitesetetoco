@@ -735,11 +735,12 @@ export function CardPanel({
         </Button>
       ) : null}
       {/* O envio que passa de 10 s: o cliente não fecha a página no meio (texto do dono). A
-          região existe desde o 1º desenho, vazia, para o anúncio sair (Formulários 6). */}
+          região existe desde o 1º desenho, vazia e fora da vista (`sr-only`, nunca `hidden`, que a
+          tiraria da árvore de acessibilidade), para o anúncio sair (Formulários 6). */}
       <p
         data-slot="card-slow"
         role="status"
-        className="text-sm text-pretty text-texto-secundario empty:hidden"
+        className="text-sm text-pretty text-texto-secundario empty:sr-only"
       >
         {card.slow ? STILL_PROCESSING : ''}
       </p>
