@@ -253,34 +253,50 @@ async function recoverByReference(
     statusDetail: payment.status_detail,
   }
   // A tentativa fechada porque o MP não tinha nada dela (`NOT_FOUND_IN_MP`; a busca dele
-  // atrasou mais que a espera, o risco aceito em 05/12/2026): o pagamento apareceu. Se ainda
-  // pode cobrar (em análise ou aprovado), ela volta a `pending`: a tela mostra o estado real,
-  // nunca uma recusa. O alerta deixa o caso à vista.
-  const late =
-    transaction.status === 'failed' && transaction.mercadopago?.statusDetail === NOT_FOUND_IN_MP
-  const reopen = late && !NOT_CHARGING.has(payment.status ?? '')
+  // atrasou mais que a espera, o risco aceito em 05/12/2026): o pagamento apareceu. Numa troca
+  // só, que vê também o fechamento feito depois da leitura acima: ainda pode cobrar (em
+  // análise ou aprovado) → volta a `pending` (a tela mostra o estado real, nunca uma recusa);
+  // já fechado no MP → o status dele (recusado, cancelado, vencido). O alerta deixa à vista.
+  const lateStatus = NOT_CHARGING.has(payment.status ?? '')
+    ? (closedStatus(payment) ?? 'failed')
+    : ('pending' as const)
+  const late = await payload.db.updateOne({
+    collection: 'transactions',
+    where: {
+      and: [
+        { id: { equals: transaction.id } },
+        { 'mercadopago.paymentId': { exists: false } },
+        { status: { equals: 'failed' } },
+        { 'mercadopago.statusDetail': { equals: NOT_FOUND_IN_MP } },
+      ],
+    },
+    data: { mercadopago, status: lateStatus },
+    options: { atomic: true },
+    req,
+  })
+  if (late) {
+    payload.logger.error({
+      msg: 'Pagamento apareceu no Mercado Pago depois de a tentativa ser fechada sem cobrança',
+      transactionID: transaction.id,
+      paymentId,
+    })
+    return {
+      ...transaction,
+      status: lateStatus,
+      mercadopago: { ...transaction.mercadopago, ...mercadopago },
+    }
+  }
   const recovered = await payload.db.updateOne({
     collection: 'transactions',
     where: {
       and: [{ id: { equals: transaction.id } }, { 'mercadopago.paymentId': { exists: false } }],
     },
-    data: { mercadopago, ...(reopen ? { status: 'pending' as const } : {}) },
+    data: { mercadopago },
     options: { atomic: true },
     req,
   })
   if (recovered) {
-    if (late) {
-      payload.logger.error({
-        msg: 'Pagamento apareceu no Mercado Pago depois de a tentativa ser fechada sem cobrança',
-        transactionID: transaction.id,
-        paymentId,
-      })
-    }
-    return {
-      ...transaction,
-      ...(reopen ? { status: 'pending' as const } : {}),
-      mercadopago: { ...transaction.mercadopago, ...mercadopago },
-    }
+    return { ...transaction, mercadopago: { ...transaction.mercadopago, ...mercadopago } }
   }
   // O initiatePayment gravou o id nesse meio-tempo: lê de novo por ele.
   const saved = await findByPaymentId(req, paymentId)

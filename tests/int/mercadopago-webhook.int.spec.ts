@@ -952,6 +952,60 @@ describe('pagamento que aparece depois de a tentativa ser fechada sem cobrança'
     expect(error).toHaveBeenCalledWith({ msg: LATE, transactionID: tx.id, paymentId: id })
   })
 
+  test('Pix vencido que aparece depois → fica fechada como vencida (a tela diz "vencido", não "recusado"), e o alerta', async () => {
+    const { id, tx } = await closedAsNotFound({ status: 'cancelled', status_detail: 'expired' })
+    const error = vi.spyOn(payload.logger, 'error')
+    await notify(id)
+    expect(await reload(tx.id)).toMatchObject({
+      status: 'expired',
+      mercadopago: { paymentId: id, statusDetail: 'expired' },
+    })
+    expect(error).toHaveBeenCalledWith({ msg: LATE, transactionID: tx.id, paymentId: id })
+  })
+
+  // A corrida: a consulta do estado fecha a tentativa (sem nada no MP) entre a leitura do
+  // webhook e a gravação dele. A troca vê o fechamento e reabre mesmo assim.
+  test('fechada no meio do webhook (entre a leitura e a gravação) → reabre do mesmo jeito, e o alerta', async () => {
+    const id = nextId()
+    const { tx } = await pending(id)
+    await payload.update({
+      collection: 'transactions',
+      id: tx.id,
+      data: { mercadopago: { ...tx.mercadopago, paymentId: null } },
+    })
+    payments.set(id, {
+      ...payments.get(id),
+      status: 'in_process',
+      status_detail: 'pending_review_manual',
+    })
+    const find = payload.find.bind(payload)
+    let closedInTheMiddle = false
+    vi.spyOn(payload, 'find').mockImplementation((async (args: Parameters<typeof find>[0]) => {
+      const result = await find(args)
+      if (
+        !closedInTheMiddle &&
+        args.collection === 'transactions' &&
+        result.docs.some((d) => d.id === tx.id)
+      ) {
+        closedInTheMiddle = true
+        await payload.db.updateOne({
+          collection: 'transactions',
+          where: { id: { equals: tx.id } },
+          data: { status: 'failed', mercadopago: { statusDetail: 'nao_encontrado_no_mp' } },
+        })
+      }
+      return result
+    }) as never)
+    const error = vi.spyOn(payload.logger, 'error')
+    await notify(id)
+    expect(closedInTheMiddle).toBe(true)
+    expect(await reload(tx.id)).toMatchObject({
+      status: 'pending',
+      mercadopago: { paymentId: id, statusDetail: 'pending_review_manual' },
+    })
+    expect(error).toHaveBeenCalledWith({ msg: LATE, transactionID: tx.id, paymentId: id })
+  })
+
   test('a tentativa fechada por uma recusa de verdade não reabre (só a fechada sem nada no MP)', async () => {
     const id = nextId()
     const { tx } = await pending(id, { status: 'failed' })
