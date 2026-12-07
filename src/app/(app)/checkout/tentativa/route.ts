@@ -13,6 +13,9 @@ import type { Cart } from '@/payload-types'
  * 07/12/2026): `POST /checkout/tentativa` com `{ cartID, secret?, click }`. Só o clique da
  * tela conta (uma tentativa de outro clique, como uma recusa de antes, nunca responde por
  * ele):
+ * - o carrinho já pago (ex.: o Pix aprovado; decisão do dono de 07/12/2026) → `{ estado:
+ *   'comprado', reference }`, a da tentativa paga: a tela vai à Confirmação dela, nunca a
+ *   "não encontramos";
  * - a tentativa daquele clique no carrinho → `{ estado: 'encontrada', reference }` (a tela a
  *   acompanha pelo estado da compra);
  * - a marca de "em andamento" daquele clique, ainda válida (o pedido segue no servidor) →
@@ -64,6 +67,20 @@ export async function POST(request: Request): Promise<Response> {
       },
     })
     if (!cart) return fail(404)
+
+    if (cart.purchasedAt) {
+      const paid = await payload.find({
+        collection: 'transactions',
+        depth: 0,
+        limit: 1,
+        pagination: false,
+        select: { mercadopago: true },
+        sort: '-updatedAt',
+        where: { and: [{ cart: { equals: cart.id } }, { status: { equals: 'succeeded' } }] },
+      })
+      const reference = paid.docs[0]?.mercadopago?.reference
+      if (reference) return reply({ estado: 'comprado', reference })
+    }
 
     const { docs } = await payload.find({
       collection: 'transactions',

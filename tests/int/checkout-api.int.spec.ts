@@ -397,6 +397,7 @@ describe('fetchCheckoutAttempt', () => {
   test.each([
     [{ estado: 'encontrada', reference: REF }, { estado: 'encontrada', reference: REF }],
     [{ estado: 'processando' }, { estado: 'processando' }],
+    [{ estado: 'comprado', reference: REF }, { estado: 'comprado', reference: REF }],
     [{ estado: 'nenhuma' }, { estado: 'nenhuma' }],
     [{ estado: 'nenhuma', extra: 1 }, { estado: 'nenhuma' }],
   ])('%j → %j', async (reply, expected) => {
@@ -406,6 +407,7 @@ describe('fetchCheckoutAttempt', () => {
 
   test.each([
     ['encontrada sem referência', { estado: 'encontrada' }],
+    ['comprado sem referência', { estado: 'comprado' }],
     ['estado desconhecido', { estado: 'paga' }],
     ['não é objeto', ['nenhuma']],
   ])('%s → null (a tela não conclui nada)', async (_, reply) => {

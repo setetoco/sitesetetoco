@@ -768,6 +768,28 @@ describe('iniciar pagamento no Mercado Pago', () => {
     },
   )
 
+  // Decisão do dono (07/12/2026): no cartão sem resposta do MP, nunca "tente de novo" (pode ter
+  // cobrado): "sendo confirmado" com a referência, e a tela espera por esta tentativa.
+  test.each([
+    ['queda de rede ou tempo esgotado (status 0)', { status: 0 }],
+    ['erro do servidor do MP (500)', { status: 500 }],
+    ['erro sem status nenhum', {}],
+  ])(
+    'cartão sem resposta definitiva do MP (%s) → "sendo confirmado" com a referência, nunca "tente de novo"',
+    async (_name, extra) => {
+      fail = Object.assign(new Error('fetch failed'), extra)
+      const { result, txs } = await initiate(CARD)
+      expect(txs[0]?.status).toBe('pending')
+      expect(result).toEqual({
+        error: true,
+        status: 502,
+        message: CONFIRMING,
+        code: 'confirmando',
+        details: { reference: txs[0]!.mercadopago!.reference },
+      })
+    },
+  )
+
   test('erro antes de chamar o MP (banco fora do ar) → "Não foi possível iniciar o pagamento", MP não chamado', async () => {
     const create = payload.create.bind(payload)
     vi.spyOn(payload, 'create').mockImplementation((async (args: Parameters<typeof create>[0]) => {
@@ -1351,10 +1373,11 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     // ("marca de pagamento em andamento", abaixo).
     const click = crypto.randomUUID()
     const results = (
-      await Promise.all([initiateOn(cart, { ...CARD, click }), initiateOn(cart, { ...CARD, click })])
-    ).map(
-      (r) => r.result as { error?: boolean; status?: number; message?: string },
-    )
+      await Promise.all([
+        initiateOn(cart, { ...CARD, click }),
+        initiateOn(cart, { ...CARD, click }),
+      ])
+    ).map((r) => r.result as { error?: boolean; status?: number; message?: string })
     expect(arrived).toBe(2)
     expect(calls).toHaveLength(1)
     const refused = results.filter((r) => r.error)
@@ -3001,10 +3024,8 @@ describe('chamada sem resposta: a marca fica no banco, na própria tentativa', (
 
     // Instância A: o Mercado Pago não deu resposta definitiva.
     const first = await initiateOnFreshStore(cart, CARD)
-    expect(first).toMatchObject({
-      error: true,
-      message: 'Não foi possível confirmar o pagamento. Aguarde um instante e tente de novo.',
-    })
+    // Cartão sem resposta definitiva: "sendo confirmado" (decisão do dono, 07/12/2026).
+    expect(first).toMatchObject({ error: true, code: 'confirmando', message: CONFIRMING })
     expect(creations).toHaveLength(3)
     expect(new Set(creations).size).toBe(1) // as 3 chamadas com a mesma chave
     const [attempt] = await attemptsOfCart(cart)
@@ -3082,7 +3103,12 @@ describe('marca de pagamento em andamento no carrinho (G10a-2)', () => {
     }
     return () => release()
   }
-  const IN_PROGRESS_NO_REF = { error: true, status: 409, message: IN_PROGRESS, code: 'em_andamento' }
+  const IN_PROGRESS_NO_REF = {
+    error: true,
+    status: 409,
+    message: IN_PROGRESS,
+    code: 'em_andamento',
+  }
 
   test('gravada no começo do pedido (antes do anti-robô, do frete e de tudo no Mercado Pago), com o código do clique e a validade do prazo da tela; a tentativa guarda o código; apagada no fim', async () => {
     const cart = await newCart()
@@ -3191,11 +3217,18 @@ describe('marca de pagamento em andamento no carrinho (G10a-2)', () => {
     ['ausente', undefined],
     ['número', 123],
     ['UUID com espaço', ` ${crypto.randomUUID()}`],
-  ])('código do clique %s → 400 "Dados de pagamento inválidos.", sem marca e nada criado', async (_, click) => {
-    const cart = await newCart()
-    const { result, txs } = await initiateOn(cart, { ...PIX, click })
-    expect(result).toMatchObject({ error: true, status: 400, message: 'Dados de pagamento inválidos.' })
-    expect(txs).toHaveLength(0)
-    expect((await markOf(cart.id))?.click ?? null).toBeNull()
-  })
+  ])(
+    'código do clique %s → 400 "Dados de pagamento inválidos.", sem marca e nada criado',
+    async (_, click) => {
+      const cart = await newCart()
+      const { result, txs } = await initiateOn(cart, { ...PIX, click })
+      expect(result).toMatchObject({
+        error: true,
+        status: 400,
+        message: 'Dados de pagamento inválidos.',
+      })
+      expect(txs).toHaveLength(0)
+      expect((await markOf(cart.id))?.click ?? null).toBeNull()
+    },
+  )
 })

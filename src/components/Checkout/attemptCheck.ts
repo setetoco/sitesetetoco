@@ -11,7 +11,8 @@ const CHECK_WINDOW_MS = 10_000
 /**
  * O "Conferir" do Cartão (G10a-2): pergunta pela tentativa do clique (`fetchCheckoutAttempt`)
  * a cada `CHECK_INTERVAL_MS`.
- * - achou → `{ reference }` (a tela a acompanha pelo estado da compra);
+ * - achou, ou o carrinho já foi pago por outra tentativa → `{ reference }` (a tela a
+ *   acompanha pelo estado da compra; paga → a Confirmação);
  * - o pedido ainda em andamento no servidor → `processing()` e segue perguntando, sem prazo
  *   (a marca do servidor vence sozinha: no prazo do pagamento, ou mais um prazo se o
  *   servidor a renovou antes de gravar a tentativa);
@@ -32,7 +33,10 @@ export async function checkAttempt(input: {
     const found = await fetchCheckoutAttempt({ cartID, secret, click })
     if (signal.aborted) return 'left'
     if (found === null) return 'unknown'
-    if (found.estado === 'encontrada') return { reference: found.reference }
+    // A tentativa do clique, ou a que pagou o carrinho: a tela a acompanha (paga → Confirmação).
+    if (found.estado === 'encontrada' || found.estado === 'comprado') {
+      return { reference: found.reference }
+    }
     if (found.estado === 'processando') input.processing()
     else if (Date.now() - started >= CHECK_WINDOW_MS) return 'none'
     await new Promise((resolve) => setTimeout(resolve, CHECK_INTERVAL_MS))

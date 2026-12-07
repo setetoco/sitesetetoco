@@ -826,9 +826,20 @@ export const initiatePayment =
             'Seu pagamento foi recebido pelo Mercado Pago, mas houve uma falha ao registrá-lo aqui. Não pague de novo: o pedido será confirmado em instantes.',
         }
       }
-      // Sem resposta do MP o pagamento pode existir; repetir é seguro porque a próxima
-      // tentativa resolve esta antes de cobrar (settlePreviousAttempts). Erro antes de
-      // chamar o MP (banco) não deixou nada lá.
+      // Cartão sem resposta definitiva do MP: pode ter cobrado. Nunca "tente de novo"
+      // (decisão do dono, 07/12/2026): "sendo confirmado", e a tela espera esta tentativa.
+      if (method === 'card' && paymentSent && !mercadoPagoRejected(error)) {
+        return {
+          error: true,
+          status: 502,
+          message: CONFIRMING,
+          code: 'confirmando',
+          details: { reference },
+        }
+      }
+      // Pix sem resposta do MP: o pagamento pode existir, mas o QR nunca foi visto; repetir é
+      // seguro porque a próxima tentativa resolve esta antes de cobrar (settlePreviousAttempts).
+      // Erro antes de chamar o MP (banco) não deixou nada lá.
       return {
         error: true,
         status: 502,

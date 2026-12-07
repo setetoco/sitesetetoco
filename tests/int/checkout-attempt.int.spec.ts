@@ -105,7 +105,11 @@ async function newCart(customer?: User) {
 }
 
 /** Uma tentativa do carrinho, como o `initiatePayment` grava, com o código do clique. */
-async function attempt(cart: Cart, click: string) {
+async function attempt(
+  cart: Cart,
+  click: string,
+  status: 'pending' | 'succeeded' | 'failed' = 'pending',
+) {
   const reference = crypto.randomUUID()
   await payload.create({
     collection: 'transactions',
@@ -115,7 +119,7 @@ async function attempt(cart: Cart, click: string) {
       currency: 'BRL',
       cart: cart.id,
       paymentMethod: 'mercadopago',
-      status: 'pending',
+      status,
       mercadopago: { reference, paymentMethodId: 'master' },
       checkoutClick: click,
     },
@@ -166,6 +170,25 @@ describe('POST /checkout/tentativa', () => {
     await attempt(other.cart, click)
     expect((await answer(await post({ cartID: cart.id, secret, click }))).body).toEqual({
       estado: 'nenhuma',
+    })
+  })
+
+  // Decisão do dono (07/12/2026): carrinho já pago (ex.: Pix aprovado) nunca recebe "não
+  // encontramos": a tela vai à Confirmação do pedido pago.
+  test('carrinho já pago por outra tentativa → "comprado" com a referência da tentativa paga, mesmo sem nada deste clique', async () => {
+    const { cart, secret } = await newCart()
+    const paid = await attempt(cart, crypto.randomUUID(), 'succeeded')
+    await payload.db.updateOne({
+      collection: 'carts',
+      where: { id: { equals: cart.id } },
+      data: { purchasedAt: new Date().toISOString() },
+    })
+    const click = crypto.randomUUID()
+    await attempt(cart, click, 'failed')
+    expect(await answer(await post({ cartID: cart.id, secret, click }))).toEqual({
+      status: 200,
+      cache: 'no-store',
+      body: { estado: 'comprado', reference: paid },
     })
   })
 

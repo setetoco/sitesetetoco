@@ -1368,6 +1368,17 @@ describe('CardPanel — envio', () => {
         expect(router.replace).toHaveBeenCalledWith('/checkout/confirmacao/ref-perdida')
       })
 
+      // Decisão do dono (07/12/2026): o carrinho já pago leva à Confirmação do pedido pago.
+      test('"Conferir" com o carrinho já pago (ex.: o Pix aprovado) → a Confirmação do pedido pago, nunca "Não encontramos pagamento"', async () => {
+        await lost()
+        api.attempt.mockResolvedValueOnce({ estado: 'comprado', reference: 'ref-pix-pago' })
+        api.status.mockResolvedValue({ ok: true, status: { estado: 'pago', pedido: 9 } })
+        await clickConferir()
+        await advance(0)
+        expect(cardPanel()?.textContent ?? '').not.toContain(NOT_FOUND)
+        expect(router.replace).toHaveBeenCalledWith('/checkout/confirmacao/ref-pix-pago')
+      })
+
       test('"Conferir" com o pedido ainda processando no servidor: "Ainda processando", segue conferindo e nunca diz "Não encontramos pagamento"', async () => {
         await lost()
         api.attempt.mockResolvedValue({ estado: 'processando' })

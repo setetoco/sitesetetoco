@@ -86,10 +86,13 @@ export const clickSchema = z.uuid()
 /**
  * A resposta do "Conferir" (`POST /checkout/tentativa`): a tentativa daquele clique (a
  * referência, para a tela acompanhar pelo estado da compra), o pedido ainda em andamento no
- * servidor (a marca do clique, válida) ou nenhum dos dois. Nada do pagador nem do cartão.
+ * servidor (a marca do clique, válida), o carrinho já pago por outra tentativa (a tela vai à
+ * Confirmação dela) ou nenhum desses. Nada do pagador nem do cartão.
  */
 export type CheckoutAttempt =
   | { estado: 'encontrada'; reference: string }
+  /** O carrinho já foi pago (ex.: o Pix aprovado): a referência da tentativa paga. */
+  | { estado: 'comprado'; reference: string }
   | { estado: 'processando' }
   | { estado: 'nenhuma' }
 

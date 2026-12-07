@@ -24,7 +24,6 @@ import type { ShippingServiceKey } from '@/lib/shipping/services'
 const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
 const OFFLINE = 'Sem conexão. Confira a internet e tente de novo.'
 
-
 type Pix = { qrCode: string; qrCodeBase64: string; expiresAt: string }
 
 /** Pagamento escolhido: Pix ou o token do cartão (número, validade e CVV nunca passam por aqui). */
@@ -319,7 +318,12 @@ export async function fetchCheckoutStatus(
   }
 }
 
-const ATTEMPT_STATES: readonly CheckoutAttempt['estado'][] = ['encontrada', 'processando', 'nenhuma']
+const ATTEMPT_STATES: readonly CheckoutAttempt['estado'][] = [
+  'encontrada',
+  'comprado',
+  'processando',
+  'nenhuma',
+]
 
 /**
  * A tentativa de um clique (`POST /checkout/tentativa`, o "Conferir"): `CheckoutAttempt`, ou
@@ -348,8 +352,8 @@ export async function fetchCheckoutAttempt(
     if (!isObject(data) || !ATTEMPT_STATES.includes(data.estado as CheckoutAttempt['estado'])) {
       return null
     }
-    if (data.estado === 'encontrada') {
-      return isText(data.reference) ? { estado: 'encontrada', reference: data.reference } : null
+    if (data.estado === 'encontrada' || data.estado === 'comprado') {
+      return isText(data.reference) ? { estado: data.estado, reference: data.reference } : null
     }
     return { estado: data.estado as 'processando' | 'nenhuma' }
   } catch {
