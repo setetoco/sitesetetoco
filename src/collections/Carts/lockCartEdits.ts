@@ -6,7 +6,10 @@ import {
   type Endpoint,
 } from 'payload'
 
+import type { Cart } from '@/payload-types'
+
 import { lockCart } from './lockCart'
+import { bodyOf } from './requestBody'
 
 /**
  * As rotas do plugin que leem o carrinho e regravam a lista de itens inteira. A junção do
@@ -30,17 +33,23 @@ const withCartLock = (endpoint: Endpoint): Endpoint => ({
   handler: async (req) => {
     const id = req.routeParams?.id
     if (typeof id !== 'string' || !/^\d+$/.test(id)) return endpoint.handler(req)
-    // Só quem pode editar o carrinho chega à trava (o segredo pelo cabeçalho, ou o dono): os
-    // outros recebem a resposta do plugin sem segurar a linha de ninguém.
-    const visible = await req.payload.findByID({
+    // Só quem pode editar o carrinho chega à trava: o convidado com o segredo (o provider do
+    // plugin o manda no corpo; o cabeçalho também vale) ou o dono logado. Os outros recebem a
+    // resposta do plugin sem segurar a linha de ninguém.
+    const body = await bodyOf(req)
+    const secret =
+      typeof body?.secret === 'string' ? body.secret : (req.headers?.get('x-cart-secret') ?? null)
+    if (!secret && !req.user) return endpoint.handler(req)
+    const mine = await req.payload.db.findOne<Cart>({
       collection: 'carts',
-      id,
-      depth: 0,
-      overrideAccess: false,
-      disableErrors: true,
-      req,
+      where: {
+        and: [
+          { id: { equals: id } },
+          secret ? { secret: { equals: secret } } : { customer: { equals: req.user!.id } },
+        ],
+      },
     })
-    if (!visible) return endpoint.handler(req)
+    if (!mine) return endpoint.handler(req)
     const shouldCommit = await initTransaction(req)
     try {
       await lockCart(req, id)

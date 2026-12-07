@@ -377,6 +377,57 @@ describe('pagamento × edição do cliente ao mesmo tempo (condição 2 do dono)
   }, 30_000)
 })
 
+describe('pagamento × edição do convidado (o segredo no corpo, como o provider do plugin manda)', () => {
+  test('o pagamento segura a linha do carrinho do convidado → o "Adicionar" espera e soma ao carrinho já subtraído', async () => {
+    const created = await payload.create({
+      collection: 'carts',
+      data: {
+        items: [
+          { product: ids.vela, quantity: 1 },
+          { product: ids.guia, quantity: 1 },
+        ],
+        currency: 'BRL',
+      },
+    })
+    const secret = (await cartNow(created.id))!.secret!
+    const addItem = (payload.collections.carts.config.endpoints || []).find(
+      (e) => e.path === '/:id/add-item' && e.method === 'post',
+    )!
+    const settle = await createLocalReq({}, payload)
+    await initTransaction(settle)
+    let adding: Promise<Response>
+    try {
+      await lockCart(settle, created.id)
+      const req: PayloadRequest = await createLocalReq({}, payload)
+      req.payloadAPI = 'REST'
+      Object.assign(req, {
+        routeParams: { id: String(created.id) },
+        data: { item: { product: ids.ervas }, quantity: 1, secret },
+      })
+      adding = Promise.resolve(addItem.handler(req))
+      await vi.waitFor(async () => expect(await waitingLocks()).toBeGreaterThan(0), {
+        timeout: 15_000,
+        interval: 20,
+      })
+      await payload.db.updateOne({
+        collection: 'carts',
+        where: { id: { equals: created.id } },
+        data: { items: [{ id: rowID(), product: ids.guia, quantity: 1 }] },
+        req: settle,
+      })
+      await commitTransaction(settle)
+    } catch (error) {
+      await killTransaction(settle)
+      throw error
+    }
+    expect((await adding!).status).toBe(200)
+    expect(await lines(created.id)).toEqual([
+      { product: ids.guia, quantity: 1 },
+      { product: ids.ervas, quantity: 1 },
+    ])
+  }, 30_000)
+})
+
 describe('a trava das edições só para quem pode editar o carrinho', () => {
   test('"Adicionar" de quem não é dono do carrinho → 404 sem esperar a linha travada', async () => {
     const cart = await payload.create({

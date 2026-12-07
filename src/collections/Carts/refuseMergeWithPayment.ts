@@ -1,6 +1,8 @@
-import type { CollectionConfig, Endpoint, PayloadRequest } from 'payload'
+import type { CollectionConfig, Endpoint } from 'payload'
 
 import type { Cart } from '@/payload-types'
+
+import { bodyOf } from './requestBody'
 
 const REFUSED = 'Este carrinho tem um pagamento registrado e não foi juntado ao da sua conta.'
 const UNREADABLE = 'Não foi possível ler os dados do carrinho.'
@@ -10,19 +12,6 @@ const isID = (v: unknown): v is ID => typeof v === 'number' || (typeof v === 'st
 const refuse = (status: number, message: string) =>
   Response.json({ success: false, message }, { status })
 
-/**
- * Corpo do POST sem consumi-lo (o handler do plugin lê o original com
- * `addDataAndFileToRequest`). `null` se não dá para ler como JSON.
- */
-async function bodyOf(req: PayloadRequest): Promise<Record<string, unknown> | null | undefined> {
-  if (req.data) return req.data
-  if (!req.clone) return undefined
-  try {
-    return (await req.clone().json()) as Record<string, unknown>
-  } catch {
-    return null
-  }
-}
 
 /**
  * Envelope do endpoint `POST /:id/merge` do plugin (login com carrinho de convidado):
