@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
+import ts from 'typescript'
 import { describe, expect, test } from 'vitest'
 
 import { filesUnder } from '../helpers/guarded'
@@ -22,71 +23,61 @@ const CHECKOUT_DIRS = ['src/payments/mercadopago', 'src/lib/checkout', 'src/app/
 const checkoutFiles = CHECKOUT_DIRS.flatMap(filesUnder).filter((f) => /\.[cm]?[jt]sx?$/.test(f))
 
 /**
- * O fonte sem comentários (`//` e `/* … *\/`): um log citado num comentário não é
- * código. O que está entre aspas fica como está (`'https://…'` não é comentário).
+ * O fonte lido pelo próprio TypeScript: comentário, texto entre aspas, regex e JSX
+ * ficam cada um no seu lugar (um leitor feito à mão confunde `/"/`, `Don't` e `//`).
  */
-function withoutComments(source: string): string {
-  let out = ''
-  let quote: string | null = null
-  for (let i = 0; i < source.length; i++) {
-    const c = source[i]!
-    if (quote) {
-      out += c
-      if (c === '\\') out += source[++i] ?? ''
-      else if (c === quote) quote = null
-    } else if (c === '/' && source[i + 1] === '/') {
-      while (i < source.length && source[i] !== '\n') i++
-      out += '\n'
-    } else if (c === '/' && source[i + 1] === '*') {
-      const end = source.indexOf('*/', i + 2)
-      i = end === -1 ? source.length : end + 1
-      out += ' '
-    } else {
-      if (c === "'" || c === '"' || c === '`') quote = c
-      out += c
-    }
+const parse = (source: string) =>
+  ts.createSourceFile('fonte.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+
+/** Todos os nós de uma árvore, em ordem. */
+function nodesOf(root: ts.Node): ts.Node[] {
+  const all: ts.Node[] = []
+  const visit = (node: ts.Node) => {
+    all.push(node)
+    ts.forEachChild(node, visit)
   }
-  return out
+  visit(root)
+  return all
+}
+
+/** O objeto de log: `console`, `logger` ou `<algo>.logger` (`payload.logger`). */
+function isLogObject(node: ts.Node): boolean {
+  if (ts.isPropertyAccessExpression(node)) return node.name.text === 'logger'
+  return (
+    ts.isIdentifier(node) &&
+    (node.text === 'console' || node.text === 'logger') &&
+    !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)
+  )
+}
+
+/** As chamadas de log do fonte (`console.x(…)`, `logger.x(…)`); o log num comentário não conta. */
+function logCalls(source: string): ts.CallExpression[] {
+  return nodesOf(parse(source)).filter(
+    (node): node is ts.CallExpression =>
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      isLogObject(node.expression.expression),
+  )
+}
+
+/** O texto dos argumentos de cada chamada de log, para as travas por palavra. */
+function logArguments(source: string): string[] {
+  return logCalls(source).map((call) => call.arguments.map((arg) => arg.getText()).join(', '))
 }
 
 /**
- * Os argumentos de um log sem o texto entre aspas (`'…'`, `"…"` e o texto de
- * `` `…` ``): a palavra "error" num aviso não é o erro. O que está em `${…}` é
- * código e fica.
+ * Funções de log e o próprio objeto de log passados adiante sem chamada
+ * (`.catch(console.error)`, `const log = payload.logger`): recebem o erro inteiro.
  */
-function withoutText(args: string): string {
-  return args
-    .replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/g, "''")
-    .replace(/`(?:\\.|[^`\\])*`/g, (template) =>
-      [...template.matchAll(/\$\{([^}]*)\}/g)].map(([, code]) => code).join(' '),
+function logsPassedAround(source: string): string[] {
+  return nodesOf(parse(source))
+    .filter((node) =>
+      ts.isPropertyAccessExpression(node) && isLogObject(node.expression)
+        ? !(ts.isCallExpression(node.parent) && node.parent.expression === node)
+        : isLogObject(node) &&
+          !(ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node),
     )
-}
-
-/**
- * Argumentos de cada chamada de log (`console.*` e `logger.*`) do fonte, por
- * parênteses equilibrados: pega a chamada que ocupa várias linhas. Parêntese
- * dentro de texto entre aspas não conta, nem o log citado num comentário.
- */
-function logArguments(code: string): string[] {
-  const source = withoutComments(code)
-  const found: string[] = []
-  for (const match of source.matchAll(/\b(?:console|logger)\.\w+\s*\(/g)) {
-    const start = match.index + match[0].length
-    let depth = 1
-    let quote: string | null = null
-    let i = start
-    for (; i < source.length && depth > 0; i++) {
-      const c = source[i]!
-      if (quote) {
-        if (c === '\\') i++
-        else if (c === quote) quote = null
-      } else if (c === "'" || c === '"' || c === '`') quote = c
-      else if (c === '(') depth++
-      else if (c === ')') depth--
-    }
-    found.push(source.slice(start, i - 1))
-  }
-  return found
+    .map((node) => node.getText())
 }
 
 /**
@@ -239,67 +230,131 @@ describe('dado pessoal fora dos logs do pagamento e do checkout', () => {
  */
 const ORDER_DIRS = ['src/components/forms/FindOrderForm', 'src/app/(app)/(account)/orders']
 const orderFiles = ORDER_DIRS.flatMap(filesUnder).filter((f) => /\.[cm]?[jt]sx?$/.test(f))
-/** A única leitura aceita de um erro: `safeErrorFields(x)` (nome e código, sem a mensagem). */
-const SAFE_ERROR = /\bsafeErrorFields\(\s*\w+\s*\)/g
-/** A única forma aceita do número do pedido: `orderID: safeOrderID(x)` (só dígitos ou `'invalid'`). */
-const SAFE_ORDER_ID = /\borderID:\s*safeOrderID\(\s*\w+\s*\)/g
+/** `fn(x)`, com um nome só como argumento: a forma aceita de `safeErrorFields` e `safeOrderID`. */
+const isSafeCall = (node: ts.Node, fn: string) =>
+  ts.isCallExpression(node) &&
+  ts.isIdentifier(node.expression) &&
+  node.expression.text === fn &&
+  node.arguments.length === 1 &&
+  ts.isIdentifier(node.arguments[0]!)
+
+/** Texto fixo: `'…'`, `"…"` ou `` `…` `` sem `${…}`. */
+const isFixedText = (node: ts.Node) =>
+  ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)
+
 /**
- * O que um log das telas do pedido pode levar, além das duas formas seguras acima:
- * o texto do aviso (`msg`) e o passo que falhou (`step`). É uma lista do que pode:
- * o pedido, o usuário, os cabeçalhos, os cookies, o link, o e-mail, o token e o
- * número cru do pedido (`orderID`, `orderId`, `id`) ficam todos de fora.
+ * O que um log das telas do pedido pode levar, e só isso: texto fixo e um objeto com
+ * `msg: <texto fixo>`, `step` (ou `step: <texto fixo>`), `...safeErrorFields(x)` e
+ * `orderID: safeOrderID(x)`. O pedido, o usuário, os cabeçalhos, os cookies, o link,
+ * o e-mail, o token e o número cru do pedido (`orderID`, `orderId`, `id`) ficam de fora.
  */
-const ORDER_LOG_KEYS = /\b(?:msg|step)\b/g
-/** Função de log passada adiante sem chamada (`.catch(console.error)`): recebe o erro inteiro. */
-const LOG_AS_VALUE = /\b(?:console|logger)\.\w+\b(?!\s*\()/g
-/** O parâmetro de `catch (x)` e de `.catch((x) => …)`, também desestruturado (`{ message }`). */
-const CAUGHT = /\bcatch\s*\(\s*(?:async\s*)?(?:function\b\s*\w*\s*)?\(?\s*(\{[^}]*\}|\w+)/g
+function allowedInOrderLog(arg: ts.Expression): boolean {
+  if (isFixedText(arg)) return true
+  if (!ts.isObjectLiteralExpression(arg)) return false
+  return arg.properties.every((property) => {
+    if (ts.isShorthandPropertyAssignment(property)) return property.name.text === 'step'
+    if (ts.isSpreadAssignment(property)) return isSafeCall(property.expression, 'safeErrorFields')
+    if (!ts.isPropertyAssignment(property) || !ts.isIdentifier(property.name)) return false
+    const value = property.initializer
+    switch (property.name.text) {
+      case 'msg':
+      case 'step':
+        return isFixedText(value)
+      case 'orderID':
+        return isSafeCall(value, 'safeOrderID')
+      default:
+        return false
+    }
+  })
+}
 
 /** Nomes que guardam um erro no fonte: `err`, `error` e o que cada `catch` recebe. */
-function errorNames(source: string): string[] {
+function errorNames(tree: ts.Node): Set<string> {
   const names = new Set(['err', 'error'])
-  for (const [, param] of source.matchAll(CAUGHT)) {
-    for (const [name] of param!.matchAll(/\w+/g)) names.add(name)
+  const bind = (name: ts.BindingName) =>
+    nodesOf(name).forEach((node) => ts.isIdentifier(node) && names.add(node.text))
+  for (const node of nodesOf(tree)) {
+    if (ts.isCatchClause(node) && node.variableDeclaration) bind(node.variableDeclaration.name)
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === 'catch'
+    ) {
+      for (const arg of node.arguments) {
+        if (ts.isArrowFunction(arg) || ts.isFunctionExpression(arg)) {
+          arg.parameters.forEach((param) => bind(param.name))
+        }
+      }
+    }
   }
-  return [...names]
-}
-
-/** Diz se os argumentos de um log do fonte leem um erro fora de `safeErrorFields`. */
-function readsRawError(source: string): (args: string) => boolean {
-  const rawError = new RegExp(`\\b(?:${errorNames(withoutComments(source)).join('|')})\\b`)
-  return (args) => rawError.test(withoutText(args).replace(SAFE_ERROR, ''))
+  return names
 }
 
 /**
- * Logs do fonte que levam qualquer coisa fora da lista do que pode (texto do aviso,
- * `step`, `safeErrorFields(x)` e `orderID: safeOrderID(x)`), mais as funções de log
- * passadas adiante sem chamada.
+ * Os nomes que o código de um argumento lê: o texto entre aspas não conta (a palavra
+ * "error" num aviso não é o erro), nem o nome de um campo (`{ errorName: … }`, `x.name`),
+ * nem o que entra por `safeErrorFields(x)`. O que está em `${…}` é código e conta.
+ */
+function namesRead(arg: ts.Node): string[] {
+  if (isSafeCall(arg, 'safeErrorFields')) return []
+  if (ts.isIdentifier(arg)) {
+    const parent = arg.parent
+    const isFieldName =
+      (ts.isPropertyAccessExpression(parent) && parent.name === arg) ||
+      (ts.isPropertyAssignment(parent) && parent.name === arg)
+    return isFieldName ? [] : [arg.text]
+  }
+  const names: string[] = []
+  ts.forEachChild(arg, (child) => {
+    names.push(...namesRead(child))
+  })
+  return names
+}
+
+/** Logs que leem um erro fora de `safeErrorFields`. */
+function readsRawError(source: string): ts.CallExpression[] {
+  const names = errorNames(parse(source))
+  return logCalls(source).filter((call) =>
+    call.arguments.some((arg) => namesRead(arg).some((name) => names.has(name))),
+  )
+}
+
+const callText = (call: ts.CallExpression) => call.getText()
+
+/**
+ * Logs do fonte que levam qualquer coisa fora da lista do que pode
+ * (`allowedInOrderLog`), mais o log passado adiante sem chamada.
  */
 function orderLogOffenders(source: string): string[] {
-  const outsideList = (args: string) =>
-    /[A-Za-z_$]/.test(
-      withoutText(args)
-        .replace(SAFE_ERROR, '')
-        .replace(SAFE_ORDER_ID, '')
-        .replace(ORDER_LOG_KEYS, ''),
-    )
   return [
-    ...logArguments(source).filter(outsideList),
-    ...(withoutComments(source).match(LOG_AS_VALUE) ?? []),
+    ...logCalls(source)
+      .filter((call) => !call.arguments.every(allowedInOrderLog))
+      .map(callText),
+    ...logsPassedAround(source),
   ]
 }
 
 /**
- * Logs do fonte que leem um erro fora de `safeErrorFields`, mais as funções de log
- * passadas adiante sem chamada. Só a regra do erro: os ids da transação e do pagamento
- * (`tx.id`, `paymentId`) são nossos ou do Mercado Pago e entram como estão.
+ * Logs do fonte que leem um erro fora de `safeErrorFields`, mais o log passado adiante
+ * sem chamada. Só a regra do erro: os ids da transação e do pagamento (`tx.id`,
+ * `paymentId`) são nossos ou do Mercado Pago e entram como estão.
  */
 function errorLogOffenders(source: string): string[] {
-  return [
-    ...logArguments(source).filter(readsRawError(source)),
-    ...(withoutComments(source).match(LOG_AS_VALUE) ?? []),
-  ]
+  return [...readsRawError(source).map(callText), ...logsPassedAround(source)]
 }
+
+describe('a trava lê o fonte como o TypeScript (regex, JSX e URL não escondem um log)', () => {
+  test.each([
+    'if (/^https?:\\/\\//.test(u)) console.error(order)',
+    'const g = /[/*]/\nconsole.log(order)',
+    'const s = /"/\nconsole.log(order)',
+    "const t = <p>Don't</p>\nconsole.log(order)",
+    "const u = 'https://loja.com.br' // fim\nconsole.log(order)",
+  ])('%s', (source) => {
+    expect(orderLogOffenders(source)).toHaveLength(1)
+    expect(flagged(source.replace('order', 'payer.cpf'), PERSONAL)).toHaveLength(1)
+  })
+})
 
 describe('link de acesso ao pedido fora dos logs', () => {
   test('as pastas vigiadas têm código (a trava não vigia caminho errado)', () => {
@@ -344,12 +399,13 @@ describe('link de acesso ao pedido fora dos logs', () => {
     expect(orderLogOffenders(source)).toHaveLength(1)
   })
 
-  test.each(['run().catch(console.error)', 'const log = payload.logger.error'])(
-    'a trava reprova a função de log passada adiante sem chamada: %s',
-    (source) => {
-      expect(orderLogOffenders(source)).toHaveLength(1)
-    },
-  )
+  test.each([
+    'run().catch(console.error)',
+    'const log = payload.logger.error',
+    'const log = payload.logger\nlog.error(order)',
+  ])('a trava reprova a função de log passada adiante sem chamada: %s', (source) => {
+    expect(orderLogOffenders(source)).toHaveLength(1)
+  })
 
   test.each([
     // O pedido inteiro traz `customerEmail` e `accessToken`.
@@ -364,6 +420,12 @@ describe('link de acesso ao pedido fora dos logs', () => {
     "payload.logger.error({ msg: 'x', headers: req.headers })",
     "logger.warn({ msg: 'x', cookies })",
     'console.log(docs[0])',
+    // `msg` e `step` só valem como o texto do aviso e o passo, nunca montados de outra coisa.
+    'try { run() } catch (e) { const msg = e instanceof Error ? e.message : String(e); console.error(msg) }',
+    'payload.logger.error({ msg: `Falha: ${error.message}`, step })',
+    "payload.logger.error({ msg: 'x', step: orderURL })",
+    // `${…}` é código mesmo entre aspas dentro do template.
+    'console.warn(`Pedido "${orderID}" não encontrado`)',
   ])('a trava reprova o pedido inteiro, os parâmetros da URL e o filtro: %s', (source) => {
     expect(orderLogOffenders(source)).toHaveLength(1)
   })
@@ -432,6 +494,9 @@ describe('erro só por `safeErrorFields` nos logs do pagamento e do checkout', (
     "try { run() } catch (error) { console.error('Estado da compra: falhou', (error as Error)?.name) }",
     // Dentro de `${…}` é código, não texto.
     'try { run() } catch (error) { console.error(`Falha: ${error}`) }',
+    'try { run() } catch (error) { console.error(`Falha ao ler "${error}"`) }',
+    'try { run() } catch (error) { console.error(`${JSON.stringify({ a }) + error.message}`) }',
+    'try { run() } catch (error) { console.error(`x ${ok ? `y` : error}`) }',
   ])('a trava reprova o erro fora da função segura: %s', (source) => {
     expect(errorLogOffenders(source)).toHaveLength(1)
   })
