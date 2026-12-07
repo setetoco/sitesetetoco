@@ -837,9 +837,10 @@ export const initiatePayment =
           details: { reference },
         }
       }
-      // Pix sem resposta do MP: o pagamento pode existir, mas o QR nunca foi visto; repetir é
-      // seguro porque a próxima tentativa resolve esta antes de cobrar (settlePreviousAttempts).
-      // Erro antes de chamar o MP (banco) não deixou nada lá.
+      // O resto: Pix sem resposta do MP (o pagamento pode existir, mas o QR nunca foi visto;
+      // repetir é seguro porque a próxima tentativa resolve esta antes de cobrar,
+      // settlePreviousAttempts), a recusa do MP na criação (nada cobrado) e o erro antes de
+      // chamar o MP (banco), que não deixou nada lá.
       return {
         error: true,
         status: 502,

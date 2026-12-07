@@ -768,11 +768,35 @@ describe('iniciar pagamento no Mercado Pago', () => {
     },
   )
 
+  // A recusa do MP na criação (4xx fora de 409/423/424): nada foi cobrado lá, "tente de novo"
+  // é seguro.
+  test.each([
+    ['402 (cartão recusado)', 402],
+    ['400 (pedido inválido)', 400],
+    ['429 (muitas chamadas)', 429],
+  ])(
+    'cartão recusado na criação (%s) → a tentativa fecha e a tela pode tentar de novo, sem "sendo confirmado"',
+    async (_name, status) => {
+      fail = Object.assign(new Error('recusado'), { status })
+      const { result, txs } = await initiate(CARD)
+      expect(txs[0]?.status).toBe('failed')
+      expect(result).toMatchObject({
+        error: true,
+        message: 'Não foi possível iniciar o pagamento. Tente de novo.',
+      })
+      expect(result).not.toHaveProperty('code')
+    },
+  )
+
   // Decisão do dono (07/12/2026): no cartão sem resposta do MP, nunca "tente de novo" (pode ter
   // cobrado): "sendo confirmado" com a referência, e a tela espera por esta tentativa.
   test.each([
     ['queda de rede ou tempo esgotado (status 0)', { status: 0 }],
     ['erro do servidor do MP (500)', { status: 500 }],
+    ['servidor do MP fora (503)', { status: 503 }],
+    ['409 (a repetição do SDK achou a order já criada)', { status: 409 }],
+    ['423 (chave de idempotência travada)', { status: 423 }],
+    ['424 (a order da chave falhou noutra chamada)', { status: 424 }],
     ['erro sem status nenhum', {}],
   ])(
     'cartão sem resposta definitiva do MP (%s) → "sendo confirmado" com a referência, nunca "tente de novo"',

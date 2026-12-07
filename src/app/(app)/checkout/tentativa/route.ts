@@ -10,16 +10,16 @@ import type { Cart } from '@/payload-types'
 
 /**
  * O "Conferir" do cartão depois de um "Pagar" sem resposta (G10a-2, decisões do dono de 06 e
- * 07/12/2026): `POST /checkout/tentativa` com `{ cartID, secret?, click }`. Só o clique da
- * tela conta (uma tentativa de outro clique, como uma recusa de antes, nunca responde por
- * ele):
- * - o carrinho já pago (ex.: o Pix aprovado; decisão do dono de 07/12/2026) → `{ estado:
- *   'comprado', reference }`, a da tentativa paga: a tela vai à Confirmação dela, nunca a
- *   "não encontramos";
+ * 07/12/2026): `POST /checkout/tentativa` com `{ cartID, secret?, click }`. O clique da tela
+ * vem antes de tudo (uma tentativa de outro clique, como uma recusa de antes, nunca responde
+ * por ele; um cartão deste clique ainda em cobrança nunca fica escondido):
  * - a tentativa daquele clique no carrinho → `{ estado: 'encontrada', reference }` (a tela a
  *   acompanha pelo estado da compra);
  * - a marca de "em andamento" daquele clique, ainda válida (o pedido segue no servidor) →
  *   `{ estado: 'processando' }`;
+ * - nada do clique e o carrinho já pago (ex.: o Pix aprovado; decisão do dono de 07/12/2026)
+ *   → `{ estado: 'comprado', reference }`, a da tentativa que comprou o carrinho (a 1ª paga;
+ *   uma 2ª é pagamento em dobro): a tela vai à Confirmação dela, nunca a "não encontramos";
  * - senão → `{ estado: 'nenhuma' }`.
  * Nada do pagador nem do cartão. Mesmo acesso da rota do Pix aberto: carrinho de convidado
  * só com o segredo certo; de conta, só o dono logado; senão 404. Corpo inválido → 400. Só
@@ -68,20 +68,6 @@ export async function POST(request: Request): Promise<Response> {
     })
     if (!cart) return fail(404)
 
-    if (cart.purchasedAt) {
-      const paid = await payload.find({
-        collection: 'transactions',
-        depth: 0,
-        limit: 1,
-        pagination: false,
-        select: { mercadopago: true },
-        sort: '-updatedAt',
-        where: { and: [{ cart: { equals: cart.id } }, { status: { equals: 'succeeded' } }] },
-      })
-      const reference = paid.docs[0]?.mercadopago?.reference
-      if (reference) return reply({ estado: 'comprado', reference })
-    }
-
     const { docs } = await payload.find({
       collection: 'transactions',
       depth: 0,
@@ -94,8 +80,26 @@ export async function POST(request: Request): Promise<Response> {
     if (reference) return reply({ estado: 'encontrada', reference })
 
     const mark = cart.checkoutInFlight
-    const marked = mark?.click === click && !!mark.until && Date.parse(mark.until) > Date.now()
-    return reply({ estado: marked ? 'processando' : 'nenhuma' })
+    if (mark?.click === click && !!mark.until && Date.parse(mark.until) > Date.now()) {
+      return reply({ estado: 'processando' })
+    }
+
+    // O `purchasedAt` e a tentativa paga são gravados juntos (`settlePayment`, uma transação
+    // de banco). A que comprou o carrinho é a 1ª paga.
+    if (cart.purchasedAt) {
+      const paid = await payload.find({
+        collection: 'transactions',
+        depth: 0,
+        limit: 1,
+        pagination: false,
+        select: { mercadopago: true },
+        sort: 'createdAt',
+        where: { and: [{ cart: { equals: cart.id } }, { status: { equals: 'succeeded' } }] },
+      })
+      const paidReference = paid.docs[0]?.mercadopago?.reference
+      if (paidReference) return reply({ estado: 'comprado', reference: paidReference })
+    }
+    return reply({ estado: 'nenhuma' })
   } catch (error) {
     // Banco fora: só o nome e o código do erro, nada do cliente.
     console.error('Tentativa do clique: falhou', safeErrorFields(error))

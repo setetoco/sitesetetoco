@@ -501,7 +501,8 @@ type CardPanelProps = {
  *   `frete_indisponivel`/`endereco_cep` → a Entrega com o erro no CEP; `itens` ou 409 sem
  *   código → o carrinho lido de novo (comprado, a guarda o tira do navegador) e "Voltar ao
  *   carrinho"; o resto → a mensagem com o foco e o Brick pronto;
- * - a tentativa em curso (`confirmando`, também o 502 do cartão cobrado e não registrado;
+ * - a tentativa em curso (`confirmando`, também o 502 do cartão cobrado e não registrado, ou
+ *   sem resposta definitiva do Mercado Pago;
  *   `em_andamento`): o Brick sai, e fica a mensagem com o foco. No `confirmando`, a tela
  *   espera a tentativa que o servidor indicou (`watch.confirm`, a mesma espera do Pix),
  *   sem nenhum botão; confirmada → a Confirmação dela; senão, o que houve entra no lugar
@@ -624,9 +625,9 @@ export function CardPanel({
   }
 
   /**
-   * "Conferir" (G10a-2): a tentativa do clique sem resposta. Achou → a tela a acompanha
-   * ("sendo confirmado"; paga → a Confirmação); nada → o Brick de volta, com a mensagem; sem
-   * resposta → a mesma mensagem e "Conferir" de novo.
+   * "Conferir" (G10a-2): a tentativa do clique sem resposta. Achou, ou o carrinho já foi pago
+   * por outra tentativa → a tela a acompanha ("sendo confirmado"; paga → a Confirmação); nada
+   * → o Brick de volta, com a mensagem; sem resposta → a mesma mensagem e "Conferir" de novo.
    */
   const confer = (click: string) =>
     card.check(async (processing, signal): Promise<CardProblem | null> => {

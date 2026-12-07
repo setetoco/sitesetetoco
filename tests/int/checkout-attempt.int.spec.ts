@@ -184,12 +184,48 @@ describe('POST /checkout/tentativa', () => {
       data: { purchasedAt: new Date().toISOString() },
     })
     const click = crypto.randomUUID()
-    await attempt(cart, click, 'failed')
     expect(await answer(await post({ cartID: cart.id, secret, click }))).toEqual({
       status: 200,
       cache: 'no-store',
       body: { estado: 'comprado', reference: paid },
     })
+  })
+
+  // /code-review do G10a-2b: o clique de agora vem antes. Um cartão deste clique ainda em
+  // cobrança nunca é escondido atrás da Confirmação de outra tentativa.
+  test('carrinho já pago, mas com a tentativa deste clique ou a marca dele valendo → a deste clique ("encontrada" / "processando"), não "comprado"', async () => {
+    const { cart, secret } = await newCart()
+    await attempt(cart, crypto.randomUUID(), 'succeeded')
+    await payload.db.updateOne({
+      collection: 'carts',
+      where: { id: { equals: cart.id } },
+      data: { purchasedAt: new Date().toISOString() },
+    })
+    const click = crypto.randomUUID()
+    const mine = await attempt(cart, click)
+    expect((await answer(await post({ cartID: cart.id, secret, click }))).body).toEqual({
+      estado: 'encontrada',
+      reference: mine,
+    })
+    const marked = crypto.randomUUID()
+    await setMark(cart, marked, Date.now() + 60_000)
+    expect((await answer(await post({ cartID: cart.id, secret, click: marked }))).body).toEqual({
+      estado: 'processando',
+    })
+  })
+
+  test('duas tentativas pagas (a 2ª, pagamento em dobro) → "comprado" com a 1ª, a que comprou o carrinho', async () => {
+    const { cart, secret } = await newCart()
+    const first = await attempt(cart, crypto.randomUUID(), 'succeeded')
+    await attempt(cart, crypto.randomUUID(), 'succeeded')
+    await payload.db.updateOne({
+      collection: 'carts',
+      where: { id: { equals: cart.id } },
+      data: { purchasedAt: new Date().toISOString() },
+    })
+    expect(
+      (await answer(await post({ cartID: cart.id, secret, click: crypto.randomUUID() }))).body,
+    ).toEqual({ estado: 'comprado', reference: first })
   })
 
   test('marca válida do clique, sem tentativa ainda → "processando"', async () => {
