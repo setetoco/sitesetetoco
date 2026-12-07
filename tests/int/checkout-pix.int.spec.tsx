@@ -1185,7 +1185,7 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       expect(guard.paying).toBe(true)
     })
 
-    test('`confirmando`: sim enquanto a tentativa é conferida; 1 minuto sem confirmação: não', async () => {
+    test('`confirmando`: sim enquanto a tentativa é conferida; 2 min 30 s sem confirmação: não', async () => {
       await generated()
       await advance(2 * 60_000)
       expect(guard.paying).toBe(false)
@@ -1196,7 +1196,9 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       await click(button('Gerar novo código'))
       await settle()
       expect(guard.paying).toBe(true)
-      await advance(60_000)
+      await advance(149_999)
+      expect(guard.paying).toBe(true)
+      await advance(1)
       expect(message()).toBe(UNCHECKED)
       expect(guard.paying).toBe(false)
     })
@@ -1356,18 +1358,18 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       },
     )
 
-    test('1 minuto sem confirmação: confere uma última vez e deixa tentar de novo (token novo)', async () => {
+    test('2 min 30 s sem confirmação: confere uma última vez e deixa tentar de novo (token novo)', async () => {
       const before = await refusedAfterTheCodeLeft()
-      await advance(59_999)
+      await advance(149_999)
       expect(actions()).toEqual([])
       await advance(1)
       expect(message()).toBe(UNCHECKED)
       expect(panel().textContent).not.toContain(CONFIRMING)
       expect(actions()).toEqual(['Tentar de novo'])
-      // 1 na hora + 11 a cada 5 s + a última
-      expect(checks()).toBe(before + 13)
+      // 1 na hora + 29 a cada 5 s + a última
+      expect(checks()).toBe(before + 31)
       await advance(60_000)
-      expect(checks()).toBe(before + 13)
+      expect(checks()).toBe(before + 31)
 
       // o código novo vence 1 h depois (o relógio do teste já passou do 1º vencimento)
       initiate.mockResolvedValueOnce({
@@ -1384,11 +1386,11 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       expect(qr()).toBeTruthy()
     })
 
-    test('confirmado na última consulta do minuto → a Confirmação', async () => {
+    test('confirmado na última consulta da espera → a Confirmação', async () => {
       await refusedAfterTheCodeLeft()
       await setVisibility('hidden')
       estado.mockReturnValue({ status: 200, body: { estado: 'pago' } })
-      await advance(60_000)
+      await advance(150_000)
       expect(router.replace).toHaveBeenCalledWith(PAID_URL)
     })
 
@@ -1504,10 +1506,10 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
         ['`recusado`', { status: 200, body: { estado: 'recusado' } }, ENDED.recusado],
         ['`expirado`', { status: 200, body: { estado: 'expirado' } }, ENDED.expirado],
       ])(
-        'o minuto acaba e a última consulta diz %s: a mensagem dela sai e entra o que houve, anunciado, com "Tentar de novo"',
+        'a espera acaba e a última consulta diz %s: a mensagem dela sai e entra o que houve, anunciado, com "Tentar de novo"',
         async (_name, last, ended) => {
           await refusedFirst()
-          await advance(59_999)
+          await advance(149_999)
           expect(message()).toBe(CONFIRMING)
           expect(notice().textContent).toBe('')
           expect(actions()).toEqual([])
@@ -1517,8 +1519,8 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
           expect(panel().textContent).not.toContain(CONFIRMING)
           expect(notice().textContent).toBe(ended)
           expect(actions()).toEqual(['Tentar de novo'])
-          // 1 na hora + 11 a cada 5 s + a última
-          expect(checks()).toBe(13)
+          // 1 na hora + 29 a cada 5 s + a última
+          expect(checks()).toBe(31)
         },
       )
 
@@ -1730,7 +1732,7 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       expect(router.replace).toHaveBeenCalledExactlyOnceWith(PAID_URL)
     })
 
-    test('Cartão `confirmando` com outra referência, o código vence nessa espera: a última consulta na hora do vencimento; a mensagem sai → "venceu", sem consultar de novo', async () => {
+    test('Cartão `confirmando` com outra referência, o código vence nessa espera: a última consulta na hora do vencimento; a espera do cartão acaba sem notícia → o Pix mostra a resposta perdida, sem gerar e sem consultar de novo', async () => {
       await generated(CARD)
       await advance(90_000)
       await cardRefused('confirmando', CONFIRMING)
@@ -1748,12 +1750,14 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       expect(notice().textContent).toBe('')
       expect(actions()).toEqual([])
 
-      // a espera do cartão (2 min 30 s) acaba aos 4 min
-      await advance(120_000)
+      // no fim do antigo minuto a espera ainda segue; a do cartão (2 min 30 s) acaba aos 4 min
+      await advance(30_000)
+      expect(panel().textContent).toContain(CONFIRMING)
+      await advance(90_000)
       expect(panel().textContent).not.toContain(CONFIRMING)
-      expect(panel().textContent).toContain(ENDED.expirado)
-      expect(notice().textContent).toBe(ENDED.expirado)
-      expect(actions()).toEqual(['Gerar novo código'])
+      // o cartão pode ter cobrado: até o "Conferir", o Pix não gera
+      expect(panel().textContent).toContain(CARD_LOST)
+      expect(actions()).toEqual([])
       expect(checksOf(REF)).toBe(24)
     })
 
@@ -1793,7 +1797,6 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
 
     // No Cartão, o fim da espera troca a mensagem do `em_andamento` pelo que houve.
     test.each([
-      ['404 (referência desconhecida)', UNKNOWN, CARD_LOST],
       ['recusado', saying('recusado'), CARD_REJECTED],
     ])(
       'a espera da tentativa em curso acaba (%s): nenhum "não conferido" no código, que segue conferido sem atraso',
@@ -1814,7 +1817,18 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       },
     )
 
-    test('a espera do `confirmando` do cartão acaba: o código volta à vista na hora, conferido a espera inteira, sem "não conferido"', async () => {
+    test('a tentativa em curso que o servidor não conhece (404): o cartão sem notícia → o Pix mostra a resposta perdida, sem o código e sem gerar', async () => {
+      await generated(CARD)
+      await advance(3_000)
+      serverSays({ [ONGOING]: UNKNOWN })
+      await cardRefused('em_andamento', IN_PROGRESS, ONGOING, CARD_LOST)
+      await choosePix()
+      expect(qr()).toBeNull()
+      expect(panel().textContent).toContain(CARD_LOST)
+      expect(actions()).toEqual([])
+    })
+
+    test('a espera do `confirmando` do cartão acaba sem notícia: o código segue conferido a espera inteira, mas fica fora da vista (o cartão pode ter cobrado) até o "Conferir"', async () => {
       await generated(CARD, LONG)
       await advance(3_000)
       await cardRefused('confirmando', CONFIRMING)
@@ -1824,9 +1838,9 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       expect(panel().textContent).toContain(CONFIRMING)
       expect(checksOf(REF)).toBe(30)
       await advance(1)
-      expect(qr()).toBeTruthy()
+      expect(qr()).toBeNull()
+      expect(panel().textContent).toContain(CARD_LOST)
       expect(panel().textContent).not.toContain(UNCHECKED)
-      expect(notice().textContent).toBe('')
       // 1 na hora + 29 a cada 5 s + a última
       expect(checksOf(ONGOING)).toBe(31)
       await advance(2_000)
@@ -1873,11 +1887,12 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
         expect(actions()).toEqual(['Conferir'])
         expect(checks()).toBe(30)
         expect(estado.mock.calls.every(([ref]) => ref === REF)).toBe(true)
-        // o código segue valendo e conferido
+        // o código segue valendo e conferido, fora da vista até o "Conferir"
         await advance(2_000)
         expect(checks()).toBe(31)
         await choosePix()
-        expect(qr()).toBeTruthy()
+        expect(qr()).toBeNull()
+        expect(panel().textContent).toContain(CARD_LOST)
       })
 
       test.each(['pago', 'em_analise'])('%s → a Confirmação, uma vez só', async (state) => {

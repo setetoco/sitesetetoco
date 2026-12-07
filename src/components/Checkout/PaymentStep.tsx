@@ -278,7 +278,13 @@ export function PaymentStep({
   const seenCents = shipping?.seenCents
   // O "Pagar" do cartão em envio também é um pagamento acompanhado, como a espera do Pix.
   const card = useCardSend()
-  const guard = useCheckoutGuard('pagamento', { pixReopen, paying: pix.watching || card.paying })
+  // O cartão sem notícia: a resposta perdida, ou a espera da tentativa dele que acabou sem
+  // notícia (pode ter cobrado). Até o "Conferir" concluir, o Pix não gera e a guarda segura.
+  const cardLost = card.lost || (!!card.problem?.awaited && pix.unconfirmed === 'unchecked')
+  const guard = useCheckoutGuard('pagamento', {
+    pixReopen,
+    paying: pix.watching || card.paying || cardLost,
+  })
   const { lines } = guard
   const status = guard.status === 'ready' && pixReopen === 'checking' ? 'checking' : guard.status
   const titleId = useId()
@@ -375,7 +381,11 @@ export function PaymentStep({
                           lines={lines}
                           turnstileSiteKey={turnstileSiteKey}
                           pix={pix}
-                          card={card}
+                          card={{
+                            forget: card.forget,
+                            paying: card.paying || cardLost,
+                            lost: cardLost,
+                          }}
                         />
                       }
                     />

@@ -154,9 +154,10 @@ test.describe('Pagamento do checkout', () => {
     })
     await openPayment(page)
     // Uma carga nova da página: o provider lê o carrinho salvo com o segredo do convidado
+    const before = headerSecrets.length
     await page.goto(`${base}/carrinho`)
     await expect(cartSummary(page)).toBeVisible()
-    await expect.poll(() => headerSecrets.length).toBeGreaterThan(0)
+    await expect.poll(() => headerSecrets.length).toBeGreaterThan(before)
     const secret = await page.evaluate(() => localStorage.getItem('cart_secret'))
     expect(secret).toBeTruthy()
     expect(urls.filter((url) => url.includes(secret!) || /[?&]secret=/.test(url))).toEqual([])

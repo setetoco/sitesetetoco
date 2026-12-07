@@ -8,7 +8,7 @@ import type { Cart } from '@/payload-types'
 
 import { initiateCheckoutPayment, type InitiateInput, type InitiateOutcome } from './api'
 import { useCheckoutState } from './CheckoutState'
-import { BLOCKED, CARD_CONFIRMING_MS, GENERIC, paymentRefusal, ROBOT } from './paymentRefusal'
+import { BLOCKED, GENERIC, paymentRefusal, ROBOT } from './paymentRefusal'
 import { useDeviceId } from './useDeviceId'
 import { useTurnstile } from './useTurnstile'
 
@@ -49,6 +49,8 @@ export type AttemptEnd =
       productsCents?: number
       watched?: boolean
       click?: string
+      /** Em `wait` e `ongoing`: a tentativa que o servidor indicou (a tela a espera). */
+      reference?: string
     }
 
 const retry = (message: string): AttemptEnd => ({ kind: 'refused', step: 'retry', message })
@@ -84,9 +86,8 @@ export function usePaymentAttempt({
   turnstileSiteKey: string
   /** A espera pela tentativa em curso (`usePixWatch`). */
   watch: {
-    /** `ms`: quanto esperar; sem ele, a espera do Pix. */
-    confirm: (message: string, reference?: string, ms?: number) => void
-    follow: (reference: string, ms?: number) => void
+    confirm: (message: string, reference?: string) => void
+    follow: (reference: string) => void
   }
 }) {
   const { email, cpf, contact, delivery, shipping, save, requestFocus } = useCheckoutState()
@@ -142,8 +143,6 @@ export function usePaymentAttempt({
     if (outcome.ok) return { kind: 'answered', outcome }
     const refused = paymentRefusal(outcome)
     const { message } = refused
-    // O cartão pode ter cobrado: a espera dele passa da do servidor (decisão do dono, 07/12/2026).
-    const waitMs = payment.method === 'card' ? CARD_CONFIRMING_MS : undefined
     switch (refused.action) {
       case 'confirm':
         if (refused.changed === 'shipping') {
@@ -164,18 +163,19 @@ export function usePaymentAttempt({
         await refreshWithin(refreshCart)
         return { kind: 'refused', step: 'cart', message }
       case 'wait':
-        watch.confirm(message, refused.reference, waitMs)
-        return { kind: 'refused', step: 'wait', message, click }
+        watch.confirm(message, refused.reference)
+        return { kind: 'refused', step: 'wait', message, click, reference: refused.reference }
       case 'ongoing':
         // A tentativa anterior, se o servidor a indicou, também é conferida (paga → a
         // Confirmação).
-        if (refused.reference) watch.follow(refused.reference, waitMs)
+        if (refused.reference) watch.follow(refused.reference)
         return {
           kind: 'refused',
           step: 'ongoing',
           message,
           watched: refused.reference !== undefined,
           click,
+          reference: refused.reference,
         }
       case 'lost':
         return { kind: 'refused', step: 'lost', message, click }

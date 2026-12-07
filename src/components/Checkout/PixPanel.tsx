@@ -13,7 +13,14 @@ import { orderTotals, PAYMENT } from '@/lib/payment'
 import type { InitiateOutcome } from './api'
 import { CardAlert } from './CardAlert'
 import { useCheckoutState } from './CheckoutState'
-import { CARD_SENDING, GENERIC, LOST, SLOW_SEND_MS, STILL_PROCESSING } from './paymentRefusal'
+import {
+  CARD_SENDING,
+  CONFIRMING_WAIT_MS,
+  GENERIC,
+  LOST,
+  SLOW_SEND_MS,
+  STILL_PROCESSING,
+} from './paymentRefusal'
 import { usePaymentAttempt } from './usePaymentAttempt'
 import { useStatusWatch } from './useStatusWatch'
 
@@ -47,7 +54,7 @@ const UNCHECKED = 'Não foi possível conferir o pagamento. Tente de novo.'
 
 /**
  * Como a espera de uma tentativa em curso acabou sem confirmação: o estado final dela, ou
- * não conferida (`unchecked`: referência desconhecida, sem resposta ou o minuto passou).
+ * não conferida (`unchecked`: referência desconhecida, sem resposta ou a espera passou).
  */
 type Unconfirmed = keyof typeof ENDED | 'unchecked'
 /** A tentativa em curso: a mensagem do `confirmando` (o `em_andamento` não tem) e o fim da espera. */
@@ -63,10 +70,8 @@ const GENERATE_LABEL = {
   renew: 'Gerar novo código',
 } as const
 
-/** Por quanto tempo a tela confere um pagamento "sendo confirmado" antes de deixar tentar de novo. */
-const CONFIRMING_MS = 60_000
-/** O fim da espera por uma tentativa em curso, contado de agora (o Cartão espera mais: `CARD_CONFIRMING_MS`). */
-const confirmUntil = (ms = CONFIRMING_MS) => new Date(Date.now() + ms).toISOString()
+/** O fim da espera por uma tentativa em curso, contado de agora (`CONFIRMING_WAIT_MS`). */
+const confirmUntil = () => new Date(Date.now() + CONFIRMING_WAIT_MS).toISOString()
 
 const timeFormatter = new Intl.DateTimeFormat(LOCALE, {
   hour: '2-digit',
@@ -213,11 +218,11 @@ function usePaymentWatch(
  * desconhecida → a espera para (`lost`) até o `watchAgain`.
  *
  * A tentativa em curso (a recusa de uma tentativa nova, do Pix ou do Cartão) tem a
- * espera dela, na hora e a cada 5 s, por até 1 min. As duas esperas são independentes:
+ * espera dela, na hora e a cada 5 s, por até 2 min 30 s (`CONFIRMING_WAIT_MS`). As duas esperas são independentes:
  * o código na tela segue conferido e vence pelo relógio dele, com ou sem tentativa em
  * curso. Da tentativa só vale o estado: o `pix` que o estado traga nunca entra na tela
  * (o QR de outra aba pode cobrar outro frete ou endereço). Confirmada → a Confirmação
- * dela; senão (outro estado final, referência desconhecida, o minuto passou) a espera
+ * dela; senão (outro estado final, referência desconhecida, a espera passou) a espera
  * dela acaba, com o que houve em `unconfirmed` (até outra espera ou outro código), e o
  * painel deixa tentar de novo. Se ela é a do código na tela, uma consulta só: enquanto a
  * espera do código roda, é ela que a confere, no ritmo dele, e a da tentativa só conta o
@@ -283,7 +288,7 @@ export function usePixWatch() {
       lost: () => setOngoing(finished('unchecked')),
     },
   )
-  // A tentativa em curso conferida pela espera do código: aqui só o minuto dela.
+  // A tentativa em curso conferida pela espera do código: aqui só o prazo dela.
   useEffect(() => {
     if (!coveredUntil) return
     const timer = setTimeout(
@@ -302,16 +307,16 @@ export function usePixWatch() {
   }, [])
   const lastReference = ended?.reference
   const confirm = useCallback(
-    (message: string, reference?: string, ms?: number) => {
+    (message: string, reference?: string) => {
       const target = reference ?? lastReference
-      if (target) setOngoing({ reference: target, message, until: confirmUntil(ms), end: null })
+      if (target) setOngoing({ reference: target, message, until: confirmUntil(), end: null })
       // Nada a esperar: a espera anterior, se já acabou, não fala por esta mensagem.
       else setOngoing((current) => (current?.end ? null : current))
     },
     [lastReference],
   )
-  const follow = useCallback((reference: string, ms?: number) => {
-    setOngoing({ reference, message: null, until: confirmUntil(ms), end: null })
+  const follow = useCallback((reference: string) => {
+    setOngoing({ reference, message: null, until: confirmUntil(), end: null })
   }, [])
   const watchAgain = useCallback(() => {
     setLost(false)

@@ -20,7 +20,6 @@ import { CardAlert } from './CardAlert'
 import { useCheckoutState } from './CheckoutState'
 import { checkAttempt } from './attemptCheck'
 import {
-  CARD_CONFIRMING_MS,
   CARD_SENDING,
   CONFIRMING,
   GENERIC,
@@ -334,15 +333,22 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
  * O que a tela mostra depois de um "Pagar" que não cobrou: a mensagem e o que fazer.
  * `retry`: o Brick fica pronto para outra tentativa; `confirm` (o valor mudou):
  * "Confirmar" monta o Brick com o valor novo; `wait` (uma tentativa em curso): sem o
- * Brick, e "Tentar de novo" o monta (enquanto a tela confere a tentativa, nenhum botão);
+ * Brick e sem botão enquanto a tela confere a tentativa; acabada em recusa, "Tentar de novo"
+ * o monta;
  * `cart`: "Voltar ao carrinho", sem o Brick; `check` (a resposta do "Pagar" se perdeu: não se
- * sabe se cobrou): sem o Brick, "Conferir" pergunta pela tentativa do clique (`click`).
+ * sabe se cobrou): sem o Brick, "Conferir" volta a acompanhar a tentativa esperada
+ * (`reference`) ou pergunta pela do clique (`click`).
  */
 type CardProblem = {
   message: string
   action: 'retry' | 'wait' | 'confirm' | 'cart' | 'check'
   /** No `check`: o código do clique cuja resposta se perdeu. */
   click?: string
+  /**
+   * A tentativa que a tela espera (a que o servidor indicou no `confirmando`/`em_andamento`):
+   * o "Conferir" do fim da espera sem notícia volta a acompanhá-la.
+   */
+  reference?: string
   /** No `confirm` do `total_mudou`: o total dos produtos que o servidor vai cobrar. */
   productsCents?: number
   /** A tela espera uma tentativa por esta mensagem: acabada a espera, o que houve entra no lugar. */
@@ -504,15 +510,17 @@ type CardPanelProps = {
  *   carrinho"; o resto → a mensagem com o foco e o Brick pronto;
  * - a tentativa em curso (`confirmando`, também o 502 do cartão cobrado e não registrado, ou
  *   sem resposta definitiva do Mercado Pago;
- *   `em_andamento`): o Brick sai, e fica a mensagem com o foco. No `confirmando`, a tela
- *   espera a tentativa que o servidor indicou (`watch.confirm`, a mesma espera do Pix),
- *   sem nenhum botão; confirmada → a Confirmação dela; senão, o que houve entra no lugar
- *   da mensagem (`watch.unconfirmed`: recusada, cancelada ou expirada → a recusa genérica
- *   do cartão; não conferida → o "não conferido" do Pix), anunciado sem mexer no foco, e
- *   "Tentar de novo" traz o Brick de volta. No `em_andamento`, "Tentar de novo" já à
- *   vista, e a tentativa indicada também é conferida (`watch.follow`), com o mesmo fim; sem
- *   tentativa indicada não há o que esperar: a mensagem com o foco e o Brick pronto. O que
- *   houve entra em cor de erro (a espera, em cor de aviso).
+ *   `em_andamento`): o Brick sai, e fica a mensagem com o foco. A tela espera, por 2 min 30 s
+ *   (`CONFIRMING_WAIT_MS`), a tentativa que o servidor indicou (`watch.confirm` no
+ *   `confirmando`, `watch.follow` no `em_andamento`), sem nenhum botão (ela ainda pode
+ *   cobrar); confirmada → a Confirmação dela; recusada, cancelada ou expirada → a recusa
+ *   genérica do cartão no lugar da mensagem, anunciada sem mexer no foco, e "Tentar de novo"
+ *   traz o Brick de volta; sem notícia (a espera acabou, ou o servidor não a conhece) → a
+ *   resposta perdida (`LOST`, cor de aviso) e "Conferir", que volta a acompanhá-la (decisão
+ *   do dono, 07/12/2026: nunca "tente de novo" no cartão sem saber se cobrou); até ele, o Pix
+ *   também não gera. Sem tentativa indicada: no `em_andamento`, a mensagem com o Brick
+ *   pronto; no `confirmando`, a resposta perdida e "Conferir" pelo clique. A recusa entra em
+ *   cor de erro (a espera, em cor de aviso).
  * Com uma tentativa sendo confirmada (`watch.confirming`, também a que veio do Pix), o
  * painel mostra só a mensagem dela: nada a pagar de novo.
  */
@@ -605,16 +613,22 @@ export function CardPanel({
           ...(cents === undefined ? {} : { productsCents: cents }),
         }
       case 'wait':
+        // Sem a tentativa indicada não há o que esperar, e ela pode ter cobrado: a resposta
+        // perdida e "Conferir" pelo clique (decisão do dono, 07/12/2026: nunca "tente de novo").
+        if (!end.reference) {
+          return { message: LOST, action: 'check', ...(end.click ? { click: end.click } : {}) }
+        }
         return {
           message,
           action: 'wait',
           awaited: true,
-          ...(end.click ? { click: end.click } : {}),
+          click: end.click,
+          reference: end.reference,
         }
       case 'ongoing':
         // Sem a tentativa indicada não há o que esperar: a mensagem, com o Brick pronto.
         return end.watched
-          ? { message, action: 'wait', awaited: true, ...(end.click ? { click: end.click } : {}) }
+          ? { message, action: 'wait', awaited: true, click: end.click, reference: end.reference }
           : { message, action: 'retry' }
       case 'lost':
         // Nunca "tente de novo" no cartão sem saber se cobrou: "Conferir" (G10a-2).
@@ -631,20 +645,26 @@ export function CardPanel({
   }
 
   /**
-   * "Conferir" (G10a-2): a tentativa do clique sem resposta. Achou, ou o carrinho já foi pago
-   * por outra tentativa → a tela a acompanha ("sendo confirmado"; paga → a Confirmação); nada
-   * → o Brick de volta, com a mensagem; sem resposta → a mesma mensagem e "Conferir" de novo.
+   * "Conferir" (G10a-2). Com a tentativa que a tela esperava (`reference`, o fim da espera sem
+   * notícia): volta a acompanhá-la. Senão, pergunta pela tentativa do clique sem resposta:
+   * achou, ou o carrinho já foi pago por outra tentativa → a tela a acompanha ("sendo
+   * confirmado"; paga → a Confirmação); nada → o Brick de volta, com a mensagem; sem resposta
+   * → a mesma mensagem e "Conferir" de novo.
    */
-  const confer = (click: string) =>
+  const confer = ({ click, reference }: { click?: string; reference?: string }) =>
     card.check(async (processing, signal): Promise<CardProblem | null> => {
-      const unknown: CardProblem = { message: LOST, action: 'check', click }
-      if (cartID === undefined) return unknown
+      const follow = (found: string): CardProblem => {
+        watch.confirm(CONFIRMING, found)
+        return { message: CONFIRMING, action: 'wait', awaited: true, click, reference: found }
+      }
+      if (reference) return follow(reference)
+      const unknown: CardProblem = { message: LOST, action: 'check', ...(click ? { click } : {}) }
+      if (cartID === undefined || !click) return unknown
       const found = await checkAttempt({ cartID, secret: cartSecret(), click, processing, signal })
       if (found === 'left') return null
       if (found === 'unknown') return unknown
       if (found === 'none') return { message: NOT_FOUND, action: 'retry' }
-      watch.confirm(CONFIRMING, found.reference, CARD_CONFIRMING_MS)
-      return { message: CONFIRMING, action: 'wait', awaited: true, click }
+      return follow(found.reference)
     })
   /**
    * O envio de um painel que já saiu da tela, sem resposta ou já cobrado (a tela está
@@ -664,26 +684,31 @@ export function CardPanel({
    * sem confirmação, o que houve no lugar da mensagem guardada. O "Confirmar" do
    * `total_mudou` só com o resumo já no total que o servidor vai cobrar.
    */
-  const view: CardProblem | null = watch.confirming
+  const shown: CardProblem | null = watch.confirming
     ? { message: watch.confirming, action: 'wait' }
     : problem?.productsCents !== undefined && problem.productsCents !== productsCents
       ? { message: GENERIC, action: 'retry' }
       : problem && unconfirmed
-        ? unchecked && problem.click
-          ? { message: LOST, action: 'check', click: problem.click }
+        ? unchecked
+          ? { message: LOST, action: 'check', click: problem.click, reference: problem.reference }
           : { ...problem, message: unconfirmed, ended: true }
         : waiting
           ? { message: CARD_SENDING, action: 'wait' }
-          : // O "Conferir" soube que o pedido segue no servidor.
-            problem?.action === 'check' && card.checking === 'processing'
-            ? { ...problem, message: STILL_PROCESSING }
-            : problem
+          : problem
+  // O "Conferir" soube que o pedido segue no servidor.
+  const view: CardProblem | null =
+    shown?.action === 'check' && card.checking === 'processing'
+      ? { ...shown, message: STILL_PROCESSING }
+      : shown
   const brick = !view || view.action === 'retry'
-  /** O botão que traz o Brick de volta (nenhum enquanto a tentativa é conferida). */
+  /**
+   * O botão que traz o Brick de volta: nenhum enquanto uma tentativa é conferida (ela ainda
+   * pode cobrar); acabada a espera com a tentativa recusada, cancelada ou vencida, sim.
+   */
   const brickBack =
     view?.action === 'confirm'
       ? 'Confirmar'
-      : view?.action === 'wait' && !watch.confirming && !waiting
+      : view?.action === 'wait' && !watch.confirming && !waiting && (view.ended || !view.awaited)
         ? 'Tentar de novo'
         : null
   const brickTotal = sendingTotal ?? totalCents
@@ -731,12 +756,12 @@ export function CardPanel({
           {brickBack}
         </Button>
       ) : null}
-      {view?.action === 'check' && view.click ? (
+      {view?.action === 'check' && (view.click || view.reference) ? (
         <Button
           variant="highlight"
           size="lg"
           pending={card.checking !== null}
-          onClick={() => void confer(view.click!)}
+          onClick={() => void confer(view)}
           className="w-full justify-self-start sm:w-auto"
         >
           Conferir

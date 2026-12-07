@@ -1948,15 +1948,23 @@ describe('CardPanel — envio', () => {
 
     // O `em_andamento` sem referência não tem o que esperar: a mensagem com o Brick pronto.
     test.each([
+      // "sendo confirmado" sem a tentativa indicada: não há o que esperar e pode ter cobrado
+      // (decisão do dono, 07/12/2026): a resposta perdida e "Conferir", nunca "Tentar de novo".
       [
         '`confirmando` sem referência',
         refused(409, CONFIRMING, { code: 'confirmando' }),
-        ['Tentar de novo'],
+        ['Conferir'],
+        LOST,
       ],
-      ['`em_andamento` sem referência', refused(409, IN_PROGRESS, { code: 'em_andamento' }), []],
+      [
+        '`em_andamento` sem referência',
+        refused(409, IN_PROGRESS, { code: 'em_andamento' }),
+        [],
+        IN_PROGRESS,
+      ],
     ])(
       'depois de uma espera que acabou em recusa, outra tentativa recusada (%s) mostra a mensagem dela, não o fim da espera anterior',
-      async (_, second, buttons) => {
+      async (_, second, buttons, shown) => {
         attemptState('recusado')
         api.initiate.mockResolvedValueOnce(CONFIRMING_OUTCOMES['502 "pagamento recebido"'])
         api.initiate.mockResolvedValueOnce(second)
@@ -1968,7 +1976,7 @@ describe('CardPanel — envio', () => {
         tryAgain()
         await settle()
         expect(await pay()).toBe('rejeitou')
-        expect(focusedText()).toBe(second.message)
+        expect(focusedText()).toBe(shown)
         expect(cardPanel()!.textContent).not.toContain(REJECTED)
         expect(notice()!.textContent).toBe('')
         expect(actions()).toEqual(buttons)
@@ -2029,14 +2037,25 @@ describe('CardPanel — envio', () => {
           await advance(60_000)
           expect(checked()).toHaveLength(31)
 
-          // "Conferir" pergunta pela tentativa do clique daquele "Pagar"
+          // o Pix também não gera nada: a tentativa pode ter cobrado
+          expect(guard.paying.at(-1)).toBe(true)
+          act(() => fireEvent.click(radio('Pix')))
+          await advance(0)
+          const pix = document.querySelector<HTMLElement>('[data-slot="pix-panel"]')!
+          expect(within(pix).getByText(LOST)).toBeTruthy()
+          expect(within(pix).queryByRole('button', { name: 'Gerar código Pix' })).toBeNull()
+          act(() => fireEvent.click(radio('Cartão de crédito')))
+          await advance(0)
+
+          // "Conferir" volta a acompanhar a tentativa que o servidor indicou (de outro clique:
+          // a deste clique nem existe), sem perguntar pelo clique
           act(() => fireEvent.click(within(cardPanel()!).getByRole('button', { name: 'Conferir' })))
           await advance(0)
-          expect(api.attempt).toHaveBeenCalledWith({
-            cartID: 42,
-            secret: null,
-            click: sent().click,
-          })
+          expect(api.attempt).not.toHaveBeenCalled()
+          expect(message()).toBe(CONFIRMING)
+          await advance(5_000)
+          expect(checked().length).toBeGreaterThan(31)
+          expect(checked().every((reference) => reference === ONGOING)).toBe(true)
         },
       )
 
@@ -2101,7 +2120,8 @@ describe('CardPanel — envio', () => {
       expect(within(pixPanel).queryAllByRole('button')).toEqual([])
     })
 
-    test('`em_andamento` com a referência → a mensagem com o foco e "Tentar de novo", sem o Brick; a espera confere ela', async () => {
+    test('`em_andamento` com a referência → a mensagem com o foco, sem o Brick e sem "Tentar de novo" enquanto a espera confere ela; recusada → "Tentar de novo"', async () => {
+      const answer = pendingState()
       api.initiate.mockResolvedValueOnce(
         refused(409, IN_PROGRESS, { code: 'em_andamento', ...details }),
       )
@@ -2112,10 +2132,15 @@ describe('CardPanel — envio', () => {
       expect(focusedText()).toBe(IN_PROGRESS)
       expect(first.unmount).toHaveBeenCalledTimes(1)
       expect(brickPlace()).toBeNull()
-      expect(actions()).toEqual(['Tentar de novo'])
+      // a tentativa anterior ainda pode cobrar: nada de pagar de novo enquanto a tela a confere
+      expect(actions()).toEqual([])
       expect(checked()).toEqual([ONGOING])
       expect(await axeViolations(cardPanel()!)).toEqual([])
 
+      // a tentativa anterior foi recusada (nada cobrado): aí sim, outro cartão
+      await answer({ ok: true, status: { estado: 'recusado' } })
+      await settle()
+      expect(actions()).toEqual(['Tentar de novo'])
       act(() =>
         fireEvent.click(within(cardPanel()!).getByRole('button', { name: 'Tentar de novo' })),
       )
