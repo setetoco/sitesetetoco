@@ -1,13 +1,34 @@
 /**
  * Começo da rodada do e2e, com o `webServer` já de pé (o Playwright sobe o servidor
- * antes do `globalSetup`): compila a rota da API do Payload (`/api/[...slug]`) uma
- * vez, fora dos testes. O dev compila a rota na 1ª chamada (medido: 1,5–1,9 s, uma
- * vez mais de 5 s) e, sem isto, quem pagava era o 1º teste a usar a API pelo
- * navegador (`GET /api/users/me` do provider, depois `POST /api/carts`), dentro do
- * prazo de 5 s do `expect`. Um GET sem login só lê (responde `user: null`): nada é
- * gravado no banco de teste.
+ * antes do `globalSetup`): compila as rotas que os testes usam uma vez, fora dos testes.
+ * O dev compila cada rota na 1ª chamada, e quem pagava era o 1º teste a chegar a ela:
+ * - a rota da API do Payload (`/api/[...slug]`; medido: 1,5–1,9 s, uma vez mais de 5 s),
+ *   pelo navegador (`GET /api/users/me` do provider, depois `POST /api/carts`), dentro do
+ *   prazo de 5 s do `expect`;
+ * - as páginas da loja e do checkout, que um teste pode abrir pela 1ª vez num clique
+ *   (ex.: "Voltar ao pagamento" da Confirmação leva ao `/checkout/pagamento`): com a
+ *   compilação fria e a máquina ocupada, ela passou dos 30 s do teste uma vez
+ *   (fechamento da etapa 11, 07/12/2026).
+ * Só GETs sem login: o servidor só lê (a página de produto e a de categoria inexistentes
+ * respondem 404, mas compilam a rota; a Confirmação com uma referência que não existe
+ * mostra o estado pela tela). Nada é gravado no banco de teste.
  */
+const ROUTES = [
+  '/api/users/me',
+  '/',
+  '/shop',
+  '/busca?q=vela',
+  '/categoria/aquecimento-da-rota',
+  '/produto/aquecimento-da-rota',
+  '/carrinho',
+  '/checkout/entrega',
+  '/checkout/pagamento',
+  `/checkout/confirmacao/${crypto.randomUUID()}`,
+]
+
 export default async function globalSetup(): Promise<void> {
-  const response = await fetch('http://localhost:3000/api/users/me')
-  await response.arrayBuffer()
+  for (const route of ROUTES) {
+    const response = await fetch(`http://localhost:3000${route}`)
+    await response.arrayBuffer()
+  }
 }
