@@ -9,6 +9,7 @@ import {
 import { z } from 'zod'
 
 import { lockCart } from '@/collections/Carts/lockCart'
+import { unitsByItem } from '@/lib/cart/itemUnits'
 import { versionOf } from '@/fields/checkoutVersion'
 import { brand } from '@/lib/brand'
 import { cpfSchema } from '@/lib/brFields'
@@ -22,7 +23,6 @@ import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { QuoteDeps } from '@/lib/shipping/quote'
 import { SHIPPING_SERVICES, type ShippingServiceKey } from '@/lib/shipping/services'
 import { requestIp, verifyTurnstile } from '@/lib/turnstile'
-import { idOf } from '@/lib/product/stock'
 import type { Cart, Transaction } from '@/payload-types'
 
 import { cartCharge, chargeFor, INSTALLMENTS_UNAVAILABLE, PaymentError, PURCHASED } from './amount'
@@ -329,15 +329,6 @@ async function purchasedOrChanged(
   return totalChanged((await cartCharge(req, cart)).totalCents)
 }
 
-/** Produto e variação de uma linha (a mesma chave no carrinho e no retrato da cobrança). */
-const lineKey = (line: { product?: unknown; variant?: unknown }) =>
-  `${idOf(line.product) ?? ''}:${idOf(line.variant) ?? ''}`
-/** As quantidades por produto e variação, somadas (duas linhas do mesmo item contam juntas). */
-const unitsByItem = (lines: readonly { product?: unknown; variant?: unknown; quantity: number }[]) => {
-  const units = new Map<string, number>()
-  for (const line of lines) units.set(lineKey(line), (units.get(lineKey(line)) ?? 0) + line.quantity)
-  return units
-}
 /** O carrinho tem exatamente o que vai ser cobrado (mesmos itens, mesmas quantidades). */
 const sameItems = (
   a: readonly { product?: unknown; variant?: unknown; quantity: number }[],

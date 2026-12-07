@@ -8,6 +8,7 @@ import {
 
 import { lockCart } from '@/collections/Carts/lockCart'
 import { versionOf } from '@/fields/checkoutVersion'
+import { itemKey, unitsByItem } from '@/lib/cart/itemUnits'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { DOUBLE_PAYMENT, STOCK_ISSUE } from '@/lib/orderIssue'
 import { idOf } from '@/lib/product/stock'
@@ -463,9 +464,6 @@ async function approve(
 }
 
 type PaidLine = { product?: number; variant?: number; quantity: number }
-/** Produto e variação de uma linha (a mesma chave nas linhas do carrinho e no retrato). */
-const lineKey = (line: { product?: unknown; variant?: unknown }) =>
-  `${idOf(line.product) ?? ''}:${idOf(line.variant) ?? ''}`
 
 /**
  * O carrinho da tentativa paga, com a linha dele travada (`lockCart`) até o commit da
@@ -505,11 +503,10 @@ async function settleCart(
     req,
   })
   const nextVersion = versionOf(cart?.checkoutVersion) + 1
-  const owed = new Map<string, number>()
-  for (const line of paid) owed.set(lineKey(line), (owed.get(lineKey(line)) ?? 0) + line.quantity)
+  const owed = unitsByItem(paid)
   const left: NonNullable<Cart['items']> = []
   for (const line of cart?.items ?? []) {
-    const key = lineKey(line)
+    const key = itemKey(line)
     const taken = Math.min(owed.get(key) ?? 0, line.quantity)
     owed.set(key, (owed.get(key) ?? 0) - taken)
     if (line.quantity > taken) left.push({ ...line, quantity: line.quantity - taken })
