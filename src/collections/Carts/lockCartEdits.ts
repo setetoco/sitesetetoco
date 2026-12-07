@@ -8,8 +8,13 @@ import {
 
 import { lockCart } from './lockCart'
 
-/** As rotas do plugin que leem o carrinho e regravam a lista de itens inteira. */
-const EDITS = ['/:id/add-item', '/:id/remove-item', '/:id/update-item', '/:id/clear', '/:id/merge']
+/**
+ * As rotas do plugin que leem o carrinho e regravam a lista de itens inteira. A junção do
+ * login (`/:id/merge`) fica fora: o plugin engole a falha ao apagar o carrinho de origem, e o
+ * Payload desfaz com ela a transação inteira; numa transação compartilhada, a junção sairia
+ * "certa" sem nada gravado (revisão de pagamento, 07/12/2026).
+ */
+const EDITS = ['/:id/add-item', '/:id/remove-item', '/:id/update-item', '/:id/clear']
 
 /**
  * A edição do cliente com a linha do carrinho travada (`lockCart`) do começo ao commit, numa
@@ -25,6 +30,17 @@ const withCartLock = (endpoint: Endpoint): Endpoint => ({
   handler: async (req) => {
     const id = req.routeParams?.id
     if (typeof id !== 'string' || !/^\d+$/.test(id)) return endpoint.handler(req)
+    // Só quem pode editar o carrinho chega à trava (o segredo pelo cabeçalho, ou o dono): os
+    // outros recebem a resposta do plugin sem segurar a linha de ninguém.
+    const visible = await req.payload.findByID({
+      collection: 'carts',
+      id,
+      depth: 0,
+      overrideAccess: false,
+      disableErrors: true,
+      req,
+    })
+    if (!visible) return endpoint.handler(req)
     const shouldCommit = await initTransaction(req)
     try {
       await lockCart(req, id)

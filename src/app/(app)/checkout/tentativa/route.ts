@@ -6,6 +6,8 @@ import { MAX_DB_ID } from '@/lib/cart/rules'
 import { clickSchema, type CheckoutAttempt } from '@/lib/checkout/contract'
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 import { safeErrorFields } from '@/lib/safeErrorFields'
+import { versionOf } from '@/fields/checkoutVersion'
+import { DOUBLE_PAYMENT } from '@/lib/orderIssue'
 import type { Cart } from '@/payload-types'
 
 /**
@@ -93,8 +95,12 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     // O `purchasedAt` e a tentativa paga são gravados juntos (`settlePayment`, uma transação
-    // de banco). A que comprou o carrinho é a 1ª paga.
+    // de banco). A que comprou o carrinho é a da última versão: a versão sobe em todo pedido
+    // normal (carrinho parcial, dono, 07/12/2026), então ela nasceu na versão de antes da de
+    // agora, e o pedido dela não é em dobro. Carrinho de antes da versão (nula = 0): a 1ª paga.
     if (cart.purchasedAt) {
+      const version = versionOf(cart.checkoutVersion)
+      const born = version - 1
       const paid = await payload.find({
         collection: 'transactions',
         depth: 0,
@@ -103,7 +109,21 @@ export async function POST(request: Request): Promise<Response> {
         select: { mercadopago: true },
         // A 1ª criada; no empate, o menor id.
         sort: ['createdAt', 'id'],
-        where: { and: [{ cart: { equals: cart.id } }, { status: { equals: 'succeeded' } }] },
+        where: {
+          and: [
+            { cart: { equals: cart.id } },
+            { status: { equals: 'succeeded' } },
+            ...(version > 0
+              ? [
+                  born === 0
+                    ? { or: [{ cartVersion: { equals: 0 } }, { cartVersion: { exists: false } }] }
+                    : { cartVersion: { equals: born } },
+                  // No adaptador do Postgres, o `not_equals` inclui o vazio (o pedido sem problema).
+                  { 'order.stockIssue': { not_equals: DOUBLE_PAYMENT } },
+                ]
+              : []),
+          ],
+        },
       })
       const paidReference = paid.docs[0]?.mercadopago?.reference
       if (paidReference) return reply({ estado: 'comprado', reference: paidReference })

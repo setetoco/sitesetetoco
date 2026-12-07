@@ -109,11 +109,28 @@ async function attempt(
   cart: Cart,
   click: string,
   status: 'pending' | 'succeeded' | 'failed' = 'pending',
+  /** A versão do carrinho em que nasceu e, paga, se o pedido dela é um pagamento em dobro. */
+  opts: { cartVersion?: number; double?: boolean } = {},
 ) {
   const reference = crypto.randomUUID()
+  const order =
+    status === 'succeeded' && opts.cartVersion !== undefined
+      ? await payload.create({
+          collection: 'orders',
+          data: {
+            amount: 5000,
+            currency: 'BRL',
+            customerEmail: 'cliente@exemplo.com.br',
+            status: 'processing',
+            ...(opts.double ? { stockIssue: 'pagamento em dobro — reembolsar' as const } : {}),
+          },
+        })
+      : undefined
   await payload.create({
     collection: 'transactions',
     data: {
+      ...(opts.cartVersion !== undefined ? { cartVersion: opts.cartVersion } : {}),
+      ...(order ? { order: order.id } : {}),
       customerEmail: 'cliente@exemplo.com.br',
       amount: 5000,
       currency: 'BRL',
@@ -214,6 +231,24 @@ describe('POST /checkout/tentativa', () => {
     expect((await answer(await post({ cartID: cart.id, secret, click: marked }))).body).toEqual({
       estado: 'processando',
     })
+  })
+
+  // Carrinho parcial (dono, 07/12/2026): várias compras normais no mesmo carrinho; a que o
+  // comprou é a da última versão (a versão sobe a cada pedido normal), nunca a em dobro.
+  test('compra parcial antes e a da sobra fechou o carrinho → "comprado" com a da sobra, não a mais antiga nem a em dobro', async () => {
+    const { cart, secret } = await newCart()
+    const partial = await attempt(cart, crypto.randomUUID(), 'succeeded', { cartVersion: 0 })
+    await attempt(cart, crypto.randomUUID(), 'succeeded', { cartVersion: 1, double: true })
+    const last = await attempt(cart, crypto.randomUUID(), 'succeeded', { cartVersion: 1 })
+    await payload.db.updateOne({
+      collection: 'carts',
+      where: { id: { equals: cart.id } },
+      data: { purchasedAt: new Date().toISOString(), checkoutVersion: 2 },
+    })
+    expect(partial).not.toBe(last)
+    expect(
+      (await answer(await post({ cartID: cart.id, secret, click: crypto.randomUUID() }))).body,
+    ).toEqual({ estado: 'comprado', reference: last })
   })
 
   test('duas tentativas pagas (a 2ª, pagamento em dobro) → "comprado" com a 1ª, a que comprou o carrinho', async () => {

@@ -382,6 +382,21 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     expect(await (await post(body)).json()).toEqual({ reference: null })
   })
 
+  // Revisão de pagamento (07/12/2026): como na reconciliação do `initiate` (`sameReference`),
+  // o pagamento do MP que aponta para outra tentativa nunca é cancelado por esta.
+  test('não bate mais, mas o pagamento no MP é de outra tentativa → nada é cancelado; { reference: null }', async () => {
+    const { body, tx, paymentId } = await pendingPix()
+    const read = mpPayment
+    mpPayment = (id) => ({ ...read(id), external_reference: 'outra-referencia' })
+    expect(await (await post({ ...body, email: 'outra@exemplo.com.br' })).json()).toEqual({
+      reference: null,
+    })
+    expect(mpReads).toEqual([paymentId])
+    expect(mpCancels).toEqual([])
+    const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
+    expect(stored.status).toBe('pending')
+  })
+
   test('mesma impressão → nada é cancelado', async () => {
     const { body } = await pendingPix()
     await post(body)

@@ -11,6 +11,7 @@ import { SHIPPING_SERVICES } from '@/lib/shipping/services'
 import { cartCharge, PaymentError } from '@/payments/mercadopago/amount'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
 import { cancelPix, logOpenPix } from '@/payments/mercadopago/initiatePayment'
+import { sameReference } from '@/payments/mercadopago/settle'
 import type { Cart } from '@/payload-types'
 
 /**
@@ -112,8 +113,18 @@ export async function POST(request: Request): Promise<Response> {
      * cancelamento que falha vai ao log, e o pagamento novo tenta de novo.
      */
     const stale = async () => {
+      const client = mercadoPagoGateway()
+      // Como a reconciliação do `initiate`: o pagamento que aponta para outra tentativa nunca é
+      // cancelado por esta (`sameReference`).
+      if (!sameReference(tx, await client.getPayment(paymentId))) {
+        payload.logger.warn({
+          msg: 'Pix aberto: o pagamento do MP aponta para outra tentativa, não cancelado',
+          transactionID: tx.id,
+        })
+        return none()
+      }
       const req = await createLocalReq({}, payload)
-      if ((await cancelPix(req, mercadoPagoGateway(), tx)) === 'open') logOpenPix(req, tx)
+      if ((await cancelPix(req, client, tx)) === 'open') logOpenPix(req, tx)
       return none()
     }
     if (

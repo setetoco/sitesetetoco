@@ -317,11 +317,12 @@ async function recoverByReference(
  * Liquida um pagamento aprovado numa transação do banco: trava a transação
  * (`pending` ou `failed` sem pedido → `processing`, atômico: o 2º webhook não
  * passa; `failed` é a tentativa fechada pela reconciliação que o MP aprovou
- * depois), marca o carrinho como comprado, baixa o estoque item a item sem nunca
- * ficar negativo, cria o pedido e fecha a transação. Faltou estoque: desfaz as
- * baixas daquele pedido e ele nasce com `STOCK_ISSUE`. Carrinho já comprado por
- * outra tentativa: não baixa estoque e o pedido nasce com `DOUBLE_PAYMENT` (o
- * cliente pagou; o reembolso é manual até a etapa 15).
+ * depois), tira do carrinho só o que foi pago (`settleCart`: comprado se nada sobra; a
+ * versão sobe), baixa o estoque item a item sem nunca ficar negativo, cria o pedido e
+ * fecha a transação. Faltou estoque: desfaz as baixas daquele pedido e ele nasce com
+ * `STOCK_ISSUE`. Carrinho já comprado, ou com a versão de depois desta tentativa (outro
+ * pagamento virou pedido no meio): não mexe no carrinho nem no estoque, e o pedido nasce
+ * com `DOUBLE_PAYMENT` (o cliente pagou; o reembolso é manual até a etapa 15).
  */
 async function approve(
   req: PayloadRequest,
@@ -470,8 +471,10 @@ type PaidLine = { product?: number; variant?: number; quantity: number }
  * liquidação: dois pagamentos do mesmo carrinho e as edições do cliente (rotas de item do
  * plugin, `lockCartEdits`) passam um por vez. Devolve se é pagamento em dobro.
  * - Já comprado: em dobro, nada muda nele. Sumiu (apagado direto do banco): pedido normal.
- * - Outro pagamento dele virou pedido depois de esta tentativa nascer (os dois Pix já
- *   existiam): em dobro, nada sai do carrinho (o que foi pago já saiu pela outra).
+ * - A versão dele subiu depois de esta tentativa nascer (outro pagamento virou pedido no
+ *   meio; os dois Pix já existiam): em dobro, nada sai do carrinho (o que foi pago já saiu
+ *   pela outra). Pela versão, nunca pelo relógio: o pedido em dobro não a sobe, então um
+ *   pagamento antigo aprovado tarde não faz da compra seguinte um "em dobro".
  * - Senão sai do carrinho só o que foi pago, o retrato da tentativa (decisão do dono,
  *   07/12/2026): cada item e variação na quantidade paga, das linhas em ordem; a linha que
  *   chega a 0 sai. Nada sobra: o carrinho vira comprado, como sempre. Sobra o que entrou
@@ -496,13 +499,14 @@ async function settleCart(
       req,
     }))
   }
-  if (await paidAfter(req, cartID, transaction)) return true
   const cart = await payload.db.findOne<Cart>({
     collection: 'carts',
     where: { id: { equals: cartID } },
     req,
   })
-  const nextVersion = versionOf(cart?.checkoutVersion) + 1
+  const version = versionOf(cart?.checkoutVersion)
+  if (versionOf(transaction.cartVersion) !== version) return true
+  const nextVersion = version + 1
   const owed = unitsByItem(paid)
   const left: NonNullable<Cart['items']> = []
   for (const line of cart?.items ?? []) {
@@ -537,45 +541,6 @@ async function settleCart(
     req,
   })
   return false
-}
-
-/**
- * Outro pagamento do mesmo carrinho virou pedido depois de esta tentativa nascer: as duas
- * existiam ao mesmo tempo, então esta cobra de novo o que a outra já pagou. Uma tentativa
- * criada depois do pedido da outra é compra nova (o que sobrou no carrinho).
- */
-async function paidAfter(
-  req: PayloadRequest,
-  cartID: number,
-  transaction: Transaction,
-): Promise<boolean> {
-  const { payload } = req
-  const { docs } = await payload.find({
-    collection: 'transactions',
-    depth: 0,
-    pagination: false,
-    where: {
-      and: [
-        { cart: { equals: cartID } },
-        { id: { not_equals: transaction.id } },
-        { order: { exists: true } },
-      ],
-    },
-    req,
-  })
-  const orders = docs.map((tx) => idOf(tx.order)).filter((id) => id !== undefined)
-  if (orders.length === 0) return false
-  const { totalDocs } = await payload.count({
-    collection: 'orders',
-    where: {
-      and: [
-        { id: { in: orders } },
-        { createdAt: { greater_than_equal: transaction.createdAt } },
-      ],
-    },
-    req,
-  })
-  return totalDocs > 0
 }
 
 /** O subtotal do plugin para as linhas que sobraram (preço de agora, como o hook dele). */

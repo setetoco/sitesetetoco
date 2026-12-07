@@ -107,7 +107,10 @@ type Line = { product: number; quantity: number }
 let seq = 7_000_000
 const nextId = () => String(++seq)
 
-/** Carrinho do cliente como está agora (`cartItems`) e um Pix pago do retrato `paid`. */
+/**
+ * Carrinho do cliente como está agora (`cartItems`) e um Pix pago do retrato `paid`. A
+ * tentativa nasce na versão de agora do carrinho, como o `initiatePayment` grava.
+ */
 async function paidPix(cartItems: Line[], paid: Line[], cart?: Cart) {
   const paymentId = nextId()
   const theCart =
@@ -117,9 +120,11 @@ async function paidPix(cartItems: Line[], paid: Line[], cart?: Cart) {
       data: { customer: customer.id, items: cartItems, currency: 'BRL' },
     }))
   const amount = paid.reduce((sum, l) => sum + 1000 * l.quantity, 0)
+  const cartVersion = (await cartNow(theCart.id))?.checkoutVersion ?? 0
   const tx = await payload.create({
     collection: 'transactions',
     data: {
+      cartVersion,
       customerEmail: 'cliente@exemplo.com.br',
       amount,
       currency: 'BRL',
@@ -142,8 +147,9 @@ async function paidPix(cartItems: Line[], paid: Line[], cart?: Cart) {
   return { cart: theCart, tx, paymentId }
 }
 
-const cartNow = (id: number) =>
-  payload.db.findOne<Cart>({ collection: 'carts', where: { id: { equals: id } } })
+function cartNow(id: number) {
+  return payload.db.findOne<Cart>({ collection: 'carts', where: { id: { equals: id } } })
+}
 /** As linhas do carrinho (produto e quantidade), na ordem. */
 const lines = async (id: number) =>
   ((await cartNow(id))?.items ?? []).map((i) => ({
@@ -371,6 +377,48 @@ describe('pagamento × edição do cliente ao mesmo tempo (condição 2 do dono)
   }, 30_000)
 })
 
+describe('a trava das edições só para quem pode editar o carrinho', () => {
+  test('"Adicionar" de quem não é dono do carrinho → 404 sem esperar a linha travada', async () => {
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { customer: customer.id, items: [{ product: ids.vela, quantity: 1 }], currency: 'BRL' },
+    })
+    const stranger = await payload.create({
+      collection: 'users',
+      data: {
+        email: `estranho-${Date.now()}@exemplo.com.br`,
+        password: 'senha-de-teste',
+        roles: ['customer'],
+      },
+    })
+    const addItem = (payload.collections.carts.config.endpoints || []).find(
+      (e) => e.path === '/:id/add-item' && e.method === 'post',
+    )!
+    const held = await createLocalReq({}, payload)
+    await initTransaction(held)
+    let status: number | undefined
+    try {
+      await lockCart(held, cart.id)
+      const req: PayloadRequest = await createLocalReq({ user: stranger }, payload)
+      req.payloadAPI = 'REST'
+      Object.assign(req, {
+        routeParams: { id: String(cart.id) },
+        data: { item: { product: ids.guia }, quantity: 1 },
+      })
+      // O plugin recusa lançando o erro do Payload (404), que a rota REST vira resposta.
+      void Promise.resolve(addItem.handler(req)).then(
+        (res) => (status = res.status),
+        (error: { status?: number }) => (status = error.status ?? -1),
+      )
+      // Responde com a linha ainda travada: nunca esperou por ela.
+      await vi.waitFor(() => expect(status).toBeDefined(), { timeout: 5_000, interval: 20 })
+    } finally {
+      await commitTransaction(held)
+    }
+    expect(status).toBe(404)
+  }, 30_000)
+})
+
 describe('cobrança dupla com o carrinho parcial', () => {
   test('2 Pix gerados antes de qualquer pagamento, o 1º deixa sobra no carrinho → o 2º é "pagamento em dobro" e não subtrai de novo', async () => {
     const a = await paidPix(
@@ -389,6 +437,32 @@ describe('cobrança dupla com o carrinho parcial', () => {
       expect.objectContaining({ msg: 'Possível cobrança dupla: reembolsar' }),
     )
     expect(await lines(a.cart.id)).toEqual([{ product: ids.guia, quantity: 1 }])
+  })
+
+  // Revisão de pagamento (07/12/2026): o "em dobro" é pela versão, não pelo relógio. Um cartão
+  // antigo aprovado tarde (em dobro, sem subir a versão) não pode marcar como em dobro a compra
+  // legítima da sobra, criada depois da última compra normal.
+  test('cartão antigo aprovado tarde (em dobro) e depois a compra da sobra → a da sobra é normal; o carrinho fica comprado', async () => {
+    const cart = await payload.create({
+      collection: 'carts',
+      data: {
+        customer: customer.id,
+        items: [
+          { product: ids.vela, quantity: 1 },
+          { product: ids.guia, quantity: 1 },
+        ],
+        currency: 'BRL',
+      },
+    })
+    const late = await paidPix([], [{ product: ids.vela, quantity: 1 }], cart)
+    const a = await paidPix([], [{ product: ids.vela, quantity: 1 }], cart)
+    await notify(a.paymentId)
+    const t = await paidPix([], [{ product: ids.guia, quantity: 1 }], cart)
+    await notify(late.paymentId)
+    expect((await orderOf(late.tx))[0]!.stockIssue).toBe('pagamento em dobro — reembolsar')
+    await notify(t.paymentId)
+    expect((await orderOf(t.tx))[0]!.stockIssue ?? null).toBeNull()
+    expect((await cartNow(cart.id))?.purchasedAt).toBeTruthy()
   })
 
   test('Pix gerado depois de o 1º virar pedido (compra nova do que sobrou) → pedido normal, sem alerta; o carrinho fica comprado', async () => {
