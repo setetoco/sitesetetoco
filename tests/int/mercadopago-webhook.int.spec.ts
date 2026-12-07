@@ -885,6 +885,41 @@ describe('webhook do Mercado Pago: pagamento em dobro do mesmo carrinho', () => 
     )
   })
 
+  // Lote de Minors do fechamento (07/12/2026, dinheiro: guia o reembolso): com uma compra parcial
+  // antes, a "compra que vale" é a da mesma versão do carrinho, não o pedido mais antigo dele.
+  test('compra parcial antes, depois 2 cobranças da sobra → o alerta aponta a compra da sobra, não a parcial', async () => {
+    const own = await product(5)
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: own, quantity: 2 }], currency: 'BRL' },
+    })
+    const [pPartial, pKept, pDouble] = [nextId(), nextId(), nextId()]
+    // A 1ª compra paga 1 das 2 unidades (versão 0 → 1, sobra 1).
+    await pending(pPartial, { cart, product: own })
+    await notify(pPartial)
+    // As 2 tentativas da sobra nascem na versão 1.
+    const kept = await pending(pKept, { cart, product: own })
+    const double = await pending(pDouble, { cart, product: own })
+    for (const tx of [kept.tx, double.tx]) {
+      await payload.db.updateOne({
+        collection: 'transactions',
+        where: { id: { equals: tx.id } },
+        data: { cartVersion: 1 },
+      })
+    }
+    await notify(pKept)
+    const error = vi.spyOn(payload.logger, 'error')
+    await notify(pDouble)
+    const keptOrder = (await ordersFor(kept.tx.id)).docs[0]!
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        msg: DOUBLE_CHARGE,
+        firstOrderID: keptOrder.id,
+        firstPaymentId: pKept,
+      }),
+    )
+  })
+
   // Revisão (07/12/2026): a busca só enriquece o alerta; falhar nela nunca desfaz o pedido pago.
   test('a busca da 1ª compra falha → o pedido em dobro nasce mesmo assim, e o alerta sai sem os dados dela', async () => {
     const [p1, p2] = [nextId(), nextId()]

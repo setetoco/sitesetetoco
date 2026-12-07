@@ -448,7 +448,7 @@ async function approve(
       const first =
         cartID === undefined
           ? undefined
-          : await firstPurchase(payload, cartID, transaction.id).catch((error: unknown) => {
+          : await firstPurchase(payload, cartID, transaction).catch((error: unknown) => {
               payload.logger.warn({
                 msg: 'Cobrança dupla: falha ao buscar a 1ª compra do carrinho',
                 transactionID: transaction.id,
@@ -594,8 +594,11 @@ async function subtotalOf(
 async function firstPurchase(
   payload: Payload,
   cartID: number,
-  transactionID: number,
+  transaction: Transaction,
 ): Promise<{ order?: number; paymentId?: string } | undefined> {
+  // A compra que vale é a da mesma versão do carrinho (a que subiu a versão antes desta): uma
+  // compra parcial de antes, com outra versão, não é o par desta cobrança (nulo = 0).
+  const version = versionOf(transaction.cartVersion)
   // Fora da transação da liquidação (sem `req`): no Postgres, uma consulta que falha dentro
   // dela a aborta inteira, e o `catch` de quem chama não salvaria o pedido. A outra compra já
   // está gravada: o carrinho só se marca comprado na transação dela, que terminou antes.
@@ -608,8 +611,11 @@ async function firstPurchase(
     where: {
       and: [
         { cart: { equals: cartID } },
-        { id: { not_equals: transactionID } },
+        { id: { not_equals: transaction.id } },
         { order: { exists: true } },
+        version === 0
+          ? { or: [{ cartVersion: { equals: 0 } }, { cartVersion: { exists: false } }] }
+          : { cartVersion: { equals: version } },
         // No adaptador do Postgres, o `not_equals` inclui o vazio (o pedido sem problema).
         { 'order.stockIssue': { not_equals: DOUBLE_PAYMENT } },
       ],
