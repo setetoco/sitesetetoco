@@ -1396,7 +1396,7 @@ describe('CardPanel — envio', () => {
 
     // Falha fechada: sem a marca legível, o frete recotado nunca vai ao servidor como visto;
     // a cliente escolhe o frete de novo na Entrega (vendo o preço), com o resto preenchido.
-    test('a marca gravada fora do formato derruba o frete gravado (escolher de novo na Entrega), nunca o resto nem cobra sem confirmar', async () => {
+    test('a marca gravada fora do formato derruba o frete gravado (escolher de novo na Entrega), nunca o resto', async () => {
       sessionStorage.setItem(
         'checkout',
         JSON.stringify({
