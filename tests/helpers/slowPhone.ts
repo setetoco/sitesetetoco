@@ -112,13 +112,16 @@ export async function openSlowPhone(page: Page, url: string) {
 }
 
 /**
- * A margem de entrega, medida: o Chrome só entrega o LCP e a duração de um evento ao
- * observador quando o quadro pintado chega à tela, e a página não tem um aviso confiável
- * disso (um marcador com `elementtiming` às vezes nunca chegava depois de uma recarga).
- * Sonda de 07/12/2026 na Entrega, com CPU 4× e "Fast 3G", 20 recargas e 20 primeiras
- * interações: o maior atraso entre pintar e chegar ao observador foi 39 ms (LCP; eventos
- * 25 ms, mediana 16 ms), e nenhuma medida pintada antes do fim da espera chegou depois dele.
- * 300 ms é quase 8× o pior caso; só duas pinturas, sem margem, já perderam entradas de evento.
+ * A margem de entrega, medida. O LCP e a duração de um evento chegam ao observador depois
+ * da pintura (no Chrome, quando o quadro chega à tela), e a página não tem um aviso
+ * confiável disso: num teste, um marcador com `elementtiming` às vezes nunca chegava depois
+ * de uma recarga. Sonda de 07/12/2026 no servidor de dev, só na Entrega, com CPU 4× e
+ * "Fast 3G", 20 recargas e 20 primeiras interações: o maior atraso entre pintar e chegar ao
+ * observador foi 39 ms (LCP; eventos 25 ms, mediana 16 ms), e nada pintado antes do fim
+ * da espera chegou depois dele. Nenhum deslocamento de layout aconteceu na sonda: o CLS não
+ * foi medido. 300 ms é quase 8× o pior caso. Numa sonda anterior, duas pinturas e a leitura
+ * imediata da fila (`takeRecords`), sem margem, perderam entradas de evento.
+ * Não medido: build de produção e as páginas do `test:perf` (home, categoria e produto).
  */
 const DELIVERY_MARGIN_MS = 300
 
