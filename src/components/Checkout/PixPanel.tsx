@@ -16,6 +16,7 @@ import { useCheckoutState } from './CheckoutState'
 import {
   CARD_SENDING,
   CONFIRMING_WAIT_MS,
+  EARLIER_NOT_DONE_PIX,
   GENERIC,
   LOST,
   NOT_CHARGED,
@@ -42,6 +43,11 @@ type Problem = {
   productsCents?: number
   /** A tela espera uma tentativa por esta mensagem: acabada a espera, o que houve entra no lugar. */
   awaited?: true
+  /**
+   * A tentativa esperada é uma anterior que o servidor indicou (409 com referência), não o código
+   * que saiu desta tela: o fim dela sem cobrar não é de nenhum código Pix daqui.
+   */
+  earlier?: true
 }
 
 /** O código que saiu da tela: o motivo, em 1 linha. */
@@ -504,12 +510,23 @@ export function PixPanel({
       case 'cart':
         return { message, action: 'cart' }
       case 'wait':
-        // Enquanto a tela confere o pagamento anterior, o "Tentar de novo" não aparece.
-        return { message, action: 'retry', awaited: true }
+        // Enquanto a tela confere o pagamento anterior, o "Tentar de novo" não aparece. Sem a
+        // referência do servidor, a espera é do código que saiu desta tela (não é anterior).
+        return {
+          message,
+          action: 'retry',
+          awaited: true,
+          ...(end.earlier && end.reference ? { earlier: true } : {}),
+        }
       case 'ongoing':
         // A tentativa anterior, se o servidor a indicou, também é conferida, com o "Tentar
         // de novo" à vista; acabada sem confirmação, o que houve entra no lugar da mensagem.
-        return { message, action: 'retry', ...(end.watched ? { awaited: true } : {}) }
+        return {
+          message,
+          action: 'retry',
+          ...(end.watched ? { awaited: true } : {}),
+          ...(end.watched && end.earlier ? { earlier: true } : {}),
+        }
       // Resposta perdida: o QR nunca foi visto, então tentar de novo não paga 2 vezes (o
       // servidor confere a tentativa anterior antes de cobrar).
       case 'lost':
@@ -525,7 +542,11 @@ export function PixPanel({
     problem?.awaited && pix.unconfirmed
       ? pix.unconfirmed === 'unchecked'
         ? UNCHECKED
-        : ENDED[pix.unconfirmed]
+        : // a anterior acabou sem cobrar: nenhum código Pix daqui (dono, 07/12/2026); o "sem
+          // cobrança" tem o texto dele
+          problem.earlier && pix.unconfirmed !== 'sem_cobranca'
+          ? EARLIER_NOT_DONE_PIX
+          : ENDED[pix.unconfirmed]
       : null
   /**
    * O que há a dizer sem código na tela: o pagamento sendo confirmado, a recusa (a do
@@ -584,8 +605,12 @@ export function PixPanel({
               ref={messageRef}
               focusable
               tone={
-                // o "sem cobrança" nunca tem cara de recusa (dono, 07/12/2026)
-                view.action === 'confirm' || view.action === 'wait' || view.message === NOT_CHARGED
+                // o "sem cobrança" e o fim da tentativa anterior nunca têm cara de recusa (dono,
+                // 07/12/2026)
+                view.action === 'confirm' ||
+                view.action === 'wait' ||
+                view.message === NOT_CHARGED ||
+                view.message === EARLIER_NOT_DONE_PIX
                   ? 'warning'
                   : 'error'
               }

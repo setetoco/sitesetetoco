@@ -911,6 +911,13 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     recusado: 'O pagamento deste código Pix não foi aprovado. Gere um novo para pagar.',
   }
   const UNCHECKED = 'Não foi possível conferir o pagamento. Tente de novo.'
+  /**
+   * A espera de uma tentativa ANTERIOR que o servidor indicou (409 com referência: outro
+   * clique, o cartão ou outra aba) acabou sem cobrar: nenhum código Pix desta tela foi
+   * recusado (texto do dono, 07/12/2026).
+   */
+  const EARLIER =
+    'O pagamento anterior não foi concluído. Você pode gerar um código Pix ou pagar com o cartão.'
 
   let visibility: DocumentVisibilityState
   beforeEach(() => {
@@ -1341,6 +1348,8 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
 
     test.each([
       ['expirado', { status: 200, body: { estado: 'expirado' } }, ENDED.expirado],
+      // sem referência do servidor, a espera é do código que saiu desta tela: "este código Pix"
+      ['recusado', { status: 200, body: { estado: 'recusado' } }, ENDED.recusado],
       ['404', { status: 404, body: null }, UNCHECKED],
     ])(
       'a referência conferida não é a que está sendo confirmada (%s): para de conferir e deixa tentar de novo',
@@ -1459,7 +1468,7 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
           await refusedFirst()
           estado.mockReturnValue({ status: 200, body: { estado: state } })
           await advance(5_000)
-          expect(message()).toBe(ENDED[state])
+          expect(message()).toBe(EARLIER)
           expect(actions()).toEqual(['Tentar de novo'])
           await advance(60_000)
           expect(checks()).toBe(2)
@@ -1479,9 +1488,9 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
 
           estado.mockReturnValue({ status: 200, body: { estado: state } })
           await advance(5_000)
-          expect(message()).toBe(ENDED[state])
+          expect(message()).toBe(EARLIER)
           expect(panel().textContent).not.toContain(CONFIRMING)
-          expect(notice().textContent).toBe(ENDED[state])
+          expect(notice().textContent).toBe(EARLIER)
           expect(document.activeElement).toBe(radio)
           expect(qr()).toBeNull()
         },
@@ -1501,9 +1510,10 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       test.each([
         ['`aguardando`', { status: 200, body: { estado: 'aguardando' } }, UNCHECKED],
         ['503', { status: 503, body: null }, UNCHECKED],
-        ['`cancelado`', { status: 200, body: { estado: 'cancelado' } }, ENDED.cancelado],
-        ['`recusado`', { status: 200, body: { estado: 'recusado' } }, ENDED.recusado],
-        ['`expirado`', { status: 200, body: { estado: 'expirado' } }, ENDED.expirado],
+        // a tentativa anterior que o servidor indicou: nunca "este código Pix" (dono, 07/12/2026)
+        ['`cancelado`', { status: 200, body: { estado: 'cancelado' } }, EARLIER],
+        ['`recusado`', { status: 200, body: { estado: 'recusado' } }, EARLIER],
+        ['`expirado`', { status: 200, body: { estado: 'expirado' } }, EARLIER],
         // fechada sem nada no Mercado Pago (decisão do dono, 07/12/2026): nunca "não aprovado"
         [
           '`sem_cobranca`',
@@ -1526,10 +1536,11 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
           expect(actions()).toEqual(['Tentar de novo'])
           // 1 na hora + 29 a cada 5 s + a última
           expect(checks()).toBe(31)
-          // o "sem cobrança" nunca tem cara de recusa: cor de aviso (dono, 07/12/2026)
+          // o "sem cobrança" e o fim da tentativa anterior nunca têm cara de recusa: cor de
+          // aviso (dono, 07/12/2026); o "não conferido", cor de erro
           const tone = panel().querySelector('p[tabindex="-1"]')!.className
           expect(tone).toContain(
-            _name === '`sem_cobranca`' ? 'text-feedback-aviso-texto' : 'text-feedback-erro-texto',
+            ended === UNCHECKED ? 'text-feedback-erro-texto' : 'text-feedback-aviso-texto',
           )
         },
       )
@@ -1543,13 +1554,13 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
           await refusedFirst()
           estado.mockReturnValue({ status: 200, body: { estado: 'recusado' } })
           await advance(5_000)
-          expect(message()).toBe(ENDED.recusado)
+          expect(message()).toBe(EARLIER)
 
           initiate.mockResolvedValueOnce({ status: 200, body: refused(409, refusal, { code }) })
           await click(button('Tentar de novo'))
           await settle()
           expect(focusedText()).toBe(refusal)
-          expect(panel().textContent).not.toContain(ENDED.recusado)
+          expect(panel().textContent).not.toContain(EARLIER)
           expect(notice().textContent).toBe('')
           expect(actions()).toEqual(['Tentar de novo'])
           expect(checks()).toBe(2)
@@ -1592,9 +1603,9 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
 
           estado.mockReturnValue({ status: 200, body: { estado: state } })
           await advance(5_000)
-          expect(message()).toBe(ENDED[state])
+          expect(message()).toBe(EARLIER)
           expect(panel().textContent).not.toContain(IN_PROGRESS)
-          expect(notice().textContent).toBe(ENDED[state])
+          expect(notice().textContent).toBe(EARLIER)
           expect(document.activeElement).toBe(radio)
           expect(actions()).toEqual(['Tentar de novo'])
         },

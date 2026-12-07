@@ -30,6 +30,12 @@ export const NOT_CHARGED =
  */
 export const EARLIER_NOT_DONE =
   'O pagamento anterior não foi concluído. Você pode pagar com o cartão ou com Pix.'
+/**
+ * O mesmo no Pix: a tentativa anterior que o servidor indicou acabou sem cobrar, e nenhum código
+ * Pix desta tela foi recusado (texto do dono, 07/12/2026).
+ */
+export const EARLIER_NOT_DONE_PIX =
+  'O pagamento anterior não foi concluído. Você pode gerar um código Pix ou pagar com o cartão.'
 /** O envio que passa de `SLOW_SEND_MS`, e o "Conferir" com o pedido ainda em andamento. */
 export const STILL_PROCESSING = 'Ainda processando. Não feche esta página.'
 /** Quando o envio sem resposta passa a mostrar o `STILL_PROCESSING`. */
