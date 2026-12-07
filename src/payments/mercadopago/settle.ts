@@ -116,6 +116,15 @@ type TransactionWrite = {
  * atômica: se o webhook ou outra tentativa a pegou antes, não grava (false).
  * Só as colunas passadas mudam; o resto da linha fica como está.
  */
+/**
+ * O alerta da tentativa sem resposta do MP fechada como "não cobrada" porque a busca pela
+ * referência voltou vazia depois da espera (`PREVIOUS_ATTEMPT_GRACE_MS`): se a busca do MP um
+ * dia demorar mais que a espera, pode ter cobrado (decisão do dono, 05/12/2026). Só com o id
+ * da transação. Vale no novo pagamento e na consulta do estado da compra.
+ */
+export const EMPTY_SEARCH_CLOSED =
+  'Tentativa anterior fechada sem cobrança: a busca no Mercado Pago voltou vazia'
+
 export async function updatePending(
   req: PayloadRequest,
   id: number,

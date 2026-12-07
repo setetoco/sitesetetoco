@@ -33,6 +33,7 @@ import type {
 } from './client'
 import {
   closedStatus,
+  EMPTY_SEARCH_CLOSED,
   pixExpired,
   sameReference,
   type SettleResult,
@@ -487,7 +488,7 @@ async function settlePreviousAttempts(
     // pagador nem do cartão, e nunca a referência, que abre o estado e a Confirmação.
     if (closed && found.length === 0) {
       req.payload.logger.error({
-        msg: 'Tentativa anterior fechada sem cobrança: a busca no Mercado Pago voltou vazia',
+        msg: EMPTY_SEARCH_CLOSED,
         transactionID: tx.id,
       })
     }

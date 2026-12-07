@@ -3,6 +3,7 @@ import { createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import * as route from '@/app/(app)/checkout/estado/route'
+import { PREVIOUS_ATTEMPT_GRACE_MS } from '@/payments/mercadopago/initiatePayment'
 import { checkoutStatusReader } from '@/lib/checkout/status'
 import { saoPauloDayKey } from '@/lib/locale'
 import { orderTotals } from '@/lib/payment'
@@ -824,6 +825,45 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
     const tx = await a.tx()
     expect(tx.status).toBe('pending')
     expect(tx.mercadopago?.paymentId ?? null).toBeNull()
+  })
+
+  // Decisão do dono (07/12/2026): a tela não fica esperando para sempre uma tentativa que o
+  // MP nunca recebeu. Passada a espera do servidor (a mesma do novo pagamento,
+  // `PREVIOUS_ATTEMPT_GRACE_MS`), a busca vazia fecha a tentativa como não cobrada, com o
+  // mesmo alerta no log (só o id da transação).
+  test('nada achado depois da espera do servidor (2 min) → a tentativa fecha sem cobrança: recusado, com o alerta no log', async () => {
+    const error = vi.spyOn(payload.logger, 'error')
+    const a = await unanswered()
+    expect(await a.at(PREVIOUS_ATTEMPT_GRACE_MS - 1)).toEqual({ estado: 'aguardando' })
+    expect((await a.tx()).status).toBe('pending')
+    expect(error).not.toHaveBeenCalled()
+
+    clock = a.created + PREVIOUS_ATTEMPT_GRACE_MS + 10_001
+    expect(await status(a.reference)).toMatchObject({ estado: 'recusado' })
+    expect((await a.tx()).status).toBe('failed')
+    expect(reads).toEqual([])
+    expect(error).toHaveBeenCalledWith({
+      msg: 'Tentativa anterior fechada sem cobrança: a busca no Mercado Pago voltou vazia',
+      transactionID: (await a.tx()).id,
+    })
+    error.mockRestore()
+  })
+
+  test('busca que falha depois da espera do servidor → não fecha nada (na dúvida, não conclui)', async () => {
+    const a = await unanswered()
+    found = () => {
+      throw new Error('MP fora')
+    }
+    clock = a.created + PREVIOUS_ATTEMPT_GRACE_MS + 10_001
+    expect(await status(a.reference)).toEqual({ estado: 'aguardando' })
+    expect((await a.tx()).status).toBe('pending')
+  })
+
+  test('busca que acha um pagamento que ainda pode cobrar, depois da espera → não fecha', async () => {
+    const a = await unanswered({ status: 'in_process', status_detail: 'pending_review_manual' })
+    clock = a.created + PREVIOUS_ATTEMPT_GRACE_MS + 10_001
+    expect(await status(a.reference)).toMatchObject({ estado: 'em_analise' })
+    expect((await a.tx()).status).toBe('pending')
   })
 
   test('throttle de 10 s na busca: no máximo 1 por referência a cada 10 s', async () => {

@@ -11,7 +11,14 @@ import type {
   PaymentResponse,
   PaymentSearchResult,
 } from '@/payments/mercadopago/client'
-import { pixExpired, sameReference, settlePayment } from '@/payments/mercadopago/settle'
+import { PREVIOUS_ATTEMPT_GRACE_MS } from '@/payments/mercadopago/initiatePayment'
+import {
+  EMPTY_SEARCH_CLOSED,
+  pixExpired,
+  sameReference,
+  settlePayment,
+  updatePending,
+} from '@/payments/mercadopago/settle'
 import type { Order, Transaction } from '@/payload-types'
 
 /**
@@ -21,7 +28,8 @@ import type { Order, Transaction } from '@/payload-types'
  * 1 vez a cada 10 s por referência. Sem `paymentId` (a resposta do MP à criação não
  * foi gravada), os pagamentos são buscados no MP pela referência e aplicados um a um,
  * por estado de cobrança (os aprovados, os que ainda podem cobrar, os que não cobram);
- * depois de uma falha, só os aprovados. O Pix lido fica junto da última leitura (QR e
+ * depois de uma falha, só os aprovados. Busca vazia depois da espera do servidor
+ * (`PREVIOUS_ATTEMPT_GRACE_MS`) fecha a tentativa como não cobrada, com o alerta. O Pix lido fica junto da última leitura (QR e
  * validade, que só o MP tem) até a próxima.
  */
 
@@ -68,7 +76,16 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
           // Por isso vão por estado de cobrança: um recusado não fica com a tentativa de
           // um pagamento aprovado ou que o MP ainda pode aprovar.
           let failed = false
-          for (const found of byChargeState(await mp.searchPayments(reference, tx.createdAt))) {
+          const results = await mp.searchPayments(reference, tx.createdAt)
+          // Nada no MP depois da espera do servidor (a mesma do novo pagamento): a tentativa
+          // nunca chegou lá; fecha como não cobrada, com o alerta (decisão do dono, 07/12/2026:
+          // a tela não espera para sempre). Antes dela, o pagamento pode ainda estar chegando.
+          if (results.length === 0 && at - Date.parse(tx.createdAt) >= PREVIOUS_ATTEMPT_GRACE_MS) {
+            if (await updatePending(req, tx.id, { status: 'failed' })) {
+              payload.logger.error({ msg: EMPTY_SEARCH_CLOSED, transactionID: tx.id })
+            }
+          }
+          for (const found of byChargeState(results)) {
             // Cada achado com a sua falha: a de um não impede os aprovados de serem aplicados.
             // Os outros param na 1ª falha: o pagamento que falhou pode ser o desta tentativa,
             // e um recusado aplicado depois ficaria com ela (`paymentId` gravado, tentativa

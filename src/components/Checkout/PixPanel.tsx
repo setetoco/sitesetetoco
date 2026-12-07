@@ -223,17 +223,19 @@ function usePaymentWatch(
  * curso. Da tentativa só vale o estado: o `pix` que o estado traga nunca entra na tela
  * (o QR de outra aba pode cobrar outro frete ou endereço). Confirmada → a Confirmação
  * dela; senão (outro estado final, referência desconhecida, a espera passou) a espera
- * dela acaba, com o que houve em `unconfirmed` (até outra espera ou outro código), e o
- * painel deixa tentar de novo. Se ela é a do código na tela, uma consulta só: enquanto a
+ * dela acaba, com o que houve em `unconfirmed` (até outra espera ou outro código): o Pix
+ * deixa tentar de novo; o Cartão, com uma recusa de verdade, também, e sem notícia mostra a
+ * resposta perdida e "Conferir". Se ela é a do código na tela, uma consulta só: enquanto a
  * espera do código roda, é ela que a confere, no ritmo dele, e a da tentativa só conta o
- * minuto; o código saiu ou a espera dele parou, a da tentativa segue.
+ * prazo; o código saiu ou a espera dele parou, a da tentativa segue.
  * - `confirm(message, reference?)`, o `confirmando` ("sendo confirmado"): espera a
  *   `reference` do servidor ou, sem ela, a do código que saiu desta tela (o Pix pago no
  *   último instante; sem nenhum, nada a esperar), com a mensagem em `confirming` (os
  *   painéis a mostram sem nenhum botão de pagar). Acabada sem confirmação, o painel que
  *   guardou a mensagem a troca pelo que houve (`unconfirmed`);
  * - `follow(reference)`, o `em_andamento` (a tentativa anterior ainda sem resposta): a
- *   mesma espera, sem mensagem (o painel segue com a dele e "Tentar de novo").
+ *   mesma espera, sem mensagem (o painel segue com a dele: no Pix, "Tentar de novo"; no
+ *   Cartão, nenhum botão enquanto ela é conferida).
  */
 export function usePixWatch() {
   const router = useRouter()
