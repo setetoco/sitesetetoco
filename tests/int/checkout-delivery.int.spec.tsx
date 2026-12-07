@@ -585,7 +585,8 @@ describe('DeliveryForm: envio válido', () => {
     for (const key of Object.keys(checkout.delivery ?? {})) {
       expect(Object.hasOwn(deliverySchema.shape, key)).toBe(true)
     }
-    // o topo do estado: só os 5 dados do checkout (nenhum campo do formulário solto nele)
+    // o topo do estado: só os 5 dados do checkout e a marca do total (nenhum campo do
+    // formulário solto nele); a Entrega não marca o total
     const data = Object.entries(checkout).filter(
       ([key, value]) => typeof value !== 'function' && key !== 'hydrated',
     )
@@ -594,8 +595,10 @@ describe('DeliveryForm: envio válido', () => {
       'cpf',
       'delivery',
       'email',
+      'productsConfirm',
       'shipping',
     ])
+    expect(checkout.productsConfirm).toBeNull()
     expect(sessionStorage.getItem('checkout')).not.toContain(CPF)
     // 13C3B: o frete escolhido e o valor que o cliente viu
     expect(checkout.shipping).toEqual({
