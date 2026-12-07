@@ -198,7 +198,7 @@ const confirming = (reference: string | null | undefined) =>
   ongoing(CONFIRMING, 'confirmando', reference)
 const inProgress = (reference: string | null | undefined) =>
   ongoing(IN_PROGRESS, 'em_andamento', reference)
-const UNCONFIRMED = 'Não conseguimos confirmar seu pagamento anterior. Tente de novo em instantes.'
+const UNCONFIRMED = 'Estamos conferindo seu pagamento anterior. Não pague de novo.'
 const SWITCH_FAILED =
   'Não foi possível trocar a forma de pagamento agora. Tente de novo em instantes.'
 

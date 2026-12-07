@@ -849,7 +849,8 @@ const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo.'
 const IN_PROGRESS =
   'Seu pagamento anterior ainda está em andamento. Aguarde um instante antes de tentar de novo.'
 const PURCHASED = 'Este carrinho já foi comprado.'
-const UNCONFIRMED = 'Não conseguimos confirmar seu pagamento anterior. Tente de novo em instantes.'
+// Texto do dono (07/12/2026): o carrinho segue recusado, então "tente de novo" não resolve.
+const UNCONFIRMED = 'Estamos conferindo seu pagamento anterior. Não pague de novo.'
 /**
  * As 2 recusas de tentativa em curso, com o `code` que a tela lê (sem ele, ela manda ao
  * carrinho) e a referência da tentativa que está em curso (a tela espera por ela). Corpo
@@ -1152,7 +1153,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     expect(result).toMatchObject({
       error: true,
       status: 503,
-      message: 'Não conseguimos confirmar seu pagamento anterior. Tente de novo em instantes.',
+      message: UNCONFIRMED,
     })
     expect(calls).toHaveLength(1)
     expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
@@ -1368,7 +1369,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     expect(result).toMatchObject({
       error: true,
       status: 503,
-      message: 'Não conseguimos confirmar seu pagamento anterior. Tente de novo em instantes.',
+      message: UNCONFIRMED,
     })
     expect(searched).toEqual([]) // busca sem referência traria pagamentos de outras compras
     expect(calls).toHaveLength(0)
@@ -1673,7 +1674,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     expect(result).toMatchObject({
       error: true,
       status: 503,
-      message: 'Não conseguimos confirmar seu pagamento anterior. Tente de novo em instantes.',
+      message: UNCONFIRMED,
     })
     expect(gotten).toEqual([paymentId])
     expect(calls).toHaveLength(1) // só o Pix chegou ao MP
@@ -1780,7 +1781,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     expect(result).toMatchObject({
       error: true,
       status: 503,
-      message: 'Não conseguimos confirmar seu pagamento anterior. Tente de novo em instantes.',
+      message: UNCONFIRMED,
     })
     expect(calls).toHaveLength(1)
     expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
