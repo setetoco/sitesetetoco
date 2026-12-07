@@ -37,8 +37,8 @@ type CheckoutShipping = {
   /**
    * Frete recotado pelo servidor (`frete_mudou`) e ainda não confirmado: a mensagem dele (só
    * o valor e a data, nada da cliente). Com ela, nem o "Pagar" nem o "Gerar código Pix" vão ao
-   * servidor antes do "Confirmar" (decisão do dono, 07/12/2026). Um frete escolhido de novo na
-   * Entrega nasce sem ela.
+   * servidor antes do "Confirmar" (decisão do dono, 07/12/2026). Um frete diferente escolhido na
+   * Entrega nasce sem ela; o mesmo frete gravado de novo a mantém (`save`).
    */
   confirmMessage?: string
 }
