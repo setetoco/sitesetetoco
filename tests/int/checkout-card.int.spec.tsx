@@ -1212,6 +1212,10 @@ describe('CardPanel — envio', () => {
       await settle()
       expect(api.initiate).toHaveBeenCalledTimes(1)
       expect(result).toBeUndefined()
+      // O token do cartão é pedido antes da espera, com o painel na tela: o "Pagar" segue
+      // mesmo se o cliente voltar ao Pix enquanto espera (o painel sai, o envio fica).
+      expect(turnstile.getToken).toHaveBeenCalledTimes(2)
+      await choose('Pix')
 
       await act(async () => {
         answerPix(refused(403, ROBOT, { code: 'turnstile' }))

@@ -95,10 +95,15 @@ export function usePaymentAttempt({
   /** O total dos produtos que o resumo mostra: é ele que vai ao servidor. */
   const productsCents = cartSummary(lines).subtotalCents
 
-  /** `beforeSend` roda logo antes do pedido ao servidor (nada roda se a tentativa para antes). */
+  /**
+   * `beforeSend` roda logo antes do pedido ao servidor (nada roda se a tentativa para antes).
+   * `waitTurn`: a vez desta tentativa (um pagamento por vez na tela), esperada depois do token
+   * do Turnstile, que é pedido com o painel ainda na tela.
+   */
   async function attempt(
     payment: InitiateInput['payment'],
     beforeSend?: () => void,
+    waitTurn?: () => Promise<void>,
   ): Promise<AttemptEnd> {
     if (!cpf) {
       requestFocus('cpf')
@@ -111,6 +116,7 @@ export function usePaymentAttempt({
       if (turnstile.reason === 'left') return { kind: 'left' }
       return retry(turnstile.reason === 'blocked' ? BLOCKED : ROBOT)
     }
+    await waitTurn?.()
     if (cartID === undefined || !email || !contact || !delivery || !shipping) return retry(GENERIC)
     beforeSend?.()
     const outcome = await initiateCheckoutPayment({

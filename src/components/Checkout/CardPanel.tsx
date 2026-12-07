@@ -519,6 +519,8 @@ export function CardPanel({
       // A recusa que o Pix guardou é de antes desta tentativa, que vai ao servidor agora (o
       // frete ou o estado dela pode mudar).
       watch.forgetProblem,
+      // Um pagamento por vez: com um "Gerar código Pix" em envio, espera a resposta dele.
+      watch.idle,
     )
     if (end.kind === 'left') return 'left'
     if (end.kind === 'answered') {
@@ -559,10 +561,7 @@ export function CardPanel({
 
   const submit = (formData: CardFormData) => {
     setSentHere(true)
-    return card.send(totalCents, async () => {
-      await watch.idle()
-      return pay(formData)
-    })
+    return card.send(totalCents, () => pay(formData))
   }
   /**
    * O envio de um painel que já saiu da tela, sem resposta ou já cobrado (a tela está
