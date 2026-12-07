@@ -97,6 +97,31 @@ describe('CheckoutHeader', () => {
     expect(within(banner).getByText('Pagamento seguro pelo Mercado Pago')).toBeTruthy()
     expect(within(banner).queryByText(/100%/)).toBeNull()
   })
+
+  // Decisão 3 do dono (07/12/2026): na Confirmação o pedido já foi pago e o carrinho está
+  // vazio: o topo leva à loja. Nas outras telas do checkout, segue "Voltar ao carrinho".
+  test('na Confirmação: "Continuar comprando" → /shop, sem "Voltar ao carrinho"', () => {
+    nav.pathname = '/checkout/confirmacao/0b9d4c4e-3f43-4d6e-9d55-1f0c3f9b7a10'
+    render(<CheckoutHeader />)
+    const banner = screen.getByRole('banner')
+    expect(
+      within(banner).getByRole('link', { name: 'Continuar comprando' }).getAttribute('href'),
+    ).toBe('/shop')
+    expect(within(banner).queryByRole('link', { name: 'Voltar ao carrinho' })).toBeNull()
+  })
+
+  test.each(['/checkout/entrega', '/checkout/pagamento'])(
+    'em %s: "Voltar ao carrinho", sem "Continuar comprando"',
+    (path) => {
+      nav.pathname = path
+      render(<CheckoutHeader />)
+      const banner = screen.getByRole('banner')
+      expect(
+        within(banner).getByRole('link', { name: 'Voltar ao carrinho' }).getAttribute('href'),
+      ).toBe('/carrinho')
+      expect(within(banner).queryByRole('link', { name: 'Continuar comprando' })).toBeNull()
+    },
+  )
 })
 
 describe('CheckoutSteps', () => {

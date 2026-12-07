@@ -21,6 +21,10 @@ const CHECKOUT_BACKGROUND =
 export const isCheckoutPath = (pathname: string) =>
   pathname === '/checkout' || pathname.startsWith('/checkout/')
 
+/** A Confirmação e o que vem abaixo dela (`/checkout/confirmacao/<referência>`). */
+export const isConfirmationPath = (pathname: string) =>
+  pathname.startsWith('/checkout/confirmacao/')
+
 /**
  * Troca a moldura pelo caminho, sem mover as rotas: no checkout, o cabeçalho
  * e o rodapé mínimos (sem menu, busca nem mini-carrinho); no resto, os da

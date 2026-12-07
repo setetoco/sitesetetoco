@@ -4,14 +4,13 @@ import { Logo } from '@/components/brand/Logo'
 import { Icon } from '@/components/ui/icon'
 import { brand } from '@/lib/brand'
 
-/** Link sobre o marrom (`.ck-header .back`), com alvo de 44 px. */
-const backLink =
-  'flex min-h-11 items-center gap-1.5 rounded-controle text-sm text-texto-inverso underline-offset-4 hover:underline'
+import { CheckoutBackLink } from './CheckoutBackLink'
 
 /**
  * Cabeçalho mínimo do checkout (`.ck-header` de docs/prototypes/checkout-entrega.html):
  * logo, "Pagamento seguro pelo Mercado Pago" (no lugar do "Ambiente 100%
- * seguro" do protótipo, promessa que a loja não faz) e "Voltar ao carrinho".
+ * seguro" do protótipo, promessa que a loja não faz) e a saída (`CheckoutBackLink`:
+ * "Voltar ao carrinho"; na Confirmação, "Continuar comprando").
  * Sem menu, busca nem mini-carrinho; não fica preso no topo. A linha dourada
  * embaixo é decorativa (`::after`), como no protótipo.
  */
@@ -32,10 +31,7 @@ export function CheckoutHeader() {
           <span className="max-sm:sr-only">Pagamento seguro pelo Mercado Pago</span>
         </p>
 
-        <Link href="/carrinho" className={backLink}>
-          <Icon name="arrowLeft" className="shrink-0" />
-          Voltar ao carrinho
-        </Link>
+        <CheckoutBackLink />
       </div>
     </header>
   )

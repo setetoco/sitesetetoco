@@ -180,6 +180,40 @@ describe('PurchasedCartWatch — onde o cliente fica', () => {
     expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
   })
 
+  // Decisão 6 do dono (07/12/2026): recarregar apagaria o que o cliente digitou. Nas páginas
+  // com formulário o vigia espera; a saída acontece na próxima página.
+  test.each(['/login', '/create-account', '/forgot-password', '/find-order', '/account'])(
+    'na página com formulário %s: nada sai nem recarrega; na próxima página, sai',
+    (url) => {
+      openAt(url)
+      const { rerender } = render(shop(BOUGHT))
+      expect(replace).not.toHaveBeenCalled()
+      expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
+      expect(noticeMarked()).toBe(false)
+      expect(seen()).toMatchObject({ exit: false, leaving: false })
+      window.dispatchEvent(new Event('pagehide'))
+      expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
+
+      openAt('/shop')
+      rerender(shop(BOUGHT))
+      expect(savedKeys()).toEqual([null, null])
+      expect(replace).toHaveBeenCalledExactlyOnceWith('/shop')
+      expect(noticeMarked()).toBe(true)
+    },
+  )
+
+  test('um endereço que só começa igual a uma página com formulário (/loginx, /account/outra) → sai como o resto da loja', () => {
+    for (const url of ['/loginx', '/account/outra']) {
+      window.dispatchEvent(new Event('pagehide'))
+      cleanup()
+      replace.mockReset()
+      saveGuestCart()
+      openAt(url)
+      render(shop(BOUGHT))
+      expect(replace).toHaveBeenCalledExactlyOnceWith(url)
+    }
+  })
+
   test('da Confirmação para a loja com o carrinho comprado ainda na memória (a leitura dele falhou lá) → sai na página nova', () => {
     openAt(CONFIRMACAO)
     const { rerender } = render(shop(BOUGHT))

@@ -14,7 +14,7 @@ import {
   type ReactNode,
 } from 'react'
 
-import { isCheckoutPath } from '@/components/StoreChrome'
+import { isCheckoutPath, isConfirmationPath } from '@/components/StoreChrome'
 import { toast } from '@/components/ui/sonner'
 import type { Cart } from '@/payload-types'
 
@@ -40,8 +40,17 @@ type Watch = {
 /** Sem o vigia acima (um teste de componente): nada sai. */
 const WatchContext = createContext<Watch>({ exits: false, leaving: false, hold: () => () => {} })
 
-/** A Confirmação e o que vem abaixo dela (`/checkout/confirmacao/<referência>`). */
-const CONFIRMATION_PATH = '/checkout/confirmacao/'
+/**
+ * As páginas com formulário da conta e do pedido: recarregar apagaria o que o cliente
+ * digitou (decisão do dono, 07/12/2026). Nelas o vigia espera; o carrinho sai na próxima.
+ */
+const FORM_PAGES: ReadonlySet<string> = new Set([
+  '/login',
+  '/create-account',
+  '/forgot-password',
+  '/find-order',
+  '/account',
+])
 
 const subscribeNothing = () => () => {}
 
@@ -56,7 +65,9 @@ const subscribeNothing = () => () => {}
  * - no resto da loja (home, busca, produto, `/carrinho`…), a mesma página recarrega: ninguém
  *   é tirado de onde está;
  * - na Confirmação, o vigia não age: ela mostra o pedido e tira o carrinho por conta própria
- *   (`forgetPurchasedCart`); agir aqui mandaria o cliente embora antes de ele ver o número.
+ *   (`forgetPurchasedCart`); agir aqui mandaria o cliente embora antes de ele ver o número;
+ * - nas páginas com formulário (`FORM_PAGES`: login, criar conta…), também não: a recarga
+ *   apagaria o que o cliente digitou; ele sai na próxima página.
  *
  * Enquanto a página sai, as telas mostram o esqueleto, nunca as linhas do carrinho comprado
  * (`usePurchasedCartLeaving`, pelo `useCartState`), e o "Adicionar" espera. Carrinho sem
@@ -93,7 +104,8 @@ export function PurchasedCartWatch({ children }: { children: ReactNode }) {
   const exits =
     purchasedID !== undefined &&
     (guestAtLoad || guestNow) &&
-    !pathname.startsWith(CONFIRMATION_PATH)
+    !isConfirmationPath(pathname) &&
+    !FORM_PAGES.has(pathname)
   const leaving = exits && !held
 
   // A carga nova, depois da saída: o aviso, uma vez (a leitura apaga a marca). Antes do
