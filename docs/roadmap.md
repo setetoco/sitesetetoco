@@ -152,6 +152,7 @@ Como ler este arquivo:
    - Do checkout (etapa 11, Tarefa 8): a trava de 1 leitura do Mercado Pago a cada 10 s por referência do `GET /checkout/estado` fica na memória do processo (`src/lib/checkout/status.ts:29` e `:40`): na hospedagem serverless vale por instância (mais leituras ao Mercado Pago; nenhum risco de dinheiro). Conferir ao escolher a hospedagem.
 24. Checklist + compra real (escopo 39)
    - Não fecha sem o limite de chamadas por IP da etapa 17 (`/checkout/tentativa`, `/checkout/pix-aberto` e as outras rotas de lá): bloqueio de lançamento (decisão do dono, 07/12/2026).
+   - Não fecha sem o parcelamento vendedor até 3x ligado na conta real do Mercado Pago (checklist abaixo): bloqueio de lançamento (decisão do dono, 07/12/2026).
    - `pnpm check:launch` sai 0 (sem sobra do exemplo; ver abaixo)
    - Apagar `src/endpoints/seed/homeExamples.ts` (textos fictícios do protótipo) e o que o usa no seed
    - Revisar o título "Proteção" do bloco "Compre por finalidade" (decisão do dono: veio do protótipo, mas conflita com "Bloqueia publicação" do `docs/design.md`, promessa de resultado espiritual)
@@ -163,7 +164,7 @@ Como ler este arquivo:
      - ativar as credenciais de produção da aplicação da conta real (Suas integrações → Credenciais → Produção: setor, site e aceite dos termos; https://www.mercadopago.com.br/developers/pt/docs/checkout-api-orders/go-to-production);
      - credenciais `APP_USR-` da conta real no ambiente de produção e no MCP do Mercado Pago (a mesma conta nos dois);
      - webhook com a URL fixa de produção em HTTPS (`https://<domínio>/api/payments/mercadopago/webhooks`), cadastrada no modo produção da aplicação da conta real, evento "Order (Mercado Pago)", e a chave secreta nova no ambiente de produção;
-     - parcelamento vendedor (sem juros para o cliente) até 3x ligado na conta real (no teste, ligado e provado em 05/12/2026: 3x com total pago igual ao total da compra);
+     - **BLOQUEIO DE LANÇAMENTO** (decisão do dono, 07/12/2026): parcelamento vendedor (sem juros para o cliente) até 3x ligado na conta real; sem ele, o cliente paga juros numa compra anunciada "sem juros" (no teste, ligado e provado em 05/12/2026: 3x com total pago igual ao total da compra);
      - escolher o prazo de recebimento do cartão (na hora, 14 ou 30 dias);
      - conferir a conta pela API em vez do prefixo da chave (na Orders, teste e produção são `APP_USR-`): a conta de teste traz a marca `test_user` em `GET /users/me` (medido em 05/12/2026; o `test:net` do Mercado Pago já se recusa a rodar sem ela, `tests/helpers/mercadopagoTestAccount.ts`) (hoje `src/lib/mercadoPagoPublicKey.ts` só exige que a chave exista e o `check:launch`, `scripts/launch/`, não confere); reprovar conta de teste em produção, junto com a chave do Turnstile (nota acima);
      - o centavo das parcelas: em 3x de R$ 45,34 o pagamento registrou R$ 45,33 e a order, R$ 45,34 pagos (05/12/2026; hipótese não documentada: arredondamento de 3 × R$ 15,11). A loja confere pelo total da order (`total_amount`), não pelo do pagamento; conferir como aparece no painel e no repasse.
