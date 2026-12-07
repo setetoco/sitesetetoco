@@ -408,6 +408,8 @@ describe('iniciar pagamento no Mercado Pago', () => {
         qrCodeBase64: 'aW1n',
         ticketUrl: 'https://mp/ticket',
         expiresAt: expect.any(String),
+        // O valor que este Pix cobra (o da tentativa): o QR o mostra, não o resumo da tela.
+        totalCents: 11850,
       },
     })
     // A validade mostrada é a que o Mercado Pago devolveu (aqui, 1 h depois da criação).

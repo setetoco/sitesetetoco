@@ -316,7 +316,8 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     // (decisão do dono, 07/12/2026); o "chega até" contado de hoje, como na cotação.
     expect(JSON.parse(text)).toEqual({
       reference,
-      pix: { qrCode: 'copia-e-cola', qrCodeBase64: 'aW1n', expiresAt },
+      // O valor que este Pix cobra (o da tentativa): o QR o mostra, não o resumo da tela.
+      pix: { qrCode: 'copia-e-cola', qrCodeBase64: 'aW1n', expiresAt, totalCents: 11850 },
       days: { prazoMin: minDays, prazoMax: maxDays, chegaAte: expect.any(String) },
     })
     expect([before, after]).toContain(JSON.parse(text).days.chegaAte)

@@ -123,8 +123,12 @@ const PIX = {
   qrCode: '00020126580014BR.GOV.BCB.PIX0136codigo-de-teste',
   qrCodeBase64: 'iVBORw0KGgoAAAANSUhEUg==',
   expiresAt: '2026-12-01T18:30:00.000Z',
+  /** O valor que o servidor cobra neste Pix: R$ 60,00 − 5% + R$ 24,90 de frete. */
+  totalCents: 8190,
 }
 const CREATED = { reference: 'ref-pix-1', status: 'pending', pix: PIX }
+/** O Pix criado com outro valor (o servidor cobra o que ele recalculou). */
+const createdFor = (totalCents: number) => ({ ...CREATED, pix: { ...PIX, totalCents } })
 /** Erro esperado do servidor: o plugin responde 200 com o erro no corpo. */
 const refused = (status: number, message: string, extra: object = {}) => ({
   error: true,
@@ -259,6 +263,27 @@ afterEach(() => {
 })
 
 describe('PixPanel — gerar', () => {
+  test('o QR diz o valor que o servidor cobra neste Pix, não o total do resumo (decisão do dono, 07/12/2026)', async () => {
+    initiate.mockResolvedValue({ status: 200, body: createdFor(7777) })
+    await renderStep()
+    await choosePix()
+    await generate()
+    await settle()
+
+    expect(within(panel()).getByRole('img', { name: /^QR Code do Pix de R\$\s77,77$/ })).toBeTruthy()
+  })
+
+  test('Pix sem o valor → o QR sem valor no nome (nunca o do resumo)', async () => {
+    const { totalCents: _, ...withoutAmount } = PIX
+    initiate.mockResolvedValue({ status: 200, body: { ...CREATED, pix: withoutAmount } })
+    await renderStep()
+    await choosePix()
+    await generate()
+    await settle()
+
+    expect(within(panel()).getByRole('img', { name: 'QR Code do Pix' })).toBeTruthy()
+  })
+
   test('gerar → QR com alt, copiar com anúncio, validade 60 min e "vale até"', async () => {
     initiate.mockResolvedValue({ status: 200, body: CREATED })
     await renderStep()
@@ -466,7 +491,7 @@ describe('PixPanel — respostas de erro', () => {
       status: 200,
       body: refused(409, message, { code: 'frete_mudou', details: { cents: 3190 } }),
     })
-    initiate.mockResolvedValueOnce({ status: 200, body: CREATED })
+    initiate.mockResolvedValueOnce({ status: 200, body: createdFor(8890) })
     await renderStep()
     await choosePix()
     await generate()
@@ -645,7 +670,7 @@ describe('PixPanel — respostas de erro', () => {
 
     test('o carrinho é lido de novo e o resumo mostra o total novo antes do "Confirmar"; confirmar gera com ele e token novo', async () => {
       totalChanged()
-      initiate.mockResolvedValueOnce({ status: 200, body: CREATED })
+      initiate.mockResolvedValueOnce({ status: 200, body: createdFor(9140) })
       cartRefreshesTo(DEARER)
       await renderStep()
       await choosePix()
@@ -2075,7 +2100,7 @@ describe('Pix reaberto — só com o frete que o cliente vê', () => {
       name: 'Pix',
     }) as HTMLInputElement
 
-  test('frete visto igual ao da tentativa → reabre, e o QR diz o total do resumo', async () => {
+  test('frete visto igual ao da tentativa → reabre, e o QR diz o valor deste Pix', async () => {
     pixChargedWith(PAC.seenCents)
     await renderStep({ cpf: false })
     expect(openPix.mock.calls[0]![0].shipping).toEqual({ service: 'pac', seenCents: 2490 })

@@ -818,6 +818,9 @@ export const initiatePayment =
                 qrCodeBase64: pix.qr_code_base64,
                 ticketUrl: pix.ticket_url,
                 expiresAt: created.date_of_expiration ?? expiresAt,
+                // O valor que este Pix cobra: o QR o mostra, não o resumo da tela, que pode mudar
+                // com o código ainda à vista (decisão do dono, 07/12/2026).
+                totalCents: amountCents,
               },
             }
           : {}),

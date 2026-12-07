@@ -64,6 +64,8 @@ const OPEN_PIX = {
     qrCode: '00020126580014BR.GOV.BCB.PIX0136codigo-de-teste',
     qrCodeBase64: 'iVBORw0KGgoAAAANSUhEUg==',
     expiresAt: '2026-12-01T18:30:00.000Z',
+    /** O valor que este Pix cobra (2 velas no Pix + PAC), o do nome do QR. */
+    totalCents: 7221,
   },
 }
 
@@ -242,7 +244,9 @@ describe('PaymentStep — a espera do pagamento com o carrinho relido comprado',
         'Desconto Pix −menos R$ 3,73',
         'Total R$ 95,87',
       ],
-      qr: expect.stringMatching(/^QR Code do Pix de R\$\s95,87$/),
+      // O QR na tela segue cobrando o valor dele: o nome diz esse, não o Total de agora
+      // (decisão do dono, 07/12/2026).
+      qr: expect.stringMatching(/^QR Code do Pix de R\$\s72,21$/),
       card: expect.stringMatching(/3x de R\$\s33,20 sem juros/),
       totalAnnounced: expect.stringMatching(/^Total: R\$\s95,87$/),
     })

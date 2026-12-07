@@ -7,11 +7,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { openCartFresh } from '@/components/Cart/purchasedCart'
 import { Button } from '@/components/ui/button'
 import type { CartLineData } from '@/lib/cart/lines'
-import { orderTotals } from '@/lib/payment'
 
 import type { InitiateOutcome } from './api'
 import { CardAlert } from './CardAlert'
-import { useCheckoutState } from './CheckoutState'
 import {
   CARD_SENDING,
   CONFIRMING_WAIT_MS,
@@ -368,13 +366,11 @@ export function PixPanel({
   card: { forget: () => void; paying: boolean; lost: boolean }
 }) {
   const { shown, ended, lost, problem, takeProblemFocus, takeEndFocus } = pix
-  const { shipping } = useCheckoutState()
   const { attempt, container, productsCents, confirmShipping } = usePaymentAttempt({
     lines,
     turnstileSiteKey,
     watch: pix,
   })
-  const { pixCents } = orderTotals(productsCents, shipping?.seenCents ?? null)
 
   /** O código foi gerado neste painel agora (só ele leva o foco ao aparecer). */
   const [fresh, setFresh] = useState(false)
@@ -502,7 +498,9 @@ export function PixPanel({
           <PixResult
             key={shown.reference}
             pix={shown.pix}
-            pixCents={pixCents}
+            // O valor que este código cobra, vindo do servidor; nunca o do resumo, que pode mudar
+            // com ele ainda à vista (decisão do dono, 07/12/2026).
+            pixCents={shown.pix.totalCents}
             focusOnShow={fresh}
           />
           {lost ? (

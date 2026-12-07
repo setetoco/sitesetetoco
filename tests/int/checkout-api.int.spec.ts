@@ -182,6 +182,7 @@ describe('initiateCheckoutPayment', () => {
       qrCodeBase64: 'iVBORw0KGgo=',
       ticketUrl: 'https://www.mercadopago.com.br/payments/1/ticket',
       expiresAt: '2026-11-24T18:00:00.000-03:00',
+      totalCents: 8190,
     }
     json({
       message: 'Pagamento iniciado.',
@@ -616,7 +617,17 @@ describe('fetchOpenPix', () => {
     qrCode: '000201...',
     qrCodeBase64: 'iVBORw0KGgo=',
     expiresAt: '2026-11-24T18:00:00.000-03:00',
+    totalCents: 8190,
   }
+
+  test.each([0, -1, 81.9, '8190', null])(
+    'valor do Pix fora do formato (%s) → o Pix reabre sem ele (o QR sem valor no nome)',
+    async (totalCents) => {
+      json({ reference: REF, pix: { ...pix, totalCents } })
+      const { totalCents: _, ...withoutAmount } = pix
+      expect(await fetchOpenPix(openPixInput)).toEqual({ reference: REF, pix: withoutAmount })
+    },
+  )
 
   test('Pix aberto com o prazo dele → { reference, pix, days }', async () => {
     json({ reference: REF, pix, days: { prazoMin: 8, prazoMax: 11, chegaAte: '2026-12-16' } })

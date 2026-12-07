@@ -26,7 +26,8 @@ import { daysOf, type ShippingDays } from './paymentRefusal'
 const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
 const OFFLINE = 'Sem conexão. Confira a internet e tente de novo.'
 
-type Pix = { qrCode: string; qrCodeBase64: string; expiresAt: string }
+/** O Pix na tela; `totalCents`, o valor que ele cobra (o nome do QR), quando vem certo. */
+type Pix = { qrCode: string; qrCodeBase64: string; expiresAt: string; totalCents?: number }
 
 /** Pagamento escolhido: Pix ou o token do cartão (número, validade e CVV nunca passam por aqui). */
 type PaymentChoice =
@@ -119,9 +120,9 @@ const isText = (value: unknown): value is string => typeof value === 'string' &&
 
 function readPix(value: unknown): Pix | undefined {
   if (!isObject(value)) return undefined
-  const { qrCode, qrCodeBase64, expiresAt } = value
+  const { qrCode, qrCodeBase64, expiresAt, totalCents } = value
   if (!isText(qrCode) || !isText(qrCodeBase64) || !isText(expiresAt)) return undefined
-  return { qrCode, qrCodeBase64, expiresAt }
+  return { qrCode, qrCodeBase64, expiresAt, ...(isCount(totalCents, 1) ? { totalCents } : {}) }
 }
 
 /**
@@ -130,11 +131,11 @@ function readPix(value: unknown): Pix | undefined {
  */
 function readStatusPix(value: unknown): CheckoutStatus['pix'] {
   const pix = readPix(value)
-  if (!pix || !isObject(value) || !isCount(value.totalCents, 1)) return undefined
+  if (pix?.totalCents === undefined || !isObject(value)) return undefined
   const { primeiroNome, cidade, uf } = value
   return {
     ...pix,
-    totalCents: value.totalCents,
+    totalCents: pix.totalCents,
     ...(isText(primeiroNome) && isText(cidade) && isText(uf) ? { primeiroNome, cidade, uf } : {}),
   }
 }

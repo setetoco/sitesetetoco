@@ -38,7 +38,7 @@ export function PixResult({
   fullDuration = true,
 }: {
   pix: PixCode
-  /** O valor do Pix, no nome do QR; sem ele (a Confirmação não o recebe), só "QR Code do Pix". */
+  /** O valor que o Pix cobra (o do servidor), no nome do QR; sem ele, só "QR Code do Pix". */
   pixCents?: number
   /** Só o código que o cliente acabou de gerar leva o foco (o reaberto ou o da volta à forma, não). */
   focusOnShow: boolean

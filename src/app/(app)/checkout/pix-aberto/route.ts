@@ -23,8 +23,8 @@ import type { Cart } from '@/payload-types'
  * itens e preços do banco e o frete gravado na tentativa; Pix pendente no MP,
  * dentro da validade, com a mesma impressão e o frete que a tela mostra
  * (`seenCents` igual ao gravado: o QR nunca cobra outro total que o do resumo) →
- * `{ reference, pix, days }` (`days`: o prazo gravado nesta tentativa, para o resumo
- * mostrar o deste Pix); senão `{ reference: null }` (a tela segue para um
+ * `{ reference, pix, days }` (`pix.totalCents`: o valor desta tentativa, para o QR dizer o
+ * que ele cobra; `days`: o prazo gravado nela, para o resumo mostrar o deste Pix); senão `{ reference: null }` (a tela segue para um
  * pagamento novo, que confere o frete e cancela este).
  * Carrinho de convidado só com o segredo certo; de conta, só o dono logado; senão
  * 404. Só POST, sempre sem cache.
@@ -186,7 +186,13 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json(
       {
         reference,
-        pix: { qrCode: qr.qr_code, qrCodeBase64: qr.qr_code_base64, expiresAt },
+        pix: {
+          qrCode: qr.qr_code,
+          qrCodeBase64: qr.qr_code_base64,
+          expiresAt,
+          // O valor que este Pix cobra (o da tentativa): o nome do QR diz este, não o do resumo.
+          ...(tx.amount ? { totalCents: tx.amount } : {}),
+        },
         days,
       },
       { headers: noStore },
