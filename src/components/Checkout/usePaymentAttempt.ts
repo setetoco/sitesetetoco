@@ -133,6 +133,8 @@ export function usePaymentAttempt({
       router.push('/checkout/entrega')
       return { kind: 'left' }
     }
+    const unconfirmed = shippingToConfirm()
+    if (unconfirmed) return unconfirmed
     const turnstile = await getToken()
     if (turnstile.token === null) {
       // O painel saiu da tela no meio da verificação: nada foi enviado, nada a dizer.
@@ -140,6 +142,9 @@ export function usePaymentAttempt({
       return retry(turnstile.reason === 'blocked' ? BLOCKED : ROBOT)
     }
     await waitTurn?.()
+    // Enquanto esta tentativa esperava a vez, a outra (o Pix) pode ter recebido um frete novo.
+    const changedMeanwhile = shippingToConfirm()
+    if (changedMeanwhile) return changedMeanwhile
     if (cartID === undefined || !email || !contact || !delivery || !shipping) return retry(GENERIC)
     beforeSend?.()
     // Um código por clique (G10a-2): a marca de "em andamento", a tentativa e o "Conferir".
@@ -177,7 +182,12 @@ export function usePaymentAttempt({
           //   vez, a gravou) → só pede "Confirmar";
           // - outro frete, escolhido na Entrega enquanto o pedido ia → a escolha nova fica e não
           //   há o que confirmar; o próximo clique cota o frete de agora.
-          const requoted = { ...shipping, seenCents: refused.cents, ...refused.days }
+          const requoted = {
+            ...shipping,
+            seenCents: refused.cents,
+            ...refused.days,
+            confirmMessage: message,
+          }
           const latest = readLatest().shipping
           if (sameShipping(latest, shipping)) save({ shipping: requoted })
           else if (!sameShipping(latest, requoted)) return { kind: 'left' }
@@ -226,5 +236,22 @@ export function usePaymentAttempt({
     }
   }
 
-  return { attempt, container, productsCents, cartID }
+  /**
+   * O frete recotado ainda sem "Confirmar" (`confirmMessage` no frete gravado, que sobrevive ao
+   * F5 e à troca entre Pix e Cartão): a mensagem e "Confirmar", sem ir ao servidor.
+   */
+  function shippingToConfirm(): AttemptEnd | null {
+    const message = readLatest().shipping?.confirmMessage
+    return message ? { kind: 'refused', step: 'confirm', message } : null
+  }
+
+  /** O "Confirmar" da cliente: o frete gravado deixa de esperar confirmação. */
+  function confirmShipping() {
+    const now = readLatest().shipping
+    if (!now?.confirmMessage) return
+    const { confirmMessage: _confirmed, ...confirmed } = now
+    save({ shipping: confirmed })
+  }
+
+  return { attempt, container, productsCents, cartID, confirmShipping }
 }

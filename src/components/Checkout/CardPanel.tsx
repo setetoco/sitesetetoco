@@ -543,6 +543,7 @@ export function CardPanel({
     container,
     productsCents,
     cartID,
+    confirmShipping,
   } = usePaymentAttempt({ lines, turnstileSiteKey, watch })
 
   const { problem, sendingTotal, takeFocus } = card
@@ -565,6 +566,8 @@ export function CardPanel({
   }
   /** O Brick volta: com o valor novo conferido, ou para outra tentativa depois da espera. */
   const showBrick = () => {
+    // O "Confirmar" do frete novo: a cliente o viu no resumo e no Brick que volta.
+    if (problem?.action === 'confirm') confirmShipping()
     card.forget()
     panelRef.current?.focus()
   }

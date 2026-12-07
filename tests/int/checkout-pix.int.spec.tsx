@@ -516,6 +516,8 @@ describe('PixPanel — respostas de erro', () => {
       minDays: 8,
       maxDays: 11,
       chegaAte: '2026-12-16',
+      // ainda sem "Confirmar" (decisão do dono, 07/12/2026)
+      confirmMessage: 'O frete mudou para R$ 31,90. Confira o novo total e confirme.',
     })
   })
 
@@ -1750,8 +1752,15 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       })
       await chooseCard()
       await settle()
+      // O frete novo ainda sem "Confirmar" (decisão do dono, 07/12/2026): o 1º "Pagar" só pede
+      // a confirmação; confirmado, o 2º vai ao servidor.
       await act(async () => void brickPay!(FORM).catch(() => undefined))
       await settle()
+      expect(initiate).toHaveBeenCalledTimes(1)
+      await click(screen.getByRole('button', { name: 'Confirmar' }))
+      await act(async () => void brickPay!(FORM).catch(() => undefined))
+      await settle()
+      expect(initiate).toHaveBeenCalledTimes(2)
       expect(focusedText()).toBe(second)
 
       await choosePix()

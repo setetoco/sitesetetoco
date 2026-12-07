@@ -1241,17 +1241,21 @@ describe('CardPanel — envio', () => {
       expect(result).toBe('resolveu')
     })
 
-    // Decisão do dono (07/12/2026): o cartão manda sempre o frete do clique, e o servidor
-    // recusa se ele não bate. Na recusa, a tela decide pelo frete gravado: a mesma recotação
-    // (o Pix que esperou a vez a gravou) → a mensagem do servidor e "Confirmar"; outro frete
-    // escolhido → silêncio (regra 4a). Nunca cobra o total novo sem a cliente confirmar.
-    test('Pix muda o frete enquanto o Cartão espera a vez: o cartão vai com o frete do clique, nunca cobra o novo sem "Confirmar"', async () => {
-      const message = 'O frete mudou para R$ 31,90. Confira o novo total e confirme.'
-      const changed = refused(409, message, { code: 'frete_mudou', details: { cents: 3190 } })
+    // Decisão do dono (07/12/2026): o frete recotado e ainda não confirmado fica marcado no
+    // estado do checkout (`shipping.confirmMessage`); com a marca, nem o "Pagar" nem o "Gerar
+    // código Pix" vão ao servidor: a mensagem e "Confirmar". Nunca cobra sem "Confirmar".
+    const FRETE_MUDOU = 'O frete mudou para R$ 31,90. Confira o novo total e confirme.'
+    const freteMudou = (details: Record<string, unknown> = { cents: 3190 }) =>
+      refused(409, FRETE_MUDOU, { code: 'frete_mudou', details })
+    const confirmCard = async () => {
+      act(() => fireEvent.click(within(cardPanel()!).getByRole('button', { name: 'Confirmar' })))
+      await settle()
+    }
+
+    test('Pix muda o frete enquanto o Cartão espera a vez: o cartão não vai ao servidor, mostra a mensagem e "Confirmar"; confirmado, vai com o frete novo', async () => {
       let answerPix!: (outcome: unknown) => void
       api.initiate.mockImplementationOnce(() => new Promise((resolve) => (answerPix = resolve)))
-      // O servidor de verdade recusa o frete do clique (R$ 24,90), que não bate mais.
-      api.initiate.mockResolvedValueOnce(changed)
+      api.initiate.mockResolvedValueOnce(charged('approved'))
       await renderStep()
       await choose('Pix')
       await generatePix()
@@ -1269,20 +1273,83 @@ describe('CardPanel — envio', () => {
           )
       })
       await settle()
-      expect(api.initiate).toHaveBeenCalledTimes(1)
-
       await act(async () => {
-        answerPix(changed)
+        // A recotação A do Pix (a do cartão, se fosse ao servidor, poderia ser outra: outro
+        // preço, ou o "chega até" depois da meia-noite).
+        answerPix(freteMudou({ cents: 3190, prazoMin: 8, prazoMax: 11, chegaAte: '2026-12-16' }))
         await done
       })
       await settle()
-      expect(api.initiate).toHaveBeenCalledTimes(2)
-      expect(sent(1).payment.method).toBe('card')
-      expect(sent(1).shipping).toMatchObject({ service: 'pac', seenCents: 2490 })
+      expect(api.initiate).toHaveBeenCalledTimes(1)
       expect(result).toBe('rejeitou')
-      expect(checkout.shipping?.seenCents).toBe(3190)
-      expect(within(cardPanel()!).getByText(message)).toBeTruthy()
-      expect(within(cardPanel()!).getByRole('button', { name: 'Confirmar' })).toBeTruthy()
+      expect(within(cardPanel()!).getByText(FRETE_MUDOU)).toBeTruthy()
+
+      await confirmCard()
+      expect(await pay()).toBe('resolveu')
+      expect(api.initiate).toHaveBeenCalledTimes(2)
+      expect(sent(1).shipping).toEqual({ service: 'pac', seenCents: 3190, seenMaxDays: 11 })
+    })
+
+    test('o Pix pediu "Confirmar" e a cliente trocou para o Cartão: o "Pagar" mostra a mesma mensagem e "Confirmar", sem ir ao servidor', async () => {
+      api.initiate.mockResolvedValueOnce(freteMudou())
+      api.initiate.mockResolvedValueOnce(charged('approved'))
+      await renderStep()
+      await choose('Pix')
+      await generatePix()
+      await settle()
+
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+      expect(api.initiate).toHaveBeenCalledTimes(1)
+      expect(within(cardPanel()!).getByText(FRETE_MUDOU)).toBeTruthy()
+
+      await confirmCard()
+      expect(await pay()).toBe('resolveu')
+      expect(sent(1).shipping).toMatchObject({ seenCents: 3190 })
+      // confirmado: a marca sai do estado
+      expect(checkout.shipping?.confirmMessage).toBeUndefined()
+    })
+
+    test('F5 com o frete novo não confirmado: a marca sobrevive, e nem o Cartão nem o Pix vão ao servidor antes do "Confirmar"', async () => {
+      api.initiate.mockResolvedValueOnce(freteMudou())
+      await renderStep()
+      await choose('Pix')
+      await generatePix()
+      await settle()
+      cleanup()
+
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+      expect(within(cardPanel()!).getByText(FRETE_MUDOU)).toBeTruthy()
+      await choose('Pix')
+      await generatePix()
+      await settle()
+      expect(screen.getByText(FRETE_MUDOU)).toBeTruthy()
+      expect(api.initiate).toHaveBeenCalledTimes(1)
+    })
+
+    test('a marca no navegador guarda só a mensagem do frete (valor e data), nada da cliente', async () => {
+      api.initiate.mockResolvedValueOnce(freteMudou())
+      await renderStep()
+      await choose('Pix')
+      await generatePix()
+      await settle()
+
+      const stored = JSON.parse(sessionStorage.getItem('checkout')!) as {
+        shipping: { confirmMessage?: string }
+      }
+      expect(stored.shipping.confirmMessage).toBe(FRETE_MUDOU)
+      for (const personal of [
+        checkout.email!,
+        checkout.contact!.name,
+        checkout.contact!.phone,
+        checkout.delivery!.postalCode,
+        CPF,
+      ]) {
+        expect(stored.shipping.confirmMessage).not.toContain(personal)
+      }
+      expect(sessionStorage.getItem('checkout')).not.toContain(CPF)
     })
 
     // A recusa do Pix que chega com o cartão em envio (o anti-robô dele ainda sem resposta)

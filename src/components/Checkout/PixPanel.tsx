@@ -369,7 +369,7 @@ export function PixPanel({
 }) {
   const { shown, ended, lost, problem, takeProblemFocus, takeEndFocus } = pix
   const { shipping } = useCheckoutState()
-  const { attempt, container, productsCents } = usePaymentAttempt({
+  const { attempt, container, productsCents, confirmShipping } = usePaymentAttempt({
     lines,
     turnstileSiteKey,
     watch: pix,
@@ -441,7 +441,11 @@ export function PixPanel({
     }
   }
 
-  const generate = () => pix.send(generateOnce)
+  const generate = () => {
+    // O "Confirmar" do frete novo: a cliente o viu no resumo.
+    if (problem?.action === 'confirm') confirmShipping()
+    return pix.send(generateOnce)
+  }
 
   /** A espera pela tentativa em curso deste painel acabou sem confirmação: o que houve. */
   const unconfirmed =

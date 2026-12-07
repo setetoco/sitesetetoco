@@ -34,6 +34,13 @@ type CheckoutShipping = {
   maxDays: number
   /** O "chega até" da cotação, `YYYY-MM-DD` (dia de São Paulo). */
   chegaAte: string
+  /**
+   * Frete recotado pelo servidor (`frete_mudou`) e ainda não confirmado: a mensagem dele (só
+   * o valor e a data, nada da cliente). Com ela, nem o "Pagar" nem o "Gerar código Pix" vão ao
+   * servidor antes do "Confirmar" (decisão do dono, 07/12/2026). Um frete escolhido de novo na
+   * Entrega nasce sem ela.
+   */
+  confirmMessage?: string
 }
 
 /**
@@ -82,6 +89,7 @@ const shippingFields = z.object({
   minDays: z.number().int().nonnegative(),
   maxDays: z.number().int().nonnegative(),
   chegaAte: z.iso.date(),
+  confirmMessage: z.string().max(300).optional(),
 })
 export const shippingSchema = shippingFields.refine(({ minDays, maxDays }) => minDays <= maxDays)
 
