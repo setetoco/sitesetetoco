@@ -591,12 +591,15 @@ export function PixPanel({
           ) : null}
         </>
       )}
-      {/* O envio que passa de 10 s: o cliente não fecha a página no meio (texto do dono). */}
-      {pix.slow ? (
-        <p role="status" className="text-sm text-pretty text-texto-secundario">
-          {STILL_PROCESSING}
-        </p>
-      ) : null}
+      {/* O envio que passa de 10 s: o cliente não fecha a página no meio (texto do dono). A
+          região existe desde o 1º desenho, vazia, para o anúncio sair (Formulários 6). */}
+      <p
+        data-slot="pix-slow"
+        role="status"
+        className="text-sm text-pretty text-texto-secundario empty:hidden"
+      >
+        {pix.slow ? STILL_PROCESSING : ''}
+      </p>
       {/* Desde o 1º desenho, para o anúncio sair (docs/design.md, Formulários 6). */}
       <p data-slot="pix-notice" aria-live="polite" className="sr-only">
         {notice}

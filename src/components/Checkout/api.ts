@@ -183,7 +183,9 @@ export async function initiateCheckoutPayment(input: InitiateInput): Promise<Ini
   if (controller.signal.aborted) return { ok: false, status: 0, message: GENERIC, lost: true }
   const failed = { ok: false as const, status: response.status, message: GENERIC }
   const lost = { ...failed, lost: true as const }
-  if (!isObject(data)) return lost
+  // Sem JSON: 4xx é a página de erro de quem barrou o pedido antes do servidor (proxy, WAF):
+  // nada cobrado. 5xx ou 200 sem corpo legível: não se sabe.
+  if (!isObject(data)) return response.ok || response.status >= 500 ? lost : failed
 
   if (data.error === true) {
     const { status, message, code, details } = data

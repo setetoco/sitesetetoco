@@ -380,6 +380,13 @@ export function useCardSend() {
   const [slow, setSlow] = useState(false)
   const [checking, setChecking] = useState<'sent' | 'processing' | null>(null)
   const checkingRef = useRef(false)
+  /** Abortado quando a tela de Pagamento sai: o "Conferir" para de perguntar. */
+  const screenRef = useRef<AbortController | null>(null)
+  useEffect(() => {
+    const screen = new AbortController()
+    screenRef.current = screen
+    return () => screen.abort()
+  }, [])
   const sendingRef = useRef<Promise<void> | null>(null)
   /** A recusa ainda não levou o foco (chegou agora, ou com o painel fora da tela). */
   const focusRef = useRef(false)
@@ -421,21 +428,29 @@ export function useCardSend() {
     focusRef.current = false
     return focus
   }, [])
-  /** O "Conferir": o que ele concluir entra no lugar da mensagem, com o foco. */
-  const check = useCallback(async (run: (processing: () => void) => Promise<CardProblem>) => {
-    if (checkingRef.current) return
-    checkingRef.current = true
-    setChecking('sent')
-    try {
-      const found = await run(() => setChecking('processing'))
-      focusRef.current = true
-      setProblem(found)
-      setPaying(found.action === 'check')
-    } finally {
-      checkingRef.current = false
-      setChecking(null)
-    }
-  }, [])
+  /**
+   * O "Conferir": o que ele concluir entra no lugar da mensagem, com o foco; a tela que saiu
+   * no meio (`null`) não muda nada.
+   */
+  const check = useCallback(
+    async (run: (processing: () => void, signal: AbortSignal) => Promise<CardProblem | null>) => {
+      const screen = screenRef.current
+      if (checkingRef.current || !screen) return
+      checkingRef.current = true
+      setChecking('sent')
+      try {
+        const found = await run(() => setChecking('processing'), screen.signal)
+        if (!found) return
+        focusRef.current = true
+        setProblem(found)
+        setPaying(found.action === 'check')
+      } finally {
+        checkingRef.current = false
+        setChecking(null)
+      }
+    },
+    [],
+  )
 
   const lost = problem?.action === 'check'
   return { problem, sendingTotal, paying, slow, checking, lost, send, forget, takeFocus, check }
@@ -614,10 +629,11 @@ export function CardPanel({
    * resposta → a mesma mensagem e "Conferir" de novo.
    */
   const confer = (click: string) =>
-    card.check(async (processing): Promise<CardProblem> => {
+    card.check(async (processing, signal): Promise<CardProblem | null> => {
       const unknown: CardProblem = { message: LOST, action: 'check', click }
       if (cartID === undefined) return unknown
-      const found = await checkAttempt({ cartID, secret: cartSecret(), click, processing })
+      const found = await checkAttempt({ cartID, secret: cartSecret(), click, processing, signal })
+      if (found === 'left') return null
       if (found === 'unknown') return unknown
       if (found === 'none') return { message: NOT_FOUND, action: 'retry' }
       watch.confirm(CONFIRMING, found.reference)
@@ -627,7 +643,8 @@ export function CardPanel({
    * O envio de um painel que já saiu da tela, sem resposta ou já cobrado (a tela está
    * saindo para a Confirmação): nada a pagar agora.
    */
-  const waiting = card.paying && !sentHere
+  // A resposta perdida não é envio: o painel que volta mostra a mensagem e o "Conferir".
+  const waiting = card.paying && !sentHere && !card.lost
 
   /** A espera pela tentativa em curso deste painel acabou sem confirmação: o que houve. */
   const unconfirmed =
@@ -717,12 +734,15 @@ export function CardPanel({
           Conferir
         </Button>
       ) : null}
-      {/* O envio que passa de 10 s: o cliente não fecha a página no meio (texto do dono). */}
-      {card.slow ? (
-        <p role="status" className="text-sm text-pretty text-texto-secundario">
-          {STILL_PROCESSING}
-        </p>
-      ) : null}
+      {/* O envio que passa de 10 s: o cliente não fecha a página no meio (texto do dono). A
+          região existe desde o 1º desenho, vazia, para o anúncio sair (Formulários 6). */}
+      <p
+        data-slot="card-slow"
+        role="status"
+        className="text-sm text-pretty text-texto-secundario empty:hidden"
+      >
+        {card.slow ? STILL_PROCESSING : ''}
+      </p>
       {view?.action === 'cart' ? (
         <Button asChild variant="secondary" size="md" className="justify-self-start">
           <Link href="/carrinho" onClick={openCartFresh}>

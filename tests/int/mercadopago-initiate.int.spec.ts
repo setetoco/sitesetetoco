@@ -3143,6 +3143,41 @@ describe('marca de pagamento em andamento no carrinho (G10a-2)', () => {
     expect((await markOf(cart.id))?.click).toBe(other)
   })
 
+  // Revisão do G10a-2: com mais de uma tentativa anterior a conferir, o pedido pode passar do
+  // prazo da tela. Vencida a marca, a tela já desistiu (o mesmo prazo) e o "Conferir" já pode
+  // ter dito "não encontramos": o servidor não cobra mais.
+  test('marca vencida (ou tomada por outro clique) antes de gravar a tentativa → recusa sem criar nada e sem ir ao Mercado Pago', async () => {
+    for (const late of ['vencida', 'outro clique'] as const) {
+      const cart = await newCart()
+      const click = crypto.randomUUID()
+      const release = holdTurnstile()
+      const running = initiateOn(cart, { ...PIX, click })
+      await vi.waitFor(() => expect(siteverified).toHaveLength(1))
+      if (late === 'vencida') await setMark(cart.id, click, new Date(Date.now() - 1_000))
+      else await setMark(cart.id, crypto.randomUUID(), new Date(Date.now() + 60_000))
+      release()
+      const { result, txs } = await running
+      expect(result, late).toMatchObject({ error: true, status: 503 })
+      expect(txs, late).toHaveLength(0)
+      expect(calls, late).toHaveLength(0)
+      siteverified = []
+    }
+  })
+
+  test('dois cliques ao mesmo tempo no mesmo carrinho: o 2º recebe "em andamento" na hora, sem anti-robô; o 1º segue', async () => {
+    const cart = await newCart()
+    const release = holdTurnstile()
+    const first = initiateOn(cart, { ...PIX, click: crypto.randomUUID() })
+    await vi.waitFor(() => expect(siteverified).toHaveLength(1))
+    const second = await initiateOn(cart, { ...PIX, click: crypto.randomUUID() })
+    expect(second.result).toEqual(IN_PROGRESS_NO_REF)
+    expect(siteverified).toHaveLength(1)
+    release()
+    const { result, txs } = await first
+    expect(result).not.toHaveProperty('error')
+    expect(txs).toHaveLength(1)
+  })
+
   test('pedido recusado (anti-robô) também apaga a própria marca', async () => {
     const cart = await newCart()
     siteverify = async () => Response.json({ success: false })

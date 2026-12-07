@@ -15,22 +15,26 @@ const CHECK_WINDOW_MS = 10_000
  * - o pedido ainda em andamento no servidor → `processing()` e segue perguntando, sem prazo
  *   (a marca do servidor vence sozinha no prazo do pagamento);
  * - nada por `CHECK_WINDOW_MS` → `'none'`;
- * - sem resposta (rede, erro) → `'unknown'`: a tela não conclui nada.
+ * - sem resposta (rede, erro) → `'unknown'`: a tela não conclui nada;
+ * - a tela saiu (`signal`) → `'left'`: para de perguntar.
  */
 export async function checkAttempt(input: {
   cartID: number
   secret: string | null
   click: string
   processing: () => void
-}): Promise<{ reference: string } | 'none' | 'unknown'> {
-  const { cartID, secret, click } = input
+  signal: AbortSignal
+}): Promise<{ reference: string } | 'none' | 'unknown' | 'left'> {
+  const { cartID, secret, click, signal } = input
   const started = Date.now()
   for (;;) {
     const found = await fetchCheckoutAttempt({ cartID, secret, click })
+    if (signal.aborted) return 'left'
     if (found === null) return 'unknown'
     if (found.estado === 'encontrada') return { reference: found.reference }
     if (found.estado === 'processando') input.processing()
     else if (Date.now() - started >= CHECK_WINDOW_MS) return 'none'
     await new Promise((resolve) => setTimeout(resolve, CHECK_INTERVAL_MS))
+    if (signal.aborted) return 'left'
   }
 }

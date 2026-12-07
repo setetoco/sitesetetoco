@@ -294,11 +294,14 @@ describe('PixPanel — gerar', () => {
     initiate.mockReturnValue(new Promise<Reply>((resolve) => (answer = resolve)))
     await renderStep()
     await choosePix()
+    // a região do anúncio existe desde o 1º desenho, vazia (o texto entra nela e é lido)
+    const region = panel().querySelector('[data-slot="pix-slow"][role="status"]')
+    expect(region?.textContent).toBe('')
     await generate()
     await act(async () => void (await vi.advanceTimersByTimeAsync(9_999)))
     expect(panel().textContent).not.toContain(STILL)
     await act(async () => void (await vi.advanceTimersByTimeAsync(1)))
-    expect(panel().textContent).toContain(STILL)
+    expect(region!.textContent).toBe(STILL)
     expect(String(bodies()[0]!.click)).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
     )

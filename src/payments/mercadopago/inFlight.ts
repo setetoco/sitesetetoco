@@ -47,6 +47,35 @@ export async function claimInFlight(
 }
 
 /**
+ * Renova a marca logo antes de gravar a tentativa (revisão do G10a-2): só se ela ainda for
+ * deste clique e estiver valendo. Vencida ou tomada por outro clique → `false`: a tela já
+ * desistiu (o prazo dela é o mesmo) e o "Conferir" pode já ter dito "não encontramos"; o
+ * pedido não cobra mais.
+ */
+export async function renewInFlight(
+  payload: Payload,
+  cartID: number | string,
+  click: string,
+): Promise<boolean> {
+  const now = Date.now()
+  const renewed = await payload.db.updateOne({
+    collection: 'carts',
+    where: {
+      and: [
+        { id: { equals: cartID } },
+        { 'checkoutInFlight.click': { equals: click } },
+        { 'checkoutInFlight.until': { greater_than: new Date(now).toISOString() } },
+      ],
+    },
+    data: {
+      checkoutInFlight: { click, until: new Date(now + PAYMENT_DEADLINE_MS).toISOString() },
+    },
+    options: { atomic: true },
+  })
+  return renewed !== null
+}
+
+/**
  * Apaga a marca no fim do pedido, só se ela ainda for deste clique (condição 2 do dono:
  * nunca a de outro). Falhou: fica no log e a marca vence sozinha.
  */

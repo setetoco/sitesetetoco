@@ -1309,11 +1309,34 @@ describe('CardPanel — envio', () => {
       /** O "Pagar" sem resposta: a tela na mensagem da resposta perdida; relógio falso daqui em diante. */
       async function lost() {
         api.initiate.mockResolvedValueOnce(lostOutcome)
-        await renderStep()
+        const view = await renderStep()
         await choose('Cartão de crédito')
         expect(await pay()).toBe('rejeitou')
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+        return view
       }
+
+      // Revisão do G10a-2: o painel que volta à tela depois da resposta perdida.
+      test('resposta perdida, ida ao Pix e volta ao Cartão: a mesma mensagem e "Conferir" (nunca o aviso do envio)', async () => {
+        await lost()
+        await chooseNow('Pix')
+        await chooseNow('Cartão de crédito')
+        expect(cardPanel()!.textContent).toContain(LOST)
+        expect(cardPanel()!.textContent).not.toContain(SENDING)
+        expect(conferir()).toBeTruthy()
+        expect(brickPlace()).toBeNull()
+      })
+
+      test('"Conferir" para de perguntar quando a tela de Pagamento sai', async () => {
+        const view = await lost()
+        api.attempt.mockResolvedValue({ estado: 'processando' })
+        await clickConferir()
+        await advance(4_000)
+        const asked = api.attempt.mock.calls.length
+        view.unmount()
+        await advance(20_000)
+        expect(api.attempt.mock.calls.length).toBe(asked)
+      })
 
       test('sem resposta: a mensagem com o foco e "Conferir", sem o Brick e sem "Tentar de novo"; o Pix mostra a mesma mensagem, sem gerar', async () => {
         await lost()
@@ -1400,10 +1423,14 @@ describe('CardPanel — envio', () => {
             .settings.callbacks.onSubmit(FORM as never)
             .catch(() => undefined)
         })
+        // a região do anúncio existe desde o envio, vazia (o texto entra nela e é lido)
+        const region = cardPanel()!.querySelector('[data-slot="card-slow"][role="status"]')
+        expect(region?.textContent).toBe('')
         await advance(9_999)
         expect(cardPanel()!.textContent).not.toContain(STILL)
         await advance(1)
-        expect(cardPanel()!.textContent).toContain(STILL)
+        expect(cardPanel()!.querySelector('[data-slot="card-slow"]')).toBe(region)
+        expect(region!.textContent).toBe(STILL)
         await act(async () => {
           answer(charged('rejected', 'cc_rejected_other_reason'))
           await done

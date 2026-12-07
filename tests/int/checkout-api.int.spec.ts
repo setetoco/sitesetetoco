@@ -267,6 +267,17 @@ describe('initiateCheckoutPayment', () => {
     })
   })
 
+  // Revisão do G10a-2: a página de erro de um proxy ou WAF (4xx em HTML) barrou o pedido antes
+  // do servidor: nada foi cobrado.
+  test('4xx que não é JSON (proxy, WAF) → o texto genérico, não é resposta perdida', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('<html>Forbidden</html>', { status: 403 }))
+    expect(await initiateCheckoutPayment(pixInput)).toEqual({
+      ok: false,
+      status: 403,
+      message: GENERIC,
+    })
+  })
+
   test('erro do servidor com error:true (a resposta dele, mesmo 5xx) → não é resposta perdida', async () => {
     json({ error: true, status: 503, message: 'Pagamento indisponível no momento.' }, 503)
     expect(await initiateCheckoutPayment(pixInput)).not.toHaveProperty('lost')

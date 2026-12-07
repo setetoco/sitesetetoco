@@ -24,7 +24,7 @@ import { requestIp, verifyTurnstile } from '@/lib/turnstile'
 import type { Transaction } from '@/payload-types'
 
 import { cartCharge, chargeFor, INSTALLMENTS_UNAVAILABLE, PaymentError, PURCHASED } from './amount'
-import { claimInFlight, releaseInFlight } from './inFlight'
+import { claimInFlight, releaseInFlight, renewInFlight } from './inFlight'
 import type {
   MercadoPagoGateway,
   GatewayCreateInput,
@@ -614,6 +614,11 @@ export const initiatePayment =
       const client = gateway() // sem Access Token: para aqui, antes de criar a transação
       // Depois do frete (recusado não cancela o Pix que o cliente ainda pode pagar).
       const settled = await settlePreviousAttempts(req, data.cart.id, client)
+      // A marca ainda vale para este clique? Vencida no caminho longo (várias tentativas
+      // anteriores) ou tomada por outro clique: a tela já desistiu, nada é cobrado.
+      if (!(await renewInFlight(payload, data.cart.id, parsed.data.click))) {
+        throw new PaymentError('Não foi possível iniciar o pagamento. Tente de novo.', 503)
+      }
 
       const transaction = await createAttempt(req, data.cart.id, settled, {
         ...(req.user ? { customer: req.user.id } : { customerEmail: data.customerEmail }),
