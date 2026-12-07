@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { StrictMode, useEffect } from 'react'
+import { StrictMode, useEffect, useLayoutEffect } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -320,6 +320,42 @@ describe('DeliveryForm: valores iniciais (spec "Telas" 14)', () => {
     expect(field('Nome completo').value).toBe('Joana Souza')
     expect(field('Rua / Avenida').value).toBe('')
     expect(field('E-mail').value).toBe(EMAIL)
+  })
+
+  test('o que chega ao campo antes dos dados salvos fica: eles só preenchem o campo vazio', () => {
+    sessionStorage.setItem(
+      'checkout',
+      JSON.stringify({ version: 2, email: EMAIL, contact: CONTACT, delivery: DELIVERY, shipping: null }),
+    )
+    const writes = watchLocal()
+    /**
+     * Um valor no campo antes de os dados salvos entrarem: num efeito de layout, que roda antes
+     * do efeito do formulário que os aplica (no navegador eles entram antes do preenchimento
+     * dele; o e2e da Entrega prova esse caminho).
+     */
+    let emailAtFill: string | null = null
+    function FillBeforeStart() {
+      useLayoutEffect(() => {
+        // os dados salvos ainda não entraram (senão o teste passaria sem a regra)
+        emailAtFill = field('E-mail').value
+        change('Nome completo', 'Joana Souza')
+      }, [])
+      return null
+    }
+    render(
+      <CheckoutStateProvider>
+        <DeliveryForm lines={[]} />
+        <FillBeforeStart />
+      </CheckoutStateProvider>,
+    )
+    expect(emailAtFill).toBe('')
+    expect(field('Nome completo').value).toBe('Joana Souza')
+    expect(field('E-mail').value).toBe(EMAIL)
+    expect(field('Celular / WhatsApp').value).toBe('(11) 98765-4321')
+    expect(field('Rua / Avenida').value).toBe('Avenida Paulista')
+    // nada pessoal é gravado: nem no `localStorage`, nem o nome novo no `sessionStorage`
+    expect(writes()).toEqual(NO_WRITES)
+    expect(sessionStorage.getItem('checkout')).not.toContain('Joana')
   })
 
   test('CEP do carrinho (localStorage["frete"]); o do estado vence; nada é gravado lá', () => {

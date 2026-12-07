@@ -366,7 +366,7 @@ export function PaymentStep({
           {status === 'ready' && recap ? (
             <div className={GRID}>
               {/* A entrada do resumo, depois dos 2 blocos, só a partir de `lg` (como na Entrega). */}
-              <div className={cn(SUMMARY_CELL, 'lg:entrada-2')}>
+              <div className={cn(SUMMARY_CELL, 'entrada-lg-2')}>
                 <CheckoutSummary
                   lines={lines}
                   shipping={{

@@ -163,7 +163,7 @@ export function DeliveryStep() {
             <div className={GRID}>
               {/* A entrada do resumo, depois dos 3 cartões, só a partir de `lg`: abaixo dele a
                 linha do resumo fica no topo, parada (a `.m-summary` do protótipo não anima). */}
-              <div className={cn(SUMMARY_CELL, 'lg:entrada-3')}>
+              <div className={cn(SUMMARY_CELL, 'entrada-lg-3')}>
                 <CheckoutSummary
                   lines={lines}
                   shipping={shipping}

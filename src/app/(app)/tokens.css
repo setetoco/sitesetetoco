@@ -363,6 +363,22 @@ html {
   animation-delay: calc(var(--atraso-entrada) * (--value(integer) + 0.75));
 }
 
+/* A entrada só a partir de `lg` (o resumo do checkout: abaixo dele a linha do resumo fica
+   parada no topo). A mesma animação em qualquer largura, sem duração nem espera abaixo de
+   `lg`: o nome nunca troca ao cruzar o `lg`. Trocar o nome reinicia a animação (a janela que
+   estreita e alarga, a foto de página inteira do Playwright); mudar só a duração, não, depois
+   de a entrada que o bloco teria no `lg` ter passado (a espera mais a duração do bloco: o resumo
+   leva ~820 ms na Entrega e ~740 ms no Pagamento desde que a tela fica pronta). Aberta abaixo
+   do `lg` e alargada antes disso, a entrada ainda toca (inofensivo). */
+@utility entrada-lg-* {
+  animation: entrada var(--duracao-entrada) var(--ease-padrao) backwards;
+  animation-delay: calc(var(--atraso-entrada) * (--value(integer) + 0.75));
+  @variant max-lg {
+    animation-duration: 0s;
+    animation-delay: 0s;
+  }
+}
+
 /* Preço e tabela sempre em números tabulares. */
 @utility tnum {
   font-variant-numeric: tabular-nums;

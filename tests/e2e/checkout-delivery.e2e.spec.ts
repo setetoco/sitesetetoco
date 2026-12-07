@@ -223,6 +223,36 @@ const entryOf = (block: Locator) =>
     return { name: 'none', duration: 0, delay: 0 }
   })
 
+/**
+ * As animações em curso no resumo ou acima dele (até o `main`), dois quadros depois de
+ * a janela mudar: o nome e o tempo de cada uma. Vazio = o resumo está parado no lugar.
+ */
+const summaryEntering = (page: Page) =>
+  cartSummary(page).evaluate(
+    (el) =>
+      new Promise<string[]>((resolve) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            const running: string[] = []
+            for (
+              let node: Element | null = el;
+              node && node.tagName !== 'MAIN';
+              node = node.parentElement
+            ) {
+              for (const animation of node.getAnimations()) {
+                if (animation.playState === 'running') {
+                  running.push(
+                    `${(animation as CSSAnimation).animationName} t=${Math.round(Number(animation.currentTime))}`,
+                  )
+                }
+              }
+            }
+            resolve(running)
+          }),
+        ),
+      ),
+  )
+
 /** O Rio na tela: a linha do lugar com o CEP, PAC e SEDEX do servidor falso. */
 async function expectRioAddress(page: Page) {
   await expect(cepPlace(page)).toBeVisible()
@@ -272,6 +302,41 @@ async function switchRioToSaoPaulo(page: Page) {
   await page.keyboard.type(SAO_PAULO.cep)
   await expect(deliveryOptions(page).getByRole('radio')).toHaveCount(1)
   await expect(deliveryOption(page, SEDEX)).toBeAttached()
+}
+
+/** O que o preenchimento do navegador escreve (dados fictícios). */
+const AUTOFILL = {
+  name: 'Joana Souza',
+  email: 'joana@exemplo.com',
+  // o campo com máscara (`BrField`) recebe os números e mostra mascarado
+  'tel-national': '21912345678',
+}
+const AUTOFILL_PHONE = '(21) 91234-5678'
+
+/**
+ * O preenchimento do navegador no instante mais cedo possível: assim que o campo entra no
+ * DOM (pelo `autocomplete`), o valor e os eventos `input` e `change`, como o Chrome faz.
+ * Vale para todo documento aberto depois desta chamada. Medido em 07/12/2026: os dados salvos
+ * já entraram quando ele chega (o formulário só monta depois de lê-los); o teste pega quem
+ * escrever nos campos depois (o caso de os dados chegarem depois é o do teste int).
+ */
+async function autofillOnAppear(page: Page, values: Record<string, string>) {
+  await page.addInitScript((fill) => {
+    // Uma vez por campo, como o navegador: o campo montado de novo volta vazio (a perda aparece).
+    const done = new Set<string>()
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    const apply = () => {
+      for (const [token, value] of Object.entries(fill)) {
+        const input = document.querySelector<HTMLInputElement>(`input[autocomplete="${token}"]`)
+        if (!input || done.has(token)) continue
+        done.add(token)
+        setValue.call(input, value)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+        input.dispatchEvent(new Event('change', { bubbles: true }))
+      }
+    }
+    new MutationObserver(apply).observe(document, { subtree: true, childList: true })
+  }, values)
 }
 
 /** Tudo o que está no `sessionStorage` e no `localStorage`, em texto. */
@@ -438,6 +503,40 @@ test.describe('Entrega do checkout', () => {
     await expect(field(page, 'CPF')).toHaveValue('')
     await expect(deliveryOption(page, SEDEX)).toBeChecked()
     await expect(summaryShipping(page)).toHaveText('EntregaCorreios SEDEX R$ 39,90')
+  })
+
+  test('preenchimento do navegador logo que o campo aparece, vindo do carrinho: nada se perde nem vai ao armazenamento', async ({
+    page,
+  }) => {
+    await autofillOnAppear(page, AUTOFILL)
+    await rioWithPacInCart(page)
+    await cartToDelivery(page)
+    await expectRioAddress(page)
+    await waitForFiniteAnimations(page)
+    await expect(field(page, 'Nome completo')).toHaveValue(AUTOFILL.name)
+    await expect(field(page, 'E-mail')).toHaveValue(AUTOFILL.email)
+    await expect(field(page, 'Celular / WhatsApp')).toHaveValue(AUTOFILL_PHONE)
+    const storage = await allStorage(page)
+    expect(storage).not.toContain('Joana')
+    expect(storage).not.toContain(AUTOFILL.email)
+    expect(storage).not.toContain(AUTOFILL['tel-national'])
+  })
+
+  test('preenchimento do navegador logo que o campo aparece, no F5 com dados salvos: fica o do navegador', async ({
+    page,
+  }) => {
+    await rioWithPacInCart(page)
+    await cartToDelivery(page)
+    await expectRioAddress(page)
+    await submitValidDelivery(page)
+    await autofillOnAppear(page, AUTOFILL)
+    await page.goto(entrega)
+    await expectDeliveryReady(page)
+    await expectRioAddress(page)
+    await waitForFiniteAnimations(page)
+    await expect(field(page, 'Nome completo')).toHaveValue(AUTOFILL.name)
+    await expect(field(page, 'E-mail')).toHaveValue(AUTOFILL.email)
+    await expect(field(page, 'Celular / WhatsApp')).toHaveValue(AUTOFILL_PHONE)
   })
 
   test('carrinho vazio: a Entrega leva ao /carrinho', async ({ page }) => {
@@ -888,7 +987,49 @@ test.describe('Entrega do checkout', () => {
       'entrada',
       'entrada',
     ])
-    expect(summary!.name).toBe('none')
+    // sem movimento: a mesma animação de sempre (o nome não troca ao cruzar o lg), sem duração nem espera
+    expect(summary!.name).toBe('entrada')
+    expect(summary!.duration + summary!.delay).toBe(0)
+  })
+
+  test('o resumo entra uma vez só: mudar a altura, cruzar o lg e a foto de página inteira não o fazem entrar de novo', async ({
+    page,
+  }) => {
+    await openDelivery(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await waitForFiniteAnimations(page)
+    // a altura (controle), o lg de ida e volta e a foto de página inteira (o Playwright
+    // redimensiona a janela por um instante: a tela cruza o lg)
+    for (const [step, size] of [
+      ['altura menor', { width: 1440, height: 600 }],
+      ['altura de volta', { width: 1440, height: 900 }],
+      ['abaixo do lg', { width: 800, height: 900 }],
+      ['de volta ao lg', { width: 1440, height: 900 }],
+    ] as const) {
+      await page.setViewportSize(size)
+      expect(await summaryEntering(page), step).toEqual([])
+    }
+    await page.screenshot({ fullPage: true })
+    expect(await summaryEntering(page), 'foto de página inteira').toEqual([])
+
+    // aberta abaixo do lg e alargada depois: o resumo não entra atrasado
+    await page.setViewportSize({ width: 800, height: 900 })
+    await page.reload()
+    await expectDeliveryReady(page)
+    // pronta: o resumo já montou (o relógio é o do último quadro: até 1 quadro de diferença,
+    // coberto pelos 2 quadros do `summaryEntering`)
+    const readyAt = await page.evaluate(() => Number(document.timeline.currentTime))
+    await waitForFiniteAnimations(page)
+    // a entrada que o resumo teria no lg (o 4º bloco, pelos tokens) já passou desde que a tela
+    // ficou pronta: antes dela, alargar ainda a toca (tokens.css, `entrada-lg-*`)
+    await page.waitForFunction((readyAt) => {
+      const root = getComputedStyle(document.documentElement)
+      const ms = (token: string) => parseFloat(root.getPropertyValue(token))
+      const end = ms('--atraso-entrada') * (3 + 0.75) + ms('--duracao-entrada')
+      return Number(document.timeline.currentTime) - readyAt > end
+    }, readyAt)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    expect(await summaryEntering(page), 'alargada depois de abrir').toEqual([])
   })
 
   test('pronta, nada entra de novo: o endereço que aparece e a escolha do frete não reanimam', async ({
@@ -908,9 +1049,9 @@ test.describe('Entrega do checkout', () => {
     await choose(deliveryOptions(page), SEDEX)
     await expect(summaryShipping(page)).toContainText('SEDEX')
     await waitForFiniteAnimations(page)
-    expect(await page.evaluate(() => (window as unknown as { __started: string[] }).__started)).toEqual(
-      [],
-    )
+    expect(
+      await page.evaluate(() => (window as unknown as { __started: string[] }).__started),
+    ).toEqual([])
   })
 
   test('com movimento reduzido nada entra animado', async ({ page }) => {
