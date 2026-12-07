@@ -20,6 +20,7 @@ import { CardAlert } from './CardAlert'
 import { useCheckoutState } from './CheckoutState'
 import { checkAttempt } from './attemptCheck'
 import {
+  CARD_CONFIRMING_MS,
   CARD_SENDING,
   CONFIRMING,
   GENERIC,
@@ -28,7 +29,7 @@ import {
   SLOW_SEND_MS,
   STILL_PROCESSING,
 } from './paymentRefusal'
-import { UNCHECKED, type usePixWatch } from './PixPanel'
+import type { usePixWatch } from './PixPanel'
 import {
   useMercadoPago,
   type BrickController,
@@ -604,11 +605,16 @@ export function CardPanel({
           ...(cents === undefined ? {} : { productsCents: cents }),
         }
       case 'wait':
-        return { message, action: 'wait', awaited: true }
+        return {
+          message,
+          action: 'wait',
+          awaited: true,
+          ...(end.click ? { click: end.click } : {}),
+        }
       case 'ongoing':
         // Sem a tentativa indicada não há o que esperar: a mensagem, com o Brick pronto.
         return end.watched
-          ? { message, action: 'wait', awaited: true }
+          ? { message, action: 'wait', awaited: true, ...(end.click ? { click: end.click } : {}) }
           : { message, action: 'retry' }
       case 'lost':
         // Nunca "tente de novo" no cartão sem saber se cobrou: "Conferir" (G10a-2).
@@ -637,8 +643,8 @@ export function CardPanel({
       if (found === 'left') return null
       if (found === 'unknown') return unknown
       if (found === 'none') return { message: NOT_FOUND, action: 'retry' }
-      watch.confirm(CONFIRMING, found.reference)
-      return { message: CONFIRMING, action: 'wait', awaited: true }
+      watch.confirm(CONFIRMING, found.reference, CARD_CONFIRMING_MS)
+      return { message: CONFIRMING, action: 'wait', awaited: true, click }
     })
   /**
    * O envio de um painel que já saiu da tela, sem resposta ou já cobrado (a tela está
@@ -648,12 +654,11 @@ export function CardPanel({
   const waiting = card.paying && !sentHere && !card.lost
 
   /** A espera pela tentativa em curso deste painel acabou sem confirmação: o que houve. */
+  // Sem notícia da tentativa (a espera acabou, ou o servidor não a conhece): pode ter cobrado.
+  // Nunca "tente de novo" no cartão (decisão do dono, 07/12/2026): `LOST` e "Conferir".
+  const unchecked = !!problem?.awaited && watch.unconfirmed === 'unchecked'
   const unconfirmed =
-    problem?.awaited && watch.unconfirmed
-      ? watch.unconfirmed === 'unchecked'
-        ? UNCHECKED
-        : cardRejectionMessage('')
-      : null
+    problem?.awaited && watch.unconfirmed ? (unchecked ? LOST : cardRejectionMessage('')) : null
   /**
    * A tentativa sendo confirmada vem antes de tudo (só a mensagem dela); acabada a espera
    * sem confirmação, o que houve no lugar da mensagem guardada. O "Confirmar" do
@@ -664,7 +669,9 @@ export function CardPanel({
     : problem?.productsCents !== undefined && problem.productsCents !== productsCents
       ? { message: GENERIC, action: 'retry' }
       : problem && unconfirmed
-        ? { ...problem, message: unconfirmed, ended: true }
+        ? unchecked && problem.click
+          ? { message: LOST, action: 'check', click: problem.click }
+          : { ...problem, message: unconfirmed, ended: true }
         : waiting
           ? { message: CARD_SENDING, action: 'wait' }
           : // O "Conferir" soube que o pedido segue no servidor.

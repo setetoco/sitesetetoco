@@ -65,8 +65,8 @@ const GENERATE_LABEL = {
 
 /** Por quanto tempo a tela confere um pagamento "sendo confirmado" antes de deixar tentar de novo. */
 const CONFIRMING_MS = 60_000
-/** O fim da espera por uma tentativa em curso, contado de agora. */
-const confirmUntil = () => new Date(Date.now() + CONFIRMING_MS).toISOString()
+/** O fim da espera por uma tentativa em curso, contado de agora (o Cartão espera mais: `CARD_CONFIRMING_MS`). */
+const confirmUntil = (ms = CONFIRMING_MS) => new Date(Date.now() + ms).toISOString()
 
 const timeFormatter = new Intl.DateTimeFormat(LOCALE, {
   hour: '2-digit',
@@ -302,16 +302,16 @@ export function usePixWatch() {
   }, [])
   const lastReference = ended?.reference
   const confirm = useCallback(
-    (message: string, reference?: string) => {
+    (message: string, reference?: string, ms?: number) => {
       const target = reference ?? lastReference
-      if (target) setOngoing({ reference: target, message, until: confirmUntil(), end: null })
+      if (target) setOngoing({ reference: target, message, until: confirmUntil(ms), end: null })
       // Nada a esperar: a espera anterior, se já acabou, não fala por esta mensagem.
       else setOngoing((current) => (current?.end ? null : current))
     },
     [lastReference],
   )
-  const follow = useCallback((reference: string) => {
-    setOngoing({ reference, message: null, until: confirmUntil(), end: null })
+  const follow = useCallback((reference: string, ms?: number) => {
+    setOngoing({ reference, message: null, until: confirmUntil(ms), end: null })
   }, [])
   const watchAgain = useCallback(() => {
     setLost(false)
@@ -341,7 +341,10 @@ export function usePixWatch() {
     await sending
   }, [])
   /** Resolve quando nenhum "Gerar" estiver em voo (na hora, se não há): o "Pagar" espera por ele. */
-  const idle = useCallback(() => sendingRef.current?.catch(() => undefined) ?? Promise.resolve(), [])
+  const idle = useCallback(
+    () => sendingRef.current?.catch(() => undefined) ?? Promise.resolve(),
+    [],
+  )
   /** Outra tentativa começou (o "Pagar" do Cartão): a recusa guardada do Pix já não fala por agora. */
   const forgetProblem = useCallback(() => setProblem(null), [])
   /** O foco pedido pela recusa que ninguém viu ainda, lido uma vez só. */

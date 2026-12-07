@@ -938,9 +938,15 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     (panel().querySelector('p[tabindex="-1"]')?.textContent ?? '').replace(/\s+/g, ' ').trim()
   const qr = () => within(panel()).queryByRole('img')
 
-  /** A tela com o código gerado agora (o foco no "Copiar código"). */
-  async function generated(options?: Parameters<typeof renderStep>[0]) {
-    initiate.mockResolvedValueOnce({ status: 200, body: CREATED })
+  /**
+   * A tela com o código gerado agora (o foco no "Copiar código"); `validFor`: o código vence
+   * depois disso (por padrão, o de sempre, que vence em 2 min).
+   */
+  async function generated(options?: Parameters<typeof renderStep>[0], validFor?: number) {
+    const body = validFor
+      ? { ...CREATED, pix: { ...PIX, expiresAt: new Date(Date.now() + validFor).toISOString() } }
+      : CREATED
+    initiate.mockResolvedValueOnce({ status: 200, body })
     await renderStep(options)
     await choosePix()
     await generate()
@@ -1624,6 +1630,10 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
      */
     /** A recusa genérica do cartão: o que entra no lugar da mensagem quando a espera acaba em recusa. */
     const CARD_REJECTED = cardRejectionMessage('')
+    /** O fim da espera do cartão sem notícia (decisão do dono, 07/12/2026): nunca "tente de novo". */
+    const CARD_LOST = 'Não conseguimos confirmar se o pagamento passou. Não pague de novo.'
+    /** Um código que vence depois da espera do cartão (2 min 30 s). */
+    const LONG = 30 * 60_000
     async function cardRefused(
       code: string,
       message: string,
@@ -1720,7 +1730,7 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       expect(router.replace).toHaveBeenCalledExactlyOnceWith(PAID_URL)
     })
 
-    test('Cartão `confirmando` com outra referência, o código vence nesse minuto: a última consulta na hora do vencimento; a mensagem sai → "venceu", sem consultar de novo', async () => {
+    test('Cartão `confirmando` com outra referência, o código vence nessa espera: a última consulta na hora do vencimento; a mensagem sai → "venceu", sem consultar de novo', async () => {
       await generated(CARD)
       await advance(90_000)
       await cardRefused('confirmando', CONFIRMING)
@@ -1738,7 +1748,8 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       expect(notice().textContent).toBe('')
       expect(actions()).toEqual([])
 
-      await advance(30_000)
+      // a espera do cartão (2 min 30 s) acaba aos 4 min
+      await advance(120_000)
       expect(panel().textContent).not.toContain(CONFIRMING)
       expect(panel().textContent).toContain(ENDED.expirado)
       expect(notice().textContent).toBe(ENDED.expirado)
@@ -1782,7 +1793,7 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
 
     // No Cartão, o fim da espera troca a mensagem do `em_andamento` pelo que houve.
     test.each([
-      ['404 (referência desconhecida)', UNKNOWN, UNCHECKED],
+      ['404 (referência desconhecida)', UNKNOWN, CARD_LOST],
       ['recusado', saying('recusado'), CARD_REJECTED],
     ])(
       'a espera da tentativa em curso acaba (%s): nenhum "não conferido" no código, que segue conferido sem atraso',
@@ -1803,25 +1814,25 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       },
     )
 
-    test('o minuto do `confirmando` acaba: o código volta à vista na hora, conferido o minuto inteiro, sem "não conferido"', async () => {
-      await generated(CARD)
+    test('a espera do `confirmando` do cartão acaba: o código volta à vista na hora, conferido a espera inteira, sem "não conferido"', async () => {
+      await generated(CARD, LONG)
       await advance(3_000)
       await cardRefused('confirmando', CONFIRMING)
       await choosePix()
-      await advance(59_999)
+      await advance(149_999)
       expect(qr()).toBeNull()
       expect(panel().textContent).toContain(CONFIRMING)
-      expect(checksOf(REF)).toBe(12)
+      expect(checksOf(REF)).toBe(30)
       await advance(1)
       expect(qr()).toBeTruthy()
       expect(panel().textContent).not.toContain(UNCHECKED)
       expect(notice().textContent).toBe('')
-      // 1 na hora + 11 a cada 5 s + a última
-      expect(checksOf(ONGOING)).toBe(13)
+      // 1 na hora + 29 a cada 5 s + a última
+      expect(checksOf(ONGOING)).toBe(31)
       await advance(2_000)
-      expect(checksOf(REF)).toBe(13)
+      expect(checksOf(REF)).toBe(31)
       await advance(30_000)
-      expect(checksOf(ONGOING)).toBe(13)
+      expect(checksOf(ONGOING)).toBe(31)
     })
 
     test('a espera do código parou (404): o fim da espera da tentativa em curso não a religa por baixo do "não conferido"', async () => {
@@ -1844,27 +1855,27 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     })
 
     describe('a tentativa em curso é a do código na tela (a mesma referência)', () => {
-      test('uma consulta só por ciclo, a do código; o minuto acaba → "Tentar de novo" no Cartão', async () => {
-        await generated(CARD)
+      test('uma consulta só por ciclo, a do código; a espera do cartão acaba → a resposta perdida e "Conferir" no Cartão (nunca "Tentar de novo")', async () => {
+        await generated(CARD, LONG)
         await advance(3_000)
         await cardRefused('confirmando', CONFIRMING, REF)
         expect(actions()).toEqual([])
         expect(checks()).toBe(0)
         await advance(2_000)
         expect(checks()).toBe(1)
-        await advance(55_000)
-        expect(checks()).toBe(12)
+        await advance(145_000)
+        expect(checks()).toBe(30)
         await advance(2_999)
         expect(actions()).toEqual([])
         await advance(1)
-        expect(panel().textContent).toContain(UNCHECKED)
+        expect(panel().textContent).toContain(CARD_LOST)
         expect(panel().textContent).not.toContain(CONFIRMING)
-        expect(actions()).toEqual(['Tentar de novo'])
-        expect(checks()).toBe(12)
+        expect(actions()).toEqual(['Conferir'])
+        expect(checks()).toBe(30)
         expect(estado.mock.calls.every(([ref]) => ref === REF)).toBe(true)
         // o código segue valendo e conferido
         await advance(2_000)
-        expect(checks()).toBe(13)
+        expect(checks()).toBe(31)
         await choosePix()
         expect(qr()).toBeTruthy()
       })
@@ -1920,10 +1931,10 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
         await generated(CARD)
         await advance(5_000)
         expect(checks()).toBe(1)
-        await cardRefused('confirmando', CONFIRMING, REF, UNCHECKED)
+        await cardRefused('confirmando', CONFIRMING, REF, CARD_LOST)
         expect(checks()).toBe(2)
         expect(panel().textContent).not.toContain(CONFIRMING)
-        expect(actions()).toEqual(['Tentar de novo'])
+        expect(actions()).toEqual(['Conferir'])
         await advance(60_000)
         expect(checks()).toBe(2)
       })

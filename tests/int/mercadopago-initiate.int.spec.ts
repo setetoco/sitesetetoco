@@ -12,7 +12,11 @@ import type {
   GatewayCreateInput,
   PaymentResponse,
 } from '@/payments/mercadopago/client'
-import type { CheckoutDeps } from '@/payments/mercadopago/initiatePayment'
+import { CARD_CONFIRMING_MS } from '@/components/Checkout/paymentRefusal'
+import {
+  PREVIOUS_ATTEMPT_GRACE_MS,
+  type CheckoutDeps,
+} from '@/payments/mercadopago/initiatePayment'
 import { settlePayment } from '@/payments/mercadopago/settle'
 import type { Cart, Shipping as ShippingDoc } from '@/payload-types'
 
@@ -767,6 +771,12 @@ describe('iniciar pagamento no Mercado Pago', () => {
       })
     },
   )
+
+  // A tela espera o "sendo confirmado" do cartão mais que o servidor espera antes de conferir a
+  // tentativa (decisão do dono, 07/12/2026: 2 min 30 s); só então "Conferir".
+  test('a espera do cartão na tela passa da espera do servidor antes de conferir a tentativa anterior, com 30 s de folga', () => {
+    expect(CARD_CONFIRMING_MS).toBeGreaterThanOrEqual(PREVIOUS_ATTEMPT_GRACE_MS + 30_000)
+  })
 
   // A recusa do MP na criação (4xx fora de 409/423/424): nada foi cobrado lá, "tente de novo"
   // é seguro.

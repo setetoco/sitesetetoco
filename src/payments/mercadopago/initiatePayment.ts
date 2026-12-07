@@ -185,7 +185,7 @@ function mercadoPagoRejected(error: unknown): boolean {
  * loja lê o pagamento por ele, na hora. A busca achou uma order nova em até 13 s (5
  * medições na conta de teste, 05/12/2026); não há medida de produção, e os 2 min dão folga.
  */
-const PREVIOUS_ATTEMPT_GRACE_MS = 120_000
+export const PREVIOUS_ATTEMPT_GRACE_MS = 120_000
 
 // Sem prometer e-mail: a loja só manda e-mail de pedido na etapa 12 (docs/roadmap.md).
 const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo.'

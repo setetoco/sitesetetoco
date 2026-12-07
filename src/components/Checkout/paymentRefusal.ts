@@ -22,6 +22,12 @@ export const NOT_FOUND = 'Não encontramos pagamento nesta compra. Você pode te
 export const STILL_PROCESSING = 'Ainda processando. Não feche esta página.'
 /** Quando o envio sem resposta passa a mostrar o `STILL_PROCESSING`. */
 export const SLOW_SEND_MS = 10_000
+/**
+ * Por quanto tempo a tela do cartão confere um pagamento "sendo confirmado" (decisão do dono,
+ * 07/12/2026): mais que os 2 min que o servidor espera antes de conferir a tentativa anterior
+ * (`PREVIOUS_ATTEMPT_GRACE_MS`), com folga. Sem notícia no fim: `LOST` e "Conferir".
+ */
+export const CARD_CONFIRMING_MS = 150_000
 
 /**
  * O que a tela faz com a recusa do `initiate` (o Pix e o Cartão leem a mesma; o efeito de
