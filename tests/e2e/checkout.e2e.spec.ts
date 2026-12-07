@@ -352,6 +352,16 @@ test.describe('fluxos da compra', () => {
   const heading = (page: Page) => page.getByRole('heading', { level: 1 })
   const cartKeys = (page: Page) =>
     page.evaluate(() => [localStorage.getItem('cart'), localStorage.getItem('cart_secret')])
+  /**
+   * As chaves para o `expect.poll`, que não tenta de novo quando a leitura lança: a leitura
+   * que cai na recarga da página (a saída do carrinho comprado recarrega de propósito) é
+   * "ainda não", não erro (instável no e2e do grupo 1, 07/12/2026).
+   */
+  const polledCartKeys = (page: Page) =>
+    cartKeys(page).catch((error: unknown) => {
+      if (String(error).includes('Execution context was destroyed')) return 'recarregando'
+      throw error
+    })
 
   /** O `initiate` respondido aqui, uma resposta por chamada (a última se repete); devolve os corpos. */
   async function answerInitiate(page: Page, ...answers: object[]) {
@@ -449,7 +459,7 @@ test.describe('fluxos da compra', () => {
   async function expectCartGone(page: Page) {
     await expect(page).toHaveURL(confirmacao, { timeout: 15_000 })
     await expect(heading(page)).toHaveText(PAID_TITLE, { timeout: 15_000 })
-    await expect.poll(() => cartKeys(page)).toEqual([null, null])
+    await expect.poll(() => polledCartKeys(page)).toEqual([null, null])
     const shop = page.getByRole('main').getByRole('link', { name: 'Voltar à loja' })
     await expectHydrated(shop)
     await shop.click()
@@ -537,7 +547,7 @@ test.describe('fluxos da compra', () => {
     await expect(
       page.getByRole('banner').getByRole('link', { name: 'Carrinho, você está nesta página' }),
     ).toBeVisible()
-    await expect.poll(() => cartKeys(page)).toEqual([null, null])
+    await expect.poll(() => polledCartKeys(page)).toEqual([null, null])
 
     // O aviso vale uma vez: recarregar o /carrinho não o repete.
     await page.reload()
@@ -573,7 +583,7 @@ test.describe('fluxos da compra', () => {
     await expect(page).toHaveURL(guideProduct)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await expect(headerCart(page)).toHaveAccessibleName('Carrinho, 0 itens')
-    await expect.poll(() => cartKeys(page)).toEqual([null, null])
+    await expect.poll(() => polledCartKeys(page)).toEqual([null, null])
 
     // O "Adicionar" cria um carrinho novo; o comprado segue no banco, só com o item dele.
     await addToCart(page)
@@ -615,7 +625,7 @@ test.describe('fluxos da compra', () => {
     // Uma consulta a mais (a espera segue no `em_analise`) e o carrinho ainda no navegador.
     const seen = status.asked.length
     await expect.poll(() => status.asked.length, { timeout: 15_000 }).toBeGreaterThan(seen)
-    await expect.poll(() => cartKeys(page)).toEqual(keys)
+    await expect.poll(() => polledCartKeys(page)).toEqual(keys)
 
     await approve(page, status, 'card')
     await expectCartGone(page)
@@ -826,7 +836,7 @@ test.describe('fluxos da compra', () => {
     await expect(heading(page)).toHaveText(PAID_TITLE)
     // O carrinho sai pela recarga da página: o navegador começa do topo, com o foco no
     // documento (é a carga nova de uma página, não uma troca de tela); daí, só o teclado.
-    await expect.poll(() => cartKeys(page)).toEqual([null, null])
+    await expect.poll(() => polledCartKeys(page)).toEqual([null, null])
     const shop = page.getByRole('main').getByRole('link', { name: 'Voltar à loja' })
     await expectHydrated(shop)
     await firstTab('a Confirmação recarregada')
