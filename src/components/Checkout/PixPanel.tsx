@@ -43,7 +43,7 @@ const ENDED = {
   recusado: 'O pagamento deste código Pix não foi aprovado. Gere um novo para pagar.',
 } as const
 /** A referência que o servidor não conhece (400/404): a espera para. */
-export const UNCHECKED = 'Não foi possível conferir o pagamento. Tente de novo.'
+const UNCHECKED = 'Não foi possível conferir o pagamento. Tente de novo.'
 
 /**
  * Como a espera de uma tentativa em curso acabou sem confirmação: o estado final dela, ou
