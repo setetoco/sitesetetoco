@@ -192,7 +192,9 @@ export function usePaymentAttempt({
             confirmMessage: message,
           }
           const latest = readLatest().shipping
-          if (sameShipping(latest, shipping)) {
+          // O mesmo frete (serviço e valor): o prazo gravado pode ser o do Pix que esta tentativa
+          // esperou (o servidor aceita um prazo menor), sem a cliente ter trocado nada.
+          if (latest?.service === shipping.service && latest.seenCents === shipping.seenCents) {
             save({ shipping: requoted })
             return { kind: 'refused', step: 'confirm', message }
           }

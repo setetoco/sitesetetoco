@@ -15,6 +15,17 @@ const ADDRESS = 'A cidade e o estado não batem com o CEP. Confira.'
 const ITEMS = 'Algum item do carrinho mudou. Volte ao carrinho para conferir.'
 
 /**
+ * O prazo de um frete gravado numa tentativa, nos nomes da cotação, com o "chega até" contado de
+ * hoje (como na cotação): o que o Pix gerado e o reaberto mandam à tela, que o grava (o resumo
+ * mostra o prazo que o Pix promete, e o Pix reaberto confere o prazo visto com o dele).
+ */
+export const shippingDays = ({ minDays, maxDays }: { minDays: number; maxDays: number }) => ({
+  prazoMin: minDays,
+  prazoMax: maxDays,
+  chegaAte: saoPauloDayKey(addBusinessDays(new Date(), maxDays)),
+})
+
+/**
  * O frete que o pagamento cobra (spec do checkout, Servidor 3 e 9): recotado
  * aqui com o CEP do endereço e os itens do carrinho lidos do banco, em modo
  * estrito (todo item cobrado precisa ser cotado). Recusa com `PaymentError`
@@ -28,17 +39,6 @@ const ITEMS = 'Algum item do carrinho mudou. Volte ao carrinho para conferir.'
  * comparação, a favor do cliente: o cobrado e o devolvido são sempre os desta cotação.
  * Nenhum dado do cliente em log ou mensagem.
  */
-/**
- * O prazo de um frete gravado numa tentativa, nos nomes da cotação, com o "chega até" contado de
- * hoje (como na cotação): o que o Pix gerado e o reaberto mandam à tela, que o grava (o resumo
- * mostra o prazo que o Pix promete, e o Pix reaberto confere o prazo visto com o dele).
- */
-export const shippingDays = ({ minDays, maxDays }: { minDays: number; maxDays: number }) => ({
-  prazoMin: minDays,
-  prazoMax: maxDays,
-  chegaAte: saoPauloDayKey(addBusinessDays(new Date(), maxDays)),
-})
-
 export async function shippingForCharge(
   req: PayloadRequest,
   input: {

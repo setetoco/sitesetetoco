@@ -737,6 +737,8 @@ test.describe('Pagamento do checkout', () => {
             qrCodeBase64:
               'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
             expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+            // o total do Pix do resumo (R$ 32,90 − 5% + R$ 24,90): sem ele, nenhum QR
+            totalCents: 5616,
           },
         },
       }),

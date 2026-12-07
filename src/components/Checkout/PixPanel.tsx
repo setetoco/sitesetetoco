@@ -334,8 +334,8 @@ type ProductsConfirmState = ReturnType<typeof useCheckoutState>['productsConfirm
 /**
  * O código na tela não vale mais como pagável (decisão do dono, 07/12/2026: nunca dois totais
  * à vista): cobra outro valor que o total de agora (o frete recotado, o carrinho mudado em outra
- * aba) ou há uma marca de "não confirmado" (com ela nenhum código novo sai, então o da tela é de
- * antes da recotação, mesmo com o mesmo valor: só o prazo mudou).
+ * aba) ou há uma marca de "não confirmado" do total de agora (com ela nenhum código novo sai,
+ * então o da tela é de antes da recotação, mesmo com o mesmo valor: só o prazo mudou).
  */
 export function pixOutdated(
   shown: ShownPix | null,
@@ -344,7 +344,9 @@ export function pixOutdated(
   productsConfirm: ProductsConfirmState,
 ): boolean {
   if (!shown) return false
-  if (shipping?.confirmMessage || productsConfirm) return true
+  // A marca do total só fala pelo total do resumo: gravada antes de o carrinho ser relido (o
+  // `total_mudou`), ou de outro total (o carrinho mudou de novo), não esconde nada sozinha.
+  if (shipping?.confirmMessage || productsConfirm?.cents === productsCents) return true
   return shown.pix.totalCents !== orderTotals(productsCents, shipping?.seenCents ?? null).pixCents
 }
 

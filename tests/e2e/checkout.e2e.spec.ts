@@ -299,6 +299,9 @@ test.describe('fluxos da compra', () => {
     qrCodeBase64:
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
     expiresAt: new Date(Date.now() + 2 * 60 * 60_000).toISOString(),
+    // O valor que o Pix cobra (o servidor manda; sem ele, nenhum QR): o total do Pix do resumo,
+    // R$ 32,90 − 5% + R$ 24,90 (`orderTotals`); outro valor tiraria o código da tela.
+    totalCents: 5616,
   }
   const PIX_CREATED = {
     message: 'Pagamento iniciado.',

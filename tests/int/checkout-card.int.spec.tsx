@@ -1292,6 +1292,52 @@ describe('CardPanel — envio', () => {
       expect(sent(1).shipping).toEqual({ service: 'pac', seenCents: 3190, seenMaxDays: 11 })
     })
 
+    // /code-review (07/12/2026): o Pix que o cartão esperou gravou o prazo dele; o frete segue o do
+    // clique (mesmo serviço e valor), e a recusa do cartão pede "Confirmar", nunca some calada.
+    test('o Cartão esperou o Pix, que gravou o prazo dele; o frete_mudou do cartão pede "Confirmar", nunca acaba calado', async () => {
+      let answerPix!: (outcome: unknown) => void
+      api.initiate.mockImplementationOnce(() => new Promise((resolve) => (answerPix = resolve)))
+      api.initiate.mockResolvedValueOnce(freteMudou())
+      await renderStep()
+      await choose('Pix')
+      await generatePix()
+      await settle()
+
+      await choose('Cartão de crédito')
+      let result: string | undefined
+      let done!: Promise<void>
+      act(() => {
+        done = lastBrick()
+          .settings.callbacks.onSubmit(FORM as never)
+          .then(
+            () => void (result = 'resolveu'),
+            () => void (result = 'rejeitou'),
+          )
+      })
+      await settle()
+      await act(async () => {
+        answerPix({
+          ok: true,
+          reference: 'ref-pix',
+          status: 'pending',
+          pix: {
+            qrCode: 'codigo-pix',
+            qrCodeBase64: 'iVBORw0KGgo=',
+            expiresAt: '2099-01-01T00:00:00.000Z',
+            totalCents: 8190,
+          },
+          days: { minDays: 3, maxDays: 5, chegaAte: '2026-12-08' },
+        })
+        await done
+      })
+      await settle()
+
+      expect(api.initiate).toHaveBeenCalledTimes(2)
+      expect(result).toBe('rejeitou')
+      expect(within(cardPanel()!).getByText(FRETE_MUDOU)).toBeTruthy()
+      expect(within(cardPanel()!).getByRole('button', { name: 'Confirmar' })).toBeTruthy()
+    })
+
     test('o Pix pediu "Confirmar" e a cliente trocou para o Cartão: o "Pagar" mostra a mesma mensagem e "Confirmar", sem ir ao servidor', async () => {
       api.initiate.mockResolvedValueOnce(freteMudou())
       api.initiate.mockResolvedValueOnce(charged('approved'))
@@ -1951,6 +1997,58 @@ describe('CardPanel — envio', () => {
       expect(sent(1)).toMatchObject({ seenProductsCents: 9000 })
       // confirmado: a marca sai do estado
       expect(checkout.productsConfirm).toBeNull()
+    })
+
+    // /code-review (07/12/2026): a marca do servidor é gravada antes de o carrinho ser relido; o
+    // código Pix na tela não a troca pela da tela com o total de antes.
+    test('código Pix na tela e o Cartão recebe total_mudou: a marca do servidor fica, e o Pix mostra a mensagem dele', async () => {
+      api.initiate.mockResolvedValueOnce({
+        ok: true,
+        reference: 'ref-pix',
+        status: 'pending',
+        pix: {
+          qrCode: 'codigo-pix',
+          qrCodeBase64: 'iVBORw0KGgo=',
+          expiresAt: '2099-01-01T00:00:00.000Z',
+          totalCents: 8190,
+        },
+      })
+      totalChanged()
+      // A releitura do carrinho demora (a rede): a marca do servidor já está gravada, e a tela
+      // se desenha com as linhas de antes no meio-tempo.
+      let finishRefresh!: () => void
+      plugin.refreshCart.mockImplementationOnce(
+        () =>
+          new Promise<undefined>((resolve) => {
+            finishRefresh = () => {
+              guard.lines = MORE
+              checkout.save({})
+              resolve(undefined)
+            }
+          }),
+      )
+      await renderStep()
+      await choose('Pix')
+      await generatePix()
+      await settle()
+
+      await choose('Cartão de crédito')
+      let done!: Promise<unknown>
+      act(() => {
+        done = lastBrick()
+          .settings.callbacks.onSubmit(FORM as never)
+          .catch(() => undefined)
+      })
+      await settle()
+      await act(async () => {
+        finishRefresh()
+        await done
+      })
+      await settle()
+      expect(checkout.productsConfirm).toEqual({ cents: 9000, message: CHANGED })
+      await choose('Pix')
+      expect(screen.getByText(CHANGED)).toBeTruthy()
+      expect(screen.queryByText(/O valor dos produtos mudou/)).toBeNull()
     })
 
     // Texto do dono (07/12/2026), com o total da forma à vista: no Cartão, o total do cartão.
