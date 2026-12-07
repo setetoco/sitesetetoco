@@ -18,7 +18,11 @@ import {
 import { TIMEOUT_MS as MELHOR_ENVIO_TIMEOUT_MS } from '@/lib/shipping/melhorEnvio'
 import { TIMEOUT_MS as VIACEP_TIMEOUT_MS } from '@/lib/shipping/viaCep'
 import { TIMEOUT_MS as TURNSTILE_TIMEOUT_MS } from '@/lib/turnstile'
-import { CREATE_BUDGET_MS, READ_BUDGET_MS } from '@/payments/mercadopago/client'
+import {
+  CANCEL_BUDGET_MS,
+  CREATE_BUDGET_MS,
+  READ_BUDGET_MS,
+} from '@/payments/mercadopago/client'
 import type { InitiatePaymentInput } from '@/payments/mercadopago/initiatePayment'
 
 /**
@@ -308,13 +312,30 @@ describe('initiateCheckoutPayment — prazo da resposta', () => {
     expect(result).toEqual({ ok: false, status: 0, message: GENERIC })
   })
 
+  test('cabeçalhos antes do prazo e o corpo depois: também desiste no prazo (status 0, nunca o status dos cabeçalhos)', async () => {
+    vi.useFakeTimers()
+    fetchMock.mockImplementationOnce(async (_url, init) => {
+      const body = new Promise<never>((_resolve, reject) =>
+        init?.signal?.addEventListener('abort', () => reject(init.signal!.reason)),
+      )
+      return Object.assign(new Response(null, { status: 200 }), { json: () => body })
+    })
+    let result: InitiateOutcome | undefined
+    void initiateCheckoutPayment(pixInput).then((outcome) => (result = outcome))
+    await vi.advanceTimersByTimeAsync(INITIATE_DEADLINE_MS)
+    expect(result).toEqual({ ok: false, status: 0, message: GENERIC })
+  })
+
   // O caminho mais longo do servidor com uma tentativa anterior a conferir, em fila: o
-  // anti-robô, o frete (ViaCEP e Melhor Envio juntos), a leitura ou busca no Mercado Pago
-  // e a criação (até 3 chamadas do SDK). A tela não pode desistir antes dele.
+  // anti-robô, o frete (ViaCEP e Melhor Envio juntos), o Pix na tela lido, cancelado e,
+  // se o cancelamento falhar, lido de novo, e a criação (até 3 chamadas do SDK). A tela
+  // não pode desistir antes dele.
   test('o prazo da tela é maior que o pior caso do servidor', () => {
     const server =
       TURNSTILE_TIMEOUT_MS +
       Math.max(VIACEP_TIMEOUT_MS, MELHOR_ENVIO_TIMEOUT_MS) +
+      READ_BUDGET_MS +
+      CANCEL_BUDGET_MS +
       READ_BUDGET_MS +
       CREATE_BUDGET_MS
     expect(INITIATE_DEADLINE_MS).toBeGreaterThan(server)

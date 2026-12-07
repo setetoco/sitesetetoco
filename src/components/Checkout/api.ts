@@ -24,17 +24,19 @@ const OFFLINE = 'Sem conexão. Confira a internet e tente de novo.'
 
 /**
  * Quanto a tela espera pela resposta do pagamento. Passa do caminho mais longo do servidor
- * com uma tentativa anterior a conferir (anti-robô 5 s + frete 8 s + leitura ou busca no
- * Mercado Pago 21 s + criação 25 s = 59 s; o teste soma os tetos do código): a tela nunca
- * desiste com o servidor ainda trabalhando. Mais de uma tentativa anterior pode passar
- * disso (raro).
+ * com uma tentativa anterior a conferir, o Pix na tela trocado pelo cartão (anti-robô 5 s +
+ * frete 8 s + leitura do Pix no Mercado Pago 21 s + cancelamento 10 s + nova leitura, se o
+ * cancelamento falhar, 21 s + criação 25 s = 90 s; o teste soma os tetos do código): a tela
+ * não desiste com o servidor ainda trabalhando. Fica de fora o carrinho com mais de uma
+ * tentativa anterior a conferir (ex.: o Pix na tela e outra tentativa sem resposta, que
+ * soma uma busca de 21 s), raro.
  *
  * PROVISÓRIO (decisão do dono, 06/12/2026): o prazo estourado vira o mesmo erro da rede
  * caída, com o texto genérico e "Tentar de novo"; o servidor recusa a cobrança em dobro
  * ("sendo confirmado"). O G10a-2 troca isso, no cartão, pelo "Não conseguimos confirmar
  * se o pagamento passou." com "Conferir"; o branch não vai à produção entre os dois.
  */
-export const INITIATE_DEADLINE_MS = 70_000
+export const INITIATE_DEADLINE_MS = 100_000
 
 type Pix = { qrCode: string; qrCodeBase64: string; expiresAt: string }
 

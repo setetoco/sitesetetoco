@@ -83,9 +83,12 @@ const READ_OPTIONS: Options = {
   maxDelay: 1_000,
 }
 const CANCEL_OPTIONS: Options = { timeout: 10_000, maxRetries: 0 }
-/** Tetos de ler/buscar e de cancelar: o tempo limite do SDK só vale até os cabeçalhos. */
+/**
+ * Tetos de ler/buscar e de cancelar: o tempo limite do SDK só vale até os cabeçalhos. O prazo
+ * da tela para o pagamento (`INITIATE_DEADLINE_MS`) conta com eles.
+ */
 export const READ_BUDGET_MS = 21_000
-const CANCEL_BUDGET_MS = 10_000
+export const CANCEL_BUDGET_MS = 10_000
 
 const DAY_MS = 86_400_000
 /**

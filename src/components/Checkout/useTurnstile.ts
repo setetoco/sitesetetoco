@@ -72,10 +72,14 @@ export function useTurnstile(siteKey: string) {
   const container = useRef<HTMLDivElement>(null)
   /** O que cada tentativa em curso faz quando o painel sai da tela. */
   const leaving = useRef(new Set<() => void>())
+  /** O painel já saiu da tela (a tentativa pedida depois também acaba como `left`). */
+  const gone = useRef(false)
 
   useEffect(() => {
     const attempts = leaving.current
+    gone.current = false
     return () => {
+      gone.current = true
       for (const leave of Array.from(attempts)) leave()
     }
   }, [])
@@ -88,6 +92,9 @@ export function useTurnstile(siteKey: string) {
   const getToken = useCallback(
     () =>
       new Promise<TurnstileResult>((resolve) => {
+        // Pedida com o painel já fora da tela (o "Pagar" que esperou o "Gerar código Pix"):
+        // nada foi enviado e não há a quem mostrar nada.
+        if (gone.current) return resolve({ token: null, reason: 'left' })
         let turnstile: TurnstileApi | undefined
         let widget: string | undefined
         let settled = false

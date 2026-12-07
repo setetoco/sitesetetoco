@@ -2019,19 +2019,37 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
       useEffect(() => onRender({ getToken }))
       return <div ref={container} />
     }
-    render(
+    const view = render(
       <Host
         onRender={(seen) => {
           hook.current = seen
         }}
       />,
     )
-    return hook
+    return Object.assign(hook, { unmount: view.unmount })
   }
 
   afterEach(() => {
     for (const script of scripts()) script.remove()
     Reflect.deleteProperty(window, 'turnstile')
+  })
+
+  // O "Pagar" que esperou o "Gerar código Pix" (um pagamento por vez) pede o token depois:
+  // com o painel do Cartão já fora da tela, nada foi enviado e não há o que dizer.
+  test('pedida depois de o painel sair da tela: acaba na hora, sem token (`left`) e sem widget', async () => {
+    const hook = await mountHook()
+    const api = fakeApi()
+    Object.assign(window, { turnstile: api })
+    await act(async () => void scripts()[0]!.dispatchEvent(new Event('load')))
+    const { getToken } = hook.current
+    act(() => hook.unmount())
+
+    let result: TurnstileResult | undefined
+    await act(async () => {
+      result = await getToken()
+    })
+    expect(result).toEqual({ token: null, reason: 'left' })
+    expect(api.render).not.toHaveBeenCalled()
   })
 
   test('token novo por tentativa, com a chave pública, no modo de execução sob pedido', async () => {
