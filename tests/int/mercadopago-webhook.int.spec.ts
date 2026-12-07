@@ -1216,4 +1216,18 @@ describe('endereço, frete e contato do checkout', () => {
     expect(second[0]!.stockIssue).toBe('pagamento em dobro — reembolsar')
     expect(second[0]).toMatchObject(storedCheckoutData())
   })
+
+  test('pedido "sem estoque" também recebe a cópia (a loja precisa do contato para reembolsar)', async () => {
+    const lone = await product(1)
+    const id = nextId()
+    const { tx } = await pending(id, { product: lone, quantity: 1 })
+    await withCheckout(tx.id)
+    await payload.update({ collection: 'products', id: lone, data: { inventory: 0 } })
+    expect((await notify(id)).status).toBe(200)
+    const orders = (await ordersFor(tx.id)).docs
+    expect(orders).toHaveLength(1)
+    expect(orders[0]!.stockIssue).toBe('sem estoque — reembolsar')
+    expect(orders[0]).toMatchObject(storedCheckoutData())
+    expect(orders[0]!.contact?.cpf).toBe(BUYER_CPF)
+  })
 })
