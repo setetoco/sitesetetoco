@@ -159,6 +159,38 @@ describe('mescla do carrinho de convidado no login', () => {
     },
   )
 
+  // Carrinho parcial (dono, 07/12/2026): o Pix pago tirou do carrinho o que pagou; o que
+  // sobrou entra na conta no login, como qualquer carrinho aberto. Pagamento que ainda pode
+  // cobrar (pendente, em processamento ou `failed`) continua recusando a junção.
+  test('carrinho de convidado com compra parcial (pago e cancelado, sobra aberta) → a sobra entra na conta, sem o que foi pago; o convidado fica vazio, com o histórico', async () => {
+    const { user, account, guest, secret } = await scenario({
+      items: [{ product: productID, quantity: 1 }],
+    })
+    const paid = await transactionOn(guest.id, 'succeeded')
+    const cancelled = await transactionOn(guest.id, 'cancelled')
+    expect(await merge(user, account, guest, secret)).toMatchObject({
+      status: 200,
+      body: { success: true },
+    })
+    // 1 da conta + 1 que sobrou do convidado (os 2 pagos não voltam)
+    expect(await itemsOf(account.id)).toEqual([[productID, 2]])
+    expect(await cartExists(guest.id)).toBe(true)
+    expect(await itemsOf(guest.id)).toEqual([])
+    expect(await cartOf(paid.id)).toBe(guest.id)
+    expect(await cartOf(cancelled.id)).toBe(guest.id)
+  })
+
+  test.each([['pending'], ['processing'], ['failed']] as const)(
+    'compra parcial e outra tentativa %s (ainda pode cobrar) → 409, nada muda',
+    async (status) => {
+      const { user, account, guest, secret } = await scenario()
+      await transactionOn(guest.id, 'succeeded')
+      const open = await transactionOn(guest.id, status)
+      expect(await merge(user, account, guest, secret)).toMatchObject({ status: 409 })
+      await untouched(account, guest, open)
+    },
+  )
+
   test('carrinho de convidado já comprado → 409, nada muda', async () => {
     const { user, account, guest, secret } = await scenario({
       purchasedAt: new Date().toISOString(),

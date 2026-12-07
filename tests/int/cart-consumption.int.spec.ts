@@ -428,6 +428,97 @@ describe('pagamento × edição do convidado (o segredo no corpo, como o provide
   }, 30_000)
 })
 
+describe('a trava das edições vale como a regra de acesso do plugin (segredo OU dono)', () => {
+  /** O lado do pagamento segura a linha, o "Adicionar" chega e espera; a subtração é gravada. */
+  async function raceAdd(cartID: number, makeReq: () => Promise<PayloadRequest>) {
+    const addItem = (payload.collections.carts.config.endpoints || []).find(
+      (e) => e.path === '/:id/add-item' && e.method === 'post',
+    )!
+    const settle = await createLocalReq({}, payload)
+    await initTransaction(settle)
+    let adding: Promise<Response>
+    try {
+      await lockCart(settle, cartID)
+      adding = Promise.resolve(addItem.handler(await makeReq()))
+      await vi.waitFor(async () => expect(await waitingLocks()).toBeGreaterThan(0), {
+        timeout: 15_000,
+        interval: 20,
+      })
+      await payload.db.updateOne({
+        collection: 'carts',
+        where: { id: { equals: cartID } },
+        data: { items: [{ id: rowID(), product: ids.guia, quantity: 1 }] },
+        req: settle,
+      })
+      await commitTransaction(settle)
+    } catch (error) {
+      await killTransaction(settle)
+      throw error
+    }
+    expect((await adding!).status).toBe(200)
+    expect(await lines(cartID)).toEqual([
+      { product: ids.guia, quantity: 1 },
+      { product: ids.ervas, quantity: 1 },
+    ])
+  }
+  const twoLines = () => [
+    { product: ids.vela, quantity: 1 },
+    { product: ids.guia, quantity: 1 },
+  ]
+
+  test('dono logado com um segredo antigo de convidado no corpo → a trava vale pelo dono', async () => {
+    const owned = await payload.create({
+      collection: 'carts',
+      data: { customer: customer.id, items: twoLines(), currency: 'BRL' },
+    })
+    await raceAdd(owned.id, async () => {
+      const req = await createLocalReq({ user: customer }, payload)
+      req.payloadAPI = 'REST'
+      return Object.assign(req, {
+        routeParams: { id: String(owned.id) },
+        data: { item: { product: ids.ervas }, quantity: 1, secret: 'segredo-antigo-do-convidado' },
+      })
+    })
+  }, 30_000)
+
+  test('convidado pelo pedido REST de verdade (JSON no corpo, sem dados lidos) → a trava vale, e o plugin ainda lê o corpo', async () => {
+    const created = await payload.create({
+      collection: 'carts',
+      data: { items: twoLines(), currency: 'BRL' },
+    })
+    const secret = (await cartNow(created.id))!.secret!
+    await raceAdd(created.id, async () => {
+      const request = new Request(`http://localhost:3000/api/carts/${created.id}/add-item`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ item: { product: ids.ervas }, quantity: 1, secret }),
+      })
+      const req = await createLocalReq({ req: request as never }, payload)
+      req.payloadAPI = 'REST'
+      req.routeParams = { id: String(created.id) }
+      expect(req.data).toBeUndefined()
+      return req
+    })
+  }, 30_000)
+
+  test('segredo vazio no corpo e o certo no cabeçalho → a trava vale pelo cabeçalho', async () => {
+    const created = await payload.create({
+      collection: 'carts',
+      data: { items: twoLines(), currency: 'BRL' },
+    })
+    const secret = (await cartNow(created.id))!.secret!
+    await raceAdd(created.id, async () => {
+      const req = await createLocalReq({}, payload)
+      req.payloadAPI = 'REST'
+      req.headers = new Headers({ 'x-cart-secret': secret })
+      return Object.assign(req, {
+        routeParams: { id: String(created.id) },
+        data: { item: { product: ids.ervas }, quantity: 1, secret: '' },
+      })
+    })
+  }, 30_000)
+})
+
 describe('a trava das edições só para quem pode editar o carrinho', () => {
   test('"Adicionar" de quem não é dono do carrinho → 404 sem esperar a linha travada', async () => {
     const cart = await payload.create({

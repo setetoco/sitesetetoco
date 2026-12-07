@@ -4,8 +4,10 @@ import {
   killTransaction,
   type CollectionConfig,
   type Endpoint,
+  type Where,
 } from 'payload'
 
+import { checkRole } from '@/access/utilities'
 import type { Cart } from '@/payload-types'
 
 import { lockCart } from './lockCart'
@@ -33,21 +35,24 @@ const withCartLock = (endpoint: Endpoint): Endpoint => ({
   handler: async (req) => {
     const id = req.routeParams?.id
     if (typeof id !== 'string' || !/^\d+$/.test(id)) return endpoint.handler(req)
-    // Só quem pode editar o carrinho chega à trava: o convidado com o segredo (o provider do
-    // plugin o manda no corpo; o cabeçalho também vale) ou o dono logado. Os outros recebem a
-    // resposta do plugin sem segurar a linha de ninguém.
+    // Só quem pode editar o carrinho chega à trava, pela mesma regra do plugin: o admin, o
+    // dono logado OU o segredo do convidado (no corpo, como o provider o manda; senão no
+    // cabeçalho ou na URL; vazio não conta). Os outros recebem a resposta do plugin sem
+    // segurar a linha de ninguém.
     const body = await bodyOf(req)
+    const fromBody = typeof body?.secret === 'string' ? body.secret : ''
+    const query = req.query?.secret
     const secret =
-      typeof body?.secret === 'string' ? body.secret : (req.headers?.get('x-cart-secret') ?? null)
-    if (!secret && !req.user) return endpoint.handler(req)
+      fromBody || req.headers?.get('x-cart-secret') || (typeof query === 'string' ? query : '')
+    const admin = checkRole(['admin'], req.user)
+    const who: Where[] = [
+      ...(secret ? [{ secret: { equals: secret } }] : []),
+      ...(req.user ? [{ customer: { equals: req.user.id } }] : []),
+    ]
+    if (!admin && who.length === 0) return endpoint.handler(req)
     const mine = await req.payload.db.findOne<Cart>({
       collection: 'carts',
-      where: {
-        and: [
-          { id: { equals: id } },
-          secret ? { secret: { equals: secret } } : { customer: { equals: req.user!.id } },
-        ],
-      },
+      where: { and: [{ id: { equals: id } }, ...(admin ? [] : [{ or: who }])] },
     })
     if (!mine) return endpoint.handler(req)
     const shouldCommit = await initTransaction(req)
