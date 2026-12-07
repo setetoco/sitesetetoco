@@ -172,13 +172,20 @@ export async function POST(request: Request): Promise<Response> {
     // O estado e o QR de verdade estão no MP (pago, cancelado, vencido ou sem o código e a
     // imagem do QR não reabre: a tela segue para um pagamento novo).
     const payment = await mercadoPagoGateway().getPayment(paymentId)
+    // O QR diz o valor da tentativa: o MP cobrando outro (ou sem dizer qual), o Pix pendente desta
+    // tentativa não bate mais, e é cancelado como os outros (lote de Minors do fechamento).
+    if (
+      payment.status === 'pending' &&
+      payment.external_reference === reference &&
+      !amountMatches(tx, payment)
+    ) {
+      return await stale()
+    }
     const qr = payment.point_of_interaction?.transaction_data
     const expiresAt = payment.date_of_expiration
     if (
       payment.status !== 'pending' ||
       payment.external_reference !== reference ||
-      // O QR diz o valor da tentativa: o MP cobrando outro, ele não reabre.
-      !amountMatches(tx, payment) ||
       !qr?.qr_code ||
       !qr.qr_code_base64 ||
       !expiresAt ||

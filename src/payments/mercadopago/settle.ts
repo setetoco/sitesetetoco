@@ -371,7 +371,14 @@ async function approve(
       // A releitura só decide o alerta: falhando, vale o de sempre (um webhook repetido nunca vira
       // 500 por ela).
       const now = await payload
-        .findByID({ collection: 'transactions', id: transaction.id, depth: 0, disableErrors: true })
+        // Com o `req`: dentro da transação de quem chama, ela vê o que ele acabou de gravar.
+        .findByID({
+          collection: 'transactions',
+          id: transaction.id,
+          depth: 0,
+          disableErrors: true,
+          req,
+        })
         .catch((error: unknown) => {
           payload.logger.warn({
             msg: 'Liquidação: falha ao reler a tentativa já tomada',

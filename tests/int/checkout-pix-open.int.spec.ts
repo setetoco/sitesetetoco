@@ -422,10 +422,6 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
   })
 
   test.each([
-    // Lote de Minors do fechamento (07/12/2026, dinheiro): o QR reaberto diz o valor da
-    // tentativa; o MP cobrando outro, ele não reabre.
-    ['cobrando outro valor no MP', { total_amount: '99.00' }],
-    ['sem o valor no MP', { total_amount: undefined }],
     ['vencido', { date_of_expiration: new Date(Date.now() - 60_000).toISOString() }],
     ['cancelado no MP', { status: 'canceled', status_detail: 'expired' }],
     ['pago', { status: 'processed', status_detail: 'accredited' }],
@@ -437,6 +433,20 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     const read = mpPayment
     mpPayment = (id) => ({ ...read(id), ...mp })
     expect(await (await post(body)).json()).toEqual({ reference: null })
+  })
+
+  // Lote de Minors do fechamento (07/12/2026, dinheiro): o QR reaberto diz o valor da tentativa;
+  // o MP cobrando outro (ou sem dizer qual), o Pix não reabre e é cancelado, como todo Pix que
+  // não bate mais (o QR antigo pode estar aberto no app do banco).
+  test.each([
+    ['cobrando outro valor no MP', { total_amount: '99.00' }],
+    ['sem o valor no MP', { total_amount: undefined }],
+  ])('Pix %s → { reference: null }, e ele é cancelado no MP', async (_, mp) => {
+    const { body, paymentId } = await pendingPix()
+    const read = mpPayment
+    mpPayment = (id) => ({ ...read(id), ...mp })
+    expect(await (await post(body)).json()).toEqual({ reference: null })
+    expect(mpCancels).toEqual([paymentId])
   })
 
   // Revisão de pagamento (07/12/2026): como na reconciliação do `initiate` (`sameReference`),

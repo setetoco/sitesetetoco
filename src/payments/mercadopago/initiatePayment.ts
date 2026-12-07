@@ -246,7 +246,8 @@ function unconfirmed(req: PayloadRequest, msg: string, tx: Transaction, error: u
 
 /**
  * Aprovado no MP e sem pedido aqui: o `settlePayment` não o aplicou (valor ou moeda
- * diferentes dos da tentativa, referência de outra transação) e já mandou o erro ao log.
+ * diferentes dos da tentativa, referência de outra transação, tentativa já cancelada ou
+ * vencida) e já mandou o erro ao log.
  * Aprovado só é "pago" com pedido: criado agora (`order-created`) ou por quem pegou a
  * transação antes (`already-settled`). É dinheiro recebido sem pedido: quem chama não
  * responde "já comprado" nem cobra de novo por cima.
