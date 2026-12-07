@@ -24,6 +24,12 @@ export const NOT_FOUND = 'Não encontramos pagamento nesta compra. Você pode te
  */
 export const NOT_CHARGED =
   'Não encontramos cobrança deste pagamento. Você pode tentar de novo com o cartão ou pagar com Pix.'
+/**
+ * O Cartão esperava uma tentativa anterior (a do 409: outro clique, o Pix ou outra aba) e ela
+ * acabou sem cobrar: este cartão nunca foi recusado (texto do dono, 07/12/2026).
+ */
+export const EARLIER_NOT_DONE =
+  'O pagamento anterior não foi concluído. Você pode pagar com o cartão ou com Pix.'
 /** O envio que passa de `SLOW_SEND_MS`, e o "Conferir" com o pedido ainda em andamento. */
 export const STILL_PROCESSING = 'Ainda processando. Não feche esta página.'
 /** Quando o envio sem resposta passa a mostrar o `STILL_PROCESSING`. */

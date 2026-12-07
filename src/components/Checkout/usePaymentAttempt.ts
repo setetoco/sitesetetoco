@@ -51,6 +51,11 @@ export type AttemptEnd =
       click?: string
       /** Em `wait` e `ongoing`: a tentativa que o servidor indicou (a tela a espera). */
       reference?: string
+      /**
+       * Em `wait` e `ongoing`: a tentativa indicada é anterior a este clique (a recusa 409);
+       * no 502 do cartão sem resposta, ela é a deste clique.
+       */
+      earlier?: boolean
     }
 
 const retry = (message: string): AttemptEnd => ({ kind: 'refused', step: 'retry', message })
@@ -164,7 +169,14 @@ export function usePaymentAttempt({
         return { kind: 'refused', step: 'cart', message }
       case 'wait':
         watch.confirm(message, refused.reference)
-        return { kind: 'refused', step: 'wait', message, click, reference: refused.reference }
+        return {
+          kind: 'refused',
+          step: 'wait',
+          message,
+          click,
+          reference: refused.reference,
+          earlier: outcome.status === 409,
+        }
       case 'ongoing':
         // A tentativa anterior, se o servidor a indicou, também é conferida (paga → a
         // Confirmação).
@@ -176,6 +188,7 @@ export function usePaymentAttempt({
           watched: refused.reference !== undefined,
           click,
           reference: refused.reference,
+          earlier: outcome.status === 409,
         }
       case 'lost':
         return { kind: 'refused', step: 'lost', message, click }

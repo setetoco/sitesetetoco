@@ -22,6 +22,7 @@ import { checkAttempt } from './attemptCheck'
 import {
   CARD_SENDING,
   CONFIRMING,
+  EARLIER_NOT_DONE,
   GENERIC,
   LOST,
   NOT_CHARGED,
@@ -354,6 +355,8 @@ type CardProblem = {
   productsCents?: number
   /** A tela espera uma tentativa por esta mensagem: acabada a espera, o que houve entra no lugar. */
   awaited?: true
+  /** A tentativa esperada é anterior a este clique: o fim dela sem cobrar não é recusa deste cartão. */
+  earlier?: true
   /** A espera acabou sem confirmação: a mensagem já é o que houve (um erro, não um aviso). */
   ended?: true
 }
@@ -625,11 +628,19 @@ export function CardPanel({
           awaited: true,
           click: end.click,
           reference: end.reference,
+          ...(end.earlier ? { earlier: true } : {}),
         }
       case 'ongoing':
         // Sem a tentativa indicada não há o que esperar: a mensagem, com o Brick pronto.
         return end.watched
-          ? { message, action: 'wait', awaited: true, click: end.click, reference: end.reference }
+          ? {
+              message,
+              action: 'wait',
+              awaited: true,
+              click: end.click,
+              reference: end.reference,
+              ...(end.earlier ? { earlier: true } : {}),
+            }
           : { message, action: 'retry' }
       case 'lost':
         // Nunca "tente de novo" no cartão sem saber se cobrou: "Conferir" (G10a-2).
@@ -652,13 +663,25 @@ export function CardPanel({
    * confirmado"; paga → a Confirmação); nada → o Brick de volta, com a mensagem; sem resposta
    * → a mesma mensagem e "Conferir" de novo.
    */
-  const confer = ({ click, reference }: { click?: string; reference?: string }) =>
+  const confer = ({
+    click,
+    reference,
+    earlier,
+  }: Pick<CardProblem, 'click' | 'reference' | 'earlier'>) =>
     card.check(async (processing, signal): Promise<CardProblem | null> => {
-      const follow = (found: string): CardProblem => {
+      const follow = (found: string, before?: true): CardProblem => {
         watch.confirm(CONFIRMING, found)
-        return { message: CONFIRMING, action: 'wait', awaited: true, click, reference: found }
+        return {
+          message: CONFIRMING,
+          action: 'wait',
+          awaited: true,
+          click,
+          reference: found,
+          ...(before ? { earlier: before } : {}),
+        }
       }
-      if (reference) return follow(reference)
+      // A tentativa que a tela esperava segue sendo a mesma (anterior ou não).
+      if (reference) return follow(reference, earlier)
       const unknown: CardProblem = { message: LOST, action: 'check', ...(click ? { click } : {}) }
       if (cartID === undefined || !click) return unknown
       const found = await checkAttempt({ cartID, secret: cartSecret(), click, processing, signal })
@@ -685,7 +708,10 @@ export function CardPanel({
         : // fechada sem nada no Mercado Pago: não é recusa do cartão (decisão do dono, 07/12/2026)
           watch.unconfirmed === 'sem_cobranca'
           ? NOT_CHARGED
-          : cardRejectionMessage('')
+          : // a tentativa anterior acabou sem cobrar: este cartão nunca foi recusado (dono, 07/12/2026)
+            problem.earlier
+            ? EARLIER_NOT_DONE
+            : cardRejectionMessage('')
       : null
   /**
    * A tentativa sendo confirmada vem antes de tudo (só a mensagem dela); acabada a espera
@@ -698,7 +724,13 @@ export function CardPanel({
       ? { message: GENERIC, action: 'retry' }
       : problem && unconfirmed
         ? unchecked
-          ? { message: LOST, action: 'check', click: problem.click, reference: problem.reference }
+          ? {
+              message: LOST,
+              action: 'check',
+              click: problem.click,
+              reference: problem.reference,
+              ...(problem.earlier ? { earlier: true } : {}),
+            }
           : { ...problem, message: unconfirmed, ended: true }
         : waiting
           ? { message: CARD_SENDING, action: 'wait' }
@@ -745,8 +777,9 @@ export function CardPanel({
           ref={messageRef}
           focusable
           tone={
-            // o "sem cobrança" nunca tem cara de recusa (dono, 07/12/2026)
+            // o "sem cobrança" e o fim da tentativa anterior nunca têm cara de recusa (dono, 07/12/2026)
             view.message === NOT_CHARGED ||
+            view.message === EARLIER_NOT_DONE ||
             (!view.ended &&
               (view.action === 'confirm' || view.action === 'wait' || view.action === 'check'))
               ? 'warning'

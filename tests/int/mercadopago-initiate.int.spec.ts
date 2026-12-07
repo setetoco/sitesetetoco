@@ -2411,9 +2411,11 @@ describe('carrinho comprado por um Pix: os outros Pix pendentes dele são cancel
     const { result, txs } = await initiateOn(cart, CARD)
     expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
     expect(events.slice(2)).toEqual([`cancel:${openId}`, `get:${openId}`])
-    // Só a recusa do MP vai para o log de erro: o "já comprado" do 2º pedido não é falha.
+    // No log de erro: a recusa do MP e o alerta de cobrança dupla (pedido do dono, 07/12/2026);
+    // o "já comprado" do 2º pedido não é falha.
     expect(logError.mock.calls.map(([entry]) => (entry as { msg: string }).msg)).toEqual([
       'Falha ao cancelar o Pix anterior no Mercado Pago',
+      'Possível cobrança dupla: reembolsar',
     ])
     expect(txs.map((t) => t.status)).toEqual(['succeeded', 'succeeded'])
     const orders = await payload.find({

@@ -1374,6 +1374,19 @@ describe('CardPanel — envio', () => {
         expect(router.replace).toHaveBeenCalledWith('/checkout/confirmacao/ref-perdida')
       })
 
+      // A tentativa do próprio clique recusada é recusa deste cartão (não o texto da anterior).
+      test('"Conferir" acha a tentativa do clique e ela é recusada → a recusa do cartão (não o texto da tentativa anterior)', async () => {
+        await lost()
+        api.attempt.mockResolvedValueOnce({ estado: 'encontrada', reference: 'ref-perdida' })
+        api.status.mockResolvedValue({ ok: true, status: { estado: 'recusado' } })
+        await clickConferir()
+        await advance(0)
+        expect(cardPanel()!.textContent).toContain(
+          'Não foi possível aprovar o pagamento. Use outro cartão ou pague com Pix.',
+        )
+        expect(cardPanel()!.textContent).not.toContain('O pagamento anterior não foi concluído')
+      })
+
       // Decisão do dono (07/12/2026): o carrinho já pago leva à Confirmação do pedido pago.
       test('"Conferir" com o carrinho já pago (ex.: o Pix aprovado) → a Confirmação do pedido pago, nunca "Não encontramos pagamento"', async () => {
         await lost()
@@ -1816,6 +1829,12 @@ describe('CardPanel — envio', () => {
     /** A espera acabou sem confirmação: a recusa genérica do cartão, ou o "não conferido". */
     const REJECTED = 'Não foi possível aprovar o pagamento. Use outro cartão ou pague com Pix.'
     /**
+     * A espera de uma tentativa ANTERIOR (a do 409) acabou sem cobrar: este cartão nunca foi
+     * recusado (texto do dono, 07/12/2026).
+     */
+    const EARLIER =
+      'O pagamento anterior não foi concluído. Você pode pagar com o cartão ou com Pix.'
+    /**
      * A espera do cartão que acaba sem notícia (decisão do dono, 07/12/2026): nunca "tente de
      * novo" no cartão sem saber se cobrou; a mensagem da resposta perdida e "Conferir".
      */
@@ -1870,7 +1889,7 @@ describe('CardPanel — envio', () => {
     })
 
     test.each(['recusado', 'cancelado', 'expirado'])(
-      'a tentativa em curso %s → a mensagem e "Tentar de novo", que traz o Brick de volta',
+      'a tentativa anterior (409) %s → o texto da tentativa anterior (nunca a recusa do cartão) e "Tentar de novo", que traz o Brick de volta',
       async (estado) => {
         attemptState(estado)
         api.initiate.mockResolvedValueOnce(CONFIRMING_OUTCOMES['409 `confirmando`'])
@@ -1878,7 +1897,7 @@ describe('CardPanel — envio', () => {
         await renderStep()
         await choose('Cartão de crédito')
         expect(await pay()).toBe('rejeitou')
-        expect(message()).toBe(REJECTED)
+        expect(message()).toBe(EARLIER)
         expect(actions()).toEqual(['Tentar de novo'])
         expect(brickPlace()).toBeNull()
         expect(router.replace).not.toHaveBeenCalled()
@@ -1889,7 +1908,7 @@ describe('CardPanel — envio', () => {
         expect(sdk.bricks).toHaveLength(2)
         expect(brickPlace()).toBeTruthy()
         expect(cardPanel()!.textContent).not.toContain(CONFIRMING)
-        expect(cardPanel()!.textContent).not.toContain(REJECTED)
+        expect(cardPanel()!.textContent).not.toContain(EARLIER)
         expect(actions()).toEqual([])
 
         // outra tentativa: outra chamada, com token novo do Turnstile
@@ -1899,13 +1918,17 @@ describe('CardPanel — envio', () => {
       },
     )
 
+    // 409: a tentativa é anterior (este cartão nunca foi recusado); 502: é a deste clique.
+    const endedText = { '409 `confirmando`': EARLIER, '502 "pagamento recebido"': REJECTED }
     test.each(
       confirmingCases.flatMap(([name, outcome]) =>
-        ['recusado', 'cancelado', 'expirado'].map((estado) => [name, estado, outcome] as const),
+        ['recusado', 'cancelado', 'expirado'].map(
+          (estado) => [name, estado, outcome, endedText[name as keyof typeof endedText]] as const,
+        ),
       ),
     )(
-      '%s, a tentativa em curso %s → a mensagem dela sai e entra a recusa genérica, anunciada sem mexer no foco, com "Tentar de novo"',
-      async (_, estado, outcome) => {
+      '%s, a tentativa em curso %s → a mensagem dela sai e entra o que houve, anunciado sem mexer no foco, com "Tentar de novo"',
+      async (_, estado, outcome, ended) => {
         const answer = pendingState()
         api.initiate.mockResolvedValueOnce(outcome)
         await renderStep()
@@ -1918,9 +1941,9 @@ describe('CardPanel — envio', () => {
         act(() => radio('Pix').focus())
 
         await answer({ ok: true, status: { estado } })
-        expect(message()).toBe(REJECTED)
+        expect(message()).toBe(ended)
         expect(cardPanel()!.textContent).not.toContain(outcome.message)
-        expect(notice()!.textContent).toBe(REJECTED)
+        expect(notice()!.textContent).toBe(ended)
         expect(document.activeElement).toBe(radio('Pix'))
         expect(actions()).toEqual(['Tentar de novo'])
         expect(brickPlace()).toBeNull()
@@ -2056,19 +2079,25 @@ describe('CardPanel — envio', () => {
           await advance(5_000)
           expect(checked().length).toBeGreaterThan(31)
           expect(checked().every((reference) => reference === ONGOING)).toBe(true)
+
+          // a tentativa anterior vence: o texto dela, nunca a recusa deste cartão
+          attemptState('expirado')
+          await advance(5_000)
+          expect(message()).toBe(EARLIER)
+          expect(cardPanel()!.textContent).not.toContain(REJECTED)
         },
       )
 
       test.each(['recusado', 'cancelado', 'expirado'])(
-        'a última consulta da espera diz %s → a recusa genérica (nada cobrado) e "Tentar de novo"',
+        'a última consulta da espera diz %s → o texto da tentativa anterior (nada cobrado) e "Tentar de novo"',
         async (estado) => {
           await refusedOnFakeClock()
           await advance(149_999)
           expect(message()).toBe(CONFIRMING)
           attemptState(estado)
           await advance(1)
-          expect(message()).toBe(REJECTED)
-          expect(notice()!.textContent).toBe(REJECTED)
+          expect(message()).toBe(EARLIER)
+          expect(notice()!.textContent).toBe(EARLIER)
           expect(actions()).toEqual(['Tentar de novo'])
           expect(checked()).toHaveLength(31)
         },
@@ -2201,8 +2230,8 @@ describe('CardPanel — envio', () => {
         await renderStep()
         await choose('Cartão de crédito')
         expect(await pay()).toBe('rejeitou')
-        expect(message()).toBe(REJECTED)
-        expect(notice()!.textContent).toBe(REJECTED)
+        expect(message()).toBe(EARLIER)
+        expect(notice()!.textContent).toBe(EARLIER)
         expect(cardPanel()!.textContent).not.toContain(IN_PROGRESS)
         expect(actions()).toEqual(['Tentar de novo'])
       },
@@ -2221,14 +2250,14 @@ describe('CardPanel — envio', () => {
       expect(actions()).toEqual(['Conferir'])
     })
 
-    test('a espera sai em cor de aviso; a recusa que entra no lugar dela, em cor de erro', async () => {
+    test('a espera sai em cor de aviso; a recusa desta tentativa (502) que entra no lugar dela, em cor de erro', async () => {
       const answer = pendingState()
-      api.initiate.mockResolvedValueOnce(CONFIRMING_OUTCOMES['409 `confirmando`'])
+      api.initiate.mockResolvedValueOnce(CONFIRMING_OUTCOMES['502 "pagamento recebido"'])
       await renderStep()
       await choose('Cartão de crédito')
       expect(await pay()).toBe('rejeitou')
       const shown = () => cardPanel()!.querySelector('p[tabindex="-1"]')!
-      expect(shown().textContent).toBe(CONFIRMING)
+      expect(shown().textContent).toBe(RECEIVED)
       expect(shown().className).toContain('text-feedback-aviso-texto')
 
       await answer({ ok: true, status: { estado: 'recusado' } })
@@ -2236,6 +2265,20 @@ describe('CardPanel — envio', () => {
       expect(shown().textContent).toBe(REJECTED)
       expect(shown().className).toContain('text-feedback-erro-texto')
       expect(shown().className).not.toContain('text-feedback-aviso-texto')
+    })
+
+    test('o texto da tentativa anterior (409) que entra no lugar da espera: cor de aviso, nunca com cara de recusa', async () => {
+      const answer = pendingState()
+      api.initiate.mockResolvedValueOnce(CONFIRMING_OUTCOMES['409 `confirmando`'])
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+      await answer({ ok: true, status: { estado: 'expirado' } })
+      await settle()
+      const shown = cardPanel()!.querySelector('p[tabindex="-1"]')!
+      expect(shown.textContent).toBe(EARLIER)
+      expect(shown.className).toContain('text-feedback-aviso-texto')
+      expect(shown.className).not.toContain('text-feedback-erro-texto')
     })
   })
 

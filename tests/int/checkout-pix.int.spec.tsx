@@ -6,7 +6,6 @@ import { CheckoutStateProvider, useCheckoutState } from '@/components/Checkout/C
 import { PaymentStep } from '@/components/Checkout/PaymentStep'
 import type { CardPaymentSettings } from '@/components/Checkout/useMercadoPago'
 import type { CartLineData } from '@/lib/cart/lines'
-import { cardRejectionMessage } from '@/lib/checkout/cardMessages'
 import type { CheckoutContact, CheckoutDelivery } from '@/lib/checkout/contract'
 import { TURNSTILE_TEST_SITE_KEY } from '@/lib/turnstile'
 
@@ -1641,8 +1640,12 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
      * O Cartão marcado e o "Pagar" recusado pelo servidor, que indica a tentativa em curso;
      * `shown`: a mensagem em foco (a da recusa, ou o fim da espera que já acabou).
      */
-    /** A recusa genérica do cartão: o que entra no lugar da mensagem quando a espera acaba em recusa. */
-    const CARD_REJECTED = cardRejectionMessage('')
+    /**
+     * O que entra no Cartão quando a espera da tentativa anterior (409) acaba sem cobrar: este
+     * cartão nunca foi recusado (texto do dono, 07/12/2026).
+     */
+    const CARD_EARLIER =
+      'O pagamento anterior não foi concluído. Você pode pagar com o cartão ou com Pix.'
     /** O fim da espera do cartão sem notícia (decisão do dono, 07/12/2026): nunca "tente de novo". */
     const CARD_LOST = 'Não conseguimos confirmar se o pagamento passou. Não pague de novo.'
     /** Um código que vence depois da espera do cartão (2 min 30 s). */
@@ -1807,7 +1810,7 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     })
 
     // No Cartão, o fim da espera troca a mensagem do `em_andamento` pelo que houve.
-    test.each([['recusado', saying('recusado'), CARD_REJECTED]])(
+    test.each([['recusado', saying('recusado'), CARD_EARLIER]])(
       'a espera da tentativa em curso acaba (%s): nenhum "não conferido" no código, que segue conferido sem atraso',
       async (_name, reply, onCard) => {
         await generated(CARD)
@@ -1865,7 +1868,7 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       expect(panel().textContent).toContain(UNCHECKED)
 
       serverSays({ [ONGOING]: saying('recusado') })
-      await cardRefused('em_andamento', IN_PROGRESS, ONGOING, CARD_REJECTED)
+      await cardRefused('em_andamento', IN_PROGRESS, ONGOING, CARD_EARLIER)
       await choosePix()
       await advance(30_000)
       expect(estado.mock.calls).toEqual([[REF], [ONGOING]])

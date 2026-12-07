@@ -431,11 +431,22 @@ async function approve(
       status: 'succeeded',
       mercadopago: { statusDetail: payment.status_detail },
     })
-    if (issue) {
+    if (doublePayment) {
+      // O estorno (manual até a etapa 15) precisa dos 2 pagamentos do MP e dos 2 pedidos. A
+      // referência da tentativa fica fora: ela abre o estado e a confirmação da compra.
+      const first =
+        cartID === undefined ? undefined : await firstPurchase(req, cartID, transaction.id)
+      payload.logger.error({
+        msg: 'Possível cobrança dupla: reembolsar',
+        orderID: order.id,
+        paymentId: String(payment.id),
+        transactionID: transaction.id,
+        firstOrderID: first?.order,
+        firstPaymentId: first?.paymentId,
+      })
+    } else if (outOfStock) {
       payload.logger.warn({
-        msg: doublePayment
-          ? 'Pagamento em dobro do carrinho: reembolsar'
-          : 'Pedido pago sem estoque: reembolsar',
+        msg: 'Pedido pago sem estoque: reembolsar',
         orderID: order.id,
         transactionID: transaction.id,
       })
@@ -446,6 +457,34 @@ async function approve(
     if (shouldCommit) await killTransaction(req)
     throw error
   }
+}
+
+/**
+ * A compra que marcou o carrinho como comprado antes desta: a outra tentativa do mesmo carrinho
+ * já liquidada (com pedido), com o pedido e o pagamento dela no MP.
+ */
+async function firstPurchase(
+  req: PayloadRequest,
+  cartID: number,
+  transactionID: number,
+): Promise<{ order?: number; paymentId?: string } | undefined> {
+  const { docs } = await req.payload.find({
+    collection: 'transactions',
+    depth: 0,
+    limit: 1,
+    pagination: false,
+    sort: 'createdAt',
+    where: {
+      and: [
+        { cart: { equals: cartID } },
+        { id: { not_equals: transactionID } },
+        { order: { exists: true } },
+      ],
+    },
+    req,
+  })
+  const first = docs[0]
+  return first && { order: idOf(first.order), paymentId: first.mercadopago?.paymentId ?? undefined }
 }
 
 type StockItem = { product?: number; variant?: number; quantity: number }

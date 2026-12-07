@@ -786,6 +786,8 @@ describe('webhook do Mercado Pago: último item no estoque', () => {
   })
 })
 
+const DOUBLE_CHARGE = 'Possível cobrança dupla: reembolsar'
+
 describe('webhook do Mercado Pago: pagamento em dobro do mesmo carrinho', () => {
   test('(e) 2 webhooks aprovados de transações diferentes do mesmo carrinho → 2 pedidos, o 2º "pagamento em dobro — reembolsar", estoque baixado uma vez', async () => {
     const before = await stock(productID)
@@ -802,6 +804,30 @@ describe('webhook do Mercado Pago: pagamento em dobro do mesmo carrinho', () => 
     expect(second[0]!.stockIssue).toBe('pagamento em dobro — reembolsar')
     expect(await stock(productID)).toBe(before! - 1)
     expect((await reload(b.tx.id)).status).toBe('succeeded')
+  })
+
+  // Pedido do dono (07/12/2026): o alerta leva os 2 pagamentos do MP e os 2 pedidos, para o
+  // estorno; nunca a referência da tentativa (ela abre a tela da compra).
+  test('o alerta "Possível cobrança dupla" leva os 2 números de pagamento e os 2 pedidos (sem a referência)', async () => {
+    const [p1, p2] = [nextId(), nextId()]
+    // produto próprio: o estoque do `productID` é contado pelos outros testes do arquivo
+    const own = await product(1)
+    const a = await pending(p1, { product: own })
+    const b = await pending(p2, { cart: a.cart, product: own })
+    await notify(p1)
+    const error = vi.spyOn(payload.logger, 'error')
+    await notify(p2)
+    const first = (await ordersFor(a.tx.id)).docs[0]!
+    const second = (await ordersFor(b.tx.id)).docs[0]!
+    expect(error).toHaveBeenCalledWith({
+      msg: DOUBLE_CHARGE,
+      orderID: second.id,
+      paymentId: p2,
+      transactionID: b.tx.id,
+      firstOrderID: first.id,
+      firstPaymentId: p1,
+    })
+    expect(JSON.stringify(error.mock.calls)).not.toContain(b.tx.mercadopago!.reference!)
   })
 
   test('2 webhooks aprovados do mesmo carrinho ao mesmo tempo → só 1 baixa, um dos pedidos "pagamento em dobro"', async () => {
@@ -1004,6 +1030,31 @@ describe('pagamento que aparece depois de a tentativa ser fechada sem cobrança'
       mercadopago: { paymentId: id, statusDetail: 'pending_review_manual' },
     })
     expect(error).toHaveBeenCalledWith({ msg: LATE, transactionID: tx.id, paymentId: id })
+  })
+
+  // Pedido do dono (07/12/2026): a reabertura aprovada com o carrinho já pago por outra
+  // tentativa → o pedido nasce marcado e o alerta leva os 2 pagamentos e os 2 pedidos.
+  test('aprovado com o carrinho já pago por outra tentativa → pedido "pagamento em dobro", o alerta da reabertura e o de cobrança dupla com os 2 pagamentos e os 2 pedidos', async () => {
+    const paidId = nextId()
+    // produto próprio: o estoque do `productID` é contado pelos outros testes do arquivo
+    const paid = await pending(paidId, { product: await product(1) })
+    await notify(paidId)
+    const { id, tx } = await closedAsNotFound({})
+    await payload.update({ collection: 'transactions', id: tx.id, data: { cart: paid.cart.id } })
+    const error = vi.spyOn(payload.logger, 'error')
+    expect(await (await notify(id)).json()).toMatchObject({ result: 'order-created' })
+    const first = (await ordersFor(paid.tx.id)).docs[0]!
+    const late = (await ordersFor(tx.id)).docs[0]!
+    expect(late.stockIssue).toBe('pagamento em dobro — reembolsar')
+    expect(error).toHaveBeenCalledWith({ msg: LATE, transactionID: tx.id, paymentId: id })
+    expect(error).toHaveBeenCalledWith({
+      msg: DOUBLE_CHARGE,
+      orderID: late.id,
+      paymentId: id,
+      transactionID: tx.id,
+      firstOrderID: first.id,
+      firstPaymentId: paidId,
+    })
   })
 
   test('a tentativa fechada por uma recusa de verdade não reabre (só a fechada sem nada no MP)', async () => {
