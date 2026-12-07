@@ -7,7 +7,7 @@ type LookupResult =
 export const VIACEP_PRODUCTION_URL = 'https://viacep.com.br'
 
 /** Tempo máximo de espera pelo ViaCEP; depois disso a cotação segue sem a cidade. */
-const TIMEOUT_MS = 4000
+export const TIMEOUT_MS = 4000
 
 const isFilled = (value: unknown): value is string =>
   typeof value === 'string' && value.trim() !== ''

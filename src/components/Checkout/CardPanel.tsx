@@ -18,7 +18,7 @@ import { SCRIPT_TIMEOUT_MS } from './loadScript'
 import { watchBrickA11y } from './brickA11y'
 import { CardAlert } from './CardAlert'
 import { useCheckoutState } from './CheckoutState'
-import { GENERIC } from './paymentRefusal'
+import { CARD_SENDING, GENERIC } from './paymentRefusal'
 import { UNCHECKED, type usePixWatch } from './PixPanel'
 import {
   useMercadoPago,
@@ -42,8 +42,6 @@ const TYPE_NOT_ALLOWED = 'payment_method_not_in_allowed_types'
 const CPF_ONLY = 'Use o CPF do titular do cartão.'
 /** O prazo para o Brick ficar pronto (o script e o Brick): pendurado, vira a falha. */
 const READY_TIMEOUT_MS = SCRIPT_TIMEOUT_MS
-/** O "Pagar" ainda em envio quando o painel volta à tela (o cliente trocou de forma no meio). */
-const SENDING = 'Seu pagamento com cartão está sendo enviado. Aguarde a resposta.'
 
 /**
  * O tema do Brick (`customization.visual.style.customVariables`, doc "Alterar variáveis
@@ -425,7 +423,8 @@ type CardPanelProps = {
  * baixa o SDK de novo, se ele falhou), com o foco no painel.
  *
  * "Pagar" (o `onSubmit` do Brick), uma tentativa por vez, guardada por quem usa (`card`,
- * do `useCardSend`): trocar de forma no meio do envio não o perde; o painel que volta com
+ * do `useCardSend`), e um pagamento por vez na tela: com um "Gerar código Pix" em envio,
+ * o "Pagar" espera a resposta dele antes de ir ao servidor. Trocar de forma no meio do envio não o perde; o painel que volta com
  * ele ainda em voo mostra só o aviso do envio, sem o Brick (o resultado é do cartão já
  * enviado, não de outro digitado agora), e a recusa que chega com o painel fora da tela
  * leva o foco na volta. Vai só o CPF do titular; token novo do Turnstile; o `initiate`
@@ -560,7 +559,10 @@ export function CardPanel({
 
   const submit = (formData: CardFormData) => {
     setSentHere(true)
-    return card.send(totalCents, () => pay(formData))
+    return card.send(totalCents, async () => {
+      await watch.idle()
+      return pay(formData)
+    })
   }
   /**
    * O envio de um painel que já saiu da tela, sem resposta ou já cobrado (a tela está
@@ -587,7 +589,7 @@ export function CardPanel({
       : problem && unconfirmed
         ? { ...problem, message: unconfirmed, ended: true }
         : waiting
-          ? { message: SENDING, action: 'wait' }
+          ? { message: CARD_SENDING, action: 'wait' }
           : problem
   const brick = !view || view.action === 'retry'
   /** O botão que traz o Brick de volta (nenhum enquanto a tentativa é conferida). */

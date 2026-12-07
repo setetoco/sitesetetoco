@@ -1136,6 +1136,93 @@ describe('CardPanel — envio', () => {
       await answer(charged('approved'))
     })
 
+    // Um pagamento por vez na tela (decisão do dono, 03/12/2026): com o cartão em envio, o
+    // Pix não gera outro código nem mostra um que já esteja na tela.
+    const pixPanel = () => document.querySelector<HTMLElement>('[data-slot="pix-panel"]')!
+    const generatePix = () =>
+      act(() => fireEvent.click(screen.getByRole('button', { name: 'Gerar código Pix' })))
+
+    test('cartão em envio, o Pix marcado: o aviso do envio no lugar do "Gerar código Pix"; recusado o cartão, o botão volta', async () => {
+      const answer = await sending()
+      await choose('Pix')
+      expect(within(pixPanel()).getByText(SENDING)).toBeTruthy()
+      expect(within(pixPanel()).queryByRole('button', { name: 'Gerar código Pix' })).toBeNull()
+
+      await answer(charged('rejected', 'cc_rejected_other_reason'))
+      expect(within(pixPanel()).queryByText(SENDING)).toBeNull()
+      expect(within(pixPanel()).getByRole('button', { name: 'Gerar código Pix' })).toBeTruthy()
+    })
+
+    test('cartão em envio com um código Pix já gerado: o Pix mostra o aviso, sem o QR', async () => {
+      api.initiate.mockResolvedValueOnce({
+        ok: true,
+        reference: 'ref-pix',
+        status: 'pending',
+        pix: { qrCode: 'codigo-pix', qrCodeBase64: 'iVBORw0KGgo=', expiresAt: '2099-01-01T00:00:00.000Z' },
+      })
+      let answer!: (outcome: unknown) => void
+      api.initiate.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+      await renderStep()
+      await choose('Pix')
+      await generatePix()
+      await settle()
+      expect(within(pixPanel()).getByRole('img', { name: /QR Code do Pix/ })).toBeTruthy()
+
+      await choose('Cartão de crédito')
+      let done!: Promise<unknown>
+      act(() => {
+        done = lastBrick()
+          .settings.callbacks.onSubmit(FORM as never)
+          .catch(() => undefined)
+      })
+      await settle()
+      await choose('Pix')
+      expect(within(pixPanel()).getByText(SENDING)).toBeTruthy()
+      expect(within(pixPanel()).queryByRole('img', { name: /QR Code do Pix/ })).toBeNull()
+      expect(within(pixPanel()).queryByRole('textbox')).toBeNull()
+
+      await act(async () => {
+        answer(charged('rejected', 'cc_rejected_other_reason'))
+        await done
+      })
+      await settle()
+    })
+
+    test('Pix sendo gerado, o Cartão marcado e "Pagar": o cartão espera o Pix responder antes de ir ao servidor', async () => {
+      let answerPix!: (outcome: unknown) => void
+      api.initiate.mockImplementationOnce(() => new Promise((resolve) => (answerPix = resolve)))
+      api.initiate.mockResolvedValueOnce(charged('approved'))
+      await renderStep()
+      await choose('Pix')
+      await generatePix()
+      await settle()
+      expect(api.initiate).toHaveBeenCalledTimes(1)
+
+      await choose('Cartão de crédito')
+      let result: string | undefined
+      let done!: Promise<void>
+      act(() => {
+        done = lastBrick()
+          .settings.callbacks.onSubmit(FORM as never)
+          .then(
+            () => void (result = 'resolveu'),
+            () => void (result = 'rejeitou'),
+          )
+      })
+      await settle()
+      expect(api.initiate).toHaveBeenCalledTimes(1)
+      expect(result).toBeUndefined()
+
+      await act(async () => {
+        answerPix(refused(403, ROBOT, { code: 'turnstile' }))
+        await done
+      })
+      await settle()
+      expect(api.initiate).toHaveBeenCalledTimes(2)
+      expect(sent(1).payment.method).toBe('card')
+      expect(result).toBe('resolveu')
+    })
+
     test('cobrado: outro "Pagar" antes de a tela sair não chama o servidor de novo', async () => {
       api.initiate.mockResolvedValue(charged('approved'))
       await renderStep()

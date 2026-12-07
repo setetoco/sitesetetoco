@@ -13,7 +13,7 @@ import { orderTotals, PAYMENT } from '@/lib/payment'
 import type { InitiateOutcome } from './api'
 import { CardAlert } from './CardAlert'
 import { useCheckoutState } from './CheckoutState'
-import { GENERIC } from './paymentRefusal'
+import { CARD_SENDING, GENERIC } from './paymentRefusal'
 import { usePaymentAttempt } from './usePaymentAttempt'
 import { useStatusWatch } from './useStatusWatch'
 
@@ -239,7 +239,8 @@ export function usePixWatch() {
   const [round, setRound] = useState(0)
   /** O código saiu com o foco no painel: o foco vai ao "Gerar novo código". */
   const endFocusRef = useRef(false)
-  const sendingRef = useRef(false)
+  /** O "Gerar" em voo: o 2º espera por ele (e o "Pagar" do Cartão também, `idle`). */
+  const sendingRef = useRef<Promise<void> | null>(null)
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
   /** A recusa ainda não levou o foco (chegou agora, ou com o painel fora da tela). */
@@ -320,17 +321,22 @@ export function usePixWatch() {
    */
   const send = useCallback(async (run: () => Promise<Problem | null>) => {
     if (sendingRef.current) return
-    sendingRef.current = true
     setSending(true)
-    try {
-      const found = await run()
-      problemFocusRef.current = found !== null
-      setProblem(found)
-    } finally {
-      sendingRef.current = false
-      setSending(false)
-    }
+    const sending = (async () => {
+      try {
+        const found = await run()
+        problemFocusRef.current = found !== null
+        setProblem(found)
+      } finally {
+        sendingRef.current = null
+        setSending(false)
+      }
+    })()
+    sendingRef.current = sending
+    await sending
   }, [])
+  /** Resolve quando nenhum "Gerar" estiver em voo (na hora, se não há): o "Pagar" espera por ele. */
+  const idle = useCallback(() => sendingRef.current?.catch(() => undefined) ?? Promise.resolve(), [])
   /** Outra tentativa começou (o "Pagar" do Cartão): a recusa guardada do Pix já não fala por agora. */
   const forgetProblem = useCallback(() => setProblem(null), [])
   /** O foco pedido pela recusa que ninguém viu ainda, lido uma vez só. */
@@ -359,6 +365,7 @@ export function usePixWatch() {
     problem,
     forgetProblem,
     send,
+    idle,
     show,
     confirm,
     follow,
@@ -379,6 +386,8 @@ export function usePixWatch() {
  *   `pix.problem`), e a recusa segue à vista na volta, sem levar o foco de novo (a que
  *   chegou com o painel fora da tela leva o foco na volta). Sem o CPF em memória
  *   (o Pix reaberto não o pede): volta à Entrega com o foco no CPF;
+ * - com o "Pagar" do Cartão em envio (um pagamento por vez na tela): o aviso do envio no
+ *   lugar do botão e do código, até a resposta dele;
  * - gerado: o código, o QR e a validade (`PixResult`), guardados por quem usa, com a
  *   espera pelo pagamento (`pix`, do `usePixWatch`: trocar de forma e voltar mostra o
  *   mesmo código). Vencido, cancelado ou recusado → o código sai, com o motivo em 1
@@ -415,8 +424,11 @@ export function PixPanel({
   turnstileSiteKey: string
   /** O Pix na tela (gerado ou reaberto) e a espera dele, guardados por quem usa. */
   pix: ReturnType<typeof usePixWatch>
-  /** O envio do Cartão (`useCardSend`): a recusa que ele guarda sai quando o Pix vai ao servidor. */
-  card: { forget: () => void }
+  /**
+   * O envio do Cartão (`useCardSend`): a recusa que ele guarda sai quando o Pix vai ao
+   * servidor; com ele em voo (`paying`), o Pix não gera nem mostra código.
+   */
+  card: { forget: () => void; paying: boolean }
 }) {
   const { shown, ended, lost, problem, takeProblemFocus, takeEndFocus } = pix
   const { shipping } = useCheckoutState()
@@ -500,7 +512,9 @@ export function PixPanel({
         : problem
   const view: Problem | null = pix.confirming
     ? { message: pix.confirming, action: 'wait' }
-    : (refusal ?? (ended ? { message: ended, action: 'renew' } : null))
+    : card.paying
+      ? { message: CARD_SENDING, action: 'wait' }
+      : (refusal ?? (ended ? { message: ended, action: 'renew' } : null))
   const label =
     view?.action === 'cart' || view?.action === 'wait'
       ? null
@@ -511,12 +525,12 @@ export function PixPanel({
    * tentativa sendo confirmada o cobre.
    */
   const said = shown ? (lost ? UNCHECKED : '') : (unconfirmed ?? ended ?? '')
-  const notice = pix.confirming ? '' : said
+  const notice = pix.confirming || card.paying ? '' : said
 
   return (
     <div data-slot="pix-panel" className="grid justify-items-start gap-3.5">
-      {/* Uma tentativa sendo confirmada (a do Cartão, por exemplo): a mensagem no lugar do código. */}
-      {shown && !pix.confirming ? (
+      {/* Uma tentativa sendo confirmada (a do Cartão, por exemplo) ou o Cartão em envio: a mensagem no lugar do código. */}
+      {shown && !pix.confirming && !card.paying ? (
         <>
           <PixResult
             key={shown.reference}

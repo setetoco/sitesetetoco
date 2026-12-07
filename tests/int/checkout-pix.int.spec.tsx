@@ -662,6 +662,26 @@ describe('PixPanel — respostas de erro', () => {
       expect(button('Confirmar')).toBeTruthy()
     })
 
+    // O `refreshCart` do plugin não tem prazo: sem o daqui, o "Gerar" ficaria em envio
+    // até recarregar a página.
+    test('o carrinho relido não chega no prazo (10 s) → como a falha: erro com "Tentar de novo", sem "Confirmar"', async () => {
+      totalChanged()
+      plugin.refreshCart.mockImplementationOnce(() => new Promise<undefined>(() => undefined))
+      await renderStep()
+      await choosePix()
+      const generateButton = button('Gerar código Pix')
+      await generate()
+      await settle()
+      await act(async () => void (await vi.advanceTimersByTimeAsync(9_999)))
+      expect(focusedText()).not.toBe(GENERIC)
+      expect(generateButton.getAttribute('aria-disabled')).toBe('true')
+
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1)))
+      expect(focusedText()).toBe(GENERIC)
+      expect(within(panel()).queryByRole('button', { name: 'Confirmar' })).toBeNull()
+      expect(initiate).toHaveBeenCalledTimes(1)
+    })
+
     test('o carrinho relido não soma o total do servidor → sem "Confirmar": erro com "Tentar de novo", que manda o total do resumo', async () => {
       totalChanged()
       // lido de novo, mas igual: o resumo segue em R$ 60,00

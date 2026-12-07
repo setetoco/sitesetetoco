@@ -3,12 +3,22 @@ import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from 
 import {
   fetchCheckoutStatus,
   fetchOpenPix,
+  INITIATE_DEADLINE_MS,
   initiateCheckoutPayment,
   type InitiateInput,
   type InitiateOutcome,
   type OpenPixInput,
 } from '@/components/Checkout/api'
-import type { CheckoutStatus } from '@/lib/checkout/contract'
+import {
+  contactSchema,
+  knownFields,
+  type CheckoutContact,
+  type CheckoutStatus,
+} from '@/lib/checkout/contract'
+import { TIMEOUT_MS as MELHOR_ENVIO_TIMEOUT_MS } from '@/lib/shipping/melhorEnvio'
+import { TIMEOUT_MS as VIACEP_TIMEOUT_MS } from '@/lib/shipping/viaCep'
+import { TIMEOUT_MS as TURNSTILE_TIMEOUT_MS } from '@/lib/turnstile'
+import { CREATE_BUDGET_MS, READ_BUDGET_MS } from '@/payments/mercadopago/client'
 import type { InitiatePaymentInput } from '@/payments/mercadopago/initiatePayment'
 
 /**
@@ -116,6 +126,38 @@ describe('initiateCheckoutPayment', () => {
     expect(body.delivery).toEqual(delivery)
     expect(body.payer).toEqual({ cpf: CPF })
     expect(String(init.body).split(CPF)).toHaveLength(2)
+  })
+
+  // Os objetos inteiros da tela (o frete do estado traz o prazo; a escolha do cartão pode
+  // trazer o que o Brick der): ao servidor só vai o contrato.
+  test('de `payment`, `payer` e `shipping` só vão os campos do contrato', async () => {
+    json({ reference: REF, status: 'pending' })
+    const card = {
+      method: 'card',
+      token: 'token-do-cartao',
+      paymentMethodID: 'master',
+      installments: 3,
+      holderCpf: CPF,
+    } as const
+    await initiateCheckoutPayment({
+      ...pixInput,
+      payment: { ...card, issuerID: '25', extra: 'não vai' },
+      payer: { cpf: CPF, name: 'não vai' },
+      shipping: { service: 'pac', seenCents: 2590, minDays: 5, maxDays: 7, chegaAte: '2026-11-26' },
+    } as InitiateInput)
+    const { body } = sent()
+    expect(body.payment).toEqual(card)
+    expect(body.payer).toEqual({ cpf: CPF })
+    expect(body.shipping).toEqual({ service: 'pac', seenCents: 2590 })
+  })
+
+  test('Pix: o `payment` vai só com o método', async () => {
+    json({ reference: REF, status: 'pending' })
+    await initiateCheckoutPayment({
+      ...pixInput,
+      payment: { method: 'pix', token: 'não vai' },
+    } as InitiateInput)
+    expect(sent().body.payment).toEqual({ method: 'pix' })
   })
 
   test('nenhum CPF na URL', async () => {
@@ -239,6 +281,54 @@ describe('initiateCheckoutPayment', () => {
   })
 })
 
+// Provisório até o G10a-2 (o "Conferir" do cartão, decisão do dono de 06/12/2026): o
+// prazo estourado vira o mesmo erro da rede caída, com o texto genérico.
+describe('initiateCheckoutPayment — prazo da resposta', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  /** O `fetch` que nunca responde: só termina quando a tela o aborta. */
+  const hung = () =>
+    fetchMock.mockImplementationOnce(
+      (_url, init) =>
+        new Promise((_resolve, reject) =>
+          init?.signal?.addEventListener('abort', () => reject(init.signal!.reason)),
+        ),
+    )
+
+  test('sem resposta, espera até o prazo e só então desiste (status 0, texto genérico)', async () => {
+    vi.useFakeTimers()
+    hung()
+    let result: InitiateOutcome | undefined
+    void initiateCheckoutPayment(pixInput).then((outcome) => (result = outcome))
+    await vi.advanceTimersByTimeAsync(INITIATE_DEADLINE_MS - 1)
+    expect(result).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(result).toEqual({ ok: false, status: 0, message: GENERIC })
+  })
+
+  // O caminho mais longo do servidor com uma tentativa anterior a conferir, em fila: o
+  // anti-robô, o frete (ViaCEP e Melhor Envio juntos), a leitura ou busca no Mercado Pago
+  // e a criação (até 3 chamadas do SDK). A tela não pode desistir antes dele.
+  test('o prazo da tela é maior que o pior caso do servidor', () => {
+    const server =
+      TURNSTILE_TIMEOUT_MS +
+      Math.max(VIACEP_TIMEOUT_MS, MELHOR_ENVIO_TIMEOUT_MS) +
+      READ_BUDGET_MS +
+      CREATE_BUDGET_MS
+    expect(INITIATE_DEADLINE_MS).toBeGreaterThan(server)
+  })
+
+  test('a resposta que chega antes do prazo vale', async () => {
+    vi.useFakeTimers()
+    json({ reference: REF, status: 'pending' })
+    const outcome = await initiateCheckoutPayment(pixInput)
+    expect(outcome).toMatchObject({ ok: true, reference: REF })
+    expect(sent().init.signal).toBeInstanceOf(AbortSignal)
+  })
+})
+
 describe('fetchCheckoutStatus', () => {
   const status: CheckoutStatus = { estado: 'aguardando' }
 
@@ -246,6 +336,13 @@ describe('fetchCheckoutStatus', () => {
     json(status)
     expect(await fetchCheckoutStatus(REF)).toEqual({ ok: true, status })
     expect(sent().init.cache).toBe('no-store')
+  })
+
+  // A rota do estado não lê login (a referência é a chave): o cookie só vai à própria loja.
+  test('o cookie vai só à própria loja (`credentials` explícito)', async () => {
+    json(status)
+    await fetchCheckoutStatus(REF)
+    expect(sent().init.credentials).toBe('same-origin')
   })
 
   test('a referência vai codificada na URL', async () => {
@@ -456,5 +553,16 @@ describe('fetchOpenPix', () => {
 describe('tipos', () => {
   test('a entrada do cliente cabe na entrada do servidor (inputSchema do initiate)', () => {
     expectTypeOf<InitiateInput>().toExtend<InitiatePaymentInput>()
+  })
+
+  // A prova é do `tsc`: com `any`, o `toEqualTypeOf` não compila.
+  test('knownFields devolve o tipo do objeto, só com as chaves do schema (nunca `any`)', () => {
+    const withCpf = { ...contact, cpf: CPF }
+    expectTypeOf(knownFields(contactSchema, withCpf)).toEqualTypeOf<{
+      name: string
+      phone: string
+    }>()
+    const maybe = null as CheckoutContact | null
+    expectTypeOf(knownFields(contactSchema, maybe)).toEqualTypeOf<CheckoutContact | null>()
   })
 })

@@ -10,7 +10,8 @@ export const TURNSTILE_TEST_SECRET_KEY = '1x0000000000000000000000000000000AA'
 const TEST_KEY = /^[123]x0+[A-Z]{2}$/
 
 const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
-const TIMEOUT_MS = 5_000
+/** Teto do `siteverify`; o prazo da tela para o pagamento conta com ele (`INITIATE_DEADLINE_MS`). */
+export const TIMEOUT_MS = 5_000
 const ERROR_CODE = /^[a-z-]{1,40}$/
 
 export type TurnstileEnv = { siteKey: string; secretKey: string }

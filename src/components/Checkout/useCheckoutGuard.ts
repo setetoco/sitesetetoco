@@ -10,17 +10,18 @@ import { cartSummary, toCartLines, type CartLineData } from '@/lib/cart/lines'
 import { contactSchema, deliverySchema, emailSchema } from '@/lib/checkout/contract'
 import type { Cart } from '@/payload-types'
 
-import { useCheckoutState, type CheckoutData } from './CheckoutState'
+import { shippingSchema, useCheckoutState, type CheckoutData } from './CheckoutState'
 
 /**
  * A Entrega está completa? E-mail válido, contato e endereço pelas regras da
- * tela e do servidor (`src/lib/checkout/contract.ts`) e um frete escolhido.
+ * tela e do servidor (`src/lib/checkout/contract.ts`) e um frete escolhido, no formato do
+ * estado (`shippingSchema`).
  */
 const hasCompleteDelivery = ({ email, contact, delivery, shipping }: CheckoutData) =>
   emailSchema.safeParse(email).success &&
   contactSchema.safeParse(contact).success &&
   deliverySchema.safeParse(delivery).success &&
-  shipping != null
+  shippingSchema.safeParse(shipping).success
 
 /**
  * Quem pode estar nesta tela do checkout (spec, "Telas" 11 e 14). Nada se decide

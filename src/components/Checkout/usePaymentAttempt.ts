@@ -51,6 +51,21 @@ export type AttemptEnd =
 
 const retry = (message: string): AttemptEnd => ({ kind: 'refused', step: 'retry', message })
 
+/** Quanto a tela espera o carrinho relido (o `refreshCart` do plugin não tem prazo). */
+const REFRESH_TIMEOUT_MS = 10_000
+
+/** O carrinho relido; sem resposta no prazo, como a falha (o que chegar depois ainda vale). */
+const refreshWithin = (refreshCart: () => Promise<unknown>) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, REFRESH_TIMEOUT_MS)
+    refreshCart()
+      .catch(() => undefined)
+      .finally(() => {
+        clearTimeout(timer)
+        resolve()
+      })
+  })
+
 /**
  * Uma tentativa de pagamento com o que a tela mostra (spec "Telas" 15 e 16), a parte igual
  * do "Gerar código Pix" e do "Pagar" do Cartão: o CPF da compradora em memória (sem ele, a
@@ -123,7 +138,7 @@ export function usePaymentAttempt({
         }
         // O resumo refeito pelo carrinho de agora (mudado em outra aba, preço novo), antes
         // de pedir o "Confirmar". Se ele não chegar, o painel não mostra o "Confirmar".
-        await refreshCart().catch(() => undefined)
+        await refreshWithin(refreshCart)
         return { kind: 'refused', step: 'confirm', message, productsCents: refused.cents }
       case 'delivery':
         requestFocus({ field: 'postalCode', message })
@@ -132,7 +147,7 @@ export function usePaymentAttempt({
       case 'cart':
         // O carrinho de agora: se já foi comprado, o vigia da loja o tira do navegador
         // (`PurchasedCartWatch`); se não chegar, a mensagem e o "Voltar ao carrinho".
-        await refreshCart().catch(() => undefined)
+        await refreshWithin(refreshCart)
         return { kind: 'refused', step: 'cart', message }
       case 'wait':
         watch.confirm(message, refused.reference)

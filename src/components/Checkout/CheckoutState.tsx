@@ -70,22 +70,23 @@ const KEY = 'checkout'
  */
 const VERSION = 2
 
+/** O frete escolhido, como é gravado e como a guarda do checkout o aceita. */
+const shippingFields = z.object({
+  service: z.enum(SHIPPING_SERVICES.map((s) => s.key)),
+  seenCents: z.number().int().nonnegative(),
+  minDays: z.number().int().nonnegative(),
+  maxDays: z.number().int().nonnegative(),
+  chegaAte: z.iso.date(),
+})
+export const shippingSchema = shippingFields.refine(({ minDays, maxDays }) => minDays <= maxDays)
+
 /** O formato gravado, sem o CPF; o que não passar (velho, corrompido) é descartado. */
 const storedSchema = z.object({
   version: z.literal(VERSION),
   email: z.string().nullable(),
   contact: contactSchema.nullable(),
   delivery: deliverySchema.nullable(),
-  shipping: z
-    .object({
-      service: z.enum(SHIPPING_SERVICES.map((s) => s.key)),
-      seenCents: z.number().int().nonnegative(),
-      minDays: z.number().int().nonnegative(),
-      maxDays: z.number().int().nonnegative(),
-      chegaAte: z.iso.date(),
-    })
-    .refine(({ minDays, maxDays }) => minDays <= maxDays)
-    .nullable(),
+  shipping: shippingSchema.nullable(),
 })
 
 /**
@@ -111,7 +112,7 @@ function readStored(): Partial<CheckoutData> {
 
 /**
  * Grava tudo menos o CPF: os campos um a um, nunca o objeto inteiro, e do
- * contato e do endereço só os campos do contrato.
+ * contato, do endereço e do frete só os campos do contrato.
  */
 function writeStored({ email, contact, delivery, shipping }: CheckoutData) {
   try {
@@ -122,7 +123,7 @@ function writeStored({ email, contact, delivery, shipping }: CheckoutData) {
         email,
         contact: knownFields(contactSchema, contact),
         delivery: knownFields(deliverySchema, delivery),
-        shipping,
+        shipping: knownFields(shippingFields, shipping),
       }),
     )
   } catch {
@@ -160,7 +161,10 @@ function createCheckoutStore() {
     read,
     readOnServer: () => null,
     save: (partial: Partial<CheckoutData>) => {
-      const next = { ...read(), ...partial }
+      // A chave passada sem valor (`undefined`) vale como vazia: fora do JSON gravado,
+      // ela faria o F5 descartar a Entrega inteira.
+      const given = Object.entries(partial).map(([key, value]) => [key, value ?? null])
+      const next: CheckoutData = { ...read(), ...Object.fromEntries(given) }
       set(next)
       writeStored(next)
     },

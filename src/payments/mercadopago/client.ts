@@ -70,7 +70,8 @@ const CREATE_OPTIONS: Options = {
   maxDelay: CREATE_MAX_DELAY_MS,
   retryOn: [423, 429, 500, 502, 503, 504],
 }
-const CREATE_BUDGET_MS = 25_000
+/** O prazo da tela para o pagamento (`INITIATE_DEADLINE_MS`) passa da soma dos tetos do servidor. */
+export const CREATE_BUDGET_MS = 25_000
 /**
  * Ler e buscar: uma repetição (10 s + 1 s + 10 s = 21 s), para caber nos 22 s que o
  * Mercado Pago dá ao webhook para responder. `maxDelay`: a espera de um 429 também é de 1 s.
@@ -83,7 +84,7 @@ const READ_OPTIONS: Options = {
 }
 const CANCEL_OPTIONS: Options = { timeout: 10_000, maxRetries: 0 }
 /** Tetos de ler/buscar e de cancelar: o tempo limite do SDK só vale até os cabeçalhos. */
-const READ_BUDGET_MS = 21_000
+export const READ_BUDGET_MS = 21_000
 const CANCEL_BUDGET_MS = 10_000
 
 const DAY_MS = 86_400_000

@@ -31,7 +31,7 @@ type QuoteResult =
   { ok: true; services: QuotedService[] } | { ok: false; reason: 'unavailable' | 'unauthorized' }
 
 /** Tempo máximo de espera pela cotação; depois disso, "agora não" ao cliente. */
-const TIMEOUT_MS = 8000
+export const TIMEOUT_MS = 8000
 
 /**
  * Preço do Melhor Envio (texto, ex.: `"9.94"`) em centavos inteiros, sem

@@ -145,6 +145,11 @@ describe('useCheckoutState', () => {
       { delivery: { ...DELIVERY, complement: 'Apto 12', cpf: CPF } as CheckoutDelivery },
       { delivery: { ...DELIVERY, complement: 'Apto 12' } },
     ],
+    [
+      'shipping',
+      { shipping: { ...SHIPPING, cpf: CPF } as CheckoutData['shipping'] },
+      { shipping: SHIPPING },
+    ],
   ])('CPF dentro de `%s` não chega ao sessionStorage', (_field, partial, stored) => {
     const { result } = renderState()
     act(() => result.current.save(partial))
@@ -186,6 +191,29 @@ describe('useCheckoutState', () => {
       shipping: SHIPPING,
       cpf: null,
     })
+  })
+
+  // A chave passada sem valor vale como vazia: sem isso, ela some do JSON gravado e o
+  // F5 descartaria a Entrega inteira (o formato gravado exige as 4 chaves).
+  test.each<[string, Partial<CheckoutData>]>([
+    ['shipping', { shipping: undefined }],
+    ['contact', { contact: undefined }],
+  ])('`%s` indefinido + F5: o resto da Entrega fica, a chave vem vazia', (field, partial) => {
+    const { result, unmount } = renderState()
+    act(() =>
+      result.current.save({
+        email: EMAIL,
+        contact: CONTACT,
+        delivery: DELIVERY,
+        shipping: SHIPPING,
+      }),
+    )
+    act(() => result.current.save(partial))
+    expect(result.current[field as keyof CheckoutData]).toBeNull()
+    unmount()
+
+    const reloaded = renderState().result
+    expect(reloaded.current).toMatchObject({ email: EMAIL, delivery: DELIVERY, [field]: null })
   })
 
   test('no HTML do servidor (e na hidratação): `hydrated` falso e nada lido', () => {
@@ -765,6 +793,7 @@ describe('useCheckoutGuard — o Pagamento', () => {
     ['endereço incompleto', { delivery: { ...DELIVERY, street: '' } }],
     ['sem frete escolhido', { shipping: null }],
     ['frete indefinido', { shipping: undefined }],
+    ['frete sem formato', { shipping: {} as CheckoutData['shipping'] }],
   ])('entrega incompleta (%s) → /checkout/entrega, sem pedido de foco', (_case, change) => {
     deliverySaved()
     const { result, rerender } = renderGuard('entrega', { cart: OK_CART })

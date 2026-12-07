@@ -22,6 +22,20 @@ import type { ShippingServiceKey } from '@/lib/shipping/services'
 const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
 const OFFLINE = 'Sem conexão. Confira a internet e tente de novo.'
 
+/**
+ * Quanto a tela espera pela resposta do pagamento. Passa do caminho mais longo do servidor
+ * com uma tentativa anterior a conferir (anti-robô 5 s + frete 8 s + leitura ou busca no
+ * Mercado Pago 21 s + criação 25 s = 59 s; o teste soma os tetos do código): a tela nunca
+ * desiste com o servidor ainda trabalhando. Mais de uma tentativa anterior pode passar
+ * disso (raro).
+ *
+ * PROVISÓRIO (decisão do dono, 06/12/2026): o prazo estourado vira o mesmo erro da rede
+ * caída, com o texto genérico e "Tentar de novo"; o servidor recusa a cobrança em dobro
+ * ("sendo confirmado"). O G10a-2 troca isso, no cartão, pelo "Não conseguimos confirmar
+ * se o pagamento passou." com "Conferir"; o branch não vai à produção entre os dois.
+ */
+export const INITIATE_DEADLINE_MS = 70_000
+
 type Pix = { qrCode: string; qrCodeBase64: string; expiresAt: string }
 
 /** Pagamento escolhido: Pix ou o token do cartão (número, validade e CVV nunca passam por aqui). */
@@ -100,28 +114,46 @@ function readPix(value: unknown): Pix | undefined {
   return { qrCode, qrCodeBase64, expiresAt }
 }
 
+/** Só os campos do contrato da forma escolhida (o que vier junto, como o emissor do Brick, fica). */
+const paymentOf = (payment: PaymentChoice): PaymentChoice =>
+  payment.method === 'pix'
+    ? { method: 'pix' }
+    : {
+        method: 'card',
+        token: payment.token,
+        paymentMethodID: payment.paymentMethodID,
+        installments: payment.installments,
+        holderCpf: payment.holderCpf,
+      }
+
 /** Corpo em JSON, ou `undefined` se não for JSON. */
 const readJson = (response: Response): Promise<unknown> => response.json().catch(() => undefined)
 
-/** Inicia o pagamento. Nunca lança: rede, plugin e servidor viram `InitiateOutcome`. */
+/**
+ * Inicia o pagamento. Nunca lança: rede, plugin, servidor e o prazo da resposta
+ * (`INITIATE_DEADLINE_MS`, que vale até o corpo chegar) viram `InitiateOutcome`.
+ */
 export async function initiateCheckoutPayment(input: InitiateInput): Promise<InitiateOutcome> {
-  // Só os campos do contrato, no nível de cima e dentro de `contact` e `delivery`: o
-  // que vier junto neles não vai ao servidor (o CPF do comprador, só em `payer.cpf`).
+  // Só os campos do contrato, no nível de cima e dentro de cada objeto: o que vier junto
+  // neles não vai ao servidor (o CPF do comprador, só em `payer.cpf`).
   const body = {
     cartID: input.cartID,
     secret: input.secret,
     currency: input.currency,
     customerEmail: input.customerEmail,
-    payment: input.payment,
-    payer: input.payer,
+    payment: paymentOf(input.payment),
+    payer: { cpf: input.payer.cpf },
     contact: knownFields(contactSchema, input.contact),
     delivery: knownFields(deliverySchema, input.delivery),
-    shipping: input.shipping,
+    shipping: { service: input.shipping.service, seenCents: input.shipping.seenCents },
     seenProductsCents: input.seenProductsCents,
     deviceId: input.deviceId,
     turnstileToken: input.turnstileToken,
   }
+  const controller = new AbortController()
+  const deadline = setTimeout(() => controller.abort(), INITIATE_DEADLINE_MS)
   let response: Response
+  let data: unknown
   try {
     // `credentials` como o provider do plugin nas chamadas à API dele.
     response = await fetch('/api/payments/mercadopago/initiate', {
@@ -130,11 +162,16 @@ export async function initiateCheckoutPayment(input: InitiateInput): Promise<Ini
       body: JSON.stringify(body),
       credentials: 'include',
       cache: 'no-store',
+      signal: controller.signal,
     })
+    data = await readJson(response)
   } catch {
-    return { ok: false, status: 0, message: OFFLINE }
+    return { ok: false, status: 0, message: controller.signal.aborted ? GENERIC : OFFLINE }
+  } finally {
+    clearTimeout(deadline)
   }
-  const data = await readJson(response)
+  // O corpo cortado pelo prazo também é falta de resposta.
+  if (controller.signal.aborted) return { ok: false, status: 0, message: GENERIC }
   const failed = { ok: false as const, status: response.status, message: GENERIC }
   if (!isObject(data)) return failed
 
@@ -235,7 +272,9 @@ export async function fetchCheckoutStatus(
 ): Promise<CheckoutStatusResult> {
   let response: Response
   try {
+    // A rota não lê login (a referência é a chave): o cookie só vai à própria loja.
     response = await fetch(`/checkout/estado?ref=${encodeURIComponent(ref)}`, {
+      credentials: 'same-origin',
       cache: 'no-store',
       signal,
     })

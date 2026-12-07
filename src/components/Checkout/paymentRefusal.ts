@@ -9,6 +9,8 @@ export const BLOCKED =
   'Não conseguimos carregar a verificação de segurança. Confira a internet, desative o bloqueador de anúncios para este site e tente de novo.'
 /** O texto genérico do cliente do pagamento (`api.ts`). */
 export const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
+/** O cartão em envio: no painel dele que voltou à tela e no do Pix (um pagamento por vez). */
+export const CARD_SENDING = 'Seu pagamento com cartão está sendo enviado. Aguarde a resposta.'
 
 /**
  * O que a tela faz com a recusa do `initiate` (o Pix e o Cartão leem a mesma; o efeito de
