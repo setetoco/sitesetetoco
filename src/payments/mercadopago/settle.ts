@@ -6,11 +6,12 @@ import {
   type PayloadRequest,
 } from 'payload'
 
+import { lockCart } from '@/collections/Carts/lockCart'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { DOUBLE_PAYMENT, STOCK_ISSUE } from '@/lib/orderIssue'
 import { idOf } from '@/lib/product/stock'
 import { safeErrorFields } from '@/lib/safeErrorFields'
-import type { Transaction } from '@/payload-types'
+import type { Cart, Transaction } from '@/payload-types'
 
 import type { PaymentResponse } from './client'
 
@@ -389,27 +390,10 @@ async function approve(
     }))
     // Carrinho da linha travada, não da leitura de antes (defesa: se alguém trocar o
     // carrinho da transação nesse meio-tempo, o UPDATE em READ COMMITTED devolve a versão
-    // já gravada). Troca atômica no carrinho: dois webhooks do mesmo carrinho ao mesmo
-    // tempo esperam um pelo outro aqui e só o 1º o marca como comprado.
+    // já gravada).
     const cartID = idOf((claimed as Transaction).cart)
-    const notMarked =
-      cartID !== undefined &&
-      !(await payload.db.updateOne({
-        collection: 'carts',
-        where: { and: [{ id: { equals: cartID } }, { purchasedAt: { exists: false } }] },
-        data: { purchasedAt: new Date().toISOString() },
-        options: { atomic: true },
-        req,
-      }))
-    // Não marcou porque já estava comprado. Carrinho com transação não se apaga pelo Payload
-    // (src/collections/Carts/); se sumiu direto do banco, também não marca, e aí é pedido normal.
     const doublePayment =
-      notMarked &&
-      !!(await payload.db.findOne({
-        collection: 'carts',
-        where: { id: { equals: cartID } },
-        req,
-      }))
+      cartID !== undefined && (await settleCart(req, cartID, claimed as Transaction, items))
     const outOfStock = !doublePayment && !(await takeStock(req, items))
     const issue = doublePayment ? DOUBLE_PAYMENT : outOfStock ? STOCK_ISSUE : undefined
 
@@ -475,6 +459,149 @@ async function approve(
     if (shouldCommit) await killTransaction(req)
     throw error
   }
+}
+
+type PaidLine = { product?: number; variant?: number; quantity: number }
+/** Produto e variação de uma linha (a mesma chave nas linhas do carrinho e no retrato). */
+const lineKey = (line: { product?: unknown; variant?: unknown }) =>
+  `${idOf(line.product) ?? ''}:${idOf(line.variant) ?? ''}`
+
+/**
+ * O carrinho da tentativa paga, com a linha dele travada (`lockCart`) até o commit da
+ * liquidação: dois pagamentos do mesmo carrinho e as edições do cliente (rotas de item do
+ * plugin, `lockCartEdits`) passam um por vez. Devolve se é pagamento em dobro.
+ * - Já comprado: em dobro, nada muda nele. Sumiu (apagado direto do banco): pedido normal.
+ * - Outro pagamento dele virou pedido depois de esta tentativa nascer (os dois Pix já
+ *   existiam): em dobro, nada sai do carrinho (o que foi pago já saiu pela outra).
+ * - Senão sai do carrinho só o que foi pago, o retrato da tentativa (decisão do dono,
+ *   07/12/2026): cada item e variação na quantidade paga, das linhas em ordem; a linha que
+ *   chega a 0 sai. Nada sobra: o carrinho vira comprado, como sempre. Sobra o que entrou
+ *   depois: o carrinho fica aberto com ele, para outra compra.
+ * Uma vez só: só a liquidação que tomou a tentativa (`processing`) chega aqui, na mesma
+ * transação do pedido. A gravação é direta no banco (sem os hooks do carrinho): a conferência
+ * de estoque e o subtotal do plugin poderiam recusar um pagamento já recebido.
+ */
+async function settleCart(
+  req: PayloadRequest,
+  cartID: number,
+  transaction: Transaction,
+  paid: PaidLine[],
+): Promise<boolean> {
+  const { payload } = req
+  if (!(await lockCart(req, cartID))) {
+    return !!(await payload.db.findOne({
+      collection: 'carts',
+      where: { id: { equals: cartID } },
+      req,
+    }))
+  }
+  if (await paidAfter(req, cartID, transaction)) return true
+  const cart = await payload.db.findOne<Cart>({
+    collection: 'carts',
+    where: { id: { equals: cartID } },
+    req,
+  })
+  const owed = new Map<string, number>()
+  for (const line of paid) owed.set(lineKey(line), (owed.get(lineKey(line)) ?? 0) + line.quantity)
+  const left: NonNullable<Cart['items']> = []
+  for (const line of cart?.items ?? []) {
+    const key = lineKey(line)
+    const taken = Math.min(owed.get(key) ?? 0, line.quantity)
+    owed.set(key, (owed.get(key) ?? 0) - taken)
+    if (line.quantity > taken) left.push({ ...line, quantity: line.quantity - taken })
+  }
+  if (left.length === 0) {
+    await payload.db.updateOne({
+      collection: 'carts',
+      where: { and: [{ id: { equals: cartID } }, { purchasedAt: { exists: false } }] },
+      data: { purchasedAt: new Date().toISOString() },
+      options: { atomic: true },
+      req,
+    })
+    return false
+  }
+  await payload.db.updateOne({
+    collection: 'carts',
+    where: { id: { equals: cartID } },
+    data: {
+      items: left.map((line) => ({
+        id: line.id,
+        product: idOf(line.product),
+        variant: idOf(line.variant),
+        quantity: line.quantity,
+      })),
+      subtotal: await subtotalOf(req, left),
+    },
+    req,
+  })
+  return false
+}
+
+/**
+ * Outro pagamento do mesmo carrinho virou pedido depois de esta tentativa nascer: as duas
+ * existiam ao mesmo tempo, então esta cobra de novo o que a outra já pagou. Uma tentativa
+ * criada depois do pedido da outra é compra nova (o que sobrou no carrinho).
+ */
+async function paidAfter(
+  req: PayloadRequest,
+  cartID: number,
+  transaction: Transaction,
+): Promise<boolean> {
+  const { payload } = req
+  const { docs } = await payload.find({
+    collection: 'transactions',
+    depth: 0,
+    pagination: false,
+    where: {
+      and: [
+        { cart: { equals: cartID } },
+        { id: { not_equals: transaction.id } },
+        { order: { exists: true } },
+      ],
+    },
+    req,
+  })
+  const orders = docs.map((tx) => idOf(tx.order)).filter((id) => id !== undefined)
+  if (orders.length === 0) return false
+  const { totalDocs } = await payload.count({
+    collection: 'orders',
+    where: {
+      and: [
+        { id: { in: orders } },
+        { createdAt: { greater_than_equal: transaction.createdAt } },
+      ],
+    },
+    req,
+  })
+  return totalDocs > 0
+}
+
+/** O subtotal do plugin para as linhas que sobraram (preço de agora, como o hook dele). */
+async function subtotalOf(
+  req: PayloadRequest,
+  lines: NonNullable<Cart['items']>,
+): Promise<number> {
+  let subtotal = 0
+  for (const line of lines) {
+    const variant = idOf(line.variant)
+    const product = idOf(line.product)
+    const doc =
+      variant !== undefined
+        ? await req.payload.db.findOne<{ id: number; priceInBRL?: number | null }>({
+            collection: 'variants',
+            where: { id: { equals: variant } },
+            req,
+          })
+        : product !== undefined
+          ? await req.payload.db.findOne<{ id: number; priceInBRL?: number | null }>({
+              collection: 'products',
+              where: { id: { equals: product } },
+              req,
+            })
+          : null
+    subtotal += (doc?.priceInBRL ?? 0) * line.quantity
+  }
+  return subtotal
 }
 
 /**

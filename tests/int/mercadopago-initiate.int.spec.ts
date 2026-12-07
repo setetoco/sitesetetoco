@@ -1397,6 +1397,15 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
       const { cart, old } = await unansweredAttempt(3)
       search = async () => {
         await payload.update({ collection: 'transactions', id: old.id, data: { status } })
+        // Aprovada pelo webhook, o carrinho (igual ao retrato pago) vira comprado na mesma
+        // liquidação: desde 07/12/2026 não existe tentativa paga com o carrinho intocado.
+        if (status === 'succeeded') {
+          await payload.db.updateOne({
+            collection: 'carts',
+            where: { id: { equals: cart.id } },
+            data: { purchasedAt: new Date().toISOString() },
+          })
+        }
         return []
       }
       const { result, txs } = await initiateOn(cart, PIX)
@@ -1474,12 +1483,21 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
               data: { purchasedAt: new Date().toISOString() },
               options: { atomic: true },
             })
-          : payload.db.updateOne({
-              collection: 'transactions',
-              where: { id: { equals: old.id } },
-              data: { status: 'succeeded' },
-              options: { atomic: true },
-            }))
+          : // Paga pelo webhook: o carrinho (igual ao retrato pago) vira comprado na mesma
+            // liquidação (desde 07/12/2026 não existe tentativa paga com o carrinho intocado).
+            Promise.all([
+              payload.db.updateOne({
+                collection: 'transactions',
+                where: { id: { equals: old.id } },
+                data: { status: 'succeeded' },
+                options: { atomic: true },
+              }),
+              payload.db.updateOne({
+                collection: 'carts',
+                where: { id: { equals: cart.id } },
+                data: { purchasedAt: new Date().toISOString() },
+              }),
+            ]))
         return payment
       }
       const { result, txs } = await initiateOn(cart, CARD)
@@ -3289,4 +3307,107 @@ describe('marca de pagamento em andamento no carrinho (G10a-2)', () => {
       expect((await markOf(cart.id))?.click ?? null).toBeNull()
     },
   )
+})
+
+/**
+ * Decisão do dono (07/12/2026): pagar um Pix tira do carrinho só o que foi pago; o que entrou
+ * depois fica para outra compra. A tentativa nova cobra só a sobra, e nunca de novo o que um
+ * pagamento anterior já pagou (o carrinho é conferido de novo com a linha dele travada).
+ */
+describe('carrinho com sobra depois de um pagamento: a tentativa nova cobra só a sobra', () => {
+  const restoreInventory = async (inventory: number | null | undefined) =>
+    payload.update({ collection: 'products', id: productID, data: { inventory } })
+
+  test('um Pix pago tirou 2 de 3 → a tentativa nova segue e cobra só 1 (não é "já comprado")', async () => {
+    const { inventory } = await payload.findByID({ collection: 'products', id: productID })
+    // Estoque próprio: os testes de cima deixam o do produto em qualquer valor.
+    await restoreInventory(10)
+    try {
+      const first = await initiate(PIX)
+      // id próprio: o MP falso devolve sempre o mesmo, e a liquidação acha a tentativa por ele.
+      const old = await payload.update({
+        collection: 'transactions',
+        id: first.txs[0]!.id,
+        data: { mercadopago: { ...first.txs[0]!.mercadopago, paymentId: `sobra-${Date.now()}` } },
+      })
+      // O cliente pôs mais 1 depois do Pix; o Pix (de 2) é pago.
+      await payload.update({
+        collection: 'carts',
+        id: first.cart.id,
+        data: { items: [{ product: productID, quantity: 3 }] },
+      })
+      await settlePayment(await createLocalReq({}, payload), {
+        id: old.mercadopago!.paymentId!,
+        status: 'approved',
+        status_detail: 'accredited',
+        transaction_amount: old.amount! / 100,
+        currency_id: 'BRL',
+        external_reference: old.mercadopago!.reference!,
+        payment_method_id: 'pix',
+      } as PaymentResponse)
+      const cart = await payload.findByID({ collection: 'carts', id: first.cart.id, depth: 0 })
+      expect(cart.items?.map((i) => i.quantity)).toEqual([1])
+      const { result, txs } = await initiateOn(cart, PIX)
+      expect(result).not.toHaveProperty('error')
+      const fresh = txs.find((t) => t.id !== old.id)!
+      expect(fresh.items?.map((i) => i.quantity)).toEqual([1])
+    } finally {
+      await restoreInventory(inventory)
+    }
+  })
+
+  test('o Pix anterior (de 2) vira pedido durante o pagamento novo e sobra 1 → 409 "total mudou" com o total da sobra; nada cobrado', async () => {
+    const { inventory } = await payload.findByID({ collection: 'products', id: productID })
+    // Estoque próprio: os testes de cima deixam o do produto em qualquer valor.
+    await restoreInventory(10)
+    try {
+      const { cart, old } = await stalePix(APPROVED)
+      await payload.update({
+        collection: 'carts',
+        id: cart.id,
+        data: { items: [{ product: productID, quantity: 3 }] },
+      })
+      const now = await payload.findByID({ collection: 'carts', id: cart.id, depth: 0 })
+      const { result, txs } = await initiateOn(now, CARD)
+      expect(result).toMatchObject({
+        error: true,
+        status: 409,
+        code: 'total_mudou',
+        details: { cents: PRICE_CENTS },
+      })
+      expect(calls).toHaveLength(1)
+      expect(txs.map((t) => t.id)).toEqual([old.id])
+      expect((await payload.findByID({ collection: 'carts', id: cart.id, depth: 0 })).items?.map((i) => i.quantity)).toEqual([1])
+    } finally {
+      await restoreInventory(inventory)
+    }
+  })
+
+  test('o carrinho muda entre a leitura e a criação da tentativa (um pagamento antigo saiu dele) → 409 "total mudou"; nada criado nem cobrado', async () => {
+    const { cart, old } = await stalePix(PIX_PENDING)
+    cancelPaid = async (id) => {
+      // No meio do pagamento novo: o carrinho perde 1 (como o webhook de outro pagamento).
+      await payload.db.updateOne({
+        collection: 'carts',
+        where: { id: { equals: cart.id } },
+        data: {
+          items: (cart.items ?? []).map((i) => ({
+            id: i.id,
+            product: productID,
+            quantity: i.quantity - 1,
+          })),
+        },
+      })
+      return { id, status: 'cancelled', status_detail: 'by_collector', external_reference: old.mercadopago!.reference! }
+    }
+    const { result, txs } = await initiateOn(cart, PIX)
+    expect(result).toMatchObject({
+      error: true,
+      status: 409,
+      code: 'total_mudou',
+      details: { cents: PRICE_CENTS },
+    })
+    expect(calls).toHaveLength(1)
+    expect(txs.map((t) => t.id)).toEqual([old.id])
+  })
 })

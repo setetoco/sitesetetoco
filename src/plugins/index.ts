@@ -12,6 +12,7 @@ import { refuseMergeWithPayment } from '@/collections/Carts/refuseMergeWithPayme
 import { refuseDeleteWithTransactions } from '@/collections/Carts/refuseDeleteWithTransactions'
 import { cartSecretFromHeader } from '@/collections/Carts/cartSecretFromHeader'
 import { guardCartStock } from '@/collections/Carts/guardCartStock'
+import { lockCartEdits } from '@/collections/Carts/lockCartEdits'
 import { ProductsCollection } from '@/collections/Products'
 import {
   revalidateCatalogOnChange,
@@ -216,7 +217,9 @@ export const plugins: Plugin[] = [
         fields: [...defaultCollection.fields, checkoutInFlightField],
         // No login, carrinho de convidado com pagamento (ou comprado) não é juntado ao da
         // conta (src/collections/Carts/refuseMergeWithPayment.ts); para na subida sem o endpoint.
-        endpoints: refuseMergeWithPayment(defaultCollection.endpoints),
+        // As edições de item travam a linha do carrinho, como o pagamento que tira dele o que
+        // foi pago (src/collections/Carts/lockCartEdits.ts).
+        endpoints: lockCartEdits(refuseMergeWithPayment(defaultCollection.endpoints)),
         hooks: {
           ...defaultCollection.hooks,
           // O segredo do convidado pelo cabeçalho, não pela URL (src/collections/Carts/).

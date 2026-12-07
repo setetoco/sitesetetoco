@@ -291,7 +291,7 @@ describe('webhook do Mercado Pago: assinatura', () => {
 })
 
 describe('webhook do Mercado Pago: liquidação', () => {
-  test('aprovado → 1 pedido com os itens da transação, carrinho comprado, estoque baixado', async () => {
+  test('aprovado → 1 pedido com os itens da transação; do carrinho sai só o que foi pago; estoque baixado', async () => {
     const id = nextId()
     const before = await stock(productID)
     const { tx, cart } = await pending(id, { quantity: 2 })
@@ -318,9 +318,11 @@ describe('webhook do Mercado Pago: liquidação', () => {
     ).toEqual([{ product: productID, quantity: 2 }])
     expect(orders.docs[0]!.stockIssue ?? null).toBeNull()
     expect(after.order).toBe(orders.docs[0]!.id)
-    expect(
-      (await payload.findByID({ collection: 'carts', id: cart.id, depth: 0 })).purchasedAt,
-    ).toBeTruthy()
+    // Decisão do dono (07/12/2026): pagou 2 de 9 → ficam 7, no carrinho aberto (antes, o
+    // carrinho inteiro virava comprado e as 7 sumiam sem pagamento).
+    const left = await payload.findByID({ collection: 'carts', id: cart.id, depth: 0 })
+    expect(left.purchasedAt ?? null).toBeNull()
+    expect(left.items?.map((i) => i.quantity)).toEqual([7])
     expect(await stock(productID)).toBe(before! - 2)
   })
 

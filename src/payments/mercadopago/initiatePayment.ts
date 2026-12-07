@@ -21,7 +21,8 @@ import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { QuoteDeps } from '@/lib/shipping/quote'
 import { SHIPPING_SERVICES, type ShippingServiceKey } from '@/lib/shipping/services'
 import { requestIp, verifyTurnstile } from '@/lib/turnstile'
-import type { Transaction } from '@/payload-types'
+import { idOf } from '@/lib/product/stock'
+import type { Cart, Transaction } from '@/payload-types'
 
 import { cartCharge, chargeFor, INSTALLMENTS_UNAVAILABLE, PaymentError, PURCHASED } from './amount'
 import { claimInFlight, releaseInFlight, renewInFlight } from './inFlight'
@@ -301,12 +302,58 @@ export function logOpenPix(req: PayloadRequest, tx: Transaction): void {
   })
 }
 
+/** 409 `total_mudou`: a tela mostra o total novo dos produtos e pede para confirmar. */
+const totalChanged = (cents: number) =>
+  new PaymentError(
+    `O total dos produtos mudou para ${formatBRL(cents)}. Confira o novo total e confirme.`,
+    409,
+    { code: 'total_mudou', details: { cents } },
+  )
+
 /**
- * Carrinho comprado agora: os outros Pix abertos dele são cancelados "se der" (ninguém
- * paga duas vezes); o que falhar vai para o log e a resposta é sempre 409 "já comprado".
+ * Um pagamento do carrinho virou pedido agora: comprado inteiro → 409 "já comprado"; com
+ * sobra (o que entrou depois do Pix pago fica no carrinho, decisão do dono de 07/12/2026) →
+ * 409 `total_mudou` com o total da sobra, e a tela relê o carrinho. Nunca cobra de novo o
+ * que foi pago.
+ */
+async function purchasedOrChanged(
+  req: PayloadRequest,
+  cartID: number | string,
+): Promise<PaymentError> {
+  const cart = await req.payload.db.findOne<Cart>({
+    collection: 'carts',
+    where: { id: { equals: cartID } },
+  })
+  if (!cart || cart.purchasedAt) return new PaymentError(PURCHASED, 409)
+  return totalChanged((await cartCharge(req, cart)).totalCents)
+}
+
+/** Produto e variação de uma linha (a mesma chave no carrinho e no retrato da cobrança). */
+const lineKey = (line: { product?: unknown; variant?: unknown }) =>
+  `${idOf(line.product) ?? ''}:${idOf(line.variant) ?? ''}`
+/** As quantidades por produto e variação, somadas (duas linhas do mesmo item contam juntas). */
+const unitsByItem = (lines: readonly { product?: unknown; variant?: unknown; quantity: number }[]) => {
+  const units = new Map<string, number>()
+  for (const line of lines) units.set(lineKey(line), (units.get(lineKey(line)) ?? 0) + line.quantity)
+  return units
+}
+/** O carrinho tem exatamente o que vai ser cobrado (mesmos itens, mesmas quantidades). */
+const sameItems = (
+  a: readonly { product?: unknown; variant?: unknown; quantity: number }[],
+  b: readonly { product?: unknown; variant?: unknown; quantity: number }[],
+) => {
+  const [x, y] = [unitsByItem(a), unitsByItem(b)]
+  return x.size === y.size && [...x].every(([key, units]) => y.get(key) === units)
+}
+
+/**
+ * Um pagamento do carrinho virou pedido agora: os outros Pix abertos dele são cancelados "se
+ * der" (ninguém paga duas vezes); o que falhar vai para o log, e a resposta é sempre 409
+ * (`purchasedOrChanged`: "já comprado", ou "total mudou" com a sobra).
  */
 async function refusePurchased(
   req: PayloadRequest,
+  cartID: number | string,
   client: MercadoPagoGateway,
   otherOpenPix: Transaction[],
 ): Promise<never> {
@@ -323,7 +370,7 @@ async function refusePurchased(
       })
     }
   }
-  throw new PaymentError(PURCHASED, 409)
+  throw await purchasedOrChanged(req, cartID)
 }
 
 /**
@@ -387,6 +434,7 @@ async function settlePreviousAttempts(
   if (applied.includes('order-created')) {
     await refusePurchased(
       req,
+      cartID,
       client,
       openPix.map((open) => open.tx),
     )
@@ -417,6 +465,7 @@ async function settlePreviousAttempts(
     if (result === 'paid') {
       await refusePurchased(
         req,
+        cartID,
         client,
         openPix.slice(i + 1).map((open) => open.tx),
       )
@@ -464,7 +513,7 @@ async function settlePreviousAttempts(
           })
         }
       }
-      if (ordered) throw new PaymentError(PURCHASED, 409)
+      if (ordered) throw await purchasedOrChanged(req, cartID)
       if (failed) throw new PaymentError(UNCONFIRMED, 503)
       // Nenhum pedido criado aqui e nenhuma falha: o createAttempt recusa pelo estado atual.
       continue
@@ -503,8 +552,18 @@ async function createAttempt(
   const shouldCommit = await initTransaction(req)
   try {
     if (!(await lockCart(req, cartID))) throw new PaymentError(PURCHASED, 409)
-    const docs = await attemptsOf(req, cartID, ['pending', 'processing', 'succeeded'])
-    if (docs.some((tx) => tx.status === 'succeeded')) throw new PaymentError(PURCHASED, 409)
+    // Com a linha travada, o carrinho ainda é o que vai ser cobrado? Um pagamento anterior que
+    // virou pedido no meio (webhook) tirou dele o que pagou: cobrar o retrato de antes cobraria
+    // de novo. Uma compra já paga com sobra no carrinho não impede: cobra-se a sobra.
+    const current = await payload.db.findOne<Cart>({
+      collection: 'carts',
+      where: { id: { equals: cartID } },
+      req,
+    })
+    if (!current || !sameItems(current.items ?? [], data.items ?? [])) {
+      throw await purchasedOrChanged(req, cartID)
+    }
+    const docs = await attemptsOf(req, cartID, ['pending', 'processing'])
     // A recusa aponta para a tentativa que a causou.
     const confirmingTx = docs.find((tx) => tx.status === 'processing' || isCard(tx))
     if (confirmingTx) throw confirming(confirmingTx.mercadopago?.reference)
@@ -572,11 +631,7 @@ export const initiatePayment =
       // Carrinho mudado em outra aba ou preço mudado no painel: a tela mostra o total novo
       // e pede para confirmar (como o `frete_mudou`), antes do frete e de mexer em qualquer Pix.
       if (totalCents !== parsed.data.seenProductsCents) {
-        throw new PaymentError(
-          `O total dos produtos mudou para ${formatBRL(totalCents)}. Confira o novo total e confirme.`,
-          409,
-          { code: 'total_mudou', details: { cents: totalCents } },
-        )
+        throw totalChanged(totalCents)
       }
       // Frete recotado com o CEP da entrega e todos os itens cobrados; recusado = nada gravado.
       const shipping = await shippingForCharge(
