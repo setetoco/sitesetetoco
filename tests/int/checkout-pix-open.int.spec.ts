@@ -294,7 +294,7 @@ async function pendingPix(opts: { customer?: User } = {}) {
     email,
     contact,
     delivery,
-    shipping: { service: shipping.service, seenCents: shipping.cents },
+    shipping: { service: shipping.service, seenCents: shipping.cents, seenMaxDays: shipping.maxDays },
   }
   return { cart, tx, reference, paymentId, expiresAt, body }
 }
@@ -350,6 +350,36 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
       expect(stored.status).toBe('cancelled')
     },
   )
+
+  // Decisão do dono (07/12/2026): o prazo que a tela mostra cresceu (o frete recotado chega
+  // depois) → o Pix antigo, que promete o prazo de antes, é cancelado como o que não bate mais.
+  test('prazo visto maior que o do Pix → { reference: null }, e o Pix é cancelado no MP', async () => {
+    const { body, tx, paymentId } = await pendingPix()
+    const longer = { ...body.shipping, seenMaxDays: body.shipping.seenMaxDays + 1 }
+    expect(await (await post({ ...body, shipping: longer })).json()).toEqual({ reference: null })
+    expect(mpCancels).toEqual([paymentId])
+    const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
+    expect(stored.status).toBe('cancelled')
+  })
+
+  test.each([
+    ['igual', 0],
+    ['menor (só o maior cancela)', -1],
+    ['sem ele (página de antes)', null],
+  ])('prazo visto %s → o mesmo código, nada cancelado', async (_, delta) => {
+    const { body, reference } = await pendingPix()
+    const { seenMaxDays, ...rest } = body.shipping
+    const shipping = delta === null ? rest : { ...rest, seenMaxDays: seenMaxDays + delta }
+    expect(await (await post({ ...body, shipping })).json()).toMatchObject({ reference })
+    expect(mpCancels).toEqual([])
+  })
+
+  test('prazo visto fora do formato → 400 { reference: null }, nada cancelado', async () => {
+    const { body } = await pendingPix()
+    const res = await post({ ...body, shipping: { ...body.shipping, seenMaxDays: -1 } })
+    expect(res.status).toBe(400)
+    expect(mpCancels).toEqual([])
+  })
 
   test.each([
     ['quantidade', 'quantity'],

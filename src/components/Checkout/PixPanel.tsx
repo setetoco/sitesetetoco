@@ -418,7 +418,11 @@ export function PixPanel({
       email,
       contact,
       delivery,
-      shipping: { service: shipping.service, seenCents: shipping.seenCents },
+      shipping: {
+        service: shipping.service,
+        seenCents: shipping.seenCents,
+        seenMaxDays: shipping.maxDays,
+      },
     })
   }, [
     outdated,

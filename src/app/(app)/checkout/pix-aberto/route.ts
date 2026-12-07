@@ -18,11 +18,13 @@ import type { Cart } from '@/payload-types'
 
 /**
  * Reabrir o Pix pendente (spec do checkout, Servidor 8): `POST /checkout/pix-aberto`
- * com `{ cartID, secret?, email, contact, delivery, shipping: { service, seenCents } }`,
+ * com `{ cartID, secret?, email, contact, delivery, shipping: { service, seenCents, seenMaxDays? } }`,
  * sem CPF. O servidor refaz a impressão do checkout (`checkoutFingerprint`) com os
  * itens e preços do banco e o frete gravado na tentativa; Pix pendente no MP,
  * dentro da validade, com a mesma impressão e o frete que a tela mostra
- * (`seenCents` igual ao gravado: o QR nunca cobra outro total que o do resumo) →
+ * (`seenCents` igual ao gravado: o QR nunca cobra outro total que o do resumo; `seenMaxDays`, o
+ * prazo máximo que a tela mostra, não maior que o gravado: o QR nunca promete um prazo menor que
+ * o da tela; decisão do dono, 07/12/2026) →
  * `{ reference, pix, days }` (`pix.totalCents`: o valor desta tentativa, para o QR dizer o
  * que ele cobra; `days`: o prazo gravado nela, para o resumo mostrar o deste Pix); senão `{ reference: null }` (a tela segue para um
  * pagamento novo, que confere o frete e cancela este).
@@ -43,6 +45,8 @@ const requestSchema = z.object({
   shipping: z.object({
     service: z.enum(SHIPPING_KEYS),
     seenCents: z.number().int().nonnegative(),
+    // Sem ele (página de antes), só o serviço e o valor são conferidos.
+    seenMaxDays: z.number().int().nonnegative().optional(),
   }),
 })
 
@@ -130,9 +134,12 @@ export async function POST(request: Request): Promise<Response> {
       if ((await cancelPix(req, client, tx)) === 'open') logOpenPix(req, tx)
       return none()
     }
+    const seen = parsed.data.shipping
     if (
-      shipping.service !== parsed.data.shipping.service ||
-      shipping.cents !== parsed.data.shipping.seenCents
+      shipping.service !== seen.service ||
+      shipping.cents !== seen.seenCents ||
+      // O prazo da tela cresceu (o frete recotado chega depois): o Pix promete o de antes.
+      (seen.seenMaxDays !== undefined && seen.seenMaxDays > shipping.maxDays)
     ) {
       return await stale()
     }

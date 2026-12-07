@@ -211,7 +211,7 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
       email: 'maria@exemplo.com',
       contact: CONTACT,
       delivery: DELIVERY,
-      shipping: { service: 'pac', seenCents: 2490 },
+      shipping: { service: 'pac', seenCents: 2490, seenMaxDays: PAC.maxDays },
     })
     expect(lastReopen()).toBe('checking')
     expect(skeleton()).toBeTruthy()

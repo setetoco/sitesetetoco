@@ -276,6 +276,7 @@ export function PaymentStep({
   const pixReopen = incomplete ? 'none' : reopen
   const service = shipping?.service
   const seenCents = shipping?.seenCents
+  const seenMaxDays = shipping?.maxDays
   // O "Pagar" do cartão em envio também é um pagamento acompanhado, como a espera do Pix.
   const card = useCardSend()
   // O cartão sem notícia: a resposta perdida, ou a espera da tentativa dele que acabou sem
@@ -293,7 +294,8 @@ export function PaymentStep({
 
   useEffect(() => {
     if (reopen !== 'checking' || !hydrated || cartID === undefined) return
-    if (!email || !contact || !delivery || !service || seenCents === undefined) return
+    if (!email || !contact || !delivery || !service) return
+    if (seenCents === undefined || seenMaxDays === undefined) return
     // Sem resposta no prazo, vale "nenhum", e a limpeza do efeito aborta o pedido pelo
     // controle daqui (sem `AbortSignal.any`, que falta antes do iOS 17.4).
     const controller = new AbortController()
@@ -305,7 +307,7 @@ export function PaymentStep({
         email,
         contact,
         delivery,
-        shipping: { service, seenCents },
+        shipping: { service, seenCents, seenMaxDays },
       },
       controller.signal,
     ).then(
@@ -337,6 +339,7 @@ export function PaymentStep({
     delivery,
     service,
     seenCents,
+    seenMaxDays,
     showPix,
     save,
     readLatest,

@@ -521,7 +521,7 @@ describe('PixPanel — o QR que não bate mais com o total', () => {
     expect(openPix).toHaveBeenCalledTimes(1)
     expect(openPix.mock.calls[0]![0]).toMatchObject({
       cartID: 42,
-      shipping: { service: 'pac', seenCents: 3190 },
+      shipping: { service: 'pac', seenCents: 3190, seenMaxDays: PAC.maxDays },
     })
 
     initiate.mockResolvedValueOnce({ status: 200, body: createdFor(8890) })
@@ -2194,7 +2194,11 @@ describe('Pix reaberto — só com o frete que o cliente vê', () => {
   test('frete visto igual ao da tentativa → reabre, e o QR diz o valor deste Pix', async () => {
     pixChargedWith(PAC.seenCents)
     await renderStep({ cpf: false })
-    expect(openPix.mock.calls[0]![0].shipping).toEqual({ service: 'pac', seenCents: 2490 })
+    expect(openPix.mock.calls[0]![0].shipping).toEqual({
+      service: 'pac',
+      seenCents: 2490,
+      seenMaxDays: PAC.maxDays,
+    })
     expect(pixRadio().checked).toBe(true)
     expect(
       within(panel()).getByRole('img', { name: /^QR Code do Pix de R\$\s81,90$/ }),
@@ -2215,7 +2219,11 @@ describe('Pix reaberto — só com o frete que o cliente vê', () => {
     )
     pixChargedWith(PAC.seenCents)
     await renderStep()
-    expect(openPix.mock.calls[0]![0].shipping).toEqual({ service: 'pac', seenCents: 3190 })
+    expect(openPix.mock.calls[0]![0].shipping).toEqual({
+      service: 'pac',
+      seenCents: 3190,
+      seenMaxDays: PAC.maxDays,
+    })
     expect(pixRadio().checked).toBe(false)
     expect(summaryShipping()).toMatch(/R\$\s31,90/)
     await choosePix()

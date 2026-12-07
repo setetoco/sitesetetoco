@@ -64,7 +64,7 @@ const openPixInput: OpenPixInput = {
   email: 'maria@example.com',
   contact,
   delivery,
-  shipping: { service: 'pac', seenCents: 2590 },
+  shipping: { service: 'pac', seenCents: 2590, seenMaxDays: 7 },
 }
 
 const fetchMock = vi.fn<typeof fetch>()
@@ -692,15 +692,23 @@ describe('fetchOpenPix', () => {
     expect(body.delivery).toEqual(delivery)
   })
 
-  // O estado do checkout guarda o frete com o prazo e a data: à rota vão só o serviço e
-  // o valor visto (ela não reabre um Pix que cobra outro frete).
-  test('o frete do corpo leva o serviço e o valor visto, só esses 2 campos', async () => {
+  // O estado do checkout guarda o frete com o prazo e a data: à rota vão só o serviço, o
+  // valor visto e o prazo máximo visto (ela não reabre um Pix que cobra outro frete nem um
+  // que promete um prazo menor que o da tela).
+  test('o frete do corpo leva o serviço, o valor e o prazo máximo vistos, só esses 3 campos', async () => {
     json({ reference: null })
     await fetchOpenPix({
       ...openPixInput,
-      shipping: { service: 'pac', seenCents: 2590, minDays: 5, maxDays: 7, chegaAte: '2026-11-26' },
+      shipping: {
+        service: 'pac',
+        seenCents: 2590,
+        seenMaxDays: 7,
+        minDays: 5,
+        maxDays: 7,
+        chegaAte: '2026-11-26',
+      },
     } as OpenPixInput)
-    expect(sent().body.shipping).toEqual({ service: 'pac', seenCents: 2590 })
+    expect(sent().body.shipping).toEqual({ service: 'pac', seenCents: 2590, seenMaxDays: 7 })
   })
 
   test('carrinho de conta (secret null) → o corpo vai sem secret (a rota recusaria null)', async () => {
