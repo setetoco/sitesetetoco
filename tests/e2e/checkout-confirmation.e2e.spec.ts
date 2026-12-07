@@ -131,6 +131,9 @@ test.describe('Confirmação do checkout', () => {
     await expect(main.getByRole('button', { name: 'Copiar código' })).toBeVisible()
     await expect(main).toContainText('Vale até')
     await expectAccessible(page)
+    // em 320 px, o código e o "Copiar código" cabem na coluna: nada passa da margem (14 px)
+    const copy = (await main.getByRole('button', { name: 'Copiar código' }).boundingBox())!
+    expect(copy.x + copy.width).toBeLessThanOrEqual(320 - 14)
 
     await page.setViewportSize({ width: 1440, height: 900 })
     status = { estado: 'cancelado' }

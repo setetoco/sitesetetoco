@@ -557,7 +557,8 @@ export function ConfirmationView({ reference }: { reference: string }) {
         <div className="grid gap-6 noscript:hidden">
           {shown === null && !stopped ? <ConfirmationSkeleton /> : null}
           {pendingPix ? (
-            <div ref={pixBlock} className="mx-auto w-full max-w-105 text-left">
+            // `min-w-0`: item de grade não encolhe abaixo do conteúdo (o código passava da margem em 320 px)
+            <div ref={pixBlock} className="mx-auto w-full max-w-105 min-w-0 text-left">
               <PixResult
                 key={pendingPix.qrCode}
                 pix={pendingPix}
