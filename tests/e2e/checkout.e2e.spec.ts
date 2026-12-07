@@ -650,7 +650,8 @@ test.describe('fluxos da compra', () => {
         message: CHANGED,
         details: { cents: NEW_CENTS },
       },
-      PIX_CREATED,
+      // o Pix gerado com o frete novo cobra o total novo (R$ 32,90 − 5% + R$ 31,90)
+      { ...PIX_CREATED, pix: { ...PIX, totalCents: 6316 } },
     )
     await answerStatus(page, AGUARDANDO)
     await cartToPayment(page)
