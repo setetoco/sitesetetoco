@@ -22,18 +22,8 @@ const mocks = vi.hoisted(() => ({
   find: vi.fn(),
   sendEmail: vi.fn(),
   logError: vi.fn(),
-  serverURL: vi.fn(),
 }))
 vi.mock('@payload-config', () => ({ default: {} }))
-/** A URL do site é a de verdade, salvo no teste que a faz falhar (`mocks.serverURL`). */
-vi.mock('@/utilities/getURL', async (importOriginal) => {
-  const real = await importOriginal<typeof import('@/utilities/getURL')>()
-  return {
-    ...real,
-    getServerSideURL: () =>
-      mocks.serverURL.getMockImplementation() ? mocks.serverURL() : real.getServerSideURL(),
-  }
-})
 vi.mock('payload', async (importOriginal) => ({
   ...(await importOriginal<typeof import('payload')>()),
   getPayload: async () => ({
@@ -110,12 +100,12 @@ describe('sendOrderAccessEmail', () => {
   })
 
   test('falha ao montar o link: o log traz o passo `link`, não `find` (a busca já deu certo)', async () => {
-    mocks.find.mockResolvedValue({ docs: [{ id: 7, accessToken: TOKEN, customerEmail: EMAIL }] })
-    mocks.serverURL.mockImplementation(() => {
-      throw Object.assign(new TypeError('Invalid URL'), { code: 'ERR_INVALID_URL' })
-    })
+    // Um e-mail com um caractere partido (metade de um par UTF-16) faz o
+    // `encodeURIComponent` do link lançar `URIError`.
+    const broken = `cliente\uD800@example.com`
+    mocks.find.mockResolvedValue({ docs: [{ id: 7, accessToken: TOKEN, customerEmail: broken }] })
 
-    expect(await sendOrderAccessEmail({ email: EMAIL, orderID: '7' })).toEqual({ success: true })
+    expect(await sendOrderAccessEmail({ email: broken, orderID: '7' })).toEqual({ success: true })
     expect(mocks.sendEmail).not.toHaveBeenCalled()
     expect(mocks.logError.mock.calls).toEqual([
       [
@@ -123,8 +113,7 @@ describe('sendOrderAccessEmail', () => {
           msg: 'Falha ao enviar o acesso ao pedido',
           orderID: '7',
           step: 'link',
-          errorName: 'TypeError',
-          code: 'ERR_INVALID_URL',
+          errorName: 'URIError',
         },
       ],
     ])

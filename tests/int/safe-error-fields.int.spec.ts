@@ -70,7 +70,7 @@ describe('safeErrorFields', () => {
       payload = await getPayload({ config: await config })
     })
 
-    test('a consulta do pedido com id fora da faixa traz o código 22003, e o log não leva os parâmetros', async () => {
+    test('a consulta do pedido com id fora da faixa traz o código 22003, e só o nome e o código saem (sem os parâmetros)', async () => {
       const error = await payload
         .find({
           collection: 'orders',

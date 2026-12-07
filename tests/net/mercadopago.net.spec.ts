@@ -245,7 +245,7 @@ describe('Mercado Pago no sandbox', () => {
     ).toBe(4)
   })
 
-  test('cartão OTHE: recusado no MP → webhook → transação failed, sem pedido', async () => {
+  test('cartão OTHE: recusado no MP (a tentativa fecha como failed) → webhook responde 200 e não cria pedido', async () => {
     const { result } = await pay({
       method: 'card',
       token: await cardToken('OTHE'),
