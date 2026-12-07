@@ -18,7 +18,16 @@ import { SCRIPT_TIMEOUT_MS } from './loadScript'
 import { watchBrickA11y } from './brickA11y'
 import { CardAlert } from './CardAlert'
 import { useCheckoutState } from './CheckoutState'
-import { CARD_SENDING, GENERIC } from './paymentRefusal'
+import { checkAttempt } from './attemptCheck'
+import {
+  CARD_SENDING,
+  CONFIRMING,
+  GENERIC,
+  LOST,
+  NOT_FOUND,
+  SLOW_SEND_MS,
+  STILL_PROCESSING,
+} from './paymentRefusal'
 import { UNCHECKED, type usePixWatch } from './PixPanel'
 import {
   useMercadoPago,
@@ -26,7 +35,7 @@ import {
   type CardFormData,
   type CardPaymentSettings,
 } from './useMercadoPago'
-import { usePaymentAttempt } from './usePaymentAttempt'
+import { cartSecret, usePaymentAttempt } from './usePaymentAttempt'
 
 /** O SDK ou o Brick não carregou (spec "Telas" 15, Falhas de carga): o Pix segue. */
 const FAILED = 'Não foi possível carregar o pagamento com cartão. Use o Pix ou tente de novo.'
@@ -325,11 +334,14 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
  * `retry`: o Brick fica pronto para outra tentativa; `confirm` (o valor mudou):
  * "Confirmar" monta o Brick com o valor novo; `wait` (uma tentativa em curso): sem o
  * Brick, e "Tentar de novo" o monta (enquanto a tela confere a tentativa, nenhum botão);
- * `cart`: "Voltar ao carrinho", sem o Brick.
+ * `cart`: "Voltar ao carrinho", sem o Brick; `check` (a resposta do "Pagar" se perdeu: não se
+ * sabe se cobrou): sem o Brick, "Conferir" pergunta pela tentativa do clique (`click`).
  */
 type CardProblem = {
   message: string
-  action: 'retry' | 'wait' | 'confirm' | 'cart'
+  action: 'retry' | 'wait' | 'confirm' | 'cart' | 'check'
+  /** No `check`: o código do clique cuja resposta se perdeu. */
+  click?: string
   /** No `confirm` do `total_mudou`: o total dos produtos que o servidor vai cobrar. */
   productsCents?: number
   /** A tela espera uma tentativa por esta mensagem: acabada a espera, o que houve entra no lugar. */
@@ -352,7 +364,12 @@ type CardAttempt = CardProblem | 'paid' | 'left'
  *   (a recusa segue à vista ao trocar de forma e voltar, até outro envio, do Cartão ou
  *   do Pix, ir ao servidor: `forget`);
  * - `paying`: do envio até a recusa; cobrado, até a tela sair para a Confirmação (o
- *   carrinho que chega comprado no meio não tira o cliente do Pagamento);
+ *   carrinho que chega comprado no meio não tira o cliente do Pagamento); com a resposta
+ *   perdida (`check`), até o "Conferir" concluir: pode ter cobrado;
+ * - `slow`: o envio sem resposta passou de `SLOW_SEND_MS` ("Ainda processando");
+ * - `check`: o "Conferir" (um por vez); `checking` diz se ele roda e se o servidor disse
+ *   que o pedido segue em andamento (`processing`);
+ * - `lost`: a resposta do último "Pagar" se perdeu e o "Conferir" ainda não concluiu;
  * - `sendingTotal`: o Total do Brick durante o envio (o valor que muda no meio dele,
  *   `frete_mudou` ou `total_mudou`, não monta um Brick novo antes do "Confirmar").
  */
@@ -360,6 +377,9 @@ export function useCardSend() {
   const [problem, setProblem] = useState<CardProblem | null>(null)
   const [sendingTotal, setSendingTotal] = useState<number | null>(null)
   const [paying, setPaying] = useState(false)
+  const [slow, setSlow] = useState(false)
+  const [checking, setChecking] = useState<'sent' | 'processing' | null>(null)
+  const checkingRef = useRef(false)
   const sendingRef = useRef<Promise<void> | null>(null)
   /** A recusa ainda não levou o foco (chegou agora, ou com o painel fora da tela). */
   const focusRef = useRef(false)
@@ -369,16 +389,20 @@ export function useCardSend() {
     setSendingTotal(totalCents)
     setProblem(null)
     setPaying(true)
+    const slowTimer = setTimeout(() => setSlow(true), SLOW_SEND_MS)
     const sending = run()
       .catch((): CardProblem => ({ message: GENERIC, action: 'retry' }))
       .then((found) => {
+        clearTimeout(slowTimer)
+        setSlow(false)
         setSendingTotal(null)
         // Cobrado, a trava fica: outro "Pagar" antes de a tela sair recebe esta Promise.
         if (found === 'paid') return
         sendingRef.current = null
         focusRef.current = found !== 'left'
         setProblem(found === 'left' ? null : found)
-        setPaying(false)
+        // Resposta perdida: pode ter cobrado; segue acompanhado até o "Conferir" concluir.
+        setPaying(found !== 'left' && found.action === 'check')
         throw new Error('cartão não cobrado')
       })
     sendingRef.current = sending
@@ -397,8 +421,24 @@ export function useCardSend() {
     focusRef.current = false
     return focus
   }, [])
+  /** O "Conferir": o que ele concluir entra no lugar da mensagem, com o foco. */
+  const check = useCallback(async (run: (processing: () => void) => Promise<CardProblem>) => {
+    if (checkingRef.current) return
+    checkingRef.current = true
+    setChecking('sent')
+    try {
+      const found = await run(() => setChecking('processing'))
+      focusRef.current = true
+      setProblem(found)
+      setPaying(found.action === 'check')
+    } finally {
+      checkingRef.current = false
+      setChecking(null)
+    }
+  }, [])
 
-  return { problem, sendingTotal, paying, send, forget, takeFocus }
+  const lost = problem?.action === 'check'
+  return { problem, sendingTotal, paying, slow, checking, lost, send, forget, takeFocus, check }
 }
 
 type CardPanelProps = {
@@ -473,6 +513,7 @@ export function CardPanel({
     attempt: tryPayment,
     container,
     productsCents,
+    cartID,
   } = usePaymentAttempt({ lines, turnstileSiteKey, watch })
 
   const { problem, sendingTotal, takeFocus } = card
@@ -553,6 +594,9 @@ export function CardPanel({
         return end.watched
           ? { message, action: 'wait', awaited: true }
           : { message, action: 'retry' }
+      case 'lost':
+        // Nunca "tente de novo" no cartão sem saber se cobrou: "Conferir" (G10a-2).
+        return { message: LOST, action: 'check', ...(end.click ? { click: end.click } : {}) }
       case 'cart':
       case 'retry':
         return { message, action: end.step }
@@ -563,6 +607,22 @@ export function CardPanel({
     setSentHere(true)
     return card.send(totalCents, () => pay(formData))
   }
+
+  /**
+   * "Conferir" (G10a-2): a tentativa do clique sem resposta. Achou → a tela a acompanha
+   * ("sendo confirmado"; paga → a Confirmação); nada → o Brick de volta, com a mensagem; sem
+   * resposta → a mesma mensagem e "Conferir" de novo.
+   */
+  const confer = (click: string) =>
+    card.check(async (processing): Promise<CardProblem> => {
+      const unknown: CardProblem = { message: LOST, action: 'check', click }
+      if (cartID === undefined) return unknown
+      const found = await checkAttempt({ cartID, secret: cartSecret(), click, processing })
+      if (found === 'unknown') return unknown
+      if (found === 'none') return { message: NOT_FOUND, action: 'retry' }
+      watch.confirm(CONFIRMING, found.reference)
+      return { message: CONFIRMING, action: 'wait', awaited: true }
+    })
   /**
    * O envio de um painel que já saiu da tela, sem resposta ou já cobrado (a tela está
    * saindo para a Confirmação): nada a pagar agora.
@@ -589,7 +649,10 @@ export function CardPanel({
         ? { ...problem, message: unconfirmed, ended: true }
         : waiting
           ? { message: CARD_SENDING, action: 'wait' }
-          : problem
+          : // O "Conferir" soube que o pedido segue no servidor.
+            problem?.action === 'check' && card.checking === 'processing'
+            ? { ...problem, message: STILL_PROCESSING }
+            : problem
   const brick = !view || view.action === 'retry'
   /** O botão que traz o Brick de volta (nenhum enquanto a tentativa é conferida). */
   const brickBack =
@@ -623,7 +686,8 @@ export function CardPanel({
           ref={messageRef}
           focusable
           tone={
-            !view.ended && (view.action === 'confirm' || view.action === 'wait')
+            !view.ended &&
+            (view.action === 'confirm' || view.action === 'wait' || view.action === 'check')
               ? 'warning'
               : 'error'
           }
@@ -641,6 +705,23 @@ export function CardPanel({
         >
           {brickBack}
         </Button>
+      ) : null}
+      {view?.action === 'check' && view.click ? (
+        <Button
+          variant="highlight"
+          size="lg"
+          pending={card.checking !== null}
+          onClick={() => void confer(view.click!)}
+          className="w-full justify-self-start sm:w-auto"
+        >
+          Conferir
+        </Button>
+      ) : null}
+      {/* O envio que passa de 10 s: o cliente não fecha a página no meio (texto do dono). */}
+      {card.slow ? (
+        <p role="status" className="text-sm text-pretty text-texto-secundario">
+          {STILL_PROCESSING}
+        </p>
       ) : null}
       {view?.action === 'cart' ? (
         <Button asChild variant="secondary" size="md" className="justify-self-start">

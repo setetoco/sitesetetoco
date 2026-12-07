@@ -60,12 +60,18 @@ vi.mock('@/components/Checkout/useTurnstile', () => ({
 const device = vi.hoisted(() => ({ id: undefined as string | undefined }))
 vi.mock('@/components/Checkout/useDeviceId', () => ({ useDeviceId: () => () => device.id }))
 /** O cliente do pagamento: sem Pix aberto; o `initiate` e o estado da compra vigiados. */
-const api = vi.hoisted(() => ({ initiate: vi.fn(), openPix: vi.fn(), status: vi.fn() }))
+const api = vi.hoisted(() => ({
+  initiate: vi.fn(),
+  openPix: vi.fn(),
+  status: vi.fn(),
+  attempt: vi.fn(),
+}))
 vi.mock('@/components/Checkout/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/Checkout/api')>()),
   initiateCheckoutPayment: api.initiate,
   fetchOpenPix: api.openPix,
   fetchCheckoutStatus: api.status,
+  fetchCheckoutAttempt: api.attempt,
 }))
 
 const PUBLIC_KEY = 'TEST-chave-publica-de-teste'
@@ -207,6 +213,8 @@ beforeEach(() => {
   api.openPix.mockResolvedValue(null)
   api.status.mockReset()
   api.status.mockResolvedValue({ ok: true, status: { estado: 'aguardando' } })
+  api.attempt.mockReset()
+  api.attempt.mockResolvedValue({ estado: 'nenhuma' })
   sessionStorage.setItem(
     'checkout',
     JSON.stringify({
@@ -881,6 +889,8 @@ describe('CardPanel — envio', () => {
       shipping: { service: 'pac', seenCents: 2490 },
       seenProductsCents: 6000,
       turnstileToken: 'token-1',
+      // o código do clique (G10a-2): um UUID novo por "Pagar"
+      click: expect.stringMatching(/^[0-9a-f-]{36}$/),
     })
   })
 
@@ -1265,6 +1275,142 @@ describe('CardPanel — envio', () => {
       await settle()
       expect(api.initiate).toHaveBeenCalledTimes(1)
       expect(focusedText()).toBe(UNAVAILABLE)
+    })
+
+    // G10a-2 (decisões do dono de 03, 06 e 07/12/2026): sem a resposta do "Pagar" não se
+    // sabe se cobrou. Nunca "tente de novo" no cartão: a mensagem e "Conferir", que pergunta
+    // pela tentativa daquele clique (`fetchCheckoutAttempt`).
+    describe('resposta perdida e "Conferir" (relógio falso)', () => {
+      const LOST = 'Não conseguimos confirmar se o pagamento passou. Não pague de novo.'
+      const NOT_FOUND = 'Não encontramos pagamento nesta compra. Você pode tentar de novo.'
+      const STILL = 'Ainda processando. Não feche esta página.'
+      const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo.'
+      const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+      const lostOutcome = {
+        ok: false,
+        status: 0,
+        message: 'Sem conexão. Confira a internet e tente de novo.',
+        lost: true,
+      }
+      const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+      const chooseNow = async (name: string) => {
+        act(() => fireEvent.click(radio(name)))
+        await advance(0)
+      }
+      const conferir = () => screen.getByRole('button', { name: 'Conferir' })
+      const clickConferir = async () => {
+        act(() => fireEvent.click(conferir()))
+        await advance(0)
+      }
+      afterEach(() => {
+        vi.useRealTimers()
+      })
+
+      /** O "Pagar" sem resposta: a tela na mensagem da resposta perdida; relógio falso daqui em diante. */
+      async function lost() {
+        api.initiate.mockResolvedValueOnce(lostOutcome)
+        await renderStep()
+        await choose('Cartão de crédito')
+        expect(await pay()).toBe('rejeitou')
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+      }
+
+      test('sem resposta: a mensagem com o foco e "Conferir", sem o Brick e sem "Tentar de novo"; o Pix mostra a mesma mensagem, sem gerar', async () => {
+        await lost()
+        expect(focusedText()).toBe(LOST)
+        expect(conferir()).toBeTruthy()
+        expect(brickPlace()).toBeNull()
+        expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
+        expect(guard.paying.at(-1)).toBe(true)
+        await chooseNow('Pix')
+        expect(within(pixPanel()).getByText(LOST)).toBeTruthy()
+        expect(within(pixPanel()).queryByRole('button', { name: 'Gerar código Pix' })).toBeNull()
+      })
+
+      test('cada "Pagar" leva um código de clique novo (UUID), e o "Conferir" pergunta pelo do último', async () => {
+        await lost()
+        const click = sent().click as string
+        expect(click).toMatch(UUID)
+        await clickConferir()
+        expect(api.attempt).toHaveBeenCalledWith({ cartID: 42, secret: null, click })
+      })
+
+      test('"Conferir" acha a tentativa do clique → a tela a acompanha ("sendo confirmado"); paga → a Confirmação', async () => {
+        await lost()
+        api.attempt.mockResolvedValueOnce({ estado: 'encontrada', reference: 'ref-perdida' })
+        api.status.mockResolvedValue({ ok: true, status: { estado: 'pago', pedido: 7 } })
+        await clickConferir()
+        await advance(0)
+        expect(api.status.mock.calls.map(([reference]) => reference)).toContain('ref-perdida')
+        expect(router.replace).toHaveBeenCalledWith('/checkout/confirmacao/ref-perdida')
+      })
+
+      test('"Conferir" com o pedido ainda processando no servidor: "Ainda processando", segue conferindo e nunca diz "Não encontramos pagamento"', async () => {
+        await lost()
+        api.attempt.mockResolvedValue({ estado: 'processando' })
+        await clickConferir()
+        expect(cardPanel()!.textContent).toContain(STILL)
+        await advance(60_000)
+        expect(cardPanel()!.textContent).not.toContain(NOT_FOUND)
+        expect(cardPanel()!.textContent).toContain(STILL)
+        expect(api.attempt.mock.calls.length).toBeGreaterThan(10)
+        expect(brickPlace()).toBeNull()
+
+        // o pedido termina com a tentativa gravada: a tela a acompanha
+        api.attempt.mockResolvedValue({ estado: 'encontrada', reference: 'ref-lenta' })
+        await advance(2_000)
+        expect(cardPanel()!.textContent).toContain(CONFIRMING)
+        expect(cardPanel()!.textContent).not.toContain(NOT_FOUND)
+      })
+
+      test('"Conferir" sem tentativa nem marca: repete por 10 s antes de concluir; depois, "Não encontramos pagamento" e o Brick de volta', async () => {
+        await lost()
+        await clickConferir()
+        await advance(9_999)
+        expect(cardPanel()!.textContent).not.toContain(NOT_FOUND)
+        expect(brickPlace()).toBeNull()
+        await advance(1)
+        await advance(0)
+        expect(focusedText()).toBe(NOT_FOUND)
+        expect(brickPlace()).not.toBeNull()
+        expect(api.attempt.mock.calls.length).toBeGreaterThanOrEqual(5)
+        expect(guard.paying.at(-1)).toBe(false)
+      })
+
+      test('"Conferir" que não alcança o servidor: a mesma mensagem e o "Conferir" de novo (nunca conclui nada)', async () => {
+        await lost()
+        api.attempt.mockResolvedValue(null)
+        await clickConferir()
+        await advance(0)
+        expect(cardPanel()!.textContent).toContain(LOST)
+        expect(cardPanel()!.textContent).not.toContain(NOT_FOUND)
+        expect(conferir().getAttribute('aria-disabled')).not.toBe('true')
+        expect(brickPlace()).toBeNull()
+      })
+
+      test('envio que passa de 10 s: "Ainda processando. Não feche esta página." sob o Brick, até a resposta', async () => {
+        let answer!: (outcome: unknown) => void
+        api.initiate.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+        await renderStep()
+        await choose('Cartão de crédito')
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+        let done!: Promise<unknown>
+        act(() => {
+          done = lastBrick()
+            .settings.callbacks.onSubmit(FORM as never)
+            .catch(() => undefined)
+        })
+        await advance(9_999)
+        expect(cardPanel()!.textContent).not.toContain(STILL)
+        await advance(1)
+        expect(cardPanel()!.textContent).toContain(STILL)
+        await act(async () => {
+          answer(charged('rejected', 'cc_rejected_other_reason'))
+          await done
+        })
+        await advance(0)
+        expect(cardPanel()!.textContent).not.toContain(STILL)
+      })
     })
 
     test('cobrado: outro "Pagar" antes de a tela sair não chama o servidor de novo', async () => {

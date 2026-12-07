@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from 'vitest'
 
 import {
+  fetchCheckoutAttempt,
   fetchCheckoutStatus,
   fetchOpenPix,
-  INITIATE_DEADLINE_MS,
   initiateCheckoutPayment,
   type InitiateInput,
   type InitiateOutcome,
@@ -15,6 +15,7 @@ import {
   type CheckoutContact,
   type CheckoutStatus,
 } from '@/lib/checkout/contract'
+import { PAYMENT_DEADLINE_MS } from '@/lib/checkout/deadline'
 import { TIMEOUT_MS as MELHOR_ENVIO_TIMEOUT_MS } from '@/lib/shipping/melhorEnvio'
 import { TIMEOUT_MS as VIACEP_TIMEOUT_MS } from '@/lib/shipping/viaCep'
 import { TIMEOUT_MS as TURNSTILE_TIMEOUT_MS } from '@/lib/turnstile'
@@ -58,6 +59,7 @@ const pixInput: InitiateInput = {
   shipping: { service: 'pac', seenCents: 2590 },
   seenProductsCents: 15000,
   turnstileToken: 'token-turnstile',
+  click: '6f1c2a9e-8b7d-4e3f-9a1b-2c3d4e5f6a7b',
 }
 
 const openPixInput: OpenPixInput = {
@@ -240,7 +242,8 @@ describe('initiateCheckoutPayment', () => {
   ])('%i do plugin, em inglês e sem error → o texto genérico em pt-BR', async (status, english) => {
     json({ message: english }, status)
     const outcome = await initiateCheckoutPayment(pixInput)
-    expect(outcome).toEqual({ ok: false, status, message: GENERIC })
+    // 4xx sem `error`: o plugin recusou antes do adaptador (nada cobrado); 5xx: não se sabe.
+    expect(outcome).toEqual({ ok: false, status, message: GENERIC, ...(status >= 500 ? { lost: true } : {}) })
     expect(JSON.stringify(outcome)).not.toContain(english)
   })
 
@@ -253,34 +256,43 @@ describe('initiateCheckoutPayment', () => {
     })
   })
 
-  test('corpo que não é JSON → o texto genérico', async () => {
+  // Resposta perdida (G10a-2): sem a resposta do servidor não se sabe se cobrou (`lost`).
+  test('corpo que não é JSON → o texto genérico, resposta perdida', async () => {
     fetchMock.mockResolvedValueOnce(new Response('<html>Bad Gateway</html>', { status: 502 }))
     expect(await initiateCheckoutPayment(pixInput)).toEqual({
       ok: false,
       status: 502,
       message: GENERIC,
+      lost: true,
     })
+  })
+
+  test('erro do servidor com error:true (a resposta dele, mesmo 5xx) → não é resposta perdida', async () => {
+    json({ error: true, status: 503, message: 'Pagamento indisponível no momento.' }, 503)
+    expect(await initiateCheckoutPayment(pixInput)).not.toHaveProperty('lost')
   })
 
   test.each([
     ['sem reference', { message: 'Pagamento iniciado.', status: 'pending' }],
     ['reference vazia', { reference: '', status: 'pending' }],
     ['sem status', { reference: REF }],
-  ])('200 %s → erro, nunca sucesso', async (_name, body) => {
+  ])('200 %s → erro, nunca sucesso (resposta perdida: não se sabe o que houve)', async (_name, body) => {
     json(body)
     expect(await initiateCheckoutPayment(pixInput)).toEqual({
       ok: false,
       status: 200,
       message: GENERIC,
+      lost: true,
     })
   })
 
-  test('rede caiu → mensagem de conexão, status 0', async () => {
+  test('rede caiu → mensagem de conexão, status 0, resposta perdida', async () => {
     offline()
     expect(await initiateCheckoutPayment(pixInput)).toEqual({
       ok: false,
       status: 0,
       message: OFFLINE,
+      lost: true,
     })
   })
 })
@@ -306,10 +318,10 @@ describe('initiateCheckoutPayment — prazo da resposta', () => {
     hung()
     let result: InitiateOutcome | undefined
     void initiateCheckoutPayment(pixInput).then((outcome) => (result = outcome))
-    await vi.advanceTimersByTimeAsync(INITIATE_DEADLINE_MS - 1)
+    await vi.advanceTimersByTimeAsync(PAYMENT_DEADLINE_MS - 1)
     expect(result).toBeUndefined()
     await vi.advanceTimersByTimeAsync(1)
-    expect(result).toEqual({ ok: false, status: 0, message: GENERIC })
+    expect(result).toEqual({ ok: false, status: 0, message: GENERIC, lost: true })
   })
 
   test('cabeçalhos antes do prazo e o corpo depois: também desiste no prazo (status 0, nunca o status dos cabeçalhos)', async () => {
@@ -322,8 +334,8 @@ describe('initiateCheckoutPayment — prazo da resposta', () => {
     })
     let result: InitiateOutcome | undefined
     void initiateCheckoutPayment(pixInput).then((outcome) => (result = outcome))
-    await vi.advanceTimersByTimeAsync(INITIATE_DEADLINE_MS)
-    expect(result).toEqual({ ok: false, status: 0, message: GENERIC })
+    await vi.advanceTimersByTimeAsync(PAYMENT_DEADLINE_MS)
+    expect(result).toEqual({ ok: false, status: 0, message: GENERIC, lost: true })
   })
 
   // O caminho mais longo do servidor com uma tentativa anterior a conferir, em fila: o
@@ -338,7 +350,7 @@ describe('initiateCheckoutPayment — prazo da resposta', () => {
       CANCEL_BUDGET_MS +
       READ_BUDGET_MS +
       CREATE_BUDGET_MS
-    expect(INITIATE_DEADLINE_MS).toBeGreaterThan(server)
+    expect(PAYMENT_DEADLINE_MS).toBeGreaterThan(server)
   })
 
   test('a resposta que chega antes do prazo vale', async () => {
@@ -347,6 +359,57 @@ describe('initiateCheckoutPayment — prazo da resposta', () => {
     const outcome = await initiateCheckoutPayment(pixInput)
     expect(outcome).toMatchObject({ ok: true, reference: REF })
     expect(sent().init.signal).toBeInstanceOf(AbortSignal)
+  })
+})
+
+// O "Conferir" do cartão (G10a-2): a tentativa do clique, pelo carrinho da tela.
+describe('fetchCheckoutAttempt', () => {
+  const input = { cartID: 12, secret: 'segredo-do-carrinho', click: pixInput.click }
+
+  test('POST à rota da loja com o carrinho e o código do clique, sem cache e com o cookie só da loja', async () => {
+    json({ estado: 'nenhuma' })
+    await fetchCheckoutAttempt(input)
+    const { url, init, body } = sent()
+    expect(url).toBe('/checkout/tentativa')
+    expect(init.method).toBe('POST')
+    expect(init.cache).toBe('no-store')
+    expect(init.credentials).toBe('same-origin')
+    expect(body).toEqual(input)
+  })
+
+  test('carrinho de conta (secret null) → o corpo vai sem secret', async () => {
+    json({ estado: 'nenhuma' })
+    await fetchCheckoutAttempt({ ...input, secret: null })
+    expect(sent().body).toEqual({ cartID: 12, click: input.click })
+  })
+
+  test.each([
+    [{ estado: 'encontrada', reference: REF }, { estado: 'encontrada', reference: REF }],
+    [{ estado: 'processando' }, { estado: 'processando' }],
+    [{ estado: 'nenhuma' }, { estado: 'nenhuma' }],
+    [{ estado: 'nenhuma', extra: 1 }, { estado: 'nenhuma' }],
+  ])('%j → %j', async (reply, expected) => {
+    json(reply)
+    expect(await fetchCheckoutAttempt(input)).toEqual(expected)
+  })
+
+  test.each([
+    ['encontrada sem referência', { estado: 'encontrada' }],
+    ['estado desconhecido', { estado: 'paga' }],
+    ['não é objeto', ['nenhuma']],
+  ])('%s → null (a tela não conclui nada)', async (_, reply) => {
+    json(reply)
+    expect(await fetchCheckoutAttempt(input)).toBeNull()
+  })
+
+  test.each([400, 404, 503])('%i → null', async (code) => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: code }))
+    expect(await fetchCheckoutAttempt(input)).toBeNull()
+  })
+
+  test('rede caiu → null', async () => {
+    offline()
+    expect(await fetchCheckoutAttempt(input)).toBeNull()
   })
 })
 

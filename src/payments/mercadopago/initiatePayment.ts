@@ -11,7 +11,7 @@ import { z } from 'zod'
 import { lockCart } from '@/collections/Carts/lockCart'
 import { brand } from '@/lib/brand'
 import { cpfSchema } from '@/lib/brFields'
-import { contactSchema, deliverySchema, emailSchema } from '@/lib/checkout/contract'
+import { clickSchema, contactSchema, deliverySchema, emailSchema } from '@/lib/checkout/contract'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { shippingForCharge } from '@/lib/checkout/shippingCharge'
@@ -24,6 +24,7 @@ import { requestIp, verifyTurnstile } from '@/lib/turnstile'
 import type { Transaction } from '@/payload-types'
 
 import { cartCharge, chargeFor, INSTALLMENTS_UNAVAILABLE, PaymentError, PURCHASED } from './amount'
+import { claimInFlight, releaseInFlight } from './inFlight'
 import type {
   MercadoPagoGateway,
   GatewayCreateInput,
@@ -98,6 +99,8 @@ const inputSchema = z.object({
   // Identificação do aparelho (script de segurança do MP): nunca bloqueia. Inválida ou
   // acima do teto é descartada e o pagamento segue sem ela.
   deviceId: z.string().max(ID_MAX).optional().catch(undefined),
+  // O código do clique (UUID da tela): a marca de "em andamento" e o "Conferir" (G10a-2).
+  click: clickSchema,
 })
 
 /** O que o `inputSchema` aceita: o cliente do navegador (`Checkout/api.ts`) prova no teste que cabe. */
@@ -553,6 +556,8 @@ export const initiatePayment =
     let paymentSent = false // createPayment chamado: daqui em diante o pagamento pode existir
     let paymentCreated = false
     let method: 'pix' | 'card' | undefined
+    /** O clique cuja marca de "em andamento" este pedido tomou (apagada no fim). */
+    let claimed: string | undefined
     try {
       // Mensagem padrão só desta validação (o locale global do zod fica como está).
       const parsed = inputSchema.safeParse(req.data, { error: () => INVALID_INPUT })
@@ -563,6 +568,11 @@ export const initiatePayment =
       if (!emailSchema.safeParse(data.customerEmail).success) {
         throw new PaymentError('Informe um e-mail válido para receber o pedido.')
       }
+      // A marca de "em andamento" no começo, antes do anti-robô, do frete e de tudo no MP
+      // (G10a-2): o "Conferir" da tela enxerga este pedido desde já. Outro clique em curso no
+      // mesmo carrinho → "em andamento", sem tocar na marca dele.
+      if (!(await claimInFlight(payload, data.cart.id, parsed.data.click))) throw inProgress(null)
+      claimed = parsed.data.click
       // Turnstile antes de ler o carrinho e de falar com o MP: robô não gasta nada além disso.
       const deps = checkoutDeps()
       const human = await verifyTurnstile(parsed.data.turnstileToken, requestIp(req.headers), {
@@ -633,6 +643,8 @@ export const initiatePayment =
         // Com o CPF do comprador (nota fiscal e etiqueta; só o admin o lê): no cartão, ao MP
         // vai o do titular, que pode ser outra pessoa.
         contact: { ...contact, cpf: payer.cpf },
+        // O "Conferir" da tela acha esta tentativa pelo clique (`/checkout/tentativa`).
+        checkoutClick: parsed.data.click,
         // Sem CPF: reabrir o Pix pendente (`/checkout/pix-aberto`) só com o mesmo checkout.
         checkoutFingerprint: checkoutFingerprint({
           email: data.customerEmail,
@@ -820,5 +832,8 @@ export const initiatePayment =
             ? 'Não foi possível confirmar o pagamento. Aguarde um instante e tente de novo.'
             : 'Não foi possível iniciar o pagamento. Tente de novo.',
       }
+    } finally {
+      // Com a tentativa gravada (ou nada a cobrar), a marca sai; só a deste clique.
+      if (claimed) await releaseInFlight(payload, data.cart.id, claimed)
     }
   }

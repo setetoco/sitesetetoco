@@ -2,10 +2,12 @@ import {
   contactSchema,
   deliverySchema,
   knownFields,
+  type CheckoutAttempt,
   type CheckoutContact,
   type CheckoutDelivery,
   type CheckoutStatus,
 } from '@/lib/checkout/contract'
+import { PAYMENT_DEADLINE_MS } from '@/lib/checkout/deadline'
 import type { ShippingServiceKey } from '@/lib/shipping/services'
 
 /**
@@ -22,21 +24,6 @@ import type { ShippingServiceKey } from '@/lib/shipping/services'
 const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
 const OFFLINE = 'Sem conexão. Confira a internet e tente de novo.'
 
-/**
- * Quanto a tela espera pela resposta do pagamento. Passa do caminho mais longo do servidor
- * com uma tentativa anterior a conferir, o Pix na tela trocado pelo cartão (anti-robô 5 s +
- * frete 8 s + leitura do Pix no Mercado Pago 21 s + cancelamento 10 s + nova leitura, se o
- * cancelamento falhar, 21 s + criação 25 s = 90 s; o teste soma os tetos do código): a tela
- * não desiste com o servidor ainda trabalhando. Fica de fora o carrinho com mais de uma
- * tentativa anterior a conferir (ex.: o Pix na tela e outra tentativa sem resposta, que
- * soma uma busca de 21 s), raro.
- *
- * PROVISÓRIO (decisão do dono, 06/12/2026): o prazo estourado vira o mesmo erro da rede
- * caída, com o texto genérico e "Tentar de novo"; o servidor recusa a cobrança em dobro
- * ("sendo confirmado"). O G10a-2 troca isso, no cartão, pelo "Não conseguimos confirmar
- * se o pagamento passou." com "Conferir"; o branch não vai à produção entre os dois.
- */
-export const INITIATE_DEADLINE_MS = 100_000
 
 type Pix = { qrCode: string; qrCodeBase64: string; expiresAt: string }
 
@@ -68,6 +55,8 @@ export type InitiateInput = {
   seenProductsCents: number
   deviceId?: string
   turnstileToken: string
+  /** O código deste clique (`crypto.randomUUID`): o "Conferir" pergunta por ele. */
+  click: string
 }
 
 export type InitiateOutcome =
@@ -86,12 +75,27 @@ export type InitiateOutcome =
       message: string
       code?: string
       details?: Record<string, unknown>
+      /**
+       * Resposta perdida: sem a resposta do servidor não se sabe se o pagamento foi criado
+       * (rede caída, prazo de `PAYMENT_DEADLINE_MS` estourado, corpo que não é JSON, 5xx sem
+       * a recusa do servidor, sucesso sem referência). A recusa do plugin antes do adaptador
+       * (4xx sem `error`) e toda recusa do servidor (`error: true`) não são.
+       */
+      lost?: true
     }
 
 export type CheckoutStatusResult =
   | { ok: true; status: CheckoutStatus }
   /** 400/404: referência inválida; outro (503, 0 = sem conexão): tentar de novo depois. */
   | { ok: false; httpStatus: number }
+
+/** Corpo do `POST /checkout/tentativa` (o "Conferir"). */
+export type CheckoutAttemptInput = {
+  cartID: number
+  /** Carrinho de convidado; o de conta vai sem (`null`). */
+  secret: string | null
+  click: string
+}
 
 /** Corpo do `POST /checkout/pix-aberto`: sem CPF. */
 export type OpenPixInput = {
@@ -133,7 +137,8 @@ const readJson = (response: Response): Promise<unknown> => response.json().catch
 
 /**
  * Inicia o pagamento. Nunca lança: rede, plugin, servidor e o prazo da resposta
- * (`INITIATE_DEADLINE_MS`, que vale até o corpo chegar) viram `InitiateOutcome`.
+ * (`PAYMENT_DEADLINE_MS`, o mesmo da marca de "em andamento" do servidor, que vale até o
+ * corpo chegar) viram `InitiateOutcome`.
  */
 export async function initiateCheckoutPayment(input: InitiateInput): Promise<InitiateOutcome> {
   // Só os campos do contrato, no nível de cima e dentro de cada objeto: o que vier junto
@@ -151,9 +156,10 @@ export async function initiateCheckoutPayment(input: InitiateInput): Promise<Ini
     seenProductsCents: input.seenProductsCents,
     deviceId: input.deviceId,
     turnstileToken: input.turnstileToken,
+    click: input.click,
   }
   const controller = new AbortController()
-  const deadline = setTimeout(() => controller.abort(), INITIATE_DEADLINE_MS)
+  const deadline = setTimeout(() => controller.abort(), PAYMENT_DEADLINE_MS)
   let response: Response
   let data: unknown
   try {
@@ -168,14 +174,16 @@ export async function initiateCheckoutPayment(input: InitiateInput): Promise<Ini
     })
     data = await readJson(response)
   } catch {
-    return { ok: false, status: 0, message: controller.signal.aborted ? GENERIC : OFFLINE }
+    const message = controller.signal.aborted ? GENERIC : OFFLINE
+    return { ok: false, status: 0, message, lost: true }
   } finally {
     clearTimeout(deadline)
   }
   // O corpo cortado pelo prazo também é falta de resposta.
-  if (controller.signal.aborted) return { ok: false, status: 0, message: GENERIC }
+  if (controller.signal.aborted) return { ok: false, status: 0, message: GENERIC, lost: true }
   const failed = { ok: false as const, status: response.status, message: GENERIC }
-  if (!isObject(data)) return failed
+  const lost = { ...failed, lost: true as const }
+  if (!isObject(data)) return lost
 
   if (data.error === true) {
     const { status, message, code, details } = data
@@ -187,9 +195,11 @@ export async function initiateCheckoutPayment(input: InitiateInput): Promise<Ini
       ...(isObject(details) ? { details } : {}),
     }
   }
+  // 4xx sem `error`: o plugin recusou antes do adaptador (nada cobrado); 5xx: não se sabe.
+  if (!response.ok) return response.status >= 500 ? lost : failed
   // Sem referência não há como seguir para a Confirmação: é erro, nunca sucesso.
   const { reference, status, statusDetail } = data
-  if (!response.ok || !isText(reference) || !isText(status)) return failed
+  if (!isText(reference) || !isText(status)) return lost
   const pix = readPix(data.pix)
   const ticketUrl =
     isObject(data.pix) && isText(data.pix.ticketUrl) ? data.pix.ticketUrl : undefined
@@ -304,6 +314,44 @@ export async function fetchCheckoutStatus(
       ...(pix ? { pix } : {}),
       ...(resumo ? { resumo } : {}),
     },
+  }
+}
+
+const ATTEMPT_STATES: readonly CheckoutAttempt['estado'][] = ['encontrada', 'processando', 'nenhuma']
+
+/**
+ * A tentativa de um clique (`POST /checkout/tentativa`, o "Conferir"): `CheckoutAttempt`, ou
+ * `null` quando não se sabe (sem conexão, erro, resposta fora do contrato: a tela não conclui
+ * nada).
+ */
+export async function fetchCheckoutAttempt(
+  input: CheckoutAttemptInput,
+): Promise<CheckoutAttempt | null> {
+  const body = {
+    cartID: input.cartID,
+    ...(input.secret ? { secret: input.secret } : {}),
+    click: input.click,
+  }
+  try {
+    // Para o carrinho de conta a rota lê o login: o cookie, só da própria loja.
+    const response = await fetch('/checkout/tentativa', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      credentials: 'same-origin',
+      cache: 'no-store',
+    })
+    if (!response.ok) return null
+    const data = await readJson(response)
+    if (!isObject(data) || !ATTEMPT_STATES.includes(data.estado as CheckoutAttempt['estado'])) {
+      return null
+    }
+    if (data.estado === 'encontrada') {
+      return isText(data.reference) ? { estado: 'encontrada', reference: data.reference } : null
+    }
+    return { estado: data.estado as 'processando' | 'nenhuma' }
+  } catch {
+    return null
   }
 }
 

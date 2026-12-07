@@ -246,6 +246,7 @@ describe('POST /api/payments/mercadopago/initiate de verdade (config da loja)', 
       shipping: { service: shipping.service, seenCents: shipping.cents },
       seenProductsCents: 5000,
       turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX',
+      click: crypto.randomUUID(),
     }
   }
   /** Rede e Mercado Pago vigiados: a Cloudflare falsa recusa o Turnstile, o MP nunca é chamado. */

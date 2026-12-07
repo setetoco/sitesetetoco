@@ -681,6 +681,7 @@ export interface Transaction {
     cpf?: string | null;
   };
   checkoutFingerprint?: string | null;
+  checkoutClick?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -704,6 +705,10 @@ export interface Cart {
   status?: ('active' | 'purchased' | 'abandoned') | null;
   subtotal?: number | null;
   currency?: 'BRL' | null;
+  checkoutInFlight?: {
+    click?: string | null;
+    until?: string | null;
+  };
   updatedAt: string;
   createdAt: string;
 }
@@ -2523,6 +2528,12 @@ export interface CartsSelect<T extends boolean = true> {
   status?: T;
   subtotal?: T;
   currency?: T;
+  checkoutInFlight?:
+    | T
+    | {
+        click?: T;
+        until?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
 }
@@ -2670,6 +2681,7 @@ export interface TransactionsSelect<T extends boolean = true> {
         cpf?: T;
       };
   checkoutFingerprint?: T;
+  checkoutClick?: T;
   updatedAt?: T;
   createdAt?: T;
 }

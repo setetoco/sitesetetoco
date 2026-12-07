@@ -116,6 +116,7 @@ async function pay(
     shipping: { service: SHIPPING.service, seenCents: shippingCents },
     seenProductsCents: PRICE_CENTS,
     turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX',
+    click: crypto.randomUUID(),
   }
   const result = await adapter.initiatePayment({
     data: {

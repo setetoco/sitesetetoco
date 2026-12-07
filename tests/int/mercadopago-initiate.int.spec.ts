@@ -3,6 +3,7 @@ import { createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import config from '@/payload.config'
+import { PAYMENT_DEADLINE_MS } from '@/lib/checkout/deadline'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
 import { chargeFor, PaymentError } from '@/payments/mercadopago/amount'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
@@ -180,7 +181,8 @@ const TURNSTILE_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX'
 
 /**
  * O que a tela manda além do pagamento, válido por padrão: contato, entrega, frete
- * visto, total dos produtos visto, token do Turnstile e, no cartão, o CPF do titular.
+ * visto, total dos produtos visto, token do Turnstile, o código do clique e, no cartão, o
+ * CPF do titular.
  * O teste sobrescreve (`campo: undefined` tira o campo). Corpo que não é objeto vai
  * como está.
  */
@@ -195,6 +197,8 @@ function withCheckout(paymentData: unknown, seenProductsCents: number): unknown 
     shipping: { service: shipping.service, seenCents: shipping.cents },
     seenProductsCents,
     turnstileToken: TURNSTILE_TOKEN,
+    // Um código novo por "Pagar", como a tela (`crypto.randomUUID`).
+    click: crypto.randomUUID(),
     ...data,
     ...(payment?.method === 'card' && !('holderCpf' in payment)
       ? { payment: { ...payment, holderCpf: CPF } }
@@ -1342,7 +1346,13 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
       }
       return result
     }) as never)
-    const results = (await Promise.all([initiateOn(cart, CARD), initiateOn(cart, CARD)])).map(
+    // O mesmo clique nas duas (a marca do carrinho deixa passar o próprio código): é a trava
+    // do carrinho na criação que segura a 2ª. Com cliques diferentes, a marca recusa antes
+    // ("marca de pagamento em andamento", abaixo).
+    const click = crypto.randomUUID()
+    const results = (
+      await Promise.all([initiateOn(cart, { ...CARD, click }), initiateOn(cart, { ...CARD, click })])
+    ).map(
       (r) => r.result as { error?: boolean; status?: number; message?: string },
     )
     expect(arrived).toBe(2)
@@ -3044,5 +3054,113 @@ describe('chamada sem resposta: a marca fica no banco, na própria tentativa', (
     expect(after.map((tx) => tx.status)).toEqual(['succeeded'])
     expect(after[0]!.mercadopago?.paymentId).toBe(orderId)
     expect(after[0]!.order).toBeTruthy()
+  })
+})
+
+describe('marca de pagamento em andamento no carrinho (G10a-2)', () => {
+  const newCart = () =>
+    payload.create({
+      collection: 'carts',
+      data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
+    })
+  const markOf = async (id: number) =>
+    (await payload.db.findOne<Cart>({ collection: 'carts', where: { id: { equals: id } } }))
+      ?.checkoutInFlight
+  const setMark = (id: number, click: string, until: Date) =>
+    payload.db.updateOne({
+      collection: 'carts',
+      where: { id: { equals: id } },
+      data: { checkoutInFlight: { click, until: until.toISOString() } },
+    })
+  /** O anti-robô sem resposta até `release()`: o pedido para logo depois de gravar a marca. */
+  function holdTurnstile() {
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    siteverify = async () => {
+      await held
+      return Response.json({ success: true })
+    }
+    return () => release()
+  }
+  const IN_PROGRESS_NO_REF = { error: true, status: 409, message: IN_PROGRESS, code: 'em_andamento' }
+
+  test('gravada no começo do pedido (antes do anti-robô, do frete e de tudo no Mercado Pago), com o código do clique e a validade do prazo da tela; a tentativa guarda o código; apagada no fim', async () => {
+    const cart = await newCart()
+    const click = crypto.randomUUID()
+    const release = holdTurnstile()
+    const before = Date.now()
+    const running = initiateOn(cart, { ...PIX, click })
+    await vi.waitFor(() => expect(siteverified).toHaveLength(1))
+    const mark = await markOf(cart.id)
+    expect(mark?.click).toBe(click)
+    const until = Date.parse(mark!.until!)
+    expect(until).toBeGreaterThanOrEqual(before + PAYMENT_DEADLINE_MS)
+    expect(until).toBeLessThanOrEqual(Date.now() + PAYMENT_DEADLINE_MS)
+    expect(quoted).toHaveLength(0)
+    expect(calls).toHaveLength(0)
+
+    release()
+    const { result, txs } = await running
+    expect(result).not.toHaveProperty('error')
+    expect(txs).toHaveLength(1)
+    expect(txs[0]!.checkoutClick).toBe(click)
+    expect((await markOf(cart.id))?.click ?? null).toBeNull()
+  })
+
+  test('condição 1: marca válida de outro clique → 409 "em andamento" sem referência, nada criado, nem o anti-robô roda, e a marca do outro fica', async () => {
+    const cart = await newCart()
+    const other = crypto.randomUUID()
+    const otherUntil = new Date(Date.now() + 60_000)
+    await setMark(cart.id, other, otherUntil)
+    const { result, txs } = await initiateOn(cart, { ...PIX, click: crypto.randomUUID() })
+    expect(result).toEqual(IN_PROGRESS_NO_REF)
+    expect(txs).toHaveLength(0)
+    expect(siteverified).toHaveLength(0)
+    const mark = await markOf(cart.id)
+    expect(mark?.click).toBe(other)
+    expect(Date.parse(mark!.until!)).toBe(otherUntil.getTime())
+  })
+
+  test('marca vencida de outro clique (o pedido dele caiu no meio) → o novo pedido a toma e segue', async () => {
+    const cart = await newCart()
+    await setMark(cart.id, crypto.randomUUID(), new Date(Date.now() - 1_000))
+    const click = crypto.randomUUID()
+    const { result, txs } = await initiateOn(cart, { ...PIX, click })
+    expect(result).not.toHaveProperty('error')
+    expect(txs[0]!.checkoutClick).toBe(click)
+    expect((await markOf(cart.id))?.click ?? null).toBeNull()
+  })
+
+  test('condição 2: no fim só apaga a própria marca: trocada no meio por outro clique, a do outro fica', async () => {
+    const cart = await newCart()
+    const release = holdTurnstile()
+    const running = initiateOn(cart, { ...PIX, click: crypto.randomUUID() })
+    await vi.waitFor(() => expect(siteverified).toHaveLength(1))
+    const other = crypto.randomUUID()
+    await setMark(cart.id, other, new Date(Date.now() + 60_000))
+    release()
+    await running
+    expect((await markOf(cart.id))?.click).toBe(other)
+  })
+
+  test('pedido recusado (anti-robô) também apaga a própria marca', async () => {
+    const cart = await newCart()
+    siteverify = async () => Response.json({ success: false })
+    const { result } = await initiateOn(cart, { ...PIX, click: crypto.randomUUID() })
+    expect(result).toMatchObject({ error: true, code: 'turnstile' })
+    expect((await markOf(cart.id))?.click ?? null).toBeNull()
+  })
+
+  test.each([
+    ['fora do formato', 'abc'],
+    ['ausente', undefined],
+    ['número', 123],
+    ['UUID com espaço', ` ${crypto.randomUUID()}`],
+  ])('código do clique %s → 400 "Dados de pagamento inválidos.", sem marca e nada criado', async (_, click) => {
+    const cart = await newCart()
+    const { result, txs } = await initiateOn(cart, { ...PIX, click })
+    expect(result).toMatchObject({ error: true, status: 400, message: 'Dados de pagamento inválidos.' })
+    expect(txs).toHaveLength(0)
+    expect((await markOf(cart.id))?.click ?? null).toBeNull()
   })
 })

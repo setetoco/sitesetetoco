@@ -27,6 +27,7 @@ import { isAdmin } from '@/access/isAdmin'
 import { isDocumentOwner } from '@/access/isDocumentOwner'
 import { currenciesConfig } from '@/lib/locale'
 import { contactFields, deliveryFields, shippingChargeFields } from '@/fields/checkoutData'
+import { checkoutClickField, checkoutInFlightField } from '@/fields/checkoutInFlight'
 import { hidePluginField } from '@/fields/hidePluginField'
 import { withItemSnapshot } from '@/fields/itemSnapshot'
 import { withPriceValidation } from '@/fields/price'
@@ -210,6 +211,8 @@ export const plugins: Plugin[] = [
       cartsCollectionOverride: ({ defaultCollection }) => ({
         ...defaultCollection,
         admin: { ...defaultCollection.admin, group: 'Loja' },
+        // A marca de "pagamento em andamento" (src/fields/checkoutInFlight.ts, G10a-2).
+        fields: [...defaultCollection.fields, checkoutInFlightField],
         // No login, carrinho de convidado com pagamento (ou comprado) não é juntado ao da
         // conta (src/collections/Carts/refuseMergeWithPayment.ts); para na subida sem o endpoint.
         endpoints: refuseMergeWithPayment(defaultCollection.endpoints),
@@ -240,6 +243,8 @@ export const plugins: Plugin[] = [
           // Resumo do checkout (itens, frete, endereço e contato) para reabrir o Pix pendente
           // só quando nada mudou; uso interno, fora do painel.
           { name: 'checkoutFingerprint', type: 'text', index: true, admin: { hidden: true } },
+          // O código do clique que criou a tentativa (`/checkout/tentativa`, G10a-2).
+          checkoutClickField,
         ],
         admin: {
           ...defaultCollection.admin,

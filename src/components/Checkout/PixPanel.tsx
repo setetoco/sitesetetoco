@@ -13,7 +13,7 @@ import { orderTotals, PAYMENT } from '@/lib/payment'
 import type { InitiateOutcome } from './api'
 import { CardAlert } from './CardAlert'
 import { useCheckoutState } from './CheckoutState'
-import { CARD_SENDING, GENERIC } from './paymentRefusal'
+import { CARD_SENDING, GENERIC, LOST, SLOW_SEND_MS, STILL_PROCESSING } from './paymentRefusal'
 import { usePaymentAttempt } from './usePaymentAttempt'
 import { useStatusWatch } from './useStatusWatch'
 
@@ -242,6 +242,8 @@ export function usePixWatch() {
   /** O "Gerar" em voo: com ele, outro "Gerar" não roda, e o "Pagar" do Cartão espera por ele (`idle`). */
   const sendingRef = useRef<Promise<void> | null>(null)
   const [sending, setSending] = useState(false)
+  /** O "Gerar" sem resposta passou de `SLOW_SEND_MS` ("Ainda processando"). */
+  const [slow, setSlow] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
   /** A recusa ainda não levou o foco (chegou agora, ou com o painel fora da tela). */
   const problemFocusRef = useRef(false)
@@ -322,14 +324,17 @@ export function usePixWatch() {
   const send = useCallback(async (run: () => Promise<Problem | null>) => {
     if (sendingRef.current) return
     setSending(true)
+    const slowTimer = setTimeout(() => setSlow(true), SLOW_SEND_MS)
     const sending = (async () => {
       try {
         const found = await run()
         problemFocusRef.current = found !== null
         setProblem(found)
       } finally {
+        clearTimeout(slowTimer)
         sendingRef.current = null
         setSending(false)
+        setSlow(false)
       }
     })()
     sendingRef.current = sending
@@ -362,6 +367,7 @@ export function usePixWatch() {
     lost,
     /** O "Gerar" em envio, e a recusa do último (o painel sai da tela com o Cartão marcado). */
     sending,
+    slow,
     problem,
     forgetProblem,
     send,
@@ -426,9 +432,10 @@ export function PixPanel({
   pix: ReturnType<typeof usePixWatch>
   /**
    * O envio do Cartão (`useCardSend`): a recusa que ele guarda sai quando o Pix vai ao
-   * servidor; com ele em voo (`paying`), o Pix não gera nem mostra código.
+   * servidor; com ele em voo (`paying`), o Pix não gera nem mostra código; com a resposta
+   * dele perdida (`lost`, até o "Conferir" concluir), a mesma mensagem do Cartão.
    */
-  card: { forget: () => void; paying: boolean }
+  card: { forget: () => void; paying: boolean; lost: boolean }
 }) {
   const { shown, ended, lost, problem, takeProblemFocus, takeEndFocus } = pix
   const { shipping } = useCheckoutState()
@@ -485,6 +492,9 @@ export function PixPanel({
         // A tentativa anterior, se o servidor a indicou, também é conferida, com o "Tentar
         // de novo" à vista; acabada sem confirmação, o que houve entra no lugar da mensagem.
         return { message, action: 'retry', ...(end.watched ? { awaited: true } : {}) }
+      // Resposta perdida: o QR nunca foi visto, então tentar de novo não paga 2 vezes (o
+      // servidor confere a tentativa anterior antes de cobrar).
+      case 'lost':
       case 'retry':
         return { message, action: 'retry' }
     }
@@ -515,7 +525,7 @@ export function PixPanel({
   const view: Problem | null = pix.confirming
     ? { message: pix.confirming, action: 'wait' }
     : card.paying
-      ? { message: CARD_SENDING, action: 'wait' }
+      ? { message: card.lost ? LOST : CARD_SENDING, action: 'wait' }
       : (refusal ?? (ended ? { message: ended, action: 'renew' } : null))
   const label =
     view?.action === 'cart' || view?.action === 'wait'
@@ -581,6 +591,12 @@ export function PixPanel({
           ) : null}
         </>
       )}
+      {/* O envio que passa de 10 s: o cliente não fecha a página no meio (texto do dono). */}
+      {pix.slow ? (
+        <p role="status" className="text-sm text-pretty text-texto-secundario">
+          {STILL_PROCESSING}
+        </p>
+      ) : null}
       {/* Desde o 1º desenho, para o anúncio sair (docs/design.md, Formulários 6). */}
       <p data-slot="pix-notice" aria-live="polite" className="sr-only">
         {notice}

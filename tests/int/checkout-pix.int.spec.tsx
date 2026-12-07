@@ -287,6 +287,26 @@ describe('PixPanel — gerar', () => {
     expect(announcer.textContent).toBe('Código copiado.')
   })
 
+  // G10a-2 (texto do dono, 07/12/2026): o envio que passa de 10 s.
+  test('"Gerar" que passa de 10 s: "Ainda processando. Não feche esta página." até a resposta; o código leva um código de clique (UUID)', async () => {
+    const STILL = 'Ainda processando. Não feche esta página.'
+    let answer!: (reply: Reply) => void
+    initiate.mockReturnValue(new Promise<Reply>((resolve) => (answer = resolve)))
+    await renderStep()
+    await choosePix()
+    await generate()
+    await act(async () => void (await vi.advanceTimersByTimeAsync(9_999)))
+    expect(panel().textContent).not.toContain(STILL)
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1)))
+    expect(panel().textContent).toContain(STILL)
+    expect(String(bodies()[0]!.click)).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    )
+    answer({ status: 200, body: CREATED })
+    await settle()
+    expect(panel().textContent).not.toContain(STILL)
+  })
+
   test('no celular o "Copiar código" vem antes do QR no DOM', async () => {
     initiate.mockResolvedValue({ status: 200, body: CREATED })
     await renderStep()
@@ -397,6 +417,8 @@ describe('PixPanel — gerar', () => {
         // os produtos sem o desconto do Pix (o resumo mostra R$ 57,00 + frete)
         seenProductsCents: 6000,
         turnstileToken: 'token-1',
+        // o código do clique (G10a-2): um UUID novo por "Gerar"
+        click: expect.stringMatching(/^[0-9a-f-]{36}$/),
       },
     ])
   })

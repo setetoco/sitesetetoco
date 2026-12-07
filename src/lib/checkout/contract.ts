@@ -76,6 +76,23 @@ export function knownFields(schema: z.ZodObject, value: object | null) {
 /** O objeto só com as chaves que o schema conhece, com os tipos que ele já tinha. */
 type Known<S extends z.ZodObject, T> = Pick<T, Extract<keyof T, keyof S['shape']>>
 
+/**
+ * O código de um clique em "Pagar" ou "Gerar código Pix" (`crypto.randomUUID` na tela): vai
+ * ao `initiate`, fica na marca de "em andamento" do carrinho e na tentativa, e o "Conferir"
+ * pergunta por ele (`POST /checkout/tentativa`). Fora do formato de UUID, recusado.
+ */
+export const clickSchema = z.uuid()
+
+/**
+ * A resposta do "Conferir" (`POST /checkout/tentativa`): a tentativa daquele clique (a
+ * referência, para a tela acompanhar pelo estado da compra), o pedido ainda em andamento no
+ * servidor (a marca do clique, válida) ou nenhum dos dois. Nada do pagador nem do cartão.
+ */
+export type CheckoutAttempt =
+  | { estado: 'encontrada'; reference: string }
+  | { estado: 'processando' }
+  | { estado: 'nenhuma' }
+
 /** Frete cobrado: serviço, valor em centavos e prazo em dias úteis (da cotação do servidor). */
 export type CheckoutShipping = {
   service: ShippingServiceKey

@@ -11,6 +11,17 @@ export const BLOCKED =
 export const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
 /** O cartão em envio: no painel dele que voltou à tela e no do Pix (um pagamento por vez). */
 export const CARD_SENDING = 'Seu pagamento com cartão está sendo enviado. Aguarde a resposta.'
+/** A mesma do servidor (`initiatePayment.ts`): uma tentativa sendo confirmada. */
+export const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo.'
+/** Textos do G10a-2, aprovados pelo dono (03 e 07/12/2026). */
+/** O "Pagar" do cartão sem resposta: não se sabe se cobrou (com "Conferir", nunca o Brick). */
+export const LOST = 'Não conseguimos confirmar se o pagamento passou. Não pague de novo.'
+/** O "Conferir" não achou a tentativa do clique nem o pedido em andamento. */
+export const NOT_FOUND = 'Não encontramos pagamento nesta compra. Você pode tentar de novo.'
+/** O envio que passa de `SLOW_SEND_MS`, e o "Conferir" com o pedido ainda em andamento. */
+export const STILL_PROCESSING = 'Ainda processando. Não feche esta página.'
+/** Quando o envio sem resposta passa a mostrar o `STILL_PROCESSING`. */
+export const SLOW_SEND_MS = 10_000
 
 /**
  * O que a tela faz com a recusa do `initiate` (o Pix e o Cartão leem a mesma; o efeito de
@@ -24,7 +35,9 @@ export const CARD_SENDING = 'Seu pagamento com cartão está sendo enviado. Agua
  *   painel lê o carrinho de novo, e o comprado sai do navegador (`PurchasedCartWatch`);
  * - `wait`: o pagamento anterior está sendo confirmado (`confirmando`);
  * - `ongoing`: a tentativa anterior ainda sem resposta (`em_andamento`);
- * - `retry`: o resto (Turnstile, frete fora, 503, sem conexão).
+ * - `lost`: a resposta se perdeu (`InitiateOutcome.lost`): não se sabe se o pagamento foi
+ *   criado; o Cartão pede "Conferir", o Pix pode tentar de novo (o QR nunca foi visto);
+ * - `retry`: o resto (Turnstile, frete fora, 503).
  * Em `wait` e `ongoing`, `reference` é a tentativa em curso que o servidor indicou (a tela
  * espera por ela), quando ele a mandou.
  */
@@ -36,7 +49,7 @@ export type PaymentRefusal =
       days?: ShippingDays
       message: string
     }
-  | { action: 'delivery' | 'cart' | 'retry'; message: string }
+  | { action: 'delivery' | 'cart' | 'retry' | 'lost'; message: string }
   | { action: 'wait' | 'ongoing'; message: string; reference?: string }
 
 /** O prazo de uma cotação, nos nomes do estado do checkout (`CheckoutState`). */
@@ -71,7 +84,9 @@ export function paymentRefusal({
   code,
   message,
   details,
+  lost,
 }: Extract<InitiateOutcome, { ok: false }>): PaymentRefusal {
+  if (lost) return { action: 'lost', message }
   const cents = centsOf(details)
   if ((code === 'frete_mudou' || code === 'total_mudou') && cents !== null) {
     if (code === 'total_mudou') return { action: 'confirm', changed: 'products', cents, message }

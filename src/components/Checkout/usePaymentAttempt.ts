@@ -36,17 +36,19 @@ export function cartSecret(): string | null {
  *   novo; `productsCents` é o total dos produtos que o servidor vai cobrar); em `cart`, o
  *   carrinho já foi lido de novo; em `wait`, a tela já espera pela tentativa em curso
  *   (`watch.confirm`); em `ongoing`, também, se o servidor a indicou (`watch.follow`;
- *   `watched` diz se há essa espera).
+ *   `watched` diz se há essa espera); em `lost`, a resposta se perdeu, e `click` é o código
+ *   deste clique (o "Conferir" do Cartão pergunta por ele).
  */
 export type AttemptEnd =
   | { kind: 'left' }
   | { kind: 'answered'; outcome: Extract<InitiateOutcome, { ok: true }> }
   | {
       kind: 'refused'
-      step: 'retry' | 'confirm' | 'cart' | 'wait' | 'ongoing'
+      step: 'retry' | 'confirm' | 'cart' | 'wait' | 'ongoing' | 'lost'
       message: string
       productsCents?: number
       watched?: boolean
+      click?: string
     }
 
 const retry = (message: string): AttemptEnd => ({ kind: 'refused', step: 'retry', message })
@@ -119,6 +121,8 @@ export function usePaymentAttempt({
     await waitTurn?.()
     if (cartID === undefined || !email || !contact || !delivery || !shipping) return retry(GENERIC)
     beforeSend?.()
+    // Um código por clique (G10a-2): a marca de "em andamento", a tentativa e o "Conferir".
+    const click = crypto.randomUUID()
     const outcome = await initiateCheckoutPayment({
       cartID,
       secret: cartSecret(),
@@ -132,6 +136,7 @@ export function usePaymentAttempt({
       seenProductsCents: productsCents,
       deviceId: readDeviceId(),
       turnstileToken: turnstile.token,
+      click,
     })
     if (outcome.ok) return { kind: 'answered', outcome }
     const refused = paymentRefusal(outcome)
@@ -168,10 +173,12 @@ export function usePaymentAttempt({
           message,
           watched: refused.reference !== undefined,
         }
+      case 'lost':
+        return { kind: 'refused', step: 'lost', message, click }
       case 'retry':
         return retry(message)
     }
   }
 
-  return { attempt, container, productsCents }
+  return { attempt, container, productsCents, cartID }
 }
