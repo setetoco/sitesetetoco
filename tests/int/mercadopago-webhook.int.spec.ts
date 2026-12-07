@@ -837,7 +837,7 @@ describe('webhook do Mercado Pago: pagamento em dobro do mesmo carrinho', () => 
     const own = await product(1)
     const a = await pending(pA, { product: own, mp: { status: 'in_process' } })
     const b = await pending(pB, { cart: a.cart, product: own })
-    const c = await pending(pC, { cart: a.cart, product: own })
+    await pending(pC, { cart: a.cart, product: own })
     await notify(pB)
     payments.set(pA, { ...payments.get(pA), status: 'approved' })
     await notify(pA)
