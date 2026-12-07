@@ -87,6 +87,8 @@ const JUST_RETURNED_MS = 15_000
 const STOPPED = 'Esta página parou de se atualizar sozinha.'
 const NO_ANSWER = 'Não foi possível consultar o pedido agora.'
 const NOTE = 'Anote o número do pedido para falar com a loja.'
+/** O Pix pendente que o relógio tirou da tela, para o leitor de tela. */
+const PIX_EXPIRED = 'Este código Pix venceu.'
 const FORMA = { pix: 'Pix', card: 'Cartão de crédito' } as const
 
 type Tone = 'sucesso' | 'aviso' | 'erro' | 'info'
@@ -498,19 +500,24 @@ export function ConfirmationView({ reference }: { reference: string }) {
   /** O Pix pendente à vista: só o `livePix` o deixa no estado lido; o relógio o tira na validade. */
   const pendingPix = shown !== null && shown !== 'lost' ? shown.pix : undefined
   const pixExpiresAt = pendingPix?.expiresAt
+  const pixBlock = useRef<HTMLDivElement>(null)
+  // Na validade o código sai, anunciado; o foco que estava nele vai ao título, nunca ao `body`.
   useEffect(() => {
     if (!pixExpiresAt) return
     const timer = setTimeout(
-      () =>
+      () => {
+        if (pixBlock.current?.contains(document.activeElement)) heading.current?.focus()
+        setNotice(PIX_EXPIRED)
         setShown((current) =>
           current && current !== 'lost' && current.pix?.expiresAt === pixExpiresAt
             ? withoutPix(current)
             : current,
-        ),
+        )
+      },
       Math.min(MAX_TIMEOUT_MS, Math.max(0, Date.parse(pixExpiresAt) - Date.now())),
     )
     return () => clearTimeout(timer)
-  }, [pixExpiresAt])
+  }, [pixExpiresAt, heading])
 
   const screen = shown === null ? null : screenOf(shown)
   const resumo = shown !== null && shown !== 'lost' ? shown.resumo : undefined
@@ -550,8 +557,13 @@ export function ConfirmationView({ reference }: { reference: string }) {
         <div className="grid gap-6 noscript:hidden">
           {shown === null && !stopped ? <ConfirmationSkeleton /> : null}
           {pendingPix ? (
-            <div className="mx-auto w-full max-w-105 text-left">
-              <PixResult key={pendingPix.qrCode} pix={pendingPix} focusOnShow={false} />
+            <div ref={pixBlock} className="mx-auto w-full max-w-105 text-left">
+              <PixResult
+                key={pendingPix.qrCode}
+                pix={pendingPix}
+                focusOnShow={false}
+                fullDuration={false}
+              />
             </div>
           ) : null}
           {resumo ? <PaidSummary resumo={resumo} /> : null}

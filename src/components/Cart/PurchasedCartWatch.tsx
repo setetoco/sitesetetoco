@@ -51,6 +51,9 @@ const FORM_PAGES: ReadonlySet<string> = new Set([
   '/find-order',
   '/account',
 ])
+/** Uma página com formulário: as de `FORM_PAGES` e tudo abaixo de `/account` (os endereços). */
+const isFormPage = (pathname: string) =>
+  FORM_PAGES.has(pathname) || pathname.startsWith('/account/')
 
 const subscribeNothing = () => () => {}
 
@@ -105,7 +108,7 @@ export function PurchasedCartWatch({ children }: { children: ReactNode }) {
     purchasedID !== undefined &&
     (guestAtLoad || guestNow) &&
     !isConfirmationPath(pathname) &&
-    !FORM_PAGES.has(pathname)
+    !isFormPage(pathname)
   const leaving = exits && !held
 
   // A carga nova, depois da saída: o aviso, uma vez (a leitura apaga a marca). Antes do
@@ -119,9 +122,12 @@ export function PurchasedCartWatch({ children }: { children: ReactNode }) {
   // destino da recarga muda; senão ele voltaria à página de antes.
   const left = useRef<{ cart: Cart['id']; url: string } | undefined>(undefined)
   useEffect(() => {
-    if (!leaving || holds.current > 0) return
-    const url = isCheckoutPath(pathname) ? '/carrinho' : samePage()
     const asked = left.current
+    // Uma página com formulário não pede saída, mas segue a que já foi pedida (a carga nova
+    // ainda não chegou, nada foi digitado nela); senão o cliente voltaria à página de antes.
+    const following = asked !== undefined && asked.cart === purchasedID && isFormPage(pathname)
+    if ((!leaving && !following) || holds.current > 0) return
+    const url = isCheckoutPath(pathname) ? '/carrinho' : samePage()
     if (asked?.cart === purchasedID) {
       if (asked.url !== url) {
         asked.url = url

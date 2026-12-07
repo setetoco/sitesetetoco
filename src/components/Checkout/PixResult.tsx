@@ -35,12 +35,18 @@ export function PixResult({
   pix,
   pixCents,
   focusOnShow,
+  fullDuration = true,
 }: {
   pix: PixCode
   /** O valor do Pix, no nome do QR; sem ele (a Confirmação não o recebe), só "QR Code do Pix". */
   pixCents?: number
   /** Só o código que o cliente acabou de gerar leva o foco (o reaberto ou o da volta à forma, não). */
   focusOnShow: boolean
+  /**
+   * "Este código vale por 60 minutos." antes do "Vale até": na Confirmação, aberta bem depois
+   * de o código ser gerado, a duração cheia enganaria (só o "Vale até").
+   */
+  fullDuration?: boolean
 }) {
   const id = useId()
   const copyRef = useRef<HTMLButtonElement>(null)
@@ -103,8 +109,8 @@ export function PixResult({
         className="size-42 rounded-controle border border-borda-padrao bg-superficie-cartao p-2.5 lg:order-first"
       />
       <p id={`${id}expire`} className="text-xs text-texto-secundario">
-        Este código vale por {PAYMENT.pixExpirationMinutes} minutos.
-        {until ? ` Vale até ${until}` : null}
+        {fullDuration ? `Este código vale por ${PAYMENT.pixExpirationMinutes} minutos.` : null}
+        {until ? `${fullDuration ? ' ' : ''}Vale até ${until}` : null}
       </p>
     </div>
   )

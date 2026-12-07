@@ -159,3 +159,9 @@ export const openCartFresh = openFresh('/carrinho')
  * depois do `pago`: a loja abre numa carga nova, pelo mesmo motivo.
  */
 export const openShopFresh = openFresh('/')
+
+/**
+ * O "Continuar comprando" do topo da Confirmação: o carrinho pago pode ainda estar na memória
+ * (a tela não conseguiu lê-lo de novo), então a loja abre numa carga nova, sempre.
+ */
+export const openCatalogFresh = openFresh('/shop')

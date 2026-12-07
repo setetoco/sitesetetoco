@@ -182,7 +182,14 @@ describe('PurchasedCartWatch — onde o cliente fica', () => {
 
   // Decisão 6 do dono (07/12/2026): recarregar apagaria o que o cliente digitou. Nas páginas
   // com formulário o vigia espera; a saída acontece na próxima página.
-  test.each(['/login', '/create-account', '/forgot-password', '/find-order', '/account'])(
+  test.each([
+    '/login',
+    '/create-account',
+    '/forgot-password',
+    '/find-order',
+    '/account',
+    '/account/addresses',
+  ])(
     'na página com formulário %s: nada sai nem recarrega; na próxima página, sai',
     (url) => {
       openAt(url)
@@ -202,8 +209,8 @@ describe('PurchasedCartWatch — onde o cliente fica', () => {
     },
   )
 
-  test('um endereço que só começa igual a uma página com formulário (/loginx, /account/outra) → sai como o resto da loja', () => {
-    for (const url of ['/loginx', '/account/outra']) {
+  test('um endereço que só começa igual a uma página com formulário (/loginx, /accountx) → sai como o resto da loja', () => {
+    for (const url of ['/loginx', '/accountx']) {
       window.dispatchEvent(new Event('pagehide'))
       cleanup()
       replace.mockReset()
@@ -275,6 +282,17 @@ describe('PurchasedCartWatch — enquanto a página sai', () => {
     expect(replace).toHaveBeenCalledTimes(2)
     window.dispatchEvent(new Event('pagehide'))
     expect(savedKeys()).toEqual([null, null])
+  })
+
+  // A saída já pedida segue o endereço novo também numa página com formulário: a carga nova
+  // ainda não chegou, e nada foi digitado nela.
+  test('da loja para o login com a saída já pedida: a recarga vai ao /login, não volta à página de antes', () => {
+    const { rerender } = render(shop(BOUGHT))
+    expect(replace).toHaveBeenCalledExactlyOnceWith(PRODUCT)
+    openAt('/login')
+    rerender(shop(BOUGHT))
+    expect(replace).toHaveBeenCalledTimes(2)
+    expect(replace).toHaveBeenLastCalledWith('/login')
   })
 
   test('da loja para o checkout com a saída já pedida: a recarga vai ao /carrinho', () => {

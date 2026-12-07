@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import CheckoutLayout, { metadata as checkoutMetadata } from '@/app/(app)/checkout/layout'
@@ -108,6 +108,21 @@ describe('CheckoutHeader', () => {
       within(banner).getByRole('link', { name: 'Continuar comprando' }).getAttribute('href'),
     ).toBe('/shop')
     expect(within(banner).queryByRole('link', { name: 'Voltar ao carrinho' })).toBeNull()
+  })
+
+  // O carrinho pago pode ainda estar na memória (a Confirmação não conseguiu lê-lo de novo):
+  // a loja abre numa carga nova, que o lê do servidor (como o "Voltar à loja").
+  test('na Confirmação, "Continuar comprando" abre a loja numa carga nova', () => {
+    nav.pathname = '/checkout/confirmacao/0b9d4c4e-3f43-4d6e-9d55-1f0c3f9b7a10'
+    const assign = vi.fn<(url: string) => void>()
+    vi.stubGlobal('location', { ...window.location, assign })
+    try {
+      render(<CheckoutHeader />)
+      fireEvent.click(screen.getByRole('link', { name: 'Continuar comprando' }))
+      expect(assign).toHaveBeenCalledExactlyOnceWith('/shop')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   test.each(['/checkout/entrega', '/checkout/pagamento'])(

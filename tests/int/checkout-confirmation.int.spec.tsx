@@ -619,7 +619,56 @@ describe('Confirmação — o Pix pendente', () => {
     expect(code()!.value).toBe(PIX.qrCode)
     expect(screen.getByRole('button', { name: 'Copiar código' })).toBeTruthy()
     expect(text()).toContain('Vale até 13:00')
+    // aberta depois, a duração cheia enganaria: só a hora de vencer
+    expect(text()).not.toContain('vale por')
     expect(document.activeElement).toBe(title())
+  })
+
+  test('o Pix chega depois do 1º estado → a espera também vai até depois da validade', async () => {
+    await renderView()
+    answer(PENDENTE)
+    await advance(5_000)
+    expect(qr()).not.toBeNull()
+    await advance(30 * 60_000)
+    expect(screen.queryByRole('button', { name: 'Atualizar' })).toBeNull()
+    expect(qr()).not.toBeNull()
+  })
+
+  test('a espera vai até 5 min depois da validade; o servidor ainda em "aguardando" → para, com "Atualizar"', async () => {
+    answer(PENDENTE)
+    await renderView()
+    await advance(65 * 60_000 - 1)
+    expect(screen.queryByRole('button', { name: 'Atualizar' })).toBeNull()
+    await advance(10_001)
+    expect(screen.getByRole('button', { name: 'Atualizar' })).toBeTruthy()
+  })
+
+  test('validade fora do formato → nenhum QR', async () => {
+    answer({ estado: 'aguardando', pix: { ...PIX, expiresAt: 'amanhã' } })
+    await renderView()
+    expect(title().textContent).toBe('Confirmando seu pagamento…')
+    expect(qr()).toBeNull()
+  })
+
+  test('o QR vence com o foco no "Copiar código" → o foco vai ao título e "Este código Pix venceu." é anunciado', async () => {
+    answer(PENDENTE)
+    await renderView()
+    act(() => screen.getByRole('button', { name: 'Copiar código' }).focus())
+    await advance(60 * 60_000)
+    expect(qr()).toBeNull()
+    expect(document.activeElement).toBe(title())
+    expect(notice()).toBe('Este código Pix venceu.')
+  })
+
+  test('o QR vence com o foco fora dele → o foco fica, e o vencimento é anunciado', async () => {
+    answer(PENDENTE)
+    await renderView()
+    const outside = document.body.appendChild(document.createElement('button'))
+    act(() => outside.focus())
+    await advance(60 * 60_000)
+    expect(document.activeElement).toBe(outside)
+    expect(notice()).toBe('Este código Pix venceu.')
+    outside.remove()
   })
 
   test('o 1º estado sem o Pix (o servidor ainda não leu o Mercado Pago) e o seguinte com ele → o QR aparece, sem mexer no foco nem anunciar de novo', async () => {
