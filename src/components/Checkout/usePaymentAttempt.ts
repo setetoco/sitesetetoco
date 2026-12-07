@@ -140,7 +140,10 @@ export function usePaymentAttempt({
       return retry(turnstile.reason === 'blocked' ? BLOCKED : ROBOT)
     }
     await waitTurn?.()
-    if (cartID === undefined || !email || !contact || !delivery || !shipping) return retry(GENERIC)
+    // O frete de agora, não o do clique: enquanto esta tentativa esperava a vez, outra (o Pix)
+    // pode ter gravado um frete recotado (`frete_mudou`); o antigo voltaria recusado de novo.
+    const sent = readLatest().shipping ?? shipping
+    if (cartID === undefined || !email || !contact || !delivery || !sent) return retry(GENERIC)
     beforeSend?.()
     // Um código por clique (G10a-2): a marca de "em andamento", a tentativa e o "Conferir".
     const click = crypto.randomUUID()
@@ -153,11 +156,7 @@ export function usePaymentAttempt({
       payer: { cpf },
       contact,
       delivery,
-      shipping: {
-        service: shipping.service,
-        seenCents: shipping.seenCents,
-        seenMaxDays: shipping.maxDays,
-      },
+      shipping: { service: sent.service, seenCents: sent.seenCents, seenMaxDays: sent.maxDays },
       seenProductsCents: productsCents,
       deviceId: readDeviceId(),
       turnstileToken: turnstile.token,
@@ -169,11 +168,11 @@ export function usePaymentAttempt({
     switch (refused.action) {
       case 'confirm':
         if (refused.changed === 'shipping') {
-          // A recotação é a do frete deste clique: se a cliente escolheu outro frete enquanto o
+          // A recotação é a do frete enviado: se a cliente escolheu outro frete enquanto o
           // pedido ia (na Entrega), a escolha nova fica e não há o que confirmar (decisão do
           // dono, 07/12/2026); o próximo clique cota o frete de agora.
-          if (!sameShipping(readLatest().shipping, shipping)) return { kind: 'left' }
-          save({ shipping: { ...shipping, seenCents: refused.cents, ...refused.days } })
+          if (!sameShipping(readLatest().shipping, sent)) return { kind: 'left' }
+          save({ shipping: { ...sent, seenCents: refused.cents, ...refused.days } })
           return { kind: 'refused', step: 'confirm', message }
         }
         // O resumo refeito pelo carrinho de agora (mudado em outra aba, preço novo), antes

@@ -23,7 +23,8 @@ import type { Cart } from '@/payload-types'
  * itens e preços do banco e o frete gravado na tentativa; Pix pendente no MP,
  * dentro da validade, com a mesma impressão e o frete que a tela mostra
  * (`seenCents` igual ao gravado: o QR nunca cobra outro total que o do resumo) →
- * `{ reference, pix }`; senão `{ reference: null }` (a tela segue para um
+ * `{ reference, pix, days }` (`days`: o prazo gravado nesta tentativa, para o resumo
+ * mostrar o deste Pix); senão `{ reference: null }` (a tela segue para um
  * pagamento novo, que confere o frete e cancela este).
  * Carrinho de convidado só com o segredo certo; de conta, só o dono logado; senão
  * 404. Só POST, sempre sem cache.

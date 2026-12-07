@@ -302,22 +302,24 @@ async function pendingPix(opts: { customer?: User } = {}) {
 describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout', () => {
   test('mesma impressão → o mesmo código do Pix, lido no MP, sem cache', async () => {
     const { body, tx, reference, paymentId, expiresAt } = await pendingPix()
+    const { minDays, maxDays } = checkoutData().shipping
+    // O "chega até" do dia de antes e do de depois da resposta: a virada da meia-noite no
+    // meio do teste não o faz falhar.
+    const arrivalOn = () => saoPauloDayKey(addBusinessDays(new Date(), maxDays))
+    const before = arrivalOn()
     const res = await post(body)
+    const after = arrivalOn()
     expect(res.status).toBe(200)
     expect(res.headers.get('Cache-Control')).toBe('no-store')
     const text = await res.text()
     // O prazo deste Pix (o gravado na tentativa), para o resumo mostrar o que ele cobra
     // (decisão do dono, 07/12/2026); o "chega até" contado de hoje, como na cotação.
-    const { minDays, maxDays } = checkoutData().shipping
     expect(JSON.parse(text)).toEqual({
       reference,
       pix: { qrCode: 'copia-e-cola', qrCodeBase64: 'aW1n', expiresAt },
-      days: {
-        prazoMin: minDays,
-        prazoMax: maxDays,
-        chegaAte: saoPauloDayKey(addBusinessDays(new Date(), maxDays)),
-      },
+      days: { prazoMin: minDays, prazoMax: maxDays, chegaAte: expect.any(String) },
     })
+    expect([before, after]).toContain(JSON.parse(text).days.chegaAte)
     expect(mpReads).toEqual([paymentId])
     // A tentativa reaberta tem o CPF do comprador gravado: ele não sai daqui.
     const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })

@@ -70,8 +70,9 @@ export async function shippingForCharge(
   const { seenMaxDays } = input.shipping
   const arrivesLater = seenMaxDays !== undefined && option.prazoMax > seenMaxDays
   if (priceChanged || arrivesLater) {
-    // Textos do dono (07/12/2026).
-    const day = arrival(option.chegaAte)
+    // Textos do dono (07/12/2026). O mês abreviado já termina em ponto ("dez."): ele mesmo
+    // fecha a frase, sem um segundo ponto.
+    const day = arrival(option.chegaAte).replace(/\.$/, '')
     const message = !priceChanged
       ? `O prazo de entrega mudou: chega até ${day}. Confira e confirme.`
       : arrivesLater

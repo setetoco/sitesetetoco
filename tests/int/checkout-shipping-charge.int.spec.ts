@@ -5,7 +5,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 
 import { addressMatchesCep } from '@/lib/checkout/address'
 import { shippingForCharge } from '@/lib/checkout/shippingCharge'
-import { arrival } from '@/lib/shipping/deliveryText'
 import type { QuoteItem } from '@/lib/shipping/quote'
 import type { Shipping as ShippingDoc } from '@/payload-types'
 import config from '@/payload.config'
@@ -293,11 +292,11 @@ describe('shippingForCharge', () => {
   test('mesmo preço e prazo maior que o visto → 409 frete_mudou com a data nova', async () => {
     const error = await refusal(charge({ seenMaxDays: 3 }))
     expect(error.details).toMatchObject({ cents: 2350, prazoMin: 3, prazoMax: 4 })
-    const day = arrival(String(error.details?.chegaAte))
+    // Frase inteira, escrita à mão: o mês abreviado já traz o ponto ("nov."), sem outro.
     expect(error).toMatchObject({
       status: 409,
       code: 'frete_mudou',
-      message: `O prazo de entrega mudou: chega até ${day}. Confira e confirme.`,
+      message: 'O prazo de entrega mudou: chega até qui., 19 de nov. Confira e confirme.',
     })
   })
 
@@ -310,11 +309,11 @@ describe('shippingForCharge', () => {
   test('preço e prazo mudaram → uma frase só com os dois', async () => {
     const error = await refusal(charge({ seenCents: 2000, seenMaxDays: 3 }))
     expect(error.details).toMatchObject({ cents: 2350, prazoMax: 4 })
-    const day = arrival(String(error.details?.chegaAte))
     expect(error).toMatchObject({
       status: 409,
       code: 'frete_mudou',
-      message: `O frete mudou para R$ 23,50 e agora chega até ${day}. Confira o novo total e confirme.`,
+      message:
+        'O frete mudou para R$ 23,50 e agora chega até qui., 19 de nov. Confira o novo total e confirme.',
     })
   })
 

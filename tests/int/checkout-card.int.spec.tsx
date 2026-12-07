@@ -1241,6 +1241,42 @@ describe('CardPanel — envio', () => {
       expect(result).toBe('resolveu')
     })
 
+    // O cartão que esperou o Pix manda o frete de agora: se o Pix recebeu `frete_mudou` e
+    // gravou o frete recotado, o cartão não manda o antigo (que voltaria em silêncio).
+    test('Pix sendo gerado recebe frete_mudou com o Cartão esperando: o cartão vai com o frete recotado', async () => {
+      let answerPix!: (outcome: unknown) => void
+      api.initiate.mockImplementationOnce(() => new Promise((resolve) => (answerPix = resolve)))
+      api.initiate.mockResolvedValueOnce(charged('approved'))
+      await renderStep()
+      await choose('Pix')
+      await generatePix()
+      await settle()
+
+      await choose('Cartão de crédito')
+      let done!: Promise<unknown>
+      act(() => {
+        done = lastBrick()
+          .settings.callbacks.onSubmit(FORM as never)
+          .catch(() => undefined)
+      })
+      await settle()
+      expect(api.initiate).toHaveBeenCalledTimes(1)
+
+      await act(async () => {
+        answerPix(
+          refused(409, 'O frete mudou para R$ 31,90. Confira o novo total e confirme.', {
+            code: 'frete_mudou',
+            details: { cents: 3190 },
+          }),
+        )
+        await done
+      })
+      await settle()
+      expect(api.initiate).toHaveBeenCalledTimes(2)
+      expect(sent(1).payment.method).toBe('card')
+      expect(sent(1).shipping).toMatchObject({ service: 'pac', seenCents: 3190 })
+    })
+
     // A recusa do Pix que chega com o cartão em envio (o anti-robô dele ainda sem resposta)
     // fica para depois dele: o foco não pula para o aviso do envio. O cartão que para antes
     // do servidor deixa a recusa do Pix à vista, e ela leva o foco aí.
