@@ -111,13 +111,25 @@ export async function openSlowPhone(page: Page, url: string) {
   await page.goto(url, { waitUntil: 'load', timeout: 60_000 })
 }
 
-/** Espera a página entregar ao observador o que já pintou (duas pinturas e um respiro). */
+/**
+ * A margem de entrega, medida: o Chrome só entrega o LCP e a duração de um evento ao
+ * observador quando o quadro pintado chega à tela, e a página não tem um aviso confiável
+ * disso (um marcador com `elementtiming` às vezes nunca chegava depois de uma recarga).
+ * Sonda de 07/12/2026 na Entrega, com CPU 4× e "Fast 3G", 20 recargas e 20 primeiras
+ * interações: o maior atraso entre pintar e chegar ao observador foi 39 ms (LCP; eventos
+ * 25 ms, mediana 16 ms), e nenhuma medida pintada antes do fim da espera chegou depois dele.
+ * 300 ms é quase 8× o pior caso; só duas pinturas, sem margem, já perderam entradas de evento.
+ */
+const DELIVERY_MARGIN_MS = 300
+
+/** Espera a página entregar ao observador o que já pintou (duas pinturas e a margem de entrega). */
 export async function settle(page: Page) {
   await page.evaluate(
-    () =>
+    (margin) =>
       new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 300))),
+        requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, margin))),
       ),
+    DELIVERY_MARGIN_MS,
   )
 }
 
