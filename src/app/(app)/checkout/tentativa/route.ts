@@ -14,7 +14,8 @@ import type { Cart } from '@/payload-types'
  * vem antes de tudo (uma tentativa de outro clique, como uma recusa de antes, nunca responde
  * por ele; um cartão deste clique ainda em cobrança nunca fica escondido):
  * - a tentativa daquele clique no carrinho → `{ estado: 'encontrada', reference }` (a tela a
- *   acompanha pelo estado da compra);
+ *   acompanha pelo estado da compra), salvo se ela já acabou sem cobrar e o carrinho foi pago
+ *   por outra (aí, `comprado`);
  * - a marca de "em andamento" daquele clique, ainda válida (o pedido segue no servidor) →
  *   `{ estado: 'processando' }`;
  * - nada do clique e o carrinho já pago (ex.: o Pix aprovado; decisão do dono de 07/12/2026)
@@ -34,6 +35,9 @@ const requestSchema = z.object({
   secret: z.string().min(1).max(SECRET_MAX).optional(),
   click: clickSchema,
 })
+
+/** Tentativa que acabou sem cobrar: não responde pelo clique se o carrinho foi pago por outra. */
+const CLOSED = new Set(['failed', 'cancelled', 'expired'])
 
 const noStore = { 'Cache-Control': 'no-store' }
 const fail = (status: number) => new Response(null, { status, headers: noStore })
@@ -73,11 +77,15 @@ export async function POST(request: Request): Promise<Response> {
       depth: 0,
       limit: 1,
       pagination: false,
-      select: { mercadopago: true },
+      select: { mercadopago: true, status: true },
       where: { and: [{ cart: { equals: cart.id } }, { checkoutClick: { equals: click } }] },
     })
-    const reference = docs[0]?.mercadopago?.reference
-    if (reference) return reply({ estado: 'encontrada', reference })
+    const mine = docs[0]
+    const reference = mine?.mercadopago?.reference
+    // Fechada sem cobrança (recusada, cancelada, vencida) e o carrinho pago por outra: vale a
+    // Confirmação da paga (decisão do dono), não a recusa deste clique.
+    const closed = CLOSED.has(mine?.status ?? '') && !!cart.purchasedAt
+    if (reference && !closed) return reply({ estado: 'encontrada', reference })
 
     const mark = cart.checkoutInFlight
     if (mark?.click === click && !!mark.until && Date.parse(mark.until) > Date.now()) {
@@ -93,7 +101,8 @@ export async function POST(request: Request): Promise<Response> {
         limit: 1,
         pagination: false,
         select: { mercadopago: true },
-        sort: 'createdAt',
+        // A 1ª criada; no empate, o menor id.
+        sort: ['createdAt', 'id'],
         where: { and: [{ cart: { equals: cart.id } }, { status: { equals: 'succeeded' } }] },
       })
       const paidReference = paid.docs[0]?.mercadopago?.reference

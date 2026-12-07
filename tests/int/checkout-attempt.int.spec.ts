@@ -175,7 +175,7 @@ describe('POST /checkout/tentativa', () => {
 
   // Decisão do dono (07/12/2026): carrinho já pago (ex.: Pix aprovado) nunca recebe "não
   // encontramos": a tela vai à Confirmação do pedido pago.
-  test('carrinho já pago por outra tentativa → "comprado" com a referência da tentativa paga, mesmo sem nada deste clique', async () => {
+  test('carrinho já pago por outra tentativa → "comprado" com a referência da tentativa paga, também com o cartão deste clique já recusado', async () => {
     const { cart, secret } = await newCart()
     const paid = await attempt(cart, crypto.randomUUID(), 'succeeded')
     await payload.db.updateOne({
@@ -183,7 +183,9 @@ describe('POST /checkout/tentativa', () => {
       where: { id: { equals: cart.id } },
       data: { purchasedAt: new Date().toISOString() },
     })
+    // O cartão deste clique já recusado (fechado sem cobrança) não passa à frente do carrinho pago.
     const click = crypto.randomUUID()
+    await attempt(cart, click, 'failed')
     expect(await answer(await post({ cartID: cart.id, secret, click }))).toEqual({
       status: 200,
       cache: 'no-store',
@@ -222,6 +224,26 @@ describe('POST /checkout/tentativa', () => {
       collection: 'carts',
       where: { id: { equals: cart.id } },
       data: { purchasedAt: new Date().toISOString() },
+    })
+    expect(
+      (await answer(await post({ cartID: cart.id, secret, click: crypto.randomUUID() }))).body,
+    ).toEqual({ estado: 'comprado', reference: first })
+  })
+
+  test('duas tentativas pagas criadas no mesmo instante → "comprado" com a de menor id (ordem sempre a mesma)', async () => {
+    const { cart, secret } = await newCart()
+    const first = await attempt(cart, crypto.randomUUID(), 'succeeded')
+    await attempt(cart, crypto.randomUUID(), 'succeeded')
+    const same = new Date().toISOString()
+    await payload.db.updateMany({
+      collection: 'transactions',
+      where: { cart: { equals: cart.id } },
+      data: { createdAt: same },
+    })
+    await payload.db.updateOne({
+      collection: 'carts',
+      where: { id: { equals: cart.id } },
+      data: { purchasedAt: same },
     })
     expect(
       (await answer(await post({ cartID: cart.id, secret, click: crypto.randomUUID() }))).body,
