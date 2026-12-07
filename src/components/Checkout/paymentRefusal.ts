@@ -78,13 +78,16 @@ export type PaymentRefusal =
   | { action: 'wait' | 'ongoing'; message: string; reference?: string }
 
 /** O prazo de uma cotação, nos nomes do estado do checkout (`CheckoutState`). */
-type ShippingDays = { minDays: number; maxDays: number; chegaAte: string }
+export type ShippingDays = { minDays: number; maxDays: number; chegaAte: string }
 
 const isDays = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 
-/** O prazo no `details` do `frete_mudou`: inteiro (dias de 0 para cima, em ordem, e o dia) ou nada. */
-const daysOf = (details: Record<string, unknown> | undefined): { days?: ShippingDays } => {
+/**
+ * O prazo que o servidor mandou (`details` do `frete_mudou`, `days` do Pix reaberto): inteiro
+ * (dias de 0 para cima, em ordem, e o dia) ou nada.
+ */
+export const daysOf = (details: Record<string, unknown> | undefined): { days?: ShippingDays } => {
   const { prazoMin, prazoMax, chegaAte } = details ?? {}
   if (!isDays(prazoMin) || !isDays(prazoMax) || prazoMin > prazoMax) return {}
   // Um dia que existe, como o estado gravado exige (`CheckoutState`): outro apagaria a Entrega no F5.

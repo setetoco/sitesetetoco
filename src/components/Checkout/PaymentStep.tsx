@@ -265,7 +265,7 @@ export function PaymentStep({
   turnstileSiteKey: string
   mercadoPagoPublicKey: string
 }) {
-  const { hydrated, email, contact, delivery, shipping } = useCheckoutState()
+  const { hydrated, email, contact, delivery, shipping, save, readLatest } = useCheckoutState()
   const cartID = (useCart().cart as Cart | undefined)?.id
   const [method, setMethod] = useState<Method | null>(null)
   const pix = usePixWatch()
@@ -313,6 +313,10 @@ export function PaymentStep({
         // Depois do prazo, a resposta atrasada não troca a tela que o cliente já usa.
         if (controller.signal.aborted) return
         if (open) {
+          // O resumo mostra o prazo deste Pix, o que ele cobra, não o da cotação da Entrega
+          // (decisão do dono, 07/12/2026); o serviço e o valor já são os mesmos (a rota confere).
+          const now = readLatest().shipping
+          if (open.days && now) save({ shipping: { ...now, ...open.days } })
           showPix(open)
           setMethod('pix')
         }
@@ -324,7 +328,19 @@ export function PaymentStep({
       clearTimeout(deadline)
       controller.abort()
     }
-  }, [reopen, hydrated, cartID, email, contact, delivery, service, seenCents, showPix])
+  }, [
+    reopen,
+    hydrated,
+    cartID,
+    email,
+    contact,
+    delivery,
+    service,
+    seenCents,
+    showPix,
+    save,
+    readLatest,
+  ])
 
   // Com `ready`, a guarda já conferiu a Entrega completa.
   const recap = contact && delivery && shipping ? { contact, delivery, shipping } : null

@@ -10,6 +10,8 @@ import {
 import { PAYMENT_DEADLINE_MS } from '@/lib/checkout/deadline'
 import type { ShippingServiceKey } from '@/lib/shipping/services'
 
+import { daysOf, type ShippingDays } from './paymentRefusal'
+
 /**
  * Cliente do pagamento no navegador (spec do checkout, Servidor 3, 7, 8 e 10): as
  * chamadas das telas ao servidor. Lê sempre o corpo da resposta (o initiate do
@@ -386,13 +388,14 @@ export async function fetchCheckoutAttempt(
 
 /**
  * Pix pendente que pode ser reaberto (`POST /checkout/pix-aberto`): `{ reference, pix }`,
- * ou `null` (nenhum, erro ou sem conexão: a tela segue para um pagamento novo).
+ * com o prazo daquele Pix (`days`) quando vem inteiro, ou `null` (nenhum, erro ou sem
+ * conexão: a tela segue para um pagamento novo).
  * Abortado: lança o `AbortError`.
  */
 export async function fetchOpenPix(
   input: OpenPixInput,
   signal?: AbortSignal,
-): Promise<{ reference: string; pix: Pix } | null> {
+): Promise<{ reference: string; pix: Pix; days?: ShippingDays } | null> {
   // Só os campos do contrato, também dentro de `contact` e `delivery` (nenhum CPF);
   // a rota recusa `secret: null`, então vai sem ele.
   const body = {
@@ -415,7 +418,12 @@ export async function fetchOpenPix(
     if (signal?.aborted) throw signal.reason
     if (!response.ok || !isObject(data) || !isText(data.reference)) return null
     const pix = readPix(data.pix)
-    return pix ? { reference: data.reference, pix } : null
+    if (!pix) return null
+    return {
+      reference: data.reference,
+      pix,
+      ...daysOf(isObject(data.days) ? data.days : undefined),
+    }
   } catch (error) {
     if (signal?.aborted) throw error
     return null

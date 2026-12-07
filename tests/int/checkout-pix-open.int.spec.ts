@@ -5,6 +5,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 
 import * as route from '@/app/(app)/checkout/pix-aberto/route'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
+import { saoPauloDayKey } from '@/lib/locale'
+import { addBusinessDays } from '@/lib/shipping/deliveryDate'
 import type { Cart, User } from '@/payload-types'
 import config from '@/payload.config'
 
@@ -304,9 +306,17 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     expect(res.status).toBe(200)
     expect(res.headers.get('Cache-Control')).toBe('no-store')
     const text = await res.text()
+    // O prazo deste Pix (o gravado na tentativa), para o resumo mostrar o que ele cobra
+    // (decisão do dono, 07/12/2026); o "chega até" contado de hoje, como na cotação.
+    const { minDays, maxDays } = checkoutData().shipping
     expect(JSON.parse(text)).toEqual({
       reference,
       pix: { qrCode: 'copia-e-cola', qrCodeBase64: 'aW1n', expiresAt },
+      days: {
+        prazoMin: minDays,
+        prazoMax: maxDays,
+        chegaAte: saoPauloDayKey(addBusinessDays(new Date(), maxDays)),
+      },
     })
     expect(mpReads).toEqual([paymentId])
     // A tentativa reaberta tem o CPF do comprador gravado: ele não sai daqui.
@@ -323,17 +333,20 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     ['endereço', { delivery: { ...checkoutData().delivery, number: '1001' } }],
     ['contato', { contact: { ...checkoutData().contact, phone: '11912345678' } }],
     ['e-mail', { email: 'outra@exemplo.com.br' }],
-  ])('%s diferente → { reference: null }, e o Pix que não bate mais é cancelado no MP', async (_, change) => {
-    const { body, tx, paymentId } = await pendingPix()
-    const res = await post({ ...body, ...change })
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ reference: null })
-    // Decisão A do dono (07/12/2026): o QR antigo, que alguém ainda pode ter no app do banco,
-    // não fica pagável com o carrinho, o endereço ou o frete de antes.
-    expect(mpCancels).toEqual([paymentId])
-    const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
-    expect(stored.status).toBe('cancelled')
-  })
+  ])(
+    '%s diferente → { reference: null }, e o Pix que não bate mais é cancelado no MP',
+    async (_, change) => {
+      const { body, tx, paymentId } = await pendingPix()
+      const res = await post({ ...body, ...change })
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ reference: null })
+      // Decisão A do dono (07/12/2026): o QR antigo, que alguém ainda pode ter no app do banco,
+      // não fica pagável com o carrinho, o endereço ou o frete de antes.
+      expect(mpCancels).toEqual([paymentId])
+      const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
+      expect(stored.status).toBe('cancelled')
+    },
+  )
 
   test.each([
     ['quantidade', 'quantity'],
@@ -424,7 +437,10 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
     expect(stored.status).toBe('pending')
     expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({ msg: 'Pix anterior não cancelado no Mercado Pago', transactionID: tx.id }),
+      expect.objectContaining({
+        msg: 'Pix anterior não cancelado no Mercado Pago',
+        transactionID: tx.id,
+      }),
     )
   })
 

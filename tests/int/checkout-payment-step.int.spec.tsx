@@ -244,6 +244,17 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
     )
   })
 
+  // Decisão do dono (07/12/2026): o resumo mostra o prazo do Pix reaberto, não o da Entrega.
+  test('Pix aberto com outro prazo: o resumo da Entrega mostra o prazo do Pix, e ele fica gravado', async () => {
+    guard.current = { status: 'ready', lines: LINES }
+    const days = { minDays: 8, maxDays: 11, chegaAte: '2026-12-16' }
+    openPix.mockResolvedValue({ reference: 'ref-aberta', pix: PIX, days })
+    await renderStep()
+
+    expect(recapLines()[2]).toBe('Correios PAC — 8 a 11 dias úteis · chega até qua., 16 de dez.')
+    expect(JSON.parse(sessionStorage.getItem('checkout')!).shipping).toEqual({ ...PAC, ...days })
+  })
+
   test('sem Pix aberto: a regra do CPF de hoje (`none`) e nada marcado', async () => {
     guard.current = { status: 'ready', lines: LINES }
     await renderStep()

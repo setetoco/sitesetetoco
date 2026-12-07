@@ -618,6 +618,20 @@ describe('fetchOpenPix', () => {
     expiresAt: '2026-11-24T18:00:00.000-03:00',
   }
 
+  test('Pix aberto com o prazo dele → { reference, pix, days }', async () => {
+    json({ reference: REF, pix, days: { prazoMin: 8, prazoMax: 11, chegaAte: '2026-12-16' } })
+    expect(await fetchOpenPix(openPixInput)).toEqual({
+      reference: REF,
+      pix,
+      days: { minDays: 8, maxDays: 11, chegaAte: '2026-12-16' },
+    })
+  })
+
+  test('prazo fora do formato → o Pix reabre sem ele (a tela segue com o prazo que tinha)', async () => {
+    json({ reference: REF, pix, days: { prazoMin: 11, prazoMax: 8, chegaAte: '2026-12-16' } })
+    expect(await fetchOpenPix(openPixInput)).toEqual({ reference: REF, pix })
+  })
+
   test('Pix aberto → { reference, pix }; POST à rota da loja sem cache', async () => {
     json({ reference: REF, pix })
     expect(await fetchOpenPix(openPixInput)).toEqual({ reference: REF, pix })
