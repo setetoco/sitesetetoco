@@ -567,7 +567,7 @@ export function CardPanel({
   /** O Brick volta: com o valor novo conferido, ou para outra tentativa depois da espera. */
   const showBrick = () => {
     // O "Confirmar" do frete novo: a cliente o viu no resumo e no Brick que volta.
-    if (problem?.action === 'confirm') confirmShipping()
+    if (problem?.action === 'confirm') confirmShipping(problem.message)
     card.forget()
     panelRef.current?.focus()
   }

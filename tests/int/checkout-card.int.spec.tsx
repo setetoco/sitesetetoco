@@ -1331,6 +1331,83 @@ describe('CardPanel — envio', () => {
       expect(api.initiate).toHaveBeenCalledTimes(1)
     })
 
+    test('o "Confirmar" de uma mensagem velha não tira a marca nova: o "Pagar" seguinte mostra a mensagem de agora, sem ir ao servidor', async () => {
+      const newer = 'O frete mudou para R$ 35,00. Confira o novo total e confirme.'
+      api.initiate.mockResolvedValueOnce(freteMudou())
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+      expect(within(cardPanel()!).getByText(FRETE_MUDOU)).toBeTruthy()
+      // Outra recotação (a do Pix, por exemplo) gravou uma marca nova enquanto a velha estava na tela.
+      act(() =>
+        checkout.save({
+          shipping: { ...checkout.shipping!, seenCents: 3500, confirmMessage: newer },
+        }),
+      )
+
+      await confirmCard()
+      expect(checkout.shipping?.confirmMessage).toBe(newer)
+      expect(await pay()).toBe('rejeitou')
+      expect(api.initiate).toHaveBeenCalledTimes(1)
+      expect(within(cardPanel()!).getByText(newer)).toBeTruthy()
+    })
+
+    test('depois do F5, a Entrega que grava o mesmo frete (mesmo serviço, valor e prazo) mantém a marca; outro frete nasce sem ela', async () => {
+      api.initiate.mockResolvedValueOnce(freteMudou())
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+      const { confirmMessage: _mark, ...same } = checkout.shipping!
+      act(() => checkout.save({ shipping: { ...same } }))
+      expect(checkout.shipping?.confirmMessage).toBe(FRETE_MUDOU)
+      act(() => checkout.save({ shipping: { ...same, service: 'sedex', seenCents: 3990 } }))
+      expect(checkout.shipping?.confirmMessage).toBeUndefined()
+    })
+
+    test('frete_mudou atrasado cuja recotação a cliente já escolheu (sem marca) na Entrega: nada a confirmar, silêncio', async () => {
+      let answer!: (outcome: unknown) => void
+      api.initiate.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+      await renderStep()
+      await choose('Cartão de crédito')
+      let result: string | undefined
+      let done!: Promise<void>
+      act(() => {
+        done = lastBrick()
+          .settings.callbacks.onSubmit(FORM as never)
+          .then(
+            () => void (result = 'resolveu'),
+            () => void (result = 'rejeitou'),
+          )
+      })
+      await settle()
+      // Enquanto o pedido ia, a Entrega gravou exatamente a recotação (sem marca: ela a viu lá).
+      const chosen = { ...PAC, seenCents: 3190 } as const
+      act(() => checkout.save({ shipping: chosen }))
+      await act(async () => {
+        answer(freteMudou())
+        await done
+      })
+      await settle()
+      expect(result).toBe('rejeitou')
+      expect(within(cardPanel()!).queryByText(FRETE_MUDOU)).toBeNull()
+      expect(within(cardPanel()!).queryByRole('button', { name: 'Confirmar' })).toBeNull()
+      expect(checkout.shipping?.confirmMessage).toBeUndefined()
+    })
+
+    test('a mensagem gravada grande demais derruba só a marca, nunca a Entrega', async () => {
+      sessionStorage.setItem(
+        'checkout',
+        JSON.stringify({
+          ...JSON.parse(sessionStorage.getItem('checkout')!),
+          shipping: { ...PAC, confirmMessage: 'x'.repeat(301) },
+        }),
+      )
+      await renderStep()
+      expect(checkout.delivery).not.toBeNull()
+      expect(checkout.shipping?.service).toBe('pac')
+      expect(checkout.shipping?.confirmMessage).toBeUndefined()
+    })
+
     test('a marca no navegador guarda só a mensagem do frete (valor e data), nada da cliente', async () => {
       api.initiate.mockResolvedValueOnce(freteMudou())
       await renderStep()

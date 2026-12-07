@@ -443,7 +443,7 @@ export function PixPanel({
 
   const generate = () => {
     // O "Confirmar" do frete novo: a cliente o viu no resumo.
-    if (problem?.action === 'confirm') confirmShipping()
+    if (problem?.action === 'confirm') confirmShipping(problem.message)
     return pix.send(generateOnce)
   }
 

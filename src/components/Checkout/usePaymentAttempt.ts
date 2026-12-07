@@ -7,7 +7,7 @@ import { cartSummary, type CartLineData } from '@/lib/cart/lines'
 import type { Cart } from '@/payload-types'
 
 import { initiateCheckoutPayment, type InitiateInput, type InitiateOutcome } from './api'
-import { type CheckoutData, useCheckoutState } from './CheckoutState'
+import { sameShipping, useCheckoutState } from './CheckoutState'
 import { BLOCKED, GENERIC, paymentRefusal, ROBOT } from './paymentRefusal'
 import { useDeviceId } from './useDeviceId'
 import { useTurnstile } from './useTurnstile'
@@ -23,18 +23,6 @@ export function cartSecret(): string | null {
     return null
   }
 }
-
-type SeenShipping = CheckoutData['shipping']
-
-/** O mesmo frete: serviço, valor e prazo vistos. */
-const sameShipping = (a: SeenShipping, b: SeenShipping) =>
-  a !== null &&
-  b !== null &&
-  a.service === b.service &&
-  a.seenCents === b.seenCents &&
-  a.minDays === b.minDays &&
-  a.maxDays === b.maxDays &&
-  a.chegaAte === b.chegaAte
 
 /**
  * O fim de uma tentativa de pagamento, igual para o Pix e o Cartão:
@@ -189,9 +177,16 @@ export function usePaymentAttempt({
             confirmMessage: message,
           }
           const latest = readLatest().shipping
-          if (sameShipping(latest, shipping)) save({ shipping: requoted })
-          else if (!sameShipping(latest, requoted)) return { kind: 'left' }
-          return { kind: 'refused', step: 'confirm', message }
+          if (sameShipping(latest, shipping)) {
+            save({ shipping: requoted })
+            return { kind: 'refused', step: 'confirm', message }
+          }
+          // A mesma recotação, gravada por outra tentativa: o "Confirmar" só se ela ainda espera
+          // confirmação (a mensagem da marca); já confirmada, nada a dizer.
+          if (sameShipping(latest, requoted) && latest?.confirmMessage) {
+            return { kind: 'refused', step: 'confirm', message: latest.confirmMessage }
+          }
+          return { kind: 'left' }
         }
         // O resumo refeito pelo carrinho de agora (mudado em outra aba, preço novo), antes
         // de pedir o "Confirmar". Se ele não chegar, o painel não mostra o "Confirmar".
@@ -245,12 +240,15 @@ export function usePaymentAttempt({
     return message ? { kind: 'refused', step: 'confirm', message } : null
   }
 
-  /** O "Confirmar" da cliente: o frete gravado deixa de esperar confirmação. */
-  function confirmShipping() {
+  /**
+   * O "Confirmar" da cliente para a mensagem `shown`: o frete gravado deixa de esperar
+   * confirmação só se é dele que ela fala. Um "Confirmar" de outra mensagem (um frete
+   * anterior, o total dos produtos) não tira a marca: o próximo clique mostra a de agora.
+   */
+  function confirmShipping(shown: string) {
     const now = readLatest().shipping
-    if (!now?.confirmMessage) return
-    const { confirmMessage: _confirmed, ...confirmed } = now
-    save({ shipping: confirmed })
+    if (!now?.confirmMessage || now.confirmMessage !== shown) return
+    save({ shipping: { ...now, confirmMessage: undefined } })
   }
 
   return { attempt, container, productsCents, cartID, confirmShipping }

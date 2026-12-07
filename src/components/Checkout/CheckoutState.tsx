@@ -82,6 +82,16 @@ const KEY = 'checkout'
  */
 const VERSION = 2
 
+/** O mesmo frete: serviço, valor e prazo vistos (a marca `confirmMessage` não conta). */
+export const sameShipping = (a: CheckoutShipping | null, b: CheckoutShipping | null) =>
+  a !== null &&
+  b !== null &&
+  a.service === b.service &&
+  a.seenCents === b.seenCents &&
+  a.minDays === b.minDays &&
+  a.maxDays === b.maxDays &&
+  a.chegaAte === b.chegaAte
+
 /** O frete escolhido, como é gravado e como a guarda do checkout o aceita. */
 const shippingFields = z.object({
   service: z.enum(SHIPPING_SERVICES.map((s) => s.key)),
@@ -89,7 +99,8 @@ const shippingFields = z.object({
   minDays: z.number().int().nonnegative(),
   maxDays: z.number().int().nonnegative(),
   chegaAte: z.iso.date(),
-  confirmMessage: z.string().max(300).optional(),
+  // Fora do formato (grande demais): cai só a marca, nunca a Entrega gravada.
+  confirmMessage: z.string().max(300).optional().catch(undefined),
 })
 export const shippingSchema = shippingFields.refine(({ minDays, maxDays }) => minDays <= maxDays)
 
@@ -179,7 +190,19 @@ function createCheckoutStore() {
       const given = Object.fromEntries(
         Object.entries(partial).map(([key, value]) => [key, value ?? null]),
       ) as Partial<CheckoutData>
-      const next: CheckoutData = { ...read(), ...given }
+      const before = read()
+      const next: CheckoutData = { ...before, ...given }
+      // O mesmo frete gravado de novo (a Entrega depois do F5) segue sem confirmação: a marca
+      // fica. Só um frete diferente, ou o "Confirmar" (`confirmMessage` posto, vazio), a tira.
+      const mark = before.shipping?.confirmMessage
+      if (
+        mark &&
+        next.shipping &&
+        !Object.hasOwn(next.shipping, 'confirmMessage') &&
+        sameShipping(before.shipping, next.shipping)
+      ) {
+        next.shipping = { ...next.shipping, confirmMessage: mark }
+      }
       set(next)
       writeStored(next)
     },
