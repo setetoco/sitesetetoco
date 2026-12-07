@@ -7,7 +7,7 @@ import { cartSummary, type CartLineData } from '@/lib/cart/lines'
 import type { Cart } from '@/payload-types'
 
 import { initiateCheckoutPayment, type InitiateInput, type InitiateOutcome } from './api'
-import { useCheckoutState } from './CheckoutState'
+import { type CheckoutData, useCheckoutState } from './CheckoutState'
 import { BLOCKED, GENERIC, paymentRefusal, ROBOT } from './paymentRefusal'
 import { useDeviceId } from './useDeviceId'
 import { useTurnstile } from './useTurnstile'
@@ -24,11 +24,24 @@ export function cartSecret(): string | null {
   }
 }
 
+type SeenShipping = CheckoutData['shipping']
+
+/** O mesmo frete: serviço, valor e prazo vistos. */
+const sameShipping = (a: SeenShipping, b: SeenShipping) =>
+  a !== null &&
+  b !== null &&
+  a.service === b.service &&
+  a.seenCents === b.seenCents &&
+  a.minDays === b.minDays &&
+  a.maxDays === b.maxDays &&
+  a.chegaAte === b.chegaAte
+
 /**
  * O fim de uma tentativa de pagamento, igual para o Pix e o Cartão:
  * - `left`: a tela saiu para a Entrega (sem o CPF em memória, ou o servidor recusou o
- *   frete ou o CEP), ou o painel saiu da tela no meio da verificação anti-robô. Nada foi
- *   cobrado e não há o que mostrar;
+ *   frete ou o CEP), ou o painel saiu da tela no meio da verificação anti-robô, ou a
+ *   cliente trocou o frete enquanto o pedido ia (a recotação do frete antigo não vale mais).
+ *   Nada foi cobrado e não há o que mostrar;
  * - `answered`: o servidor criou o pagamento (o painel lê o `outcome`: o código do Pix, ou
  *   o status do cartão);
  * - `refused`: o que mostrar, e o passo (`step`) que o painel traduz no botão dele. Em
@@ -95,7 +108,8 @@ export function usePaymentAttempt({
     follow: (reference: string) => void
   }
 }) {
-  const { email, cpf, contact, delivery, shipping, save, requestFocus } = useCheckoutState()
+  const { email, cpf, contact, delivery, shipping, save, readLatest, requestFocus } =
+    useCheckoutState()
   const { cart, refreshCart } = useCart()
   const cartID = (cart as Cart | undefined)?.id
   const router = useRouter()
@@ -155,6 +169,10 @@ export function usePaymentAttempt({
     switch (refused.action) {
       case 'confirm':
         if (refused.changed === 'shipping') {
+          // A recotação é a do frete deste clique: se a cliente escolheu outro frete enquanto o
+          // pedido ia (na Entrega), a escolha nova fica e não há o que confirmar (decisão do
+          // dono, 07/12/2026); o próximo clique cota o frete de agora.
+          if (!sameShipping(readLatest().shipping, shipping)) return { kind: 'left' }
           save({ shipping: { ...shipping, seenCents: refused.cents, ...refused.days } })
           return { kind: 'refused', step: 'confirm', message }
         }

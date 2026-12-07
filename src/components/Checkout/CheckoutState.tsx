@@ -47,6 +47,11 @@ type CheckoutState = CheckoutData & {
   /** `false` no servidor e na hidratação: o `sessionStorage` ainda não foi lido. */
   hydrated: boolean
   save: (partial: Partial<CheckoutData>) => void
+  /**
+   * O estado gravado agora, não o do último desenho: para quem espera uma resposta do
+   * servidor saber se a cliente mudou algo nesse meio-tempo.
+   */
+  readLatest: () => CheckoutData
   clear: () => void
   requestFocus: (field: FocusField) => void
   takeFocusRequest: () => FocusField | null
@@ -208,6 +213,7 @@ export function CheckoutStateProvider({ children }: { children: ReactNode }) {
       ...(data ?? EMPTY),
       hydrated: data !== null,
       save: store.save,
+      readLatest: store.read,
       clear: store.clear,
       requestFocus: store.requestFocus,
       takeFocusRequest: store.takeFocusRequest,

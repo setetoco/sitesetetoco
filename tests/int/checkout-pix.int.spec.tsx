@@ -519,6 +519,41 @@ describe('PixPanel — respostas de erro', () => {
     })
   })
 
+  // Decisão do dono (07/12/2026): a recusa grava o frete recotado só se o frete gravado
+  // ainda é o do clique; uma escolha feita depois (na Entrega) não é apagada.
+  test('frete trocado enquanto o pedido ia: o frete_mudou atrasado não grava o frete antigo por cima, nem pede "Confirmar"', async () => {
+    const message = 'O frete mudou para R$ 31,90. Confira o novo total e confirme.'
+    let answer!: (reply: Reply) => void
+    initiate.mockReturnValueOnce(new Promise<Reply>((resolve) => (answer = resolve)))
+    await renderStep()
+    await choosePix()
+    await generate()
+    await settle()
+    const chosen = {
+      service: 'sedex',
+      seenCents: 3990,
+      minDays: 3,
+      maxDays: 3,
+      chegaAte: '2026-11-20',
+    } as const
+    act(() => checkout.save({ shipping: chosen }))
+    await act(async () =>
+      answer({
+        status: 200,
+        body: refused(409, message, {
+          code: 'frete_mudou',
+          details: { cents: 3190, prazoMin: 8, prazoMax: 11, chegaAte: '2026-12-16' },
+        }),
+      }),
+    )
+    await settle()
+
+    expect(checkout.shipping).toEqual(chosen)
+    expect(screen.queryByText(message)).toBeNull()
+    expect(within(panel()).queryByRole('button', { name: 'Confirmar' })).toBeNull()
+    expect(initiate).toHaveBeenCalledTimes(1)
+  })
+
   describe('a recusa é guardada com o Pix, não com o painel (que sai da tela com o Cartão marcado)', () => {
     const message = 'O frete mudou para R$ 31,90. Confira o novo total e confirme.'
     const changed = {
