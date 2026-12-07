@@ -25,9 +25,11 @@ const checkoutFiles = CHECKOUT_DIRS.flatMap(filesUnder).filter((f) => /\.[cm]?[j
 /**
  * O fonte lido pelo próprio TypeScript: comentário, texto entre aspas, regex e JSX
  * ficam cada um no seu lugar (um leitor feito à mão confunde `/"/`, `Don't` e `//`).
+ * O tipo vem da extensão do arquivo: um `.ts` lido como TSX transforma o genérico
+ * `<T>(x: T) => x` em JSX e esconde o resto do arquivo. Os trechos dos testes são `.tsx`.
  */
-const parse = (source: string) =>
-  ts.createSourceFile('fonte.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+const parse = (source: string, file = 'trecho.tsx') =>
+  ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
 
 /** Todos os nós de uma árvore, em ordem. */
 function nodesOf(root: ts.Node): ts.Node[] {
@@ -40,9 +42,11 @@ function nodesOf(root: ts.Node): ts.Node[] {
   return all
 }
 
-/** O objeto de log: `console`, `logger` ou `<algo>.logger` (`payload.logger`). */
+/** O objeto de log: `console`, `logger`, `<algo>.logger` (`payload.logger`) ou `<algo>.console`. */
 function isLogObject(node: ts.Node): boolean {
-  if (ts.isPropertyAccessExpression(node)) return node.name.text === 'logger'
+  if (ts.isPropertyAccessExpression(node)) {
+    return node.name.text === 'logger' || node.name.text === 'console'
+  }
   return (
     ts.isIdentifier(node) &&
     (node.text === 'console' || node.text === 'logger') &&
@@ -51,8 +55,8 @@ function isLogObject(node: ts.Node): boolean {
 }
 
 /** As chamadas de log do fonte (`console.x(…)`, `logger.x(…)`); o log num comentário não conta. */
-function logCalls(source: string): ts.CallExpression[] {
-  return nodesOf(parse(source)).filter(
+function logCalls(source: string, file?: string): ts.CallExpression[] {
+  return nodesOf(parse(source, file)).filter(
     (node): node is ts.CallExpression =>
       ts.isCallExpression(node) &&
       ts.isPropertyAccessExpression(node.expression) &&
@@ -61,16 +65,16 @@ function logCalls(source: string): ts.CallExpression[] {
 }
 
 /** O texto dos argumentos de cada chamada de log, para as travas por palavra. */
-function logArguments(source: string): string[] {
-  return logCalls(source).map((call) => call.arguments.map((arg) => arg.getText()).join(', '))
+function logArguments(source: string, file?: string): string[] {
+  return logCalls(source, file).map((call) => call.arguments.map((arg) => arg.getText()).join(', '))
 }
 
 /**
  * Funções de log e o próprio objeto de log passados adiante sem chamada
  * (`.catch(console.error)`, `const log = payload.logger`): recebem o erro inteiro.
  */
-function logsPassedAround(source: string): string[] {
-  return nodesOf(parse(source))
+function logsPassedAround(source: string, file?: string): string[] {
+  return nodesOf(parse(source, file))
     .filter((node) =>
       ts.isPropertyAccessExpression(node) && isLogObject(node.expression)
         ? !(ts.isCallExpression(node.parent) && node.parent.expression === node)
@@ -97,12 +101,12 @@ const ACCESS_KEY = /reference|\bref\b/i
 const SECRET_IN_LOG = /TURNSTILE_SECRET_KEY|secretKey|turnstileSecret|deps/i
 
 /** Chamadas de log do fonte cujos argumentos batem no padrão. */
-const flagged = (source: string, pattern: RegExp) =>
-  logArguments(source).filter((args) => pattern.test(args))
+const flagged = (source: string, pattern: RegExp, file?: string) =>
+  logArguments(source, file).filter((args) => pattern.test(args))
 
 const offendersIn = (files: string[], pattern: RegExp) =>
   files.flatMap((f) =>
-    flagged(read(f), pattern).map((args) => `${f}: ${args.replace(/\s+/g, ' ').trim()}`),
+    flagged(read(f), pattern, f).map((args) => `${f}: ${args.replace(/\s+/g, ' ').trim()}`),
   )
 
 describe('segredo do Turnstile', () => {
@@ -312,9 +316,9 @@ function namesRead(arg: ts.Node): string[] {
 }
 
 /** Logs que leem um erro fora de `safeErrorFields`. */
-function readsRawError(source: string): ts.CallExpression[] {
-  const names = errorNames(parse(source))
-  return logCalls(source).filter((call) =>
+function readsRawError(source: string, file?: string): ts.CallExpression[] {
+  const names = errorNames(parse(source, file))
+  return logCalls(source, file).filter((call) =>
     call.arguments.some((arg) => namesRead(arg).some((name) => names.has(name))),
   )
 }
@@ -325,12 +329,12 @@ const callText = (call: ts.CallExpression) => call.getText()
  * Logs do fonte que levam qualquer coisa fora da lista do que pode
  * (`allowedInOrderLog`), mais o log passado adiante sem chamada.
  */
-function orderLogOffenders(source: string): string[] {
+function orderLogOffenders(source: string, file?: string): string[] {
   return [
-    ...logCalls(source)
+    ...logCalls(source, file)
       .filter((call) => !call.arguments.every(allowedInOrderLog))
       .map(callText),
-    ...logsPassedAround(source),
+    ...logsPassedAround(source, file),
   ]
 }
 
@@ -339,8 +343,8 @@ function orderLogOffenders(source: string): string[] {
  * sem chamada. Só a regra do erro: os ids da transação e do pagamento (`tx.id`,
  * `paymentId`) são nossos ou do Mercado Pago e entram como estão.
  */
-function errorLogOffenders(source: string): string[] {
-  return [...readsRawError(source).map(callText), ...logsPassedAround(source)]
+function errorLogOffenders(source: string, file?: string): string[] {
+  return [...readsRawError(source, file).map(callText), ...logsPassedAround(source, file)]
 }
 
 describe('a trava lê o fonte como o TypeScript (regex, JSX e URL não escondem um log)', () => {
@@ -354,6 +358,21 @@ describe('a trava lê o fonte como o TypeScript (regex, JSX e URL não escondem 
     expect(orderLogOffenders(source)).toHaveLength(1)
     expect(flagged(source.replace('order', 'payer.cpf'), PERSONAL)).toHaveLength(1)
   })
+
+  test('um .ts é lido como TS: o genérico `<T>(x: T) => x` não vira JSX e não esconde o log', () => {
+    const source = 'const id = <T>(x: T) => x\nconsole.log(order)'
+    expect(orderLogOffenders(source, 'trecho.ts')).toHaveLength(1)
+    expect(flagged(source.replace('order', 'payer.cpf'), PERSONAL, 'trecho.ts')).toHaveLength(1)
+  })
+
+  test('todo arquivo do src é lido sem erro de sintaxe (um erro de leitura esconderia logs)', () => {
+    const unreadable = src.filter(
+      (f) =>
+        (ts.transpileModule(read(f), { fileName: f, reportDiagnostics: true }).diagnostics ?? [])
+          .length > 0,
+    )
+    expect(unreadable).toEqual([])
+  })
 })
 
 describe('link de acesso ao pedido fora dos logs', () => {
@@ -365,7 +384,7 @@ describe('link de acesso ao pedido fora dos logs', () => {
 
   test('nenhum log recebe e-mail, token, link, o pedido inteiro, nem o erro ou o número do pedido fora da função segura', () => {
     const offenders = orderFiles.flatMap((f) =>
-      orderLogOffenders(read(f)).map((hit) => `${f}: ${hit.replace(/\s+/g, ' ').trim()}`),
+      orderLogOffenders(read(f), f).map((hit) => `${f}: ${hit.replace(/\s+/g, ' ').trim()}`),
     )
     expect(offenders).toEqual([])
   })
@@ -420,6 +439,7 @@ describe('link de acesso ao pedido fora dos logs', () => {
     "payload.logger.error({ msg: 'x', headers: req.headers })",
     "logger.warn({ msg: 'x', cookies })",
     'console.log(docs[0])',
+    'globalThis.console.error(order)',
     // `msg` e `step` só valem como o texto do aviso e o passo, nunca montados de outra coisa.
     'try { run() } catch (e) { const msg = e instanceof Error ? e.message : String(e); console.error(msg) }',
     'payload.logger.error({ msg: `Falha: ${error.message}`, step })',
@@ -480,7 +500,7 @@ describe('erro só por `safeErrorFields` nos logs do pagamento e do checkout', (
 
   test('nenhum log lê o erro fora de `safeErrorFields`, nem a função de log é passada adiante', () => {
     const offenders = errorLogFiles.flatMap((f) =>
-      errorLogOffenders(read(f)).map((hit) => `${f}: ${hit.replace(/\s+/g, ' ').trim()}`),
+      errorLogOffenders(read(f), f).map((hit) => `${f}: ${hit.replace(/\s+/g, ' ').trim()}`),
     )
     expect(offenders).toEqual([])
   })
