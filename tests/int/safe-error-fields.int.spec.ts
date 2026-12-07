@@ -1,6 +1,6 @@
 // @vitest-environment node
-import { getPayload } from 'payload'
-import { describe, expect, test } from 'vitest'
+import { getPayload, type Payload } from 'payload'
+import { beforeAll, describe, expect, test } from 'vitest'
 
 import { safeErrorFields, safeOrderID } from '@/lib/safeErrorFields'
 import config from '@/payload.config'
@@ -63,27 +63,34 @@ describe('safeErrorFields', () => {
     },
   )
 
-  test('erro de verdade do banco: a consulta do pedido com id fora da faixa traz o código 22003', async () => {
-    const payload = await getPayload({ config: await config })
-    const error = await payload
-      .find({
-        collection: 'orders',
-        where: {
-          and: [
-            { id: { equals: '99999999999999999999' } },
-            { accessToken: { equals: TOKEN } },
-            { customerEmail: { equals: EMAIL } },
-          ],
-        },
-      })
-      .then(
-        () => null,
-        (reason: unknown) => reason,
-      )
-    // A prova de que há o que esconder: a mensagem do erro traz o e-mail e o token.
-    expect((error as Error).message).toContain(EMAIL)
-    expect((error as Error).message).toContain(TOKEN)
-    expect(safeErrorFields(error)).toEqual({ errorName: 'Error', code: '22003' })
+  describe('erro de verdade do banco', () => {
+    let payload: Payload
+    // Subir o Payload pode passar do prazo de um teste (5 s): fica no prazo do gancho (60 s).
+    beforeAll(async () => {
+      payload = await getPayload({ config: await config })
+    })
+
+    test('a consulta do pedido com id fora da faixa traz o código 22003, e o log não leva os parâmetros', async () => {
+      const error = await payload
+        .find({
+          collection: 'orders',
+          where: {
+            and: [
+              { id: { equals: '99999999999999999999' } },
+              { accessToken: { equals: TOKEN } },
+              { customerEmail: { equals: EMAIL } },
+            ],
+          },
+        })
+        .then(
+          () => null,
+          (reason: unknown) => reason,
+        )
+      // Só o nome e o código: o que a mensagem do erro traga (hoje, os parâmetros da
+      // consulta, com o e-mail e o token) nunca chega ao log.
+      expect(error).toBeInstanceOf(Error)
+      expect(safeErrorFields(error)).toEqual({ errorName: 'Error', code: '22003' })
+    })
   })
 })
 
