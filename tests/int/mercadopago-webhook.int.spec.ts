@@ -1,3 +1,4 @@
+import { sql, type PostgresAdapter } from '@payloadcms/db-postgres'
 import { getPayload, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -828,6 +829,56 @@ describe('webhook do Mercado Pago: pagamento em dobro do mesmo carrinho', () => 
       firstPaymentId: p1,
     })
     expect(JSON.stringify(error.mock.calls)).not.toContain(b.tx.mercadopago!.reference!)
+  })
+
+  // Revisão (07/12/2026): o "primeiro" é a compra que vale, nunca outro pagamento em dobro.
+  test('3 cobranças no mesmo carrinho, a mais antiga também em dobro → o alerta da 3ª aponta a compra que vale', async () => {
+    const [pA, pB, pC] = [nextId(), nextId(), nextId()]
+    const own = await product(1)
+    const a = await pending(pA, { product: own, mp: { status: 'in_process' } })
+    const b = await pending(pB, { cart: a.cart, product: own })
+    const c = await pending(pC, { cart: a.cart, product: own })
+    await notify(pB)
+    payments.set(pA, { ...payments.get(pA), status: 'approved' })
+    await notify(pA)
+    expect((await ordersFor(a.tx.id)).docs[0]!.stockIssue).toBe('pagamento em dobro — reembolsar')
+    const error = vi.spyOn(payload.logger, 'error')
+    await notify(pC)
+    const kept = (await ordersFor(b.tx.id)).docs[0]!
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({ msg: DOUBLE_CHARGE, firstOrderID: kept.id, firstPaymentId: pB }),
+    )
+  })
+
+  // Revisão (07/12/2026): a busca só enriquece o alerta; falhar nela nunca desfaz o pedido pago.
+  test('a busca da 1ª compra falha → o pedido em dobro nasce mesmo assim, e o alerta sai sem os dados dela', async () => {
+    const [p1, p2] = [nextId(), nextId()]
+    const own = await product(1)
+    const a = await pending(p1, { product: own })
+    const b = await pending(p2, { cart: a.cart, product: own })
+    await notify(p1)
+    // A falha de verdade, na conexão que a busca usar: na transação da liquidação, o erro do
+    // Postgres a aborta inteira (como uma queda real); fora dela, só a busca falha.
+    const db = payload.db as unknown as PostgresAdapter
+    const find = payload.find.bind(payload)
+    vi.spyOn(payload, 'find').mockImplementation((async (args: Parameters<typeof find>[0]) => {
+      if (args.collection === 'transactions' && JSON.stringify(args.where).includes('not_equals')) {
+        const id = await args.req?.transactionID
+        const conn = id === undefined ? db.drizzle : db.sessions[id]!.db
+        await conn.execute(sql`select 1 / 0`)
+      }
+      return find(args)
+    }) as never)
+    const error = vi.spyOn(payload.logger, 'error')
+    expect(await (await notify(p2)).json()).toMatchObject({ result: 'order-created' })
+    const second = (await ordersFor(b.tx.id)).docs[0]!
+    expect(second.stockIssue).toBe('pagamento em dobro — reembolsar')
+    expect(error).toHaveBeenCalledWith({
+      msg: DOUBLE_CHARGE,
+      orderID: second.id,
+      paymentId: p2,
+      transactionID: b.tx.id,
+    })
   })
 
   test('2 webhooks aprovados do mesmo carrinho ao mesmo tempo → só 1 baixa, um dos pedidos "pagamento em dobro"', async () => {

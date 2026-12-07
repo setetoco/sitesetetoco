@@ -1,4 +1,10 @@
-import { commitTransaction, initTransaction, killTransaction, type PayloadRequest } from 'payload'
+import {
+  commitTransaction,
+  initTransaction,
+  killTransaction,
+  type Payload,
+  type PayloadRequest,
+} from 'payload'
 
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { DOUBLE_PAYMENT, STOCK_ISSUE } from '@/lib/orderIssue'
@@ -434,8 +440,12 @@ async function approve(
     if (doublePayment) {
       // O estorno (manual até a etapa 15) precisa dos 2 pagamentos do MP e dos 2 pedidos. A
       // referência da tentativa fica fora: ela abre o estado e a confirmação da compra.
+      // A busca só enriquece o alerta: se ela falhar, o alerta sai sem a 1ª compra e o pedido
+      // pago fica (o `catch` de fora desfaria a liquidação inteira).
       const first =
-        cartID === undefined ? undefined : await firstPurchase(req, cartID, transaction.id)
+        cartID === undefined
+          ? undefined
+          : await firstPurchase(payload, cartID, transaction.id).catch(() => undefined)
       payload.logger.error({
         msg: 'Possível cobrança dupla: reembolsar',
         orderID: order.id,
@@ -460,15 +470,19 @@ async function approve(
 }
 
 /**
- * A compra que marcou o carrinho como comprado antes desta: a outra tentativa do mesmo carrinho
- * já liquidada (com pedido), com o pedido e o pagamento dela no MP.
+ * A compra que vale no carrinho, para o alerta da cobrança dupla: a outra tentativa dele já
+ * liquidada cujo pedido não é também um pagamento em dobro (com 3 cobranças, a mais antiga
+ * pode ser), com o pedido e o pagamento dela no MP.
  */
 async function firstPurchase(
-  req: PayloadRequest,
+  payload: Payload,
   cartID: number,
   transactionID: number,
 ): Promise<{ order?: number; paymentId?: string } | undefined> {
-  const { docs } = await req.payload.find({
+  // Fora da transação da liquidação (sem `req`): no Postgres, uma consulta que falha dentro
+  // dela a aborta inteira, e o `catch` de quem chama não salvaria o pedido. A outra compra já
+  // está gravada: o carrinho só se marca comprado na transação dela, que terminou antes.
+  const { docs } = await payload.find({
     collection: 'transactions',
     depth: 0,
     limit: 1,
@@ -479,9 +493,14 @@ async function firstPurchase(
         { cart: { equals: cartID } },
         { id: { not_equals: transactionID } },
         { order: { exists: true } },
+        {
+          or: [
+            { 'order.stockIssue': { exists: false } },
+            { 'order.stockIssue': { not_equals: DOUBLE_PAYMENT } },
+          ],
+        },
       ],
     },
-    req,
   })
   const first = docs[0]
   return first && { order: idOf(first.order), paymentId: first.mercadopago?.paymentId ?? undefined }
