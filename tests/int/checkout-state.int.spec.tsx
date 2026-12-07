@@ -82,6 +82,7 @@ const STORED = {
   contact: CONTACT,
   delivery: DELIVERY,
   shipping: SHIPPING,
+  productsConfirm: null,
 }
 
 const wrapper = ({ children }: { children: ReactNode }) => (
@@ -150,6 +151,17 @@ describe('useCheckoutState', () => {
       { shipping: { ...SHIPPING, cpf: CPF } as CheckoutData['shipping'] },
       { shipping: SHIPPING },
     ],
+    [
+      'productsConfirm',
+      {
+        productsConfirm: {
+          cents: 9000,
+          message: 'O total dos produtos mudou.',
+          cpf: CPF,
+        } as CheckoutData['productsConfirm'],
+      },
+      { productsConfirm: { cents: 9000, message: 'O total dos produtos mudou.' } },
+    ],
   ])('CPF dentro de `%s` não chega ao sessionStorage', (_field, partial, stored) => {
     const { result } = renderState()
     act(() => result.current.save(partial))
@@ -160,8 +172,16 @@ describe('useCheckoutState', () => {
       contact: null,
       delivery: null,
       shipping: null,
+      productsConfirm: null,
       ...stored,
     })
+  })
+
+  test('gravado antes da marca do total (sem a chave) → vale, sem marca', () => {
+    const { productsConfirm: _, ...before } = STORED
+    sessionStorage.setItem('checkout', JSON.stringify(before))
+    const { result } = renderState()
+    expect(result.current).toMatchObject({ email: EMAIL, shipping: SHIPPING, productsConfirm: null })
   })
 
   test('save mescla com o que já existe (memória e sessionStorage)', () => {

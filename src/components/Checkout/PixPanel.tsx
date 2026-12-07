@@ -366,7 +366,7 @@ export function PixPanel({
   card: { forget: () => void; paying: boolean; lost: boolean }
 }) {
   const { shown, ended, lost, problem, takeProblemFocus, takeEndFocus } = pix
-  const { attempt, container, productsCents, confirmShipping } = usePaymentAttempt({
+  const { attempt, container, productsCents, confirmShown } = usePaymentAttempt({
     lines,
     turnstileSiteKey,
     watch: pix,
@@ -439,7 +439,7 @@ export function PixPanel({
 
   const generate = () => {
     // O "Confirmar" do frete novo: a cliente o viu no resumo.
-    if (problem?.action === 'confirm') confirmShipping(problem.message)
+    if (problem?.action === 'confirm') confirmShown(problem.message)
     return pix.send(generateOnce)
   }
 

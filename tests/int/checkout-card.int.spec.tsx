@@ -1885,6 +1885,110 @@ describe('CardPanel — envio', () => {
       expect(sent(1)).toMatchObject({ seenProductsCents: 9000, turnstileToken: 'token-2' })
     })
 
+    // Decisão do dono (07/12/2026): o total novo dos produtos também fica marcado até o
+    // "Confirmar" dele (`productsConfirm`), como o frete: nunca cobra sem "Confirmar".
+    const generatePix = () =>
+      act(() => fireEvent.click(screen.getByRole('button', { name: 'Gerar código Pix' })))
+    const confirmCard = async () => {
+      act(() => fireEvent.click(within(cardPanel()!).getByRole('button', { name: 'Confirmar' })))
+      await settle()
+    }
+    const refreshesToMore = () =>
+      plugin.refreshCart.mockImplementationOnce(async () => {
+        guard.lines = MORE
+        checkout.save({})
+      })
+
+    test('o Pix pediu "Confirmar" do total e a cliente trocou para o Cartão: o "Pagar" mostra a mesma mensagem e "Confirmar", sem ir ao servidor', async () => {
+      totalChanged()
+      refreshesToMore()
+      api.initiate.mockResolvedValueOnce(charged('approved'))
+      await renderStep()
+      await choose('Pix')
+      await generatePix()
+      await settle()
+
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+      expect(api.initiate).toHaveBeenCalledTimes(1)
+      // nem o anti-robô: nenhum desafio antes de a cliente saber que precisa confirmar
+      expect(turnstile.getToken).toHaveBeenCalledTimes(1)
+      expect(within(cardPanel()!).getByText(CHANGED)).toBeTruthy()
+
+      await confirmCard()
+      expect(await pay()).toBe('resolveu')
+      expect(sent(1)).toMatchObject({ seenProductsCents: 9000 })
+      // confirmado: a marca sai do estado
+      expect(checkout.productsConfirm).toBeNull()
+    })
+
+    test('F5 com o total novo não confirmado: a marca sobrevive, e nem o Cartão nem o Pix vão ao servidor antes do "Confirmar"', async () => {
+      totalChanged()
+      refreshesToMore()
+      await renderStep()
+      await choose('Pix')
+      await generatePix()
+      await settle()
+      cleanup()
+
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+      expect(within(cardPanel()!).getByText(CHANGED)).toBeTruthy()
+      await choose('Pix')
+      await generatePix()
+      await settle()
+      expect(screen.getByText(CHANGED)).toBeTruthy()
+      expect(api.initiate).toHaveBeenCalledTimes(1)
+    })
+
+    test('o carrinho mudou de novo depois da marca (o resumo já tem outro total): a marca velha sai e o "Pagar" vai ao servidor, que confere o total do resumo', async () => {
+      totalChanged()
+      refreshesToMore()
+      api.initiate.mockResolvedValueOnce(charged('approved'))
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+      expect(checkout.productsConfirm).toEqual({ cents: 9000, message: CHANGED })
+      // Outra aba mudou o carrinho de novo: o resumo mostra o total de agora (4 velas).
+      act(() => {
+        guard.lines = [{ ...VELA, quantity: 4, lineCents: 12000 }]
+        checkout.save({})
+      })
+      await settle()
+
+      expect(await pay()).toBe('resolveu')
+      expect(api.initiate).toHaveBeenCalledTimes(2)
+      expect(sent(1)).toMatchObject({ seenProductsCents: 12000 })
+      expect(checkout.productsConfirm).toBeNull()
+    })
+
+    test('a marca do total no navegador guarda só o total e a mensagem, nada da cliente', async () => {
+      totalChanged()
+      refreshesToMore()
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+
+      const stored = JSON.parse(sessionStorage.getItem('checkout')!) as {
+        productsConfirm?: unknown
+      }
+      expect(stored.productsConfirm).toEqual({ cents: 9000, message: CHANGED })
+    })
+
+    test('a marca do total gravada fora do formato apaga o estado gravado (a Entrega de novo), nunca cobra sem ela', async () => {
+      sessionStorage.setItem(
+        'checkout',
+        JSON.stringify({
+          ...JSON.parse(sessionStorage.getItem('checkout')!),
+          productsConfirm: { cents: 9000, message: 'x'.repeat(301) },
+        }),
+      )
+      await renderStep()
+      expect(checkout.delivery).toBeNull()
+      expect(checkout.productsConfirm).toBeNull()
+    })
+
     test('o carrinho relido não soma o total do servidor → sem "Confirmar": o erro e o Brick para tentar de novo', async () => {
       totalChanged()
       await renderStep()

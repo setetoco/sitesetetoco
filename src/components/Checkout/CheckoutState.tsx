@@ -24,7 +24,15 @@ export type CheckoutData = {
    * prazo da mesma cotação, só para a tela do Pagamento (não vai ao servidor).
    */
   shipping: CheckoutShipping | null
+  /**
+   * Total dos produtos mudado no servidor (`total_mudou`) e ainda não confirmado: o total e a
+   * mensagem dele (só o valor, nada da cliente). Como a marca do frete: com ela, nem o "Pagar"
+   * nem o "Gerar código Pix" vão ao servidor antes do "Confirmar" (decisão do dono, 07/12/2026).
+   */
+  productsConfirm: ProductsConfirm | null
 }
+
+type ProductsConfirm = { cents: number; message: string }
 
 type CheckoutShipping = {
   service: ShippingServiceKey
@@ -72,6 +80,7 @@ const EMPTY: CheckoutData = {
   cpf: null,
   delivery: null,
   shipping: null,
+  productsConfirm: null,
 }
 
 const KEY = 'checkout'
@@ -114,13 +123,24 @@ const storedShipping = z.preprocess((value) => {
   return unreadable ? null : value
 }, shippingSchema.nullable())
 
-/** O formato gravado, sem o CPF; o que não passar (velho, corrompido) é descartado. */
+/** A marca do total dos produtos, como é gravada. */
+const productsConfirmSchema = z.object({
+  cents: z.number().int().nonnegative(),
+  message: z.string().min(1).max(300),
+})
+
+/**
+ * O formato gravado, sem o CPF; o que não passar (velho, corrompido) é descartado. A marca do
+ * total fora do formato também (falha fechada: sem ela, o total novo iria ao servidor como
+ * visto); gravado antes dela existir, sem a chave, vale sem marca.
+ */
 const storedSchema = z.object({
   version: z.literal(VERSION),
   email: z.string().nullable(),
   contact: contactSchema.nullable(),
   delivery: deliverySchema.nullable(),
   shipping: storedShipping,
+  productsConfirm: productsConfirmSchema.nullable().default(null),
 })
 
 /**
@@ -148,7 +168,7 @@ function readStored(): Partial<CheckoutData> {
  * Grava tudo menos o CPF: os campos um a um, nunca o objeto inteiro, e do
  * contato, do endereço e do frete só os campos do contrato.
  */
-function writeStored({ email, contact, delivery, shipping }: CheckoutData) {
+function writeStored({ email, contact, delivery, shipping, productsConfirm }: CheckoutData) {
   try {
     sessionStorage.setItem(
       KEY,
@@ -158,6 +178,7 @@ function writeStored({ email, contact, delivery, shipping }: CheckoutData) {
         contact: knownFields(contactSchema, contact),
         delivery: knownFields(deliverySchema, delivery),
         shipping: knownFields(shippingFields, shipping),
+        productsConfirm: knownFields(productsConfirmSchema, productsConfirm),
       }),
     )
   } catch {

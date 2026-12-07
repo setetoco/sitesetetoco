@@ -121,7 +121,11 @@ export function usePaymentAttempt({
       router.push('/checkout/entrega')
       return { kind: 'left' }
     }
-    const unconfirmed = shippingToConfirm()
+    // O carrinho mudou de novo depois da marca do total: o resumo já mostra outro total, que o
+    // servidor confere (diferente do dele → outro `total_mudou`, com a marca nova).
+    const productsMark = readLatest().productsConfirm
+    if (productsMark && productsMark.cents !== productsCents) save({ productsConfirm: null })
+    const unconfirmed = toConfirm()
     if (unconfirmed) return unconfirmed
     const turnstile = await getToken()
     if (turnstile.token === null) {
@@ -130,8 +134,9 @@ export function usePaymentAttempt({
       return retry(turnstile.reason === 'blocked' ? BLOCKED : ROBOT)
     }
     await waitTurn?.()
-    // Enquanto esta tentativa esperava a vez, a outra (o Pix) pode ter recebido um frete novo.
-    const changedMeanwhile = shippingToConfirm()
+    // Enquanto esta tentativa esperava a vez, a outra (o Pix) pode ter recebido um frete ou um
+    // total novo.
+    const changedMeanwhile = toConfirm()
     if (changedMeanwhile) return changedMeanwhile
     if (cartID === undefined || !email || !contact || !delivery || !shipping) return retry(GENERIC)
     beforeSend?.()
@@ -188,8 +193,10 @@ export function usePaymentAttempt({
           }
           return { kind: 'left' }
         }
-        // O resumo refeito pelo carrinho de agora (mudado em outra aba, preço novo), antes
-        // de pedir o "Confirmar". Se ele não chegar, o painel não mostra o "Confirmar".
+        // Marcado até o "Confirmar" dele (sobrevive ao F5 e à troca entre Pix e Cartão). O
+        // resumo refeito pelo carrinho de agora (mudado em outra aba, preço novo), antes de
+        // pedir o "Confirmar". Se ele não chegar, o painel não mostra o "Confirmar".
+        save({ productsConfirm: { cents: refused.cents, message } })
         await refreshWithin(refreshCart)
         return { kind: 'refused', step: 'confirm', message, productsCents: refused.cents }
       case 'delivery':
@@ -232,24 +239,28 @@ export function usePaymentAttempt({
   }
 
   /**
-   * O frete recotado ainda sem "Confirmar" (`confirmMessage` no frete gravado, que sobrevive ao
-   * F5 e à troca entre Pix e Cartão): a mensagem e "Confirmar", sem ir ao servidor.
+   * O frete ou o total dos produtos ainda sem "Confirmar" (as marcas do estado do checkout, que
+   * sobrevivem ao F5 e à troca entre Pix e Cartão): a mensagem e "Confirmar", sem ir ao
+   * servidor. O frete primeiro.
    */
-  function shippingToConfirm(): AttemptEnd | null {
-    const message = readLatest().shipping?.confirmMessage
-    return message ? { kind: 'refused', step: 'confirm', message } : null
+  function toConfirm(): AttemptEnd | null {
+    const { shipping: now, productsConfirm } = readLatest()
+    if (now?.confirmMessage) return { kind: 'refused', step: 'confirm', message: now.confirmMessage }
+    if (!productsConfirm) return null
+    const { message, cents } = productsConfirm
+    return { kind: 'refused', step: 'confirm', message, productsCents: cents }
   }
 
   /**
-   * O "Confirmar" da cliente para a mensagem `shown`: o frete gravado deixa de esperar
-   * confirmação só se é dele que ela fala. Um "Confirmar" de outra mensagem (um frete
-   * anterior, o total dos produtos) não tira a marca: o próximo clique mostra a de agora.
+   * O "Confirmar" da cliente para a mensagem `shown`: a marca (do frete ou do total) sai só se é
+   * dela que a mensagem fala. Um "Confirmar" de outra mensagem (um frete anterior, por exemplo)
+   * não tira a marca: o próximo clique mostra a de agora.
    */
-  function confirmShipping(shown: string) {
-    const now = readLatest().shipping
-    if (!now?.confirmMessage || now.confirmMessage !== shown) return
-    save({ shipping: { ...now, confirmMessage: undefined } })
+  function confirmShown(shown: string) {
+    const { shipping: now, productsConfirm } = readLatest()
+    if (now?.confirmMessage === shown) save({ shipping: { ...now, confirmMessage: undefined } })
+    if (productsConfirm?.message === shown) save({ productsConfirm: null })
   }
 
-  return { attempt, container, productsCents, cartID, confirmShipping }
+  return { attempt, container, productsCents, cartID, confirmShown }
 }
