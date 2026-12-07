@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page, type Request } from '@playwright/test'
+import { expect, test, type Locator, type Page, type Request, type Route } from '@playwright/test'
 
 import { BUYER_CPF } from '../helpers/checkoutData'
 import {
@@ -76,10 +76,9 @@ test.beforeAll(async ({ request }) => {
   // A 1ª chamada ao Payload neste processo sobe o schema: pode passar de 30 s.
   test.setTimeout(120_000)
   await seedCheckoutCatalog(request)
-  // Compila no dev as rotas que só este spec usa. O "Continuar" vai ao Pagamento (a página
-  // nasce na tarefa 14: 404 até lá, 200 depois) e a Entrega cota pelo `POST /carrinho/frete`
-  // (o GET só compila a rota: 405).
-  expect([200, 404]).toContain(await refreshPage(request, '/checkout/pagamento'))
+  // Compila no dev as rotas que só este spec usa: o Pagamento, aonde o "Continuar" leva, e o
+  // `POST /carrinho/frete` da cotação (o GET só compila a rota: 405).
+  expect(await refreshPage(request, '/checkout/pagamento')).toBe(200)
   expect(await refreshPage(request, '/carrinho/frete')).toBe(405)
 })
 
@@ -112,20 +111,60 @@ async function rioInCart(page: Page, option: string) {
 
 const rioWithPacInCart = (page: Page) => rioInCart(page, PAC)
 
-/** Prende as requisições a `url` com este método até a função devolvida ser chamada. */
+/** Os pedidos presos que o teste ainda não soltou: o `afterEach` os solta, também quando ele falha. */
+const holds = new Set<() => void>()
+
+/**
+ * Prende as requisições a `url` com este método até a função devolvida ser chamada. A rota
+ * fica até o fim do teste: desfeita no meio, o Playwright daria o pedido preso por tratado.
+ */
 async function hold(page: Page, url: string | RegExp, method: 'GET' | 'POST') {
   let release = () => {}
   const released = new Promise<void>((resolve) => {
     release = resolve
   })
-  await page.route(url, async (route) => {
+  await page.route(url, async (route: Route) => {
     if (route.request().method() === method) await released
     await route.continue()
   })
+  holds.add(release)
   return release
 }
 
+test.afterEach(async ({ page }) => {
+  for (const release of holds) release()
+  holds.clear()
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
 // --- Entrega --------------------------------------------------------------------
+
+/**
+ * Anota cada vez que o foco está no `body`: depois de cada mudança no DOM (o desenho do React
+ * já com os efeitos de layout), depois de cada saída de foco e a cada quadro. Devolve a leitura
+ * do que foi anotado; comece com o foco num controle.
+ */
+async function watchBodyFocus(page: Page) {
+  await page.evaluate(() => {
+    const seen: string[] = []
+    Object.assign(window, { __bodyFocus: seen })
+    const check = (when: string) => {
+      if (!document.activeElement || document.activeElement === document.body) seen.push(when)
+    }
+    new MutationObserver(() => check('dom')).observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+    })
+    document.addEventListener('focusout', () => queueMicrotask(() => check('focusout')), true)
+    const frame = () => {
+      check('quadro')
+      requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
+  })
+  return () => page.evaluate(() => (window as unknown as { __bodyFocus: string[] }).__bodyFocus)
+}
 
 const form = (page: Page) => page.locator('main form')
 /** Só o campo à vista: com o endereço escondido ele não é achado (e o `toHaveValue` falha). */
@@ -405,6 +444,9 @@ test.describe('Entrega do checkout', () => {
 
   test('o foco nunca cai no body: CEP digitado e "Trocar CEP"', async ({ page }) => {
     await openDelivery(page)
+    await field(page, 'Comece pelo CEP').click()
+    // O caminho todo, não só o fim: nenhum quadro nem desenho com o foco no `body`.
+    const bodyFocus = await watchBodyFocus(page)
     // (a) O CEP válido: o CEP grande sai da tela e o foco vai ao 1º campo vazio (a Rua).
     await typeInto(page, 'Comece pelo CEP', RIO.cep)
     await expect(cepPlace(page)).toBeVisible()
@@ -429,6 +471,7 @@ test.describe('Entrega do checkout', () => {
     await expect(cepPlace(page)).toBeVisible()
     await expect(cepField(page)).toBeHidden()
     await expect(field(page, 'Rua / Avenida')).toBeFocused()
+    expect(await bodyFocus()).toEqual([])
   })
 
   // O erro do blur muda a altura da tela. Se o campo perdesse o foco quando o botão é apertado,
@@ -817,15 +860,54 @@ test.describe('Entrega do checkout', () => {
   }) => {
     await openDelivery(page)
     const entries = await Promise.all(entering(page).map(entryOf))
-    // Os atrasos do protótipo: 60 ms e um passo de 80 ms por bloco.
+    // A animação `entrada` de tokens.css, com os atrasos do protótipo: 60 ms e um passo de
+    // 80 ms por bloco.
     expect(entries).toEqual(
       [60, 140, 220, 300].map((delay) => ({
-        name: entries[0]!.name,
+        name: 'entrada',
         duration: 520,
         delay: expect.closeTo(delay, 3),
       })),
     )
-    expect(entries[0]!.name).not.toBe('none')
+  })
+
+  test('abaixo de lg o resumo entra sem animar; os cartões, sim', async ({ page }) => {
+    await openDelivery(page)
+    // O caminho pelo carrinho é de computador: a Entrega abre de novo já em 320 px.
+    await page.setViewportSize({ width: 320, height: 800 })
+    await page.reload()
+    await expectDeliveryReady(page)
+    const [identification, address, shipping, summary] = await Promise.all(
+      entering(page).map(entryOf),
+    )
+    expect([identification, address, shipping].map((entry) => entry!.name)).toEqual([
+      'entrada',
+      'entrada',
+      'entrada',
+    ])
+    expect(summary!.name).toBe('none')
+  })
+
+  test('pronta, nada entra de novo: o endereço que aparece e a escolha do frete não reanimam', async ({
+    page,
+  }) => {
+    await openDelivery(page)
+    await waitForFiniteAnimations(page)
+    await page.evaluate(() => {
+      const started: string[] = []
+      Object.assign(window, { __started: started })
+      document.addEventListener('animationstart', (event) => {
+        if (event.animationName === 'entrada') started.push((event.target as Element).tagName)
+      })
+    })
+    await typeInto(page, 'Comece pelo CEP', RIO.cep)
+    await expect(cepPlace(page)).toBeVisible()
+    await choose(deliveryOptions(page), SEDEX)
+    await expect(summaryShipping(page)).toContainText('SEDEX')
+    await waitForFiniteAnimations(page)
+    expect(await page.evaluate(() => (window as unknown as { __started: string[] }).__started)).toEqual(
+      [],
+    )
   })
 
   test('com movimento reduzido nada entra animado', async ({ page }) => {
@@ -861,37 +943,48 @@ test.describe('Entrega do checkout', () => {
     expect(box.x + textStart).toBeGreaterThanOrEqual(pin.x + pin.width)
   })
 
-  /** O axe na largura do computador e na do celular, no mesmo estado da tela. */
-  async function expectNoAxeViolationsAt1440And320(page: Page) {
-    await page.setViewportSize({ width: 1440, height: 900 })
-    await expectNoAxeViolations(page)
+  /**
+   * A Entrega aberta de novo em 320 px, como no celular: o caminho pelo carrinho é de
+   * computador (os auxiliares põem 1440 px), então a página recarrega já estreita, e o estado
+   * é refeito nela (o CEP do carrinho volta do `localStorage`).
+   */
+  async function reopenAt320(page: Page) {
     await page.setViewportSize({ width: 320, height: 800 })
-    await expectNoAxeViolations(page)
+    await page.reload()
+    await expectDeliveryReady(page)
   }
 
   /** No celular (320 px), no estado em que a tela está: nada rola de lado e todo toque tem 44 px. */
   async function expectFitsPhone(page: Page) {
-    await page.setViewportSize({ width: 320, height: 800 })
     await waitForFiniteAnimations(page)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
     expect(await smallTouchTargets(page)).toEqual([])
   }
 
-  /** Os estados da Entrega além do vazio (este é medido em checkout.e2e.spec.ts). */
-  const STATES: { name: string; show: (page: Page) => Promise<void> }[] = [
+  /**
+   * Os estados da Entrega além do vazio (este é medido em checkout.e2e.spec.ts): `open` chega
+   * à Entrega pelo carrinho; `show` faz o estado na tela, em qualquer largura.
+   */
+  const STATES: {
+    name: string
+    open: (page: Page) => Promise<void>
+    show: (page: Page) => Promise<void>
+  }[] = [
     {
       name: 'com o resumo de erros',
+      open: openDelivery,
       show: async (page) => {
-        await openDelivery(page)
         await continueButton(page).click()
         await expect(errorSummary(page)).toBeFocused()
       },
     },
     {
       name: 'com o endereço e as opções',
-      show: async (page) => {
+      open: async (page) => {
         await rioWithPacInCart(page)
         await cartToDelivery(page)
+      },
+      show: async (page) => {
         await expectRioAddress(page)
         await switchRioToSaoPaulo(page)
         await expect(field(page, 'Rua / Avenida')).toBeVisible()
@@ -900,9 +993,11 @@ test.describe('Entrega do checkout', () => {
     {
       // "Trocar CEP" sem CEP novo e o envio válido: o endereço volta com o aviso, e o foco nele.
       name: 'com o aviso de conferir o endereço',
-      show: async (page) => {
+      open: async (page) => {
         await rioWithPacInCart(page)
         await cartToDelivery(page)
+      },
+      show: async (page) => {
         await expectRioAddress(page)
         await fillValidDelivery(page)
         await changeCep(page).click()
@@ -935,13 +1030,20 @@ test.describe('Entrega do checkout', () => {
     `)
   })
 
-  for (const { name, show } of STATES) {
+  for (const { name, open, show } of STATES) {
     test(`axe sem violações ${name} (1440 e 320 px)`, async ({ page }) => {
+      await open(page)
       await show(page)
-      await expectNoAxeViolationsAt1440And320(page)
+      await expectNoAxeViolations(page)
+      // em 320 px, a tela aberta já estreita (não a de 1440 encolhida)
+      await reopenAt320(page)
+      await show(page)
+      await expectNoAxeViolations(page)
     })
 
     test(`toque mínimo de 44 px e sem rolagem lateral ${name} (320 px)`, async ({ page }) => {
+      await open(page)
+      await reopenAt320(page)
       await show(page)
       await expectFitsPhone(page)
     })
