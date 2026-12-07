@@ -52,7 +52,7 @@ const pixInput: InitiateInput = {
   payer: { cpf: CPF },
   contact,
   delivery,
-  shipping: { service: 'pac', seenCents: 2590 },
+  shipping: { service: 'pac', seenCents: 2590, seenMaxDays: 7 },
   seenProductsCents: 15000,
   turnstileToken: 'token-turnstile',
   click: '6f1c2a9e-8b7d-4e3f-9a1b-2c3d4e5f6a7b',
@@ -145,12 +145,20 @@ describe('initiateCheckoutPayment', () => {
       ...pixInput,
       payment: { ...card, issuerID: '25', extra: 'não vai' },
       payer: { cpf: CPF, name: 'não vai' },
-      shipping: { service: 'pac', seenCents: 2590, minDays: 5, maxDays: 7, chegaAte: '2026-11-26' },
+      shipping: {
+        service: 'pac',
+        seenCents: 2590,
+        seenMaxDays: 7,
+        minDays: 5,
+        maxDays: 7,
+        chegaAte: '2026-11-26',
+      },
     } as InitiateInput)
     const { body } = sent()
     expect(body.payment).toEqual(card)
     expect(body.payer).toEqual({ cpf: CPF })
-    expect(body.shipping).toEqual({ service: 'pac', seenCents: 2590 })
+    // O prazo visto vai só para o servidor comparar (`frete_mudou` se cresceu).
+    expect(body.shipping).toEqual({ service: 'pac', seenCents: 2590, seenMaxDays: 7 })
   })
 
   test('Pix: o `payment` vai só com o método', async () => {
@@ -527,14 +535,17 @@ describe('fetchCheckoutStatus', () => {
     ['sem a cidade', { cidade: undefined }],
     ['nome vazio', { primeiroNome: '' }],
     ['UF em número', { uf: 35 }],
-  ])('pix com a entrega torta (%s) → o QR e o valor ficam, sem nome, cidade nem UF', async (_, change) => {
-    json({ estado: 'aguardando', pix: { ...pix, ...change } })
-    const { qrCode, qrCodeBase64, expiresAt, totalCents } = pix
-    expect(await fetchCheckoutStatus(REF)).toEqual({
-      ok: true,
-      status: { estado: 'aguardando', pix: { qrCode, qrCodeBase64, expiresAt, totalCents } },
-    })
-  })
+  ])(
+    'pix com a entrega torta (%s) → o QR e o valor ficam, sem nome, cidade nem UF',
+    async (_, change) => {
+      json({ estado: 'aguardando', pix: { ...pix, ...change } })
+      const { qrCode, qrCodeBase64, expiresAt, totalCents } = pix
+      expect(await fetchCheckoutStatus(REF)).toEqual({
+        ok: true,
+        status: { estado: 'aguardando', pix: { qrCode, qrCodeBase64, expiresAt, totalCents } },
+      })
+    },
+  )
 
   test.each(['pix', 'card'] as const)('a forma da tentativa recusada (%s) passa', async (forma) => {
     json({ estado: 'recusado', statusDetail: 'rejected_by_bank', forma })

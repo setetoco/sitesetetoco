@@ -91,6 +91,8 @@ const inputSchema = z.object({
   shipping: z.object({
     service: z.enum(SHIPPING_KEYS, { error: 'Escolha uma opção de entrega.' }),
     seenCents: z.number().int().nonnegative(),
+    // Prazo máximo que a tela mostrou: só para avisar se cresceu; nunca cobrado nem gravado.
+    seenMaxDays: z.number().int().nonnegative().optional(),
   }),
   // Total dos produtos que a pessoa viu na tela, sem o desconto do Pix (o `totalCents` do
   // `cartCharge`): diferente do banco, o servidor avisa em vez de cobrar outro valor.

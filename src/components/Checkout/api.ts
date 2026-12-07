@@ -48,8 +48,11 @@ export type InitiateInput = {
   payer: { cpf: string }
   contact: CheckoutContact
   delivery: CheckoutDelivery
-  /** Frete que a tela mostra; o servidor recota (409 `frete_mudou` se mudou). */
-  shipping: { service: ShippingServiceKey; seenCents: number }
+  /**
+   * Frete que a tela mostra; o servidor recota (409 `frete_mudou` se o preço mudou ou o
+   * prazo máximo cresceu). O prazo só serve para essa comparação.
+   */
+  shipping: { service: ShippingServiceKey; seenCents: number; seenMaxDays: number }
   /** Total dos produtos que a tela mostra, sem o desconto do Pix (409 `total_mudou` se mudou). */
   seenProductsCents: number
   deviceId?: string
@@ -166,7 +169,11 @@ export async function initiateCheckoutPayment(input: InitiateInput): Promise<Ini
     payer: { cpf: input.payer.cpf },
     contact: knownFields(contactSchema, input.contact),
     delivery: knownFields(deliverySchema, input.delivery),
-    shipping: { service: input.shipping.service, seenCents: input.shipping.seenCents },
+    shipping: {
+      service: input.shipping.service,
+      seenCents: input.shipping.seenCents,
+      seenMaxDays: input.shipping.seenMaxDays,
+    },
     seenProductsCents: input.seenProductsCents,
     deviceId: input.deviceId,
     turnstileToken: input.turnstileToken,

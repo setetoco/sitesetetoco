@@ -431,6 +431,30 @@ describe('iniciar pagamento no Mercado Pago', () => {
     expect(expires - before).toBeLessThanOrEqual(60 * 60_000 + 60_000)
   })
 
+  test('prazo visto falso (99 dias) não muda nada: a transação grava o prazo que o servidor recotou', async () => {
+    const { result, txs } = await initiate({
+      ...PIX,
+      shipping: { service: 'sedex', seenCents: 2350, seenMaxDays: 99 },
+    })
+    expect(result).toMatchObject({ status: 'pending' })
+    expect(txs[0]!.shipping).toMatchObject({
+      service: 'sedex',
+      cents: 2350,
+      minDays: 3,
+      maxDays: 4,
+    })
+  })
+
+  test('prazo recotado maior que o visto → 409 frete_mudou, nada criado no MP nem no banco', async () => {
+    const { result, txs } = await initiate({
+      ...PIX,
+      shipping: { service: 'sedex', seenCents: 2350, seenMaxDays: 2 },
+    })
+    expect(result).toMatchObject({ error: true, status: 409, code: 'frete_mudou' })
+    expect(calls).toHaveLength(0)
+    expect(txs).toHaveLength(0)
+  })
+
   test('frete de R$ 0,00: nenhum item de frete vai ao MP, e o valor cobrado é só o dos produtos', async () => {
     melhorEnvio = () => Response.json([meService(1), meService(2, '0.00')])
     const { result } = await initiate({
@@ -3358,7 +3382,11 @@ describe('carrinho com sobra depois de um pagamento: a tentativa nova cobra só 
       })
       expect(calls).toHaveLength(1)
       expect(txs.map((t) => t.id)).toEqual([old.id])
-      expect((await payload.findByID({ collection: 'carts', id: cart.id, depth: 0 })).items?.map((i) => i.quantity)).toEqual([1])
+      expect(
+        (await payload.findByID({ collection: 'carts', id: cart.id, depth: 0 })).items?.map(
+          (i) => i.quantity,
+        ),
+      ).toEqual([1])
     } finally {
       await restoreInventory(inventory)
     }
@@ -3379,7 +3407,12 @@ describe('carrinho com sobra depois de um pagamento: a tentativa nova cobra só 
           })),
         },
       })
-      return { id, status: 'cancelled', status_detail: 'by_collector', external_reference: old.mercadopago!.reference! }
+      return {
+        id,
+        status: 'cancelled',
+        status_detail: 'by_collector',
+        external_reference: old.mercadopago!.reference!,
+      }
     }
     const { result, txs } = await initiateOn(cart, PIX)
     expect(result).toMatchObject({

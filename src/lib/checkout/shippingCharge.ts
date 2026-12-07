@@ -3,6 +3,7 @@ import type { PayloadRequest } from 'payload'
 import { addressMatchesCep } from '@/lib/checkout/address'
 import type { CheckoutDelivery, CheckoutShipping } from '@/lib/checkout/contract'
 import { formatBRL } from '@/lib/locale'
+import { arrival } from '@/lib/shipping/deliveryText'
 import { UNAVAILABLE } from '@/lib/shipping/messages'
 import { type QuoteDeps, type QuoteItem, quoteCart } from '@/lib/shipping/quote'
 import type { ShippingServiceKey } from '@/lib/shipping/services'
@@ -19,16 +20,18 @@ const ITEMS = 'Algum item do carrinho mudou. Volte ao carrinho para conferir.'
  * (`code` para a tela reagir), sem gravar nada: linha que o servidor não vende
  * → 409 `itens`; Melhor Envio fora (mesmo com o CEP fora do ViaCEP) → 503 `frete_fora`; cidade/UF diferentes das
  * do ViaCEP → 400 `endereco_cep`; serviço que sumiu (ou CEP que ninguém atende)
- * → 409 `frete_indisponivel`; valor diferente do visto → 409 `frete_mudou` com
+ * → 409 `frete_indisponivel`; valor diferente do visto, ou prazo máximo maior que o
+ * visto (decisão do dono, 07/12/2026) → 409 `frete_mudou` com
  * `details: { cents, prazoMin, prazoMax, chegaAte }` (o preço e o prazo da cotação nova,
- * para a tela mostrar os dois antes do "Confirmar"). Nenhum dado do cliente em log ou
- * mensagem.
+ * para a tela mostrar os dois antes do "Confirmar"). O prazo visto só serve para essa
+ * comparação, a favor do cliente: o cobrado e o devolvido são sempre os desta cotação.
+ * Nenhum dado do cliente em log ou mensagem.
  */
 export async function shippingForCharge(
   req: PayloadRequest,
   input: {
     delivery: Pick<CheckoutDelivery, 'postalCode' | 'city' | 'state'>
-    shipping: { service: ShippingServiceKey; seenCents: number }
+    shipping: { service: ShippingServiceKey; seenCents: number; seenMaxDays?: number }
     items: QuoteItem[]
   },
   deps: QuoteDeps,
@@ -63,20 +66,26 @@ export async function shippingForCharge(
     })
     throw new PaymentError(UNAVAILABLE, 503, { code: 'frete_fora' })
   }
-  if (cents !== input.shipping.seenCents) {
-    throw new PaymentError(
-      `O frete mudou para ${formatBRL(cents)}. Confira o novo total e confirme.`,
-      409,
-      {
-        code: 'frete_mudou',
-        details: {
-          cents,
-          prazoMin: option.prazoMin,
-          prazoMax: option.prazoMax,
-          chegaAte: option.chegaAte,
-        },
+  const priceChanged = cents !== input.shipping.seenCents
+  const { seenMaxDays } = input.shipping
+  const arrivesLater = seenMaxDays !== undefined && option.prazoMax > seenMaxDays
+  if (priceChanged || arrivesLater) {
+    // Textos do dono (07/12/2026).
+    const day = arrival(option.chegaAte)
+    const message = !priceChanged
+      ? `O prazo de entrega mudou: chega até ${day}. Confira e confirme.`
+      : arrivesLater
+        ? `O frete mudou para ${formatBRL(cents)} e agora chega até ${day}. Confira o novo total e confirme.`
+        : `O frete mudou para ${formatBRL(cents)}. Confira o novo total e confirme.`
+    throw new PaymentError(message, 409, {
+      code: 'frete_mudou',
+      details: {
+        cents,
+        prazoMin: option.prazoMin,
+        prazoMax: option.prazoMax,
+        chegaAte: option.chegaAte,
       },
-    )
+    })
   }
   return { service: option.servico, cents, minDays: option.prazoMin, maxDays: option.prazoMax }
 }

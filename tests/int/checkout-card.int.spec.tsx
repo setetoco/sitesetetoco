@@ -886,7 +886,7 @@ describe('CardPanel — envio', () => {
       payer: { cpf: CPF },
       contact: CONTACT,
       delivery: DELIVERY,
-      shipping: { service: 'pac', seenCents: 2490 },
+      shipping: { service: 'pac', seenCents: 2490, seenMaxDays: 7 },
       seenProductsCents: 6000,
       turnstileToken: 'token-1',
       // o código do clique (G10a-2): um UUID novo por "Pagar"

@@ -415,7 +415,8 @@ describe('PixPanel — gerar', () => {
         payer: { cpf: CPF },
         contact: CONTACT,
         delivery: DELIVERY,
-        shipping: { service: 'pac', seenCents: 2490 },
+        // o prazo máximo visto vai só para o servidor comparar (`frete_mudou` se cresceu)
+        shipping: { service: 'pac', seenCents: 2490, seenMaxDays: 7 },
         // os produtos sem o desconto do Pix (o resumo mostra R$ 57,00 + frete)
         seenProductsCents: 6000,
         turnstileToken: 'token-1',

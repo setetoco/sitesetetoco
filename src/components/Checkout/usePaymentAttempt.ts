@@ -139,7 +139,11 @@ export function usePaymentAttempt({
       payer: { cpf },
       contact,
       delivery,
-      shipping: { service: shipping.service, seenCents: shipping.seenCents },
+      shipping: {
+        service: shipping.service,
+        seenCents: shipping.seenCents,
+        seenMaxDays: shipping.maxDays,
+      },
       seenProductsCents: productsCents,
       deviceId: readDeviceId(),
       turnstileToken: turnstile.token,
