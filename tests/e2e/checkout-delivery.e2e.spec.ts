@@ -445,6 +445,8 @@ test.describe('Entrega do checkout', () => {
         maxDays: 7,
         chegaAte: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
       },
+      // A marca do total dos produtos não confirmado: a Entrega nunca a põe.
+      productsConfirm: null,
     })
     const storage = await allStorage(page)
     expect(storage).not.toContain(BUYER_CPF)
