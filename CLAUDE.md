@@ -13,7 +13,7 @@ Brazilian e-commerce store. Only Brazil, prices in BRL, physical inventory.
 ## Project rules
 
 - All customer-facing text in Brazilian Portuguese. Money in BRL (R$ 1.234,56).
-- Payments: Mercado Pago only, through the ecommerce plugin's PaymentAdapter (`src/payments/mercadopago/`). Orders are created only on the server, from the payment read back from Mercado Pago (`settlePayment`): by the webhook, or by reconciliation in `/checkout/estado` and in a new `initiate` for the same cart; the browser never confirms a payment. Amounts are always recalculated on the server from the database.
+- Payments: Mercado Pago only, through the ecommerce plugin's PaymentAdapter (`src/payments/mercadopago/`). Orders are created only on the server, from the payment read back from Mercado Pago (`settlePayment`): by the webhook, by reconciliation in `/checkout/estado` and in a new `initiate` for the same cart, or in `/checkout/pix-aberto` when the stale Pix it cancels was already paid; the browser never confirms a payment. Amounts are always recalculated on the server from the database.
 - Secrets live in `.env`. Never print, log or commit their values.
 
 ## Where things live
