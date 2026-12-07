@@ -1301,6 +1301,8 @@ describe('CardPanel — envio', () => {
       await choose('Cartão de crédito')
       expect(await pay()).toBe('rejeitou')
       expect(api.initiate).toHaveBeenCalledTimes(1)
+      // nem o anti-robô: nenhum desafio antes de a cliente saber que precisa confirmar
+      expect(turnstile.getToken).toHaveBeenCalledTimes(1)
       expect(within(cardPanel()!).getByText(FRETE_MUDOU)).toBeTruthy()
 
       await confirmCard()
