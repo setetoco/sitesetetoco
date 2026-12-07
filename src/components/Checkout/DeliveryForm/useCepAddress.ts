@@ -1,7 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
-import type { UseFormReturn } from 'react-hook-form'
-import type { z } from 'zod'
-
 import { CEP_ERRORS } from '@/components/Shipping/messages'
 import type { ShippingQuoteView } from '@/components/Shipping/useShippingQuoteFor'
 
@@ -10,19 +7,17 @@ import {
   ADDRESS_FIELDS,
   CEP_SHAPE,
   isUf,
+  type FilledBy,
   type FilledName,
+  type Form,
   type Name,
-  type schema,
   type Validation,
-  type Values,
 } from './deliveryFields'
-
-type Form = UseFormReturn<Values, Validation, z.output<typeof schema>>
 
 /**
  * O CEP do formulário da Entrega: o erro do CEP, rua, bairro, cidade e UF pela cotação, o
- * endereço à vista ou escondido, "Trocar CEP" e o foco quando o CEP sai da tela. Chamado no
- * lugar onde o código estava no formulário: a ordem dos efeitos é a mesma.
+ * endereço à vista ou escondido, "Trocar CEP" e o foco quando o CEP sai da tela. A ordem dos
+ * efeitos do formulário depende do lugar desta chamada nele: não mover.
  */
 export function useCepAddress({
   cep,
@@ -31,8 +26,6 @@ export function useCepAddress({
   uid,
   noNumberId,
   checkout,
-  hydrated,
-  peekFocusRequest,
   rejectedCepRef,
   filledRef,
   getValues,
@@ -47,16 +40,15 @@ export function useCepAddress({
   uid: string
   noNumberId: string
   checkout: ReturnType<typeof useCheckoutState>
-  hydrated: boolean
-  peekFocusRequest: ReturnType<typeof useCheckoutState>['peekFocusRequest']
-  rejectedCepRef: RefObject<{ cep: string; message: string } | null>
-  filledRef: RefObject<{ cep: string | null; values: Partial<Record<FilledName, string>> }>
+  rejectedCepRef: Validation['rejected']
+  filledRef: RefObject<FilledBy>
   getValues: Form['getValues']
   setValue: Form['setValue']
   getFieldState: Form['getFieldState']
   setError: Form['setError']
   clearErrors: Form['clearErrors']
 }) {
+  const { hydrated, peekFocusRequest } = checkout
   // O CEP válido que chega ao campo tira o erro de formato ou de campo vazio do envio anterior
   // (o formulário só confere de novo no blur, e a cotação deste CEP já está na tela). O da
   // rota e o do Pagamento têm dono: a resposta da cotação e o blur.
@@ -72,6 +64,10 @@ export function useCepAddress({
   const serverError = view.status === 'error' ? CEP_ERRORS[view.erro] : undefined
   /** O endereço da resposta na tela (`null` sem resposta ou sem ViaCEP). */
   const local = view.status === 'ready' ? view.body.local : null
+  /** A linha do lugar: "bairro, cidade — UF" (sem bairro, "cidade — UF"); `null` sem endereço. */
+  const place = local
+    ? `${local.bairro ? `${local.bairro}, ` : ''}${local.cidade} — ${local.uf}`
+    : null
 
   // O erro da rota é da resposta na tela: cada resposta com ele marca o campo, a seguinte sem
   // ele o tira. Por `setError`, que não move o foco (o padrão do carrinho).
@@ -224,7 +220,7 @@ export function useCepAddress({
 
   return {
     serverError,
-    local,
+    place,
     setRevealed,
     confirming,
     setConfirming,

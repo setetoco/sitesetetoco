@@ -1,21 +1,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import type { UseFormReturn } from 'react-hook-form'
-import type { z } from 'zod'
 
 import type { ShippingQuoteView } from '@/components/Shipping/useShippingQuoteFor'
 import { cepSchema } from '@/lib/brFields'
 import { NO_DELIVERY, UNAVAILABLE } from '@/lib/shipping/messages'
 import type { ShippingServiceKey } from '@/lib/shipping/services'
 
-import { checkedOption, type schema, type Validation, type Values } from './deliveryFields'
-
-type Form = UseFormReturn<Values, Validation, z.output<typeof schema>>
+import { checkedOption, type Form } from './deliveryFields'
 
 /**
  * A Forma de envio do formulário da Entrega: a opção marcada, o aviso sem cotação, "Tentar de
  * novo" e o foco dele, o erro da escolha e os avisos a quem monta a tela (`onShippingChange`,
- * `onRestored`, `onQuotingChange`). Chamado no lugar onde o código estava no formulário: a
- * ordem dos efeitos é a mesma.
+ * `onRestored`, `onQuotingChange`). A ordem dos efeitos do formulário depende do lugar desta
+ * chamada nele: não mover.
  */
 export function useShippingChoice({
   view,
@@ -63,8 +59,8 @@ export function useShippingChoice({
   /**
    * O último envio foi feito com um CEP válido, que a rota não recusou, e sem opção marcada
    * (consultando também). O envio com escolha, sem CEP ou com o CEP recusado não cobra a
-   * escolha depois: trocar o CEP não traz o erro
-   * de volta, e o CEP digitado depois do envio espera o próximo.
+   * escolha depois: trocar o CEP não traz o erro de volta, e o CEP digitado depois do envio
+   * espera o próximo.
    */
   const [choiceAsked, setChoiceAsked] = useState(false)
   if (choiceAsked && chosen) setChoiceAsked(false)

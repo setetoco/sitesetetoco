@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import type { RefObject } from 'react'
-import type { Resolver } from 'react-hook-form'
+import type { Resolver, UseFormReturn } from 'react-hook-form'
 import { z } from 'zod'
 
 import { readSaved } from '@/components/Cart/useShippingQuote'
@@ -9,7 +9,7 @@ import { contactSchema, deliverySchema, emailSchema } from '@/lib/checkout/contr
 
 import type { CheckoutData } from '../CheckoutState'
 
-/** Os campos do formulário da Entrega: textos, esquema, rótulos, ordem e valores iniciais. */
+// Os campos do formulário da Entrega: textos, esquema, rótulos, ordem e valores iniciais.
 
 /** O número de quem marca "Sem número" (o contrato aceita; a etiqueta sai com ele). */
 const NO_NUMBER = 'S/N'
@@ -192,4 +192,10 @@ export {
   checkedOption,
   startValues,
 }
-export type { Values, Name, FilledName, Validation }
+/** O `useForm` do formulário, como os hooks do CEP e do frete o recebem. */
+type Form = UseFormReturn<Values, Validation, z.output<typeof schema>>
+
+/** De qual CEP são rua, bairro, cidade e UF, e o que a consulta escreveu neles. */
+type FilledBy = { cep: string | null; values: Partial<Record<FilledName, string>> }
+
+export type { Values, Name, FilledName, FilledBy, Form, Validation }

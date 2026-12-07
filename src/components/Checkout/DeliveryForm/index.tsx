@@ -50,7 +50,7 @@ import {
   resolver,
   startValues,
   summaryText,
-  type FilledName,
+  type FilledBy,
   type Name,
   type schema,
   type Validation,
@@ -131,7 +131,7 @@ export function DeliveryForm({
   const noNumberId = `${uid}noNumber`
   const router = useRouter()
   const checkout = useCheckoutState()
-  const { hydrated, save, takeFocusRequest, peekFocusRequest } = checkout
+  const { hydrated, save, takeFocusRequest } = checkout
   const accountEmail = useAuth().user?.email ?? undefined
   const rejectedCepRef = useRef<{ cep: string; message: string } | null>(null)
   const {
@@ -159,10 +159,7 @@ export function DeliveryForm({
    * De qual CEP são rua, bairro, cidade e UF, e o que a consulta escreveu neles: o campo é
    * da consulta enquanto tiver esse valor.
    */
-  const filledRef = useRef<{ cep: string | null; values: Partial<Record<FilledName, string>> }>({
-    cep: null,
-    values: {},
-  })
+  const filledRef = useRef<FilledBy>({ cep: null, values: {} })
 
   // A cotação do frete pelo CEP do campo (só o válido): a mesma para o endereço e a Forma de envio.
   // `compute`: re-renderiza só quando o CEP válido muda, não a cada tecla.
@@ -220,7 +217,7 @@ export function DeliveryForm({
 
   const {
     serverError,
-    local,
+    place,
     setRevealed,
     confirming,
     setConfirming,
@@ -240,8 +237,6 @@ export function DeliveryForm({
     uid,
     noNumberId,
     checkout,
-    hydrated,
-    peekFocusRequest,
     rejectedCepRef,
     filledRef,
     getValues,
@@ -374,9 +369,6 @@ export function DeliveryForm({
     }
   }
 
-  const place = local
-    ? `${local.bairro ? `${local.bairro}, ` : ''}${local.cidade} — ${local.uf}`
-    : null
   const hintId = `${uid}cepHint`
 
   return (
