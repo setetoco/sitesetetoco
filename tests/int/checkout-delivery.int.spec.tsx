@@ -333,8 +333,11 @@ describe('DeliveryForm: valores iniciais (spec "Telas" 14)', () => {
      * do efeito do formulário que os aplica (no navegador eles entram antes do preenchimento
      * dele; o e2e da Entrega prova esse caminho).
      */
+    let emailAtFill: string | null = null
     function FillBeforeStart() {
       useLayoutEffect(() => {
+        // os dados salvos ainda não entraram (senão o teste passaria sem a regra)
+        emailAtFill = field('E-mail').value
         change('Nome completo', 'Joana Souza')
       }, [])
       return null
@@ -345,6 +348,7 @@ describe('DeliveryForm: valores iniciais (spec "Telas" 14)', () => {
         <FillBeforeStart />
       </CheckoutStateProvider>,
     )
+    expect(emailAtFill).toBe('')
     expect(field('Nome completo').value).toBe('Joana Souza')
     expect(field('E-mail').value).toBe(EMAIL)
     expect(field('Celular / WhatsApp').value).toBe('(11) 98765-4321')

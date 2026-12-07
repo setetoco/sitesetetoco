@@ -275,7 +275,13 @@ async function switchRioToSaoPaulo(page: Page) {
 }
 
 /** O que o preenchimento do navegador escreve (dados fictícios). */
-const AUTOFILL = { name: 'Joana Souza', email: 'joana@exemplo.com' }
+const AUTOFILL = {
+  name: 'Joana Souza',
+  email: 'joana@exemplo.com',
+  // o campo com máscara (`BrField`) recebe os números e mostra mascarado
+  'tel-national': '21912345678',
+}
+const AUTOFILL_PHONE = '(21) 91234-5678'
 
 /**
  * O preenchimento do navegador no instante mais cedo possível: assim que o campo entra no
@@ -284,15 +290,16 @@ const AUTOFILL = { name: 'Joana Souza', email: 'joana@exemplo.com' }
  * já entraram quando ele chega (o formulário só monta depois de lê-los); o teste pega quem
  * escrever nos campos depois (o caso de os dados chegarem depois é o do teste int).
  */
-async function autofillOnAppear(page: Page, values: { name: string; email: string }) {
+async function autofillOnAppear(page: Page, values: Record<string, string>) {
   await page.addInitScript((fill) => {
-    const done = new WeakSet<Element>()
+    // Uma vez por campo, como o navegador: o campo montado de novo volta vazio (a perda aparece).
+    const done = new Set<string>()
     const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
     const apply = () => {
       for (const [token, value] of Object.entries(fill)) {
         const input = document.querySelector<HTMLInputElement>(`input[autocomplete="${token}"]`)
-        if (!input || done.has(input)) continue
-        done.add(input)
+        if (!input || done.has(token)) continue
+        done.add(token)
         setValue.call(input, value)
         input.dispatchEvent(new Event('input', { bubbles: true }))
         input.dispatchEvent(new Event('change', { bubbles: true }))
@@ -478,9 +485,11 @@ test.describe('Entrega do checkout', () => {
     await waitForFiniteAnimations(page)
     await expect(field(page, 'Nome completo')).toHaveValue(AUTOFILL.name)
     await expect(field(page, 'E-mail')).toHaveValue(AUTOFILL.email)
+    await expect(field(page, 'Celular / WhatsApp')).toHaveValue(AUTOFILL_PHONE)
     const storage = await allStorage(page)
     expect(storage).not.toContain('Joana')
     expect(storage).not.toContain(AUTOFILL.email)
+    expect(storage).not.toContain(AUTOFILL['tel-national'])
   })
 
   test('preenchimento do navegador logo que o campo aparece, no F5 com dados salvos: fica o do navegador', async ({
@@ -497,6 +506,7 @@ test.describe('Entrega do checkout', () => {
     await waitForFiniteAnimations(page)
     await expect(field(page, 'Nome completo')).toHaveValue(AUTOFILL.name)
     await expect(field(page, 'E-mail')).toHaveValue(AUTOFILL.email)
+    await expect(field(page, 'Celular / WhatsApp')).toHaveValue(AUTOFILL_PHONE)
   })
 
   test('carrinho vazio: a Entrega leva ao /carrinho', async ({ page }) => {
