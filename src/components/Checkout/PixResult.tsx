@@ -1,0 +1,111 @@
+'use client'
+
+import { useEffect, useId, useRef, useState } from 'react'
+
+import { Button } from '@/components/ui/button'
+import type { CheckoutStatus } from '@/lib/checkout/contract'
+import { formatBRL, LOCALE, TIME_ZONE } from '@/lib/locale'
+import { PAYMENT } from '@/lib/payment'
+
+/** O código Pix gerado: copia e cola, o QR em base64 e a validade. */
+type PixCode = NonNullable<CheckoutStatus['pix']>
+
+const timeFormatter = new Intl.DateTimeFormat(LOCALE, {
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: TIME_ZONE,
+})
+
+/** "15:30" no fuso da loja; data fora do formato → `null` (a linha não aparece). */
+function validUntil(expiresAt: string): string | null {
+  const date = new Date(expiresAt)
+  return Number.isNaN(date.getTime()) ? null : timeFormatter.format(date)
+}
+
+/**
+ * O código gerado (`.pix-result` de checkout-pagamento.html): "Copiar código" com o
+ * código num campo só leitura, o QR e a validade. No celular o botão vem antes do QR
+ * (a pessoa paga no mesmo aparelho; é a ordem do DOM); a partir de `lg`, o QR antes.
+ * Copiou: "Código copiado." à vista e anunciado. Sem área de transferência: o campo
+ * recebe o foco com o código selecionado. Ao aparecer gerado agora, o foco vai ao
+ * "Copiar código", que traz a validade como descrição. Usado no Pagamento (`PixPanel`) e na
+ * Confirmação do Pix pendente.
+ */
+export function PixResult({
+  pix,
+  pixCents,
+  focusOnShow,
+}: {
+  pix: PixCode
+  /** O valor do Pix, no nome do QR; sem ele (a Confirmação não o recebe), só "QR Code do Pix". */
+  pixCents?: number
+  /** Só o código que o cliente acabou de gerar leva o foco (o reaberto ou o da volta à forma, não). */
+  focusOnShow: boolean
+}) {
+  const id = useId()
+  const copyRef = useRef<HTMLButtonElement>(null)
+  const codeRef = useRef<HTMLInputElement>(null)
+  const [copied, setCopied] = useState('')
+  const until = validUntil(pix.expiresAt)
+
+  useEffect(() => {
+    if (focusOnShow) copyRef.current?.focus()
+  }, [focusOnShow])
+
+  async function copy() {
+    setCopied('')
+    try {
+      await navigator.clipboard.writeText(pix.qrCode)
+      setCopied('Código copiado.')
+    } catch {
+      codeRef.current?.focus()
+      codeRef.current?.select()
+    }
+  }
+
+  return (
+    <div data-slot="pix-result" className="flex w-full min-w-0 flex-col items-start gap-3">
+      <div className="w-full max-w-105">
+        <div className="flex gap-2">
+          <input
+            ref={codeRef}
+            type="text"
+            readOnly
+            value={pix.qrCode}
+            aria-label="Código Pix copia e cola"
+            className="min-h-11 min-w-0 flex-1 rounded-controle border border-borda-enfase bg-superficie-base px-3 text-xs text-texto-secundario"
+          />
+          <Button
+            ref={copyRef}
+            variant="primary"
+            size="md"
+            onClick={copy}
+            aria-describedby={`${id}expire`}
+            className="shrink-0 px-3.5 text-sm"
+          >
+            Copiar código
+          </Button>
+        </div>
+        <p aria-live="polite" className="mt-1 min-h-[1lh] text-xs text-feedback-sucesso-texto">
+          {copied}
+        </p>
+      </div>
+      {/* `.pix-qr`: fundo branco e respiro, para o leitor do banco. O QR vem em base64 na
+          resposta do pagamento: nada a otimizar (e o `StoreImage` é só para as fotos). */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- QR em base64 da resposta */}
+      <img
+        src={`data:image/png;base64,${pix.qrCodeBase64}`}
+        alt={
+          pixCents === undefined ? 'QR Code do Pix' : `QR Code do Pix de ${formatBRL(pixCents)}`
+        }
+        width={168}
+        height={168}
+        className="size-42 rounded-controle border border-borda-padrao bg-superficie-cartao p-2.5 lg:order-first"
+      />
+      <p id={`${id}expire`} className="text-xs text-texto-secundario">
+        Este código vale por {PAYMENT.pixExpirationMinutes} minutos.
+        {until ? ` Vale até ${until}` : null}
+      </p>
+    </div>
+  )
+}

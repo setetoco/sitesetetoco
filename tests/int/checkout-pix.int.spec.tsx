@@ -1346,21 +1346,39 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       expect(router.replace).toHaveBeenCalledWith(PAID_URL)
     })
 
+    // Texto 9 do dono (07/12/2026): o motivo que manda gerar um novo ("Gere um novo para
+    // pagar.") vem com o botão de gerar código novo, nunca com "Tentar de novo".
     test.each([
-      ['expirado', { status: 200, body: { estado: 'expirado' } }, ENDED.expirado],
+      [
+        'expirado',
+        { status: 200, body: { estado: 'expirado' } },
+        ENDED.expirado,
+        'Gerar novo código',
+      ],
+      [
+        'cancelado',
+        { status: 200, body: { estado: 'cancelado' } },
+        ENDED.cancelado,
+        'Gerar novo código',
+      ],
       // sem referência do servidor, a espera é do código que saiu desta tela: "este código Pix"
-      ['recusado', { status: 200, body: { estado: 'recusado' } }, ENDED.recusado],
-      ['404', { status: 404, body: null }, UNCHECKED],
+      [
+        'recusado',
+        { status: 200, body: { estado: 'recusado' } },
+        ENDED.recusado,
+        'Gerar novo código',
+      ],
+      ['404', { status: 404, body: null }, UNCHECKED, 'Tentar de novo'],
     ])(
-      'a referência conferida não é a que está sendo confirmada (%s): para de conferir e deixa tentar de novo',
-      async (_name, reply, ended) => {
+      'a referência conferida não é a que está sendo confirmada (%s): para de conferir e deixa gerar de novo',
+      async (_name, reply, ended, action) => {
         const before = await refusedAfterTheCodeLeft()
         expect(actions()).toEqual([])
         estado.mockReturnValue(reply)
         await advance(5_000)
         expect(message()).toBe(ended)
         expect(panel().textContent).not.toContain(CONFIRMING)
-        expect(actions()).toEqual(['Tentar de novo'])
+        expect(actions()).toEqual([action])
         await advance(60_000)
         expect(checks()).toBe(before + 2)
       },

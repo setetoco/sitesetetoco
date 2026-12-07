@@ -20,6 +20,7 @@ import { useCheckoutState } from './CheckoutState'
 import { CARD, CONTAINER } from './CheckoutStepLayout'
 import { forgetPurchasedCart } from './forgetPurchasedCart'
 import { NOT_CHARGED } from './paymentRefusal'
+import { PixResult } from './PixResult'
 import { useStatusWatch } from './useStatusWatch'
 import { useStepHeadingFocus } from './useStepHeadingFocus'
 
@@ -35,6 +36,39 @@ const waitFrom = (now: boolean): Watch => ({
   until: new Date(Date.now() + WAIT_MS).toISOString(),
   now,
 })
+/** O maior prazo do `setTimeout` (acima dele, dispara na hora). */
+const MAX_TIMEOUT_MS = 2 ** 31 - 1
+
+/**
+ * O Pix pendente que a tela mostra (decisão do dono, 07/12/2026: a Confirmação aberta noutro
+ * aparelho, ou de novo, deixa pagar dali): só no `aguardando` e antes da validade, pelo
+ * relógio do aparelho. Vencido, cancelado (um Pix novo cancela este), recusado ou pago: o
+ * estado muda e o QR sai.
+ */
+const livePix = (status: CheckoutStatus) =>
+  status.estado === 'aguardando' && status.pix && Date.parse(status.pix.expiresAt) > Date.now()
+    ? status.pix
+    : undefined
+
+/** O estado sem o `pix`. */
+const withoutPix = (status: CheckoutStatus): CheckoutStatus => {
+  const rest = { ...status }
+  delete rest.pix
+  return rest
+}
+
+/**
+ * A espera de um estado lido: os ~5 min sem mudança; com um Pix para pagar, até 5 min depois
+ * da validade dele (o cliente paga no app do banco, e o servidor diz o vencimento só depois).
+ */
+const watchFor = (status: CheckoutStatus): Watch => {
+  const wait = waitFrom(false)
+  const pix = livePix(status)
+  if (!pix) return wait
+  const until = Date.parse(pix.expiresAt) + WAIT_MS
+  return until > Date.parse(wait.until) ? { until: new Date(until).toISOString(), now: false } : wait
+}
+
 /** Estados que não mudam mais: a espera para. */
 const FINAL: readonly Estado[] = ['pago', 'recusado', 'expirado', 'cancelado']
 /**
@@ -347,14 +381,25 @@ export function ConfirmationView({ reference }: { reference: string }) {
     focusNext.current = shown !== null || document.activeElement === heading.current
     setShown(next)
   }
-  /** Um estado lido: entra na tela se mudou (e recomeça os ~5 min), e se é final. */
+  /**
+   * Um estado lido: entra na tela se mudou (e recomeça a espera, `watchFor`), e se é final. No
+   * mesmo estado, um Pix novo para pagar entra sem mexer no foco nem anunciar; a resposta sem
+   * ele (a leitura do Mercado Pago falhou) não tira o que está na tela.
+   */
   const apply = (next: CheckoutStatus): 'final' | 'changed' | 'same' => {
     const isFinal = FINAL.includes(next.estado)
+    const pix = livePix(next)
     if (shown !== null && shown !== 'lost' && shown.estado === next.estado) {
-      return isFinal ? 'final' : 'same'
+      if (isFinal) return 'final'
+      if (!pix || (pix.qrCode === shown.pix?.qrCode && pix.expiresAt === shown.pix.expiresAt)) {
+        return 'same'
+      }
+      setShown(next)
+      setWatch(watchFor(next))
+      return 'changed'
     }
-    show(next)
-    setWatch(isFinal ? null : waitFrom(false))
+    show(pix ? next : withoutPix(next))
+    setWatch(isFinal ? null : watchFor(next))
     return isFinal ? 'final' : 'changed'
   }
 
@@ -450,6 +495,23 @@ export function ConfirmationView({ reference }: { reference: string }) {
     return () => document.removeEventListener('visibilitychange', onVisibility)
   }, [])
 
+  /** O Pix pendente à vista (`livePix` decidiu ao chegar; o relógio o tira na validade). */
+  const pendingPix = shown !== null && shown !== 'lost' && shown.estado === 'aguardando' ? shown.pix : undefined
+  const pixExpiresAt = pendingPix?.expiresAt
+  useEffect(() => {
+    if (!pixExpiresAt) return
+    const timer = setTimeout(
+      () =>
+        setShown((current) =>
+          current && current !== 'lost' && current.pix?.expiresAt === pixExpiresAt
+            ? withoutPix(current)
+            : current,
+        ),
+      Math.min(MAX_TIMEOUT_MS, Math.max(0, Date.parse(pixExpiresAt) - Date.now())),
+    )
+    return () => clearTimeout(timer)
+  }, [pixExpiresAt])
+
   const screen = shown === null ? null : screenOf(shown)
   const resumo = shown !== null && shown !== 'lost' ? shown.resumo : undefined
 
@@ -487,6 +549,11 @@ export function ConfirmationView({ reference }: { reference: string }) {
         <CheckoutNoScript />
         <div className="grid gap-6 noscript:hidden">
           {shown === null && !stopped ? <ConfirmationSkeleton /> : null}
+          {pendingPix ? (
+            <div className="mx-auto w-full max-w-105 text-left">
+              <PixResult key={pendingPix.qrCode} pix={pendingPix} focusOnShow={false} />
+            </div>
+          ) : null}
           {resumo ? <PaidSummary resumo={resumo} /> : null}
           {stopped ? (
             <div ref={stoppedBlock} className="flex flex-col items-center gap-3">

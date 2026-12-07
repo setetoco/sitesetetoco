@@ -594,6 +594,112 @@ describe('Confirmação — anúncio e foco', () => {
 })
 
 /**
+ * Decisão 4 do dono (07/12/2026): a Confirmação de um Pix pendente (aberta noutro aparelho,
+ * ou de novo depois de fechar a página) mostra o QR, o copia e cola e a validade, para pagar
+ * dali. Só o estado `aguardando` com o `pix` do servidor e antes da validade: substituído
+ * (o Pix novo cancela este), cancelado, vencido ou pago, o QR sai na hora.
+ */
+describe('Confirmação — o Pix pendente', () => {
+  /** Vale 1 h (15:00 → 16:00 UTC; 13:00 em São Paulo). */
+  const PIX = {
+    qrCode: '00020101021226850014br.gov.bcb.pix-confirmacao',
+    qrCodeBase64: 'iVBORw0KGgoAAAANSUhEUg==',
+    expiresAt: '2026-12-01T16:00:00.000Z',
+  }
+  const PENDENTE: CheckoutStatus = { estado: 'aguardando', pix: PIX }
+  const qr = () => screen.queryByRole('img', { name: /QR Code do Pix/ })
+  const code = () =>
+    screen.queryByRole<HTMLInputElement>('textbox', { name: 'Código Pix copia e cola' })
+
+  test('aguardando com o Pix → o QR, o copia e cola, "Copiar código" e a validade; o foco fica no título', async () => {
+    answer(PENDENTE)
+    await renderView()
+    expect(title().textContent).toBe('Confirmando seu pagamento…')
+    expect(qr()).not.toBeNull()
+    expect(code()!.value).toBe(PIX.qrCode)
+    expect(screen.getByRole('button', { name: 'Copiar código' })).toBeTruthy()
+    expect(text()).toContain('Vale até 13:00')
+    expect(document.activeElement).toBe(title())
+  })
+
+  test('o 1º estado sem o Pix (o servidor ainda não leu o Mercado Pago) e o seguinte com ele → o QR aparece, sem mexer no foco nem anunciar de novo', async () => {
+    await loadView()
+    expect(qr()).toBeNull()
+    const said = notice()
+    answer(PENDENTE)
+    await advance(5_000)
+    expect(qr()).not.toBeNull()
+    expect(document.activeElement).not.toBe(title())
+    expect(notice()).toBe(said)
+  })
+
+  test('uma resposta sem o Pix depois de ele aparecer (a leitura do Mercado Pago falhou) → o QR válido fica', async () => {
+    answer(PENDENTE)
+    await renderView()
+    answer({ estado: 'aguardando' })
+    await advance(5_000)
+    expect(qr()).not.toBeNull()
+  })
+
+  test.each([
+    [
+      'cancelado (um Pix novo, gerado noutra aba ou aparelho, cancela este)',
+      { estado: 'cancelado' },
+      'Pagamento cancelado',
+    ],
+    ['vencido', { estado: 'expirado' }, 'Código Pix vencido'],
+    ['recusado', { estado: 'recusado', forma: 'pix' }, 'Pagamento não aprovado'],
+  ] as const)('%s → o QR e o copia e cola saem; o estado certo', async (_, next, heading) => {
+    answer(PENDENTE)
+    await renderView()
+    answer(next as CheckoutStatus)
+    await advance(5_000)
+    expect(title().textContent).toBe(heading)
+    expect(qr()).toBeNull()
+    expect(code()).toBeNull()
+    expect(text()).not.toContain(PIX.qrCode)
+  })
+
+  test('pago muito depois dos ~5 min (o cliente pagou no celular) → a tela confere sozinha e mostra o pedido', async () => {
+    answer(PENDENTE)
+    await renderView()
+    await advance(40 * 60_000)
+    expect(screen.queryByRole('button', { name: 'Atualizar' })).toBeNull()
+    expect(qr()).not.toBeNull()
+    answer(PAGO)
+    await advance(5_000)
+    expect(title().textContent).toBe('Pedido nº 123 confirmado')
+    expect(qr()).toBeNull()
+  })
+
+  test('na validade, o QR sai pelo relógio, mesmo com o servidor ainda em "aguardando"; a última consulta decide', async () => {
+    answer(PENDENTE)
+    await renderView()
+    await advance(60 * 60_000 - 1)
+    expect(qr()).not.toBeNull()
+    await advance(1)
+    expect(qr()).toBeNull()
+    expect(code()).toBeNull()
+    answer({ estado: 'expirado' })
+    await advance(10_000)
+    expect(title().textContent).toBe('Código Pix vencido')
+  })
+
+  test('Pix já vencido no relógio do aparelho → nenhum QR', async () => {
+    answer({ estado: 'aguardando', pix: { ...PIX, expiresAt: '2026-12-01T14:59:59.000Z' } })
+    await renderView()
+    expect(title().textContent).toBe('Confirmando seu pagamento…')
+    expect(qr()).toBeNull()
+  })
+
+  test('em análise com um Pix no corpo → nenhum QR (só o `aguardando` mostra)', async () => {
+    answer({ estado: 'em_analise', pix: PIX })
+    await renderView()
+    expect(qr()).toBeNull()
+  })
+})
+
+/**
  * O carrinho do navegador só sai se for o comprado (o COMUM da revisão da rodada 11D: o link
  * da Confirmação aberto noutro aparelho apagava o carrinho de lá). Quem diz é o `purchasedAt`
  * do carrinho do plugin: a tela o lê de novo ao ver o `pago` (o que está em memória pode ser

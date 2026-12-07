@@ -2,13 +2,12 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { openCartFresh } from '@/components/Cart/purchasedCart'
 import { Button } from '@/components/ui/button'
 import type { CartLineData } from '@/lib/cart/lines'
-import { formatBRL, LOCALE, TIME_ZONE } from '@/lib/locale'
-import { orderTotals, PAYMENT } from '@/lib/payment'
+import { orderTotals } from '@/lib/payment'
 
 import type { InitiateOutcome } from './api'
 import { CardAlert } from './CardAlert'
@@ -23,6 +22,7 @@ import {
   SLOW_SEND_MS,
   STILL_PROCESSING,
 } from './paymentRefusal'
+import { PixResult } from './PixResult'
 import { usePaymentAttempt } from './usePaymentAttempt'
 import { useStatusWatch } from './useStatusWatch'
 
@@ -58,6 +58,8 @@ const ENDED = {
   // fechada sem nada no Mercado Pago: não é recusa (texto do dono, 07/12/2026)
   sem_cobranca: NOT_CHARGED,
 } as const
+/** Os motivos que mandam gerar um código novo ("Gere um novo para pagar."). */
+const RENEW: ReadonlySet<string> = new Set([ENDED.expirado, ENDED.cancelado, ENDED.recusado])
 /** A referência que o servidor não conhece (400/404): a espera para. */
 const UNCHECKED = 'Não foi possível conferir o pagamento. Tente de novo.'
 
@@ -81,102 +83,6 @@ const GENERATE_LABEL = {
 
 /** O fim da espera por uma tentativa em curso, contado de agora (`CONFIRMING_WAIT_MS`). */
 const confirmUntil = () => new Date(Date.now() + CONFIRMING_WAIT_MS).toISOString()
-
-const timeFormatter = new Intl.DateTimeFormat(LOCALE, {
-  hour: '2-digit',
-  minute: '2-digit',
-  timeZone: TIME_ZONE,
-})
-
-/** "15:30" no fuso da loja; data fora do formato → `null` (a linha não aparece). */
-function validUntil(expiresAt: string): string | null {
-  const date = new Date(expiresAt)
-  return Number.isNaN(date.getTime()) ? null : timeFormatter.format(date)
-}
-
-/**
- * O código gerado (`.pix-result` de checkout-pagamento.html): "Copiar código" com o
- * código num campo só leitura, o QR e a validade. No celular o botão vem antes do QR
- * (a pessoa paga no mesmo aparelho; é a ordem do DOM); a partir de `lg`, o QR antes.
- * Copiou: "Código copiado." à vista e anunciado. Sem área de transferência: o campo
- * recebe o foco com o código selecionado. Ao aparecer gerado agora, o foco vai ao
- * "Copiar código", que traz a validade como descrição.
- */
-function PixResult({
-  pix,
-  pixCents,
-  focusOnShow,
-}: {
-  pix: PixCode
-  pixCents: number
-  /** Só o código que o cliente acabou de gerar leva o foco (o reaberto ou o da volta à forma, não). */
-  focusOnShow: boolean
-}) {
-  const id = useId()
-  const copyRef = useRef<HTMLButtonElement>(null)
-  const codeRef = useRef<HTMLInputElement>(null)
-  const [copied, setCopied] = useState('')
-  const until = validUntil(pix.expiresAt)
-
-  useEffect(() => {
-    if (focusOnShow) copyRef.current?.focus()
-  }, [focusOnShow])
-
-  async function copy() {
-    setCopied('')
-    try {
-      await navigator.clipboard.writeText(pix.qrCode)
-      setCopied('Código copiado.')
-    } catch {
-      codeRef.current?.focus()
-      codeRef.current?.select()
-    }
-  }
-
-  return (
-    <div data-slot="pix-result" className="flex w-full min-w-0 flex-col items-start gap-3">
-      <div className="w-full max-w-105">
-        <div className="flex gap-2">
-          <input
-            ref={codeRef}
-            type="text"
-            readOnly
-            value={pix.qrCode}
-            aria-label="Código Pix copia e cola"
-            className="min-h-11 min-w-0 flex-1 rounded-controle border border-borda-enfase bg-superficie-base px-3 text-xs text-texto-secundario"
-          />
-          <Button
-            ref={copyRef}
-            variant="primary"
-            size="md"
-            onClick={copy}
-            aria-describedby={`${id}expire`}
-            className="shrink-0 px-3.5 text-sm"
-          >
-            Copiar código
-          </Button>
-        </div>
-        <p aria-live="polite" className="mt-1 min-h-[1lh] text-xs text-feedback-sucesso-texto">
-          {copied}
-        </p>
-      </div>
-      {/* `.pix-qr`: fundo branco e respiro, para o leitor do banco. O QR vem em base64 na
-          resposta do pagamento: nada a otimizar (e o `StoreImage` é só para as fotos). */}
-      {/* eslint-disable-next-line @next/next/no-img-element -- QR em base64 da resposta */}
-      <img
-        src={`data:image/png;base64,${pix.qrCodeBase64}`}
-        alt={`QR Code do Pix de ${formatBRL(pixCents)}`}
-        width={168}
-        height={168}
-        className="size-42 rounded-controle border border-borda-padrao bg-superficie-cartao p-2.5 lg:order-first"
-      />
-      <p id={`${id}expire`} className="text-xs text-texto-secundario">
-        Este código vale por {PAYMENT.pixExpirationMinutes} minutos.
-        {until ? ` Vale até ${until}` : null}
-      </p>
-    </div>
-  )
-}
 
 /**
  * Espera pelo pagamento de uma tentativa (spec "Telas" 15; Servidor 7), pelo
@@ -559,7 +465,13 @@ export function PixPanel({
     problem?.productsCents !== undefined && problem.productsCents !== productsCents
       ? { message: GENERIC, action: 'retry' }
       : problem && unconfirmed
-        ? { ...problem, message: unconfirmed }
+        ? {
+            ...problem,
+            message: unconfirmed,
+            // o motivo que manda gerar um novo vem com o botão de gerar (texto 9 do dono,
+            // 07/12/2026), como o do código que vence na tela
+            ...(RENEW.has(unconfirmed) ? { action: 'renew' as const } : {}),
+          }
         : problem
   const view: Problem | null = pix.confirming
     ? { message: pix.confirming, action: 'wait' }

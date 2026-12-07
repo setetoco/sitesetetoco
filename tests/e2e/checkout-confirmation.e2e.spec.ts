@@ -42,6 +42,13 @@ const PAGO: CheckoutStatus = {
     chegaAte: '2026-12-10',
   },
 }
+/** O Pix pendente da tentativa (o QR é um PNG de 1 px). */
+const PIX = {
+  qrCode: '00020101021226850014br.gov.bcb.pix-codigo-e2e',
+  qrCodeBase64:
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+  expiresAt: new Date(Date.now() + 2 * 60 * 60_000).toISOString(),
+}
 const RECUSADO: CheckoutStatus = {
   estado: 'recusado',
   statusDetail: 'insufficient_amount',
@@ -94,7 +101,44 @@ test.describe('Confirmação do checkout', () => {
     await expect(main).toContainText('5 a 7 dias úteis após a confirmação')
     await expect(main).toContainText('chega até qui., 10 de dez.')
     await expect(main.getByRole('link', { name: 'Voltar à loja' })).toHaveAttribute('href', '/')
+    // decisão 3 do dono (07/12/2026): o topo leva à loja, não ao carrinho já comprado
+    const banner = page.getByRole('banner')
+    await expect(banner.getByRole('link', { name: 'Continuar comprando' })).toHaveAttribute(
+      'href',
+      '/shop',
+    )
+    await expect(banner.getByRole('link', { name: 'Voltar ao carrinho' })).toHaveCount(0)
     await expectAccessible(page)
+  })
+
+  // Decisão 4 do dono (07/12/2026): a Confirmação aberta noutro aparelho (ou de novo, depois
+  // de fechar a página) mostra o Pix pendente para pagar; cancelado (outro Pix gerado), ele sai.
+  test('aguardando com Pix → o QR, o copia e cola e a validade; cancelado → o QR sai; axe, toque e largura', async ({
+    page,
+  }) => {
+    let status: CheckoutStatus = { estado: 'aguardando', pix: PIX }
+    await page.route('**/checkout/estado?ref=*', (route) =>
+      route.fulfill({ json: status, headers: { 'Cache-Control': 'no-store' } }),
+    )
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${base}${confirmacao}`)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Confirmando seu pagamento…')
+    const main = page.getByRole('main')
+    await expect(main.getByRole('img', { name: /QR Code do Pix/ })).toBeVisible()
+    await expect(main.getByRole('textbox', { name: 'Código Pix copia e cola' })).toHaveValue(
+      PIX.qrCode,
+    )
+    await expect(main.getByRole('button', { name: 'Copiar código' })).toBeVisible()
+    await expect(main).toContainText('Vale até')
+    await expectAccessible(page)
+
+    await page.setViewportSize({ width: 1440, height: 900 })
+    status = { estado: 'cancelado' }
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pagamento cancelado', {
+      timeout: 15_000,
+    })
+    await expect(main.getByRole('img', { name: /QR Code do Pix/ })).toHaveCount(0)
+    await expect(main.getByRole('textbox', { name: 'Código Pix copia e cola' })).toHaveCount(0)
   })
 
   test('recusado → o motivo e "Voltar ao pagamento", que leva ao Pagamento; axe, toque e largura', async ({

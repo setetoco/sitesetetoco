@@ -508,6 +508,27 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
     })
   })
 
+  // Decisão 4 do dono (07/12/2026): a Confirmação mostra o QR do `aguardando`. Um Pix novo do
+  // mesmo carrinho cancela este (`cancelPix` → `settlePayment`): o QR lido há pouco, ainda na
+  // janela de 10 s, nunca volta com a tentativa cancelada.
+  test('Pix com o QR lido há pouco e cancelado por um Pix novo → cancelado, sem o QR', async () => {
+    const a = await attempt()
+    mp = () => a.payment(pixShown(new Date(a.created + 3_600_000).toISOString()))
+    clock = a.created + 11_000
+    expect(await status(a.reference)).toMatchObject({
+      estado: 'aguardando',
+      pix: expect.anything(),
+    })
+    await settlePayment(
+      await createLocalReq({}, payload),
+      a.payment({ status: 'cancelled', status_detail: 'by_collector' }) as PaymentResponse,
+    )
+    clock += 3_000
+    const after = await status(a.reference)
+    expect(after).toMatchObject({ estado: 'cancelado' })
+    expect(after).not.toHaveProperty('pix')
+  })
+
   test('Pix vencido que o MP ainda tem como pendente → expirado, sem o QR', async () => {
     const a = await attempt()
     mp = () => a.payment(pixShown(new Date(a.created - 60 * 60_000).toISOString()))
