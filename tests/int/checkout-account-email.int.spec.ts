@@ -1,0 +1,141 @@
+// @vitest-environment node
+import { Order } from 'mercadopago'
+import { getPayload, handleEndpoints, type Payload } from 'payload'
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+
+import type { Cart } from '@/payload-types'
+import config from '@/payload.config'
+
+import { BUYER_CPF, checkoutData } from '../helpers/checkoutData'
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
+
+/**
+ * Logada, o pedido usa o e-mail da conta (decisão do dono, 07/12/2026: a Entrega trocar o
+ * e-mail digitado pelo da conta não é defeito): o plugin cobra no `user.email` e ignora o
+ * `customerEmail` do corpo. Prova pela rota de verdade (config da loja): um e-mail digitado
+ * inválido, que o adaptador recusa antes do anti-robô, não pesa para a logada (o pedido chega
+ * ao Turnstile); para a convidada, o mesmo corpo é recusado. O Mercado Pago nunca é chamado.
+ */
+const URL = 'http://localhost:3000/api/payments/mercadopago/initiate'
+const PASSWORD = 'senha-de-teste-123'
+const TYPED = 'nao-e-um-email'
+const INVALID_EMAIL = 'Informe um e-mail válido para receber o pedido.'
+
+describe('POST /api/payments/mercadopago/initiate: a logada paga com o e-mail da conta', () => {
+  let payload: Payload
+  const startedAt = new Date()
+  const stamp = startedAt.getTime()
+  let accountCart: Cart
+  let guestCart: Cart
+  let guestSecret: string
+  let token: string
+  const savedToken = process.env.MERCADOPAGO_ACCESS_TOKEN
+
+  beforeAll(async () => {
+    payload = await getPayload({ config })
+    // O admin nasce antes: num banco vazio o primeiro usuário vira admin.
+    await payload.create({
+      collection: 'users',
+      data: {
+        email: `email-conta-admin-${stamp}@exemplo.com.br`,
+        password: PASSWORD,
+        roles: ['admin'],
+      },
+    })
+    const email = `email-conta-${stamp}@exemplo.com.br`
+    const user = await payload.create({
+      collection: 'users',
+      data: { email, password: PASSWORD, roles: ['customer'] },
+    })
+    token = (await payload.login({ collection: 'users', data: { email, password: PASSWORD } }))
+      .token!
+    const photo = await fakeMedia(payload, 'Foto do e-mail da conta')
+    const product = await payload.create({
+      collection: 'products',
+      data: {
+        title: `Vela e-mail da conta ${stamp}`,
+        slug: `vela-email-da-conta-${stamp}`,
+        gallery: [{ image: photo }],
+        priceInBRLEnabled: true,
+        priceInBRL: 5000,
+        inventory: 5,
+        _status: 'published',
+        ...shippingData(),
+      },
+      context: { disableRevalidate: true },
+    })
+    const items = [{ product: product.id, quantity: 1 }]
+    accountCart = await payload.create({
+      collection: 'carts',
+      data: { items, currency: 'BRL', customer: user.id },
+    })
+    guestCart = await payload.create({ collection: 'carts', data: { items, currency: 'BRL' } })
+    // O segredo do convidado só sai na criação (afterRead do plugin) ou direto do banco.
+    guestSecret =
+      guestCart.secret ??
+      (await payload.db.findOne<Cart>({
+        collection: 'carts',
+        where: { id: { equals: guestCart.id } },
+      }))!.secret!
+    process.env.MERCADOPAGO_ACCESS_TOKEN = 'TEST-sentinela-nao-real'
+  })
+  afterEach(() => vi.restoreAllMocks())
+  afterAll(async () => {
+    process.env.MERCADOPAGO_ACCESS_TOKEN = savedToken
+    await deleteDocsCreatedSince(startedAt)
+  })
+
+  /** O pedido de pagamento da tela, com o e-mail digitado `TYPED` no corpo. */
+  const body = (cart: Cart, extra: Record<string, unknown> = {}) => {
+    const { contact, delivery, shipping } = checkoutData()
+    return {
+      cartID: cart.id,
+      ...extra,
+      currency: 'BRL',
+      customerEmail: TYPED,
+      payment: { method: 'pix' },
+      payer: { cpf: BUYER_CPF },
+      contact,
+      delivery,
+      shipping: { service: shipping.service, seenCents: shipping.cents },
+      seenProductsCents: 5000,
+      turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX',
+      click: crypto.randomUUID(),
+    }
+  }
+  const send = (payloadBody: unknown, headers: Record<string, string> = {}) =>
+    handleEndpoints({
+      config,
+      request: new Request(URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify(payloadBody),
+      }),
+    })
+  /** A Cloudflare falsa recusa o Turnstile; o Mercado Pago, vigiado, nunca é chamado. */
+  function watch() {
+    const fetched = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => Response.json({ success: false }))
+    const created = vi.spyOn(Order.prototype, 'create')
+    return { fetched, created }
+  }
+
+  test('logada: o e-mail digitado não pesa (vale o da conta), e o pedido segue até o anti-robô', async () => {
+    const { fetched, created } = watch()
+    const response = await send(body(accountCart), { Authorization: `JWT ${token}` })
+    expect(await response.json()).toMatchObject({ error: true, status: 403, code: 'turnstile' })
+    expect(fetched).toHaveBeenCalledTimes(1)
+    expect(created).not.toHaveBeenCalled()
+  })
+
+  test('convidada (o controle): o mesmo e-mail digitado é o do pedido, e é recusado antes do anti-robô', async () => {
+    const { fetched, created } = watch()
+    const response = await send(body(guestCart, { secret: guestSecret }))
+    expect(await response.json()).toMatchObject({ error: true, message: INVALID_EMAIL })
+    expect(fetched).not.toHaveBeenCalled()
+    expect(created).not.toHaveBeenCalled()
+  })
+})

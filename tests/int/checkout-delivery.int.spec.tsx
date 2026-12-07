@@ -748,6 +748,28 @@ describe('DeliveryForm: cliente logado', () => {
   })
 })
 
+// Decisão do dono (07/12/2026): logada = e-mail da conta, sempre (é o que o servidor usa no
+// pedido, `checkout-account-email.int`); a troca do e-mail digitado não é defeito.
+describe('DeliveryForm: convidada que digita o e-mail e faz login', () => {
+  test('o campo passa a mostrar o e-mail da conta, travado, e é ele que vai no envio', async () => {
+    auth.user = undefined
+    const { rerender } = render(shop())
+    change('E-mail', 'digitado@exemplo.com.br')
+    expect(field('E-mail').value).toBe('digitado@exemplo.com.br')
+
+    auth.user = { email: ACCOUNT_EMAIL }
+    rerender(shop())
+    expect(field('E-mail').value).toBe(ACCOUNT_EMAIL)
+    expect(field('E-mail').readOnly).toBe(true)
+
+    await chooseShipping()
+    fillValid({ email: false })
+    await submit()
+    await waitFor(() => expect(router.push).toHaveBeenCalled())
+    expect(checkout.email).toBe(ACCOUNT_EMAIL)
+  })
+})
+
 describe('DeliveryForm: pedido de foco do Pagamento', () => {
   test('sob StrictMode, consumido uma vez: o foco vai ao CPF', async () => {
     const tree = (form: boolean) => <StrictMode>{page(form)}</StrictMode>
