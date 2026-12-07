@@ -274,6 +274,32 @@ async function switchRioToSaoPaulo(page: Page) {
   await expect(deliveryOption(page, SEDEX)).toBeAttached()
 }
 
+/** O que o preenchimento do navegador escreve (dados fictícios). */
+const AUTOFILL = { name: 'Joana Souza', email: 'joana@exemplo.com' }
+
+/**
+ * O preenchimento do navegador no instante mais cedo possível: assim que o campo entra no
+ * DOM (pelo `autocomplete`), o valor e os eventos `input` e `change`, como o Chrome faz.
+ * Vale para todo documento aberto depois desta chamada.
+ */
+async function autofillOnAppear(page: Page, values: { name: string; email: string }) {
+  await page.addInitScript((fill) => {
+    const done = new WeakSet<Element>()
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    const apply = () => {
+      for (const [token, value] of Object.entries(fill)) {
+        const input = document.querySelector<HTMLInputElement>(`input[autocomplete="${token}"]`)
+        if (!input || done.has(input)) continue
+        done.add(input)
+        setValue.call(input, value)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+        input.dispatchEvent(new Event('change', { bubbles: true }))
+      }
+    }
+    new MutationObserver(apply).observe(document, { subtree: true, childList: true })
+  }, values)
+}
+
 /** Tudo o que está no `sessionStorage` e no `localStorage`, em texto. */
 const allStorage = (page: Page) =>
   page.evaluate(() =>
@@ -438,6 +464,37 @@ test.describe('Entrega do checkout', () => {
     await expect(field(page, 'CPF')).toHaveValue('')
     await expect(deliveryOption(page, SEDEX)).toBeChecked()
     await expect(summaryShipping(page)).toHaveText('EntregaCorreios SEDEX R$ 39,90')
+  })
+
+  test('preenchimento do navegador logo que o campo aparece, vindo do carrinho: nada se perde nem vai ao armazenamento', async ({
+    page,
+  }) => {
+    await autofillOnAppear(page, AUTOFILL)
+    await rioWithPacInCart(page)
+    await cartToDelivery(page)
+    await expectRioAddress(page)
+    await waitForFiniteAnimations(page)
+    await expect(field(page, 'Nome completo')).toHaveValue(AUTOFILL.name)
+    await expect(field(page, 'E-mail')).toHaveValue(AUTOFILL.email)
+    const storage = await allStorage(page)
+    expect(storage).not.toContain('Joana')
+    expect(storage).not.toContain(AUTOFILL.email)
+  })
+
+  test('preenchimento do navegador logo que o campo aparece, no F5 com dados salvos: fica o do navegador', async ({
+    page,
+  }) => {
+    await rioWithPacInCart(page)
+    await cartToDelivery(page)
+    await expectRioAddress(page)
+    await submitValidDelivery(page)
+    await autofillOnAppear(page, AUTOFILL)
+    await page.goto(entrega)
+    await expectDeliveryReady(page)
+    await expectRioAddress(page)
+    await waitForFiniteAnimations(page)
+    await expect(field(page, 'Nome completo')).toHaveValue(AUTOFILL.name)
+    await expect(field(page, 'E-mail')).toHaveValue(AUTOFILL.email)
   })
 
   test('carrinho vazio: a Entrega leva ao /carrinho', async ({ page }) => {
@@ -908,9 +965,9 @@ test.describe('Entrega do checkout', () => {
     await choose(deliveryOptions(page), SEDEX)
     await expect(summaryShipping(page)).toContainText('SEDEX')
     await waitForFiniteAnimations(page)
-    expect(await page.evaluate(() => (window as unknown as { __started: string[] }).__started)).toEqual(
-      [],
-    )
+    expect(
+      await page.evaluate(() => (window as unknown as { __started: string[] }).__started),
+    ).toEqual([])
   })
 
   test('com movimento reduzido nada entra animado', async ({ page }) => {

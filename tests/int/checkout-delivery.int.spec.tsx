@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { StrictMode, useEffect } from 'react'
+import { StrictMode, useEffect, useLayoutEffect } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -320,6 +320,37 @@ describe('DeliveryForm: valores iniciais (spec "Telas" 14)', () => {
     expect(field('Nome completo').value).toBe('Joana Souza')
     expect(field('Rua / Avenida').value).toBe('')
     expect(field('E-mail').value).toBe(EMAIL)
+  })
+
+  test('o que chega ao campo antes dos dados salvos fica: eles só preenchem o campo vazio', () => {
+    sessionStorage.setItem(
+      'checkout',
+      JSON.stringify({ version: 2, email: EMAIL, contact: CONTACT, delivery: DELIVERY, shipping: null }),
+    )
+    const writes = watchLocal()
+    /**
+     * O preenchimento do navegador no 1º desenho do campo: num efeito de layout, que roda
+     * antes do efeito do formulário que aplica os dados salvos.
+     */
+    function FillBeforeStart() {
+      useLayoutEffect(() => {
+        change('Nome completo', 'Joana Souza')
+      }, [])
+      return null
+    }
+    render(
+      <CheckoutStateProvider>
+        <DeliveryForm lines={[]} />
+        <FillBeforeStart />
+      </CheckoutStateProvider>,
+    )
+    expect(field('Nome completo').value).toBe('Joana Souza')
+    expect(field('E-mail').value).toBe(EMAIL)
+    expect(field('Celular / WhatsApp').value).toBe('(11) 98765-4321')
+    expect(field('Rua / Avenida').value).toBe('Avenida Paulista')
+    // nada pessoal é gravado: nem no `localStorage`, nem o nome novo no `sessionStorage`
+    expect(writes()).toEqual(NO_WRITES)
+    expect(sessionStorage.getItem('checkout')).not.toContain('Joana')
   })
 
   test('CEP do carrinho (localStorage["frete"]); o do estado vence; nada é gravado lá', () => {
