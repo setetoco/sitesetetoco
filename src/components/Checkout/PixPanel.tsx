@@ -381,7 +381,13 @@ export function useOutdatedPix(
     const marked = shipping.confirmMessage ?? productsMark?.message
     if (!shipping.confirmMessage && !productsMark) save({ productsConfirm: { cents: productsCents } })
     const { pixCents } = orderTotals(productsCents, shipping.seenCents)
-    raise({ message: marked ?? productsChangedMessage(pixCents), action: 'confirm' })
+    // O aviso do total fala do total destes produtos: mudados de novo, ele sai (a recusa com outro
+    // total que o do resumo vira "Tentar de novo"), nunca dois totais à vista.
+    raise({
+      message: marked ?? productsChangedMessage(pixCents),
+      action: 'confirm',
+      ...(shipping.confirmMessage ? {} : { productsCents }),
+    })
     void fetchOpenPix({
       cartID,
       secret: cartSecret(),

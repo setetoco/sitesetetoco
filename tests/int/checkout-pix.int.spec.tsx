@@ -661,6 +661,26 @@ describe('PixPanel — o QR que não bate mais com o total', () => {
     expect(checkout.productsConfirm).toEqual({ cents: 12000 })
   })
 
+  // Re-revisão (07/12/2026): o aviso do total que saiu fala de um total; o carrinho mudou de novo
+  // depois dele → o aviso com o total de antes sai (nunca dois totais à vista).
+  test('o carrinho muda de novo depois do aviso do total: o aviso com o total de antes sai da tela', async () => {
+    await showPix()
+    act(() => {
+      guard.lines = [{ ...VELA, quantity: 3, lineCents: 9000 }]
+      checkout.save({})
+    })
+    await settle()
+    expect(panel().textContent).toMatch(/110,40/)
+
+    act(() => {
+      guard.lines = [{ ...VELA, quantity: 4, lineCents: 12000 }]
+      checkout.save({})
+    })
+    await settle()
+    expect(panel().textContent).not.toMatch(/110,40/)
+    expect(within(panel()).queryByRole('button', { name: 'Confirmar' })).toBeNull()
+  })
+
   test('o QR fora da tela segue conferido: pago no último instante → a Confirmação dele', async () => {
     await showPix()
     act(() => {
