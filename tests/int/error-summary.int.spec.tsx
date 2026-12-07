@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { useForm } from 'react-hook-form'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
@@ -25,12 +26,21 @@ function Form({ errors, focusKey, onLeave }: Props) {
       <ErrorSummary errors={errors} focusKey={focusKey} onLeave={onLeave} />
       <Field id="email" label="E-mail" error="Informe o e-mail." />
       <BrField control={control} name="cpf" kind="cpf" label="CPF" />
-      <button type="submit">Continuar</button>
     </form>
   )
 }
 
 const summary = () => screen.getByRole('region', { name: 'Corrija os campos marcados:' })
+
+/**
+ * O clique do mouse: o `mousedown` põe o foco no link antes do `click` (o `fireEvent.click`
+ * sozinho não foca). Devolve `false` quando alguém cancelou o clique (o `#` não é seguido).
+ */
+function clickLink(name: string) {
+  const link = screen.getByRole('link', { name })
+  link.focus()
+  return fireEvent.click(link)
+}
 
 describe('ErrorSummary (docs/design.md, Formulários 4)', () => {
   test('sem erros não renderiza nada', () => {
@@ -47,29 +57,41 @@ describe('ErrorSummary (docs/design.md, Formulários 4)', () => {
     ])
   })
 
+  test('o título é um `h2` com o texto do resumo (o leitor de tela o acha na lista de títulos)', () => {
+    render(<Form errors={ERRORS} />)
+    expect(
+      within(summary()).getByRole('heading', { level: 2, name: 'Corrija os campos marcados:' }),
+    ).toBeTruthy()
+  })
+
   test('o título pode ser trocado por quem usa', () => {
     render(<ErrorSummary errors={ERRORS} title="Revise os dados:" />)
     screen.getByRole('region', { name: 'Revise os dados:' })
   })
 
-  test('clicar no link foca o campo (no BrField, o input real da máscara)', () => {
+  test('clicar no link (com o foco nele, como o mouse) foca o campo (no BrField, o input real da máscara)', () => {
     render(<Form errors={ERRORS} />)
-    fireEvent.click(screen.getByRole('link', { name: 'Informe o e-mail.' }))
+    expect(clickLink('Informe o e-mail.')).toBe(false)
     expect(document.activeElement).toBe(screen.getByLabelText('E-mail'))
-    fireEvent.click(screen.getByRole('link', { name: 'Informe o CPF.' }))
+    expect(clickLink('Informe o CPF.')).toBe(false)
     const cpf = screen.getByLabelText('CPF')
     expect(cpf.tagName).toBe('INPUT')
     expect(document.activeElement).toBe(cpf)
+  })
+
+  test('link para um campo que não existe na tela: o link segue o `#` e o foco fica nele', () => {
+    render(<Form errors={[{ fieldId: 'telefone', message: 'Informe o telefone.' }]} />)
+    expect(clickLink('Informe o telefone.')).toBe(true)
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Informe o telefone.' }))
   })
 
   test('campo que não aceita o foco (desligado): o link segue o `#`, como sem o campo', () => {
     render(<Form errors={ERRORS} />)
     const email = screen.getByLabelText('E-mail') as HTMLInputElement
     email.disabled = true
-    // `fireEvent` devolve `false` quando alguém cancelou o clique.
-    expect(fireEvent.click(screen.getByRole('link', { name: 'Informe o e-mail.' }))).toBe(true)
+    expect(clickLink('Informe o e-mail.')).toBe(true)
     // o campo que aceita o foco: o clique é da loja (cancelado)
-    expect(fireEvent.click(screen.getByRole('link', { name: 'Informe o CPF.' }))).toBe(false)
+    expect(clickLink('Informe o CPF.')).toBe(false)
   })
 
   test('recebe o foco quando aparece', () => {
@@ -101,6 +123,32 @@ describe('ErrorSummary (docs/design.md, Formulários 4)', () => {
     expect(screen.queryByRole('region')).toBeNull()
     rerender(<Form errors={ERRORS.slice(1)} focusKey={1} />)
     expect(document.activeElement).toBe(screen.getByLabelText('E-mail'))
+  })
+
+  test('StrictMode (efeitos rodam 2 vezes): o resumo recebe o foco uma vez só por chave', () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    try {
+      const strict = (key: number) => (
+        <StrictMode>
+          <Form errors={ERRORS} focusKey={key} />
+        </StrictMode>
+      )
+      const { rerender } = render(strict(1))
+      const focusesOnSummary = () => focus.mock.contexts.filter((el) => el === summary()).length
+      expect(document.activeElement).toBe(summary())
+      expect(focusesOnSummary()).toBe(1)
+      // mesma chave: o foco que o cliente pôs no campo fica
+      screen.getByLabelText('E-mail').focus()
+      rerender(strict(1))
+      expect(document.activeElement).toBe(screen.getByLabelText('E-mail'))
+      expect(focusesOnSummary()).toBe(1)
+      // chave nova (novo envio com erro): de novo, uma vez
+      rerender(strict(2))
+      expect(document.activeElement).toBe(summary())
+      expect(focusesOnSummary()).toBe(2)
+    } finally {
+      focus.mockRestore()
+    }
   })
 
   test('monta já com erros: recebe o foco', () => {
