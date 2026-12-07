@@ -282,7 +282,8 @@ function ConfirmationSkeleton() {
  * na hora ao abrir, depois a cada 5 s com a aba à vista; para em estado final (`pago`,
  * `recusado`, `expirado`, `cancelado`) e na referência que o servidor não conhece; o
  * `em_analise` segue esperando (um aprovado pode aparecer em análise por alguns
- * segundos). Depois de ~5 min sem mudança de estado, para com "Atualizar" à mão.
+ * segundos), e o `sem_cobranca` também (o pagamento que aparece depois no Mercado Pago
+ * reabre a tentativa). Depois de ~5 min sem mudança de estado, para com "Atualizar" à mão.
  *
  * Cada estado tem o seu `h1` (o título dele). O 1º estado é anunciado uma vez pela
  * região viva, sem mexer no foco, salvo se o foco estava no título (ao chegar do

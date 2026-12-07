@@ -176,10 +176,10 @@ function PixResult({
  * Espera pelo pagamento de uma tentativa (spec "Telas" 15; Servidor 7), pelo
  * `useStatusWatch`. Para em estado final:
  * - `pago`/`em_analise` → `paid`;
- * - `expirado`/`cancelado`/`recusado` → `ended` com o estado;
+ * - `expirado`/`cancelado`/`recusado`/`sem_cobranca` → `ended` com o estado;
  * - 400/404 (referência que o servidor não conhece) → `lost`.
  * No `until`, a última consulta: o Pix pago no último instante vai ao `paid`; expirado,
- * cancelado ou recusado, ao `ended` com o estado; qualquer outra resposta, ou nenhuma,
+ * cancelado, recusado ou sem cobrança, ao `ended` com o estado; qualquer outra resposta, ou nenhuma,
  * ao `ended` sem estado (`null`: o prazo passou).
  */
 function usePaymentWatch(
@@ -414,7 +414,7 @@ export function usePixWatch() {
  *   lugar do botão e do código, até a resposta dele;
  * - gerado: o código, o QR e a validade (`PixResult`), guardados por quem usa, com a
  *   espera pelo pagamento (`pix`, do `usePixWatch`: trocar de forma e voltar mostra o
- *   mesmo código). Vencido, cancelado ou recusado → o código sai, com o motivo em 1
+ *   mesmo código). Vencido, cancelado, recusado ou sem cobrança → o código sai, com o motivo em 1
  *   linha (anunciado uma vez) e "Gerar novo código" (o foco vai a ele se estava no
  *   painel); referência desconhecida → a espera para, com "Tentar de novo";
  * - recusa: a mensagem perto do botão, com o foco nela, e o que fazer:
@@ -583,7 +583,12 @@ export function PixPanel({
             <CardAlert
               ref={messageRef}
               focusable
-              tone={view.action === 'confirm' || view.action === 'wait' ? 'warning' : 'error'}
+              tone={
+                // o "sem cobrança" nunca tem cara de recusa (dono, 07/12/2026)
+                view.action === 'confirm' || view.action === 'wait' || view.message === NOT_CHARGED
+                  ? 'warning'
+                  : 'error'
+              }
               className="text-pretty"
             >
               {view.message}

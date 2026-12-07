@@ -1109,7 +1109,9 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
       search = async () => found
       const log = vi.spyOn(payload.logger, 'error')
       await initiateOn(cart, PIX)
-      expect(alerts(log)).toEqual(alerted ? [{ msg: EMPTY_SEARCH_LOG, transactionID: old.id }] : [])
+      expect(alerts(log)).toEqual(
+        alerted ? [{ msg: EMPTY_SEARCH_LOG, transactionID: old.id, via: 'novo pagamento' }] : [],
+      )
       // fechada: só a busca vazia leva o motivo próprio (nunca uma recusa; dono, 07/12/2026)
       const closed = await payload.findByID({ collection: 'transactions', id: old.id, depth: 0 })
       expect(closed.status).toBe('failed')
@@ -1130,6 +1132,25 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     const log = vi.spyOn(payload.logger, 'error')
     await initiateOn(cart, PIX)
     expect(alerts(log)).toEqual([])
+  })
+
+  // Revisão do G10a-5: a mesma trava do fechamento na consulta do estado (ainda sem id).
+  test('(b) busca vazia, mas o webhook gravou o id do pagamento antes de ela fechar: nada fecha, o detalhe real fica e nenhum alerta', async () => {
+    const { cart, old } = await unansweredAttempt(3)
+    search = async () => {
+      await payload.db.updateOne({
+        collection: 'transactions',
+        where: { id: { equals: old.id } },
+        data: { mercadopago: { paymentId: 'ORD-DO-WEBHOOK', statusDetail: 'in_process' } },
+      })
+      return []
+    }
+    const log = vi.spyOn(payload.logger, 'error')
+    await initiateOn(cart, PIX)
+    expect(alerts(log)).toEqual([])
+    const after = await payload.findByID({ collection: 'transactions', id: old.id, depth: 0 })
+    expect(after.status).not.toBe('failed')
+    expect(after.mercadopago?.statusDetail).toBe('in_process')
   })
 
   test('(c) busca no MP falhou → 503, nenhuma transação nova, a antiga continua pending', async () => {

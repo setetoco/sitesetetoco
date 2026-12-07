@@ -12,6 +12,7 @@ import type {
   PaymentSearchResult,
 } from '@/payments/mercadopago/client'
 import {
+  closeNotFound,
   NOT_FOUND_IN_MP,
   pixExpired,
   PREVIOUS_ATTEMPT_GRACE_MS,
@@ -81,7 +82,15 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
           // nunca chegou lá; fecha como não cobrada, com o alerta (decisão do dono, 07/12/2026:
           // a tela não espera para sempre). Antes dela, o pagamento pode ainda estar chegando.
           if (results.length === 0 && at - Date.parse(tx.createdAt) >= PREVIOUS_ATTEMPT_GRACE_MS) {
-            await closeNotFound(payload, req, tx)
+            try {
+              await closeNotFound(req, tx.id, 'estado da compra')
+            } catch (error) {
+              payload.logger.error({
+                msg: 'Estado da compra: falha ao fechar a tentativa sem cobrança',
+                transactionID: tx.id,
+                ...safeErrorFields(error),
+              })
+            }
           }
           for (const found of byChargeState(results)) {
             // Cada achado com a sua falha: a de um não impede os aprovados de serem aplicados.
@@ -115,45 +124,6 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
     return statusOf(payload, tx, lastRead.get(reference))
   }
 }
-
-/**
- * Fecha a tentativa sem resposta como não cobrada, com o motivo próprio (`NOT_FOUND_IN_MP`,
- * nunca uma recusa), numa troca só: ainda `pending` e ainda sem o id do pagamento (o webhook
- * que chegou no meio vale mais). Fechou: o alerta, só com o id da transação. Falhou: o log
- * diz o que falhou, e a tentativa segue aberta.
- */
-async function closeNotFound(
-  payload: Payload,
-  req: Awaited<ReturnType<typeof createLocalReq>>,
-  tx: Transaction,
-): Promise<void> {
-  try {
-    const closed = await payload.db.updateOne({
-      collection: 'transactions',
-      where: {
-        and: [
-          { id: { equals: tx.id } },
-          { status: { equals: 'pending' } },
-          { 'mercadopago.paymentId': { exists: false } },
-        ],
-      },
-      data: { status: 'failed', mercadopago: { statusDetail: NOT_FOUND_IN_MP } },
-      options: { atomic: true },
-      req,
-    })
-    if (closed) payload.logger.error({ msg: STATUS_CLOSED, transactionID: tx.id })
-  } catch (error) {
-    payload.logger.error({
-      msg: 'Estado da compra: falha ao fechar a tentativa sem cobrança',
-      transactionID: tx.id,
-      ...safeErrorFields(error),
-    })
-  }
-}
-
-/** O alerta do fechamento feito aqui (o do novo pagamento é o `EMPTY_SEARCH_CLOSED`). */
-const STATUS_CLOSED =
-  'Estado da compra: tentativa sem resposta fechada sem cobrança (nada no Mercado Pago depois da espera)'
 
 /** 0: aprovado; 1: ainda pode cobrar (em análise, pendente, autorizado, desconhecido); 2: não cobra. */
 const chargeRank = ({ status }: PaymentSearchResult): number =>
@@ -231,7 +201,8 @@ async function statusOf(
       return status('aguardando')
     case 'failed': {
       // Fechada porque o MP não tinha nada dela: não é recusa (decisão do dono, 07/12/2026).
-      if (statusDetail === NOT_FOUND_IN_MP) return status('sem_cobranca')
+      // O código interno fica no banco e no log; a resposta pública leva só o estado.
+      if (statusDetail === NOT_FOUND_IN_MP) return { estado: 'sem_cobranca' }
       // A forma da tentativa recusada: a Confirmação só mostra o motivo do cartão ao cartão.
       const method = tx.mercadopago?.paymentMethodId
       return {

@@ -711,7 +711,8 @@ export function CardPanel({
   const brick = !view || view.action === 'retry'
   /**
    * O botão que traz o Brick de volta: nenhum enquanto uma tentativa é conferida (ela ainda
-   * pode cobrar); acabada a espera com a tentativa recusada, cancelada ou vencida, sim.
+   * pode cobrar); acabada a espera com a tentativa recusada, cancelada, vencida ou sem
+   * cobrança (fechada sem nada no Mercado Pago), sim.
    */
   const brickBack =
     view?.action === 'confirm'
@@ -744,8 +745,10 @@ export function CardPanel({
           ref={messageRef}
           focusable
           tone={
-            !view.ended &&
-            (view.action === 'confirm' || view.action === 'wait' || view.action === 'check')
+            // o "sem cobrança" nunca tem cara de recusa (dono, 07/12/2026)
+            view.message === NOT_CHARGED ||
+            (!view.ended &&
+              (view.action === 'confirm' || view.action === 'wait' || view.action === 'check'))
               ? 'warning'
               : 'error'
           }

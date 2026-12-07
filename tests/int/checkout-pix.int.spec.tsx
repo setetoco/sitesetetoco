@@ -1527,6 +1527,11 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
           expect(actions()).toEqual(['Tentar de novo'])
           // 1 na hora + 29 a cada 5 s + a última
           expect(checks()).toBe(31)
+          // o "sem cobrança" nunca tem cara de recusa: cor de aviso (dono, 07/12/2026)
+          const tone = panel().querySelector('p[tabindex="-1"]')!.className
+          expect(tone).toContain(
+            _name === '`sem_cobranca`' ? 'text-feedback-aviso-texto' : 'text-feedback-erro-texto',
+          )
         },
       )
 

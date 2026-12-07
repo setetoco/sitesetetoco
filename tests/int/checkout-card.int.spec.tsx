@@ -2082,6 +2082,10 @@ describe('CardPanel — envio', () => {
         const NOT_CHARGED =
           'Não encontramos cobrança deste pagamento. Você pode tentar de novo com o cartão ou pagar com Pix.'
         expect(message()).toBe(NOT_CHARGED)
+        // nunca com cara de recusa: cor de aviso (dono, 07/12/2026)
+        expect(cardPanel()!.querySelector('p[tabindex="-1"]')!.className).toContain(
+          'text-feedback-aviso-texto',
+        )
         expect(cardPanel()!.textContent).not.toContain(REJECTED)
         expect(notice()!.textContent).toBe(NOT_CHARGED)
         expect(actions()).toEqual(['Tentar de novo'])

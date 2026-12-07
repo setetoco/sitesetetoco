@@ -33,8 +33,7 @@ import type {
 } from './client'
 import {
   closedStatus,
-  EMPTY_SEARCH_CLOSED,
-  NOT_FOUND_IN_MP,
+  closeNotFound,
   pixExpired,
   PREVIOUS_ATTEMPT_GRACE_MS,
   sameReference,
@@ -473,22 +472,12 @@ async function settlePreviousAttempts(
     // Pix pendente que o cliente nunca viu: se ele pagar, o webhook aceita a transação failed.
     if (found.some(charging)) throw confirming(reference)
     // Troca atômica: se o webhook chegou antes, não fecha; o createAttempt decide pelo
-    // estado atual (succeeded → "já comprado", processing → "sendo confirmado").
-    // Busca vazia: o motivo próprio (`NOT_FOUND_IN_MP`), nunca uma recusa.
-    const closed = await updatePending(req, tx.id, {
-      status: 'failed',
-      ...(found.length === 0 ? { mercadopago: { statusDetail: NOT_FOUND_IN_MP } } : {}),
-    })
-    // Busca vazia depois da espera: fechada como "sem cobrança" sem o MP ter dito nada. Se
-    // a busca dele um dia demorar mais que a espera, a tentativa nova cobra de novo: o
-    // alerta mostra cada vez (decisão do dono, 05/12/2026). Só o id da transação: nada do
-    // pagador nem do cartão, e nunca a referência, que abre o estado e a Confirmação.
-    if (closed && found.length === 0) {
-      req.payload.logger.error({
-        msg: EMPTY_SEARCH_CLOSED,
-        transactionID: tx.id,
-      })
-    }
+    // estado atual (succeeded → "já comprado", processing → "sendo confirmado"). Busca vazia
+    // depois da espera: fechada sem o MP ter dito nada, com o motivo próprio e o alerta
+    // (`closeNotFound`; decisões do dono de 05 e 07/12/2026); senão, pagamentos que não
+    // cobram: fechada como não cobrada.
+    if (found.length === 0) await closeNotFound(req, tx.id, 'novo pagamento')
+    else await updatePending(req, tx.id, { status: 'failed' })
   }
   return new Set(attempts.map((tx) => tx.id))
 }

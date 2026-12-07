@@ -757,6 +757,10 @@ describe('ler, cancelar e buscar', () => {
     ['corpo sem a lista nem a paginação', {}],
     ['lista que não é lista', { data: 'x', paging: { total: '1' } }],
     ['paginação dizendo que há orders, sem a lista', { paging: { total: '2' } }],
+    ['lista vazia sem a paginação', { data: [] }],
+    ['lista vazia com a paginação dizendo que há orders', { data: [], paging: { total: '3' } }],
+    ['total nulo', { paging: { total: null } }],
+    ['total vazio', { data: [], paging: { total: '' } }],
   ])('buscar com resposta ilegível (%s): erro, nunca "nada achado"', async (_, body) => {
     network(json(body, 200))
     const { error } = await settled(mercadoPagoGateway().searchPayments('ref-1', new Date()))

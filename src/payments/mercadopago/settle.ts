@@ -1,5 +1,6 @@
 import { commitTransaction, initTransaction, killTransaction, type PayloadRequest } from 'payload'
 
+import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { DOUBLE_PAYMENT, STOCK_ISSUE } from '@/lib/orderIssue'
 import { idOf } from '@/lib/product/stock'
 import type { Transaction } from '@/payload-types'
@@ -129,12 +130,41 @@ export const PREVIOUS_ATTEMPT_GRACE_MS = 120_000
 export const NOT_FOUND_IN_MP = 'nao_encontrado_no_mp'
 
 /**
- * O alerta do novo pagamento que fecha a tentativa anterior porque a busca pela referência
- * voltou vazia depois da espera: se a busca do MP um dia demorar mais que a espera, pode ter
- * cobrado (decisão do dono, 05/12/2026). Só com o id da transação.
+ * O alerta da tentativa fechada porque a busca pela referência voltou vazia depois da
+ * espera: se a busca do MP um dia demorar mais que a espera, pode ter cobrado (decisão do
+ * dono, 05/12/2026). Um texto só nos dois caminhos (`via` diz qual), só com o id da
+ * transação: nada do pagador nem do cartão, e nunca a referência.
  */
-export const EMPTY_SEARCH_CLOSED =
+const EMPTY_SEARCH_CLOSED =
   'Tentativa anterior fechada sem cobrança: a busca no Mercado Pago voltou vazia'
+
+/**
+ * Fecha como não cobrada a tentativa sem resposta cujo pagamento a busca no MP ainda não
+ * achou depois da espera (`PREVIOUS_ATTEMPT_GRACE_MS`), com o motivo próprio
+ * (`NOT_FOUND_IN_MP`, nunca uma recusa) e o alerta. Numa troca só: ainda `pending` e ainda sem
+ * o id do pagamento (o webhook que chegou no meio vale mais). Devolve se fechou.
+ */
+export async function closeNotFound(
+  req: PayloadRequest,
+  id: number,
+  via: 'novo pagamento' | 'estado da compra',
+): Promise<boolean> {
+  const closed = await req.payload.db.updateOne({
+    collection: 'transactions',
+    where: {
+      and: [
+        { id: { equals: id } },
+        { status: { equals: 'pending' } },
+        { 'mercadopago.paymentId': { exists: false } },
+      ],
+    },
+    data: { status: 'failed', mercadopago: { statusDetail: NOT_FOUND_IN_MP } },
+    options: { atomic: true },
+    req,
+  })
+  if (closed) req.payload.logger.error({ msg: EMPTY_SEARCH_CLOSED, transactionID: id, via })
+  return !!closed
+}
 
 /**
  * Grava na transação só se ela ainda estiver `pending`, numa única troca
@@ -222,17 +252,35 @@ async function recoverByReference(
     paymentMethodId: payment.payment_method_id,
     statusDetail: payment.status_detail,
   }
+  // A tentativa fechada porque o MP não tinha nada dela (`NOT_FOUND_IN_MP`; a busca dele
+  // atrasou mais que a espera, o risco aceito em 05/12/2026): o pagamento apareceu. Se ainda
+  // pode cobrar (em análise ou aprovado), ela volta a `pending`: a tela mostra o estado real,
+  // nunca uma recusa. O alerta deixa o caso à vista.
+  const late =
+    transaction.status === 'failed' && transaction.mercadopago?.statusDetail === NOT_FOUND_IN_MP
+  const reopen = late && !NOT_CHARGING.has(payment.status ?? '')
   const recovered = await payload.db.updateOne({
     collection: 'transactions',
     where: {
       and: [{ id: { equals: transaction.id } }, { 'mercadopago.paymentId': { exists: false } }],
     },
-    data: { mercadopago },
+    data: { mercadopago, ...(reopen ? { status: 'pending' as const } : {}) },
     options: { atomic: true },
     req,
   })
   if (recovered) {
-    return { ...transaction, mercadopago: { ...transaction.mercadopago, ...mercadopago } }
+    if (late) {
+      payload.logger.error({
+        msg: 'Pagamento apareceu no Mercado Pago depois de a tentativa ser fechada sem cobrança',
+        transactionID: transaction.id,
+        paymentId,
+      })
+    }
+    return {
+      ...transaction,
+      ...(reopen ? { status: 'pending' as const } : {}),
+      mercadopago: { ...transaction.mercadopago, ...mercadopago },
+    }
   }
   // O initiatePayment gravou o id nesse meio-tempo: lê de novo por ele.
   const saved = await findByPaymentId(req, paymentId)

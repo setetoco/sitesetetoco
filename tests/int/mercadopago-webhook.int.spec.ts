@@ -897,6 +897,81 @@ describe('webhook do Mercado Pago: pagamento em dobro do mesmo carrinho', () => 
   })
 })
 
+// Revisão do G10a-5: a tentativa fechada porque o MP não tinha nada dela depois de 2 min
+// (`nao_encontrado_no_mp`) e o pagamento que aparece depois (a busca do MP atrasou: o risco
+// aceito em 05/12/2026). Nunca vira "recusado" à toa, e o alerta deixa o caso à vista.
+describe('pagamento que aparece depois de a tentativa ser fechada sem cobrança', () => {
+  const LATE = 'Pagamento apareceu no Mercado Pago depois de a tentativa ser fechada sem cobrança'
+  async function closedAsNotFound(mp: Partial<PaymentResponse>) {
+    const id = nextId()
+    const { tx } = await pending(id, { status: 'failed' })
+    await payload.update({
+      collection: 'transactions',
+      id: tx.id,
+      data: {
+        mercadopago: { ...tx.mercadopago, paymentId: null, statusDetail: 'nao_encontrado_no_mp' },
+      },
+    })
+    payments.set(id, { ...payments.get(id), ...mp })
+    return { id, tx }
+  }
+
+  test('em análise → a tentativa volta a `pending` com o id e o detalhe do MP (a tela mostra "em análise", nunca "recusado"), e o alerta', async () => {
+    const { id, tx } = await closedAsNotFound({
+      status: 'in_process',
+      status_detail: 'pending_review_manual',
+    })
+    const error = vi.spyOn(payload.logger, 'error')
+    expect((await notify(id)).status).toBe(200)
+    expect(await reload(tx.id)).toMatchObject({
+      status: 'pending',
+      mercadopago: { paymentId: id, statusDetail: 'pending_review_manual' },
+    })
+    expect(error).toHaveBeenCalledWith({ msg: LATE, transactionID: tx.id, paymentId: id })
+  })
+
+  test('aprovado → o pedido nasce, e o alerta', async () => {
+    const { id, tx } = await closedAsNotFound({})
+    const error = vi.spyOn(payload.logger, 'error')
+    expect(await (await notify(id)).json()).toMatchObject({ result: 'order-created' })
+    expect((await reload(tx.id)).status).toBe('succeeded')
+    expect(error).toHaveBeenCalledWith({ msg: LATE, transactionID: tx.id, paymentId: id })
+  })
+
+  test('recusado → segue fechada, com o detalhe real (aí sim, recusa), e o alerta', async () => {
+    const { id, tx } = await closedAsNotFound({
+      status: 'rejected',
+      status_detail: 'rejected_by_issuer',
+    })
+    const error = vi.spyOn(payload.logger, 'error')
+    await notify(id)
+    expect(await reload(tx.id)).toMatchObject({
+      status: 'failed',
+      mercadopago: { paymentId: id, statusDetail: 'rejected_by_issuer' },
+    })
+    expect(error).toHaveBeenCalledWith({ msg: LATE, transactionID: tx.id, paymentId: id })
+  })
+
+  test('a tentativa fechada por uma recusa de verdade não reabre (só a fechada sem nada no MP)', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, { status: 'failed' })
+    await payload.update({
+      collection: 'transactions',
+      id: tx.id,
+      data: {
+        mercadopago: { ...tx.mercadopago, paymentId: null, statusDetail: 'rejected_by_issuer' },
+      },
+    })
+    payments.set(id, {
+      ...payments.get(id),
+      status: 'in_process',
+      status_detail: 'pending_review_manual',
+    })
+    await notify(id)
+    expect((await reload(tx.id)).status).toBe('failed')
+  })
+})
+
 describe('retrato do item: nome e preço da compra', () => {
   test('pedido guarda nome e preço unitário da compra: renomear o produto e mudar o preço depois não muda o pedido', async () => {
     const id = nextId()

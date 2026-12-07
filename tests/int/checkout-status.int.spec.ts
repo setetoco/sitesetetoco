@@ -843,18 +843,18 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
     expect(error).not.toHaveBeenCalled()
 
     clock = a.created + PREVIOUS_ATTEMPT_GRACE_MS + 10_000
-    expect(await status(a.reference)).toEqual({
-      estado: 'sem_cobranca',
-      statusDetail: NOT_FOUND_IN_MP,
-    })
+    // o código interno fica no banco e no log; a resposta pública leva só o estado
+    expect(await status(a.reference)).toEqual({ estado: 'sem_cobranca' })
     expect(await a.tx()).toMatchObject({
       status: 'failed',
       mercadopago: { statusDetail: NOT_FOUND_IN_MP, reference: a.reference },
     })
     expect(reads).toEqual([])
+    // o mesmo alerta do novo pagamento (um alerta só para vigiar), com o caminho que fechou
     expect(error).toHaveBeenCalledWith({
-      msg: 'Estado da compra: tentativa sem resposta fechada sem cobrança (nada no Mercado Pago depois da espera)',
+      msg: 'Tentativa anterior fechada sem cobrança: a busca no Mercado Pago voltou vazia',
       transactionID: (await a.tx()).id,
+      via: 'estado da compra',
     })
     error.mockRestore()
   })

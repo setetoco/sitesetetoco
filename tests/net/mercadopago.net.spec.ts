@@ -355,6 +355,13 @@ describe('Mercado Pago no sandbox', () => {
     expect((await transaction(result.transactionID)).delivery?.number).toBe('S/N')
   })
 
+  // A forma da busca vazia (client.ts conta só ela como "nada lá"; medida em 07/12/2026): uma
+  // referência que nunca existiu devolve lista vazia, não erro.
+  test('busca por uma referência que nunca existiu → lista vazia (a forma real da busca vazia)', async () => {
+    const { searchPayments } = mercadoPagoGateway()
+    expect(await searchPayments(crypto.randomUUID(), new Date())).toEqual([])
+  })
+
   // Premissa da reconciliação (initiatePayment.ts): 2 min depois de criado, um pagamento
   // sem resposta já aparece na busca por `external_reference`.
   test('busca por referência acha o pagamento criado em menos de 2 min', async () => {
