@@ -1241,40 +1241,48 @@ describe('CardPanel — envio', () => {
       expect(result).toBe('resolveu')
     })
 
-    // O cartão que esperou o Pix manda o frete de agora: se o Pix recebeu `frete_mudou` e
-    // gravou o frete recotado, o cartão não manda o antigo (que voltaria em silêncio).
-    test('Pix sendo gerado recebe frete_mudou com o Cartão esperando: o cartão vai com o frete recotado', async () => {
+    // Decisão do dono (07/12/2026): o cartão manda sempre o frete do clique, e o servidor
+    // recusa se ele não bate. Na recusa, a tela decide pelo frete gravado: a mesma recotação
+    // (o Pix que esperou a vez a gravou) → a mensagem do servidor e "Confirmar"; outro frete
+    // escolhido → silêncio (regra 4a). Nunca cobra o total novo sem a cliente confirmar.
+    test('Pix muda o frete enquanto o Cartão espera a vez: o cartão vai com o frete do clique, nunca cobra o novo sem "Confirmar"', async () => {
+      const message = 'O frete mudou para R$ 31,90. Confira o novo total e confirme.'
+      const changed = refused(409, message, { code: 'frete_mudou', details: { cents: 3190 } })
       let answerPix!: (outcome: unknown) => void
       api.initiate.mockImplementationOnce(() => new Promise((resolve) => (answerPix = resolve)))
-      api.initiate.mockResolvedValueOnce(charged('approved'))
+      // O servidor de verdade recusa o frete do clique (R$ 24,90), que não bate mais.
+      api.initiate.mockResolvedValueOnce(changed)
       await renderStep()
       await choose('Pix')
       await generatePix()
       await settle()
 
       await choose('Cartão de crédito')
-      let done!: Promise<unknown>
+      let result: string | undefined
+      let done!: Promise<void>
       act(() => {
         done = lastBrick()
           .settings.callbacks.onSubmit(FORM as never)
-          .catch(() => undefined)
+          .then(
+            () => void (result = 'resolveu'),
+            () => void (result = 'rejeitou'),
+          )
       })
       await settle()
       expect(api.initiate).toHaveBeenCalledTimes(1)
 
       await act(async () => {
-        answerPix(
-          refused(409, 'O frete mudou para R$ 31,90. Confira o novo total e confirme.', {
-            code: 'frete_mudou',
-            details: { cents: 3190 },
-          }),
-        )
+        answerPix(changed)
         await done
       })
       await settle()
       expect(api.initiate).toHaveBeenCalledTimes(2)
       expect(sent(1).payment.method).toBe('card')
-      expect(sent(1).shipping).toMatchObject({ service: 'pac', seenCents: 3190 })
+      expect(sent(1).shipping).toMatchObject({ service: 'pac', seenCents: 2490 })
+      expect(result).toBe('rejeitou')
+      expect(checkout.shipping?.seenCents).toBe(3190)
+      expect(within(cardPanel()!).getByText(message)).toBeTruthy()
+      expect(within(cardPanel()!).getByRole('button', { name: 'Confirmar' })).toBeTruthy()
     })
 
     // A recusa do Pix que chega com o cartão em envio (o anti-robô dele ainda sem resposta)

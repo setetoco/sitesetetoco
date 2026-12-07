@@ -140,10 +140,7 @@ export function usePaymentAttempt({
       return retry(turnstile.reason === 'blocked' ? BLOCKED : ROBOT)
     }
     await waitTurn?.()
-    // O frete de agora, não o do clique: enquanto esta tentativa esperava a vez, outra (o Pix)
-    // pode ter gravado um frete recotado (`frete_mudou`); o antigo voltaria recusado de novo.
-    const sent = readLatest().shipping ?? shipping
-    if (cartID === undefined || !email || !contact || !delivery || !sent) return retry(GENERIC)
+    if (cartID === undefined || !email || !contact || !delivery || !shipping) return retry(GENERIC)
     beforeSend?.()
     // Um código por clique (G10a-2): a marca de "em andamento", a tentativa e o "Conferir".
     const click = crypto.randomUUID()
@@ -156,7 +153,13 @@ export function usePaymentAttempt({
       payer: { cpf },
       contact,
       delivery,
-      shipping: { service: sent.service, seenCents: sent.seenCents, seenMaxDays: sent.maxDays },
+      // Sempre o frete do clique, o que a cliente viu: o servidor recusa se ele não bate mais,
+      // e nunca cobra um frete que ela não confirmou (decisão do dono, 07/12/2026).
+      shipping: {
+        service: shipping.service,
+        seenCents: shipping.seenCents,
+        seenMaxDays: shipping.maxDays,
+      },
       seenProductsCents: productsCents,
       deviceId: readDeviceId(),
       turnstileToken: turnstile.token,
@@ -168,11 +171,16 @@ export function usePaymentAttempt({
     switch (refused.action) {
       case 'confirm':
         if (refused.changed === 'shipping') {
-          // A recotação é a do frete enviado: se a cliente escolheu outro frete enquanto o
-          // pedido ia (na Entrega), a escolha nova fica e não há o que confirmar (decisão do
-          // dono, 07/12/2026); o próximo clique cota o frete de agora.
-          if (!sameShipping(readLatest().shipping, sent)) return { kind: 'left' }
-          save({ shipping: { ...sent, seenCents: refused.cents, ...refused.days } })
+          // A tela decide pelo frete gravado agora (decisões do dono, 07/12/2026):
+          // - ainda o do clique → grava a recotação e pede "Confirmar";
+          // - já a mesma recotação (outra tentativa, o Pix que respondeu enquanto esta esperava a
+          //   vez, a gravou) → só pede "Confirmar";
+          // - outro frete, escolhido na Entrega enquanto o pedido ia → a escolha nova fica e não
+          //   há o que confirmar; o próximo clique cota o frete de agora.
+          const requoted = { ...shipping, seenCents: refused.cents, ...refused.days }
+          const latest = readLatest().shipping
+          if (sameShipping(latest, shipping)) save({ shipping: requoted })
+          else if (!sameShipping(latest, requoted)) return { kind: 'left' }
           return { kind: 'refused', step: 'confirm', message }
         }
         // O resumo refeito pelo carrinho de agora (mudado em outra aba, preço novo), antes
