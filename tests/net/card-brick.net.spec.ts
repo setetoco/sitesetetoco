@@ -100,17 +100,30 @@ let browser: Browser
 let page: Page
 
 /**
+ * O script que roda na página com funções da loja: cada uma entra pelo próprio nome
+ * (`const nome = <código>`), então uma pode chamar a outra (`watchBrickA11y` chama
+ * `patchBrickA11y`) e o `run` as chama pelo nome. O código vai como texto: a função
+ * não pode usar nada de fora do próprio corpo além das outras passadas aqui.
+ */
+function inPage(run: string, ...fns: Array<(...args: never[]) => unknown>): string {
+  const defs = fns.map((fn) => {
+    expect(fn.name, 'função da loja sem nome').not.toBe('')
+    return `const ${fn.name} = ${fn.toString()};`
+  })
+  return `(() => { ${defs.join(' ')} ${run} })()`
+}
+
+/**
  * Uma página nova com o Brick real pronto: `cpf` = o CPF no `initialization` (como o
  * `CardPanel` faz quando o tem); `watch` = o remendo ligado como no `CardPanel`
- * (`watchBrickA11y` no `onReady`); `excluded` troca os tipos excluídos da loja;
+ * (`watchBrickA11y` no `onReady`);
  * `keepFocus` = a regra do apertar do `CardPanel` na caixa do Brick (`keepFocusOnPress`).
  */
 async function openBrick({
   cpf = true,
   watch = false,
   keepFocus = false,
-  excluded,
-}: { cpf?: boolean; watch?: boolean; keepFocus?: boolean; excluded?: [] } = {}): Promise<Page> {
+}: { cpf?: boolean; watch?: boolean; keepFocus?: boolean } = {}): Promise<Page> {
   const publicKey = process.env.NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY ?? ''
   // Na API de Orders a chave de teste é `APP_USR-` (a da conta vendedor de teste), igual à de
   // produção no formato: o prefixo não diz mais qual é. Este teste não cria cobrança (só abre
@@ -127,7 +140,6 @@ async function openBrick({
   const customization = brickCustomization(TOTAL_CENTS, {
     getPropertyValue: (name: string) => TOKENS[name] ?? '',
   })
-  if (excluded) customization.paymentMethods.types.excluded = excluded
   await page.evaluate(
     async ({ publicKey, customization, amount, cpf }) => {
       const w = window as unknown as {
@@ -178,12 +190,15 @@ async function openBrick({
   if (keepFocus) {
     // Como o `CardPanel`: na captura, na caixa onde o Brick monta.
     await page.evaluate(
-      `document.getElementById('cartao').addEventListener('mousedown', ${keepFocusOnPress.toString()}, true)`,
+      inPage(
+        "document.getElementById('cartao').addEventListener('mousedown', keepFocusOnPress, true)",
+        keepFocusOnPress,
+      ),
     )
   }
   if (watch) {
     await page.evaluate(
-      `(() => { const patchBrickA11y = ${patchBrickA11y.toString()}; (${watchBrickA11y.toString()})(document.getElementById('cartao')) })()`,
+      inPage("watchBrickA11y(document.getElementById('cartao'))", patchBrickA11y, watchBrickA11y),
     )
   }
   return page
@@ -235,7 +250,9 @@ describe('Card Payment Brick real com o remendo', () => {
     'com o remendo, %i px: axe sem violações, toque ≥ 44 px e nada cortado',
     async (width) => {
       await screen(width)
-      await page.evaluate(`(${patchBrickA11y.toString()})(document.getElementById('cartao'))`)
+      await page.evaluate(
+        inPage("patchBrickA11y(document.getElementById('cartao'))", patchBrickA11y),
+      )
       expect(await axeViolationsOf(page)).toEqual([])
       expect(await smallTouchTargets(page, '#cartao')).toEqual([])
       expect(await overflowingRight(page.locator('#cartao'))).toBe(0)

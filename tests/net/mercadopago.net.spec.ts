@@ -219,8 +219,11 @@ describe('Mercado Pago no sandbox', () => {
       transaction_amount: cardCents() / 100,
       installments: 1,
     })
-    // No MP: os itens (produto + frete) vão, porque no cartão somam o total cobrado.
-    const items = (await realOrder(result.paymentID)).items ?? []
+    // No MP: os itens (produto + frete) vão, porque no cartão somam o total cobrado; em 1x,
+    // o comprador paga exatamente o total (sem juros).
+    const mpOrder = await realOrder(result.paymentID)
+    expect(Math.round(Number(mpOrder.total_paid_amount) * 100)).toBe(cardCents())
+    const items = mpOrder.items ?? []
     const freight = items.find((i) => i.external_code === `frete-${SHIPPING.service}`)
     expect(freight).toMatchObject({ title: expect.any(String) })
     expect(Number(freight!.unit_price)).toBe(shippingCents / 100)
@@ -250,7 +253,7 @@ describe('Mercado Pago no sandbox', () => {
       installments: 1,
     })
     expect(result).toMatchObject({ status: 'rejected' })
-    await deliver(String(result.paymentID))
+    expect((await deliver(String(result.paymentID))).status).toBe(200)
     const tx = await transaction(result.transactionID)
     expect(tx).toMatchObject({ status: 'failed', amount: cardCents() })
     expect(tx.order ?? null).toBeNull()
