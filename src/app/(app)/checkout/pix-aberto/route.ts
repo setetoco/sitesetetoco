@@ -12,7 +12,7 @@ import { SHIPPING_SERVICES } from '@/lib/shipping/services'
 import { cartCharge, PaymentError } from '@/payments/mercadopago/amount'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
 import { cancelPix } from '@/payments/mercadopago/initiatePayment'
-import { sameReference } from '@/payments/mercadopago/settle'
+import { amountMatches, sameReference } from '@/payments/mercadopago/settle'
 import type { Cart } from '@/payload-types'
 
 /**
@@ -177,6 +177,8 @@ export async function POST(request: Request): Promise<Response> {
     if (
       payment.status !== 'pending' ||
       payment.external_reference !== reference ||
+      // O QR diz o valor da tentativa: o MP cobrando outro, ele não reabre.
+      !amountMatches(tx, payment) ||
       !qr?.qr_code ||
       !qr.qr_code_base64 ||
       !expiresAt ||

@@ -210,7 +210,7 @@ async function findByPaymentId(req: PayloadRequest, paymentId: string): Promise<
 }
 
 /** O MP cobrou exatamente o valor da transação, em reais. */
-function amountMatches(transaction: Transaction, payment: PaymentResponse): boolean {
+export function amountMatches(transaction: Transaction, payment: PaymentResponse): boolean {
   const paidCents = Math.round((payment.transaction_amount ?? 0) * 100)
   return paidCents === transaction.amount && payment.currency_id === 'BRL'
 }

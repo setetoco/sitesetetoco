@@ -182,6 +182,7 @@ beforeEach(() => {
     const pix = mpPayment(String(id))
     return {
       id: String(id),
+      ...(pix.total_amount ? { total_amount: pix.total_amount, currency: 'BRL' } : {}),
       status: pix.status ?? 'action_required',
       status_detail: pix.status_detail ?? 'waiting_transfer',
       external_reference: pix.external_reference,
@@ -283,6 +284,8 @@ async function pendingPix(opts: { customer?: User } = {}) {
   })
   const expiresAt = new Date(Date.now() + 60 * 60_000).toISOString()
   mpPayment = () => ({
+    // O valor que o MP cobra: o da tentativa (R$ 118,50).
+    total_amount: '118.50',
     external_reference: reference,
     date_of_expiration: expiresAt,
     qr: { qr_code: 'copia-e-cola', qr_code_base64: 'aW1n', ticket_url: 'x' },
@@ -419,6 +422,10 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
   })
 
   test.each([
+    // Lote de Minors do fechamento (07/12/2026, dinheiro): o QR reaberto diz o valor da
+    // tentativa; o MP cobrando outro, ele não reabre.
+    ['cobrando outro valor no MP', { total_amount: '99.00' }],
+    ['sem o valor no MP', { total_amount: undefined }],
     ['vencido', { date_of_expiration: new Date(Date.now() - 60_000).toISOString() }],
     ['cancelado no MP', { status: 'canceled', status_detail: 'expired' }],
     ['pago', { status: 'processed', status_detail: 'accredited' }],
