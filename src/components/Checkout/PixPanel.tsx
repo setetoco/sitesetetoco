@@ -7,8 +7,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { openCartFresh } from '@/components/Cart/purchasedCart'
 import { Button } from '@/components/ui/button'
 import type { CartLineData } from '@/lib/cart/lines'
+import { orderTotals } from '@/lib/payment'
 
-import type { InitiateOutcome } from './api'
+import { fetchOpenPix, type InitiateOutcome } from './api'
 import { CardAlert } from './CardAlert'
 import {
   CARD_SENDING,
@@ -21,7 +22,8 @@ import {
   STILL_PROCESSING,
 } from './paymentRefusal'
 import { PixResult } from './PixResult'
-import { usePaymentAttempt } from './usePaymentAttempt'
+import { useCheckoutState } from './CheckoutState'
+import { cartSecret, usePaymentAttempt } from './usePaymentAttempt'
 import { useStatusWatch } from './useStatusWatch'
 
 type PixCode = NonNullable<Extract<InitiateOutcome, { ok: true }>['pix']>
@@ -60,6 +62,12 @@ const ENDED = {
 const RENEW: ReadonlySet<string> = new Set([ENDED.expirado, ENDED.cancelado, ENDED.recusado])
 /** A referência que o servidor não conhece (400/404): a espera para. */
 const UNCHECKED = 'Não foi possível conferir o pagamento. Tente de novo.'
+/**
+ * O QR na tela cobra outro total que o de agora, sem o servidor ter dito o que mudou (o
+ * carrinho mudado em outra aba): sem valor, porque o resumo já mostra o total certo.
+ * Texto à espera do OK do dono (07/12/2026).
+ */
+const TOTAL_CHANGED = 'O total mudou. Confira o novo total e confirme.'
 
 /**
  * Como a espera de uma tentativa em curso acabou sem confirmação: o estado final dela, ou
@@ -272,6 +280,11 @@ export function usePixWatch() {
   )
   /** Outra tentativa começou (o "Pagar" do Cartão): a recusa guardada do Pix já não fala por agora. */
   const forgetProblem = useCallback(() => setProblem(null), [])
+  /** Uma recusa da própria tela (o QR que não bate mais com o total): como a do envio, com o foco. */
+  const raise = useCallback((found: Problem) => {
+    problemFocusRef.current = true
+    setProblem(found)
+  }, [])
   /** O foco pedido pela recusa que ninguém viu ainda, lido uma vez só. */
   const takeProblemFocus = useCallback(() => {
     const focus = problemFocusRef.current
@@ -298,6 +311,7 @@ export function usePixWatch() {
     slow,
     problem,
     forgetProblem,
+    raise,
     send,
     idle,
     show,
@@ -365,12 +379,60 @@ export function PixPanel({
    */
   card: { forget: () => void; paying: boolean; lost: boolean }
 }) {
-  const { shown, ended, lost, problem, takeProblemFocus, takeEndFocus } = pix
-  const { attempt, container, productsCents, confirmShown } = usePaymentAttempt({
+  const { shown, ended, lost, problem, takeProblemFocus, takeEndFocus, raise } = pix
+  const { attempt, container, productsCents, cartID, confirmShown } = usePaymentAttempt({
     lines,
     turnstileSiteKey,
     watch: pix,
   })
+  const { email, contact, delivery, shipping, productsConfirm, save } = useCheckoutState()
+
+  /**
+   * O código na tela cobra outro valor que o total de agora (o frete recotado pelo Cartão, o
+   * carrinho mudado em outra aba): ele não fica na tela como pagável, nunca dois totais à vista
+   * (decisão do dono, 07/12/2026). A espera dele segue (pago no último instante → Confirmação).
+   */
+  const outdated =
+    shown !== null &&
+    shown.pix.totalCents !== orderTotals(productsCents, shipping?.seenCents ?? null).pixCents
+  const visible = outdated ? null : shown
+  /** O código que já saiu por não bater mais: uma vez por código (a marca e o cancelamento). */
+  const outdatedRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!outdated || !shown || outdatedRef.current === shown.reference) return
+    outdatedRef.current = shown.reference
+    // A mensagem da marca que mudou o total (o frete recotado ou o total dos produtos); sem
+    // marca, o total mudou sem o servidor dizer (outra aba): a marca nasce aqui, com o texto
+    // sem valor (o resumo já mostra o de agora).
+    const marked =
+      shipping?.confirmMessage ??
+      (productsConfirm?.cents === productsCents ? productsConfirm.message : null)
+    if (!marked) save({ productsConfirm: { cents: productsCents, message: TOTAL_CHANGED } })
+    raise({ message: marked ?? TOTAL_CHANGED, action: 'confirm' })
+    // O Pix que não bate mais com o checkout da tela é cancelado pela rota do Pix aberto (a
+    // regra dela: o QR antigo pode estar aberto no app do banco). A resposta não importa.
+    if (cartID === undefined || !email || !contact || !delivery || !shipping) return
+    void fetchOpenPix({
+      cartID,
+      secret: cartSecret(),
+      email,
+      contact,
+      delivery,
+      shipping: { service: shipping.service, seenCents: shipping.seenCents },
+    })
+  }, [
+    outdated,
+    shown,
+    shipping,
+    productsConfirm,
+    productsCents,
+    save,
+    raise,
+    cartID,
+    email,
+    contact,
+    delivery,
+  ])
 
   /** O código foi gerado neste painel agora (só ele leva o foco ao aparecer). */
   const [fresh, setFresh] = useState(false)
@@ -487,20 +549,20 @@ export function PixPanel({
    * espera do "sendo confirmado"): só o que está à vista, nada enquanto a mensagem da
    * tentativa sendo confirmada o cobre.
    */
-  const said = shown ? (lost ? UNCHECKED : '') : (unconfirmed ?? ended ?? '')
+  const said = visible ? (lost ? UNCHECKED : '') : (unconfirmed ?? ended ?? '')
   const notice = pix.confirming || card.paying ? '' : said
 
   return (
     <div data-slot="pix-panel" className="grid justify-items-start gap-3.5">
       {/* Uma tentativa sendo confirmada (a do Cartão, por exemplo) ou o Cartão em envio: a mensagem no lugar do código. */}
-      {shown && !pix.confirming && !card.paying ? (
+      {visible && !pix.confirming && !card.paying ? (
         <>
           <PixResult
-            key={shown.reference}
-            pix={shown.pix}
-            // O valor que este código cobra, vindo do servidor; nunca o do resumo, que pode mudar
-            // com ele ainda à vista (decisão do dono, 07/12/2026).
-            pixCents={shown.pix.totalCents}
+            key={visible.reference}
+            pix={visible.pix}
+            // O valor que este código cobra, vindo do servidor (o mesmo do total de agora: o que
+            // não bate sai da tela).
+            pixCents={visible.pix.totalCents}
             focusOnShow={fresh}
           />
           {lost ? (

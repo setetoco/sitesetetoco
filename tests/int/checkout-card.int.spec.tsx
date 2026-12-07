@@ -1172,6 +1172,8 @@ describe('CardPanel — envio', () => {
           qrCode: 'codigo-pix',
           qrCodeBase64: 'iVBORw0KGgo=',
           expiresAt: '2099-01-01T00:00:00.000Z',
+          // o valor que este Pix cobra: R$ 60,00 − 5% + R$ 24,90 (o total da tela)
+          totalCents: 8190,
         },
       })
       let answer!: (outcome: unknown) => void
@@ -2443,6 +2445,8 @@ describe('CardPanel — envio', () => {
           qrCode: 'codigo-pix',
           qrCodeBase64: 'iVBORw0KGgo=',
           expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+          // o valor que este Pix cobra: R$ 60,00 − 5% + R$ 24,90 (o total da tela)
+          totalCents: 8190,
         },
       })
       api.initiate.mockResolvedValueOnce(CONFIRMING_OUTCOMES['409 `confirmando`'])

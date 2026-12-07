@@ -263,17 +263,19 @@ afterEach(() => {
 })
 
 describe('PixPanel — gerar', () => {
-  test('o QR diz o valor que o servidor cobra neste Pix, não o total do resumo (decisão do dono, 07/12/2026)', async () => {
+  test('o servidor cobra outro valor que o total do resumo: o QR nem aparece, a mensagem e "Confirmar" (decisão do dono, 07/12/2026)', async () => {
     initiate.mockResolvedValue({ status: 200, body: createdFor(7777) })
     await renderStep()
     await choosePix()
     await generate()
     await settle()
 
-    expect(within(panel()).getByRole('img', { name: /^QR Code do Pix de R\$\s77,77$/ })).toBeTruthy()
+    expect(within(panel()).queryByRole('img')).toBeNull()
+    expect(within(panel()).getByText('O total mudou. Confira o novo total e confirme.')).toBeTruthy()
+    expect(button('Confirmar')).toBeTruthy()
   })
 
-  test('Pix sem o valor → o QR sem valor no nome (nunca o do resumo)', async () => {
+  test('Pix sem o valor → nenhum QR (nunca um QR sem dizer quanto cobra): o erro e "Tentar de novo"', async () => {
     const { totalCents: _, ...withoutAmount } = PIX
     initiate.mockResolvedValue({ status: 200, body: { ...CREATED, pix: withoutAmount } })
     await renderStep()
@@ -281,7 +283,8 @@ describe('PixPanel — gerar', () => {
     await generate()
     await settle()
 
-    expect(within(panel()).getByRole('img', { name: 'QR Code do Pix' })).toBeTruthy()
+    expect(within(panel()).queryByRole('img')).toBeNull()
+    expect(within(panel()).getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
   })
 
   test('gerar → QR com alt, copiar com anúncio, validade 60 min e "vale até"', async () => {
@@ -481,6 +484,94 @@ describe('PixPanel — gerar', () => {
     await generate()
     await settle()
     expect(bodies()[0]!.secret).toBeNull()
+  })
+})
+
+// Decisão do dono (07/12/2026): o QR que cobra outro valor que o total de agora não fica na
+// tela como pagável; nunca dois totais diferentes à vista. Sai o código, entra a mensagem da
+// marca e "Confirmar"; o Pix antigo é cancelado pela rota do Pix aberto (o Pix que não bate
+// mais com o checkout da tela), e a espera dele segue (pago no último instante → Confirmação).
+describe('PixPanel — o QR que não bate mais com o total', () => {
+  const FRETE_MUDOU = 'O frete mudou para R$ 31,90. Confira o novo total e confirme.'
+  const TOTAL_MUDOU = 'O total mudou. Confira o novo total e confirme.'
+  const code = () => within(panel()).queryByRole('textbox', { name: 'Código Pix copia e cola' })
+  const showPix = async () => {
+    initiate.mockResolvedValueOnce({ status: 200, body: CREATED })
+    await renderStep()
+    await choosePix()
+    await generate()
+    await settle()
+    expect(code()).toBeTruthy()
+    openPix.mockClear()
+  }
+
+  test('o frete recotado (pelo Cartão) muda o total: o QR sai, a mensagem da marca e "Confirmar"; o Pix antigo é cancelado; confirmar gera com o frete novo', async () => {
+    await showPix()
+    act(() =>
+      checkout.save({
+        shipping: { ...checkout.shipping!, seenCents: 3190, confirmMessage: FRETE_MUDOU },
+      }),
+    )
+    await settle()
+
+    expect(within(panel()).queryByRole('img')).toBeNull()
+    expect(code()).toBeNull()
+    expect(within(panel()).getByText(FRETE_MUDOU)).toBeTruthy()
+    // o pedido de cancelamento: o checkout de agora, que o Pix antigo não cobra mais
+    expect(openPix).toHaveBeenCalledTimes(1)
+    expect(openPix.mock.calls[0]![0]).toMatchObject({
+      cartID: 42,
+      shipping: { service: 'pac', seenCents: 3190 },
+    })
+
+    initiate.mockResolvedValueOnce({ status: 200, body: createdFor(8890) })
+    await click(button('Confirmar'))
+    await settle()
+    expect(bodies()[1]).toMatchObject({ shipping: { service: 'pac', seenCents: 3190 } })
+    expect(within(panel()).getByRole('img', { name: /^QR Code do Pix de R\$\s88,90$/ })).toBeTruthy()
+    expect(checkout.shipping?.confirmMessage).toBeUndefined()
+    // o cancelamento é um só, mesmo com a tela redesenhada
+    expect(openPix).toHaveBeenCalledTimes(1)
+  })
+
+  test('o total dos produtos muda sem marca (outra aba): o QR sai, a mensagem e "Confirmar", com a marca gravada; o Pix antigo é cancelado', async () => {
+    await showPix()
+    act(() => {
+      guard.lines = [{ ...VELA, quantity: 3, lineCents: 9000 }]
+      checkout.save({})
+    })
+    await settle()
+
+    expect(code()).toBeNull()
+    expect(within(panel()).queryByRole('img')).toBeNull()
+    expect(within(panel()).getByText(TOTAL_MUDOU)).toBeTruthy()
+    expect(button('Confirmar')).toBeTruthy()
+    expect(checkout.productsConfirm).toEqual({ cents: 9000, message: TOTAL_MUDOU })
+    expect(openPix).toHaveBeenCalledTimes(1)
+    // nenhum Total do Pix antigo à vista: só o do resumo (R$ 90,00 − 5% + R$ 24,90)
+    expect(panel().textContent).not.toMatch(/81,90/)
+  })
+
+  test('o QR fora da tela segue conferido: pago no último instante → a Confirmação dele', async () => {
+    await showPix()
+    act(() => {
+      guard.lines = [{ ...VELA, quantity: 3, lineCents: 9000 }]
+      checkout.save({})
+    })
+    await settle()
+    expect(code()).toBeNull()
+
+    estado.mockReturnValue({ status: 200, body: { estado: 'pago', pedido: 7 } })
+    await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)))
+    expect(router.replace).toHaveBeenCalledWith(`/checkout/confirmacao/${CREATED.reference}`)
+  })
+
+  test('o total volta a bater (o Pix gerado com ele): o QR fica, nada é cancelado', async () => {
+    await showPix()
+    act(() => checkout.save({}))
+    await settle()
+    expect(code()).toBeTruthy()
+    expect(openPix).not.toHaveBeenCalled()
   })
 })
 

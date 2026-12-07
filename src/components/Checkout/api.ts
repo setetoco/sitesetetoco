@@ -26,8 +26,8 @@ import { daysOf, type ShippingDays } from './paymentRefusal'
 const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
 const OFFLINE = 'Sem conexão. Confira a internet e tente de novo.'
 
-/** O Pix na tela; `totalCents`, o valor que ele cobra (o nome do QR), quando vem certo. */
-type Pix = { qrCode: string; qrCodeBase64: string; expiresAt: string; totalCents?: number }
+/** O Pix na tela; `totalCents`, o valor que ele cobra (o nome do QR, conferido com o total). */
+type Pix = { qrCode: string; qrCodeBase64: string; expiresAt: string; totalCents: number }
 
 /** Pagamento escolhido: Pix ou o token do cartão (número, validade e CVV nunca passam por aqui). */
 type PaymentChoice =
@@ -118,24 +118,28 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 const isText = (value: unknown): value is string => typeof value === 'string' && value !== ''
 
+/**
+ * O Pix da resposta, sempre com o valor que ele cobra: sem ele, nenhum Pix (nunca um QR sem
+ * dizer quanto cobra; decisão B do dono, 07/12/2026).
+ */
 function readPix(value: unknown): Pix | undefined {
   if (!isObject(value)) return undefined
   const { qrCode, qrCodeBase64, expiresAt, totalCents } = value
   if (!isText(qrCode) || !isText(qrCodeBase64) || !isText(expiresAt)) return undefined
-  return { qrCode, qrCodeBase64, expiresAt, ...(isCount(totalCents, 1) ? { totalCents } : {}) }
+  if (!isCount(totalCents, 1)) return undefined
+  return { qrCode, qrCodeBase64, expiresAt, totalCents }
 }
 
 /**
- * O Pix pendente do estado (Confirmação): o QR com o valor, sempre (sem ele, nenhum QR:
- * decisão B do dono, 07/12/2026); o primeiro nome e a cidade/UF só os três juntos.
+ * O Pix pendente do estado (Confirmação): o QR com o valor (`readPix`); o primeiro nome e a
+ * cidade/UF só os três juntos.
  */
 function readStatusPix(value: unknown): CheckoutStatus['pix'] {
   const pix = readPix(value)
-  if (pix?.totalCents === undefined || !isObject(value)) return undefined
+  if (!pix || !isObject(value)) return undefined
   const { primeiroNome, cidade, uf } = value
   return {
     ...pix,
-    totalCents: pix.totalCents,
     ...(isText(primeiroNome) && isText(cidade) && isText(uf) ? { primeiroNome, cidade, uf } : {}),
   }
 }

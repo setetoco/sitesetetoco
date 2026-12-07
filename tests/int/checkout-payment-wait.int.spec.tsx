@@ -79,10 +79,13 @@ const velas = (quantity: number, inventory: number) =>
 
 /** As consultas ao estado da compra (`GET /checkout/estado?ref=`), sempre "aguardando". */
 const estado = vi.fn<(ref: string) => void>()
+/** Os pedidos à rota do Pix aberto: reabrir ao montar e cancelar o QR que não bate mais. */
+const openPix = vi.fn<(body: unknown) => void>()
 async function fakeFetch(url: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const path = String(url)
   let body: unknown
   if (path === '/checkout/pix-aberto' && init?.method === 'POST') {
+    openPix(JSON.parse(String(init.body)))
     body = OPEN_PIX
   } else if (path.startsWith('/checkout/estado?ref=')) {
     estado(decodeURIComponent(path.slice('/checkout/estado?ref='.length)))
@@ -150,7 +153,7 @@ const summaryValues = () =>
 const money = () => ({
   values: summaryValues(),
   summary: text(summary()),
-  qr: screen.getByRole('img', { name: /^QR Code do Pix de / }).getAttribute('alt'),
+  qr: screen.queryByRole('img', { name: /^QR Code do Pix de / })?.getAttribute('alt') ?? null,
   card: text(screen.getByRole('radio', { name: 'Cartão de crédito' }).closest('label')),
   totalAnnounced: text(document.querySelector('[data-slot="checkout-total-announcer"]')),
   pixNotice: text(document.querySelector('[data-slot="pix-notice"]')),
@@ -186,6 +189,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   server.mockReset()
   estado.mockReset()
+  openPix.mockReset()
   router.replace.mockReset()
   router.push.mockReset()
 })
@@ -244,12 +248,16 @@ describe('PaymentStep — a espera do pagamento com o carrinho relido comprado',
         'Desconto Pix −menos R$ 3,73',
         'Total R$ 95,87',
       ],
-      // O QR na tela segue cobrando o valor dele: o nome diz esse, não o Total de agora
-      // (decisão do dono, 07/12/2026).
-      qr: expect.stringMatching(/^QR Code do Pix de R\$\s72,21$/),
+      // O QR que cobra o valor de antes sai da tela: nunca dois totais à vista (decisão do
+      // dono, 07/12/2026); a mensagem e "Confirmar" no lugar dele.
+      qr: null,
       card: expect.stringMatching(/3x de R\$\s33,20 sem juros/),
       totalAnnounced: expect.stringMatching(/^Total: R\$\s95,87$/),
     })
+    expect(screen.getByText('O total mudou. Confira o novo total e confirme.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Confirmar' })).toBeTruthy()
+    // reabrir ao montar, e o cancelamento do Pix que cobra o total de antes
+    expect(openPix).toHaveBeenCalledTimes(2)
     expect(leave).not.toHaveBeenCalled()
     expect(router.replace).not.toHaveBeenCalled()
   })

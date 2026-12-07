@@ -245,15 +245,16 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
     )
   })
 
-  // Decisão do dono (07/12/2026): o QR reaberto diz o valor que ele cobra, não o do resumo.
-  test('Pix aberto com outro valor: o nome do QR diz o valor deste Pix', async () => {
+  // Decisão do dono (07/12/2026): o QR que cobra outro valor que o total do resumo não fica na
+  // tela; o pedido de cancelamento vai à mesma rota, com o checkout de agora.
+  test('Pix aberto com outro valor que o total do resumo: nenhum QR, a mensagem e "Confirmar"; o cancelamento pedido', async () => {
     guard.current = { status: 'ready', lines: LINES }
     openPix.mockResolvedValue({ reference: 'ref-aberta', pix: { ...PIX, totalCents: 7777 } })
     await renderStep()
 
-    expect(
-      within(methods()!).getByRole('img', { name: /^QR Code do Pix de R\$\s77,77$/ }),
-    ).toBeTruthy()
+    expect(within(methods()!).queryByRole('img')).toBeNull()
+    expect(within(methods()!).getByRole('button', { name: 'Confirmar' })).toBeTruthy()
+    expect(openPix).toHaveBeenCalledTimes(2)
   })
 
   // Decisão do dono (07/12/2026): o resumo mostra o prazo do Pix reaberto, não o da Entrega.

@@ -176,6 +176,22 @@ describe('initiateCheckoutPayment', () => {
     expect(sent().url).not.toContain(CPF)
   })
 
+  test.each([0, 81.9, '8190', undefined])(
+    '200 com o valor do Pix fora do formato (%s) → sem o pix (nunca um QR sem dizer quanto cobra)',
+    async (totalCents) => {
+      json({
+        reference: REF,
+        status: 'pending',
+        pix: { qrCode: '000201...', qrCodeBase64: 'iVBORw0KGgo=', expiresAt: 'x', totalCents },
+      })
+      expect(await initiateCheckoutPayment(pixInput)).toEqual({
+        ok: true,
+        reference: REF,
+        status: 'pending',
+      })
+    },
+  )
+
   test('200 de sucesso traz reference, status, statusDetail e o pix', async () => {
     const pix = {
       qrCode: '000201...',
@@ -620,12 +636,12 @@ describe('fetchOpenPix', () => {
     totalCents: 8190,
   }
 
-  test.each([0, -1, 81.9, '8190', null])(
-    'valor do Pix fora do formato (%s) → o Pix reabre sem ele (o QR sem valor no nome)',
+  // Nunca um QR sem dizer quanto cobra (como a regra B da Confirmação): sem o valor, não reabre.
+  test.each([0, -1, 81.9, '8190', null, undefined])(
+    'valor do Pix fora do formato (%s) → nenhum Pix a reabrir',
     async (totalCents) => {
       json({ reference: REF, pix: { ...pix, totalCents } })
-      const { totalCents: _, ...withoutAmount } = pix
-      expect(await fetchOpenPix(openPixInput)).toEqual({ reference: REF, pix: withoutAmount })
+      expect(await fetchOpenPix(openPixInput)).toBeNull()
     },
   )
 
