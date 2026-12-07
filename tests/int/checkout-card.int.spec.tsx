@@ -1381,7 +1381,7 @@ describe('CardPanel — envio', () => {
       })
       await settle()
       // Enquanto o pedido ia, a Entrega gravou exatamente a recotação (sem marca: ela a viu lá).
-      const chosen = { ...PAC, seenCents: 3190 } as const
+      const chosen = { ...PAC, service: 'pac' as const, seenCents: 3190 }
       act(() => checkout.save({ shipping: chosen }))
       await act(async () => {
         answer(freteMudou())
