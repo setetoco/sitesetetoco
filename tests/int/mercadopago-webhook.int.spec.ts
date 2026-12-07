@@ -870,9 +870,17 @@ describe('webhook do Mercado Pago: pagamento em dobro do mesmo carrinho', () => 
       return find(args)
     }) as never)
     const error = vi.spyOn(payload.logger, 'error')
+    const warn = vi.spyOn(payload.logger, 'warn')
     expect(await (await notify(p2)).json()).toMatchObject({ result: 'order-created' })
     const second = (await ordersFor(b.tx.id)).docs[0]!
     expect(second.stockIssue).toBe('pagamento em dobro — reembolsar')
+    // a falha da busca fica à vista: o alerta sem a 1ª compra não parece dado faltando
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        msg: 'Cobrança dupla: falha ao buscar a 1ª compra do carrinho',
+        transactionID: b.tx.id,
+      }),
+    )
     expect(error).toHaveBeenCalledWith({
       msg: DOUBLE_CHARGE,
       orderID: second.id,

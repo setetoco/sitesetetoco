@@ -9,6 +9,7 @@ import {
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { DOUBLE_PAYMENT, STOCK_ISSUE } from '@/lib/orderIssue'
 import { idOf } from '@/lib/product/stock'
+import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { Transaction } from '@/payload-types'
 
 import type { PaymentResponse } from './client'
@@ -445,7 +446,14 @@ async function approve(
       const first =
         cartID === undefined
           ? undefined
-          : await firstPurchase(payload, cartID, transaction.id).catch(() => undefined)
+          : await firstPurchase(payload, cartID, transaction.id).catch((error: unknown) => {
+              payload.logger.warn({
+                msg: 'Cobrança dupla: falha ao buscar a 1ª compra do carrinho',
+                transactionID: transaction.id,
+                ...safeErrorFields(error),
+              })
+              return undefined
+            })
       payload.logger.error({
         msg: 'Possível cobrança dupla: reembolsar',
         orderID: order.id,
@@ -493,12 +501,8 @@ async function firstPurchase(
         { cart: { equals: cartID } },
         { id: { not_equals: transactionID } },
         { order: { exists: true } },
-        {
-          or: [
-            { 'order.stockIssue': { exists: false } },
-            { 'order.stockIssue': { not_equals: DOUBLE_PAYMENT } },
-          ],
-        },
+        // No adaptador do Postgres, o `not_equals` inclui o vazio (o pedido sem problema).
+        { 'order.stockIssue': { not_equals: DOUBLE_PAYMENT } },
       ],
     },
   })
