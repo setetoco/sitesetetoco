@@ -1016,7 +1016,8 @@ test.describe('Entrega do checkout', () => {
     await page.setViewportSize({ width: 800, height: 900 })
     await page.reload()
     await expectDeliveryReady(page)
-    // pronta: o resumo já montou (a hora só pode sobrar)
+    // pronta: o resumo já montou (o relógio é o do último quadro: até 1 quadro de diferença,
+    // coberto pelos 2 quadros do `summaryEntering`)
     const readyAt = await page.evaluate(() => Number(document.timeline.currentTime))
     await waitForFiniteAnimations(page)
     // a entrada que o resumo teria no lg (o 4º bloco, pelos tokens) já passou desde que a tela
