@@ -14,12 +14,12 @@ import type { useCartActions } from './useCartActions'
 /**
  * Linha acima do estoque: o cliente sabe quanto há do item (o estoque inteiro,
  * não o que sobra para esta linha), o que fazer e por que ela não está no total
- * (texto do dono, 07/12/2026). Com 1 unidade e sem lugar
- * (`max` 0), o estoque está em outra linha do mesmo item: não há como diminuir,
- * só remover.
+ * (texto do dono, 07/12/2026). Sem lugar (`max` 0), o estoque está em outra
+ * linha do mesmo item: diminuir nunca a põe no total, só remover (decisão do dono,
+ * 07/12/2026).
  */
-const overStockReason = ({ quantity, max, itemStock }: CartLineData) =>
-  quantity === 1 && max === 0
+const overStockReason = ({ max, itemStock }: CartLineData) =>
+  max === 0
     ? 'Este item já está em outra linha do carrinho. Remova esta linha.'
     : `Só ${itemStock} ${itemStock === 1 ? 'disponível' : 'disponíveis'}. Diminua a quantidade para somar ao total.`
 

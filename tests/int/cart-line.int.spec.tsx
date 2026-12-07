@@ -213,11 +213,19 @@ describe('CartLine — acima do estoque', () => {
     test.each([
       ['A = 5 (com B = 1)', { quantity: 5, max: 4 }],
       ['A = 3 (com B = 3)', { quantity: 3, max: 2 }],
-      ['B = 2 (com A = 5): sem lugar, mas ainda pode diminuir', { quantity: 2, max: 0 }],
     ])('%s: "Só 5 disponíveis. Diminua a quantidade para somar ao total."', (_, numbers) => {
       renderLine(line({ status: 'overStock', itemStock: 5, ...numbers }))
       expect(screen.getByText('Só 5 disponíveis. Diminua a quantidade para somar ao total.')).toBeTruthy()
       expect(screen.queryByText(OTHER_LINE)).toBeNull()
+      expect(minus().hasAttribute('aria-disabled')).toBe(false)
+    })
+
+    // Decisão 3 do dono (07/12/2026): sem lugar (`max` 0), diminuir nunca põe a linha no
+    // total; o texto manda remover, mesmo com o "−" ainda livre.
+    test('B = 2 (com A = 5): sem lugar, diminuir não basta: o texto manda remover a linha; o "−" segue livre', () => {
+      renderLine(line({ status: 'overStock', quantity: 2, max: 0, itemStock: 5, lineCents: 4980 }))
+      expect(screen.getByText(OTHER_LINE)).toBeTruthy()
+      expect(screen.queryByText(/somar ao total/)).toBeNull()
       expect(minus().hasAttribute('aria-disabled')).toBe(false)
     })
 
