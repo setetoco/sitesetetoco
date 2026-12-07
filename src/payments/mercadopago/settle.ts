@@ -368,18 +368,27 @@ async function approve(
       if (shouldCommit) await commitTransaction(req)
       // Já paga (webhook repetido, outra liquidação) é o normal. Fechada sem cobrança (cancelada
       // ou vencida) e aprovada no MP é dinheiro recebido sem pedido: o erro, só com os ids.
-      const now = await payload.findByID({
-        collection: 'transactions',
-        id: transaction.id,
-        depth: 0,
-        disableErrors: true,
-      })
+      // A releitura só decide o alerta: falhando, vale o de sempre (um webhook repetido nunca vira
+      // 500 por ela).
+      const now = await payload
+        .findByID({ collection: 'transactions', id: transaction.id, depth: 0, disableErrors: true })
+        .catch((error: unknown) => {
+          payload.logger.warn({
+            msg: 'Liquidação: falha ao reler a tentativa já tomada',
+            transactionID: transaction.id,
+            ...safeErrorFields(error),
+          })
+          return null
+        })
       if (now?.status === 'cancelled' || now?.status === 'expired') {
         payload.logger.error({
           msg: 'Pagamento aprovado sem pedido: conferir e reembolsar',
           paymentId: String(payment.id),
           transactionID: transaction.id,
         })
+        // Sem pedido: `ignored` (nunca `already-settled`, que quer dizer "tem pedido"), e quem
+        // chama recusa com "estamos conferindo, não pague de novo" (`approvedWithoutOrder`).
+        return 'ignored'
       }
       return 'already-settled'
     }

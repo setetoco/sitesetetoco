@@ -128,6 +128,11 @@ async function pending(
   return { tx, cart }
 }
 
+/** Erro do banco como o Drizzle o embrulha (a causa com o código do Postgres). */
+const databaseError = (code: string) =>
+  Object.assign(new Error('Failed query: select …'), {
+    cause: Object.assign(new Error('banco indisponível'), { code }),
+  })
 const reload = (id: number) => payload.findByID({ collection: 'transactions', id, depth: 0 })
 const ordersFor = (txID: number) =>
   payload.find({ collection: 'orders', depth: 0, where: { transactions: { equals: txID } } })
@@ -617,6 +622,9 @@ describe('webhook do Mercado Pago: liquidação', () => {
       const error = vi.spyOn(payload.logger, 'error')
       const res = await notify(id)
       expect(res.status).toBe(200)
+      // `ignored`, nunca `already-settled` (que quer dizer "tem pedido"): quem chama vê dinheiro
+      // sem pedido e recusa com "estamos conferindo, não pague de novo".
+      expect(await res.json()).toMatchObject({ result: 'ignored' })
       expect(error.mock.calls.map(([entry]) => entry)).toEqual([
         {
           msg: 'Pagamento aprovado sem pedido: conferir e reembolsar',
@@ -628,6 +636,25 @@ describe('webhook do Mercado Pago: liquidação', () => {
       expect((await reload(tx.id)).status).toBe(status)
     },
   )
+
+  test('webhook repetido e o banco falha ao reler a tentativa → o de sempre (já liquidada), com um aviso, nunca 500', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, { product: await product(5) })
+    expect((await notify(id)).status).toBe(200)
+    vi.spyOn(payload, 'findByID').mockRejectedValueOnce(databaseError('57P01'))
+    const error = vi.spyOn(payload.logger, 'error')
+    const warn = vi.spyOn(payload.logger, 'warn')
+    const res = await notify(id)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ result: 'already-settled' })
+    expect(error).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        msg: 'Liquidação: falha ao reler a tentativa já tomada',
+        transactionID: tx.id,
+      }),
+    )
+  })
 
   test('aprovado de novo numa tentativa já paga (webhook repetido) → nada novo, nenhum erro', async () => {
     const id = nextId()
