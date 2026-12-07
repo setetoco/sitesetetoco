@@ -21,7 +21,7 @@ export async function sendOrderAccessEmail({
 }: SendOrderAccessEmailArgs): Promise<SendOrderAccessEmailResult> {
   const payload = await getPayload({ config: configPromise })
   /** Em que passo a falha aconteceu: vai para o log. */
-  let step: 'find' | 'send' = 'find'
+  let step: 'find' | 'link' | 'send' = 'find'
 
   try {
     const { docs: orders } = await payload.find({
@@ -39,6 +39,7 @@ export async function sendOrderAccessEmail({
       return { success: true }
     }
 
+    step = 'link'
     const serverURL = getServerSideURL()
     const orderURL = `${serverURL}/orders/${order.id}?email=${encodeURIComponent(email)}&accessToken=${order.accessToken}`
 
