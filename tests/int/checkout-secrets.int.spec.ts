@@ -22,11 +22,53 @@ const CHECKOUT_DIRS = ['src/payments/mercadopago', 'src/lib/checkout', 'src/app/
 const checkoutFiles = CHECKOUT_DIRS.flatMap(filesUnder).filter((f) => /\.[cm]?[jt]sx?$/.test(f))
 
 /**
+ * O fonte sem comentários (`//` e `/* … *\/`): um log citado num comentário não é
+ * código. O que está entre aspas fica como está (`'https://…'` não é comentário).
+ */
+function withoutComments(source: string): string {
+  let out = ''
+  let quote: string | null = null
+  for (let i = 0; i < source.length; i++) {
+    const c = source[i]!
+    if (quote) {
+      out += c
+      if (c === '\\') out += source[++i] ?? ''
+      else if (c === quote) quote = null
+    } else if (c === '/' && source[i + 1] === '/') {
+      while (i < source.length && source[i] !== '\n') i++
+      out += '\n'
+    } else if (c === '/' && source[i + 1] === '*') {
+      const end = source.indexOf('*/', i + 2)
+      i = end === -1 ? source.length : end + 1
+      out += ' '
+    } else {
+      if (c === "'" || c === '"' || c === '`') quote = c
+      out += c
+    }
+  }
+  return out
+}
+
+/**
+ * Os argumentos de um log sem o texto entre aspas (`'…'`, `"…"` e o texto de
+ * `` `…` ``): a palavra "error" num aviso não é o erro. O que está em `${…}` é
+ * código e fica.
+ */
+function withoutText(args: string): string {
+  return args
+    .replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/g, "''")
+    .replace(/`(?:\\.|[^`\\])*`/g, (template) =>
+      [...template.matchAll(/\$\{([^}]*)\}/g)].map(([, code]) => code).join(' '),
+    )
+}
+
+/**
  * Argumentos de cada chamada de log (`console.*` e `logger.*`) do fonte, por
  * parênteses equilibrados: pega a chamada que ocupa várias linhas. Parêntese
- * dentro de texto entre aspas não conta.
+ * dentro de texto entre aspas não conta, nem o log citado num comentário.
  */
-function logArguments(source: string): string[] {
+function logArguments(code: string): string[] {
+  const source = withoutComments(code)
   const found: string[] = []
   for (const match of source.matchAll(/\b(?:console|logger)\.\w+\s*\(/g)) {
     const start = match.index + match[0].length
@@ -197,19 +239,17 @@ describe('dado pessoal fora dos logs do pagamento e do checkout', () => {
  */
 const ORDER_DIRS = ['src/components/forms/FindOrderForm', 'src/app/(app)/(account)/orders']
 const orderFiles = ORDER_DIRS.flatMap(filesUnder).filter((f) => /\.[cm]?[jt]sx?$/.test(f))
-/** O token, o link e o corpo do e-mail que o traz. */
-const ACCESS_LINK = /token|url|emailBody/i
-/**
- * O pedido inteiro (traz `customerEmail` e `accessToken`), os parâmetros da URL
- * e o filtro da consulta. Com limite de palavra: a chave `orderID` não bate aqui.
- */
-const WHOLE_RECORD = /\b(?:orders?|orderResult|searchParams|where)\b/
 /** A única leitura aceita de um erro: `safeErrorFields(x)` (nome e código, sem a mensagem). */
 const SAFE_ERROR = /\bsafeErrorFields\(\s*\w+\s*\)/g
 /** A única forma aceita do número do pedido: `orderID: safeOrderID(x)` (só dígitos ou `'invalid'`). */
 const SAFE_ORDER_ID = /\borderID:\s*safeOrderID\(\s*\w+\s*\)/g
-/** O número do pedido como o visitante mandou: `orderID` (campo do formulário) e `id` (URL). */
-const RAW_ORDER_ID = /\b(?:orderID|id)\b/
+/**
+ * O que um log das telas do pedido pode levar, além das duas formas seguras acima:
+ * o texto do aviso (`msg`) e o passo que falhou (`step`). É uma lista do que pode:
+ * o pedido, o usuário, os cabeçalhos, os cookies, o link, o e-mail, o token e o
+ * número cru do pedido (`orderID`, `orderId`, `id`) ficam todos de fora.
+ */
+const ORDER_LOG_KEYS = /\b(?:msg|step)\b/g
 /** Função de log passada adiante sem chamada (`.catch(console.error)`): recebe o erro inteiro. */
 const LOG_AS_VALUE = /\b(?:console|logger)\.\w+\b(?!\s*\()/g
 /** O parâmetro de `catch (x)` e de `.catch((x) => …)`, também desestruturado (`{ message }`). */
@@ -226,25 +266,26 @@ function errorNames(source: string): string[] {
 
 /** Diz se os argumentos de um log do fonte leem um erro fora de `safeErrorFields`. */
 function readsRawError(source: string): (args: string) => boolean {
-  const rawError = new RegExp(`\\b(?:${errorNames(source).join('|')})\\b`)
-  return (args) => rawError.test(args.replace(SAFE_ERROR, ''))
+  const rawError = new RegExp(`\\b(?:${errorNames(withoutComments(source)).join('|')})\\b`)
+  return (args) => rawError.test(withoutText(args).replace(SAFE_ERROR, ''))
 }
 
 /**
- * Logs do fonte que levam dado pessoal, o link, o registro inteiro, um erro ou
- * o número do pedido fora da função segura de cada um, mais as funções de log
+ * Logs do fonte que levam qualquer coisa fora da lista do que pode (texto do aviso,
+ * `step`, `safeErrorFields(x)` e `orderID: safeOrderID(x)`), mais as funções de log
  * passadas adiante sem chamada.
  */
 function orderLogOffenders(source: string): string[] {
-  const rawError = readsRawError(source)
+  const outsideList = (args: string) =>
+    /[A-Za-z_$]/.test(
+      withoutText(args)
+        .replace(SAFE_ERROR, '')
+        .replace(SAFE_ORDER_ID, '')
+        .replace(ORDER_LOG_KEYS, ''),
+    )
   return [
-    ...logArguments(source).filter(
-      (args) =>
-        [PERSONAL, ACCESS_LINK, WHOLE_RECORD].some((p) => p.test(args)) ||
-        rawError(args) ||
-        RAW_ORDER_ID.test(args.replace(SAFE_ORDER_ID, '')),
-    ),
-    ...(source.match(LOG_AS_VALUE) ?? []),
+    ...logArguments(source).filter(outsideList),
+    ...(withoutComments(source).match(LOG_AS_VALUE) ?? []),
   ]
 }
 
@@ -256,7 +297,7 @@ function orderLogOffenders(source: string): string[] {
 function errorLogOffenders(source: string): string[] {
   return [
     ...logArguments(source).filter(readsRawError(source)),
-    ...(source.match(LOG_AS_VALUE) ?? []),
+    ...(withoutComments(source).match(LOG_AS_VALUE) ?? []),
   ]
 }
 
@@ -318,6 +359,11 @@ describe('link de acesso ao pedido fora dos logs', () => {
     // Os parâmetros da URL e o filtro da consulta trazem o e-mail e o token.
     'console.log(await searchParams)',
     'logger.error({ where })',
+    // Lista do que pode (não do que não pode): todo o resto é reprovado.
+    'console.log(user)',
+    "payload.logger.error({ msg: 'x', headers: req.headers })",
+    "logger.warn({ msg: 'x', cookies })",
+    'console.log(docs[0])',
   ])('a trava reprova o pedido inteiro, os parâmetros da URL e o filtro: %s', (source) => {
     expect(orderLogOffenders(source)).toHaveLength(1)
   })
@@ -334,6 +380,8 @@ describe('link de acesso ao pedido fora dos logs', () => {
     "payload.logger.error({ msg: 'x', orderID: safeOrderID(orderID), raw: orderID })",
     "payload.logger.error({ msg: 'x', orderID: safeOrderID(String(orderID)) })",
     "payload.logger.error({ msg: 'x', orderID: safeOrderID(id) || id })",
+    // Maiúscula e minúscula não contam: `orderId` também é o número cru.
+    "payload.logger.info({ msg: 'x', orderId })",
   ])('a trava reprova o número do pedido fora da função segura: %s', (source) => {
     expect(orderLogOffenders(source)).toHaveLength(1)
   })
@@ -343,6 +391,11 @@ describe('link de acesso ao pedido fora dos logs', () => {
     "try { run() } catch (e) { payload.logger.error({ msg: 'x', orderID: safeOrderID(orderID), step, ...safeErrorFields(e) }) }",
     "run().catch((reason) => payload.logger.error({ msg: 'x', ...safeErrorFields(reason) }))",
     "payload.logger.info({ msg: 'x', orderID: safeOrderID(orderID) })",
+    // A palavra "error" no texto do aviso não é o erro.
+    "payload.logger.warn({ msg: 'Falha: error de rede no envio', step })",
+    // Comentário não é código: nem o log citado nele, nem a função de log.
+    "// nunca console.log(order) nem .catch(console.error)\npayload.logger.info({ msg: 'x', step })",
+    "/* console.error */ payload.logger.info({ msg: 'x' })",
   ])('a trava deixa passar o número do pedido e o erro pelas funções seguras: %s', (source) => {
     expect(orderLogOffenders(source)).toEqual([])
   })
@@ -377,6 +430,8 @@ describe('erro só por `safeErrorFields` nos logs do pagamento e do checkout', (
     "payload.logger.error({ msg: 'x', transactionID: tx.id, ...safeErrorFields(error), error })",
     'client.getPayment(paymentId).catch(payload.logger.error)',
     "try { run() } catch (error) { console.error('Estado da compra: falhou', (error as Error)?.name) }",
+    // Dentro de `${…}` é código, não texto.
+    'try { run() } catch (error) { console.error(`Falha: ${error}`) }',
   ])('a trava reprova o erro fora da função segura: %s', (source) => {
     expect(errorLogOffenders(source)).toHaveLength(1)
   })
@@ -386,6 +441,9 @@ describe('erro só por `safeErrorFields` nos logs do pagamento e do checkout', (
     "try { run() } catch (updateError) { payload.logger.error({ msg: 'x', transactionID, ...safeErrorFields(updateError) }) }",
     "payload.logger.warn({ msg: 'Pix anterior não cancelado', transactionID: tx.id, paymentId })",
     "try { run() } catch (error) { console.error('Estado da compra: falhou', safeErrorFields(error)) }",
+    // A palavra "error" no texto do aviso não é o erro.
+    "payload.logger.warn({ msg: 'Turnstile: error-codes vazios', transactionID: tx.id })",
+    "// .catch(console.error) leva o erro inteiro\npayload.logger.info({ msg: 'x', paymentId })",
   ])('a trava deixa passar os ids e o erro pela função segura: %s', (source) => {
     expect(errorLogOffenders(source)).toEqual([])
   })
