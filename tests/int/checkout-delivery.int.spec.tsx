@@ -644,11 +644,12 @@ describe('DeliveryForm: envio válido', () => {
     expect(writes()).toEqual(NO_WRITES)
   })
 
-  test('o e-mail vai sem os espaços das pontas', async () => {
-    render(shop())
+  test('o e-mail vai sem os espaços das pontas (o do estado; o campo `email` já os tira do que se digita)', async () => {
+    const { rerender } = render(shop(false))
+    act(() => checkout.save({ email: `  ${EMAIL}  ` }))
+    rerender(shop())
     await chooseShipping()
     fillValid({ email: false })
-    change('E-mail', `  ${EMAIL}  `)
     await submit()
     await waitFor(() => expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/pagamento'))
     expect(checkout.email).toBe(EMAIL)
