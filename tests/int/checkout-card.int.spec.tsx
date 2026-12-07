@@ -1227,6 +1227,46 @@ describe('CardPanel — envio', () => {
       expect(result).toBe('resolveu')
     })
 
+    // A recusa do Pix que chega com o cartão em envio (o anti-robô dele ainda sem resposta)
+    // fica para depois dele: o foco não pula para o aviso do envio. O cartão que para antes
+    // do servidor deixa a recusa do Pix à vista, e ela leva o foco aí.
+    test('Pix recusado com o cartão em envio e o Pix na tela: a recusa leva o foco só quando aparece, depois do cartão', async () => {
+      const UNAVAILABLE = 'Pagamento indisponível no momento.'
+      let answerPix!: (outcome: unknown) => void
+      api.initiate.mockImplementationOnce(() => new Promise((resolve) => (answerPix = resolve)))
+      await renderStep()
+      await choose('Pix')
+      await generatePix()
+      await settle()
+
+      let cardToken!: (result: { token: null; reason: 'failed' }) => void
+      turnstile.getToken.mockImplementationOnce(() => new Promise((resolve) => (cardToken = resolve)))
+      await choose('Cartão de crédito')
+      let done!: Promise<unknown>
+      act(() => {
+        done = lastBrick()
+          .settings.callbacks.onSubmit(FORM as never)
+          .catch(() => undefined)
+      })
+      await settle()
+      await choose('Pix')
+
+      const before = document.activeElement
+      await act(async () => answerPix(refused(503, UNAVAILABLE)))
+      await settle()
+      expect(within(pixPanel()).getByText(SENDING)).toBeTruthy()
+      // nada muda de foco enquanto a mensagem à vista é o aviso do cartão
+      expect(document.activeElement).toBe(before)
+
+      await act(async () => {
+        cardToken({ token: null, reason: 'failed' })
+        await done
+      })
+      await settle()
+      expect(api.initiate).toHaveBeenCalledTimes(1)
+      expect(focusedText()).toBe(UNAVAILABLE)
+    })
+
     test('cobrado: outro "Pagar" antes de a tela sair não chama o servidor de novo', async () => {
       api.initiate.mockResolvedValue(charged('approved'))
       await renderStep()

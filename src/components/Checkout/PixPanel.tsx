@@ -239,7 +239,7 @@ export function usePixWatch() {
   const [round, setRound] = useState(0)
   /** O código saiu com o foco no painel: o foco vai ao "Gerar novo código". */
   const endFocusRef = useRef(false)
-  /** O "Gerar" em voo: o 2º espera por ele (e o "Pagar" do Cartão também, `idle`). */
+  /** O "Gerar" em voo: com ele, outro "Gerar" não roda, e o "Pagar" do Cartão espera por ele (`idle`). */
   const sendingRef = useRef<Promise<void> | null>(null)
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
@@ -445,10 +445,12 @@ export function PixPanel({
   const actionRef = useRef<HTMLButtonElement>(null)
 
   // A recusa leva o foco à mensagem uma vez: ao chegar ou, se chegou com o painel fora da
-  // tela, quando ele volta; a que o cliente já viu, não.
+  // tela, quando ele volta; a que o cliente já viu, não. Com o Cartão em envio, a mensagem à
+  // vista é o aviso dele: o foco espera a recusa aparecer.
+  const cardPaying = card.paying
   useEffect(() => {
-    if (problem && takeProblemFocus()) messageRef.current?.focus()
-  }, [problem, takeProblemFocus])
+    if (problem && !cardPaying && takeProblemFocus()) messageRef.current?.focus()
+  }, [problem, cardPaying, takeProblemFocus])
   // O código saiu com o foco no painel: o foco vai ao "Gerar novo código".
   useEffect(() => {
     if (ended && takeEndFocus()) actionRef.current?.focus()

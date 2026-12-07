@@ -163,8 +163,10 @@ function createCheckoutStore() {
     save: (partial: Partial<CheckoutData>) => {
       // A chave passada sem valor (`undefined`) vale como vazia: fora do JSON gravado,
       // ela faria o F5 descartar a Entrega inteira.
-      const given = Object.entries(partial).map(([key, value]) => [key, value ?? null])
-      const next: CheckoutData = { ...read(), ...Object.fromEntries(given) }
+      const given = Object.fromEntries(
+        Object.entries(partial).map(([key, value]) => [key, value ?? null]),
+      ) as Partial<CheckoutData>
+      const next: CheckoutData = { ...read(), ...given }
       set(next)
       writeStored(next)
     },
