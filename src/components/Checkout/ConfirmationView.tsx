@@ -495,8 +495,8 @@ export function ConfirmationView({ reference }: { reference: string }) {
     return () => document.removeEventListener('visibilitychange', onVisibility)
   }, [])
 
-  /** O Pix pendente à vista (`livePix` decidiu ao chegar; o relógio o tira na validade). */
-  const pendingPix = shown !== null && shown !== 'lost' && shown.estado === 'aguardando' ? shown.pix : undefined
+  /** O Pix pendente à vista: só o `livePix` o deixa no estado lido; o relógio o tira na validade. */
+  const pendingPix = shown !== null && shown !== 'lost' ? shown.pix : undefined
   const pixExpiresAt = pendingPix?.expiresAt
   useEffect(() => {
     if (!pixExpiresAt) return
