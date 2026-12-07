@@ -3,7 +3,6 @@ import { createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import * as route from '@/app/(app)/checkout/estado/route'
-import { PREVIOUS_ATTEMPT_GRACE_MS } from '@/payments/mercadopago/initiatePayment'
 import { checkoutStatusReader } from '@/lib/checkout/status'
 import { saoPauloDayKey } from '@/lib/locale'
 import { orderTotals } from '@/lib/payment'
@@ -13,7 +12,11 @@ import type {
   PaymentResponse,
   PaymentSearchResult,
 } from '@/payments/mercadopago/client'
-import { settlePayment } from '@/payments/mercadopago/settle'
+import {
+  NOT_FOUND_IN_MP,
+  PREVIOUS_ATTEMPT_GRACE_MS,
+  settlePayment,
+} from '@/payments/mercadopago/settle'
 import type { Transaction } from '@/payload-types'
 import config from '@/payload.config'
 
@@ -831,23 +834,64 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
   // MP nunca recebeu. Passada a espera do servidor (a mesma do novo pagamento,
   // `PREVIOUS_ATTEMPT_GRACE_MS`), a busca vazia fecha a tentativa como não cobrada, com o
   // mesmo alerta no log (só o id da transação).
-  test('nada achado depois da espera do servidor (2 min) → a tentativa fecha sem cobrança: recusado, com o alerta no log', async () => {
+  // Decisão do dono (07/12/2026): não é recusa (é suposição): estado e código próprios.
+  test('nada achado depois da espera do servidor (2 min, no limite exato) → a tentativa fecha sem cobrança com o motivo próprio (nunca "recusado"), e o alerta no log', async () => {
     const error = vi.spyOn(payload.logger, 'error')
     const a = await unanswered()
     expect(await a.at(PREVIOUS_ATTEMPT_GRACE_MS - 1)).toEqual({ estado: 'aguardando' })
     expect((await a.tx()).status).toBe('pending')
     expect(error).not.toHaveBeenCalled()
 
-    clock = a.created + PREVIOUS_ATTEMPT_GRACE_MS + 10_001
-    expect(await status(a.reference)).toMatchObject({ estado: 'recusado' })
-    expect((await a.tx()).status).toBe('failed')
+    clock = a.created + PREVIOUS_ATTEMPT_GRACE_MS + 10_000
+    expect(await status(a.reference)).toEqual({
+      estado: 'sem_cobranca',
+      statusDetail: NOT_FOUND_IN_MP,
+    })
+    expect(await a.tx()).toMatchObject({
+      status: 'failed',
+      mercadopago: { statusDetail: NOT_FOUND_IN_MP, reference: a.reference },
+    })
     expect(reads).toEqual([])
     expect(error).toHaveBeenCalledWith({
-      msg: 'Tentativa anterior fechada sem cobrança: a busca no Mercado Pago voltou vazia',
+      msg: 'Estado da compra: tentativa sem resposta fechada sem cobrança (nada no Mercado Pago depois da espera)',
       transactionID: (await a.tx()).id,
     })
     error.mockRestore()
   })
+
+  test('a recusa de verdade continua "recusado" (o motivo próprio é só do fechamento)', async () => {
+    const a = await unanswered({ status: 'rejected', status_detail: 'rejected_by_issuer' })
+    clock = a.created + PREVIOUS_ATTEMPT_GRACE_MS + 10_000
+    expect(await status(a.reference)).toMatchObject({ estado: 'recusado' })
+  })
+
+  // A corrida: o webhook grava o id do pagamento (ou tira a tentativa de `pending`) entre a
+  // leitura da tentativa e o fechamento. O fechamento perde a troca: nada muda, nenhum alerta.
+  test.each([
+    ['o id do pagamento', { mercadopago: { paymentId: 'ORD-DO-WEBHOOK' } }],
+    ['o status (`processing`)', { status: 'processing' as const }],
+  ])(
+    'o webhook grava %s durante a busca: a tentativa não fecha e o alerta não sai',
+    async (_, change) => {
+      const error = vi.spyOn(payload.logger, 'error')
+      const a = await unanswered()
+      const id = (await a.tx()).id
+      found = (() =>
+        payload.db
+          .updateOne({ collection: 'transactions', where: { id: { equals: id } }, data: change })
+          .then(() => [])) as unknown as typeof found
+      clock = a.created + PREVIOUS_ATTEMPT_GRACE_MS + 10_000
+      await status(a.reference)
+      expect((await a.tx()).status).not.toBe('failed')
+      expect((await a.tx()).mercadopago?.statusDetail ?? null).toBeNull()
+      expect(
+        error.mock.calls.filter(([arg]) =>
+          String((arg as { msg?: string }).msg).includes('fechada sem cobrança'),
+        ),
+      ).toEqual([])
+      error.mockRestore()
+    },
+  )
 
   test('busca que falha depois da espera do servidor → não fecha nada (na dúvida, não conclui)', async () => {
     const a = await unanswered()

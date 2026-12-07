@@ -19,6 +19,7 @@ import { CheckoutNoScript } from './CheckoutNoScript'
 import { useCheckoutState } from './CheckoutState'
 import { CARD, CONTAINER } from './CheckoutStepLayout'
 import { forgetPurchasedCart } from './forgetPurchasedCart'
+import { NOT_CHARGED } from './paymentRefusal'
 import { useStatusWatch } from './useStatusWatch'
 import { useStepHeadingFocus } from './useStepHeadingFocus'
 
@@ -147,6 +148,17 @@ function screenOf(shown: CheckoutStatus | 'lost'): Screen {
         lead: 'Este código Pix venceu. Gere um novo para pagar.',
         icon: 'alert',
         tone: 'erro',
+        next: 'payment',
+      }
+    // Fechada sem nada no Mercado Pago: não é recusa (texto e título do dono, 07/12/2026); a
+    // espera continua (o Mercado Pago ainda pode ter algo dela).
+    case 'sem_cobranca':
+      return {
+        key: estado,
+        title: 'Pagamento não concluído',
+        lead: NOT_CHARGED,
+        icon: 'info',
+        tone: 'aviso',
         next: 'payment',
       }
     case 'cancelado':

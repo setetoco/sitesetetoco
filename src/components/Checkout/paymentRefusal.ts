@@ -18,6 +18,12 @@ export const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de n
 export const LOST = 'Não conseguimos confirmar se o pagamento passou. Não pague de novo.'
 /** O "Conferir" não achou a tentativa do clique nem o pedido em andamento. */
 export const NOT_FOUND = 'Não encontramos pagamento nesta compra. Você pode tentar de novo.'
+/**
+ * A tentativa fechada sem nada no Mercado Pago (`sem_cobranca`): não é recusa (texto do dono,
+ * 07/12/2026).
+ */
+export const NOT_CHARGED =
+  'Não encontramos cobrança deste pagamento. Você pode tentar de novo com o cartão ou pagar com Pix.'
 /** O envio que passa de `SLOW_SEND_MS`, e o "Conferir" com o pedido ainda em andamento. */
 export const STILL_PROCESSING = 'Ainda processando. Não feche esta página.'
 /** Quando o envio sem resposta passa a mostrar o `STILL_PROCESSING`. */

@@ -19,11 +19,7 @@ import { PAYMENT_DEADLINE_MS } from '@/lib/checkout/deadline'
 import { TIMEOUT_MS as MELHOR_ENVIO_TIMEOUT_MS } from '@/lib/shipping/melhorEnvio'
 import { TIMEOUT_MS as VIACEP_TIMEOUT_MS } from '@/lib/shipping/viaCep'
 import { TIMEOUT_MS as TURNSTILE_TIMEOUT_MS } from '@/lib/turnstile'
-import {
-  CANCEL_BUDGET_MS,
-  CREATE_BUDGET_MS,
-  READ_BUDGET_MS,
-} from '@/payments/mercadopago/client'
+import { CANCEL_BUDGET_MS, CREATE_BUDGET_MS, READ_BUDGET_MS } from '@/payments/mercadopago/client'
 import type { InitiatePaymentInput } from '@/payments/mercadopago/initiatePayment'
 
 /**
@@ -243,7 +239,12 @@ describe('initiateCheckoutPayment', () => {
     json({ message: english }, status)
     const outcome = await initiateCheckoutPayment(pixInput)
     // 4xx sem `error`: o plugin recusou antes do adaptador (nada cobrado); 5xx: não se sabe.
-    expect(outcome).toEqual({ ok: false, status, message: GENERIC, ...(status >= 500 ? { lost: true } : {}) })
+    expect(outcome).toEqual({
+      ok: false,
+      status,
+      message: GENERIC,
+      ...(status >= 500 ? { lost: true } : {}),
+    })
     expect(JSON.stringify(outcome)).not.toContain(english)
   })
 
@@ -287,15 +288,18 @@ describe('initiateCheckoutPayment', () => {
     ['sem reference', { message: 'Pagamento iniciado.', status: 'pending' }],
     ['reference vazia', { reference: '', status: 'pending' }],
     ['sem status', { reference: REF }],
-  ])('200 %s → erro, nunca sucesso (resposta perdida: não se sabe o que houve)', async (_name, body) => {
-    json(body)
-    expect(await initiateCheckoutPayment(pixInput)).toEqual({
-      ok: false,
-      status: 200,
-      message: GENERIC,
-      lost: true,
-    })
-  })
+  ])(
+    '200 %s → erro, nunca sucesso (resposta perdida: não se sabe o que houve)',
+    async (_name, body) => {
+      json(body)
+      expect(await initiateCheckoutPayment(pixInput)).toEqual({
+        ok: false,
+        status: 200,
+        message: GENERIC,
+        lost: true,
+      })
+    },
+  )
 
   test('rede caiu → mensagem de conexão, status 0, resposta perdida', async () => {
     offline()
@@ -395,9 +399,15 @@ describe('fetchCheckoutAttempt', () => {
   })
 
   test.each([
-    [{ estado: 'encontrada', reference: REF }, { estado: 'encontrada', reference: REF }],
+    [
+      { estado: 'encontrada', reference: REF },
+      { estado: 'encontrada', reference: REF },
+    ],
     [{ estado: 'processando' }, { estado: 'processando' }],
-    [{ estado: 'comprado', reference: REF }, { estado: 'comprado', reference: REF }],
+    [
+      { estado: 'comprado', reference: REF },
+      { estado: 'comprado', reference: REF },
+    ],
     [{ estado: 'nenhuma' }, { estado: 'nenhuma' }],
     [{ estado: 'nenhuma', extra: 1 }, { estado: 'nenhuma' }],
   ])('%j → %j', async (reply, expected) => {
@@ -451,6 +461,14 @@ describe('fetchCheckoutStatus', () => {
   test.each([400, 404, 503])('%i → o mesmo httpStatus', async (code) => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: code }))
     expect(await fetchCheckoutStatus(REF)).toEqual({ ok: false, httpStatus: code })
+  })
+
+  test('200 com `sem_cobranca` (fechada sem nada no Mercado Pago) → ok, com o estado', async () => {
+    json({ estado: 'sem_cobranca', statusDetail: 'nao_encontrado_no_mp' })
+    expect(await fetchCheckoutStatus(REF)).toEqual({
+      ok: true,
+      status: { estado: 'sem_cobranca', statusDetail: 'nao_encontrado_no_mp' },
+    })
   })
 
   test('200 com estado desconhecido → não é ok', async () => {

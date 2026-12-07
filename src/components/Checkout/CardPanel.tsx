@@ -24,6 +24,7 @@ import {
   CONFIRMING,
   GENERIC,
   LOST,
+  NOT_CHARGED,
   NOT_FOUND,
   SLOW_SEND_MS,
   STILL_PROCESSING,
@@ -678,7 +679,14 @@ export function CardPanel({
   // Nunca "tente de novo" no cartão (decisão do dono, 07/12/2026): `LOST` e "Conferir".
   const unchecked = !!problem?.awaited && watch.unconfirmed === 'unchecked'
   const unconfirmed =
-    problem?.awaited && watch.unconfirmed ? (unchecked ? LOST : cardRejectionMessage('')) : null
+    problem?.awaited && watch.unconfirmed
+      ? unchecked
+        ? LOST
+        : // fechada sem nada no Mercado Pago: não é recusa do cartão (decisão do dono, 07/12/2026)
+          watch.unconfirmed === 'sem_cobranca'
+          ? NOT_CHARGED
+          : cardRejectionMessage('')
+      : null
   /**
    * A tentativa sendo confirmada vem antes de tudo (só a mensagem dela); acabada a espera
    * sem confirmação, o que houve no lugar da mensagem guardada. O "Confirmar" do

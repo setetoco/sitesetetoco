@@ -1505,6 +1505,12 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
         ['`cancelado`', { status: 200, body: { estado: 'cancelado' } }, ENDED.cancelado],
         ['`recusado`', { status: 200, body: { estado: 'recusado' } }, ENDED.recusado],
         ['`expirado`', { status: 200, body: { estado: 'expirado' } }, ENDED.expirado],
+        // fechada sem nada no Mercado Pago (decisão do dono, 07/12/2026): nunca "não aprovado"
+        [
+          '`sem_cobranca`',
+          { status: 200, body: { estado: 'sem_cobranca' } },
+          'Não encontramos cobrança deste pagamento. Você pode tentar de novo com o cartão ou pagar com Pix.',
+        ],
       ])(
         'a espera acaba e a última consulta diz %s: a mensagem dela sai e entra o que houve, anunciado, com "Tentar de novo"',
         async (_name, last, ended) => {
@@ -1796,9 +1802,7 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     })
 
     // No Cartão, o fim da espera troca a mensagem do `em_andamento` pelo que houve.
-    test.each([
-      ['recusado', saying('recusado'), CARD_REJECTED],
-    ])(
+    test.each([['recusado', saying('recusado'), CARD_REJECTED]])(
       'a espera da tentativa em curso acaba (%s): nenhum "não conferido" no código, que segue conferido sem atraso',
       async (_name, reply, onCard) => {
         await generated(CARD)

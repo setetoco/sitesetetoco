@@ -2073,6 +2073,19 @@ describe('CardPanel — envio', () => {
           expect(checked()).toHaveLength(31)
         },
       )
+
+      // Decisão do dono (07/12/2026): fechada sem nada no Mercado Pago não é recusa do cartão.
+      test('a tentativa esperada fechada sem nada no Mercado Pago (`sem_cobranca`) → o texto do dono (nunca a recusa do cartão) e "Tentar de novo"', async () => {
+        await refusedOnFakeClock()
+        attemptState('sem_cobranca')
+        await advance(5_000)
+        const NOT_CHARGED =
+          'Não encontramos cobrança deste pagamento. Você pode tentar de novo com o cartão ou pagar com Pix.'
+        expect(message()).toBe(NOT_CHARGED)
+        expect(cardPanel()!.textContent).not.toContain(REJECTED)
+        expect(notice()!.textContent).toBe(NOT_CHARGED)
+        expect(actions()).toEqual(['Tentar de novo'])
+      })
     })
 
     test('durante a espera, trocar para o Pix: a mesma mensagem, sem "Gerar código Pix"; de volta ao Cartão, sem o Brick', async () => {

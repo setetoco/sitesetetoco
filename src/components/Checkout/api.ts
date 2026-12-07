@@ -273,6 +273,7 @@ const ESTADOS: readonly CheckoutStatus['estado'][] = [
   'recusado',
   'expirado',
   'cancelado',
+  'sem_cobranca',
 ]
 
 /**

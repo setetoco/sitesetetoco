@@ -112,19 +112,35 @@ type TransactionWrite = {
 }
 
 /**
- * Grava na transação só se ela ainda estiver `pending`, numa única troca
- * atômica: se o webhook ou outra tentativa a pegou antes, não grava (false).
- * Só as colunas passadas mudam; o resto da linha fica como está.
+ * Tentativa sem notícia (sem o id do pagamento gravado): até esse tempo depois de criada, o
+ * pagamento dela pode ainda estar chegando ao MP (a busca não o acharia) e o webhook dela
+ * ainda deve chegar. Vale só para a tentativa sem id: com o id gravado, a loja lê o pagamento
+ * por ele, na hora. A busca achou uma order nova em até 13 s (5 medições na conta de teste,
+ * 05/12/2026); não há medida de produção, e os 2 min dão folga. Vale no novo pagamento
+ * (`settlePreviousAttempts`) e na consulta do estado da compra (`src/lib/checkout/status.ts`).
  */
+export const PREVIOUS_ATTEMPT_GRACE_MS = 120_000
+
 /**
- * O alerta da tentativa sem resposta do MP fechada como "não cobrada" porque a busca pela
- * referência voltou vazia depois da espera (`PREVIOUS_ATTEMPT_GRACE_MS`): se a busca do MP um
- * dia demorar mais que a espera, pode ter cobrado (decisão do dono, 05/12/2026). Só com o id
- * da transação. Vale no novo pagamento e na consulta do estado da compra.
+ * O motivo gravado na tentativa fechada porque a busca no MP ainda voltou vazia depois da
+ * espera (`mercadopago.statusDetail`): nunca uma recusa (decisão do dono, 07/12/2026: é
+ * suposição). A tela o mostra como `sem_cobranca`; o painel e o log, como ele é.
+ */
+export const NOT_FOUND_IN_MP = 'nao_encontrado_no_mp'
+
+/**
+ * O alerta do novo pagamento que fecha a tentativa anterior porque a busca pela referência
+ * voltou vazia depois da espera: se a busca do MP um dia demorar mais que a espera, pode ter
+ * cobrado (decisão do dono, 05/12/2026). Só com o id da transação.
  */
 export const EMPTY_SEARCH_CLOSED =
   'Tentativa anterior fechada sem cobrança: a busca no Mercado Pago voltou vazia'
 
+/**
+ * Grava na transação só se ela ainda estiver `pending`, numa única troca
+ * atômica: se o webhook ou outra tentativa a pegou antes, não grava (false).
+ * Só as colunas passadas mudam; o resto da linha fica como está.
+ */
 export async function updatePending(
   req: PayloadRequest,
   id: number,

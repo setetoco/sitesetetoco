@@ -580,18 +580,24 @@ describe('ler, cancelar e buscar', () => {
       'ler',
       (gateway: Gateway): Promise<unknown> =>
         gateway.getPayment('ORDTST01M92WB9JP51KS4237KPQ2S0JM'),
+      () => order(),
     ],
-    ['buscar', (gateway: Gateway): Promise<unknown> => gateway.searchPayments('ref-1', new Date())],
+    [
+      'buscar',
+      (gateway: Gateway): Promise<unknown> => gateway.searchPayments('ref-1', new Date()),
+      // a resposta de uma busca é uma lista (a busca recusa um corpo que não é)
+      () => ({ data: [order()], paging: { total: '1' } }),
+    ],
   ])(
     '%s com o MP instável: uma repetição só (no pior caso 21 s, dentro dos 22 s que o webhook tem para responder)',
-    async (_name, call) => {
-      const flaky = network(json({ message: 'internal_error' }, 500), json(order(), 200))
+    async (_name, call, ok) => {
+      const flaky = network(json({ message: 'internal_error' }, 500), json(ok(), 200))
       expect((await settled(call(mercadoPagoGateway()))).error).toBeUndefined()
       expect(sent(flaky)).toHaveLength(2)
       flaky.mockRestore()
 
       // Limite de chamadas com espera longa: a espera é encurtada, e a resposta vem a tempo.
-      const limited = network(json({}, 429, { 'Retry-After': '30' }), json(order(), 200))
+      const limited = network(json({}, 429, { 'Retry-After': '30' }), json(ok(), 200))
       const limitedAt = Date.now()
       let answeredAt = 0
       const answered = call(mercadoPagoGateway()).then(() => {
@@ -716,7 +722,8 @@ describe('ler, cancelar e buscar', () => {
   test('buscar pela referência: só as orders daquela external_reference, numa janela de 30 dias em volta da data da tentativa (o máximo da API), e devolve a lista traduzida', async () => {
     const net = network(
       json({ data: [order(), refused()], paging: { total: '2' } }, 200),
-      json({ paging: { total: '0' } }, 200),
+      // a busca vazia de verdade (medida na conta de teste em 07/12/2026)
+      json({ data: [], paging: { total: '0', total_pages: '0', offset: '0', limit: '20' } }, 200),
     )
     const gateway = mercadoPagoGateway()
     // Tentativa de 45 dias atrás: uma janela contada de hoje não a alcançaria.
@@ -742,6 +749,26 @@ describe('ler, cancelar e buscar', () => {
     const second = new URL(sent(net)[1]!.url)
     expect(second.searchParams.get('begin_date')).toBe('2026-12-04T12:00:00.000Z')
     expect(second.searchParams.get('end_date')).toBe('2027-01-03T12:00:00.000Z')
+  })
+
+  // Revisão do G10a-4: "nada lá" fecha a tentativa como não cobrada; só a forma da busca vazia
+  // conta como lista vazia. Um sucesso ilegível é erro (sem `status`), nunca "nada achado".
+  test.each([
+    ['corpo sem a lista nem a paginação', {}],
+    ['lista que não é lista', { data: 'x', paging: { total: '1' } }],
+    ['paginação dizendo que há orders, sem a lista', { paging: { total: '2' } }],
+  ])('buscar com resposta ilegível (%s): erro, nunca "nada achado"', async (_, body) => {
+    network(json(body, 200))
+    const { error } = await settled(mercadoPagoGateway().searchPayments('ref-1', new Date()))
+    expect(error).toBeInstanceOf(Error)
+    expect((error as { status?: unknown }).status).toBeUndefined()
+  })
+
+  test('buscar: a paginação com total 0 e sem a lista também é "nada achado"', async () => {
+    network(json({ paging: { total: '0' } }, 200))
+    expect((await settled(mercadoPagoGateway().searchPayments('ref-1', new Date()))).value).toEqual(
+      [],
+    )
   })
 
   test('buscar com uma data ilegível: erro, nunca uma busca com a janela errada', async () => {

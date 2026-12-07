@@ -13,11 +13,8 @@ import type {
   PaymentResponse,
 } from '@/payments/mercadopago/client'
 import { CONFIRMING_WAIT_MS } from '@/components/Checkout/paymentRefusal'
-import {
-  PREVIOUS_ATTEMPT_GRACE_MS,
-  type CheckoutDeps,
-} from '@/payments/mercadopago/initiatePayment'
-import { settlePayment } from '@/payments/mercadopago/settle'
+import type { CheckoutDeps } from '@/payments/mercadopago/initiatePayment'
+import { PREVIOUS_ATTEMPT_GRACE_MS, settlePayment } from '@/payments/mercadopago/settle'
 import type { Cart, Shipping as ShippingDoc } from '@/payload-types'
 
 import { checkoutData } from '../helpers/checkoutData'
@@ -1113,6 +1110,10 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
       const log = vi.spyOn(payload.logger, 'error')
       await initiateOn(cart, PIX)
       expect(alerts(log)).toEqual(alerted ? [{ msg: EMPTY_SEARCH_LOG, transactionID: old.id }] : [])
+      // fechada: só a busca vazia leva o motivo próprio (nunca uma recusa; dono, 07/12/2026)
+      const closed = await payload.findByID({ collection: 'transactions', id: old.id, depth: 0 })
+      expect(closed.status).toBe('failed')
+      expect(closed.mercadopago?.statusDetail ?? null).toBe(alerted ? 'nao_encontrado_no_mp' : null)
     },
   )
 

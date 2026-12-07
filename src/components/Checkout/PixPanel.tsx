@@ -18,6 +18,7 @@ import {
   CONFIRMING_WAIT_MS,
   GENERIC,
   LOST,
+  NOT_CHARGED,
   SLOW_SEND_MS,
   STILL_PROCESSING,
 } from './paymentRefusal'
@@ -48,6 +49,8 @@ const ENDED = {
   expirado: 'Este código Pix venceu. Gere um novo para pagar.',
   cancelado: 'Este código Pix foi cancelado. Gere um novo para pagar.',
   recusado: 'O pagamento deste código Pix não foi aprovado. Gere um novo para pagar.',
+  // fechada sem nada no Mercado Pago: não é recusa (texto do dono, 07/12/2026)
+  sem_cobranca: NOT_CHARGED,
 } as const
 /** A referência que o servidor não conhece (400/404): a espera para. */
 const UNCHECKED = 'Não foi possível conferir o pagamento. Tente de novo.'
@@ -202,7 +205,12 @@ function usePaymentWatch(
       const estado = status?.estado
       if (estado === 'pago' || estado === 'em_analise') return on.paid(reference)
       on.ended(
-        estado === 'expirado' || estado === 'cancelado' || estado === 'recusado' ? estado : null,
+        estado === 'expirado' ||
+          estado === 'cancelado' ||
+          estado === 'recusado' ||
+          estado === 'sem_cobranca'
+          ? estado
+          : null,
       )
     },
     lost: on.lost,

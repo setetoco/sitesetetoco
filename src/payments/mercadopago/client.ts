@@ -234,7 +234,12 @@ export function mercadoPagoGateway(): MercadoPagoGateway {
           },
         }),
       )
-      return (found.data ?? []).map(fromOrder)
+      // "Nada lá" fecha a tentativa como não cobrada: só a forma da busca vazia conta (medida
+      // na conta de teste em 07/12/2026: `data: []` e `paging.total: "0"`). Um sucesso
+      // ilegível (o SDK troca o corpo ruim por `{}`) é erro, sem `status`.
+      if (Array.isArray(found.data)) return found.data.map(fromOrder)
+      if (found.paging && Number(found.paging.total) === 0) return []
+      throw new UnconfirmedOrderError('Resposta da busca sem a lista de orders.')
     },
   }
 }

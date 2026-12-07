@@ -236,6 +236,20 @@ describe('Confirmação — cada estado', () => {
     expect(link('Voltar à loja').getAttribute('href')).toBe('/')
   })
 
+  // Decisão do dono (07/12/2026): fechada sem nada no Mercado Pago não é recusa.
+  test('sem cobrança (fechada sem nada no Mercado Pago) → "Pagamento não concluído", o texto do dono e a volta ao Pagamento; a espera continua (nunca "não aprovado")', async () => {
+    answer({ estado: 'sem_cobranca', statusDetail: 'nao_encontrado_no_mp' })
+    await renderView()
+    expect(title().textContent).toBe('Pagamento não concluído')
+    expect(text()).toContain(
+      'Não encontramos cobrança deste pagamento. Você pode tentar de novo com o cartão ou pagar com Pix.',
+    )
+    expect(text()).not.toContain('não aprovado')
+    expect(screen.getByRole('link', { name: 'Voltar ao pagamento' })).toBeTruthy()
+    await advance(10_000)
+    expect(calls()).toBe(3)
+  })
+
   test('em análise → o que acontece, sem prazo inventado; a espera continua', async () => {
     answer({ estado: 'em_analise', statusDetail: 'pending_review_manual' })
     await renderView()

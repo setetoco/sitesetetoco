@@ -110,7 +110,12 @@ export type CheckoutShipping = {
  * `aguardando` também cobre o pagamento aprovado com o pedido ainda não criado.
  */
 export type CheckoutStatus = {
-  estado: 'aguardando' | 'pago' | 'em_analise' | 'recusado' | 'expirado' | 'cancelado'
+  /**
+   * `sem_cobranca`: a tentativa sem resposta fechada porque o Mercado Pago não tinha nada dela
+   * depois da espera do servidor (não é recusa; decisão do dono, 07/12/2026).
+   */
+  estado:
+    'aguardando' | 'pago' | 'em_analise' | 'recusado' | 'expirado' | 'cancelado' | 'sem_cobranca'
   pedido?: number
   statusDetail?: string
   /** Só no `recusado`: a forma da tentativa, para a Confirmação escolher o motivo. */

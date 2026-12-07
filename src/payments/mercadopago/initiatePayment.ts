@@ -34,7 +34,9 @@ import type {
 import {
   closedStatus,
   EMPTY_SEARCH_CLOSED,
+  NOT_FOUND_IN_MP,
   pixExpired,
+  PREVIOUS_ATTEMPT_GRACE_MS,
   sameReference,
   type SettleResult,
   settlePayment,
@@ -178,15 +180,6 @@ function mercadoPagoRejected(error: unknown): boolean {
   const status = (error as { status?: unknown })?.status
   return typeof status === 'number' && status >= 400 && status < 500 && !MAYBE_CREATED.has(status)
 }
-
-/**
- * Tentativa anterior sem notícia (sem o id do pagamento gravado): até esse tempo depois
- * de criada, o pagamento dela pode ainda estar chegando ao MP (a busca não o acharia) e o
- * webhook dela ainda deve chegar. Vale só para a tentativa sem id: com o id gravado, a
- * loja lê o pagamento por ele, na hora. A busca achou uma order nova em até 13 s (5
- * medições na conta de teste, 05/12/2026); não há medida de produção, e os 2 min dão folga.
- */
-export const PREVIOUS_ATTEMPT_GRACE_MS = 120_000
 
 // Sem prometer e-mail: a loja só manda e-mail de pedido na etapa 12 (docs/roadmap.md).
 const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo.'
@@ -481,7 +474,11 @@ async function settlePreviousAttempts(
     if (found.some(charging)) throw confirming(reference)
     // Troca atômica: se o webhook chegou antes, não fecha; o createAttempt decide pelo
     // estado atual (succeeded → "já comprado", processing → "sendo confirmado").
-    const closed = await updatePending(req, tx.id, { status: 'failed' })
+    // Busca vazia: o motivo próprio (`NOT_FOUND_IN_MP`), nunca uma recusa.
+    const closed = await updatePending(req, tx.id, {
+      status: 'failed',
+      ...(found.length === 0 ? { mercadopago: { statusDetail: NOT_FOUND_IN_MP } } : {}),
+    })
     // Busca vazia depois da espera: fechada como "sem cobrança" sem o MP ter dito nada. Se
     // a busca dele um dia demorar mais que a espera, a tentativa nova cobra de novo: o
     // alerta mostra cada vez (decisão do dono, 05/12/2026). Só o id da transação: nada do
