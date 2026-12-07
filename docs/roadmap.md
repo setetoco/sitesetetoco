@@ -28,6 +28,13 @@ Como ler este arquivo:
 10. ✅ Frete: Melhor Envio + ViaCEP (escopo 14) — fechada em 16/11/2026
 11. Checkout completo: Bricks, Zod, Turnstile (escopo 24)
    - **Em curso.** Desenho `docs/superpowers/specs/2026-11-16-checkout-design.md`; plano `docs/superpowers/plans/2026-11-16-checkout.md` (rodadas 11A a 11D, Tarefas 1 a 20). Em 03/12/2026: 11A, 11B e 11C fechadas; 11D com as Tarefas 17 a 20 prontas e a revisão da rodada em correção (correção 2); faltam a arrumação antes do merge e o fechamento da etapa. As notas que vieram das etapas anteriores foram resolvidas pelo checkout ou passaram para a etapa que vai resolvê-las.
+11.1. Organização do checkout (decisão do dono, 07/12/2026: a etapa 11 fechou enxuta; o que sobrou de arrumação vem para cá, item por item em `docs/superpowers/plans/2026-12-07-organizacao-checkout.md`)
+   - Divisão do `initiatePayment.ts` (commit só de movimento, depois as simplificações).
+   - 503 "Estamos conferindo seu pagamento anterior": opção 1 do dono (rota só de leitura `/checkout/anterior`, a tela confere sozinha e com "Conferir", sem botão de pagar; liquidação só pelo `settlePayment`; limite por IP na etapa 17), e a validade do pagamento pendente numa regra só (incluindo a troca de CEP no meio do "Pagar").
+   - Blocos B, C e D do G11b (testes) e o G11d.
+   - Divisão dos 4 arquivos de teste grandes (`mercadopago-initiate`, `checkout-delivery`, `checkout-card`, `checkout-pix`).
+   - G12 (docs).
+   - Os Minors adiados no fechamento da etapa 11.
 12. E-mails de pedido: Resend + React Email (escopo 24) — o e-mail mostra o `title`/`unitPrice` gravados no item do pedido (etapa 5, 05/11/2026), não o produto atual
    - Do checkout (etapa 11, correção de 24/11/2026): a mensagem do pagamento "sendo confirmado" (`CONFIRMING`, `src/payments/mercadopago/initiatePayment.ts`) ficou sem "avisaremos por e-mail" ("Seu pagamento está sendo confirmado. Não pague de novo."); o texto pode voltar a citar o e-mail quando o e-mail de pedido existir.
    - Do checkout (etapa 11): o e-mail confirma o pedido e substitui, na Confirmação, o "Anote o número do pedido para falar com a loja." (`NOTE`, `src/components/Checkout/ConfirmationView.tsx:46`).
