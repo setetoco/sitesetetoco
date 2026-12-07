@@ -824,9 +824,15 @@ describe('ShippingCalculator — erros', () => {
       await act(() => vi.advanceTimersByTimeAsync(0))
       expect(route).toHaveBeenCalledOnce()
       await act(() => vi.advanceTimersByTimeAsync(14_999))
+      // aos 14 999 ms ainda calculando: o esqueleto na tela e a região viva calada
       expect(within(summary()).queryByText(UNAVAILABLE, VISIBLE)).toBeNull()
+      expect(document.querySelector('[data-slot="shipping-skeleton"]')).not.toBeNull()
+      expect(announcer().textContent).toBe('')
       await act(() => vi.advanceTimersByTimeAsync(1))
+      // aos 15 s: a mensagem na tela e dita pela região viva; o esqueleto sai
       expect(within(summary()).getByText(UNAVAILABLE, VISIBLE)).toBeTruthy()
+      expect(announcer().textContent).toBe(UNAVAILABLE)
+      expect(document.querySelector('[data-slot="shipping-skeleton"]')).toBeNull()
     } finally {
       vi.useRealTimers()
     }

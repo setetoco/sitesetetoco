@@ -151,6 +151,23 @@ function fillValid({ number = true, email = true, state = true } = {}) {
 
 let local: ReturnType<typeof memoryStorage>
 
+/**
+ * Toda escrita no `localStorage` a partir daqui: gravar, apagar e chave posta direto no
+ * objeto. Sem escrita nenhuma, devolve `NO_WRITES` (espiar só o `setItem` deixaria passar o
+ * `removeItem` que apaga o CEP do carrinho).
+ */
+function watchLocal() {
+  const setItem = vi.spyOn(local, 'setItem')
+  const removeItem = vi.spyOn(local, 'removeItem')
+  const own = Object.keys(local)
+  return () => ({
+    setItem: setItem.mock.calls,
+    removeItem: removeItem.mock.calls,
+    added: Object.keys(local).filter((key) => !own.includes(key)),
+  })
+}
+const NO_WRITES = { setItem: [], removeItem: [], added: [] }
+
 /** O jsdom não tem `ResizeObserver` (a caixa do Radix mede o input escondido do formulário). */
 class NoResizeObserver {
   observe() {}
@@ -281,6 +298,7 @@ describe('DeliveryForm: valores iniciais (spec "Telas" 14)', () => {
         shipping: null,
       }),
     )
+    const consoleError = vi.spyOn(console, 'error')
     const container = document.createElement('div')
     container.innerHTML = renderToString(page())
     document.body.append(container)
@@ -288,6 +306,8 @@ describe('DeliveryForm: valores iniciais (spec "Telas" 14)', () => {
     expect(field('Nome completo').value).toBe('Maria Silva')
     expect(field('Comece pelo CEP').value).toBe('01310-100')
     expect(field('CPF').value).toBe('')
+    // o HTML do servidor e o 1º desenho do navegador são iguais: o React não avisa diferença
+    expect(consoleError).not.toHaveBeenCalled()
   })
 
   test('aplica uma vez só: o que o cliente digitou ou apagou fica', () => {
@@ -303,8 +323,9 @@ describe('DeliveryForm: valores iniciais (spec "Telas" 14)', () => {
   })
 
   test('CEP do carrinho (localStorage["frete"]); o do estado vence; nada é gravado lá', () => {
-    local.setItem('frete', JSON.stringify({ cep: '09010000', servico: 'pac' }))
-    const setItem = vi.spyOn(local, 'setItem')
+    const frete = JSON.stringify({ cep: '09010000', servico: 'pac' })
+    local.setItem('frete', frete)
+    const writes = watchLocal()
     const first = render(page())
     expect(field('Comece pelo CEP').value).toBe('09010-000')
     first.unmount()
@@ -313,7 +334,8 @@ describe('DeliveryForm: valores iniciais (spec "Telas" 14)', () => {
     act(() => checkout.save({ delivery: DELIVERY }))
     rerender(page())
     expect(field('Comece pelo CEP').value).toBe('01310-100')
-    expect(setItem).not.toHaveBeenCalled()
+    expect(writes()).toEqual(NO_WRITES)
+    expect(local.getItem('frete')).toBe(frete)
   })
 })
 
@@ -563,6 +585,17 @@ describe('DeliveryForm: envio válido', () => {
     for (const key of Object.keys(checkout.delivery ?? {})) {
       expect(Object.hasOwn(deliverySchema.shape, key)).toBe(true)
     }
+    // o topo do estado: só os 5 dados do checkout (nenhum campo do formulário solto nele)
+    const data = Object.entries(checkout).filter(
+      ([key, value]) => typeof value !== 'function' && key !== 'hydrated',
+    )
+    expect(data.map(([key]) => key).sort()).toEqual([
+      'contact',
+      'cpf',
+      'delivery',
+      'email',
+      'shipping',
+    ])
     expect(sessionStorage.getItem('checkout')).not.toContain(CPF)
     // 13C3B: o frete escolhido e o valor que o cliente viu
     expect(checkout.shipping).toEqual({
@@ -598,14 +631,28 @@ describe('DeliveryForm: envio válido', () => {
     }
   })
 
-  test('nada pessoal vai ao localStorage', async () => {
-    const setItem = vi.spyOn(local, 'setItem')
+  test('nada pessoal vai ao localStorage: digitando, saindo de cada campo e enviando', async () => {
+    const writes = watchLocal()
     render(shop())
     await chooseShipping()
     fillValid()
+    for (const control of [...screen.getAllByRole('textbox'), screen.getByRole('combobox')]) {
+      fireEvent.blur(control)
+    }
     await submit()
     await waitFor(() => expect(router.push).toHaveBeenCalled())
-    expect(setItem).not.toHaveBeenCalled()
+    expect(writes()).toEqual(NO_WRITES)
+  })
+
+  test('o e-mail vai sem os espaços das pontas (o do estado; o campo `email` já os tira do que se digita)', async () => {
+    const { rerender } = render(shop(false))
+    act(() => checkout.save({ email: `  ${EMAIL}  ` }))
+    rerender(shop())
+    await chooseShipping()
+    fillValid({ email: false })
+    await submit()
+    await waitFor(() => expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/pagamento'))
+    expect(checkout.email).toBe(EMAIL)
   })
 })
 
@@ -641,6 +688,25 @@ describe('DeliveryForm: cliente logado', () => {
     expect(field('E-mail').value).toBe(ACCOUNT_EMAIL)
     expect(field('E-mail').readOnly).toBe(true)
   })
+
+  test('o login chega depois, com outro e-mail já no estado: o da conta troca o do estado e vai no envio', async () => {
+    auth.user = undefined
+    const { rerender } = render(shop(false))
+    act(() => checkout.save({ email: EMAIL }))
+    rerender(shop())
+    expect(field('E-mail').value).toBe(EMAIL)
+    expect(field('E-mail').readOnly).toBe(false)
+    auth.user = { email: ACCOUNT_EMAIL }
+    rerender(shop())
+    expect(field('E-mail').value).toBe(ACCOUNT_EMAIL)
+    expect(field('E-mail').readOnly).toBe(true)
+
+    await chooseShipping()
+    fillValid({ email: false })
+    await submit()
+    await waitFor(() => expect(router.push).toHaveBeenCalled())
+    expect(checkout.email).toBe(ACCOUNT_EMAIL)
+  })
 })
 
 describe('DeliveryForm: pedido de foco do Pagamento', () => {
@@ -671,6 +737,27 @@ describe('DeliveryForm: pedido de foco do Pagamento', () => {
     expect(cepError()?.textContent).toBe(message)
     expectVisible(field('Rua / Avenida'), 'Rua')
     expect(checkout.takeFocusRequest()).toBeNull()
+  })
+
+  test('CEP recusado no Pagamento, sob StrictMode: o foco vai ao CEP uma vez; o estado mudando e outro desenho não o trazem de volta', async () => {
+    const message = 'A cidade e o estado não batem com o CEP. Confira.'
+    route.mockResolvedValue(ok(PAULISTA))
+    const tree = (form: boolean) => <StrictMode>{shop(form)}</StrictMode>
+    const { rerender } = render(tree(false))
+    act(() => {
+      checkout.save({ email: EMAIL, contact: CONTACT, cpf: CPF, delivery: DELIVERY })
+      checkout.requestFocus({ field: 'postalCode', message })
+    })
+    rerender(tree(true))
+    await waitFor(() => expect(document.activeElement).toBe(cepField()))
+    // a cotação do CEP respondeu (o endereço à vista): o cliente vai ao nome
+    await revealed()
+    const name = field('Nome completo')
+    name.focus()
+    act(() => checkout.save({ email: 'outro@exemplo.com.br' }))
+    rerender(tree(true))
+    expect(document.activeElement).toBe(name)
+    expect(cepError()?.textContent).toBe(message)
   })
 
   test('sem pedido, o foco não é movido', async () => {
@@ -740,8 +827,9 @@ function isVisible(element: Element | null): boolean {
 }
 const expectVisible = (element: Element | null, name = '') =>
   expect([name, isVisible(element)]).toEqual([name, true])
+/** Na página e escondido: `null` (o elemento nem existe) não passa; aí o teste diz `toBeNull()`. */
 const expectHidden = (element: Element | null, name = '') =>
-  expect([name, isVisible(element)]).toEqual([name, false])
+  expect([name, element?.isConnected ?? false, isVisible(element)]).toEqual([name, true, false])
 /** Rua, Bairro, Cidade e UF do cartão Endereço. */
 const expectAddress = (street: string, district: string, city: string, state: string) => {
   expect(field('Rua / Avenida').value).toBe(street)
@@ -792,6 +880,20 @@ function pending() {
 const revealed = () => waitFor(() => expectVisible(field('Rua / Avenida')))
 /** Deixa as tarefas pendentes rodarem (o `setTimeout` do hook, o `fetch`). */
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)))
+/**
+ * Os itens mudam (`rerender` com outras linhas): o mesmo CEP é cotado de novo 400 ms depois
+ * (`REQUOTE_DELAY_MS` do hook). O relógio simulado pula essa espera, sem 400 ms de verdade; o
+ * `shouldAdvanceTime` deixa o `waitFor` andar.
+ */
+async function changeItems(rerender: () => void) {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    rerender()
+    await act(async () => void (await vi.advanceTimersByTimeAsync(400)))
+  } finally {
+    vi.useRealTimers()
+  }
+}
 
 function fillIdentification() {
   change('E-mail', EMAIL)
@@ -812,9 +914,16 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     expectHidden(placeLine())
     // CEP incompleto ou inválido também não cota
     typeCep('0131010')
-    await settle()
-    expect(route).not.toHaveBeenCalled()
     expect(skeleton()).toBeNull()
+    await settle()
+    // o 1º (e único) pedido é o do CEP inteiro: o incompleto nunca foi à rota
+    route.mockResolvedValue(ok(PAULISTA))
+    typeCep('01310100')
+    await revealed()
+    expect(route).toHaveBeenCalledExactlyOnceWith({
+      cep: '01310100',
+      itens: [{ produto: 7, variacao: 21, quantidade: 2 }],
+    })
   })
 
   test('8 números: cota já; consultando, o esqueleto (aria-hidden, sem aria-busy nem anúncio próprio)', async () => {
@@ -854,7 +963,7 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     expectVisible(changeCepButton())
     // o CEP grande (e a dica) sai da tela
     expectHidden(cepField())
-    expectHidden(screen.queryByText('Digite o CEP e buscamos o endereço.'))
+    expect(screen.queryByText('Digite o CEP e buscamos o endereço.')).toBeNull()
   })
 
   test('CEP geral da cidade (sem rua nem bairro): a linha "cidade — UF"', async () => {
@@ -880,8 +989,9 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     fireEvent.click(changeCepButton())
     typeCep('20010000')
     await revealed()
-    expect(field('Cidade').value).toBe('Cidade Nova')
-    expect(field('UF').value).toBe('')
+    // rua, bairro e cidade do CEP novo (nada do anterior); a UF fora das 27 fica vazia
+    expectAddress('Rua A', 'Bairro B', 'Cidade Nova', '')
+    expect(field('Número').value).toBe('1000')
     // a UF ficou vazia de verdade (não só na tela): o foco a acha como o 1º campo vazio
     expect(document.activeElement).toBe(field('UF'))
   })
@@ -1136,12 +1246,10 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     typeCep('01310100')
     await revealed()
     change('Rua / Avenida', 'Alameda Santos')
-    rerender(page(true, [{ ...VELA, quantity: 3 }]))
+    await changeItems(() => rerender(page(true, [{ ...VELA, quantity: 3 }])))
     // a nova resposta chegou à tela (a linha do lugar é dela)
-    await waitFor(
-      () =>
-        expect(placeLine()!.textContent).toBe('Cerqueira César, São Paulo — SP · CEP 01310-100'),
-      { timeout: 2000 },
+    await waitFor(() =>
+      expect(placeLine()!.textContent).toBe('Cerqueira César, São Paulo — SP · CEP 01310-100'),
     )
     // a rua é do cliente; o bairro, que a consulta preencheu e ele não mexeu, segue a resposta
     expectAddress('Alameda Santos', 'Cerqueira César', 'São Paulo', 'SP')
@@ -1169,6 +1277,23 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     )
     expectAddress('Rua do Ouvidor', 'Centro', 'Rio de Janeiro', 'RJ')
     expect(field('Número').value).toBe('1000')
+  })
+
+  test('respostas fora de ordem: a do CEP anterior chega depois e não muda a tela do CEP novo', async () => {
+    const paulista = pending()
+    const rio = pending()
+    route.mockReturnValueOnce(paulista.promise).mockReturnValueOnce(rio.promise)
+    render(shop())
+    typeCep('01310100')
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(1))
+    // o cliente corrige o CEP antes da resposta
+    typeCep('20010000')
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
+    await rio.resolve(ok(CENTRO_RIO))
+    await revealed()
+    await paulista.resolve(ok(PAULISTA))
+    expect(placeLine()!.textContent).toBe('Centro, Rio de Janeiro — RJ · CEP 20010-000')
+    expectAddress('Rua Primeiro de Março', 'Centro', 'Rio de Janeiro', 'RJ')
   })
 
   test('o mesmo CEP digitado de novo revela os campos sem esperar outra resposta', async () => {
@@ -1202,12 +1327,28 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     expectAddressVisible()
     expectVisible(cepField())
     // a dica prometeria preencher o que já está à vista
-    expectHidden(screen.queryByText('Digite o CEP e buscamos o endereço.'))
+    expect(screen.queryByText('Digite o CEP e buscamos o endereço.')).toBeNull()
     expect(route).not.toHaveBeenCalled()
   })
 
+  test('CEP do carrinho (localStorage["frete"]): cota ao abrir e mostra o endereço, sem mover o foco', async () => {
+    local.setItem('frete', JSON.stringify({ cep: '01310100' }))
+    route.mockResolvedValue(ok(PAULISTA))
+    render(shop())
+    await revealed()
+    expect(route).toHaveBeenCalledExactlyOnceWith({
+      cep: '01310100',
+      itens: [{ produto: 7, variacao: 21, quantidade: 2 }],
+    })
+    expectAddressVisible()
+    expectAddress('Avenida Paulista', 'Bela Vista', 'São Paulo', 'SP')
+    expect(placeLine()!.textContent).toBe('Bela Vista, São Paulo — SP · CEP 01310-100')
+    // o cliente não estava no CEP: a resposta não leva o foco a lugar nenhum
+    expect(document.activeElement).toBe(document.body)
+  })
+
   test('com a cotação do frete, nada é gravado no localStorage: da resposta ao envio (o "frete" é só leitura)', async () => {
-    const setItem = vi.spyOn(local, 'setItem')
+    const writes = watchLocal()
     route.mockResolvedValue(ok(PAULISTA))
     render(shop())
     fillIdentification()
@@ -1219,7 +1360,7 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     pick('PAC')
     await submit()
     await waitFor(() => expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/pagamento'))
-    expect(setItem).not.toHaveBeenCalled()
+    expect(writes()).toEqual(NO_WRITES)
     expect(local.getItem('frete')).toBeNull()
   })
 
@@ -1333,7 +1474,8 @@ describe('DeliveryForm: envio e resumo com o endereço escondido (13C2)', () => 
   })
 
   test('CEP novo sem resposta: o endereço do CEP anterior sai na hora e nunca é gravado com o CEP novo', async () => {
-    route.mockResolvedValueOnce(ok(PAULISTA)).mockReturnValue(new Promise<Reply>(() => {}))
+    const rio = pending()
+    route.mockResolvedValueOnce(ok(PAULISTA)).mockReturnValue(rio.promise)
     render(shop())
     fillIdentification()
     typeCep('01310100')
@@ -1362,11 +1504,39 @@ describe('DeliveryForm: envio e resumo com o endereço escondido (13C2)', () => 
       // 13C3B: consultando, ainda sem frete escolhido
       'Escolha uma forma de envio.',
     ])
-    // o 2º envio não grava a Paulista com o CEP do Rio
+    // o 2º envio não grava a Paulista com o CEP do Rio: o envio terminou (o resumo recebe o
+    // foco de novo) sem gravar nem navegar
+    field('Número').focus()
     await submit()
-    await settle()
+    await waitFor(() => expect(document.activeElement).toBe(summary()))
+    expect(router.push).not.toHaveBeenCalled()
+    // o estado começou vazio: só um envio que passasse o encheria (o controle abaixo prova)
+    expect(checkout.delivery).toBeNull()
+
+    // a resposta do CEP novo chega sem endereço, com frete: o cliente escolhe, e o envio
+    // ainda não passa com o endereço vazio
+    await rio.resolve(ok(NO_PLACE))
+    pick('PAC')
+    field('Número').focus()
+    await submit()
+    await waitFor(() => expect(document.activeElement).toBe(summary()))
     expect(router.push).not.toHaveBeenCalled()
     expect(checkout.delivery).toBeNull()
+    // controle: com o endereço do CEP novo digitado, o mesmo envio grava, com ele
+    change('Rua / Avenida', 'Rua do Ouvidor')
+    change('Bairro', 'Centro')
+    change('Cidade', 'Rio de Janeiro')
+    change('UF', 'RJ')
+    await submit()
+    await waitFor(() => expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/pagamento'))
+    expect(checkout.delivery).toMatchObject({
+      postalCode: '20040002',
+      street: 'Rua do Ouvidor',
+      number: '1000',
+      district: 'Centro',
+      city: 'Rio de Janeiro',
+      state: 'RJ',
+    })
   })
 
   test('"Trocar CEP" sem CEP novo e enviar: os campos voltam e nada é enviado', async () => {
@@ -1619,6 +1789,27 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     expect(radio('PAC').checked).toBe(false)
   })
 
+  test('o serviço do estado marca uma vez só: o estado mudando depois não desfaz a escolha do cliente', async () => {
+    route.mockResolvedValue(ok(BOTH))
+    const shipping = {
+      service: 'sedex',
+      seenCents: 3450,
+      minDays: 2,
+      maxDays: 3,
+      chegaAte: '2026-11-20',
+    } as const
+    const { rerender } = render(shop(false))
+    act(() => checkout.save({ delivery: DELIVERY, shipping }))
+    rerender(shop())
+    await waitFor(() => expect(radio('SEDEX').checked).toBe(true))
+    pick('PAC')
+    expect(radio('PAC').checked).toBe(true)
+    act(() => checkout.save({ shipping: { ...shipping } }))
+    rerender(shop())
+    expect(radio('PAC').checked).toBe(true)
+    expect(radio('SEDEX').checked).toBe(false)
+  })
+
   test('F5: o serviço guardado no sessionStorage só chega depois de hidratar, e é o marcado (vence o do carrinho)', async () => {
     local.setItem('frete', JSON.stringify({ cep: DELIVERY.postalCode, servico: 'pac' }))
     sessionStorage.setItem(
@@ -1703,12 +1894,18 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     expectVisible(reason)
     expect(shippingCard().contains(reason)).toBe(true)
     expect(retry.closest('[role="alert"]')).toBeNull()
-    // travado: o envio não acontece, e só "Tentar de novo" cota de novo
+    // travado: o envio não acontece; ele só leva o foco ao aviso
+    field('Nome completo').focus()
     await submit()
-    await settle()
+    expect(document.activeElement).toBe(notice(UNAVAILABLE_TEXT))
     expect(summary()).toBeNull()
     expect(router.push).not.toHaveBeenCalled()
-    expect(route).toHaveBeenCalledTimes(1)
+    // só "Tentar de novo" cota de novo: a 2ª cotação é a dele, e o envio não pôs outra na fila
+    route.mockResolvedValue(ok(BOTH))
+    fireEvent.click(retry)
+    await waitFor(() => radio('PAC'))
+    expect(route).toHaveBeenCalledTimes(2)
+    expect(router.push).not.toHaveBeenCalled()
   })
 
   test('"Tentar de novo" cota de novo sem esconder o endereço, e destrava o "Continuar"', async () => {
@@ -1826,7 +2023,6 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
       name.focus()
       await submit()
       expect(document.activeElement).toBe(notice(text))
-      await settle()
       expect(summary()).toBeNull()
       expect(router.push).not.toHaveBeenCalled()
       expect([checkout.email, checkout.contact, checkout.delivery, checkout.shipping]).toEqual([
@@ -1835,6 +2031,18 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
         null,
         null,
       ])
+      // controle: com cotação e escolha, o mesmo formulário envia, uma vez só (os envios
+      // travados não deixaram nada na fila)
+      route.mockResolvedValue(ok(BOTH))
+      typeCep('20010000')
+      fillValid()
+      await waitFor(() => radio('PAC'))
+      pick('PAC')
+      await submit()
+      await waitFor(() =>
+        expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/pagamento'),
+      )
+      expect(checkout.shipping?.service).toBe('pac')
     },
   )
 
@@ -1984,10 +2192,8 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     await waitFor(() => radio('SEDEX'))
     pick('SEDEX')
     // os itens mudam: a recotação traz outro preço para o SEDEX, que continua marcado
-    rerender(page(true, [{ ...VELA, quantity: 3 }]))
-    await waitFor(() => expect(radio('SEDEX').getAttribute('aria-label')).toContain('39,90'), {
-      timeout: 2000,
-    })
+    await changeItems(() => rerender(page(true, [{ ...VELA, quantity: 3 }])))
+    await waitFor(() => expect(radio('SEDEX').getAttribute('aria-label')).toContain('39,90'))
     expect(radio('SEDEX').checked).toBe(true)
     await submit()
     await waitFor(() => expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/pagamento'))
@@ -2022,11 +2228,9 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     await waitFor(() =>
       expect(onShippingChange).toHaveBeenLastCalledWith({ name: 'Correios SEDEX', cents: 3450 }),
     )
-    rerender(tree([{ ...VELA, quantity: 3 }]))
-    await waitFor(
-      () =>
-        expect(onShippingChange).toHaveBeenLastCalledWith({ name: 'Correios SEDEX', cents: 3990 }),
-      { timeout: 2000 },
+    await changeItems(() => rerender(tree([{ ...VELA, quantity: 3 }])))
+    await waitFor(() =>
+      expect(onShippingChange).toHaveBeenLastCalledWith({ name: 'Correios SEDEX', cents: 3990 }),
     )
     fireEvent.click(changeCepButton())
     typeCep('09010000')
@@ -2158,8 +2362,8 @@ describe('DeliveryForm: resumo de erros e foco (G8a)', () => {
     changeCepButton().focus()
     expect(document.activeElement).toBe(changeCepButton())
     // os itens mudam: o mesmo CEP é cotado de novo (400 ms depois)
-    rerender(page(true, [{ ...VELA, quantity: 3 }]))
-    await waitFor(() => expectVisible(cepField()), { timeout: 2000 })
+    await changeItems(() => rerender(page(true, [{ ...VELA, quantity: 3 }])))
+    await waitFor(() => expectVisible(cepField()))
     expectHidden(changeCepButton())
     expect(document.activeElement).toBe(cepField())
   })
@@ -2382,11 +2586,9 @@ describe('DeliveryForm: onRestored (13D1)', () => {
       onRestored.mock.invocationCallOrder[0],
     )
 
-    rerender(tree([{ ...VELA, quantity: 3 }]))
-    await waitFor(
-      () =>
-        expect(onShippingChange).toHaveBeenLastCalledWith({ name: 'Correios SEDEX', cents: 3990 }),
-      { timeout: 2000 },
+    await changeItems(() => rerender(tree([{ ...VELA, quantity: 3 }])))
+    await waitFor(() =>
+      expect(onShippingChange).toHaveBeenLastCalledWith({ name: 'Correios SEDEX', cents: 3990 }),
     )
     expect(onRestored).toHaveBeenCalledTimes(1)
   })
@@ -2400,14 +2602,24 @@ describe('DeliveryForm: onRestored (13D1)', () => {
     saveCartShipping()
     open()
     await waitFor(() => expect(route).toHaveBeenCalledTimes(1))
+    // consultando: nada antes da resposta, também numa tarefa depois do pedido (o marcador
+    // fica entre a espera e a resposta)
     await settle()
     expect(onRestored).not.toHaveBeenCalled()
-
+    const answering = vi.fn()
+    answering()
     await first.resolve(reply)
     await waitFor(() => expect(onRestored).toHaveBeenCalledTimes(1))
-    await settle()
-    expect(onRestored).toHaveBeenCalledTimes(1)
+    expect(onRestored.mock.invocationCallOrder[0]).toBeGreaterThan(
+      answering.mock.invocationCallOrder[0]!,
+    )
     expect(onShippingChange).not.toHaveBeenCalled()
+    // a resposta de outro CEP (depois desta, na mesma fila) não chama de novo
+    route.mockResolvedValue(ok(BOTH))
+    typeCep('20010000')
+    await waitFor(() => radio('SEDEX'))
+    expect(route).toHaveBeenCalledTimes(2)
+    expect(onRestored).toHaveBeenCalledTimes(1)
   })
 
   test('sem CEP salvo: logo depois de hidratar; o CEP que o cliente digita não chama de novo', async () => {
@@ -2445,11 +2657,18 @@ describe('DeliveryForm: onRestored (13D1)', () => {
   })
 
   test('CEP salvo sem linha vendável (nada a cotar): logo ao abrir', async () => {
+    route.mockResolvedValue(ok(BOTH))
     saveCartShipping()
-    open([])
+    const { rerender } = open([])
     expect(onRestored).toHaveBeenCalledTimes(1)
-    await settle()
-    expect(route).not.toHaveBeenCalled()
+    // a linha vendável chega: o 1º pedido à rota é este (sem linha, nada foi cotado), e a
+    // resposta dele não chama de novo
+    rerender(tree(LINES))
+    await waitFor(() => radio('SEDEX'))
+    expect(route).toHaveBeenCalledExactlyOnceWith({
+      cep: DELIVERY.postalCode,
+      itens: [{ produto: 7, variacao: 21, quantidade: 2 }],
+    })
     expect(onRestored).toHaveBeenCalledTimes(1)
   })
 })

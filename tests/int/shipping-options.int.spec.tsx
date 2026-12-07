@@ -348,6 +348,31 @@ describe('useShippingQuoteFor', () => {
     expect(hook.result.current.view).toEqual({ status: 'ready', cep: '20040020', body: newer })
   })
 
+  test('CEP vira `null` com a cotação em voo: ela é cancelada, fica sem cotação, e de volta ao CEP cota de novo', async () => {
+    const late = deferred()
+    route.mockReturnValueOnce(late.promise)
+    const hook = quoteFor({ cep: '09010000' })
+    await settle()
+    expect(route).toHaveBeenCalledOnce()
+    hook.rerender({ cep: null })
+    expect(signals[0]!.aborted).toBe(true)
+    expect(hook.result.current.view).toEqual({ status: 'idle' })
+    await act(async () => late.release(ok(SANTO_ANDRE)))
+    await settle()
+    // de volta ao mesmo CEP: o pedido cancelado não deixou resposta (sem a guarda do hook, a
+    // falha do cancelamento viraria "agora não" aqui); cota de novo
+    route.mockResolvedValueOnce(ok({ ...SANTO_ANDRE, opcoes: [PAC] }))
+    hook.rerender({ cep: '09010000' })
+    expect(hook.result.current.view).toEqual({ status: 'loading', cep: '09010000' })
+    await settle()
+    expect(route).toHaveBeenCalledTimes(2)
+    expect(hook.result.current.view).toEqual({
+      status: 'ready',
+      cep: '09010000',
+      body: { ...SANTO_ANDRE, opcoes: [PAC] },
+    })
+  })
+
   test('os itens mudam → recota 400 ms depois, com a resposta anterior na tela até a nova chegar', async () => {
     route.mockResolvedValue(ok(SANTO_ANDRE))
     const hook = quoteFor({ cep: '09010000' })

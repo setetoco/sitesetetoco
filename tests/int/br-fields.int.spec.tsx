@@ -1,10 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { useForm } from 'react-hook-form'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { z } from 'zod'
 
 import { BrField, formatBrValue } from '@/components/store/BrField'
+import { Icon } from '@/components/ui/icon'
 import {
   BR_FIELDS,
   cepSchema,
@@ -158,5 +160,70 @@ describe('formatBrValue: o valor fora do campo, com a máscara do campo', () => 
       fireEvent.change(input, { target: { value: digits } })
       expect(formatBrValue(kind, digits)).toBe(input.value)
     }
+  })
+})
+
+describe('BrField: desenho no rótulo, ícone no campo e botão ao lado', () => {
+  function CepForm({ label, icon, action }: { label: ReactNode; icon?: boolean; action?: boolean }) {
+    const { control } = useForm<{ cep: string }>({ defaultValues: { cep: '' } })
+    return (
+      <form noValidate>
+        <BrField
+          control={control}
+          name="cep"
+          kind="cep"
+          label={label}
+          icon={icon ? 'mapPin' : undefined}
+          action={action ? <button type="submit">Calcular</button> : undefined}
+        />
+      </form>
+    )
+  }
+
+  // O `BrField` só repassa o rótulo: quem deixa o pino fora do nome é o `Icon` (decorativo).
+  test('o pino no rótulo (o "Calcular entrega" do carrinho) fica fora do nome do campo', () => {
+    render(
+      <CepForm
+        label={
+          <>
+            <Icon name="mapPin" className="text-destaque-texto" />
+            Calcular entrega
+          </>
+        }
+      />,
+    )
+    const input = screen.getByRole('textbox', { name: 'Calcular entrega' })
+    const pin = document.querySelector(`label[for="${input.id}"] svg`)!
+    expect(pin.getAttribute('aria-hidden')).toBe('true')
+  })
+
+  test('`icon`: o desenho dentro da caixa do campo, fora do nome, e o texto começa depois dele', () => {
+    render(<CepForm label="Comece pelo CEP" icon />)
+    const input = screen.getByRole('textbox', { name: 'Comece pelo CEP' })
+    const box = input.parentElement!
+    const pin = box.querySelector(':scope > svg')!
+    expect(pin.getAttribute('aria-hidden')).toBe('true')
+    expect(box.className.split(' ')).toContain('relative')
+    expect(input.className.split(' ')).toContain('pl-10')
+  })
+
+  test('sem `icon`: nenhum desenho junto do campo e o texto no começo', () => {
+    render(<CepForm label="Comece pelo CEP" />)
+    const input = screen.getByRole('textbox', { name: 'Comece pelo CEP' })
+    expect(input.parentElement!.querySelector(':scope > svg')).toBeNull()
+    expect(input.className.split(' ')).not.toContain('pl-10')
+  })
+
+  test('`action`: o botão na mesma linha do campo; com o ícone, a caixa do campo ocupa o resto dela', () => {
+    render(<CepForm label="Comece pelo CEP" icon action />)
+    const input = screen.getByRole('textbox', { name: 'Comece pelo CEP' })
+    const button = screen.getByRole('button', { name: 'Calcular' })
+    const row = button.parentElement!
+    expect(row.className.split(' ')).toEqual(expect.arrayContaining(['flex', 'gap-2']))
+    // a linha tem a caixa do campo (com o ícone) e o botão, nesta ordem
+    expect([...row.children]).toEqual([input.parentElement, button])
+    expect(input.parentElement!.className.split(' ')).toEqual(
+      expect.arrayContaining(['min-w-0', 'flex-1']),
+    )
   })
 })
