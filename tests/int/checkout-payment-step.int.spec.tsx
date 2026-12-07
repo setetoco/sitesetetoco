@@ -245,6 +245,16 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
     )
   })
 
+  // Re-revisão (07/12/2026): no F5 o Pix reaberto pode chegar antes do carrinho (guarda ainda
+  // conferindo, sem linhas): o total vazio não é "outro total", e nada é cancelado.
+  test('Pix aberto chega antes do carrinho (guarda conferindo, sem linhas): nada é cancelado', async () => {
+    guard.current = { status: 'checking', lines: [] }
+    openPix.mockResolvedValue({ reference: 'ref-aberta', pix: PIX })
+    await renderStep()
+
+    expect(openPix).toHaveBeenCalledTimes(1)
+  })
+
   // Decisão do dono (07/12/2026): o QR que cobra outro valor que o total do resumo não fica na
   // tela; o pedido de cancelamento vai à mesma rota, com o checkout de agora.
   test('Pix aberto com outro valor que o total do resumo: nenhum QR, a mensagem e "Confirmar"; o cancelamento pedido', async () => {

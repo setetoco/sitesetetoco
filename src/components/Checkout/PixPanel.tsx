@@ -166,6 +166,11 @@ export function usePixWatch() {
   const [ended, setEnded] = useState<{ reference: string; message: string } | null>(null)
   const [ongoing, setOngoing] = useState<Ongoing | null>(null)
   const [lost, setLost] = useState(false)
+  /**
+   * O código que saiu por não valer mais (`useOutdatedPix`): nunca volta à tela, nem depois do
+   * "Confirmar" (com o mesmo valor, quando só o prazo mudou); a espera dele segue.
+   */
+  const [retired, setRetired] = useState<string | null>(null)
   const [round, setRound] = useState(0)
   /** O código saiu com o foco no painel: o foco vai ao "Gerar novo código". */
   const endFocusRef = useRef(false)
@@ -277,6 +282,7 @@ export function usePixWatch() {
   )
   /** Outra tentativa começou (o "Pagar" do Cartão): a recusa guardada do Pix já não fala por agora. */
   const forgetProblem = useCallback(() => setProblem(null), [])
+  const retire = useCallback((reference: string) => setRetired(reference), [])
   /** Uma recusa da própria tela (o QR que não bate mais com o total): como a do envio, com o foco. */
   const raise = useCallback((found: Problem) => {
     problemFocusRef.current = true
@@ -309,6 +315,8 @@ export function usePixWatch() {
     problem,
     forgetProblem,
     raise,
+    retired,
+    retire,
     send,
     idle,
     show,
@@ -348,19 +356,28 @@ export function pixOutdated(
  * com o checkout de agora (ela cancela o Pix que não bate mais; se ainda bate, só o reabre, e o
  * próximo pagamento o cancela). A espera dele segue (pago no último instante → Confirmação).
  */
-export function useOutdatedPix(pix: ReturnType<typeof usePixWatch>, lines: CartLineData[]) {
+export function useOutdatedPix(
+  pix: ReturnType<typeof usePixWatch>,
+  lines: CartLineData[],
+  /** As linhas da guarda já são as do carrinho (`ready`): antes, o total vazio não é outro total. */
+  ready: boolean,
+) {
   const { email, contact, delivery, shipping, productsConfirm, save } = useCheckoutState()
   const cartID = (useCart().cart as Cart | undefined)?.id
   const productsCents = cartSummary(lines).subtotalCents
-  const { shown, raise } = pix
-  const outdated = pixOutdated(shown, productsCents, shipping, productsConfirm)
+  const { shown, raise, retire } = pix
+  const outdated = ready && pixOutdated(shown, productsCents, shipping, productsConfirm)
   const handledRef = useRef<string | null>(null)
   useEffect(() => {
     if (!outdated || !shown || handledRef.current === shown.reference) return
     if (cartID === undefined || !email || !contact || !delivery || !shipping) return
     handledRef.current = shown.reference
-    const marked = shipping.confirmMessage ?? productsConfirm?.message
-    if (!shipping.confirmMessage && !productsConfirm) save({ productsConfirm: { cents: productsCents } })
+    retire(shown.reference)
+    // A marca do total de outro total que o do resumo (o carrinho mudou de novo) não fala por
+    // agora: a marca passa a ser a deste total, e o aviso diz o total de agora.
+    const productsMark = productsConfirm?.cents === productsCents ? productsConfirm : null
+    const marked = shipping.confirmMessage ?? productsMark?.message
+    if (!shipping.confirmMessage && !productsMark) save({ productsConfirm: { cents: productsCents } })
     const { pixCents } = orderTotals(productsCents, shipping.seenCents)
     raise({ message: marked ?? productsChangedMessage(pixCents), action: 'confirm' })
     void fetchOpenPix({
@@ -383,6 +400,7 @@ export function useOutdatedPix(pix: ReturnType<typeof usePixWatch>, lines: CartL
     productsCents,
     save,
     raise,
+    retire,
     cartID,
     email,
     contact,
@@ -455,7 +473,10 @@ export function PixPanel({
   const { shipping, productsConfirm } = useCheckoutState()
   // O código que não bate mais com o total de agora não fica na tela (`useOutdatedPix`, no
   // Pagamento, pede o cancelamento e põe a mensagem com "Confirmar").
-  const visible = pixOutdated(shown, productsCents, shipping, productsConfirm) ? null : shown
+  const visible =
+    shown?.reference === pix.retired || pixOutdated(shown, productsCents, shipping, productsConfirm)
+      ? null
+      : shown
 
   /** O código foi gerado neste painel agora (só ele leva o foco ao aparecer). */
   const [fresh, setFresh] = useState(false)

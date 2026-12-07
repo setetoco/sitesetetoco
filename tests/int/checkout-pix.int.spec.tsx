@@ -271,6 +271,25 @@ afterEach(() => {
 describe('PixPanel — gerar', () => {
   // Revisão (07/12/2026): o servidor recotou com prazo menor (aceito sem aviso) e gravou o dele
   // no Pix; a tela grava o mesmo, senão o F5 mandaria o prazo maior e o Pix seria cancelado.
+  test('o frete trocado enquanto o código era gerado: o prazo do Pix não é gravado sobre o frete novo', async () => {
+    let answer!: (reply: Reply) => void
+    initiate.mockImplementationOnce(() => new Promise<Reply>((resolve) => (answer = resolve)))
+    await renderStep()
+    await choosePix()
+    await generate()
+    const chosen = { ...checkout.shipping!, service: 'sedex' as const, seenCents: 3990 }
+    act(() => checkout.save({ shipping: chosen }))
+    await act(async () => {
+      answer({
+        status: 200,
+        body: { ...CREATED, days: { prazoMin: 3, prazoMax: 5, chegaAte: '2026-12-08' } },
+      })
+    })
+    await settle()
+
+    expect(checkout.shipping).toEqual(chosen)
+  })
+
   test('o código gerado traz o prazo gravado no Pix: o estado passa a ter esse prazo', async () => {
     initiate.mockResolvedValue({
       status: 200,
@@ -545,7 +564,11 @@ describe('PixPanel — o QR que não bate mais com o total', () => {
       shipping: { service: 'pac', seenCents: 3190, seenMaxDays: PAC.maxDays },
     })
 
-    initiate.mockResolvedValueOnce({ status: 200, body: createdFor(8890) })
+    // o código novo é outra tentativa (outra referência)
+    initiate.mockResolvedValueOnce({
+      status: 200,
+      body: { ...createdFor(8890), reference: 'ref-pix-2' },
+    })
     await click(button('Confirmar'))
     await settle()
     expect(bodies()[1]).toMatchObject({ shipping: { service: 'pac', seenCents: 3190 } })
@@ -593,6 +616,49 @@ describe('PixPanel — o QR que não bate mais com o total', () => {
     expect(openPix.mock.calls[0]![0]).toMatchObject({
       shipping: { service: 'pac', seenCents: 2490, seenMaxDays: 9 },
     })
+  })
+
+  // Re-revisão (07/12/2026): o código que saiu não volta, nem depois do "Confirmar" tirar a marca
+  // (o valor é o mesmo quando só o prazo mudou): ele já teve o cancelamento pedido.
+  test('o código que saiu (só o prazo mudou) não volta à tela depois do "Confirmar", com o código novo ainda a caminho', async () => {
+    const PRAZO = 'O prazo de entrega mudou: chega até sex., 4 de dez. Confira e confirme.'
+    await showPix()
+    act(() =>
+      checkout.save({
+        shipping: { ...checkout.shipping!, maxDays: 9, chegaAte: '2026-12-04', confirmMessage: PRAZO },
+      }),
+    )
+    await settle()
+    expect(code()).toBeNull()
+
+    initiate.mockImplementationOnce(() => new Promise<Reply>(() => undefined))
+    await click(button('Confirmar'))
+    await settle()
+    expect(checkout.shipping?.confirmMessage).toBeUndefined()
+    expect(code()).toBeNull()
+    expect(within(panel()).queryByRole('img')).toBeNull()
+  })
+
+  // Re-revisão (07/12/2026): a marca do total com outro total que o do resumo (o carrinho mudou de
+  // novo) não fala por agora: nunca dois totais à vista.
+  test('marca do total velha (o carrinho mudou de novo): o aviso diz o total de agora, e a marca passa a ser a dele', async () => {
+    await showPix()
+    act(() => {
+      checkout.save({
+        productsConfirm: {
+          cents: 9000,
+          message: 'O total dos produtos mudou para R$ 90,00. Confira o novo total e confirme.',
+        },
+      })
+      guard.lines = [{ ...VELA, quantity: 4, lineCents: 12000 }]
+      checkout.save({})
+    })
+    await settle()
+
+    // R$ 120,00 − 5% + R$ 24,90
+    expect(focusedText()).toMatch(productsChanged('138,90'))
+    expect(panel().textContent).not.toMatch(/90,00/)
+    expect(checkout.productsConfirm).toEqual({ cents: 12000 })
   })
 
   test('o QR fora da tela segue conferido: pago no último instante → a Confirmação dele', async () => {

@@ -289,7 +289,7 @@ export function PaymentStep({
   const { lines } = guard
   // O código Pix que não bate mais com o total de agora: a marca e o cancelamento, também com o
   // Cartão marcado (o painel do Pix fechado).
-  useOutdatedPix(pix, lines)
+  useOutdatedPix(pix, lines, guard.status === 'ready')
   const status = guard.status === 'ready' && pixReopen === 'checking' ? 'checking' : guard.status
   const titleId = useId()
   const group = useId()
