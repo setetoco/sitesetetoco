@@ -263,11 +263,14 @@ const approvedWithoutOrder = (
  * porque o cliente pode tê-lo pago agora mesmo; pago → vira pedido (`paid`). Devolve
  * como o Pix ficou (`open`: continua pendente ou a leitura falhou; `unsettled`: aprovado
  * no MP e sem pedido aqui, `approvedWithoutOrder`); quem chama decide o que isso impede.
+ * O que fica aberto vai ao log aqui (`logOpenPix`), com `known`, a última leitura que quem chama
+ * já tinha, quando a de agora falhou.
  */
 export async function cancelPix(
   req: PayloadRequest,
   client: MercadoPagoGateway,
   tx: Transaction,
+  known?: PaymentResponse,
 ): Promise<'cancelled' | 'paid' | 'unsettled' | 'open'> {
   const paymentId = tx.mercadopago!.paymentId!
   let payment: PaymentResponse | undefined
@@ -290,15 +293,31 @@ export async function cancelPix(
       })
     }
   }
-  if (!payment) return 'open'
-  const applied = await settlePayment(req, payment)
-  if (approvedWithoutOrder(payment, applied)) return 'unsettled'
-  if (payment.status === 'approved') return 'paid'
-  return payment.status === 'cancelled' ? 'cancelled' : 'open'
+  if (payment) {
+    const applied = await settlePayment(req, payment)
+    if (approvedWithoutOrder(payment, applied)) return 'unsettled'
+    if (payment.status === 'approved') return 'paid'
+    if (payment.status === 'cancelled') return 'cancelled'
+  }
+  logOpenPix(req, tx, payment ?? known)
+  return 'open'
 }
 
-/** O Pix que ficou aberto no MP vai para o log; quem chama decide se ele impede a compra. */
-export function logOpenPix(req: PayloadRequest, tx: Transaction): void {
+/** O alerta do Pix que o cancelamento deixou pagável (passo 3 do dono, 07/12/2026). */
+export const PIX_STILL_PAYABLE = 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)'
+
+/**
+ * O Pix que ficou aberto no MP vai para o log, só com o id da tentativa (nada do cliente):
+ * ainda pagável (pendente e dentro da validade, ou sem leitura que diga o contrário) → o
+ * alerta, nível erro (o cliente pode pagar um QR que a loja quis cancelar); vencido ou fechado
+ * por outro motivo → o aviso (ninguém o paga mais).
+ */
+function logOpenPix(req: PayloadRequest, tx: Transaction, payment?: PaymentResponse): void {
+  const payable = !payment || (payment.status === 'pending' && !pixExpired(payment))
+  if (payable) {
+    req.payload.logger.error({ msg: PIX_STILL_PAYABLE, transactionID: tx.id })
+    return
+  }
   req.payload.logger.warn({
     msg: 'Pix anterior não cancelado no Mercado Pago',
     transactionID: tx.id,
@@ -355,7 +374,7 @@ async function refusePurchased(
     try {
       // `paid`: o outro Pix também foi pago e já virou pedido "pagamento em dobro".
       // `unsettled`: aprovado sem pedido, e o erro já está no log.
-      if ((await cancelPix(req, client, tx)) === 'open') logOpenPix(req, tx)
+      await cancelPix(req, client, tx)
     } catch (error) {
       req.payload.logger.error({
         msg: 'Falha ao cancelar o outro Pix do carrinho já comprado',
@@ -453,7 +472,7 @@ async function settlePreviousAttempts(
   // 503 `pix_cancelamento`, nada criado). Vencido: o MP recomenda cancelar, mas ninguém
   // o paga mais; não cancelou → segue.
   for (const [i, { tx, payment }] of openPix.entries()) {
-    const result = await cancelPix(req, client, tx)
+    const result = await cancelPix(req, client, tx, payment)
     // Pago entre a leitura e o cancelamento: o carrinho foi comprado agora, e os Pix que
     // faltam não podem ficar pagáveis.
     if (result === 'paid') {
@@ -467,11 +486,8 @@ async function settlePreviousAttempts(
     // Aprovado no MP e sem pedido aqui é dinheiro recebido sem pedido: nem "já comprado"
     // (o carrinho não foi comprado) nem cobrança nova por cima.
     if (result === 'unsettled') throw new PaymentError(UNCONFIRMED, 503)
-    if (result === 'open') {
-      if (!pixExpired(payment)) {
-        throw new PaymentError(SWITCH_FAILED, 503, { code: 'pix_cancelamento' })
-      }
-      logOpenPix(req, tx)
+    if (result === 'open' && !pixExpired(payment)) {
+      throw new PaymentError(SWITCH_FAILED, 503, { code: 'pix_cancelamento' })
     }
   }
 

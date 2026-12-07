@@ -2020,6 +2020,7 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
         throw error
       }
       events = []
+      const logError = vi.spyOn(payload.logger, 'error')
       const { result, txs } = await initiateOn(cart, CARD)
       expect(result).toEqual({
         error: true,
@@ -2027,17 +2028,26 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
         code: 'pix_cancelamento',
         message: SWITCH_FAILED,
       })
+      expect(logError.mock.calls.map(([entry]) => entry).at(-1)).toEqual({
+        msg: 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)',
+        transactionID: old.id,
+      })
       expect(events).toEqual([`get:${paymentId}`, `cancel:${paymentId}`, `get:${paymentId}`])
       expect(calls).toHaveLength(1)
       expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
     },
   )
 
-  test('MP respondeu ao cancelamento sem cancelar (continua pendente) → 503 pix_cancelamento, nada criado', async () => {
+  test('MP respondeu ao cancelamento sem cancelar (continua pendente) → 503 pix_cancelamento, nada criado, e o alerta no log', async () => {
     const { cart, old } = await recentPix(PIX_PENDING)
     const readPending = getPaid
     cancelPaid = (id) => readPending(id)
+    const logError = vi.spyOn(payload.logger, 'error')
     const { result, txs } = await initiateOn(cart, PIX)
+    // O Pix segue pagável: o alerta, só com o id da tentativa (passo 3 do dono, 07/12/2026).
+    expect(logError.mock.calls.map(([entry]) => entry)).toEqual([
+      { msg: 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)', transactionID: old.id },
+    ])
     expect(result).toMatchObject({ error: true, status: 503, code: 'pix_cancelamento' })
     expect(calls).toHaveLength(1)
     expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
@@ -2379,6 +2389,7 @@ describe('carrinho comprado por um Pix: os outros Pix pendentes dele são cancel
     const logError = vi.spyOn(payload.logger, 'error')
     const logWarn = vi.spyOn(payload.logger, 'warn')
     await expectPurchased(setup, 'pending', [`cancel:${setup.openId}`, `get:${setup.openId}`])
+    // O outro Pix do carrinho já comprado segue pagável (pagamento em dobro possível): o alerta.
     expect(logError.mock.calls.map(([entry]) => entry)).toEqual([
       {
         msg: 'Falha ao cancelar o Pix anterior no Mercado Pago',
@@ -2386,10 +2397,9 @@ describe('carrinho comprado por um Pix: os outros Pix pendentes dele são cancel
         errorName: 'TypeError',
         code: 'ECONNRESET',
       },
+      { msg: 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)', transactionID: setup.open.id },
     ])
-    expect(logWarn.mock.calls.map(([entry]) => entry)).toEqual([
-      { msg: 'Pix anterior não cancelado no Mercado Pago', transactionID: setup.open.id },
-    ])
+    expect(logWarn.mock.calls.map(([entry]) => entry)).toEqual([])
   })
 
   test('gravar o cancelamento falhou (banco) → 409 igual, log só com ids, o nome e o código do erro', async () => {
@@ -2530,7 +2540,7 @@ describe('carrinho comprado por um Pix: os outros Pix pendentes dele são cancel
   // Nenhum Pix pago na leitura: o pagamento chega entre a leitura e o cancelamento.
   test.each([
     ['é cancelado no MP e fecha cancelled', false, 'cancelled'],
-    ['não cancela (rede) → fica pending, com o aviso no log', true, 'pending'],
+    ['não cancela (rede) → fica pending, com o alerta no log', true, 'pending'],
   ])(
     'um Pix é pago antes do cancelamento (o MP recusa cancelar) → o outro Pix aberto %s, e só então 409 "já comprado"',
     async (_, otherFails, otherStatus) => {
@@ -2560,7 +2570,7 @@ describe('carrinho comprado por um Pix: os outros Pix pendentes dele são cancel
         })
         throw Object.assign(new Error('Payment cannot be cancelled'), { status: 400 })
       }
-      const logWarn = vi.spyOn(payload.logger, 'warn')
+      const logError = vi.spyOn(payload.logger, 'error')
       const { result, txs } = await initiateOn(cart, CARD)
       expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
       const otherId = paidNow === paidId ? openId : paidId
@@ -2578,11 +2588,10 @@ describe('carrinho comprado por um Pix: os outros Pix pendentes dele são cancel
           [txOf(otherId).id, otherStatus],
         ].sort(),
       )
-      expect(logWarn.mock.calls.map(([entry]) => entry)).toEqual(
-        otherFails
-          ? [{ msg: 'Pix anterior não cancelado no Mercado Pago', transactionID: txOf(otherId).id }]
-          : [],
-      )
+      const alerts = logError.mock.calls
+        .map(([entry]) => entry)
+        .filter((entry) => (entry as { msg?: string }).msg === 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)')
+      expect(alerts).toEqual(otherFails ? [{ msg: 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)', transactionID: txOf(otherId).id }] : [])
     },
   )
 })

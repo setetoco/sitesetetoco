@@ -11,7 +11,7 @@ import { safeErrorFields } from '@/lib/safeErrorFields'
 import { SHIPPING_SERVICES } from '@/lib/shipping/services'
 import { cartCharge, PaymentError } from '@/payments/mercadopago/amount'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
-import { cancelPix, logOpenPix } from '@/payments/mercadopago/initiatePayment'
+import { cancelPix } from '@/payments/mercadopago/initiatePayment'
 import { sameReference } from '@/payments/mercadopago/settle'
 import type { Cart } from '@/payload-types'
 
@@ -116,21 +116,23 @@ export async function POST(request: Request): Promise<Response> {
      * e-mail ou frete mudaram): cancelado no MP agora, não só deixado de lado, porque o QR
      * antigo pode estar aberto no app do banco e cobraria o checkout de antes (decisão A do
      * dono, 07/12/2026). Pago no instante do cancelamento, vira pedido (`cancelPix`); o
-     * cancelamento que falha vai ao log, e o pagamento novo tenta de novo.
+     * cancelamento que falha vai ao log (o alerta, se o Pix segue pagável), e o pagamento novo
+     * tenta de novo.
      */
     const stale = async () => {
       const client = mercadoPagoGateway()
       // Como a reconciliação do `initiate`: o pagamento que aponta para outra tentativa nunca é
       // cancelado por esta (`sameReference`).
-      if (!sameReference(tx, await client.getPayment(paymentId))) {
+      const read = await client.getPayment(paymentId)
+      if (!sameReference(tx, read)) {
         payload.logger.warn({
           msg: 'Pix aberto: o pagamento do MP aponta para outra tentativa, não cancelado',
           transactionID: tx.id,
         })
         return none()
       }
-      const req = await createLocalReq({}, payload)
-      if ((await cancelPix(req, client, tx)) === 'open') logOpenPix(req, tx)
+      // O que ficar aberto vai ao log no `cancelPix` (o alerta, se ainda pagável).
+      await cancelPix(await createLocalReq({}, payload), client, tx, read)
       return none()
     }
     const seen = parsed.data.shipping

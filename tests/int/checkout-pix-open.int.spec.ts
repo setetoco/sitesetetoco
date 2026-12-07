@@ -463,18 +463,14 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
   test('o cancelamento falha e a nova leitura diz pendente → { reference: null }, a tentativa segue aberta e vai ao log', async () => {
     const { body, tx } = await pendingPix()
     vi.mocked(Order.prototype.cancel).mockRejectedValueOnce(new Error('fetch failed'))
-    const warn = vi.spyOn(payload.logger, 'warn')
+    const error = vi.spyOn(payload.logger, 'error')
     expect(await (await post({ ...body, email: 'outra@exemplo.com.br' })).json()).toEqual({
       reference: null,
     })
     const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
     expect(stored.status).toBe('pending')
-    expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        msg: 'Pix anterior não cancelado no Mercado Pago',
-        transactionID: tx.id,
-      }),
-    )
+    // Segue pagável (dentro da validade): o alerta, só com o id da tentativa.
+    expect(error).toHaveBeenCalledWith({ msg: 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)', transactionID: tx.id })
   })
 
   test('pago no instante do cancelamento → vira pedido; { reference: null }', async () => {
