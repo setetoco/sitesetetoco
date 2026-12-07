@@ -685,23 +685,12 @@ describe('iniciar pagamento no Mercado Pago', () => {
     expect(result).not.toHaveProperty('details')
   })
 
-  test('cartão: MP aprovou e a gravação no banco falhou → mensagem manda NÃO pagar de novo e devolve a transação', async () => {
-    failPaymentWrite(new Error('banco indisponível'))
-    const { result, txs } = await initiate({
-      payment: { method: 'card', token: 'tok_1', paymentMethodID: 'master', installments: 1 },
-      payer: { cpf: CPF },
-    })
-    expect(calls).toHaveLength(1)
-    expect(txs[0]?.status).toBe('pending')
-    expect(result).toMatchObject({ error: true, status: 502, transactionID: txs[0]!.id })
-    expect(String(result.message)).toMatch(/não pague de novo/i)
-    expect(String(result.message)).not.toMatch(/tente de novo/i)
-  })
-
-  test('cartão: MP aprovou e a gravação no banco falhou → 502 `confirmando` com a referência desta tentativa (a tela espera por ela)', async () => {
+  test('cartão: MP aprovou e a gravação no banco falhou → 502 `confirmando` (NÃO pagar de novo) com a referência desta tentativa (a tela espera por ela)', async () => {
     failPaymentWrite(new Error('banco indisponível'))
     const { result, txs } = await initiate(CARD)
-    // Corpo inteiro: só `code` e `details` são novos, a mensagem é a de antes.
+    expect(calls).toHaveLength(1)
+    expect(txs[0]?.status).toBe('pending')
+    // Corpo inteiro: a mensagem manda não pagar de novo (nunca "tente de novo").
     expect(result).toEqual({
       error: true,
       status: 502,
