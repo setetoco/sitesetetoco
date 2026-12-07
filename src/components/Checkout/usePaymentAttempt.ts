@@ -4,11 +4,12 @@ import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import { useRouter } from 'next/navigation'
 
 import { cartSummary, type CartLineData } from '@/lib/cart/lines'
+import { orderTotals } from '@/lib/payment'
 import type { Cart } from '@/payload-types'
 
 import { initiateCheckoutPayment, type InitiateInput, type InitiateOutcome } from './api'
 import { sameShipping, useCheckoutState } from './CheckoutState'
-import { BLOCKED, GENERIC, paymentRefusal, ROBOT } from './paymentRefusal'
+import { BLOCKED, GENERIC, paymentRefusal, productsChangedMessage, ROBOT } from './paymentRefusal'
 import { useDeviceId } from './useDeviceId'
 import { useTurnstile } from './useTurnstile'
 
@@ -125,7 +126,7 @@ export function usePaymentAttempt({
     // servidor confere (diferente do dele → outro `total_mudou`, com a marca nova).
     const productsMark = readLatest().productsConfirm
     if (productsMark && productsMark.cents !== productsCents) save({ productsConfirm: null })
-    const unconfirmed = toConfirm()
+    const unconfirmed = toConfirm(payment.method)
     if (unconfirmed) return unconfirmed
     const turnstile = await getToken()
     if (turnstile.token === null) {
@@ -136,7 +137,7 @@ export function usePaymentAttempt({
     await waitTurn?.()
     // Enquanto esta tentativa esperava a vez, a outra (o Pix) pode ter recebido um frete ou um
     // total novo.
-    const changedMeanwhile = toConfirm()
+    const changedMeanwhile = toConfirm(payment.method)
     if (changedMeanwhile) return changedMeanwhile
     if (cartID === undefined || !email || !contact || !delivery || !shipping) return retry(GENERIC)
     beforeSend?.()
@@ -163,7 +164,16 @@ export function usePaymentAttempt({
       turnstileToken: turnstile.token,
       click,
     })
-    if (outcome.ok) return { kind: 'answered', outcome }
+    if (outcome.ok) {
+      // O prazo gravado no Pix gerado (o servidor aceita um prazo menor sem aviso): a tela grava o
+      // mesmo, como no Pix reaberto, se o frete gravado ainda é o do clique; senão o F5 mandaria
+      // o prazo maior ao Pix aberto, que cancelaria este Pix.
+      const now = readLatest().shipping
+      if (outcome.days && now && sameShipping(now, shipping)) {
+        save({ shipping: { ...now, ...outcome.days } })
+      }
+      return { kind: 'answered', outcome }
+    }
     const refused = paymentRefusal(outcome)
     const { message } = refused
     switch (refused.action) {
@@ -243,12 +253,20 @@ export function usePaymentAttempt({
    * sobrevivem ao F5 e à troca entre Pix e Cartão): a mensagem e "Confirmar", sem ir ao
    * servidor. O frete primeiro.
    */
-  function toConfirm(): AttemptEnd | null {
+  function toConfirm(method: InitiateInput['payment']['method']): AttemptEnd | null {
     const { shipping: now, productsConfirm } = readLatest()
     if (now?.confirmMessage) return { kind: 'refused', step: 'confirm', message: now.confirmMessage }
     if (!productsConfirm) return null
-    const { message, cents } = productsConfirm
+    const { cents } = productsConfirm
+    // A marca sem mensagem (a tela viu o total mudar): o aviso com o total desta forma.
+    const message = productsConfirm.message ?? productsChangedMessage(totalOf(method, cents))
     return { kind: 'refused', step: 'confirm', message, productsCents: cents }
+  }
+
+  /** O total desta forma com os produtos `cents` e o frete gravado (o do resumo dela). */
+  function totalOf(method: InitiateInput['payment']['method'], cents: number): number {
+    const totals = orderTotals(cents, readLatest().shipping?.seenCents ?? null)
+    return method === 'pix' ? totals.pixCents : totals.totalCents
   }
 
   /**
@@ -259,7 +277,15 @@ export function usePaymentAttempt({
   function confirmShown(shown: string) {
     const { shipping: now, productsConfirm } = readLatest()
     if (now?.confirmMessage === shown) save({ shipping: { ...now, confirmMessage: undefined } })
-    if (productsConfirm?.message === shown) save({ productsConfirm: null })
+    // A marca sem mensagem: o aviso que uma das formas mostrou (o total do Pix ou do cartão).
+    const productsShown = !productsConfirm
+      ? []
+      : productsConfirm.message
+        ? [productsConfirm.message]
+        : (['pix', 'card'] as const).map((method) =>
+            productsChangedMessage(totalOf(method, productsConfirm.cents)),
+          )
+    if (productsShown.includes(shown)) save({ productsConfirm: null })
   }
 
   return { attempt, container, productsCents, cartID, confirmShown }

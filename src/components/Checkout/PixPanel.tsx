@@ -1,13 +1,15 @@
 'use client'
 
+import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { openCartFresh } from '@/components/Cart/purchasedCart'
 import { Button } from '@/components/ui/button'
-import type { CartLineData } from '@/lib/cart/lines'
+import { cartSummary, type CartLineData } from '@/lib/cart/lines'
 import { orderTotals } from '@/lib/payment'
+import type { Cart } from '@/payload-types'
 
 import { fetchOpenPix, type InitiateOutcome } from './api'
 import { CardAlert } from './CardAlert'
@@ -18,6 +20,7 @@ import {
   GENERIC,
   LOST,
   NOT_CHARGED,
+  productsChangedMessage,
   SLOW_SEND_MS,
   STILL_PROCESSING,
 } from './paymentRefusal'
@@ -62,12 +65,6 @@ const ENDED = {
 const RENEW: ReadonlySet<string> = new Set([ENDED.expirado, ENDED.cancelado, ENDED.recusado])
 /** A referência que o servidor não conhece (400/404): a espera para. */
 const UNCHECKED = 'Não foi possível conferir o pagamento. Tente de novo.'
-/**
- * O QR na tela cobra outro total que o de agora, sem o servidor ter dito o que mudou (o
- * carrinho mudado em outra aba): sem valor, porque o resumo já mostra o total certo.
- * Texto à espera do OK do dono (07/12/2026).
- */
-const TOTAL_CHANGED = 'O total mudou. Confira o novo total e confirme.'
 
 /**
  * Como a espera de uma tentativa em curso acabou sem confirmação: o estado final dela, ou
@@ -323,6 +320,76 @@ export function usePixWatch() {
   }
 }
 
+type CheckoutShippingState = ReturnType<typeof useCheckoutState>['shipping']
+type ProductsConfirmState = ReturnType<typeof useCheckoutState>['productsConfirm']
+
+/**
+ * O código na tela não vale mais como pagável (decisão do dono, 07/12/2026: nunca dois totais
+ * à vista): cobra outro valor que o total de agora (o frete recotado, o carrinho mudado em outra
+ * aba) ou há uma marca de "não confirmado" (com ela nenhum código novo sai, então o da tela é de
+ * antes da recotação, mesmo com o mesmo valor: só o prazo mudou).
+ */
+export function pixOutdated(
+  shown: ShownPix | null,
+  productsCents: number,
+  shipping: CheckoutShippingState,
+  productsConfirm: ProductsConfirmState,
+): boolean {
+  if (!shown) return false
+  if (shipping?.confirmMessage || productsConfirm) return true
+  return shown.pix.totalCents !== orderTotals(productsCents, shipping?.seenCents ?? null).pixCents
+}
+
+/**
+ * O código que não vale mais (`pixOutdated`), no Pagamento (sempre montado: com o Cartão marcado
+ * também), uma vez por código: a mensagem da marca com "Confirmar" na recusa guardada do Pix
+ * (sem marca, o total mudou sem o servidor dizer, como no carrinho mudado em outra aba: a marca
+ * do total nasce aqui, só com o total dos produtos, e o aviso diz o total do Pix de agora) e o pedido de cancelamento à rota do Pix aberto,
+ * com o checkout de agora (ela cancela o Pix que não bate mais; se ainda bate, só o reabre, e o
+ * próximo pagamento o cancela). A espera dele segue (pago no último instante → Confirmação).
+ */
+export function useOutdatedPix(pix: ReturnType<typeof usePixWatch>, lines: CartLineData[]) {
+  const { email, contact, delivery, shipping, productsConfirm, save } = useCheckoutState()
+  const cartID = (useCart().cart as Cart | undefined)?.id
+  const productsCents = cartSummary(lines).subtotalCents
+  const { shown, raise } = pix
+  const outdated = pixOutdated(shown, productsCents, shipping, productsConfirm)
+  const handledRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!outdated || !shown || handledRef.current === shown.reference) return
+    if (cartID === undefined || !email || !contact || !delivery || !shipping) return
+    handledRef.current = shown.reference
+    const marked = shipping.confirmMessage ?? productsConfirm?.message
+    if (!shipping.confirmMessage && !productsConfirm) save({ productsConfirm: { cents: productsCents } })
+    const { pixCents } = orderTotals(productsCents, shipping.seenCents)
+    raise({ message: marked ?? productsChangedMessage(pixCents), action: 'confirm' })
+    void fetchOpenPix({
+      cartID,
+      secret: cartSecret(),
+      email,
+      contact,
+      delivery,
+      shipping: {
+        service: shipping.service,
+        seenCents: shipping.seenCents,
+        seenMaxDays: shipping.maxDays,
+      },
+    })
+  }, [
+    outdated,
+    shown,
+    shipping,
+    productsConfirm,
+    productsCents,
+    save,
+    raise,
+    cartID,
+    email,
+    contact,
+    delivery,
+  ])
+}
+
 /**
  * O painel do Pix na tela do Pagamento (spec "Telas" 15 e 16; `.pay-panel` do Pix em
  * checkout-pagamento.html):
@@ -379,64 +446,16 @@ export function PixPanel({
    */
   card: { forget: () => void; paying: boolean; lost: boolean }
 }) {
-  const { shown, ended, lost, problem, takeProblemFocus, takeEndFocus, raise } = pix
-  const { attempt, container, productsCents, cartID, confirmShown } = usePaymentAttempt({
+  const { shown, ended, lost, problem, takeProblemFocus, takeEndFocus } = pix
+  const { attempt, container, productsCents, confirmShown } = usePaymentAttempt({
     lines,
     turnstileSiteKey,
     watch: pix,
   })
-  const { email, contact, delivery, shipping, productsConfirm, save } = useCheckoutState()
-
-  /**
-   * O código na tela cobra outro valor que o total de agora (o frete recotado pelo Cartão, o
-   * carrinho mudado em outra aba): ele não fica na tela como pagável, nunca dois totais à vista
-   * (decisão do dono, 07/12/2026). A espera dele segue (pago no último instante → Confirmação).
-   */
-  const outdated =
-    shown !== null &&
-    shown.pix.totalCents !== orderTotals(productsCents, shipping?.seenCents ?? null).pixCents
-  const visible = outdated ? null : shown
-  /** O código que já saiu por não bater mais: uma vez por código (a marca e o cancelamento). */
-  const outdatedRef = useRef<string | null>(null)
-  useEffect(() => {
-    if (!outdated || !shown || outdatedRef.current === shown.reference) return
-    outdatedRef.current = shown.reference
-    // A mensagem da marca que mudou o total (o frete recotado ou o total dos produtos); sem
-    // marca, o total mudou sem o servidor dizer (outra aba): a marca nasce aqui, com o texto
-    // sem valor (o resumo já mostra o de agora).
-    const marked =
-      shipping?.confirmMessage ??
-      (productsConfirm?.cents === productsCents ? productsConfirm.message : null)
-    if (!marked) save({ productsConfirm: { cents: productsCents, message: TOTAL_CHANGED } })
-    raise({ message: marked ?? TOTAL_CHANGED, action: 'confirm' })
-    // O Pix que não bate mais com o checkout da tela é cancelado pela rota do Pix aberto (a
-    // regra dela: o QR antigo pode estar aberto no app do banco). A resposta não importa.
-    if (cartID === undefined || !email || !contact || !delivery || !shipping) return
-    void fetchOpenPix({
-      cartID,
-      secret: cartSecret(),
-      email,
-      contact,
-      delivery,
-      shipping: {
-        service: shipping.service,
-        seenCents: shipping.seenCents,
-        seenMaxDays: shipping.maxDays,
-      },
-    })
-  }, [
-    outdated,
-    shown,
-    shipping,
-    productsConfirm,
-    productsCents,
-    save,
-    raise,
-    cartID,
-    email,
-    contact,
-    delivery,
-  ])
+  const { shipping, productsConfirm } = useCheckoutState()
+  // O código que não bate mais com o total de agora não fica na tela (`useOutdatedPix`, no
+  // Pagamento, pede o cancelamento e põe a mensagem com "Confirmar").
+  const visible = pixOutdated(shown, productsCents, shipping, productsConfirm) ? null : shown
 
   /** O código foi gerado neste painel agora (só ele leva o foco ao aparecer). */
   const [fresh, setFresh] = useState(false)

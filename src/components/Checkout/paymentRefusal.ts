@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { formatBRL } from '@/lib/locale'
+
 import type { InitiateOutcome } from './api'
 
 /** O texto do servidor para o Turnstile recusado (spec, Servidor 2): o mesmo sem token. */
@@ -7,6 +9,13 @@ export const ROBOT = 'Não conseguimos confirmar que você não é um robô. Ten
 /** A verificação nem carregou (bloqueador, firewall, sem conexão): o que o cliente pode fazer. */
 export const BLOCKED =
   'Não conseguimos carregar a verificação de segurança. Confira a internet, desative o bloqueador de anúncios para este site e tente de novo.'
+/**
+ * O total dos produtos mudou sem o servidor dizer (o carrinho mudado em outra aba com o código
+ * Pix na tela): texto do dono (07/12/2026), com o total da forma à vista (`totalCents`), como a
+ * frase do frete.
+ */
+export const productsChangedMessage = (totalCents: number) =>
+  `O valor dos produtos mudou. O novo total é ${formatBRL(totalCents)}. Confira e confirme.`
 /** O texto genérico do cliente do pagamento (`api.ts`). */
 export const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
 /** O cartão em envio: no painel dele que voltou à tela e no do Pix (um pagamento por vez). */

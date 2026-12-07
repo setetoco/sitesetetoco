@@ -411,6 +411,13 @@ describe('iniciar pagamento no Mercado Pago', () => {
         // O valor que este Pix cobra (o da tentativa): o QR o mostra, não o resumo da tela.
         totalCents: 11850,
       },
+      // O prazo gravado neste Pix (o da recotação do servidor): a tela o grava, como no Pix
+      // reaberto, para o F5 não mandar outro prazo e cancelar este Pix.
+      days: {
+        prazoMin: tx.shipping!.minDays,
+        prazoMax: tx.shipping!.maxDays,
+        chegaAte: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      },
     })
     // A validade mostrada é a que o Mercado Pago devolveu (aqui, 1 h depois da criação).
     const expires = Date.parse((result as unknown as { pix: { expiresAt: string } }).pix.expiresAt)

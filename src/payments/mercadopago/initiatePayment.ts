@@ -16,7 +16,7 @@ import { cpfSchema } from '@/lib/brFields'
 import { clickSchema, contactSchema, deliverySchema, emailSchema } from '@/lib/checkout/contract'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
-import { shippingForCharge } from '@/lib/checkout/shippingCharge'
+import { shippingDays, shippingForCharge } from '@/lib/checkout/shippingCharge'
 import { formatBRL, TIME_ZONE } from '@/lib/locale'
 import { PAYMENT } from '@/lib/payment'
 import { safeErrorFields } from '@/lib/safeErrorFields'
@@ -822,6 +822,9 @@ export const initiatePayment =
                 // com o código ainda à vista (decisão do dono, 07/12/2026).
                 totalCents: amountCents,
               },
+              // O prazo gravado neste Pix (o da recotação, que pode ser menor que o visto): a tela
+              // o grava, como no Pix reaberto, e o F5 confere com ele (nunca o cancela à toa).
+              days: shippingDays(shipping),
             }
           : {}),
       }

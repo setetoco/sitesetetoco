@@ -25,14 +25,16 @@ export type CheckoutData = {
    */
   shipping: CheckoutShipping | null
   /**
-   * Total dos produtos mudado no servidor (`total_mudou`) e ainda não confirmado: o total e a
-   * mensagem dele (só o valor, nada da cliente). Como a marca do frete: com ela, nem o "Pagar"
-   * nem o "Gerar código Pix" vão ao servidor antes do "Confirmar" (decisão do dono, 07/12/2026).
+   * Total dos produtos mudado e ainda não confirmado: o total e, quando foi o servidor que disse
+   * (`total_mudou`), a mensagem dele (só o valor, nada da cliente); mudado sem o servidor dizer
+   * (o código Pix que não bate mais), sem mensagem: cada forma diz o total dela
+   * (`productsChangedMessage`). Como a marca do frete: com ela, nem o "Pagar" nem o "Gerar
+   * código Pix" vão ao servidor antes do "Confirmar" (decisão do dono, 07/12/2026).
    */
   productsConfirm: ProductsConfirm | null
 }
 
-type ProductsConfirm = { cents: number; message: string }
+type ProductsConfirm = { cents: number; message?: string }
 
 type CheckoutShipping = {
   service: ShippingServiceKey
@@ -126,7 +128,7 @@ const storedShipping = z.preprocess((value) => {
 /** A marca do total dos produtos, como é gravada. */
 const productsConfirmSchema = z.object({
   cents: z.number().int().nonnegative(),
-  message: z.string().min(1).max(300),
+  message: z.string().min(1).max(300).optional(),
 })
 
 /**

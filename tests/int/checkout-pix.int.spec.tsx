@@ -129,6 +129,12 @@ const PIX = {
 const CREATED = { reference: 'ref-pix-1', status: 'pending', pix: PIX }
 /** O Pix criado com outro valor (o servidor cobra o que ele recalculou). */
 const createdFor = (totalCents: number) => ({ ...CREATED, pix: { ...PIX, totalCents } })
+/**
+ * O aviso do total dos produtos mudado sem o servidor dizer (texto do dono, 07/12/2026), com o
+ * total da forma à vista.
+ */
+const productsChanged = (total: string) =>
+  new RegExp(`^O valor dos produtos mudou\\. O novo total é R\\$\\s${total}\\. Confira e confirme\\.$`)
 /** Erro esperado do servidor: o plugin responde 200 com o erro no corpo. */
 const refused = (status: number, message: string, extra: object = {}) => ({
   error: true,
@@ -263,6 +269,22 @@ afterEach(() => {
 })
 
 describe('PixPanel — gerar', () => {
+  // Revisão (07/12/2026): o servidor recotou com prazo menor (aceito sem aviso) e gravou o dele
+  // no Pix; a tela grava o mesmo, senão o F5 mandaria o prazo maior e o Pix seria cancelado.
+  test('o código gerado traz o prazo gravado no Pix: o estado passa a ter esse prazo', async () => {
+    initiate.mockResolvedValue({
+      status: 200,
+      body: { ...CREATED, days: { prazoMin: 3, prazoMax: 5, chegaAte: '2026-12-08' } },
+    })
+    await renderStep()
+    await choosePix()
+    await generate()
+    await settle()
+
+    expect(checkout.shipping).toMatchObject({ minDays: 3, maxDays: 5, chegaAte: '2026-12-08' })
+    expect(within(panel()).getByRole('textbox', { name: 'Código Pix copia e cola' })).toBeTruthy()
+  })
+
   test('o servidor cobra outro valor que o total do resumo: o QR nem aparece, a mensagem e "Confirmar" (decisão do dono, 07/12/2026)', async () => {
     initiate.mockResolvedValue({ status: 200, body: createdFor(7777) })
     await renderStep()
@@ -271,7 +293,7 @@ describe('PixPanel — gerar', () => {
     await settle()
 
     expect(within(panel()).queryByRole('img')).toBeNull()
-    expect(within(panel()).getByText('O total mudou. Confira o novo total e confirme.')).toBeTruthy()
+    expect(within(panel()).getByText(productsChanged('81,90'))).toBeTruthy()
     expect(button('Confirmar')).toBeTruthy()
   })
 
@@ -493,7 +515,6 @@ describe('PixPanel — gerar', () => {
 // mais com o checkout da tela), e a espera dele segue (pago no último instante → Confirmação).
 describe('PixPanel — o QR que não bate mais com o total', () => {
   const FRETE_MUDOU = 'O frete mudou para R$ 31,90. Confira o novo total e confirme.'
-  const TOTAL_MUDOU = 'O total mudou. Confira o novo total e confirme.'
   const code = () => within(panel()).queryByRole('textbox', { name: 'Código Pix copia e cola' })
   const showPix = async () => {
     initiate.mockResolvedValueOnce({ status: 200, body: CREATED })
@@ -544,12 +565,34 @@ describe('PixPanel — o QR que não bate mais com o total', () => {
 
     expect(code()).toBeNull()
     expect(within(panel()).queryByRole('img')).toBeNull()
-    expect(within(panel()).getByText(TOTAL_MUDOU)).toBeTruthy()
+    // o total do Pix de agora (R$ 90,00 − 5% + R$ 24,90), lido pelo leitor de tela (o foco)
+    expect(focusedText()).toMatch(productsChanged('110,40'))
     expect(button('Confirmar')).toBeTruthy()
-    expect(checkout.productsConfirm).toEqual({ cents: 9000, message: TOTAL_MUDOU })
+    // a marca guarda só o total dos produtos: cada forma diz o total dela
+    expect(checkout.productsConfirm).toEqual({ cents: 9000 })
     expect(openPix).toHaveBeenCalledTimes(1)
     // nenhum Total do Pix antigo à vista: só o do resumo (R$ 90,00 − 5% + R$ 24,90)
     expect(panel().textContent).not.toMatch(/81,90/)
+  })
+
+  // Revisão (07/12/2026): com a marca, nenhum código novo sai; o QR à vista é de antes da
+  // recotação, mesmo com o mesmo valor (só o prazo mudou).
+  test('o frete recotado só no prazo (mesmo valor): o QR sai também, e o cancelamento leva o prazo novo', async () => {
+    const PRAZO = 'O prazo de entrega mudou: chega até sex., 4 de dez. Confira e confirme.'
+    await showPix()
+    act(() =>
+      checkout.save({
+        shipping: { ...checkout.shipping!, maxDays: 9, chegaAte: '2026-12-04', confirmMessage: PRAZO },
+      }),
+    )
+    await settle()
+
+    expect(code()).toBeNull()
+    expect(within(panel()).getByText(PRAZO)).toBeTruthy()
+    expect(openPix).toHaveBeenCalledTimes(1)
+    expect(openPix.mock.calls[0]![0]).toMatchObject({
+      shipping: { service: 'pac', seenCents: 2490, seenMaxDays: 9 },
+    })
   })
 
   test('o QR fora da tela segue conferido: pago no último instante → a Confirmação dele', async () => {

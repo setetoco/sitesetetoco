@@ -72,6 +72,8 @@ export type InitiateOutcome =
       status: string
       statusDetail?: string
       pix?: Pix & { ticketUrl?: string }
+      /** O prazo gravado no Pix gerado (o da recotação do servidor), quando vem inteiro. */
+      days?: ShippingDays
     }
   | {
       ok: false
@@ -242,6 +244,7 @@ export async function initiateCheckoutPayment(input: InitiateInput): Promise<Ini
     status,
     ...(isText(statusDetail) ? { statusDetail } : {}),
     ...(pix ? { pix: { ...pix, ...(ticketUrl ? { ticketUrl } : {}) } } : {}),
+    ...(pix ? daysOf(isObject(data.days) ? data.days : undefined) : {}),
   }
 }
 

@@ -28,7 +28,7 @@ import {
 import { CheckoutSteps } from './CheckoutSteps'
 import { CheckoutSummary } from './CheckoutSummary'
 import { DeliveryRecap, DeliveryRecapSkeleton, shippingName } from './DeliveryRecap'
-import { PixPanel, usePixWatch } from './PixPanel'
+import { PixPanel, useOutdatedPix, usePixWatch } from './PixPanel'
 import { cartSecret } from './usePaymentAttempt'
 import { useCheckoutGuard } from './useCheckoutGuard'
 import { useStepHeadingFocus } from './useStepHeadingFocus'
@@ -287,6 +287,9 @@ export function PaymentStep({
     paying: pix.watching || card.paying || cardLost,
   })
   const { lines } = guard
+  // O código Pix que não bate mais com o total de agora: a marca e o cancelamento, também com o
+  // Cartão marcado (o painel do Pix fechado).
+  useOutdatedPix(pix, lines)
   const status = guard.status === 'ready' && pixReopen === 'checking' ? 'checking' : guard.status
   const titleId = useId()
   const group = useId()

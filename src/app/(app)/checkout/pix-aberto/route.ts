@@ -5,10 +5,9 @@ import { z } from 'zod'
 import { MAX_DB_ID } from '@/lib/cart/rules'
 import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
+import { shippingDays } from '@/lib/checkout/shippingCharge'
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
-import { saoPauloDayKey } from '@/lib/locale'
 import { safeErrorFields } from '@/lib/safeErrorFields'
-import { addBusinessDays } from '@/lib/shipping/deliveryDate'
 import { SHIPPING_SERVICES } from '@/lib/shipping/services'
 import { cartCharge, PaymentError } from '@/payments/mercadopago/amount'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
@@ -185,11 +184,7 @@ export async function POST(request: Request): Promise<Response> {
     }
     // O prazo deste Pix (o gravado na tentativa): o resumo mostra o que ele cobra, não o da
     // Entrega (decisão do dono, 07/12/2026); o "chega até" contado de hoje, como na cotação.
-    const days = {
-      prazoMin: shipping.minDays,
-      prazoMax: shipping.maxDays,
-      chegaAte: saoPauloDayKey(addBusinessDays(new Date(), shipping.maxDays)),
-    }
+    const days = shippingDays({ minDays: shipping.minDays, maxDays: shipping.maxDays })
     return Response.json(
       {
         reference,

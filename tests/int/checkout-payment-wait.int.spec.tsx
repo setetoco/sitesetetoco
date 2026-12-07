@@ -254,7 +254,11 @@ describe('PaymentStep — a espera do pagamento com o carrinho relido comprado',
       card: expect.stringMatching(/3x de R\$\s33,20 sem juros/),
       totalAnnounced: expect.stringMatching(/^Total: R\$\s95,87$/),
     })
-    expect(screen.getByText('O total mudou. Confira o novo total e confirme.')).toBeTruthy()
+    expect(
+      screen.getByText(
+        /^O valor dos produtos mudou\. O novo total é R\$\s95,87\. Confira e confirme\.$/,
+      ),
+    ).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Confirmar' })).toBeTruthy()
     // reabrir ao montar, e o cancelamento do Pix que cobra o total de antes
     expect(openPix).toHaveBeenCalledTimes(2)

@@ -1314,6 +1314,35 @@ describe('CardPanel — envio', () => {
       expect(checkout.shipping?.confirmMessage).toBeUndefined()
     })
 
+    // Revisão (07/12/2026): o QR que não bate mais tem o cancelamento pedido mesmo com o painel
+    // do Pix fechado (a cliente pode fechar a aba sem voltar ao Pix).
+    test('QR na tela, o Cartão recebe o frete novo: o cancelamento do Pix antigo é pedido na hora, sem a cliente voltar ao Pix', async () => {
+      api.initiate.mockResolvedValueOnce({
+        ok: true,
+        reference: 'ref-pix',
+        status: 'pending',
+        pix: {
+          qrCode: 'codigo-pix',
+          qrCodeBase64: 'iVBORw0KGgo=',
+          expiresAt: '2099-01-01T00:00:00.000Z',
+          totalCents: 8190,
+        },
+      })
+      api.initiate.mockResolvedValueOnce(freteMudou())
+      await renderStep()
+      await choose('Pix')
+      await generatePix()
+      await settle()
+      api.openPix.mockClear()
+
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+      expect(api.openPix).toHaveBeenCalledTimes(1)
+      expect(api.openPix.mock.calls[0]![0]).toMatchObject({
+        shipping: { service: 'pac', seenCents: 3190 },
+      })
+    })
+
     test('F5 com o frete novo não confirmado: a marca sobrevive, e nem o Cartão nem o Pix vão ao servidor antes do "Confirmar"', async () => {
       api.initiate.mockResolvedValueOnce(freteMudou())
       await renderStep()
@@ -1922,6 +1951,45 @@ describe('CardPanel — envio', () => {
       expect(sent(1)).toMatchObject({ seenProductsCents: 9000 })
       // confirmado: a marca sai do estado
       expect(checkout.productsConfirm).toBeNull()
+    })
+
+    // Texto do dono (07/12/2026), com o total da forma à vista: no Cartão, o total do cartão.
+    test('o carrinho mudou com o QR na tela (marca da tela): o "Pagar" do Cartão diz o total do cartão e pede "Confirmar", sem ir ao servidor', async () => {
+      api.initiate.mockResolvedValueOnce({
+        ok: true,
+        reference: 'ref-pix',
+        status: 'pending',
+        pix: {
+          qrCode: 'codigo-pix',
+          qrCodeBase64: 'iVBORw0KGgo=',
+          expiresAt: '2099-01-01T00:00:00.000Z',
+          totalCents: 8190,
+        },
+      })
+      api.initiate.mockResolvedValueOnce(charged('approved'))
+      await renderStep()
+      await choose('Pix')
+      await generatePix()
+      await settle()
+      act(() => {
+        guard.lines = MORE
+        checkout.save({})
+      })
+      await settle()
+      expect(checkout.productsConfirm).toEqual({ cents: 9000 })
+
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+      expect(api.initiate).toHaveBeenCalledTimes(1)
+      // R$ 90,00 + R$ 24,90 do PAC: o total do cartão, o mesmo do resumo
+      expect(focusedText()).toMatch(
+        /^O valor dos produtos mudou\. O novo total é R\$\s114,90\. Confira e confirme\.$/,
+      )
+
+      await confirmCard()
+      expect(checkout.productsConfirm).toBeNull()
+      expect(await pay()).toBe('resolveu')
+      expect(sent(1)).toMatchObject({ seenProductsCents: 9000 })
     })
 
     test('F5 com o total novo não confirmado: a marca sobrevive, e nem o Cartão nem o Pix vão ao servidor antes do "Confirmar"', async () => {
