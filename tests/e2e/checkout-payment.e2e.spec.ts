@@ -431,6 +431,53 @@ test.describe('Pagamento do checkout', () => {
     ])
   })
 
+  // Um pagamento por vez na tela (decisão do dono, 03/12/2026; G10a-1): com o "Pagar" do
+  // Cartão sem resposta, o painel do Pix mostra o aviso do envio no lugar do botão de gerar.
+  test('Cartão em envio, o Pix marcado: o aviso do envio no lugar do "Gerar código Pix"; axe 1440 e 320 px; recusado o cartão, o botão volta', async ({
+    page,
+  }, testInfo) => {
+    const SENDING = 'Seu pagamento com cartão está sendo enviado. Aguarde a resposta.'
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(INITIATE, async (route) => {
+      await held
+      await route.fulfill({
+        json: {
+          message: 'Pagamento iniciado.',
+          reference: 'ref-e2e',
+          status: 'rejected',
+          statusDetail: 'cc_rejected_other_reason',
+        },
+      })
+    })
+    await openPayment(page)
+    await chooseCard(page)
+    await brick(page).getByRole('button', { name: 'Pagar' }).click()
+    await methods(page).getByRole('radio', { name: 'Pix' }).check()
+
+    const pixPanel = page.locator('[data-slot="pix-panel"]')
+    const notice = pixPanel.getByText(SENDING)
+    await expect(notice).toBeVisible()
+    await expect(pixPanel.getByRole('button', { name: 'Gerar código Pix' })).toHaveCount(0)
+
+    for (const width of [1440, 320] as const) {
+      await page.setViewportSize({ width, height: width === 1440 ? 900 : 800 })
+      await notice.scrollIntoViewIfNeeded()
+      await waitForFiniteAnimations(page)
+      await expectNoAxeViolations(page)
+      expect(await smallTouchTargets(page, '[data-slot="pix-panel"]'), `${width} px`).toEqual([])
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+        `rolagem lateral em ${width} px`,
+      ).toBeLessThanOrEqual(0)
+      await page.screenshot({ path: testInfo.outputPath(`pix-cartao-em-envio-${width}.png`) })
+    }
+
+    release()
+    await expect(notice).toHaveCount(0)
+    await expect(pixPanel.getByRole('button', { name: 'Gerar código Pix' })).toBeVisible()
+  })
+
   test('Cartão: recusado → a mensagem do banco com o foco e o Brick pronto; axe 1440 e 320 px', async ({
     page,
   }) => {
