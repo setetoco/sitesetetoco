@@ -99,10 +99,20 @@ const shippingFields = z.object({
   minDays: z.number().int().nonnegative(),
   maxDays: z.number().int().nonnegative(),
   chegaAte: z.iso.date(),
-  // Fora do formato (grande demais): cai só a marca, nunca a Entrega gravada.
-  confirmMessage: z.string().max(300).optional().catch(undefined),
+  confirmMessage: z.string().max(300).optional(),
 })
 export const shippingSchema = shippingFields.refine(({ minDays, maxDays }) => minDays <= maxDays)
+
+/**
+ * O frete gravado no navegador. A marca de frete não confirmado fora do formato derruba o
+ * frete (falha fechada: o recotado nunca vai ao servidor como visto sem a marca; a cliente
+ * escolhe o frete de novo na Entrega, vendo o preço), nunca o resto da Entrega.
+ */
+const storedShipping = z.preprocess((value) => {
+  const mark = (value as { confirmMessage?: unknown } | null)?.confirmMessage
+  const unreadable = mark !== undefined && (typeof mark !== 'string' || mark.length > 300)
+  return unreadable ? null : value
+}, shippingSchema.nullable())
 
 /** O formato gravado, sem o CPF; o que não passar (velho, corrompido) é descartado. */
 const storedSchema = z.object({
@@ -110,7 +120,7 @@ const storedSchema = z.object({
   email: z.string().nullable(),
   contact: contactSchema.nullable(),
   delivery: deliverySchema.nullable(),
-  shipping: shippingSchema.nullable(),
+  shipping: storedShipping,
 })
 
 /**

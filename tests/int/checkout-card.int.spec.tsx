@@ -1394,18 +1394,21 @@ describe('CardPanel — envio', () => {
       expect(checkout.shipping?.confirmMessage).toBeUndefined()
     })
 
-    test('a mensagem gravada grande demais derruba só a marca, nunca a Entrega', async () => {
+    // Falha fechada: sem a marca legível, o frete recotado nunca vai ao servidor como visto;
+    // a cliente escolhe o frete de novo na Entrega (vendo o preço), com o resto preenchido.
+    test('a marca gravada fora do formato derruba o frete gravado (escolher de novo na Entrega), nunca o resto nem cobra sem confirmar', async () => {
       sessionStorage.setItem(
         'checkout',
         JSON.stringify({
           ...JSON.parse(sessionStorage.getItem('checkout')!),
-          shipping: { ...PAC, confirmMessage: 'x'.repeat(301) },
+          shipping: { ...PAC, seenCents: 3190, confirmMessage: 'x'.repeat(301) },
         }),
       )
       await renderStep()
       expect(checkout.delivery).not.toBeNull()
-      expect(checkout.shipping?.service).toBe('pac')
-      expect(checkout.shipping?.confirmMessage).toBeUndefined()
+      expect(checkout.contact).not.toBeNull()
+      expect(checkout.email).not.toBeNull()
+      expect(checkout.shipping).toBeNull()
     })
 
     test('a marca no navegador guarda só a mensagem do frete (valor e data), nada da cliente', async () => {
