@@ -607,6 +607,39 @@ describe('webhook do Mercado Pago: liquidação', () => {
     })
   })
 
+  // Lote de Minors do fechamento (07/12/2026, dinheiro): aprovado numa tentativa já fechada sem
+  // cobrança (cancelada ou vencida) é dinheiro recebido sem pedido: vai ao log de erro.
+  test.each(['cancelled', 'expired'] as const)(
+    'aprovado numa tentativa já %s → sem pedido, e o log de erro "aprovado sem pedido" só com os ids',
+    async (status) => {
+      const id = nextId()
+      const { tx } = await pending(id, { status })
+      const error = vi.spyOn(payload.logger, 'error')
+      const res = await notify(id)
+      expect(res.status).toBe(200)
+      expect(error.mock.calls.map(([entry]) => entry)).toEqual([
+        {
+          msg: 'Pagamento aprovado sem pedido: conferir e reembolsar',
+          paymentId: id,
+          transactionID: tx.id,
+        },
+      ])
+      expect((await ordersFor(tx.id)).totalDocs).toBe(0)
+      expect((await reload(tx.id)).status).toBe(status)
+    },
+  )
+
+  test('aprovado de novo numa tentativa já paga (webhook repetido) → nada novo, nenhum erro', async () => {
+    const id = nextId()
+    // Produto próprio: o pedido gasta o estoque, que os outros testes contam.
+    const { tx } = await pending(id, { product: await product(5) })
+    expect((await notify(id)).status).toBe(200)
+    const error = vi.spyOn(payload.logger, 'error')
+    expect((await notify(id)).status).toBe(200)
+    expect(error).not.toHaveBeenCalled()
+    expect((await ordersFor(tx.id)).totalDocs).toBe(1)
+  })
+
   test.each(['rejected', 'cancelled', 'pending', 'in_process', 'refunded'])(
     'pagamento %s sem transação → só o aviso "sem tentativa livre" com o id do pagamento, nenhum erro',
     async (status) => {

@@ -366,6 +366,21 @@ async function approve(
     })
     if (!claimed) {
       if (shouldCommit) await commitTransaction(req)
+      // Já paga (webhook repetido, outra liquidação) é o normal. Fechada sem cobrança (cancelada
+      // ou vencida) e aprovada no MP é dinheiro recebido sem pedido: o erro, só com os ids.
+      const now = await payload.findByID({
+        collection: 'transactions',
+        id: transaction.id,
+        depth: 0,
+        disableErrors: true,
+      })
+      if (now?.status === 'cancelled' || now?.status === 'expired') {
+        payload.logger.error({
+          msg: 'Pagamento aprovado sem pedido: conferir e reembolsar',
+          paymentId: String(payment.id),
+          transactionID: transaction.id,
+        })
+      }
       return 'already-settled'
     }
     // Pedido já criado para esta transação (uma gravação antiga a devolveu a `pending`):
