@@ -304,7 +304,7 @@ export async function cancelPix(
 }
 
 /** O alerta do Pix que o cancelamento deixou pagável (passo 3 do dono, 07/12/2026). */
-export const PIX_STILL_PAYABLE = 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)'
+const PIX_STILL_PAYABLE = 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)'
 
 /**
  * O Pix que ficou aberto no MP vai para o log, só com o id da tentativa (nada do cliente):
