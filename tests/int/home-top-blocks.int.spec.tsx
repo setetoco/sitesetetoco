@@ -708,19 +708,9 @@ describe('featureCards no banco: o produto como a home o recebe (defaultPopulate
 
   beforeAll(async () => {
     payload = await getPayload({ config: await config })
-  })
-  // o catálogo de verdade (o unstable_cache é passagem direta nos testes); em cada
-  // teste, porque o `afterEach` global zera o mock
-  beforeEach(async () => {
-    const actual = await vi.importActual<typeof import('@/lib/catalog/load')>('@/lib/catalog/load')
-    catalog.get.mockImplementation(actual.getCatalog)
-  })
-
-  afterAll(async () => {
-    await deleteDocsCreatedSince(startedAt)
-  })
-
-  test('cartão real mostra o "a partir de" do produto, com e sem variação; com 11+ variações, a mais barata fora do join conta', async () => {
+    // A montagem do banco (~30 gravações em sequência) fica aqui, no prazo dos hooks (60 s), e não
+    // no prazo do teste (5 s): com a máquina ou o banco ocupados, ela passava dos 5 s e o teste
+    // falhava sem nada errado (fechamento da etapa 11, 07/12/2026).
     const photo = await fakeMedia(payload, 'Foto do kit de teste')
     const product = (slug: string, data: Record<string, unknown>) =>
       payload.create({
@@ -817,6 +807,19 @@ describe('featureCards no banco: o produto como a home o recebe (defaultPopulate
       draft: false,
       context,
     })
+  })
+  // o catálogo de verdade (o unstable_cache é passagem direta nos testes); em cada
+  // teste, porque o `afterEach` global zera o mock
+  beforeEach(async () => {
+    const actual = await vi.importActual<typeof import('@/lib/catalog/load')>('@/lib/catalog/load')
+    catalog.get.mockImplementation(actual.getCatalog)
+  })
+
+  afterAll(async () => {
+    await deleteDocsCreatedSince(startedAt)
+  })
+
+  test('cartão real mostra o "a partir de" do produto, com e sem variação; com 11+ variações, a mais barata fora do join conta', async () => {
     // a mesma leitura da página pública (src/app/(app)/[slug]/page.tsx, sem rascunho)
     const { docs } = await payload.find({
       collection: 'pages',
