@@ -988,6 +988,7 @@ test.describe('Entrega do checkout', () => {
       'entrada',
     ])
     // sem movimento: a mesma animação de sempre (o nome não troca ao cruzar o lg), sem duração nem espera
+    expect(summary!.name).toBe('entrada')
     expect(summary!.duration + summary!.delay).toBe(0)
   })
 
@@ -1015,7 +1016,17 @@ test.describe('Entrega do checkout', () => {
     await page.setViewportSize({ width: 800, height: 900 })
     await page.reload()
     await expectDeliveryReady(page)
+    // pronta: o resumo já montou (a hora só pode sobrar)
+    const readyAt = await page.evaluate(() => Number(document.timeline.currentTime))
     await waitForFiniteAnimations(page)
+    // a entrada que o resumo teria no lg (o 4º bloco, pelos tokens) já passou desde que a tela
+    // ficou pronta: antes dela, alargar ainda a toca (tokens.css, `entrada-lg-*`)
+    await page.waitForFunction((readyAt) => {
+      const root = getComputedStyle(document.documentElement)
+      const ms = (token: string) => parseFloat(root.getPropertyValue(token))
+      const end = ms('--atraso-entrada') * (3 + 0.75) + ms('--duracao-entrada')
+      return Number(document.timeline.currentTime) - readyAt > end
+    }, readyAt)
     await page.setViewportSize({ width: 1440, height: 900 })
     expect(await summaryEntering(page), 'alargada depois de abrir').toEqual([])
   })

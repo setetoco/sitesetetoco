@@ -366,7 +366,9 @@ html {
 /* A entrada só a partir de `lg` (o resumo do checkout: abaixo dele a linha do resumo fica
    parada no topo). A mesma animação em qualquer largura, sem duração nem espera abaixo de
    `lg`: o nome nunca troca ao cruzar o `lg`. Trocar o nome reinicia a animação (a janela que
-   estreita e alarga, a foto de página inteira do Playwright); mudar só a duração, não. */
+   estreita e alarga, a foto de página inteira do Playwright); mudar só a duração, não, depois
+   de a entrada que o bloco teria no `lg` ter passado (o resumo: ~820 ms desde que a tela fica
+   pronta). Aberta abaixo do `lg` e alargada antes disso, a entrada ainda toca (inofensivo). */
 @utility entrada-lg-* {
   animation: entrada var(--duracao-entrada) var(--ease-padrao) backwards;
   animation-delay: calc(var(--atraso-entrada) * (--value(integer) + 0.75));
