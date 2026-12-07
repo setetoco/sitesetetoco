@@ -223,6 +223,36 @@ const entryOf = (block: Locator) =>
     return { name: 'none', duration: 0, delay: 0 }
   })
 
+/**
+ * As animações em curso no resumo ou acima dele (até o `main`), dois quadros depois de
+ * a janela mudar: o nome e o tempo de cada uma. Vazio = o resumo está parado no lugar.
+ */
+const summaryEntering = (page: Page) =>
+  cartSummary(page).evaluate(
+    (el) =>
+      new Promise<string[]>((resolve) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            const running: string[] = []
+            for (
+              let node: Element | null = el;
+              node && node.tagName !== 'MAIN';
+              node = node.parentElement
+            ) {
+              for (const animation of node.getAnimations()) {
+                if (animation.playState === 'running') {
+                  running.push(
+                    `${(animation as CSSAnimation).animationName} t=${Math.round(Number(animation.currentTime))}`,
+                  )
+                }
+              }
+            }
+            resolve(running)
+          }),
+        ),
+      ),
+  )
+
 /** O Rio na tela: a linha do lugar com o CEP, PAC e SEDEX do servidor falso. */
 async function expectRioAddress(page: Page) {
   await expect(cepPlace(page)).toBeVisible()
@@ -957,7 +987,37 @@ test.describe('Entrega do checkout', () => {
       'entrada',
       'entrada',
     ])
-    expect(summary!.name).toBe('none')
+    // sem movimento: a mesma animação de sempre (o nome não troca ao cruzar o lg), sem duração nem espera
+    expect(summary!.duration + summary!.delay).toBe(0)
+  })
+
+  test('o resumo entra uma vez só: mudar a altura, cruzar o lg e a foto de página inteira não o fazem entrar de novo', async ({
+    page,
+  }) => {
+    await openDelivery(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await waitForFiniteAnimations(page)
+    // a altura (controle), o lg de ida e volta e a foto de página inteira (o Playwright
+    // redimensiona a janela por um instante: a tela cruza o lg)
+    for (const [step, size] of [
+      ['altura menor', { width: 1440, height: 600 }],
+      ['altura de volta', { width: 1440, height: 900 }],
+      ['abaixo do lg', { width: 800, height: 900 }],
+      ['de volta ao lg', { width: 1440, height: 900 }],
+    ] as const) {
+      await page.setViewportSize(size)
+      expect(await summaryEntering(page), step).toEqual([])
+    }
+    await page.screenshot({ fullPage: true })
+    expect(await summaryEntering(page), 'foto de página inteira').toEqual([])
+
+    // aberta abaixo do lg e alargada depois: o resumo não entra atrasado
+    await page.setViewportSize({ width: 800, height: 900 })
+    await page.reload()
+    await expectDeliveryReady(page)
+    await waitForFiniteAnimations(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    expect(await summaryEntering(page), 'alargada depois de abrir').toEqual([])
   })
 
   test('pronta, nada entra de novo: o endereço que aparece e a escolha do frete não reanimam', async ({
