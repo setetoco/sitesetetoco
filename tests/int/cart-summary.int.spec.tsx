@@ -90,6 +90,16 @@ describe('CartSummary — resumo do pedido', () => {
     expect(box.getByText(priceText({ cents: 7470, variant: 'installments' }))).toBeTruthy()
   })
 
+  // Decisão 7 do dono (07/12/2026): só linhas acima do estoque (fora do subtotal) → nada
+  // a pagar no Pix; "R$ 0,00 no Pix" sai. O Subtotal e o Total continuam em R$ 0,00.
+  test('subtotal R$ 0,00 → sem a linha do Pix; Subtotal e Total continuam', () => {
+    render(<CartSummary subtotalCents={0} canCheckout={false} />)
+    const box = within(summary())
+    expect(box.queryByText(/no Pix/)).toBeNull()
+    expect(box.getByText('Subtotal').parentElement?.textContent).toBe(`Subtotal${formatBRL(0)}`)
+    expect(box.getByText('Total').parentElement?.textContent).toBe(`Total${formatBRL(0)}`)
+  })
+
   test('dourado "Finalizar compra" → /checkout/entrega e "Continuar comprando" → /shop', () => {
     render(<CartSummary subtotalCents={7470} canCheckout />)
     const box = within(summary())

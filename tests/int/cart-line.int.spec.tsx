@@ -180,21 +180,21 @@ describe('CartLine — acima do estoque', () => {
   const over = line({ status: 'overStock', quantity: 3, max: 2, itemStock: 2, lineCents: 7470 })
   const OTHER_LINE = 'Este item já está em outra linha do carrinho. Remova esta linha.'
 
-  test('"Só N disponíveis. Diminua a quantidade.", nunca "Sem estoque"', () => {
+  test('"Só N disponíveis. Diminua a quantidade para somar ao total.", nunca "Sem estoque"', () => {
     renderLine(over)
-    expect(screen.getByText('Só 2 disponíveis. Diminua a quantidade.')).toBeTruthy()
+    expect(screen.getByText('Só 2 disponíveis. Diminua a quantidade para somar ao total.')).toBeTruthy()
     expect(screen.queryByText('Sem estoque')).toBeNull()
     expect(screen.queryByText(/Máximo disponível/)).toBeNull()
   })
 
   test('com 1 disponível, no singular', () => {
     renderLine(line({ status: 'overStock', quantity: 3, max: 1, itemStock: 1, lineCents: 7470 }))
-    expect(screen.getByText('Só 1 disponível. Diminua a quantidade.')).toBeTruthy()
+    expect(screen.getByText('Só 1 disponível. Diminua a quantidade para somar ao total.')).toBeTruthy()
   })
 
   test('o motivo fica ligado aos botões', () => {
     renderLine(over)
-    const reason = screen.getByText('Só 2 disponíveis. Diminua a quantidade.')
+    const reason = screen.getByText('Só 2 disponíveis. Diminua a quantidade para somar ao total.')
     expect((plus().getAttribute('aria-describedby') ?? '').split(' ')).toContain(reason.id)
   })
 
@@ -214,9 +214,9 @@ describe('CartLine — acima do estoque', () => {
       ['A = 5 (com B = 1)', { quantity: 5, max: 4 }],
       ['A = 3 (com B = 3)', { quantity: 3, max: 2 }],
       ['B = 2 (com A = 5): sem lugar, mas ainda pode diminuir', { quantity: 2, max: 0 }],
-    ])('%s: "Só 5 disponíveis. Diminua a quantidade."', (_, numbers) => {
+    ])('%s: "Só 5 disponíveis. Diminua a quantidade para somar ao total."', (_, numbers) => {
       renderLine(line({ status: 'overStock', itemStock: 5, ...numbers }))
-      expect(screen.getByText('Só 5 disponíveis. Diminua a quantidade.')).toBeTruthy()
+      expect(screen.getByText('Só 5 disponíveis. Diminua a quantidade para somar ao total.')).toBeTruthy()
       expect(screen.queryByText(OTHER_LINE)).toBeNull()
       expect(minus().hasAttribute('aria-disabled')).toBe(false)
     })

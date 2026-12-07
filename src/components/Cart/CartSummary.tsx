@@ -345,14 +345,16 @@ export function CartSummary({
               cents={pixCents}
               className="text-right text-pretty text-texto-secundario"
             />
-          ) : (
+          ) : subtotalCents > 0 ? (
+            // Nada a pagar (só linhas acima do estoque, fora do subtotal): sem "R$ 0,00 no Pix"
+            // (decisão do dono, 07/12/2026).
             <Price
               as="p"
               variant="pix"
               cents={subtotalCents}
               className="text-right text-texto-secundario"
             />
-          )}
+          ) : null}
           <Price
             as="p"
             variant="installments"

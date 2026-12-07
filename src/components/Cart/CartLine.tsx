@@ -13,14 +13,15 @@ import type { useCartActions } from './useCartActions'
 
 /**
  * Linha acima do estoque: o cliente sabe quanto há do item (o estoque inteiro,
- * não o que sobra para esta linha) e o que fazer. Com 1 unidade e sem lugar
+ * não o que sobra para esta linha), o que fazer e por que ela não está no total
+ * (texto do dono, 07/12/2026). Com 1 unidade e sem lugar
  * (`max` 0), o estoque está em outra linha do mesmo item: não há como diminuir,
  * só remover.
  */
 const overStockReason = ({ quantity, max, itemStock }: CartLineData) =>
   quantity === 1 && max === 0
     ? 'Este item já está em outra linha do carrinho. Remova esta linha.'
-    : `Só ${itemStock} ${itemStock === 1 ? 'disponível' : 'disponíveis'}. Diminua a quantidade.`
+    : `Só ${itemStock} ${itemStock === 1 ? 'disponível' : 'disponíveis'}. Diminua a quantidade para somar ao total.`
 
 type Props = {
   line: CartLineData

@@ -687,7 +687,9 @@ test.describe('carrinho: estoque que mudou depois de adicionar', () => {
       await plus(line).click()
       await expect(page.getByText(QUANTITY_FAILURE)).toBeVisible()
       await expectQuantity(line, GUIDE.title, 4)
-      const overStock = line.getByText('Só 2 disponíveis. Diminua a quantidade.')
+      const overStock = line.getByText(
+        'Só 2 disponíveis. Diminua a quantidade para somar ao total.',
+      )
       await expect(overStock).toBeVisible()
       await expectOnlyToast(page, QUANTITY_FAILURE)
       await expect(plus(line)).toHaveAttribute('aria-disabled', 'true')
@@ -702,6 +704,8 @@ test.describe('carrinho: estoque que mudou depois de adicionar', () => {
       await expect(page.getByText(itemsLabel(3), { exact: true })).toBeVisible()
       await expect(subtotalOf(summary(page))).toHaveText('SubtotalR$ 0,00')
       await expect(totalOf(summary(page))).toHaveText('TotalR$ 0,00')
+      // nada a pagar no Pix: a linha sai (decisão do dono, 07/12/2026)
+      await expect(summary(page).getByText(/no Pix/)).toHaveCount(0)
       await expectCheckoutLocked(page.getByRole('main'), true)
 
       // Celular: a barra presa segue a mesma trava (o motivo é o do resumo).
@@ -722,7 +726,9 @@ test.describe('carrinho: estoque que mudou depois de adicionar', () => {
       await headerCart(page).click()
       const panel = miniCart(page)
       const miniLine = cartLine(panel.getByRole('list', { name: 'Itens do carrinho' }), GUIDE.title)
-      await expect(miniLine.getByText('Só 2 disponíveis. Diminua a quantidade.')).toBeVisible()
+      await expect(
+        miniLine.getByText('Só 2 disponíveis. Diminua a quantidade para somar ao total.'),
+      ).toBeVisible()
       await expect(subtotalOf(panel)).toHaveText('SubtotalR$ 0,00')
       await expectCheckoutLocked(panel, true)
 
