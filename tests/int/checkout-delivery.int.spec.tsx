@@ -151,6 +151,23 @@ function fillValid({ number = true, email = true, state = true } = {}) {
 
 let local: ReturnType<typeof memoryStorage>
 
+/**
+ * Toda escrita no `localStorage` a partir daqui: gravar, apagar e chave posta direto no
+ * objeto. Sem escrita nenhuma, devolve `NO_WRITES` (espiar só o `setItem` deixaria passar o
+ * `removeItem` que apaga o CEP do carrinho).
+ */
+function watchLocal() {
+  const setItem = vi.spyOn(local, 'setItem')
+  const removeItem = vi.spyOn(local, 'removeItem')
+  const own = Object.keys(local)
+  return () => ({
+    setItem: setItem.mock.calls,
+    removeItem: removeItem.mock.calls,
+    added: Object.keys(local).filter((key) => !own.includes(key)),
+  })
+}
+const NO_WRITES = { setItem: [], removeItem: [], added: [] }
+
 /** O jsdom não tem `ResizeObserver` (a caixa do Radix mede o input escondido do formulário). */
 class NoResizeObserver {
   observe() {}
@@ -281,6 +298,7 @@ describe('DeliveryForm: valores iniciais (spec "Telas" 14)', () => {
         shipping: null,
       }),
     )
+    const consoleError = vi.spyOn(console, 'error')
     const container = document.createElement('div')
     container.innerHTML = renderToString(page())
     document.body.append(container)
@@ -288,6 +306,8 @@ describe('DeliveryForm: valores iniciais (spec "Telas" 14)', () => {
     expect(field('Nome completo').value).toBe('Maria Silva')
     expect(field('Comece pelo CEP').value).toBe('01310-100')
     expect(field('CPF').value).toBe('')
+    // o HTML do servidor e o 1º desenho do navegador são iguais: o React não avisa diferença
+    expect(consoleError).not.toHaveBeenCalled()
   })
 
   test('aplica uma vez só: o que o cliente digitou ou apagou fica', () => {
@@ -303,8 +323,9 @@ describe('DeliveryForm: valores iniciais (spec "Telas" 14)', () => {
   })
 
   test('CEP do carrinho (localStorage["frete"]); o do estado vence; nada é gravado lá', () => {
-    local.setItem('frete', JSON.stringify({ cep: '09010000', servico: 'pac' }))
-    const setItem = vi.spyOn(local, 'setItem')
+    const frete = JSON.stringify({ cep: '09010000', servico: 'pac' })
+    local.setItem('frete', frete)
+    const writes = watchLocal()
     const first = render(page())
     expect(field('Comece pelo CEP').value).toBe('09010-000')
     first.unmount()
@@ -313,7 +334,8 @@ describe('DeliveryForm: valores iniciais (spec "Telas" 14)', () => {
     act(() => checkout.save({ delivery: DELIVERY }))
     rerender(page())
     expect(field('Comece pelo CEP').value).toBe('01310-100')
-    expect(setItem).not.toHaveBeenCalled()
+    expect(writes()).toEqual(NO_WRITES)
+    expect(local.getItem('frete')).toBe(frete)
   })
 })
 
@@ -563,6 +585,17 @@ describe('DeliveryForm: envio válido', () => {
     for (const key of Object.keys(checkout.delivery ?? {})) {
       expect(Object.hasOwn(deliverySchema.shape, key)).toBe(true)
     }
+    // o topo do estado: só os 5 dados do checkout (nenhum campo do formulário solto nele)
+    const data = Object.entries(checkout).filter(
+      ([key, value]) => typeof value !== 'function' && key !== 'hydrated',
+    )
+    expect(data.map(([key]) => key).sort()).toEqual([
+      'contact',
+      'cpf',
+      'delivery',
+      'email',
+      'shipping',
+    ])
     expect(sessionStorage.getItem('checkout')).not.toContain(CPF)
     // 13C3B: o frete escolhido e o valor que o cliente viu
     expect(checkout.shipping).toEqual({
@@ -598,14 +631,27 @@ describe('DeliveryForm: envio válido', () => {
     }
   })
 
-  test('nada pessoal vai ao localStorage', async () => {
-    const setItem = vi.spyOn(local, 'setItem')
+  test('nada pessoal vai ao localStorage: digitando, saindo de cada campo e enviando', async () => {
+    const writes = watchLocal()
     render(shop())
     await chooseShipping()
     fillValid()
+    for (const control of [...screen.getAllByRole('textbox'), screen.getByRole('combobox')]) {
+      fireEvent.blur(control)
+    }
     await submit()
     await waitFor(() => expect(router.push).toHaveBeenCalled())
-    expect(setItem).not.toHaveBeenCalled()
+    expect(writes()).toEqual(NO_WRITES)
+  })
+
+  test('o e-mail vai sem os espaços das pontas', async () => {
+    render(shop())
+    await chooseShipping()
+    fillValid({ email: false })
+    change('E-mail', `  ${EMAIL}  `)
+    await submit()
+    await waitFor(() => expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/pagamento'))
+    expect(checkout.email).toBe(EMAIL)
   })
 })
 
@@ -640,6 +686,25 @@ describe('DeliveryForm: cliente logado', () => {
     rerender(page())
     expect(field('E-mail').value).toBe(ACCOUNT_EMAIL)
     expect(field('E-mail').readOnly).toBe(true)
+  })
+
+  test('o login chega depois, com outro e-mail já no estado: o da conta troca o do estado e vai no envio', async () => {
+    auth.user = undefined
+    const { rerender } = render(shop(false))
+    act(() => checkout.save({ email: EMAIL }))
+    rerender(shop())
+    expect(field('E-mail').value).toBe(EMAIL)
+    expect(field('E-mail').readOnly).toBe(false)
+    auth.user = { email: ACCOUNT_EMAIL }
+    rerender(shop())
+    expect(field('E-mail').value).toBe(ACCOUNT_EMAIL)
+    expect(field('E-mail').readOnly).toBe(true)
+
+    await chooseShipping()
+    fillValid({ email: false })
+    await submit()
+    await waitFor(() => expect(router.push).toHaveBeenCalled())
+    expect(checkout.email).toBe(ACCOUNT_EMAIL)
   })
 })
 
@@ -1206,8 +1271,24 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     expect(route).not.toHaveBeenCalled()
   })
 
+  test('CEP do carrinho (localStorage["frete"]): cota ao abrir e mostra o endereço, sem mover o foco', async () => {
+    local.setItem('frete', JSON.stringify({ cep: '01310100' }))
+    route.mockResolvedValue(ok(PAULISTA))
+    render(shop())
+    await revealed()
+    expect(route).toHaveBeenCalledExactlyOnceWith({
+      cep: '01310100',
+      itens: [{ produto: 7, variacao: 21, quantidade: 2 }],
+    })
+    expectAddressVisible()
+    expectAddress('Avenida Paulista', 'Bela Vista', 'São Paulo', 'SP')
+    expect(placeLine()!.textContent).toBe('Bela Vista, São Paulo — SP · CEP 01310-100')
+    // o cliente não estava no CEP: a resposta não leva o foco a lugar nenhum
+    expect(document.activeElement).toBe(document.body)
+  })
+
   test('com a cotação do frete, nada é gravado no localStorage: da resposta ao envio (o "frete" é só leitura)', async () => {
-    const setItem = vi.spyOn(local, 'setItem')
+    const writes = watchLocal()
     route.mockResolvedValue(ok(PAULISTA))
     render(shop())
     fillIdentification()
@@ -1219,7 +1300,7 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     pick('PAC')
     await submit()
     await waitFor(() => expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/pagamento'))
-    expect(setItem).not.toHaveBeenCalled()
+    expect(writes()).toEqual(NO_WRITES)
     expect(local.getItem('frete')).toBeNull()
   })
 
