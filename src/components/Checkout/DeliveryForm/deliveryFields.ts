@@ -1,0 +1,195 @@
+import { zodResolver } from '@hookform/resolvers/zod'
+import type { RefObject } from 'react'
+import type { Resolver } from 'react-hook-form'
+import { z } from 'zod'
+
+import { readSaved } from '@/components/Cart/useShippingQuote'
+import { cpfSchema } from '@/lib/brFields'
+import { contactSchema, deliverySchema, emailSchema } from '@/lib/checkout/contract'
+
+import type { CheckoutData } from '../CheckoutState'
+
+/** Os campos do formulário da Entrega: textos, esquema, rótulos, ordem e valores iniciais. */
+
+/** O número de quem marca "Sem número" (o contrato aceita; a etiqueta sai com ele). */
+const NO_NUMBER = 'S/N'
+
+const ACCOUNT_HINT = 'É o e-mail da sua conta e não muda aqui.'
+
+const CEP_SEARCH_URL = 'https://buscacepinter.correios.com.br/app/endereco/index.php'
+
+const CHOOSE_SHIPPING = 'Escolha uma forma de envio.'
+
+/** Um CEP inteiro como as pessoas o escrevem e colam: 01310100, 01310-100 ou 01.310-100. */
+const CEP_SHAPE = /^\d{2}\.?\d{3}-?\d{3}$/
+
+/** O envio válido com o endereço escondido só mostra o endereço: o aviso diz por quê. */
+const CONFIRM_ADDRESS = 'Confira o endereço antes de continuar.'
+
+/**
+ * O e-mail vazio tem mensagem própria; a regra é a do contrato (`emailSchema`, a mesma
+ * do servidor). Os outros campos: os esquemas do contrato e o do CPF. A UF nasce vazia no
+ * `select` (texto) e só passa se for uma das 27.
+ */
+const schema = z.object({
+  email: z.string().trim().min(1, 'Digite seu e-mail.').pipe(emailSchema),
+  ...contactSchema.shape,
+  cpf: cpfSchema,
+  ...deliverySchema.shape,
+  state: z.string().pipe(deliverySchema.shape.state),
+  // A caixa "Sem número": fica no formulário (o `knownFields` a deixa fora do estado).
+  noNumber: z.boolean(),
+})
+
+type Values = z.input<typeof schema>
+/** Os campos com texto (com rótulo, id e erro). */
+type Name = Exclude<keyof Values, 'noNumber'>
+
+/**
+ * O rótulo de cada campo: na tela (os opcionais com "(opcional)") e, no resumo de erros, na
+ * frente do erro que sozinho não diz qual campo corrigir. O CEP grande tem rótulo próprio.
+ */
+const LABEL: Record<Exclude<Name, 'postalCode'>, string> = {
+  email: 'E-mail',
+  name: 'Nome completo',
+  phone: 'Celular / WhatsApp',
+  cpf: 'CPF',
+  street: 'Rua / Avenida',
+  number: 'Número',
+  complement: 'Complemento',
+  district: 'Bairro',
+  city: 'Cidade',
+  state: 'UF',
+  recipient: 'Quem vai receber',
+  reference: 'Ponto de referência',
+}
+const optional = (label: string) => `${label} (opcional)`
+
+/** Valores vazios, na ordem dos campos na tela: a ordem do resumo de erros. */
+const EMPTY: Record<Name, string> = {
+  email: '',
+  name: '',
+  phone: '',
+  cpf: '',
+  postalCode: '',
+  street: '',
+  number: '',
+  complement: '',
+  district: '',
+  city: '',
+  state: '',
+  recipient: '',
+  reference: '',
+}
+const FIELD_ORDER = Object.keys(EMPTY) as Name[]
+
+/** Os campos do cartão Endereço abaixo do CEP: escondidos até haver endereço. */
+const ADDRESS_FIELDS: Name[] = [
+  'street',
+  'number',
+  'complement',
+  'district',
+  'city',
+  'state',
+  'recipient',
+  'reference',
+]
+
+/** O que a consulta do CEP preenche (`local` da cotação). */
+type FilledName = 'street' | 'district' | 'city' | 'state'
+
+/** A UF só se for uma das 27: a regra do contrato. */
+const isUf = (uf: string) => deliverySchema.shape.state.safeParse(uf).success
+
+/** O que o `resolver` lê a cada validação (o `context` do useForm). */
+type Validation = {
+  /** O CEP que a rota recusou e a mensagem dela, enquanto essa for a resposta na tela. */
+  rejected: RefObject<{ cep: string; message: string } | null>
+}
+
+const validate = zodResolver(schema)
+
+/**
+ * O erro da rota ("CEP não encontrado…") é daquele CEP: o blur e o envio o
+ * mantêm enquanto o campo tiver o CEP recusado. Sem isto, a validação o
+ * apagava (o CEP tem 8 números válidos) e o envio passaria.
+ */
+const resolver: Resolver<Values, Validation, z.output<typeof schema>> = async (
+  values,
+  validation,
+  options,
+) => {
+  const result = await validate(values, validation, options)
+  const rejected = validation?.rejected.current
+  if (!rejected || values.postalCode !== rejected.cep) return result
+  return {
+    values: {},
+    errors: { ...result.errors, postalCode: { type: 'server', message: rejected.message } },
+  }
+}
+
+/** O código do erro do Zod (o `type` do erro no react-hook-form). */
+type IssueCode = z.core.$ZodIssue['code']
+
+/**
+ * Textos só do resumo de erros: longe do campo, "Obrigatório." e "Selecione."
+ * não dizem qual campo corrigir (WCAG 2.4.4). Ao lado do campo fica o texto do
+ * contrato (o rótulo já diz qual é). Valem para o erro de campo vazio (`type`:
+ * o código do Zod).
+ */
+const SUMMARY_TEXT: Partial<Record<Name, { type: IssueCode; message: string }>> = {
+  number: { type: 'too_small', message: 'Digite o número ou marque "Sem número".' },
+  state: { type: 'invalid_value', message: 'Selecione a UF.' },
+}
+/** O limite de caracteres ("Use no máximo N caracteres."): no resumo, com o rótulo na frente. */
+const TOO_LONG: IssueCode = 'too_big'
+
+/** O texto do erro de um campo no resumo: o próprio do resumo, o do limite com o rótulo, ou o do campo. */
+function summaryText(name: Name, error: { type?: string | number; message?: string }) {
+  const own = SUMMARY_TEXT[name]
+  if (own && own.type === error.type) return own.message
+  const message = error.message ?? ''
+  if (error.type !== TOO_LONG || name === 'postalCode') return message
+  return `${LABEL[name]}: ${message.charAt(0).toLowerCase()}${message.slice(1)}`
+}
+
+/** O rádio marcado do grupo de opções de envio (achado pelo id da 1ª opção); `null` sem escolha. */
+const checkedOption = (firstOptionId: string) =>
+  document
+    .getElementById(firstOptionId)
+    ?.closest('[role="radiogroup"]')
+    ?.querySelector<HTMLElement>('input:checked') ?? null
+
+/**
+ * De onde cada campo nasce ("Alterar" e F5, spec "Telas" 14): o estado do
+ * checkout (o CPF só se ainda estiver em memória) e o e-mail da conta, que
+ * vence. Sem CEP no estado, o do carrinho (`localStorage['frete']`, só leitura).
+ */
+const startValues = (data: CheckoutData, accountEmail: string | undefined): Partial<Values> => ({
+  ...data.contact,
+  ...data.delivery,
+  email: accountEmail ?? data.email ?? undefined,
+  cpf: data.cpf ?? undefined,
+  postalCode: data.delivery?.postalCode ?? readSaved()?.cep,
+})
+
+export {
+  NO_NUMBER,
+  ACCOUNT_HINT,
+  CEP_SEARCH_URL,
+  CHOOSE_SHIPPING,
+  CEP_SHAPE,
+  CONFIRM_ADDRESS,
+  schema,
+  LABEL,
+  optional,
+  EMPTY,
+  FIELD_ORDER,
+  ADDRESS_FIELDS,
+  isUf,
+  resolver,
+  summaryText,
+  checkedOption,
+  startValues,
+}
+export type { Values, Name, FilledName, Validation }
