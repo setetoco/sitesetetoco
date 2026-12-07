@@ -143,6 +143,7 @@ Como ler este arquivo:
    - Da etapa 7: o dono revisa a lista de sinônimos da busca (global "Catálogo"; a do seed é `catalogSettingsData`, em `src/endpoints/seed/index.ts`).
 23. Domínio, hospedagem, nota fiscal — dono da loja (escopo 11, 17)
    - Avaliar o plugin ou MCP oficial da Cloudflare para o Claude Code (decisão do dono, 24/11/2026): conferir na documentação oficial qual existe; usar no DNS do domínio e nas chaves reais do Turnstile (etapa 24); leitura e criação livres, apagar ou mudar DNS só com OK do dono a cada vez (regra do Neon). Instalar só com o OK dele e registrar no `docs/claude-tools.md`.
+   - Do checkout (etapa 11, G10a-1, 06/12/2026): a tela espera até 70 s pela resposta do pagamento (`INITIATE_DEADLINE_MS`, `src/components/Checkout/api.ts`), porque o caminho mais longo do servidor, com uma tentativa anterior a conferir, soma 59 s (anti-robô 5 + frete 8 + leitura no Mercado Pago 21 + criação 25; o teste soma os tetos do código). O tempo máximo de uma função na hospedagem precisa passar disso; conferir ao escolher o plano.
    - Do checkout (etapa 11, Tarefa 8): a trava de 1 leitura do Mercado Pago a cada 10 s por referência do `GET /checkout/estado` fica na memória do processo (`src/lib/checkout/status.ts:29` e `:40`): na hospedagem serverless vale por instância (mais leituras ao Mercado Pago; nenhum risco de dinheiro). Conferir ao escolher a hospedagem.
 24. Checklist + compra real (escopo 39)
    - `pnpm check:launch` sai 0 (sem sobra do exemplo; ver abaixo)
