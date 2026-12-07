@@ -162,8 +162,9 @@ describe('DeliveryStep — pela guarda', () => {
     renderStep()
     expect(deliveryForm()).toBeTruthy()
     expect(screen.getAllByRole('complementary', { name: 'Resumo do pedido' })).toHaveLength(1)
-    // as linhas da guarda
+    // as linhas da guarda, com o produto delas
     expect(within(summary()!).getAllByRole('listitem')).toHaveLength(LINES.length)
+    expect(within(summary()!).getAllByRole('listitem')[0]!.textContent).toContain('Vela de 7 dias')
     expect(skeleton()).toBeNull()
   })
 
