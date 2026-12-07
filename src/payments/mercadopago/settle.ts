@@ -7,6 +7,7 @@ import {
 } from 'payload'
 
 import { lockCart } from '@/collections/Carts/lockCart'
+import { versionOf } from '@/fields/checkoutVersion'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { DOUBLE_PAYMENT, STOCK_ISSUE } from '@/lib/orderIssue'
 import { idOf } from '@/lib/product/stock'
@@ -477,6 +478,8 @@ const lineKey = (line: { product?: unknown; variant?: unknown }) =>
  *   07/12/2026): cada item e variação na quantidade paga, das linhas em ordem; a linha que
  *   chega a 0 sai. Nada sobra: o carrinho vira comprado, como sempre. Sobra o que entrou
  *   depois: o carrinho fica aberto com ele, para outra compra.
+ * Em todo pagamento normal (com sobra, comprado inteiro ou sem nada a tirar), a versão do
+ * carrinho sobe (`checkoutVersion`, nula = 0); o pagamento em dobro não a muda.
  * Uma vez só: só a liquidação que tomou a tentativa (`processing`) chega aqui, na mesma
  * transação do pedido. A gravação é direta no banco (sem os hooks do carrinho): a conferência
  * de estoque e o subtotal do plugin poderiam recusar um pagamento já recebido.
@@ -501,6 +504,7 @@ async function settleCart(
     where: { id: { equals: cartID } },
     req,
   })
+  const nextVersion = versionOf(cart?.checkoutVersion) + 1
   const owed = new Map<string, number>()
   for (const line of paid) owed.set(lineKey(line), (owed.get(lineKey(line)) ?? 0) + line.quantity)
   const left: NonNullable<Cart['items']> = []
@@ -514,7 +518,7 @@ async function settleCart(
     await payload.db.updateOne({
       collection: 'carts',
       where: { and: [{ id: { equals: cartID } }, { purchasedAt: { exists: false } }] },
-      data: { purchasedAt: new Date().toISOString() },
+      data: { purchasedAt: new Date().toISOString(), checkoutVersion: nextVersion },
       options: { atomic: true },
       req,
     })
@@ -531,6 +535,7 @@ async function settleCart(
         quantity: line.quantity,
       })),
       subtotal: await subtotalOf(req, left),
+      checkoutVersion: nextVersion,
     },
     req,
   })

@@ -9,6 +9,7 @@ import {
 import { z } from 'zod'
 
 import { lockCart } from '@/collections/Carts/lockCart'
+import { versionOf } from '@/fields/checkoutVersion'
 import { brand } from '@/lib/brand'
 import { cpfSchema } from '@/lib/brFields'
 import { clickSchema, contactSchema, deliverySchema, emailSchema } from '@/lib/checkout/contract'
@@ -560,17 +561,31 @@ async function createAttempt(
       where: { id: { equals: cartID } },
       req,
     })
-    if (!current || !sameItems(current.items ?? [], data.items ?? [])) {
+    if (!current) throw new PaymentError(PURCHASED, 409)
+    // Um pagamento aprovado na versão de agora do carrinho não passou pela liquidação (ela sobe
+    // a versão em todo pedido normal): o carrinho foi pago e nada saiu dele → "já comprado",
+    // nunca cobrar de novo (nulo = 0 nos dois lados; decisão do dono, 07/12/2026).
+    const version = versionOf(current.checkoutVersion)
+    const docs = await attemptsOf(req, cartID, ['pending', 'processing', 'succeeded'])
+    if (docs.some((tx) => tx.status === 'succeeded' && versionOf(tx.cartVersion) === version)) {
+      throw new PaymentError(PURCHASED, 409)
+    }
+    if (!sameItems(current.items ?? [], data.items ?? [])) {
       throw await purchasedOrChanged(req, cartID)
     }
-    const docs = await attemptsOf(req, cartID, ['pending', 'processing'])
+    const open = docs.filter((tx) => tx.status !== 'succeeded')
     // A recusa aponta para a tentativa que a causou.
-    const confirmingTx = docs.find((tx) => tx.status === 'processing' || isCard(tx))
+    const confirmingTx = open.find((tx) => tx.status === 'processing' || isCard(tx))
     if (confirmingTx) throw confirming(confirmingTx.mercadopago?.reference)
-    const ongoingTx = docs.find((tx) => !tx.mercadopago?.paymentId || !settled.has(tx.id))
+    const ongoingTx = open.find((tx) => !tx.mercadopago?.paymentId || !settled.has(tx.id))
     if (ongoingTx) throw inProgress(ongoingTx.mercadopago?.reference)
 
-    const transaction = await payload.create({ collection: 'transactions', data, req })
+    const transaction = await payload.create({
+      collection: 'transactions',
+      // A versão do carrinho em que a tentativa nasce (src/fields/checkoutVersion.ts).
+      data: { ...data, cartVersion: version },
+      req,
+    })
     if (shouldCommit) await commitTransaction(req)
     return transaction
   } catch (error) {

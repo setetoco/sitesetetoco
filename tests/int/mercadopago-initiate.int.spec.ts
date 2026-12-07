@@ -1397,15 +1397,6 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
       const { cart, old } = await unansweredAttempt(3)
       search = async () => {
         await payload.update({ collection: 'transactions', id: old.id, data: { status } })
-        // Aprovada pelo webhook, o carrinho (igual ao retrato pago) vira comprado na mesma
-        // liquidação: desde 07/12/2026 não existe tentativa paga com o carrinho intocado.
-        if (status === 'succeeded') {
-          await payload.db.updateOne({
-            collection: 'carts',
-            where: { id: { equals: cart.id } },
-            data: { purchasedAt: new Date().toISOString() },
-          })
-        }
         return []
       }
       const { result, txs } = await initiateOn(cart, PIX)
@@ -1483,21 +1474,12 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
               data: { purchasedAt: new Date().toISOString() },
               options: { atomic: true },
             })
-          : // Paga pelo webhook: o carrinho (igual ao retrato pago) vira comprado na mesma
-            // liquidação (desde 07/12/2026 não existe tentativa paga com o carrinho intocado).
-            Promise.all([
-              payload.db.updateOne({
-                collection: 'transactions',
-                where: { id: { equals: old.id } },
-                data: { status: 'succeeded' },
-                options: { atomic: true },
-              }),
-              payload.db.updateOne({
-                collection: 'carts',
-                where: { id: { equals: cart.id } },
-                data: { purchasedAt: new Date().toISOString() },
-              }),
-            ]))
+          : payload.db.updateOne({
+              collection: 'transactions',
+              where: { id: { equals: old.id } },
+              data: { status: 'succeeded' },
+              options: { atomic: true },
+            }))
         return payment
       }
       const { result, txs } = await initiateOn(cart, CARD)
@@ -3330,6 +3312,13 @@ describe('carrinho com sobra depois de um pagamento: a tentativa nova cobra só 
         id: first.txs[0]!.id,
         data: { mercadopago: { ...first.txs[0]!.mercadopago, paymentId: `sobra-${Date.now()}` } },
       })
+      // Tentativa de antes da versão (nula = 0): paga pelo caminho normal, a versão sobe e a
+      // sobra pode ser paga (nunca recusada como "já comprado").
+      await payload.db.updateOne({
+        collection: 'transactions',
+        where: { id: { equals: old.id } },
+        data: { cartVersion: null },
+      })
       // O cliente pôs mais 1 depois do Pix; o Pix (de 2) é pago.
       await payload.update({
         collection: 'carts',
@@ -3351,6 +3340,8 @@ describe('carrinho com sobra depois de um pagamento: a tentativa nova cobra só 
       expect(result).not.toHaveProperty('error')
       const fresh = txs.find((t) => t.id !== old.id)!
       expect(fresh.items?.map((i) => i.quantity)).toEqual([1])
+      // A tentativa nova nasce na versão de agora.
+      expect(fresh.cartVersion).toBe(1)
     } finally {
       await restoreInventory(inventory)
     }
@@ -3410,4 +3401,62 @@ describe('carrinho com sobra depois de um pagamento: a tentativa nova cobra só 
     expect(calls).toHaveLength(1)
     expect(txs.map((t) => t.id)).toEqual([old.id])
   })
+
+  test('a tentativa nasce com a versão do carrinho; carrinho sem versão (nulo) → 0', async () => {
+    const { result, txs } = await initiate(PIX)
+    expect(result).not.toHaveProperty('error')
+    expect(txs[0]!.cartVersion).toBe(0)
+  })
+
+  test.each([
+    ['os dois sem versão (carrinho e pagamento de antes da regra)', null, null],
+    ['os dois na versão 0', 0, 0],
+    ['pagamento nulo e carrinho 0', null, 0],
+    ['pagamento 0 e carrinho nulo', 0, null],
+    ['os dois na versão 2', 2, 2],
+  ])(
+    'pagamento aprovado sem ter passado pela liquidação e carrinho intocado (%s) → 409 "já comprado", nada cobrado',
+    async (_, paidVersion, cartVersion) => {
+      const first = await initiate(PIX)
+      const old = first.txs[0]!
+      await payload.db.updateOne({
+        collection: 'transactions',
+        where: { id: { equals: old.id } },
+        data: { status: 'succeeded', cartVersion: paidVersion },
+      })
+      await payload.db.updateOne({
+        collection: 'carts',
+        where: { id: { equals: first.cart.id } },
+        data: { checkoutVersion: cartVersion },
+      })
+      const { result, txs } = await initiateOn(first.cart, PIX)
+      expect(result).toMatchObject({ error: true, status: 409, message: PURCHASED })
+      expect(calls).toHaveLength(1)
+      expect(txs.map((t) => t.id)).toEqual([old.id])
+    },
+  )
+
+  test.each([
+    ['pagamento de antes da regra (nulo) e carrinho já na 1', null, 1],
+    ['pagamento na 0 e carrinho na 1', 0, 1],
+    ['pagamento na 1 e carrinho na 2', 1, 2],
+  ])(
+    'pagamento aprovado numa versão anterior à do carrinho (%s) → a tentativa nova segue',
+    async (_, paidVersion, cartVersion) => {
+      const first = await initiate(PIX)
+      const old = first.txs[0]!
+      await payload.db.updateOne({
+        collection: 'transactions',
+        where: { id: { equals: old.id } },
+        data: { status: 'succeeded', cartVersion: paidVersion },
+      })
+      await payload.db.updateOne({
+        collection: 'carts',
+        where: { id: { equals: first.cart.id } },
+        data: { checkoutVersion: cartVersion },
+      })
+      const { result } = await initiateOn(first.cart, PIX)
+      expect(result).not.toHaveProperty('error')
+    },
+  )
 })

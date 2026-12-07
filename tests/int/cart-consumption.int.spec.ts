@@ -410,3 +410,66 @@ describe('cobrança dupla com o carrinho parcial', () => {
     expect((await cartNow(a.cart.id))?.purchasedAt).toBeTruthy()
   })
 })
+
+/**
+ * A versão do carrinho (decisão do dono, 07/12/2026): sobe em todo pagamento normal que vira
+ * pedido, na mesma transação, mesmo sem nada a tirar do carrinho; o pagamento em dobro não a
+ * muda. Nulo vale 0 (carrinho de antes da regra). A tentativa nova é recusada se um pagamento
+ * aprovado tem a versão de agora (aprovado sem passar pela liquidação).
+ */
+describe('versão do carrinho', () => {
+  const version = async (id: number) => (await cartNow(id))?.checkoutVersion ?? null
+
+  test('pagamento com sobra → a versão sobe de nula (0) para 1', async () => {
+    const { cart, paymentId } = await paidPix(
+      [{ product: ids.vela, quantity: 3 }],
+      [{ product: ids.vela, quantity: 1 }],
+    )
+    expect(await version(cart.id)).toBeNull()
+    await notify(paymentId)
+    expect(await version(cart.id)).toBe(1)
+  })
+
+  test('pagamento que compra o carrinho inteiro → a versão também sobe', async () => {
+    const { cart, paymentId } = await paidPix(
+      [{ product: ids.vela, quantity: 1 }],
+      [{ product: ids.vela, quantity: 1 }],
+    )
+    await notify(paymentId)
+    expect(await version(cart.id)).toBe(1)
+  })
+
+  test('pagamento cujo item já tinha saído do carrinho (nada a tirar) → a versão sobe mesmo assim; o carrinho fica como estava', async () => {
+    const { cart, paymentId } = await paidPix(
+      [{ product: ids.guia, quantity: 1 }],
+      [{ product: ids.vela, quantity: 1 }],
+    )
+    await notify(paymentId)
+    expect(await version(cart.id)).toBe(1)
+    expect(await lines(cart.id)).toEqual([{ product: ids.guia, quantity: 1 }])
+  })
+
+  test('o mesmo pagamento 2 vezes → a versão sobe uma vez', async () => {
+    const { cart, paymentId } = await paidPix(
+      [{ product: ids.vela, quantity: 3 }],
+      [{ product: ids.vela, quantity: 1 }],
+    )
+    await notify(paymentId)
+    await notify(paymentId)
+    expect(await version(cart.id)).toBe(1)
+  })
+
+  test('pagamento em dobro → a versão não muda', async () => {
+    const a = await paidPix(
+      [
+        { product: ids.vela, quantity: 1 },
+        { product: ids.guia, quantity: 1 },
+      ],
+      [{ product: ids.vela, quantity: 1 }],
+    )
+    const b = await paidPix([], [{ product: ids.vela, quantity: 1 }], a.cart)
+    await notify(a.paymentId)
+    await notify(b.paymentId)
+    expect(await version(a.cart.id)).toBe(1)
+  })
+})

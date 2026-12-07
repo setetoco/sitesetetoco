@@ -30,6 +30,7 @@ import { isDocumentOwner } from '@/access/isDocumentOwner'
 import { currenciesConfig } from '@/lib/locale'
 import { contactFields, deliveryFields, shippingChargeFields } from '@/fields/checkoutData'
 import { checkoutClickField, checkoutInFlightField } from '@/fields/checkoutInFlight'
+import { cartVersionField, checkoutVersionField } from '@/fields/checkoutVersion'
 import { hidePluginField } from '@/fields/hidePluginField'
 import { withItemSnapshot } from '@/fields/itemSnapshot'
 import { withPriceValidation } from '@/fields/price'
@@ -214,7 +215,8 @@ export const plugins: Plugin[] = [
         ...defaultCollection,
         admin: { ...defaultCollection.admin, group: 'Loja' },
         // A marca de "pagamento em andamento" (src/fields/checkoutInFlight.ts, G10a-2).
-        fields: [...defaultCollection.fields, checkoutInFlightField],
+        // A versão do carrinho, que sobe a cada pagamento que vira pedido (src/fields/checkoutVersion.ts).
+        fields: [...defaultCollection.fields, checkoutInFlightField, checkoutVersionField],
         // No login, carrinho de convidado com pagamento (ou comprado) não é juntado ao da
         // conta (src/collections/Carts/refuseMergeWithPayment.ts); para na subida sem o endpoint.
         // As edições de item travam a linha do carrinho, como o pagamento que tira dele o que
@@ -254,6 +256,8 @@ export const plugins: Plugin[] = [
           { name: 'checkoutFingerprint', type: 'text', index: true, admin: { hidden: true } },
           // O código do clique que criou a tentativa (`/checkout/tentativa`, G10a-2).
           checkoutClickField,
+          // A versão do carrinho em que a tentativa nasceu (src/fields/checkoutVersion.ts).
+          cartVersionField,
         ],
         admin: {
           ...defaultCollection.admin,

@@ -682,6 +682,7 @@ export interface Transaction {
   };
   checkoutFingerprint?: string | null;
   checkoutClick?: string | null;
+  cartVersion?: number | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -709,6 +710,7 @@ export interface Cart {
     click?: string | null;
     until?: string | null;
   };
+  checkoutVersion?: number | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -2534,6 +2536,7 @@ export interface CartsSelect<T extends boolean = true> {
         click?: T;
         until?: T;
       };
+  checkoutVersion?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -2682,6 +2685,7 @@ export interface TransactionsSelect<T extends boolean = true> {
       };
   checkoutFingerprint?: T;
   checkoutClick?: T;
+  cartVersion?: T;
   updatedAt?: T;
   createdAt?: T;
 }

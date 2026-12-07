@@ -1,7 +1,7 @@
 import type { Field, FieldAccess } from 'payload'
 
 /** Só o servidor grava e lê (`payload.db`, que passa por cima do acesso): fora da API e do painel. */
-const serverOnly: { create: FieldAccess; read: FieldAccess; update: FieldAccess } = {
+export const serverOnly: { create: FieldAccess; read: FieldAccess; update: FieldAccess } = {
   create: () => false,
   read: () => false,
   update: () => false,
