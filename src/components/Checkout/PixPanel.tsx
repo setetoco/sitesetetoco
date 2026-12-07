@@ -337,7 +337,7 @@ type ProductsConfirmState = ReturnType<typeof useCheckoutState>['productsConfirm
  * aba) ou há uma marca de "não confirmado" do total de agora (com ela nenhum código novo sai,
  * então o da tela é de antes da recotação, mesmo com o mesmo valor: só o prazo mudou).
  */
-export function pixOutdated(
+function pixOutdated(
   shown: ShownPix | null,
   productsCents: number,
   shipping: CheckoutShippingState,
