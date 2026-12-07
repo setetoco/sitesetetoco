@@ -1894,8 +1894,10 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     expectVisible(reason)
     expect(shippingCard().contains(reason)).toBe(true)
     expect(retry.closest('[role="alert"]')).toBeNull()
-    // travado: o envio não acontece
+    // travado: o envio não acontece; ele só leva o foco ao aviso
+    field('Nome completo').focus()
     await submit()
+    expect(document.activeElement).toBe(notice(UNAVAILABLE_TEXT))
     expect(summary()).toBeNull()
     expect(router.push).not.toHaveBeenCalled()
     // só "Tentar de novo" cota de novo: a 2ª cotação é a dele, e o envio não pôs outra na fila
@@ -2600,11 +2602,17 @@ describe('DeliveryForm: onRestored (13D1)', () => {
     saveCartShipping()
     open()
     await waitFor(() => expect(route).toHaveBeenCalledTimes(1))
-    // consultando: tudo o que o React desenhou até o pedido já rodou
+    // consultando: nada antes da resposta, também numa tarefa depois do pedido (o marcador
+    // fica entre a espera e a resposta)
+    await settle()
     expect(onRestored).not.toHaveBeenCalled()
-
+    const answering = vi.fn()
+    answering()
     await first.resolve(reply)
     await waitFor(() => expect(onRestored).toHaveBeenCalledTimes(1))
+    expect(onRestored.mock.invocationCallOrder[0]).toBeGreaterThan(
+      answering.mock.invocationCallOrder[0]!,
+    )
     expect(onShippingChange).not.toHaveBeenCalled()
     // a resposta de outro CEP (depois desta, na mesma fila) não chama de novo
     route.mockResolvedValue(ok(BOTH))

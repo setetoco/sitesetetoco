@@ -180,7 +180,8 @@ describe('BrField: desenho no rótulo, ícone no campo e botão ao lado', () => 
     )
   }
 
-  test('o pino no rótulo (o "Calcular entrega" do carrinho) é desenho: o nome do campo é só o texto', () => {
+  // O `BrField` só repassa o rótulo: quem deixa o pino fora do nome é o `Icon` (decorativo).
+  test('o pino no rótulo (o "Calcular entrega" do carrinho) fica fora do nome do campo', () => {
     render(
       <CepForm
         label={

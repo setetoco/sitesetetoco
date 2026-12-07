@@ -140,16 +140,19 @@ test.afterEach(async ({ page }) => {
 // --- Entrega --------------------------------------------------------------------
 
 /**
- * Anota cada vez que o foco está no `body`: depois de cada mudança no DOM (o desenho do React
- * já com os efeitos de layout), depois de cada saída de foco e a cada quadro. Devolve a leitura
- * do que foi anotado; comece com o foco num controle.
+ * Anota cada vez que o foco está no `body` ou num controle que saiu da vista (o Chrome só o
+ * corrige no desenho seguinte): depois de cada mudança no DOM (o desenho do React já com os
+ * efeitos de layout), depois de cada saída de foco e a cada quadro. Devolve a leitura do que
+ * foi anotado; comece com o foco num controle.
  */
 async function watchBodyFocus(page: Page) {
   await page.evaluate(() => {
     const seen: string[] = []
     Object.assign(window, { __bodyFocus: seen })
     const check = (when: string) => {
-      if (!document.activeElement || document.activeElement === document.body) seen.push(when)
+      const active = document.activeElement
+      if (!active || active === document.body) seen.push(`${when}: body`)
+      else if (!active.checkVisibility()) seen.push(`${when}: ${active.tagName} escondido`)
     }
     new MutationObserver(() => check('dom')).observe(document.body, {
       subtree: true,
