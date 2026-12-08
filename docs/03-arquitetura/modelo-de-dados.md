@@ -74,9 +74,9 @@ Os campos de entrega, frete e contato são os mesmos na tentativa e no pedido: `
 | `catalog` | Faixas de preço dos filtros e sinônimos da busca |
 | `shipping` | CEP de origem, dias para postar e serviços (PAC, SEDEX); só o admin lê |
 
-Links do painel (`link()` em `src/fields/link.ts`) e do texto rico (`LinkFeature` em `src/payload.config.ts`) passam pelo `validateLinkUrl`: só `https://`, `http://`, `mailto:`, `tel:`, caminho da loja (`/…`) ou âncora (`#…`). O endereço vira `href` na loja, e `javascript:` rodaria código no navegador do cliente.
+Links do painel (`link()` em `src/fields/link.ts`) e do texto rico (`LinkFeature` em `src/payload.config.ts`) passam pelo `validateLinkUrl`: só `https://`, `http://`, `mailto:`, `tel:`, caminho da loja (`/…`) ou âncora (`#…`) que fiquem na loja (`//` e `/\` saem dela). O endereço vira `href` na loja, e `javascript:` rodaria código no navegador do cliente. Rascunho não passa pela validação (regra do Payload) e o campo `url` de um link de página fica escondido e sem validar; por isso o `linkHref` (`src/components/Link/index.tsx`) só usa o `url` em link de endereço.
 
-O seed (`src/endpoints/seed/index.ts`, só no dev) apaga na ordem de `SEED_CLEARS`: o índice da busca entra na lista (os produtos saem direto do banco, sem o hook do plugin) e as fotos saem por último (foto em uso num produto não pode ser apagada).
+O seed (`src/endpoints/seed/index.ts`: a rota `/next/seed` do dev e o `test:net` no banco de teste) apaga na ordem de `SEED_CLEARS`: o índice da busca entra na lista (os produtos saem direto do banco, sem o hook do plugin) e as fotos saem por último (foto em uso num produto não pode ser apagada).
 
 ## Banco
 

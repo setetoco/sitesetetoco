@@ -1,10 +1,11 @@
-import { describe, expect, test } from 'vitest'
+import type { Payload, PayloadRequest } from 'payload'
+import { describe, expect, test, vi } from 'vitest'
 
-import { SEED_CLEARS } from '@/endpoints/seed'
+import { seed, SEED_CLEARS } from '@/endpoints/seed'
 
 /**
- * O seed completo apaga tudo antes de gravar (só roda pela rota do dev, nunca aqui: apagaria o
- * banco de teste). A ordem da limpeza é que garante um seed repetido sem sobras.
+ * O seed completo apaga tudo antes de gravar. Aqui não roda inteiro (o `test:net` é que o roda
+ * no banco de teste): a ordem da limpeza é que garante um seed repetido sem sobras.
  */
 describe('limpeza do seed', () => {
   test('limpa o índice da busca (os produtos saem sem o hook do plugin)', () => {
@@ -12,10 +13,27 @@ describe('limpeza do seed', () => {
   })
 
   test('as fotos saem depois de quem as usa: foto em uso não pode ser apagada', () => {
-    const after = (a: string, b: string) =>
-      SEED_CLEARS.indexOf(a as never) > SEED_CLEARS.indexOf(b as never)
-    expect(after('media', 'products')).toBe(true)
-    expect(after('media', 'variants')).toBe(true)
-    expect(after('media', 'pages')).toBe(true)
+    const media = SEED_CLEARS.indexOf('media')
+    for (const user of ['products', 'variants', 'pages'] as const) {
+      const at = SEED_CLEARS.indexOf(user)
+      expect(at, user).toBeGreaterThanOrEqual(0)
+      expect(media, user).toBeGreaterThan(at)
+    }
+  })
+
+  test('foto que não sai para o seed com erro, em vez de seguir em silêncio', async () => {
+    const payload = {
+      logger: { info: vi.fn() },
+      updateGlobal: vi.fn(),
+      db: { deleteMany: vi.fn(), deleteVersions: vi.fn() },
+      collections: new Proxy({}, { get: () => ({ config: {} }) }),
+      delete: vi.fn().mockResolvedValue({
+        docs: [],
+        errors: [{ id: 1, message: 'Esta foto está em uso' }],
+      }),
+    } as unknown as Payload
+    await expect(seed({ payload, req: {} as PayloadRequest })).rejects.toThrow(
+      'Seed: 1 foto(s) não apagada(s): Esta foto está em uso',
+    )
   })
 })

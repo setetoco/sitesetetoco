@@ -116,8 +116,9 @@ const secondAddressBRData: Transaction['billingAddress'] = {
 }
 
 /**
- * Apaga o conteúdo da loja e grava o de exemplo (só no dev: a rota `/next/seed` recusa em
- * produção). Grava com `disableRevalidate` onde o hook revalidaria: quem limpa o cache é a rota.
+ * Apaga o conteúdo da loja e grava o de exemplo. Roda pela rota `/next/seed` do dev (que
+ * recusa em produção) e pelo `test:net` no banco de teste (`tests/net/product-data.net.spec.ts`).
+ * Grava com `disableRevalidate` onde o hook revalidaria: quem limpa o cache é a rota.
  */
 export const seed = async ({
   payload,
@@ -142,7 +143,8 @@ export const seed = async ({
   for (const collection of SEED_CLEARS) {
     if (collection === 'media') {
       // Linha sem arquivo (tests/helpers/media.ts) sai direto; o resto pelo `payload.delete`,
-      // que roda o hook que apaga o arquivo no Cloudinary (sem órfãos).
+      // que roda o hook que apaga o arquivo no Cloudinary. Uma falha lá só vai para o log
+      // (o plugin a engole) e o arquivo fica; a linha sai do mesmo jeito.
       await payload.db.deleteMany({
         collection,
         req,

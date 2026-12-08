@@ -69,7 +69,7 @@ describe('slug em pt-BR', () => {
   test('categoria: idem', async () => {
     const doc = await payload.create({
       collection: 'categories',
-      data: { title: 'Proteção', slug: `Proteção ${ts}` },
+      data: { title: `Proteção ${ts}`, slug: `Proteção ${ts}` },
     })
     expect(doc.slug).toBe(`protecao-${ts}`)
   })

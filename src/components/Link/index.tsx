@@ -22,7 +22,8 @@ type CMSLinkType = {
 
 /**
  * Destino de um `link()` do painel, ou `null` quando não há para onde ir
- * (página de referência sem slug: despublicada ou apagada; URL vazia).
+ * (página de referência sem slug: despublicada ou apagada; URL vazia). Link de página nunca cai
+ * no `url` guardado: escondido pela condição do painel, ele não passa pela validação.
  */
 export function linkHref({
   type,
@@ -34,7 +35,9 @@ export function linkHref({
       ? `${reference?.relationTo !== 'pages' ? `/${reference?.relationTo}` : ''}/${
           reference.value.slug
         }`
-      : url
+      : type === 'reference'
+        ? null
+        : url
   return href || null
 }
 

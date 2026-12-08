@@ -72,9 +72,15 @@ beforeAll(async () => {
     media.push(id)
   }
 
+  // Nome com carimbo: nomes de categoria e de material são únicos (D-0030), e uma rodada que
+  // morreu antes da limpeza não pode derrubar a seguinte.
   const taxonomy = (collection: 'categories' | 'materials', title: string) =>
     payload
-      .create({ collection, data: { title, slug: slugifyPt(`${title} ${stamp}`) }, context })
+      .create({
+        collection,
+        data: { title: `${title} ${stamp}`, slug: slugifyPt(`${title} ${stamp}`) },
+        context,
+      })
       .then((doc) => doc.id)
   ids.catFirst = await taxonomy('categories', 'Velas load')
   ids.catSecond = await taxonomy('categories', 'Outra load')
@@ -320,8 +326,8 @@ describe('loadProductPage: dados do produto', () => {
       inventory: 0,
       sku: `VELA-${stamp}`,
       // a primeira categoria do produto, não a primeira criada nem a do cadastro
-      category: { title: 'Velas load', slug: slugifyPt(`Velas load ${stamp}`) },
-      materials: ['Pavio load', 'Cera load'],
+      category: { title: `Velas load ${stamp}`, slug: slugifyPt(`Velas load ${stamp}`) },
+      materials: [`Pavio load ${stamp}`, `Cera load ${stamp}`],
       weightGrams: 700,
       dimensionsCm: { height: 8, width: 8.5, length: 14 },
       origin: null,

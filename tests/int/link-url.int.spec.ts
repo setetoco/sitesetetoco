@@ -37,10 +37,19 @@ describe('validateLinkUrl', () => {
     'data:text/html,<script>alert(1)</script>',
     'vbscript:x',
     '//outro-site.com',
+    '/\\outro-site.com',
+    '/\t/outro-site.com',
+    '/\\/outro-site.com',
     'www.exemplo.com',
     'exemplo',
   ])('recusa %s', (url) => {
     expect(validateLinkUrl(url, args(true))).toBe(LINK_URL_MESSAGE)
+  })
+
+  test('valor que não é texto (pela API): mensagem, sem erro 500', () => {
+    expect(validateLinkUrl(['x'] as never, args(true))).not.toBe(true)
+    expect(() => validateLinkUrl(123 as never, args(true))).not.toThrow()
+    expect(validateLinkUrl(123 as never, args(true))).not.toBe(true)
   })
 
   test('vazio: recusa se obrigatório, aceita se opcional', () => {
