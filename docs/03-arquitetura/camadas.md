@@ -1,7 +1,7 @@
 # Camadas do código
 
 > Objetivo: dizer onde cada tipo de código mora hoje e onde deve morar. · Ler antes de: criar arquivo novo, mover código ou reorganizar uma pasta de `src/`. · Fonte de verdade de: a regra de camadas e a lista do que está fora dela.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0.
+> Conferido contra o código em: 2026-12-08, commit b040731.
 
 ## As camadas
 
@@ -38,7 +38,6 @@ Achados conferidos no código. Cada um vira tarefa da reorganização do código
 | Ação de servidor dentro de componentes | `src/components/forms/FindOrderForm/sendOrderAccessEmail.ts` | Mover para `src/lib/` (ou para a rota), refazer na etapa 13 |
 | Regra de pagamento em vários lugares | `src/payments/mercadopago/`, `src/lib/checkout/`, `src/lib/payment.ts`, as rotas de `src/app/(app)/checkout/`, `src/plugins/index.ts` | Etapa 11.1 (organização do checkout) |
 | Arquivo grande demais | `src/payments/mercadopago/initiatePayment.ts` (939 linhas) e `src/payments/mercadopago/settle.ts` (685) | Etapa 11.1 |
-| Ajudantes de acesso repetidos | `adminOnly`, `isAdmin` e `adminOnlyFieldAccess` em `src/access/` fazem a mesma conferência | Ficar com um por tipo (coleção e campo) |
 | Ajudante de rota dentro de `lib` | `src/lib/catalog/route.ts` (o que `/shop` e `/categoria` compartilham) | Nome confunde com `route.ts` do Next; renomear |
 | Sobras do template ainda ligadas | Os blocos do template em `src/blocks/` (todos menos `src/blocks/home/`, que é a home da loja, e `src/blocks/Form/`, do contato), `src/heros/`, as camisetas do seed em `src/endpoints/seed/`, as rotas GraphQL em `src/app/(payload)/api/`, os comentários em inglês do template em `src/payload.config.ts` (os componentes `BeforeLogin` e `BeforeDashboard` já são da loja) | Ver a tabela de sobras em [lançamento](../02-planejamento/lancamento.md) |
 | Comentário com nome antigo | `INITIATE_DEADLINE_MS` citado em `src/payments/mercadopago/client.ts` e `src/lib/turnstile.ts`; o nome hoje é `PAYMENT_DEADLINE_MS` em `src/lib/checkout/deadline.ts` | Corrigir o comentário |

@@ -1,7 +1,7 @@
 # Banco e migrações
 
 > Objetivo: como o banco existe hoje em cada ambiente e como o schema chega a ele. · Ler antes de: criar banco, mudar coleção ou global, ou preparar a produção. · Fonte de verdade de: bancos, schema automático e migrações.
-> Conferido contra o código em: 2026-12-08, commit 73e07d0.
+> Conferido contra o código em: 2026-12-08, commit b040731.
 
 ## Bancos
 
@@ -36,6 +36,8 @@ Consequências:
 - Mudança que pode perder dados (ex.: campo removido de uma coleção): o adaptador avisa e pergunta no terminal antes de aplicar; a resposta padrão é "não", que encerra o processo. Aceitar apaga a coluna com os dados.
 
 ## Migrações (etapa 16)
+
+Decisão do dono (D-0029): as migrações nascem na etapa 16, logo antes do deploy, como manda a documentação do Payload (push no dev; `migrate:create` quando o esquema estiver pronto). Criar agora obrigaria uma migração nova a cada mudança das etapas seguintes. Conferido em 08/12/2026: a migração gerada do esquema de hoje sai completa (134 tabelas, o índice GIN da busca); a `pg_trgm` não entra nela, porque o adaptador a cria ao conectar, antes das migrações (`createExtensions`), e uma falha aí só vai para o log.
 
 O que falta está nas [pendências](../02-planejamento/pendencias.md), etapa 16 (P-1601 bloqueia o lançamento). Em resumo: criar as migrações a partir do schema, rodá-las na produção (o adaptador roda `prodMigrations` na subida quando estão configuradas) e só depois ligar o paralelo no e2e (P-2006).
 

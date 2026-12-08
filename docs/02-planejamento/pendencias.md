@@ -11,7 +11,7 @@ Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = 
 
 | Etapa | Pendências | Bloqueiam o lançamento |
 | --- | --- | --- |
-| 11 Checkout (fechamento) | 4 | — |
+| 11 Checkout (fechamento) | 5 | — |
 | 11.1 Organização do checkout | 6 | — |
 | 12 E-mails de pedido | 6 | 1 (P-1201) |
 | 13 Conta do cliente | 16 | — |
@@ -22,7 +22,7 @@ Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = 
 | 18 SEO técnico | 4 | — |
 | 19 Sentry e PostHog | 11 | — |
 | 20 Testes, CI e performance | 33 (7 feitas) | — |
-| 21 Políticas e LGPD | 5 | — |
+| 21 Políticas e LGPD | 6 | — |
 | 22 Produtos reais | 6 | — |
 | 23 Domínio e hospedagem | 4 | — |
 | 24 Checklist e compra real | ver [lançamento](lancamento.md) | todas |
@@ -38,6 +38,7 @@ A etapa fechou enxuta por decisão do dono (07/12/2026, D-0014); estes são os p
 | P-1102 | Proposta ao dono de uma regra para o `test:net` (fechamento, passo 4) | `vitest.net.config.mts` |
 | P-1103 | "Pronto" inteiro e a revisão final de pagamento, incluindo o commit `df2e411` | `CLAUDE.md`, seção "Pronto" |
 | P-1104 | Perguntar ao dono a ordem do merge na `main` (ele faz o merge) | ramo `etapa-11-checkout` |
+| P-1105 | Na junção de carrinhos do login, o esvaziamento do carrinho de convidado (`payload.db.updateOne` em `refuseMergeWithPayment`) roda sem o `req`, fora da transação da junção. Conferir se é de propósito (o plugin desfaz a transação quando falha ao apagar a origem) e escrever o porquê, ou passar o `req` | `src/collections/Carts/refuseMergeWithPayment.ts` |
 
 ## 11.1 — Organização do checkout
 
@@ -126,7 +127,7 @@ Objetivo da etapa: trocar o ajuste automático do schema do Payload por migraç�
 | --- | --- | --- | --- |
 | P-1601 **L** | Ligar as migrações (sem elas não há deploy) | `src/payload.config.ts` (`postgresAdapter`) | decisão do dono |
 | P-1602 | `transactions.mercadopago_reference` (+ índice) e `title`/`unit_price` em `orders_items` e `transactions_items` | `src/payments/mercadopago/adapter.ts`, `src/fields/itemSnapshot.ts` | etapa 5 (05/11/2026) |
-| P-1603 | `slug` em `orixas`, `purposes`, `materials` (preencher as antigas com `scripts/backfill-catalog-slugs.ts`, depois decidir `NOT NULL`); `categories.description`; global `catalog`; tabelas `search` e `search_rels`; índice GIN `search_search_text_trgm_idx`. A extensão `pg_trgm` precisa existir na produção (conferir permissão no Neon). `unaccent` saiu da configuração: apagar ou não é decisão do dono. Depois, `scripts/backfill-search-index.ts` se houver produto publicado | `src/collections/catalogList.ts`, `src/globals/Catalog.ts`, `src/plugins/search.ts` | etapa 7 |
+| P-1603 | `slug` em `orixas`, `purposes`, `materials` (a coluna fica aceitando nulo: ver [modelo de dados](../03-arquitetura/modelo-de-dados.md); o script de preenchimento saiu em 6bd8c4c, porque dev e teste não têm lista sem slug); `categories.description`; global `catalog`; tabelas `search` e `search_rels`; índice GIN `search_search_text_trgm_idx`. A extensão `pg_trgm` precisa existir na produção (conferir permissão no Neon). `unaccent` saiu da configuração: apagar ou não é decisão do dono. Depois, `scripts/backfill-search-index.ts` se houver produto publicado | `src/collections/catalogList.ts`, `src/globals/Catalog.ts`, `src/plugins/search.ts` | etapa 7 |
 | P-1604 | `origin`, `safety_notice` e `usage_care` em `products` (e as `version_*` em `_products_v`); saem as tabelas dos blocos "Seções" e a ligação `relatedProducts` | `src/collections/Products/index.ts` | etapa 8 |
 | P-1605 | `weight`, `height`, `width`, `length` em `variants` (e `_variants_v`); global `shipping` (tabelas `shipping` e `shipping_services`) | `src/fields/shippingData.ts`, `src/globals/Shipping.ts` | etapa 10 |
 | P-1606 | `contact_cpf` em `transactions` e `orders`; `checkout_version` em `carts` e `cart_version` em `transactions`; `checkout_in_flight_click` e `checkout_in_flight_until` em `carts` e `checkout_click` (com índice) em `transactions`. Todas aceitam nulo | `src/fields/checkoutData.ts`, `src/fields/checkoutVersion.ts`, `src/fields/checkoutInFlight.ts` | etapa 11 |
@@ -212,7 +213,7 @@ Objetivo da etapa: trocar o ajuste automático do schema do Payload por migraç�
 | P-2030 | **feita** (3798343). Duas versões do Tailwind instaladas: `tailwindcss` 4.3.3 (`^4.1.18` no `package.json`) e `@tailwindcss/postcss` 4.1.18 fixo, que compila com o seu próprio `tailwindcss` 4.1.18. Alinhar as duas na mesma versão e rodar as metas de velocidade e o e2e visual | `package.json` | conferência dos docs (08/12/2026) |
 | P-2031 | **feita** (043bf74, 33a1b14 e e1f9b42 (`pnpm format:check`)). 22 arquivos de `src/`, `tests/` e `scripts/` fora do formato do Prettier (contados com `prettier --check` em 08/12/2026); nada cobra o formato (nem o "Pronto" nem um script). Formatar de uma vez num commit só de formato e pôr `prettier --check` no "Pronto" e na CI | `.prettierrc.json`, `package.json` | conferência dos docs (08/12/2026) |
 | P-2032 | Camada de atualização de dependências, depois da reorganização: ESLint 9 sem suporte (10 é a atual), TypeScript 5.7 (7 é a atual; o `tsconfig.json` já está sem `baseUrl`), Vitest 4 → 5, `@vitejs/plugin-react` 4 → 6, `vite-tsconfig-paths` (usa o `tsconfck`, marcado sem manutenção), Payload 3.92 → 3.94 (conferir o patch do e-commerce), `dotenv` 8, `sonner` 1, `lucide-react` 0.x, `@hookform/resolvers` 6. Um pacote ou família por commit, com o "Pronto" inteiro. Conferido com `pnpm outdated` e `pnpm audit deprecations` em 08/12/2026 | `package.json` | camada de configuração (08/12/2026) |
-| P-2033 | `tests/int/checkout-delivery.int.spec.tsx`, "sem CEP salvo: logo depois de hidratar", falhou 1× na suíte completa (`onRestored` chamado 2× em vez de 1×) e passou em 3 de 3 rodadas sozinho. Achar a causa na camada do checkout | `tests/int/checkout-delivery.int.spec.tsx`, `src/components/Checkout/DeliveryForm/` | "Pronto" da camada de configuração (08/12/2026) |
+| P-2033 | `tests/int/checkout-delivery.int.spec.tsx`, "sem CEP salvo: logo depois de hidratar", falhou 1× na suíte completa (`onRestored` chamado 2× em vez de 1×) e passou em 3 de 3 rodadas sozinho. Na camada de dados (08/12/2026): falhou de novo na suíte completa e em 1 de 3 rodadas sozinho. Achar a causa na camada do checkout | `tests/int/checkout-delivery.int.spec.tsx`, `src/components/Checkout/DeliveryForm/` | "Pronto" da camada de configuração (08/12/2026) |
 
 ## 21 — Políticas, LGPD, trocas
 
@@ -222,6 +223,7 @@ Objetivo da etapa: trocar o ajuste automático do schema do Payload por migraç�
 | P-2102 | Link da Política de privacidade nas telas do checkout | `src/components/Checkout/CheckoutFooter.tsx` | etapa 11 |
 | P-2103 | Prazo de guarda do CPF e o que acontece depois: decidir com o dono e escrever junto | — | etapa 11 |
 | P-2104 | Banner de cookies, só se a loja guardar dado no navegador que não seja estritamente necessário (ex.: PostHog); conferir antes o que a loja grava | — | decisão do dono (03/12/2026) |
+| P-2106 | Apagar a conta do cliente deixa os endereços salvos dele no banco, com nome, telefone e endereço (`addresses.customer` vira nulo, ON DELETE SET NULL). Decidir com o dono: apagar junto ou manter, e escrever na política | `addresses` do plugin de e-commerce, `src/collections/Users/index.ts` | camada de dados (08/12/2026) |
 | P-2105 | WhatsApp ou outro contato real no painel, nas políticas e no rodapé (hoje só o fictício do protótipo) | `brand.whatsapp` em `src/lib/brand.ts`, `src/endpoints/seed/homeExamples.ts` | decisão do dono (03/12/2026) |
 
 ## 22 — Produtos reais (dono da loja)

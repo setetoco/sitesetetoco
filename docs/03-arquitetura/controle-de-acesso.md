@@ -1,7 +1,7 @@
 # Controle de acesso
 
 > Objetivo: dizer quem lê e escreve cada dado. · Ler antes de: mudar regra de acesso, criar coleção, rota ou endpoint, ou ler dado com `overrideAccess`. · Fonte de verdade de: o mapa de acesso; a regra de verdade é o código citado.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0.
+> Conferido contra o código em: 2026-12-08, commit b040731.
 
 ## Quem é quem
 
@@ -14,7 +14,9 @@
 | Dono | Login do Payload; papel `admin` | `checkRole` em `src/access/utilities.ts` |
 | Mercado Pago | Assinatura HMAC do webhook | `webhookEndpoint` em `src/payments/mercadopago/webhook.ts` |
 
-O primeiro usuário criado vira admin (`ensureFirstUserIsAdmin`). Só o admin lê e muda o campo de papéis.
+O primeiro usuário criado vira admin (`ensureFirstUserIsAdmin`, que conta os usuários na mesma transação do cadastro). Só o admin lê e muda o campo de papéis.
+
+As regras ficam em `src/access/`: `isAdmin` é a única conferência de "é o dono" e serve de regra de coleção, de global e de campo; `publicAccess` é a leitura aberta; `adminOrSelf`, `adminOrPublishedStatus`, `isDocumentOwner` e `customerOnlyFieldAccess` filtram por documento ou papel. Testes em `tests/int/access.int.spec.ts`.
 
 ## Coleções
 
@@ -70,4 +72,3 @@ O servidor lê com `overrideAccess` (padrão da Local API) quando a regra já fo
 | O link de acesso ao pedido leva o token na URL | P-1314 em [pendências](../02-planejamento/pendencias.md) |
 | Nenhum limite de pedidos por IP nas rotas próprias, no pagamento e no login (o login tem só a trava por conta do Payload: 5 tentativas, 10 min) | P-1701 e P-1705 |
 | O cookie de login sai sem `Secure` | P-1711 |
-| `adminOnly`, `isAdmin` e `adminOnlyFieldAccess` repetem a mesma conferência | [Camadas](camadas.md) |

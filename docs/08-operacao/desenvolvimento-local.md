@@ -1,7 +1,7 @@
 # Desenvolvimento local
 
 > Objetivo: subir a loja na máquina e trabalhar sem estragar o banco nem o cache. · Ler antes de: rodar a loja ou os testes pela primeira vez numa máquina. · Fonte de verdade de: requisitos, comandos do dia a dia, portas e o túnel do webhook.
-> Conferido contra o código em: 2026-12-08, commit 73e07d0.
+> Conferido contra o código em: 2026-12-08, commit b040731.
 
 ## Requisitos
 
@@ -31,7 +31,6 @@
 | `pnpm brand` | Regera logo e favicon a partir de `src/lib/brand.ts` e dos tokens ([logo](../04-frontend/logo.md)) |
 | `pnpm payload` | CLI do Payload (migrações na etapa 16) |
 | `node --import=tsx/esm scripts/backfill-search-index.ts` | Põe no índice de busca os produtos publicados que faltam (uso único; pode repetir; `--test` usa o banco de teste) |
-| `node --import=tsx/esm scripts/backfill-catalog-slugs.ts` | Dá slug às listas do catálogo sem slug (uso único; pode repetir; `--test` usa o banco de teste) |
 
 Testes e travas: [testes](../07-qualidade/testes.md) e [guardas](../07-qualidade/guardas.md).
 

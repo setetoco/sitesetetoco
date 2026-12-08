@@ -21,6 +21,8 @@ Mudança grande de arquitetura ou de ferramenta é proposta num ADR em `adr/`, c
 
 | ID | Data | Decisão | Motivo | Vale em |
 | --- | --- | --- | --- | --- |
+| D-0030 | 2026-12-08 | Nome de categoria único, como nas outras listas do catálogo | Duas "Velas" confundiriam o dono no painel e o cliente no menu | `src/collections/Categories.ts` |
+| D-0029 | 2026-12-08 | As migrações do banco nascem na etapa 16, logo antes do deploy; até lá o dev segue com o ajuste automático (push) | É o fluxo da documentação do Payload; criar agora obrigaria uma migração nova a cada mudança das etapas seguintes | [banco e migrações](../08-operacao/banco-e-migracoes.md) |
 | D-0028 | 2026-12-08 | Sai o `cross-env`: os scripts do `package.json` passam o `NODE_OPTIONS` direto | Ele só serve no Windows; a loja roda em Linux (dev e hospedagem) | `package.json` |
 | D-0027 | 2026-12-08 | pnpm 12.25.1 fixo no `packageManager`; se quebrar, volta para a 11.29.0 | Versão atual; a 10 está duas versões atrás | [ADR 0002](adr/0002-fixar-versao-do-pnpm.md) |
 | D-0026 | 2026-12-08 | Commits novos com o resumo em português do Brasil e autor `setetoco`, inclusive os feitos pelo Claude | Igual ao resto do projeto e à língua do dono | [git](../09-engenharia/git.md) |

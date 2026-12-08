@@ -1,7 +1,7 @@
 # Cache
 
 > Objetivo: dizer o que a loja guarda em cache, por quanto tempo e quem limpa. · Ler antes de: criar leitura cacheada, mudar hook de coleção ou global, ou mexer em cabeçalho `Cache-Control`. · Fonte de verdade de: o mapa do cache; a regra de verdade é o código citado.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0.
+> Conferido contra o código em: 2026-12-08, commit b040731.
 
 ## Regra
 
@@ -35,15 +35,15 @@ Sem cache, de propósito: o global "Frete" (lido a cada cotação, `getShippingS
 | --- | --- | --- |
 | Produto | `home-showcase`, `catalog` e o caminho `/` | `revalidateShowcaseOnChange` e `revalidateShowcaseOnDelete` (`src/collections/Products/revalidateShowcase.ts`), ligados em `src/collections/Products/index.ts` |
 | Variação | `home-showcase`, `catalog` e `/` | `variantsCollectionOverride` em `src/plugins/index.ts` |
-| Tipo ou opção de variação | `catalog` | `withCatalogRevalidation` em `src/plugins/index.ts`, com os hooks de `src/collections/Products/revalidateCatalog.ts` |
+| Tipo ou opção de variação | `catalog` | `withCatalogRevalidation` em `src/plugins/index.ts` |
 | Categoria | `catalog`, `categories` | `src/collections/Categories.ts` |
 | Orixá, finalidade, material | `catalog`; Orixá também o caminho `/` | `src/collections/catalogList.ts`, `src/collections/Orixas.ts` |
 | Foto (troca ou exclusão) | `catalog`, `home-showcase` | `src/collections/Media.ts` |
 | Página (inclusive a home) | O caminho da página | `revalidatePage` em `src/collections/Pages/hooks/revalidatePage.ts` |
-| Cabeçalho, rodapé, catálogo | `global_header`, `global_footer`, `catalog` | `revalidateGlobal` em `src/globals/hooks/revalidateGlobal.ts` |
+| Cabeçalho, rodapé, catálogo | `global_header`, `global_footer`, `catalog` | `src/globals/Header.ts`, `src/globals/Footer.ts`, `src/globals/Catalog.ts` |
 | Seed | `global_header`, `global_footer`, `categories`, `home-showcase` e `/`, no fim; os produtos publicados que ele cria limpam `catalog` pelos próprios hooks | `src/app/(app)/next/seed/route.ts` |
 
-Escrita com `context.disableRevalidate` (seed e scripts) não limpa nada.
+Tipos e opções de variação, categoria, listas, exclusão de foto e os globais usam o mesmo hook, `revalidateTags(...tags)` em `src/lib/cacheTags.ts`. Escrita com `context.disableRevalidate` (seed e scripts) não limpa nada.
 
 ## Páginas
 

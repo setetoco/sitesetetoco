@@ -1,7 +1,7 @@
 # Modelo de dados
 
 > Objetivo: mostrar as coleções e globais do Payload, o que cada uma guarda e como se ligam. · Ler antes de: mudar campo, coleção ou global, ou escrever consulta. · Fonte de verdade de: o mapa do modelo; o detalhe de cada campo é o código e o `src/payload-types.ts` gerado.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0.
+> Conferido contra o código em: 2026-12-08, commit b040731.
 
 Mudou coleção ou global: rodar `pnpm generate:types` e atualizar esta página no mesmo commit.
 
@@ -46,8 +46,8 @@ Carrinho, tentativa e pedido guardam itens (produto, variação e quantidade). N
 | `products` | Produto: nome, descrição, galeria, preço, estoque, peso e medidas, SKU, origem, cuidados de uso e segurança, listas, SEO | Tem rascunho e lixeira (`_status`, `deletedAt`). Preço em centavos (`priceInBRL`). Peso e medidas são exigidos ao publicar (`src/fields/shippingData.ts`). SKU único só dentro da coleção: produtos e variações têm índices separados (aceito: produto com variações não é vendido direto) |
 | `variants` | Variação: opções, preço, estoque, SKU, peso e medidas | Rascunho e lixeira. Exatamente uma opção para cada tipo de variação do produto, e nenhuma de outro tipo (`withVariantOptionsValidation` em `src/fields/variantOptions.ts`) |
 | `variantTypes`, `variantOptions` | Tipo (ex.: cor) e opção (ex.: branca) | O valor da opção vira o `?variacao=` da página de produto: único por tipo (`withUniqueOptionValue`) |
-| `categories` | Categoria: nome, slug, descrição, ícone | Leitura pública |
-| `orixas`, `purposes`, `materials` | Listas do catálogo | Montadas por `catalogList` em `src/collections/catalogList.ts`; `orixas` tem ainda `sense` e `throne` |
+| `categories` | Categoria: nome, slug, descrição, ícone | Leitura pública. Nome e slug únicos |
+| `orixas`, `purposes`, `materials` | Listas do catálogo | Montadas por `catalogList` em `src/collections/catalogList.ts`; nome e slug únicos; `orixas` tem ainda `sense` e `throne`. A coluna `slug` aceita nulo de propósito: o `required` do Payload tornaria o slug obrigatório nos tipos de toda chamada da API local, e o hook do `slugPt` já o gera do nome; o `validate` o exige ao salvar |
 | `media` | Foto da loja, guardada no Cloudinary | Só JPEG, PNG ou WebP; mínimo 1200 × 900 px; nome de arquivo sem colisão; foto em uso num produto não pode ser apagada (`src/collections/Media.ts`). Ver [Cloudinary](../06-integracoes/cloudinary.md) |
 | `search` | Índice da busca: uma linha por produto publicado, com `searchText` | Só o plugin escreve; rascunho e apagado saem. Ver [busca](fluxos/busca.md) |
 
@@ -73,6 +73,10 @@ Os campos de entrega, frete e contato são os mesmos na tentativa e no pedido: `
 | `footer` | Selos, sobre, formas de pagamento, colunas, texto de SEO e rodapé legal |
 | `catalog` | Faixas de preço dos filtros e sinônimos da busca |
 | `shipping` | CEP de origem, dias para postar e serviços (PAC, SEDEX); só o admin lê |
+
+Links do painel (`link()` em `src/fields/link.ts`) e do texto rico (`LinkFeature` em `src/payload.config.ts`) passam pelo `validateLinkUrl`: só `https://`, `http://`, `mailto:`, `tel:`, caminho da loja (`/…`) ou âncora (`#…`). O endereço vira `href` na loja, e `javascript:` rodaria código no navegador do cliente.
+
+O seed (`src/endpoints/seed/index.ts`, só no dev) apaga na ordem de `SEED_CLEARS`: o índice da busca entra na lista (os produtos saem direto do banco, sem o hook do plugin) e as fotos saem por último (foto em uso num produto não pode ser apagada).
 
 ## Banco
 
