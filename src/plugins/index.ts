@@ -12,6 +12,7 @@ import { refuseMergeWithPayment } from '@/collections/Carts/refuseMergeWithPayme
 import { refuseDeleteWithTransactions } from '@/collections/Carts/refuseDeleteWithTransactions'
 import { cartSecretFromHeader } from '@/collections/Carts/cartSecretFromHeader'
 import { guardCartStock } from '@/collections/Carts/guardCartStock'
+import { withCartSubtotal } from '@/collections/Carts/cartSubtotal'
 import { lockCartEdits } from '@/collections/Carts/lockCartEdits'
 import { ProductsCollection } from '@/collections/Products'
 import {
@@ -27,6 +28,7 @@ import { currenciesConfig } from '@/lib/locale'
 import { contactFields, deliveryFields, shippingChargeFields } from '@/fields/checkoutData'
 import { checkoutClickField, checkoutInFlightField } from '@/fields/checkoutInFlight'
 import { cartVersionField, checkoutVersionField } from '@/fields/checkoutVersion'
+import { withCartServerFields } from '@/fields/cartServerFields'
 import { hidePluginField } from '@/fields/hidePluginField'
 import { withItemSnapshot } from '@/fields/itemSnapshot'
 import { withPriceValidation } from '@/fields/price'
@@ -217,7 +219,12 @@ export const plugins: Plugin[] = [
         admin: { ...defaultCollection.admin, group: 'Loja' },
         // A marca de "pagamento em andamento" (src/fields/checkoutInFlight.ts, G10a-2).
         // A versão do carrinho, que sobe a cada pagamento que vira pedido (src/fields/checkoutVersion.ts).
-        fields: [...defaultCollection.fields, checkoutInFlightField, checkoutVersionField],
+        // Dono e data da compra só pelo servidor (src/fields/cartServerFields.ts).
+        fields: [
+          ...withCartServerFields(defaultCollection.fields),
+          checkoutInFlightField,
+          checkoutVersionField,
+        ],
         // No login, carrinho de convidado com pagamento (ou comprado) não é juntado ao da
         // conta (src/collections/Carts/refuseMergeWithPayment.ts); para na subida sem o endpoint.
         // As edições de item travam a linha do carrinho, como o pagamento que tira dele o que
@@ -232,7 +239,11 @@ export const plugins: Plugin[] = [
           ],
           // Estoque e item à venda conferidos na escrita do cliente, antes do subtotal do
           // plugin (src/collections/Carts/guardCartStock.ts).
-          beforeChange: [guardCartStock, ...(defaultCollection.hooks?.beforeChange ?? [])],
+          beforeChange: [
+            guardCartStock,
+            // O subtotal do plugin, lido na mesma transação (src/collections/Carts/cartSubtotal.ts).
+            ...withCartSubtotal(defaultCollection.hooks?.beforeChange),
+          ],
           // Carrinho com transação não pode ser apagado (src/collections/Carts/).
           beforeDelete: [
             ...(defaultCollection.hooks?.beforeDelete ?? []),

@@ -1,0 +1,167 @@
+// @vitest-environment node
+import { getPayload, type Payload } from 'payload'
+import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+
+import config from '@/payload.config'
+import type { Cart, User } from '@/payload-types'
+
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
+
+/**
+ * Dono e data da compra do carrinho só o servidor grava. Pela API, o cliente só põe a própria
+ * conta como dona (o provider faz isso ao criar e ao passar o carrinho de convidado para a
+ * conta no login); nunca a conta de outra pessoa, e nunca o `purchasedAt`.
+ */
+let payload: Payload
+const startedAt = new Date()
+let alice: User
+let bob: User
+let productId: number
+
+const ownerOf = async (id: number) =>
+  (await payload.db.findOne<Cart>({ collection: 'carts', where: { id: { equals: id } } }))!
+
+const customerId = (cart: Cart) =>
+  typeof cart.customer === 'object' ? (cart.customer?.id ?? null) : (cart.customer ?? null)
+
+beforeAll(async () => {
+  payload = await getPayload({ config })
+  const image = await fakeMedia(payload)
+  productId = (
+    await payload.create({
+      collection: 'products',
+      data: {
+        gallery: [{ image }],
+        title: 'Vela de dono',
+        slug: `dono-${Date.now()}`,
+        _status: 'published',
+        ...shippingData(),
+        inventory: 50,
+        priceInBRLEnabled: true,
+        priceInBRL: 1000,
+      },
+    })
+  ).id
+  const user = (roles: User['roles']) =>
+    payload.create({
+      collection: 'users',
+      data: {
+        email: `dono-${Date.now()}-${Math.random()}@exemplo.com.br`,
+        password: 'senha-de-teste',
+        roles,
+      },
+    })
+  await user(['admin'])
+  alice = await user(['customer'])
+  bob = await user(['customer'])
+})
+afterAll(() => deleteDocsCreatedSince(startedAt))
+
+const item = () => [{ product: productId, quantity: 1 }]
+
+describe('carrinho: dono e data da compra só pelo servidor', () => {
+  test('convidado não cria carrinho em nome de outra conta', async () => {
+    const cart = await payload.create({
+      collection: 'carts',
+      overrideAccess: false,
+      user: null,
+      data: { customer: alice.id, items: item(), currency: 'BRL' },
+    })
+    expect(customerId(await ownerOf(cart.id))).toBeNull()
+  })
+
+  test('conta logada cria só em nome dela', async () => {
+    const other = await payload.create({
+      collection: 'carts',
+      overrideAccess: false,
+      user: bob,
+      data: { customer: alice.id, items: item(), currency: 'BRL' },
+    })
+    expect(customerId(await ownerOf(other.id))).toBeNull()
+    const own = await payload.create({
+      collection: 'carts',
+      overrideAccess: false,
+      user: bob,
+      data: { customer: bob.id, items: item(), currency: 'BRL' },
+    })
+    expect(customerId(await ownerOf(own.id))).toBe(bob.id)
+  })
+
+  test('convidado não passa o carrinho para outra conta; a conta logada o pega para si', async () => {
+    const guest = await payload.create({
+      collection: 'carts',
+      data: { items: item(), currency: 'BRL' },
+    })
+    const { secret } = (await payload.db.findOne<Cart>({
+      collection: 'carts',
+      where: { id: { equals: guest.id } },
+    }))!
+    await payload.update({
+      collection: 'carts',
+      id: guest.id,
+      overrideAccess: false,
+      user: null,
+      context: { cartSecret: secret },
+      data: { customer: alice.id },
+    })
+    expect(customerId(await ownerOf(guest.id))).toBeNull()
+    await payload.update({
+      collection: 'carts',
+      id: guest.id,
+      overrideAccess: false,
+      user: bob,
+      context: { cartSecret: secret },
+      data: { customer: alice.id },
+    })
+    expect(customerId(await ownerOf(guest.id))).toBeNull()
+    await payload.update({
+      collection: 'carts',
+      id: guest.id,
+      overrideAccess: false,
+      user: bob,
+      context: { cartSecret: secret },
+      data: { customer: bob.id },
+    })
+    expect(customerId(await ownerOf(guest.id))).toBe(bob.id)
+  })
+
+  test('o dono não troca a conta do carrinho dele por outra', async () => {
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { customer: bob.id, items: item(), currency: 'BRL' },
+    })
+    await payload.update({
+      collection: 'carts',
+      id: cart.id,
+      overrideAccess: false,
+      user: bob,
+      data: { customer: alice.id },
+    })
+    expect(customerId(await ownerOf(cart.id))).toBe(bob.id)
+  })
+
+  test('cliente não grava purchasedAt, nem ao criar nem ao editar', async () => {
+    const created = await payload.create({
+      collection: 'carts',
+      overrideAccess: false,
+      user: bob,
+      data: {
+        customer: bob.id,
+        items: item(),
+        currency: 'BRL',
+        purchasedAt: new Date().toISOString(),
+      },
+    })
+    expect((await ownerOf(created.id)).purchasedAt ?? null).toBeNull()
+    await payload.update({
+      collection: 'carts',
+      id: created.id,
+      overrideAccess: false,
+      user: bob,
+      data: { purchasedAt: new Date().toISOString() },
+    })
+    expect((await ownerOf(created.id)).purchasedAt ?? null).toBeNull()
+  })
+})

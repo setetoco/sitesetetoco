@@ -63,6 +63,10 @@ export default buildConfig({
     afterSchemaInit: [searchTextIndex],
     pool: {
       connectionString: process.env.DATABASE_URL || '',
+      // Conexões por servidor (o padrão do `pg`, agora à vista) e prazo para conseguir uma:
+      // sem prazo, um pedido espera para sempre quando todas estão ocupadas.
+      max: 10,
+      connectionTimeoutMillis: 10_000,
     },
   }),
   editor: lexicalEditor({
