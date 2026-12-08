@@ -295,6 +295,8 @@ export const plugins: Plugin[] = [
         }),
         variantsCollectionOverride: ({ defaultCollection }) => ({
           ...defaultCollection,
+          // Rascunho e histórico só no painel, como em produtos (src/collections/Products/).
+          access: { ...defaultCollection.access, readVersions: isAdmin },
           // Preço, SKU, peso e medidas ao publicar e opções coerentes com os tipos do
           // produto (src/fields/). Peso e medidas são da variação: o frete cota por ela.
           fields: withPriceValidation([

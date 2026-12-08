@@ -19,6 +19,7 @@ import { pt } from '@payloadcms/translations/languages/pt'
 import { ptTranslations as ecommercePt } from '@payloadcms/plugin-ecommerce/translations/languages/pt'
 import { fileURLToPath } from 'url'
 
+import { adminOnlyDocumentLocks } from '@/access/adminOnlyDocumentLocks'
 import { Categories } from '@/collections/Categories'
 import { Materials } from '@/collections/Materials'
 import { Media } from '@/collections/Media'
@@ -119,4 +120,4 @@ export default buildConfig({
   // if you want to resize images, crop, set focal point, etc.
   // make sure to install it and pass it to the config.
   // sharp,
-})
+}).then(adminOnlyDocumentLocks)

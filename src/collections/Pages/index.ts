@@ -40,6 +40,8 @@ export const Pages: CollectionConfig = {
     create: isAdmin,
     delete: isAdmin,
     read: adminOrPublishedStatus,
+    // Rascunho e histórico só no painel: sem isto, qualquer conta logada lê as versões.
+    readVersions: isAdmin,
     update: isAdmin,
   },
   admin: {

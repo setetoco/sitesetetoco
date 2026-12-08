@@ -13,7 +13,7 @@ Mudou coleção ou global: rodar `pnpm generate:types` e atualizar esta página 
 | Plugin de e-commerce, com mudanças da loja | `products`, `variants`, `variantTypes`, `variantOptions`, `carts`, `orders`, `transactions`, `addresses` | O plugin cria; as mudanças estão em `ecommercePlugin` em `src/plugins/index.ts` e em `src/collections/Products/index.ts` |
 | Plugin de busca | `search` (o índice) | `productSearchPlugin` em `src/plugins/search.ts` |
 | Plugin de formulários | `forms`, `form-submissions` | `formBuilderPlugin` em `src/plugins/index.ts` |
-| Do Payload | `payload-kv`, `payload-locked-documents`, `payload-preferences`, `payload-migrations` | Internas |
+| Do Payload | `payload-kv`, `payload-locked-documents`, `payload-preferences`, `payload-migrations` | Internas. As travas de edição (`payload-locked-documents`) são só do admin (`src/access/adminOnlyDocumentLocks.ts`) |
 
 Globais: `header`, `footer`, `catalog` e `shipping`, em `src/globals/`.
 
@@ -67,7 +67,7 @@ Os campos de entrega, frete e contato são os mesmos na tentativa e no pedido: `
 
 | Coleção ou global | O que guarda |
 | --- | --- |
-| `pages` | Páginas montadas por blocos, com versões e rascunho. A home é a página de slug `home` (`src/app/(app)/page.tsx` usa a rota `src/app/(app)/[slug]/page.tsx`), com os blocos da loja em `src/blocks/home/`; o seed cria a home e a página de contato |
+| `pages` | Páginas montadas por blocos, com versões e rascunho (versões só para o admin, como em `products` e `variants`). A home é a página de slug `home` (`src/app/(app)/page.tsx` usa a rota `src/app/(app)/[slug]/page.tsx`), com os blocos da loja em `src/blocks/home/`; o seed cria a home e a página de contato |
 | `forms`, `form-submissions` | Formulário de contato |
 | `header` | Avisos do topo, mega menus, links institucionais, extras e sugestões da busca |
 | `footer` | Selos, sobre, formas de pagamento, colunas, texto de SEO e rodapé legal |

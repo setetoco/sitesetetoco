@@ -1,3 +1,4 @@
+import { isAdmin } from '@/access/isAdmin'
 import { withPriceValidation } from '@/fields/price'
 import { shippingFields, withShippingValidation } from '@/fields/shippingData'
 import { slugPt } from '@/fields/slug'
@@ -27,6 +28,8 @@ import { revalidateShowcaseOnChange, revalidateShowcaseOnDelete } from './revali
 
 export const ProductsCollection: CollectionOverride = ({ defaultCollection }) => ({
   ...defaultCollection,
+  // Rascunho e histórico só no painel: sem isto, qualquer conta logada lê as versões.
+  access: { ...defaultCollection?.access, readVersions: isAdmin },
   admin: {
     ...defaultCollection?.admin,
     defaultColumns: ['title', 'enableVariants', '_status', 'variants.variants'],

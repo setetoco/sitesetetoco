@@ -1,0 +1,66 @@
+// @vitest-environment node
+import { Forbidden, getPayload, type Payload } from 'payload'
+import { beforeAll, describe, expect, test } from 'vitest'
+
+import type { User } from '@/payload-types'
+import config from '@/payload.config'
+
+/**
+ * Versões (rascunhos e histórico) e travas de edição do painel são só do admin. Sem a regra,
+ * o Payload libera os dois para qualquer conta logada: uma cliente leria o rascunho de um
+ * produto ainda não publicado e travaria a edição de um produto para o dono da loja.
+ */
+const asUser = (roles: User['roles']) =>
+  ({ id: 999_999, email: 'x@exemplo.com.br', roles, collection: 'users' }) as unknown as User
+
+describe('versões e travas de edição: só o admin', () => {
+  let payload: Payload
+  const customer = asUser(['customer'])
+  const admin = asUser(['admin'])
+
+  beforeAll(async () => {
+    payload = await getPayload({ config })
+  })
+
+  const versioned = () =>
+    payload.config.collections.filter((c) => c.versions).map((c) => c.slug) as 'pages'[]
+
+  test('as coleções com versões são as esperadas', () => {
+    expect(versioned().sort()).toEqual(['pages', 'products', 'variants'])
+    expect(payload.config.globals.filter((g) => g.versions)).toEqual([])
+  })
+
+  test('cliente e visitante não leem versões; o admin lê', async () => {
+    for (const collection of versioned()) {
+      for (const user of [customer, null]) {
+        await expect(
+          payload.findVersions({ collection, overrideAccess: false, user, limit: 1 }),
+        ).rejects.toBeInstanceOf(Forbidden)
+      }
+      await expect(
+        payload.findVersions({ collection, overrideAccess: false, user: admin, limit: 1 }),
+      ).resolves.toHaveProperty('docs')
+    }
+  })
+
+  test('cliente não lê, não cria nem apaga trava de edição; o admin lê', async () => {
+    const collection = 'payload-locked-documents'
+    await expect(
+      payload.find({ collection, overrideAccess: false, user: customer, limit: 1 }),
+    ).rejects.toBeInstanceOf(Forbidden)
+    await expect(
+      payload.create({
+        collection,
+        overrideAccess: false,
+        user: customer,
+        data: { globalSlug: 'header', user: { relationTo: 'users', value: customer.id } },
+      }),
+    ).rejects.toBeInstanceOf(Forbidden)
+    await expect(
+      payload.delete({ collection, overrideAccess: false, user: customer, where: {} }),
+    ).rejects.toBeInstanceOf(Forbidden)
+    await expect(
+      payload.find({ collection, overrideAccess: false, user: admin, limit: 1 }),
+    ).resolves.toHaveProperty('docs')
+  })
+})
