@@ -232,7 +232,11 @@ describe('dado pessoal fora dos logs do pagamento e do checkout', () => {
  * visitante (campo do formulário, URL) e só entra por `safeOrderID`, do mesmo
  * arquivo.
  */
-const ORDER_DIRS = ['src/components/forms/FindOrderForm', 'src/app/(app)/(account)/orders']
+const ORDER_DIRS = [
+  'src/lib/orders',
+  'src/components/forms/FindOrderForm',
+  'src/app/(app)/(account)/orders',
+]
 const orderFiles = ORDER_DIRS.flatMap(filesUnder).filter((f) => /\.[cm]?[jt]sx?$/.test(f))
 /** `fn(x)`, com um nome só como argumento: a forma aceita de `safeErrorFields` e `safeOrderID`. */
 const isSafeCall = (node: ts.Node, fn: string) =>

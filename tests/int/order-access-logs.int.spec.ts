@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import OrderPage from '@/app/(app)/(account)/orders/[id]/page'
-import { sendOrderAccessEmail } from '@/components/forms/FindOrderForm/sendOrderAccessEmail'
+import { sendOrderAccessEmail } from '@/lib/orders/sendOrderAccessEmail'
 
 /**
  * Etapa 11, tarefa 20E (correção 1): quando "Acompanhar pedido" ou a tela do
@@ -63,14 +63,14 @@ describe('sendOrderAccessEmail', () => {
   test('falha na busca do pedido: o log traz o passo `find` e o código do banco', async () => {
     mocks.find.mockRejectedValue(databaseError())
 
-    expect(await sendOrderAccessEmail({ email: EMAIL, orderID: ORDER_ID })).toEqual({
+    expect(await sendOrderAccessEmail({ email: EMAIL, orderID: '7' })).toEqual({
       success: true,
     })
     expect(mocks.logError.mock.calls).toEqual([
       [
         {
           msg: 'Falha ao enviar o acesso ao pedido',
-          orderID: ORDER_ID,
+          orderID: '7',
           step: 'find',
           errorName: 'Error',
           code: '22003',
@@ -120,24 +120,12 @@ describe('sendOrderAccessEmail', () => {
     expectNoPersonalData()
   })
 
-  test('e-mail digitado no campo do número do pedido: o log grava `invalid`', async () => {
-    mocks.find.mockRejectedValue(databaseError())
-
+  test('e-mail digitado no campo do número do pedido: nem vai ao banco, nada no log', async () => {
     expect(await sendOrderAccessEmail({ email: EMAIL, orderID: TYPED_EMAIL })).toEqual({
       success: true,
     })
-    expect(mocks.logError.mock.calls).toEqual([
-      [
-        {
-          msg: 'Falha ao enviar o acesso ao pedido',
-          orderID: 'invalid',
-          step: 'find',
-          errorName: 'Error',
-          code: '22003',
-        },
-      ],
-    ])
-    expectNoPersonalData()
+    expect(mocks.find).not.toHaveBeenCalled()
+    expect(mocks.logError).not.toHaveBeenCalled()
   })
 })
 

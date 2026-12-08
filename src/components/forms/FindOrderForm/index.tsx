@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label'
 import { useAuth } from '@/providers/Auth'
 import React, { Fragment, useCallback, useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { sendOrderAccessEmail } from './sendOrderAccessEmail'
+import { sendOrderAccessEmail } from '@/lib/orders/sendOrderAccessEmail'
 
 type FormData = {
   email: string
