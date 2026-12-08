@@ -2,7 +2,7 @@ import configPromise from '@payload-config'
 import { unstable_cache } from 'next/cache'
 import { getPayload, type Payload } from 'payload'
 
-import type { StoreImageData } from '@/components/store/StoreImage'
+import type { StoreImageData } from '@/lib/imageUsages'
 import { saoPauloDayKey } from '@/lib/locale'
 import {
   findPublishedVariants,

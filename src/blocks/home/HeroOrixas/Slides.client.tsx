@@ -4,7 +4,8 @@ import Autoplay from 'embla-carousel-autoplay'
 import * as React from 'react'
 
 import { LogoMark } from '@/components/brand/LogoMark'
-import { StoreImage, type StoreImageData } from '@/components/store/StoreImage'
+import { StoreImage } from '@/components/store/StoreImage'
+import type { StoreImageData } from '@/lib/imageUsages'
 import {
   Carousel,
   type CarouselApi,

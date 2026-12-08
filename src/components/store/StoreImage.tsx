@@ -5,18 +5,13 @@ import { CldImage } from 'next-cloudinary'
 import { useCallback, useState } from 'react'
 
 import { Icon } from '@/components/ui/icon'
-import { IMAGE_USAGES, imageSizes, type ImageUsage } from '@/lib/imageUsages'
+import { IMAGE_USAGES, imageSizes, type ImageUsage, type StoreImageData } from '@/lib/imageUsages'
 import { cn } from '@/utilities/cn'
 
 /**
  * Foto da loja, um componente só (docs/04-frontend/imagens.md, Fotos). Proporção, `sizes`,
  * caber × preencher e ícone do substituto vêm do uso: src/lib/imageUsages.ts.
  */
-
-/** Foto cadastrada: `publicId` do Cloudinary (padrão) ou `src` local. Alt do cadastro; se vier vazio, a foto usa o `fallbackLabel`. */
-export type StoreImageData = { alt: string } & (
-  { publicId: string; src?: never } | { src: string; publicId?: never }
-)
 
 type Props = {
   usage: ImageUsage

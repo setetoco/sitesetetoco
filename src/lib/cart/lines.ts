@@ -1,6 +1,6 @@
 import type { PopulateType, SelectType } from 'payload'
 
-import type { StoreImageData } from '@/components/store/StoreImage'
+import type { StoreImageData } from '@/lib/imageUsages'
 import { slugifyPt } from '@/fields/slug'
 import { formatCount } from '@/lib/locale'
 import { productHref } from '@/lib/product/href'

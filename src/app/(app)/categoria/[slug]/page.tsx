@@ -8,7 +8,7 @@ import { getCatalogSettings } from '@/lib/catalog/getCatalogSettings'
 import { getCategoryDescription } from '@/lib/catalog/getCategoryDescription'
 import { getCatalog } from '@/lib/catalog/load'
 import { isFiltered } from '@/lib/catalog/params'
-import { NOINDEX, pageTitle, queryFor, sameHref, type SearchParams } from '@/lib/catalog/route'
+import { NOINDEX, pageTitle, queryFor, sameHref, type SearchParams } from '@/lib/catalog/pageSetup'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 
 type Args = {

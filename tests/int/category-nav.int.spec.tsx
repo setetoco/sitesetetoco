@@ -6,7 +6,7 @@ import { HeaderClient } from '@/components/Header/index.client'
 import { MobileMenu } from '@/components/Header/MobileMenu'
 import { toast } from '@/components/ui/sonner'
 import type { Header } from '@/payload-types'
-import type { NavCategory } from '@/utilities/getCategories'
+import type { NavCategory } from '@/lib/catalog/getCategories'
 
 /**
  * Etapa 6, tarefa 7: menu de categorias com submenus (a partir de `lg`),

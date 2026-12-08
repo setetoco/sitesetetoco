@@ -36,7 +36,7 @@ const FOOTER: Footer = {
   legal: { cnpj: '12.345.678/0001-90', isExample: true, madeWith: 'Feito com axé no Brasil' },
 }
 const globals = vi.hoisted(() => ({ footer: undefined as unknown }))
-vi.mock('@/utilities/getGlobals', () => ({
+vi.mock('@/lib/globals', () => ({
   getCachedGlobal: (slug: string) => async () => (slug === 'footer' ? globals.footer : null),
 }))
 

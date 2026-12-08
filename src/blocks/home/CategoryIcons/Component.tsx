@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { Icon } from '@/components/ui/icon'
 import { safely } from '@/lib/safely'
 import type { CategoryIconsBlock as CategoryIconsData } from '@/payload-types'
-import { getCategories } from '@/utilities/getCategories'
+import { getCategories } from '@/lib/catalog/getCategories'
 
 /** `id`: o da seção na página (nome do bloco no painel), não o da linha do bloco. */
 type Props = Omit<CategoryIconsData, 'id'> & { id?: string | null }

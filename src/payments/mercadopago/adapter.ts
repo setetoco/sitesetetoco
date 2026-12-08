@@ -54,7 +54,8 @@ const group: GroupField = {
 
 /**
  * Adaptador do Mercado Pago (API de Orders) para o plugin de e-commerce.
- * O pedido só nasce no webhook, quando o MP aprova: a confirmação pelo
+ * O pedido só nasce no servidor, em `settlePayment` (settle.ts), a partir do pagamento
+ * lido de volta do MP: pelo webhook ou pela conferência do checkout. A confirmação pelo
  * navegador (`confirmOrder`) fica desligada.
  */
 export function mercadoPagoAdapter(

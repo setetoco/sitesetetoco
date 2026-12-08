@@ -13,7 +13,7 @@ import { brand, buildWhatsappUrl, whatsappUrl } from '@/lib/brand'
 import { EXAMPLE_ITEM_TOAST, envOf, isExampleOnlyVisible } from '@/lib/example'
 import type { Header } from '@/payload-types'
 import { cn } from '@/utilities/cn'
-import type { NavCategory } from '@/utilities/getCategories'
+import type { NavCategory } from '@/lib/catalog/getCategories'
 
 import { AccountLink } from './AccountLink'
 import { AnnouncementBar } from './AnnouncementBar'

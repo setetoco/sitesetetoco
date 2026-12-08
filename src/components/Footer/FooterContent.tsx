@@ -9,7 +9,7 @@ import { brand } from '@/lib/brand'
 import { envOf, isVisible } from '@/lib/example'
 import type { Footer } from '@/payload-types'
 import { cn } from '@/utilities/cn'
-import type { NavCategory } from '@/utilities/getCategories'
+import type { NavCategory } from '@/lib/catalog/getCategories'
 
 import { LegalLine } from './LegalLine'
 

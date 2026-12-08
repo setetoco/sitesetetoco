@@ -2,8 +2,8 @@ import type { Metadata } from 'next'
 
 import { CartPage } from '@/components/Cart/CartPage.client'
 import { Breadcrumb } from '@/components/catalog/Breadcrumb'
-import { NOINDEX } from '@/lib/catalog/route'
-import { getCategories } from '@/utilities/getCategories'
+import { NOINDEX } from '@/lib/catalog/pageSetup'
+import { getCategories } from '@/lib/catalog/getCategories'
 
 /**
  * `/carrinho` (spec "A página `/carrinho`"). O carrinho só existe no navegador

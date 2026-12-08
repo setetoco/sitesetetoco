@@ -1,11 +1,11 @@
 import configPromise from '@payload-config'
 import { getPayload } from 'payload'
 
-import type { StoreImageData } from '@/components/store/StoreImage'
+import type { StoreImageData } from '@/lib/imageUsages'
 import { getCatalogSettings } from '@/lib/catalog/getCatalogSettings'
 import { getCatalog } from '@/lib/catalog/load'
 import { runCatalogQuery } from '@/lib/catalog/query'
-import { queryFor } from '@/lib/catalog/route'
+import { queryFor } from '@/lib/catalog/pageSetup'
 
 import { searchRelevance } from './relevance'
 import { isSearch, searchTerms } from './terms'

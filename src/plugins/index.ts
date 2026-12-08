@@ -170,7 +170,7 @@ export const plugins: Plugin[] = [
           defaultColumns: ['createdAt', 'customerEmail', 'amount', 'status', 'stockIssue'],
         },
         fields: [
-          // Marcado pelo webhook quando o pagamento foi aprovado sem estoque ou em dobro
+          // Marcado por `settlePayment` quando o pagamento foi aprovado sem estoque ou em dobro
           // (src/payments/mercadopago/settle.ts); o alerta aparece no topo do pedido.
           {
             name: 'stockIssue',
@@ -184,7 +184,7 @@ export const plugins: Plugin[] = [
           // Nome e preço da compra em cada item (src/fields/itemSnapshot.ts), copiados da transação.
           // O `shippingAddress` do plugin fica fora do painel: o checkout grava o `delivery`.
           ...withItemSnapshot(hidePluginField(defaultCollection.fields, 'shippingAddress')),
-          // Endereço, frete e contato copiados da transação pelo webhook (src/fields/checkoutData.ts).
+          // Endereço, frete e contato copiados da transação por `settlePayment` (src/fields/checkoutData.ts).
           deliveryFields,
           shippingChargeFields,
           contactFields,

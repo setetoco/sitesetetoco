@@ -5,12 +5,12 @@ import { type ReactNode, useId, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/sonner'
-import type { ImageUsage } from '@/lib/imageUsages'
+import type { ImageUsage, StoreImageData } from '@/lib/imageUsages'
 import { cn } from '@/utilities/cn'
 
 import { Badge } from './Badge'
 import { Price } from './Price'
-import { StoreImage, type StoreImageData } from './StoreImage'
+import { StoreImage } from './StoreImage'
 
 type Availability = 'available' | 'onOrder' | 'soldOut' | 'hasOptions'
 

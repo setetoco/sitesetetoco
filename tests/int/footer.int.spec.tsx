@@ -17,7 +17,7 @@ import { isExampleField } from '@/fields/isExample'
 import { Footer as FooterGlobal } from '@/globals/Footer'
 import type { Footer, Page } from '@/payload-types'
 import config from '@/payload.config'
-import type { NavCategory } from '@/utilities/getCategories'
+import type { NavCategory } from '@/lib/catalog/getCategories'
 
 import { findLeftovers } from '../../scripts/launch/leftovers'
 

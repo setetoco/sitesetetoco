@@ -7,7 +7,7 @@ import { CartPage } from '@/components/Cart/CartPage.client'
 import { PURCHASED_CART } from '@/components/Cart/purchasedCart'
 import { PurchasedCartWatch } from '@/components/Cart/PurchasedCartWatch'
 import { useCartActions } from '@/components/Cart/useCartActions'
-import { NOINDEX } from '@/lib/catalog/route'
+import { NOINDEX } from '@/lib/catalog/pageSetup'
 import { formatBRL } from '@/lib/locale'
 import type { Cart } from '@/payload-types'
 
@@ -53,7 +53,7 @@ const categories = vi.hoisted(() => [
   { id: 1, title: 'Velas', slug: 'velas', icon: 'flame', href: '/categoria/velas' },
   { id: 2, title: 'Guias', slug: 'guias', icon: 'circle', href: '/categoria/guias' },
 ])
-vi.mock('@/utilities/getCategories', () => ({ getCategories: async () => categories }))
+vi.mock('@/lib/catalog/getCategories', () => ({ getCategories: async () => categories }))
 
 const vela = (quantity = 1, id = 'linha-vela'): Item =>
   ({ id, product: product(3, 'Vela de sete dias'), quantity }) as unknown as Item

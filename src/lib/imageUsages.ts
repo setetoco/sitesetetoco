@@ -146,3 +146,8 @@ export function imageSizes(usage: ImageUsage): string {
   }
   return [...entries, ...caps, phone].join(', ')
 }
+
+/** Foto cadastrada: `publicId` do Cloudinary (padrão) ou `src` local. Alt do cadastro; se vier vazio, a foto usa o `fallbackLabel`. */
+export type StoreImageData = { alt: string } & (
+  { publicId: string; src?: never } | { src: string; publicId?: never }
+)

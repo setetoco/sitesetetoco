@@ -1,5 +1,5 @@
 import { LegalLine } from '@/components/Footer/LegalLine'
-import { getCachedGlobal } from '@/utilities/getGlobals'
+import { getCachedGlobal } from '@/lib/globals'
 
 /**
  * Formas de pagamento do checkout, em texto como o protótipo (sem Boleto: a

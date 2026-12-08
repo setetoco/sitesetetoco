@@ -24,8 +24,8 @@ Todas com `unstable_cache`.
 | Página de produto | `catalog` | 1 h | `cachedProductPage` em `src/lib/product/load.ts` |
 | Ajustes do catálogo (faixas de preço, sinônimos) | `catalog` | Sem tempo | `readCatalog` em `src/lib/catalog/getCatalogSettings.ts` |
 | Vitrine da home | `home-showcase` | 1 h | `cachedShowcase` em `src/lib/showcase.ts` |
-| Categorias | `categories` | Sem tempo | `getCategories` em `src/utilities/getCategories.ts`; `getCategorySlugs` em `src/lib/catalog/getCategorySlug.ts`; `getCategoryDescription` em `src/lib/catalog/getCategoryDescription.ts` |
-| Cabeçalho e rodapé | `global_<slug>` | Sem tempo | `getCachedGlobal` em `src/utilities/getGlobals.ts` |
+| Categorias | `categories` | Sem tempo | `getCategories` em `src/lib/catalog/getCategories.ts`; `getCategorySlugs` em `src/lib/catalog/getCategorySlug.ts`; `getCategoryDescription` em `src/lib/catalog/getCategoryDescription.ts` |
+| Cabeçalho e rodapé | `global_<slug>` | Sem tempo | `getCachedGlobal` em `src/lib/globals.ts` |
 
 Sem cache, de propósito: o global "Frete" (lido a cada cotação, `getShippingSettings`), o carrinho, o checkout e os pedidos.
 

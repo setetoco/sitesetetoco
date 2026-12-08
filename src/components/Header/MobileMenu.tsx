@@ -14,7 +14,7 @@ import { EXAMPLE_ITEM_TOAST, envOf, isExampleOnlyVisible } from '@/lib/example'
 import type { Header } from '@/payload-types'
 import { useAuth } from '@/providers/Auth'
 import { cn } from '@/utilities/cn'
-import type { NavCategory } from '@/utilities/getCategories'
+import type { NavCategory } from '@/lib/catalog/getCategories'
 
 import { institutionalOf, type Submenu, SubmenuColumn, submenuOf } from './MegaMenu'
 

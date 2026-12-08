@@ -32,7 +32,7 @@ import type {
   Product,
 } from '@/payload-types'
 import config from '@/payload.config'
-import type { NavCategory } from '@/utilities/getCategories'
+import type { NavCategory } from '@/lib/catalog/getCategories'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
@@ -45,7 +45,7 @@ import { shippingData } from '../helpers/shippingData'
  */
 
 const categories = vi.hoisted(() => ({ get: vi.fn() }))
-vi.mock('@/utilities/getCategories', () => ({ getCategories: () => categories.get() }))
+vi.mock('@/lib/catalog/getCategories', () => ({ getCategories: () => categories.get() }))
 // RenderBlocks traz os blocos do template; o de código importa o @payloadcms/ui (CSS que o Node não lê).
 vi.mock('@/blocks/Code/CopyButton', () => ({ CopyButton: () => null }))
 // a vitrine (tarefa 10) busca vendas e produtos no banco: aqui, só o que o hero precisa

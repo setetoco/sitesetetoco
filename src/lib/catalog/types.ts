@@ -1,4 +1,4 @@
-import type { StoreImageData } from '@/components/store/StoreImage'
+import type { StoreImageData } from '@/lib/imageUsages'
 
 /** Filtros do catálogo, com o nome que vai na URL (`?linha=ogum`). */
 export type FacetKey = 'linha' | 'finalidade' | 'material' | 'categoria'

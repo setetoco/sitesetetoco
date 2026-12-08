@@ -6,7 +6,7 @@ import { ICON_NAMES } from '@/components/ui/icon'
 import { CATEGORIES } from '@/lib/categories'
 import { CATEGORY_ICONS } from '@/lib/categoryIcons'
 import config from '@/payload.config'
-import { getCategories } from '@/utilities/getCategories'
+import { getCategories } from '@/lib/catalog/getCategories'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 

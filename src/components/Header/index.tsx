@@ -1,5 +1,5 @@
-import { getCategories } from '@/utilities/getCategories'
-import { getCachedGlobal } from '@/utilities/getGlobals'
+import { getCategories } from '@/lib/catalog/getCategories'
+import { getCachedGlobal } from '@/lib/globals'
 
 import { toClientHeader } from './clientHeader'
 import { HeaderClient } from './index.client'

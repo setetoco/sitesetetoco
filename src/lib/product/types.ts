@@ -1,6 +1,6 @@
 import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical'
 
-import type { StoreImageData } from '@/components/store/StoreImage'
+import type { StoreImageData } from '@/lib/imageUsages'
 
 /** Opção de variação que a página oferece (só as usadas por variação publicada). */
 export type VariantChoice = {

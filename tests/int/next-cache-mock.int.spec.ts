@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
  * O `vitest.setup.ts` simula o `next/cache` para todos os testes: fora de uma
  * requisição do Next, revalidateTag/revalidatePath lançam erro e o
  * `unstable_cache` real exige o cache incremental do servidor. Este teste
- * garante que o mock cobre os três usos da loja (revalidatePage.ts e getGlobals.ts).
+ * garante que o mock cobre os três usos da loja (revalidatePage.ts e src/lib/globals.ts).
  */
 describe('mock global do next/cache', () => {
   it('unstable_cache vira passagem direta: devolve a função que lê do banco', async () => {

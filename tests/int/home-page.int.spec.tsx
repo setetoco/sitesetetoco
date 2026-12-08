@@ -38,7 +38,7 @@ vi.mock('next/navigation', async (importOriginal) => ({
   },
 }))
 // blocos que buscam dados: sem categoria e sem produto
-vi.mock('@/utilities/getCategories', () => ({ getCategories: async () => [] }))
+vi.mock('@/lib/catalog/getCategories', () => ({ getCategories: async () => [] }))
 vi.mock('@/lib/showcase', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/showcase')>()),
   getShowcase: async () => ({ mode: 'picked', products: [] }),

@@ -3,7 +3,7 @@
 import { useCartAdd } from '@/components/Cart/CartAddProvider'
 import { ExampleSeal } from '@/components/store/ExampleSeal'
 import { ProductCard } from '@/components/store/ProductCard'
-import type { StoreImageData } from '@/components/store/StoreImage'
+import type { StoreImageData } from '@/lib/imageUsages'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { toast } from '@/components/ui/sonner'

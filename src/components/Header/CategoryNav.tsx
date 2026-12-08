@@ -9,7 +9,7 @@ import { Icon } from '@/components/ui/icon'
 import { envOf } from '@/lib/example'
 import type { Header } from '@/payload-types'
 import { cn } from '@/utilities/cn'
-import type { NavCategory } from '@/utilities/getCategories'
+import type { NavCategory } from '@/lib/catalog/getCategories'
 
 import { institutionalOf, MegaMenu, type Submenu, submenuOf } from './MegaMenu'
 

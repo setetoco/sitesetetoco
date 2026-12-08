@@ -18,10 +18,10 @@ import { findLeftovers } from '../../scripts/launch/leftovers'
  */
 
 const data = vi.hoisted(() => ({ header: null as unknown }))
-vi.mock('@/utilities/getGlobals', () => ({
+vi.mock('@/lib/globals', () => ({
   getCachedGlobal: () => async () => data.header,
 }))
-vi.mock('@/utilities/getCategories', () => ({
+vi.mock('@/lib/catalog/getCategories', () => ({
   getCategories: async () => [
     { id: 1, title: 'Firmas', slug: 'firmas', icon: 'goblet', href: '/categoria/firmas' },
   ],
