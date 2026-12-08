@@ -3,7 +3,8 @@ import path from 'node:path'
 
 /**
  * Arquivos base vigiados pelos guardas de token (cor, escala, camadas e
- * breakpoints). As páginas do template ficam de fora até serem refeitas
+ * breakpoints) e pela regra de imports do ESLint (ícone e foto só pelos
+ * componentes da loja, `eslint.config.mjs`). As páginas do template ficam de fora até serem refeitas
  * (etapa 6 em diante); `forms/FormError` e `FormItem` entram porque a loja os
  * usa até a etapa 11.
  */

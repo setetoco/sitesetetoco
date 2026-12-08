@@ -1,6 +1,9 @@
 import { defineConfig } from 'eslint/config'
 import nextVitals from 'eslint-config-next/core-web-vitals'
 import nextTs from 'eslint-config-next/typescript'
+import path from 'node:path'
+
+import { GUARDED } from './tests/helpers/guarded.ts'
 
 const SONNER_RULE = {
   paths: [
@@ -37,33 +40,11 @@ const IMAGE_MESSAGE =
 const LUCIDE_MESSAGE =
   "Use o ícone da loja: import { Icon } from '@/components/ui/icon' (cadastre o ícone novo lá)."
 
-// Código base (o mesmo vigiado pelos guardas de token, tests/helpers/guarded.ts). As
-// páginas do template ficam de fora até serem refeitas.
-const BASE_FILES = [
-  'src/app/(app)/layout.tsx',
-  'src/app/(app)/siteMetadata.ts',
-  'src/app/(app)/error.tsx',
-  'src/app/(app)/not-found.tsx',
-  'src/app/global-not-found.tsx',
-  'src/app/not-found.tsx',
-  'src/app/(app)/design-system/**',
-  'src/app/(app)/carrinho/**',
-  'src/app/(app)/categoria/**',
-  'src/app/(app)/produto/**',
-  'src/components/Cart/**',
-  'src/components/Footer/**',
-  'src/components/Header/**',
-  'src/components/store/**',
-  'src/components/catalog/**',
-  'src/components/product/**',
-  'src/components/brand/**',
-  'src/components/ui/**',
-  'src/blocks/Banner/**',
-  'src/blocks/home/**',
-  'src/providers/**',
-  'src/lib/**',
-  'src/utilities/**',
-]
+// Código base: a mesma lista dos guardas de token (tests/helpers/guarded.ts), uma fonte só.
+// As páginas do template ficam de fora até serem refeitas. O CSS da lista não passa pelo ESLint.
+const BASE_FILES = GUARDED.filter((entry) => path.extname(entry) !== '.css').map((entry) =>
+  path.extname(entry) ? entry : `${entry}/**`,
+)
 
 // Código base: a regra de todo arquivo, mais ícone e foto só pelos componentes da loja.
 const BASE_FILES_RULE = {
@@ -136,13 +117,7 @@ const eslintConfig = defineConfig([
     rules: { 'no-restricted-imports': ['error', withoutRevalidateTag(BASE_RULE)] },
   },
   {
-    ignores: [
-      '.next/',
-      'src/payload-types.ts',
-      'src/payload-generated-schema.ts',
-      'playwright-report/',
-      'test-results/',
-    ],
+    ignores: ['.next/', 'src/payload-types.ts', 'playwright-report/', 'test-results/'],
   },
 ])
 
