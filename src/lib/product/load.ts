@@ -240,7 +240,32 @@ const cachedProductPage = unstable_cache(
   { tags: ['catalog'], revalidate: 3600 },
 )
 
-/** Página de produto pública, cacheada por slug (tag `catalog`). */
-export function getProductPage(slug: string): Promise<ProductPageData | null> {
+/**
+ * Os slugs dos produtos publicados, numa entrada só de cache (mesma tag e prazo da página). O
+ * slug vem da URL: sem esta lista, cada slug inventado viraria uma consulta e uma entrada no
+ * cache da página (achado F10 do Claude Security).
+ */
+const cachedPublishedSlugs = unstable_cache(
+  async (): Promise<string[]> => {
+    const { docs } = await (
+      await getPayload({ config: configPromise })
+    ).find({
+      collection: 'products',
+      where: { _status: { equals: 'published' } },
+      draft: false,
+      overrideAccess: false,
+      pagination: false,
+      depth: 0,
+      select: { slug: true },
+    })
+    return docs.flatMap((doc) => (doc.slug ? [doc.slug] : []))
+  },
+  ['product-slugs'],
+  { tags: ['catalog'], revalidate: 3600 },
+)
+
+/** Página de produto pública, cacheada por slug (tag `catalog`); slug não publicado → `null`. */
+export async function getProductPage(slug: string): Promise<ProductPageData | null> {
+  if (!(await cachedPublishedSlugs()).includes(slug)) return null
   return cachedProductPage(slug)
 }
