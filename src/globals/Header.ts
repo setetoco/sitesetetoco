@@ -6,7 +6,7 @@ import { publicAccess } from '@/access/publicAccess'
 import { isExampleField } from '@/fields/isExample'
 import { link } from '@/fields/link'
 
-import { revalidateGlobal } from './hooks/revalidateGlobal'
+import { revalidateTags } from '@/lib/cacheTags'
 
 /**
  * A categoria do submenu é pedida ao salvar, mas sem `required`: assim a
@@ -69,7 +69,7 @@ export const Header: GlobalConfig = {
     update: isAdmin,
   },
   hooks: {
-    afterChange: [revalidateGlobal('global_header')],
+    afterChange: [revalidateTags('global_header')],
   },
   fields: [
     {

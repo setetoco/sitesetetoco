@@ -1,3 +1,4 @@
+import type { PayloadRequest } from 'payload'
 import { revalidateTag } from 'next/cache'
 
 /** Tags dos caches da loja (`unstable_cache` e `getCachedGlobal`). */
@@ -18,4 +19,17 @@ const IMMEDIATE: ReadonlySet<StoreTag> = new Set(['catalog', 'home-showcase'])
 
 export function revalidateStoreTag(tag: StoreTag): void {
   revalidateTag(tag, IMMEDIATE.has(tag) ? { expire: 0 } : 'max')
+}
+
+/**
+ * Hook do Payload que limpa estas tags depois de gravar: serve de `afterChange` de coleção e
+ * de global e de `afterDelete`. Pula com `context.disableRevalidate` (seed e scripts fora do
+ * Next, onde revalidar lança erro). As tags ficam em `.tags`, para os testes acharem o hook.
+ */
+export function revalidateTags(...tags: StoreTag[]) {
+  const hook = <T>({ doc, req: { context } }: { doc: T; req: PayloadRequest }): T => {
+    if (!context.disableRevalidate) tags.forEach(revalidateStoreTag)
+    return doc
+  }
+  return Object.assign(hook, { tags })
 }

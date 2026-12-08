@@ -1,20 +1,15 @@
 import { slugPt } from '@/fields/slug'
-import type {
-  CollectionAfterChangeHook,
-  CollectionAfterDeleteHook,
-  CollectionConfig,
-} from 'payload'
+import type { CollectionConfig } from 'payload'
 
 import { isAdmin } from '@/access/isAdmin'
 import { publicAccess } from '@/access/publicAccess'
-import { revalidateStoreTag } from '@/lib/cacheTags'
+import { revalidateTags } from '@/lib/cacheTags'
 import { CATEGORY_ICONS } from '@/lib/categoryIcons'
 import {
   reindexProductsOnDelete,
   reindexProductsOnRename,
   rememberLinkedProducts,
 } from '@/plugins/search'
-import type { Category } from '@/payload-types'
 
 /** Nome do desenho, para o dono escolher no painel. */
 const ICON_LABELS: Record<(typeof CATEGORY_ICONS)[keyof typeof CATEGORY_ICONS], string> = {
@@ -28,25 +23,8 @@ const ICON_LABELS: Record<(typeof CATEGORY_ICONS)[keyof typeof CATEGORY_ICONS], 
   beads: 'Contas',
 }
 
-/** Revalida as categorias cacheadas: `catalog` (filtros) e `categories` (menu, home, rodapé). */
-function revalidateCategoryTags() {
-  revalidateStoreTag('catalog')
-  revalidateStoreTag('categories')
-}
-
-/** Menu, fileira da home e rodapé leem as categorias de `getCategories`; o catálogo, de `getCatalog`. */
-const revalidateCategories: CollectionAfterChangeHook<Category> = ({ doc, req: { context } }) => {
-  if (!context.disableRevalidate) revalidateCategoryTags()
-  return doc
-}
-
-const revalidateDeletedCategory: CollectionAfterDeleteHook<Category> = ({
-  doc,
-  req: { context },
-}) => {
-  if (!context.disableRevalidate) revalidateCategoryTags()
-  return doc
-}
+/** Filtros do catálogo (`getCatalog`, tag `catalog`); menu, fileira da home e rodapé (`getCategories`, tag `categories`). */
+const revalidateCategories = revalidateTags('catalog', 'categories')
 
 export const Categories: CollectionConfig = {
   slug: 'categories',
@@ -65,7 +43,7 @@ export const Categories: CollectionConfig = {
     // renomear ou apagar refaz o texto da busca dos produtos ligados (src/plugins/search.ts)
     afterChange: [revalidateCategories, reindexProductsOnRename('categories')],
     beforeDelete: [rememberLinkedProducts('categories')],
-    afterDelete: [revalidateDeletedCategory, reindexProductsOnDelete('categories')],
+    afterDelete: [revalidateCategories, reindexProductsOnDelete('categories')],
   },
   fields: [
     {

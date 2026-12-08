@@ -1,9 +1,4 @@
-import type {
-  CollectionAfterChangeHook,
-  CollectionAfterDeleteHook,
-  CollectionConfig,
-  PayloadRequest,
-} from 'payload'
+import type { CollectionAfterChangeHook, CollectionConfig, PayloadRequest } from 'payload'
 
 import {
   FixedToolbarFeature,
@@ -14,7 +9,7 @@ import { APIError, ValidationError } from 'payload'
 
 import { isAdmin } from '@/access/isAdmin'
 import { publicAccess } from '@/access/publicAccess'
-import { revalidateStoreTag } from '@/lib/cacheTags'
+import { revalidateStoreTag, revalidateTags, type StoreTag } from '@/lib/cacheTags'
 
 /** Piso do docs/guia-fotos.md: produto 1200 × 1200, categoria 1200 × 900. A coleção não sabe o uso, então vale o menor. */
 const MIN_WIDTH = 1200
@@ -35,10 +30,7 @@ const rejectFile = (message: string, req: PayloadRequest) =>
  * A página de produto e o catálogo (tag `catalog`) e a vitrine da home (tag
  * `home-showcase`) guardam o texto alternativo e o arquivo da foto.
  */
-function revalidateStorePhotos() {
-  revalidateStoreTag('catalog')
-  revalidateStoreTag('home-showcase')
-}
+const PHOTO_TAGS: StoreTag[] = ['catalog', 'home-showcase']
 
 /**
  * Só a troca (texto alternativo ou arquivo): foto nova ainda não está em nenhum
@@ -46,12 +38,7 @@ function revalidateStorePhotos() {
  * então criar também revalida uma vez (sem efeito: nenhum produto usa a foto).
  */
 const revalidateOnChange: CollectionAfterChangeHook = ({ doc, operation, req: { context } }) => {
-  if (!context.disableRevalidate && operation === 'update') revalidateStorePhotos()
-  return doc
-}
-
-const revalidateOnDelete: CollectionAfterDeleteHook = ({ doc, req: { context } }) => {
-  if (!context.disableRevalidate) revalidateStorePhotos()
+  if (!context.disableRevalidate && operation === 'update') PHOTO_TAGS.forEach(revalidateStoreTag)
   return doc
 }
 
@@ -88,7 +75,7 @@ export const Media: CollectionConfig = {
   ],
   hooks: {
     afterChange: [revalidateOnChange],
-    afterDelete: [revalidateOnDelete],
+    afterDelete: [revalidateTags(...PHOTO_TAGS)],
     beforeValidate: [
       // Só com arquivo novo (criar ou trocar): tamanho mínimo e nome sem colisão.
       async ({ data, req }) => {

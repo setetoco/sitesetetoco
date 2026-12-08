@@ -4,7 +4,7 @@ import { isAdmin } from '@/access/isAdmin'
 import { publicAccess } from '@/access/publicAccess'
 import { validatePriceLimits, validateSynonymGroups } from '@/lib/catalog/settings'
 
-import { revalidateGlobal } from './hooks/revalidateGlobal'
+import { revalidateTags } from '@/lib/cacheTags'
 
 /** Linhas como chegam ao `validate` (o Payload tipa como `unknown[]`). */
 type PriceLimitRow = { value?: number | null } | null | undefined
@@ -25,7 +25,7 @@ export const Catalog: GlobalConfig = {
     update: isAdmin,
   },
   hooks: {
-    afterChange: [revalidateGlobal('catalog')],
+    afterChange: [revalidateTags('catalog')],
   },
   fields: [
     {

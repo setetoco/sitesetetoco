@@ -1,7 +1,12 @@
 import { revalidateTag } from 'next/cache'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import { revalidateStoreTag } from '@/lib/cacheTags'
+import { Categories } from '@/collections/Categories'
+import { Materials } from '@/collections/Materials'
+import { Media } from '@/collections/Media'
+import { Catalog } from '@/globals/Catalog'
+import { Footer } from '@/globals/Footer'
+import { revalidateStoreTag, revalidateTags } from '@/lib/cacheTags'
 
 /** `revalidateTag` é o `vi.fn()` do `vitest.setup.ts`. */
 describe('revalidateStoreTag: o perfil sai da tag', () => {
@@ -27,5 +32,47 @@ describe('revalidateStoreTag: o perfil sai da tag', () => {
       ['global_header', 'max'],
       ['global_footer', 'max'],
     ])
+  })
+})
+
+/** Hook do Payload que limpa as tags: o mesmo para salvar (coleção e global) e apagar. */
+describe('revalidateTags', () => {
+  afterEach(() => {
+    vi.mocked(revalidateTag).mockClear()
+  })
+
+  const run = (hook: ReturnType<typeof revalidateTags>, context: Record<string, unknown>) =>
+    hook({ doc: { id: 1 }, req: { context } } as unknown as Parameters<typeof hook>[0])
+
+  test('limpa cada tag com o perfil dela e devolve o doc', () => {
+    expect(run(revalidateTags('catalog', 'categories'), {})).toEqual({ id: 1 })
+    expect(vi.mocked(revalidateTag).mock.calls).toEqual([
+      ['catalog', { expire: 0 }],
+      ['categories', 'max'],
+    ])
+  })
+
+  test('respeita disableRevalidate (seed e testes fora do Next)', () => {
+    expect(run(revalidateTags('catalog'), { disableRevalidate: true })).toEqual({ id: 1 })
+    expect(revalidateTag).not.toHaveBeenCalled()
+  })
+
+  test('coleções e globais usam o mesmo hook', () => {
+    const tagsOf = (hooks: unknown[] | undefined) => {
+      vi.mocked(revalidateTag).mockClear()
+      for (const hook of hooks ?? []) {
+        if ((hook as { tags?: unknown }).tags) {
+          run(hook as ReturnType<typeof revalidateTags>, {})
+        }
+      }
+      return vi.mocked(revalidateTag).mock.calls.map(([tag]) => tag)
+    }
+    expect(tagsOf(Categories.hooks?.afterChange)).toEqual(['catalog', 'categories'])
+    expect(tagsOf(Categories.hooks?.afterDelete)).toEqual(['catalog', 'categories'])
+    expect(tagsOf(Materials.hooks?.afterChange)).toEqual(['catalog'])
+    expect(tagsOf(Materials.hooks?.afterDelete)).toEqual(['catalog'])
+    expect(tagsOf(Media.hooks?.afterDelete)).toEqual(['catalog', 'home-showcase'])
+    expect(tagsOf(Catalog.hooks?.afterChange)).toEqual(['catalog'])
+    expect(tagsOf(Footer.hooks?.afterChange)).toEqual(['global_footer'])
   })
 })

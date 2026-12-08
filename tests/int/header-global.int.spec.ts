@@ -13,7 +13,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vite
 import { toClientHeader } from '@/components/Header/clientHeader'
 import { isExampleField } from '@/fields/isExample'
 import { Header } from '@/globals/Header'
-import { revalidateGlobal } from '@/globals/hooks/revalidateGlobal'
+import { revalidateTags } from '@/lib/cacheTags'
 import type { Header as HeaderDoc } from '@/payload-types'
 import config from '@/payload.config'
 
@@ -116,7 +116,7 @@ describe('global header: campos do conteúdo', () => {
   })
 })
 
-describe('revalidateGlobal', () => {
+describe('revalidateTags no global', () => {
   afterEach(() => vi.mocked(revalidateTag).mockClear())
 
   const run = (hook: GlobalAfterChangeHook, context: Record<string, unknown>) =>
@@ -127,12 +127,12 @@ describe('revalidateGlobal', () => {
     } as unknown as Parameters<GlobalAfterChangeHook>[0])
 
   test('limpa a tag do global com o perfil "max" e devolve o doc', () => {
-    expect(run(revalidateGlobal('global_header'), {})).toEqual({ id: 1 })
+    expect(run(revalidateTags('global_header'), {})).toEqual({ id: 1 })
     expect(revalidateTag).toHaveBeenCalledExactlyOnceWith('global_header', 'max')
   })
 
   test('respeita disableRevalidate (seed e testes fora do Next)', () => {
-    run(revalidateGlobal('global_header'), { disableRevalidate: true })
+    run(revalidateTags('global_header'), { disableRevalidate: true })
     expect(revalidateTag).not.toHaveBeenCalled()
   })
 

@@ -15,10 +15,6 @@ import { guardCartStock } from '@/collections/Carts/guardCartStock'
 import { lockCartEdits } from '@/collections/Carts/lockCartEdits'
 import { ProductsCollection } from '@/collections/Products'
 import {
-  revalidateCatalogOnChange,
-  revalidateCatalogOnDelete,
-} from '@/collections/Products/revalidateCatalog'
-import {
   revalidateShowcaseOnChange,
   revalidateShowcaseOnDelete,
 } from '@/collections/Products/revalidateShowcase'
@@ -26,6 +22,7 @@ import { adminOrPublishedStatus } from '@/access/adminOrPublishedStatus'
 import { customerOnlyFieldAccess } from '@/access/customerOnlyFieldAccess'
 import { isAdmin } from '@/access/isAdmin'
 import { isDocumentOwner } from '@/access/isDocumentOwner'
+import { revalidateTags } from '@/lib/cacheTags'
 import { currenciesConfig } from '@/lib/locale'
 import { contactFields, deliveryFields, shippingChargeFields } from '@/fields/checkoutData'
 import { checkoutClickField, checkoutInFlightField } from '@/fields/checkoutInFlight'
@@ -70,11 +67,16 @@ checkTurnstileAtStartup()
 // sem ela o app nem sobe.
 mercadoPagoPublicKey()
 
-/** Hooks da coleção do plugin mais a revalidação do `catalog` ao salvar ou apagar. */
+/**
+ * Hooks da coleção do plugin mais a revalidação do `catalog` ao salvar ou apagar: a página de
+ * produto mostra rótulo e valor das opções e o rótulo dos tipos de variação, e acha a variação
+ * pelo `?variacao=` (slug do valor). Tipos e opções não têm rascunho: qualquer gravação vale.
+ */
+const revalidateCatalog = revalidateTags('catalog')
 const withCatalogRevalidation = (hooks: CollectionConfig['hooks']): CollectionConfig['hooks'] => ({
   ...hooks,
-  afterChange: [...(hooks?.afterChange ?? []), revalidateCatalogOnChange],
-  afterDelete: [...(hooks?.afterDelete ?? []), revalidateCatalogOnDelete],
+  afterChange: [...(hooks?.afterChange ?? []), revalidateCatalog],
+  afterDelete: [...(hooks?.afterDelete ?? []), revalidateCatalog],
 })
 
 export const plugins: Plugin[] = [

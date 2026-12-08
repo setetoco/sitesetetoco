@@ -1,13 +1,8 @@
-import type {
-  CollectionAfterChangeHook,
-  CollectionAfterDeleteHook,
-  CollectionConfig,
-  Field,
-} from 'payload'
+import type { CollectionConfig, Field } from 'payload'
 
 import { isAdmin } from '@/access/isAdmin'
 import { publicAccess } from '@/access/publicAccess'
-import { revalidateStoreTag } from '@/lib/cacheTags'
+import { revalidateTags } from '@/lib/cacheTags'
 import { slugPt } from '@/fields/slug'
 import {
   reindexProductsOnDelete,
@@ -23,15 +18,7 @@ type CatalogListArgs = {
 }
 
 /** Os filtros do catálogo (`getCatalog`, tag `catalog`) mostram nome e slug da lista. */
-const revalidateCatalog: CollectionAfterChangeHook = ({ doc, req: { context } }) => {
-  if (!context.disableRevalidate) revalidateStoreTag('catalog')
-  return doc
-}
-
-const revalidateCatalogOnDelete: CollectionAfterDeleteHook = ({ doc, req: { context } }) => {
-  if (!context.disableRevalidate) revalidateStoreTag('catalog')
-  return doc
-}
+const revalidateCatalog = revalidateTags('catalog')
 
 /** Admin-editable list (e.g. orixás, finalidades) that products link to; the slug goes in the filter URL. */
 export const catalogList = ({
@@ -60,7 +47,7 @@ export const catalogList = ({
   hooks: {
     afterChange: [revalidateCatalog, reindexProductsOnRename(slug)],
     beforeDelete: [rememberLinkedProducts(slug)],
-    afterDelete: [revalidateCatalogOnDelete, reindexProductsOnDelete(slug)],
+    afterDelete: [revalidateCatalog, reindexProductsOnDelete(slug)],
   },
   fields: [
     { name: 'title', type: 'text', label: 'Nome', required: true, unique: true },

@@ -6,7 +6,7 @@ import type { IconName } from '@/components/ui/icon'
 import { isExampleField } from '@/fields/isExample'
 import { link } from '@/fields/link'
 
-import { revalidateGlobal } from './hooks/revalidateGlobal'
+import { revalidateTags } from '@/lib/cacheTags'
 
 /** Desenhos da faixa de confiança (catálogo `Icon`), com o nome que o dono vê no painel. */
 const TRUST_ICONS: { value: IconName; label: string }[] = [
@@ -25,7 +25,7 @@ export const Footer: GlobalConfig = {
     update: isAdmin,
   },
   hooks: {
-    afterChange: [revalidateGlobal('global_footer')],
+    afterChange: [revalidateTags('global_footer')],
   },
   fields: [
     {
