@@ -53,12 +53,11 @@ O `playwright.config.ts` as define sozinho; ninguém precisa pô-las no arquivo 
 
 ## Sobras do template
 
-Estão no `.env.example` ou no código, mas a loja não precisa delas. Saem na camada de configuração.
+Estavam no `.env.example` ou estão no código, mas a loja não precisa delas.
 
 | Variável | Situação |
 | --- | --- |
-| `PAYLOAD_PUBLIC_SERVER_URL` | No `.env.example`; nada lê |
-| `COMPANY_NAME`, `SITE_NAME`, `TWITTER_CREATOR`, `TWITTER_SITE` | No `.env.example`; só o `pnpm check:launch` as procura, como sobra (`scripts/launch/leftovers.ts`) |
+| `PAYLOAD_PUBLIC_SERVER_URL`, `COMPANY_NAME`, `SITE_NAME`, `TWITTER_CREATOR`, `TWITTER_SITE` | Saíram do `.env.example` (camada de configuração). Se ainda estiverem no arquivo de ambiente local com o valor do exemplo, o `pnpm check:launch` reprova (`scripts/launch/leftovers.ts`) |
 | `VERCEL_PROJECT_PRODUCTION_URL` | Variável automática da Vercel, lida por `src/utilities/getURL.ts`. A hospedagem não foi escolhida (etapa 23) |
 | `NEXT_PUBLIC_VERCEL_URL` | Variável automática da Vercel, lida por `src/app/(app)/robots.ts`; fora da Vercel o `robots.txt` aponta para `localhost:3000` (P-1804) |
 

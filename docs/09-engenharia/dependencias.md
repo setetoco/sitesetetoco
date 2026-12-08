@@ -11,7 +11,7 @@ Pacote novo entra nesta tabela no mesmo commit. A escolha de uma ferramenta nova
 - Atualizar uma lib = pegar a versão mais nova com 7+ dias; o próprio pnpm escolhe.
 - Exceção só com `nome@versão` exato em `minimumReleaseAgeExclude`, com motivo e data de validade. Hoje: nenhuma.
 - `tests/int/pnpm-release-age.int.spec.ts` falha se a regra sair ou se aparecer exceção sem atualizar o teste.
-- `pnpm ii` e `pnpm reinstall` passam `--ignore-workspace`, que ignora o `pnpm-workspace.yaml` e com ele a regra (P-2027). Instalar sempre com `pnpm install`.
+- Nunca `--ignore-workspace`: ele ignora o `pnpm-workspace.yaml` e com ele a regra. Instalar sempre com `pnpm install`.
 
 ## Configuração do pnpm
 
@@ -19,11 +19,11 @@ Pacote novo entra nesta tabela no mesmo commit. A escolha de uma ferramenta nova
 | --- | --- | --- |
 | `pnpm-workspace.yaml` | `minimumReleaseAge` | Em vigor |
 | `pnpm-workspace.yaml` | `allowBuilds`: `esbuild`, `sharp`, `unrs-resolver`, `workerd` podem rodar script de instalação | Em vigor. Pacote fora da lista não roda script |
-| `package.json` → `pnpm.onlyBuiltDependencies` | `sharp` | Duplica o `allowBuilds`, que a documentação do pnpm 10 diz substituir esta opção (P-2028) |
-| `package.json` → `pnpm.overrides` | `dompurify` 3.4.17 | Em vigor (abaixo) |
-| `package.json` → `pnpm.patchedDependencies` | Patch do plugin de e-commerce | Em vigor (abaixo) |
-| `.npmrc` | `legacy-peer-deps=true` | Sem efeito: é opção do npm; o pnpm 10.28 não a conhece (P-2028) |
-| `.npmrc` | `enable-pre-post-scripts=true` | Sem efeito: já é o padrão do pnpm 10, e o `package.json` não tem script `pre*`/`post*` (P-2028) |
+| `pnpm-workspace.yaml` | `overrides`: `dompurify` 3.4.17 | Em vigor (abaixo) |
+| `pnpm-workspace.yaml` | `patchedDependencies`: patch do plugin de e-commerce | Em vigor (abaixo) |
+| `package.json` → `packageManager` | `pnpm@12.25.1` | Em vigor ([ADR 0002](../10-decisoes/adr/0002-fixar-versao-do-pnpm.md)) |
+
+Toda configuração do pnpm fica no `pnpm-workspace.yaml`: desde o pnpm 11 ele não lê o campo `pnpm` do `package.json` e, do `.npmrc`, só registro e login. Não há `.npmrc`.
 
 ## Override
 
@@ -64,7 +64,7 @@ O patch vale só para a versão exata. Ao trocar a versão do plugin, refazer as
 | `react-hook-form`, `@hookform/resolvers`, `zod` | Formulários e validação |
 | `@brazilian-utils/brazilian-utils`, `react-number-format` | CPF, CEP, celular e máscara |
 | `mercadopago` | SDK do Mercado Pago, só no servidor: criar, ler, cancelar e buscar orders; validar a assinatura do webhook. `tests/int/mercadopago-secrets.int.spec.ts` impede import por componente de navegador |
-| `cross-env`, `dotenv` | Variáveis dos scripts do `package.json`; `dotenv/config` no `vitest.setup.ts` e nos configs do Playwright |
+| `dotenv` | `dotenv/config` no `payload.config.ts`, no `vitest.setup.ts`, nos configs do Playwright e nos scripts `backfill-*` |
 
 ### De desenvolvimento (`devDependencies`)
 
@@ -72,19 +72,19 @@ O patch vale só para a versão exata. Ao trocar a versão do plugin, refazer as
 | --- | --- |
 | `typescript`, `@types/*` | Tipos |
 | `tsx` | Carrega o TypeScript do e2e e do `test:perf` (`--import=tsx/esm`), roda o seed dos testes (`tests/helpers/seedHomeCli.ts`), o frete falso (`tests/helpers/fakeShipping.ts`) e os scripts `backfill-*` |
-| `eslint`, `eslint-config-next`, `prettier` | Lint e formatação (o Prettier só pelo editor e por `pnpm exec prettier`) |
+| `eslint`, `eslint-config-next`, `prettier` | Lint e formatação (`pnpm format` e `pnpm format:check`) |
 | `vitest`, `@vitejs/plugin-react`, `vite-tsconfig-paths`, `jsdom`, `@testing-library/react` | `test:int` e `test:net` |
 | `@playwright/test`, `@axe-core/playwright` | E2e, acessibilidade e `test:perf`; o axe-core deste pacote também serve ao `test:int` (`tests/helpers/axe.ts`) |
 | `knip` | Código e dependência sem uso |
 | `cloudinary` | Testes de mídia: conferem e apagam arquivos de teste no Cloudinary |
 | `pg-connection-string` | Lê a `DATABASE_URL` como o `pg` na guarda do banco de teste (`tests/helpers/testEnv.ts`) |
 | `fontkit`, `png-to-ico` | `pnpm brand`: texto do logo em contorno e favicon `.ico` |
-| `tailwindcss`, `@tailwindcss/postcss`, `postcss`, `@tailwindcss/typography`, `tw-animate-css` | Estilo, texto do CMS (`prose`) e animações dos componentes shadcn. As duas primeiras estão em versões diferentes (P-2030) |
+| `tailwindcss`, `@tailwindcss/postcss`, `postcss`, `@tailwindcss/typography`, `tw-animate-css` | Estilo, texto do CMS (`prose`) e animações dos componentes shadcn. As duas primeiras ficam fixas na mesma versão (4.3.5): o `@tailwindcss/postcss` compila com o seu próprio `tailwindcss`, e o CSS importado vem do `tailwindcss` da raiz |
 
 ## Requisitos
 
 - Node.js `^22.23.4 || >=24.22.1` (`engines` do `package.json`).
-- pnpm 10.16 ou mais nova (regra dos 7 dias). A versão não está fixada no `package.json` (P-2028).
+- pnpm 12.25.1, fixo no `packageManager` do `package.json`.
 
 ## Atualização
 

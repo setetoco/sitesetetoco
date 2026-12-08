@@ -63,7 +63,6 @@ Ver [controle de acesso](controle-de-acesso.md). Rotas internas:
 | IP do Turnstile vem de cabeçalho forjável fora da Cloudflare | P-1708 |
 | `deviceId` aceito só por tamanho | P-1709 |
 | Token do pedido na URL | P-1314 |
-| `legacy-peer-deps=true` e os scripts que desligam a regra dos 7 dias | P-2027 |
 | Backup do banco e `/security-review` antes do lançamento | P-1706 |
 
 Todas em [pendências](../02-planejamento/pendencias.md).

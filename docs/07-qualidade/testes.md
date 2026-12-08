@@ -98,7 +98,7 @@ Tudo em `tests/helpers/`. Os principais:
 - `test:e2e` precisa das portas 3000 e 3999 livres; `test:perf`, da 3000. Conferir com `ss -ltnp`. Servidor de outra pessoa (o `pnpm dev` do dono) só se para com o OK dele.
 - Não rodar tsc, lint nem knip durante um e2e: a carga deixa testes instáveis.
 - `pnpm dev` e o e2e dividem `.next/dev/cache` (P-2005); como limpar está em [desenvolvimento local](../08-operacao/desenvolvimento-local.md).
-- `test:e2e` e `test:perf` gravam no mesmo `test-results/` (P-2015).
+- `test:e2e` grava em `test-results/e2e` e `test:perf` em `test-results/perf`. O relatório HTML do e2e não abre sozinho: `pnpm exec playwright show-report`.
 
 ## O que falta
 

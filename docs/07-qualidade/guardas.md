@@ -9,7 +9,7 @@ Guarda é um teste ou comando que não prova comportamento: prova que o código 
 
 Os guardas de token leem a lista `GUARDED` de `tests/helpers/guarded.ts`: o código base da loja (`src/lib`, `src/components/store`, `ui`, `Cart`, `Checkout`, `Shipping`, as páginas da loja e outras). As páginas do template ficam fora até serem refeitas.
 
-O ESLint tem uma lista parecida (`BASE_FILES` em `eslint.config.mjs`) para ícone e foto. As duas listas não são iguais: o ESLint não vigia `src/app/(app)/checkout`, `src/components/Checkout`, `src/components/Shipping` nem `src/components/StoreChrome.tsx` (P-2029). Hoje nenhum desses arquivos importa o que a regra proíbe.
+A regra de ícone e foto do ESLint (`BASE_FILES` em `eslint.config.mjs`) usa a mesma lista `GUARDED`, menos os arquivos CSS: uma fonte só.
 
 ## Design
 
@@ -71,7 +71,8 @@ O grafo de imports é `tests/helpers/imports.ts`. Limite conhecido: a trava de l
 | --- | --- | --- |
 | `pnpm exec tsc --noEmit` | Erro de tipo (`strict` ligado no `tsconfig.json`) | Todo "Pronto" |
 | `pnpm lint` | Erro de ESLint | Todo "Pronto" |
-| `pnpm exec knip` | Arquivo, export ou dependência sem uso. Ignora `prettier` (só o editor usa) e `tests/e2e/screenshot.css` (carregado por caminho) | Todo "Pronto". Precisa dos arquivos de ambiente para carregar os configs; sem eles acusa arquivos usados como sem uso |
+| `pnpm exec knip` | Arquivo, export ou dependência sem uso. Ignora `tests/e2e/screenshot.css` (carregado por caminho) | Todo "Pronto". Precisa dos arquivos de ambiente para carregar os configs; sem eles acusa arquivos usados como sem uso |
+| `pnpm format:check` | Arquivo fora do formato do Prettier (`.prettierrc.json`; o `.prettierignore` tira o `.claude/`, os docs e o código gerado) | Todo "Pronto" |
 | `pnpm contrast` | Contraste (acima) | Depois de mudar cor |
 | `pnpm check:launch` | Sobra do exemplo do Payload em `src`, `tests`, `public`, configs e no ambiente: marca, links, dados de fora do Brasil e frases em inglês (`scripts/launch/`) | Antes do lançamento. Fica fora do `test:int` de propósito: hoje ainda reprova |
 

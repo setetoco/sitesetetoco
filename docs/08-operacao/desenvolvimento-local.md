@@ -8,13 +8,13 @@
 | Item | Versão | Onde está escrito |
 | --- | --- | --- |
 | Node.js | `^22.23.4 \|\| >=24.22.1` | `engines` do `package.json` |
-| pnpm | 10 (a regra dos 7 dias pede 10.16 ou mais nova) | Não está fixado: o `package.json` não tem `packageManager` (P-2028) |
+| pnpm | 12.25.1, fixo | `packageManager` do `package.json`: um pnpm mais velho baixa e roda essa versão sozinho ([ADR 0002](../10-decisoes/adr/0002-fixar-versao-do-pnpm.md)) |
 | Postgres | 18, local | [banco e migrações](banco-e-migracoes.md) |
 | Contas de teste | Mercado Pago, Cloudinary, Melhor Envio sandbox | [lançamento](../02-planejamento/lancamento.md) para as reais |
 
 ## Primeira vez
 
-1. `pnpm install`. Nunca `pnpm ii` nem `pnpm reinstall`: os dois desligam a regra dos 7 dias (P-2027).
+1. `pnpm install`.
 2. Criar os bancos `sitesetetoco_dev` e `sitesetetoco_test` ([banco e migrações](banco-e-migracoes.md)).
 3. Copiar o `.env.example` para o arquivo de ambiente local e preencher ([variáveis](ambiente.md)). Fazer o mesmo para o arquivo de ambiente de teste, com o banco de teste e `CLOUDINARY_FOLDER=test`.
 4. `pnpm dev` e abrir `http://localhost:3000/admin`. Em banco vazio, o primeiro usuário criado vira admin.
@@ -25,7 +25,7 @@
 | --- | --- |
 | `pnpm dev` | Loja em `http://localhost:3000`, painel em `/admin` |
 | `pnpm build` / `pnpm start` | Build e servidor de produção |
-| `pnpm dev:prod` | Apaga `.next`, faz o build e sobe em produção |
+| `pnpm format` / `pnpm format:check` | Formata com o Prettier / só confere o formato |
 | `pnpm generate:types` | Regera `src/payload-types.ts`: rodar depois de mudar coleção ou global |
 | `pnpm generate:importmap` | Regera o mapa de componentes do painel: rodar depois de criar componente do admin |
 | `pnpm brand` | Regera logo e favicon a partir de `src/lib/brand.ts` e dos tokens ([logo](../04-frontend/logo.md)) |

@@ -14,13 +14,15 @@ Mudança grande de arquitetura ou de ferramenta é proposta num ADR em `adr/`, c
 | ADR | Status | Assunto | Quando entra |
 | --- | --- | --- | --- |
 | [0001](adr/0001-marcar-modulos-de-servidor.md) | proposta | Marcar os módulos de servidor com `server-only` | Camada de backend |
-| [0002](adr/0002-fixar-versao-do-pnpm.md) | proposta | Fixar a versão do pnpm e limpar a configuração sem efeito (P-2028) | Camada de configuração |
+| [0002](adr/0002-fixar-versao-do-pnpm.md) | aceita (D-0027) | Fixar a versão do pnpm (12.25.1) e limpar a configuração sem efeito (P-2028) | Feita na camada de configuração |
 | [0003](adr/0003-atualizacao-de-dependencias.md) | proposta | Dependabot com espera de 7 dias para atualizar dependências | Etapa 20, com a CI |
 
 ## Registro
 
 | ID | Data | Decisão | Motivo | Vale em |
 | --- | --- | --- | --- | --- |
+| D-0028 | 2026-12-08 | Sai o `cross-env`: os scripts do `package.json` passam o `NODE_OPTIONS` direto | Ele só serve no Windows; a loja roda em Linux (dev e hospedagem) | `package.json` |
+| D-0027 | 2026-12-08 | pnpm 12.25.1 fixo no `packageManager`; se quebrar, volta para a 11.29.0 | Versão atual; a 10 está duas versões atrás | [ADR 0002](adr/0002-fixar-versao-do-pnpm.md) |
 | D-0026 | 2026-12-08 | Commits novos com o resumo em português do Brasil e autor `setetoco`, inclusive os feitos pelo Claude | Igual ao resto do projeto e à língua do dono | [git](../09-engenharia/git.md) |
 | D-0025 | até 2026-11-13 | Logo: heptagrama {7/3} "Sete Linhas" em traço, as sete linhas da Umbanda; nome em maiúsculas com o "7" dourado | As sete linhas da Umbanda (o motivo além disso não foi registrado; a citação antiga "ADR-0016" não tinha documento) | [logo](../04-frontend/logo.md), [marca](../04-frontend/marca.md) |
 | D-0024 | 2026-12-07 | Documentação toda em português do Brasil; nomes de código como estão | Dono escreve e lê em português | [guia de escrita](../09-engenharia/documentacao.md) |
