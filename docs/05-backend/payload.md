@@ -1,7 +1,7 @@
 # Payload: como está montado
 
 > Objetivo: mostrar a configuração do Payload, os plugins e o que a loja mudou neles. · Ler antes de: mexer em `src/payload.config.ts`, em `src/plugins/`, ou atualizar o Payload. · Fonte de verdade de: o mapa da configuração; o detalhe é o código citado.
-> Conferido contra o código em: 2026-12-07, commit d7e1eb7.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0.
 
 Versão: Payload 3.92.1 com Next.js 16.4.6 (`package.json`). Todos os pacotes `@payloadcms/*` andam juntos na mesma versão.
 

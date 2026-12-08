@@ -1,7 +1,7 @@
 # Convenções de código
 
 > Objetivo: como o código da loja é escrito e organizado. · Ler antes de: escrever ou revisar código. · Fonte de verdade de: formatação, nomes, pastas, imports e formato de dinheiro e data.
-> Conferido contra o código em: 2026-12-08, commit 1cd3ee9.
+> Conferido contra o código em: 2026-12-08, commit 73e07d0.
 
 ## Formatação e tipos
 
@@ -10,7 +10,7 @@
 | Aspas simples, sem ponto e vírgula, vírgula no fim, linha de até 100 | `.prettierrc.json` |
 | TypeScript `strict`; sem emitir arquivos (`noEmit`) | `tsconfig.json` |
 | Imports do código por `@/` (= `src/`) e a config do Payload por `@payload-config` | `paths` do `tsconfig.json` |
-| `any`, `@ts-ignore` e objeto vazio como tipo dão aviso, não erro; variável sem uso só passa com `_` no começo | `eslint.config.mjs` |
+| `any`, `@ts-ignore` e objeto vazio como tipo dão aviso, não erro; variável sem uso dá aviso, menos com `_` no começo | `eslint.config.mjs` |
 
 ## Nomes
 

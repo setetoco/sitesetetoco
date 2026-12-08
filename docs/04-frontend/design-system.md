@@ -1,7 +1,7 @@
 # Design system
 
 > Objetivo: regras de token, camada, ícone e nome. · Ler antes de: criar ou mudar token, cor, raio, tamanho, camada, ícone ou nome no CSS. · Fonte de verdade de: tokens, camadas, ícones e nomes.
-> Conferido contra o código em: 2026-12-07, commit dad8b5f. Texto movido sem mudança de `docs/design.md` (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança de `docs/design.md` (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
 
 ## Tokens
 
@@ -13,7 +13,7 @@
 6. Texto corrido 16 px. Uma escala de tamanho para a loja toda, checkout incluído: xs…3xl + `mini`. Título com `text-balance` e texto corrido com `text-pretty` (a última linha não fica com uma palavra só; nada é cortado): regra para tela nova (as mais antigas ainda não seguem todas).
 7. Larguras: loja `container-loja` (1240 px); tarefa focada (checkout, conta) `container-estreito` (1080 px); texto corrido `container-leitura` (42rem = 672 px, a `.desc` de `produto.html`); resumo do pedido `coluna-resumo` (340 px). Espaço entre seções da página: `secao` (48 px, `gap-secao`/`mt-secao`); na home, cada bloco carrega a margem do protótipo (categorias 8 px, hero 20 px, cartões 40 px) em vez do vão uniforme. Breakpoints: ver Layout.
 8. Cor de erro nunca como fundo de promoção ou desconto.
-9. Auditoria histórica dos protótipos (etapa 4): `docs/historico/design-audit.md`. Em conflito, vale este arquivo.
+9. Auditoria histórica dos protótipos (etapa 4): `docs/historico/design-audit.md`. Em conflito, valem as regras de `04-frontend/`.
 10. Um token só existe se algum protótipo de `docs/prototypes/` usa o papel. O valor segue o protótipo, salvo ajuste com motivo escrito no `tokens.css`: WCAG (ex.: `borda-enfase`, `texto-desabilitado`) ou valores unidos (ex.: hero com `radius-cartao`). Novo namespace de token → cadastrar em `src/utilities/tokenScales.ts`.
 11. Tokens enxutos (`tests/int/design-tokens.int.spec.ts` confere):
     - Cores quase iguais (ΔE < 3) viram uma só. Mesmo valor com papéis diferentes pode (ex.: `acao-primaria` e `superficie-inversa-elevada`).
@@ -61,3 +61,9 @@
 1. Tokens (variáveis e utilitários do CSS, como `--color-acao-primaria` e `transicao-suave`) em português.
 2. Código em inglês: arquivos, componentes, props, funções, variáveis e tipos.
 3. Texto para o cliente e mensagens (inclusive títulos de teste e saída de scripts) em português.
+
+## Correções da migração
+
+Conferidas no repositório em 08/12/2026.
+
+- Tokens 9: a auditoria foi para `docs/historico/design-audit.md`, e "em conflito, vale este arquivo" (que era o `docs/design.md` inteiro) virou "valem as regras de `04-frontend/`".

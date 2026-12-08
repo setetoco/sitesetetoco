@@ -10,7 +10,7 @@ Hoje as dependências são atualizadas à mão, quando alguém lembra. Correçã
 
 1. **Manual.** Contras: depende de lembrar; segurança atrasa.
 2. **Dependabot (GitHub).** Já vem com o GitHub. Desde julho de 2026 espera 3 dias depois da publicação antes de abrir o PR de versão, e o prazo é configurável pela opção `cooldown` do `dependabot.yml` (pode ir a 7 dias). Atualização de segurança não espera. Contras: a espera vale só para o pacote atualizado; a instalação dele pode puxar dependência transitiva nova demais, e então o `pnpm install --frozen-lockfile` da CI falha com `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION` (relatado com o pnpm 11 em julho de 2026; a conversão automática da regra do pnpm em `cooldown` estava em aberto no Dependabot).
-3. **Renovate.** Tem `minimumReleaseAge` próprio (pode ser 7 dias) e agrupa PRs com mais controle. Contras: é um app a instalar; por padrão não lê a regra do pnpm (só com a opção experimental `minimumReleaseAgePackageManagerSync`, que passa a idade ao pnpm 10.16+); com a manutenção do lockfile, a checagem de idade pode ficar pendente; também não gerencia transitivas.
+3. **Renovate.** Tem `minimumReleaseAge` próprio (pode ser 7 dias) e agrupa PRs com mais controle. Contras: é um app a instalar; por padrão não lê a regra do pnpm (só com a opção experimental `minimumReleaseAgePackageManagerSync`, que passa e lê a idade do pnpm 10.16+); na manutenção do lockfile, a checagem de idade fica pendente, a não ser com essa opção e o pnpm 10.17+; sozinho, não confere as transitivas.
 
 ## Decisão
 

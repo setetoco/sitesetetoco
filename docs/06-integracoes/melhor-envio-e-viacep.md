@@ -1,7 +1,7 @@
 # Melhor Envio e ViaCEP
 
 > Objetivo: dizer como a loja fala com o Melhor Envio (preço e prazo do frete) e com o ViaCEP (endereço do CEP). · Ler antes de: mexer em `src/lib/shipping/` ou nas chaves do Melhor Envio. · Fonte de verdade de: a integração; o fluxo está em [frete](../03-arquitetura/fluxos/frete.md).
-> Conferido contra o código em: 2026-12-07, commit d7e1eb7.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0.
 
 ## Melhor Envio
 

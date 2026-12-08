@@ -1,7 +1,7 @@
 # Mercado Pago
 
 > Objetivo: dizer como a loja fala com o Mercado Pago: API, chaves, webhook e testes. · Ler antes de: mexer em `src/payments/mercadopago/`, nas telas de pagamento ou nas chaves do Mercado Pago. · Fonte de verdade de: a integração; o fluxo da compra está em [pedido e pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md).
-> Conferido contra o código em: 2026-12-07, commit d7e1eb7.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0.
 
 ## O que usamos
 

@@ -1,7 +1,7 @@
 # Documentação da loja
 
 > Objetivo: mapa de toda a documentação. · Ler antes de: qualquer tarefa. · Fonte de verdade de: onde cada assunto está escrito.
-> Conferido contra o repositório em: 2026-12-08, commit 1cd3ee9.
+> Conferido contra o repositório em: 2026-12-08, commit 73e07d0.
 
 A documentação segue a estrutura abaixo (plano aprovado pelo dono em 07/12/2026; migração feita de 07 a 08/12/2026). Todo doc do repositório aparece neste índice; o teste `tests/int/docs-index.int.spec.ts` reprova doc fora dele e caminho citado que não existe.
 

@@ -1,7 +1,7 @@
 # Testes
 
 > Objetivo: as quatro suítes, o que cada uma prova e como rodar sem estragar nada. · Ler antes de: escrever ou rodar teste. · Fonte de verdade de: suítes, configs, banco de teste, ajudantes.
-> Conferido contra o código em: 2026-12-08, commit 1cd3ee9.
+> Conferido contra o código em: 2026-12-08, commit 73e07d0.
 
 O que conta como "pronto" (todas as suítes verdes, teste antes do código, quebra provada) fica no `CLAUDE.md`, seção "Pronto", até a última etapa do projeto (D-0021). Este doc diz como as suítes funcionam.
 

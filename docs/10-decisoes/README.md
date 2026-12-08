@@ -3,7 +3,7 @@
 > Objetivo: registrar o que o dono decidiu, quando e por quê, para ninguém desfazer sem saber. · Ler antes de: mudar algo que parece estranho ou que outra regra contradiz. · Fonte de verdade de: as decisões de produto, arquitetura e processo.
 > Conferido contra os docs e o código em: 2026-12-07, commit 73e07d0.
 
-Uma linha por decisão, a mais nova em cima. "Motivo: não registrado" quer dizer que a decisão foi anotada sem o porquê; o dono pode completar. O ID nunca muda nem é reaproveitado; decisão trocada ganha linha nova com "Substitui". Os docs citam o ID. As decisões miúdas de tela e texto (ex.: "Entrar fica visível no celular") continuam escritas nas regras de [frontend](../04-frontend/README.md), junto do que elas decidem.
+Uma linha por decisão, a mais nova em cima. "Motivo: não registrado" quer dizer que a decisão foi anotada sem o porquê; o dono pode completar. O ID nunca muda nem é reaproveitado; decisão trocada ganha linha nova que termina com "Substitui D-NNNN". Os docs citam o ID. As decisões miúdas de tela e texto (ex.: "Entrar fica visível no celular") continuam escritas nas regras de [frontend](../04-frontend/README.md), junto do que elas decidem.
 
 Ficam para a última etapa do projeto (D-0021) as decisões sobre as ferramentas do Claude Code, hoje em `docs/claude-tools.md`.
 
@@ -21,6 +21,7 @@ Mudança grande de arquitetura ou de ferramenta é proposta num ADR em `adr/`, c
 
 | ID | Data | Decisão | Motivo | Vale em |
 | --- | --- | --- | --- | --- |
+| D-0026 | 2026-12-08 | Commits novos com o resumo em português do Brasil e autor `setetoco`, inclusive os feitos pelo Claude | Igual ao resto do projeto e à língua do dono | [git](../09-engenharia/git.md) |
 | D-0025 | até 2026-11-13 | Logo: heptagrama {7/3} "Sete Linhas" em traço, as sete linhas da Umbanda; nome em maiúsculas com o "7" dourado | As sete linhas da Umbanda (o motivo além disso não foi registrado; a citação antiga "ADR-0016" não tinha documento) | [logo](../04-frontend/logo.md), [marca](../04-frontend/marca.md) |
 | D-0024 | 2026-12-07 | Documentação toda em português do Brasil; nomes de código como estão | Dono escreve e lê em português | [guia de escrita](../09-engenharia/documentacao.md) |
 | D-0023 | 2026-12-07 | A documentação segue a estrutura em 10 categorias (produto a decisões) + histórico, com índice e teste de caminhos | Docs simples demais faziam o Claude se perder num projeto grande | [índice](../README.md) |

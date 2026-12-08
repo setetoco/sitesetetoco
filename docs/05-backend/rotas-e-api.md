@@ -1,14 +1,14 @@
 # Rotas e API
 
 > Objetivo: listar tudo que o servidor responde fora das páginas: as rotas próprias e os endpoints do Payload que a loja usa. · Ler antes de: criar, mudar ou chamar uma rota ou endpoint. · Fonte de verdade de: a lista de rotas; o contrato de cada uma é o código e o comentário do `route.ts`.
-> Conferido contra o código em: 2026-12-07, commit d7e1eb7.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0.
 
 ## Regras de toda rota própria
 
 1. Fica em `src/app/(app)/<caminho>/route.ts`, fora de `/api` (lá quem responde é o Payload).
 2. Só lê o pedido, chama a regra em `src/lib/` ou `src/payments/` e responde. Nada de regra de negócio no `route.ts`.
 3. Valida a entrada com Zod ou com um teto de tamanho; entrada inválida → 400 sem detalhe.
-4. Erro do banco ou de serviço de fora → 503 (ou 500), com o log só por `safeErrorFields`, nunca dado do cliente. Exceção hoje: `/busca/sugestoes` loga o erro inteiro (P-1702).
+4. Erro do banco ou de serviço de fora → 503 (ou 500), com o log só por `safeErrorFields`, nunca dado do cliente. Exceções hoje, que logam o erro inteiro: `/busca/sugestoes`, `/carrinho/estoque` e `/carrinho/frete`, e as páginas `/categoria/[slug]` e `/shop` (P-1714). Só as rotas de `/checkout` usam `safeErrorFields`.
 5. Diz o `Cache-Control` em toda resposta (ver [cache](../03-arquitetura/cache.md)).
 6. Nenhuma tem limite de pedidos por IP ainda (P-1701, bloqueia o lançamento).
 
@@ -18,7 +18,7 @@
 | --- | --- | --- | --- | --- |
 | `GET /busca/sugestoes?q=` | `q` até 64 caracteres | 200 `{ total, items }` (até 5 produtos); `q` fora do formato vira busca vazia; 500 | Público | `src/app/(app)/busca/sugestoes/route.ts` |
 | `GET /carrinho/estoque?produtos=&variacoes=` | Ids inteiros, até 50 no total | 200 `{ produtos, variacoes }` (id → estoque; fora de venda = 0); 400; 500 | Público | `src/app/(app)/carrinho/estoque/route.ts` |
-| `POST /carrinho/frete` | `{ cep, itens: [{ produto, variacao?, quantidade }] }` | 200 opções; 400 `itens`; 404 `naoEncontrado`; 503 `indisponivel` | Público | `src/app/(app)/carrinho/frete/route.ts` |
+| `POST /carrinho/frete` | `{ cep, itens: [{ produto, variacao?, quantidade }] }` | 200 opções; 400 `cep` ou `itens`; 404 `naoEncontrado`; 503 `indisponivel` | Público | `src/app/(app)/carrinho/frete/route.ts` |
 | `GET /checkout/estado?ref=` | Referência da tentativa (UUID) | 200 `CheckoutStatus`; 400; 404; 503 | Quem tem a referência | `src/app/(app)/checkout/estado/route.ts` |
 | `POST /checkout/pix-aberto` | `{ cartID, secret?, email, contact, delivery, shipping }`, sem CPF | 200 `{ reference, pix, days }` ou `{ reference: null }`; 400; 404 | Dono do carrinho ou convidado com o segredo | `src/app/(app)/checkout/pix-aberto/route.ts` |
 | `POST /checkout/tentativa` | `{ cartID, secret?, click }` | 200 `{ estado: 'encontrada' \| 'comprado' \| 'processando' \| 'nenhuma' }`; 400; 404 | Dono do carrinho ou convidado com o segredo | `src/app/(app)/checkout/tentativa/route.ts` |
@@ -52,7 +52,7 @@ Base `/api`, servidos por `src/app/(payload)/api/[...slug]/route.ts`.
 | `POST /api/carts/:id/add-item`, `update-item`, `remove-item`, `clear` | Provider do plugin | Envelopados por `lockCartEdits` |
 | `POST /api/carts/:id/merge` | Provider, no login | Envelopado por `refuseMergeWithPayment` |
 | `POST /api/payments/mercadopago/initiate` | Tela de pagamento (`src/components/Checkout/api.ts`) | Ver [pedido e pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md) |
-| `POST /api/payments/mercadopago/confirm-order` | Ninguém | Sempre 409: o navegador não confirma |
+| `POST /api/payments/mercadopago/confirm-order` | Ninguém | Nunca cria pedido: o adaptador lança `PaymentError` 409, mas o endpoint do plugin troca por 500 "Error confirming order." (antes disso, 400 ou 404 nas conferências do plugin) |
 | `POST /api/payments/mercadopago/webhooks` | Mercado Pago | Assinado; ver [Mercado Pago](../06-integracoes/mercado-pago.md) |
 | `/api/users/*` (login, logout, `me`, criar conta, esqueci a senha) | Telas de conta | Padrão do Payload; telas do template, refeitas na etapa 13 |
 | `/api/addresses`, `/api/orders` | Telas de conta | Do plugin; regra de acesso em [controle de acesso](../03-arquitetura/controle-de-acesso.md) |

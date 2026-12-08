@@ -1,7 +1,7 @@
 # Visão geral da arquitetura
 
 > Objetivo: mostrar as peças do sistema e como elas se ligam. · Ler antes de: qualquer mudança que atravesse mais de uma pasta de `src/`. · Fonte de verdade de: o desenho do sistema; os detalhes ficam nos docs ligados abaixo.
-> Conferido contra o código em: 2026-12-07, commit d7e1eb7.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0.
 
 ## Em uma frase
 

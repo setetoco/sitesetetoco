@@ -1,7 +1,7 @@
 # Tela: catálogo e busca
 
 > Objetivo: regras de `/shop`, `/categoria` e da busca. · Ler antes de: mexer em filtro, ordem, endereço do catálogo ou resultado da busca. · Fonte de verdade de: as telas do catálogo e da busca.
-> Conferido contra o código em: 2026-12-07, commit dad8b5f. Texto movido sem mudança de `docs/design.md` (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança de `docs/design.md` (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
 
 ## Catálogo e busca
 

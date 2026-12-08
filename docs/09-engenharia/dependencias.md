@@ -1,7 +1,7 @@
 # Dependências
 
 > Objetivo: cada pacote do `package.json`, para que serve, e as regras para instalar e atualizar. · Ler antes de: instalar, atualizar ou remover pacote. · Fonte de verdade de: pacotes, regra dos 7 dias, override e patch.
-> Conferido contra o código em: 2026-12-08, commit 1cd3ee9.
+> Conferido contra o código em: 2026-12-08, commit 73e07d0.
 
 Pacote novo entra nesta tabela no mesmo commit. A escolha de uma ferramenta nova segue a [stack](stack.md).
 

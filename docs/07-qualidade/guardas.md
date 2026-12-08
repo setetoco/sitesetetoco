@@ -1,7 +1,7 @@
 # Guardas
 
 > Objetivo: as travas automáticas que reprovam código fora das regras. · Ler antes de: mudar uma regra, um token, uma pasta vigiada ou um segredo. · Fonte de verdade de: o que cada trava cobra e onde ela mora.
-> Conferido contra o código em: 2026-12-08, commit 1cd3ee9.
+> Conferido contra o código em: 2026-12-08, commit 73e07d0.
 
 Guarda é um teste ou comando que não prova comportamento: prova que o código segue uma regra. Quando uma regra muda, o guarda muda no mesmo commit.
 
@@ -48,7 +48,7 @@ As regras que estes guardas cobram estão em [design system](../04-frontend/desi
 | Segredo do Mercado Pago só no servidor | `tests/int/mercadopago-secrets.int.spec.ts` | Nenhum componente de navegador alcança, mesmo por import indireto, o código do pagamento; nenhuma variável secreta com `NEXT_PUBLIC_`; nada em log; nenhuma credencial escrita no código |
 | Token do Melhor Envio e cliente do ViaCEP só no servidor | `tests/int/shipping-secrets.int.spec.ts` | O mesmo grafo de imports; o token fora de log |
 | Segredo do Turnstile e dados do comprador fora do navegador e do log | `tests/int/checkout-secrets.int.spec.ts` | Lê o fonte pelo TypeScript; CPF, e-mail, telefone e entrega fora de log |
-| Log de erro sem dado pessoal | `tests/int/safe-error-fields.int.spec.ts`, `tests/int/order-access-logs.int.spec.ts` | O log leva só o nome e o código do erro, nunca os parâmetros da consulta, o e-mail ou o token |
+| Log de erro sem dado pessoal | `tests/int/safe-error-fields.int.spec.ts`, `tests/int/order-access-logs.int.spec.ts` | Quem usa `safeErrorFields` loga só o nome e o código do erro, nunca os parâmetros da consulta, o e-mail ou o token. O teste cobra a função, não quem a usa: as rotas que ainda logam o erro inteiro estão na P-1714 |
 
 O grafo de imports é `tests/helpers/imports.ts`. Limite conhecido: a trava de log só vê `console.*` e `logger.*` de uma linha (P-1703). O projeto não usa o pacote `server-only` (proposta em [ADR 0001](../10-decisoes/adr/0001-marcar-modulos-de-servidor.md)).
 

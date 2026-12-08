@@ -1,7 +1,7 @@
 # Componentes
 
 > Objetivo: regras dos componentes compartilhados da loja. · Ler antes de: criar ou mudar botão, chip, preço, card, selo, esqueleto ou estado vazio. · Fonte de verdade de: os componentes base e da loja.
-> Conferido contra o código em: 2026-12-07, commit dad8b5f. Texto movido sem mudança de `docs/design.md` (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança de `docs/design.md` (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
 
 ## Componentes
 

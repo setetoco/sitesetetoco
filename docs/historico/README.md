@@ -1,7 +1,7 @@
 # Histórico
 
 > Objetivo: guardar o que aconteceu antes da estrutura nova. · Ler antes de: entender por que algo ficou como está. · Fonte de verdade de: nada; em conflito, vale a documentação de regra.
-> Movido para cá em: 2026-12-08, commit 28393c7.
+> Movido para cá em: 2026-12-08, na reorganização dos docs (base: commit 73e07d0).
 
 Nada aqui é regra. Os caminhos e números de linha citados dentro destes arquivos são os da época: confira sempre no código. As decisões que vieram destes textos estão no [registro de decisões](../10-decisoes/README.md); o que falta, nas [pendências](../02-planejamento/pendencias.md).
 

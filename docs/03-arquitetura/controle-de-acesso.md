@@ -1,7 +1,7 @@
 # Controle de acesso
 
 > Objetivo: dizer quem lê e escreve cada dado. · Ler antes de: mudar regra de acesso, criar coleção, rota ou endpoint, ou ler dado com `overrideAccess`. · Fonte de verdade de: o mapa de acesso; a regra de verdade é o código citado.
-> Conferido contra o código em: 2026-12-07, commit d7e1eb7.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0.
 
 ## Quem é quem
 

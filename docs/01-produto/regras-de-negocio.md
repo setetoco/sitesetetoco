@@ -25,7 +25,7 @@ Desconto do Pix e parcelas são **provisórios**: a decisão final é antes do l
 
 1. Só Mercado Pago: Pix e cartão de crédito.
 2. O valor é sempre recalculado no servidor, a partir do banco. O que a tela manda nunca define o preço.
-3. O pedido nasce só no servidor, ao liquidar um pagamento lido no Mercado Pago (`settlePayment` em `src/payments/mercadopago/settle.ts`). O navegador nunca confirma pagamento. Quem liquida: o webhook, a conciliação de `/checkout/estado`, um novo pagamento do mesmo carrinho e o `/checkout/pix-aberto` (detalhes em [glossário](../glossario.md), "Liquidar").
+3. O pedido nasce só no servidor, ao liquidar um pagamento lido no Mercado Pago (`settlePayment` em `src/payments/mercadopago/settle.ts`). O navegador nunca confirma pagamento. Quem liquida: o webhook, a conciliação de `/checkout/estado`, um novo pagamento do mesmo carrinho e o cancelamento de Pix (no `initiate` e no `/checkout/pix-aberto`); a lista completa, com a busca pela referência, está em [pedido e pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md), "Quem liquida".
 4. O pagamento tira do carrinho só o que pagou. Se sobrar item, o carrinho segue aberto e pode ser pago de novo, como compra nova. Se nada sobrar, o carrinho vira comprado.
 5. Estoque: a baixa é item a item e nunca fica negativa. Faltou estoque num pagamento aprovado: o pedido nasce marcado "sem estoque — reembolsar" (`STOCK_ISSUE` em `src/lib/orderIssue.ts`).
 6. Carrinho pago duas vezes: o segundo pedido nasce marcado "pagamento em dobro — reembolsar" (`DOUBLE_PAYMENT`), sem mexer no carrinho nem no estoque.

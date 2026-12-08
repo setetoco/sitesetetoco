@@ -1,7 +1,7 @@
 # Fluxo: busca
 
 > Objetivo: mostrar como a busca da loja acha produtos. · Ler antes de: mexer em `src/lib/search/`, em `src/plugins/search.ts`, nos sinônimos do global "Catálogo" ou na paleta de busca do cabeçalho. · Fonte de verdade de: o desenho do fluxo; a regra de verdade é o código citado.
-> Conferido contra o código em: 2026-12-07, commit d7e1eb7.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0.
 
 ## Onde a busca aparece
 

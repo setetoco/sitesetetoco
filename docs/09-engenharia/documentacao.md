@@ -20,7 +20,7 @@
 13. **Português do Brasil**, frases curtas, listas e tabelas. Nomes de código ficam como estão no código.
 14. **Termo da casa** vem do [glossário](../glossario.md); termo novo entra lá no mesmo commit.
 
-As regras 5 (nas pastas novas), 6 e 7 são cobradas pelo teste `tests/int/docs-index.int.spec.ts`.
+O teste `tests/int/docs-index.int.spec.ts` cobra a regra 7 e, nos docs da estrutura nova (`README.md`, `glossario.md` e as pastas `01` a `10`), a regra 5 e parte da 6: caminhos entre crases que começam por `src/`, `tests/`, `scripts/`, `docs/`, `public/` ou `patches/`, e links relativos. Arquivo da raiz (`package.json`, `next.config.ts`…), âncora (`#seção`), `historico/` e as páginas "mudou para" ficam para quem revisa.
 
 ## Modelos
 
@@ -33,14 +33,16 @@ As regras 5 (nas pastas novas), 6 e 7 são cobradas pelo teste `tests/int/docs-i
 > Conferido contra o código em: AAAA-MM-DD, commit abc1234.
 ```
 
+O commit é o do código conferido, e precisa estar num ramo publicado: commit só local pode mudar de hash (rebase, troca de autor) e a citação morre.
+
 ### Decisão (linha do registro)
 
 O registro fica em `10-decisoes/README.md`, uma linha por decisão, a mais nova em cima.
 
 ```markdown
-| ID | Data | Decisão | Motivo | Vale em | Substitui |
-| --- | --- | --- | --- | --- | --- |
-| D-0001 | AAAA-MM-DD | O que foi decidido, numa frase | Por quê, numa frase | doc ou pasta onde a regra mora | D-0000 ou — |
+| ID | Data | Decisão | Motivo | Vale em |
+| --- | --- | --- | --- | --- |
+| D-0001 | AAAA-MM-DD | O que foi decidido, numa frase; se troca outra, termina com "Substitui D-0000" | Por quê, numa frase | doc ou pasta onde a regra mora |
 ```
 
 ### ADR (só decisão grande de arquitetura)

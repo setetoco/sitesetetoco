@@ -87,7 +87,7 @@ describe('papéis de cor', () => {
   })
 })
 
-describe('espaços e larguras (docs/04-frontend/layout.md, Layout)', () => {
+describe('espaços e larguras (docs/04-frontend/design-system.md, Tokens 7; breakpoints em layout.md, Layout 1)', () => {
   test('espaço entre seções: 48 px, o mais usado nos protótipos', () => {
     expect(themeTokens('spacing').get('secao')).toBe('3rem')
   })

@@ -1,7 +1,7 @@
 # Fluxo: carrinho
 
 > Objetivo: mostrar como o carrinho é guardado, mudado e protegido. · Ler antes de: mexer em `src/components/Cart/`, `src/lib/cart/`, `src/collections/Carts/` ou nos campos de carrinho em `src/plugins/index.ts`. · Fonte de verdade de: o desenho do fluxo; a regra de verdade é o código citado.
-> Conferido contra o código em: 2026-12-07, commit d7e1eb7.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0.
 
 ## Onde o carrinho vive
 

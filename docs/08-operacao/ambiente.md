@@ -1,7 +1,7 @@
 # Variáveis de ambiente
 
 > Objetivo: toda variável que o código lê, para que serve e o que acontece sem ela. · Ler antes de: mexer em configuração, criar um ambiente ou subir a loja. · Fonte de verdade de: os nomes das variáveis e quem as lê.
-> Conferido contra o código em: 2026-12-08, commit 1cd3ee9.
+> Conferido contra o código em: 2026-12-08, commit 73e07d0.
 
 Os valores nunca entram em doc, log, commit ou mensagem. O modelo é o `.env.example` na raiz: só nomes e comentários. Cada ambiente tem o seu arquivo: o arquivo de ambiente local (dev) e o arquivo de ambiente de teste (testes; ver [testes](../07-qualidade/testes.md)). Os dois ficam fora do git.
 
@@ -24,7 +24,7 @@ Variável com `NEXT_PUBLIC_` vai ao navegador e fica fixada no `pnpm build`: tro
 | `MELHOR_ENVIO_ENV` | `sandbox` ou `production` | `melhorEnvioEnv` | A subida para; valor fora da lista também |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Anti-robô do pagamento | `src/lib/turnstile.ts` | Produção: a subida e o build param; com a chave de teste, só avisa no log. Fora dela: usa a chave de teste pública da Cloudflare |
 
-As conferências da subida estão em [visão geral](../03-arquitetura/visao-geral.md), "Conferências na subida". Valor com espaço no começo ou no fim também para a subida (Cloudinary e Melhor Envio sempre; Turnstile e chave pública do Mercado Pago em produção, por `readKey` em `src/lib/envKey.ts`).
+As conferências da subida estão em [visão geral](../03-arquitetura/visao-geral.md), "Conferências na subida". Valor com espaço no começo ou no fim também para a subida (Cloudinary e Melhor Envio sempre; Turnstile e chave pública do Mercado Pago em qualquer ambiente quando a variável está definida, por `readKey` em `src/lib/envKey.ts`; fora de produção, só a variável ausente ou vazia cai na chave de teste).
 
 ## Derivada
 

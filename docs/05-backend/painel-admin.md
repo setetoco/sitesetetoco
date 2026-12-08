@@ -1,7 +1,7 @@
 # Painel do dono (admin)
 
 > Objetivo: mostrar como o painel do Payload está arrumado para o dono e o que a loja mudou nele. · Ler antes de: mexer em grupo, rótulo, componente do painel ou texto que o dono lê. · Fonte de verdade de: o mapa do painel; as tarefas do dono estão em [jornadas](../01-produto/jornadas.md).
-> Conferido contra o código em: 2026-12-07, commit d7e1eb7.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0.
 
 Endereço: `/admin` (`src/app/(payload)/admin/`). Só entra quem tem o papel `admin`; o cliente entra pela página de login da loja.
 

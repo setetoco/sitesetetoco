@@ -48,7 +48,7 @@ Cada termo diz onde ele vive no código (arquivo + símbolo). Termo novo entra a
 | --- | --- |
 | Tentativa | Um pedido de pagamento feito ao Mercado Pago a partir de um carrinho. É um documento da coleção `transactions` do plugin de e-commerce. |
 | Referência | UUID da tentativa. Vai ao Mercado Pago como `external_reference` e como chave de idempotência (campo `mercadopago.reference`, `src/payments/mercadopago/adapter.ts`). |
-| Liquidar | Aplicar na loja o pagamento lido do Mercado Pago: cria o pedido, baixa o estoque ou fecha a tentativa (`settlePayment`, `src/payments/mercadopago/settle.ts`). Só o servidor liquida; o navegador nunca confirma pagamento. |
+| Liquidar | Aplicar na loja o pagamento lido do Mercado Pago: cria o pedido, baixa o estoque ou fecha a tentativa (`settlePayment`, `src/payments/mercadopago/settle.ts`). Só o servidor liquida; o navegador nunca confirma pagamento. Quem liquida: [pedido e pagamento](03-arquitetura/fluxos/pedido-e-pagamento.md), "Quem liquida". |
 | Conciliação | Ler no Mercado Pago o estado de uma tentativa sem notícia do webhook e liquidá-la (`src/lib/checkout/status.ts`; também no começo de um novo pagamento do mesmo carrinho). |
 | Pix aberto | Pix ainda pagável de uma tentativa anterior, que a tela pode mostrar de novo (`/checkout/pix-aberto`, `src/app/(app)/checkout/pix-aberto/route.ts`). |
 | Não cobra | Estado do Mercado Pago em que a tentativa não vai mais cobrar (`NOT_CHARGING`, `src/lib/checkout/notCharging.ts`). |
@@ -60,7 +60,7 @@ Cada termo diz onde ele vive no código (arquivo + símbolo). Termo novo entra a
 
 | Termo | Significado |
 | --- | --- |
-| Banco de teste | Postgres local `sitesetetoco_test`, configurado no `.env.test`. Os testes nunca usam o banco de desenvolvimento (`loadTestEnv`, `tests/helpers/testEnv.ts`). |
+| Banco de teste | Postgres local `sitesetetoco_test`, configurado no arquivo de ambiente de teste. Os testes nunca usam o banco de desenvolvimento (`loadTestEnv`, `tests/helpers/testEnv.ts`). |
 | Fixture | Dado preparado para um teste (ex.: catálogo do e2e em `tests/helpers/catalogFixtures.ts`). |
 | Teste instável | Teste que às vezes passa e às vezes falha sem mudança no código. Reprova a suíte (`failOnFlakyTests` em `playwright.config.ts`). |
 | Guarda | Teste ou comando que não prova comportamento: prova que o código segue uma regra (ex.: cor só por token, segredo só no servidor). Lista em [guardas](07-qualidade/guardas.md). |

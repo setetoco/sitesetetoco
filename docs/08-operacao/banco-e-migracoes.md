@@ -1,7 +1,7 @@
 # Banco e migrações
 
 > Objetivo: como o banco existe hoje em cada ambiente e como o schema chega a ele. · Ler antes de: criar banco, mudar coleção ou global, ou preparar a produção. · Fonte de verdade de: bancos, schema automático e migrações.
-> Conferido contra o código em: 2026-12-08, commit 1cd3ee9.
+> Conferido contra o código em: 2026-12-08, commit 73e07d0.
 
 ## Bancos
 

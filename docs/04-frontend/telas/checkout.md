@@ -1,7 +1,7 @@
 # Tela: checkout
 
 > Objetivo: regras das telas de Entrega, Pagamento e Confirmação. · Ler antes de: mexer em qualquer tela de `/checkout`. · Fonte de verdade de: as telas do checkout.
-> Conferido contra o código em: 2026-12-07, commit dad8b5f. Texto movido sem mudança de `docs/design.md` (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança de `docs/design.md` (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
 
 ## Checkout
 
@@ -51,3 +51,4 @@ Como `docs/prototypes/checkout-entrega.html` e `checkout-pagamento.html` (desenh
 Conferidas no código e nas pendências em 07/12/2026.
 
 - Item 4: a "nota da etapa 13 em `docs/roadmap.md`" virou a pendência P-1316.
+- Topo: o desenho do checkout foi para `docs/historico/superpowers/specs/2026-11-16-checkout-design.md`.

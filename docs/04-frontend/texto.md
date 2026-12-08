@@ -1,7 +1,7 @@
 # Texto para o cliente
 
 > Objetivo: tom, palavras e o que bloqueia publicação. · Ler antes de: escrever qualquer texto que o cliente lê. · Fonte de verdade de: o texto para o cliente.
-> Conferido contra o código em: 2026-12-07, commit dad8b5f. Texto movido sem mudança de `docs/design.md` (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança de `docs/design.md` (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
 
 ## Texto para o cliente
 

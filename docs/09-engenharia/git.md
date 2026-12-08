@@ -1,7 +1,7 @@
 # Git
 
 > Objetivo: ramos, commits e o que precisa do OK do dono. · Ler antes de: criar ramo, fazer commit, push, merge ou PR. · Fonte de verdade de: o fluxo de git da loja.
-> Conferido contra o repositório em: 2026-12-08, commit 1cd3ee9.
+> Conferido contra o repositório em: 2026-12-08, commit 73e07d0.
 
 ## O que precisa do OK do dono
 
@@ -25,13 +25,8 @@ Não há CI nem proteção de ramo configurada no repositório (não existe `.gi
 
 - Formato Conventional Commits: `tipo(escopo): resumo`. Tipos em uso: `feat`, `fix`, `refactor`, `test`, `docs`. Escopo é a área (`cart`, `shipping`, `payment`, `roadmap`, `stage-10`).
 - Um assunto por commit; teste e código da mesma mudança juntos.
+- Resumo em português do Brasil (D-0026). O histórico até a etapa 11 fica em inglês, como está.
+- Autor: `setetoco`, o mesmo do histórico (D-0026). No ambiente na nuvem, o padrão é `Claude <noreply@anthropic.com>`: configurar `user.name` e `user.email` do repositório antes do primeiro commit.
 - Sem linhas de assinatura do Claude (`Co-Authored-By` e afins): decisão do dono de 01/12/2026, hoje registrada em `docs/claude-tools.md`.
 - Segredo nunca entra em commit. Os arquivos de ambiente ficam no `.gitignore`.
 - Antes de commit de pagamento ou segurança: `/code-review` (e `/mp-review` no pagamento), como pede o "Pronto" do `CLAUDE.md`.
-
-## Pontos abertos
-
-| Ponto | Situação |
-| --- | --- |
-| Língua do resumo do commit | O histórico até a etapa 10 está em inglês; os commits da reorganização dos docs (07/12/2026 em diante) estão em português. Falta o dono escolher uma |
-| Autor dos commits feitos no ambiente na nuvem | Saem como `Claude <noreply@anthropic.com>` (configuração do ambiente), não como o dono. Ajustar antes do push, se o dono quiser |

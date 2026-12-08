@@ -18,7 +18,7 @@ Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = 
 | 14 Admin | 14 | — |
 | 15 Estorno e reembolso | 6 | — |
 | 16 Migrações do banco | 7 | 1 (P-1601) |
-| 17 Segurança | 13 | 1 (P-1701) |
+| 17 Segurança | 14 | 1 (P-1701) |
 | 18 SEO técnico | 4 | — |
 | 19 Sentry e PostHog | 11 | — |
 | 20 Testes, CI e performance | 31 | — |
@@ -144,6 +144,7 @@ Objetivo da etapa: trocar o ajuste automático do schema do Payload por migraç�
 | P-1711 | O cookie de login sai sem `Secure`: o padrão do Payload é `cookies.secure: false` e a coleção `users` não o muda. Ligar em produção | `src/collections/Users/index.ts` | 07/12/2026 (conferência dos docs) |
 | P-1712 | A API GraphQL do Payload está ligada (rotas do template) e nada da loja a usa; o playground já fica desligado em produção (padrão do Payload). Desligar (`graphQL.disable`) e tirar as rotas, para reduzir a superfície | `src/payload.config.ts`, `src/app/(payload)/api/graphql/route.ts`, `src/app/(payload)/api/graphql-playground/route.ts` | 07/12/2026 (conferência dos docs) |
 | P-1713 | Variáveis sem conferência na subida: `NEXT_PUBLIC_SERVER_URL` cai em `http://localhost:3000` sem aviso no `getServerSideURL`, e o provider de login a lê direto no navegador (fixada no build; vazia, as chamadas vão para `undefined/api/...`); `PREVIEW_SECRET`, `MERCADOPAGO_ACCESS_TOKEN` e `MERCADOPAGO_WEBHOOK_SECRET` só falham na hora do uso. Em produção, parar na subida como as do Cloudinary e do Melhor Envio | `src/utilities/getURL.ts`, `src/providers/Auth/index.tsx`, `src/plugins/index.ts` | conferência dos docs (08/12/2026) |
+| P-1714 | Rotas e páginas que mandam o erro inteiro ao `console.error` (o do banco pode levar a consulta e os parâmetros; o do frete, o CEP): `/busca/sugestoes` (também em P-1702), `/carrinho/estoque`, `/carrinho/frete`, `/categoria/[slug]` e `/shop`. Trocar por `safeErrorFields`, como no `/checkout`, e estender a trava de log a elas | `src/app/(app)/busca/sugestoes/route.ts`, `src/app/(app)/carrinho/estoque/route.ts`, `src/app/(app)/carrinho/frete/route.ts`, `src/app/(app)/categoria/[slug]/page.tsx`, `src/app/(app)/shop/page.tsx` | revisão independente dos docs (08/12/2026) |
 | P-1706 | Backup e recuperação do banco de produção; `/security-review` do ramo antes do lançamento | — | 24/11/2026 |
 | P-1707 | `POST` com `X-Payload-HTTP-Method-Override: GET` em qualquer rota `/api` faz o Payload ler o corpo inteiro antes da rota, fora do teto de 16 KB do `initiate`: teto de corpo na frente do app | `src/payments/mercadopago/initiateBodyCap.ts` | etapa 11 |
 | P-1708 | O IP do `siteverify` do Turnstile vem de `cf-connecting-ip` ou do 1º `x-forwarded-for`, forjáveis fora da Cloudflare. Antes de usar IP no limite (P-1701), confiar só no cabeçalho da hospedagem | `src/lib/turnstile.ts` | etapa 11 |
@@ -209,7 +210,7 @@ Objetivo da etapa: trocar o ajuste automático do schema do Payload por migraç�
 | P-2028 | Configuração sem efeito ou duplicada: `.npmrc` (`legacy-peer-deps` é do npm, o pnpm 10.28 não a lê; `enable-pre-post-scripts=true` já é o padrão); `pnpm.onlyBuiltDependencies` repete o `allowBuilds`; versão do pnpm não fixada (`packageManager`); `tsconfig.json` inclui `redirects.js` e `next.config.js`, que não existem; o ESLint ignora o arquivo `payload-generated-schema.ts` em `src/`, que não existe. Proposta no [ADR 0002](../10-decisoes/adr/0002-fixar-versao-do-pnpm.md) | `.npmrc`, `package.json`, `pnpm-workspace.yaml`, `tsconfig.json`, `eslint.config.mjs` | conferência dos docs (08/12/2026) |
 | P-2029 | Duas listas do "código base" que deviam ser uma: `GUARDED` (guardas de token) vigia `src/app/(app)/checkout`, `src/components/Checkout`, `src/components/Shipping` e `src/components/StoreChrome.tsx`; o `BASE_FILES` do ESLint (ícone e foto só pelos componentes da loja) não. Hoje nenhum deles fura a regra | `tests/helpers/guarded.ts`, `eslint.config.mjs` | conferência dos docs (08/12/2026) |
 | P-2030 | Duas versões do Tailwind instaladas: `tailwindcss` 4.3.3 (`^4.1.18` no `package.json`) e `@tailwindcss/postcss` 4.1.18 fixo, que compila com o seu próprio `tailwindcss` 4.1.18. Alinhar as duas na mesma versão e rodar as metas de velocidade e o e2e visual | `package.json` | conferência dos docs (08/12/2026) |
-| P-2031 | 22 arquivos de `src/`, `tests/` e `scripts/` fora do formato do Prettier (contados com `prettier --check` em 08/12/2026, commit 28393c7); nada cobra o formato (nem o "Pronto" nem um script). Formatar de uma vez num commit só de formato e pôr `prettier --check` no "Pronto" e na CI | `.prettierrc.json`, `package.json` | conferência dos docs (08/12/2026) |
+| P-2031 | 22 arquivos de `src/`, `tests/` e `scripts/` fora do formato do Prettier (contados com `prettier --check` em 08/12/2026); nada cobra o formato (nem o "Pronto" nem um script). Formatar de uma vez num commit só de formato e pôr `prettier --check` no "Pronto" e na CI | `.prettierrc.json`, `package.json` | conferência dos docs (08/12/2026) |
 
 ## 21 — Políticas, LGPD, trocas
 
