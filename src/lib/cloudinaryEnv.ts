@@ -1,3 +1,5 @@
+import { requiredEnv, type Env } from './envKey'
+
 /** Pastas permitidas no Cloudinary: cada ambiente só mexe na sua. */
 const CLOUDINARY_FOLDERS = ['dev', 'test', 'prod'] as const
 type CloudinaryFolder = (typeof CLOUDINARY_FOLDERS)[number]
@@ -14,16 +16,8 @@ export type CloudinaryEnv = {
  * pasta desconhecida param aqui, com o nome da variável (nunca o valor): sem
  * isso, produção subiria calada e escreveria na raiz da nuvem.
  */
-export function cloudinaryEnv(
-  env: Record<string, string | undefined> = process.env,
-): CloudinaryEnv {
-  const read = (name: string): string => {
-    const value = env[name]
-    if (typeof value !== 'string' || value.trim() === '' || value !== value.trim()) {
-      throw new Error(`${name} precisa estar definida no .env (sem espaços).`)
-    }
-    return value
-  }
+export function cloudinaryEnv(env: Env = process.env): CloudinaryEnv {
+  const read = (name: string): string => requiredEnv(env, name)
   const folder = read('CLOUDINARY_FOLDER')
   if (!(CLOUDINARY_FOLDERS as readonly string[]).includes(folder)) {
     throw new Error(`CLOUDINARY_FOLDER precisa ser uma de: ${CLOUDINARY_FOLDERS.join(', ')}.`)

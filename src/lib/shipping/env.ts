@@ -1,3 +1,5 @@
+import { requiredEnv, type Env } from '@/lib/envKey'
+
 import { VIACEP_PRODUCTION_URL } from './viaCep'
 
 /** Bases da API do Melhor Envio por ambiente (`MELHOR_ENVIO_ENV`). */
@@ -16,16 +18,8 @@ export type MelhorEnvioEnv = { token: string; baseUrl: string; contactEmail: str
  * valor), e não na 1ª cotação de um cliente. `MELHOR_ENVIO_BASE_URL` aponta
  * para o servidor falso dos testes e é ignorada em produção.
  */
-export function melhorEnvioEnv(
-  env: Record<string, string | undefined> = process.env,
-): MelhorEnvioEnv {
-  const read = (name: string): string => {
-    const value = env[name]
-    if (typeof value !== 'string' || value.trim() === '' || value !== value.trim()) {
-      throw new Error(`${name} precisa estar definida no .env (sem espaços).`)
-    }
-    return value
-  }
+export function melhorEnvioEnv(env: Env = process.env): MelhorEnvioEnv {
+  const read = (name: string): string => requiredEnv(env, name)
   const mode = read('MELHOR_ENVIO_ENV')
   if (!(MODES as string[]).includes(mode)) {
     throw new Error(`MELHOR_ENVIO_ENV precisa ser uma de: ${MODES.join(', ')}.`)
@@ -42,7 +36,7 @@ export function melhorEnvioEnv(
  * Base do ViaCEP. `VIACEP_BASE_URL` aponta para o servidor falso dos testes e,
  * como `MELHOR_ENVIO_BASE_URL`, é ignorada em produção.
  */
-export function viaCepBaseUrl(env: Record<string, string | undefined> = process.env): string {
+export function viaCepBaseUrl(env: Env = process.env): string {
   const override = env.NODE_ENV !== 'production' ? env.VIACEP_BASE_URL?.trim() : undefined
   return override || VIACEP_PRODUCTION_URL
 }

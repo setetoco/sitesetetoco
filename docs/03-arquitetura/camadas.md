@@ -35,7 +35,6 @@ Achados conferidos no código. Cada um vira tarefa da reorganização do código
 | Achado | Onde | O que fazer |
 | --- | --- | --- |
 | Duas pastas de utilitários | `src/lib/` e `src/utilities/` (ex.: `getCategories` e `getCachedGlobal` em `src/utilities/` usam cache e banco, como `src/lib/catalog/`) | Juntar em `src/lib/`; deixar em `utilities` só função pura sem assunto (`cn`, `toKebabCase`) |
-| Ação de servidor dentro de componentes | `src/components/forms/FindOrderForm/sendOrderAccessEmail.ts` | Mover para `src/lib/` (ou para a rota), refazer na etapa 13 |
 | Regra de pagamento em vários lugares | `src/payments/mercadopago/`, `src/lib/checkout/`, `src/lib/payment.ts`, as rotas de `src/app/(app)/checkout/`, `src/plugins/index.ts` | Etapa 11.1 (organização do checkout) |
 | Arquivo grande demais | `src/payments/mercadopago/initiatePayment.ts` (939 linhas) e `src/payments/mercadopago/settle.ts` (685) | Etapa 11.1 |
 | Ajudante de rota dentro de `lib` | `src/lib/catalog/route.ts` (o que `/shop` e `/categoria` compartilham) | Nome confunde com `route.ts` do Next; renomear |
