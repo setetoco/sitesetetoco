@@ -43,11 +43,8 @@ const dirname = path.dirname(filename)
 export default buildConfig({
   admin: {
     components: {
-      // The `BeforeLogin` component renders a message that you see while logging into your admin panel.
-      // Feel free to delete this at any time. Simply remove the line below and the import `BeforeLogin` statement on line 15.
+      // A mensagem da tela de login e as boas-vindas do painel, da loja.
       beforeLogin: ['@/components/BeforeLogin#BeforeLogin'],
-      // The `BeforeDashboard` component renders the 'welcome' block that you see after logging into your admin panel.
-      // Feel free to delete this at any time. Simply remove the line below and the import `BeforeDashboard` statement on line 15.
       beforeDashboard: ['@/components/BeforeDashboard#BeforeDashboard'],
     },
     dateFormat: 'dd/MM/yyyy HH:mm',
@@ -108,8 +105,7 @@ export default buildConfig({
       ]
     },
   }),
-  //email: nodemailerAdapter(),
-  endpoints: [],
+  // Sem adaptador de e-mail ainda: o Payload escreve o e-mail no console (P-1201).
   globals: [Header, Footer, Catalog, Shipping],
   // A loja usa só a REST: a GraphQL fica desligada (as rotas do template saíram).
   graphQL: { disable: true },
@@ -125,8 +121,5 @@ export default buildConfig({
   typescript: {
     outputFile: path.resolve(dirname, 'payload-types.ts'),
   },
-  // Sharp is now an optional dependency -
-  // if you want to resize images, crop, set focal point, etc.
-  // make sure to install it and pass it to the config.
-  // sharp,
+  // Sem `sharp` no Payload: o Cloudinary recorta e redimensiona as fotos.
 }).then(adminOnlyDocumentLocks)

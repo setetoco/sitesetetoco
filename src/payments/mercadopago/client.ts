@@ -70,7 +70,7 @@ const CREATE_OPTIONS: Options = {
   maxDelay: CREATE_MAX_DELAY_MS,
   retryOn: [423, 429, 500, 502, 503, 504],
 }
-/** O prazo da tela para o pagamento (`INITIATE_DEADLINE_MS`) passa da soma dos tetos do servidor. */
+/** O prazo da tela para o pagamento (`PAYMENT_DEADLINE_MS`, src/lib/checkout/deadline.ts) passa da soma dos tetos do servidor. */
 export const CREATE_BUDGET_MS = 25_000
 /**
  * Ler e buscar: uma repetição (10 s + 1 s + 10 s = 21 s), para caber nos 22 s que o
@@ -85,7 +85,7 @@ const READ_OPTIONS: Options = {
 const CANCEL_OPTIONS: Options = { timeout: 10_000, maxRetries: 0 }
 /**
  * Tetos de ler/buscar e de cancelar: o tempo limite do SDK só vale até os cabeçalhos. O prazo
- * da tela para o pagamento (`INITIATE_DEADLINE_MS`) conta com eles.
+ * da tela para o pagamento (`PAYMENT_DEADLINE_MS`, src/lib/checkout/deadline.ts) conta com eles.
  */
 export const READ_BUDGET_MS = 21_000
 export const CANCEL_BUDGET_MS = 10_000
