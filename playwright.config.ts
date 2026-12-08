@@ -24,8 +24,10 @@ export default defineConfig({
   /* Opt out of parallel tests on CI. */
   // One worker: parallel workers race on Payload's dev schema push against the same database.
   workers: 1,
-  /* Reporter to use. See https://playwright.dev/docs/test-reporters */
-  reporter: 'html',
+  // Relatório em HTML sem abrir o navegador sozinho na falha (travaria o terminal).
+  reporter: [['html', { open: 'never' }]],
+  // Pasta própria: o test:perf grava em outra (P-2015).
+  outputDir: 'test-results/e2e',
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
     /* Base URL to use in actions like `await page.goto('/')`. */

@@ -21,6 +21,8 @@ export default defineConfig({
   // Uma medida por vez: duas abas juntas dividem a CPU e a rede e mudam os números.
   workers: 1,
   reporter: 'list',
+  // Pasta própria: o test:e2e grava em outra (P-2015).
+  outputDir: 'test-results/perf',
   use: {
     trace: 'on-first-retry',
   },
