@@ -2,21 +2,18 @@ import type { FieldHook } from 'payload'
 
 import type { User } from '@/payload-types'
 
-// ensure the first user created is an admin
-// 1. lookup a single user on create as succinctly as possible
-// 2. if there are no users found, append `admin` to the roles array
-// access control is already handled by this fields `access` property
-// it ensures that only admins can create and update the `roles` field
-export const ensureFirstUserIsAdmin: FieldHook<User> = async ({ operation, req, value }) => {
-  if (operation === 'create') {
-    const users = await req.payload.find({ collection: 'users', depth: 0, limit: 0 })
-    if (users.totalDocs === 0) {
-      // if `admin` not in array of values, add it
-      if (!(value || []).includes('admin')) {
-        return [...(value || []), 'admin']
-      }
-    }
-  }
-
-  return value
+/**
+ * O primeiro usuário do banco ganha o papel `admin` (o campo `roles` só o admin muda; este
+ * hook roda mesmo assim). Conta na transação do `req`, a mesma do cadastro. Antes do
+ * lançamento, o dono cria a conta dele antes de abrir o cadastro público (P-2407).
+ */
+export const ensureFirstUserIsAdmin: FieldHook<User, User['roles']> = async ({
+  operation,
+  req,
+  value,
+}) => {
+  if (operation !== 'create') return value
+  const { totalDocs } = await req.payload.count({ collection: 'users', req })
+  const roles = value ?? []
+  return totalDocs === 0 && !roles.includes('admin') ? [...roles, 'admin'] : value
 }
