@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto'
+
+import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import { APIError, type Payload, type PayloadRequest } from 'payload'
 import { RateLimiterMemory, RateLimiterPostgres, RateLimiterRes } from 'rate-limiter-flexible'
 
@@ -38,8 +41,30 @@ export const LIMITS = {
 export type LimitName = keyof typeof LIMITS
 
 type Limiter = RateLimiterPostgres
+type PgPool = PostgresAdapter['pool']
 
 const limiters = new Map<LimitName, Limiter>()
+let ownPool: PgPool | undefined
+
+/**
+ * Conexões só do limite, com o mesmo endereço do banco da loja. O limite conta dentro de
+ * operações do Payload que já seguram uma conexão (a transação do carrinho, do cadastro): no
+ * pool da loja, ele esperaria uma conexão presa por quem aguarda a trava do carrinho, e a loja
+ * parava. Poucas conexões e prazo curto: estourou, o contador em memória assume.
+ */
+function limiterPool(payload: Payload): PgPool {
+  if (!ownPool) {
+    const storePool = (payload.db as unknown as PostgresAdapter).pool
+    // O construtor do próprio pool da loja: o mesmo `pg`, sem pacote novo no projeto.
+    const Pool = storePool.constructor as new (config: PgPool['options']) => PgPool
+    ownPool = new Pool({ ...storePool.options, max: 2, connectionTimeoutMillis: 2_000 })
+    // Conexão parada que cai (banco reiniciou) não derruba o servidor.
+    ownPool.on('error', (error) =>
+      console.error('Limite de pedidos: conexão perdida', safeErrorFields(error)),
+    )
+  }
+  return ownPool
+}
 
 /**
  * O contador de cada limite, na tabela `rate_limits` do Postgres da loja (vale para todos os
@@ -51,7 +76,7 @@ function limiterFor(payload: Payload, name: LimitName): Limiter {
   if (!limiter) {
     const { points, duration } = LIMITS[name]
     limiter = new RateLimiterPostgres({
-      storeClient: (payload.db as unknown as { pool: unknown }).pool,
+      storeClient: limiterPool(payload),
       storeType: 'pool',
       tableName: RATE_LIMIT_TABLE,
       tableCreated: true,
@@ -67,9 +92,12 @@ function limiterFor(payload: Payload, name: LimitName): Limiter {
   return limiter
 }
 
-/** Para os testes: esquece os contadores criados (o banco de teste muda entre arquivos). */
+/** Para os testes: esquece os contadores e fecha as conexões deles (o banco muda entre arquivos). */
 export function resetRateLimiters(): void {
   limiters.clear()
+  warnedNoIp.clear()
+  void ownPool?.end().catch(() => undefined)
+  ownPool = undefined
 }
 
 /**
@@ -82,8 +110,25 @@ export function rateLimitsOff(env: Env = process.env): boolean {
 
 export type LimitResult = { ok: true } | { ok: false; retryAfter: number }
 
+/** Limites que já avisaram de pedido sem IP: um aviso por limite e por servidor basta. */
+const warnedNoIp = new Set<LimitName>()
+
+/** O IP do pedido. Sem ele, uma chave só para todos e um aviso: é configuração da hospedagem. */
+function ipKey(name: LimitName, headers: Headers): string {
+  const ip = clientIp(headers)
+  if (ip) return ip
+  if (!warnedNoIp.has(name)) {
+    warnedNoIp.add(name)
+    console.warn('Limite de pedidos: pedido sem IP (confira o TRUSTED_IP_HEADER)', { limit: name })
+  }
+  return 'sem-ip'
+}
+
+/** Resumo da chave extra (o e-mail): tamanho fixo na coluna e o e-mail fora do banco. */
+const digest = (value: string) => createHash('sha256').update(value).digest('base64url')
+
 /**
- * Gasta 1 pedido do limite `name` para esta chave (o IP, mais o que vier em `extra`). Passou
+ * Gasta 1 pedido do limite `name` para esta chave (o IP, mais o resumo de `extra`). Passou
  * do limite: `{ ok: false, retryAfter }` em segundos, para o `Retry-After`.
  */
 export async function consumeLimit(
@@ -93,8 +138,8 @@ export async function consumeLimit(
   extra?: string,
 ): Promise<LimitResult> {
   if (rateLimitsOff()) return { ok: true }
-  const ip = clientIp(headers) ?? 'sem-ip'
-  const key = extra ? `${ip}|${extra}` : ip
+  const ip = ipKey(name, headers)
+  const key = extra ? `${ip}|${digest(extra)}` : ip
   try {
     await limiterFor(payload, name).consume(key)
     return { ok: true }

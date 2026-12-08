@@ -64,6 +64,9 @@ export default defineConfig({
       // (nenhuma medida paga), a menos que o .env.test traga a de teste.
       NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY: 'TEST-chave-publica-de-teste',
       ...testEnv,
+      // Produção exige o cabeçalho do IP do cliente (src/lib/rateLimit/clientIp.ts). Aqui não há
+      // proxy: o navegador do teste não manda x-forwarded-for e o Next põe o do socket.
+      TRUSTED_IP_HEADER: testEnv.TRUSTED_IP_HEADER || 'x-forwarded-for',
       NODE_OPTIONS: '--no-deprecation',
     },
     url: 'http://localhost:3000',

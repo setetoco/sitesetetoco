@@ -70,5 +70,5 @@ O servidor lê com `overrideAccess` (padrão da Local API) quando a regra já fo
 | Ponto | Pendência |
 | --- | --- |
 | O link de acesso ao pedido leva o token na URL | P-1314 em [pendências](../02-planejamento/pendencias.md) |
-| Nenhum limite de pedidos por IP nas rotas próprias, no pagamento e no login (o login tem só a trava por conta do Payload: 5 tentativas, 10 min) | P-1701 e P-1705 |
-| O cookie de login sai sem `Secure` | P-1711 |
+| Limite por IP pronto no código; falta o `TRUSTED_IP_HEADER` da hospedagem (sem ele, a produção nem sobe) e conferir os números com tráfego real ([segurança](seguranca.md)) | P-1701 |
+| Senha forte e 2 etapas no admin (a trava por conta saiu: o limite por IP + e-mail faz o papel dela) | P-1705 |

@@ -1,8 +1,9 @@
 // @vitest-environment node
 import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import { createLocalReq, getPayload, type Payload, type PayloadRequest } from 'payload'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 
+import { resetRateLimiters } from '@/lib/rateLimit'
 import config from '@/payload.config'
 import type { Cart, User } from '@/payload-types'
 
@@ -61,7 +62,7 @@ describe('carrinho: muitas edições ao mesmo tempo', () => {
     expect(options.connectionTimeoutMillis).toBeGreaterThan(0)
   })
 
-  test('mais "Adicionar" que conexões do banco → todos terminam e somam', async () => {
+  const addConcurrently = async (headers?: Headers) => {
     const cart = await payload.create({
       collection: 'carts',
       data: {
@@ -78,6 +79,7 @@ describe('carrinho: muitas edições ao mesmo tempo', () => {
     const add = async () => {
       const req: PayloadRequest = await createLocalReq({ user: customer }, payload)
       req.payloadAPI = 'REST'
+      if (headers) req.headers = headers
       Object.assign(req, {
         routeParams: { id: String(cart.id) },
         data: { item: { product: productId }, quantity: 1 },
@@ -100,5 +102,22 @@ describe('carrinho: muitas edições ao mesmo tempo', () => {
     })
     expect(saved?.items?.map((i) => i.quantity)).toEqual([1 + count])
     expect(saved?.subtotal).toBe(1000 * (1 + count))
+  }
+
+  test('mais "Adicionar" que conexões do banco → todos terminam e somam', () => addConcurrently(), 60_000)
+
+  test('com o limite por IP ligado: o contador não disputa as conexões da loja', async () => {
+    // O limite do carrinho conta dentro da transação de quem tem a trava. Se ele usasse o pool
+    // da loja, esperaria uma conexão presa pelos que aguardam a trava: 10 s parado por edição.
+    vi.stubEnv('RATE_LIMITS_OFF', '0')
+    resetRateLimiters()
+    try {
+      const started = Date.now()
+      await addConcurrently(new Headers({ 'x-forwarded-for': `203.0.113.${Date.now() % 250}` }))
+      expect(Date.now() - started).toBeLessThan(8_000)
+    } finally {
+      vi.unstubAllEnvs()
+      resetRateLimiters()
+    }
   }, 60_000)
 })

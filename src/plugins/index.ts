@@ -40,6 +40,7 @@ import { brand } from '@/lib/brand'
 import { cloudinaryEnv } from '@/lib/cloudinaryEnv'
 import { melhorEnvioEnv } from '@/lib/shipping/env'
 import { mercadoPagoPublicKey } from '@/lib/mercadoPagoPublicKey'
+import { checkTrustedIpHeaderAtStartup } from '@/lib/rateLimit/clientIp'
 import { checkTurnstileAtStartup } from '@/lib/turnstile'
 import { limitWrites } from '@/lib/rateLimit/hooks'
 import { productHref } from '@/lib/product/href'
@@ -69,6 +70,9 @@ checkTurnstileAtStartup()
 // Idem para a chave pública do Mercado Pago (src/lib/mercadoPagoPublicKey.ts): em produção,
 // sem ela o app nem sobe.
 mercadoPagoPublicKey()
+// Idem para o cabeçalho com o IP do cliente (src/lib/rateLimit/clientIp.ts): em produção, sem
+// `TRUSTED_IP_HEADER` o app nem sobe.
+checkTrustedIpHeaderAtStartup()
 
 /**
  * Hooks da coleção do plugin mais a revalidação do `catalog` ao salvar ou apagar: a página de

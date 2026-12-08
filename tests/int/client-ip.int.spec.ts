@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'vitest'
 
-import { clientAddress, clientIp } from '@/lib/rateLimit/clientIp'
+import {
+  checkTrustedIpHeaderAtStartup,
+  clientAddress,
+  clientIp,
+} from '@/lib/rateLimit/clientIp'
 
 /**
  * O IP do limite de pedidos e do Turnstile: só de cabeçalho que o cliente não forja.
@@ -38,9 +42,13 @@ describe('clientIp', () => {
     }
     expect(clientIp(h({ 'x-forwarded-for': '::1' }), {})).toBe('0000:0000:0000:0000::/64')
     expect(clientIp(h({ 'x-forwarded-for': '2001:db8::' }), {})).toBe('2001:0db8:0000:0000::/64')
-    expect(clientIp(h({ 'x-forwarded-for': '::ffff:1.2.3.4' }), {})).toBe(
-      '0000:0000:0000:0000::/64',
-    )
+  })
+
+  test('IPv4 escrito como IPv6 (::ffff:1.2.3.4, o socket do `next start`) volta a ser IPv4', () => {
+    // Senão todo cliente IPv4 cairia no mesmo bloco /64 e dividiria um contador só.
+    expect(clientIp(h({ 'x-forwarded-for': '::ffff:1.2.3.4' }), {})).toBe('1.2.3.4')
+    expect(clientIp(h({ 'x-forwarded-for': '::FFFF:5.6.7.8' }), {})).toBe('5.6.7.8')
+    expect(clientAddress(h({ 'x-forwarded-for': '::ffff:1.2.3.4' }), {})).toBe('1.2.3.4')
   })
 
   test('clientAddress: o IP inteiro (o Turnstile o quer assim), pela mesma regra do cabeçalho', () => {
@@ -54,5 +62,34 @@ describe('clientIp', () => {
       }),
     ).toBe('198.51.100.4')
     expect(clientAddress(h({ 'x-forwarded-for': 'nao-e-ip' }), {})).toBeNull()
+  })
+})
+
+describe('checkTrustedIpHeaderAtStartup', () => {
+  // Sem proxy que reescreva o x-forwarded-for, o último item é o que o cliente mandou: o Next só
+  // põe o IP do socket quando o cabeçalho falta. Em produção, a variável é obrigatória.
+  test('produção sem TRUSTED_IP_HEADER: o app nem sobe', () => {
+    for (const value of [undefined, '', '   ']) {
+      expect(() =>
+        checkTrustedIpHeaderAtStartup({ NODE_ENV: 'production', TRUSTED_IP_HEADER: value }),
+      ).toThrow(/TRUSTED_IP_HEADER/)
+    }
+  })
+
+  test('nome que não é de cabeçalho: o app nem sobe', () => {
+    expect(() =>
+      checkTrustedIpHeaderAtStartup({ NODE_ENV: 'production', TRUSTED_IP_HEADER: 'cf ip: x' }),
+    ).toThrow(/TRUSTED_IP_HEADER/)
+  })
+
+  test('produção com o cabeçalho, o build e fora de produção: segue', () => {
+    expect(() =>
+      checkTrustedIpHeaderAtStartup({ NODE_ENV: 'production', TRUSTED_IP_HEADER: 'CF-Connecting-IP' }),
+    ).not.toThrow()
+    expect(() =>
+      checkTrustedIpHeaderAtStartup({ NODE_ENV: 'production', NEXT_PHASE: 'phase-production-build' }),
+    ).not.toThrow()
+    expect(() => checkTrustedIpHeaderAtStartup({ NODE_ENV: 'development' })).not.toThrow()
+    expect(() => checkTrustedIpHeaderAtStartup({ NODE_ENV: 'test' })).not.toThrow()
   })
 })

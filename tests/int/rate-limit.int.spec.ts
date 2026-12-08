@@ -70,6 +70,27 @@ describe('consumeLimit', () => {
     ).toBe(true)
   })
 
+  test('a chave extra (o e-mail) entra como resumo: e-mail longo também fica no banco', async () => {
+    const email = `${'a'.repeat(300)}@exemplo.com.br`
+    await consumeLimit(payload, 'loginEmail', fromIp(freshIp()), email)
+    const { rows } = await (payload.db as unknown as PostgresAdapter).drizzle.execute<{
+      key: string
+    }>(sql`select key from rate_limits where key like 'loginEmail%'`)
+    expect(rows).toHaveLength(1)
+    expect(rows[0].key.length).toBeLessThanOrEqual(255)
+    expect(rows[0].key).not.toContain('@')
+  })
+
+  test('pedido sem IP: conta numa chave só e avisa no log uma vez por limite', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await consumeLimit(payload, 'search', new Headers())
+    await consumeLimit(payload, 'search', new Headers())
+    await consumeLimit(payload, 'stock', new Headers())
+    const calls = warn.mock.calls.filter(([message]) => String(message).includes('sem IP'))
+    expect(calls).toHaveLength(2)
+    expect(calls.map(([, fields]) => fields)).toEqual([{ limit: 'search' }, { limit: 'stock' }])
+  })
+
   test('o contador fica no banco, sem o e-mail nem nada além do IP e do nome do limite', async () => {
     const ip = freshIp()
     await consumeLimit(payload, 'signup', fromIp(ip))
@@ -80,7 +101,14 @@ describe('consumeLimit', () => {
   })
 
   test('banco fora do ar: o contador em memória assume e ainda limita', async () => {
-    const down = { db: { pool: { query: () => Promise.reject(new Error('banco fora')) } } }
+    // O limite abre conexões próprias com o construtor e as opções do pool da loja.
+    class DownPool {
+      options = {}
+      query = () => Promise.reject(new Error('banco fora'))
+      on() {}
+      end = async () => undefined
+    }
+    const down = { db: { pool: new DownPool() } }
     const headers = fromIp(freshIp())
     for (let i = 0; i < LIMITS.payment.points; i++) {
       expect((await consumeLimit(down as unknown as Payload, 'payment', headers)).ok).toBe(true)
