@@ -9,15 +9,15 @@ Ferramenta nova ou troca de ferramenta: proposta com motivo, alternativas e impa
 
 | Área | Ferramenta | Versão instalada | Estado | Detalhe |
 | --- | --- | --- | --- | --- |
-| Framework | Next.js (App Router), React | 16.4.6, 19.2.6 | Em uso | [visão geral](../03-arquitetura/visao-geral.md) |
+| Framework | Next.js (App Router), React | 16.4.6, 19.2.9 | Em uso | [visão geral](../03-arquitetura/visao-geral.md) |
 | Linguagem | TypeScript, `strict` | 5.7.2 | Em uso | `tsconfig.json` |
 | Pacotes | pnpm, regra dos 7 dias | 12.25.1 (fixo) | Em uso | [dependências](dependencias.md) |
-| Núcleo, painel e login | Payload 3 (coleções, painel, permissões, auth de admin e clientes) | 3.92.1 | Em uso | [Payload](../05-backend/payload.md) |
-| Banco | Postgres pelo `@payloadcms/db-postgres`, extensão `pg_trgm` | 3.92.1 | Local no dev e nos testes; Neon na produção (D-0007) | [banco](../08-operacao/banco-e-migracoes.md) |
-| Carrinho e pedidos | `@payloadcms/plugin-ecommerce`, com patch da loja | 3.92.1 | Em uso | [carrinho](../03-arquitetura/fluxos/carrinho.md), [dependências](dependencias.md) |
-| Busca | `@payloadcms/plugin-search` + SQL de trigramas pelo Drizzle do adaptador (D-0002) | 3.92.1 | Em uso | [busca](../03-arquitetura/fluxos/busca.md) |
-| SEO | Metadados do Next + `@payloadcms/plugin-seo` | 3.92.1 | Plugin em uso; SEO técnico na etapa 18 | [Payload](../05-backend/payload.md) |
-| Formulários do CMS | `@payloadcms/plugin-form-builder` | 3.92.1 | Em uso (bloco Form do template) | [Payload](../05-backend/payload.md) |
+| Núcleo, painel e login | Payload 3 (coleções, painel, permissões, auth de admin e clientes) | 3.94.2 | Em uso | [Payload](../05-backend/payload.md) |
+| Banco | Postgres pelo `@payloadcms/db-postgres`, extensão `pg_trgm` | 3.94.2 | Local no dev e nos testes; Neon na produção (D-0007) | [banco](../08-operacao/banco-e-migracoes.md) |
+| Carrinho e pedidos | `@payloadcms/plugin-ecommerce`, com patch da loja | 3.94.2 | Em uso | [carrinho](../03-arquitetura/fluxos/carrinho.md), [dependências](dependencias.md) |
+| Busca | `@payloadcms/plugin-search` + SQL de trigramas pelo Drizzle do adaptador (D-0002) | 3.94.2 | Em uso | [busca](../03-arquitetura/fluxos/busca.md) |
+| SEO | Metadados do Next + `@payloadcms/plugin-seo` | 3.94.2 | Plugin em uso; SEO técnico na etapa 18 | [Payload](../05-backend/payload.md) |
+| Formulários do CMS | `@payloadcms/plugin-form-builder` | 3.94.2 | Em uso (bloco Form do template) | [Payload](../05-backend/payload.md) |
 | Fotos | Cloudinary pelo `@jhb.software/payload-cloudinary-plugin`; na loja, `next-cloudinary` dentro do `StoreImage` | 0.5.0; 7.0.0 | Em uso | [Cloudinary](../06-integracoes/cloudinary.md) |
 | Visual | Tailwind 4 + shadcn/ui (Radix) | `tailwindcss` e `@tailwindcss/postcss` 4.3.5 | Em uso | [design system](../04-frontend/design-system.md) |
 | Formulários da loja | React Hook Form + Zod (`@hookform/resolvers`) | 7.71.1, 4.6.7 | Em uso | [formulários](../04-frontend/formularios.md) |

@@ -14,7 +14,7 @@
 | Regras de preço, estoque e quantidade | `src/lib/cart/rules.ts` |
 | Telas e ações | `src/components/Cart/` |
 
-O provider do plugin tem um patch da loja: `patches/@payloadcms__plugin-ecommerce@3.92.1.patch` manda o segredo do convidado no cabeçalho `X-Cart-Secret`, e não na URL, onde ficaria no log da hospedagem. No servidor, `cartSecretFromHeader` (`src/collections/Carts/cartSecretFromHeader.ts`) lê o cabeçalho. O mesmo patch corrige o `refreshCart()` do convidado ([dependências](../../09-engenharia/dependencias.md), "Patch").
+O provider do plugin tem um patch da loja: `patches/@payloadcms__plugin-ecommerce@3.94.2.patch` manda o segredo do convidado no cabeçalho `X-Cart-Secret`, e não na URL, onde ficaria no log da hospedagem. No servidor, `cartSecretFromHeader` (`src/collections/Carts/cartSecretFromHeader.ts`) lê o cabeçalho. O mesmo patch corrige o `refreshCart()` do convidado ([dependências](../../09-engenharia/dependencias.md), "Patch").
 
 Só no desenvolvimento: com `reactStrictMode`, o Next roda de novo os efeitos do provider ao montar a página, e o efeito que grava a chave `cart` no `localStorage` a apaga até o id do carrinho chegar. Por isso, fora de produção, `useCartState` (`src/components/Cart/useCartState.ts`) espera pela chave vista no 1º desenho até a chave ou o carrinho voltarem. Na produção essa espera não existe.
 

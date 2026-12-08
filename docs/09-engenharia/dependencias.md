@@ -19,7 +19,7 @@ Pacote novo entra nesta tabela no mesmo commit. A escolha de uma ferramenta nova
 | --- | --- | --- |
 | `pnpm-workspace.yaml` | `minimumReleaseAge` | Em vigor |
 | `pnpm-workspace.yaml` | `allowBuilds`: `esbuild`, `sharp`, `unrs-resolver`, `workerd` podem rodar script de instalação | Em vigor. Pacote fora da lista não roda script |
-| `pnpm-workspace.yaml` | `overrides`: `dompurify` 3.4.17 | Em vigor (abaixo) |
+| `pnpm-workspace.yaml` | `overrides`: `dompurify` 3.5.0, `ws` 8.23.1 | Em vigor (abaixo) |
 | `pnpm-workspace.yaml` | `patchedDependencies`: patch do plugin de e-commerce | Em vigor (abaixo) |
 | `package.json` → `packageManager` | `pnpm@12.25.1` | Em vigor ([ADR 0002](../10-decisoes/adr/0002-fixar-versao-do-pnpm.md)) |
 
@@ -27,13 +27,15 @@ Toda configuração do pnpm fica no `pnpm-workspace.yaml`: desde o pnpm 11 ele n
 
 ## Override
 
-`dompurify` não é dependência direta: vem do editor de código do painel (`@payloadcms/ui` → `@monaco-editor/react` → `monaco-editor` 0.57.0, que pede 3.4.15). Fixado em 3.4.17 na atualização de segurança de 03/11/2026. Tirar o override quando o Payload trouxer sozinho 3.4.17 ou mais nova. Conferido com `pnpm why dompurify` em 08/12/2026: ainda preciso.
+`dompurify` não é dependência direta: vem do editor de código do painel (`@payloadcms/ui` → `@monaco-editor/react` → `monaco-editor`). Fixado em 3.5.0 (alertas GHSA de `SAFE_FOR_TEMPLATES`, corrigidos na 3.4.18 e na 3.5.0). `ws` vem do próprio `payload` (pede `^8.16.0`); fixado em 8.23.1 (alerta de memória sem teto na resposta ao ping, corrigido na 8.23.0). Tirar cada override quando o Payload trouxer sozinho a versão corrigida. Conferido com `pnpm why` e `pnpm audit --prod` em 08/12/2026, no Payload 3.94.2: ainda preciso dos dois.
+
+Ficam 2 alertas sem override, porque a versão corrigida é de outra versão maior que o pacote pai não aceita: `happy-dom` (do `@lexical/headless` do editor, pede `^20.9.0`; corrigido na 21; só lê HTML de quem edita no painel; P-1710) e `esbuild` 0.18 (do `drizzle-kit`, servidor de desenvolvimento que a loja não usa).
 
 ## Patch
 
-`patches/@payloadcms__plugin-ecommerce@3.92.1.patch`, registrado em `pnpm.patchedDependencies`:
+`patches/@payloadcms__plugin-ecommerce@3.94.2.patch`, registrado em `pnpm.patchedDependencies`:
 
-1. O `refreshCart()` do provider React passa a mandar o segredo do convidado (no 3.92.1 ele relia o carrinho sem o segredo, o servidor recusava e a função lançava).
+1. O `refreshCart()` do provider React passa a mandar o segredo do convidado (no 3.94.2 ele relia o carrinho sem o segredo, o servidor recusava e a função lançava).
 2. O segredo do convidado vai no cabeçalho `X-Cart-Secret`, nunca na URL (D-0016). O servidor lê o cabeçalho pelo hook `cartSecretFromHeader`, sem patch.
 
 O patch vale só para a versão exata. Ao trocar a versão do plugin, refazer as duas mudanças no patch novo; `tests/int/plugin-refresh-cart.int.spec.tsx` e `tests/int/cart-secret-header.int.spec.ts` reprovam se faltar. Tirar o item 1 quando o plugin corrigir o `refreshCart()` do convidado (o teste fica). Detalhes em [carrinho](../03-arquitetura/fluxos/carrinho.md).
@@ -84,7 +86,7 @@ O patch vale só para a versão exata. Ao trocar a versão do plugin, refazer as
 
 ## Requisitos
 
-- Node.js `^22.23.4 || >=24.22.1` (`engines` do `package.json`).
+- Node.js `^22.23.5 || ^24.22.3 || >=26.13.1` (`engines` do `package.json`).
 - pnpm 12.25.1, fixo no `packageManager` do `package.json`.
 
 ## Atualização

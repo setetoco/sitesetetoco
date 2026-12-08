@@ -22,7 +22,7 @@ Por que local: a cota grátis de transferência do Neon (5 GB/mês) estourou em 
 
 ## Schema hoje: ajuste automático
 
-Não há migrações ainda: não existe pasta de migrações em `src/`. O adaptador do Payload ajusta o schema sozinho ao conectar (`pushDevSchema`), com três condições, conferidas no `connect` de `@payloadcms/db-postgres` 3.92.1:
+Não há migrações ainda: não existe pasta de migrações em `src/`. O adaptador do Payload ajusta o schema sozinho ao conectar (`pushDevSchema`), com três condições, conferidas no `connect` de `@payloadcms/db-postgres` 3.94.2:
 
 - `NODE_ENV` diferente de `production`;
 - `PAYLOAD_MIGRATING` diferente de `true`;

@@ -9,7 +9,8 @@ allowBuilds:
 minimumReleaseAge: 10080
 
 overrides:
-  dompurify: 3.4.17
+  dompurify: 3.5.0
+  ws: 8.23.1
 
 patchedDependencies:
-  '@payloadcms/plugin-ecommerce@3.92.1': patches/@payloadcms__plugin-ecommerce@3.92.1.patch
+  '@payloadcms/plugin-ecommerce@3.94.2': patches/@payloadcms__plugin-ecommerce@3.94.2.patch

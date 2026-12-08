@@ -155,7 +155,7 @@ Objetivo da etapa: trocar o ajuste automático do schema do Payload por migraç�
 | P-1709 | O `deviceId` da tela (só teto de tamanho) vai ao cabeçalho `X-Meli-Session-Id`; com CR/LF o cabeçalho é recusado e o pagamento falha. Aceitar só o formato do id | `src/payments/mercadopago/initiatePayment.ts` | etapa 11 |
 | P-1716 | A tela não trata o 429 do limite por IP: `fetchOpenPix` (`src/components/Checkout/api.ts`) o lê como "sem Pix aberto" e o frete como "indisponível". Mostrar a frase do limite (já aprovada). Camada do frontend | `src/components/Checkout/api.ts`, `src/components/Shipping/useShippingQuoteFor.ts` | revisão da camada 4 (08/12/2026) |
 | P-1717 | A confirmar: a junção dos carrinhos no login (`refuseMergeWithPayment`) confere as tentativas sem travar o carrinho de convidado; um `initiate` no mesmo instante pode duplicar a sobra (o pedido sai certo). Teste com `lockCart` antes de contar | `src/collections/Carts/refuseMergeWithPayment.ts` | revisão da camada 4 (08/12/2026) |
-| P-1710 | Rechecar os alertas altos do happy-dom quando o Payload atualizar o richtext-lexical | `pnpm-lock.yaml` | etapa 1 |
+| P-1710 | Rechecar os alertas altos do happy-dom quando o Payload atualizar o richtext-lexical (no 3.94.2, 08/12/2026, ainda pede `^20.9.0`; a correção está na 21) | `pnpm-lock.yaml` | etapa 1 |
 
 ## 18 — SEO técnico
 
@@ -264,5 +264,5 @@ Tudo desta etapa está no [checklist de lançamento](lancamento.md).
 | ID | Conferir | Onde |
 | --- | --- | --- |
 | P-9001 | O e2e `admin-locale` depende de classes internas do Payload (`doc-controls__meta`) | `tests/e2e/admin-locale.e2e.spec.ts` |
-| P-9002 | O patch do plugin de e-commerce vale só para a versão exata 3.92.1: refazer as duas mudanças (`refreshCart` e o segredo no cabeçalho) no patch novo | `patches/@payloadcms__plugin-ecommerce@3.92.1.patch`, `tests/int/plugin-refresh-cart.int.spec.tsx` |
+| P-9002 | O patch do plugin de e-commerce vale só para a versão exata 3.94.2: refazer as duas mudanças (`refreshCart` e o segredo no cabeçalho) no patch novo | `patches/@payloadcms__plugin-ecommerce@3.94.2.patch`, `tests/int/plugin-refresh-cart.int.spec.tsx` |
 | P-9003 | Alertas altos do happy-dom: ver P-1710 | — |

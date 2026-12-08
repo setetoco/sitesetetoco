@@ -3,7 +3,7 @@
 > Objetivo: mostrar a configuração do Payload, os plugins e o que a loja mudou neles. · Ler antes de: mexer em `src/payload.config.ts`, em `src/plugins/`, ou atualizar o Payload. · Fonte de verdade de: o mapa da configuração; o detalhe é o código citado.
 > Conferido contra o código em: 2026-12-07, commit 73e07d0.
 
-Versão: Payload 3.92.1 com Next.js 16.4.6 (`package.json`). Todos os pacotes `@payloadcms/*` andam juntos na mesma versão.
+Versão: Payload 3.94.2 com Next.js 16.4.6 (`package.json`). Todos os pacotes `@payloadcms/*` andam juntos na mesma versão.
 
 ## A configuração
 
@@ -54,7 +54,7 @@ O plugin não valida preço (aceita vazio, 0 ou decimal) nem a coerência das op
 
 ### Patch no plugin
 
-`patches/@payloadcms__plugin-ecommerce@3.92.1.patch` muda o provider do navegador do plugin (segredo do convidado no cabeçalho e `refreshCart` corrigido). O que ele faz, as provas e o que refazer ao trocar de versão: [dependências](../09-engenharia/dependencias.md), "Patch".
+`patches/@payloadcms__plugin-ecommerce@3.94.2.patch` muda o provider do navegador do plugin (segredo do convidado no cabeçalho e `refreshCart` corrigido). O que ele faz, as provas e o que refazer ao trocar de versão: [dependências](../09-engenharia/dependencias.md), "Patch".
 
 ## Ao atualizar o Payload
 
