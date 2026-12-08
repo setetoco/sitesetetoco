@@ -94,7 +94,10 @@ describe('/next/preview', () => {
     const response = await preview({ path: PATH, previewSecret: SECRET })
     expect(response.status).toBe(403)
     expect(await response.text()).toBe('Você não tem permissão para pré-visualizar esta página.')
-    expect(mocks.logError).toHaveBeenCalledTimes(1)
+    // Só o nome e o código do erro no log, nunca a mensagem (pode trazer o token).
+    expect(mocks.logError.mock.calls).toEqual([
+      [{ msg: 'Pré-visualização: falha ao conferir o login', errorName: 'Error', code: undefined }],
+    ])
     expect(mocks.enable).not.toHaveBeenCalled()
     expect(mocks.disable).toHaveBeenCalledTimes(1)
     expect(mocks.redirect).not.toHaveBeenCalled()
@@ -108,18 +111,27 @@ describe('/next/preview', () => {
     expect(mocks.enable).not.toHaveBeenCalled()
   })
 
-  test('sem caminho: 404 em português', async () => {
+  test('segredo com o começo certo, ou mais comprido: 403', async () => {
+    authAs({ roles: ['admin'] })
+    for (const previewSecret of [SECRET.slice(0, -1), `${SECRET}x`]) {
+      const response = await preview({ path: PATH, previewSecret })
+      expect(response.status).toBe(403)
+    }
+    expect(mocks.auth).not.toHaveBeenCalled()
+  })
+
+  test('sem caminho: 400 em português (pedido errado, não erro do servidor)', async () => {
     authAs({ roles: ['admin'] })
     const response = await preview({ previewSecret: SECRET })
-    expect(response.status).toBe(404)
+    expect(response.status).toBe(400)
     expect(await response.text()).toBe('Falta o caminho da página na URL.')
     expect(mocks.enable).not.toHaveBeenCalled()
   })
 
-  test('caminho para outro site: 500 em português', async () => {
+  test('caminho para outro site: 400 em português (pedido errado, não erro do servidor)', async () => {
     authAs({ roles: ['admin'] })
     const response = await preview({ path: 'https://outro.site/x', previewSecret: SECRET })
-    expect(response.status).toBe(500)
+    expect(response.status).toBe(400)
     expect(await response.text()).toBe('A pré-visualização só aceita caminhos deste site.')
     expect(mocks.enable).not.toHaveBeenCalled()
   })
