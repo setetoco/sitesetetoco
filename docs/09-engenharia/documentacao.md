@@ -1,0 +1,106 @@
+# Como escrever a documentação
+
+> Objetivo: regras e modelos para todo doc do repositório. · Ler antes de: criar ou mudar um doc. · Fonte de verdade de: forma da documentação.
+> Conferido contra o repositório em: 2026-12-07, commit 73e07d0.
+
+## Regras
+
+1. **Um fato, um lugar.** Cada assunto tem um doc dono, listado no [índice](../README.md). Os outros docs apontam para ele, nunca copiam.
+2. **Regra no presente.** O doc diz como é hoje. Como chegou aqui vai para `10-decisoes/` ou `historico/`.
+3. **Cada pasta responde a uma pergunta.** Produto, planejamento, arquitetura, frontend, backend, integrações, qualidade, operação, engenharia e decisões ficam separados (tabela no [índice](../README.md)).
+4. **Cabeçalho padrão** em todo doc (modelo abaixo).
+5. **Sem `arquivo:linha`.** Citar arquivo + símbolo: `settlePayment` em `src/payments/mercadopago/settle.ts`. Número de linha envelhece a cada mudança.
+6. **Todo caminho citado existe.** Vale para caminhos entre crases e para links.
+7. **Todo doc está no índice.**
+8. **Pendência tem ID e status**, numa tabela só. Nada de nota solta em parágrafo.
+9. **Decisão tem número** no registro de decisões; o texto cita o número.
+10. **Fluxo tem diagrama** em Mermaid (texto versionado que o GitHub desenha).
+11. **Nada da máquina de alguém.** Caminhos `~/`, sistema operacional, plugins de escopo usuário ficam fora.
+12. **Arquivo só com conteúdo real.** Nenhum arquivo vazio "para depois".
+13. **Português do Brasil**, frases curtas, listas e tabelas. Nomes de código ficam como estão no código.
+14. **Termo da casa** vem do [glossário](../glossario.md); termo novo entra lá no mesmo commit.
+
+As regras 5 (nas pastas novas), 6 e 7 são cobradas pelo teste `tests/int/docs-index.int.spec.ts`.
+
+## Modelos
+
+### Cabeçalho de todo doc
+
+```markdown
+# Título
+
+> Objetivo: uma frase. · Ler antes de: tipo de tarefa. · Fonte de verdade de: assunto.
+> Conferido contra o código em: AAAA-MM-DD, commit abc1234.
+```
+
+### Decisão (linha do registro)
+
+O registro fica em `10-decisoes/README.md`, uma linha por decisão, a mais nova em cima.
+
+```markdown
+| ID | Data | Decisão | Motivo | Vale em | Substitui |
+| --- | --- | --- | --- | --- | --- |
+| D-0001 | AAAA-MM-DD | O que foi decidido, numa frase | Por quê, numa frase | doc ou pasta onde a regra mora | D-0000 ou — |
+```
+
+### ADR (só decisão grande de arquitetura)
+
+Um arquivo por decisão em `10-decisoes/adr/NNNN-titulo.md`.
+
+```markdown
+# NNNN — Título
+
+> Status: proposta | aceita | substituída por NNNN. · Data: AAAA-MM-DD. · Decisão no registro: D-0000.
+
+## Contexto
+O problema e as restrições.
+
+## Opções consideradas
+1. Opção — prós, contras.
+
+## Decisão
+O que foi escolhido.
+
+## Consequências
+O que fica mais fácil, o que fica mais difícil, o que precisa ser vigiado.
+```
+
+### Pendência (linha do registro)
+
+O registro fica em `02-planejamento/pendencias.md`, agrupado por etapa.
+
+```markdown
+| ID | Etapa | Assunto | Onde no código | Origem | Status | Bloqueia lançamento |
+| --- | --- | --- | --- | --- | --- | --- |
+| P-0001 | 17 | O que falta, numa frase | `arquivo` + símbolo | D-0000, revisão ou etapa | aberta | sim |
+```
+
+Status: `aberta`, `em andamento`, `feita` (com o commit), `descartada` (com o motivo).
+
+### Etapa
+
+Um arquivo por etapa aberta em `02-planejamento/etapas/NN-nome.md`.
+
+```markdown
+# Etapa NN — Nome
+
+> Status: futura | atual | fechada em AAAA-MM-DD. · Escopo: itens N, M.
+
+## Objetivo
+Uma frase: o que a loja ganha.
+
+## Entregas
+- O que existe ao fim.
+
+## Critério de aceite
+- Verificável por teste ou comando.
+
+## Depende de
+- Etapas ou pendências.
+
+## Pendências
+- P-0000, P-0000.
+
+## Fora desta etapa
+- O que parece daqui, mas não é.
+```

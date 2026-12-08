@@ -1,0 +1,63 @@
+# Glossário
+
+> Objetivo: definir as palavras da casa, para todo doc e toda conversa usarem o mesmo sentido. · Ler antes de: qualquer tarefa. · Fonte de verdade de: o significado de cada termo.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0.
+
+Cada termo diz onde ele vive no código (arquivo + símbolo). Termo novo entra aqui no mesmo commit em que aparece num doc.
+
+## Projeto
+
+| Termo | Significado |
+| --- | --- |
+| 1ª venda | O escopo mínimo para a loja fazer a primeira venda real. Só ele é construído agora ([escopo](escopo.md)). |
+| Etapa | Um bloco do [roadmap](roadmap.md), numerado (ex.: etapa 11, checkout). A etapa atual é a primeira sem ✅. |
+| Fase | Grupo de etapas do roadmap (A Fundação … F Lançamento). Não confundir com as fases da migração dos docs. |
+| Pronto | A lista de verificações que toda etapa cumpre antes de fechar (seção "Pronto" do `CLAUDE.md`). |
+| Dono | O dono da loja. Decide escopo, textos para o cliente, dinheiro e tudo que não se desfaz. |
+| Prova de quebra | Quebrar o código de propósito para ver o teste novo falhar, e desfazer a quebra. Prova que o teste testa algo. |
+| Revisor independente | Subagente sem o contexto da sessão que revisa o que a etapa mudou. Classifica achados em Critical, Important e Minor. |
+
+## Loja e catálogo
+
+| Termo | Significado |
+| --- | --- |
+| Variação | Versão de um produto com opção própria (ex.: tamanho), com preço e estoque próprios. Coleção `variants` do plugin de e-commerce. |
+| Lista do catálogo | Classificação do produto além da categoria: Orixás, finalidades e materiais. As três coleções nascem da mesma fábrica (`catalogList`, `src/collections/catalogList.ts`). |
+| Vitrine (`/design-system`) | Página interna que mostra componentes e estados; só fora de produção (`src/app/(app)/design-system/page.tsx`). |
+| Vitrine da home | Bloco de produtos da página inicial (`src/lib/showcase.ts`, tag de cache `home-showcase`). Não confundir com a anterior. |
+| Exemplo (selo EXEMPLO) | Conteúdo marcado `isExample` (`src/fields/isExample.ts`): só aparece no desenvolvimento, nunca no site no ar. |
+| Sobra do exemplo | Resto do template do Payload (Stripe, marca, dados dos EUA, texto em inglês). O `pnpm check:launch` (`scripts/launch/`) acusa cada uma. |
+
+## Carrinho e checkout
+
+| Termo | Significado |
+| --- | --- |
+| Convidado | Cliente sem login. O carrinho dele é lido com um segredo. |
+| Segredo do carrinho | Senha do carrinho de convidado. Vai no cabeçalho `X-Cart-Secret`, nunca na URL; o servidor o lê em `cartSecretFromHeader` (`src/collections/Carts/cartSecretFromHeader.ts`). |
+| Carrinho comprado | Carrinho com `purchasedAt` gravado. Não aceita mudança nem novo pagamento (`src/collections/Carts/lockCart.ts`). |
+| Versão do carrinho | Número que sobe a cada pagamento que vira pedido (`checkoutVersionField`, `src/fields/checkoutVersion.ts`). A tentativa guarda a versão em que nasceu (`cartVersionField`). |
+| Marca de pagamento em andamento | Código do clique em "Pagar" e até quando ele vale, gravados no carrinho enquanto o pagamento é criado (`checkoutInFlightField`, `src/fields/checkoutInFlight.ts`). |
+| Cotação | Cálculo do frete de um carrinho para um CEP, só no servidor (`quoteCart`, `src/lib/shipping/quote.ts`). |
+| Servidor falso | Melhor Envio e ViaCEP de mentira usados pelo e2e, na porta 3999 (`tests/helpers/fakeShipping.ts`). |
+
+## Pagamento
+
+| Termo | Significado |
+| --- | --- |
+| Tentativa | Um pedido de pagamento feito ao Mercado Pago a partir de um carrinho. É um documento da coleção `transactions` do plugin de e-commerce. |
+| Referência | UUID da tentativa. Vai ao Mercado Pago como `external_reference` e como chave de idempotência (campo `mercadopago.reference`, `src/payments/mercadopago/adapter.ts`). |
+| Liquidar | Aplicar na loja o pagamento lido do Mercado Pago: cria o pedido, baixa o estoque ou fecha a tentativa (`settlePayment`, `src/payments/mercadopago/settle.ts`). Só o servidor liquida; o navegador nunca confirma pagamento. |
+| Conciliação | Ler no Mercado Pago o estado de uma tentativa sem notícia do webhook e liquidá-la (`src/lib/checkout/status.ts`; também no começo de um novo pagamento do mesmo carrinho). |
+| Pix aberto | Pix ainda pagável de uma tentativa anterior, que a tela pode mostrar de novo (`/checkout/pix-aberto`, `src/app/(app)/checkout/pix-aberto/route.ts`). |
+| Não cobra | Estado do Mercado Pago em que a tentativa não vai mais cobrar (`NOT_CHARGING`, `src/lib/checkout/notCharging.ts`). |
+| Pagamento em dobro | Pedido pago de um carrinho que outro pagamento já tinha comprado. O pedido nasce marcado "pagamento em dobro — reembolsar" (`DOUBLE_PAYMENT`, `src/lib/orderIssue.ts`). |
+| Sem estoque | Pedido pago sem estoque suficiente. Nasce marcado "sem estoque — reembolsar" (`STOCK_ISSUE`, `src/lib/orderIssue.ts`). |
+| Totais do pedido | Subtotal, frete, total, total no Pix e parcelas, calculados numa regra só (`orderTotals`, `src/lib/payment.ts`). |
+
+## Testes
+
+| Termo | Significado |
+| --- | --- |
+| Banco de teste | Postgres local `sitesetetoco_test`, configurado no `.env.test`. Os testes nunca usam o banco de desenvolvimento (`loadTestEnv`, `tests/helpers/testEnv.ts`). |
+| Fixture | Dado preparado para um teste (ex.: catálogo do e2e em `tests/helpers/catalogFixtures.ts`). |
+| Teste instável | Teste que às vezes passa e às vezes falha sem mudança no código. Reprova a suíte (`failOnFlakyTests` em `playwright.config.ts`). |
