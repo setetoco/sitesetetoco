@@ -12,13 +12,13 @@ Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = 
 | Etapa | Pendências | Bloqueiam o lançamento |
 | --- | --- | --- |
 | 11 Checkout (fechamento) | 5 | — |
-| 11.1 Organização do checkout | 6 | — |
+| 11.1 Organização do checkout | 7 | — |
 | 12 E-mails de pedido | 6 | 1 (P-1201) |
 | 13 Conta do cliente | 16 | — |
 | 14 Admin | 15 | — |
 | 15 Estorno e reembolso | 6 | — |
 | 16 Migrações do banco | 7 | 1 (P-1601) |
-| 17 Segurança | 15 | 1 (P-1701) |
+| 17 Segurança | 17 | 1 (P-1701) |
 | 18 SEO técnico | 4 | — |
 | 19 Sentry e PostHog | 11 | — |
 | 20 Testes, CI e performance | 35 (7 feitas) | — |
@@ -52,6 +52,7 @@ Detalhe, tabelas de itens e regras no [plano da etapa 11.1](../historico/superpo
 | P-1114 | Blocos B, C e D do G11b (testes) e o G11d (helpers de teste repetidos, `axe-core` como dependência de desenvolvimento) | 3 |
 | P-1115 | Dividir os 4 arquivos de teste grandes (mesma contagem de testes antes e depois) | 4 |
 | P-1116 | G12: comentários e docs do checkout; os Minors adiados no fechamento da etapa 11 | 5 e seguintes |
+| P-1117 | Regra repetida (revisão da camada 4, 08/12/2026): a busca da "compra que vale" (`cartVersion` + `stockIssue`) em `checkout/tentativa/route.ts` e `settle.ts`; o acesso ao carrinho por segredo ou dono em `pix-aberto` e `tentativa`; o subtotal em `settle.ts` (`subtotalOf`) e `cartSubtotal.ts`. Uma função só em `src/lib/checkout/` para cada | — |
 
 ## 12 — E-mails de pedido
 
@@ -152,6 +153,8 @@ Objetivo da etapa: trocar o ajuste automático do schema do Payload por migraç�
 | P-1707 | **feita** (de1c6a4): `withApiGuard` (`src/lib/http/apiGuard.ts`) põe teto em toda escrita na `/api` antes de o Payload ler. Antes: `POST` com `X-Payload-HTTP-Method-Override: GET` em qualquer rota `/api` faz o Payload ler o corpo inteiro antes da rota, fora do teto de 16 KB do `initiate`: teto de corpo na frente do app | `src/payments/mercadopago/initiateGuard.ts` | etapa 11 |
 | P-1708 | **feita** (de1c6a4): `clientAddress`/`clientIp` (`src/lib/rateLimit/clientIp.ts`) leem só `TRUSTED_IP_HEADER` ou o último item do `x-forwarded-for`. Antes: O IP do `siteverify` do Turnstile vem de `cf-connecting-ip` ou do 1º `x-forwarded-for`, forjáveis fora da Cloudflare. Antes de usar IP no limite (P-1701), confiar só no cabeçalho da hospedagem | `src/lib/turnstile.ts` | etapa 11 |
 | P-1709 | O `deviceId` da tela (só teto de tamanho) vai ao cabeçalho `X-Meli-Session-Id`; com CR/LF o cabeçalho é recusado e o pagamento falha. Aceitar só o formato do id | `src/payments/mercadopago/initiatePayment.ts` | etapa 11 |
+| P-1716 | A tela não trata o 429 do limite por IP: `fetchOpenPix` (`src/components/Checkout/api.ts`) o lê como "sem Pix aberto" e o frete como "indisponível". Mostrar a frase do limite (já aprovada). Camada do frontend | `src/components/Checkout/api.ts`, `src/components/Shipping/useShippingQuoteFor.ts` | revisão da camada 4 (08/12/2026) |
+| P-1717 | A confirmar: a junção dos carrinhos no login (`refuseMergeWithPayment`) confere as tentativas sem travar o carrinho de convidado; um `initiate` no mesmo instante pode duplicar a sobra (o pedido sai certo). Teste com `lockCart` antes de contar | `src/collections/Carts/refuseMergeWithPayment.ts` | revisão da camada 4 (08/12/2026) |
 | P-1710 | Rechecar os alertas altos do happy-dom quando o Payload atualizar o richtext-lexical | `pnpm-lock.yaml` | etapa 1 |
 
 ## 18 — SEO técnico

@@ -34,6 +34,7 @@ import { Header } from '@/globals/Header'
 import { Shipping } from '@/globals/Shipping'
 import { TIME_ZONE } from '@/lib/locale'
 import { rateLimitTable } from '@/lib/rateLimit/table'
+import { getServerSideURL } from '@/utilities/getURL'
 import { plugins } from './plugins'
 import { searchTextIndex } from './plugins/search'
 
@@ -118,6 +119,9 @@ export default buildConfig({
   },
   plugins,
   secret: process.env.PAYLOAD_SECRET || '',
+  // Endereço público: link absoluto no e-mail do "esqueci a senha" e lista `csrf` (o cookie de
+  // login só vale vindo da própria loja).
+  serverURL: getServerSideURL(),
   typescript: {
     outputFile: path.resolve(dirname, 'payload-types.ts'),
   },

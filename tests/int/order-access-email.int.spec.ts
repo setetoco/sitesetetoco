@@ -1,7 +1,8 @@
 // @vitest-environment node
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { sendOrderAccessEmail } from '@/lib/orders/sendOrderAccessEmail'
+import { TOO_MANY_REQUESTS } from '@/lib/rateLimit'
 
 /**
  * "Acompanhar pedido" (convidado): o link de acesso vai só para o e-mail gravado no
@@ -10,7 +11,17 @@ import { sendOrderAccessEmail } from '@/lib/orders/sendOrderAccessEmail'
  * está gravado (a tela do pedido compara com ele). Número que não é id do banco nem
  * vai ao banco. A resposta é sempre a mesma (não diz se o pedido existe).
  */
-const mocks = vi.hoisted(() => ({ find: vi.fn(), sendEmail: vi.fn(), logError: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  find: vi.fn(),
+  sendEmail: vi.fn(),
+  logError: vi.fn(),
+  consumeLimit: vi.fn(),
+}))
+vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'x-forwarded-for': '203.0.113.5' }) }))
+vi.mock('@/lib/rateLimit', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/rateLimit')>()),
+  consumeLimit: mocks.consumeLimit,
+}))
 vi.mock('@payload-config', () => ({ default: {} }))
 vi.mock('payload', async (importOriginal) => ({
   ...(await importOriginal<typeof import('payload')>()),
@@ -25,6 +36,9 @@ const STORED = 'maria@example.com'
 const TOKEN = '6f9c1d2e-0000-4000-8000-000000000000'
 const order = { id: 7, accessToken: TOKEN, customerEmail: STORED }
 
+beforeEach(() => {
+  mocks.consumeLimit.mockResolvedValue({ ok: true })
+})
 afterEach(() => {
   vi.resetAllMocks()
 })
@@ -85,5 +99,17 @@ describe('sendOrderAccessEmail', () => {
   test('e-mail vazio: nem vai ao banco', async () => {
     expect(await sendOrderAccessEmail({ email: '   ', orderID: '7' })).toEqual({ success: true })
     expect(mocks.find).not.toHaveBeenCalled()
+  })
+
+  test('limite por IP: passou dele, nem vai ao banco nem manda e-mail; a frase do limite volta', async () => {
+    mocks.find.mockResolvedValue({ docs: [order] })
+    mocks.consumeLimit.mockResolvedValue({ ok: false, retryAfter: 60 })
+    expect(await sendOrderAccessEmail({ email: STORED, orderID: '7' })).toEqual({
+      success: false,
+      error: TOO_MANY_REQUESTS,
+    })
+    expect(mocks.consumeLimit).toHaveBeenCalledWith(expect.anything(), 'orderAccess', expect.any(Headers))
+    expect(mocks.find).not.toHaveBeenCalled()
+    expect(mocks.sendEmail).not.toHaveBeenCalled()
   })
 })

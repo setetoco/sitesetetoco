@@ -130,6 +130,23 @@ describe('teto de bytes', () => {
     expect(own.read).toEqual([MAX_API_BODY_BYTES + 1])
   })
 
+  test('initiate com override para GET não escapa do teto (o Payload lê o corpo e o guarda dele não roda)', async () => {
+    for (const header of ['x-payload-http-method-override', 'x-http-method-override']) {
+      const big = inner()
+      const res = await withApiGuard(big.handler)(
+        request(
+          'POST',
+          streamed(MAX_API_BODY_BYTES + 1),
+          { [header]: 'GET', 'content-type': 'application/json' },
+          '/api/payments/mercadopago/initiate',
+        ),
+        args,
+      )
+      expect(res.status).toBe(413)
+      expect(big.handler).not.toHaveBeenCalled()
+    }
+  })
+
   test('o override para GET não escapa do teto', async () => {
     const big = inner()
     const res = await withApiGuard(big.handler)(

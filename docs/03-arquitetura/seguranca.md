@@ -34,10 +34,12 @@
 | Corpo validado com Zod e tetos de tamanho por campo | `inputSchema` em `src/payments/mercadopago/initiatePayment.ts` |
 | Segredo do carrinho no cabeçalho, não na URL | `cartSecretFromHeader`; patch do plugin |
 | Limite de pedidos por IP (Postgres, vale para vários servidores; conexões próprias, separadas das da loja) em login (também por IP + e-mail), cadastro, "esqueci a senha", contato, carrinho, busca, estoque, frete, checkout, pagamento e toda escrita na `/api` | `src/lib/rateLimit/`, `src/lib/http/apiGuard.ts`; testes `rate-limit`, `auth-limits`, `route-limits`, `api-guard` |
-| Teto de corpo em toda escrita na `/api` (1 MB; 10 MB só no upload das fotos), antes de o Payload ler; o `initiate` segue para o guarda dele; o webhook do Mercado Pago fora do limite geral | `withApiGuard` em `src/lib/http/apiGuard.ts` |
+| Teto de corpo em toda escrita na `/api` (1 MB; 10 MB só no upload das fotos), antes de o Payload ler; o `initiate` segue para o guarda dele (menos com cabeçalho de troca de método, que o Payload transforma em `GET` e lê antes); o webhook do Mercado Pago fora do limite geral | `withApiGuard` em `src/lib/http/apiGuard.ts` |
 | IP do cliente do cabeçalho da hospedagem (`TRUSTED_IP_HEADER`, obrigatório em produção: sem ele o app nem sobe, porque o `x-forwarded-for` sem proxy vem do cliente); IPv4 escrito como IPv6 volta a IPv4; IPv6 contado por bloco /64 | `src/lib/rateLimit/clientIp.ts` |
 | Conta não trava por senha errada (qualquer um travaria a conta de outra); o limite por IP + e-mail faz esse papel | `maxLoginAttempts: 0` em `src/collections/Users/index.ts` |
 | Cookie de login com `Secure` em produção | `auth.cookies` em `src/collections/Users/index.ts` |
+| Cookie de login só vale vindo da própria loja (lista `csrf` com o `serverURL`); link do "esqueci a senha" absoluto | `serverURL` em `src/payload.config.ts` |
+| "Acompanhar pedido" com limite por IP (cada envio manda e-mail à cliente) | `sendOrderAccessEmail` em `src/lib/orders/sendOrderAccessEmail.ts` |
 | GraphQL desligada | `graphQL.disable` em `src/payload.config.ts` |
 | Versões (rascunho e histórico) e travas de edição do painel só do admin | `readVersions` em páginas, produtos e variações; `src/access/adminOnlyDocumentLocks.ts` |
 | Dono e data da compra do carrinho só pelo servidor | `src/fields/cartServerFields.ts` |

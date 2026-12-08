@@ -17,6 +17,12 @@ const READS = new Set(['GET', 'HEAD', 'OPTIONS'])
  * do pagamento antes de ler o corpo e corta em 16 KB. Aqui ele seguiria lendo até 1 MB antes.
  */
 const OWN_GUARD = '/api/payments/mercadopago/initiate'
+/**
+ * `POST` com estes cabeçalhos vira `GET` no Payload (`handleEndpoints`), que lê o corpo antes:
+ * o guarda do `initiate` (só no `POST`) nem roda. Esse pedido passa pelo guarda geral.
+ */
+const METHOD_OVERRIDES = ['x-payload-http-method-override', 'x-http-method-override']
+const hasOverride = (request: Request) => METHOD_OVERRIDES.some((name) => request.headers.has(name))
 /** O aviso do Mercado Pago: assinatura e janela de tempo próprias; não divide o limite geral. */
 const WEBHOOK = '/api/payments/mercadopago/webhooks'
 /** Só as fotos recebem upload; o teto maior não vale em outra rota. */
@@ -72,7 +78,8 @@ async function exceeds(request: Request, maxBytes: number): Promise<boolean> {
 export function withApiGuard(handler: RouteHandler): RouteHandler {
   return async (request, args) => {
     const path = new URL(request.url).pathname
-    if (READS.has(request.method) || path === OWN_GUARD) return handler(request, args)
+    if (READS.has(request.method)) return handler(request, args)
+    if (path === OWN_GUARD && !hasOverride(request)) return handler(request, args)
     if (path !== WEBHOOK) {
       const limit = await consumeApiLimit(request)
       if (!limit.ok) {

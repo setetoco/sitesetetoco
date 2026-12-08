@@ -96,3 +96,25 @@ describe('blocos de produtos por coleção', () => {
     expect(productsIn(tree).map((p) => p.id)).toEqual([publishedId])
   })
 })
+
+describe('blocos de produtos por seleção', () => {
+  // A página lê os blocos como o público: o produto escolhido que virou rascunho chega só como
+  // número (sem acesso) ou como documento não publicado. Nenhum dos dois vira cartão.
+  const published = { id: 1, _status: 'published', title: 'Publicada' } as unknown as Product
+  const draft = { id: 2, _status: 'draft', title: 'Rascunho' } as unknown as Product
+  const selectedDocs = [
+    { relationTo: 'products', value: published },
+    { relationTo: 'products', value: 17 },
+    { relationTo: 'products', value: draft },
+  ]
+
+  test('Carrossel: só os escolhidos publicados', async () => {
+    const tree = await CarouselBlock({ blockType: 'carousel', populateBy: 'selection', selectedDocs } as never)
+    expect(productsIn(tree).map((p) => p.id)).toEqual([1])
+  })
+
+  test('Arquivo: só os escolhidos publicados', async () => {
+    const tree = await ArchiveBlock({ blockType: 'archive', populateBy: 'selection', selectedDocs } as never)
+    expect(productsIn(tree).map((p) => p.id)).toEqual([1])
+  })
+})

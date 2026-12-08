@@ -8,9 +8,9 @@
 1. Fica em `src/app/(app)/<caminho>/route.ts`, fora de `/api` (lá quem responde é o Payload).
 2. Só lê o pedido, chama a regra em `src/lib/` ou `src/payments/` e responde. Nada de regra de negócio no `route.ts`.
 3. Valida a entrada com Zod ou com um teto de tamanho; entrada inválida → 400 sem detalhe.
-4. Erro do banco ou de serviço de fora → 503 (ou 500), com o log só por `safeErrorFields`, nunca dado do cliente. Exceções hoje, que logam o erro inteiro: `/busca/sugestoes`, `/carrinho/estoque` e `/carrinho/frete`, e as páginas `/categoria/[slug]` e `/shop` (P-1714). Só as rotas de `/checkout` usam `safeErrorFields`.
+4. Erro do banco ou de serviço de fora → 503 (ou 500), com o log só por `safeErrorFields`, nunca dado do cliente.
 5. Diz o `Cache-Control` em toda resposta (ver [cache](../03-arquitetura/cache.md)).
-6. Nenhuma tem limite de pedidos por IP ainda (P-1701, bloqueia o lançamento).
+6. Começa pelo limite de pedidos por IP (`limitRoute`, `src/lib/rateLimit/route.ts`): passou dele, 429 `{ error }` com `Retry-After` e a frase do limite (todas as rotas abaixo menos as de `/next`).
 
 ## Rotas próprias da loja
 
@@ -20,9 +20,9 @@
 | `GET /carrinho/estoque?produtos=&variacoes=` | Ids inteiros, até 50 no total | 200 `{ produtos, variacoes }` (id → estoque; fora de venda = 0); 400; 500 | Público | `src/app/(app)/carrinho/estoque/route.ts` |
 | `POST /carrinho/frete` | `{ cep, itens: [{ produto, variacao?, quantidade }] }` | 200 opções; 400 `cep` ou `itens`; 404 `naoEncontrado`; 503 `indisponivel` | Público | `src/app/(app)/carrinho/frete/route.ts` |
 | `GET /checkout/estado?ref=` | Referência da tentativa (UUID) | 200 `CheckoutStatus`; 400; 404; 503 | Quem tem a referência | `src/app/(app)/checkout/estado/route.ts` |
-| `POST /checkout/pix-aberto` | `{ cartID, secret?, email, contact, delivery, shipping }`, sem CPF | 200 `{ reference, pix, days }` ou `{ reference: null }`; 400; 404 | Dono do carrinho ou convidado com o segredo | `src/app/(app)/checkout/pix-aberto/route.ts` |
+| `POST /checkout/pix-aberto` | `{ cartID, secret?, email, contact, delivery, shipping }`, sem CPF | 200 `{ reference, pix, days }` ou `{ reference: null }`; 400; 404; 503 | Dono do carrinho ou convidado com o segredo | `src/app/(app)/checkout/pix-aberto/route.ts` |
 | `POST /checkout/tentativa` | `{ cartID, secret?, click }` | 200 `{ estado: 'encontrada' \| 'comprado' \| 'processando' \| 'nenhuma' }`; 400; 404 | Dono do carrinho ou convidado com o segredo | `src/app/(app)/checkout/tentativa/route.ts` |
-| `GET /next/preview` | `path` (só deste site) e `previewSecret` | Liga o modo rascunho e redireciona; 403; 404 sem caminho | Admin logado + `PREVIEW_SECRET` | `src/app/(app)/next/preview/route.ts` |
+| `GET /next/preview` | `path` (só deste site) e `previewSecret` | Liga o modo rascunho e redireciona; 403; 400 sem caminho ou com caminho de fora | Admin logado + `PREVIEW_SECRET` | `src/app/(app)/next/preview/route.ts` |
 | `GET /next/exit-preview` | — | Desliga o modo rascunho | — | `src/app/(app)/next/exit-preview/route.ts` |
 | `POST /next/seed` | — | Recria os dados de exemplo | Admin logado; 403 em produção | `src/app/(app)/next/seed/route.ts` |
 

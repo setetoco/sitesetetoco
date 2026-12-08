@@ -66,7 +66,8 @@ const productForSearch = (req: PayloadRequest, id: number) =>
  * O plugin chama o `beforeSync` fora do try/catch dele: um erro aqui faria o
  * salvamento do produto falhar. Se a leitura falhar, o índice segue sem
  * `searchText` (o Payload mantém o valor anterior em um `update` parcial) e o
- * erro vai para o log; o produto é salvo do mesmo jeito.
+ * erro vai para o log; o produto é salvo do mesmo jeito. Exceção: erro do próprio Postgres
+ * dentro da transação do `req` a deixa abortada, e o salvamento falha mesmo assim (banco fora).
  */
 const beforeSync: BeforeSync = async ({ originalDoc, req, searchDoc }) => {
   try {

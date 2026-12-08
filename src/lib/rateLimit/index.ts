@@ -27,6 +27,7 @@ export const LIMITS = {
   signup: { points: 5, duration: 60 * MINUTE },
   forgotPassword: { points: 5, duration: 60 * MINUTE },
   contact: { points: 5, duration: 10 * MINUTE },
+  orderAccess: { points: 5, duration: 10 * MINUTE },
   shipping: { points: 30, duration: MINUTE },
   search: { points: 60, duration: MINUTE },
   stock: { points: 60, duration: MINUTE },
@@ -50,14 +51,15 @@ let ownPool: PgPool | undefined
  * Conexões só do limite, com o mesmo endereço do banco da loja. O limite conta dentro de
  * operações do Payload que já seguram uma conexão (a transação do carrinho, do cadastro): no
  * pool da loja, ele esperaria uma conexão presa por quem aguarda a trava do carrinho, e a loja
- * parava. Poucas conexões e prazo curto: estourou, o contador em memória assume.
+ * parava. Poucas conexões e prazo curto (meio segundo): sob enxurrada, o contador em memória
+ * assume logo, sem segurar o pedido do cliente.
  */
 function limiterPool(payload: Payload): PgPool {
   if (!ownPool) {
     const storePool = (payload.db as unknown as PostgresAdapter).pool
     // O construtor do próprio pool da loja: o mesmo `pg`, sem pacote novo no projeto.
     const Pool = storePool.constructor as new (config: PgPool['options']) => PgPool
-    ownPool = new Pool({ ...storePool.options, max: 2, connectionTimeoutMillis: 2_000 })
+    ownPool = new Pool({ ...storePool.options, max: 3, connectionTimeoutMillis: 500 })
     // Conexão parada que cai (banco reiniciou) não derruba o servidor.
     ownPool.on('error', (error) =>
       console.error('Limite de pedidos: conexão perdida', safeErrorFields(error)),

@@ -6,6 +6,7 @@ import React from 'react'
 import { RichText } from '@/components/RichText'
 
 import { CollectionArchive } from '@/components/CollectionArchive'
+import { publishedSelection } from '@/lib/product/publishedSelection'
 
 export const ArchiveBlock: React.FC<
   ArchiveBlockProps & {
@@ -45,13 +46,7 @@ export const ArchiveBlock: React.FC<
 
     posts = fetchedProducts.docs
   } else {
-    if (selectedDocs?.length) {
-      const filteredSelectedPosts = selectedDocs.map((post) => {
-        if (typeof post.value === 'object') return post.value
-      }) as Product[]
-
-      posts = filteredSelectedPosts
-    }
+    posts = publishedSelection(selectedDocs)
   }
 
   return (

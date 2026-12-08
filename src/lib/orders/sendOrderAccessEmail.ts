@@ -1,9 +1,11 @@
 'use server'
 
 import configPromise from '@payload-config'
+import { headers } from 'next/headers'
 import { getPayload } from 'payload'
 
 import { MAX_DB_ID } from '@/lib/cart/rules'
+import { consumeLimit, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
 import { safeErrorFields, safeOrderID } from '@/lib/safeErrorFields'
 import { getServerSideURL } from '@/utilities/getURL'
 
@@ -32,18 +34,22 @@ const comparableEmail = (email: string) => email.trim().toLowerCase()
  * &accessToken=…`) só para o e-mail gravado no pedido, quando o digitado bate com ele (sem
  * diferença de maiúscula nem espaço nas pontas). O link leva o e-mail como está gravado: a
  * tela do pedido compara com ele. Número que não é id do banco nem vai ao banco. A resposta
- * é sempre `success: true` (não diz se o pedido existe nem se o e-mail bate); a falha vai
- * para o log só com o passo, o número seguro e o código do erro.
+ * é sempre `success: true` (não diz se o pedido existe nem se o e-mail bate), menos quando o
+ * IP passou do limite; a falha vai para o log só com o passo, o número seguro e o código do erro.
  */
 export async function sendOrderAccessEmail({
   email,
   orderID,
 }: SendOrderAccessEmailArgs): Promise<SendOrderAccessEmailResult> {
+  const payload = await getPayload({ config: configPromise })
+  // Limite por IP antes de tudo: cada envio manda e-mail à cliente (src/lib/rateLimit/).
+  const limit = await consumeLimit(payload, 'orderAccess', await headers())
+  if (!limit.ok) return { success: false, error: TOO_MANY_REQUESTS }
+
   const id = orderIdOf(orderID)
   const typedEmail = typeof email === 'string' ? comparableEmail(email) : ''
   if (id === null || typedEmail === '') return { success: true }
 
-  const payload = await getPayload({ config: configPromise })
   /** Em que passo a falha aconteceu: vai para o log. */
   let step: 'find' | 'link' | 'send' = 'find'
 

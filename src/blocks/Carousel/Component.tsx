@@ -4,6 +4,8 @@ import configPromise from '@payload-config'
 import { DefaultDocumentIDType, getPayload } from 'payload'
 import React from 'react'
 
+import { publishedSelection } from '@/lib/product/publishedSelection'
+
 import { CarouselClient } from './Component.client'
 
 export const CarouselBlock: React.FC<
@@ -42,10 +44,8 @@ export const CarouselBlock: React.FC<
     })
 
     products = fetchedProducts.docs
-  } else if (selectedDocs?.length) {
-    products = selectedDocs.map((post) => {
-      if (typeof post.value !== 'string') return post.value
-    }) as Product[]
+  } else {
+    products = publishedSelection(selectedDocs)
   }
 
   if (!products?.length) return null

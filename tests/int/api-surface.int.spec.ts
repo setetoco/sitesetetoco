@@ -36,3 +36,14 @@ describe('cookie de login', () => {
     expect(dev.auth).toMatchObject({ cookies: { secure: false, sameSite: 'Lax' } })
   })
 })
+
+describe('endereço da loja no Payload', () => {
+  // Sem `serverURL`, o link do "esqueci a senha" sai relativo (`/admin/reset/<token>`, que não
+  // abre de um e-mail) e o cookie de login vale vindo de qualquer site (lista `csrf` vazia).
+  test('serverURL é o endereço público e entra na lista csrf', async () => {
+    const payload = await getPayload({ config })
+    const url = process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3000'
+    expect(payload.config.serverURL).toBe(url)
+    expect(payload.config.csrf).toContain(url)
+  })
+})

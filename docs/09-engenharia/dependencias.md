@@ -64,6 +64,7 @@ O patch vale só para a versão exata. Ao trocar a versão do plugin, refazer as
 | `react-hook-form`, `@hookform/resolvers`, `zod` | Formulários e validação |
 | `@brazilian-utils/brazilian-utils`, `react-number-format` | CPF, CEP, celular e máscara |
 | `mercadopago` | SDK do Mercado Pago, só no servidor: criar, ler, cancelar e buscar orders; validar a assinatura do webhook. `tests/int/mercadopago-secrets.int.spec.ts` impede import por componente de navegador |
+| `rate-limiter-flexible` | Limite de pedidos por IP, contadores na tabela `rate_limits` do Postgres (`src/lib/rateLimit/`) |
 | `dotenv` | `dotenv/config` no `payload.config.ts`, no `vitest.setup.ts`, nos configs do Playwright e nos scripts `backfill-*` |
 
 ### De desenvolvimento (`devDependencies`)

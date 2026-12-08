@@ -31,7 +31,7 @@ A ordem importa: os três últimos precisam do que o e-commerce cria. Lista em `
 | 2 | SEO | Título e URL do Google em produtos e páginas | `generateTitle` (nome + marca), `generateURL` |
 | 3 | Formulários | Formulário de contato | Sem campo de pagamento; textos em pt-BR; só o admin lê os envios |
 | 4 | E-commerce | Produtos, variações, carrinho, pagamento, pedidos | Muitas: tabela abaixo |
-| 5 | `guardInitiate` (da loja) | Teto de 16 KB no corpo do `initiate` | `src/payments/mercadopago/initiateGuard.ts` |
+| 5 | `guardInitiate` (da loja) | Limite `payment` por IP e teto de 16 KB no corpo do `initiate`, nessa ordem | `src/payments/mercadopago/initiateGuard.ts` |
 | 6 | Busca (`productSearchPlugin`) | Índice dos produtos publicados | `src/plugins/search.ts`; ver [busca](../03-arquitetura/fluxos/busca.md) |
 | 7 | `adminDatesPlugin` (da loja) | Datas de criação e mudança no padrão brasileiro em toda coleção | `src/plugins/adminDates.ts`, `src/components/admin/AdminDates.tsx` |
 
@@ -44,7 +44,7 @@ Tudo em `ecommercePlugin` (`src/plugins/index.ts`), salvo indicação.
 | `products` | Coleção própria (`src/collections/Products/index.ts`): campos da loja, listas, peso e medidas, revalidação da vitrine. A validação de preço e estoque do plugin é desligada (`validation: () => {}`): a de verdade é `cartCharge` |
 | `variants` | Preço, SKU, peso e medidas validados ao publicar; opções coerentes com os tipos do produto; revalidação da vitrine |
 | `variantTypes`, `variantOptions` | Revalidação do catálogo; valor da opção único por tipo |
-| `carts` | Campos `checkoutInFlight` e `checkoutVersion`; endpoints envelopados (`lockCartEdits`, `refuseMergeWithPayment`); hooks `cartSecretFromHeader`, `guardCartStock`, `refuseDeleteWithTransactions`. Ver [carrinho](../03-arquitetura/fluxos/carrinho.md) |
+| `carts` | Campos `checkoutInFlight` e `checkoutVersion`; endpoints envelopados (`lockCartEdits`, `refuseMergeWithPayment`); hooks `cartSecretFromHeader`, `limitWrites('cart')` (limite por IP), `guardCartStock`, `cartSubtotal` (troca o `beforeChange` do plugin: lê o preço com o `req`), `refuseDeleteWithTransactions`; `customer` e `purchasedAt` só pelo servidor (`src/fields/cartServerFields.ts`). Ver [carrinho](../03-arquitetura/fluxos/carrinho.md) |
 | `transactions` | Retrato dos itens, entrega, frete, contato, `checkoutFingerprint`, `checkoutClick`, `cartVersion`; `billingAddress` escondido |
 | `orders` | `stockIssue` com alerta, retrato dos itens, entrega, frete, contato, `accessToken`; `shippingAddress` escondido |
 | Pagamento | Só o adaptador do Mercado Pago (`mercadoPagoAdapter`); ver [Mercado Pago](../06-integracoes/mercado-pago.md) |
