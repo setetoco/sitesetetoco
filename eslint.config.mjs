@@ -3,7 +3,7 @@ import nextVitals from 'eslint-config-next/core-web-vitals'
 import nextTs from 'eslint-config-next/typescript'
 import path from 'node:path'
 
-import { GUARDED } from './tests/helpers/guarded.ts'
+import { GUARDED } from './tests/helpers/guardedFiles.mjs'
 
 const SONNER_RULE = {
   paths: [
@@ -40,7 +40,7 @@ const IMAGE_MESSAGE =
 const LUCIDE_MESSAGE =
   "Use o ícone da loja: import { Icon } from '@/components/ui/icon' (cadastre o ícone novo lá)."
 
-// Código base: a mesma lista dos guardas de token (tests/helpers/guarded.ts), uma fonte só.
+// Código base: a mesma lista dos guardas de token (tests/helpers/guardedFiles.mjs), uma fonte só.
 // As páginas do template ficam de fora até serem refeitas. O CSS da lista não passa pelo ESLint.
 const BASE_FILES = GUARDED.filter((entry) => path.extname(entry) !== '.css').map((entry) =>
   path.extname(entry) ? entry : `${entry}/**`,

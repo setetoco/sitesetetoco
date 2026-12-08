@@ -7,7 +7,7 @@ Guarda é um teste ou comando que não prova comportamento: prova que o código 
 
 ## Pastas vigiadas
 
-Os guardas de token leem a lista `GUARDED` de `tests/helpers/guarded.ts`: o código base da loja (`src/lib`, `src/components/store`, `ui`, `Cart`, `Checkout`, `Shipping`, as páginas da loja e outras). As páginas do template ficam fora até serem refeitas.
+Os guardas de token leem a lista `GUARDED` (escrita em `tests/helpers/guardedFiles.mjs`, exportada também por `tests/helpers/guarded.ts`): o código base da loja (`src/lib`, `src/components/store`, `ui`, `Cart`, `Checkout`, `Shipping`, as páginas da loja e outras). As páginas do template ficam fora até serem refeitas.
 
 A regra de ícone e foto do ESLint (`BASE_FILES` em `eslint.config.mjs`) usa a mesma lista `GUARDED`, menos os arquivos CSS: uma fonte só.
 
