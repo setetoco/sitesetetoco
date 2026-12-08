@@ -1,0 +1,74 @@
+# Fluxo: frete
+
+> Objetivo: mostrar como o frete é cotado no carrinho, na Entrega e no pagamento. · Ler antes de: mexer em `src/lib/shipping/`, em `src/lib/checkout/shippingCharge.ts`, no global "Frete" ou nas telas de frete. · Fonte de verdade de: o desenho do fluxo; os números ficam no código e nas [regras de negócio](../../01-produto/regras-de-negocio.md).
+> Conferido contra o código em: 2026-12-07, commit d7e1eb7.
+
+## Uma regra, três lugares
+
+A cotação é sempre `quoteCart` (`src/lib/shipping/quote.ts`). Muda só quem chama e o modo.
+
+| Onde | Quem chama | Modo |
+| --- | --- | --- |
+| Carrinho (calculadora) | `POST /carrinho/frete` (`src/app/(app)/carrinho/frete/route.ts`) | Linha que não está à venda fica fora, calada (o carrinho já trava a compra dela) |
+| Entrega do checkout | A mesma rota | Igual ao carrinho; a Entrega usa também rua e bairro do ViaCEP |
+| Pagamento | `shippingForCharge` (`src/lib/checkout/shippingCharge.ts`), dentro do `initiate` | Estrito: toda linha cobrada precisa ser cotada, senão 409 `itens` |
+
+## Passos de uma cotação
+
+```mermaid
+flowchart TD
+  a[Pedido: CEP + itens só com ids e quantidade] --> b{CEP de origem no painel?}
+  b -- não --> x1[indisponível]
+  b -- sim --> c[Itens do banco: publicados, fora da lixeira, à venda, com estoque; preço, peso e medidas]
+  c -- item sem peso ou medidas --> x1
+  c -- nenhum item --> x2[itens]
+  c --> d[Em paralelo: ViaCEP e Melhor Envio]
+  d --> e{Melhor Envio respondeu?}
+  e -- não --> x1
+  e -- sim --> f{ViaCEP achou o CEP?}
+  f -- não, e nenhuma opção --> x3[CEP não encontrado]
+  f -- sim, ou CEP novo com opção --> g[Opções por preço, prazo = serviço + dias para postar, 'chega até' em dias úteis]
+```
+
+| Resposta da rota | Status | Quando |
+| --- | --- | --- |
+| Opções | 200 | Cotou; lista vazia = "não entregamos neste CEP" |
+| `itens` | 400 | Nenhum item cotável |
+| `naoEncontrado` | 404 | ViaCEP não tem o CEP e o Melhor Envio não deu opção |
+| `indisponivel` | 503 | Melhor Envio fora, sem CEP de origem, ou item sem peso ou medidas |
+
+## No pagamento
+
+`shippingForCharge` recota com o CEP do endereço e compara com o que a tela mostrou:
+
+| Situação | Resposta |
+| --- | --- |
+| Linha que o servidor não vende | 409 `itens` |
+| Melhor Envio fora | 503 `frete_fora` |
+| Cidade ou UF diferentes das do ViaCEP | 400 `endereco_cep` |
+| Serviço escolhido sumiu, ou CEP sem atendimento | 409 `frete_indisponivel` |
+| Preço diferente do visto, ou prazo máximo maior que o visto | 409 `frete_mudou`, com o preço e o prazo novos para a tela confirmar |
+
+O cobrado e o gravado na tentativa são sempre os da cotação nova.
+
+## Prazo e "chega até"
+
+| Regra | Onde |
+| --- | --- |
+| Prazo mostrado = prazo do serviço + dias para postar do painel | `deliveryWindow` em `src/lib/shipping/deliveryDate.ts` |
+| "Chega até" em dias úteis no fuso de São Paulo, sem sábado, domingo, feriados nacionais (Carnaval incluso) e feriados da origem | `addBusinessDays`, `brazilNationalHolidays`, `originHolidays` |
+| Teto do prazo do Melhor Envio: 60 dias úteis; dias para postar: até 30 | `MAX_DELIVERY_DAYS` em `src/lib/shipping/melhorEnvio.ts`, `MAX_HANDLING_DAYS` em `src/lib/shipping/services.ts` |
+
+## Configuração
+
+| O quê | Onde |
+| --- | --- |
+| CEP de origem, dias para postar, serviços ligados (PAC, SEDEX) | Global "Frete" (`src/globals/Shipping.ts`), lido a cada cotação, sem cache (`getShippingSettings`) |
+| Serviços que a loja sabe cotar e o id de cada um no Melhor Envio | `SHIPPING_SERVICES` em `src/lib/shipping/services.ts` |
+| Token, ambiente e e-mail do Melhor Envio | Variáveis de ambiente (`melhorEnvioEnv` em `src/lib/shipping/env.ts`) |
+
+Detalhes das duas APIs em [Melhor Envio e ViaCEP](../../06-integracoes/melhor-envio-e-viacep.md).
+
+## Privacidade
+
+O CEP do cliente nunca vai para log: as recusas do Melhor Envio vão ao log com todo dígito trocado por `*`. O teste `tests/int/shipping-secrets.int.spec.ts` trava o token fora dos logs e do navegador.

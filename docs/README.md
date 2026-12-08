@@ -15,6 +15,10 @@ A documentação está em migração para a estrutura abaixo (plano aprovado pel
 | Saber o que falta numa etapa | [pendências](02-planejamento/pendencias.md) |
 | Mexer em conta, chave ou hospedagem de produção | [lançamento](02-planejamento/lancamento.md) |
 | Mudar algo que já foi decidido | [decisões](10-decisoes/README.md) |
+| Entender como as partes se ligam | [visão geral da arquitetura](03-arquitetura/visao-geral.md) e [camadas](03-arquitetura/camadas.md) |
+| Mexer em pagamento, carrinho, frete ou busca | o fluxo em `03-arquitetura/fluxos/` e a integração em `06-integracoes/` |
+| Mexer em coleção, campo, acesso, rota ou painel | [modelo de dados](03-arquitetura/modelo-de-dados.md), [controle de acesso](03-arquitetura/controle-de-acesso.md), [rotas e API](05-backend/rotas-e-api.md), [painel](05-backend/painel-admin.md) |
+| Mexer em cache, log, segredo ou cabeçalho | [cache](03-arquitetura/cache.md) e [segurança](03-arquitetura/seguranca.md) |
 | Mexer em tela, texto ou componente | [design](design.md) |
 | Mexer em pacote ou ferramenta | [stack](stack.md) |
 | Escrever ou mudar um doc | [guia de escrita](09-engenharia/documentacao.md) |
@@ -53,6 +57,23 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 | [02-planejamento/roadmap.md](02-planejamento/roadmap.md) | Etapas e estado de cada uma |
 | [02-planejamento/pendencias.md](02-planejamento/pendencias.md) | Tudo que falta, com ID |
 | [02-planejamento/lancamento.md](02-planejamento/lancamento.md) | Checklist e bloqueios do lançamento |
+| [03-arquitetura/visao-geral.md](03-arquitetura/visao-geral.md) | As peças do sistema e como se ligam |
+| [03-arquitetura/camadas.md](03-arquitetura/camadas.md) | Onde cada tipo de código mora; o que está fora da regra |
+| [03-arquitetura/modelo-de-dados.md](03-arquitetura/modelo-de-dados.md) | Coleções, globais e como se ligam |
+| [03-arquitetura/controle-de-acesso.md](03-arquitetura/controle-de-acesso.md) | Quem lê e escreve cada dado |
+| [03-arquitetura/fluxos/pedido-e-pagamento.md](03-arquitetura/fluxos/pedido-e-pagamento.md) | Da compra à cobrança e ao pedido |
+| [03-arquitetura/fluxos/carrinho.md](03-arquitetura/fluxos/carrinho.md) | Como o carrinho é guardado, mudado e protegido |
+| [03-arquitetura/fluxos/frete.md](03-arquitetura/fluxos/frete.md) | Cotação do frete no carrinho, na Entrega e no pagamento |
+| [03-arquitetura/fluxos/busca.md](03-arquitetura/fluxos/busca.md) | Como a busca acha produtos |
+| [03-arquitetura/cache.md](03-arquitetura/cache.md) | O que fica em cache e quem limpa |
+| [03-arquitetura/seguranca.md](03-arquitetura/seguranca.md) | Proteções de hoje e o que falta |
+| [05-backend/payload.md](05-backend/payload.md) | Configuração do Payload e dos plugins |
+| [05-backend/rotas-e-api.md](05-backend/rotas-e-api.md) | Rotas próprias e endpoints do Payload |
+| [05-backend/painel-admin.md](05-backend/painel-admin.md) | O painel do dono |
+| [06-integracoes/mercado-pago.md](06-integracoes/mercado-pago.md) | API de Orders, chaves, webhook |
+| [06-integracoes/melhor-envio-e-viacep.md](06-integracoes/melhor-envio-e-viacep.md) | Cotação do frete e endereço do CEP |
+| [06-integracoes/cloudinary.md](06-integracoes/cloudinary.md) | Fotos: envio, guarda e entrega |
+| [06-integracoes/turnstile.md](06-integracoes/turnstile.md) | Anti-robô no pagamento |
 | [09-engenharia/documentacao.md](09-engenharia/documentacao.md) | Como escrever um doc; os modelos |
 | [10-decisoes/README.md](10-decisoes/README.md) | Registro de decisões do dono |
 

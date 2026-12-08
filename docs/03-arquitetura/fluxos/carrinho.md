@@ -1,0 +1,69 @@
+# Fluxo: carrinho
+
+> Objetivo: mostrar como o carrinho é guardado, mudado e protegido. · Ler antes de: mexer em `src/components/Cart/`, `src/lib/cart/`, `src/collections/Carts/` ou nos campos de carrinho em `src/plugins/index.ts`. · Fonte de verdade de: o desenho do fluxo; a regra de verdade é o código citado.
+> Conferido contra o código em: 2026-12-07, commit d7e1eb7.
+
+## Onde o carrinho vive
+
+| Peça | Onde |
+| --- | --- |
+| Coleção `carts` (do plugin de e-commerce, com os ajustes da loja) | `cartsCollectionOverride` em `src/plugins/index.ts` |
+| Provider do navegador (o do plugin) | `EcommerceProvider` em `src/providers/index.tsx` |
+| Id e segredo do carrinho de convidado | `localStorage` do navegador (provider do plugin) |
+| Leitura do carrinho pelo provider | `cartFetchQuery` em `src/lib/cart/lines.ts` |
+| Regras de preço, estoque e quantidade | `src/lib/cart/rules.ts` |
+| Telas e ações | `src/components/Cart/` |
+
+O provider do plugin tem um patch da loja: `patches/@payloadcms__plugin-ecommerce@3.92.1.patch` manda o segredo do convidado no cabeçalho `X-Cart-Secret`, e não na URL, onde ficaria no log da hospedagem. No servidor, `cartSecretFromHeader` (`src/collections/Carts/cartSecretFromHeader.ts`) lê o cabeçalho.
+
+## Mudar o carrinho
+
+```mermaid
+sequenceDiagram
+  participant T as Tela (useCartActions)
+  participant P as Provider do plugin
+  participant API as /api/carts
+  participant DB as Banco
+  T->>P: adicionar, mudar quantidade, remover (uma ação por vez na página)
+  P->>API: POST /api/carts/:id/add-item (ou update-item, remove-item, clear)
+  API->>DB: trava a linha do carrinho (lockCartEdits)
+  API->>API: guardCartStock: quantidade inteira ≥ 1; item que sobe precisa estar à venda e ter estoque
+  API->>DB: grava a lista inteira e o subtotal
+  API-->>P: carrinho novo, ou 400 em pt-BR (o provider mantém o anterior)
+  T->>T: falhou? lê GET /carrinho/estoque e mostra o limite certo
+```
+
+| Regra | Onde |
+| --- | --- |
+| Uma ação por vez na página (duas juntas criariam dois carrinhos ou perderiam item) | Fila em `src/components/Cart/useCartActions.ts` |
+| Quantidade inteira, de 1 para cima | `isValidQuantity` em `src/lib/cart/rules.ts` |
+| Estoque somado por item de estoque (variação, senão produto); só confere o item cujo total subiu | `guardCartStock` em `src/collections/Carts/guardCartStock.ts`, `totalsByStockKey` |
+| Preço vendável: produto à venda; com variações, a variação escolhida, à venda e deste produto | `forSaleUnitCents` em `src/lib/cart/rules.ts` |
+| Edição trava a linha do carrinho até o commit, para não desfazer um pagamento que tirou itens no meio | `lockCartEdits` em `src/collections/Carts/lockCartEdits.ts` |
+
+O `guardCartStock` não roda no seed, nos scripts, no admin nem na junção do login. Dois pedidos ao mesmo tempo podem passar os dois: o pagamento confere de novo (`cartCharge`).
+
+## Login com carrinho de convidado
+
+O plugin junta o carrinho de convidado ao da conta (`POST /api/carts/:id/merge`). A loja envelopa essa rota (`refuseMergeWithPayment` em `src/collections/Carts/refuseMergeWithPayment.ts`):
+
+| Carrinho de convidado | Resultado |
+| --- | --- |
+| Com tentativa que ainda pode cobrar (`pending`, `processing` ou `failed`), ou já comprado | Não junta: 409 em pt-BR; a tela segue com o carrinho da conta |
+| Carrinho da conta já comprado | Não junta: 409 |
+| Só com tentativas pagas ou encerradas | Junta o que sobrou e esvazia o de convidado |
+
+## Depois do pagamento
+
+- A liquidação tira do carrinho só o que foi pago. Nada sobrou: grava `purchasedAt` (ver [pedido e pagamento](pedido-e-pagamento.md)).
+- Carrinho com tentativa nunca é apagado (`refuseDeleteWithTransactions`).
+- O navegador que ainda guarda um carrinho comprado o esquece e mostra "Este carrinho já foi comprado." uma vez (`PurchasedCartWatch` em `src/components/Cart/PurchasedCartWatch.tsx`). Nas páginas com formulário da conta e do pedido, ele espera a próxima página.
+
+## Rotas próprias do carrinho
+
+| Rota | Para quê | Onde |
+| --- | --- | --- |
+| `GET /carrinho/estoque?produtos=&variacoes=` | Estoque atual das linhas (até 50 ids) | `src/app/(app)/carrinho/estoque/route.ts` |
+| `POST /carrinho/frete` | Cotação do frete do carrinho | `src/app/(app)/carrinho/frete/route.ts`, ver [frete](frete.md) |
+
+Mais detalhes de cada rota em [rotas e API](../../05-backend/rotas-e-api.md).

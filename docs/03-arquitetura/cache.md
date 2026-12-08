@@ -1,0 +1,67 @@
+# Cache
+
+> Objetivo: dizer o que a loja guarda em cache, por quanto tempo e quem limpa. · Ler antes de: criar leitura cacheada, mudar hook de coleção ou global, ou mexer em cabeçalho `Cache-Control`. · Fonte de verdade de: o mapa do cache; a regra de verdade é o código citado.
+> Conferido contra o código em: 2026-12-07, commit d7e1eb7.
+
+## Regra
+
+Toda limpeza de tag passa por `revalidateStoreTag` (`src/lib/cacheTags.ts`). Nunca chamar `revalidateTag` direto: um `'max'` logo depois de um `{ expire: 0 }` na mesma tag cancela a expiração.
+
+| Tag | Expira | O que guarda |
+| --- | --- | --- |
+| `catalog` | Na hora (`{ expire: 0 }`) | Catálogo, página de produto, ajustes do catálogo: preço, estoque e o que está publicado |
+| `home-showcase` | Na hora | Vitrine da home: preço e estoque |
+| `categories` | `'max'` (a 1ª visita ainda recebe o guardado) | Lista de categorias, slugs e descrições |
+| `global_header`, `global_footer` | `'max'` | Cabeçalho e rodapé |
+
+## Leituras cacheadas
+
+Todas com `unstable_cache`.
+
+| Leitura | Tag | Tempo máximo | Onde |
+| --- | --- | --- | --- |
+| Catálogo | `catalog` | 1 h | `cachedCatalog` em `src/lib/catalog/load.ts` |
+| Página de produto | `catalog` | 1 h | `cachedProductPage` em `src/lib/product/load.ts` |
+| Ajustes do catálogo (faixas de preço, sinônimos) | `catalog` | Sem tempo | `readCatalog` em `src/lib/catalog/getCatalogSettings.ts` |
+| Vitrine da home | `home-showcase` | 1 h | `cachedShowcase` em `src/lib/showcase.ts` |
+| Categorias | `categories` | Sem tempo | `getCategories` em `src/utilities/getCategories.ts`; `getCategorySlugs` em `src/lib/catalog/getCategorySlug.ts`; `getCategoryDescription` em `src/lib/catalog/getCategoryDescription.ts` |
+| Cabeçalho e rodapé | `global_<slug>` | Sem tempo | `getCachedGlobal` em `src/utilities/getGlobals.ts` |
+
+Sem cache, de propósito: o global "Frete" (lido a cada cotação, `getShippingSettings`), o carrinho, o checkout e os pedidos.
+
+## Quem limpa
+
+| Mudança no painel | Limpa | Onde |
+| --- | --- | --- |
+| Produto | `home-showcase`, `catalog` e o caminho `/` | `revalidateShowcaseOnChange` e `revalidateShowcaseOnDelete` (`src/collections/Products/revalidateShowcase.ts`), ligados em `src/collections/Products/index.ts` |
+| Variação | `home-showcase`, `catalog` e `/` | `variantsCollectionOverride` em `src/plugins/index.ts` |
+| Tipo ou opção de variação | `catalog` | `withCatalogRevalidation` em `src/plugins/index.ts`, com os hooks de `src/collections/Products/revalidateCatalog.ts` |
+| Categoria | `catalog`, `categories` | `src/collections/Categories.ts` |
+| Orixá, finalidade, material | `catalog`; Orixá também o caminho `/` | `src/collections/catalogList.ts`, `src/collections/Orixas.ts` |
+| Foto (troca ou exclusão) | `catalog`, `home-showcase` | `src/collections/Media.ts` |
+| Página (inclusive a home) | O caminho da página | `revalidatePage` em `src/collections/Pages/hooks/revalidatePage.ts` |
+| Cabeçalho, rodapé, catálogo | `global_header`, `global_footer`, `catalog` | `revalidateGlobal` em `src/globals/hooks/revalidateGlobal.ts` |
+| Seed | `global_header`, `global_footer`, `categories`, `home-showcase` e `/`, no fim; os produtos publicados que ele cria limpam `catalog` pelos próprios hooks | `src/app/(app)/next/seed/route.ts` |
+
+Escrita com `context.disableRevalidate` (seed e scripts) não limpa nada.
+
+## Páginas
+
+| Página | Como é servida |
+| --- | --- |
+| Home (`/`) | Estática, limpa por `revalidatePage` e pelos hooks acima |
+| Outras páginas de conteúdo (`/[slug]`) | Sempre por requisição (`dynamic = 'force-dynamic'`), para uma página inexistente não ficar em cache com 404 |
+| Pedido (`/orders/[id]`) | Sempre por requisição |
+| Checkout (`/checkout` e abaixo) | `Cache-Control: no-store`, pelo `headers` de `next.config.ts` (prova: `tests/perf/checkout-cache.prod.spec.ts`) |
+
+## Cabeçalhos das rotas próprias
+
+| Rota | `Cache-Control` |
+| --- | --- |
+| `GET /busca/sugestoes` | `public, max-age=30` (erro: `no-store`) |
+| `GET /carrinho/estoque` | `public, max-age=10` (erro: `no-store`) |
+| `POST /carrinho/frete` e as rotas de `/checkout` | `no-store` |
+
+## Armadilha no desenvolvimento
+
+O `pnpm dev` e os testes e2e dividem `.next/dev/cache`: depois de um e2e, a loja de dev pode mostrar o cache do teste. O que fazer está no `CLAUDE.md` (seção "Gotchas").

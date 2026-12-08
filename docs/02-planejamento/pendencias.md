@@ -18,7 +18,7 @@ Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = 
 | 14 Admin | 14 | — |
 | 15 Estorno e reembolso | 6 | — |
 | 16 Migrações do banco | 7 | 1 (P-1601) |
-| 17 Segurança | 10 | 1 (P-1701) |
+| 17 Segurança | 12 | 1 (P-1701) |
 | 18 SEO técnico | 3 | — |
 | 19 Sentry e PostHog | 11 | — |
 | 20 Testes, CI e performance | 27 | — |
@@ -140,7 +140,9 @@ Objetivo da etapa: trocar o ajuste automático do schema do Payload por migraç�
 | P-1702 | Junto com P-1701: o "Você quis dizer" (`suggestTerm`) varre todas as palavras do índice a cada busca sem resultado; e conferir que o `console.error` dos erros do driver não mostra a URL de conexão | `suggestTerm` em `src/lib/search/query.ts` | etapa 7 |
 | P-1703 | Teste do cliente logado → 403 no global "Frete" (hoje só o anônimo); a trava de log dos segredos só vê `console.*`/`logger.*` de uma linha | `tests/int/shipping-settings.int.spec.ts`, `tests/int/shipping-secrets.int.spec.ts` | revisão final da etapa 10 |
 | P-1704 | Cabeçalhos de segurança (CSP, HSTS; hoje nenhum). Na CSP, os scripts de fora são do Mercado Pago (`sdk.mercadopago.com`, `www.mercadopago.com`) e da Cloudflare (`challenges.cloudflare.com`); o que o SDK carrega depois, conferir no navegador | `next.config.ts`, `src/components/Checkout/useMercadoPago.ts`, `src/components/Checkout/useDeviceId.ts`, `src/components/Checkout/useTurnstile.ts` | 24/11/2026 e etapa 11 |
-| P-1705 | Limite de tentativas de login no painel e na conta (o `maxLoginAttempts` do Payload não está configurado); senha forte e talvez 2 etapas no admin | `src/collections/Users/index.ts` | 24/11/2026 |
+| P-1705 | Login no painel e na conta: hoje vale o padrão do Payload (`maxLoginAttempts` 5 e `lockTime` 10 min, por conta; conferido em 07/12/2026). Falta decidir esses números, o limite por IP (P-1701), senha forte e talvez 2 etapas no admin | `src/collections/Users/index.ts` | 24/11/2026 |
+| P-1711 | O cookie de login sai sem `Secure`: o padrão do Payload é `cookies.secure: false` e a coleção `users` não o muda. Ligar em produção | `src/collections/Users/index.ts` | 07/12/2026 (conferência dos docs) |
+| P-1712 | A API GraphQL do Payload está ligada (rotas do template) e nada da loja a usa; o playground já fica desligado em produção (padrão do Payload). Desligar (`graphQL.disable`) e tirar as rotas, para reduzir a superfície | `src/payload.config.ts`, `src/app/(payload)/api/graphql/route.ts`, `src/app/(payload)/api/graphql-playground/route.ts` | 07/12/2026 (conferência dos docs) |
 | P-1706 | Backup e recuperação do banco de produção; `/security-review` do ramo antes do lançamento | — | 24/11/2026 |
 | P-1707 | `POST` com `X-Payload-HTTP-Method-Override: GET` em qualquer rota `/api` faz o Payload ler o corpo inteiro antes da rota, fora do teto de 16 KB do `initiate`: teto de corpo na frente do app | `src/payments/mercadopago/initiateBodyCap.ts` | etapa 11 |
 | P-1708 | O IP do `siteverify` do Turnstile vem de `cf-connecting-ip` ou do 1º `x-forwarded-for`, forjáveis fora da Cloudflare. Antes de usar IP no limite (P-1701), confiar só no cabeçalho da hospedagem | `src/lib/turnstile.ts` | etapa 11 |

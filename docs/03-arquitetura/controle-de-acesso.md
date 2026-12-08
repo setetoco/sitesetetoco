@@ -1,0 +1,73 @@
+# Controle de acesso
+
+> Objetivo: dizer quem lê e escreve cada dado. · Ler antes de: mudar regra de acesso, criar coleção, rota ou endpoint, ou ler dado com `overrideAccess`. · Fonte de verdade de: o mapa de acesso; a regra de verdade é o código citado.
+> Conferido contra o código em: 2026-12-07, commit d7e1eb7.
+
+## Quem é quem
+
+| Papel | Como o servidor sabe | Onde |
+| --- | --- | --- |
+| Público | Sem login | — |
+| Cliente com conta | Login do Payload; papel `customer` | `users` em `src/collections/Users/index.ts` |
+| Convidado com carrinho | O segredo do carrinho, no cabeçalho `X-Cart-Secret` | `cartSecretFromHeader` em `src/collections/Carts/cartSecretFromHeader.ts` |
+| Convidado com pedido | E-mail e `accessToken` do pedido no link | `src/app/(app)/(account)/orders/[id]/page.tsx` |
+| Dono | Login do Payload; papel `admin` | `checkRole` em `src/access/utilities.ts` |
+| Mercado Pago | Assinatura HMAC do webhook | `webhookEndpoint` em `src/payments/mercadopago/webhook.ts` |
+
+O primeiro usuário criado vira admin (`ensureFirstUserIsAdmin`). Só o admin lê e muda o campo de papéis.
+
+## Coleções
+
+"Dono" quer dizer o cliente logado que é o `customer` do documento (`isDocumentOwner`).
+
+| Coleção | Ler | Criar | Mudar | Apagar | Regra |
+| --- | --- | --- | --- | --- | --- |
+| `products`, `variants` | Admin; o resto só publicado | Admin | Admin | Admin | Plugin, com `adminOrPublishedStatus` |
+| `variantTypes`, `variantOptions` | Todos | Admin | Admin | Admin | Plugin |
+| `categories`, `orixas`, `purposes`, `materials`, `media` | Todos | Admin | Admin | Admin | `src/collections/` |
+| `search` | Todos (`priority` e `searchText` só o admin) | Ninguém pela API | Ninguém pela API | Ninguém pela API | `productSearchPlugin`; só o plugin grava |
+| `pages` | Admin; o resto só publicado | Admin | Admin | Admin | `src/collections/Pages/index.ts` |
+| `forms` | Admin | Admin | Admin | Admin | `formBuilderPlugin` em `src/plugins/index.ts` |
+| `form-submissions` | Admin | Todos (padrão do plugin) | Admin | Admin | `formBuilderPlugin` |
+| `users` | Admin ou o próprio | Todos (criar conta) | Admin ou o próprio | Admin | `src/collections/Users/index.ts` |
+| `carts` | Admin, dono ou convidado com o segredo | Admin, cliente ou convidado | Admin, dono ou convidado com o segredo | Idem; nunca com tentativa (`refuseDeleteWithTransactions`) | Plugin, com os ajustes de [carrinho](fluxos/carrinho.md) |
+| `transactions` | Admin | Admin (a loja cria pelo servidor) | Admin | Admin | Plugin |
+| `orders` | Admin ou dono | Admin (a loja cria pelo servidor) | Admin | Admin | Plugin |
+| `addresses` | Admin ou dono | Cliente logado | Admin ou dono | Admin ou dono | Plugin |
+
+## Campos com acesso próprio
+
+| Campo | Regra | Onde |
+| --- | --- | --- |
+| `contact.cpf` (tentativa e pedido) | Só o admin lê e muda | `contactFields` em `src/fields/checkoutData.ts` |
+| `checkoutInFlight` e `checkoutClick` | Só o servidor, pelo banco direto (`payload.db`); fora da API e do painel | `serverOnly` em `src/fields/checkoutInFlight.ts` |
+| `roles` do usuário | Só o admin | `src/collections/Users/index.ts` |
+| `priority` e `searchText` do índice | Só o admin lê | `src/plugins/search.ts` |
+
+## Globais
+
+| Global | Ler | Mudar |
+| --- | --- | --- |
+| `header`, `footer`, `catalog` | Todos | Admin |
+| `shipping` | Admin (o servidor lê com a Local API) | Admin |
+
+## Leitura que passa por cima do acesso
+
+O servidor lê com `overrideAccess` (padrão da Local API) quando a regra já foi conferida antes. Cada caso abaixo confere quem pede antes de ler.
+
+| Onde | O que confere antes |
+| --- | --- |
+| Rotas `/checkout/pix-aberto` e `/checkout/tentativa` | O carrinho é do cliente logado, ou o segredo do convidado bate; senão 404 |
+| Rota `/checkout/estado` e a Confirmação | A referência da tentativa (UUID que não se adivinha); a resposta não traz CPF, e-mail nem endereço completo |
+| `src/app/(app)/(account)/orders/[id]/page.tsx` | Sem login: o e-mail e o `accessToken` precisam bater com o pedido |
+| `settlePayment` e o webhook | O pagamento lido na API do Mercado Pago, nunca o corpo do aviso |
+| Rotas `/carrinho/estoque` e `/carrinho/frete` | Leem como o público (`asThePublicReads` em `src/lib/cart/publicRead.ts`): só publicado e fora da lixeira |
+
+## Pontos abertos
+
+| Ponto | Pendência |
+| --- | --- |
+| O link de acesso ao pedido leva o token na URL | P-1314 em [pendências](../02-planejamento/pendencias.md) |
+| Nenhum limite de pedidos por IP nas rotas próprias, no pagamento e no login (o login tem só a trava por conta do Payload: 5 tentativas, 10 min) | P-1701 e P-1705 |
+| O cookie de login sai sem `Secure` | P-1711 |
+| `adminOnly`, `isAdmin` e `adminOnlyFieldAccess` repetem a mesma conferência | [Camadas](camadas.md) |

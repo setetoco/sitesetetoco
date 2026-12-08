@@ -1,0 +1,64 @@
+# Melhor Envio e ViaCEP
+
+> Objetivo: dizer como a loja fala com o Melhor Envio (preço e prazo do frete) e com o ViaCEP (endereço do CEP). · Ler antes de: mexer em `src/lib/shipping/` ou nas chaves do Melhor Envio. · Fonte de verdade de: a integração; o fluxo está em [frete](../03-arquitetura/fluxos/frete.md).
+> Conferido contra o código em: 2026-12-07, commit d7e1eb7.
+
+## Melhor Envio
+
+| Item | Valor | Onde |
+| --- | --- | --- |
+| Chamada | `POST /api/v2/me/shipment/calculate` (cotação por produtos: o Melhor Envio monta os volumes) | `quoteMelhorEnvio` em `src/lib/shipping/melhorEnvio.ts` |
+| Base | `https://sandbox.melhorenvio.com.br` ou `https://melhorenvio.com.br`, por `MELHOR_ENVIO_ENV` | `src/lib/shipping/env.ts` |
+| Cabeçalhos | `Authorization: Bearer <token>` e `User-Agent` com o nome da loja e o e-mail de contato (o Melhor Envio exige) | `quoteMelhorEnvio` |
+| Tempo máximo | 8 s; depois, "agora não" ao cliente | `TIMEOUT_MS` |
+| Serviços | PAC (id 1) e SEDEX (id 2), dos Correios | `SHIPPING_SERVICES` em `src/lib/shipping/services.ts` |
+| O que a loja lê | Só `price` e `delivery_range`; nunca os `custom_` do painel do Melhor Envio | `quoteMelhorEnvio` |
+
+| Resposta | O que a loja faz |
+| --- | --- |
+| 401 ou 403 | Token recusado: frete indisponível e erro no log |
+| Serviço com `error` (trecho não atendido) | Sai da lista; todos assim = "não entregamos neste CEP"; cada recusa vai ao log com os dígitos trocados por `*` |
+| Linha fora do formato | Sai com log; nada válido sobrando = indisponível |
+| Prazo acima de 60 dias úteis | Fora do formato (`MAX_DELIVERY_DAYS`) |
+| Preço | Texto (`"9.94"`) convertido em centavos sem passar por número decimal (`priceToCents`) |
+
+### Variáveis
+
+| Variável | Para quê |
+| --- | --- |
+| `MELHOR_ENVIO_TOKEN` | Token da API (só servidor) |
+| `MELHOR_ENVIO_ENV` | `sandbox` ou `production` |
+| `MELHOR_ENVIO_CONTACT_EMAIL` | E-mail do `User-Agent` |
+| `MELHOR_ENVIO_BASE_URL` | Só fora de produção: aponta para o servidor falso dos testes |
+
+As três primeiras são exigidas na subida (`melhorEnvioEnv`). Produção com `sandbox` ainda passa: P-2421 em [lançamento](../02-planejamento/lancamento.md).
+
+## ViaCEP
+
+| Item | Valor | Onde |
+| --- | --- | --- |
+| Chamada | `GET /ws/{cep}/json/` | `lookupCep` em `src/lib/shipping/viaCep.ts` |
+| Base | `https://viacep.com.br`; `VIACEP_BASE_URL` só fora de produção (servidor falso dos testes) | `viaCepBaseUrl` em `src/lib/shipping/env.ts` |
+| Tempo máximo | 4 s; depois, a cotação segue sem a cidade | `TIMEOUT_MS` |
+| Sem chave | API pública | — |
+
+| Resposta | O que a loja faz |
+| --- | --- |
+| `{ "erro": true }` | CEP não existe (`notFound`) |
+| Rede, HTTP diferente de 200, tempo, formato estranho | `unavailable`: segue sem a cidade |
+| CEP geral da cidade | Vem sem rua e bairro: a resposta da cotação só os traz quando o ViaCEP os tem |
+| CEP fora de 8 números | Nem vai ao ViaCEP (`notFound`) |
+
+## Testes
+
+| Teste | O que cobre |
+| --- | --- |
+| `tests/int/melhor-envio.int.spec.ts`, `tests/int/viacep.int.spec.ts` | Respostas, erros, formatos |
+| `tests/int/shipping-quote.int.spec.ts`, `tests/int/shipping-route.int.spec.ts` | A cotação e a rota |
+| `tests/int/shipping-secrets.int.spec.ts` | Token fora do navegador e dos logs |
+| `tests/net/melhor-envio.net.spec.ts` | Chamada real ao sandbox |
+| e2e | Servidor falso do Melhor Envio e do ViaCEP na porta 3999 (`pnpm test:e2e`) |
+
+## Privacidade
+
+O CEP do cliente é dado pessoal: nunca vai para log, nem no erro.

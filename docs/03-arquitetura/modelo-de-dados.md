@@ -1,0 +1,83 @@
+# Modelo de dados
+
+> Objetivo: mostrar as coleções e globais do Payload, o que cada uma guarda e como se ligam. · Ler antes de: mudar campo, coleção ou global, ou escrever consulta. · Fonte de verdade de: o mapa do modelo; o detalhe de cada campo é o código e o `src/payload-types.ts` gerado.
+> Conferido contra o código em: 2026-12-07, commit d7e1eb7.
+
+Mudou coleção ou global: rodar `pnpm generate:types` e atualizar esta página no mesmo commit.
+
+## De onde vem cada coleção
+
+| Origem | Coleções | Onde está a configuração |
+| --- | --- | --- |
+| Da loja | `users`, `pages`, `categories`, `orixas`, `purposes`, `materials`, `media` | `src/collections/` e a lista em `src/payload.config.ts` |
+| Plugin de e-commerce, com mudanças da loja | `products`, `variants`, `variantTypes`, `variantOptions`, `carts`, `orders`, `transactions`, `addresses` | O plugin cria; as mudanças estão em `ecommercePlugin` em `src/plugins/index.ts` e em `src/collections/Products/index.ts` |
+| Plugin de busca | `search` (o índice) | `productSearchPlugin` em `src/plugins/search.ts` |
+| Plugin de formulários | `forms`, `form-submissions` | `formBuilderPlugin` em `src/plugins/index.ts` |
+| Do Payload | `payload-kv`, `payload-locked-documents`, `payload-preferences`, `payload-migrations` | Internas |
+
+Globais: `header`, `footer`, `catalog` e `shipping`, em `src/globals/`.
+
+## Como se ligam
+
+```mermaid
+erDiagram
+  products ||--o{ variants : "tem"
+  products }o--o{ categories : "categorias"
+  products }o--o{ orixas : "orixás"
+  products }o--o{ purposes : "finalidades"
+  products }o--o{ materials : "materiais"
+  products }o--o{ media : "galeria"
+  products }o--o{ variantTypes : "tipos de variação"
+  variantTypes ||--o{ variantOptions : "opções"
+  variants }o--o{ variantOptions : "opções"
+  users ||--o{ carts : "dono (conta)"
+  carts ||--o{ transactions : "tentativas"
+  transactions }o--o| orders : "vira pedido"
+  users ||--o{ orders : "dono (conta)"
+  products ||--o| search : "linha do índice"
+```
+
+Carrinho, tentativa e pedido guardam itens (produto, variação e quantidade). Na tentativa e no pedido, cada item guarda também o nome e o preço unitário do momento da compra.
+
+## Catálogo
+
+| Coleção | O que guarda | Pontos que importam |
+| --- | --- | --- |
+| `products` | Produto: nome, descrição, galeria, preço, estoque, peso e medidas, SKU, origem, cuidados de uso e segurança, listas, SEO | Tem rascunho e lixeira (`_status`, `deletedAt`). Preço em centavos (`priceInBRL`). Peso e medidas são exigidos ao publicar (`src/fields/shippingData.ts`) |
+| `variants` | Variação: opções, preço, estoque, SKU, peso e medidas | Rascunho e lixeira. Exatamente uma opção para cada tipo de variação do produto, e nenhuma de outro tipo (`withVariantOptionsValidation` em `src/fields/variantOptions.ts`) |
+| `variantTypes`, `variantOptions` | Tipo (ex.: cor) e opção (ex.: branca) | O valor da opção vira o `?variacao=` da página de produto: único por tipo (`withUniqueOptionValue`) |
+| `categories` | Categoria: nome, slug, descrição, ícone | Leitura pública |
+| `orixas`, `purposes`, `materials` | Listas do catálogo | Montadas por `catalogList` em `src/collections/catalogList.ts`; `orixas` tem ainda `sense` e `throne` |
+| `media` | Foto da loja, guardada no Cloudinary | Só JPEG, PNG ou WebP; mínimo 1200 × 900 px; nome de arquivo sem colisão; foto em uso num produto não pode ser apagada (`src/collections/Media.ts`). Ver [Cloudinary](../06-integracoes/cloudinary.md) |
+| `search` | Índice da busca: uma linha por produto publicado, com `searchText` | Só o plugin escreve; rascunho e apagado saem. Ver [busca](fluxos/busca.md) |
+
+## Compra
+
+| Coleção | O que guarda | Pontos que importam |
+| --- | --- | --- |
+| `carts` | Carrinho: itens, dono (conta) ou segredo (convidado), subtotal, `purchasedAt` | Campos da loja: `checkoutInFlight` (pagamento em andamento) e `checkoutVersion` (sobe a cada pagamento que vira pedido). Ver [carrinho](fluxos/carrinho.md) |
+| `transactions` | Tentativa de pagamento: valor, itens com retrato, entrega, frete, contato com CPF, grupo `mercadopago` (`paymentId`, `reference`, `paymentMethodId`, `statusDetail`) | Status: `pending`, `processing`, `succeeded`, `failed`, `cancelled`, `expired`, `refunded`. Campos internos: `checkoutFingerprint`, `checkoutClick`, `cartVersion` |
+| `orders` | Pedido: itens com retrato, entrega, frete, contato, valor, `accessToken`, `stockIssue` | Status: `processing`, `completed`, `cancelled`, `refunded`. Só o servidor cria (ver [pedido e pagamento](fluxos/pedido-e-pagamento.md)) |
+| `addresses` | Endereços salvos da conta | Do plugin; o checkout não usa (grava a entrega na tentativa) |
+| `users` | Conta: nome, e-mail, papéis (`admin`, `customer`) | O primeiro usuário vira admin (`ensureFirstUserIsAdmin`) |
+
+Os campos de entrega, frete e contato são os mesmos na tentativa e no pedido: `deliveryFields`, `shippingChargeFields` e `contactFields` em `src/fields/checkoutData.ts`. O `billingAddress` da tentativa e o `shippingAddress` do pedido (do plugin) ficam escondidos e vazios (`hidePluginField`).
+
+## Conteúdo
+
+| Coleção ou global | O que guarda |
+| --- | --- |
+| `pages` | Páginas montadas por blocos, com versões e rascunho. A home é a página de slug `home` (`src/app/(app)/page.tsx` usa a rota `src/app/(app)/[slug]/page.tsx`), com os blocos da loja em `src/blocks/home/`; o seed cria a home e a página de contato |
+| `forms`, `form-submissions` | Formulário de contato |
+| `header` | Avisos do topo, mega menus, links institucionais, extras e sugestões da busca |
+| `footer` | Selos, sobre, formas de pagamento, colunas, texto de SEO e rodapé legal |
+| `catalog` | Faixas de preço dos filtros e sinônimos da busca |
+| `shipping` | CEP de origem, dias para postar e serviços (PAC, SEDEX); só o admin lê |
+
+## Banco
+
+| Item | Onde |
+| --- | --- |
+| Adaptador Postgres e a extensão `pg_trgm` | `db` em `src/payload.config.ts` |
+| Índice de trigramas do texto da busca | `searchTextIndex` em `src/plugins/search.ts` |
+| Migrações | Ainda não há: o esquema é empurrado no desenvolvimento. Etapa 16 ([pendências](../02-planejamento/pendencias.md)) |

@@ -1,0 +1,171 @@
+# Fluxo: pedido e pagamento
+
+> Objetivo: mostrar como uma compra vira cobrança no Mercado Pago e depois pedido. · Ler antes de: mexer em qualquer arquivo de pagamento (lista abaixo), no checkout ou no carrinho. · Fonte de verdade de: o desenho do fluxo; a regra de verdade é o código citado. A etapa 11 ainda está aberta: o código muda e esta página muda junto.
+> Conferido contra o código em: 2026-12-07, commit d7e1eb7.
+
+## Regras que nunca mudam
+
+1. O valor é sempre recalculado no servidor, a partir do banco: produtos em `cartCharge` (`src/payments/mercadopago/amount.ts`), frete em `shippingForCharge` (`src/lib/checkout/shippingCharge.ts`), total em `chargeFor`.
+2. O pedido só nasce no servidor, de um pagamento lido na API do Mercado Pago (`settlePayment` em `src/payments/mercadopago/settle.ts`). O corpo do webhook nunca vale como prova.
+3. O navegador nunca confirma pagamento: o `confirmOrder` do adaptador responde 409 (`mercadoPagoAdapter` em `src/payments/mercadopago/adapter.ts`).
+4. Na dúvida, não cobra: o servidor responde 409 ou 503 e a tela espera, em vez de cobrar de novo.
+5. Nenhum dado do cliente (CPF, e-mail, telefone, endereço, a referência da tentativa) vai para log. O teste `tests/int/checkout-secrets.int.spec.ts` trava isso.
+
+## Arquivos do pagamento
+
+Mexer em qualquer um destes é mudança de pagamento (revisão com `/code-review` e `/mp-review`).
+
+| Arquivo | Papel |
+| --- | --- |
+| `src/payments/mercadopago/adapter.ts` | Liga o Mercado Pago ao plugin de e-commerce |
+| `src/payments/mercadopago/initiatePayment.ts` | `POST /api/payments/mercadopago/initiate`: cria a tentativa e a cobrança |
+| `src/payments/mercadopago/settle.ts` | Liquida: aprovado vira pedido; recusado ou vencido fecha a tentativa |
+| `src/payments/mercadopago/webhook.ts` | `POST /api/payments/mercadopago/webhooks` |
+| `src/payments/mercadopago/client.ts`, `src/payments/mercadopago/orderMapping.ts` | Cliente da API de Orders e a tradução de/para ela |
+| `src/payments/mercadopago/amount.ts` | Valor dos produtos e do total |
+| `src/payments/mercadopago/inFlight.ts` | Marca de "pagamento em andamento" do carrinho |
+| `src/payments/mercadopago/initiateBodyCap.ts` | Teto de 16 KB no corpo do `initiate` |
+| `src/lib/checkout/` | Contrato da tela, frete cobrado, estado da compra, impressão do checkout, prazos |
+| `src/lib/payment.ts` | Desconto do Pix, parcelas, validade do Pix |
+| `src/app/(app)/checkout/estado/route.ts`, `src/app/(app)/checkout/pix-aberto/route.ts`, `src/app/(app)/checkout/tentativa/route.ts` | Rotas do checkout |
+| `src/plugins/index.ts` | Campos e hooks das coleções `carts`, `transactions` e `orders` |
+| `src/collections/Carts/` | Trava, segredo e guardas do carrinho |
+
+## Caminho do cliente
+
+```mermaid
+flowchart LR
+  carrinho[/carrinho/] --> entrega[/checkout/entrega/]
+  entrega --> pagamento[/checkout/pagamento/]
+  pagamento -->|cartão aprovado ou Pix pago| confirmacao["/checkout/confirmacao/[ref]"]
+  pagamento -->|Pix gerado| qr[QR na tela, esperando]
+  qr -->|pago| confirmacao
+```
+
+A tela acompanha a tentativa pela referência (`GET /checkout/estado?ref=`) até ela fechar.
+
+## Iniciar o pagamento
+
+`initiatePayment` em `src/payments/mercadopago/initiatePayment.ts`, em ordem:
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant T as Tela
+  participant S as Servidor (initiate)
+  participant DB as Banco
+  participant MP as Mercado Pago
+  T->>S: POST initiate (carrinho, entrega, contato, frete visto, total visto, clique, token anti-robô)
+  S->>S: valida o corpo (Zod) e o e-mail
+  S->>DB: toma a marca "em andamento" do carrinho (claimInFlight)
+  S->>S: confere o Turnstile
+  S->>DB: produtos e preços do banco (cartCharge)
+  S->>S: total diferente do visto? 409 total_mudou
+  S->>S: recota o frete (shippingForCharge)
+  S->>MP: resolve as tentativas anteriores do carrinho (settlePreviousAttempts)
+  S->>DB: renova a marca (renewInFlight)
+  S->>DB: trava o carrinho e cria a tentativa pending (createAttempt)
+  S->>MP: cria a order (chave de idempotência = referência)
+  S->>DB: grava o id do pagamento, só se ainda pending (updatePending)
+  S-->>T: referência, status e, no Pix, o QR
+  S->>DB: solta a marca (releaseInFlight)
+```
+
+### O que o `initiate` devolve
+
+| Situação | Status | `code` |
+| --- | --- | --- |
+| Corpo acima de 16 KB | 413 | — |
+| Corpo inválido ou e-mail inválido | 400 | — |
+| Anti-robô recusou | 403 | `turnstile` |
+| Outro clique já em andamento no carrinho | 409 | `em_andamento` |
+| Total dos produtos mudou | 409 | `total_mudou` |
+| Item fora de venda ou sem estoque | 409 | — |
+| Frete: item não cotável, serviço sumiu, preço ou prazo mudou, cidade não bate com o CEP, Melhor Envio fora | 409, 409, 409, 400, 503 | `itens`, `frete_indisponivel`, `frete_mudou`, `endereco_cep`, `frete_fora` |
+| Carrinho já comprado | 409 | — |
+| Cartão anterior ainda em cobrança | 409 | `confirmando` |
+| Tentativa anterior sem resposta do Mercado Pago | 503 | — |
+| Pix anterior não pôde ser cancelado | 503 | `pix_cancelamento` |
+| Cartão enviado sem resposta definitiva | 502 | `confirmando` (a tela espera, nunca "tente de novo") |
+| Pix sem resposta, ou erro antes do Mercado Pago | 502 | — (pode tentar de novo) |
+
+As mensagens ficam no código, em pt-BR. O erro esperado volta como dado (`{ error: true, message }`), porque o endpoint do plugin trocaria qualquer exceção por uma mensagem genérica em inglês.
+
+## A tentativa (`transactions`)
+
+```mermaid
+stateDiagram-v2
+  [*] --> pending: initiate cria
+  pending --> processing: aprovado (settlePayment toma)
+  failed --> processing: aprovado tarde
+  processing --> succeeded: pedido criado
+  pending --> failed: recusado, ou busca vazia depois da espera
+  pending --> cancelled: cancelado (Pix trocado)
+  pending --> expired: Pix vencido
+```
+
+O `refunded` existe no plugin e entra na etapa 15. A troca de `pending` é sempre atômica (`updatePending`): quem chega depois não regrava.
+
+## Quem liquida
+
+`settlePayment` é chamado de cinco lugares. Todos leem o pagamento na API do Mercado Pago antes.
+
+| Quem | Quando | Onde |
+| --- | --- | --- |
+| Webhook | O Mercado Pago avisa uma order | `webhookEndpoint` em `src/payments/mercadopago/webhook.ts` |
+| Estado da compra | A tela consulta uma tentativa `pending` sem notícia há mais de 10 s (no máximo 1 leitura a cada 10 s por referência) | `checkoutStatusReader` em `src/lib/checkout/status.ts` |
+| Novo pagamento do mesmo carrinho | Antes de cobrar de novo | `settlePreviousAttempts` em `src/payments/mercadopago/initiatePayment.ts` |
+| Cancelamento de Pix | O Pix foi pago no instante do cancelamento | `cancelPix`, chamado pelo `initiate` e por `/checkout/pix-aberto` |
+| Busca pela referência | A criação não teve resposta e não há id gravado | `recoverByReference` dentro de `settlePayment`; e a busca de `status.ts` e de `settlePreviousAttempts` |
+
+Busca vazia depois de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`) fecha a tentativa como `failed` com o motivo `nao_encontrado_no_mp` (`closeNotFound`), nunca como recusa, e gera alerta no log.
+
+## A liquidação de um aprovado
+
+`approve` em `src/payments/mercadopago/settle.ts`, numa transação de banco:
+
+1. O valor pago bate com a tentativa (`amountMatches`); senão, nada é criado e vai erro ao log.
+2. Toma a tentativa: `pending` ou `failed` sem pedido vira `processing`. O segundo aviso não passa.
+3. Trava o carrinho (`lockCart`) e tira dele só o que foi pago (`settleCart`). Nada sobrou: o carrinho vira comprado. A versão do carrinho sobe.
+4. Baixa o estoque item a item, sem nunca ficar negativo, na ordem (coleção, id) para não travar o Postgres (`takeStock`).
+5. Cria o pedido com os itens, a entrega, o frete e o contato da tentativa, e fecha a tentativa como `succeeded`.
+
+| Caso | O que acontece | Marca no pedido |
+| --- | --- | --- |
+| Faltou estoque | Desfaz as baixas daquele pedido | `STOCK_ISSUE` (`sem estoque — reembolsar`) |
+| Carrinho já comprado, ou a versão dele subiu depois da tentativa | Não mexe no carrinho nem no estoque | `DOUBLE_PAYMENT` (`pagamento em dobro — reembolsar`) |
+
+As marcas ficam em `src/lib/orderIssue.ts` e aparecem no topo do pedido no painel (`src/components/admin/StockIssueAlert.tsx`). O reembolso é manual até a etapa 15.
+
+## Proteções contra cobrança em dobro
+
+| Proteção | Onde |
+| --- | --- |
+| Marca de "em andamento" por clique no carrinho, com validade de `PAYMENT_DEADLINE_MS` | `src/payments/mercadopago/inFlight.ts`, `src/fields/checkoutInFlight.ts` |
+| Carrinho travado ao criar a tentativa e ao liquidar | `lockCart` em `src/collections/Carts/lockCart.ts` |
+| Tentativas anteriores resolvidas antes de cobrar de novo; Pix aberto cancelado | `settlePreviousAttempts`, `cancelPix` |
+| Chave de idempotência = referência da tentativa | `createPayment` em `src/payments/mercadopago/client.ts` |
+| Versão do carrinho | `src/fields/checkoutVersion.ts` |
+| Edição do carrinho travada durante a liquidação | `lockCartEdits` em `src/collections/Carts/lockCartEdits.ts` |
+| Carrinho com tentativa não se apaga nem se junta à conta no login | `refuseDeleteWithTransactions`, `refuseMergeWithPayment` |
+| Pix reaberto só com a mesma impressão do checkout | `checkoutFingerprint` em `src/lib/checkout/fingerprint.ts`, rota `/checkout/pix-aberto` |
+| "Conferir" da tela depois de um "Pagar" sem resposta | Rota `/checkout/tentativa` |
+
+## Prazos
+
+| Prazo | Valor | Onde |
+| --- | --- | --- |
+| Espera da tela pelo `initiate` e validade da marca | 100 s | `PAYMENT_DEADLINE_MS` em `src/lib/checkout/deadline.ts` |
+| Criar order (3 chamadas de 7 s) | até 25 s | `CREATE_BUDGET_MS` em `src/payments/mercadopago/client.ts` |
+| Ler ou buscar order | até 21 s | `READ_BUDGET_MS` |
+| Cancelar order | até 10 s | `CANCEL_BUDGET_MS` |
+| Anti-robô | 5 s | `TIMEOUT_MS` em `src/lib/turnstile.ts` |
+| Cotação do frete | 8 s (Melhor Envio), 4 s (ViaCEP) | `src/lib/shipping/melhorEnvio.ts`, `src/lib/shipping/viaCep.ts` |
+| Espera por notícia de uma tentativa sem id | 2 min | `PREVIOUS_ATTEMPT_GRACE_MS` em `src/payments/mercadopago/settle.ts` |
+| Folga depois da validade do Pix | 2 min | `PIX_EXPIRY_MARGIN_MS` |
+| Validade do Pix | 60 min | `PAYMENT.pixExpirationMinutes` em `src/lib/payment.ts` |
+| Janela da assinatura do webhook | 5 min | `TOLERANCE_SECONDS` em `src/payments/mercadopago/webhook.ts` |
+
+## O que falta
+
+Ver as etapas 11, 11.1 e 15 em [pendências](../../02-planejamento/pendencias.md). A organização dos arquivos de pagamento é a etapa 11.1.
