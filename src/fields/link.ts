@@ -1,6 +1,30 @@
-import type { Field } from 'payload'
+import type { Field, TextFieldSingleValidation } from 'payload'
+import { text } from 'payload/shared'
 
 import { deepMerge } from '@/utilities/deepMerge'
+
+/** Esquemas que um link pode usar; o resto (`javascript:`, `data:`…) rodaria código no navegador. */
+const SAFE_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'tel:'])
+
+export const LINK_URL_MESSAGE =
+  'Use um endereço que comece com https://, http://, mailto:, tel:, / (página da loja) ou #.'
+
+/**
+ * Endereço de link do painel, que vira `href` na loja: caminho da loja (`/…`, não `//`, que
+ * leva a outro site), âncora (`#…`) ou URL com esquema seguro. A validação padrão (campo
+ * obrigatório) vale antes.
+ */
+export const validateLinkUrl: TextFieldSingleValidation = (value, args) => {
+  const base = text(value, args)
+  if (base !== true || !value) return base
+  const url = value.trim()
+  if ((url.startsWith('/') && !url.startsWith('//')) || url.startsWith('#')) return true
+  try {
+    return SAFE_PROTOCOLS.has(new URL(url).protocol) ? true : LINK_URL_MESSAGE
+  } catch {
+    return LINK_URL_MESSAGE
+  }
+}
 
 export type LinkAppearances = 'default' | 'outline'
 
@@ -96,22 +120,18 @@ export const link: LinkType = ({
       },
       label: 'URL',
       required: !optional,
+      validate: validateLinkUrl,
     },
   ]
 
   if (!disableLabel) {
-    linkTypes.map((linkType) => ({
-      ...linkType,
-      admin: {
-        ...linkType.admin,
-        width: '50%',
-      },
-    }))
-
     linkResult.fields.push({
       type: 'row',
       fields: [
-        ...linkTypes,
+        ...(linkTypes.map((linkType) => ({
+          ...linkType,
+          admin: { ...linkType.admin, width: '50%' },
+        })) as Field[]),
         {
           name: 'label',
           type: 'text',

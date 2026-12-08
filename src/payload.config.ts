@@ -26,6 +26,7 @@ import { Orixas } from '@/collections/Orixas'
 import { Pages } from '@/collections/Pages'
 import { Purposes } from '@/collections/Purposes'
 import { Users } from '@/collections/Users'
+import { validateLinkUrl } from '@/fields/link'
 import { Catalog } from '@/globals/Catalog'
 import { Footer } from '@/globals/Footer'
 import { Header } from '@/globals/Header'
@@ -89,6 +90,7 @@ export default buildConfig({
                 },
                 label: ({ t }) => t('fields:enterURL'),
                 required: true,
+                validate: validateLinkUrl,
               },
             ]
           },
