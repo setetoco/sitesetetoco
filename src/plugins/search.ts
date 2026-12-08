@@ -14,6 +14,7 @@ import { isAdmin } from '@/access/isAdmin'
 import { publicAccess } from '@/access/publicAccess'
 import { normalizePhrase } from '@/lib/search/terms'
 import type { Product } from '@/payload-types'
+import { safeErrorFields } from '@/lib/safeErrorFields'
 
 /** Listas do produto que entram no texto da busca (e cujo nome, ao mudar, reindexa o produto). */
 const LISTS = ['categories', 'orixas', 'purposes', 'materials'] as const
@@ -75,7 +76,7 @@ const beforeSync: BeforeSync = async ({ originalDoc, req, searchDoc }) => {
     }
   } catch (err) {
     req.payload.logger.error({
-      err,
+      ...safeErrorFields(err),
       msg: `[search] não foi possível montar o texto da busca do produto ${originalDoc.id}; o texto anterior fica`,
     })
     return searchDoc

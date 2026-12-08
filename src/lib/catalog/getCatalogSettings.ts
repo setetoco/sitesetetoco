@@ -8,6 +8,7 @@ import {
   validatePriceLimits,
   type PriceRange,
 } from '@/lib/catalog/settings'
+import { safeErrorFields } from '@/lib/safeErrorFields'
 
 type CatalogSettings = { ranges: PriceRange[]; synonyms: string[][] }
 
@@ -37,7 +38,10 @@ export async function getCatalogSettings(): Promise<CatalogSettings> {
   try {
     catalog = await readCatalog()
   } catch (error) {
-    console.error('[catalog] global "Catálogo" ilegível; usando as faixas padrão', error)
+    console.error(
+      '[catalog] global "Catálogo" ilegível; usando as faixas padrão',
+      safeErrorFields(error),
+    )
     return fallback
   }
   if (catalog.limits.length === 0) return { ...fallback, synonyms: catalog.synonyms }

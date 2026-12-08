@@ -15,6 +15,7 @@ import { suggestTerm } from '@/lib/search/query'
 import { searchRelevance } from '@/lib/search/relevance'
 import { restoreSpelling } from '@/lib/search/spelling'
 import { isSearch, searchTerms } from '@/lib/search/terms'
+import { safeErrorFields } from '@/lib/safeErrorFields'
 
 type Args = {
   searchParams: Promise<SearchParams>
@@ -100,7 +101,7 @@ export default async function ShopPage({ searchParams }: Args) {
     // só palavras vazias: não é busca, a página mostra todos os produtos
     if (isSearch(q) && !legacy) found = await loadSearch(q)
   } catch (error) {
-    console.error(`[catalog] não foi possível ler o catálogo de ${PATH}`, error)
+    console.error(`[catalog] não foi possível ler o catálogo de ${PATH}`, safeErrorFields(error))
     return <CatalogLoadError retryHref={sameHref(PATH, search)} />
   }
   // Fora do `try`: o redirecionamento lança de propósito (308).

@@ -4,6 +4,7 @@ import { getPayload } from 'payload'
 import { cache } from 'react'
 
 import { checkRole } from '@/access/utilities'
+import { safeErrorFields } from '@/lib/safeErrorFields'
 
 /**
  * A loja só mostra rascunho a quem é administrador **agora**: o cookie do modo
@@ -23,7 +24,10 @@ export const isAdminPreview = cache(async (): Promise<boolean> => {
     const { user } = await payload.auth({ headers: await headers() })
     return checkRole(['admin'], user)
   } catch (error) {
-    payload.logger.error({ err: error }, 'Erro ao conferir o login na pré-visualização')
+    payload.logger.error({
+      msg: 'Erro ao conferir o login na pré-visualização',
+      ...safeErrorFields(error),
+    })
     return false
   }
 })

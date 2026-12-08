@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { asThePublicReads, publishedIn } from '@/lib/cart/publicRead'
 import { MAX_DB_ID, MAX_STOCK_IDS, type StockSnapshot } from '@/lib/cart/rules'
 import { idOf } from '@/lib/product/stock'
+import { safeErrorFields } from '@/lib/safeErrorFields'
 
 /**
  * Estoque atual das linhas do carrinho: `GET /carrinho/estoque?produtos=1,2&variacoes=7`
@@ -99,7 +100,7 @@ export async function GET(request: NextRequest): Promise<Response> {
     }
     return Response.json(body, { headers: { 'Cache-Control': 'public, max-age=10' } })
   } catch (error) {
-    console.error('[cart] não foi possível ler o estoque do carrinho', error)
+    console.error('[cart] não foi possível ler o estoque do carrinho', safeErrorFields(error))
     return Response.json(
       { error: 'Não foi possível ler o estoque agora.' },
       { status: 500, headers: noStore },

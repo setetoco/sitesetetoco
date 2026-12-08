@@ -484,14 +484,29 @@ describe('link de acesso ao pedido fora dos logs', () => {
 })
 
 /**
- * Pagamento e checkout: o erro do banco se chama só `Error`, e a mensagem dele repete
- * os parâmetros da consulta. Nos logs daqui o erro também só entra por
+ * Todo log do servidor: o erro do banco se chama só `Error`, e a mensagem dele repete
+ * os parâmetros da consulta (a busca digitada, ids, e-mail). O erro só entra por
  * `safeErrorFields` (nome e código), nunca por `(error as Error)?.name` nem inteiro.
+ * Fica de fora o componente de navegador (`'use client'`): o log dele fica no
+ * aparelho do próprio cliente.
  */
-const ERROR_LOG_DIRS = ['src/payments', 'src/lib/checkout', 'src/app/(app)/checkout']
-const errorLogFiles = ERROR_LOG_DIRS.flatMap(filesUnder).filter((f) => /\.[cm]?[jt]sx?$/.test(f))
+const ERROR_LOG_DIRS = [
+  'src/payments',
+  'src/lib',
+  'src/app',
+  'src/collections',
+  'src/globals',
+  'src/fields',
+  'src/plugins',
+  'src/endpoints',
+  'src/utilities',
+]
+const isClientModule = (f: string) => /^\s*['"]use client['"]/.test(read(f))
+const errorLogFiles = ERROR_LOG_DIRS.flatMap(filesUnder).filter(
+  (f) => /\.[cm]?[jt]sx?$/.test(f) && !isClientModule(f),
+)
 
-describe('erro só por `safeErrorFields` nos logs do pagamento e do checkout', () => {
+describe('erro só por `safeErrorFields` nos logs do servidor', () => {
   test('as pastas vigiadas têm código (a trava não vigia caminho errado)', () => {
     for (const dir of ERROR_LOG_DIRS) {
       expect(errorLogFiles.some((f) => f.startsWith(path.join(dir)))).toBe(true)

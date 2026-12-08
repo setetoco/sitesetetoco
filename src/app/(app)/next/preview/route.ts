@@ -8,6 +8,7 @@ import { NextRequest } from 'next/server'
 
 import { checkRole } from '@/access/utilities'
 import configPromise from '@payload-config'
+import { safeErrorFields } from '@/lib/safeErrorFields'
 
 export type PreviewSearchParams = {
   path: string
@@ -54,7 +55,10 @@ export async function GET(req: NextRequest): Promise<Response> {
       headers: req.headers,
     })
   } catch (error) {
-    payload.logger.error({ err: error }, 'Error verifying token for live preview')
+    payload.logger.error({
+      msg: 'Pré-visualização: falha ao conferir o login',
+      ...safeErrorFields(error),
+    })
     draft.disable()
     return new Response(FORBIDDEN, { status: 403 })
   }

@@ -1,3 +1,5 @@
+import { safeErrorFields } from '@/lib/safeErrorFields'
+
 /** Rua e bairro só quando o ViaCEP os tem (CEP geral da cidade vem sem eles). */
 type LookupResult =
   | { ok: true; city: string; uf: string; street?: string; district?: string }
@@ -35,8 +37,8 @@ export async function lookupCep(
     }
     data = await response.json()
   } catch (error) {
-    // Só o nome do erro (TimeoutError, TypeError, SyntaxError): nada da requisição.
-    console.error(`ViaCEP: consulta falhou (${error instanceof Error ? error.name : 'erro'})`)
+    // Só o nome e o código do erro (TimeoutError, TypeError, SyntaxError): nada da requisição.
+    console.error('ViaCEP: consulta falhou', safeErrorFields(error))
     return { ok: false, reason: 'unavailable' }
   }
 

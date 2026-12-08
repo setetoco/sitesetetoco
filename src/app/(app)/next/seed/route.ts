@@ -6,6 +6,7 @@ import { headers } from 'next/headers'
 
 import { checkRole } from '@/access/utilities'
 import { revalidateStoreTag } from '@/lib/cacheTags'
+import { safeErrorFields } from '@/lib/safeErrorFields'
 
 export const maxDuration = 300 // This function can run for a maximum of 300 seconds
 
@@ -42,7 +43,10 @@ export async function POST(): Promise<Response> {
 
     return Response.json({ success: true })
   } catch (e) {
-    payload.logger.error({ err: e, message: 'Error seeding data' })
+    payload.logger.error({
+      msg: 'Seed: falha ao recriar o conteúdo de exemplo',
+      ...safeErrorFields(e),
+    })
     return new Response('Error seeding data.', { status: 500 })
   }
 }

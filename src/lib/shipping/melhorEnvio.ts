@@ -2,6 +2,7 @@ import { brand } from '@/lib/brand'
 import { SHIPPING_SERVICES, type ShippingServiceKey } from '@/lib/shipping/services'
 
 import type { MelhorEnvioEnv } from './env'
+import { safeErrorFields } from '@/lib/safeErrorFields'
 
 /** Um item da cotação, com peso e medidas já embalado (dados do painel). */
 export type ShippingPackageItem = {
@@ -149,8 +150,8 @@ export async function quoteMelhorEnvio(
     }
     data = await response.json()
   } catch (error) {
-    // Só o nome do erro (TimeoutError, TypeError, SyntaxError): nada da requisição.
-    console.error(`Melhor Envio: cotação falhou (${error instanceof Error ? error.name : 'erro'})`)
+    // Só o nome e o código do erro (TimeoutError, TypeError, SyntaxError): nada da requisição.
+    console.error('Melhor Envio: cotação falhou', safeErrorFields(error))
     return { ok: false, reason: 'unavailable' }
   }
 

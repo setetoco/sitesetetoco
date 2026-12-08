@@ -3,6 +3,7 @@ import { z } from 'zod'
 
 import { searchSuggestions } from '@/lib/search/suggestions'
 import { MAX_QUERY_CHARS } from '@/lib/search/terms'
+import { safeErrorFields } from '@/lib/safeErrorFields'
 
 /**
  * Sugestões da paleta de busca do cabeçalho: `GET /busca/sugestoes?q=vela`
@@ -23,7 +24,7 @@ export async function GET(request: NextRequest): Promise<Response> {
     const body = await searchSuggestions(q)
     return Response.json(body, { headers: { 'Cache-Control': 'public, max-age=30' } })
   } catch (error) {
-    console.error('[search] não foi possível montar as sugestões da busca', error)
+    console.error('[search] não foi possível montar as sugestões da busca', safeErrorFields(error))
     return Response.json(
       { error: 'Não foi possível buscar agora.' },
       { status: 500, headers: { 'Cache-Control': 'no-store' } },

@@ -9,6 +9,7 @@ import { getCategoryDescription } from '@/lib/catalog/getCategoryDescription'
 import { getCatalog } from '@/lib/catalog/load'
 import { isFiltered } from '@/lib/catalog/params'
 import { NOINDEX, pageTitle, queryFor, sameHref, type SearchParams } from '@/lib/catalog/route'
+import { safeErrorFields } from '@/lib/safeErrorFields'
 
 type Args = {
   params: Promise<{ slug: string }>
@@ -40,7 +41,7 @@ export default async function CategoryPage({ params, searchParams }: Args) {
   try {
     loaded = await loadCategory(slug)
   } catch (error) {
-    console.error(`[catalog] não foi possível ler o catálogo de ${path}`, error)
+    console.error(`[catalog] não foi possível ler o catálogo de ${path}`, safeErrorFields(error))
     return <CatalogLoadError retryHref={sameHref(path, search)} />
   }
   const { data, settings, category, description } = loaded

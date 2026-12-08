@@ -1,6 +1,7 @@
 import { isIP } from 'node:net'
 
 import { readKey, type Env } from './envKey'
+import { safeErrorFields } from '@/lib/safeErrorFields'
 
 /** Chaves de teste públicas da Cloudflare: sempre passam (só aceitam o token falso dela). */
 export const TURNSTILE_TEST_SITE_KEY = '1x00000000000000000000AA'
@@ -116,7 +117,7 @@ export async function verifyTurnstile(
     else console.error(message)
     return false
   } catch (error) {
-    console.error(`Turnstile: siteverify falhou (${(error as Error)?.name})`)
+    console.error('Turnstile: siteverify falhou', safeErrorFields(error))
     return false
   } finally {
     clearTimeout(timer)

@@ -7,6 +7,7 @@ import { MAX_DB_ID, MAX_STOCK_IDS } from '@/lib/cart/rules'
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 import { melhorEnvioEnv, viaCepBaseUrl } from '@/lib/shipping/env'
 import { quoteCart } from '@/lib/shipping/quote'
+import { safeErrorFields } from '@/lib/safeErrorFields'
 
 /**
  * Cotação do frete do carrinho: `POST /carrinho/frete` com
@@ -65,7 +66,7 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json(result.body, { headers: noStore })
   } catch (error) {
     // Erro do banco ou variável faltando (só o nome dela): nada do pedido do cliente.
-    console.error('Frete: cotação falhou', error)
+    console.error('Frete: cotação falhou', safeErrorFields(error))
     return fail('indisponivel')
   }
 }

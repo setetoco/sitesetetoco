@@ -461,7 +461,12 @@ describe('erro ao ler o catálogo', () => {
     expect(screen.getByRole('link', { name: 'Tentar de novo' }).getAttribute('href')).toBe(
       '/categoria/velas?linha=ogum&linha=oxum&pagina=2',
     )
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('[catalog]'), error)
+    // Só nome e código do erro: a mensagem do banco repete os parâmetros da consulta.
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('[catalog]'), {
+      errorName: 'Error',
+      code: undefined,
+    })
+    expect(JSON.stringify(log.mock.calls)).not.toContain('banco fora do ar')
   })
 
   test('"Tentar de novo" codifica o slug no endereço', async () => {
@@ -604,7 +609,11 @@ describe('/shop: todos os produtos', () => {
     expect(screen.getByRole('link', { name: 'Tentar de novo' }).getAttribute('href')).toBe(
       '/shop?q=vela&pagina=2',
     )
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('[catalog]'), expect.any(Error))
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('[catalog]'), {
+      errorName: 'Error',
+      code: undefined,
+    })
+    expect(JSON.stringify(log.mock.calls)).not.toContain('banco fora do ar')
   })
 })
 
