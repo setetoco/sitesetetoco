@@ -28,6 +28,8 @@ export const Users: CollectionConfig = {
     // Sem trava da conta por senhas erradas: qualquer pessoa travaria a conta de outra. O
     // limite por IP e por IP + e-mail faz esse papel (hooks/limitAuth.ts).
     maxLoginAttempts: 0,
+    // O cookie de login só por HTTPS em produção; o dev e o e2e rodam em http://localhost.
+    cookies: { secure: process.env.NODE_ENV === 'production', sameSite: 'Lax' },
   },
   hooks: {
     beforeOperation: [limitAuth],

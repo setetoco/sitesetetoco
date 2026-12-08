@@ -111,6 +111,8 @@ export default buildConfig({
   //email: nodemailerAdapter(),
   endpoints: [],
   globals: [Header, Footer, Catalog, Shipping],
+  // A loja usa só a REST: a GraphQL fica desligada (as rotas do template saíram).
+  graphQL: { disable: true },
   i18n: {
     fallbackLanguage: 'pt',
     supportedLanguages: { pt },

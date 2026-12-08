@@ -57,4 +57,6 @@ Base `/api`, servidos por `src/app/(payload)/api/[...slug]/route.ts`.
 | `/api/users/*` (login, logout, `me`, criar conta, esqueci a senha) | Telas de conta | Padrão do Payload; telas do template, refeitas na etapa 13 |
 | `/api/addresses`, `/api/orders` | Telas de conta | Do plugin; regra de acesso em [controle de acesso](../03-arquitetura/controle-de-acesso.md) |
 
-A API GraphQL (`src/app/(payload)/api/graphql/route.ts`) está ligada e nada da loja a usa (P-1712).
+A API GraphQL está desligada (`graphQL.disable` em `src/payload.config.ts`) e as rotas dela saíram: a loja usa só a REST (P-1712).
+
+Toda escrita na `/api` (POST, PATCH, PUT, DELETE) passa antes pelo `withApiGuard` (`src/lib/http/apiGuard.ts`): limite geral por IP (300 por minuto) e teto de corpo (1 MB em JSON, 10 MB em upload). Login, cadastro, "esqueci a senha", contato, carrinho e pagamento têm limite próprio, e as rotas da loja fora da `/api` (busca, estoque, frete, checkout) também (`src/lib/rateLimit/`). Passou do limite: 429 com a frase aprovada e `Retry-After`.

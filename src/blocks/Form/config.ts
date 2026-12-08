@@ -42,9 +42,6 @@ export const FormBlock: Block = {
       label: 'Texto de introdução',
     },
   ],
-  graphQL: {
-    singularName: 'FormBlock',
-  },
   labels: {
     plural: 'Formulários',
     singular: 'Formulário',

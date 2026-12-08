@@ -63,8 +63,8 @@ export const contactFields: Field = {
   fields: [
     { name: 'name', type: 'text', label: 'Nome' },
     { name: 'phone', type: 'text', label: 'Celular' },
-    // Só dígitos. O cliente dono do pedido lê o contato sem ele (API REST, GraphQL e
-    // Local API com `overrideAccess: false`) e nunca o muda.
+    // Só dígitos. O cliente dono do pedido lê o contato sem ele (API REST e Local API
+    // com `overrideAccess: false`) e nunca o muda.
     {
       name: 'cpf',
       type: 'text',
