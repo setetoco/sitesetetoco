@@ -30,7 +30,7 @@
 | Valor sempre do banco; o navegador não confirma | [Pedido e pagamento](fluxos/pedido-e-pagamento.md) |
 | Webhook: assinatura HMAC conferida pelo SDK, `ts` dentro de 5 min e um só, pagamento lido de novo na API | `webhookEndpoint` em `src/payments/mercadopago/webhook.ts` |
 | Anti-robô antes de ler o carrinho e de falar com o Mercado Pago | `verifyTurnstile` em `src/lib/turnstile.ts`, chamado no `initiate` |
-| Corpo do `initiate` com teto de 16 KB | `capInitiateBody` em `src/payments/mercadopago/initiateBodyCap.ts` |
+| Corpo do `initiate` com teto de 16 KB | `guardInitiate` em `src/payments/mercadopago/initiateGuard.ts` |
 | Corpo validado com Zod e tetos de tamanho por campo | `inputSchema` em `src/payments/mercadopago/initiatePayment.ts` |
 | Segredo do carrinho no cabeçalho, não na URL | `cartSecretFromHeader`; patch do plugin |
 

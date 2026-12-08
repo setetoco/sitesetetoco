@@ -22,7 +22,8 @@ import { PAYMENT } from '@/lib/payment'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { QuoteDeps } from '@/lib/shipping/quote'
 import { SHIPPING_SERVICES, type ShippingServiceKey } from '@/lib/shipping/services'
-import { requestIp, verifyTurnstile } from '@/lib/turnstile'
+import { clientAddress } from '@/lib/rateLimit/clientIp'
+import { verifyTurnstile } from '@/lib/turnstile'
 import type { Cart, Transaction } from '@/payload-types'
 
 import { cartCharge, chargeFor, INSTALLMENTS_UNAVAILABLE, PaymentError, PURCHASED } from './amount'
@@ -656,7 +657,7 @@ export const initiatePayment =
       claimed = parsed.data.click
       // Turnstile antes de ler o carrinho e de falar com o MP: robô não gasta nada além disso.
       const deps = checkoutDeps()
-      const human = await verifyTurnstile(parsed.data.turnstileToken, requestIp(req.headers), {
+      const human = await verifyTurnstile(parsed.data.turnstileToken, clientAddress(req.headers), {
         fetch: deps.fetch,
         secretKey: deps.turnstileSecret,
       })

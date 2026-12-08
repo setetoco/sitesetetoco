@@ -7,6 +7,7 @@ import { asThePublicReads, publishedIn } from '@/lib/cart/publicRead'
 import { MAX_DB_ID, MAX_STOCK_IDS, type StockSnapshot } from '@/lib/cart/rules'
 import { idOf } from '@/lib/product/stock'
 import { safeErrorFields } from '@/lib/safeErrorFields'
+import { limitRoute } from '@/lib/rateLimit/route'
 
 /**
  * Estoque atual das linhas do carrinho: `GET /carrinho/estoque?produtos=1,2&variacoes=7`
@@ -16,7 +17,7 @@ import { safeErrorFields } from '@/lib/safeErrorFields'
  * com o estoque dele; rascunho, lixeira ou id que não existe com 0 (para a linha,
  * id ausente é só "não pedido"). A variação também responde 0 quando o produto
  * dela saiu de venda (rascunho, lixeira, apagado). Só id → estoque (a página de
- * produto já mostra o estoque). Só GET. Limite de pedidos: etapa 17.
+ * produto já mostra o estoque). Só GET. Limite de pedidos por IP: `limitRoute`.
  */
 
 /** Lista de ids separados por vírgula: inteiros positivos; vazio ou ausente = nenhum. */
@@ -45,6 +46,8 @@ const stockOfEach = (ids: number[], forSale: ReadonlyMap<number, number>) =>
   Object.fromEntries(ids.map((id) => [id, forSale.get(id) ?? 0]))
 
 export async function GET(request: NextRequest): Promise<Response> {
+  const limited = await limitRoute('stock', request)
+  if (limited) return limited
   const params = request.nextUrl.searchParams
   const query = querySchema.safeParse({
     produtos: params.get('produtos'),

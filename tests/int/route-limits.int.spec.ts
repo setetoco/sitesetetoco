@@ -1,0 +1,101 @@
+// @vitest-environment node
+import { sql, type PostgresAdapter } from '@payloadcms/db-postgres'
+import { NextRequest } from 'next/server'
+import { getPayload, handleEndpoints, type Payload } from 'payload'
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+
+import * as suggestions from '@/app/(app)/busca/sugestoes/route'
+import * as stock from '@/app/(app)/carrinho/estoque/route'
+import * as shipping from '@/app/(app)/carrinho/frete/route'
+import * as status from '@/app/(app)/checkout/estado/route'
+import * as pixOpen from '@/app/(app)/checkout/pix-aberto/route'
+import * as attempt from '@/app/(app)/checkout/tentativa/route'
+import { LIMITS, type LimitName, resetRateLimiters, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
+import config from '@/payload.config'
+
+/**
+ * Cada rota de fora tem o seu limite por IP, conferido antes de qualquer trabalho: o pedido
+ * inválido também conta (é o robô que manda lixo). Passou do limite → 429 com a frase.
+ */
+let payload: Payload
+let n = 0
+const freshIp = () => `192.0.2.${++n}`
+
+beforeAll(async () => {
+  vi.stubEnv('RATE_LIMITS_OFF', '0')
+  payload = await getPayload({ config })
+})
+afterEach(async () => {
+  resetRateLimiters()
+  await (payload.db as unknown as PostgresAdapter).drizzle.execute(sql`delete from rate_limits`)
+})
+afterAll(() => {
+  vi.unstubAllEnvs()
+})
+
+type Send = (ip: string) => Promise<Response>
+const json = (url: string, ip: string, body: unknown, method = 'POST') =>
+  new Request(url, {
+    method,
+    headers: { 'Content-Type': 'application/json', 'x-forwarded-for': ip },
+    body: JSON.stringify(body),
+  })
+const get = (url: string, ip: string) =>
+  new NextRequest(new URL(url), { headers: { 'x-forwarded-for': ip } })
+const api = (path: string, ip: string, body: unknown) =>
+  handleEndpoints({ config, request: json(`http://localhost:3000/api${path}`, ip, body) })
+
+const routes: [string, LimitName, Send][] = [
+  [
+    'GET /busca/sugestoes',
+    'search',
+    (ip) => suggestions.GET(get('http://localhost/busca/sugestoes?q=', ip)),
+  ],
+  [
+    'GET /carrinho/estoque',
+    'stock',
+    (ip) => stock.GET(get('http://localhost/carrinho/estoque?p=x', ip)),
+  ],
+  [
+    'POST /carrinho/frete',
+    'shipping',
+    (ip) => shipping.POST(json('http://localhost/carrinho/frete', ip, {})),
+  ],
+  [
+    'GET /checkout/estado',
+    'checkoutStatus',
+    (ip) => status.GET(get('http://localhost/checkout/estado?ref=x', ip)),
+  ],
+  [
+    'POST /checkout/tentativa',
+    'checkoutAttempt',
+    (ip) => attempt.POST(json('http://localhost/checkout/tentativa', ip, {})),
+  ],
+  [
+    'POST /checkout/pix-aberto',
+    'pixOpen',
+    (ip) => pixOpen.POST(json('http://localhost/checkout/pix-aberto', ip, {})),
+  ],
+  ['POST /api/form-submissions', 'contact', (ip) => api('/form-submissions', ip, { form: 0 })],
+  ['POST /api/carts', 'cart', (ip) => api('/carts', ip, { currency: 'XXX' })],
+]
+
+describe('limite por IP em cada rota de fora', () => {
+  test.each(routes)(
+    '%s: passou do limite → 429 com a frase',
+    async (_, name, send) => {
+      const ip = freshIp()
+      for (let i = 0; i < LIMITS[name].points; i++) {
+        expect((await send(ip)).status).not.toBe(429)
+      }
+      const blocked = await send(ip)
+      expect(blocked.status).toBe(429)
+      expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0)
+      const body = await blocked.json()
+      expect(body.error ?? body.errors?.[0]?.message).toBe(TOO_MANY_REQUESTS)
+      // Outro IP segue livre.
+      expect((await send(freshIp())).status).not.toBe(429)
+    },
+    60_000,
+  )
+})

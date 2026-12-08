@@ -71,6 +71,8 @@ export default defineConfig({
         ...testEnv,
         MELHOR_ENVIO_BASE_URL: 'http://localhost:3999',
         VIACEP_BASE_URL: 'http://localhost:3999/viacep',
+        // Muitos pedidos do mesmo IP: sem o limite de pedidos (vale só fora de produção).
+        RATE_LIMITS_OFF: '1',
       },
       url: 'http://localhost:3000',
     },

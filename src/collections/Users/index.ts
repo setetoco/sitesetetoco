@@ -5,6 +5,7 @@ import { publicAccess } from '@/access/publicAccess'
 import { adminOrSelf } from '@/access/adminOrSelf'
 
 import { ensureFirstUserIsAdmin } from './hooks/ensureFirstUserIsAdmin'
+import { limitAuth } from './hooks/limitAuth'
 
 export const Users: CollectionConfig = {
   slug: 'users',
@@ -24,6 +25,12 @@ export const Users: CollectionConfig = {
   },
   auth: {
     tokenExpiration: 1209600,
+    // Sem trava da conta por senhas erradas: qualquer pessoa travaria a conta de outra. O
+    // limite por IP e por IP + e-mail faz esse papel (hooks/limitAuth.ts).
+    maxLoginAttempts: 0,
+  },
+  hooks: {
+    beforeOperation: [limitAuth],
   },
   fields: [
     {

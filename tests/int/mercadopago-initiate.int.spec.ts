@@ -2747,13 +2747,14 @@ describe('entrada do checkout: contato, entrega, frete, Turnstile e CPF do titul
     expect(calls).toHaveLength(1)
   })
 
-  test('Turnstile: token e IP do pedido vão ao siteverify com o segredo', async () => {
+  test('Turnstile: token e IP do pedido vão ao siteverify com o segredo (o IP do proxy, não o forjado)', async () => {
     const cart = await payload.create({
       collection: 'carts',
       data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
     })
+    // O 1º item do x-forwarded-for vem do cliente (forjável); o último, do proxy (clientAddress).
     const { result } = await initiateOn(cart, PIX, undefined, {
-      'x-forwarded-for': '203.0.113.7, 10.0.0.1',
+      'x-forwarded-for': '6.6.6.6, 203.0.113.7',
     })
     expect(result).not.toHaveProperty('error')
     expect(siteverified).toEqual([

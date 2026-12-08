@@ -31,7 +31,7 @@ A ordem importa: os três últimos precisam do que o e-commerce cria. Lista em `
 | 2 | SEO | Título e URL do Google em produtos e páginas | `generateTitle` (nome + marca), `generateURL` |
 | 3 | Formulários | Formulário de contato | Sem campo de pagamento; textos em pt-BR; só o admin lê os envios |
 | 4 | E-commerce | Produtos, variações, carrinho, pagamento, pedidos | Muitas: tabela abaixo |
-| 5 | `capInitiateBody` (da loja) | Teto de 16 KB no corpo do `initiate` | `src/payments/mercadopago/initiateBodyCap.ts` |
+| 5 | `guardInitiate` (da loja) | Teto de 16 KB no corpo do `initiate` | `src/payments/mercadopago/initiateGuard.ts` |
 | 6 | Busca (`productSearchPlugin`) | Índice dos produtos publicados | `src/plugins/search.ts`; ver [busca](../03-arquitetura/fluxos/busca.md) |
 | 7 | `adminDatesPlugin` (da loja) | Datas de criação e mudança no padrão brasileiro em toda coleção | `src/plugins/adminDates.ts`, `src/components/admin/AdminDates.tsx` |
 
@@ -63,4 +63,4 @@ O plugin não valida preço (aceita vazio, 0 ou decimal) nem a coerência das op
 3. Conferir as pendências P-9001 a P-9003 em [pendências](../02-planejamento/pendencias.md).
 4. `pnpm generate:types` e `pnpm generate:importmap`; depois a bateria completa do "Pronto" do `CLAUDE.md`.
 
-As conferências na subida (`capInitiateBody`, `lockCartEdits`, `refuseMergeWithPayment`) param o app se o plugin mudar um endpoint que a loja envelopa.
+As conferências na subida (`guardInitiate`, `lockCartEdits`, `refuseMergeWithPayment`) param o app se o plugin mudar um endpoint que a loja envelopa.

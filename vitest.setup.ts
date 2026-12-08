@@ -8,6 +8,10 @@ import { loadTestEnv } from './tests/helpers/testEnv'
 // Banco de teste dedicado (nunca o banco de desenvolvimento).
 loadTestEnv()
 
+// Muitos pedidos do mesmo IP: os limites ficam desligados (src/lib/rateLimit/); os testes do
+// limite os ligam de novo.
+process.env.RATE_LIMITS_OFF = '1'
+
 // Fora de uma requisição do Next, revalidateTag/revalidatePath lançam erro (nos testes não há
 // cache a limpar) e o unstable_cache real exige o cache incremental do servidor: vira passagem
 // direta. O resto do módulo segue original. Coberto por tests/int/next-cache-mock.int.spec.ts.

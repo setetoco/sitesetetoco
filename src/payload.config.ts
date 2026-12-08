@@ -33,6 +33,7 @@ import { Footer } from '@/globals/Footer'
 import { Header } from '@/globals/Header'
 import { Shipping } from '@/globals/Shipping'
 import { TIME_ZONE } from '@/lib/locale'
+import { rateLimitTable } from '@/lib/rateLimit/table'
 import { plugins } from './plugins'
 import { searchTextIndex } from './plugins/search'
 
@@ -61,6 +62,8 @@ export default buildConfig({
     // sai no JS (`normalizePhrase`), sem `unaccent`: uma extensão a menos no Neon de produção
     extensions: ['pg_trgm'],
     afterSchemaInit: [searchTextIndex],
+    // contadores do limite de pedidos por IP (src/lib/rateLimit/)
+    beforeSchemaInit: [rateLimitTable],
     pool: {
       connectionString: process.env.DATABASE_URL || '',
       // Conexões por servidor (o padrão do `pg`, agora à vista) e prazo para conseguir uma:

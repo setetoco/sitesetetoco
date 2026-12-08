@@ -24,7 +24,7 @@ Mexer em qualquer um destes é mudança de pagamento (revisão com `/code-review
 | `src/payments/mercadopago/client.ts`, `src/payments/mercadopago/orderMapping.ts` | Cliente da API de Orders e a tradução de/para ela |
 | `src/payments/mercadopago/amount.ts` | Valor dos produtos e do total |
 | `src/payments/mercadopago/inFlight.ts` | Marca de "pagamento em andamento" do carrinho |
-| `src/payments/mercadopago/initiateBodyCap.ts` | Teto de 16 KB no corpo do `initiate` |
+| `src/payments/mercadopago/initiateGuard.ts` | Teto de 16 KB no corpo do `initiate` |
 | `src/lib/checkout/` | Contrato da tela, frete cobrado, estado da compra, impressão do checkout, prazos |
 | `src/lib/payment.ts` | Desconto do Pix, parcelas, validade do Pix |
 | `src/app/(app)/checkout/estado/route.ts`, `src/app/(app)/checkout/pix-aberto/route.ts`, `src/app/(app)/checkout/tentativa/route.ts` | Rotas do checkout |
@@ -73,7 +73,7 @@ sequenceDiagram
 
 ### O que o `initiate` devolve
 
-Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code }`, mensagem em pt-BR: o endpoint do plugin devolve como veio o que o adaptador retorna. A coluna "Status" abaixo é o `status` do corpo. HTTP de erro de verdade só no teto de 16 KB (413, `initiateBodyCap.ts`), nas conferências do próprio plugin antes do adaptador (400, 404) e em erro não esperado do adaptador (500). As telas do Pix e do Cartão chamam o endpoint por `fetch` próprio (`initiateCheckoutPayment` em `src/components/Checkout/api.ts`), que sempre lê o corpo. O `initiatePayment` do provider React do plugin não serve: com `error: true` ele lança `Error("true")` e perde a mensagem.
+Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code }`, mensagem em pt-BR: o endpoint do plugin devolve como veio o que o adaptador retorna. A coluna "Status" abaixo é o `status` do corpo. HTTP de erro de verdade só no teto de 16 KB (413, `initiateGuard.ts`), nas conferências do próprio plugin antes do adaptador (400, 404) e em erro não esperado do adaptador (500). As telas do Pix e do Cartão chamam o endpoint por `fetch` próprio (`initiateCheckoutPayment` em `src/components/Checkout/api.ts`), que sempre lê o corpo. O `initiatePayment` do provider React do plugin não serve: com `error: true` ele lança `Error("true")` e perde a mensagem.
 
 | Situação | Status | `code` |
 | --- | --- | --- |

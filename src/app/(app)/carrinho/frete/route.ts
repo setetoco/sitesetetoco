@@ -8,13 +8,14 @@ import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 import { melhorEnvioEnv, viaCepBaseUrl } from '@/lib/shipping/env'
 import { quoteCart } from '@/lib/shipping/quote'
 import { safeErrorFields } from '@/lib/safeErrorFields'
+import { limitRoute } from '@/lib/rateLimit/route'
 
 /**
  * Cotação do frete do carrinho: `POST /carrinho/frete` com
  * `{ cep, itens: [{ produto, variacao?, quantidade }] }`. A regra está em
  * `quoteCart` (src/lib/shipping/quote.ts); aqui só a validação do pedido e o
  * status de cada resposta. Só POST, sempre sem cache. Limite de pedidos por
- * IP: etapa 17.
+ * IP: `limitRoute`.
  */
 
 const id = z.number().int().min(1).max(MAX_DB_ID)
@@ -40,6 +41,8 @@ const fail = (erro: 'cep' | keyof typeof STATUS) =>
   Response.json({ erro }, { status: erro === 'cep' ? 400 : STATUS[erro], headers: noStore })
 
 export async function POST(request: Request): Promise<Response> {
+  const limited = await limitRoute('shipping', request)
+  if (limited) return limited
   let body: unknown
   try {
     // O maior pedido válido (CEP e `MAX_STOCK_IDS` itens) cabe com folga no teto.

@@ -1,8 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {
   checkTurnstileAtStartup,
-  requestIp,
   TURNSTILE_TEST_SECRET_KEY,
   TURNSTILE_TEST_SITE_KEY,
   turnstileEnv,
@@ -356,15 +356,11 @@ describe('conferência do token (siteverify)', () => {
   })
 })
 
-describe('IP do pedido', () => {
-  test('cf-connecting-ip primeiro, senão o 1º item de x-forwarded-for; inválido ou ausente → null', () => {
-    const ip = (h: Record<string, string>) => requestIp(new Headers(h))
-    expect(ip({ 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-for': '198.51.100.1' })).toBe(
-      '203.0.113.7',
+describe('IP do pedido (o mesmo do limite de pedidos, src/lib/rateLimit/clientIp.ts)', () => {
+  test('o initiate manda ao siteverify o IP inteiro de clientAddress, não o bloco /64', () => {
+    const source = readFileSync('src/payments/mercadopago/initiatePayment.ts', 'utf8')
+    expect(source).toMatch(
+      /verifyTurnstile\(parsed\.data\.turnstileToken, clientAddress\(req\.headers\)/,
     )
-    expect(ip({ 'x-forwarded-for': ' 198.51.100.1 , 10.0.0.1' })).toBe('198.51.100.1')
-    expect(ip({ 'x-forwarded-for': '2001:db8::1' })).toBe('2001:db8::1')
-    expect(ip({ 'x-forwarded-for': 'nao-e-ip' })).toBeNull()
-    expect(ip({})).toBeNull()
   })
 })

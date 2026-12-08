@@ -4,6 +4,7 @@ import { z } from 'zod'
 
 import { checkoutStatusReader } from '@/lib/checkout/status'
 import { safeErrorFields } from '@/lib/safeErrorFields'
+import { limitRoute } from '@/lib/rateLimit/route'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
 
 /**
@@ -20,6 +21,8 @@ const empty = (status: number) => new Response(null, { status, headers: noStore 
 const readStatus = checkoutStatusReader({ gateway: mercadoPagoGateway, now: Date.now })
 
 export async function GET(request: Request): Promise<Response> {
+  const limited = await limitRoute('checkoutStatus', request)
+  if (limited) return limited
   const ref = refSchema.safeParse(new URL(request.url).searchParams.get('ref'))
   if (!ref.success) return empty(400)
   try {

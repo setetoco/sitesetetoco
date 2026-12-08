@@ -8,6 +8,7 @@ import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { versionOf } from '@/fields/checkoutVersion'
 import { DOUBLE_PAYMENT } from '@/lib/orderIssue'
+import { limitRoute } from '@/lib/rateLimit/route'
 import type { Cart } from '@/payload-types'
 
 /**
@@ -46,6 +47,8 @@ const fail = (status: number) => new Response(null, { status, headers: noStore }
 const reply = (attempt: CheckoutAttempt) => Response.json(attempt, { headers: noStore })
 
 export async function POST(request: Request): Promise<Response> {
+  const limited = await limitRoute('checkoutAttempt', request)
+  if (limited) return limited
   let body: unknown
   try {
     const text = await readBody(request, MAX_JSON_BODY_BYTES)

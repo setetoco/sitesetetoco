@@ -25,6 +25,7 @@ Ferramenta nova ou troca de ferramenta: proposta com motivo, alternativas e impa
 | Pagamento | Mercado Pago, API de Orders, SDK `mercadopago` no servidor; Card Payment Brick e `security.js` pelo script oficial (sem pacote) | 3.6.1 | Em uso (D-0010, D-0013) | [Mercado Pago](../06-integracoes/mercado-pago.md) |
 | Frete | Melhor Envio + ViaCEP por `fetch` direto (sem SDK) | — | Em uso | [Melhor Envio e ViaCEP](../06-integracoes/melhor-envio-e-viacep.md) |
 | Anti-robô | Cloudflare Turnstile pelo script oficial e `siteverify` (sem pacote) | — | Em uso; chaves reais no lançamento | [Turnstile](../06-integracoes/turnstile.md) |
+| Limite de pedidos por IP | `rate-limiter-flexible` (`RateLimiterPostgres`, tabela `rate_limits` no Postgres da loja; memória como reserva se o banco cair). Escolhido por não pedir serviço novo (Redis) e valer para vários servidores | 11.6.2 (fixo; publicado em 29/11/2026) | Em uso | `src/lib/rateLimit/` |
 | Datas do painel | Plugin próprio `src/plugins/adminDates.ts` (horário de São Paulo) | — | Em uso | [painel](../05-backend/painel-admin.md) |
 | Testes | Vitest + Testing Library + jsdom; Playwright + `@axe-core/playwright` | 4.1.0; 1.63.0 | Em uso | [testes](../07-qualidade/testes.md) |
 | Qualidade | ESLint (`eslint-config-next`), Prettier, knip | 9.39.5, 3, 6.43.0 | Em uso | [guardas](../07-qualidade/guardas.md), [convenções](convencoes.md) |
@@ -45,7 +46,7 @@ Versões lidas de `node_modules` em 08/12/2026. Onde o `package.json` usa `^`, a
 | Não usar | Por quê |
 | --- | --- |
 | Better Auth | O Payload já faz login |
-| Drizzle direto, pacote do Drizzle no `package.json` | O Payload gerencia o banco. Única exceção: o SQL da busca pelo `payload.db.drizzle` do adaptador, sempre com parâmetros (D-0002) |
+| Drizzle direto, pacote do Drizzle no `package.json` | O Payload gerencia o banco. Exceções: o SQL da busca pelo `payload.db.drizzle` do adaptador, sempre com parâmetros (D-0002), e a tabela `rate_limits`, declarada no schema do adaptador (`beforeSchemaInit`) e usada pelo `rate-limiter-flexible` com parâmetros |
 | TanStack Table | O painel do Payload já tem listas |
 | Cloudflare R2 | Pede cartão; as fotos ficam no Cloudinary |
 | Construir à mão o que uma ferramenta acima já faz | — |

@@ -1,5 +1,3 @@
-import { isIP } from 'node:net'
-
 import { readKey, type Env } from './envKey'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 
@@ -45,17 +43,6 @@ export function checkTurnstileAtStartup(env: Env = process.env): void {
       'Turnstile: chaves de TESTE em produção — o anti-robô não protege a loja. Troque pelas chaves reais antes de vender.',
     )
   }
-}
-
-/**
- * IP de quem fez o pedido, para o `siteverify` (opcional lá): `cf-connecting-ip`
- * ou o 1º item de `x-forwarded-for`. Ausente ou fora do formato → null.
- */
-export function requestIp(headers: Headers): string | null {
-  const ip = (
-    headers.get('cf-connecting-ip') ?? headers.get('x-forwarded-for')?.split(',')[0]
-  )?.trim()
-  return ip && isIP(ip) ? ip : null
 }
 
 /**

@@ -35,12 +35,13 @@ import { withPriceValidation } from '@/fields/price'
 import { shippingFields, withShippingValidation } from '@/fields/shippingData'
 import { withUniqueOptionValue, withVariantOptionsValidation } from '@/fields/variantOptions'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
-import { capInitiateBody } from '@/payments/mercadopago/initiateBodyCap'
+import { guardInitiate } from '@/payments/mercadopago/initiateGuard'
 import { brand } from '@/lib/brand'
 import { cloudinaryEnv } from '@/lib/cloudinaryEnv'
 import { melhorEnvioEnv } from '@/lib/shipping/env'
 import { mercadoPagoPublicKey } from '@/lib/mercadoPagoPublicKey'
 import { checkTurnstileAtStartup } from '@/lib/turnstile'
+import { limitWrites } from '@/lib/rateLimit/hooks'
 import { productHref } from '@/lib/product/href'
 import { adminDatesPlugin } from './adminDates'
 import { productSearchPlugin } from './search'
@@ -105,6 +106,8 @@ export const plugins: Plugin[] = [
     },
     formSubmissionOverrides: {
       labels: { singular: 'Envio de formulário', plural: 'Envios de formulário' },
+      // Formulário de contato: limite por IP no envio (src/lib/rateLimit/).
+      hooks: { beforeOperation: [limitWrites('contact')] },
       access: {
         delete: isAdmin,
         read: isAdmin,
@@ -235,6 +238,8 @@ export const plugins: Plugin[] = [
           // O segredo do convidado pelo cabeçalho, não pela URL (src/collections/Carts/).
           beforeOperation: [
             cartSecretFromHeader,
+            // Criar e editar o carrinho pela API: limite por IP (src/lib/rateLimit/).
+            limitWrites('cart', { onUpdate: true }),
             ...(defaultCollection.hooks?.beforeOperation ?? []),
           ],
           // Estoque e item à venda conferidos na escrita do cliente, antes do subtotal do
@@ -336,9 +341,9 @@ export const plugins: Plugin[] = [
       },
     },
   }),
-  // Depois do e-commerce, que cria o endpoint: teto de bytes no corpo do initiate do
-  // Mercado Pago (src/payments/mercadopago/initiateBodyCap.ts).
-  capInitiateBody,
+  // Depois do e-commerce, que cria o endpoint: limite por IP e teto de bytes no corpo do
+  // initiate do Mercado Pago (src/payments/mercadopago/initiateGuard.ts).
+  guardInitiate,
   // Depois do e-commerce, que cria a coleção `products` (src/plugins/search.ts).
   productSearchPlugin,
   adminDatesPlugin,

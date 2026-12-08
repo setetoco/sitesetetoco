@@ -9,6 +9,7 @@ import { shippingDays } from '@/lib/checkout/shippingCharge'
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { SHIPPING_SERVICES } from '@/lib/shipping/services'
+import { limitRoute } from '@/lib/rateLimit/route'
 import { cartCharge, PaymentError } from '@/payments/mercadopago/amount'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
 import { cancelPix } from '@/payments/mercadopago/initiatePayment'
@@ -53,6 +54,8 @@ const noStore = { 'Cache-Control': 'no-store' }
 const none = (status = 200) => Response.json({ reference: null }, { status, headers: noStore })
 
 export async function POST(request: Request): Promise<Response> {
+  const limited = await limitRoute('pixOpen', request)
+  if (limited) return limited
   let body: unknown
   try {
     // O maior pedido válido (endereço e contato no limite) cabe com folga no teto.

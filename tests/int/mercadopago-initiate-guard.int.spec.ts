@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { sql, type PostgresAdapter } from '@payloadcms/db-postgres'
 import { Order } from 'mercadopago'
 import {
   createLocalReq,
@@ -11,9 +12,10 @@ import {
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
 import { MAX_JSON_BODY_BYTES } from '@/lib/http/readBody'
+import { LIMITS, resetRateLimiters, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
 import type { Cart } from '@/payload-types'
 import config from '@/payload.config'
-import { capInitiateBody } from '@/payments/mercadopago/initiateBodyCap'
+import { guardInitiate } from '@/payments/mercadopago/initiateGuard'
 
 import { BUYER_CPF, checkoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
@@ -81,7 +83,7 @@ describe('envelope do endpoint initiate: teto de bytes antes de o plugin ler o c
       },
     }
     const other: Endpoint = { path: '/outro', method: 'post', handler: inner.handler }
-    const endpoints = capInitiateBody({ endpoints: [other, inner] } as never).endpoints!
+    const endpoints = guardInitiate({ endpoints: [other, inner] } as never).endpoints!
     return { read, other, inner, endpoint: endpoints.find((e) => e.path === PATH)!, endpoints }
   }
   const call = (endpoint: Endpoint, request: Request) =>
@@ -151,7 +153,7 @@ describe('envelope do endpoint initiate: teto de bytes antes de o plugin ler o c
     ['sem o initiate do Mercado Pago', [{ path: '/outro', method: 'post', handler: vi.fn() }]],
     ['com o initiate só em GET', [{ path: PATH, method: 'get', handler: vi.fn() }]],
   ])('%s → erro na subida (o teto não some calado)', (_, endpoints) => {
-    expect(() => capInitiateBody({ endpoints } as never)).toThrow(/initiate/)
+    expect(() => guardInitiate({ endpoints } as never)).toThrow(/initiate/)
   })
 
   test('o maior pedido válido (todo texto no limite, 3 bytes por caractere) cabe no teto com folga', () => {
@@ -288,6 +290,32 @@ describe('POST /api/payments/mercadopago/initiate de verdade (config da loja)', 
     expect(await response.json()).toMatchObject({ error: true, status: 403, code: 'turnstile' })
     expect(fetched).toHaveBeenCalledTimes(1)
     expect(created).not.toHaveBeenCalled()
+  })
+
+  test('limite por IP: passou dele → 429 no formato do pagamento, antes do corpo, do Turnstile e do MP', async () => {
+    vi.stubEnv('RATE_LIMITS_OFF', '0')
+    resetRateLimiters()
+    try {
+      const { fetched, created } = watch()
+      const ip = { 'x-forwarded-for': '192.0.2.77' }
+      for (let i = 0; i < LIMITS.payment.points; i++) {
+        expect((await send(JSON.stringify({}), ip)).status).not.toBe(429)
+      }
+      const blocked = await send(JSON.stringify(valid()), ip)
+      expect(blocked.status).toBe(429)
+      expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0)
+      expect(await blocked.json()).toEqual({ error: true, status: 429, message: TOO_MANY_REQUESTS })
+      expect(fetched).not.toHaveBeenCalled()
+      expect(created).not.toHaveBeenCalled()
+      // Outro IP segue para o plugin.
+      expect((await send(JSON.stringify({}), { 'x-forwarded-for': '192.0.2.78' })).status).not.toBe(
+        429,
+      )
+    } finally {
+      vi.unstubAllEnvs()
+      resetRateLimiters()
+      await (payload.db as unknown as PostgresAdapter).drizzle.execute(sql`delete from rate_limits`)
+    }
   })
 
   test('Local API: createLocalReq continua passando pelo envelope', async () => {
