@@ -4,7 +4,7 @@ import { Banner } from '@/blocks/Banner/config'
 import { Carousel } from '@/blocks/Carousel/config'
 import { ThreeItemGrid } from '@/blocks/ThreeItemGrid/config'
 import { generatePreviewPath } from '@/utilities/generatePreviewPath'
-import { adminOnly } from '@/access/adminOnly'
+import { isAdmin } from '@/access/isAdmin'
 import { Archive } from '@/blocks/ArchiveBlock/config'
 import { CallToAction } from '@/blocks/CallToAction/config'
 import { Content } from '@/blocks/Content/config'
@@ -37,10 +37,10 @@ export const Pages: CollectionConfig = {
   slug: 'pages',
   labels: { singular: 'Página', plural: 'Páginas' },
   access: {
-    create: adminOnly,
-    delete: adminOnly,
+    create: isAdmin,
+    delete: isAdmin,
     read: adminOrPublishedStatus,
-    update: adminOnly,
+    update: isAdmin,
   },
   admin: {
     group: 'Conteúdo',

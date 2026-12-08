@@ -23,7 +23,6 @@ import {
   revalidateShowcaseOnDelete,
 } from '@/collections/Products/revalidateShowcase'
 import { adminOrPublishedStatus } from '@/access/adminOrPublishedStatus'
-import { adminOnlyFieldAccess } from '@/access/adminOnlyFieldAccess'
 import { customerOnlyFieldAccess } from '@/access/customerOnlyFieldAccess'
 import { isAdmin } from '@/access/isAdmin'
 import { isDocumentOwner } from '@/access/isDocumentOwner'
@@ -145,7 +144,7 @@ export const plugins: Plugin[] = [
   }),
   ecommercePlugin({
     access: {
-      adminOnlyFieldAccess,
+      adminOnlyFieldAccess: isAdmin,
       adminOrPublishedStatus,
       customerOnlyFieldAccess,
       isAdmin,

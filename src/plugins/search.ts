@@ -10,7 +10,8 @@ import type {
   PayloadRequest,
 } from 'payload'
 
-import { adminOnlyFieldAccess } from '@/access/adminOnlyFieldAccess'
+import { isAdmin } from '@/access/isAdmin'
+import { publicAccess } from '@/access/publicAccess'
 import { normalizePhrase } from '@/lib/search/terms'
 import type { Product } from '@/payload-types'
 
@@ -84,7 +85,7 @@ const beforeSync: BeforeSync = async ({ originalDoc, req, searchDoc }) => {
 const LABELS: Record<string, string> = { title: 'Nome', priority: 'Prioridade', doc: 'Produto' }
 
 /** Só o admin lê `priority` e `searchText` (o texto é para a busca do servidor); a loja, só `title` e `doc`. */
-const adminOnlyRead = { read: adminOnlyFieldAccess }
+const adminOnlyRead = { read: isAdmin }
 
 const searchFields = ({ defaultFields }: { defaultFields: Field[] }): Field[] => [
   // sem o `docUrl` do plugin: escreve "Doc URL" fixo em inglês, e o campo `doc` já leva ao produto
@@ -120,7 +121,7 @@ export const productSearchPlugin = searchPlugin({
     access: {
       create: () => false,
       delete: () => false,
-      read: () => true,
+      read: publicAccess,
       update: () => false,
     },
     admin: {

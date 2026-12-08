@@ -5,7 +5,8 @@ import type {
   CollectionConfig,
 } from 'payload'
 
-import { adminOnly } from '@/access/adminOnly'
+import { isAdmin } from '@/access/isAdmin'
+import { publicAccess } from '@/access/publicAccess'
 import { revalidateStoreTag } from '@/lib/cacheTags'
 import { CATEGORY_ICONS } from '@/lib/categoryIcons'
 import {
@@ -50,10 +51,10 @@ const revalidateDeletedCategory: CollectionAfterDeleteHook<Category> = ({
 export const Categories: CollectionConfig = {
   slug: 'categories',
   access: {
-    create: adminOnly,
-    delete: adminOnly,
-    read: () => true,
-    update: adminOnly,
+    create: isAdmin,
+    delete: isAdmin,
+    read: publicAccess,
+    update: isAdmin,
   },
   admin: {
     useAsTitle: 'title',

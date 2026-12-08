@@ -1,6 +1,6 @@
 import type { Field } from 'payload'
 
-import { adminOnlyFieldAccess } from '@/access/adminOnlyFieldAccess'
+import { isAdmin } from '@/access/isAdmin'
 import { BR_STATES } from '@/lib/brStates'
 import { SHIPPING_SERVICES } from '@/lib/shipping/services'
 
@@ -69,7 +69,7 @@ export const contactFields: Field = {
       name: 'cpf',
       type: 'text',
       label: 'CPF',
-      access: { read: adminOnlyFieldAccess, update: adminOnlyFieldAccess },
+      access: { read: isAdmin, update: isAdmin },
     },
   ],
 }

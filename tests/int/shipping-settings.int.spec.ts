@@ -3,7 +3,7 @@ import type { Payload } from 'payload'
 import { Forbidden, getPayload, ValidationError } from 'payload'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
-import { adminOnly } from '@/access/adminOnly'
+import { isAdmin } from '@/access/isAdmin'
 import { shippingSettingsData } from '@/endpoints/seed'
 import { Shipping } from '@/globals/Shipping'
 import { cepSchema } from '@/lib/brFields'
@@ -34,8 +34,8 @@ describe('global shipping: configuração', () => {
       label: 'Frete',
       admin: { group: 'Catálogo' },
     })
-    expect(Shipping.access?.read).toBe(adminOnly)
-    expect(Shipping.access?.update).toBe(adminOnly)
+    expect(Shipping.access?.read).toBe(isAdmin)
+    expect(Shipping.access?.update).toBe(isAdmin)
     expect(Shipping.hooks?.afterChange ?? []).toEqual([])
   })
 

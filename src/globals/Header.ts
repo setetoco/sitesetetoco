@@ -1,7 +1,8 @@
 import type { Field, GlobalConfig, RelationshipFieldSingleValidation } from 'payload'
 import { relationship } from 'payload/shared'
 
-import { adminOnly } from '@/access/adminOnly'
+import { isAdmin } from '@/access/isAdmin'
+import { publicAccess } from '@/access/publicAccess'
 import { isExampleField } from '@/fields/isExample'
 import { link } from '@/fields/link'
 
@@ -64,8 +65,8 @@ export const Header: GlobalConfig = {
   slug: 'header',
   label: 'Cabeçalho',
   access: {
-    read: () => true,
-    update: adminOnly,
+    read: publicAccess,
+    update: isAdmin,
   },
   hooks: {
     afterChange: [revalidateGlobal('global_header')],

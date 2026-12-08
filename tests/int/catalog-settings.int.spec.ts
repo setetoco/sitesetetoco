@@ -3,7 +3,7 @@ import { getPayload, ValidationError } from 'payload'
 import { revalidateTag } from 'next/cache'
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
-import { adminOnly } from '@/access/adminOnly'
+import { isAdmin } from '@/access/isAdmin'
 import { Catalog } from '@/globals/Catalog'
 import { getCatalogSettings } from '@/lib/catalog/getCatalogSettings'
 import {
@@ -146,7 +146,7 @@ describe('global catalog: configuração', () => {
       label: 'Catálogo',
       admin: { group: 'Catálogo' },
     })
-    expect(Catalog.access?.update).toBe(adminOnly)
+    expect(Catalog.access?.update).toBe(isAdmin)
     expect(Catalog.access?.read?.({} as never)).toBe(true)
   })
 

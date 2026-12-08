@@ -1,3 +1,2 @@
-import type { Access } from 'payload'
-
-export const publicAccess: Access = () => true
+/** Leitura aberta a todos, inclusive o visitante sem login. */
+export const publicAccess = (): boolean => true

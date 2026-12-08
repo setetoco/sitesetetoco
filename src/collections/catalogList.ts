@@ -5,7 +5,8 @@ import type {
   Field,
 } from 'payload'
 
-import { adminOnly } from '@/access/adminOnly'
+import { isAdmin } from '@/access/isAdmin'
+import { publicAccess } from '@/access/publicAccess'
 import { revalidateStoreTag } from '@/lib/cacheTags'
 import { slugPt } from '@/fields/slug'
 import {
@@ -41,10 +42,10 @@ export const catalogList = ({
 }: CatalogListArgs): CollectionConfig => ({
   slug,
   access: {
-    create: adminOnly,
-    delete: adminOnly,
-    read: () => true,
-    update: adminOnly,
+    create: isAdmin,
+    delete: isAdmin,
+    read: publicAccess,
+    update: isAdmin,
   },
   admin: {
     defaultColumns: [

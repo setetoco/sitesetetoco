@@ -1,6 +1,6 @@
 import type { FieldHook, GlobalConfig } from 'payload'
 
-import { adminOnly } from '@/access/adminOnly'
+import { isAdmin } from '@/access/isAdmin'
 import { cepSchema } from '@/lib/brFields'
 import {
   DEFAULT_HANDLING_DAYS,
@@ -22,7 +22,7 @@ export const Shipping: GlobalConfig = {
   slug: 'shipping',
   label: 'Frete',
   admin: { group: 'Catálogo' },
-  access: { read: adminOnly, update: adminOnly },
+  access: { read: isAdmin, update: isAdmin },
   fields: [
     {
       name: 'originCep',

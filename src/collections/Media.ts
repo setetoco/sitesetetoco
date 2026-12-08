@@ -12,7 +12,8 @@ import {
 } from '@payloadcms/richtext-lexical'
 import { APIError, ValidationError } from 'payload'
 
-import { adminOnly } from '@/access/adminOnly'
+import { isAdmin } from '@/access/isAdmin'
+import { publicAccess } from '@/access/publicAccess'
 import { revalidateStoreTag } from '@/lib/cacheTags'
 
 /** Piso do docs/guia-fotos.md: produto 1200 × 1200, categoria 1200 × 900. A coleção não sabe o uso, então vale o menor. */
@@ -62,10 +63,10 @@ export const Media: CollectionConfig = {
   slug: 'media',
   labels: { singular: 'Mídia', plural: 'Mídias' },
   access: {
-    create: adminOnly,
-    delete: adminOnly,
-    read: () => true,
-    update: adminOnly,
+    create: isAdmin,
+    delete: isAdmin,
+    read: publicAccess,
+    update: isAdmin,
   },
   fields: [
     {

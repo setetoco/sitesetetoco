@@ -1,13 +1,5 @@
 import type { User } from '@/payload-types'
 
-export const checkRole = (allRoles: User['roles'] = [], user?: User | null): boolean => {
-  if (user && allRoles) {
-    return allRoles.some((role) => {
-      return user?.roles?.some((individualRole) => {
-        return individualRole === role
-      })
-    })
-  }
-
-  return false
-}
+/** O usuário tem ao menos um dos papéis pedidos. Sem usuário ou sem papel: `false`. */
+export const checkRole = (roles: User['roles'] = [], user?: User | null): boolean =>
+  Boolean(user?.roles?.some((role) => roles?.includes(role)))

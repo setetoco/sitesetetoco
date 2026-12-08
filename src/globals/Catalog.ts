@@ -1,6 +1,7 @@
 import type { GlobalConfig } from 'payload'
 
-import { adminOnly } from '@/access/adminOnly'
+import { isAdmin } from '@/access/isAdmin'
+import { publicAccess } from '@/access/publicAccess'
 import { validatePriceLimits, validateSynonymGroups } from '@/lib/catalog/settings'
 
 import { revalidateGlobal } from './hooks/revalidateGlobal'
@@ -20,8 +21,8 @@ export const Catalog: GlobalConfig = {
   label: 'Catálogo',
   admin: { group: 'Catálogo' },
   access: {
-    read: () => true,
-    update: adminOnly,
+    read: publicAccess,
+    update: isAdmin,
   },
   hooks: {
     afterChange: [revalidateGlobal('catalog')],

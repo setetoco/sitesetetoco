@@ -1,24 +1,9 @@
 import type { Access } from 'payload'
 
-import { checkRole } from '@/access/utilities'
+import { isAdmin } from '@/access/isAdmin'
 
-/**
- * The ID of the document matches that of the user or the user is an admin.
- *
- * Useful to allow users to manage their own account, but not others.
- */
-export const adminOrSelf: Access = ({ req: { user } }) => {
-  if (user) {
-    if (checkRole(['admin'], user)) {
-      return true
-    }
-
-    return {
-      id: {
-        equals: user.id,
-      },
-    }
-  }
-
-  return false
+/** O admin, ou o próprio usuário logado (só a conta dele). Visitante: nada. */
+export const adminOrSelf: Access = ({ req }) => {
+  if (isAdmin({ req })) return true
+  return req.user ? { id: { equals: req.user.id } } : false
 }

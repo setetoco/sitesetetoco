@@ -1,10 +1,8 @@
 import type { CollectionConfig } from 'payload'
 
-import { adminOnly } from '@/access/adminOnly'
-import { adminOnlyFieldAccess } from '@/access/adminOnlyFieldAccess'
+import { isAdmin } from '@/access/isAdmin'
 import { publicAccess } from '@/access/publicAccess'
 import { adminOrSelf } from '@/access/adminOrSelf'
-import { checkRole } from '@/access/utilities'
 
 import { ensureFirstUserIsAdmin } from './hooks/ensureFirstUserIsAdmin'
 
@@ -12,11 +10,11 @@ export const Users: CollectionConfig = {
   slug: 'users',
   labels: { singular: 'Usuário', plural: 'Usuários' },
   access: {
-    admin: ({ req: { user } }) => checkRole(['admin'], user),
+    admin: isAdmin,
     create: publicAccess,
-    delete: adminOnly,
+    delete: isAdmin,
     read: adminOrSelf,
-    unlock: adminOnly,
+    unlock: isAdmin,
     update: adminOrSelf,
   },
   admin: {
@@ -38,9 +36,9 @@ export const Users: CollectionConfig = {
       type: 'select',
       label: 'Perfil',
       access: {
-        create: adminOnlyFieldAccess,
-        read: adminOnlyFieldAccess,
-        update: adminOnlyFieldAccess,
+        create: isAdmin,
+        read: isAdmin,
+        update: isAdmin,
       },
       defaultValue: ['customer'],
       hasMany: true,

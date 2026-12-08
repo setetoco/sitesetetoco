@@ -2,8 +2,6 @@ import type { FieldAccess } from 'payload'
 
 import { checkRole } from '@/access/utilities'
 
-export const customerOnlyFieldAccess: FieldAccess = ({ req: { user } }) => {
-  if (user) return checkRole(['customer'], user)
-
-  return false
-}
+/** Campo que só o cliente logado (papel `customer`) usa. */
+export const customerOnlyFieldAccess: FieldAccess = ({ req: { user } }) =>
+  checkRole(['customer'], user)

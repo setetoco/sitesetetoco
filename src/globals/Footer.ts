@@ -1,6 +1,7 @@
 import type { GlobalConfig } from 'payload'
 
-import { adminOnly } from '@/access/adminOnly'
+import { isAdmin } from '@/access/isAdmin'
+import { publicAccess } from '@/access/publicAccess'
 import type { IconName } from '@/components/ui/icon'
 import { isExampleField } from '@/fields/isExample'
 import { link } from '@/fields/link'
@@ -20,8 +21,8 @@ export const Footer: GlobalConfig = {
   slug: 'footer',
   label: 'Rodapé',
   access: {
-    read: () => true,
-    update: adminOnly,
+    read: publicAccess,
+    update: isAdmin,
   },
   hooks: {
     afterChange: [revalidateGlobal('global_footer')],

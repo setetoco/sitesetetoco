@@ -1,15 +1,7 @@
 import type { Access } from 'payload'
 
-import { checkRole } from '@/access/utilities'
+import { isAdmin } from '@/access/isAdmin'
 
-export const adminOrPublishedStatus: Access = ({ req: { user } }) => {
-  if (user && checkRole(['admin'], user)) {
-    return true
-  }
-
-  return {
-    _status: {
-      equals: 'published',
-    },
-  }
-}
+/** O admin vê tudo, inclusive rascunho; os outros, só o publicado. */
+export const adminOrPublishedStatus: Access = ({ req }) =>
+  isAdmin({ req }) || { _status: { equals: 'published' } }
