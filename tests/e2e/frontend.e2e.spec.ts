@@ -19,6 +19,8 @@ test.describe('Frontend', () => {
   const userEmail = 'user@test.com'
   const userPassword = 'user'
   const startedAt = new Date()
+  /** Token do admin do `beforeAll`, para a API REST (ver `createVariantsAndProducts`). */
+  let adminToken = ''
 
   test.beforeAll(async ({ browser, request }) => {
     // A 1ª chamada ao Payload neste processo sobe o schema no Neon: pode passar de 30 s.
@@ -355,16 +357,21 @@ test.describe('Frontend', () => {
       console.log({ response })
     }
 
-    await request.post(`${baseURL}/api/users/login`, {
+    const login = await request.post(`${baseURL}/api/users/login`, {
       data: {
         email,
         password,
       },
     })
+    if (isAdmin) adminToken = ((await login.json()) as { token: string }).token
   }
 
   async function createVariantsAndProducts(page: Page, request: APIRequestContext) {
+    // Pelo token, como um cliente da API: o cookie de login só vale vindo da própria loja (a
+    // lista `csrf` do Payload), e o pedido do Playwright não manda `Origin`.
+    const adminAuth = { Authorization: `JWT ${adminToken}` }
     const variantType = await request.post(`${baseURL}/api/variantTypes`, {
+        headers: adminAuth,
       data: {
         name: 'brand',
         label: 'Brand',
@@ -381,6 +388,7 @@ test.describe('Frontend', () => {
     const [payload, figma] = await Promise.all(
       brands.map((option) =>
         request.post(`${baseURL}/api/variantOptions`, {
+        headers: adminAuth,
           data: {
             ...option,
             variantType: variantTypeID,
@@ -411,6 +419,7 @@ test.describe('Frontend', () => {
     const imageID: number = (await upload.json()).doc.id
 
     const productWithVariants = await request.post(`${baseURL}/api/products`, {
+        headers: adminAuth,
       data: {
         title: 'Test Product With Variants',
         slug: 'test-product-variants',
@@ -430,6 +439,7 @@ test.describe('Frontend', () => {
     const productID = createdWithVariants.doc.id
 
     await request.post(`${baseURL}/api/variants`, {
+        headers: adminAuth,
       data: {
         product: productID,
         variantType: variantTypeID,
@@ -443,6 +453,7 @@ test.describe('Frontend', () => {
     })
 
     await request.post(`${baseURL}/api/variants`, {
+        headers: adminAuth,
       data: {
         product: productID,
         variantType: variantTypeID,
@@ -458,6 +469,7 @@ test.describe('Frontend', () => {
     // Mais caro que o produto com variações e criado depois dele: a "Relevância" (mais novos
     // primeiro) o põe na frente, e só "Menor preço" o manda para trás (a ordem é testada).
     await request.post(`${baseURL}/api/products`, {
+        headers: adminAuth,
       data: {
         title: 'Test Product',
         slug: 'test-product',
@@ -471,6 +483,7 @@ test.describe('Frontend', () => {
     })
 
     await request.post(`${baseURL}/api/products`, {
+        headers: adminAuth,
       data: {
         title: 'No Inventory Product',
         slug: 'no-inventory-product',
