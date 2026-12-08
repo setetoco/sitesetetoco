@@ -52,6 +52,15 @@ afterEach(() => {
 })
 
 describe('/next/preview', () => {
+  test('PREVIEW_SECRET vazio no servidor: 403 mesmo com previewSecret vazio na URL', async () => {
+    vi.stubEnv('PREVIEW_SECRET', '')
+    authAs({ roles: ['admin'] })
+    const response = await preview({ path: PATH, previewSecret: '' })
+    expect(response.status).toBe(403)
+    expect(mocks.enable).not.toHaveBeenCalled()
+    expect(mocks.redirect).not.toHaveBeenCalled()
+  })
+
   test('sem login: 403 em português e o modo rascunho não liga', async () => {
     authAs(null)
     const response = await preview({ path: PATH, previewSecret: SECRET })

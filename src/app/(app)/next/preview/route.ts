@@ -28,7 +28,9 @@ export async function GET(req: NextRequest): Promise<Response> {
   const path = searchParams.get('path')
   const previewSecret = searchParams.get('previewSecret')
 
-  if (previewSecret !== process.env.PREVIEW_SECRET) {
+  // Segredo vazio no servidor nunca vale: `?previewSecret=` vazio passaria na comparação.
+  const expectedSecret = process.env.PREVIEW_SECRET
+  if (!expectedSecret || previewSecret !== expectedSecret) {
     return new Response(FORBIDDEN, { status: 403 })
   }
 
