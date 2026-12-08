@@ -9,7 +9,12 @@ A documentação está em migração para a estrutura abaixo (plano aprovado pel
 
 | Vou… | Leia |
 | --- | --- |
-| Começar qualquer trabalho | este índice, o [glossário](glossario.md), o [escopo](escopo.md) e o [roadmap](roadmap.md) |
+| Começar qualquer trabalho | este índice, o [glossário](glossario.md), a [visão](01-produto/visao.md), o [escopo](01-produto/escopo.md) e o [roadmap](02-planejamento/roadmap.md) |
+| Mexer em preço, pagamento, estoque ou frete | [regras de negócio](01-produto/regras-de-negocio.md) |
+| Mexer num fluxo que atravessa telas | [jornadas](01-produto/jornadas.md) |
+| Saber o que falta numa etapa | [pendências](02-planejamento/pendencias.md) |
+| Mexer em conta, chave ou hospedagem de produção | [lançamento](02-planejamento/lancamento.md) |
+| Mudar algo que já foi decidido | [decisões](10-decisoes/README.md) |
 | Mexer em tela, texto ou componente | [design](design.md) |
 | Mexer em pacote ou ferramenta | [stack](stack.md) |
 | Escrever ou mudar um doc | [guia de escrita](09-engenharia/documentacao.md) |
@@ -35,13 +40,21 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 
 ## Docs
 
-### Base
+### Regra (estrutura nova)
 
-| Doc | Para quê | Estado |
-| --- | --- | --- |
-| [README.md](README.md) | Este índice | regra |
-| [glossario.md](glossario.md) | Termos da casa | regra |
-| [09-engenharia/documentacao.md](09-engenharia/documentacao.md) | Como escrever um doc; os 4 modelos | regra |
+| Doc | Para quê |
+| --- | --- |
+| [README.md](README.md) | Este índice |
+| [glossario.md](glossario.md) | Termos da casa |
+| [01-produto/visao.md](01-produto/visao.md) | O que a loja é, para quem, o que nunca faz |
+| [01-produto/escopo.md](01-produto/escopo.md) | O que entra na 1ª venda |
+| [01-produto/regras-de-negocio.md](01-produto/regras-de-negocio.md) | Números e regras comerciais |
+| [01-produto/jornadas.md](01-produto/jornadas.md) | Caminho do cliente e do dono, tela a tela |
+| [02-planejamento/roadmap.md](02-planejamento/roadmap.md) | Etapas e estado de cada uma |
+| [02-planejamento/pendencias.md](02-planejamento/pendencias.md) | Tudo que falta, com ID |
+| [02-planejamento/lancamento.md](02-planejamento/lancamento.md) | Checklist e bloqueios do lançamento |
+| [09-engenharia/documentacao.md](09-engenharia/documentacao.md) | Como escrever um doc; os modelos |
+| [10-decisoes/README.md](10-decisoes/README.md) | Registro de decisões do dono |
 
 ### Em migração
 
@@ -49,8 +62,6 @@ Continuam valendo até o conteúdo ir para a pasta nova; então viram uma págin
 
 | Doc | Para quê | Vai para |
 | --- | --- | --- |
-| [escopo.md](escopo.md) | O que entra na 1ª venda | `01-produto/` |
-| [roadmap.md](roadmap.md) | Etapas e notas pendentes | `02-planejamento/` |
 | [stack.md](stack.md) | Ferramentas e pacotes | `09-engenharia/`, `06-integracoes/`, `03-arquitetura/` |
 | [design.md](design.md) | Regras de visual, texto e acessibilidade | `04-frontend/` |
 | [guia-fotos.md](guia-fotos.md) | Guia de fotos para o dono | `04-frontend/` |
@@ -58,6 +69,15 @@ Continuam valendo até o conteúdo ir para a pasta nova; então viram uma págin
 | [prototypes/](prototypes/) | Os 6 protótipos HTML de referência | `04-frontend/` |
 | [claude-tools.md](claude-tools.md) | Ferramentas do Claude Code | `09-engenharia/`, na última etapa do projeto |
 | [../src/fonts/FONTES.md](../src/fonts/FONTES.md) | Origem e recorte das fontes | `04-frontend/` |
+
+### Páginas "mudou para"
+
+Mantidas porque o `CLAUDE.md` e comentários do código ainda citam o caminho antigo.
+
+| Doc | Aponta para |
+| --- | --- |
+| [escopo.md](escopo.md) | `01-produto/escopo.md` |
+| [roadmap.md](roadmap.md) | `02-planejamento/` |
 
 ### Histórico
 

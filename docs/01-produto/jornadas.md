@@ -1,0 +1,47 @@
+# Jornadas
+
+> Objetivo: mostrar o caminho do cliente e do dono pela loja, tela a tela. · Ler antes de: mexer numa tela ou num fluxo que atravessa telas. · Fonte de verdade de: a ordem das telas e as rotas de cada passo.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0.
+
+As regras de cada tela estão no [design](../design.md); as de dinheiro, em [regras de negócio](regras-de-negocio.md).
+
+## Cliente: da vitrine ao pedido
+
+```mermaid
+flowchart LR
+  H["Home /"] --> C["Categoria /categoria/slug"]
+  H --> B["Busca /shop?q="]
+  C --> P["Produto /produto/slug"]
+  B --> P
+  P --> K["Carrinho /carrinho"]
+  K --> E["Entrega /checkout/entrega"]
+  E --> G["Pagamento /checkout/pagamento"]
+  G --> F["Confirmação /checkout/confirmacao/ref"]
+```
+
+| Passo | Rota | Arquivo | O que acontece |
+| --- | --- | --- | --- |
+| Home | `/` | `src/app/(app)/page.tsx` | Blocos montados no painel (página `home`) e vitrine de produtos |
+| Catálogo | `/shop`, `/categoria/<slug>` | `src/app/(app)/shop/page.tsx`, `src/app/(app)/categoria/[slug]/page.tsx` | Filtros, ordenação e busca (`/shop?q=`); sugestões em `/busca/sugestoes` |
+| Produto | `/produto/<slug>` | `src/app/(app)/produto/[slug]/page.tsx` | Variações, fotos, preço, frete pelo CEP, adicionar ao carrinho |
+| Carrinho | `/carrinho` (e o mini-carrinho) | `src/app/(app)/carrinho/page.tsx` | Quantidades, estoque ao vivo, cálculo do frete |
+| Entrega | `/checkout/entrega` (`/checkout` redireciona) | `src/app/(app)/checkout/entrega/page.tsx` | Contato, CPF, endereço e escolha do frete |
+| Pagamento | `/checkout/pagamento` | `src/app/(app)/checkout/pagamento/page.tsx` | Pix (QR e copia e cola) ou cartão (Brick do Mercado Pago), anti-robô |
+| Confirmação | `/checkout/confirmacao/<ref>` | `src/app/(app)/checkout/confirmacao/[ref]/page.tsx` | Estado do pagamento lido no servidor; número do pedido quando pago |
+
+## Cliente: depois da compra
+
+| Passo | Rota | Arquivo | Estado |
+| --- | --- | --- | --- |
+| Acompanhar pedido (convidado) | `/find-order` → link por e-mail → `/orders/<id>` | `src/app/(app)/find-order/page.tsx` | Tela do template; refeita na etapa 13; o e-mail depende da etapa 12 |
+| Conta | `/login`, `/create-account`, `/forgot-password`, `/account`, `/account/addresses`, `/orders` | `src/app/(app)/(account)/` e pastas de mesmo nome | Telas do template; refeitas na etapa 13 |
+
+## Dono: painel
+
+| Tarefa | Onde | Estado |
+| --- | --- | --- |
+| Cadastrar produtos, variações, fotos | `/admin`, coleções `products`, `variants`, `media` | Pronto (etapas 2, 3, 8) |
+| Montar a home, cabeçalho, rodapé | Página `home`, globais `header` e `footer` | Pronto (etapa 6) |
+| Configurar frete e busca | Globais "Frete" (`shipping`) e "Catálogo" (`catalog`) | Pronto (etapas 7, 10) |
+| Ver pedidos e comprar etiqueta | Coleção `orders`; etiqueta no painel do Melhor Envio | Tela de pedidos na etapa 14 |
+| Reembolsar | Painel do Mercado Pago, à mão | Automação na etapa 15 |

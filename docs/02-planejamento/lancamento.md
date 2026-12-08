@@ -1,0 +1,72 @@
+# Lançamento
+
+> Objetivo: checklist único do que precisa estar pronto antes da compra real (etapa 24) e do lançamento (etapa 25). · Ler antes de: a etapa 24, ou qualquer mudança em conta, chave ou hospedagem de produção. · Fonte de verdade de: os bloqueios de lançamento.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0.
+
+A etapa 24 não fecha com nenhum item aberto. IDs seguem o [registro de pendências](pendencias.md).
+
+## Bloqueios de lançamento
+
+| ID | Bloqueio | Etapa que resolve |
+| --- | --- | --- |
+| P-1201 | Adaptador de e-mail ligado (sem ele, o e-mail do cliente vai para o log e o link do pedido não chega) | 12 |
+| P-1601 | Migrações do banco ligadas (sem elas não há deploy) | 16 |
+| P-1701 | Limite de chamadas por IP nas rotas públicas do checkout, do carrinho e da busca (decisão do dono, 07/12/2026) | 17 |
+| P-2409 | Parcelamento vendedor (sem juros para o cliente) até 3x ligado na conta real do Mercado Pago (decisão do dono, 07/12/2026) | 24 |
+
+## Loja
+
+| ID | Item | Onde |
+| --- | --- | --- |
+| P-2401 | `pnpm check:launch` sai 0 (sobras do template; lista abaixo). O que existe só no banco (menus e páginas do painel) é conferido à mão | `scripts/launch/` |
+| P-2402 | Apagar `src/endpoints/seed/homeExamples.ts` (textos fictícios do protótipo) e o que o usa no seed | `src/endpoints/seed/` |
+| P-2403 | Revisar o título "Proteção" do bloco "Compre por finalidade": veio do protótipo, mas conflita com "Bloqueia publicação" (promessa de resultado espiritual) | `docs/design.md` |
+| P-2404 | Botão dourado do hero, mantido por fidelidade ao protótipo, embora o dourado seja a ação de compra: o dono pode rever | `docs/design.md` (Componentes 2) |
+| P-2405 | Um padrão só de nome de pasta em `src/components` e o que ficar de `src/utilities` vai para `src/lib` (decisão do dono, 01/12/2026). Entra na reorganização do código | `src/components/`, `src/utilities/` |
+| P-2406 | Desconto do Pix e parcelas: decisão final com as taxas do painel (hoje provisórios) | `PAYMENT` em `src/lib/payment.ts` |
+| P-2407 | O banco de produção tem um admin antes de o cadastro público abrir (o 1º cadastro vira admin: `ensureFirstUserIsAdmin`) | `src/collections/Users/hooks/ensureFirstUserIsAdmin.ts` |
+
+## Mercado Pago (conta real)
+
+| ID | Item |
+| --- | --- |
+| P-2408 | Ativar as credenciais de produção da aplicação da conta real (Suas integrações → Credenciais → Produção: setor, site e aceite dos termos; [guia oficial](https://www.mercadopago.com.br/developers/pt/docs/checkout-api-orders/go-to-production)) |
+| P-2409 **L** | Parcelamento vendedor até 3x ligado. Sem ele, o cliente paga juros numa compra anunciada "sem juros" (no teste, provado em 05/12/2026) |
+| P-2410 | Credenciais `APP_USR-` da conta real no ambiente de produção e no MCP do Mercado Pago (a mesma conta nos dois) |
+| P-2411 | Webhook com a URL fixa de produção em HTTPS (`https://<domínio>/api/payments/mercadopago/webhooks`), no modo produção, evento "Order (Mercado Pago)", e a chave secreta nova no ambiente |
+| P-2412 | Escolher o prazo de recebimento do cartão (na hora, 14 ou 30 dias) |
+| P-2413 | Conferir a conta pela API, não pelo prefixo da chave (teste e produção são `APP_USR-`): a conta de teste traz `test_user` em `GET /users/me`. Reprovar conta de teste em produção (hoje `src/lib/mercadoPagoPublicKey.ts` só exige que a chave exista; o `check:launch` não confere). O `test:net` já se recusa a rodar sem a marca (`tests/helpers/mercadopagoTestAccount.ts`) |
+| P-2414 | O centavo das parcelas: em 3x de R$ 45,34 o pagamento registrou R$ 45,33 e a order R$ 45,34 (05/12/2026). A loja confere pelo total da order; ver como aparece no painel e no repasse |
+| P-2415 | Chave Pix cadastrada na conta de produção; 3-D Secure desligado (a loja não envia 3DS): ligar se a recusa por segurança for alta |
+| P-2416 | Rodar o checklist oficial de qualidade do Mercado Pago (MCP `quality_checklist`) com as credenciais de produção, antes da compra real |
+
+## Turnstile (anti-robô)
+
+| ID | Item |
+| --- | --- |
+| P-2417 | Chaves reais na hospedagem. Com as de teste, a produção só avisa na subida (`checkTurnstileAtStartup` em `src/lib/turnstile.ts`): o `check:launch` deve reprovar chave de teste em produção |
+
+## Melhor Envio (frete)
+
+| ID | Item |
+| --- | --- |
+| P-2418 | Trocar para a conta oficial: `MELHOR_ENVIO_TOKEN` de produção, `MELHOR_ENVIO_ENV=production` e `MELHOR_ENVIO_CONTACT_EMAIL` com o e-mail da loja, na configuração do servidor (nunca no arquivo de ambiente local). Dev e testes usam o sandbox com um e-mail só de testes (decisão do dono, 13/11/2026) |
+| P-2419 | Anotar a validade do token de produção (o do sandbox vence em 13/11/2027) e ligar o alerta P-1902 |
+| P-2420 | Trocar no painel ("Frete") o CEP de origem do seed (`09010000`) pelo CEP real de onde os pacotes saem |
+| P-2421 | O `check:launch` deve reprovar `MELHOR_ENVIO_ENV=sandbox` em produção (hoje `src/lib/shipping/env.ts` aceita os dois) |
+| P-2422 | Feriados da origem (`originHolidays` em `src/lib/shipping/deliveryDate.ts`) valem para Santo André: rever se a cidade de postagem mudar |
+| P-2423 | Orientar o dono a não configurar acréscimo de dias ou de preço no painel do Melhor Envio (a regra fica no código e no painel da loja) |
+
+## Sobras do template (o que o `check:launch` acusa)
+
+O `pnpm check:launch` varre `src/`, `tests/`, `public/`, os arquivos de configuração da raiz e o arquivo de ambiente local. Fica fora do `test:int` de propósito. Contagem por data no [histórico do roadmap](../roadmap-historico.md).
+
+| Categoria | O que falta sair |
+| --- | --- |
+| Stripe | Nada: saiu na etapa 5; o detector continua vigiando |
+| Marca do Payload | E-mail `dev@payloadcms.com` do usuário de teste (`tests/helpers/seedUser.ts`), remetente `demo@payloadcms.com` do formulário de contato, `description` do `package.json`, `README.md`, e `COMPANY_NAME`, `SITE_NAME`, `TWITTER_CREATOR`, `TWITTER_SITE` do exemplo no ambiente |
+| Fora do Brasil | Estados americanos em `src/blocks/Form/State/options.ts`; USD no `README.md`; o detector também acusa `London` e país diferente de BR |
+| Banco do template | `mongodb` no `README.md` |
+| Navegação do template | Título "Find my order" da página (`FindOrderForm`) e a opção "Payload" de um e2e (`tests/e2e/frontend.e2e.spec.ts`) |
+| Exemplo do protótipo | `BEMVINDO`, CNPJ e WhatsApp fictícios e o "+12 mil" em `src/endpoints/seed/homeExamples.ts` (P-2402) |
+| Texto em inglês | Telas do template ainda não refeitas (conta, pedidos, login, criar conta, esqueci a senha, endereços, formulários do CMS). Exceção só na própria linha, com motivo: `// check-launch-ok: <motivo>` (nunca para Stripe, marca, fora do Brasil, banco ou navegação do template) |

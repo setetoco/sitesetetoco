@@ -1,0 +1,60 @@
+# Regras de negócio
+
+> Objetivo: reunir num lugar os números e as regras comerciais da loja. · Ler antes de: mexer em preço, pagamento, estoque, frete ou pedido. · Fonte de verdade de: as regras; os números vivem no código citado em cada linha.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0.
+
+O código é a fonte dos números. Esta página diz o que cada um significa e onde ele mora; mudou o número, muda o código e esta página no mesmo commit.
+
+## Dinheiro
+
+| Regra | Valor hoje | Onde |
+| --- | --- | --- |
+| Moeda | Real (BRL), formato R$ 1.234,56 | `src/lib/locale.ts` |
+| Preços | Em centavos inteiros | `withPriceValidation` em `src/fields/price.ts` |
+| Publicar produto ou variação | Preço ativo, inteiro e maior que zero; rascunho pode ficar sem preço | `withPriceValidation` |
+| Produto com variações | Também tem preço: é o "a partir de" quando nenhuma variação está à venda; com alguma à venda, vale a menor | `withPriceValidation`, `lowestPriceCents` |
+| Desconto no Pix | 5%, só nos produtos; o frete entra cheio; meio centavo arredonda para cima | `PAYMENT.pixDiscountPercent`, `pixPrice`, `orderTotals` em `src/lib/payment.ts` |
+| Parcelas | Até 3x sem juros, parcela mínima R$ 5,00; a parcela mostrada arredonda para baixo e os centavos que sobram vão numa parcela | `PAYMENT.maxInstallments`, `PAYMENT.minInstallmentCents`, `installmentPlan` |
+| Total do pedido | Produtos + frete; total no Pix = produtos com desconto + frete | `orderTotals` |
+| Validade do Pix | 60 minutos | `PAYMENT.pixExpirationMinutes` |
+| Boleto | Não há (depois da 1ª venda) | [escopo](escopo.md) |
+
+Desconto do Pix e parcelas são **provisórios**: a decisão final é antes do lançamento, com as taxas do painel do Mercado Pago (etapa 24). No lançamento, o parcelamento sem juros precisa estar ligado na conta real do Mercado Pago (bloqueio de lançamento).
+
+## Pagamento e pedido
+
+1. Só Mercado Pago: Pix e cartão de crédito.
+2. O valor é sempre recalculado no servidor, a partir do banco. O que a tela manda nunca define o preço.
+3. O pedido nasce só no servidor, ao liquidar um pagamento lido no Mercado Pago (`settlePayment` em `src/payments/mercadopago/settle.ts`). O navegador nunca confirma pagamento. Quem liquida: o webhook, a conciliação de `/checkout/estado`, um novo pagamento do mesmo carrinho e o `/checkout/pix-aberto` (detalhes em [glossário](../glossario.md), "Liquidar").
+4. O pagamento tira do carrinho só o que pagou. Se sobrar item, o carrinho segue aberto e pode ser pago de novo, como compra nova. Se nada sobrar, o carrinho vira comprado.
+5. Estoque: a baixa é item a item e nunca fica negativa. Faltou estoque num pagamento aprovado: o pedido nasce marcado "sem estoque — reembolsar" (`STOCK_ISSUE` em `src/lib/orderIssue.ts`).
+6. Carrinho pago duas vezes: o segundo pedido nasce marcado "pagamento em dobro — reembolsar" (`DOUBLE_PAYMENT`), sem mexer no carrinho nem no estoque.
+7. Reembolso, hoje, é feito à mão no painel do Mercado Pago (etapa 15 automatiza).
+8. O pedido guarda o nome e o preço do item na hora da compra; telas e e-mails mostram esses dados, não o produto atual.
+9. O CPF do comprador é guardado na tentativa e no pedido; só o admin lê.
+
+## Estoque e catálogo
+
+| Regra | Onde |
+| --- | --- |
+| Estoque nunca negativo | `tests/int/product-model.int.spec.ts` |
+| Produto publicado precisa de foto | `tests/int/product-model.int.spec.ts` |
+| Variação tem exatamente uma opção para cada tipo de variação do produto, e nenhuma de outro tipo | `src/fields/variantOptions.ts` |
+| SKU único dentro de produtos e dentro de variações (não entre os dois) | `tests/int/product-model.int.spec.ts` |
+| 8 categorias iniciais; a lista do painel é a fonte de verdade | `CATEGORIES` em `src/lib/categories.ts` (só seed) |
+| Foto: JPEG, PNG ou WebP, mínimo 1200 × 900 px | `src/collections/Media.ts` |
+
+## Frete
+
+| Regra | Valor hoje | Onde |
+| --- | --- | --- |
+| Transportadora | Correios PAC e SEDEX, cotados pelo Melhor Envio | `SHIPPING_SERVICES` em `src/lib/shipping/services.ts` |
+| CEP de origem | Configurado no painel ("Frete") | `src/globals/Shipping.ts` |
+| Dias para postar | 0 a 30 dias úteis, somados ao prazo do serviço | `MAX_HANDLING_DAYS`, `deliveryWindow` em `src/lib/shipping/deliveryDate.ts` |
+| Prazo | Dias úteis, sem feriados nacionais e os da cidade de origem | `brazilNationalHolidays`, `originHolidays` |
+| Cotação | Só no servidor; preço e prazo do Melhor Envio, cidade pelo ViaCEP | `quoteCart` em `src/lib/shipping/quote.ts` |
+
+## Conteúdo
+
+- Conteúdo de exemplo (selo EXEMPLO) nunca aparece em produção (`isExample`, ver [glossário](../glossario.md)).
+- Sem dado real, o bloco some: nada de seção vazia nem número inventado.

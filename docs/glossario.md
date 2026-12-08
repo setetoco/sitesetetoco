@@ -9,8 +9,8 @@ Cada termo diz onde ele vive no código (arquivo + símbolo). Termo novo entra a
 
 | Termo | Significado |
 | --- | --- |
-| 1ª venda | O escopo mínimo para a loja fazer a primeira venda real. Só ele é construído agora ([escopo](escopo.md)). |
-| Etapa | Um bloco do [roadmap](roadmap.md), numerado (ex.: etapa 11, checkout). A etapa atual é a primeira sem ✅. |
+| 1ª venda | O escopo mínimo para a loja fazer a primeira venda real. Só ele é construído agora ([escopo](01-produto/escopo.md)). |
+| Etapa | Um bloco do [roadmap](02-planejamento/roadmap.md), numerado (ex.: etapa 11, checkout). A etapa atual é a primeira sem ✅. |
 | Fase | Grupo de etapas do roadmap (A Fundação … F Lançamento). Não confundir com as fases da migração dos docs. |
 | Pronto | A lista de verificações que toda etapa cumpre antes de fechar (seção "Pronto" do `CLAUDE.md`). |
 | Dono | O dono da loja. Decide escopo, textos para o cliente, dinheiro e tudo que não se desfaz. |

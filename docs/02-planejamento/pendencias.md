@@ -1,0 +1,248 @@
+# Pendências
+
+> Objetivo: registro único de tudo que falta, por etapa, com ID e status. · Ler antes de: começar ou fechar uma etapa. · Fonte de verdade de: o que está pendente.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0.
+
+Cada pendência tem um ID fixo `P-EENN` (EE = etapa que resolve, NN = ordem). O ID nunca é reaproveitado. Ao resolver: status `feita` com o commit; ao desistir: `descartada` com o motivo. Pendência nova entra na etapa que vai resolvê-la. As de 11.1 são do checkout e ficam detalhadas no [plano da etapa 11.1](../superpowers/plans/2026-12-07-organizacao-checkout.md).
+
+Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = bloqueia o lançamento.
+
+## Resumo
+
+| Etapa | Pendências | Bloqueiam o lançamento |
+| --- | --- | --- |
+| 11 Checkout (fechamento) | 4 | — |
+| 11.1 Organização do checkout | 6 | — |
+| 12 E-mails de pedido | 6 | 1 (P-1201) |
+| 13 Conta do cliente | 16 | — |
+| 14 Admin | 14 | — |
+| 15 Estorno e reembolso | 6 | — |
+| 16 Migrações do banco | 7 | 1 (P-1601) |
+| 17 Segurança | 10 | 1 (P-1701) |
+| 18 SEO técnico | 3 | — |
+| 19 Sentry e PostHog | 11 | — |
+| 20 Testes, CI e performance | 27 | — |
+| 21 Políticas e LGPD | 5 | — |
+| 22 Produtos reais | 6 | — |
+| 23 Domínio e hospedagem | 4 | — |
+| 24 Checklist e compra real | ver [lançamento](lancamento.md) | todas |
+| Ao atualizar o Payload | 3 | — |
+
+## 11 — Checkout (fechamento)
+
+A etapa fechou enxuta por decisão do dono (07/12/2026, D-0014); estes são os passos de fechamento que faltam. O checkout ficou para o fim do plano geral de organização (D-0022).
+
+| ID | O que falta | Onde |
+| --- | --- | --- |
+| P-1101 | Decisão do dono sobre o LCP da página de produto (2432–2452 ms, meta 2500 ms). A opção medida `experimental.inlineCss` reprova o teste que impede o CSS da loja no painel. Nunca subir a meta. | `tests/perf/product.perf.spec.ts`, `tests/perf/not-found.prod.spec.ts`; medições em `docs/progress.md` ("CLOSING ITEM 3") |
+| P-1102 | Proposta ao dono de uma regra para o `test:net` (fechamento, passo 4) | `vitest.net.config.mts` |
+| P-1103 | "Pronto" inteiro e a revisão final de pagamento, incluindo o commit `df2e411` | `CLAUDE.md`, seção "Pronto" |
+| P-1104 | Perguntar ao dono a ordem do merge na `main` (ele faz o merge) | ramo `etapa-11-checkout` |
+
+## 11.1 — Organização do checkout
+
+Detalhe, tabelas de itens e regras no [plano da etapa 11.1](../superpowers/plans/2026-12-07-organizacao-checkout.md). Os números de linha daquele plano são de 03/12/2026: reler no código antes de mexer.
+
+| ID | O que falta | Seção do plano |
+| --- | --- | --- |
+| P-1111 | Dividir `src/payments/mercadopago/initiatePayment.ts` (939 linhas): 1 commit só de movimento, depois as simplificações | 1 |
+| P-1112 | 503 "Estamos conferindo seu pagamento anterior": rota só de leitura `/checkout/anterior` (opção 1 do dono); a regra de "quem liquida" do `CLAUDE.md` e o limite por IP (P-1701) ganham a rota | 2 |
+| P-1113 | Validade do pagamento pendente numa regra só, incluindo a troca de CEP no meio do "Pagar" | 2 |
+| P-1114 | Blocos B, C e D do G11b (testes) e o G11d (helpers de teste repetidos, `axe-core` como dependência de desenvolvimento) | 3 |
+| P-1115 | Dividir os 4 arquivos de teste grandes (mesma contagem de testes antes e depois) | 4 |
+| P-1116 | G12: comentários e docs do checkout; os Minors adiados no fechamento da etapa 11 | 5 e seguintes |
+
+## 12 — E-mails de pedido
+
+| ID | O que falta | Onde | Origem |
+| --- | --- | --- | --- |
+| P-1201 **L** | Ligar um adaptador de e-mail. Sem ele, o Payload usa o `consoleEmailAdapter`, que escreve no log "To: <e-mail do cliente>" a cada envio, e o link de acesso ao pedido nunca chega ao cliente. | `email` comentado em `src/payload.config.ts` | etapa 11, revisão da Tarefa 20E |
+| P-1202 | O e-mail mostra o nome e o preço gravados no item do pedido, não o produto atual | `src/fields/itemSnapshot.ts` | etapa 5 (05/11/2026) |
+| P-1203 | A mensagem `CONFIRMING` ("Seu pagamento está sendo confirmado. Não pague de novo.") pode voltar a citar o e-mail quando o e-mail de pedido existir | `CONFIRMING` em `src/payments/mercadopago/initiatePayment.ts` | etapa 11 (24/11/2026) |
+| P-1204 | O e-mail confirma o pedido e substitui, na Confirmação, o "Anote o número do pedido para falar com a loja." | `NOTE` em `src/components/Checkout/ConfirmationView.tsx` | etapa 11 |
+| P-1205 | O e-mail do pedido com Pix pendente leva o link da Confirmação (`/checkout/confirmacao/<referência>`), que mostra o QR até a validade; hoje nenhuma tela leva a ela com o Pix pendente | `src/app/(app)/checkout/confirmacao/[ref]/page.tsx` | decisão do dono, 07/12/2026 |
+| P-1206 | Quem paga o Pix no app do banco e fecha a aba antes de a Confirmação ver "pago" nunca vê o número do pedido: o e-mail leva o número e o link de acompanhamento | `src/components/Cart/PurchasedCartWatch.tsx` | revisão 11D, decisão do dono (03/12/2026) |
+
+## 13 — Conta do cliente
+
+Objetivo da etapa: refazer as telas de conta e pedidos do template. As telas de pedido mostram o nome e o preço gravados no item do pedido, não o produto atual.
+
+| ID | O que falta | Onde | Origem |
+| --- | --- | --- | --- |
+| P-1301 | Checkout com login e endereço salvo; hoje o cliente logado só ganha o e-mail da conta, travado, e o endereço é sempre digitado | `useAuth` em `src/components/Checkout/DeliveryForm/index.tsx` | etapa 11 |
+| P-1302 | Saem `FormItem`, `FormError` e `Message` do template; os campos refeitos usam o `Field`/`BrField` da loja | `src/components/forms/`, `src/components/Message/`, `src/blocks/Form/` | etapa 11, decisão do dono (01/12/2026) |
+| P-1303 | A tela de pedido e o seed ainda usam o `shippingAddress` do plugin; mostrar o grupo `delivery` gravado pelo checkout | `src/app/(app)/(account)/orders/[id]/page.tsx`, `src/endpoints/seed/index.ts`, `deliveryFields` em `src/fields/checkoutData.ts` | etapa 11 |
+| P-1304 | Depois da última página do template refeita: saem as variantes `default`, `outline`, `ghost`, `nav` e os tamanhos `default`/`clear` do botão; os namespaces padrão do Tailwind são desligados em `tokens.css`; `tests/helpers/guarded.ts` passa a vigiar todo o `src/` | `src/components/ui/button.tsx`, `src/app/(app)/tokens.css` | etapas 6 a 13 |
+| P-1305 | Junção do carrinho no login (o app ainda não a chama): recusar quando a marca de pagamento em andamento do convidado vale; registrar no log a falha ao esvaziar o convidado; origem igual ao destino → sucesso sem chamar o plugin | `src/collections/Carts/refuseMergeWithPayment.ts` | revisão de pagamento da etapa 11 (07/12/2026) |
+| P-1306 | A junção confere se o carrinho de convidado tem tentativa que ainda pode cobrar, mas não o trava até o plugin terminar; um pagamento criado nesse instante (outra aba) deixa itens nos dois carrinhos. Travar ou avisar | `src/collections/Carts/refuseMergeWithPayment.ts` | revisão do Codex (09/11/2026) |
+| P-1307 | Ao ligar o login com carrinho (`onLogin`/`mergeCart` do provider, hoje não chamados): (a) o join `cart` de usuários não filtra carrinho comprado; (b) o provider engole o 409 da junção recusada; (c) conta sem carrinho recebe o carrinho de convidado com Pix pendente ou comprado | `src/collections/Users/index.ts` (campo `cart`) | `/code-review` (09/11/2026) |
+| P-1308 | A junção não confere estoque (a conta pode passar do estoque e travar o "Finalizar compra"); conferir de ponta a ponta. O `guardCartStock` deve conferir só as linhas novas ou mudadas, não todas | `src/collections/Carts/guardCartStock.ts` (`context.cartMerge`) | etapa 9, revisão do Codex (11/11/2026) |
+| P-1309 | Faxina das molduras do template: saem `components/Media` (com `src/cssVariables.js` e o `localPattern` `/api/media/file/**` do `next.config.ts`), `Grid/tile` e `Grid/Label`; o que a loja usa vai para `StoreImage`/`ProductCard`, o resto sai do schema de `pages` (conferir dado salvo antes). Antes da etapa 21 | `src/components/Media/`, `src/components/Grid/`, `src/heros/`, `src/blocks/` | decisão do dono (10/11/2026) |
+| P-1310 | `ProductItem` monta `?variant=<id>` (funciona pelo redirecionamento 308); usar a `?variacao` do `productHref` | `src/components/ProductItem/index.tsx`, `productHref` em `src/lib/product/href.ts` | revisão final da etapa 8 |
+| P-1311 | Mapeamento mídia → foto (`{ publicId, alt }`) repetido em 7 lugares: criar um `storeImageOf`, junto com P-1309 | `src/lib/catalog/load.ts`, `src/lib/showcase.ts`, `src/lib/product/load.ts`, `src/lib/cart/lines.ts`, `src/blocks/home/HeroOrixas/Component.tsx`, `src/blocks/home/EditorialStory/Component.tsx`, `src/blocks/home/PurposeCards/Component.tsx` | revisão final da etapa 8 |
+| P-1312 | Depois de um erro ao carregar o carrinho da conta, o "Adicionar" do cliente logado é recusado até recarregar | `src/components/Cart/useCartActions.ts` | revisão final da etapa 9 |
+| P-1313 | A tela de pedido do convidado lê com `overrideAccess` e `depth: 2`: manter o `contact` (CPF) fora do `select` e baixar o `depth` ao que a tela mostra | `src/app/(app)/(account)/orders/[id]/page.tsx` | etapa 11 |
+| P-1314 | O link de acesso ao pedido leva o token na URL (`/orders/<id>?email=…&accessToken=…`): fica em logs e no histórico. Trocar por cookie e redirecionar para a URL limpa | `src/components/forms/FindOrderForm/sendOrderAccessEmail.ts`, `src/app/(app)/(account)/orders/[id]/page.tsx` | etapa 11, revisão da Tarefa 20E |
+| P-1315 | Na tela de pedido, toda falha do banco vira 404 "pedido não encontrado". Erro de dado do visitante (Postgres `22xxx`) = 404; o resto = erro novo, sem `cause` | `src/app/(app)/(account)/orders/[id]/page.tsx` | etapa 11, revisão da Tarefa 20E |
+| P-1316 | O carrinho pago do cliente logado volta pelo login (o plugin traz o carrinho da conta). O `/carrinho` e o mini-carrinho já travam o "Finalizar compra" com "Este carrinho já foi comprado."; falta a saída de vez do carrinho comprado da conta | `src/components/Checkout/forgetPurchasedCart.ts`, `src/components/Cart/PurchasedCartWatch.tsx` | etapa 11, Tarefa 18B |
+
+## 14 — Admin: pedidos, estoque, clientes
+
+| ID | O que falta | Onde | Origem |
+| --- | --- | --- | --- |
+| P-1401 | Estoque × rascunhos: a baixa do webhook (`payload.db.updateOne`) só muda a tabela principal; a lista do painel lê os rascunhos e publicar um rascunho pendente devolve o estoque vendido. Decidir: estoque fora das versões, ou sincronizar a versão após a baixa | `src/payments/mercadopago/settle.ts` | `/code-review` (04/11/2026) |
+| P-1402 | Fechar como `expired` a tentativa `pending` sem `paymentId` mais velha que a validade do Pix, no carrinho abandonado (o dono veria "Pendente" sem ID para sempre) | `src/payments/mercadopago/settle.ts`, `PAYMENT.pixExpirationMinutes` | etapa 5 (05/11/2026) |
+| P-1403 | Traduzir os textos de plugin listados em `PLUGIN_TEXT` (e-commerce, SEO, formulários) | `tests/int/admin-pt-br.int.spec.ts` | etapa 1 |
+| P-1404 | O campo de preço do plugin só aceita ponto decimal ("19,90" não funciona): trocar o componente ou documentar ao dono | plugin de e-commerce | etapa 2 |
+| P-1405 | Mensagens de validação do plugin (opções da variação) ainda em inglês | plugin de e-commerce | etapa 2 |
+| P-1406 | A baixa de estoque do webhook não revalida a vitrine da home nem o catálogo (até 1 h com o esgotado à venda). Revalidar `home-showcase` e `catalog` com `revalidateStoreTag` após a baixa | `src/lib/showcase.ts`, `src/lib/catalog/load.ts`, `src/lib/cacheTags.ts` | etapa 7 |
+| P-1407 | Foto usada só em blocos da home pode ser apagada sem aviso: a guarda de mídia em uso só olha produtos; estender a `pages` | `beforeDelete` em `src/collections/Media.ts` | etapa 8 |
+| P-1408 | `reindexProducts` faz `findByID` + `update` por produto (2N consultas ao renomear uma lista grande): ler todos com um `find` | `src/plugins/search.ts` | `/code-review` da etapa 7 |
+| P-1409 | Opção de variação na lixeira não conta no valor único por tipo; conferir se restaurar uma opção repetida passa pela validação (sem teste) | `src/fields/variantOptions.ts` | revisão final da etapa 8 |
+| P-1410 | A barra do admin na loja não tem "sair da pré-visualização": a rota `/next/exit-preview` existe e nada a chama | `src/components/AdminBar/index.tsx`, `src/app/(app)/next/exit-preview/route.ts` | revisão final da etapa 8 |
+| P-1411 | Produto na lixeira dentro de carrinhos faz o hook de subtotal do plugin dar 404 nas mudanças das outras linhas. Decidir o que acontece com os carrinhos quando um produto vai para a lixeira | hook `beforeChange` de carrinhos do plugin de e-commerce | etapa 9 (11/11/2026) |
+| P-1412 | Frete: (a) o grupo "Envio" do produto fica visível com variações, e falta o teste do produto com variações e nenhuma à venda (`packageOf`); (b) o CEP de origem digitado com máscara é acusado depois de um salvar que falhou; (c) a dica "Ex.: R$ 199" do aviso em destaque é resto do frete grátis; (d) a cotação pode voltar com N pacotes, e os Correios pedem uma etiqueta por pacote | `src/fields/shippingData.ts`, `packageOf` em `src/lib/product/specs.ts`, `src/globals/Shipping.ts`, `src/globals/Header.ts` | revisão final da etapa 10 |
+| P-1413 | A tela de pedidos do admin mostra endereço, frete e contato do pedido (grupos `delivery`, `shipping`, `contact`) para comprar a etiqueta | `src/fields/checkoutData.ts` | etapa 11 |
+| P-1414 | O webhook que aprova o Pix A não cancela outro Pix B pendente do mesmo carrinho (só o `initiatePayment` cancela os outros). Só acontece se o cancelamento perdeu a corrida; pago B, nasce "pagamento em dobro" | `src/payments/mercadopago/settle.ts`, `src/payments/mercadopago/initiatePayment.ts` | etapa 11, Tarefa 7 |
+
+## 15 — Estorno e reembolso
+
+Objetivo da etapa: reembolsar pela loja os pedidos marcados "sem estoque" e "pagamento em dobro", hoje reembolsados à mão. O estorno de um pedido não devolve itens ao carrinho.
+
+| ID | O que falta | Onde | Origem |
+| --- | --- | --- | --- |
+| P-1501 | "Pagamento em dobro" hoje é: outro pagamento do mesmo carrinho virou pedido depois de esta tentativa ser criada (versão do carrinho). Refletir no estorno | `approve` em `src/payments/mercadopago/settle.ts` | decisão do dono (07/12/2026) |
+| P-1502 | Estorno no painel do Mercado Pago e contestação (chargeback) não mudam nada na loja: `settlePayment` só aplica aprovado, recusado e cancelado. Reembolso total pela API de Orders: `POST /v1/orders/{id}/refund` com corpo vazio | `src/payments/mercadopago/settle.ts` | migração para a API de Orders (05/12/2026) |
+| P-1503 | Pagamento aprovado numa tentativa cancelada ou vencida fica sem pedido; hoje vai ao log "Pagamento aprovado sem pedido: conferir e reembolsar". Falta o reembolso | `src/payments/mercadopago/settle.ts` | revisão de pagamento da etapa 11 (07/12/2026) |
+| P-1504 | O "Conferir" do cartão leva o carrinho pago à Confirmação da 1ª tentativa `succeeded`. Se o estorno mudar o status dessa tentativa, manter a resposta `comprado` para o carrinho com `purchasedAt` | `src/app/(app)/checkout/tentativa/route.ts` | revisão do G10a-2 (07/12/2026) |
+| P-1505 | Cartão `pending` que vira `refunded` ou `charged_back` no Mercado Pago deixa o carrinho recusado para sempre: `closedStatus` só fecha recusado e cancelado. Fechar também nos outros status de `NOT_CHARGING` | `closedStatus` em `src/payments/mercadopago/settle.ts`, `src/lib/checkout/notCharging.ts` | `/code-review` da G1b (03/12/2026) |
+| P-1506 | Reembolsar pela loja os pedidos com `STOCK_ISSUE` e `DOUBLE_PAYMENT` | `src/lib/orderIssue.ts` | etapa 5 |
+
+## 16 — Migrações do banco
+
+Objetivo da etapa: trocar o ajuste automático do schema do Payload por migrações controladas. **Obrigatório antes do deploy.** O banco de produção nasce pelas migrações; nada é copiado do dev.
+
+| ID | O que a migração precisa incluir | Onde | Origem |
+| --- | --- | --- | --- |
+| P-1601 **L** | Ligar as migrações (sem elas não há deploy) | `src/payload.config.ts` (`postgresAdapter`) | decisão do dono |
+| P-1602 | `transactions.mercadopago_reference` (+ índice) e `title`/`unit_price` em `orders_items` e `transactions_items` | `src/payments/mercadopago/adapter.ts`, `src/fields/itemSnapshot.ts` | etapa 5 (05/11/2026) |
+| P-1603 | `slug` em `orixas`, `purposes`, `materials` (preencher as antigas com `scripts/backfill-catalog-slugs.ts`, depois decidir `NOT NULL`); `categories.description`; global `catalog`; tabelas `search` e `search_rels`; índice GIN `search_search_text_trgm_idx`. A extensão `pg_trgm` precisa existir na produção (conferir permissão no Neon). `unaccent` saiu da configuração: apagar ou não é decisão do dono. Depois, `scripts/backfill-search-index.ts` se houver produto publicado | `src/collections/catalogList.ts`, `src/globals/Catalog.ts`, `src/plugins/search.ts` | etapa 7 |
+| P-1604 | `origin`, `safety_notice` e `usage_care` em `products` (e as `version_*` em `_products_v`); saem as tabelas dos blocos "Seções" e a ligação `relatedProducts` | `src/collections/Products/index.ts` | etapa 8 |
+| P-1605 | `weight`, `height`, `width`, `length` em `variants` (e `_variants_v`); global `shipping` (tabelas `shipping` e `shipping_services`) | `src/fields/shippingData.ts`, `src/globals/Shipping.ts` | etapa 10 |
+| P-1606 | `contact_cpf` em `transactions` e `orders`; `checkout_version` em `carts` e `cart_version` em `transactions`; `checkout_in_flight_click` e `checkout_in_flight_until` em `carts` e `checkout_click` (com índice) em `transactions`. Todas aceitam nulo | `src/fields/checkoutData.ts`, `src/fields/checkoutVersion.ts`, `src/fields/checkoutInFlight.ts` | etapa 11 |
+| P-1607 | Decidir se saem do banco o `shippingAddress` de `orders` e o `billingAddress` de `transactions` (do plugin, sem uso), depois de P-1303 | `src/fields/hidePluginField.ts` | etapa 11, G2 (03/12/2026) |
+
+## 17 — Segurança
+
+| ID | O que falta | Onde | Origem |
+| --- | --- | --- | --- |
+| P-1701 **L** | Limite de chamadas por IP em: `POST /api/payments/mercadopago/initiate`, `GET /checkout/estado`, `POST /checkout/pix-aberto`, `POST /checkout/tentativa`, `GET /busca/sugestoes`, `GET /carrinho/estoque`, `POST /carrinho/frete` (e `/checkout/anterior` quando existir, P-1112). Bloqueio de lançamento. Por quê: cada pedido vai ao banco (sugestões com cache de 30 s; estoque com até 50 ids e cache de 10 s), ao Melhor Envio e ViaCEP (frete, sem cache) ou ao Mercado Pago (estado: no máximo 1 leitura a cada 10 s por referência; pix-aberto; "Conferir": 2 leituras do banco a cada 2 s) | `src/app/(app)/checkout/*/route.ts`, `src/app/(app)/busca/sugestoes/route.ts`, `src/app/(app)/carrinho/*/route.ts`, `src/payments/mercadopago/initiatePayment.ts` | decisão do dono (07/12/2026) e etapas 7, 9, 10, 11 |
+| P-1702 | Junto com P-1701: o "Você quis dizer" (`suggestTerm`) varre todas as palavras do índice a cada busca sem resultado; e conferir que o `console.error` dos erros do driver não mostra a URL de conexão | `suggestTerm` em `src/lib/search/query.ts` | etapa 7 |
+| P-1703 | Teste do cliente logado → 403 no global "Frete" (hoje só o anônimo); a trava de log dos segredos só vê `console.*`/`logger.*` de uma linha | `tests/int/shipping-settings.int.spec.ts`, `tests/int/shipping-secrets.int.spec.ts` | revisão final da etapa 10 |
+| P-1704 | Cabeçalhos de segurança (CSP, HSTS; hoje nenhum). Na CSP, os scripts de fora são do Mercado Pago (`sdk.mercadopago.com`, `www.mercadopago.com`) e da Cloudflare (`challenges.cloudflare.com`); o que o SDK carrega depois, conferir no navegador | `next.config.ts`, `src/components/Checkout/useMercadoPago.ts`, `src/components/Checkout/useDeviceId.ts`, `src/components/Checkout/useTurnstile.ts` | 24/11/2026 e etapa 11 |
+| P-1705 | Limite de tentativas de login no painel e na conta (o `maxLoginAttempts` do Payload não está configurado); senha forte e talvez 2 etapas no admin | `src/collections/Users/index.ts` | 24/11/2026 |
+| P-1706 | Backup e recuperação do banco de produção; `/security-review` do ramo antes do lançamento | — | 24/11/2026 |
+| P-1707 | `POST` com `X-Payload-HTTP-Method-Override: GET` em qualquer rota `/api` faz o Payload ler o corpo inteiro antes da rota, fora do teto de 16 KB do `initiate`: teto de corpo na frente do app | `src/payments/mercadopago/initiateBodyCap.ts` | etapa 11 |
+| P-1708 | O IP do `siteverify` do Turnstile vem de `cf-connecting-ip` ou do 1º `x-forwarded-for`, forjáveis fora da Cloudflare. Antes de usar IP no limite (P-1701), confiar só no cabeçalho da hospedagem | `src/lib/turnstile.ts` | etapa 11 |
+| P-1709 | O `deviceId` da tela (só teto de tamanho) vai ao cabeçalho `X-Meli-Session-Id`; com CR/LF o cabeçalho é recusado e o pagamento falha. Aceitar só o formato do id | `src/payments/mercadopago/initiatePayment.ts` | etapa 11 |
+| P-1710 | Rechecar os alertas altos do happy-dom quando o Payload atualizar o richtext-lexical | `pnpm-lock.yaml` | etapa 1 |
+
+## 18 — SEO técnico
+
+| ID | O que falta | Onde | Origem |
+| --- | --- | --- | --- |
+| P-1801 | `sitemap.xml` com categorias e produtos (o `robots.ts` já aponta para um sitemap que não existe) | `src/app/(app)/robots.ts` | etapa 7 |
+| P-1802 | JSON-LD completo do produto: uma oferta por variação (hoje um `Offer` só, com o "a partir de"), preço formatado por `src/lib/locale.ts` sem conta própria de centavos | `src/app/(app)/produto/[slug]/page.tsx` | etapa 8 |
+| P-1803 | Imagem OG da loja (os metadados OG já são da loja, sem imagem) | `src/utilities/mergeOpenGraph.ts` | etapa 6 |
+
+## 19 — Sentry e PostHog
+
+| ID | O que falta | Onde | Origem |
+| --- | --- | --- | --- |
+| P-1901 | Trocar a variação (`history.pushState`) tira os `utm_*` do endereço | `src/components/product/ProductView.client.tsx`, `productHref` em `src/lib/product/href.ts` | revisão final da etapa 8 |
+| P-1902 | Alerta quando o log disser "Melhor Envio: token recusado" (token vencido; o do sandbox vence em 13/11/2027) | `src/lib/shipping/melhorEnvio.ts` | etapa 10 |
+| P-1903 | Recusa parcial de serviço (ex.: PAC fora, SEDEX cotado) não deixa log; serviço não pedido cai no log de "resposta fora do formato": decidir com dados reais | `logRefused` em `src/lib/shipping/melhorEnvio.ts` | revisão final da etapa 10 |
+| P-1904 | "Serviço indisponível no momento" do Melhor Envio conta como recusa e vira "Não entregamos neste CEP pelos Correios.": decidir a mensagem com os motivos reais do log, junto com P-1903 | `NO_DELIVERY` em `src/lib/shipping/messages.ts` | revisão final da etapa 10 |
+| P-1905 | Eventos do funil (entrega, pagamento, pago) e alerta quando o Turnstile ou o Mercado Pago caírem ("Turnstile: siteverify …", "Falha ao criar pagamento no Mercado Pago") | `src/lib/turnstile.ts`, `src/payments/mercadopago/initiatePayment.ts` | etapa 11 |
+| P-1906 | O alerta do Turnstile conta também os avisos "recusado (timeout-or-duplicate)" (muitos seguidos = tela reenviando o mesmo token) | `src/lib/turnstile.ts` | `/code-review` da G2 (03/12/2026) |
+| P-1907 | Alerta no log de erro "Pagamento aprovado sem pedido" (conferir e reembolsar à mão; no dev pode ser ruído da conta de teste) | `src/payments/mercadopago/settle.ts` | etapa 11 (03/12/2026) |
+| P-1908 | Alerta no log de erro "Possível cobrança dupla: reembolsar" (leva `orderID`, `paymentId`, `firstOrderID`, `firstPaymentId`) | `approve` em `src/payments/mercadopago/settle.ts` | pedido do dono (07/12/2026) |
+| P-1909 | Alerta no log de erro "Pagamento aprovado com valor diferente da transação: pedido não criado" | `approve` em `src/payments/mercadopago/settle.ts` | decisão 7a do dono (07/12/2026) |
+| P-1910 | Alerta no log de erro "ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)" | `logOpenPix` em `src/payments/mercadopago/initiatePayment.ts` | pedido do dono (07/12/2026) |
+| P-1911 | `requestQuote` engole todo erro sem log: o cliente vê "agora não" e ninguém sabe por quê. Mandar ao Sentry | `src/components/Shipping/useShippingQuoteFor.ts` | etapa 11, Tarefa 13C3 |
+
+## 20 — Testes E2E, CI e performance
+
+| ID | O que falta | Onde | Origem |
+| --- | --- | --- | --- |
+| P-2001 | GitHub Actions (CI): rodar lint, tsc, `test:int`, `test:e2e`, `test:perf`, knip e build. A CI precisa de `MELHOR_ENVIO_TOKEN`, `MELHOR_ENVIO_ENV`, `MELHOR_ENVIO_CONTACT_EMAIL` e `NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY` (o app e o build param sem elas), e dos arquivos de ambiente para o knip carregar os configs | `src/lib/shipping/env.ts`, `src/lib/mercadoPagoPublicKey.ts`, `knip.json` | etapas 10 e 11 |
+| P-2002 | Teste instável reprova a suíte: o do carrinho, instável só na suíte completa, corrigir a causa na hora se voltar | `playwright.config.ts` (`failOnFlakyTests`) | etapa 9 |
+| P-2003 | `test:int` instável (03/11/2026, 2×, sem mensagem guardada; não reproduziu em 8 tentativas). Na CI, guardar o log completo do Vitest como artefato | `vitest.config.mts` | etapa 2 |
+| P-2004 | Velocidade com folga pequena: LCP da home ≈ 2,3–2,4 s, produto ≈ 2,4 s, categoria com foto real chegou a 2840 ms; FCP ≈ 2,35 s. Medir com fotos reais e, se precisar, limitar a 2× (`phoneMaxDensity`) em `catalogCard`, `productCard` e `heroSlide` | `src/lib/imageUsages.ts`, `src/fonts/FONTES.md` | etapas 6 e 8 |
+| P-2005 | E2e e `pnpm dev` dividem `.next/dev/cache/fetch-cache`: dar `distDir` próprio ao `webServer` do Playwright | `playwright.config.ts` | etapa 7 |
+| P-2006 | E2e em paralelo (mais de 1 worker) depois das migrações (P-1601) | `playwright.config.ts` | decisão do dono (01/12/2026) |
+| P-2007 | Depois de trocar o CEP, um "+" recota o CEP recusado anterior; `handlingDays` acima de 30 gravado antes do teto não é conferido na leitura | `src/components/Cart/ShippingCalculator.tsx`, `src/lib/shipping/getShippingSettings.ts` | `/code-review` da etapa 10 |
+| P-2008 | `tests/e2e/shop-images.e2e.spec.ts` sobe foto real ao Cloudinary e já falhou 1× por tempo: na CI, dar tempo limite e nova tentativa próprios, ou usar foto já hospedada | `tests/e2e/shop-images.e2e.spec.ts` | "Pronto" da etapa 10 |
+| P-2009 | Cache Components (`use cache`) no lugar de `unstable_cache`: trocar a loja inteira de uma vez, com o `test:perf` antes e depois; conferir depois o foco do checkout (`useStepHeadingFocus`), que supõe que a tela velha desmonta | `src/lib/`, `src/components/Checkout/useStepHeadingFocus.ts` | decisão do dono (10/11/2026) e etapa 11 |
+| P-2010 | `waitForLoadState('networkidle')` é frágil: esperar pelo que o teste usa | `tests/e2e/frontend.e2e.spec.ts` | revisão final da etapa 8 |
+| P-2011 | `productFixtureIsStale` só compara o 1º parágrafo; o `afterAll` do perf do produto regrava o cache sem conferir que a foto real saiu do HTML | `tests/helpers/catalogFixtures.ts`, `tests/perf/product.perf.spec.ts` | revisão final da etapa 8 |
+| P-2012 | `queryPageBySlug` não usa o `cache()` do React (2 leituras por pedido) | `src/app/(app)/[slug]/page.tsx` | revisão final da etapa 8 |
+| P-2013 | `imageSizes()` separa o `sizes` por `", "`, que quebra com vírgula dentro de `min(…, …)` | `src/lib/imageUsages.ts` | revisão final da etapa 8 |
+| P-2014 | Meta de CLS do `/carrinho`; altura máxima da galeria presa (telas baixas); em 320 × 568 o toast cobre o "Ver carrinho completo"; e2e do "Desfazer" no mini-carrinho | `tests/perf/`, `src/components/Cart/` | revisão final da etapa 9 |
+| P-2015 | `test:e2e` e `test:perf` gravam no mesmo `test-results/` (a prova de um instável se perdeu: `cart.e2e.spec.ts`, foco depois do "Remover"; e LCP da categoria 2964 ms no 1º teste, com a máquina carregada): dar `outputDir` próprio a cada config | `playwright.config.ts`, `playwright.perf.config.ts` | "Pronto" da revalidação (13/11/2026) |
+| P-2016 | `guardCartStock` faz `findByID` por linha: agrupar por coleção quando os carrinhos crescerem | `src/collections/Carts/guardCartStock.ts` | `/code-review` da etapa 9 |
+| P-2017 | "Desfazer" depois de ir a `/carrinho` devolve o item no fim e sem foco; "Finalizar compra" que troca de link para botão deixa o foco no `<body>` | `src/components/Cart/` | revisão 9D |
+| P-2018 | Anel de foco pode ser cortado perto da base da tela em outras páginas (o `scroll-padding-bottom` é só a barra presa) | `src/app/(app)/tokens.css` (`--altura-barra-fixa`), `src/components/Cart/CartSummary.tsx` | etapa 10, Tarefa 12b |
+| P-2019 | Testes fracos ou que faltam da etapa 10: rascunho → publicar por update parcial e SKU vazio; negativas que passam antes de a tela mudar; selo EXEMPLO no teste do aviso longo; `/frete/i` largo demais; o servidor falso importa o seed inteiro; ViaCEP fora de `viaCepBaseUrl()` no teste de rede | `tests/int/shipping-data.int.spec.ts`, `tests/e2e/shipping.e2e.spec.ts`, `tests/e2e/home.e2e.spec.ts`, `tests/int/header.int.spec.tsx`, `tests/helpers/fakeShipping.ts`, `tests/net/melhor-envio.net.spec.ts` | revisão final da etapa 10 |
+| P-2020 | Tela do frete: 2 anúncios ao voltar ao carrinho com CEP guardado; preço de 3 dígitos quebra a linha "Entrega" em 320 px; com `handlingDays` 0 o resumo pula ~16 px; 2 selos somam uma linha em 320 px; `mb-3.5` repetido; margem de rolagem no rádio escondido; nome acessível do campo sem "CEP" | `src/components/Shipping/ShippingOptions.tsx`, `src/components/Cart/ShippingCalculator.tsx`, `src/components/Cart/CartSummary.tsx` | revisão final da etapa 10 |
+| P-2021 | Textos velhos: comentário de `vitest.net.config.mts` (falta Melhor Envio e ViaCEP); "Postgres (Neon)" e "API de Payments" no `.env.example` | `vitest.net.config.mts`, `.env.example` | revisão final da etapa 10 e diagnóstico dos docs (07/12/2026) |
+| P-2022 | `quoteCart` lê as configurações de frete e os itens em fila: paralelizar; `melhorEnvioEnv()` roda a cada cotação: guardar o valor validado | `quoteCart` em `src/lib/shipping/quote.ts`, `src/app/(app)/carrinho/frete/route.ts` | `/code-review` da etapa 10 |
+| P-2023 | Contornos de cache dos e2e (`refreshDevCache`, `toPass` da `/shop`): conferir se ainda são precisos e tirar | `tests/helpers/devCache.ts` | etapa 9 |
+| P-2024 | UF vazia da Entrega tem nome "Selecione" só para leitor de tela: conferir no Safari com VoiceOver (computador e iPhone) | `src/components/Checkout/DeliveryForm/` | revisão da G8b (05/12/2026) |
+| P-2025 | `keepFocusOnPress`: conferir num celular de verdade (Chrome Android, Safari iPhone) e no Safari do computador que o toque vale de primeira e o teclado não cobre os erros | `src/components/store/` | G10c (05/12/2026) |
+| P-2026 | O `sizes` das fotos conta 1176 px de conteúdo, mas o respiro lateral é de 20 px (1200): acertar cálculo e regra juntos, medindo antes e depois | `src/lib/imageUsages.ts`, `docs/design.md` (Fotos 4) | auditoria do design (01/12/2026) |
+| P-2027 | `pnpm ii` e `pnpm reinstall` usam `--ignore-workspace`, que desliga a regra dos 7 dias (`minimumReleaseAge`); o `reinstall` ainda apaga o lockfile. `.npmrc` tem `legacy-peer-deps=true` sem registro na stack | `package.json`, `.npmrc` | diagnóstico dos docs (07/12/2026) |
+
+## 21 — Políticas, LGPD, trocas
+
+| ID | O que falta | Onde | Origem |
+| --- | --- | --- | --- |
+| P-2101 | A Política de privacidade cita a guarda do CPF do comprador (tentativa e pedido; só o admin lê) para nota fiscal e entrega | `contactFields` em `src/fields/checkoutData.ts` | decisão do dono (24/11/2026) |
+| P-2102 | Link da Política de privacidade nas telas do checkout | `src/components/Checkout/CheckoutFooter.tsx` | etapa 11 |
+| P-2103 | Prazo de guarda do CPF e o que acontece depois: decidir com o dono e escrever junto | — | etapa 11 |
+| P-2104 | Banner de cookies, só se a loja guardar dado no navegador que não seja estritamente necessário (ex.: PostHog); conferir antes o que a loja grava | — | decisão do dono (03/12/2026) |
+| P-2105 | WhatsApp ou outro contato real no painel, nas políticas e no rodapé (hoje só o fictício do protótipo) | `brand.whatsapp` em `src/lib/brand.ts`, `src/endpoints/seed/homeExamples.ts` | decisão do dono (03/12/2026) |
+
+## 22 — Produtos reais (dono da loja)
+
+Objetivo da etapa: fotos, textos e preços reais substituem as imagens provisórias do seed (`src/endpoints/seed/*.png`).
+
+| ID | O que falta | Onde | Origem |
+| --- | --- | --- | --- |
+| P-2201 | A foto do `test:perf` do produto vem de `src/endpoints/seed/tshirt-white.png`: passar para `tests/fixtures/` quando as provisórias saírem | `tests/helpers/productPhoto.ts` | revisão final da etapa 8 |
+| P-2202 | Fixtures do e2e: opção desconhecida numa foto vira foto geral em silêncio (reprovar); as 4 mídias do produto 13 são gravadas antes de saber se o produto existe | `tests/helpers/catalogFixtures.ts` | revisão final da etapa 8 |
+| P-2203 | Nome longo de categoria quebra em duas linhas no menu: conferir em 1440 com os nomes reais | `src/components/Header/` | revisão final da etapa 9 |
+| P-2204 | Sem foto, as miniaturas do carrinho (84 px) e do mini-carrinho (52 px) cortam o nome que entra no lugar: conferir com as fotos reais | `fallbackLabel` do `StoreImage`, `src/components/Cart/CartLine.tsx` | revisão final da etapa 10 |
+| P-2205 | O dono revisa a lista de sinônimos da busca (global "Catálogo") | `src/globals/Catalog.ts`, seed em `src/endpoints/seed/index.ts` | etapa 7 |
+| P-2206 | Decisão final de preços (escopo 9) | `src/lib/payment.ts` | escopo |
+
+## 23 — Domínio, hospedagem, nota fiscal (dono da loja)
+
+| ID | O que falta | Onde | Origem |
+| --- | --- | --- | --- |
+| P-2301 | Logs de acesso da hospedagem sem a query string das URLs (2ª camada; o segredo do carrinho já vai no cabeçalho, mas o link do pedido ainda leva token na URL, P-1314) | hospedagem | decisão do dono (07/12/2026) |
+| P-2302 | Avaliar o plugin ou MCP oficial da Cloudflare (DNS e chaves do Turnstile); instalar só com OK do dono | — | decisão do dono (24/11/2026) |
+| P-2303 | Tempo máximo de função na hospedagem ≥ 100 s (o caminho mais longo do pagamento soma 90 s; `PAYMENT_DEADLINE_MS`) | `src/lib/checkout/deadline.ts` | etapa 11, G10a-1 |
+| P-2304 | A trava de 1 leitura do Mercado Pago a cada 10 s por referência fica na memória do processo: em serverless vale por instância (sem risco de dinheiro) | `src/lib/checkout/status.ts` | etapa 11, Tarefa 8 |
+
+## 24 — Checklist e compra real
+
+Tudo desta etapa está no [checklist de lançamento](lancamento.md).
+
+## Ao atualizar o Payload
+
+| ID | Conferir | Onde |
+| --- | --- | --- |
+| P-9001 | O e2e `admin-locale` depende de classes internas do Payload (`doc-controls__meta`) | `tests/e2e/admin-locale.e2e.spec.ts` |
+| P-9002 | O patch do plugin de e-commerce vale só para a versão exata 3.92.1: refazer as duas mudanças (`refreshCart` e o segredo no cabeçalho) no patch novo | `patches/@payloadcms__plugin-ecommerce@3.92.1.patch`, `tests/int/plugin-refresh-cart.int.spec.tsx` |
+| P-9003 | Alertas altos do happy-dom: ver P-1710 | — |

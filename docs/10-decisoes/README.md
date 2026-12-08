@@ -1,0 +1,35 @@
+# Decisões
+
+> Objetivo: registrar o que o dono decidiu, quando e por quê, para ninguém desfazer sem saber. · Ler antes de: mudar algo que parece estranho ou que outra regra contradiz. · Fonte de verdade de: as decisões de produto, arquitetura e processo.
+> Conferido contra os docs e o código em: 2026-12-07, commit 73e07d0.
+
+Uma linha por decisão, a mais nova em cima. "Motivo: não registrado" quer dizer que a decisão foi anotada sem o porquê; o dono pode completar. O ID nunca muda nem é reaproveitado; decisão trocada ganha linha nova com "Substitui". Os docs citam o ID. As decisões miúdas de tela e texto (ex.: "Entrar fica visível no celular") continuam escritas na regra do [design](../design.md), junto do que elas decidem.
+
+Ficam para a última etapa do projeto (D-0021) as decisões sobre as ferramentas do Claude Code, hoje em `docs/claude-tools.md`.
+
+| ID | Data | Decisão | Motivo | Vale em |
+| --- | --- | --- | --- | --- |
+| D-0024 | 2026-12-07 | Documentação toda em português do Brasil; nomes de código como estão | Dono escreve e lê em português | [guia de escrita](../09-engenharia/documentacao.md) |
+| D-0023 | 2026-12-07 | A documentação segue a estrutura em 10 categorias (produto a decisões) + histórico, com índice e teste de caminhos | Docs simples demais faziam o Claude se perder num projeto grande | [índice](../README.md) |
+| D-0022 | 2026-12-07 | Organizar o repositório inteiro na ordem: documentação, configuração, backend, frontend, testes e segurança; o checkout e o pagamento por último | O checkout é recente e tem muitos problemas | [roadmap](../02-planejamento/roadmap.md) |
+| D-0021 | 2026-12-07 | `CLAUDE.md`, `AGENTS.md`, `docs/claude-tools.md`, `.claude/` e toda configuração do Claude Code são a última coisa do projeto | Escrevê-los só depois de o projeto estar reorganizado | [roadmap](../02-planejamento/roadmap.md) |
+| D-0020 | 2026-12-07 | Limite de chamadas por IP nas rotas públicas é bloqueio de lançamento | Rotas que leem o banco ou o Mercado Pago a cada pedido | [pendências](../02-planejamento/pendencias.md) P-1701 |
+| D-0019 | 2026-12-07 | Parcelamento vendedor até 3x ligado na conta real é bloqueio de lançamento | Sem ele o cliente paga juros numa compra anunciada "sem juros" | [lançamento](../02-planejamento/lancamento.md) P-2409 |
+| D-0018 | 2026-12-07 | O pagamento tira do carrinho só o que pagou; o carrinho com sobra segue aberto e pode ser pago de novo | não registrado | [regras de negócio](../01-produto/regras-de-negocio.md) |
+| D-0017 | 2026-12-07 | Versão do carrinho: sobe a cada pagamento que vira pedido; define "pagamento em dobro" | não registrado | `src/fields/checkoutVersion.ts` |
+| D-0016 | 2026-12-07 | Segredo do carrinho de convidado no cabeçalho `X-Cart-Secret`, nunca na URL | A URL fica no log da hospedagem e do `next dev` | `patches/@payloadcms__plugin-ecommerce@3.92.1.patch`, `src/collections/Carts/cartSecretFromHeader.ts` |
+| D-0015 | 2026-12-07 | 503 "Estamos conferindo seu pagamento anterior": opção 1 (rota só de leitura `/checkout/anterior`, liquidação só pelo `settlePayment`) | Nenhum caminho novo de criar pedido | P-1112 |
+| D-0014 | 2026-12-07 | A etapa 11 fecha enxuta; a arrumação vai para a etapa 11.1 | Fechar o que é dinheiro e dado do cliente primeiro | [plano da 11.1](../superpowers/plans/2026-12-07-organizacao-checkout.md) |
+| D-0013 | 2026-12-05 | Pagamento pela API de Orders do Mercado Pago (no lugar da de Payments); parcelamento até 3x sem juros, a loja paga | Decisões da seção 6 do plano de migração | [plano da migração](../superpowers/plans/2026-12-05-migracao-orders-api.md) |
+| D-0012 | 2026-12-03 | Login com Google fica para depois da 1ª venda | Fora do escopo mínimo | [escopo](../01-produto/escopo.md) |
+| D-0011 | 2026-12-03 | Banner de cookies só se a loja guardar no navegador algo não estritamente necessário | LGPD sem banner desnecessário | P-2104 |
+| D-0010 | 2026-12-01 | Pix com tela própria da loja; cartão pelo Card Payment Brick do Mercado Pago | não registrado | `docs/stack.md` |
+| D-0009 | 2026-12-01 | Saem `FormItem`, `FormError` e `Message` do template; um padrão só de pasta em `src/components`; `src/utilities` vai para `src/lib` | não registrado | P-1302, P-2405 |
+| D-0008 | 2026-12-01 | E2e em paralelo só depois das migrações do banco | O ajuste automático do schema disputa o mesmo banco | P-2006 |
+| D-0007 | 2026-11-24 | Postgres local no dev e nos testes é provisório; a produção usa Neon e nasce pelas migrações (nada copiado do dev) | A cota grátis do Neon estourou em 12/11/2026 | `docs/stack.md` |
+| D-0006 | 2026-11-24 | O CPF do comprador é guardado (só o admin lê) e a Política de privacidade cita isso | Nota fiscal e entrega | P-2101 |
+| D-0005 | 2026-11-13 | Melhor Envio: sandbox com e-mail só de testes no dev; conta oficial com o e-mail da loja no lançamento | não registrado | P-2418 |
+| D-0004 | 2026-11-10 | Faxina das molduras do template (`components/Media`, `Grid`) antes da etapa 21 | não registrado | P-1309 |
+| D-0003 | 2026-11-10 | Cache Components: trocar a loja inteira de uma vez, nunca uma página só | O Next 16 recomenda `use cache` no lugar de `unstable_cache` | P-2009 |
+| D-0002 | 2026-11-09 | Busca por trigramas em SQL pelo Drizzle do próprio adaptador (exceção ao "sem Drizzle direto") | não registrado | `src/lib/search/query.ts` |
+| D-0001 | 2026-11-03 | Pix com 5% de desconto e código que vale 1 h; cartão até 3x sem juros; boleto depois da 1ª venda. Valores provisórios até a etapa 24 | Condições iniciais da loja | [regras de negócio](../01-produto/regras-de-negocio.md) |
