@@ -51,8 +51,8 @@ export const catalogList = ({
   },
   fields: [
     { name: 'title', type: 'text', label: 'Nome', required: true, unique: true },
-    // Coluna aceita nulo (as listas já tinham linhas antes do slug: um NOT NULL novo pediria
-    // para apagar dados no ajuste do banco); o `validate` do `slugPt` exige o slug ao salvar.
+    // Fora do `required` do Payload: o tipo gerado deixa o slug opcional na API local (o hook
+    // do `slugPt` o gera do nome) e a coluna aceita nulo; o `validate` exige o slug ao salvar.
     slugPt({ position: undefined, required: false }),
     ...extraFields,
   ],

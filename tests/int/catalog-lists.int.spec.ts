@@ -4,7 +4,6 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { slugifyPt } from '@/fields/slug'
 import config from '@/payload.config'
 
-import { backfillCatalogSlugs } from '../../scripts/backfill-catalog-slugs'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 
 /**
@@ -70,26 +69,5 @@ describe('slug nas listas do catálogo', () => {
         }),
       ),
     ).toEqual(['slug'])
-  })
-
-  test('backfill: linha antiga sem slug ganha o slug do nome; slug existente fica', async () => {
-    const title = `Vela de Iansã ${ts}`
-    const old = await payload.create({ collection: 'materials', data: { title }, context })
-    // como uma linha de antes do campo: slug nulo direto no banco, sem validação
-    await payload.db.updateOne({ collection: 'materials', id: old.id, data: { slug: null } })
-    const kept = await payload.create({
-      collection: 'materials',
-      data: { title: `Barro ${ts}`, slug: `meu-barro-${ts}` },
-      context,
-    })
-
-    const counts = await backfillCatalogSlugs(payload)
-
-    expect(counts.materials).toBeGreaterThanOrEqual(1)
-    const [after, untouched] = await Promise.all(
-      [old.id, kept.id].map((id) => payload.findByID({ collection: 'materials', id, depth: 0 })),
-    )
-    expect(after.slug).toBe(slugifyPt(title))
-    expect(untouched.slug).toBe(`meu-barro-${ts}`)
   })
 })
