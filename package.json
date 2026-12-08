@@ -97,15 +97,5 @@
   "engines": {
     "node": "^22.23.4 || >=24.22.1"
   },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "sharp"
-    ],
-    "overrides": {
-      "dompurify": "3.4.17"
-    },
-    "patchedDependencies": {
-      "@payloadcms/plugin-ecommerce@3.92.1": "patches/@payloadcms__plugin-ecommerce@3.92.1.patch"
-    }
-  }
+  "packageManager": "pnpm@12.25.1"
 }

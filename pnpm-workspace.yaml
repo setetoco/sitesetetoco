@@ -7,3 +7,9 @@ allowBuilds:
 # Só instala versão publicada há pelo menos 7 dias (em minutos), inclusive
 # dependências transitivas: versão maliciosa costuma ser removida antes disso.
 minimumReleaseAge: 10080
+
+overrides:
+  dompurify: 3.4.17
+
+patchedDependencies:
+  '@payloadcms/plugin-ecommerce@3.92.1': patches/@payloadcms__plugin-ecommerce@3.92.1.patch
