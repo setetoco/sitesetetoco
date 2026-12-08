@@ -24,14 +24,17 @@ import { Address, Catalog, Shipping, Transaction, VariantOption } from '@/payloa
 import { seedHome } from './seedHome'
 
 // Quem aponta sai antes de quem é apontado: a home (hero → Orixás, relação
-// obrigatória) antes das categorias e dos Orixás, senão o banco recusa apagar.
-const collections: CollectionSlug[] = [
+// obrigatória) antes das categorias e dos Orixás, senão o banco recusa apagar; as fotos
+// por último, porque foto em uso num produto não pode ser apagada (`Media.ts`). O índice
+// da busca também sai: os produtos saem direto do banco, sem o hook do plugin que tiraria
+// a linha deles do índice.
+export const SEED_CLEARS: CollectionSlug[] = [
+  'search',
   'pages',
   'categories',
   'orixas',
   'purposes',
   'materials',
-  'media',
   'products',
   'forms',
   'form-submissions',
@@ -42,6 +45,7 @@ const collections: CollectionSlug[] = [
   'transactions',
   'addresses',
   'orders',
+  'media',
 ]
 
 /** Grupos de sinônimos da busca: cada linha é um grupo de termos que a busca trata como iguais. */
@@ -111,10 +115,10 @@ const secondAddressBRData: Transaction['billingAddress'] = {
   country: 'BR',
 }
 
-// Next.js revalidation errors are normal when seeding the database without a server running
-// i.e. running `yarn seed` locally instead of using the admin UI within an active app
-// The app is not running to revalidate the pages and so the API routes are not available
-// These error messages can be ignored: `Error hitting revalidate route for...`
+/**
+ * Apaga o conteúdo da loja e grava o de exemplo (só no dev: a rota `/next/seed` recusa em
+ * produção). Grava com `disableRevalidate` onde o hook revalidaria: quem limpa o cache é a rota.
+ */
 export const seed = async ({
   payload,
   req,
@@ -124,10 +128,6 @@ export const seed = async ({
 }): Promise<void> => {
   payload.logger.info('Seeding database...')
 
-  // we need to clear the media directory before seeding
-  // as well as the collections
-  // this is because while `yarn seed` drops the database
-  // the custom `/api/seed` endpoint does not
   payload.logger.info(`— Clearing collections...`)
 
   // Os submenus do cabeçalho apontam para categorias: saem antes delas, para
@@ -139,7 +139,7 @@ export const seed = async ({
     context: { disableRevalidate: true },
   })
 
-  for (const collection of collections) {
+  for (const collection of SEED_CLEARS) {
     if (collection === 'media') {
       // Linha sem arquivo (tests/helpers/media.ts) sai direto; o resto pelo `payload.delete`,
       // que roda o hook que apaga o arquivo no Cloudinary (sem órfãos).
@@ -148,7 +148,11 @@ export const seed = async ({
         req,
         where: { cloudinaryPublicId: { exists: false } },
       })
-      await payload.delete({ collection, req, where: {}, depth: 0 })
+      const { errors } = await payload.delete({ collection, req, where: {}, depth: 0 })
+      // o `delete` com `where` não lança: devolve as falhas, que não podem passar em silêncio
+      if (errors.length > 0) {
+        throw new Error(`Seed: ${errors.length} foto(s) não apagada(s): ${errors[0]!.message}`)
+      }
       continue
     }
     await payload.db.deleteMany({ collection, req, where: {} })
