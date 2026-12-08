@@ -15,13 +15,13 @@ Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = 
 | 11.1 Organização do checkout | 6 | — |
 | 12 E-mails de pedido | 6 | 1 (P-1201) |
 | 13 Conta do cliente | 16 | — |
-| 14 Admin | 14 | — |
+| 14 Admin | 15 | — |
 | 15 Estorno e reembolso | 6 | — |
 | 16 Migrações do banco | 7 | 1 (P-1601) |
-| 17 Segurança | 14 | 1 (P-1701) |
+| 17 Segurança | 15 | 1 (P-1701) |
 | 18 SEO técnico | 4 | — |
 | 19 Sentry e PostHog | 11 | — |
-| 20 Testes, CI e performance | 33 (7 feitas) | — |
+| 20 Testes, CI e performance | 35 (7 feitas) | — |
 | 21 Políticas e LGPD | 6 | — |
 | 22 Produtos reais | 6 | — |
 | 23 Domínio e hospedagem | 4 | — |
@@ -104,6 +104,7 @@ Objetivo da etapa: refazer as telas de conta e pedidos do template. As telas de 
 | P-1411 | Produto na lixeira dentro de carrinhos faz o hook de subtotal do plugin dar 404 nas mudanças das outras linhas. Decidir o que acontece com os carrinhos quando um produto vai para a lixeira | hook `beforeChange` de carrinhos do plugin de e-commerce | etapa 9 (11/11/2026) |
 | P-1412 | Frete: (a) o grupo "Envio" do produto fica visível com variações, e falta o teste do produto com variações e nenhuma à venda (`packageOf`); (b) o CEP de origem digitado com máscara é acusado depois de um salvar que falhou; (c) a dica "Ex.: R$ 199" do aviso em destaque é resto do frete grátis; (d) a cotação pode voltar com N pacotes, e os Correios pedem uma etiqueta por pacote | `src/fields/shippingData.ts`, `packageOf` em `src/lib/product/specs.ts`, `src/globals/Shipping.ts`, `src/globals/Header.ts` | revisão final da etapa 10 |
 | P-1413 | A tela de pedidos do admin mostra endereço, frete e contato do pedido (grupos `delivery`, `shipping`, `contact`) para comprar a etiqueta | `src/fields/checkoutData.ts` | etapa 11 |
+| P-1415 | Mensagem do link inválido no texto rico: o Lexical mostra só "The following fields are invalid: url" em inglês, sem dizer qual link nem por quê (o campo de link fora do texto rico mostra a frase em português). Texto rico com link antigo sem `https://` nem `/` (ex.: `www.site.com`) passa a ser recusado ao salvar. Os links gravados hoje no dev são todos válidos (conferido em 08/12/2026); a mensagem no painel não foi conferida | `src/payload.config.ts` (LinkFeature), `src/fields/link.ts` | `/code-review` da camada de dados (08/12/2026) |
 | P-1414 | O webhook que aprova o Pix A não cancela outro Pix B pendente do mesmo carrinho (só o `initiatePayment` cancela os outros). Só acontece se o cancelamento perdeu a corrida; pago B, nasce "pagamento em dobro" | `src/payments/mercadopago/settle.ts`, `src/payments/mercadopago/initiatePayment.ts` | etapa 11, Tarefa 7 |
 
 ## 15 — Estorno e reembolso
@@ -146,6 +147,7 @@ Objetivo da etapa: trocar o ajuste automático do schema do Payload por migraç�
 | P-1712 | A API GraphQL do Payload está ligada (rotas do template) e nada da loja a usa; o playground já fica desligado em produção (padrão do Payload). Desligar (`graphQL.disable`) e tirar as rotas, para reduzir a superfície | `src/payload.config.ts`, `src/app/(payload)/api/graphql/route.ts`, `src/app/(payload)/api/graphql-playground/route.ts` | 07/12/2026 (conferência dos docs) |
 | P-1713 | Camada de configuração (08/12/2026): segue aberta. Sem a hospedagem, o app não separa a produção de verdade do build de produção local (o `test:perf` também roda com `NODE_ENV=production`), então a trava da subida entra com a P-1804 (etapa 23); as variáveis do Mercado Pago entram na camada do checkout. Já feito: o `.env.example` não traz mais segredo de exemplo e o `pnpm check:launch` reprova `PAYLOAD_SECRET` e `PREVIEW_SECRET` com o valor do exemplo do Payload (839006c). Variáveis sem conferência na subida: `NEXT_PUBLIC_SERVER_URL` cai em `http://localhost:3000` sem aviso no `getServerSideURL`, e o provider de login a lê direto no navegador (fixada no build; vazia, as chamadas vão para `undefined/api/...`); `PREVIEW_SECRET`, `MERCADOPAGO_ACCESS_TOKEN` e `MERCADOPAGO_WEBHOOK_SECRET` só falham na hora do uso. Em produção, parar na subida como as do Cloudinary e do Melhor Envio | `src/utilities/getURL.ts`, `src/providers/Auth/index.tsx`, `src/plugins/index.ts` | conferência dos docs (08/12/2026) |
 | P-1714 | Rotas e páginas que mandam o erro inteiro ao `console.error` (o do banco pode levar a consulta e os parâmetros; o do frete, o CEP): `/busca/sugestoes` (também em P-1702), `/carrinho/estoque`, `/carrinho/frete`, `/categoria/[slug]` e `/shop`. Trocar por `safeErrorFields`, como no `/checkout`, e estender a trava de log a elas | `src/app/(app)/busca/sugestoes/route.ts`, `src/app/(app)/carrinho/estoque/route.ts`, `src/app/(app)/carrinho/frete/route.ts`, `src/app/(app)/categoria/[slug]/page.tsx`, `src/app/(app)/shop/page.tsx` | revisão independente dos docs (08/12/2026) |
+| P-1715 | O endereço de redirecionamento do formulário (`forms.redirect.url`, do form-builder) não passa pelo `validateLinkUrl` e vai direto ao `router.push`: o admin pode pôr `//outro-site.com` ou `javascript:`. Ligar a mesma regra dos links pelo `formOverrides` (fica em `src/plugins/index.ts`, que conta como arquivo de pagamento: precisa do `/mp-review`) | `src/plugins/index.ts`, `src/blocks/Form/Component.tsx` | `/code-review` da camada de dados (08/12/2026) |
 | P-1706 | Backup e recuperação do banco de produção; `/security-review` do ramo antes do lançamento | — | 24/11/2026 |
 | P-1707 | `POST` com `X-Payload-HTTP-Method-Override: GET` em qualquer rota `/api` faz o Payload ler o corpo inteiro antes da rota, fora do teto de 16 KB do `initiate`: teto de corpo na frente do app | `src/payments/mercadopago/initiateBodyCap.ts` | etapa 11 |
 | P-1708 | O IP do `siteverify` do Turnstile vem de `cf-connecting-ip` ou do 1º `x-forwarded-for`, forjáveis fora da Cloudflare. Antes de usar IP no limite (P-1701), confiar só no cabeçalho da hospedagem | `src/lib/turnstile.ts` | etapa 11 |
@@ -214,6 +216,8 @@ Objetivo da etapa: trocar o ajuste automático do schema do Payload por migraç�
 | P-2031 | **feita** (043bf74, 33a1b14 e e1f9b42 (`pnpm format:check`)). 22 arquivos de `src/`, `tests/` e `scripts/` fora do formato do Prettier (contados com `prettier --check` em 08/12/2026); nada cobra o formato (nem o "Pronto" nem um script). Formatar de uma vez num commit só de formato e pôr `prettier --check` no "Pronto" e na CI | `.prettierrc.json`, `package.json` | conferência dos docs (08/12/2026) |
 | P-2032 | Camada de atualização de dependências, depois da reorganização: ESLint 9 sem suporte (10 é a atual), TypeScript 5.7 (7 é a atual; o `tsconfig.json` já está sem `baseUrl`), Vitest 4 → 5, `@vitejs/plugin-react` 4 → 6, `vite-tsconfig-paths` (usa o `tsconfck`, marcado sem manutenção), Payload 3.92 → 3.94 (conferir o patch do e-commerce), `dotenv` 8, `sonner` 1, `lucide-react` 0.x, `@hookform/resolvers` 6. Um pacote ou família por commit, com o "Pronto" inteiro. Conferido com `pnpm outdated` e `pnpm audit deprecations` em 08/12/2026 | `package.json` | camada de configuração (08/12/2026) |
 | P-2033 | `tests/int/checkout-delivery.int.spec.tsx`, "sem CEP salvo: logo depois de hidratar", falhou 1× na suíte completa (`onRestored` chamado 2× em vez de 1×) e passou em 3 de 3 rodadas sozinho. Na camada de dados (08/12/2026): falhou de novo na suíte completa e em 1 de 3 rodadas sozinho. Achar a causa na camada do checkout | `tests/int/checkout-delivery.int.spec.tsx`, `src/components/Checkout/DeliveryForm/` | "Pronto" da camada de configuração (08/12/2026) |
+| P-2034 | Seed: se apagar uma foto falhar, o seed para depois de já ter apagado o resto (sem transação, de propósito: os arquivos do Cloudinary não voltam). A rota `/next/seed` só revalida o cache quando dá certo, então o dev segue mostrando categorias e cabeçalho antigos até a próxima rodada. Revalidar num `finally` | `src/app/(app)/next/seed/route.ts` | `/code-review` da camada de dados (08/12/2026) |
+| P-2035 | `seedHome` procura a categoria pelo slug e cria a que falta; com o nome único (D-0030), uma "Velas" que já existe com outro slug faz a criação falhar e para o seed da home (e2e e perf). Procurar por slug ou nome | `src/endpoints/seed/seedHome.ts` | `/code-review` da camada de dados (08/12/2026) |
 
 ## 21 — Políticas, LGPD, trocas
 

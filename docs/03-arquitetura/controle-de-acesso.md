@@ -14,7 +14,7 @@
 | Dono | Login do Payload; papel `admin` | `checkRole` em `src/access/utilities.ts` |
 | Mercado Pago | Assinatura HMAC do webhook | `webhookEndpoint` em `src/payments/mercadopago/webhook.ts` |
 
-O primeiro usuário criado vira admin (`ensureFirstUserIsAdmin`, que conta os usuários na mesma transação do cadastro). Só o admin lê e muda o campo de papéis.
+O primeiro usuário criado vira admin (`ensureFirstUserIsAdmin`, que conta os usuários na transação do cadastro, para a conta enxergar o próprio lote). Isso não impede a corrida: em banco vazio, dois cadastros ao mesmo tempo não veem um ao outro e os dois viram admin. Por isso a produção ganha o admin antes de o cadastro abrir ([P-2407](../02-planejamento/lancamento.md)). Só o admin lê e muda o campo de papéis.
 
 As regras ficam em `src/access/`: `isAdmin` é a única conferência de "é o dono" e serve de regra de coleção, de global e de campo; `publicAccess` é a leitura aberta; `adminOrSelf`, `adminOrPublishedStatus`, `isDocumentOwner` e `customerOnlyFieldAccess` filtram por documento ou papel. Testes em `tests/int/access.int.spec.ts`.
 
