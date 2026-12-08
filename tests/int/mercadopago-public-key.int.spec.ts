@@ -45,6 +45,7 @@ describe('subida do app', () => {
     vi.stubEnv('NODE_ENV', 'production')
     vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', '0x4AAAAAAAChaveDaLoja')
     vi.stubEnv('TURNSTILE_SECRET_KEY', '0x4AAAAAAASegredoDaLoja')
+    vi.stubEnv('TRUSTED_IP_HEADER', 'cf-connecting-ip')
     vi.stubEnv(NAME, key)
     vi.resetModules()
   }
@@ -57,6 +58,12 @@ describe('subida do app', () => {
   test('em produção com a chave, os plugins carregam', async () => {
     production(KEY)
     await expect(import('@/plugins')).resolves.toBeDefined()
+  })
+
+  test('em produção sem TRUSTED_IP_HEADER, carregar os plugins para com o nome da variável', async () => {
+    production(KEY)
+    vi.stubEnv('TRUSTED_IP_HEADER', '')
+    await expect(import('@/plugins')).rejects.toThrow('TRUSTED_IP_HEADER')
   })
 })
 

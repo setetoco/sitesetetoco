@@ -158,6 +158,7 @@ describe('chave de teste da Cloudflare em produção', () => {
 
     test('produção com chaves de teste: carregar os plugins do Payload avisa', async () => {
       vi.stubEnv('NODE_ENV', 'production')
+      vi.stubEnv('TRUSTED_IP_HEADER', 'cf-connecting-ip')
       vi.stubEnv(SITE, testSiteKeys[0]!)
       vi.stubEnv(SECRET, testSecretKeys[0]!)
       vi.resetModules()
@@ -167,6 +168,7 @@ describe('chave de teste da Cloudflare em produção', () => {
 
     test('produção com chaves reais: carregar os plugins do Payload não avisa', async () => {
       vi.stubEnv('NODE_ENV', 'production')
+      vi.stubEnv('TRUSTED_IP_HEADER', 'cf-connecting-ip')
       vi.stubEnv(SITE, real[SITE])
       vi.stubEnv(SECRET, real[SECRET])
       vi.resetModules()
