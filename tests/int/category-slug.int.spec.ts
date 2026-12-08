@@ -1,4 +1,4 @@
-import { getPayload, type Payload } from 'payload'
+import { getPayload, ValidationError, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import { getCategorySlug } from '@/lib/catalog/getCategorySlug'
@@ -33,5 +33,25 @@ describe('getCategorySlug (link antigo /shop?category=<id>)', () => {
   test('id da categoria → slug; id inexistente → null', async () => {
     expect(await getCategorySlug(category)).toBe(`categoria-busca-${stamp}`)
     expect(await getCategorySlug(2_000_000_000)).toBeNull()
+  })
+})
+
+describe('nome da categoria', () => {
+  test('único, como nas outras listas do catálogo: o segundo igual é recusado no nome', async () => {
+    const title = `Categoria única ${stamp}`
+    await payload.create({
+      collection: 'categories',
+      data: { title, slug: `categoria-unica-${stamp}` },
+      context: { disableRevalidate: true },
+    })
+    const error = await payload
+      .create({
+        collection: 'categories',
+        data: { title, slug: `categoria-unica-2-${stamp}` },
+        context: { disableRevalidate: true },
+      })
+      .catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ValidationError)
+    expect((error as ValidationError).data.errors.map((e) => e.path)).toEqual(['title'])
   })
 })

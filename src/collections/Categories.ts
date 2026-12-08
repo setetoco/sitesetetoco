@@ -51,6 +51,7 @@ export const Categories: CollectionConfig = {
       type: 'text',
       label: 'Nome',
       required: true,
+      unique: true,
     },
     slugPt({
       position: undefined,
