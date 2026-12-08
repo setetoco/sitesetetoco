@@ -19,7 +19,7 @@ A documentação está em migração para a estrutura abaixo (plano aprovado pel
 | Mexer em pagamento, carrinho, frete ou busca | o fluxo em `03-arquitetura/fluxos/` e a integração em `06-integracoes/` |
 | Mexer em coleção, campo, acesso, rota ou painel | [modelo de dados](03-arquitetura/modelo-de-dados.md), [controle de acesso](03-arquitetura/controle-de-acesso.md), [rotas e API](05-backend/rotas-e-api.md), [painel](05-backend/painel-admin.md) |
 | Mexer em cache, log, segredo ou cabeçalho | [cache](03-arquitetura/cache.md) e [segurança](03-arquitetura/seguranca.md) |
-| Mexer em tela, texto ou componente | [design](design.md) |
+| Mexer em tela, texto ou componente | [frontend](04-frontend/README.md) |
 | Mexer em pacote ou ferramenta | [stack](stack.md) |
 | Escrever ou mudar um doc | [guia de escrita](09-engenharia/documentacao.md) |
 | Entender uma palavra da casa | [glossário](glossario.md) |
@@ -67,6 +67,21 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 | [03-arquitetura/fluxos/busca.md](03-arquitetura/fluxos/busca.md) | Como a busca acha produtos |
 | [03-arquitetura/cache.md](03-arquitetura/cache.md) | O que fica em cache e quem limpa |
 | [03-arquitetura/seguranca.md](03-arquitetura/seguranca.md) | Proteções de hoje e o que falta |
+| [04-frontend/README.md](04-frontend/README.md) | Mapa das regras de tela, com os arquivos de referência |
+| [04-frontend/marca.md](04-frontend/marca.md) | Identidade visual e o que é proibido |
+| [04-frontend/logo.md](04-frontend/logo.md) | Como o logo e o favicon são gerados |
+| [04-frontend/design-system.md](04-frontend/design-system.md) | Tokens, camadas, ícones, nomes |
+| [04-frontend/componentes.md](04-frontend/componentes.md) | Botão, chip, preço, card, selo, esqueleto |
+| [04-frontend/layout.md](04-frontend/layout.md) | Grade, larguras, breakpoints |
+| [04-frontend/telas/catalogo-e-busca.md](04-frontend/telas/catalogo-e-busca.md) | `/shop`, `/categoria` e a busca |
+| [04-frontend/telas/produto.md](04-frontend/telas/produto.md) | Página de produto |
+| [04-frontend/telas/carrinho.md](04-frontend/telas/carrinho.md) | Carrinho e mini-carrinho |
+| [04-frontend/telas/checkout.md](04-frontend/telas/checkout.md) | Entrega, Pagamento e Confirmação |
+| [04-frontend/telas/cabecalho-e-rodape.md](04-frontend/telas/cabecalho-e-rodape.md) | Cabeçalho, menu e rodapé |
+| [04-frontend/acessibilidade.md](04-frontend/acessibilidade.md) | WCAG 2.2 AA |
+| [04-frontend/formularios.md](04-frontend/formularios.md) | Campos, erros, envio, sem JavaScript |
+| [04-frontend/imagens.md](04-frontend/imagens.md) | Estados e fotos |
+| [04-frontend/texto.md](04-frontend/texto.md) | Tom e o que bloqueia publicação |
 | [05-backend/payload.md](05-backend/payload.md) | Configuração do Payload e dos plugins |
 | [05-backend/rotas-e-api.md](05-backend/rotas-e-api.md) | Rotas próprias e endpoints do Payload |
 | [05-backend/painel-admin.md](05-backend/painel-admin.md) | O painel do dono |
@@ -84,12 +99,10 @@ Continuam valendo até o conteúdo ir para a pasta nova; então viram uma págin
 | Doc | Para quê | Vai para |
 | --- | --- | --- |
 | [stack.md](stack.md) | Ferramentas e pacotes | `09-engenharia/`, `06-integracoes/`, `03-arquitetura/` |
-| [design.md](design.md) | Regras de visual, texto e acessibilidade | `04-frontend/` |
-| [guia-fotos.md](guia-fotos.md) | Guia de fotos para o dono | `04-frontend/` |
-| [design/logo/README.md](design/logo/README.md) | Como o logo é gerado | `04-frontend/` |
-| [prototypes/](prototypes/) | Os 6 protótipos HTML de referência | `04-frontend/` |
+| [guia-fotos.md](guia-fotos.md) | Guia de fotos para o dono | Fica: o aviso do painel de foto pequena cita este caminho |
+| [prototypes/](prototypes/) | Os 6 protótipos HTML de referência | Fica: 13 arquivos de código citam o caminho |
 | [claude-tools.md](claude-tools.md) | Ferramentas do Claude Code | `09-engenharia/`, na última etapa do projeto |
-| [../src/fonts/FONTES.md](../src/fonts/FONTES.md) | Origem e recorte das fontes | `04-frontend/` |
+| [../src/fonts/FONTES.md](../src/fonts/FONTES.md) | Origem e recorte das fontes | Fica junto das fontes |
 
 ### Páginas "mudou para"
 
@@ -99,6 +112,7 @@ Mantidas porque o `CLAUDE.md` e comentários do código ainda citam o caminho an
 | --- | --- |
 | [escopo.md](escopo.md) | `01-produto/escopo.md` |
 | [roadmap.md](roadmap.md) | `02-planejamento/` |
+| [design.md](design.md) | `04-frontend/` |
 
 ### Histórico
 

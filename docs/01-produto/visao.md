@@ -27,7 +27,7 @@ Praticantes de Umbanda e Candomblé que compram pela internet artigos para a sua
 4. Discrição: confirmação e e-mail não detalham conteúdo religioso além do necessário.
 5. Respeito a todas as linhas, sem hierarquia entre direita e esquerda.
 
-As regras completas de texto e visual estão no [design](../design.md) (seções "Identidade" e "Texto para o cliente").
+As regras completas de visual e de texto estão em [marca](../04-frontend/marca.md) e [texto para o cliente](../04-frontend/texto.md).
 
 ## O que a loja nunca faz
 

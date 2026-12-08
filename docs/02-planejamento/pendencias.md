@@ -202,7 +202,7 @@ Objetivo da etapa: trocar o ajuste automático do schema do Payload por migraç�
 | P-2023 | Contornos de cache dos e2e (`refreshDevCache`, `toPass` da `/shop`): conferir se ainda são precisos e tirar | `tests/helpers/devCache.ts` | etapa 9 |
 | P-2024 | UF vazia da Entrega tem nome "Selecione" só para leitor de tela: conferir no Safari com VoiceOver (computador e iPhone) | `src/components/Checkout/DeliveryForm/` | revisão da G8b (05/12/2026) |
 | P-2025 | `keepFocusOnPress`: conferir num celular de verdade (Chrome Android, Safari iPhone) e no Safari do computador que o toque vale de primeira e o teclado não cobre os erros | `src/components/store/` | G10c (05/12/2026) |
-| P-2026 | O `sizes` das fotos conta 1176 px de conteúdo, mas o respiro lateral é de 20 px (1200): acertar cálculo e regra juntos, medindo antes e depois | `src/lib/imageUsages.ts`, `docs/design.md` (Fotos 4) | auditoria do design (01/12/2026) |
+| P-2026 | O `sizes` das fotos conta 1176 px de conteúdo, mas o respiro lateral é de 20 px (1200): acertar cálculo e regra juntos, medindo antes e depois | `src/lib/imageUsages.ts`, `docs/04-frontend/imagens.md` (Fotos 4) | auditoria do design (01/12/2026) |
 | P-2027 | `pnpm ii` e `pnpm reinstall` usam `--ignore-workspace`, que desliga a regra dos 7 dias (`minimumReleaseAge`); o `reinstall` ainda apaga o lockfile. `.npmrc` tem `legacy-peer-deps=true` sem registro na stack | `package.json`, `.npmrc` | diagnóstico dos docs (07/12/2026) |
 
 ## 21 — Políticas, LGPD, trocas

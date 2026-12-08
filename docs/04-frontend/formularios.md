@@ -1,0 +1,25 @@
+# Formulários
+
+> Objetivo: regras de campo, erro, envio e sem JavaScript. · Ler antes de: criar ou mudar formulário ou campo. · Fonte de verdade de: as regras de formulário.
+> Conferido contra o código em: 2026-12-07, commit dad8b5f. Texto movido sem mudança de `docs/design.md` (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
+
+## Formulários
+
+1. Rótulo sempre visível acima do campo (o `QuantitySelector` nasce com rótulo; `showLabel={false}` só com motivo escrito). Placeholder nunca substitui rótulo. `ui/label` já sai legível (`texto-primario`); controle indisponível pinta o rótulo de `texto-desabilitado` (`Field` faz isso sozinho), nunca com opacidade. Cor de texto com transparência (`text-x/50`) reprova no guarda de cor: o gate mede o token cheio, não a mistura.
+   - `QuantitySelector` (`src/components/store/QuantitySelector.tsx`): limite com `aria-disabled` (o foco fica no botão) e dito em texto ("Sem estoque", "Máximo disponível: N"; `status` troca o texto quando quem usa sabe mais, como a linha do carrinho acima do estoque).
+   - Modo `stepperOnly` (linha do carrinho, com `showLabel={false}`: o nome "Quantidade de {nome}" vai no grupo): só `− n +`, sem campo digitável (o plugin só soma ou tira 1). O número fica num `<output>`, anunciado a cada mudança. O estoque trava só o "+": uma linha acima do estoque sempre pode diminuir, 1 por vez. Se a mudança travou o botão em foco, o foco vai para o par.
+   - `busy` (ação em andamento, ex.: o carrinho salvando): os dois botões ficam `aria-disabled` (o foco fica) e nada muda até acabar, sem o visual de indisponível (carregando ≠ indisponível, Componentes 4). Com o campo digitável, o número digitado fica guardado e vale no próximo blur ou Enter.
+   - Vitrine `/design-system`: o campo, sem estoque, só botões e carregando.
+2. Erro abaixo do campo, com ícone + texto, ligado ao campo por `aria-describedby`.
+3. Validar no blur ou no envio, não a cada tecla. Exceção: o CEP do carrinho (Carrinho 13), campo opcional, não acusa o vazio no blur (quem só passa pelo campo até "Finalizar compra" não ouve "Informe o CEP."), só no "Calcular" ou Enter; com algo digitado, valida no blur como os outros.
+4. Envio com erros: resumo no topo, foco no resumo, links para os campos. O link para um campo que não aceita o foco (desligado) segue o `#`. Um link que sai do resumo com o foco nele (o erro dele acabou sem ação do cliente), com o resumo ainda na tela, devolve o foco ao resumo; o link cujo destino muda com a tela (o do frete: do erro no cartão ao 1º rádio) continua o mesmo, e o foco fica nele. Quando o resumo some com o foco nele (os erros acabaram sem ação do cliente), a tela diz aonde o foco vai (`onLeave` do `ErrorSummary`; o mesmo `useFocusLeave` serve a outro bloco que some com o foco), nunca ao `body`.
+5. Botão de envio não fica desabilitado antes da 1ª tentativa. Exceção: o "Calcular" do carrinho sem nenhuma linha à venda (Carrinho 13). Usar `aria-disabled` durante o envio, nunca `disabled` (o foco cai no `body`).
+6. Região `aria-live` existe desde o 1º render.
+7. Fluxo de compra funciona sem JavaScript. **Exceção escrita: o carrinho exige JavaScript** (decisão do dono): o plugin guarda o carrinho do convidado no navegador (`localStorage`), e fazer sem JS pediria uma camada própria em volta dele. Sem JS, cada ponto de compra diz isso em vez de um botão morto:
+   - página de produto: no lugar do botão de compra, "Ative o JavaScript para comprar." (a escolha da variação sem JS continua, Página de produto 16; "Esgotado" fica, é o estado);
+   - card com compra real (`CatalogCard`, no catálogo e na vitrine da home com produtos reais): o botão "Adicionar" some e o card segue levando ao produto ("Esgotado" e "Ver opções" ficam);
+   - cabeçalho: o carrinho é link para `/carrinho` (Cabeçalho e rodapé 5);
+   - `/carrinho`: abaixo do título, "Ative o JavaScript para ver o seu carrinho.";
+   - checkout (Entrega e Pagamento): abaixo do título, "Ative o JavaScript para finalizar a compra." (`Checkout/CheckoutNoScript`); o esqueleto e a tela, que só funcionam com JavaScript, somem (`noscript:hidden`).
+8. CEP `#####-###` com teclado numérico. `autocomplete` em e-mail, nome e endereço. Não pedir dado que não é necessário.
+9. CPF, CEP e celular: `BrField` (react-hook-form + zod). Máscara pela `react-number-format`, validação pela `@brazilian-utils/brazilian-utils` (dígitos do CPF, DDD existente); esquemas e máscaras (`BR_FIELDS`) em `src/lib/brFields.ts`. O formulário guarda só os números; para mostrar o valor fora do campo com a mesma máscara (o CEP calculado do carrinho), `formatBrValue` (`store/BrField.tsx`), nunca uma máscara escrita à mão. `useForm` com `mode: 'onBlur'` e `reValidateMode: 'onBlur'`. Props além de `control`, `name`, `kind`, `label`, `hint` e `id`: `placeholder`, `describedBy` (ids de quem usa, somados aos da dica e do erro: o erro nunca perde a ligação), `action` (botão na mesma linha do campo, como o "Calcular" do carrinho) e `icon` (ícone decorativo dentro do campo, à esquerda, como o alfinete do CEP da Entrega); o `label` aceita um ícone decorativo antes do texto (o `FieldShell` também).

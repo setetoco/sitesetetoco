@@ -20,8 +20,8 @@ A etapa 24 não fecha com nenhum item aberto. IDs seguem o [registro de pendênc
 | --- | --- | --- |
 | P-2401 | `pnpm check:launch` sai 0 (sobras do template; lista abaixo). O que existe só no banco (menus e páginas do painel) é conferido à mão | `scripts/launch/` |
 | P-2402 | Apagar `src/endpoints/seed/homeExamples.ts` (textos fictícios do protótipo) e o que o usa no seed | `src/endpoints/seed/` |
-| P-2403 | Revisar o título "Proteção" do bloco "Compre por finalidade": veio do protótipo, mas conflita com "Bloqueia publicação" (promessa de resultado espiritual) | `docs/design.md` |
-| P-2404 | Botão dourado do hero, mantido por fidelidade ao protótipo, embora o dourado seja a ação de compra: o dono pode rever | `docs/design.md` (Componentes 2) |
+| P-2403 | Revisar o título "Proteção" do bloco "Compre por finalidade": veio do protótipo, mas conflita com "Bloqueia publicação" (promessa de resultado espiritual) | `docs/04-frontend/texto.md` (Bloqueia publicação) |
+| P-2404 | Botão dourado do hero, mantido por fidelidade ao protótipo, embora o dourado seja a ação de compra: o dono pode rever | `docs/04-frontend/componentes.md` (Componentes 2) |
 | P-2405 | Um padrão só de nome de pasta em `src/components` e o que ficar de `src/utilities` vai para `src/lib` (decisão do dono, 01/12/2026). Entra na reorganização do código | `src/components/`, `src/utilities/` |
 | P-2406 | Desconto do Pix e parcelas: decisão final com as taxas do painel (hoje provisórios) | `PAYMENT` em `src/lib/payment.ts` |
 | P-2407 | O banco de produção tem um admin antes de o cadastro público abrir (o 1º cadastro vira admin: `ensureFirstUserIsAdmin`) | `src/collections/Users/hooks/ensureFirstUserIsAdmin.ts` |
