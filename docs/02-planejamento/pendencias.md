@@ -21,7 +21,7 @@ Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = 
 | 17 Segurança | 14 | 1 (P-1701) |
 | 18 SEO técnico | 4 | — |
 | 19 Sentry e PostHog | 11 | — |
-| 20 Testes, CI e performance | 32 (7 feitas) | — |
+| 20 Testes, CI e performance | 33 (7 feitas) | — |
 | 21 Políticas e LGPD | 5 | — |
 | 22 Produtos reais | 6 | — |
 | 23 Domínio e hospedagem | 4 | — |
@@ -212,6 +212,7 @@ Objetivo da etapa: trocar o ajuste automático do schema do Payload por migraç�
 | P-2030 | **feita** (3798343). Duas versões do Tailwind instaladas: `tailwindcss` 4.3.3 (`^4.1.18` no `package.json`) e `@tailwindcss/postcss` 4.1.18 fixo, que compila com o seu próprio `tailwindcss` 4.1.18. Alinhar as duas na mesma versão e rodar as metas de velocidade e o e2e visual | `package.json` | conferência dos docs (08/12/2026) |
 | P-2031 | **feita** (043bf74, 33a1b14 e e1f9b42 (`pnpm format:check`)). 22 arquivos de `src/`, `tests/` e `scripts/` fora do formato do Prettier (contados com `prettier --check` em 08/12/2026); nada cobra o formato (nem o "Pronto" nem um script). Formatar de uma vez num commit só de formato e pôr `prettier --check` no "Pronto" e na CI | `.prettierrc.json`, `package.json` | conferência dos docs (08/12/2026) |
 | P-2032 | Camada de atualização de dependências, depois da reorganização: ESLint 9 sem suporte (10 é a atual), TypeScript 5.7 (7 é a atual; o `tsconfig.json` já está sem `baseUrl`), Vitest 4 → 5, `@vitejs/plugin-react` 4 → 6, `vite-tsconfig-paths` (usa o `tsconfck`, marcado sem manutenção), Payload 3.92 → 3.94 (conferir o patch do e-commerce), `dotenv` 8, `sonner` 1, `lucide-react` 0.x, `@hookform/resolvers` 6. Um pacote ou família por commit, com o "Pronto" inteiro. Conferido com `pnpm outdated` e `pnpm audit deprecations` em 08/12/2026 | `package.json` | camada de configuração (08/12/2026) |
+| P-2033 | `tests/int/checkout-delivery.int.spec.tsx`, "sem CEP salvo: logo depois de hidratar", falhou 1× na suíte completa (`onRestored` chamado 2× em vez de 1×) e passou em 3 de 3 rodadas sozinho. Achar a causa na camada do checkout | `tests/int/checkout-delivery.int.spec.tsx`, `src/components/Checkout/DeliveryForm/` | "Pronto" da camada de configuração (08/12/2026) |
 
 ## 21 — Políticas, LGPD, trocas
 
