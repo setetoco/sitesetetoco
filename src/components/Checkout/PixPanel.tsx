@@ -379,7 +379,8 @@ export function useOutdatedPix(
     // agora: a marca passa a ser a deste total, e o aviso diz o total de agora.
     const productsMark = productsConfirm?.cents === productsCents ? productsConfirm : null
     const marked = shipping.confirmMessage ?? productsMark?.message
-    if (!shipping.confirmMessage && !productsMark) save({ productsConfirm: { cents: productsCents } })
+    if (!shipping.confirmMessage && !productsMark)
+      save({ productsConfirm: { cents: productsCents } })
     const { pixCents } = orderTotals(productsCents, shipping.seenCents)
     // O aviso do total fala do total destes produtos: mudados de novo, ele sai (a recusa com outro
     // total que o do resumo vira "Tentar de novo"), nunca dois totais à vista.

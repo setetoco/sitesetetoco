@@ -483,7 +483,9 @@ test.describe('Pagamento do checkout', () => {
     const notice = pixPanel.getByText(SENDING)
     await expect(notice).toBeVisible()
     // A região do "Ainda processando" do Pix, vazia, já na árvore de acessibilidade.
-    await expect(page.getByRole('status').and(page.locator('[data-slot="pix-slow"]'))).toHaveCount(1)
+    await expect(page.getByRole('status').and(page.locator('[data-slot="pix-slow"]'))).toHaveCount(
+      1,
+    )
     await expect(pixPanel.getByRole('button', { name: 'Gerar código Pix' })).toHaveCount(0)
 
     for (const width of [1440, 320] as const) {

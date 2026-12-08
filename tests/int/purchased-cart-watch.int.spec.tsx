@@ -189,25 +189,22 @@ describe('PurchasedCartWatch — onde o cliente fica', () => {
     '/find-order',
     '/account',
     '/account/addresses',
-  ])(
-    'na página com formulário %s: nada sai nem recarrega; na próxima página, sai',
-    (url) => {
-      openAt(url)
-      const { rerender } = render(shop(BOUGHT))
-      expect(replace).not.toHaveBeenCalled()
-      expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
-      expect(noticeMarked()).toBe(false)
-      expect(seen()).toMatchObject({ exit: false, leaving: false })
-      window.dispatchEvent(new Event('pagehide'))
-      expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
+  ])('na página com formulário %s: nada sai nem recarrega; na próxima página, sai', (url) => {
+    openAt(url)
+    const { rerender } = render(shop(BOUGHT))
+    expect(replace).not.toHaveBeenCalled()
+    expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
+    expect(noticeMarked()).toBe(false)
+    expect(seen()).toMatchObject({ exit: false, leaving: false })
+    window.dispatchEvent(new Event('pagehide'))
+    expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
 
-      openAt('/shop')
-      rerender(shop(BOUGHT))
-      expect(savedKeys()).toEqual([null, null])
-      expect(replace).toHaveBeenCalledExactlyOnceWith('/shop')
-      expect(noticeMarked()).toBe(true)
-    },
-  )
+    openAt('/shop')
+    rerender(shop(BOUGHT))
+    expect(savedKeys()).toEqual([null, null])
+    expect(replace).toHaveBeenCalledExactlyOnceWith('/shop')
+    expect(noticeMarked()).toBe(true)
+  })
 
   test('um endereço que só começa igual a uma página com formulário (/loginx, /accountx) → sai como o resto da loja', () => {
     for (const url of ['/loginx', '/accountx']) {

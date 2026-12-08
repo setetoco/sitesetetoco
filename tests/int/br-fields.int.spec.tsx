@@ -164,7 +164,15 @@ describe('formatBrValue: o valor fora do campo, com a máscara do campo', () => 
 })
 
 describe('BrField: desenho no rótulo, ícone no campo e botão ao lado', () => {
-  function CepForm({ label, icon, action }: { label: ReactNode; icon?: boolean; action?: boolean }) {
+  function CepForm({
+    label,
+    icon,
+    action,
+  }: {
+    label: ReactNode
+    icon?: boolean
+    action?: boolean
+  }) {
     const { control } = useForm<{ cep: string }>({ defaultValues: { cep: '' } })
     return (
       <form noValidate>

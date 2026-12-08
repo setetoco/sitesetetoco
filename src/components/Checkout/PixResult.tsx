@@ -101,9 +101,7 @@ export function PixResult({
       {/* eslint-disable-next-line @next/next/no-img-element -- QR em base64 da resposta */}
       <img
         src={`data:image/png;base64,${pix.qrCodeBase64}`}
-        alt={
-          pixCents === undefined ? 'QR Code do Pix' : `QR Code do Pix de ${formatBRL(pixCents)}`
-        }
+        alt={pixCents === undefined ? 'QR Code do Pix' : `QR Code do Pix de ${formatBRL(pixCents)}`}
         width={168}
         height={168}
         className="size-42 rounded-controle border border-borda-padrao bg-superficie-cartao p-2.5 lg:order-first"

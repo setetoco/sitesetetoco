@@ -257,7 +257,8 @@ export function usePaymentAttempt({
    */
   function toConfirm(method: InitiateInput['payment']['method']): AttemptEnd | null {
     const { shipping: now, productsConfirm } = readLatest()
-    if (now?.confirmMessage) return { kind: 'refused', step: 'confirm', message: now.confirmMessage }
+    if (now?.confirmMessage)
+      return { kind: 'refused', step: 'confirm', message: now.confirmMessage }
     if (!productsConfirm) return null
     const { cents } = productsConfirm
     // A marca sem mensagem (a tela viu o total mudar): o aviso com o total desta forma.

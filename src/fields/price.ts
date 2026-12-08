@@ -29,14 +29,22 @@ const priceEnabledWhenPublished: CheckboxField['validate'] = (value, { data }) =
 /** Aplica as validações a `priceInBRLEnabled` e `priceInBRL` onde estiverem (o plugin os põe dentro de grupo e linha). */
 export function withPriceValidation(fields: Field[]): Field[] {
   return fields.map((field): Field => {
-    if ('name' in field && field.name === 'priceInBRL' && field.type === 'number' && !field.hasMany) {
+    if (
+      'name' in field &&
+      field.name === 'priceInBRL' &&
+      field.type === 'number' &&
+      !field.hasMany
+    ) {
       return { ...field, validate: validPriceWhenPublished }
     }
     if ('name' in field && field.name === 'priceInBRLEnabled' && field.type === 'checkbox') {
       return { ...field, validate: priceEnabledWhenPublished }
     }
     if (field.type === 'tabs') {
-      return { ...field, tabs: field.tabs.map((tab) => ({ ...tab, fields: withPriceValidation(tab.fields) })) }
+      return {
+        ...field,
+        tabs: field.tabs.map((tab) => ({ ...tab, fields: withPriceValidation(tab.fields) })),
+      }
     }
     if ('fields' in field && Array.isArray(field.fields)) {
       return { ...field, fields: withPriceValidation(field.fields) } as Field

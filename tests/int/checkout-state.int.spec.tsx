@@ -181,7 +181,11 @@ describe('useCheckoutState', () => {
     const { productsConfirm: _, ...before } = STORED
     sessionStorage.setItem('checkout', JSON.stringify(before))
     const { result } = renderState()
-    expect(result.current).toMatchObject({ email: EMAIL, shipping: SHIPPING, productsConfirm: null })
+    expect(result.current).toMatchObject({
+      email: EMAIL,
+      shipping: SHIPPING,
+      productsConfirm: null,
+    })
   })
 
   test('save mescla com o que já existe (memória e sessionStorage)', () => {

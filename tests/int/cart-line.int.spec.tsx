@@ -172,7 +172,9 @@ describe('CartLine — linha à venda', () => {
   test('a foto fica fora do leitor de tela: o nome já está no link ao lado', () => {
     renderLine(vela)
     expect(screen.queryByRole('img')).toBeNull()
-    expect(document.querySelector('[data-slot="store-image"]')!.closest('[aria-hidden="true"]')).toBeTruthy()
+    expect(
+      document.querySelector('[data-slot="store-image"]')!.closest('[aria-hidden="true"]'),
+    ).toBeTruthy()
   })
 })
 
@@ -182,14 +184,18 @@ describe('CartLine — acima do estoque', () => {
 
   test('"Só N disponíveis. Diminua a quantidade para somar ao total.", nunca "Sem estoque"', () => {
     renderLine(over)
-    expect(screen.getByText('Só 2 disponíveis. Diminua a quantidade para somar ao total.')).toBeTruthy()
+    expect(
+      screen.getByText('Só 2 disponíveis. Diminua a quantidade para somar ao total.'),
+    ).toBeTruthy()
     expect(screen.queryByText('Sem estoque')).toBeNull()
     expect(screen.queryByText(/Máximo disponível/)).toBeNull()
   })
 
   test('com 1 disponível, no singular', () => {
     renderLine(line({ status: 'overStock', quantity: 3, max: 1, itemStock: 1, lineCents: 7470 }))
-    expect(screen.getByText('Só 1 disponível. Diminua a quantidade para somar ao total.')).toBeTruthy()
+    expect(
+      screen.getByText('Só 1 disponível. Diminua a quantidade para somar ao total.'),
+    ).toBeTruthy()
   })
 
   test('o motivo fica ligado aos botões', () => {
@@ -215,7 +221,9 @@ describe('CartLine — acima do estoque', () => {
       ['A = 3 (com B = 3)', { quantity: 3, max: 2 }],
     ])('%s: "Só 5 disponíveis. Diminua a quantidade para somar ao total."', (_, numbers) => {
       renderLine(line({ status: 'overStock', itemStock: 5, ...numbers }))
-      expect(screen.getByText('Só 5 disponíveis. Diminua a quantidade para somar ao total.')).toBeTruthy()
+      expect(
+        screen.getByText('Só 5 disponíveis. Diminua a quantidade para somar ao total.'),
+      ).toBeTruthy()
       expect(screen.queryByText(OTHER_LINE)).toBeNull()
       expect(minus().hasAttribute('aria-disabled')).toBe(false)
     })

@@ -42,11 +42,20 @@ const feature = (): Field => ({
   type: 'group',
   label: 'Destaque',
   fields: [
-    { name: 'kicker', type: 'text', label: 'Chamada', admin: { placeholder: 'Destaque da semana' } },
+    {
+      name: 'kicker',
+      type: 'text',
+      label: 'Chamada',
+      admin: { placeholder: 'Destaque da semana' },
+    },
     { name: 'text', type: 'text', label: 'Texto' },
     link({
       appearances: false,
-      overrides: { admin: { condition: (_: unknown, siblingData: { text?: string }) => Boolean(siblingData?.text) } },
+      overrides: {
+        admin: {
+          condition: (_: unknown, siblingData: { text?: string }) => Boolean(siblingData?.text),
+        },
+      },
     }),
   ],
 })
@@ -113,7 +122,12 @@ export const Header: GlobalConfig = {
       type: 'group',
       label: 'Itens extras',
       fields: [
-        { name: 'showFavorites', type: 'checkbox', label: 'Mostrar Favoritos', defaultValue: false },
+        {
+          name: 'showFavorites',
+          type: 'checkbox',
+          label: 'Mostrar Favoritos',
+          defaultValue: false,
+        },
         { name: 'exampleWhatsapp', type: 'text', label: 'WhatsApp de exemplo' },
         isExampleField(),
       ],

@@ -67,7 +67,9 @@ const watchFor = (status: CheckoutStatus): Watch => {
   const pix = livePix(status)
   if (!pix) return wait
   const until = Date.parse(pix.expiresAt) + WAIT_MS
-  return until > Date.parse(wait.until) ? { until: new Date(until).toISOString(), now: false } : wait
+  return until > Date.parse(wait.until)
+    ? { until: new Date(until).toISOString(), now: false }
+    : wait
 }
 
 /** Estados que não mudam mais: a espera para. */

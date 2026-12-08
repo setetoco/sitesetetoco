@@ -10,6 +10,7 @@ export const itemKey = (line: Omit<ItemLine, 'quantity'>) =>
 /** As unidades por produto e variação, somadas (duas linhas do mesmo item contam juntas). */
 export function unitsByItem(lines: readonly ItemLine[]): Map<string, number> {
   const units = new Map<string, number>()
-  for (const line of lines) units.set(itemKey(line), (units.get(itemKey(line)) ?? 0) + line.quantity)
+  for (const line of lines)
+    units.set(itemKey(line), (units.get(itemKey(line)) ?? 0) + line.quantity)
   return units
 }

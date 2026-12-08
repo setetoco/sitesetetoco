@@ -644,7 +644,12 @@ describe('Confirmação — o Pix pendente', () => {
   test('tentativa sem entrega gravada → "Pix de R$ X", sem a linha da entrega', async () => {
     answer({
       estado: 'aguardando',
-      pix: { qrCode: PIX.qrCode, qrCodeBase64: PIX.qrCodeBase64, expiresAt: PIX.expiresAt, totalCents: 11_850 },
+      pix: {
+        qrCode: PIX.qrCode,
+        qrCodeBase64: PIX.qrCodeBase64,
+        expiresAt: PIX.expiresAt,
+        totalCents: 11_850,
+      },
     })
     await renderView()
     expect(text()).toContain(`Pix de ${brl(11_850)}`)

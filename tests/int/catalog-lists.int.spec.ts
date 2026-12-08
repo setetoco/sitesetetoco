@@ -77,7 +77,11 @@ describe('slug nas listas do catálogo', () => {
     const old = await payload.create({ collection: 'materials', data: { title }, context })
     // como uma linha de antes do campo: slug nulo direto no banco, sem validação
     await payload.db.updateOne({ collection: 'materials', id: old.id, data: { slug: null } })
-    const kept = await payload.create({ collection: 'materials', data: { title: `Barro ${ts}`, slug: `meu-barro-${ts}` }, context })
+    const kept = await payload.create({
+      collection: 'materials',
+      data: { title: `Barro ${ts}`, slug: `meu-barro-${ts}` },
+      context,
+    })
 
     const counts = await backfillCatalogSlugs(payload)
 

@@ -325,7 +325,13 @@ describe('DeliveryForm: valores iniciais (spec "Telas" 14)', () => {
   test('o que chega ao campo antes dos dados salvos fica: eles só preenchem o campo vazio', () => {
     sessionStorage.setItem(
       'checkout',
-      JSON.stringify({ version: 2, email: EMAIL, contact: CONTACT, delivery: DELIVERY, shipping: null }),
+      JSON.stringify({
+        version: 2,
+        email: EMAIL,
+        contact: CONTACT,
+        delivery: DELIVERY,
+        shipping: null,
+      }),
     )
     const writes = watchLocal()
     /**

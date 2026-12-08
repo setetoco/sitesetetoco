@@ -575,10 +575,7 @@ async function settleCart(
 }
 
 /** O subtotal do plugin para as linhas que sobraram (preço de agora, como o hook dele). */
-async function subtotalOf(
-  req: PayloadRequest,
-  lines: NonNullable<Cart['items']>,
-): Promise<number> {
+async function subtotalOf(req: PayloadRequest, lines: NonNullable<Cart['items']>): Promise<number> {
   let subtotal = 0
   for (const line of lines) {
     const variant = idOf(line.variant)

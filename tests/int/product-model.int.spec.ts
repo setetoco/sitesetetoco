@@ -58,7 +58,10 @@ describe('slug em pt-BR', () => {
   test('produto: acentos e cedilha viram letras simples', async () => {
     const doc = await payload.create({
       collection: 'products',
-      data: product({ title: 'Guia de Miçangas de Oxalá', slug: `Guia de Miçangas de Oxalá ${ts}` }),
+      data: product({
+        title: 'Guia de Miçangas de Oxalá',
+        slug: `Guia de Miçangas de Oxalá ${ts}`,
+      }),
     })
     expect(doc.slug).toBe(`guia-de-micangas-de-oxala-${ts}`)
   })
@@ -72,15 +75,34 @@ describe('slug em pt-BR', () => {
   })
 
   test('slug editado à mão depois precisa ter o formato', async () => {
-    const doc = await payload.create({ collection: 'products', data: product({ slug: `editavel-${ts}` }) })
-    expect(await invalidFields(payload.update({ collection: 'products', id: doc.id, data: { slug: `Guia Oxalá ${ts}` } }))).toEqual(['slug'])
+    const doc = await payload.create({
+      collection: 'products',
+      data: product({ slug: `editavel-${ts}` }),
+    })
+    expect(
+      await invalidFields(
+        payload.update({ collection: 'products', id: doc.id, data: { slug: `Guia Oxalá ${ts}` } }),
+      ),
+    ).toEqual(['slug'])
   })
 
   test('rascunho sem título (tela "criar") não trava o índice único: slug fica nulo', async () => {
-    const a = await payload.create({ collection: 'products', draft: true, data: { _status: 'draft' } as never })
-    const b = await payload.create({ collection: 'products', draft: true, data: { _status: 'draft' } as never })
+    const a = await payload.create({
+      collection: 'products',
+      draft: true,
+      data: { _status: 'draft' } as never,
+    })
+    const b = await payload.create({
+      collection: 'products',
+      draft: true,
+      data: { _status: 'draft' } as never,
+    })
     expect([a.slug, b.slug]).toEqual([null, null])
-    expect(await invalidFields(payload.update({ collection: 'products', id: a.id, data: { _status: 'published' } }))).toContain('slug')
+    expect(
+      await invalidFields(
+        payload.update({ collection: 'products', id: a.id, data: { _status: 'published' } }),
+      ),
+    ).toContain('slug')
   })
 
   test('slugifyPt: minúsculas, sem acento, hífen entre palavras, nada solto', () => {
@@ -92,25 +114,50 @@ describe('slug em pt-BR', () => {
 
 describe('SKU e estoque', () => {
   test('SKU repetido entre produtos reprova', async () => {
-    await payload.create({ collection: 'products', data: product({ slug: `sku-a-${ts}`, sku: `SKU-${ts}` }) })
+    await payload.create({
+      collection: 'products',
+      data: product({ slug: `sku-a-${ts}`, sku: `SKU-${ts}` }),
+    })
     expect(
-      await invalidFields(payload.create({ collection: 'products', data: product({ slug: `sku-b-${ts}`, sku: `SKU-${ts}` }) })),
+      await invalidFields(
+        payload.create({
+          collection: 'products',
+          data: product({ slug: `sku-b-${ts}`, sku: `SKU-${ts}` }),
+        }),
+      ),
     ).toEqual(['sku'])
   })
 
   test('estoque negativo reprova', async () => {
-    expect(await invalidFields(payload.create({ collection: 'products', data: product({ slug: `neg-${ts}`, inventory: -1 }) }))).toEqual(['inventory'])
+    expect(
+      await invalidFields(
+        payload.create({
+          collection: 'products',
+          data: product({ slug: `neg-${ts}`, inventory: -1 }),
+        }),
+      ),
+    ).toEqual(['inventory'])
   })
 
   test('produto nasce sem variações (enableVariants = false, nunca nulo)', async () => {
-    const doc = await payload.create({ collection: 'products', data: product({ slug: `simples-${ts}` }) })
+    const doc = await payload.create({
+      collection: 'products',
+      data: product({ slug: `simples-${ts}` }),
+    })
     expect(doc.enableVariants).toBe(false)
   })
 })
 
 describe('publicar exige foto e preço válido', () => {
   test('publicado sem foto reprova; rascunho sem foto pode', async () => {
-    expect(await invalidFields(payload.create({ collection: 'products', data: product({ slug: `sem-foto-${ts}`, gallery: [] }) }))).toEqual(['gallery'])
+    expect(
+      await invalidFields(
+        payload.create({
+          collection: 'products',
+          data: product({ slug: `sem-foto-${ts}`, gallery: [] }),
+        }),
+      ),
+    ).toEqual(['gallery'])
     const draft = await payload.create({
       collection: 'products',
       data: product({ slug: `rascunho-${ts}`, gallery: [], _status: 'draft' }),
@@ -131,7 +178,12 @@ describe('publicar exige foto e preço válido', () => {
   test('rascunho sem preço pode', async () => {
     const draft = await payload.create({
       collection: 'products',
-      data: product({ slug: `rascunho-preco-${ts}`, priceInBRLEnabled: false, priceInBRL: null, _status: 'draft' }),
+      data: product({
+        slug: `rascunho-preco-${ts}`,
+        priceInBRLEnabled: false,
+        priceInBRL: null,
+        _status: 'draft',
+      }),
     })
     expect(draft._status).toBe('draft')
   })
@@ -146,15 +198,35 @@ describe('variações coerentes com os tipos do produto', () => {
   let grande: { id: number }
 
   beforeAll(async () => {
-    cor = await payload.create({ collection: 'variantTypes', data: { name: `cor-${ts}`, label: 'Cor' } })
-    tamanho = await payload.create({ collection: 'variantTypes', data: { name: `tamanho-${ts}`, label: 'Tamanho' } })
-    preta = await payload.create({ collection: 'variantOptions', data: { variantType: cor.id, label: 'Preta', value: 'preta' } })
-    branca = await payload.create({ collection: 'variantOptions', data: { variantType: cor.id, label: 'Branca', value: 'branca' } })
-    grande = await payload.create({ collection: 'variantOptions', data: { variantType: tamanho.id, label: 'Grande', value: 'grande' } })
+    cor = await payload.create({
+      collection: 'variantTypes',
+      data: { name: `cor-${ts}`, label: 'Cor' },
+    })
+    tamanho = await payload.create({
+      collection: 'variantTypes',
+      data: { name: `tamanho-${ts}`, label: 'Tamanho' },
+    })
+    preta = await payload.create({
+      collection: 'variantOptions',
+      data: { variantType: cor.id, label: 'Preta', value: 'preta' },
+    })
+    branca = await payload.create({
+      collection: 'variantOptions',
+      data: { variantType: cor.id, label: 'Branca', value: 'branca' },
+    })
+    grande = await payload.create({
+      collection: 'variantOptions',
+      data: { variantType: tamanho.id, label: 'Grande', value: 'grande' },
+    })
     productID = (
       await payload.create({
         collection: 'products',
-        data: product({ slug: `guia-${ts}`, enableVariants: true, variantTypes: [cor.id], inventory: 0 }),
+        data: product({
+          slug: `guia-${ts}`,
+          enableVariants: true,
+          variantTypes: [cor.id],
+          inventory: 0,
+        }),
       })
     ).id
   })
@@ -171,26 +243,55 @@ describe('variações coerentes com os tipos do produto', () => {
     }) as never
 
   test('uma opção por tipo do produto: cria', async () => {
-    const doc = await payload.create({ collection: 'variants', data: variant({ options: [preta.id], sku: `GUI-PRE-${ts}` }) })
+    const doc = await payload.create({
+      collection: 'variants',
+      data: variant({ options: [preta.id], sku: `GUI-PRE-${ts}` }),
+    })
     expect(doc.id).toBeTruthy()
   })
 
   test('SKU repetido entre variações reprova', async () => {
     expect(
-      await invalidFields(payload.create({ collection: 'variants', data: variant({ options: [branca.id], sku: `GUI-PRE-${ts}` }) })),
+      await invalidFields(
+        payload.create({
+          collection: 'variants',
+          data: variant({ options: [branca.id], sku: `GUI-PRE-${ts}` }),
+        }),
+      ),
     ).toEqual(['sku'])
   })
 
   test('duas opções do mesmo tipo reprovam', async () => {
-    expect(await invalidFields(payload.create({ collection: 'variants', data: variant({ options: [preta.id, branca.id], sku: `GUI-2-${ts}` }) }))).toEqual(['options'])
+    expect(
+      await invalidFields(
+        payload.create({
+          collection: 'variants',
+          data: variant({ options: [preta.id, branca.id], sku: `GUI-2-${ts}` }),
+        }),
+      ),
+    ).toEqual(['options'])
   })
 
   test('opção de um tipo que o produto não tem reprova', async () => {
-    expect(await invalidFields(payload.create({ collection: 'variants', data: variant({ options: [grande.id], sku: `GUI-G-${ts}` }) }))).toEqual(['options'])
+    expect(
+      await invalidFields(
+        payload.create({
+          collection: 'variants',
+          data: variant({ options: [grande.id], sku: `GUI-G-${ts}` }),
+        }),
+      ),
+    ).toEqual(['options'])
   })
 
   test('variação publicada sem preço válido reprova', async () => {
-    expect(await invalidFields(payload.create({ collection: 'variants', data: variant({ options: [branca.id], sku: `GUI-BRA-${ts}`, priceInBRL: 0 }) }))).toEqual(['priceInBRL'])
+    expect(
+      await invalidFields(
+        payload.create({
+          collection: 'variants',
+          data: variant({ options: [branca.id], sku: `GUI-BRA-${ts}`, priceInBRL: 0 }),
+        }),
+      ),
+    ).toEqual(['priceInBRL'])
   })
 })
 
@@ -212,7 +313,17 @@ describe('campos da página do produto (aba "Detalhes do produto")', () => {
           version: 1,
           textFormat: 0,
           textStyle: '',
-          children: [{ type: 'text', detail: 0, format: 1, mode: 'normal', style: '', text: 'Acenda em local firme.', version: 1 }],
+          children: [
+            {
+              type: 'text',
+              detail: 0,
+              format: 1,
+              mode: 'normal',
+              style: '',
+              text: 'Acenda em local firme.',
+              version: 1,
+            },
+          ],
         },
         {
           type: 'list',
@@ -231,7 +342,17 @@ describe('campos da página do produto (aba "Detalhes do produto")', () => {
               format: '',
               indent: 0,
               version: 1,
-              children: [{ type: 'text', detail: 0, format: 0, mode: 'normal', style: '', text: 'Guarde longe do sol.', version: 1 }],
+              children: [
+                {
+                  type: 'text',
+                  detail: 0,
+                  format: 0,
+                  mode: 'normal',
+                  style: '',
+                  text: 'Guarde longe do sol.',
+                  version: 1,
+                },
+              ],
             },
           ],
         },
@@ -241,10 +362,12 @@ describe('campos da página do produto (aba "Detalhes do produto")', () => {
 
   const detailsTab = () => {
     const tabs = payload.collections.products.config.fields.find((f) => f.type === 'tabs')
-    const tab = tabs?.type === 'tabs' ? tabs.tabs.find((t) => t.label === 'Detalhes do produto') : undefined
+    const tab =
+      tabs?.type === 'tabs' ? tabs.tabs.find((t) => t.label === 'Detalhes do produto') : undefined
     return tab?.fields ?? []
   }
-  const named = (fields: Field[], name: string) => fields.find((f) => 'name' in f && f.name === name)
+  const named = (fields: Field[], name: string) =>
+    fields.find((f) => 'name' in f && f.name === name)
 
   test('origem, aviso de segurança e uso e cuidados: salvos e lidos de volta iguais', async () => {
     const doc = await payload.create({
@@ -257,7 +380,11 @@ describe('campos da página do produto (aba "Detalhes do produto")', () => {
       }),
     })
     const read = await payload.findByID({ collection: 'products', id: doc.id, depth: 0 })
-    expect(read).toMatchObject({ origin: 'Brasil', safetyNotice: 'Nunca deixe a vela acesa sem supervisão.', usageCare })
+    expect(read).toMatchObject({
+      origin: 'Brasil',
+      safetyNotice: 'Nunca deixe a vela acesa sem supervisão.',
+      usageCare,
+    })
   })
 
   test.each([
@@ -268,7 +395,12 @@ describe('campos da página do produto (aba "Detalhes do produto")', () => {
       'Aviso de segurança',
       'Aparece em destaque na página. Obrigatório por lei (CDC art. 31) para produto com risco, como vela (fogo) ou objeto cortante.',
     ],
-    ['usageCare', 'richText', 'Uso e cuidados', 'Como usar e conservar. Não prescreva prática religiosa.'],
+    [
+      'usageCare',
+      'richText',
+      'Uso e cuidados',
+      'Como usar e conservar. Não prescreva prática religiosa.',
+    ],
   ])('%s: tipo, rótulo e ajuda em pt-BR, opcional', (name, type, label, description) => {
     const field = named(detailsTab(), name)
     expect(field).toMatchObject({ type, label, admin: { description } })
@@ -278,7 +410,14 @@ describe('campos da página do produto (aba "Detalhes do produto")', () => {
   test('uso e cuidados: editor só com parágrafo, listas e negrito (sem título, link, mídia)', () => {
     const field = named(detailsTab(), 'usageCare') as { editor: LexicalRichTextAdapter }
     const features = [...field.editor.editorConfig.resolvedFeatureMap.keys()].sort()
-    expect(features).toEqual(['bold', 'orderedList', 'paragraph', 'toolbarFixed', 'toolbarInline', 'unorderedList'])
+    expect(features).toEqual([
+      'bold',
+      'orderedList',
+      'paragraph',
+      'toolbarFixed',
+      'toolbarInline',
+      'unorderedList',
+    ])
   })
 
   test('saem do exemplo: "Seções" (layout) e "Produtos relacionados"', () => {

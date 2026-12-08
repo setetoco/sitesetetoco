@@ -134,7 +134,9 @@ const createdFor = (totalCents: number) => ({ ...CREATED, pix: { ...PIX, totalCe
  * total da forma à vista.
  */
 const productsChanged = (total: string) =>
-  new RegExp(`^O valor dos produtos mudou\\. O novo total é R\\$\\s${total}\\. Confira e confirme\\.$`)
+  new RegExp(
+    `^O valor dos produtos mudou\\. O novo total é R\\$\\s${total}\\. Confira e confirme\\.$`,
+  )
 /** Erro esperado do servidor: o plugin responde 200 com o erro no corpo. */
 const refused = (status: number, message: string, extra: object = {}) => ({
   error: true,
@@ -572,7 +574,9 @@ describe('PixPanel — o QR que não bate mais com o total', () => {
     await click(button('Confirmar'))
     await settle()
     expect(bodies()[1]).toMatchObject({ shipping: { service: 'pac', seenCents: 3190 } })
-    expect(within(panel()).getByRole('img', { name: /^QR Code do Pix de R\$\s88,90$/ })).toBeTruthy()
+    expect(
+      within(panel()).getByRole('img', { name: /^QR Code do Pix de R\$\s88,90$/ }),
+    ).toBeTruthy()
     expect(checkout.shipping?.confirmMessage).toBeUndefined()
     // o cancelamento é um só, mesmo com a tela redesenhada
     expect(openPix).toHaveBeenCalledTimes(1)
@@ -605,7 +609,12 @@ describe('PixPanel — o QR que não bate mais com o total', () => {
     await showPix()
     act(() =>
       checkout.save({
-        shipping: { ...checkout.shipping!, maxDays: 9, chegaAte: '2026-12-04', confirmMessage: PRAZO },
+        shipping: {
+          ...checkout.shipping!,
+          maxDays: 9,
+          chegaAte: '2026-12-04',
+          confirmMessage: PRAZO,
+        },
       }),
     )
     await settle()
@@ -625,7 +634,12 @@ describe('PixPanel — o QR que não bate mais com o total', () => {
     await showPix()
     act(() =>
       checkout.save({
-        shipping: { ...checkout.shipping!, maxDays: 9, chegaAte: '2026-12-04', confirmMessage: PRAZO },
+        shipping: {
+          ...checkout.shipping!,
+          maxDays: 9,
+          chegaAte: '2026-12-04',
+          confirmMessage: PRAZO,
+        },
       }),
     )
     await settle()

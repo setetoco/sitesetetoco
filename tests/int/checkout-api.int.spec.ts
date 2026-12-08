@@ -193,8 +193,18 @@ describe('initiateCheckoutPayment', () => {
   )
 
   test('200 do Pix com o prazo dele → o `days` no resultado (fora do formato, sem ele)', async () => {
-    const pix = { qrCode: '000201...', qrCodeBase64: 'iVBORw0KGgo=', expiresAt: 'x', totalCents: 8190 }
-    json({ reference: REF, status: 'pending', pix, days: { prazoMin: 3, prazoMax: 5, chegaAte: '2026-12-08' } })
+    const pix = {
+      qrCode: '000201...',
+      qrCodeBase64: 'iVBORw0KGgo=',
+      expiresAt: 'x',
+      totalCents: 8190,
+    }
+    json({
+      reference: REF,
+      status: 'pending',
+      pix,
+      days: { prazoMin: 3, prazoMax: 5, chegaAte: '2026-12-08' },
+    })
     expect(await initiateCheckoutPayment(pixInput)).toEqual({
       ok: true,
       reference: REF,
@@ -202,8 +212,18 @@ describe('initiateCheckoutPayment', () => {
       pix,
       days: { minDays: 3, maxDays: 5, chegaAte: '2026-12-08' },
     })
-    json({ reference: REF, status: 'pending', pix, days: { prazoMin: 5, prazoMax: 3, chegaAte: '2026-12-08' } })
-    expect(await initiateCheckoutPayment(pixInput)).toEqual({ ok: true, reference: REF, status: 'pending', pix })
+    json({
+      reference: REF,
+      status: 'pending',
+      pix,
+      days: { prazoMin: 5, prazoMax: 3, chegaAte: '2026-12-08' },
+    })
+    expect(await initiateCheckoutPayment(pixInput)).toEqual({
+      ok: true,
+      reference: REF,
+      status: 'pending',
+      pix,
+    })
   })
 
   test('200 de sucesso traz reference, status, statusDetail e o pix', async () => {

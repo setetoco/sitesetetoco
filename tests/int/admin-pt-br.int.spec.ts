@@ -31,7 +31,8 @@ const PLUGIN_TEXT: Record<string, string> = {
   'coleção variantOptions.label': 'plugin de e-commerce',
   'coleção variantOptions.value': 'plugin de e-commerce',
   'coleção transactions.cart': 'plugin de e-commerce',
-  'coleção products.tabs/Detalhes do produto.group (descrição)': 'plugin de e-commerce (grupo de preços)',
+  'coleção products.tabs/Detalhes do produto.group (descrição)':
+    'plugin de e-commerce (grupo de preços)',
   'coleção products.tabs/meta.title': 'plugin de SEO',
   'coleção products.tabs/meta.image': 'plugin de SEO',
   'coleção products.tabs/meta.image (descrição)': 'plugin de SEO',
@@ -58,11 +59,18 @@ const PLUGIN_TEXT: Record<string, string> = {
 const SAME_IN_PT = new Set(['link', 'links', 'materials'])
 
 type Problem = { where: string; text: string }
-type LooseAdmin = { hidden?: boolean; disabled?: boolean; description?: unknown; placeholder?: unknown }
+type LooseAdmin = {
+  hidden?: boolean
+  disabled?: boolean
+  description?: unknown
+  placeholder?: unknown
+}
 const adminOf = (field: Field): LooseAdmin => (field.admin ?? {}) as LooseAdmin
 
 const hidden = (field: Field) =>
-  ('hidden' in field && field.hidden === true) || adminOf(field).hidden === true || adminOf(field).disabled === true
+  ('hidden' in field && field.hidden === true) ||
+  adminOf(field).hidden === true ||
+  adminOf(field).disabled === true
 
 function checkText(where: string, text: unknown, problems: Problem[]) {
   if (typeof text === 'string' && isEnglishText(text)) problems.push({ where, text: `"${text}"` })
@@ -97,18 +105,22 @@ function checkFields(where: string, fields: Field[], problems: Problem[]) {
     const label = (field as { label?: unknown }).label
     if (named && !SAME_IN_PT.has(named)) checkAuto(here, label, toWords(named), problems)
     else checkText(here, label, problems)
-    if ('labels' in field && named && !SAME_IN_PT.has(named)) checkLabels(here, field.labels, named, problems)
+    if ('labels' in field && named && !SAME_IN_PT.has(named))
+      checkLabels(here, field.labels, named, problems)
     checkText(`${here} (descrição)`, adminOf(field).description, problems)
     checkText(`${here} (placeholder)`, adminOf(field).placeholder, problems)
     if ('options' in field) {
       for (const option of field.options) {
-        if (typeof option === 'object') checkText(`${here} (opção ${option.value})`, option.label, problems)
+        if (typeof option === 'object')
+          checkText(`${here} (opção ${option.value})`, option.label, problems)
       }
     }
     if (field.type === 'tabs') {
       ;(field.tabs as Tab[]).forEach((tab, i) => {
-        const tabName = 'name' in tab && tab.name ? tab.name : typeof tab.label === 'string' ? tab.label : `#${i}`
-        if ('name' in tab && tab.name) checkAuto(`${here} (aba ${tabName})`, tab.label, toWords(tab.name), problems)
+        const tabName =
+          'name' in tab && tab.name ? tab.name : typeof tab.label === 'string' ? tab.label : `#${i}`
+        if ('name' in tab && tab.name)
+          checkAuto(`${here} (aba ${tabName})`, tab.label, toWords(tab.name), problems)
         else checkText(`${here} (aba ${tabName})`, tab.label, problems)
         checkFields(`${here}/${tabName}`, tab.fields, problems)
       })
@@ -126,7 +138,8 @@ function checkFields(where: string, fields: Field[], problems: Problem[]) {
 
 function checkCollection(collection: SanitizedCollectionConfig, problems: Problem[]) {
   const where = `coleção ${collection.slug}`
-  if (!SAME_IN_PT.has(collection.slug)) checkLabels(where, collection.labels, collection.slug, problems)
+  if (!SAME_IN_PT.has(collection.slug))
+    checkLabels(where, collection.labels, collection.slug, problems)
   checkText(`${where} (grupo)`, collection.admin.group, problems)
   checkText(`${where} (descrição)`, collection.admin.description, problems)
   checkFields(where, collection.fields, problems)
@@ -151,7 +164,15 @@ describe('painel em pt-BR (etapa 1)', () => {
     checkFields('x', [{ name: 'link', type: 'text', label: 'Link' }], problems)
     checkFields(
       'x',
-      [{ name: 'layout', type: 'array', label: 'Seções', labels: { singular: 'Layout', plural: 'Layouts' }, fields: [] }],
+      [
+        {
+          name: 'layout',
+          type: 'array',
+          label: 'Seções',
+          labels: { singular: 'Layout', plural: 'Layouts' },
+          fields: [],
+        },
+      ],
       problems,
     )
     expect(format(problems)).toEqual([
