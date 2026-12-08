@@ -84,4 +84,22 @@ describe('detector de sobras do exemplo do Payload', () => {
     expect(found.map((f) => f.text)).toEqual(['COMPANY_NAME ainda é o valor do exemplo'])
     expect(JSON.stringify(found)).not.toContain('Payload Inc.')
   })
+
+  test('segredo com o valor do .env.example do Payload reprova, sem mostrar o valor', () => {
+    const found = envLeftovers({
+      PAYLOAD_SECRET: 'mygeneratedsecret',
+      PREVIEW_SECRET: 'demo-draft-secret',
+    })
+    expect(found).toEqual([
+      expect.objectContaining({
+        category: 'Segredo do exemplo',
+        text: 'PAYLOAD_SECRET ainda é o valor do exemplo',
+      }),
+      expect.objectContaining({
+        category: 'Segredo do exemplo',
+        text: 'PREVIEW_SECRET ainda é o valor do exemplo',
+      }),
+    ])
+    expect(JSON.stringify(found)).not.toMatch(/mygeneratedsecret|demo-draft-secret/)
+  })
 })

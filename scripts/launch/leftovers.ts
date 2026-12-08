@@ -119,12 +119,28 @@ const ENV_DEFAULTS: Record<string, string> = {
   TWITTER_SITE: 'https://nextjs.org/commerce',
 }
 
+/** Segredos de exemplo do .env.example do Payload: quem os conhece entra na pré-visualização ou forja a sessão. */
+const SECRET_DEFAULTS: Record<string, string> = {
+  PAYLOAD_SECRET: 'mygeneratedsecret',
+  PREVIEW_SECRET: 'demo-draft-secret',
+}
+
 export function envLeftovers(env: Record<string, string | undefined>): Leftover[] {
   const found: Leftover[] = []
   for (const [name, example] of Object.entries(ENV_DEFAULTS)) {
     if (env[name]?.trim() === example) {
       found.push({
         category: 'Marca do Payload',
+        file: '.env',
+        line: 0,
+        text: `${name} ainda é o valor do exemplo`,
+      })
+    }
+  }
+  for (const [name, example] of Object.entries(SECRET_DEFAULTS)) {
+    if (env[name]?.trim() === example) {
+      found.push({
+        category: 'Segredo do exemplo',
         file: '.env',
         line: 0,
         text: `${name} ainda é o valor do exemplo`,
