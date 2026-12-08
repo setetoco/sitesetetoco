@@ -24,7 +24,7 @@ import React from 'react'
 import { cn } from '@/utilities/cn'
 
 /**
- * Componente único de ícone (docs/design.md, Ícones). Só este arquivo importa
+ * Componente único de ícone (docs/04-frontend/design-system.md, Ícones). Só este arquivo importa
  * `lucide-react` (o lint reprova nas pastas base).
  * - 3 tamanhos: sm 16 (dentro de texto e controle), md 20 (aviso), lg 24 (destaque).
  * - 1 espessura: 1,5 px na tela em qualquer tamanho. O traço do desenho é

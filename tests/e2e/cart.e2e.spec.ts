@@ -14,7 +14,7 @@ import { refreshDevCache, refreshPage, refreshProductPage } from '../helpers/dev
 import { smallTouchTargets } from '../helpers/touch'
 
 /**
- * Carrinho num navegador de verdade (spec docs/superpowers/specs/2026-11-11-carrinho-design.md,
+ * Carrinho num navegador de verdade (spec docs/historico/superpowers/specs/2026-11-11-carrinho-design.md,
  * "A página `/carrinho`" e "Provas"), com o catálogo do e2e (tests/helpers/catalogFixtures.ts):
  * o 13 (Pequena R$ 32,90 com 5 em estoque, Grande esgotada) e as velas simples 02 e 03.
  *

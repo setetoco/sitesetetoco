@@ -201,7 +201,7 @@ describe('ShippingCalculator — digitar o CEP', () => {
     expect(input.getAttribute('placeholder')).toBe('Seu CEP')
     fireEvent.change(input, { target: { value: '09010000' } })
     expect(input.value).toBe('09010-000')
-    // Botão marrom: ação que não é compra (docs/design.md, Componentes 2)
+    // Botão marrom: ação que não é compra (docs/04-frontend/componentes.md, Componentes 2)
     expect(calcButton().className).toContain('bg-acao-primaria')
     expect(shippingLine()).toBe('EntregaCalcule pelo CEP')
   })

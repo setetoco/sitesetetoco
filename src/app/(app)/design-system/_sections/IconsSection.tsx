@@ -12,7 +12,7 @@ export function IconsSection() {
         {SIZES.map((s) => `${s} ${ICON_SIZES[s]}`).join(' · ')} px) e traço de{' '}
         {String(ICON_STROKE_PX).replace('.', ',')} px na tela em qualquer tamanho. O heptagrama é
         próprio, na mesma grade. O símbolo do Pix entra no checkout, com o arquivo oficial do Banco
-        Central (regras no <code className="font-codigo">docs/design.md</code>).
+        Central (regras no <code className="font-codigo">docs/04-frontend/design-system.md</code>).
       </p>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {ICON_NAMES.map((name) => (

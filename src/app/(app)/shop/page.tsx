@@ -117,7 +117,7 @@ export default async function ShopPage({ searchParams }: Args) {
       settings={settings}
       query={query}
       search={query.q && found ? { q: query.q, ...found } : undefined}
-      // Exemplos do protótipo: decidido aqui, no servidor (docs/design.md, Identidade 9).
+      // Exemplos do protótipo: decidido aqui, no servidor (docs/04-frontend/marca.md, Identidade 9).
       isProduction={process.env.NODE_ENV === 'production'}
       breadcrumb={[
         { name: 'Início', href: '/' },

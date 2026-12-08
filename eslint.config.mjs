@@ -32,7 +32,7 @@ const BASE_RULE = {
 }
 
 const IMAGE_MESSAGE =
-  "Foto só pelo componente da loja: import { StoreImage } from '@/components/store/StoreImage' (docs/design.md, Fotos)."
+  "Foto só pelo componente da loja: import { StoreImage } from '@/components/store/StoreImage' (docs/04-frontend/imagens.md, Fotos)."
 
 const LUCIDE_MESSAGE =
   "Use o ícone da loja: import { Icon } from '@/components/ui/icon' (cadastre o ícone novo lá)."
@@ -106,7 +106,7 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    // Ícone só pelo componente único (docs/design.md, Ícones).
+    // Ícone só pelo componente único (docs/04-frontend/design-system.md, Ícones).
     files: BASE_FILES,
     rules: { 'no-restricted-imports': ['error', BASE_FILES_RULE] },
   },

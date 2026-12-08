@@ -23,7 +23,7 @@ const nextConfig: NextConfig = {
   images: {
     localPatterns: [
       // Demo de falha da vitrine e foto sem publicId no components/Media do exemplo (a mídia real
-      // vem do Cloudinary); sai na etapa 13 com components/Media (docs/roadmap.md, faxina das molduras velhas).
+      // vem do Cloudinary); sai na etapa 13 com components/Media (P-1309 em docs/02-planejamento/pendencias.md).
       {
         pathname: '/api/media/file/**',
       },
@@ -60,7 +60,7 @@ const nextConfig: NextConfig = {
   },
   reactStrictMode: true,
   redirects,
-  // Checkout sem cache (docs/superpowers/specs/2026-11-16-checkout-design.md, "Telas" 11):
+  // Checkout sem cache (docs/historico/superpowers/specs/2026-11-16-checkout-design.md, "Telas" 11):
   // `/checkout` e tudo abaixo. No build a Entrega é pré-renderizada e sairia com `s-maxage`;
   // o cabeçalho daqui vence (prova: tests/perf/checkout-cache.prod.spec.ts).
   headers: async () => [

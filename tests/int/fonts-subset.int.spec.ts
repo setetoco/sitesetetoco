@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest'
  * As fontes do site são recortes latin + latin-ext (src/fonts/FONTES.md): a Inter
  * cheia (grego, cirílico) disputava a rede com a foto do LCP no celular lento.
  * Este teste prende o recorte: todo caractere do pt-BR e da loja continua, os
- * eixos variáveis e o `tnum` (docs/design.md, Identidade 6) também; grego e
+ * eixos variáveis e o `tnum` (docs/04-frontend/marca.md, Identidade 6) também; grego e
  * cirílico ficam de fora; a Inter não volta a crescer.
  */
 

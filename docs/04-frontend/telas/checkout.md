@@ -5,7 +5,7 @@
 
 ## Checkout
 
-Como `docs/prototypes/checkout-entrega.html` e `checkout-pagamento.html` (desenho: `docs/superpowers/specs/2026-11-16-checkout-design.md`). Código: `src/app/(app)/checkout/`, `src/components/Checkout/`, `src/lib/checkout/`.
+Como `docs/prototypes/checkout-entrega.html` e `checkout-pagamento.html` (desenho: `docs/historico/superpowers/specs/2026-11-16-checkout-design.md`). Código: `src/app/(app)/checkout/`, `src/components/Checkout/`, `src/lib/checkout/`.
 
 1. Endereços: `/checkout` → `/checkout/entrega`; `/checkout/pagamento`; `/checkout/confirmacao/<referência>` (o UUID da tentativa: não se adivinha). Abas "Entrega — Finalizar compra", "Pagamento — Finalizar compra" e "Pedido — Finalizar compra". Todas `noindex` e `Cache-Control: no-store` (`/checkout/:path*` em `next.config.ts`).
 2. Moldura mínima (Cabeçalho e rodapé 1), sem menu, busca nem mini-carrinho:

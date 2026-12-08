@@ -66,7 +66,7 @@ function Message({ text, highlight }: Announcement) {
 
 /**
  * Botão de ícone da barra: círculo de 26 px como o `.close` do protótipo,
- * alvo de toque de 44 × 44 px (docs/design.md, Acessibilidade 3). A barra tem
+ * alvo de toque de 44 × 44 px (docs/04-frontend/acessibilidade.md, Acessibilidade 3). A barra tem
  * 38 px: a área invisível (`::after`) parte do topo dela e passa 6 px para baixo.
  * O anel de foco fica para dentro (offset −2 px): com o botão na altura toda da
  * barra, o anel padrão sairia da tela no topo da página.

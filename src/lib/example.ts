@@ -15,5 +15,5 @@ export function isExampleOnlyVisible(env: string): boolean {
   return env !== 'production'
 }
 
-/** Aviso de item de exemplo sem destino (botão, nunca link para "#": docs/design.md, Componentes 15). */
+/** Aviso de item de exemplo sem destino (botão, nunca link para "#": docs/04-frontend/componentes.md, Componentes 15). */
 export const EXAMPLE_ITEM_TOAST = 'Este é um item de exemplo.'

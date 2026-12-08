@@ -1,5 +1,7 @@
 # Correções do pagamento (etapa 5) Implementation Plan
 
+> Histórico, só leitura: registro do que aconteceu, não regra. Em conflito, vale a documentação de regra ([índice](../../../README.md)). Movido para `docs/historico/` em 08/12/2026; os caminhos citados aqui são os da época.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Fechar os 6 achados da revisão externa da etapa 5 (Mercado Pago): cobrança em dobro após falha de rede, recuperação de transação errada, variação desligada vendável, estoque de linhas repetidas, histórico do pedido sem nome/preço e mensagens em inglês.

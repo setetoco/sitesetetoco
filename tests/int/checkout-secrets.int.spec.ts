@@ -7,7 +7,7 @@ import { filesUnder } from '../helpers/guarded'
 import { clientComponents, reachable } from '../helpers/imports'
 
 /**
- * Checkout (docs/superpowers/specs/2026-11-16-checkout-design.md): o segredo do
+ * Checkout (docs/historico/superpowers/specs/2026-11-16-checkout-design.md): o segredo do
  * Turnstile só no servidor e fora de log; nenhum dado pessoal do comprador
  * (CPF, e-mail, telefone, contato, entrega) em log do pagamento ou do checkout.
  */

@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest'
 import { filesUnder, GUARDED, NOT_CREATED_YET } from '../helpers/guarded'
 
 /**
- * Cor só por token (docs/design.md, Tokens 1). Cor literal só em
+ * Cor só por token (docs/04-frontend/design-system.md, Tokens 1). Cor literal só em
  * `src/app/(app)/tokens.css`. Pastas vigiadas: tests/helpers/guarded.ts.
  */
 

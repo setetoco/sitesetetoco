@@ -128,7 +128,7 @@ export function CartLine({ line, index, actions, onRemoved, compact = false }: P
   }
 
   // Nome inteiro também no mini-carrinho: o protótipo corta com reticências, mas nome de
-  // produto nunca é cortado (WCAG 1.4.12, docs/design.md Componentes 10).
+  // produto nunca é cortado (WCAG 1.4.12, docs/04-frontend/componentes.md Componentes 10).
   const nameClass = cn(
     'font-medio leading-compacta text-texto-primario',
     compact ? 'text-sm' : 'text-base',

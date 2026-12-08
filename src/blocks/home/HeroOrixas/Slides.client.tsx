@@ -21,7 +21,7 @@ export type HeroSlide = {
   image?: StoreImageData
 }
 
-/** Troca a cada 6 s, como o protótipo (docs/design.md, Acessibilidade 9: com pausa visível). */
+/** Troca a cada 6 s, como o protótipo (docs/04-frontend/acessibilidade.md, Acessibilidade 9: com pausa visível). */
 const DELAY_MS = 6000
 
 /** Fundos dos slides sem foto (`.hero-slide:nth-child(5n+…)` de home.html), só com tokens. */

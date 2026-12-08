@@ -1,5 +1,7 @@
 # Histórico do roadmap
 
+> Histórico, só leitura: registro do que aconteceu, não regra. Em conflito, vale a documentação de regra ([índice](../README.md)). Movido para `docs/historico/` em 08/12/2026; os caminhos citados aqui são os da época.
+
 O que cada etapa concluída construiu, com as decisões, as correções e as provas. Texto movido do `docs/roadmap.md` em 01/12/2026, sem alteração.
 
 Este arquivo não é lista de trabalho: as pendências que estas etapas deixaram estão no `docs/roadmap.md`, na etapa que vai resolvê-las. Ao fechar uma etapa, o texto dela vem para cá.

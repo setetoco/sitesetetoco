@@ -144,7 +144,7 @@
   /* fio claro por dentro de um bloco escuro (miniatura sobre fundo escuro) */
   --shadow-contorno-sobre-inverso: inset 0 0 0 1px rgb(250 247 241 / 0.25);
 
-  /* ===== PROPORÇÃO DE FOTO (docs/design.md, Fotos) =====
+  /* ===== PROPORÇÃO DE FOTO (docs/04-frontend/imagens.md, Fotos) =====
      A caixa reserva o espaço antes da foto chegar: nada pula (CLS). */
   --aspect-produto: 1 / 1; /* foto de produto (.p-media, galeria de produto.html) */
   --aspect-categoria: 4 / 3; /* cartão de categoria (.fin-media de home.html) */

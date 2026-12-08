@@ -1,5 +1,7 @@
 # Home, cabeçalho e rodapé (Etapa 6) Implementation Plan
 
+> Histórico, só leitura: registro do que aconteceu, não regra. Em conflito, vale a documentação de regra ([índice](../../../README.md)). Movido para `docs/historico/` em 08/12/2026; os caminhos citados aqui são os da época.
+
 > **Executado:** etapa 6 fechada em 05/11/2026 (commits `92f55f6` a `docs: close stage 6`, base `60b04d5`), com revisão por tarefa e revisão final independente depois do fechamento. Registro histórico: `[x]` = feito; `[ ]` = não feito, com o motivo ao lado. Onde a execução divergiu do plano, a linha "Desvio" da tarefa diz o que ficou. Regras atuais: `docs/design.md` (Identidade 9, "Cabeçalho e rodapé", Ícones 4 e 6, Acessibilidade 9). Os filtros `pnpm test:int -- <nomes>` dos passos não filtram (o script ignora): os testes focados rodaram com `pnpm exec vitest run --config ./vitest.config.mts <arquivo>`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.

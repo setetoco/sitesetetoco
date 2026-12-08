@@ -14,7 +14,7 @@
 @source inline("lg:col-span-8");
 @source inline("lg:col-span-12");
 
-/* Breakpoints: só os padrões do Tailwind (docs/design.md, Layout 1). */
+/* Breakpoints: só os padrões do Tailwind (docs/04-frontend/layout.md, Layout 1). */
 
 @layer base {
   h1,

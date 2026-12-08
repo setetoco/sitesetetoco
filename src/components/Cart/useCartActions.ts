@@ -139,7 +139,7 @@ async function refreshStock(items: ItemRef[]): Promise<void> {
 
 /**
  * Lê o carrinho de novo do servidor (o `refreshCart()` do plugin, que para o
- * convidado depende do patch da loja: `docs/stack.md`, "Pendências" 1) e
+ * convidado depende do patch da loja: `docs/09-engenharia/dependencias.md`, "Patch") e
  * descarta o estoque da rota: o carrinho lido traz o estoque daquele instante.
  * Ao contrário das ações, o `refreshCart()` lança (sem rede, carrinho que não
  * existe mais): a falha fica aqui, e o carrinho e o estoque da rota ficam como

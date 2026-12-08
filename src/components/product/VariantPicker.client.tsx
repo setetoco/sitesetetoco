@@ -87,7 +87,7 @@ function combinationsOf(groups: VariantGroup[], variants: PageVariant[]): Combin
 
 const unavailable = (option: Option) => option.missing || option.soldOut
 
-/** Motivo em texto (docs/design.md, Componentes 5): nunca inventado. */
+/** Motivo em texto (docs/04-frontend/componentes.md, Componentes 5): nunca inventado. */
 const reasonOf = (option: Option) =>
   option.missing ? 'indisponível' : option.soldOut ? 'sem estoque' : null
 

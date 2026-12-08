@@ -11,7 +11,7 @@ import {
 } from '@/lib/turnstile'
 
 /**
- * Turnstile no servidor (docs/superpowers/specs/2026-11-16-checkout-design.md,
+ * Turnstile no servidor (docs/historico/superpowers/specs/2026-11-16-checkout-design.md,
  * Servidor 2): chaves validadas na subida e conferência do token com a
  * Cloudflare (`siteverify`); qualquer falha conta como robô.
  */

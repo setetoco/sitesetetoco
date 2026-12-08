@@ -6,7 +6,7 @@ import { PixMark } from '@/components/ui/pixMark'
 afterEach(cleanup)
 
 /**
- * Etapa 11, Tarefa 15: o símbolo do Pix (docs/design.md, Ícones 7). O desenho é o
+ * Etapa 11, Tarefa 15: o símbolo do Pix (docs/04-frontend/design-system.md, Ícones 7). O desenho é o
  * da Simple Icons 16.38.1 (CC0), sem alteração: o `d` abaixo é o do arquivo.
  */
 const SIMPLE_ICONS_PIX_D =

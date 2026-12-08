@@ -12,7 +12,7 @@ import { type CardProduct, CatalogCard } from './CatalogCard'
 /** 1ª linha da grade no computador (3 colunas): a foto do LCP está nela. */
 const PRELOADED = 3
 
-/** Classes da grade (`.plp-grid`); o catálogo não tem esqueleto (docs/design.md, Layout 3). */
+/** Classes da grade (`.plp-grid`); o catálogo não tem esqueleto (docs/04-frontend/layout.md, Layout 3). */
 const CATALOG_GRID_CLASS = 'grid grid-cols-2 gap-3 md:grid-cols-3 lg:gap-5'
 
 /** Só o que o card (cliente) usa: `terms` e `createdAt` não vão ao navegador. */

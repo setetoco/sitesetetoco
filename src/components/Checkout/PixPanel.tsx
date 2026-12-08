@@ -677,7 +677,7 @@ export function PixPanel({
       >
         {pix.slow ? STILL_PROCESSING : ''}
       </p>
-      {/* Desde o 1º desenho, para o anúncio sair (docs/design.md, Formulários 6). */}
+      {/* Desde o 1º desenho, para o anúncio sair (docs/04-frontend/formularios.md, Formulários 6). */}
       <p data-slot="pix-notice" aria-live="polite" className="sr-only">
         {notice}
       </p>

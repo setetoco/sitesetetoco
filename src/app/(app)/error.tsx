@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 /**
  * Erro inesperado numa página da loja. `retry` (Next 16.3+) busca os dados de
  * novo e refaz a página; `reset` só redesenharia sem buscar. Além de tentar de
- * novo, há a saída para a página inicial (docs/design.md, Estados 1).
+ * novo, há a saída para a página inicial (docs/04-frontend/imagens.md, Estados 1).
  */
 export default function ErrorPage({
   error,

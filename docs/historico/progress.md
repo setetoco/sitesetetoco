@@ -1,5 +1,7 @@
 # Registro da etapa 11 (checkout) — progress.md
 
+> Histórico, só leitura: registro do que aconteceu, não regra. Em conflito, vale a documentação de regra ([índice](../README.md)). Movido para `docs/historico/` em 08/12/2026; os caminhos citados aqui são os da época.
+
 Registro de trabalho da etapa 11, em inglês curto, de 16/11 a 07/12/2026: tarefas, decisões do dono, achados das revisões, provas e pausas. Versionado desde 07/12/2026 (pedido do dono: as decisões precisam de backup e de aparecer no repositório). Conferido antes de versionar: sem segredo nem dado pessoal (a URL do túnel rápido e o caminho da pasta do usuário foram trocados). Os arquivos citados de `.superpowers/` (relatórios, briefs, diffs de revisão) ficam só na pasta local de registro, fora do git.
 
 # SDD ledger — plan: docs/superpowers/plans/2026-11-16-checkout.md

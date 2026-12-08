@@ -61,7 +61,7 @@ export function requestIp(headers: Headers): string | null {
  * O único código do `siteverify` que em uso normal vem do visitante (documentação da
  * Cloudflare, "Error codes reference"): token vencido ou já usado. Muitos seguidos podem
  * ser a tela reenviando o mesmo token: o alerta da etapa 19 olha também este aviso
- * (`docs/roadmap.md`). Os outros indicam
+ * (P-1906 em `docs/02-planejamento/pendencias.md`). Os outros indicam
  * problema da loja ou da Cloudflare, ou podem indicar: `invalid-input-response` (token
  * inválido) também vem quando a chave pública e o segredo não são do mesmo widget.
  */

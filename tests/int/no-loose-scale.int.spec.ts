@@ -5,7 +5,7 @@ import { TOKEN_SCALES } from '../../src/utilities/tokenScales'
 import { filesUnder, GUARDED } from '../helpers/guarded'
 
 /**
- * Raio, sombra e tipografia só por token (docs/design.md, Tokens). Valores
+ * Raio, sombra e tipografia só por token (docs/04-frontend/design-system.md, Tokens). Valores
  * literais só em `src/app/(app)/tokens.css`. Pastas vigiadas: tests/helpers/guarded.ts.
  * Exceção: `token-ok: <motivo>` na própria linha.
  */

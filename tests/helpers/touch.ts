@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 /**
  * Elementos clicáveis dentro de `root` cuja área clicável real (medida com
  * elementFromPoint a partir do centro) é menor que 44 × 44 px (WCAG 2.5.8 e
- * docs/design.md). Vazio = tudo certo.
+ * docs/04-frontend/acessibilidade.md, Acessibilidade 3). Vazio = tudo certo.
  */
 export function smallTouchTargets(page: Page, root = '#conteudo'): Promise<string[]> {
   return page.evaluate(async (root) => {

@@ -6,7 +6,7 @@ import { filesUnder } from '../helpers/guarded'
 import { clientComponents, reachable } from '../helpers/imports'
 
 /**
- * Token do Melhor Envio só no servidor (docs/superpowers/specs/2026-11-13-frete-design.md,
+ * Token do Melhor Envio só no servidor (docs/historico/superpowers/specs/2026-11-13-frete-design.md,
  * "Como funciona" 6): nenhum componente de navegador alcança o cliente nem a
  * leitura das variáveis, e nenhum log recebe o token. O cliente do ViaCEP também
  * fica só no servidor: o navegador consulta pela rota de cotação.

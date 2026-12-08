@@ -32,8 +32,8 @@ Mudança grande de arquitetura ou de ferramenta é proposta num ADR em `adr/`, c
 | D-0017 | 2026-12-07 | Versão do carrinho: sobe a cada pagamento que vira pedido; define "pagamento em dobro" | não registrado | `src/fields/checkoutVersion.ts` |
 | D-0016 | 2026-12-07 | Segredo do carrinho de convidado no cabeçalho `X-Cart-Secret`, nunca na URL | A URL fica no log da hospedagem e do `next dev` | `patches/@payloadcms__plugin-ecommerce@3.92.1.patch`, `src/collections/Carts/cartSecretFromHeader.ts` |
 | D-0015 | 2026-12-07 | 503 "Estamos conferindo seu pagamento anterior": opção 1 (rota só de leitura `/checkout/anterior`, liquidação só pelo `settlePayment`) | Nenhum caminho novo de criar pedido | P-1112 |
-| D-0014 | 2026-12-07 | A etapa 11 fecha enxuta; a arrumação vai para a etapa 11.1 | Fechar o que é dinheiro e dado do cliente primeiro | [plano da 11.1](../superpowers/plans/2026-12-07-organizacao-checkout.md) |
-| D-0013 | 2026-12-05 | Pagamento pela API de Orders do Mercado Pago (no lugar da de Payments); parcelamento até 3x sem juros, a loja paga | Decisões da seção 6 do plano de migração | [plano da migração](../superpowers/plans/2026-12-05-migracao-orders-api.md) |
+| D-0014 | 2026-12-07 | A etapa 11 fecha enxuta; a arrumação vai para a etapa 11.1 | Fechar o que é dinheiro e dado do cliente primeiro | [plano da 11.1](../historico/superpowers/plans/2026-12-07-organizacao-checkout.md) |
+| D-0013 | 2026-12-05 | Pagamento pela API de Orders do Mercado Pago (no lugar da de Payments); parcelamento até 3x sem juros, a loja paga | Decisões da seção 6 do plano de migração | [plano da migração](../historico/superpowers/plans/2026-12-05-migracao-orders-api.md) |
 | D-0012 | 2026-12-03 | Login com Google fica para depois da 1ª venda | Fora do escopo mínimo | [escopo](../01-produto/escopo.md) |
 | D-0011 | 2026-12-03 | Banner de cookies só se a loja guardar no navegador algo não estritamente necessário | LGPD sem banner desnecessário | P-2104 |
 | D-0010 | 2026-12-01 | Pix com tela própria da loja; cartão pelo Card Payment Brick do Mercado Pago | não registrado | [Mercado Pago](../06-integracoes/mercado-pago.md) |

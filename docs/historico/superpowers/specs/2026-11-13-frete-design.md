@@ -1,5 +1,7 @@
 # Etapa 10 — Frete: desenho
 
+> Histórico, só leitura: registro do que aconteceu, não regra. Em conflito, vale a documentação de regra ([índice](../../../README.md)). Movido para `docs/historico/` em 08/12/2026; os caminhos citados aqui são os da época.
+
 Data: 13/11/2026. Escopo 14 (logística e frete). Protótipo: `docs/prototypes/carrinho.html` (módulo "Calcular entrega"). Regras visuais e de texto: `docs/design.md`. Stack: Melhor Envio (sandbox no dev) + ViaCEP (`docs/stack.md`).
 
 ## Intenção

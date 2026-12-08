@@ -30,7 +30,7 @@ Outros docs de frontend: o [guia de fotos](../guia-fotos.md) (para o dono), o [l
 
 - Protótipos: `docs/prototypes/` (home, categoria, produto, carrinho, checkout-entrega, checkout-pagamento)
 - Tokens do app: `src/app/(app)/tokens.css` (fonte única; ponte shadcn em `globals.css`)
-- Auditoria dos protótipos (histórica, da etapa 4; em conflito, vale este arquivo): `docs/design-audit.md`
+- Auditoria dos protótipos (histórica, da etapa 4; em conflito, vale este arquivo): `docs/historico/design-audit.md`
 - Logo e favicon: gerados por `pnpm brand` (`scripts/brand/generate.ts`) a partir de `src/lib/brand.ts` e dos tokens → `public/brand/` (logo claro, escuro e só o símbolo), `public/icon.svg`, `public/favicon.ico`, `public/apple-icon.png` e `src/components/brand/logoGeometry.generated.ts` (geometria que `Logo.tsx` desenha; `compact` = símbolo + nome sem slogan, para o celular: `<Logo tagline={false} />`). Não editar os gerados à mão
 - Marca (nome, tagline, WhatsApp): `src/lib/brand.ts` · categorias: coleção `categories` do painel (lista inicial do seed em `src/lib/categories.ts`) · pagamento (Pix, parcelas): `src/lib/payment.ts`
 - Componentes base: `src/components/ui/` (shadcn: botão, campo, rótulo, toast, ícone…) e `src/components/store/` (loja) · vitrine: `/design-system` (fora de produção; em produção responde 404), com estados, layout, camadas, ícones e fotos

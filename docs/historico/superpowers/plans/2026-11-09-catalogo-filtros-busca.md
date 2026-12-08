@@ -1,5 +1,7 @@
 # Catálogo, filtros e busca (Etapa 7) Implementation Plan
 
+> Histórico, só leitura: registro do que aconteceu, não regra. Em conflito, vale a documentação de regra ([índice](../../../README.md)). Movido para `docs/historico/` em 08/12/2026; os caminhos citados aqui são os da época.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Página de categoria e `/shop` iguais a `docs/prototypes/categoria.html`, com filtros por faceta, ordenação, paginação e endereço que guarda tudo (rodada 7A), e busca tolerante a acento, erro de digitação e sinônimo, pelo cadastro inteiro (rodada 7B).

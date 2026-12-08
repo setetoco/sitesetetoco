@@ -69,8 +69,8 @@ function SkeletonLine() {
 }
 
 /**
- * Esqueleto enquanto o carrinho salvo chega (spec "Carregando"; docs/design.md
- * Estados 13): anuncia "Carregando…" uma vez (`LoadingAnnouncer`) e os blocos
+ * Esqueleto enquanto o carrinho salvo chega (spec "Carregando"; docs/04-frontend/telas/carrinho.md,
+ * Carrinho 3): anuncia "Carregando…" uma vez (`LoadingAnnouncer`) e os blocos
  * ficam ocultos do leitor.
  */
 function CartSkeleton() {
@@ -101,8 +101,8 @@ function CartSkeleton() {
  * O carrinho de convidado já comprado sai do navegador e a página recarrega (o vigia da
  * loja, `PurchasedCartWatch`): o `state` fica `loading` enquanto isso (o esqueleto, nunca as
  * linhas dele). Na carga nova, o carrinho vazio e o aviso "Este carrinho já foi comprado.",
- * uma vez. O carrinho da conta já comprado não sai (volta pelo login: nota da etapa 13 em
- * `docs/roadmap.md`): segue à vista, com o "Finalizar compra" travado e o mesmo aviso no
+ * uma vez. O carrinho da conta já comprado não sai (volta pelo login: P-1316 em
+ * `docs/02-planejamento/pendencias.md`): segue à vista, com o "Finalizar compra" travado e o mesmo aviso no
  * resumo (`CartSummary` `purchased`).
  */
 export function CartPage({ categories }: { categories: CategoryLink[] }) {

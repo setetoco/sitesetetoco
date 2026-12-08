@@ -1,5 +1,7 @@
 # Etapa 11 — Checkout completo: desenho
 
+> Histórico, só leitura: registro do que aconteceu, não regra. Em conflito, vale a documentação de regra ([índice](../../../README.md)). Movido para `docs/historico/` em 08/12/2026; os caminhos citados aqui são os da época.
+
 Data: 16/11/2026. Escopo 24 (carrinho, frete, checkout, pagamento e criação de pedido). Protótipos: `docs/prototypes/checkout-entrega.html` e `docs/prototypes/checkout-pagamento.html` (visual **igual ou melhor**; WCAG 2.2 AA vale mais que o protótipo). Regras de tela e texto: `docs/design.md`. Base no servidor: `src/payments/mercadopago/` (etapa 5) e `src/lib/shipping/` (etapa 10).
 
 ## Intenção

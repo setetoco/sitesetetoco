@@ -10,7 +10,7 @@ function ratio(tokens: ReadonlyMap<string, string>, a: string, b: string): strin
   return `${contrastRatio(fa, fb).toFixed(2).replace('.', ',')}:1`
 }
 
-/** Hierarquia de botões (docs/design.md, Componentes). A tela mostra 1 dourado só. */
+/** Hierarquia de botões (docs/04-frontend/componentes.md, Componentes). A tela mostra 1 dourado só. */
 const LEVELS = [
   {
     level: 'Compra',

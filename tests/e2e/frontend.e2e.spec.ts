@@ -329,7 +329,7 @@ test.describe('Frontend', () => {
   test('should disable add to cart when product has no inventory', async ({ page }) => {
     await page.goto(`${baseURL}/produto/no-inventory-product`)
     const soldOutButton = page.getByRole('button', { name: 'Esgotado' })
-    // Bloqueado por aria-disabled: segue focável (docs/design.md, Componentes 3).
+    // Bloqueado por aria-disabled: segue focável (docs/04-frontend/componentes.md, Componentes 3).
     await expect(soldOutButton).toHaveAttribute('aria-disabled', 'true')
   })
 

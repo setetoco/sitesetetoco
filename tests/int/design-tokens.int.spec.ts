@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest'
 import { readRepoColorTokens } from '../../scripts/contrast/tokens.ts'
 import { contrastRatio } from '../../scripts/contrast/wcag.ts'
 
-/** Regras de enxugamento dos tokens (docs/design.md, seção Tokens). */
+/** Regras de enxugamento dos tokens (docs/04-frontend/design-system.md, seção Tokens). */
 const css = readFileSync('src/app/(app)/tokens.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
 const colors = readRepoColorTokens()
 const solid = [...colors].filter(([, v]) => v.startsWith('#'))
@@ -87,7 +87,7 @@ describe('papéis de cor', () => {
   })
 })
 
-describe('espaços e larguras (docs/design.md, Layout)', () => {
+describe('espaços e larguras (docs/04-frontend/layout.md, Layout)', () => {
   test('espaço entre seções: 48 px, o mais usado nos protótipos', () => {
     expect(themeTokens('spacing').get('secao')).toBe('3rem')
   })

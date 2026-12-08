@@ -1,5 +1,7 @@
 # Etapa 8 — Página de produto (design)
 
+> Histórico, só leitura: registro do que aconteceu, não regra. Em conflito, vale a documentação de regra ([índice](../../../README.md)). Movido para `docs/historico/` em 08/12/2026; os caminhos citados aqui são os da época.
+
 Data: 10/11/2026. Roadmap: etapa 8 (escopo 22). Branch `etapa-8-produto` (base `main` 14d78ae). Fluxo do dono: commits pequenos, só testes rápidos durante a etapa; ao terminar, o Codex revisa; só com o Codex limpo: "Pronto" inteiro, revisor independente, `/code-review` e merge (uma vez).
 
 ## Intenção

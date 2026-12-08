@@ -20,7 +20,7 @@ vi.mock('@/components/RichText', () => ({
 
 /**
  * Etapa 6, tarefa 13: 404 e erro da loja com `EmptyState` (sempre com o
- * próximo passo, docs/design.md Estados 1) e o bloco Banner nos pares de
+ * próximo passo, docs/04-frontend/imagens.md Estados 1) e o bloco Banner nos pares de
  * feedback dos tokens. A cor solta do Banner é vigiada pelo guarda de cor
  * (tests/helpers/guarded.ts).
  */

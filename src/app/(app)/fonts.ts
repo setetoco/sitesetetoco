@@ -1,7 +1,7 @@
 import localFont from 'next/font/local'
 
 /**
- * Fontes self-host (docs/design.md, Identidade 6). Proveniência: src/fonts/FONTES.md.
+ * Fontes self-host (docs/04-frontend/marca.md, Identidade 6). Proveniência: src/fonts/FONTES.md.
  * Nomes neutros (texto, título): trocar a fonte é trocar o `src` aqui (e o arquivo em src/fonts/).
  */
 export const fonteTexto = localFont({

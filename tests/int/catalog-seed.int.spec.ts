@@ -39,7 +39,7 @@ import { paragraph } from '@/endpoints/seed/richText'
  * sem banco e sem rodar o seed, que apaga tudo). Precisam encher as categorias
  * (mais de 12 em Guias, para a paginação) e os filtros (Orixá, finalidade,
  * material, as 4 faixas de preço padrão, esgotado, variações), sem número
- * inventado nos nomes (docs/design.md, Identidade 9).
+ * inventado nos nomes (docs/04-frontend/marca.md, Identidade 9).
  */
 
 const SEED_ORIXA_TITLES = SEED_ORIXAS.map((o) => o.title)
@@ -206,7 +206,7 @@ const firstParagraph = (doc: Product['usageCare']) => {
 /**
  * Etapa 8, tarefa 13: os campos da página de produto (origem, aviso de
  * segurança, uso e cuidados, ficha e fotos por variação) no seed e no catálogo
- * do e2e, que a tarefa 14 confere na tela. Só texto descritivo (docs/design.md,
+ * do e2e, que a tarefa 14 confere na tela. Só texto descritivo (docs/04-frontend/texto.md,
  * Texto para o cliente 5): nada de prática nem número inventado.
  */
 describe('campos da página de produto', () => {

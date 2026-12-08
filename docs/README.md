@@ -3,7 +3,7 @@
 > Objetivo: mapa de toda a documentação. · Ler antes de: qualquer tarefa. · Fonte de verdade de: onde cada assunto está escrito.
 > Conferido contra o repositório em: 2026-12-08, commit 1cd3ee9.
 
-A documentação está em migração para a estrutura abaixo (plano aprovado pelo dono em 07/12/2026). Enquanto a migração não termina, os docs antigos continuam valendo e estão marcados como **em migração**. Todo doc do repositório aparece neste índice; o teste `tests/int/docs-index.int.spec.ts` reprova doc fora dele e caminho citado que não existe.
+A documentação segue a estrutura abaixo (plano aprovado pelo dono em 07/12/2026; migração feita de 07 a 08/12/2026). Todo doc do repositório aparece neste índice; o teste `tests/int/docs-index.int.spec.ts` reprova doc fora dele e caminho citado que não existe.
 
 ## Como usar
 
@@ -107,20 +107,18 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 | [10-decisoes/README.md](10-decisoes/README.md) | Registro de decisões do dono e propostas em ADR |
 | [10-decisoes/adr/](10-decisoes/adr/) | Os ADRs, um por arquivo |
 
-### Em migração
+### Fora da estrutura, de propósito
 
-Continuam valendo até o conteúdo ir para a pasta nova; então viram uma página curta "mudou para…".
-
-| Doc | Para quê | Vai para |
+| Doc | Para quê | Por que fica |
 | --- | --- | --- |
-| [guia-fotos.md](guia-fotos.md) | Guia de fotos para o dono | Fica: o aviso do painel de foto pequena cita este caminho |
-| [prototypes/](prototypes/) | Os 6 protótipos HTML de referência | Fica: 13 arquivos de código citam o caminho |
-| [claude-tools.md](claude-tools.md) | Ferramentas do Claude Code | `09-engenharia/`, na última etapa do projeto |
+| [guia-fotos.md](guia-fotos.md) | Guia de fotos para o dono | 4 arquivos de código citam este caminho, um deles na mensagem que o painel mostra para foto pequena (`src/collections/Media.ts`) |
+| [prototypes/](prototypes/) | Os 6 protótipos HTML de referência | 13 arquivos de código citam o caminho |
+| [claude-tools.md](claude-tools.md) | Ferramentas do Claude Code | Vai para `09-engenharia/` na última etapa do projeto (D-0021) |
 | [../src/fonts/FONTES.md](../src/fonts/FONTES.md) | Origem e recorte das fontes | Fica junto das fontes |
 
 ### Páginas "mudou para"
 
-Mantidas porque o `CLAUDE.md` e comentários do código ainda citam o caminho antigo.
+Mantidas porque o `CLAUDE.md` ainda cita o caminho antigo; o código já cita os caminhos novos. Saem quando o `CLAUDE.md` for revisto, na última etapa do projeto (D-0021).
 
 | Doc | Aponta para |
 | --- | --- |
@@ -135,15 +133,13 @@ Registro do que já aconteceu. Não é regra: em conflito, vale o doc de regra.
 
 | Doc | Para quê |
 | --- | --- |
-| [roadmap-historico.md](roadmap-historico.md) | O que cada etapa fechada construiu |
-| [progress.md](progress.md) | Diário da etapa 11 (checkout), em inglês |
-| [design-audit.md](design-audit.md) | Auditoria dos protótipos (etapa 4) |
-| [superpowers/](superpowers/) | Desenhos e planos de cada etapa; o único ativo é [o plano da etapa 11.1](superpowers/plans/2026-12-07-organizacao-checkout.md) |
+| [historico/](historico/) | Pasta do histórico; o [índice dela](historico/README.md) lista: roadmap das etapas fechadas, diário da etapa 11, auditoria dos protótipos, desenhos e planos de cada etapa |
+| [historico/superpowers/](historico/superpowers/) | Desenhos e planos; o único ativo é [o plano da etapa 11.1](historico/superpowers/plans/2026-12-07-organizacao-checkout.md) |
 
 ## Fora desta pasta
 
 | Arquivo | Para quê |
 | --- | --- |
-| [../README.md](../README.md) | Apresentação do repositório (ainda é a do template do Payload; reescrita na fase 6) |
+| [../README.md](../README.md) | Apresentação do repositório: o que é a loja, como rodar, onde está a documentação |
 | [../CLAUDE.md](../CLAUDE.md) e [../AGENTS.md](../AGENTS.md) | Instruções dos agentes; revistos na última etapa do projeto (decisão do dono, 07/12/2026) |
 | [../.env.example](../.env.example) | Modelo das variáveis de ambiente |

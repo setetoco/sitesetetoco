@@ -41,7 +41,7 @@ const ART: { gradient: string; icon: IconName }[] = [
  * sempre com o selo, e nada nele é link (não haveria para onde ir). O "Ver
  * todos os artigos" do protótipo fica como texto parado, com o mesmo visual
  * (cor, peso e seta) mas sem alvo de toque, hover ou foco: nunca um link para
- * "#" (docs/design.md, Componentes 15). Sem artigo, não aparece.
+ * "#" (docs/04-frontend/componentes.md, Componentes 15). Sem artigo, não aparece.
  */
 export function BlogTeaserBlock({ title, subtitle, viewAllLabel, posts, isProduction }: Props) {
   if (!isExampleOnlyVisible(envOf(isProduction)) || !posts?.length) return null

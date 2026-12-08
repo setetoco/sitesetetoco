@@ -1,5 +1,7 @@
 # Pagamento com Mercado Pago (etapa 5) Implementation Plan
 
+> Histórico, só leitura: registro do que aconteceu, não regra. Em conflito, vale a documentação de regra ([índice](../../../README.md)). Movido para `docs/historico/` em 08/12/2026; os caminhos citados aqui são os da época.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Trocar o Stripe por um adaptador do Mercado Pago no plugin de e-commerce do Payload, com webhook assinado e idempotente que é o único caminho para pagar um pedido, testado de ponta a ponta no sandbox.

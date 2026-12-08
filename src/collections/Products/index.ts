@@ -206,7 +206,7 @@ export const ProductsCollection: CollectionOverride = ({ defaultCollection }) =>
                 ],
               }),
             },
-            // SKU único entre produtos; a variação tem o seu (índice separado, decisão em docs/stack.md).
+            // SKU único entre produtos; a variação tem o seu (índice separado: docs/03-arquitetura/modelo-de-dados.md).
             // Publicado sem variações exige SKU, peso e medidas (src/fields/shippingData.ts).
             ...withShippingValidation(
               [

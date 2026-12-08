@@ -312,7 +312,7 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
           />
         </div>
       )}
-      {/* Desde o 1º desenho, para o anúncio sair (docs/design.md, Formulários 6). */}
+      {/* Desde o 1º desenho, para o anúncio sair (docs/04-frontend/formularios.md, Formulários 6). */}
       <div aria-live="polite">
         {broken ? (
           <CardAlert ref={failureRef} focusable className="text-pretty">
@@ -832,7 +832,7 @@ export function CardPanel({
         </Button>
       ) : null}
       {/* O fim da espera troca a mensagem sem mexer no foco: o leitor ouve por aqui. Desde o
-          1º desenho, para o anúncio sair (docs/design.md, Formulários 6). */}
+          1º desenho, para o anúncio sair (docs/04-frontend/formularios.md, Formulários 6). */}
       <p data-slot="card-notice" aria-live="polite" className="sr-only">
         {unconfirmed ?? ''}
       </p>

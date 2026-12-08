@@ -23,7 +23,7 @@ import { smallTouchTargets } from '../helpers/touch'
 
 /**
  * Etapa 11, tarefa 13D2A: a tela da Entrega de ponta a ponta num navegador de
- * verdade (spec docs/superpowers/specs/2026-11-16-checkout-design.md, "Telas" 13 e
+ * verdade (spec docs/historico/superpowers/specs/2026-11-16-checkout-design.md, "Telas" 13 e
  * 14; a regra de cada comportamento no comentário do `DeliveryForm`). O Melhor
  * Envio e o ViaCEP são o servidor falso da porta 3999 (tests/helpers/fakeShipping.ts):
  * - 20040-020 (Rio de Janeiro/RJ): PAC R$ 24,90 e SEDEX R$ 39,90;

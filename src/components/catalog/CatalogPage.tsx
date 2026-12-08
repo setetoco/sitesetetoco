@@ -78,7 +78,7 @@ const slim = ({ id, cents, inStock, createdAt, terms }: CatalogFilterItem): Cata
  * Página de catálogo (categoria.html), comum à categoria e à `/shop`: caminho,
  * `h1` e frase, coluna de filtros (a partir de `lg`), barra de resultados,
  * grade e paginação. Página além da última → 404. A coluna não fica presa
- * (`sticky`, docs/design.md, Layout 3). A barra de resultados (e a região viva
+ * (`sticky`, docs/04-frontend/layout.md, Layout 3). A barra de resultados (e a região viva
  * da contagem) fica no mesmo lugar com ou sem resultado: o leitor anuncia a
  * contagem nova a cada filtro.
  */

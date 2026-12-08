@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 
 /**
- * Movimento reduzido nos tokens (docs/design.md, Acessibilidade 9): todo token de
+ * Movimento reduzido nos tokens (docs/04-frontend/acessibilidade.md, Acessibilidade 9): todo token de
  * duração e de atraso de animação de `tokens.css` é zerado no bloco
  * `prefers-reduced-motion`. A regra global de lá corta a duração, mas não o
  * `animation-delay`: um atraso esquecido deixaria o elemento invisível (a entrada

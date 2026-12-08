@@ -103,7 +103,7 @@ export function CategoryNav({ categories, megaMenus, institutional, isProduction
 
   React.useEffect(() => () => clearTimeout(closeTimer.current), [])
 
-  // Sem dados, sem faixa vazia (docs/superpowers/specs: nunca quebrada).
+  // Sem dados, sem faixa vazia (docs/04-frontend/marca.md, Identidade 9: sem dado real, o bloco some).
   if (items.length === 0) return null
 
   return (

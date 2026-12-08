@@ -4,7 +4,7 @@ import { ICONS, type IconName } from '@/components/ui/icon'
 import { cn } from '@/utilities/cn'
 
 /**
- * Ilustração decorativa ≠ ícone (docs/design.md, Ícones). O mesmo desenho do
+ * Ilustração decorativa ≠ ícone (docs/04-frontend/design-system.md, Ícones). O mesmo desenho do
  * catálogo de `ui/icon.tsx` (grade 24, pontas redondas), nos tamanhos grandes
  * do protótipo: o desenho provisório que ocupa o lugar da foto (`.fin-media`,
  * `.b-media`, `.story-media` de home.html) e a marca-d'água da newsletter

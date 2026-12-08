@@ -3,7 +3,7 @@
 > Objetivo: registro único de tudo que falta, por etapa, com ID e status. · Ler antes de: começar ou fechar uma etapa. · Fonte de verdade de: o que está pendente.
 > Conferido contra o código em: 2026-12-07, commit 73e07d0.
 
-Cada pendência tem um ID fixo `P-EENN` (EE = etapa que resolve, NN = ordem). O ID nunca é reaproveitado. Ao resolver: status `feita` com o commit; ao desistir: `descartada` com o motivo. Pendência nova entra na etapa que vai resolvê-la. As de 11.1 são do checkout e ficam detalhadas no [plano da etapa 11.1](../superpowers/plans/2026-12-07-organizacao-checkout.md).
+Cada pendência tem um ID fixo `P-EENN` (EE = etapa que resolve, NN = ordem). O ID nunca é reaproveitado. Ao resolver: status `feita` com o commit; ao desistir: `descartada` com o motivo. Pendência nova entra na etapa que vai resolvê-la. As de 11.1 são do checkout e ficam detalhadas no [plano da etapa 11.1](../historico/superpowers/plans/2026-12-07-organizacao-checkout.md).
 
 Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = bloqueia o lançamento.
 
@@ -21,7 +21,7 @@ Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = 
 | 17 Segurança | 13 | 1 (P-1701) |
 | 18 SEO técnico | 4 | — |
 | 19 Sentry e PostHog | 11 | — |
-| 20 Testes, CI e performance | 30 | — |
+| 20 Testes, CI e performance | 31 | — |
 | 21 Políticas e LGPD | 5 | — |
 | 22 Produtos reais | 6 | — |
 | 23 Domínio e hospedagem | 4 | — |
@@ -34,14 +34,14 @@ A etapa fechou enxuta por decisão do dono (07/12/2026, D-0014); estes são os p
 
 | ID | O que falta | Onde |
 | --- | --- | --- |
-| P-1101 | Decisão do dono sobre o LCP da página de produto (2432–2452 ms, meta 2500 ms). A opção medida `experimental.inlineCss` reprova o teste que impede o CSS da loja no painel. Nunca subir a meta. | `tests/perf/product.perf.spec.ts`, `tests/perf/not-found.prod.spec.ts`; medições em `docs/progress.md` ("CLOSING ITEM 3") |
+| P-1101 | Decisão do dono sobre o LCP da página de produto (2432–2452 ms, meta 2500 ms). A opção medida `experimental.inlineCss` reprova o teste que impede o CSS da loja no painel. Nunca subir a meta. | `tests/perf/product.perf.spec.ts`, `tests/perf/not-found.prod.spec.ts`; medições em `docs/historico/progress.md` ("CLOSING ITEM 3") |
 | P-1102 | Proposta ao dono de uma regra para o `test:net` (fechamento, passo 4) | `vitest.net.config.mts` |
 | P-1103 | "Pronto" inteiro e a revisão final de pagamento, incluindo o commit `df2e411` | `CLAUDE.md`, seção "Pronto" |
 | P-1104 | Perguntar ao dono a ordem do merge na `main` (ele faz o merge) | ramo `etapa-11-checkout` |
 
 ## 11.1 — Organização do checkout
 
-Detalhe, tabelas de itens e regras no [plano da etapa 11.1](../superpowers/plans/2026-12-07-organizacao-checkout.md). Os números de linha daquele plano são de 03/12/2026: reler no código antes de mexer.
+Detalhe, tabelas de itens e regras no [plano da etapa 11.1](../historico/superpowers/plans/2026-12-07-organizacao-checkout.md). Os números de linha daquele plano são de 03/12/2026: reler no código antes de mexer.
 
 | ID | O que falta | Seção do plano |
 | --- | --- | --- |
@@ -209,6 +209,7 @@ Objetivo da etapa: trocar o ajuste automático do schema do Payload por migraç�
 | P-2028 | Configuração sem efeito ou duplicada: `.npmrc` (`legacy-peer-deps` é do npm, o pnpm 10.28 não a lê; `enable-pre-post-scripts=true` já é o padrão); `pnpm.onlyBuiltDependencies` repete o `allowBuilds`; versão do pnpm não fixada (`packageManager`); `tsconfig.json` inclui `redirects.js` e `next.config.js`, que não existem; o ESLint ignora o arquivo `payload-generated-schema.ts` em `src/`, que não existe. Proposta no [ADR 0002](../10-decisoes/adr/0002-fixar-versao-do-pnpm.md) | `.npmrc`, `package.json`, `pnpm-workspace.yaml`, `tsconfig.json`, `eslint.config.mjs` | conferência dos docs (08/12/2026) |
 | P-2029 | Duas listas do "código base" que deviam ser uma: `GUARDED` (guardas de token) vigia `src/app/(app)/checkout`, `src/components/Checkout`, `src/components/Shipping` e `src/components/StoreChrome.tsx`; o `BASE_FILES` do ESLint (ícone e foto só pelos componentes da loja) não. Hoje nenhum deles fura a regra | `tests/helpers/guarded.ts`, `eslint.config.mjs` | conferência dos docs (08/12/2026) |
 | P-2030 | Duas versões do Tailwind instaladas: `tailwindcss` 4.3.3 (`^4.1.18` no `package.json`) e `@tailwindcss/postcss` 4.1.18 fixo, que compila com o seu próprio `tailwindcss` 4.1.18. Alinhar as duas na mesma versão e rodar as metas de velocidade e o e2e visual | `package.json` | conferência dos docs (08/12/2026) |
+| P-2031 | 22 arquivos de `src/`, `tests/` e `scripts/` fora do formato do Prettier (contados com `prettier --check` em 08/12/2026, commit 28393c7); nada cobra o formato (nem o "Pronto" nem um script). Formatar de uma vez num commit só de formato e pôr `prettier --check` no "Pronto" e na CI | `.prettierrc.json`, `package.json` | conferência dos docs (08/12/2026) |
 
 ## 21 — Políticas, LGPD, trocas
 

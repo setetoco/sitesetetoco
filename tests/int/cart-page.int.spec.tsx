@@ -988,7 +988,7 @@ describe('CartPage — o carrinho de convidado já comprado sai do navegador', (
 
   /**
    * O carrinho da conta volta pelo login: esquecê-lo aqui recarregaria a página sem fim
-   * (nota da etapa 13 em docs/roadmap.md), então ele segue à vista. Ruling 97: o "Finalizar
+   * (P-1316 em docs/02-planejamento/pendencias.md), então ele segue à vista. Ruling 97: o "Finalizar
    * compra" dele levava à Entrega, que devolvia ao `/carrinho`, a cada clique e sem nenhuma
    * mensagem. Agora fica travado, com o aviso no lugar do motivo da trava.
    */

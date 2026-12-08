@@ -77,8 +77,8 @@ const subscribeNothing = () => () => {}
  * `purchasedAt` nunca sai.
  *
  * Só o carrinho de convidado (com o segredo no navegador). O da conta volta pelo login a
- * cada carga, e a página recarregaria sem fim: fica como está (nota da etapa 13 em
- * `docs/roadmap.md`).
+ * cada carga, e a página recarregaria sem fim: fica como está (P-1316 em
+ * `docs/02-planejamento/pendencias.md`).
  *
  * Uma tela pode segurar a saída (`usePurchasedCartExit`): o Pagamento, enquanto acompanha o
  * pagamento deste carrinho.

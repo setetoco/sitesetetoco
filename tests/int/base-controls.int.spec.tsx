@@ -21,7 +21,7 @@ afterEach(cleanup)
 
 const classes = (el: Element) => (el.getAttribute('class') ?? '').split(/\s+/)
 
-describe('controles base (shadcn) seguem o design.md', () => {
+describe('controles base (shadcn) seguem o design system', () => {
   test.each([
     [
       'modal',

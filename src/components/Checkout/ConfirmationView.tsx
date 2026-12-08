@@ -607,7 +607,7 @@ export function ConfirmationView({ reference }: { reference: string }) {
               </Button>
             </div>
           ) : null}
-          {/* Desde o 1º desenho, para o anúncio sair (docs/design.md, Formulários 6). */}
+          {/* Desde o 1º desenho, para o anúncio sair (docs/04-frontend/formularios.md, Formulários 6). */}
           <p data-slot="confirmation-notice" aria-live="polite" className="sr-only">
             {notice}
           </p>

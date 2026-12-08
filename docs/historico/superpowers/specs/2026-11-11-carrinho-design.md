@@ -1,5 +1,7 @@
 # Etapa 9 — Carrinho: desenho
 
+> Histórico, só leitura: registro do que aconteceu, não regra. Em conflito, vale a documentação de regra ([índice](../../../README.md)). Movido para `docs/historico/` em 08/12/2026; os caminhos citados aqui são os da época.
+
 Data: 11/11/2026. Escopo 24 (carrinho). Protótipo: `docs/prototypes/carrinho.html`. Regras visuais e de texto: `docs/design.md`.
 
 ## Intenção

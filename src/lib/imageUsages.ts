@@ -1,7 +1,7 @@
 import type { IconName } from '@/components/ui/icon'
 
 /**
- * Usos da foto da loja (`StoreImage`, docs/design.md, Fotos). O uso define tudo:
+ * Usos da foto da loja (`StoreImage`, docs/04-frontend/imagens.md, Fotos). O uso define tudo:
  * - proporção fixa (token `aspect-*`): a caixa reserva o espaço antes da foto
  *   chegar, e a foto preenche por cima (`fill`). Nada pula (CLS 0).
  * - `sizes`: a largura real mostrada em cada faixa de tela, para o navegador

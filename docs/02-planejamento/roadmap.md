@@ -18,7 +18,7 @@
 2. Etapa com pagamento, dinheiro ou segurança: `/code-review` antes do commit.
 3. O que falta de cada etapa fica no [registro de pendências](pendencias.md), nunca em nota solta aqui.
 4. Achou um problema de outra etapa: vira pendência nova na etapa que vai resolvê-lo.
-5. Ao fechar uma etapa: marca fechada com a data aqui; o que ela construiu vai para o [histórico](../roadmap-historico.md); as pendências que ela não resolveu passam para a etapa certa.
+5. Ao fechar uma etapa: marca fechada com a data aqui; o que ela construiu vai para o [histórico](../historico/roadmap-historico.md); as pendências que ela não resolveu passam para a etapa certa.
 6. Toda etapa fecha com o "Pronto" do `CLAUDE.md`.
 
 ## Etapas
@@ -85,7 +85,7 @@ Em paralelo, com o dono: nome e marca (escopo 6), embalagem e envio (escopo 13).
 
 ## Etapas: objetivo e critério de saída
 
-Cada etapa futura ganha, quando começar, um desenho e um plano (hoje em `docs/superpowers/`). O critério de saída de toda etapa é o "Pronto" mais o que a tabela abaixo pede. Objetivos e critérios propostos na migração dos docs (07/12/2026), tirados das notas do roadmap antigo: o dono confirma ao começar cada etapa.
+Cada etapa futura ganha, quando começar, um desenho e um plano (os das etapas fechadas estão em `docs/historico/superpowers/`). O critério de saída de toda etapa é o "Pronto" mais o que a tabela abaixo pede. Objetivos e critérios propostos na migração dos docs (07/12/2026), tirados das notas do roadmap antigo: o dono confirma ao começar cada etapa.
 
 | Nº | Objetivo | Sai quando |
 | --- | --- | --- |

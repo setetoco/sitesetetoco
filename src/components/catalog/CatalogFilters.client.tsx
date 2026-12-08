@@ -35,7 +35,7 @@ const EXAMPLE_AVAILABILITY = [
  * Rádio do preço: nativo (teclado e leitor de tela do navegador), com o
  * visual da caixa de seleção (`ui/checkbox`): borda de ênfase, miolo marrom
  * ao marcar e, indisponível, borda tracejada sobre fundo elevado
- * (docs/design.md, Componentes 5; nunca opacidade). Em alto contraste volta
+ * (docs/04-frontend/componentes.md, Componentes 5; nunca opacidade). Em alto contraste volta
  * ao rádio do sistema, que o modo de cores forçadas sabe desenhar.
  */
 const RADIO =

@@ -184,7 +184,7 @@ function mercadoPagoRejected(error: unknown): boolean {
   return typeof status === 'number' && status >= 400 && status < 500 && !MAYBE_CREATED.has(status)
 }
 
-// Sem prometer e-mail: a loja só manda e-mail de pedido na etapa 12 (docs/roadmap.md).
+// Sem prometer e-mail: a loja só manda e-mail de pedido na etapa 12 (docs/02-planejamento/roadmap.md).
 const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo.'
 const IN_PROGRESS =
   'Seu pagamento anterior ainda está em andamento. Aguarde um instante antes de tentar de novo.'

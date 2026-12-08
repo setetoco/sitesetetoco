@@ -356,7 +356,7 @@ describe('PurchasedCartWatch — o que nunca sai', () => {
   )
 
   // O carrinho da conta volta pelo login: esquecê-lo aqui recarregaria a página sem fim
-  // (nota da etapa 13 em docs/roadmap.md).
+  // (P-1316 em docs/02-planejamento/pendencias.md).
   test('carrinho da conta comprado (sem o segredo do convidado): segue à vista, sem recarga', () => {
     localStorage.removeItem('cart_secret')
     render(shop(BOUGHT))

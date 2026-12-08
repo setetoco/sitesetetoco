@@ -7,7 +7,7 @@ import { TOKEN_SCALES } from '@/utilities/tokenScales'
 import { filesUnder, GUARDED } from '../helpers/guarded'
 
 /**
- * Camadas (z-index) só por token (docs/design.md, Camadas). A ordem mora num
+ * Camadas (z-index) só por token (docs/04-frontend/design-system.md, Camadas). A ordem mora num
  * lugar só: tokens.css. Número solto em componente reprova.
  */
 const TOKENS_CSS = 'src/app/(app)/tokens.css'

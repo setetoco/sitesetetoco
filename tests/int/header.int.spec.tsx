@@ -174,7 +174,7 @@ describe('cabeçalho: WhatsApp e Favoritos', () => {
     expect(whatsapp()).toBeNull()
   })
 
-  // Exemplo sem destino: botão que avisa (nunca link para "#", docs/design.md Componentes 15).
+  // Exemplo sem destino: botão que avisa (nunca link para "#", docs/04-frontend/componentes.md Componentes 15).
   const favorites = () => screen.queryByRole('button', { name: 'Favoritos' })
   const sealInHeader = () => within(screen.getByRole('banner')).queryByText('EXEMPLO')
 

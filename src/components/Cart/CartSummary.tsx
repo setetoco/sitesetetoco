@@ -200,7 +200,7 @@ function ShippingTotalAnnouncer({
 }
 
 /**
- * Barra presa embaixo, abaixo de `lg` (docs/design.md Layout 5: resumo sempre
+ * Barra presa embaixo, abaixo de `lg` (docs/04-frontend/layout.md Layout 5: resumo sempre
  * alcançável; camada `fixo`). A altura dela vira espaço no fim da página e sobe
  * o toast (`useFixedBarSpace`).
  *
@@ -262,7 +262,7 @@ function MobileBar({
  * indisponível ou acima do estoque trava "Finalizar compra" (`canCheckout`; o
  * pagamento recusaria o carrinho inteiro) e o resumo diz o motivo. O carrinho
  * já comprado que segue à vista (`purchased`: o da conta, que volta pelo login;
- * nota da etapa 13 em `docs/roadmap.md`) trava do mesmo jeito, com o aviso
+ * P-1316 em `docs/02-planejamento/pendencias.md`) trava do mesmo jeito, com o aviso
  * "Este carrinho já foi comprado." no lugar do motivo: sem a trava, a Entrega
  * devolvia o cliente ao `/carrinho` a cada clique, sem dizer por quê. Com uma
  * ação do carrinho em andamento (`pending`), "Finalizar compra" espera por ela.

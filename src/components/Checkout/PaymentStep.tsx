@@ -193,7 +193,7 @@ function PaymentMethodSkeleton({
 
 /**
  * Esqueleto enquanto a guarda confere o carrinho e o estado do checkout (spec
- * "Carregando"; docs/design.md Componentes 13): a mesma grade, o resumo do pedido,
+ * "Carregando"; docs/04-frontend/telas/checkout.md, Checkout 5): a mesma grade, o resumo do pedido,
  * o resumo da Entrega (com o texto gravado, quando o estado já foi lido) e o cartão
  * das formas, com as caixas e os textos da tela pronta: o rodapé não sai do lugar
  * quando ela chega. Anuncia "Carregando…" uma vez; os blocos ficam ocultos do leitor.

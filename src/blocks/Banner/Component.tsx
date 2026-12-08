@@ -7,7 +7,7 @@ import { Icon, type IconName } from '@/components/ui/icon'
 /**
  * Cada estilo é um par de feedback dos tokens (texto sobre fundo, medido pelo
  * `pnpm contrast`), um ícone decorativo e um rótulo visível antes do texto:
- * o estado nunca é só pela cor, sempre com texto (docs/design.md, Acessibilidade 7).
+ * o estado nunca é só pela cor, sempre com texto (docs/04-frontend/acessibilidade.md, Acessibilidade 7).
  */
 const STYLES: Record<
   BannerBlockProps['style'],

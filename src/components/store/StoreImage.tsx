@@ -9,7 +9,7 @@ import { IMAGE_USAGES, imageSizes, type ImageUsage } from '@/lib/imageUsages'
 import { cn } from '@/utilities/cn'
 
 /**
- * Foto da loja, um componente só (docs/design.md, Fotos). Proporção, `sizes`,
+ * Foto da loja, um componente só (docs/04-frontend/imagens.md, Fotos). Proporção, `sizes`,
  * caber × preencher e ícone do substituto vêm do uso: src/lib/imageUsages.ts.
  */
 

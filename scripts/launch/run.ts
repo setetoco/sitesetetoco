@@ -8,7 +8,7 @@ import { envLeftovers, findLeftovers, isScanned, type Leftover } from './leftove
 /**
  * `pnpm check:launch`: reprova (exit 1) se alguma sobra do exemplo do Payload
  * ainda existe no código, nos testes, nos arquivos públicos, na configuração ou
- * no .env. Roda antes do lançamento (docs/roadmap.md, fase F); fica fora do
+ * no .env. Roda antes do lançamento (P-2401 em docs/02-planejamento/lancamento.md); fica fora do
  * test:int de propósito, porque hoje ainda reprova.
  * Não cobre o que está só no banco (menus e páginas cadastrados no painel):
  * isso é conferido no checklist do lançamento.
@@ -67,6 +67,6 @@ for (const [category, items] of byCategory) {
   }
 }
 console.log(
-  `\ncheck:launch reprovou: ${found.length} sobra(s) do exemplo do Payload. Lista: docs/roadmap.md (fase F).`,
+  `\ncheck:launch reprovou: ${found.length} sobra(s) do exemplo do Payload. Lista: docs/02-planejamento/lancamento.md (P-2401).`,
 )
 process.exit(1)

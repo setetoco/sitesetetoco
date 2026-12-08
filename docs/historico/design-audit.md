@@ -1,5 +1,7 @@
 # Auditoria dos protótipos (etapa 4)
 
+> Histórico, só leitura: registro do que aconteceu, não regra. Em conflito, vale a documentação de regra ([índice](../README.md)). Movido para `docs/historico/` em 08/12/2026; os caminhos citados aqui são os da época.
+
 Seis protótipos de `docs/prototypes/`, lidos inteiros e conferidos com `docs/design.md` e com os tokens da época (`docs/design/referencia/tokens-antigo.css`, removido no commit `dfd4e84`; só no histórico do git). Nomes de token abaixo: os atuais (`src/app/(app)/tokens.css`). Os itens que o dono já conhecia ficaram de fora: avaliações e números inventados, "6x" × "3x sem juros", cupons diferentes e "troca em 30 dias".
 Severidade: **A** alto · **M** médio · **B** baixo. `L` = linha do protótipo.
 

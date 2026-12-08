@@ -74,8 +74,8 @@ function CartIcon({
 }
 
 /**
- * O painel enquanto o carrinho salvo chega (spec "Carregando"; docs/design.md
- * Estados 13): nunca "vazio". Anuncia "Carregando…" uma vez (`LoadingAnnouncer`:
+ * O painel enquanto o carrinho salvo chega (spec "Carregando"; docs/04-frontend/telas/cabecalho-e-rodape.md,
+ * Cabeçalho e rodapé 5): nunca "vazio". Anuncia "Carregando…" uma vez (`LoadingAnnouncer`:
  * a região nasce vazia e o texto entra depois de montar; por isso só é montado
  * com o painel aberto) e os blocos, com as caixas da `CartLine compact`, ficam
  * ocultos do leitor.

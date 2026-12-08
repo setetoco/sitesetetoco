@@ -92,7 +92,7 @@ export function HeroOrixasBlock({
           {hasShowcase || hasSecondary ? (
             <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2">
               {hasShowcase ? (
-                // o dourado da tela (docs/design.md, Componentes 2: no máximo 1)
+                // o dourado da tela (docs/04-frontend/componentes.md, Componentes 2: no máximo 1)
                 <Button asChild variant="highlight" size="md">
                   <Link href={SHOWCASE_ANCHOR}>{heroPrimaryLabel(showcaseMode)}</Link>
                 </Button>

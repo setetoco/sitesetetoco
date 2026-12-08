@@ -12,7 +12,7 @@ vi.mock('next/navigation', () => ({ usePathname: () => '/' }))
 
 /**
  * Trava o patch do plugin (`patches/@payloadcms__plugin-ecommerce@3.92.1.patch`,
- * ver `docs/stack.md`): no 3.92.1 o `refreshCart()` do provider busca o carrinho
+ * ver `docs/09-engenharia/dependencias.md`): no 3.92.1 o `refreshCart()` do provider busca o carrinho
  * SEM o segredo do convidado (todas as outras leituras mandam `secret`), o
  * servidor recusa e ele lança. A loja depende dele para reler o carrinho que
  * mudou em outra aba (`useCartActions`).

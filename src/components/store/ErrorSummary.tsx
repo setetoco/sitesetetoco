@@ -41,7 +41,7 @@ function focusField(event: React.MouseEvent<HTMLAnchorElement>, fieldId: string)
 }
 
 /**
- * Resumo de erros no topo do formulário (docs/design.md, Formulários 4).
+ * Resumo de erros no topo do formulário (docs/04-frontend/formularios.md, Formulários 4).
  * Sem erros, não renderiza nada. O próprio resumo recebe o foco uma vez por
  * `focusKey`, quando está na tela com uma chave ainda não focada (montar já
  * com erros, 1º envio, cada novo envio); nunca ao sumir e voltar com a mesma

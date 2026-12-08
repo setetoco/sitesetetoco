@@ -29,7 +29,7 @@ const SEAL = 'static shrink-0 bg-superficie-inversa-realce'
 /** Título de coluna (`.ft-col h3`). `h2`: o rodapé vem depois do `h1` de qualquer página. */
 const columnTitle = 'text-xs font-semiforte tracking-marcador text-destaque-texto-inverso uppercase'
 
-/** Link de coluna (`.ft-col a`), com alvo de 44 px (docs/design.md, Acessibilidade 3). */
+/** Link de coluna (`.ft-col a`), com alvo de 44 px (docs/04-frontend/acessibilidade.md, Acessibilidade 3). */
 const columnLink =
   'flex min-h-11 items-center text-sm text-texto-inverso transicao-suave hover:translate-x-1 hover:text-destaque-texto-inverso'
 

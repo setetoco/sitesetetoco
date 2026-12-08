@@ -8,7 +8,7 @@ import { PAYMENT } from '@/lib/payment'
  * na API de Payments e continua falando os status dela (`approved`, `pending`,
  * `rejected`…): só este arquivo conhece os da Orders. O `status_detail` passa como a
  * Orders o dá (`accredited`, `rejected_by_issuer`…). Formatos medidos na conta de teste
- * (docs/superpowers/plans/2026-12-05-migracao-orders-api.md, seção 7).
+ * (docs/historico/superpowers/plans/2026-12-05-migracao-orders-api.md, seção 7).
  */
 
 /**

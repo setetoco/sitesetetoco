@@ -17,7 +17,7 @@ Decisões:
 - **Recorte latin + latin-ext** (etapa 8, 10/11/2026): o arquivo cheio da Inter traz grego e
   cirílico, que a loja não usa, e disputava a rede com a foto principal (o LCP) no celular lento.
   Ficam todos os caracteres do pt-BR, os eixos variáveis e todos os recursos OpenType (`tnum`,
-  docs/design.md, Identidade 6). O `rvrn` da Lora sai sozinho: ele só trocava o `Ђ` (cirílico)
+  docs/04-frontend/marca.md, Identidade 6). O `rvrn` da Lora sai sozinho: ele só trocava o `Ђ` (cirílico)
   nos pesos altos. `tests/int/fonts-subset.int.spec.ts` prende caracteres, eixos, `tnum`,
   ausência de grego/cirílico e o teto de tamanho da Inter.
 - `display: swap` + fallback métrico (`adjustFontFallback`) contra salto de layout, em

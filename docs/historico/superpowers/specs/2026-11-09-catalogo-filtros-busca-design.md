@@ -1,5 +1,7 @@
 # Etapa 7 — Catálogo, filtros e busca (design)
 
+> Histórico, só leitura: registro do que aconteceu, não regra. Em conflito, vale a documentação de regra ([índice](../../../README.md)). Movido para `docs/historico/` em 08/12/2026; os caminhos citados aqui são os da época.
+
 Data: 09/11/2026. Roadmap: etapa 7 (escopo 21). Feita em duas rodadas: **7A** (catálogo, filtros, ordenação) e **7B** (busca). Cada rodada termina com a revisão do Codex (fluxo do dono: commits pequenos, só testes rápidos durante a rodada; "Pronto" inteiro, revisor independente e `/code-review` só depois do Codex limpo).
 
 ## Intenção

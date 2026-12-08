@@ -42,7 +42,7 @@ function clickLink(name: string) {
   return fireEvent.click(link)
 }
 
-describe('ErrorSummary (docs/design.md, Formulários 4)', () => {
+describe('ErrorSummary (docs/04-frontend/formularios.md, Formulários 4)', () => {
   test('sem erros não renderiza nada', () => {
     const { container } = render(<ErrorSummary errors={[]} />)
     expect(container.innerHTML).toBe('')

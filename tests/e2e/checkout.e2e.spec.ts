@@ -269,7 +269,7 @@ test.describe('moldura do checkout', () => {
 
 /**
  * Etapa 11, tarefa 19A: os fluxos da compra de ponta a ponta (spec
- * docs/superpowers/specs/2026-11-16-checkout-design.md, "Telas" 15–17 e "Provas"; plano,
+ * docs/historico/superpowers/specs/2026-11-16-checkout-design.md, "Telas" 15–17 e "Provas"; plano,
  * Tarefa 19 e os "Foco" 3 e 5). Do `/carrinho` à Confirmação pela Entrega de verdade
  * (preenchida campo a campo; o Rio do servidor falso da porta 3999, PAC R$ 24,90). O
  * Turnstile e os scripts do Mercado Pago são os falsos (tests/helpers/fakeTurnstile.ts,

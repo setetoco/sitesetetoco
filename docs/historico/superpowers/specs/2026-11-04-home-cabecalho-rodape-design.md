@@ -1,5 +1,7 @@
 # Etapa 6 — Home, cabeçalho e rodapé (design)
 
+> Histórico, só leitura: registro do que aconteceu, não regra. Em conflito, vale a documentação de regra ([índice](../../../README.md)). Movido para `docs/historico/` em 08/12/2026; os caminhos citados aqui são os da época.
+
 Data: 04/11/2026. Roadmap: etapa 6 (escopo 20).
 
 ## Intenção

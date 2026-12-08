@@ -57,7 +57,7 @@ export const CARD_ACTION_CLASS = cn(
  * nome inteiro (reserva 2 linhas e pode crescer) e preço na base. O nome é um link
  * esticado sobre o card inteiro; o botão fica por cima dele (z-index), nunca dentro (sem link em link).
  * Botão marrom: numa grade haveria vários, e dourado é 1 por tela.
- * Sem avaliação até existirem avaliações reais (docs/design.md, Identidade 9).
+ * Sem avaliação até existirem avaliações reais (docs/04-frontend/marca.md, Identidade 9).
  */
 export function ProductCard({
   name,

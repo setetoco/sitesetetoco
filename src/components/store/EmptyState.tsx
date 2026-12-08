@@ -16,7 +16,7 @@ type Props = {
   className?: string
 }
 
-/** Estado vazio: acolhe e mostra o próximo passo (docs/design.md, Estados 1). */
+/** Estado vazio: acolhe e mostra o próximo passo (docs/04-frontend/imagens.md, Estados 1). */
 export function EmptyState({
   title,
   children,

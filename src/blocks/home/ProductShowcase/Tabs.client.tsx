@@ -37,7 +37,7 @@ function itemsOf(cards: ShowcaseCards): Item[] {
 /**
  * Cabeçalho (título, abas, "Ver todos") e grade da vitrine (`.bs-head` e
  * `.bs-grid` de home.html). As abas filtram por categoria: escolha única, então
- * é grupo de rádio (docs/design.md, Componentes 6), com o visual de pill do
+ * é grupo de rádio (docs/04-frontend/componentes.md, Componentes 6), com o visual de pill do
  * protótipo e o check na escolhida (estado não só pela cor). Com produtos
  * reais, as ações do carrinho são uma só para a vitrine (`CartAddProvider` em
  * volta da grade: o card que a aba esconde sai, a grade fica e vê o resultado).

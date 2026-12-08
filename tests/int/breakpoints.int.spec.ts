@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest'
 import { filesUnder, GUARDED } from '../helpers/guarded'
 
 /**
- * Breakpoints só os padrões do Tailwind (docs/design.md, Layout). Os protótipos
+ * Breakpoints só os padrões do Tailwind (docs/04-frontend/layout.md, Layout). Os protótipos
  * usavam 640, 720, 900 e 960 px; viraram sm, md e lg. Valor solto reprova.
  */
 const TAILWIND_PX = [640, 768, 1024, 1280, 1536]

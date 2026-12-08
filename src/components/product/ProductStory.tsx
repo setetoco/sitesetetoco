@@ -13,7 +13,7 @@ type Props = {
   usageCare: SerializedEditorState | null
 }
 
-/** Linha fixa da loja ao fim de "Uso e cuidados" (docs/design.md, Texto para o cliente 8). */
+/** Linha fixa da loja ao fim de "Uso e cuidados" (docs/04-frontend/texto.md, Texto para o cliente 8). */
 const PRACTICE_NOTE = 'Dúvida sobre a prática? Converse com quem te orienta.'
 
 const HEADING =

@@ -1,5 +1,7 @@
 # Migração do pagamento para a API de Orders — levantamento e plano
 
+> Histórico, só leitura: registro do que aconteceu, não regra. Em conflito, vale a documentação de regra ([índice](../../../README.md)). Movido para `docs/historico/` em 08/12/2026; os caminhos citados aqui são os da época.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** a loja cria, lê, cancela e busca pagamentos pela API de Orders do Mercado Pago (`/v1/orders`), no lugar da API de Payments (`/v1/payments`), sem mudar a regra da loja (pedido só nasce no servidor, do pagamento lido no Mercado Pago).

@@ -258,7 +258,7 @@ describe('Icon: componente único de ícone', () => {
 })
 
 /**
- * Ilustração decorativa ≠ ícone (docs/design.md, Ícones): o mesmo desenho do
+ * Ilustração decorativa ≠ ícone (docs/04-frontend/design-system.md, Ícones): o mesmo desenho do
  * catálogo, nos tamanhos grandes do protótipo (desenho provisório e marca-d'água),
  * sempre fora do leitor de tela e com o traço do protótipo em cada tamanho.
  */

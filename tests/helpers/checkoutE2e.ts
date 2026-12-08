@@ -165,7 +165,7 @@ export async function openDelivery(page: Page) {
 }
 
 /**
- * Uma tela do checkout aberta sem JavaScript (spec "Telas" 18; docs/design.md Formulários
+ * Uma tela do checkout aberta sem JavaScript (spec "Telas" 18; docs/04-frontend/formularios.md Formulários
  * 7): o `h1`, o aviso e nada do que só funciona com JavaScript (o esqueleto de
  * `skeletonSlot`, um botão morto). O axe em 1440 e 320 px, com o toque de 44 px e sem
  * rolagem lateral em 320 px, rodam na cópia da página (`withScriptlessCopy`). O

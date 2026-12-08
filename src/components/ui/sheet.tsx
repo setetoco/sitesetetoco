@@ -69,7 +69,7 @@ function SheetContent({
         {...props}
       >
         {children}
-        {/* Alvo de 44 px e nome em PT-BR (docs/design.md, Acessibilidade 3 e 6). */}
+        {/* Alvo de 44 px e nome em PT-BR (docs/04-frontend/acessibilidade.md, Acessibilidade 3 e 6). */}
         {showCloseButton ? (
           <SheetPrimitive.Close className="absolute top-2 right-2 inline-flex size-11 items-center justify-center rounded-controle text-texto-secundario transicao-suave hover:bg-superficie-elevada hover:text-texto-primario">
             <Icon name="close" />

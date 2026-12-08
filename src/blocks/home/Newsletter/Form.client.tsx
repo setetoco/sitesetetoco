@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label'
 
 const emailSchema = z.email()
 
-/** O que houve + como resolver, sem culpar (docs/design.md, Texto para o cliente 4). */
+/** O que houve + como resolver, sem culpar (docs/04-frontend/texto.md, Texto para o cliente 4). */
 const INVALID_EMAIL = 'Digite um e-mail válido, como nome@exemplo.com.'
 
 const isEmail = (value: string) => emailSchema.safeParse(value.trim()).success
@@ -22,7 +22,7 @@ const isEmail = (value: string) => emailSchema.safeParse(value.trim()).success
  * a faixa escura. Valida o e-mail e mostra o sucesso, sem enviar nem guardar
  * nada (nenhum pedido à rede).
  *
- * Difere do protótipo só pelo WCAG (docs/design.md, Formulários): rótulo
+ * Difere do protótipo só pelo WCAG (docs/04-frontend/formularios.md, Formulários): rótulo
  * visível acima da pílula (lá era só `aria-label`); o erro abaixo do campo,
  * com ícone, ligado por `aria-describedby` e no par tintado de erro (o
  * vermelho de texto não lê sobre a faixa escura), com o valor digitado e o

@@ -14,7 +14,7 @@ import { smallTouchTargets } from '../helpers/touch'
 
 /**
  * Módulo "Calcular entrega" do `/carrinho` num navegador de verdade (spec
- * docs/superpowers/specs/2026-11-13-frete-design.md, "Como funciona" 5, "Textos" e
+ * docs/historico/superpowers/specs/2026-11-13-frete-design.md, "Como funciona" 5, "Textos" e
  * "Provas"). O Melhor Envio e o ViaCEP são o servidor falso da porta 3999
  * (tests/helpers/fakeShipping.ts, subido pelo `webServer`): sem rede, respostas fixas.
  * - 20040-020 (Rio de Janeiro/RJ): PAC R$ 24,90 em 4–6 dias e SEDEX R$ 39,90 em 1–2;
@@ -206,7 +206,7 @@ test.describe('frete no carrinho', () => {
   })
 
   // Revisão: apertado com o ponteiro, o "Calcular" não recebe o foco. Com o foco fora do
-  // módulo ao pedir, ele entra no módulo e a resposta o leva à 1ª opção (design.md, Carrinho 13).
+  // módulo ao pedir, ele entra no módulo e a resposta o leva à 1ª opção (docs/04-frontend/telas/carrinho.md, Carrinho 13).
   test('"Calcular" clicado com o foco fora do módulo: a resposta leva o foco à 1ª opção', async ({
     page,
   }) => {

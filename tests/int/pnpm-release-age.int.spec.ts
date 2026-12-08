@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 
 /**
- * Regra de supply chain (docs/stack.md): o pnpm só instala versão publicada há
+ * Regra de supply chain (docs/09-engenharia/dependencias.md): o pnpm só instala versão publicada há
  * 7+ dias. A lista de exceções cobre só o lockfile anterior à regra e expira.
  */
 const MESSAGE = 'Remova minimumReleaseAgeExclude (expirou em 08/11)'

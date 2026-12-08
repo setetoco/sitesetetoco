@@ -1,5 +1,5 @@
 /*
- * Símbolo do Pix (docs/design.md, Ícones 7). Marca do Banco Central: não alterar
+ * Símbolo do Pix (docs/04-frontend/design-system.md, Ícones 7). Marca do Banco Central: não alterar
  * desenho nem cor (manual do BCB).
  * Fonte: https://cdn.jsdelivr.net/npm/simple-icons@16.38.1/icons/pix.svg
  * (Simple Icons 16.38.1, licença CC0; traçado da página do Pix do BCB), copiado

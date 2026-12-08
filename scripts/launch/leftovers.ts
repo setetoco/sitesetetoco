@@ -57,7 +57,7 @@ const RULES: Rule[] = [
     category: 'Fora do Brasil',
     pattern: /Michigan|Designed in|\bUSD\b|\bLondon\b|country: '(?!BR')[A-Z]{2}'/,
   },
-  // O exemplo vem com MongoDB; a loja usa Postgres (docs/stack.md).
+  // O exemplo vem com MongoDB; a loja usa Postgres (docs/09-engenharia/stack.md).
   { category: 'Banco do exemplo', pattern: /mongodb/i },
   {
     category: 'Navegação do exemplo',

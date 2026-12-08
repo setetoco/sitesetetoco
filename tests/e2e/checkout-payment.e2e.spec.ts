@@ -22,7 +22,7 @@ import { overflowingRight, smallTouchTargets } from '../helpers/touch'
 
 /**
  * Etapa 11, tarefa 14A: a tela do Pagamento, ainda sem cobrança (spec
- * docs/superpowers/specs/2026-11-16-checkout-design.md, "Telas" 11, 12, 14 e 15).
+ * docs/historico/superpowers/specs/2026-11-16-checkout-design.md, "Telas" 11, 12, 14 e 15).
  * O Melhor Envio e o ViaCEP são o servidor falso da porta 3999
  * (tests/helpers/fakeShipping.ts): 20040-020 (Rio de Janeiro/RJ) tem PAC R$ 24,90
  * (5 a 7 dias úteis) e SEDEX R$ 39,90.
@@ -550,7 +550,7 @@ test.describe('Pagamento do checkout', () => {
 
     await page.setViewportSize({ width: 1440, height: 900 })
     // A região do aviso está na árvore de acessibilidade desde antes (vazia): só assim o texto
-    // que entra nela é lido (docs/design.md, Formulários 6).
+    // que entra nela é lido (docs/04-frontend/formularios.md, Formulários 6).
     const region = page.getByRole('status').and(page.locator('[data-slot="card-slow"]'))
     await expect(region).toHaveCount(1)
     await expect(region).toHaveText('')

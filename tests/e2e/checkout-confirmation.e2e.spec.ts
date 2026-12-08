@@ -17,7 +17,7 @@ import { refreshPage } from '../helpers/devCache'
 import { smallTouchTargets } from '../helpers/touch'
 
 /**
- * Etapa 11, tarefa 18A: a Confirmação (spec docs/superpowers/specs/2026-11-16-checkout-design.md,
+ * Etapa 11, tarefa 18A: a Confirmação (spec docs/historico/superpowers/specs/2026-11-16-checkout-design.md,
  * "Telas" 11 e 17). O estado da compra (`GET /checkout/estado?ref=`) é respondido aqui pelo
  * `page.route`: a tela só mostra o que ele diz. Dados fictícios.
  */

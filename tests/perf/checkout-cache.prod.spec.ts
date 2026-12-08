@@ -2,7 +2,7 @@ import { expect, test, type APIResponse } from '@playwright/test'
 
 /**
  * Checkout sem cache no build de produção (`pnpm test:perf`; spec
- * docs/superpowers/specs/2026-11-16-checkout-design.md, "Telas" 11). Só o build
+ * docs/historico/superpowers/specs/2026-11-16-checkout-design.md, "Telas" 11). Só o build
  * mostra a regra do `next.config.ts`: no dev o Next já manda `no-store` em toda
  * página, e no build a Entrega e o Pagamento são pré-renderizados (sem a regra, saem
  * com `s-maxage`).
