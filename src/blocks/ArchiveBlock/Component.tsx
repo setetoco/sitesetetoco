@@ -27,19 +27,20 @@ export const ArchiveBlock: React.FC<
       else return category
     })
 
+    // Só publicado, pela regra de leitura da loja: o rascunho não aparece antes de publicar.
     const fetchedProducts = await payload.find({
       collection: 'products',
       depth: 1,
       limit,
-      ...(flattenedCategories && flattenedCategories.length > 0
-        ? {
-            where: {
-              categories: {
-                in: flattenedCategories,
-              },
-            },
-          }
-        : {}),
+      overrideAccess: false,
+      where: {
+        and: [
+          { _status: { equals: 'published' } },
+          ...(flattenedCategories && flattenedCategories.length > 0
+            ? [{ categories: { in: flattenedCategories } }]
+            : []),
+        ],
+      },
     })
 
     posts = fetchedProducts.docs
