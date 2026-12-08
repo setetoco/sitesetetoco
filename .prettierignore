@@ -16,3 +16,5 @@ pnpm-lock.yaml
 **/docs/**
 tsconfig.json
 
+.claude
+src/app/(payload)/admin/importMap.js
