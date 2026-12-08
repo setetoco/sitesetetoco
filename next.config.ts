@@ -15,11 +15,6 @@ const nextConfig: NextConfig = {
     // Fixado no build: trocar a nuvem exige novo `pnpm build`.
     NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME,
   },
-  // Temporarily required on Windows until Next.js fixes Turbopack Sass resolution.
-  // See: https://github.com/vercel/next.js/issues/86431
-  sassOptions: {
-    loadPaths: ['./node_modules/@payloadcms/ui/dist/scss/'],
-  },
   images: {
     localPatterns: [
       // Demo de falha da vitrine e foto sem publicId no components/Media do exemplo (a mídia real
@@ -69,15 +64,6 @@ const nextConfig: NextConfig = {
       headers: [{ key: 'Cache-Control', value: 'no-store' }],
     },
   ],
-  webpack: (webpackConfig) => {
-    webpackConfig.resolve.extensionAlias = {
-      '.cjs': ['.cts', '.cjs'],
-      '.js': ['.ts', '.tsx', '.js', '.jsx'],
-      '.mjs': ['.mts', '.mjs'],
-    }
-
-    return webpackConfig
-  },
   turbopack: {
     root: path.resolve(dirname),
   },
