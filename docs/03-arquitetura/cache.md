@@ -62,6 +62,7 @@ Escrita com `context.disableRevalidate` (seed e scripts) não limpa nada.
 | `GET /carrinho/estoque` | `public, max-age=10` (erro: `no-store`) |
 | `POST /carrinho/frete` e as rotas de `/checkout` | `no-store` |
 
-## Armadilha no desenvolvimento
+## Armadilhas
 
-O `pnpm dev` e os testes e2e dividem `.next/dev/cache`: depois de um e2e, a loja de dev pode mostrar o cache do teste. O que fazer está no `CLAUDE.md` (seção "Gotchas").
+- O `pnpm dev` e os testes e2e dividem `.next/dev/cache`: depois de um e2e, a loja de dev pode mostrar o cache do teste. O que fazer está em [desenvolvimento local](../08-operacao/desenvolvimento-local.md).
+- Um build não pode reaproveitar o `.next/cache` feito com outro banco (prévia × produção, dev × teste): cabeçalho, rodapé e categorias ficam no cache de dados sem prazo e só saem pelos hooks do banco que os gravou. Trocou de banco: apagar `.next/cache/fetch-cache` antes do `pnpm build`. O `test:perf` já faz isso, e o e2e apaga `.next/dev/cache/fetch-cache` antes do `pnpm dev`.

@@ -1,0 +1,105 @@
+# Testes
+
+> Objetivo: as quatro suítes, o que cada uma prova e como rodar sem estragar nada. · Ler antes de: escrever ou rodar teste. · Fonte de verdade de: suítes, configs, banco de teste, ajudantes.
+> Conferido contra o código em: 2026-12-08, commit 1cd3ee9.
+
+O que conta como "pronto" (todas as suítes verdes, teste antes do código, quebra provada) fica no `CLAUDE.md`, seção "Pronto", até a última etapa do projeto (D-0021). Este doc diz como as suítes funcionam.
+
+## As suítes
+
+| Comando | Ferramenta e config | O que roda | Fala com | Ritmo |
+| --- | --- | --- | --- | --- |
+| `pnpm test:int` | Vitest 4, `vitest.config.mts`, ambiente jsdom | 155 arquivos em `tests/int/` (`*.int.spec.ts(x)`), mais os `*.test.ts` de `scripts/contrast/` e `scripts/launch/` | Banco de teste. Nunca serviço de fora | Um arquivo por vez (`fileParallelism: false`); 60 s por gancho |
+| `pnpm test:net` | Vitest 4, `vitest.net.config.mts` (cópia da base, `include` próprio) | 6 arquivos em `tests/net/` (`*.net.spec.ts(x)`) | Internet: sandbox do Mercado Pago, Cloudinary (pasta `test`), sandbox do Melhor Envio, ViaCEP | 60 s por teste, 120 s por gancho |
+| `pnpm test:e2e` | Playwright 1.63, `playwright.config.ts`, Chromium de computador | 22 arquivos em `tests/e2e/` | `pnpm dev` na porta 3000 e o frete falso na 3999 | 1 worker; 1 nova tentativa e instável reprova |
+| `pnpm test:perf` | Playwright, `playwright.perf.config.ts`, celular Moto G4 | 5 arquivos em `tests/perf/` | `pnpm build` + `pnpm start` na porta 3000; Cloudinary (uma foto real por rodada) | 1 worker; 1 nova tentativa e instável reprova |
+
+`pnpm test` roda só `test:int` e depois `test:e2e`.
+
+### Por que um por vez
+
+- Vitest: em paralelo, os arquivos disputam o ajuste automático do schema do Payload no mesmo banco (comentário em `vitest.config.mts`).
+- E2e: o mesmo motivo; paralelo só depois das migrações (D-0008, P-2006).
+- Perf: duas abas juntas dividem CPU e rede e mudam os números.
+
+### O que cada Playwright sobe
+
+| Config | Antes de subir | Servidor | Ao acabar |
+| --- | --- | --- | --- |
+| `playwright.config.ts` | Apaga `.next/dev/cache/fetch-cache`; grava no banco de teste a home do protótipo, o global "Frete" e o catálogo do e2e (`tests/helpers/seedHomeCli.ts --catalog-fixtures`) | Frete falso (`tests/helpers/fakeShipping.ts`, 3999) e `pnpm dev` (3000), com `MELHOR_ENVIO_BASE_URL` e `VIACEP_BASE_URL` apontados para o falso. `globalSetup` compila as rotas usadas uma vez antes dos testes | `globalTeardown` apaga o catálogo do e2e e a foto real |
+| `playwright.perf.config.ts` | Apaga `.next/cache/fetch-cache`; grava home, um aviso real e o catálogo do e2e | `pnpm build` + `pnpm start`, com as chaves de teste do Turnstile e uma chave pública fictícia do Mercado Pago (o build para sem elas) | O mesmo `globalTeardown` |
+
+Os dois recusam servidor já de pé (`reuseExistingServer: false`): ele pode estar ligado ao banco de dev.
+
+### Metas do `test:perf`
+
+Celular lento (`tests/helpers/slowPhone.ts`): Moto G4, CPU 4× mais lenta e rede "Fast 3G" por CDP; LCP, CLS e INP medidos por `PerformanceObserver`.
+
+| Arquivo | Mede |
+| --- | --- |
+| `tests/perf/home.perf.spec.ts` | Home: LCP ≤ 2500 ms, CLS ≤ 0,1, INP ≤ 200 ms |
+| `tests/perf/category.perf.spec.ts` | Categoria do catálogo do e2e; INP ao abrir a gaveta de filtros e marcar uma Linha |
+| `tests/perf/product.perf.spec.ts` | Produto 13 do catálogo do e2e, LCP na foto principal real; INP ao trocar de Grande para Pequena |
+| `tests/perf/not-found.prod.spec.ts` | 404 da loja (rota sem página, produto inexistente e rascunho); produto à venda com 200; painel sem CSS nem fontes da loja |
+| `tests/perf/checkout-cache.prod.spec.ts` | Páginas do checkout com `Cache-Control: no-store` |
+
+A folga do LCP é pequena (P-2004, P-1101).
+
+## Banco de teste
+
+Todo teste que toca o banco usa o banco do arquivo de ambiente de teste (`sitesetetoco_test`), nunca o de dev. Quem garante é `loadTestEnv` em `tests/helpers/testEnv.ts`, chamado pelo `vitest.setup.ts` e pelos dois configs do Playwright. Ele para a rodada quando:
+
+- o arquivo de ambiente de teste não existe ou não tem `DATABASE_URL`;
+- a `DATABASE_URL` de teste aponta para o mesmo banco do dev. Compara host, porta e nome como o `pg` lê a URL (`sameDatabase`), ignorando senha, parâmetros e o sufixo `-pooler` do Neon;
+- `CLOUDINARY_FOLDER` não é `test`.
+
+Provado por `tests/int/test-env.int.spec.ts` (só URLs de mentira; não lê os arquivos de ambiente).
+
+## Simulações
+
+| Simula | Onde | Usado por |
+| --- | --- | --- |
+| `next/cache`: `revalidateTag` e `revalidatePath` viram `vi.fn()`, `unstable_cache` vira passagem direta | `vitest.setup.ts` (provado por `tests/int/next-cache-mock.int.spec.ts`) | Todo o `test:int` e o `test:net` |
+| Melhor Envio e ViaCEP | `tests/helpers/fakeShipping.ts`, `tests/helpers/fakeShippingRoutes.ts` | E2e |
+| SDK JS do Mercado Pago e o Card Payment Brick | `tests/helpers/fakeMercadoPagoSdk.ts`, `tests/helpers/brickMarkup.ts` | E2e do checkout |
+| Turnstile | `tests/helpers/fakeTurnstile.ts` | E2e do checkout |
+| Provider React do plugin de e-commerce | `tests/helpers/fakeEcommerce.tsx` | Int dos componentes do carrinho e do checkout |
+| Foto sem arquivo nem Cloudinary | `fakeMedia` em `tests/helpers/media.ts` | Int que precisa de produto com foto |
+| Aviso de webhook assinado | `tests/helpers/mercadopagoWebhook.ts` | Int e net do pagamento |
+
+Os e2e do checkout não pagam de verdade: usam o SDK falso e respondem o `initiate`, o estado da compra e o Pix aberto pelo `page.route`; o carrinho comprado é marcado direto no banco (`markCartPurchased` em `tests/helpers/checkoutE2e.ts`). Pagamento real no sandbox só no `test:net` (`tests/net/mercadopago.net.spec.ts`, `tests/net/card-brick.net.spec.ts`).
+
+## Ajudantes
+
+Tudo em `tests/helpers/`. Os principais:
+
+| Ajudante | Para quê |
+| --- | --- |
+| `testEnv.ts` | Banco e pasta de teste (acima) |
+| `seedHomeCli.ts`, `catalogFixtures.ts`, `realAnnouncement.ts`, `shippingData.ts` | Dados gravados antes do e2e e do perf |
+| `cleanup.ts`, `globalTeardown.ts` | Apagam o que os testes gravaram, dependentes primeiro |
+| `seedUser.ts`, `login.ts` | Usuário de teste e login |
+| `devCache.ts` | Relê o cache do dev depois de mudar dados (contorno a revisar, P-2023) |
+| `axe.ts` | axe-core no jsdom, para testes de acessibilidade no `test:int` (sem contraste: o jsdom não calcula cor) |
+| `slowPhone.ts` | Celular lento e medidas do `test:perf` |
+| `guarded.ts`, `imports.ts` | Base dos guardas de código (ver [guardas](guardas.md)) |
+| `tokens.ts` | Cor de um token como o navegador a calcula (e2e do design system) |
+| `productPhoto.ts` | Foto real no Cloudinary de teste e a limpeza dela (`test:perf`) |
+| `touch.ts`, `browserFocus.ts`, `scriptless.ts` | Alvo de toque, foco e página sem JavaScript |
+
+## Acessibilidade nos testes
+
+- E2e: `@axe-core/playwright` em 8 arquivos (home, catálogo, busca, produto, carrinho, frete, 404, design system) e no ajudante do checkout (`tests/helpers/checkoutE2e.ts`).
+- Int: o mesmo axe-core pelo `tests/helpers/axe.ts`, em 4 arquivos (`error-summary`, `brick-a11y`, `checkout-card`, `checkout-delivery`).
+- Contraste: o gate `pnpm contrast` (ver [guardas](guardas.md)).
+
+## Portas e cuidados
+
+- `test:e2e` precisa das portas 3000 e 3999 livres; `test:perf`, da 3000. Conferir com `ss -ltnp`. Servidor de outra pessoa (o `pnpm dev` do dono) só se para com o OK dele.
+- Não rodar tsc, lint nem knip durante um e2e: a carga deixa testes instáveis.
+- `pnpm dev` e o e2e dividem `.next/dev/cache` (P-2005); como limpar está em [desenvolvimento local](../08-operacao/desenvolvimento-local.md).
+- `test:e2e` e `test:perf` gravam no mesmo `test-results/` (P-2015).
+
+## O que falta
+
+As pendências de teste e CI estão na etapa 20 das [pendências](../02-planejamento/pendencias.md): CI (P-2001), instáveis (P-2002, P-2003), cache dividido (P-2005), paralelo (P-2006), testes fracos (P-2019) e a pasta de resultados (P-2015).

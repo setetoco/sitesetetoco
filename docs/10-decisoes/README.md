@@ -7,6 +7,18 @@ Uma linha por decisão, a mais nova em cima. "Motivo: não registrado" quer dize
 
 Ficam para a última etapa do projeto (D-0021) as decisões sobre as ferramentas do Claude Code, hoje em `docs/claude-tools.md`.
 
+## Propostas (ADR)
+
+Mudança grande de arquitetura ou de ferramenta é proposta num ADR em `adr/`, com contexto, opções, decisão proposta e consequências ([modelo](../09-engenharia/documentacao.md)). Proposta não é decisão: só vira linha da tabela abaixo, com ID, quando o dono aprova. O dono autorizou (07/12/2026) trocar, adicionar ou substituir item da stack quando for comprovadamente melhor; cada troca continua com o seu ADR e entra no código na camada certa da reorganização (D-0022).
+
+| ADR | Status | Assunto | Quando entra |
+| --- | --- | --- | --- |
+| [0001](adr/0001-marcar-modulos-de-servidor.md) | proposta | Marcar os módulos de servidor com `server-only` | Camada de backend |
+| [0002](adr/0002-fixar-versao-do-pnpm.md) | proposta | Fixar a versão do pnpm e limpar a configuração sem efeito (P-2028) | Camada de configuração |
+| [0003](adr/0003-atualizacao-de-dependencias.md) | proposta | Dependabot com espera de 7 dias para atualizar dependências | Etapa 20, com a CI |
+
+## Registro
+
 | ID | Data | Decisão | Motivo | Vale em |
 | --- | --- | --- | --- | --- |
 | D-0025 | até 2026-11-13 | Logo: heptagrama {7/3} "Sete Linhas" em traço, as sete linhas da Umbanda; nome em maiúsculas com o "7" dourado | As sete linhas da Umbanda (o motivo além disso não foi registrado; a citação antiga "ADR-0016" não tinha documento) | [logo](../04-frontend/logo.md), [marca](../04-frontend/marca.md) |
@@ -24,10 +36,10 @@ Ficam para a última etapa do projeto (D-0021) as decisões sobre as ferramentas
 | D-0013 | 2026-12-05 | Pagamento pela API de Orders do Mercado Pago (no lugar da de Payments); parcelamento até 3x sem juros, a loja paga | Decisões da seção 6 do plano de migração | [plano da migração](../superpowers/plans/2026-12-05-migracao-orders-api.md) |
 | D-0012 | 2026-12-03 | Login com Google fica para depois da 1ª venda | Fora do escopo mínimo | [escopo](../01-produto/escopo.md) |
 | D-0011 | 2026-12-03 | Banner de cookies só se a loja guardar no navegador algo não estritamente necessário | LGPD sem banner desnecessário | P-2104 |
-| D-0010 | 2026-12-01 | Pix com tela própria da loja; cartão pelo Card Payment Brick do Mercado Pago | não registrado | `docs/stack.md` |
+| D-0010 | 2026-12-01 | Pix com tela própria da loja; cartão pelo Card Payment Brick do Mercado Pago | não registrado | [Mercado Pago](../06-integracoes/mercado-pago.md) |
 | D-0009 | 2026-12-01 | Saem `FormItem`, `FormError` e `Message` do template; um padrão só de pasta em `src/components`; `src/utilities` vai para `src/lib` | não registrado | P-1302, P-2405 |
 | D-0008 | 2026-12-01 | E2e em paralelo só depois das migrações do banco | O ajuste automático do schema disputa o mesmo banco | P-2006 |
-| D-0007 | 2026-11-24 | Postgres local no dev e nos testes é provisório; a produção usa Neon e nasce pelas migrações (nada copiado do dev) | A cota grátis do Neon estourou em 12/11/2026 | `docs/stack.md` |
+| D-0007 | 2026-11-24 | Postgres local no dev e nos testes é provisório; a produção usa Neon e nasce pelas migrações (nada copiado do dev) | A cota grátis do Neon estourou em 12/11/2026 | [banco](../08-operacao/banco-e-migracoes.md) |
 | D-0006 | 2026-11-24 | O CPF do comprador é guardado (só o admin lê) e a Política de privacidade cita isso | Nota fiscal e entrega | P-2101 |
 | D-0005 | 2026-11-13 | Melhor Envio: sandbox com e-mail só de testes no dev; conta oficial com o e-mail da loja no lançamento | não registrado | P-2418 |
 | D-0004 | 2026-11-10 | Faxina das molduras do template (`components/Media`, `Grid`) antes da etapa 21 | não registrado | P-1309 |

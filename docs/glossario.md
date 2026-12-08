@@ -16,6 +16,8 @@ Cada termo diz onde ele vive no código (arquivo + símbolo). Termo novo entra a
 | Dono | O dono da loja. Decide escopo, textos para o cliente, dinheiro e tudo que não se desfaz. |
 | Prova de quebra | Quebrar o código de propósito para ver o teste novo falhar, e desfazer a quebra. Prova que o teste testa algo. |
 | Revisor independente | Subagente sem o contexto da sessão que revisa o que a etapa mudou. Classifica achados em Critical, Important e Minor. |
+| ADR | Registro de uma decisão grande de arquitetura ou de ferramenta: contexto, opções, decisão e consequências. Começa como proposta; vale quando o dono aprova ([decisões](10-decisoes/README.md)). |
+| Regra dos 7 dias | O pnpm só instala versão publicada há 7 dias ou mais (`minimumReleaseAge`), inclusive as dependências das dependências ([dependências](09-engenharia/dependencias.md)). |
 
 ## Loja e catálogo
 
@@ -61,3 +63,4 @@ Cada termo diz onde ele vive no código (arquivo + símbolo). Termo novo entra a
 | Banco de teste | Postgres local `sitesetetoco_test`, configurado no `.env.test`. Os testes nunca usam o banco de desenvolvimento (`loadTestEnv`, `tests/helpers/testEnv.ts`). |
 | Fixture | Dado preparado para um teste (ex.: catálogo do e2e em `tests/helpers/catalogFixtures.ts`). |
 | Teste instável | Teste que às vezes passa e às vezes falha sem mudança no código. Reprova a suíte (`failOnFlakyTests` em `playwright.config.ts`). |
+| Guarda | Teste ou comando que não prova comportamento: prova que o código segue uma regra (ex.: cor só por token, segredo só no servidor). Lista em [guardas](07-qualidade/guardas.md). |

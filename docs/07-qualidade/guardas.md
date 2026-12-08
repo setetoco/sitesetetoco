@@ -1,0 +1,78 @@
+# Guardas
+
+> Objetivo: as travas automáticas que reprovam código fora das regras. · Ler antes de: mudar uma regra, um token, uma pasta vigiada ou um segredo. · Fonte de verdade de: o que cada trava cobra e onde ela mora.
+> Conferido contra o código em: 2026-12-08, commit 1cd3ee9.
+
+Guarda é um teste ou comando que não prova comportamento: prova que o código segue uma regra. Quando uma regra muda, o guarda muda no mesmo commit.
+
+## Pastas vigiadas
+
+Os guardas de token leem a lista `GUARDED` de `tests/helpers/guarded.ts`: o código base da loja (`src/lib`, `src/components/store`, `ui`, `Cart`, `Checkout`, `Shipping`, as páginas da loja e outras). As páginas do template ficam fora até serem refeitas.
+
+O ESLint tem uma lista parecida (`BASE_FILES` em `eslint.config.mjs`) para ícone e foto. As duas listas não são iguais: o ESLint não vigia `src/app/(app)/checkout`, `src/components/Checkout`, `src/components/Shipping` nem `src/components/StoreChrome.tsx` (P-2029). Hoje nenhum desses arquivos importa o que a regra proíbe.
+
+## Design
+
+| Regra | Guarda | Reprova |
+| --- | --- | --- |
+| Cor só por token | `tests/int/no-hardcoded-color.int.spec.ts` | Cor literal (hex, `rgb`, nome de cor, paleta do Tailwind) fora de `src/app/(app)/tokens.css` |
+| Raio, sombra e tipografia só por token | `tests/int/no-loose-scale.int.spec.ts` | Valor literal fora de `tokens.css`. Exceção: `token-ok: <motivo>` na própria linha |
+| Camadas (z-index) só por token | `tests/int/z-index-tokens.int.spec.ts` | Número solto de `z-index` em componente |
+| Breakpoints só os do Tailwind | `tests/int/breakpoints.int.spec.ts` | `min-width`/`width` em px fora da escala |
+| Tokens enxutos, papéis de cor, espaços e larguras | `tests/int/design-tokens.int.spec.ts` | Token a mais ou com valor fora da regra |
+| Movimento reduzido | `tests/int/motion-tokens.int.spec.ts` | Token de duração ou atraso que não zera em `prefers-reduced-motion` |
+| Forma do ícone | `tests/int/icon.int.spec.tsx` | Ícone fora dos tamanhos 16, 20 e 24 px ou do traço de 1,5 px; ilustração que não fica oculta do leitor de tela. O "só pelo `Icon`" é do ESLint (abaixo) |
+| Ponte shadcn → tokens | `tests/int/shadcn-bridge.int.spec.ts` | Par de cor da ponte sem contraste |
+| Fontes recortadas | `tests/int/fonts-subset.int.spec.ts` | Recorte que perde caractere do pt-BR, eixo ou `tnum`, ou que volta a ter grego e cirílico |
+| Contraste WCAG | `pnpm contrast` (`scripts/contrast/`) | Par de uso de `scripts/contrast/pairs.ts` abaixo do limite, ou componente que enfraquece o anel de foco. Rodar depois de mudar qualquer cor |
+
+As regras que estes guardas cobram estão em [design system](../04-frontend/design-system.md) e [layout](../04-frontend/layout.md).
+
+## Imports proibidos (ESLint)
+
+`no-restricted-imports` em `eslint.config.mjs`:
+
+| Import | Use | Vale em |
+| --- | --- | --- |
+| `sonner` | `toast` de `src/components/ui/sonner.tsx` | Todo arquivo, menos o próprio `sonner.tsx` |
+| `revalidateTag` de `next/cache` | `revalidateStoreTag` de `src/lib/cacheTags.ts` | Todo arquivo, menos `cacheTags.ts` e os testes |
+| `lucide-react` | `Icon` de `src/components/ui/icon.tsx` | Código base (`BASE_FILES`), menos o próprio `icon.tsx` |
+| `next/image`, `next-cloudinary` | `StoreImage` de `src/components/store/StoreImage.tsx` | Código base, menos o próprio `StoreImage.tsx` e a vitrine da marca |
+
+`pnpm lint` hoje: 0 erros e 47 avisos (08/12/2026). O "Pronto" pede 0 erros; os avisos entram na revisão da camada de configuração.
+
+## Segredos e dados pessoais
+
+| Regra | Guarda | Como prova |
+| --- | --- | --- |
+| Segredo do Mercado Pago só no servidor | `tests/int/mercadopago-secrets.int.spec.ts` | Nenhum componente de navegador alcança, mesmo por import indireto, o código do pagamento; nenhuma variável secreta com `NEXT_PUBLIC_`; nada em log; nenhuma credencial escrita no código |
+| Token do Melhor Envio e cliente do ViaCEP só no servidor | `tests/int/shipping-secrets.int.spec.ts` | O mesmo grafo de imports; o token fora de log |
+| Segredo do Turnstile e dados do comprador fora do navegador e do log | `tests/int/checkout-secrets.int.spec.ts` | Lê o fonte pelo TypeScript; CPF, e-mail, telefone e entrega fora de log |
+| Log de erro sem dado pessoal | `tests/int/safe-error-fields.int.spec.ts`, `tests/int/order-access-logs.int.spec.ts` | O log leva só o nome e o código do erro, nunca os parâmetros da consulta, o e-mail ou o token |
+
+O grafo de imports é `tests/helpers/imports.ts`. Limite conhecido: a trava de log só vê `console.*` e `logger.*` de uma linha (P-1703). O projeto não usa o pacote `server-only` (proposta em [ADR 0001](../10-decisoes/adr/0001-marcar-modulos-de-servidor.md)).
+
+## Ambiente e ferramentas
+
+| Regra | Guarda |
+| --- | --- |
+| Testes nunca no banco de dev | `loadTestEnv` em `tests/helpers/testEnv.ts`, provado por `tests/int/test-env.int.spec.ts` (ver [testes](testes.md)) |
+| Simulação do `next/cache` cobre os usos da loja | `tests/int/next-cache-mock.int.spec.ts` |
+| pnpm só instala versão com 7+ dias, sem exceção | `tests/int/pnpm-release-age.int.spec.ts` (ver [dependências](../09-engenharia/dependencias.md)) |
+| Patch do plugin de e-commerce aplicado | `tests/int/plugin-refresh-cart.int.spec.tsx` falha se o patch deixar de valer (ex.: troca de versão do plugin): o `refreshCart()` do convidado volta a falhar ou o segredo volta à URL |
+| Painel todo em pt-BR | `tests/int/admin-pt-br.int.spec.ts` |
+| `/design-system` só no desenvolvimento | `tests/int/design-system-enabled.int.spec.ts` |
+| Conteúdo de exemplo nunca em produção | `tests/int/example-content.int.spec.tsx` e o `test:perf` (`tests/perf/not-found.prod.spec.ts`) |
+| Docs no índice, caminhos que existem, sem `arquivo:linha` | `tests/int/docs-index.int.spec.ts` (ver [guia de escrita](../09-engenharia/documentacao.md)) |
+
+## Comandos
+
+| Comando | Reprova | Quando |
+| --- | --- | --- |
+| `pnpm exec tsc --noEmit` | Erro de tipo (`strict` ligado no `tsconfig.json`) | Todo "Pronto" |
+| `pnpm lint` | Erro de ESLint | Todo "Pronto" |
+| `pnpm exec knip` | Arquivo, export ou dependência sem uso. Ignora `prettier` (só o editor usa) e `tests/e2e/screenshot.css` (carregado por caminho) | Todo "Pronto". Precisa dos arquivos de ambiente para carregar os configs; sem eles acusa arquivos usados como sem uso |
+| `pnpm contrast` | Contraste (acima) | Depois de mudar cor |
+| `pnpm check:launch` | Sobra do exemplo do Payload em `src`, `tests`, `public`, configs e no ambiente: marca, links, dados de fora do Brasil e frases em inglês (`scripts/launch/`) | Antes do lançamento. Fica fora do `test:int` de propósito: hoje ainda reprova |
+
+O que o `check:launch` não vê (menus e páginas gravados no banco) está no [lançamento](../02-planejamento/lancamento.md).

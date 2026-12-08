@@ -20,6 +20,8 @@ flowchart LR
 | Armazenamento | `payloadCloudinaryPlugin` (`@jhb.software/payload-cloudinary-plugin`) em `src/plugins/index.ts` |
 | Pasta por ambiente: `dev`, `test` ou `prod` | `cloudinaryEnv` em `src/lib/cloudinaryEnv.ts` |
 | Arquivo servido direto do CDN, sem passar pelo Payload | `disablePayloadAccessControl: true` no plugin |
+| Id público = nome do arquivo sem extensão: `vela.jpg` e `vela.png` seriam o mesmo arquivo, por isso nome repetido com outra extensão é recusado | `baseName` em `src/collections/Media.ts` |
+| Apagar foto só pelo `payload.delete`, cujo hook apaga o arquivo no Cloudinary; `payload.db.deleteMany` pula o hook e deixa o arquivo órfão | Plugin; usado assim no seed e nos testes |
 | Foto na loja | `StoreImage` em `src/components/store/StoreImage.tsx`, com `CldImage` do `next-cloudinary` |
 | Proporção, `sizes`, cortar ou caber, por uso | `IMAGE_USAGES` em `src/lib/imageUsages.ts` |
 

@@ -43,7 +43,7 @@ Carrinho, tentativa e pedido guardam itens (produto, variação e quantidade). N
 
 | Coleção | O que guarda | Pontos que importam |
 | --- | --- | --- |
-| `products` | Produto: nome, descrição, galeria, preço, estoque, peso e medidas, SKU, origem, cuidados de uso e segurança, listas, SEO | Tem rascunho e lixeira (`_status`, `deletedAt`). Preço em centavos (`priceInBRL`). Peso e medidas são exigidos ao publicar (`src/fields/shippingData.ts`) |
+| `products` | Produto: nome, descrição, galeria, preço, estoque, peso e medidas, SKU, origem, cuidados de uso e segurança, listas, SEO | Tem rascunho e lixeira (`_status`, `deletedAt`). Preço em centavos (`priceInBRL`). Peso e medidas são exigidos ao publicar (`src/fields/shippingData.ts`). SKU único só dentro da coleção: produtos e variações têm índices separados (aceito: produto com variações não é vendido direto) |
 | `variants` | Variação: opções, preço, estoque, SKU, peso e medidas | Rascunho e lixeira. Exatamente uma opção para cada tipo de variação do produto, e nenhuma de outro tipo (`withVariantOptionsValidation` em `src/fields/variantOptions.ts`) |
 | `variantTypes`, `variantOptions` | Tipo (ex.: cor) e opção (ex.: branca) | O valor da opção vira o `?variacao=` da página de produto: único por tipo (`withUniqueOptionValue`) |
 | `categories` | Categoria: nome, slug, descrição, ícone | Leitura pública |

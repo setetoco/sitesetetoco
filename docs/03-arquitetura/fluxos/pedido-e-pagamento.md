@@ -73,6 +73,8 @@ sequenceDiagram
 
 ### O que o `initiate` devolve
 
+Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code }`, mensagem em pt-BR: o endpoint do plugin devolve como veio o que o adaptador retorna. A coluna "Status" abaixo é o `status` do corpo. HTTP de erro de verdade só no teto de 16 KB (413, `initiateBodyCap.ts`), nas conferências do próprio plugin antes do adaptador (400, 404) e em erro não esperado do adaptador (500). As telas do Pix e do Cartão chamam o endpoint por `fetch` próprio (`initiateCheckoutPayment` em `src/components/Checkout/api.ts`), que sempre lê o corpo. O `initiatePayment` do provider React do plugin não serve: com `error: true` ele lança `Error("true")` e perde a mensagem.
+
 | Situação | Status | `code` |
 | --- | --- | --- |
 | Corpo acima de 16 KB | 413 | — |

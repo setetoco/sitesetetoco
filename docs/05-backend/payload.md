@@ -18,7 +18,7 @@ Versão: Payload 3.92.1 com Next.js 16.4.6 (`package.json`). Todos os pacotes `@
 | Idioma do painel | Só português (`pt`), com a tradução do e-commerce (`ecommercePt`) |
 | Datas no painel | `dd/MM/yyyy HH:mm`, fuso de São Paulo (`TIME_ZONE` em `src/lib/locale.ts`) |
 | E-mail | Desligado (adaptador comentado): etapa 12 |
-| `sharp` | Desligado (comentado), embora instalado: ver [camadas](../03-arquitetura/camadas.md) |
+| `sharp` | Não é passado ao Payload (linha comentada do template): as fotos ficam no Cloudinary, sem redimensionar aqui. O pacote serve ao `pnpm brand` e a testes ([dependências](../09-engenharia/dependencias.md)) |
 | Tipos gerados | `src/payload-types.ts` (`pnpm generate:types`) |
 
 ## Plugins, em ordem
@@ -50,9 +50,11 @@ Tudo em `ecommercePlugin` (`src/plugins/index.ts`), salvo indicação.
 | Pagamento | Só o adaptador do Mercado Pago (`mercadoPagoAdapter`); ver [Mercado Pago](../06-integracoes/mercado-pago.md) |
 | Moeda | Só BRL (`currenciesConfig` em `src/lib/locale.ts`) |
 
+O plugin não valida preço (aceita vazio, 0 ou decimal) nem a coerência das opções da variação (aceita duas do mesmo tipo). A loja valida nos campos: `withPriceValidation` (`src/fields/price.ts`) em produtos e variações, `withVariantOptionsValidation` (`src/fields/variantOptions.ts`) nas variações. Publicado exige preço ativo, inteiro e maior que zero (rascunho pode ficar sem). Produto com variações também precisa: é o preço base do "a partir de" quando nenhuma variação está à venda; com alguma à venda, vale a menor (`lowestPriceCents`).
+
 ### Patch no plugin
 
-`patches/@payloadcms__plugin-ecommerce@3.92.1.patch` muda o provider do navegador do plugin em dois pontos: o segredo do carrinho de convidado vai no cabeçalho `X-Cart-Secret`, nunca na URL, e o `refreshCart` passa a mandar o segredo (no 3.92.1 ele lia o carrinho sem ele e falhava). Prova em `tests/int/plugin-refresh-cart.int.spec.tsx` e `tests/int/cart-secret-header.int.spec.ts`. Vale só para a versão exata.
+`patches/@payloadcms__plugin-ecommerce@3.92.1.patch` muda o provider do navegador do plugin (segredo do convidado no cabeçalho e `refreshCart` corrigido). O que ele faz, as provas e o que refazer ao trocar de versão: [dependências](../09-engenharia/dependencias.md), "Patch".
 
 ## Ao atualizar o Payload
 

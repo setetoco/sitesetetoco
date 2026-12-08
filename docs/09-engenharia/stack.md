@@ -1,0 +1,66 @@
+# Stack
+
+> Objetivo: as ferramentas da loja, a versão de cada uma e onde está o detalhe. · Ler antes de: adicionar, trocar ou atualizar ferramenta. · Fonte de verdade de: quais ferramentas a loja usa e em que estado estão.
+> Conferido contra o código em: 2026-12-08, commit 1cd3ee9.
+
+Ferramenta nova ou troca de ferramenta: proposta com motivo, alternativas e impacto num ADR em `10-decisoes/adr/`, e o OK do dono antes de mexer no código. O dono autorizou (07/12/2026) trocar, adicionar ou substituir quando for comprovadamente melhor; cada troca continua precisando do seu ADR. Os pacotes um a um estão em [dependências](dependencias.md). As ferramentas do Claude Code ficam em `docs/claude-tools.md` até a última etapa do projeto (D-0021).
+
+## Ferramentas
+
+| Área | Ferramenta | Versão instalada | Estado | Detalhe |
+| --- | --- | --- | --- | --- |
+| Framework | Next.js (App Router), React | 16.4.6, 19.2.6 | Em uso | [visão geral](../03-arquitetura/visao-geral.md) |
+| Linguagem | TypeScript, `strict` | 5.7.2 | Em uso | `tsconfig.json` |
+| Pacotes | pnpm, regra dos 7 dias | 10 (não fixado, P-2028) | Em uso | [dependências](dependencias.md) |
+| Núcleo, painel e login | Payload 3 (coleções, painel, permissões, auth de admin e clientes) | 3.92.1 | Em uso | [Payload](../05-backend/payload.md) |
+| Banco | Postgres pelo `@payloadcms/db-postgres`, extensão `pg_trgm` | 3.92.1 | Local no dev e nos testes; Neon na produção (D-0007) | [banco](../08-operacao/banco-e-migracoes.md) |
+| Carrinho e pedidos | `@payloadcms/plugin-ecommerce`, com patch da loja | 3.92.1 | Em uso | [carrinho](../03-arquitetura/fluxos/carrinho.md), [dependências](dependencias.md) |
+| Busca | `@payloadcms/plugin-search` + SQL de trigramas pelo Drizzle do adaptador (D-0002) | 3.92.1 | Em uso | [busca](../03-arquitetura/fluxos/busca.md) |
+| SEO | Metadados do Next + `@payloadcms/plugin-seo` | 3.92.1 | Plugin em uso; SEO técnico na etapa 18 | [Payload](../05-backend/payload.md) |
+| Formulários do CMS | `@payloadcms/plugin-form-builder` | 3.92.1 | Em uso (bloco Form do template) | [Payload](../05-backend/payload.md) |
+| Fotos | Cloudinary pelo `@jhb.software/payload-cloudinary-plugin`; na loja, `next-cloudinary` dentro do `StoreImage` | 0.5.0; 7.0.0 | Em uso | [Cloudinary](../06-integracoes/cloudinary.md) |
+| Visual | Tailwind 4 + shadcn/ui (Radix) | `tailwindcss` 4.3.3 e `@tailwindcss/postcss` 4.1.18 (P-2030) | Em uso | [design system](../04-frontend/design-system.md) |
+| Formulários da loja | React Hook Form + Zod (`@hookform/resolvers`) | 7.71.1, 4.6.7 | Em uso | [formulários](../04-frontend/formularios.md) |
+| Campos do Brasil | `@brazilian-utils/brazilian-utils` (CPF, CEP, celular) + `react-number-format` (máscara) | 2.5.0, 5.4.5 | Em uso | [formulários](../04-frontend/formularios.md) |
+| Pagamento | Mercado Pago, API de Orders, SDK `mercadopago` no servidor; Card Payment Brick e `security.js` pelo script oficial (sem pacote) | 3.6.1 | Em uso (D-0010, D-0013) | [Mercado Pago](../06-integracoes/mercado-pago.md) |
+| Frete | Melhor Envio + ViaCEP por `fetch` direto (sem SDK) | — | Em uso | [Melhor Envio e ViaCEP](../06-integracoes/melhor-envio-e-viacep.md) |
+| Anti-robô | Cloudflare Turnstile pelo script oficial e `siteverify` (sem pacote) | — | Em uso; chaves reais no lançamento | [Turnstile](../06-integracoes/turnstile.md) |
+| Datas do painel | Plugin próprio `src/plugins/adminDates.ts` (horário de São Paulo) | — | Em uso | [painel](../05-backend/painel-admin.md) |
+| Testes | Vitest + Testing Library + jsdom; Playwright + `@axe-core/playwright` | 4.1.0; 1.63.0 | Em uso | [testes](../07-qualidade/testes.md) |
+| Qualidade | ESLint (`eslint-config-next`), Prettier, knip | 9.39.5, 3, 6.43.0 | Em uso | [guardas](../07-qualidade/guardas.md), [convenções](convencoes.md) |
+| Contraste e marca | Scripts próprios `pnpm contrast` e `pnpm brand` | — | Em uso | [guardas](../07-qualidade/guardas.md), [logo](../04-frontend/logo.md) |
+| Fontes | `pyftsubset` (fonttools) por `uvx`, uso único; fora do `package.json` | 4.68.0 | Usado na etapa 8 | `src/fonts/FONTES.md` |
+| Webhook no dev | Túnel `cloudflared` | — | Em uso | [desenvolvimento local](../08-operacao/desenvolvimento-local.md) |
+| E-mails | Resend (adaptador do Payload) + React Email | — | Etapa 12 | [roadmap](../02-planejamento/roadmap.md) |
+| CI | GitHub Actions | — | Etapa 20 (P-2001); não existe `.github/` | [pendências](../02-planejamento/pendencias.md) |
+| Atualização de dependências | Dependabot ou Renovate | — | Proposta ([ADR 0003](../10-decisoes/adr/0003-atualizacao-de-dependencias.md)) | — |
+| Erros | Sentry | — | Etapa 19 | [pendências](../02-planejamento/pendencias.md) |
+| Analytics | PostHog | — | Etapa 19 | [pendências](../02-planejamento/pendencias.md) |
+| Hospedagem | Não escolhida | — | Etapa 23 | [lançamento](../02-planejamento/lancamento.md) |
+
+Versões lidas de `node_modules` em 08/12/2026. Onde o `package.json` usa `^`, a instalada pode ser mais nova que a declarada.
+
+## Não usar
+
+| Não usar | Por quê |
+| --- | --- |
+| Better Auth | O Payload já faz login |
+| Drizzle direto, pacote do Drizzle no `package.json` | O Payload gerencia o banco. Única exceção: o SQL da busca pelo `payload.db.drizzle` do adaptador, sempre com parâmetros (D-0002) |
+| TanStack Table | O painel do Payload já tem listas |
+| Cloudflare R2 | Pede cartão; as fotos ficam no Cloudinary |
+| Construir à mão o que uma ferramenta acima já faz | — |
+
+## Configurações que valem para a loja toda
+
+| Configuração | Onde | Por quê |
+| --- | --- | --- |
+| `experimental.globalNotFound` | `next.config.ts` | O app tem duas root layouts (loja e painel); o 404 de endereço sem rota é `src/app/global-not-found.tsx`, com CSS e fontes próprios para o painel não carregar os da loja |
+| `src/app/(app)/[slug]` com `force-dynamic` | `src/app/(app)/[slug]/page.tsx` | No Next 16.4, ISR + `notFound()` recarregava em laço |
+| `reactStrictMode` | `next.config.ts` | Efeitos rodam duas vezes no dev; o carrinho tem um contorno só fora de produção ([carrinho](../03-arquitetura/fluxos/carrinho.md)) |
+
+## Custo
+
+| Fase | Custo |
+| --- | --- |
+| Desenvolvimento | Zero: tudo local ou em plano grátis sem cartão |
+| Lançamento | Hospedagem (~US$ 5/mês), domínio e emissor de nota fiscal |

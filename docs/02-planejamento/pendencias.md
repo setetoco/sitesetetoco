@@ -18,10 +18,10 @@ Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = 
 | 14 Admin | 14 | — |
 | 15 Estorno e reembolso | 6 | — |
 | 16 Migrações do banco | 7 | 1 (P-1601) |
-| 17 Segurança | 12 | 1 (P-1701) |
-| 18 SEO técnico | 3 | — |
+| 17 Segurança | 13 | 1 (P-1701) |
+| 18 SEO técnico | 4 | — |
 | 19 Sentry e PostHog | 11 | — |
-| 20 Testes, CI e performance | 27 | — |
+| 20 Testes, CI e performance | 30 | — |
 | 21 Políticas e LGPD | 5 | — |
 | 22 Produtos reais | 6 | — |
 | 23 Domínio e hospedagem | 4 | — |
@@ -143,6 +143,7 @@ Objetivo da etapa: trocar o ajuste automático do schema do Payload por migraç�
 | P-1705 | Login no painel e na conta: hoje vale o padrão do Payload (`maxLoginAttempts` 5 e `lockTime` 10 min, por conta; conferido em 07/12/2026). Falta decidir esses números, o limite por IP (P-1701), senha forte e talvez 2 etapas no admin | `src/collections/Users/index.ts` | 24/11/2026 |
 | P-1711 | O cookie de login sai sem `Secure`: o padrão do Payload é `cookies.secure: false` e a coleção `users` não o muda. Ligar em produção | `src/collections/Users/index.ts` | 07/12/2026 (conferência dos docs) |
 | P-1712 | A API GraphQL do Payload está ligada (rotas do template) e nada da loja a usa; o playground já fica desligado em produção (padrão do Payload). Desligar (`graphQL.disable`) e tirar as rotas, para reduzir a superfície | `src/payload.config.ts`, `src/app/(payload)/api/graphql/route.ts`, `src/app/(payload)/api/graphql-playground/route.ts` | 07/12/2026 (conferência dos docs) |
+| P-1713 | Variáveis sem conferência na subida: `NEXT_PUBLIC_SERVER_URL` cai em `http://localhost:3000` sem aviso no `getServerSideURL`, e o provider de login a lê direto no navegador (fixada no build; vazia, as chamadas vão para `undefined/api/...`); `PREVIEW_SECRET`, `MERCADOPAGO_ACCESS_TOKEN` e `MERCADOPAGO_WEBHOOK_SECRET` só falham na hora do uso. Em produção, parar na subida como as do Cloudinary e do Melhor Envio | `src/utilities/getURL.ts`, `src/providers/Auth/index.tsx`, `src/plugins/index.ts` | conferência dos docs (08/12/2026) |
 | P-1706 | Backup e recuperação do banco de produção; `/security-review` do ramo antes do lançamento | — | 24/11/2026 |
 | P-1707 | `POST` com `X-Payload-HTTP-Method-Override: GET` em qualquer rota `/api` faz o Payload ler o corpo inteiro antes da rota, fora do teto de 16 KB do `initiate`: teto de corpo na frente do app | `src/payments/mercadopago/initiateBodyCap.ts` | etapa 11 |
 | P-1708 | O IP do `siteverify` do Turnstile vem de `cf-connecting-ip` ou do 1º `x-forwarded-for`, forjáveis fora da Cloudflare. Antes de usar IP no limite (P-1701), confiar só no cabeçalho da hospedagem | `src/lib/turnstile.ts` | etapa 11 |
@@ -156,6 +157,7 @@ Objetivo da etapa: trocar o ajuste automático do schema do Payload por migraç�
 | P-1801 | `sitemap.xml` com categorias e produtos (o `robots.ts` já aponta para um sitemap que não existe) | `src/app/(app)/robots.ts` | etapa 7 |
 | P-1802 | JSON-LD completo do produto: uma oferta por variação (hoje um `Offer` só, com o "a partir de"), preço formatado por `src/lib/locale.ts` sem conta própria de centavos | `src/app/(app)/produto/[slug]/page.tsx` | etapa 8 |
 | P-1803 | Imagem OG da loja (os metadados OG já são da loja, sem imagem) | `src/utilities/mergeOpenGraph.ts` | etapa 6 |
+| P-1804 | O `robots.ts` monta o endereço pela `NEXT_PUBLIC_VERCEL_URL` (variável automática da Vercel) e, sem ela, aponta para `http://localhost:3000`; o `getURL.ts` também lê a `VERCEL_PROJECT_PRODUCTION_URL`. Usar o endereço da loja (`getServerSideURL`) e tirar o que é da Vercel depois de escolher a hospedagem (etapa 23) | `src/app/(app)/robots.ts`, `src/utilities/getURL.ts` | conferência dos docs (08/12/2026) |
 
 ## 19 — Sentry e PostHog
 
@@ -197,13 +199,16 @@ Objetivo da etapa: trocar o ajuste automático do schema do Payload por migraç�
 | P-2018 | Anel de foco pode ser cortado perto da base da tela em outras páginas (o `scroll-padding-bottom` é só a barra presa) | `src/app/(app)/tokens.css` (`--altura-barra-fixa`), `src/components/Cart/CartSummary.tsx` | etapa 10, Tarefa 12b |
 | P-2019 | Testes fracos ou que faltam da etapa 10: rascunho → publicar por update parcial e SKU vazio; negativas que passam antes de a tela mudar; selo EXEMPLO no teste do aviso longo; `/frete/i` largo demais; o servidor falso importa o seed inteiro; ViaCEP fora de `viaCepBaseUrl()` no teste de rede | `tests/int/shipping-data.int.spec.ts`, `tests/e2e/shipping.e2e.spec.ts`, `tests/e2e/home.e2e.spec.ts`, `tests/int/header.int.spec.tsx`, `tests/helpers/fakeShipping.ts`, `tests/net/melhor-envio.net.spec.ts` | revisão final da etapa 10 |
 | P-2020 | Tela do frete: 2 anúncios ao voltar ao carrinho com CEP guardado; preço de 3 dígitos quebra a linha "Entrega" em 320 px; com `handlingDays` 0 o resumo pula ~16 px; 2 selos somam uma linha em 320 px; `mb-3.5` repetido; margem de rolagem no rádio escondido; nome acessível do campo sem "CEP" | `src/components/Shipping/ShippingOptions.tsx`, `src/components/Cart/ShippingCalculator.tsx`, `src/components/Cart/CartSummary.tsx` | revisão final da etapa 10 |
-| P-2021 | Textos velhos: comentário de `vitest.net.config.mts` (falta Melhor Envio e ViaCEP); "Postgres (Neon)" e "API de Payments" no `.env.example` | `vitest.net.config.mts`, `.env.example` | revisão final da etapa 10 e diagnóstico dos docs (07/12/2026) |
+| P-2021 | Texto velho no comentário de `vitest.net.config.mts` (falta Melhor Envio e ViaCEP). Os do `.env.example` ("Postgres (Neon)", "API de Payments", "Used to preview drafts") foram corrigidos na fase 5 da documentação (08/12/2026) | `vitest.net.config.mts` | revisão final da etapa 10 e diagnóstico dos docs (07/12/2026) |
 | P-2022 | `quoteCart` lê as configurações de frete e os itens em fila: paralelizar; `melhorEnvioEnv()` roda a cada cotação: guardar o valor validado | `quoteCart` em `src/lib/shipping/quote.ts`, `src/app/(app)/carrinho/frete/route.ts` | `/code-review` da etapa 10 |
 | P-2023 | Contornos de cache dos e2e (`refreshDevCache`, `toPass` da `/shop`): conferir se ainda são precisos e tirar | `tests/helpers/devCache.ts` | etapa 9 |
 | P-2024 | UF vazia da Entrega tem nome "Selecione" só para leitor de tela: conferir no Safari com VoiceOver (computador e iPhone) | `src/components/Checkout/DeliveryForm/` | revisão da G8b (05/12/2026) |
 | P-2025 | `keepFocusOnPress`: conferir num celular de verdade (Chrome Android, Safari iPhone) e no Safari do computador que o toque vale de primeira e o teclado não cobre os erros | `src/components/store/` | G10c (05/12/2026) |
 | P-2026 | O `sizes` das fotos conta 1176 px de conteúdo, mas o respiro lateral é de 20 px (1200): acertar cálculo e regra juntos, medindo antes e depois | `src/lib/imageUsages.ts`, `docs/04-frontend/imagens.md` (Fotos 4) | auditoria do design (01/12/2026) |
-| P-2027 | `pnpm ii` e `pnpm reinstall` usam `--ignore-workspace`, que desliga a regra dos 7 dias (`minimumReleaseAge`); o `reinstall` ainda apaga o lockfile. `.npmrc` tem `legacy-peer-deps=true` sem registro na stack | `package.json`, `.npmrc` | diagnóstico dos docs (07/12/2026) |
+| P-2027 | `pnpm ii` e `pnpm reinstall` usam `--ignore-workspace`, que desliga a regra dos 7 dias (`minimumReleaseAge`); o `reinstall` ainda apaga o lockfile. Tirar os dois scripts | `package.json` | diagnóstico dos docs (07/12/2026) |
+| P-2028 | Configuração sem efeito ou duplicada: `.npmrc` (`legacy-peer-deps` é do npm, o pnpm 10.28 não a lê; `enable-pre-post-scripts=true` já é o padrão); `pnpm.onlyBuiltDependencies` repete o `allowBuilds`; versão do pnpm não fixada (`packageManager`); `tsconfig.json` inclui `redirects.js` e `next.config.js`, que não existem; o ESLint ignora o arquivo `payload-generated-schema.ts` em `src/`, que não existe. Proposta no [ADR 0002](../10-decisoes/adr/0002-fixar-versao-do-pnpm.md) | `.npmrc`, `package.json`, `pnpm-workspace.yaml`, `tsconfig.json`, `eslint.config.mjs` | conferência dos docs (08/12/2026) |
+| P-2029 | Duas listas do "código base" que deviam ser uma: `GUARDED` (guardas de token) vigia `src/app/(app)/checkout`, `src/components/Checkout`, `src/components/Shipping` e `src/components/StoreChrome.tsx`; o `BASE_FILES` do ESLint (ícone e foto só pelos componentes da loja) não. Hoje nenhum deles fura a regra | `tests/helpers/guarded.ts`, `eslint.config.mjs` | conferência dos docs (08/12/2026) |
+| P-2030 | Duas versões do Tailwind instaladas: `tailwindcss` 4.3.3 (`^4.1.18` no `package.json`) e `@tailwindcss/postcss` 4.1.18 fixo, que compila com o seu próprio `tailwindcss` 4.1.18. Alinhar as duas na mesma versão e rodar as metas de velocidade e o e2e visual | `package.json` | conferência dos docs (08/12/2026) |
 
 ## 21 — Políticas, LGPD, trocas
 

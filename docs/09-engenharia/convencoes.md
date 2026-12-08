@@ -1,0 +1,69 @@
+# Convenções de código
+
+> Objetivo: como o código da loja é escrito e organizado. · Ler antes de: escrever ou revisar código. · Fonte de verdade de: formatação, nomes, pastas, imports e formato de dinheiro e data.
+> Conferido contra o código em: 2026-12-08, commit 1cd3ee9.
+
+## Formatação e tipos
+
+| Regra | Onde |
+| --- | --- |
+| Aspas simples, sem ponto e vírgula, vírgula no fim, linha de até 100 | `.prettierrc.json` |
+| TypeScript `strict`; sem emitir arquivos (`noEmit`) | `tsconfig.json` |
+| Imports do código por `@/` (= `src/`) e a config do Payload por `@payload-config` | `paths` do `tsconfig.json` |
+| `any`, `@ts-ignore` e objeto vazio como tipo dão aviso, não erro; variável sem uso só passa com `_` no começo | `eslint.config.mjs` |
+
+## Nomes
+
+As três regras de nome (tokens em português, código em inglês, texto para o cliente em português) estão em [design system](../04-frontend/design-system.md), "Nomes". Além delas, no código de hoje:
+
+| O quê | Como | Exemplo |
+| --- | --- | --- |
+| Rotas da loja | Português, minúsculas | `/carrinho`, `/checkout/entrega`, `/busca/sugestoes` |
+| Coleções e globais do Payload | Slug em inglês; rótulo do painel em português | `products` "Produtos", `shipping` "Frete" |
+| Arquivo de componente React | `PascalCase.tsx` ou pasta `PascalCase/index.tsx` (dois padrões convivem; D-0009 pede um só, P-2405) | `src/components/store/StoreImage.tsx`, `src/components/Header/` |
+| Arquivo de regra | `camelCase.ts` | `src/lib/cacheTags.ts` |
+| Teste | `nome.int.spec.ts(x)`, `nome.net.spec.ts(x)`, `nome.e2e.spec.ts`, `nome.perf.spec.ts` ou `nome.prod.spec.ts` | [testes](../07-qualidade/testes.md) |
+| Comentário | Os da loja em português; os do template ainda em inglês | A conferir na revisão de cada camada |
+
+## Pastas
+
+Onde cada tipo de código mora e o que está fora da regra: [camadas](../03-arquitetura/camadas.md). Resumo:
+
+| Pasta | Guarda |
+| --- | --- |
+| `src/app/(app)/` | Páginas e rotas da loja; `tokens.css` |
+| `src/app/(payload)/` | Painel e API do Payload (gerado pelo template) |
+| `src/collections/`, `src/globals/`, `src/fields/`, `src/access/` | Modelo de dados e acesso |
+| `src/payments/mercadopago/` | Adaptador do Mercado Pago |
+| `src/lib/` | Regras de negócio sem tela |
+| `src/components/` | Telas; peças comuns em `store/` e `ui/` |
+| `src/plugins/` | Configuração dos plugins e plugins próprios |
+| `tests/` | `int`, `net`, `e2e`, `perf` e `helpers` |
+| `scripts/` | `brand`, `contrast`, `launch` e os `backfill-*` |
+
+## Imports obrigatórios
+
+Toast, cache, ícone e foto têm um caminho só, cobrado pelo ESLint: tabela em [guardas](../07-qualidade/guardas.md), "Imports proibidos".
+
+## Dinheiro, datas e números
+
+| O quê | Regra | Onde |
+| --- | --- | --- |
+| Dinheiro | Inteiro em centavos (como o plugin de e-commerce guarda); na tela, `formatBRL` ("R$ 1.234,56") | `src/lib/locale.ts` |
+| Valor cobrado | Sempre recalculado no servidor a partir do banco | [regras de negócio](../01-produto/regras-de-negocio.md) |
+| Data e hora | Fuso `America/Sao_Paulo` (`TIME_ZONE`), idioma `pt-BR` (`LOCALE`) | `src/lib/locale.ts` |
+| Contagem | `formatCount` ("1.234") | `src/lib/locale.ts` |
+
+## Erros e logs
+
+- Log nunca leva segredo nem dado pessoal; erro vai ao log por `safeErrorFields` (nome e código). Regras e exceções: [segurança](../03-arquitetura/seguranca.md).
+- Mensagem para o cliente em português, sem detalhe técnico ([texto](../04-frontend/texto.md)).
+- Variável de ambiente faltando para na subida com o nome, nunca o valor ([variáveis](../08-operacao/ambiente.md)).
+
+## Código gerado
+
+| Arquivo | Gerado por | Mexer à mão |
+| --- | --- | --- |
+| `src/payload-types.ts` | `pnpm generate:types` | Nunca |
+| `src/app/(payload)/admin/importMap.js` | `pnpm generate:importmap` | Nunca |
+| `public/brand/`, `public/icon.svg`, `public/favicon.ico`, `public/apple-icon.png` | `pnpm brand` | Nunca: mudar `src/lib/brand.ts` ou os tokens e regerar |

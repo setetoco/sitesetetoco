@@ -82,14 +82,14 @@ O app para na subida, com o nome da variável e nunca o valor, quando falta conf
 | Chave pública do Mercado Pago | `mercadoPagoPublicKey` em `src/lib/mercadoPagoPublicKey.ts` | Para | Fica vazia; o Pix segue |
 | Endpoints do plugin que a loja envelopa | `capInitiateBody`, `lockCartEdits`, `refuseMergeWithPayment` | Para se o plugin mudar o endpoint | Igual |
 
-O token de acesso e a chave do webhook do Mercado Pago não são conferidos na subida: faltando, o pagamento e o webhook falham na hora do uso (ver [Mercado Pago](../06-integracoes/mercado-pago.md)).
+O token de acesso e a chave do webhook do Mercado Pago não são conferidos na subida: faltando, o pagamento e o webhook respondem 503 na hora do uso (ver [Mercado Pago](../06-integracoes/mercado-pago.md) e P-1713). A lista completa das variáveis está em [variáveis de ambiente](../08-operacao/ambiente.md).
 
 ## Ambientes
 
 | Ambiente | Banco | Pasta do Cloudinary | Mercado Pago |
 | --- | --- | --- | --- |
 | Desenvolvimento | Postgres local `sitesetetoco_dev` | `dev` | Conta de teste |
-| Testes | Postgres local `sitesetetoco_test` (arquivo de ambiente de teste) | `test` | Conta de teste (só em `test:net` e no e2e) |
+| Testes | Postgres local `sitesetetoco_test` (arquivo de ambiente de teste) | `test` | Conta de teste (só o `test:net` fala com ela; o e2e usa o SDK falso e respostas simuladas, ver [testes](../07-qualidade/testes.md)) |
 | Produção | Neon | `prod` | Conta real (etapa 24) |
 
 A hospedagem de produção ainda não foi escolhida (etapa 23, [lançamento](../02-planejamento/lancamento.md)).

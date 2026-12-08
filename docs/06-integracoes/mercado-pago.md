@@ -41,6 +41,8 @@ Tempo e repetição: até 3 chamadas de 7 s, com 1 s e 2 s de espera, teto de 25
 
 A busca pela referência usa uma janela de 1 dia antes a 29 dias depois da criação da tentativa (a API aceita no máximo 30 dias).
 
+Cartão recusado: o Mercado Pago cria a order e responde HTTP 402. O SDK descarta o corpo dessa resposta (o id da order e o motivo), então `client.ts` repete a mesma chamada uma vez por `fetch` direto, com a mesma chave, para lê-lo (`readRefusal`, dentro do que sobra dos 25 s). Sem conseguir ler, segue o erro 402 sem o motivo.
+
 ## Webhook
 
 | Item | Valor |

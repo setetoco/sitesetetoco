@@ -1,7 +1,7 @@
 # Documentação da loja
 
 > Objetivo: mapa de toda a documentação. · Ler antes de: qualquer tarefa. · Fonte de verdade de: onde cada assunto está escrito.
-> Conferido contra o repositório em: 2026-12-07, commit 73e07d0.
+> Conferido contra o repositório em: 2026-12-08, commit 1cd3ee9.
 
 A documentação está em migração para a estrutura abaixo (plano aprovado pelo dono em 07/12/2026). Enquanto a migração não termina, os docs antigos continuam valendo e estão marcados como **em migração**. Todo doc do repositório aparece neste índice; o teste `tests/int/docs-index.int.spec.ts` reprova doc fora dele e caminho citado que não existe.
 
@@ -20,7 +20,12 @@ A documentação está em migração para a estrutura abaixo (plano aprovado pel
 | Mexer em coleção, campo, acesso, rota ou painel | [modelo de dados](03-arquitetura/modelo-de-dados.md), [controle de acesso](03-arquitetura/controle-de-acesso.md), [rotas e API](05-backend/rotas-e-api.md), [painel](05-backend/painel-admin.md) |
 | Mexer em cache, log, segredo ou cabeçalho | [cache](03-arquitetura/cache.md) e [segurança](03-arquitetura/seguranca.md) |
 | Mexer em tela, texto ou componente | [frontend](04-frontend/README.md) |
-| Mexer em pacote ou ferramenta | [stack](stack.md) |
+| Mexer em pacote ou ferramenta | [stack](09-engenharia/stack.md) e [dependências](09-engenharia/dependencias.md) |
+| Propor troca de ferramenta ou de arquitetura | [decisões](10-decisoes/README.md), "Propostas (ADR)" |
+| Rodar a loja ou preparar a máquina | [desenvolvimento local](08-operacao/desenvolvimento-local.md), [variáveis](08-operacao/ambiente.md), [banco](08-operacao/banco-e-migracoes.md) |
+| Escrever ou rodar teste | [testes](07-qualidade/testes.md) e [guardas](07-qualidade/guardas.md) |
+| Escrever código | [convenções](09-engenharia/convencoes.md) |
+| Fazer commit, push, merge ou PR | [git](09-engenharia/git.md) |
 | Escrever ou mudar um doc | [guia de escrita](09-engenharia/documentacao.md) |
 | Entender uma palavra da casa | [glossário](glossario.md) |
 
@@ -89,8 +94,18 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 | [06-integracoes/melhor-envio-e-viacep.md](06-integracoes/melhor-envio-e-viacep.md) | Cotação do frete e endereço do CEP |
 | [06-integracoes/cloudinary.md](06-integracoes/cloudinary.md) | Fotos: envio, guarda e entrega |
 | [06-integracoes/turnstile.md](06-integracoes/turnstile.md) | Anti-robô no pagamento |
+| [07-qualidade/testes.md](07-qualidade/testes.md) | As quatro suítes, banco de teste, simulações e ajudantes |
+| [07-qualidade/guardas.md](07-qualidade/guardas.md) | Travas automáticas: tokens, imports, segredos, ambiente |
+| [08-operacao/ambiente.md](08-operacao/ambiente.md) | Toda variável de ambiente e quem a lê |
+| [08-operacao/desenvolvimento-local.md](08-operacao/desenvolvimento-local.md) | Requisitos, comandos, portas, cache e webhook no dev |
+| [08-operacao/banco-e-migracoes.md](08-operacao/banco-e-migracoes.md) | Bancos, ajuste automático do schema e migrações |
+| [09-engenharia/stack.md](09-engenharia/stack.md) | Ferramentas, versões e o que não usar |
+| [09-engenharia/dependencias.md](09-engenharia/dependencias.md) | Pacotes, regra dos 7 dias, override e patch |
+| [09-engenharia/convencoes.md](09-engenharia/convencoes.md) | Formatação, nomes, pastas, dinheiro e datas |
+| [09-engenharia/git.md](09-engenharia/git.md) | Ramos, commits e o que pede OK do dono |
 | [09-engenharia/documentacao.md](09-engenharia/documentacao.md) | Como escrever um doc; os modelos |
-| [10-decisoes/README.md](10-decisoes/README.md) | Registro de decisões do dono |
+| [10-decisoes/README.md](10-decisoes/README.md) | Registro de decisões do dono e propostas em ADR |
+| [10-decisoes/adr/](10-decisoes/adr/) | Os ADRs, um por arquivo |
 
 ### Em migração
 
@@ -98,7 +113,6 @@ Continuam valendo até o conteúdo ir para a pasta nova; então viram uma págin
 
 | Doc | Para quê | Vai para |
 | --- | --- | --- |
-| [stack.md](stack.md) | Ferramentas e pacotes | `09-engenharia/`, `06-integracoes/`, `03-arquitetura/` |
 | [guia-fotos.md](guia-fotos.md) | Guia de fotos para o dono | Fica: o aviso do painel de foto pequena cita este caminho |
 | [prototypes/](prototypes/) | Os 6 protótipos HTML de referência | Fica: 13 arquivos de código citam o caminho |
 | [claude-tools.md](claude-tools.md) | Ferramentas do Claude Code | `09-engenharia/`, na última etapa do projeto |
@@ -113,6 +127,7 @@ Mantidas porque o `CLAUDE.md` e comentários do código ainda citam o caminho an
 | [escopo.md](escopo.md) | `01-produto/escopo.md` |
 | [roadmap.md](roadmap.md) | `02-planejamento/` |
 | [design.md](design.md) | `04-frontend/` |
+| [stack.md](stack.md) | `09-engenharia/`, `08-operacao/`, `07-qualidade/` e os docs de cada integração |
 
 ### Histórico
 
