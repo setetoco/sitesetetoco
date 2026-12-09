@@ -6,6 +6,7 @@ import { Icon, type IconName } from '@/components/ui/icon'
 import { Illustration } from '@/components/ui/illustration'
 import type { PurposeCardsBlock as PurposeCardsData } from '@/payload-types'
 import { cn } from '@/utilities/cn'
+import { NEW_TAB_NOTICE } from '@/lib/newTab'
 
 /** `id`: o da seção na página (nome do bloco no painel), não o da linha do bloco. */
 type Props = Omit<PurposeCardsData, 'id'> & { id?: string | null }
@@ -106,6 +107,12 @@ export function PurposeCardsBlock({ id, title, subtitle, cards }: Props) {
                       className="after:absolute after:inset-0 after:z-link-esticado after:content-['']"
                     >
                       {card.title}
+                      {card.link?.newTab ? (
+                        <>
+                          {' '}
+                          <span className="sr-only">{NEW_TAB_NOTICE}</span>
+                        </>
+                      ) : null}
                     </Link>
                   </h3>
                   {card.text ? (

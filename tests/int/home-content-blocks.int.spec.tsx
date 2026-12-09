@@ -133,6 +133,17 @@ describe('purposeCards: compre por finalidade', () => {
       'hover:-translate-y-0.75',
     )
   })
+
+  test('link em nova aba: avisa o leitor de tela, como o CMSLink', () => {
+    const [first, second] = purpose().cards!
+    render(
+      PurposeCardsBlock(
+        purpose({ cards: [{ ...first!, link: { ...first!.link, newTab: true } }, second!] }),
+      )!,
+    )
+    const link = screen.getByRole('link', { name: 'Por Orixá (abre em nova aba)' })
+    expect(link.getAttribute('target')).toBe('_blank')
+  })
 })
 
 const story = (over: Partial<EditorialStoryData> = {}): EditorialStoryData => ({
