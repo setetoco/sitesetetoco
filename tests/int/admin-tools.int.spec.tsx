@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { AdminBar } from '@/components/AdminBar'
 import { LivePreviewListener } from '@/components/LivePreviewListener'
+import { settle } from '../helpers/settle'
 
 const auth = vi.hoisted(() => ({ user: null as unknown }))
 vi.mock('@/providers/Auth', () => ({ useAuth: () => ({ user: auth.user }) }))
@@ -38,7 +39,7 @@ describe('barra do admin', () => {
   ])('%s: nada', async (_, user) => {
     auth.user = user
     const { container } = render(<AdminBar />)
-    await new Promise((r) => setTimeout(r, 20))
+    await settle(20)
     expect(container.innerHTML).toBe('')
   })
 
@@ -64,7 +65,7 @@ describe('barra do admin', () => {
 describe('ouvinte da pré-visualização ao vivo', () => {
   test('página aberta direto (visitante): nada', async () => {
     const { container } = render(<LivePreviewListener />)
-    await new Promise((r) => setTimeout(r, 20))
+    await settle(20)
     expect(container.innerHTML).toBe('')
   })
 
@@ -96,7 +97,7 @@ describe('ouvinte da pré-visualização ao vivo', () => {
     }
     vi.stubGlobal('opener', foreign)
     const { container } = render(<LivePreviewListener />)
-    await new Promise((r) => setTimeout(r, 20))
+    await settle(20)
     expect(container.innerHTML).toBe('')
   })
 })

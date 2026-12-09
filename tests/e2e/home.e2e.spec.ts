@@ -316,6 +316,8 @@ test.describe('home: estrutura e movimento', () => {
   })
 
   test('"Pausar": o slide ativo não muda em 7 s', async ({ page }) => {
+    // Relógio simulado (corre normal até o `runFor`): os 7 s passam na hora, sem espera fixa.
+    await page.clock.install()
     await open(page, DESKTOP)
     const first = await activeSlide(page).getAttribute('aria-label')
     // Antes, prova que gira sozinho (senão a pausa passaria sem pausar nada).
@@ -328,7 +330,7 @@ test.describe('home: estrutura e movimento', () => {
       .click()
     await leaveAlone(page)
     const paused = await activeSlide(page).getAttribute('aria-label')
-    await page.waitForTimeout(LONGER_THAN_A_TURN_MS)
+    await page.clock.runFor(LONGER_THAN_A_TURN_MS)
     await expect(activeSlide(page)).toHaveAttribute('aria-label', paused!)
     await expect(
       page.getByRole('region', { name: 'Orixás' }).getByRole('button', { name: 'Reproduzir' }),
@@ -337,11 +339,13 @@ test.describe('home: estrutura e movimento', () => {
 
   test('movimento reduzido: carrossel e barra de avisos parados', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
+    // Relógio simulado (corre normal até o `runFor`): os 7 s passam na hora, sem espera fixa.
+    await page.clock.install()
     await open(page, DESKTOP)
     await leaveAlone(page)
     const slide = await activeSlide(page).getAttribute('aria-label')
     const text = await announcement(page).textContent()
-    await page.waitForTimeout(LONGER_THAN_A_TURN_MS)
+    await page.clock.runFor(LONGER_THAN_A_TURN_MS)
     await expect(activeSlide(page)).toHaveAttribute('aria-label', slide!)
     await expect(announcement(page)).toHaveText(text!)
     // Parados até a pessoa pedir: os dois oferecem "Reproduzir".

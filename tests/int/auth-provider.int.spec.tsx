@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { AuthProvider, useAuth } from '@/providers/Auth'
+import { settle } from '../helpers/settle'
 
 afterEach(() => {
   cleanup()
@@ -44,7 +45,7 @@ describe('AuthProvider', () => {
         </AuthProvider>,
       )
       await screen.findByText('ninguém')
-      await act(() => new Promise((r) => setTimeout(r, 20)))
+      await settle(20)
       expect(unhandled).not.toHaveBeenCalled()
     } finally {
       process.off('unhandledRejection', unhandled)
