@@ -410,6 +410,20 @@ describe('RenderBlocks: o hero acompanha a vitrine', () => {
     expect(document.getElementById('mais-vendidos')).not.toBeNull()
   })
 
+  test('duas vitrines: a âncora fixa fica na primeira e cada título é do seu bloco', async () => {
+    showcase.get.mockResolvedValue({ mode: 'bestSellers', products: [product()] })
+    const { container } = render(await RenderBlocks({ blocks: [hero(), block(), block()] }))
+    const ids = [...container.querySelectorAll('[id]')].map((el) => el.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    const sections = container.querySelectorAll('section[aria-labelledby]')
+    const showcases = [...sections].filter((el) => el.id.startsWith('mais-vendidos'))
+    expect(showcases.map((el) => el.id)).toEqual(['mais-vendidos', 'mais-vendidos-2'])
+    for (const section of showcases) {
+      const title = document.getElementById(section.getAttribute('aria-labelledby')!)
+      expect(section.contains(title)).toBe(true)
+    }
+  })
+
   test('sorteio: "Ver destaques"', async () => {
     showcase.get.mockResolvedValue({ mode: 'picked', products: [product()] })
     render(await RenderBlocks({ blocks: [hero(), block()] }))

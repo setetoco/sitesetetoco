@@ -10,6 +10,8 @@ export type ShowcaseContent = { mode: ShowcaseMode; title: string; cards: Showca
 type Props = Omit<ProductShowcaseData, 'id'> & {
   /** `null`: nada a mostrar (sem produto, busca falhou), o bloco some. */
   content: ShowcaseContent | null
+  /** Âncora da seção: `#mais-vendidos` na 1ª vitrine (o hero aponta para ela), depois `-2`, `-3`… */
+  anchorId?: string
 }
 
 /**
@@ -38,16 +40,17 @@ export function showcaseContent(
 
 /**
  * Vitrine "Mais vendidos" da home (`.bs` de home.html, L2068–2232). Âncora fixa
- * `#mais-vendidos` (o botão do hero aponta para ela). Sem nada a mostrar, não aparece.
+ * `#mais-vendidos` na primeira (o botão do hero aponta para ela); outra vitrine na
+ * mesma página ganha `-2`, `-3`…, sem id repetido. Sem nada a mostrar, não aparece.
  */
-export function ProductShowcaseBlock({ content, ...block }: Props) {
+export function ProductShowcaseBlock({ content, anchorId = SHOWCASE_ID, ...block }: Props) {
   if (!content) return null
-  const headingId = `${SHOWCASE_ID}-titulo`
+  const headingId = `${anchorId}-titulo`
 
   return (
     // mt-2 e mb-12: o `.bs { margin: 8px 0 48px }` do protótipo
     <section
-      id={SHOWCASE_ID}
+      id={anchorId}
       aria-labelledby={headingId}
       className="mx-auto mt-2 mb-12 w-full max-w-loja px-5"
     >

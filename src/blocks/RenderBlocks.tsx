@@ -16,7 +16,7 @@ import { PurposeCardsBlock } from '@/blocks/home/PurposeCards/Component'
 import { SocialProofBlock } from '@/blocks/home/SocialProof/Component'
 import { WeeklyOffersBlock } from '@/blocks/home/WeeklyOffers/Component'
 import { safely } from '@/lib/safely'
-import { getShowcase, type ShowcaseMode } from '@/lib/showcase'
+import { getShowcase, SHOWCASE_ID, type ShowcaseMode } from '@/lib/showcase'
 import { toKebabCase } from '@/utilities/toKebabCase'
 import { Fragment, type ReactNode } from 'react'
 
@@ -28,6 +28,8 @@ type HomeContext = {
   isProduction: boolean
   /** Conteúdo de cada bloco `productShowcase`, na posição dele em `blocks` (os outros: `null`). */
   showcases: (ShowcaseContent | null)[]
+  /** Ordem de cada vitrine entre as vitrines da página (1, 2…), na posição dela em `blocks`. */
+  showcaseOrder: (number | null)[]
   hasShowcase: boolean
   showcaseMode: ShowcaseMode
 }
@@ -62,9 +64,18 @@ function homeBlock(
       )
     case 'featureCards':
       return <FeatureCardsBlock {...block} id={id} isProduction={ctx.isProduction} />
-    case 'productShowcase':
-      // âncora fixa (#mais-vendidos), não o nome do bloco: o botão do hero aponta para ela
-      return <ProductShowcaseBlock {...block} content={ctx.showcases[index] ?? null} />
+    case 'productShowcase': {
+      // âncora fixa (#mais-vendidos) na 1ª vitrine, não o nome do bloco: o botão do hero
+      // aponta para ela; as seguintes, -2, -3… (id único na página)
+      const order = ctx.showcaseOrder[index] ?? 1
+      return (
+        <ProductShowcaseBlock
+          {...block}
+          content={ctx.showcases[index] ?? null}
+          anchorId={order === 1 ? SHOWCASE_ID : `${SHOWCASE_ID}-${order}`}
+        />
+      )
+    }
     case 'purposeCards':
       return <PurposeCardsBlock {...block} id={id} />
     case 'editorialStory':
@@ -101,9 +112,12 @@ export async function RenderBlocks(props: { blocks: LayoutBlock[] | null | undef
     // o botão do hero só existe se a vitrine aparece, e acompanha o modo dela;
     // com mais de uma vitrine na página, ele segue a primeira
     const first = showcases[blocks.findIndex(isShowcase)] ?? null
+    let seen = 0
+    const showcaseOrder = blocks.map((block) => (isShowcase(block) ? ++seen : null))
     const ctx: HomeContext = {
       isProduction,
       showcases,
+      showcaseOrder,
       hasShowcase: first !== null,
       showcaseMode: first?.mode ?? 'picked',
     }
