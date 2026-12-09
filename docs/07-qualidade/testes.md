@@ -88,6 +88,7 @@ Tudo em `tests/helpers/`. Os principais:
 | `tokens.ts` | Cor de um token como o navegador a calcula (e2e do design system) |
 | `productPhoto.ts` | Foto real no Cloudinary de teste e a limpeza dela (`test:perf`) |
 | `touch.ts`, `browserFocus.ts`, `scriptless.ts` | Alvo de toque, foco e página sem JavaScript |
+| `settle.ts` | Int de tela: deixa as promessas e os timers curtos rodarem dentro do `act` (relógio real) |
 
 ## Acessibilidade nos testes
 

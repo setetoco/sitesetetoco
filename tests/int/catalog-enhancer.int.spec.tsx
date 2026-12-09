@@ -11,6 +11,7 @@ import { type CatalogQuery, catalogHref } from '@/lib/catalog/params'
 import { runCatalogQuery } from '@/lib/catalog/query'
 import { priceRanges } from '@/lib/catalog/settings'
 import type { CatalogData, CatalogFilterItem } from '@/lib/catalog/types'
+import { settle } from '../helpers/settle'
 
 /**
  * Etapa 7, tarefa 11: filtros com JavaScript. No computador, mudar aplica
@@ -448,8 +449,6 @@ describe('FiltersDrawer + FiltersEnhancer + SortSelect: a ordem leva o filtro da
     fireEvent.click(screen.getByRole('option', { name }))
   }
   /** O Radix devolve o foco ao fechar num `setTimeout`: espera ele passar. */
-  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)))
-
   /**
    * Aplica Ogum pela gaveta com a resposta demorando (até `land()`) e escolhe uma ordem.
    * Todo teste chama `land()`: uma transição assíncrona aberta entrelaçaria as dos
@@ -464,7 +463,7 @@ describe('FiltersDrawer + FiltersEnhancer + SortSelect: a ordem leva o filtro da
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Ogum, 8 produtos' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Ver 8 produtos' }))
     expect(router.push).toHaveBeenLastCalledWith('/categoria/velas?linha=ogum', { scroll: false })
-    await settle()
+    await settle(20)
     chooseSort(sort)
     return { ...view, land: () => act(async () => land()) }
   }
@@ -714,8 +713,6 @@ describe('FiltersDrawer (celular)', () => {
   })
 
   /** O Radix devolve o foco ao fechar num `setTimeout`: espera ele passar. */
-  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)))
-
   test('"Ver N produtos" aplica com um push, fecha e foca os resultados só quando a navegação chega', async () => {
     // push que demora: a transição fica pendente até `land()`
     let land!: () => void
@@ -727,7 +724,7 @@ describe('FiltersDrawer (celular)', () => {
     expect(router.push).toHaveBeenCalledTimes(1)
     expect(router.push).toHaveBeenCalledWith('/categoria/velas?linha=ogum', { scroll: false })
     expect(screen.queryByRole('dialog')).toBeNull()
-    await settle()
+    await settle(20)
     const results = screen.getByRole('region', { name: 'Produtos' })
     expect(document.activeElement).not.toBe(results) // ainda navegando
     await act(async () => land())

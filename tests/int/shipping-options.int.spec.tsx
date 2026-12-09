@@ -20,6 +20,7 @@ import type { CartLineData } from '@/lib/cart/lines'
 import { formatBRL } from '@/lib/locale'
 import type { QuoteBody } from '@/lib/shipping/contract'
 import type { ShippingServiceKey } from '@/lib/shipping/services'
+import { settle } from '../helpers/settle'
 
 /**
  * Etapa 11, tarefa 13A: a escolha do frete sai do carrinho para a Entrega
@@ -258,7 +259,6 @@ describe('useShippingQuoteFor', () => {
   }
 
   /** Um giro do relógio: a resposta lida, os efeitos e o novo render assentam. */
-  const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
 
   type Props = {
     cep: string | null

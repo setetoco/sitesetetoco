@@ -18,6 +18,7 @@ import {
   type CartItem as Item,
 } from '../helpers/fakeEcommerce'
 import { memoryStorage } from '../helpers/memoryStorage'
+import { settle } from '../helpers/settle'
 
 /**
  * Etapa 10, tarefa 10: o módulo "Calcular entrega" do `/carrinho` (spec do
@@ -153,7 +154,6 @@ async function calculate(cep: string) {
 }
 
 /** Um giro do relógio: o que estava pendente (resposta lida, efeitos, novo render) assenta. */
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
 
 /** Sai do campo (blur) e espera a validação do blur, que é assíncrona, terminar. */
 async function blur() {
