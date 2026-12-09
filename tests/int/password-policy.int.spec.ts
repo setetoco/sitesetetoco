@@ -178,13 +178,15 @@ describe('enforcePasswordPolicy (hook beforeOperation de Users)', () => {
     }
   })
 
-  test('troca em lote (sem id) pelo admin: a regra do painel, a mais forte', async () => {
-    const req = fakeReq({ users: [someone], user: owner })
-    expect(
-      await problemOf(
-        run('update', { where: { id: { equals: 1 } }, data: { password: 'vela-azul' } }, req),
-      ),
-    ).toEqual([{ path: 'password', message: PASSWORD_MESSAGES.tooShort(15) }])
+  test('troca em lote (sem id): a regra do painel, a mais forte, para quem for (sem procurar conta, nada vaza)', async () => {
+    for (const user of [owner, someone, undefined]) {
+      const req = fakeReq({ users: [someone], user })
+      expect(
+        await problemOf(
+          run('update', { where: { id: { equals: 1 } }, data: { password: '123' } }, req),
+        ),
+      ).toEqual([{ path: 'password', message: PASSWORD_MESSAGES.tooShort(15) }])
+    }
   })
 
   test('nova senha do "esqueci a senha": o perfil da dona do token', async () => {

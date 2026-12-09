@@ -93,6 +93,11 @@ describe('regra da senha pela API REST', () => {
       await call('PATCH', `/${user.id}`, { password: 'curta' }, token),
       PASSWORD_MESSAGES.tooShort(8),
     )
+    // em lote (sem id na rota), a mesma conta: a regra do painel, sem brecha
+    await expectRefused(
+      await call('PATCH', `?where[id][equals]=${user.id}`, { password: 'curta' }, token),
+      PASSWORD_MESSAGES.tooShort(15),
+    )
     expect((await call('POST', '/login', { email, password: GOOD })).status).toBe(200)
   })
 

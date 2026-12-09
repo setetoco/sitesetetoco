@@ -76,8 +76,9 @@ export const enforcePasswordPolicy: CollectionBeforeOperationHook = async ({
   if (typeof password !== 'string' || password === '') return args
   // A troca só é conferida para quem pode fazê-la: o admin ou a dona da conta. O acesso do
   // Payload vem depois deste hook; responder pela regra antes dele contaria a um estranho se a
-  // conta de um id é de admin ou qual é o e-mail dela.
-  if (operation === 'update' && !mayUpdate(req, typed.id)) return args
+  // conta de um id é de admin ou qual é o e-mail dela. A troca em lote (sem id) não procura conta
+  // nenhuma: vale a regra do painel para quem for (a cliente só alcança a própria conta).
+  if (operation === 'update' && typed.id !== undefined && !mayUpdate(req, typed.id)) return args
   const account = await accountFor(operation, { id: typed.id, data: typed.data! }, req)
   if (!account) return args
   const problem = passwordProblem(password, account)
