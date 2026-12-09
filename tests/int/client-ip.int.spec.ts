@@ -1,10 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import {
-  checkTrustedIpHeaderAtStartup,
-  clientAddress,
-  clientIp,
-} from '@/lib/rateLimit/clientIp'
+import { checkTrustedIpHeaderAtStartup, clientAddress, clientIp } from '@/lib/rateLimit/clientIp'
 
 /**
  * O IP do limite de pedidos e do Turnstile: só de cabeçalho que o cliente não forja.
@@ -84,10 +80,16 @@ describe('checkTrustedIpHeaderAtStartup', () => {
 
   test('produção com o cabeçalho, o build e fora de produção: segue', () => {
     expect(() =>
-      checkTrustedIpHeaderAtStartup({ NODE_ENV: 'production', TRUSTED_IP_HEADER: 'CF-Connecting-IP' }),
+      checkTrustedIpHeaderAtStartup({
+        NODE_ENV: 'production',
+        TRUSTED_IP_HEADER: 'CF-Connecting-IP',
+      }),
     ).not.toThrow()
     expect(() =>
-      checkTrustedIpHeaderAtStartup({ NODE_ENV: 'production', NEXT_PHASE: 'phase-production-build' }),
+      checkTrustedIpHeaderAtStartup({
+        NODE_ENV: 'production',
+        NEXT_PHASE: 'phase-production-build',
+      }),
     ).not.toThrow()
     expect(() => checkTrustedIpHeaderAtStartup({ NODE_ENV: 'development' })).not.toThrow()
     expect(() => checkTrustedIpHeaderAtStartup({ NODE_ENV: 'test' })).not.toThrow()

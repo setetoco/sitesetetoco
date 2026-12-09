@@ -104,7 +104,11 @@ describe('carrinho: muitas edições ao mesmo tempo', () => {
     expect(saved?.subtotal).toBe(1000 * (1 + count))
   }
 
-  test('mais "Adicionar" que conexões do banco → todos terminam e somam', () => addConcurrently(), 60_000)
+  test(
+    'mais "Adicionar" que conexões do banco → todos terminam e somam',
+    () => addConcurrently(),
+    60_000,
+  )
 
   test('com o limite por IP ligado: o contador não disputa as conexões da loja', async () => {
     // O limite do carrinho conta dentro da transação de quem tem a trava. Se ele usasse o pool

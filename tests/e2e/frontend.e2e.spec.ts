@@ -371,7 +371,7 @@ test.describe('Frontend', () => {
     // lista `csrf` do Payload), e o pedido do Playwright não manda `Origin`.
     const adminAuth = { Authorization: `JWT ${adminToken}` }
     const variantType = await request.post(`${baseURL}/api/variantTypes`, {
-        headers: adminAuth,
+      headers: adminAuth,
       data: {
         name: 'brand',
         label: 'Brand',
@@ -388,7 +388,7 @@ test.describe('Frontend', () => {
     const [payload, figma] = await Promise.all(
       brands.map((option) =>
         request.post(`${baseURL}/api/variantOptions`, {
-        headers: adminAuth,
+          headers: adminAuth,
           data: {
             ...option,
             variantType: variantTypeID,
@@ -419,7 +419,7 @@ test.describe('Frontend', () => {
     const imageID: number = (await upload.json()).doc.id
 
     const productWithVariants = await request.post(`${baseURL}/api/products`, {
-        headers: adminAuth,
+      headers: adminAuth,
       data: {
         title: 'Test Product With Variants',
         slug: 'test-product-variants',
@@ -439,7 +439,7 @@ test.describe('Frontend', () => {
     const productID = createdWithVariants.doc.id
 
     await request.post(`${baseURL}/api/variants`, {
-        headers: adminAuth,
+      headers: adminAuth,
       data: {
         product: productID,
         variantType: variantTypeID,
@@ -453,7 +453,7 @@ test.describe('Frontend', () => {
     })
 
     await request.post(`${baseURL}/api/variants`, {
-        headers: adminAuth,
+      headers: adminAuth,
       data: {
         product: productID,
         variantType: variantTypeID,
@@ -469,7 +469,7 @@ test.describe('Frontend', () => {
     // Mais caro que o produto com variações e criado depois dele: a "Relevância" (mais novos
     // primeiro) o põe na frente, e só "Menor preço" o manda para trás (a ordem é testada).
     await request.post(`${baseURL}/api/products`, {
-        headers: adminAuth,
+      headers: adminAuth,
       data: {
         title: 'Test Product',
         slug: 'test-product',
@@ -483,7 +483,7 @@ test.describe('Frontend', () => {
     })
 
     await request.post(`${baseURL}/api/products`, {
-        headers: adminAuth,
+      headers: adminAuth,
       data: {
         title: 'No Inventory Product',
         slug: 'no-inventory-product',
