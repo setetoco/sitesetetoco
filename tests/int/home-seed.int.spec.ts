@@ -108,8 +108,15 @@ beforeAll(async () => {
 }, 120_000)
 
 afterAll(async () => {
-  await payload.updateGlobal({ slug: 'header', data: strip(before.header), context })
-  await payload.updateGlobal({ slug: 'footer', data: strip(before.footer), context })
+  // Global nunca salvo (banco novo, como o da CI) não tem como voltar ao "nada": os dados
+  // padrão que o Payload devolve não passam na validação por cima do seed (o link do destaque
+  // vem como `reference` sem página, e o texto do seed fica). Aí o seed da home fica.
+  if (before.header.updatedAt) {
+    await payload.updateGlobal({ slug: 'header', data: strip(before.header), context })
+  }
+  if (before.footer.updatedAt) {
+    await payload.updateGlobal({ slug: 'footer', data: strip(before.footer), context })
+  }
   if (before.home) {
     await payload.update({
       collection: 'pages',
