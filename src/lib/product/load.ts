@@ -3,7 +3,7 @@ import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical
 import { unstable_cache } from 'next/cache'
 import { getPayload, type Payload, type Where } from 'payload'
 
-import { slugifyPt } from '@/fields/slug'
+import { slugifyPt } from '@/lib/slug'
 import { idOf } from '@/lib/product/stock'
 import type {
   DimensionsCm,

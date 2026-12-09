@@ -1,6 +1,6 @@
 import type { Payload } from 'payload'
 
-import { slugifyPt } from '@/fields/slug'
+import { slugifyPt } from '@/lib/slug'
 import { CATEGORIES } from '@/lib/categories'
 import { CATEGORY_ICONS } from '@/lib/categoryIcons'
 import type { Orixa } from '@/payload-types'

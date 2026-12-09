@@ -1,7 +1,7 @@
 import type { Field, RelationshipFieldManyValidation, TextFieldSingleValidation } from 'payload'
 import { text } from 'payload/shared'
 
-import { slugifyPt } from './slug'
+import { slugifyPt } from '@/lib/slug'
 
 type ID = number | string
 const idOf = (value: unknown): ID | undefined => {

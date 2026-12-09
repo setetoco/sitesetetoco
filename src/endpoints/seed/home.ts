@@ -1,6 +1,6 @@
 import type { RequiredDataFromCollectionSlug } from 'payload'
 
-import { slugifyPt } from '@/fields/slug'
+import { slugifyPt } from '@/lib/slug'
 import { brand } from '@/lib/brand'
 import { CATEGORIES } from '@/lib/categories'
 import type { Footer, Header } from '@/payload-types'

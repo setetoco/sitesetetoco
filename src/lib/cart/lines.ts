@@ -1,7 +1,7 @@
 import type { PopulateType, SelectType } from 'payload'
 
 import type { StoreImageData } from '@/lib/imageUsages'
-import { slugifyPt } from '@/fields/slug'
+import { slugifyPt } from '@/lib/slug'
 import { formatCount } from '@/lib/locale'
 import { productHref } from '@/lib/product/href'
 import { selectableChoices, variantValue } from '@/lib/product/selection'

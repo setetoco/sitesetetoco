@@ -1,19 +1,9 @@
 import type { Field, FieldHook, TextFieldSingleValidation } from 'payload'
 import { slugField } from 'payload'
 
-type SlugOptions = NonNullable<Parameters<typeof slugField>[0]>
+import { slugifyPt } from '@/lib/slug'
 
-/**
- * Slug em pt-BR: minúsculas, sem acento nem cedilha, hífen entre palavras. O
- * `slugify` padrão do Payload só aceita ASCII ("Oxalá" viraria "oxal").
- */
-export const slugifyPt = (value: string): string =>
-  value
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+type SlugOptions = NonNullable<Parameters<typeof slugField>[0]>
 
 /** `slugField` do Payload com rótulo e `slugify` em pt-BR (o padrão mostra "Slug" e perde acentos). */
 export const slugPt = (options: Omit<SlugOptions, 'overrides' | 'slugify'> = {}) =>

@@ -1,4 +1,4 @@
-import { slugifyPt } from '@/fields/slug'
+import { slugifyPt } from '@/lib/slug'
 
 import { hasStock } from './stock'
 import type { PageVariant, ProductPageData, VariantChoice, VariantGroup } from './types'

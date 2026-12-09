@@ -1,7 +1,7 @@
 import { getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
-import { slugifyPt } from '@/fields/slug'
+import { slugifyPt } from '@/lib/slug'
 import { getProductPage, loadProductPage } from '@/lib/product/load'
 import type { ProductPageData } from '@/lib/product/types'
 import { lowestPriceCents } from '@/lib/productPrice'

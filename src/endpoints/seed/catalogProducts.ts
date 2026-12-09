@@ -1,4 +1,4 @@
-import { slugifyPt } from '@/fields/slug'
+import { slugifyPt } from '@/lib/slug'
 import type {
   Category,
   Material,

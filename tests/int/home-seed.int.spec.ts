@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import { headerData, orixas as SEED_ORIXAS } from '@/endpoints/seed/home'
 import { seedHome } from '@/endpoints/seed/seedHome'
-import { slugifyPt } from '@/fields/slug'
+import { slugifyPt } from '@/lib/slug'
 import { CATEGORIES } from '@/lib/categories'
 import { CATEGORY_ICONS } from '@/lib/categoryIcons'
 import type { Category, Footer, Header, Orixa, Page } from '@/payload-types'
