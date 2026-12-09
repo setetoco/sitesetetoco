@@ -59,6 +59,7 @@ Ver [controle de acesso](controle-de-acesso.md). Rotas internas:
 | Proteção | Onde |
 | --- | --- |
 | Em toda resposta (loja, painel, API, 404): `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: SAMEORIGIN` (a prévia ao vivo do painel abre a loja num iframe), `Permissions-Policy` sem câmera, microfone, localização e tópicos de anúncio | `securityHeaders.ts`, ligado no `next.config.ts`; testes `tests/int/security-headers.int.spec.ts` e `tests/perf/security-headers.prod.spec.ts` |
+| Exceção: os redirecionamentos do `redirects.ts` (`/home`, `/products/:slug`, o do Internet Explorer) saem sem esses cabeçalhos, porque o Next não aplica o `headers()` a eles. A resposta não tem corpo, e o HSTS chega pelas outras respostas | `redirects.ts`; teste `tests/perf/security-headers.prod.spec.ts` |
 | HSTS (2 anos) só no build de produção, sem `includeSubDomains` nem `preload` até o domínio estar decidido | `securityHeaders.ts` |
 | Sem `X-Powered-By` (o Payload mandaria `Next.js, Payload`) | `poweredByHeader` no `next.config.ts` |
 
