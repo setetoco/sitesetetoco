@@ -1,5 +1,5 @@
 import type { SelectField } from '@payloadcms/plugin-form-builder/types'
-import type { Control, FieldErrorsImpl, FieldValues } from 'react-hook-form'
+import type { Control, FieldErrors, FieldValues } from 'react-hook-form'
 
 import { Label } from '@/components/ui/label'
 import {
@@ -12,17 +12,15 @@ import {
 import React from 'react'
 import { Controller } from 'react-hook-form'
 
-import { Error } from '../Error'
+import { FormError } from '@/components/forms/FormError'
+
+import { REQUIRED } from '../messages'
 import { Width } from '../Width'
 
 export const Select: React.FC<
   SelectField & {
-    control: Control<FieldValues, any>
-    errors: Partial<
-      FieldErrorsImpl<{
-        [x: string]: any
-      }>
-    >
+    control: Control<FieldValues>
+    errors: FieldErrors<FieldValues>
   }
 > = ({ name, control, errors, label, options, required, width }) => {
   return (
@@ -54,7 +52,7 @@ export const Select: React.FC<
         }}
         rules={{ required }}
       />
-      {required && errors[name] && <Error />}
+      {required && errors[name] && <FormError message={REQUIRED} />}
     </Width>
   )
 }

@@ -1,55 +1,39 @@
 import type { TextField } from '@payloadcms/plugin-form-builder/types'
-import type { FieldErrorsImpl, FieldValues, UseFormRegister } from 'react-hook-form'
+import type { FieldErrors, FieldValues, UseFormRegister } from 'react-hook-form'
 
-import { Label } from '@/components/ui/label'
-import { Textarea as TextAreaComponent } from '@/components/ui/textarea'
-import React from 'react'
+import { FieldShell, fieldControlClass } from '@/components/store/Field'
+import { Textarea as TextareaControl } from '@/components/ui/textarea'
 
+import { errorOf, fieldId, REQUIRED } from '../messages'
 import { Width } from '../Width'
-import { capitaliseFirstLetter } from '@/utilities/capitaliseFirstLetter'
-import { FormItem } from '@/components/forms/FormItem'
-import { FormError } from '@/components/forms/FormError'
 
-export const Textarea: React.FC<
-  TextField & {
-    errors: Partial<
-      FieldErrorsImpl<{
-        [x: string]: any
-      }>
-    >
-    register: UseFormRegister<FieldValues>
-    rows?: number
-  }
-> = ({
+export function Textarea({
   name,
   defaultValue,
   errors,
   label,
   register,
-  required: requiredFromProps,
-  rows = 3,
+  required,
+  rows = 4,
   width,
-}) => {
+}: TextField & {
+  errors: FieldErrors<FieldValues>
+  register: UseFormRegister<FieldValues>
+  rows?: number
+}) {
   return (
     <Width width={width}>
-      <FormItem>
-        <Label htmlFor={name}>{label}</Label>
-
-        <TextAreaComponent
-          defaultValue={defaultValue}
-          id={name}
-          rows={rows}
-          {...register(name, {
-            required: requiredFromProps
-              ? `${capitaliseFirstLetter(label || name)} is required.`
-              : undefined,
-          })}
-        />
-
-        {errors?.[name]?.message && typeof errors?.[name]?.message === 'string' && (
-          <FormError message={errors?.[name]?.message} />
+      <FieldShell id={fieldId(name)} label={label || name} error={errorOf(errors, name)}>
+        {(a11y) => (
+          <TextareaControl
+            {...a11y}
+            rows={rows}
+            defaultValue={defaultValue}
+            className={fieldControlClass}
+            {...register(name, { required: required ? REQUIRED : undefined })}
+          />
         )}
-      </FormItem>
+      </FieldShell>
     </Width>
   )
 }

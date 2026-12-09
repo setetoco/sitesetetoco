@@ -1,0 +1,109 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { Form } from '@payloadcms/plugin-form-builder/types'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
+import { FormBlock } from '@/blocks/Form/Component'
+
+/**
+ * Formulário do painel (contato): textos aprovados pelo dono (09/12/2026),
+ * erro ligado ao campo e falha de envio sem código nem mensagem do servidor.
+ */
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('@/components/RichText', () => ({ RichText: () => <p>Recebido.</p> }))
+
+const form = {
+  id: '7',
+  title: 'Contato',
+  submitButtonLabel: 'Enviar',
+  confirmationType: 'message',
+  confirmationMessage: {},
+  emails: [],
+  fields: [
+    { blockType: 'text', name: 'nome', label: 'Nome', required: true },
+    { blockType: 'email', name: 'email', label: 'E-mail', required: true },
+    { blockType: 'textarea', name: 'mensagem', label: 'Mensagem', required: true },
+  ],
+} as unknown as Form
+
+const fetchMock = vi.fn<typeof fetch>()
+beforeEach(() => {
+  fetchMock.mockReset()
+  vi.stubGlobal('fetch', fetchMock)
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+const renderForm = () => render(<FormBlock enableIntro={false} form={form} />)
+const fill = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } })
+const submit = () =>
+  act(async () => fireEvent.click(screen.getByRole('button', { name: 'Enviar' })))
+
+describe('formulário de contato', () => {
+  test('vazio: "Preencha este campo." em cada obrigatório, ligado ao campo', async () => {
+    renderForm()
+    await submit()
+    expect(screen.getAllByText('Preencha este campo.')).toHaveLength(3)
+    const name = screen.getByLabelText('Nome')
+    expect(name.getAttribute('aria-invalid')).toBe('true')
+    const described = document.getElementById(
+      name.getAttribute('aria-describedby')!.split(' ').at(-1)!,
+    )
+    expect(described?.textContent).toBe('Preencha este campo.')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  test('e-mail sem formato: "Informe um e-mail válido."', async () => {
+    renderForm()
+    fill('Nome', 'Ana')
+    fill('E-mail', 'ana')
+    fill('Mensagem', 'Oi')
+    await submit()
+    expect(screen.getByText('Informe um e-mail válido.')).toBeTruthy()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    [
+      'resposta de erro do servidor',
+      () =>
+        fetchMock.mockResolvedValue(
+          Response.json({ errors: [{ message: 'Internal' }] }, { status: 500 }),
+        ),
+    ],
+    ['sem rede', () => fetchMock.mockRejectedValue(new TypeError('sem rede'))],
+  ])('%s: aviso em português, sem código nem texto do servidor', async (_, setup) => {
+    setup()
+    renderForm()
+    fill('Nome', 'Ana')
+    fill('E-mail', 'ana@example.com')
+    fill('Mensagem', 'Oi')
+    await submit()
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe(
+        'Não foi possível enviar agora. Tente de novo em alguns minutos.',
+      ),
+    )
+    expect(document.body.textContent).not.toMatch(/500|Internal|Something/)
+  })
+
+  test('enviado: mostra a confirmação do painel', async () => {
+    fetchMock.mockResolvedValue(Response.json({ id: 1 }, { status: 201 }))
+    renderForm()
+    fill('Nome', 'Ana')
+    fill('E-mail', 'ana@example.com')
+    fill('Mensagem', 'Oi')
+    await submit()
+    await waitFor(() => expect(screen.getByText('Recebido.')).toBeTruthy())
+    expect(JSON.parse(String(fetchMock.mock.calls[0]![1]!.body))).toMatchObject({
+      form: '7',
+      submissionData: [
+        { field: 'nome', value: 'Ana' },
+        { field: 'email', value: 'ana@example.com' },
+        { field: 'mensagem', value: 'Oi' },
+      ],
+    })
+  })
+})
