@@ -44,7 +44,10 @@ export function Checkbox({
         <Label htmlFor={id}>{label || name}</Label>
       </div>
       {error ? (
-        <p id={errorId} className="mt-1.5 flex items-start gap-1.5 text-sm text-feedback-erro-texto">
+        <p
+          id={errorId}
+          className="mt-1.5 flex items-start gap-1.5 text-sm text-feedback-erro-texto"
+        >
           <Icon name="alert" className="mt-0.5 shrink-0" />
           <span>{error}</span>
         </p>

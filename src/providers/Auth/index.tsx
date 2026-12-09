@@ -32,18 +32,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUserState(next)
   }, [])
 
-  const login = useCallback<AuthContext['login']>(async ({ email, password }) => {
-    const res = await fetch('/api/users/login', {
-      body: JSON.stringify({ email, password }),
-      credentials: 'include',
-      headers: JSON_HEADERS,
-      method: 'POST',
-    })
-    if (!res.ok) throw new Error('Falha ao entrar')
-    const { user: loggedIn } = (await res.json()) as { user: User }
-    setUser(loggedIn)
-    return loggedIn
-  }, [setUser])
+  const login = useCallback<AuthContext['login']>(
+    async ({ email, password }) => {
+      const res = await fetch('/api/users/login', {
+        body: JSON.stringify({ email, password }),
+        credentials: 'include',
+        headers: JSON_HEADERS,
+        method: 'POST',
+      })
+      if (!res.ok) throw new Error('Falha ao entrar')
+      const { user: loggedIn } = (await res.json()) as { user: User }
+      setUser(loggedIn)
+      return loggedIn
+    },
+    [setUser],
+  )
 
   const logout = useCallback<AuthContext['logout']>(async () => {
     const res = await fetch('/api/users/logout', {

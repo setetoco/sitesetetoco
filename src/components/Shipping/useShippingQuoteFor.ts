@@ -16,9 +16,7 @@ const QUOTE_TIMEOUT_MS = 15_000
 export type QuoteError = 'cep' | 'naoEncontrado' | 'indisponivel'
 
 /** `limited`: a rota respondeu 429 (limite por IP); o erro segue `indisponivel` para quem decide pelo código. */
-type QuoteResult =
-  | { ok: true; body: QuoteBody }
-  | { ok: false; erro: QuoteError; limited?: true }
+type QuoteResult = { ok: true; body: QuoteBody } | { ok: false; erro: QuoteError; limited?: true }
 
 /**
  * O que a tela mostra: sem cotação (`idle`), o esqueleto (`loading`), a resposta
