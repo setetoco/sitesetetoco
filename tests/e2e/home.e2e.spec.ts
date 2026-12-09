@@ -258,6 +258,13 @@ test.describe('home em 320 px com textos de 120 caracteres', () => {
     // Movimento reduzido: o aviso não gira enquanto o texto é trocado.
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await open(page, MOBILE)
+    // No desenvolvimento os avisos do seed são de exemplo: o selo EXEMPLO fica na mesma linha,
+    // depois do texto, e tira largura dele. O corte tem de valer com o selo na tela.
+    const seal = page
+      .getByRole('region', { name: 'Avisos da loja' })
+      .locator('[data-slot="example-seal"]')
+    await expect(seal).toBeVisible()
+    await expect(seal).toHaveText('EXEMPLO')
     // Troca só o texto dentro do mesmo elemento, sem mexer na estrutura (nada vai ao banco).
     const problems = await announcement(page).evaluate((el, all) => {
       const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
@@ -265,6 +272,9 @@ test.describe('home em 320 px com textos de 120 caracteres', () => {
       while (walker.nextNode()) nodes.push(walker.currentNode as Text)
       const [first, ...rest] = nodes
       if (!first) return ['aviso sem texto']
+      const sealEl = el.parentElement?.querySelector<HTMLElement>('[data-slot="example-seal"]')
+      if (!sealEl) return ['selo EXEMPLO fora da linha do aviso']
+      const row = el.parentElement!.getBoundingClientRect()
       const original = nodes.map((node) => node.data)
       for (const node of rest) node.data = ''
       const found: string[] = []
@@ -277,6 +287,16 @@ test.describe('home em 320 px com textos de 120 caracteres', () => {
         const lines = el.getBoundingClientRect().height / lineHeight
         if (over > 0) found.push(`sobra ${over} px: ${text}`)
         if (lines > 2.01) found.push(`${lines.toFixed(1)} linhas: ${text}`)
+        // O selo inteiro, numa linha, depois do texto (sem cobrir as reticências) e dentro da linha.
+        const box = el.getBoundingClientRect()
+        const badge = sealEl.getBoundingClientRect()
+        if (sealEl.scrollWidth > sealEl.clientWidth || badge.height > lineHeight * 1.5) {
+          found.push(`selo espremido: ${text}`)
+        }
+        if (badge.left < box.right) {
+          found.push(`selo sobre o texto (${Math.round(box.right - badge.left)} px): ${text}`)
+        }
+        if (badge.right > row.right) found.push(`selo fora da linha: ${text}`)
       }
       nodes.forEach((node, at) => (node.data = original[at]!))
       return found

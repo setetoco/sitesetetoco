@@ -9,7 +9,8 @@
  * pelo `fetch` falso do `test:net` do Mercado Pago (`fakeShippingFetch`), que assim não
  * depende do sandbox do Melhor Envio (decisão do dono, 05/12/2026).
  */
-import { shippingSettingsData } from '../../src/endpoints/seed'
+// Só os dados do global "Frete" (não o seed inteiro, com Payload, fotos e catálogo).
+import { shippingSettingsData } from '../../src/endpoints/seed/shippingSettings'
 
 /** Linhas do `POST /api/v2/me/shipment/calculate` (`id` 1 = PAC, 2 = SEDEX). */
 const pac = { id: 1, name: 'PAC', price: '24.90', delivery_range: { min: 4, max: 6 } }

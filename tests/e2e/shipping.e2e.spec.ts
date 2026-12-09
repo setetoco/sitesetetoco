@@ -250,7 +250,9 @@ test.describe('frete no carrinho', () => {
 
     await calculate(page, RIO.cep)
     await expectRioOptions(page)
-    // Opções sem escolha: o total não muda e só o módulo fala.
+    // Opções sem escolha: o total não muda e só o módulo fala. A negativa vem depois da linha
+    // "Escolha uma opção" (sinal de que a tela já trocou): a mensagem da região do total é
+    // calculada no mesmo render dessa linha (`ShippingTotalAnnouncer`, src/components/Cart/CartSummary.tsx).
     await expectSummary(page, 'Escolha uma opção', 'R$ 32,90', 'R$ 31,26 no Pix (5% de desconto)')
     await expect(totalAnnouncer(page)).toHaveText('')
 
@@ -432,13 +434,21 @@ test.describe('frete no carrinho', () => {
   }) => {
     await guideInCartPage(page)
     await expectHydrated(calculateButton(page))
-    await page.locator('body').focus()
-    await tabTo(page, cepField(page))
-    // O frete é opcional antes do checkout: só passar pelo campo não é erro.
+    // Antes, um erro na tela: um CEP incompleto e Tab (o blur acusa). Sem ele, as negativas
+    // abaixo passariam antes de a validação do blur (assíncrona) rodar; com ele, só passam
+    // quando ela roda de novo com o campo vazio e tira o erro.
+    await cepField(page).click()
+    await cepField(page).pressSequentially('2004')
+    await page.keyboard.press('Tab')
+    await expect(cepField(page)).toHaveAttribute('aria-invalid', 'true')
+    await expect(cepField(page)).toHaveAccessibleDescription(/Informe um CEP válido/)
+
+    // O frete é opcional antes do checkout: só passar pelo campo vazio não é erro.
+    await cepField(page).fill('')
     await tabTo(page, summary(page).getByRole('link', { name: 'Finalizar compra' }), 5)
-    await settled(page)
     await expect(summary(page).locator('[aria-invalid]')).toHaveCount(0)
     await expect(summary(page).getByText(/^Informe (o CEP|um CEP válido)/)).toHaveCount(0)
+    // Nem a região do módulo fala (o blur não cota).
     await expect(announcer(page)).toHaveText('')
 
     // Enter no campo vazio: aí sim, "Informe o CEP." no campo, com o foco nele.
@@ -462,8 +472,10 @@ test.describe('frete no carrinho', () => {
     await expectNoAxeViolations(page)
     await page.setViewportSize(MOBILE)
     await expectNoAxeViolations(page)
-    // Sem avisos na tela: o `<li>` do toast (focável) não é alvo de toque.
-    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 })
+    // Nenhum aviso (toast) é esperado: na página do produto o mini-carrinho assume o "item
+    // adicionado" (src/components/Cart/itemAdded.ts) e o frete não usa toast. Um que aparecesse
+    // seria erro, e o `<li>` dele (focável) entraria na conta dos alvos de toque abaixo.
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
     expect(await smallTouchTargets(page, 'body')).toEqual([])
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       MOBILE.width,
@@ -546,6 +558,7 @@ test.describe('frete no carrinho', () => {
       'R$ 71,16 no Pix (5% de desconto nos produtos)',
     )
     // A escolha voltou do aparelho, sem ação do cliente: o total não é anunciado. Trocar, sim.
+    // Negativa depois da linha "Entrega" com o SEDEX (mesmo render da região do total).
     await expect(totalAnnouncer(page)).toHaveText('')
     await choose(page, PAC)
     await expect(totalAnnouncer(page)).toHaveText('Total: R$ 57,80')

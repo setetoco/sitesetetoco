@@ -20,8 +20,12 @@ import { imageHatData } from './image-hat'
 import { imageTshirtBlackData } from './image-tshirt-black'
 import { imageTshirtWhiteData } from './image-tshirt-white'
 import { DEFAULT_PRICE_LIMITS } from '@/lib/catalog/settings'
-import { Address, Catalog, Shipping, Transaction, VariantOption } from '@/payload-types'
+import { Address, Catalog, Transaction, VariantOption } from '@/payload-types'
 import { seedHome } from './seedHome'
+import { shippingSettingsData } from './shippingSettings'
+
+// O global "Frete" mora em módulo próprio (o servidor falso do frete o lê sem o seed).
+export { shippingSettingsData }
 
 // Quem aponta sai antes de quem é apontado: a home (hero → Orixás, relação
 // obrigatória) antes das categorias e dos Orixás, senão o banco recusa apagar; as fotos
@@ -71,17 +75,6 @@ export const catalogSettingsData = {
   priceLimits: DEFAULT_PRICE_LIMITS.map((value) => ({ value })),
   synonyms: SYNONYM_GROUPS.map((terms) => ({ terms: terms.map((term) => ({ term })) })),
 } satisfies Omit<Catalog, 'id'>
-
-/**
- * Global "Frete": CEP do centro de Santo André como placeholder (o dono troca
- * no painel pelo CEP real de onde os pacotes saem), 1 dia útil para postar,
- * PAC e SEDEX ligados.
- */
-export const shippingSettingsData = {
-  originCep: '09010000',
-  handlingDays: 1,
-  services: ['pac', 'sedex'],
-} satisfies Omit<Shipping, 'id'>
 
 const colorVariantOptions = [
   { label: 'Preta', value: 'preta' },

@@ -934,7 +934,11 @@ describe('mini-carrinho', () => {
       renderHeader({}, isProduction)
       fireEvent.click(cartButton())
       const dialog = panel()!
-      expect(dialog.textContent).not.toMatch(/frete/i)
+      // Sem a linha de custo de entrega do resumo do /carrinho (rótulo "Entrega" e o valor
+      // dela antes da escolha) e sem Total: o frete só é calculado na página do carrinho.
+      expect(within(dialog).queryByText('Entrega')).toBeNull()
+      expect(within(dialog).queryByText(/^(Calcule pelo CEP|Escolha uma opção)$/)).toBeNull()
+      expect(within(dialog).queryByText('Total')).toBeNull()
       expect(within(dialog).queryByText('EXEMPLO')).toBeNull()
       expect(within(dialog).getByText('Subtotal').parentElement?.textContent).toBe(
         `Subtotal${formatBRL(15780)}`,

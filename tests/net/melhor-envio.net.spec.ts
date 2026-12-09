@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { melhorEnvioEnv } from '@/lib/shipping/env'
+import { melhorEnvioEnv, viaCepBaseUrl } from '@/lib/shipping/env'
 import {
   quoteMelhorEnvio,
   type QuotedService,
@@ -98,7 +98,8 @@ describe('ViaCEP (real)', () => {
   test('09010000 → Santo André/SP', async () => {
     // A rua e o bairro vêm quando o ViaCEP os tem para o CEP (mudam na base dele): só a
     // cidade e a UF são fixas.
-    expect(await lookupCep(FROM, { fetch })).toMatchObject({
+    // A base pelo mesmo caminho do app (rota do frete e adaptador do Mercado Pago): `viaCepBaseUrl()`.
+    expect(await lookupCep(FROM, { fetch, baseUrl: viaCepBaseUrl() })).toMatchObject({
       ok: true,
       city: 'Santo André',
       uf: 'SP',

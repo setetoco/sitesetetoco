@@ -56,6 +56,7 @@ afterAll(() => deleteDocsCreatedSince(startedAt))
 describe('produto sem variações', () => {
   test.each([
     ['sem SKU', { sku: null }, 'sku'],
+    ['com SKU vazio', { sku: '' }, 'sku'],
     ['com SKU só de espaços', { sku: '   ' }, 'sku'],
     ['sem peso', { weight: null }, 'weight'],
     ['com peso 0', { weight: 0 }, 'weight'],
@@ -86,6 +87,46 @@ describe('produto sem variações', () => {
       }),
     })
     expect(draft._status).toBe('draft')
+  })
+
+  // Publicar um rascunho pelo painel (ou pela API) pode mandar só `{ _status: 'published' }`:
+  // a regra vale para o SKU guardado no rascunho, não só para o que veio no pedido.
+  test.each([
+    ['sem SKU', null],
+    ['com SKU vazio', ''],
+  ])(
+    'rascunho %s publicado só com `_status` (update parcial) → recusa e segue rascunho',
+    async (_, sku) => {
+      const draft = await payload.create({
+        collection: 'products',
+        data: product({ _status: 'draft', sku }),
+      })
+      expect(
+        await errorsOf(
+          payload.update({
+            collection: 'products',
+            id: draft.id,
+            data: { _status: 'published' },
+          }),
+        ),
+      ).toEqual([{ path: 'sku', message: SHIPPING_DATA_MESSAGE }])
+      const stored = await payload.findByID({ collection: 'products', id: draft.id, draft: true })
+      expect(stored._status).toBe('draft')
+    },
+  )
+
+  test('rascunho completo publicado só com `_status` (update parcial) → aceita', async () => {
+    // Controle do teste acima: o SKU, o peso e as medidas guardados contam no update parcial.
+    const draft = await payload.create({
+      collection: 'products',
+      data: product({ _status: 'draft' }),
+    })
+    const published = await payload.update({
+      collection: 'products',
+      id: draft.id,
+      data: { _status: 'published' },
+    })
+    expect(published).toMatchObject({ _status: 'published', sku: draft.sku, weight: 350 })
   })
 
   test('rascunho com peso negativo → recusa (o mínimo 0 do campo continua valendo)', async () => {
@@ -146,6 +187,8 @@ describe('produto com variações e as variações', () => {
 
   test.each([
     ['sem SKU', { sku: null }, 'sku'],
+    ['com SKU vazio', { sku: '' }, 'sku'],
+    ['com SKU só de espaços', { sku: '   ' }, 'sku'],
     ['sem peso', { weight: null }, 'weight'],
     ['com peso 0', { weight: 0 }, 'weight'],
     ['sem altura', { height: null }, 'height'],
@@ -164,6 +207,43 @@ describe('produto com variações e as variações', () => {
       data: await variant({ weight: 40, height: 3 }),
     })
     expect(doc).toMatchObject({ weight: 40, height: 3, width: 6, length: 6 })
+  })
+
+  test.each([
+    ['sem SKU', null],
+    ['com SKU vazio', ''],
+  ])(
+    'variação em rascunho %s publicada só com `_status` (update parcial) → recusa e segue rascunho',
+    async (_, sku) => {
+      const draft = await payload.create({
+        collection: 'variants',
+        data: await variant({ _status: 'draft', sku }),
+      })
+      expect(
+        await errorsOf(
+          payload.update({
+            collection: 'variants',
+            id: draft.id,
+            data: { _status: 'published' },
+          }),
+        ),
+      ).toEqual([{ path: 'sku', message: SHIPPING_DATA_MESSAGE }])
+      const stored = await payload.findByID({ collection: 'variants', id: draft.id, draft: true })
+      expect(stored._status).toBe('draft')
+    },
+  )
+
+  test('variação em rascunho completa publicada só com `_status` (update parcial) → aceita', async () => {
+    const draft = await payload.create({
+      collection: 'variants',
+      data: await variant({ _status: 'draft' }),
+    })
+    const published = await payload.update({
+      collection: 'variants',
+      id: draft.id,
+      data: { _status: 'published' },
+    })
+    expect(published).toMatchObject({ _status: 'published', sku: draft.sku, weight: 350 })
   })
 
   test('variação em rascunho sem nada de envio → aceita', async () => {
