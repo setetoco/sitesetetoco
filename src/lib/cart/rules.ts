@@ -81,5 +81,15 @@ export type StockSnapshot = { produtos: Record<string, number>; variacoes: Recor
 /** No máximo tantos ids por pedido à rota de estoque (produtos + variações). */
 export const MAX_STOCK_IDS = 50
 
+/**
+ * No máximo tantos produtos diferentes (itens de estoque, `stockKeyOf`) no carrinho:
+ * o frete e o estoque do carrinho pedem todos de uma vez às rotas, que aceitam até
+ * `MAX_STOCK_IDS`. Conferido no servidor (`guardCartStock`) e antes, no navegador.
+ */
+export const MAX_CART_PRODUCTS = MAX_STOCK_IDS
+
+/** Texto do dono (09/12/2026) para quem tenta pôr o produto além do limite. */
+export const CART_FULL = `Seu carrinho já tem ${MAX_CART_PRODUCTS} produtos diferentes, o máximo permitido.`
+
 /** O maior id do banco: a regra mora em `src/lib/dbId.ts`. */
 export { MAX_DB_ID } from '@/lib/dbId'

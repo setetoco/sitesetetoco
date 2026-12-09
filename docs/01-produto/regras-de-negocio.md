@@ -43,6 +43,7 @@ Desconto do Pix e parcelas são **provisórios**: a decisão final é antes do l
 | SKU único dentro de produtos e dentro de variações (não entre os dois) | `tests/int/product-model.int.spec.ts` |
 | 8 categorias iniciais; a lista do painel é a fonte de verdade | `CATEGORIES` em `src/lib/categories.ts` (só seed) |
 | Foto: JPEG, PNG ou WebP, mínimo 1200 × 900 px | `src/collections/Media.ts` |
+| Carrinho com até 50 produtos diferentes (variação conta como produto); o 51º é recusado com "Seu carrinho já tem 50 produtos diferentes, o máximo permitido." (texto do dono, 09/12/2026). O carrinho que já passou (junção do login) só tira e muda quantidade | `MAX_CART_PRODUCTS` e `CART_FULL` em `src/lib/cart/rules.ts`, `src/collections/Carts/guardCartStock.ts`, `tests/int/cart-stock-guard.int.spec.ts` |
 
 ## Frete
 

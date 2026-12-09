@@ -330,3 +330,57 @@ describe('quantidade da linha conferida no servidor', () => {
     expect(await quantities(cart)).toEqual([1.5])
   })
 })
+
+describe('limite de produtos diferentes no carrinho', () => {
+  const CART_FULL = 'Seu carrinho já tem 50 produtos diferentes, o máximo permitido.'
+  /** 51 produtos publicados, à venda: 50 enchem o carrinho, o 51º passa do limite. */
+  const many: number[] = []
+
+  beforeAll(async () => {
+    const image = await fakeMedia(payload)
+    for (let i = 0; i < 51; i++) {
+      const doc = await payload.create({
+        collection: 'products',
+        data: {
+          gallery: [{ image }],
+          ...shippingData(),
+          title: `limite-${i}`,
+          slug: `limite-${i}-${startedAt.getTime()}`,
+          _status: 'published',
+          priceInBRLEnabled: true,
+          priceInBRL: 100,
+          inventory: 5,
+        },
+        context: { disableRevalidate: true },
+      })
+      many.push(doc.id)
+    }
+  })
+
+  const full = () => storedCart(many.slice(0, 50).map((product) => ({ product, quantity: 1 })))
+
+  test('o 51º produto diferente → 400 com a mensagem, carrinho como estava', async () => {
+    const cart = await full()
+    await expect(addItem(cart, { product: many[50]! }, 1)).rejects.toMatchObject(
+      refusedWith(CART_FULL),
+    )
+    expect(await quantities(cart)).toHaveLength(50)
+  })
+
+  test('com 50, mais unidades de um produto que já está no carrinho → passa', async () => {
+    const cart = await full()
+    const res = await addItem(cart, { product: many[0]! }, 1)
+    expect(res.status).toBe(200)
+  })
+
+  test('carrinho já acima do limite (junção do login): tirar ou mexer na quantidade passa', async () => {
+    const cart = await storedCart(many.map((product) => ({ product, quantity: 1 })))
+    const res = await addItem(cart, { product: many[0]! }, 1)
+    expect(res.status).toBe(200)
+    await updateItems(
+      cart,
+      many.slice(1).map((product) => ({ product, quantity: 1 })),
+    )
+    expect(await quantities(cart)).toHaveLength(50)
+  })
+})

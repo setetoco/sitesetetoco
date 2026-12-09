@@ -2,7 +2,9 @@ import { APIError, type CollectionBeforeChangeHook } from 'payload'
 
 import { checkRole } from '@/access/utilities'
 import {
+  CART_FULL,
   forSaleUnitCents,
+  MAX_CART_PRODUCTS,
   isValidQuantity,
   type StockKey,
   stockKeyOf,
@@ -37,7 +39,8 @@ const priced = {
  * `originalDoc` (diminuir ou remover sempre passa). O item que sobe precisa estar à
  * venda, pela regra do pagamento (`forSaleUnitCents`). Antes disso, toda linha
  * gravada precisa de quantidade inteira, de 1 para cima (`isValidQuantity`), suba ou
- * desça. Recusa com 400 em pt-BR, e o provider do navegador mantém o carrinho como
+ * desça. No máximo `MAX_CART_PRODUCTS` produtos diferentes: o carrinho não ganha outro
+ * além disso (`CART_FULL`). Recusa com 400 em pt-BR, e o provider do navegador mantém o carrinho como
  * estava.
  *
  * Pula a Local API (seed e scripts: `createLocalReq` grava `payloadAPI 'local'`; os
@@ -61,6 +64,11 @@ export const guardCartStock: CollectionBeforeChangeHook = async ({
   }
   const wanted = totalsByStockKey(lines)
   const before = totalsByStockKey((originalDoc?.items as Line[] | undefined) ?? [])
+  // Produto novo além do limite: recusado. O carrinho que já passou (junção do login) ainda
+  // tira e muda quantidade; só não ganha outro produto.
+  if (wanted.size > MAX_CART_PRODUCTS && wanted.size > before.size) {
+    throw new APIError(CART_FULL, 400)
+  }
   const raised = new Set(
     [...wanted].filter(([key, total]) => total > (before.get(key) ?? 0)).map(([key]) => key),
   )

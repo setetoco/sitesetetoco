@@ -1148,3 +1148,31 @@ describe('useCartActions: lê de novo o carrinho que mudou em outra aba', () => 
     })
   })
 })
+
+describe('useCartActions: carrinho com 50 produtos diferentes', () => {
+  const fifty = Array.from({ length: 50 }, (_, i): Item => ({
+    id: `linha-${i}`,
+    product: 100 + i,
+    quantity: 1,
+  }))
+
+  test('produto novo: avisa o limite e não pede a adição', async () => {
+    const { result } = renderActions(cartWith(...fifty))
+
+    const ok = await settle(() => result.current.add({ product: 3 }))
+
+    expect(ok).toBe(false)
+    expect(server).not.toHaveBeenCalledWith('add', expect.anything(), expect.anything())
+    expect(toasts.error).toHaveBeenCalledWith(
+      'Seu carrinho já tem 50 produtos diferentes, o máximo permitido.',
+    )
+  })
+
+  test('mais uma unidade de um produto que já está no carrinho: segue para o plugin', async () => {
+    server.mockResolvedValueOnce(cartWith(...fifty.slice(1), { ...fifty[0]!, quantity: 2 }))
+    const { result } = renderActions(cartWith(...fifty))
+
+    expect(await settle(() => result.current.add({ product: 100 }))).toBe(true)
+    expect(server).toHaveBeenCalledWith('add', { product: 100, variant: undefined }, 1)
+  })
+})
