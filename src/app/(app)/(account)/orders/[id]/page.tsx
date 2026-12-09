@@ -151,7 +151,9 @@ export default async function Order({ params, searchParams }: PageProps) {
 
           <div className="">
             <p className="font-mono uppercase text-texto-secundario mb-1 text-sm">Total</p>
-            {order.amount && <Price as="p" className="text-lg" cents={order.amount} />}
+            {typeof order.amount === 'number' && (
+              <Price as="p" className="text-lg" cents={order.amount} />
+            )}
           </div>
 
           {order.status && (
@@ -172,7 +174,7 @@ export default async function Order({ params, searchParams }: PageProps) {
                 }
 
                 if (!item.product || typeof item.product !== 'object') {
-                  return <div key={index}>This item is no longer available.</div>
+                  return <li key={index}>This item is no longer available.</li>
                 }
 
                 const variant =
@@ -194,7 +196,9 @@ export default async function Order({ params, searchParams }: PageProps) {
 
         {order.shippingAddress && (
           <div>
-            <h2 className="font-mono text-texto-secundario mb-4 uppercase text-sm">Shipping Address</h2>
+            <h2 className="font-mono text-texto-secundario mb-4 uppercase text-sm">
+              Shipping Address
+            </h2>
 
             {/* @ts-expect-error - some kind of type hell */}
             <AddressItem address={order.shippingAddress} hideActions />

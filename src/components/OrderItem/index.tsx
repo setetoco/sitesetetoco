@@ -31,7 +31,7 @@ export const OrderItem: React.FC<Props> = ({ order }) => {
           <span>
             {order.items?.length} {itemsLabel}
           </span>
-          {order.amount && (
+          {typeof order.amount === 'number' && (
             <>
               <span>•</span>
               <Price as="span" cents={order.amount} />
