@@ -30,6 +30,9 @@ export const LIMITS = {
   orderAccess: { points: 5, duration: 10 * MINUTE },
   shipping: { points: 30, duration: MINUTE },
   search: { points: 60, duration: MINUTE },
+  // A busca da página `/shop?q=` (até 2 consultas ao índice por pedido; P-1702). Cada filtro,
+  // ordem e página de uma busca conta: a mesma folga das sugestões.
+  catalogSearch: { points: 60, duration: MINUTE },
   stock: { points: 60, duration: MINUTE },
   payment: { points: 10, duration: 10 * MINUTE },
   pixOpen: { points: 20, duration: 10 * MINUTE },

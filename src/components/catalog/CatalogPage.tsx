@@ -272,7 +272,14 @@ function NothingFound({
  * Falha ao ler o catálogo: cabeçalho e rodapé ficam de pé e "Tentar de novo"
  * recarrega o mesmo endereço (link comum: busca tudo de novo, até sem JavaScript).
  */
-export function CatalogLoadError({ retryHref }: { retryHref: string }) {
+export function CatalogLoadError({
+  retryHref,
+  message = 'Tente de novo em alguns instantes.',
+}: {
+  retryHref: string
+  /** O texto abaixo do título; a busca acima do limite por IP manda a frase do limite. */
+  message?: string
+}) {
   return (
     <div className="container py-secao">
       <EmptyState
@@ -285,7 +292,7 @@ export function CatalogLoadError({ retryHref }: { retryHref: string }) {
           </Button>
         }
       >
-        Tente de novo em alguns instantes.
+        {message}
       </EmptyState>
     </div>
   )

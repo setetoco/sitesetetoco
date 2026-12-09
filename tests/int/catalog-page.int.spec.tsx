@@ -10,6 +10,7 @@ import { RESULTS_ID, RESULTS_TITLE_ID, focusResults } from '@/components/catalog
 import CategoryPage, { generateMetadata } from '@/app/(app)/categoria/[slug]/page'
 import ShopPage, { generateMetadata as shopMetadata } from '@/app/(app)/shop/page'
 import type { CatalogData, CatalogItem } from '@/lib/catalog/types'
+import { TOO_MANY_REQUESTS } from '@/lib/rateLimit'
 
 /**
  * Etapa 7, tarefa 12: a página `/categoria/[slug]` (categoria.html): caminho
@@ -25,6 +26,8 @@ const db = vi.hoisted(() => ({
   description: vi.fn(),
   search: vi.fn(),
   suggest: vi.fn(),
+  /** O limite por IP da busca (`consumeLimit`). */
+  limit: vi.fn(),
   /** Grupos de sinônimos do global "Catálogo". */
   synonyms: [] as string[][],
   /** O que `getPayload` entrega: a busca recebe este mesmo objeto. */
@@ -33,6 +36,13 @@ const db = vi.hoisted(() => ({
 vi.mock('@/lib/catalog/load', () => ({ getCatalog: db.catalog }))
 vi.mock('@/lib/catalog/getCategoryDescription', () => ({ getCategoryDescription: db.description }))
 vi.mock('@/lib/search/query', () => ({ searchProductIds: db.search, suggestTerm: db.suggest }))
+vi.mock('@/lib/rateLimit', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/rateLimit')>()),
+  consumeLimit: db.limit,
+}))
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers({ 'x-forwarded-for': '203.0.113.5' }),
+}))
 vi.mock('@payload-config', () => ({ default: {} }))
 vi.mock('payload', async (importOriginal) => ({
   ...(await importOriginal<typeof import('payload')>()),
@@ -135,6 +145,7 @@ beforeEach(() => {
   memo.reset()
   db.catalog.mockResolvedValue(DATA)
   db.description.mockResolvedValue('Velas de sete dias, palito e votivas.')
+  db.limit.mockResolvedValue({ ok: true })
 })
 
 afterEach(() => {
@@ -144,6 +155,7 @@ afterEach(() => {
   db.description.mockReset()
   db.search.mockReset()
   db.suggest.mockReset()
+  db.limit.mockReset()
   db.synonyms = []
 })
 
@@ -572,6 +584,8 @@ describe('/shop: todos os produtos', () => {
     // velas e a guia: nenhuma categoria de base
     expect(screen.getByRole('status').textContent).toBe('15 produtos')
     expect(db.search).not.toHaveBeenCalled()
+    // sem busca, o limite da busca não conta (a lista é a mesma do cache)
+    expect(db.limit).not.toHaveBeenCalled()
   })
 
   test('grupo Categoria com as 12 categorias, na ordem do cadastro (sem o limite de 10)', async () => {
@@ -607,6 +621,7 @@ describe('/shop: todos os produtos', () => {
     render(await ShopPage(shopArgs({ q: 'vela' })))
     expect(db.catalog).toHaveBeenCalledTimes(1)
     expect(db.search).toHaveBeenCalledTimes(1)
+    expect(db.limit).toHaveBeenCalledTimes(1)
   })
 
   test('erro ao ler o catálogo: "Tentar de novo" para o mesmo endereço', async () => {
@@ -657,6 +672,41 @@ describe('/shop?q=: resultados da busca', () => {
     expect(db.search).toHaveBeenCalledWith(db.payload, [{ typed: 'ogun', synonyms: ['ogum'] }])
     expect(h1()).toBe("1 resultado para 'ogun'")
     expect(titles()).toEqual(['Guia de Ogum'])
+    expect(db.suggest).not.toHaveBeenCalled()
+  })
+
+  test('cada busca gasta 1 do limite por IP da busca, com o payload e os cabeçalhos do pedido', async () => {
+    found()
+    await renderShop({ q: 'vela' })
+    expect(db.limit).toHaveBeenCalledTimes(1)
+    const [payload, name, headers] = db.limit.mock.calls[0]!
+    expect(payload).toBe(db.payload)
+    expect(name).toBe('catalogSearch')
+    expect((headers as Headers).get('x-forwarded-for')).toBe('203.0.113.5')
+  })
+
+  test('só palavras vazias não é busca: o limite não conta', async () => {
+    await renderShop({ q: 'de' })
+    expect(db.limit).not.toHaveBeenCalled()
+    expect(db.search).not.toHaveBeenCalled()
+  })
+
+  test('link antigo `?category=` com busca: redireciona sem gastar o limite', async () => {
+    await expect(ShopPage(shopArgs({ category: '999', q: 'vela' }))).rejects.toThrow(
+      'NEXT_REDIRECT',
+    )
+    expect(db.limit).not.toHaveBeenCalled()
+  })
+
+  test('passou do limite: a frase do limite e "Tentar de novo", sem ir ao índice', async () => {
+    db.limit.mockResolvedValue({ ok: false, retryAfter: 30 })
+    await renderShop({ q: 'vela' })
+    expect(h1()).toBe('Não foi possível carregar os produtos')
+    expect(screen.getByText(TOO_MANY_REQUESTS)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Tentar de novo' }).getAttribute('href')).toBe(
+      '/shop?q=vela',
+    )
+    expect(db.search).not.toHaveBeenCalled()
     expect(db.suggest).not.toHaveBeenCalled()
   })
 

@@ -1,5 +1,6 @@
 import configPromise from '@payload-config'
 import type { Metadata } from 'next'
+import { headers } from 'next/headers'
 import { permanentRedirect } from 'next/navigation'
 import { getPayload } from 'payload'
 import React, { cache } from 'react'
@@ -16,6 +17,7 @@ import { searchRelevance } from '@/lib/search/relevance'
 import { restoreSpelling } from '@/lib/search/spelling'
 import { isSearch, searchTerms } from '@/lib/search/terms'
 import { parseDbId } from '@/lib/dbId'
+import { consumeLimit, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
 import { categoryHref } from '@/lib/catalog/href'
@@ -91,18 +93,28 @@ export default async function ShopPage({ searchParams }: Args) {
   let loaded: Loaded
   let legacy: string | undefined
   let found: Found | undefined
+  let limited = false
   try {
     loaded = await loadShop()
     if (search.category !== undefined) legacy = await legacyCategoryTarget(loaded, search)
     const q = queryFor(loaded, search, true).q
     // só palavras vazias: não é busca, a página mostra todos os produtos
-    if (isSearch(q) && !legacy) found = await loadSearch(q)
+    if (isSearch(q) && !legacy) {
+      // Limite por IP só na busca (até 2 consultas ao índice); a lista sai do cache (P-1702).
+      const payload = await getPayload({ config: configPromise })
+      const limit = await consumeLimit(payload, 'catalogSearch', await headers())
+      if (limit.ok) found = await loadSearch(q)
+      else limited = true
+    }
   } catch (error) {
     console.error(`[catalog] não foi possível ler o catálogo de ${PATH}`, safeErrorFields(error))
     return <CatalogLoadError retryHref={sameHref(PATH, search)} />
   }
   // Fora do `try`: o redirecionamento lança de propósito (308).
   if (legacy !== undefined) permanentRedirect(legacy)
+  if (limited) {
+    return <CatalogLoadError retryHref={sameHref(PATH, search)} message={TOO_MANY_REQUESTS} />
+  }
 
   const { data, settings } = loaded
   const query = queryFor(loaded, search, true)

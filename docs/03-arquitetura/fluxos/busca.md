@@ -36,6 +36,7 @@ flowchart LR
 | Número e sinônimo curto (até 3 letras) só casam como palavra inteira ("7" acha "7 dias", não "17") | `searchProductIds` |
 | Sem resultado: "Você quis dizer", com a grafia do cadastro | `suggestTerm` em `src/lib/search/query.ts`, `restoreSpelling` em `src/lib/search/spelling.ts` |
 | Texto que não vira busca (só palavras vazias ou letras soltas) não vai ao banco | `isSearch` em `src/lib/search/terms.ts` |
+| Limite por IP: sugestões (`search`) e a página `/shop?q=` (`catalogSearch`; passou dele, a frase do limite no lugar dos resultados) | `LIMITS` em `src/lib/rateLimit/index.ts` |
 
 ## Banco
 
@@ -45,5 +46,4 @@ A extensão `pg_trgm` é ligada no adaptador (`src/payload.config.ts`). O acento
 
 | Ponto | Pendência |
 | --- | --- |
-| "Você quis dizer" varre todas as palavras do índice a cada busca sem resultado | P-1702 em [pendências](../../02-planejamento/pendencias.md) |
-| Sem limite de pedidos por IP nas sugestões (cache público de 30 s) | P-1701 |
+| "Você quis dizer" varre todas as palavras do índice a cada busca sem resultado (como a busca, que lê a tabela inteira; basta para poucas centenas de produtos) | P-1702 em [pendências](../../02-planejamento/pendencias.md) |
