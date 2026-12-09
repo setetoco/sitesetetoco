@@ -5,7 +5,7 @@
 
 Uma linha por decisão, a mais nova em cima. "Motivo: não registrado" quer dizer que a decisão foi anotada sem o porquê; o dono pode completar. O ID nunca muda nem é reaproveitado; decisão trocada ganha linha nova que termina com "Substitui D-NNNN". Os docs citam o ID. As decisões miúdas de tela e texto (ex.: "Entrar fica visível no celular") continuam escritas nas regras de [frontend](../04-frontend/README.md), junto do que elas decidem.
 
-Ficam para a última etapa do projeto (D-0021) as decisões sobre as ferramentas do Claude Code, hoje em `docs/claude-tools.md`.
+As regras de trabalho do Claude Code (o `CLAUDE.md` e o que está em `.claude/`) seguem as decisões D-0031 e D-0032.
 
 ## Propostas (ADR)
 
@@ -21,6 +21,8 @@ Mudança grande de arquitetura ou de ferramenta é proposta num ADR em `adr/`, c
 
 | ID | Data | Decisão | Motivo | Vale em |
 | --- | --- | --- | --- | --- |
+| D-0032 | 2026-12-09 | O "Pronto" tem 3 níveis: a cada mudança, só o que ela toca; a cada commit, a checagem rápida do ramo; antes do push, a bateria completa, uma vez, no PC do dono. O `pnpm build` separado sai: o `test:perf` já faz o build | A bateria completa a cada lote deixava tudo lento, e a segurança é a mesma, porque nada chega ao GitHub sem ela | [Pronto](../07-qualidade/pronto.md) |
+| D-0031 | 2026-12-09 | Os arquivos do Claude Code entram agora, antes do fim do projeto: todas as regras no `CLAUDE.md`; o `AGENTS.md` fica só com o que o Next escreve; o detalhe vai para regras por pasta, skills e docs. Substitui D-0021 | Pedido do dono: as regras lentas e espalhadas atrasavam todo o resto | `CLAUDE.md` e `.claude/` |
 | D-0030 | 2026-12-08 | Nome de categoria único, como nas outras listas do catálogo | Duas "Velas" confundiriam o dono no painel e o cliente no menu. O índice único é sensível a maiúsculas, mas "velas" e "Velas " geram o mesmo slug, que também é único, e são recusadas (conferido em 08/12/2026); só passam se o dono trocar o slug à mão | `src/collections/Categories.ts` |
 | D-0029 | 2026-12-08 | As migrações do banco nascem na etapa 16, logo antes do deploy; até lá o dev segue com o ajuste automático (push) | É o fluxo da documentação do Payload; criar agora obrigaria uma migração nova a cada mudança das etapas seguintes | [banco e migrações](../08-operacao/banco-e-migracoes.md) |
 | D-0028 | 2026-12-08 | Sai o `cross-env`: os scripts do `package.json` passam o `NODE_OPTIONS` direto | Ele só serve no Windows; a loja roda em Linux (dev e hospedagem) | `package.json` |

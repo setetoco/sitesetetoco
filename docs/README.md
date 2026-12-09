@@ -24,6 +24,7 @@ A documentação segue a estrutura abaixo (plano aprovado pelo dono em 07/12/202
 | Propor troca de ferramenta ou de arquitetura | [decisões](10-decisoes/README.md), "Propostas (ADR)" |
 | Rodar a loja ou preparar a máquina | [desenvolvimento local](08-operacao/desenvolvimento-local.md), [variáveis](08-operacao/ambiente.md), [banco](08-operacao/banco-e-migracoes.md) |
 | Escrever ou rodar teste | [testes](07-qualidade/testes.md) e [guardas](07-qualidade/guardas.md) |
+| Dizer "pronto", fazer commit ou push, fechar etapa | [Pronto](07-qualidade/pronto.md) |
 | Escrever código | [convenções](09-engenharia/convencoes.md) |
 | Fazer commit, push, merge ou PR | [git](09-engenharia/git.md) |
 | Escrever ou mudar um doc | [guia de escrita](09-engenharia/documentacao.md) |
@@ -94,6 +95,7 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 | [06-integracoes/melhor-envio-e-viacep.md](06-integracoes/melhor-envio-e-viacep.md) | Cotação do frete e endereço do CEP |
 | [06-integracoes/cloudinary.md](06-integracoes/cloudinary.md) | Fotos: envio, guarda e entrega |
 | [06-integracoes/turnstile.md](06-integracoes/turnstile.md) | Anti-robô no pagamento |
+| [07-qualidade/pronto.md](07-qualidade/pronto.md) | Os 3 níveis de verificação, as revisões e o que fecha uma etapa |
 | [07-qualidade/testes.md](07-qualidade/testes.md) | As quatro suítes, banco de teste, simulações e ajudantes |
 | [07-qualidade/guardas.md](07-qualidade/guardas.md) | Travas automáticas: tokens, imports, segredos, ambiente |
 | [08-operacao/ambiente.md](08-operacao/ambiente.md) | Toda variável de ambiente e quem a lê |

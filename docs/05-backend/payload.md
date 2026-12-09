@@ -61,6 +61,6 @@ O plugin não valida preço (aceita vazio, 0 ou decimal) nem a coerência das op
 1. Ler as notas de versão de todos os `@payloadcms/*` e do `payload`.
 2. Refazer o patch do e-commerce para a versão nova (P-9002).
 3. Conferir as pendências P-9001 a P-9003 em [pendências](../02-planejamento/pendencias.md).
-4. `pnpm generate:types` e `pnpm generate:importmap`; depois a bateria completa do "Pronto" do `CLAUDE.md`.
+4. `pnpm generate:types` e `pnpm generate:importmap`; depois o nível 2 do [Pronto](../07-qualidade/pronto.md).
 
 As conferências na subida (`guardInitiate`, `lockCartEdits`, `refuseMergeWithPayment`) param o app se o plugin mudar um endpoint que a loja envelopa.

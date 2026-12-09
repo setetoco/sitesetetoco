@@ -36,7 +36,7 @@ A etapa fechou enxuta por decisão do dono (07/12/2026, D-0014); estes são os p
 | --- | --- | --- |
 | P-1101 | **feita** (3f4c998, camada 5): `experimental.inlineCss`, decisão do dono 09/12/2026; produto 2232 ms, home 1492, categoria 1512 no celular lento. Antes: Decisão do dono sobre o LCP da página de produto (2432–2452 ms, meta 2500 ms). A opção medida `experimental.inlineCss` reprova o teste que impede o CSS da loja no painel. Nunca subir a meta. | `tests/perf/product.perf.spec.ts`, `tests/perf/not-found.prod.spec.ts`; medições em `docs/historico/progress.md` ("CLOSING ITEM 3") |
 | P-1102 | Proposta ao dono de uma regra para o `test:net` (fechamento, passo 4) | `vitest.net.config.mts` |
-| P-1103 | "Pronto" inteiro e a revisão final de pagamento, incluindo o commit `df2e411` | `CLAUDE.md`, seção "Pronto" |
+| P-1103 | Nível 3 do "Pronto" e a revisão final de pagamento, incluindo o commit `df2e411` | `docs/07-qualidade/pronto.md` |
 | P-1104 | Perguntar ao dono a ordem do merge na `main` (ele faz o merge) | ramo `etapa-11-checkout` |
 | P-1105 | Na junção de carrinhos do login, o esvaziamento do carrinho de convidado (`payload.db.updateOne` em `refuseMergeWithPayment`) roda sem o `req`, fora da transação da junção. Conferir se é de propósito (o plugin desfaz a transação quando falha ao apagar a origem) e escrever o porquê, ou passar o `req` | `src/collections/Carts/refuseMergeWithPayment.ts` |
 
@@ -47,7 +47,7 @@ Detalhe, tabelas de itens e regras no [plano da etapa 11.1](../historico/superpo
 | ID | O que falta | Seção do plano |
 | --- | --- | --- |
 | P-1111 | Dividir `src/payments/mercadopago/initiatePayment.ts` (939 linhas): 1 commit só de movimento, depois as simplificações | 1 |
-| P-1112 | 503 "Estamos conferindo seu pagamento anterior": rota só de leitura `/checkout/anterior` (opção 1 do dono); a regra de "quem liquida" do `CLAUDE.md` e o limite por IP (P-1701) ganham a rota | 2 |
+| P-1112 | 503 "Estamos conferindo seu pagamento anterior": rota só de leitura `/checkout/anterior` (opção 1 do dono); a regra de "quem liquida" ([fluxo do pedido](../03-arquitetura/fluxos/pedido-e-pagamento.md)) e o limite por IP (P-1701) ganham a rota | 2 |
 | P-1113 | Validade do pagamento pendente numa regra só, incluindo a troca de CEP no meio do "Pagar" | 2 |
 | P-1114 | Blocos B, C e D do G11b (testes) e o G11d (helpers de teste repetidos, `axe-core` como dependência de desenvolvimento) | 3 |
 | P-1115 | Dividir os 4 arquivos de teste grandes (mesma contagem de testes antes e depois) | 4 |

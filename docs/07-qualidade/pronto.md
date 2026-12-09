@@ -1,0 +1,44 @@
+# Pronto
+
+> Objetivo: o que precisa passar antes de dizer "pronto", fazer commit, fazer push e fechar uma etapa. · Ler antes de: commit, push ou fechar etapa. · Fonte de verdade de: os 3 níveis de verificação e as revisões.
+> Conferido contra o código em: 2026-12-09, commit f65db0e.
+
+São 3 níveis (D-0032). Cada nível inclui o anterior. A bateria completa roda uma vez, antes do push, e não a cada lote: nada chega ao GitHub sem ela.
+
+## Os níveis
+
+| Nível | Quando | O que roda | Onde |
+| --- | --- | --- | --- |
+| 1. Mudança | Depois de cada mudança (skill `/verificar`) | ESLint e Prettier só nos arquivos mudados; `pnpm exec tsc --noEmit`; os testes do arquivo mudado. Mudou cor: `pnpm contrast`. Mudou doc: `tests/int/docs-index.int.spec.ts` | Nuvem e PC |
+| 2. Commit | Antes de cada commit (`pnpm check`) | Nível 1 nos arquivos do ramo + `knip` + os testes de `test:int` ligados ao que o ramo mudou. Mudou tela: o e2e daquela tela, pelo nome (ex.: `pnpm test:e2e tests/e2e/cart.e2e.spec.ts`). Pagamento ou segurança: as revisões abaixo | Completo no PC. Na nuvem, o `pnpm check` pula o que precisa dos arquivos de ambiente e avisa |
+| 3. Push | Uma vez, antes de enviar ao GitHub (skill `/pronto`, `pnpm check:full`) | Tudo, do mais barato ao mais caro, parando na 1ª falha: lint, tsc, knip, format, contraste → `test:int` → `test:net` → `test:e2e` → `test:perf` (que já faz o build de produção). Depois: as revisões e os screenshots | Só no PC do dono (precisa do banco de teste, das chaves de teste e da internet) |
+
+O build com o ambiente real (`pnpm build`) roda antes do deploy, não no "Pronto": o do `test:perf` usa o ambiente de teste e chaves de mentira.
+
+## Regras de todo nível
+
+1. Teste antes do código. Todo teste novo é provado quebrando o código de propósito, e a quebra é desfeita.
+2. Teste instável reprova.
+3. Falhou um teste: roda só ele até passar; no fim, o nível inteiro de novo.
+4. Nada de `tsc`, lint ou `knip` durante um e2e: a carga deixa testes instáveis.
+5. e2e e `test:perf`: portas 3000 e 3999 livres (`ss -ltnp`). Servidor que você subiu: parar pelo PID. O `pnpm dev` do dono: só com o OK dele.
+
+## Revisões
+
+| Caso | Revisão | Quando |
+| --- | --- | --- |
+| Toda mudança | Revisor independente (agente `revisor`, sem o contexto da sessão), só no que mudou e no que isso afeta | Nível 3 |
+| Dinheiro ou segurança | 2 revisores: o `revisor` e o especialista do risco (falha engolida, regra do Mercado Pago); e `/code-review` | Antes de cada commit |
+| Pagamento | Também `/mp-review`, onde o plugin do Mercado Pago estiver instalado | Antes de cada commit |
+| Fim do ramo | Revisão final do ramo inteiro, com o modelo Fable | Antes do merge |
+
+Achado grave ou de segurança vai ao dono antes de corrigir. Critical e Important são corrigidos na hora; os Minor entram no lote do fim da etapa, triado e corrigido antes do merge.
+
+## Fecha uma etapa
+
+1. Nível 3 verde.
+2. Telas tocadas: axe sem violações, toque ≥ 44 px, sem rolagem lateral em 320 px; screenshots em 1440 e 320 px.
+3. Texto para o cliente segue o [frontend](../04-frontend/texto.md); nada inventado (avaliações, números, escassez).
+4. Dependência nova: publicada há 7+ dias e registrada nas [dependências](../09-engenharia/dependencias.md).
+5. Docs batem com o código: [roadmap](../02-planejamento/roadmap.md), [stack](../09-engenharia/stack.md), [frontend](../04-frontend/README.md) e o doc do que mudou.
+6. Foco na 1ª venda: se o trabalho cresceu além do pedido, parar e avisar o dono.

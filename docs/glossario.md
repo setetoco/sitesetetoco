@@ -12,7 +12,7 @@ Cada termo diz onde ele vive no código (arquivo + símbolo). Termo novo entra a
 | 1ª venda | O escopo mínimo para a loja fazer a primeira venda real. Só ele é construído agora ([escopo](01-produto/escopo.md)). |
 | Etapa | Um bloco do [roadmap](02-planejamento/roadmap.md), numerado (ex.: etapa 11, checkout). A etapa atual é a primeira sem ✅. |
 | Fase | Grupo de etapas do roadmap (A Fundação … F Lançamento). Não confundir com as fases da migração dos docs. |
-| Pronto | A lista de verificações que toda etapa cumpre antes de fechar (seção "Pronto" do `CLAUDE.md`). |
+| Pronto | As verificações em 3 níveis (mudança, commit, push) e o que fecha uma etapa ([Pronto](07-qualidade/pronto.md)). |
 | Dono | O dono da loja. Decide escopo, textos para o cliente, dinheiro e tudo que não se desfaz. |
 | Prova de quebra | Quebrar o código de propósito para ver o teste novo falhar, e desfazer a quebra. Prova que o teste testa algo. |
 | Revisor independente | Subagente sem o contexto da sessão que revisa o que a etapa mudou. Classifica achados em Critical, Important e Minor. |

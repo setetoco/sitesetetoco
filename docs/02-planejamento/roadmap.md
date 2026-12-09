@@ -9,17 +9,17 @@
 | --- | --- |
 | Etapas fechadas | 1 a 10, todas na `main` |
 | Etapa 11 (checkout) | No ramo `etapa-11-checkout`, fora da `main`. Fechamento parado: faltam P-1102 a P-1105 (P-1101 feita na camada 5) |
-| Trabalho atual | Organização do repositório inteiro (D-0022): documentação ✅ → configuração ✅ → backend ✅ (08/12/2026, ramo `claude/project-thread-7agjol`, fora da `main`) → frontend ✅ (09/12/2026, ramo `claude/project-thread-5lst9s`, fora da `main`) → testes e segurança ▶ → checkout (11, 11.1) → arquivos do Claude Code (D-0021) |
+| Trabalho atual | Organização do repositório inteiro (D-0022): documentação ✅ → configuração ✅ → backend ✅ (08/12/2026, ramo `claude/project-thread-7agjol`, fora da `main`) → frontend ✅ (09/12/2026, ramo `claude/project-thread-5lst9s`, fora da `main`) → arquivos do Claude Code ▶ (D-0031) → testes e segurança → checkout (11, 11.1) |
 | Próxima etapa de construção | 12, depois que a organização e o checkout fecharem |
 
 ## Regras
 
 1. Trabalhar só na etapa atual. A etapa atual é a primeira que não está fechada, salvo decisão do dono registrada acima.
-2. Etapa com pagamento, dinheiro ou segurança: `/code-review` antes do commit.
+2. Etapa com pagamento, dinheiro ou segurança: as revisões do [Pronto](../07-qualidade/pronto.md).
 3. O que falta de cada etapa fica no [registro de pendências](pendencias.md), nunca em nota solta aqui.
 4. Achou um problema de outra etapa: vira pendência nova na etapa que vai resolvê-lo.
 5. Ao fechar uma etapa: marca fechada com a data aqui; o que ela construiu vai para o [histórico](../historico/roadmap-historico.md); as pendências que ela não resolveu passam para a etapa certa.
-6. Toda etapa fecha com o "Pronto" do `CLAUDE.md`.
+6. Toda etapa fecha com o nível 3 do [Pronto](../07-qualidade/pronto.md).
 
 ## Etapas
 

@@ -29,4 +29,4 @@ Não há CI nem proteção de ramo configurada no repositório (não existe `.gi
 - Autor: `setetoco`, o mesmo do histórico (D-0026). No ambiente na nuvem, o padrão é `Claude <noreply@anthropic.com>`: configurar `user.name` e `user.email` do repositório antes do primeiro commit.
 - Sem linhas de assinatura do Claude (`Co-Authored-By` e afins): decisão do dono de 01/12/2026, hoje registrada em `docs/claude-tools.md`.
 - Segredo nunca entra em commit. Os arquivos de ambiente ficam no `.gitignore`.
-- Antes de commit de pagamento ou segurança: `/code-review` (e `/mp-review` no pagamento), como pede o "Pronto" do `CLAUDE.md`.
+- Antes de cada commit: o nível 2 do [Pronto](../07-qualidade/pronto.md); em pagamento ou segurança, também as revisões de lá. Antes do push: o nível 3.

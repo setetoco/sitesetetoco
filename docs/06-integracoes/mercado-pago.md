@@ -70,4 +70,4 @@ No desenvolvimento, o webhook só chega com um túnel público até a máquina. 
 
 ## Ao mudar a integração
 
-Mudança aqui é mudança de pagamento: `/code-review` e `/mp-review` antes do commit (regra 8 do "Pronto" do `CLAUDE.md`). Ler a documentação atual do Mercado Pago antes: a API de Orders muda.
+Mudança aqui é mudança de pagamento: `/code-review` e `/mp-review` antes do commit (revisões do [Pronto](../07-qualidade/pronto.md)). Ler a documentação atual do Mercado Pago antes: a API de Orders muda.
