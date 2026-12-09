@@ -85,15 +85,17 @@ export function HeroOrixasBlock({
               {kicker}
             </p>
           ) : null}
-          <h1 className="max-w-105 font-display text-2xl leading-titulo font-semiforte lg:text-3xl">
+          {/* clamp(26px, 3.4vw, 40px) de home.html: 24 → 30 (lg) → 40 px (xl) */}
+          <h1 className="max-w-105 font-display text-2xl leading-titulo font-semiforte lg:text-3xl xl:text-4xl">
             {title}
           </h1>
           {text ? <p className="max-w-100 text-base">{text}</p> : null}
           {hasShowcase || hasSecondary ? (
             <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2">
               {hasShowcase ? (
-                // o dourado da tela (docs/04-frontend/componentes.md, Componentes 2: no máximo 1)
-                <Button asChild variant="highlight" size="md">
+                // o dourado da tela (docs/04-frontend/componentes.md, Componentes 2: no máximo 1),
+                // em pílula como o `.hero-cta` (padding 13 × 28 px)
+                <Button asChild variant="highlight" size="md" className="rounded-pill px-7">
                   <Link href={SHOWCASE_ANCHOR}>{heroPrimaryLabel(showcaseMode)}</Link>
                 </Button>
               ) : null}

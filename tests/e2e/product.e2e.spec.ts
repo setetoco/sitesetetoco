@@ -283,7 +283,12 @@ test.describe('produto em 1440 px', () => {
     await expect(page.getByRole('heading', { name: 'Uso e cuidados' })).toHaveCount(0)
 
     await buyButton(page).click()
-    await expect(page.getByText('Item adicionado ao carrinho.')).toBeVisible()
+    // o mini-carrinho abre perto do carrinho e o leitor ouve o aviso; o foco fica no botão
+    await expect(page.getByRole('dialog', { name: 'Seu carrinho' })).toBeVisible()
+    await expect(page.locator('[data-slot="item-added"]')).toHaveText(
+      'Item adicionado ao carrinho.',
+    )
+    await expect(buyButton(page)).toBeFocused()
   })
 
   test('miniaturas trocam a principal; zoom abre a foto atual, Esc fecha e o foco volta', async ({

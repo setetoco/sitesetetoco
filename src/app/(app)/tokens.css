@@ -76,7 +76,7 @@
   --color-foco-inverso: #d9a644; /* sobre superfícies escuras, via `.superficie-escura` */
 
   /* ===== TIPOGRAFIA: tamanho ===== */
-  /* Escala única da loja inteira (checkout incluído): xs…3xl + mini. */
+  /* Escala única da loja inteira (checkout incluído): xs…4xl + mini. */
   --text-mini: 0.625rem; /* 10px: rótulo em caixa alta, sempre com texto pleno ao lado */
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
@@ -85,6 +85,7 @@
   --text-xl: 1.25rem;
   --text-2xl: 1.5rem;
   --text-3xl: 1.875rem;
+  --text-4xl: 2.5rem; /* 40px: só o título do hero (o teto do clamp de home.html .hero-copy h1) */
 
   /* ===== TIPOGRAFIA: peso ===== */
   --font-weight-regular: 400;

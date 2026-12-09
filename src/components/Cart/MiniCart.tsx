@@ -19,6 +19,7 @@ import { useHydrated } from '@/utilities/useHydrated'
 
 import { CartLine } from './CartLine'
 import { CartLoadError } from './CartLoadError'
+import { ITEM_ADDED, useItemAdded } from './itemAdded'
 import { CheckoutButton, CheckoutLockedReason, SubtotalAnnouncer } from './CartSummary'
 import { usePurchasedCartLeaving } from './PurchasedCartWatch'
 import { useCartActions } from './useCartActions'
@@ -29,6 +30,8 @@ const CART_PATH = '/carrinho'
 
 /** Atraso para fechar ao tirar o mouse (hover intent do protótipo). */
 const HOVER_CLOSE_MS = 220
+/** Aberto por um item adicionado: fecha sozinho depois disto, se o cliente não está nele. */
+export const ADDED_CLOSE_MS = 5000
 
 /**
  * O painel nunca passa da tela: mede no máximo o que sobra abaixo da barra de
@@ -162,18 +165,49 @@ function MiniCartToggle({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') close()
     }
-    const onPointerDown = (event: PointerEvent) => {
+    // Clique ou foco fora (o Tab depois de adicionar: o painel aberto pela adição não
+    // tinha o foco, então o `onBlur` não o fecha) — o painel não cobre o que vem.
+    const onOutside = (event: Event) => {
       if (!wrapRef.current?.contains(event.target as Node)) close()
     }
     document.addEventListener('keydown', onKeyDown)
-    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('pointerdown', onOutside)
+    document.addEventListener('focusin', onOutside)
     return () => {
       document.removeEventListener('keydown', onKeyDown)
-      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('pointerdown', onOutside)
+      document.removeEventListener('focusin', onOutside)
     }
   }, [open, close])
 
   React.useEffect(() => () => clearTimeout(closeTimer.current), [])
+
+  // Item adicionado (card, página do produto): o painel abre perto do carrinho,
+  // sem tirar o foco do botão que adicionou, e fecha sozinho em 5 s, como o
+  // aberto pelo mouse (o clique no botão do carrinho o fixa); com o mouse ou o
+  // foco nele, fica. O leitor de tela ouve o aviso numa região que já existe (a
+  // que nasce com o texto não é anunciada); limpa antes de escrever, para o
+  // mesmo aviso de novo também ser dito.
+  const [added, setAdded] = React.useState('')
+  const addedTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useItemAdded(() => {
+    clearTimeout(closeTimer.current)
+    openedByHover.current = true
+    setOpen(true)
+    setAdded('')
+    clearTimeout(addedTimer.current)
+    // O aviso tem prazo próprio: o mouse no carrinho cancela o fechamento, não a limpeza.
+    addedTimer.current = setTimeout(() => {
+      setAdded(ITEM_ADDED)
+      addedTimer.current = setTimeout(() => setAdded(''), ADDED_CLOSE_MS)
+    }, 50)
+    closeTimer.current = setTimeout(() => {
+      const wrap = wrapRef.current
+      if (wrap?.matches(':hover') || wrap?.contains(document.activeElement)) return
+      close()
+    }, ADDED_CLOSE_MS)
+  })
+  React.useEffect(() => () => clearTimeout(addedTimer.current), [])
 
   return (
     <div
@@ -197,6 +231,9 @@ function MiniCartToggle({
         if (next && !event.currentTarget.contains(next)) close()
       }}
     >
+      <p data-slot="item-added" role="status" className="sr-only">
+        {added}
+      </p>
       <Button
         ref={buttonRef}
         variant="link"
@@ -213,6 +250,7 @@ function MiniCartToggle({
         onClick={() => {
           // Aberto pelo mouse, o clique fixa o painel; aberto pelo clique, fecha.
           if (open && !openedByHover.current) return close()
+          clearTimeout(closeTimer.current)
           openedByHover.current = false
           setOpen(true)
         }}

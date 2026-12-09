@@ -75,15 +75,19 @@ export function ShowcaseGrid({
 
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-center gap-3 lg:flex-nowrap lg:gap-6">
+      {/* Celular: título e "Ver todos" na 1ª linha e as abas abaixo, quebrando só entre
+          elas (antes o "Ver todos" caía no meio das abas). A partir de lg, tudo numa
+          linha, como o `.bs-head` do protótipo. Sem rolagem lateral: a aba cortada pela
+          borda teria menos de 44 px de alvo. */}
+      <div className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 lg:flex lg:gap-6">
         <h2
           id={headingId}
-          className="w-full font-display text-lg font-semiforte text-texto-primario lg:w-auto lg:text-xl"
+          className="col-start-1 row-start-1 font-display text-lg font-semiforte text-texto-primario lg:text-xl"
         >
           {title}
         </h2>
         {showTabs ? (
-          <fieldset className="flex flex-1 flex-wrap gap-2">
+          <fieldset className="col-span-2 row-start-2 flex min-w-0 flex-wrap gap-2 lg:flex-1">
             <legend className="sr-only">Filtrar por categoria</legend>
             {[ALL, ...categories].map((category) => {
               const checked = selected === category
@@ -117,7 +121,7 @@ export function ShowcaseGrid({
         {viewAllLabel ? (
           <Link
             href="/shop"
-            className="ml-auto inline-flex min-h-11 items-center gap-1.5 text-sm font-semiforte whitespace-nowrap text-texto-secundario transicao-suave hover:text-destaque-texto"
+            className="col-start-2 row-start-1 inline-flex min-h-11 items-center gap-1.5 justify-self-end lg:ml-auto text-sm font-semiforte whitespace-nowrap text-texto-secundario transicao-suave hover:text-destaque-texto"
           >
             {viewAllLabel}
             <Icon name="arrowRight" />

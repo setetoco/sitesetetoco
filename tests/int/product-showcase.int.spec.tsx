@@ -267,6 +267,21 @@ describe('productShowcase: abas por categoria', () => {
     ).toBeNull()
   })
 
+  test('celular: título e "Ver todos" na 1ª linha; as abas abaixo, sem o "Ver todos" no meio delas', () => {
+    // antes, as abas quebravam em 3 linhas com o "Ver todos" no meio delas
+    render(view(block(), { mode: 'picked', products })!)
+    const group = screen.getByRole('group', { name: 'Filtrar por categoria' })
+    const head = group.parentElement!
+    expect(head.className.split(' ')).toEqual(expect.arrayContaining(['grid', 'lg:flex']))
+    const link = screen.getByRole('link', { name: 'Ver todos' })
+    expect(link.className.split(' ')).toEqual(
+      expect.arrayContaining(['col-start-2', 'row-start-1']),
+    )
+    expect(group.className.split(' ')).toEqual(
+      expect.arrayContaining(['col-span-2', 'row-start-2', 'flex-wrap']),
+    )
+  })
+
   test('até 4 categorias nas abas (como o protótipo)', () => {
     const many = ['Firmas', 'Guias', 'Pedrarias', 'Velas', 'Pingentes'].map((category, i) =>
       product({ id: i + 1, title: `Item ${i}`, slug: `item-${i}`, category }),

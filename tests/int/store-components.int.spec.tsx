@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import React from 'react'
 import { renderToString } from 'react-dom/server'
 import Link from 'next/link'
@@ -622,6 +622,38 @@ describe('ProductCard', () => {
     expect(button.className.split(' ')).toContain('bg-acao-primaria')
     fireEvent.click(button)
     expect(onAdd).toHaveBeenCalledTimes(1)
+  })
+
+  test('ação no toque: abaixo do preço, fora da foto; com mouse, sobre o rodapé da foto', () => {
+    // no celular o botão sempre visível cobria um terço da foto
+    render(
+      <>
+        <ProductCard name="Vela" href="/p/vela" cents={1290} onAddToCart={vi.fn()} />
+        <ProductCard name="Guia" href="/p/guia" cents={1290} availability="hasOptions" />
+      </>,
+    )
+    const actions = [
+      screen.getByRole('button', { name: 'Adicionar ao carrinho' }),
+      screen.getByRole('link', { name: 'Ver opções' }),
+    ]
+    for (const action of actions) {
+      const card = action.closest('article')!
+      expect(action.closest('[data-slot="card-media"]')).toBeNull()
+      // ordem de leitura: nome e preço antes da ação
+      const price = within(card).getAllByText(/R\$/)[0]!
+      expect(price.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(card.className.split(' ')).toEqual(
+        expect.arrayContaining(['grid', 'grid-rows-[auto_1fr_auto]']),
+      )
+      expect(action.className.split(' ')).toEqual(
+        expect.arrayContaining([
+          'row-start-3',
+          '[@media(hover:hover)]:row-start-1',
+          '[@media(hover:hover)]:col-start-1',
+          '[@media(hover:hover)]:self-end',
+        ]),
+      )
+    }
   })
 
   test('selo fica sobre a foto', () => {

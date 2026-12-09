@@ -155,6 +155,27 @@ describe('ProductSpecs', () => {
     ])
   })
 
+  test('divisória inteira: a linha do rótulo e a do valor são uma só, na base do par, e o texto fica na mesma linha de base', () => {
+    // com a borda no dt e no dd, o vão entre as colunas cortava a divisória em duas
+    render(<ProductSpecs rows={specRows(full, null)} />)
+    const terms = within(document.querySelector('dl')!).getAllByRole('term')
+    for (const term of terms) {
+      const row = term.parentElement!
+      expect(row.tagName).toBe('DIV')
+      expect(row.querySelector('dd')).toBe(term.nextElementSibling)
+      expect(row.className.split(' ')).toEqual(
+        expect.arrayContaining(['col-span-2', 'grid-cols-subgrid', 'items-baseline']),
+      )
+      expect(term.className).not.toMatch(/\bborder-b\b/)
+      expect(term.nextElementSibling!.className).not.toMatch(/\bborder-b\b/)
+    }
+    // divisória entre as linhas, nunca depois da última
+    expect(terms.slice(0, -1).every((t) => t.parentElement!.className.includes('border-b'))).toBe(
+      true,
+    )
+    expect(terms.at(-1)!.parentElement!.className).toMatch(/\blast:border-b-0\b/)
+  })
+
   test('sem linhas: nenhuma ficha', () => {
     const { container } = render(<ProductSpecs rows={[]} />)
     expect(container.innerHTML).toBe('')

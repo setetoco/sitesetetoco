@@ -42,6 +42,8 @@ export function ProductCardSkeleton({ className }: { className?: string }) {
           <SkeletonText className="text-xs" bar="h-2.5 w-24" />
         </div>
       </div>
+      {/* No toque, o botão do card fica abaixo do preço (CARD_ACTION_CLASS); com mouse, sobre a foto. */}
+      <div className="esqueleto mx-3 mb-3 h-11 rounded-controle md:mx-4 md:mb-4 [@media(hover:hover)]:hidden" />
     </div>
   )
 }

@@ -45,10 +45,24 @@ const STATUS = {
   hasOptions: { badge: undefined, action: 'Ver opções' },
 } as const
 
-/** Ação por cima da foto: no rodapé dela, acima do link esticado (o card tem `group`). */
+/**
+ * Grade do card: foto (linha 1), texto (linha 2, cresce) e ação (linha 3). A foto
+ * fica na célula 1 × 1 de forma explícita, para a ação com mouse poder dividir a
+ * mesma célula. O card tem `group` (hover e foco mostram a ação).
+ */
+// minmax(0, 1fr): a coluna nunca mede o conteúdo mínimo (um nome longo alargaria o card)
+export const CARD_GRID_CLASS = 'grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto]'
+export const CARD_MEDIA_CLASS = 'relative col-start-1 row-start-1'
+
+/**
+ * Ação do card, acima do link esticado (z-index), depois do nome e do preço na
+ * leitura. No toque, sempre visível na base do card, abaixo do preço (por cima
+ * da foto, cobria um terço dela). Com mouse, por cima do rodapé da foto e só no
+ * hover ou no foco, como o protótipo.
+ */
 export const CARD_ACTION_CLASS = cn(
-  'absolute inset-x-2.5 bottom-2.5 z-sobre-link text-sm',
-  // Com mouse, aparece no hover ou no foco (como o protótipo); no toque, sempre.
+  'relative z-sobre-link row-start-3 mx-3 mb-3 text-sm md:mx-4 md:mb-4',
+  '[@media(hover:hover)]:col-start-1 [@media(hover:hover)]:row-start-1 [@media(hover:hover)]:m-2.5 [@media(hover:hover)]:self-end',
   '[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100',
 )
 
@@ -97,11 +111,12 @@ export function ProductCard({
   return (
     <article
       className={cn(
-        'group relative flex h-full flex-col overflow-hidden rounded-cartao border border-borda-padrao bg-superficie-cartao transicao-suave hover:shadow-sobreposto',
+        'group relative h-full overflow-hidden rounded-cartao border border-borda-padrao bg-superficie-cartao transicao-suave hover:shadow-sobreposto',
+        CARD_GRID_CLASS,
         className,
       )}
     >
-      <div data-slot="card-media" className="relative">
+      <div data-slot="card-media" className={CARD_MEDIA_CLASS}>
         <StoreImage usage={imageUsage} image={image} fallbackLabel={name} preload={preload} />
         {shownBadge ? (
           // Sem eventos: o clique no selo passa para o link do card.
@@ -113,40 +128,8 @@ export function ProductCard({
           </Badge>
         ) : null}
         {corner}
-        {availability === 'hasOptions' ? (
-          // A variação se escolhe na página do produto: o card só leva até lá.
-          <Button asChild variant="primary" size="md" className={CARD_ACTION_CLASS}>
-            <Link href={href} aria-describedby={nameId}>
-              {status.action}
-            </Link>
-          </Button>
-        ) : onAddToCart ? (
-          <Button
-            variant="primary"
-            size="md"
-            disabled={soldOut}
-            pending={pending}
-            onClick={add}
-            // Na grade, todos os botões têm o mesmo nome: a descrição diz qual produto.
-            aria-describedby={nameId}
-            // Celular estreito: só "Adicionar" visível; o nome segue completo (WCAG 2.5.3).
-            aria-label={availability === 'available' && !pending ? status.action : undefined}
-            // Sem JavaScript o botão não faria nada: some (o card segue levando ao
-            // produto). "Esgotado" fica: é o estado, não uma ação.
-            className={cn(CARD_ACTION_CLASS, !soldOut && 'noscript:hidden')}
-          >
-            {availability === 'available' ? (
-              <>
-                <span className="sm:hidden">Adicionar</span>
-                <span className="hidden sm:inline">{status.action}</span>
-              </>
-            ) : (
-              status.action
-            )}
-          </Button>
-        ) : null}
       </div>
-      <div className="flex flex-1 flex-col gap-1 p-3 md:p-4">
+      <div className="row-start-2 flex flex-col gap-1 p-3 md:p-4">
         {category ? (
           <span className="text-xs font-semiforte tracking-marcador text-texto-secundario uppercase">
             {category}
@@ -185,6 +168,38 @@ export function ProductCard({
           </p>
         </div>
       </div>
+      {availability === 'hasOptions' ? (
+        // A variação se escolhe na página do produto: o card só leva até lá.
+        <Button asChild variant="primary" size="md" className={CARD_ACTION_CLASS}>
+          <Link href={href} aria-describedby={nameId}>
+            {status.action}
+          </Link>
+        </Button>
+      ) : onAddToCart ? (
+        <Button
+          variant="primary"
+          size="md"
+          disabled={soldOut}
+          pending={pending}
+          onClick={add}
+          // Na grade, todos os botões têm o mesmo nome: a descrição diz qual produto.
+          aria-describedby={nameId}
+          // Celular estreito: só "Adicionar" visível; o nome segue completo (WCAG 2.5.3).
+          aria-label={availability === 'available' && !pending ? status.action : undefined}
+          // Sem JavaScript o botão não faria nada: some (o card segue levando ao
+          // produto). "Esgotado" fica: é o estado, não uma ação.
+          className={cn(CARD_ACTION_CLASS, !soldOut && 'noscript:hidden')}
+        >
+          {availability === 'available' ? (
+            <>
+              <span className="sm:hidden">Adicionar</span>
+              <span className="hidden sm:inline">{status.action}</span>
+            </>
+          ) : (
+            status.action
+          )}
+        </Button>
+      ) : null}
     </article>
   )
 }

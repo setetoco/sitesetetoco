@@ -3,7 +3,8 @@ import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 
 import { CartPage } from '@/components/Cart/CartPage.client'
-import { MiniCart } from '@/components/Cart/MiniCart'
+import { showItemAdded } from '@/components/Cart/itemAdded'
+import { ADDED_CLOSE_MS, MiniCart } from '@/components/Cart/MiniCart'
 import { PurchasedCartWatch } from '@/components/Cart/PurchasedCartWatch'
 import { useCartActions } from '@/components/Cart/useCartActions'
 import { formatBRL } from '@/lib/locale'
@@ -186,6 +187,82 @@ describe('botão do carrinho', () => {
     fireEvent.click(cartButton())
     expect(cartButton().getAttribute('aria-expanded')).toBe('true')
     expect(panel()).toBeTruthy()
+  })
+
+  test('item adicionado: o painel abre sem tirar o foco e o leitor ouve "Item adicionado ao carrinho.", sem toast', async () => {
+    // antes: só um toast no canto de baixo, longe do botão e do carrinho
+    renderMiniCart(cartWith(vela()))
+    const focused = document.activeElement
+    act(() => showItemAdded())
+    expect(cartButton().getAttribute('aria-expanded')).toBe('true')
+    expect(panel()).toBeTruthy()
+    expect(document.activeElement).toBe(focused)
+    await waitFor(() =>
+      expect(document.querySelector('[data-slot="item-added"]')?.textContent).toBe(
+        'Item adicionado ao carrinho.',
+      ),
+    )
+    expect(toasts.success).not.toHaveBeenCalled()
+  })
+
+  test('item adicionado: o painel fecha sozinho em 5 s (não fica cobrindo a página)', () => {
+    vi.useFakeTimers()
+    renderMiniCart(cartWith(vela()))
+    act(() => showItemAdded())
+    expect(cartButton().getAttribute('aria-expanded')).toBe('true')
+    act(() => vi.advanceTimersByTime(ADDED_CLOSE_MS - 1))
+    expect(cartButton().getAttribute('aria-expanded')).toBe('true')
+    act(() => vi.advanceTimersByTime(1))
+    expect(cartButton().getAttribute('aria-expanded')).toBe('false')
+  })
+
+  test('item adicionado e o cliente clica no carrinho: o painel fica (fixo, como pelo clique)', () => {
+    vi.useFakeTimers()
+    renderMiniCart(cartWith(vela()))
+    act(() => showItemAdded())
+    fireEvent.click(cartButton())
+    act(() => vi.advanceTimersByTime(ADDED_CLOSE_MS))
+    expect(cartButton().getAttribute('aria-expanded')).toBe('true')
+  })
+
+  test('item adicionado e o foco vai a outro lugar da página (Tab): o painel fecha na hora (não cobre o novo foco)', () => {
+    const outside = document.createElement('button')
+    document.body.append(outside)
+    renderMiniCart(cartWith(vela()))
+    act(() => showItemAdded())
+    expect(cartButton().getAttribute('aria-expanded')).toBe('true')
+    act(() => outside.focus())
+    expect(cartButton().getAttribute('aria-expanded')).toBe('false')
+    outside.remove()
+  })
+
+  test('item adicionado com o foco dentro do carrinho aos 5 s: o painel fica', () => {
+    vi.useFakeTimers()
+    renderMiniCart(cartWith(vela()))
+    act(() => showItemAdded())
+    act(() => cartButton().focus())
+    act(() => vi.advanceTimersByTime(ADDED_CLOSE_MS))
+    expect(cartButton().getAttribute('aria-expanded')).toBe('true')
+  })
+
+  test('item adicionado e o mouse entra no carrinho: o aviso sai em 5 s mesmo assim (não fica velho na região)', () => {
+    vi.useFakeTimers()
+    renderMiniCart(cartWith(vela()))
+    act(() => showItemAdded())
+    act(() => vi.advanceTimersByTime(50))
+    const region = document.querySelector('[data-slot="item-added"]')
+    expect(region?.textContent).toBe('Item adicionado ao carrinho.')
+    fireEvent.pointerEnter(region!.parentElement!, { pointerType: 'mouse' })
+    act(() => vi.advanceTimersByTime(ADDED_CLOSE_MS))
+    expect(region?.textContent).toBe('')
+    expect(cartButton().getAttribute('aria-expanded')).toBe('true')
+  })
+
+  test('item adicionado sem o mini-carrinho na tela (em /carrinho é link): vale o toast', () => {
+    nav.pathname = '/carrinho'
+    renderMiniCart(cartWith(vela()))
+    act(() => showItemAdded())
+    expect(toasts.success).toHaveBeenCalledWith('Item adicionado ao carrinho.')
   })
 
   test('contagem de milhar: o ponto de todas as contagens da loja, no nome e à vista', () => {
@@ -406,8 +483,13 @@ describe('painel: carregando e erro (spec "Carregando")', () => {
   test('carregando: "Carregando…" anunciado ao abrir, nunca "vazio"', async () => {
     savedCartPending()
     renderMiniCart()
-    // fechado, a região ainda não existe (nasce quando o cliente abre: é aí que anuncia)
-    expect(screen.queryByRole('status', { hidden: true })).toBeNull()
+    // fechado, a região ainda não existe (nasce quando o cliente abre: é aí que anuncia);
+    // a do "Item adicionado" é outra e fica sempre na página
+    expect(
+      screen
+        .queryAllByRole('status', { hidden: true })
+        .filter((el) => el.getAttribute('data-slot') !== 'item-added'),
+    ).toEqual([])
     const dialog = openPanel()
     // a região nasce vazia e o texto entra depois de montar (o leitor anuncia a mudança)
     const status = within(dialog).getByRole('status')

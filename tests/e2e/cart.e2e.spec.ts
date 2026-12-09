@@ -123,7 +123,7 @@ async function openProduct(page: Page, product = GUIDE, query = `?variacao=${SMA
 /** "Adicionar ao carrinho" da página do produto: o aviso de sucesso e a contagem do cabeçalho. */
 async function addOnProductPage(page: Page, count: number) {
   await buyButton(page).click()
-  await expect(page.getByText('Item adicionado ao carrinho.').first()).toBeVisible()
+  await expect(page.locator('[data-slot="item-added"]')).toHaveText('Item adicionado ao carrinho.')
   await expect(headerCart(page)).toHaveAccessibleName(`Carrinho, ${itemsLabel(count)}`)
 }
 
@@ -302,9 +302,9 @@ test.describe('carrinho em 1440 px', () => {
     page,
   }) => {
     const { list, order } = await threeLinesInCartPage(page)
-    // Os avisos de "adicionado" saem antes: o de "removido" fica sozinho na tela (o
-    // sonner só desmonta a lista de avisos, e com ela o que guardou, com o último).
-    await expect(page.getByText('Item adicionado ao carrinho.')).toHaveCount(0, { timeout: 10_000 })
+    // "Item adicionado" não é toast (é a região do mini-carrinho): o de "removido" é o
+    // único aviso do sonner na tela.
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
 
     // Remover a do meio: o foco vai ao nome da próxima (é o nome que o sonner guarda
     // quando o foco entra no aviso).
@@ -1102,8 +1102,6 @@ test.describe('mini-carrinho: o painel nunca passa da tela', () => {
     await openCategory(page)
     await addOnCard(page, YELLOW.title, 1)
     await addOnCard(page, BLUE.title, 2)
-    // O aviso "Item adicionado" fica por cima de tudo no pé da tela enquanto dura: mede sem ele.
-    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 })
     const panel = miniCart(page)
     const list = panel.getByRole('list', { name: 'Itens do carrinho' })
     const scrolls = () => panel.evaluate((el) => el.scrollHeight > el.clientHeight)

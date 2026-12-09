@@ -15,6 +15,7 @@ import {
 import { idOf } from '@/lib/product/stock'
 import type { Cart } from '@/payload-types'
 
+import { showItemAdded } from './itemAdded'
 import { useCartState } from './useCartState'
 
 type ItemRef = { product?: unknown; variant?: unknown }
@@ -377,7 +378,7 @@ export function useCartActions({ holdsPurchased = false }: { holdsPurchased?: bo
         },
         { afterRestore: true },
       )
-      if (ok && !options.quiet) toast.success('Item adicionado ao carrinho.')
+      if (ok && !options.quiet) showItemAdded()
       return ok
     },
     [run],

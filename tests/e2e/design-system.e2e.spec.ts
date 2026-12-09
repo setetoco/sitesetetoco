@@ -76,6 +76,34 @@ test.describe('/design-system', () => {
     expect(Math.abs((card?.width ?? 0) - (skeleton?.width ?? -99))).toBeLessThanOrEqual(1)
   })
 
+  test('no toque (sem hover), o skeleton também tem a linha do botão do card, do mesmo tamanho e no mesmo lugar', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+    })
+    const page = await context.newPage()
+    await page.goto(url, { waitUntil: 'networkidle' })
+    // O nome de cada card quebra diferente no celular: compara só a linha do botão
+    // (altura e distância até o pé do card), que é o que o toque acrescenta.
+    const article = page.locator('#conteudo article').first()
+    const card = await article.boundingBox()
+    const action = await article.locator(':scope > :last-child').boundingBox()
+    const skeleton = await page.locator('[data-slot="card-skeleton"]').first().boundingBox()
+    const bar = await page
+      .locator('[data-slot="card-skeleton"] > :last-child')
+      .first()
+      .boundingBox()
+    expect(bar?.height ?? 0).toBeGreaterThan(0)
+    expect(Math.abs((action?.height ?? 0) - (bar?.height ?? -99))).toBeLessThanOrEqual(1)
+    const below = (box: typeof card, inner: typeof card) =>
+      (box?.y ?? 0) + (box?.height ?? 0) - ((inner?.y ?? 0) + (inner?.height ?? 0))
+    expect(Math.abs(below(card, action) - below(skeleton, bar))).toBeLessThanOrEqual(1)
+    await context.close()
+  })
+
   test('foto que falha (mesmo antes da hidratação) vira o substituto, nunca imagem quebrada', async ({
     page,
   }) => {

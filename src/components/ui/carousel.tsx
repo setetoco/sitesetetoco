@@ -236,15 +236,30 @@ function useCarouselAutoplay(): CarouselAutoplay {
   return useCarousel().autoplay
 }
 
-/** Pausa visível do autoplay (WCAG 2.2.2). Sem autoplay, não aparece. */
+/**
+ * Pausa visível do autoplay (WCAG 2.2.2). Sem autoplay, não aparece.
+ * Botão de ícone redondo de 44 px, com o fundo escuro do hero (o ícone creme segue
+ * visível sobre uma foto clara do painel): não disputa com o conteúdo; o nome
+ * ("Pausar"/"Reproduzir") vem do rótulo.
+ */
 function CarouselPlayPause({ className }: { className?: string }) {
   const { available, playing, toggle } = useCarouselAutoplay()
   if (!available) return null
+  const label = playing ? 'Pausar' : 'Reproduzir'
 
   return (
-    <Button variant="secondary" size="md" className={className} onClick={toggle}>
+    <Button
+      variant="link"
+      size="clear"
+      aria-label={label}
+      title={label}
+      className={cn(
+        'size-11 rounded-pill border border-borda-sobre-inverso bg-superficie-inversa text-texto-inverso no-underline hover:bg-superficie-inversa-realce hover:text-texto-inverso',
+        className,
+      )}
+      onClick={toggle}
+    >
       <Icon name={playing ? 'pause' : 'play'} />
-      {playing ? 'Pausar' : 'Reproduzir'}
     </Button>
   )
 }

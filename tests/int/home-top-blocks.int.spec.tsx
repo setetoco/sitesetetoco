@@ -264,6 +264,36 @@ describe('heroOrixas: texto fixo + carrossel dos Orixás', () => {
     expect(screen.getByRole('button', { name: 'Pausar' })).toBeTruthy()
   })
 
+  test('"Pausar" é botão de ícone discreto (44 px, redondo, fundo escuro próprio): não disputa com o hero e segue visível sobre foto clara', () => {
+    render(HeroOrixasBlock({ ...hero(), ...noShowcase }))
+    const pause = screen.getByRole('button', { name: 'Pausar' })
+    // o nome vem do aria-label; o texto não aparece
+    expect(pause.textContent?.trim()).toBe('')
+    expect(pause.className.split(' ')).toEqual(
+      expect.arrayContaining([
+        'size-11',
+        'rounded-pill',
+        'border-borda-sobre-inverso',
+        'bg-superficie-inversa',
+      ]),
+    )
+    expect(pause.className).not.toMatch(/\bbg-superficie-cartao\b/)
+  })
+
+  test('título do protótipo: 24 px no celular, 30 px no lg e 40 px no xl (clamp 26–40 de home.html)', () => {
+    render(HeroOrixasBlock({ ...hero(), ...noShowcase }))
+    expect(screen.getByRole('heading', { level: 1 }).className.split(' ')).toEqual(
+      expect.arrayContaining(['text-2xl', 'lg:text-3xl', 'xl:text-4xl']),
+    )
+  })
+
+  test('botão principal em pílula, como o `.hero-cta` do protótipo', () => {
+    render(HeroOrixasBlock({ ...hero(), hasShowcase: true, showcaseMode: 'picked' }))
+    expect(screen.getByRole('link', { name: 'Ver destaques' }).className.split(' ')).toContain(
+      'rounded-pill',
+    )
+  })
+
   test('sem o bloco de produtos na página, o botão principal não aparece; o link secundário sim', () => {
     render(HeroOrixasBlock({ ...hero(), ...noShowcase }))
     expect(screen.queryByRole('link', { name: /Ver destaques|Ver mais vendidos/ })).toBeNull()

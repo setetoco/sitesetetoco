@@ -3,7 +3,11 @@
 import { Badge } from '@/components/store/Badge'
 import { ExampleSeal } from '@/components/store/ExampleSeal'
 import { Price } from '@/components/store/Price'
-import { CARD_ACTION_CLASS } from '@/components/store/ProductCard'
+import {
+  CARD_ACTION_CLASS,
+  CARD_GRID_CLASS,
+  CARD_MEDIA_CLASS,
+} from '@/components/store/ProductCard'
 import { Button } from '@/components/ui/button'
 import { Icon, type IconName } from '@/components/ui/icon'
 import { Illustration } from '@/components/ui/illustration'
@@ -11,6 +15,7 @@ import { toast } from '@/components/ui/sonner'
 import { CATEGORY_ICONS, DEFAULT_CATEGORY_ICON } from '@/lib/categoryIcons'
 import { LOCALE } from '@/lib/locale'
 import type { ProductShowcaseBlock } from '@/payload-types'
+import { cn } from '@/utilities/cn'
 
 export type ExampleCard = NonNullable<ProductShowcaseBlock['exampleCards']>[number]
 
@@ -79,8 +84,13 @@ export function ExampleProductCard({
   const badge = card.badge || discountLabel(card.cents, card.oldCents)
 
   return (
-    <article className="group relative flex h-full flex-col overflow-hidden rounded-cartao border border-borda-padrao bg-superficie-cartao">
-      <div className="relative">
+    <article
+      className={cn(
+        'group relative h-full overflow-hidden rounded-cartao border border-borda-padrao bg-superficie-cartao',
+        CARD_GRID_CLASS,
+      )}
+    >
+      <div className={CARD_MEDIA_CLASS}>
         {/* `.p-media` do protótipo: o desenho da categoria no lugar da foto (que o exemplo nunca
             tem): gradiente creme-50 → creme-100 e traço marrom 700 (o mesmo da fileira de categorias) */}
         <div
@@ -102,19 +112,8 @@ export function ExampleProductCard({
           </div>
         ) : null}
         <ExampleSeal show />
-        <Button
-          variant="primary"
-          size="md"
-          onClick={() => toast.success('Este é um cartão de exemplo.')}
-          // Celular estreito: só "Adicionar" visível; o nome segue completo (como o ProductCard).
-          aria-label="Adicionar ao carrinho"
-          className={CARD_ACTION_CLASS}
-        >
-          <span className="sm:hidden">Adicionar</span>
-          <span className="hidden sm:inline">Adicionar ao carrinho</span>
-        </Button>
       </div>
-      <div className="flex flex-1 flex-col gap-1 p-3 md:p-4">
+      <div className="row-start-2 flex flex-col gap-1 p-3 md:p-4">
         {card.category ? (
           <span className="text-xs font-semiforte tracking-marcador text-texto-secundario uppercase">
             {card.category}
@@ -139,6 +138,17 @@ export function ExampleProductCard({
         </div>
         {soldCount ? <SoldBar {...soldCount} /> : null}
       </div>
+      <Button
+        variant="primary"
+        size="md"
+        onClick={() => toast.success('Este é um cartão de exemplo.')}
+        // Celular estreito: só "Adicionar" visível; o nome segue completo (como o ProductCard).
+        aria-label="Adicionar ao carrinho"
+        className={CARD_ACTION_CLASS}
+      >
+        <span className="sm:hidden">Adicionar</span>
+        <span className="hidden sm:inline">Adicionar ao carrinho</span>
+      </Button>
     </article>
   )
 }

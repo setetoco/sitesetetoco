@@ -10,7 +10,7 @@ import { filesUnder, GUARDED } from '../helpers/guarded'
  * Exceção: `token-ok: <motivo>` na própria linha.
  */
 
-// escala de tamanho de texto dos tokens (tokens.css: xs…3xl + mini)
+// escala de tamanho de texto dos tokens (tokens.css: xs…4xl + mini)
 const TEXT_SIZES = new Set<string>([
   'xs',
   'sm',
@@ -19,6 +19,7 @@ const TEXT_SIZES = new Set<string>([
   'xl',
   '2xl',
   '3xl',
+  '4xl',
   ...TOKEN_SCALES.text,
 ])
 const RADII = new Set<string>([...TOKEN_SCALES.radius, 'full', 'none'])
@@ -164,7 +165,7 @@ describe('o guarda de escala reconhece', () => {
     'className="shadow p-2"',
     'className="shadow-[0_1px_2px]"',
     'box-shadow: 0 1px 2px black;',
-    'className="text-4xl"',
+    'className="text-5xl"',
     'className="text-[13px]"',
     'font-size: 4rem;',
     'className="font-semibold"',
