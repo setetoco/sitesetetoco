@@ -9,7 +9,7 @@ import { Shipping } from '@/globals/Shipping'
 import { cepSchema } from '@/lib/brFields'
 import { getShippingSettings } from '@/lib/shipping/getShippingSettings'
 import { MAX_HANDLING_DAYS, SHIPPING_SERVICES } from '@/lib/shipping/services'
-import type { Shipping as ShippingDoc } from '@/payload-types'
+import type { Shipping as ShippingDoc, User } from '@/payload-types'
 import config from '@/payload.config'
 
 /**
@@ -119,6 +119,29 @@ describe('global shipping no banco de teste', () => {
       payload.updateGlobal({ slug: 'shipping', data: valid, overrideAccess: false }),
     )
     expect(error).toBeInstanceOf(Forbidden)
+  })
+
+  // P-1703: a cliente logada também leva 403 (o CEP de origem não vai a ninguém além do admin)
+  test('cliente logada não lê nem edita o global (403)', async () => {
+    const customer = {
+      id: 999_999,
+      email: 'cliente@exemplo.com.br',
+      roles: ['customer'],
+      collection: 'users',
+    } as unknown as User
+    const read = await errorOf(
+      payload.findGlobal({ slug: 'shipping', overrideAccess: false, user: customer }),
+    )
+    expect(read).toBeInstanceOf(Forbidden)
+    const update = await errorOf(
+      payload.updateGlobal({
+        slug: 'shipping',
+        data: valid,
+        overrideAccess: false,
+        user: customer,
+      }),
+    )
+    expect(update).toBeInstanceOf(Forbidden)
   })
 
   test('CEP de origem com máscara é gravado só com dígitos', async () => {
