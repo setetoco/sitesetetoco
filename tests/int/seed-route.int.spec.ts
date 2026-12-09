@@ -8,7 +8,7 @@ import { POST } from '@/app/(app)/next/seed/route'
  * Etapa 6, tarefa 12: o botão "Carregar dados de exemplo" do painel chama esta
  * rota. O seed grava com `disableRevalidate` (fora do Next, revalidar lança
  * erro), então é a rota que limpa o cache do que o seed mexe: cabeçalho,
- * rodapé, categorias, vitrine e a home. Só depois do seed dar certo.
+ * rodapé, categorias, vitrine e a home. Sempre depois do seed, deu certo ou não.
  */
 
 const mocks = vi.hoisted(() => ({
@@ -56,13 +56,20 @@ describe('rota do seed: cache depois dos dados de exemplo', () => {
     }
   })
 
-  test('seed com erro: 500 e nada é limpo (o cache antigo segue valendo)', async () => {
+  // P-2034: o seed não tem transação (as fotos do Cloudinary não voltam); se falhar no meio,
+  // parte já foi apagada. O cache é limpo mesmo assim, senão o dev mostra o que não existe mais.
+  test('seed com erro: 500 e o cache é limpo mesmo assim (o seed pode ter apagado parte)', async () => {
     mocks.seed.mockRejectedValueOnce(new Error('falhou'))
     const response = await POST()
     expect(response.status).toBe(500)
     expect(mocks.error).toHaveBeenCalledTimes(1)
-    expect(tag).not.toHaveBeenCalled()
-    expect(path).not.toHaveBeenCalled()
+    expect(tag.mock.calls.map(([name]) => name)).toEqual([
+      'global_header',
+      'global_footer',
+      'categories',
+      'home-showcase',
+    ])
+    expect(path.mock.calls).toEqual([['/']])
   })
 
   test('sem admin: 403 e nem o seed roda', async () => {

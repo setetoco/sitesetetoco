@@ -26,20 +26,10 @@ export async function POST(): Promise<Response> {
   }
 
   try {
-    // Create a Payload request object to pass to the Local API for transactions
-    // At this point you should pass in a user, locale, and any other context you need for the Local API
+    // Objeto de requisição do Payload para a API local (transações), com o usuário.
     const payloadReq = await createLocalReq({ user }, payload)
 
     await seed({ payload, req: payloadReq })
-
-    // O seed grava com `disableRevalidate` (fora do Next, revalidar lança erro):
-    // aqui, numa rota do Next, limpa o que ele mexeu (tags de `getCachedGlobal`,
-    // `getCategories` e `getShowcase`) e a home; senão o site segue com o cache antigo.
-    revalidateStoreTag('global_header')
-    revalidateStoreTag('global_footer')
-    revalidateStoreTag('categories')
-    revalidateStoreTag('home-showcase')
-    revalidatePath('/')
 
     return Response.json({ success: true })
   } catch (e) {
@@ -48,5 +38,15 @@ export async function POST(): Promise<Response> {
       ...safeErrorFields(e),
     })
     return new Response('Error seeding data.', { status: 500 })
+  } finally {
+    // O seed grava com `disableRevalidate` (fora do Next, revalidar lança erro):
+    // aqui, numa rota do Next, limpa o que ele mexeu (tags de `getCachedGlobal`,
+    // `getCategories` e `getShowcase`) e a home; senão o site segue com o cache antigo.
+    // Também na falha (P-2034): sem transação, o seed pode ter apagado parte antes de parar.
+    revalidateStoreTag('global_header')
+    revalidateStoreTag('global_footer')
+    revalidateStoreTag('categories')
+    revalidateStoreTag('home-showcase')
+    revalidatePath('/')
   }
 }
