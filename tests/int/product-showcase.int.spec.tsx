@@ -267,18 +267,30 @@ describe('productShowcase: abas por categoria', () => {
     ).toBeNull()
   })
 
-  test('celular: título e "Ver todos" na 1ª linha; as abas abaixo, sem o "Ver todos" no meio delas', () => {
-    // antes, as abas quebravam em 3 linhas com o "Ver todos" no meio delas
+  test('em toda tela: título e "Ver todos" na 1ª linha, as abas abaixo; a ordem do Tab é a da tela', () => {
+    // antes, no celular o "Ver todos" aparecia antes das abas e o Tab chegava nele depois
+    // (decisão do dono, 09/12/2026: o mesmo desenho no computador)
     render(view(block(), { mode: 'picked', products })!)
     const group = screen.getByRole('group', { name: 'Filtrar por categoria' })
     const head = group.parentElement!
-    expect(head.className.split(' ')).toEqual(expect.arrayContaining(['grid', 'lg:flex']))
+    const heading = within(head).getByRole('heading', { level: 2 })
     const link = screen.getByRole('link', { name: 'Ver todos' })
+    // título → "Ver todos" → abas, no documento como na tela
+    const after = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(after(heading, link)).toBe(true)
+    expect(after(link, group)).toBe(true)
+    // a mesma grade em toda largura (nada muda o lugar no lg)
+    expect(head.className.split(' ')).toContain('grid')
+    expect(head.className).not.toMatch(/\blg:(flex|grid|order|col|row)/)
     expect(link.className.split(' ')).toEqual(
       expect.arrayContaining(['col-start-2', 'row-start-1']),
     )
     expect(group.className.split(' ')).toEqual(
       expect.arrayContaining(['col-span-2', 'row-start-2', 'flex-wrap']),
+    )
+    expect(`${link.className} ${group.className}`).not.toMatch(
+      /\blg:(order|col|row|flex-1|ml-auto)/,
     )
   })
 

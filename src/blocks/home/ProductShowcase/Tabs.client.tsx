@@ -75,19 +75,29 @@ export function ShowcaseGrid({
 
   return (
     <>
-      {/* Celular: título e "Ver todos" na 1ª linha e as abas abaixo, quebrando só entre
-          elas (antes o "Ver todos" caía no meio das abas). A partir de lg, tudo numa
-          linha, como o `.bs-head` do protótipo. Sem rolagem lateral: a aba cortada pela
-          borda teria menos de 44 px de alvo. */}
-      <div className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 lg:flex lg:gap-6">
+      {/* Em toda tela: título e "Ver todos" na 1ª linha e as abas abaixo, quebrando só
+          entre elas. A ordem do documento é a da tela (título, "Ver todos", abas): o Tab
+          e o leitor de tela seguem o que se vê (decisão do dono, 09/12/2026; antes, no
+          celular, o "Ver todos" vinha antes das abas na tela e depois delas no Tab). Sem
+          rolagem lateral: a aba cortada pela borda teria menos de 44 px de alvo. */}
+      <div className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 lg:gap-x-6">
         <h2
           id={headingId}
           className="col-start-1 row-start-1 font-display text-lg font-semiforte text-texto-primario lg:text-xl"
         >
           {title}
         </h2>
+        {viewAllLabel ? (
+          <Link
+            href="/shop"
+            className="col-start-2 row-start-1 inline-flex min-h-11 items-center gap-1.5 justify-self-end text-sm font-semiforte whitespace-nowrap text-texto-secundario transicao-suave hover:text-destaque-texto"
+          >
+            {viewAllLabel}
+            <Icon name="arrowRight" />
+          </Link>
+        ) : null}
         {showTabs ? (
-          <fieldset className="col-span-2 row-start-2 flex min-w-0 flex-wrap gap-2 lg:flex-1">
+          <fieldset className="col-span-2 row-start-2 flex min-w-0 flex-wrap gap-2">
             <legend className="sr-only">Filtrar por categoria</legend>
             {[ALL, ...categories].map((category) => {
               const checked = selected === category
@@ -117,15 +127,6 @@ export function ShowcaseGrid({
               )
             })}
           </fieldset>
-        ) : null}
-        {viewAllLabel ? (
-          <Link
-            href="/shop"
-            className="col-start-2 row-start-1 inline-flex min-h-11 items-center gap-1.5 justify-self-end lg:ml-auto text-sm font-semiforte whitespace-nowrap text-texto-secundario transicao-suave hover:text-destaque-texto"
-          >
-            {viewAllLabel}
-            <Icon name="arrowRight" />
-          </Link>
         ) : null}
       </div>
       {cards.kind === 'real' ? <CartAddProvider>{grid}</CartAddProvider> : grid}
