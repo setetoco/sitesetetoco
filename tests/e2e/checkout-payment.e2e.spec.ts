@@ -238,7 +238,9 @@ test.describe('Pagamento do checkout', () => {
       await page.goto(pagamento)
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pagamento')
       const footer = (await page.locator('footer').boundingBox())!
-      expect(footer.y).toBeLessThan(900 - footer.height)
+      // Inteiro na 1ª tela; com a página curta ele encosta no fim dela (o `body` ocupa a tela
+      // toda e o `main` cresce: camada 5), então a borda de baixo pode ser a própria dobra.
+      expect(footer.y).toBeLessThanOrEqual(900 - footer.height)
     } finally {
       await context.close()
     }
