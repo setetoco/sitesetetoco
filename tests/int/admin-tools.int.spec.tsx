@@ -6,8 +6,12 @@ import { LivePreviewListener } from '@/components/LivePreviewListener'
 
 const auth = vi.hoisted(() => ({ user: null as unknown }))
 vi.mock('@/providers/Auth', () => ({ useAuth: () => ({ user: auth.user }) }))
+const barProps = vi.hoisted(() => ({ current: {} as Record<string, unknown> }))
 vi.mock('@payloadcms/admin-bar', () => ({
-  PayloadAdminBar: ({ logo }: { logo: React.ReactNode }) => <div data-testid="barra">{logo}</div>,
+  PayloadAdminBar: (props: { logo: React.ReactNode }) => {
+    barProps.current = props
+    return <div data-testid="barra">{props.logo}</div>
+  },
 }))
 vi.mock('@payloadcms/live-preview-react', () => ({
   RefreshRouteOnSave: () => <div data-testid="ouvinte" />,
@@ -39,6 +43,18 @@ describe('barra do admin', () => {
     auth.user = { id: 1, roles: ['admin'] }
     render(<AdminBar />)
     expect((await screen.findByTestId('barra')).textContent).toBe('Painel')
+  })
+
+  test('admin: login lido no mesmo endereço da página (com ou sem www), sem faixa vazia em volta', async () => {
+    auth.user = { id: 1, roles: ['admin'] }
+    render(<AdminBar />)
+    const bar = await screen.findByTestId('barra')
+    // '' = caminho relativo: o `/api/users/me` vai para onde a loja abriu, com o cookie
+    expect(barProps.current.cmsURL).toBe('')
+    // o espaço é da barra: se ela não aparecer, nada de faixa escura de 16 px
+    for (let el = bar.parentElement; el; el = el.parentElement) {
+      expect(el.className).not.toMatch(/\bp[ytb]?-/)
+    }
   })
 })
 
