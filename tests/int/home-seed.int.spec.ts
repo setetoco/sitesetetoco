@@ -210,10 +210,14 @@ describe('seedHome: cabeçalho e rodapé', () => {
     expect(header.extras).toMatchObject({ showFavorites: true, isExample: true })
     expect(header.extras?.exampleWhatsapp).toBeTruthy()
     expect(header.searchSuggestions?.isExample).toBe(true)
-    expect(header.searchSuggestions?.recent?.map((r) => r.term)).toEqual([
+    expect(header.searchSuggestions?.terms?.map((r) => r.term)).toEqual([
       'firma iemanjá',
       'ametista',
       'óleo de alecrim',
+      'Firmas',
+      'Pingentes',
+      'Pedras naturais',
+      'Kits',
     ])
   })
 

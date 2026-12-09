@@ -366,17 +366,25 @@ describe('busca (paleta)', () => {
 
   test('sugestões: um toque busca o termo', () => {
     renderHeader({
-      searchSuggestions: { recent: [{ term: 'ametista' }], popular: [{ term: 'Firmas' }] },
+      searchSuggestions: { terms: [{ term: 'ametista' }, { term: 'Firmas' }] },
     })
     fireEvent.click(desktopSearch())
-    expect(screen.getByRole('list', { name: 'Buscas recentes' })).not.toBeNull()
+    // um grupo só, "Sugestões": o painel não sabe o que foi buscado (nada de "recentes" inventado)
+    const list = screen.getByRole('list', { name: 'Sugestões' })
+    expect(
+      within(list)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['ametista', 'Firmas'])
+    expect(screen.queryByText('Buscas recentes')).toBeNull()
+    expect(screen.queryByText('Mais buscados')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Firmas' }))
     expect(nav.push).toHaveBeenCalledExactlyOnceWith('/shop?q=Firmas')
   })
 
   test('sugestões de exemplo: no desenvolvimento com selo; em produção não aparecem', () => {
     const header = {
-      searchSuggestions: { recent: [{ term: 'ametista' }], popular: [], isExample: true },
+      searchSuggestions: { terms: [{ term: 'ametista' }], isExample: true },
     }
     renderHeader(header)
     fireEvent.click(desktopSearch())
@@ -386,7 +394,7 @@ describe('busca (paleta)', () => {
     renderHeader(header, true)
     fireEvent.click(desktopSearch())
     expect(screen.queryByRole('button', { name: 'ametista' })).toBeNull()
-    expect(screen.queryByText('Buscas recentes')).toBeNull()
+    expect(screen.queryByText('Sugestões')).toBeNull()
   })
 })
 
@@ -748,20 +756,20 @@ describe('busca (paleta): resultados ao vivo', () => {
   })
 
   test('sugestões do painel só com o campo vazio (ou só espaços); abaixo de 2 letras a lista some', async () => {
-    renderHeader({ searchSuggestions: { recent: [{ term: 'ametista' }], popular: [] } })
+    renderHeader({ searchSuggestions: { terms: [{ term: 'ametista' }] } })
     fireEvent.click(desktopSearch())
-    expect(screen.queryByRole('list', { name: 'Buscas recentes' })).not.toBeNull()
+    expect(screen.queryByRole('list', { name: 'Sugestões' })).not.toBeNull()
     await type('og')
-    expect(screen.queryByRole('list', { name: 'Buscas recentes' })).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Sugestões' })).toBeNull()
     await wait(200)
     await answer(0, three)
     expect(results()).not.toBeNull()
     await type('o')
     expect(results()).toBeNull()
     await type('')
-    expect(screen.queryByRole('list', { name: 'Buscas recentes' })).not.toBeNull()
+    expect(screen.queryByRole('list', { name: 'Sugestões' })).not.toBeNull()
     await type('   ')
-    expect(screen.queryByRole('list', { name: 'Buscas recentes' })).not.toBeNull()
+    expect(screen.queryByRole('list', { name: 'Sugestões' })).not.toBeNull()
   })
 
   test('abaixo de 2 letras a resposta antiga é descartada: "og" → "o" → "ox" não ressuscita a lista do "og"', async () => {

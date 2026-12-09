@@ -107,11 +107,10 @@ describe('global header: campos do conteúdo', () => {
     expectExample(extras.fields)
   })
 
-  test('searchSuggestions: buscas recentes e mais buscadas', () => {
+  test('searchSuggestions: uma lista só de termos (Sugestões)', () => {
     const search = group(Header.fields, 'searchSuggestions')
-    for (const name of ['recent', 'popular']) {
-      expect(named(array(search.fields, name).fields, 'term').type).toBe('text')
-    }
+    expect(named(array(search.fields, 'terms').fields, 'term').type).toBe('text')
+    expect(search.fields.map((f) => ('name' in f ? f.name : null))).toEqual(['terms', 'isExample'])
     expectExample(search.fields)
   })
 })
@@ -166,7 +165,7 @@ describe('global header no banco de teste', () => {
         megaMenus: [],
         institutional: { columns: [], isExample: false },
         extras: { showFavorites: false, exampleWhatsapp: null, isExample: false },
-        searchSuggestions: { recent: [], popular: [], isExample: false },
+        searchSuggestions: { terms: [], isExample: false },
       },
       context: { disableRevalidate: true },
     })

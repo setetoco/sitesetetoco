@@ -139,17 +139,14 @@ export const Header: GlobalConfig = {
       label: 'Sugestões da busca',
       fields: [
         {
-          name: 'recent',
+          name: 'terms',
           type: 'array',
-          label: 'Buscas recentes',
-          labels: { singular: 'Busca', plural: 'Buscas' },
-          fields: [{ name: 'term', type: 'text', label: 'Termo', required: true }],
-        },
-        {
-          name: 'popular',
-          type: 'array',
-          label: 'Mais buscados',
-          labels: { singular: 'Busca', plural: 'Buscas' },
+          label: 'Sugestões',
+          labels: { singular: 'Termo', plural: 'Termos' },
+          admin: {
+            description:
+              'Termos que a busca mostra com o campo vazio, na ordem desta lista. Um toque busca o termo.',
+          },
           fields: [{ name: 'term', type: 'text', label: 'Termo', required: true }],
         },
         isExampleField(),

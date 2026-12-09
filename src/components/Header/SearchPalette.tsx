@@ -191,8 +191,8 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
   const groups =
     showSuggestions && term === ''
       ? [
-          { id: 'recentes', label: 'Buscas recentes', terms: suggestions?.recent ?? [] },
-          { id: 'populares', label: 'Mais buscados', terms: suggestions?.popular ?? [] },
+          // Um grupo só: o painel não sabe o que cada cliente buscou (decisão do dono, 09/12/2026).
+          { id: 'sugestoes', label: 'Sugestões', terms: suggestions?.terms ?? [] },
         ].filter((group) => group.terms.length > 0)
       : []
 

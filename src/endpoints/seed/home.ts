@@ -217,8 +217,7 @@ export function headerData({
     },
     extras: { showFavorites: true, exampleWhatsapp: EXAMPLE_WHATSAPP, isExample: true },
     searchSuggestions: {
-      recent: EXAMPLE_SEARCH.recent.map((term) => ({ term })),
-      popular: EXAMPLE_SEARCH.popular.map((term) => ({ term })),
+      terms: EXAMPLE_SEARCH.map((term) => ({ term })),
       isExample: true,
     },
   }

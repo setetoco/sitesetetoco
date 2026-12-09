@@ -57,10 +57,15 @@ export const EXAMPLE_ANNOUNCEMENTS: NonNullable<Header['announcements']> = [
 ]
 
 /** Sugestões da busca (paleta de comando, home.html L1781–1795). */
-export const EXAMPLE_SEARCH = {
-  recent: ['firma iemanjá', 'ametista', 'óleo de alecrim'],
-  popular: ['Firmas', 'Pingentes', 'Pedras naturais', 'Kits'],
-}
+export const EXAMPLE_SEARCH = [
+  'firma iemanjá',
+  'ametista',
+  'óleo de alecrim',
+  'Firmas',
+  'Pingentes',
+  'Pedras naturais',
+  'Kits',
+]
 
 type ExampleMenu = {
   columns: { title: string; links: string[] }[]

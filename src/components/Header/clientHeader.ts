@@ -84,8 +84,7 @@ export function toClientHeader(header: Header, isProduction: boolean): Header {
     searchSuggestions:
       searchSuggestions && isVisible(searchSuggestions.isExample, env)
         ? {
-            recent: (searchSuggestions.recent ?? []).map(({ id, term }) => ({ id, term })),
-            popular: (searchSuggestions.popular ?? []).map(({ id, term }) => ({ id, term })),
+            terms: (searchSuggestions.terms ?? []).map(({ id, term }) => ({ id, term })),
             isExample: searchSuggestions.isExample,
           }
         : undefined,

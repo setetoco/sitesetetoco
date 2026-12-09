@@ -2606,13 +2606,10 @@ export interface Header {
     isExample?: boolean | null;
   };
   searchSuggestions?: {
-    recent?:
-      | {
-          term: string;
-          id?: string | null;
-        }[]
-      | null;
-    popular?:
+    /**
+     * Termos que a busca mostra com o campo vazio, na ordem desta lista. Um toque busca o termo.
+     */
+    terms?:
       | {
           term: string;
           id?: string | null;
@@ -2869,13 +2866,7 @@ export interface HeaderSelect<T extends boolean = true> {
   searchSuggestions?:
     | T
     | {
-        recent?:
-          | T
-          | {
-              term?: T;
-              id?: T;
-            };
-        popular?:
+        terms?:
           | T
           | {
               term?: T;
