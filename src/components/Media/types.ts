@@ -1,5 +1,5 @@
 import type { StaticImageData } from 'next/image'
-import type { ElementType, Ref } from 'react'
+import type { ElementType } from 'react'
 
 import type { Media as MediaType } from '@/payload-types'
 
@@ -12,11 +12,10 @@ export interface Props {
   imgClassName?: string
   onClick?: () => void
   onLoad?: () => void
-  priority?: boolean // for NextImage only
-  ref?: Ref<HTMLImageElement | HTMLVideoElement | null>
+  /** Foto da primeira dobra (LCP): baixa antes do resto. */
+  preload?: boolean
   resource?: MediaType | string | number // for Payload media
   size?: string // for NextImage only
   src?: StaticImageData // for static media
-  videoClassName?: string
   width?: number
 }

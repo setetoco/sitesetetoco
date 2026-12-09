@@ -2,24 +2,16 @@ import React, { Fragment } from 'react'
 
 import type { Props } from './types'
 
-import { Image } from './Image'
-import { Video } from './Video'
+import { MediaImage } from './Image'
 
+/** Foto da coleção de mídia (molduras do template: heros, blocos). Sai com a P-1309. */
 export const Media: React.FC<Props> = (props) => {
-  const { className, htmlElement = 'div', resource } = props
-
-  const isVideo = typeof resource === 'object' && resource?.mimeType?.includes('video')
-  const Tag = (htmlElement as any) || Fragment
+  const { className, htmlElement = 'div' } = props
+  const Tag: React.ElementType = htmlElement || Fragment
 
   return (
-    <Tag
-      {...(htmlElement !== null
-        ? {
-            className,
-          }
-        : {})}
-    >
-      {isVideo ? <Video {...props} /> : <Image {...props} />}
+    <Tag {...(htmlElement !== null ? { className } : {})}>
+      <MediaImage {...props} />
     </Tag>
   )
 }
