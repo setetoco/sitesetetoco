@@ -56,6 +56,7 @@ Versões lidas de `node_modules` em 08/12/2026. Onde o `package.json` usa `^`, a
 | Configuração | Onde | Por quê |
 | --- | --- | --- |
 | `experimental.globalNotFound` | `next.config.ts` | O app tem duas root layouts (loja e painel); o 404 de endereço sem rota é `src/app/global-not-found.tsx`, com CSS e fontes próprios para o painel não carregar os da loja |
+| `experimental.turbopackServerFastRefresh: false` (o `pnpm dev` mostra "⨯") | `withPayload` do `@payloadcms/next`, não o nosso `next.config.ts` | O Payload desliga de propósito ("Server fast refresh breaks HMR"; ainda assim no 3.95.0). Só o `next dev`; não mexer enquanto o Payload desligar |
 | `experimental.inlineCss` | `next.config.ts` | Só no build de produção: o CSS vem dentro do HTML, e o 1º desenho no celular lento não espera o arquivo de estilos (P-1101; produto 2,23 s, home 1,49 s). Custos: quem volta baixa os estilos de novo em cada página, o painel também recebe o CSS dele dentro do HTML, e a opção é experimental (rever a cada atualização do Next). O `tests/perf/not-found.prod.spec.ts` prova pelo conteúdo que o CSS da loja não entra no painel |
 | `src/app/(app)/[slug]` com `force-dynamic` | `src/app/(app)/[slug]/page.tsx` | No Next 16.4, ISR + `notFound()` recarregava em laço |
 | `reactStrictMode` | `next.config.ts` | Efeitos rodam duas vezes no dev; o carrinho tem um contorno só fora de produção ([carrinho](../03-arquitetura/fluxos/carrinho.md)) |

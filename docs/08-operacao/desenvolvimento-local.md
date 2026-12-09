@@ -8,7 +8,7 @@
 | Item | Versão | Onde está escrito |
 | --- | --- | --- |
 | Node.js | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | `engines` do `package.json` |
-| pnpm | 12.25.1, fixo | `packageManager` do `package.json`: um pnpm mais velho baixa e roda essa versão sozinho ([ADR 0002](../10-decisoes/adr/0002-fixar-versao-do-pnpm.md)) |
+| pnpm | 12.25.1, fixo | `packageManager` do `package.json`: um pnpm mais velho baixa e roda essa versão sozinho ([ADR 0002](../10-decisoes/adr/0002-fixar-versao-do-pnpm.md)), mas sem o binário nativo (aviso "pnpm is running through Node.js"). Instalar o global já na versão fixa e com o script dele liberado: `npm install -g pnpm@12.25.1 --allow-scripts=pnpm` |
 | Postgres | 18, local | [banco e migrações](banco-e-migracoes.md) |
 | Contas de teste | Mercado Pago, Cloudinary, Melhor Envio sandbox | [lançamento](../02-planejamento/lancamento.md) para as reais |
 
