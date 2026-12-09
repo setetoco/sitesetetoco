@@ -258,3 +258,11 @@ describe('home: SEO', () => {
     expect(JSON.stringify(meta)).not.toMatch(/payload/i)
   })
 })
+
+describe('página do painel fora da home', () => {
+  test('sem hero: o título da página é o h1', async () => {
+    db.pages = [home({ id: 2, slug: 'contato', title: 'Contato', layout: [] })]
+    await renderPage('contato')
+    expect(screen.getByRole('heading', { level: 1, name: 'Contato' })).toBeTruthy()
+  })
+})

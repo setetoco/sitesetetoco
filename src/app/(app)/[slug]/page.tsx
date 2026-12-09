@@ -12,7 +12,7 @@ import { generateMeta } from '@/utilities/generateMeta'
 import configPromise from '@payload-config'
 import { getPayload } from 'payload'
 import { notFound } from 'next/navigation'
-import React from 'react'
+import React, { cache } from 'react'
 
 /**
  * Sempre por requisição (Next 16.4): gerada sob demanda (ISR), uma página que não
@@ -31,9 +31,7 @@ type Args = {
 export default async function Page({ params }: Args) {
   const { slug = 'home' } = await params
 
-  const page = await queryPageBySlug({
-    slug,
-  })
+  const page = await queryPageBySlug(slug)
 
   if (!page && slug === 'home') {
     // home ainda não publicada no painel: nunca uma página em branco
@@ -74,9 +72,17 @@ export default async function Page({ params }: Args) {
     )
   }
 
+  // Sem hero, ninguém traz o título: ele vira o h1 da página.
+  const hasHero = Boolean(hero?.type && hero.type !== 'none')
   return (
     <article className="pt-16 pb-24">
-      <RenderHero {...hero} />
+      {hasHero ? (
+        <RenderHero {...hero} />
+      ) : (
+        <h1 className="container mb-8 font-display text-2xl font-semiforte leading-titulo text-texto-primario md:text-3xl">
+          {page.title}
+        </h1>
+      )}
       <RenderBlocks blocks={layout} />
     </article>
   )
@@ -85,9 +91,7 @@ export default async function Page({ params }: Args) {
 export async function generateMetadata({ params }: Args): Promise<Metadata> {
   const { slug = 'home' } = await params
 
-  const page = await queryPageBySlug({
-    slug,
-  })
+  const page = await queryPageBySlug(slug)
 
   // sem página, vale o título padrão do layout (nome da loja)
   if (!page) return {}
@@ -95,7 +99,8 @@ export async function generateMetadata({ params }: Args): Promise<Metadata> {
   return generateMeta({ doc: page })
 }
 
-const queryPageBySlug = async ({ slug }: { slug: string }) => {
+/** Uma leitura por requisição: a página e os metadados pedem a mesma (`cache` do React). */
+const queryPageBySlug = cache(async (slug: string) => {
   // Rascunho só para administrador logado: o cookie do modo rascunho sozinho não basta.
   const draft = await isAdminPreview()
 
@@ -120,4 +125,4 @@ const queryPageBySlug = async ({ slug }: { slug: string }) => {
   })
 
   return result.docs?.[0] || null
-}
+})
