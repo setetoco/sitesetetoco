@@ -59,9 +59,9 @@ export const RichText: React.FC<Props> = (props) => {
       converters={allConverters}
       className={cn(
         {
-          'container ': enableGutter,
+          container: enableGutter,
           'max-w-none': !enableGutter,
-          'mx-auto prose md:prose-md ': enableProse,
+          'mx-auto prose': enableProse,
         },
         className,
       )}
