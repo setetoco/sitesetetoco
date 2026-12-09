@@ -7,6 +7,7 @@ import { Icon } from '@/components/ui/icon'
 import { stockKeyOf, totalsByStockKey } from '@/lib/cart/rules'
 import type { Cart } from '@/payload-types'
 
+import { addButtonProps } from './itemAdded'
 import { useCartActions } from './useCartActions'
 
 type Props = {
@@ -57,6 +58,7 @@ export function AddToCart({ productId, variantId, inventory, soldOut }: Props) {
         aria-disabled={soldOut || allInCart || undefined}
         pending={pending}
         onClick={() => void add(item)}
+        {...addButtonProps(!soldOut && !allInCart)}
         className={soldOut ? 'w-full' : 'w-full noscript:hidden'}
       >
         {soldOut ? (

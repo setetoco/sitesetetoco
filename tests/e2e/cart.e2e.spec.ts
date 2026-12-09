@@ -143,6 +143,9 @@ async function addOnCard(page: Page, title: string, count: number) {
   await expectHydrated(button)
   await button.click()
   await expect(headerCart(page)).toHaveAccessibleName(`Carrinho, ${itemsLabel(count)}`)
+  // A adição termina (o painel já abriu por ela): com o painel aberto antes, o
+  // clique não o fecha, e um Esc logo depois seria desfeito pela adição chegando.
+  await expect(card(page, title).locator('[aria-busy="true"]')).toHaveCount(0)
 }
 
 /** Vai para `/carrinho` pelo mini-carrinho ("Ver carrinho completo"): o carrinho segue na memória. */

@@ -25,6 +25,8 @@ import {
 import type { ProductPageData } from '@/lib/product/types'
 import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
 
+import { NOT_FOUND_TITLE } from '../../siteMetadata'
+
 type SearchParams = Record<string, string | string[] | undefined>
 
 type Args = {
@@ -90,7 +92,8 @@ export default async function ProductPage({ params, searchParams }: Args) {
 export async function generateMetadata({ params }: Args): Promise<Metadata> {
   const { slug } = await params
   const data = await loadProduct(slug)
-  if (!data) notFound()
+  // A página chama o notFound(); aqui só o título da aba do 404.
+  if (!data) return { title: NOT_FOUND_TITLE }
 
   // O título do SEO vale inteiro; sem o nome da loja (o seed grava só o do produto), ganha
   // "| <loja>", como toda página da loja.

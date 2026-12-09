@@ -4,8 +4,9 @@ import { FIXTURE_PRODUCTS } from '../helpers/catalogFixtures'
 
 /**
  * 404 da loja no build de produção (`pnpm test:perf`): o `notFound()` do
- * `[slug]` e o da página do produto (slug inexistente ou rascunho) precisam
- * responder 404 com a página da loja (cabeçalho e rodapé) e ficar parados, sem
+ * `[slug]`, o da página do produto (slug inexistente ou rascunho) e o da
+ * categoria precisam responder 404 com a página da loja (cabeçalho e rodapé),
+ * com a aba "Página não encontrada | <loja>", e ficar parados, sem
  * recarregar em laço; o produto à venda responde 200, também sem laço. E o
  * painel (/admin), que carrega os 404 acima das duas root layouts no próprio
  * bundle, não pode citar nem baixar o CSS e as fontes da loja (com qualquer nome
@@ -16,7 +17,12 @@ const bySlug = (slug: string) => FIXTURE_PRODUCTS.find((item) => item.slug === s
 /** Produto simples à venda e o rascunho do catálogo do e2e (tests/helpers/catalogFixtures.ts). */
 const SIMPLE = bySlug('e2e-catalogo-01')
 const DRAFT = bySlug('e2e-catalogo-15')
-const NOT_FOUND_PATHS = ['/nao-existe', '/produto/nao-existe', `/produto/${DRAFT.slug}`]
+const NOT_FOUND_PATHS = [
+  '/nao-existe',
+  '/produto/nao-existe',
+  `/produto/${DRAFT.slug}`,
+  '/categoria/nao-existe',
+]
 
 /**
  * Abre o endereço e fica 4 s olhando: o laço de recarga aparecia em menos de 1 s
@@ -64,6 +70,7 @@ for (const path of NOT_FOUND_PATHS) {
     await watchLoad(page, url, 404, async () => {
       await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR')
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Página não encontrada')
+      await expect(page).toHaveTitle('Página não encontrada | Loja 7 Toco')
       await expect(page.getByRole('banner')).toBeVisible()
       await expect(page.getByRole('contentinfo', { name: 'Rodapé' })).toBeVisible()
     })

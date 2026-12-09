@@ -3,7 +3,7 @@ import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 
 import { CartPage } from '@/components/Cart/CartPage.client'
-import { showItemAdded } from '@/components/Cart/itemAdded'
+import { addButtonProps, showItemAdded } from '@/components/Cart/itemAdded'
 import { ADDED_CLOSE_MS, MiniCart } from '@/components/Cart/MiniCart'
 import { PurchasedCartWatch } from '@/components/Cart/PurchasedCartWatch'
 import { useCartActions } from '@/components/Cart/useCartActions'
@@ -1146,5 +1146,73 @@ describe('painel: o novo subtotal é anunciado', () => {
     expect(announcers()).toHaveLength(0)
     await act(async () => answer(cartWith(vela(2))))
     expect(announced()).toBe('')
+  })
+})
+
+/**
+ * Revisão visual, lote 2: com o painel aberto por uma adição, clicar em outro
+ * "Adicionar" era um clique fora: o painel fechava e reabria quando a adição
+ * voltava do servidor (piscava). O "Adicionar" que adiciona de fato
+ * (`addButtonProps`) não fecha o painel pelo clique; pelo Tab, sim.
+ */
+describe('painel aberto e outro "Adicionar"', () => {
+  /** Um "Adicionar" da página (card ou produto), fora do carrinho. */
+  function addButton(adds = true) {
+    const button = document.body.appendChild(document.createElement('button'))
+    for (const [name, value] of Object.entries(addButtonProps(adds)))
+      button.setAttribute(name, value)
+    button.appendChild(document.createElement('span'))
+    onTestFinished(() => button.remove())
+    return button
+  }
+
+  test('clique ou toque nele: o painel não fecha (antes fechava e reabria)', () => {
+    renderMiniCart(cartWith(vela()))
+    act(() => showItemAdded())
+    const other = addButton()
+    // o clique cai no texto de dentro do botão; o foco vai para o botão
+    fireEvent.pointerDown(other.firstChild!)
+    act(() => other.focus())
+    expect(cartButton().getAttribute('aria-expanded')).toBe('true')
+  })
+
+  test('clique perto do fim dos 5 s: o prazo recomeça (o antigo não fecha no meio da adição)', () => {
+    vi.useFakeTimers()
+    renderMiniCart(cartWith(vela()))
+    act(() => showItemAdded())
+    act(() => vi.advanceTimersByTime(ADDED_CLOSE_MS - 100))
+    const other = addButton()
+    fireEvent.pointerDown(other)
+    act(() => other.focus())
+    act(() => vi.advanceTimersByTime(ADDED_CLOSE_MS - 1))
+    expect(cartButton().getAttribute('aria-expanded')).toBe('true')
+    // a adição falhou (nenhum aviso): fecha no prazo novo
+    act(() => vi.advanceTimersByTime(1))
+    expect(cartButton().getAttribute('aria-expanded')).toBe('false')
+  })
+
+  test('clique sem foco (Safari) e, depois, o Tab até ele: fecha', () => {
+    renderMiniCart(cartWith(vela()))
+    act(() => showItemAdded())
+    const other = addButton()
+    fireEvent.pointerDown(other)
+    fireEvent.click(other)
+    expect(cartButton().getAttribute('aria-expanded')).toBe('true')
+    act(() => other.focus())
+    expect(cartButton().getAttribute('aria-expanded')).toBe('false')
+  })
+
+  test('Tab até ele (sem clique): fecha, como em qualquer ponto da página', () => {
+    renderMiniCart(cartWith(vela()))
+    act(() => showItemAdded())
+    act(() => addButton().focus())
+    expect(cartButton().getAttribute('aria-expanded')).toBe('false')
+  })
+
+  test('botão que não adiciona (esgotado): fecha, como qualquer clique fora', () => {
+    renderMiniCart(cartWith(vela()))
+    act(() => showItemAdded())
+    fireEvent.pointerDown(addButton(false))
+    expect(cartButton().getAttribute('aria-expanded')).toBe('false')
   })
 })

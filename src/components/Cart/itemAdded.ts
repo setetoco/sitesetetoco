@@ -34,3 +34,19 @@ export function useItemAdded(onAdded: () => void) {
     return () => window.removeEventListener(EVENT, listener)
   }, [])
 }
+
+const ADD_BUTTON_ATTR = 'data-adds-to-cart'
+
+/**
+ * Marca o botão que adiciona ao carrinho (o do card e o da página do produto),
+ * só enquanto ele adiciona de fato (`adds`; esgotado ou todo o estoque já no
+ * carrinho, não). Com o painel do mini-carrinho aberto, o clique nele não conta
+ * como clique fora: o painel fica, em vez de fechar e reabrir quando a adição
+ * volta do servidor (piscava).
+ */
+export const addButtonProps = (adds: boolean) => (adds ? { [ADD_BUTTON_ATTR]: '' } : {})
+
+/** O botão de adicionar marcado que contém o alvo do evento (ou ele mesmo), se houver. */
+export function addButtonOf(target: EventTarget | null): Element | null {
+  return target instanceof Element ? target.closest(`[${ADD_BUTTON_ATTR}]`) : null
+}

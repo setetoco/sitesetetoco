@@ -431,9 +431,9 @@ describe('404', () => {
     ).rejects.toThrow('NEXT_NOT_FOUND')
   })
 
-  test('slug inexistente → notFound (página e metadados)', async () => {
+  test('slug inexistente → notFound na página; a aba diz "Página não encontrada"', async () => {
     await expect(renderPage('nao-existe')).rejects.toThrow('NEXT_NOT_FOUND')
-    await expect(generateMetadata(args('nao-existe'))).rejects.toThrow('NEXT_NOT_FOUND')
+    expect(await generateMetadata(args('nao-existe'))).toEqual({ title: 'Página não encontrada' })
     // slug inventado não vira consulta (nem entrada no cache) da descrição
     expect(db.description).not.toHaveBeenCalled()
   })

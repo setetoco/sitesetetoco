@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { type ReactNode, useId, useState } from 'react'
 
+import { addButtonProps } from '@/components/Cart/itemAdded'
 import { Button } from '@/components/ui/button'
 import type { IconName } from '@/components/ui/icon'
 import { toast } from '@/components/ui/sonner'
@@ -195,6 +196,7 @@ export function ProductCard({
           disabled={soldOut}
           pending={pending}
           onClick={add}
+          {...addButtonProps(!soldOut)}
           // Na grade, todos os botões têm o mesmo nome: a descrição diz qual produto.
           aria-describedby={nameId}
           // Celular estreito: só "Adicionar" visível; o nome segue completo (WCAG 2.5.3).

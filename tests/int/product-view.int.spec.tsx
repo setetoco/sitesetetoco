@@ -3,6 +3,7 @@ import type { ComponentProps, ReactElement, ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { addButtonOf } from '@/components/Cart/itemAdded'
 import { ProductView } from '@/components/product/ProductView.client'
 import type { PageVariant, VariantGroup } from '@/lib/product/types'
 import type { Cart } from '@/payload-types'
@@ -271,6 +272,7 @@ describe('preço', () => {
     expect(badge().textContent).toBe('Esgotado')
     const button = screen.getByRole('button', { name: 'Esgotado' })
     expect(button.getAttribute('aria-disabled')).toBe('true')
+    expect(addButtonOf(button)).toBeNull()
     fireEvent.click(button)
     expect(added()).toEqual([])
   })
@@ -278,6 +280,9 @@ describe('preço', () => {
   test('comprável: o preço em texto-primario', () => {
     renderView(<ProductView data={product()} initialVariantId={7} />)
     expect(screen.getByText('R$ 24,90').className).toContain('text-texto-primario')
+    // o mini-carrinho aberto não fecha no clique do "Adicionar" (não pisca)
+    const add = screen.getByRole('button', { name: 'Adicionar ao carrinho' })
+    expect(addButtonOf(add)).toBe(add)
   })
 })
 
@@ -410,6 +415,7 @@ describe('botão de compra: estoque que já está no carrinho', () => {
     expect(added()).toEqual([{ product: 1, variant: 7 }])
     const button = await screen.findByRole('button', { name: ALL_IN_CART })
     expect(button.getAttribute('aria-disabled')).toBe('true')
+    expect(addButtonOf(button)).toBeNull()
   })
 
   test('a conta é da variação escolhida: o estoque da Verde no carrinho não trava a Azul', () => {

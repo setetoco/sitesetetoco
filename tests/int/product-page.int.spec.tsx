@@ -226,10 +226,10 @@ describe('leitura', () => {
     },
   )
 
-  test('produto que não existe (ou não pode aparecer) → 404, na página e nos metadados', async () => {
+  test('produto que não existe (ou não pode aparecer) → 404; a aba diz "Página não encontrada"', async () => {
     db.cached.mockResolvedValue(null)
     await expect(ProductPage(args('nao-existe'))).rejects.toThrow('NEXT_NOT_FOUND')
-    await expect(generateMetadata(args('nao-existe'))).rejects.toThrow('NEXT_NOT_FOUND')
+    expect(await generateMetadata(args('nao-existe'))).toEqual({ title: 'Página não encontrada' })
   })
 })
 

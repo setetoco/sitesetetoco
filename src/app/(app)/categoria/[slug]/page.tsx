@@ -13,6 +13,8 @@ import { safeErrorFields } from '@/lib/safeErrorFields'
 import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
 import { categoryHref } from '@/lib/catalog/href'
 
+import { NOT_FOUND_TITLE } from '../../siteMetadata'
+
 type Args = {
   params: Promise<{ slug: string }>
   searchParams: Promise<SearchParams>
@@ -81,7 +83,8 @@ export async function generateMetadata({ params, searchParams }: Args): Promise<
     return { robots: NOINDEX }
   }
   const { category, description } = loaded
-  if (!category) notFound()
+  // A página chama o notFound(); aqui só o título da aba do 404.
+  if (!category) return { title: NOT_FOUND_TITLE }
   const query = queryFor(loaded, search, false)
 
   const title = pageTitle(category.title, query.pagina)

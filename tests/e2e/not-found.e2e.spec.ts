@@ -31,13 +31,14 @@ for (const path of ['/a/b/c', '/shop/x/y']) {
   })
 }
 
-test('404 da loja (endereço de uma parte só, sem página): a aba diz "Página não encontrada | Loja 7 Toco"', async ({
-  page,
-}) => {
-  await page.goto(`${base}/nao-existe-esta-pagina`)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Página não encontrada')
-  await expect(page).toHaveTitle('Página não encontrada | Loja 7 Toco')
-})
+for (const path of ['/nao-existe-esta-pagina', '/produto/nao-existe', '/categoria/nao-existe']) {
+  test(`${path}: 404 e a aba diz "Página não encontrada | Loja 7 Toco"`, async ({ page }) => {
+    const response = await page.goto(`${base}${path}`)
+    expect(response?.status()).toBe(404)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Página não encontrada')
+    await expect(page).toHaveTitle('Página não encontrada | Loja 7 Toco')
+  })
+}
 
 for (const viewport of [
   { width: 1440, height: 900 },

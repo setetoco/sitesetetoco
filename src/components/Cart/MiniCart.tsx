@@ -19,7 +19,7 @@ import { useHydrated } from '@/utilities/useHydrated'
 
 import { CartLine } from './CartLine'
 import { CartLoadError } from './CartLoadError'
-import { ITEM_ADDED, useItemAdded } from './itemAdded'
+import { addButtonOf, ITEM_ADDED, useItemAdded } from './itemAdded'
 import { CheckoutButton, CheckoutLockedReason, SubtotalAnnouncer } from './CartSummary'
 import { usePurchasedCartLeaving } from './PurchasedCartWatch'
 import { useCartActions } from './useCartActions'
@@ -160,6 +160,16 @@ function MiniCartToggle({
     setOpen(false)
   }, [buttonRef])
 
+  /** Aberto por um item adicionado: fecha em 5 s, se o mouse ou o foco não estão nele. */
+  const closeAfterAdded = React.useCallback(() => {
+    clearTimeout(closeTimer.current)
+    closeTimer.current = setTimeout(() => {
+      const wrap = wrapRef.current
+      if (wrap?.matches(':hover') || wrap?.contains(document.activeElement)) return
+      close()
+    }, ADDED_CLOSE_MS)
+  }, [close])
+
   React.useEffect(() => {
     if (!open) return
     const onKeyDown = (event: KeyboardEvent) => {
@@ -167,18 +177,38 @@ function MiniCartToggle({
     }
     // Clique ou foco fora (o Tab depois de adicionar: o painel aberto pela adição não
     // tinha o foco, então o `onBlur` não o fecha) — o painel não cobre o que vem.
-    const onOutside = (event: Event) => {
-      if (!wrapRef.current?.contains(event.target as Node)) close()
+    // Exceção: o clique (ou toque) em outro "Adicionar" e o foco que ele leva ao
+    // botão; a adição renova o painel, que senão fecharia e reabriria (piscava).
+    // O prazo recomeça já no clique (o antigo não fecha no meio da adição; se ela
+    // falhar, o painel fecha nele). A marca vale até o `click` (o foco vem antes;
+    // no Safari ele não vem): o Tab até o botão, depois, fecha como em qualquer
+    // ponto da página.
+    let pressedAdd: Element | null = null
+    const outside = (event: Event) => !wrapRef.current?.contains(event.target as Node)
+    const onPointerDown = (event: Event) => {
+      pressedAdd = addButtonOf(event.target)
+      if (pressedAdd) closeAfterAdded()
+      else if (outside(event)) close()
+    }
+    const onFocusIn = (event: Event) => {
+      if (pressedAdd && pressedAdd === event.target) return
+      pressedAdd = null
+      if (outside(event)) close()
+    }
+    const onClick = () => {
+      pressedAdd = null
     }
     document.addEventListener('keydown', onKeyDown)
-    document.addEventListener('pointerdown', onOutside)
-    document.addEventListener('focusin', onOutside)
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('focusin', onFocusIn)
+    document.addEventListener('click', onClick)
     return () => {
       document.removeEventListener('keydown', onKeyDown)
-      document.removeEventListener('pointerdown', onOutside)
-      document.removeEventListener('focusin', onOutside)
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('focusin', onFocusIn)
+      document.removeEventListener('click', onClick)
     }
-  }, [open, close])
+  }, [open, close, closeAfterAdded])
 
   React.useEffect(() => () => clearTimeout(closeTimer.current), [])
 
@@ -201,11 +231,7 @@ function MiniCartToggle({
       setAdded(ITEM_ADDED)
       addedTimer.current = setTimeout(() => setAdded(''), ADDED_CLOSE_MS)
     }, 50)
-    closeTimer.current = setTimeout(() => {
-      const wrap = wrapRef.current
-      if (wrap?.matches(':hover') || wrap?.contains(document.activeElement)) return
-      close()
-    }, ADDED_CLOSE_MS)
+    closeAfterAdded()
   })
   React.useEffect(() => () => clearTimeout(addedTimer.current), [])
 

@@ -4,6 +4,7 @@ import { renderToString } from 'react-dom/server'
 import Link from 'next/link'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
+import { addButtonOf } from '@/components/Cart/itemAdded'
 import { toast } from '@/components/ui/sonner'
 
 import { Badge } from '@/components/store/Badge'
@@ -641,6 +642,8 @@ describe('ProductCard', () => {
     const button = screen.getByRole('button', { name: 'Adicionar ao carrinho' })
     expect(button.closest('a')).toBeNull()
     expect(button.className.split(' ')).toContain('bg-acao-primaria')
+    // o mini-carrinho aberto não fecha no clique dele (não pisca)
+    expect(addButtonOf(button)).toBe(button)
     fireEvent.click(button)
     expect(onAdd).toHaveBeenCalledTimes(1)
   })
@@ -721,6 +724,7 @@ describe('ProductCard', () => {
     ).toBeTruthy()
     const button = screen.getByRole('button', { name: 'Esgotado' })
     expect(button.getAttribute('aria-disabled')).toBe('true')
+    expect(addButtonOf(button)).toBeNull()
     fireEvent.click(button)
     expect(onAdd).not.toHaveBeenCalled()
   })
