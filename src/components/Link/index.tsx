@@ -4,6 +4,8 @@ import { Button, type ButtonProps } from '@/components/ui/button'
 import Link from 'next/link'
 import React from 'react'
 
+import { NEW_TAB_NOTICE } from '@/lib/newTab'
+
 type CMSLinkType = {
   appearance?: 'inline' | ButtonProps['variant']
   children?: React.ReactNode
@@ -55,6 +57,13 @@ export const CMSLink: React.FC<CMSLinkType> = (props) => {
 
   const size = appearance === 'link' ? 'clear' : sizeFromProps
   const newTabProps = newTab ? { rel: 'noopener noreferrer', target: '_blank' } : {}
+  // O espaço fica fora do `sr-only`: dentro dele o nome acessível cola no rótulo.
+  const newTabNotice = newTab ? (
+    <>
+      {' '}
+      <span className="sr-only">{NEW_TAB_NOTICE}</span>
+    </>
+  ) : null
 
   // Link solto (no texto rico): sem o visual do botão.
   if (appearance === 'inline') {
@@ -62,6 +71,7 @@ export const CMSLink: React.FC<CMSLinkType> = (props) => {
       <Link className={className} href={href} {...newTabProps}>
         {label}
         {children}
+        {newTabNotice}
       </Link>
     )
   }
@@ -71,6 +81,7 @@ export const CMSLink: React.FC<CMSLinkType> = (props) => {
       <Link href={href} {...newTabProps}>
         {label}
         {children}
+        {newTabNotice}
       </Link>
     </Button>
   )

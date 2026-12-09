@@ -13,6 +13,7 @@ import { brand } from '@/lib/brand'
 import { EXAMPLE_ITEM_TOAST, envOf, isExampleOnlyVisible } from '@/lib/example'
 import type { Header } from '@/payload-types'
 import { useAuth } from '@/providers/Auth'
+import { NEW_TAB_NOTICE } from '@/lib/newTab'
 import { cn } from '@/utilities/cn'
 import type { NavCategory } from '@/lib/catalog/getCategories'
 
@@ -122,7 +123,10 @@ export function MobileMenu({
           {label}
           <Icon
             name="chevronDown"
-            className={cn('ml-auto text-texto-secundario transicao-suave', isExpanded && 'rotate-180')}
+            className={cn(
+              'ml-auto text-texto-secundario transicao-suave',
+              isExpanded && 'rotate-180',
+            )}
           />
         </Button>
         <div id={subId} hidden={!isExpanded} className="relative bg-superficie-cartao">
@@ -260,7 +264,7 @@ export function MobileMenu({
                         className={row}
                       >
                         <Icon name="message" />
-                        WhatsApp — atendimento
+                        WhatsApp — atendimento <span className="sr-only">{NEW_TAB_NOTICE}</span>
                       </a>
                       <ExampleSeal
                         show={whatsapp.isExample}

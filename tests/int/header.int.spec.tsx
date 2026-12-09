@@ -147,7 +147,8 @@ describe('cabeçalho: logo e conta', () => {
 })
 
 describe('cabeçalho: WhatsApp e Favoritos', () => {
-  const whatsapp = () => screen.queryByRole('link', { name: 'Atendimento pelo WhatsApp' })
+  const whatsapp = () =>
+    screen.queryByRole('link', { name: 'Atendimento pelo WhatsApp (abre em nova aba)' })
 
   test('sem número real nem de exemplo: sem WhatsApp', () => {
     renderHeader()

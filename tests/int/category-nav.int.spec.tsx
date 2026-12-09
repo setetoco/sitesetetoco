@@ -564,7 +564,9 @@ describe('gaveta do celular', () => {
     expect(within(drawer).queryByText('Categorias')).toBeNull()
     expect(within(drawer).queryByRole('list', { name: 'Categorias' })).toBeNull()
     expect(within(drawer).getByRole('list', { name: 'Ajuda' })).toBeTruthy()
-    expect(within(drawer).getByRole('link', { name: 'WhatsApp — atendimento' })).toBeTruthy()
+    expect(
+      within(drawer).getByRole('link', { name: 'WhatsApp — atendimento (abre em nova aba)' }),
+    ).toBeTruthy()
   })
 
   test('sem categorias nem Ajuda: nenhuma navegação vazia', () => {
@@ -631,7 +633,9 @@ describe('gaveta do celular', () => {
     fireEvent.click(favorites)
     expect(success).toHaveBeenCalledExactlyOnceWith('Este é um item de exemplo.')
     success.mockRestore()
-    const whatsapp = within(drawer).getByRole('link', { name: 'WhatsApp — atendimento' })
+    const whatsapp = within(drawer).getByRole('link', {
+      name: 'WhatsApp — atendimento (abre em nova aba)',
+    })
     expect(whatsapp.getAttribute('href')).toBe('https://wa.me/5521912345678')
     for (const link of [favorites, whatsapp]) {
       expect(link.querySelector('[data-slot="example-seal"]')).toBeNull()
@@ -643,7 +647,9 @@ describe('gaveta do celular', () => {
     const { drawer } = renderDrawer({
       whatsapp: { href: 'https://wa.me/5521987654321', isExample: false },
     })
-    const whatsapp = within(drawer).getByRole('link', { name: 'WhatsApp — atendimento' })
+    const whatsapp = within(drawer).getByRole('link', {
+      name: 'WhatsApp — atendimento (abre em nova aba)',
+    })
     expect(whatsapp.parentElement!.querySelector('[data-slot="example-seal"]')).toBeNull()
     cleanup()
     const { drawer: none } = renderDrawer()

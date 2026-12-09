@@ -12,6 +12,7 @@ import { toast } from '@/components/ui/sonner'
 import { brand, buildWhatsappUrl, whatsappUrl } from '@/lib/brand'
 import { EXAMPLE_ITEM_TOAST, envOf, isExampleOnlyVisible } from '@/lib/example'
 import type { Header } from '@/payload-types'
+import { NEW_TAB_NOTICE } from '@/lib/newTab'
 import { cn } from '@/utilities/cn'
 import type { NavCategory } from '@/lib/catalog/getCategories'
 
@@ -52,7 +53,7 @@ function WhatsappLink({ href }: { href: string }) {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label="Atendimento pelo WhatsApp"
+      aria-label={`Atendimento pelo WhatsApp ${NEW_TAB_NOTICE}`}
       className={cn(actionButton, 'hidden lg:flex')}
     >
       <Icon name="message" size="md" />

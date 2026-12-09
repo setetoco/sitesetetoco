@@ -327,7 +327,7 @@ describe('FooterContent: rodapé do protótipo', () => {
 
   test('link externo abre em nova aba com rel seguro', () => {
     renderFooter(PROTOTYPE, false)
-    const whatsapp = screen.getByRole('link', { name: 'Fale no WhatsApp' })
+    const whatsapp = screen.getByRole('link', { name: 'Fale no WhatsApp (abre em nova aba)' })
     expect(whatsapp.getAttribute('target')).toBe('_blank')
     expect(whatsapp.getAttribute('rel')).toBe('noopener noreferrer')
   })
