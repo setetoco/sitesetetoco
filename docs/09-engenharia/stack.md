@@ -9,7 +9,7 @@ Ferramenta nova ou troca de ferramenta: proposta com motivo, alternativas e impa
 
 | Área | Ferramenta | Versão instalada | Estado | Detalhe |
 | --- | --- | --- | --- | --- |
-| Framework | Next.js (App Router), React | 16.4.6, 19.2.9 | Em uso | [visão geral](../03-arquitetura/visao-geral.md) |
+| Framework | Next.js (App Router), React | 16.4.6, 19.3.1 | Em uso | [visão geral](../03-arquitetura/visao-geral.md) |
 | Linguagem | TypeScript, `strict` | 5.7.2 | Em uso | `tsconfig.json` |
 | Pacotes | pnpm, regra dos 7 dias | 12.25.1 (fixo) | Em uso | [dependências](dependencias.md) |
 | Núcleo, painel e login | Payload 3 (coleções, painel, permissões, auth de admin e clientes) | 3.94.2 | Em uso | [Payload](../05-backend/payload.md) |
@@ -18,9 +18,9 @@ Ferramenta nova ou troca de ferramenta: proposta com motivo, alternativas e impa
 | Busca | `@payloadcms/plugin-search` + SQL de trigramas pelo Drizzle do adaptador (D-0002) | 3.94.2 | Em uso | [busca](../03-arquitetura/fluxos/busca.md) |
 | SEO | Metadados do Next + `@payloadcms/plugin-seo` | 3.94.2 | Plugin em uso; SEO técnico na etapa 18 | [Payload](../05-backend/payload.md) |
 | Formulários do CMS | `@payloadcms/plugin-form-builder` | 3.94.2 | Em uso (bloco Form do template) | [Payload](../05-backend/payload.md) |
-| Fotos | Cloudinary pelo `@jhb.software/payload-cloudinary-plugin`; na loja, `next-cloudinary` dentro do `StoreImage` | 0.5.0; 7.0.0 | Em uso | [Cloudinary](../06-integracoes/cloudinary.md) |
+| Fotos | Cloudinary pelo `@jhb.software/payload-cloudinary-plugin`; na loja, `next-cloudinary` dentro do `StoreImage` | 0.5.0; 7.1.1 | Em uso | [Cloudinary](../06-integracoes/cloudinary.md) |
 | Visual | Tailwind 4 + shadcn/ui (Radix) | `tailwindcss` e `@tailwindcss/postcss` 4.3.5 | Em uso | [design system](../04-frontend/design-system.md) |
-| Formulários da loja | React Hook Form + Zod (`@hookform/resolvers`) | 7.71.1, 4.6.7 | Em uso | [formulários](../04-frontend/formularios.md) |
+| Formulários da loja | React Hook Form + Zod (`@hookform/resolvers`) | 7.92.0, 4.6.7 | Em uso | [formulários](../04-frontend/formularios.md) |
 | Campos do Brasil | `@brazilian-utils/brazilian-utils` (CPF, CEP, celular) + `react-number-format` (máscara) | 2.5.0, 5.4.5 | Em uso | [formulários](../04-frontend/formularios.md) |
 | Pagamento | Mercado Pago, API de Orders, SDK `mercadopago` no servidor; Card Payment Brick e `security.js` pelo script oficial (sem pacote) | 3.6.1 | Em uso (D-0010, D-0013) | [Mercado Pago](../06-integracoes/mercado-pago.md) |
 | Frete | Melhor Envio + ViaCEP por `fetch` direto (sem SDK) | — | Em uso | [Melhor Envio e ViaCEP](../06-integracoes/melhor-envio-e-viacep.md) |
