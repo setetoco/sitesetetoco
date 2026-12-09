@@ -95,6 +95,13 @@ describe('miniaturas', () => {
     expect(buttons.map((b) => b.getAttribute('aria-current'))).toEqual(['true', null, null, null])
   })
 
+  test('muitas fotos: com mouse a faixa mostra a barra de rolagem (a única forma de chegar às últimas); no toque, some', () => {
+    render(<ProductGallery photos={FOUR} activeOptionIds={[]} productName={NAME} />)
+    const strip = thumbs()[0]!.closest('ul')!
+    expect(strip.className).toContain('[scrollbar-width:thin]')
+    expect(strip.className).toContain('[@media(hover:none)]:[scrollbar-width:none]')
+  })
+
   test('miniatura: uso productThumb (72 px, lazy) e alvo de 72 px', () => {
     render(<ProductGallery photos={FOUR} activeOptionIds={[]} productName={NAME} />)
     const button = thumbs()[1]!

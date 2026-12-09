@@ -88,7 +88,8 @@ export function ProductGallery({ photos, activeOptionIds, productName }: Props) 
 
       {photos.length > 1 ? (
         // `p-1 -m-1`: o anel de foco cabe dentro da rolagem (que corta o que passa da borda).
-        <ul className="-mx-1 mt-2 flex gap-2.5 overflow-x-auto p-1 [scrollbar-width:none]">
+        // Barra fina com mouse (sem ela as últimas fotos ficam fora de alcance); no toque, o dedo rola.
+        <ul className="-mx-1 mt-2 flex gap-2.5 overflow-x-auto p-1 [scrollbar-width:thin] [@media(hover:none)]:[scrollbar-width:none]">
           {photos.map((item, index) => (
             <li key={index} className="flex-none">
               <button
