@@ -154,6 +154,9 @@ export function useCartRemoval(
         onExpire: () => freeSlot(line.id),
       })
     }
+    // O cliente levou o foco a outro ponto na espera: fica onde está (WCAG 3.2.2),
+    // como no "Desfazer". Só o foco perdido com a linha que saiu é levado.
+    if (!focusLost()) return
     // A linha já saiu da tela: a próxima ocupa o índice dela.
     const name = nameAt(index) ?? nameAt(index - 1)
     if (name) focusCartLineName(name)

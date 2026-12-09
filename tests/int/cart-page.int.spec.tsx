@@ -655,6 +655,29 @@ describe('CartPage — foco depois de remover', () => {
     expect(screen.getByText('Seu carrinho está vazio')).toBeTruthy()
   })
 
+  test('na espera da remoção o cliente foi a outro campo: o foco fica lá', async () => {
+    renderPage(cartWith(vela(), guia(), firma()))
+    await screen.findByText('3 itens')
+    let answer = () => {}
+    server.mockImplementation(
+      (action) =>
+        new Promise((resolve, reject) => {
+          if (action !== 'remove') return reject(new Error(`pedido inesperado: ${action}`))
+          answer = () => resolve(cartWith(vela(), firma()))
+        }),
+    )
+    await waitFor(() =>
+      expect(removeButton('Guia de Oxalá').hasAttribute('aria-disabled')).toBe(false),
+    )
+    fireEvent.click(removeButton('Guia de Oxalá'))
+    const elsewhere = screen.getByRole('link', { name: 'Continuar comprando' })
+    act(() => elsewhere.focus())
+    await waitFor(() => expect(server).toHaveBeenCalledWith('remove', expect.anything()))
+    await act(async () => answer())
+    await waitFor(() => expect(lineNames()).toEqual(['Vela de sete dias', 'Firma de Exu']))
+    expect(document.activeElement).toBe(elsewhere)
+  })
+
   test('o foco não se move sozinho ao abrir a página', async () => {
     renderPage(cartWith(vela(), guia()))
     await screen.findByText('2 itens')
