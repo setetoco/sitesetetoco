@@ -10,19 +10,50 @@ import { STORE_URL } from '../helpers/storeUrl'
 
 const startedAt = new Date()
 
+/**
+ * P-2008: o envio da foto ao Cloudinary (internet) já passou do tempo uma vez. Cada
+ * tentativa tem prazo próprio e há uma 2ª, com o erro de cada uma na mensagem final; a
+ * linha que sobrar de uma tentativa que falhou sai no `afterAll` (`deleteDocsCreatedSince`).
+ */
+const UPLOAD_ATTEMPTS = 2
+const UPLOAD_BUDGET_MS = 60_000
+
+async function uploadWithRetry<T>(upload: () => Promise<T>): Promise<T> {
+  const errors: string[] = []
+  for (let attempt = 1; attempt <= UPLOAD_ATTEMPTS; attempt++) {
+    let timer: NodeJS.Timeout | undefined
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(`passou de ${UPLOAD_BUDGET_MS / 1000} s`)),
+        UPLOAD_BUDGET_MS,
+      )
+    })
+    try {
+      return await Promise.race([upload(), timeout])
+    } catch (error) {
+      errors.push(`tentativa ${attempt}: ${error instanceof Error ? error.message : String(error)}`)
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  throw new Error(`Envio da foto de teste ao Cloudinary falhou. ${errors.join('; ')}`)
+}
+
 test.describe('fotos da loja', () => {
   test.beforeAll(async ({ request }) => {
-    // A 1ª chamada ao Payload neste processo sobe o schema no Neon: pode passar de 30 s.
-    test.setTimeout(90_000)
+    // 1ª chamada ao Payload neste processo (sobe o schema) e até 2 envios ao Cloudinary.
+    test.setTimeout(UPLOAD_ATTEMPTS * UPLOAD_BUDGET_MS + 30_000)
     const payload = await getPayload({ config })
-    const media = await payload.create({
-      collection: 'media',
-      data: { alt: 'Imagem de teste' },
-      filePath: path.resolve(process.cwd(), 'tests/fixtures/foto-1200x900.webp'),
-      // o plugin de armazenamento grava a URL com um update logo após criar, e
-      // o update da foto revalida: fora do Next (processo do Playwright) isso lança erro
-      context: { disableRevalidate: true },
-    })
+    const media = await uploadWithRetry(() =>
+      payload.create({
+        collection: 'media',
+        data: { alt: 'Imagem de teste' },
+        filePath: path.resolve(process.cwd(), 'tests/fixtures/foto-1200x900.webp'),
+        // o plugin de armazenamento grava a URL com um update logo após criar, e
+        // o update da foto revalida: fora do Next (processo do Playwright) isso lança erro
+        context: { disableRevalidate: true },
+      }),
+    )
     await payload.create({
       collection: 'products',
       data: {

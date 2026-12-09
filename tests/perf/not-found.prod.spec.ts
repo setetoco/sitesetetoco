@@ -53,6 +53,8 @@ async function watchLoad(page: Page, url: string, status: number, assertPage: ()
 
   await page.goto(url)
   await assertPage()
+  // espera fixa de propósito: prova que nada recarrega a página nesse tempo (o que se
+  // conta é a ausência de pedidos, que não tem evento para esperar)
   await page.waitForTimeout(4000)
   expect(documents, `o documento ${status} foi carregado uma vez`).toBe(1)
   expect(rscRefetches, 'no máximo uma busca do RSC do endereço').toBeLessThanOrEqual(1)
