@@ -167,7 +167,7 @@ Objetivo da etapa: trocar o ajuste automático do schema do Payload por migraç�
 | ID | O que falta | Onde | Origem |
 | --- | --- | --- | --- |
 | P-1801 | `sitemap.xml` com categorias e produtos; ao criar, apontar o `robots.ts` para ele (a camada 5 tirou a linha do sitemap que não existia) | `src/app/robots.ts` | etapa 7 |
-| P-1802 | JSON-LD completo do produto: uma oferta por variação (hoje um `Offer` só, com o "a partir de"), preço formatado por `src/lib/locale.ts` sem conta própria de centavos | `src/app/(app)/produto/[slug]/page.tsx` | etapa 8 |
+| P-1802 | JSON-LD completo do produto: uma oferta por variação (hoje um `Offer` só, com o "a partir de"), preço formatado por `src/lib/locale.ts` sem conta própria de centavos | `productJsonLd` em `src/lib/product/seo.ts` | etapa 8 |
 | P-1803 | Imagem OG da loja (os metadados OG já são da loja, sem imagem) | `src/utilities/mergeOpenGraph.ts` | etapa 6 |
 | P-1804 | O `getURL.ts` lê a `VERCEL_PROJECT_PRODUCTION_URL` (variável automática da Vercel); tirar o que é da Vercel depois de escolher a hospedagem (etapa 23). O `robots.ts` já usa o endereço da loja (camada 5) | `src/utilities/getURL.ts` | conferência dos docs (08/12/2026) |
 

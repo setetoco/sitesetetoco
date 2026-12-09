@@ -1,7 +1,5 @@
 import configPromise from '@payload-config'
-import { convertLexicalToPlaintext } from '@payloadcms/richtext-lexical/plaintext'
 import type { Metadata } from 'next'
-import { getCldImageUrl } from 'next-cloudinary' // eslint-disable-line no-restricted-imports -- só a URL da imagem de compartilhamento (OG), não uma foto na tela
 import { notFound, permanentRedirect } from 'next/navigation'
 import { getPayload } from 'payload'
 import { cache } from 'react'
@@ -10,14 +8,14 @@ import { Breadcrumb, type Crumb } from '@/components/catalog/Breadcrumb'
 import { ProductStory } from '@/components/product/ProductStory'
 import { ProductView } from '@/components/product/ProductView.client'
 import { brand } from '@/lib/brand'
+import { categoryHref } from '@/lib/catalog/href'
 import { NOINDEX } from '@/lib/catalog/pageSetup'
-import { BRL } from '@/lib/locale'
 import { productHref } from '@/lib/product/href'
 import { getProductPage, loadProductPage } from '@/lib/product/load'
 import { isAdminPreview } from '@/lib/preview/isAdminPreview'
+import { descriptionText, excerpt, ogImage, productJsonLd } from '@/lib/product/seo'
 import {
   defaultVariant,
-  isAvailable,
   LEGACY_VARIANT_PARAM,
   VARIANT_PARAM,
   variantFromLegacyId,
@@ -25,9 +23,7 @@ import {
   variantValue,
 } from '@/lib/product/selection'
 import type { ProductPageData } from '@/lib/product/types'
-import { getServerSideURL } from '@/utilities/getURL'
 import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
-import { categoryHref } from '@/lib/catalog/href'
 
 type SearchParams = Record<string, string | string[] | undefined>
 
@@ -35,11 +31,6 @@ type Args = {
   params: Promise<{ slug: string }>
   searchParams: Promise<SearchParams>
 }
-
-/** Tamanho da imagem de compartilhamento (Open Graph) feita da 1ª foto. */
-const OG_IMAGE = { width: 1200, height: 630 }
-/** Até onde vai a descrição do Google feita do texto do produto. */
-const DESCRIPTION_MAX = 160
 
 /**
  * O produto, lido uma vez por pedido (`cache`: metadados e página dividem o
@@ -51,65 +42,6 @@ const loadProduct = cache(async (slug: string): Promise<ProductPageData | null> 
   if (!(await isAdminPreview())) return getProductPage(slug)
   return loadProductPage(await getPayload({ config: configPromise }), slug, { draft: true })
 })
-
-/** Texto corrido da descrição, sem quebras. */
-const descriptionText = (data: ProductPageData): string =>
-  data.description
-    ? convertLexicalToPlaintext({ data: data.description }).replace(/\s+/g, ' ').trim()
-    : ''
-
-/** Começo do texto, até `DESCRIPTION_MAX` caracteres, cortado entre palavras (com "…"). */
-function excerpt(text: string): string {
-  if (text.length <= DESCRIPTION_MAX) return text
-  const cut = text.slice(0, DESCRIPTION_MAX - 1)
-  const lastSpace = cut.lastIndexOf(' ')
-  return `${(lastSpace > 0 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`
-}
-
-/** Imagem de compartilhamento: a do SEO do painel ou a 1ª foto (inteira, sem corte, como na página). */
-function ogImage(data: ProductPageData) {
-  if (data.meta.image) return data.meta.image
-  const first = data.gallery[0]?.image
-  if (!first || first.publicId === undefined) return null
-  const url = getCldImageUrl(
-    {
-      src: first.publicId,
-      rawTransformations: [`b_auto,c_pad,w_${OG_IMAGE.width},h_${OG_IMAGE.height}`],
-      format: 'jpg',
-    },
-    {
-      cloud: { cloudName: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME },
-      url: { analytics: false },
-    },
-  )
-  return { url, ...OG_IMAGE, alt: first.alt || data.title }
-}
-
-/** Dados estruturados do produto para o Google: preço "a partir de" em reais ("24.90"). */
-function productJsonLd(data: ProductPageData) {
-  const url = new URL(productHref(data.slug), getServerSideURL()).toString()
-  const description = descriptionText(data)
-  const image = ogImage(data)?.url
-  return {
-    '@context': 'https://schema.org',
-    '@type': 'Product',
-    name: data.title,
-    ...(description ? { description } : {}),
-    ...(image ? { image } : {}),
-    ...(data.sku ? { sku: data.sku } : {}),
-    url,
-    offers: {
-      '@type': 'Offer',
-      price: (data.cents / 10 ** BRL.decimals).toFixed(BRL.decimals),
-      priceCurrency: BRL.code,
-      // Em estoque: a variação que a página abre sem `?variacao` (a mais barata comprável) ou, sem variação, o produto.
-      availability: isAvailable(data, defaultVariant(data))
-        ? 'https://schema.org/InStock'
-        : 'https://schema.org/OutOfStock',
-      url,
-    },
-  }
-}
 
 export default async function ProductPage({ params, searchParams }: Args) {
   const [{ slug }, search] = await Promise.all([params, searchParams])

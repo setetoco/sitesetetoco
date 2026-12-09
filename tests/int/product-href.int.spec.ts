@@ -6,7 +6,7 @@ import { describe, expect, test } from 'vitest'
 import { redirects } from '../../redirects'
 import { generateURL } from '@/plugins'
 import { PRODUCT_PATH, productHref } from '@/lib/product/href'
-import { generatePreviewPath } from '@/utilities/generatePreviewPath'
+import { generatePreviewPath } from '@/lib/preview/previewPath'
 import { getServerSideURL } from '@/utilities/getURL'
 import { filesUnder } from '../helpers/guarded'
 
