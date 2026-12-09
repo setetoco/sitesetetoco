@@ -10,6 +10,8 @@ export default defineConfig({
     include: [
       'tests/int/**/*.int.spec.{ts,tsx}',
       'scripts/contrast/**/*.test.ts',
+      // o plano do `pnpm check` (scripts/check/run.ts)
+      'scripts/check/**/*.test.ts',
       // só a lógica do detector; a varredura (pnpm check:launch) fica fora
       'scripts/launch/**/*.test.ts',
     ],
