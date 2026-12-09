@@ -291,6 +291,10 @@ export function useCartActions({ holdsPurchased = false }: { holdsPurchased?: bo
           const refusal = check.refuse?.(start.cart)
           if (refusal) {
             toast.error(refusal)
+            // O estoque visto pode ser velho (o admin repôs): relê como numa falha, e o
+            // próximo clique decide com o estoque de agora.
+            void refreshStock([...check.items(start.cart), ...(start.cart?.items ?? [])])
+            await readAgain(start.plugin)
             return false
           }
           // As ações do plugin não lançam; se um dia lançarem, o carrinho igual já diz que falhou.

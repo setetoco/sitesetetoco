@@ -310,14 +310,31 @@ describe('useCartActions: adicionar com todo o estoque já no carrinho', () => {
     quantity,
   })
 
-  test('o card da lista clica de novo com a última unidade já no carrinho: avisa o motivo e não pede nada ao plugin', async () => {
+  test('o card da lista clica de novo com a última unidade já no carrinho: avisa o motivo e não pede a adição', async () => {
     const { result } = renderActions(cartWith(velaComEstoque(1, 1)))
 
     const ok = await settle(() => result.current.add({ product: 3 }))
 
     expect(ok).toBe(false)
-    expect(server).not.toHaveBeenCalled()
+    expect(server.mock.calls).toEqual([['refresh']])
     expect(toasts.error).toHaveBeenCalledWith('Todo o estoque já está no carrinho.')
+  })
+
+  test('o admin repôs o estoque depois que a página carregou: a recusa relê, e o clique seguinte passa', async () => {
+    server.mockImplementation(async (action: string) => {
+      if (action === 'refresh') return cartWith(velaComEstoque(2, 10))
+      if (action === 'add') return cartWith(velaComEstoque(3, 10))
+      throw new Error('inesperado')
+    })
+    fetchMock.mockResolvedValue(Response.json({ produtos: { '3': 10 }, variacoes: {} }))
+    const { result } = renderActions(cartWith(velaComEstoque(2, 2)))
+
+    expect(await settle(() => result.current.add({ product: 3 }))).toBe(false)
+    expect(server.mock.calls).toEqual([['refresh']])
+    expect(fetchMock).toHaveBeenCalledWith('/carrinho/estoque?produtos=3', { cache: 'no-store' })
+
+    expect(await settle(() => result.current.add({ product: 3 }))).toBe(true)
+    expect(server).toHaveBeenLastCalledWith('add', { product: 3, variant: undefined }, 1)
   })
 
   test('ainda cabe no estoque: segue para o plugin', async () => {
