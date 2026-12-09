@@ -7,7 +7,6 @@ import { toast } from '@/components/ui/sonner'
 import { toCartLines } from '@/lib/cart/lines'
 import {
   CART_FULL,
-  MAX_CART_PRODUCTS,
   MAX_STOCK_IDS,
   stockKeyOf,
   totalsByStockKey,
@@ -364,7 +363,7 @@ export function useCartActions({ holdsPurchased = false }: { holdsPurchased?: bo
           refuse: (cart) => {
             // Produto novo com o carrinho cheio: o servidor recusaria (`guardCartStock`).
             const totals = totalsByStockKey(cart?.items ?? [])
-            if (!totals.has(key) && totals.size >= MAX_CART_PRODUCTS) return CART_FULL
+            if (!totals.has(key) && totals.size >= MAX_STOCK_IDS) return CART_FULL
             const line = toCartLines(cart, routeStock.read()).find(
               (row) => row.productId === item.product && row.variantId === item.variant,
             )
