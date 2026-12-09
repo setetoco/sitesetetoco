@@ -1,59 +1,11 @@
 import type { StateField } from '@payloadcms/plugin-form-builder/types'
 import type { Control, FieldErrors, FieldValues } from 'react-hook-form'
 
-import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import React from 'react'
-import { Controller } from 'react-hook-form'
-
-import { FormError } from '@/components/forms/FormError'
-
-import { REQUIRED } from '../messages'
-import { Width } from '../Width'
+import { OptionSelect } from '../Select'
 import { stateOptions } from './options'
 
-export const State: React.FC<
-  StateField & {
-    control: Control<FieldValues>
-    errors: FieldErrors<FieldValues>
-  }
-> = ({ name, control, errors, label, required, width }) => {
-  return (
-    <Width width={width}>
-      <Label htmlFor={name}>{label}</Label>
-      <Controller
-        control={control}
-        defaultValue=""
-        name={name}
-        render={({ field: { onChange, value } }) => {
-          const controlledValue = stateOptions.find((t) => t.value === value)
-
-          return (
-            <Select onValueChange={(val) => onChange(val)} value={controlledValue?.value}>
-              <SelectTrigger className="w-full" id={name}>
-                <SelectValue placeholder={label} />
-              </SelectTrigger>
-              <SelectContent>
-                {stateOptions.map(({ label, value }) => {
-                  return (
-                    <SelectItem key={value} value={value}>
-                      {label}
-                    </SelectItem>
-                  )
-                })}
-              </SelectContent>
-            </Select>
-          )
-        }}
-        rules={{ required }}
-      />
-      {required && errors[name] && <FormError message={REQUIRED} />}
-    </Width>
-  )
+export function State(
+  props: StateField & { control: Control<FieldValues>; errors: FieldErrors<FieldValues> },
+) {
+  return <OptionSelect {...props} options={stateOptions} />
 }

@@ -24,4 +24,22 @@ describe('buildInitialFormState', () => {
       aceite: false,
     })
   })
+
+  test('valor padrão do painel vale; checkbox sem padrão começa desmarcado (false, nunca null)', () => {
+    const fields = [
+      { blockType: 'text', name: 'assunto', defaultValue: 'Pedido' },
+      { blockType: 'textarea', name: 'mensagem', defaultValue: 'Olá' },
+      { blockType: 'select', name: 'tipo', defaultValue: 'duvida' },
+      { blockType: 'checkbox', name: 'novidades', defaultValue: null },
+      { blockType: 'checkbox', name: 'aceite' },
+    ] as unknown as FormFieldBlock[]
+
+    expect(buildInitialFormState(fields)).toEqual({
+      assunto: 'Pedido',
+      mensagem: 'Olá',
+      tipo: 'duvida',
+      novidades: false,
+      aceite: false,
+    })
+  })
 })

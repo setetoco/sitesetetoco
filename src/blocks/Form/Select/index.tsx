@@ -1,7 +1,9 @@
 import type { SelectField } from '@payloadcms/plugin-form-builder/types'
 import type { Control, FieldErrors, FieldValues } from 'react-hook-form'
 
-import { Label } from '@/components/ui/label'
+import { Controller } from 'react-hook-form'
+
+import { FieldShell } from '@/components/store/Field'
 import {
   Select as SelectComponent,
   SelectContent,
@@ -9,50 +11,67 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import React from 'react'
-import { Controller } from 'react-hook-form'
 
-import { FormError } from '@/components/forms/FormError'
-
-import { REQUIRED } from '../messages'
+import { errorOf, fieldId, REQUIRED } from '../messages'
 import { Width } from '../Width'
 
-export const Select: React.FC<
-  SelectField & {
-    control: Control<FieldValues>
-    errors: FieldErrors<FieldValues>
-  }
-> = ({ name, control, errors, label, options, required, width }) => {
+type Option = { label: string; value: string }
+
+type OptionSelectProps = {
+  name: string
+  label?: string
+  options: Option[]
+  required?: boolean
+  width?: number | string
+  control: Control<FieldValues>
+  errors: FieldErrors<FieldValues>
+}
+
+/** Caixa de escolha do formulário do painel (escolha, país, estado): erro ligado ao controle. */
+export function OptionSelect({
+  name,
+  control,
+  errors,
+  label,
+  options,
+  required,
+  width,
+}: OptionSelectProps) {
   return (
     <Width width={width}>
-      <Label htmlFor={name}>{label}</Label>
-      <Controller
-        control={control}
-        defaultValue=""
-        name={name}
-        render={({ field: { onChange, value } }) => {
-          const controlledValue = options.find((t) => t.value === value)
-
-          return (
-            <SelectComponent onValueChange={(val) => onChange(val)} value={controlledValue?.value}>
-              <SelectTrigger className="w-full" id={name}>
-                <SelectValue placeholder={label} />
-              </SelectTrigger>
-              <SelectContent>
-                {options.map(({ label, value }) => {
-                  return (
-                    <SelectItem key={value} value={value}>
-                      {label}
+      <FieldShell id={fieldId(name)} label={label || name} error={errorOf(errors, name)}>
+        {(a11y) => (
+          <Controller
+            control={control}
+            defaultValue=""
+            name={name}
+            rules={{ required: required ? REQUIRED : undefined }}
+            render={({ field: { onChange, value } }) => (
+              <SelectComponent
+                onValueChange={onChange}
+                value={options.find((option) => option.value === value)?.value}
+              >
+                <SelectTrigger {...a11y} className="w-full">
+                  <SelectValue placeholder={label} />
+                </SelectTrigger>
+                <SelectContent>
+                  {options.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
                     </SelectItem>
-                  )
-                })}
-              </SelectContent>
-            </SelectComponent>
-          )
-        }}
-        rules={{ required }}
-      />
-      {required && errors[name] && <FormError message={REQUIRED} />}
+                  ))}
+                </SelectContent>
+              </SelectComponent>
+            )}
+          />
+        )}
+      </FieldShell>
     </Width>
   )
+}
+
+export function Select(
+  props: SelectField & { control: Control<FieldValues>; errors: FieldErrors<FieldValues> },
+) {
+  return <OptionSelect {...props} />
 }

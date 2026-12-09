@@ -29,6 +29,15 @@ const fetchMock = vi.fn<typeof fetch>()
 beforeEach(() => {
   fetchMock.mockReset()
   vi.stubGlobal('fetch', fetchMock)
+  // a caixa de marcar (Radix) mede o próprio tamanho; o jsdom não tem ResizeObserver
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
 })
 afterEach(() => {
   cleanup()
@@ -51,6 +60,30 @@ describe('formulário de contato', () => {
     const described = document.getElementById(
       name.getAttribute('aria-describedby')!.split(' ').at(-1)!,
     )
+    expect(described?.textContent).toBe('Preencha este campo.')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['caixa de escolha', { blockType: 'select', name: 'email', label: 'Assunto', options: [{ label: 'Dúvida', value: 'duvida' }] }],
+    ['país', { blockType: 'country', name: 'email', label: 'País' }],
+    ['estado', { blockType: 'state', name: 'email', label: 'Estado' }],
+    ['checkbox', { blockType: 'checkbox', name: 'email', label: 'Aceito' }],
+  ])('%s obrigatório vazio: erro ligado ao controle, id sem colidir com a página', async (_, field) => {
+    render(
+      <>
+        <input id="email" aria-label="outro campo da página" />
+        <FormBlock
+          enableIntro={false}
+          form={{ ...form, fields: [{ ...field, required: true }] } as unknown as Form}
+        />
+      </>,
+    )
+    await submit()
+    const control = screen.getByLabelText(field.label)
+    expect(control.id).toBe('formulario-email')
+    expect(control.getAttribute('aria-invalid')).toBe('true')
+    const described = document.getElementById(control.getAttribute('aria-describedby') ?? '')
     expect(described?.textContent).toBe('Preencha este campo.')
     expect(fetchMock).not.toHaveBeenCalled()
   })
@@ -97,6 +130,10 @@ describe('formulário de contato', () => {
     fill('Mensagem', 'Oi')
     await submit()
     await waitFor(() => expect(screen.getByText('Recebido.')).toBeTruthy())
+    // o formulário sai da tela: o foco vai para a confirmação, que o leitor de tela lê
+    const focused = document.activeElement
+    expect(focused).not.toBe(document.body)
+    expect(focused?.contains(screen.getByText('Recebido.'))).toBe(true)
     expect(JSON.parse(String(fetchMock.mock.calls[0]![1]!.body))).toMatchObject({
       form: '7',
       submissionData: [

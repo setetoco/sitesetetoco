@@ -2,7 +2,7 @@
 import type { Form as FormType } from '@payloadcms/plugin-form-builder/types'
 import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical'
 import { useRouter } from 'next/navigation'
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { FormProvider, useForm } from 'react-hook-form'
 
 import { RichText } from '@/components/RichText'
@@ -42,6 +42,12 @@ export function FormBlock({ enableIntro, form, introContent }: FormBlockType) {
   const [hasSubmitted, setHasSubmitted] = useState(false)
   const [failed, setFailed] = useState(false)
   const router = useRouter()
+  const confirmation = useRef<HTMLDivElement>(null)
+
+  // O formulário sai da tela: sem isto o foco cairia no `body` e o leitor de tela não lê nada.
+  useEffect(() => {
+    if (hasSubmitted) confirmation.current?.focus()
+  }, [hasSubmitted])
 
   const onSubmit = async (data: Data) => {
     setFailed(false)
@@ -73,7 +79,9 @@ export function FormBlock({ enableIntro, form, introContent }: FormBlockType) {
       <div className="rounded-cartao border border-borda-padrao p-4 lg:p-6">
         <FormProvider {...formMethods}>
           {hasSubmitted && confirmationType === 'message' && (
-            <RichText data={confirmationMessage} />
+            <div ref={confirmation} tabIndex={-1}>
+              <RichText data={confirmationMessage} />
+            </div>
           )}
           {/* presente desde o 1º desenho: o leitor de tela anuncia quando o aviso entra */}
           <p role="alert" className="text-sm text-feedback-erro-texto empty:hidden">

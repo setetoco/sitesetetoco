@@ -4,40 +4,50 @@ import type { FieldErrors, FieldValues, UseFormRegister } from 'react-hook-form'
 import { useFormContext } from 'react-hook-form'
 
 import { Checkbox as CheckboxUi } from '@/components/ui/checkbox'
+import { Icon } from '@/components/ui/icon'
 import { Label } from '@/components/ui/label'
-import React from 'react'
 
-import { REQUIRED } from '../messages'
+import { errorOf, fieldId, REQUIRED } from '../messages'
 import { Width } from '../Width'
-import { FormError } from '@/components/forms/FormError'
 
-export const Checkbox: React.FC<
-  CheckboxField & {
-    errors: FieldErrors<FieldValues>
-    register: UseFormRegister<FieldValues>
-  }
-> = ({ name, defaultValue, errors, label, register, required: requiredFromProps, width }) => {
-  const props = register(name, {
-    required: requiredFromProps ? REQUIRED : undefined,
-  })
+/** Caixa de marcar do formulário do painel: rótulo ao lado, erro ligado ao controle. */
+export function Checkbox({
+  name,
+  defaultValue,
+  errors,
+  label,
+  register,
+  required,
+  width,
+}: CheckboxField & {
+  errors: FieldErrors<FieldValues>
+  register: UseFormRegister<FieldValues>
+}) {
+  const props = register(name, { required: required ? REQUIRED : undefined })
   const { setValue } = useFormContext()
+  const id = fieldId(name)
+  const error = errorOf(errors, name)
+  const errorId = `${id}-error`
 
   return (
     <Width width={width}>
       <div className="flex items-center gap-2">
         <CheckboxUi
           defaultChecked={defaultValue}
-          id={name}
+          id={id}
           {...props}
-          onCheckedChange={(checked) => {
-            setValue(props.name, checked)
-          }}
+          aria-describedby={error ? errorId : undefined}
+          aria-invalid={error ? true : undefined}
+          onCheckedChange={(checked) => setValue(props.name, checked)}
         />
-        <Label htmlFor={name}>{label}</Label>
+        <Label htmlFor={id}>{label || name}</Label>
       </div>
-      {errors?.[name]?.message && typeof errors?.[name]?.message === 'string' && (
-        <FormError message={errors?.[name]?.message} />
-      )}
+      {error ? (
+        <p id={errorId} className="mt-1.5 flex items-start gap-1.5 text-sm text-feedback-erro-texto">
+          <Icon name="alert" className="mt-0.5 shrink-0" />
+          <span>{error}</span>
+        </p>
+      ) : null}
     </Width>
   )
 }

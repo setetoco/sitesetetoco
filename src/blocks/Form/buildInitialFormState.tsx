@@ -1,7 +1,7 @@
 import type { FormFieldBlock } from '@payloadcms/plugin-form-builder/types'
 
-/** Campos de texto livre ou de escolha: começam vazios. */
-const EMPTY_START = new Set(['country', 'email', 'select', 'state', 'text', 'textarea'])
+/** Campos de texto livre ou de escolha: começam no valor padrão do painel ou vazios. */
+const TEXT_START = new Set(['country', 'email', 'select', 'state', 'text', 'textarea'])
 
 /**
  * Valores iniciais do formulário do painel. Campo sem valor próprio (mensagem,
@@ -9,7 +9,10 @@ const EMPTY_START = new Set(['country', 'email', 'select', 'state', 'text', 'tex
  */
 export const buildInitialFormState = (fields: FormFieldBlock[] | null | undefined) =>
   (fields ?? []).reduce<Record<string, unknown>>((initial, field) => {
-    if (field.blockType === 'checkbox') return { ...initial, [field.name]: field.defaultValue }
-    if (EMPTY_START.has(field.blockType) && 'name' in field) return { ...initial, [field.name]: '' }
+    // Sem padrão, `false`: um `null` iria ao envio e o servidor recusaria (valor obrigatório).
+    if (field.blockType === 'checkbox')
+      return { ...initial, [field.name]: field.defaultValue ?? false }
+    if (TEXT_START.has(field.blockType) && 'name' in field)
+      return { ...initial, [field.name]: ('defaultValue' in field && field.defaultValue) || '' }
     return initial
   }, {})
