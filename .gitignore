@@ -12,6 +12,9 @@ playwright-report/
 test-results/
 playwright-report/index.html
 
+# worktrees do Claude Code (cópias antigas do repo): fora do git, do lint, do Prettier e do knip
+/.claude/worktrees/
+
 # next.js
 /.next/
 /.next-e2e/

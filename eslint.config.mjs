@@ -118,6 +118,8 @@ const eslintConfig = defineConfig([
   },
   {
     ignores: [
+      // worktrees do Claude Code: cópias antigas do repo, cada uma com o próprio lint
+      '.claude/worktrees/',
       '.next/',
       '.next-e2e/',
       'src/payload-types.ts',
