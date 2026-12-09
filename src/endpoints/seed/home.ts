@@ -25,6 +25,7 @@ import {
   type ExampleLink,
   exampleMegaMenus,
 } from './homeExamples'
+import { categoryHref } from '@/lib/catalog/href'
 
 /**
  * Conteúdo de docs/prototypes/home.html para a home, o cabeçalho e o rodapé.
@@ -157,7 +158,7 @@ const FILTER_COLUMNS: Record<string, FilterKey> = {
  * acento); senão, a categoria sem filtro. Mesmo formato do `catalogHref`.
  */
 function submenuHref(category: string, column: string, label: string, lists: SeedLists) {
-  const path = `/categoria/${encodeURIComponent(category)}`
+  const path = categoryHref(category)
   const key = FILTER_COLUMNS[slugifyPt(column)]
   if (!key) return path
   const wanted = slugifyPt(label)
@@ -185,7 +186,7 @@ export function headerData({
     megaMenus: CATEGORIES.map((title) => {
       const id = categoryIds[title]
       const slug = slugifyPt(title)
-      const url = `/categoria/${encodeURIComponent(slug)}`
+      const url = categoryHref(slug)
       const { columns, feature } = menus[title]
       return {
         category: id,

@@ -18,6 +18,7 @@ import { isSearch, searchTerms } from '@/lib/search/terms'
 import { parseDbId } from '@/lib/dbId'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
+import { categoryHref } from '@/lib/catalog/href'
 
 type Args = {
   searchParams: Promise<SearchParams>
@@ -80,7 +81,7 @@ async function legacyCategoryTarget(loaded: Loaded, search: SearchParams): Promi
   const categoryId = parseDbId(id)
   const slug = categoryId ? await getCategorySlug(categoryId) : null
   if (!slug) return catalogHref(PATH, queryFor(loaded, rest, true))
-  const path = `/categoria/${encodeURIComponent(slug)}`
+  const path = categoryHref(slug)
   return catalogHref(path, queryFor(loaded, rest, false))
 }
 

@@ -11,6 +11,7 @@ import { isFiltered } from '@/lib/catalog/params'
 import { NOINDEX, pageTitle, queryFor, sameHref, type SearchParams } from '@/lib/catalog/pageSetup'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
+import { categoryHref } from '@/lib/catalog/href'
 
 type Args = {
   params: Promise<{ slug: string }>
@@ -36,7 +37,7 @@ type Loaded = Awaited<ReturnType<typeof loadCategory>>
 
 export default async function CategoryPage({ params, searchParams }: Args) {
   const [{ slug }, search] = await Promise.all([params, searchParams])
-  const path = `/categoria/${encodeURIComponent(slug)}`
+  const path = categoryHref(slug)
 
   let loaded: Loaded
   try {
@@ -70,7 +71,7 @@ export default async function CategoryPage({ params, searchParams }: Args) {
 
 export async function generateMetadata({ params, searchParams }: Args): Promise<Metadata> {
   const [{ slug }, search] = await Promise.all([params, searchParams])
-  const path = `/categoria/${encodeURIComponent(slug)}`
+  const path = categoryHref(slug)
 
   let loaded: Loaded
   try {

@@ -27,6 +27,7 @@ import {
 import type { ProductPageData } from '@/lib/product/types'
 import { getServerSideURL } from '@/utilities/getURL'
 import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
+import { categoryHref } from '@/lib/catalog/href'
 
 type SearchParams = Record<string, string | string[] | undefined>
 
@@ -128,7 +129,7 @@ export default async function ProductPage({ params, searchParams }: Args) {
       ? [
           {
             name: data.category.title,
-            href: `/categoria/${encodeURIComponent(data.category.slug)}`,
+            href: categoryHref(data.category.slug),
           },
         ]
       : []),

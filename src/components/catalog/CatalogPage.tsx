@@ -20,6 +20,7 @@ import { FiltersEnhancer } from './FiltersEnhancer.client'
 import { Pagination } from './Pagination'
 import { ResultsBar } from './ResultsBar'
 import { RESULTS_ID, RESULTS_TITLE_ID } from './resultsTitle'
+import { categoryHref } from '@/lib/catalog/href'
 
 /** Largura e respiro da página (`main` de categoria.html: 24 px no topo, 20 px nos lados). */
 const CATALOG_PAGE_CLASS = 'mx-auto w-full max-w-loja px-5 pt-6 pb-14'
@@ -248,7 +249,7 @@ function NothingFound({
               {categories.map(({ slug, title }) => (
                 <li key={slug}>
                   <Button asChild variant="secondary" size="md">
-                    <Link href={`/categoria/${encodeURIComponent(slug)}`}>{title}</Link>
+                    <Link href={categoryHref(slug)}>{title}</Link>
                   </Button>
                 </li>
               ))}
