@@ -33,8 +33,10 @@ export const Users: CollectionConfig = {
     cookies: { secure: process.env.NODE_ENV === 'production', sameSite: 'Lax' },
   },
   hooks: {
-    // O limite por IP antes: quem passou dele nem chega à regra da senha.
-    beforeOperation: [limitAuth, enforcePasswordPolicy],
+    // A regra da senha antes do limite: senha recusada não gasta a cota de cadastros do IP (a
+    // cliente que tenta 5 senhas fracas não fica 1 hora sem conseguir criar a conta). A regra não
+    // cria nada nem conta se um e-mail existe; o limite de toda escrita na `/api` vale antes dos dois.
+    beforeOperation: [enforcePasswordPolicy, limitAuth],
   },
   fields: [
     {

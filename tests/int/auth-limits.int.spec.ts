@@ -115,6 +115,20 @@ describe('cadastro e "esqueci a senha"', () => {
     )
   })
 
+  test('senha recusada pela regra (D-0034) não gasta o limite de cadastros do IP', async () => {
+    const ip = freshIp()
+    for (const password of ['12345678', 'senha123', 'curta', 'password1', 'qwerty123', '1234']) {
+      const res = await post('', { email: `fraca-${Date.now()}@exemplo.com.br`, password }, ip)
+      expect(res.status).toBe(400)
+    }
+    const res = await post(
+      '',
+      { email: `boa-${Date.now()}@exemplo.com.br`, password: PASSWORD },
+      ip,
+    )
+    expect(res.status).toBe(201)
+  })
+
   test('"esqueci a senha" demais do mesmo IP → 429', async () => {
     const ip = freshIp()
     for (let i = 0; i < LIMITS.forgotPassword.points; i++) {
