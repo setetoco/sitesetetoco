@@ -9,14 +9,7 @@ Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = 
 
 ## Camada 5 (frontend): onde parou (09/12/2026)
 
-Revisor independente feito (nada grave). Já corrigidos: pop-out da pré-visualização, valor padrão e checkbox do formulário, foco na confirmação, erro ligado ao controle em escolha/país/estado/checkbox. Falta, nesta ordem:
-
-1. Recusa do carrinho sem releitura (`useCartActions.ts`, recusa do `add`): na recusa, chamar `refreshStock` e `readAgain` em segundo plano.
-2. Faixa vazia da barra do admin (`AdminBarContent.tsx`): `cmsURL=""` e o `py-2` só na barra.
-3. Pedir ao dono: tirar os campos País e Estado do formulário do painel (lista em inglês e estados dos EUA; loja só no Brasil; muda o banco).
-4. `test:perf` de novo com a máquina livre (produto deu LCP 2,55 s com o Spotify a 150% de CPU).
-5. `/code-review` de segurança; depois lint, tsc, knip, test:int, e2e, build e perf inteiros.
-6. Docs (pendências da camada, roadmap, stack, design), memória e push. Sem PR nem merge.
+Revisor independente e `/code-review` feitos e corrigidos (nada grave aberto). Saíram os campos País e Estado do formulário do painel (decisão do dono, 09/12/2026). Falta: `test:perf` com a máquina livre (o produto deu LCP 2,55 s com o Spotify a 150% de CPU), o "Pronto" inteiro, docs, memória e push (sem PR nem merge).
 
 ## Resumo
 
@@ -26,7 +19,7 @@ Revisor independente feito (nada grave). Já corrigidos: pop-out da pré-visuali
 | 11.1 Organização do checkout | 7 | — |
 | 12 E-mails de pedido | 6 | 1 (P-1201) |
 | 13 Conta do cliente | 16 | — |
-| 14 Admin | 15 | — |
+| 14 Admin | 16 | — |
 | 15 Estorno e reembolso | 6 | — |
 | 16 Migrações do banco | 7 | 1 (P-1601) |
 | 17 Segurança | 17 | 1 (P-1701) |
@@ -90,7 +83,7 @@ Objetivo da etapa: refazer as telas de conta e pedidos do template. As telas de 
 | P-1306 | A junção confere se o carrinho de convidado tem tentativa que ainda pode cobrar, mas não o trava até o plugin terminar; um pagamento criado nesse instante (outra aba) deixa itens nos dois carrinhos. Travar ou avisar | `src/collections/Carts/refuseMergeWithPayment.ts` | revisão do Codex (09/11/2026) |
 | P-1307 | Ao ligar o login com carrinho (`onLogin`/`mergeCart` do provider, hoje não chamados): (a) o join `cart` de usuários não filtra carrinho comprado; (b) o provider engole o 409 da junção recusada; (c) conta sem carrinho recebe o carrinho de convidado com Pix pendente ou comprado | `src/collections/Users/index.ts` (campo `cart`) | `/code-review` (09/11/2026) |
 | P-1308 | A junção não confere estoque (a conta pode passar do estoque e travar o "Finalizar compra"); conferir de ponta a ponta. O `guardCartStock` deve conferir só as linhas novas ou mudadas, não todas | `src/collections/Carts/guardCartStock.ts` (`context.cartMerge`) | etapa 9, revisão do Codex (11/11/2026) |
-| P-1309 | Faxina das molduras do template: falta `components/Media` (usado pelos heros e pelo `ProductItem` da conta; o `localPattern` `/api/media/file/**` do `next.config.ts` sai junto) e os heros. A camada 5 já tirou o `cssVariables.js`, o `Media/Video`, o `Grid` e os blocos Carrossel, Grade de 3, Arquivo, Banner, Chamada, Mídia e Código (decisão do dono, 09/12/2026). Antes da etapa 21 | `src/components/Media/`, `src/heros/` | decisão do dono (10/11/2026) |
+| P-1309 | Faxina das molduras do template: falta `components/Media` (usado pelos heros e pelo `ProductItem` da conta; o `localPattern` `/api/media/file/**` do `next.config.ts` sai junto) e os heros. A camada 5 já tirou o `cssVariables.js`, o `Media/Video`, o `Grid` e os blocos Carrossel, Grade de 3, Arquivo, Banner, Chamada, Mídia e Código (decisão do dono, 09/12/2026). Até os heros saírem: página com hero cujo texto não tem título fica sem h1 (o título da página só vira h1 sem hero). Antes da etapa 21 | `src/components/Media/`, `src/heros/` | decisão do dono (10/11/2026) |
 | P-1310 | `ProductItem` monta `?variant=<id>` (funciona pelo redirecionamento 308); usar a `?variacao` do `productHref` | `src/components/ProductItem/index.tsx`, `productHref` em `src/lib/product/href.ts` | revisão final da etapa 8 |
 | P-1311 | Mapeamento mídia → foto (`{ publicId, alt }`) repetido em 7 lugares: criar um `storeImageOf`, junto com P-1309 | `src/lib/catalog/load.ts`, `src/lib/showcase.ts`, `src/lib/product/load.ts`, `src/lib/cart/lines.ts`, `src/blocks/home/HeroOrixas/Component.tsx`, `src/blocks/home/EditorialStory/Component.tsx`, `src/blocks/home/PurposeCards/Component.tsx` | revisão final da etapa 8 |
 | P-1312 | Depois de um erro ao carregar o carrinho da conta, o "Adicionar" do cliente logado é recusado até recarregar | `src/components/Cart/useCartActions.ts` | revisão final da etapa 9 |
@@ -117,6 +110,7 @@ Objetivo da etapa: refazer as telas de conta e pedidos do template. As telas de 
 | P-1412 | Frete: (a) o grupo "Envio" do produto fica visível com variações, e falta o teste do produto com variações e nenhuma à venda (`packageOf`); (b) o CEP de origem digitado com máscara é acusado depois de um salvar que falhou; (c) a dica "Ex.: R$ 199" do aviso em destaque é resto do frete grátis; (d) a cotação pode voltar com N pacotes, e os Correios pedem uma etiqueta por pacote | `src/fields/shippingData.ts`, `packageOf` em `src/lib/product/specs.ts`, `src/globals/Shipping.ts`, `src/globals/Header.ts` | revisão final da etapa 10 |
 | P-1413 | A tela de pedidos do admin mostra endereço, frete e contato do pedido (grupos `delivery`, `shipping`, `contact`) para comprar a etiqueta | `src/fields/checkoutData.ts` | etapa 11 |
 | P-1415 | Mensagem do link inválido no texto rico: o Lexical mostra só "The following fields are invalid: url" em inglês, sem dizer qual link nem por quê (o campo de link fora do texto rico mostra a frase em português). Texto rico com link antigo sem `https://` nem `/` (ex.: `www.site.com`) passa a ser recusado ao salvar. Os links gravados hoje no dev são todos válidos (conferido em 08/12/2026); a mensagem no painel não foi conferida | `src/payload.config.ts` (LinkFeature), `src/fields/link.ts` | `/code-review` da camada de dados (08/12/2026) |
+| P-1416 | Formulário do painel com confirmação "Redirecionar" para uma página do painel (não endereço): a tela só segue o endereço digitado; depois do envio fica a caixa vazia. Hoje nenhum formulário usa (o de contato mostra mensagem). Resolver no painel: ler a página escolhida ou tirar a opção | `src/blocks/Form/Component.tsx`, `src/blocks/Form/publicForm.ts` | `/code-review` da camada 5 (09/12/2026) |
 | P-1414 | O webhook que aprova o Pix A não cancela outro Pix B pendente do mesmo carrinho (só o `initiatePayment` cancela os outros). Só acontece se o cancelamento perdeu a corrida; pago B, nasce "pagamento em dobro" | `src/payments/mercadopago/settle.ts`, `src/payments/mercadopago/initiatePayment.ts` | etapa 11, Tarefa 7 |
 
 ## 15 — Estorno e reembolso

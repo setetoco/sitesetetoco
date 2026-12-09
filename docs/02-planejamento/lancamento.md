@@ -65,8 +65,8 @@ O `pnpm check:launch` varre `src/`, `tests/`, `public/`, os arquivos de configur
 | --- | --- |
 | Stripe | Nada: saiu na etapa 5; o detector continua vigiando |
 | Marca do Payload | E-mail `dev@payloadcms.com` do usuário de teste (`tests/helpers/seedUser.ts`), remetente `demo@payloadcms.com` do formulário de contato, e `COMPANY_NAME`, `SITE_NAME`, `TWITTER_CREATOR`, `TWITTER_SITE` com o valor do exemplo no ambiente; `PAYLOAD_SECRET` e `PREVIEW_SECRET` com o valor do exemplo do Payload também reprovam |
-| Fora do Brasil | Estados americanos em `src/blocks/Form/State/options.ts`; o `USD` de propósito em `tests/int/mercadopago-initiate.int.spec.ts` (prova de que moeda errada é recusada), que esta categoria não deixa marcar como exceção: ajustar o teste ou o detector. O detector também acusa `London` e país diferente de BR |
+| Fora do Brasil | Os estados americanos saíram com os campos País e Estado do formulário (camada 5, 09/12/2026). Falta o `USD` de propósito em `tests/int/mercadopago-initiate.int.spec.ts` (prova de que moeda errada é recusada), que esta categoria não deixa marcar como exceção: ajustar o teste ou o detector. O detector também acusa `London` e país diferente de BR |
 | Banco do template | Nada: o `README.md` do template foi reescrito em 08/12/2026; o detector continua vigiando |
-| Navegação do template | Título "Find my order" da página (`FindOrderForm`) e a opção "Payload" de um e2e (`tests/e2e/frontend.e2e.spec.ts`) |
+| Navegação do template | A opção "Payload" de um e2e (`tests/e2e/frontend.e2e.spec.ts`) |
 | Exemplo do protótipo | `BEMVINDO`, CNPJ e WhatsApp fictícios e o "+12 mil" em `src/endpoints/seed/homeExamples.ts` (P-2402) |
 | Texto em inglês | Telas do template ainda não refeitas (conta, pedidos, login, criar conta, esqueci a senha, endereços, formulários do CMS). Exceção só na própria linha, com motivo: `// check-launch-ok: <motivo>` (nunca para Stripe, marca, fora do Brasil, banco ou navegação do template) |
