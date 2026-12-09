@@ -18,20 +18,19 @@ import { memoryStorage } from '../helpers/memoryStorage'
  * "Carregando"): a chave `cart` do `localStorage` e o login.
  *
  * O `useAuth` da loja (`src/providers/Auth`): `user` `undefined` enquanto o
- * `/users/me` não responde; depois `null` (sem login; o `status` continua
- * `undefined`) ou o cliente, com `status: 'loggedIn'`.
+ * `/users/me` não responde; depois `null` (sem login) ou o cliente.
  */
 const shop = vi.hoisted(() => ({ cart: undefined as Cart | undefined }))
 vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
   useCart: () => ({ cart: shop.cart }),
 }))
 
-type AuthState = { status: 'loggedIn' | 'loggedOut' | undefined; user?: User | null }
-const auth = vi.hoisted(() => ({ current: { status: undefined, user: null } as AuthState }))
+type AuthState = { user?: User | null }
+const auth = vi.hoisted(() => ({ current: { user: null } as AuthState }))
 vi.mock('@/providers/Auth', () => ({ useAuth: () => auth.current }))
 
-const GUEST: AuthState = { status: undefined, user: null }
-const AUTH_PENDING: AuthState = { status: undefined, user: undefined }
+const GUEST: AuthState = { user: null }
+const AUTH_PENDING: AuthState = { user: undefined }
 
 const cart = (items: NonNullable<Cart['items']>): Cart => ({
   id: 4,
@@ -41,7 +40,6 @@ const cart = (items: NonNullable<Cart['items']>): Cart => ({
 })
 
 const customer = (cartIds: number[]): AuthState => ({
-  status: 'loggedIn',
   user: {
     id: 2,
     email: 'cliente@exemplo.com.br',

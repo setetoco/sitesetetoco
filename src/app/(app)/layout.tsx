@@ -32,15 +32,15 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html className={`${fonteTexto.variable} ${fonteTitulo.variable}`} lang="pt-BR">
       <body>
         <Providers>
-          <AdminBar />
           <LivePreviewListener />
-
+          {/* O link de pular vem primeiro no Tab, antes até da barra do admin. */}
           <a
             href="#conteudo"
             className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-pular-conteudo focus:rounded-controle focus:bg-superficie-cartao focus:px-4 focus:py-3 focus:font-semiforte focus:text-acao-primaria focus:shadow-sobreposto"
           >
             Ir para o conteúdo
           </a>
+          <AdminBar />
           <StoreChrome
             header={<Header />}
             footer={<Footer />}
