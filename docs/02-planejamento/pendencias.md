@@ -7,15 +7,11 @@ Cada pendência tem um ID fixo `P-EENN` (EE = etapa que resolve, NN = ordem). O 
 
 Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = bloqueia o lançamento.
 
-## Camada 5 (frontend): onde parou (09/12/2026)
-
-Revisor independente e `/code-review` feitos e corrigidos (nada grave aberto). Saíram os campos País e Estado do formulário do painel (decisão do dono, 09/12/2026). Falta: `test:perf` com a máquina livre (o produto deu LCP 2,55 s com o Spotify a 150% de CPU), o "Pronto" inteiro, docs, memória e push (sem PR nem merge).
-
 ## Resumo
 
 | Etapa | Pendências | Bloqueiam o lançamento |
 | --- | --- | --- |
-| 11 Checkout (fechamento) | 5 | — |
+| 11 Checkout (fechamento) | 5 (1 feita) | — |
 | 11.1 Organização do checkout | 7 | — |
 | 12 E-mails de pedido | 6 | 1 (P-1201) |
 | 13 Conta do cliente | 16 | — |
@@ -38,7 +34,7 @@ A etapa fechou enxuta por decisão do dono (07/12/2026, D-0014); estes são os p
 
 | ID | O que falta | Onde |
 | --- | --- | --- |
-| P-1101 | Decisão do dono sobre o LCP da página de produto (2432–2452 ms, meta 2500 ms). A opção medida `experimental.inlineCss` reprova o teste que impede o CSS da loja no painel. Nunca subir a meta. | `tests/perf/product.perf.spec.ts`, `tests/perf/not-found.prod.spec.ts`; medições em `docs/historico/progress.md` ("CLOSING ITEM 3") |
+| P-1101 | **feita** (3f4c998, camada 5): `experimental.inlineCss`, decisão do dono 09/12/2026; produto 2232 ms, home 1492, categoria 1512 no celular lento. Antes: Decisão do dono sobre o LCP da página de produto (2432–2452 ms, meta 2500 ms). A opção medida `experimental.inlineCss` reprova o teste que impede o CSS da loja no painel. Nunca subir a meta. | `tests/perf/product.perf.spec.ts`, `tests/perf/not-found.prod.spec.ts`; medições em `docs/historico/progress.md` ("CLOSING ITEM 3") |
 | P-1102 | Proposta ao dono de uma regra para o `test:net` (fechamento, passo 4) | `vitest.net.config.mts` |
 | P-1103 | "Pronto" inteiro e a revisão final de pagamento, incluindo o commit `df2e411` | `CLAUDE.md`, seção "Pronto" |
 | P-1104 | Perguntar ao dono a ordem do merge na `main` (ele faz o merge) | ramo `etapa-11-checkout` |

@@ -13,7 +13,7 @@ Variável com `NEXT_PUBLIC_` vai ao navegador e fica fixada no `pnpm build`: tro
 | --- | --- | --- | --- |
 | `PAYLOAD_SECRET` | Assina o login do Payload | `src/payload.config.ts` | O Payload para na subida ("missing secret key") |
 | `DATABASE_URL` | Postgres | `src/payload.config.ts`, `scripts/backfill-*.ts` | Falha ao conectar |
-| `NEXT_PUBLIC_SERVER_URL` | Endereço público da loja: links absolutos, metadados, e-mail de acesso ao pedido, chamadas de login do provider `src/providers/Auth/index.tsx` | `getServerSideURL` em `src/utilities/getURL.ts`, `next.config.ts` e componentes do template | `getServerSideURL` cai em `http://localhost:3000` sem aviso; o provider de login, que a lê direto, quebra (P-1713) |
+| `NEXT_PUBLIC_SERVER_URL` | Endereço público da loja: links absolutos, metadados, e-mail de acesso ao pedido. O navegador não a usa: login, conta, barra do admin e pré-visualização chamam pelo mesmo endereço da página (camada 5) | `getServerSideURL` em `src/utilities/getURL.ts` e `next.config.ts` (imagens) | `getServerSideURL` cai em `http://localhost:3000` sem aviso (P-1713) |
 | `PREVIEW_SECRET` | Segredo da pré-visualização de rascunho (`/next/preview`) | `src/utilities/generatePreviewPath.ts`, `src/app/(app)/next/preview/route.ts` | Pré-visualização recusada (403). Não conferida na subida (P-1713) |
 | `MERCADOPAGO_ACCESS_TOKEN` | Token de acesso do Mercado Pago (só servidor) | `src/payments/mercadopago/client.ts` | O app sobe; o pagamento responde 503 "Pagamento indisponível no momento." (P-1713) |
 | `MERCADOPAGO_WEBHOOK_SECRET` | Confere a assinatura do webhook (só servidor) | `src/payments/mercadopago/webhook.ts` | O webhook responde 503 a todo aviso e grava um erro no log (P-1713) |

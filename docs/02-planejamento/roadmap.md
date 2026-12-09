@@ -9,7 +9,7 @@
 | --- | --- |
 | Etapas fechadas | 1 a 10, todas na `main` |
 | Etapa 11 (checkout) | No ramo `etapa-11-checkout`, fora da `main`. Fechamento parado: faltam P-1101 a P-1104 |
-| Trabalho atual | Organização do repositório inteiro (D-0022): documentação ✅ → configuração ✅ → backend ✅ (08/12/2026, ramo `claude/project-thread-7agjol`, fora da `main`) → frontend ▶ → testes e segurança → checkout (11, 11.1) → arquivos do Claude Code (D-0021) |
+| Trabalho atual | Organização do repositório inteiro (D-0022): documentação ✅ → configuração ✅ → backend ✅ (08/12/2026, ramo `claude/project-thread-7agjol`, fora da `main`) → frontend ✅ (09/12/2026, ramo `claude/project-thread-5lst9s`, fora da `main`) → testes e segurança ▶ → checkout (11, 11.1) → arquivos do Claude Code (D-0021) |
 | Próxima etapa de construção | 12, depois que a organização e o checkout fecharem |
 
 ## Regras
