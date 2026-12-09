@@ -86,6 +86,30 @@ describe('formulário de contato', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  test('escolha obrigatória vazia: enviar leva o foco a ela', async () => {
+    render(
+      <FormBlock
+        enableIntro={false}
+        form={
+          {
+            ...form,
+            fields: [
+              {
+                blockType: 'select',
+                name: 'assunto',
+                label: 'Assunto',
+                required: true,
+                options: [{ label: 'Dúvida', value: 'duvida' }],
+              },
+            ],
+          } as unknown as Form
+        }
+      />,
+    )
+    await submit()
+    expect(document.activeElement).toBe(screen.getByLabelText('Assunto'))
+  })
+
   test('checkbox obrigatório: marcar depois do erro tira o erro na hora', async () => {
     render(
       <FormBlock

@@ -34,12 +34,13 @@ export function Select({
             defaultValue=""
             name={name}
             rules={{ required: required ? REQUIRED : undefined }}
-            render={({ field: { onChange, value } }) => (
+            render={({ field: { onChange, value, ref } }) => (
               <SelectComponent
                 onValueChange={onChange}
                 value={options.find((option) => option.value === value)?.value}
               >
-                <SelectTrigger {...a11y} className="w-full">
+                {/* `ref`: com erro no envio, o foco vai para a escolha */}
+                <SelectTrigger {...a11y} ref={ref} className="w-full">
                   <SelectValue placeholder={label} />
                 </SelectTrigger>
                 <SelectContent>
