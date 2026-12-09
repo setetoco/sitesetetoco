@@ -53,8 +53,8 @@ export async function seedHome(payload: Payload): Promise<void> {
 
 /**
  * Categoria que falta é criada uma a uma, na ordem de `CATEGORIES` (o
- * `createdAt` é a ordem do menu, da home e do rodapé); a que existe (pelo slug)
- * só ganha o ícone se não tiver um.
+ * `createdAt` é a ordem do menu, da home e do rodapé); a que existe (pelo slug
+ * ou pelo nome, que é único: D-0030, P-2035) só ganha o ícone se não tiver um.
  */
 async function ensureCategories(payload: Payload) {
   const ids = {} as Record<(typeof CATEGORIES)[number], number>
@@ -63,12 +63,13 @@ async function ensureCategories(payload: Payload) {
     const icon = CATEGORY_ICONS[title]
     const { docs } = await payload.find({
       collection: 'categories',
-      where: { slug: { equals: slug } },
+      where: { or: [{ slug: { equals: slug } }, { title: { equals: title } }] },
       depth: 0,
-      limit: 1,
+      limit: 2,
       pagination: false,
     })
-    const found = docs[0]
+    // slug de uma e nome de outra: vale a do nome (criar outra com ele falharia)
+    const found = docs.find((doc) => doc.title === title) ?? docs[0]
     if (!found) {
       ids[title] = (
         await payload.create({ collection: 'categories', data: { title, slug, icon }, context })

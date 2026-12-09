@@ -362,6 +362,38 @@ describe('seedHome: catálogo', () => {
     const oxumAfter = await payload.findByID({ collection: 'orixas', id: oxum.id })
     expect(oxumAfter.throne).toBe('Trono do Amor')
   }, 60_000)
+
+  // P-2035: o nome é único (D-0030). Uma "Firmas" que o dono deixou com outro slug não pode
+  // virar uma 2ª criação (que falharia no nome repetido e pararia o seed da home).
+  test('categoria que já existe com outro slug é achada pelo nome, sem criar outra', async () => {
+    const firmas = (await categoriesBySlug()).find((c) => c.slug === 'firmas')!
+    const ownSlug = `firmas-do-dono-${ts}`
+    await payload.update({
+      collection: 'categories',
+      id: firmas.id,
+      // sem o `generateSlug`, que refaria o slug a partir do nome
+      data: { slug: ownSlug, generateSlug: false },
+      context,
+    })
+    try {
+      await seedHome(payload)
+
+      const { docs } = await payload.find({
+        collection: 'categories',
+        where: { title: { equals: 'Firmas' } },
+        depth: 0,
+        pagination: false,
+      })
+      expect(docs.map((c) => [c.id, c.slug])).toEqual([[firmas.id, ownSlug]])
+    } finally {
+      await payload.update({
+        collection: 'categories',
+        id: firmas.id,
+        data: { slug: 'firmas', generateSlug: firmas.generateSlug },
+        context,
+      })
+    }
+  }, 60_000)
 })
 
 describe('seedHome: de novo, sem duplicar nem apagar', () => {
