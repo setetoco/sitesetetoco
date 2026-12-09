@@ -1220,6 +1220,25 @@ describe('painel aberto e outro "Adicionar"', () => {
     expect(cartButton().getAttribute('aria-expanded')).toBe('false')
   })
 
+  test('botão direito ou do meio nele (sem clique, o prazo nunca recomeçaria): fecha, como um clique fora', () => {
+    renderMiniCart(cartWith(vela()))
+    act(() => showItemAdded())
+    fireEvent.pointerDown(addButton(), { button: 2 })
+    expect(cartButton().getAttribute('aria-expanded')).toBe('false')
+    act(() => showItemAdded())
+    fireEvent.pointerDown(addButton(), { button: 1 })
+    expect(cartButton().getAttribute('aria-expanded')).toBe('false')
+  })
+
+  test('Ctrl + clique no Mac (abre o menu, sem clique): fecha', () => {
+    renderMiniCart(cartWith(vela()))
+    act(() => showItemAdded())
+    const other = addButton()
+    fireEvent.pointerDown(other, { ctrlKey: true })
+    fireEvent.contextMenu(other)
+    expect(cartButton().getAttribute('aria-expanded')).toBe('false')
+  })
+
   test('clique sem foco (Safari) e, depois, o Tab até ele: fecha', () => {
     renderMiniCart(cartWith(vela()))
     act(() => showItemAdded())

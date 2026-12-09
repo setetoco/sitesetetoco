@@ -184,11 +184,12 @@ function MiniCartToggle({
     // Sem clique, é um toque fora: o toque que vira rolagem (o navegador manda
     // `pointercancel`) ou soltar fora do botão fecha na hora. A marca vale até o
     // `click` (o foco vem antes; no Safari ele não vem): o Tab até o botão,
-    // depois, fecha como em qualquer ponto da página.
+    // depois, fecha como em qualquer ponto da página. Botão direito ou do meio e o
+    // Ctrl + clique do Mac (menu, sem `click`) não adicionam: fecham como fora.
     let pressedAdd: Element | null = null
     const outside = (event: Event) => !wrapRef.current?.contains(event.target as Node)
     const onPointerDown = (event: Event) => {
-      pressedAdd = addButtonOf(event.target)
+      pressedAdd = (event as MouseEvent).button > 0 ? null : addButtonOf(event.target)
       if (pressedAdd) clearTimeout(closeTimer.current)
       else if (outside(event)) close()
     }
@@ -199,6 +200,7 @@ function MiniCartToggle({
     const onPointerCancel = () => {
       if (pressedAdd) giveUp()
     }
+    const onContextMenu = onPointerCancel
     const onPointerUp = (event: Event) => {
       if (pressedAdd && !pressedAdd.contains(event.target as Node)) giveUp()
     }
@@ -214,6 +216,7 @@ function MiniCartToggle({
     document.addEventListener('keydown', onKeyDown)
     document.addEventListener('pointerdown', onPointerDown)
     document.addEventListener('pointercancel', onPointerCancel)
+    document.addEventListener('contextmenu', onContextMenu)
     document.addEventListener('pointerup', onPointerUp)
     document.addEventListener('focusin', onFocusIn)
     document.addEventListener('click', onClick)
@@ -221,6 +224,7 @@ function MiniCartToggle({
       document.removeEventListener('keydown', onKeyDown)
       document.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('pointercancel', onPointerCancel)
+      document.removeEventListener('contextmenu', onContextMenu)
       document.removeEventListener('pointerup', onPointerUp)
       document.removeEventListener('focusin', onFocusIn)
       document.removeEventListener('click', onClick)
