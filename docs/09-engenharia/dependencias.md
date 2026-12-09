@@ -9,7 +9,7 @@ Pacote novo entra nesta tabela no mesmo commit. A escolha de uma ferramenta nova
 
 - `minimumReleaseAge: 10080` (minutos) em `pnpm-workspace.yaml`: o pnpm só instala versão publicada há 7 dias ou mais, inclusive as dependências das dependências. Versão maliciosa costuma ser retirada do registro antes disso. A regra existe no pnpm desde a 10.16.
 - Atualizar uma lib = pegar a versão mais nova com 7+ dias; o próprio pnpm escolhe.
-- Exceção só com `nome@versão` exato em `minimumReleaseAgeExclude`, com motivo e data de validade. Hoje: nenhuma.
+- Exceção só com `nome@versão` exato em `minimumReleaseAgeExclude`, com motivo e data de validade. Hoje: o Next 16.5.0 (`next`, `eslint-config-next` e os `@next/*` da mesma versão), pedido do dono em 09/12/2026, ~7 h antes dos 7 dias (publicado em 02/12, 16h09 UTC). Vale só para essas versões exatas, até 10/12/2026: a partir daí o `tests/int/pnpm-release-age.int.spec.ts` reprova e a lista sai.
 - `tests/int/pnpm-release-age.int.spec.ts` falha se a regra sair ou se aparecer exceção sem atualizar o teste.
 - Nunca `--ignore-workspace`: ele ignora o `pnpm-workspace.yaml` e com ele a regra. Instalar sempre com `pnpm install`.
 
@@ -17,7 +17,7 @@ Pacote novo entra nesta tabela no mesmo commit. A escolha de uma ferramenta nova
 
 | Onde | O quê | Situação |
 | --- | --- | --- |
-| `pnpm-workspace.yaml` | `minimumReleaseAge` | Em vigor |
+| `pnpm-workspace.yaml` | `minimumReleaseAge` | Em vigor; 1 exceção (Next 16.5.0, acima) |
 | `pnpm-workspace.yaml` | `allowBuilds`: `esbuild`, `sharp`, `unrs-resolver`, `workerd` podem rodar script de instalação | Em vigor. Pacote fora da lista não roda script |
 | `pnpm-workspace.yaml` | `overrides`: `dompurify` 3.5.0, `ws` 8.23.1 | Em vigor (abaixo) |
 | `pnpm-workspace.yaml` | `patchedDependencies`: patch do plugin de e-commerce | Em vigor (abaixo) |

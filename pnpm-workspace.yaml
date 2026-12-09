@@ -7,6 +7,22 @@ allowBuilds:
 # Só instala versão publicada há pelo menos 7 dias (em minutos), inclusive
 # dependências transitivas: versão maliciosa costuma ser removida antes disso.
 minimumReleaseAge: 10080
+# Exceção pontual pedida pelo dono (09/12/2026): o Next 16.5.0 entrou antes dos 7 dias
+# (publicado em 02/12 às 16h09 UTC). Só estas versões exatas; a regra segue para o resto.
+# Validade: sai em 10/12/2026 (o tests/int/pnpm-release-age.int.spec.ts reprova depois).
+minimumReleaseAgeExclude:
+  - next@16.5.0
+  - eslint-config-next@16.5.0
+  - '@next/env@16.5.0'
+  - '@next/eslint-plugin-next@16.5.0'
+  - '@next/swc-darwin-arm64@16.5.0'
+  - '@next/swc-darwin-x64@16.5.0'
+  - '@next/swc-linux-arm64-gnu@16.5.0'
+  - '@next/swc-linux-arm64-musl@16.5.0'
+  - '@next/swc-linux-x64-gnu@16.5.0'
+  - '@next/swc-linux-x64-musl@16.5.0'
+  - '@next/swc-win32-arm64-msvc@16.5.0'
+  - '@next/swc-win32-x64-msvc@16.5.0'
 
 overrides:
   dompurify: 3.5.0

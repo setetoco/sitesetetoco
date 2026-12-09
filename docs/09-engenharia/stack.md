@@ -9,7 +9,7 @@ Ferramenta nova ou troca de ferramenta: proposta com motivo, alternativas e impa
 
 | Área | Ferramenta | Versão instalada | Estado | Detalhe |
 | --- | --- | --- | --- | --- |
-| Framework | Next.js (App Router), React | 16.4.6, 19.3.1 | Em uso | [visão geral](../03-arquitetura/visao-geral.md) |
+| Framework | Next.js (App Router), React | 16.5.0, 19.3.1 | Em uso | [visão geral](../03-arquitetura/visao-geral.md) |
 | Linguagem | TypeScript, `strict` | 5.7.2 | Em uso | `tsconfig.json` |
 | Pacotes | pnpm, regra dos 7 dias | 12.25.1 (fixo) | Em uso | [dependências](dependencias.md) |
 | Núcleo, painel e login | Payload 3 (coleções, painel, permissões, auth de admin e clientes) | 3.94.2 | Em uso | [Payload](../05-backend/payload.md) |
