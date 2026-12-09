@@ -2627,7 +2627,9 @@ describe('DeliveryForm: onRestored (13D1)', () => {
   const saveCartShipping = () =>
     local.setItem('frete', JSON.stringify({ cep: DELIVERY.postalCode, servico: 'sedex' }))
 
-  afterEach(() => {
+  // No começo de cada teste, com a tela do anterior já fechada (`cleanup`): zerado no
+  // `afterEach`, um aviso atrasado dela caía entre o zerar e o fechar e contava aqui (P-2033).
+  beforeEach(() => {
     onShippingChange.mockReset()
     onRestored.mockReset()
   })
