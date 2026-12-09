@@ -179,32 +179,49 @@ function MiniCartToggle({
     // tinha o foco, então o `onBlur` não o fecha) — o painel não cobre o que vem.
     // Exceção: o clique (ou toque) em outro "Adicionar" e o foco que ele leva ao
     // botão; a adição renova o painel, que senão fecharia e reabriria (piscava).
-    // O prazo recomeça já no clique (o antigo não fecha no meio da adição; se ela
-    // falhar, o painel fecha nele). A marca vale até o `click` (o foco vem antes;
-    // no Safari ele não vem): o Tab até o botão, depois, fecha como em qualquer
-    // ponto da página.
+    // Enquanto o dedo ou o mouse está nele, o prazo para; recomeça no `click` (o
+    // antigo não fecha no meio da adição; se ela falhar, o painel fecha no novo).
+    // Sem clique, é um toque fora: o toque que vira rolagem (o navegador manda
+    // `pointercancel`) ou soltar fora do botão fecha na hora. A marca vale até o
+    // `click` (o foco vem antes; no Safari ele não vem): o Tab até o botão,
+    // depois, fecha como em qualquer ponto da página.
     let pressedAdd: Element | null = null
     const outside = (event: Event) => !wrapRef.current?.contains(event.target as Node)
     const onPointerDown = (event: Event) => {
       pressedAdd = addButtonOf(event.target)
-      if (pressedAdd) closeAfterAdded()
+      if (pressedAdd) clearTimeout(closeTimer.current)
       else if (outside(event)) close()
+    }
+    const giveUp = () => {
+      pressedAdd = null
+      close()
+    }
+    const onPointerCancel = () => {
+      if (pressedAdd) giveUp()
+    }
+    const onPointerUp = (event: Event) => {
+      if (pressedAdd && !pressedAdd.contains(event.target as Node)) giveUp()
     }
     const onFocusIn = (event: Event) => {
       if (pressedAdd && pressedAdd === event.target) return
       pressedAdd = null
       if (outside(event)) close()
     }
-    const onClick = () => {
+    const onClick = (event: Event) => {
+      if (pressedAdd?.contains(event.target as Node)) closeAfterAdded()
       pressedAdd = null
     }
     document.addEventListener('keydown', onKeyDown)
     document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('pointercancel', onPointerCancel)
+    document.addEventListener('pointerup', onPointerUp)
     document.addEventListener('focusin', onFocusIn)
     document.addEventListener('click', onClick)
     return () => {
       document.removeEventListener('keydown', onKeyDown)
       document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('pointercancel', onPointerCancel)
+      document.removeEventListener('pointerup', onPointerUp)
       document.removeEventListener('focusin', onFocusIn)
       document.removeEventListener('click', onClick)
     }

@@ -1176,7 +1176,7 @@ describe('painel aberto e outro "Adicionar"', () => {
     expect(cartButton().getAttribute('aria-expanded')).toBe('true')
   })
 
-  test('clique perto do fim dos 5 s: o prazo recomeça (o antigo não fecha no meio da adição)', () => {
+  test('clique perto do fim dos 5 s: o prazo recomeça no clique (o antigo não fecha no meio da adição)', () => {
     vi.useFakeTimers()
     renderMiniCart(cartWith(vela()))
     act(() => showItemAdded())
@@ -1184,10 +1184,39 @@ describe('painel aberto e outro "Adicionar"', () => {
     const other = addButton()
     fireEvent.pointerDown(other)
     act(() => other.focus())
+    fireEvent.pointerUp(other)
+    fireEvent.click(other)
     act(() => vi.advanceTimersByTime(ADDED_CLOSE_MS - 1))
     expect(cartButton().getAttribute('aria-expanded')).toBe('true')
     // a adição falhou (nenhum aviso): fecha no prazo novo
     act(() => vi.advanceTimersByTime(1))
+    expect(cartButton().getAttribute('aria-expanded')).toBe('false')
+  })
+
+  test('dedo ou mouse parado nele: o prazo antigo não fecha o painel enquanto não solta', () => {
+    vi.useFakeTimers()
+    renderMiniCart(cartWith(vela()))
+    act(() => showItemAdded())
+    act(() => vi.advanceTimersByTime(ADDED_CLOSE_MS - 100))
+    fireEvent.pointerDown(addButton())
+    act(() => vi.advanceTimersByTime(ADDED_CLOSE_MS * 2))
+    expect(cartButton().getAttribute('aria-expanded')).toBe('true')
+  })
+
+  test('toque que vira rolagem (o navegador cancela o toque): fecha na hora, sem renovar o prazo', () => {
+    renderMiniCart(cartWith(vela()))
+    act(() => showItemAdded())
+    const other = addButton()
+    fireEvent.pointerDown(other, { pointerType: 'touch' })
+    fireEvent.pointerCancel(other, { pointerType: 'touch' })
+    expect(cartButton().getAttribute('aria-expanded')).toBe('false')
+  })
+
+  test('aperta nele e solta fora (sem clique): fecha, como um clique fora', () => {
+    renderMiniCart(cartWith(vela()))
+    act(() => showItemAdded())
+    fireEvent.pointerDown(addButton())
+    fireEvent.pointerUp(document.body)
     expect(cartButton().getAttribute('aria-expanded')).toBe('false')
   })
 
