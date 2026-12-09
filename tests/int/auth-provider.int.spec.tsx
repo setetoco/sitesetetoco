@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { AuthProvider, useAuth } from '@/providers/Auth'
@@ -60,10 +60,16 @@ describe('AuthProvider', () => {
         return json({ user: { id: 2, email: 'bia@exemplo.com' } })
       }),
     )
-    let login: ReturnType<typeof useAuth>['login'] = async () => ({}) as never
     function Login() {
-      login = useAuth().login
-      return null
+      const { login } = useAuth()
+      return (
+        <button
+          type="button"
+          onClick={() => void login({ email: 'bia@exemplo.com', password: 'x' })}
+        >
+          Entrar
+        </button>
+      )
     }
     render(
       <AuthProvider>
@@ -71,9 +77,7 @@ describe('AuthProvider', () => {
         <Who />
       </AuthProvider>,
     )
-    await act(async () => {
-      await login({ email: 'bia@exemplo.com', password: 'x' })
-    })
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
     await screen.findByText('bia@exemplo.com')
     await act(async () => answerMe(json({ user: null })))
     expect(screen.getByText('bia@exemplo.com')).toBeTruthy()
