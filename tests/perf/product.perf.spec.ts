@@ -88,6 +88,7 @@ test.beforeAll(async ({ browser, request }) => {
   // cada tamanho espera a conversão; numa loja no ar, a foto já foi vista antes).
   const warmUp = await browser.newContext({ ...devices['Moto G4'] })
   const page = await warmUp.newPage()
+  // rede parada de propósito (P-2010): o aquecimento espera todo tamanho da foto ser gerado
   await page.goto(url, { waitUntil: 'networkidle', timeout: 60_000 })
   await expect
     .poll(() => mainPhoto(page).evaluate((img: HTMLImageElement) => img.naturalWidth))
@@ -159,7 +160,8 @@ test('celular lento: INP ≤ 200 ms ao trocar de Grande para Pequena', async ({ 
   // aberta na Grande (esgotada) pelo link: a troca para a Pequena é de verdade (preço, foto, endereço)
   await openSlowPhone(page, `${url}?variacao=e2e-grande`)
   await expectRealProduct(page)
-  // a hidratação termina antes do toque: senão o botão ainda não responde
+  // a hidratação termina antes do toque (senão o botão não responde) e o INP é medido com a
+  // rede parada, sem foto chegando no meio: aqui o `networkidle` é de propósito (P-2010)
   await page.waitForLoadState('networkidle', { timeout: 60_000 })
 
   const size = (label: string) =>

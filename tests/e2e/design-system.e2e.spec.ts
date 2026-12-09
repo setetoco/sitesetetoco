@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
+import { expectHydrated, expectImagesAndFonts } from '../helpers/hydration'
 import { tokenColor } from '../helpers/tokens'
 import { smallTouchTargets } from '../helpers/touch'
 import { STORE_URL } from '../helpers/storeUrl'
@@ -8,16 +9,22 @@ import { STORE_URL } from '../helpers/storeUrl'
 const url = `${STORE_URL}/design-system`
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
-/** Rola a página inteira (as fotos lazy carregam ou falham) e volta ao topo. */
-async function scrollThrough(page: Page) {
-  await page.evaluate(async () => {
-    for (let y = 0; y < document.documentElement.scrollHeight; y += 500) {
-      window.scrollTo(0, y)
-      await new Promise((r) => setTimeout(r, 60))
-    }
-    window.scrollTo(0, 0)
-  })
-  await page.waitForLoadState('networkidle')
+/**
+ * Abre a vitrine já hidratada. P-2010: espera o que o teste usa (o React ligado à página),
+ * não a rede parar. O screenshot grava `caret-color` inline nos campos: com o React ainda
+ * hidratando, acusaria uma diferença que não é do app.
+ */
+async function open(page: Page) {
+  await page.goto(url)
+  const heading = page.getByRole('heading', { level: 1, name: 'Design system' })
+  await expect(heading).toBeVisible()
+  await expectHydrated(heading)
+}
+
+/** Abre a vitrine e espera o botão que o teste vai apertar estar ligado ao React. */
+async function openFor(page: Page, control: Locator) {
+  await open(page)
+  await expectHydrated(control)
 }
 
 test.describe('/design-system', () => {
@@ -28,10 +35,7 @@ test.describe('/design-system', () => {
   ]) {
     test(`axe sem violações (WCAG 2.2 AA) em ${width} px`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height })
-      // Espera a hidratação: o screenshot do Playwright grava caret-color inline nos campos
-      // e, se o React ainda estiver hidratando, acusa uma diferença que não é do app.
-      await page.goto(url, { waitUntil: 'networkidle' })
-      await expect(page.getByRole('heading', { level: 1, name: 'Design system' })).toBeVisible()
+      await open(page)
 
       // Página inteira: cabeçalho, conteúdo e rodapé.
       const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
@@ -40,7 +44,7 @@ test.describe('/design-system', () => {
       ).toEqual([])
 
       if (width === 1440) {
-        await scrollThrough(page)
+        await expectImagesAndFonts(page) // as fotos lazy também, sem rolar com esperas fixas
         await page.screenshot({
           path: testInfo.outputPath('design-system-desktop.png'),
           fullPage: true,
@@ -51,26 +55,25 @@ test.describe('/design-system', () => {
 
   test('reflow em 320 px sem rolagem lateral', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 320, height: 800 })
-    await page.goto(url, { waitUntil: 'networkidle' }) // ver o teste do axe: screenshot só após hidratar
-    await expect(page.getByRole('heading', { level: 1, name: 'Design system' })).toBeVisible()
+    await open(page) // screenshot só depois de hidratar
 
     const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth)
     expect(scrollWidth).toBeLessThanOrEqual(320)
 
-    await scrollThrough(page)
+    await expectImagesAndFonts(page) // as fotos lazy também, sem rolar com esperas fixas
     await page.screenshot({ path: testInfo.outputPath('design-system-320.png'), fullPage: true })
   })
 
   test('toque mínimo de 44 px em todo elemento clicável (320 px)', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 800 })
-    await page.goto(url, { waitUntil: 'networkidle' })
+    await open(page)
     const small = await smallTouchTargets(page)
     expect(small).toEqual([])
   })
 
   test('skeleton do card tem a altura do card real (nada pula ao carregar)', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
-    await page.goto(url, { waitUntil: 'networkidle' })
+    await open(page)
     const card = await page.locator('#conteudo article').first().boundingBox()
     const skeleton = await page.locator('[data-slot="card-skeleton"]').first().boundingBox()
     expect(Math.abs((card?.height ?? 0) - (skeleton?.height ?? -99))).toBeLessThanOrEqual(1)
@@ -86,7 +89,7 @@ test.describe('/design-system', () => {
       hasTouch: true,
     })
     const page = await context.newPage()
-    await page.goto(url, { waitUntil: 'networkidle' })
+    await open(page)
     // O nome de cada card quebra diferente no celular: compara só a linha do botão
     // (altura e distância até o pé do card), que é o que o toque acrescenta.
     const article = page.locator('#conteudo article').first()
@@ -108,7 +111,7 @@ test.describe('/design-system', () => {
   test('foto que falha (mesmo antes da hidratação) vira o substituto, nunca imagem quebrada', async ({
     page,
   }) => {
-    await page.goto(url, { waitUntil: 'networkidle' })
+    await open(page)
     const card = page.locator('#conteudo article').filter({ hasText: 'Guia de miçangas' })
     await card.scrollIntoViewIfNeeded() // a foto é lazy: só pede quando chega perto da tela
     await expect(card.getByRole('img', { name: 'Guia de miçangas' })).toBeVisible()
@@ -117,7 +120,7 @@ test.describe('/design-system', () => {
 
   test('cards da mesma linha com o preço alinhado na base', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
-    await page.goto(url, { waitUntil: 'networkidle' })
+    await open(page)
     // Só a grade dos cards de produto: o card de exemplo do protótipo fica numa grade própria.
     const cards = page.getByTestId('product-cards-demo').locator('article')
     // Pré-condição: um nome mais comprido que os outros (3+ linhas), senão o preço se
@@ -201,8 +204,9 @@ test.describe('/design-system: comportamento visual', () => {
   })
 
   test('toast de erro focado mostra o anel do token foco', async ({ page }) => {
-    await page.goto(url, { waitUntil: 'networkidle' })
-    await page.getByRole('button', { name: 'Mostrar aviso de erro' }).click()
+    const show = page.getByRole('button', { name: 'Mostrar aviso de erro' })
+    await openFor(page, show)
+    await show.click()
     const toast = page.locator('[data-sonner-toast]').filter({ has: page.getByRole('alert') })
     await expect(toast).toBeVisible()
     await page.keyboard.press('Tab') // modo teclado: :focus-visible
@@ -476,8 +480,9 @@ test.describe('/design-system: parte C (estados, layout, ícones, fotos)', () =>
   test('toast na camada do token (300, não 999999999) e o link de pular acima dele', async ({
     page,
   }) => {
-    await page.goto(url, { waitUntil: 'networkidle' })
-    await page.getByRole('button', { name: 'Mostrar aviso de sucesso' }).click()
+    const show = page.getByRole('button', { name: 'Mostrar aviso de sucesso' })
+    await openFor(page, show)
+    await show.click()
     await expect(page.locator('[data-sonner-toast]')).toBeVisible()
     const toast = await page
       .locator('[data-sonner-toaster]')
@@ -546,8 +551,9 @@ test.describe('/design-system: parte C (estados, layout, ícones, fotos)', () =>
 test.describe('/design-system: listas em portal', () => {
   test('select aberto: cada opção tem 44 px de altura (320 px)', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 800 })
-    await page.goto(url, { waitUntil: 'networkidle' })
-    await page.getByRole('combobox', { name: 'Entrega' }).click()
+    const select = page.getByRole('combobox', { name: 'Entrega' })
+    await openFor(page, select)
+    await select.click()
     const options = page.getByRole('option')
     await expect(options.first()).toBeVisible()
     // mede depois da animação de entrada (zoom de 95%), no tamanho final

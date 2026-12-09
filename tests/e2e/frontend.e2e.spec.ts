@@ -7,6 +7,7 @@ import { refreshDevCache, refreshProductPage } from '../helpers/devCache'
 import { seedAdminUser } from '../helpers/seedUser'
 import { shippingData } from '../helpers/shippingData'
 import { STORE_URL } from '../helpers/storeUrl'
+import { expectHydrated } from '../helpers/hydration'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -168,17 +169,22 @@ test.describe('Frontend', () => {
   test('authenticated users can update their name', async ({ page }) => {
     await loginFromUI(page, adminEmail, adminPassword)
 
+    // O formulário se refaz quando o usuário chega (`/api/users/me`): o que for digitado
+    // antes some. Espera essa leitura e o campo ligado ao React, não a rede parar (P-2010).
+    const me = page.waitForResponse((r) => r.url().includes('/api/users/me') && r.ok())
     await page.goto(`${baseURL}/account`)
 
     const heading = page.locator('h1').first()
     await expect(heading).toHaveText('Account settings')
-
-    // The form resets itself while the user loads; typing earlier gets wiped.
-    await page.waitForLoadState('networkidle')
+    await me
 
     const nameInput = page.locator('input[name="name"]')
     const newName = `Test User`
-    await nameInput.fill(newName)
+    await expectHydrated(nameInput)
+    await expect(async () => {
+      await nameInput.fill(newName)
+      await expect(nameInput).toHaveValue(newName, { timeout: 1_000 })
+    }).toPass()
 
     const updateButton = await page.getByRole('button', { name: 'Update Account' })
     await updateButton.click()
@@ -207,9 +213,9 @@ test.describe('Frontend', () => {
     await loginFromUI(page, adminEmail, adminPassword)
 
     await page.goto(`${baseURL}/admin/collections/products`)
-    // Clicking before the list hydrates is swallowed and never navigates.
-    await page.waitForLoadState('networkidle')
+    // O clique antes de a lista hidratar se perde e não navega: espera o link ligado ao React.
     const testProductLink = page.getByRole('link', { name: 'Test Product', exact: true })
+    await expectHydrated(testProductLink)
     await testProductLink.click()
 
     const productDetailsButton = page.getByRole('button', { name: 'Detalhes do produto' })
@@ -225,11 +231,11 @@ test.describe('Frontend', () => {
     await loginFromUI(page, adminEmail, adminPassword)
 
     await page.goto(`${baseURL}/admin/collections/variants`)
-    await page.waitForLoadState('networkidle')
     const testProductWithVariantsLink = page.getByRole('link', {
       name: 'Test Product With Variants — Payload',
       exact: true,
     })
+    await expectHydrated(testProductWithVariantsLink)
     await testProductWithVariantsLink.click()
 
     const variantPriceInput = page.locator('input.formattedPriceInput[placeholder="0.00"]').first()
@@ -537,7 +543,7 @@ test.describe('Frontend', () => {
     // Os cards do catálogo também têm "Adicionar ao carrinho": só segue na página do
     // produto, já hidratada (antes disso o clique no botão não faz nada).
     await page.waitForURL(new RegExp(`/produto/${productSlug}$`))
-    await page.waitForLoadState('networkidle')
+    await expectHydrated(page.getByRole('button', { name: 'Adicionar ao carrinho' }))
 
     if (variant) {
       const variantOption = page.getByRole('radio', { name: variant })

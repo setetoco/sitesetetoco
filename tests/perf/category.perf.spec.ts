@@ -80,7 +80,8 @@ test('celular lento: INP ≤ 200 ms ao abrir "Filtrar" e marcar uma Linha na gav
 }) => {
   test.setTimeout(120_000)
   await openCategory(page)
-  // a hidratação termina antes do toque: senão o botão ainda não responde
+  // a hidratação termina antes do toque (senão o botão não responde) e o INP é medido com a
+  // rede parada, sem foto chegando no meio: aqui o `networkidle` é de propósito (P-2010)
   await page.waitForLoadState('networkidle', { timeout: 60_000 })
 
   await page.getByRole('button', { name: 'Filtrar' }).click()

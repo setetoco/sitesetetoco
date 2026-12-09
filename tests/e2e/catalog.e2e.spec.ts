@@ -12,6 +12,7 @@ import {
 import { refreshDevCache } from '../helpers/devCache'
 import { smallTouchTargets } from '../helpers/touch'
 import { STORE_URL } from '../helpers/storeUrl'
+import { expectHydrated } from '../helpers/hydration'
 
 /**
  * Catálogo num navegador de verdade: a categoria do e2e (14 publicados e 1
@@ -77,9 +78,12 @@ test.afterAll(async ({ request }) => {
 
 async function open(page: Page, viewport: { width: number; height: number }, query = '') {
   await page.setViewportSize(viewport)
-  // Espera a hidratação: antes dela os controles ainda não respondem.
-  await page.goto(`${base}${PATH}${query}`, { waitUntil: 'networkidle' })
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(FIXTURE_CATEGORY.title)
+  await page.goto(`${base}${PATH}${query}`)
+  const heading = page.getByRole('heading', { level: 1 })
+  await expect(heading).toHaveText(FIXTURE_CATEGORY.title)
+  // Espera a hidratação (antes dela os controles não respondem), não a rede parar (P-2010):
+  // a página não tem Suspense, então o título hidrata junto com os filtros.
+  await expectHydrated(heading)
 }
 
 const results = (page: Page) => page.locator('#resultados')

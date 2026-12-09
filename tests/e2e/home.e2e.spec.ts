@@ -5,6 +5,7 @@ import { getPayload } from 'payload'
 import config from '../../src/payload.config.js'
 import { smallTouchTargets } from '../helpers/touch'
 import { STORE_URL } from '../helpers/storeUrl'
+import { expectHydrated } from '../helpers/hydration'
 
 /**
  * Home, cabeçalho e rodapé num navegador de verdade, com a home do protótipo
@@ -20,9 +21,12 @@ const LONGER_THAN_A_TURN_MS = 7000
 
 async function open(page: Page, viewport: { width: number; height: number }) {
   await page.setViewportSize(viewport)
-  // Espera a hidratação: antes dela os botões ainda não respondem.
-  await page.goto(url, { waitUntil: 'networkidle' })
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await page.goto(url)
+  const heading = page.getByRole('heading', { level: 1 })
+  await expect(heading).toBeVisible()
+  // Espera a hidratação (antes dela os botões não respondem), não a rede parar (P-2010): a
+  // página e o cabeçalho hidratam juntos (não há Suspense entre eles).
+  await expectHydrated(heading)
 }
 
 /** Página inteira (cabeçalho, conteúdo e rodapé), WCAG 2.2 AA. */

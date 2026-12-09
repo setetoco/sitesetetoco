@@ -13,6 +13,7 @@ import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { refreshDevCache, refreshPage, refreshProductPage } from '../helpers/devCache'
 import { smallTouchTargets } from '../helpers/touch'
 import { STORE_URL } from '../helpers/storeUrl'
+import { expectHydrated } from '../helpers/hydration'
 
 /**
  * Carrinho num navegador de verdade (spec docs/historico/superpowers/specs/2026-11-11-carrinho-design.md,
@@ -76,18 +77,6 @@ test.afterAll(async ({ request }) => {
     expect(await refreshProductPage(request, slug), slug).toBe(404)
   }
 })
-
-/**
- * O React já ligou os eventos neste elemento (hidratação), sem esperar a rede parar
- * (o mesmo de product.e2e.spec.ts: `toPass` também repete num recarregamento do dev).
- */
-async function expectHydrated(target: Locator) {
-  await expect(async () => {
-    expect(
-      await target.evaluate((el) => Object.keys(el).some((key) => key.startsWith('__reactProps'))),
-    ).toBe(true)
-  }).toPass()
-}
 
 const purchase = (page: Page) => page.getByRole('region', { name: 'Informações de compra' })
 const buyButton = (page: Page) =>

@@ -131,6 +131,7 @@ test('painel: nem o CSS nem as fontes da loja entram no /admin, e o painel abre'
 
     requested.length = 0
     cssDownloads.length = 0
+    // rede parada de propósito (P-2010): o teste confere TUDO o que o painel baixou
     await page.goto(`${base}${path}`, { waitUntil: 'networkidle' })
     await expect(page.locator('input[name="email"]')).toBeVisible()
     expect(

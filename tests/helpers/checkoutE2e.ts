@@ -1,11 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import {
-  expect,
-  type APIRequestContext,
-  type Browser,
-  type Locator,
-  type Page,
-} from '@playwright/test'
+import { expect, type APIRequestContext, type Browser, type Page } from '@playwright/test'
 import { getPayload } from 'payload'
 
 import config from '../../src/payload.config.js'
@@ -14,6 +8,7 @@ import { deleteDocsCreatedSince } from './cleanup'
 import { refreshDevCache, refreshPage, refreshProductPage } from './devCache'
 import { withScriptlessCopy } from './scriptless'
 import { smallTouchTargets } from './touch'
+import { expectHydrated } from './hydration'
 import { STORE_URL } from './storeUrl'
 
 /**
@@ -68,14 +63,8 @@ export async function markCartPurchased(cartID: number | string | null) {
   expect(marked?.purchasedAt, `carrinho ${cartID} marcado como comprado`).toBeTruthy()
 }
 
-/** O React já ligou os eventos neste elemento (o mesmo de cart.e2e.spec.ts). */
-export async function expectHydrated(target: Locator) {
-  await expect(async () => {
-    expect(
-      await target.evaluate((el) => Object.keys(el).some((key) => key.startsWith('__reactProps'))),
-    ).toBe(true)
-  }).toPass()
-}
+/** Reexportado: os specs do checkout o importam daqui. */
+export { expectHydrated }
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 

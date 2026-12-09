@@ -12,6 +12,7 @@ import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { refreshDevCache, refreshPage, refreshProductPage } from '../helpers/devCache'
 import { smallTouchTargets } from '../helpers/touch'
 import { STORE_URL } from '../helpers/storeUrl'
+import { expectHydrated } from '../helpers/hydration'
 
 /**
  * Módulo "Calcular entrega" do `/carrinho` num navegador de verdade (spec
@@ -67,15 +68,6 @@ test.afterAll(async ({ request }) => {
   await refreshDevCache(request)
   expect(await refreshProductPage(request, GUIDE.slug)).toBe(404)
 })
-
-/** O React já ligou os eventos neste elemento (o mesmo de cart.e2e.spec.ts). */
-async function expectHydrated(target: Locator) {
-  await expect(async () => {
-    expect(
-      await target.evaluate((el) => Object.keys(el).some((key) => key.startsWith('__reactProps'))),
-    ).toBe(true)
-  }).toPass()
-}
 
 const headerCart = (page: Page) =>
   page.getByRole('banner').getByRole('button', { name: /^Carrinho, / })

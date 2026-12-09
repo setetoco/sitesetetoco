@@ -1,13 +1,16 @@
 import { expect, test, type Page } from '@playwright/test'
 import { STORE_URL } from '../helpers/storeUrl'
+import { expectHydrated, expectImagesAndFonts } from '../helpers/hydration'
 
 const base = STORE_URL
 const pages = ['/', '/shop', '/design-system']
 
 async function capture(page: Page, path: string, colorScheme: 'light' | 'dark') {
   await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
-  await page.goto(base + path, { waitUntil: 'networkidle' })
-  await page.evaluate(() => document.fonts.ready)
+  await page.goto(base + path)
+  // O que o screenshot usa (P-2010): a página ligada ao React, as fotos e as fontes.
+  await expectHydrated(page.locator('main').first())
+  await expectImagesAndFonts(page)
   return page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide' })
 }
 

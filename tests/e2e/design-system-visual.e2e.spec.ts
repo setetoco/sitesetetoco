@@ -5,6 +5,7 @@ import { getPayload } from 'payload'
 import config from '../../src/payload.config.js'
 import { deleteCatalogFixtures } from '../helpers/catalogFixtures'
 import { refreshDevCache } from '../helpers/devCache'
+import { expectHydrated, expectImagesAndFonts } from '../helpers/hydration'
 import { STORE_URL } from '../helpers/storeUrl'
 
 /**
@@ -30,17 +31,13 @@ test.beforeAll(async ({ request }) => {
 async function ready(page: Page) {
   // A barra de avisos do cabeçalho gira a cada 5 s: com movimento reduzido ela nasce parada.
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto(url, { waitUntil: 'networkidle' })
-  // Fotos lazy: rola até o fim para todas carregarem (ou falharem e virarem substituto).
-  await page.evaluate(async () => {
-    for (let y = 0; y < document.documentElement.scrollHeight; y += 400) {
-      window.scrollTo(0, y)
-      await new Promise((r) => setTimeout(r, 50))
-    }
-    window.scrollTo(0, 0)
-  })
-  await page.waitForLoadState('networkidle')
-  await page.evaluate(() => document.fonts.ready)
+  await page.goto(url)
+  // O que a foto usa (P-2010), e não a rede parar: a página ligada ao React e todas as
+  // fotos terminadas (as lazy carregam já, sem rolar a página com esperas fixas) e as fontes.
+  const heading = page.getByRole('heading', { level: 1, name: 'Design system' })
+  await expect(heading).toBeVisible()
+  await expectHydrated(heading)
+  await expectImagesAndFonts(page)
   expect(await page.evaluate(() => document.fonts.status)).toBe('loaded')
   await expect(page.locator('img').filter({ visible: true })).not.toHaveCount(0)
   await page.mouse.move(0, 0) // nenhum hover

@@ -12,6 +12,7 @@ import {
 import { refreshDevCache } from '../helpers/devCache'
 import { smallTouchTargets } from '../helpers/touch'
 import { STORE_URL } from '../helpers/storeUrl'
+import { expectHydrated } from '../helpers/hydration'
 
 /**
  * Busca num navegador de verdade, sobre o catálogo do e2e
@@ -71,9 +72,12 @@ test.afterAll(async ({ request }) => {
 
 async function open(page: Page, viewport: { width: number; height: number }, path = '/') {
   await page.setViewportSize(viewport)
-  // Espera a hidratação: antes dela o atalho Ctrl+K e os botões ainda não respondem.
-  await page.goto(`${base}${path}`, { waitUntil: 'networkidle' })
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await page.goto(`${base}${path}`)
+  const heading = page.getByRole('heading', { level: 1 })
+  await expect(heading).toBeVisible()
+  // Espera a hidratação (antes dela o Ctrl+K e os botões não respondem), não a rede parar
+  // (P-2010): a página e o cabeçalho hidratam juntos (não há Suspense entre eles).
+  await expectHydrated(heading)
 }
 
 const palette = (page: Page) => page.getByRole('dialog', { name: 'Busca de produtos' })
@@ -86,7 +90,7 @@ const cardNames = (page: Page) => page.locator('#resultados').getByRole('heading
 
 /** Abre a paleta (atalho Ctrl+K no computador, o campo do cabeçalho no celular) e digita. */
 async function searchFor(page: Page, term: string, via: 'atalho' | 'toque' = 'atalho') {
-  // O Ctrl+K pode chegar antes da hidratação (o `networkidle` não a garante): tenta de novo.
+  // O Ctrl+K pode chegar antes de o atalho estar ligado: tenta de novo.
   // Só abre se a paleta ainda não está na tela: numa repetição, o gatilho já estaria sob a
   // sobreposição (o clique travaria) e o Ctrl+K cairia no campo, que o ignora.
   await expect(async () => {

@@ -12,6 +12,7 @@ import {
   settle,
 } from '../helpers/slowPhone'
 import { STORE_URL } from '../helpers/storeUrl'
+import { expectHydrated } from '../helpers/hydration'
 
 /**
  * Home no build de produção (`pnpm test:perf`, playwright.perf.config.ts), com a
@@ -47,8 +48,10 @@ test.beforeAll(async ({ request }) => {
 })
 
 test('produção: home real e nenhum conteúdo de exemplo', async ({ page, request }) => {
-  await page.goto(url, { waitUntil: 'networkidle' })
+  await page.goto(url)
   await expectRealHome(page)
+  // as ausências abaixo valem também para o que só aparece depois de o React ligar a página
+  await expectHydrated(page.getByRole('heading', { level: 1 }))
   // o cabeçalho que o build leu é o recém-gravado (com os exemplos do seed), não um cache velho
   await expect(page.getByRole('region', { name: 'Avisos da loja' })).toContainText(
     REAL_ANNOUNCEMENT,
@@ -92,7 +95,8 @@ test('celular lento: LCP ≤ 2500 ms e CLS ≤ 0,1 rolando até o rodapé e volt
 test('celular lento: INP ≤ 200 ms no "Pausar" do hero e ao abrir o menu', async ({ page }) => {
   test.setTimeout(120_000)
   await openHome(page)
-  // a hidratação termina antes do clique: senão o botão ainda não responde
+  // a hidratação termina antes do clique (senão o botão não responde) e o INP é medido com a
+  // rede parada, sem foto chegando no meio: aqui o `networkidle` é de propósito (P-2010)
   await page.waitForLoadState('networkidle', { timeout: 60_000 })
 
   const hero = page.getByRole('region', { name: 'Orixás' })
