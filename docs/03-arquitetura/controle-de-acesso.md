@@ -55,7 +55,7 @@ As regras ficam em `src/access/`: `isAdmin` é a única conferência de "é o do
 
 ## Leitura que passa por cima do acesso
 
-O servidor lê com `overrideAccess` (padrão da Local API) quando a regra já foi conferida antes. Cada caso abaixo confere quem pede antes de ler.
+O servidor lê com `overrideAccess` (padrão da Local API) quando a regra já foi conferida antes. Cada caso abaixo confere quem pede antes de ler. O cabeçalho, o rodapé e os outros globais da loja não estão aqui: `getCachedGlobal` (`src/lib/globals.ts`) lê como o público (`overrideAccess: false`).
 
 | Onde | O que confere antes |
 | --- | --- |
@@ -64,6 +64,8 @@ O servidor lê com `overrideAccess` (padrão da Local API) quando a regra já fo
 | `src/app/(app)/(account)/orders/[id]/page.tsx` | Sem login: o e-mail e o `accessToken` precisam bater com o pedido |
 | `settlePayment` e o webhook | O pagamento lido na API do Mercado Pago, nunca o corpo do aviso |
 | Rotas `/carrinho/estoque` e `/carrinho/frete` | Leem como o público (`asThePublicReads` em `src/lib/cart/publicRead.ts`): só publicado e fora da lixeira |
+| "Encontrar pedido" (`sendOrderAccessEmail` em `src/lib/orders/sendOrderAccessEmail.ts`) | Limite por IP; lê só `customerEmail` e `accessToken` do pedido e manda o link só ao e-mail gravado, quando bate com o digitado; a resposta é a mesma em todo caso (não diz se o pedido existe) |
+| Cotação do frete (`getShippingSettings` em `src/lib/shipping/getShippingSettings.ts`) | O global "Frete" é só do admin; a cotação lê no servidor só o CEP de origem, os dias para postar e os serviços (`select`), e nada disso volta na resposta |
 | Bloco Formulário (contato) | O formulário é lido só pelo admin (os e-mails de aviso moram nele); a página lê no servidor só os campos da tela (`publicForm` em `src/blocks/Form/publicForm.ts`) |
 
 ## Pontos abertos

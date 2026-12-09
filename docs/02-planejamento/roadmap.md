@@ -8,7 +8,7 @@
 | | |
 | --- | --- |
 | Etapas fechadas | 1 a 10, todas na `main` |
-| Etapa 11 (checkout) | No ramo `etapa-11-checkout`, fora da `main`. Fechamento parado: faltam P-1101 a P-1104 |
+| Etapa 11 (checkout) | No ramo `etapa-11-checkout`, fora da `main`. Fechamento parado: faltam P-1102 a P-1105 (P-1101 feita na camada 5) |
 | Trabalho atual | Organização do repositório inteiro (D-0022): documentação ✅ → configuração ✅ → backend ✅ (08/12/2026, ramo `claude/project-thread-7agjol`, fora da `main`) → frontend ✅ (09/12/2026, ramo `claude/project-thread-5lst9s`, fora da `main`) → testes e segurança ▶ → checkout (11, 11.1) → arquivos do Claude Code (D-0021) |
 | Próxima etapa de construção | 12, depois que a organização e o checkout fecharem |
 
@@ -49,7 +49,7 @@ Legenda: ✅ fechada · ▶ em curso · ○ futura. "Escopo" cita os itens do [e
 | 8 | Página de produto | 22 | ✅ 11/11/2026 | — |
 | 9 | Carrinho | 24 | ✅ 12/11/2026 | — |
 | 10 | Frete: Melhor Envio + ViaCEP | 14 | ✅ 16/11/2026 | — |
-| 11 | Checkout completo: Pix, cartão (Brick), validação, anti-robô | 24 | ▶ fechamento | [P-1101 a P-1104](pendencias.md#11--checkout-fechamento) |
+| 11 | Checkout completo: Pix, cartão (Brick), validação, anti-robô | 24 | ▶ fechamento | [P-1102 a P-1105](pendencias.md#11--checkout-fechamento) |
 | 11.1 | Organização do checkout | 24 | ○ | [P-1111 a P-1116](pendencias.md#111--organização-do-checkout) |
 | 12 | E-mails de pedido: Resend + React Email | 24 | ○ | [P-12xx](pendencias.md#12--e-mails-de-pedido) |
 | 13 | Conta do cliente | 25 | ○ | [P-13xx](pendencias.md#13--conta-do-cliente) |

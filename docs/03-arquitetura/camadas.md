@@ -10,9 +10,9 @@ De cima para baixo. Uma camada só usa as de baixo dela.
 | Camada | Pasta | Pode usar | Não pode |
 | --- | --- | --- | --- |
 | 1. Rotas e páginas | `src/app/(app)/`, `src/app/(payload)/` | Componentes, regras, dados | Ter regra de negócio própria: só ler o pedido, chamar a regra e responder |
-| 2. Componentes | `src/components/` | Regras e dados (componente de servidor); só regras puras e contratos de tipo (componente de navegador, `'use client'`) | Componente de navegador importar módulo de servidor (banco, segredo, serviço de fora) |
+| 2. Componentes | `src/components/`, `src/blocks/` (o `Component.tsx` e o `Server.tsx` de cada bloco; o `config.ts` do bloco é da camada 4), `src/heros/`, `src/providers/` | Regras e dados (componente de servidor); só regras puras e contratos de tipo (componente de navegador, `'use client'`) | Componente de navegador importar módulo de servidor (banco, segredo, serviço de fora) |
 | 3. Regras | `src/lib/`, `src/payments/` | Dados, serviços de fora | Importar componente, nem só o tipo |
-| 4. Dados | `src/collections/`, `src/globals/`, `src/fields/`, `src/access/`, `src/plugins/` | Regras de `src/lib/` e `src/payments/` (hooks e endpoints) | Importar componente; o painel cita componente só pelo caminho em texto (`'@/components/admin/…'`) |
+| 4. Dados | `src/collections/`, `src/globals/`, `src/fields/`, `src/access/`, `src/plugins/`, o `config.ts` de cada bloco em `src/blocks/` | Regras de `src/lib/` e `src/payments/` (hooks e endpoints) | Importar componente; o painel cita componente só pelo caminho em texto (`'@/components/admin/…'`) |
 
 Dentro de `src/lib/`, cada assunto tem a sua pasta (`cart/`, `catalog/`, `checkout/`, `product/`, `search/`, `shipping/`). Um arquivo de contrato (`contract.ts`) guarda só tipos e esquemas que o navegador e o servidor compartilham, sem código de servidor. `src/utilities/` guarda só ajudante sem assunto e sem banco (`cn`, `toKebabCase`, datas, metadados da página); o que lê o banco ou o cache mora em `src/lib/`.
 

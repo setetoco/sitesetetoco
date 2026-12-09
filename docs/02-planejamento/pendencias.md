@@ -12,13 +12,13 @@ Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = 
 | Etapa | Pendências | Bloqueiam o lançamento |
 | --- | --- | --- |
 | 11 Checkout (fechamento) | 5 (1 feita) | — |
-| 11.1 Organização do checkout | 7 | — |
-| 12 E-mails de pedido | 6 | 1 (P-1201) |
-| 13 Conta do cliente | 16 | — |
+| 11.1 Organização do checkout | 8 | — |
+| 12 E-mails de pedido | 7 | 1 (P-1201) |
+| 13 Conta do cliente | 18 | — |
 | 14 Admin | 16 | — |
 | 15 Estorno e reembolso | 6 | — |
 | 16 Migrações do banco | 7 | 1 (P-1601) |
-| 17 Segurança | 17 | 1 (P-1701) |
+| 17 Segurança | 17 (6 feitas) | 1 (P-1701) |
 | 18 SEO técnico | 4 | — |
 | 19 Sentry e PostHog | 11 | — |
 | 20 Testes, CI e performance | 35 (7 feitas) | — |
@@ -53,6 +53,7 @@ Detalhe, tabelas de itens e regras no [plano da etapa 11.1](../historico/superpo
 | P-1115 | Dividir os 4 arquivos de teste grandes (mesma contagem de testes antes e depois) | 4 |
 | P-1116 | G12: comentários e docs do checkout; os Minors adiados no fechamento da etapa 11 | 5 e seguintes |
 | P-1117 | Regra repetida (revisão da camada 4, 08/12/2026): a busca da "compra que vale" (`cartVersion` + `stockIssue`) em `checkout/tentativa/route.ts` e `settle.ts`; o acesso ao carrinho por segredo ou dono em `pix-aberto` e `tentativa`; o subtotal em `settle.ts` (`subtotalOf`) e `cartSubtotal.ts`. Uma função só em `src/lib/checkout/` para cada | — |
+| P-1118 | Frete recusado com 400 `itens` (item saiu de venda ou do estoque entre a tela e a cotação): o carrinho e a Entrega mostram "indisponível" e "Tentar de novo" repete o mesmo pedido. Ler de novo o carrinho e o estoque e recotar sozinho. O hook é dividido com a Entrega do checkout | `src/components/Shipping/useShippingQuoteFor.ts`, `src/components/Cart/useCartActions.ts` | — |
 
 ## 12 — E-mails de pedido
 
@@ -64,6 +65,7 @@ Detalhe, tabelas de itens e regras no [plano da etapa 11.1](../historico/superpo
 | P-1204 | O e-mail confirma o pedido e substitui, na Confirmação, o "Anote o número do pedido para falar com a loja." | `NOTE` em `src/components/Checkout/ConfirmationView.tsx` | etapa 11 |
 | P-1205 | O e-mail do pedido com Pix pendente leva o link da Confirmação (`/checkout/confirmacao/<referência>`), que mostra o QR até a validade; hoje nenhuma tela leva a ela com o Pix pendente | `src/app/(app)/checkout/confirmacao/[ref]/page.tsx` | decisão do dono, 07/12/2026 |
 | P-1206 | Quem paga o Pix no app do banco e fecha a aba antes de a Confirmação ver "pago" nunca vê o número do pedido: o e-mail leva o número e o link de acompanhamento | `src/components/Cart/PurchasedCartWatch.tsx` | revisão 11D, decisão do dono (03/12/2026) |
+| P-1207 | O e-mail de acesso ao pedido (`sendOrderAccessEmail`) ainda tem assunto e corpo em inglês ("Access your order #…"). Texto novo em pt-BR com OK do dono | `src/lib/orders/sendOrderAccessEmail.ts` | revisão final da camada 5 (09/12/2026) |
 
 ## 13 — Conta do cliente
 
@@ -87,6 +89,8 @@ Objetivo da etapa: refazer as telas de conta e pedidos do template. As telas de 
 | P-1314 | O link de acesso ao pedido leva o token na URL (`/orders/<id>?email=…&accessToken=…`): fica em logs e no histórico. Trocar por cookie e redirecionar para a URL limpa | `src/lib/orders/sendOrderAccessEmail.ts`, `src/app/(app)/(account)/orders/[id]/page.tsx` | etapa 11, revisão da Tarefa 20E |
 | P-1315 | Na tela de pedido, toda falha do banco vira 404 "pedido não encontrado". Erro de dado do visitante (Postgres `22xxx`) = 404; o resto = erro novo, sem `cause` | `src/app/(app)/(account)/orders/[id]/page.tsx` | etapa 11, revisão da Tarefa 20E |
 | P-1316 | O carrinho pago do cliente logado volta pelo login (o plugin traz o carrinho da conta). O `/carrinho` e o mini-carrinho já travam o "Finalizar compra" com "Este carrinho já foi comprado."; falta a saída de vez do carrinho comprado da conta | `src/components/Checkout/forgetPurchasedCart.ts`, `src/components/Cart/PurchasedCartWatch.tsx` | etapa 11, Tarefa 18B |
+| P-1317 | A tela de saída (`LogoutPage`) mostra uma mensagem genérica em qualquer falha; dizer o que houve (sem rede × já saiu) | `src/app/(app)/logout/LogoutPage/index.tsx` | revisão final da camada 5 (09/12/2026) |
+| P-1318 | Criar conta e Esqueci a senha chamam o `fetch` sem `try/catch`: sem rede, o botão volta sem aviso. Mostrar o erro como o login já faz | `src/components/forms/CreateAccountForm/`, `src/components/forms/ForgotPasswordForm/` | revisão final da camada 5 (09/12/2026) |
 
 ## 14 — Admin: pedidos, estoque, clientes
 
