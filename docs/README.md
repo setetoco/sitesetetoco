@@ -124,7 +124,7 @@ Registro do que já aconteceu. Não é regra: em conflito, vale o doc de regra.
 
 | Doc | Para quê |
 | --- | --- |
-| [historico/](historico/) | Pasta do histórico; o [índice dela](historico/README.md) lista: roadmap das etapas fechadas, diário da etapa 11, auditoria dos protótipos, desenhos e planos de cada etapa |
+| [historico/](historico/) | Pasta do histórico; o [índice dela](historico/README.md) lista: roadmap das etapas fechadas, diários das etapas 5 a 11, auditoria dos protótipos, desenhos e planos de cada etapa |
 | [historico/superpowers/](historico/superpowers/) | Desenhos e planos; o único ativo é [o plano da etapa 11.1](historico/superpowers/plans/2026-12-07-organizacao-checkout.md) |
 
 ## Fora desta pasta
