@@ -52,6 +52,10 @@ const nextConfig: NextConfig = {
     // 404 de endereço que não casa com rota nenhuma: com duas root layouts ((app) e
     // (payload)), o caminho do Next 16 é o `app/global-not-found.tsx` (docs: not-found.md)
     globalNotFound: true,
+    // CSS dentro do HTML (<style>), só no build de produção: num celular lento o 1º desenho
+    // não espera mais o arquivo de estilos dividir a banda com fontes, foto e JS (P-1101,
+    // decisão do dono 09/12/2026). Custo: quem volta baixa os estilos de novo em cada página.
+    inlineCss: true,
   },
   reactStrictMode: true,
   redirects,

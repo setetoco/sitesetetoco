@@ -82,58 +82,57 @@ test('produto à venda: 200 com a página do produto, uma carga só e console li
   })
 })
 
+/** Marca do CSS da loja (um token de `tokens.css`): vale com o CSS no arquivo ou dentro da página. */
+const STORE_CSS = '--color-acao-destaque-forte'
+/** Qualquer arquivo das fontes da loja, com o nome que o `next/font` der (hash muda). */
+const STORE_FONT = /InterVariable|Lora_wght/
+
 test('painel: nem o CSS nem as fontes da loja entram no /admin, e o painel abre', async ({
   page,
   request,
 }) => {
-  // stylesheets e fontes pré-carregadas que a loja usa, lidos da home de produção
+  // Com o `inlineCss` (P-1101) o CSS vem dentro do HTML (<style>); sem ele, num <link>.
+  // A prova é pelo conteúdo: a página da loja e o 404 global trazem a marca, o painel não.
+  const cssOf = async (html: string) => {
+    const files = [
+      ...html.matchAll(/<link rel="stylesheet"[^>]*href="(\/_next\/static\/[^"]+\.css)"/g),
+    ]
+    const linked = await Promise.all(
+      files.map(async ([, href]) => (await request.get(`${base}${href}`)).text()),
+    )
+    return [html, ...linked].join('\n')
+  }
   const home = await (await request.get(`${base}/`)).text()
-  const storeAssets = [
-    ...home.matchAll(/<link rel="(?:stylesheet|preload)"[^>]*href="(\/_next\/static\/[^"]+)"/g),
-  ]
-    .map((m) => m[1])
-    .filter((href) => href.endsWith('.css') || href.endsWith('.woff2'))
-  expect(storeAssets.some((h) => h.endsWith('.css'))).toBe(true)
-  expect(storeAssets.some((h) => h.endsWith('.woff2'))).toBe(true)
-
-  // o CSS do 404 global (src/app/global-not-found.css, chunk próprio), lido de um endereço sem rota
+  expect(await cssOf(home), 'a home tem o CSS da loja').toContain(STORE_CSS)
+  expect(home, 'a home pré-carrega as fontes da loja').toMatch(STORE_FONT)
   const global404 = await (await request.get(`${base}/a/b/c`)).text()
-  const global404Css = [
-    ...global404.matchAll(/<link rel="stylesheet"[^>]*href="(\/_next\/static\/[^"]+\.css)"/g),
-  ].map((m) => m[1])
-  expect(global404Css.length, 'o 404 global tem CSS próprio').toBeGreaterThan(0)
-  /** Qualquer arquivo das fontes da loja, com o nome que o `next/font` der (hash muda). */
-  const STORE_FONT = /InterVariable|Lora_wght/
+  expect(await cssOf(global404), 'o 404 global tem o CSS da loja').toContain(STORE_CSS)
 
+  const cssDownloads: Promise<string>[] = []
   const requested: string[] = []
-  page.on('request', (r) => requested.push(r.url().replace(base, '')))
+  page.on('response', (r) => {
+    requested.push(r.url().replace(base, ''))
+    if (r.request().resourceType() === 'stylesheet') cssDownloads.push(r.text().catch(() => ''))
+  })
 
   for (const path of ['/admin/login', '/admin']) {
     const html = await (await request.get(`${base}${path}`)).text()
-    expect(
-      storeAssets.filter((href) => html.includes(href)),
-      `${path} cita CSS/fonte da loja`,
-    ).toEqual([])
-    expect(html, `${path} cita fonte da loja`).not.toMatch(STORE_FONT)
-    expect(
-      global404Css.filter((href) => html.includes(href)),
-      `${path} cita o CSS do 404 global`,
-    ).toEqual([])
+    // booleano: a falha diz o quê, sem despejar o HTML inteiro
+    expect(html.includes(STORE_CSS), `${path} traz o CSS da loja`).toBe(false)
+    expect(STORE_FONT.test(html), `${path} cita fonte da loja`).toBe(false)
 
     requested.length = 0
+    cssDownloads.length = 0
     await page.goto(`${base}${path}`, { waitUntil: 'networkidle' })
     await expect(page.locator('input[name="email"]')).toBeVisible()
-    expect(
-      requested.filter((u) => storeAssets.includes(u)),
-      `${path} baixou CSS/fonte da loja`,
-    ).toEqual([])
     expect(
       requested.filter((u) => STORE_FONT.test(u)),
       `${path} baixou fonte da loja`,
     ).toEqual([])
+    const css = await Promise.all(cssDownloads)
     expect(
-      requested.filter((u) => global404Css.includes(u)),
-      `${path} baixou o CSS do 404 global`,
-    ).toEqual([])
+      css.filter((text) => text.includes(STORE_CSS)).length,
+      `${path} baixou CSS da loja`,
+    ).toBe(0)
   }
 })
