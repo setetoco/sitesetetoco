@@ -1,7 +1,7 @@
 # Banco e migrações
 
 > Objetivo: como o banco existe hoje em cada ambiente e como o schema chega a ele. · Ler antes de: criar banco, mudar coleção ou global, ou preparar a produção. · Fonte de verdade de: bancos, schema automático e migrações.
-> Conferido contra o código em: 2026-12-08, commit b040731.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 ## Bancos
 
@@ -9,6 +9,7 @@
 | --- | --- | --- |
 | Dev | `sitesetetoco_dev`, Postgres 18 local | Provisório (D-0007) |
 | Testes | `sitesetetoco_test`, Postgres 18 local | Provisório; a guarda `loadTestEnv` impede usar o banco do dev ([testes](../07-qualidade/testes.md)) |
+| CI | `sitesetetoco_test`, Postgres 16.15 de serviço | Novo a cada rodada, ajustado pelo próprio `test:int` ([testes](../07-qualidade/testes.md#ci)) |
 | Produção | Neon | Nasce pelas migrações; nada é copiado do dev (D-0007) |
 
 Por que local: a cota grátis de transferência do Neon (5 GB/mês) estourou em 12/11/2026 e o banco ficou suspenso até 01/12/2026. O dono decidiu (24/11/2026) usar o Postgres local enquanto a loja é construída. Fica para o fim decidir se os testes automáticos vão para o Neon.
@@ -31,6 +32,7 @@ Não há migrações ainda: não existe pasta de migrações em `src/`. O adapta
 Consequências:
 
 - `pnpm dev`, o `test:int`, o `test:net` e o e2e ajustam o banco que usam.
+- Além das coleções, o schema leva a tabela `rate_limits` dos limites por IP (`rateLimitTable` em `src/lib/rateLimit/table.ts`, pelo `beforeSchemaInit`): quem a cria é o ajuste automático, nunca a biblioteca (`tableCreated: true` em `src/lib/rateLimit/index.ts`).
 - `pnpm build` e `pnpm start` (produção) não ajustam nada. No `test:perf`, quem ajusta o banco de teste é o seed que roda antes do build (`tests/helpers/seedHomeCli.ts`, fora de produção).
 - Dois processos ajustando o mesmo banco ao mesmo tempo brigam. Por isso o Vitest roda um arquivo por vez e o e2e um worker só (D-0008).
 - Mudança que pode perder dados (ex.: campo removido de uma coleção): o adaptador avisa e pergunta no terminal antes de aplicar; a resposta padrão é "não", que encerra o processo. Aceitar apaga a coluna com os dados.

@@ -1,7 +1,7 @@
 # Cloudinary
 
 > Objetivo: dizer como as fotos sobem, ficam guardadas e chegam ao cliente. · Ler antes de: mexer em `src/collections/Media.ts`, no plugin de armazenamento, em `StoreImage` ou nas chaves do Cloudinary. · Fonte de verdade de: a integração; as regras de foto para o dono estão no [guia de fotos](../guia-fotos.md).
-> Conferido contra o código em: 2026-12-07, commit 73e07d0.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 ## Caminho de uma foto
 
@@ -50,6 +50,7 @@ As quatro são exigidas na subida.
 | --- | --- |
 | `tests/int/media-rules.int.spec.ts` | Regras de envio e exclusão |
 | `tests/int/store-image.int.spec.tsx` | `StoreImage` |
+| `tests/int/media-image.int.spec.tsx` | `components/Media` do template |
 | `tests/net/media-cloudinary.net.spec.ts`, `tests/net/store-image-cloudinary.net.spec.tsx` | Envio e URL reais na pasta de teste |
 | `pnpm test:perf` | A página de produto envia uma foto real à pasta de teste por rodada |
 

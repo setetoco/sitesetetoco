@@ -1,7 +1,7 @@
 # Visão geral da arquitetura
 
 > Objetivo: mostrar as peças do sistema e como elas se ligam. · Ler antes de: qualquer mudança que atravesse mais de uma pasta de `src/`. · Fonte de verdade de: o desenho do sistema; os detalhes ficam nos docs ligados abaixo.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 ## Em uma frase
 
@@ -56,7 +56,7 @@ flowchart LR
 | Pagamento | `src/payments/mercadopago/`, `src/lib/checkout/`, `src/lib/payment.ts` | Cobrança e liquidação. Ver [pedido e pagamento](fluxos/pedido-e-pagamento.md) |
 | Regras da loja | `src/lib/` | Carrinho, catálogo, produto, frete, busca, cache |
 | Componentes | `src/components/` | Telas e peças de UI |
-| Banco | Postgres com a extensão `pg_trgm` | Dados do Payload e o índice de busca |
+| Banco | Postgres com a extensão `pg_trgm` | Dados do Payload, o índice de busca e os contadores do limite por IP (`rate_limits`) |
 
 ## Serviços de fora
 
@@ -68,7 +68,7 @@ flowchart LR
 | Cloudinary | Guardar e servir as fotos | Painel (plugin de armazenamento) e o navegador pelo CDN | [Cloudinary](../06-integracoes/cloudinary.md) |
 | Turnstile | Barrar robô no pagamento | Widget no navegador; conferência no servidor (`src/lib/turnstile.ts`) | [Turnstile](../06-integracoes/turnstile.md) |
 
-E-mail transacional ainda não existe: o adaptador de e-mail está comentado em `src/payload.config.ts` (etapa 12).
+E-mail transacional ainda não existe: não há adaptador de e-mail em `src/payload.config.ts`, e o Payload escreve o e-mail no log (P-1201, etapa 12).
 
 ## Conferências na subida
 
@@ -80,6 +80,7 @@ O app para na subida, com o nome da variável e nunca o valor, quando falta conf
 | Melhor Envio: token, ambiente e e-mail de contato | `melhorEnvioEnv` em `src/lib/shipping/env.ts` | Para | Para |
 | Turnstile: as duas chaves | `checkTurnstileAtStartup` em `src/lib/turnstile.ts` | Para sem chave; avisa com chave de teste | Usa a chave de teste |
 | Chave pública do Mercado Pago | `mercadoPagoPublicKey` em `src/lib/mercadoPagoPublicKey.ts` | Para | Fica vazia; o Pix segue |
+| Cabeçalho com o IP do cliente (`TRUSTED_IP_HEADER`) | `checkTrustedIpHeaderAtStartup` em `src/lib/rateLimit/clientIp.ts` | Para (o `next build` fica de fora) | Usa o último item do `x-forwarded-for` |
 | Endpoints do plugin que a loja envelopa | `guardInitiate`, `lockCartEdits`, `refuseMergeWithPayment` | Para se o plugin mudar o endpoint | Igual |
 
 O token de acesso e a chave do webhook do Mercado Pago não são conferidos na subida: faltando, o pagamento e o webhook respondem 503 na hora do uso (ver [Mercado Pago](../06-integracoes/mercado-pago.md) e P-1713). A lista completa das variáveis está em [variáveis de ambiente](../08-operacao/ambiente.md).
@@ -91,6 +92,7 @@ O token de acesso e a chave do webhook do Mercado Pago não são conferidos na s
 | Desenvolvimento | Postgres local `sitesetetoco_dev` | `dev` | Conta de teste |
 | Testes | Postgres local `sitesetetoco_test` (arquivo de ambiente de teste) | `test` | Conta de teste (só o `test:net` fala com ela; o e2e usa o SDK falso e respostas simuladas, ver [testes](../07-qualidade/testes.md)) |
 | Produção | Neon | `prod` | Conta real (etapa 24) |
+| CI (`.github/workflows/ci.yml`) | Postgres de serviço com o banco `sitesetetoco_test` | `test` (credenciais falsas, nada é enviado) | Nenhuma (valores falsos; só lint, tipos, formato, knip, contraste e `test:int`, ver [testes](../07-qualidade/testes.md)) |
 
 A hospedagem de produção ainda não foi escolhida (etapa 23, [lançamento](../02-planejamento/lancamento.md)).
 

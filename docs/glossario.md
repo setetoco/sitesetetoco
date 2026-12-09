@@ -1,7 +1,7 @@
 # Glossário
 
 > Objetivo: definir as palavras da casa, para todo doc e toda conversa usarem o mesmo sentido. · Ler antes de: qualquer tarefa. · Fonte de verdade de: o significado de cada termo.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 Cada termo diz onde ele vive no código (arquivo + símbolo). Termo novo entra aqui no mesmo commit em que aparece num doc.
 
@@ -10,9 +10,14 @@ Cada termo diz onde ele vive no código (arquivo + símbolo). Termo novo entra a
 | Termo | Significado |
 | --- | --- |
 | 1ª venda | O escopo mínimo para a loja fazer a primeira venda real. Só ele é construído agora ([escopo](01-produto/escopo.md)). |
-| Etapa | Um bloco do [roadmap](02-planejamento/roadmap.md), numerado (ex.: etapa 11, checkout). A etapa atual é a primeira sem ✅. |
+| Etapa | Um bloco do [roadmap](02-planejamento/roadmap.md), numerado (ex.: etapa 11, checkout). A etapa atual é a primeira que não está fechada, salvo decisão do dono registrada no roadmap. |
 | Fase | Grupo de etapas do roadmap (A Fundação … F Lançamento). Não confundir com as fases da migração dos docs. |
 | Pronto | As verificações em 3 níveis (mudança, commit, push) e o que fecha uma etapa ([Pronto](07-qualidade/pronto.md)). |
+| Nível 1, 2 e 3 | Os níveis do Pronto: 1 depois de cada mudança (`pnpm check --agora`, skill `/verificar`), 2 antes de cada commit (`pnpm check`), 3 antes do push, no PC do dono (`pnpm check:full`, skill `/pronto`). O que cada um roda: [Pronto](07-qualidade/pronto.md). |
+| Camada | Três sentidos, pelo contexto: (1) uma parte da organização do repositório (D-0022), feita num ramo `claude/project-thread-<id>` que parte do ramo da camada anterior ([git](09-engenharia/git.md)); (2) a camada do código (rotas, componentes, regras, dados; [camadas](03-arquitetura/camadas.md)); (3) a camada de sobreposição da tela, o z-index por token (`z-<nome>`; [design system](04-frontend/design-system.md), "Camadas"). |
+| Ramo base | O ramo de onde o ramo atual partiu, gravado em `git config branch.<ramo>.base` ao criar o ramo. O `pnpm check` confere só o que mudou desde ele (`baseRef`, `scripts/check/run.ts`; sem ele, `origin/main`). |
+| Nuvem | As threads do projeto no claude.ai: sem arquivo de ambiente (só o `.env.example`) e sem os ganchos do `.claude/settings.json` ([Claude Code](09-engenharia/claude-code.md)). |
+| PC do dono | O computador do dono, onde estão os arquivos de ambiente, o banco de teste e as chaves; só lá roda o nível 3 do Pronto ([Pronto](07-qualidade/pronto.md)). |
 | Dono | O dono da loja. Decide escopo, textos para o cliente, dinheiro e tudo que não se desfaz. |
 | Prova de quebra | Quebrar o código de propósito para ver o teste novo falhar, e desfazer a quebra. Prova que o teste testa algo. |
 | Revisor independente | Subagente sem o contexto da sessão que revisa o que a etapa mudou. Classifica achados em Critical, Important e Minor. |

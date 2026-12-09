@@ -1,16 +1,16 @@
 # Roadmap
 
 > Objetivo: painel das etapas de construção da loja, do começo ao lançamento. · Ler antes de: começar ou fechar qualquer trabalho. · Fonte de verdade de: a ordem das etapas e o estado de cada uma.
-> Conferido contra o código e o git em: 2026-12-09, commit 067191d.
+> Conferido contra o código e o git em: 2026-12-09, commit fa12fbb.
 
 ## Onde estamos
 
 | | |
 | --- | --- |
 | Etapas fechadas | 1 a 10, todas na `main` |
-| Etapa 11 (checkout) | No ramo `etapa-11-checkout`, fora da `main`. Fechamento parado: faltam P-1102 a P-1105 (P-1101 feita na camada 5) |
-| Trabalho atual | Organização do repositório inteiro (D-0022): documentação ✅ → configuração ✅ → backend ✅ (08/12/2026, ramo `claude/project-thread-7agjol`, fora da `main`) → frontend ✅ (09/12/2026, ramo `claude/project-thread-5lst9s`, fora da `main`) → arquivos do Claude Code ✅ (09/12/2026, ramo `claude/project-thread-gibdl6`, D-0031) → testes e segurança ✅ (09/12/2026, ramo `claude/project-thread-ga2v51`, fora da `main`) → checkout (11, 11.1) |
-| Próxima etapa de construção | 12, depois que a organização e o checkout fecharem |
+| Etapa 11 (checkout) | Fora da `main`: no ramo `etapa-11-checkout` e, por baixo, em toda a cadeia das camadas. Fechamento parado: faltam P-1102 a P-1105 (P-1101 feita na camada do frontend) |
+| Trabalho atual | Organização do repositório inteiro (D-0022), uma camada por ramo `claude/project-thread-*`, cada uma a partir da anterior: documentação ✅ (`klrsjf`) → configuração ✅ (`xtaugl`) → dados ✅ (08/12/2026, `dswzcu`) → backend ✅ (08/12/2026, `7agjol`) → frontend ✅ (09/12/2026, `5lst9s`) → revisão visual ✅ (09/12/2026, `pavlsm`) → arquivos do Claude Code ✅ (09/12/2026, `gibdl6`, D-0031) → testes e segurança ✅ (09/12/2026, `ga2v51`) → **checkout e pagamento (11, 11.1): o próximo, ainda não começou** → juntar as camadas na `main` (com OK do dono, P-1104). Nenhuma camada está na `main` |
+| Próxima etapa de construção | 12, depois do checkout e pagamento e da junção na `main` |
 
 ## Regras
 
@@ -50,7 +50,7 @@ Legenda: ✅ fechada · ▶ em curso · ○ futura. "Escopo" cita os itens do [e
 | 9 | Carrinho | 24 | ✅ 12/11/2026 | — |
 | 10 | Frete: Melhor Envio + ViaCEP | 14 | ✅ 16/11/2026 | — |
 | 11 | Checkout completo: Pix, cartão (Brick), validação, anti-robô | 24 | ▶ fechamento | [P-1102 a P-1105](pendencias.md#11--checkout-fechamento) |
-| 11.1 | Organização do checkout | 24 | ○ | [P-1111 a P-1116](pendencias.md#111--organização-do-checkout) |
+| 11.1 | Organização do checkout | 24 | ○ | [P-1111 a P-1118](pendencias.md#111--organização-do-checkout) |
 | 12 | E-mails de pedido: Resend + React Email | 24 | ○ | [P-12xx](pendencias.md#12--e-mails-de-pedido) |
 | 13 | Conta do cliente | 25 | ○ | [P-13xx](pendencias.md#13--conta-do-cliente) |
 

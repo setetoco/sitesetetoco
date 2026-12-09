@@ -1,7 +1,7 @@
 # Tela: página de produto
 
 > Objetivo: regras da página de produto. · Ler antes de: mexer em `/produto`, galeria, variação ou ficha. · Fonte de verdade de: a página de produto.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança do antigo doc de design (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb. Veio do antigo doc de design (fase 4); onde a migração corrigiu algo, a seção "Correções da migração" no fim diz o quê.
 
 ## Página de produto
 
@@ -27,10 +27,10 @@ Como `docs/prototypes/produto.html`. Código: `src/app/(app)/produto/[slug]/page
 18. Ficha do produto (cartão): Material, Peso, Dimensões (A × L × C cm), Origem e SKU (da variação escolhida, senão do produto), nessa ordem (`specRows`, `src/lib/product/specs.ts`). Peso e dimensões: os da variação escolhida (antes da escolha, a padrão), nunca misturados com os do produto; sem variações, os do produto (`packageOf`). Linha vazia some; sem linhas, sem cartão. Cada par é uma linha só (`grid-cols-subgrid`): a divisória atravessa rótulo e valor e os dois ficam na mesma linha de base (no protótipo, o vão entre as colunas cortava a divisória).
 19. "Sobre este produto" (descrição) e "Uso e cuidados" (caixa `superficie-elevada`) em `container-leitura`, lado a lado a partir de `lg` (empilhadas, a metade direita da página ficava vazia: desvio do protótipo, que as empilha), montados no servidor (os textos longos não vão ao navegador). "Uso e cuidados" termina com a linha fixa "Dúvida sobre a prática? Converse com quem te orienta." (Texto 8). Texto vazio, só espaços ou quebras → a seção não aparece. Títulos h1/h2 do painel saem como h3.
 20. Rascunho só para administrador logado (`isAdminPreview`, `src/lib/preview/isAdminPreview.ts`: cookie do modo rascunho **e** login de admin), com `noindex`; sem isso, a página pública.
-21. Dados do cache por slug (tag `catalog`, 1 h; `src/lib/product/load.ts`), página montada a cada pedido. Velocidade: LCP de 2432 a 2452 ms na medida mais nova, para meta de 2500 (`tests/perf/product.perf.spec.ts`): ~50 ms de folga, decisão do dono pendente (P-1101); medir antes de pôr mais coisa na dobra.
+21. Dados do cache por slug (tag `catalog`, 1 h; `src/lib/product/load.ts`), página montada a cada pedido. Velocidade: LCP abaixo da meta de 2500 ms no celular lento (`tests/perf/product.perf.spec.ts`; medida na P-1101), com o CSS no HTML (`experimental.inlineCss` em `next.config.ts`; decisão do dono, P-1101 feita); medir antes de pôr mais coisa na dobra.
 
 ## Correções da migração
 
 Conferidas no código e nas pendências em 07/12/2026.
 
-- Item 21: o LCP era "2400 ms, ~100 ms de folga"; a medida mais nova é 2432 a 2452 ms (P-1101).
+- Item 21: o LCP era "2400 ms, ~100 ms de folga"; na migração, a medida era 2432 a 2452 ms (P-1101, depois feita).

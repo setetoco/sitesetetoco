@@ -1,7 +1,7 @@
 # Rotas e API
 
-> Objetivo: listar tudo que o servidor responde fora das páginas: as rotas próprias e os endpoints do Payload que a loja usa. · Ler antes de: criar, mudar ou chamar uma rota ou endpoint. · Fonte de verdade de: a lista de rotas; o contrato de cada uma é o código e o comentário do `route.ts`.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0.
+> Objetivo: listar tudo que o servidor responde fora das páginas: as rotas próprias e os endpoints do Payload que a loja usa. · Ler antes de: criar, mudar ou chamar uma rota ou endpoint. · Fonte de verdade de: a lista de rotas e o limite por IP de cada uma; o contrato de cada rota é o código e o comentário do `route.ts`; os números dos limites estão em `LIMITS` (`src/lib/rateLimit/index.ts`).
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 ## Regras de toda rota própria
 
@@ -9,24 +9,32 @@
 2. Só lê o pedido, chama a regra em `src/lib/` ou `src/payments/` e responde. Nada de regra de negócio no `route.ts`.
 3. Valida a entrada com Zod ou com um teto de tamanho; entrada inválida → 400 sem detalhe.
 4. Erro do banco ou de serviço de fora → 503 (ou 500), com o log só por `safeErrorFields`, nunca dado do cliente.
-5. Diz o `Cache-Control` em toda resposta (ver [cache](../03-arquitetura/cache.md)).
+5. Diz o `Cache-Control` em toda resposta (ver [cache](../03-arquitetura/cache.md)); as de `/next` não dizem.
 6. Começa pelo limite de pedidos por IP (`limitRoute`, `src/lib/rateLimit/route.ts`): passou dele, 429 `{ error }` com `Retry-After` e a frase do limite (todas as rotas abaixo menos as de `/next`).
 
 ## Rotas próprias da loja
 
-| Método e caminho | Entrada | Resposta | Acesso | Onde |
-| --- | --- | --- | --- | --- |
-| `GET /busca/sugestoes?q=` | `q` até 64 caracteres | 200 `{ total, items }` (até 5 produtos); `q` fora do formato vira busca vazia; 500 | Público | `src/app/(app)/busca/sugestoes/route.ts` |
-| `GET /carrinho/estoque?produtos=&variacoes=` | Ids inteiros, até 50 no total | 200 `{ produtos, variacoes }` (id → estoque; fora de venda = 0); 400; 500 | Público | `src/app/(app)/carrinho/estoque/route.ts` |
-| `POST /carrinho/frete` | `{ cep, itens: [{ produto, variacao?, quantidade }] }` | 200 opções; 400 `cep` ou `itens`; 404 `naoEncontrado`; 503 `indisponivel` | Público | `src/app/(app)/carrinho/frete/route.ts` |
-| `GET /checkout/estado?ref=` | Referência da tentativa (UUID) | 200 `CheckoutStatus`; 400; 404; 503 | Quem tem a referência | `src/app/(app)/checkout/estado/route.ts` |
-| `POST /checkout/pix-aberto` | `{ cartID, secret?, email, contact, delivery, shipping }`, sem CPF | 200 `{ reference, pix, days }` ou `{ reference: null }`; 400; 404; 503 | Dono do carrinho ou convidado com o segredo | `src/app/(app)/checkout/pix-aberto/route.ts` |
-| `POST /checkout/tentativa` | `{ cartID, secret?, click }` | 200 `{ estado: 'encontrada' \| 'comprado' \| 'processando' \| 'nenhuma' }`; 400; 404 | Dono do carrinho ou convidado com o segredo | `src/app/(app)/checkout/tentativa/route.ts` |
-| `GET /next/preview` | `path` (só deste site) e `previewSecret` | Liga o modo rascunho e redireciona; 403; 400 sem caminho ou com caminho de fora | Admin logado + `PREVIEW_SECRET` | `src/app/(app)/next/preview/route.ts` |
-| `GET /next/exit-preview` | — | Desliga o modo rascunho | — | `src/app/(app)/next/exit-preview/route.ts` |
-| `POST /next/seed` | — | Recria os dados de exemplo | Admin logado; 403 em produção | `src/app/(app)/next/seed/route.ts` |
+| Método e caminho | Entrada | Resposta | Acesso | Limite por IP | Onde |
+| --- | --- | --- | --- | --- | --- |
+| `GET /busca/sugestoes?q=` | `q` até 64 caracteres | 200 `{ total, items }` (até 5 produtos); `q` fora do formato vira busca vazia; 500 | Público | `search` | `src/app/(app)/busca/sugestoes/route.ts` |
+| `GET /carrinho/estoque?produtos=&variacoes=` | Ids inteiros, até 50 no total | 200 `{ produtos, variacoes }` (id → estoque; fora de venda = 0); 400; 500 | Público | `stock` | `src/app/(app)/carrinho/estoque/route.ts` |
+| `POST /carrinho/frete` | `{ cep, itens: [{ produto, variacao?, quantidade }] }` | 200 opções; 400 `cep` ou `itens`; 404 `naoEncontrado`; 503 `indisponivel` | Público | `shipping` | `src/app/(app)/carrinho/frete/route.ts` |
+| `GET /checkout/estado?ref=` | Referência da tentativa (UUID) | 200 `CheckoutStatus`; 400; 404; 503 | Quem tem a referência | `checkoutStatus` | `src/app/(app)/checkout/estado/route.ts` |
+| `POST /checkout/pix-aberto` | `{ cartID, secret?, email, contact, delivery, shipping }`, sem CPF | 200 `{ reference, pix, days }` ou `{ reference: null }`; 400; 404; 503 | Dono do carrinho ou convidado com o segredo | `pixOpen` | `src/app/(app)/checkout/pix-aberto/route.ts` |
+| `POST /checkout/tentativa` | `{ cartID, secret?, click }` | 200 `{ estado: 'encontrada' \| 'comprado' \| 'processando' \| 'nenhuma' }`; 400; 404; 503 | Dono do carrinho ou convidado com o segredo | `checkoutAttempt` | `src/app/(app)/checkout/tentativa/route.ts` |
+| `GET /next/preview` | `path` (só deste site) e `previewSecret` | Liga o modo rascunho e redireciona; 403; 400 sem caminho ou com caminho de fora | Admin logado + `PREVIEW_SECRET` | — | `src/app/(app)/next/preview/route.ts` |
+| `GET /next/exit-preview` | — | Desliga o modo rascunho | — | — | `src/app/(app)/next/exit-preview/route.ts` |
+| `POST /next/seed` | — | Recria os dados de exemplo | Admin logado; 403 em produção | — | `src/app/(app)/next/seed/route.ts` |
 
 Os tipos de resposta do checkout ficam em `src/lib/checkout/contract.ts` (`CheckoutStatus`, `CheckoutAttempt`); os do frete em `src/lib/shipping/contract.ts`.
+
+Fora dos `route.ts`, o servidor ainda responde:
+
+| O quê | Limite por IP | Onde |
+| --- | --- | --- |
+| `robots.txt` (fecha `/admin`, `/api/` e `/next/` aos robôs; sem sitemap ainda, P-1801) | — | `src/app/robots.ts` |
+| Busca na página `/shop?q=`: passou do limite, a página mostra a frase do limite no lugar dos resultados ([busca](../03-arquitetura/fluxos/busca.md)) | `catalogSearch` | `src/app/(app)/shop/page.tsx` |
+| "Acompanhar pedido" (ação de servidor da tela `/find-order`): responde sempre `success: true`, menos quando o IP passou do limite | `orderAccess` | `sendOrderAccessEmail` em `src/lib/orders/sendOrderAccessEmail.ts` |
 
 ### Estado da compra
 
@@ -46,17 +54,22 @@ Os tipos de resposta do checkout ficam em `src/lib/checkout/contract.ts` (`Check
 
 Base `/api`, servidos por `src/app/(payload)/api/[...slug]/route.ts`.
 
-| Endpoint | Quem chama | Observação |
-| --- | --- | --- |
-| `POST /api/carts`, `GET /api/carts/:id` | Provider do plugin | Segredo do convidado no cabeçalho `X-Cart-Secret` |
-| `POST /api/carts/:id/add-item`, `update-item`, `remove-item`, `clear` | Provider do plugin | Envelopados por `lockCartEdits` |
-| `POST /api/carts/:id/merge` | Provider, no login | Envelopado por `refuseMergeWithPayment` |
-| `POST /api/payments/mercadopago/initiate` | Tela de pagamento (`src/components/Checkout/api.ts`) | Ver [pedido e pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md) |
-| `POST /api/payments/mercadopago/confirm-order` | Ninguém | Nunca cria pedido: o adaptador lança `PaymentError` 409, mas o endpoint do plugin troca por 500 "Error confirming order." (antes disso, 400 ou 404 nas conferências do plugin) |
-| `POST /api/payments/mercadopago/webhooks` | Mercado Pago | Assinado; ver [Mercado Pago](../06-integracoes/mercado-pago.md) |
-| `/api/users/*` (login, logout, `me`, criar conta, esqueci a senha) | Telas de conta | Padrão do Payload; telas do template, refeitas na etapa 13 |
-| `/api/addresses`, `/api/orders` | Telas de conta | Do plugin; regra de acesso em [controle de acesso](../03-arquitetura/controle-de-acesso.md) |
+| Endpoint | Quem chama | Limite por IP | Observação |
+| --- | --- | --- | --- |
+| `POST /api/carts`, `GET /api/carts/:id` | Provider do plugin | `cart` (criar) | Segredo do convidado no cabeçalho `X-Cart-Secret` |
+| `POST /api/carts/:id/add-item`, `update-item`, `remove-item`, `clear` | Provider do plugin | `cart` | Envelopados por `lockCartEdits` |
+| `POST /api/carts/:id/merge` | Provider, no login | `cart` | Envelopado por `refuseMergeWithPayment` |
+| `POST /api/payments/mercadopago/initiate` | Tela de pagamento (`src/components/Checkout/api.ts`) | `payment`, antes de ler o corpo (`guardInitiate`) | Ver [pedido e pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md) |
+| `POST /api/payments/mercadopago/confirm-order` | Ninguém | `api` | Nunca cria pedido: o adaptador lança `PaymentError` 409, mas o endpoint do plugin troca por 500 "Error confirming order." (antes disso, 400 ou 404 nas conferências do plugin) |
+| `POST /api/payments/mercadopago/webhooks` | Mercado Pago | Nenhum (assinatura e janela de tempo próprias) | Ver [Mercado Pago](../06-integracoes/mercado-pago.md) |
+| `/api/users/*` (login, logout, `me`, criar conta, mudar a conta, esqueci a senha) | Telas de conta | `login` e `loginEmail` (IP + e-mail) no login, `signup` no cadastro, `forgotPassword`; o admin criando conta no painel não conta | Padrão do Payload, com a regra da senha ([segurança](../03-arquitetura/seguranca.md)); telas do template, a refazer na etapa 13 |
+| `/api/addresses` | Provider do plugin (`useAddresses`), telas de endereço | `api` nas escritas | Do plugin; regra de acesso em [controle de acesso](../03-arquitetura/controle-de-acesso.md) |
+| `POST /api/form-submissions` | Formulário de contato (`src/blocks/Form/Component.tsx`) | `contact` | Só o admin lê os envios |
+
+Os pedidos da conta não passam pela `/api`: as telas de `src/app/(app)/(account)/` os leem no servidor, pela API local com o acesso da cliente (`overrideAccess: false`).
+
+Os limites dentro do Payload (`login`, `signup`, `contact`, `cart`…) são hooks e envelopes que chamam `limitPayloadRequest` ou `consumeLimit` (`src/lib/rateLimit/`); a API local (servidor, seed, testes) não conta, e o admin no painel não conta no `cart`, no `contact` nem no `signup`.
 
 A API GraphQL está desligada (`graphQL.disable` em `src/payload.config.ts`) e as rotas dela saíram: a loja usa só a REST (P-1712).
 
-Toda escrita na `/api` (POST, PATCH, PUT, DELETE) passa antes pelo `withApiGuard` (`src/lib/http/apiGuard.ts`): limite geral por IP (300 por minuto) e teto de corpo (1 MB em JSON, 10 MB em upload). Login, cadastro, "esqueci a senha", contato, carrinho e pagamento têm limite próprio, e as rotas da loja fora da `/api` (busca, estoque, frete, checkout) também (`src/lib/rateLimit/`). Passou do limite: 429 com a frase aprovada e `Retry-After`.
+Toda escrita na `/api` (POST, PATCH, PUT, DELETE) passa antes pelo `withApiGuard` (`src/lib/http/apiGuard.ts`): limite geral por IP (`api`) e teto de corpo (1 MB em JSON, 10 MB no upload das fotos; acima dele, 413). Ficam fora do guarda geral o `initiate` (o guarda dele faz as duas coisas, com teto de 16 KB; com cabeçalho de troca de método, passa pelo geral) e, só do limite, o webhook. Passou de qualquer limite: 429 com a frase aprovada e `Retry-After`.

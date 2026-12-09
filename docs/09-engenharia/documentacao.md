@@ -1,7 +1,7 @@
 # Como escrever a documentação
 
 > Objetivo: regras e modelos para todo doc do repositório. · Ler antes de: criar ou mudar um doc. · Fonte de verdade de: forma da documentação.
-> Conferido contra o repositório em: 2026-12-07, commit 73e07d0.
+> Conferido contra o repositório em: 2026-12-09, commit fa12fbb.
 
 ## Regras
 
@@ -69,19 +69,19 @@ O que fica mais fácil, o que fica mais difícil, o que precisa ser vigiado.
 
 ### Pendência (linha do registro)
 
-O registro fica em `02-planejamento/pendencias.md`, agrupado por etapa.
+O registro fica em `02-planejamento/pendencias.md`, uma tabela por etapa (a etapa é a seção). `**L**` ao lado do ID = bloqueia o lançamento.
 
 ```markdown
-| ID | Etapa | Assunto | Onde no código | Origem | Status | Bloqueia lançamento |
-| --- | --- | --- | --- | --- | --- | --- |
-| P-0001 | 17 | O que falta, numa frase | `arquivo` + símbolo | D-0000, revisão ou etapa | aberta | sim |
+| ID | O que falta | Onde | Origem |
+| --- | --- | --- | --- |
+| P-1701 **L** | O que falta, numa frase | `arquivo` + símbolo | D-0000, revisão ou etapa |
 ```
 
-Status: `aberta`, `em andamento`, `feita` (com o commit), `descartada` (com o motivo).
+Status: sem marca = aberta. Os outros vêm em negrito no começo de "O que falta": `**em parte**` (o que falta), `**feita no código**` (falta conferir fora do código, ex.: a 1ª execução da CI), `**feita**` (com o commit), `**descartada**` (com o motivo). O texto de antes fica depois de "Antes:".
 
 ### Etapa
 
-Um arquivo por etapa aberta em `02-planejamento/etapas/NN-nome.md`.
+Modelo para quando uma etapa de construção abrir: um arquivo em `02-planejamento/etapas/NN-nome.md` (a pasta nasce com o primeiro). Hoje não há nenhum: a etapa 11 é de antes desta estrutura e o plano dela está no histórico.
 
 ```markdown
 # Etapa NN — Nome

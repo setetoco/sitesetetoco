@@ -1,7 +1,7 @@
 # Regras de negócio
 
 > Objetivo: reunir num lugar os números e as regras comerciais da loja. · Ler antes de: mexer em preço, pagamento, estoque, frete ou pedido. · Fonte de verdade de: as regras; os números vivem no código citado em cada linha.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 O código é a fonte dos números. Esta página diz o que cada um significa e onde ele mora; mudou o número, muda o código e esta página no mesmo commit.
 
@@ -12,7 +12,7 @@ O código é a fonte dos números. Esta página diz o que cada um significa e on
 | Moeda | Real (BRL), formato R$ 1.234,56 | `src/lib/locale.ts` |
 | Preços | Em centavos inteiros | `withPriceValidation` em `src/fields/price.ts` |
 | Publicar produto ou variação | Preço ativo, inteiro e maior que zero; rascunho pode ficar sem preço | `withPriceValidation` |
-| Produto com variações | Também tem preço: é o "a partir de" quando nenhuma variação está à venda; com alguma à venda, vale a menor | `withPriceValidation`, `lowestPriceCents` |
+| Produto com variações | Também tem preço: é o "a partir de" quando nenhuma variação está à venda; com alguma à venda, vale a menor | `withPriceValidation`; `lowestPriceCents` em `src/lib/productPrice.ts` |
 | Desconto no Pix | 5%, só nos produtos; o frete entra cheio; meio centavo arredonda para cima | `PAYMENT.pixDiscountPercent`, `pixPrice`, `orderTotals` em `src/lib/payment.ts` |
 | Parcelas | Até 3x sem juros, parcela mínima R$ 5,00; a parcela mostrada arredonda para baixo e os centavos que sobram vão numa parcela | `PAYMENT.maxInstallments`, `PAYMENT.minInstallmentCents`, `installmentPlan` |
 | Total do pedido | Produtos + frete; total no Pix = produtos com desconto + frete | `orderTotals` |
@@ -41,7 +41,7 @@ Desconto do Pix e parcelas são **provisórios**: a decisão final é antes do l
 | Produto publicado precisa de foto | `tests/int/product-model.int.spec.ts` |
 | Variação tem exatamente uma opção para cada tipo de variação do produto, e nenhuma de outro tipo | `src/fields/variantOptions.ts` |
 | SKU único dentro de produtos e dentro de variações (não entre os dois) | `tests/int/product-model.int.spec.ts` |
-| 8 categorias iniciais; a lista do painel é a fonte de verdade | `CATEGORIES` em `src/lib/categories.ts` (só seed) |
+| 8 categorias iniciais; a lista do painel é a fonte de verdade | `CATEGORIES` em `src/lib/categories.ts` (só o seed e a vitrine do design system) |
 | Foto: JPEG, PNG ou WebP, mínimo 1200 × 900 px | `src/collections/Media.ts` |
 | Carrinho com até 50 produtos diferentes (variação conta como produto); o 51º é recusado com "Seu carrinho já tem 50 produtos diferentes, o máximo permitido." (texto do dono, 09/12/2026). O carrinho que já passou (junção do login) só tira e muda quantidade | `MAX_STOCK_IDS` e `CART_FULL` em `src/lib/cart/rules.ts`, `src/collections/Carts/guardCartStock.ts`, `tests/int/cart-stock-guard.int.spec.ts` |
 
@@ -51,7 +51,7 @@ Desconto do Pix e parcelas são **provisórios**: a decisão final é antes do l
 | --- | --- | --- |
 | Transportadora | Correios PAC e SEDEX, cotados pelo Melhor Envio | `SHIPPING_SERVICES` em `src/lib/shipping/services.ts` |
 | CEP de origem | Configurado no painel ("Frete") | `src/globals/Shipping.ts` |
-| Dias para postar | 0 a 30 dias úteis, somados ao prazo do serviço | `MAX_HANDLING_DAYS`, `deliveryWindow` em `src/lib/shipping/deliveryDate.ts` |
+| Dias para postar | 0 a 30 dias úteis, somados ao prazo do serviço | `MAX_HANDLING_DAYS` em `src/lib/shipping/services.ts`, `deliveryWindow` em `src/lib/shipping/deliveryDate.ts` |
 | Prazo | Dias úteis, sem feriados nacionais e os da cidade de origem | `brazilNationalHolidays`, `originHolidays` |
 | Cotação | Só no servidor; preço e prazo do Melhor Envio, cidade pelo ViaCEP | `quoteCart` em `src/lib/shipping/quote.ts` |
 

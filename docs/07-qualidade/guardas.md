@@ -1,7 +1,7 @@
 # Guardas
 
 > Objetivo: as travas automáticas que reprovam código fora das regras. · Ler antes de: mudar uma regra, um token, uma pasta vigiada ou um segredo. · Fonte de verdade de: o que cada trava cobra e onde ela mora.
-> Conferido contra o código em: 2026-12-08, commit 73e07d0.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 Guarda é um teste ou comando que não prova comportamento: prova que o código segue uma regra. Quando uma regra muda, o guarda muda no mesmo commit.
 
@@ -36,10 +36,14 @@ As regras que estes guardas cobram estão em [design system](../04-frontend/desi
 | --- | --- | --- |
 | `sonner` | `toast` de `src/components/ui/sonner.tsx` | Todo arquivo, menos o próprio `sonner.tsx` |
 | `revalidateTag` de `next/cache` | `revalidateStoreTag` de `src/lib/cacheTags.ts` | Todo arquivo, menos `cacheTags.ts` e os testes |
-| `lucide-react` | `Icon` de `src/components/ui/icon.tsx` | Código base (`BASE_FILES`), menos o próprio `icon.tsx` |
-| `next/image`, `next-cloudinary` | `StoreImage` de `src/components/store/StoreImage.tsx` | Código base, menos o próprio `StoreImage.tsx` e a vitrine da marca |
+| `lucide-react` | `Icon` de `src/components/ui/icon.tsx` | Código base (`BASE_FILES`), menos as 3 exceções abaixo |
+| `next/image`, `next-cloudinary` | `StoreImage` de `src/components/store/StoreImage.tsx` | Código base, menos as 3 exceções abaixo |
 
-`pnpm lint` hoje: 0 erros e 47 avisos (08/12/2026). O [Pronto](pronto.md) pede 0 erros; os avisos entram na revisão da camada de configuração.
+Exceções do ícone e da foto: `icon.tsx` e `StoreImage.tsx`, que embrulham as bibliotecas, e a vitrine da marca (`src/app/(app)/design-system/_sections/BrandSection.tsx`), que mostra os arquivos do logo e do favicon.
+
+Outras regras do `eslint.config.mjs`: as do `eslint-config-next` (`core-web-vitals` e `typescript`), e como aviso, sem reprovar, `ban-ts-comment`, `no-empty-object-type`, `no-explicit-any` e `no-unused-vars` (nome começando por `_` fica de fora). O ESLint ignora `.claude/worktrees/`, `.next/`, `.next-e2e/`, `src/payload-types.ts`, `playwright-report/` e `test-results/`.
+
+O [Pronto](pronto.md) pede 0 erros; os avisos não reprovam.
 
 ## Segredos e dados pessoais
 
@@ -47,10 +51,18 @@ As regras que estes guardas cobram estão em [design system](../04-frontend/desi
 | --- | --- | --- |
 | Segredo do Mercado Pago só no servidor | `tests/int/mercadopago-secrets.int.spec.ts` | Nenhum componente de navegador alcança, mesmo por import indireto, o código do pagamento; nenhuma variável secreta com `NEXT_PUBLIC_`; nada em log; nenhuma credencial escrita no código |
 | Token do Melhor Envio e cliente do ViaCEP só no servidor | `tests/int/shipping-secrets.int.spec.ts` | O mesmo grafo de imports; o token fora de log |
-| Segredo do Turnstile e dados do comprador fora do navegador e do log | `tests/int/checkout-secrets.int.spec.ts` | Lê o fonte pelo TypeScript; CPF, e-mail, telefone e entrega fora de log |
-| Log de erro sem dado pessoal | `tests/int/safe-error-fields.int.spec.ts`, `tests/int/order-access-logs.int.spec.ts` | Quem usa `safeErrorFields` loga só o nome e o código do erro, nunca os parâmetros da consulta, o e-mail ou o token. O teste cobra a função, não quem a usa: as rotas que ainda logam o erro inteiro estão na P-1714 |
+| Segredo do Turnstile e dados do comprador fora do navegador e do log | `tests/int/checkout-secrets.int.spec.ts` | Lê o fonte pelo TypeScript; CPF, e-mail, telefone e entrega fora de log; o link de acesso ao pedido (e-mail, token) fora de log |
+| Log de erro sem dado pessoal | `tests/int/checkout-secrets.int.spec.ts` (bloco do `safeErrorFields`), `tests/int/safe-error-fields.int.spec.ts`, `tests/int/order-access-logs.int.spec.ts` | Todo log do servidor (`src/payments`, `src/lib`, `src/app`, coleções, globais, campos, plugins, endpoints, utilidades; fora os módulos `'use client'`) só recebe o erro por `safeErrorFields`, que dá só o nome e o código, nunca os parâmetros da consulta, o e-mail ou o token |
 
-O grafo de imports é `tests/helpers/imports.ts`. Limite conhecido: a trava de log só vê `console.*` e `logger.*` de uma linha (P-1703). O projeto não usa o pacote `server-only` (proposta em [ADR 0001](../10-decisoes/adr/0001-marcar-modulos-de-servidor.md)).
+O grafo de imports é `tests/helpers/imports.ts`. A trava de log lê cada chamada `console.*` e `logger.*` inteira, mesmo em várias linhas: `logCalls` em `tests/helpers/logCalls.ts` (frete) e o parser do TypeScript no `checkout-secrets` (P-1703). O projeto não usa o pacote `server-only` (proposta em [ADR 0001](../10-decisoes/adr/0001-marcar-modulos-de-servidor.md)).
+
+## Navegador e painel
+
+| Regra | Guarda |
+| --- | --- |
+| Regras que rodam no navegador (`src/lib/product/selection.ts`, `src/lib/cart/lines.ts`) não alcançam o `payload` de servidor: só `import type` | `tests/int/client-imports.int.spec.ts` |
+| `fetch` do navegador vai à API pelo mesmo endereço da página, nunca por `${process.env…}` | `tests/int/same-origin-api.int.spec.ts` |
+| Nenhuma tela da loja tem link para `/admin` | `tests/int/no-admin-links.int.spec.ts` |
 
 ## Ambiente e ferramentas
 
@@ -72,8 +84,8 @@ O grafo de imports é `tests/helpers/imports.ts`. Limite conhecido: a trava de l
 | --- | --- | --- |
 | `pnpm exec tsc --noEmit` | Erro de tipo (`strict` ligado no `tsconfig.json`) | Níveis 1, 2 e 3 do [Pronto](pronto.md) |
 | `pnpm lint` | Erro de ESLint | Níveis 1, 2 e 3 (nos 1 e 2, só nos arquivos mudados) |
-| `pnpm exec knip` | Arquivo, export ou dependência sem uso. Ignora `tests/e2e/screenshot.css` (carregado por caminho) | Níveis 2 e 3. Precisa dos arquivos de ambiente para carregar os configs; sem eles acusa arquivos usados como sem uso |
-| `pnpm format:check` | Arquivo fora do formato do Prettier (`.prettierrc.json`; o `.prettierignore` tira as 3 skills de terceiros de `.claude/skills/`, os docs e o código gerado) | Níveis 1, 2 e 3 |
+| `pnpm exec knip` | Arquivo, export ou dependência sem uso. Ignora `tests/e2e/screenshot.css` (carregado por caminho, `knip.json`) e o que o `.gitignore` tira | Níveis 1 e 2 quando mudou código e os dois arquivos de ambiente existem; nível 3 sempre. Carrega os configs, e o `payload.config` para sem as variáveis de ambiente |
+| `pnpm format:check` | Arquivo fora do formato do Prettier (`.prettierrc.json`; o `.prettierignore` tira as 3 skills de terceiros de `.claude/skills/`, os docs e o código gerado; o `.gitignore` tira o resto, como `.claude/worktrees/`) | Níveis 1 e 2 (só nos arquivos mudados) e 3 |
 | `pnpm contrast` | Contraste (acima) | Depois de mudar cor, e no nível 3 |
 | `pnpm check:launch` | Sobra do exemplo do Payload em `src`, `tests`, `public`, configs e no ambiente: marca, links, dados de fora do Brasil e frases em inglês (`scripts/launch/`) | Antes do lançamento. Fica fora do `test:int` de propósito: hoje ainda reprova |
 

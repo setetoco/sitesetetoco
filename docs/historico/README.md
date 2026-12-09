@@ -12,7 +12,7 @@ Nada aqui é regra. Os caminhos e números de linha citados dentro destes arquiv
 | [design-audit.md](design-audit.md) | Auditoria dos seis protótipos (etapa 4) |
 | [superpowers/specs/](superpowers/specs/) | Desenho de cada etapa, escrito antes do código (home, catálogo, produto, carrinho, frete, checkout) |
 | [superpowers/plans/](superpowers/plans/) | Plano passo a passo de cada etapa e das correções do pagamento |
-| [superpowers/progress/](superpowers/progress/) | Diário das etapas 5 (correções do pagamento) a 10 (home, catálogo, produto, carrinho, frete), em inglês curto; copiado em 09/12/2026 |
+| [superpowers/progress/](superpowers/progress/) | Diário das etapas 5 a 10, em inglês curto: correções do pagamento (5), home (6), catálogo (7), produto (8), carrinho (9) e frete (10); copiado de uma pasta local em 09/12/2026 |
 
 ## Exceção: um plano ainda em uso
 

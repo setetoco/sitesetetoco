@@ -1,7 +1,7 @@
 # Documentação da loja
 
 > Objetivo: mapa de toda a documentação. · Ler antes de: qualquer tarefa. · Fonte de verdade de: onde cada assunto está escrito.
-> Conferido contra o repositório em: 2026-12-08, commit 73e07d0.
+> Conferido contra o repositório em: 2026-12-09, commit deb2312.
 
 A documentação segue a estrutura abaixo (plano aprovado pelo dono em 07/12/2026; migração feita de 07 a 08/12/2026). Todo doc do repositório aparece neste índice; o teste `tests/int/docs-index.int.spec.ts` reprova doc fora dele e caminho citado que não existe.
 
@@ -23,11 +23,13 @@ A documentação segue a estrutura abaixo (plano aprovado pelo dono em 07/12/202
 | Mexer em pacote ou ferramenta | [stack](09-engenharia/stack.md) e [dependências](09-engenharia/dependencias.md) |
 | Propor troca de ferramenta ou de arquitetura | [decisões](10-decisoes/README.md), "Propostas (ADR)" |
 | Rodar a loja ou preparar a máquina | [desenvolvimento local](08-operacao/desenvolvimento-local.md), [variáveis](08-operacao/ambiente.md), [banco](08-operacao/banco-e-migracoes.md) |
-| Escrever ou rodar teste | [testes](07-qualidade/testes.md) e [guardas](07-qualidade/guardas.md) |
+| Escrever ou rodar teste, mexer na CI | [testes](07-qualidade/testes.md) e [guardas](07-qualidade/guardas.md) |
 | Dizer "pronto", fazer commit ou push, fechar etapa | [Pronto](07-qualidade/pronto.md) |
 | Escrever código | [convenções](09-engenharia/convencoes.md) |
 | Fazer commit, push, merge ou PR | [git](09-engenharia/git.md) |
 | Escrever ou mudar um doc | [guia de escrita](09-engenharia/documentacao.md) |
+| Mudar o `CLAUDE.md`, algo em `.claude/` ou instalar plugin, skill ou MCP | [Claude Code](09-engenharia/claude-code.md) |
+| Trabalhar na nuvem ou no PC do dono (o que roda onde) | [desenvolvimento local](08-operacao/desenvolvimento-local.md) e [Claude Code](09-engenharia/claude-code.md) |
 | Entender uma palavra da casa | [glossário](glossario.md) |
 
 ## Estrutura
@@ -96,17 +98,17 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 | [06-integracoes/cloudinary.md](06-integracoes/cloudinary.md) | Fotos: envio, guarda e entrega |
 | [06-integracoes/turnstile.md](06-integracoes/turnstile.md) | Anti-robô no pagamento |
 | [07-qualidade/pronto.md](07-qualidade/pronto.md) | Os 3 níveis de verificação, as revisões e o que fecha uma etapa |
-| [07-qualidade/testes.md](07-qualidade/testes.md) | As quatro suítes, banco de teste, simulações e ajudantes |
+| [07-qualidade/testes.md](07-qualidade/testes.md) | As quatro suítes, banco de teste, simulações, ajudantes e a CI |
 | [07-qualidade/guardas.md](07-qualidade/guardas.md) | Travas automáticas: tokens, imports, segredos, ambiente |
 | [08-operacao/ambiente.md](08-operacao/ambiente.md) | Toda variável de ambiente e quem a lê |
-| [08-operacao/desenvolvimento-local.md](08-operacao/desenvolvimento-local.md) | Requisitos, comandos, portas, cache e webhook no dev |
+| [08-operacao/desenvolvimento-local.md](08-operacao/desenvolvimento-local.md) | Requisitos, comandos, portas, cache, nuvem e webhook no dev |
 | [08-operacao/banco-e-migracoes.md](08-operacao/banco-e-migracoes.md) | Bancos, ajuste automático do schema e migrações |
 | [09-engenharia/stack.md](09-engenharia/stack.md) | Ferramentas, versões e o que não usar |
 | [09-engenharia/dependencias.md](09-engenharia/dependencias.md) | Pacotes, regra dos 7 dias, override e patch |
 | [09-engenharia/convencoes.md](09-engenharia/convencoes.md) | Formatação, nomes, pastas, dinheiro e datas |
-| [09-engenharia/git.md](09-engenharia/git.md) | Ramos, commits e o que pede OK do dono |
+| [09-engenharia/git.md](09-engenharia/git.md) | Ramos (a cadeia das camadas), commits, CI e o que pede OK do dono |
 | [09-engenharia/documentacao.md](09-engenharia/documentacao.md) | Como escrever um doc; os modelos |
-| [09-engenharia/claude-code.md](09-engenharia/claude-code.md) | `CLAUDE.md`, regras por pasta, skills, agente revisor e `settings.json` |
+| [09-engenharia/claude-code.md](09-engenharia/claude-code.md) | `CLAUDE.md`, regras por pasta, skills, agente revisor, `settings.json` e onde roda (Remote Control, nunca worktree) |
 | [10-decisoes/README.md](10-decisoes/README.md) | Registro de decisões do dono e propostas em ADR |
 | [10-decisoes/adr/](10-decisoes/adr/) | Os ADRs, um por arquivo |
 

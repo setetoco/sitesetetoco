@@ -1,7 +1,7 @@
 # Variáveis de ambiente
 
 > Objetivo: toda variável que o código lê, para que serve e o que acontece sem ela. · Ler antes de: mexer em configuração, criar um ambiente ou subir a loja. · Fonte de verdade de: os nomes das variáveis e quem as lê.
-> Conferido contra o código em: 2026-12-08, commit 73e07d0.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 Os valores nunca entram em doc, log, commit ou mensagem. O modelo é o `.env.example` na raiz: só nomes e comentários. Cada ambiente tem o seu arquivo: o arquivo de ambiente local (dev) e o arquivo de ambiente de teste (testes; ver [testes](../07-qualidade/testes.md)). Os dois ficam fora do git.
 
@@ -12,7 +12,7 @@ Variável com `NEXT_PUBLIC_` vai ao navegador e fica fixada no `pnpm build`: tro
 | Variável | Para quê | Lida em | Sem ela |
 | --- | --- | --- | --- |
 | `PAYLOAD_SECRET` | Assina o login do Payload | `src/payload.config.ts` | O Payload para na subida ("missing secret key") |
-| `DATABASE_URL` | Postgres | `src/payload.config.ts`, `scripts/backfill-*.ts` | Falha ao conectar |
+| `DATABASE_URL` | Postgres | `src/payload.config.ts`, `scripts/backfill-search-index.ts` | Falha ao conectar |
 | `NEXT_PUBLIC_SERVER_URL` | Endereço público da loja: links absolutos, metadados, e-mail de acesso ao pedido. O navegador não a usa: login, conta, barra do admin e pré-visualização chamam pelo mesmo endereço da página (camada 5) | `getServerSideURL` em `src/utilities/getURL.ts` e `next.config.ts` (imagens) | `getServerSideURL` cai em `http://localhost:3000` sem aviso (P-1713) |
 | `PREVIEW_SECRET` | Segredo da pré-visualização de rascunho (`/next/preview`) | `src/lib/preview/previewPath.ts`, `src/app/(app)/next/preview/route.ts` | Pré-visualização recusada (403). Não conferida na subida (P-1713) |
 | `MERCADOPAGO_ACCESS_TOKEN` | Token de acesso do Mercado Pago (só servidor) | `src/payments/mercadopago/client.ts` | O app sobe; o pagamento responde 503 "Pagamento indisponível no momento." (P-1713) |
@@ -23,6 +23,7 @@ Variável com `NEXT_PUBLIC_` vai ao navegador e fica fixada no `pnpm build`: tro
 | `MELHOR_ENVIO_TOKEN`, `MELHOR_ENVIO_CONTACT_EMAIL` | Cotação de frete; o e-mail vai no `User-Agent` | `melhorEnvioEnv` em `src/lib/shipping/env.ts` | A subida para |
 | `MELHOR_ENVIO_ENV` | `sandbox` ou `production` | `melhorEnvioEnv` | A subida para; valor fora da lista também |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Anti-robô do pagamento | `src/lib/turnstile.ts` | Produção: a subida e o build param; com a chave de teste, só avisa no log. Fora dela: usa a chave de teste pública da Cloudflare |
+| `TRUSTED_IP_HEADER` | Nome do cabeçalho com o IP do cliente que a hospedagem põe e o cliente não forja (ex.: `cf-connecting-ip`), para os limites por IP | `clientAddress` e `checkTrustedIpHeaderAtStartup` em `src/lib/rateLimit/clientIp.ts` | Produção: a subida para (o `next build` não confere). Fora dela: usa o último item do `x-forwarded-for` |
 
 As conferências da subida estão em [visão geral](../03-arquitetura/visao-geral.md), "Conferências na subida". Valor com espaço no começo ou no fim também para a subida (Cloudinary e Melhor Envio sempre; Turnstile e chave pública do Mercado Pago em qualquer ambiente quando a variável está definida, por `readKey` em `src/lib/envKey.ts`; fora de produção, só a variável ausente ou vazia cai na chave de teste).
 
@@ -34,14 +35,15 @@ As conferências da subida estão em [visão geral](../03-arquitetura/visao-gera
 
 ## Só fora de produção
 
-Ignoradas quando `NODE_ENV` é `production` (`src/lib/shipping/env.ts`).
+Ignoradas quando `NODE_ENV` é `production` (`src/lib/shipping/env.ts`, `src/lib/rateLimit/index.ts`).
 
-| Variável | Para quê |
-| --- | --- |
-| `MELHOR_ENVIO_BASE_URL` | Aponta a cotação para o frete falso do e2e (`http://localhost:3999`) |
-| `VIACEP_BASE_URL` | Aponta o ViaCEP para o falso do e2e |
+| Variável | Para quê | Quem define |
+| --- | --- | --- |
+| `MELHOR_ENVIO_BASE_URL` | Aponta a cotação para o frete falso do e2e (`http://localhost:3999`) | `playwright.config.ts` |
+| `VIACEP_BASE_URL` | Aponta o ViaCEP para o falso do e2e | `playwright.config.ts` |
+| `RATE_LIMITS_OFF` | `1` desliga os limites por IP (`rateLimitsOff` em `src/lib/rateLimit/index.ts`) | `vitest.setup.ts` e `playwright.config.ts`; os testes do limite a põem em `0` |
 
-O `playwright.config.ts` as define sozinho; ninguém precisa pô-las no arquivo de ambiente.
+Ninguém precisa pô-las no arquivo de ambiente.
 
 ## Do sistema
 
@@ -49,7 +51,10 @@ O `playwright.config.ts` as define sozinho; ninguém precisa pô-las no arquivo 
 | --- | --- | --- |
 | `NODE_ENV` | O Next (`dev`, `build`, `start`) | Liga as regras de produção |
 | `CI` | O serviço de CI | Os configs do Playwright proíbem `test.only` |
+| `NEXT_PHASE` | O Next | No `next build`, a conferência do `TRUSTED_IP_HEADER` fica de fora |
 | `TZ` | A máquina | Só um teste a troca (`tests/int/checkout-pix.int.spec.tsx`); a loja fixa o fuso em `TIME_ZONE` de `src/lib/locale.ts` |
+| `E2E_DIST_DIR` | O `playwright.config.ts` (`.next-e2e`) | Pasta de build do `pnpm dev` do e2e (`distDirFor` em `distDir.ts`, lido pelo `next.config.ts`); outro valor para a subida |
+| `CHECK_BASE` | Quem roda o `pnpm check` | Ponto de partida do ramo ([Pronto](../07-qualidade/pronto.md)) |
 
 ## Sobras do template
 
@@ -67,6 +72,7 @@ Estavam no `.env.example` ou estão no código, mas a loja não precisa delas.
 | --- | --- | --- | --- | --- |
 | Dev | Postgres local `sitesetetoco_dev` | `dev` | Credenciais da conta de teste | `sandbox` |
 | Testes | Postgres local `sitesetetoco_test` | `test` (obrigatório) | Conta de teste (só o `test:net` cobra de verdade) | `sandbox` |
+| CI | Postgres de serviço `sitesetetoco_test` | `test` | Valores falsos | Valores falsos (`sandbox`) |
 | Produção | Neon | `prod` | Conta real (etapa 24) | `production` |
 
 As contas e chaves de produção estão no checklist do [lançamento](../02-planejamento/lancamento.md).

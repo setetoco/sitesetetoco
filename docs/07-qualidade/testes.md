@@ -1,7 +1,7 @@
 # Testes
 
 > Objetivo: as quatro suítes, o que cada uma prova e como rodar sem estragar nada. · Ler antes de: escrever ou rodar teste. · Fonte de verdade de: suítes, configs, banco de teste, ajudantes.
-> Conferido contra o código em: 2026-12-09, commit cad6166.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 O que precisa passar em cada momento (mudança, commit, push) está no [Pronto](pronto.md). Este doc diz como as suítes funcionam.
 
@@ -9,8 +9,8 @@ O que precisa passar em cada momento (mudança, commit, push) está no [Pronto](
 
 | Comando | Ferramenta e config | O que roda | Fala com | Ritmo |
 | --- | --- | --- | --- | --- |
-| `pnpm test:int` | Vitest 4, `vitest.config.mts`, ambiente jsdom | Os `*.int.spec.ts(x)` de `tests/int/`, mais os `*.test.ts` de `scripts/check/`, `scripts/contrast/` e `scripts/launch/` | Banco de teste. Nunca serviço de fora | Um arquivo por vez (`fileParallelism: false`); 60 s por gancho |
-| `pnpm test:net` | Vitest 4, `vitest.net.config.mts` (cópia da base, `include` próprio) | Os `*.net.spec.ts(x)` de `tests/net/` | Internet: sandbox do Mercado Pago, Cloudinary (pasta `test`), sandbox do Melhor Envio, ViaCEP | 60 s por teste, 120 s por gancho |
+| `pnpm test:int` | Vitest 4.1, `vitest.config.mts`, ambiente jsdom | Os `*.int.spec.ts(x)` de `tests/int/`, mais os `*.test.ts` de `scripts/check/`, `scripts/contrast/` e `scripts/launch/` | Banco de teste. Nunca serviço de fora | Um arquivo por vez (`fileParallelism: false`); 60 s por gancho |
+| `pnpm test:net` | Vitest 4.1, `vitest.net.config.mts` (cópia da base, `include` próprio) | Os `*.net.spec.ts(x)` de `tests/net/` | Internet: sandbox do Mercado Pago, Cloudinary (pasta `test`), sandbox do Melhor Envio, ViaCEP | 60 s por teste, 120 s por gancho |
 | `pnpm test:e2e` | Playwright 1.63, `playwright.config.ts`, Chromium de computador | Os `*.e2e.spec.ts` de `tests/e2e/` | `pnpm dev` na porta 3000 e o frete falso na 3999 | 1 worker; 1 nova tentativa e instável reprova |
 | `pnpm test:perf` | Playwright, `playwright.perf.config.ts`, celular Moto G4 | Os `*.spec.ts` de `tests/perf/` (abaixo) | `pnpm build` + `pnpm start` na porta 3000; Cloudinary (uma foto real por rodada) | 1 worker; 1 nova tentativa e instável reprova |
 
@@ -31,6 +31,10 @@ O que precisa passar em cada momento (mudança, commit, push) está no [Pronto](
 
 Os dois recusam servidor já de pé (`reuseExistingServer: false`): ele pode estar ligado ao banco de dev.
 
+O endereço da loja nos dois configs é um só: `STORE_URL` em `tests/helpers/storeUrl.ts` (`http://localhost:3000`), usado como `baseURL` e pelos testes.
+
+No `test:perf`, o `next start` roda em produção, que exige `TRUSTED_IP_HEADER`: o config usa `x-forwarded-for` quando o arquivo de ambiente de teste não traz outro ([variáveis](../08-operacao/ambiente.md)).
+
 ### Metas do `test:perf`
 
 Nome do arquivo: `*.perf.spec.ts` mede velocidade no celular lento; `*.prod.spec.ts` confere o comportamento do build de produção, sem medir tempo. Os dois rodam no mesmo `pnpm test:perf`.
@@ -43,8 +47,8 @@ Celular lento (`tests/helpers/slowPhone.ts`): Moto G4, CPU 4× mais lenta e rede
 | `tests/perf/category.perf.spec.ts` | Categoria do catálogo do e2e; INP ao abrir a gaveta de filtros e marcar uma Linha |
 | `tests/perf/product.perf.spec.ts` | Produto 13 do catálogo do e2e, LCP na foto principal real; INP ao trocar de Grande para Pequena |
 | `tests/perf/not-found.prod.spec.ts` | 404 da loja (rota sem página, produto inexistente e rascunho); produto à venda com 200; painel sem CSS nem fontes da loja |
-| `tests/perf/checkout-cache.prod.spec.ts` | Páginas do checkout com `Cache-Control: no-store` |
-| `tests/perf/security-headers.prod.spec.ts` | Cabeçalhos de segurança (com HSTS) e sem `X-Powered-By` na loja, no painel, na API e no 404 |
+| `tests/perf/checkout-cache.prod.spec.ts` | Páginas do checkout (e o RSC delas) com `Cache-Control: no-store`; o `/carrinho` fora da regra |
+| `tests/perf/security-headers.prod.spec.ts` | Cabeçalhos de segurança (com HSTS) e sem `X-Powered-By` na loja, no painel, na API, no 404, no redirecionamento do checkout e no JS do Next. O redirecionamento do `redirects.ts` sai sem os cabeçalhos (o Next não aplica o `headers()` a ele): ali o teste confere só o destino e a falta do `X-Powered-By` |
 
 A folga do LCP é pequena (P-2004, P-1101).
 
@@ -69,6 +73,7 @@ Provado por `tests/int/test-env.int.spec.ts` (só URLs de mentira; não lê os a
 | Provider React do plugin de e-commerce | `tests/helpers/fakeEcommerce.tsx` | Int dos componentes do carrinho e do checkout |
 | Foto sem arquivo nem Cloudinary | `fakeMedia` em `tests/helpers/media.ts` | Int que precisa de produto com foto |
 | Aviso de webhook assinado | `tests/helpers/mercadopagoWebhook.ts` | Int e net do pagamento |
+| Limites por IP desligados (`RATE_LIMITS_OFF=1`) | `vitest.setup.ts` e o `webServer` do `playwright.config.ts`; os testes do limite os ligam de novo | `test:int`, `test:net` e e2e (o config do `test:perf` não a define) |
 
 Os e2e do checkout não pagam de verdade: usam o SDK falso e respondem o `initiate`, o estado da compra e o Pix aberto pelo `page.route`; o carrinho comprado é marcado direto no banco (`markCartPurchased` em `tests/helpers/checkoutE2e.ts`). Pagamento real no sandbox só no `test:net` (`tests/net/mercadopago.net.spec.ts`, `tests/net/card-brick.net.spec.ts`).
 
@@ -90,6 +95,9 @@ Tudo em `tests/helpers/`. Os principais:
 | `productPhoto.ts` | Foto real no Cloudinary de teste e a limpeza dela (`test:perf`) |
 | `touch.ts`, `browserFocus.ts`, `scriptless.ts` | Alvo de toque, foco e página sem JavaScript |
 | `settle.ts` | Int de tela: deixa as promessas e os timers curtos rodarem dentro do `act` (relógio real) |
+| `hydration.ts` | E2e: espera a hidratação (`expectHydrated`) e as fotos e fontes (`expectImagesAndFonts`), no lugar do `networkidle` (P-2010) |
+| `storeUrl.ts` | Endereço da loja nos testes de navegador (acima) |
+| `logCalls.ts` | Cada chamada de log inteira, mesmo em várias linhas: base da trava de segredo em log ([guardas](guardas.md)) |
 
 ## Acessibilidade nos testes
 
@@ -106,8 +114,16 @@ Tudo em `tests/helpers/`. Os principais:
 
 ## CI
 
-`.github/workflows/ci.yml`, em todo pull request e em todo push na `main`: lint, tsc, formato, knip, contraste e `test:int`, contra um Postgres de serviço com o banco `sitesetetoco_test`. O ambiente de teste da CI só tem valores falsos (o `test:int` nunca fala com serviço de fora). O log inteiro do `test:int` fica como artefato (`test-int-log`, 14 dias). Ações fixadas por SHA; permissão só de leitura. O e2e, o perf, o `test:net` e o build ainda não entram (precisam de chaves de sandbox): P-2001.
+`.github/workflows/ci.yml`, em todo pull request e em todo push na `main`. Ainda não rodou nenhuma vez: a `main` ainda não tem o arquivo e o trabalho segue nos ramos `claude/project-thread-*`, sem pull request ([git](../09-engenharia/git.md)). A 1ª execução confere a P-2003.
+
+- Um job (`verificar`, Ubuntu 24.04, 30 min no máximo), Node 24 e o pnpm do `packageManager`, `pnpm install --frozen-lockfile`.
+- Na ordem: `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm format:check`, `pnpm exec knip`, `pnpm contrast` e `pnpm test:int`.
+- Banco: Postgres 16.15 de serviço, com o banco `sitesetetoco_test`.
+- O passo "Ambiente de teste" escreve o arquivo de ambiente de teste só com valores falsos (o `test:int` nunca fala com serviço de fora) e põe os mesmos valores no ambiente dos passos seguintes: o `knip` carrega o `payload.config`, que para sem as variáveis.
+- O log inteiro do `test:int` fica como artefato (`test-int-log`, 14 dias).
+- Ações fixadas por SHA; permissão só de leitura; um push novo no mesmo ramo cancela a rodada anterior.
+- O e2e, o perf, o `test:net` e o build ainda não entram (precisam de chaves de sandbox): P-2001.
 
 ## O que falta
 
-As pendências de teste e CI estão na etapa 20 das [pendências](../02-planejamento/pendencias.md): o resto da CI (P-2001), instável (P-2002), paralelo (P-2006) e as esperas do pagamento (P-2010).
+As pendências de teste e CI estão na etapa 20 das [pendências](../02-planejamento/pendencias.md): o resto da CI (P-2001), a 1ª execução da CI (P-2003), instáveis (P-2002 no e2e do carrinho, P-2038 no `tests/int/shipping-calculator.int.spec.tsx` com a CPU ocupada), contornos de cache do e2e (P-2023), paralelo (P-2006) e as esperas do pagamento (P-2010).

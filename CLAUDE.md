@@ -10,7 +10,7 @@ Ainda não está no ar. Mapa de toda a documentação: `docs/README.md`.
 - **Dinheiro:** valor sempre recalculado no servidor, a partir do banco. Pedido só nasce no servidor, de um pagamento lido na API do Mercado Pago (`docs/03-arquitetura/fluxos/pedido-e-pagamento.md`). O navegador nunca confirma pagamento.
 - **Pagamento:** só Mercado Pago, pelo `PaymentAdapter` do plugin de e-commerce (`src/payments/mercadopago/`).
 - **Texto para o cliente:** português do Brasil; dinheiro como R$ 1.234,56; nada inventado (avaliações, números, escassez). Regras de tela e texto: `docs/04-frontend/`.
-- **Segredo:** nunca ler, mostrar, logar nem commitar os arquivos de ambiente. Diagnosticar chave só com script que mostra prefixo e tamanho. Em prompts e logs, escrever "arquivo de ambiente local", não o nome do arquivo. Chave à vista num painel (Mercado Pago, Cloudinary, Neon): nunca ler nem copiar; avisar em 1 linha.
+- **Segredo:** nunca ler, mostrar, logar nem commitar os arquivos de ambiente (a única exceção é o arquivo de teste de valores falsos que a própria sessão escreve na nuvem). Diagnosticar chave só com script que mostra prefixo e tamanho. Em prompts e logs, escrever "arquivo de ambiente local", não o nome do arquivo. Chave à vista num painel (Mercado Pago, Cloudinary, Neon): nunca ler nem copiar; avisar em 1 linha.
 - **Pacote novo:** publicado há 7+ dias (o pnpm já barra) e registrado em `docs/09-engenharia/dependencias.md`.
 - **Docs e código em português**, menos nomes de código. Docs podem estar velhos: confirmar no código e rodando, e apontar a divergência.
 
@@ -19,7 +19,7 @@ Ainda não está no ar. Mapa de toda a documentação: `docs/README.md`.
 - Nunca push, merge na `main`, PR, force push nem apagar ramo remoto sem OK explícito do dono, a cada vez.
 - Commit em português (Conventional Commits: `tipo(escopo): resumo`), autor `setetoco`. Na nuvem, configurar `user.name` e `user.email` do repositório antes do 1º commit (`docs/09-engenharia/git.md`).
 - Sem linhas de assinatura do Claude: nem `Co-Authored-By` nem `Claude-Session`, em commit e em PR.
-- Ramo novo parte do ramo da camada anterior, não da `main`. Ao criar: `git config branch.<ramo>.base <ramo de origem>` (o `pnpm check` usa).
+- Ramo novo parte do ramo da camada anterior, não da `main`. Ao criar: `git config branch.<ramo>.base <ramo de origem>` (o `pnpm check` usa; se o ramo de origem só existe no GitHub, `origin/<ramo>`).
 
 ## Como trabalhar
 
@@ -39,11 +39,14 @@ Ainda não está no ar. Mapa de toda a documentação: `docs/README.md`.
 
 ## Onde roda
 
-|                                                | Nuvem (threads do projeto)       | PC do dono (Arch, Remote Control) |
-| ---------------------------------------------- | -------------------------------- | --------------------------------- |
-| Arquivos de ambiente                           | Nenhum (só o `.env.example`)     | Existem                           |
-| Testes com banco ou internet, `knip`           | Não rodam (o `pnpm check` avisa) | Rodam                             |
-| Ganchos e bloqueios de `.claude/settings.json` | Não valem                        | Valem                             |
+|                                                | Nuvem (threads do projeto)                                                                                | PC do dono (Arch, Remote Control) |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| Arquivos de ambiente                           | Nenhum (só o `.env.example`)                                                                              | Existem                           |
+| `test:int` e `knip`                            | O `pnpm check` pula e avisa; à mão, rodam com o Postgres da nuvem e um arquivo de teste de valores falsos | Rodam                             |
+| `test:net`, `test:e2e`, `test:perf`, `/pronto` | Não rodam (chaves e internet)                                                                             | Rodam                             |
+| Ganchos e bloqueios de `.claude/settings.json` | Não valem                                                                                                 | Valem                             |
+
+Como rodar na nuvem: `docs/08-operacao/desenvolvimento-local.md`. No PC, o Remote Control abre na pasta principal (`claude remote-control --spawn same-dir`), nunca em worktree: a worktree parte da `main` antiga, sem este `CLAUDE.md`.
 
 ## Parar e perguntar ao dono
 

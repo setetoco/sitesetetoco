@@ -1,7 +1,7 @@
 # Modelo de dados
 
 > Objetivo: mostrar as coleções e globais do Payload, o que cada uma guarda e como se ligam. · Ler antes de: mudar campo, coleção ou global, ou escrever consulta. · Fonte de verdade de: o mapa do modelo; o detalhe de cada campo é o código e o `src/payload-types.ts` gerado.
-> Conferido contra o código em: 2026-12-08, commit b040731.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 Mudou coleção ou global: rodar `pnpm generate:types` e atualizar esta página no mesmo commit.
 
@@ -59,7 +59,7 @@ Carrinho, tentativa e pedido guardam itens (produto, variação e quantidade). N
 | `transactions` | Tentativa de pagamento: valor, itens com retrato, entrega, frete, contato com CPF, grupo `mercadopago` (`paymentId`, `reference`, `paymentMethodId`, `statusDetail`) | Status: `pending`, `processing`, `succeeded`, `failed`, `cancelled`, `expired`, `refunded`. Campos internos: `checkoutFingerprint`, `checkoutClick`, `cartVersion` |
 | `orders` | Pedido: itens com retrato, entrega, frete, contato, valor, `accessToken`, `stockIssue` | Status: `processing`, `completed`, `cancelled`, `refunded`. Só o servidor cria (ver [pedido e pagamento](fluxos/pedido-e-pagamento.md)) |
 | `addresses` | Endereços salvos da conta | Do plugin; o checkout não usa (grava a entrega na tentativa) |
-| `users` | Conta: nome, e-mail, papéis (`admin`, `customer`) | O primeiro usuário vira admin (`ensureFirstUserIsAdmin`) |
+| `users` | Conta: nome, e-mail, papéis (`admin`, `customer`); pedidos, carrinho e endereços da conta aparecem por `join` | O primeiro usuário vira admin (`ensureFirstUserIsAdmin`); um só admin, a conta do dono (D-0035, ver [controle de acesso](controle-de-acesso.md)) |
 
 Os campos de entrega, frete e contato são os mesmos na tentativa e no pedido: `deliveryFields`, `shippingChargeFields` e `contactFields` em `src/fields/checkoutData.ts`. O `billingAddress` da tentativa e o `shippingAddress` do pedido (do plugin) ficam escondidos e vazios (`hidePluginField`).
 
@@ -84,4 +84,5 @@ O seed (`src/endpoints/seed/index.ts`: a rota `/next/seed` do dev e o `test:net`
 | --- | --- |
 | Adaptador Postgres e a extensão `pg_trgm` | `db` em `src/payload.config.ts` |
 | Índice de trigramas do texto da busca | `searchTextIndex` em `src/plugins/search.ts` |
+| Tabela `rate_limits` (contadores do limite por IP, fora das coleções) | `rateLimitTable` em `src/lib/rateLimit/table.ts`, ligada no `beforeSchemaInit` do `db` |
 | Migrações | Ainda não há: o esquema é empurrado no desenvolvimento. Etapa 16 ([pendências](../02-planejamento/pendencias.md)) |

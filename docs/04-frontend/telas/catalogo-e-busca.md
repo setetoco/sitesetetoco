@@ -1,7 +1,7 @@
 # Tela: catálogo e busca
 
 > Objetivo: regras de `/shop`, `/categoria` e da busca. · Ler antes de: mexer em filtro, ordem, endereço do catálogo ou resultado da busca. · Fonte de verdade de: as telas do catálogo e da busca.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança do antigo doc de design (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb. Veio do antigo doc de design (fase 4); onde a migração corrigiu algo, a seção "Correções da migração" no fim diz o quê.
 
 ## Catálogo e busca
 
@@ -12,3 +12,4 @@
 3. Opção indisponível: a que daria zero com os outros filtros fica desabilitada (salvo se marcada), com o estilo de indisponível (Componentes 5: borda tracejada, fundo elevado, rótulo `texto-desabilitado`), nunca a opacidade do `.zero` do protótipo.
 4. Gaveta do celular (abaixo de `lg`): o botão "Filtrar" diz quantos filtros estão ativos ("Filtrar, 2 filtros ativos") e abre a gaveta (`ui/sheet`) com um rascunho: as contagens e o "Ver N produtos" mudam na hora, mas só "Ver N produtos" aplica (o foco vai à seção dos resultados); "Limpar filtros" limpa o rascunho; Esc e "Fechar filtros" descartam e o foco volta ao botão.
 5. Resultado vazio: com filtros, `EmptyState` "Nenhum produto com esses filtros" + "Limpar todos os filtros"; na busca, o `h1` diz "Nenhum resultado para '…'" (nunca "0 resultados"; com achados, "N resultados para '…'", N em pt-BR: toda contagem que o cliente vê — filtros, barra, gaveta, paleta, `h1` — passa por `formatCount` de `src/lib/locale.ts`, "1.234") e o `EmptyState` "Nada encontrado para '…'" traz links para as categorias e, se houver palavra parecida no índice, "Você quis dizer '…'?" com a grafia do cadastro ("miçangas", não a "micangas" do índice: `restoreSpelling`, `src/lib/search/spelling.ts`, pelos nomes de produtos e listas do catálogo; grafias que só mudam em maiúscula contam como uma; empate ou nenhuma → a do índice). Uma ação cheia só: a palavra sugerida quando há (e "Ver todos os produtos" vira contorno); sem sugestão, "Ver todos os produtos".
+6. Falha ao ler o catálogo: `CatalogLoadError` (`src/components/catalog/CatalogPage.tsx`), cabeçalho e rodapé de pé, o `h1` "Não foi possível carregar os produtos", "Tente de novo em alguns instantes." e "Tentar de novo" (link comum para o mesmo endereço, funciona sem JavaScript). A busca da `/shop` acima do limite por IP (`catalogSearch`; regra em [busca](../../03-arquitetura/fluxos/busca.md)) mostra o mesmo estado com "Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo." no lugar do texto.

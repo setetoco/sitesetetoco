@@ -1,7 +1,7 @@
 # Claude Code
 
 > Objetivo: o que o Claude Code do projeto tem e como cada parte é usada. · Ler antes de: mudar o `CLAUDE.md`, algo em `.claude/`, ou instalar plugin, skill ou MCP. · Fonte de verdade de: a configuração do Claude Code que vai no git.
-> Conferido contra o repositório em: 2026-12-09, commit 942ee2b.
+> Conferido contra o repositório em: 2026-12-09, commit fa12fbb.
 
 Nada daqui chega ao cliente. As regras de trabalho estão no `CLAUDE.md` (D-0031); o "Pronto" em [pronto.md](../07-qualidade/pronto.md) (D-0032). Aqui só o que vai no git: o que é da máquina de cada um fica fora ([documentação](documentacao.md), regra 11).
 
@@ -9,7 +9,7 @@ Nada daqui chega ao cliente. As regras de trabalho estão no `CLAUDE.md` (D-0031
 
 1. Plugin, skill ou MCP novo, ou trocar um: só com OK do dono. De terceiros: conferir origem e conteúdo antes.
 2. Mudou algo em `.claude/` ou no `CLAUDE.md`: este doc no mesmo commit.
-3. O teste `tests/int/claude-files.int.spec.ts` cobra: `CLAUDE.md` com até 200 linhas e terminando em `@AGENTS.md`; o `AGENTS.md` só com o que o Next escreve e a linha que aponta o `CLAUDE.md`; toda regra por pasta com `paths:` que acha arquivo; todo caminho citado existe; skills e agentes com nome e descrição; o `revisor` sem ferramentas de edição; o `settings.json` com o bloqueio e sem assinatura.
+3. O teste `tests/int/claude-files.int.spec.ts` cobra: `CLAUDE.md` com até 200 linhas e terminando em `@AGENTS.md`; o `AGENTS.md` só com o que o Next escreve e a linha que aponta o `CLAUDE.md`; toda regra por pasta com `paths:` que acha arquivo; todo caminho citado (no `CLAUDE.md`, nas regras, nas skills `verificar` e `pronto` e nos agentes) existe; essas skills e os agentes com nome e descrição; o `revisor` sem ferramentas de edição; o `settings.json` com o bloqueio e sem assinatura.
 
 ## Os arquivos
 
@@ -27,7 +27,9 @@ Conferir o que carregou: `/context` (o que ocupa o contexto) e `/memory` (os arq
 
 ## Onde vale
 
-Nas threads do projeto (nuvem) entram o `CLAUDE.md`, as skills e os agentes. Lá não há arquivo de ambiente, só o `.env.example`: o `pnpm check` roda lint, formato e tipos e pula `knip`, os testes do ramo e o teste dos docs (o setup do Vitest exige o arquivo de ambiente de teste). O `.claude/settings.json` (bloqueio, assinatura, hook, plugins) só vale no PC do dono. Por isso as regras importantes estão escritas no `CLAUDE.md`, e não só travadas no `settings.json`.
+Nas threads do projeto (nuvem) entram o `CLAUDE.md`, as regras por pasta, as skills e os agentes. O `.claude/settings.json` (bloqueio, assinatura, hook, plugins) só vale no PC do dono. Por isso as regras importantes estão escritas no `CLAUDE.md`, e não só travadas no `settings.json`. O que roda na nuvem (sem arquivo de ambiente; `test:int` e `knip` com o Postgres de lá e valores falsos): [desenvolvimento local](../08-operacao/desenvolvimento-local.md), "Nuvem".
+
+No PC do dono, o Claude Code roda por Remote Control, aberto na pasta principal do repositório com `claude remote-control --spawn same-dir`. Nunca no modo worktree (nem pela tecla `w`, que troca o modo com ele rodando): a worktree nasce da `main`, parada no fim da etapa 10 ([git](git.md)), com o `CLAUDE.md` antigo e sem o bloqueio dos arquivos de ambiente no `settings.json`. Worktrees antigas que sobrarem dentro de `.claude/` ficam fora do git (`.gitignore`), do ESLint (`eslint.config.mjs`) e, por seguirem o `.gitignore`, do Prettier e do knip.
 
 ## O settings.json
 

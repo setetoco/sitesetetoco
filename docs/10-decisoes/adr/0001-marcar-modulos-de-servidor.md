@@ -6,7 +6,7 @@
 
 O segredo e o banco só podem rodar no servidor. Hoje a fronteira é vigiada por três testes que seguem a cadeia de imports (`tests/int/mercadopago-secrets.int.spec.ts`, `tests/int/shipping-secrets.int.spec.ts`, `tests/int/checkout-secrets.int.spec.ts`, sobre `tests/helpers/imports.ts`). Eles cobrem só o pagamento, o frete e o checkout: um módulo novo com segredo ou banco fica sem trava até alguém lembrar de pô-lo num teste ([camadas](../../03-arquitetura/camadas.md)).
 
-O Next 16.4.6 tem a trava pronta: `import 'server-only'` no topo de um módulo faz o build falhar se um componente de navegador o importar. O Next trata esse import por conta própria; o pacote do npm serve para o editor, o TypeScript e as ferramentas de fora do Next (`node_modules/next/dist/docs/01-app/02-guides/data-security.md`, "Preventing client-side execution of server-only code").
+O Next tem a trava pronta (16.4.6 na data; segue no 16.5.0): `import 'server-only'` no topo de um módulo faz o build falhar se um componente de navegador o importar. O Next trata esse import por conta própria; o pacote do npm serve para o editor, o TypeScript e as ferramentas de fora do Next (`node_modules/next/dist/docs/app/guides/data-security.md`, "Preventing client-side execution of server-only code").
 
 ## Opções consideradas
 
@@ -23,4 +23,4 @@ Proposta: opção 2. Marcar com `import 'server-only'` os módulos que leem segr
 - Mais fácil: módulo novo de servidor ganha trava com uma linha.
 - Mais difícil: cada ferramenta fora do Next (Vitest, `tsx`) precisa do apelido.
 - Vigiar: o pacote novo passa pela regra dos 7 dias ([dependências](../../09-engenharia/dependencias.md)).
-- Quando: na revisão da camada de backend; nada muda no código antes do OK.
+- Quando: era para a camada de backend, que fechou sem ela; espera o OK do dono. Nada muda no código antes do OK.

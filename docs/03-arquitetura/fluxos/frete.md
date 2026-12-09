@@ -1,7 +1,7 @@
 # Fluxo: frete
 
 > Objetivo: mostrar como o frete é cotado no carrinho, na Entrega e no pagamento. · Ler antes de: mexer em `src/lib/shipping/`, em `src/lib/checkout/shippingCharge.ts`, no global "Frete" ou nas telas de frete. · Fonte de verdade de: o desenho do fluxo; os números ficam no código e nas [regras de negócio](../../01-produto/regras-de-negocio.md).
-> Conferido contra o código em: 2026-12-07, commit 73e07d0.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 ## Uma regra, três lugares
 
@@ -37,6 +37,7 @@ flowchart TD
 | `itens` | 400 | Corpo inválido ou nenhum item cotável |
 | `naoEncontrado` | 404 | ViaCEP não tem o CEP e o Melhor Envio não deu opção |
 | `indisponivel` | 503 | Melhor Envio fora, sem CEP de origem, ou item sem peso ou medidas |
+| A frase do limite | 429 | Passou do limite por IP (`shipping` em `src/lib/rateLimit/index.ts`), antes de ler o corpo |
 
 ## No pagamento
 

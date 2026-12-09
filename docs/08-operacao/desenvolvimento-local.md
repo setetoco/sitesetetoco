@@ -1,7 +1,7 @@
 # Desenvolvimento local
 
-> Objetivo: subir a loja na máquina e trabalhar sem estragar o banco nem o cache. · Ler antes de: rodar a loja ou os testes pela primeira vez numa máquina. · Fonte de verdade de: requisitos, comandos do dia a dia, portas e o túnel do webhook.
-> Conferido contra o código em: 2026-12-08, commit b040731.
+> Objetivo: subir a loja na máquina e trabalhar sem estragar o banco nem o cache. · Ler antes de: rodar a loja ou os testes pela primeira vez numa máquina. · Fonte de verdade de: requisitos, comandos do dia a dia, portas, a nuvem e o túnel do webhook.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 ## Requisitos
 
@@ -9,7 +9,7 @@
 | --- | --- | --- |
 | Node.js | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | `engines` do `package.json` |
 | pnpm | 12.25.1, fixo | `packageManager` do `package.json`: um pnpm mais velho baixa e roda essa versão sozinho ([ADR 0002](../10-decisoes/adr/0002-fixar-versao-do-pnpm.md)), mas sem o binário nativo (aviso "pnpm is running through Node.js"). Instalar o global já na versão fixa e com o script dele liberado: `npm install -g pnpm@12.25.1 --allow-scripts=pnpm` |
-| Postgres | 18, local | [banco e migrações](banco-e-migracoes.md) |
+| Postgres | 18, local, no PC do dono. A CI usa 16.15 e a nuvem tem 16 | [banco e migrações](banco-e-migracoes.md) |
 | Contas de teste | Mercado Pago, Cloudinary, Melhor Envio sandbox | [lançamento](../02-planejamento/lancamento.md) para as reais |
 
 ## Primeira vez
@@ -17,7 +17,7 @@
 1. `pnpm install`.
 2. Criar os bancos `sitesetetoco_dev` e `sitesetetoco_test` ([banco e migrações](banco-e-migracoes.md)).
 3. Copiar o `.env.example` para o arquivo de ambiente local e preencher ([variáveis](ambiente.md)). Fazer o mesmo para o arquivo de ambiente de teste, com o banco de teste e `CLOUDINARY_FOLDER=test`.
-4. `pnpm dev` e abrir `http://localhost:3000/admin`. Em banco vazio, o primeiro usuário criado vira admin.
+4. `pnpm dev` e abrir `http://localhost:3000/admin`. Em banco vazio, o primeiro usuário criado vira admin, com a senha do painel: 15 caracteres ou mais (D-0034).
 
 ## Comandos
 
@@ -32,7 +32,7 @@
 | `pnpm payload` | CLI do Payload (migrações na etapa 16) |
 | `node --import=tsx/esm scripts/backfill-search-index.ts` | Põe no índice de busca os produtos publicados que faltam (uso único; pode repetir; `--test` usa o banco de teste) |
 
-Testes e travas: [testes](../07-qualidade/testes.md) e [guardas](../07-qualidade/guardas.md).
+Verificação (`pnpm check`, `pnpm check:full`): [Pronto](../07-qualidade/pronto.md). Testes e travas: [testes](../07-qualidade/testes.md) e [guardas](../07-qualidade/guardas.md).
 
 ## Portas
 
@@ -51,6 +51,20 @@ O e2e sobe o seu `pnpm dev` na pasta `.next-e2e` (`E2E_DIST_DIR`, `distDir.ts`):
 2. Se não resolver: apagar `.next/dev/cache/fetch-cache` e reiniciar o servidor (só o que você subiu, ou com o OK do dono).
 
 Trocou de banco (dev × teste × produção)? Apagar `.next/cache/fetch-cache` antes do `pnpm build` ([cache](../03-arquitetura/cache.md)).
+
+## Nuvem (threads do projeto)
+
+A nuvem só tem o `.env.example`: nenhum arquivo de ambiente, nenhuma chave. Roda `pnpm install`, ESLint, Prettier, `tsc` e o `pnpm check` (que pula o resto e avisa; ver [Pronto](../07-qualidade/pronto.md)). `test:net`, e2e, `test:perf` e o `/pronto` ficam para o PC do dono.
+
+Para rodar `test:int` e `knip` lá, como a CI faz:
+
+1. Subir o Postgres 16 que vem instalado e parado (`/usr/lib/postgresql/16/bin`): como o usuário `postgres` (o `initdb` não roda como root), `initdb` numa pasta temporária, `pg_ctl start` numa porta livre e `createdb sitesetetoco_test`.
+2. Escrever um arquivo de ambiente de teste só com valores falsos, como o do passo "Ambiente de teste" de `.github/workflows/ci.yml`, com `DATABASE_URL` no banco do passo 1 e `CLOUDINARY_FOLDER=test`. Ele fica fora do git. Nunca uma chave de verdade.
+3. `pnpm test:int` lê esse arquivo sozinho. O `knip` precisa das mesmas variáveis no shell, porque o `payload.config` para sem elas: exportar as do arquivo (`set -a`, ler o arquivo com `.`, `set +a`) antes de `pnpm exec knip`. Só este arquivo de valores falsos, escrito pela própria sessão, pode ser lido assim; arquivo de ambiente com chave de verdade, nunca (`CLAUDE.md`, "Segredo").
+
+## Worktrees do Claude Code
+
+`.claude/worktrees/` guarda cópias do repositório que o Claude Code cria; elas partem da `main`, sem as camadas da reorganização. Trabalhar sempre na pasta principal, no ramo da camada ([git](../09-engenharia/git.md)). Por que nunca em worktree e como o Remote Control abre: [Claude Code](../09-engenharia/claude-code.md).
 
 ## Webhook do Mercado Pago no dev
 

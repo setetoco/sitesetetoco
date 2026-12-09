@@ -1,7 +1,7 @@
 # Fluxo: busca
 
 > Objetivo: mostrar como a busca da loja acha produtos. · Ler antes de: mexer em `src/lib/search/`, em `src/plugins/search.ts`, nos sinônimos do global "Catálogo" ou na paleta de busca do cabeçalho. · Fonte de verdade de: o desenho do fluxo; a regra de verdade é o código citado.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 ## Onde a busca aparece
 
@@ -36,7 +36,7 @@ flowchart LR
 | Número e sinônimo curto (até 3 letras) só casam como palavra inteira ("7" acha "7 dias", não "17") | `searchProductIds` |
 | Sem resultado: "Você quis dizer", com a grafia do cadastro | `suggestTerm` em `src/lib/search/query.ts`, `restoreSpelling` em `src/lib/search/spelling.ts` |
 | Texto que não vira busca (só palavras vazias ou letras soltas) não vai ao banco | `isSearch` em `src/lib/search/terms.ts` |
-| Limite por IP: sugestões (`search`) e a página `/shop?q=` (`catalogSearch`; passou dele, a frase do limite no lugar dos resultados) | `LIMITS` em `src/lib/rateLimit/index.ts` |
+| Limite por IP: sugestões (`search`, 429) e a página `/shop?q=` (`catalogSearch`; passou dele, a frase do limite e "Tentar de novo" no lugar dos resultados, sem ir ao índice). Na `/shop`, cada busca conta (cada filtro, ordem e página dela); só palavras vazias e o link antigo `?category=` não contam | `LIMITS` em `src/lib/rateLimit/index.ts`; `ShopPage` em `src/app/(app)/shop/page.tsx`; teste `tests/int/catalog-page.int.spec.tsx` |
 
 ## Banco
 

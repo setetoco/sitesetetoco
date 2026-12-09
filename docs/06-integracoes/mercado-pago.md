@@ -1,7 +1,7 @@
 # Mercado Pago
 
 > Objetivo: dizer como a loja fala com o Mercado Pago: API, chaves, webhook e testes. · Ler antes de: mexer em `src/payments/mercadopago/`, nas telas de pagamento ou nas chaves do Mercado Pago. · Fonte de verdade de: a integração; o fluxo da compra está em [pedido e pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md).
-> Conferido contra o código em: 2026-12-07, commit 73e07d0.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 ## O que usamos
 
@@ -70,4 +70,4 @@ No desenvolvimento, o webhook só chega com um túnel público até a máquina. 
 
 ## Ao mudar a integração
 
-Mudança aqui é mudança de pagamento: `/code-review` e `/mp-review` antes do commit (revisões do [Pronto](../07-qualidade/pronto.md)). Ler a documentação atual do Mercado Pago antes: a API de Orders muda.
+Mudança aqui é mudança de pagamento: antes do commit, as revisões de pagamento do [Pronto](../07-qualidade/pronto.md) (seção Revisões). Ler a documentação atual do Mercado Pago antes: a API de Orders muda.

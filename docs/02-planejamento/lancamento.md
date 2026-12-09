@@ -1,7 +1,7 @@
 # Lançamento
 
 > Objetivo: checklist único do que precisa estar pronto antes da compra real (etapa 24) e do lançamento (etapa 25). · Ler antes de: a etapa 24, ou qualquer mudança em conta, chave ou hospedagem de produção. · Fonte de verdade de: os bloqueios de lançamento.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 A etapa 24 não fecha com nenhum item aberto. IDs seguem o [registro de pendências](pendencias.md).
 
@@ -11,7 +11,7 @@ A etapa 24 não fecha com nenhum item aberto. IDs seguem o [registro de pendênc
 | --- | --- | --- |
 | P-1201 | Adaptador de e-mail ligado (sem ele, o e-mail do cliente vai para o log e o link do pedido não chega) | 12 |
 | P-1601 | Migrações do banco ligadas (sem elas não há deploy) | 16 |
-| P-1701 | Limite de chamadas por IP nas rotas públicas do checkout, do carrinho e da busca (decisão do dono, 07/12/2026) | 17 |
+| P-1701 | Limite de chamadas por IP nas rotas públicas (decisão do dono, 07/12/2026). Feito no código; falta o que depende da hospedagem (ver a pendência) | 17 |
 | P-2409 | Parcelamento vendedor (sem juros para o cliente) até 3x ligado na conta real do Mercado Pago (decisão do dono, 07/12/2026) | 24 |
 
 ## Loja
@@ -24,7 +24,7 @@ A etapa 24 não fecha com nenhum item aberto. IDs seguem o [registro de pendênc
 | P-2404 | Botão dourado do hero, mantido por fidelidade ao protótipo, embora o dourado seja a ação de compra: o dono pode rever | `docs/04-frontend/componentes.md` (Componentes 2) |
 | P-2405 | Um padrão só de nome de pasta em `src/components` e o que ficar de `src/utilities` vai para `src/lib` (decisão do dono, 01/12/2026). Entra na reorganização do código | `src/components/`, `src/utilities/` |
 | P-2406 | Desconto do Pix e parcelas: decisão final com as taxas do painel (hoje provisórios) | `PAYMENT` em `src/lib/payment.ts` |
-| P-2407 | O banco de produção tem um admin antes de o cadastro público abrir (o 1º cadastro vira admin: `ensureFirstUserIsAdmin`) | `src/collections/Users/hooks/ensureFirstUserIsAdmin.ts` |
+| P-2407 | O banco de produção tem o admin, a conta do dono (D-0035), antes de o cadastro público abrir (o 1º cadastro vira admin: `ensureFirstUserIsAdmin`) | `src/collections/Users/hooks/ensureFirstUserIsAdmin.ts` |
 
 ## Mercado Pago (conta real)
 
@@ -64,9 +64,10 @@ O `pnpm check:launch` varre `src/`, `tests/`, `public/`, os arquivos de configur
 | Categoria | O que falta sair |
 | --- | --- |
 | Stripe | Nada: saiu na etapa 5; o detector continua vigiando |
-| Marca do Payload | E-mail `dev@payloadcms.com` do usuário de teste (`tests/helpers/seedUser.ts`), remetente `demo@payloadcms.com` do formulário de contato, e `COMPANY_NAME`, `SITE_NAME`, `TWITTER_CREATOR`, `TWITTER_SITE` com o valor do exemplo no ambiente; `PAYLOAD_SECRET` e `PREVIEW_SECRET` com o valor do exemplo do Payload também reprovam |
+| Marca do Payload | E-mail `dev@payloadcms.com` do usuário de teste (`tests/helpers/seedUser.ts`) e remetente `demo@payloadcms.com` do formulário de contato (`src/endpoints/seed/contact-form.ts`). No arquivo de ambiente local, também reprova `COMPANY_NAME`, `SITE_NAME`, `TWITTER_CREATOR` ou `TWITTER_SITE` com o valor do exemplo |
+| Segredo do exemplo | Nada no código. Reprova `PAYLOAD_SECRET` ou `PREVIEW_SECRET` com o valor do exemplo do Payload no arquivo de ambiente local |
 | Fora do Brasil | Os estados americanos saíram com os campos País e Estado do formulário (camada 5, 09/12/2026). Falta o `USD` de propósito em `tests/int/mercadopago-initiate.int.spec.ts` (prova de que moeda errada é recusada), que esta categoria não deixa marcar como exceção: ajustar o teste ou o detector. O detector também acusa `London` e país diferente de BR |
-| Banco do template | Nada: o `README.md` do template foi reescrito em 08/12/2026; o detector continua vigiando |
-| Navegação do template | A opção "Payload" de um e2e (`tests/e2e/frontend.e2e.spec.ts`) |
-| Exemplo do protótipo | `BEMVINDO`, CNPJ e WhatsApp fictícios e o "+12 mil" em `src/endpoints/seed/homeExamples.ts` (P-2402) |
-| Texto em inglês | Telas do template ainda não refeitas (conta, pedidos, login, criar conta, esqueci a senha, endereços, formulários do CMS). Exceção só na própria linha, com motivo: `// check-launch-ok: <motivo>` (nunca para Stripe, marca, fora do Brasil, banco ou navegação do template) |
+| Banco do exemplo | Nada: o `README.md` do template foi reescrito em 08/12/2026; o detector continua vigiando |
+| Navegação do exemplo | A opção "Payload" de um e2e (`tests/e2e/frontend.e2e.spec.ts`) |
+| Exemplo do protótipo | `BEMVINDO`, CNPJ e WhatsApp fictícios e o "+12 mil" em `src/endpoints/seed/homeExamples.ts` (P-2402); o mesmo WhatsApp fictício em `tests/int/link-url.int.spec.ts` |
+| Texto em inglês | Telas do template ainda não refeitas (conta, pedidos, login, sair, criar conta, esqueci a senha, endereços, formulário de contato do seed), o e-mail de acesso ao pedido (P-1207) e o título de um teste em `tests/e2e/frontend.e2e.spec.ts`. Também acusa 2 textos em português (falso positivo do detector, P-2039). Exceção só na própria linha, com motivo: `// check-launch-ok: <motivo>` (nunca para as outras categorias). Sem motivo, a linha reprova como "Exceção sem motivo" |

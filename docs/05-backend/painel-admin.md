@@ -1,9 +1,18 @@
 # Painel do dono (admin)
 
 > Objetivo: mostrar como o painel do Payload está arrumado para o dono e o que a loja mudou nele. · Ler antes de: mexer em grupo, rótulo, componente do painel ou texto que o dono lê. · Fonte de verdade de: o mapa do painel; as tarefas do dono estão em [jornadas](../01-produto/jornadas.md).
-> Conferido contra o código em: 2026-12-07, commit 73e07d0.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
-Endereço: `/admin` (`src/app/(payload)/admin/`). Só entra quem tem o papel `admin`; o cliente entra pela página de login da loja.
+Endereço: `/admin` (`src/app/(payload)/admin/`). Só entra quem tem o papel `admin` (`access.admin` em `src/collections/Users/index.ts`); o cliente entra pela página de login da loja.
+
+## Quem entra
+
+| Regra | Onde |
+| --- | --- |
+| Um só admin, a conta do dono. Promover cliente a admin não acontece (D-0035) | [Decisões](../10-decisoes/README.md) |
+| 1º acesso: com o banco sem nenhum usuário, o `/admin` abre a tela de primeiro acesso do Payload; a conta criada ali vira admin | `ensureFirstUserIsAdmin` em `src/collections/Users/hooks/ensureFirstUserIsAdmin.ts`; na produção, antes de abrir o cadastro (P-2407 em [lançamento](../02-planejamento/lancamento.md)) |
+| Senha do painel com no mínimo 15 caracteres (D-0034), conferida no servidor, também no 1º acesso. Vale só para senha nova: a antiga, mais curta, o dono troca (P-1705) | Regra completa em [segurança](../03-arquitetura/seguranca.md) |
+| Só o admin lê e muda o campo de papéis (`roles`) | [Controle de acesso](../03-arquitetura/controle-de-acesso.md) |
 
 ## Regras
 
@@ -19,16 +28,16 @@ Endereço: `/admin` (`src/app/(payload)/admin/`). Só entra quem tem o papel `ad
 | Loja | Produtos, carrinhos, pedidos, tentativas de pagamento |
 | Catálogo | Categorias, Orixás, finalidades, materiais, o índice de busca, os globais "Catálogo" e "Frete" |
 | Conteúdo | Páginas, fotos, formulários e envios |
-| Usuários | Contas |
+| Usuários | Usuários (admin e clientes) |
 
-O resto (variações, tipos e opções, cabeçalho, rodapé) fica no grupo padrão do Payload ou do plugin.
+Variações, tipos e opções ficam fora do menu lateral (o plugin põe `group: false`) e endereços ficam escondidos (`hidden`). Os globais "Cabeçalho" e "Rodapé" ficam no grupo padrão de globais do Payload.
 
 ## Componentes da loja no painel
 
 | Componente | Onde aparece | Arquivo |
 | --- | --- | --- |
 | Aviso antes do login | Tela de login do painel | `src/components/BeforeLogin/index.tsx` |
-| Boas-vindas e botão de dados de exemplo | Painel inicial | `src/components/BeforeDashboard/index.tsx` (botão chama `POST /next/seed`) |
+| Boas-vindas e botão de dados de exemplo | Painel inicial; o botão só fora de produção | `src/components/BeforeDashboard/index.tsx` (botão chama `POST /next/seed`) |
 | Alerta de problema no pedido | Topo do pedido com `STOCK_ISSUE` ou `DOUBLE_PAYMENT` | `src/components/admin/StockIssueAlert.tsx` |
 | Datas de criação e mudança | Listas e topo de todo documento | `src/components/admin/AdminDates.tsx`, ligado por `adminDatesPlugin` |
 

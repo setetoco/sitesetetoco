@@ -1,7 +1,7 @@
 # Jornadas
 
 > Objetivo: mostrar o caminho do cliente e do dono pela loja, tela a tela. · Ler antes de: mexer numa tela ou num fluxo que atravessa telas. · Fonte de verdade de: a ordem das telas e as rotas de cada passo.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 As regras de cada tela estão em [04-frontend/telas/](../04-frontend/README.md); as de dinheiro, em [regras de negócio](regras-de-negocio.md).
 

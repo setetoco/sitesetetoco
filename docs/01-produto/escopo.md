@@ -1,7 +1,7 @@
 # Escopo
 
 > Objetivo: dizer o que se constrói agora e o que fica para depois. · Ler antes de: qualquer tarefa nova. · Fonte de verdade de: o escopo da 1ª venda.
-> Conferido contra o roadmap em: 2026-12-07, commit 73e07d0.
+> Conferido contra o roadmap em: 2026-12-09, commit fa12fbb.
 
 ## Regras
 
@@ -26,7 +26,7 @@ A coluna "Etapas" diz quais etapas do [roadmap](../02-planejamento/roadmap.md) c
 | 15 | III Legal e operação | Atendimento, SAC, trocas e devoluções | 21 |
 | 16 | IV Fundação técnica | Arquitetura técnica, stack e padrões de desenvolvimento | 1 |
 | 17 | IV Fundação técnica | Infraestrutura, contas, domínio, DNS e free tier | 23 |
-| 18 | IV Fundação técnica | Banco de dados, storage, cache e modelagem | 2, 3 |
+| 18 | IV Fundação técnica | Banco de dados, storage, cache e modelagem | 2, 3, 16 |
 | 19 | IV Fundação técnica | Design system, UI/UX, responsividade e acessibilidade | 4 |
 | 20 | V Loja e experiência | Home, navegação e estrutura visual | 6 |
 | 21 | V Loja e experiência | Catálogo, vitrine, categorias, busca, filtros e ordenação | 7 |

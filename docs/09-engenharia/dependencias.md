@@ -1,7 +1,7 @@
 # Dependências
 
 > Objetivo: cada pacote do `package.json`, para que serve, e as regras para instalar e atualizar. · Ler antes de: instalar, atualizar ou remover pacote. · Fonte de verdade de: pacotes, regra dos 7 dias, override e patch.
-> Conferido contra o código em: 2026-12-08, commit 73e07d0.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 Pacote novo entra nesta tabela no mesmo commit. A escolha de uma ferramenta nova segue a [stack](stack.md).
 
@@ -9,7 +9,7 @@ Pacote novo entra nesta tabela no mesmo commit. A escolha de uma ferramenta nova
 
 - `minimumReleaseAge: 10080` (minutos) em `pnpm-workspace.yaml`: o pnpm só instala versão publicada há 7 dias ou mais, inclusive as dependências das dependências. Versão maliciosa costuma ser retirada do registro antes disso. A regra existe no pnpm desde a 10.16.
 - Atualizar uma lib = pegar a versão mais nova com 7+ dias; o próprio pnpm escolhe.
-- Exceção só com `nome@versão` exato em `minimumReleaseAgeExclude`, com o motivo e a linha `# Validade: AAAA-MM-DD` no comentário logo acima da lista (o primeiro dia em que ela é proibida). Hoje não há nenhuma: a do Next 16.5.0 (pedido do dono em 09/12/2026) saiu no mesmo dia, depois dos 7 dias.
+- Exceção só com `nome@versão` exato em `minimumReleaseAgeExclude`, com o motivo e a linha `# Validade: AAAA-MM-DD` no comentário logo acima da lista (o primeiro dia em que ela é proibida). Hoje não há nenhuma. A última, do Next 16.5.0 (pedido do dono em 09/12/2026), saiu no mesmo dia, quando a versão completou 7 dias (8c6c4d9).
 - `tests/int/pnpm-release-age.int.spec.ts` falha se a regra sair, se a lista não tiver validade, se a validade passar ou se um item não for versão exata.
 - Nunca `--ignore-workspace`: ele ignora o `pnpm-workspace.yaml` e com ele a regra. Instalar sempre com `pnpm install`.
 
@@ -27,13 +27,13 @@ Toda configuração do pnpm fica no `pnpm-workspace.yaml`: desde o pnpm 11 ele n
 
 ## Override
 
-`dompurify` não é dependência direta: vem do editor de código do painel (`@payloadcms/ui` → `@monaco-editor/react` → `monaco-editor`). Fixado em 3.5.0 (alertas GHSA de `SAFE_FOR_TEMPLATES`, corrigidos na 3.4.18 e na 3.5.0). `ws` vem do próprio `payload` (pede `^8.16.0`); fixado em 8.23.1 (alerta de memória sem teto na resposta ao ping, corrigido na 8.23.0). Tirar cada override quando o Payload trouxer sozinho a versão corrigida. Conferido com `pnpm why` e `pnpm audit --prod` em 08/12/2026, no Payload 3.94.2: ainda preciso dos dois.
+`dompurify` não é dependência direta: vem do editor de código do painel (`@payloadcms/ui` → `@monaco-editor/react` → `monaco-editor`). Fixado em 3.5.0 (alertas GHSA de `SAFE_FOR_TEMPLATES`, corrigidos na 3.4.18 e na 3.5.0). `ws` vem do próprio `payload` (pede `^8.16.0`); fixado em 8.23.1 (alerta de memória sem teto na resposta ao ping, corrigido na 8.23.0). Tirar cada override quando o Payload trouxer sozinho a versão corrigida. Conferido com `pnpm why` e `pnpm audit --prod` em 08/12/2026, no Payload 3.94.2: a loja ainda precisa dos dois.
 
-Ficam 2 alertas sem override, porque a versão corrigida é de outra versão maior que o pacote pai não aceita: `happy-dom` (do `@lexical/headless` do editor, pede `^20.9.0`; corrigido na 21; só lê HTML de quem edita no painel; P-1710) e `esbuild` 0.18 (do `drizzle-kit`, servidor de desenvolvimento que a loja não usa).
+Ficam alertas sem override quando a versão corrigida é de outra versão maior que o pacote pai não aceita: `happy-dom` (do `@lexical/headless` do editor, que pede `^20.9.0`; corrigido na 21) e `esbuild` 0.18 (do `drizzle-kit`). Esses e os de ferramenta de desenvolvimento, com o risco de cada um, estão na P-1710.
 
 ## Patch
 
-`patches/@payloadcms__plugin-ecommerce@3.94.2.patch`, registrado em `pnpm.patchedDependencies`:
+`patches/@payloadcms__plugin-ecommerce@3.94.2.patch`, registrado em `patchedDependencies` no `pnpm-workspace.yaml`:
 
 1. O `refreshCart()` do provider React passa a mandar o segredo do convidado (no 3.94.2 ele relia o carrinho sem o segredo, o servidor recusava e a função lançava).
 2. O segredo do convidado vai no cabeçalho `X-Cart-Secret`, nunca na URL (D-0016). O servidor lê o cabeçalho pelo hook `cartSecretFromHeader`, sem patch.
@@ -55,24 +55,24 @@ O patch vale só para a versão exata. Ao trocar a versão do plugin, refazer as
 | `@payloadcms/plugin-form-builder` | Formulários do CMS (bloco Form do template) |
 | `@payloadcms/admin-bar`, `@payloadcms/live-preview-react` | Barra do admin e pré-visualização ao vivo (template) |
 | `@jhb.software/payload-cloudinary-plugin`, `@payloadcms/plugin-cloud-storage` | Mídia no Cloudinary (o segundo é exigido pelo primeiro) |
-| `next-cloudinary` | Foto da loja, só dentro do `StoreImage` |
+| `next-cloudinary` | Foto da loja, pelo `StoreImage` (exceções em [guardas](../07-qualidade/guardas.md), "Imports proibidos") |
 | `sharp` | `pnpm brand` (`scripts/brand/generate.ts`) e testes de foto (`tests/int/brand-assets.int.spec.ts`, `tests/int/media-rules.int.spec.ts`, `tests/net/store-image-cloudinary.net.spec.tsx`). O Payload não o recebe: as fotos não são redimensionadas no servidor |
 | `@radix-ui/react-checkbox`, `-dialog`, `-label`, `-select`, `-slot`, `class-variance-authority`, `clsx`, `tailwind-merge` | Base dos componentes shadcn (`src/components/ui/`) e do `cn` |
-| `lucide-react` | Ícones, só pelo `Icon` |
+| `lucide-react` | Ícones, pelo `Icon` (exceções em [guardas](../07-qualidade/guardas.md)) |
 | `sonner` | Toast, só pelo `src/components/ui/sonner.tsx` |
 | `embla-carousel-react`, `embla-carousel-autoplay` | Carrossel com autoplay e pausa |
 | `react-hook-form`, `@hookform/resolvers`, `zod` | Formulários e validação |
 | `@brazilian-utils/brazilian-utils`, `react-number-format` | CPF, CEP, celular e máscara |
 | `mercadopago` | SDK do Mercado Pago, só no servidor: criar, ler, cancelar e buscar orders; validar a assinatura do webhook. `tests/int/mercadopago-secrets.int.spec.ts` impede import por componente de navegador |
-| `rate-limiter-flexible` | Limite de pedidos por IP, contadores na tabela `rate_limits` do Postgres (`src/lib/rateLimit/`) |
-| `dotenv` | `dotenv/config` no `payload.config.ts`, no `vitest.setup.ts`, nos configs do Playwright e nos scripts `backfill-*` |
+| `rate-limiter-flexible` | Limite de chamadas por IP, contadores na tabela `rate_limits` do Postgres (`src/lib/rateLimit/`) |
+| `dotenv` | `dotenv/config` no `payload.config.ts`, no `vitest.setup.ts`, nos configs do Playwright, no seed dos testes (`tests/helpers/seedHomeCli.ts`) e em `scripts/backfill-search-index.ts` |
 
 ### De desenvolvimento (`devDependencies`)
 
 | Pacote | Para quê |
 | --- | --- |
 | `typescript`, `@types/*` | Tipos |
-| `tsx` | Carrega o TypeScript do e2e e do `test:perf` (`--import=tsx/esm`), roda o seed dos testes (`tests/helpers/seedHomeCli.ts`), o frete falso (`tests/helpers/fakeShipping.ts`) e os scripts `backfill-*` |
+| `tsx` | Carrega o TypeScript do e2e e do `test:perf` (`--import=tsx/esm`), roda o seed dos testes (`tests/helpers/seedHomeCli.ts`), o frete falso (`tests/helpers/fakeShipping.ts`) e `scripts/backfill-search-index.ts` |
 | `eslint`, `eslint-config-next`, `prettier` | Lint e formatação (`pnpm format` e `pnpm format:check`) |
 | `vitest`, `@vitejs/plugin-react`, `vite-tsconfig-paths`, `jsdom`, `@testing-library/react` | `test:int` e `test:net` |
 | `@playwright/test`, `@axe-core/playwright` | E2e, acessibilidade e `test:perf`; o axe-core deste pacote também serve ao `test:int` (`tests/helpers/axe.ts`) |

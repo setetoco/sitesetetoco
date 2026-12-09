@@ -1,7 +1,7 @@
 # Controle de acesso
 
 > Objetivo: dizer quem lê e escreve cada dado. · Ler antes de: mudar regra de acesso, criar coleção, rota ou endpoint, ou ler dado com `overrideAccess`. · Fonte de verdade de: o mapa de acesso; a regra de verdade é o código citado.
-> Conferido contra o código em: 2026-12-08, commit b040731.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 ## Quem é quem
 
@@ -11,12 +11,35 @@
 | Cliente com conta | Login do Payload; papel `customer` | `users` em `src/collections/Users/index.ts` |
 | Convidado com carrinho | O segredo do carrinho, no cabeçalho `X-Cart-Secret` | `cartSecretFromHeader` em `src/collections/Carts/cartSecretFromHeader.ts` |
 | Convidado com pedido | E-mail e `accessToken` do pedido no link | `src/app/(app)/(account)/orders/[id]/page.tsx` |
-| Dono | Login do Payload; papel `admin` | `checkRole` em `src/access/utilities.ts` |
+| Dono (o único admin, D-0035) | Login do Payload; papel `admin` | `isAdmin` em `src/access/isAdmin.ts` (usa `checkRole` de `src/access/utilities.ts`) |
 | Mercado Pago | Assinatura HMAC do webhook | `webhookEndpoint` em `src/payments/mercadopago/webhook.ts` |
 
-O primeiro usuário criado vira admin (`ensureFirstUserIsAdmin`, que conta os usuários na transação do cadastro, para a conta enxergar o próprio lote). Isso não impede a corrida: em banco vazio, dois cadastros ao mesmo tempo não veem um ao outro e os dois viram admin. Por isso a produção ganha o admin antes de o cadastro abrir ([P-2407](../02-planejamento/lancamento.md)). Só o admin lê e muda o campo de papéis.
-
 As regras ficam em `src/access/`: `isAdmin` é a única conferência de "é o dono" e serve de regra de coleção, de global e de campo; `publicAccess` é a leitura aberta; `adminOrSelf`, `adminOrPublishedStatus`, `isDocumentOwner` e `customerOnlyFieldAccess` filtram por documento ou papel. Testes em `tests/int/access.int.spec.ts`.
+
+## Um só admin
+
+A loja tem um só admin, a conta do dono; ninguém é promovido de cliente a admin (D-0035). É decisão, não trava de código: o campo `roles` aceita `admin` quando quem grava é o admin. Por isso a promoção fica proibida: uma conta de cliente pode ter senha de 8 a 14 caracteres, e a regra da senha só confere a senha que é definida, não a que já existe ([segurança](seguranca.md)).
+
+O 1º admin nasce no banco vazio: o primeiro usuário criado vira admin (`ensureFirstUserIsAdmin` em `src/collections/Users/hooks/ensureFirstUserIsAdmin.ts`, que conta os usuários na transação do cadastro). O caminho é a tela de primeiro acesso do painel (`/admin/create-first-user`), e a senha segue a regra do painel (15 caracteres). Num banco vazio, o cadastro da loja (`/create-account`) também criaria o admin (com a regra de 15), e dois cadastros ao mesmo tempo não veem um ao outro: os dois viram admin. Por isso a produção ganha o admin antes de o cadastro abrir ([P-2407](../02-planejamento/lancamento.md)).
+
+## O que a cliente pode e não pode
+
+| Pode | Não pode |
+| --- | --- |
+| Criar conta (`/create-account`) | Entrar no painel (`access.admin: isAdmin` em `users`) |
+| Ler e mudar a própria conta: nome, e-mail, senha (`adminOrSelf`) | Ler ou mudar outra conta; mudar o próprio papel (`roles` só o admin) |
+| Ler os próprios pedidos e carrinhos; criar, ler, mudar e apagar os próprios endereços | Ler as tentativas (`transactions`), o CPF (`contact.cpf`), as versões e as travas de edição do painel |
+| — | Apagar a própria conta ou destravar uma conta (`delete` e `unlock` só o admin) |
+
+## Senha
+
+| Caso | Como é |
+| --- | --- |
+| Troca da própria senha | `PATCH /api/users/<id>`; só o admin ou a dona da conta. Um estranho leva 403 do acesso, sem saber nada da regra |
+| Troca em lote (`PATCH /api/users` sem id) | Vale a regra do painel (15) para quem for; a cliente só alcança a própria conta (`adminOrSelf`) |
+| "Esqueci a senha" | Tela `/forgot-password`, limite por IP (`forgotPassword`). O link do e-mail é o padrão do Payload, a tela de nova senha do painel (`/admin/reset/<token>`), também para a cliente (P-1320). Sem adaptador de e-mail, o e-mail vai para o log e não chega (P-1201) |
+
+As regras da senha (tamanhos, lista, onde valem) e o login sem trava por conta estão em [segurança](seguranca.md).
 
 ## Coleções
 
@@ -35,6 +58,7 @@ As regras ficam em `src/access/`: `isAdmin` é a única conferência de "é o do
 | `carts` | Admin, dono ou convidado com o segredo | Admin, cliente ou convidado | Admin, dono ou convidado com o segredo | Idem; nunca com tentativa (`refuseDeleteWithTransactions`) | Plugin, com os ajustes de [carrinho](fluxos/carrinho.md) |
 | `transactions` | Admin | Admin (a loja cria pelo servidor) | Admin | Admin | Plugin |
 | `orders` | Admin ou dono | Admin (a loja cria pelo servidor) | Admin | Admin | Plugin |
+| `payload-locked-documents` (travas de edição do painel) | Admin | Admin | Admin | Admin | `src/access/adminOnlyDocumentLocks.ts` |
 | `addresses` | Admin ou dono | Cliente logado | Admin ou dono | Admin ou dono | Plugin |
 
 ## Campos com acesso próprio
@@ -43,6 +67,8 @@ As regras ficam em `src/access/`: `isAdmin` é a única conferência de "é o do
 | --- | --- | --- |
 | `contact.cpf` (tentativa e pedido) | Só o admin lê e muda | `contactFields` em `src/fields/checkoutData.ts` |
 | `checkoutInFlight` e `checkoutClick` | Só o servidor, pelo banco direto (`payload.db`); fora da API e do painel | `serverOnly` em `src/fields/checkoutInFlight.ts` |
+| `customer` do carrinho | Grava o admin ou a conta logada pondo a si mesma; de outro, o valor é ignorado | `ownCustomer` em `src/fields/cartServerFields.ts` |
+| `purchasedAt` do carrinho | Só o admin (e o servidor, pela Local API) | `withCartServerFields` em `src/fields/cartServerFields.ts` |
 | `roles` do usuário | Só o admin | `src/collections/Users/index.ts` |
 | `priority` e `searchText` do índice | Só o admin lê | `src/plugins/search.ts` |
 
@@ -64,7 +90,7 @@ O servidor lê com `overrideAccess` (padrão da Local API) quando a regra já fo
 | `src/app/(app)/(account)/orders/[id]/page.tsx` | Sem login: o e-mail e o `accessToken` precisam bater com o pedido |
 | `settlePayment` e o webhook | O pagamento lido na API do Mercado Pago, nunca o corpo do aviso |
 | Rotas `/carrinho/estoque` e `/carrinho/frete` | Leem como o público (`asThePublicReads` em `src/lib/cart/publicRead.ts`): só publicado e fora da lixeira |
-| "Encontrar pedido" (`sendOrderAccessEmail` em `src/lib/orders/sendOrderAccessEmail.ts`) | Limite por IP; lê só `customerEmail` e `accessToken` do pedido e manda o link só ao e-mail gravado, quando bate com o digitado; a resposta é a mesma em todo caso (não diz se o pedido existe) |
+| "Acompanhar pedido" (`sendOrderAccessEmail` em `src/lib/orders/sendOrderAccessEmail.ts`) | Limite por IP; lê só `customerEmail` e `accessToken` do pedido e manda o link só ao e-mail gravado, quando bate com o digitado; a resposta é a mesma em todo caso (não diz se o pedido existe) |
 | Cotação do frete (`getShippingSettings` em `src/lib/shipping/getShippingSettings.ts`) | O global "Frete" é só do admin; a cotação lê no servidor só o CEP de origem, os dias para postar e os serviços (`select`), e nada disso volta na resposta |
 | Bloco Formulário (contato) | O formulário é lido só pelo admin (os e-mails de aviso moram nele); a página lê no servidor só os campos da tela (`publicForm` em `src/blocks/Form/publicForm.ts`) |
 
@@ -74,4 +100,5 @@ O servidor lê com `overrideAccess` (padrão da Local API) quando a regra já fo
 | --- | --- |
 | O link de acesso ao pedido leva o token na URL | P-1314 em [pendências](../02-planejamento/pendencias.md) |
 | Limite por IP pronto no código; falta o `TRUSTED_IP_HEADER` da hospedagem (sem ele, a produção nem sobe) e conferir os números com tráfego real ([segurança](seguranca.md)) | P-1701 |
-| Senha forte e 2 etapas no admin (a trava por conta saiu: o limite por IP + e-mail faz o papel dela) | P-1705 |
+| 2 etapas no admin; o dono trocar a senha do painel se ela tiver menos de 15 caracteres (a senha mínima já vale, D-0034) | P-1705 |
+| "Esqueci a senha" da cliente cai na tela de nova senha do painel; falta a tela da loja e o e-mail em pt-BR | P-1320 |

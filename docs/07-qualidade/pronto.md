@@ -1,7 +1,7 @@
 # Pronto
 
 > Objetivo: o que precisa passar antes de dizer "pronto", fazer commit, fazer push e fechar uma etapa. · Ler antes de: commit, push ou fechar etapa. · Fonte de verdade de: os 3 níveis de verificação e as revisões.
-> Conferido contra o código em: 2026-12-09, commit f65db0e.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 São 3 níveis (D-0032). Cada nível inclui o anterior. A bateria completa roda uma vez, antes do push, e não a cada lote: nada chega ao GitHub sem ela.
 
@@ -9,11 +9,22 @@ São 3 níveis (D-0032). Cada nível inclui o anterior. A bateria completa roda 
 
 | Nível | Quando | O que roda | Onde |
 | --- | --- | --- | --- |
-| 1. Mudança | Depois de cada mudança (skill `/verificar`, `pnpm check --agora`) | Só o que ainda não tem commit: ESLint e Prettier nos arquivos mudados; `pnpm exec tsc --noEmit`; os testes do arquivo mudado. Mudou cor: `pnpm contrast`. Mudou doc ou arquivo do Claude Code: `tests/int/docs-index.int.spec.ts` e `tests/int/claude-files.int.spec.ts` | Nuvem e PC |
-| 2. Commit | Antes de cada commit (`pnpm check`) | Nível 1 nos arquivos do ramo + `knip` + os testes de `test:int` ligados ao que o ramo mudou. Mudou tela: o e2e daquela tela, pelo nome (ex.: `pnpm test:e2e tests/e2e/cart.e2e.spec.ts`). Pagamento ou segurança: as revisões abaixo | Completo no PC. Na nuvem, o `pnpm check` pula o que precisa dos arquivos de ambiente e avisa |
+| 1. Mudança | Depois de cada mudança (skill `/verificar`, `pnpm check --agora`) | Só o que ainda não tem commit: ESLint e Prettier nos arquivos mudados. Mudou TypeScript, `tsconfig.json` ou `package.json`: `pnpm exec tsc --noEmit`. Mudou cor: `pnpm contrast`. Mudou doc ou arquivo do Claude Code: `tests/int/docs-index.int.spec.ts` e `tests/int/claude-files.int.spec.ts`. Mudou código: `knip` e os testes de `test:int` ligados ao que mudou (`vitest --changed`). Mais o teste do arquivo mudado, pelo nome | Nuvem e PC |
+| 2. Commit | Antes de cada commit (`pnpm check`) | O mesmo do nível 1, sobre tudo que o ramo mudou desde o ponto de partida, mais o que não tem commit. Mudou tela: o e2e daquela tela, pelo nome (ex.: `pnpm test:e2e tests/e2e/cart.e2e.spec.ts`). Pagamento ou segurança: as revisões abaixo | Completo no PC. Fora dele, o `pnpm check` pula o que precisa dos arquivos de ambiente e avisa (abaixo) |
 | 3. Push | Uma vez, antes de enviar ao GitHub (skill `/pronto`, `pnpm check:full`) | Tudo, do mais barato ao mais caro, parando na 1ª falha: lint, tsc, knip, format, contraste → `test:int` → `test:net` → `test:e2e` → `test:perf` (que já faz o build de produção). Depois: as revisões e os screenshots | Só no PC do dono (precisa do banco de teste, das chaves de teste e da internet) |
 
 O build com o ambiente real (`pnpm build`) roda antes do deploy, não no "Pronto": o do `test:perf` usa o ambiente de teste e chaves de mentira.
+
+### Como o `pnpm check` escolhe
+
+O plano é `planCheck` em `scripts/check/plan.ts`; quem roda é `scripts/check/run.ts`, parando na 1ª falha.
+
+- Ponto de partida do ramo, nesta ordem: a variável `CHECK_BASE`; o `git config branch.<ramo>.base`; o `origin/main`. Com `--agora`, o `HEAD`.
+- Arquivo apagado não passa por ESLint nem Prettier, mas conta para os outros passos (quem o usava precisa conferir).
+- Sem o arquivo de ambiente local ou sem o de teste: pula `knip` e os testes ligados ao ramo. Sem o de teste: pula também o teste dos docs. O `pnpm check` só confere se os arquivos existem; nunca lê o conteúdo.
+- Na nuvem não há arquivo de ambiente: o `pnpm check` roda ESLint e Prettier nos mudados, e `tsc` e contraste quando a mudança os pede; pula o resto e avisa. Como rodar `test:int` e `knip` lá: [desenvolvimento local](../08-operacao/desenvolvimento-local.md).
+
+A CI do GitHub roda uma parte do nível 3 em pull request e push na `main` ([testes](testes.md#ci)).
 
 ## Regras de todo nível
 

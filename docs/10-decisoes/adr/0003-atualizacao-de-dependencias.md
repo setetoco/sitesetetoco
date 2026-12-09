@@ -4,7 +4,7 @@
 
 ## Contexto
 
-Hoje as dependências são atualizadas à mão, quando alguém lembra. Correção de segurança pode passar semanas sem entrar. A loja exige 7 dias de idade para toda versão (`minimumReleaseAge: 10080`), inclusive as dependências das dependências. Não há CI ainda (etapa 20, P-2001); o robô só faz sentido com a CI de pé, para cada atualização passar pelos testes.
+Hoje as dependências são atualizadas à mão, quando alguém lembra. Correção de segurança pode passar semanas sem entrar. A loja exige 7 dias de idade para toda versão (`minimumReleaseAge: 10080`), inclusive as dependências das dependências. Na data não havia CI. Hoje há uma CI básica (`.github/workflows/ci.yml`: lint, tipos, formato, knip, contraste e `test:int`); o e2e, o perf, o `test:net` e o build entram na etapa 20 (P-2001). O robô só faz sentido com a CI de pé, para cada atualização passar pelos testes.
 
 ## Opções consideradas
 

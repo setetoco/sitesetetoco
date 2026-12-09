@@ -1,7 +1,7 @@
 # Camadas do código
 
 > Objetivo: dizer onde cada tipo de código mora hoje e onde deve morar. · Ler antes de: criar arquivo novo, mover código ou reorganizar uma pasta de `src/`. · Fonte de verdade de: a regra de camadas e a lista do que está fora dela.
-> Conferido contra o código em: 2026-12-09, commit 067191d.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 ## As camadas
 
@@ -14,7 +14,7 @@ De cima para baixo. Uma camada só usa as de baixo dela.
 | 3. Regras | `src/lib/`, `src/payments/` | Dados, serviços de fora | Importar componente, nem só o tipo |
 | 4. Dados | `src/collections/`, `src/globals/`, `src/fields/`, `src/access/`, `src/plugins/`, o `config.ts` de cada bloco em `src/blocks/` | Regras de `src/lib/` e `src/payments/` (hooks e endpoints) | Importar componente; o painel cita componente só pelo caminho em texto (`'@/components/admin/…'`) |
 
-Dentro de `src/lib/`, cada assunto tem a sua pasta (`cart/`, `catalog/`, `checkout/`, `product/`, `search/`, `shipping/`). Um arquivo de contrato (`contract.ts`) guarda só tipos e esquemas que o navegador e o servidor compartilham, sem código de servidor. `src/utilities/` guarda só ajudante sem assunto e sem banco (`cn`, `toKebabCase`, datas, metadados da página); o que lê o banco ou o cache mora em `src/lib/`.
+Dentro de `src/lib/`, cada assunto tem a sua pasta (`auth/`, `cart/`, `catalog/`, `checkout/`, `http/`, `orders/`, `preview/`, `product/`, `rateLimit/`, `search/`, `shipping/`). Um arquivo de contrato (`contract.ts`) guarda só tipos e esquemas que o navegador e o servidor compartilham, sem código de servidor. `src/utilities/` guarda só ajudante sem assunto e sem banco (`cn`, `toKebabCase`, datas, metadados da página); o que lê o banco ou o cache mora em `src/lib/`.
 
 ## Como a fronteira navegador × servidor é vigiada
 
@@ -25,6 +25,7 @@ O projeto não usa o pacote `server-only`. A fronteira é vigiada por testes que
 | `tests/int/mercadopago-secrets.int.spec.ts` | Nenhum componente de navegador alcança um módulo de pagamento do servidor |
 | `tests/int/shipping-secrets.int.spec.ts` | Nenhum componente de navegador alcança os clientes do Melhor Envio e do ViaCEP; nenhum log recebe o token |
 | `tests/int/checkout-secrets.int.spec.ts` | O segredo do Turnstile e os dados do checkout ficam fora do navegador e dos logs |
+| `tests/int/client-imports.int.spec.ts` | As regras que rodam no navegador (`src/lib/product/selection.ts`, `src/lib/cart/lines.ts`) não alcançam o `payload` de servidor por import de valor, só por `import type` |
 
 Módulo novo com segredo ou banco precisa entrar no teste da área dele.
 
@@ -37,4 +38,4 @@ Achados conferidos no código. Cada um vira tarefa da reorganização do código
 | Regra de pagamento em vários lugares | `src/payments/mercadopago/`, `src/lib/checkout/`, `src/lib/payment.ts`, as rotas de `src/app/(app)/checkout/`, `src/plugins/index.ts` | Etapa 11.1 (organização do checkout) |
 | Arquivo grande demais | `src/payments/mercadopago/initiatePayment.ts` (940 linhas) e `src/payments/mercadopago/settle.ts` (682) | Etapa 11.1 |
 | Sobras do template ainda ligadas | Os blocos do template em `src/blocks/` (todos menos `src/blocks/home/`, que é a home da loja, e `src/blocks/Form/`, do contato), `src/heros/`, as camisetas do seed em `src/endpoints/seed/` | Ver a tabela de sobras em [lançamento](../02-planejamento/lancamento.md) |
-| Regra que importa tipo de componente | `IconName` de `src/components/ui/icon.tsx` em `src/lib/imageUsages.ts`, `src/lib/categoryIcons.ts`, `src/lib/catalog/getCategories.ts` e `src/globals/Footer.ts` | Pôr a lista de nomes em `src/lib/` e o componente conferir o mapa contra ela (camada visual: o tipo nasce das chaves do mapa de ícones) |
+| Regra que importa tipo de componente | `IconName` de `src/components/ui/icon.tsx` em `src/lib/imageUsages.ts`, `src/lib/categoryIcons.ts`, `src/lib/showcase.ts`, `src/lib/catalog/load.ts`, `src/lib/catalog/getCategories.ts`, `src/lib/catalog/types.ts`, `src/lib/product/types.ts`, `src/lib/cart/lines.ts`, `src/lib/search/suggestions.ts` e `src/globals/Footer.ts` | Pôr a lista de nomes em `src/lib/` e o componente conferir o mapa contra ela (camada visual: o tipo nasce das chaves do mapa de ícones) |

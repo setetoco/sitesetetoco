@@ -1,7 +1,7 @@
 # Turnstile (Cloudflare)
 
 > Objetivo: dizer como a loja barra robô no pagamento. · Ler antes de: mexer em `src/lib/turnstile.ts`, em `src/components/Checkout/useTurnstile.ts` ou nas chaves do Turnstile. · Fonte de verdade de: a integração.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 ## Onde entra
 
@@ -12,7 +12,7 @@ Só no pagamento. A tela de Pagamento carrega o widget e manda o token junto com
 | Widget no navegador (`https://challenges.cloudflare.com/turnstile/v0/api.js`, modo explícito) | `src/components/Checkout/useTurnstile.ts` |
 | Conferência no servidor (`siteverify`) | `verifyTurnstile` em `src/lib/turnstile.ts` |
 | Chamada | No `initiate`, logo depois da marca de "em andamento" (`src/payments/mercadopago/initiatePayment.ts`) |
-| IP enviado à Cloudflare (opcional) | `clientAddress` em `src/lib/rateLimit/clientIp.ts`: o cabeçalho de `TRUSTED_IP_HEADER` (obrigatório em produção) |
+| IP enviado à Cloudflare (opcional) | `clientAddress` em `src/lib/rateLimit/clientIp.ts`: o cabeçalho de `TRUSTED_IP_HEADER` (obrigatório em produção); sem a variável, fora de produção, o último item do `x-forwarded-for` |
 
 ## Regra da conferência
 
@@ -45,5 +45,4 @@ As chaves de teste da Cloudflare (`TURNSTILE_TEST_SITE_KEY`, `TURNSTILE_TEST_SEC
 
 | Ponto | Pendência |
 | --- | --- |
-| O IP vem de cabeçalho forjável fora da Cloudflare | P-1708 em [pendências](../02-planejamento/pendencias.md) |
-| O CSP precisa liberar `challenges.cloudflare.com` | P-1704 |
+| O CSP precisa liberar `challenges.cloudflare.com` | P-1704 em [pendências](../02-planejamento/pendencias.md) |

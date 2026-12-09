@@ -1,11 +1,11 @@
 # Design system
 
 > Objetivo: regras de token, camada, ícone e nome. · Ler antes de: criar ou mudar token, cor, raio, tamanho, camada, ícone ou nome no CSS. · Fonte de verdade de: tokens, camadas, ícones e nomes.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança do antigo doc de design (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb. Veio do antigo doc de design (fase 4); onde a migração corrigiu algo, a seção "Correções da migração" no fim diz o quê.
 
 ## Tokens
 
-1. Cor, raio, sombra e tipografia só por token. Nada de valor solto em componente. Guardas: `tests/int/no-hardcoded-color.int.spec.ts` (cor, inclusive nos e2e, que leem a cor do token por `tests/helpers/tokens.ts`) e `tests/int/no-loose-scale.int.spec.ts` (raio, sombra, tamanho, peso, família, altura de linha, inclusive o sufixo `text-sm/6`, e espaçamento de letra, em classe, CSS e estilo inline). Exceção só no guarda de escala, na própria linha, com `token-ok: <motivo>`; o guarda de cor tem lista fixa com motivo (`ALLOWED`).
+1. Cor, raio, sombra e tipografia só por token. Nada de valor solto em componente. Guardas: `tests/int/no-hardcoded-color.int.spec.ts` (cor, inclusive nos e2e, que leem a cor do token por `tests/helpers/tokens.ts`) e `tests/int/no-loose-scale.int.spec.ts` (raio, sombra, tamanho, peso, família, altura de linha, inclusive o sufixo `text-sm/6`, e espaçamento de letra, em classe, CSS e estilo inline). Exceção só no guarda de escala, na própria linha, com `token-ok: <motivo>`; o guarda de cor tem lista fixa com motivo (`ALLOWED`, hoje vazia).
 2. Token tem nome pelo papel (`acao-primaria`), nunca pela cor (`marrom-500`).
 3. Onde o CSS não chega, a cor sai do token por gerador: `themeColor` vem de `src/app/(app)/themeColor.generated.ts` (`pnpm brand`); a imagem OG segue a mesma regra quando for feita (etapa 18).
 4. Tema único (sem dark mode no MVP). O modo escuro do sistema nunca muda a loja; `dark:` só vale dentro de um bloco escuro (`.superficie-escura`).
@@ -41,7 +41,7 @@
    - Hoje: `heptagram` ({7/3}, como o logo) e os da fileira de categorias com desenho do `docs/prototypes/home.html`: `goblet` (taça, Firmas), `pendant` (pingente, Pingentes), `gem` (gema, Pedrarias), `key` (chave, Chaveiros), `candle` (vela, Velas) e `beads` (contas, Guias). `gem` e `key` são próprios porque o Lucide 0.563 redesenhou os dois; `droplet` e `leaf` seguem do Lucide (iguais ao protótipo).
    - Os do cabeçalho também são o desenho do protótipo: `search`, `arrowRight`, `message` (WhatsApp), `heart`, `user`, `cart`, `menu` e `close`.
    - Os da faixa de confiança do rodapé: `truck` (frete), `refresh` (troca) e `shieldCheck` (pagamento seguro).
-   - A `star` da nota (preenchida, `fill="currentColor"` como no protótipo), só nos cartões de exemplo da home (vitrine, ofertas e depoimentos).
+   - A `star` da nota (preenchida, `fill="currentColor"` como no protótipo), só nos cartões de exemplo: os da home (vitrine, ofertas e depoimentos) e o card de exemplo do `/design-system`.
    - A `compass` (bússola) do cartão "Para iniciantes" de "Compre por finalidade".
    - O `filter` (três linhas que encolhem) do botão "Filtrar" da categoria, de `docs/prototypes/categoria.html`.
    - Os do módulo de entrega do carrinho, de `docs/prototypes/carrinho.html`: `mapPin` (alfinete do CEP) e `bolt` (raio, SEDEX; o PAC usa o `truck`).

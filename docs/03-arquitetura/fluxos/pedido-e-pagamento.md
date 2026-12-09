@@ -1,7 +1,7 @@
 # Fluxo: pedido e pagamento
 
 > Objetivo: mostrar como uma compra vira cobrança no Mercado Pago e depois pedido. · Ler antes de: mexer em qualquer arquivo de pagamento (lista abaixo), no checkout ou no carrinho. · Fonte de verdade de: o desenho do fluxo; a regra de verdade é o código citado. A etapa 11 ainda está aberta: o código muda e esta página muda junto.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 ## Regras que nunca mudam
 
@@ -24,7 +24,7 @@ Mexer em qualquer um destes é mudança de pagamento (revisão com `/code-review
 | `src/payments/mercadopago/client.ts`, `src/payments/mercadopago/orderMapping.ts` | Cliente da API de Orders e a tradução de/para ela |
 | `src/payments/mercadopago/amount.ts` | Valor dos produtos e do total |
 | `src/payments/mercadopago/inFlight.ts` | Marca de "pagamento em andamento" do carrinho |
-| `src/payments/mercadopago/initiateGuard.ts` | Teto de 16 KB no corpo do `initiate` |
+| `src/payments/mercadopago/initiateGuard.ts` | Limite por IP e teto de 16 KB no corpo do `initiate` |
 | `src/lib/checkout/` | Contrato da tela, frete cobrado, estado da compra, impressão do checkout, prazos |
 | `src/lib/payment.ts` | Desconto do Pix, parcelas, validade do Pix |
 | `src/app/(app)/checkout/estado/route.ts`, `src/app/(app)/checkout/pix-aberto/route.ts`, `src/app/(app)/checkout/tentativa/route.ts` | Rotas do checkout |
@@ -67,18 +67,20 @@ sequenceDiagram
   S->>DB: trava o carrinho e cria a tentativa pending (createAttempt)
   S->>MP: cria a order (chave de idempotência = referência)
   S->>DB: grava o id do pagamento, só se ainda pending (updatePending)
+  S->>DB: solta a marca (releaseInFlight, no finally: também no erro)
   S-->>T: referência, status e, no Pix, o QR
-  S->>DB: solta a marca (releaseInFlight)
 ```
 
 ### O que o `initiate` devolve
 
-Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code }`, mensagem em pt-BR: o endpoint do plugin devolve como veio o que o adaptador retorna. A coluna "Status" abaixo é o `status` do corpo. HTTP de erro de verdade só no teto de 16 KB (413, `initiateGuard.ts`), nas conferências do próprio plugin antes do adaptador (400, 404) e em erro não esperado do adaptador (500). As telas do Pix e do Cartão chamam o endpoint por `fetch` próprio (`initiateCheckoutPayment` em `src/components/Checkout/api.ts`), que sempre lê o corpo. O `initiatePayment` do provider React do plugin não serve: com `error: true` ele lança `Error("true")` e perde a mensagem.
+Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code }`, mensagem em pt-BR: o endpoint do plugin devolve como veio o que o adaptador retorna. A coluna "Status" abaixo é o `status` do corpo. HTTP de erro de verdade só no guarda do `initiate` (`initiateGuard.ts`: limite por IP, 429 com `Retry-After`, e teto de 16 KB, 413), nas conferências do próprio plugin antes do adaptador (400, 404) e em erro não esperado do adaptador (500). As telas do Pix e do Cartão chamam o endpoint por `fetch` próprio (`initiateCheckoutPayment` em `src/components/Checkout/api.ts`), que sempre lê o corpo. O `initiatePayment` do provider React do plugin não serve: com `error: true` ele lança `Error("true")` e perde a mensagem.
 
 | Situação | Status | `code` |
 | --- | --- | --- |
+| Passou do limite por IP (`payment`), antes de ler o corpo | 429 | — |
 | Corpo acima de 16 KB | 413 | — |
-| Corpo inválido ou e-mail inválido | 400 | — |
+| Corpo inválido, e-mail inválido, carrinho vazio, quantidade inválida, variação não escolhida ou parcelas indisponíveis | 400 | — |
+| Carrinho não encontrado | 404 | — |
 | Anti-robô recusou | 403 | `turnstile` |
 | Outro clique já em andamento no carrinho | 409 | `em_andamento` |
 | Total dos produtos mudou | 409 | `total_mudou` |
@@ -86,7 +88,8 @@ Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code
 | Frete: item não cotável, serviço sumiu, preço ou prazo mudou, cidade não bate com o CEP, Melhor Envio fora | 409, 409, 409, 400, 503 | `itens`, `frete_indisponivel`, `frete_mudou`, `endereco_cep`, `frete_fora` |
 | Carrinho já comprado | 409 | — |
 | Cartão anterior ainda em cobrança | 409 | `confirmando` |
-| Tentativa anterior sem resposta do Mercado Pago | 503 | — |
+| Tentativa anterior sem resposta do Mercado Pago, ou aprovada lá sem pedido aqui | 503 | — |
+| Sem o token de acesso do Mercado Pago, ou a marca do clique venceu ou foi tomada no caminho | 503 | — |
 | Pix anterior não pôde ser cancelado | 503 | `pix_cancelamento` |
 | Cartão enviado sem resposta definitiva | 502 | `confirmando` (a tela espera, nunca "tente de novo") |
 | Pix sem resposta, ou erro antes do Mercado Pago | 502 | — (pode tentar de novo) |
@@ -104,9 +107,10 @@ stateDiagram-v2
   pending --> failed: recusado, ou busca vazia depois da espera
   pending --> cancelled: cancelado (Pix trocado)
   pending --> expired: Pix vencido
+  failed --> pending: pagamento achado depois do "não encontrado" e ainda pode cobrar
 ```
 
-O `refunded` existe no plugin e entra na etapa 15. A troca de `pending` é sempre atômica (`updatePending`): quem chega depois não regrava.
+O `refunded` existe no plugin e entra na etapa 15. Tentativa fechada como "não encontrada" cujo pagamento aparece depois volta a `pending`, ou ao status fechado do MP (`recoverByReference`), com alerta no log. A troca de `pending` é sempre atômica (`updatePending`): quem chega depois não regrava.
 
 ## Quem liquida
 

@@ -1,7 +1,7 @@
 # Layout
 
 > Objetivo: grade, larguras, breakpoints e colunas. · Ler antes de: mexer em grade, coluna, breakpoint ou resumo preso. · Fonte de verdade de: o layout das páginas.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança do antigo doc de design (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb. Veio do antigo doc de design (fase 4); onde a migração corrigiu algo, a seção "Correções da migração" no fim diz o quê.
 
 ## Layout
 

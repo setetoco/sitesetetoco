@@ -1,7 +1,7 @@
 # Cache
 
 > Objetivo: dizer o que a loja guarda em cache, por quanto tempo e quem limpa. · Ler antes de: criar leitura cacheada, mudar hook de coleção ou global, ou mexer em cabeçalho `Cache-Control`. · Fonte de verdade de: o mapa do cache; a regra de verdade é o código citado.
-> Conferido contra o código em: 2026-12-08, commit b040731.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 ## Regra
 
@@ -36,7 +36,7 @@ Sem cache, de propósito: o global "Frete" (lido a cada cotação, `getShippingS
 | Produto | `home-showcase`, `catalog` e o caminho `/` | `revalidateShowcaseOnChange` e `revalidateShowcaseOnDelete` (`src/collections/Products/revalidateShowcase.ts`), ligados em `src/collections/Products/index.ts` |
 | Variação | `home-showcase`, `catalog` e `/` | `variantsCollectionOverride` em `src/plugins/index.ts` |
 | Tipo ou opção de variação | `catalog` | `withCatalogRevalidation` em `src/plugins/index.ts` |
-| Categoria | `catalog`, `categories` | `src/collections/Categories.ts` |
+| Categoria | `catalog`, `categories`, `home-showcase` (o card da vitrine mostra a categoria) | `src/collections/Categories.ts` |
 | Orixá, finalidade, material | `catalog`; Orixá também o caminho `/` | `src/collections/catalogList.ts`, `src/collections/Orixas.ts` |
 | Foto (troca ou exclusão) | `catalog`, `home-showcase` | `src/collections/Media.ts` |
 | Página (inclusive a home) | O caminho da página; `global_header` e `global_footer` quando publica, despublica, troca de slug ou apaga a publicada (o menu guarda o slug) | `revalidatePage` e `revalidateDelete` em `src/collections/Pages/hooks/revalidatePage.ts` |
@@ -58,11 +58,11 @@ Tipos e opções de variação, categoria, listas, exclusão de foto e os globai
 
 | Rota | `Cache-Control` |
 | --- | --- |
-| `GET /busca/sugestoes` | `public, max-age=30` (erro: `no-store`) |
-| `GET /carrinho/estoque` | `public, max-age=10` (erro: `no-store`) |
+| `GET /busca/sugestoes` | `public, max-age=30` (erro e limite por IP, 429: `no-store`) |
+| `GET /carrinho/estoque` | `public, max-age=10` (erro e limite por IP, 429: `no-store`) |
 | `POST /carrinho/frete` e as rotas de `/checkout` | `no-store` |
 
 ## Armadilhas
 
-- O `pnpm dev` e os testes e2e dividem `.next/dev/cache`: depois de um e2e, a loja de dev pode mostrar o cache do teste. O que fazer está em [desenvolvimento local](../08-operacao/desenvolvimento-local.md).
+- O e2e sobe o seu `pnpm dev` na pasta `.next-e2e` (`E2E_DIST_DIR` em `distDir.ts`, P-2005): o cache do teste não se mistura com o do `pnpm dev`, que fica em `.next/dev`. Loja de dev velha depois de mudar dados fora do painel: ver [desenvolvimento local](../08-operacao/desenvolvimento-local.md).
 - Um build não pode reaproveitar o `.next/cache` feito com outro banco (prévia × produção, dev × teste): cabeçalho, rodapé e categorias ficam no cache de dados sem prazo e só saem pelos hooks do banco que os gravou. Trocou de banco: apagar `.next/cache/fetch-cache` antes do `pnpm build`. O `test:perf` já faz isso, e o e2e sobe o seu `pnpm dev` na pasta própria `.next-e2e` e apaga o `fetch-cache` dela antes.

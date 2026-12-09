@@ -1,7 +1,7 @@
 # Stack
 
 > Objetivo: as ferramentas da loja, a versão de cada uma e onde está o detalhe. · Ler antes de: adicionar, trocar ou atualizar ferramenta. · Fonte de verdade de: quais ferramentas a loja usa e em que estado estão.
-> Conferido contra o código em: 2026-12-08, commit 73e07d0.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 Ferramenta nova ou troca de ferramenta: proposta com motivo, alternativas e impacto num ADR em `10-decisoes/adr/`, e o OK do dono antes de mexer no código. O dono autorizou (07/12/2026) trocar, adicionar ou substituir quando for comprovadamente melhor; cada troca continua precisando do seu ADR. Os pacotes um a um estão em [dependências](dependencias.md). As ferramentas do Claude Code estão em [claude-code.md](claude-code.md).
 
@@ -25,21 +25,21 @@ Ferramenta nova ou troca de ferramenta: proposta com motivo, alternativas e impa
 | Pagamento | Mercado Pago, API de Orders, SDK `mercadopago` no servidor; Card Payment Brick e `security.js` pelo script oficial (sem pacote) | 3.6.1 | Em uso (D-0010, D-0013) | [Mercado Pago](../06-integracoes/mercado-pago.md) |
 | Frete | Melhor Envio + ViaCEP por `fetch` direto (sem SDK) | — | Em uso | [Melhor Envio e ViaCEP](../06-integracoes/melhor-envio-e-viacep.md) |
 | Anti-robô | Cloudflare Turnstile pelo script oficial e `siteverify` (sem pacote) | — | Em uso; chaves reais no lançamento | [Turnstile](../06-integracoes/turnstile.md) |
-| Limite de pedidos por IP | `rate-limiter-flexible` (`RateLimiterPostgres`, tabela `rate_limits` no Postgres da loja; memória como reserva se o banco cair). Escolhido por não pedir serviço novo (Redis) e valer para vários servidores | 11.6.2 (fixo; publicado em 29/11/2026) | Em uso | `src/lib/rateLimit/` |
+| Limite de chamadas por IP | `rate-limiter-flexible` (`RateLimiterPostgres`, tabela `rate_limits` no Postgres da loja; memória como reserva se o banco cair). Escolhido por não pedir serviço novo (Redis) e valer para vários servidores | 11.6.2 (fixo; publicado em 29/11/2026) | Em uso | `src/lib/rateLimit/` |
 | Datas do painel | Plugin próprio `src/plugins/adminDates.ts` (horário de São Paulo) | — | Em uso | [painel](../05-backend/painel-admin.md) |
-| Testes | Vitest + Testing Library + jsdom; Playwright + `@axe-core/playwright` | 4.1.0; 1.63.0 | Em uso | [testes](../07-qualidade/testes.md) |
-| Qualidade | ESLint (`eslint-config-next`), Prettier, knip | 9.39.5, 3, 6.43.0 | Em uso | [guardas](../07-qualidade/guardas.md), [convenções](convencoes.md) |
+| Testes | Vitest + Testing Library + jsdom; Playwright + `@axe-core/playwright` | 4.1.12; 1.63.0 | Em uso | [testes](../07-qualidade/testes.md) |
+| Qualidade | ESLint (`eslint-config-next`), Prettier, knip | 9.39.5, 3.9.10, 6.43.0 | Em uso | [guardas](../07-qualidade/guardas.md), [convenções](convencoes.md) |
 | Contraste e marca | Scripts próprios `pnpm contrast` e `pnpm brand` | — | Em uso | [guardas](../07-qualidade/guardas.md), [logo](../04-frontend/logo.md) |
 | Fontes | `pyftsubset` (fonttools) por `uvx`, uso único; fora do `package.json` | 4.68.0 | Usado na etapa 8 | `src/fonts/FONTES.md` |
 | Webhook no dev | Túnel `cloudflared` | — | Em uso | [desenvolvimento local](../08-operacao/desenvolvimento-local.md) |
 | E-mails | Resend (adaptador do Payload) + React Email | — | Etapa 12 | [roadmap](../02-planejamento/roadmap.md) |
-| CI | GitHub Actions | — | Etapa 20 (P-2001); não existe `.github/` | [pendências](../02-planejamento/pendencias.md) |
+| CI | GitHub Actions (`.github/workflows/ci.yml`) | — | Em uso em parte: lint, tipos, formato, knip, contraste e `test:int`; o resto na etapa 20 (P-2001) | [testes](../07-qualidade/testes.md) |
 | Atualização de dependências | Dependabot ou Renovate | — | Proposta ([ADR 0003](../10-decisoes/adr/0003-atualizacao-de-dependencias.md)) | — |
 | Erros | Sentry | — | Etapa 19 | [pendências](../02-planejamento/pendencias.md) |
 | Analytics | PostHog | — | Etapa 19 | [pendências](../02-planejamento/pendencias.md) |
 | Hospedagem | Não escolhida | — | Etapa 23 | [lançamento](../02-planejamento/lancamento.md) |
 
-Versões lidas de `node_modules` em 08/12/2026. Onde o `package.json` usa `^`, a instalada pode ser mais nova que a declarada.
+Versões lidas de `node_modules` em 09/12/2026. Onde o `package.json` usa `^`, a instalada pode ser mais nova que a declarada.
 
 ## Não usar
 
@@ -57,8 +57,10 @@ Versões lidas de `node_modules` em 08/12/2026. Onde o `package.json` usa `^`, a
 | --- | --- | --- |
 | `experimental.globalNotFound` | `next.config.ts` | O app tem duas root layouts (loja e painel); o 404 de endereço sem rota é `src/app/global-not-found.tsx`, com CSS e fontes próprios para o painel não carregar os da loja |
 | `experimental.turbopackServerFastRefresh: false` (o `pnpm dev` mostra "⨯") | `withPayload` do `@payloadcms/next`, não o nosso `next.config.ts` | O Payload desliga de propósito ("Server fast refresh breaks HMR"; ainda assim no 3.95.0). Só o `next dev`; não mexer enquanto o Payload desligar |
-| `experimental.inlineCss` | `next.config.ts` | Só no build de produção: o CSS vem dentro do HTML, e o 1º desenho no celular lento não espera o arquivo de estilos (P-1101; produto 2,23 s, home 1,49 s). Custos: quem volta baixa os estilos de novo em cada página, o painel também recebe o CSS dele dentro do HTML, e a opção é experimental (rever a cada atualização do Next). O `tests/perf/not-found.prod.spec.ts` prova pelo conteúdo que o CSS da loja não entra no painel |
+| `experimental.inlineCss` | `next.config.ts` | Só no build de produção: o CSS vem dentro do HTML, e o 1º desenho no celular lento não espera o arquivo de estilos (medidas na P-1101). Custos: quem volta baixa os estilos de novo em cada página, o painel também recebe o CSS dele dentro do HTML, e a opção é experimental (rever a cada atualização do Next). O `tests/perf/not-found.prod.spec.ts` prova pelo conteúdo que o CSS da loja não entra no painel |
 | `src/app/(app)/[slug]` com `force-dynamic` | `src/app/(app)/[slug]/page.tsx` | No Next 16.4, ISR + `notFound()` recarregava em laço |
+| `headers()` com `securityHeaders` e `poweredByHeader: false` | `next.config.ts`, `securityHeaders.ts` | Cabeçalhos de segurança em toda resposta e sem `X-Powered-By` (D-0033; [segurança](../03-arquitetura/seguranca.md), "Cabeçalhos"); `no-store` no `/checkout` ([cache](../03-arquitetura/cache.md)) |
+| `distDir` | `next.config.ts`, `distDir.ts` | O e2e compila em `.next-e2e`, longe da `.next` do `pnpm dev` (P-2005; [testes](../07-qualidade/testes.md)) |
 | `reactStrictMode` | `next.config.ts` | Efeitos rodam duas vezes no dev; o carrinho tem um contorno só fora de produção ([carrinho](../03-arquitetura/fluxos/carrinho.md)) |
 
 ## Custo

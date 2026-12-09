@@ -1,7 +1,7 @@
 # Melhor Envio e ViaCEP
 
 > Objetivo: dizer como a loja fala com o Melhor Envio (preço e prazo do frete) e com o ViaCEP (endereço do CEP). · Ler antes de: mexer em `src/lib/shipping/` ou nas chaves do Melhor Envio. · Fonte de verdade de: a integração; o fluxo está em [frete](../03-arquitetura/fluxos/frete.md).
-> Conferido contra o código em: 2026-12-07, commit 73e07d0.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 ## Melhor Envio
 
@@ -17,7 +17,7 @@
 | Resposta | O que a loja faz |
 | --- | --- |
 | 401 ou 403 | Token recusado: frete indisponível e erro no log |
-| Serviço com `error` (trecho não atendido) | Sai da lista; todos assim = "não entregamos neste CEP"; cada recusa vai ao log com os dígitos trocados por `*` |
+| Serviço com `error` (trecho não atendido) | Sai da lista; todos assim = "não entregamos neste CEP", e só então cada recusa vai ao log, com os dígitos trocados por `*` |
 | Linha fora do formato | Sai com log; nada válido sobrando = indisponível |
 | Prazo acima de 60 dias úteis | Fora do formato (`MAX_DELIVERY_DAYS`) |
 | Preço | Texto (`"9.94"`) convertido em centavos sem passar por número decimal (`priceToCents`) |
@@ -56,8 +56,8 @@ As três primeiras são exigidas na subida (`melhorEnvioEnv`). Produção com `s
 | `tests/int/melhor-envio.int.spec.ts`, `tests/int/viacep.int.spec.ts` | Respostas, erros, formatos |
 | `tests/int/shipping-quote.int.spec.ts`, `tests/int/shipping-route.int.spec.ts` | A cotação e a rota |
 | `tests/int/shipping-secrets.int.spec.ts` | Token fora do navegador e dos logs |
-| `tests/net/melhor-envio.net.spec.ts` | Chamada real ao sandbox |
-| e2e | Servidor falso do Melhor Envio e do ViaCEP na porta 3999 (`pnpm test:e2e`) |
+| `tests/net/melhor-envio.net.spec.ts` | Chamada real ao sandbox do Melhor Envio e ao ViaCEP |
+| e2e | Servidor falso do Melhor Envio e do ViaCEP na porta 3999 (`tests/helpers/fakeShipping.ts`, ligado no `playwright.config.ts`; `pnpm test:e2e`) |
 
 ## Privacidade
 

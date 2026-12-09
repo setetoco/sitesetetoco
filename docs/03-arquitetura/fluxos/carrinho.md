@@ -1,7 +1,7 @@
 # Fluxo: carrinho
 
 > Objetivo: mostrar como o carrinho é guardado, mudado e protegido. · Ler antes de: mexer em `src/components/Cart/`, `src/lib/cart/`, `src/collections/Carts/` ou nos campos de carrinho em `src/plugins/index.ts`. · Fonte de verdade de: o desenho do fluxo; a regra de verdade é o código citado.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0.
+> Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
 ## Onde o carrinho vive
 
@@ -59,7 +59,7 @@ O plugin junta o carrinho de convidado ao da conta (`POST /api/carts/:id/merge`)
 
 - A liquidação tira do carrinho só o que foi pago. Nada sobrou: grava `purchasedAt` (ver [pedido e pagamento](pedido-e-pagamento.md)).
 - Carrinho com tentativa nunca é apagado (`refuseDeleteWithTransactions`).
-- O navegador que ainda guarda um carrinho comprado o esquece e mostra "Este carrinho já foi comprado." uma vez (`PurchasedCartWatch` em `src/components/Cart/PurchasedCartWatch.tsx`). Nas páginas com formulário da conta e do pedido, ele espera a próxima página.
+- O navegador que ainda guarda um carrinho de convidado comprado o esquece e mostra "Este carrinho já foi comprado." uma vez (`PurchasedCartWatch` em `src/components/Cart/PurchasedCartWatch.tsx`). Nas páginas com formulário da conta e do pedido, ele espera a próxima página.
 
 ## Rotas próprias do carrinho
 
