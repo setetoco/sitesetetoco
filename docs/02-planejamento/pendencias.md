@@ -7,6 +7,17 @@ Cada pendência tem um ID fixo `P-EENN` (EE = etapa que resolve, NN = ordem). O 
 
 Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = bloqueia o lançamento.
 
+## Camada 5 (frontend): onde parou (09/12/2026)
+
+Revisor independente feito (nada grave). Já corrigidos: pop-out da pré-visualização, valor padrão e checkbox do formulário, foco na confirmação, erro ligado ao controle em escolha/país/estado/checkbox. Falta, nesta ordem:
+
+1. Recusa do carrinho sem releitura (`useCartActions.ts`, recusa do `add`): na recusa, chamar `refreshStock` e `readAgain` em segundo plano.
+2. Faixa vazia da barra do admin (`AdminBarContent.tsx`): `cmsURL=""` e o `py-2` só na barra.
+3. Pedir ao dono: tirar os campos País e Estado do formulário do painel (lista em inglês e estados dos EUA; loja só no Brasil; muda o banco).
+4. `test:perf` de novo com a máquina livre (produto deu LCP 2,55 s com o Spotify a 150% de CPU).
+5. `/code-review` de segurança; depois lint, tsc, knip, test:int, e2e, build e perf inteiros.
+6. Docs (pendências da camada, roadmap, stack, design), memória e push. Sem PR nem merge.
+
 ## Resumo
 
 | Etapa | Pendências | Bloqueiam o lançamento |
