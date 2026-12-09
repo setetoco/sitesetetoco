@@ -217,7 +217,11 @@ export function VariantPicker({ groups, variants, selected, action, onSelect }: 
     // sem estoque (aberta por link) pode levar a outra, à venda; sem nenhuma, só diz o motivo.
     if (option.variant?.id === selected.id && !unavailable(option)) return
     setAnnouncement(announcementOf(option, groups, selected))
-    if (!unavailable(option) && option.variant) onSelect(option.variant, { replace })
+    // Pelo clique, só a variação; pelas setas, `replace` (não empilha uma entrada por tecla).
+    if (!unavailable(option) && option.variant) {
+      if (replace) onSelect(option.variant, { replace })
+      else onSelect(option.variant)
+    }
   }
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, options: Option[]) => {

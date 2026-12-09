@@ -275,7 +275,7 @@ describe('barra de avisos', () => {
     const buttons = screen.getAllByRole('button')
     expect(buttons).toHaveLength(2)
     for (const button of buttons) {
-      expect(button.className).toContain('focus-visible:outline-offset-[-2px]')
+      expect(button.className).toContain('focus-visible:-outline-offset-2')
       expect(button.className).not.toMatch(/outline-none|outline-hidden/)
     }
   })

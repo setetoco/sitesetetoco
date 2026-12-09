@@ -166,7 +166,8 @@ describe('VariantPicker: teclado', () => {
     expect(onSelect).not.toHaveBeenCalled()
     fireEvent.keyDown(radio(/Verde/), { key: 'ArrowRight' })
     expect(document.activeElement).toBe(radio(/Branca/))
-    expect(onSelect).toHaveBeenCalledWith(branca)
+    // pela seta: troca a entrada do histórico, sem empilhar uma por tecla
+    expect(onSelect).toHaveBeenCalledWith(branca, { replace: true })
   })
 
   test('← na primeira vai para a última', () => {

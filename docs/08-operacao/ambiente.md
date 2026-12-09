@@ -59,7 +59,7 @@ Estavam no `.env.example` ou estão no código, mas a loja não precisa delas.
 | --- | --- |
 | `PAYLOAD_PUBLIC_SERVER_URL`, `COMPANY_NAME`, `SITE_NAME`, `TWITTER_CREATOR`, `TWITTER_SITE` | Saíram do `.env.example` (camada de configuração); nada as lê. Se as quatro últimas ainda estiverem no arquivo de ambiente local com o valor do exemplo, o `pnpm check:launch` reprova (`scripts/launch/leftovers.ts`) |
 | `VERCEL_PROJECT_PRODUCTION_URL` | Variável automática da Vercel, lida por `src/utilities/getURL.ts`. A hospedagem não foi escolhida (etapa 23) |
-| `NEXT_PUBLIC_VERCEL_URL` | Variável automática da Vercel, lida por `src/app/(app)/robots.ts`; fora da Vercel o `robots.txt` aponta para `localhost:3000` (P-1804) |
+| `NEXT_PUBLIC_VERCEL_URL` | Nada lê mais: o `src/app/robots.ts` usa o endereço da loja (`getServerSideURL`, camada 5) |
 
 ## Por ambiente
 
