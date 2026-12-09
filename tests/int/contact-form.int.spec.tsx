@@ -65,26 +65,37 @@ describe('formulário de contato', () => {
   })
 
   test.each([
-    ['caixa de escolha', { blockType: 'select', name: 'email', label: 'Assunto', options: [{ label: 'Dúvida', value: 'duvida' }] }],
+    [
+      'caixa de escolha',
+      {
+        blockType: 'select',
+        name: 'email',
+        label: 'Assunto',
+        options: [{ label: 'Dúvida', value: 'duvida' }],
+      },
+    ],
     ['checkbox', { blockType: 'checkbox', name: 'email', label: 'Aceito' }],
-  ])('%s obrigatório vazio: erro ligado ao controle, id sem colidir com a página', async (_, field) => {
-    render(
-      <>
-        <input id="email" aria-label="outro campo da página" />
-        <FormBlock
-          enableIntro={false}
-          form={{ ...form, fields: [{ ...field, required: true }] } as unknown as Form}
-        />
-      </>,
-    )
-    await submit()
-    const control = screen.getByLabelText(field.label)
-    expect(control.id).toBe('formulario-email')
-    expect(control.getAttribute('aria-invalid')).toBe('true')
-    const described = document.getElementById(control.getAttribute('aria-describedby') ?? '')
-    expect(described?.textContent).toBe('Preencha este campo.')
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
+  ])(
+    '%s obrigatório vazio: erro ligado ao controle, id sem colidir com a página',
+    async (_, field) => {
+      render(
+        <>
+          <input id="email" aria-label="outro campo da página" />
+          <FormBlock
+            enableIntro={false}
+            form={{ ...form, fields: [{ ...field, required: true }] } as unknown as Form}
+          />
+        </>,
+      )
+      await submit()
+      const control = screen.getByLabelText(field.label)
+      expect(control.id).toBe('formulario-email')
+      expect(control.getAttribute('aria-invalid')).toBe('true')
+      const described = document.getElementById(control.getAttribute('aria-describedby') ?? '')
+      expect(described?.textContent).toBe('Preencha este campo.')
+      expect(fetchMock).not.toHaveBeenCalled()
+    },
+  )
 
   test('escolha obrigatória vazia: enviar leva o foco a ela', async () => {
     render(
@@ -132,15 +143,18 @@ describe('formulário de contato', () => {
     expect(screen.queryByText('Preencha este campo.')).toBeNull()
   })
 
-  test('e-mail sem formato: "Informe um e-mail válido."', async () => {
-    renderForm()
-    fill('Nome', 'Ana')
-    fill('E-mail', 'ana')
-    fill('Mensagem', 'Oi')
-    await submit()
-    expect(screen.getByText('Informe um e-mail válido.')).toBeTruthy()
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
+  test.each(['ana', 'ana@exemplo..com', 'ana@exemplo.c'])(
+    'e-mail sem formato (%s): "Informe um e-mail válido." (a regra do checkout)',
+    async (email) => {
+      renderForm()
+      fill('Nome', 'Ana')
+      fill('E-mail', email)
+      fill('Mensagem', 'Oi')
+      await submit()
+      expect(screen.getByText('Informe um e-mail válido.')).toBeTruthy()
+      expect(fetchMock).not.toHaveBeenCalled()
+    },
+  )
 
   test.each([
     [
