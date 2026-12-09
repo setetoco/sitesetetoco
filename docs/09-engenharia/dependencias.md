@@ -61,8 +61,6 @@ O patch vale só para a versão exata. Ao trocar a versão do plugin, refazer as
 | `lucide-react` | Ícones, só pelo `Icon` |
 | `sonner` | Toast, só pelo `src/components/ui/sonner.tsx` |
 | `embla-carousel-react`, `embla-carousel-autoplay` | Carrossel com autoplay e pausa |
-| `embla-carousel-auto-scroll` | Só o bloco Carousel do template (`src/blocks/Carousel/`) |
-| `prism-react-renderer` | Só o bloco Code do template (`src/blocks/Code/`) |
 | `react-hook-form`, `@hookform/resolvers`, `zod` | Formulários e validação |
 | `@brazilian-utils/brazilian-utils`, `react-number-format` | CPF, CEP, celular e máscara |
 | `mercadopago` | SDK do Mercado Pago, só no servidor: criar, ler, cancelar e buscar orders; validar a assinatura do webhook. `tests/int/mercadopago-secrets.int.spec.ts` impede import por componente de navegador |

@@ -64,7 +64,7 @@ O servidor lê com `overrideAccess` (padrão da Local API) quando a regra já fo
 | `src/app/(app)/(account)/orders/[id]/page.tsx` | Sem login: o e-mail e o `accessToken` precisam bater com o pedido |
 | `settlePayment` e o webhook | O pagamento lido na API do Mercado Pago, nunca o corpo do aviso |
 | Rotas `/carrinho/estoque` e `/carrinho/frete` | Leem como o público (`asThePublicReads` em `src/lib/cart/publicRead.ts`): só publicado e fora da lixeira |
-| Blocos Carrossel e Arquivo (produtos escolhidos à mão) | Só os publicados viram cartão: o que voltou a rascunho fica de fora (`publishedSelection` em `src/lib/product/publishedSelection.ts`) |
+| Bloco Formulário (contato) | O formulário é lido só pelo admin (os e-mails de aviso moram nele); a página lê no servidor só os campos da tela (`publicForm` em `src/blocks/Form/publicForm.ts`) |
 
 ## Pontos abertos
 

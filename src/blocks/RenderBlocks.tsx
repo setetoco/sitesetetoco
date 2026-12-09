@@ -1,8 +1,4 @@
-import { ArchiveBlock } from '@/blocks/ArchiveBlock/Component'
-import { BannerBlock } from '@/blocks/Banner/Component'
 import { BlockBoundary } from '@/blocks/BlockBoundary'
-import { CallToActionBlock } from '@/blocks/CallToAction/Component'
-import { CarouselBlock } from '@/blocks/Carousel/Component'
 import { ContentBlock } from '@/blocks/Content/Component'
 import { FormBlockServer } from '@/blocks/Form/Server'
 import { BlogTeaserBlock } from '@/blocks/home/BlogTeaser/Component'
@@ -19,8 +15,6 @@ import {
 import { PurposeCardsBlock } from '@/blocks/home/PurposeCards/Component'
 import { SocialProofBlock } from '@/blocks/home/SocialProof/Component'
 import { WeeklyOffersBlock } from '@/blocks/home/WeeklyOffers/Component'
-import { MediaBlock } from '@/blocks/MediaBlock/Component'
-import { ThreeItemGridBlock } from '@/blocks/ThreeItemGrid/Component'
 import { safely } from '@/lib/safely'
 import { getShowcase, type ShowcaseMode } from '@/lib/showcase'
 import { toKebabCase } from '@/utilities/toKebabCase'
@@ -29,17 +23,6 @@ import { Fragment, type ReactNode } from 'react'
 import type { Page } from '../payload-types'
 
 type LayoutBlock = NonNullable<Page['layout']>[number]
-
-const blockComponents = {
-  archive: ArchiveBlock,
-  banner: BannerBlock,
-  carousel: CarouselBlock,
-  content: ContentBlock,
-  cta: CallToActionBlock,
-  formBlock: FormBlockServer,
-  mediaBlock: MediaBlock,
-  threeItemGrid: ThreeItemGridBlock,
-}
 
 type HomeContext = {
   isProduction: boolean
@@ -126,7 +109,7 @@ export async function RenderBlocks(props: { blocks: LayoutBlock[] | null | undef
     }
 
     return (
-      // sem wrapper: os blocos do template seguem com `my-16` (margens colapsam no fluxo)
+      // sem wrapper: os blocos de conteúdo seguem com `my-16` (margens colapsam no fluxo)
       <Fragment>
         {blocks.map((block, index) => {
           const { blockName, blockType } = block
@@ -140,18 +123,22 @@ export async function RenderBlocks(props: { blocks: LayoutBlock[] | null | undef
             )
           }
 
-          if (blockType && blockType in blockComponents) {
-            const Block = blockComponents[blockType as keyof typeof blockComponents]
-
-            if (Block) {
-              return (
-                <div className="my-16" key={index}>
-                  {/* eslint-disable-next-line @typescript-eslint/ban-ts-comment */}
-                  {/* @ts-ignore - weird type mismatch here */}
-                  <Block id={toKebabCase(blockName!)} {...block} />
+          // Blocos de conteúdo (texto e formulário): cuidam do próprio container, com a margem
+          // de seção e a âncora (o nome do bloco no painel) em volta.
+          const content =
+            block.blockType === 'content' ? (
+              <ContentBlock {...block} />
+            ) : block.blockType === 'formBlock' ? (
+              <FormBlockServer {...block} />
+            ) : null
+          if (content) {
+            return (
+              <BlockBoundary key={block.id ?? index} name={blockType}>
+                <div id={blockName ? toKebabCase(blockName) : undefined} className="my-16">
+                  {content}
                 </div>
-              )
-            }
+              </BlockBoundary>
+            )
           }
           return null
         })}

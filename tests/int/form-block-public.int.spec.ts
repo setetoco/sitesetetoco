@@ -7,8 +7,6 @@ import config from '@/payload.config'
 
 // A tela do formulário (cliente) não roda no ambiente node: aqui conta o que ela recebe.
 vi.mock('@/blocks/Form/Component', () => ({ FormBlock: () => null }))
-// RenderBlocks traz os blocos do template; o de código importa o @payloadcms/ui (CSS que o Node não lê).
-vi.mock('@/blocks/Code/CopyButton', () => ({ CopyButton: () => null }))
 vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({ useCart: () => ({}) }))
 
 /**
@@ -106,7 +104,9 @@ describe('FormBlockServer', () => {
     const page = await RenderBlocks({
       blocks: [{ blockType: 'formBlock', form: formId, blockName: 'Contato' }],
     })
-    const [wrapper] = page?.props.children
-    expect(wrapper.props.children.type).toBe(FormBlockServer)
+    const [boundary] = page?.props.children
+    expect(boundary.props.children.props.children.type).toBe(FormBlockServer)
+    // a âncora é o nome do bloco no painel
+    expect(boundary.props.children.props.id).toBe('contato')
   })
 })

@@ -14,7 +14,6 @@ import type { PageVariant, ProductPageData } from '@/lib/product/types'
  */
 
 // O RichText traz os blocos do template; o de código importa o @payloadcms/ui (CSS que o Node não lê).
-vi.mock('@/blocks/Code/CopyButton', () => ({ CopyButton: () => null }))
 
 afterEach(cleanup)
 

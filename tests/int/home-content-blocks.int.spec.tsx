@@ -33,8 +33,6 @@ import config from '@/payload.config'
  * desenvolvimento, com o selo, e nunca em produção. Bloco sem dados não aparece.
  */
 
-// RenderBlocks traz os blocos do template; o de código importa o @payloadcms/ui (CSS que o Node não lê).
-vi.mock('@/blocks/Code/CopyButton', () => ({ CopyButton: () => null }))
 vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({ useCart: () => ({}) }))
 
 beforeAll(() => {

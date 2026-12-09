@@ -19,7 +19,6 @@ import { getServerSideURL } from '@/utilities/getURL'
  */
 
 // O RichText traz os blocos do template; o de código importa o @payloadcms/ui (CSS que o Node não lê).
-vi.mock('@/blocks/Code/CopyButton', () => ({ CopyButton: () => null }))
 
 const db = vi.hoisted(() => ({
   cached: vi.fn(),

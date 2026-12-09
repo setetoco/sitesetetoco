@@ -43,8 +43,6 @@ vi.mock('@/lib/showcase', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/showcase')>()),
   getShowcase: async () => ({ mode: 'picked', products: [] }),
 }))
-// RenderBlocks traz os blocos do template; o de código importa o @payloadcms/ui (CSS que o Node não lê).
-vi.mock('@/blocks/Code/CopyButton', () => ({ CopyButton: () => null }))
 vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({ useCart: () => ({}) }))
 
 /** O jsdom não tem os observers que o carrossel do hero usa ao montar, nem `matchMedia`. */

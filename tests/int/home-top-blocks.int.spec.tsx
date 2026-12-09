@@ -46,8 +46,6 @@ import { shippingData } from '../helpers/shippingData'
 
 const categories = vi.hoisted(() => ({ get: vi.fn() }))
 vi.mock('@/lib/catalog/getCategories', () => ({ getCategories: () => categories.get() }))
-// RenderBlocks traz os blocos do template; o de código importa o @payloadcms/ui (CSS que o Node não lê).
-vi.mock('@/blocks/Code/CopyButton', () => ({ CopyButton: () => null }))
 // a vitrine (tarefa 10) busca vendas e produtos no banco: aqui, só o que o hero precisa
 const showcase = vi.hoisted(() => ({ get: vi.fn() }))
 vi.mock('@/lib/showcase', async (importOriginal) => ({

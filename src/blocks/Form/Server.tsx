@@ -14,13 +14,11 @@ export async function FormBlockServer({
   enableIntro,
   introContent,
   blockName,
-  id,
-}: FormBlockData & { id?: string }) {
+}: FormBlockData) {
   const loaded = await publicForm(form)
   if (!loaded) return null
   return (
     <FormBlock
-      id={id}
       blockName={blockName ?? undefined}
       enableIntro={Boolean(enableIntro)}
       introContent={(introContent ?? undefined) as FormBlockType['introContent']}

@@ -23,12 +23,7 @@ export type FormBlockType = {
   introContent?: SerializedEditorState
 }
 
-export const FormBlock: React.FC<
-  FormBlockType & {
-    /** Âncora do bloco (o nome dele no painel). */
-    id?: string
-  }
-> = (props) => {
+export const FormBlock: React.FC<FormBlockType> = (props) => {
   const {
     enableIntro,
     form: formFromProps,

@@ -36,7 +36,6 @@ export const GUARDED = [
   'src/components/product',
   'src/components/brand',
   'src/components/ui',
-  'src/blocks/Banner',
   'src/blocks/home',
   'src/providers',
   'src/lib',

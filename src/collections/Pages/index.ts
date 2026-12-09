@@ -1,15 +1,9 @@
 import type { CollectionConfig } from 'payload'
 
-import { Banner } from '@/blocks/Banner/config'
-import { Carousel } from '@/blocks/Carousel/config'
-import { ThreeItemGrid } from '@/blocks/ThreeItemGrid/config'
 import { generatePreviewPath } from '@/utilities/generatePreviewPath'
 import { isAdmin } from '@/access/isAdmin'
-import { Archive } from '@/blocks/ArchiveBlock/config'
-import { CallToAction } from '@/blocks/CallToAction/config'
 import { Content } from '@/blocks/Content/config'
 import { FormBlock } from '@/blocks/Form/config'
-import { MediaBlock } from '@/blocks/MediaBlock/config'
 import { CategoryIcons } from '@/blocks/home/CategoryIcons/config'
 import { FeatureCards } from '@/blocks/home/FeatureCards/config'
 import { HeroOrixas } from '@/blocks/home/HeroOrixas/config'
@@ -128,13 +122,7 @@ export const Pages: CollectionConfig = {
                 SocialProof,
                 BlogTeaser,
                 Newsletter,
-                CallToAction,
                 Content,
-                MediaBlock,
-                Archive,
-                Carousel,
-                ThreeItemGrid,
-                Banner,
                 FormBlock,
               ],
             },

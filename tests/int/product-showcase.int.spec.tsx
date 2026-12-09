@@ -49,8 +49,6 @@ vi.mock('@/lib/showcase', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/showcase')>()),
   getShowcase: () => showcase.get(),
 }))
-// RenderBlocks traz os blocos do template; o de código importa o @payloadcms/ui (CSS que o Node não lê).
-vi.mock('@/blocks/Code/CopyButton', () => ({ CopyButton: () => null }))
 
 /** O jsdom não tem os observers que o Embla (carrossel do hero) usa ao montar, nem `matchMedia`. */
 class FakeObserver {
