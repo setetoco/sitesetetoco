@@ -141,7 +141,6 @@
     0 0 0 1px var(--color-acao-destaque-forte), 0 8px 20px -12px rgb(192 138 45 / 0.35);
   /* halo dourado de campo focado e busca em hover; o anel `foco` segue por cima */
   --shadow-halo: 0 0 0 3px rgb(192 138 45 / 0.2);
-  /* fio claro por dentro de um bloco escuro (miniatura sobre fundo escuro) */
 
   /* ===== PROPORÇÃO DE FOTO (docs/04-frontend/imagens.md, Fotos) =====
      A caixa reserva o espaço antes da foto chegar: nada pula (CLS). */
