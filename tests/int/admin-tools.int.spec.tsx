@@ -14,13 +14,16 @@ vi.mock('@payloadcms/admin-bar', () => ({
   },
 }))
 vi.mock('@payloadcms/live-preview-react', () => ({
-  RefreshRouteOnSave: () => <div data-testid="ouvinte" />,
+  RefreshRouteOnSave: ({ serverURL }: { serverURL: string }) => (
+    <div data-testid="ouvinte" data-server={serverURL} />
+  ),
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
   auth.user = null
 })
 
@@ -71,9 +74,29 @@ describe('ouvinte da pré-visualização ao vivo', () => {
     expect(await screen.findByTestId('ouvinte')).toBeTruthy()
   })
 
-  test('na janela separada do painel (pop-out): liga o ouvinte', async () => {
-    vi.stubGlobal('opener', {})
+  test('dentro da moldura: fala com o painel pelo endereço da própria página (com ou sem www)', async () => {
+    vi.stubGlobal('top', {})
+    vi.stubEnv('NEXT_PUBLIC_SERVER_URL', 'https://outro-endereco.example')
+    render(<LivePreviewListener />)
+    const listener = await screen.findByTestId('ouvinte')
+    expect(listener.getAttribute('data-server')).toBe(window.location.origin)
+  })
+
+  test('na janela separada do painel (pop-out, mesmo endereço): liga o ouvinte', async () => {
+    vi.stubGlobal('opener', window)
     render(<LivePreviewListener />)
     expect(await screen.findByTestId('ouvinte')).toBeTruthy()
+  })
+
+  test('aberta por outro site (opener de outro endereço): nada', async () => {
+    const foreign = {
+      get location(): Location {
+        throw new DOMException('Blocked a frame with origin', 'SecurityError')
+      },
+    }
+    vi.stubGlobal('opener', foreign)
+    const { container } = render(<LivePreviewListener />)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(container.innerHTML).toBe('')
   })
 })
