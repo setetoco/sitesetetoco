@@ -15,7 +15,7 @@
     "utils": "@/utilities/cn",
     "ui": "@/components/ui",
     "lib": "@/lib",
-    "hooks": "@/hooks"
+    "hooks": "@/utilities"
   },
   "iconLibrary": "lucide"
 }

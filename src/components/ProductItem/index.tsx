@@ -60,7 +60,7 @@ export const ProductItem: React.FC<Props> = ({ product, quantity, variant }) => 
             <Link href={itemURL}>{title}</Link>
           </p>
           {variant && (
-            <p className="text-sm font-mono text-primary/50 tracking-widest">
+            <p className="text-sm font-mono text-texto-secundario tracking-widest">
               {variant.options
                 ?.map((option) => {
                   if (typeof option === 'object') return option.label
@@ -80,7 +80,7 @@ export const ProductItem: React.FC<Props> = ({ product, quantity, variant }) => 
             <p className="font-medium text-lg">Subtotal</p>
             <Price
               as="p"
-              className="font-mono text-primary/50 text-sm"
+              className="font-mono text-texto-secundario text-sm"
               cents={itemPrice * quantity}
             />
           </div>

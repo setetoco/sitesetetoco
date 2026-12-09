@@ -36,7 +36,7 @@ export default async function Page({ params }: Args) {
   if (!page && slug === 'home') {
     // home ainda não publicada no painel: nunca uma página em branco
     return (
-      <div className="container flex min-h-[60vh] flex-col justify-center gap-6 py-10">
+      <div className="container flex min-h-[60dvh] flex-col justify-center gap-6 py-10">
         <h1 className="sr-only">{brand.name}</h1>
         <EmptyState
           title="Loja em preparação"

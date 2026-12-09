@@ -16,18 +16,6 @@
 
 /* Breakpoints: só os padrões do Tailwind (docs/04-frontend/layout.md, Layout 1). */
 
-@layer base {
-  h1,
-  h2,
-  h3,
-  h4,
-  h5,
-  h6 {
-    font-weight: unset;
-    font-size: unset;
-  }
-}
-
 /* Largura das páginas: fluida até `container-loja` (1240px), centralizada. */
 @utility container {
   width: 100%;
@@ -40,10 +28,25 @@
   }
 }
 
-/* Conteúdo do CMS (prose): cores dos tokens. */
+/* Conteúdo do CMS (prose): todas as cores do plugin por token (sem a paleta slate dele). */
 @utility prose {
   --tw-prose-body: var(--color-texto-primario);
   --tw-prose-headings: var(--color-texto-primario);
+  --tw-prose-lead: var(--color-texto-secundario);
+  --tw-prose-links: var(--color-texto-primario);
+  --tw-prose-bold: var(--color-texto-primario);
+  --tw-prose-counters: var(--color-texto-secundario);
+  --tw-prose-bullets: var(--color-texto-secundario);
+  --tw-prose-hr: var(--color-borda-padrao);
+  --tw-prose-quotes: var(--color-texto-primario);
+  --tw-prose-quote-borders: var(--color-borda-enfase);
+  --tw-prose-captions: var(--color-texto-secundario);
+  --tw-prose-kbd: var(--color-texto-primario);
+  --tw-prose-code: var(--color-texto-primario);
+  --tw-prose-pre-code: var(--color-texto-inverso);
+  --tw-prose-pre-bg: var(--color-superficie-inversa);
+  --tw-prose-th-borders: var(--color-borda-enfase);
+  --tw-prose-td-borders: var(--color-borda-padrao);
 
   & :where(h1):not(:where([class~='not-prose'] *)) {
     font-size: var(--text-3xl);
@@ -172,7 +175,9 @@
   * {
     @apply border-border;
   }
+  /* Cor, fundo e fonte vêm de tokens.css. A página ocupa a tela toda (`dvh`: a barra do
+     navegador do celular não corta), e o `<main>` cresce: o rodapé fica embaixo. */
   body {
-    @apply bg-background text-foreground min-h-[100vh] flex flex-col;
+    @apply flex min-h-dvh flex-col;
   }
 }

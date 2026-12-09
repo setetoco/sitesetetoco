@@ -86,7 +86,7 @@ function BarButton({
       size="clear"
       aria-label={label}
       onClick={onClick}
-      className="group relative h-full w-11 text-texto-inverso no-underline focus-visible:outline-offset-[-2px] hover:text-texto-inverso after:absolute after:inset-x-0 after:top-0 after:h-11"
+      className="group relative h-full w-11 text-texto-inverso no-underline focus-visible:-outline-offset-2 hover:text-texto-inverso after:absolute after:inset-x-0 after:top-0 after:h-11"
     >
       <span className="grid size-6.5 place-items-center rounded-pill opacity-70 transicao-suave group-hover:bg-borda-sobre-inverso group-hover:opacity-100 group-focus-visible:opacity-100">
         <Icon name={icon} />

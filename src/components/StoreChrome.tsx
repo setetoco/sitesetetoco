@@ -44,7 +44,7 @@ export function StoreChrome({ header, footer, checkoutHeader, checkoutFooter, ch
       <main
         id="conteudo"
         tabIndex={-1}
-        className={cn('focus:outline-none', checkout && CHECKOUT_BACKGROUND)}
+        className={cn('flex-1 focus:outline-none', checkout && CHECKOUT_BACKGROUND)}
       >
         {children}
       </main>

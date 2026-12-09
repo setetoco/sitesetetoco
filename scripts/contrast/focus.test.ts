@@ -49,7 +49,7 @@ describe('weakFocusClasses', () => {
 describe('weakFocusLines', () => {
   test('a exceção vale só para a linha exata, não para o arquivo', () => {
     const fonte = [
-      "className={cn('focus:outline-none', checkout && CHECKOUT_BACKGROUND)}",
+      "className={cn('flex-1 focus:outline-none', checkout && CHECKOUT_BACKGROUND)}",
       '<button className="focus:outline-none">Comprar</button>',
     ].join('\n')
     expect(weakFocusLines('src/components/StoreChrome.tsx', fonte)).toEqual([

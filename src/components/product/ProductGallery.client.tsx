@@ -72,8 +72,8 @@ export function ProductGallery({ photos, activeOptionIds, productName }: Props) 
             {/* Sem descrição: o nome do produto e a foto (com alt) bastam. */}
             <DialogContent aria-describedby={undefined} className="sm:max-w-3xl">
               <DialogTitle className="pr-10 text-balance">{productName}</DialogTitle>
-              {/* A foto inteira cabe na altura da tela (90vh menos título e respiros). */}
-              <div className="mx-auto w-full max-w-[calc(90vh-7rem)]">
+              {/* A foto inteira cabe na altura da tela (90dvh menos título e respiros). */}
+              <div className="mx-auto w-full max-w-[calc(90dvh-7rem)]">
                 <StoreImage
                   usage="productZoom"
                   image={photo.image}

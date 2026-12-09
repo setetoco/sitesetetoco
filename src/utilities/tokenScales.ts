@@ -93,7 +93,6 @@ export const TOKEN_SCALES = {
     'destaque-hover',
     'selecionado',
     'halo',
-    'contorno-sobre-inverso',
   ],
   container: ['loja', 'estreito', 'leitura'],
   aspect: ['produto', 'categoria', 'blog'],

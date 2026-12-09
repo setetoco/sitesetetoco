@@ -142,7 +142,6 @@
   /* halo dourado de campo focado e busca em hover; o anel `foco` segue por cima */
   --shadow-halo: 0 0 0 3px rgb(192 138 45 / 0.2);
   /* fio claro por dentro de um bloco escuro (miniatura sobre fundo escuro) */
-  --shadow-contorno-sobre-inverso: inset 0 0 0 1px rgb(250 247 241 / 0.25);
 
   /* ===== PROPORÇÃO DE FOTO (docs/04-frontend/imagens.md, Fotos) =====
      A caixa reserva o espaço antes da foto chegar: nada pula (CLS). */
@@ -217,10 +216,8 @@
 html {
   scroll-padding-top: var(--spacing-altura-cabecalho-movel);
   scroll-padding-bottom: var(--altura-barra-fixa, 0px);
-}
 
-@media (min-width: 1024px) {
-  html {
+  @variant lg {
     scroll-padding-top: calc(
       var(--spacing-altura-cabecalho) + var(--spacing-altura-menu-categorias)
     );
@@ -316,7 +313,9 @@ html {
 
 /* Transição de microinteração, sempre pelos tokens. */
 @utility transicao-suave {
-  transition-property: transform, border-color, background-color, color, opacity;
+  /* No Tailwind 4, translate-*, scale-* e rotate-* usam as propriedades próprias, não `transform`. */
+  transition-property:
+    transform, translate, scale, rotate, box-shadow, border-color, background-color, color, opacity;
   transition-duration: var(--duracao-media);
   transition-timing-function: var(--ease-padrao);
 }

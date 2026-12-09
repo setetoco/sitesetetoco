@@ -13,7 +13,7 @@ function Checkbox({ className, ...props }: React.ComponentProps<typeof CheckboxP
       className={cn(
         // Área de toque de 48 px sem aumentar o visual (16 px + 16 px de cada lado; ≥ 44 com folga).
         "relative after:absolute after:-inset-4 after:content-['']",
-        'peer border-input data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground data-[state=checked]:border-primary aria-invalid:border-destructive size-4 shrink-0 rounded-miudo border transition-shadow disabled:cursor-not-allowed disabled:border-dashed disabled:border-borda-enfase disabled:bg-superficie-elevada',
+        'peer border-input data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground data-[state=checked]:border-primary aria-invalid:border-destructive size-4 shrink-0 rounded-miudo border transition-shadow duration-(--duracao-curta) ease-(--ease-padrao) disabled:cursor-not-allowed disabled:border-dashed disabled:border-borda-enfase disabled:bg-superficie-elevada',
         className,
       )}
       {...props}

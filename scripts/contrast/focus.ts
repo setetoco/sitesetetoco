@@ -51,7 +51,7 @@ export function weakFocusClasses(source: string): string[] {
 /** Exceções com motivo, pela linha inteira. Nada interativo entra aqui. */
 const EXCEPTIONS: ReadonlySet<string> = new Set([
   // `<main id="conteudo">` de StoreChrome: alvo do link "Ir para o conteúdo", não é controle
-  "className={cn('focus:outline-none', checkout && CHECKOUT_BACKGROUND)}",
+  "className={cn('flex-1 focus:outline-none', checkout && CHECKOUT_BACKGROUND)}",
 ])
 
 /** `outline: none|0`, `outline-style: none`, `outline-width: 0`, `outline-color: transparent` (CSS ou estilo inline). */

@@ -209,7 +209,7 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
           event.preventDefault()
           returnFocus.current?.focus()
         }}
-        className="top-0 left-0 flex h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 bg-superficie-cartao p-0 text-texto-primario sm:max-w-none lg:top-[9vh] lg:left-1/2 lg:h-auto lg:max-h-[76vh] lg:w-160 lg:-translate-x-1/2 lg:rounded-cartao lg:border lg:border-borda-padrao"
+        className="top-0 left-0 flex h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 bg-superficie-cartao p-0 text-texto-primario sm:max-w-none lg:top-[9dvh] lg:left-1/2 lg:h-auto lg:max-h-[76dvh] lg:w-160 lg:-translate-x-1/2 lg:rounded-cartao lg:border lg:border-borda-padrao"
       >
         <DialogTitle className="sr-only">Busca de produtos</DialogTitle>
         <form

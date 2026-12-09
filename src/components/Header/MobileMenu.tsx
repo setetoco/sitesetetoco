@@ -122,7 +122,7 @@ export function MobileMenu({
           {label}
           <Icon
             name="chevronDown"
-            className={cn('ml-auto opacity-40 transicao-suave', isExpanded && 'rotate-180')}
+            className={cn('ml-auto text-texto-secundario transicao-suave', isExpanded && 'rotate-180')}
           />
         </Button>
         <div id={subId} hidden={!isExpanded} className="relative bg-superficie-cartao">

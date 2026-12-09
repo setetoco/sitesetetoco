@@ -350,4 +350,40 @@ export const USAGE_PAIRS: readonly UsagePair[] = [
     background: 'feedback-sucesso-texto',
     kind: 'ui',
   },
+  {
+    name: 'destaque forte como borda e anel sobre cartão (opção escolhida: frete, pagamento)',
+    foreground: 'acao-destaque-forte',
+    background: 'superficie-cartao',
+    kind: 'ui',
+  },
+  {
+    name: 'anel de foco sobre o realce escuro (controles do hero, botão do menu no hover)',
+    foreground: 'foco-inverso',
+    background: 'superficie-inversa-realce',
+    kind: 'ui',
+  },
+  {
+    name: 'anel de foco sobre fundo de sucesso (aviso e selo)',
+    foreground: 'foco',
+    background: 'feedback-sucesso-fundo',
+    kind: 'ui',
+  },
+  {
+    name: 'anel de foco sobre fundo de aviso',
+    foreground: 'foco',
+    background: 'feedback-aviso-fundo',
+    kind: 'ui',
+  },
+  {
+    name: 'anel de foco sobre fundo de informação',
+    foreground: 'foco',
+    background: 'feedback-info-fundo',
+    kind: 'ui',
+  },
+  {
+    name: 'texto primário sobre a borda padrão (chip da busca no hover)',
+    foreground: 'texto-primario',
+    background: 'borda-padrao',
+    kind: 'text',
+  },
 ]
