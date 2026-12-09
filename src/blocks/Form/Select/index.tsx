@@ -15,20 +15,8 @@ import {
 import { errorOf, fieldId, REQUIRED } from '../messages'
 import { Width } from '../Width'
 
-type Option = { label: string; value: string }
-
-type OptionSelectProps = {
-  name: string
-  label?: string
-  options: Option[]
-  required?: boolean
-  width?: number | string
-  control: Control<FieldValues>
-  errors: FieldErrors<FieldValues>
-}
-
-/** Caixa de escolha do formulário do painel (escolha, país, estado): erro ligado ao controle. */
-export function OptionSelect({
+/** Caixa de escolha do formulário do painel: erro ligado ao controle. */
+export function Select({
   name,
   control,
   errors,
@@ -36,7 +24,7 @@ export function OptionSelect({
   options,
   required,
   width,
-}: OptionSelectProps) {
+}: SelectField & { control: Control<FieldValues>; errors: FieldErrors<FieldValues> }) {
   return (
     <Width width={width}>
       <FieldShell id={fieldId(name)} label={label || name} error={errorOf(errors, name)}>
@@ -68,10 +56,4 @@ export function OptionSelect({
       </FieldShell>
     </Width>
   )
-}
-
-export function Select(
-  props: SelectField & { control: Control<FieldValues>; errors: FieldErrors<FieldValues> },
-) {
-  return <OptionSelect {...props} />
 }

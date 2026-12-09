@@ -82,6 +82,22 @@ describe('publicForm', () => {
   test('formulário apagado: nada (o bloco some)', async () => {
     expect(await publicForm(2_000_000_000)).toBeNull()
   })
+
+  test('formulário apagado com a página publicada (a relação vira null no banco): nada, sem erro', async () => {
+    expect(await publicForm(null)).toBeNull()
+  })
+})
+
+describe('campos do formulário no painel', () => {
+  test('sem País e Estado: a loja vende só no Brasil (as listas eram do modelo americano)', async () => {
+    const forms = (await config).collections.find((collection) => collection.slug === 'forms')
+    const fields = forms?.fields.find((field) => 'name' in field && field.name === 'fields')
+    const slugs = fields && 'blocks' in fields ? fields.blocks.map((block) => block.slug) : []
+
+    expect(slugs).toContain('text')
+    expect(slugs).not.toContain('country')
+    expect(slugs).not.toContain('state')
+  })
 })
 
 describe('FormBlockServer', () => {

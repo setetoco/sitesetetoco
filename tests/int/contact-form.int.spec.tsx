@@ -66,8 +66,6 @@ describe('formulário de contato', () => {
 
   test.each([
     ['caixa de escolha', { blockType: 'select', name: 'email', label: 'Assunto', options: [{ label: 'Dúvida', value: 'duvida' }] }],
-    ['país', { blockType: 'country', name: 'email', label: 'País' }],
-    ['estado', { blockType: 'state', name: 'email', label: 'Estado' }],
     ['checkbox', { blockType: 'checkbox', name: 'email', label: 'Aceito' }],
   ])('%s obrigatório vazio: erro ligado ao controle, id sem colidir com a página', async (_, field) => {
     render(

@@ -1,7 +1,7 @@
 import type { FormFieldBlock } from '@payloadcms/plugin-form-builder/types'
 
 /** Campos de texto livre ou de escolha: começam no valor padrão do painel ou vazios. */
-const TEXT_START = new Set(['country', 'email', 'select', 'state', 'text', 'textarea'])
+const TEXT_START = new Set(['email', 'select', 'text', 'textarea'])
 
 /**
  * Valores iniciais do formulário do painel. Campo sem valor próprio (mensagem,

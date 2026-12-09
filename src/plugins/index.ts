@@ -107,6 +107,9 @@ export const plugins: Plugin[] = [
   formBuilderPlugin({
     fields: {
       payment: false,
+      // Loja só no Brasil: as listas do plugin são países em inglês e estados dos EUA.
+      country: false,
+      state: false,
     },
     formSubmissionOverrides: {
       labels: { singular: 'Envio de formulário', plural: 'Envios de formulário' },
