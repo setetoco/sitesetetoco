@@ -7,6 +7,7 @@ import { FormProvider, useForm } from 'react-hook-form'
 
 import { RichText } from '@/components/RichText'
 import { Button } from '@/components/ui/button'
+import { TOO_MANY_REQUESTS } from '@/lib/rateLimit/messages'
 
 import { buildInitialFormState } from './buildInitialFormState'
 import { fields } from './fields'
@@ -40,7 +41,8 @@ export function FormBlock({ enableIntro, form, introContent }: FormBlockType) {
     register,
   } = formMethods
   const [hasSubmitted, setHasSubmitted] = useState(false)
-  const [failed, setFailed] = useState(false)
+  /** O aviso da falha do envio: o limite por IP (429) tem a frase dele. */
+  const [failed, setFailed] = useState<string | null>(null)
   const router = useRouter()
   const confirmation = useRef<HTMLDivElement>(null)
 
@@ -50,7 +52,7 @@ export function FormBlock({ enableIntro, form, introContent }: FormBlockType) {
   }, [hasSubmitted])
 
   const onSubmit = async (data: Data) => {
-    setFailed(false)
+    setFailed(null)
     try {
       const response = await fetch('/api/form-submissions', {
         body: JSON.stringify({
@@ -61,13 +63,13 @@ export function FormBlock({ enableIntro, form, introContent }: FormBlockType) {
         method: 'POST',
       })
       if (!response.ok) {
-        setFailed(true)
+        setFailed(response.status === 429 ? TOO_MANY_REQUESTS : SEND_FAILED)
         return
       }
       setHasSubmitted(true)
       if (confirmationType === 'redirect' && redirect?.url) router.push(redirect.url)
     } catch {
-      setFailed(true)
+      setFailed(SEND_FAILED)
     }
   }
 
@@ -85,7 +87,7 @@ export function FormBlock({ enableIntro, form, introContent }: FormBlockType) {
           )}
           {/* presente desde o 1º desenho: o leitor de tela anuncia quando o aviso entra */}
           <p role="alert" className="text-sm text-feedback-erro-texto empty:hidden">
-            {failed ? SEND_FAILED : ''}
+            {failed ?? ''}
           </p>
           {!hasSubmitted && (
             <form id={String(formID)} noValidate onSubmit={handleSubmit(onSubmit)}>

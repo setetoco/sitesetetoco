@@ -180,6 +180,20 @@ describe('formulário de contato', () => {
     expect(document.body.textContent).not.toMatch(/500|Internal|Something/)
   })
 
+  test('limite por IP (429): a frase do limite, a mesma do resto da loja', async () => {
+    fetchMock.mockResolvedValue(Response.json({ errors: [] }, { status: 429 }))
+    renderForm()
+    fill('Nome', 'Ana')
+    fill('E-mail', 'ana@example.com')
+    fill('Mensagem', 'Oi')
+    await submit()
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe(
+        'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.',
+      ),
+    )
+  })
+
   test('enviado: mostra a confirmação do painel', async () => {
     fetchMock.mockResolvedValue(Response.json({ id: 1 }, { status: 201 }))
     renderForm()
