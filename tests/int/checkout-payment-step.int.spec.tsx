@@ -67,6 +67,7 @@ const VELA: CartLineData = {
   variantId: 21,
   title: 'Vela de 7 dias',
   category: 'Velas',
+  categoryIcon: null,
   variantLabel: 'Cor: Branca',
   href: '/produto/vela-de-7-dias?variacao=branca',
   photo: null,

@@ -47,7 +47,7 @@ const product = (overrides: Record<string, unknown> = {}) => ({
   slug: 'vela',
   enableVariants: false,
   inventory: 5,
-  categories: [{ id: 40, title: 'Velas', slug: 'velas' }],
+  categories: [{ id: 40, title: 'Velas', slug: 'velas', icon: 'candle' }],
   gallery: [{ image: media(50, 'vela-1') }, { image: media(51, 'vela-2') }],
   ...overrides,
 })
@@ -99,6 +99,8 @@ describe('toCartLines', () => {
       productId: 3,
       title: 'Vela de sete dias',
       category: 'Velas',
+      // o desenho da categoria: o substituto da miniatura quando falta foto
+      categoryIcon: 'candle',
       variantLabel: null,
       href: '/produto/vela',
       photo: { publicId: 'vela-1', alt: 'Foto 50' },
@@ -163,6 +165,7 @@ describe('toCartLines', () => {
       productId: 3,
       title: null,
       category: null,
+      categoryIcon: null,
       variantLabel: null,
       href: null,
       photo: null,
@@ -480,7 +483,7 @@ describe('cartFetchQuery no banco', () => {
     await setPublicId(`linhas-${stamp}`)
     const category = await payload.create({
       collection: 'categories',
-      data: { title: `Velas linhas ${stamp}`, slug: `velas-linhas-${stamp}` },
+      data: { title: `Velas linhas ${stamp}`, slug: `velas-linhas-${stamp}`, icon: 'candle' },
       context,
     })
     const type = async (label: string) =>
@@ -554,6 +557,7 @@ describe('cartFetchQuery no banco', () => {
       status: 'ok',
       title: `Vela linhas ${stamp}`,
       category: `Velas linhas ${stamp}`,
+      categoryIcon: 'candle',
       variantLabel: 'Cor: Branca · Tamanho: Grande',
       href: `/produto/vela-linhas-${stamp}?variacao=branca_grande`,
       photo: { publicId: `linhas-${stamp}`, alt: 'Foto das linhas do carrinho' },

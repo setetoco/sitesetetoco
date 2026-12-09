@@ -1,6 +1,7 @@
 import configPromise from '@payload-config'
 import { getPayload } from 'payload'
 
+import type { IconName } from '@/components/ui/icon'
 import type { StoreImageData } from '@/lib/imageUsages'
 import { getCatalogSettings } from '@/lib/catalog/getCatalogSettings'
 import { getCatalog } from '@/lib/catalog/load'
@@ -21,6 +22,8 @@ type Suggestion = {
   cents: number
   priceFrom: boolean
   image?: StoreImageData
+  /** Desenho da 1ª categoria: o substituto da miniatura sem foto. */
+  categoryIcon?: IconName
 }
 
 /** `total`: os achados da `/shop?q=` (o "Ver todos os N resultados"). */
@@ -50,12 +53,15 @@ export async function searchSuggestions(q: string): Promise<SearchSuggestions> {
 
   return {
     total,
-    items: items.slice(0, MAX_SUGGESTIONS).map(({ slug, title, cents, hasVariants, image }) => ({
-      slug,
-      title,
-      cents,
-      priceFrom: hasVariants,
-      ...(image ? { image } : {}),
-    })),
+    items: items
+      .slice(0, MAX_SUGGESTIONS)
+      .map(({ slug, title, cents, hasVariants, image, categoryIcon }) => ({
+        slug,
+        title,
+        cents,
+        priceFrom: hasVariants,
+        ...(image ? { image } : {}),
+        ...(categoryIcon ? { categoryIcon } : {}),
+      })),
   }
 }

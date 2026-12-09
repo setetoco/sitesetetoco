@@ -18,3 +18,10 @@ export const CATEGORY_ICONS = {
 
 /** Categoria sem ícone escolhido usa o heptagrama da marca. */
 export const DEFAULT_CATEGORY_ICON: IconName = 'heptagram'
+
+/**
+ * O desenho de uma categoria (o ícone escolhido no painel, ou o heptagrama): a
+ * fileira e o menu o mostram, e o substituto da foto do produto também.
+ */
+export const categoryIcon = (icon: IconName | null | undefined): IconName =>
+  icon ?? DEFAULT_CATEGORY_ICON

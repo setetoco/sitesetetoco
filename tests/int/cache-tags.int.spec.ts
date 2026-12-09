@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { Categories } from '@/collections/Categories'
 import { Materials } from '@/collections/Materials'
 import { Media } from '@/collections/Media'
+import { Orixas } from '@/collections/Orixas'
 import { Catalog } from '@/globals/Catalog'
 import { Footer } from '@/globals/Footer'
 import { revalidateStoreTag, revalidateTags } from '@/lib/cacheTags'
@@ -67,8 +68,19 @@ describe('revalidateTags', () => {
       }
       return vi.mocked(revalidateTag).mock.calls.map(([tag]) => tag)
     }
-    expect(tagsOf(Categories.hooks?.afterChange)).toEqual(['catalog', 'categories'])
-    expect(tagsOf(Categories.hooks?.afterDelete)).toEqual(['catalog', 'categories'])
+    // a vitrine da home guarda o nome e o desenho da categoria e o nome do Orixá do card
+    expect(tagsOf(Categories.hooks?.afterChange)).toEqual([
+      'catalog',
+      'categories',
+      'home-showcase',
+    ])
+    expect(tagsOf(Categories.hooks?.afterDelete)).toEqual([
+      'catalog',
+      'categories',
+      'home-showcase',
+    ])
+    expect(tagsOf(Orixas.hooks?.afterChange)).toEqual(['catalog', 'home-showcase'])
+    expect(tagsOf(Orixas.hooks?.afterDelete)).toEqual(['catalog', 'home-showcase'])
     expect(tagsOf(Materials.hooks?.afterChange)).toEqual(['catalog'])
     expect(tagsOf(Materials.hooks?.afterDelete)).toEqual(['catalog'])
     expect(tagsOf(Media.hooks?.afterDelete)).toEqual(['catalog', 'home-showcase'])

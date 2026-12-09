@@ -600,8 +600,10 @@ describe('ProductCard', () => {
     expect(heading.className.split(' ')).toContain('break-words')
     // Altura de 2 linhas reservada: os cards de uma linha seguem alinhados.
     expect(heading.className.split(' ')).toContain('min-h-[2lh]')
-    // Em 2 linhas, a última não fica com uma palavra só (baseline-ui: títulos com text-balance).
-    expect(heading.className.split(' ')).toContain('text-balance')
+    // A última linha não fica com uma palavra só (text-pretty), sem quebrar cedo com espaço
+    // sobrando, como o text-balance fazia ("Kit velas de 7 dias / — todas as linhas").
+    expect(heading.className.split(' ')).toContain('text-pretty')
+    expect(heading.className.split(' ')).not.toContain('text-balance')
     expect(link.className.split(' ')).toContain('block')
   })
 
@@ -612,6 +614,25 @@ describe('ProductCard', () => {
     expect(category.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(link.className).toContain('after:absolute')
     expect(link.className).toContain('after:inset-0')
+  })
+
+  test('com a linha (Orixá): "Guias · Oxalá" acima do nome, como o card do protótipo', () => {
+    render(
+      <ProductCard
+        name="Guia de Oxalá"
+        category="Guias"
+        line="Oxalá"
+        href="/p/guia"
+        cents={4590}
+      />,
+    )
+    expect(screen.getByText('Guias · Oxalá')).toBeTruthy()
+  })
+
+  test('sem foto: o substituto mostra o desenho da categoria', () => {
+    render(<ProductCard name="Guia de Oxalá" categoryIcon="beads" href="/p/guia" cents={4590} />)
+    const fallback = screen.getByRole('img', { name: 'Guia de Oxalá' })
+    expect(fallback.querySelector('svg')?.classList.contains('lucide-beads')).toBe(true)
   })
 
   test('"Adicionar ao carrinho" é marrom e fica fora do link (clique não cai no link)', () => {

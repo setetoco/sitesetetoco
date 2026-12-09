@@ -1,5 +1,7 @@
 import type { PopulateType, SelectType } from 'payload'
 
+import type { IconName } from '@/components/ui/icon'
+import { categoryIcon } from '@/lib/categoryIcons'
 import type { StoreImageData } from '@/lib/imageUsages'
 import { slugifyPt } from '@/lib/slug'
 import { formatCount } from '@/lib/locale'
@@ -83,6 +85,8 @@ export type CartLineData = {
   title: string | null
   /** Nome da 1ª categoria do produto. */
   category: string | null
+  /** Desenho da 1ª categoria: o substituto da miniatura sem foto (sem categoria, a caixa neutra). */
+  categoryIcon: IconName | null
   /** "Cor: Branca · Tamanho: Grande", na ordem dos tipos do produto. */
   variantLabel: string | null
   href: string | null
@@ -196,6 +200,7 @@ function toCartLine(
       status: 'unreadable',
       title: null,
       category: null,
+      categoryIcon: null,
       variantLabel: null,
       href: null,
       photo: null,
@@ -205,6 +210,7 @@ function toCartLine(
   }
 
   const unitCents = forSaleUnitCents(product, { id: variantId, doc: variant })
+  const firstCategory = objectOf(product.categories?.[0])
   const details = variant ? variantDetails(product, variant) : null
   return {
     ...base,
@@ -215,7 +221,8 @@ function toCartLine(
           ? 'overStock'
           : 'ok',
     title: product.title,
-    category: objectOf(product.categories?.[0])?.title ?? null,
+    category: firstCategory?.title ?? null,
+    categoryIcon: firstCategory ? categoryIcon(firstCategory.icon) : null,
     variantLabel: details?.label ?? null,
     href: productHref(product.slug, details?.value),
     photo: photoOf(product, variant),

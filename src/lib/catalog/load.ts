@@ -2,7 +2,9 @@ import configPromise from '@payload-config'
 import { unstable_cache } from 'next/cache'
 import { getPayload, type Payload } from 'payload'
 
+import type { IconName } from '@/components/ui/icon'
 import type { CatalogData, CatalogItem, FacetKey, Taxonomy } from '@/lib/catalog/types'
+import { categoryIcon } from '@/lib/categoryIcons'
 import {
   findPublishedVariants,
   groupVariantsByProduct,
@@ -52,7 +54,11 @@ export async function loadCatalog(payload: Payload): Promise<CatalogData> {
       pagination: false,
       depth: 0,
       sort: ['createdAt', 'id'],
-      select: { title: true, slug: true },
+      // a categoria leva também o desenho (o substituto da foto no card)
+      select:
+        collection === 'categories'
+          ? { title: true, slug: true, icon: true }
+          : { title: true, slug: true },
     })
   const [products, variants, ...taxonomies] = await Promise.all([
     payload.find({
@@ -98,10 +104,18 @@ export async function loadCatalog(payload: Payload): Promise<CatalogData> {
 
   const lists = {} as Record<FacetKey, Taxonomy[]>
   const slugOf = {} as Record<FacetKey, Map<number, string>>
-  const categoryTitle = new Map<number, string>()
+  const categoryOf = new Map<number, { title: string; icon: IconName }>()
+  const orixaTitle = new Map<number, string>()
   FACET_KEYS.forEach((key, index) => {
     const rows = taxonomies[index]!.docs
-    if (key === 'categoria') for (const row of rows) categoryTitle.set(row.id, row.title)
+    // `in`, não cast: se o campo `icon` sair da categoria, o tsc reprova aqui
+    if (key === 'categoria')
+      for (const row of rows)
+        categoryOf.set(row.id, {
+          title: row.title,
+          icon: categoryIcon('icon' in row ? row.icon : undefined),
+        })
+    if (key === 'linha') for (const row of rows) orixaTitle.set(row.id, row.title)
     const withSlug = rows.flatMap((row) =>
       row.slug ? [{ id: row.id, slug: row.slug, title: row.title }] : [],
     )
@@ -124,7 +138,9 @@ export async function loadCatalog(payload: Payload): Promise<CatalogData> {
       })
     }
     const firstCategory = idOf(doc.categories?.[0])
-    const title = firstCategory === undefined ? undefined : categoryTitle.get(firstCategory)
+    const category = firstCategory === undefined ? undefined : categoryOf.get(firstCategory)
+    const firstOrixa = idOf(doc.orixas?.[0])
+    const line = firstOrixa === undefined ? undefined : orixaTitle.get(firstOrixa)
     const photo = doc.gallery?.[0]?.image
     items.push({
       id: doc.id,
@@ -134,7 +150,8 @@ export async function loadCatalog(payload: Payload): Promise<CatalogData> {
       hasVariants: doc.enableVariants === true,
       inStock: productInStock(doc, variantInStock),
       createdAt: doc.createdAt,
-      ...(title ? { categoryTitle: title } : {}),
+      ...(category ? { categoryTitle: category.title, categoryIcon: category.icon } : {}),
+      ...(line ? { line } : {}),
       ...(photo && typeof photo === 'object' && photo.cloudinaryPublicId
         ? { image: { publicId: photo.cloudinaryPublicId, alt: photo.alt } }
         : {}),

@@ -23,8 +23,12 @@ const ICON_LABELS: Record<(typeof CATEGORY_ICONS)[keyof typeof CATEGORY_ICONS], 
   beads: 'Contas',
 }
 
-/** Filtros do catálogo (`getCatalog`, tag `catalog`); menu, fileira da home e rodapé (`getCategories`, tag `categories`). */
-const revalidateCategories = revalidateTags('catalog', 'categories')
+/**
+ * Filtros e cards do catálogo (`getCatalog`, tag `catalog`); menu, fileira da home e rodapé
+ * (`getCategories`, tag `categories`); cards da vitrine da home, com o nome e o desenho da
+ * categoria (`getShowcase`, tag `home-showcase`).
+ */
+const revalidateCategories = revalidateTags('catalog', 'categories', 'home-showcase')
 
 export const Categories: CollectionConfig = {
   slug: 'categories',

@@ -77,7 +77,7 @@ const product = (overrides: Partial<ViewData> = {}): ViewData => ({
   groups: [COR],
   variants: [verde, azul],
   gallery: [],
-  category: { title: 'Velas', slug: 'velas' },
+  category: { title: 'Velas', slug: 'velas', icon: 'candle' },
   materials: [],
   weightGrams: null,
   dimensionsCm: null,
@@ -207,6 +207,15 @@ describe('cabeçalho da compra', () => {
     const heading = screen.getByRole('heading', { level: 1, name: 'Vela de 7 dias' })
     const line = screen.getByText('Velas')
     expect(line.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  test('sem foto: a galeria mostra o desenho da categoria; sem categoria, a caixa neutra', () => {
+    const { unmount } = renderView(<ProductView data={product()} initialVariantId={7} />)
+    const main = () => screen.getAllByRole('img', { name: 'Vela de 7 dias' })[0]!
+    expect(main().querySelector('svg')?.classList.contains('lucide-candle')).toBe(true)
+    unmount()
+    renderView(<ProductView data={product({ category: null })} initialVariantId={7} />)
+    expect(main().querySelector('svg')?.classList.contains('lucide-package')).toBe(true)
   })
 
   test('sem categoria: sem a linha', () => {

@@ -7,6 +7,7 @@ import type {
 import { revalidatePath } from 'next/cache'
 
 import { catalogList } from '@/collections/catalogList'
+import { revalidateTags } from '@/lib/cacheTags'
 import type { Orixa } from '@/payload-types'
 
 /** O carrossel do hero mostra nome e Trono do Orixá: renomear no painel atualiza a home. */
@@ -19,6 +20,9 @@ const revalidateHomeOnDelete: CollectionAfterDeleteHook<Orixa> = ({ doc, req: { 
   if (!context.disableRevalidate) revalidatePath('/')
   return doc
 }
+
+/** O card da vitrine da home mostra o nome do Orixá ("GUIAS · OXALÁ"; tag `home-showcase`). */
+const revalidateShowcase = revalidateTags('home-showcase')
 
 const list = catalogList({
   slug: 'orixas',
@@ -42,7 +46,7 @@ export const Orixas: CollectionConfig = {
   // os do catálogo (catalogList, inclusive o beforeDelete) e os da home
   hooks: {
     ...list.hooks,
-    afterChange: [...(list.hooks?.afterChange ?? []), revalidateHome],
-    afterDelete: [...(list.hooks?.afterDelete ?? []), revalidateHomeOnDelete],
+    afterChange: [...(list.hooks?.afterChange ?? []), revalidateShowcase, revalidateHome],
+    afterDelete: [...(list.hooks?.afterDelete ?? []), revalidateShowcase, revalidateHomeOnDelete],
   },
 }

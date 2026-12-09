@@ -300,6 +300,19 @@ describe('StoreImage: sem foto ou com falha', () => {
     expect(screen.getByRole('img', { name: 'Vela branca 7 dias' }).tagName).toBe('IMG')
   })
 
+  test('sem foto, com o ícone da categoria: o substituto mostra o desenho dela, não a caixa neutra', () => {
+    render(<StoreImage usage="productCard" fallbackLabel="Guia de Oxalá" fallbackIcon="beads" />)
+    const fallback = screen.getByRole('img', { name: 'Guia de Oxalá' })
+    expect(fallback.querySelector('svg')?.classList.contains('lucide-beads')).toBe(true)
+    expect(fallback.querySelector('.lucide-package')).toBeNull()
+  })
+
+  test('sem foto e sem ícone da categoria: a caixa neutra do uso', () => {
+    render(<StoreImage usage="productCard" fallbackLabel="Guia de Oxalá" />)
+    const fallback = screen.getByRole('img', { name: 'Guia de Oxalá' })
+    expect(fallback.querySelector('svg')?.classList.contains('lucide-package')).toBe(true)
+  })
+
   test('sem foto: substituto com o rótulo, nunca ícone quebrado', () => {
     render(<StoreImage usage="category" fallbackLabel="Velas" />)
     const fallback = screen.getByRole('img', { name: 'Velas' })

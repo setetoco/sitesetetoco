@@ -92,7 +92,10 @@ export async function generateMetadata({ params }: Args): Promise<Metadata> {
   const data = await loadProduct(slug)
   if (!data) notFound()
 
-  const title = data.meta.title ?? `${data.title} | ${brand.name}`
+  // O título do SEO vale inteiro; sem o nome da loja (o seed grava só o do produto), ganha
+  // "| <loja>", como toda página da loja.
+  const seoTitle = data.meta.title ?? data.title
+  const title = seoTitle.includes(brand.name) ? seoTitle : `${seoTitle} | ${brand.name}`
   const description = data.meta.description ?? excerpt(descriptionText(data))
   // Uma página por produto: sem `?variacao`.
   const canonical = productHref(data.slug)

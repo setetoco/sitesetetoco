@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { type ReactNode, useId, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import type { IconName } from '@/components/ui/icon'
 import { toast } from '@/components/ui/sonner'
 import type { ImageUsage, StoreImageData } from '@/lib/imageUsages'
 import { cn } from '@/utilities/cn'
@@ -21,6 +22,10 @@ type Props = {
   /** Produto com variação: "a partir de" antes do preço (o menor preço, `lowestPriceCents`). */
   priceFrom?: boolean
   category?: string
+  /** Linha (Orixá) do produto, ao lado da categoria: "Guias · Oxalá", como o card do protótipo. */
+  line?: string
+  /** Desenho da categoria: o substituto quando falta foto (sem ele, a caixa neutra). */
+  categoryIcon?: IconName
   image?: StoreImageData
   /** Card da 1ª linha da grade (LCP): a foto baixa antes do resto (`StoreImage`). */
   preload?: boolean
@@ -79,6 +84,8 @@ export function ProductCard({
   cents,
   priceFrom = false,
   category,
+  line,
+  categoryIcon,
   image,
   preload = false,
   imageUsage = 'productCard',
@@ -117,7 +124,13 @@ export function ProductCard({
       )}
     >
       <div data-slot="card-media" className={CARD_MEDIA_CLASS}>
-        <StoreImage usage={imageUsage} image={image} fallbackLabel={name} preload={preload} />
+        <StoreImage
+          usage={imageUsage}
+          image={image}
+          fallbackLabel={name}
+          fallbackIcon={categoryIcon}
+          preload={preload}
+        />
         {shownBadge ? (
           // Sem eventos: o clique no selo passa para o link do card.
           <Badge
@@ -130,16 +143,16 @@ export function ProductCard({
         {corner}
       </div>
       <div className="row-start-2 flex flex-col gap-1 p-3 md:p-4">
-        {category ? (
+        {category || line ? (
           <span className="text-xs font-semiforte tracking-marcador text-texto-secundario uppercase">
-            {category}
+            {[category, line].filter(Boolean).join(' · ')}
           </span>
         ) : null}
         {/* Nome inteiro, sem corte (WCAG 1.4.12: com espaçamento de texto maior, um corte
             esconderia parte dele). Reserva 2 linhas para alinhar os cards e pode crescer.
             break-words: palavra mais larga que o card quebra, em vez de sumir sob o
             overflow-hidden do article. */}
-        <h3 className="min-h-[2lh] text-sm font-medio leading-compacta text-balance break-words text-texto-primario md:text-base">
+        <h3 className="min-h-[2lh] text-sm font-medio leading-compacta text-pretty break-words text-texto-primario md:text-base">
           <Link
             id={nameId}
             href={href}

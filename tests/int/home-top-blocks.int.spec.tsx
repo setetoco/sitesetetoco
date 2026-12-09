@@ -143,6 +143,13 @@ describe('categoryIcons: fileira de categorias', () => {
     ])
   })
 
+  test('o desenho da categoria em 32 px no disco (o protótipo usa 34; 24 ficava pequeno)', async () => {
+    categories.get.mockResolvedValue(CATEGORIES)
+    render((await CategoryIconsBlock({ blockType: 'categoryIcons', title: 'Categorias' }))!)
+    const svg = within(screen.getByRole('list')).getAllByRole('link')[0]!.querySelector('svg')!
+    expect(svg.getAttribute('width')).toBe('32')
+  })
+
   test('espaço do protótipo: 4/8 px acima (celular/computador) e 8 px abaixo da fileira', async () => {
     categories.get.mockResolvedValue(CATEGORIES)
     render((await CategoryIconsBlock({ blockType: 'categoryIcons', title: 'Categorias' }))!)
@@ -624,9 +631,10 @@ describe('painel', () => {
     const afterChange = Orixas.hooks?.afterChange ?? []
     const afterDelete = Orixas.hooks?.afterDelete ?? []
     // os do catálogo (catalogList: tag `catalog`, tests/int/catalog-load.int.spec.ts, e o
-    // reíndice da busca, tests/int/search-index.int.spec.ts) e, por último, o da home
-    expect(afterChange).toHaveLength(3)
-    expect(afterDelete).toHaveLength(3)
+    // reíndice da busca, tests/int/search-index.int.spec.ts), o da vitrine (tag `home-showcase`,
+    // tests/int/cache-tags.int.spec.ts) e, por último, o da home
+    expect(afterChange).toHaveLength(4)
+    expect(afterDelete).toHaveLength(4)
     expect(afterChange.at(-1)?.name).toBe('revalidateHome')
     expect(afterDelete.at(-1)?.name).toBe('revalidateHomeOnDelete')
     vi.mocked(revalidatePath).mockClear()

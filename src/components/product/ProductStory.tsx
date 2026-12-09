@@ -7,6 +7,7 @@ import { convertLexicalToPlaintext } from '@payloadcms/richtext-lexical/plaintex
 import type { JSXConvertersFunction } from '@payloadcms/richtext-lexical/react'
 
 import { RichText } from '@/components/RichText'
+import { cn } from '@/utilities/cn'
 
 type Props = {
   description: SerializedEditorState | null
@@ -71,7 +72,8 @@ function hasContent(state: SerializedEditorState | null): state is SerializedEdi
 
 /**
  * "Sobre este produto" e "Uso e cuidados" (a `.desc` e a `.tradicao` de
- * produto.html), em largura de leitura, renderizados no servidor: os textos
+ * produto.html), em largura de leitura; no desktop, lado a lado (empilhadas,
+ * a metade direita da página ficava vazia), renderizados no servidor: os textos
  * longos nunca vão ao navegador como dados. Texto vazio → a seção não aparece.
  * O texto do painel sai com a tipografia da loja (`texto-painel`, globals.css),
  * não com o `prose`, cujas cores de negrito, marcador e citação não são tokens.
@@ -82,7 +84,13 @@ export function ProductStory({ description, usageCare }: Props) {
   if (!showDescription && !showUsage) return null
 
   return (
-    <div className="flex flex-col gap-secao">
+    // as duas: lado a lado no desktop; só uma: a largura de leitura dela, sem coluna vazia
+    <div
+      className={cn(
+        'grid gap-secao',
+        showDescription && showUsage && 'lg:grid-cols-2 lg:items-start lg:gap-10',
+      )}
+    >
       {showDescription ? (
         <section aria-labelledby="sobre-produto" className="max-w-leitura">
           <h2 id="sobre-produto" className={HEADING}>

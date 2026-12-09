@@ -1,5 +1,6 @@
 import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical'
 
+import type { IconName } from '@/components/ui/icon'
 import type { StoreImageData } from '@/lib/imageUsages'
 
 /** Opção de variação que a página oferece (só as usadas por variação publicada). */
@@ -52,7 +53,8 @@ export type ProductPageData = {
   variants: PageVariant[]
   gallery: GalleryPhoto[]
   /** 1ª categoria do produto. */
-  category: { title: string; slug: string } | null
+  /** 1ª categoria; o desenho (`icon`) é o substituto da foto. */
+  category: { title: string; slug: string; icon: IconName } | null
   /** Nomes dos materiais, na ordem do produto. */
   materials: string[]
   weightGrams: number | null

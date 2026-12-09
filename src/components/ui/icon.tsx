@@ -26,7 +26,8 @@ import { cn } from '@/utilities/cn'
 /**
  * Componente único de ícone (docs/04-frontend/design-system.md, Ícones). Só este arquivo importa
  * `lucide-react` (o lint reprova nas pastas base).
- * - 3 tamanhos: sm 16 (dentro de texto e controle), md 20 (aviso), lg 24 (destaque).
+ * - 4 tamanhos: sm 16 (dentro de texto e controle), md 20 (aviso), lg 24 (destaque), xl 32
+ *   (o desenho do disco de categoria, que no protótipo tem 34).
  * - 1 espessura: 1,5 px na tela em qualquer tamanho. O traço do desenho é
  *   calculado (1,5 × 24 / tamanho); o `absoluteStrokeWidth` do Lucide faz o
  *   mesmo, mas fica obsoleto na 1.x. 1,5 px é o peso do protótipo (1.8 no
@@ -34,10 +35,10 @@ import { cn } from '@/utilities/cn'
  * - Ícone próprio entra no catálogo pela grade 24 do Lucide, com 2 px de
  *   respiro, pontas e junções redondas (o `createLucideIcon` aplica tudo).
  */
-export const ICON_SIZES = { sm: 16, md: 20, lg: 24 } as const
+export const ICON_SIZES = { sm: 16, md: 20, lg: 24, xl: 32 } as const
 export const ICON_STROKE_PX = 1.5
 
-const SIZE_CLASS = { sm: 'size-4', md: 'size-5', lg: 'size-6' } as const
+const SIZE_CLASS = { sm: 'size-4', md: 'size-5', lg: 'size-6', xl: 'size-8' } as const
 
 /** Heptagrama {7/3} da marca na grade do Lucide: centro 12, raio 10. */
 function heptagramNode(): IconNode {

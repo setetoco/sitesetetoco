@@ -95,15 +95,15 @@ describe('mudou categoria: a lista cacheada é revalidada', () => {
       collection: 'categories',
       data: { title: `Revalida ${ts}`, slug: `revalida-${ts}` },
     })
-    expect(revalidateTag).toHaveBeenLastCalledWith('categories', 'max')
+    expect(revalidateTag).toHaveBeenCalledWith('categories', 'max')
 
     vi.mocked(revalidateTag).mockClear()
     await payload.update({ collection: 'categories', id: doc.id, data: { icon: 'leaf' } })
-    expect(revalidateTag).toHaveBeenLastCalledWith('categories', 'max')
+    expect(revalidateTag).toHaveBeenCalledWith('categories', 'max')
 
     vi.mocked(revalidateTag).mockClear()
     await payload.delete({ collection: 'categories', id: doc.id })
-    expect(revalidateTag).toHaveBeenLastCalledWith('categories', 'max')
+    expect(revalidateTag).toHaveBeenCalledWith('categories', 'max')
   })
 
   test('com context.disableRevalidate, não revalida', async () => {

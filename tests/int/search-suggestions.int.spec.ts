@@ -69,7 +69,14 @@ const get = (q?: string) => {
 const body = async (response: Response) =>
   (await response.json()) as {
     total: number
-    items: { slug: string; title: string; cents: number; priceFrom: boolean; image?: unknown }[]
+    items: {
+      slug: string
+      title: string
+      cents: number
+      priceFrom: boolean
+      image?: unknown
+      categoryIcon?: string
+    }[]
   }
 
 beforeAll(async () => {
@@ -94,7 +101,14 @@ beforeAll(async () => {
     data: { variantType: type.id, label: 'P', value: 'p' },
     context,
   })
+  const category = await payload.create({
+    collection: 'categories',
+    // a palavra única no nome (não o número: a busca "a <número>" acharia o produto pela categoria)
+    data: { title: `Velas sugestões ${UNIQUE}`, slug: `velas-sugestoes-${stamp}`, icon: 'candle' },
+    context,
+  })
   ids.withVariants = await product('com-variacao', {
+    categories: [category.id],
     enableVariants: true,
     variantTypes: [type.id],
     inventory: 0,
@@ -164,7 +178,7 @@ describe('GET /busca/sugestoes', () => {
     expect(items).toEqual([])
   })
 
-  test('só os campos da paleta: slug, nome, preço "a partir de" e foto', async () => {
+  test('só os campos da paleta: slug, nome, preço "a partir de", foto e o desenho da categoria', async () => {
     const { items } = await body(await get(UNIQUE))
     expect(items[0]).toEqual({
       slug: slugOf.get(ids.withVariants),
@@ -172,6 +186,8 @@ describe('GET /busca/sugestoes', () => {
       cents: 990,
       priceFrom: true,
       image: { publicId: PUBLIC_ID, alt: ALT },
+      // o desenho da categoria: o substituto da miniatura quando falta foto
+      categoryIcon: 'candle',
     })
     expect(items[1]).toEqual({
       slug: slugOf.get(inStock[1]!),

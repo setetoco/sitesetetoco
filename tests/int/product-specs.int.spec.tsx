@@ -202,6 +202,26 @@ describe('ProductStory', () => {
     expect(within(section('Uso e cuidados')!).getByText('Acenda num suporte firme.'))
   })
 
+  test('no desktop, as duas seções lado a lado (a metade direita não fica vazia); no celular, uma embaixo da outra', () => {
+    render(
+      <ProductStory
+        description={richText('Vela de parafina para sete dias.')}
+        usageCare={richText('Acenda num suporte firme.')}
+      />,
+    )
+    const wrapper = section('Sobre este produto')!.parentElement!
+    expect(section('Uso e cuidados')!.parentElement).toBe(wrapper)
+    expect(wrapper.className.split(' ')).toEqual(
+      expect.arrayContaining(['grid', 'gap-secao', 'lg:grid-cols-2', 'lg:items-start']),
+    )
+  })
+
+  test('só uma das seções: largura de leitura inteira, sem a 2ª coluna vazia', () => {
+    render(<ProductStory description={richText('Vela de parafina.')} usageCare={null} />)
+    const wrapper = section('Sobre este produto')!.parentElement!
+    expect(wrapper.className.split(' ')).not.toContain('lg:grid-cols-2')
+  })
+
   test('"Uso e cuidados" termina com a linha fixa da loja', () => {
     render(<ProductStory description={null} usageCare={richText('Acenda num suporte firme.')} />)
     const paragraphs = within(section('Uso e cuidados')!).getAllByRole('paragraph')

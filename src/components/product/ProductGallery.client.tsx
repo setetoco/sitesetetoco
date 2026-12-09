@@ -4,7 +4,7 @@ import { useState } from 'react'
 
 import { StoreImage } from '@/components/store/StoreImage'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { Icon } from '@/components/ui/icon'
+import { Icon, type IconName } from '@/components/ui/icon'
 import type { GalleryPhoto } from '@/lib/product/types'
 import { cn } from '@/utilities/cn'
 
@@ -14,6 +14,8 @@ type Props = {
   activeOptionIds: number[]
   /** Substituto sem foto, nome do zoom e alt de foto sem alt no cadastro. */
   productName: string
+  /** Desenho da categoria no substituto (sem foto); sem ele, a caixa neutra. */
+  fallbackIcon?: IconName
 }
 
 /** 1ª foto da variação; `-1` = ela não tem foto própria. */
@@ -37,7 +39,7 @@ function initialIndex(photos: GalleryPhoto[], optionIds: number[]) {
  * Trocar para uma variação com foto leva a principal à 1ª foto dela; sem foto
  * própria, fica a atual (a que o cliente escolheu, inclusive).
  */
-export function ProductGallery({ photos, activeOptionIds, productName }: Props) {
+export function ProductGallery({ photos, activeOptionIds, productName, fallbackIcon }: Props) {
   const [current, setCurrent] = useState(() => initialIndex(photos, activeOptionIds))
   // Ajuste durante a renderização (sem efeito): só quando a variação muda de fato.
   const variantKey = activeOptionIds.join(',')
@@ -57,6 +59,7 @@ export function ProductGallery({ photos, activeOptionIds, productName }: Props) 
           usage="productMain"
           image={photo?.image}
           fallbackLabel={productName}
+          fallbackIcon={fallbackIcon}
           preload
           fetchPriority="high"
           className="rounded-cartao border border-borda-padrao"
@@ -78,6 +81,7 @@ export function ProductGallery({ photos, activeOptionIds, productName }: Props) 
                   usage="productZoom"
                   image={photo.image}
                   fallbackLabel={productName}
+                  fallbackIcon={fallbackIcon}
                   className="rounded-cartao"
                 />
               </div>
@@ -104,7 +108,12 @@ export function ProductGallery({ photos, activeOptionIds, productName }: Props) 
                     : 'border-borda-padrao hover:border-borda-enfase',
                 )}
               >
-                <StoreImage usage="productThumb" image={item.image} fallbackLabel={productName} />
+                <StoreImage
+                  usage="productThumb"
+                  image={item.image}
+                  fallbackLabel={productName}
+                  fallbackIcon={fallbackIcon}
+                />
               </button>
             </li>
           ))}

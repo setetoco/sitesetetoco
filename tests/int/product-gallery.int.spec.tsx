@@ -62,6 +62,13 @@ describe('foto principal', () => {
     expect(screen.queryByRole('button')).toBeNull()
   })
 
+  test('sem foto: o substituto mostra o desenho da categoria do produto', () => {
+    render(
+      <ProductGallery photos={[]} activeOptionIds={[]} productName={NAME} fallbackIcon="candle" />,
+    )
+    expect(mainPhoto().querySelector('svg')?.classList.contains('lucide-candle')).toBe(true)
+  })
+
   test('foto que falha vira o substituto; trocar de foto tenta de novo', () => {
     render(<ProductGallery photos={FOUR} activeOptionIds={[]} productName={NAME} />)
     fireEvent.error(mainPhoto())

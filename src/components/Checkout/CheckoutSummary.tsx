@@ -94,7 +94,12 @@ function SummaryLine({ line }: { line: CartLineData }) {
       {/* Decorativa para o leitor: o nome e a quantidade estão em texto ao lado. */}
       <div data-slot="checkout-summary-thumb" aria-hidden className="relative size-12 shrink-0">
         <div className="overflow-hidden rounded-controle">
-          <StoreImage usage="cartThumb" image={line.photo ?? undefined} fallbackLabel={name} />
+          <StoreImage
+            usage="cartThumb"
+            image={line.photo ?? undefined}
+            fallbackLabel={name}
+            fallbackIcon={line.categoryIcon ?? undefined}
+          />
         </div>
         <span className="absolute -top-1.5 -right-1.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-pill bg-acao-primaria px-1 text-xs font-semiforte leading-compacta text-texto-sobre-acao">
           {line.quantity}

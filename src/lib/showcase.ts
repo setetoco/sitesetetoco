@@ -2,6 +2,8 @@ import configPromise from '@payload-config'
 import { unstable_cache } from 'next/cache'
 import { getPayload, type Payload } from 'payload'
 
+import type { IconName } from '@/components/ui/icon'
+import { categoryIcon } from '@/lib/categoryIcons'
 import type { StoreImageData } from '@/lib/imageUsages'
 import { saoPauloDayKey } from '@/lib/locale'
 import {
@@ -38,6 +40,10 @@ export type ShowcaseProduct = {
   cents: number
   /** 1ª categoria do produto. */
   category?: string
+  /** Desenho da 1ª categoria (o substituto da foto). */
+  categoryIcon?: IconName
+  /** 1ª linha (Orixá) do produto. */
+  line?: string
   /** 1ª foto da galeria (já no Cloudinary). */
   image?: StoreImageData
   hasVariants: boolean
@@ -99,12 +105,16 @@ function toShowcaseProduct(
   if (cents === null) return null
   const photo = product.gallery?.[0]?.image
   const category = product.categories?.find((c) => typeof c === 'object')
+  const orixa = product.orixas?.find((o) => typeof o === 'object')
   return {
     id: product.id,
     slug: product.slug,
     title: product.title,
     cents,
-    ...(category && typeof category === 'object' ? { category: category.title } : {}),
+    ...(category && typeof category === 'object'
+      ? { category: category.title, categoryIcon: categoryIcon(category.icon) }
+      : {}),
+    ...(orixa && typeof orixa === 'object' ? { line: orixa.title } : {}),
     ...(photo && typeof photo === 'object' && photo.cloudinaryPublicId
       ? { image: { publicId: photo.cloudinaryPublicId, alt: photo.alt } }
       : {}),
@@ -152,10 +162,12 @@ export async function loadShowcase(
         enableVariants: true,
         gallery: true,
         categories: true,
+        orixas: true,
       },
       populate: {
         media: { alt: true, cloudinaryPublicId: true },
-        categories: { title: true },
+        categories: { title: true, icon: true },
+        orixas: { title: true },
       },
     }),
     findPublishedVariants(payload),

@@ -488,7 +488,7 @@ test.describe('/design-system: parte C (estados, layout, ícones, fotos)', () =>
     expect(skip).toBeGreaterThan(toast)
   })
 
-  test('ícones: todo o catálogo em 16, 20 e 24 px, mesmo traço na tela', async ({ page }) => {
+  test('ícones: todo o catálogo em 16, 20, 24 e 32 px, mesmo traço na tela', async ({ page }) => {
     await page.goto(url)
     const icons = page.getByRole('region', { name: 'Ícones' }).locator('svg[data-tamanho]')
     const info = await icons.evaluateAll((els) =>
@@ -497,8 +497,8 @@ test.describe('/design-system: parte C (estados, layout, ícones, fotos)', () =>
         return { px, stroke: (Number(el.getAttribute('stroke-width')) * px) / 24 }
       }),
     )
-    expect(info.length % 3).toBe(0)
-    expect(new Set(info.map((i) => i.px))).toEqual(new Set([16, 20, 24]))
+    expect(info.length % 4).toBe(0)
+    expect(new Set(info.map((i) => i.px))).toEqual(new Set([16, 20, 24, 32]))
     for (const { stroke } of info) expect(stroke).toBeCloseTo(1.5, 5)
   })
 

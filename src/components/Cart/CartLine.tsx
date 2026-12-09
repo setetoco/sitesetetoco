@@ -147,7 +147,12 @@ export function CartLine({ line, index, actions, onRemoved, compact = false }: P
     >
       {/* Decorativa para o leitor: o nome do produto já está no link ao lado. */}
       <div aria-hidden className="overflow-hidden rounded-controle">
-        <StoreImage usage="cartThumb" image={line.photo ?? undefined} fallbackLabel={name} />
+        <StoreImage
+          usage="cartThumb"
+          image={line.photo ?? undefined}
+          fallbackLabel={name}
+          fallbackIcon={line.categoryIcon ?? undefined}
+        />
       </div>
 
       <div className="min-w-0">

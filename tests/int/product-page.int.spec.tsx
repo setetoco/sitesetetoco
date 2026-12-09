@@ -152,7 +152,7 @@ const product = (overrides: Partial<ProductPageData> = {}): ProductPageData => (
     { image: { publicId: 'test/vela-frente', alt: 'Vela verde de frente' }, optionId: null },
     { image: { publicId: 'test/vela-lado', alt: 'Vela de lado' }, optionId: null },
   ],
-  category: { title: 'Velas', slug: 'velas' },
+  category: { title: 'Velas', slug: 'velas', icon: 'candle' },
   materials: [],
   weightGrams: null,
   dimensionsCm: null,
@@ -398,6 +398,14 @@ describe('JSON-LD Product', () => {
 })
 
 describe('metadados', () => {
+  test('título do SEO sem o nome da loja (como o seed grava): a aba ganha "| <loja>", como as outras páginas', async () => {
+    db.cached.mockResolvedValue(
+      product({ meta: { title: 'Vela verde de 7 dias', description: null, image: null } }),
+    )
+    const metadata = await generateMetadata(args('vela-7-dias'))
+    expect(metadata.title).toEqual({ absolute: `Vela verde de 7 dias | ${brand.name}` })
+  })
+
   test('sem SEO preenchido: "<nome> | <loja>", começo da descrição, canonical e a 1ª foto', async () => {
     const metadata = await generateMetadata(args('vela-7-dias', { variacao: 'azul' }))
     expect(metadata.title).toEqual({ absolute: `Vela de 7 dias | ${brand.name}` })
@@ -419,7 +427,7 @@ describe('metadados', () => {
     db.cached.mockResolvedValue(
       product({
         meta: {
-          title: 'Vela verde de 7 dias | Loja',
+          title: `Vela verde de 7 dias | ${brand.name}`,
           description: 'A vela de sete dias.',
           image: {
             url: 'https://res.cloudinary.com/x/seo.jpg',
@@ -431,7 +439,7 @@ describe('metadados', () => {
       }),
     )
     const metadata = await generateMetadata(args('vela-7-dias'))
-    expect(metadata.title).toEqual({ absolute: 'Vela verde de 7 dias | Loja' })
+    expect(metadata.title).toEqual({ absolute: `Vela verde de 7 dias | ${brand.name}` })
     expect(metadata.description).toBe('A vela de sete dias.')
     expect(metadata.openGraph?.images).toEqual([
       { url: 'https://res.cloudinary.com/x/seo.jpg', width: 800, height: 600, alt: 'SEO' },

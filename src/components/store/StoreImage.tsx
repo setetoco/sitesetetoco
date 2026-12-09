@@ -4,7 +4,7 @@ import Image from 'next/image'
 import { CldImage } from 'next-cloudinary'
 import { useCallback, useState } from 'react'
 
-import { Icon } from '@/components/ui/icon'
+import { Icon, type IconName } from '@/components/ui/icon'
 import { IMAGE_USAGES, imageSizes, type ImageUsage, type StoreImageData } from '@/lib/imageUsages'
 import { cn } from '@/utilities/cn'
 
@@ -18,6 +18,8 @@ type Props = {
   image?: StoreImageData
   /** Texto do substituto (ex.: nome do produto) e nome acessível quando não há foto. */
   fallbackLabel: string
+  /** Desenho do substituto no lugar do ícone neutro do uso (ex.: o da categoria do produto). */
+  fallbackIcon?: IconName
   /** Só a foto principal acima da dobra (LCP): baixa antes do resto. */
   preload?: boolean
   /** Só a foto que é o LCP da página: o navegador a busca antes das fontes e do JS. */
@@ -35,6 +37,7 @@ export function StoreImage({
   usage,
   image,
   fallbackLabel,
+  fallbackIcon,
   preload = false,
   fetchPriority,
   className,
@@ -73,14 +76,14 @@ export function StoreImage({
       className={cn('relative w-full overflow-hidden', spec.aspect, className)}
     >
       {!image || failed ? (
-        // Nunca ícone quebrado: superfície elevada + ícone neutro + rótulo,
+        // Nunca ícone quebrado: superfície elevada + ícone (o da categoria ou o neutro) + rótulo,
         // com o mesmo nome acessível que a foto teria.
         <div
           role="img"
           aria-label={image?.alt || fallbackLabel}
           className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-superficie-elevada p-4 text-center text-texto-secundario"
         >
-          <Icon name={spec.icon} size="lg" />
+          <Icon name={fallbackIcon ?? spec.icon} size="lg" />
           <span aria-hidden className="line-clamp-2 text-sm">
             {fallbackLabel}
           </span>

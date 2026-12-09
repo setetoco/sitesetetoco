@@ -74,6 +74,7 @@ export function ProductView({ data, initialVariantId }: Props) {
           photos={data.gallery}
           activeOptionIds={variant?.optionIds ?? []}
           productName={data.title}
+          fallbackIcon={data.category?.icon}
         />
       </div>
 

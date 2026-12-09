@@ -3,6 +3,7 @@ import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical
 import { unstable_cache } from 'next/cache'
 import { getPayload, type Payload, type Where } from 'payload'
 
+import { categoryIcon } from '@/lib/categoryIcons'
 import { slugifyPt } from '@/lib/slug'
 import { idOf } from '@/lib/product/stock'
 import type {
@@ -33,7 +34,9 @@ function dimensions(
 
 const firstCategory = (categories: Product['categories']): ProductPageData['category'] => {
   const first = categories?.[0]
-  return typeof first === 'object' ? { title: first.title, slug: first.slug } : null
+  return typeof first === 'object'
+    ? { title: first.title, slug: first.slug, icon: categoryIcon(first.icon) }
+    : null
 }
 
 /** Imagem do SEO, só com endereço e tamanho (o Open Graph pede os dois). */
@@ -109,7 +112,7 @@ export async function loadProductPage(
         width: true,
         height: true,
       },
-      categories: { title: true, slug: true },
+      categories: { title: true, slug: true, icon: true },
       materials: { title: true },
       variantTypes: { label: true },
       // a opção da foto: só o id (`{}` = nenhum campo além dele)

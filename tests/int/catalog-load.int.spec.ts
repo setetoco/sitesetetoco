@@ -58,7 +58,13 @@ beforeAll(async () => {
     title: string,
     slug: string,
   ) => payload.create({ collection, data: { title, slug }, context }).then((doc) => doc.id)
-  ids.category = await create('categories', `Categoria load ${stamp}`, slugs.category)
+  ids.category = await payload
+    .create({
+      collection: 'categories',
+      data: { title: `Categoria load ${stamp}`, slug: slugs.category, icon: 'beads' },
+      context,
+    })
+    .then((doc) => doc.id)
   ids.orixaFirst = await create('orixas', `Zulu load ${stamp}`, slugs.orixaFirst)
   ids.orixaSecond = await create('orixas', `Alfa load ${stamp}`, slugs.orixaSecond)
   ids.purpose = await create('purposes', `Proteção load ${stamp}`, slugs.purpose)
@@ -195,6 +201,10 @@ describe('loadCatalog: só o que está à venda', () => {
       inStock: true,
       createdAt: expect.any(String),
       categoryTitle: `Categoria load ${stamp}`,
+      // o desenho da categoria, para o substituto quando falta foto
+      categoryIcon: 'beads',
+      // a 1ª linha (Orixá) do produto, na ordem dele: "GUIAS · OXALÁ" no card
+      line: `Alfa load ${stamp}`,
       image: { publicId: `teste/catalogo-${stamp}`, alt: 'Foto do catálogo de teste' },
       terms: {
         // o Orixá sem slug não vira filtro
@@ -210,6 +220,9 @@ describe('loadCatalog: só o que está à venda', () => {
 
   test('sem variação: esgotado é estoque 0', () => {
     expect(item(ids.soldOut)).toMatchObject({ hasVariants: false, inStock: false, cents: 1290 })
+    // sem categoria e sem Orixá: nem desenho de categoria nem linha (fica a caixa neutra)
+    expect(item(ids.soldOut)).not.toHaveProperty('categoryIcon')
+    expect(item(ids.soldOut)).not.toHaveProperty('line')
     expect(item(ids.soldOut)?.terms).toEqual({
       linha: [],
       finalidade: [],

@@ -18,3 +18,6 @@ export const viewport: Viewport = {
   themeColor: THEME_COLOR,
   colorScheme: 'light',
 }
+
+/** Título da aba do 404 da loja (o modelo do layout completa "| <loja>"). */
+export const NOT_FOUND_TITLE = 'Página não encontrada'

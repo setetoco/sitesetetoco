@@ -24,6 +24,8 @@ const cardProduct = ({
   hasVariants,
   inStock,
   categoryTitle,
+  categoryIcon,
+  line,
   image,
 }: CatalogItem): CardProduct => ({
   id,
@@ -33,6 +35,8 @@ const cardProduct = ({
   hasVariants,
   inStock,
   ...(categoryTitle ? { category: categoryTitle } : {}),
+  ...(categoryIcon ? { categoryIcon } : {}),
+  ...(line ? { line } : {}),
   ...(image ? { image } : {}),
 })
 

@@ -5,7 +5,7 @@ import { ExampleSeal } from '@/components/store/ExampleSeal'
 import { ProductCard } from '@/components/store/ProductCard'
 import type { StoreImageData } from '@/lib/imageUsages'
 import { Button } from '@/components/ui/button'
-import { Icon } from '@/components/ui/icon'
+import { Icon, type IconName } from '@/components/ui/icon'
 import { toast } from '@/components/ui/sonner'
 import { EXAMPLE_ITEM_TOAST } from '@/lib/example'
 import type { ImageUsage } from '@/lib/imageUsages'
@@ -20,6 +20,10 @@ export type CardProduct = {
   cents: number
   /** 1ª categoria do produto. */
   category?: string
+  /** Desenho da 1ª categoria (o substituto quando falta foto). */
+  categoryIcon?: IconName
+  /** 1ª linha (Orixá) do produto. */
+  line?: string
   image?: StoreImageData
   hasVariants: boolean
   inStock: boolean
@@ -84,6 +88,8 @@ export function CatalogCard({
       cents={product.cents}
       priceFrom={product.hasVariants}
       category={product.category}
+      line={product.line}
+      categoryIcon={product.categoryIcon}
       image={product.image}
       preload={preload}
       imageUsage={imageUsage}

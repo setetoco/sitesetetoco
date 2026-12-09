@@ -160,8 +160,9 @@ const OWN_ICONS: Record<
 }
 
 describe('Icon: componente único de ícone', () => {
-  test('três tamanhos: 16, 20 e 24 px (atributo e classe batem)', () => {
-    expect(ICON_SIZES).toEqual({ sm: 16, md: 20, lg: 24 })
+  test('quatro tamanhos: 16, 20, 24 e 32 px (atributo e classe batem)', () => {
+    // xl: o desenho do disco de categoria (34 px no protótipo, 28 no celular)
+    expect(ICON_SIZES).toEqual({ sm: 16, md: 20, lg: 24, xl: 32 })
     for (const [size, px] of Object.entries(ICON_SIZES)) {
       const { container } = render(<Icon name="check" size={size as keyof typeof ICON_SIZES} />)
       const svg = svgOf(container)

@@ -1,3 +1,4 @@
+import type { IconName } from '@/components/ui/icon'
 import type { StoreImageData } from '@/lib/imageUsages'
 
 /** Filtros do catálogo, com o nome que vai na URL (`?linha=ogum`). */
@@ -19,6 +20,10 @@ export type CatalogItem = {
   createdAt: string
   /** Nome da 1ª categoria do produto. */
   categoryTitle?: string
+  /** Desenho da 1ª categoria (o substituto da foto). */
+  categoryIcon?: IconName
+  /** Nome da 1ª linha (Orixá) do produto, na ordem dele. */
+  line?: string
   /** 1ª foto da galeria (já no Cloudinary). */
   image?: StoreImageData
   /** Slugs de cada filtro a que o produto pertence. */

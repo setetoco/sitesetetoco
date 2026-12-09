@@ -281,7 +281,12 @@ export function SearchPalette({ open, onOpenChange, suggestions, isProduction }:
                   className="flex min-h-11 cursor-pointer items-center gap-3 rounded-controle p-2.5 hover:bg-superficie-elevada aria-selected:bg-superficie-elevada aria-selected:outline-2 aria-selected:-outline-offset-2 aria-selected:outline-foco"
                 >
                   <div aria-hidden className="w-11 shrink-0 overflow-hidden rounded-miudo">
-                    <StoreImage usage="cartThumb" image={item.image} fallbackLabel={item.title} />
+                    <StoreImage
+                      usage="cartThumb"
+                      image={item.image}
+                      fallbackLabel={item.title}
+                      fallbackIcon={item.categoryIcon}
+                    />
                   </div>
                   {/* `.info` do protótipo: coluna abaixo de `sm` (o nome tem a largura toda e o
                       preço fica embaixo); a partir de `sm`, preço à direita. `break-words`: nome

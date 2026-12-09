@@ -35,7 +35,7 @@
 ## Ícones
 
 1. Um componente só: `Icon` de `src/components/ui/icon.tsx` (`<Icon name="check" size="sm" />`). Só ele importa `lucide-react` (o lint reprova nas pastas base). Ícone novo: cadastrar no catálogo `ICONS`.
-2. Três tamanhos: `sm` 16 px (dentro de texto e controle), `md` 20 px (aviso), `lg` 24 px (destaque, substituto de foto, estado vazio). Nada de `size-*` por fora.
+2. Quatro tamanhos: `sm` 16 px (dentro de texto e controle), `md` 20 px (aviso), `lg` 24 px (destaque, substituto de foto — com o desenho da categoria do produto quando há —, estado vazio), `xl` 32 px (o disco das "Categorias populares"; 34 no protótipo). Nada de `size-*` por fora.
 3. Uma espessura: 1,5 px na tela em qualquer tamanho (o componente calcula o traço do desenho; o `absoluteStrokeWidth` do Lucide fica obsoleto na 1.x). Motivo: o protótipo usa 1.8 no desenho de 24 mostrado em 18 px (≈ 1,35 px), arredondado para meio pixel.
 4. Ícone próprio na grade 24 do Lucide, com 2 px de respiro, pontas e junções redondas, via `createLucideIcon`.
    - Hoje: `heptagram` ({7/3}, como o logo) e os da fileira de categorias com desenho do `docs/prototypes/home.html`: `goblet` (taça, Firmas), `pendant` (pingente, Pingentes), `gem` (gema, Pedrarias), `key` (chave, Chaveiros), `candle` (vela, Velas) e `beads` (contas, Guias). `gem` e `key` são próprios porque o Lucide 0.563 redesenhou os dois; `droplet` e `leaf` seguem do Lucide (iguais ao protótipo).

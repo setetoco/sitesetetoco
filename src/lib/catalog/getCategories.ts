@@ -3,7 +3,7 @@ import { unstable_cache } from 'next/cache'
 import { getPayload } from 'payload'
 
 import type { IconName } from '@/components/ui/icon'
-import { DEFAULT_CATEGORY_ICON } from '@/lib/categoryIcons'
+import { categoryIcon } from '@/lib/categoryIcons'
 import { categoryHref } from '@/lib/catalog/href'
 
 export type NavCategory = { id: number; title: string; slug: string; icon: IconName; href: string }
@@ -27,7 +27,7 @@ export const getCategories = unstable_cache(
       id,
       title,
       slug,
-      icon: icon ?? DEFAULT_CATEGORY_ICON,
+      icon: categoryIcon(icon),
       href: categoryHref(slug),
     }))
   },

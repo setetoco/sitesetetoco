@@ -132,7 +132,7 @@ export function MegaMenu({
         if ((event.target as Element).closest('a')) onNavigate()
       }}
       className={cn(
-        'foco-claro absolute inset-x-0 top-full z-menu grid animate-in overflow-hidden rounded-b-cartao border border-borda-padrao bg-superficie-cartao text-texto-primario shadow-sobreposto duration-(--duracao-media) fade-in-0 slide-in-from-top-1.5',
+        'foco-claro absolute inset-x-5 top-full z-menu grid animate-in overflow-hidden rounded-b-cartao border border-borda-padrao bg-superficie-cartao text-texto-primario shadow-sobreposto duration-(--duracao-media) fade-in-0 slide-in-from-top-1.5',
         // sem destaque, as colunas dividem a largura (nada de faixa vazia)
         feature?.text ? 'grid-cols-[1fr_1fr_17.5rem]' : 'grid-cols-2',
       )}

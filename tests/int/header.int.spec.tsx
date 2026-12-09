@@ -507,6 +507,24 @@ describe('busca (paleta): resultados ao vivo', () => {
     ).not.toBeNull()
   })
 
+  test('produto sem foto: a miniatura mostra o desenho da categoria', async () => {
+    await searchFor('og', {
+      total: 1,
+      items: [
+        {
+          slug: 'vela-de-ogum',
+          title: 'Vela de Ogum',
+          cents: 1590,
+          priceFrom: false,
+          categoryIcon: 'candle',
+        },
+      ],
+    })
+    const [option] = within(results()!).getAllByRole('option')
+    const thumb = option!.querySelector('[data-slot="store-image"]')
+    expect(thumb?.querySelector('svg')?.classList.contains('lucide-candle')).toBe(true)
+  })
+
   test('digitando rápido, só o último termo vai ao servidor', async () => {
     renderHeader()
     fireEvent.click(desktopSearch())

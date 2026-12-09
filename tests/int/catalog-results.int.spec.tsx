@@ -306,6 +306,14 @@ describe('CatalogGrid', () => {
     )
   })
 
+  test('"Velas · Oxalá" no card e, sem foto, o desenho da categoria', () => {
+    const { image: _photo, ...withoutPhoto } = item(1, { categoryIcon: 'candle', line: 'Oxalá' })
+    renderGrid(<CatalogGrid items={[withoutPhoto]} />)
+    expect(screen.getByText('Velas · Oxalá')).toBeTruthy()
+    const fallback = screen.getByRole('img', { name: 'Vela 1' })
+    expect(fallback.querySelector('svg')?.classList.contains('lucide-candle')).toBe(true)
+  })
+
   test('2 colunas no celular e 3 a partir de md (o .plp-grid do protótipo)', () => {
     renderGrid(<CatalogGrid items={twelve} />)
     const classes = screen.getByRole('list').className.split(/\s+/)

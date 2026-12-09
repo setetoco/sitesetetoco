@@ -249,5 +249,5 @@ test('/design-system: card de exemplo com nota, "de/por" e "restam 3", com selo'
   const heading = card.querySelector('h3')!
   expect(heading.outerHTML).not.toMatch(/line-clamp|truncate|text-ellipsis/)
   const classes = heading.className.split(' ')
-  expect(classes).toEqual(expect.arrayContaining(['break-words', 'min-h-[2lh]', 'text-balance']))
+  expect(classes).toEqual(expect.arrayContaining(['break-words', 'min-h-[2lh]', 'text-pretty']))
 })

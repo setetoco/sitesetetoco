@@ -257,6 +257,13 @@ describe('home: SEO', () => {
   })
 })
 
+describe('endereço sem página (404 da loja)', () => {
+  test('a aba diz "Página não encontrada" (o layout completa "| Loja 7 Toco"), não só o nome da loja', async () => {
+    const meta = await generateMetadata(params('nao-existe'))
+    expect(meta.title).toBe('Página não encontrada')
+  })
+})
+
 describe('página do painel fora da home', () => {
   test('sem hero: o título da página é o h1', async () => {
     db.pages = [home({ id: 2, slug: 'contato', title: 'Contato', layout: [] })]

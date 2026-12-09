@@ -22,6 +22,7 @@ const line = (overrides: Partial<CartLineData>): CartLineData => ({
   variantId: 21,
   title: 'Vela de 7 dias',
   category: 'Velas',
+  categoryIcon: null,
   variantLabel: 'Cor: Branca',
   href: '/produto/vela-de-7-dias?variacao=branca',
   photo: null,
@@ -96,6 +97,19 @@ describe('CheckoutSummary — linhas', () => {
         item.querySelector('[data-slot="checkout-summary-thumb"]')?.getAttribute('aria-hidden'),
       ).toBe('true')
     }
+  })
+
+  test('linha sem foto: a miniatura mostra o desenho da categoria', () => {
+    render(
+      <CheckoutSummary
+        lines={[line({ categoryIcon: 'candle' })]}
+        shipping={null}
+        method={null}
+        ready
+      />,
+    )
+    const thumb = summary().querySelector('[data-slot="store-image"]')
+    expect(thumb?.querySelector('svg')?.classList.contains('lucide-candle')).toBe(true)
   })
 
   test('"Editar carrinho" é um link para /carrinho', () => {

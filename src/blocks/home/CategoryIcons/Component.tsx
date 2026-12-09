@@ -60,7 +60,7 @@ export async function CategoryIconsBlock({ id, title, viewAllLabel }: Props) {
                 aria-hidden
                 className="grid size-19 place-items-center rounded-pill border-2 border-transparent bg-superficie-elevada text-acao-primaria transicao-suave group-hover:-translate-y-1 group-hover:border-borda-destaque group-hover:text-destaque-texto group-focus-visible:-translate-y-1 group-focus-visible:border-borda-destaque group-focus-visible:text-destaque-texto lg:size-24"
               >
-                <Icon name={category.icon} size="lg" />
+                <Icon name={category.icon} size="xl" />
               </span>
               <span className="text-sm font-medio whitespace-nowrap text-texto-primario">
                 {category.title}

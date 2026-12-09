@@ -246,10 +246,19 @@ describe('loadShowcase: vendas e produtos no banco de teste', () => {
     payload = await getPayload({ config: await config })
     const category = await payload.create({
       collection: 'categories',
-      data: { title: `Categoria de teste ${stamp}`, slug: `categoria-teste-${stamp}` },
+      data: {
+        title: `Categoria de teste ${stamp}`,
+        slug: `categoria-teste-${stamp}`,
+        icon: 'candle',
+      },
       context,
     })
     ids.category = category.id
+    const orixa = await payload.create({
+      collection: 'orixas',
+      data: { title: `Oxalá ${stamp}`, slug: `oxala-teste-${stamp}` },
+      context,
+    })
     const photo = await fakeMedia(payload, 'Foto da vela de teste')
     media = photo
     // foto já no Cloudinary: o card usa o id público
@@ -275,7 +284,11 @@ describe('loadShowcase: vendas e produtos no banco de teste', () => {
           context,
         })
         .then((doc) => doc.id)
-    ids.inStock = await product('com-estoque', { inventory: 3, categories: [category.id] })
+    ids.inStock = await product('com-estoque', {
+      inventory: 3,
+      categories: [category.id],
+      orixas: [orixa.id],
+    })
     ids.soldOut = await product('esgotado', { inventory: 0 })
     ids.draft = await product('rascunho', { inventory: 3, _status: 'draft' })
     const type = await payload.create({
@@ -369,11 +382,15 @@ describe('loadShowcase: vendas e produtos no banco de teste', () => {
       title: 'Produto com-estoque',
       cents: 1290,
       category: `Categoria de teste ${stamp}`,
+      categoryIcon: 'candle',
+      line: `Oxalá ${stamp}`,
       image: { publicId: `teste/vela-${stamp}`, alt: 'Foto da vela de teste' },
       hasVariants: false,
       inStock: true,
     })
     expect(products.get(ids.soldOut)).toMatchObject({ inStock: false, hasVariants: false })
+    expect(products.get(ids.soldOut)).not.toHaveProperty('categoryIcon')
+    expect(products.get(ids.soldOut)).not.toHaveProperty('line')
     expect(products.has(ids.draft)).toBe(false)
   })
 

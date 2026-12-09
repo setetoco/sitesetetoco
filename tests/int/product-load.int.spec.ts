@@ -326,7 +326,12 @@ describe('loadProductPage: dados do produto', () => {
       inventory: 0,
       sku: `VELA-${stamp}`,
       // a primeira categoria do produto, não a primeira criada nem a do cadastro
-      category: { title: `Velas load ${stamp}`, slug: slugifyPt(`Velas load ${stamp}`) },
+      // sem ícone escolhido no painel: o heptagrama da marca (o substituto da foto usa)
+      category: {
+        title: `Velas load ${stamp}`,
+        slug: slugifyPt(`Velas load ${stamp}`),
+        icon: 'heptagram',
+      },
       materials: [`Pavio load ${stamp}`, `Cera load ${stamp}`],
       weightGrams: 700,
       dimensionsCm: { height: 8, width: 8.5, length: 14 },

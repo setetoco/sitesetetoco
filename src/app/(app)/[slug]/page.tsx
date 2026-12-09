@@ -14,6 +14,8 @@ import { getPayload } from 'payload'
 import { notFound } from 'next/navigation'
 import React, { cache } from 'react'
 
+import { NOT_FOUND_TITLE } from '../siteMetadata'
+
 /**
  * Sempre por requisição (Next 16.4): gerada sob demanda (ISR), uma página que não
  * existe ficava no cache com 404 e o RSC também respondia 404, o que faz o roteador
@@ -93,8 +95,10 @@ export async function generateMetadata({ params }: Args): Promise<Metadata> {
 
   const page = await queryPageBySlug(slug)
 
-  // sem página, vale o título padrão do layout (nome da loja)
-  if (!page) return {}
+  // Sem home publicada, a home de exemplo usa o título padrão do layout (nome da loja); outro
+  // endereço sem página é o 404, e a aba diz isso. O `metadata` do `not-found.tsx` não vale
+  // aqui: com o `generateMetadata` da rota, o Next usa o dela.
+  if (!page) return slug === 'home' ? {} : { title: NOT_FOUND_TITLE }
 
   return generateMeta({ doc: page })
 }

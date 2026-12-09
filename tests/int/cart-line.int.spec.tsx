@@ -32,6 +32,7 @@ const vela: CartLineData = {
   variantId: 21,
   title: 'Vela de 7 dias',
   category: 'Velas',
+  categoryIcon: null,
   variantLabel: 'Cor: Branca · Tamanho: Grande',
   href: '/produto/vela-de-7-dias?variacao=branca-grande',
   photo: null,
@@ -109,6 +110,12 @@ describe('CartLine — linha à venda', () => {
     const name = screen.getByRole('link', { name: 'Vela de 7 dias' })
     expect(name.getAttribute('href')).toBe('/produto/vela-de-7-dias?variacao=branca-grande')
     expect(screen.getByText('Cor: Branca · Tamanho: Grande')).toBeTruthy()
+  })
+
+  test('sem foto: a miniatura mostra o desenho da categoria', () => {
+    renderLine(line({ categoryIcon: 'candle' }))
+    const thumb = document.querySelector('[data-slot="store-image"]')
+    expect(thumb?.querySelector('svg')?.classList.contains('lucide-candle')).toBe(true)
   })
 
   test('preço da linha e, com mais de 1, "2 × R$ 24,90"', () => {

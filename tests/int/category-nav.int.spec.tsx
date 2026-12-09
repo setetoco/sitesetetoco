@@ -185,6 +185,14 @@ describe('menu de categorias', () => {
     expect(within(categoryNav()).getByRole('link', { name: 'Velas' })).toBeTruthy()
   })
 
+  test('o painel alinha com o conteúdo do cabeçalho (logo e carrinho): 20 px para dentro de cada lado da faixa', () => {
+    renderNav()
+    // a faixa tem px-5 (o mesmo respiro do cabeçalho); inset-x-0 passava 20 px de cada lado
+    const classes = panel('Firmas').className.split(' ')
+    expect(classes).toContain('inset-x-5')
+    expect(classes).not.toContain('inset-x-0')
+  })
+
   test('destaque do submenu: chamada, texto e link; selo EXEMPLO no desenvolvimento', () => {
     renderNav()
     fireEvent.click(trigger('Firmas'))
