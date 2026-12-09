@@ -40,7 +40,7 @@ export async function sendOrderAccessEmail({
   const limit = await consumeLimit(payload, 'orderAccess', await headers())
   if (!limit.ok) return { success: false, error: TOO_MANY_REQUESTS }
 
-  // A loja mostra o número com "#" ("#123"): quem o copia assim também acha o pedido.
+  // A loja mostra o número com "#" na frente: quem o copia assim também acha o pedido.
   const id = parseDbId(typeof orderID === 'string' ? orderID.replace(/^#/, '') : orderID)
   const typedEmail = typeof email === 'string' ? comparableEmail(email) : ''
   if (id === null || typedEmail === '') return { success: true }
