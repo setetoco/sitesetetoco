@@ -104,6 +104,10 @@ Tudo em `tests/helpers/`. Os principais:
 - O e2e usa a pasta `.next-e2e`, separada da `.next` do `pnpm dev` do dono; como limpar o cache do dev está em [desenvolvimento local](../08-operacao/desenvolvimento-local.md).
 - `test:e2e` grava em `test-results/e2e` e `test:perf` em `test-results/perf`. O relatório HTML do e2e não abre sozinho: `pnpm exec playwright show-report`.
 
+## CI
+
+`.github/workflows/ci.yml`, em todo pull request e em todo push na `main`: lint, tsc, formato, knip, contraste e `test:int`, contra um Postgres de serviço com o banco `sitesetetoco_test`. O ambiente de teste da CI só tem valores falsos (o `test:int` nunca fala com serviço de fora). O log inteiro do `test:int` fica como artefato (`test-int-log`, 14 dias). Ações fixadas por SHA; permissão só de leitura. O e2e, o perf, o `test:net` e o build ainda não entram (precisam de chaves de sandbox): P-2001.
+
 ## O que falta
 
-As pendências de teste e CI estão na etapa 20 das [pendências](../02-planejamento/pendencias.md): CI (P-2001), instáveis (P-2002, P-2003), paralelo (P-2006), testes fracos (P-2019) e esperas frágeis (P-2010).
+As pendências de teste e CI estão na etapa 20 das [pendências](../02-planejamento/pendencias.md): o resto da CI (P-2001), instável (P-2002), paralelo (P-2006) e as esperas do pagamento (P-2010).
