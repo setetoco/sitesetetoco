@@ -15,6 +15,7 @@ import { suggestTerm } from '@/lib/search/query'
 import { searchRelevance } from '@/lib/search/relevance'
 import { restoreSpelling } from '@/lib/search/spelling'
 import { isSearch, searchTerms } from '@/lib/search/terms'
+import { parseDbId } from '@/lib/dbId'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
 
@@ -67,13 +68,6 @@ const loadSearch = cache(async (q: string) => {
 type Loaded = Awaited<ReturnType<typeof loadShop>>
 type Found = Awaited<ReturnType<typeof loadSearch>>
 
-/** Maior id do Postgres (`integer`): acima disso a consulta lançaria "out of range". */
-const MAX_PG_INT = 2_147_483_647
-
-/** Id de categoria que vale a pena consultar: "1"…"2147483647" (sem zero à esquerda, sinal ou decimal). */
-const isCategoryId = (value: string | undefined): value is string =>
-  value !== undefined && /^[1-9]\d{0,9}$/.test(value) && Number(value) <= MAX_PG_INT
-
 /**
  * Link antigo do exemplo (`/shop?category=<id>`): o destino é a categoria
  * pelo slug, com os outros parâmetros na ordem canônica e sem o `q` (a página
@@ -83,7 +77,8 @@ const isCategoryId = (value: string | undefined): value is string =>
 async function legacyCategoryTarget(loaded: Loaded, search: SearchParams): Promise<string> {
   const { category, ...rest } = search
   const id = Array.isArray(category) ? category[0] : category
-  const slug = isCategoryId(id) ? await getCategorySlug(Number(id)) : null
+  const categoryId = parseDbId(id)
+  const slug = categoryId ? await getCategorySlug(categoryId) : null
   if (!slug) return catalogHref(PATH, queryFor(loaded, rest, true))
   const path = `/categoria/${encodeURIComponent(slug)}`
   return catalogHref(path, queryFor(loaded, rest, false))

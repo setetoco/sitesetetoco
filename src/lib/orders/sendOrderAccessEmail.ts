@@ -4,7 +4,7 @@ import configPromise from '@payload-config'
 import { headers } from 'next/headers'
 import { getPayload } from 'payload'
 
-import { MAX_DB_ID } from '@/lib/cart/rules'
+import { parseDbId } from '@/lib/dbId'
 import { consumeLimit, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
 import { safeErrorFields, safeOrderID } from '@/lib/safeErrorFields'
 import { getServerSideURL } from '@/utilities/getURL'
@@ -17,13 +17,6 @@ type SendOrderAccessEmailArgs = {
 type SendOrderAccessEmailResult = {
   success: boolean
   error?: string
-}
-
-/** O número do pedido como id do banco: só dígitos, de 1 ao maior id da coluna. Senão, `null`. */
-function orderIdOf(orderID: unknown): number | null {
-  if (typeof orderID !== 'string' || !/^[1-9]\d{0,9}$/.test(orderID)) return null
-  const id = Number(orderID)
-  return id <= MAX_DB_ID ? id : null
 }
 
 /** O e-mail como a loja compara: sem espaço nas pontas e sem diferença de maiúscula. */
@@ -46,7 +39,7 @@ export async function sendOrderAccessEmail({
   const limit = await consumeLimit(payload, 'orderAccess', await headers())
   if (!limit.ok) return { success: false, error: TOO_MANY_REQUESTS }
 
-  const id = orderIdOf(orderID)
+  const id = parseDbId(orderID)
   const typedEmail = typeof email === 'string' ? comparableEmail(email) : ''
   if (id === null || typedEmail === '') return { success: true }
 
