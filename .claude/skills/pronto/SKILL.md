@@ -1,6 +1,7 @@
 ---
 name: pronto
 description: Nível 3 do Pronto. Usar uma vez antes do push, no PC do dono. Roda a bateria completa e as revisões. Não usar a cada mudança.
+disable-model-invocation: true
 ---
 
 # /pronto (nível 3)
@@ -12,7 +13,7 @@ Regras completas: `docs/07-qualidade/pronto.md`. Só no PC do dono: precisa do b
 3. Falhou: rodar só o que falhou até passar; no fim, `pnpm check:full` inteiro de novo.
 4. Revisões, depois da bateria verde:
    - Sempre: o agente `revisor`, só no diff do ramo (`git diff <base>...HEAD`, base em `git config branch.<ramo>.base`).
-   - Dinheiro ou segurança: também `/code-review` e o especialista do risco.
+   - Dinheiro ou segurança: também `/code-review`, `/security-review` e o especialista do risco.
    - Pagamento: também `/mp-review`, se o plugin do Mercado Pago estiver instalado.
 5. Critical e Important: corrigir e voltar ao passo 2. Achado de segurança vai ao dono antes de corrigir.
 6. Telas tocadas: screenshots em 1440 e 320 px.

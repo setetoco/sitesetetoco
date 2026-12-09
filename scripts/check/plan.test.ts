@@ -76,4 +76,13 @@ describe('planCheck', () => {
     expect(names(plan.steps)).toContain('docs')
     expect(plan.skipped.map((s) => s.name)).toEqual(['knip', 'vitest'])
   })
+
+  test('arquivo apagado também confere: tsc, testes ligados e docs; lint e Prettier, não', () => {
+    const plan = planCheck({
+      changed: [],
+      deleted: ['src/lib/foo.ts', 'docs/x.md'],
+      ...FULL_ENV,
+    })
+    expect(names(plan.steps)).toEqual(['tsc', 'knip', 'vitest', 'docs'])
+  })
 })

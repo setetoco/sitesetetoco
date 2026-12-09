@@ -8,10 +8,11 @@ description: Nível 1 do Pronto. Usar depois de cada mudança, antes de seguir p
 Regras completas: `docs/07-qualidade/pronto.md`. Rápido de propósito: só o que mudou.
 
 1. Ver o que mudou: `git status --short`.
-2. Rodar `pnpm check`. Ele escolhe sozinho: ESLint e Prettier nos arquivos mudados, `tsc` se mudou TypeScript, `pnpm contrast` se mudou cor, o teste dos docs se mudou doc, e `knip` com os testes ligados ao ramo quando os arquivos de ambiente existem.
+2. Rodar `pnpm check --agora` (só o que ainda não tem commit). Ele escolhe sozinho: ESLint e Prettier nos arquivos mudados, `tsc` se mudou TypeScript, `pnpm contrast` se mudou cor, o teste dos docs se mudou doc, e `knip` com os testes ligados ao ramo quando os arquivos de ambiente existem.
 3. Rodar o teste do arquivo mudado pelo nome, se ele tiver um (ex.: `pnpm exec vitest run --config ./vitest.config.mts tests/int/<arquivo>.int.spec.ts`).
-4. Mudou tela: o e2e daquela tela pelo nome, com as portas 3000 e 3999 livres (`ss -ltnp`).
-5. Falhou: corrigir e rodar só o que falhou até passar. Depois, `pnpm check` de novo.
+4. Falhou: corrigir e rodar só o que falhou até passar. Depois, `pnpm check --agora` de novo.
+
+O e2e da tela mudada e o ramo inteiro ficam para o nível 2 (`pnpm check`, antes do commit).
 
 Na nuvem, o `pnpm check` pula o que precisa dos arquivos de ambiente e diz o quê. Dizer isso na resposta: o que foi pulado roda no PC do dono.
 

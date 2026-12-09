@@ -14,8 +14,12 @@ const ROOT = process.cwd()
 const read = (rel: string): string => readFileSync(path.join(ROOT, rel), 'utf8')
 
 const NEXT_BLOCK = /<!-- BEGIN:nextjs-[a-z-]+ -->[\s\S]*?<!-- END:nextjs-[a-z-]+ -->/g
-const REPO_PATH = /(?:^|[\s`(])((?:src|tests|scripts|docs|public|patches)\/[^\s`,;:]*)/gm
-const PLACEHOLDER = /[*<>{}]|\bNN\b/
+const REPO_PATH = /(?:^|[\s`(])((?:src|tests|scripts|docs|public|patches|\.claude)\/[^\s`,;:]*)/gm
+const PLACEHOLDER = /[<>{}]|\bNN\b/
+
+/** Caminho que existe, ou glob (`tests/int/mercadopago-*.int.spec.ts`) que acha arquivo. */
+const exists = (p: string): boolean =>
+  p.includes('*') ? globSync(p, { cwd: ROOT }).length > 0 : existsSync(path.join(ROOT, p))
 
 /** Tira o `)` final que fecha o texto, não o caminho: `(ver src/x.ts)`. Mantém `src/app/(app)/`. */
 function dropClosingParen(p: string): string {
@@ -32,7 +36,11 @@ function citedPaths(markdown: string): string[] {
 }
 
 /** Campos simples do frontmatter YAML (`chave: valor`) e a lista de `paths:`. */
-function frontmatter(markdown: string): { fields: Map<string, string>; paths: string[] } {
+function frontmatter(markdown: string): {
+  fields: Map<string, string>
+  paths: string[]
+  unquoted: string[]
+} {
   const block = /^---\n([\s\S]*?)\n---/.exec(markdown)?.[1] ?? ''
   const fields = new Map<string, string>()
   for (const [, key, value] of block.matchAll(/^([A-Za-z]+):[ \t]*(.*)$/gm)) {
@@ -40,7 +48,9 @@ function frontmatter(markdown: string): { fields: Map<string, string>; paths: st
   }
   const pathsBlock = /^paths:\n((?:[ \t]+-.*\n?)+)/m.exec(block)?.[1] ?? ''
   const paths = [...pathsBlock.matchAll(/-\s*["']?([^"'\n]+)["']?/g)].map((m) => m[1].trim())
-  return { fields, paths }
+  // Sem aspas, `*` no começo vira alias YAML: o frontmatter é ignorado e a regra carrega sempre.
+  const unquoted = [...pathsBlock.matchAll(/^[ \t]+-[ \t]*([^"'\s].*)$/gm)].map((m) => m[1])
+  return { fields, paths, unquoted }
 }
 
 const mdIn = (dir: string): string[] =>
@@ -73,8 +83,9 @@ describe('arquivos do Claude Code', () => {
   test('há regras por pasta, e cada uma tem `paths:` que acha ao menos um arquivo', () => {
     expect(RULES.length).toBeGreaterThan(0)
     const bad = RULES.flatMap((rule) => {
-      const { paths } = frontmatter(read(rule))
+      const { paths, unquoted } = frontmatter(read(rule))
       if (paths.length === 0) return [`${rule}: sem paths`]
+      if (unquoted.length > 0) return unquoted.map((g) => `${rule}: ${g} sem aspas`)
       return paths
         .filter((glob) => globSync(glob, { cwd: ROOT }).length === 0)
         .map((glob) => `${rule}: ${glob} não acha arquivo`)
@@ -93,7 +104,7 @@ describe('arquivos do Claude Code', () => {
     expect(bad).toEqual([])
   })
 
-  test('o agente revisor só lê: sem Edit, Write nem NotebookEdit; modelo fixo', () => {
+  test('o agente revisor não tem ferramenta de edição; modelo fixo', () => {
     const { fields } = frontmatter(read('.claude/agents/revisor.md'))
     expect(fields.get('disallowedTools')).toMatch(/Edit/)
     expect(fields.get('disallowedTools')).toMatch(/Write/)
@@ -104,7 +115,7 @@ describe('arquivos do Claude Code', () => {
   test('todo caminho citado no CLAUDE.md, nas regras, skills e agentes existe', () => {
     const dead = ['CLAUDE.md', ...RULES, ...OUR_SKILLS, ...AGENTS].flatMap((file) =>
       citedPaths(read(file))
-        .filter((p) => !existsSync(path.join(ROOT, p)))
+        .filter((p) => !exists(p))
         .map((p) => `${file}: ${p}`),
     )
     expect(dead).toEqual([])
@@ -127,15 +138,20 @@ describe('arquivos do Claude Code', () => {
   test('os detectores acham o que devem', () => {
     const sample =
       'Ver `src/lib/payment.ts`, docs/README.md. e src/<pasta>/x.ts (exemplo). ' +
-      'Rotas `src/app/(app)/checkout/` (e tests/e2e/a.ts).'
+      'Rotas `src/app/(app)/checkout/` (e tests/e2e/a.ts), `.claude/x.md`, `tests/int/mp-*.ts`.'
     expect(citedPaths(sample)).toEqual([
       'src/lib/payment.ts',
       'docs/README.md',
       'src/app/(app)/checkout/',
       'tests/e2e/a.ts',
+      '.claude/x.md',
+      'tests/int/mp-*.ts',
     ])
+    expect(exists('tests/int/mercadopago-*.int.spec.ts')).toBe(true)
+    expect(exists('tests/int/nada-*.int.spec.ts')).toBe(false)
     const fm = frontmatter('---\nname: a\npaths:\n  - "src/**/*.ts"\n  - tests/**\n---\ntexto')
     expect(fm.fields.get('name')).toBe('a')
     expect(fm.paths).toEqual(['src/**/*.ts', 'tests/**'])
+    expect(fm.unquoted).toEqual(['tests/**'])
   })
 })

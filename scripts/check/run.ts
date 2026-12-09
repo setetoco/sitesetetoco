@@ -7,6 +7,8 @@ import { planCheck } from './plan.ts'
  * `pnpm check`: nível 2 do "Pronto" (docs/07-qualidade/pronto.md). Confere só o que o ramo
  * mudou desde o ponto de partida, parando na 1ª falha.
  *
+ * Com `--agora` (nível 1, skill /verificar), só o que ainda não tem commit.
+ *
  * Ponto de partida, nesta ordem: a variável CHECK_BASE; o `git config branch.<ramo>.base`
  * gravado quando o ramo nasce; o `origin/main`. Os ramos daqui partem uns dos outros, então
  * o `origin/main` costuma pegar mais do que o ramo mudou: gravar a base ao criar o ramo.
@@ -18,8 +20,11 @@ function git(...args: string[]): string {
   return execFileSync('git', args, { encoding: 'utf8' }).trim()
 }
 
-function lines(text: string): string[] {
-  return text.split('\n').filter(Boolean)
+/** Saída `-z` do git: caminhos crus, sem aspas nem escape (acento, espaço, parênteses). */
+function paths(...args: string[]): string[] {
+  return execFileSync('git', [...args, '-z'], { encoding: 'utf8' })
+    .split('\0')
+    .filter(Boolean)
 }
 
 function baseRef(): string {
@@ -32,24 +37,32 @@ function baseRef(): string {
   }
 }
 
-function changedFiles(base: string): string[] {
-  const committed = lines(git('diff', '--name-only', '--diff-filter=d', `${base}...HEAD`))
-  const working = lines(git('diff', '--name-only', '--diff-filter=d', 'HEAD'))
-  const untracked = lines(git('ls-files', '--others', '--exclude-standard'))
-  return [...new Set([...committed, ...working, ...untracked])].filter((f) => existsSync(f))
+/** O que o ramo mudou desde a base, mais o que ainda não tem commit; separa os apagados. */
+function changedFiles(base: string): { changed: string[]; deleted: string[] } {
+  const all = new Set([
+    ...paths('diff', '--name-only', `${base}...HEAD`),
+    ...paths('diff', '--name-only', 'HEAD'),
+    ...paths('ls-files', '--others', '--exclude-standard'),
+  ])
+  const changed = [...all].filter((f) => existsSync(f))
+  const deleted = [...all].filter((f) => !existsSync(f))
+  return { changed, deleted }
 }
 
 function main(): void {
-  const base = baseRef()
-  const changed = changedFiles(base)
+  const base = process.argv.includes('--agora') ? 'HEAD' : baseRef()
+  const { changed, deleted } = changedFiles(base)
   const plan = planCheck({
     changed,
+    deleted,
     base,
     hasDevEnv: existsSync('.env'),
     hasTestEnv: existsSync('.env.test'),
   })
 
-  console.log(`pnpm check: ${String(changed.length)} arquivo(s) mudado(s) desde ${base}`)
+  console.log(
+    `pnpm check: ${String(changed.length)} mudado(s) e ${String(deleted.length)} apagado(s) desde ${base}`,
+  )
   for (const step of plan.steps) {
     console.log(`\n▶ ${step.name}`)
     const { status } = spawnSync(step.command, step.args, { stdio: 'inherit' })

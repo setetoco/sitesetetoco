@@ -73,7 +73,7 @@ O grafo de imports é `tests/helpers/imports.ts`. Limite conhecido: a trava de l
 | `pnpm exec tsc --noEmit` | Erro de tipo (`strict` ligado no `tsconfig.json`) | Níveis 1, 2 e 3 do [Pronto](pronto.md) |
 | `pnpm lint` | Erro de ESLint | Níveis 1, 2 e 3 (nos 1 e 2, só nos arquivos mudados) |
 | `pnpm exec knip` | Arquivo, export ou dependência sem uso. Ignora `tests/e2e/screenshot.css` (carregado por caminho) | Níveis 2 e 3. Precisa dos arquivos de ambiente para carregar os configs; sem eles acusa arquivos usados como sem uso |
-| `pnpm format:check` | Arquivo fora do formato do Prettier (`.prettierrc.json`; o `.prettierignore` tira o `.claude/`, os docs e o código gerado) | Níveis 1, 2 e 3 |
+| `pnpm format:check` | Arquivo fora do formato do Prettier (`.prettierrc.json`; o `.prettierignore` tira as 3 skills de terceiros de `.claude/skills/`, os docs e o código gerado) | Níveis 1, 2 e 3 |
 | `pnpm contrast` | Contraste (acima) | Depois de mudar cor, e no nível 3 |
 | `pnpm check:launch` | Sobra do exemplo do Payload em `src`, `tests`, `public`, configs e no ambiente: marca, links, dados de fora do Brasil e frases em inglês (`scripts/launch/`) | Antes do lançamento. Fica fora do `test:int` de propósito: hoje ainda reprova |
 

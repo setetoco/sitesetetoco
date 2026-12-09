@@ -10,7 +10,7 @@ Ainda não está no ar. Mapa de toda a documentação: `docs/README.md`.
 - **Dinheiro:** valor sempre recalculado no servidor, a partir do banco. Pedido só nasce no servidor, de um pagamento lido na API do Mercado Pago (`docs/03-arquitetura/fluxos/pedido-e-pagamento.md`). O navegador nunca confirma pagamento.
 - **Pagamento:** só Mercado Pago, pelo `PaymentAdapter` do plugin de e-commerce (`src/payments/mercadopago/`).
 - **Texto para o cliente:** português do Brasil; dinheiro como R$ 1.234,56; nada inventado (avaliações, números, escassez). Regras de tela e texto: `docs/04-frontend/`.
-- **Segredo:** nunca ler, mostrar, logar nem commitar os arquivos de ambiente. Diagnosticar chave só com script que mostra prefixo e tamanho. Em prompts e logs, escrever "arquivo de ambiente local", não o nome do arquivo.
+- **Segredo:** nunca ler, mostrar, logar nem commitar os arquivos de ambiente. Diagnosticar chave só com script que mostra prefixo e tamanho. Em prompts e logs, escrever "arquivo de ambiente local", não o nome do arquivo. Chave à vista num painel (Mercado Pago, Cloudinary, Neon): nunca ler nem copiar; avisar em 1 linha.
 - **Pacote novo:** publicado há 7+ dias (o pnpm já barra) e registrado em `docs/09-engenharia/dependencias.md`.
 - **Docs e código em português**, menos nomes de código. Docs podem estar velhos: confirmar no código e rodando, e apontar a divergência.
 
@@ -26,10 +26,10 @@ Ainda não está no ar. Mapa de toda a documentação: `docs/README.md`.
 - Português, direto e curto. Verificar antes de afirmar.
 - Teste antes do código. Todo teste novo é provado quebrando o código de propósito, e a quebra é desfeita.
 - Verificação em 3 níveis (`docs/07-qualidade/pronto.md`):
-  1. Depois de cada mudança: `/verificar`.
+  1. Depois de cada mudança: `/verificar` (`pnpm check --agora`).
   2. Antes de cada commit: `pnpm check`.
   3. Antes do push, uma vez, no PC do dono: `/pronto` (`pnpm check:full`).
-- Pagamento ou segurança: `/code-review` antes do commit, e os 2 revisores do Pronto.
+- Pagamento ou segurança (rota pública, acesso, segredo): `/code-review` e `/security-review` antes do commit, e os 2 revisores do Pronto.
 - Mexeu em pagamento: valem também `src/lib/payment.ts`, `src/lib/checkout/`, as rotas de `src/app/(app)/checkout/` e `src/plugins/index.ts`.
 - e2e e `test:perf`: portas 3000 e 3999 livres (`ss -ltnp`). Nunca parar o `pnpm dev` do dono sem OK. Nada de `tsc`, lint ou `knip` durante um e2e.
 - Erro de tipo no editor pode estar velho: confirmar com `pnpm exec tsc --noEmit`.
@@ -41,7 +41,7 @@ Ainda não está no ar. Mapa de toda a documentação: `docs/README.md`.
 
 |                                                | Nuvem (threads do projeto)       | PC do dono (Arch, Remote Control) |
 | ---------------------------------------------- | -------------------------------- | --------------------------------- |
-| Arquivos de ambiente                           | Não existem                      | Existem                           |
+| Arquivos de ambiente                           | Só o de teste                    | Existem                           |
 | Testes com banco ou internet, `knip`           | Não rodam (o `pnpm check` avisa) | Rodam                             |
 | Ganchos e bloqueios de `.claude/settings.json` | Não valem                        | Valem                             |
 
@@ -57,6 +57,7 @@ Ainda não está no ar. Mapa de toda a documentação: `docs/README.md`.
 | Comando                                                 | Faz                                                                                          |
 | ------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `pnpm dev`                                              | Loja em http://localhost:3000, painel em `/admin`                                            |
+| `pnpm check --agora`                                    | Nível 1: só o que ainda não tem commit                                                       |
 | `pnpm check`                                            | Nível 2: só o que o ramo mudou                                                               |
 | `pnpm check:full`                                       | Nível 3: lint, tsc, knip, format, contraste, `test:int`, `test:net`, `test:e2e`, `test:perf` |
 | `pnpm test:int` / `test:net` / `test:e2e` / `test:perf` | Cada suíte (`docs/07-qualidade/testes.md`)                                                   |

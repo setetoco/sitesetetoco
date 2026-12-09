@@ -15,8 +15,10 @@ export interface Skipped {
 }
 
 export interface CheckInput {
-  /** Caminhos relativos à raiz, já sem os apagados. */
+  /** Caminhos relativos à raiz dos arquivos que existem e mudaram. */
   readonly changed: readonly string[]
+  /** Caminhos apagados: não passam por lint nem Prettier, mas quem os usava precisa conferir. */
+  readonly deleted?: readonly string[]
   /** Arquivo de ambiente de dev presente (o knip carrega os configs com ele). */
   readonly hasDevEnv: boolean
   /** Arquivo de ambiente de teste presente (o setup do Vitest exige). */
@@ -40,13 +42,20 @@ const VITEST = ['exec', 'vitest', 'run', '--config', './vitest.config.mts']
 const NO_TEST_ENV = 'sem o arquivo de ambiente de teste (o setup do Vitest exige)'
 const NO_ENV = 'sem os arquivos de ambiente (rodar no PC do dono)'
 
-export function planCheck({ changed, hasDevEnv, hasTestEnv, base }: CheckInput): CheckPlan {
+export function planCheck({
+  changed,
+  deleted = [],
+  hasDevEnv,
+  hasTestEnv,
+  base,
+}: CheckInput): CheckPlan {
   const steps: Step[] = []
   const skipped: Skipped[] = []
-  if (changed.length === 0) return { steps, skipped }
+  const touched = [...changed, ...deleted]
+  if (touched.length === 0) return { steps, skipped }
 
   const lintable = changed.filter((f) => LINTABLE.test(f))
-  const code = changed.some((f) => CODE.test(f))
+  const code = touched.some((f) => CODE.test(f))
 
   if (lintable.length > 0) {
     steps.push({
@@ -63,15 +72,17 @@ export function planCheck({ changed, hasDevEnv, hasTestEnv, base }: CheckInput):
       ],
     })
   }
-  steps.push({
-    name: 'prettier',
-    command: 'pnpm',
-    args: ['exec', 'prettier', '--check', '--ignore-unknown', ...changed],
-  })
-  if (changed.some((f) => TYPED.test(f))) {
+  if (changed.length > 0) {
+    steps.push({
+      name: 'prettier',
+      command: 'pnpm',
+      args: ['exec', 'prettier', '--check', '--ignore-unknown', ...changed],
+    })
+  }
+  if (touched.some((f) => TYPED.test(f))) {
     steps.push({ name: 'tsc', command: 'pnpm', args: ['exec', 'tsc', '--noEmit'] })
   }
-  if (changed.some((f) => COLOR.test(f))) {
+  if (touched.some((f) => COLOR.test(f))) {
     steps.push({ name: 'contrast', command: 'pnpm', args: ['contrast'] })
   }
   if (code) {
@@ -82,7 +93,7 @@ export function planCheck({ changed, hasDevEnv, hasTestEnv, base }: CheckInput):
       skipped.push({ name: 'knip', reason: NO_ENV }, { name: 'vitest', reason: NO_ENV })
     }
   }
-  if (changed.some((f) => DOCS.test(f))) {
+  if (touched.some((f) => DOCS.test(f))) {
     if (hasTestEnv) {
       steps.push({
         name: 'docs',
