@@ -789,6 +789,17 @@ describe('ShippingCalculator — erros', () => {
     await waitFor(() => expect(options()).toHaveLength(2))
   })
 
+  test('429 do limite por IP → a frase do limite (P-1716), nunca "tente de novo em instantes"', async () => {
+    await failing({
+      status: 429,
+      body: { error: 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.' },
+    })
+    const text = 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.'
+    await within(summary()).findByText(text, VISIBLE)
+    expect(announcer().textContent).toBe(text)
+    expect(within(summary()).queryByText(UNAVAILABLE, VISIBLE)).toBeNull()
+  })
+
   test('erro e depois uma recotação sozinha (quantidade): o foco fica onde o cliente está (WCAG 3.2)', async () => {
     await failing({ status: 503, body: { erro: 'indisponivel' } })
     await within(summary()).findByText(

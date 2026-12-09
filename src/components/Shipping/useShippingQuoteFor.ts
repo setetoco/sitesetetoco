@@ -15,7 +15,10 @@ const QUOTE_TIMEOUT_MS = 15_000
 /** `cep` e `naoEncontrado` são do campo; `indisponivel` é "agora não" (rota, rede ou resposta fora do contrato). */
 export type QuoteError = 'cep' | 'naoEncontrado' | 'indisponivel'
 
-type QuoteResult = { ok: true; body: QuoteBody } | { ok: false; erro: QuoteError }
+/** `limited`: a rota respondeu 429 (limite por IP); o erro segue `indisponivel` para quem decide pelo código. */
+type QuoteResult =
+  | { ok: true; body: QuoteBody }
+  | { ok: false; erro: QuoteError; limited?: true }
 
 /**
  * O que a tela mostra: sem cotação (`idle`), o esqueleto (`loading`), a resposta
@@ -25,7 +28,7 @@ export type ShippingQuoteView =
   | { status: 'idle' }
   | { status: 'loading'; cep: string }
   | { status: 'ready'; cep: string; body: QuoteBody }
-  | { status: 'error'; cep: string; erro: QuoteError }
+  | { status: 'error'; cep: string; erro: QuoteError; limited?: true }
 
 export type ShippingQuoteFor = {
   view: ShippingQuoteView
@@ -76,6 +79,7 @@ async function requestQuote(
       cache: 'no-store',
       signal: request.signal,
     })
+    if (response.status === 429) return { ok: false, erro: 'indisponivel', limited: true }
     const body: unknown = await response.json()
     if (response.ok) {
       const quote = body as QuoteBody
@@ -163,7 +167,12 @@ export function useShippingQuoteFor(
     }
     return answer.ok
       ? { status: 'ready', cep: answer.cep, body: answer.body }
-      : { status: 'error', cep: answer.cep, erro: answer.erro }
+      : {
+          status: 'error',
+          cep: answer.cep,
+          erro: answer.erro,
+          ...(answer.limited ? { limited: true as const } : {}),
+        }
   }, [cep, attempt, answer, canQuote])
 
   const options = view.status === 'ready' ? view.body.opcoes : []

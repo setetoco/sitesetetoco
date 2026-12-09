@@ -11,9 +11,9 @@ import { arrival, businessDays, deliveryRange } from '@/lib/shipping/deliveryTex
 import { DEFAULT_HANDLING_DAYS, type ShippingServiceKey } from '@/lib/shipping/services'
 import { cn } from '@/utilities/cn'
 
-import { NO_DELIVERY, UNAVAILABLE } from '@/lib/shipping/messages'
+import { NO_DELIVERY } from '@/lib/shipping/messages'
 
-import { CEP_ERRORS, placeOf } from './messages'
+import { CEP_ERRORS, placeOf, unavailableOf } from './messages'
 import type { ShippingQuoteView } from './useShippingQuoteFor'
 
 /** Ícone de cada serviço, como o protótipo: caminhão no PAC, raio no SEDEX. */
@@ -41,7 +41,7 @@ function tagsOf(options: ShippingOption[]): Map<ShippingServiceKey, string[]> {
 
 /** O que a região viva diz quando a cotação volta. */
 function announcementOf(view: ShippingQuoteView): string {
-  if (view.status === 'error') return CEP_ERRORS[view.erro] ?? UNAVAILABLE
+  if (view.status === 'error') return CEP_ERRORS[view.erro] ?? unavailableOf(view)
   if (view.status !== 'ready') return ''
   const count = view.body.opcoes.length
   if (count === 0) return NO_DELIVERY

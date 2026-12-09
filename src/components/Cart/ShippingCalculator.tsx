@@ -5,8 +5,8 @@ import { useEffect, useId, useRef, type FormEvent, type RefObject } from 'react'
 import { useForm, type Resolver } from 'react-hook-form'
 import { z } from 'zod'
 
-import { CEP_ERRORS, placeOf } from '@/components/Shipping/messages'
-import { NO_DELIVERY, UNAVAILABLE } from '@/lib/shipping/messages'
+import { CEP_ERRORS, placeOf, unavailableOf } from '@/components/Shipping/messages'
+import { NO_DELIVERY } from '@/lib/shipping/messages'
 import { ShippingOptions } from '@/components/Shipping/ShippingOptions'
 import { BrField, formatBrValue } from '@/components/store/BrField'
 import { Button } from '@/components/ui/button'
@@ -116,7 +116,7 @@ export function ShippingCalculator({
   const calculated = options.length > 0
   const message =
     view.status === 'error' && !serverError
-      ? UNAVAILABLE
+      ? unavailableOf(view)
       : ready && options.length === 0
         ? NO_DELIVERY
         : null

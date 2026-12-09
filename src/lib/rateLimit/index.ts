@@ -10,9 +10,9 @@ import { safeErrorFields } from '@/lib/safeErrorFields'
 import { clientIp } from './clientIp'
 import { RATE_LIMIT_TABLE } from './table'
 
-/** A frase de quem passou do limite (aprovada pelo dono em 08/12/2026). */
-export const TOO_MANY_REQUESTS =
-  'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.'
+import { TOO_MANY_REQUESTS } from './messages'
+
+export { TOO_MANY_REQUESTS }
 
 const MINUTE = 60
 
