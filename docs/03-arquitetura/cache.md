@@ -65,4 +65,4 @@ Tipos e opções de variação, categoria, listas, exclusão de foto e os globai
 ## Armadilhas
 
 - O `pnpm dev` e os testes e2e dividem `.next/dev/cache`: depois de um e2e, a loja de dev pode mostrar o cache do teste. O que fazer está em [desenvolvimento local](../08-operacao/desenvolvimento-local.md).
-- Um build não pode reaproveitar o `.next/cache` feito com outro banco (prévia × produção, dev × teste): cabeçalho, rodapé e categorias ficam no cache de dados sem prazo e só saem pelos hooks do banco que os gravou. Trocou de banco: apagar `.next/cache/fetch-cache` antes do `pnpm build`. O `test:perf` já faz isso, e o e2e apaga `.next/dev/cache/fetch-cache` antes do `pnpm dev`.
+- Um build não pode reaproveitar o `.next/cache` feito com outro banco (prévia × produção, dev × teste): cabeçalho, rodapé e categorias ficam no cache de dados sem prazo e só saem pelos hooks do banco que os gravou. Trocou de banco: apagar `.next/cache/fetch-cache` antes do `pnpm build`. O `test:perf` já faz isso, e o e2e sobe o seu `pnpm dev` na pasta própria `.next-e2e` e apaga o `fetch-cache` dela antes.

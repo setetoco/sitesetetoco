@@ -117,7 +117,13 @@ const eslintConfig = defineConfig([
     rules: { 'no-restricted-imports': ['error', withoutRevalidateTag(BASE_RULE)] },
   },
   {
-    ignores: ['.next/', 'src/payload-types.ts', 'playwright-report/', 'test-results/'],
+    ignores: [
+      '.next/',
+      '.next-e2e/',
+      'src/payload-types.ts',
+      'playwright-report/',
+      'test-results/',
+    ],
   },
 ])
 

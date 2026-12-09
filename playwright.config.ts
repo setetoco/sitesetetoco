@@ -7,6 +7,7 @@ import { defineConfig, devices } from '@playwright/test'
 import 'dotenv/config'
 
 import { loadTestEnv } from './tests/helpers/testEnv'
+import { E2E_DIST_DIR } from './distDir'
 import { STORE_URL } from './tests/helpers/storeUrl'
 
 // Use the test environment from .env.test (never the dev database or Cloudinary folder in .env).
@@ -57,12 +58,11 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      // Antes de subir: limpa só o cache de dados do dev (globais e categorias de outro
-      // banco ou de outra rodada ficariam lá) e grava no banco de teste a home do protótipo,
-      // o global "Frete" e o catálogo do e2e (o catálogo é cacheado: gravado depois, não
-      // apareceria).
-      command:
-        'rm -rf .next/dev/cache/fetch-cache && pnpm exec tsx tests/helpers/seedHomeCli.ts --catalog-fixtures && pnpm dev',
+      // Pasta de build própria (`E2E_DIST_DIR`, P-2005): o cache do teste nunca se mistura com
+      // o do `pnpm dev` do dono. Antes de subir: limpa só o cache de dados dela (o de outra
+      // rodada ficaria lá) e grava no banco de teste a home do protótipo, o global "Frete" e o
+      // catálogo do e2e (o catálogo é cacheado: gravado depois, não apareceria).
+      command: `rm -rf ${E2E_DIST_DIR}/dev/cache/fetch-cache && pnpm exec tsx tests/helpers/seedHomeCli.ts --catalog-fixtures && pnpm dev`,
       // o seed fala com o banco antes do servidor subir: mais que o minuto padrão
       timeout: 180_000,
       // Never reuse a running dev server: it would be connected to the dev database.
@@ -70,6 +70,7 @@ export default defineConfig({
       // A cotação do carrinho fala com o servidor falso, nunca com a rede.
       env: {
         ...testEnv,
+        E2E_DIST_DIR,
         MELHOR_ENVIO_BASE_URL: 'http://localhost:3999',
         VIACEP_BASE_URL: 'http://localhost:3999/viacep',
         // Muitos pedidos do mesmo IP: sem o limite de pedidos (vale só fora de produção).

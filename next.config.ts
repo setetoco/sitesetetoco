@@ -6,10 +6,13 @@ import { fileURLToPath } from 'url'
 const __filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(__filename)
 import { redirects } from './redirects'
+import { distDirFor } from './distDir'
 
 const NEXT_PUBLIC_SERVER_URL = process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3000'
 
 const nextConfig: NextConfig = {
+  // `.next`; o e2e usa a sua (P-2005, distDir.ts)
+  distDir: distDirFor(process.env.E2E_DIST_DIR),
   env: {
     // The cloud name is public (it is part of every image URL); next-cloudinary needs it in the browser.
     // Fixado no build: trocar a nuvem exige novo `pnpm build`.

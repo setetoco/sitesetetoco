@@ -45,7 +45,7 @@ Antes de um e2e ou `test:perf`, conferir com `ss -ltnp`. Servidor que você deix
 
 ## Cache do dev
 
-`pnpm dev` e o e2e dividem `.next/dev/cache` (P-2005). Loja vazia depois de um e2e é o cache do teste:
+O e2e sobe o seu `pnpm dev` na pasta `.next-e2e` (`E2E_DIST_DIR`, `distDir.ts`): o cache do teste não se mistura com o do seu `pnpm dev`, que fica em `.next/dev`. Loja vazia ou velha no dev depois de mudar dados fora do painel:
 
 1. Pedir de novo, sem cache: `curl -H 'cache-control: no-cache'` em `/busca/sugestoes?q=ogun` e em `/shop`.
 2. Se não resolver: apagar `.next/dev/cache/fetch-cache` e reiniciar o servidor (só o que você subiu, ou com o OK do dono).

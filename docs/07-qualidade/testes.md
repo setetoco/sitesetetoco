@@ -26,7 +26,7 @@ O que precisa passar em cada momento (mudança, commit, push) está no [Pronto](
 
 | Config | Antes de subir | Servidor | Ao acabar |
 | --- | --- | --- | --- |
-| `playwright.config.ts` | Apaga `.next/dev/cache/fetch-cache`; grava no banco de teste a home do protótipo, o global "Frete" e o catálogo do e2e (`tests/helpers/seedHomeCli.ts --catalog-fixtures`) | Frete falso (`tests/helpers/fakeShipping.ts`, 3999) e `pnpm dev` (3000), com `MELHOR_ENVIO_BASE_URL` e `VIACEP_BASE_URL` apontados para o falso. `globalSetup` (`tests/helpers/globalSetup.ts`) abre uma vez cada rota da lista dele, para nenhum teste pagar a compilação do dev | `globalTeardown` apaga o catálogo do e2e e a foto real |
+| `playwright.config.ts` | Apaga `.next-e2e/dev/cache/fetch-cache`; grava no banco de teste a home do protótipo, o global "Frete" e o catálogo do e2e (`tests/helpers/seedHomeCli.ts --catalog-fixtures`) | Frete falso (`tests/helpers/fakeShipping.ts`, 3999) e `pnpm dev` (3000) na pasta de build própria `.next-e2e` (`E2E_DIST_DIR`), com `MELHOR_ENVIO_BASE_URL` e `VIACEP_BASE_URL` apontados para o falso. `globalSetup` (`tests/helpers/globalSetup.ts`) abre uma vez cada rota da lista dele, para nenhum teste pagar a compilação do dev | `globalTeardown` apaga o catálogo do e2e e a foto real |
 | `playwright.perf.config.ts` | Apaga `.next/cache/fetch-cache`; grava home, um aviso real e o catálogo do e2e | `pnpm build` + `pnpm start`, com as chaves de teste do Turnstile e uma chave pública fictícia do Mercado Pago (o build para sem elas) | O mesmo `globalTeardown` |
 
 Os dois recusam servidor já de pé (`reuseExistingServer: false`): ele pode estar ligado ao banco de dev.
@@ -100,9 +100,9 @@ Tudo em `tests/helpers/`. Os principais:
 
 - `test:e2e` precisa das portas 3000 e 3999 livres; `test:perf`, da 3000. Conferir com `ss -ltnp`. Servidor de outra pessoa (o `pnpm dev` do dono) só se para com o OK dele.
 - Não rodar tsc, lint nem knip durante um e2e: a carga deixa testes instáveis.
-- `pnpm dev` e o e2e dividem `.next/dev/cache` (P-2005); como limpar está em [desenvolvimento local](../08-operacao/desenvolvimento-local.md).
+- O e2e usa a pasta `.next-e2e`, separada da `.next` do `pnpm dev` do dono; como limpar o cache do dev está em [desenvolvimento local](../08-operacao/desenvolvimento-local.md).
 - `test:e2e` grava em `test-results/e2e` e `test:perf` em `test-results/perf`. O relatório HTML do e2e não abre sozinho: `pnpm exec playwright show-report`.
 
 ## O que falta
 
-As pendências de teste e CI estão na etapa 20 das [pendências](../02-planejamento/pendencias.md): CI (P-2001), instáveis (P-2002, P-2003), cache dividido (P-2005), paralelo (P-2006), testes fracos (P-2019) e esperas frágeis (P-2010).
+As pendências de teste e CI estão na etapa 20 das [pendências](../02-planejamento/pendencias.md): CI (P-2001), instáveis (P-2002, P-2003), paralelo (P-2006), testes fracos (P-2019) e esperas frágeis (P-2010).
