@@ -1,44 +1,15 @@
 import type { FormFieldBlock } from '@payloadcms/plugin-form-builder/types'
 
-export const buildInitialFormState = (fields: FormFieldBlock[]) => {
-  return fields?.reduce((initialSchema, field) => {
-    if (field.blockType === 'checkbox') {
-      return {
-        ...initialSchema,
-        [field.name]: field.defaultValue,
-      }
-    }
-    if (field.blockType === 'country') {
-      return {
-        ...initialSchema,
-        [field.name]: '',
-      }
-    }
-    if (field.blockType === 'email') {
-      return {
-        ...initialSchema,
-        [field.name]: '',
-      }
-    }
-    if (field.blockType === 'text') {
-      return {
-        ...initialSchema,
-        [field.name]: '',
-      }
-    }
-    if (field.blockType === 'select') {
-      return {
-        ...initialSchema,
-        [field.name]: '',
-      }
-    }
-    if (field.blockType === 'state') {
-      return {
-        ...initialSchema,
-        [field.name]: '',
-      }
-    }
+/** Campos de texto livre ou de escolha: começam vazios. */
+const EMPTY_START = new Set(['country', 'email', 'select', 'state', 'text', 'textarea'])
 
-    return {}
+/**
+ * Valores iniciais do formulário do painel. Campo sem valor próprio (mensagem,
+ * número) fica de fora sem apagar os anteriores.
+ */
+export const buildInitialFormState = (fields: FormFieldBlock[] | null | undefined) =>
+  (fields ?? []).reduce<Record<string, unknown>>((initial, field) => {
+    if (field.blockType === 'checkbox') return { ...initial, [field.name]: field.defaultValue }
+    if (EMPTY_START.has(field.blockType) && 'name' in field) return { ...initial, [field.name]: '' }
+    return initial
   }, {})
-}

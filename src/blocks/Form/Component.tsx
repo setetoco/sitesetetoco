@@ -13,15 +13,8 @@ import { fields } from './fields'
 import { getClientSideURL } from '@/utilities/getURL'
 import { DefaultDocumentIDType } from 'payload'
 
-type Value = unknown
-
-interface Property {
-  [key: string]: Value
-}
-
-interface Data {
-  [key: string]: Property | Property[]
-}
+/** O que o formulário guarda: o nome do campo e o valor digitado ou marcado. */
+type Data = Record<string, unknown>
 
 export type FormBlockType = {
   blockName?: string
