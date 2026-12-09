@@ -18,6 +18,7 @@
 | `main` | Etapas fechadas (1 a 10 hoje) |
 | `etapa-NN-nome` | Uma etapa em andamento (ex.: `etapa-11-checkout`) |
 | `claude/<assunto>` | Trabalho feito pelo Claude, a partir do ramo da etapa |
+| `claude/project-thread-<id>` | Uma camada da reorganização (D-0022), feita numa thread do projeto. Cada uma parte do ramo da camada anterior e o contém inteiro; o ramo de origem fica em `git config branch.<ramo>.base`. Vão juntos para a `main` no fim, com OK do dono |
 
 Não há CI nem proteção de ramo configurada no repositório (não existe `.github/`; CI na etapa 20, P-2001).
 

@@ -41,7 +41,7 @@ Ainda não está no ar. Mapa de toda a documentação: `docs/README.md`.
 
 |                                                | Nuvem (threads do projeto)       | PC do dono (Arch, Remote Control) |
 | ---------------------------------------------- | -------------------------------- | --------------------------------- |
-| Arquivos de ambiente                           | Só o de teste                    | Existem                           |
+| Arquivos de ambiente                           | Nenhum (só o `.env.example`)     | Existem                           |
 | Testes com banco ou internet, `knip`           | Não rodam (o `pnpm check` avisa) | Rodam                             |
 | Ganchos e bloqueios de `.claude/settings.json` | Não valem                        | Valem                             |
 

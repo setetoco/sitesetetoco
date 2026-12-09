@@ -27,7 +27,7 @@ Conferir o que carregou: `/context` (o que ocupa o contexto) e `/memory` (os arq
 
 ## Onde vale
 
-Nas threads do projeto (nuvem) entram o `CLAUDE.md`, as skills e os agentes. Lá existe só o arquivo de ambiente de teste: o `pnpm check` roda o teste dos docs e pula `knip` e os testes do ramo. O `.claude/settings.json` (bloqueio, assinatura, hook, plugins) só vale no PC do dono. Por isso as regras importantes estão escritas no `CLAUDE.md`, e não só travadas no `settings.json`.
+Nas threads do projeto (nuvem) entram o `CLAUDE.md`, as skills e os agentes. Lá não há arquivo de ambiente, só o `.env.example`: o `pnpm check` roda lint, formato e tipos e pula `knip`, os testes do ramo e o teste dos docs (o setup do Vitest exige o arquivo de ambiente de teste). O `.claude/settings.json` (bloqueio, assinatura, hook, plugins) só vale no PC do dono. Por isso as regras importantes estão escritas no `CLAUDE.md`, e não só travadas no `settings.json`.
 
 ## O settings.json
 
