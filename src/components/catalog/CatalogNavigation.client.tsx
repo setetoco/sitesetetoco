@@ -4,7 +4,7 @@ import React, {
   createContext,
   type ReactNode,
   type RefObject,
-  useContext,
+  use,
   useEffect,
   useMemo,
   useRef,
@@ -68,7 +68,7 @@ export function CatalogNavigation({
     () => ({ requested, request: setRequested, sorterRef }),
     [requested, sorterRef],
   )
-  return <NavigationContext.Provider value={value}>{children}</NavigationContext.Provider>
+  return <NavigationContext value={value}>{children}</NavigationContext>
 }
 
 /** A coluna registra a cada render (o fechamento vê o rascunho atual) e tira ao desmontar. */
@@ -85,10 +85,10 @@ export function useRegisterSorter(sorter: Sorter): void {
 
 /** O select: a navegação registrada pela coluna, lida na hora do evento. */
 export function useSorter(): RefObject<Sorter | null> | null {
-  return useContext(NavigationContext)?.sorterRef ?? null
+  return use(NavigationContext)?.sorterRef ?? null
 }
 
 /** O pedido a caminho (`requested`) e como registrar o próprio (`request`). */
 export function useRequested(): Pick<Navigation, 'requested' | 'request'> {
-  return useContext(NavigationContext) ?? NONE
+  return use(NavigationContext) ?? NONE
 }
