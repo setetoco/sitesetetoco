@@ -30,7 +30,7 @@ export const LoginForm: React.FC = () => {
   const [error, setError] = React.useState<null | string>(null)
 
   const {
-    formState: { errors, isLoading },
+    formState: { errors, isSubmitting },
     handleSubmit,
     register,
   } = useForm<FormData>()
@@ -85,8 +85,8 @@ export const LoginForm: React.FC = () => {
             Create an account
           </Link>
         </Button>
-        <Button className="grow" disabled={isLoading} size="lg" type="submit" variant="default">
-          {isLoading ? 'Processing' : 'Continue'}
+        <Button className="grow" disabled={isSubmitting} size="lg" type="submit" variant="default">
+          {isSubmitting ? 'Processing' : 'Continue'}
         </Button>
       </div>
     </form>

@@ -16,7 +16,7 @@ vi.mock('payload', async (importOriginal) => ({
 }))
 const keys = vi.hoisted(() => [] as string[][])
 vi.mock('next/cache', () => ({
-  unstable_cache: <R,>(fn: () => Promise<R>, keyParts: string[]) => {
+  unstable_cache: <R>(fn: () => Promise<R>, keyParts: string[]) => {
     keys.push(keyParts)
     return fn
   },
