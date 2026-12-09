@@ -20,7 +20,7 @@
 | `claude/<assunto>` | Trabalho feito pelo Claude, a partir do ramo da etapa |
 | `claude/project-thread-<id>` | Uma camada da reorganização (D-0022), feita numa thread do projeto. Cada uma parte do ramo da camada anterior e o contém inteiro; o ramo de origem fica em `git config branch.<ramo>.base`. Vão juntos para a `main` no fim, com OK do dono |
 
-Não há CI nem proteção de ramo configurada no repositório (não existe `.github/`; CI na etapa 20, P-2001).
+A CI (`.github/workflows/ci.yml`) roda em todo pull request e em todo push na `main`; o que ela confere está em `docs/07-qualidade/testes.md`. Ainda não há proteção de ramo nem deploy pela CI (etapa 20, P-2001).
 
 ## Commits
 

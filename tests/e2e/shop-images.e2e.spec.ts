@@ -14,6 +14,8 @@ const startedAt = new Date()
  * P-2008: o envio da foto ao Cloudinary (internet) já passou do tempo uma vez. Cada
  * tentativa tem prazo próprio e há uma 2ª, com o erro de cada uma na mensagem final; a
  * linha que sobrar de uma tentativa que falhou sai no `afterAll` (`deleteDocsCreatedSince`).
+ * A tentativa que passou do prazo não é cancelada: se ela só terminar depois do `afterAll`,
+ * a linha e a foto dela ficam no banco de teste e na pasta de teste do Cloudinary.
  */
 const UPLOAD_ATTEMPTS = 2
 const UPLOAD_BUDGET_MS = 60_000
