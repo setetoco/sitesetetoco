@@ -38,7 +38,8 @@ export function Checkbox({
           {...props}
           aria-describedby={error ? errorId : undefined}
           aria-invalid={error ? true : undefined}
-          onCheckedChange={(checked) => setValue(props.name, checked)}
+          // o Radix é um botão: o react-hook-form não revalida sozinho, e o erro ficaria na tela
+          onCheckedChange={(checked) => setValue(props.name, checked, { shouldValidate: true })}
         />
         <Label htmlFor={id}>{label || name}</Label>
       </div>

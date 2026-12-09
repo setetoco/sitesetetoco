@@ -86,6 +86,28 @@ describe('formulário de contato', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  test('checkbox obrigatório: marcar depois do erro tira o erro na hora', async () => {
+    render(
+      <FormBlock
+        enableIntro={false}
+        form={
+          {
+            ...form,
+            fields: [{ blockType: 'checkbox', name: 'aceite', label: 'Aceito', required: true }],
+          } as unknown as Form
+        }
+      />,
+    )
+    await submit()
+    const box = screen.getByLabelText('Aceito')
+    expect(box.getAttribute('aria-invalid')).toBe('true')
+
+    await act(async () => fireEvent.click(box))
+
+    expect(box.getAttribute('aria-invalid')).toBeNull()
+    expect(screen.queryByText('Preencha este campo.')).toBeNull()
+  })
+
   test('e-mail sem formato: "Informe um e-mail válido."', async () => {
     renderForm()
     fill('Nome', 'Ana')
