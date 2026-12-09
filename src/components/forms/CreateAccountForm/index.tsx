@@ -39,7 +39,7 @@ export const CreateAccountForm: React.FC = () => {
 
   const onSubmit = useCallback(
     async (data: FormData) => {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_SERVER_URL}/api/users`, {
+      const response = await fetch('/api/users', {
         body: JSON.stringify(data),
         headers: {
           'Content-Type': 'application/json',
