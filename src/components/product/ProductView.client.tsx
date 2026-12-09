@@ -30,8 +30,9 @@ type Props = {
  * Os dois invólucros levam `min-w-0`: sem isso a coluna da grade cresce até a
  * largura mínima das miniaturas e a página rola de lado em 320 px.
  * A variação escolhida é a do endereço (`?variacao`), sem estado próprio: a
- * troca empilha o endereço no histórico (`pushState`, que o Next sincroniza com
- * `useSearchParams` sem ir ao servidor), e voltar/avançar restaura a anterior.
+ * troca pelo clique empilha o endereço no histórico (`pushState`, que o Next
+ * sincroniza com `useSearchParams` sem ir ao servidor), e voltar/avançar
+ * restaura a anterior; pelas setas troca a entrada atual (`replaceState`).
  * Sem parâmetro (ou desconhecido), vale a escolha que a página fez no servidor.
  * A página é dinâmica, então `useSearchParams` já vem preenchido no HTML inicial.
  */
@@ -44,8 +45,17 @@ export function ProductView({ data, initialVariantId }: Props) {
     data.variants.find((item) => item.id === initialVariantId) ??
     null
 
-  const select = (next: PageVariant) => {
-    window.history.pushState(null, '', productHref(data.slug, variantValue(data.groups, next)))
+  // Os outros parâmetros do endereço (`utm_*` de campanha) ficam; as setas trocam a entrada
+  // atual do histórico (`replace`) em vez de empilhar uma por tecla.
+  const select = (next: PageVariant, { replace = false } = {}) => {
+    const params = new URLSearchParams(window.location.search)
+    const value = variantValue(data.groups, next)
+    if (value) params.set(VARIANT_PARAM, value)
+    else params.delete(VARIANT_PARAM)
+    const query = params.toString()
+    const url = query ? `${productHref(data.slug)}?${query}` : productHref(data.slug)
+    if (replace) window.history.replaceState(null, '', url)
+    else window.history.pushState(null, '', url)
   }
 
   // Variações ligadas sem nenhuma à venda: o "a partir de" do produto, esgotado.

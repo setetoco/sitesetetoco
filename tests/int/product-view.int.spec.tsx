@@ -523,6 +523,33 @@ describe('variação', () => {
     expect(added()).toEqual([{ product: 1, variant: 8 }])
   })
 
+  test('trocar a variação mantém os outros parâmetros do endereço (origem de campanha, `utm_*`)', () => {
+    const pushState = vi.spyOn(window.history, 'pushState')
+    window.history.replaceState(null, '', '/produto/vela-7-dias?utm_source=instagram')
+    renderView(<ProductView data={product()} initialVariantId={7} />)
+
+    fireEvent.click(screen.getByRole('radio', { name: /Azul/ }))
+
+    expect(pushState).toHaveBeenCalledWith(
+      null,
+      '',
+      '/produto/vela-7-dias?utm_source=instagram&variacao=azul',
+    )
+  })
+
+  test('as setas trocam a variação sem empilhar uma entrada do histórico por tecla', () => {
+    const pushState = vi.spyOn(window.history, 'pushState')
+    const replaceState = vi.spyOn(window.history, 'replaceState')
+    window.history.replaceState(null, '', '/produto/vela-7-dias')
+    replaceState.mockClear()
+    renderView(<ProductView data={product()} initialVariantId={7} />)
+
+    fireEvent.keyDown(screen.getByRole('radio', { name: /Verde/ }), { key: 'ArrowRight' })
+
+    expect(pushState).not.toHaveBeenCalled()
+    expect(replaceState).toHaveBeenCalledWith(null, '', '/produto/vela-7-dias?variacao=azul')
+  })
+
   test('voltar e avançar no navegador: a variação é a do endereço; sem ou com valor desconhecido, a da página', async () => {
     const { rerender } = renderView(<ProductView data={product()} initialVariantId={7} />)
     expect(screen.getByText('R$ 24,90')).toBeTruthy()

@@ -22,7 +22,8 @@ type Props = {
   selected: PageVariant
   /** Endereço da página do produto: destino do formulário sem JavaScript. */
   action: string
-  onSelect: (variant: PageVariant) => void
+  /** `replace`: a troca veio das setas (não empilha uma entrada do histórico por tecla). */
+  onSelect: (variant: PageVariant, options?: { replace?: boolean }) => void
 }
 
 type Option = {
@@ -211,12 +212,12 @@ export function VariantPicker({ groups, variants, selected, action, onSelect }: 
   const id = useId()
   const [announcement, setAnnouncement] = useState('')
 
-  const choose = (option: Option) => {
+  const choose = (option: Option, replace = false) => {
     // O clique leva aonde já se está: nada a trocar nem a dizer. A marcada de uma variação
     // sem estoque (aberta por link) pode levar a outra, à venda; sem nenhuma, só diz o motivo.
     if (option.variant?.id === selected.id && !unavailable(option)) return
     setAnnouncement(announcementOf(option, groups, selected))
-    if (!unavailable(option) && option.variant) onSelect(option.variant)
+    if (!unavailable(option) && option.variant) onSelect(option.variant, { replace })
   }
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, options: Option[]) => {
@@ -231,7 +232,7 @@ export function VariantPicker({ groups, variants, selected, action, onSelect }: 
     const index = (radios.indexOf(event.currentTarget) + step + radios.length) % radios.length
     radios[index]?.focus()
     const next = options[index]
-    if (next && !unavailable(next) && !next.checked) choose(next)
+    if (next && !unavailable(next) && !next.checked) choose(next, true)
   }
 
   return (
