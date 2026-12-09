@@ -9,6 +9,7 @@ import { getPayload } from 'payload'
 
 import { CreateAccountForm } from '@/components/forms/CreateAccountForm'
 import { redirect } from 'next/navigation'
+import { NOINDEX } from '@/lib/catalog/pageSetup'
 
 export default async function CreateAccount() {
   const headers = await getHeaders()
@@ -29,6 +30,8 @@ export default async function CreateAccount() {
 }
 
 export const metadata: Metadata = {
+  // Página pessoal: fora do Google.
+  robots: NOINDEX,
   description: 'Create an account or log in to your existing account.',
   openGraph: mergeOpenGraph({
     title: 'Account',

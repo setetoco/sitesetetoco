@@ -9,6 +9,7 @@ import configPromise from '@payload-config'
 import { getPayload } from 'payload'
 import { LoginForm } from '@/components/forms/LoginForm'
 import { redirect } from 'next/navigation'
+import { NOINDEX } from '@/lib/catalog/pageSetup'
 
 export default async function Login() {
   const headers = await getHeaders()
@@ -36,6 +37,8 @@ export default async function Login() {
 }
 
 export const metadata: Metadata = {
+  // Página pessoal: fora do Google.
+  robots: NOINDEX,
   description: 'Login or create an account to get started.',
   openGraph: {
     title: 'Login',

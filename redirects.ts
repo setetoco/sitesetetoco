@@ -21,5 +21,8 @@ export const redirects: NextConfig['redirects'] = async () => {
     permanent: true,
   }
 
-  return [internetExplorerRedirect, oldProductRedirect]
+  // A página "home" do painel mora na raiz: `/home` seria uma cópia sem canonical.
+  const homeRedirect = { source: '/home', destination: '/', permanent: true }
+
+  return [internetExplorerRedirect, oldProductRedirect, homeRedirect]
 }

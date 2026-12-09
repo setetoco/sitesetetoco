@@ -2,37 +2,36 @@ import type { Metadata } from 'next'
 
 import { brand } from '@/lib/brand'
 
-import type { Page, Product } from '../payload-types'
+import type { Page } from '../payload-types'
 
+import { getServerSideURL } from './getURL'
 import { mergeOpenGraph } from './mergeOpenGraph'
 
-export const generateMeta = async (args: { doc: Page | Product }): Promise<Metadata> => {
-  const { doc } = args || {}
+/** Endereço de uma página do painel: a home é a raiz. */
+const pagePath = (slug: string | null | undefined) => (!slug || slug === 'home' ? '/' : `/${slug}`)
 
+/**
+ * Metadados das páginas do painel (`/[slug]` e a home). O título do SEO já sai com a marca
+ * (`generateTitle` do plugin): vai como `absolute`, senão o modelo do layout somaria outra.
+ * Sem ele, o título da página, e o layout soma a marca.
+ */
+export const generateMeta = async ({ doc }: { doc: Page }): Promise<Metadata> => {
+  const image = doc.meta?.image
+  // A foto vem do Cloudinary com endereço completo; um caminho relativo ganha o da loja.
   const ogImage =
-    typeof doc?.meta?.image === 'object' &&
-    doc.meta.image !== null &&
-    'url' in doc.meta.image &&
-    `${process.env.NEXT_PUBLIC_SERVER_URL}${doc.meta.image.url}`
+    typeof image === 'object' && image?.url ? new URL(image.url, getServerSideURL()).href : null
+  const path = pagePath(doc.slug)
+  const title = doc.meta?.title || doc.title || brand.name
 
   return {
-    description: doc?.meta?.description,
+    title: doc.meta?.title ? { absolute: doc.meta.title } : title,
+    description: doc.meta?.description,
+    alternates: { canonical: path },
     openGraph: mergeOpenGraph({
-      ...(doc?.meta?.description
-        ? {
-            description: doc?.meta?.description,
-          }
-        : {}),
-      images: ogImage
-        ? [
-            {
-              url: ogImage,
-            },
-          ]
-        : undefined,
-      title: doc?.meta?.title || doc?.title || brand.name,
-      url: Array.isArray(doc?.slug) ? doc?.slug.join('/') : '/',
+      title,
+      url: path,
+      ...(doc.meta?.description ? { description: doc.meta.description } : {}),
+      ...(ogImage ? { images: [{ url: ogImage }] } : {}),
     }),
-    title: doc?.meta?.title || doc?.title || brand.name,
   }
 }

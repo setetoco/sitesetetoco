@@ -15,6 +15,10 @@ describe('linkHref', () => {
     expect(linkHref({ type: 'reference', reference: page('sobre') })).toBe('/sobre')
   })
 
+  test('a página "home" é a raiz da loja, não uma cópia em /home', () => {
+    expect(linkHref({ type: 'reference', reference: page('home') })).toBe('/')
+  })
+
   test('endereço: a URL', () => {
     expect(linkHref({ type: 'custom', url: '/shop' })).toBe('/shop')
   })

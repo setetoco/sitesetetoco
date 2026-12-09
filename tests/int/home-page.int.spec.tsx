@@ -248,7 +248,7 @@ describe('home: SEO', () => {
   test('título e descrição vêm do painel', async () => {
     db.pages = [home()]
     const meta = await generateMetadata(params())
-    expect(meta.title).toBe('Artigos de Umbanda online')
+    expect(meta.title).toEqual({ absolute: 'Artigos de Umbanda online' })
     expect(meta.description).toBe('Firmas, guias e velas.')
   })
 

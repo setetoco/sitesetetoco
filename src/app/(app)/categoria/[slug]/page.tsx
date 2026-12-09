@@ -10,6 +10,7 @@ import { getCatalog } from '@/lib/catalog/load'
 import { isFiltered } from '@/lib/catalog/params'
 import { NOINDEX, pageTitle, queryFor, sameHref, type SearchParams } from '@/lib/catalog/pageSetup'
 import { safeErrorFields } from '@/lib/safeErrorFields'
+import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
 
 type Args = {
   params: Promise<{ slug: string }>
@@ -82,11 +83,16 @@ export async function generateMetadata({ params, searchParams }: Args): Promise<
   if (!category) notFound()
   const query = queryFor(loaded, search, false)
 
+  const title = pageTitle(category.title, query.pagina)
+  const pageDescription =
+    description ?? `${category.title} na ${brand.name}, com envio para todo o Brasil.`
+  // A categoria sem filtro nem ordem; página 2+ aponta para si mesma.
+  const canonical = query.pagina > 1 ? `${path}?pagina=${query.pagina}` : path
   return {
-    title: { absolute: pageTitle(category.title, query.pagina) },
-    description: description ?? `${category.title} na ${brand.name}, com envio para todo o Brasil.`,
-    // A categoria sem filtro nem ordem; página 2+ aponta para si mesma.
-    alternates: { canonical: query.pagina > 1 ? `${path}?pagina=${query.pagina}` : path },
+    title: { absolute: title },
+    description: pageDescription,
+    alternates: { canonical },
+    openGraph: mergeOpenGraph({ title, description: pageDescription, url: canonical }),
     ...(isFiltered(query) ? { robots: NOINDEX } : {}),
   }
 }

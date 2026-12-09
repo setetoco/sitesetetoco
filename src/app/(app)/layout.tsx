@@ -11,6 +11,7 @@ import { StoreChrome } from '@/components/StoreChrome'
 import { Providers } from '@/providers'
 import { brand } from '@/lib/brand'
 import { getServerSideURL } from '@/utilities/getURL'
+import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
 import { fonteTexto, fonteTitulo } from './fonts'
 import { icons } from './siteMetadata'
 import './globals.css'
@@ -21,6 +22,8 @@ export const metadata: Metadata = {
   metadataBase: new URL(getServerSideURL()),
   title: { default: brand.name, template: `%s | ${brand.name}` },
   description: brand.positioning,
+  // Padrão de compartilhamento (marca, idioma); a página que tem o seu troca o bloco inteiro.
+  openGraph: mergeOpenGraph(),
   icons,
 }
 

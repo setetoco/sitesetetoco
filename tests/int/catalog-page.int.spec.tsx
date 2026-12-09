@@ -493,6 +493,14 @@ describe('metadados', () => {
     expect(meta.description).toBe('Velas de sete dias, palito e votivas.')
     expect(meta.alternates?.canonical).toBe('/categoria/velas')
     expect(meta.robots).toBeUndefined()
+    // Compartilhada no WhatsApp: a própria categoria, com a marca e o idioma da loja.
+    expect(meta.openGraph).toMatchObject({
+      title: 'Velas | Loja 7 Toco',
+      description: 'Velas de sete dias, palito e votivas.',
+      url: '/categoria/velas',
+      siteName: 'Loja 7 Toco',
+      locale: 'pt_BR',
+    })
   })
 
   test.each([['   '], [null]])('descrição %j → frase padrão', async (description) => {
@@ -885,6 +893,11 @@ describe('/shop: metadados', () => {
     expect(m.description).toBe('Todos os produtos da Loja 7 Toco, com envio para todo o Brasil.')
     expect(m.alternates?.canonical).toBe('/shop')
     expect(m.robots).toBeUndefined()
+    expect(m.openGraph).toMatchObject({
+      title: 'Todos os produtos | Loja 7 Toco',
+      url: '/shop',
+      siteName: 'Loja 7 Toco',
+    })
   })
 
   test('página 2 aponta para si mesma (?pagina=2)', async () => {

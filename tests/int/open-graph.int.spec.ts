@@ -47,4 +47,33 @@ describe('Open Graph da loja', () => {
     expect(findLeftovers(JSON.stringify(meta), 'generateMeta')).toEqual([])
     expect(JSON.stringify(meta)).not.toMatch(/payload/i)
   })
+
+  test('título do SEO já traz a marca: vale como está, sem o modelo do layout somar outra', async () => {
+    const meta = await generateMeta({
+      doc: { slug: 'sobre', title: 'Sobre', meta: { title: `Sobre | ${brand.name}` } } as never,
+    })
+    expect(meta.title).toEqual({ absolute: `Sobre | ${brand.name}` })
+  })
+
+  test('sem título do SEO: o título da página, e o layout soma a marca', async () => {
+    const meta = await generateMeta({ doc: { slug: 'sobre', title: 'Sobre' } as never })
+    expect(meta.title).toBe('Sobre')
+  })
+
+  test('endereço da página: o próprio no compartilhamento e no canonical; a home é a raiz', async () => {
+    const sobre = await generateMeta({ doc: { slug: 'sobre', title: 'Sobre' } as never })
+    expect(sobre.openGraph).toMatchObject({ url: '/sobre' })
+    expect(sobre.alternates).toEqual({ canonical: '/sobre' })
+    const home = await generateMeta({ doc: { slug: 'home', title: 'Início' } as never })
+    expect(home.openGraph).toMatchObject({ url: '/' })
+    expect(home.alternates).toEqual({ canonical: '/' })
+  })
+
+  test('imagem do SEO já vem com endereço completo (Cloudinary): vai como está', async () => {
+    const url = 'https://res.cloudinary.com/loja/image/upload/capa.jpg'
+    const meta = await generateMeta({
+      doc: { slug: 'sobre', title: 'Sobre', meta: { image: { url } } } as never,
+    })
+    expect(meta.openGraph).toMatchObject({ images: [{ url }] })
+  })
 })

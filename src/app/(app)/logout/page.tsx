@@ -4,6 +4,7 @@ import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
 import React from 'react'
 
 import { LogoutPage } from './LogoutPage'
+import { NOINDEX } from '@/lib/catalog/pageSetup'
 
 export default async function Logout() {
   return (
@@ -14,6 +15,8 @@ export default async function Logout() {
 }
 
 export const metadata: Metadata = {
+  // Página pessoal: fora do Google.
+  robots: NOINDEX,
   description: 'You have been logged out.',
   openGraph: mergeOpenGraph({
     title: 'Logout',

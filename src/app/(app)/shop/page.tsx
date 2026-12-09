@@ -16,6 +16,7 @@ import { searchRelevance } from '@/lib/search/relevance'
 import { restoreSpelling } from '@/lib/search/spelling'
 import { isSearch, searchTerms } from '@/lib/search/terms'
 import { safeErrorFields } from '@/lib/safeErrorFields'
+import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
 
 type Args = {
   searchParams: Promise<SearchParams>
@@ -140,11 +141,15 @@ export async function generateMetadata({ searchParams }: Args): Promise<Metadata
   }
   const query = queryFor(loaded, search, true)
 
+  const title = pageTitle(TITLE, query.pagina, isSearch(query.q) ? query.q : null)
+  const description = `${TITLE} da ${brand.name}, com envio para todo o Brasil.`
+  // A /shop sem filtro, ordem nem busca; página 2+ aponta para si mesma.
+  const canonical = query.pagina > 1 ? `${PATH}?pagina=${query.pagina}` : PATH
   return {
-    title: { absolute: pageTitle(TITLE, query.pagina, isSearch(query.q) ? query.q : null) },
-    description: `${TITLE} da ${brand.name}, com envio para todo o Brasil.`,
-    // A /shop sem filtro, ordem nem busca; página 2+ aponta para si mesma.
-    alternates: { canonical: query.pagina > 1 ? `${PATH}?pagina=${query.pagina}` : PATH },
+    title: { absolute: title },
+    description,
+    alternates: { canonical },
+    openGraph: mergeOpenGraph({ title, description, url: canonical }),
     ...(isFiltered(query) ? { robots: NOINDEX } : {}),
   }
 }
