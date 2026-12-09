@@ -9,7 +9,7 @@ export interface Step {
   readonly args: readonly string[]
 }
 
-export interface Skipped {
+interface Skipped {
   readonly name: string
   readonly reason: string
 }
