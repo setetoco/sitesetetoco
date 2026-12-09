@@ -1,7 +1,7 @@
 # Testes
 
 > Objetivo: as quatro suítes, o que cada uma prova e como rodar sem estragar nada. · Ler antes de: escrever ou rodar teste. · Fonte de verdade de: suítes, configs, banco de teste, ajudantes.
-> Conferido contra o código em: 2026-12-08, commit 73e07d0.
+> Conferido contra o código em: 2026-12-09, commit b873482.
 
 O que precisa passar em cada momento (mudança, commit, push) está no [Pronto](pronto.md). Este doc diz como as suítes funcionam.
 
@@ -9,10 +9,10 @@ O que precisa passar em cada momento (mudança, commit, push) está no [Pronto](
 
 | Comando | Ferramenta e config | O que roda | Fala com | Ritmo |
 | --- | --- | --- | --- | --- |
-| `pnpm test:int` | Vitest 4, `vitest.config.mts`, ambiente jsdom | 155 arquivos em `tests/int/` (`*.int.spec.ts(x)`), mais os `*.test.ts` de `scripts/contrast/` e `scripts/launch/` | Banco de teste. Nunca serviço de fora | Um arquivo por vez (`fileParallelism: false`); 60 s por gancho |
-| `pnpm test:net` | Vitest 4, `vitest.net.config.mts` (cópia da base, `include` próprio) | 6 arquivos em `tests/net/` (`*.net.spec.ts(x)`) | Internet: sandbox do Mercado Pago, Cloudinary (pasta `test`), sandbox do Melhor Envio, ViaCEP | 60 s por teste, 120 s por gancho |
-| `pnpm test:e2e` | Playwright 1.63, `playwright.config.ts`, Chromium de computador | 22 arquivos em `tests/e2e/` | `pnpm dev` na porta 3000 e o frete falso na 3999 | 1 worker; 1 nova tentativa e instável reprova |
-| `pnpm test:perf` | Playwright, `playwright.perf.config.ts`, celular Moto G4 | 5 arquivos em `tests/perf/` | `pnpm build` + `pnpm start` na porta 3000; Cloudinary (uma foto real por rodada) | 1 worker; 1 nova tentativa e instável reprova |
+| `pnpm test:int` | Vitest 4, `vitest.config.mts`, ambiente jsdom | Os `*.int.spec.ts(x)` de `tests/int/`, mais os `*.test.ts` de `scripts/check/`, `scripts/contrast/` e `scripts/launch/` | Banco de teste. Nunca serviço de fora | Um arquivo por vez (`fileParallelism: false`); 60 s por gancho |
+| `pnpm test:net` | Vitest 4, `vitest.net.config.mts` (cópia da base, `include` próprio) | Os `*.net.spec.ts(x)` de `tests/net/` | Internet: sandbox do Mercado Pago, Cloudinary (pasta `test`), sandbox do Melhor Envio, ViaCEP | 60 s por teste, 120 s por gancho |
+| `pnpm test:e2e` | Playwright 1.63, `playwright.config.ts`, Chromium de computador | Os `*.e2e.spec.ts` de `tests/e2e/` | `pnpm dev` na porta 3000 e o frete falso na 3999 | 1 worker; 1 nova tentativa e instável reprova |
+| `pnpm test:perf` | Playwright, `playwright.perf.config.ts`, celular Moto G4 | Os `*.spec.ts` de `tests/perf/` (abaixo) | `pnpm build` + `pnpm start` na porta 3000; Cloudinary (uma foto real por rodada) | 1 worker; 1 nova tentativa e instável reprova |
 
 `pnpm test` roda só `test:int` e depois `test:e2e`.
 
@@ -26,12 +26,14 @@ O que precisa passar em cada momento (mudança, commit, push) está no [Pronto](
 
 | Config | Antes de subir | Servidor | Ao acabar |
 | --- | --- | --- | --- |
-| `playwright.config.ts` | Apaga `.next/dev/cache/fetch-cache`; grava no banco de teste a home do protótipo, o global "Frete" e o catálogo do e2e (`tests/helpers/seedHomeCli.ts --catalog-fixtures`) | Frete falso (`tests/helpers/fakeShipping.ts`, 3999) e `pnpm dev` (3000), com `MELHOR_ENVIO_BASE_URL` e `VIACEP_BASE_URL` apontados para o falso. `globalSetup` compila as rotas usadas uma vez antes dos testes | `globalTeardown` apaga o catálogo do e2e e a foto real |
+| `playwright.config.ts` | Apaga `.next/dev/cache/fetch-cache`; grava no banco de teste a home do protótipo, o global "Frete" e o catálogo do e2e (`tests/helpers/seedHomeCli.ts --catalog-fixtures`) | Frete falso (`tests/helpers/fakeShipping.ts`, 3999) e `pnpm dev` (3000), com `MELHOR_ENVIO_BASE_URL` e `VIACEP_BASE_URL` apontados para o falso. `globalSetup` (`tests/helpers/globalSetup.ts`) abre uma vez cada rota da lista dele, para nenhum teste pagar a compilação do dev | `globalTeardown` apaga o catálogo do e2e e a foto real |
 | `playwright.perf.config.ts` | Apaga `.next/cache/fetch-cache`; grava home, um aviso real e o catálogo do e2e | `pnpm build` + `pnpm start`, com as chaves de teste do Turnstile e uma chave pública fictícia do Mercado Pago (o build para sem elas) | O mesmo `globalTeardown` |
 
 Os dois recusam servidor já de pé (`reuseExistingServer: false`): ele pode estar ligado ao banco de dev.
 
 ### Metas do `test:perf`
+
+Nome do arquivo: `*.perf.spec.ts` mede velocidade no celular lento; `*.prod.spec.ts` confere o comportamento do build de produção, sem medir tempo. Os dois rodam no mesmo `pnpm test:perf`.
 
 Celular lento (`tests/helpers/slowPhone.ts`): Moto G4, CPU 4× mais lenta e rede "Fast 3G" por CDP; LCP, CLS e INP medidos por `PerformanceObserver`.
 
@@ -102,4 +104,4 @@ Tudo em `tests/helpers/`. Os principais:
 
 ## O que falta
 
-As pendências de teste e CI estão na etapa 20 das [pendências](../02-planejamento/pendencias.md): CI (P-2001), instáveis (P-2002, P-2003), cache dividido (P-2005), paralelo (P-2006), testes fracos (P-2019) e a pasta de resultados (P-2015).
+As pendências de teste e CI estão na etapa 20 das [pendências](../02-planejamento/pendencias.md): CI (P-2001), instáveis (P-2002, P-2003), cache dividido (P-2005), paralelo (P-2006), testes fracos (P-2019) e esperas frágeis (P-2010).

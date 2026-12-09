@@ -42,8 +42,8 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], channel: 'chromium' },
     },
   ],
-  // Com o servidor já de pé e antes de qualquer teste: compila a rota da API do Payload,
-  // para nenhum teste pagar a compilação do dev (tests/helpers/globalSetup.ts).
+  // Com o servidor já de pé e antes de qualquer teste: abre uma vez cada rota da lista de
+  // tests/helpers/globalSetup.ts, para nenhum teste pagar a compilação do dev.
   globalSetup: './tests/helpers/globalSetup.ts',
   // No fim da rodada, as linhas do catálogo do e2e saem do banco de teste, mesmo com
   // `--grep`, rodada abortada ou depois dos retries (tests/helpers/globalTeardown.ts).
