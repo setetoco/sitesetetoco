@@ -44,6 +44,7 @@ Celular lento (`tests/helpers/slowPhone.ts`): Moto G4, CPU 4× mais lenta e rede
 | `tests/perf/product.perf.spec.ts` | Produto 13 do catálogo do e2e, LCP na foto principal real; INP ao trocar de Grande para Pequena |
 | `tests/perf/not-found.prod.spec.ts` | 404 da loja (rota sem página, produto inexistente e rascunho); produto à venda com 200; painel sem CSS nem fontes da loja |
 | `tests/perf/checkout-cache.prod.spec.ts` | Páginas do checkout com `Cache-Control: no-store` |
+| `tests/perf/security-headers.prod.spec.ts` | Cabeçalhos de segurança (com HSTS) e sem `X-Powered-By` na loja, no painel, na API e no 404 |
 
 A folga do LCP é pequena (P-2004, P-1101).
 

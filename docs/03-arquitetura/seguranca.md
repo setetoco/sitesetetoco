@@ -53,6 +53,14 @@ Ver [controle de acesso](controle-de-acesso.md). Rotas internas:
 | `POST /next/seed` | 403 em produção; fora dela, só admin logado |
 | `GET /next/preview` | `PREVIEW_SECRET` e admin logado |
 
+## Cabeçalhos
+
+| Proteção | Onde |
+| --- | --- |
+| Em toda resposta (loja, painel, API, 404): `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: SAMEORIGIN` (a prévia ao vivo do painel abre a loja num iframe), `Permissions-Policy` sem câmera, microfone, localização e tópicos de anúncio | `securityHeaders.ts`, ligado no `next.config.ts`; testes `tests/int/security-headers.int.spec.ts` e `tests/perf/security-headers.prod.spec.ts` |
+| HSTS (2 anos) só no build de produção, sem `includeSubDomains` nem `preload` até o domínio estar decidido | `securityHeaders.ts` |
+| Sem `X-Powered-By` (o Payload mandaria `Next.js, Payload`) | `poweredByHeader` no `next.config.ts` |
+
 ## Dependências
 
 | Regra | Onde |
@@ -65,7 +73,7 @@ Ver [controle de acesso](controle-de-acesso.md). Rotas internas:
 | Lacuna | Pendência |
 | --- | --- |
 | Cabeçalho do IP da hospedagem (`TRUSTED_IP_HEADER`) a definir no lançamento (sem ele, a produção nem sobe); os números do limite a conferir com tráfego real (muitos clientes atrás do mesmo IP da operadora) | P-1701 |
-| Nenhum cabeçalho de segurança (CSP, HSTS) | P-1704 |
+| CSP (camada do checkout) e o fim do HSTS sem subdomínios | P-1704 |
 | Senha forte e 2 etapas no admin | P-1705 |
 | Cadastro diz se o e-mail já existe (resposta igual para todos depende do envio de e-mail) | P-1201 |
 | `deviceId` aceito só por tamanho | P-1709 |

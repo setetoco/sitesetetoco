@@ -7,6 +7,7 @@ const __filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(__filename)
 import { redirects } from './redirects'
 import { distDirFor } from './distDir'
+import { securityHeaders } from './securityHeaders'
 
 const NEXT_PUBLIC_SERVER_URL = process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3000'
 
@@ -60,12 +61,18 @@ const nextConfig: NextConfig = {
     // decisão do dono 09/12/2026). Custo: quem volta baixa os estilos de novo em cada página.
     inlineCss: true,
   },
+  // O withPayload mandaria `X-Powered-By: Next.js, Payload`: não contar o que roda por trás.
+  poweredByHeader: false,
   reactStrictMode: true,
   redirects,
   // Checkout sem cache (docs/historico/superpowers/specs/2026-11-16-checkout-design.md, "Telas" 11):
   // `/checkout` e tudo abaixo. No build a Entrega é pré-renderizada e sairia com `s-maxage`;
   // o cabeçalho daqui vence (prova: tests/perf/checkout-cache.prod.spec.ts).
   headers: async () => [
+    {
+      source: '/:path*',
+      headers: securityHeaders(process.env.NODE_ENV === 'production'),
+    },
     {
       source: '/checkout/:path*',
       headers: [{ key: 'Cache-Control', value: 'no-store' }],
