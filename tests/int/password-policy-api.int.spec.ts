@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { getPayload, handleEndpoints, type Payload } from 'payload'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, onTestFinished, test, vi } from 'vitest'
 
 import { PASSWORD_MESSAGES } from '@/lib/auth/passwordPolicy'
 import config from '@/payload.config'
@@ -108,6 +108,25 @@ describe('regra da senha pela API REST', () => {
       await call('PATCH', `/${adminId}`, { password: 'vela-azul-123' }, token),
       PASSWORD_MESSAGES.tooShort(15),
     )
+  })
+
+  test('1º admin pela tela de primeiro acesso (first-register): a regra do painel, 15', async () => {
+    // O banco de teste já tem usuários: finge o banco vazio só nas 2 leituras que decidem isso,
+    // a do Payload (existe alguém?) e a da regra (contagem). Se o Payload um dia criar o 1º
+    // usuário sem o `req` de fora (Local API), a regra seria pulada e isto reprova.
+    const exists = vi.spyOn(payload.db, 'findOne').mockResolvedValueOnce(null)
+    const count = vi.spyOn(payload, 'count').mockResolvedValueOnce({ totalDocs: 0 })
+    onTestFinished(() => {
+      exists.mockRestore()
+      count.mockRestore()
+    })
+    const email = freshEmail()
+    await expectRefused(
+      await call('POST', '/first-register', { email, password: 'vela-azul' }),
+      PASSWORD_MESSAGES.tooShort(15),
+    )
+    expect(exists).toHaveBeenCalledTimes(1)
+    expect(await countByEmail(email)).toBe(0)
   })
 
   test('estranho tentando a senha de outra conta: 403 do acesso, sem dizer nada da regra', async () => {
