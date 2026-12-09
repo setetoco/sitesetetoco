@@ -2,6 +2,7 @@ import type { CollectionAfterChangeHook, CollectionAfterDeleteHook } from 'paylo
 
 import { revalidatePath } from 'next/cache'
 
+import { revalidateStoreTag } from '@/lib/cacheTags'
 import type { Page } from '@/payload-types'
 
 /** O endereço da página na loja: a de slug `home` é a home (`/`). */
@@ -9,7 +10,8 @@ const pathOf = (slug: string | null | undefined) => (slug === 'home' ? '/' : `/$
 
 /**
  * Página publicada, alterada ou despublicada: o Next refaz o endereço dela e, se ela estava
- * publicada em outro endereço (despublicou ou trocou de slug), o antigo também.
+ * publicada em outro endereço (despublicou ou trocou de slug), o antigo também, e o menu e o
+ * rodapé guardados.
  */
 export const revalidatePage: CollectionAfterChangeHook<Page> = ({
   doc,
@@ -24,11 +26,21 @@ export const revalidatePage: CollectionAfterChangeHook<Page> = ({
     payload.logger.info({ msg: 'Página: revalidando o endereço', path: target })
     revalidatePath(target)
   }
+  // Publicou, despublicou ou trocou de slug: o menu e o rodapé guardados citam a página
+  // pelo slug publicado (`getCachedGlobal` lê como o visitante).
+  if (path !== oldPath) revalidateMenus()
   return doc
 }
 
-/** Página apagada: o Next refaz o endereço dela. */
+function revalidateMenus(): void {
+  revalidateStoreTag('global_header')
+  revalidateStoreTag('global_footer')
+}
+
+/** Página apagada: o Next refaz o endereço dela, e o menu e o rodapé se ela estava publicada. */
 export const revalidateDelete: CollectionAfterDeleteHook<Page> = ({ doc, req: { context } }) => {
-  if (!context.disableRevalidate) revalidatePath(pathOf(doc?.slug))
+  if (context.disableRevalidate) return doc
+  revalidatePath(pathOf(doc?.slug))
+  if (doc?._status === 'published') revalidateMenus()
   return doc
 }

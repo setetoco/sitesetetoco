@@ -39,7 +39,7 @@ Sem cache, de propósito: o global "Frete" (lido a cada cotação, `getShippingS
 | Categoria | `catalog`, `categories` | `src/collections/Categories.ts` |
 | Orixá, finalidade, material | `catalog`; Orixá também o caminho `/` | `src/collections/catalogList.ts`, `src/collections/Orixas.ts` |
 | Foto (troca ou exclusão) | `catalog`, `home-showcase` | `src/collections/Media.ts` |
-| Página (inclusive a home) | O caminho da página | `revalidatePage` em `src/collections/Pages/hooks/revalidatePage.ts` |
+| Página (inclusive a home) | O caminho da página; `global_header` e `global_footer` quando publica, despublica, troca de slug ou apaga a publicada (o menu guarda o slug) | `revalidatePage` e `revalidateDelete` em `src/collections/Pages/hooks/revalidatePage.ts` |
 | Cabeçalho, rodapé, catálogo | `global_header`, `global_footer`, `catalog` | `src/globals/Header.ts`, `src/globals/Footer.ts`, `src/globals/Catalog.ts` |
 | Seed | `global_header`, `global_footer`, `categories`, `home-showcase` e `/`, no fim; os produtos publicados que ele cria limpam `catalog` pelos próprios hooks | `src/app/(app)/next/seed/route.ts` |
 
