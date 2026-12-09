@@ -21,7 +21,7 @@ Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = 
 | 17 Segurança | 17 (7 feitas) | 1 (P-1701) |
 | 18 SEO técnico | 4 | — |
 | 19 Sentry e PostHog | 11 | — |
-| 20 Testes, CI e performance | 37 (17 feitas) | — |
+| 20 Testes, CI e performance | 38 (17 feitas) | — |
 | 21 Políticas e LGPD | 6 | — |
 | 22 Produtos reais | 6 | — |
 | 23 Domínio e hospedagem | 4 | — |
@@ -229,6 +229,7 @@ Objetivo da etapa: trocar o ajuste automático do schema do Payload por migraç�
 | P-2035 | **feita** (f716a2f). Antes: `seedHome` procura a categoria pelo slug e cria a que falta; com o nome único (D-0030), uma "Velas" que já existe com outro slug faz a criação falhar e para o seed da home (e2e e perf). Procurar por slug ou nome | `src/endpoints/seed/seedHome.ts` | `/code-review` da camada de dados (08/12/2026) |
 | P-2036 | `test:net`: "Pix aprovado (APRO)" ficou `pending` por 60 s 3 vezes seguidas no PC (09/12/2026) e depois passou 3 vezes; o código do pagamento não mudou. Sandbox do Mercado Pago oscilando: ver na camada do checkout se o teste espera o bastante ou repete | `tests/net/` | `/pronto` no PC (09/12/2026) |
 | P-2037 | Vitrine da home em 320 px (dev, com o seed): o selo EXEMPLO cobre "Mais vendido", "-23%" e "Restam 4 unidades", e o preço antigo riscado sai cortado na borda do cartão ("R$ 109"). Conferir com produto real e corrigir o cartão | `src/components/store/ProductCard.tsx` | prints da vitrine no PC (09/12/2026) |
+| P-2038 | `tests/int/shipping-calculator.int.spec.tsx` instável com a CPU ocupada no PC (09/12/2026, cad6166): "o cliente esperou no módulo → o foco vai à 1ª opção" com o foco no `<body>` (1 vez no `/pronto`) e "404 → recotação sozinha… Alterar" (1 de 6 rodadas sob carga). Sozinho passa; na nuvem passou 6 de 6 sob carga; no e2da911, 8 de 8. Nem o arquivo nem o componente mudaram na camada de testes e segurança. Achar a causa (o pedido de foco `focusNext` cai num estado intermediário?) | `src/components/Cart/ShippingCalculator.tsx` | `/pronto` no PC (09/12/2026) |
 
 ## 21 — Políticas, LGPD, trocas
 
