@@ -25,6 +25,7 @@ import { login } from '../helpers/login'
 import { withScriptlessCopy } from '../helpers/scriptless'
 import { cleanupTestUser, seedTestUser, testUser } from '../helpers/seedUser'
 import { smallTouchTargets } from '../helpers/touch'
+import { STORE_URL } from '../helpers/storeUrl'
 
 /**
  * Página do produto num navegador de verdade, com o catálogo do e2e
@@ -37,7 +38,7 @@ import { smallTouchTargets } from '../helpers/touch'
  * navegador recebe a foto de tests/fixtures no lugar do Cloudinary: sem rede
  * de terceiros e sem foto quebrada.
  */
-const base = 'http://localhost:3000'
+const base = STORE_URL
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const DESKTOP = { width: 1440, height: 900 }
 const MOBILE = { width: 320, height: 800 }

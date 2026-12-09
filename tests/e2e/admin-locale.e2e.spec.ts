@@ -3,6 +3,7 @@ import { getPayload } from 'payload'
 
 import config from '../../src/payload.config.js'
 import { login } from '../helpers/login'
+import { STORE_URL } from '../helpers/storeUrl'
 
 const adminUser = {
   email: 'e2e-locale-admin@example.com',
@@ -46,14 +47,14 @@ test.describe('painel em pt-BR', () => {
   })
 
   test('lista de produtos sem chave de tradução faltando', async () => {
-    await page.goto('http://localhost:3000/admin/collections/products')
+    await page.goto(`${STORE_URL}/admin/collections/products`)
     await expect(page.locator('table tbody tr').first()).toBeVisible()
 
     await expect(page.locator('table')).not.toContainText('general:')
   })
 
   test('datas no formato brasileiro', async () => {
-    await page.goto('http://localhost:3000/admin/collections/products')
+    await page.goto(`${STORE_URL}/admin/collections/products`)
     await page.locator('table tbody tr a').first().click()
     await page.waitForURL(/\/admin\/collections\/products\/\d+/)
 

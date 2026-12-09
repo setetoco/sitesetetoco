@@ -3,8 +3,9 @@ import { expect, test, type Page } from '@playwright/test'
 
 import { tokenColor } from '../helpers/tokens'
 import { smallTouchTargets } from '../helpers/touch'
+import { STORE_URL } from '../helpers/storeUrl'
 
-const url = 'http://localhost:3000/design-system'
+const url = `${STORE_URL}/design-system`
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
 /** Rola a página inteira (as fotos lazy carregam ou falham) e volta ao topo. */

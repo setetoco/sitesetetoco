@@ -12,6 +12,7 @@ import {
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { refreshDevCache, refreshPage, refreshProductPage } from '../helpers/devCache'
 import { smallTouchTargets } from '../helpers/touch'
+import { STORE_URL } from '../helpers/storeUrl'
 
 /**
  * Carrinho num navegador de verdade (spec docs/historico/superpowers/specs/2026-11-11-carrinho-design.md,
@@ -29,7 +30,7 @@ import { smallTouchTargets } from '../helpers/touch'
  * e sem JavaScript, abaixo); a 12C (estoque baixado, contas, acessibilidade, barra do
  * celular) entra em `describe`s próprios no fim, com estes mesmos ajudantes.
  */
-const base = 'http://localhost:3000'
+const base = STORE_URL
 const DESKTOP = { width: 1440, height: 900 }
 const CART_PATH = '/carrinho'
 const CATEGORY_PATH = `/categoria/${FIXTURE_CATEGORY.slug}`

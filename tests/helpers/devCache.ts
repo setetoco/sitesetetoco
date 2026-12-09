@@ -1,6 +1,7 @@
 import { expect, type APIRequestContext } from '@playwright/test'
+import { STORE_URL } from './storeUrl'
 
-const base = 'http://localhost:3000'
+const base = STORE_URL
 
 /**
  * Regrava o cache de dados do dev com o que está no banco de teste.

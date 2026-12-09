@@ -3,6 +3,7 @@ import 'dotenv/config'
 
 import { TURNSTILE_TEST_SECRET_KEY, TURNSTILE_TEST_SITE_KEY } from './src/lib/turnstile'
 import { loadTestEnv } from './tests/helpers/testEnv'
+import { STORE_URL } from './tests/helpers/storeUrl'
 
 // Banco e pasta do Cloudinary de teste (.env.test), nunca os do dev.
 const testEnv = loadTestEnv()
@@ -24,6 +25,8 @@ export default defineConfig({
   // Pasta própria: o test:e2e grava em outra (P-2015).
   outputDir: 'test-results/perf',
   use: {
+    // Endereço da loja: `page.goto('/caminho')` e `request.get('/caminho')` partem dele.
+    baseURL: STORE_URL,
     trace: 'on-first-retry',
   },
   projects: [
@@ -69,6 +72,6 @@ export default defineConfig({
       TRUSTED_IP_HEADER: testEnv.TRUSTED_IP_HEADER || 'x-forwarded-for',
       NODE_OPTIONS: '--no-deprecation',
     },
-    url: 'http://localhost:3000',
+    url: STORE_URL,
   },
 })

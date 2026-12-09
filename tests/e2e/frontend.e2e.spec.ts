@@ -6,13 +6,14 @@ import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { refreshDevCache, refreshProductPage } from '../helpers/devCache'
 import { seedAdminUser } from '../helpers/seedUser'
 import { shippingData } from '../helpers/shippingData'
+import { STORE_URL } from '../helpers/storeUrl'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
 
 test.describe('Frontend', () => {
   let page: Page
-  const baseURL = 'http://localhost:3000'
+  const baseURL = STORE_URL
   const mediaURL = `${baseURL}/admin/collections/media`
   const adminEmail = 'admin@test.com'
   const adminPassword = 'admin'

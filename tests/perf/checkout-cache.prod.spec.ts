@@ -1,4 +1,5 @@
 import { expect, test, type APIResponse } from '@playwright/test'
+import { STORE_URL } from '../helpers/storeUrl'
 
 /**
  * Checkout sem cache no build de produção (`pnpm test:perf`; spec
@@ -7,7 +8,7 @@ import { expect, test, type APIResponse } from '@playwright/test'
  * página, e no build a Entrega e o Pagamento são pré-renderizados (sem a regra, saem
  * com `s-maxage`).
  */
-const base = 'http://localhost:3000'
+const base = STORE_URL
 const cacheControl = (response: APIResponse) => response.headers()['cache-control']
 
 test('toda página do checkout responde com Cache-Control: no-store', async ({ request }) => {

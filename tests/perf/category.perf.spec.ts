@@ -10,6 +10,7 @@ import {
   scrollToFooterAndBack,
   settle,
 } from '../helpers/slowPhone'
+import { STORE_URL } from '../helpers/storeUrl'
 
 /**
  * Página de categoria no build de produção (`pnpm test:perf`), com as mesmas
@@ -28,7 +29,7 @@ import {
  * servidor de produção não percebe: o catálogo e a vitrine da home ficam no
  * cache dele (1 h), cheios desde a 1ª visita (playwright.perf.config.ts).
  */
-const url = `http://localhost:3000/categoria/${FIXTURE_CATEGORY.slug}`
+const url = `${STORE_URL}/categoria/${FIXTURE_CATEGORY.slug}`
 
 const PUBLISHED = FIXTURE_PRODUCTS.filter((item) => !item.draft)
 const OGUM = PUBLISHED.filter((item) => item.orixa === 'ogum')

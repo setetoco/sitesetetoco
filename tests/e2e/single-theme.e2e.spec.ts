@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import { STORE_URL } from '../helpers/storeUrl'
 
-const base = 'http://localhost:3000'
+const base = STORE_URL
 const pages = ['/', '/shop', '/design-system']
 
 async function capture(page: Page, path: string, colorScheme: 'light' | 'dark') {

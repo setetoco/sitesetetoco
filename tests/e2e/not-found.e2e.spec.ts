@@ -3,13 +3,14 @@ import { expect, test } from '@playwright/test'
 
 import { findLeftovers } from '../../scripts/launch/leftovers'
 import { smallTouchTargets } from '../helpers/touch'
+import { STORE_URL } from '../helpers/storeUrl'
 
 /**
  * Endereço que não casa com rota nenhuma (vários segmentos: nem o `[slug]` da
  * loja nem o painel) cai no 404 global da loja (src/app/global-not-found.tsx),
  * em pt-BR, e não no 404 padrão do Next em inglês.
  */
-const base = 'http://localhost:3000'
+const base = STORE_URL
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
 for (const path of ['/a/b/c', '/shop/x/y']) {

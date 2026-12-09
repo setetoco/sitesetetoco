@@ -24,6 +24,7 @@ import {
   settle,
   SLOW_NETWORK_LATENCY_MS,
 } from '../helpers/slowPhone'
+import { STORE_URL } from '../helpers/storeUrl'
 
 /**
  * Página do produto no build de produção (`pnpm test:perf`), com as mesmas metas e o
@@ -42,7 +43,7 @@ import {
  * cabeçalho de revalidação do Next (o id do build, em .next/prerender-manifest.json)
  * regrava o do 13 com as fotos de agora, no início e no fim.
  */
-const base = 'http://localhost:3000'
+const base = STORE_URL
 const GUIDE = FIXTURE_PRODUCTS.find((item) => item.slug === 'e2e-catalogo-13')!
 const url = `${base}/produto/${GUIDE.slug}`
 

@@ -5,6 +5,7 @@ import { getPayload } from 'payload'
 import config from '../../src/payload.config.js'
 import { deleteCatalogFixtures } from '../helpers/catalogFixtures'
 import { refreshDevCache } from '../helpers/devCache'
+import { STORE_URL } from '../helpers/storeUrl'
 
 /**
  * Teste de foto do /design-system: qualquer mudança visual reprova até a
@@ -16,7 +17,7 @@ import { refreshDevCache } from '../helpers/devCache'
  * grava antes de subir e o `afterAll` de catalog.e2e.spec.ts apaga. Sozinho ou
  * na rodada inteira, este spec parte do mesmo estado: apaga e regrava o cache.
  */
-const url = 'http://localhost:3000/design-system'
+const url = `${STORE_URL}/design-system`
 const stylePath = path.join(import.meta.dirname, 'screenshot.css')
 
 test.beforeAll(async ({ request }) => {

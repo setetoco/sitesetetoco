@@ -6,6 +6,7 @@ import config from '../../src/payload.config.js'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { refreshDevCache } from '../helpers/devCache'
 import { shippingData } from '../helpers/shippingData'
+import { STORE_URL } from '../helpers/storeUrl'
 
 const startedAt = new Date()
 
@@ -49,7 +50,7 @@ test.describe('fotos da loja', () => {
   })
 
   test('as fotos dos produtos carregam na vitrine', async ({ page }) => {
-    await page.goto('http://localhost:3000/shop')
+    await page.goto(`${STORE_URL}/shop`)
 
     const images = page.locator('main img')
     await expect(images.first()).toBeVisible()
@@ -69,7 +70,7 @@ test.describe('fotos da loja', () => {
   test('as fotos vêm do Cloudinary em formato e qualidade automáticos, sem analytics', async ({
     page,
   }) => {
-    await page.goto('http://localhost:3000/shop')
+    await page.goto(`${STORE_URL}/shop`)
 
     // No card (ProductCard) a foto fica fora do link: o link é o do nome, esticado sobre o card.
     const card = page.locator('main article', {

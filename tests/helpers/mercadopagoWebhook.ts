@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { createLocalReq, type Payload, type PayloadRequest } from 'payload'
+import { STORE_URL } from './storeUrl'
 
 export type NotifyOptions = {
   secret: string
@@ -35,7 +36,7 @@ export async function webhookRequest(
   const req = await createLocalReq({}, payload)
   return Object.assign(req, {
     headers,
-    url: `http://localhost:3000/api/payments/mercadopago/webhooks?data.id=${orderId}&type=${type}`,
+    url: `${STORE_URL}/api/payments/mercadopago/webhooks?data.id=${orderId}&type=${type}`,
     data: { type, action: 'order.processed', data: { id: orderId, ...opts.data } },
   })
 }

@@ -1,6 +1,7 @@
 import { expect, test, type ConsoleMessage, type Page } from '@playwright/test'
 
 import { FIXTURE_PRODUCTS } from '../helpers/catalogFixtures'
+import { STORE_URL } from '../helpers/storeUrl'
 
 /**
  * 404 da loja no build de produção (`pnpm test:perf`): o `notFound()` do
@@ -12,7 +13,7 @@ import { FIXTURE_PRODUCTS } from '../helpers/catalogFixtures'
  * bundle, não pode citar nem baixar o CSS e as fontes da loja (com qualquer nome
  * de arquivo) nem o CSS do 404 global.
  */
-const base = 'http://localhost:3000'
+const base = STORE_URL
 const bySlug = (slug: string) => FIXTURE_PRODUCTS.find((item) => item.slug === slug)!
 /** Produto simples à venda e o rascunho do catálogo do e2e (tests/helpers/catalogFixtures.ts). */
 const SIMPLE = bySlug('e2e-catalogo-01')

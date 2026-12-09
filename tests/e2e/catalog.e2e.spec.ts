@@ -11,6 +11,7 @@ import {
 } from '../helpers/catalogFixtures'
 import { refreshDevCache } from '../helpers/devCache'
 import { smallTouchTargets } from '../helpers/touch'
+import { STORE_URL } from '../helpers/storeUrl'
 
 /**
  * Catálogo num navegador de verdade: a categoria do e2e (14 publicados e 1
@@ -23,7 +24,7 @@ import { smallTouchTargets } from '../helpers/touch'
  * do banco em qualquer rodada (`--grep`, abortada, depois dos retries) é do
  * `globalTeardown` (tests/helpers/globalTeardown.ts).
  */
-const base = 'http://localhost:3000'
+const base = STORE_URL
 const PATH = `/categoria/${FIXTURE_CATEGORY.slug}`
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const DESKTOP = { width: 1440, height: 900 }

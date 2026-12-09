@@ -1,3 +1,5 @@
+import { STORE_URL } from './storeUrl'
+
 /**
  * Começo da rodada do e2e, com o `webServer` já de pé (o Playwright sobe o servidor
  * antes do `globalSetup`): compila as rotas que os testes usam uma vez, fora dos testes.
@@ -28,7 +30,7 @@ const ROUTES = [
 
 export default async function globalSetup(): Promise<void> {
   for (const route of ROUTES) {
-    const response = await fetch(`http://localhost:3000${route}`)
+    const response = await fetch(`${STORE_URL}${route}`)
     await response.arrayBuffer()
   }
 }

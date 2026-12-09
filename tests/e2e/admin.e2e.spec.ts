@@ -6,6 +6,7 @@ import config from '../../src/payload.config.js'
 import { login } from '../helpers/login'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { seedTestUser, cleanupTestUser, testUser } from '../helpers/seedUser'
+import { STORE_URL } from '../helpers/storeUrl'
 
 test.describe('Admin Panel', () => {
   let page: Page
@@ -29,22 +30,22 @@ test.describe('Admin Panel', () => {
   })
 
   test('can navigate to dashboard', async () => {
-    await page.goto('http://localhost:3000/admin')
-    await expect(page).toHaveURL('http://localhost:3000/admin')
+    await page.goto(`${STORE_URL}/admin`)
+    await expect(page).toHaveURL(`${STORE_URL}/admin`)
     const dashboardArtifact = page.locator('span[title="Painel de Controle"]').first()
     await expect(dashboardArtifact).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Bem-vindo ao painel da loja' })).toBeVisible()
   })
 
   test('can navigate to list view', async () => {
-    await page.goto('http://localhost:3000/admin/collections/users')
-    await expect(page).toHaveURL('http://localhost:3000/admin/collections/users')
+    await page.goto(`${STORE_URL}/admin/collections/users`)
+    await expect(page).toHaveURL(`${STORE_URL}/admin/collections/users`)
     const listViewArtifact = page.locator('h1', { hasText: 'Usuários' }).first()
     await expect(listViewArtifact).toBeVisible()
   })
 
   test('can navigate to edit view', async () => {
-    await page.goto('http://localhost:3000/admin/collections/users/create')
+    await page.goto(`${STORE_URL}/admin/collections/users/create`)
     await expect(page).toHaveURL(/\/admin\/collections\/users\/[a-zA-Z0-9-_]+/)
     const editViewArtifact = page.locator('input[name="email"]')
     await expect(editViewArtifact).toBeVisible()
@@ -57,13 +58,13 @@ test.describe('Admin Panel', () => {
       ['purposes', 'Finalidades'],
       ['materials', 'Materiais'],
     ]) {
-      await page.goto(`http://localhost:3000/admin/collections/${slug}`)
+      await page.goto(`${STORE_URL}/admin/collections/${slug}`)
       await expect(page.locator('h1', { hasText: heading }).first()).toBeVisible()
     }
   })
 
   test('product form has shipping fields and catalog relations', async () => {
-    await page.goto('http://localhost:3000/admin/collections/products/create')
+    await page.goto(`${STORE_URL}/admin/collections/products/create`)
     for (const name of ['orixas', 'purposes', 'materials']) {
       await expect(page.locator(`#field-${name}`)).toBeVisible()
     }
@@ -79,7 +80,7 @@ test.describe('Admin media upload', () => {
     await seedTestUser()
     await login({ page, user: testUser })
 
-    await page.goto('http://localhost:3000/admin/collections/media/create')
+    await page.goto(`${STORE_URL}/admin/collections/media/create`)
     await page
       .locator('input[type="file"]')
       .setInputFiles(path.resolve(process.cwd(), 'tests/fixtures/foto-1200x900.webp'))

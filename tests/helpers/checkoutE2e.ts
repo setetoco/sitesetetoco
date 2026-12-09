@@ -14,13 +14,14 @@ import { deleteDocsCreatedSince } from './cleanup'
 import { refreshDevCache, refreshPage, refreshProductPage } from './devCache'
 import { withScriptlessCopy } from './scriptless'
 import { smallTouchTargets } from './touch'
+import { STORE_URL } from './storeUrl'
 
 /**
  * O carrinho e a Entrega do checkout no e2e (tests/e2e/checkout*.e2e.spec.ts): o 13
  * na Pequena (R$ 32,90) do catálogo do e2e, posto no carrinho de convidado de um
  * contexto novo, e a Entrega aberta pelo "Finalizar compra" do `/carrinho`.
  */
-export const base = 'http://localhost:3000'
+export const base = STORE_URL
 export const entrega = `${base}/checkout/entrega`
 const DESKTOP = { width: 1440, height: 900 }
 const CART_PATH = '/carrinho'

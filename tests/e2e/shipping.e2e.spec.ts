@@ -11,6 +11,7 @@ import {
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { refreshDevCache, refreshPage, refreshProductPage } from '../helpers/devCache'
 import { smallTouchTargets } from '../helpers/touch'
+import { STORE_URL } from '../helpers/storeUrl'
 
 /**
  * Módulo "Calcular entrega" do `/carrinho` num navegador de verdade (spec
@@ -27,7 +28,7 @@ import { smallTouchTargets } from '../helpers/touch'
  * teste adiciona e só anda pela navegação do site; o `beforeAll` grava o catálogo e
  * regrava o cache do dev; o `afterAll` apaga os carrinhos da rodada e o catálogo.
  */
-const base = 'http://localhost:3000'
+const base = STORE_URL
 const DESKTOP = { width: 1440, height: 900 }
 const MOBILE = { width: 320, height: 800 }
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']

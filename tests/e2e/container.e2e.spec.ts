@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test'
+import { STORE_URL } from '../helpers/storeUrl'
 
 // O /login usa `.container`; a home usa `max-w-loja` nos blocos, no cabeçalho e no
 // rodapé (sem `.container`). Os dois têm a mesma largura (--container-loja = 1240px).
 const pages = [
-  { label: '.container no /login', url: 'http://localhost:3000/login', selector: '.container' },
-  { label: 'max-w-loja na home', url: 'http://localhost:3000/', selector: '.max-w-loja' },
+  { label: '.container no /login', url: `${STORE_URL}/login`, selector: '.container' },
+  { label: 'max-w-loja na home', url: `${STORE_URL}/`, selector: '.max-w-loja' },
 ]
 
 for (const { label, url, selector } of pages) {

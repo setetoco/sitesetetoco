@@ -11,6 +11,7 @@ import {
 } from '../helpers/catalogFixtures'
 import { refreshDevCache } from '../helpers/devCache'
 import { smallTouchTargets } from '../helpers/touch'
+import { STORE_URL } from '../helpers/storeUrl'
 
 /**
  * Busca num navegador de verdade, sobre o catálogo do e2e
@@ -26,7 +27,7 @@ import { smallTouchTargets } from '../helpers/touch'
  * regrava o cache do dev (tests/helpers/devCache.ts); o `afterAll` apaga e
  * regrava sem ele, como lá.
  */
-const base = 'http://localhost:3000'
+const base = STORE_URL
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const DESKTOP = { width: 1440, height: 900 }
 const MOBILE = { width: 320, height: 800 }

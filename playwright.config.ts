@@ -7,6 +7,7 @@ import { defineConfig, devices } from '@playwright/test'
 import 'dotenv/config'
 
 import { loadTestEnv } from './tests/helpers/testEnv'
+import { STORE_URL } from './tests/helpers/storeUrl'
 
 // Use the test environment from .env.test (never the dev database or Cloudinary folder in .env).
 const testEnv = loadTestEnv()
@@ -30,8 +31,8 @@ export default defineConfig({
   outputDir: 'test-results/e2e',
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
-    /* Base URL to use in actions like `await page.goto('/')`. */
-    // baseURL: 'http://localhost:3000',
+    // Endereço da loja: `page.goto('/caminho')` e `request.get('/caminho')` partem dele.
+    baseURL: STORE_URL,
 
     /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
     trace: 'on-first-retry',
@@ -74,7 +75,7 @@ export default defineConfig({
         // Muitos pedidos do mesmo IP: sem o limite de pedidos (vale só fora de produção).
         RATE_LIMITS_OFF: '1',
       },
-      url: 'http://localhost:3000',
+      url: STORE_URL,
     },
   ],
 })

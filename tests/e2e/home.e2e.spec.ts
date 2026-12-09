@@ -4,12 +4,13 @@ import { getPayload } from 'payload'
 
 import config from '../../src/payload.config.js'
 import { smallTouchTargets } from '../helpers/touch'
+import { STORE_URL } from '../helpers/storeUrl'
 
 /**
  * Home, cabeçalho e rodapé num navegador de verdade, com a home do protótipo
  * gravada no banco de teste pelo `webServer` (tests/helpers/seedHomeCli.ts).
  */
-const url = 'http://localhost:3000/'
+const url = `${STORE_URL}/`
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const DESKTOP = { width: 1440, height: 900 }
 const MOBILE = { width: 320, height: 800 }

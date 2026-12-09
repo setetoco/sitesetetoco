@@ -5,6 +5,7 @@ import config from '../../src/payload.config.js'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { login } from '../helpers/login'
 import { cleanupTestUser, seedTestUser, testUser } from '../helpers/seedUser'
+import { STORE_URL } from '../helpers/storeUrl'
 
 /**
  * Pedido pago sem estoque (marcado pelo webhook): o admin mostra o alerta no topo
@@ -52,14 +53,14 @@ test.afterAll(async () => {
 test('pedido pago sem estoque mostra o alerta; o normal, não', async ({ page }) => {
   await login({ page, user: testUser })
 
-  await page.goto(`http://localhost:3000/admin/collections/orders/${ids.issue}`)
+  await page.goto(`${STORE_URL}/admin/collections/orders/${ids.issue}`)
   await expect(page.getByText(/Atenção: sem estoque — reembolsar\. O cliente pagou/)).toBeVisible()
 
-  await page.goto(`http://localhost:3000/admin/collections/orders/${ids.normal}`)
+  await page.goto(`${STORE_URL}/admin/collections/orders/${ids.normal}`)
   await expect(page.locator('form')).toBeVisible()
   await expect(page.getByText(/Atenção: sem estoque/)).toHaveCount(0)
 
-  await page.goto('http://localhost:3000/admin/collections/orders')
+  await page.goto(`${STORE_URL}/admin/collections/orders`)
   await expect(page.getByRole('cell', { name: 'sem estoque — reembolsar' })).toBeVisible()
 })
 
@@ -67,7 +68,7 @@ test('transação pendente do Mercado Pago aparece na lista com status e ID do p
   page,
 }) => {
   await login({ page, user: testUser })
-  await page.goto('http://localhost:3000/admin/collections/transactions')
+  await page.goto(`${STORE_URL}/admin/collections/transactions`)
   await expect(page.getByRole('columnheader', { name: /ID do pagamento/ })).toBeVisible()
   const row = page.getByRole('row').filter({ hasText: PAYMENT_ID })
   await expect(row).toHaveCount(1)

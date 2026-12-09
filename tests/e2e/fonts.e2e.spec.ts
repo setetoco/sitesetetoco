@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test'
+import { STORE_URL } from '../helpers/storeUrl'
 
 /** Fontes da loja (src/app/(app)/fonts.ts) self-host: texto e título; mono = pilha do sistema. */
 test('texto na fonte de texto, display na de título e font-sans/font-mono do template nos tokens', async ({
   page,
 }) => {
-  await page.goto('http://localhost:3000/design-system')
+  await page.goto(`${STORE_URL}/design-system`)
   await page.evaluate(() => document.fonts.ready)
   const r = await page.evaluate(() => {
     const family = (className: string) => {

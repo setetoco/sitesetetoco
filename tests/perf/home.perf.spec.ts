@@ -11,6 +11,7 @@ import {
   scrollToFooterAndBack,
   settle,
 } from '../helpers/slowPhone'
+import { STORE_URL } from '../helpers/storeUrl'
 
 /**
  * Home no build de produção (`pnpm test:perf`, playwright.perf.config.ts), com a
@@ -20,7 +21,7 @@ import {
  * Metas (spec "Qualidade medida"): LCP ≤ 2500 ms, CLS ≤ 0,1 e INP ≤ 200 ms no
  * celular, com CPU 4× mais lenta e rede "Fast 3G". E nada de exemplo no ar.
  */
-const url = 'http://localhost:3000/'
+const url = `${STORE_URL}/`
 
 /** Ids fixos dos blocos só de exemplo (src/blocks/home/*): em produção, nenhum. */
 const EXAMPLE_ONLY_SECTIONS = ['ofertas', 'prova-social', 'blog', 'newsletter']
