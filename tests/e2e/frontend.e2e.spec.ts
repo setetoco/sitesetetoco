@@ -19,7 +19,7 @@ test.describe('Frontend', () => {
   const adminEmail = 'admin@test.com'
   const adminPassword = 'admin'
   const userEmail = 'user@test.com'
-  const userPassword = 'user'
+  const userPassword = 'senha-de-teste'
   const startedAt = new Date()
   /** Token do admin do `beforeAll`, para a API REST (ver `createVariantsAndProducts`). */
   let adminToken = ''
@@ -66,7 +66,7 @@ test.describe('Frontend', () => {
     const passwordInput = page.locator('input[name="password"]')
     const confirmPasswordInput = page.locator('input[name="passwordConfirm"]')
     const email = `test-${Date.now()}@test.com`
-    const password = `test`
+    const password = 'senha-de-teste'
 
     await emailInput.fill(email)
     await passwordInput.fill(password)

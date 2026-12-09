@@ -37,6 +37,7 @@
 | Teto de corpo em toda escrita na `/api` (1 MB; 10 MB só no upload das fotos), antes de o Payload ler; o `initiate` segue para o guarda dele (menos com cabeçalho de troca de método, que o Payload transforma em `GET` e lê antes); o webhook do Mercado Pago fora do limite geral | `withApiGuard` em `src/lib/http/apiGuard.ts` |
 | IP do cliente do cabeçalho da hospedagem (`TRUSTED_IP_HEADER`, obrigatório em produção: sem ele o app nem sobe, porque o `x-forwarded-for` sem proxy vem do cliente); IPv4 escrito como IPv6 volta a IPv4; IPv6 contado por bloco /64 | `src/lib/rateLimit/clientIp.ts` |
 | Conta não trava por senha errada (qualquer um travaria a conta de outra); o limite por IP + e-mail faz esse papel | `maxLoginAttempts: 0` em `src/collections/Users/index.ts` |
+| Senha mínima no servidor: 15 caracteres no painel, 8 na conta da cliente, até 64, sem senha comum (lista de 2 mil) nem o próprio e-mail; no cadastro, na troca e na nova senha do "esqueci a senha". Senha antiga não é conferida (só a que é definida) | `src/lib/auth/passwordPolicy.ts`, `enforcePasswordPolicy` em `src/collections/Users/hooks/`; testes `password-policy` e `password-policy-api` |
 | Cookie de login com `Secure` em produção | `auth.cookies` em `src/collections/Users/index.ts` |
 | Cookie de login só vale vindo da própria loja (lista `csrf` com o `serverURL`); link do "esqueci a senha" absoluto | `serverURL` em `src/payload.config.ts` |
 | "Acompanhar pedido" com limite por IP (cada envio manda e-mail à cliente) | `sendOrderAccessEmail` em `src/lib/orders/sendOrderAccessEmail.ts` |
@@ -74,7 +75,7 @@ Ver [controle de acesso](controle-de-acesso.md). Rotas internas:
 | --- | --- |
 | Cabeçalho do IP da hospedagem (`TRUSTED_IP_HEADER`) a definir no lançamento (sem ele, a produção nem sobe); os números do limite a conferir com tráfego real (muitos clientes atrás do mesmo IP da operadora) | P-1701 |
 | CSP (camada do checkout) e o fim do HSTS sem subdomínios | P-1704 |
-| Senha forte e 2 etapas no admin | P-1705 |
+| 2 etapas no admin | P-1705 |
 | Cadastro diz se o e-mail já existe (resposta igual para todos depende do envio de e-mail) | P-1201 |
 | `deviceId` aceito só por tamanho | P-1709 |
 | Token do pedido na URL | P-1314 |

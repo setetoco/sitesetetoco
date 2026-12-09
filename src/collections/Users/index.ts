@@ -4,6 +4,7 @@ import { isAdmin } from '@/access/isAdmin'
 import { publicAccess } from '@/access/publicAccess'
 import { adminOrSelf } from '@/access/adminOrSelf'
 
+import { enforcePasswordPolicy } from './hooks/enforcePasswordPolicy'
 import { ensureFirstUserIsAdmin } from './hooks/ensureFirstUserIsAdmin'
 import { limitAuth } from './hooks/limitAuth'
 
@@ -32,7 +33,8 @@ export const Users: CollectionConfig = {
     cookies: { secure: process.env.NODE_ENV === 'production', sameSite: 'Lax' },
   },
   hooks: {
-    beforeOperation: [limitAuth],
+    // O limite por IP antes: quem passou dele nem chega à regra da senha.
+    beforeOperation: [limitAuth, enforcePasswordPolicy],
   },
   fields: [
     {
