@@ -4,7 +4,7 @@ import { BlockBoundary } from '@/blocks/BlockBoundary'
 import { CallToActionBlock } from '@/blocks/CallToAction/Component'
 import { CarouselBlock } from '@/blocks/Carousel/Component'
 import { ContentBlock } from '@/blocks/Content/Component'
-import { FormBlock } from '@/blocks/Form/Component'
+import { FormBlockServer } from '@/blocks/Form/Server'
 import { BlogTeaserBlock } from '@/blocks/home/BlogTeaser/Component'
 import { CategoryIconsBlock } from '@/blocks/home/CategoryIcons/Component'
 import { EditorialStoryBlock } from '@/blocks/home/EditorialStory/Component'
@@ -36,7 +36,7 @@ const blockComponents = {
   carousel: CarouselBlock,
   content: ContentBlock,
   cta: CallToActionBlock,
-  formBlock: FormBlock,
+  formBlock: FormBlockServer,
   mediaBlock: MediaBlock,
   threeItemGrid: ThreeItemGridBlock,
 }

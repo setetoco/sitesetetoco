@@ -11,7 +11,6 @@ import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical
 import { buildInitialFormState } from './buildInitialFormState'
 import { fields } from './fields'
 import { getClientSideURL } from '@/utilities/getURL'
-import { DefaultDocumentIDType } from 'payload'
 
 /** O que o formulário guarda: o nome do campo e o valor digitado ou marcado. */
 type Data = Record<string, unknown>
@@ -26,7 +25,8 @@ export type FormBlockType = {
 
 export const FormBlock: React.FC<
   FormBlockType & {
-    id?: DefaultDocumentIDType
+    /** Âncora do bloco (o nome dele no painel). */
+    id?: string
   }
 > = (props) => {
   const {
