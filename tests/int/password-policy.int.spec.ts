@@ -60,7 +60,11 @@ describe('passwordProblem', () => {
 })
 
 /** Um `req` de fora (REST) com o Payload falso: usuários pelo id, pelo token e a contagem. */
-type FakeUser = { id: number; roles: string[]; email: string; token?: string }
+type FakeUser = { id: number; roles: string[]; email: string; token?: string; expires?: string }
+type TokenWhere = {
+  resetPasswordToken: { equals: string }
+  resetPasswordExpiration?: { greater_than: string }
+}
 function fakeReq({
   users = [] as FakeUser[],
   api = 'REST' as 'REST' | 'local',
@@ -71,8 +75,14 @@ function fakeReq({
     findByID: vi.fn(async ({ id }: { id: number }) => users.find((user) => user.id === id) ?? null),
     db: {
       findOne: vi.fn(
-        async ({ where }: { where: { resetPasswordToken: { equals: string } } }) =>
-          users.find((user) => user.token === where.resetPasswordToken.equals) ?? null,
+        async ({ where }: { where: TokenWhere }) =>
+          users.find(
+            (user) =>
+              user.token === where.resetPasswordToken.equals &&
+              // sem o filtro do prazo, o token vencido também é achado
+              (!where.resetPasswordExpiration ||
+                (user.expires ?? '9999') > where.resetPasswordExpiration.greater_than),
+          ) ?? null,
       ),
     },
   }
@@ -189,15 +199,17 @@ describe('enforcePasswordPolicy (hook beforeOperation de Users)', () => {
         run('resetPassword', { data: { token: 'tok-dono', password: 'vela-azul' } }, req),
       ),
     ).toEqual([{ path: 'password', message: PASSWORD_MESSAGES.tooShort(15) }])
-    // sem token ou token que não existe: a regra mais forte (o Payload recusa depois)
-    expect(await problemOf(run('resetPassword', { data: { password: 'vela-azul' } }, req))).toEqual(
-      [{ path: 'password', message: PASSWORD_MESSAGES.tooShort(15) }],
-    )
-    expect(
-      await problemOf(
-        run('resetPassword', { data: { token: 'nada', password: 'vela-azul' } }, req),
-      ),
-    ).toEqual([{ path: 'password', message: PASSWORD_MESSAGES.tooShort(15) }])
+  })
+
+  test('"esqueci a senha" sem token, com token que não existe ou vencido: nada da regra (o Payload recusa o token; a resposta não conta se ele vale nem de quem é)', async () => {
+    const expired = { ...someone, id: 3, token: 'tok-velho', expires: '2000-01-01T00:00:00.000Z' }
+    const req = fakeReq({ users: [someone, owner, expired] })
+    for (const data of [
+      { password: '123' },
+      { token: 'nada', password: '123' },
+      { token: 'tok-velho', password: '123' },
+    ])
+      expect(await problemOf(run('resetPassword', { data }, req))).toBeNull()
   })
 
   test('login e leitura não passam pela regra; a Local API (servidor, seed, testes) também não', async () => {

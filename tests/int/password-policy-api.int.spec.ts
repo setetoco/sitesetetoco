@@ -131,4 +131,10 @@ describe('regra da senha pela API REST', () => {
       (await call('POST', '/reset-password', { token, password: 'outra-vela-azul' })).status,
     ).toBe(200)
   })
+
+  test('"esqueci a senha" com token que não existe: a recusa do token, sem a regra da senha', async () => {
+    const response = await call('POST', '/reset-password', { token: 'f'.repeat(40), password: '1' })
+    expect(response.status).toBe(403)
+    expect(JSON.stringify(await response.json())).not.toContain('caracteres')
+  })
 })
