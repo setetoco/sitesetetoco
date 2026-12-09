@@ -26,7 +26,8 @@ const comparableEmail = (email: string) => email.trim().toLowerCase()
  * "Acompanhar pedido" do convidado: manda o link de acesso ao pedido (`/orders/<id>?email=…
  * &accessToken=…`) só para o e-mail gravado no pedido, quando o digitado bate com ele (sem
  * diferença de maiúscula nem espaço nas pontas). O link leva o e-mail como está gravado: a
- * tela do pedido compara com ele. Número que não é id do banco nem vai ao banco. A resposta
+ * tela do pedido compara com ele. O número vale com ou sem o "#" da frente; o que não é id do
+ * banco nem vai ao banco. A resposta
  * é sempre `success: true` (não diz se o pedido existe nem se o e-mail bate), menos quando o
  * IP passou do limite; a falha vai para o log só com o passo, o número seguro e o código do erro.
  */
@@ -39,7 +40,8 @@ export async function sendOrderAccessEmail({
   const limit = await consumeLimit(payload, 'orderAccess', await headers())
   if (!limit.ok) return { success: false, error: TOO_MANY_REQUESTS }
 
-  const id = parseDbId(orderID)
+  // A loja mostra o número com "#" ("#123"): quem o copia assim também acha o pedido.
+  const id = parseDbId(typeof orderID === 'string' ? orderID.replace(/^#/, '') : orderID)
   const typedEmail = typeof email === 'string' ? comparableEmail(email) : ''
   if (id === null || typedEmail === '') return { success: true }
 

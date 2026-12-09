@@ -17,7 +17,9 @@ const mocks = vi.hoisted(() => ({
   logError: vi.fn(),
   consumeLimit: vi.fn(),
 }))
-vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'x-forwarded-for': '203.0.113.5' }) }))
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers({ 'x-forwarded-for': '203.0.113.5' }),
+}))
 vi.mock('@/lib/rateLimit', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/rateLimit')>()),
   consumeLimit: mocks.consumeLimit,
@@ -72,6 +74,16 @@ describe('sendOrderAccessEmail', () => {
     )
   })
 
+  test('número como a loja mostra ("#7"): acha o pedido', async () => {
+    mocks.find.mockResolvedValue({ docs: [order] })
+
+    await sendOrderAccessEmail({ email: STORED, orderID: '#7' })
+    expect(mocks.find).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: { equals: 7 } } }),
+    )
+    expect(mocks.sendEmail).toHaveBeenCalledTimes(1)
+  })
+
   test('outro e-mail: não envia nada, e a resposta é a mesma', async () => {
     mocks.find.mockResolvedValue({ docs: [order] })
 
@@ -88,7 +100,7 @@ describe('sendOrderAccessEmail', () => {
     expect(mocks.sendEmail).not.toHaveBeenCalled()
   })
 
-  test.each(['abc', '', '0', '-1', '7.5', ' 7', '2147483648', '1'.repeat(30)])(
+  test.each(['abc', '', '#', '##7', '# 7', '0', '-1', '7.5', ' 7', '2147483648', '1'.repeat(30)])(
     'número %j não é id do banco: nem vai ao banco',
     async (orderID) => {
       expect(await sendOrderAccessEmail({ email: STORED, orderID })).toEqual({ success: true })
@@ -108,7 +120,11 @@ describe('sendOrderAccessEmail', () => {
       success: false,
       error: TOO_MANY_REQUESTS,
     })
-    expect(mocks.consumeLimit).toHaveBeenCalledWith(expect.anything(), 'orderAccess', expect.any(Headers))
+    expect(mocks.consumeLimit).toHaveBeenCalledWith(
+      expect.anything(),
+      'orderAccess',
+      expect.any(Headers),
+    )
     expect(mocks.find).not.toHaveBeenCalled()
     expect(mocks.sendEmail).not.toHaveBeenCalled()
   })
