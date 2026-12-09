@@ -1,7 +1,7 @@
 # Camadas do código
 
 > Objetivo: dizer onde cada tipo de código mora hoje e onde deve morar. · Ler antes de: criar arquivo novo, mover código ou reorganizar uma pasta de `src/`. · Fonte de verdade de: a regra de camadas e a lista do que está fora dela.
-> Conferido contra o código em: 2026-12-08, commit 90bd133.
+> Conferido contra o código em: 2026-12-09, commit 067191d.
 
 ## As camadas
 

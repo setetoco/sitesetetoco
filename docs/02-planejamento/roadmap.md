@@ -1,7 +1,7 @@
 # Roadmap
 
 > Objetivo: painel das etapas de construção da loja, do começo ao lançamento. · Ler antes de: começar ou fechar qualquer trabalho. · Fonte de verdade de: a ordem das etapas e o estado de cada uma.
-> Conferido contra o código e o git em: 2026-12-07, commit 73e07d0.
+> Conferido contra o código e o git em: 2026-12-09, commit 067191d.
 
 ## Onde estamos
 
@@ -9,7 +9,7 @@
 | --- | --- |
 | Etapas fechadas | 1 a 10, todas na `main` |
 | Etapa 11 (checkout) | No ramo `etapa-11-checkout`, fora da `main`. Fechamento parado: faltam P-1101 a P-1104 |
-| Trabalho atual | Organização do repositório inteiro (D-0022): documentação → configuração → backend → frontend → testes e segurança → checkout (11, 11.1) → arquivos do Claude Code (D-0021) |
+| Trabalho atual | Organização do repositório inteiro (D-0022): documentação ✅ → configuração ✅ → backend ✅ (08/12/2026, ramo `claude/project-thread-7agjol`, fora da `main`) → frontend ▶ → testes e segurança → checkout (11, 11.1) → arquivos do Claude Code (D-0021) |
 | Próxima etapa de construção | 12, depois que a organização e o checkout fecharem |
 
 ## Regras
