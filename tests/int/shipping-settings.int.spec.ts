@@ -1,7 +1,7 @@
 import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import type { Payload } from 'payload'
 import { Forbidden, getPayload, ValidationError } from 'payload'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 
 import { isAdmin } from '@/access/isAdmin'
 import { shippingSettingsData } from '@/endpoints/seed'
@@ -188,6 +188,21 @@ describe('global shipping no banco de teste', () => {
       handlingDays: 2,
       services: ['sedex'],
     })
+  })
+
+  test('getShippingSettings lê só os 3 campos da cotação (select)', async () => {
+    const findGlobal = vi.spyOn(payload, 'findGlobal')
+    try {
+      await getShippingSettings(payload)
+      expect(findGlobal).toHaveBeenCalledWith(
+        expect.objectContaining({
+          slug: 'shipping',
+          select: { originCep: true, handlingDays: true, services: true },
+        }),
+      )
+    } finally {
+      findGlobal.mockRestore()
+    }
   })
 
   test('getShippingSettings devolve os padrões quando o global está vazio', async () => {
