@@ -2,7 +2,7 @@
 
 import type { User } from '@/payload-types'
 
-import React, { createContext, use, useCallback, useEffect, useState } from 'react'
+import React, { createContext, use, useCallback, useEffect, useRef, useState } from 'react'
 
 type AuthContext = {
   login: (args: { email: string; password: string }) => Promise<User>
@@ -23,7 +23,14 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' }
  * chega ao cliente.
  */
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>()
+  const [user, setUserState] = useState<User | null>()
+  // Login, saída ou troca feita aqui vencem a 1ª leitura do `/me` ainda a caminho
+  // (servidor frio): a resposta velha não apaga quem acabou de entrar.
+  const decided = useRef(false)
+  const setUser = useCallback((next: User | null) => {
+    decided.current = true
+    setUserState(next)
+  }, [])
 
   const login = useCallback<AuthContext['login']>(async ({ email, password }) => {
     const res = await fetch('/api/users/login', {
@@ -36,7 +43,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const { user: loggedIn } = (await res.json()) as { user: User }
     setUser(loggedIn)
     return loggedIn
-  }, [])
+  }, [setUser])
 
   const logout = useCallback<AuthContext['logout']>(async () => {
     const res = await fetch('/api/users/logout', {
@@ -46,7 +53,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     })
     if (!res.ok) throw new Error('Falha ao sair')
     setUser(null)
-  }, [])
+  }, [setUser])
 
   useEffect(() => {
     let active = true
@@ -54,10 +61,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const res = await fetch('/api/users/me', { credentials: 'include', method: 'GET' })
         const me = res.ok ? ((await res.json()) as { user?: User | null }).user : null
-        if (active) setUser(me ?? null)
+        if (active && !decided.current) setUserState(me ?? null)
       } catch {
         // Sem rede: segue como visitante; nada a mostrar nem a lançar.
-        if (active) setUser(null)
+        if (active && !decided.current) setUserState(null)
       }
     }
     void fetchMe()

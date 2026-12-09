@@ -51,6 +51,34 @@ describe('AuthProvider', () => {
     }
   })
 
+  test('a 1ª leitura chega atrasada depois do login (servidor frio): quem entrou continua', async () => {
+    let answerMe = (_: Response) => {}
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/users/me') return new Promise<Response>((r) => (answerMe = r))
+        return json({ user: { id: 2, email: 'bia@exemplo.com' } })
+      }),
+    )
+    let login: ReturnType<typeof useAuth>['login'] = async () => ({}) as never
+    function Login() {
+      login = useAuth().login
+      return null
+    }
+    render(
+      <AuthProvider>
+        <Login />
+        <Who />
+      </AuthProvider>,
+    )
+    await act(async () => {
+      await login({ email: 'bia@exemplo.com', password: 'x' })
+    })
+    await screen.findByText('bia@exemplo.com')
+    await act(async () => answerMe(json({ user: null })))
+    expect(screen.getByText('bia@exemplo.com')).toBeTruthy()
+  })
+
   test('o contexto só tem o que a loja usa', async () => {
     vi.stubGlobal(
       'fetch',
