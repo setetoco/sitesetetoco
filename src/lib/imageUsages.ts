@@ -136,8 +136,30 @@ const DENSEST_PHONE = 4
  */
 export function imageSizes(usage: ImageUsage): string {
   const { sizes, phoneMaxDensity }: ImageUsageSpec = IMAGE_USAGES[usage]
+  return capPhoneDensity(sizes, phoneMaxDensity)
+}
+
+/** As faixas do `sizes`: só a vírgula de fora dos parênteses separa (a de `min(a, b)` não). */
+function sizesEntries(sizes: string): string[] {
+  const entries: string[] = []
+  let depth = 0
+  let start = 0
+  for (let i = 0; i < sizes.length; i++) {
+    if (sizes[i] === '(') depth++
+    else if (sizes[i] === ')') depth--
+    else if (sizes[i] === ',' && depth === 0) {
+      entries.push(sizes.slice(start, i).trim())
+      start = i + 1
+    }
+  }
+  entries.push(sizes.slice(start).trim())
+  return entries
+}
+
+/** O teto de densidade do `imageSizes`, para um `sizes` qualquer (a última faixa é a do celular). */
+export function capPhoneDensity(sizes: string, phoneMaxDensity: number | undefined): string {
   if (!phoneMaxDensity) return sizes
-  const entries = sizes.split(', ')
+  const entries = sizesEntries(sizes)
   const phone = entries.pop()!
   const box = phone.replace(/^calc(?=\()/, '') // calc(a - b) → (a - b), para multiplicar
   const caps: string[] = []
