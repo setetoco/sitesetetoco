@@ -98,7 +98,9 @@ test.afterAll(async ({ request }) => {
   test.setTimeout(120_000)
   await hideRealGuidePhotos(await getPayload({ config }))
   // Sem isto, a página do 13 seguiria no cache com a foto de verdade, que o fim da rodada apaga.
-  await refreshGuidePage(request)
+  const html = await refreshGuidePage(request)
+  // P-2011: sem foto real gravada (beforeAll parou antes), não há o que procurar
+  if (publicId) expect(html, 'o cache da página não tem mais a foto real').not.toContain(publicId)
 })
 
 test('celular lento: LCP ≤ 2500 ms na foto principal e CLS ≤ 0,1 rolando até o rodapé e voltando', async ({

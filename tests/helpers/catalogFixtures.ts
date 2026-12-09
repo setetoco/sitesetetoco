@@ -259,10 +259,14 @@ export type FixtureProductFields = Pick<
   'description' | 'safetyNotice' | 'origin' | 'usageCare' | 'gallery'
 >
 
-/** Texto do 1º parágrafo de um rich text do Lexical (o formato do `paragraph` do seed). */
-function firstParagraphText(doc: Product['usageCare']): string | undefined {
-  const [first] = doc?.root.children ?? []
-  return (first as { children?: { text?: string }[] } | undefined)?.children?.[0]?.text
+type LexicalNode = { text?: string; children?: LexicalNode[] }
+
+/** O texto inteiro de um rich text do Lexical, um bloco por linha (P-2011: não só o 1º parágrafo). */
+function richTextPlain(doc: Product['usageCare']): string | undefined {
+  if (!doc) return undefined
+  const textOf = (node: LexicalNode): string =>
+    node.text ?? (node.children ?? []).map(textOf).join('')
+  return (doc.root.children as LexicalNode[]).map(textOf).join('\n')
 }
 
 /**
@@ -273,10 +277,10 @@ function firstParagraphText(doc: Product['usageCare']): string | undefined {
 export function productFixtureIsStale(doc: FixtureProductFields, item: FixtureProduct): boolean {
   const details = item.details
   return (
-    firstParagraphText(doc.description) !== firstParagraphText(details?.description) ||
+    richTextPlain(doc.description) !== richTextPlain(details?.description) ||
     (doc.safetyNotice ?? undefined) !== details?.safetyNotice ||
     (doc.origin ?? undefined) !== details?.origin ||
-    firstParagraphText(doc.usageCare) !== firstParagraphText(details?.usageCare) ||
+    richTextPlain(doc.usageCare) !== richTextPlain(details?.usageCare) ||
     (doc.gallery?.length ?? 0) !== (item.photos?.length ?? 1)
   )
 }

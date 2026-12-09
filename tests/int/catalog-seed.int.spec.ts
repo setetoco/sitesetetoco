@@ -311,6 +311,11 @@ describe('global Catálogo do seed', () => {
  * o `beforeAll` do e2e apaga e grava de novo um 13 de antes de QUALQUER campo
  * novo (aviso, origem, uso e cuidados, as 4 fotos), não só do aviso.
  */
+/** O mesmo rich text com um parágrafo a mais no fim. */
+const twoParagraphs = (doc: NonNullable<Product['description']>) => ({
+  root: { ...doc.root, children: [...doc.root.children, ...paragraph('Mais um.').root.children] },
+})
+
 describe('productFixtureIsStale', () => {
   const guide = FIXTURE_PRODUCTS.find((p) => p.slug === 'e2e-catalogo-13')!
   const simple = FIXTURE_PRODUCTS.find((p) => p.slug === 'e2e-catalogo-01')!
@@ -336,6 +341,9 @@ describe('productFixtureIsStale', () => {
     ['descrição', { description: paragraph('Outro texto.') }],
     ['descrição ausente', { description: null }],
     ['3 fotos em vez de 4', { gallery: gallery(3) }],
+    // P-2011: o texto inteiro conta, não só o 1º parágrafo
+    ['2º parágrafo na descrição', { description: twoParagraphs(guide.details!.description!) }],
+    ['2º parágrafo em uso e cuidados', { usageCare: twoParagraphs(guide.details!.usageCare!) }],
   ])('13 com %s diferente: está velho', (_label, change) => {
     expect(productFixtureIsStale({ ...current(), ...change }, guide)).toBe(true)
   })
