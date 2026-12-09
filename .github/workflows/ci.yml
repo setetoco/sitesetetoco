@@ -1,0 +1,97 @@
+# CI básica (camada de testes e segurança; P-2001 em parte, P-2003): o que roda sem chave
+# nem internet de fora. O e2e, o perf, o test:net e o build ficam para a etapa 20 (P-2001).
+# Ações fixadas por SHA (o comentário diz a versão); permissão só de leitura.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    name: lint, tipos, formato, knip, contraste e test:int
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16.15@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sitesetetoco_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A versão do pnpm vem do `packageManager` do package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Ambiente de teste só com valores FALSOS (nada real; o test:int nunca fala com serviço de
+      # fora). O banco é o do serviço acima, com o nome do banco de teste.
+      - name: Ambiente de teste
+        run: |
+          cat > .env.test <<'ENV'
+          DATABASE_URL=postgres://postgres:postgres@localhost:5432/sitesetetoco_test
+          PAYLOAD_SECRET=ci-segredo-falso-1234567890abcdef
+          NEXT_PUBLIC_SERVER_URL=http://localhost:3000
+          PREVIEW_SECRET=ci-preview-falso
+          MERCADOPAGO_ACCESS_TOKEN=TEST-ci-falso
+          MERCADOPAGO_WEBHOOK_SECRET=ci-webhook-falso
+          NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY=TEST-ci-falso
+          CLOUDINARY_CLOUD_NAME=ci-nuvem-falsa
+          CLOUDINARY_API_KEY=000000000000000
+          CLOUDINARY_API_SECRET=ci-segredo-falso
+          CLOUDINARY_FOLDER=test
+          MELHOR_ENVIO_TOKEN=ci-token-falso
+          MELHOR_ENVIO_ENV=sandbox
+          MELHOR_ENVIO_CONTACT_EMAIL=ci@exemplo.com.br
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA
+          TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+          ENV
+          # Os mesmos valores falsos para os passos seguintes: o knip carrega o payload.config,
+          # que para sem as variáveis.
+          cat .env.test >> "$GITHUB_ENV"
+
+      - run: pnpm lint
+      - run: pnpm exec tsc --noEmit
+      - run: pnpm format:check
+      - run: pnpm exec knip
+      - run: pnpm contrast
+
+      # O log inteiro vira artefato (P-2003: a falha rara do test:int não deixou mensagem).
+      # `shell: bash` liga o pipefail: a falha do test:int não some atrás do `tee`.
+      - name: test:int
+        shell: bash
+        run: pnpm test:int 2>&1 | tee test-int.log
+
+      - name: Guardar o log do test:int
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-int-log
+          path: test-int.log
+          retention-days: 14
+          if-no-files-found: ignore
