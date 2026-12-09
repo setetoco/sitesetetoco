@@ -302,6 +302,35 @@ describe('useCartActions: adicionar', () => {
   })
 })
 
+describe('useCartActions: adicionar com todo o estoque já no carrinho', () => {
+  // O carrinho do plugin vem populado (`cartFetchQuery`): o estoque do item vem junto.
+  const velaComEstoque = (quantity: number, inventory: number): Item => ({
+    id: 'linha-vela',
+    product: { id: 3, inventory } as unknown as Item['product'],
+    quantity,
+  })
+
+  test('o card da lista clica de novo com a última unidade já no carrinho: avisa o motivo e não pede nada ao plugin', async () => {
+    const { result } = renderActions(cartWith(velaComEstoque(1, 1)))
+
+    const ok = await settle(() => result.current.add({ product: 3 }))
+
+    expect(ok).toBe(false)
+    expect(server).not.toHaveBeenCalled()
+    expect(toasts.error).toHaveBeenCalledWith('Todo o estoque já está no carrinho.')
+  })
+
+  test('ainda cabe no estoque: segue para o plugin', async () => {
+    server.mockResolvedValueOnce(cartWith(velaComEstoque(2, 2)))
+    const { result } = renderActions(cartWith(velaComEstoque(1, 2)))
+
+    const ok = await settle(() => result.current.add({ product: 3 }))
+
+    expect(ok).toBe(true)
+    expect(server).toHaveBeenCalledWith('add', { product: 3, variant: undefined }, 1)
+  })
+})
+
 describe('useCartActions: quantidade e remover', () => {
   test('`increment` sem mudança: toast de quantidade e pede a rota de estoque', async () => {
     const { result } = renderActions(cartWith(vela(1), guiaBranca(1)))

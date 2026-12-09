@@ -4,6 +4,7 @@ import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { toast } from '@/components/ui/sonner'
+import { toCartLines } from '@/lib/cart/lines'
 import { MAX_STOCK_IDS, stockKeyOf, totalsByStockKey, type StockSnapshot } from '@/lib/cart/rules'
 import { idOf } from '@/lib/product/stock'
 import type { Cart } from '@/payload-types'
@@ -45,6 +46,11 @@ type Check = {
   /** A ação deu certo? Compara o carrinho de antes com o de depois. */
   succeeded: (before: Cart | undefined, after: Cart | undefined) => boolean
   failure: string
+  /**
+   * Recusa antes de pedir ao plugin (o aviso a dar), com o carrinho de quando a
+   * ação chega na vez; `null` segue.
+   */
+  refuse?: (cart: Cart | undefined) => string | null
   /** O item da ação, para o estoque dele vir primeiro. */
   items: (cart: Cart | undefined) => ItemRef[]
 }
@@ -282,6 +288,11 @@ export function useCartActions({ holdsPurchased = false }: { holdsPurchased?: bo
             toast.error(check.failure)
             return false
           }
+          const refusal = check.refuse?.(start.cart)
+          if (refusal) {
+            toast.error(refusal)
+            return false
+          }
           // As ações do plugin não lançam; se um dia lançarem, o carrinho igual já diz que falhou.
           await action().catch(() => undefined)
           // O desenho que vem depois da ação do plugin, com o plugin já livre.
@@ -334,6 +345,21 @@ export function useCartActions({ holdsPurchased = false }: { holdsPurchased?: bo
         {
           succeeded: (before, after) => inCart(after) > inCart(before),
           failure: 'Não foi possível adicionar ao carrinho. Tente de novo.',
+          // Todo o estoque já no carrinho (o card da lista não sabe o estoque; o
+          // botão da página do produto já bloqueia): o servidor recusaria, e o
+          // "Tente de novo" mentiria. Estoque pela regra das linhas (`toCartLines`:
+          // o da rota, se veio, senão o populado); item que não está no
+          // carrinho segue, e quem decide é o servidor.
+          refuse: (cart) => {
+            const line = toCartLines(cart, routeStock.read()).find(
+              (row) => row.productId === item.product && row.variantId === item.variant,
+            )
+            return line &&
+              line.status !== 'unreadable' &&
+              inCart(cart) + (options.quantity ?? 1) > line.itemStock
+              ? 'Todo o estoque já está no carrinho.'
+              : null
+          },
           items: () => [item],
         },
         { afterRestore: true },
