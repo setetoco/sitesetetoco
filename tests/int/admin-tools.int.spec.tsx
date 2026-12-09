@@ -54,4 +54,10 @@ describe('ouvinte da pré-visualização ao vivo', () => {
     render(<LivePreviewListener />)
     expect(await screen.findByTestId('ouvinte')).toBeTruthy()
   })
+
+  test('na janela separada do painel (pop-out): liga o ouvinte', async () => {
+    vi.stubGlobal('opener', {})
+    render(<LivePreviewListener />)
+    expect(await screen.findByTestId('ouvinte')).toBeTruthy()
+  })
 })
