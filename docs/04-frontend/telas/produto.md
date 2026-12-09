@@ -1,7 +1,7 @@
 # Tela: página de produto
 
 > Objetivo: regras da página de produto. · Ler antes de: mexer em `/produto`, galeria, variação ou ficha. · Fonte de verdade de: a página de produto.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança de `docs/design.md` (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança do antigo doc de design (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
 
 ## Página de produto
 

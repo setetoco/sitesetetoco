@@ -1,7 +1,7 @@
 # Design system
 
 > Objetivo: regras de token, camada, ícone e nome. · Ler antes de: criar ou mudar token, cor, raio, tamanho, camada, ícone ou nome no CSS. · Fonte de verdade de: tokens, camadas, ícones e nomes.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança de `docs/design.md` (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança do antigo doc de design (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
 
 ## Tokens
 
@@ -66,4 +66,4 @@
 
 Conferidas no repositório em 08/12/2026.
 
-- Tokens 9: a auditoria foi para `docs/historico/design-audit.md`, e "em conflito, vale este arquivo" (que era o `docs/design.md` inteiro) virou "valem as regras de `04-frontend/`".
+- Tokens 9: a auditoria foi para `docs/historico/design-audit.md`, e "em conflito, vale este arquivo" (que era o antigo doc de design inteiro) virou "valem as regras de `04-frontend/`".

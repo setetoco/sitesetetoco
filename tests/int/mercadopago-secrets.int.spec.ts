@@ -6,7 +6,7 @@ import { filesUnder } from '../helpers/guarded'
 import { clientComponents, importSpecs, reachable } from '../helpers/imports'
 
 /**
- * Segredos do Mercado Pago só no servidor (CLAUDE.md, Project rules; docs/03-arquitetura/seguranca.md):
+ * Segredos do Mercado Pago só no servidor (CLAUDE.md, Regras de ouro; docs/03-arquitetura/seguranca.md):
  * nunca em componente de navegador, nunca com prefixo público, nunca em log, nunca no código.
  */
 const code = ['src', 'scripts', 'tests']

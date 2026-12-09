@@ -1,7 +1,7 @@
 # Tela: carrinho
 
 > Objetivo: regras do carrinho e do mini-carrinho. · Ler antes de: mexer em `/carrinho`, linha, resumo ou cálculo de entrega. · Fonte de verdade de: as telas do carrinho.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança de `docs/design.md` (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança do antigo doc de design (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
 
 ## Carrinho
 
@@ -52,4 +52,4 @@ Como `docs/prototypes/carrinho.html`. Código: `src/app/(app)/carrinho/`, `src/c
 
 Conferidas no código e nas pendências em 07/12/2026.
 
-- Item 3: a "nota da etapa 13 em `docs/roadmap.md`" virou a pendência P-1316.
+- Item 3: a "nota da etapa 13 no antigo roadmap" virou a pendência P-1316.

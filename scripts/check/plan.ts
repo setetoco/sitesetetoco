@@ -87,7 +87,7 @@ export function planCheck({ changed, hasDevEnv, hasTestEnv, base }: CheckInput):
       steps.push({
         name: 'docs',
         command: 'pnpm',
-        args: [...VITEST, 'tests/int/docs-index.int.spec.ts'],
+        args: [...VITEST, 'tests/int/docs-index.int.spec.ts', 'tests/int/claude-files.int.spec.ts'],
       })
     } else {
       skipped.push({ name: 'docs', reason: NO_TEST_ENV })

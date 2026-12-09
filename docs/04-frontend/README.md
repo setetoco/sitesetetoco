@@ -1,11 +1,11 @@
 # Frontend: regras da loja
 
 > Objetivo: mapa das regras de visual, texto e acessibilidade da loja. · Ler antes de: qualquer trabalho de tela, componente ou texto para o cliente. · Fonte de verdade de: onde cada regra de design está.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança de `docs/design.md` (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança do antigo doc de design (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
 
 ## Mapa das regras
 
-As regras vieram de `docs/design.md` (fase 4 da reorganização), sem mudar o texto. Uma referência como "Carrinho 3" quer dizer "seção Carrinho, item 3"; a tabela diz em que arquivo está cada seção.
+As regras vieram do antigo doc de design (fase 4 da reorganização), sem mudar o texto. Uma referência como "Carrinho 3" quer dizer "seção Carrinho, item 3"; a tabela diz em que arquivo está cada seção.
 
 | Seção | Arquivo |
 | --- | --- |
@@ -42,4 +42,4 @@ Outros docs de frontend: o [guia de fotos](../guia-fotos.md) (para o dono), o [l
 
 Conferidas no repositório em 08/12/2026.
 
-- "Arquivos de referência": a auditoria foi para `docs/historico/design-audit.md`, e "em conflito, vale este arquivo" (que era o `docs/design.md` inteiro) virou "valem as regras de `04-frontend/`".
+- "Arquivos de referência": a auditoria foi para `docs/historico/design-audit.md`, e "em conflito, vale este arquivo" (que era o antigo doc de design inteiro) virou "valem as regras de `04-frontend/`".

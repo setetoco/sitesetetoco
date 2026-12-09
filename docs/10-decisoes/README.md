@@ -5,7 +5,7 @@
 
 Uma linha por decisão, a mais nova em cima. "Motivo: não registrado" quer dizer que a decisão foi anotada sem o porquê; o dono pode completar. O ID nunca muda nem é reaproveitado; decisão trocada ganha linha nova que termina com "Substitui D-NNNN". Os docs citam o ID. As decisões miúdas de tela e texto (ex.: "Entrar fica visível no celular") continuam escritas nas regras de [frontend](../04-frontend/README.md), junto do que elas decidem.
 
-As regras de trabalho do Claude Code (o `CLAUDE.md` e o que está em `.claude/`) seguem as decisões D-0031 e D-0032.
+As regras de trabalho do Claude Code (o `CLAUDE.md` e o que está em `.claude/`, descritos em [claude-code.md](../09-engenharia/claude-code.md)) seguem as decisões D-0031 e D-0032.
 
 ## Propostas (ADR)
 
@@ -22,7 +22,7 @@ Mudança grande de arquitetura ou de ferramenta é proposta num ADR em `adr/`, c
 | ID | Data | Decisão | Motivo | Vale em |
 | --- | --- | --- | --- | --- |
 | D-0032 | 2026-12-09 | O "Pronto" tem 3 níveis: a cada mudança, só o que ela toca; a cada commit, a checagem rápida do ramo; antes do push, a bateria completa, uma vez, no PC do dono. O `pnpm build` separado sai: o `test:perf` já faz o build | A bateria completa a cada lote deixava tudo lento, e a segurança é a mesma, porque nada chega ao GitHub sem ela | [Pronto](../07-qualidade/pronto.md) |
-| D-0031 | 2026-12-09 | Os arquivos do Claude Code entram agora, antes do fim do projeto: todas as regras no `CLAUDE.md`; o `AGENTS.md` fica só com o que o Next escreve; o detalhe vai para regras por pasta, skills e docs. Substitui D-0021 | Pedido do dono: as regras lentas e espalhadas atrasavam todo o resto | `CLAUDE.md` e `.claude/` |
+| D-0031 | 2026-12-09 | Os arquivos do Claude Code entram agora, antes do fim do projeto: todas as regras no `CLAUDE.md`; o `AGENTS.md` fica só com o que o Next escreve; o detalhe vai para regras por pasta, skills e docs. Substitui D-0021 | Pedido do dono: as regras lentas e espalhadas atrasavam todo o resto | [Claude Code](../09-engenharia/claude-code.md) |
 | D-0030 | 2026-12-08 | Nome de categoria único, como nas outras listas do catálogo | Duas "Velas" confundiriam o dono no painel e o cliente no menu. O índice único é sensível a maiúsculas, mas "velas" e "Velas " geram o mesmo slug, que também é único, e são recusadas (conferido em 08/12/2026); só passam se o dono trocar o slug à mão | `src/collections/Categories.ts` |
 | D-0029 | 2026-12-08 | As migrações do banco nascem na etapa 16, logo antes do deploy; até lá o dev segue com o ajuste automático (push) | É o fluxo da documentação do Payload; criar agora obrigaria uma migração nova a cada mudança das etapas seguintes | [banco e migrações](../08-operacao/banco-e-migracoes.md) |
 | D-0028 | 2026-12-08 | Sai o `cross-env`: os scripts do `package.json` passam o `NODE_OPTIONS` direto | Ele só serve no Windows; a loja roda em Linux (dev e hospedagem) | `package.json` |
@@ -32,7 +32,7 @@ Mudança grande de arquitetura ou de ferramenta é proposta num ADR em `adr/`, c
 | D-0024 | 2026-12-07 | Documentação toda em português do Brasil; nomes de código como estão | Dono escreve e lê em português | [guia de escrita](../09-engenharia/documentacao.md) |
 | D-0023 | 2026-12-07 | A documentação segue a estrutura em 10 categorias (produto a decisões) + histórico, com índice e teste de caminhos | Docs simples demais faziam o Claude se perder num projeto grande | [índice](../README.md) |
 | D-0022 | 2026-12-07 | Organizar o repositório inteiro na ordem: documentação, configuração, backend, frontend, testes e segurança; o checkout e o pagamento por último | O checkout é recente e tem muitos problemas | [roadmap](../02-planejamento/roadmap.md) |
-| D-0021 | 2026-12-07 | `CLAUDE.md`, `AGENTS.md`, `docs/claude-tools.md`, `.claude/` e toda configuração do Claude Code são a última coisa do projeto | Escrevê-los só depois de o projeto estar reorganizado | [roadmap](../02-planejamento/roadmap.md) |
+| D-0021 | 2026-12-07 | `CLAUDE.md`, `AGENTS.md`, o doc das ferramentas do Claude, `.claude/` e toda configuração do Claude Code são a última coisa do projeto | Escrevê-los só depois de o projeto estar reorganizado | [roadmap](../02-planejamento/roadmap.md) |
 | D-0020 | 2026-12-07 | Limite de chamadas por IP nas rotas públicas é bloqueio de lançamento | Rotas que leem o banco ou o Mercado Pago a cada pedido | [pendências](../02-planejamento/pendencias.md) P-1701 |
 | D-0019 | 2026-12-07 | Parcelamento vendedor até 3x ligado na conta real é bloqueio de lançamento | Sem ele o cliente paga juros numa compra anunciada "sem juros" | [lançamento](../02-planejamento/lancamento.md) P-2409 |
 | D-0018 | 2026-12-07 | O pagamento tira do carrinho só o que pagou; o carrinho com sobra segue aberto e pode ser pago de novo | não registrado | [regras de negócio](../01-produto/regras-de-negocio.md) |

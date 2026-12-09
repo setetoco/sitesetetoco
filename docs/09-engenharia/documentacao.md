@@ -20,7 +20,7 @@
 13. **Português do Brasil**, frases curtas, listas e tabelas. Nomes de código ficam como estão no código.
 14. **Termo da casa** vem do [glossário](../glossario.md); termo novo entra lá no mesmo commit.
 
-O teste `tests/int/docs-index.int.spec.ts` cobra a regra 7 e, nos docs da estrutura nova (`README.md`, `glossario.md` e as pastas `01` a `10`), a regra 5 e parte da 6: caminhos entre crases que começam por `src/`, `tests/`, `scripts/`, `docs/`, `public/` ou `patches/`, e links relativos. Arquivo da raiz (`package.json`, `next.config.ts`…), âncora (`#seção`), `historico/` e as páginas "mudou para" ficam para quem revisa.
+O teste `tests/int/docs-index.int.spec.ts` cobra a regra 7 e, nos docs da estrutura nova (`README.md`, `glossario.md` e as pastas `01` a `10`), a regra 5 e parte da 6: caminhos entre crases que começam por `src/`, `tests/`, `scripts/`, `docs/`, `public/` ou `patches/`, e links relativos. Arquivo da raiz (`package.json`, `next.config.ts`…), âncora (`#seção`) e `historico/` ficam para quem revisa.
 
 ## Modelos
 

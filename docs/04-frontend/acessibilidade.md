@@ -1,7 +1,7 @@
 # Acessibilidade
 
 > Objetivo: regras de WCAG 2.2 AA da loja. · Ler antes de: qualquer tela ou componente. · Fonte de verdade de: as regras de acessibilidade.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança de `docs/design.md` (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança do antigo doc de design (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
 
 ## Acessibilidade (WCAG 2.2 AA)
 

@@ -16,5 +16,7 @@ pnpm-lock.yaml
 **/docs/**
 tsconfig.json
 
-.claude
+.claude/skills/payload
+.claude/skills/baseline-ui
+.claude/skills/fixing-accessibility
 src/app/(payload)/admin/importMap.js

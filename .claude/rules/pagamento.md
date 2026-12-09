@@ -1,0 +1,20 @@
+---
+paths:
+  - 'src/payments/**'
+  - 'src/lib/payment.ts'
+  - 'src/lib/checkout/**'
+  - 'src/app/(app)/checkout/**'
+  - 'src/plugins/index.ts'
+---
+
+# Pagamento
+
+Este arquivo é de pagamento. Antes de mudar, ler o fluxo: `docs/03-arquitetura/fluxos/pedido-e-pagamento.md` (as 5 regras que nunca mudam e a lista dos arquivos de pagamento) e a integração: `docs/06-integracoes/mercado-pago.md`.
+
+- O valor vem do banco, recalculado no servidor. Nunca confiar em valor vindo do navegador.
+- Pedido só nasce de um pagamento lido na API do Mercado Pago (`settlePayment`). O corpo do webhook nunca é prova.
+- Na dúvida, não cobra: responder 409 ou 503 e a tela espera.
+- Nenhum dado do cliente (CPF, e-mail, telefone, endereço, referência da tentativa) vai para log.
+- A API de Orders do Mercado Pago muda: conferir a documentação atual antes de escrever.
+- Antes do commit: `/code-review`, `/mp-review` (onde o plugin estiver) e os 2 revisores do Pronto (`docs/07-qualidade/pronto.md`).
+- Testes de pagamento: `tests/int/mercadopago-*.int.spec.ts` no nível 2; os do sandbox (`pnpm test:net`) só no PC.

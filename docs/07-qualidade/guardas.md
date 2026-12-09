@@ -64,6 +64,7 @@ O grafo de imports é `tests/helpers/imports.ts`. Limite conhecido: a trava de l
 | `/design-system` só no desenvolvimento | `tests/int/design-system-enabled.int.spec.ts` |
 | Conteúdo de exemplo nunca em produção | `tests/int/example-content.int.spec.tsx` e o `test:perf` (`tests/perf/not-found.prod.spec.ts`) |
 | Docs no índice, caminhos que existem, sem `arquivo:linha` | `tests/int/docs-index.int.spec.ts` (ver [guia de escrita](../09-engenharia/documentacao.md)) |
+| Arquivos do Claude Code: `CLAUDE.md` curto, `AGENTS.md` do Next, regras com `paths:`, caminhos que existem, revisor só leitura, `settings.json` com bloqueio e sem assinatura | `tests/int/claude-files.int.spec.ts` (ver [Claude Code](../09-engenharia/claude-code.md)) |
 
 ## Comandos
 

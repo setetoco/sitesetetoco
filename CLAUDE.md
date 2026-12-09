@@ -1,83 +1,69 @@
-# Project: online store (Umbanda/Candomblé religious products)
+# Loja setetoco
 
-Brazilian e-commerce store. Only Brazil, prices in BRL, physical inventory.
+Loja online de artigos de Umbanda e Candomblé. Só Brasil, preços em R$, estoque físico.
+Ainda não está no ar. Mapa de toda a documentação: `docs/README.md`.
 
-## Before building anything
+## Regras de ouro
 
-- Scope: read `docs/escopo.md`. Build only items from "1ª venda". Never build items from "Depois da 1ª venda".
-- Stack: read `docs/stack.md`. Do not add or replace tools without asking.
-- Claude Code tools (plugins, skills, MCPs): read `docs/claude-tools.md`. Do not install, enable, disable or replace them without asking. For each planned task and each subagent prompt, choose the tools from its "Quando usar cada ferramenta" table and show the owner what goes in and what stays out, with a one-line reason for each (in a prompt, that is its Ferramentas section). Showing the tools is not asking for approval, but the subagent prompt itself needs the owner's OK before it is dispatched; a prompt edited after the OK is shown again.
-- Roadmap: read `docs/roadmap.md`. Work only on the current stage (first one not marked ✅).
-- Design: read `docs/design.md` before any visual, UI or customer-facing text work.
+- **Escopo:** só o que está na "1ª venda" (`docs/01-produto/escopo.md`). Nunca o que é "Depois da 1ª venda".
+- **O que fazer agora:** a linha "Trabalho atual" de `docs/02-planejamento/roadmap.md`.
+- **Dinheiro:** valor sempre recalculado no servidor, a partir do banco. Pedido só nasce no servidor, de um pagamento lido na API do Mercado Pago (`docs/03-arquitetura/fluxos/pedido-e-pagamento.md`). O navegador nunca confirma pagamento.
+- **Pagamento:** só Mercado Pago, pelo `PaymentAdapter` do plugin de e-commerce (`src/payments/mercadopago/`).
+- **Texto para o cliente:** português do Brasil; dinheiro como R$ 1.234,56; nada inventado (avaliações, números, escassez). Regras de tela e texto: `docs/04-frontend/`.
+- **Segredo:** nunca ler, mostrar, logar nem commitar os arquivos de ambiente. Diagnosticar chave só com script que mostra prefixo e tamanho. Em prompts e logs, escrever "arquivo de ambiente local", não o nome do arquivo.
+- **Pacote novo:** publicado há 7+ dias (o pnpm já barra) e registrado em `docs/09-engenharia/dependencias.md`.
+- **Docs e código em português**, menos nomes de código. Docs podem estar velhos: confirmar no código e rodando, e apontar a divergência.
 
-## Project rules
+## Git
 
-- All customer-facing text in Brazilian Portuguese. Money in BRL (R$ 1.234,56).
-- Payments: Mercado Pago only, through the ecommerce plugin's PaymentAdapter (`src/payments/mercadopago/`). Orders are created only on the server, from the payment read back from Mercado Pago (`settlePayment`): by the webhook, by reconciliation in `/checkout/estado` and in a new `initiate` for the same cart, or in `/checkout/pix-aberto` when the stale Pix it cancels was already paid; the browser never confirms a payment. Amounts are always recalculated on the server from the database.
-- Secrets live in `.env`. Never print, log or commit their values.
+- Nunca push, merge na `main`, PR, force push nem apagar ramo remoto sem OK explícito do dono, a cada vez.
+- Commit em português (Conventional Commits: `tipo(escopo): resumo`), autor `setetoco`. Na nuvem, configurar `user.name` e `user.email` do repositório antes do 1º commit (`docs/09-engenharia/git.md`).
+- Sem linhas de assinatura do Claude: nem `Co-Authored-By` nem `Claude-Session`, em commit e em PR.
+- Ramo novo parte do ramo da camada anterior, não da `main`. Ao criar: `git config branch.<ramo>.base <ramo de origem>` (o `pnpm check` usa).
 
-## Where things live
+## Como trabalhar
 
-- `src/app/(app)/` — the store: home, `shop`, `categoria`, `produto`, `busca`, `carrinho`, `checkout` and the customer account; `tokens.css` holds the design tokens
-- `src/app/(payload)/` — the Payload admin and API
-- `src/collections/`, `src/globals/`, `src/fields/`, `src/access/` — the Payload data model and its access rules
-- `src/payments/mercadopago/` — the Mercado Pago adapter, webhook and amount. Payment rules also live in `src/lib/payment.ts`, `src/lib/checkout/`, `src/app/(app)/checkout/*/route.ts` and `src/plugins/index.ts`: a change there is a payment change too
-- `src/components/` — UI; shared pieces in `store/` and `ui/`
-- `src/lib/` — business rules (cart, checkout, shipping, search, catalog)
-- `tests/` — `int`, `net`, `e2e` and `perf`; `scripts/` — `brand`, `contrast`, `launch` and one-off `backfill-*.ts` data scripts
+- Português, direto e curto. Verificar antes de afirmar.
+- Teste antes do código. Todo teste novo é provado quebrando o código de propósito, e a quebra é desfeita.
+- Verificação em 3 níveis (`docs/07-qualidade/pronto.md`):
+  1. Depois de cada mudança: `/verificar`.
+  2. Antes de cada commit: `pnpm check`.
+  3. Antes do push, uma vez, no PC do dono: `/pronto` (`pnpm check:full`).
+- Pagamento ou segurança: `/code-review` antes do commit, e os 2 revisores do Pronto.
+- Mexeu em pagamento: valem também `src/lib/payment.ts`, `src/lib/checkout/`, as rotas de `src/app/(app)/checkout/` e `src/plugins/index.ts`.
+- e2e e `test:perf`: portas 3000 e 3999 livres (`ss -ltnp`). Nunca parar o `pnpm dev` do dono sem OK. Nada de `tsc`, lint ou `knip` durante um e2e.
+- Erro de tipo no editor pode estar velho: confirmar com `pnpm exec tsc --noEmit`.
+- Next: o guia da versão instalada em `node_modules/next/dist/docs/` vence o que você lembra. Outras bibliotecas: Context7 antes de escrever.
+- Subagentes: Opus; Fable na revisão final do ramo. Nunca Sonnet nem Haiku.
+- Regras de cada pasta estão em `.claude/rules/` e entram sozinhas ao abrir um arquivo dela.
 
-## Commands
+## Onde roda
 
-- `pnpm dev` — run locally (admin at http://localhost:3000/admin)
-- `pnpm build` — production build
-- `pnpm lint` / `pnpm lint:fix` — ESLint
-- `pnpm exec tsc --noEmit` — type check
-- `pnpm exec knip` — unused files, exports and dependencies
-- `pnpm test:int` — unit/integration tests (Vitest), no third-party network
-- `pnpm test:net` — tests that use the internet (Mercado Pago sandbox, Cloudinary, media, Melhor Envio sandbox, ViaCEP)
-- `pnpm test:e2e` — end-to-end tests (Playwright); starts a fake shipping server (Melhor Envio and ViaCEP) on port 3999, so ports 3000 and 3999 must be free
-- `pnpm test:perf` — speed budgets and response checks on a production build (`next build` + `next start`, test database); port 3000 must be free, and it needs the internet (the product page uploads one real photo to the Cloudinary test folder per run)
-  - budgets for the home, category and product pages: LCP ≤ 2500 ms, CLS ≤ 0,1, INP ≤ 200 ms on a slow phone
-  - checks: no example content; the store 404 (also missing and draft product); the product for sale with 200 + admin assets; the checkout pages with `Cache-Control: no-store`
-- `pnpm contrast` — contrast gate (WCAG pairs from `tokens.css` + focus ring); run after changing any color token
-- `pnpm brand` — regenerate logo and favicon from `src/lib/brand.ts` and the tokens
-- `pnpm check:launch` — fails while any leftover from the Payload example exists (Stripe, Payload brand, US data, English text); run before launch, never part of `test:int`
-- `pnpm generate:types` — run after changing collections or globals
-- `pnpm generate:importmap` — run after adding custom admin components
-- Tests use the test database from `.env.test` (local Postgres `sitesetetoco_test`), never the dev database (`sitesetetoco_dev`). Neon is for production only (see `docs/stack.md`).
+|                                                | Nuvem (threads do projeto)       | PC do dono (Arch, Remote Control) |
+| ---------------------------------------------- | -------------------------------- | --------------------------------- |
+| Arquivos de ambiente                           | Não existem                      | Existem                           |
+| Testes com banco ou internet, `knip`           | Não rodam (o `pnpm check` avisa) | Rodam                             |
+| Ganchos e bloqueios de `.claude/settings.json` | Não valem                        | Valem                             |
 
-## Gotchas
+## Parar e perguntar ao dono
 
-- The Mercado Pago plugin's hook blocks reading the environment files (the Read tool and shell readers such as `cat`, `grep` and `sed`). The rule stands even with the plugin off: never read their values. To diagnose a credential, run a script that prints only its prefix and length. In prompts and logs, write "arquivo de ambiente local" instead of the file name.
-- Before `test:e2e` or `test:perf`, ports 3000 and 3999 must be free (`ss -ltnp`). A server you or your test left running: stop it by PID. Anything else (e.g. the owner's `pnpm dev`): stop and ask the owner.
-- `pnpm dev` and the e2e tests share `.next/dev/cache`: a dev store that looks empty after an e2e run is showing the test cache. First request `/busca/sugestoes?q=ogun` and `/shop` with `curl -H 'cache-control: no-cache'`; if that fails, delete `.next/dev/cache/fetch-cache` and restart, but only a server you started or with the owner's OK.
-- Do not run tsc, lint or knip while an e2e run is in progress: the load makes tests flaky.
-- Type errors shown by the editor (LSP) can be stale while subagents work: confirm with `pnpm exec tsc --noEmit`.
+- Push, merge, PR, deploy, apagar dados, migração, tudo que é difícil de desfazer.
+- Pacote, plugin, skill ou MCP novo (`docs/09-engenharia/claude-code.md`).
+- Decisão de produto, texto para o cliente ou dinheiro.
+- Trabalho crescendo além do pedido.
 
-## Pronto (toda etapa)
+## Comandos
 
-1. Passam: `pnpm lint` (0 erros), tsc, `test:int`, `test:net`, `test:e2e` e `test:perf` sem nenhum teste instável, `pnpm contrast`, `pnpm exec knip` e `pnpm build`.
-2. Teste antes do código; todo teste novo é provado quebrando o código de propósito (e a quebra é desfeita).
-3. Telas tocadas: axe sem violações, toque ≥ 44 px e sem rolagem lateral em 320 px.
-4. Texto para o cliente segue as "Project rules" e o `docs/design.md`; nada inventado (avaliações, números, escassez).
-5. Dependência nova: publicada há 7+ dias e registrada no `docs/stack.md`.
-6. `docs/roadmap.md`, `docs/stack.md` e `docs/design.md` batem com o código; `docs/claude-tools.md` bate com as ferramentas instaladas.
-7. Revisor independente (subagente sem o contexto da sessão) revisa só o que a etapa criou ou mudou e o que isso afeta; achado grave ou de segurança vai ao dono antes de corrigir; Critical e Important são corrigidos na hora; os Minor vão para o lote do fim da etapa, triado e corrigido antes do merge.
-8. Pagamento ou segurança: `/code-review` antes do commit (em pagamento, junto com o `/mp-review`).
-9. Mudança visual: screenshots em 1440 e 320 px salvos em `~/Downloads`.
-10. Foco na 1ª venda (ver "Before building anything"): se o trabalho crescer além do pedido, parar e avisar.
+| Comando                                                 | Faz                                                                                          |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `pnpm dev`                                              | Loja em http://localhost:3000, painel em `/admin`                                            |
+| `pnpm check`                                            | Nível 2: só o que o ramo mudou                                                               |
+| `pnpm check:full`                                       | Nível 3: lint, tsc, knip, format, contraste, `test:int`, `test:net`, `test:e2e`, `test:perf` |
+| `pnpm test:int` / `test:net` / `test:e2e` / `test:perf` | Cada suíte (`docs/07-qualidade/testes.md`)                                                   |
+| `pnpm contrast`                                         | Contraste dos tokens: depois de mudar cor                                                    |
+| `pnpm generate:types`                                   | Depois de mudar coleção ou global                                                            |
+| `pnpm generate:importmap`                               | Depois de criar componente do painel                                                         |
 
-## Payload skill
+Os testes usam o banco de teste (`sitesetetoco_test`), nunca o de dev. O Neon é só produção. Mais comandos, portas e cache: `docs/08-operacao/desenvolvimento-local.md`.
 
-This project uses the Payload CMS skill at `.claude/skills/payload/`.
-Start with `.claude/skills/payload/SKILL.md` for a quick reference, then see `.claude/skills/payload/reference/` for detailed docs.
-
-<!-- BEGIN:nextjs-agent-rules -->
-
-# This is NOT the Next.js you know
-
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->
+@AGENTS.md

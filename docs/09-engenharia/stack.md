@@ -3,7 +3,7 @@
 > Objetivo: as ferramentas da loja, a versão de cada uma e onde está o detalhe. · Ler antes de: adicionar, trocar ou atualizar ferramenta. · Fonte de verdade de: quais ferramentas a loja usa e em que estado estão.
 > Conferido contra o código em: 2026-12-08, commit 73e07d0.
 
-Ferramenta nova ou troca de ferramenta: proposta com motivo, alternativas e impacto num ADR em `10-decisoes/adr/`, e o OK do dono antes de mexer no código. O dono autorizou (07/12/2026) trocar, adicionar ou substituir quando for comprovadamente melhor; cada troca continua precisando do seu ADR. Os pacotes um a um estão em [dependências](dependencias.md). As ferramentas do Claude Code ficam em `docs/claude-tools.md` até a última etapa do projeto (D-0021).
+Ferramenta nova ou troca de ferramenta: proposta com motivo, alternativas e impacto num ADR em `10-decisoes/adr/`, e o OK do dono antes de mexer no código. O dono autorizou (07/12/2026) trocar, adicionar ou substituir quando for comprovadamente melhor; cada troca continua precisando do seu ADR. Os pacotes um a um estão em [dependências](dependencias.md). As ferramentas do Claude Code estão em [claude-code.md](claude-code.md).
 
 ## Ferramentas
 

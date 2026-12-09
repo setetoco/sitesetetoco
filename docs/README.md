@@ -106,6 +106,7 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 | [09-engenharia/convencoes.md](09-engenharia/convencoes.md) | Formatação, nomes, pastas, dinheiro e datas |
 | [09-engenharia/git.md](09-engenharia/git.md) | Ramos, commits e o que pede OK do dono |
 | [09-engenharia/documentacao.md](09-engenharia/documentacao.md) | Como escrever um doc; os modelos |
+| [09-engenharia/claude-code.md](09-engenharia/claude-code.md) | `CLAUDE.md`, regras por pasta, skills, agente revisor e `settings.json` |
 | [10-decisoes/README.md](10-decisoes/README.md) | Registro de decisões do dono e propostas em ADR |
 | [10-decisoes/adr/](10-decisoes/adr/) | Os ADRs, um por arquivo |
 
@@ -115,19 +116,7 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 | --- | --- | --- |
 | [guia-fotos.md](guia-fotos.md) | Guia de fotos para o dono | 4 arquivos de código citam este caminho, um deles na mensagem que o painel mostra para foto pequena (`src/collections/Media.ts`) |
 | [prototypes/](prototypes/) | Os 6 protótipos HTML de referência | 13 arquivos de código citam o caminho |
-| [claude-tools.md](claude-tools.md) | Ferramentas do Claude Code | Vai para `09-engenharia/` na última etapa do projeto (D-0021) |
 | [../src/fonts/FONTES.md](../src/fonts/FONTES.md) | Origem e recorte das fontes | Fica junto das fontes |
-
-### Páginas "mudou para"
-
-Mantidas porque o `CLAUDE.md` ainda cita o caminho antigo; o código já cita os caminhos novos. Saem quando o `CLAUDE.md` for revisto, na última etapa do projeto (D-0021).
-
-| Doc | Aponta para |
-| --- | --- |
-| [escopo.md](escopo.md) | `01-produto/escopo.md` |
-| [roadmap.md](roadmap.md) | `02-planejamento/` |
-| [design.md](design.md) | `04-frontend/` |
-| [stack.md](stack.md) | `09-engenharia/`, `08-operacao/`, `07-qualidade/` e os docs de cada integração |
 
 ### Histórico
 
@@ -143,5 +132,5 @@ Registro do que já aconteceu. Não é regra: em conflito, vale o doc de regra.
 | Arquivo | Para quê |
 | --- | --- |
 | [../README.md](../README.md) | Apresentação do repositório: o que é a loja, como rodar, onde está a documentação |
-| [../CLAUDE.md](../CLAUDE.md) e [../AGENTS.md](../AGENTS.md) | Instruções dos agentes; revistos na última etapa do projeto (decisão do dono, 07/12/2026) |
+| [../CLAUDE.md](../CLAUDE.md) e [../AGENTS.md](../AGENTS.md) | Regras do Claude Code; o que cada arquivo tem: [claude-code.md](09-engenharia/claude-code.md) |
 | [../.env.example](../.env.example) | Modelo das variáveis de ambiente |

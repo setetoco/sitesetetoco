@@ -1,6 +1,4 @@
-# Project rules
-
-Read `CLAUDE.md` before any work: its project rules, commands and "Pronto" checklist apply to every agent in this repository (Codex included), not only to Claude.
+As regras do projeto estão no `CLAUDE.md`; o resto deste arquivo é escrito pelo `next dev`.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

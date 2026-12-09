@@ -44,7 +44,13 @@ describe('planCheck', () => {
 
   test('doc ou instrução do Claude mudada roda o teste dos docs', () => {
     for (const file of ['docs/README.md', 'CLAUDE.md', '.claude/rules/telas.md']) {
-      expect(names(planCheck({ changed: [file], ...FULL_ENV }).steps)).toContain('docs')
+      const docs = planCheck({ changed: [file], ...FULL_ENV }).steps.find((s) => s.name === 'docs')
+      expect(docs?.args).toEqual(
+        expect.arrayContaining([
+          'tests/int/docs-index.int.spec.ts',
+          'tests/int/claude-files.int.spec.ts',
+        ]),
+      )
     }
   })
 

@@ -1,7 +1,7 @@
 # Estados e imagens
 
 > Objetivo: regras de estados (vazio, carregando, erro) e de fotos. · Ler antes de: mexer em foto, estado vazio, carregando ou erro. · Fonte de verdade de: os estados e as fotos.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança de `docs/design.md` (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança do antigo doc de design (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
 
 ## Estados e imagens
 

@@ -1,7 +1,7 @@
 # Formulários
 
 > Objetivo: regras de campo, erro, envio e sem JavaScript. · Ler antes de: criar ou mudar formulário ou campo. · Fonte de verdade de: as regras de formulário.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança de `docs/design.md` (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança do antigo doc de design (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
 
 ## Formulários
 

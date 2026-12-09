@@ -1,0 +1,141 @@
+import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+
+import { describe, expect, test } from 'vitest'
+
+/**
+ * Arquivos do Claude Code (D-0031; docs/09-engenharia/claude-code.md): o CLAUDE.md fica
+ * curto e importa o AGENTS.md; o AGENTS.md é do Next (só uma linha nossa); toda regra
+ * por pasta tem `paths:` que acha arquivo; todo caminho citado existe; skills e agentes
+ * têm nome e descrição; o settings.json bloqueia o ambiente e tira a assinatura.
+ */
+
+const ROOT = process.cwd()
+const read = (rel: string): string => readFileSync(path.join(ROOT, rel), 'utf8')
+
+const NEXT_BLOCK = /<!-- BEGIN:nextjs-[a-z-]+ -->[\s\S]*?<!-- END:nextjs-[a-z-]+ -->/g
+const REPO_PATH = /(?:^|[\s`(])((?:src|tests|scripts|docs|public|patches)\/[^\s`,;:]*)/gm
+const PLACEHOLDER = /[*<>{}]|\bNN\b/
+
+/** Tira o `)` final que fecha o texto, não o caminho: `(ver src/x.ts)`. Mantém `src/app/(app)/`. */
+function dropClosingParen(p: string): string {
+  const open = p.split('(').length
+  const close = p.split(')').length
+  return close > open && p.endsWith(')') ? dropClosingParen(p.slice(0, -1)) : p
+}
+
+/** Caminhos do repositório citados no texto (com ou sem crases), sem os de exemplo. */
+function citedPaths(markdown: string): string[] {
+  return [...markdown.matchAll(REPO_PATH)]
+    .map((m) => dropClosingParen(m[1].replace(/[.,]+$/, '')).replace(/[.,]+$/, ''))
+    .filter((p) => !PLACEHOLDER.test(p))
+}
+
+/** Campos simples do frontmatter YAML (`chave: valor`) e a lista de `paths:`. */
+function frontmatter(markdown: string): { fields: Map<string, string>; paths: string[] } {
+  const block = /^---\n([\s\S]*?)\n---/.exec(markdown)?.[1] ?? ''
+  const fields = new Map<string, string>()
+  for (const [, key, value] of block.matchAll(/^([A-Za-z]+):[ \t]*(.*)$/gm)) {
+    fields.set(key, value.trim())
+  }
+  const pathsBlock = /^paths:\n((?:[ \t]+-.*\n?)+)/m.exec(block)?.[1] ?? ''
+  const paths = [...pathsBlock.matchAll(/-\s*["']?([^"'\n]+)["']?/g)].map((m) => m[1].trim())
+  return { fields, paths }
+}
+
+const mdIn = (dir: string): string[] =>
+  existsSync(path.join(ROOT, dir))
+    ? readdirSync(path.join(ROOT, dir), { recursive: true, encoding: 'utf8' })
+        .filter((f) => f.endsWith('.md'))
+        .map((f) => path.join(dir, f))
+    : []
+
+const RULES = mdIn('.claude/rules')
+const OUR_SKILLS = ['.claude/skills/verificar/SKILL.md', '.claude/skills/pronto/SKILL.md']
+const AGENTS = mdIn('.claude/agents')
+
+describe('arquivos do Claude Code', () => {
+  test('CLAUDE.md tem até 200 linhas e termina importando o AGENTS.md', () => {
+    const lines = read('CLAUDE.md').trimEnd().split('\n')
+    expect(lines.length).toBeLessThanOrEqual(200)
+    expect(lines.at(-1)).toBe('@AGENTS.md')
+  })
+
+  test('AGENTS.md é do Next: fora dos blocos dele, só a linha que aponta o CLAUDE.md', () => {
+    const ours = read('AGENTS.md')
+      .replace(NEXT_BLOCK, '')
+      .split('\n')
+      .filter((l) => l.trim() !== '')
+    expect(ours).toHaveLength(1)
+    expect(ours[0]).toContain('CLAUDE.md')
+  })
+
+  test('há regras por pasta, e cada uma tem `paths:` que acha ao menos um arquivo', () => {
+    expect(RULES.length).toBeGreaterThan(0)
+    const bad = RULES.flatMap((rule) => {
+      const { paths } = frontmatter(read(rule))
+      if (paths.length === 0) return [`${rule}: sem paths`]
+      return paths
+        .filter((glob) => globSync(glob, { cwd: ROOT }).length === 0)
+        .map((glob) => `${rule}: ${glob} não acha arquivo`)
+    })
+    expect(bad).toEqual([])
+  })
+
+  test('skills e agentes do projeto têm nome e descrição', () => {
+    const files = [...OUR_SKILLS, ...AGENTS]
+    expect(AGENTS.length).toBeGreaterThan(0)
+    const bad = files.filter((f) => {
+      if (!existsSync(path.join(ROOT, f))) return true
+      const { fields } = frontmatter(read(f))
+      return !fields.get('name') || !fields.get('description')
+    })
+    expect(bad).toEqual([])
+  })
+
+  test('o agente revisor só lê: sem Edit, Write nem NotebookEdit; modelo fixo', () => {
+    const { fields } = frontmatter(read('.claude/agents/revisor.md'))
+    expect(fields.get('disallowedTools')).toMatch(/Edit/)
+    expect(fields.get('disallowedTools')).toMatch(/Write/)
+    expect(fields.get('disallowedTools')).toMatch(/NotebookEdit/)
+    expect(fields.get('model')).toBe('opus')
+  })
+
+  test('todo caminho citado no CLAUDE.md, nas regras, skills e agentes existe', () => {
+    const dead = ['CLAUDE.md', ...RULES, ...OUR_SKILLS, ...AGENTS].flatMap((file) =>
+      citedPaths(read(file))
+        .filter((p) => !existsSync(path.join(ROOT, p)))
+        .map((p) => `${file}: ${p}`),
+    )
+    expect(dead).toEqual([])
+  })
+
+  test('settings.json bloqueia os arquivos de ambiente e tira a assinatura do Claude', () => {
+    const settings = JSON.parse(read('.claude/settings.json')) as {
+      $schema?: string
+      permissions?: { deny?: string[] }
+      attribution?: { commit?: string; pr?: string; sessionUrl?: boolean }
+    }
+    expect(settings.$schema).toMatch(/^https:\/\//)
+    const deny = settings.permissions?.deny ?? []
+    expect(deny).toEqual(expect.arrayContaining(['Read(.env*)', 'Read(!.env.example)']))
+    // a exceção vem depois da regra que ela abre
+    expect(deny.indexOf('Read(!.env.example)')).toBeGreaterThan(deny.indexOf('Read(.env*)'))
+    expect(settings.attribution).toEqual({ commit: '', pr: '', sessionUrl: false })
+  })
+
+  test('os detectores acham o que devem', () => {
+    const sample =
+      'Ver `src/lib/payment.ts`, docs/README.md. e src/<pasta>/x.ts (exemplo). ' +
+      'Rotas `src/app/(app)/checkout/` (e tests/e2e/a.ts).'
+    expect(citedPaths(sample)).toEqual([
+      'src/lib/payment.ts',
+      'docs/README.md',
+      'src/app/(app)/checkout/',
+      'tests/e2e/a.ts',
+    ])
+    const fm = frontmatter('---\nname: a\npaths:\n  - "src/**/*.ts"\n  - tests/**\n---\ntexto')
+    expect(fm.fields.get('name')).toBe('a')
+    expect(fm.paths).toEqual(['src/**/*.ts', 'tests/**'])
+  })
+})

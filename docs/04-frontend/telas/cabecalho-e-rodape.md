@@ -1,7 +1,7 @@
 # Cabeçalho e rodapé
 
 > Objetivo: regras do cabeçalho, do menu e do rodapé. · Ler antes de: mexer em cabeçalho, menu, busca do topo, mini-carrinho ou rodapé. · Fonte de verdade de: a moldura da loja.
-> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança de `docs/design.md` (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
+> Conferido contra o código em: 2026-12-07, commit 73e07d0. Texto movido sem mudança do antigo doc de design (fase 4); onde algo foi corrigido, a seção "Correções da migração" no fim diz o quê.
 
 ## Cabeçalho e rodapé
 

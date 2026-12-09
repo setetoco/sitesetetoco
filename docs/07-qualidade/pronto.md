@@ -9,7 +9,7 @@ São 3 níveis (D-0032). Cada nível inclui o anterior. A bateria completa roda 
 
 | Nível | Quando | O que roda | Onde |
 | --- | --- | --- | --- |
-| 1. Mudança | Depois de cada mudança (skill `/verificar`) | ESLint e Prettier só nos arquivos mudados; `pnpm exec tsc --noEmit`; os testes do arquivo mudado. Mudou cor: `pnpm contrast`. Mudou doc: `tests/int/docs-index.int.spec.ts` | Nuvem e PC |
+| 1. Mudança | Depois de cada mudança (skill `/verificar`) | ESLint e Prettier só nos arquivos mudados; `pnpm exec tsc --noEmit`; os testes do arquivo mudado. Mudou cor: `pnpm contrast`. Mudou doc ou arquivo do Claude Code: `tests/int/docs-index.int.spec.ts` e `tests/int/claude-files.int.spec.ts` | Nuvem e PC |
 | 2. Commit | Antes de cada commit (`pnpm check`) | Nível 1 nos arquivos do ramo + `knip` + os testes de `test:int` ligados ao que o ramo mudou. Mudou tela: o e2e daquela tela, pelo nome (ex.: `pnpm test:e2e tests/e2e/cart.e2e.spec.ts`). Pagamento ou segurança: as revisões abaixo | Completo no PC. Na nuvem, o `pnpm check` pula o que precisa dos arquivos de ambiente e avisa |
 | 3. Push | Uma vez, antes de enviar ao GitHub (skill `/pronto`, `pnpm check:full`) | Tudo, do mais barato ao mais caro, parando na 1ª falha: lint, tsc, knip, format, contraste → `test:int` → `test:net` → `test:e2e` → `test:perf` (que já faz o build de produção). Depois: as revisões e os screenshots | Só no PC do dono (precisa do banco de teste, das chaves de teste e da internet) |
 
