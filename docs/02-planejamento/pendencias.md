@@ -12,13 +12,13 @@ Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = 
 | Etapa | Pendências | Bloqueiam o lançamento |
 | --- | --- | --- |
 | 11 Checkout (fechamento) | 5 (1 feita) | — |
-| 11.1 Organização do checkout | 8 | — |
+| 11.1 Organização do checkout e checkout novo | 37 | — |
 | 12 E-mails de pedido | 7 | 1 (P-1201) |
 | 13 Conta do cliente | 20 | — |
 | 14 Admin | 16 | — |
 | 15 Estorno e reembolso | 6 | — |
 | 16 Migrações do banco | 7 | 1 (P-1601) |
-| 17 Segurança | 17 (7 feitas) | 1 (P-1701) |
+| 17 Segurança | 19 (7 feitas) | 1 (P-1701) |
 | 18 SEO técnico | 4 | — |
 | 19 Sentry e PostHog | 11 | — |
 | 20 Testes, CI e performance | 39 (17 feitas) | — |
@@ -54,6 +54,42 @@ Detalhe, tabelas de itens e regras no [plano da etapa 11.1](../historico/superpo
 | P-1116 | G12: comentários e docs do checkout; os Minors adiados no fechamento da etapa 11 | 5 e seguintes |
 | P-1117 | Regra repetida (revisão da camada 4, 08/12/2026): a busca da "compra que vale" (`cartVersion` + `stockIssue`) em `checkout/tentativa/route.ts` e `settle.ts`; o acesso ao carrinho por segredo ou dono em `pix-aberto` e `tentativa`; o subtotal em `settle.ts` (`subtotalOf`) e `cartSubtotal.ts`. Uma função só em `src/lib/checkout/` para cada | — |
 | P-1118 | Frete recusado com 400 `itens` (item saiu de venda ou do estoque entre a tela e a cotação): o carrinho e a Entrega mostram "indisponível" e "Tentar de novo" repete o mesmo pedido. Ler de novo o carrinho e o estoque e recotar sozinho. O hook é dividido com a Entrega do checkout (`src/components/Shipping/useShippingQuoteFor.ts`, `src/components/Cart/useCartActions.ts`) | — |
+
+### Checkout novo: requisitos e riscos (preparação de 09 e 10/12/2026)
+
+A preparação do checkout novo (requisitos R1 a R30, auditoria do código antigo e matriz de 36 riscos, feitas no Claude e só de leitura) deixou estes itens para a construção. As decisões que eles seguem são D-0036 a D-0041. As pendências antigas que eles tocam continuam com o seu número e são citadas na linha.
+
+| ID | O que falta | Onde | Origem |
+| --- | --- | --- | --- |
+| P-1119 | Compra só com conta, criada ou com login dentro do próprio checkout; o visitante só monta o carrinho; a junção do carrinho no login passa a rodar (junto de P-1305, P-1307, P-1308, P-1717) | `src/payments/mercadopago/initiatePayment.ts`, `src/components/Cart/CartSummary.tsx`, provider do carrinho | D-0036 |
+| P-1120 | `try` com log limpo (`safeErrorFields`) na liquidação do webhook e nos 2 `findOne` com o segredo do carrinho: hoje uma falha do banco leva CPF, e-mail, endereço ou o segredo ao log. Teste pela rota REST real, forçando a falha | `webhook.ts`, `src/collections/Carts/lockCartEdits.ts`, `refuseMergeWithPayment.ts` | auditoria G1 |
+| P-1121 | Conferência periódica pelos Jobs do Payload: relê no MP toda tentativa aberta, fecha o Pix vencido (P-1402) e o cartão que não cobra mais, e marca o "aprovado sem pedido" | `src/payload.config.ts` (sem `jobs`) | D-0037, auditoria G3 |
+| P-1122 | Estorno, estorno parcial e contestação gravam marca no pedido e na tentativa, com aviso ao dono; estorno parcial sem pedido não cria pedido cheio; tentativa pendente fecha em todo status que não cobra (P-1505) | `settle.ts`, `orderMapping.ts` | D-0038, auditoria G2 |
+| P-1123 | `mercadopago.paymentId` único no banco (migração da etapa 16) | `src/payments/mercadopago/adapter.ts` | matriz de riscos, risco 4 |
+| P-1124 | Aviso do MP sem `data.id` vira erro, nunca 200 calado; comparar ids sem diferenciar maiúsculas; ler valor com mais de 2 casas; teste de moeda diferente de BRL só no webhook | `webhook.ts`, `client.ts`, `orderMapping.ts` | riscos 3 e 5 |
+| P-1125 | Ler o `total_paid_amount` e alertar quando passar do total (juros ou arredondamento); mandar o máximo de parcelas e o "sem juros" no corpo da order (P-2409, P-2414) | `orderMapping.ts` | riscos 11 e 24 |
+| P-1126 | Limites de valor do MP (mínimo e máximo, Pix e cartão) conferidos na fonte e checados antes de criar a order, com texto aprovado pelo dono; o comentário "mínimo aceito pelo Mercado Pago" não tem fonte | `src/lib/payment.ts` | risco 12 |
+| P-1127 | Aprovar um Pix cancela os outros Pix abertos do carrinho (P-1414); fechar uma tentativa sem resposta cancela no MP o que a busca achar; travas por conta, não só por carrinho | `settle.ts`, `initiatePayment.ts` | risco 1 |
+| P-1128 | Tentativa aberta guardada no servidor, ligada à conta, e a tela pergunta por ela ao abrir o Pagamento; a rota do Pix devolve a referência da paga quando o Pix vira pedido no cancelamento; sessão vencida no "Pagar" com mensagem em pt-BR | `checkout/pix-aberto/route.ts`, `src/components/Checkout/usePaymentAttempt.ts` | risco 2 |
+| P-1129 | Tentativa fechada que o MP aprovou depois: marca gravada "aprovado sem pedido" (não só log, P-1503, P-1907) e a tela mostra "estamos conferindo", nunca "cancelado" | `src/lib/checkout/status.ts`, `settle.ts` | riscos 6 e 13 |
+| P-1130 | Histórico do pagamento: eventos só de acréscimo por tentativa (quando, de onde, status e detalhe do MP, nada pessoal); gravar número de parcelas e data de aprovação | `src/payments/mercadopago/adapter.ts`, `settle.ts` | R27, risco 8 |
+| P-1131 | 3DS `on_fraud_risk` com a tela do desafio, e a tela "em análise" (a API de Orders não tem modo binário); a análise que passa do prazo combinado é cancelada no MP pela conferência periódica | `orderMapping.ts`, `src/lib/checkout/status.ts` | D-0039, auditoria G9, P-2415 |
+| P-1132 | Textos de recusa para cada `status_detail` da API de Orders (14 motivos de `failed`), em pt-BR com OK do dono; a resposta ao navegador leva só a categoria da mensagem, não o motivo cru; teto de recusas de cartão por conta (decisão do dono) | `initiatePayment.ts`, `src/components/Checkout/paymentRefusal.ts` | R16, risco 17 |
+| P-1133 | `PATCH /api/carts/:id` da cliente sem `items`, ou passando pela trava do carrinho: hoje pode devolver ao carrinho itens já pagos numa corrida com a liquidação (palpite, não reproduzido) | `src/collections/Carts/lockCartEdits.ts` | risco 31 |
+| P-1134 | Limite do carrinho pelo IP real: os endpoints do plugin chamados com segredo perdem os cabeçalhos e todos os visitantes caem no balde `sem-ip`; teto de linhas do carrinho antes de qualquer consulta e uma consulta por coleção | `src/lib/rateLimit/index.ts`, `src/collections/Carts/guardCartStock.ts`, `cartSubtotal.ts` | Claude Security S1, S3, S5, S6 |
+| P-1135 | 429 tratado em todas as telas: no Pix aberto não pode virar "sem Pix" e gerar um Pix novo; login com a frase em pt-BR (P-1716) | `src/components/Checkout/api.ts`, `src/components/forms/LoginForm/index.tsx` | risco 19 |
+| P-1136 | Em produção, pedido sem o cabeçalho de IP é erro com alarme, não balde comum: hoje a subida só confere o formato de `TRUSTED_IP_HEADER` | `src/lib/rateLimit/clientIp.ts` | risco 33 |
+| P-1137 | Limite por IP também no GET da `/api` e teto de `limit` e `depth` | `src/lib/http/apiGuard.ts` | risco 34 |
+| P-1138 | A subida de produção para sem o token ou o segredo do webhook do MP; o `check:launch` reprova conta de teste do MP, Melhor Envio em sandbox e chave de teste do Turnstile (P-1713, P-2413, P-2417, P-2421) | `src/plugins/index.ts`, `scripts/launch/` | riscos 22 e 25 |
+| P-1139 | "Pedido pago sem estoque: reembolsar" no nível erro, não aviso; todo alerta de dinheiro no nível erro com texto fixo | `settle.ts` | risco 28 |
+| P-1140 | Tempo máximo declarado na rota da API que roda o pagamento, conferido no `check:launch` (P-2303) | `src/app/(payload)/api/[...slug]/route.ts` | risco 20 |
+| P-1141 | Estoque só leitura no formulário do produto, mudado por "ajustar estoque" com diferença: o formulário regrava o estoque que carregou e desfaz uma venda feita entre abrir e salvar (palpite, não reproduzido; mesma família de P-1401) | `src/collections/Products/index.ts` | risco 32 |
+| P-1142 | "Meus pedidos" mostra só o que foi gravado no pedido (preço pago, entrega, frete, forma de pagamento), em pt-BR, e erro do banco mostra erro, não "You have no orders." (P-1303) | `src/app/(app)/(account)/orders/[id]/page.tsx`, `orders/page.tsx`, `src/components/ProductItem/index.tsx` | auditoria G10, risco 30 |
+| P-1143 | Sair da conta limpa o carrinho (`clearSession`) e os dados do checkout guardados na aba; textos da tela de saída em pt-BR (P-1317) | `src/app/(app)/logout/LogoutPage/index.tsx`, `src/providers/Auth/index.tsx` | auditoria G6 |
+| P-1144 | Conta da cliente: confirmar o e-mail antes da 1ª compra (decisão do dono), mesma resposta para e-mail novo ou existente no cadastro e na troca de e-mail, login sem diferença de tempo, teto de tentativas por conta, senha atual para trocar e-mail ou senha, "esqueci a senha" na loja (P-1320) | `src/collections/Users/index.ts`, `src/components/forms/` | Claude Security S2, S4, S7, S10; auditoria G7 |
+| P-1145 | O segredo do carrinho de visitante deixa de abrir o carrinho depois que ele vira da conta (o campo do plugin não aceita mudança) | plugin `createCartsCollection.js`, `src/fields/cartServerFields.ts` | auditoria G14 |
+| P-1146 | Lei no checkout (R25): rodapé com razão social, CNPJ, endereço e contato; links de trocas, arrependimento e privacidade; parcelado sempre com o total; como volta o dinheiro no arrependimento (o MP devolve até 180 dias, no cartão e no Pix) (P-2102, P-2105) | `src/components/Checkout/CheckoutFooter.tsx`, `src/components/store/Price.tsx` | auditoria G12, risco 27 |
+| P-1147 | Teste no sandbox com aviso real do MP chegando por túnel ao PC (ferramenta nova, aprovada pelo dono em 10/12/2026, só durante o teste): `ts` no reenvio, formato real do aviso, Pix pago depois de cancelado e Status Screen Brick com a API de Orders | PC do dono | divergências da auditoria |
 
 ## 12 — E-mails de pedido
 
@@ -163,6 +199,8 @@ Objetivo da etapa: trocar o ajuste automático do schema do Payload por migraç�
 | P-1716 | **em parte** (conferido em 09/12/2026): o frete já trata o 429 e mostra a frase do limite (`useShippingQuoteFor`). Falta o Pix aberto, na camada do checkout. Antes: A tela não trata o 429 do limite por IP: `fetchOpenPix` (`src/components/Checkout/api.ts`) o lê como "sem Pix aberto" e o frete como "indisponível". Mostrar a frase do limite (já aprovada). Camada do frontend | `src/components/Checkout/api.ts`, `src/components/Shipping/useShippingQuoteFor.ts` | revisão da camada 4 (08/12/2026) |
 | P-1717 | A confirmar: a junção dos carrinhos no login (`refuseMergeWithPayment`) confere as tentativas sem travar o carrinho de convidado; um `initiate` no mesmo instante pode duplicar a sobra (o pedido sai certo). Teste com `lockCart` antes de contar | `src/collections/Carts/refuseMergeWithPayment.ts` | revisão da camada 4 (08/12/2026) |
 | P-1710 | Rechecar os alertas altos do happy-dom quando o Payload atualizar o richtext-lexical. Conferido em 09/12/2026 com `pnpm audit`: o 3.95.0 (08/12) ainda usa `@lexical/headless` 0.50.0, que pede happy-dom `^20.9.0`; a correção está na 21.0.4 (o `@lexical/headless` 0.54.0 já pede `^21.0.4`). Risco hoje: o happy-dom só é carregado por `@lexical/headless/dom`, que nem o Payload nem o nosso código importam, e os testes usam jsdom. Os outros alertas do `pnpm audit` são de ferramenta de desenvolvimento: `cross-spawn` (crítico e altos, só no Windows, via eslint), `minimatch` (eslint), `esbuild` (via drizzle-kit, só o servidor do esbuild), `postcss-selector-parser` (CSS nosso, no build) e o `vitest`, já no 4.1.12 (85f434b: o alerta do mocker do 4.1.0 saiu; subida aprovada pelo dono em 09/12/2026) | `pnpm-lock.yaml` | etapa 1 |
+| P-1718 | O otimizador de imagem do Next aceita pedidos sem limite por IP: um robô pode gastar CPU e cota de imagens | `next.config.ts` | Claude Security S8 (baixo) |
+| P-1719 | `?trash=true` deixa qualquer um ler produto na lixeira pela API | `src/access/adminOrPublishedStatus.ts` | Claude Security S9 (baixo) |
 
 ## 18 — SEO técnico
 
