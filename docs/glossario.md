@@ -43,7 +43,7 @@ Cada termo diz onde ele vive no código (arquivo + símbolo). Termo novo entra a
 | Segredo do carrinho | Senha do carrinho de convidado. Vai no cabeçalho `X-Cart-Secret`, nunca na URL; o servidor o lê em `cartSecretFromHeader` (`src/collections/Carts/cartSecretFromHeader.ts`). |
 | Carrinho comprado | Carrinho com `purchasedAt` gravado. Não aceita mudança nem novo pagamento (`src/collections/Carts/lockCart.ts`). |
 | Foto da compra | Itens, preços, frete e total gravados na tentativa de pagamento quando ela nasce. É o que o pedido leva; o que entrou no carrinho depois vai para um carrinho novo da conta (D-0049, `settleCart` em `src/payments/mercadopago/settle.ts`). |
-| Marca de pagamento em andamento | A própria tentativa pendente do carrinho: enquanto ela existe sem resposta do Mercado Pago, outra tentativa recebe "em andamento" (D-0049, `createAttempt` em `src/payments/mercadopago/initiatePayment.ts`). |
+| Marca de pagamento em andamento | A própria tentativa pendente do carrinho: enquanto ela existe sem resposta do Mercado Pago, outra tentativa recebe "em andamento" (D-0049, `createAttempt` em `src/payments/mercadopago/initiate/attempt.ts`). |
 | Cotação | Cálculo do frete de um carrinho para um CEP, só no servidor (`quoteCart`, `src/lib/shipping/quote.ts`). |
 | Servidor falso | Melhor Envio e ViaCEP de mentira usados pelo e2e, na porta 3999 (`tests/helpers/fakeShipping.ts`). |
 

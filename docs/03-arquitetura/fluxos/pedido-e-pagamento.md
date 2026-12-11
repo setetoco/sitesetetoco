@@ -18,7 +18,8 @@ Mexer em qualquer um destes é mudança de pagamento (revisão com `/code-review
 | Arquivo | Papel |
 | --- | --- |
 | `src/payments/mercadopago/adapter.ts` | Liga o Mercado Pago ao plugin de e-commerce |
-| `src/payments/mercadopago/initiatePayment.ts` | `POST /api/payments/mercadopago/initiate`: cria a tentativa e a cobrança |
+| `src/payments/mercadopago/initiatePayment.ts` | `POST /api/payments/mercadopago/initiate`: a ordem dos passos, a cobrança e a resposta |
+| `src/payments/mercadopago/initiate/` | Partes do `initiate`: entrada (`input.ts`), conta e criação da tentativa (`attempt.ts`), tentativas anteriores e cancelamento de Pix (`previousAttempts.ts`), peças do corpo da order (`orderBody.ts`) |
 | `src/payments/mercadopago/settle.ts` | Liquida: aprovado vira pedido; recusado ou vencido fecha a tentativa |
 | `src/payments/mercadopago/webhook.ts` | `POST /api/payments/mercadopago/webhooks` |
 | `src/payments/mercadopago/client.ts`, `src/payments/mercadopago/orderMapping.ts` | Cliente da API de Orders e a tradução de/para ela |
@@ -121,7 +122,7 @@ O `refunded` existe no plugin e entra na etapa 15. Tentativa fechada como "não 
 | --- | --- | --- |
 | Webhook | O Mercado Pago avisa uma order | `webhookEndpoint` em `src/payments/mercadopago/webhook.ts` |
 | Estado da compra | A tela consulta uma tentativa `pending` sem notícia há mais de 10 s (no máximo 1 leitura a cada 10 s por referência) | `checkoutStatusReader` em `src/lib/checkout/status.ts` |
-| Novo pagamento do mesmo carrinho | Antes de cobrar de novo | `settlePreviousAttempts` em `src/payments/mercadopago/initiatePayment.ts` |
+| Novo pagamento do mesmo carrinho | Antes de cobrar de novo | `settlePreviousAttempts` em `src/payments/mercadopago/initiate/previousAttempts.ts` |
 | Cancelamento de Pix | O Pix foi pago no instante do cancelamento | `cancelPix`, chamado pelo `initiate` e por `/checkout/pix-aberto` |
 | Busca pela referência | A criação não teve resposta e não há id gravado | `recoverByReference` dentro de `settlePayment`; e a busca de `status.ts` e de `settlePreviousAttempts` |
 

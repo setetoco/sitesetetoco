@@ -36,6 +36,6 @@ Achados conferidos no código. Cada um vira tarefa da reorganização do código
 | Achado | Onde | O que fazer |
 | --- | --- | --- |
 | Regra de pagamento em vários lugares | `src/payments/mercadopago/`, `src/lib/checkout/`, `src/lib/payment.ts`, as rotas de `src/app/(app)/checkout/`, `src/plugins/index.ts` | Etapa 11.1 (organização do checkout) |
-| Arquivo grande demais | `src/payments/mercadopago/initiatePayment.ts` (940 linhas) e `src/payments/mercadopago/settle.ts` (682) | Etapa 11.1 |
+| Arquivo grande demais | `src/payments/mercadopago/settle.ts` (684 linhas; o `initiatePayment.ts` foi dividido em `src/payments/mercadopago/initiate/`, P-1111) | Etapa 11.1 |
 | Sobras do template ainda ligadas | Os blocos do template em `src/blocks/` (todos menos `src/blocks/home/`, que é a home da loja, e `src/blocks/Form/`, do contato), `src/heros/`, as camisetas do seed em `src/endpoints/seed/` | Ver a tabela de sobras em [lançamento](../02-planejamento/lancamento.md) |
 | Regra que importa tipo de componente | `IconName` de `src/components/ui/icon.tsx` em `src/lib/imageUsages.ts`, `src/lib/categoryIcons.ts`, `src/lib/showcase.ts`, `src/lib/catalog/load.ts`, `src/lib/catalog/getCategories.ts`, `src/lib/catalog/types.ts`, `src/lib/product/types.ts`, `src/lib/cart/lines.ts`, `src/lib/search/suggestions.ts` e `src/globals/Footer.ts` | Pôr a lista de nomes em `src/lib/` e o componente conferir o mapa contra ela (camada visual: o tipo nasce das chaves do mapa de ícones) |

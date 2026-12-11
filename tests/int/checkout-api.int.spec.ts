@@ -20,7 +20,7 @@ import { TIMEOUT_MS as MELHOR_ENVIO_TIMEOUT_MS } from '@/lib/shipping/melhorEnvi
 import { TIMEOUT_MS as VIACEP_TIMEOUT_MS } from '@/lib/shipping/viaCep'
 import { TIMEOUT_MS as TURNSTILE_TIMEOUT_MS } from '@/lib/turnstile'
 import { CANCEL_BUDGET_MS, CREATE_BUDGET_MS, READ_BUDGET_MS } from '@/payments/mercadopago/client'
-import type { InitiatePaymentInput } from '@/payments/mercadopago/initiatePayment'
+import type { InitiatePaymentInput } from '@/payments/mercadopago/initiate/input'
 
 /**
  * Cliente do pagamento no navegador (spec do checkout, Servidor 3, 7, 8 e 10): as

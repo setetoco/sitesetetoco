@@ -31,7 +31,7 @@
 | Webhook: assinatura HMAC conferida pelo SDK, `ts` dentro de 5 min e um só, pagamento lido de novo na API | `webhookEndpoint` em `src/payments/mercadopago/webhook.ts` |
 | Anti-robô antes de ler o carrinho e de falar com o Mercado Pago | `verifyTurnstile` em `src/lib/turnstile.ts`, chamado no `initiate` |
 | Corpo do `initiate` com teto de 16 KB e limite por IP antes de ler o corpo | `guardInitiate` em `src/payments/mercadopago/initiateGuard.ts` |
-| Corpo validado com Zod e tetos de tamanho por campo | `inputSchema` em `src/payments/mercadopago/initiatePayment.ts` |
+| Corpo validado com Zod e tetos de tamanho por campo | `inputSchema` em `src/payments/mercadopago/initiate/input.ts` |
 | Segredo do carrinho no cabeçalho, não na URL | `cartSecretFromHeader`; patch do plugin |
 | Limite de pedidos por IP (Postgres, vale para vários servidores; conexões próprias, separadas das da loja; banco fora do ar: o contador em memória do servidor assume) em login (também por IP + e-mail), cadastro, "esqueci a senha", contato, carrinho, busca (sugestões e a página `/shop?q=`), estoque, frete, checkout, pagamento e toda escrita na `/api` | Os números em `LIMITS` (`src/lib/rateLimit/index.ts`), tabela `rate_limits`; `src/lib/http/apiGuard.ts`; testes `rate-limit`, `auth-limits`, `route-limits`, `api-guard`, `catalog-page` |
 | Teto de corpo em toda escrita na `/api` (1 MB; 10 MB só no upload das fotos), antes de o Payload ler; o `initiate` segue para o guarda dele (menos com cabeçalho de troca de método, que o Payload transforma em `GET` e lê antes); o webhook do Mercado Pago fora do limite geral | `withApiGuard` em `src/lib/http/apiGuard.ts` |

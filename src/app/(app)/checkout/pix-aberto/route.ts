@@ -12,7 +12,7 @@ import { SHIPPING_SERVICES } from '@/lib/shipping/services'
 import { limitRoute } from '@/lib/rateLimit/route'
 import { cartCharge, PaymentError } from '@/payments/mercadopago/amount'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
-import { cancelPix } from '@/payments/mercadopago/initiatePayment'
+import { cancelPix } from '@/payments/mercadopago/initiate/previousAttempts'
 import { amountMatches, sameReference } from '@/payments/mercadopago/settle'
 import type { Cart } from '@/payload-types'
 
