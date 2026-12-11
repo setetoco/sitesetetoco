@@ -1,4 +1,4 @@
-import type { Config, Endpoint } from 'payload'
+import type { Config, Endpoint, PayloadRequest } from 'payload'
 
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 import { consumeLimit, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
@@ -7,9 +7,27 @@ const PATH = '/payments/mercadopago/initiate'
 /** A mesma mensagem da entrada inválida do `initiatePayment`. */
 const TOO_LARGE = 'Dados de pagamento inválidos.'
 
+const ARRIVAL_KEY = 'initiateArrivedAt'
+
+/**
+ * A chegada do pedido, marcada pelo envelope antes de qualquer leitura (corpo, limite, carrinho):
+ * o corte da criação da tentativa (`ATTEMPT_CUTOFF_MS`) conta dela. Sem marca (Local API, que não
+ * passa pelo envelope), vale `fallback`.
+ */
+export function arrivalOf(req: Pick<PayloadRequest, 'context'>, fallback: number): number {
+  const at = req.context?.[ARRIVAL_KEY]
+  return typeof at === 'number' && at <= fallback ? at : fallback
+}
+
+/** Marca a chegada do pedido (o envelope; os testes passam a hora). */
+export function markArrival(req: Pick<PayloadRequest, 'context'>, at = Date.now()): void {
+  ;(req.context ??= {})[ARRIVAL_KEY] = at
+}
+
 /**
  * Envelope do `POST /api/payments/mercadopago/initiate` do plugin, antes de ele ler o corpo:
  *
+ * 0. Marca a chegada do pedido (`markArrival`): o corte da tentativa conta dela.
  * 1. Limite de pedidos por IP (`payment`, src/lib/rateLimit/): passou dele, 429 no formato de
  *    erro do pagamento, com `Retry-After`, sem ler o corpo nem chamar o Turnstile ou o MP.
  *    Pedido da Local API (servidor e testes) não conta.
@@ -22,6 +40,7 @@ const TOO_LARGE = 'Dados de pagamento inválidos.'
 const withGuard = (endpoint: Endpoint): Endpoint => ({
   ...endpoint,
   handler: async (req) => {
+    markArrival(req)
     if (req.payloadAPI !== 'local' && req.headers) {
       const limit = await consumeLimit(req.payload, 'payment', req.headers)
       if (!limit.ok) {

@@ -11,6 +11,7 @@ import { verifyTurnstile } from '@/lib/turnstile'
 import { cartCharge, chargeFor, PaymentError } from './amount'
 import type { MercadoPagoGateway } from './client'
 import { setPaymentSource } from './history'
+import { arrivalOf } from './initiateGuard'
 import { buyerOf, createAttempt } from './initiate/attempt'
 import { INVALID_INPUT, inputSchema, ROBOT } from './initiate/input'
 import { mercadoPagoDate, orderBody } from './initiate/orderBody'
@@ -65,8 +66,9 @@ export const initiatePayment =
     const { payload } = req
     // O que este pedido mudar nas tentativas entra no histórico com esta origem.
     setPaymentSource(req, 'pagamento')
-    // A chegada do pedido: a tentativa só é criada até `ATTEMPT_CUTOFF_MS` depois dela.
-    const receivedAt = Date.now()
+    // A chegada do pedido, marcada pelo envelope (initiateGuard.ts) antes de ler o corpo: a
+    // tentativa só é criada até `ATTEMPT_CUTOFF_MS` depois dela.
+    const receivedAt = arrivalOf(req, Date.now())
     // Referência da tentativa, não o id da transação: dev e o banco de teste usam as
     // mesmas credenciais do MP e geram os mesmos ids seriais.
     const reference = crypto.randomUUID()

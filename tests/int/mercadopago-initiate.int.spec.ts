@@ -1,5 +1,5 @@
 import type { PostgresAdapter } from '@payloadcms/db-postgres'
-import { createLocalReq, getPayload, type Payload } from 'payload'
+import { createLocalReq, getPayload, type Payload, type PayloadRequest } from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import config from '@/payload.config'
@@ -13,6 +13,7 @@ import type {
   PaymentResponse,
 } from '@/payments/mercadopago/client'
 import { CONFIRMING_WAIT_MS } from '@/components/Checkout/paymentRefusal'
+import { markArrival } from '@/payments/mercadopago/initiateGuard'
 import type { CheckoutDeps } from '@/payments/mercadopago/initiatePayment'
 import { PREVIOUS_ATTEMPT_GRACE_MS, settlePayment } from '@/payments/mercadopago/settle'
 import type { Cart, Shipping as ShippingDoc, User } from '@/payload-types'
@@ -232,6 +233,9 @@ function withCheckout(paymentData: unknown, seenProductsCents: number): unknown 
  * O `initiate` do adaptador como o plugin o chama: com a dona do carrinho logada (`user`, por
  * padrão a do carrinho; `null` = ninguém logado) e o `customerEmail` que o plugin tira dela.
  */
+/** O que o teste faz no `req` antes do initiate (ex.: a chegada marcada pelo envelope). */
+let beforeInitiate: ((req: PayloadRequest) => void) | undefined
+
 async function initiateOn(
   cart: Cart,
   paymentData: unknown,
@@ -242,6 +246,7 @@ async function initiateOn(
   const who = user === undefined ? await ownerOf(cart) : user
   const req = await createLocalReq(who ? { user: who } : {}, payload)
   req.headers = new Headers(headers)
+  beforeInitiate?.(req)
   // Total dos produtos que a tela mostrou: o do carrinho, ao preço de quando ele foi montado.
   const units = (cart.items ?? []).reduce((sum, item) => sum + item.quantity, 0)
   req.data = withCheckout(paymentData, units * PRICE_CENTS) as Record<string, unknown>
@@ -3469,6 +3474,38 @@ describe('a tentativa pendente é a marca de "em andamento" (D-0049)', () => {
     })
     expect(txs).toHaveLength(0)
     expect(calls).toHaveLength(0)
+  })
+
+  test('prazo: conta da chegada marcada pelo envelope, não do início do initiate (corpo lento) → 503, nada criado nem cobrado', async () => {
+    const cart = await newCart()
+    beforeInitiate = (req) => markArrival(req, Date.now() - ATTEMPT_CUTOFF_MS - 1_000)
+    try {
+      const { result, txs } = await initiateOn(cart, { ...PIX, click: crypto.randomUUID() })
+      expect(result).toMatchObject({ error: true, status: 503 })
+      expect(txs).toHaveLength(0)
+      expect(calls).toHaveLength(0)
+    } finally {
+      beforeInitiate = undefined
+    }
+  })
+
+  test('chegada marcada no futuro (relógio esquisito) não estica o prazo: vale a hora do initiate', async () => {
+    const cart = await newCart()
+    const release = holdTurnstile()
+    beforeInitiate = (req) => markArrival(req, Date.now() + 60_000)
+    let running
+    try {
+      running = initiateOn(cart, { ...PIX, click: crypto.randomUUID() })
+      await vi.waitFor(() => expect(siteverified).toHaveLength(1))
+    } finally {
+      beforeInitiate = undefined
+    }
+    const realNow = Date.now.bind(Date)
+    vi.spyOn(Date, 'now').mockImplementation(() => realNow() + ATTEMPT_CUTOFF_MS + 1_000)
+    release()
+    const { result, txs } = await running
+    expect(result).toMatchObject({ error: true, status: 503 })
+    expect(txs).toHaveLength(0)
   })
 
   test('prazo ainda dentro (1 s antes do corte) → a tentativa é criada', async () => {

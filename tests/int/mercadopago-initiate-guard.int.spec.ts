@@ -15,7 +15,7 @@ import { MAX_JSON_BODY_BYTES } from '@/lib/http/readBody'
 import { LIMITS, resetRateLimiters, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
 import type { Cart } from '@/payload-types'
 import config from '@/payload.config'
-import { guardInitiate } from '@/payments/mercadopago/initiateGuard'
+import { arrivalOf, guardInitiate } from '@/payments/mercadopago/initiateGuard'
 
 import { BUYER_CPF, checkoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
@@ -139,6 +139,25 @@ describe('envelope do endpoint initiate: teto de bytes antes de o plugin ler o c
     const response = await call(endpoint, post(streamed(exact).body))
     expect(response.status).toBe(200)
     expect(read).toEqual([exact])
+  })
+
+  test('marca a chegada antes de ler o corpo: o corte da tentativa conta dela', async () => {
+    let arrived: number | undefined
+    let readAt: number | undefined
+    const inner: Endpoint = {
+      path: PATH,
+      method: 'post',
+      handler: async (req) => {
+        readAt = Date.now()
+        arrived = arrivalOf(req, Number.POSITIVE_INFINITY)
+        return Response.json({ ok: true })
+      },
+    }
+    const [endpoint] = guardInitiate({ endpoints: [inner] } as never).endpoints!
+    const before = Date.now()
+    await endpoint!.handler({ data: {} } as unknown as PayloadRequest)
+    expect(arrived).toBeGreaterThanOrEqual(before)
+    expect(arrived).toBeLessThanOrEqual(readAt!)
   })
 
   test('pedido da Local API (sem corpo de rede, dados já em req.data) → segue para o plugin', async () => {

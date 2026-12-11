@@ -178,7 +178,7 @@ As marcas ficam em `src/lib/orderIssue.ts` e aparecem no topo do pedido no paine
 | Prazo | Valor | Onde |
 | --- | --- | --- |
 | Espera da tela pelo `initiate` | 100 s | `PAYMENT_DEADLINE_MS` em `src/lib/checkout/deadline.ts` |
-| Último momento para criar a tentativa, contado da chegada do pedido | 90 s | `ATTEMPT_CUTOFF_MS` |
+| Último momento para criar a tentativa, contado da chegada do pedido (marcada pelo envelope, `markArrival` em `src/payments/mercadopago/initiateGuard.ts`, antes de ler o corpo) | 90 s | `ATTEMPT_CUTOFF_MS` |
 | "Conferir" da tela sem achar nada, antes de concluir | 10 s no mínimo, e nunca antes de 110 s do envio do clique (o servidor cria a tentativa até 90 s da chegada) | `CHECK_WINDOW_MS`, `PAYMENT_DEADLINE_MS`, `markSent` em `src/components/Checkout/attemptCheck.ts` |
 | Criar order (3 chamadas de 7 s) | até 25 s | `CREATE_BUDGET_MS` em `src/payments/mercadopago/client.ts` |
 | Ler ou buscar order | até 21 s | `READ_BUDGET_MS` |
