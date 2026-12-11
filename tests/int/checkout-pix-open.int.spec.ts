@@ -514,6 +514,25 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     })
   })
 
+  test('o cancelamento responde `in_review` (no sandbox, pago no instante do cancelamento) → { reference: null }, a tentativa segue aberta e o alerta de que pode ser aprovado', async () => {
+    const { body, tx } = await pendingPix()
+    mpCancel = (id) => ({ ...mpPayment(id), status: 'in_review', status_detail: 'in_review' })
+    const error = vi.spyOn(payload.logger, 'error')
+    const warn = vi.spyOn(payload.logger, 'warn')
+    expect(await (await post({ ...body, email: 'outra@exemplo.com.br' })).json()).toEqual({
+      reference: null,
+    })
+    const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
+    expect(stored.status).toBe('pending')
+    expect(error).toHaveBeenCalledWith({
+      msg: 'ALERTA: Pix em análise no Mercado Pago depois do cancelamento: pode ser aprovado',
+      transactionID: tx.id,
+    })
+    expect(warn).not.toHaveBeenCalledWith(
+      expect.objectContaining({ msg: 'Pix anterior não cancelado no Mercado Pago' }),
+    )
+  })
+
   test('pago no instante do cancelamento → vira pedido; { reference: null }', async () => {
     const { body, tx } = await pendingPix()
     mpCancel = (id) => ({

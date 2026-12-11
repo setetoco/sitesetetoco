@@ -35,11 +35,12 @@ Nenhum valor vai para log ou para o navegador, salvo a chave pública (testes em
 | `external_reference` | A referência da tentativa (UUID); é também a chave de idempotência |
 | Pix | Validade como duração (`PT60M`), não como data: a chamada repetida precisa do corpo idêntico |
 | Cartão | Token do SDK, bandeira, parcelas e o CPF do titular |
+| Parcelas sem juros (cartão) | `config.payment_method`: o máximo de parcelas do plano para o valor (`chargeFor`) e o "sem juros" de 1 até ele: a loja paga os juros (P-1125). O tipo do SDK 3.6.1 tem o campo; a documentação da Orders só o mostra no Checkout Pro, e o teste de rede confere no sandbox |
 | Itens, comprador, entrega, nome na fatura | Dados de apoio ao antifraude; os itens só vão quando somam o total (no Pix com desconto, não somam) |
 
 Tempo e repetição: até 3 chamadas de 7 s, com 1 s e 2 s de espera, teto de 25 s; quem repete é o SDK, sempre com a mesma chave e o mesmo corpo. Ler e buscar: uma repetição, teto de 21 s (cabe nos 22 s que o Mercado Pago dá ao webhook). Cancelar: sem repetição, 10 s. Os números estão em `client.ts`.
 
-A leitura de uma order guarda também as parcelas e a última mudança (`last_updated_date`, que a tradução chama `date_last_updated`). A API de Orders não tem `date_approved`: a hora da aprovação gravada na tentativa é essa última mudança, lida quando a loja liquida a order aprovada.
+A leitura de uma order guarda também as parcelas, o total pago (`total_paid_amount`, com juros, se houver; nunca o `paid_amount` do pagamento) e a última mudança (`last_updated_date`, que a tradução chama `date_last_updated`). A API de Orders não tem `date_approved`: a hora da aprovação gravada na tentativa é essa última mudança, lida quando a loja liquida a order aprovada.
 
 A busca pela referência usa uma janela de 1 dia antes a 29 dias depois da criação da tentativa (a API aceita no máximo 30 dias).
 

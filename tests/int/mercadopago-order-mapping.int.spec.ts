@@ -225,6 +225,21 @@ describe('order do Mercado Pago → pagamento que a loja lê (fromOrder)', () =>
     expect(fromOrder(order()).date_last_updated).toBeUndefined()
   })
 
+  test('o total pago da order (com juros, se houver), nunca o `paid_amount` do pagamento', () => {
+    const payment = fromOrder(
+      order({ total_amount: '100.00', total_paid_amount: '100.00' }, { paid_amount: '99.99' }),
+    )
+    expect(payment.total_paid_amount).toBe(100)
+    expect(fromOrder(order({ total_paid_amount: '33.37' })).total_paid_amount).toBe(33.37)
+  })
+
+  test.each([undefined, '', 'abc', '12,50'])(
+    'total pago ilegível (%j) → sem total pago',
+    (paid) => {
+      expect(fromOrder(order({ total_paid_amount: paid })).total_paid_amount).toBeUndefined()
+    },
+  )
+
   test('parcelado com juros do comprador: o valor é o que a loja cobrou, não o total pago', () => {
     const payment = fromOrder(order({ total_amount: '30.00', total_paid_amount: '33.37' }))
     expect(payment.transaction_amount).toBe(30)
@@ -409,6 +424,21 @@ describe('corpo de ida: do formato da loja para a API de Orders (toOrderBody)', 
         ],
       },
     })
+  })
+
+  test('cartão: o máximo de parcelas e o "sem juros" vão na order (a loja paga os juros até o máximo, P-1125)', () => {
+    expect(toOrderBody({ ...cardBody(), max_installments: 3 }).config).toEqual({
+      payment_method: {
+        max_installments: 3,
+        installments: { interest_free: { type: 'range', values: [1, 3] } },
+      },
+    })
+    // Sem o máximo (quem chama sempre o manda no cartão), nada de configuração.
+    expect(toOrderBody(cardBody())).not.toHaveProperty('config')
+  })
+
+  test('Pix: sem parcelas, sem a configuração delas, mesmo se o máximo vier', () => {
+    expect(toOrderBody(pixBody({ max_installments: 3 }))).not.toHaveProperty('config')
   })
 
   test('Pix: transferência, validade como duração (a do PAYMENT), sem token nem parcelas', () => {

@@ -417,6 +417,7 @@ describe('iniciar pagamento no Mercado Pago', () => {
     // A validade não vai como data no pedido: a tradução manda a duração (orderMapping.ts),
     // e a data do pedido antigo mudaria a cada repetição da chamada.
     expect(body).not.toHaveProperty('date_of_expiration')
+    expect(body).not.toHaveProperty('max_installments')
     expect(tx).toMatchObject({
       status: 'pending',
       amount: 11850,
@@ -553,6 +554,8 @@ describe('iniciar pagamento no Mercado Pago', () => {
     expect(body).toMatchObject({
       transaction_amount: 123.5, // 2 × R$ 50,00 + SEDEX R$ 23,50, sem desconto
       installments: 3,
+      // O máximo sem juros para o valor (`installmentPlan`): vai na order (P-1125).
+      max_installments: 3,
       token: 'tok_1',
       payment_method_id: 'master',
     })
@@ -2040,6 +2043,8 @@ const stalePix = (mp: Partial<PaymentResponse> | Error) => staleAttempt(PIX, 'pi
 /** Pix anterior com QR mostrado agora mesmo (menos de 2 min); idem. */
 const recentPix = (mp: Partial<PaymentResponse> | Error) => staleAttempt(PIX, 'pix', mp, 0)
 
+let staleSeq = 0
+
 async function staleAttempt(
   paymentData: unknown,
   methodId: string,
@@ -2049,8 +2054,9 @@ async function staleAttempt(
   const first = await initiate(paymentData)
   const old = first.txs[0]!
   expect(old).toMatchObject({ status: 'pending', mercadopago: { paymentMethodId: methodId } })
-  // id próprio: o MP falso devolve sempre o mesmo, e o webhook acha a transação por ele.
-  const paymentId = String(Date.now())
+  // id próprio, novo a cada chamada (o id do pagamento é único no banco, P-1123): é por ele
+  // que o MP falso responde a leitura e o cancelamento desta tentativa.
+  const paymentId = `${Date.now()}${++staleSeq}`
   await payload.update({
     collection: 'transactions',
     id: old.id,
@@ -2084,6 +2090,36 @@ const pixExpiredFor = (ms: number) => ({
 })
 
 describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinho', () => {
+  // `in_review` (sandbox, 11/12/2026): o Pix pago no instante do cancelamento fica em análise,
+  // e pode virar pago. É espera: nada novo é cobrado (passo 1.5).
+  const IN_REVIEW = { status: 'in_process', status_detail: 'in_review' }
+
+  test('antigo em análise no MP (lido assim) → 409 "sendo confirmado" com a referência dele, nada cancelado nem cobrado', async () => {
+    const { cart, old, paymentId } = await recentPix(IN_REVIEW)
+    events = []
+    const { result, txs } = await initiateOn(cart, CARD)
+    expect(result).toEqual(refusedConfirming(old.mercadopago!.reference!))
+    expect(events).toEqual([`get:${paymentId}`])
+    expect(calls).toHaveLength(1) // só o Pix antigo chegou ao MP
+    expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+  })
+
+  test('o cancelamento responde em análise, mesmo com o Pix já vencido → 409 "sendo confirmado", nada cobrado', async () => {
+    const { cart, old, paymentId } = await recentPix(pixExpiredFor(10 * 60_000))
+    cancelPaid = async (id) => ({ ...(await getPaid(id)), ...IN_REVIEW })
+    const error = vi.spyOn(payload.logger, 'error')
+    events = []
+    const { result, txs } = await initiateOn(cart, CARD)
+    expect(result).toEqual(refusedConfirming(old.mercadopago!.reference!))
+    expect(events).toEqual([`get:${paymentId}`, `cancel:${paymentId}`])
+    expect(calls).toHaveLength(1)
+    expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+    expect(error).toHaveBeenCalledWith({
+      msg: 'ALERTA: Pix em análise no Mercado Pago depois do cancelamento: pode ser aprovado',
+      transactionID: old.id,
+    })
+  })
+
   test('antigo já pago (o MP recusa cancelar: pago entre a leitura e o cancelamento) → lido de novo, pedido criado, 409 "já comprado", nada novo', async () => {
     const inventory = (await payload.findByID({ collection: 'products', id: productID })).inventory
     const { cart, old, paymentId } = await recentPix(PIX_PENDING)

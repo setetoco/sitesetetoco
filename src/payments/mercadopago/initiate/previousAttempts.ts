@@ -95,8 +95,9 @@ const approvedWithoutOrder = (
  * Cancela no MP o Pix com QR mostrado e aplica a resposta como o webhook faria (a
  * transação fecha `cancelled`). O MP recusou ou não respondeu: lê o Pix de novo,
  * porque o cliente pode tê-lo pago agora mesmo; pago → vira pedido (`paid`). Devolve
- * como o Pix ficou (`open`: continua pendente ou a leitura falhou; `unsettled`: aprovado
- * no MP e sem pedido aqui, `approvedWithoutOrder`); quem chama decide o que isso impede.
+ * como o Pix ficou (`open`: continua pendente ou a leitura falhou; `reviewing`: em análise
+ * no MP, `in_review`, e pode virar pago; `unsettled`: aprovado no MP e sem pedido aqui,
+ * `approvedWithoutOrder`); quem chama decide o que isso impede.
  * O que fica aberto vai ao log aqui (`logOpenPix`), com `known`, a última leitura que quem chama
  * já tinha, quando a de agora falhou.
  */
@@ -105,7 +106,7 @@ export async function cancelPix(
   client: MercadoPagoGateway,
   tx: Transaction,
   known?: PaymentResponse,
-): Promise<'cancelled' | 'paid' | 'unsettled' | 'open'> {
+): Promise<'cancelled' | 'paid' | 'unsettled' | 'reviewing' | 'open'> {
   const paymentId = tx.mercadopago!.paymentId!
   let payment: PaymentResponse | undefined
   try {
@@ -144,19 +145,32 @@ export async function cancelPix(
     if (payment.status === 'cancelled') return 'cancelled'
   }
   logOpenPix(req, tx, payment ?? known)
-  return 'open'
+  return payment?.status === 'in_process' ? 'reviewing' : 'open'
 }
 
 /** O alerta do Pix que o cancelamento deixou pagável (passo 3 do dono, 07/12/2026). */
 const PIX_STILL_PAYABLE = 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)'
 
 /**
+ * O alerta do Pix que o MP pôs em análise (`in_review`) no cancelamento: no sandbox (11/12/2026)
+ * foi o Pix pago no instante do cancelamento, e a order ficou assim mais de 30 min, sem aviso.
+ * Pode virar pago: a tentativa fica aberta e a conferência a acompanha (D-0045).
+ */
+const PIX_IN_REVIEW =
+  'ALERTA: Pix em análise no Mercado Pago depois do cancelamento: pode ser aprovado'
+
+/**
  * O Pix que ficou aberto no MP vai para o log, só com o id da tentativa (nada do cliente):
  * ainda pagável (pendente e dentro da validade, ou sem leitura que diga o contrário) → o
- * alerta, nível erro (o cliente pode pagar um QR que a loja quis cancelar); vencido ou fechado
- * por outro motivo → o aviso (ninguém o paga mais).
+ * alerta, nível erro (o cliente pode pagar um QR que a loja quis cancelar); em análise no MP
+ * (`in_review`) → o alerta dele, nível erro (pode virar pago); vencido ou fechado por outro
+ * motivo → o aviso (ninguém o paga mais).
  */
 function logOpenPix(req: PayloadRequest, tx: Transaction, payment?: PaymentResponse): void {
+  if (payment?.status === 'in_process') {
+    req.payload.logger.error({ msg: PIX_IN_REVIEW, transactionID: tx.id })
+    return
+  }
   const payable = !payment || (payment.status === 'pending' && !pixExpired(payment))
   if (payable) {
     req.payload.logger.error({ msg: PIX_STILL_PAYABLE, transactionID: tx.id })
@@ -303,6 +317,15 @@ export async function settlePreviousAttempts(
   // lado seguro (na dúvida, não cobra), e o erro que o `settlePayment` mandou ao log é o
   // que leva a loja a conferir e reembolsar.
   if (unsettled) throw new PaymentError(UNCONFIRMED, 503)
+  // Pix ou cartão em análise no MP (`in_review`; no sandbox, o Pix pago no instante do
+  // cancelamento): pode virar pago. É espera: "sendo confirmado", nada novo cobrado.
+  const reviewing = results.findIndex(
+    (r, i) =>
+      r.status === 'fulfilled' &&
+      r.value.status === 'in_process' &&
+      sameReference(read[i]!, r.value),
+  )
+  if (reviewing >= 0) throw confirming(read[reviewing]!.mercadopago?.reference)
   // Nunca dois Pix pagáveis: o válido é cancelado antes de criar o novo (não cancelou →
   // 503 `pix_cancelamento`, nada criado). Vencido: o MP recomenda cancelar, mas ninguém
   // o paga mais; não cancelou → segue.
@@ -321,6 +344,8 @@ export async function settlePreviousAttempts(
     // Aprovado no MP e sem pedido aqui é dinheiro recebido sem pedido: nem "já comprado"
     // (o carrinho não foi comprado) nem cobrança nova por cima.
     if (result === 'unsettled') throw new PaymentError(UNCONFIRMED, 503)
+    // Em análise no cancelamento: pode virar pago, vencido ou não. Espera.
+    if (result === 'reviewing') throw confirming(tx.mercadopago?.reference)
     if (result === 'open' && !pixExpired(payment)) {
       throw new PaymentError(SWITCH_FAILED, 503, { code: 'pix_cancelamento' })
     }

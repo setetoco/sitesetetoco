@@ -359,17 +359,31 @@ describe('cartCharge: valor e estoque pelo banco', () => {
 
 describe('chargeFor: produtos e frete pelas regras de src/lib/payment.ts', () => {
   test('Pix desconta só os produtos; o frete entra cheio, em 1 parcela', () => {
-    expect(chargeFor('pix', 10000, 2000)).toEqual({ amountCents: 11500, installments: 1 })
+    expect(chargeFor('pix', 10000, 2000)).toEqual({
+      amountCents: 11500,
+      installments: 1,
+      maxInstallments: 1,
+    })
   })
 
   test('cartão cobra produtos + frete nas parcelas pedidas', () => {
-    expect(chargeFor('card', 10000, 2000, 3)).toEqual({ amountCents: 12000, installments: 3 })
-    expect(chargeFor('card', 10000, 2000, 1)).toEqual({ amountCents: 12000, installments: 1 })
+    expect(chargeFor('card', 10000, 2000, 3)).toEqual({
+      amountCents: 12000,
+      installments: 3,
+      maxInstallments: 3,
+    })
+    expect(chargeFor('card', 10000, 2000, 1)).toMatchObject({ installments: 1, maxInstallments: 3 })
   })
 
   test('sem frete (0), cobra igual ao de antes', () => {
-    expect(chargeFor('pix', 10000, 0)).toEqual({ amountCents: 9500, installments: 1 })
-    expect(chargeFor('card', 10000, 0, 3)).toEqual({ amountCents: 10000, installments: 3 })
+    expect(chargeFor('pix', 10000, 0)).toMatchObject({ amountCents: 9500, installments: 1 })
+    expect(chargeFor('card', 10000, 0, 3)).toMatchObject({ amountCents: 10000, installments: 3 })
+  })
+
+  test('o máximo sem juros é o do plano sobre o total (vai na order, P-1125)', () => {
+    // R$ 12,00: R$ 4,00 em 3x fica abaixo da parcela mínima; 2x de R$ 6,00 passa.
+    expect(chargeFor('card', 1200, 0, 1)).toMatchObject({ maxInstallments: 2 })
+    expect(chargeFor('card', 900, 0, 1)).toMatchObject({ maxInstallments: 1 })
   })
 
   test('parcelas acima do permitido reprovam', () => {
@@ -379,6 +393,10 @@ describe('chargeFor: produtos e frete pelas regras de src/lib/payment.ts', () =>
   })
 
   test('as parcelas contam o frete: 800 + 200 = R$ 10,00 aceita 2x', () => {
-    expect(chargeFor('card', 800, 200, 2)).toEqual({ amountCents: 1000, installments: 2 })
+    expect(chargeFor('card', 800, 200, 2)).toEqual({
+      amountCents: 1000,
+      installments: 2,
+      maxInstallments: 2,
+    })
   })
 })

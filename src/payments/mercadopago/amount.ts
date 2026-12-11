@@ -140,12 +140,13 @@ export function chargeFor(
   productsCents: number,
   shippingCents: number,
   installments = 1,
-): { amountCents: number; installments: number } {
+): { amountCents: number; installments: number; maxInstallments: number } {
   const { totalCents, pixCents } = orderTotals(productsCents, shippingCents)
-  if (method === 'pix') return { amountCents: pixCents, installments: 1 }
+  if (method === 'pix') return { amountCents: pixCents, installments: 1, maxInstallments: 1 }
   const max = installmentPlan(totalCents)?.count ?? 1
   if (!Number.isInteger(installments) || installments < 1 || installments > max) {
     throw new PaymentError(INSTALLMENTS_UNAVAILABLE)
   }
-  return { amountCents: totalCents, installments }
+  // O máximo sem juros vai também na order (`max_installments`, orderMapping.ts).
+  return { amountCents: totalCents, installments, maxInstallments: max }
 }

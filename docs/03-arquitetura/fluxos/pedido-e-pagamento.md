@@ -90,7 +90,7 @@ Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code
 | Item fora de venda ou sem estoque | 409 | — |
 | Frete: item não cotável, serviço sumiu, preço ou prazo mudou, cidade não bate com o CEP, Melhor Envio fora | 409, 409, 409, 400, 503 | `itens`, `frete_indisponivel`, `frete_mudou`, `endereco_cep`, `frete_fora` |
 | Carrinho já comprado | 409 | — |
-| Cartão anterior ainda em cobrança | 409 | `confirmando` |
+| Cartão anterior ainda em cobrança, ou tentativa anterior (Pix ou cartão) em análise no Mercado Pago (`in_review`, também o Pix depois do cancelamento: pode ser aprovado) | 409 | `confirmando` |
 | Tentativa anterior sem resposta do Mercado Pago, ou aprovada lá sem pedido aqui | 503 | — |
 | Sem o token de acesso do Mercado Pago, ou passou de `ATTEMPT_CUTOFF_MS` antes de criar a tentativa | 503 | — |
 | Pix anterior não pôde ser cancelado | 503 | `pix_cancelamento` |
@@ -115,7 +115,7 @@ stateDiagram-v2
 
 O `refunded` existe no plugin e entra na etapa 15. Tentativa fechada como "não encontrada" cujo pagamento aparece depois volta a `pending`, ou ao status fechado do MP (`recoverByReference`), com alerta no log. A troca de `pending` é sempre atômica (`updatePending`): quem chega depois não regrava.
 
-A aprovação grava na tentativa as parcelas e a hora da aprovação (`mercadopago.installments` e `mercadopago.approvedAt`). A API de Orders não tem `date_approved`: vale a última mudança da order lida como aprovada (`last_updated_date`); sem ela, a hora fica vazia, nunca a da liquidação. O id do pagamento é único no banco (P-1123).
+A aprovação grava na tentativa as parcelas, o total pago e a hora da aprovação (`mercadopago.installments`, `mercadopago.paidAmount` e `mercadopago.approvedAt`). Total pago diferente do valor da tentativa (juros que a loja não pagou, arredondamento) não impede o pedido: vai ao log como erro, só com ids e valores. A API de Orders não tem `date_approved`: vale a última mudança da order lida como aprovada (`last_updated_date`); sem ela, a hora fica vazia, nunca a da liquidação. O id do pagamento é único no banco (P-1123).
 
 ### Histórico (P-1130, D-0046)
 

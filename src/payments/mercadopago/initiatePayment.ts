@@ -111,7 +111,7 @@ export const initiatePayment =
         },
         deps.quote,
       )
-      const { amountCents, installments } = chargeFor(
+      const { amountCents, installments, maxInstallments } = chargeFor(
         payment.method,
         totalCents,
         shipping.cents,
@@ -171,6 +171,7 @@ export const initiatePayment =
         reference,
         amountCents,
         installments,
+        maxInstallments,
         items,
         shipping,
         contact,

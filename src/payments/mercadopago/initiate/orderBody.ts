@@ -57,6 +57,8 @@ export function orderBody(input: {
   reference: string
   amountCents: number
   installments: number
+  /** O máximo de parcelas sem juros para o valor (`chargeFor`); só vale no cartão. */
+  maxInstallments: number
   items: ChargeItem[]
   shipping: { service: ShippingServiceKey; cents: number }
   contact: CheckoutContact
@@ -67,7 +69,8 @@ export function orderBody(input: {
     | { method: 'card'; token: string; paymentMethodID: string; holderCpf: string }
   payerCpf: string
 }): GatewayCreateInput {
-  const { reference, amountCents, installments, items, shipping, contact, delivery } = input
+  const { reference, amountCents, installments, maxInstallments, items, shipping } = input
+  const { contact, delivery } = input
   const { email, payment, payerCpf } = input
   const name = splitName(contact.name)
   return {
@@ -123,6 +126,10 @@ export function orderBody(input: {
     // cartão não tem campo na API de Orders.
     ...(payment.method === 'pix'
       ? { payment_method_id: 'pix' }
-      : { payment_method_id: payment.paymentMethodID, token: payment.token }),
+      : {
+          payment_method_id: payment.paymentMethodID,
+          token: payment.token,
+          max_installments: maxInstallments,
+        }),
   }
 }

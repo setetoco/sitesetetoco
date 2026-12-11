@@ -16,7 +16,13 @@ import { PAYMENT } from '@/lib/payment'
  * Payments: só os campos que têm tradução. O que não está aqui (o emissor do cartão, a
  * data de validade do Pix) não existe na Orders e não vai.
  */
-export type GatewayCreateInput = Pick<
+export type GatewayCreateInput = {
+  /**
+   * Cartão: o máximo de parcelas sem juros (`chargeFor`). Vai na order com o "sem juros" de 1
+   * até ele: a loja paga os juros (P-1125). Não existe na API de Payments.
+   */
+  max_installments?: number
+} & Pick<
   PaymentCreateRequest,
   | 'transaction_amount'
   | 'description'
@@ -40,6 +46,11 @@ export type GatewayPayment = {
   external_reference?: string
   /** Em reais: o que a loja cobrou, sem os juros que o comprador paga ao parcelar. */
   transaction_amount?: number
+  /**
+   * Em reais: o total pago (`total_paid_amount` da order), com juros, se houver. Nunca o
+   * `paid_amount` do pagamento: no sandbox, 3x de R$ 100,00 deu 99,99 nele e 100,00 na order.
+   */
+  total_paid_amount?: number
   currency_id?: string
   payment_method_id?: string
   installments?: number
@@ -62,6 +73,7 @@ type OrderData = {
   status_detail?: string
   external_reference?: string
   total_amount?: string
+  total_paid_amount?: string
   currency?: string
   last_updated_date?: string
   transactions?: {
@@ -131,6 +143,7 @@ export function fromOrder(order: OrderData): GatewayPayment {
     status_detail: timedOut ? 'expired' : detail,
     external_reference: order.external_reference,
     transaction_amount: amountOf(order.total_amount),
+    total_paid_amount: amountOf(order.total_paid_amount),
     currency_id: order.currency,
     payment_method_id: method?.id,
     installments: method?.installments,
@@ -177,6 +190,7 @@ export function toOrderBody(input: GatewayCreateInput): CreateOrderRequest {
   const items = info?.items ?? []
   const itemsCents = items.reduce((sum, item) => sum + cents(item.unit_price) * item.quantity, 0)
   const address = info?.shipments?.receiver_address
+  const maxInstallments = isPix ? undefined : input.max_installments
   return {
     type: 'online',
     processing_mode: 'automatic',
@@ -219,6 +233,18 @@ export function toOrderBody(input: GatewayCreateInput): CreateOrderRequest {
               street_number: address.street_number,
               city: address.city_name,
               state: address.state_name,
+            },
+          },
+        }
+      : {}),
+    // A loja paga os juros até o máximo do plano: sem isso, o MP cobraria do comprador os
+    // juros que a conta dele aplicar (SDK 3.6.1: `config.payment_method`).
+    ...(maxInstallments
+      ? {
+          config: {
+            payment_method: {
+              max_installments: maxInstallments,
+              installments: { interest_free: { type: 'range', values: [1, maxInstallments] } },
             },
           },
         }

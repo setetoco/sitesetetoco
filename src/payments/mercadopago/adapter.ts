@@ -59,6 +59,13 @@ const group: GroupField = {
       admin: { readOnly: true },
     },
     {
+      // O `total_paid_amount` da order aprovada, em centavos (com juros, se houver; P-1125).
+      name: 'paidAmount',
+      type: 'number',
+      label: 'Total pago no MP (centavos)',
+      admin: { readOnly: true },
+    },
+    {
       // A Orders não tem `date_approved`: vale a última mudança da order lida como aprovada
       // (`last_updated_date`, settle.ts); sem ela, fica vazia.
       name: 'approvedAt',

@@ -340,9 +340,28 @@ async function approve(
   // A Orders não tem `date_approved`: vale a última mudança da order lida como aprovada. Sem
   // ela, fica vazia (nunca a hora da liquidação, que pode ser horas depois, se o aviso se
   // perdeu): a hora em que a loja liquidou está no evento do histórico.
+  // O total pago da order (com juros, se houver; P-1125), em centavos.
+  const paidCents =
+    payment.total_paid_amount === undefined
+      ? undefined
+      : Math.round(payment.total_paid_amount * 100)
   const approval = {
     ...(payment.date_last_updated ? { approvedAt: payment.date_last_updated } : {}),
     ...(payment.installments ? { installments: payment.installments } : {}),
+    ...(paidCents === undefined ? {} : { paidAmount: paidCents }),
+  }
+  // Juros que a loja não pagou ou arredondamento do MP: o pedido vale (o MP aprovou), e a loja
+  // confere. Depois do commit (uma liquidação desfeita não alerta) e só com ids e valores. Com
+  // transação de quem chama (nenhum chamador hoje), sai antes do commit dela.
+  const alertPaid = () => {
+    if (paidCents === undefined || paidCents === transaction.amount) return
+    payload.logger.error({
+      msg: 'Total pago no Mercado Pago diferente do valor da tentativa: conferir',
+      transactionID: transaction.id,
+      paymentId: String(payment.id),
+      paidCents,
+      amountCents: transaction.amount,
+    })
   }
 
   const shouldCommit = await initTransaction(req)
@@ -408,6 +427,7 @@ async function approve(
     if (existing[0]) {
       await setTransaction({ order: existing[0].id, status: 'succeeded', mercadopago: approval })
       if (shouldCommit) await commitTransaction(req)
+      alertPaid()
       return 'already-settled'
     }
 
@@ -483,6 +503,7 @@ async function approve(
       })
     }
     if (shouldCommit) await commitTransaction(req)
+    alertPaid()
     return 'order-created'
   } catch (error) {
     if (shouldCommit) await killTransaction(req)

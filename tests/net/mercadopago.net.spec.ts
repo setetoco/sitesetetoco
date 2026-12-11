@@ -246,6 +246,9 @@ describe('Mercado Pago no sandbox', () => {
     expect(res.status).toBe(200)
     const tx = await transaction(result.transactionID)
     expect(tx.status).toBe('succeeded')
+    // Passo 1.4/1.5: total pago, parcelas e hora da aprovação (last_updated_date) na tentativa.
+    expect(tx.mercadopago).toMatchObject({ paidAmount: cardCents(), installments: 1 })
+    expect(Date.parse(tx.mercadopago!.approvedAt!)).toBeGreaterThan(Date.now() - 10 * 60_000)
     const order = await payload.findByID({ collection: 'orders', id: tx.order as number, depth: 0 })
     expect(order).toMatchObject({
       status: 'processing',
@@ -285,11 +288,12 @@ describe('Mercado Pago no sandbox', () => {
       installments: 3,
       external_reference: (await transaction(result.transactionID)).mercadopago?.reference,
     })
-    // Só relatório: o que o comprador pagaria no total nesta conta de teste (juros ou não).
+    // A order leva o máximo e o "sem juros" (P-1125): em 3x o comprador paga o total, sem juros.
     const order = await realOrder(result.paymentID)
     process.stderr.write(
-      `[sandbox] 3x: total ${order.total_amount}, total pago pelo comprador ${order.total_paid_amount}\n`,
+      `[sandbox] 3x: total ${order.total_amount}, total pago ${order.total_paid_amount}, config ${JSON.stringify(order.config?.payment_method)}\n`,
     )
+    expect(Math.round(Number(order.total_paid_amount) * 100)).toBe(cardCents())
   })
 
   test('Pix: pendente com QR e validade de 1 h; valor = produtos com desconto + frete cheio; sem itens (não somam o total com desconto)', async () => {

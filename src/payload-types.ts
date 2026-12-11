@@ -608,6 +608,7 @@ export interface Transaction {
     paymentMethodId?: string | null;
     statusDetail?: string | null;
     installments?: number | null;
+    paidAmount?: number | null;
     approvedAt?: string | null;
   };
   billingAddress?: {
@@ -2372,6 +2373,7 @@ export interface TransactionsSelect<T extends boolean = true> {
         paymentMethodId?: T;
         statusDetail?: T;
         installments?: T;
+        paidAmount?: T;
         approvedAt?: T;
       };
   billingAddress?:

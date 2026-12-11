@@ -309,6 +309,71 @@ describe('cada mudança da tentativa vira um evento', () => {
   })
 })
 
+describe('o total pago (P-1125)', () => {
+  test('igual ao da tentativa: gravado, sem alerta', async () => {
+    const { tx, paymentId } = await pending(nextId(), { mp: { total_paid_amount: 50 } })
+    const error = vi.spyOn(payload.logger, 'error')
+    await notify(paymentId)
+    expect((await reload(tx.id)).mercadopago?.paidAmount).toBe(5000)
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  test('diferente do da tentativa (juros ou arredondamento): gravado, liquidado e o alerta só com ids e valores', async () => {
+    const { tx, paymentId, reference } = await pending(nextId(), {
+      mp: { total_paid_amount: 53.37 },
+    })
+    const error = vi.spyOn(payload.logger, 'error')
+    expect(await (await notify(paymentId)).json()).toMatchObject({ result: 'order-created' })
+    expect((await reload(tx.id)).mercadopago?.paidAmount).toBe(5337)
+    expect(error.mock.calls.map(([entry]) => entry)).toEqual([
+      {
+        msg: 'Total pago no Mercado Pago diferente do valor da tentativa: conferir',
+        transactionID: tx.id,
+        paymentId,
+        paidCents: 5337,
+        amountCents: 5000,
+      },
+    ])
+    expect(JSON.stringify(error.mock.calls)).not.toContain(reference)
+  })
+
+  test('pedido já criado para a tentativa (gravação antiga a devolveu a pendente): só corrige a tentativa, com o total pago, o alerta e o evento', async () => {
+    const { tx, paymentId } = await pending(nextId(), { mp: { total_paid_amount: 50.01 } })
+    const order = await payload.create({
+      collection: 'orders',
+      data: {
+        amount: 5000,
+        currency: 'BRL',
+        customerEmail: PAYER_EMAIL,
+        status: 'processing',
+        transactions: [tx.id],
+      },
+    })
+    const error = vi.spyOn(payload.logger, 'error')
+    expect(await (await notify(paymentId)).json()).toMatchObject({ result: 'already-settled' })
+    expect(await reload(tx.id)).toMatchObject({
+      status: 'succeeded',
+      order: order.id,
+      mercadopago: { paidAmount: 5001 },
+    })
+    expect(error.mock.calls.map(([entry]) => (entry as { msg: string }).msg)).toEqual([
+      'Total pago no Mercado Pago diferente do valor da tentativa: conferir',
+    ])
+    expect((await historyOf(tx.id)).at(-1)).toMatchObject({
+      source: 'webhook',
+      status: 'succeeded',
+    })
+  })
+
+  test('sem o total pago na order: nada gravado, sem alerta', async () => {
+    const { tx, paymentId } = await pending(nextId())
+    const error = vi.spyOn(payload.logger, 'error')
+    await notify(paymentId)
+    expect((await reload(tx.id)).mercadopago?.paidAmount ?? null).toBeNull()
+    expect(error).not.toHaveBeenCalled()
+  })
+})
+
 describe('a mudança e o evento andam juntos', () => {
   const failEventOnce = () => {
     const create = payload.create.bind(payload)
@@ -335,9 +400,10 @@ describe('a mudança e o evento andam juntos', () => {
     expect(await historyOf(tx.id)).toHaveLength(1)
   })
 
-  test('o evento falha: a liquidação inteira é desfeita (sem pedido, tentativa pendente)', async () => {
-    const { tx, paymentId } = await pending(nextId())
+  test('o evento falha: a liquidação inteira é desfeita (sem pedido, tentativa pendente), e o alerta do total pago não sai', async () => {
+    const { tx, paymentId } = await pending(nextId(), { mp: { total_paid_amount: 53.37 } })
     failEventOnce()
+    const error = vi.spyOn(payload.logger, 'error')
     const req = await createLocalReq({ context: sourceContext('webhook') }, payload)
     await expect(settlePayment(req, payments.get(paymentId) as PaymentResponse)).rejects.toThrow(
       'falha simulada',
@@ -349,6 +415,21 @@ describe('a mudança e o evento andam juntos', () => {
       where: { transactions: { equals: tx.id } },
     })
     expect(totalDocs).toBe(0)
+    expect(JSON.stringify(error.mock.calls)).not.toContain('Total pago')
+  })
+
+  test('o commit falha: a liquidação é desfeita e o alerta do total pago não sai', async () => {
+    const { tx, paymentId } = await pending(nextId(), { mp: { total_paid_amount: 53.37 } })
+    vi.spyOn(payload.db, 'commitTransaction').mockRejectedValueOnce(
+      new Error('falha simulada no commit'),
+    )
+    const error = vi.spyOn(payload.logger, 'error')
+    const req = await createLocalReq({ context: sourceContext('webhook') }, payload)
+    await expect(settlePayment(req, payments.get(paymentId) as PaymentResponse)).rejects.toThrow(
+      'falha simulada no commit',
+    )
+    expect(await reload(tx.id)).toMatchObject({ status: 'pending' })
+    expect(JSON.stringify(error.mock.calls)).not.toContain('Total pago')
   })
 })
 
