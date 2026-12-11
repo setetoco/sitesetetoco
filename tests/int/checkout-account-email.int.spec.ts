@@ -21,8 +21,8 @@ import { shippingData } from '../helpers/shippingData'
 const URL = 'http://localhost:3000/api/payments/mercadopago/initiate'
 const PASSWORD = 'senha-de-teste-123'
 const TYPED = 'nao-e-um-email'
-const LOGIN = 'Entre na sua conta para finalizar a compra.'
-const NOT_YOURS = 'Este carrinho não pertence à sua conta.'
+const LOGIN = 'Entre ou cadastre-se para finalizar a compra.'
+const NOT_YOURS = 'Este carrinho não é o da sua conta. Atualize a página para continuar.'
 
 describe('POST /api/payments/mercadopago/initiate: a logada paga com o e-mail da conta', () => {
   let payload: Payload

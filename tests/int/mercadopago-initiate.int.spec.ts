@@ -646,8 +646,8 @@ describe('iniciar pagamento no Mercado Pago', () => {
   // Compra só com conta (D-0036, R1): quem paga é a cliente logada, com o carrinho da conta.
   // A recusa vem antes do anti-robô, do frete e do Mercado Pago, e nada é gravado.
   describe('compra só com conta', () => {
-    const LOGIN = 'Entre na sua conta para finalizar a compra.'
-    const NOT_YOURS = 'Este carrinho não pertence à sua conta.'
+    const LOGIN = 'Entre ou cadastre-se para finalizar a compra.'
+    const NOT_YOURS = 'Este carrinho não é o da sua conta. Atualize a página para continuar.'
     const person = (roles: User['roles']) =>
       payload.create({
         collection: 'users',

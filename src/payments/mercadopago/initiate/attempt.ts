@@ -16,10 +16,13 @@ import type { Cart, Transaction, User } from '@/payload-types'
 import { PaymentError, PURCHASED } from '../amount'
 import { attemptsOf, confirming, inProgress, isCard, purchasedOrChanged } from './previousAttempts'
 
-/** Compra só com conta (D-0036): sem login. Texto provisório, para o dono aprovar (P-1151). */
-const LOGIN = 'Entre na sua conta para finalizar a compra.'
-/** Carrinho de outra pessoa ou de convidado, ou conta sem o papel de cliente. Provisório (P-1151). */
-const NOT_YOURS = 'Este carrinho não pertence à sua conta.'
+/** Compra só com conta (D-0036): sem login. Texto da D-0051, no "Entrar ou cadastrar" do topo. */
+const LOGIN = 'Entre ou cadastre-se para finalizar a compra.'
+/**
+ * Carrinho de outra pessoa ou de convidado, ou conta sem o papel de cliente (D-0051). Atualizar
+ * a página abre o carrinho da conta (o de convidado já foi juntado a ele no login).
+ */
+const NOT_YOURS = 'Este carrinho não é o da sua conta. Atualize a página para continuar.'
 
 /** O carrinho tem exatamente o que vai ser cobrado (mesmos itens, mesmas quantidades). */
 const sameItems = (
