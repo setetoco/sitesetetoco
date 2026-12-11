@@ -25,7 +25,7 @@ import { isAdmin } from '@/access/isAdmin'
 import { isDocumentOwner } from '@/access/isDocumentOwner'
 import { revalidateTags } from '@/lib/cacheTags'
 import { currenciesConfig } from '@/lib/locale'
-import { PAYMENT_ISSUES } from '@/lib/orderIssue'
+import { ATTEMPT_ISSUES, PAYMENT_ISSUES } from '@/lib/orderIssue'
 import { contactFields, deliveryFields, shippingChargeFields } from '@/fields/checkoutData'
 import { checkoutClickField } from '@/fields/checkoutClick'
 import { withCartServerFields } from '@/fields/cartServerFields'
@@ -294,6 +294,18 @@ export const plugins: Plugin[] = [
           { name: 'checkoutFingerprint', type: 'text', index: true, admin: { hidden: true } },
           // O código do clique que criou a tentativa (`/checkout/tentativa`, G10a-2).
           checkoutClickField,
+          // Marcado por `settlePayment` quando o MP aprovou a tentativa e a loja não criou pedido
+          // (encerrada antes, ou valor diferente; P-1129, D-0045); o alerta aparece no topo.
+          {
+            name: 'paymentIssue',
+            type: 'select',
+            label: 'Problema no pagamento',
+            options: Object.values(ATTEMPT_ISSUES).map((value) => ({ label: value, value })),
+            admin: {
+              readOnly: true,
+              components: { Field: '@/components/admin/PaymentIssueAlert#PaymentIssueAlert' },
+            },
+          },
         ],
         // Cada mudança vira um evento do histórico, e a tentativa com histórico fica
         // (src/payments/mercadopago/history.ts, P-1130).
@@ -313,6 +325,7 @@ export const plugins: Plugin[] = [
             'amount',
             'status',
             'mercadopago.paymentId',
+            'paymentIssue',
           ],
         },
       }),

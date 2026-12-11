@@ -20,3 +20,14 @@ export const PAYMENT_ISSUES = {
   chargedBack: 'contestado',
 } as const
 export type PaymentIssue = (typeof PAYMENT_ISSUES)[keyof typeof PAYMENT_ISSUES]
+
+/**
+ * Marcas da tentativa paga no Mercado Pago que não virou pedido (`transactions.paymentIssue`,
+ * P-1129, D-0045), gravadas pela liquidação uma vez só, com o aviso ao dono: o MP aprovou uma
+ * tentativa já encerrada (cancelada ou vencida), ou aprovou um valor diferente do dela.
+ */
+export const ATTEMPT_ISSUES = {
+  approvedWithoutOrder: 'aprovado sem pedido',
+  amountMismatch: 'valor diferente',
+} as const
+export type AttemptIssue = (typeof ATTEMPT_ISSUES)[keyof typeof ATTEMPT_ISSUES]

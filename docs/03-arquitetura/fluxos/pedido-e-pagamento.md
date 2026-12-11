@@ -22,6 +22,7 @@ Mexer em qualquer um destes é mudança de pagamento (revisão com `/code-review
 | `src/payments/mercadopago/initiate/` | Partes do `initiate`: entrada (`input.ts`), conta e criação da tentativa (`attempt.ts`), tentativas anteriores e cancelamento de Pix (`previousAttempts.ts`), corpo da order no Mercado Pago (`orderBody.ts`) |
 | `src/payments/mercadopago/settle.ts` | Liquida: aprovado vira pedido; recusado ou vencido fecha a tentativa |
 | `src/payments/mercadopago/otherPix.ts` | Pago um pagamento do carrinho (webhook ou estado da compra), cancela no Mercado Pago os outros Pix abertos dele |
+| `src/payments/jobs/` | Fila do pagamento: as tarefas `outrosPix` e `avisoAoDono` (o e-mail de alerta de dinheiro ao dono, `ownerAlert.ts`) |
 | `src/payments/mercadopago/history.ts`, `src/collections/PaymentEvents.ts` | Histórico do pagamento: um evento por mudança da tentativa, e a coleção `paymentEvents` |
 | `src/payments/mercadopago/webhook.ts` | `POST /api/payments/mercadopago/webhooks` |
 | `src/payments/mercadopago/client.ts`, `src/payments/mercadopago/orderMapping.ts` | Cliente da API de Orders e a tradução de/para ela |
@@ -116,6 +117,8 @@ stateDiagram-v2
 
 O `refunded` existe no plugin e entra na etapa 15. Tentativa fechada como "não encontrada" cujo pagamento aparece depois volta a `pending`, ou ao status fechado do MP (`recoverByReference`), com alerta no log. A troca de `pending` é sempre atômica (`updatePending`): quem chega depois não regrava.
 
+O Mercado Pago aprovou e a loja não criou pedido: a tentativa ganha a marca `paymentIssue` (`aprovado sem pedido` se estava cancelada ou vencida; `valor diferente` se o valor ou a moeda não batem; `ATTEMPT_ISSUES` em `src/lib/orderIssue.ts`, P-1129, D-0045), gravada numa troca só, com o evento do histórico. O alerta no log e o aviso ao dono saem só quando a marca é gravada: o mesmo aviso do MP de novo não repete. A tentativa encerrada com marca aparece na tela da compra como "confirmando", nunca "vencido" nem "cancelado"; a marca aparece no topo da tentativa no painel (`PaymentIssueAlert`). O pedido não nasce sozinho: o dono confere e reembolsa, ou combina o pedido (manual até a etapa 15).
+
 A aprovação grava na tentativa as parcelas, o total pago e a hora da aprovação (`mercadopago.installments`, `mercadopago.paidAmount` e `mercadopago.approvedAt`). Total pago diferente do valor da tentativa (juros que a loja não pagou, arredondamento) não impede o pedido: vai ao log como erro, só com ids e valores. A API de Orders não tem `date_approved`: vale a última mudança da order lida como aprovada (`last_updated_date`); sem ela, a hora fica vazia, nunca a da liquidação. O id do pagamento é único no banco (P-1123).
 
 ### Histórico (P-1130, D-0046)
@@ -159,7 +162,7 @@ Busca vazia depois de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`) fecha a tentativa como
 | Faltou estoque | Desfaz as baixas daquele pedido | `STOCK_ISSUE` (`sem estoque — reembolsar`) |
 | Carrinho já comprado (outro pagamento dele virou pedido antes) | Não mexe em carrinho nem em estoque | `DOUBLE_PAYMENT` (`pagamento em dobro — reembolsar`) |
 
-As marcas ficam em `src/lib/orderIssue.ts` e aparecem no topo do pedido no painel (`src/components/admin/StockIssueAlert.tsx`). O reembolso é manual até a etapa 15.
+As marcas ficam em `src/lib/orderIssue.ts` e aparecem no topo do pedido no painel (`src/components/admin/StockIssueAlert.tsx`). Os dois casos vão ao log no nível erro, com texto fixo (P-1139), e ao dono por e-mail (abaixo). O reembolso é manual até a etapa 15.
 
 ## Estorno e contestação
 
@@ -172,7 +175,21 @@ O Mercado Pago estorna (tudo ou parte) ou contesta um pagamento depois do pedido
 | Aprovado com estorno parcial | Pendente | Nunca vira pedido cheio: fica pendente, com o alerta |
 | Qualquer um | Fechada sem pedido | Nada muda; o alerta vai ao log |
 
-A marca aparece no topo do pedido no painel (`src/components/admin/PaymentIssueAlert.tsx`). O aviso por e-mail ao dono entra no passo 2.5; a tela da compra da cliente ainda mostra "pago" (telas, parte 4).
+A marca aparece no topo do pedido no painel (`src/components/admin/PaymentIssueAlert.tsx`), e o dono recebe o aviso por e-mail (abaixo) uma vez por leitura nova; a tela da compra da cliente ainda mostra "pago" (telas, parte 4).
+
+## Aviso ao dono por e-mail
+
+Todo alerta de dinheiro vai também por e-mail a todas as contas de admin, pela tarefa `avisoAoDono` da fila do pagamento (`src/payments/jobs/ownerAlert.ts`, D-0045). O e-mail diz o que houve e o que fazer, com os números e links do painel (pedido, tentativa, carrinho) e o id do pagamento no MP; nunca dado do cliente. Sem admin, ou com o Resend fora, a fila tenta de novo, até 5 vezes, com espera crescente a partir de 1 min; na última falha, o alerta "o aviso ao dono por e-mail falhou de vez" vai ao log.
+
+| Aviso (`OWNER_ALERTS`) | Quando |
+| --- | --- |
+| `sem-estoque`, `pagamento-em-dobro` | Pedido criado com a marca (na mesma transação do pedido) |
+| `estornado`, `estorno-parcial`, `contestado` | Marca nova no pedido pago, ou detalhe novo da contestação (na mesma transação da marca) |
+| `estorno-sem-pedido` | Estorno ou contestação de pagamento sem pedido na loja |
+| `aprovado-sem-pedido`, `valor-diferente` | Marca gravada na tentativa; ou aprovado sem tentativa livre na loja (um aviso por notificação do MP, só com o id do pagamento) |
+| `pix-aberto` | A fila desistiu de cancelar os outros Pix do carrinho pago (5 falhas, P-1157) |
+
+O aviso entra na mesma transação do que o causou (o pedido, a marca, o detalhe novo): se ele não entra na fila, nada é gravado, o erro sobe e o MP reenvia. Ficam fora só o aviso da fila que desistiu (`pix-aberto`) e o do estorno de uma tentativa achada agora pela referência: a falha ao enfileirar vai ao log, com os ids. O webhook e o estado da compra adiantam a fila depois da resposta sempre que puseram trabalho nela (`queuedPaymentWork`). A leitura velha do estorno parcial depois do total não muda nada nem avisa.
 
 ## Proteções contra cobrança em dobro
 

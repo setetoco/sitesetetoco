@@ -7,6 +7,7 @@ import { mercadoPagoGateway } from '@/payments/mercadopago/client'
 import { canRunJobs } from './access'
 import { PAYMENT_QUEUE } from './names'
 import { otherPixTask } from './otherPixTask'
+import { ownerAlertTask } from './ownerAlert'
 
 /**
  * A fila do pagamento (Jobs do Payload, D-0037): o trabalho que precisa acontecer depois do
@@ -18,7 +19,7 @@ import { otherPixTask } from './otherPixTask'
  */
 export const paymentJobs: JobsConfig = {
   access: { run: canRunJobs, queue: isAdmin, cancel: isAdmin },
-  tasks: [otherPixTask(mercadoPagoGateway)],
+  tasks: [otherPixTask(mercadoPagoGateway), ownerAlertTask],
   autoRun: [{ cron: '* * * * *', queue: PAYMENT_QUEUE, limit: 20 }],
   // Uma tarefa por chave de cada vez (a chave de cada tarefa: `otherPixTask`).
   enableConcurrencyControl: true,

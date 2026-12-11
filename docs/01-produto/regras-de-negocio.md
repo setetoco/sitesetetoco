@@ -29,7 +29,7 @@ Desconto do Pix e parcelas são **provisórios**: a decisão final é antes do l
 4. O pedido leva a foto da compra, o que a cliente viu ao pagar. Pago, o carrinho vira comprado; o que ela pôs nele depois vai para um carrinho novo da conta, para outra compra (D-0049).
 5. Estoque: a baixa é item a item e nunca fica negativa. Faltou estoque num pagamento aprovado: o pedido nasce marcado "sem estoque — reembolsar" (`STOCK_ISSUE` em `src/lib/orderIssue.ts`).
 6. Carrinho pago duas vezes: o segundo pedido nasce marcado "pagamento em dobro — reembolsar" (`DOUBLE_PAYMENT`), sem mexer no carrinho nem no estoque.
-7. Reembolso, hoje, é feito à mão no painel do Mercado Pago (etapa 15 automatiza). Estorno ou contestação no Mercado Pago depois do pedido marca o pedido ("estornado", "estorno parcial", "contestado") e avisa o dono; o estoque não volta sozinho (D-0038).
+7. Reembolso, hoje, é feito à mão no painel do Mercado Pago (etapa 15 automatiza). Estorno ou contestação no Mercado Pago depois do pedido marca o pedido ("estornado", "estorno parcial", "contestado") e avisa o dono; o estoque não volta sozinho (D-0038). Pagamento aprovado numa tentativa já encerrada, ou com valor diferente, não vira pedido sozinho: a tentativa é marcada, a cliente vê "confirmando" e o dono decide (D-0045). Todo alerta de dinheiro chega ao dono por e-mail.
 8. O pedido guarda o nome e o preço do item na hora da compra; telas e e-mails mostram esses dados, não o produto atual.
 9. O CPF do comprador é guardado na tentativa e no pedido; só o admin lê.
 

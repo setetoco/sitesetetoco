@@ -7,3 +7,6 @@ export const PAYMENT_QUEUE = 'pagamentos'
 
 /** Cancelar os outros Pix abertos do carrinho comprado (`otherPixTask`). */
 export const OTHER_PIX_TASK = 'outrosPix'
+
+/** O e-mail de alerta de dinheiro ao dono (`ownerAlertTask`). */
+export const OWNER_ALERT_TASK = 'avisoAoDono'

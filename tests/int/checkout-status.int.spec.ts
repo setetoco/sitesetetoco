@@ -24,7 +24,7 @@ import config from '@/payload.config'
 import { BUYER_CPF, checkoutData, storedCheckoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
-import { clearPaymentJobs, runOtherPixJobs } from '../helpers/paymentQueue'
+import { clearPaymentJobs, queuedOwnerAlerts, runOtherPixJobs } from '../helpers/paymentQueue'
 
 /** O "adiantar a fila" (o `after` do Next), espiado: o teste roda a fila na mão. */
 const kick = vi.hoisted(() => vi.fn())
@@ -310,6 +310,53 @@ describe('estado a partir da transação e do pedido', () => {
     expect(reads).toEqual([])
     expect(searches).toEqual([])
   })
+
+  // P-1129: a tentativa fechada que o MP aprovou depois (marcada "aprovado sem pedido") nunca
+  // diz "cancelado" nem "vencido": o dinheiro entrou, e o dono confere (D-0045).
+  test.each(['cancelled', 'expired'] as const)(
+    'tentativa %s marcada "aprovado sem pedido" → aguardando (sem ler o MP)',
+    async (closed) => {
+      const { tx, reference } = await attempt({ status: closed })
+      await payload.update({
+        collection: 'transactions',
+        id: tx.id,
+        data: { paymentIssue: 'aprovado sem pedido' },
+      })
+      expect(await status(reference)).toEqual({ estado: 'aguardando' })
+      expect(reads).toEqual([])
+    },
+  )
+
+  test('a conferência marca o valor diferente: o aviso ao dono na fila e ela é adiantada', async () => {
+    await clearPaymentJobs(payload)
+    kick.mockClear()
+    const { reference, tx, payment } = await attempt({ method: 'card' })
+    mp = () => payment({ status: 'approved', status_detail: 'accredited', transaction_amount: 1 })
+    clock += 11_000
+    expect(await status(reference)).toEqual({ estado: 'aguardando' })
+    expect(kick).toHaveBeenCalledTimes(1)
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'valor-diferente', transaction: tx.id, payment: tx.mercadopago!.paymentId },
+    ])
+  })
+
+  test.each([
+    ['cartão recusado', 'aprovado sem pedido', { method: 'card', status: 'failed' }],
+    ['Pix pendente', 'valor diferente', {}],
+  ] as const)(
+    '%s marcado "%s" → aguardando, nunca "recusado" nem um QR para pagar de novo',
+    async (_, issue, opts) => {
+      const { tx, reference, payment } = await attempt({
+        ...opts,
+        statusDetail: 'pending_waiting_transfer',
+      })
+      await payload.update({ collection: 'transactions', id: tx.id, data: { paymentIssue: issue } })
+      // Mesmo depois de ler o MP (o Pix pendente com o QR à mostra).
+      mp = () => payment(pixShown(new Date(clock + 600_000).toISOString()))
+      clock += 11_000
+      expect(await status(reference)).toEqual({ estado: 'aguardando' })
+    },
+  )
 
   // Itens R$ 100,00 + frete R$ 23,50: o cartão paga tudo; o Pix desconta 5% só dos itens.
   test.each([

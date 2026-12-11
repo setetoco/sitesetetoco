@@ -14,7 +14,12 @@ import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
 import { type NotifyOptions, webhookRequest } from '../helpers/mercadopagoWebhook'
-import { clearPaymentJobs, queuedOtherPix, runOtherPixJobs } from '../helpers/paymentQueue'
+import {
+  clearPaymentJobs,
+  queuedOtherPix,
+  queuedOwnerAlerts,
+  runOtherPixJobs,
+} from '../helpers/paymentQueue'
 
 /** O "adiantar a fila" (o `after` do Next), espiado: o teste roda a fila na mão. */
 const kick = vi.hoisted(() => vi.fn())
@@ -1892,5 +1897,333 @@ describe('estorno, estorno parcial e contestação (P-1122, P-1505, D-0038)', ()
       transactionID: tx.id,
       paymentId: id,
     })
+  })
+})
+
+describe('aviso ao dono por e-mail e marca na tentativa (passo 2.5: P-1129, P-1139, P-1503, P-1907, D-0045)', () => {
+  beforeEach(() => clearPaymentJobs(payload))
+  const alertsLogged = (error: { mock: { calls: unknown[][] } }, msg: string) =>
+    error.mock.calls.filter(([entry]) => (entry as { msg?: string }).msg === msg)
+
+  test('pedido pago sem estoque: o alerta no nível erro, e o aviso ao dono na fila com o pedido, a tentativa e o pagamento', async () => {
+    const lone = await product(1)
+    const id = nextId()
+    const { tx } = await pending(id, { product: lone })
+    await payload.update({ collection: 'products', id: lone, data: { inventory: 0 } })
+    const error = vi.spyOn(payload.logger, 'error')
+    const warn = vi.spyOn(payload.logger, 'warn')
+    await notify(id)
+    const [order] = (await ordersFor(tx.id)).docs
+    expect(alertsLogged(error, 'Pedido pago sem estoque: reembolsar')).toHaveLength(1)
+    expect(alertsLogged(warn, 'Pedido pago sem estoque: reembolsar')).toHaveLength(0)
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'sem-estoque', order: order!.id, transaction: tx.id, payment: id },
+    ])
+  })
+
+  test('pagamento em dobro: o aviso ao dono na fila com o 2º pedido, a tentativa, o carrinho e o pagamento', async () => {
+    const [p1, p2] = [nextId(), nextId()]
+    const a = await pending(p1)
+    const b = await pending(p2, { cart: a.cart })
+    await notify(p1)
+    await clearPaymentJobs(payload)
+    await notify(p2)
+    const [second] = (await ordersFor(b.tx.id)).docs
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      {
+        kind: 'pagamento-em-dobro',
+        order: second!.id,
+        transaction: b.tx.id,
+        cart: a.cart.id,
+        payment: p2,
+      },
+    ])
+  })
+
+  test('pedido normal: nenhum aviso ao dono', async () => {
+    const id = nextId()
+    // Produto próprio: o do arquivo pode ter acabado nos testes anteriores.
+    await pending(id, { product: await product(5) })
+    await notify(id)
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+  })
+
+  test('a liquidação desfeita não deixa aviso na fila (ele entra na mesma transação do pedido)', async () => {
+    const lone = await product(1)
+    const id = nextId()
+    await pending(id, { product: lone })
+    await payload.update({ collection: 'products', id: lone, data: { inventory: 0 } })
+    vi.spyOn(payload.db, 'commitTransaction').mockRejectedValueOnce(databaseError('08006'))
+    expect((await notify(id)).status).toBe(500)
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+  })
+
+  test('a fila falha ao enfileirar o aviso dentro da liquidação: tudo desfeito (sem pedido, estoque intacto), 500 e o MP reenvia', async () => {
+    const lone = await product(1)
+    const id = nextId()
+    const { tx } = await pending(id, { product: lone })
+    await payload.update({ collection: 'products', id: lone, data: { inventory: 0 } })
+    const queue = payload.jobs.queue.bind(payload.jobs)
+    vi.spyOn(payload.jobs, 'queue').mockImplementation(((args: Parameters<typeof queue>[0]) =>
+      'task' in args && args.task === 'avisoAoDono'
+        ? Promise.reject(databaseError('08006'))
+        : queue(args)) as typeof queue)
+    expect((await notify(id)).status).toBe(500)
+    expect((await ordersFor(tx.id)).totalDocs).toBe(0)
+    expect((await reload(tx.id)).status).toBe('pending')
+    expect(await queuedOtherPix(payload)).toEqual([])
+    vi.restoreAllMocks()
+    expect(await (await notify(id)).json()).toMatchObject({ result: 'order-created' })
+    expect(await queuedOwnerAlerts(payload)).toHaveLength(1)
+  })
+
+  test.each([
+    ['estornado', { status: 'refunded', status_detail: 'refunded' }],
+    [
+      'estorno-parcial',
+      { status: 'approved', status_detail: 'partially_refunded', partially_refunded: true },
+    ],
+    ['contestado', { status: 'charged_back', status_detail: 'in_process' }],
+  ] as const)(
+    'pedido pago e depois %s: o aviso ao dono na fila uma vez só, mesmo com o aviso do MP repetido',
+    async (kind, mp) => {
+      const id = nextId()
+      const { tx } = await pending(id, { product: await product(5) })
+      await notify(id)
+      const [order] = (await ordersFor(tx.id)).docs
+      await clearPaymentJobs(payload)
+      payments.set(id, { ...payments.get(id), ...mp })
+      await notify(id)
+      await notify(id)
+      expect(await queuedOwnerAlerts(payload)).toEqual([
+        { kind, order: order!.id, transaction: tx.id, payment: id },
+      ])
+    },
+  )
+
+  test('estorno ou contestação sem pedido: o aviso ao dono na fila uma vez só', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, {
+      status: 'cancelled',
+      mp: { status: 'charged_back', status_detail: 'in_process' },
+    })
+    await notify(id)
+    await notify(id)
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'estorno-sem-pedido', transaction: tx.id, payment: id },
+    ])
+  })
+
+  test.each(['cancelled', 'expired'] as const)(
+    'aprovado numa tentativa já %s: a marca "aprovado sem pedido" gravada (com o evento), o aviso ao dono e o alerta uma vez só',
+    async (status) => {
+      const id = nextId()
+      const { tx } = await pending(id, { status })
+      const error = vi.spyOn(payload.logger, 'error')
+      await notify(id)
+      await notify(id)
+      const after = await reload(tx.id)
+      expect(after.status).toBe(status)
+      expect(after.paymentIssue).toBe('aprovado sem pedido')
+      const events = await payload.find({
+        collection: 'paymentEvents',
+        where: { transaction: { equals: tx.id } },
+        sort: '-createdAt',
+        depth: 0,
+        limit: 1,
+      })
+      expect(events.docs[0]).toMatchObject({ changes: 'paymentIssue', mpStatus: 'approved' })
+      expect(
+        alertsLogged(error, 'Pagamento aprovado sem pedido: conferir e reembolsar'),
+      ).toHaveLength(1)
+      expect(await queuedOwnerAlerts(payload)).toEqual([
+        { kind: 'aprovado-sem-pedido', transaction: tx.id, payment: id },
+      ])
+    },
+  )
+
+  test('aprovado sem tentativa livre na loja: o aviso ao dono na fila, só com o id do pagamento', async () => {
+    const id = nextId()
+    payments.set(id, {
+      id,
+      status: 'approved',
+      status_detail: 'accredited',
+      external_reference: crypto.randomUUID(),
+      transaction_amount: 50,
+      currency_id: 'BRL',
+    })
+    await notify(id)
+    expect(await queuedOwnerAlerts(payload)).toEqual([{ kind: 'aprovado-sem-pedido', payment: id }])
+  })
+
+  test('não aprovado sem tentativa livre: nenhum aviso ao dono', async () => {
+    const id = nextId()
+    payments.set(id, {
+      id,
+      status: 'rejected',
+      status_detail: 'cc_rejected_other_reason',
+      external_reference: crypto.randomUUID(),
+      transaction_amount: 50,
+      currency_id: 'BRL',
+    })
+    await notify(id)
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+  })
+
+  test('aprovado com valor diferente: a marca "valor diferente" gravada, o aviso ao dono e o alerta uma vez só; a tentativa segue pendente', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, { mp: { transaction_amount: 1 } })
+    const error = vi.spyOn(payload.logger, 'error')
+    await notify(id)
+    await notify(id)
+    const after = await reload(tx.id)
+    expect(after.status).toBe('pending')
+    expect(after.paymentIssue).toBe('valor diferente')
+    expect(
+      alertsLogged(error, 'Pagamento aprovado com valor diferente da transação: pedido não criado'),
+    ).toHaveLength(1)
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'valor-diferente', transaction: tx.id, payment: id },
+    ])
+  })
+
+  test('a fila falha ao enfileirar o aviso da marca: a marca é desfeita, 500, e o reenvio do MP marca e avisa', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, { status: 'cancelled' })
+    vi.spyOn(payload.jobs, 'queue').mockRejectedValueOnce(databaseError('08006'))
+    expect((await notify(id)).status).toBe(500)
+    expect((await reload(tx.id)).paymentIssue ?? null).toBeNull()
+    vi.restoreAllMocks()
+    expect((await notify(id)).status).toBe(200)
+    expect((await reload(tx.id)).paymentIssue).toBe('aprovado sem pedido')
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'aprovado-sem-pedido', transaction: tx.id, payment: id },
+    ])
+  })
+
+  test('estorno sem pedido e a fila falha ao enfileirar o aviso: o detalhe é desfeito, 500, e o reenvio grava e avisa', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, {
+      status: 'cancelled',
+      mp: { status: 'charged_back', status_detail: 'in_process' },
+    })
+    vi.spyOn(payload.jobs, 'queue').mockRejectedValueOnce(databaseError('08006'))
+    expect((await notify(id)).status).toBe(500)
+    expect((await reload(tx.id)).mercadopago?.statusDetail ?? null).toBeNull()
+    vi.restoreAllMocks()
+    expect((await notify(id)).status).toBe(200)
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'estorno-sem-pedido', transaction: tx.id, payment: id },
+    ])
+  })
+
+  test('aprovado sem tentativa livre e a fila falha ao enfileirar o aviso: 500, e o reenvio do MP avisa', async () => {
+    const id = nextId()
+    payments.set(id, {
+      id,
+      status: 'approved',
+      status_detail: 'accredited',
+      external_reference: crypto.randomUUID(),
+      transaction_amount: 50,
+      currency_id: 'BRL',
+    })
+    vi.spyOn(payload.jobs, 'queue').mockRejectedValueOnce(databaseError('08006'))
+    expect((await notify(id)).status).toBe(500)
+    vi.restoreAllMocks()
+    expect((await notify(id)).status).toBe(200)
+    expect(await queuedOwnerAlerts(payload)).toEqual([{ kind: 'aprovado-sem-pedido', payment: id }])
+  })
+
+  test('aprovado com valor diferente achado pela referência (sem o id gravado): marca, aviso e alerta uma vez só, nunca o "aprovado sem pedido"', async () => {
+    const id = nextId()
+    const { tx: withId } = await pending(nextId())
+    const tx = await payload.update({
+      collection: 'transactions',
+      id: withId.id,
+      data: { mercadopago: { paymentId: null } },
+    })
+    payments.set(id, {
+      id,
+      status: 'approved',
+      status_detail: 'accredited',
+      transaction_amount: 1,
+      currency_id: 'BRL',
+      external_reference: tx.mercadopago!.reference!,
+    })
+    const error = vi.spyOn(payload.logger, 'error')
+    expect(await (await notify(id)).json()).toMatchObject({ result: 'ignored' })
+    expect(await (await notify(id)).json()).toMatchObject({ result: 'ignored' })
+    const after = await reload(tx.id)
+    expect(after.paymentIssue).toBe('valor diferente')
+    expect(after.mercadopago?.paymentId ?? null).toBeNull()
+    expect(error.mock.calls.map(([entry]) => (entry as { msg: string }).msg)).toEqual([
+      'Pagamento do MP com valor diferente da transação: paymentId não gravado',
+    ])
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'valor-diferente', transaction: tx.id, payment: id },
+    ])
+  })
+
+  test('o webhook adianta a fila quando põe um aviso ao dono nela (contestação), e não no aviso repetido', async () => {
+    const id = nextId()
+    await pending(id, { product: await product(5) })
+    await notify(id)
+    payments.set(id, { ...payments.get(id), status: 'charged_back', status_detail: 'in_process' })
+    kick.mockClear()
+    await notify(id)
+    expect(kick).toHaveBeenCalledTimes(1)
+    await notify(id)
+    expect(kick).toHaveBeenCalledTimes(1)
+  })
+
+  test('o webhook adianta a fila no aprovado sem pedido (a resposta é "ignorado")', async () => {
+    const id = nextId()
+    await pending(id, { status: 'expired' })
+    kick.mockClear()
+    expect(await (await notify(id)).json()).toMatchObject({ result: 'ignored' })
+    expect(kick).toHaveBeenCalledTimes(1)
+  })
+
+  test('leitura velha do estorno parcial depois do total: nada muda na tentativa, nenhum aviso nem alerta', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, { product: await product(5) })
+    await notify(id)
+    payments.set(id, { ...payments.get(id), status: 'refunded', status_detail: 'refunded' })
+    await notify(id)
+    await clearPaymentJobs(payload)
+    const events = async () =>
+      (
+        await payload.find({
+          collection: 'paymentEvents',
+          where: { transaction: { equals: tx.id } },
+          limit: 0,
+        })
+      ).totalDocs
+    const before = await events()
+    payments.set(id, {
+      ...payments.get(id),
+      status: 'approved',
+      status_detail: 'partially_refunded',
+      partially_refunded: true,
+    })
+    const error = vi.spyOn(payload.logger, 'error')
+    expect(await (await notify(id)).json()).toEqual({ received: true, result: 'already-settled' })
+    expect((await reload(tx.id)).mercadopago?.statusDetail).toBe('refunded')
+    expect(await events()).toBe(before)
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  test('a contestação que anda (em análise → resolvida): o aviso ao dono de novo, a marca igual', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, { product: await product(5) })
+    await notify(id)
+    const [order] = (await ordersFor(tx.id)).docs
+    payments.set(id, { ...payments.get(id), status: 'charged_back', status_detail: 'in_process' })
+    await notify(id)
+    payments.set(id, { ...payments.get(id), status: 'charged_back', status_detail: 'settled' })
+    await notify(id)
+    const alert = { kind: 'contestado', order: order!.id, transaction: tx.id, payment: id }
+    expect(await queuedOwnerAlerts(payload)).toEqual([alert, alert])
   })
 })

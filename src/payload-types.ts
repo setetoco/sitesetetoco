@@ -160,6 +160,7 @@ export interface Config {
   jobs: {
     tasks: {
       outrosPix: TaskOutrosPix;
+      avisoAoDono: TaskAvisoAoDono;
       inline: {
         input: unknown;
         output: unknown;
@@ -694,6 +695,7 @@ export interface Transaction {
   };
   checkoutFingerprint?: string | null;
   checkoutClick?: string | null;
+  paymentIssue?: ('aprovado sem pedido' | 'valor diferente') | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1527,7 +1529,7 @@ export interface PayloadJob {
     | {
         executedAt: string;
         completedAt: string;
-        taskSlug: 'inline' | 'outrosPix';
+        taskSlug: 'inline' | 'outrosPix' | 'avisoAoDono';
         taskID: string;
         input?:
           | {
@@ -1560,7 +1562,7 @@ export interface PayloadJob {
         id?: string | null;
       }[]
     | null;
-  taskSlug?: ('inline' | 'outrosPix') | null;
+  taskSlug?: ('inline' | 'outrosPix' | 'avisoAoDono') | null;
   queue?: string | null;
   waitUntil?: string | null;
   processing?: boolean | null;
@@ -2534,6 +2536,7 @@ export interface TransactionsSelect<T extends boolean = true> {
       };
   checkoutFingerprint?: T;
   checkoutClick?: T;
+  paymentIssue?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -3125,6 +3128,29 @@ export interface TaskOutrosPix {
   input: {
     cart: number;
     paid: number;
+  };
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskAvisoAoDono".
+ */
+export interface TaskAvisoAoDono {
+  input: {
+    kind:
+      | 'sem-estoque'
+      | 'pagamento-em-dobro'
+      | 'estornado'
+      | 'estorno-parcial'
+      | 'contestado'
+      | 'estorno-sem-pedido'
+      | 'aprovado-sem-pedido'
+      | 'valor-diferente'
+      | 'pix-aberto';
+    order?: number | null;
+    transaction?: number | null;
+    cart?: number | null;
+    payment?: string | null;
   };
   output?: unknown;
 }

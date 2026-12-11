@@ -80,6 +80,7 @@ async function recordEvent(
 export type TransactionWrite = {
   status?: Transaction['status']
   order?: number
+  paymentIssue?: Transaction['paymentIssue']
   mercadopago?: Partial<NonNullable<Transaction['mercadopago']>>
 }
 

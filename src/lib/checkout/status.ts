@@ -14,6 +14,7 @@ import type {
 } from '@/payments/mercadopago/client'
 import { sourceContext } from '@/payments/mercadopago/history'
 import { kickPaymentQueue } from '@/payments/jobs/kick'
+import { queuedPaymentWork } from '@/payments/jobs/queued'
 import {
   closeNotFound,
   NOT_FOUND_IN_MP,
@@ -72,9 +73,11 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
       try {
         const mp = gateway()
         const req = await createLocalReq({ context: sourceContext('estado') }, payload)
-        // Pedido novo: a fila cancela os outros Pix do carrinho; adianta depois da resposta.
+        // Pedido novo (a fila cancela os outros Pix do carrinho) ou aviso ao dono: adianta a fila
+        // depois da resposta.
         const settle = async (payment: PaymentResponse) => {
-          if ((await settlePayment(req, payment)) === 'order-created') kickPaymentQueue(payload)
+          await settlePayment(req, payment)
+          if (queuedPaymentWork(req)) kickPaymentQueue(payload)
         }
         if (paymentId) {
           const payment = await mp.getPayment(paymentId)
@@ -201,6 +204,10 @@ async function statusOf(
   // categoria do motivo (P-1132).
   const statusDetail = tx.mercadopago?.statusDetail
   const status = (estado: CheckoutStatus['estado']): CheckoutStatus => ({ estado })
+  // O MP aprovou e a loja não criou pedido (tentativa encerrada antes, ou valor diferente;
+  // P-1129): o dinheiro entrou e o dono confere. A tela segue em "confirmando", nunca "vencido",
+  // "cancelado", "recusado" nem um QR para pagar de novo (D-0045).
+  if (tx.paymentIssue && tx.status !== 'succeeded') return status('aguardando')
   switch (tx.status) {
     case 'succeeded': {
       const orderID = idOf(tx.order)

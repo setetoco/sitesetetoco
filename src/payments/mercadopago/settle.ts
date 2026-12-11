@@ -12,11 +12,24 @@ import {
 import { lockCart } from '@/collections/Carts/lockCart'
 import { itemKey, unitsByItem } from '@/lib/cart/itemUnits'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
-import { DOUBLE_PAYMENT, PAYMENT_ISSUES, type PaymentIssue, STOCK_ISSUE } from '@/lib/orderIssue'
+import {
+  ATTEMPT_ISSUES,
+  type AttemptIssue,
+  DOUBLE_PAYMENT,
+  PAYMENT_ISSUES,
+  type PaymentIssue,
+  STOCK_ISSUE,
+} from '@/lib/orderIssue'
 import { idOf } from '@/lib/product/stock'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { Cart, Transaction } from '@/payload-types'
 import { OTHER_PIX_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
+import { markPaymentWork } from '@/payments/jobs/queued'
+import {
+  type OwnerAlertInput,
+  type OwnerAlertKind,
+  queueOwnerAlert,
+} from '@/payments/jobs/ownerAlert'
 
 import type { PaymentResponse } from './client'
 import { type TransactionWrite, writeAttempt } from './history'
@@ -50,7 +63,10 @@ export async function settlePayment(
     payload.logger.error({ msg: 'paymentId duplicado em mais de uma transação', paymentId })
     return 'ignored'
   }
-  const transaction = docs[0] ?? (await recoverByReference(req, payment))
+  const found = docs.length > 0 ? docs[0] : await recoverByReference(req, payment)
+  // A tentativa da referência com valor diferente: já marcada e avisada (`recoverByReference`).
+  if (found === AMOUNT_MISMATCH) return 'ignored'
+  const transaction = found
   if (!transaction) {
     // Sem tentativa livre: nenhuma transação com a referência dele, ou a que existe já é
     // de outro pagamento. Aprovado assim é dinheiro recebido sem pedido: vai como erro. Só o
@@ -63,6 +79,11 @@ export async function settlePayment(
         msg: 'Pagamento aprovado sem pedido: conferir e reembolsar',
         paymentId,
       })
+      // Sem tentativa, nada a marcar: um aviso por notificação do MP (ele só reenvia a que
+      // falhou). Numa transação: se o aviso não entra na fila, o erro sobe e o MP reenvia.
+      await inTransaction(req, () =>
+        queueOwnerAlert(req, { kind: 'aprovado-sem-pedido', payment: paymentId }),
+      )
     } else {
       payload.logger.warn({
         msg: 'Pagamento do Mercado Pago sem tentativa livre: ignorado',
@@ -103,6 +124,13 @@ function paymentIssueOf(payment: PaymentResponse): PaymentIssue | undefined {
     return PAYMENT_ISSUES.partiallyRefunded
   }
   return undefined
+}
+
+/** O aviso ao dono de cada marca do pedido. */
+const ISSUE_ALERT: Record<PaymentIssue, OwnerAlertKind> = {
+  [PAYMENT_ISSUES.refunded]: 'estornado',
+  [PAYMENT_ISSUES.partiallyRefunded]: 'estorno-parcial',
+  [PAYMENT_ISSUES.chargedBack]: 'contestado',
 }
 
 /** Alerta de dinheiro: o pedido pago foi estornado ou contestado no MP (só ids, nunca o cliente). */
@@ -155,14 +183,26 @@ async function applyIssue(
   const orderID = transaction.status === 'succeeded' ? idOf(transaction.order) : undefined
   if (orderID === undefined) {
     const closes = transaction.status === 'pending' && issue !== PAYMENT_ISSUES.partiallyRefunded
-    const written = await writeAttempt(
-      req,
-      closes ? { and: [newDetail, { status: { equals: 'pending' } }] } : newDetail,
-      closes
-        ? { status: 'refunded', mercadopago: { statusDetail: detail } }
-        : { mercadopago: { statusDetail: detail } },
-      payment.status,
-    )
+    const alerts = !closes || issue === PAYMENT_ISSUES.chargedBack
+    const alert: OwnerAlertInput = {
+      kind: 'estorno-sem-pedido',
+      transaction: transaction.id,
+      payment: String(payment.id),
+    }
+    // O detalhe novo e o aviso ao dono juntos: se o aviso não entra na fila, nada é gravado, o
+    // erro sobe e o MP reenvia (gravado sem o aviso, o reenvio não avisaria mais).
+    const written = await inTransaction(req, async () => {
+      const row = await writeAttempt(
+        req,
+        closes ? { and: [newDetail, { status: { equals: 'pending' } }] } : newDetail,
+        closes
+          ? { status: 'refunded', mercadopago: { statusDetail: detail } }
+          : { mercadopago: { statusDetail: detail } },
+        payment.status,
+      )
+      if (row && alerts) await queueOwnerAlert(req, alert)
+      return row
+    })
     if (!written) {
       const fresh = reread
         ? undefined
@@ -172,12 +212,15 @@ async function applyIssue(
         return applyIssue(req, fresh, payment, issue, { reread: true })
       }
     }
-    if ((written || recovered) && (!closes || issue === PAYMENT_ISSUES.chargedBack)) {
+    if ((written || recovered) && alerts) {
       payload.logger.error({
         msg: ISSUE_WITHOUT_ORDER,
         transactionID: transaction.id,
         paymentId: String(payment.id),
       })
+      // Achada agora pela referência: o detalhe já tinha sido gravado (`recoverByReference`), e
+      // o aviso vai aqui, fora da gravação (a falha só vai ao log).
+      if (!written) await queueOwnerAlert(req, alert)
     }
     // Sem pedido, nunca `already-settled`: quem chama o leria como "tem pedido" e o aprovado
     // estornado em parte deixaria cobrar o carrinho de novo (`approvedWithoutOrder`).
@@ -200,19 +243,32 @@ async function applyIssue(
       where: { id: { equals: orderID } },
       req,
     })) as { paymentIssue?: string | null } | null
-    // Estorno total não volta a parcial: a leitura velha do parcial que chega depois não o desfaz.
-    const marks =
-      order?.paymentIssue !== issue &&
-      !(
-        order?.paymentIssue === PAYMENT_ISSUES.refunded &&
-        issue === PAYMENT_ISSUES.partiallyRefunded
-      )
+    // Estorno total não volta a parcial: a leitura velha do parcial que chega depois não o desfaz,
+    // nem regrava o detalhe da tentativa, nem avisa o dono (o aviso diria o contrário da marca).
+    if (
+      order?.paymentIssue === PAYMENT_ISSUES.refunded &&
+      issue === PAYMENT_ISSUES.partiallyRefunded
+    ) {
+      if (shouldCommit) await killTransaction(req)
+      return 'already-settled'
+    }
+    const marks = order?.paymentIssue !== issue
     if (marks) {
       await payload.db.updateOne({
         collection: 'orders',
         where: { id: { equals: orderID } },
         data: { paymentIssue: issue },
         req,
+      })
+    }
+    // O aviso ao dono entra com a marca, na mesma transação: uma vez por marca nova ou detalhe
+    // novo da mesma marca (a contestação que anda: em análise, resolvida).
+    if (written || marks) {
+      await queueOwnerAlert(req, {
+        kind: ISSUE_ALERT[issue],
+        order: orderID,
+        transaction: transaction.id,
+        payment: String(payment.id),
       })
     }
     if (shouldCommit) await commitTransaction(req)
@@ -358,6 +414,12 @@ export function amountMatches(transaction: Transaction, payment: PaymentResponse
   return paidCents === transaction.amount && payment.currency_id === 'BRL'
 }
 
+const MISMATCH_BY_REFERENCE =
+  'Pagamento do MP com valor diferente da transação: paymentId não gravado'
+
+/** A tentativa da referência existe, mas o pagamento aprovado não tem o valor dela. */
+const AMOUNT_MISMATCH = Symbol('valor diferente')
+
 /**
  * O initiatePayment criou o pagamento no MP mas não recebeu a resposta (rede,
  * tempo esgotado): a transação ficou `pending` sem `paymentId`. Acha pela
@@ -367,7 +429,7 @@ export function amountMatches(transaction: Transaction, payment: PaymentResponse
 async function recoverByReference(
   req: PayloadRequest,
   payment: PaymentResponse,
-): Promise<Transaction | undefined> {
+): Promise<Transaction | typeof AMOUNT_MISMATCH | undefined> {
   const { payload } = req
   const reference = payment.external_reference
   if (!reference) return undefined // `equals: undefined` acharia transações sem referência
@@ -388,12 +450,31 @@ async function recoverByReference(
   const transaction = docs[0]
   if (!transaction) return undefined
   if (!amountMatches(transaction, payment)) {
-    payload.logger.error({
-      msg: 'Pagamento do MP com valor diferente da transação: paymentId não gravado',
-      paymentId: String(payment.id),
-      transactionID: transaction.id,
-    })
-    return undefined
+    // Aprovado: dinheiro recebido sem pedido. A marca e o aviso ao dono uma vez só (a tela relê a
+    // tentativa sem id a cada 10 s e acha o mesmo pagamento).
+    if (payment.status !== 'approved') {
+      payload.logger.error({
+        msg: MISMATCH_BY_REFERENCE,
+        paymentId: String(payment.id),
+        transactionID: transaction.id,
+      })
+      return undefined
+    }
+    const marked = await markAttempt(
+      req,
+      transaction,
+      payment,
+      ATTEMPT_ISSUES.amountMismatch,
+      'valor-diferente',
+    )
+    if (marked) {
+      payload.logger.error({
+        msg: MISMATCH_BY_REFERENCE,
+        paymentId: String(payment.id),
+        transactionID: transaction.id,
+      })
+    }
+    return AMOUNT_MISMATCH
   }
   // Grava só o id, o meio de pagamento e o detalhe do status, e só se ninguém gravou o
   // id antes: regravar a linha inteira desfaria o que o initiatePayment ou outro webhook
@@ -470,11 +551,16 @@ async function approve(
 ): Promise<SettleResult> {
   const { payload } = req
   if (!amountMatches(transaction, payment)) {
-    payload.logger.error({
-      msg: 'Pagamento aprovado com valor diferente da transação: pedido não criado',
-      paymentId: String(payment.id),
-      transactionID: transaction.id,
-    })
+    // A marca, o alerta e o aviso ao dono uma vez só (a tela relê a cada 10 s).
+    if (
+      await markAttempt(req, transaction, payment, ATTEMPT_ISSUES.amountMismatch, 'valor-diferente')
+    ) {
+      payload.logger.error({
+        msg: 'Pagamento aprovado com valor diferente da transação: pedido não criado',
+        paymentId: String(payment.id),
+        transactionID: transaction.id,
+      })
+    }
     return 'ignored'
   }
 
@@ -548,11 +634,22 @@ async function approve(
           return null
         })
       if (now?.status === 'cancelled' || now?.status === 'expired') {
-        payload.logger.error({
-          msg: 'Pagamento aprovado sem pedido: conferir e reembolsar',
-          paymentId: String(payment.id),
-          transactionID: transaction.id,
-        })
+        // A marca na tentativa (a tela mostra "confirmando", P-1129), o alerta e o aviso ao
+        // dono uma vez só: o mesmo aviso do MP de novo não repete.
+        const marked = await markAttempt(
+          req,
+          now,
+          payment,
+          ATTEMPT_ISSUES.approvedWithoutOrder,
+          'aprovado-sem-pedido',
+        )
+        if (marked) {
+          payload.logger.error({
+            msg: 'Pagamento aprovado sem pedido: conferir e reembolsar',
+            paymentId: String(payment.id),
+            transactionID: transaction.id,
+          })
+        }
         // Sem pedido: `ignored` (nunca `already-settled`, que quer dizer "tem pedido"), e quem
         // chama recusa com "estamos conferindo, não pague de novo" (`approvedWithoutOrder`).
         return 'ignored'
@@ -627,6 +724,7 @@ async function approve(
         input: { cart: cartID, paid: transaction.id },
         req,
       })
+      markPaymentWork(req)
     }
     if (doublePayment) {
       // O estorno (manual até a etapa 15) precisa dos 2 pagamentos do MP e dos 2 pedidos. A
@@ -652,11 +750,25 @@ async function approve(
         firstOrderID: first?.order,
         firstPaymentId: first?.paymentId,
       })
+      await queueOwnerAlert(req, {
+        kind: 'pagamento-em-dobro',
+        order: order.id,
+        transaction: transaction.id,
+        cart: cartID,
+        payment: String(payment.id),
+      })
     } else if (outOfStock) {
-      payload.logger.warn({
+      // Alerta de dinheiro: nível erro, texto fixo (P-1139).
+      payload.logger.error({
         msg: 'Pedido pago sem estoque: reembolsar',
         orderID: order.id,
         transactionID: transaction.id,
+      })
+      await queueOwnerAlert(req, {
+        kind: 'sem-estoque',
+        order: order.id,
+        transaction: transaction.id,
+        payment: String(payment.id),
       })
     }
     if (shouldCommit) await commitTransaction(req)
@@ -666,6 +778,56 @@ async function approve(
     throw error
   }
   return 'order-created'
+}
+
+/**
+ * Grava a marca da tentativa que o MP aprovou sem virar pedido (P-1129, D-0045), com o evento
+ * do histórico e o aviso ao dono, numa transação do banco; a troca só vale se ela ainda não tem
+ * marca e segue no status lido: o 2º aviso do mesmo pagamento não grava nem avisa de novo
+ * (false), e quem chama vai ao log só quando gravou. O aviso que não entra na fila desfaz a
+ * marca e o erro sobe: o MP reenvia (com a marca sem o aviso, o reenvio não avisaria mais).
+ */
+async function markAttempt(
+  req: PayloadRequest,
+  transaction: Transaction,
+  payment: PaymentResponse,
+  issue: AttemptIssue,
+  kind: OwnerAlertKind,
+): Promise<boolean> {
+  return inTransaction(req, async () => {
+    const written = await writeAttempt(
+      req,
+      {
+        and: [
+          { id: { equals: transaction.id } },
+          { status: { equals: transaction.status } },
+          { paymentIssue: { exists: false } },
+        ],
+      },
+      { paymentIssue: issue },
+      payment.status,
+    )
+    if (written) {
+      await queueOwnerAlert(req, { kind, transaction: transaction.id, payment: String(payment.id) })
+    }
+    return !!written
+  })
+}
+
+/**
+ * Roda `work` numa transação do banco (a de quem chama, se houver): o que ele grava fica junto,
+ * ou nada fica, e o erro sobe.
+ */
+async function inTransaction<T>(req: PayloadRequest, work: () => Promise<T>): Promise<T> {
+  const shouldCommit = await initTransaction(req)
+  try {
+    const result = await work()
+    if (shouldCommit) await commitTransaction(req)
+    return result
+  } catch (error) {
+    if (shouldCommit) await killTransaction(req)
+    throw error
+  }
 }
 
 type PaidLine = { product?: number; variant?: number; quantity: number }

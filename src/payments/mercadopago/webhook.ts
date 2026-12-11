@@ -3,6 +3,7 @@ import type { Endpoint } from 'payload'
 
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { kickPaymentQueue } from '@/payments/jobs/kick'
+import { queuedPaymentWork } from '@/payments/jobs/queued'
 
 import type { MercadoPagoGateway, PaymentResponse } from './client'
 import { setPaymentSource } from './history'
@@ -132,7 +133,8 @@ export const webhookEndpoint = (gateway: () => MercadoPagoGateway): Endpoint => 
       })
       return json({ message: 'Tente de novo.' }, 500)
     }
-    if (result === 'order-created') kickPaymentQueue(payload)
+    // Pedido novo (os outros Pix do carrinho) ou aviso ao dono na fila: adianta depois da resposta.
+    if (queuedPaymentWork(req)) kickPaymentQueue(payload)
     return json({ received: true, result })
   },
 })

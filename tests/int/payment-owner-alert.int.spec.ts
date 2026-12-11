@@ -1,0 +1,145 @@
+// @vitest-environment node
+import { createLocalReq, getPayload, type Payload } from 'payload'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+
+import { OTHER_PIX_TASK, OWNER_ALERT_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
+import { OWNER_ALERTS, queueOwnerAlert, sendOwnerAlert } from '@/payments/jobs/ownerAlert'
+import config from '@/payload.config'
+
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { clearPaymentJobs, queuedOwnerAlerts } from '../helpers/paymentQueue'
+
+/**
+ * Parte 2.5 do checkout: o aviso ao dono por e-mail (tarefa `avisoAoDono` da fila do
+ * pagamento). Só ids e links do painel, nunca dado do cliente.
+ */
+let payload: Payload
+const startedAt = new Date()
+const stamp = startedAt.getTime()
+const ADMIN_EMAIL = `dono-aviso-${stamp}@exemplo.com.br`
+
+beforeAll(async () => {
+  payload = await getPayload({ config })
+  await payload.create({
+    collection: 'users',
+    data: { email: ADMIN_EMAIL, password: 'senha-longa-do-dono-de-teste', roles: ['admin'] },
+  })
+})
+
+afterAll(async () => {
+  await deleteDocsCreatedSince(startedAt)
+})
+
+beforeEach(() => clearPaymentJobs(payload))
+afterEach(() => vi.restoreAllMocks())
+
+/** O e-mail que o aviso mandou (o adaptador dos testes não envia nada). */
+function captureEmail() {
+  return vi.spyOn(payload, 'sendEmail').mockResolvedValue(undefined as never)
+}
+
+describe('o e-mail do aviso', () => {
+  test('pedido pago sem estoque: vai ao admin, com o que fazer e os links do painel, sem dado do cliente', async () => {
+    const send = captureEmail()
+    await sendOwnerAlert(await createLocalReq({}, payload), {
+      kind: 'sem-estoque',
+      order: 41,
+      transaction: 52,
+      payment: 'ORD123',
+    })
+    expect(send).toHaveBeenCalledTimes(1)
+    const message = send.mock.calls[0]![0] as { to: string[]; subject: string; text: string }
+    expect(message.to).toContain(ADMIN_EMAIL)
+    expect(message.subject).toBe(`Loja 7 Toco: ${OWNER_ALERTS['sem-estoque'].subject}`)
+    expect(message.text).toContain(OWNER_ALERTS['sem-estoque'].body)
+    expect(message.text).toMatch(/Pedido nº 41: http\S+\/admin\/collections\/orders\/41/)
+    expect(message.text).toMatch(/Tentativa nº 52: http\S+\/admin\/collections\/transactions\/52/)
+    expect(message.text).toContain('Pagamento no Mercado Pago: ORD123')
+    expect(message.text).not.toMatch(/@/)
+  })
+
+  test.each(Object.keys(OWNER_ALERTS))('cada aviso tem assunto e texto (%s)', (kind) => {
+    const alert = OWNER_ALERTS[kind as keyof typeof OWNER_ALERTS]
+    expect(alert.subject.length).toBeGreaterThan(5)
+    expect(alert.body.length).toBeGreaterThan(20)
+  })
+
+  test('sem conta de admin: falha (a fila tenta de novo), nada enviado', async () => {
+    const send = captureEmail()
+    const find = payload.find.bind(payload)
+    vi.spyOn(payload, 'find').mockImplementation(((args: Parameters<typeof find>[0]) =>
+      args.collection === 'users'
+        ? Promise.resolve({ docs: [], totalDocs: 0 } as never)
+        : find(args)) as typeof find)
+    await expect(
+      sendOwnerAlert(await createLocalReq({}, payload), { kind: 'contestado', order: 1 }),
+    ).rejects.toThrow('Aviso ao dono: nenhuma conta de admin')
+    expect(send).not.toHaveBeenCalled()
+  })
+})
+
+describe('a tarefa na fila', () => {
+  test('enfileirada e rodada: manda o e-mail e sai da fila', async () => {
+    const send = captureEmail()
+    const req = await createLocalReq({}, payload)
+    await queueOwnerAlert(req, { kind: 'contestado', order: 7, transaction: 8 })
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'contestado', order: 7, transaction: 8 },
+    ])
+    await payload.jobs.run({ queue: PAYMENT_QUEUE })
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+  })
+
+  test('falha ao enfileirar fora de uma transação: só o erro no log, nada sobe', async () => {
+    vi.spyOn(payload.jobs, 'queue').mockRejectedValue(new Error('banco fora'))
+    const error = vi.spyOn(payload.logger, 'error')
+    await expect(
+      queueOwnerAlert(await createLocalReq({}, payload), {
+        kind: 'aprovado-sem-pedido',
+        payment: 'ORD9',
+      }),
+    ).resolves.toBeUndefined()
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        msg: 'Aviso ao dono: falha ao enfileirar',
+        kind: 'aprovado-sem-pedido',
+      }),
+    )
+  })
+
+  test('com 5 tentativas e espera crescente', () => {
+    const task = payload.config.jobs.tasks?.find((t) => t.slug === OWNER_ALERT_TASK)
+    expect(task?.retries).toEqual({ attempts: 5, backoff: { type: 'exponential', delay: 60_000 } })
+  })
+})
+
+describe('a fila desiste de cancelar os outros Pix (P-1157)', () => {
+  const onFail = () => {
+    const task = payload.config.jobs.tasks?.find((t) => t.slug === OTHER_PIX_TASK)
+    return task!.onFail!
+  }
+
+  test('na última tentativa: o aviso ao dono entra na fila', async () => {
+    const req = await createLocalReq({}, payload)
+    await onFail()({
+      input: { cart: 3, paid: 4 },
+      job: {} as never,
+      req,
+      taskStatus: { totalTried: 5 } as never,
+    })
+    // Só o carrinho: o `paid` pode ser o próprio Pix aberto (`cancelPurchasedPix`).
+    expect(await queuedOwnerAlerts(payload)).toEqual([{ kind: 'pix-aberto', cart: 3 }])
+  })
+
+  test('nas tentativas do meio: nada (a fila ainda tenta de novo)', async () => {
+    const req = await createLocalReq({}, payload)
+    await onFail()({
+      input: { cart: 3, paid: 4 },
+      job: {} as never,
+      req,
+      taskStatus: { totalTried: 2 } as never,
+    })
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+  })
+})

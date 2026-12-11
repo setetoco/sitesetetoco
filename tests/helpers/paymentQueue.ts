@@ -1,7 +1,7 @@
 import { createLocalReq, type Payload } from 'payload'
 
 import type { MercadoPagoGateway } from '@/payments/mercadopago/client'
-import { OTHER_PIX_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
+import { OTHER_PIX_TASK, OWNER_ALERT_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
 import { type OtherPixInput, runOtherPix } from '@/payments/jobs/otherPixTask'
 
 /**
@@ -54,4 +54,17 @@ export async function clearPaymentJobs(payload: Payload): Promise<void> {
     where: { id: { exists: true } },
     overrideAccess: true,
   })
+}
+
+/** Os avisos ao dono na fila, sem rodar. */
+export async function queuedOwnerAlerts(payload: Payload): Promise<Record<string, unknown>[]> {
+  const { docs } = await payload.find({
+    collection: 'payload-jobs',
+    where: { taskSlug: { equals: OWNER_ALERT_TASK } },
+    sort: 'createdAt',
+    limit: 100,
+    depth: 0,
+    overrideAccess: true,
+  })
+  return docs.map((job) => job.input as Record<string, unknown>)
 }

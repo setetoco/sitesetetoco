@@ -2002,8 +2002,11 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
         expect(events).toEqual(Array(click).fill(`get:${paymentId}`))
         expect(calls).toHaveLength(1) // só a tentativa de antes chegou ao MP
         expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+        // O valor diferente marca a tentativa (passo 2.5): o alerta vai ao log uma vez só, e o
+        // aviso ao dono entra na fila. A referência de outra transação não marca nada: a cada leitura.
+        const once = logged !== 'Pagamento do MP aponta para outra transação'
         expect(logError.mock.calls.map(([entry]) => entry)).toEqual(
-          Array(click).fill({ msg: logged, paymentId, transactionID: old.id }),
+          Array(once ? 1 : click).fill({ msg: logged, paymentId, transactionID: old.id }),
         )
       }
       const orders = await payload.find({
