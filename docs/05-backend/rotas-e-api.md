@@ -21,7 +21,7 @@
 | `POST /carrinho/frete` | `{ cep, itens: [{ produto, variacao?, quantidade }] }` | 200 opções; 400 `cep` ou `itens`; 404 `naoEncontrado`; 503 `indisponivel` | Público | `shipping` | `src/app/(app)/carrinho/frete/route.ts` |
 | `GET /checkout/estado?ref=` | Referência da tentativa (UUID) | 200 `CheckoutStatus`; 400; 404; 503 | Quem tem a referência | `checkoutStatus` | `src/app/(app)/checkout/estado/route.ts` |
 | `POST /checkout/pix-aberto` | `{ cartID, secret?, email, contact, delivery, shipping }`, sem CPF | 200 `{ reference, pix, days }` ou `{ reference: null }`; 400; 404; 503 | Dono do carrinho ou convidado com o segredo | `pixOpen` | `src/app/(app)/checkout/pix-aberto/route.ts` |
-| `POST /checkout/tentativa` | `{ cartID, secret?, click }` | 200 `{ estado: 'encontrada' \| 'comprado' \| 'processando' \| 'nenhuma' }`; 400; 404; 503 | Dono do carrinho ou convidado com o segredo | `checkoutAttempt` | `src/app/(app)/checkout/tentativa/route.ts` |
+| `POST /checkout/tentativa` | `{ cartID, secret?, click }` | 200 `{ estado: 'encontrada' \| 'comprado' \| 'nenhuma' }`; 400; 404; 503 | Dono do carrinho ou convidado com o segredo | `checkoutAttempt` | `src/app/(app)/checkout/tentativa/route.ts` |
 | `GET /next/preview` | `path` (só deste site) e `previewSecret` | Liga o modo rascunho e redireciona; 403; 400 sem caminho ou com caminho de fora | Admin logado + `PREVIEW_SECRET` | — | `src/app/(app)/next/preview/route.ts` |
 | `GET /next/exit-preview` | — | Desliga o modo rascunho | — | — | `src/app/(app)/next/exit-preview/route.ts` |
 | `POST /next/seed` | — | Recria os dados de exemplo | Admin logado; 403 em produção | — | `src/app/(app)/next/seed/route.ts` |

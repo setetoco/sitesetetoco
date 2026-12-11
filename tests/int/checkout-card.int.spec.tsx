@@ -1606,7 +1606,6 @@ describe('CardPanel — envio', () => {
 
       test('"Conferir" para de perguntar quando a tela de Pagamento sai', async () => {
         const view = await lost()
-        api.attempt.mockResolvedValue({ estado: 'processando' })
         await clickConferir()
         await advance(4_000)
         const asked = api.attempt.mock.calls.length
@@ -1638,10 +1637,15 @@ describe('CardPanel — envio', () => {
       test('"Conferir" acha a tentativa do clique → a tela a acompanha ("sendo confirmado"); paga → a Confirmação', async () => {
         await lost()
         api.attempt.mockResolvedValueOnce({ estado: 'encontrada', reference: 'ref-perdida' })
-        api.status.mockResolvedValue({ ok: true, status: { estado: 'pago', pedido: 7 } })
+        api.status.mockResolvedValue({ ok: true, status: { estado: 'aguardando' } })
         await clickConferir()
         await advance(0)
         expect(api.status.mock.calls.map(([reference]) => reference)).toContain('ref-perdida')
+        expect(cardPanel()!.textContent).toContain(CONFIRMING)
+        expect(cardPanel()!.textContent).not.toContain(NOT_FOUND)
+        expect(brickPlace()).toBeNull()
+        api.status.mockResolvedValue({ ok: true, status: { estado: 'pago', pedido: 7 } })
+        await advance(5_000)
         expect(router.replace).toHaveBeenCalledWith('/checkout/confirmacao/ref-perdida')
       })
 
@@ -1669,25 +1673,7 @@ describe('CardPanel — envio', () => {
         expect(router.replace).toHaveBeenCalledWith('/checkout/confirmacao/ref-pix-pago')
       })
 
-      test('"Conferir" com o pedido ainda processando no servidor: "Ainda processando", segue conferindo e nunca diz "Não encontramos pagamento"', async () => {
-        await lost()
-        api.attempt.mockResolvedValue({ estado: 'processando' })
-        await clickConferir()
-        expect(cardPanel()!.textContent).toContain(STILL)
-        await advance(60_000)
-        expect(cardPanel()!.textContent).not.toContain(NOT_FOUND)
-        expect(cardPanel()!.textContent).toContain(STILL)
-        expect(api.attempt.mock.calls.length).toBeGreaterThan(10)
-        expect(brickPlace()).toBeNull()
-
-        // o pedido termina com a tentativa gravada: a tela a acompanha
-        api.attempt.mockResolvedValue({ estado: 'encontrada', reference: 'ref-lenta' })
-        await advance(2_000)
-        expect(cardPanel()!.textContent).toContain(CONFIRMING)
-        expect(cardPanel()!.textContent).not.toContain(NOT_FOUND)
-      })
-
-      test('"Conferir" sem tentativa nem marca: repete por 10 s antes de concluir; depois, "Não encontramos pagamento" e o Brick de volta', async () => {
+      test('"Conferir" sem tentativa: repete por 10 s antes de concluir; depois, "Não encontramos pagamento" e o Brick de volta', async () => {
         await lost()
         await clickConferir()
         await advance(9_999)

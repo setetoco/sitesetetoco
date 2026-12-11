@@ -53,8 +53,8 @@ Mudança grande de arquitetura ou de ferramenta é proposta num ADR em `adr/`, c
 | D-0021 | 2026-12-07 | `CLAUDE.md`, `AGENTS.md`, o doc das ferramentas do Claude, `.claude/` e toda configuração do Claude Code são a última coisa do projeto | Escrevê-los só depois de o projeto estar reorganizado | [roadmap](../02-planejamento/roadmap.md) |
 | D-0020 | 2026-12-07 | Limite de chamadas por IP nas rotas públicas é bloqueio de lançamento | Rotas que leem o banco ou o Mercado Pago a cada pedido | [pendências](../02-planejamento/pendencias.md) P-1701 |
 | D-0019 | 2026-12-07 | Parcelamento vendedor até 3x ligado na conta real é bloqueio de lançamento | Sem ele o cliente paga juros numa compra anunciada "sem juros" | [lançamento](../02-planejamento/lancamento.md) P-2409 |
-| D-0018 | 2026-12-07 | O pagamento tira do carrinho só o que pagou; o carrinho com sobra segue aberto e pode ser pago de novo | não registrado | [regras de negócio](../01-produto/regras-de-negocio.md) |
-| D-0017 | 2026-12-07 | Versão do carrinho: sobe a cada pagamento que vira pedido; define "pagamento em dobro" | não registrado | `src/fields/checkoutVersion.ts` |
+| D-0018 | 2026-12-07 | O pagamento tira do carrinho só o que pagou; o carrinho com sobra segue aberto e pode ser pago de novo. Substituída pela D-0049 | não registrado | D-0049 |
+| D-0017 | 2026-12-07 | Versão do carrinho: sobe a cada pagamento que vira pedido; define "pagamento em dobro". Substituída pela D-0049 | não registrado | D-0049 |
 | D-0016 | 2026-12-07 | Segredo do carrinho de convidado no cabeçalho `X-Cart-Secret`, nunca na URL | A URL fica no log da hospedagem e do `next dev` | `patches/@payloadcms__plugin-ecommerce@3.94.2.patch`, `src/collections/Carts/cartSecretFromHeader.ts` |
 | D-0015 | 2026-12-07 | 503 "Estamos conferindo seu pagamento anterior": opção 1 (rota só de leitura `/checkout/anterior`, liquidação só pelo `settlePayment`) | Nenhum caminho novo de criar pedido | P-1112 |
 | D-0014 | 2026-12-07 | A etapa 11 fecha enxuta; a arrumação vai para a etapa 11.1 | Fechar o que é dinheiro e dado do cliente primeiro | [plano da 11.1](../historico/superpowers/plans/2026-12-07-organizacao-checkout.md) |

@@ -378,8 +378,7 @@ type CardAttempt = CardProblem | 'paid' | 'left'
  *   carrinho que chega comprado no meio não tira o cliente do Pagamento); com a resposta
  *   perdida (`check`), até o "Conferir" concluir: pode ter cobrado;
  * - `slow`: o envio sem resposta passou de `SLOW_SEND_MS` ("Ainda processando");
- * - `check`: o "Conferir" (um por vez); `checking` diz se ele roda e se o servidor disse
- *   que o pedido segue em andamento (`processing`);
+ * - `check`: o "Conferir" (um por vez); `checking` diz se ele roda;
  * - `lost`: a resposta do último "Pagar" se perdeu e o "Conferir" ainda não concluiu;
  * - `sendingTotal`: o Total do Brick durante o envio (o valor que muda no meio dele,
  *   `frete_mudou` ou `total_mudou`, não monta um Brick novo antes do "Confirmar").
@@ -389,7 +388,7 @@ export function useCardSend() {
   const [sendingTotal, setSendingTotal] = useState<number | null>(null)
   const [paying, setPaying] = useState(false)
   const [slow, setSlow] = useState(false)
-  const [checking, setChecking] = useState<'sent' | 'processing' | null>(null)
+  const [checking, setChecking] = useState<'sent' | null>(null)
   const checkingRef = useRef(false)
   /** Abortado quando a tela de Pagamento sai: o "Conferir" para de perguntar. */
   const screenRef = useRef<AbortController | null>(null)
@@ -443,25 +442,22 @@ export function useCardSend() {
    * O "Conferir": o que ele concluir entra no lugar da mensagem, com o foco; a tela que saiu
    * no meio (`null`) não muda nada.
    */
-  const check = useCallback(
-    async (run: (processing: () => void, signal: AbortSignal) => Promise<CardProblem | null>) => {
-      const screen = screenRef.current
-      if (checkingRef.current || !screen) return
-      checkingRef.current = true
-      setChecking('sent')
-      try {
-        const found = await run(() => setChecking('processing'), screen.signal)
-        if (!found) return
-        focusRef.current = true
-        setProblem(found)
-        setPaying(found.action === 'check')
-      } finally {
-        checkingRef.current = false
-        setChecking(null)
-      }
-    },
-    [],
-  )
+  const check = useCallback(async (run: (signal: AbortSignal) => Promise<CardProblem | null>) => {
+    const screen = screenRef.current
+    if (checkingRef.current || !screen) return
+    checkingRef.current = true
+    setChecking('sent')
+    try {
+      const found = await run(screen.signal)
+      if (!found) return
+      focusRef.current = true
+      setProblem(found)
+      setPaying(found.action === 'check')
+    } finally {
+      checkingRef.current = false
+      setChecking(null)
+    }
+  }, [])
 
   const lost = problem?.action === 'check'
   return { problem, sendingTotal, paying, slow, checking, lost, send, forget, takeFocus, check }
@@ -671,7 +667,7 @@ export function CardPanel({
     reference,
     earlier,
   }: Pick<CardProblem, 'click' | 'reference' | 'earlier'>) =>
-    card.check(async (processing, signal): Promise<CardProblem | null> => {
+    card.check(async (signal): Promise<CardProblem | null> => {
       const follow = (found: string, before?: true): CardProblem => {
         watch.confirm(CONFIRMING, found)
         return {
@@ -687,7 +683,7 @@ export function CardPanel({
       if (reference) return follow(reference, earlier)
       const unknown: CardProblem = { message: LOST, action: 'check', ...(click ? { click } : {}) }
       if (cartID === undefined || !click) return unknown
-      const found = await checkAttempt({ cartID, secret: cartSecret(), click, processing, signal })
+      const found = await checkAttempt({ cartID, secret: cartSecret(), click, signal })
       if (found === 'left') return null
       if (found === 'unknown') return unknown
       if (found === 'none') return { message: NOT_FOUND, action: 'retry' }
@@ -738,11 +734,7 @@ export function CardPanel({
         : waiting
           ? { message: CARD_SENDING, action: 'wait' }
           : problem
-  // O "Conferir" soube que o pedido segue no servidor.
-  const view: CardProblem | null =
-    shown?.action === 'check' && card.checking === 'processing'
-      ? { ...shown, message: STILL_PROCESSING }
-      : shown
+  const view = shown
   const brick = !view || view.action === 'retry'
   /**
    * O botão que traz o Brick de volta: nenhum enquanto uma tentativa é conferida (ela ainda

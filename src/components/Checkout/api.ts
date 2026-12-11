@@ -166,8 +166,8 @@ const readJson = (response: Response): Promise<unknown> => response.json().catch
 
 /**
  * Inicia o pagamento. Nunca lança: rede, plugin, servidor e o prazo da resposta
- * (`PAYMENT_DEADLINE_MS`, o mesmo da marca de "em andamento" do servidor, que vale até o
- * corpo chegar) viram `InitiateOutcome`.
+ * (`PAYMENT_DEADLINE_MS`, que vale até o corpo chegar; o servidor não cria a tentativa depois
+ * de `ATTEMPT_CUTOFF_MS`) viram `InitiateOutcome`.
  */
 export async function initiateCheckoutPayment(input: InitiateInput): Promise<InitiateOutcome> {
   // Só os campos do contrato, no nível de cima e dentro de cada objeto: o que vier junto
@@ -354,12 +354,7 @@ export async function fetchCheckoutStatus(
   }
 }
 
-const ATTEMPT_STATES: readonly CheckoutAttempt['estado'][] = [
-  'encontrada',
-  'comprado',
-  'processando',
-  'nenhuma',
-]
+const ATTEMPT_STATES: readonly CheckoutAttempt['estado'][] = ['encontrada', 'comprado', 'nenhuma']
 
 /**
  * A tentativa de um clique (`POST /checkout/tentativa`, o "Conferir"): `CheckoutAttempt`, ou
@@ -391,7 +386,7 @@ export async function fetchCheckoutAttempt(
     if (data.estado === 'encontrada' || data.estado === 'comprado') {
       return isText(data.reference) ? { estado: data.estado, reference: data.reference } : null
     }
-    return { estado: data.estado as 'processando' | 'nenhuma' }
+    return { estado: 'nenhuma' }
   } catch {
     return null
   }

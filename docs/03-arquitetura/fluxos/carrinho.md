@@ -51,13 +51,13 @@ O plugin junta o carrinho de convidado ao da conta (`POST /api/carts/:id/merge`)
 
 | Carrinho de convidado | Resultado |
 | --- | --- |
-| Com tentativa que ainda pode cobrar (`pending`, `processing` ou `failed`), ou já comprado | Não junta: 409 em pt-BR; a tela segue com o carrinho da conta |
+| Com tentativa que ainda pode cobrar (`pending`, `processing` ou `failed`) ou paga (`succeeded`), ou já comprado | Não junta: 409 em pt-BR; a tela segue com o carrinho da conta. Paga num carrinho aberto não deveria existir (a liquidação marca o comprado na mesma transação, D-0049): na dúvida, recusa |
 | Carrinho da conta já comprado | Não junta: 409 |
-| Só com tentativas pagas ou encerradas | Junta o que sobrou e esvazia o de convidado |
+| Só com tentativas encerradas (`cancelled`, `expired`) | Junta os itens e esvazia o de convidado (o plugin não apaga carrinho com histórico) |
 
 ## Depois do pagamento
 
-- A liquidação tira do carrinho só o que foi pago. Nada sobrou: grava `purchasedAt` (ver [pedido e pagamento](pedido-e-pagamento.md)).
+- A liquidação compra o carrinho inteiro (`purchasedAt`); o que entrou depois da foto da tentativa vai para um carrinho novo da conta, que o carrinho da conta (o que o provider abre) mostra primeiro (D-0049, ver [pedido e pagamento](pedido-e-pagamento.md)). Carrinho comprado não aceita edição: 409 "Este carrinho já foi comprado." (`lockCartEdits`).
 - Carrinho com tentativa nunca é apagado (`refuseDeleteWithTransactions`).
 - O navegador que ainda guarda um carrinho de convidado comprado o esquece e mostra "Este carrinho já foi comprado." uma vez (`PurchasedCartWatch` em `src/components/Cart/PurchasedCartWatch.tsx`). Nas páginas com formulário da conta e do pedido, ele espera a próxima página.
 

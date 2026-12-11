@@ -78,22 +78,20 @@ type Known<S extends z.ZodObject, T> = Pick<T, Extract<keyof T, keyof S['shape']
 
 /**
  * O código de um clique em "Pagar" ou "Gerar código Pix" (`crypto.randomUUID` na tela): vai
- * ao `initiate`, fica na marca de "em andamento" do carrinho e na tentativa, e o "Conferir"
- * pergunta por ele (`POST /checkout/tentativa`). Fora do formato de UUID, recusado.
+ * ao `initiate`, fica na tentativa, e o "Conferir" pergunta por ele (`POST /checkout/tentativa`).
+ * Fora do formato de UUID, recusado.
  */
 export const clickSchema = z.uuid()
 
 /**
  * A resposta do "Conferir" (`POST /checkout/tentativa`): a tentativa daquele clique (a
- * referência, para a tela acompanhar pelo estado da compra), o pedido ainda em andamento no
- * servidor (a marca do clique, válida), o carrinho já pago por outra tentativa (a tela vai à
- * Confirmação dela) ou nenhum desses. Nada do pagador nem do cartão.
+ * referência, para a tela acompanhar pelo estado da compra), o carrinho já pago por outra
+ * tentativa (a tela vai à Confirmação dela) ou nenhum desses. Nada do pagador nem do cartão.
  */
 export type CheckoutAttempt =
   | { estado: 'encontrada'; reference: string }
   /** O carrinho já foi pago (ex.: o Pix aprovado): a referência da tentativa paga. */
   | { estado: 'comprado'; reference: string }
-  | { estado: 'processando' }
   | { estado: 'nenhuma' }
 
 /** Frete cobrado: serviço, valor em centavos e prazo em dias úteis (da cotação do servidor). */

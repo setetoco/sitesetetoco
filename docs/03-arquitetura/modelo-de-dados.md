@@ -55,8 +55,8 @@ Carrinho, tentativa e pedido guardam itens (produto, variação e quantidade). N
 
 | Coleção | O que guarda | Pontos que importam |
 | --- | --- | --- |
-| `carts` | Carrinho: itens, dono (conta) ou segredo (convidado), subtotal, `purchasedAt` | Campos da loja: `checkoutInFlight` (pagamento em andamento) e `checkoutVersion` (sobe a cada pagamento que vira pedido). Ver [carrinho](fluxos/carrinho.md) |
-| `transactions` | Tentativa de pagamento: valor, itens com retrato, entrega, frete, contato com CPF, grupo `mercadopago` (`paymentId`, `reference`, `paymentMethodId`, `statusDetail`) | Status: `pending`, `processing`, `succeeded`, `failed`, `cancelled`, `expired`, `refunded`. Campos internos: `checkoutFingerprint`, `checkoutClick`, `cartVersion` |
+| `carts` | Carrinho: itens, dono (conta) ou segredo (convidado), subtotal, `purchasedAt` | Pago, vira comprado; a sobra vai para um carrinho novo da conta (D-0049). Ver [carrinho](fluxos/carrinho.md) |
+| `transactions` | Tentativa de pagamento: valor, itens com retrato, entrega, frete, contato com CPF, grupo `mercadopago` (`paymentId`, `reference`, `paymentMethodId`, `statusDetail`) | Status: `pending`, `processing`, `succeeded`, `failed`, `cancelled`, `expired`, `refunded`. Campos internos: `checkoutFingerprint`, `checkoutClick` |
 | `orders` | Pedido: itens com retrato, entrega, frete, contato, valor, `accessToken`, `stockIssue` | Status: `processing`, `completed`, `cancelled`, `refunded`. Só o servidor cria (ver [pedido e pagamento](fluxos/pedido-e-pagamento.md)) |
 | `addresses` | Endereços salvos da conta | Do plugin; o checkout não usa (grava a entrega na tentativa) |
 | `users` | Conta: nome, e-mail, papéis (`admin`, `customer`); pedidos, carrinho e endereços da conta aparecem por `join` | O primeiro usuário vira admin (`ensureFirstUserIsAdmin`); um só admin, a conta do dono (D-0035, ver [controle de acesso](controle-de-acesso.md)) |

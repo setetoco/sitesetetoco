@@ -159,37 +159,47 @@ describe('mescla do carrinho de convidado no login', () => {
     },
   )
 
-  // Carrinho parcial (dono, 07/12/2026): o Pix pago tirou do carrinho o que pagou; o que
-  // sobrou entra na conta no login, como qualquer carrinho aberto. Pagamento que ainda pode
+  // Carrinho com histórico (D-0049): tentativas só encerradas (cancelada, vencida) não cobram
+  // mais; o carrinho entra na conta como qualquer carrinho aberto. Pagamento que ainda pode
   // cobrar (pendente, em processamento ou `failed`) continua recusando a junção.
-  test('carrinho de convidado com compra parcial (pago e cancelado, sobra aberta) → a sobra entra na conta, sem o que foi pago; o convidado fica vazio, com o histórico', async () => {
-    const { user, account, guest, secret } = await scenario({
-      items: [{ product: productID, quantity: 1 }],
-    })
-    const paid = await transactionOn(guest.id, 'succeeded')
+  test('carrinho de convidado com tentativas encerradas (cancelada e vencida) → os itens entram na conta; o convidado fica vazio, com o histórico', async () => {
+    const { user, account, guest, secret } = await scenario()
     const cancelled = await transactionOn(guest.id, 'cancelled')
+    const expired = await transactionOn(guest.id, 'expired')
     expect(await merge(user, account, guest, secret)).toMatchObject({
       status: 200,
       body: { success: true },
     })
-    // 1 da conta + 1 que sobrou do convidado (os 2 pagos não voltam)
-    expect(await itemsOf(account.id)).toEqual([[productID, 2]])
+    expect(await itemsOf(account.id)).toEqual([[productID, 3]])
     expect(await cartExists(guest.id)).toBe(true)
     expect(await itemsOf(guest.id)).toEqual([])
-    expect(await cartOf(paid.id)).toBe(guest.id)
     expect(await cartOf(cancelled.id)).toBe(guest.id)
+    expect(await cartOf(expired.id)).toBe(guest.id)
   })
 
   test.each([['pending'], ['processing'], ['failed']] as const)(
-    'compra parcial e outra tentativa %s (ainda pode cobrar) → 409, nada muda',
+    'tentativa encerrada e outra %s (ainda pode cobrar) → 409, nada muda',
     async (status) => {
       const { user, account, guest, secret } = await scenario()
-      await transactionOn(guest.id, 'succeeded')
+      await transactionOn(guest.id, 'cancelled')
       const open = await transactionOn(guest.id, status)
       expect(await merge(user, account, guest, secret)).toMatchObject({ status: 409 })
       await untouched(account, guest, open)
     },
   )
+
+  // D-0049: a liquidação marca o carrinho comprado na mesma transação em que a tentativa vira
+  // paga. Tentativa paga num carrinho aberto é estado que não deveria existir: na dúvida, recusa
+  // (juntar levaria à conta o que já foi pago).
+  test('tentativa paga num carrinho de convidado não marcado como comprado → 409, nada muda', async () => {
+    const { user, account, guest, secret } = await scenario()
+    const paid = await transactionOn(guest.id, 'succeeded')
+    expect(await merge(user, account, guest, secret)).toEqual({
+      status: 409,
+      body: { success: false, message: REFUSED },
+    })
+    await untouched(account, guest, paid)
+  })
 
   test('carrinho de convidado já comprado → 409, nada muda', async () => {
     const { user, account, guest, secret } = await scenario({

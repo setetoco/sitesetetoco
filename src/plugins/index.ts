@@ -26,8 +26,7 @@ import { isDocumentOwner } from '@/access/isDocumentOwner'
 import { revalidateTags } from '@/lib/cacheTags'
 import { currenciesConfig } from '@/lib/locale'
 import { contactFields, deliveryFields, shippingChargeFields } from '@/fields/checkoutData'
-import { checkoutClickField, checkoutInFlightField } from '@/fields/checkoutInFlight'
-import { cartVersionField, checkoutVersionField } from '@/fields/checkoutVersion'
+import { checkoutClickField } from '@/fields/checkoutClick'
 import { withCartServerFields } from '@/fields/cartServerFields'
 import { hidePluginField } from '@/fields/hidePluginField'
 import { withItemSnapshot } from '@/fields/itemSnapshot'
@@ -227,18 +226,12 @@ export const plugins: Plugin[] = [
       cartsCollectionOverride: ({ defaultCollection }) => ({
         ...defaultCollection,
         admin: { ...defaultCollection.admin, group: 'Loja' },
-        // A marca de "pagamento em andamento" (src/fields/checkoutInFlight.ts, G10a-2).
-        // A versão do carrinho, que sobe a cada pagamento que vira pedido (src/fields/checkoutVersion.ts).
         // Dono e data da compra só pelo servidor (src/fields/cartServerFields.ts).
-        fields: [
-          ...withCartServerFields(defaultCollection.fields),
-          checkoutInFlightField,
-          checkoutVersionField,
-        ],
+        fields: withCartServerFields(defaultCollection.fields),
         // No login, carrinho de convidado com pagamento (ou comprado) não é juntado ao da
         // conta (src/collections/Carts/refuseMergeWithPayment.ts); para na subida sem o endpoint.
-        // As edições de item travam a linha do carrinho, como o pagamento que tira dele o que
-        // foi pago (src/collections/Carts/lockCartEdits.ts).
+        // As edições de item travam a linha do carrinho, como o pagamento que o compra, e
+        // carrinho já comprado não aceita edição (src/collections/Carts/lockCartEdits.ts).
         endpoints: lockCartEdits(refuseMergeWithPayment(defaultCollection.endpoints)),
         hooks: {
           ...defaultCollection.hooks,
@@ -280,8 +273,6 @@ export const plugins: Plugin[] = [
           { name: 'checkoutFingerprint', type: 'text', index: true, admin: { hidden: true } },
           // O código do clique que criou a tentativa (`/checkout/tentativa`, G10a-2).
           checkoutClickField,
-          // A versão do carrinho em que a tentativa nasceu (src/fields/checkoutVersion.ts).
-          cartVersionField,
         ],
         admin: {
           ...defaultCollection.admin,

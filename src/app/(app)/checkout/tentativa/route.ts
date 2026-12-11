@@ -6,7 +6,6 @@ import { MAX_DB_ID } from '@/lib/cart/rules'
 import { clickSchema, type CheckoutAttempt } from '@/lib/checkout/contract'
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 import { safeErrorFields } from '@/lib/safeErrorFields'
-import { versionOf } from '@/fields/checkoutVersion'
 import { DOUBLE_PAYMENT } from '@/lib/orderIssue'
 import { limitRoute } from '@/lib/rateLimit/route'
 import type { Cart } from '@/payload-types'
@@ -19,12 +18,12 @@ import type { Cart } from '@/payload-types'
  * - a tentativa daquele clique no carrinho → `{ estado: 'encontrada', reference }` (a tela a
  *   acompanha pelo estado da compra), salvo se ela já acabou sem cobrar e o carrinho foi pago
  *   por outra (aí, `comprado`);
- * - a marca de "em andamento" daquele clique, ainda válida (o pedido segue no servidor) →
- *   `{ estado: 'processando' }`;
  * - nada do clique e o carrinho já pago (ex.: o Pix aprovado; decisão do dono de 07/12/2026)
- *   → `{ estado: 'comprado', reference }`, a da tentativa que comprou o carrinho (a 1ª paga;
- *   uma 2ª é pagamento em dobro): a tela vai à Confirmação dela, nunca a "não encontramos";
- * - senão → `{ estado: 'nenhuma' }`.
+ *   → `{ estado: 'comprado', reference }`, a da tentativa que comprou o carrinho (a que não é
+ *   pagamento em dobro): a tela vai à Confirmação dela, nunca a "não encontramos";
+ * - senão → `{ estado: 'nenhuma' }`. O pedido do clique pode ainda estar no servidor, antes
+ *   de criar a tentativa: a tela segue perguntando até o prazo do clique (`attemptCheck.ts`),
+ *   e o servidor não a cria depois dele (`ATTEMPT_CUTOFF_MS`, D-0049).
  * Nada do pagador nem do cartão. Mesmo acesso da rota do Pix aberto: carrinho de convidado
  * só com o segredo certo; de conta, só o dono logado; senão 404. Corpo inválido → 400. Só
  * POST, sempre sem cache.
@@ -92,18 +91,9 @@ export async function POST(request: Request): Promise<Response> {
     const closed = CLOSED.has(mine?.status ?? '') && !!cart.purchasedAt
     if (reference && !closed) return reply({ estado: 'encontrada', reference })
 
-    const mark = cart.checkoutInFlight
-    if (mark?.click === click && !!mark.until && Date.parse(mark.until) > Date.now()) {
-      return reply({ estado: 'processando' })
-    }
-
     // O `purchasedAt` e a tentativa paga são gravados juntos (`settlePayment`, uma transação
-    // de banco). A que comprou o carrinho é a da última versão: a versão sobe em todo pedido
-    // normal (carrinho parcial, dono, 07/12/2026), então ela nasceu na versão de antes da de
-    // agora, e o pedido dela não é em dobro. Carrinho de antes da versão (nula = 0): a 1ª paga.
+    // de banco). Só uma tentativa compra o carrinho (D-0049); as outras pagas são em dobro.
     if (cart.purchasedAt) {
-      const version = versionOf(cart.checkoutVersion)
-      const born = version - 1
       const paid = await payload.find({
         collection: 'transactions',
         depth: 0,
@@ -116,15 +106,8 @@ export async function POST(request: Request): Promise<Response> {
           and: [
             { cart: { equals: cart.id } },
             { status: { equals: 'succeeded' } },
-            ...(version > 0
-              ? [
-                  born === 0
-                    ? { or: [{ cartVersion: { equals: 0 } }, { cartVersion: { exists: false } }] }
-                    : { cartVersion: { equals: born } },
-                  // No adaptador do Postgres, o `not_equals` inclui o vazio (o pedido sem problema).
-                  { 'order.stockIssue': { not_equals: DOUBLE_PAYMENT } },
-                ]
-              : []),
+            // No adaptador do Postgres, o `not_equals` inclui o vazio (o pedido sem problema).
+            { 'order.stockIssue': { not_equals: DOUBLE_PAYMENT } },
           ],
         },
       })

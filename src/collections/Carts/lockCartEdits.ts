@@ -9,6 +9,7 @@ import {
 
 import { checkRole } from '@/access/utilities'
 import type { Cart } from '@/payload-types'
+import { PURCHASED } from '@/payments/mercadopago/amount'
 
 import { lockCart } from './lockCart'
 import { bodyOf } from './requestBody'
@@ -24,11 +25,10 @@ const EDITS = ['/:id/add-item', '/:id/remove-item', '/:id/update-item', '/:id/cl
 /**
  * A edição do cliente com a linha do carrinho travada (`lockCart`) do começo ao commit, numa
  * transação do banco. As rotas do plugin leem o carrinho e regravam a lista inteira, em dois
- * passos: sem a trava, o pagamento que tira do carrinho o que foi pago (`settle.ts`) no meio
- * deles seria desfeito pela gravação da lista lida antes (decisão do dono, 07/12/2026: as duas
- * mudanças ficam). Com ela, quem chega depois espera e lê o carrinho já gravado. Resposta de
- * erro ou exceção: nada gravado. Carrinho já comprado ou que não existe: a trava não acha a
- * linha, e o plugin responde como sempre.
+ * passos: sem a trava, o pagamento que compra o carrinho (`settle.ts`) no meio deles teria
+ * comprado uma lista que a edição muda depois. Com ela, quem chega depois espera e lê o
+ * carrinho já gravado. Carrinho já comprado (antes ou enquanto esperava): 409 "já comprado",
+ * nada muda (o plugin não confere; D-0049); apagado no meio: a resposta do plugin. Resposta de erro ou exceção: nada gravado.
  */
 const withCartLock = (endpoint: Endpoint): Endpoint => ({
   ...endpoint,
@@ -57,7 +57,18 @@ const withCartLock = (endpoint: Endpoint): Endpoint => ({
     if (!mine) return endpoint.handler(req)
     const shouldCommit = await initTransaction(req)
     try {
-      await lockCart(req, id)
+      if (!(await lockCart(req, id))) {
+        // `lockCart` não distingue: comprado → "já comprado"; apagado no meio → a resposta do
+        // plugin, a mesma de qualquer id que não existe.
+        const still = await req.payload.db.findOne<Cart>({
+          collection: 'carts',
+          where: { id: { equals: id } },
+          req,
+        })
+        if (shouldCommit) await killTransaction(req)
+        if (!still) return endpoint.handler(req)
+        return Response.json({ success: false, message: PURCHASED }, { status: 409 })
+      }
       const response = await endpoint.handler(req)
       if (shouldCommit) {
         if (response.ok) await commitTransaction(req)

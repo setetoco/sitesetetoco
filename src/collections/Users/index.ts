@@ -81,11 +81,15 @@ export const Users: CollectionConfig = {
       },
     },
     {
+      // Só o carrinho aberto, o mais novo antes: o provider do plugin abre o 1º. Depois de uma
+      // compra com sobra, é o carrinho novo da sobra (D-0049, src/payments/mercadopago/settle.ts).
       name: 'cart',
       type: 'join',
       label: 'Carrinho',
       collection: 'carts',
       on: 'customer',
+      where: { purchasedAt: { exists: false } },
+      defaultSort: '-createdAt',
       admin: {
         allowCreate: false,
         defaultColumns: ['id', 'createdAt', 'total', 'currency', 'items'],

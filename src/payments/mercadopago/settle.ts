@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto'
+
 import {
   commitTransaction,
   initTransaction,
@@ -7,7 +9,6 @@ import {
 } from 'payload'
 
 import { lockCart } from '@/collections/Carts/lockCart'
-import { versionOf } from '@/fields/checkoutVersion'
 import { itemKey, unitsByItem } from '@/lib/cart/itemUnits'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { DOUBLE_PAYMENT, STOCK_ISSUE } from '@/lib/orderIssue'
@@ -317,12 +318,12 @@ async function recoverByReference(
  * Liquida um pagamento aprovado numa transação do banco: trava a transação
  * (`pending` ou `failed` sem pedido → `processing`, atômico: o 2º webhook não
  * passa; `failed` é a tentativa fechada pela reconciliação que o MP aprovou
- * depois), tira do carrinho só o que foi pago (`settleCart`: comprado se nada sobra; a
- * versão sobe), baixa o estoque item a item sem nunca ficar negativo, cria o pedido e
- * fecha a transação. Faltou estoque: desfaz as baixas daquele pedido e ele nasce com
- * `STOCK_ISSUE`. Carrinho já comprado, ou com a versão de depois desta tentativa (outro
- * pagamento virou pedido no meio): não mexe no carrinho nem no estoque, e o pedido nasce
- * com `DOUBLE_PAYMENT` (o cliente pagou; o reembolso é manual até a etapa 15).
+ * depois), compra o carrinho (`settleCart`: o carrinho inteiro vira comprado e o que entrou
+ * depois da foto da tentativa vai para um carrinho novo, D-0049), baixa o estoque item a item
+ * sem nunca ficar negativo, cria o pedido e fecha a transação. Faltou estoque: desfaz as
+ * baixas daquele pedido e ele nasce com `STOCK_ISSUE`. Carrinho já comprado (outro pagamento
+ * dele virou pedido antes): não mexe em carrinho nem em estoque, e o pedido nasce com
+ * `DOUBLE_PAYMENT` (o cliente pagou; o reembolso é manual até a etapa 15).
  */
 async function approve(
   req: PayloadRequest,
@@ -426,8 +427,7 @@ async function approve(
     // carrinho da transação nesse meio-tempo, o UPDATE em READ COMMITTED devolve a versão
     // já gravada).
     const cartID = idOf((claimed as Transaction).cart)
-    const doublePayment =
-      cartID !== undefined && (await settleCart(req, cartID, claimed as Transaction, items))
+    const doublePayment = cartID !== undefined && (await settleCart(req, cartID, items))
     const outOfStock = !doublePayment && !(await takeStock(req, items))
     const issue = doublePayment ? DOUBLE_PAYMENT : outOfStock ? STOCK_ISSUE : undefined
 
@@ -464,7 +464,7 @@ async function approve(
       const first =
         cartID === undefined
           ? undefined
-          : await firstPurchase(payload, cartID, transaction).catch((error: unknown) => {
+          : await firstPurchase(payload, cartID, transaction.id).catch((error: unknown) => {
               payload.logger.warn({
                 msg: 'Cobrança dupla: falha ao buscar a 1ª compra do carrinho',
                 transactionID: transaction.id,
@@ -498,30 +498,18 @@ async function approve(
 type PaidLine = { product?: number; variant?: number; quantity: number }
 
 /**
- * O carrinho da tentativa paga, com a linha dele travada (`lockCart`) até o commit da
- * liquidação: dois pagamentos do mesmo carrinho e as edições do cliente (rotas de item do
- * plugin, `lockCartEdits`) passam um por vez. Devolve se é pagamento em dobro.
- * - Já comprado: em dobro, nada muda nele. Sumiu (apagado direto do banco): pedido normal.
- * - A versão dele subiu depois de esta tentativa nascer (outro pagamento virou pedido no
- *   meio; os dois Pix já existiam): em dobro, nada sai do carrinho (o que foi pago já saiu
- *   pela outra). Pela versão, nunca pelo relógio: o pedido em dobro não a sobe, então um
- *   pagamento antigo aprovado tarde não faz da compra seguinte um "em dobro".
- * - Senão sai do carrinho só o que foi pago, o retrato da tentativa (decisão do dono,
- *   07/12/2026): cada item e variação na quantidade paga, das linhas em ordem; a linha que
- *   chega a 0 sai. Nada sobra: o carrinho vira comprado, como sempre. Sobra o que entrou
- *   depois: o carrinho fica aberto com ele, para outra compra.
- * Em todo pagamento normal (com sobra, comprado inteiro ou sem nada a tirar), a versão do
- * carrinho sobe (`checkoutVersion`, nula = 0); o pagamento em dobro não a muda.
+ * Compra o carrinho da tentativa paga (D-0049), com a linha dele travada (`lockCart`) até o
+ * commit da liquidação: dois pagamentos do mesmo carrinho e as edições do cliente (rotas de
+ * item do plugin, `lockCartEdits`) passam um por vez. Devolve se é pagamento em dobro.
+ * - Já comprado: em dobro, nada muda. Sumiu (apagado direto do banco): pedido normal.
+ * - Senão o carrinho inteiro vira comprado, como no plugin. O que ele tem além da foto da
+ *   tentativa (cada item e variação, em unidades; o que entrou depois de a foto ser tirada)
+ *   vai para um carrinho novo da mesma conta, para outra compra.
  * Uma vez só: só a liquidação que tomou a tentativa (`processing`) chega aqui, na mesma
  * transação do pedido. A gravação é direta no banco (sem os hooks do carrinho): a conferência
  * de estoque e o subtotal do plugin poderiam recusar um pagamento já recebido.
  */
-async function settleCart(
-  req: PayloadRequest,
-  cartID: number,
-  transaction: Transaction,
-  paid: PaidLine[],
-): Promise<boolean> {
+async function settleCart(req: PayloadRequest, cartID: number, paid: PaidLine[]): Promise<boolean> {
   const { payload } = req
   if (!(await lockCart(req, cartID))) {
     return !!(await payload.db.findOne({
@@ -530,48 +518,67 @@ async function settleCart(
       req,
     }))
   }
-  const cart = await payload.db.findOne<Cart>({
+  // Lido com a linha já travada: o que a última edição gravou.
+  const cart = (await payload.db.findOne<Cart>({
     collection: 'carts',
     where: { id: { equals: cartID } },
     req,
+  }))!
+  await payload.db.updateOne({
+    collection: 'carts',
+    where: { id: { equals: cartID } },
+    data: { purchasedAt: new Date().toISOString() },
+    options: { atomic: true },
+    req,
   })
-  const version = versionOf(cart?.checkoutVersion)
-  if (versionOf(transaction.cartVersion) !== version) return true
-  const nextVersion = version + 1
   const owed = unitsByItem(paid)
   const left: NonNullable<Cart['items']> = []
-  for (const line of cart?.items ?? []) {
+  for (const line of cart.items ?? []) {
     const key = itemKey(line)
     const taken = Math.min(owed.get(key) ?? 0, line.quantity)
     owed.set(key, (owed.get(key) ?? 0) - taken)
     if (line.quantity > taken) left.push({ ...line, quantity: line.quantity - taken })
   }
-  if (left.length === 0) {
-    await payload.db.updateOne({
-      collection: 'carts',
-      where: { and: [{ id: { equals: cartID } }, { purchasedAt: { exists: false } }] },
-      data: { purchasedAt: new Date().toISOString(), checkoutVersion: nextVersion },
-      options: { atomic: true },
-      req,
+  if (left.length > 0) await moveLeftover(req, cart, left)
+  return false
+}
+
+/**
+ * O que sobrou da compra vira um carrinho novo da mesma conta (D-0049): o provider do plugin o
+ * abre pelo carrinho da conta, que só lista os abertos (src/collections/Users). Carrinho de
+ * convidado (sem conta) só existe até a compra exigir conta (R1): a sobra não tem onde ficar
+ * sem que o navegador a ache, e vai para o log, sem nada do cliente.
+ */
+async function moveLeftover(
+  req: PayloadRequest,
+  cart: Cart,
+  left: NonNullable<Cart['items']>,
+): Promise<void> {
+  const customer = idOf(cart.customer)
+  if (customer === undefined) {
+    req.payload.logger.warn({
+      msg: 'Sobra de carrinho sem conta: não foi para um carrinho novo',
+      cartID: cart.id,
     })
-    return false
+    return
   }
-  await payload.db.updateOne({
+  await req.payload.db.create({
     collection: 'carts',
-    where: { id: { equals: cartID } },
     data: {
+      customer,
+      currency: cart.currency ?? 'BRL',
+      // Linha nova, com id novo (no formato do Payload, 24 hexadecimais): a gravação direta
+      // não passa pelos hooks que o criariam.
       items: left.map((line) => ({
-        id: line.id,
+        id: randomBytes(12).toString('hex'),
         product: idOf(line.product),
         variant: idOf(line.variant),
         quantity: line.quantity,
       })),
       subtotal: await subtotalOf(req, left),
-      checkoutVersion: nextVersion,
     },
     req,
   })
-  return false
 }
 
 /** O subtotal do plugin para as linhas que sobraram (preço de agora, como o hook dele). */
@@ -601,17 +608,15 @@ async function subtotalOf(req: PayloadRequest, lines: NonNullable<Cart['items']>
 
 /**
  * A compra que vale no carrinho, para o alerta da cobrança dupla: a outra tentativa dele já
- * liquidada cujo pedido não é também um pagamento em dobro (com 3 cobranças, a mais antiga
- * pode ser), com o pedido e o pagamento dela no MP.
+ * liquidada cujo pedido não é também um pagamento em dobro (com 3 cobranças, a 2ª é), com o
+ * pedido e o pagamento dela no MP. Só uma compra normal por carrinho (D-0049): ele vira
+ * comprado na mesma transação dela.
  */
 async function firstPurchase(
   payload: Payload,
   cartID: number,
-  transaction: Transaction,
+  transactionID: number,
 ): Promise<{ order?: number; paymentId?: string } | undefined> {
-  // A compra que vale é a da mesma versão do carrinho (a que subiu a versão antes desta): uma
-  // compra parcial de antes, com outra versão, não é o par desta cobrança (nulo = 0).
-  const version = versionOf(transaction.cartVersion)
   // Fora da transação da liquidação (sem `req`): no Postgres, uma consulta que falha dentro
   // dela a aborta inteira, e o `catch` de quem chama não salvaria o pedido. A outra compra já
   // está gravada: o carrinho só se marca comprado na transação dela, que terminou antes.
@@ -624,11 +629,8 @@ async function firstPurchase(
     where: {
       and: [
         { cart: { equals: cartID } },
-        { id: { not_equals: transaction.id } },
+        { id: { not_equals: transactionID } },
         { order: { exists: true } },
-        version === 0
-          ? { or: [{ cartVersion: { equals: 0 } }, { cartVersion: { exists: false } }] }
-          : { cartVersion: { equals: version } },
         // No adaptador do Postgres, o `not_equals` inclui o vazio (o pedido sem problema).
         { 'order.stockIssue': { not_equals: DOUBLE_PAYMENT } },
       ],

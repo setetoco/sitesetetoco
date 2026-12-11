@@ -11,7 +11,7 @@ Só no pagamento. A tela de Pagamento carrega o widget e manda o token junto com
 | --- | --- |
 | Widget no navegador (`https://challenges.cloudflare.com/turnstile/v0/api.js`, modo explícito) | `src/components/Checkout/useTurnstile.ts` |
 | Conferência no servidor (`siteverify`) | `verifyTurnstile` em `src/lib/turnstile.ts` |
-| Chamada | No `initiate`, logo depois da marca de "em andamento" (`src/payments/mercadopago/initiatePayment.ts`) |
+| Chamada | No `initiate`, logo depois de validar o corpo, antes de ler o carrinho (`src/payments/mercadopago/initiatePayment.ts`) |
 | IP enviado à Cloudflare (opcional) | `clientAddress` em `src/lib/rateLimit/clientIp.ts`: o cabeçalho de `TRUSTED_IP_HEADER` (obrigatório em produção); sem a variável, fora de produção, o último item do `x-forwarded-for` |
 
 ## Regra da conferência

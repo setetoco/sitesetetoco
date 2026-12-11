@@ -12,22 +12,27 @@ const isID = (v: unknown): v is ID => typeof v === 'number' || (typeof v === 'st
 const refuse = (status: number, message: string) =>
   Response.json({ success: false, message }, { status })
 
-/** Tentativas que ainda podem cobrar: pendente, sendo liquidada, ou `failed` (o MP pode aprová-la tarde). */
-const MAY_CHARGE: Transaction['status'][] = ['pending', 'processing', 'failed']
+/**
+ * Tentativas que recusam a junção: as que ainda podem cobrar (pendente, sendo liquidada, ou
+ * `failed`, que o MP pode aprovar tarde) e a paga. A liquidação marca o carrinho comprado na
+ * mesma transação em que a tentativa vira paga (D-0049); paga num carrinho aberto é estado que
+ * não deveria existir, e juntar levaria à conta o que já foi pago.
+ */
+const REFUSING: Transaction['status'][] = ['pending', 'processing', 'failed', 'succeeded']
 
 /**
  * Envelope do endpoint `POST /:id/merge` do plugin (login com carrinho de convidado):
- * carrinho de convidado com tentativa que ainda pode cobrar (`MAY_CHARGE`) ou já comprado,
+ * carrinho de convidado com tentativa que ainda pode cobrar ou paga (`REFUSING`) ou já comprado,
  * ou carrinho da conta já comprado, **não é juntado**: 409 em pt-BR sem chamar o plugin,
  * nada muda nos dois. Assim o Pix gerado como convidado continua ligado só à compra dele, e
  * o carrinho da conta não vira "comprado" por um pagamento que não era dele. O provider do
  * navegador trata o erro e segue com o carrinho da conta. Só se olha para o carrinho de
  * convidado com o segredo certo (mesma regra do plugin); sem ele, o plugin responde 404 sem
  * revelar nada.
- * Carrinho parcial (decisão do dono, 07/12/2026): com tentativas só pagas ou encerradas, o
- * que sobrou (o pago já saiu dele na liquidação) entra na conta como qualquer carrinho
- * aberto. O plugin não consegue apagar o de convidado (tem histórico de pagamento) e engole a
- * falha: o envelope o esvazia, para a sobra não ficar em dois carrinhos.
+ * Carrinho com histórico (D-0049): com tentativas só encerradas (cancelada, vencida), os
+ * itens entram na conta como os de qualquer carrinho aberto. O plugin não consegue apagar o de
+ * convidado (tem histórico de pagamento) e engole a falha: o envelope o esvazia, para os itens
+ * não ficarem em dois carrinhos.
  */
 const withRefusal = (endpoint: Endpoint): Endpoint => ({
   ...endpoint,
@@ -53,12 +58,12 @@ const withRefusal = (endpoint: Endpoint): Endpoint => ({
     })
     if (!source) return endpoint.handler(req)
     if (source.purchasedAt) return refuse(409, REFUSED)
-    const charging = await payload.count({
+    const refusing = await payload.count({
       collection: 'transactions',
-      where: { and: [{ cart: { equals: source.id } }, { status: { in: MAY_CHARGE } }] },
+      where: { and: [{ cart: { equals: source.id } }, { status: { in: REFUSING } }] },
       req,
     })
-    if (charging.totalDocs > 0) return refuse(409, REFUSED)
+    if (refusing.totalDocs > 0) return refuse(409, REFUSED)
     const history = await payload.count({
       collection: 'transactions',
       where: { cart: { equals: source.id } },

@@ -141,7 +141,7 @@ export function usePaymentAttempt({
     if (changedMeanwhile) return changedMeanwhile
     if (cartID === undefined || !email || !contact || !delivery || !shipping) return retry(GENERIC)
     beforeSend?.()
-    // Um código por clique (G10a-2): a marca de "em andamento", a tentativa e o "Conferir".
+    // Um código por clique (G10a-2): fica na tentativa, e o "Conferir" pergunta por ele.
     const click = crypto.randomUUID()
     const outcome = await initiateCheckoutPayment({
       cartID,

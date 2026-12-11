@@ -3,7 +3,7 @@ import { createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import config from '@/payload.config'
-import { PAYMENT_DEADLINE_MS } from '@/lib/checkout/deadline'
+import { ATTEMPT_CUTOFF_MS } from '@/lib/checkout/deadline'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
 import { chargeFor, PaymentError } from '@/payments/mercadopago/amount'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
@@ -3211,22 +3211,13 @@ describe('chamada sem resposta: a marca fica no banco, na própria tentativa', (
   })
 })
 
-describe('marca de pagamento em andamento no carrinho (G10a-2)', () => {
+describe('a tentativa pendente é a marca de "em andamento" (D-0049)', () => {
   const newCart = () =>
     payload.create({
       collection: 'carts',
       data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
     })
-  const markOf = async (id: number) =>
-    (await payload.db.findOne<Cart>({ collection: 'carts', where: { id: { equals: id } } }))
-      ?.checkoutInFlight
-  const setMark = (id: number, click: string, until: Date) =>
-    payload.db.updateOne({
-      collection: 'carts',
-      where: { id: { equals: id } },
-      data: { checkoutInFlight: { click, until: until.toISOString() } },
-    })
-  /** O anti-robô sem resposta até `release()`: o pedido para logo depois de gravar a marca. */
+  /** O anti-robô sem resposta até `release()`: o pedido para antes de tudo no Mercado Pago. */
   function holdTurnstile() {
     let release!: () => void
     const held = new Promise<void>((resolve) => (release = resolve))
@@ -3236,113 +3227,70 @@ describe('marca de pagamento em andamento no carrinho (G10a-2)', () => {
     }
     return () => release()
   }
-  const IN_PROGRESS_NO_REF = {
-    error: true,
-    status: 409,
-    message: IN_PROGRESS,
-    code: 'em_andamento',
-  }
 
-  test('gravada no começo do pedido (antes do anti-robô, do frete e de tudo no Mercado Pago), com o código do clique e a validade do prazo da tela; a tentativa guarda o código; apagada no fim', async () => {
+  test('a tentativa guarda o código do clique; o carrinho não guarda nada do pedido', async () => {
     const cart = await newCart()
-    const click = crypto.randomUUID()
-    const release = holdTurnstile()
-    const before = Date.now()
-    const running = initiateOn(cart, { ...PIX, click })
-    await vi.waitFor(() => expect(siteverified).toHaveLength(1))
-    const mark = await markOf(cart.id)
-    expect(mark?.click).toBe(click)
-    const until = Date.parse(mark!.until!)
-    expect(until).toBeGreaterThanOrEqual(before + PAYMENT_DEADLINE_MS)
-    expect(until).toBeLessThanOrEqual(Date.now() + PAYMENT_DEADLINE_MS)
-    expect(quoted).toHaveLength(0)
-    expect(calls).toHaveLength(0)
-
-    release()
-    const { result, txs } = await running
-    expect(result).not.toHaveProperty('error')
-    expect(txs).toHaveLength(1)
-    expect(txs[0]!.checkoutClick).toBe(click)
-    expect((await markOf(cart.id))?.click ?? null).toBeNull()
-  })
-
-  test('condição 1: marca válida de outro clique → 409 "em andamento" sem referência, nada criado, nem o anti-robô roda, e a marca do outro fica', async () => {
-    const cart = await newCart()
-    const other = crypto.randomUUID()
-    const otherUntil = new Date(Date.now() + 60_000)
-    await setMark(cart.id, other, otherUntil)
-    const { result, txs } = await initiateOn(cart, { ...PIX, click: crypto.randomUUID() })
-    expect(result).toEqual(IN_PROGRESS_NO_REF)
-    expect(txs).toHaveLength(0)
-    expect(siteverified).toHaveLength(0)
-    const mark = await markOf(cart.id)
-    expect(mark?.click).toBe(other)
-    expect(Date.parse(mark!.until!)).toBe(otherUntil.getTime())
-  })
-
-  test('marca vencida de outro clique (o pedido dele caiu no meio) → o novo pedido a toma e segue', async () => {
-    const cart = await newCart()
-    await setMark(cart.id, crypto.randomUUID(), new Date(Date.now() - 1_000))
     const click = crypto.randomUUID()
     const { result, txs } = await initiateOn(cart, { ...PIX, click })
     expect(result).not.toHaveProperty('error')
+    expect(txs).toHaveLength(1)
     expect(txs[0]!.checkoutClick).toBe(click)
-    expect((await markOf(cart.id))?.click ?? null).toBeNull()
+    const stored = await payload.db.findOne<Cart>({
+      collection: 'carts',
+      where: { id: { equals: cart.id } },
+    })
+    expect(Object.keys(stored!).filter((k) => /checkout|version/i.test(k))).toEqual([])
   })
 
-  test('condição 2: no fim só apaga a própria marca: trocada no meio por outro clique, a do outro fica', async () => {
+  test('dois cliques ao mesmo tempo no mesmo carrinho: os dois passam o anti-robô; um cria a tentativa e paga, o outro recebe "em andamento" apontando para ela', async () => {
+    const cart = await newCart()
+    const release = holdTurnstile()
+    const first = initiateOn(cart, { ...PIX, click: crypto.randomUUID() })
+    const second = initiateOn(cart, { ...PIX, click: crypto.randomUUID() })
+    await vi.waitFor(() => expect(siteverified).toHaveLength(2))
+    release()
+    const results = await Promise.all([first, second])
+    const txs = await payload.find({
+      collection: 'transactions',
+      depth: 0,
+      where: { cart: { equals: cart.id } },
+    })
+    expect(txs.docs).toHaveLength(1)
+    expect(calls).toHaveLength(1)
+    const refused = results.map((r) => r.result).filter((r) => 'error' in r)
+    expect(refused).toEqual([refusedInProgress(txs.docs[0]!.mercadopago!.reference!)])
+  })
+
+  test('prazo: passou de ATTEMPT_CUTOFF_MS desde a chegada do pedido (a tela pode ter desistido) → 503, nada criado nem cobrado', async () => {
     const cart = await newCart()
     const release = holdTurnstile()
     const running = initiateOn(cart, { ...PIX, click: crypto.randomUUID() })
     await vi.waitFor(() => expect(siteverified).toHaveLength(1))
-    const other = crypto.randomUUID()
-    await setMark(cart.id, other, new Date(Date.now() + 60_000))
+    const realNow = Date.now.bind(Date)
+    vi.spyOn(Date, 'now').mockImplementation(() => realNow() + ATTEMPT_CUTOFF_MS + 1_000)
     release()
-    await running
-    expect((await markOf(cart.id))?.click).toBe(other)
+    const { result, txs } = await running
+    expect(result).toEqual({
+      error: true,
+      status: 503,
+      message: 'Não foi possível iniciar o pagamento. Tente de novo.',
+    })
+    expect(txs).toHaveLength(0)
+    expect(calls).toHaveLength(0)
   })
 
-  // Revisão do G10a-2: com mais de uma tentativa anterior a conferir, o pedido pode passar do
-  // prazo da tela. Vencida a marca, a tela já desistiu (o mesmo prazo) e o "Conferir" já pode
-  // ter dito "não encontramos": o servidor não cobra mais.
-  test('marca vencida (ou tomada por outro clique) antes de gravar a tentativa → recusa sem criar nada e sem ir ao Mercado Pago', async () => {
-    for (const late of ['vencida', 'outro clique'] as const) {
-      const cart = await newCart()
-      const click = crypto.randomUUID()
-      const release = holdTurnstile()
-      const running = initiateOn(cart, { ...PIX, click })
-      await vi.waitFor(() => expect(siteverified).toHaveLength(1))
-      if (late === 'vencida') await setMark(cart.id, click, new Date(Date.now() - 1_000))
-      else await setMark(cart.id, crypto.randomUUID(), new Date(Date.now() + 60_000))
-      release()
-      const { result, txs } = await running
-      expect(result, late).toMatchObject({ error: true, status: 503 })
-      expect(txs, late).toHaveLength(0)
-      expect(calls, late).toHaveLength(0)
-      siteverified = []
-    }
-  })
-
-  test('dois cliques ao mesmo tempo no mesmo carrinho: o 2º recebe "em andamento" na hora, sem anti-robô; o 1º segue', async () => {
+  test('prazo ainda dentro (1 s antes do corte) → a tentativa é criada', async () => {
     const cart = await newCart()
     const release = holdTurnstile()
-    const first = initiateOn(cart, { ...PIX, click: crypto.randomUUID() })
+    const running = initiateOn(cart, { ...PIX, click: crypto.randomUUID() })
     await vi.waitFor(() => expect(siteverified).toHaveLength(1))
-    const second = await initiateOn(cart, { ...PIX, click: crypto.randomUUID() })
-    expect(second.result).toEqual(IN_PROGRESS_NO_REF)
-    expect(siteverified).toHaveLength(1)
+    const realNow = Date.now.bind(Date)
+    const offset = ATTEMPT_CUTOFF_MS - 1_000
+    vi.spyOn(Date, 'now').mockImplementation(() => realNow() + offset)
     release()
-    const { result, txs } = await first
+    const { result, txs } = await running
     expect(result).not.toHaveProperty('error')
     expect(txs).toHaveLength(1)
-  })
-
-  test('pedido recusado (anti-robô) também apaga a própria marca', async () => {
-    const cart = await newCart()
-    siteverify = async () => Response.json({ success: false })
-    const { result } = await initiateOn(cart, { ...PIX, click: crypto.randomUUID() })
-    expect(result).toMatchObject({ error: true, code: 'turnstile' })
-    expect((await markOf(cart.id))?.click ?? null).toBeNull()
   })
 
   test.each([
@@ -3350,54 +3298,58 @@ describe('marca de pagamento em andamento no carrinho (G10a-2)', () => {
     ['ausente', undefined],
     ['número', 123],
     ['UUID com espaço', ` ${crypto.randomUUID()}`],
-  ])(
-    'código do clique %s → 400 "Dados de pagamento inválidos.", sem marca e nada criado',
-    async (_, click) => {
-      const cart = await newCart()
-      const { result, txs } = await initiateOn(cart, { ...PIX, click })
-      expect(result).toMatchObject({
-        error: true,
-        status: 400,
-        message: 'Dados de pagamento inválidos.',
-      })
-      expect(txs).toHaveLength(0)
-      expect((await markOf(cart.id))?.click ?? null).toBeNull()
-    },
-  )
+  ])('código do clique %s → 400 "Dados de pagamento inválidos.", nada criado', async (_, click) => {
+    const cart = await newCart()
+    const { result, txs } = await initiateOn(cart, { ...PIX, click })
+    expect(result).toMatchObject({
+      error: true,
+      status: 400,
+      message: 'Dados de pagamento inválidos.',
+    })
+    expect(txs).toHaveLength(0)
+  })
 })
 
 /**
- * Decisão do dono (07/12/2026): pagar um Pix tira do carrinho só o que foi pago; o que entrou
- * depois fica para outra compra. A tentativa nova cobra só a sobra, e nunca de novo o que um
- * pagamento anterior já pagou (o carrinho é conferido de novo com a linha dele travada).
+ * D-0049: pago o Pix, o carrinho inteiro vira comprado e o que entrou depois vai para um
+ * carrinho novo da conta. Nunca se cobra de novo o que já foi pago: o carrinho comprado recusa a
+ * tentativa nova ("já comprado"), e a do carrinho novo cobra só a sobra.
  */
-describe('carrinho com sobra depois de um pagamento: a tentativa nova cobra só a sobra', () => {
+describe('carrinho comprado com sobra: a tentativa nova vai no carrinho novo e cobra só a sobra', () => {
   const restoreInventory = async (inventory: number | null | undefined) =>
     payload.update({ collection: 'products', id: productID, data: { inventory } })
+  /** Uma conta nova (a sobra só tem onde ficar num carrinho de conta). */
+  const newCustomer = () =>
+    payload.create({
+      collection: 'users',
+      data: {
+        email: `sobra-${Date.now()}-${Math.random()}@exemplo.com.br`,
+        password: 'senha-de-teste',
+        roles: ['customer'],
+      },
+    })
 
-  test('um Pix pago tirou 2 de 3 → a tentativa nova segue e cobra só 1 (não é "já comprado")', async () => {
+  test('um Pix de 2 é pago com 3 no carrinho → o carrinho comprado recusa ("já comprado"); o carrinho novo da conta tem 1 e a tentativa nele cobra 1', async () => {
     const { inventory } = await payload.findByID({ collection: 'products', id: productID })
     // Estoque próprio: os testes de cima deixam o do produto em qualquer valor.
     await restoreInventory(10)
     try {
-      const first = await initiate(PIX)
+      const owner = await newCustomer()
+      const cart = await payload.create({
+        collection: 'carts',
+        data: { customer: owner.id, items: [{ product: productID, quantity: 2 }], currency: 'BRL' },
+      })
+      const first = await initiateOn(cart, PIX)
       // id próprio: o MP falso devolve sempre o mesmo, e a liquidação acha a tentativa por ele.
       const old = await payload.update({
         collection: 'transactions',
         id: first.txs[0]!.id,
         data: { mercadopago: { ...first.txs[0]!.mercadopago, paymentId: `sobra-${Date.now()}` } },
       })
-      // Tentativa de antes da versão (nula = 0): paga pelo caminho normal, a versão sobe e a
-      // sobra pode ser paga (nunca recusada como "já comprado").
-      await payload.db.updateOne({
-        collection: 'transactions',
-        where: { id: { equals: old.id } },
-        data: { cartVersion: null },
-      })
       // O cliente pôs mais 1 depois do Pix; o Pix (de 2) é pago.
       await payload.update({
         collection: 'carts',
-        id: first.cart.id,
+        id: cart.id,
         data: { items: [{ product: productID, quantity: 3 }] },
       })
       await settlePayment(await createLocalReq({}, payload), {
@@ -3409,54 +3361,48 @@ describe('carrinho com sobra depois de um pagamento: a tentativa nova cobra só 
         external_reference: old.mercadopago!.reference!,
         payment_method_id: 'pix',
       } as PaymentResponse)
-      const cart = await payload.findByID({ collection: 'carts', id: first.cart.id, depth: 0 })
-      expect(cart.items?.map((i) => i.quantity)).toEqual([1])
-      const { result, txs } = await initiateOn(cart, PIX)
+      const bought = await payload.findByID({ collection: 'carts', id: cart.id, depth: 0 })
+      expect(bought.purchasedAt).toBeTruthy()
+      const again = await initiateOn(bought, PIX)
+      expect(again.result).toMatchObject({ error: true, status: 409, message: PURCHASED })
+      expect(calls).toHaveLength(1)
+
+      const found = await payload.find({
+        collection: 'carts',
+        depth: 0,
+        where: { and: [{ customer: { equals: owner.id } }, { purchasedAt: { exists: false } }] },
+      })
+      expect(found.docs).toHaveLength(1)
+      const left = found.docs[0]!
+      expect(left.items?.map((i) => i.quantity)).toEqual([1])
+      const { result, txs } = await initiateOn(left, PIX)
       expect(result).not.toHaveProperty('error')
-      const fresh = txs.find((t) => t.id !== old.id)!
-      expect(fresh.items?.map((i) => i.quantity)).toEqual([1])
-      // A tentativa nova nasce na versão de agora.
-      expect(fresh.cartVersion).toBe(1)
+      expect(txs).toHaveLength(1)
+      expect(txs[0]!.items?.map((i) => i.quantity)).toEqual([1])
     } finally {
       await restoreInventory(inventory)
     }
   })
 
-  test('o Pix anterior (de 2) vira pedido durante o pagamento novo e sobra 1 → 409 "total mudou" com o total da sobra; nada cobrado', async () => {
+  test('o Pix anterior vira pedido durante o pagamento novo → 409 "já comprado"; nada cobrado de novo', async () => {
     const { inventory } = await payload.findByID({ collection: 'products', id: productID })
     // Estoque próprio: os testes de cima deixam o do produto em qualquer valor.
     await restoreInventory(10)
     try {
       const { cart, old } = await stalePix(APPROVED)
-      await payload.update({
-        collection: 'carts',
-        id: cart.id,
-        data: { items: [{ product: productID, quantity: 3 }] },
-      })
-      const now = await payload.findByID({ collection: 'carts', id: cart.id, depth: 0 })
-      const { result, txs } = await initiateOn(now, CARD)
-      expect(result).toMatchObject({
-        error: true,
-        status: 409,
-        code: 'total_mudou',
-        details: { cents: PRICE_CENTS },
-      })
+      const { result, txs } = await initiateOn(cart, CARD)
+      expect(result).toMatchObject({ error: true, status: 409, message: PURCHASED })
       expect(calls).toHaveLength(1)
       expect(txs.map((t) => t.id)).toEqual([old.id])
-      expect(
-        (await payload.findByID({ collection: 'carts', id: cart.id, depth: 0 })).items?.map(
-          (i) => i.quantity,
-        ),
-      ).toEqual([1])
     } finally {
       await restoreInventory(inventory)
     }
   })
 
-  test('o carrinho muda entre a leitura e a criação da tentativa (um pagamento antigo saiu dele) → 409 "total mudou"; nada criado nem cobrado', async () => {
+  test('o carrinho muda entre a leitura e a criação da tentativa (outra aba) → 409 "total mudou"; nada criado nem cobrado', async () => {
     const { cart, old } = await stalePix(PIX_PENDING)
     cancelPaid = async (id) => {
-      // No meio do pagamento novo: o carrinho perde 1 (como o webhook de outro pagamento).
+      // No meio do pagamento novo: o carrinho perde 1 (a cliente mudou em outra aba).
       await payload.db.updateOne({
         collection: 'carts',
         where: { id: { equals: cart.id } },
@@ -3485,62 +3431,4 @@ describe('carrinho com sobra depois de um pagamento: a tentativa nova cobra só 
     expect(calls).toHaveLength(1)
     expect(txs.map((t) => t.id)).toEqual([old.id])
   })
-
-  test('a tentativa nasce com a versão do carrinho; carrinho sem versão (nulo) → 0', async () => {
-    const { result, txs } = await initiate(PIX)
-    expect(result).not.toHaveProperty('error')
-    expect(txs[0]!.cartVersion).toBe(0)
-  })
-
-  test.each([
-    ['os dois sem versão (carrinho e pagamento de antes da regra)', null, null],
-    ['os dois na versão 0', 0, 0],
-    ['pagamento nulo e carrinho 0', null, 0],
-    ['pagamento 0 e carrinho nulo', 0, null],
-    ['os dois na versão 2', 2, 2],
-  ])(
-    'pagamento aprovado sem ter passado pela liquidação e carrinho intocado (%s) → 409 "já comprado", nada cobrado',
-    async (_, paidVersion, cartVersion) => {
-      const first = await initiate(PIX)
-      const old = first.txs[0]!
-      await payload.db.updateOne({
-        collection: 'transactions',
-        where: { id: { equals: old.id } },
-        data: { status: 'succeeded', cartVersion: paidVersion },
-      })
-      await payload.db.updateOne({
-        collection: 'carts',
-        where: { id: { equals: first.cart.id } },
-        data: { checkoutVersion: cartVersion },
-      })
-      const { result, txs } = await initiateOn(first.cart, PIX)
-      expect(result).toMatchObject({ error: true, status: 409, message: PURCHASED })
-      expect(calls).toHaveLength(1)
-      expect(txs.map((t) => t.id)).toEqual([old.id])
-    },
-  )
-
-  test.each([
-    ['pagamento de antes da regra (nulo) e carrinho já na 1', null, 1],
-    ['pagamento na 0 e carrinho na 1', 0, 1],
-    ['pagamento na 1 e carrinho na 2', 1, 2],
-  ])(
-    'pagamento aprovado numa versão anterior à do carrinho (%s) → a tentativa nova segue',
-    async (_, paidVersion, cartVersion) => {
-      const first = await initiate(PIX)
-      const old = first.txs[0]!
-      await payload.db.updateOne({
-        collection: 'transactions',
-        where: { id: { equals: old.id } },
-        data: { status: 'succeeded', cartVersion: paidVersion },
-      })
-      await payload.db.updateOne({
-        collection: 'carts',
-        where: { id: { equals: first.cart.id } },
-        data: { checkoutVersion: cartVersion },
-      })
-      const { result } = await initiateOn(first.cart, PIX)
-      expect(result).not.toHaveProperty('error')
-    },
-  )
 })

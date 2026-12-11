@@ -462,7 +462,6 @@ describe('fetchCheckoutAttempt', () => {
       { estado: 'encontrada', reference: REF },
       { estado: 'encontrada', reference: REF },
     ],
-    [{ estado: 'processando' }, { estado: 'processando' }],
     [
       { estado: 'comprado', reference: REF },
       { estado: 'comprado', reference: REF },
@@ -478,6 +477,8 @@ describe('fetchCheckoutAttempt', () => {
     ['encontrada sem referência', { estado: 'encontrada' }],
     ['comprado sem referência', { estado: 'comprado' }],
     ['estado desconhecido', { estado: 'paga' }],
+    // D-0049: a marca de "em andamento" saiu do carrinho, e a rota não responde mais isso.
+    ['"processando", que a rota não responde mais', { estado: 'processando' }],
     ['não é objeto', ['nenhuma']],
   ])('%s → null (a tela não conclui nada)', async (_, reply) => {
     json(reply)

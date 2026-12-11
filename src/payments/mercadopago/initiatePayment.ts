@@ -10,10 +10,10 @@ import { z } from 'zod'
 
 import { lockCart } from '@/collections/Carts/lockCart'
 import { unitsByItem } from '@/lib/cart/itemUnits'
-import { versionOf } from '@/fields/checkoutVersion'
 import { brand } from '@/lib/brand'
 import { cpfSchema } from '@/lib/brFields'
 import { clickSchema, contactSchema, deliverySchema, emailSchema } from '@/lib/checkout/contract'
+import { ATTEMPT_CUTOFF_MS } from '@/lib/checkout/deadline'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { shippingDays, shippingForCharge } from '@/lib/checkout/shippingCharge'
@@ -27,7 +27,6 @@ import { verifyTurnstile } from '@/lib/turnstile'
 import type { Cart, Transaction } from '@/payload-types'
 
 import { cartCharge, chargeFor, INSTALLMENTS_UNAVAILABLE, PaymentError, PURCHASED } from './amount'
-import { claimInFlight, releaseInFlight, renewInFlight } from './inFlight'
 import type {
   MercadoPagoGateway,
   GatewayCreateInput,
@@ -106,7 +105,7 @@ const inputSchema = z.object({
   // Identificação do aparelho (script de segurança do MP): nunca bloqueia. Inválida ou
   // acima do teto é descartada e o pagamento segue sem ela.
   deviceId: z.string().max(ID_MAX).optional().catch(undefined),
-  // O código do clique (UUID da tela): a marca de "em andamento" e o "Conferir" (G10a-2).
+  // O código do clique (UUID da tela): gravado na tentativa, o "Conferir" a acha por ele (G10a-2).
   click: clickSchema,
 })
 
@@ -345,9 +344,9 @@ const totalChanged = (cents: number) =>
   )
 
 /**
- * Um pagamento do carrinho virou pedido agora: comprado inteiro → 409 "já comprado"; com
- * sobra (o que entrou depois do Pix pago fica no carrinho, decisão do dono de 07/12/2026) →
- * 409 `total_mudou` com o total da sobra, e a tela relê o carrinho. Nunca cobra de novo o
+ * O carrinho não é mais o que ia ser cobrado: comprado (um pagamento dele virou pedido agora;
+ * o que entrou depois foi para um carrinho novo, D-0049) → 409 "já comprado"; mudado em outra
+ * aba → 409 `total_mudou` com o total de agora, e a tela relê o carrinho. Nunca cobra de novo o
  * que foi pago.
  */
 async function purchasedOrChanged(
@@ -374,7 +373,7 @@ const sameItems = (
 /**
  * Um pagamento do carrinho virou pedido agora: os outros Pix abertos dele são cancelados "se
  * der" (ninguém paga duas vezes); o que falhar vai para o log, e a resposta é sempre 409
- * (`purchasedOrChanged`: "já comprado", ou "total mudou" com a sobra).
+ * (`purchasedOrChanged`: "já comprado").
  */
 async function refusePurchased(
   req: PayloadRequest,
@@ -553,60 +552,59 @@ async function settlePreviousAttempts(
   return new Set(attempts.map((tx) => tx.id))
 }
 
+/** O prazo do servidor para criar a tentativa passou (`ATTEMPT_CUTOFF_MS`): nada é cobrado. */
+const LATE = 'Não foi possível iniciar o pagamento. Tente de novo.'
+
 /**
  * Cria a transação da tentativa com o carrinho travado (`lockCart`, até o commit):
  * duas tentativas do mesmo carrinho ao mesmo tempo passam uma por vez, e a 2ª vê
- * a 1ª. Recusa se o carrinho já foi comprado (o webhook pode ter
- * aprovado outra tentativa agora há pouco) ou se há tentativa em andamento:
+ * a 1ª. Recusa se o carrinho já foi comprado (o webhook pode ter aprovado outra
+ * tentativa agora há pouco; D-0049: comprado é só o `purchasedAt`), se ele mudou desde
+ * a cobrança calculada (`purchasedOrChanged`), se passou o prazo do pedido
+ * (`ATTEMPT_CUTOFF_MS`: a tela pode ter desistido) ou se há tentativa em andamento:
  * sendo liquidada ou cartão enviado ao MP (em análise, ou ainda sem resposta
- * gravada) → 409 "sendo confirmado"; Pix sem resposta do MP → 409 "em andamento". Pix com QR mostrado que o `settlePreviousAttempts`
- * já olhou (vencido que o MP não cancelou) não impede; um que ele não viu (outra
- * aba o criou depois da leitura) ainda pode ser pago → 409 "em andamento": nunca
- * dois Pix pagáveis.
+ * gravada) → 409 "sendo confirmado"; Pix sem resposta do MP (a tentativa pendente é a
+ * marca de "em andamento") → 409 "em andamento". Pix com QR mostrado que o
+ * `settlePreviousAttempts` já olhou (vencido que o MP não cancelou) não impede; um que ele
+ * não viu (outra aba o criou depois da leitura) ainda pode ser pago → 409 "em andamento":
+ * nunca dois Pix pagáveis.
  */
 async function createAttempt(
   req: PayloadRequest,
   cartID: number | string,
   settled: Set<number>,
+  receivedAt: number,
   data: RequiredDataFromCollectionSlug<'transactions'>,
 ): Promise<Transaction> {
   const { payload } = req
   const shouldCommit = await initTransaction(req)
   try {
-    if (!(await lockCart(req, cartID))) throw new PaymentError(PURCHASED, 409)
-    // Com a linha travada, o carrinho ainda é o que vai ser cobrado? Um pagamento anterior que
-    // virou pedido no meio (webhook) tirou dele o que pagou: cobrar o retrato de antes cobraria
-    // de novo. Uma compra já paga com sobra no carrinho não impede: cobra-se a sobra.
-    const current = await payload.db.findOne<Cart>({
-      collection: 'carts',
-      where: { id: { equals: cartID } },
-      req,
-    })
+    const current = await lockCart(req, cartID)
     if (!current) throw new PaymentError(PURCHASED, 409)
-    // Um pagamento aprovado na versão de agora do carrinho não passou pela liquidação (ela sobe
-    // a versão em todo pedido normal): o carrinho foi pago e nada saiu dele → "já comprado",
-    // nunca cobrar de novo (nulo = 0 nos dois lados; decisão do dono, 07/12/2026).
-    const version = versionOf(current.checkoutVersion)
-    const docs = await attemptsOf(req, cartID, ['pending', 'processing', 'succeeded'])
-    if (docs.some((tx) => tx.status === 'succeeded' && versionOf(tx.cartVersion) === version)) {
-      throw new PaymentError(PURCHASED, 409)
-    }
-    if (!sameItems(current.items ?? [], data.items ?? [])) {
+    // Com a linha travada, o carrinho ainda é o que vai ser cobrado (outra aba pode tê-lo
+    // mudado depois da conta)? Lido de novo: o da trava pode vir sem os itens.
+    const items = (
+      await payload.db.findOne<Cart>({
+        collection: 'carts',
+        where: { id: { equals: cartID } },
+        req,
+      })
+    )?.items
+    if (!sameItems(items ?? [], data.items ?? [])) {
       throw await purchasedOrChanged(req, cartID)
     }
-    const open = docs.filter((tx) => tx.status !== 'succeeded')
+    const open = await attemptsOf(req, cartID, ['pending', 'processing', 'succeeded'])
+    // Defesa: a tentativa paga e o `purchasedAt` são gravados juntos (`settlePayment`); paga com
+    // o carrinho aberto seria um estado quebrado, e na dúvida não se cobra de novo.
+    if (open.some((tx) => tx.status === 'succeeded')) throw new PaymentError(PURCHASED, 409)
     // A recusa aponta para a tentativa que a causou.
     const confirmingTx = open.find((tx) => tx.status === 'processing' || isCard(tx))
     if (confirmingTx) throw confirming(confirmingTx.mercadopago?.reference)
     const ongoingTx = open.find((tx) => !tx.mercadopago?.paymentId || !settled.has(tx.id))
     if (ongoingTx) throw inProgress(ongoingTx.mercadopago?.reference)
+    if (Date.now() - receivedAt > ATTEMPT_CUTOFF_MS) throw new PaymentError(LATE, 503)
 
-    const transaction = await payload.create({
-      collection: 'transactions',
-      // A versão do carrinho em que a tentativa nasce (src/fields/checkoutVersion.ts).
-      data: { ...data, cartVersion: version },
-      req,
-    })
+    const transaction = await payload.create({ collection: 'transactions', data, req })
     if (shouldCommit) await commitTransaction(req)
     return transaction
   } catch (error) {
@@ -631,6 +629,8 @@ export const initiatePayment =
   (gateway: () => MercadoPagoGateway, checkoutDeps: () => CheckoutDeps): Initiate =>
   async ({ data, req, transactionsSlug }) => {
     const { payload } = req
+    // A chegada do pedido: a tentativa só é criada até `ATTEMPT_CUTOFF_MS` depois dela.
+    const receivedAt = Date.now()
     // Referência da tentativa, não o id da transação: dev e o banco de teste usam as
     // mesmas credenciais do MP e geram os mesmos ids seriais.
     const reference = crypto.randomUUID()
@@ -638,8 +638,6 @@ export const initiatePayment =
     let paymentSent = false // createPayment chamado: daqui em diante o pagamento pode existir
     let paymentCreated = false
     let method: 'pix' | 'card' | undefined
-    /** O clique cuja marca de "em andamento" este pedido tomou (apagada no fim). */
-    let claimed: string | undefined
     try {
       // Mensagem padrão só desta validação (o locale global do zod fica como está).
       const parsed = inputSchema.safeParse(req.data, { error: () => INVALID_INPUT })
@@ -650,11 +648,6 @@ export const initiatePayment =
       if (!emailSchema.safeParse(data.customerEmail).success) {
         throw new PaymentError('Informe um e-mail válido para receber o pedido.')
       }
-      // A marca de "em andamento" no começo, antes do anti-robô, do frete e de tudo no MP
-      // (G10a-2): o "Conferir" da tela enxerga este pedido desde já. Outro clique em curso no
-      // mesmo carrinho → "em andamento", sem tocar na marca dele.
-      if (!(await claimInFlight(payload, data.cart.id, parsed.data.click))) throw inProgress(null)
-      claimed = parsed.data.click
       // Turnstile antes de ler o carrinho e de falar com o MP: robô não gasta nada além disso.
       const deps = checkoutDeps()
       const human = await verifyTurnstile(parsed.data.turnstileToken, clientAddress(req.headers), {
@@ -692,13 +685,8 @@ export const initiatePayment =
       const client = gateway() // sem Access Token: para aqui, antes de criar a transação
       // Depois do frete (recusado não cancela o Pix que o cliente ainda pode pagar).
       const settled = await settlePreviousAttempts(req, data.cart.id, client)
-      // A marca ainda vale para este clique? Vencida no caminho longo (várias tentativas
-      // anteriores) ou tomada por outro clique: a tela já desistiu, nada é cobrado.
-      if (!(await renewInFlight(payload, data.cart.id, parsed.data.click))) {
-        throw new PaymentError('Não foi possível iniciar o pagamento. Tente de novo.', 503)
-      }
 
-      const transaction = await createAttempt(req, data.cart.id, settled, {
+      const transaction = await createAttempt(req, data.cart.id, settled, receivedAt, {
         ...(req.user ? { customer: req.user.id } : { customerEmail: data.customerEmail }),
         amount: amountCents,
         currency: 'BRL',
@@ -933,8 +921,5 @@ export const initiatePayment =
             ? 'Não foi possível confirmar o pagamento. Aguarde um instante e tente de novo.'
             : 'Não foi possível iniciar o pagamento. Tente de novo.',
       }
-    } finally {
-      // Com a tentativa gravada (ou nada a cobrar), a marca sai; só a deste clique.
-      if (claimed) await releaseInFlight(payload, data.cart.id, claimed)
     }
   }

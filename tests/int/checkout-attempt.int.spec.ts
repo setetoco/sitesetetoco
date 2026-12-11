@@ -13,8 +13,9 @@ import { shippingData } from '../helpers/shippingData'
 /**
  * G10a-2 (decisões do dono de 06 e 07/12/2026): o "Conferir" da tela, depois de um "Pagar"
  * sem resposta, pergunta pelo código do clique (`POST /checkout/tentativa`). A tentativa
- * daquele clique → a referência dela (a tela acompanha pelo estado da compra); a marca de
- * "em andamento" daquele clique, válida → "processando"; senão, "nenhuma". Uma tentativa de
+ * daquele clique → a referência dela (a tela acompanha pelo estado da compra); o carrinho já
+ * pago → a tentativa que o comprou; senão, "nenhuma" (D-0049: sem marca no carrinho, a tela
+ * segue perguntando até o prazo do clique). Uma tentativa de
  * outro clique (uma recusa de antes) nunca responde pelo clique de agora. Mesmo acesso da
  * rota do Pix aberto: convidado pelo segredo, conta pelo dono logado; senão 404.
  */
@@ -109,12 +110,12 @@ async function attempt(
   cart: Cart,
   click: string,
   status: 'pending' | 'succeeded' | 'failed' = 'pending',
-  /** A versão do carrinho em que nasceu e, paga, se o pedido dela é um pagamento em dobro. */
-  opts: { cartVersion?: number; double?: boolean } = {},
+  /** Paga: se o pedido dela é um pagamento em dobro. */
+  opts: { double?: boolean } = {},
 ) {
   const reference = crypto.randomUUID()
   const order =
-    status === 'succeeded' && opts.cartVersion !== undefined
+    status === 'succeeded'
       ? await payload.create({
           collection: 'orders',
           data: {
@@ -129,7 +130,6 @@ async function attempt(
   await payload.create({
     collection: 'transactions',
     data: {
-      ...(opts.cartVersion !== undefined ? { cartVersion: opts.cartVersion } : {}),
       ...(order ? { order: order.id } : {}),
       customerEmail: 'cliente@exemplo.com.br',
       amount: 5000,
@@ -143,13 +143,6 @@ async function attempt(
   })
   return reference
 }
-
-const setMark = (cart: Cart, click: string, untilMs: number) =>
-  payload.db.updateOne({
-    collection: 'carts',
-    where: { id: { equals: cart.id } },
-    data: { checkoutInFlight: { click, until: new Date(untilMs).toISOString() } },
-  })
 
 const answer = async (response: Response) => ({
   status: response.status,
@@ -212,7 +205,7 @@ describe('POST /checkout/tentativa', () => {
 
   // /code-review do G10a-2b: o clique de agora vem antes. Um cartão deste clique ainda em
   // cobrança nunca é escondido atrás da Confirmação de outra tentativa.
-  test('carrinho já pago, mas com a tentativa deste clique ou a marca dele valendo → a deste clique ("encontrada" / "processando"), não "comprado"', async () => {
+  test('carrinho já pago, mas com a tentativa deste clique → a deste clique ("encontrada"), não "comprado"', async () => {
     const { cart, secret } = await newCart()
     await attempt(cart, crypto.randomUUID(), 'succeeded')
     await payload.db.updateOne({
@@ -226,35 +219,27 @@ describe('POST /checkout/tentativa', () => {
       estado: 'encontrada',
       reference: mine,
     })
-    const marked = crypto.randomUUID()
-    await setMark(cart, marked, Date.now() + 60_000)
-    expect((await answer(await post({ cartID: cart.id, secret, click: marked }))).body).toEqual({
-      estado: 'processando',
-    })
   })
 
-  // Carrinho parcial (dono, 07/12/2026): várias compras normais no mesmo carrinho; a que o
-  // comprou é a da última versão (a versão sobe a cada pedido normal), nunca a em dobro.
-  test('compra parcial antes e a da sobra fechou o carrinho → "comprado" com a da sobra, não a mais antiga nem a em dobro', async () => {
+  // D-0049: só uma tentativa compra o carrinho; as outras pagas são em dobro, mesmo criadas antes.
+  test('a em dobro foi criada antes da que comprou o carrinho → "comprado" com a que comprou, nunca a em dobro', async () => {
     const { cart, secret } = await newCart()
-    const partial = await attempt(cart, crypto.randomUUID(), 'succeeded', { cartVersion: 0 })
-    await attempt(cart, crypto.randomUUID(), 'succeeded', { cartVersion: 1, double: true })
-    const last = await attempt(cart, crypto.randomUUID(), 'succeeded', { cartVersion: 1 })
+    await attempt(cart, crypto.randomUUID(), 'succeeded', { double: true })
+    const bought = await attempt(cart, crypto.randomUUID(), 'succeeded')
     await payload.db.updateOne({
       collection: 'carts',
       where: { id: { equals: cart.id } },
-      data: { purchasedAt: new Date().toISOString(), checkoutVersion: 2 },
+      data: { purchasedAt: new Date().toISOString() },
     })
-    expect(partial).not.toBe(last)
     expect(
       (await answer(await post({ cartID: cart.id, secret, click: crypto.randomUUID() }))).body,
-    ).toEqual({ estado: 'comprado', reference: last })
+    ).toEqual({ estado: 'comprado', reference: bought })
   })
 
   test('duas tentativas pagas (a 2ª, pagamento em dobro) → "comprado" com a 1ª, a que comprou o carrinho', async () => {
     const { cart, secret } = await newCart()
     const first = await attempt(cart, crypto.randomUUID(), 'succeeded')
-    await attempt(cart, crypto.randomUUID(), 'succeeded')
+    await attempt(cart, crypto.randomUUID(), 'succeeded', { double: true })
     await payload.db.updateOne({
       collection: 'carts',
       where: { id: { equals: cart.id } },
@@ -283,39 +268,6 @@ describe('POST /checkout/tentativa', () => {
     expect(
       (await answer(await post({ cartID: cart.id, secret, click: crypto.randomUUID() }))).body,
     ).toEqual({ estado: 'comprado', reference: first })
-  })
-
-  test('marca válida do clique, sem tentativa ainda → "processando"', async () => {
-    const { cart, secret } = await newCart()
-    const click = crypto.randomUUID()
-    await setMark(cart, click, Date.now() + 60_000)
-    expect((await answer(await post({ cartID: cart.id, secret, click }))).body).toEqual({
-      estado: 'processando',
-    })
-  })
-
-  test('a tentativa vale mais que a marca: com as duas, "encontrada"', async () => {
-    const { cart, secret } = await newCart()
-    const click = crypto.randomUUID()
-    await setMark(cart, click, Date.now() + 60_000)
-    const reference = await attempt(cart, click)
-    expect((await answer(await post({ cartID: cart.id, secret, click }))).body).toEqual({
-      estado: 'encontrada',
-      reference,
-    })
-  })
-
-  test.each([
-    ['vencida', (click: string) => ({ click, until: Date.now() - 1_000 })],
-    ['de outro clique', () => ({ click: crypto.randomUUID(), until: Date.now() + 60_000 })],
-  ])('marca %s → "nenhuma"', async (_, mark) => {
-    const { cart, secret } = await newCart()
-    const click = crypto.randomUUID()
-    const { click: marked, until } = mark(click)
-    await setMark(cart, marked, until)
-    expect((await answer(await post({ cartID: cart.id, secret, click }))).body).toEqual({
-      estado: 'nenhuma',
-    })
   })
 
   test('convidado com o segredo errado, ou o segredo de outro carrinho → 404', async () => {

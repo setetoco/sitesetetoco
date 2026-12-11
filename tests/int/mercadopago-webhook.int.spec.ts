@@ -296,7 +296,7 @@ describe('webhook do Mercado Pago: assinatura', () => {
 })
 
 describe('webhook do Mercado Pago: liquidação', () => {
-  test('aprovado → 1 pedido com os itens da transação; do carrinho sai só o que foi pago; estoque baixado', async () => {
+  test('aprovado → 1 pedido com os itens da transação (a foto); o carrinho vira comprado; estoque baixado', async () => {
     const id = nextId()
     const before = await stock(productID)
     const { tx, cart } = await pending(id, { quantity: 2 })
@@ -323,11 +323,10 @@ describe('webhook do Mercado Pago: liquidação', () => {
     ).toEqual([{ product: productID, quantity: 2 }])
     expect(orders.docs[0]!.stockIssue ?? null).toBeNull()
     expect(after.order).toBe(orders.docs[0]!.id)
-    // Decisão do dono (07/12/2026): pagou 2 de 9 → ficam 7, no carrinho aberto (antes, o
-    // carrinho inteiro virava comprado e as 7 sumiam sem pagamento).
-    const left = await payload.findByID({ collection: 'carts', id: cart.id, depth: 0 })
-    expect(left.purchasedAt ?? null).toBeNull()
-    expect(left.items?.map((i) => i.quantity)).toEqual([7])
+    // D-0049: o carrinho inteiro vira comprado; a sobra (7) vai para um carrinho novo da conta
+    // (tests/int/cart-consumption.int.spec.ts).
+    const bought = await payload.findByID({ collection: 'carts', id: cart.id, depth: 0 })
+    expect(bought.purchasedAt).toBeTruthy()
     expect(await stock(productID)).toBe(before! - 2)
   })
 
@@ -909,41 +908,6 @@ describe('webhook do Mercado Pago: pagamento em dobro do mesmo carrinho', () => 
     const kept = (await ordersFor(b.tx.id)).docs[0]!
     expect(error).toHaveBeenCalledWith(
       expect.objectContaining({ msg: DOUBLE_CHARGE, firstOrderID: kept.id, firstPaymentId: pB }),
-    )
-  })
-
-  // Lote de Minors do fechamento (07/12/2026, dinheiro: guia o reembolso): com uma compra parcial
-  // antes, a "compra que vale" é a da mesma versão do carrinho, não o pedido mais antigo dele.
-  test('compra parcial antes, depois 2 cobranças da sobra → o alerta aponta a compra da sobra, não a parcial', async () => {
-    const own = await product(5)
-    const cart = await payload.create({
-      collection: 'carts',
-      data: { items: [{ product: own, quantity: 2 }], currency: 'BRL' },
-    })
-    const [pPartial, pKept, pDouble] = [nextId(), nextId(), nextId()]
-    // A 1ª compra paga 1 das 2 unidades (versão 0 → 1, sobra 1).
-    await pending(pPartial, { cart, product: own })
-    await notify(pPartial)
-    // As 2 tentativas da sobra nascem na versão 1.
-    const kept = await pending(pKept, { cart, product: own })
-    const double = await pending(pDouble, { cart, product: own })
-    for (const tx of [kept.tx, double.tx]) {
-      await payload.db.updateOne({
-        collection: 'transactions',
-        where: { id: { equals: tx.id } },
-        data: { cartVersion: 1 },
-      })
-    }
-    await notify(pKept)
-    const error = vi.spyOn(payload.logger, 'error')
-    await notify(pDouble)
-    const keptOrder = (await ordersFor(kept.tx.id)).docs[0]!
-    expect(error).toHaveBeenCalledWith(
-      expect.objectContaining({
-        msg: DOUBLE_CHARGE,
-        firstOrderID: keptOrder.id,
-        firstPaymentId: pKept,
-      }),
     )
   })
 

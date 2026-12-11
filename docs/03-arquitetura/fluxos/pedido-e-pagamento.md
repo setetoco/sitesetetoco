@@ -23,7 +23,6 @@ Mexer em qualquer um destes é mudança de pagamento (revisão com `/code-review
 | `src/payments/mercadopago/webhook.ts` | `POST /api/payments/mercadopago/webhooks` |
 | `src/payments/mercadopago/client.ts`, `src/payments/mercadopago/orderMapping.ts` | Cliente da API de Orders e a tradução de/para ela |
 | `src/payments/mercadopago/amount.ts` | Valor dos produtos e do total |
-| `src/payments/mercadopago/inFlight.ts` | Marca de "pagamento em andamento" do carrinho |
 | `src/payments/mercadopago/initiateGuard.ts` | Limite por IP e teto de 16 KB no corpo do `initiate` |
 | `src/lib/checkout/` | Contrato da tela, frete cobrado, estado da compra, impressão do checkout, prazos |
 | `src/lib/payment.ts` | Desconto do Pix, parcelas, validade do Pix |
@@ -57,17 +56,14 @@ sequenceDiagram
   participant MP as Mercado Pago
   T->>S: POST initiate (carrinho, entrega, contato, frete visto, total visto, clique, token anti-robô)
   S->>S: valida o corpo (Zod) e o e-mail
-  S->>DB: toma a marca "em andamento" do carrinho (claimInFlight)
   S->>S: confere o Turnstile
   S->>DB: produtos e preços do banco (cartCharge)
   S->>S: total diferente do visto? 409 total_mudou
   S->>S: recota o frete (shippingForCharge)
   S->>MP: resolve as tentativas anteriores do carrinho (settlePreviousAttempts)
-  S->>DB: renova a marca (renewInFlight)
-  S->>DB: trava o carrinho e cria a tentativa pending (createAttempt)
+  S->>DB: trava o carrinho e cria a tentativa pending, até ATTEMPT_CUTOFF_MS da chegada (createAttempt)
   S->>MP: cria a order (chave de idempotência = referência)
   S->>DB: grava o id do pagamento, só se ainda pending (updatePending)
-  S->>DB: solta a marca (releaseInFlight, no finally: também no erro)
   S-->>T: referência, status e, no Pix, o QR
 ```
 
@@ -82,14 +78,14 @@ Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code
 | Corpo inválido, e-mail inválido, carrinho vazio, quantidade inválida, variação não escolhida ou parcelas indisponíveis | 400 | — |
 | Carrinho não encontrado | 404 | — |
 | Anti-robô recusou | 403 | `turnstile` |
-| Outro clique já em andamento no carrinho | 409 | `em_andamento` |
+| Outra tentativa do carrinho em andamento (a tentativa pendente é a marca, D-0049) | 409 | `em_andamento` |
 | Total dos produtos mudou | 409 | `total_mudou` |
 | Item fora de venda ou sem estoque | 409 | — |
 | Frete: item não cotável, serviço sumiu, preço ou prazo mudou, cidade não bate com o CEP, Melhor Envio fora | 409, 409, 409, 400, 503 | `itens`, `frete_indisponivel`, `frete_mudou`, `endereco_cep`, `frete_fora` |
 | Carrinho já comprado | 409 | — |
 | Cartão anterior ainda em cobrança | 409 | `confirmando` |
 | Tentativa anterior sem resposta do Mercado Pago, ou aprovada lá sem pedido aqui | 503 | — |
-| Sem o token de acesso do Mercado Pago, ou a marca do clique venceu ou foi tomada no caminho | 503 | — |
+| Sem o token de acesso do Mercado Pago, ou passou de `ATTEMPT_CUTOFF_MS` antes de criar a tentativa | 503 | — |
 | Pix anterior não pôde ser cancelado | 503 | `pix_cancelamento` |
 | Cartão enviado sem resposta definitiva | 502 | `confirmando` (a tela espera, nunca "tente de novo") |
 | Pix sem resposta, ou erro antes do Mercado Pago | 502 | — (pode tentar de novo) |
@@ -132,14 +128,14 @@ Busca vazia depois de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`) fecha a tentativa como
 
 1. O valor pago bate com a tentativa (`amountMatches`); senão, nada é criado e vai erro ao log.
 2. Toma a tentativa: `pending` ou `failed` sem pedido vira `processing`. O segundo aviso não passa.
-3. Trava o carrinho (`lockCart`) e tira dele só o que foi pago (`settleCart`). Nada sobrou: o carrinho vira comprado. A versão do carrinho sobe.
+3. Trava o carrinho (`lockCart`) e o compra inteiro (`settleCart`, D-0049). O que ele tem além da foto da tentativa (o que entrou depois) vai para um carrinho novo da mesma conta.
 4. Baixa o estoque item a item, sem nunca ficar negativo, na ordem (coleção, id) para não travar o Postgres (`takeStock`).
 5. Cria o pedido com os itens, a entrega, o frete e o contato da tentativa, e fecha a tentativa como `succeeded`.
 
 | Caso | O que acontece | Marca no pedido |
 | --- | --- | --- |
 | Faltou estoque | Desfaz as baixas daquele pedido | `STOCK_ISSUE` (`sem estoque — reembolsar`) |
-| Carrinho já comprado, ou a versão dele subiu depois da tentativa | Não mexe no carrinho nem no estoque | `DOUBLE_PAYMENT` (`pagamento em dobro — reembolsar`) |
+| Carrinho já comprado (outro pagamento dele virou pedido antes) | Não mexe em carrinho nem em estoque | `DOUBLE_PAYMENT` (`pagamento em dobro — reembolsar`) |
 
 As marcas ficam em `src/lib/orderIssue.ts` e aparecem no topo do pedido no painel (`src/components/admin/StockIssueAlert.tsx`). O reembolso é manual até a etapa 15.
 
@@ -147,12 +143,12 @@ As marcas ficam em `src/lib/orderIssue.ts` e aparecem no topo do pedido no paine
 
 | Proteção | Onde |
 | --- | --- |
-| Marca de "em andamento" por clique no carrinho, com validade de `PAYMENT_DEADLINE_MS` | `src/payments/mercadopago/inFlight.ts`, `src/fields/checkoutInFlight.ts` |
+| A tentativa pendente é a marca de "em andamento"; nenhuma tentativa nova depois de `ATTEMPT_CUTOFF_MS` da chegada do pedido | `createAttempt`, `src/lib/checkout/deadline.ts` |
 | Carrinho travado ao criar a tentativa e ao liquidar | `lockCart` em `src/collections/Carts/lockCart.ts` |
 | Tentativas anteriores resolvidas antes de cobrar de novo; Pix aberto cancelado | `settlePreviousAttempts`, `cancelPix` |
 | Chave de idempotência = referência da tentativa | `createPayment` em `src/payments/mercadopago/client.ts` |
-| Versão do carrinho | `src/fields/checkoutVersion.ts` |
-| Edição do carrinho travada durante a liquidação | `lockCartEdits` em `src/collections/Carts/lockCartEdits.ts` |
+| Carrinho comprado de uma vez só, com a tentativa paga (D-0049) | `settleCart` em `src/payments/mercadopago/settle.ts` |
+| Edição do carrinho travada durante a liquidação; carrinho comprado não aceita edição | `lockCartEdits` em `src/collections/Carts/lockCartEdits.ts` |
 | Carrinho com tentativa não se apaga nem se junta à conta no login | `refuseDeleteWithTransactions`, `refuseMergeWithPayment` |
 | Pix reaberto só com a mesma impressão do checkout | `checkoutFingerprint` em `src/lib/checkout/fingerprint.ts`, rota `/checkout/pix-aberto` |
 | "Conferir" da tela depois de um "Pagar" sem resposta | Rota `/checkout/tentativa` |
@@ -161,7 +157,9 @@ As marcas ficam em `src/lib/orderIssue.ts` e aparecem no topo do pedido no paine
 
 | Prazo | Valor | Onde |
 | --- | --- | --- |
-| Espera da tela pelo `initiate` e validade da marca | 100 s | `PAYMENT_DEADLINE_MS` em `src/lib/checkout/deadline.ts` |
+| Espera da tela pelo `initiate` | 100 s | `PAYMENT_DEADLINE_MS` em `src/lib/checkout/deadline.ts` |
+| Último momento para criar a tentativa, contado da chegada do pedido | 90 s | `ATTEMPT_CUTOFF_MS` |
+| "Conferir" da tela sem achar nada, antes de concluir | 10 s | `CHECK_WINDOW_MS` |
 | Criar order (3 chamadas de 7 s) | até 25 s | `CREATE_BUDGET_MS` em `src/payments/mercadopago/client.ts` |
 | Ler ou buscar order | até 21 s | `READ_BUDGET_MS` |
 | Cancelar order | até 10 s | `CANCEL_BUDGET_MS` |

@@ -510,7 +510,7 @@ test.describe('Pagamento do checkout', () => {
 
   // G10a-2 (decisões do dono de 03, 06 e 07/12/2026): o "Pagar" cuja resposta se perde. A
   // tela nunca diz "tente de novo" no cartão: "Conferir" pergunta pela tentativa do clique.
-  test('Cartão: envio lento → "Ainda processando"; resposta perdida → a mensagem e "Conferir", sem o Brick; o pedido ainda em andamento → "Ainda processando"; achou → a Confirmação; axe 1440 e 320 px', async ({
+  test('Cartão: envio lento → "Ainda processando"; resposta perdida → a mensagem e "Conferir", sem o Brick; a tentativa ainda não gravada → segue conferindo; achou → a Confirmação; axe 1440 e 320 px', async ({
     page,
   }, testInfo) => {
     test.setTimeout(120_000)
@@ -523,7 +523,7 @@ test.describe('Pagamento do checkout', () => {
       await new Promise((resolve) => setTimeout(resolve, 14_000))
       await route.abort('failed')
     })
-    let attempt: Record<string, unknown> = { estado: 'processando' }
+    let attempt: Record<string, unknown> = { estado: 'nenhuma' }
     const asked: Record<string, unknown>[] = []
     await page.route('**/checkout/tentativa', (route) => {
       asked.push(route.request().postDataJSON())
@@ -573,9 +573,10 @@ test.describe('Pagamento do checkout', () => {
     await check('cartao-resposta-perdida')
 
     await conferir.click()
-    await expect(panel.getByText(STILL)).toBeVisible()
+    // D-0049: sem marca no carrinho, a tela repete por até 10 s antes de concluir; a tentativa
+    // gravada no meio disso é achada.
+    await expect.poll(() => asked.length).toBeGreaterThan(0)
     expect(asked[0]).toMatchObject({ click: clicks[0] })
-    await check('cartao-conferir-processando')
 
     attempt = { estado: 'encontrada', reference: 'ref-perdida' }
     await expect(page).toHaveURL(`${base}/checkout/confirmacao/ref-perdida`, { timeout: 15_000 })
