@@ -545,9 +545,19 @@ describe('webhook do Mercado Pago: liquidação', () => {
   })
 
   test('2 transações com o mesmo paymentId → nada muda, log de erro "duplicado"', async () => {
+    // O banco não deixa mais (id único, P-1123): a defesa fica para um banco sem o índice
+    // (a migração da etapa 16 o cria), e a busca devolve as duas como um banco assim faria.
     const id = nextId()
     const a = await pending(id)
-    const b = await pending(id)
+    const b = await pending(nextId())
+    const find = payload.find.bind(payload)
+    vi.spyOn(payload, 'find').mockImplementation(((args: Parameters<typeof find>[0]) => {
+      const where = JSON.stringify(args.where ?? {})
+      if (args.collection === 'transactions' && where.includes('"mercadopago.paymentId"')) {
+        return find(args).then((r) => ({ ...r, docs: [a.tx, b.tx] }))
+      }
+      return find(args)
+    }) as typeof find)
     const log = vi.spyOn(payload.logger, 'error')
     expect((await notify(id)).status).toBe(200)
     expect((await reload(a.tx.id)).status).toBe('pending')

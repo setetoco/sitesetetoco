@@ -56,6 +56,7 @@ Cada termo diz onde ele vive no código (arquivo + símbolo). Termo novo entra a
 | Liquidar | Aplicar na loja o pagamento lido do Mercado Pago: cria o pedido, baixa o estoque ou fecha a tentativa (`settlePayment`, `src/payments/mercadopago/settle.ts`). Só o servidor liquida; o navegador nunca confirma pagamento. Quem liquida: [pedido e pagamento](03-arquitetura/fluxos/pedido-e-pagamento.md), "Quem liquida". |
 | Conciliação | Ler no Mercado Pago o estado de uma tentativa sem notícia do webhook e liquidá-la (`src/lib/checkout/status.ts`; também no começo de um novo pagamento do mesmo carrinho). |
 | Pix aberto | Pix ainda pagável de uma tentativa anterior, que a tela pode mostrar de novo (`/checkout/pix-aberto`, `src/app/(app)/checkout/pix-aberto/route.ts`). |
+| Histórico do pagamento | Um evento, só de acréscimo, por mudança de uma tentativa: origem, status, status e detalhe do MP, id do pagamento e nome dos campos gravados, sem nada pessoal (coleção `paymentEvents`, `src/payments/mercadopago/history.ts`). Ver [pedido e pagamento](03-arquitetura/fluxos/pedido-e-pagamento.md), "Histórico". |
 | Não cobra | Estado do Mercado Pago em que a tentativa não vai mais cobrar (`NOT_CHARGING`, `src/lib/checkout/notCharging.ts`). |
 | Pagamento em dobro | Pedido pago de um carrinho que outro pagamento já tinha comprado. O pedido nasce marcado "pagamento em dobro — reembolsar" (`DOUBLE_PAYMENT`, `src/lib/orderIssue.ts`). |
 | Sem estoque | Pedido pago sem estoque suficiente. Nasce marcado "sem estoque — reembolsar" (`STOCK_ISSUE`, `src/lib/orderIssue.ts`). |

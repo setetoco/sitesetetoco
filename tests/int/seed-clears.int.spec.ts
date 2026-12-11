@@ -21,6 +21,11 @@ describe('limpeza do seed', () => {
     }
   })
 
+  test('o histórico do pagamento sai antes das tentativas: o evento aponta para elas', () => {
+    expect(SEED_CLEARS.indexOf('paymentEvents')).toBeGreaterThanOrEqual(0)
+    expect(SEED_CLEARS.indexOf('paymentEvents')).toBeLessThan(SEED_CLEARS.indexOf('transactions'))
+  })
+
   test('foto que não sai para o seed com erro, em vez de seguir em silêncio', async () => {
     const payload = {
       logger: { info: vi.fn() },

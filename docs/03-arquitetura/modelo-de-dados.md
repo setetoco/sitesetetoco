@@ -9,7 +9,7 @@ Mudou coleção ou global: rodar `pnpm generate:types` e atualizar esta página 
 
 | Origem | Coleções | Onde está a configuração |
 | --- | --- | --- |
-| Da loja | `users`, `pages`, `categories`, `orixas`, `purposes`, `materials`, `media` | `src/collections/` e a lista em `src/payload.config.ts` |
+| Da loja | `users`, `pages`, `categories`, `orixas`, `purposes`, `materials`, `media`, `paymentEvents` | `src/collections/` e a lista em `src/payload.config.ts` |
 | Plugin de e-commerce, com mudanças da loja | `products`, `variants`, `variantTypes`, `variantOptions`, `carts`, `orders`, `transactions`, `addresses` | O plugin cria; as mudanças estão em `ecommercePlugin` em `src/plugins/index.ts` e em `src/collections/Products/index.ts` |
 | Plugin de busca | `search` (o índice) | `productSearchPlugin` em `src/plugins/search.ts` |
 | Plugin de formulários | `forms`, `form-submissions` | `formBuilderPlugin` em `src/plugins/index.ts` |
@@ -33,6 +33,7 @@ erDiagram
   users ||--o{ carts : "dono (conta)"
   carts ||--o{ transactions : "tentativas"
   transactions }o--o| orders : "vira pedido"
+  transactions ||--o{ paymentEvents : "histórico"
   users ||--o{ orders : "dono (conta)"
   products ||--o| search : "linha do índice"
 ```
@@ -56,8 +57,9 @@ Carrinho, tentativa e pedido guardam itens (produto, variação e quantidade). N
 | Coleção | O que guarda | Pontos que importam |
 | --- | --- | --- |
 | `carts` | Carrinho: itens, dono (conta) ou segredo (convidado), subtotal, `purchasedAt` | Pago, vira comprado; a sobra vai para um carrinho novo da conta (D-0049). Ver [carrinho](fluxos/carrinho.md) |
-| `transactions` | Tentativa de pagamento: valor, itens com retrato, entrega, frete, contato com CPF, grupo `mercadopago` (`paymentId`, `reference`, `paymentMethodId`, `statusDetail`) | Status: `pending`, `processing`, `succeeded`, `failed`, `cancelled`, `expired`, `refunded`. Campos internos: `checkoutFingerprint`, `checkoutClick` |
+| `transactions` | Tentativa de pagamento: valor, itens com retrato, entrega, frete, contato com CPF, grupo `mercadopago` (`paymentId` único, `reference`, `paymentMethodId`, `statusDetail`, `installments`, `approvedAt`) | Status: `pending`, `processing`, `succeeded`, `failed`, `cancelled`, `expired`, `refunded`. Campos internos: `checkoutFingerprint`, `checkoutClick` |
 | `orders` | Pedido: itens com retrato, entrega, frete, contato, valor, `accessToken`, `stockIssue` | Status: `processing`, `completed`, `cancelled`, `refunded`. Só o servidor cria (ver [pedido e pagamento](fluxos/pedido-e-pagamento.md)) |
+| `paymentEvents` | Histórico do pagamento: um evento por mudança da tentativa (origem, status, status e detalhe do MP, id do pagamento, nome dos campos gravados) | Só de acréscimo, nada pessoal; guardado por 5 anos (D-0046). Ver [pedido e pagamento](fluxos/pedido-e-pagamento.md), "Histórico" |
 | `addresses` | Endereços salvos da conta | Do plugin; o checkout não usa (grava a entrega na tentativa) |
 | `users` | Conta: nome, e-mail, papéis (`admin`, `customer`); pedidos, carrinho e endereços da conta aparecem por `join` | O primeiro usuário vira admin (`ensureFirstUserIsAdmin`); um só admin, a conta do dono (D-0035, ver [controle de acesso](controle-de-acesso.md)) |
 

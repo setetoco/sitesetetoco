@@ -25,6 +25,7 @@ import { Materials } from '@/collections/Materials'
 import { Media } from '@/collections/Media'
 import { Orixas } from '@/collections/Orixas'
 import { Pages } from '@/collections/Pages'
+import { PaymentEvents } from '@/collections/PaymentEvents'
 import { Purposes } from '@/collections/Purposes'
 import { Users } from '@/collections/Users'
 import { validateLinkUrl } from '@/fields/link'
@@ -54,7 +55,7 @@ export default buildConfig({
     },
     user: Users.slug,
   },
-  collections: [Users, Pages, Categories, Orixas, Purposes, Materials, Media],
+  collections: [Users, Pages, Categories, Orixas, Purposes, Materials, Media, PaymentEvents],
   db: postgresAdapter({
     // busca tolerante a erro de digitação (índice `search`, src/plugins/search.ts); o acento
     // sai no JS (`normalizePhrase`), sem `unaccent`: uma extensão a menos no Neon de produção

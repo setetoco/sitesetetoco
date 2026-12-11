@@ -11,6 +11,7 @@ import type {
   PaymentResponse,
   PaymentSearchResult,
 } from '@/payments/mercadopago/client'
+import { sourceContext } from '@/payments/mercadopago/history'
 import {
   closeNotFound,
   NOT_FOUND_IN_MP,
@@ -68,7 +69,7 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
       lastRead.set(reference, last)
       try {
         const mp = gateway()
-        const req = await createLocalReq({}, payload)
+        const req = await createLocalReq({ context: sourceContext('estado') }, payload)
         if (paymentId) {
           const payment = await mp.getPayment(paymentId)
           await settlePayment(req, payment)

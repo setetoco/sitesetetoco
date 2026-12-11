@@ -34,6 +34,7 @@ import { withPriceValidation } from '@/fields/price'
 import { shippingFields, withShippingValidation } from '@/fields/shippingData'
 import { withUniqueOptionValue, withVariantOptionsValidation } from '@/fields/variantOptions'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
+import { recordTransactionChange, refuseDeleteWithHistory } from '@/payments/mercadopago/history'
 import { guardInitiate } from '@/payments/mercadopago/initiateGuard'
 import { brand } from '@/lib/brand'
 import { cloudinaryEnv } from '@/lib/cloudinaryEnv'
@@ -274,6 +275,13 @@ export const plugins: Plugin[] = [
           // O código do clique que criou a tentativa (`/checkout/tentativa`, G10a-2).
           checkoutClickField,
         ],
+        // Cada mudança vira um evento do histórico, e a tentativa com histórico fica
+        // (src/payments/mercadopago/history.ts, P-1130).
+        hooks: {
+          ...defaultCollection.hooks,
+          afterChange: [...(defaultCollection.hooks?.afterChange ?? []), recordTransactionChange],
+          beforeDelete: [...(defaultCollection.hooks?.beforeDelete ?? []), refuseDeleteWithHistory],
+        },
         admin: {
           ...defaultCollection.admin,
           group: 'Loja',

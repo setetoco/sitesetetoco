@@ -376,6 +376,14 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     expect(mpCancels).toEqual([paymentId])
     const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
     expect(stored.status).toBe('cancelled')
+    // Histórico (P-1130): o cancelamento entra com a origem desta rota.
+    const { docs } = await payload.find({
+      collection: 'paymentEvents',
+      depth: 0,
+      sort: ['createdAt', 'id'],
+      where: { transaction: { equals: tx.id } },
+    })
+    expect(docs.at(-1)).toMatchObject({ source: 'pix-aberto', status: 'cancelled', paymentId })
   })
 
   test.each([

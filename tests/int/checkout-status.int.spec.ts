@@ -506,6 +506,26 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
     }
   })
 
+  test('histórico: a mudança aplicada pela consulta entra com a origem `estado` (P-1130)', async () => {
+    const a = await attempt({ method: 'card', statusDetail: 'pending_review_manual' })
+    mp = () => a.payment({ status: 'rejected', status_detail: 'cc_rejected_other_reason' })
+    clock = a.created + 11_000
+    await status(a.reference)
+    const { docs } = await payload.find({
+      collection: 'paymentEvents',
+      depth: 0,
+      sort: ['createdAt', 'id'],
+      where: { transaction: { equals: a.tx.id } },
+    })
+    expect(docs.at(-1)).toMatchObject({
+      source: 'estado',
+      status: 'failed',
+      mpStatus: 'rejected',
+      statusDetail: 'cc_rejected_other_reason',
+      paymentId: a.paymentId,
+    })
+  })
+
   test('Pix pendente no MP → aguardando com o QR e a validade', async () => {
     const a = await attempt()
     const expiresAt = new Date(a.created + 3_600_000).toISOString()
@@ -938,7 +958,8 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
   // A corrida: o webhook grava o id do pagamento (ou tira a tentativa de `pending`) entre a
   // leitura da tentativa e o fechamento. O fechamento perde a troca: nada muda, nenhum alerta.
   test.each([
-    ['o id do pagamento', { mercadopago: { paymentId: 'ORD-DO-WEBHOOK' } }],
+    // Id novo a cada rodada: o id do pagamento é único no banco (P-1123).
+    ['o id do pagamento', { mercadopago: { paymentId: `ORD-DO-WEBHOOK-${Date.now()}` } }],
     ['o status (`processing`)', { status: 'processing' as const }],
   ])(
     'o webhook grava %s durante a busca: a tentativa não fecha e o alerta não sai',

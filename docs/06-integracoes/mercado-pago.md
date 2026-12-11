@@ -39,6 +39,8 @@ Nenhum valor vai para log ou para o navegador, salvo a chave pública (testes em
 
 Tempo e repetição: até 3 chamadas de 7 s, com 1 s e 2 s de espera, teto de 25 s; quem repete é o SDK, sempre com a mesma chave e o mesmo corpo. Ler e buscar: uma repetição, teto de 21 s (cabe nos 22 s que o Mercado Pago dá ao webhook). Cancelar: sem repetição, 10 s. Os números estão em `client.ts`.
 
+A leitura de uma order guarda também as parcelas e a última mudança (`last_updated_date`, que a tradução chama `date_last_updated`). A API de Orders não tem `date_approved`: a hora da aprovação gravada na tentativa é essa última mudança, lida quando a loja liquida a order aprovada.
+
 A busca pela referência usa uma janela de 1 dia antes a 29 dias depois da criação da tentativa (a API aceita no máximo 30 dias).
 
 Cartão recusado: o Mercado Pago cria a order e responde HTTP 402. O SDK descarta o corpo dessa resposta (o id da order e o motivo), então `client.ts` repete a mesma chamada uma vez por `fetch` direto, com a mesma chave, para lê-lo (`readRefusal`, dentro do que sobra dos 25 s). Sem conseguir ler, segue o erro 402 sem o motivo.

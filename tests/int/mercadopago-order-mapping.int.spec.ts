@@ -219,6 +219,12 @@ describe('order do Mercado Pago → pagamento que a loja lê (fromOrder)', () =>
     })
   })
 
+  test('a última mudança da order (a Orders não tem `date_approved`): vale como a hora da aprovação', () => {
+    const payment = fromOrder(order({ last_updated_date: '2026-12-11T09:12:24.943Z' }))
+    expect(payment.date_last_updated).toBe('2026-12-11T09:12:24.943Z')
+    expect(fromOrder(order()).date_last_updated).toBeUndefined()
+  })
+
   test('parcelado com juros do comprador: o valor é o que a loja cobrou, não o total pago', () => {
     const payment = fromOrder(order({ total_amount: '30.00', total_paid_amount: '33.37' }))
     expect(payment.transaction_amount).toBe(30)

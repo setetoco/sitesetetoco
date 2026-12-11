@@ -4,6 +4,7 @@ import type { Endpoint } from 'payload'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 
 import type { MercadoPagoGateway, PaymentResponse } from './client'
+import { setPaymentSource } from './history'
 import { settlePayment } from './settle'
 
 /** Janela aceita entre o `ts` da assinatura e agora (anti-replay). */
@@ -110,6 +111,7 @@ export const webhookEndpoint = (gateway: () => MercadoPagoGateway): Endpoint => 
       })
       return json({ message: 'Tente de novo.' }, 500)
     }
+    setPaymentSource(req, 'webhook')
     const result = await settlePayment(req, payment)
     return json({ received: true, result })
   },

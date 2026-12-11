@@ -56,7 +56,8 @@ As regras da senha (tamanhos, lista, onde valem) e o login sem trava por conta e
 | `form-submissions` | Admin | Todos (padrão do plugin) | Admin | Admin | `formBuilderPlugin` |
 | `users` | Admin ou o próprio | Todos (criar conta) | Admin ou o próprio | Admin | `src/collections/Users/index.ts` |
 | `carts` | Admin, dono ou convidado com o segredo | Admin, cliente ou convidado | Admin, dono ou convidado com o segredo | Idem; nunca com tentativa (`refuseDeleteWithTransactions`) | Plugin, com os ajustes de [carrinho](fluxos/carrinho.md) |
-| `transactions` | Admin | Admin (a loja cria pelo servidor) | Admin | Admin | Plugin |
+| `transactions` | Admin | Admin (a loja cria pelo servidor) | Admin | Admin, se não tiver histórico | Plugin; `refuseDeleteWithHistory` em `src/payments/mercadopago/history.ts` |
+| `paymentEvents` | Admin | Ninguém (o servidor grava) | Ninguém | Ninguém | `src/collections/PaymentEvents.ts` |
 | `orders` | Admin ou dono | Admin (a loja cria pelo servidor) | Admin | Admin | Plugin |
 | `payload-locked-documents` (travas de edição do painel) | Admin | Admin | Admin | Admin | `src/access/adminOnlyDocumentLocks.ts` |
 | `addresses` | Admin ou dono | Cliente logado | Admin ou dono | Admin ou dono | Plugin |

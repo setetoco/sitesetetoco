@@ -10,6 +10,7 @@ import { verifyTurnstile } from '@/lib/turnstile'
 
 import { cartCharge, chargeFor, PaymentError } from './amount'
 import type { MercadoPagoGateway } from './client'
+import { setPaymentSource } from './history'
 import { buyerOf, createAttempt } from './initiate/attempt'
 import { INVALID_INPUT, inputSchema, ROBOT } from './initiate/input'
 import { mercadoPagoDate, orderBody } from './initiate/orderBody'
@@ -62,6 +63,8 @@ export const initiatePayment =
   (gateway: () => MercadoPagoGateway, checkoutDeps: () => CheckoutDeps): Initiate =>
   async ({ data, req, transactionsSlug }) => {
     const { payload } = req
+    // O que este pedido mudar nas tentativas entra no histórico com esta origem.
+    setPaymentSource(req, 'pagamento')
     // A chegada do pedido: a tentativa só é criada até `ATTEMPT_CUTOFF_MS` depois dela.
     const receivedAt = Date.now()
     // Referência da tentativa, não o id da transação: dev e o banco de teste usam as
@@ -135,6 +138,7 @@ export const initiatePayment =
         mercadopago: {
           reference,
           paymentMethodId: payment.method === 'pix' ? 'pix' : payment.paymentMethodID,
+          installments,
         },
         status: 'pending',
         // O `billingAddress` do plugin não é gravado: viria do navegador sem conferência, e o
@@ -194,14 +198,20 @@ export const initiatePayment =
 
       // Só se ainda `pending`: se o webhook já pegou a transação, ele gravou o id e o
       // status dela; regravar aqui os desfaria.
-      await updatePending(req, transaction.id, {
-        ...(closedAs ? { status: closedAs } : {}),
-        mercadopago: {
-          paymentId: paymentID,
-          paymentMethodId: created.payment_method_id,
-          statusDetail: created.status_detail,
+      await updatePending(
+        req,
+        transaction.id,
+        {
+          ...(closedAs ? { status: closedAs } : {}),
+          mercadopago: {
+            paymentId: paymentID,
+            paymentMethodId: created.payment_method_id,
+            statusDetail: created.status_detail,
+            ...(created.installments ? { installments: created.installments } : {}),
+          },
         },
-      })
+        created.status,
+      )
 
       const pix = created.point_of_interaction?.transaction_data
       return {

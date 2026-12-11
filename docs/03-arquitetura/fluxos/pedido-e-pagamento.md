@@ -21,6 +21,7 @@ Mexer em qualquer um destes é mudança de pagamento (revisão com `/code-review
 | `src/payments/mercadopago/initiatePayment.ts` | `POST /api/payments/mercadopago/initiate`: a ordem dos passos, a cobrança e a resposta |
 | `src/payments/mercadopago/initiate/` | Partes do `initiate`: entrada (`input.ts`), conta e criação da tentativa (`attempt.ts`), tentativas anteriores e cancelamento de Pix (`previousAttempts.ts`), corpo da order no Mercado Pago (`orderBody.ts`) |
 | `src/payments/mercadopago/settle.ts` | Liquida: aprovado vira pedido; recusado ou vencido fecha a tentativa |
+| `src/payments/mercadopago/history.ts`, `src/collections/PaymentEvents.ts` | Histórico do pagamento: um evento por mudança da tentativa, e a coleção `paymentEvents` |
 | `src/payments/mercadopago/webhook.ts` | `POST /api/payments/mercadopago/webhooks` |
 | `src/payments/mercadopago/client.ts`, `src/payments/mercadopago/orderMapping.ts` | Cliente da API de Orders e a tradução de/para ela |
 | `src/payments/mercadopago/amount.ts` | Valor dos produtos e do total |
@@ -113,6 +114,19 @@ stateDiagram-v2
 ```
 
 O `refunded` existe no plugin e entra na etapa 15. Tentativa fechada como "não encontrada" cujo pagamento aparece depois volta a `pending`, ou ao status fechado do MP (`recoverByReference`), com alerta no log. A troca de `pending` é sempre atômica (`updatePending`): quem chega depois não regrava.
+
+A aprovação grava na tentativa as parcelas e a hora da aprovação (`mercadopago.installments` e `mercadopago.approvedAt`). A API de Orders não tem `date_approved`: vale a última mudança da order lida como aprovada (`last_updated_date`); sem ela, a hora fica vazia, nunca a da liquidação. O id do pagamento é único no banco (P-1123).
+
+### Histórico (P-1130, D-0046)
+
+Cada mudança da tentativa grava um evento em `paymentEvents`, só de acréscimo, na mesma transação do banco que a mudança: se o evento falha, a mudança é desfeita. Ele leva a origem, o status da tentativa, o status e o detalhe do MP, o id do pagamento e o nome dos campos gravados. Nunca o valor de um campo, nada pessoal, nem a referência da tentativa.
+
+| Quem muda | Como o evento sai |
+| --- | --- |
+| Gravação direta no banco (liquidação, fechamento, resposta do MP, busca pela referência) | `writeAttempt` em `src/payments/mercadopago/history.ts`, usado por `updatePending`, `closeNotFound`, `recoverByReference` e `approve` |
+| Criação pelo `initiate` e mudança no painel | Hook `recordTransactionChange` da coleção `transactions`; salvar sem mudar nada não grava |
+
+A origem vem de `req.context` e cada entrada a marca: `pagamento` (`initiate`), `webhook`, `estado` (`/checkout/estado`) e `pix-aberto`. Sem marca, vale `painel` para o admin e `sistema` para o resto (seed, script). Só o admin lê; ninguém cria, muda nem apaga pela API. Tentativa com histórico não pode ser apagada (`refuseDeleteWithHistory`). A vista do histórico dentro da tentativa, no painel, vem na parte 5.
 
 ## Quem liquida
 

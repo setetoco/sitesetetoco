@@ -67,6 +67,18 @@ const CARD_OUTCOME: Record<string, { status: string; detail: string }> = {
   tok_cancelled: { status: 'cancelled', detail: 'by_collector' },
 }
 
+/**
+ * O id da order que o MP falso cria para cada chave de idempotência (a referência da
+ * tentativa): a mesma chave dá a mesma order, e cada rodada ids novos (o id do pagamento é
+ * único no banco, P-1123, e uma rodada abortada pode deixar tentativas para trás).
+ */
+const RUN = Date.now()
+const createdIds = new Map<string, string>()
+const paymentIdOf = (key: string): string => {
+  if (!createdIds.has(key)) createdIds.set(key, `${RUN}${createdIds.size}`)
+  return createdIds.get(key)!
+}
+
 const fakeGateway = (): MercadoPagoGateway => ({
   async createPayment(body, key, opts) {
     const { docs } = await payload.find({
@@ -87,7 +99,7 @@ const fakeGateway = (): MercadoPagoGateway => ({
     // Cartão que o MP recusa ou cancela já na resposta (201 com status final).
     const final = CARD_OUTCOME[body.token ?? '']
     return {
-      id: '987654321',
+      id: paymentIdOf(key),
       status: final?.status ?? (pix ? 'pending' : 'approved'),
       status_detail: final?.detail ?? (pix ? 'pending_waiting_transfer' : 'accredited'),
       payment_method_id: body.payment_method_id,
@@ -406,7 +418,7 @@ describe('iniciar pagamento no Mercado Pago', () => {
       currency: 'BRL',
       paymentMethod: 'mercadopago',
     })
-    expect(tx.mercadopago?.paymentId).toBe('987654321')
+    expect(tx.mercadopago?.paymentId).toBe(paymentIdOf(calls[0]!.key))
     // Retrato do item: nome e preço unitário (centavos, sem o desconto do Pix) da compra.
     expect(
       tx.items?.map((i) => ({
@@ -418,7 +430,7 @@ describe('iniciar pagamento no Mercado Pago', () => {
     ).toEqual([{ product: productID, quantity: 2, title: 'Vela de sete dias', unitPrice: 5000 }])
     expect(result).toMatchObject({
       transactionID: tx.id,
-      paymentID: '987654321',
+      paymentID: paymentIdOf(calls[0]!.key),
       status: 'pending',
       pix: {
         qrCode: 'copia-e-cola',
@@ -544,6 +556,64 @@ describe('iniciar pagamento no Mercado Pago', () => {
     expect(body).not.toHaveProperty('issuer_id')
     expect(txs[0]).toMatchObject({ amount: 12350, status: 'pending' })
     expect(result).not.toHaveProperty('pix')
+  })
+
+  test('histórico: a criação e a resposta do MP entram com a origem `pagamento`, e as parcelas pedidas ficam na tentativa (P-1130)', async () => {
+    const { txs } = await initiate({
+      payment: { method: 'card', token: 'tok_1', paymentMethodID: 'master', installments: 3 },
+      payer: { cpf: CPF },
+    })
+    const tx = txs[0]!
+    expect(tx.mercadopago?.installments).toBe(3)
+    const { docs } = await payload.find({
+      collection: 'paymentEvents',
+      depth: 0,
+      sort: ['createdAt', 'id'],
+      where: { transaction: { equals: tx.id } },
+    })
+    expect(
+      docs.map(({ source, status, mpStatus, statusDetail, paymentId }) => ({
+        source,
+        status,
+        mpStatus,
+        statusDetail,
+        paymentId,
+      })),
+    ).toEqual([
+      {
+        source: 'pagamento',
+        status: 'pending',
+        mpStatus: null,
+        statusDetail: null,
+        paymentId: null,
+      },
+      {
+        source: 'pagamento',
+        status: 'pending',
+        mpStatus: 'approved',
+        statusDetail: 'accredited',
+        paymentId: paymentIdOf(calls[0]!.key),
+      },
+    ])
+  })
+
+  test('histórico: o MP recusa já na resposta → o evento do fechamento, com a origem `pagamento`', async () => {
+    const { txs } = await initiate({
+      ...CARD,
+      payment: { ...CARD.payment, token: 'tok_rejected' },
+    })
+    const { docs } = await payload.find({
+      collection: 'paymentEvents',
+      depth: 0,
+      sort: ['createdAt', 'id'],
+      where: { transaction: { equals: txs[0]!.id } },
+    })
+    expect(docs.at(-1)).toMatchObject({
+      source: 'pagamento',
+      status: 'failed',
+      mpStatus: 'rejected',
+      statusDetail: 'cc_rejected_other_reason',
+    })
   })
 
   test.each([
@@ -866,7 +936,7 @@ describe('iniciar pagamento no Mercado Pago', () => {
         await updateOne({
           collection: 'transactions',
           where: { 'mercadopago.reference': { equals: calls[0]!.body.external_reference } },
-          data: { status: 'processing', mercadopago: { paymentId: '987654321' } },
+          data: { status: 'processing', mercadopago: { paymentId: paymentIdOf(calls[0]!.key) } },
           options: { atomic: true },
         })
       }
@@ -874,8 +944,9 @@ describe('iniciar pagamento no Mercado Pago', () => {
     })
     const { result, txs } = await initiate(CARD)
     expect(raced).toBe(true)
-    expect(result).toMatchObject({ message: 'Pagamento iniciado.', paymentID: '987654321' })
-    expect(txs[0]).toMatchObject({ status: 'processing', mercadopago: { paymentId: '987654321' } })
+    const paymentID = paymentIdOf(calls[0]!.key)
+    expect(result).toMatchObject({ message: 'Pagamento iniciado.', paymentID })
+    expect(txs[0]).toMatchObject({ status: 'processing', mercadopago: { paymentId: paymentID } })
   })
 
   test.each([
@@ -1284,7 +1355,10 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
       await payload.db.updateOne({
         collection: 'transactions',
         where: { id: { equals: old.id } },
-        data: { mercadopago: { paymentId: 'ORD-DO-WEBHOOK', statusDetail: 'in_process' } },
+        // Id novo a cada rodada: o id do pagamento é único no banco (P-1123).
+        data: {
+          mercadopago: { paymentId: `ORD-DO-WEBHOOK-${Date.now()}`, statusDetail: 'in_process' },
+        },
       })
       return []
     }

@@ -46,6 +46,8 @@ export const SEED_CLEARS: CollectionSlug[] = [
   'variantOptions',
   'variantTypes',
   'carts',
+  // Antes das tentativas: o evento aponta para a tentativa (o banco recusaria apagá-la).
+  'paymentEvents',
   'transactions',
   'addresses',
   'orders',

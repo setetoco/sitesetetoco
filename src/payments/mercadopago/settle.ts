@@ -17,6 +17,7 @@ import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { Cart, Transaction } from '@/payload-types'
 
 import type { PaymentResponse } from './client'
+import { type TransactionWrite, writeAttempt } from './history'
 
 export type SettleResult =
   'order-created' | 'already-settled' | 'failed' | 'expired' | 'cancelled' | 'ignored'
@@ -70,10 +71,12 @@ export async function settlePayment(
   if (payment.status === 'approved') return approve(req, transaction, payment)
   const closedAs = closedStatus(payment)
   if (!closedAs) return 'ignored'
-  const closed = await updatePending(req, transaction.id, {
-    status: closedAs,
-    mercadopago: { statusDetail: payment.status_detail },
-  })
+  const closed = await updatePending(
+    req,
+    transaction.id,
+    { status: closedAs, mercadopago: { statusDetail: payment.status_detail } },
+    payment.status,
+  )
   return closed ? closedAs : 'already-settled'
 }
 
@@ -118,11 +121,6 @@ export const pixExpired = (
   !!payment.date_of_expiration &&
   Date.parse(payment.date_of_expiration) + PIX_EXPIRY_MARGIN_MS <= now
 
-type TransactionWrite = {
-  status?: Transaction['status']
-  mercadopago?: Partial<NonNullable<Transaction['mercadopago']>>
-}
-
 /**
  * Tentativa sem notícia (sem o id do pagamento gravado): até esse tempo depois de criada, o
  * pagamento dela pode ainda estar chegando ao MP (a busca não o acharia) e o webhook dela
@@ -160,19 +158,17 @@ export async function closeNotFound(
   id: number,
   via: 'novo pagamento' | 'estado da compra',
 ): Promise<boolean> {
-  const closed = await req.payload.db.updateOne({
-    collection: 'transactions',
-    where: {
+  const closed = await writeAttempt(
+    req,
+    {
       and: [
         { id: { equals: id } },
         { status: { equals: 'pending' } },
         { 'mercadopago.paymentId': { exists: false } },
       ],
     },
-    data: { status: 'failed', mercadopago: { statusDetail: NOT_FOUND_IN_MP } },
-    options: { atomic: true },
-    req,
-  })
+    { status: 'failed', mercadopago: { statusDetail: NOT_FOUND_IN_MP } },
+  )
   if (closed) req.payload.logger.error({ msg: EMPTY_SEARCH_CLOSED, transactionID: id, via })
   return !!closed
 }
@@ -180,20 +176,21 @@ export async function closeNotFound(
 /**
  * Grava na transação só se ela ainda estiver `pending`, numa única troca
  * atômica: se o webhook ou outra tentativa a pegou antes, não grava (false).
- * Só as colunas passadas mudam; o resto da linha fica como está.
+ * Só as colunas passadas mudam; o resto da linha fica como está. Gravou: o evento do
+ * histórico vai junto (`writeAttempt`), com o status do MP que a mudou (`mpStatus`).
  */
 export async function updatePending(
   req: PayloadRequest,
   id: number,
   data: TransactionWrite,
+  mpStatus?: string,
 ): Promise<boolean> {
-  const updated = await req.payload.db.updateOne({
-    collection: 'transactions',
-    where: { and: [{ id: { equals: id } }, { status: { equals: 'pending' } }] },
-    data,
-    options: { atomic: true },
+  const updated = await writeAttempt(
     req,
-  })
+    { and: [{ id: { equals: id } }, { status: { equals: 'pending' } }] },
+    data,
+    mpStatus,
+  )
   return !!updated
 }
 
@@ -271,9 +268,9 @@ async function recoverByReference(
   const lateStatus = NOT_CHARGING.has(payment.status ?? '')
     ? (closedStatus(payment) ?? 'failed')
     : ('pending' as const)
-  const late = await payload.db.updateOne({
-    collection: 'transactions',
-    where: {
+  const late = await writeAttempt(
+    req,
+    {
       and: [
         { id: { equals: transaction.id } },
         { 'mercadopago.paymentId': { exists: false } },
@@ -281,10 +278,9 @@ async function recoverByReference(
         { 'mercadopago.statusDetail': { equals: NOT_FOUND_IN_MP } },
       ],
     },
-    data: { mercadopago, status: lateStatus },
-    options: { atomic: true },
-    req,
-  })
+    { mercadopago, status: lateStatus },
+    payment.status,
+  )
   if (late) {
     payload.logger.error({
       msg: 'Pagamento apareceu no Mercado Pago depois de a tentativa ser fechada sem cobrança',
@@ -297,15 +293,12 @@ async function recoverByReference(
       mercadopago: { ...transaction.mercadopago, ...mercadopago },
     }
   }
-  const recovered = await payload.db.updateOne({
-    collection: 'transactions',
-    where: {
-      and: [{ id: { equals: transaction.id } }, { 'mercadopago.paymentId': { exists: false } }],
-    },
-    data: { mercadopago },
-    options: { atomic: true },
+  const recovered = await writeAttempt(
     req,
-  })
+    { and: [{ id: { equals: transaction.id } }, { 'mercadopago.paymentId': { exists: false } }] },
+    { mercadopago },
+    payment.status,
+  )
   if (recovered) {
     return { ...transaction, mercadopago: { ...transaction.mercadopago, ...mercadopago } }
   }
@@ -340,15 +333,17 @@ async function approve(
     return 'ignored'
   }
 
-  // Só as colunas passadas: o que outro gravou na transação (initiatePayment) fica.
-  const setTransaction = (data: TransactionWrite & { order?: number }) =>
-    payload.db.updateOne({
-      collection: 'transactions',
-      where: { id: { equals: transaction.id } },
-      data,
-      options: { atomic: true },
-      req,
-    })
+  // Só as colunas passadas: o que outro gravou na transação (initiatePayment) fica. Com o
+  // evento do histórico, na transação da liquidação: se ele falha, a liquidação é desfeita.
+  const setTransaction = (data: TransactionWrite) =>
+    writeAttempt(req, { id: { equals: transaction.id } }, data, payment.status)
+  // A Orders não tem `date_approved`: vale a última mudança da order lida como aprovada. Sem
+  // ela, fica vazia (nunca a hora da liquidação, que pode ser horas depois, se o aviso se
+  // perdeu): a hora em que a loja liquidou está no evento do histórico.
+  const approval = {
+    ...(payment.date_last_updated ? { approvedAt: payment.date_last_updated } : {}),
+    ...(payment.installments ? { installments: payment.installments } : {}),
+  }
 
   const shouldCommit = await initTransaction(req)
   try {
@@ -411,7 +406,7 @@ async function approve(
       req,
     })
     if (existing[0]) {
-      await setTransaction({ order: existing[0].id, status: 'succeeded' })
+      await setTransaction({ order: existing[0].id, status: 'succeeded', mercadopago: approval })
       if (shouldCommit) await commitTransaction(req)
       return 'already-settled'
     }
@@ -454,7 +449,7 @@ async function approve(
     await setTransaction({
       order: order.id,
       status: 'succeeded',
-      mercadopago: { statusDetail: payment.status_detail },
+      mercadopago: { statusDetail: payment.status_detail, ...approval },
     })
     if (doublePayment) {
       // O estorno (manual até a etapa 15) precisa dos 2 pagamentos do MP e dos 2 pedidos. A

@@ -45,6 +45,11 @@ export type GatewayPayment = {
   installments?: number
   /** Validade do Pix (data ISO). */
   date_of_expiration?: string
+  /**
+   * A última mudança da order (`last_updated_date`, data ISO). A Orders não tem a data da
+   * aprovação: lida numa order aprovada, é a hora dela (settle.ts).
+   */
+  date_last_updated?: string
   point_of_interaction?: {
     transaction_data?: { qr_code?: string; qr_code_base64?: string; ticket_url?: string }
   }
@@ -58,6 +63,7 @@ type OrderData = {
   external_reference?: string
   total_amount?: string
   currency?: string
+  last_updated_date?: string
   transactions?: {
     payments?: Array<{
       status_detail?: string
@@ -129,6 +135,7 @@ export function fromOrder(order: OrderData): GatewayPayment {
     payment_method_id: method?.id,
     installments: method?.installments,
     date_of_expiration: payment?.date_of_expiration,
+    date_last_updated: order.last_updated_date,
     ...(pix ? { point_of_interaction: pix } : {}),
   }
 }

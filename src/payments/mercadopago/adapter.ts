@@ -28,10 +28,12 @@ const group: GroupField = {
   admin: { condition: (data) => data?.paymentMethod === 'mercadopago' },
   fields: [
     {
+      // Um pagamento do MP é de uma tentativa só (P-1123): o banco recusa o 2º. Na produção,
+      // o índice único entra com a migração da etapa 16 (D-0029).
       name: 'paymentId',
       type: 'text',
       label: 'ID do pagamento',
-      index: true,
+      unique: true,
       admin: { readOnly: true },
     },
     {
@@ -49,6 +51,21 @@ const group: GroupField = {
       admin: { readOnly: true },
     },
     { name: 'statusDetail', type: 'text', label: 'Detalhe do status', admin: { readOnly: true } },
+    {
+      // As pedidas na criação; a resposta do MP e a aprovação gravam as dele.
+      name: 'installments',
+      type: 'number',
+      label: 'Parcelas',
+      admin: { readOnly: true },
+    },
+    {
+      // A Orders não tem `date_approved`: vale a última mudança da order lida como aprovada
+      // (`last_updated_date`, settle.ts); sem ela, fica vazia.
+      name: 'approvedAt',
+      type: 'date',
+      label: 'Aprovado em',
+      admin: { readOnly: true, date: { pickerAppearance: 'dayAndTime' } },
+    },
   ],
 }
 

@@ -79,6 +79,7 @@ export interface Config {
     purposes: Purpose;
     materials: Material;
     media: Media;
+    paymentEvents: PaymentEvent;
     forms: Form;
     'form-submissions': FormSubmission;
     addresses: Address;
@@ -116,6 +117,7 @@ export interface Config {
     purposes: PurposesSelect<false> | PurposesSelect<true>;
     materials: MaterialsSelect<false> | MaterialsSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
+    paymentEvents: PaymentEventsSelect<false> | PaymentEventsSelect<true>;
     forms: FormsSelect<false> | FormsSelect<true>;
     'form-submissions': FormSubmissionsSelect<false> | FormSubmissionsSelect<true>;
     addresses: AddressesSelect<false> | AddressesSelect<true>;
@@ -605,6 +607,8 @@ export interface Transaction {
     reference?: string | null;
     paymentMethodId?: string | null;
     statusDetail?: string | null;
+    installments?: number | null;
+    approvedAt?: string | null;
   };
   billingAddress?: {
     title?: string | null;
@@ -1389,6 +1393,24 @@ export interface Form {
   createdAt: string;
 }
 /**
+ * Cada mudança de uma tentativa de pagamento, só de acréscimo. Guardado por 5 anos.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "paymentEvents".
+ */
+export interface PaymentEvent {
+  id: number;
+  transaction: number | Transaction;
+  source: 'pagamento' | 'webhook' | 'estado' | 'pix-aberto' | 'painel' | 'sistema';
+  status: string;
+  mpStatus?: string | null;
+  statusDetail?: string | null;
+  paymentId?: string | null;
+  changes?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "form-submissions".
  */
@@ -1477,6 +1499,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'media';
         value: number | Media;
+      } | null)
+    | ({
+        relationTo: 'paymentEvents';
+        value: number | PaymentEvent;
       } | null)
     | ({
         relationTo: 'forms';
@@ -1977,6 +2003,21 @@ export interface MediaSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "paymentEvents_select".
+ */
+export interface PaymentEventsSelect<T extends boolean = true> {
+  transaction?: T;
+  source?: T;
+  status?: T;
+  mpStatus?: T;
+  statusDetail?: T;
+  paymentId?: T;
+  changes?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "forms_select".
  */
 export interface FormsSelect<T extends boolean = true> {
@@ -2330,6 +2371,8 @@ export interface TransactionsSelect<T extends boolean = true> {
         reference?: T;
         paymentMethodId?: T;
         statusDetail?: T;
+        installments?: T;
+        approvedAt?: T;
       };
   billingAddress?:
     | T

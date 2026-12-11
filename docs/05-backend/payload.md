@@ -11,7 +11,7 @@ Versão: Payload 3.94.2 com Next.js 16.5.0 (`package.json`). Todos os pacotes `@
 
 | Item | Valor |
 | --- | --- |
-| Coleções da loja | `users`, `pages`, `categories`, `orixas`, `purposes`, `materials`, `media` |
+| Coleções da loja | `users`, `pages`, `categories`, `orixas`, `purposes`, `materials`, `media`, `paymentEvents` (histórico do pagamento) |
 | Globais | `header`, `footer`, `catalog`, `shipping` |
 | Banco | Postgres (`@payloadcms/db-postgres`), extensão `pg_trgm`, índice da busca em `afterSchemaInit`, tabela `rate_limits` do limite por IP em `beforeSchemaInit` (`src/lib/rateLimit/table.ts`), até 10 conexões com prazo de 10 s para conseguir uma |
 | Editor | Lexical, com tabela e links internos só para páginas |
@@ -49,7 +49,7 @@ Tudo em `ecommercePlugin` (`src/plugins/index.ts`), salvo indicação.
 | `variants` | Preço, SKU, peso e medidas validados ao publicar; opções coerentes com os tipos do produto; revalidação da vitrine; versões só para o admin (`readVersions`) |
 | `variantTypes`, `variantOptions` | Revalidação do catálogo; valor da opção único por tipo |
 | `carts` | Endpoints envelopados (`lockCartEdits`, `refuseMergeWithPayment`); hooks `cartSecretFromHeader`, `limitWrites('cart', { onUpdate: true })` (limite por IP ao criar e ao editar), `guardCartStock`, `cartSubtotal` (troca o `beforeChange` do plugin: lê o preço com o `req`), `refuseDeleteWithTransactions`; `purchasedAt` só pelo servidor e pelo admin, `customer` também pela conta logada pondo a si mesma (`src/fields/cartServerFields.ts`). Ver [carrinho](../03-arquitetura/fluxos/carrinho.md) |
-| `transactions` | Retrato dos itens, entrega, frete, contato, `checkoutFingerprint`, `checkoutClick`; `billingAddress` escondido |
+| `transactions` | Retrato dos itens, entrega, frete, contato, `checkoutFingerprint`, `checkoutClick`; `billingAddress` escondido; hooks do histórico (`recordTransactionChange`, `refuseDeleteWithHistory`) |
 | `orders` | `stockIssue` com alerta, retrato dos itens, entrega, frete, contato, `accessToken`; `shippingAddress` escondido |
 | Pagamento | Só o adaptador do Mercado Pago (`mercadoPagoAdapter`); ver [Mercado Pago](../06-integracoes/mercado-pago.md) |
 | Moeda | Só BRL (`currenciesConfig` em `src/lib/locale.ts`) |
