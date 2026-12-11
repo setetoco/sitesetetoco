@@ -1,7 +1,7 @@
 # Fluxo: pedido e pagamento
 
 > Objetivo: mostrar como uma compra vira cobrança no Mercado Pago e depois pedido. · Ler antes de: mexer em qualquer arquivo de pagamento (lista abaixo), no checkout ou no carrinho. · Fonte de verdade de: o desenho do fluxo; a regra de verdade é o código citado. A etapa 11 ainda está aberta: o código muda e esta página muda junto.
-> Conferido contra o código em: 2026-12-09, commit fa12fbb.
+> Conferido contra o código em: 2026-12-11, commit 1cc8f1d (fim da Parte 1 do checkout).
 
 ## Regras que nunca mudam
 
