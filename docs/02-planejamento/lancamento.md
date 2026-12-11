@@ -10,7 +10,7 @@ A etapa 24 não fecha com nenhum item aberto. IDs seguem o [registro de pendênc
 | ID | Bloqueio | Etapa que resolve |
 | --- | --- | --- |
 | P-1201 | Domínio verificado no Resend e, no ambiente de produção, `RESEND_API_KEY` e `EMAIL_FROM` desse domínio (sem eles a loja não sobe; ver [Resend](../06-integracoes/resend.md)) | 12 |
-| P-1156 | Quem roda a fila do pagamento: servidor que fica de pé (`autoRun`) ou o agendador da hospedagem chamando `/api/payload-jobs/run?queue=pagamentos` a cada minuto com `CRON_SECRET` | 23 |
+| P-1156 | Quem roda a fila do pagamento: servidor que fica de pé (`autoRun`) ou o agendador da hospedagem chamando `/api/payload-jobs/run?queue=pagamentos` a cada minuto com `CRON_SECRET` (a mesma chamada agenda a conferência periódica de 10 em 10 min); e `PAYMENT_QUEUE_AUTORUN_OFF` fora do ambiente da hospedagem | 23 |
 | P-1601 | Migrações do banco ligadas (sem elas não há deploy) | 16 |
 | P-1701 | Limite de chamadas por IP nas rotas públicas (decisão do dono, 07/12/2026). Feito no código; falta o que depende da hospedagem (ver a pendência) | 17 |
 | P-2409 | Parcelamento vendedor (sem juros para o cliente) até 3x ligado na conta real do Mercado Pago (decisão do dono, 07/12/2026) | 24 |

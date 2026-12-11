@@ -28,6 +28,7 @@ export const PAYMENT_SOURCES = [
   { value: 'pix-aberto', label: 'Pix aberto' },
   { value: 'painel', label: 'Painel' },
   { value: 'fila', label: 'Fila do pagamento' },
+  { value: 'conferencia', label: 'Conferência periódica' },
   { value: 'sistema', label: 'Sistema (seed, script)' },
 ] as const
 export type PaymentSource = (typeof PAYMENT_SOURCES)[number]['value']

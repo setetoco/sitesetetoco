@@ -17,13 +17,13 @@ Versão: Payload 3.94.2 com Next.js 16.5.0 (`package.json`). Todos os pacotes `@
 | Editor | Lexical, com tabela e links internos só para páginas |
 | Idioma do painel | Só português (`pt`), com a tradução do e-commerce (`ecommercePt`) |
 | Datas no painel | `dd/MM/yyyy HH:mm`, fuso de São Paulo (`TIME_ZONE` em `src/lib/locale.ts`) |
-| Fila (Jobs) | `paymentJobs` em `src/payments/jobs/index.ts`: fila `pagamentos`, tarefas `outrosPix` (cancelar os outros Pix do carrinho comprado, 5 tentativas com espera crescente, uma de cada vez por carrinho: `enableConcurrencyControl`; na última falha, o aviso ao dono) e `avisoAoDono` (o e-mail de alerta de dinheiro a todas as contas de admin, 5 tentativas a partir de 1 min: [pedido e pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md)); `autoRun` a cada minuto, nunca nos testes nem no servidor do e2e e do perf ([ambiente](../08-operacao/ambiente.md)); quem roda fora de um servidor de pé: P-1156. Quem roda pela rota, enfileira e cancela: [controle de acesso](../03-arquitetura/controle-de-acesso.md) |
+| Fila (Jobs) | `paymentJobs` em `src/payments/jobs/index.ts`: fila `pagamentos`, tarefas `outrosPix` (cancelar os outros Pix do carrinho comprado, 5 tentativas com espera crescente, uma de cada vez por carrinho: `enableConcurrencyControl`; na última falha, o aviso ao dono) `avisoAoDono` (o e-mail de alerta de dinheiro a todas as contas de admin, 5 tentativas a partir de 1 min) e `conferirPagamentos` (a conferência periódica, agendada a cada 10 min pelo `schedule` da tarefa, que cria o global `payload-jobs-stats`, só do admin): [pedido e pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md); `autoRun` a cada minuto, nunca nos testes nem no servidor do e2e e do perf ([ambiente](../08-operacao/ambiente.md)); quem roda fora de um servidor de pé: P-1156. Quem roda pela rota, enfileira e cancela: [controle de acesso](../03-arquitetura/controle-de-acesso.md) |
 | E-mail | `emailAdapter` em `src/lib/email.ts`: Resend em produção; nos testes e sem a chave, nunca envia ([Resend](../06-integracoes/resend.md)) |
 | `sharp` | Não é passado ao Payload: as fotos ficam no Cloudinary, sem redimensionar aqui. O pacote serve ao `pnpm brand` e a testes ([dependências](../09-engenharia/dependencias.md)) |
 | GraphQL | Desligada (`graphQL.disable`); a loja usa só a REST ([rotas e API](rotas-e-api.md)) |
 | Componentes do painel | `beforeLogin` e `beforeDashboard` ([painel](painel-admin.md)) |
 | `serverURL` | O endereço público (`getServerSideURL`): link do "esqueci a senha" e lista `csrf` |
-| Depois do `buildConfig` | `adminOnlyDocumentLocks` (`src/access/adminOnlyDocumentLocks.ts`): as travas de edição do painel só para o admin |
+| Depois do `buildConfig` | `adminOnlyDocumentLocks` (`src/access/adminOnlyDocumentLocks.ts`): as travas de edição do painel só para o admin; `adminOnlyJobStats` (`src/access/adminOnlyJobStats.ts`): a agenda da fila só para o admin |
 | Tipos gerados | `src/payload-types.ts` (`pnpm generate:types`) |
 
 ## Plugins, em ordem

@@ -327,6 +327,17 @@ describe('estado a partir da transação e do pedido', () => {
     },
   )
 
+  test('cartão em análise marcado "análise longa" (D-0043) → segue em análise, sem ler o MP', async () => {
+    const { tx, reference } = await attempt({ method: 'card', statusDetail: 'in_review' })
+    await payload.update({
+      collection: 'transactions',
+      id: tx.id,
+      data: { paymentIssue: 'análise longa' },
+    })
+    expect(await status(reference)).toEqual({ estado: 'em_analise' })
+    expect(reads).toEqual([])
+  })
+
   test('a conferência marca o valor diferente: o aviso ao dono na fila e ela é adiantada', async () => {
     await clearPaymentJobs(payload)
     kick.mockClear()

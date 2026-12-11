@@ -44,7 +44,7 @@ Ignoradas quando `NODE_ENV` é `production` (`src/lib/shipping/env.ts`, `src/lib
 | --- | --- | --- |
 | `MELHOR_ENVIO_BASE_URL` | Aponta a cotação para o frete falso do e2e (`http://localhost:3999`) | `playwright.config.ts` |
 | `VIACEP_BASE_URL` | Aponta o ViaCEP para o falso do e2e | `playwright.config.ts` |
-| `PAYMENT_QUEUE_AUTORUN_OFF` | `1`: a fila do pagamento não roda sozinha (`autoRunOn` em `src/payments/jobs/index.ts`); o servidor do e2e e do perf usa o banco de teste e não deve rodar o que os testes deixaram. Nos testes do Vitest a fila nunca roda sozinha (`NODE_ENV=test`) | `playwright.config.ts` e `playwright.perf.config.ts` |
+| `PAYMENT_QUEUE_AUTORUN_OFF` | `1`: a fila do pagamento não roda sozinha (`autoRunOn` em `src/payments/jobs/index.ts`); o servidor do e2e e do perf usa o banco de teste e não deve rodar o que os testes deixaram nem a conferência periódica. Vale mesmo com `next start` (o perf). Nunca na hospedagem: lá a fila não rodaria. Nos testes do Vitest a fila nunca roda sozinha (`NODE_ENV=test`) | `playwright.config.ts` e `playwright.perf.config.ts` |
 | `RATE_LIMITS_OFF` | `1` desliga os limites por IP (`rateLimitsOff` em `src/lib/rateLimit/index.ts`) | `vitest.setup.ts` e `playwright.config.ts`; os testes do limite a põem em `0` |
 
 Ninguém precisa pô-las no arquivo de ambiente.

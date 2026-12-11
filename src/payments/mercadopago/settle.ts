@@ -192,9 +192,14 @@ async function applyIssue(
     // O detalhe novo e o aviso ao dono juntos: se o aviso não entra na fila, nada é gravado, o
     // erro sobe e o MP reenvia (gravado sem o aviso, o reenvio não avisaria mais).
     const written = await inTransaction(req, async () => {
+      // Fechar depende só do status: a tentativa achada pela referência já chega com o detalhe
+      // novo (`recoverByReference` o grava junto com o id), e a condição do detalhe a deixaria
+      // pendente para sempre. Fechada, a mesma leitura de novo não acha mais `pending`.
       const row = await writeAttempt(
         req,
-        closes ? { and: [newDetail, { status: { equals: 'pending' } }] } : newDetail,
+        closes
+          ? { and: [{ id: { equals: transaction.id } }, { status: { equals: 'pending' } }] }
+          : newDetail,
         closes
           ? { status: 'refunded', mercadopago: { statusDetail: detail } }
           : { mercadopago: { statusDetail: detail } },
@@ -308,7 +313,7 @@ export function closedStatus(
  * Folga depois da validade do Pix: o relógio do MP pode estar atrás do nosso e um Pix
  * pago no último segundo leva um instante para aparecer como aprovado.
  */
-const PIX_EXPIRY_MARGIN_MS = 120_000
+export const PIX_EXPIRY_MARGIN_MS = 120_000
 
 /**
  * Pix vencido há mais que a folga: ninguém o paga mais, mas o MP ainda o mantém
@@ -357,7 +362,7 @@ const EMPTY_SEARCH_CLOSED =
 export async function closeNotFound(
   req: PayloadRequest,
   id: number,
-  via: 'novo pagamento' | 'estado da compra',
+  via: 'novo pagamento' | 'estado da compra' | 'conferência periódica',
 ): Promise<boolean> {
   const closed = await writeAttempt(
     req,
@@ -414,7 +419,7 @@ export function amountMatches(transaction: Transaction, payment: PaymentResponse
   return paidCents === transaction.amount && payment.currency_id === 'BRL'
 }
 
-const MISMATCH_BY_REFERENCE =
+const MISMATCH_FOUND_BY_SEARCH =
   'Pagamento do MP com valor diferente da transação: paymentId não gravado'
 
 /** A tentativa da referência existe, mas o pagamento aprovado não tem o valor dela. */
@@ -454,7 +459,7 @@ async function recoverByReference(
     // tentativa sem id a cada 10 s e acha o mesmo pagamento).
     if (payment.status !== 'approved') {
       payload.logger.error({
-        msg: MISMATCH_BY_REFERENCE,
+        msg: MISMATCH_FOUND_BY_SEARCH,
         paymentId: String(payment.id),
         transactionID: transaction.id,
       })
@@ -469,7 +474,7 @@ async function recoverByReference(
     )
     if (marked) {
       payload.logger.error({
-        msg: MISMATCH_BY_REFERENCE,
+        msg: MISMATCH_FOUND_BY_SEARCH,
         paymentId: String(payment.id),
         transactionID: transaction.id,
       })
@@ -787,7 +792,7 @@ async function approve(
  * (false), e quem chama vai ao log só quando gravou. O aviso que não entra na fila desfaz a
  * marca e o erro sobe: o MP reenvia (com a marca sem o aviso, o reenvio não avisaria mais).
  */
-async function markAttempt(
+export async function markAttempt(
   req: PayloadRequest,
   transaction: Transaction,
   payment: PaymentResponse,

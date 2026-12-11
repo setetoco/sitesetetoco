@@ -134,7 +134,7 @@ A origem vem de `req.context` e cada entrada a marca: `pagamento` (`initiate`), 
 
 ## Quem liquida
 
-`settlePayment` é chamado de cinco lugares. Todos leem o pagamento na API do Mercado Pago antes.
+`settlePayment` é chamado de seis lugares. Todos leem o pagamento na API do Mercado Pago antes.
 
 | Quem | Quando | Onde |
 | --- | --- | --- |
@@ -142,7 +142,8 @@ A origem vem de `req.context` e cada entrada a marca: `pagamento` (`initiate`), 
 | Estado da compra | A tela consulta uma tentativa `pending` sem notícia há mais de 10 s (no máximo 1 leitura a cada 10 s por referência) | `checkoutStatusReader` em `src/lib/checkout/status.ts` |
 | Novo pagamento do mesmo carrinho | Antes de cobrar de novo | `settlePreviousAttempts` em `src/payments/mercadopago/initiate/previousAttempts.ts` |
 | Cancelamento de Pix | O Pix foi pago no instante do cancelamento | `cancelPix`, chamado pelo `initiate`, por `/checkout/pix-aberto` e pelo `cancelOtherPix` (na fila) |
-| Busca pela referência | A criação não teve resposta e não há id gravado | `recoverByReference` dentro de `settlePayment`; e a busca de `status.ts` e de `settlePreviousAttempts` |
+| Busca pela referência | A criação não teve resposta e não há id gravado | `recoverByReference` dentro de `settlePayment`; e a busca de `settleByReference` (`src/payments/mercadopago/byReference.ts`, do estado da compra e da conferência) e de `settlePreviousAttempts` |
+| Conferência periódica | A cada 10 min, pela fila (abaixo) | `runPaymentCheck` em `src/payments/jobs/paymentCheck.ts` |
 
 Busca vazia depois de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`) fecha a tentativa como `failed` com o motivo `nao_encontrado_no_mp` (`closeNotFound`), nunca como recusa, e gera alerta no log.
 
@@ -155,7 +156,7 @@ Busca vazia depois de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`) fecha a tentativa como
 3. Trava o carrinho (`lockCart`) e o compra inteiro (`settleCart`, D-0049). O que ele tem além da foto da tentativa (o que entrou depois) vai para um carrinho novo da mesma conta.
 4. Baixa o estoque item a item, sem nunca ficar negativo, na ordem (coleção, id) para não travar o Postgres (`takeStock`).
 5. Cria o pedido com os itens, a entrega, o frete e o contato da tentativa, fecha a tentativa como `succeeded` e enfileira a tarefa `outrosPix` (carrinho e tentativa paga), tudo na mesma transação: com o pedido, a tarefa existe; sem ele, não. O pagamento em dobro não enfileira: a compra que vale já enfileirou a do carrinho.
-6. A fila do pagamento (`src/payments/jobs/`) roda a tarefa: os outros Pix com QR mostrado e ainda `pending` do mesmo carrinho são lidos e, se a leitura é da mesma referência e ainda pendente, cancelados no Mercado Pago; o que já mudou é aplicado como o webhook (pago vira o pedido em dobro; em análise no MP fica aberto, com o alerta) (`cancelOtherPix`, P-1127). O webhook e o estado da compra não esperam: respondem e adiantam a fila depois da resposta (`kickPaymentQueue`, o `after` do Next, que é só pressa); o `autoRun` roda a fila a cada minuto. Falha (busca, cancelamento ou gravação; Pix que segue aberto no MP) vai ao log e a tarefa tenta de novo, até 5 vezes, com espera crescente a partir de 30 s; nunca desfaz o pedido. O Pix de outro carrinho da conta é outra compra e fica.
+6. A fila do pagamento (`src/payments/jobs/`) roda a tarefa: os outros Pix com QR mostrado e ainda `pending` do mesmo carrinho são lidos e, se a leitura é da mesma referência e ainda pendente, cancelados no Mercado Pago; o que já mudou é aplicado como o webhook (pago vira o pedido em dobro; em análise no MP fica aberto, com o alerta) (`cancelOtherPix`, P-1127). O webhook e o estado da compra não esperam: respondem e adiantam a fila depois da resposta (`kickPaymentQueue`, o `after` do Next, que é só pressa; roda só as tarefas curtas, `outrosPix` e `avisoAoDono`, nunca a conferência periódica); o `autoRun` roda a fila a cada minuto. Falha (busca, cancelamento ou gravação; Pix que segue aberto no MP) vai ao log e a tarefa tenta de novo, até 5 vezes, com espera crescente a partir de 30 s; nunca desfaz o pedido. O Pix de outro carrinho da conta é outra compra e fica.
 
 | Caso | O que acontece | Marca no pedido |
 | --- | --- | --- |
@@ -163,6 +164,21 @@ Busca vazia depois de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`) fecha a tentativa como
 | Carrinho já comprado (outro pagamento dele virou pedido antes) | Não mexe em carrinho nem em estoque | `DOUBLE_PAYMENT` (`pagamento em dobro — reembolsar`) |
 
 As marcas ficam em `src/lib/orderIssue.ts` e aparecem no topo do pedido no painel (`src/components/admin/StockIssueAlert.tsx`). Os dois casos vão ao log no nível erro, com texto fixo (P-1139), e ao dono por e-mail (abaixo). O reembolso é manual até a etapa 15.
+
+## Conferência periódica
+
+A tarefa `conferirPagamentos` da fila do pagamento roda a cada 10 min (D-0037, P-1121; `src/payments/jobs/paymentCheck.ts`). Relê no Mercado Pago, a mais velha primeiro, e aplica o que ele diz, como o webhook:
+
+| Grupo | Quais | O que acontece |
+| --- | --- | --- |
+| Abertas com id | `pending`, criadas há mais de 10 min | O aprovado vira pedido (aviso perdido); o recusado fecha; o Pix vencido que o MP ainda mantém pendente fecha como `expired`; o cartão em análise há mais de 48 h é cancelado no MP, ou, se o MP não deixa, marcado `análise longa` e avisado ao dono uma vez (D-0043) |
+| Abertas sem id | `pending`, mais velhas que a validade do Pix e a folga | Busca pela referência e aplica o que achar; nada no MP fecha como não encontrada (P-1402) |
+| Encerradas | `failed`, `cancelled`, `expired` sem marca, mudadas nos últimos 7 dias, com id ou "não encontradas" | A aprovação tardia vira a marca `aprovado sem pedido` e o aviso ao dono; a não encontrada que aparece aprovada vira pedido |
+| Pagas | `succeeded` dos últimos 120 dias | Estorno e contestação marcam o pedido e avisam o dono (D-0038) |
+
+Por rodada, no máximo 25, 10 e 15 tentativas de cada grupo, nessa ordem, e 2 min de leituras; com mais, cada rodada lê uma página, em rodízio. A falha de uma tentativa vai ao log, só com o id, e não para as outras. A tarefa não tenta de novo: a rodada seguinte vem em 10 min. A API de Orders só cancela a order `created` ou `action_required` (documentação, 11/12/2026): o cartão em análise costuma ser recusado, e aí só fica o aviso ao dono.
+
+Tarefa da fila presa em `processing` há mais de 15 min (o processo caiu no meio) é solta para rodar de novo a cada vez que a fila confere a agenda (P-1158; `releaseStuckJobs`). A agenda (`payload-jobs-stats`, global do Payload) é só do admin (`adminOnlyJobStats`).
 
 ## Estorno e contestação
 
@@ -187,9 +203,10 @@ Todo alerta de dinheiro vai também por e-mail a todas as contas de admin, pela 
 | `estornado`, `estorno-parcial`, `contestado` | Marca nova no pedido pago, ou detalhe novo da contestação (na mesma transação da marca) |
 | `estorno-sem-pedido` | Estorno ou contestação de pagamento sem pedido na loja |
 | `aprovado-sem-pedido`, `valor-diferente` | Marca gravada na tentativa; ou aprovado sem tentativa livre na loja (um aviso por notificação do MP, só com o id do pagamento) |
+| `cartao-em-analise` | Cartão em análise há mais de 48 h que o MP não deixou cancelar (conferência periódica) |
 | `pix-aberto` | A fila desistiu de cancelar os outros Pix do carrinho pago (5 falhas, P-1157) |
 
-O aviso entra na mesma transação do que o causou (o pedido, a marca, o detalhe novo): se ele não entra na fila, nada é gravado, o erro sobe e o MP reenvia. Ficam fora só o aviso da fila que desistiu (`pix-aberto`) e o do estorno de uma tentativa achada agora pela referência: a falha ao enfileirar vai ao log, com os ids. O webhook e o estado da compra adiantam a fila depois da resposta sempre que puseram trabalho nela (`queuedPaymentWork`). A leitura velha do estorno parcial depois do total não muda nada nem avisa.
+O aviso entra na mesma transação do que o causou (o pedido, a marca, o detalhe novo): se ele não entra na fila, nada é gravado, o erro sobe e o MP reenvia. Ficam fora só o aviso da fila que desistiu (`pix-aberto`) e o do estorno de uma tentativa achada agora pela referência: a falha ao enfileirar vai ao log, com os ids. O webhook, o estado da compra e o `initiate` adiantam a fila depois da resposta sempre que puseram trabalho nela (`queuedPaymentWork`). A leitura velha do estorno parcial depois do total não muda nada nem avisa.
 
 ## Proteções contra cobrança em dobro
 
@@ -222,6 +239,10 @@ O aviso entra na mesma transação do que o causou (o pedido, a marca, o detalhe
 | Espera por notícia de uma tentativa sem id | 2 min | `PREVIOUS_ATTEMPT_GRACE_MS` em `src/payments/mercadopago/settle.ts` |
 | Folga depois da validade do Pix | 2 min | `PIX_EXPIRY_MARGIN_MS` |
 | Validade do Pix | 60 min | `PAYMENT.pixExpirationMinutes` em `src/lib/payment.ts` |
+| Conferência periódica: intervalo; idade mínima da tentativa com id; da sem id | 10 min; 10 min; 60 min + folga | `CHECK_EVERY_MS`, `CHECK_AFTER_MS`, `CHECK_UNANSWERED_AFTER_MS` em `src/payments/jobs/paymentCheck.ts` |
+| Conferência periódica: até quando relê a fechada; a paga | 7 dias; 120 dias | `RECHECK_CLOSED_MS`, `RECHECK_PAID_MS` |
+| Cartão em análise até virar "análise longa" | 48 h | `LONG_REVIEW_MS` |
+| Tarefa da fila presa até ser solta | 15 min | `STUCK_AFTER_MS` |
 | Janela da assinatura do webhook | 5 min | `TOLERANCE_SECONDS` em `src/payments/mercadopago/webhook.ts` |
 
 ## O que falta

@@ -45,6 +45,10 @@ export const OWNER_ALERTS = {
     subject: 'pagamento com valor diferente',
     body: 'O Mercado Pago aprovou um pagamento com valor ou moeda diferente da tentativa. A loja não criou pedido. Confira no painel do Mercado Pago e reembolse.',
   },
+  'cartao-em-analise': {
+    subject: 'cartão em análise há mais de 48 h',
+    body: 'Um pagamento com cartão está em análise no Mercado Pago há mais de 48 h, e o Mercado Pago não deixou a loja cancelar. Enquanto ele não sair da análise, a cliente não consegue pagar o mesmo carrinho com Pix. Confira no painel do Mercado Pago.',
+  },
   'pix-aberto': {
     subject: 'Pix de carrinho já pago ficou aberto',
     body: 'Um carrinho já foi pago, mas a loja não conseguiu cancelar outro Pix dele no Mercado Pago, depois de várias tentativas. Se esse Pix for pago, é cobrança dupla: confira no painel do Mercado Pago e reembolse se for o caso.',

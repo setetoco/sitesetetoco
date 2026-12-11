@@ -20,6 +20,7 @@ import { ptTranslations as ecommercePt } from '@payloadcms/plugin-ecommerce/tran
 import { fileURLToPath } from 'url'
 
 import { adminOnlyDocumentLocks } from '@/access/adminOnlyDocumentLocks'
+import { adminOnlyJobStats } from '@/access/adminOnlyJobStats'
 import { Categories } from '@/collections/Categories'
 import { Materials } from '@/collections/Materials'
 import { Media } from '@/collections/Media'
@@ -132,4 +133,6 @@ export default buildConfig({
     outputFile: path.resolve(dirname, 'payload-types.ts'),
   },
   // Sem `sharp` no Payload: o Cloudinary recorta e redimensiona as fotos.
-}).then(adminOnlyDocumentLocks)
+})
+  .then(adminOnlyDocumentLocks)
+  .then(adminOnlyJobStats)

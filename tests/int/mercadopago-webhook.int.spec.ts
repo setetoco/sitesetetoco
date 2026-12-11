@@ -1748,6 +1748,28 @@ describe('estorno, estorno parcial e contestação (P-1122, P-1505, D-0038)', ()
     },
   )
 
+  test.each([
+    ['estornado', { status: 'refunded', status_detail: 'refunded' }],
+    ['contestado', { status: 'charged_back', status_detail: 'settled' }],
+  ] as const)(
+    'tentativa sem id (o MP não respondeu ao criar) achada pela referência, lida %s: fecha como estornada, nunca fica presa',
+    async (_name, mp) => {
+      const id = nextId()
+      const { tx } = await pending(id, { mp })
+      // Como o initiatePayment a deixa quando o MP não respondeu: sem o id do pagamento.
+      await payload.db.updateOne({
+        collection: 'transactions',
+        where: { id: { equals: tx.id } },
+        data: { mercadopago: { paymentId: null, reference: tx.mercadopago!.reference } },
+      })
+      expect(await (await notify(id)).json()).toEqual({ received: true, result: 'refunded' })
+      const after = await reload(tx.id)
+      expect(after.status).toBe('refunded')
+      expect(after.mercadopago?.paymentId).toBe(id)
+      expect((await ordersFor(tx.id)).totalDocs).toBe(0)
+    },
+  )
+
   test('tentativa pendente aprovada com estorno parcial: nunca um pedido cheio; fica pendente e o alerta vai ao log', async () => {
     const id = nextId()
     const before = await stock(productID)

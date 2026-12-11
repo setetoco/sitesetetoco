@@ -4,7 +4,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 
 import { canRunJobs } from '@/payments/jobs/access'
 import { kickPaymentQueue } from '@/payments/jobs/kick'
-import { OTHER_PIX_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
+import {
+  OTHER_PIX_TASK,
+  OWNER_ALERT_TASK,
+  PAYMENT_CHECK_TASK,
+  PAYMENT_QUEUE,
+} from '@/payments/jobs/names'
 import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
@@ -112,11 +117,14 @@ describe('a rota /api/payload-jobs/run', () => {
     expect(run).not.toHaveBeenCalled()
   })
 
-  test('o agendador com o segredo recebe 200', async () => {
+  test('o agendador com o segredo recebe 200, e a mesma chamada agenda a conferência periódica', async () => {
     vi.stubEnv('CRON_SECRET', SECRET)
+    // A conferência agendada leria o MP de verdade: aqui só se confere que a rota agenda.
+    const schedule = vi.spyOn(payload.jobs, 'handleSchedules').mockResolvedValue({} as never)
     const req = await requestAs(null, `Bearer ${SECRET}`)
     req.query = { queue: PAYMENT_QUEUE }
     expect((await runEndpoint()(req)).status).toBe(200)
+    expect(schedule).toHaveBeenCalledWith(expect.objectContaining({ queue: PAYMENT_QUEUE }))
   })
 })
 
@@ -147,20 +155,34 @@ describe('a fila ligada na configuração', () => {
     expect(concurrency?.key({ input: { cart: 7 }, queue: PAYMENT_QUEUE })).toBe('outrosPix:7')
   })
 
-  test('o servidor do e2e e do perf (banco de teste) não roda a fila sozinho; produção sempre roda', async () => {
+  test('o servidor do e2e e do perf (banco de teste) não roda a fila sozinho, nem com `next start`; sem a variável, roda', async () => {
     const shouldAutoRun = payload.config.jobs.shouldAutoRun!
+    const autoRun = payload.config.jobs.autoRun as (
+      p: Payload,
+    ) => Array<{ disableScheduling: boolean }>
     vi.stubEnv('NODE_ENV', 'development')
     expect(await shouldAutoRun(payload)).toBe(true)
     vi.stubEnv('PAYMENT_QUEUE_AUTORUN_OFF', '1')
     expect(await shouldAutoRun(payload)).toBe(false)
+    // O perf sobe com `next start` (NODE_ENV=production) e o banco de teste.
     vi.stubEnv('NODE_ENV', 'production')
+    expect(await shouldAutoRun(payload)).toBe(false)
+    expect(autoRun(payload)[0]!.disableScheduling).toBe(true)
+    vi.stubEnv('PAYMENT_QUEUE_AUTORUN_OFF', '')
     expect(await shouldAutoRun(payload)).toBe(true)
   })
 
   test('roda sozinha a cada minuto na fila do pagamento, menos nos testes', async () => {
-    expect(payload.config.jobs.autoRun).toEqual([
-      { cron: '* * * * *', queue: PAYMENT_QUEUE, limit: 20 },
+    const autoRun = payload.config.jobs.autoRun as (p: Payload) => unknown
+    // Sem rodar sozinha, também não agenda: o cron do autoRun agenda antes de perguntar se roda.
+    expect(autoRun(payload)).toEqual([
+      { cron: '* * * * *', queue: PAYMENT_QUEUE, limit: 20, disableScheduling: true },
     ])
+    vi.stubEnv('NODE_ENV', 'production')
+    expect(autoRun(payload)).toEqual([
+      { cron: '* * * * *', queue: PAYMENT_QUEUE, limit: 20, disableScheduling: false },
+    ])
+    vi.stubEnv('NODE_ENV', 'test')
     const shouldAutoRun = payload.config.jobs.shouldAutoRun!
     expect(await shouldAutoRun(payload)).toBe(false)
     vi.stubEnv('NODE_ENV', 'production')
@@ -187,7 +209,25 @@ describe('adiantar a fila depois da resposta (kickPaymentQueue)', () => {
     expect(run).not.toHaveBeenCalled()
     expect(afterCalls.fns).toHaveLength(1)
     await afterCalls.fns[0]!()
-    expect(run).toHaveBeenCalledWith({ queue: PAYMENT_QUEUE, limit: 5 })
+    expect(run).toHaveBeenCalledWith({
+      queue: PAYMENT_QUEUE,
+      limit: 5,
+      where: { taskSlug: { in: [OTHER_PIX_TASK, OWNER_ALERT_TASK] } },
+    })
+  })
+
+  test('nunca roda a conferência periódica no `after` de um pedido (pode levar minutos): ela espera o agendador', async () => {
+    await payload.jobs.queue({ task: PAYMENT_CHECK_TASK, queue: PAYMENT_QUEUE, input: {} })
+    kickPaymentQueue(payload)
+    await afterCalls.fns[0]!()
+    const { docs } = await payload.find({
+      collection: 'payload-jobs',
+      where: { taskSlug: { equals: PAYMENT_CHECK_TASK } },
+      overrideAccess: true,
+    })
+    expect(docs).toHaveLength(1)
+    expect(docs[0]!.processing).toBe(false)
+    expect(docs[0]!.completedAt ?? null).toBeNull()
   })
 
   test('a rodada falha: só um aviso no log, nada sobe', async () => {

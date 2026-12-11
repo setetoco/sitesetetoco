@@ -24,6 +24,10 @@ import { clearPaymentJobs, queuedOtherPix, runOtherPixJobs } from '../helpers/pa
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
 
+/** O "adiantar a fila" depois da resposta (o `after` do Next), espiado. */
+const kick = vi.hoisted(() => vi.fn())
+vi.mock('@/payments/jobs/kick', () => ({ kickPaymentQueue: kick }))
+
 /**
  * Iniciar pagamento: valor do banco, transação `pending` criada antes do pagamento,
  * idempotência pela transação, Pix com desconto e validade de 1 h, erros em PT-BR.
@@ -3858,7 +3862,10 @@ describe('carrinho comprado com sobra: a tentativa nova vai no carrinho novo e c
 })
 
 describe('carrinho comprado durante a criação do Pix (P-1155)', () => {
-  beforeEach(() => clearPaymentJobs(payload))
+  beforeEach(async () => {
+    kick.mockClear()
+    await clearPaymentJobs(payload)
+  })
 
   /** Outra tentativa do carrinho é paga enquanto o MP cria este Pix. */
   function purchasedDuringCreate() {
@@ -3884,6 +3891,7 @@ describe('carrinho comprado durante a criação do Pix (P-1155)', () => {
     expect(events.filter((e) => e.startsWith('cancel:'))).toEqual([`cancel:${paymentId}`])
     expect(txs[0]!.status).toBe('cancelled')
     expect(await queuedOtherPix(payload)).toEqual([])
+    expect(kick).not.toHaveBeenCalled()
   })
 
   test('o cancelamento falha: 409 "já comprado" mesmo assim (o QR nunca é mostrado) e o alerta vai ao log', async () => {
@@ -3902,10 +3910,11 @@ describe('carrinho comprado durante a criação do Pix (P-1155)', () => {
       msg: 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)',
       transactionID: txs[0]!.id,
     })
-    // A fila tenta de novo: o carrinho e este Pix.
+    // A fila tenta de novo: o carrinho e este Pix, adiantada depois da resposta.
     expect(await queuedOtherPix(payload)).toEqual([
       { cart: txs[0]!.cart as number, paid: txs[0]!.id },
     ])
+    expect(kick).toHaveBeenCalledTimes(1)
     // Com o MP de volta, a tarefa acha este Pix (id gravado) e o cancela.
     const tx = txs[0]!
     getPaid = async (id) => ({

@@ -145,12 +145,14 @@ export interface Config {
     footer: Footer;
     catalog: Catalog;
     shipping: Shipping;
+    'payload-jobs-stats': PayloadJobsStat;
   };
   globalsSelect: {
     header: HeaderSelect<false> | HeaderSelect<true>;
     footer: FooterSelect<false> | FooterSelect<true>;
     catalog: CatalogSelect<false> | CatalogSelect<true>;
     shipping: ShippingSelect<false> | ShippingSelect<true>;
+    'payload-jobs-stats': PayloadJobsStatsSelect<false> | PayloadJobsStatsSelect<true>;
   };
   locale: null;
   widgets: {
@@ -161,6 +163,7 @@ export interface Config {
     tasks: {
       outrosPix: TaskOutrosPix;
       avisoAoDono: TaskAvisoAoDono;
+      conferirPagamentos: TaskConferirPagamentos;
       inline: {
         input: unknown;
         output: unknown;
@@ -695,7 +698,7 @@ export interface Transaction {
   };
   checkoutFingerprint?: string | null;
   checkoutClick?: string | null;
-  paymentIssue?: ('aprovado sem pedido' | 'valor diferente') | null;
+  paymentIssue?: ('aprovado sem pedido' | 'valor diferente' | 'análise longa') | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1413,7 +1416,7 @@ export interface Form {
 export interface PaymentEvent {
   id: number;
   transaction: number | Transaction;
-  source: 'pagamento' | 'webhook' | 'estado' | 'pix-aberto' | 'painel' | 'fila' | 'sistema';
+  source: 'pagamento' | 'webhook' | 'estado' | 'pix-aberto' | 'painel' | 'fila' | 'conferencia' | 'sistema';
   status: string;
   mpStatus?: string | null;
   statusDetail?: string | null;
@@ -1529,7 +1532,7 @@ export interface PayloadJob {
     | {
         executedAt: string;
         completedAt: string;
-        taskSlug: 'inline' | 'outrosPix' | 'avisoAoDono';
+        taskSlug: 'inline' | 'outrosPix' | 'avisoAoDono' | 'conferirPagamentos';
         taskID: string;
         input?:
           | {
@@ -1562,7 +1565,7 @@ export interface PayloadJob {
         id?: string | null;
       }[]
     | null;
-  taskSlug?: ('inline' | 'outrosPix' | 'avisoAoDono') | null;
+  taskSlug?: ('inline' | 'outrosPix' | 'avisoAoDono' | 'conferirPagamentos') | null;
   queue?: string | null;
   waitUntil?: string | null;
   processing?: boolean | null;
@@ -1570,6 +1573,15 @@ export interface PayloadJob {
    * Used for concurrency control. Jobs with the same key are subject to exclusive/supersedes rules.
    */
   concurrencyKey?: string | null;
+  meta?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -2589,6 +2601,7 @@ export interface PayloadJobsSelect<T extends boolean = true> {
   waitUntil?: T;
   processing?: T;
   concurrencyKey?: T;
+  meta?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -2896,6 +2909,24 @@ export interface Shipping {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "payload-jobs-stats".
+ */
+export interface PayloadJobsStat {
+  id: number;
+  stats?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "header_select".
  */
 export interface HeaderSelect<T extends boolean = true> {
@@ -3112,6 +3143,16 @@ export interface ShippingSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "payload-jobs-stats_select".
+ */
+export interface PayloadJobsStatsSelect<T extends boolean = true> {
+  stats?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "collections_widget".
  */
 export interface CollectionsWidget {
@@ -3146,6 +3187,7 @@ export interface TaskAvisoAoDono {
       | 'estorno-sem-pedido'
       | 'aprovado-sem-pedido'
       | 'valor-diferente'
+      | 'cartao-em-analise'
       | 'pix-aberto';
     order?: number | null;
     transaction?: number | null;
@@ -3153,6 +3195,17 @@ export interface TaskAvisoAoDono {
     payment?: string | null;
   };
   output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskConferirPagamentos".
+ */
+export interface TaskConferirPagamentos {
+  input?: unknown;
+  output: {
+    checked: number;
+    failed: number;
+  };
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

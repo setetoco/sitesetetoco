@@ -64,3 +64,30 @@ describe('versões e travas de edição: só o admin', () => {
     ).resolves.toHaveProperty('docs')
   })
 })
+
+describe('agenda da fila (`payload-jobs-stats`): só o admin', () => {
+  let payload: Payload
+  const customer = asUser(['customer'])
+  const admin = asUser(['admin'])
+  const slug = 'payload-jobs-stats' as 'header'
+
+  beforeAll(async () => {
+    payload = await getPayload({ config })
+  })
+
+  // Sem a regra, o padrão do Payload deixa qualquer conta logada ler e mudar a agenda: uma
+  // cliente adiaria a conferência periódica dos pagamentos para sempre.
+  test('cliente e visitante não leem nem mudam a agenda; o admin lê', async () => {
+    for (const user of [customer, null]) {
+      await expect(
+        payload.findGlobal({ slug, overrideAccess: false, user }),
+      ).rejects.toBeInstanceOf(Forbidden)
+      await expect(
+        payload.updateGlobal({ slug, overrideAccess: false, user, data: {} as never }),
+      ).rejects.toBeInstanceOf(Forbidden)
+    }
+    await expect(
+      payload.findGlobal({ slug, overrideAccess: false, user: admin }),
+    ).resolves.toBeTruthy()
+  })
+})

@@ -18,6 +18,8 @@ const MESSAGE: Record<string, string> = {
     'Atenção: pagamento contestado. O cliente contestou o pagamento no cartão. Não envie o pedido até conferir a contestação no painel do Mercado Pago.',
   [ATTEMPT_ISSUES.approvedWithoutOrder]:
     'Atenção: pagamento aprovado sem pedido. O Mercado Pago aprovou esta tentativa depois de ela ter sido encerrada, e a loja não criou o pedido. Confira no painel do Mercado Pago e reembolse, ou combine o pedido com o cliente.',
+  [ATTEMPT_ISSUES.longReview]:
+    'Atenção: cartão em análise no Mercado Pago há mais de 48 h, e o Mercado Pago não deixou cancelar. A cliente não consegue pagar este carrinho com Pix enquanto a análise não terminar. Confira no painel do Mercado Pago.',
   [ATTEMPT_ISSUES.amountMismatch]:
     'Atenção: pagamento com valor diferente. O Mercado Pago aprovou um valor ou moeda diferente desta tentativa, e a loja não criou o pedido. Confira no painel do Mercado Pago e reembolse.',
 }
@@ -29,7 +31,11 @@ const MESSAGE: Record<string, string> = {
  */
 export const PaymentIssueAlert: SelectFieldClientComponent = ({ path }) => {
   const { value } = useField<string>({ path })
+  // A análise longa só pede ação enquanto a tentativa está pendente: aprovada ou fechada depois,
+  // a marca fica como registro, sem o alerta (que diria que o Pix segue barrado).
+  const { value: status } = useField<string>({ path: 'status' })
   if (!value) return null
+  if (value === ATTEMPT_ISSUES.longReview && status !== 'pending') return null
   return (
     <Banner type="error">
       {MESSAGE[value] ?? `Atenção: ${value}. Confira no painel do Mercado Pago.`}

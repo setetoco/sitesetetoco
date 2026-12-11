@@ -10,7 +10,9 @@ import type { QuoteDeps } from '@/lib/shipping/quote'
 import { clientAddress } from '@/lib/rateLimit/clientIp'
 import { verifyTurnstile } from '@/lib/turnstile'
 import type { Cart } from '@/payload-types'
+import { kickPaymentQueue } from '@/payments/jobs/kick'
 import { OTHER_PIX_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
+import { markPaymentWork, queuedPaymentWork } from '@/payments/jobs/queued'
 
 import { cartCharge, chargeFor, PaymentError, PURCHASED } from './amount'
 import type { MercadoPagoGateway } from './client'
@@ -337,6 +339,10 @@ export const initiatePayment =
             ? 'Não foi possível confirmar o pagamento. Aguarde um instante e tente de novo.'
             : 'Não foi possível iniciar o pagamento. Tente de novo.',
       }
+    } finally {
+      // Cancelamento de Pix ou aviso ao dono que este pedido pôs na fila: sai logo depois da
+      // resposta, como no webhook e no estado da compra (o agendador é a garantia).
+      if (queuedPaymentWork(req)) kickPaymentQueue(payload)
     }
   }
 
@@ -402,6 +408,7 @@ async function cancelPurchasedPix(
       queue: PAYMENT_QUEUE,
       input: { cart: cartID, paid: transactionID },
     })
+    markPaymentWork(req)
   } catch (error) {
     payload.logger.error({
       msg: 'ALERTA: Pix de um carrinho já comprado ficou aberto e não entrou na fila',

@@ -60,6 +60,7 @@ As regras da senha (tamanhos, lista, onde valem) e o login sem trava por conta e
 | `paymentEvents` | Admin | Ninguém (o servidor grava) | Ninguém | Ninguém | `src/collections/PaymentEvents.ts` |
 | `orders` | Admin ou dono | Admin (a loja cria pelo servidor) | Admin | Admin | Plugin |
 | `payload-locked-documents` (travas de edição do painel) | Admin | Admin | Admin | Admin | `src/access/adminOnlyDocumentLocks.ts` |
+| `payload-jobs-stats` (a agenda da fila, global) | Só o admin | — | Só o admin | — | O padrão do Payload deixaria qualquer conta logada: uma cliente adiaria a conferência periódica (`adminOnlyJobStats`) |
 | `payload-jobs` (a fila) | Ninguém pela API | Ninguém pela API | Ninguém pela API | Ninguém pela API | Padrão do Payload; só o servidor grava. Rodar a fila pela rota (`/api/payload-jobs/run` e `handle-schedules`): o admin, ou o agendador com `Authorization: Bearer <CRON_SECRET>` (`canRunJobs` em `src/payments/jobs/access.ts`, comparação de tempo constante). O padrão do Payload deixaria qualquer conta logada, a cliente também. Enfileirar e cancelar pela API: só o admin |
 | `addresses` | Admin ou dono | Cliente logado | Admin ou dono | Admin ou dono | Plugin |
 

@@ -3,7 +3,14 @@ import type { Payload } from 'payload'
 
 import { safeErrorFields } from '@/lib/safeErrorFields'
 
-import { PAYMENT_QUEUE } from './names'
+import { OTHER_PIX_TASK, OWNER_ALERT_TASK, PAYMENT_QUEUE } from './names'
+
+/**
+ * Só as tarefas curtas. A conferência periódica (que lê dezenas de tentativas no MP e pode levar
+ * minutos) nunca roda no `after` de um pedido da loja: lá ela estouraria o tempo da função e
+ * ficaria presa. Ela espera o agendador.
+ */
+const KICKED_TASKS = [OTHER_PIX_TASK, OWNER_ALERT_TASK]
 
 /**
  * Adianta a fila do pagamento depois da resposta (o `after` do Next): o cancelamento dos outros
@@ -15,7 +22,11 @@ export function kickPaymentQueue(payload: Payload): void {
   try {
     after(async () => {
       try {
-        await payload.jobs.run({ queue: PAYMENT_QUEUE, limit: 5 })
+        await payload.jobs.run({
+          queue: PAYMENT_QUEUE,
+          limit: 5,
+          where: { taskSlug: { in: KICKED_TASKS } },
+        })
       } catch (error) {
         payload.logger.warn({
           msg: 'Fila do pagamento: falha ao adiantar (o agendador roda depois)',

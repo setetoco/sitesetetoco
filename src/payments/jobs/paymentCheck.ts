@@ -1,0 +1,352 @@
+import type { PayloadRequest, TaskConfig, Where } from 'payload'
+
+import { ATTEMPT_ISSUES } from '@/lib/orderIssue'
+import { PAYMENT } from '@/lib/payment'
+import { safeErrorFields } from '@/lib/safeErrorFields'
+import type { Transaction } from '@/payload-types'
+import { settleByReference } from '@/payments/mercadopago/byReference'
+import type { MercadoPagoGateway } from '@/payments/mercadopago/client'
+import { setPaymentSource } from '@/payments/mercadopago/history'
+import {
+  markAttempt,
+  NOT_FOUND_IN_MP,
+  pixExpired,
+  PIX_EXPIRY_MARGIN_MS,
+  sameReference,
+  settlePayment,
+  updatePending,
+} from '@/payments/mercadopago/settle'
+
+import { PAYMENT_CHECK_TASK, PAYMENT_QUEUE } from './names'
+
+const MIN = 60_000
+
+/**
+ * Tentativa com o id do MP: a conferência só a lê depois desse tempo. Antes, o aviso do MP e a
+ * tela (`/checkout/estado`, a cada 10 s) cuidam dela.
+ */
+const CHECK_AFTER_MS = 10 * MIN
+
+/**
+ * Tentativa sem o id do MP (a resposta da criação se perdeu, ou o cliente fechou a tela): só
+ * depois da validade do Pix e da folga, quando ninguém mais a paga (P-1402).
+ */
+const CHECK_UNANSWERED_AFTER_MS = PAYMENT.pixExpirationMinutes * MIN + PIX_EXPIRY_MARGIN_MS
+
+/** De quanto em quanto tempo a conferência roda (o `cron` da tarefa). */
+const CHECK_EVERY_MS = 10 * MIN
+
+/** Tentativas lidas por rodada, no máximo, em cada grupo: as rodadas seguintes pegam o resto, em rodízio. */
+const PER_RUN = { open: 25, closed: 10, paid: 15 } as const
+
+/** Tentativa encerrada sem pedido: relida por esse tempo, para pegar a aprovação tardia. */
+const RECHECK_CLOSED_MS = 7 * 24 * 60 * MIN
+
+/** Tentativa paga: relida por esse tempo, para pegar estorno e contestação (D-0038). */
+const RECHECK_PAID_MS = 120 * 24 * 60 * MIN
+
+/**
+ * Cartão em análise no MP há mais que isso (D-0043, provisório): a conferência tenta cancelá-lo,
+ * para liberar o Pix do carrinho; se o MP não deixa, marca e avisa o dono.
+ */
+const LONG_REVIEW_MS = 48 * 60 * MIN
+
+/**
+ * Tempo da rodada: depois dele, nenhuma leitura nova começa (cada uma tem o seu limite no
+ * cliente do MP). Fica bem abaixo do tempo em que a tarefa conta como presa (`STUCK_AFTER_MS`).
+ */
+const RUN_BUDGET_MS = 2 * MIN
+
+const CHECK_FAILED = 'Conferência periódica: falha ao conferir a tentativa'
+
+/**
+ * A conferência periódica (D-0037, P-1121): relê no MP, a mais velha primeiro, as tentativas que
+ * o aviso e a tela deixaram para trás, e aplica o que o MP diz, como o webhook (`settlePayment`):
+ * - abertas com o id do MP, criadas há mais de 10 min: o aprovado vira pedido (aviso perdido), o
+ *   recusado fecha; o Pix vencido que o MP ainda mantém pendente fecha como vencido; o cartão em
+ *   análise há mais de 48 h é cancelado no MP, ou marcado e avisado (D-0043);
+ * - abertas sem o id, mais velhas que a validade do Pix: busca pela referência e aplica o que
+ *   achar; nada no MP fecha como não encontrada (P-1402);
+ * - encerradas sem pedido nos últimos 7 dias: a aprovação tardia vira a marca "aprovado sem
+ *   pedido" e o aviso (P-1129);
+ * - pagas nos últimos 120 dias: o estorno e a contestação marcam o pedido (D-0038).
+ * As abertas primeiro: são as que seguram a cliente. A falha de uma tentativa vai ao log, só com
+ * o id, e não para as outras: a rodada seguinte tenta de novo. `now`: o relógio das idades;
+ * `scope`: só as tentativas que batem com ele (os testes adiantam o relógio e olham só as suas).
+ */
+export async function runPaymentCheck(
+  req: PayloadRequest,
+  client: MercadoPagoGateway,
+  { now = Date.now(), scope }: { now?: number; scope?: Where } = {},
+): Promise<{ checked: number; failed: number }> {
+  setPaymentSource(req, 'conferencia')
+  const started = Date.now()
+  let checked = 0
+  let failed = 0
+  for (const group of GROUPS) {
+    const where = scope ? { and: [group.where(now), scope] } : group.where(now)
+    const attempts = await rotatingPage(req, where, PER_RUN[group.name], now)
+    for (const tx of attempts) {
+      if (Date.now() - started > RUN_BUDGET_MS) return { checked, failed }
+      checked++
+      try {
+        await checkAttempt(req, client, tx, now)
+      } catch (error) {
+        failed++
+        req.payload.logger.error({
+          msg: CHECK_FAILED,
+          transactionID: tx.id,
+          ...safeErrorFields(error),
+        })
+      }
+    }
+  }
+  return { checked, failed }
+}
+
+const before = (now: number, ms: number) => new Date(now - ms).toISOString()
+const withId: Where = { 'mercadopago.paymentId': { exists: true } }
+
+/** Os grupos de tentativas da conferência, na ordem em que são lidos. */
+const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = [
+  {
+    name: 'open',
+    where: (now): Where => ({
+      and: [
+        { status: { equals: 'pending' } },
+        { paymentMethod: { equals: 'mercadopago' } },
+        {
+          or: [
+            { and: [withId, { createdAt: { less_than: before(now, CHECK_AFTER_MS) } }] },
+            {
+              and: [
+                { 'mercadopago.paymentId': { exists: false } },
+                { 'mercadopago.reference': { exists: true } },
+                { createdAt: { less_than: before(now, CHECK_UNANSWERED_AFTER_MS) } },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+  },
+  {
+    // Sem marca: a marcada já foi avisada. A não encontrada (sem id) é buscada pela referência.
+    name: 'closed',
+    where: (now): Where => ({
+      and: [
+        { status: { in: ['failed', 'cancelled', 'expired'] } },
+        { paymentMethod: { equals: 'mercadopago' } },
+        { paymentIssue: { exists: false } },
+        { updatedAt: { greater_than: before(now, RECHECK_CLOSED_MS) } },
+        {
+          or: [withId, { 'mercadopago.statusDetail': { equals: NOT_FOUND_IN_MP } }],
+        },
+      ],
+    }),
+  },
+  {
+    name: 'paid',
+    where: (now): Where => ({
+      and: [
+        { status: { equals: 'succeeded' } },
+        { paymentMethod: { equals: 'mercadopago' } },
+        withId,
+        { createdAt: { greater_than: before(now, RECHECK_PAID_MS) } },
+      ],
+    }),
+  },
+]
+
+/**
+ * Uma página do grupo, a mais velha primeiro. Mais que uma rodada: cada rodada lê uma página, em
+ * rodízio pelo relógio; as que nunca se resolvem (o MP não acha o pagamento) não seguram as
+ * outras para sempre.
+ */
+async function rotatingPage(
+  req: PayloadRequest,
+  where: Where,
+  limit: number,
+  now: number,
+): Promise<Transaction[]> {
+  const page = (n: number) =>
+    req.payload.find({
+      collection: 'transactions',
+      where,
+      sort: 'createdAt',
+      limit,
+      page: n,
+      depth: 0,
+      overrideAccess: true,
+      req,
+    })
+  const first = await page(1)
+  if (first.totalPages <= 1) return first.docs
+  const turn = (Math.floor(now / CHECK_EVERY_MS) % first.totalPages) + 1
+  return turn === 1 ? first.docs : (await page(turn)).docs
+}
+
+async function checkAttempt(
+  req: PayloadRequest,
+  client: MercadoPagoGateway,
+  tx: Transaction,
+  now: number,
+): Promise<void> {
+  const paymentId = tx.mercadopago?.paymentId
+  if (!paymentId) {
+    await settleByReference(req, client, tx, { now, via: 'conferência periódica' })
+    return
+  }
+  const payment = await client.getPayment(paymentId)
+  const open = tx.status === 'pending' && sameReference(tx, payment)
+  // O Pix vencido que o MP ainda mantém pendente (ele o fecha sozinho só até 30 dias depois):
+  // ninguém o paga mais. Fecha como vencido; se o MP um dia o aprovar, a liquidação marca o
+  // "aprovado sem pedido" e avisa o dono.
+  if (
+    open &&
+    payment.status === 'pending' &&
+    payment.payment_method_id === 'pix' &&
+    pixExpired(payment, now)
+  ) {
+    await updatePending(
+      req,
+      tx.id,
+      { status: 'expired', mercadopago: { statusDetail: 'expired' } },
+      payment.status,
+    )
+    return
+  }
+  if (
+    open &&
+    payment.status === 'in_process' &&
+    payment.payment_method_id !== 'pix' &&
+    now - Date.parse(tx.createdAt) >= LONG_REVIEW_MS &&
+    !tx.paymentIssue
+  ) {
+    await endLongReview(req, client, tx, paymentId)
+    return
+  }
+  await settlePayment(req, payment)
+}
+
+/**
+ * O cartão em análise há mais de 48 h (D-0043, provisório): cancela no MP e aplica a resposta
+ * (cancelado fecha a tentativa e libera o Pix do carrinho). A API de Orders só cancela a order
+ * `created` ou `action_required` (documentação, 11/12/2026): a em análise costuma ser recusada.
+ * Recusado, ou ainda em análise: a marca "análise longa" e o aviso ao dono, uma vez só.
+ */
+async function endLongReview(
+  req: PayloadRequest,
+  client: MercadoPagoGateway,
+  tx: Transaction,
+  paymentId: string,
+): Promise<void> {
+  let payment
+  try {
+    payment = await client.cancelPayment(paymentId)
+  } catch (error) {
+    req.payload.logger.warn({
+      msg: 'Conferência periódica: o Mercado Pago não cancelou o cartão em análise',
+      transactionID: tx.id,
+      ...safeErrorFields(error),
+    })
+    payment = await client.getPayment(paymentId)
+  }
+  if (payment.status !== 'in_process') {
+    await settlePayment(req, payment)
+    return
+  }
+  const marked = await markAttempt(req, tx, payment, ATTEMPT_ISSUES.longReview, 'cartao-em-analise')
+  if (marked) {
+    req.payload.logger.error({
+      msg: 'ALERTA: cartão em análise no Mercado Pago há mais de 48 h: conferir',
+      transactionID: tx.id,
+      paymentId,
+    })
+  }
+}
+
+/**
+ * Tarefa da fila em `processing` há mais que isso: o processo caiu no meio (queda, tempo-limite
+ * da hospedagem). O Payload não a solta sozinho, e a trava por carrinho seguraria as seguintes.
+ */
+const STUCK_AFTER_MS = 15 * MIN
+
+/**
+ * Solta as tarefas da fila do pagamento presas em `processing` (P-1158): voltam a rodar. As
+ * tarefas da fila podem rodar de novo sem estrago (cancelar um Pix já cancelado, reler um
+ * pagamento); o aviso ao dono pode sair duas vezes, se a queda foi depois do envio.
+ */
+export async function releaseStuckJobs(req: PayloadRequest, now = Date.now()): Promise<void> {
+  const { docs } = await req.payload.find({
+    collection: 'payload-jobs',
+    where: {
+      and: [
+        { queue: { equals: PAYMENT_QUEUE } },
+        { processing: { equals: true } },
+        { updatedAt: { less_than: new Date(now - STUCK_AFTER_MS).toISOString() } },
+      ],
+    },
+    limit: 50,
+    depth: 0,
+    pagination: false,
+    overrideAccess: true,
+    req,
+  })
+  for (const job of docs) {
+    // Só se ainda presa: a que terminou no meio-tempo não volta.
+    const released = await req.payload.db.updateOne({
+      collection: 'payload-jobs',
+      where: { and: [{ id: { equals: job.id } }, { processing: { equals: true } }] },
+      data: { processing: false },
+      req,
+    })
+    if (released) {
+      req.payload.logger.warn({
+        msg: 'Fila do pagamento: tarefa presa solta para rodar de novo',
+        jobID: job.id,
+        taskSlug: job.taskSlug,
+      })
+    }
+  }
+}
+
+export const paymentCheckTask = (
+  gateway: () => MercadoPagoGateway,
+): TaskConfig<typeof PAYMENT_CHECK_TASK> => ({
+  slug: PAYMENT_CHECK_TASK,
+  label: 'Conferir os pagamentos abertos no Mercado Pago',
+  // Uma rodada de cada vez: o agendamento já não põe outra enquanto esta não termina.
+  concurrency: { key: () => PAYMENT_CHECK_TASK, exclusive: true },
+  // Sem tentar de novo: a rodada seguinte vem em 10 min.
+  retries: 0,
+  outputSchema: [
+    { name: 'checked', type: 'number', required: true },
+    { name: 'failed', type: 'number', required: true },
+  ],
+  schedule: [
+    {
+      cron: '*/10 * * * *',
+      queue: PAYMENT_QUEUE,
+      hooks: {
+        // A cada vez que a fila confere a agenda (a cada minuto): solta as presas antes, também
+        // uma conferência presa, que seguraria as próximas para sempre.
+        beforeSchedule: async (args) => {
+          try {
+            await releaseStuckJobs(args.req)
+          } catch (error) {
+            args.req.payload.logger.error({
+              msg: 'Fila do pagamento: falha ao soltar as tarefas presas',
+              ...safeErrorFields(error),
+            })
+          }
+          return args.defaultBeforeSchedule(args)
+        },
+      },
+    },
+  ],
+  handler: async ({ req }) => {
+    const output = await runPaymentCheck(req, gateway())
+    return { output }
+  },
+})

@@ -10,3 +10,6 @@ export const OTHER_PIX_TASK = 'outrosPix'
 
 /** O e-mail de alerta de dinheiro ao dono (`ownerAlertTask`). */
 export const OWNER_ALERT_TASK = 'avisoAoDono'
+
+/** A conferência periódica dos pagamentos (`paymentCheckTask`, a cada 10 min). */
+export const PAYMENT_CHECK_TASK = 'conferirPagamentos'

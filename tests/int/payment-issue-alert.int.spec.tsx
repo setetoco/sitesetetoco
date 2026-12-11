@@ -6,15 +6,21 @@ import { PaymentIssueAlert } from '@/components/admin/PaymentIssueAlert'
 import { ATTEMPT_ISSUES, PAYMENT_ISSUES } from '@/lib/orderIssue'
 
 /** Alerta no topo do pedido pago que o Mercado Pago estornou ou contestou depois (D-0038). */
-const field = vi.hoisted(() => ({ value: undefined as string | undefined }))
+const field = vi.hoisted(() => ({
+  value: undefined as string | undefined,
+  status: undefined as string | undefined,
+}))
 vi.mock('@payloadcms/ui', () => ({
-  useField: () => ({ value: field.value }),
+  useField: ({ path }: { path: string }) => ({
+    value: path === 'status' ? field.status : field.value,
+  }),
   Banner: ({ children }: { children: React.ReactNode }) => <div role="alert">{children}</div>,
 }))
 afterEach(cleanup)
 
-const renderAlert = (value: string | undefined) => {
+const renderAlert = (value: string | undefined, status?: string) => {
   field.value = value
+  field.status = status
   const props = { path: 'paymentIssue' } as React.ComponentProps<typeof PaymentIssueAlert>
   return render(<PaymentIssueAlert {...props} />)
 }
@@ -61,4 +67,21 @@ describe('alerta da tentativa aprovada sem pedido (P-1129)', () => {
     expect(text).toMatch(/^Atenção: pagamento com valor diferente\./)
     expect(text).toMatch(/reembolse/)
   })
+})
+
+describe('alerta do cartão em análise há mais de 48 h (passo 2.6, D-0043)', () => {
+  test('tentativa ainda pendente: análise longa, o MP não deixou cancelar, o Pix fica barrado', () => {
+    renderAlert(ATTEMPT_ISSUES.longReview, 'pending')
+    const text = screen.getByRole('alert').textContent
+    expect(text).toMatch(/^Atenção: cartão em análise no Mercado Pago há mais de 48 h/)
+    expect(text).toMatch(/não consegue pagar este carrinho com Pix/)
+  })
+
+  test.each(['succeeded', 'failed', 'cancelled', 'refunded'])(
+    'a análise terminou (tentativa %s): o alerta some, a marca fica só como registro',
+    (status) => {
+      const { container } = renderAlert(ATTEMPT_ISSUES.longReview, status)
+      expect(container.textContent).toBe('')
+    },
+  )
 })

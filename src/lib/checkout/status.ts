@@ -2,24 +2,19 @@ import { createLocalReq, type Payload } from 'payload'
 
 import { refusalKindOf } from '@/lib/checkout/cardMessages'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
-import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { saoPauloDayKey } from '@/lib/locale'
+import { ATTEMPT_ISSUES } from '@/lib/orderIssue'
 import { idOf } from '@/lib/product/stock'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { addBusinessDays } from '@/lib/shipping/deliveryDate'
-import type {
-  MercadoPagoGateway,
-  PaymentResponse,
-  PaymentSearchResult,
-} from '@/payments/mercadopago/client'
+import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
+import { settleByReference } from '@/payments/mercadopago/byReference'
 import { sourceContext } from '@/payments/mercadopago/history'
 import { kickPaymentQueue } from '@/payments/jobs/kick'
 import { queuedPaymentWork } from '@/payments/jobs/queued'
 import {
-  closeNotFound,
   NOT_FOUND_IN_MP,
   pixExpired,
-  PREVIOUS_ATTEMPT_GRACE_MS,
   sameReference,
   settlePayment,
 } from '@/payments/mercadopago/settle'
@@ -84,45 +79,9 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
           await settle(payment)
           if (sameReference(tx, payment)) Object.assign(last, pixOf(payment, at))
         } else {
-          // Sem resposta do MP gravada (cartão cobrado lá e não registrado aqui, webhook
-          // perdido): a busca só aponta os pagamentos da referência; cada um é lido e
-          // aplicado, e o `settlePayment` grava o `paymentId` do 1º que tem o valor certo.
-          // Por isso vão por estado de cobrança: um recusado não fica com a tentativa de
-          // um pagamento aprovado ou que o MP ainda pode aprovar.
-          let failed = false
-          const results = await mp.searchPayments(reference, tx.createdAt)
-          // Nada no MP depois da espera do servidor (a mesma do novo pagamento): a tentativa
-          // nunca chegou lá; fecha como não cobrada, com o alerta (decisão do dono, 07/12/2026:
-          // a tela não espera para sempre). Antes dela, o pagamento pode ainda estar chegando.
-          if (results.length === 0 && at - Date.parse(tx.createdAt) >= PREVIOUS_ATTEMPT_GRACE_MS) {
-            try {
-              await closeNotFound(req, tx.id, 'estado da compra')
-            } catch (error) {
-              payload.logger.error({
-                msg: 'Estado da compra: falha ao fechar a tentativa sem cobrança',
-                transactionID: tx.id,
-                ...safeErrorFields(error),
-              })
-            }
-          }
-          for (const found of byChargeState(results)) {
-            // Cada achado com a sua falha: a de um não impede os aprovados de serem aplicados.
-            // Os outros param na 1ª falha: o pagamento que falhou pode ser o desta tentativa,
-            // e um recusado aplicado depois ficaria com ela (`paymentId` gravado, tentativa
-            // fechada), deixando um aprovado sem pedido. A consulta seguinte tenta de novo.
-            if (failed && found.status !== 'approved') break
-            try {
-              await settle(await mp.getPayment(String(found.id)))
-            } catch (error) {
-              failed = true
-              payload.logger.error({
-                msg: 'Estado da compra: falha ao aplicar o pagamento achado pela referência',
-                transactionID: tx.id,
-                paymentId: String(found.id),
-                ...safeErrorFields(error),
-              })
-            }
-          }
+          // Sem resposta do MP gravada: busca pela referência e aplica o que achar
+          // (`settleByReference`); nada depois da espera fecha como não cobrada.
+          await settleByReference(req, mp, tx, { now: at, via: 'estado da compra', settle })
         }
         tx = (await findAttempt(payload, reference)) ?? tx
       } catch (error) {
@@ -137,18 +96,6 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
     return statusOf(payload, tx, lastRead.get(reference))
   }
 }
-
-/** 0: aprovado; 1: ainda pode cobrar (em análise, pendente, autorizado, desconhecido); 2: não cobra. */
-const chargeRank = ({ status }: PaymentSearchResult): number =>
-  status === 'approved' ? 0 : NOT_CHARGING.has(status ?? '') ? 2 : 1
-
-/**
- * Os pagamentos achados por estado de cobrança: os aprovados, depois os que ainda podem
- * cobrar (um Pix pendente também: o cliente pode pagá-lo) e, por último, os que não
- * cobram (`NOT_CHARGING`). Em cada grupo, a ordem em que vieram.
- */
-const byChargeState = (found: PaymentSearchResult[]): PaymentSearchResult[] =>
-  [...found].sort((a, b) => chargeRank(a) - chargeRank(b))
 
 async function findAttempt(payload: Payload, reference: string): Promise<Transaction | undefined> {
   const { docs } = await payload.find({
@@ -207,7 +154,13 @@ async function statusOf(
   // O MP aprovou e a loja não criou pedido (tentativa encerrada antes, ou valor diferente;
   // P-1129): o dinheiro entrou e o dono confere. A tela segue em "confirmando", nunca "vencido",
   // "cancelado", "recusado" nem um QR para pagar de novo (D-0045).
-  if (tx.paymentIssue && tx.status !== 'succeeded') return status('aguardando')
+  if (
+    tx.paymentIssue &&
+    tx.paymentIssue !== ATTEMPT_ISSUES.longReview &&
+    tx.status !== 'succeeded'
+  ) {
+    return status('aguardando')
+  }
   switch (tx.status) {
     case 'succeeded': {
       const orderID = idOf(tx.order)
