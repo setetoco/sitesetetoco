@@ -9,7 +9,7 @@ import { Price } from '@/components/store/Price'
 import { LoadingAnnouncer, SkeletonText } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
 import { Icon, type IconName } from '@/components/ui/icon'
-import { cardRejectionMessage } from '@/lib/checkout/cardMessages'
+import { type RefusalKind, refusalMessage } from '@/lib/checkout/cardMessages'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 import { formatBRL } from '@/lib/locale'
 import { arrival, deliveryRange } from '@/lib/shipping/deliveryText'
@@ -118,17 +118,15 @@ const REFUSED = 'Você pode tentar de novo com Pix ou com outro cartão.'
  * seletor de parcelas ("Escolha outra opção"), e o "acabou de ser feito" pode ser lido
  * horas depois (o link aberto mais tarde). Ficam com o texto geral.
  */
-const PANEL_ONLY = new Set(['invalid_installments', 'cc_rejected_duplicated_payment'])
+const PANEL_ONLY = new Set<RefusalKind>(['parcelas', 'duplicado'])
 
 /**
- * O motivo da recusa: o do cartão pelo `status_detail`, só para a tentativa de cartão
+ * O motivo da recusa: o do cartão pela categoria (`recusa`), só para a tentativa de cartão
  * (`forma`, que o servidor manda). No Pix, sem a forma (tentativa sem meio gravado: não se
- * sabe), sem código ou nos motivos de `PANEL_ONLY`, o geral.
+ * sabe), sem categoria ou nas de `PANEL_ONLY`, o geral.
  */
-function refusal({ statusDetail, forma }: Pick<CheckoutStatus, 'statusDetail' | 'forma'>) {
-  return forma === 'card' && statusDetail && !PANEL_ONLY.has(statusDetail)
-    ? cardRejectionMessage(statusDetail)
-    : REFUSED
+function refusal({ recusa, forma }: Pick<CheckoutStatus, 'recusa' | 'forma'>) {
+  return forma === 'card' && recusa && !PANEL_ONLY.has(recusa) ? refusalMessage(recusa) : REFUSED
 }
 
 function screenOf(shown: CheckoutStatus | 'lost'): Screen {

@@ -6,7 +6,7 @@ import { CheckoutStateProvider, useCheckoutState } from '@/components/Checkout/C
 import { PaymentStep } from '@/components/Checkout/PaymentStep'
 import type { CardPaymentSettings } from '@/components/Checkout/useMercadoPago'
 import type { CartLineData } from '@/lib/cart/lines'
-import { cardRejectionMessage } from '@/lib/checkout/cardMessages'
+import { refusalKindOf, refusalMessage } from '@/lib/checkout/cardMessages'
 import type { CheckoutContact, CheckoutDelivery } from '@/lib/checkout/contract'
 import { CHECK_WINDOW_MS, PAYMENT_DEADLINE_MS } from '@/lib/checkout/deadline'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
@@ -16,6 +16,9 @@ import { TURNSTILE_TEST_SITE_KEY } from '@/lib/turnstile'
 import { axeViolations } from '../helpers/axe'
 import { brickMarkup } from '../helpers/brickMarkup'
 import { memoryStorage } from '../helpers/memoryStorage'
+
+/** O texto da tela para um `status_detail` (pela categoria que o servidor manda). */
+const cardRejectionMessage = (statusDetail: string) => refusalMessage(refusalKindOf(statusDetail))
 
 /**
  * Etapa 11, tarefas 16A e 16B1: o Card Payment Brick montado no painel do Cartão e o
@@ -830,11 +833,12 @@ describe('CardPanel — envio', () => {
   const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
   const CHANGED = 'O total dos produtos mudou para R$ 90,00. Confira o novo total e confirme.'
 
+  /** A resposta do `initiate`: na recusa, só a categoria do motivo (P-1132). */
   const charged = (status: string, statusDetail?: string) => ({
     ok: true,
     reference: 'ref-1',
     status,
-    ...(statusDetail ? { statusDetail } : {}),
+    ...(NOT_CHARGING.has(status) ? { recusa: refusalKindOf(statusDetail) } : {}),
   })
   const refused = (status: number, message: string, extra: Record<string, unknown> = {}) => ({
     ok: false,

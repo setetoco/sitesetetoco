@@ -25,3 +25,18 @@ export function safeErrorFields(error: unknown): { errorName?: string; code?: st
 export function safeOrderID(orderID: unknown): string {
   return typeof orderID === 'string' && /^\d{1,20}$/.test(orderID) ? orderID : 'invalid'
 }
+
+/**
+ * O erro que pode subir para o `routeError` do Payload, que o loga inteiro (mensagem e pilha):
+ * a mensagem é `msg`, e do original ficam só o nome e o código (`safeErrorFields`). A mensagem
+ * do banco repete os parâmetros da consulta (o segredo do carrinho, CPF, e-mail, endereço) e
+ * nunca chega ao log (P-1120). Sem `cause`: o log do pino junta a mensagem dela.
+ */
+export function cleanError(msg: string, error: unknown): Error {
+  const { errorName, code } = safeErrorFields(error)
+  return Object.assign(new Error(msg), {
+    name: 'CleanError',
+    ...(errorName ? { originalName: errorName } : {}),
+    ...(code ? { code } : {}),
+  })
+}

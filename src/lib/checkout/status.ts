@@ -1,5 +1,6 @@
 import { createLocalReq, type Payload } from 'payload'
 
+import { refusalKindOf } from '@/lib/checkout/cardMessages'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { saoPauloDayKey } from '@/lib/locale'
@@ -194,11 +195,10 @@ async function statusOf(
   tx: Transaction,
   last: LastRead | undefined,
 ): Promise<CheckoutStatus> {
+  // O `status_detail` cru fica no servidor: a resposta leva só o estado e, na recusa, a
+  // categoria do motivo (P-1132).
   const statusDetail = tx.mercadopago?.statusDetail
-  const status = (estado: CheckoutStatus['estado']): CheckoutStatus => ({
-    estado,
-    ...(statusDetail ? { statusDetail } : {}),
-  })
+  const status = (estado: CheckoutStatus['estado']): CheckoutStatus => ({ estado })
   switch (tx.status) {
     case 'succeeded': {
       const orderID = idOf(tx.order)
@@ -237,6 +237,9 @@ async function statusOf(
       const method = tx.mercadopago?.paymentMethodId
       return {
         ...status('recusado'),
+        // Sem o motivo gravado (o MP recusou a criação), sem categoria: a Confirmação mostra o
+        // texto geral, como antes da P-1132.
+        ...(statusDetail ? { recusa: refusalKindOf(statusDetail) } : {}),
         ...(method ? { forma: method === 'pix' ? ('pix' as const) : ('card' as const) } : {}),
       }
     }

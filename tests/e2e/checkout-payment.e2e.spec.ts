@@ -472,7 +472,7 @@ test.describe('Pagamento do checkout', () => {
           message: 'Pagamento iniciado.',
           reference: 'ref-e2e',
           status: 'rejected',
-          statusDetail: 'cc_rejected_other_reason',
+          recusa: 'banco',
         },
       })
     })
@@ -592,7 +592,7 @@ test.describe('Pagamento do checkout', () => {
           message: 'Pagamento iniciado.',
           reference: 'ref-e2e',
           status: 'rejected',
-          statusDetail: 'insufficient_amount',
+          recusa: 'limite',
         },
       }),
     )

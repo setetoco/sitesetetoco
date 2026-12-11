@@ -1,13 +1,16 @@
 import {
+  APIError,
   commitTransaction,
   initTransaction,
   killTransaction,
   type CollectionConfig,
   type Endpoint,
+  type PayloadRequest,
   type Where,
 } from 'payload'
 
 import { checkRole } from '@/access/utilities'
+import { cleanError } from '@/lib/safeErrorFields'
 import type { Cart } from '@/payload-types'
 import { PURCHASED } from '@/payments/mercadopago/amount'
 
@@ -33,54 +36,66 @@ const EDITS = ['/:id/add-item', '/:id/remove-item', '/:id/update-item', '/:id/cl
 const withCartLock = (endpoint: Endpoint): Endpoint => ({
   ...endpoint,
   handler: async (req) => {
-    const id = req.routeParams?.id
-    if (typeof id !== 'string' || !/^\d+$/.test(id)) return endpoint.handler(req)
-    // Só quem pode editar o carrinho chega à trava, pela mesma regra do plugin: o admin, o
-    // dono logado OU o segredo do convidado (no corpo, como o provider o manda; senão no
-    // cabeçalho ou na URL; vazio não conta). Os outros recebem a resposta do plugin sem
-    // segurar a linha de ninguém.
-    const body = await bodyOf(req)
-    const fromBody = typeof body?.secret === 'string' ? body.secret : ''
-    const query = req.query?.secret
-    const secret =
-      fromBody || req.headers?.get('x-cart-secret') || (typeof query === 'string' ? query : '')
-    const admin = checkRole(['admin'], req.user)
-    const who: Where[] = [
-      ...(secret ? [{ secret: { equals: secret } }] : []),
-      ...(req.user ? [{ customer: { equals: req.user.id } }] : []),
-    ]
-    if (!admin && who.length === 0) return endpoint.handler(req)
-    const mine = await req.payload.db.findOne<Cart>({
-      collection: 'carts',
-      where: { and: [{ id: { equals: id } }, ...(admin ? [] : [{ or: who }])] },
-    })
-    if (!mine) return endpoint.handler(req)
-    const shouldCommit = await initTransaction(req)
     try {
-      if (!(await lockCart(req, id))) {
-        // `lockCart` não distingue: comprado → "já comprado"; apagado no meio → a resposta do
-        // plugin, a mesma de qualquer id que não existe.
-        const still = await req.payload.db.findOne<Cart>({
-          collection: 'carts',
-          where: { id: { equals: id } },
-          req,
-        })
-        if (shouldCommit) await killTransaction(req)
-        if (!still) return endpoint.handler(req)
-        return Response.json({ success: false, message: PURCHASED }, { status: 409 })
-      }
-      const response = await endpoint.handler(req)
-      if (shouldCommit) {
-        if (response.ok) await commitTransaction(req)
-        else await killTransaction(req)
-      }
-      return response
+      return await locked(endpoint, req)
     } catch (error) {
-      if (shouldCommit) await killTransaction(req)
-      throw error
+      // Falha do banco: a mensagem dela traz o segredo do carrinho (P-1120). Erro do Payload
+      // (404, 403, validação) segue como está: o texto dele não tem dado.
+      if (error instanceof APIError) throw error
+      throw cleanError('Carrinho: falha ao editar os itens', error)
     }
   },
 })
+
+/** A edição com a trava (`withCartLock`). */
+async function locked(endpoint: Endpoint, req: PayloadRequest): Promise<Response> {
+  const id = req.routeParams?.id
+  if (typeof id !== 'string' || !/^\d+$/.test(id)) return endpoint.handler(req)
+  // Só quem pode editar o carrinho chega à trava, pela mesma regra do plugin: o admin, o
+  // dono logado OU o segredo do convidado (no corpo, como o provider o manda; senão no
+  // cabeçalho ou na URL; vazio não conta). Os outros recebem a resposta do plugin sem
+  // segurar a linha de ninguém.
+  const body = await bodyOf(req)
+  const fromBody = typeof body?.secret === 'string' ? body.secret : ''
+  const query = req.query?.secret
+  const secret =
+    fromBody || req.headers?.get('x-cart-secret') || (typeof query === 'string' ? query : '')
+  const admin = checkRole(['admin'], req.user)
+  const who: Where[] = [
+    ...(secret ? [{ secret: { equals: secret } }] : []),
+    ...(req.user ? [{ customer: { equals: req.user.id } }] : []),
+  ]
+  if (!admin && who.length === 0) return endpoint.handler(req)
+  const mine = await req.payload.db.findOne<Cart>({
+    collection: 'carts',
+    where: { and: [{ id: { equals: id } }, ...(admin ? [] : [{ or: who }])] },
+  })
+  if (!mine) return endpoint.handler(req)
+  const shouldCommit = await initTransaction(req)
+  try {
+    if (!(await lockCart(req, id))) {
+      // `lockCart` não distingue: comprado → "já comprado"; apagado no meio → a resposta do
+      // plugin, a mesma de qualquer id que não existe.
+      const still = await req.payload.db.findOne<Cart>({
+        collection: 'carts',
+        where: { id: { equals: id } },
+        req,
+      })
+      if (shouldCommit) await killTransaction(req)
+      if (!still) return endpoint.handler(req)
+      return Response.json({ success: false, message: PURCHASED }, { status: 409 })
+    }
+    const response = await endpoint.handler(req)
+    if (shouldCommit) {
+      if (response.ok) await commitTransaction(req)
+      else await killTransaction(req)
+    }
+    return response
+  } catch (error) {
+    if (shouldCommit) await killTransaction(req)
+    throw error
+  }
+}
 
 /**
  * Endpoints da coleção `carts` com a trava nas rotas que mexem nos itens. Para na subida se o

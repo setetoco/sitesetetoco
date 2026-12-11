@@ -45,7 +45,7 @@ Fora dos `route.ts`, o servidor ainda responde:
 | `aguardando` | Pagamento ainda sem resposta final (ou aprovado com o pedido ainda nascendo); no Pix, traz o QR |
 | `pago` | Pedido criado; traz `pedido` e o `resumo` |
 | `em_analise` | Cartão em análise no Mercado Pago |
-| `recusado` | Recusado; `forma` e `statusDetail` escolhem a mensagem |
+| `recusado` | Recusado; `forma` e `recusa` (a categoria do motivo, `REFUSAL_KINDS` em `src/lib/checkout/cardMessages.ts`) escolhem a mensagem. O `status_detail` cru nunca sai do servidor (P-1132) |
 | `expirado` | Pix vencido |
 | `cancelado` | Cancelado |
 | `sem_cobranca` | Fechada sem resposta do Mercado Pago depois da espera; não é recusa |

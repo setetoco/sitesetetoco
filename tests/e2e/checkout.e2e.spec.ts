@@ -311,11 +311,10 @@ test.describe('fluxos da compra', () => {
   }
 
   const AGUARDANDO: CheckoutStatus = { estado: 'aguardando' }
-  const EM_ANALISE: CheckoutStatus = { estado: 'em_analise', statusDetail: 'pending_review_manual' }
+  const EM_ANALISE: CheckoutStatus = { estado: 'em_analise' }
   const paid = (forma: 'pix' | 'card'): CheckoutStatus => ({
     estado: 'pago',
     pedido: 123,
-    statusDetail: 'accredited',
     resumo: {
       itens: [{ title: 'Guia de 13', quantity: 1, unitCents: 3290 }],
       freteCents: 2490,

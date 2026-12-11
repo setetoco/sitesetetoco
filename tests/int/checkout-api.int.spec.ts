@@ -226,7 +226,7 @@ describe('initiateCheckoutPayment', () => {
     })
   })
 
-  test('200 de sucesso traz reference, status, statusDetail e o pix', async () => {
+  test('200 de sucesso traz reference, status e o pix (o status_detail cru não passa)', async () => {
     const pix = {
       qrCode: '000201...',
       qrCodeBase64: 'iVBORw0KGgo=',
@@ -247,19 +247,33 @@ describe('initiateCheckoutPayment', () => {
       ok: true,
       reference: REF,
       status: 'pending',
-      statusDetail: 'pending_waiting_transfer',
       pix,
     }
     expect(await initiateCheckoutPayment(pixInput)).toEqual(expected)
   })
 
   test('200 de cartão sem pix → sem pix no resultado', async () => {
-    json({ reference: REF, status: 'approved', statusDetail: 'accredited' })
+    json({ reference: REF, status: 'approved' })
     expect(await initiateCheckoutPayment(pixInput)).toEqual({
       ok: true,
       reference: REF,
       status: 'approved',
-      statusDetail: 'accredited',
+    })
+  })
+
+  test('recusado: a categoria do motivo passa; fora da lista, sai', async () => {
+    json({ reference: REF, status: 'rejected', recusa: 'limite' })
+    expect(await initiateCheckoutPayment(pixInput)).toEqual({
+      ok: true,
+      reference: REF,
+      status: 'rejected',
+      recusa: 'limite',
+    })
+    json({ reference: REF, status: 'rejected', recusa: 'cc_rejected_high_risk' })
+    expect(await initiateCheckoutPayment(pixInput)).toEqual({
+      ok: true,
+      reference: REF,
+      status: 'rejected',
     })
   })
 
@@ -524,10 +538,10 @@ describe('fetchCheckoutStatus', () => {
   })
 
   test('200 com `sem_cobranca` (fechada sem nada no Mercado Pago) → ok, com o estado', async () => {
-    json({ estado: 'sem_cobranca', statusDetail: 'nao_encontrado_no_mp' })
+    json({ estado: 'sem_cobranca' })
     expect(await fetchCheckoutStatus(REF)).toEqual({
       ok: true,
-      status: { estado: 'sem_cobranca', statusDetail: 'nao_encontrado_no_mp' },
+      status: { estado: 'sem_cobranca' },
     })
   })
 
@@ -568,7 +582,7 @@ describe('fetchCheckoutStatus', () => {
     json({ estado: 'pago', pedido: 12, statusDetail: 'accredited', pix, resumo, cpf: 'x' })
     expect(await fetchCheckoutStatus(REF)).toEqual({
       ok: true,
-      status: { estado: 'pago', pedido: 12, statusDetail: 'accredited', pix, resumo },
+      status: { estado: 'pago', pedido: 12, pix, resumo },
     })
   })
 
@@ -600,10 +614,10 @@ describe('fetchCheckoutStatus', () => {
   )
 
   test.each(['pix', 'card'] as const)('a forma da tentativa recusada (%s) passa', async (forma) => {
-    json({ estado: 'recusado', statusDetail: 'rejected_by_bank', forma })
+    json({ estado: 'recusado', recusa: 'banco', forma })
     expect(await fetchCheckoutStatus(REF)).toEqual({
       ok: true,
-      status: { estado: 'recusado', statusDetail: 'rejected_by_bank', forma },
+      status: { estado: 'recusado', recusa: 'banco', forma },
     })
   })
 
@@ -622,7 +636,7 @@ describe('fetchCheckoutStatus', () => {
     })
     expect(await fetchCheckoutStatus(REF)).toEqual({
       ok: true,
-      status: { estado: 'pago', statusDetail: 'accredited' },
+      status: { estado: 'pago' },
     })
   })
 
@@ -646,7 +660,9 @@ describe('fetchCheckoutStatus', () => {
     ['resumo sem o "chega até"', { resumo: { ...resumo, chegaAte: undefined } }],
     ['resumo com "chega até" fora do formato', { resumo: { ...resumo, chegaAte: '10/12/2026' } }],
     ['pix sem a validade', { pix: { ...pix, expiresAt: undefined } }],
-    ['statusDetail que não é texto', { statusDetail: 7 }],
+    ['status_detail cru (fora do contrato)', { statusDetail: 'accredited' }],
+    ['recusa fora da lista', { recusa: 'cc_rejected_high_risk' }],
+    ['recusa que não é texto', { recusa: 7 }],
   ])('%s → o campo sai, ok mantido', async (_name, extra) => {
     json({ estado: 'aguardando', ...extra })
     expect(await fetchCheckoutStatus(REF)).toEqual({ ok: true, status: { estado: 'aguardando' } })

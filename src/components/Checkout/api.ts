@@ -7,6 +7,7 @@ import {
   type CheckoutDelivery,
   type CheckoutStatus,
 } from '@/lib/checkout/contract'
+import { isRefusalKind, type RefusalKind } from '@/lib/checkout/cardMessages'
 import { PAYMENT_DEADLINE_MS } from '@/lib/checkout/deadline'
 import type { ShippingServiceKey } from '@/lib/shipping/services'
 
@@ -70,7 +71,8 @@ export type InitiateOutcome =
       /** Referência da tentativa: a Confirmação consulta o estado da compra por ela. */
       reference: string
       status: string
-      statusDetail?: string
+      /** Recusado: a categoria do motivo (P-1132). */
+      recusa?: RefusalKind
       pix?: Pix & { ticketUrl?: string }
       /** O prazo gravado no Pix gerado (o da recotação do servidor), quando vem inteiro. */
       days?: ShippingDays
@@ -233,7 +235,7 @@ export async function initiateCheckoutPayment(input: InitiateInput): Promise<Ini
   // 4xx sem `error`: o plugin recusou antes do adaptador (nada cobrado); 5xx: não se sabe.
   if (!response.ok) return response.status >= 500 ? lost : failed
   // Sem referência não há como seguir para a Confirmação: é erro, nunca sucesso.
-  const { reference, status, statusDetail } = data
+  const { reference, status, recusa } = data
   if (!isText(reference) || !isText(status)) return lost
   const pix = readPix(data.pix)
   const ticketUrl =
@@ -242,7 +244,7 @@ export async function initiateCheckoutPayment(input: InitiateInput): Promise<Ini
     ok: true,
     reference,
     status,
-    ...(isText(statusDetail) ? { statusDetail } : {}),
+    ...(isRefusalKind(recusa) ? { recusa } : {}),
     ...(pix ? { pix: { ...pix, ...(ticketUrl ? { ticketUrl } : {}) } } : {}),
     ...(pix ? daysOf(isObject(data.days) ? data.days : undefined) : {}),
   }
@@ -338,7 +340,7 @@ export async function fetchCheckoutStatus(
     return { ok: false, httpStatus: response.status }
   }
   // Só o que passa no contrato: um campo torto sai sozinho (um `pix` vazio viraria QR vazio).
-  const { pedido, statusDetail, forma } = data
+  const { pedido, recusa, forma } = data
   const pix = readStatusPix(data.pix)
   const resumo = readSummary(data.resumo)
   return {
@@ -346,7 +348,7 @@ export async function fetchCheckoutStatus(
     status: {
       estado: data.estado as CheckoutStatus['estado'],
       ...(isCount(pedido, 1) ? { pedido } : {}),
-      ...(isText(statusDetail) ? { statusDetail } : {}),
+      ...(isRefusalKind(recusa) ? { recusa } : {}),
       ...(forma === 'pix' || forma === 'card' ? { forma } : {}),
       ...(pix ? { pix } : {}),
       ...(resumo ? { resumo } : {}),

@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'vitest'
 
-import { cardRejectionMessage } from '@/lib/checkout/cardMessages'
+import {
+  isRefusalKind,
+  REFUSAL_KINDS,
+  refusalKindOf,
+  refusalMessage,
+} from '@/lib/checkout/cardMessages'
+
+/** O texto da tela para um `status_detail`: o servidor manda a categoria, a tela escolhe o texto. */
+const cardRejectionMessage = (statusDetail: string) => refusalMessage(refusalKindOf(statusDetail))
 
 /**
  * Cartão recusado → mensagem em pt-BR pelo `status_detail` da API de Orders do Mercado Pago,
@@ -81,4 +89,34 @@ describe('cardRejectionMessage: status_detail do cartão recusado → texto para
       expect(cardRejectionMessage(statusDetail)).toBe(GENERIC)
     },
   )
+})
+
+describe('a categoria da recusa (P-1132): o navegador recebe só ela, nunca o status_detail cru', () => {
+  test('uma categoria por texto: textos diferentes, categorias diferentes', () => {
+    const texts = REFUSAL_KINDS.map(refusalMessage)
+    expect(new Set(texts).size).toBe(REFUSAL_KINDS.length)
+  })
+
+  test.each([['cc_rejected_high_risk'], ['high_risk_blacklist'], [null], [undefined], ['']])(
+    'motivo fora da tabela (%j) → geral',
+    (statusDetail) => {
+      expect(refusalKindOf(statusDetail)).toBe('geral')
+    },
+  )
+
+  test('sem categoria → o texto genérico', () => {
+    expect(refusalMessage(undefined)).toBe(GENERIC)
+  })
+
+  test.each([
+    ['limite', true],
+    ['geral', true],
+    ['high_risk', false],
+    ['insufficient_amount', false],
+    ['toString', false],
+    [7, false],
+    [null, false],
+  ])('isRefusalKind(%j) → %s', (value, ok) => {
+    expect(isRefusalKind(value)).toBe(ok)
+  })
 })

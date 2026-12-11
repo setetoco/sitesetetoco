@@ -1,14 +1,15 @@
 /**
- * Cartão recusado → mensagem para o cliente pelo `status_detail` da API de Orders do Mercado
- * Pago, guardado como veio (`transactions.payments[].status_detail`; lista oficial "Por que
+ * Cartão recusado → categoria (`refusalKindOf`, no servidor) → mensagem para o cliente
+ * (`refusalMessage`, na tela), pelo `status_detail` da API de Orders do Mercado Pago, guardado
+ * como veio (`transactions.payments[].status_detail`; lista oficial "Por que
  * um pagamento é recusado", conferida e medida no sandbox com os titulares de teste em
  * 05/12/2026; tabela aprovada pelo dono). O que houve + o que fazer (conferir os dados,
  * outro cartão ou Pix), sem culpar o cliente. Só texto, sem nada de servidor: a tela do
  * cartão usa direto. Caem no texto genérico: `3ds_challenge_expired` (a loja não usa 3DS),
  * `expired` (o cartão encerrado por tempo) e todo código desconhecido. A Confirmação
  * (`ConfirmationView.tsx`, `refusal`) usa este mapa só para a tentativa de cartão (a `forma`
- * que o servidor manda): um Pix recusado nunca recebe texto de cartão. Lá, os motivos de
- * `PANEL_ONLY` (parcelas, pagamento duplicado) ficam com o texto geral: o texto deles é do
+ * que o servidor manda): um Pix recusado nunca recebe texto de cartão. Lá, as categorias de
+ * `PANEL_ONLY` (parcelas, pagamento duplicado) ficam com o texto geral: o texto delas é do
  * painel do Cartão.
  */
 
@@ -20,33 +21,74 @@ const NO_LIMIT = `O cartão não tem limite disponível para esta compra. ${OTHE
 const BANK_REFUSED = `O banco recusou o pagamento. ${OTHER_CARD}`
 const CHECK_DATA = 'Confira os dados do cartão e tente de novo.'
 
-const MESSAGES: Record<string, string> = {
+/**
+ * A categoria da recusa: o que vai ao navegador no lugar do `status_detail` cru (P-1132), uma por
+ * texto. O motivo exato (o de risco, os códigos novos) fica no banco, no painel e no histórico.
+ */
+export const REFUSAL_KINDS = [
+  'dados',
+  'conferir',
+  'limite',
+  'autorizar',
+  'bloqueado',
+  'tentativas',
+  'parcelas',
+  'banco',
+  'nao_aprovado',
+  'valor',
+  'duplicado',
+  'geral',
+] as const
+export type RefusalKind = (typeof REFUSAL_KINDS)[number]
+
+export const isRefusalKind = (value: unknown): value is RefusalKind =>
+  typeof value === 'string' && (REFUSAL_KINDS as readonly string[]).includes(value)
+
+const KIND_OF: Record<string, RefusalKind> = {
   // Número, validade ou código de segurança: a Orders junta os três num código só.
-  bad_filled_card_data: CHECK_DATA,
+  bad_filled_card_data: 'dados',
   // Costuma ser o token vencido ou já usado: o Brick gera outro a cada envio.
-  invalid_card_token: CHECK_DATA,
+  invalid_card_token: 'dados',
   // Erro técnico, e também o que o sandbox devolve ao pagamento duplicado: a compra pode já
   // ter sido aprovada, então nunca "tente de novo" sem conferir (dono, 05/12/2026).
-  processing_error:
-    'Não conseguimos confirmar este pagamento. Antes de tentar de novo, confira no app do seu cartão se a compra foi aprovada.',
-  insufficient_amount: NO_LIMIT,
-  card_insufficient_amount: NO_LIMIT,
-  required_call_for_authorize:
-    'O banco do cartão pede que você autorize este pagamento. Fale com o banco e tente de novo, ou pague com Pix.',
-  card_disabled:
-    'O cartão não está liberado para compras online. Fale com o banco, use outro cartão ou pague com Pix.',
-  max_attempts_exceeded: `Você chegou ao limite de tentativas com este cartão. ${OTHER_CARD}`,
-  invalid_installments:
-    'Este cartão não aceita pagar nesse número de parcelas. Escolha outra opção, use outro cartão ou pague com Pix.',
-  rejected_by_issuer: BANK_REFUSED,
-  cc_rejected_other_reason: BANK_REFUSED,
-  high_risk: NOT_APPROVED,
+  processing_error: 'conferir',
+  insufficient_amount: 'limite',
+  card_insufficient_amount: 'limite',
+  required_call_for_authorize: 'autorizar',
+  card_disabled: 'bloqueado',
+  max_attempts_exceeded: 'tentativas',
+  invalid_installments: 'parcelas',
+  rejected_by_issuer: 'banco',
+  cc_rejected_other_reason: 'banco',
+  high_risk: 'nao_aprovado',
   // Valor acima do teto do meio de pagamento.
-  amount_limit_exceeded: `O valor passa do limite permitido para este cartão. ${OTHER_CARD}`,
-  cc_rejected_duplicated_payment:
-    'Um pagamento igual a este acabou de ser feito. Confira no app do seu cartão se ele foi aprovado antes de tentar de novo. Se quiser pagar de novo, use outro cartão ou pague com Pix.',
+  amount_limit_exceeded: 'valor',
+  cc_rejected_duplicated_payment: 'duplicado',
 }
 
-export function cardRejectionMessage(statusDetail: string): string {
-  return Object.hasOwn(MESSAGES, statusDetail) ? MESSAGES[statusDetail]! : GENERIC
+/** A categoria do `status_detail` (no servidor); desconhecido ou vazio → `geral`. */
+export const refusalKindOf = (statusDetail: string | null | undefined): RefusalKind =>
+  statusDetail && Object.hasOwn(KIND_OF, statusDetail) ? KIND_OF[statusDetail]! : 'geral'
+
+const MESSAGES: Record<RefusalKind, string> = {
+  dados: CHECK_DATA,
+  conferir:
+    'Não conseguimos confirmar este pagamento. Antes de tentar de novo, confira no app do seu cartão se a compra foi aprovada.',
+  limite: NO_LIMIT,
+  autorizar:
+    'O banco do cartão pede que você autorize este pagamento. Fale com o banco e tente de novo, ou pague com Pix.',
+  bloqueado:
+    'O cartão não está liberado para compras online. Fale com o banco, use outro cartão ou pague com Pix.',
+  tentativas: `Você chegou ao limite de tentativas com este cartão. ${OTHER_CARD}`,
+  parcelas:
+    'Este cartão não aceita pagar nesse número de parcelas. Escolha outra opção, use outro cartão ou pague com Pix.',
+  banco: BANK_REFUSED,
+  nao_aprovado: NOT_APPROVED,
+  valor: `O valor passa do limite permitido para este cartão. ${OTHER_CARD}`,
+  duplicado:
+    'Um pagamento igual a este acabou de ser feito. Confira no app do seu cartão se ele foi aprovado antes de tentar de novo. Se quiser pagar de novo, use outro cartão ou pague com Pix.',
+  geral: GENERIC,
 }
+
+/** O texto da recusa do cartão pela categoria; sem ela, o genérico. */
+export const refusalMessage = (kind: RefusalKind | undefined): string => MESSAGES[kind ?? 'geral']

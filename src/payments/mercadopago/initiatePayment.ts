@@ -1,5 +1,6 @@
 import type { PaymentAdapter } from '@payloadcms/plugin-ecommerce/types'
 
+import { refusalKindOf } from '@/lib/checkout/cardMessages'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
 import { shippingDays, shippingForCharge } from '@/lib/checkout/shippingCharge'
 import { PAYMENT } from '@/lib/payment'
@@ -224,8 +225,9 @@ export const initiatePayment =
         // A tela consulta o estado da compra por ela (`GET /checkout/estado?ref=`).
         reference,
         status: created.status,
-        // Cartão recusado: a tela escolhe a mensagem por ele (`cardRejectionMessage`).
-        statusDetail: created.status_detail,
+        // Recusado: só a categoria do motivo (P-1132); a tela escolhe o texto por ela
+        // (`refusalMessage`). O `status_detail` cru fica na tentativa.
+        ...(closedAs ? { recusa: refusalKindOf(created.status_detail) } : {}),
         ...(payment.method === 'pix' && pix
           ? {
               pix: {

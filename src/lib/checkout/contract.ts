@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 import { cepSchema, mobilePhoneSchema } from '@/lib/brFields'
 import { BR_STATES, type UfCode } from '@/lib/brStates'
+import type { RefusalKind } from '@/lib/checkout/cardMessages'
 import type { ShippingServiceKey } from '@/lib/shipping/services'
 
 /**
@@ -115,8 +116,11 @@ export type CheckoutStatus = {
   estado:
     'aguardando' | 'pago' | 'em_analise' | 'recusado' | 'expirado' | 'cancelado' | 'sem_cobranca'
   pedido?: number
-  statusDetail?: string
-  /** Só no `recusado`: a forma da tentativa, para a Confirmação escolher o motivo. */
+  /**
+   * Só no `recusado`: a categoria do motivo (P-1132), nunca o `status_detail` cru, e a forma da
+   * tentativa, para a Confirmação escolher o texto.
+   */
+  recusa?: RefusalKind
   forma?: 'pix' | 'card'
   /**
    * Só no `aguardando` de um Pix pendente: o QR, a validade, o valor e, do cliente, só o

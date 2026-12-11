@@ -239,7 +239,7 @@ describe('Confirmação — cada estado', () => {
 
   // Decisão do dono (07/12/2026): fechada sem nada no Mercado Pago não é recusa.
   test('sem cobrança (fechada sem nada no Mercado Pago) → "Pagamento não concluído", o texto do dono e a volta ao Pagamento; a espera continua (nunca "não aprovado")', async () => {
-    answer({ estado: 'sem_cobranca', statusDetail: 'nao_encontrado_no_mp' })
+    answer({ estado: 'sem_cobranca' })
     await renderView()
     expect(title().textContent).toBe('Pagamento não concluído')
     expect(text()).toContain(
@@ -252,7 +252,7 @@ describe('Confirmação — cada estado', () => {
   })
 
   test('em análise → o que acontece, sem prazo inventado; a espera continua', async () => {
-    answer({ estado: 'em_analise', statusDetail: 'pending_review_manual' })
+    answer({ estado: 'em_analise' })
     await renderView()
     expect(title().textContent).toBe('Pagamento em análise')
     expect(text()).toContain(
@@ -265,7 +265,7 @@ describe('Confirmação — cada estado', () => {
 
   test.each<[CheckoutStatus, string, string]>([
     [
-      { estado: 'recusado', statusDetail: 'insufficient_amount', forma: 'card' },
+      { estado: 'recusado', recusa: 'limite', forma: 'card' },
       'Pagamento não aprovado',
       'O cartão não tem limite disponível para esta compra. Use outro cartão ou pague com Pix.',
     ],
@@ -277,56 +277,56 @@ describe('Confirmação — cada estado', () => {
     // Só a tentativa de cartão ganha o motivo do cartão, pela forma que o servidor diz; o Pix
     // nunca recebe texto de cartão, e sem a forma (tentativa sem meio gravado) não se sabe.
     [
-      { estado: 'recusado', statusDetail: 'rejected_by_issuer', forma: 'card' },
+      { estado: 'recusado', recusa: 'banco', forma: 'card' },
       'Pagamento não aprovado',
       'O banco recusou o pagamento. Use outro cartão ou pague com Pix.',
     ],
     [
-      { estado: 'recusado', statusDetail: 'rejected_by_issuer', forma: 'pix' },
+      { estado: 'recusado', recusa: 'banco', forma: 'pix' },
       'Pagamento não aprovado',
       'Você pode tentar de novo com Pix ou com outro cartão.',
     ],
     [
-      { estado: 'recusado', statusDetail: 'cc_rejected_other_reason', forma: 'pix' },
+      { estado: 'recusado', recusa: 'banco', forma: 'pix' },
       'Pagamento não aprovado',
       'Você pode tentar de novo com Pix ou com outro cartão.',
     ],
     [
-      { estado: 'recusado', statusDetail: 'rejected_by_issuer' },
+      { estado: 'recusado', recusa: 'banco' },
       'Pagamento não aprovado',
       'Você pode tentar de novo com Pix ou com outro cartão.',
     ],
     [
-      { estado: 'recusado', statusDetail: 'cc_rejected_other_reason' },
+      { estado: 'recusado', recusa: 'banco' },
       'Pagamento não aprovado',
       'Você pode tentar de novo com Pix ou com outro cartão.',
     ],
     // Erro técnico ou pagamento duplicado: o aviso de conferir antes de pagar de novo vale
     // também aqui (dono, 05/12/2026).
     [
-      { estado: 'recusado', statusDetail: 'processing_error', forma: 'card' },
+      { estado: 'recusado', recusa: 'conferir', forma: 'card' },
       'Pagamento não aprovado',
       'Não conseguimos confirmar este pagamento. Antes de tentar de novo, confira no app do seu cartão se a compra foi aprovada.',
     ],
     // Textos do painel do Cartão que não servem aqui: não há seletor de parcelas nesta tela,
     // e o "acabou de ser feito" pode ser lido horas depois (decisão do dono, 03/12/2026).
     [
-      { estado: 'recusado', statusDetail: 'invalid_installments', forma: 'card' },
+      { estado: 'recusado', recusa: 'parcelas', forma: 'card' },
       'Pagamento não aprovado',
       'Você pode tentar de novo com Pix ou com outro cartão.',
     ],
     [
-      { estado: 'recusado', statusDetail: 'cc_rejected_duplicated_payment', forma: 'card' },
+      { estado: 'recusado', recusa: 'duplicado', forma: 'card' },
       'Pagamento não aprovado',
       'Você pode tentar de novo com Pix ou com outro cartão.',
     ],
     [
-      { estado: 'expirado', statusDetail: 'expired' },
+      { estado: 'expirado' },
       'Código Pix vencido',
       'Este código Pix venceu. Gere um novo para pagar.',
     ],
     [
-      { estado: 'cancelado', statusDetail: 'by_collector' },
+      { estado: 'cancelado' },
       'Pagamento cancelado',
       'Este pagamento foi cancelado. Escolha como pagar para tentar de novo.',
     ],

@@ -9,7 +9,7 @@
 2. O pedido só nasce no servidor, de um pagamento lido na API do Mercado Pago (`settlePayment` em `src/payments/mercadopago/settle.ts`). O corpo do webhook nunca vale como prova.
 3. O navegador nunca confirma pagamento: o `confirmOrder` do adaptador lança `PaymentError` 409 (`mercadoPagoAdapter` em `src/payments/mercadopago/adapter.ts`), e o endpoint do plugin responde 500 "Error confirming order.". Nenhum pedido nasce por ali.
 4. Na dúvida, não cobra: o servidor responde 409 ou 503 e a tela espera, em vez de cobrar de novo.
-5. Nenhum dado do cliente (CPF, e-mail, telefone, endereço, a referência da tentativa) vai para log. O teste `tests/int/checkout-secrets.int.spec.ts` trava isso.
+5. Nenhum dado do cliente (CPF, e-mail, telefone, endereço, a referência da tentativa) vai para log. O teste `tests/int/checkout-secrets.int.spec.ts` trava isso. Falha do banco nas rotas que leem o segredo do carrinho (edição dos itens, junção do login) sobe como erro limpo (`cleanError` em `src/lib/safeErrorFields.ts`), e a do webhook ao liquidar vai ao log só com o id, o nome e o código (`tests/int/payment-clean-logs.int.spec.ts`, P-1120). Ao navegador, a recusa do cartão vai só como categoria (`recusa`), nunca o `status_detail` cru (P-1132).
 
 ## Arquivos do pagamento
 

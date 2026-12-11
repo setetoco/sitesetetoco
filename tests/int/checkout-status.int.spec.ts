@@ -3,6 +3,7 @@ import { createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import * as route from '@/app/(app)/checkout/estado/route'
+import { refusalKindOf } from '@/lib/checkout/cardMessages'
 import { checkoutStatusReader } from '@/lib/checkout/status'
 import { saoPauloDayKey } from '@/lib/locale'
 import { orderTotals } from '@/lib/payment'
@@ -230,10 +231,8 @@ describe('GET /checkout/estado', () => {
     const res = await get(`?ref=${reference}`)
     expect(res.status).toBe(200)
     expect(res.headers.get('Cache-Control')).toBe('no-store')
-    expect(await res.json()).toEqual({
-      estado: 'aguardando',
-      statusDetail: 'pending_waiting_transfer',
-    })
+    // O `status_detail` cru fica no servidor (P-1132).
+    expect(await res.json()).toEqual({ estado: 'aguardando' })
   })
 })
 
@@ -277,7 +276,14 @@ describe('estado a partir da transação e do pedido', () => {
       'recusado',
       { method: 'card', status: 'failed', statusDetail: 'cc_rejected_high_risk' },
     ],
+    [
+      'cartão recusado pelo banco',
+      'recusado',
+      { method: 'card', status: 'failed', statusDetail: 'cc_rejected_other_reason' },
+    ],
     ['Pix recusado', 'recusado', { status: 'failed', statusDetail: 'rejected_by_bank' }],
+    // O MP recusou a criação: sem o motivo gravado, sem categoria (a Confirmação usa o geral).
+    ['cartão recusado sem o motivo gravado', 'recusado', { method: 'card', status: 'failed' }],
     // Sem o meio gravado (a tentativa nunca chegou ao MP), o recusado sai sem a forma.
     ['tentativa recusada sem o meio gravado', 'recusado', { status: 'failed', paymentId: null }],
     ['Pix vencido', 'expirado', { status: 'expired', statusDetail: 'expired' }],
@@ -289,8 +295,11 @@ describe('estado a partir da transação e do pedido', () => {
     const result = await status(reference)
     expect(result).toEqual({
       estado,
-      ...(opts.statusDetail ? { statusDetail: opts.statusDetail } : {}),
-      // Só o recusado leva a forma: a Confirmação escolhe o motivo por ela.
+      // Só o recusado leva a categoria do motivo (nunca o `status_detail` cru, P-1132) e a forma:
+      // a Confirmação escolhe o texto por elas.
+      ...(estado === 'recusado' && opts.statusDetail
+        ? { recusa: refusalKindOf(opts.statusDetail) }
+        : {}),
       ...(estado === 'recusado' && opts.paymentId !== null ? { forma: opts.method ?? 'pix' } : {}),
     })
     expect(reads).toEqual([])
@@ -310,7 +319,6 @@ describe('estado a partir da transação e do pedido', () => {
       expect(await status(a.reference)).toEqual({
         estado: 'pago',
         pedido: order,
-        statusDetail: 'accredited',
         resumo: {
           itens: [{ title: 'Vela de sete dias', quantity: 2, unitCents: 5000 }],
           freteCents: 2350,
@@ -350,7 +358,6 @@ describe('estado a partir da transação e do pedido', () => {
     expect(await status(a.reference)).toEqual({
       estado: 'pago',
       pedido: orderID,
-      statusDetail: 'accredited',
     })
   })
 
@@ -363,7 +370,6 @@ describe('estado a partir da transação e do pedido', () => {
       expect(await status(a.reference)).toEqual({
         estado: 'pago',
         pedido: orderID,
-        statusDetail: 'accredited',
       })
       expect(log.mock.calls).toEqual([[{ msg: expect.any(String), orderID }]])
     } finally {
@@ -391,7 +397,6 @@ describe('estado a partir da transação e do pedido', () => {
         expect(await status(a.reference)).toEqual({
           estado: 'pago',
           pedido: orderID,
-          statusDetail: 'accredited',
         })
         expect(log.mock.calls).toEqual([[{ msg: expect.any(String), orderID }]])
       } finally {
@@ -509,7 +514,8 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
     mp = () => a.payment(change)
     clock = a.created + 11_000
     const result = await status(a.reference)
-    expect(result).toMatchObject({ estado, statusDetail: change.status_detail })
+    expect(result).toMatchObject({ estado })
+    expect(result).not.toHaveProperty('statusDetail')
     expect(reads).toEqual([a.paymentId])
     if (estado === 'pago') {
       const tx = await payload.findByID({ collection: 'transactions', id: a.tx.id, depth: 0 })
@@ -657,10 +663,7 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
       throw new Error('fetch failed')
     }
     clock = a.created + 11_000
-    expect(await status(a.reference)).toEqual({
-      estado: 'aguardando',
-      statusDetail: 'pending_waiting_transfer',
-    })
+    expect(await status(a.reference)).toEqual({ estado: 'aguardando' })
     clock += 5_000
     await status(a.reference)
     expect(reads).toEqual([a.paymentId])
@@ -707,19 +710,19 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
     [
       'aprovado → aplicado, pedido criado agora, pago',
       { status: 'approved', status_detail: 'accredited' },
-      { estado: 'pago', statusDetail: 'accredited' },
+      { estado: 'pago' },
       'succeeded',
     ],
     [
       'recusado → recusado',
       { status: 'rejected', status_detail: 'cc_rejected_other_reason' },
-      { estado: 'recusado', statusDetail: 'cc_rejected_other_reason' },
+      { estado: 'recusado', recusa: 'banco' },
       'failed',
     ],
     [
       'em análise → em análise',
       { status: 'in_process', status_detail: 'pending_review_manual' },
-      { estado: 'em_analise', statusDetail: 'pending_review_manual' },
+      { estado: 'em_analise' },
       'pending',
     ],
   ] as const)('a busca acha o cartão %s', async (_, change, expected, txStatus) => {
@@ -759,7 +762,7 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
             status_detail: 'cc_rejected_other_reason',
           })
     const result = await a.at(11_000)
-    expect(result).toMatchObject({ estado: 'pago', statusDetail: 'accredited' })
+    expect(result).toMatchObject({ estado: 'pago' })
     expect(reads).toEqual([a.paymentId, rejectedId])
     expect(await a.tx()).toMatchObject({
       status: 'succeeded',
@@ -841,7 +844,7 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
     const log = vi.spyOn(payload.logger, 'error')
     try {
       const result = await a.at(11_000)
-      expect(result).toMatchObject({ estado: 'pago', statusDetail: 'accredited' })
+      expect(result).toMatchObject({ estado: 'pago' })
       expect(reads).toEqual([brokenId, a.paymentId])
       expect(log.mock.calls.map(([entry]) => entry)).toEqual([
         {
@@ -903,7 +906,7 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
     })
     const log = vi.spyOn(payload.logger, 'error')
     try {
-      const waiting = { estado: 'aguardando', statusDetail: 'accredited' }
+      const waiting = { estado: 'aguardando' }
       expect(await a.at(11_000)).toEqual(waiting)
       // Dentro dos 10 s da leitura: o estado vem só do banco.
       expect(await a.at(12_000)).toEqual(waiting)
@@ -918,7 +921,7 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
       db.mockRestore()
       log.mockRestore()
     }
-    expect(await a.at(22_000)).toMatchObject({ estado: 'pago', statusDetail: 'accredited' })
+    expect(await a.at(22_000)).toMatchObject({ estado: 'pago' })
   })
 
   test('nada achado → aguardando, sem ler pagamento nem mexer na transação', async () => {

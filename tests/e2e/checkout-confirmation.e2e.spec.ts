@@ -27,7 +27,6 @@ const confirmacao = `/checkout/confirmacao/${REF}`
 const PAGO: CheckoutStatus = {
   estado: 'pago',
   pedido: 123,
-  statusDetail: 'accredited',
   resumo: {
     itens: [{ title: 'Vela de 7 dias', quantity: 2, unitCents: 3000 }],
     freteCents: 2790,
@@ -55,7 +54,7 @@ const PIX = {
 }
 const RECUSADO: CheckoutStatus = {
   estado: 'recusado',
-  statusDetail: 'insufficient_amount',
+  recusa: 'limite',
   forma: 'card',
 }
 

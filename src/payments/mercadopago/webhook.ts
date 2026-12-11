@@ -115,7 +115,19 @@ export const webhookEndpoint = (gateway: () => MercadoPagoGateway): Endpoint => 
       return json({ message: 'Tente de novo.' }, 500)
     }
     setPaymentSource(req, 'webhook')
-    const result = await settlePayment(req, payment, { afterOrder: cancelOtherPix(req, mp) })
+    let result
+    try {
+      result = await settlePayment(req, payment, { afterOrder: cancelOtherPix(req, mp) })
+    } catch (error) {
+      // Falha do banco na liquidação: a mensagem dela repete os parâmetros da consulta (CPF,
+      // e-mail, endereço da tentativa) e não vai ao log (P-1120). 500: o MP reenvia o aviso.
+      payload.logger.error({
+        msg: 'Webhook do Mercado Pago: falha ao liquidar o pagamento',
+        paymentId: dataId,
+        ...safeErrorFields(error),
+      })
+      return json({ message: 'Tente de novo.' }, 500)
+    }
     return json({ received: true, result })
   },
 })

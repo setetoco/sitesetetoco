@@ -1,4 +1,6 @@
-import type { CollectionConfig, Endpoint } from 'payload'
+import { APIError, type CollectionConfig, type Endpoint, type PayloadRequest } from 'payload'
+
+import { cleanError } from '@/lib/safeErrorFields'
 
 import type { Cart, Transaction } from '@/payload-types'
 
@@ -38,61 +40,73 @@ const withRefusal = (endpoint: Endpoint): Endpoint => ({
   ...endpoint,
   custom: { ...endpoint.custom, refuseMergeWithPayment: true },
   handler: async (req) => {
-    // A junção não confere estoque (guardCartStock.ts): recusá-la deixaria os itens do
-    // convidado órfãos; o pagamento confere de novo.
-    req.context.cartMerge = true
-    const body = await bodyOf(req)
-    if (body === null) return refuse(400, UNREADABLE)
-    const sourceID = body?.sourceCartID
-    const sourceSecret = body?.sourceSecret
-    const targetID = req.routeParams?.id
-    // Sem login ou sem dados: o plugin responde 401/400.
-    if (!req.user || !isID(sourceID) || typeof sourceSecret !== 'string' || !isID(targetID)) {
-      return endpoint.handler(req)
+    try {
+      return await merge(endpoint, req)
+    } catch (error) {
+      // Falha do banco: a mensagem dela traz o segredo do carrinho de convidado (P-1120). Erro
+      // do Payload (404, 403, validação) segue como está: o texto dele não tem dado.
+      if (error instanceof APIError) throw error
+      throw cleanError('Carrinho: falha ao juntar ao da conta', error)
     }
-    const { payload } = req
-    const source = await payload.db.findOne<Cart>({
-      collection: 'carts',
-      where: { and: [{ id: { equals: sourceID } }, { secret: { equals: sourceSecret } }] },
-      req,
-    })
-    if (!source) return endpoint.handler(req)
-    if (source.purchasedAt) return refuse(409, REFUSED)
-    const refusing = await payload.count({
-      collection: 'transactions',
-      where: { and: [{ cart: { equals: source.id } }, { status: { in: REFUSING } }] },
-      req,
-    })
-    if (refusing.totalDocs > 0) return refuse(409, REFUSED)
-    const history = await payload.count({
-      collection: 'transactions',
-      where: { cart: { equals: source.id } },
-      req,
-    })
-    // Carrinho da conta já comprado (o plugin somaria itens a uma compra feita).
-    const purchasedTarget = await payload.db.findOne<Cart>({
-      collection: 'carts',
-      where: {
-        and: [
-          { id: { equals: targetID } },
-          { customer: { equals: req.user.id } },
-          { purchasedAt: { exists: true } },
-        ],
-      },
-      req,
-    })
-    if (purchasedTarget) return refuse(409, REFUSED)
-    const response = await endpoint.handler(req)
-    if (response.ok && history.totalDocs > 0) {
-      await payload.db.updateOne({
-        collection: 'carts',
-        where: { id: { equals: source.id } },
-        data: { items: [], subtotal: 0 },
-      })
-    }
-    return response
   },
 })
+
+/** A junção com as recusas (`withRefusal`). */
+async function merge(endpoint: Endpoint, req: PayloadRequest): Promise<Response> {
+  // A junção não confere estoque (guardCartStock.ts): recusá-la deixaria os itens do
+  // convidado órfãos; o pagamento confere de novo.
+  req.context.cartMerge = true
+  const body = await bodyOf(req)
+  if (body === null) return refuse(400, UNREADABLE)
+  const sourceID = body?.sourceCartID
+  const sourceSecret = body?.sourceSecret
+  const targetID = req.routeParams?.id
+  // Sem login ou sem dados: o plugin responde 401/400.
+  if (!req.user || !isID(sourceID) || typeof sourceSecret !== 'string' || !isID(targetID)) {
+    return endpoint.handler(req)
+  }
+  const { payload } = req
+  const source = await payload.db.findOne<Cart>({
+    collection: 'carts',
+    where: { and: [{ id: { equals: sourceID } }, { secret: { equals: sourceSecret } }] },
+    req,
+  })
+  if (!source) return endpoint.handler(req)
+  if (source.purchasedAt) return refuse(409, REFUSED)
+  const refusing = await payload.count({
+    collection: 'transactions',
+    where: { and: [{ cart: { equals: source.id } }, { status: { in: REFUSING } }] },
+    req,
+  })
+  if (refusing.totalDocs > 0) return refuse(409, REFUSED)
+  const history = await payload.count({
+    collection: 'transactions',
+    where: { cart: { equals: source.id } },
+    req,
+  })
+  // Carrinho da conta já comprado (o plugin somaria itens a uma compra feita).
+  const purchasedTarget = await payload.db.findOne<Cart>({
+    collection: 'carts',
+    where: {
+      and: [
+        { id: { equals: targetID } },
+        { customer: { equals: req.user.id } },
+        { purchasedAt: { exists: true } },
+      ],
+    },
+    req,
+  })
+  if (purchasedTarget) return refuse(409, REFUSED)
+  const response = await endpoint.handler(req)
+  if (response.ok && history.totalDocs > 0) {
+    await payload.db.updateOne({
+      collection: 'carts',
+      where: { id: { equals: source.id } },
+      data: { items: [], subtotal: 0 },
+    })
+  }
+  return response
+}
 
 /**
  * Endpoints da coleção `carts` do plugin com o envelope no de mescla. Para na subida

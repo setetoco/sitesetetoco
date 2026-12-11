@@ -9,7 +9,7 @@ import { keepFocusOnPress } from '@/components/store/keepFocusOnPress'
 import { LoadingAnnouncer } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
 import type { CartLineData } from '@/lib/cart/lines'
-import { cardRejectionMessage } from '@/lib/checkout/cardMessages'
+import { refusalMessage } from '@/lib/checkout/cardMessages'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { installmentPlan } from '@/lib/payment'
 import { cn } from '@/utilities/cn'
@@ -498,7 +498,7 @@ type CardPanelProps = {
  * resto rejeita, também quando a tela sai para a Entrega (sem o CPF da compradora, ou o
  * CEP recusado). As respostas:
  * - recusado (os status de `NOT_CHARGING`, os que não cobram): a mensagem do
- *   `status_detail` (`cardRejectionMessage`) com o foco, e o Brick volta ao formulário
+ *   categoria do motivo (`refusalMessage`) com o foco, e o Brick volta ao formulário
  *   para outro cartão;
  * - qualquer outro status (`approved`, `in_process`, `pending`, `authorized`, um
  *   desconhecido): a Confirmação da tentativa (a Promise resolve);
@@ -593,9 +593,9 @@ export function CardPanel({
     )
     if (end.kind === 'left') return 'left'
     if (end.kind === 'answered') {
-      const { status, statusDetail, reference } = end.outcome
+      const { status, recusa, reference } = end.outcome
       if (NOT_CHARGING.has(status)) {
-        return { message: cardRejectionMessage(statusDetail ?? ''), action: 'retry' }
+        return { message: refusalMessage(recusa), action: 'retry' }
       }
       // Cobrado: daqui em diante nenhum erro vira "tente de novo" (o `catch` do envio). O
       // roteador falhou, a Confirmação abre numa carga nova.
@@ -710,7 +710,7 @@ export function CardPanel({
           : // a tentativa anterior acabou sem cobrar: este cartão nunca foi recusado (dono, 07/12/2026)
             problem.earlier
             ? EARLIER_NOT_DONE
-            : cardRejectionMessage('')
+            : refusalMessage(undefined)
       : null
   /**
    * A tentativa sendo confirmada vem antes de tudo (só a mensagem dela); acabada a espera

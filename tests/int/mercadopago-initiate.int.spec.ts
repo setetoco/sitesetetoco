@@ -625,7 +625,7 @@ describe('iniciar pagamento no Mercado Pago', () => {
   })
 
   test.each([
-    ['Pix', { payment: { method: 'pix' } }, 'pending', 'pending_waiting_transfer'],
+    ['Pix', { payment: { method: 'pix' } }, 'pending', undefined],
     [
       'cartão recusado',
       {
@@ -637,18 +637,21 @@ describe('iniciar pagamento no Mercado Pago', () => {
         },
       },
       'rejected',
-      'cc_rejected_other_reason',
+      'banco',
     ],
   ])(
-    'resposta do initiate traz reference e statusDetail (%s): a tela consulta o estado e escolhe a mensagem',
-    async (_, paymentData, status, statusDetail) => {
+    'resposta do initiate traz reference e, na recusa, só a categoria do motivo (%s): a tela consulta o estado e escolhe a mensagem',
+    async (_, paymentData, status, recusa) => {
       const { result, txs } = await initiate({ ...paymentData, payer: { cpf: CPF } })
       expect(result).toMatchObject({
         message: 'Pagamento iniciado.',
         reference: txs[0]!.mercadopago!.reference,
         status,
-        statusDetail,
       })
+      // O `status_detail` cru fica na tentativa (P-1132).
+      expect(result).not.toHaveProperty('statusDetail')
+      if (recusa) expect(result).toMatchObject({ recusa })
+      else expect(result).not.toHaveProperty('recusa')
     },
   )
 
