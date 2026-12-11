@@ -8,8 +8,11 @@ import { cleanError } from './safeErrorFields'
 /** Remetente de teste do Resend: sem domínio verificado, só entrega no e-mail da própria conta. */
 export const RESEND_TEST_FROM = 'onboarding@resend.dev'
 
-/** Só o endereço, sem nome nem `<>`: o nome do remetente é o da marca. */
-const PLAIN_ADDRESS = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/
+/**
+ * Só o endereço, sem nome nem `<>`: o nome do remetente é o da marca. O `@` vai entre
+ * colchetes: escrito antes de `[`, o guarda de breakpoints o lê como container query.
+ */
+const PLAIN_ADDRESS = /^[^\s@<>"]+[@][^\s@<>"]+\.[^\s@<>"]+$/
 
 /**
  * O adaptador de e-mail da loja (P-1201), lido na subida:

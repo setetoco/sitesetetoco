@@ -21,7 +21,7 @@ Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = 
 | 17 Segurança | 19 (7 feitas) | 1 (P-1701) |
 | 18 SEO técnico | 4 | — |
 | 19 Sentry e PostHog | 11 | — |
-| 20 Testes, CI e performance | 39 (17 feitas) | — |
+| 20 Testes, CI e performance | 40 (17 feitas) | — |
 | 21 Políticas e LGPD | 6 | — |
 | 22 Produtos reais | 6 | — |
 | 23 Domínio e hospedagem | 4 | — |
@@ -279,6 +279,7 @@ Objetivo da etapa: trocar o ajuste automático do schema do Payload por migraç�
 | P-2037 | Vitrine da home em 320 px (dev, com o seed): o selo EXEMPLO cobre "Mais vendido", "-23%" e "Restam 4 unidades", e o preço antigo riscado sai cortado na borda do cartão ("R$ 109"). Conferir com produto real e corrigir o cartão | `src/components/store/ProductCard.tsx` | prints da vitrine no PC (09/12/2026) |
 | P-2038 | `tests/int/shipping-calculator.int.spec.tsx` instável com a CPU ocupada no PC (09/12/2026, cad6166): "o cliente esperou no módulo → o foco vai à 1ª opção" com o foco no `<body>` (1 vez no `/pronto`) e "404 → recotação sozinha… Alterar" (1 de 6 rodadas sob carga). Sozinho passa; na nuvem passou 6 de 6 sob carga; no e2da911, 8 de 8. Nem o arquivo nem o componente mudaram na camada de testes e segurança. Achar a causa (o pedido de foco `focusNext` cai num estado intermediário?) | `src/components/Cart/ShippingCalculator.tsx` | `/pronto` no PC (09/12/2026) |
 | P-2039 | O `pnpm check:launch` acusa texto em português como inglês: `ENGLISH_ONLY` tem "for" e "order", e reprova o placeholder "Se for presente…" (`DeliveryForm`) e 5 mensagens de erro de `client.ts` ("Criação da order…"). Ajustar a lista ou pôr exceção com motivo; o `client.ts` é de pagamento (camada do checkout). Sem isso a P-2401 nunca sai 0 | `scripts/launch/english.ts`, `src/components/Checkout/DeliveryForm/index.tsx`, `src/payments/mercadopago/client.ts` | conferência dos docs (09/12/2026) |
+| P-2040 | Restos no banco de teste a cada rodada: o carrinho do seed nasce com data de 2023 e a limpeza do `test:net` (`product-data.net.spec.ts`) só apaga o criado no dia; as preferências do painel dos usuários do e2e ficam sem dono; a home ganha 2 versões por rodada. Limpar pelo dono do registro, não pela data | `tests/helpers/cleanup.ts`, `tests/net/product-data.net.spec.ts`, seed | `/pronto` do fim da parte 1 do checkout (11/12/2026) |
 
 ## 21 — Políticas, LGPD, trocas
 
