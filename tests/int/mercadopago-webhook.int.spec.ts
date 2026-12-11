@@ -274,6 +274,30 @@ describe('webhook do Mercado Pago: assinatura', () => {
     )
   })
 
+  test('aviso de order sem `data.id` (assinado): 400 e erro no log, nunca 200 calado; nada lido no MP', async () => {
+    const error = vi.spyOn(payload.logger, 'error')
+    const res = await notify('')
+    expect(res.status).toBe(400)
+    expect(getCalls).toBe(0)
+    expect(error).toHaveBeenCalledWith({ msg: 'Webhook do Mercado Pago: aviso de order sem o id' })
+  })
+
+  test('moeda diferente de BRL: o aprovado não vira pedido, a tentativa fica pendente e o erro vai ao log (P-1124)', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, { mp: { currency_id: 'USD' } })
+    const error = vi.spyOn(payload.logger, 'error')
+    const res = await notify(id)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ result: 'ignored' })
+    expect((await reload(tx.id)).status).toBe('pending')
+    expect((await ordersFor(tx.id)).totalDocs).toBe(0)
+    expect(error).toHaveBeenCalledWith({
+      msg: 'Pagamento aprovado com valor diferente da transação: pedido não criado',
+      paymentId: id,
+      transactionID: tx.id,
+    })
+  })
+
   test('id da order em maiúsculas: a assinatura confere com o id em minúsculas (é como o MP assina), e a order é lida com o id como veio', async () => {
     const id = `ORDTST${nextId()}ABCDEF`
     const before = await stock(productID)

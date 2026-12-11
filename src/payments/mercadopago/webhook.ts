@@ -80,9 +80,15 @@ export const webhookEndpoint = (gateway: () => MercadoPagoGateway): Endpoint => 
     const body = (req.data ?? (await req.json?.().catch(() => undefined))) as
       { type?: string } | undefined
     const type = url.searchParams.get('type') ?? body?.type
-    if (type !== 'order' || !dataId) {
-      // Outro evento (o `payment` antigo, contestações) ou sem id: nada a fazer. O aviso
-      // mostra, no log, um painel do Mercado Pago com o evento errado marcado.
+    if (type === 'order' && !dataId) {
+      // Aviso de order assinado e sem o id: nada a ler, mas nunca um 200 calado (P-1124). O
+      // 400 deixa o aviso como falho no painel do MP, e o erro fica no log.
+      payload.logger.error({ msg: 'Webhook do Mercado Pago: aviso de order sem o id' })
+      return json({ message: 'Aviso sem o id da order.' }, 400)
+    }
+    if (type !== 'order') {
+      // Outro evento (o `payment` antigo, contestações): nada a fazer. O aviso mostra, no
+      // log, um painel do Mercado Pago com o evento errado marcado.
       payload.logger.warn({
         msg: 'Webhook do Mercado Pago: evento ignorado',
         type: String(type ?? '').slice(0, 40),

@@ -27,8 +27,10 @@ export async function webhookRequest(
   // O MP manda o `ts` em segundos (10 dígitos, medido); o teste pode passar outro.
   const ts = String(opts.ts ?? Math.floor(Date.now() / 1000))
   const requestId = `req-${Math.random()}`
+  // Sem id, a parte `id:` sai do texto assinado (a regra do MP, que o SDK segue).
+  const signedId = opts.signedId ?? orderId.toLowerCase()
   const v1 = createHmac('sha256', opts.secret)
-    .update(`id:${opts.signedId ?? orderId.toLowerCase()};request-id:${requestId};ts:${ts};`)
+    .update(`${signedId ? `id:${signedId};` : ''}request-id:${requestId};ts:${ts};`)
     .digest('hex')
   const type = opts.type ?? 'order'
   const headers = new Headers({ 'x-request-id': requestId, 'content-type': 'application/json' })

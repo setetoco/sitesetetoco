@@ -20,7 +20,7 @@ import type { Cart, Shipping as ShippingDoc, User } from '@/payload-types'
 
 import { checkoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
-import { clearPaymentJobs, queuedOtherPix } from '../helpers/paymentQueue'
+import { clearPaymentJobs, queuedOtherPix, runOtherPixJobs } from '../helpers/paymentQueue'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
 
@@ -3903,6 +3903,26 @@ describe('carrinho comprado durante a criação do Pix (P-1155)', () => {
     expect(await queuedOtherPix(payload)).toEqual([
       { cart: txs[0]!.cart as number, paid: txs[0]!.id },
     ])
+    // Com o MP de volta, a tarefa acha este Pix (id gravado) e o cancela.
+    const tx = txs[0]!
+    getPaid = async (id) => ({
+      id,
+      status: 'pending',
+      status_detail: 'pending_waiting_transfer',
+      transaction_amount: tx.amount! / 100,
+      currency_id: 'BRL',
+      external_reference: tx.mercadopago!.reference!,
+      payment_method_id: 'pix',
+    })
+    cancelPaid = async (id) => ({
+      ...(await getPaid(id)),
+      status: 'cancelled',
+      status_detail: 'by_collector',
+    })
+    await runOtherPixJobs(payload, fakeGateway)
+    expect(
+      (await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })).status,
+    ).toBe('cancelled')
   })
 
   test('o banco falha ao aplicar o cancelamento: 409 "já comprado" mesmo assim e o erro vai ao log', async () => {

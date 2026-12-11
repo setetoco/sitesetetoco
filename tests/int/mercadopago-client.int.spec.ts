@@ -575,6 +575,15 @@ describe('ler, cancelar e buscar', () => {
     expect(value).toMatchObject({ status: 'approved', transaction_amount: 36.05 })
   })
 
+  test('ler com o id em outra caixa (o aviso pode trazer minúsculas): a order lida vale, sem erro', async () => {
+    network(json(order(), 200))
+    const { value, error } = await settled(
+      mercadoPagoGateway().getPayment('ordtst01m92wb9jp51ks4237kpq2s0jm'),
+    )
+    expect(error).toBeUndefined()
+    expect(value).toMatchObject({ id: 'ORDTST01M92WB9JP51KS4237KPQ2S0JM', status: 'approved' })
+  })
+
   test.each([
     [
       'ler',

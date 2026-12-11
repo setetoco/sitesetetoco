@@ -240,6 +240,27 @@ describe('order do Mercado Pago → pagamento que a loja lê (fromOrder)', () =>
     },
   )
 
+  test.each([
+    ['36.050', 36.05],
+    ['36.0500', 36.05],
+    ['100.000', 100],
+    ['36.5', 36.5],
+    ['36', 36],
+  ])('valor com mais ou menos casas (%s) → centavos exatos (%d)', (text, value) => {
+    const payment = fromOrder(order({ total_amount: text, total_paid_amount: text }))
+    expect(payment.transaction_amount).toBe(value)
+    expect(payment.total_paid_amount).toBe(value)
+  })
+
+  test.each(['36.051', '36.0501', '0.001'])(
+    'fração de centavo (%s) → sem valor (a conferência da loja reprova, nunca arredonda)',
+    (text) => {
+      const payment = fromOrder(order({ total_amount: text, total_paid_amount: text }))
+      expect(payment.transaction_amount).toBeUndefined()
+      expect(payment.total_paid_amount).toBeUndefined()
+    },
+  )
+
   test('parcelado com juros do comprador: o valor é o que a loja cobrou, não o total pago', () => {
     const payment = fromOrder(order({ total_amount: '30.00', total_paid_amount: '33.37' }))
     expect(payment.transaction_amount).toBe(30)

@@ -54,9 +54,9 @@ Cartão recusado: o Mercado Pago cria a order e responde HTTP 402. O SDK descart
 | Evento a marcar no painel do Mercado Pago | "Order (Mercado Pago)" (`type=order`) |
 | Assinatura | HMAC do `x-signature`, conferido pelo `WebhookSignatureValidator` do SDK, com o id em minúsculas (o Mercado Pago assina assim) |
 | Anti-replay | Um só `ts` no cabeçalho, dentro de 5 min (aceita segundos ou milissegundos) |
-| Resposta | 200 para tudo que não deve ser reenviado (evento ignorado, order inexistente); 401 assinatura ruim ou vencida; 500 só quando vale o Mercado Pago tentar de novo; 503 sem a chave |
+| Resposta | 200 para tudo que não deve ser reenviado (evento ignorado, order inexistente); 400 aviso de order sem o id (com erro no log, nunca 200 calado); 401 assinatura ruim ou vencida; 500 só quando vale o Mercado Pago tentar de novo; 503 sem a chave |
 
-O webhook nunca usa o status do corpo: lê a order na API e chama `settlePayment`.
+O webhook nunca usa o status do corpo: lê a order na API e chama `settlePayment`. A order lida vale se o id dela é o pedido, sem diferenciar maiúsculas (`theOrder` em `client.ts`). Valores da order são lidos em centavos exatos: casas além da 2ª só se forem zeros ("36.050" vale R$ 36,05; "36.051" não é valor, e a conferência reprova); moeda diferente de BRL também reprova (`amountMatches` em `settle.ts`): o aprovado não vira pedido e o erro vai ao log.
 
 No desenvolvimento, o webhook só chega com um túnel público até a máquina. O dev e os testes usam a mesma conta de teste: o dev pode receber avisos de pagamentos criados pelos testes, e o log mostra "sem tentativa livre: ignorado".
 

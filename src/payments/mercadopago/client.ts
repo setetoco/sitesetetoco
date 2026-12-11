@@ -254,7 +254,11 @@ export function mercadoPagoGateway(): MercadoPagoGateway {
  */
 function theOrder(id: string, order: Parameters<typeof fromOrder>[0]): GatewayPayment {
   const payment = fromOrder(order)
-  if (payment.id !== id) throw new UnconfirmedOrderError('Resposta sem a order pedida.')
+  // Sem diferenciar maiúsculas: o MP assina o aviso com o id em minúsculas, e um aviso pode
+  // trazê-lo assim; a order lida vem com o dela (`ORD…`). Sem isso, 500 a cada reenvio.
+  if (typeof payment.id !== 'string' || payment.id.toLowerCase() !== id.toLowerCase()) {
+    throw new UnconfirmedOrderError('Resposta sem a order pedida.')
+  }
   return payment
 }
 

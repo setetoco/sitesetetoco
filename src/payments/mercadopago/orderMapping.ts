@@ -107,9 +107,18 @@ const STORE_STATUS: ReadonlyMap<string, string> = new Map([
   ['canceled', 'cancelled'],
 ])
 
-/** "36.05" → 36.05; texto que não é um valor em reais → `undefined`. */
-const amountOf = (text: string | undefined): number | undefined =>
-  text !== undefined && /^\d+(\.\d{1,2})?$/.test(text) ? Number(text) : undefined
+/**
+ * "36.05" → 36.05, em centavos exatos: casas além da 2ª só se forem zeros ("36.050" → 36.05,
+ * P-1124). Fração de centavo ("36.051") ou texto que não é um valor em reais → `undefined`
+ * (a conferência de valor da loja reprova; nunca arredonda).
+ */
+function amountOf(text: string | undefined): number | undefined {
+  const found = text === undefined ? null : /^(\d+)(?:\.(\d+))?$/.exec(text)
+  if (!found) return undefined
+  const fraction = (found[2] ?? '').padEnd(2, '0')
+  if (/[^0]/.test(fraction.slice(2))) return undefined
+  return Number(`${found[1]}.${fraction.slice(0, 2)}`)
+}
 
 /** Uma order do Mercado Pago, lida ou recém-criada, no formato que a loja lê. */
 export function fromOrder(order: OrderData): GatewayPayment {
