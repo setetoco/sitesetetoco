@@ -1113,6 +1113,8 @@ async function age(id: number, minutes: number) {
 }
 
 /** 1ª tentativa (Pix, salvo outro pedido) em que o MP não respondeu: transação `pending` sem `paymentId`. */
+let unseenSeq = 0
+type Read = Record<string, unknown>
 async function unansweredAttempt(minutesAgo: number, paymentData: unknown = PIX) {
   fail = new Error('fetch failed')
   const first = await initiate(paymentData)
@@ -1289,9 +1291,6 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
   test.each([
     ['busca vazia', []],
     ['só pagamentos recusados ou cancelados', [{ status: 'rejected' }, { status: 'cancelled' }]],
-    // Pix pendente não é cobrança: só vira dinheiro se o cliente pagar o QR, que nunca viu;
-    // se pagar, o webhook aceita a transação failed e marca o pagamento em dobro.
-    ['só um Pix pendente', [{ status: 'pending', payment_method_id: 'pix' }]],
     // Estornado ou contestado e devolvido: o dinheiro voltou ao cliente.
     ['só pagamentos estornados', [{ status: 'refunded' }, { status: 'charged_back' }]],
   ])(
@@ -1308,6 +1307,128 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
       expect(txs.find((t) => t.id === old.id)!.status).toBe('failed')
     },
   )
+
+  // Pix pendente que o cliente nunca viu (a resposta da criação se perdeu): cancelado no MP
+  // antes de fechar a tentativa (P-1127). Ninguém tem o QR dele, mas ele não fica aberto lá.
+  describe('(b) tentativa antiga sem resposta e um Pix pendente na busca', () => {
+    const NETWORK = () => Object.assign(new Error('fetch failed'), { code: 'ECONNRESET' })
+    /**
+     * A tentativa sem resposta, a busca que acha um Pix pendente dela e a leitura do MP, que
+     * começa pendente; `now(...)` muda o que as próximas leituras devolvem (um `Error`: falha).
+     */
+    const unseenPix = async () => {
+      const { cart, old } = await unansweredAttempt(3)
+      const paymentId = `${RUN}u${++unseenSeq}`
+      search = async () => [{ id: paymentId, status: 'pending', payment_method_id: 'pix' }]
+      const read = (status: string, detail: string) => ({
+        id: paymentId,
+        status,
+        status_detail: detail,
+        transaction_amount: old.amount! / 100,
+        currency_id: 'BRL',
+        external_reference: old.mercadopago!.reference!,
+        payment_method_id: 'pix',
+      })
+      let state: object | Error = read('pending', 'pending_waiting_transfer')
+      getPaid = async () => {
+        if (state instanceof Error) throw state
+        return state
+      }
+      const now = (next: object | Error) => (state = next)
+      return { cart, old, paymentId, read, now }
+    }
+
+    test('lido e cancelado no MP: a antiga fecha cancelada com o id dele, e a nova é criada', async () => {
+      const { cart, old, paymentId, read } = await unseenPix()
+      cancelPaid = async () => read('cancelled', 'by_collector')
+      const { result, txs } = await initiateOn(cart, PIX)
+      expect(result).toMatchObject({ status: 'pending' })
+      expect(events.filter((e) => !e.startsWith('create:'))).toEqual([
+        `get:${paymentId}`,
+        `cancel:${paymentId}`,
+      ])
+      expect(calls).toHaveLength(2)
+      expect(txs.find((t) => t.id === old.id)).toMatchObject({
+        status: 'cancelled',
+        mercadopago: { paymentId },
+      })
+    })
+
+    test('o cancelamento falha e a nova leitura também: alerta no log, a antiga fecha como failed e a nova é criada', async () => {
+      const { cart, old, paymentId, now } = await unseenPix()
+      cancelPaid = async () => {
+        now(NETWORK())
+        throw NETWORK()
+      }
+      const logError = vi.spyOn(payload.logger, 'error')
+      const { result, txs } = await initiateOn(cart, PIX)
+      expect(result).toMatchObject({ status: 'pending' })
+      expect(events).toContain(`cancel:${paymentId}`)
+      expect(txs.find((t) => t.id === old.id)!.status).toBe('failed')
+      expect(logError).toHaveBeenCalledWith({
+        msg: 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)',
+        transactionID: old.id,
+      })
+    })
+
+    test('pago no instante do cancelamento: vira o pedido, 409 "já comprado" e nada novo cobrado', async () => {
+      const inventory = (await payload.findByID({ collection: 'products', id: productID }))
+        .inventory
+      const { cart, old, read, now } = await unseenPix()
+      cancelPaid = async () => {
+        now(read('approved', 'accredited'))
+        throw Object.assign(new Error('order já paga'), { status: 409 })
+      }
+      try {
+        const { result, txs } = await initiateOn(cart, PIX)
+        expect(result).toMatchObject({ error: true, status: 409, message: PURCHASED })
+        expect(calls).toHaveLength(1)
+        expect(txs.find((t) => t.id === old.id)!.status).toBe('succeeded')
+      } finally {
+        await payload.update({ collection: 'products', id: productID, data: { inventory } })
+      }
+    })
+
+    test('aprovado no MP com outro valor (sem pedido aqui): 503 e nada novo cobrado', async () => {
+      const { cart, old, read, now } = await unseenPix()
+      cancelPaid = async () => {
+        now({ ...read('approved', 'accredited'), transaction_amount: 1 })
+        throw Object.assign(new Error('order já paga'), { status: 409 })
+      }
+      const { result, txs } = await initiateOn(cart, PIX)
+      expect(result).toEqual({ error: true, status: 503, message: UNCONFIRMED })
+      expect(calls).toHaveLength(1)
+      expect(txs.find((t) => t.id === old.id)!.status).toBe('pending')
+    })
+
+    test('em análise no cancelamento: 409 "sendo confirmado" e nada novo cobrado', async () => {
+      const { cart, old, read } = await unseenPix()
+      cancelPaid = async () => read('in_process', 'in_review')
+      const { result, txs } = await initiateOn(cart, PIX)
+      expect(result).toMatchObject({
+        error: true,
+        status: 409,
+        message: CONFIRMING,
+        code: 'confirmando',
+      })
+      expect(calls).toHaveLength(1)
+      expect(txs.find((t) => t.id === old.id)!.status).toBe('pending')
+    })
+
+    test.each([
+      ['a leitura falha', () => NETWORK()],
+      ['a leitura aponta outra referência', (r: Read) => ({ ...r, external_reference: 'outra' })],
+      ['a leitura já não está pendente', (r: Read) => ({ ...r, status: 'in_process' })],
+    ])('%s: nada cancelado, 503 e nada novo cobrado', async (_, change) => {
+      const { cart, old, read, now } = await unseenPix()
+      now(change(read('pending', 'pending_waiting_transfer')))
+      const { result, txs } = await initiateOn(cart, PIX)
+      expect(result).toEqual({ error: true, status: 503, message: UNCONFIRMED })
+      expect(events.filter((e) => e.startsWith('cancel:'))).toEqual([])
+      expect(calls).toHaveLength(1)
+      expect(txs.find((t) => t.id === old.id)!.status).toBe('pending')
+    })
+  })
 
   // A busca vazia depois da espera fecha a tentativa como "sem cobrança" (decisão do dono,
   // 05/12/2026: manter e medir o atraso da busca em produção). Se o Mercado Pago demorar

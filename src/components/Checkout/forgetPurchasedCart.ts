@@ -72,16 +72,16 @@ function mark(purchase: string, marked: string[]) {
  * As chaves só saem se ainda são as do `cartID` (`removeCartKeys`): com as de um carrinho
  * novo, montado noutra aba, nada sai, e a recarga mostra o carrinho atual.
  *
- * Uma vez por compra: a compra é marcada antes da limpeza, e a marcada não faz nada (o
- * carrinho da conta volta comprado a cada carga: sem a marca, reabrir esta Confirmação
- * limparia de novo o estado do checkout).
+ * Uma vez por compra: a compra é marcada antes da limpeza, e a marcada não faz nada (sem a
+ * marca, reabrir esta Confirmação limparia de novo o estado do checkout, já de outra compra).
  *
  * Com carrinho de convidado (`guestAtLoad`: havia o segredo ao abrir a tela; ou há agora),
  * recarrega a própria página (`loadWithoutCart`: o provider do plugin começa sem o comprado).
  * Depois da recarga o comprado não está no navegador, e nada recarrega (nenhum laço).
  *
  * Cliente logado (o carrinho da conta, sem segredo): só as chaves e o estado, sem recarga
- * (ao abrir, o plugin buscaria o mesmo carrinho da conta de novo; a mescla é da etapa 13).
+ * (ao abrir, o plugin busca o carrinho aberto da conta, o da sobra se houver, D-0049; a revisão
+ * desta tela é da parte 4, P-1149).
  */
 export function forgetPurchasedCart(
   reference: string,

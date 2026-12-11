@@ -21,6 +21,7 @@ Mexer em qualquer um destes é mudança de pagamento (revisão com `/code-review
 | `src/payments/mercadopago/initiatePayment.ts` | `POST /api/payments/mercadopago/initiate`: a ordem dos passos, a cobrança e a resposta |
 | `src/payments/mercadopago/initiate/` | Partes do `initiate`: entrada (`input.ts`), conta e criação da tentativa (`attempt.ts`), tentativas anteriores e cancelamento de Pix (`previousAttempts.ts`), corpo da order no Mercado Pago (`orderBody.ts`) |
 | `src/payments/mercadopago/settle.ts` | Liquida: aprovado vira pedido; recusado ou vencido fecha a tentativa |
+| `src/payments/mercadopago/otherPix.ts` | Pago um pagamento do carrinho (webhook ou estado da compra), cancela no Mercado Pago os outros Pix abertos dele |
 | `src/payments/mercadopago/history.ts`, `src/collections/PaymentEvents.ts` | Histórico do pagamento: um evento por mudança da tentativa, e a coleção `paymentEvents` |
 | `src/payments/mercadopago/webhook.ts` | `POST /api/payments/mercadopago/webhooks` |
 | `src/payments/mercadopago/client.ts`, `src/payments/mercadopago/orderMapping.ts` | Cliente da API de Orders e a tradução de/para ela |
@@ -137,7 +138,7 @@ A origem vem de `req.context` e cada entrada a marca: `pagamento` (`initiate`), 
 | Webhook | O Mercado Pago avisa uma order | `webhookEndpoint` em `src/payments/mercadopago/webhook.ts` |
 | Estado da compra | A tela consulta uma tentativa `pending` sem notícia há mais de 10 s (no máximo 1 leitura a cada 10 s por referência) | `checkoutStatusReader` em `src/lib/checkout/status.ts` |
 | Novo pagamento do mesmo carrinho | Antes de cobrar de novo | `settlePreviousAttempts` em `src/payments/mercadopago/initiate/previousAttempts.ts` |
-| Cancelamento de Pix | O Pix foi pago no instante do cancelamento | `cancelPix`, chamado pelo `initiate` e por `/checkout/pix-aberto` |
+| Cancelamento de Pix | O Pix foi pago no instante do cancelamento | `cancelPix`, chamado pelo `initiate`, por `/checkout/pix-aberto` e pelo `cancelOtherPix` |
 | Busca pela referência | A criação não teve resposta e não há id gravado | `recoverByReference` dentro de `settlePayment`; e a busca de `status.ts` e de `settlePreviousAttempts` |
 
 Busca vazia depois de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`) fecha a tentativa como `failed` com o motivo `nao_encontrado_no_mp` (`closeNotFound`), nunca como recusa, e gera alerta no log.
@@ -151,6 +152,7 @@ Busca vazia depois de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`) fecha a tentativa como
 3. Trava o carrinho (`lockCart`) e o compra inteiro (`settleCart`, D-0049). O que ele tem além da foto da tentativa (o que entrou depois) vai para um carrinho novo da mesma conta.
 4. Baixa o estoque item a item, sem nunca ficar negativo, na ordem (coleção, id) para não travar o Postgres (`takeStock`).
 5. Cria o pedido com os itens, a entrega, o frete e o contato da tentativa, e fecha a tentativa como `succeeded`.
+6. Depois do commit, no webhook e no estado da compra: os outros Pix com QR mostrado e ainda `pending` do mesmo carrinho são lidos e, se a leitura é da mesma referência e ainda pendente, cancelados no Mercado Pago; o que já mudou é aplicado como o webhook (pago vira o pedido em dobro) (`cancelOtherPix`, opção `afterOrder` do `settlePayment`, P-1127). Falha vai ao log (o alerta, se o Pix segue pagável) e não desfaz o pedido. O Pix de outro carrinho da conta é outra compra e fica. O `initiate` não usa a opção: ele já cancela os Pix que leu.
 
 | Caso | O que acontece | Marca no pedido |
 | --- | --- | --- |
@@ -165,7 +167,8 @@ As marcas ficam em `src/lib/orderIssue.ts` e aparecem no topo do pedido no paine
 | --- | --- |
 | A tentativa pendente é a marca de "em andamento"; nenhuma tentativa nova depois de `ATTEMPT_CUTOFF_MS` da chegada do pedido | `createAttempt`, `src/lib/checkout/deadline.ts` |
 | Carrinho travado ao criar a tentativa e ao liquidar | `lockCart` em `src/collections/Carts/lockCart.ts` |
-| Tentativas anteriores resolvidas antes de cobrar de novo; Pix aberto cancelado | `settlePreviousAttempts`, `cancelPix` |
+| Tentativas anteriores resolvidas antes de cobrar de novo; Pix aberto cancelado, também o que só a busca achou (a resposta da criação se perdeu: lido antes; leitura que falha ou não confirma → 503) | `settlePreviousAttempts`, `cancelPix` |
+| Pago um pagamento do carrinho, os outros Pix abertos dele cancelados | `cancelOtherPix` em `src/payments/mercadopago/otherPix.ts` |
 | Chave de idempotência = referência da tentativa | `createPayment` em `src/payments/mercadopago/client.ts` |
 | Carrinho comprado de uma vez só, com a tentativa paga (D-0049) | `settleCart` em `src/payments/mercadopago/settle.ts` |
 | Edição do carrinho travada durante a liquidação; carrinho comprado não aceita edição | `lockCartEdits` em `src/collections/Carts/lockCartEdits.ts` |

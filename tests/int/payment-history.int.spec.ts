@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import config from '@/payload.config'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
-import { sourceContext } from '@/payments/mercadopago/history'
+import { sourceContext, writeAttempt } from '@/payments/mercadopago/history'
 import { closeNotFound, NOT_FOUND_IN_MP, settlePayment } from '@/payments/mercadopago/settle'
 import type { PaymentEvent, Transaction, User } from '@/payload-types'
 
@@ -306,6 +306,24 @@ describe('cada mudança da tentativa vira um evento', () => {
     })
     expect(docs.at(-1)?.changes).toBe('mercadopago.statusDetail, status')
     expect(docs[0]?.changes ?? null).toBeNull()
+  })
+
+  test('campo sem valor na gravação direta não entra como gravado (o banco o pula)', async () => {
+    const { tx } = await pending(nextId())
+    const req = await createLocalReq({ context: sourceContext('webhook') }, payload)
+    await writeAttempt(
+      req,
+      { id: { equals: tx.id } },
+      { status: undefined, mercadopago: { statusDetail: 'x', paymentMethodId: undefined } },
+    )
+    const { docs } = await payload.find({
+      collection: 'paymentEvents',
+      depth: 0,
+      sort: ['createdAt', 'id'],
+      where: { transaction: { equals: tx.id } },
+    })
+    expect(docs.at(-1)?.changes).toBe('mercadopago.statusDetail')
+    expect(await reload(tx.id)).toMatchObject({ status: 'pending' })
   })
 })
 

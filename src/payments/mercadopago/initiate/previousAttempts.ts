@@ -54,7 +54,8 @@ const answered = (tx: Transaction) => !!tx.mercadopago?.paymentId
 export const isCard = (tx: Transaction) =>
   (answered(tx) || !!tx.mercadopago?.paymentMethodId) && tx.mercadopago?.paymentMethodId !== 'pix'
 /** Pix com QR mostrado: o cliente pode tê-lo pago agora mesmo, antes de o webhook chegar. */
-const isPixShown = (tx: Transaction) => answered(tx) && tx.mercadopago?.paymentMethodId === 'pix'
+export const isPixShown = (tx: Transaction) =>
+  answered(tx) && tx.mercadopago?.paymentMethodId === 'pix'
 
 /** Tentativas do carrinho com esses status. */
 export async function attemptsOf(
@@ -388,8 +389,37 @@ export async function settlePreviousAttempts(
       // Nenhum pedido criado aqui e nenhuma falha: o createAttempt recusa pelo estado atual.
       continue
     }
-    // Pix pendente que o cliente nunca viu: se ele pagar, o webhook aceita a transação failed.
     if (found.some(charging)) throw confirming(reference)
+    // Pix pendente que o cliente nunca viu (a resposta da criação se perdeu): cancelado no MP
+    // antes de fechar a tentativa (P-1127). A busca só aponta: ele é lido antes, e só o da
+    // própria tentativa (mesma referência), ainda pendente, é cancelado; senão, ou com a
+    // leitura falhando, 503 (na dúvida, não cobra). A resposta é aplicada como o webhook (o
+    // `settlePayment` grava o id na tentativa e a fecha como cancelada). Pago no instante: vira
+    // o pedido, o laço segue cancelando os outros, e o `createAttempt` responde "já comprado".
+    // Aprovado sem pedido → 503; em análise → espera. Não cancelou: vai ao log (`cancelPix`) e
+    // a tentativa fecha mesmo assim, porque ninguém tem o QR dele; se for pago, o webhook ainda
+    // aceita a tentativa fechada.
+    for (const p of found.filter((p) => p.status === 'pending' && p.payment_method_id === 'pix')) {
+      const paymentId = String(p.id)
+      let read
+      try {
+        read = await client.getPayment(paymentId)
+      } catch (error) {
+        unconfirmed(req, 'Falha ao ler o Pix achado pela referência', tx, error)
+      }
+      if (!sameReference(tx, read) || read.status !== 'pending') {
+        req.payload.logger.error({
+          msg: 'Pix achado pela referência não cancelado: a leitura não confirma o pendente desta tentativa',
+          transactionID: tx.id,
+          paymentId,
+        })
+        throw new PaymentError(UNCONFIRMED, 503)
+      }
+      const unseen = { ...tx, mercadopago: { ...tx.mercadopago, paymentId } }
+      const result = await cancelPix(req, client, unseen, read)
+      if (result === 'unsettled') throw new PaymentError(UNCONFIRMED, 503)
+      if (result === 'reviewing') throw confirming(reference)
+    }
     // Troca atômica: se o webhook chegou antes, não fecha; o createAttempt decide pelo
     // estado atual (succeeded → "já comprado", processing → "sendo confirmado"). Busca vazia
     // depois da espera: fechada sem o MP ter dito nada, com o motivo próprio e o alerta

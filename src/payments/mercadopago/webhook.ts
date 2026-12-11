@@ -5,6 +5,7 @@ import { safeErrorFields } from '@/lib/safeErrorFields'
 
 import type { MercadoPagoGateway, PaymentResponse } from './client'
 import { setPaymentSource } from './history'
+import { cancelOtherPix } from './otherPix'
 import { settlePayment } from './settle'
 
 /** Janela aceita entre o `ts` da assinatura e agora (anti-replay). */
@@ -89,9 +90,11 @@ export const webhookEndpoint = (gateway: () => MercadoPagoGateway): Endpoint => 
       return json({ received: true, result: 'ignored' })
     }
 
+    let mp: MercadoPagoGateway
     let payment: PaymentResponse
     try {
-      payment = await gateway().getPayment(dataId)
+      mp = gateway()
+      payment = await mp.getPayment(dataId)
     } catch (error) {
       // Order que não existe (a "Simular notificação" do painel manda um id fictício; a
       // Orders responde 404 a um id numérico, a um texto qualquer e a um id bem formado
@@ -112,7 +115,7 @@ export const webhookEndpoint = (gateway: () => MercadoPagoGateway): Endpoint => 
       return json({ message: 'Tente de novo.' }, 500)
     }
     setPaymentSource(req, 'webhook')
-    const result = await settlePayment(req, payment)
+    const result = await settlePayment(req, payment, { afterOrder: cancelOtherPix(req, mp) })
     return json({ received: true, result })
   },
 })

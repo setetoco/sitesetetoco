@@ -51,6 +51,9 @@ let searches: string[]
 let searchDates: string[]
 /** Resposta do MP falso para a busca pela referência. */
 let found: (reference: string) => PaymentSearchResult[]
+/** Cancelamentos pedidos ao MP falso, na ordem, e a resposta dele. */
+let cancels: string[]
+let cancelPaid: (id: string) => Partial<PaymentResponse>
 
 const gateway = (): MercadoPagoGateway => ({
   createPayment: async () => {
@@ -60,8 +63,9 @@ const gateway = (): MercadoPagoGateway => ({
     reads.push(id)
     return mp(id) as PaymentResponse
   },
-  cancelPayment: async () => {
-    throw new Error('não usado aqui')
+  cancelPayment: async (id) => {
+    cancels.push(id)
+    return cancelPaid(id) as PaymentResponse
   },
   searchPayments: async (reference, attemptCreatedAt) => {
     searches.push(reference)
@@ -104,6 +108,10 @@ beforeEach(() => {
   found = () => {
     throw new Error('MP não configurado no teste')
   }
+  cancels = []
+  cancelPaid = () => {
+    throw new Error('não usado aqui')
+  }
   read = checkoutStatusReader({ gateway, now: () => clock })
 })
 
@@ -117,6 +125,8 @@ type AttemptOptions = {
   /** `null`: o MP não respondeu à criação (a transação fica sem `paymentId`). */
   paymentId?: null
   statusDetail?: string
+  /** O carrinho da tentativa (sem ele, nenhum). */
+  cart?: number
 }
 
 /**
@@ -147,6 +157,7 @@ async function attempt(opts: AttemptOptions = {}) {
       currency: 'BRL',
       paymentMethod: 'mercadopago',
       status,
+      ...(opts.cart ? { cart: opts.cart } : {}),
       mercadopago: {
         reference,
         ...(opts.paymentId === null
@@ -1033,4 +1044,45 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
       expect((await a.tx()).status).toBe('pending')
     },
   )
+})
+
+describe('pago um pagamento do carrinho pela conferência, os outros Pix dele são cancelados no MP (P-1127)', () => {
+  async function twoPix(a: AttemptOptions = {}) {
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: productID, quantity: 2 }], currency: 'BRL' },
+    })
+    const other = await attempt({ cart: cart.id })
+    const paidOne = await attempt({ ...a, cart: cart.id })
+    clock = paidOne.created + 11_000
+    cancelPaid = () => other.payment({ status: 'cancelled', status_detail: 'by_collector' })
+    return { other, paidOne }
+  }
+
+  test('com o id do pagamento: o aprovado vira pedido e o outro Pix do carrinho fecha cancelado', async () => {
+    const { other, paidOne } = await twoPix()
+    mp = (id) =>
+      id === paidOne.paymentId
+        ? paidOne.payment({ status: 'approved', status_detail: 'accredited' })
+        : other.payment()
+    expect(await status(paidOne.reference)).toMatchObject({ estado: 'pago' })
+    expect(cancels).toEqual([other.paymentId])
+    expect(
+      (await payload.findByID({ collection: 'transactions', id: other.tx.id, depth: 0 })).status,
+    ).toBe('cancelled')
+  })
+
+  test('sem o id (achado pela busca): o aprovado vira pedido e o outro Pix do carrinho fecha cancelado', async () => {
+    const { other, paidOne } = await twoPix({ paymentId: null })
+    found = () => [{ id: paidOne.paymentId, status: 'approved', payment_method_id: 'pix' }]
+    mp = (id) =>
+      id === paidOne.paymentId
+        ? paidOne.payment({ status: 'approved', status_detail: 'accredited' })
+        : other.payment()
+    expect(await status(paidOne.reference)).toMatchObject({ estado: 'pago' })
+    expect(cancels).toEqual([other.paymentId])
+    expect(
+      (await payload.findByID({ collection: 'transactions', id: other.tx.id, depth: 0 })).status,
+    ).toBe('cancelled')
+  })
 })

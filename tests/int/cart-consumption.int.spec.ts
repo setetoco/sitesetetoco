@@ -734,14 +734,18 @@ describe('cobrança dupla', () => {
       [{ product: ids.vela, quantity: 1 }],
     )
     const b = await paidPix([], [{ product: ids.vela, quantity: 1 }], a.cart)
-    await notify(a.paymentId)
     const stock = async () =>
       (await payload.findByID({ collection: 'products', id: ids.vela, depth: 0 })).inventory
     const before = await stock()
     const error = vi.spyOn(payload.logger, 'error')
+    // O webhook do 1º tenta cancelar o 2º Pix aberto do carrinho (P-1127): o MP recusa, a
+    // releitura o mostra pago, e ele vira o pedido em dobro ali mesmo. O webhook dele chega
+    // depois e não muda nada.
+    await notify(a.paymentId)
     await notify(b.paymentId)
     expect((await orderOf(b.tx))[0]!.stockIssue).toBe('pagamento em dobro — reembolsar')
-    expect(await stock()).toBe(before)
+    expect(await orderOf(b.tx)).toHaveLength(1)
+    expect(await stock()).toBe(before! - 1) // só o 1º baixa o estoque
     expect(error).toHaveBeenCalledWith(
       expect.objectContaining({
         msg: 'Possível cobrança dupla: reembolsar',
@@ -787,12 +791,14 @@ describe('cobrança dupla', () => {
       collection: 'carts',
       data: { customer: owner.id, items: [{ product: ids.vela, quantity: 1 }], currency: 'BRL' },
     })
-    // O em dobro nasce antes da compra que vale: a mais antiga não é a resposta.
+    // O em dobro nasce antes da compra que vale: a mais antiga não é a resposta. O webhook de
+    // `a` tenta cancelar o Pix `b` (P-1127), que já estava pago e vira o pedido em dobro ali.
     const b = await paidPix([], [{ product: ids.vela, quantity: 1 }], cart)
     const a = await paidPix([], [{ product: ids.vela, quantity: 1 }], cart)
-    const c = await paidPix([], [{ product: ids.vela, quantity: 1 }], cart)
     await notify(a.paymentId)
-    await notify(b.paymentId)
+    expect((await orderOf(b.tx))[0]!.stockIssue).toBe('pagamento em dobro — reembolsar')
+    // O 3º nasce depois da compra: não estava aberto quando `a` foi pago.
+    const c = await paidPix([], [{ product: ids.vela, quantity: 1 }], cart)
     const error = vi.spyOn(payload.logger, 'error')
     await notify(c.paymentId)
     expect(error).toHaveBeenCalledWith(

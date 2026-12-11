@@ -117,12 +117,19 @@ const NOT_TRACKED = new Set(['id', 'createdAt', 'updatedAt'])
 const isGroup = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-/** O nome dos campos de uma gravação; o grupo vira `grupo.campo`. */
+/**
+ * O nome dos campos de uma gravação; o grupo vira `grupo.campo`. Campo `undefined` fica fora:
+ * o banco o pula (ex.: o `status_detail` que o MP não mandou).
+ */
 function fieldNames(data: Record<string, unknown>): string[] {
   return Object.entries(data)
-    .filter(([key]) => !NOT_TRACKED.has(key))
+    .filter(([key, value]) => !NOT_TRACKED.has(key) && value !== undefined)
     .flatMap(([key, value]) =>
-      isGroup(value) ? Object.keys(value).map((inner) => `${key}.${inner}`) : [key],
+      isGroup(value)
+        ? Object.entries(value)
+            .filter(([, inner]) => inner !== undefined)
+            .map(([inner]) => `${key}.${inner}`)
+        : [key],
     )
     .sort()
 }
