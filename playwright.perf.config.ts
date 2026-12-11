@@ -73,6 +73,8 @@ export default defineConfig({
       // Produção exige a chave do Resend e o remetente (src/lib/email.ts). Aqui, uma chave falsa,
       // por cima da do arquivo de ambiente local: nenhuma medida envia e-mail de verdade.
       RESEND_API_KEY: 're_falsa_do_perf',
+      // Banco de teste: a fila do pagamento não roda sozinha (src/payments/jobs/index.ts).
+      PAYMENT_QUEUE_AUTORUN_OFF: '1',
       EMAIL_FROM: 'perf@example.com',
       NODE_OPTIONS: '--no-deprecation',
     },

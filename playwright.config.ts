@@ -77,6 +77,8 @@ export default defineConfig({
         RATE_LIMITS_OFF: '1',
         // Sem a chave do Resend do arquivo de ambiente local: o e2e nunca envia e-mail (src/lib/email.ts).
         RESEND_API_KEY: '',
+        // Banco de teste: a fila do pagamento não roda sozinha (src/payments/jobs/index.ts).
+        PAYMENT_QUEUE_AUTORUN_OFF: '1',
       },
       url: STORE_URL,
     },

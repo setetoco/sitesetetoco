@@ -19,6 +19,7 @@ import type { Cart, Transaction, User } from '@/payload-types'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
 import { type NotifyOptions, webhookRequest } from '../helpers/mercadopagoWebhook'
+import { runOtherPixJobs } from '../helpers/paymentQueue'
 import { shippingData } from '../helpers/shippingData'
 
 /**
@@ -791,11 +792,13 @@ describe('cobrança dupla', () => {
       collection: 'carts',
       data: { customer: owner.id, items: [{ product: ids.vela, quantity: 1 }], currency: 'BRL' },
     })
-    // O em dobro nasce antes da compra que vale: a mais antiga não é a resposta. O webhook de
-    // `a` tenta cancelar o Pix `b` (P-1127), que já estava pago e vira o pedido em dobro ali.
+    // O em dobro nasce antes da compra que vale: a mais antiga não é a resposta. A fila, depois
+    // do webhook de `a`, tenta cancelar o Pix `b` (P-1127), que já estava pago e vira o pedido em
+    // dobro ali.
     const b = await paidPix([], [{ product: ids.vela, quantity: 1 }], cart)
     const a = await paidPix([], [{ product: ids.vela, quantity: 1 }], cart)
     await notify(a.paymentId)
+    await runOtherPixJobs(payload, gateway)
     expect((await orderOf(b.tx))[0]!.stockIssue).toBe('pagamento em dobro — reembolsar')
     // O 3º nasce depois da compra: não estava aberto quando `a` foi pago.
     const c = await paidPix([], [{ product: ids.vela, quantity: 1 }], cart)

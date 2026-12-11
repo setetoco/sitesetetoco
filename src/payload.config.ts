@@ -36,6 +36,7 @@ import { Shipping } from '@/globals/Shipping'
 import { emailAdapter } from '@/lib/email'
 import { TIME_ZONE } from '@/lib/locale'
 import { rateLimitTable } from '@/lib/rateLimit/table'
+import { paymentJobs } from '@/payments/jobs'
 import { getServerSideURL } from '@/utilities/getURL'
 import { plugins } from './plugins'
 import { searchTextIndex } from './plugins/search'
@@ -113,6 +114,8 @@ export default buildConfig({
   globals: [Header, Footer, Catalog, Shipping],
   // A loja usa só a REST: a GraphQL fica desligada (as rotas do template saíram).
   graphQL: { disable: true },
+  // Fila do pagamento: o que acontece depois do pedido e a conferência (src/payments/jobs/).
+  jobs: paymentJobs,
   i18n: {
     fallbackLanguage: 'pt',
     supportedLanguages: { pt },

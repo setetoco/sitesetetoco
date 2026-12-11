@@ -12,6 +12,7 @@ import { lockCart } from '@/collections/Carts/lockCart'
 import { itemKey, unitsByItem } from '@/lib/cart/itemUnits'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { DOUBLE_PAYMENT, STOCK_ISSUE } from '@/lib/orderIssue'
+import { OTHER_PIX_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
 import { idOf } from '@/lib/product/stock'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { Cart, Transaction } from '@/payload-types'
@@ -22,16 +23,6 @@ import { type TransactionWrite, writeAttempt } from './history'
 export type SettleResult =
   'order-created' | 'already-settled' | 'failed' | 'expired' | 'cancelled' | 'ignored'
 
-export type SettleOptions = {
-  /**
-   * Depois do commit do pedido novo de um carrinho: cancela no MP os outros Pix abertos dele
-   * (`cancelOtherPix`, P-1127). Fica fora daqui porque o cancelamento chama o `settlePayment`
-   * de novo, sem esta opção (nada de cancelamento em cadeia). Quem chama trata as próprias
-   * falhas: o pedido já está gravado.
-   */
-  afterOrder?: (cartID: number, transactionID: number) => Promise<void>
-}
-
 /**
  * Aplica um pagamento do MP (lido da API, nunca do corpo da notificação) à
  * transação dele. Aprovado: liquida e cria o pedido; recusado/vencido: fecha a
@@ -40,7 +31,6 @@ export type SettleOptions = {
 export async function settlePayment(
   req: PayloadRequest,
   payment: PaymentResponse,
-  options: SettleOptions = {},
 ): Promise<SettleResult> {
   const { payload } = req
   const paymentId = String(payment.id)
@@ -79,7 +69,7 @@ export async function settlePayment(
     return 'ignored'
   }
 
-  if (payment.status === 'approved') return approve(req, transaction, payment, options)
+  if (payment.status === 'approved') return approve(req, transaction, payment)
   const closedAs = closedStatus(payment)
   if (!closedAs) return 'ignored'
   const closed = await updatePending(
@@ -333,7 +323,6 @@ async function approve(
   req: PayloadRequest,
   transaction: Transaction,
   payment: PaymentResponse,
-  { afterOrder }: SettleOptions,
 ): Promise<SettleResult> {
   const { payload } = req
   if (!amountMatches(transaction, payment)) {
@@ -376,7 +365,6 @@ async function approve(
     })
   }
 
-  let cartID: number | undefined
   const shouldCommit = await initTransaction(req)
   try {
     const claimed = await payload.db.updateOne({
@@ -454,7 +442,7 @@ async function approve(
     // Carrinho da linha travada, não da leitura de antes (defesa: se alguém trocar o
     // carrinho da transação nesse meio-tempo, o UPDATE em READ COMMITTED devolve a versão
     // já gravada).
-    cartID = idOf((claimed as Transaction).cart)
+    const cartID = idOf((claimed as Transaction).cart)
     const doublePayment = cartID !== undefined && (await settleCart(req, cartID, items))
     const outOfStock = !doublePayment && !(await takeStock(req, items))
     const issue = doublePayment ? DOUBLE_PAYMENT : outOfStock ? STOCK_ISSUE : undefined
@@ -484,6 +472,18 @@ async function approve(
       status: 'succeeded',
       mercadopago: { statusDetail: payment.status_detail, ...approval },
     })
+    // Os outros Pix abertos do carrinho são cancelados pela fila (P-1127), enfileirada nesta
+    // transação: com o pedido, a tarefa existe; sem ele, não. Quem respondeu ao MP não espera.
+    // O pagamento em dobro não enfileira: a compra que vale já enfileirou a do carrinho (e a
+    // fila, ao achar o dobro, não começa outra varredura).
+    if (cartID !== undefined && !doublePayment) {
+      await payload.jobs.queue({
+        task: OTHER_PIX_TASK,
+        queue: PAYMENT_QUEUE,
+        input: { cart: cartID, paid: transaction.id },
+        req,
+      })
+    }
     if (doublePayment) {
       // O estorno (manual até a etapa 15) precisa dos 2 pagamentos do MP e dos 2 pedidos. A
       // referência da tentativa fica fora: ela abre o estado e a confirmação da compra.
@@ -521,8 +521,6 @@ async function approve(
     if (shouldCommit) await killTransaction(req)
     throw error
   }
-  // Fora do `try`: o pedido já está gravado, e nada daqui o desfaz.
-  if (afterOrder && cartID !== undefined) await afterOrder(cartID, transaction.id)
   return 'order-created'
 }
 

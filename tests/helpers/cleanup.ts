@@ -5,6 +5,8 @@ import config from '../../src/payload.config.js'
 
 // Dependents first, so relationships are removed before the documents they point to.
 const collections: CollectionSlug[] = [
+  // A fila do pagamento (tarefas que a liquidação enfileirou).
+  'payload-jobs',
   // O histórico antes das tentativas: tentativa com histórico não pode ser apagada.
   'paymentEvents',
   'transactions',

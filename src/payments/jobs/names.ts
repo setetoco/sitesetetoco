@@ -1,0 +1,9 @@
+/**
+ * A fila do pagamento (Jobs do Payload): o trabalho que precisa acontecer depois do pedido,
+ * mesmo se o servidor cair no meio (P-1127). Nomes num arquivo só, sem dependência: quem
+ * enfileira (settle.ts) não importa a tarefa, que importa o cliente do MP.
+ */
+export const PAYMENT_QUEUE = 'pagamentos'
+
+/** Cancelar os outros Pix abertos do carrinho comprado (`otherPixTask`). */
+export const OTHER_PIX_TASK = 'outrosPix'

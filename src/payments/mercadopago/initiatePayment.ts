@@ -1,4 +1,5 @@
 import type { PaymentAdapter } from '@payloadcms/plugin-ecommerce/types'
+import type { PayloadRequest } from 'payload'
 
 import { refusalKindOf } from '@/lib/checkout/cardMessages'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
@@ -8,15 +9,22 @@ import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { QuoteDeps } from '@/lib/shipping/quote'
 import { clientAddress } from '@/lib/rateLimit/clientIp'
 import { verifyTurnstile } from '@/lib/turnstile'
+import type { Cart } from '@/payload-types'
+import { OTHER_PIX_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
 
-import { cartCharge, chargeFor, PaymentError } from './amount'
+import { cartCharge, chargeFor, PaymentError, PURCHASED } from './amount'
 import type { MercadoPagoGateway } from './client'
 import { setPaymentSource } from './history'
 import { arrivalOf } from './initiateGuard'
 import { buyerOf, createAttempt } from './initiate/attempt'
 import { INVALID_INPUT, inputSchema, ROBOT } from './initiate/input'
 import { mercadoPagoDate, orderBody } from './initiate/orderBody'
-import { CONFIRMING, settlePreviousAttempts, totalChanged } from './initiate/previousAttempts'
+import {
+  cancelPix,
+  CONFIRMING,
+  settlePreviousAttempts,
+  totalChanged,
+} from './initiate/previousAttempts'
 import { closedStatus, updatePending } from './settle'
 
 type Initiate = PaymentAdapter['initiatePayment']
@@ -63,7 +71,7 @@ function mercadoPagoRejected(error: unknown): boolean {
  */
 export const initiatePayment =
   (gateway: () => MercadoPagoGateway, checkoutDeps: () => CheckoutDeps): Initiate =>
-  async ({ data, req, transactionsSlug }) => {
+  async ({ data, req }) => {
     const { payload } = req
     // O que este pedido mudar nas tentativas entra no histórico com esta origem.
     setPaymentSource(req, 'pagamento')
@@ -73,7 +81,7 @@ export const initiatePayment =
     // Referência da tentativa, não o id da transação: dev e o banco de teste usam as
     // mesmas credenciais do MP e geram os mesmos ids seriais.
     const reference = crypto.randomUUID()
-    let transactionID: number | string | undefined
+    let transactionID: number | undefined
     let paymentSent = false // createPayment chamado: daqui em diante o pagamento pode existir
     let paymentCreated = false
     let method: 'pix' | 'card' | undefined
@@ -216,6 +224,17 @@ export const initiatePayment =
         },
         created.status,
       )
+      // O carrinho foi comprado por outra tentativa enquanto o MP criava este Pix (P-1155): a
+      // fila daquela compra só cancela Pix com id gravado, e este ainda não tinha. O QR não vai
+      // para a tela: cancelado aqui, "se der".
+      if (
+        payment.method === 'pix' &&
+        !closedAs &&
+        (await cartPurchased(req, data.cart.id as number, transaction.id))
+      ) {
+        await cancelPurchasedPix(req, client, transaction.id, data.cart.id as number)
+        throw new PaymentError(PURCHASED, 409)
+      }
 
       const pix = created.point_of_interaction?.transaction_data
       return {
@@ -252,12 +271,8 @@ export const initiatePayment =
       // (`external_reference`, settle.ts).
       if (transactionID !== undefined && !paymentCreated && mercadoPagoRejected(error)) {
         try {
-          await payload.update({
-            collection: transactionsSlug as 'transactions',
-            id: transactionID,
-            data: { status: 'failed' },
-            req,
-          })
+          // Só se ainda `pending` (P-1153): o webhook ou a conferência podem tê-la fechado.
+          await updatePending(req, transactionID, { status: 'failed' })
         } catch (updateError) {
           // Não esconde o erro original: a transação fica pending e o log guarda os dois.
           payload.logger.error({
@@ -324,3 +339,74 @@ export const initiatePayment =
       }
     }
   }
+
+/**
+ * O carrinho já foi comprado (`purchasedAt`, gravado com a tentativa paga). Lido do banco agora.
+ * A leitura falhou: segue como antes (o QR vai para a tela; se os 2 forem pagos, a liquidação
+ * marca o pedido em dobro), com o erro no log.
+ */
+async function cartPurchased(
+  req: PayloadRequest,
+  cartID: number,
+  transactionID: number,
+): Promise<boolean> {
+  try {
+    const cart = await req.payload.db.findOne<Cart>({
+      collection: 'carts',
+      where: { id: { equals: cartID } },
+      req,
+    })
+    return !cart || Boolean(cart.purchasedAt)
+  } catch (error) {
+    req.payload.logger.error({
+      msg: 'Falha ao reler o carrinho depois de criar o Pix',
+      transactionID,
+      ...safeErrorFields(error),
+    })
+    return false
+  }
+}
+
+/**
+ * Cancela no MP o Pix recém-criado num carrinho já comprado (o cliente nunca viu o QR). O
+ * `cancelPix` aplica a resposta e manda ao log o que ficar aberto. Ficou aberto ou o banco
+ * falhou: a fila tenta de novo (a tarefa `outrosPix` do carrinho, que lê este Pix pelo id já
+ * gravado). A resposta não muda: o carrinho está comprado de qualquer jeito.
+ */
+async function cancelPurchasedPix(
+  req: PayloadRequest,
+  client: MercadoPagoGateway,
+  transactionID: number,
+  cartID: number,
+): Promise<void> {
+  const { payload } = req
+  try {
+    const tx = await payload.findByID({
+      collection: 'transactions',
+      id: transactionID,
+      depth: 0,
+      req,
+    })
+    const result = await cancelPix(req, client, tx)
+    if (result !== 'open' && result !== 'unsettled') return
+  } catch (error) {
+    payload.logger.error({
+      msg: 'Falha ao cancelar o Pix de um carrinho já comprado',
+      transactionID,
+      ...safeErrorFields(error),
+    })
+  }
+  try {
+    await payload.jobs.queue({
+      task: OTHER_PIX_TASK,
+      queue: PAYMENT_QUEUE,
+      input: { cart: cartID, paid: transactionID },
+    })
+  } catch (error) {
+    payload.logger.error({
+      msg: 'ALERTA: Pix de um carrinho já comprado ficou aberto e não entrou na fila',
+      transactionID,
+      ...safeErrorFields(error),
+    })
+  }
+}

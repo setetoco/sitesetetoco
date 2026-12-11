@@ -17,6 +17,7 @@ Variável com `NEXT_PUBLIC_` vai ao navegador e fica fixada no `pnpm build`: tro
 | `PREVIEW_SECRET` | Segredo da pré-visualização de rascunho (`/next/preview`) | `src/lib/preview/previewPath.ts`, `src/app/(app)/next/preview/route.ts` | Pré-visualização recusada (403). Não conferida na subida (P-1713) |
 | `MERCADOPAGO_ACCESS_TOKEN` | Token de acesso do Mercado Pago (só servidor) | `src/payments/mercadopago/client.ts` | O app sobe; o pagamento responde 503 "Pagamento indisponível no momento." (P-1713) |
 | `MERCADOPAGO_WEBHOOK_SECRET` | Confere a assinatura do webhook (só servidor) | `src/payments/mercadopago/webhook.ts` | O webhook responde 503 a todo aviso e grava um erro no log (P-1713) |
+| `CRON_SECRET` | Opcional. Segredo do agendador da hospedagem que roda a fila do pagamento pela rota `/api/payload-jobs/run` (cabeçalho `Authorization: Bearer <valor>`) | `canRunJobs` em `src/payments/jobs/access.ts` | Só o admin roda a fila pela rota; o `autoRun` do servidor roda a cada minuto do mesmo jeito |
 | `NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY` | Chave pública do Card Payment Brick | `src/lib/mercadoPagoPublicKey.ts`, `src/components/Checkout/CardPanel.tsx` | Produção: a subida e o build param. Fora dela: o Cartão mostra a falha de carga e o Pix segue |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Fotos no Cloudinary | `cloudinaryEnv` em `src/lib/cloudinaryEnv.ts` | A subida para |
 | `CLOUDINARY_FOLDER` | Pasta do ambiente: `dev`, `test` ou `prod` | `cloudinaryEnv` | A subida para; valor fora da lista também |
@@ -37,12 +38,13 @@ As conferências da subida estão em [visão geral](../03-arquitetura/visao-gera
 
 ## Só fora de produção
 
-Ignoradas quando `NODE_ENV` é `production` (`src/lib/shipping/env.ts`, `src/lib/rateLimit/index.ts`).
+Ignoradas quando `NODE_ENV` é `production` (`src/lib/shipping/env.ts`, `src/lib/rateLimit/index.ts`, `src/payments/jobs/index.ts`).
 
 | Variável | Para quê | Quem define |
 | --- | --- | --- |
 | `MELHOR_ENVIO_BASE_URL` | Aponta a cotação para o frete falso do e2e (`http://localhost:3999`) | `playwright.config.ts` |
 | `VIACEP_BASE_URL` | Aponta o ViaCEP para o falso do e2e | `playwright.config.ts` |
+| `PAYMENT_QUEUE_AUTORUN_OFF` | `1`: a fila do pagamento não roda sozinha (`autoRunOn` em `src/payments/jobs/index.ts`); o servidor do e2e e do perf usa o banco de teste e não deve rodar o que os testes deixaram. Nos testes do Vitest a fila nunca roda sozinha (`NODE_ENV=test`) | `playwright.config.ts` e `playwright.perf.config.ts` |
 | `RATE_LIMITS_OFF` | `1` desliga os limites por IP (`rateLimitsOff` em `src/lib/rateLimit/index.ts`) | `vitest.setup.ts` e `playwright.config.ts`; os testes do limite a põem em `0` |
 
 Ninguém precisa pô-las no arquivo de ambiente.

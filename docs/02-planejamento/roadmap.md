@@ -9,7 +9,7 @@
 | --- | --- |
 | Etapas fechadas | 1 a 10, todas na `main` |
 | Etapa 11 (checkout) | Fora da `main`: no ramo `etapa-11-checkout` e, por baixo, em toda a cadeia das camadas. Fechamento parado: faltam P-1102 a P-1105 (P-1101 feita na camada do frontend) |
-| Trabalho atual | Organização do repositório inteiro (D-0022), uma camada por ramo `claude/project-thread-*`, cada uma a partir da anterior: documentação ✅ (`klrsjf`) → configuração ✅ (`xtaugl`) → dados ✅ (08/12/2026, `dswzcu`) → backend ✅ (08/12/2026, `7agjol`) → frontend ✅ (09/12/2026, `5lst9s`) → revisão visual ✅ (09/12/2026, `pavlsm`) → arquivos do Claude Code ✅ (09/12/2026, `gibdl6`, D-0031) → testes e segurança ✅ (09/12/2026, `ga2v51`) → **checkout e pagamento (11, 11.1): preparação feita (requisitos, auditoria e riscos, 09 e 10/12/2026); construção começou em 11/12/2026, em 8 partes (0 a 7), com a Parte 0 (teste no sandbox, P-1147) feita e a Parte 1 (núcleo do dinheiro e e-mail: foto da compra D-0049, compra só com conta, histórico do pagamento, total pago, cancelamento dos outros Pix, logs limpos, Resend) feita na nuvem em 11/12/2026, faltando as provas do PC (`/pronto`, `test:net`, e2e)** → juntar as camadas na `main` (com OK do dono, P-1104). Nenhuma camada está na `main` |
+| Trabalho atual | Organização do repositório inteiro (D-0022), uma camada por ramo `claude/project-thread-*`, cada uma a partir da anterior: documentação ✅ (`klrsjf`) → configuração ✅ (`xtaugl`) → dados ✅ (08/12/2026, `dswzcu`) → backend ✅ (08/12/2026, `7agjol`) → frontend ✅ (09/12/2026, `5lst9s`) → revisão visual ✅ (09/12/2026, `pavlsm`) → arquivos do Claude Code ✅ (09/12/2026, `gibdl6`, D-0031) → testes e segurança ✅ (09/12/2026, `ga2v51`) → **checkout e pagamento (11, 11.1): preparação feita (requisitos, auditoria e riscos, 09 e 10/12/2026); construção começou em 11/12/2026, em 8 partes (0 a 7), com a Parte 0 (teste no sandbox, P-1147) feita e a Parte 1 (núcleo do dinheiro e e-mail: foto da compra D-0049, compra só com conta, histórico do pagamento, total pago, cancelamento dos outros Pix, logs limpos, Resend) feita e publicada em 11/12/2026, e a Parte 2 (webhook e conferência: fila do pagamento, estorno e contestação, conferência periódica) em curso** → juntar as camadas na `main` (com OK do dono, P-1104). Nenhuma camada está na `main` |
 | Próxima etapa de construção | 12, depois do checkout e pagamento e da junção na `main` |
 
 ## Regras
@@ -50,7 +50,7 @@ Legenda: ✅ fechada · ▶ em curso · ○ futura. "Escopo" cita os itens do [e
 | 9 | Carrinho | 24 | ✅ 12/11/2026 | — |
 | 10 | Frete: Melhor Envio + ViaCEP | 14 | ✅ 16/11/2026 | — |
 | 11 | Checkout completo: Pix, cartão (Brick), validação, anti-robô | 24 | ▶ fechamento | [P-1102 a P-1105](pendencias.md#11--checkout-fechamento) |
-| 11.1 | Organização do checkout | 24 | ▶ parte 1 de 7 | [P-1111 a P-1155](pendencias.md#111--organização-do-checkout) |
+| 11.1 | Organização do checkout | 24 | ▶ parte 2 de 7 | [P-1111 a P-1155](pendencias.md#111--organização-do-checkout) |
 | 12 | E-mails de pedido: Resend + React Email | 24 | ○ | [P-12xx](pendencias.md#12--e-mails-de-pedido) |
 | 13 | Conta do cliente | 25 | ○ | [P-13xx](pendencias.md#13--conta-do-cliente) |
 

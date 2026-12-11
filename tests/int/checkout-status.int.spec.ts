@@ -24,6 +24,11 @@ import config from '@/payload.config'
 import { BUYER_CPF, checkoutData, storedCheckoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
+import { clearPaymentJobs, runOtherPixJobs } from '../helpers/paymentQueue'
+
+/** O "adiantar a fila" (o `after` do Next), espiado: o teste roda a fila na mão. */
+const kick = vi.hoisted(() => vi.fn())
+vi.mock('@/payments/jobs/kick', () => ({ kickPaymentQueue: kick }))
 import { shippingData } from '../helpers/shippingData'
 
 /**
@@ -1050,6 +1055,11 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
 })
 
 describe('pago um pagamento do carrinho pela conferência, os outros Pix dele são cancelados no MP (P-1127)', () => {
+  beforeEach(async () => {
+    kick.mockClear()
+    await clearPaymentJobs(payload)
+  })
+
   async function twoPix(a: AttemptOptions = {}) {
     const cart = await payload.create({
       collection: 'carts',
@@ -1059,16 +1069,22 @@ describe('pago um pagamento do carrinho pela conferência, os outros Pix dele s�
     const paidOne = await attempt({ ...a, cart: cart.id })
     clock = paidOne.created + 11_000
     cancelPaid = () => other.payment({ status: 'cancelled', status_detail: 'by_collector' })
-    return { other, paidOne }
+    return { other, paidOne, cart }
   }
 
   test('com o id do pagamento: o aprovado vira pedido e o outro Pix do carrinho fecha cancelado', async () => {
-    const { other, paidOne } = await twoPix()
+    const { other, paidOne, cart } = await twoPix()
     mp = (id) =>
       id === paidOne.paymentId
         ? paidOne.payment({ status: 'approved', status_detail: 'accredited' })
         : other.payment()
     expect(await status(paidOne.reference)).toMatchObject({ estado: 'pago' })
+    // A conferência só enfileira; a fila cancela.
+    expect(cancels).toEqual([])
+    expect(kick).toHaveBeenCalledTimes(1)
+    expect(await runOtherPixJobs(payload, gateway)).toEqual([
+      { cart: cart.id, paid: paidOne.tx.id },
+    ])
     expect(cancels).toEqual([other.paymentId])
     expect(
       (await payload.findByID({ collection: 'transactions', id: other.tx.id, depth: 0 })).status,
@@ -1076,13 +1092,19 @@ describe('pago um pagamento do carrinho pela conferência, os outros Pix dele s�
   })
 
   test('sem o id (achado pela busca): o aprovado vira pedido e o outro Pix do carrinho fecha cancelado', async () => {
-    const { other, paidOne } = await twoPix({ paymentId: null })
+    const { other, paidOne, cart } = await twoPix({ paymentId: null })
     found = () => [{ id: paidOne.paymentId, status: 'approved', payment_method_id: 'pix' }]
     mp = (id) =>
       id === paidOne.paymentId
         ? paidOne.payment({ status: 'approved', status_detail: 'accredited' })
         : other.payment()
     expect(await status(paidOne.reference)).toMatchObject({ estado: 'pago' })
+    // A conferência só enfileira; a fila cancela.
+    expect(cancels).toEqual([])
+    expect(kick).toHaveBeenCalledTimes(1)
+    expect(await runOtherPixJobs(payload, gateway)).toEqual([
+      { cart: cart.id, paid: paidOne.tx.id },
+    ])
     expect(cancels).toEqual([other.paymentId])
     expect(
       (await payload.findByID({ collection: 'transactions', id: other.tx.id, depth: 0 })).status,

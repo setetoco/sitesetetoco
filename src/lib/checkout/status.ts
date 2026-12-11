@@ -13,7 +13,7 @@ import type {
   PaymentSearchResult,
 } from '@/payments/mercadopago/client'
 import { sourceContext } from '@/payments/mercadopago/history'
-import { cancelOtherPix } from '@/payments/mercadopago/otherPix'
+import { kickPaymentQueue } from '@/payments/jobs/kick'
 import {
   closeNotFound,
   NOT_FOUND_IN_MP,
@@ -72,11 +72,13 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
       try {
         const mp = gateway()
         const req = await createLocalReq({ context: sourceContext('estado') }, payload)
-        // Pago um Pix ou cartão do carrinho, os outros Pix dele são cancelados no MP.
-        const afterOrder = { afterOrder: cancelOtherPix(req, mp) }
+        // Pedido novo: a fila cancela os outros Pix do carrinho; adianta depois da resposta.
+        const settle = async (payment: PaymentResponse) => {
+          if ((await settlePayment(req, payment)) === 'order-created') kickPaymentQueue(payload)
+        }
         if (paymentId) {
           const payment = await mp.getPayment(paymentId)
-          await settlePayment(req, payment, afterOrder)
+          await settle(payment)
           if (sameReference(tx, payment)) Object.assign(last, pixOf(payment, at))
         } else {
           // Sem resposta do MP gravada (cartão cobrado lá e não registrado aqui, webhook
@@ -107,7 +109,7 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
             // fechada), deixando um aprovado sem pedido. A consulta seguinte tenta de novo.
             if (failed && found.status !== 'approved') break
             try {
-              await settlePayment(req, await mp.getPayment(String(found.id)), afterOrder)
+              await settle(await mp.getPayment(String(found.id)))
             } catch (error) {
               failed = true
               payload.logger.error({

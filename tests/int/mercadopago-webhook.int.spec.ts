@@ -13,6 +13,11 @@ import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
 import { type NotifyOptions, webhookRequest } from '../helpers/mercadopagoWebhook'
+import { clearPaymentJobs, queuedOtherPix, runOtherPixJobs } from '../helpers/paymentQueue'
+
+/** O "adiantar a fila" (o `after` do Next), espiado: o teste roda a fila na mão. */
+const kick = vi.hoisted(() => vi.fn())
+vi.mock('@/payments/jobs/kick', () => ({ kickPaymentQueue: kick }))
 
 /**
  * Webhook do MP: assinatura (x-signature) validada, status lido sempre da API do MP,
@@ -1318,18 +1323,72 @@ describe('endereço, frete e contato do checkout', () => {
 })
 
 describe('pago um pagamento do carrinho, os outros Pix abertos dele são cancelados no MP (P-1127, P-1414)', () => {
+  /** Falha da fila na última rodada (a fila tenta de novo a tarefa que falhou). */
+  let queueError: unknown
+  beforeEach(async () => {
+    queueError = undefined
+    await clearPaymentJobs(payload)
+    kick.mockClear()
+  })
+  /** A tarefa falhou e volta para a fila: a fila tenta de novo. */
+  const RETRY = expect.objectContaining({
+    message: expect.stringMatching(/^Outros Pix do carrinho: 1 falha\(s\)/),
+  })
+  /** O aviso e, depois, a fila: os outros Pix são cancelados por ela, não pelo webhook. */
+  async function notifyThenQueue(id: string) {
+    const res = await notify(id)
+    await runOtherPixJobs(payload, gateway).catch((error: unknown) => {
+      queueError = error
+    })
+    return res
+  }
+
+  test('o webhook só enfileira: responde sem cancelar, e a tarefa leva o carrinho e a tentativa paga', async () => {
+    const a = nextId()
+    const b = nextId()
+    const { tx: txA, cart } = await pending(a, { pix: true })
+    const { tx: txB } = await pending(b, { pix: true, cart, mp: PIX_PENDING })
+    expect(await (await notify(a)).json()).toEqual({ received: true, result: 'order-created' })
+    expect(cancelled).toEqual([])
+    expect((await reload(txB.id)).status).toBe('pending')
+    expect(await queuedOtherPix(payload)).toEqual([{ cart: cart.id, paid: txA.id }])
+    await runOtherPixJobs(payload, gateway)
+    expect(cancelled).toEqual([b])
+  })
+
+  test('a liquidação desfeita não deixa tarefa na fila (ela entra na mesma transação do pedido)', async () => {
+    const a = nextId()
+    const { cart } = await pending(a, { pix: true })
+    await pending(nextId(), { pix: true, cart, mp: PIX_PENDING })
+    vi.spyOn(payload.db, 'commitTransaction').mockRejectedValueOnce(databaseError('08006'))
+    expect((await notify(a)).status).toBe(500)
+    expect(await queuedOtherPix(payload)).toEqual([])
+  })
   const PIX_PENDING = { status: 'pending', status_detail: 'pending_waiting_transfer' }
+
+  test('o webhook adianta a fila depois da resposta só quando cria o pedido', async () => {
+    const a = nextId()
+    const { cart } = await pending(a, { pix: true })
+    await pending(nextId(), { pix: true, cart, mp: PIX_PENDING })
+    await notify(a)
+    expect(kick).toHaveBeenCalledTimes(1)
+    expect(kick).toHaveBeenCalledWith(payload)
+    // Repetido (já liquidado): nada novo para a fila.
+    await notify(a)
+    expect(kick).toHaveBeenCalledTimes(1)
+  })
 
   test('o webhook aprova o Pix A: o Pix B do mesmo carrinho é cancelado no MP e fecha cancelado', async () => {
     const a = nextId()
     const b = nextId()
     const { tx: txA, cart } = await pending(a, { pix: true })
     const { tx: txB } = await pending(b, { pix: true, cart, mp: PIX_PENDING })
-    const res = await notify(a)
+    const res = await notifyThenQueue(a)
     expect(await res.json()).toEqual({ received: true, result: 'order-created' })
     expect(cancelled).toEqual([b])
     expect((await reload(txA.id)).status).toBe('succeeded')
     expect((await reload(txB.id)).status).toBe('cancelled')
+    expect(queueError).toBeUndefined()
   })
 
   test('cartão aprovado também cancela o Pix aberto do carrinho', async () => {
@@ -1337,7 +1396,7 @@ describe('pago um pagamento do carrinho, os outros Pix abertos dele são cancela
     const pix = nextId()
     const { cart } = await pending(card)
     const { tx: txPix } = await pending(pix, { pix: true, cart, mp: PIX_PENDING })
-    await notify(card)
+    await notifyThenQueue(card)
     expect(cancelled).toEqual([pix])
     expect((await reload(txPix.id)).status).toBe('cancelled')
   })
@@ -1349,7 +1408,7 @@ describe('pago um pagamento do carrinho, os outros Pix abertos dele são cancela
     const { cart } = await pending(a, { pix: true })
     const { tx: txOther } = await pending(other, { pix: true, mp: PIX_PENDING })
     const { tx: txCard } = await pending(card, { cart, mp: { status: 'in_process' } })
-    await notify(a)
+    await notifyThenQueue(a)
     expect(cancelled).toEqual([])
     expect((await reload(txOther.id)).status).toBe('pending')
     expect((await reload(txCard.id)).status).toBe('pending')
@@ -1366,7 +1425,7 @@ describe('pago um pagamento do carrinho, os outros Pix abertos dele são cancela
       throw Object.assign(new Error('fetch failed'), { code: 'ECONNRESET' })
     }
     const error = vi.spyOn(payload.logger, 'error')
-    const res = await notify(a)
+    const res = await notifyThenQueue(a)
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ received: true, result: 'order-created' })
     expect((await reload(txA.id)).status).toBe('succeeded')
@@ -1375,6 +1434,7 @@ describe('pago um pagamento do carrinho, os outros Pix abertos dele são cancela
       msg: 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)',
       transactionID: txB.id,
     })
+    expect(queueError).toEqual(RETRY)
   })
 
   test('o banco falha ao buscar os outros Pix: o pedido fica, 200 e o erro vai ao log', async () => {
@@ -1388,7 +1448,7 @@ describe('pago um pagamento do carrinho, os outros Pix abertos dele são cancela
         ? Promise.reject(databaseError('08006'))
         : find(args)) as typeof find)
     const error = vi.spyOn(payload.logger, 'error')
-    const res = await notify(a)
+    const res = await notifyThenQueue(a)
     expect(await res.json()).toEqual({ received: true, result: 'order-created' })
     expect((await reload(txA.id)).status).toBe('succeeded')
     expect(cancelled).toEqual([])
@@ -1398,6 +1458,7 @@ describe('pago um pagamento do carrinho, os outros Pix abertos dele são cancela
         transactionID: txA.id,
       }),
     )
+    expect(queueError).toEqual(RETRY)
   })
 
   test('o banco falha ao gravar o cancelamento do Pix B: o pedido fica, 200 e o erro vai ao log', async () => {
@@ -1412,7 +1473,7 @@ describe('pago um pagamento do carrinho, os outros Pix abertos dele são cancela
         ? Promise.reject(databaseError('08006'))
         : create(args)) as typeof create)
     const error = vi.spyOn(payload.logger, 'error')
-    const res = await notify(a)
+    const res = await notifyThenQueue(a)
     expect(await res.json()).toEqual({ received: true, result: 'order-created' })
     expect((await reload(txA.id)).status).toBe('succeeded')
     expect(cancelled).toEqual([b])
@@ -1423,6 +1484,7 @@ describe('pago um pagamento do carrinho, os outros Pix abertos dele são cancela
         transactionID: txB.id,
       }),
     )
+    expect(queueError).toEqual(RETRY)
   })
 
   test('o Pix B foi pago no instante do cancelamento: vira o pedido "pagamento em dobro"', async () => {
@@ -1434,10 +1496,20 @@ describe('pago um pagamento do carrinho, os outros Pix abertos dele são cancela
       payments.set(b, { ...payments.get(b), status: 'approved', status_detail: 'accredited' })
       throw Object.assign(new Error('order já paga'), { status: 409 })
     }
-    await notify(a)
+    await notifyThenQueue(a)
     expect((await reload(txB.id)).status).toBe('succeeded')
     const [order] = (await ordersFor(txB.id)).docs
     expect(order?.stockIssue).toBe('pagamento em dobro — reembolsar')
+  })
+
+  test('o pagamento em dobro achado pela fila não enfileira outra varredura do mesmo carrinho', async () => {
+    const a = nextId()
+    const b = nextId()
+    const { tx: txA, cart } = await pending(a, { pix: true })
+    await pending(b, { pix: true, cart })
+    await notify(a)
+    expect(await runOtherPixJobs(payload, gateway)).toEqual([{ cart: cart.id, paid: txA.id }])
+    expect(await queuedOtherPix(payload)).toEqual([])
   })
 
   test('o Pix B está em análise no MP: não é cancelado, fica aberto e o alerta vai ao log', async () => {
@@ -1450,13 +1522,15 @@ describe('pago um pagamento do carrinho, os outros Pix abertos dele são cancela
       mp: { status: 'in_process', status_detail: 'in_review' },
     })
     const error = vi.spyOn(payload.logger, 'error')
-    await notify(a)
+    await notifyThenQueue(a)
     expect(cancelled).toEqual([])
     expect((await reload(txB.id)).status).toBe('pending')
     expect(error).toHaveBeenCalledWith({
       msg: 'ALERTA: outro Pix do carrinho comprado está em análise no Mercado Pago: pode ser aprovado',
       transactionID: txB.id,
     })
+    // Em análise não é falha da tarefa: a conferência periódica acompanha (Parte 2.6).
+    expect(queueError).toBeUndefined()
   })
 
   test('o Pix B já estava pago na leitura: vira o pedido em dobro sem pedir cancelamento', async () => {
@@ -1464,7 +1538,7 @@ describe('pago um pagamento do carrinho, os outros Pix abertos dele são cancela
     const b = nextId()
     const { cart } = await pending(a, { pix: true })
     const { tx: txB } = await pending(b, { pix: true, cart })
-    await notify(a)
+    await notifyThenQueue(a)
     expect(cancelled).toEqual([])
     expect((await ordersFor(txB.id)).docs[0]?.stockIssue).toBe('pagamento em dobro — reembolsar')
   })
@@ -1479,7 +1553,7 @@ describe('pago um pagamento do carrinho, os outros Pix abertos dele são cancela
       mp: { ...PIX_PENDING, external_reference: crypto.randomUUID() },
     })
     const error = vi.spyOn(payload.logger, 'error')
-    await notify(a)
+    await notifyThenQueue(a)
     expect(cancelled).toEqual([])
     expect((await reload(txB.id)).status).toBe('pending')
     expect(error).toHaveBeenCalledWith({
@@ -1496,7 +1570,10 @@ describe('pago um pagamento do carrinho, os outros Pix abertos dele são cancela
     const { tx: txB } = await pending(b, { pix: true, cart })
     payments.set(b, Object.assign(new Error('fetch failed'), { code: 'ECONNRESET' }) as never)
     const error = vi.spyOn(payload.logger, 'error')
-    expect(await (await notify(a)).json()).toEqual({ received: true, result: 'order-created' })
+    expect(await (await notifyThenQueue(a)).json()).toEqual({
+      received: true,
+      result: 'order-created',
+    })
     expect((await reload(txA.id)).status).toBe('succeeded')
     expect(cancelled).toEqual([])
     expect(error).toHaveBeenCalledWith(
@@ -1505,15 +1582,16 @@ describe('pago um pagamento do carrinho, os outros Pix abertos dele são cancela
         transactionID: txB.id,
       }),
     )
+    expect(queueError).toEqual(RETRY)
   })
 
   test('webhook repetido do pagamento já liquidado: nada é cancelado de novo', async () => {
     const a = nextId()
     const { cart } = await pending(a, { pix: true })
-    await notify(a)
+    await notifyThenQueue(a)
     const b = nextId()
     await pending(b, { pix: true, cart, mp: PIX_PENDING })
-    await notify(a)
+    await notifyThenQueue(a)
     expect(cancelled).toEqual([])
   })
 })

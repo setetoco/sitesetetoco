@@ -20,6 +20,7 @@ import type { Cart, Shipping as ShippingDoc, User } from '@/payload-types'
 
 import { checkoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { clearPaymentJobs, queuedOtherPix } from '../helpers/paymentQueue'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
 
@@ -48,6 +49,8 @@ type Call = {
 }
 let calls: Call[]
 let fail: Error | null
+/** Roda dentro da criação no MP falso, antes da resposta (o que acontece no meio dela). */
+let duringCreate: ((reference: string | undefined) => Promise<void>) | null
 /** A validade que o MP falso devolve na criação de um Pix (por padrão, daqui a 1 h). */
 let pixExpiry: () => string | undefined
 /** Busca por `external_reference` no MP (reconciliação da tentativa anterior do carrinho). */
@@ -95,6 +98,7 @@ const fakeGateway = (): MercadoPagoGateway => ({
       txStatusAtCall: docs.length === 1 ? docs[0]!.status : undefined,
       txMethodAtCall: docs.length === 1 ? docs[0]!.mercadopago?.paymentMethodId : undefined,
     })
+    await duringCreate?.(body.external_reference)
     if (fail) throw fail
     const pix = body.payment_method_id === 'pix'
     // Cartão que o MP recusa ou cancela já na resposta (201 com status final).
@@ -306,6 +310,19 @@ const databaseError = (code: string) =>
     cause: Object.assign(new Error('banco indisponível'), { code }),
   })
 
+/** A gravação que fecha a transação como `failed` (a recusa do MP na criação) falha uma vez. */
+function failFailedWrite(error: Error) {
+  const updateOne = payload.db.updateOne.bind(payload.db)
+  let failed = false
+  vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) => {
+    if (!failed && args.collection === 'transactions' && args.data.status === 'failed') {
+      failed = true
+      throw error
+    }
+    return updateOne(args)
+  })
+}
+
 /** A gravação do pagamento na transação (depois do createPayment) falha uma vez. */
 function failPaymentWrite(error: Error) {
   const updateOne = payload.db.updateOne.bind(payload.db)
@@ -329,6 +346,7 @@ beforeEach(() => {
   melhorEnvio = () => Response.json([meService(1), meService(2)])
   calls = []
   fail = null
+  duringCreate = null
   pixExpiry = () => new Date(Date.now() + 60 * 60_000).toISOString()
   searched = []
   searchedAt = []
@@ -874,7 +892,7 @@ describe('iniciar pagamento no Mercado Pago', () => {
 
   test('MP recusou e gravar failed também falhou: resposta igual, log com o erro original e o da gravação', async () => {
     fail = Object.assign(new RangeError('recusa do MP'), { status: 400 })
-    vi.spyOn(payload, 'update').mockRejectedValueOnce(new TypeError('banco indisponível'))
+    failFailedWrite(new TypeError('banco indisponível'))
     const log = vi.spyOn(payload.logger, 'error')
     const { result } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
     expect(result).toMatchObject({
@@ -890,7 +908,7 @@ describe('iniciar pagamento no Mercado Pago', () => {
 
   test('MP recusou e gravar failed falhou no banco: os dois logs levam o nome e o código do erro, sem a mensagem', async () => {
     fail = Object.assign(new RangeError('recusa do MP'), { status: 400 })
-    vi.spyOn(payload, 'update').mockRejectedValueOnce(databaseError('57P01'))
+    failFailedWrite(databaseError('57P01'))
     const log = vi.spyOn(payload.logger, 'error')
     const { txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
     expect(log.mock.calls.map(([entry]) => entry)).toEqual([
@@ -906,6 +924,20 @@ describe('iniciar pagamento no Mercado Pago', () => {
         errorName: 'RangeError',
       },
     ])
+  })
+
+  test('MP recusou, mas a tentativa já saiu de pendente no meio da criação: fica como está (P-1153)', async () => {
+    fail = Object.assign(new RangeError('recusa do MP'), { status: 400 })
+    duringCreate = async (reference) => {
+      await payload.db.updateOne({
+        collection: 'transactions',
+        where: { 'mercadopago.reference': { equals: reference } },
+        data: { status: 'cancelled' },
+      })
+    }
+    const { result, txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
+    expect(result).toMatchObject({ error: true, status: 502 })
+    expect(txs[0]?.status).toBe('cancelled')
   })
 
   test('MP criou o pagamento e a gravação no banco falhou com 4xx do Payload: transação fica pending (o webhook acha pela referência)', async () => {
@@ -3819,5 +3851,112 @@ describe('carrinho comprado com sobra: a tentativa nova vai no carrinho novo e c
     })
     expect(calls).toHaveLength(1)
     expect(txs.map((t) => t.id)).toEqual([old.id])
+  })
+})
+
+describe('carrinho comprado durante a criação do Pix (P-1155)', () => {
+  beforeEach(() => clearPaymentJobs(payload))
+
+  /** Outra tentativa do carrinho é paga enquanto o MP cria este Pix. */
+  function purchasedDuringCreate() {
+    duringCreate = async (reference) => {
+      const { docs } = await payload.find({
+        collection: 'transactions',
+        depth: 0,
+        where: { 'mercadopago.reference': { equals: reference } },
+      })
+      await payload.db.updateOne({
+        collection: 'carts',
+        where: { id: { equals: docs[0]!.cart as number } },
+        data: { purchasedAt: new Date().toISOString() },
+      })
+    }
+  }
+
+  test('o Pix novo é cancelado no MP, a tentativa fecha e a resposta é 409 "já comprado", sem QR', async () => {
+    purchasedDuringCreate()
+    const { result, txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
+    expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+    const paymentId = txs[0]!.mercadopago!.paymentId!
+    expect(events.filter((e) => e.startsWith('cancel:'))).toEqual([`cancel:${paymentId}`])
+    expect(txs[0]!.status).toBe('cancelled')
+    expect(await queuedOtherPix(payload)).toEqual([])
+  })
+
+  test('o cancelamento falha: 409 "já comprado" mesmo assim (o QR nunca é mostrado) e o alerta vai ao log', async () => {
+    purchasedDuringCreate()
+    cancelPaid = async () => {
+      throw Object.assign(new Error('fetch failed'), { code: 'ECONNRESET' })
+    }
+    getPaid = async () => {
+      throw Object.assign(new Error('fetch failed'), { code: 'ECONNRESET' })
+    }
+    const error = vi.spyOn(payload.logger, 'error')
+    const { result, txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
+    expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+    expect(txs[0]!.status).toBe('pending')
+    expect(error).toHaveBeenCalledWith({
+      msg: 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)',
+      transactionID: txs[0]!.id,
+    })
+    // A fila tenta de novo: o carrinho e este Pix.
+    expect(await queuedOtherPix(payload)).toEqual([
+      { cart: txs[0]!.cart as number, paid: txs[0]!.id },
+    ])
+  })
+
+  test('o banco falha ao aplicar o cancelamento: 409 "já comprado" mesmo assim e o erro vai ao log', async () => {
+    purchasedDuringCreate()
+    const updateOne = payload.db.updateOne.bind(payload.db)
+    vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) => {
+      if (args.collection === 'transactions' && args.data.status === 'cancelled') {
+        throw databaseError('08006')
+      }
+      return updateOne(args)
+    })
+    const error = vi.spyOn(payload.logger, 'error')
+    const { result, txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
+    expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        msg: 'Falha ao cancelar o Pix de um carrinho já comprado',
+        transactionID: txs[0]!.id,
+      }),
+    )
+    expect(await queuedOtherPix(payload)).toEqual([
+      { cart: txs[0]!.cart as number, paid: txs[0]!.id },
+    ])
+  })
+
+  test('a releitura do carrinho falha: o QR vai para a tela, como antes, e o erro vai ao log', async () => {
+    const findOne = payload.db.findOne.bind(payload.db)
+    vi.spyOn(payload.db, 'findOne').mockImplementation(async (args) => {
+      if (args.collection === 'carts' && events.some((e) => e.startsWith('create:'))) {
+        throw databaseError('08006')
+      }
+      return findOne(args)
+    })
+    const error = vi.spyOn(payload.logger, 'error')
+    const { result, txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
+    expect(result).toMatchObject({ pix: { qrCode: 'copia-e-cola' } })
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        msg: 'Falha ao reler o carrinho depois de criar o Pix',
+        transactionID: txs[0]!.id,
+      }),
+    )
+  })
+
+  test('carrinho ainda aberto depois da criação: o QR vai para a tela, nada é cancelado', async () => {
+    const { result } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
+    expect(result).toMatchObject({ pix: { qrCode: 'copia-e-cola' } })
+    expect(events.filter((e) => e.startsWith('cancel:'))).toEqual([])
+  })
+
+  test('cartão: não se cancela (a cobrança em dobro é tratada na liquidação, que marca o pedido)', async () => {
+    purchasedDuringCreate()
+    const { result } = await initiate(CARD)
+    expect(result).toMatchObject({ status: 'approved' })
+    expect(events.filter((e) => e.startsWith('cancel:'))).toEqual([])
   })
 })

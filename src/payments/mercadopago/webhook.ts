@@ -2,10 +2,10 @@ import { InvalidWebhookSignatureError, WebhookSignatureValidator } from 'mercado
 import type { Endpoint } from 'payload'
 
 import { safeErrorFields } from '@/lib/safeErrorFields'
+import { kickPaymentQueue } from '@/payments/jobs/kick'
 
 import type { MercadoPagoGateway, PaymentResponse } from './client'
 import { setPaymentSource } from './history'
-import { cancelOtherPix } from './otherPix'
 import { settlePayment } from './settle'
 
 /** Janela aceita entre o `ts` da assinatura e agora (anti-replay). */
@@ -90,11 +90,9 @@ export const webhookEndpoint = (gateway: () => MercadoPagoGateway): Endpoint => 
       return json({ received: true, result: 'ignored' })
     }
 
-    let mp: MercadoPagoGateway
     let payment: PaymentResponse
     try {
-      mp = gateway()
-      payment = await mp.getPayment(dataId)
+      payment = await gateway().getPayment(dataId)
     } catch (error) {
       // Order que não existe (a "Simular notificação" do painel manda um id fictício; a
       // Orders responde 404 a um id numérico, a um texto qualquer e a um id bem formado
@@ -117,7 +115,7 @@ export const webhookEndpoint = (gateway: () => MercadoPagoGateway): Endpoint => 
     setPaymentSource(req, 'webhook')
     let result
     try {
-      result = await settlePayment(req, payment, { afterOrder: cancelOtherPix(req, mp) })
+      result = await settlePayment(req, payment)
     } catch (error) {
       // Falha do banco na liquidação: a mensagem dela repete os parâmetros da consulta (CPF,
       // e-mail, endereço da tentativa) e não vai ao log (P-1120). 500: o MP reenvia o aviso.
@@ -128,6 +126,7 @@ export const webhookEndpoint = (gateway: () => MercadoPagoGateway): Endpoint => 
       })
       return json({ message: 'Tente de novo.' }, 500)
     }
+    if (result === 'order-created') kickPaymentQueue(payload)
     return json({ received: true, result })
   },
 })
