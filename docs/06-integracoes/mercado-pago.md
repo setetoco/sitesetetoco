@@ -38,7 +38,7 @@ Nenhum valor vai para log ou para o navegador, salvo a chave pública (testes em
 | Parcelas sem juros (cartão) | `config.payment_method`: o máximo de parcelas do plano para o valor (`chargeFor`) e o "sem juros" de 1 até ele: a loja paga os juros (P-1125). O tipo do SDK 3.6.1 tem o campo; a documentação da Orders só o mostra no Checkout Pro, e o teste de rede confere no sandbox |
 | Itens, comprador, entrega, nome na fatura | Dados de apoio ao antifraude; os itens só vão quando somam o total (no Pix com desconto, não somam) |
 
-Tempo e repetição: até 3 chamadas de 7 s, com 1 s e 2 s de espera, teto de 25 s; quem repete é o SDK, sempre com a mesma chave e o mesmo corpo. Ler e buscar: uma repetição, teto de 21 s (cabe nos 22 s que o Mercado Pago dá ao webhook). Cancelar: sem repetição, 10 s. Os números estão em `client.ts`.
+Tempo e repetição: até 3 chamadas de 7 s, com 1 s e 2 s de espera, teto de 25 s; quem repete é o SDK, sempre com a mesma chave e o mesmo corpo. Ler e buscar: uma repetição, teto de 21 s (cabe nos 22 s que o Mercado Pago dá ao webhook, mas o webhook que cria o pedido ainda cancela os outros Pix do carrinho antes de responder e pode passar disso: P-1127, parte 2). Cancelar: sem repetição, 10 s. Os números estão em `client.ts`.
 
 A leitura de uma order guarda também as parcelas, o total pago (`total_paid_amount`, com juros, se houver; nunca o `paid_amount` do pagamento) e a última mudança (`last_updated_date`, que a tradução chama `date_last_updated`). A API de Orders não tem `date_approved`: a hora da aprovação gravada na tentativa é essa última mudança, lida quando a loja liquida a order aprovada.
 

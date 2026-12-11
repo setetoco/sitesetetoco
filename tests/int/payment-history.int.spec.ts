@@ -518,6 +518,10 @@ describe('só de acréscimo', () => {
 describe('id do pagamento único (P-1123)', () => {
   test('o banco recusa uma 2ª tentativa com o mesmo id do pagamento', async () => {
     const { paymentId } = await pending(nextId())
-    await expect(pending(paymentId)).rejects.toThrow()
+    // A recusa é a do índice único, não outra falha do ajudante (carrinho, produto).
+    await expect(pending(paymentId)).rejects.toMatchObject({
+      name: 'ValidationError',
+      data: { errors: [expect.objectContaining({ path: 'mercadopago_payment_id' })] },
+    })
   })
 })

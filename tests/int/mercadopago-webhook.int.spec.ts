@@ -1440,6 +1440,25 @@ describe('pago um pagamento do carrinho, os outros Pix abertos dele são cancela
     expect(order?.stockIssue).toBe('pagamento em dobro — reembolsar')
   })
 
+  test('o Pix B está em análise no MP: não é cancelado, fica aberto e o alerta vai ao log', async () => {
+    const a = nextId()
+    const b = nextId()
+    const { cart } = await pending(a, { pix: true })
+    const { tx: txB } = await pending(b, {
+      pix: true,
+      cart,
+      mp: { status: 'in_process', status_detail: 'in_review' },
+    })
+    const error = vi.spyOn(payload.logger, 'error')
+    await notify(a)
+    expect(cancelled).toEqual([])
+    expect((await reload(txB.id)).status).toBe('pending')
+    expect(error).toHaveBeenCalledWith({
+      msg: 'ALERTA: outro Pix do carrinho comprado está em análise no Mercado Pago: pode ser aprovado',
+      transactionID: txB.id,
+    })
+  })
+
   test('o Pix B já estava pago na leitura: vira o pedido em dobro sem pedir cancelamento', async () => {
     const a = nextId()
     const b = nextId()

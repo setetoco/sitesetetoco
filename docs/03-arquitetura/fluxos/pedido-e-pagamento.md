@@ -152,7 +152,7 @@ Busca vazia depois de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`) fecha a tentativa como
 3. Trava o carrinho (`lockCart`) e o compra inteiro (`settleCart`, D-0049). O que ele tem além da foto da tentativa (o que entrou depois) vai para um carrinho novo da mesma conta.
 4. Baixa o estoque item a item, sem nunca ficar negativo, na ordem (coleção, id) para não travar o Postgres (`takeStock`).
 5. Cria o pedido com os itens, a entrega, o frete e o contato da tentativa, e fecha a tentativa como `succeeded`.
-6. Depois do commit, no webhook e no estado da compra: os outros Pix com QR mostrado e ainda `pending` do mesmo carrinho são lidos e, se a leitura é da mesma referência e ainda pendente, cancelados no Mercado Pago; o que já mudou é aplicado como o webhook (pago vira o pedido em dobro) (`cancelOtherPix`, opção `afterOrder` do `settlePayment`, P-1127). Falha vai ao log (o alerta, se o Pix segue pagável) e não desfaz o pedido. O Pix de outro carrinho da conta é outra compra e fica. O `initiate` não usa a opção: ele já cancela os Pix que leu.
+6. Depois do commit, no webhook e no estado da compra: os outros Pix com QR mostrado e ainda `pending` do mesmo carrinho são lidos e, se a leitura é da mesma referência e ainda pendente, cancelados no Mercado Pago; o que já mudou é aplicado como o webhook (pago vira o pedido em dobro; em análise no MP fica aberto, com o alerta) (`cancelOtherPix`, opção `afterOrder` do `settlePayment`, P-1127). Falha vai ao log (o alerta, se o Pix segue pagável) e não desfaz o pedido. O Pix de outro carrinho da conta é outra compra e fica. O `initiate` não usa a opção: ele já cancela os Pix que leu.
 
 | Caso | O que acontece | Marca no pedido |
 | --- | --- | --- |

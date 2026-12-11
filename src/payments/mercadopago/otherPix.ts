@@ -48,6 +48,9 @@ export function cancelOtherPix(
   }
 }
 
+const OTHER_PIX_IN_REVIEW =
+  'ALERTA: outro Pix do carrinho comprado está em análise no Mercado Pago: pode ser aprovado'
+
 async function cancelOne(
   req: PayloadRequest,
   client: MercadoPagoGateway,
@@ -62,6 +65,11 @@ async function cancelOne(
     })
     return
   }
-  if (read.status === 'pending') await cancelPix(req, client, tx, read)
-  else await settlePayment(req, read)
+  if (read.status === 'pending') return void (await cancelPix(req, client, tx, read))
+  await settlePayment(req, read)
+  // Em análise no MP (`in_review`): não se cancela e pode virar pago (no sandbox, mais de 30 min
+  // assim, sem aviso): o alerta, só com o id da tentativa.
+  if (read.status === 'in_process') {
+    req.payload.logger.error({ msg: OTHER_PIX_IN_REVIEW, transactionID: tx.id })
+  }
 }
