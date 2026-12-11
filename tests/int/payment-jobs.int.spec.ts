@@ -14,6 +14,8 @@ import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { clearPaymentJobs } from '../helpers/paymentQueue'
+import { runOtherPix } from '@/payments/jobs/otherPixTask'
+import type { MercadoPagoGateway } from '@/payments/mercadopago/client'
 
 /** O `after` do Next, capturado: o teste decide quando a função dele roda. */
 const afterCalls = vi.hoisted(() => ({ fns: [] as Array<() => Promise<void>>, throws: false }))
@@ -200,6 +202,12 @@ describe('a fila ligada na configuração', () => {
     const { totalDocs } = await payload.count({ collection: 'payload-jobs', overrideAccess: true })
     expect(totalDocs).toBe(0)
   })
+})
+
+test('a rodada da fila divide o mesmo `req` entre as tarefas: "outros Pix" não muda o contexto dele', async () => {
+  const req = await createLocalReq({}, payload)
+  await runOtherPix(req, {} as MercadoPagoGateway, { cart: 999_999_999, paid: 999_999_999 })
+  expect(req.context.paymentSource).toBeUndefined()
 })
 
 describe('adiantar a fila depois da resposta (kickPaymentQueue)', () => {

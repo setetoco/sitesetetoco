@@ -38,7 +38,7 @@ As conferências da subida estão em [visão geral](../03-arquitetura/visao-gera
 
 ## Só fora de produção
 
-Ignoradas quando `NODE_ENV` é `production` (`src/lib/shipping/env.ts`, `src/lib/rateLimit/index.ts`, `src/payments/jobs/index.ts`).
+Ignoradas quando `NODE_ENV` é `production` (`src/lib/shipping/env.ts`, `src/lib/rateLimit/index.ts`), menos `PAYMENT_QUEUE_AUTORUN_OFF`, que vale sempre (`src/payments/jobs/index.ts`) e nunca vai para a hospedagem.
 
 | Variável | Para quê | Quem define |
 | --- | --- | --- |

@@ -4,6 +4,7 @@ import {
   type CollectionAfterChangeHook,
   type CollectionBeforeDeleteHook,
   initTransaction,
+  isolateObjectProperty,
   killTransaction,
   type PayloadRequest,
   type Where,
@@ -41,6 +42,17 @@ export const sourceContext = (source: PaymentSource) => ({ [SOURCE_KEY]: source 
 /** Marca a origem no pedido que entrou (o endpoint do plugin já criou o `req`). */
 export function setPaymentSource(req: PayloadRequest, source: PaymentSource): void {
   req.context[SOURCE_KEY] = source
+}
+
+/**
+ * O `req` de uma tarefa da fila, com contexto próprio e a origem dela. O Payload roda as tarefas
+ * de uma rodada em paralelo com o mesmo `req` (isola só o `transactionID`): marcar a origem nele
+ * trocaria a origem dos eventos da outra tarefa.
+ */
+export function jobRequest(req: PayloadRequest, source: PaymentSource): PayloadRequest {
+  const own = isolateObjectProperty(req, 'context')
+  own.context = { ...req.context, [SOURCE_KEY]: source }
+  return own
 }
 
 /**

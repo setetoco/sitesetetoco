@@ -1,7 +1,7 @@
 # Fluxo: pedido e pagamento
 
 > Objetivo: mostrar como uma compra vira cobrança no Mercado Pago e depois pedido. · Ler antes de: mexer em qualquer arquivo de pagamento (lista abaixo), no checkout ou no carrinho. · Fonte de verdade de: o desenho do fluxo; a regra de verdade é o código citado. A etapa 11 ainda está aberta: o código muda e esta página muda junto.
-> Conferido contra o código em: 2026-12-11, commit 1cc8f1d (fim da Parte 1 do checkout).
+> Conferido contra o código em: 2026-12-11, commit 043a982 (fim da Parte 2 do checkout).
 
 ## Regras que nunca mudam
 
@@ -22,7 +22,8 @@ Mexer em qualquer um destes é mudança de pagamento (revisão com `/code-review
 | `src/payments/mercadopago/initiate/` | Partes do `initiate`: entrada (`input.ts`), conta e criação da tentativa (`attempt.ts`), tentativas anteriores e cancelamento de Pix (`previousAttempts.ts`), corpo da order no Mercado Pago (`orderBody.ts`) |
 | `src/payments/mercadopago/settle.ts` | Liquida: aprovado vira pedido; recusado ou vencido fecha a tentativa |
 | `src/payments/mercadopago/otherPix.ts` | Pago um pagamento do carrinho (webhook ou estado da compra), cancela no Mercado Pago os outros Pix abertos dele |
-| `src/payments/jobs/` | Fila do pagamento: as tarefas `outrosPix` e `avisoAoDono` (o e-mail de alerta de dinheiro ao dono, `ownerAlert.ts`) |
+| `src/payments/jobs/` | Fila do pagamento: as tarefas `outrosPix`, `avisoAoDono` (o e-mail de alerta de dinheiro ao dono, `ownerAlert.ts`) e `conferirPagamentos` (a conferência periódica, `paymentCheck.ts`) |
+| `src/payments/mercadopago/byReference.ts` | Tentativa sem id do pagamento: busca no Mercado Pago pela referência (estado da compra e conferência periódica) |
 | `src/payments/mercadopago/history.ts`, `src/collections/PaymentEvents.ts` | Histórico do pagamento: um evento por mudança da tentativa, e a coleção `paymentEvents` |
 | `src/payments/mercadopago/webhook.ts` | `POST /api/payments/mercadopago/webhooks` |
 | `src/payments/mercadopago/client.ts`, `src/payments/mercadopago/orderMapping.ts` | Cliente da API de Orders e a tradução de/para ela |
@@ -112,10 +113,11 @@ stateDiagram-v2
   pending --> failed: recusado, ou busca vazia depois da espera
   pending --> cancelled: cancelado (Pix trocado)
   pending --> expired: Pix vencido
+  pending --> refunded: estornado ou contestado antes do pedido (P-1505)
   failed --> pending: pagamento achado depois do "não encontrado" e ainda pode cobrar
 ```
 
-O `refunded` existe no plugin e entra na etapa 15. Tentativa fechada como "não encontrada" cujo pagamento aparece depois volta a `pending`, ou ao status fechado do MP (`recoverByReference`), com alerta no log. A troca de `pending` é sempre atômica (`updatePending`): quem chega depois não regrava.
+A tentativa pendente cujo pagamento o MP lê estornado ou contestado fecha como `refunded`, sem pedido (`applyIssue`, P-1505); o reembolso pelo painel da loja é a etapa 15. Tentativa fechada como "não encontrada" cujo pagamento aparece depois volta a `pending`, ou ao status fechado do MP (`recoverByReference`), com alerta no log. A troca de `pending` é sempre atômica (`updatePending`): quem chega depois não regrava.
 
 O Mercado Pago aprovou e a loja não criou pedido: a tentativa ganha a marca `paymentIssue` (`aprovado sem pedido` se estava cancelada ou vencida; `valor diferente` se o valor ou a moeda não batem; `ATTEMPT_ISSUES` em `src/lib/orderIssue.ts`, P-1129, D-0045), gravada numa troca só, com o evento do histórico. O alerta no log e o aviso ao dono saem só quando a marca é gravada: o mesmo aviso do MP de novo não repete. A tentativa encerrada com marca aparece na tela da compra como "confirmando", nunca "vencido" nem "cancelado"; a marca aparece no topo da tentativa no painel (`PaymentIssueAlert`). O pedido não nasce sozinho: o dono confere e reembolsa, ou combina o pedido (manual até a etapa 15).
 
@@ -127,7 +129,7 @@ Cada mudança da tentativa grava um evento em `paymentEvents`, só de acréscimo
 
 | Quem muda | Como o evento sai |
 | --- | --- |
-| Gravação direta no banco (liquidação, fechamento, resposta do MP, busca pela referência) | `writeAttempt` em `src/payments/mercadopago/history.ts`, usado por `updatePending`, `closeNotFound`, `recoverByReference` e `approve` |
+| Gravação direta no banco (liquidação, fechamento, resposta do MP, busca pela referência) | `writeAttempt` em `src/payments/mercadopago/history.ts`, usado por `updatePending`, `closeNotFound`, `recoverByReference`, `approve`, `applyIssue` e `markAttempt` |
 | Criação pelo `initiate` e mudança no painel | Hook `recordTransactionChange` da coleção `transactions`; salvar sem mudar nada não grava |
 
 A origem vem de `req.context` e cada entrada a marca: `pagamento` (`initiate`), `webhook`, `estado` (`/checkout/estado`) e `pix-aberto`. Sem marca, vale `painel` para o admin e `sistema` para o resto (seed, script). Só o admin lê; ninguém cria, muda nem apaga pela API. Tentativa com histórico não pode ser apagada (`refuseDeleteWithHistory`). A vista do histórico dentro da tentativa, no painel, vem na parte 5.

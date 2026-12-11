@@ -6,7 +6,7 @@ import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { Transaction } from '@/payload-types'
 import { settleByReference } from '@/payments/mercadopago/byReference'
 import type { MercadoPagoGateway } from '@/payments/mercadopago/client'
-import { setPaymentSource } from '@/payments/mercadopago/history'
+import { jobRequest } from '@/payments/mercadopago/history'
 import {
   markAttempt,
   NOT_FOUND_IN_MP,
@@ -79,7 +79,7 @@ export async function runPaymentCheck(
   client: MercadoPagoGateway,
   { now = Date.now(), scope }: { now?: number; scope?: Where } = {},
 ): Promise<{ checked: number; failed: number }> {
-  setPaymentSource(req, 'conferencia')
+  req = jobRequest(req, 'conferencia')
   const started = Date.now()
   let checked = 0
   let failed = 0

@@ -423,6 +423,12 @@ describe('a tarefa na fila', () => {
   })
 })
 
+test('a rodada da fila divide o mesmo `req` entre as tarefas: a conferência não muda o contexto dele', async () => {
+  const req = await createLocalReq({}, payload)
+  await runPaymentCheck(req, gateway(), { scope: { id: { equals: -1 } } })
+  expect(req.context.paymentSource).toBeUndefined()
+})
+
 describe('tarefa presa em `processing` (P-1158)', () => {
   /** Uma tarefa da fila que ficou `processing` há `minutes` minutos (o processo caiu no meio). */
   async function stuck(minutes: number) {

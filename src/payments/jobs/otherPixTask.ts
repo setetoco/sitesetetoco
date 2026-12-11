@@ -1,7 +1,7 @@
 import { createLocalReq, type PayloadRequest, type TaskConfig } from 'payload'
 
 import type { MercadoPagoGateway } from '@/payments/mercadopago/client'
-import { setPaymentSource } from '@/payments/mercadopago/history'
+import { jobRequest } from '@/payments/mercadopago/history'
 import { cancelOtherPix } from '@/payments/mercadopago/otherPix'
 
 import { OTHER_PIX_TASK } from './names'
@@ -19,8 +19,7 @@ export async function runOtherPix(
   client: MercadoPagoGateway,
   { cart, paid }: OtherPixInput,
 ): Promise<void> {
-  setPaymentSource(req, 'fila')
-  const failures = await cancelOtherPix(req, client, cart, paid)
+  const failures = await cancelOtherPix(jobRequest(req, 'fila'), client, cart, paid)
   if (failures > 0) throw new Error(`Outros Pix do carrinho: ${failures} falha(s), tentar de novo`)
 }
 
