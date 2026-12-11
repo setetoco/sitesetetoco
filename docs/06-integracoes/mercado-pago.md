@@ -57,6 +57,23 @@ O webhook nunca usa o status do corpo: lê a order na API e chama `settlePayment
 
 No desenvolvimento, o webhook só chega com um túnel público até a máquina. O dev e os testes usam a mesma conta de teste: o dev pode receber avisos de pagamentos criados pelos testes, e o log mostra "sem tentativa livre: ignorado".
 
+## Comportamento conferido no sandbox (11/12/2026)
+
+Teste com avisos reais chegando por túnel ao PC do dono (P-1147), contra a conta de teste e a API de Orders, sem o código da loja no meio. O que a documentação não dizia ou dizia diferente:
+
+| Assunto | O que o sandbox mostrou | Consequência para o código |
+| --- | --- | --- |
+| Assinatura | 37 de 37 avisos conferem com o id em minúsculas, nenhum com o id cru | Confirma a regra do webhook |
+| Reenvio | Resposta 500: nova entrega em menos de 1 s, com o mesmo `ts`; depois, cerca de 17 min e 35 min, cada uma com `ts` novo (a hora do envio, em segundos). `X-Retry` nunca veio. Resposta 200: um aviso só | A janela de 5 min aceita os reenvios. O `x-request-id` muda a cada entrega e não serve para tirar duplicata |
+| Formato do aviso | Query com `data.id`, `type=order` e `data.external_reference`. Corpo com `action` (`order.processed`, `order.failed`, `order.action_required`, `order.canceled`), `type`, `live_mode` e um resumo da order em `data` | O webhook continua lendo a order na API, nunca o corpo |
+| Pix cancelado durante a aprovação | Ora o cancelamento recusa (409) e a order termina paga; ora o cancelamento responde 200 com `in_review`, e a order fica em `in_review` sem aviso (mais de 30 min) | `in_review` não está na lista de status da documentação: tratar como "em análise, esperar" e deixar a conferência periódica fechar o caso |
+| Pix pendente cancelado | `canceled`, com `status_detail` `canceled_transaction` (fora da lista da documentação) e aviso `order.canceled` | Incluir esse motivo na tradução |
+| Pix pago depois de cancelado | Não deu para testar: o sandbox não deixa pagar depois, e a simulação de status recusa a aplicação | Coberto pela regra da D-0045 e pela conferência |
+| 3DS `on_fraud_risk` | Titular `APRO-CHOK` aprovou direto, sem desafio; `OTHE-CHNO` recusou (402, `rejected_by_issuer`). O desafio não apareceu com o cartão Master de teste | A tela do desafio é testada com a resposta da documentação (`action_required`, `pending_challenge`, URL em `transaction_security`) até o sandbox mostrar um desafio de verdade |
+| Limites de valor | A documentação da Orders não dá mínimo nem máximo; o sandbox aceitou cartão de R$ 0,50 e Pix de R$ 0,01 | Sem mínimo próprio (D-0048); a produção é conferida na compra real |
+| Parcelas | R$ 100,00 em 3x: parcela R$ 33,33, sem juros (a loja paga); `total_paid_amount` da order 100,00, mas `paid_amount` do pagamento 99,99. De 4x em diante, com juros | O valor pago é o `total_paid_amount` da order, nunca o `paid_amount` do pagamento |
+| Status Screen Brick | A documentação pede o id da API de Payments; a da Orders não cita o Brick, e os ids da order não são numéricos. Não testado no navegador | Fica a tela própria da D-0010 |
+
 ## Testes
 
 | Teste | O que cobre |
