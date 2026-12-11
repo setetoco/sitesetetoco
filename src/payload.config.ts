@@ -33,6 +33,7 @@ import { Catalog } from '@/globals/Catalog'
 import { Footer } from '@/globals/Footer'
 import { Header } from '@/globals/Header'
 import { Shipping } from '@/globals/Shipping'
+import { emailAdapter } from '@/lib/email'
 import { TIME_ZONE } from '@/lib/locale'
 import { rateLimitTable } from '@/lib/rateLimit/table'
 import { getServerSideURL } from '@/utilities/getURL'
@@ -107,7 +108,8 @@ export default buildConfig({
       ]
     },
   }),
-  // Sem adaptador de e-mail ainda: o Payload escreve o e-mail no console (P-1201).
+  // Resend em produção; nos testes e sem a chave, nunca envia (src/lib/email.ts, P-1201).
+  email: emailAdapter(),
   globals: [Header, Footer, Catalog, Shipping],
   // A loja usa só a REST: a GraphQL fica desligada (as rotas do template saíram).
   graphQL: { disable: true },

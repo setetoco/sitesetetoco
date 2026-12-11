@@ -79,7 +79,7 @@ Ver [controle de acesso](controle-de-acesso.md). Um só admin, a conta do dono; 
 | CSP (camada do checkout) e o fim do HSTS sem subdomínios | P-1704 |
 | 2 etapas no admin; o dono trocar a senha do painel se ela tiver menos de 15 caracteres (a regra só vale para senha nova) | P-1705 |
 | As telas de criar conta e de minha conta não mostram o erro da senha que o servidor manda | P-1319 |
-| Cadastro diz se o e-mail já existe (resposta igual para todos depende do envio de e-mail) | P-1201 |
+| Cadastro diz se o e-mail já existe (resposta igual para todos depende do envio de e-mail) | P-1208 |
 | `deviceId` aceito só por tamanho | P-1709 |
 | Token do pedido na URL | P-1314 |
 | Backup do banco e `/security-review` antes do lançamento | P-1706 |

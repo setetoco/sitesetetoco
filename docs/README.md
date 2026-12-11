@@ -96,6 +96,7 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 | [06-integracoes/mercado-pago.md](06-integracoes/mercado-pago.md) | API de Orders, chaves, webhook |
 | [06-integracoes/melhor-envio-e-viacep.md](06-integracoes/melhor-envio-e-viacep.md) | Cotação do frete e endereço do CEP |
 | [06-integracoes/cloudinary.md](06-integracoes/cloudinary.md) | Fotos: envio, guarda e entrega |
+| [06-integracoes/resend.md](06-integracoes/resend.md) | E-mail: qual adaptador cada ambiente usa, falha limpa |
 | [06-integracoes/turnstile.md](06-integracoes/turnstile.md) | Anti-robô no pagamento |
 | [07-qualidade/pronto.md](07-qualidade/pronto.md) | Os 3 níveis de verificação, as revisões e o que fecha uma etapa |
 | [07-qualidade/testes.md](07-qualidade/testes.md) | As quatro suítes, banco de teste, simulações, ajudantes e a CI |

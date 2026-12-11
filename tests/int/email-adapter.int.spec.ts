@@ -1,0 +1,157 @@
+import configPromise from '@payload-config'
+import { getPayload, type Payload } from 'payload'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+
+import e2eConfig from '../../playwright.config'
+import perfConfig from '../../playwright.perf.config'
+import { brand } from '@/lib/brand'
+import { emailAdapter, QUIET_EMAIL_ADAPTER, RESEND_TEST_FROM } from '@/lib/email'
+
+/**
+ * E-mail da loja (P-1201): Resend em produção, com chave e remetente obrigatórios; fora dela,
+ * Resend só com a chave no ambiente do PC, e nos testes nunca envia. A falha do Resend sobe
+ * limpa: nem a mensagem dele (que pode citar endereço) chega ao log ou à resposta.
+ */
+const KEY = 're_chave_falsa_do_teste'
+const FROM = 'pedidos@loja-exemplo.com.br'
+const PROD = { NODE_ENV: 'production', RESEND_API_KEY: KEY, EMAIL_FROM: FROM }
+const CLIENT = 'cliente.secreta@exemplo.com'
+
+/** O adaptador já iniciado, com um logger espião no lugar do Payload. */
+function start(env: Record<string, string | undefined>) {
+  const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+  const payload = { logger } as unknown as Payload
+  return { adapter: emailAdapter(env)({ payload }), logger }
+}
+
+const message = { to: CLIENT, subject: 'Pedido #12', html: `<p>${CLIENT}</p>` }
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe('qual adaptador cada ambiente usa', () => {
+  test('em produção, chave e remetente ausentes, vazios ou com espaço param a subida com o nome, nunca o valor', () => {
+    for (const name of ['RESEND_API_KEY', 'EMAIL_FROM']) {
+      for (const value of [undefined, '', ` ${name === 'EMAIL_FROM' ? FROM : KEY} `]) {
+        const run = () => emailAdapter({ ...PROD, [name]: value })
+        expect(run).toThrow(name)
+        if (value) expect(run).not.toThrow(value.trim())
+      }
+    }
+  })
+
+  test('em produção, remetente que não é e-mail ou é o de teste do Resend para a subida', () => {
+    for (const from of ['pedidos', 'Loja <pedidos@loja.com.br>', 'a@b', RESEND_TEST_FROM]) {
+      expect(() => emailAdapter({ ...PROD, EMAIL_FROM: from })).toThrow('EMAIL_FROM')
+    }
+  })
+
+  test('em produção, com os dois: Resend, do remetente, com o nome da marca', () => {
+    const { adapter } = start(PROD)
+    expect(adapter.name).toBe('resend-rest')
+    expect(adapter.defaultFromAddress).toBe(FROM)
+    expect(adapter.defaultFromName).toBe(brand.name)
+  })
+
+  test('nos testes (NODE_ENV=test), mesmo com a chave: nunca envia', () => {
+    expect(emailAdapter({ NODE_ENV: 'test', RESEND_API_KEY: KEY })).toBe(QUIET_EMAIL_ADAPTER)
+  })
+
+  test('fora de produção sem a chave (ausente ou vazia, como no e2e): nunca envia', () => {
+    for (const key of [undefined, '']) {
+      expect(emailAdapter({ NODE_ENV: 'development', RESEND_API_KEY: key })).toBe(
+        QUIET_EMAIL_ADAPTER,
+      )
+    }
+  })
+
+  test('fora de produção com a chave: Resend, do remetente de teste dele ou do EMAIL_FROM', () => {
+    const dev = start({ NODE_ENV: 'development', RESEND_API_KEY: KEY }).adapter
+    expect(dev.name).toBe('resend-rest')
+    expect(dev.defaultFromAddress).toBe(RESEND_TEST_FROM)
+    const own = start({ NODE_ENV: 'development', RESEND_API_KEY: KEY, EMAIL_FROM: FROM }).adapter
+    expect(own.defaultFromAddress).toBe(FROM)
+  })
+
+  test('a loja usa o adaptador desta regra: no test:int, o que nunca envia', async () => {
+    const payload = await getPayload({ config: configPromise })
+    expect(payload.email.name).toBe(QUIET_EMAIL_ADAPTER({ payload }).name)
+  })
+
+  test('o e2e sobe o servidor sem a chave e o perf com uma falsa: nenhum dos dois envia e-mail de verdade', () => {
+    const e2eServers = [e2eConfig.webServer].flat()
+    const store = e2eServers.find((server) => server?.command?.includes('pnpm dev'))
+    expect(store?.env?.RESEND_API_KEY).toBe('')
+    const perfServer = [perfConfig.webServer].flat()[0]
+    expect(perfServer?.env?.RESEND_API_KEY).toMatch(/^re_falsa/)
+    expect(perfServer?.env?.EMAIL_FROM).toMatch(/@example\.com$/)
+  })
+})
+
+describe('o adaptador que nunca envia', () => {
+  test('não chama a rede e loga sem destinatário, assunto nem corpo', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const { adapter, logger } = start({ NODE_ENV: 'test' })
+    await adapter.sendEmail(message)
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(logger.info).toHaveBeenCalledTimes(1)
+    const logged = JSON.stringify(logger.info.mock.calls)
+    expect(logged).not.toContain(CLIENT)
+    expect(logged).not.toContain('Pedido #12')
+  })
+})
+
+describe('o envio pelo Resend', () => {
+  test('envia com a chave e o remetente com o nome da marca', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(Response.json({ id: 'email-1' }, { status: 200 }))
+    const { adapter } = start(PROD)
+    await expect(adapter.sendEmail(message)).resolves.toEqual({ id: 'email-1' })
+    const [url, init] = fetchSpy.mock.calls[0]!
+    expect(url).toBe('https://api.resend.com/emails')
+    expect((init?.headers as Record<string, string>).Authorization).toBe(`Bearer ${KEY}`)
+    expect(JSON.parse(String(init?.body)).from).toBe(`${brand.name} <${FROM}>`)
+  })
+
+  test('recusa do Resend: erro limpo (sem a mensagem dele, sem status público) com o status como código', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json(
+        {
+          statusCode: 403,
+          name: 'validation_error',
+          message: `You can only send testing emails to your own email address (${CLIENT}).`,
+        },
+        { status: 403 },
+      ),
+    )
+    const { adapter } = start(PROD)
+    const error = await adapter.sendEmail(message).catch((err: unknown) => err)
+    expect(error).toBeInstanceOf(Error)
+    expect(
+      JSON.stringify({ ...(error as object), message: (error as Error).message }),
+    ).not.toContain(CLIENT)
+    expect((error as Error).message).not.toContain('validation_error')
+    // Sem `status`: o Payload trata como 500 e não mostra a mensagem a quem pediu.
+    expect((error as { status?: unknown }).status).toBeUndefined()
+    expect((error as { cause?: unknown }).cause).toBeUndefined()
+    expect(error).toMatchObject({ name: 'CleanError', originalName: 'APIError', code: 'http_403' })
+  })
+
+  test('falha de rede: erro limpo com o código da causa, nunca a chave', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(
+      Object.assign(new TypeError(`fetch failed ${KEY}`), { cause: { code: 'ECONNRESET' } }),
+    )
+    const { adapter } = start(PROD)
+    const error = await adapter.sendEmail(message).catch((err: unknown) => err)
+    expect(error).toMatchObject({
+      name: 'CleanError',
+      originalName: 'TypeError',
+      code: 'ECONNRESET',
+    })
+    expect(
+      JSON.stringify({ ...(error as object), message: (error as Error).message }),
+    ).not.toContain(KEY)
+  })
+})

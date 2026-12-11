@@ -68,7 +68,7 @@ flowchart LR
 | Cloudinary | Guardar e servir as fotos | Painel (plugin de armazenamento) e o navegador pelo CDN | [Cloudinary](../06-integracoes/cloudinary.md) |
 | Turnstile | Barrar robô no pagamento | Widget no navegador; conferência no servidor (`src/lib/turnstile.ts`) | [Turnstile](../06-integracoes/turnstile.md) |
 
-E-mail transacional ainda não existe: não há adaptador de e-mail em `src/payload.config.ts`, e o Payload escreve o e-mail no log (P-1201, etapa 12).
+E-mail: o Payload envia pelo Resend (`emailAdapter` em `src/lib/email.ts`, [Resend](../06-integracoes/resend.md)). Os e-mails do pedido (confirmação, Pix pendente) são da etapa 12.
 
 ## Conferências na subida
 

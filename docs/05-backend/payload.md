@@ -17,7 +17,7 @@ Versão: Payload 3.94.2 com Next.js 16.5.0 (`package.json`). Todos os pacotes `@
 | Editor | Lexical, com tabela e links internos só para páginas |
 | Idioma do painel | Só português (`pt`), com a tradução do e-commerce (`ecommercePt`) |
 | Datas no painel | `dd/MM/yyyy HH:mm`, fuso de São Paulo (`TIME_ZONE` em `src/lib/locale.ts`) |
-| E-mail | Sem adaptador: o Payload escreve o e-mail no console (P-1201, etapa 12) |
+| E-mail | `emailAdapter` em `src/lib/email.ts`: Resend em produção; nos testes e sem a chave, nunca envia ([Resend](../06-integracoes/resend.md)) |
 | `sharp` | Não é passado ao Payload: as fotos ficam no Cloudinary, sem redimensionar aqui. O pacote serve ao `pnpm brand` e a testes ([dependências](../09-engenharia/dependencias.md)) |
 | GraphQL | Desligada (`graphQL.disable`); a loja usa só a REST ([rotas e API](rotas-e-api.md)) |
 | Componentes do painel | `beforeLogin` e `beforeDashboard` ([painel](painel-admin.md)) |

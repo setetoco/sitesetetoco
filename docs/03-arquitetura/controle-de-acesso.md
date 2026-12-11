@@ -37,7 +37,7 @@ O 1º admin nasce no banco vazio: o primeiro usuário criado vira admin (`ensure
 | --- | --- |
 | Troca da própria senha | `PATCH /api/users/<id>`; só o admin ou a dona da conta. Um estranho leva 403 do acesso, sem saber nada da regra |
 | Troca em lote (`PATCH /api/users` sem id) | Vale a regra do painel (15) para quem for; a cliente só alcança a própria conta (`adminOrSelf`) |
-| "Esqueci a senha" | Tela `/forgot-password`, limite por IP (`forgotPassword`). O link do e-mail é o padrão do Payload, a tela de nova senha do painel (`/admin/reset/<token>`), também para a cliente (P-1320). Sem adaptador de e-mail, o e-mail vai para o log e não chega (P-1201) |
+| "Esqueci a senha" | Tela `/forgot-password`, limite por IP (`forgotPassword`). O link do e-mail é o padrão do Payload, a tela de nova senha do painel (`/admin/reset/<token>`), também para a cliente (P-1320). O e-mail sai pelo Resend; sem domínio verificado, só chega ao e-mail da conta do Resend ([Resend](../06-integracoes/resend.md)) |
 
 As regras da senha (tamanhos, lista, onde valem) e o login sem trava por conta estão em [segurança](seguranca.md).
 

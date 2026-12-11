@@ -75,6 +75,8 @@ export default defineConfig({
         VIACEP_BASE_URL: 'http://localhost:3999/viacep',
         // Muitos pedidos do mesmo IP: sem o limite de pedidos (vale só fora de produção).
         RATE_LIMITS_OFF: '1',
+        // Sem a chave do Resend do arquivo de ambiente local: o e2e nunca envia e-mail (src/lib/email.ts).
+        RESEND_API_KEY: '',
       },
       url: STORE_URL,
     },

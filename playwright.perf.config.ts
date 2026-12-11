@@ -70,6 +70,10 @@ export default defineConfig({
       // Produção exige o cabeçalho do IP do cliente (src/lib/rateLimit/clientIp.ts). Aqui não há
       // proxy: o navegador do teste não manda x-forwarded-for e o Next põe o do socket.
       TRUSTED_IP_HEADER: testEnv.TRUSTED_IP_HEADER || 'x-forwarded-for',
+      // Produção exige a chave do Resend e o remetente (src/lib/email.ts). Aqui, uma chave falsa,
+      // por cima da do arquivo de ambiente local: nenhuma medida envia e-mail de verdade.
+      RESEND_API_KEY: 're_falsa_do_perf',
+      EMAIL_FROM: 'perf@example.com',
       NODE_OPTIONS: '--no-deprecation',
     },
     url: STORE_URL,
