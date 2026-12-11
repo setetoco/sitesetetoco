@@ -12,5 +12,10 @@ export function adminOnlyJobStats(config: SanitizedConfig): SanitizedConfig {
   const stats = config.globals.find((g) => g.slug === 'payload-jobs-stats')
   if (!stats) throw new Error('O global payload-jobs-stats não existe na config.')
   stats.access = { ...stats.access, read: isAdmin, update: isAdmin, readVersions: isAdmin }
+  // Escondido no painel, mas com nome em português como o resto (o Payload não dá rótulo).
+  stats.label = 'Agenda da fila'
+  for (const field of stats.fields) {
+    if ('name' in field && field.name === 'stats') field.label = 'Rodadas agendadas'
+  }
   return config
 }
