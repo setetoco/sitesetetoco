@@ -235,6 +235,15 @@ const post = (body: unknown, headers: Record<string, string> = {}) =>
   )
 
 /**
+ * Id do pagamento único no banco de teste: o relógio com um contador. Com um número aleatório
+ * somado ao relógio, dois Pix do arquivo podiam ter o mesmo id, e o `settlePayment` ignora o
+ * pagamento cujo id está em duas tentativas (o cancelamento não fechava a tentativa: teste
+ * instável, 11/12/2026).
+ */
+let paymentSeq = 0
+const nextPaymentId = () => `${Date.now()}${String(++paymentSeq % 1000).padStart(3, '0')}`
+
+/**
  * Carrinho com um Pix pendente gravado como o `initiatePayment` grava (impressão do
  * checkout, frete, QR mostrado: `paymentId`); convidado com segredo, ou de conta.
  * O MP falso responde por esse Pix: pendente, válido por 1 h, com o QR.
@@ -256,7 +265,7 @@ async function pendingPix(opts: { customer?: User } = {}) {
         ?.secret)
   const email = opts.customer?.email ?? EMAIL
   const reference = crypto.randomUUID()
-  const paymentId = String(Date.now() + Math.floor(Math.random() * 1000))
+  const paymentId = nextPaymentId()
   const tx = await payload.create({
     collection: 'transactions',
     data: {

@@ -120,6 +120,15 @@ type AttemptOptions = {
 }
 
 /**
+ * Id do pagamento único no banco de teste: o relógio com um contador. Com um número aleatório
+ * somado ao relógio, dois Pix do arquivo podiam ter o mesmo id, e o `settlePayment` ignora o
+ * pagamento cujo id está em duas tentativas (o cancelamento não fechava a tentativa: teste
+ * instável, 11/12/2026).
+ */
+let paymentSeq = 0
+const nextPaymentId = () => `${Date.now()}${String(++paymentSeq % 1000).padStart(3, '0')}`
+
+/**
  * Tentativa gravada como o `initiatePayment` grava (entrega, frete, contato, itens) e
  * o relógio do leitor 1 s depois da criação. Pix R$ 118,50; cartão R$ 123,50.
  */
@@ -127,7 +136,7 @@ async function attempt(opts: AttemptOptions = {}) {
   const { method = 'pix', status = 'pending' } = opts
   const reference = crypto.randomUUID()
   /** Id do pagamento no MP: a transação o guarda, salvo com `paymentId: null`. */
-  const paymentId = String(Date.now() + Math.floor(Math.random() * 1_000_000))
+  const paymentId = nextPaymentId()
   // Com o CPF do comprador no contato, como o `initiatePayment` grava.
   const { contact, delivery, shipping } = storedCheckoutData()
   const tx = await payload.create({
