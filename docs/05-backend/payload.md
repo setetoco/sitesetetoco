@@ -51,7 +51,7 @@ Tudo em `ecommercePlugin` (`src/plugins/index.ts`), salvo indicação.
 | `variantTypes`, `variantOptions` | Revalidação do catálogo; valor da opção único por tipo |
 | `carts` | Endpoints envelopados (`lockCartEdits`, `refuseMergeWithPayment`); hooks `cartSecretFromHeader`, `limitWrites('cart', { onUpdate: true })` (limite por IP ao criar e ao editar), `guardCartStock`, `cartSubtotal` (troca o `beforeChange` do plugin: lê o preço com o `req`), `refuseDeleteWithTransactions`; `purchasedAt` só pelo servidor e pelo admin, `customer` também pela conta logada pondo a si mesma (`src/fields/cartServerFields.ts`). Ver [carrinho](../03-arquitetura/fluxos/carrinho.md) |
 | `transactions` | Retrato dos itens, entrega, frete, contato, `checkoutFingerprint`, `checkoutClick`; `billingAddress` escondido; hooks do histórico (`recordTransactionChange`, `refuseDeleteWithHistory`) |
-| `orders` | `stockIssue` com alerta, retrato dos itens, entrega, frete, contato, `accessToken`; `shippingAddress` escondido |
+| `orders` | `stockIssue` e `paymentIssue` com alerta, retrato dos itens, entrega, frete, contato, `accessToken`; `shippingAddress` escondido |
 | Pagamento | Só o adaptador do Mercado Pago (`mercadoPagoAdapter`); ver [Mercado Pago](../06-integracoes/mercado-pago.md) |
 | Moeda | Só BRL (`currenciesConfig` em `src/lib/locale.ts`) |
 

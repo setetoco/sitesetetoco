@@ -1,10 +1,11 @@
 import { sql, type PostgresAdapter } from '@payloadcms/db-postgres'
-import { getPayload, type Payload } from 'payload'
+import { createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { withItemSnapshot } from '@/fields/itemSnapshot'
 import config from '@/payload.config'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
+import { cancelPix } from '@/payments/mercadopago/initiate/previousAttempts'
 import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
 import type { Cart, Transaction } from '@/payload-types'
 
@@ -1632,4 +1633,264 @@ test('sem o cliente do Mercado Pago (sem o token): 500 "Tente de novo." e o erro
   expect(error).toHaveBeenCalledWith(
     expect.objectContaining({ msg: 'Falha ao consultar a order no Mercado Pago' }),
   )
+})
+
+describe('estorno, estorno parcial e contestação (P-1122, P-1505, D-0038)', () => {
+  const ISSUE_WITHOUT_ORDER_TEXT =
+    'ALERTA: pagamento estornado ou contestado sem pedido no Mercado Pago: conferir'
+  /** Eventos do histórico da tentativa, do mais velho ao mais novo. */
+  const eventsOf = async (txID: number) =>
+    (
+      await payload.find({
+        collection: 'paymentEvents',
+        where: { transaction: { equals: txID } },
+        sort: 'createdAt',
+        depth: 0,
+        limit: 50,
+      })
+    ).docs
+  /** Pagamento aprovado e liquidado (pedido criado), pronto para o MP mudá-lo depois. */
+  async function paidOrder() {
+    const id = nextId()
+    const { tx } = await pending(id)
+    expect(await (await notify(id)).json()).toMatchObject({ result: 'order-created' })
+    const [order] = (await ordersFor(tx.id)).docs
+    return { id, tx, order: order! }
+  }
+  const change = (id: string, mp: Partial<PaymentResponse>) =>
+    payments.set(id, { ...payments.get(id), ...mp })
+  const orderIssue = async (orderID: number) =>
+    (await payload.findByID({ collection: 'orders', id: orderID, depth: 0 })).paymentIssue
+
+  test.each([
+    ['estornado', { status: 'refunded', status_detail: 'refunded' }],
+    [
+      'estorno parcial',
+      { status: 'approved', status_detail: 'partially_refunded', partially_refunded: true },
+    ],
+    ['contestado', { status: 'charged_back', status_detail: 'in_process' }],
+  ] as const)(
+    'pedido pago e depois %s no MP: marca no pedido, evento no histórico e alerta no log; a tentativa segue paga',
+    async (issue, mp) => {
+      const { id, tx, order } = await paidOrder()
+      const before = (await eventsOf(tx.id)).length
+      change(id, mp)
+      const error = vi.spyOn(payload.logger, 'error')
+      const res = await notify(id)
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ received: true, result: 'issue-marked' })
+      expect(await orderIssue(order.id)).toBe(issue)
+      const after = await reload(tx.id)
+      expect(after.status).toBe('succeeded')
+      expect(after.mercadopago?.statusDetail).toBe(mp.status_detail)
+      const events = await eventsOf(tx.id)
+      expect(events).toHaveLength(before + 1)
+      expect(events.at(-1)).toMatchObject({ mpStatus: mp.status, statusDetail: mp.status_detail })
+      expect(error).toHaveBeenCalledWith({
+        msg: 'ALERTA: pagamento com problema no Mercado Pago (estorno ou contestação): conferir o pedido',
+        transactionID: tx.id,
+        orderID: order.id,
+        issue,
+      })
+      expect(JSON.stringify(error.mock.calls)).not.toContain('cliente@exemplo.com.br')
+      // A estoque não volta sozinho: quem decide é o dono (o produto pode não ter voltado).
+    },
+  )
+
+  test('o mesmo aviso repetido: nada muda de novo, nenhum evento a mais', async () => {
+    const { id, tx } = await paidOrder()
+    change(id, { status: 'refunded', status_detail: 'refunded' })
+    await notify(id)
+    const before = (await eventsOf(tx.id)).length
+    expect(await (await notify(id)).json()).toEqual({ received: true, result: 'already-settled' })
+    expect(await eventsOf(tx.id)).toHaveLength(before)
+  })
+
+  test('estorno parcial e depois o total: a marca passa a "estornado"', async () => {
+    const { id, order } = await paidOrder()
+    change(id, {
+      status: 'approved',
+      status_detail: 'partially_refunded',
+      partially_refunded: true,
+    })
+    await notify(id)
+    expect(await orderIssue(order.id)).toBe('estorno parcial')
+    change(id, { status: 'refunded', status_detail: 'refunded', partially_refunded: undefined })
+    await notify(id)
+    expect(await orderIssue(order.id)).toBe('estornado')
+    // Uma leitura velha do estorno parcial que chega depois não desfaz o "estornado".
+    change(id, {
+      status: 'approved',
+      status_detail: 'partially_refunded',
+      partially_refunded: true,
+    })
+    await notify(id)
+    expect(await orderIssue(order.id)).toBe('estornado')
+  })
+
+  test.each([
+    ['estornado', { status: 'refunded', status_detail: 'refunded' }],
+    ['contestado', { status: 'charged_back', status_detail: 'settled' }],
+  ] as const)(
+    'tentativa pendente lida %s: fecha como estornada, sem pedido (o carrinho não fica preso)',
+    async (_name, mp) => {
+      const id = nextId()
+      const { tx } = await pending(id, { mp })
+      const res = await notify(id)
+      expect(await res.json()).toEqual({ received: true, result: 'refunded' })
+      expect((await reload(tx.id)).status).toBe('refunded')
+      expect((await ordersFor(tx.id)).totalDocs).toBe(0)
+    },
+  )
+
+  test('tentativa pendente aprovada com estorno parcial: nunca um pedido cheio; fica pendente e o alerta vai ao log', async () => {
+    const id = nextId()
+    const before = await stock(productID)
+    const { tx } = await pending(id, {
+      mp: { status: 'approved', status_detail: 'partially_refunded', partially_refunded: true },
+    })
+    const error = vi.spyOn(payload.logger, 'error')
+    expect(await (await notify(id)).json()).toEqual({ received: true, result: 'ignored' })
+    expect((await reload(tx.id)).status).toBe('pending')
+    expect((await ordersFor(tx.id)).totalDocs).toBe(0)
+    expect(await stock(productID)).toBe(before)
+    expect(error).toHaveBeenCalledWith({
+      msg: 'ALERTA: pagamento estornado ou contestado sem pedido no Mercado Pago: conferir',
+      transactionID: tx.id,
+      paymentId: id,
+    })
+  })
+
+  test('o pedido nasce no meio (outra liquidação ganhou a corrida): o estorno marca o pedido, nunca se perde', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, { mp: { status: 'refunded', status_detail: 'refunded' } })
+    const order = await payload.create({
+      collection: 'orders',
+      data: { customerEmail: 'cliente@exemplo.com.br', amount: 5000, currency: 'BRL' },
+    })
+    // A outra liquidação fecha a tentativa como paga, com o pedido, antes do fechamento daqui.
+    const updateOne = payload.db.updateOne.bind(payload.db)
+    let raced = false
+    vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) => {
+      if (!raced && args.collection === 'transactions' && args.data.status === 'refunded') {
+        raced = true
+        await updateOne({
+          collection: 'transactions',
+          where: { id: { equals: tx.id } },
+          data: { status: 'succeeded', order: order.id },
+        })
+      }
+      return updateOne(args)
+    })
+    expect(await (await notify(id)).json()).toEqual({ received: true, result: 'issue-marked' })
+    expect(await orderIssue(order.id)).toBe('estornado')
+  })
+
+  test('tentativa em liquidação (`processing`): 500, e o MP reenvia o aviso', async () => {
+    const id = nextId()
+    await pending(id, {
+      status: 'processing',
+      mp: { status: 'charged_back', status_detail: 'in_process' },
+    })
+    expect((await notify(id)).status).toBe(500)
+  })
+
+  test('sem pedido, o mesmo aviso repetido (ex.: a consulta da tela a cada 10 s): o alerta vai ao log uma vez só', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, {
+      mp: { status: 'approved', status_detail: 'partially_refunded', partially_refunded: true },
+    })
+    const error = vi.spyOn(payload.logger, 'error')
+    await notify(id)
+    await notify(id)
+    const alerts = error.mock.calls.filter(
+      ([entry]) => (entry as { msg?: string }).msg === ISSUE_WITHOUT_ORDER_TEXT,
+    )
+    expect(alerts).toHaveLength(1)
+    // O detalhe fica gravado na tentativa, com o evento do histórico.
+    expect((await reload(tx.id)).mercadopago?.statusDetail).toBe('partially_refunded')
+  })
+
+  test('sem pedido, aprovado e estornado em parte, lido de novo: segue "ignorado" (nunca "já liquidado", que deixaria cobrar de novo)', async () => {
+    const id = nextId()
+    await pending(id, {
+      pix: true,
+      mp: { status: 'approved', status_detail: 'partially_refunded', partially_refunded: true },
+    })
+    expect(await (await notify(id)).json()).toEqual({ received: true, result: 'ignored' })
+    expect(await (await notify(id)).json()).toEqual({ received: true, result: 'ignored' })
+  })
+
+  test('sem pedido e achado pela referência (sem o id gravado): o alerta vai ao log', async () => {
+    const id = nextId()
+    // Tentativa sem a resposta da criação: sem o id do pagamento gravado.
+    const { tx: withId } = await pending(nextId())
+    const tx = await payload.update({
+      collection: 'transactions',
+      id: withId.id,
+      data: { mercadopago: { paymentId: null } },
+    })
+    payments.set(id, {
+      id,
+      status: 'approved',
+      status_detail: 'partially_refunded',
+      partially_refunded: true,
+      transaction_amount: 50,
+      currency_id: 'BRL',
+      external_reference: tx.mercadopago!.reference!,
+      ...PAYER_FROM_MP,
+    })
+    const error = vi.spyOn(payload.logger, 'error')
+    expect(await (await notify(id)).json()).toEqual({ received: true, result: 'ignored' })
+    expect(error).toHaveBeenCalledWith({
+      msg: ISSUE_WITHOUT_ORDER_TEXT,
+      transactionID: tx.id,
+      paymentId: id,
+    })
+  })
+
+  test('dois avisos do mesmo estorno ao mesmo tempo: um evento e um alerta só', async () => {
+    const { id, tx } = await paidOrder()
+    const before = (await eventsOf(tx.id)).length
+    change(id, { status: 'refunded', status_detail: 'refunded' })
+    const error = vi.spyOn(payload.logger, 'error')
+    const results = await Promise.all([notify(id), notify(id)])
+    expect(results.map((r) => r.status)).toEqual([200, 200])
+    expect(await eventsOf(tx.id)).toHaveLength(before + 1)
+    expect(
+      error.mock.calls.filter(([entry]) =>
+        (entry as { msg?: string }).msg?.startsWith('ALERTA: pagamento com problema'),
+      ),
+    ).toHaveLength(1)
+  })
+
+  test('o cancelamento de Pix lê o pedido pago já estornado em parte: conta como pago, nunca "aprovado sem pedido"', async () => {
+    const { id, tx } = await paidOrder()
+    change(id, {
+      status: 'approved',
+      status_detail: 'partially_refunded',
+      partially_refunded: true,
+    })
+    cancelPaid = async () => {
+      throw Object.assign(new Error('Payment cannot be cancelled'), { status: 400 })
+    }
+    const req = await createLocalReq({}, payload)
+    expect(await cancelPix(req, gateway(), await reload(tx.id))).toBe('paid')
+  })
+
+  test('tentativa já fechada (cancelada) que o MP aprovou e estornou: nada muda; o alerta vai ao log', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, {
+      status: 'cancelled',
+      mp: { status: 'charged_back', status_detail: 'in_process' },
+    })
+    const error = vi.spyOn(payload.logger, 'error')
+    expect(await (await notify(id)).json()).toEqual({ received: true, result: 'ignored' })
+    expect((await reload(tx.id)).status).toBe('cancelled')
+    expect(error).toHaveBeenCalledWith({
+      msg: 'ALERTA: pagamento estornado ou contestado sem pedido no Mercado Pago: conferir',
+      transactionID: tx.id,
+      paymentId: id,
+    })
+  })
 })

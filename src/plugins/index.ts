@@ -25,6 +25,7 @@ import { isAdmin } from '@/access/isAdmin'
 import { isDocumentOwner } from '@/access/isDocumentOwner'
 import { revalidateTags } from '@/lib/cacheTags'
 import { currenciesConfig } from '@/lib/locale'
+import { PAYMENT_ISSUES } from '@/lib/orderIssue'
 import { contactFields, deliveryFields, shippingChargeFields } from '@/fields/checkoutData'
 import { checkoutClickField } from '@/fields/checkoutClick'
 import { withCartServerFields } from '@/fields/cartServerFields'
@@ -174,7 +175,14 @@ export const plugins: Plugin[] = [
         admin: {
           ...defaultCollection.admin,
           group: 'Loja',
-          defaultColumns: ['createdAt', 'customerEmail', 'amount', 'status', 'stockIssue'],
+          defaultColumns: [
+            'createdAt',
+            'customerEmail',
+            'amount',
+            'status',
+            'stockIssue',
+            'paymentIssue',
+          ],
         },
         fields: [
           // Marcado por `settlePayment` quando o pagamento foi aprovado sem estoque ou em dobro
@@ -186,6 +194,18 @@ export const plugins: Plugin[] = [
             admin: {
               readOnly: true,
               components: { Field: '@/components/admin/StockIssueAlert#StockIssueAlert' },
+            },
+          },
+          // Marcado por `settlePayment` quando o Mercado Pago estorna (tudo ou parte) ou contesta
+          // o pagamento depois do pedido (D-0038); o alerta aparece no topo do pedido.
+          {
+            name: 'paymentIssue',
+            type: 'select',
+            label: 'Problema no pagamento',
+            options: Object.values(PAYMENT_ISSUES).map((value) => ({ label: value, value })),
+            admin: {
+              readOnly: true,
+              components: { Field: '@/components/admin/PaymentIssueAlert#PaymentIssueAlert' },
             },
           },
           // Nome e preço da compra em cada item (src/fields/itemSnapshot.ts), copiados da transação.

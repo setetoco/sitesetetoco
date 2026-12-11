@@ -11,8 +11,9 @@ import { otherPixTask } from './otherPixTask'
 /**
  * A fila do pagamento (Jobs do Payload, D-0037): o trabalho que precisa acontecer depois do
  * pedido, gravado na mesma transação dele. Quem roda: o `autoRun`, a cada minuto, no servidor
- * que fica de pé; numa hospedagem sem servidor, o agendador dela chama `/api/payload-jobs/run`
- * com o `CRON_SECRET` (etapa 23). Nos testes, nunca sozinha: cada teste roda a fila na mão.
+ * que fica de pé; numa hospedagem sem servidor, o agendador dela chama
+ * `/api/payload-jobs/run?queue=pagamentos` com o `CRON_SECRET` (etapa 23; sem o `queue`, a
+ * rota roda só a fila `default`). Nos testes, nunca sozinha: cada teste roda a fila na mão.
  * Só o admin enfileira, cancela ou roda pela API (o padrão do Payload deixa a cliente).
  */
 export const paymentJobs: JobsConfig = {

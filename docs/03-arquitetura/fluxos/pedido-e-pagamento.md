@@ -161,6 +161,19 @@ Busca vazia depois de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`) fecha a tentativa como
 
 As marcas ficam em `src/lib/orderIssue.ts` e aparecem no topo do pedido no painel (`src/components/admin/StockIssueAlert.tsx`). O reembolso é manual até a etapa 15.
 
+## Estorno e contestação
+
+O Mercado Pago estorna (tudo ou parte) ou contesta um pagamento depois do pedido; o aviso chega pelo mesmo webhook e é lido na API, como sempre (D-0038). `applyIssue` em `src/payments/mercadopago/settle.ts`:
+
+| Lido no MP | Tentativa | O que acontece |
+| --- | --- | --- |
+| `refunded`, aprovado com `partially_refunded`, `charged_back` | Paga, com pedido | Marca no pedido (`paymentIssue`: `estornado`, `estorno parcial`, `contestado`, de `PAYMENT_ISSUES`), o detalhe na tentativa com o evento do histórico, e o alerta no log (nível erro). A tentativa segue `succeeded`; o estoque não volta sozinho. A mesma leitura de novo não grava nada |
+| `refunded` ou `charged_back` | Pendente | Fecha como `refunded`, sem pedido (P-1505); a contestação também vai ao log |
+| Aprovado com estorno parcial | Pendente | Nunca vira pedido cheio: fica pendente, com o alerta |
+| Qualquer um | Fechada sem pedido | Nada muda; o alerta vai ao log |
+
+A marca aparece no topo do pedido no painel (`src/components/admin/PaymentIssueAlert.tsx`). O aviso por e-mail ao dono entra no passo 2.5; a tela da compra da cliente ainda mostra "pago" (telas, parte 4).
+
 ## Proteções contra cobrança em dobro
 
 | Proteção | Onde |

@@ -52,6 +52,11 @@ export type GatewayPayment = {
    */
   total_paid_amount?: number
   currency_id?: string
+  /**
+   * Aprovado com parte do valor estornado (`processed` com o detalhe `partially_refunded`, na
+   * order ou no pagamento): a loja marca o pedido, nunca cria um pedido cheio a partir dele.
+   */
+  partially_refunded?: boolean
   payment_method_id?: string
   installments?: number
   /** Validade do Pix (data ISO). */
@@ -154,6 +159,10 @@ export function fromOrder(order: OrderData): GatewayPayment {
     transaction_amount: amountOf(order.total_amount),
     total_paid_amount: amountOf(order.total_paid_amount),
     currency_id: order.currency,
+    ...(order.status_detail === 'partially_refunded' ||
+    payment?.status_detail === 'partially_refunded'
+      ? { partially_refunded: true }
+      : {}),
     payment_method_id: method?.id,
     installments: method?.installments,
     date_of_expiration: payment?.date_of_expiration,

@@ -261,6 +261,24 @@ describe('order do Mercado Pago → pagamento que a loja lê (fromOrder)', () =>
     },
   )
 
+  test.each([
+    ['partially_refunded', 'accredited', true],
+    ['accredited', 'partially_refunded', true],
+    ['accredited', 'accredited', undefined],
+  ])(
+    'order processada com detalhe %s (pagamento %s) → estorno parcial: %s',
+    (orderDetail, paymentDetail, partial) => {
+      const payment = fromOrder(
+        order(
+          { status: 'processed', status_detail: orderDetail },
+          { status: 'processed', status_detail: paymentDetail },
+        ),
+      )
+      expect(payment.status).toBe('approved')
+      expect(payment.partially_refunded).toBe(partial)
+    },
+  )
+
   test('parcelado com juros do comprador: o valor é o que a loja cobrou, não o total pago', () => {
     const payment = fromOrder(order({ total_amount: '30.00', total_paid_amount: '33.37' }))
     expect(payment.transaction_amount).toBe(30)

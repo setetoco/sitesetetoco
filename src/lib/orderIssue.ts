@@ -8,3 +8,15 @@
 export const STOCK_ISSUE = 'sem estoque — reembolsar'
 /** Carrinho já comprado por outra tentativa: o cliente pagou 2×, o pedido nasce sem baixar estoque. */
 export const DOUBLE_PAYMENT = 'pagamento em dobro — reembolsar'
+
+/**
+ * Marcas de dinheiro devolvido ou em disputa no pedido pago (`orders.paymentIssue`, D-0038),
+ * gravadas pela liquidação quando o Mercado Pago muda o pagamento depois do pedido. O
+ * reembolso e o que fazer com o pedido ficam com o dono (manual até a etapa 15).
+ */
+export const PAYMENT_ISSUES = {
+  refunded: 'estornado',
+  partiallyRefunded: 'estorno parcial',
+  chargedBack: 'contestado',
+} as const
+export type PaymentIssue = (typeof PAYMENT_ISSUES)[keyof typeof PAYMENT_ISSUES]

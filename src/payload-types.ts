@@ -250,6 +250,7 @@ export interface User {
 export interface Order {
   id: number;
   stockIssue?: string | null;
+  paymentIssue?: ('estornado' | 'estorno parcial' | 'contestado') | null;
   items?:
     | {
         product?: (number | null) | Product;
@@ -2390,6 +2391,7 @@ export interface CartsSelect<T extends boolean = true> {
  */
 export interface OrdersSelect<T extends boolean = true> {
   stockIssue?: T;
+  paymentIssue?: T;
   items?:
     | T
     | {

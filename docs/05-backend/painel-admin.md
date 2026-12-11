@@ -18,7 +18,7 @@ Endereço: `/admin` (`src/app/(payload)/admin/`). Só entra quem tem o papel `ad
 
 1. Todo texto do painel em pt-BR. O teste `tests/int/admin-pt-br.int.spec.ts` reprova rótulo, grupo ou descrição em inglês; as exceções ficam listadas nele, com o motivo.
 2. Datas no padrão brasileiro (`dd/MM/yyyy HH:mm`), no fuso de São Paulo.
-3. Campo que o servidor grava fica só leitura no painel (ex.: grupo `mercadopago` da tentativa, `accessToken` e `stockIssue` do pedido).
+3. Campo que o servidor grava fica só leitura no painel (ex.: grupo `mercadopago` da tentativa, `accessToken`, `stockIssue` e `paymentIssue` do pedido).
 4. Componente novo do painel: registrar pelo caminho em texto e rodar `pnpm generate:importmap` (o mapa fica em `src/app/(payload)/admin/importMap.js`).
 
 ## Grupos
@@ -39,6 +39,7 @@ Variações, tipos e opções ficam fora do menu lateral (o plugin põe `group: 
 | Aviso antes do login | Tela de login do painel | `src/components/BeforeLogin/index.tsx` |
 | Boas-vindas e botão de dados de exemplo | Painel inicial; o botão só fora de produção | `src/components/BeforeDashboard/index.tsx` (botão chama `POST /next/seed`) |
 | Alerta de problema no pedido | Topo do pedido com `STOCK_ISSUE` ou `DOUBLE_PAYMENT` | `src/components/admin/StockIssueAlert.tsx` |
+| Alerta de problema no pagamento | Topo do pedido estornado, estornado em parte ou contestado no Mercado Pago (`PAYMENT_ISSUES`) | `src/components/admin/PaymentIssueAlert.tsx` |
 | Datas de criação e mudança | Listas e topo de todo documento | `src/components/admin/AdminDates.tsx`, ligado por `adminDatesPlugin` |
 
 ## O que o dono configura

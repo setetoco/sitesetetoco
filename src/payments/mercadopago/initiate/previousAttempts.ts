@@ -90,7 +90,11 @@ const approvedWithoutOrder = (
   payment: Pick<PaymentResponse, 'status'>,
   applied: SettleResult,
 ): boolean =>
-  payment.status === 'approved' && applied !== 'order-created' && applied !== 'already-settled'
+  payment.status === 'approved' &&
+  applied !== 'order-created' &&
+  applied !== 'already-settled' &&
+  // Pedido pago estornado em parte depois: o pedido existe.
+  applied !== 'issue-marked'
 
 /**
  * Cancela no MP o Pix com QR mostrado e aplica a resposta como o webhook faria (a

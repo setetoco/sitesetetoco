@@ -1,0 +1,33 @@
+'use client'
+
+import { Banner, useField } from '@payloadcms/ui'
+import type { SelectFieldClientComponent } from 'payload'
+
+import { PAYMENT_ISSUES } from '@/lib/orderIssue'
+
+/**
+ * A frase de cada marca: o que houve e o que fazer com o pedido (o dono decide; reembolso
+ * manual até a etapa 15).
+ */
+const MESSAGE: Record<string, string> = {
+  [PAYMENT_ISSUES.refunded]:
+    'Atenção: pagamento estornado. O valor inteiro foi devolvido ao cliente no Mercado Pago. Não envie o pedido; se já enviou, confira no painel do Mercado Pago. O estoque não voltou sozinho.',
+  [PAYMENT_ISSUES.partiallyRefunded]:
+    'Atenção: pagamento com estorno parcial. Parte do valor foi devolvida ao cliente no Mercado Pago. Confira no painel do Mercado Pago o que foi devolvido antes de enviar.',
+  [PAYMENT_ISSUES.chargedBack]:
+    'Atenção: pagamento contestado. O cliente contestou o pagamento no cartão. Não envie o pedido até conferir a contestação no painel do Mercado Pago.',
+}
+
+/**
+ * Alerta no topo do pedido pago cujo pagamento o Mercado Pago estornou ou contestou depois
+ * (o webhook marca `paymentIssue`, D-0038).
+ */
+export const PaymentIssueAlert: SelectFieldClientComponent = ({ path }) => {
+  const { value } = useField<string>({ path })
+  if (!value) return null
+  return (
+    <Banner type="error">
+      {MESSAGE[value] ?? `Atenção: ${value}. Confira no painel do Mercado Pago.`}
+    </Banner>
+  )
+}

@@ -6,27 +6,38 @@ import {
   killTransaction,
   type Payload,
   type PayloadRequest,
+  type Where,
 } from 'payload'
 
 import { lockCart } from '@/collections/Carts/lockCart'
 import { itemKey, unitsByItem } from '@/lib/cart/itemUnits'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
-import { DOUBLE_PAYMENT, STOCK_ISSUE } from '@/lib/orderIssue'
-import { OTHER_PIX_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
+import { DOUBLE_PAYMENT, PAYMENT_ISSUES, type PaymentIssue, STOCK_ISSUE } from '@/lib/orderIssue'
 import { idOf } from '@/lib/product/stock'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { Cart, Transaction } from '@/payload-types'
+import { OTHER_PIX_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
 
 import type { PaymentResponse } from './client'
 import { type TransactionWrite, writeAttempt } from './history'
 
 export type SettleResult =
-  'order-created' | 'already-settled' | 'failed' | 'expired' | 'cancelled' | 'ignored'
+  | 'order-created'
+  | 'already-settled'
+  | 'failed'
+  | 'expired'
+  | 'cancelled'
+  | 'ignored'
+  /** Pedido pago que o MP estornou ou contestou depois: marcado (D-0038). */
+  | 'issue-marked'
+  /** Tentativa sem pedido que o MP leu estornada ou contestada: fechada (P-1505). */
+  | 'refunded'
 
 /**
  * Aplica um pagamento do MP (lido da API, nunca do corpo da notificação) à
- * transação dele. Aprovado: liquida e cria o pedido; recusado/vencido: fecha a
- * transação; o resto (pendente, estorno da etapa 15): nada.
+ * transação dele. Estornado, estornado em parte ou contestado: marca o pedido ou fecha a
+ * tentativa sem pedido (`applyIssue`); aprovado: liquida e cria o pedido; recusado/vencido:
+ * fecha a transação; o resto (pendente, em análise): nada.
  */
 export async function settlePayment(
   req: PayloadRequest,
@@ -69,6 +80,9 @@ export async function settlePayment(
     return 'ignored'
   }
 
+  const issue = paymentIssueOf(payment)
+  // Achada agora pela referência: o detalhe já foi gravado por `recoverByReference`.
+  if (issue) return applyIssue(req, transaction, payment, issue, { recovered: !docs[0] })
   if (payment.status === 'approved') return approve(req, transaction, payment)
   const closedAs = closedStatus(payment)
   if (!closedAs) return 'ignored'
@@ -79,6 +93,136 @@ export async function settlePayment(
     payment.status,
   )
   return closed ? closedAs : 'already-settled'
+}
+
+/** A marca que o pagamento lido pede no pedido: estornado, estornado em parte ou contestado. */
+function paymentIssueOf(payment: PaymentResponse): PaymentIssue | undefined {
+  if (payment.status === 'refunded') return PAYMENT_ISSUES.refunded
+  if (payment.status === 'charged_back') return PAYMENT_ISSUES.chargedBack
+  if (payment.status === 'approved' && payment.partially_refunded) {
+    return PAYMENT_ISSUES.partiallyRefunded
+  }
+  return undefined
+}
+
+/** Alerta de dinheiro: o pedido pago foi estornado ou contestado no MP (só ids, nunca o cliente). */
+const ISSUE_ON_ORDER =
+  'ALERTA: pagamento com problema no Mercado Pago (estorno ou contestação): conferir o pedido'
+/** Alerta de dinheiro: estorno ou contestação de um pagamento que não tem pedido aqui. */
+const ISSUE_WITHOUT_ORDER =
+  'ALERTA: pagamento estornado ou contestado sem pedido no Mercado Pago: conferir'
+
+/**
+ * O MP estornou (tudo ou parte) ou contestou o pagamento (D-0038, P-1122, P-1505):
+ * - tentativa paga, com pedido: grava a marca no pedido (`paymentIssue`) e o detalhe na
+ *   tentativa, com o evento do histórico, numa transação do banco; o alerta vai ao log. A
+ *   tentativa segue `succeeded` e o estoque não volta sozinho: o dono decide (etapa 15).
+ * - tentativa pendente estornada ou contestada: fecha como `refunded` (o carrinho não fica
+ *   preso em "estamos conferindo"). Aprovada com estorno parcial: nunca vira um pedido
+ *   cheio; fica pendente.
+ * - outra tentativa (fechada sem pedido): o status fica.
+ * Sem pedido, o detalhe novo é gravado e o alerta vai ao log uma vez só (a tela consulta a
+ * cada 10 s), ou quando a tentativa acabou de ser achada pela referência (`recovered`); e a
+ * resposta é sempre `ignored` (o aprovado sem pedido segue barrando nova cobrança). Gravação por troca condicional: a mesma leitura de novo, ou dois avisos ao mesmo
+ * tempo, não gravam nem avisam 2 vezes (`already-settled`). A tentativa pendente que virou paga
+ * no meio (outra liquidação ganhou) é relida e marcada; a que está `processing` (liquidação
+ * em curso) lança: o webhook responde 500 e o MP reenvia.
+ */
+async function applyIssue(
+  req: PayloadRequest,
+  transaction: Transaction,
+  payment: PaymentResponse,
+  issue: PaymentIssue,
+  { recovered = false, reread = false }: { recovered?: boolean; reread?: boolean } = {},
+): Promise<SettleResult> {
+  const { payload } = req
+  if (transaction.status === 'processing') {
+    throw new Error('Tentativa em liquidação: o estorno ou a contestação é aplicado no reenvio')
+  }
+  const detail = payment.status_detail
+  // Só se o detalhe gravado é outro: a mesma leitura não grava de novo.
+  const newDetail: Where = {
+    and: [
+      { id: { equals: transaction.id } },
+      {
+        or: [
+          { 'mercadopago.statusDetail': { not_equals: detail ?? '' } },
+          { 'mercadopago.statusDetail': { exists: false } },
+        ],
+      },
+    ],
+  }
+  const orderID = transaction.status === 'succeeded' ? idOf(transaction.order) : undefined
+  if (orderID === undefined) {
+    const closes = transaction.status === 'pending' && issue !== PAYMENT_ISSUES.partiallyRefunded
+    const written = await writeAttempt(
+      req,
+      closes ? { and: [newDetail, { status: { equals: 'pending' } }] } : newDetail,
+      closes
+        ? { status: 'refunded', mercadopago: { statusDetail: detail } }
+        : { mercadopago: { statusDetail: detail } },
+      payment.status,
+    )
+    if (!written) {
+      const fresh = reread
+        ? undefined
+        : await payload.findByID({ collection: 'transactions', id: transaction.id, depth: 0, req })
+      // Virou paga (ou passou a `processing`) no meio: vale o estado de agora.
+      if (fresh && fresh.status !== transaction.status) {
+        return applyIssue(req, fresh, payment, issue, { reread: true })
+      }
+    }
+    if ((written || recovered) && (!closes || issue === PAYMENT_ISSUES.chargedBack)) {
+      payload.logger.error({
+        msg: ISSUE_WITHOUT_ORDER,
+        transactionID: transaction.id,
+        paymentId: String(payment.id),
+      })
+    }
+    // Sem pedido, nunca `already-settled`: quem chama o leria como "tem pedido" e o aprovado
+    // estornado em parte deixaria cobrar o carrinho de novo (`approvedWithoutOrder`).
+    if (!closes) return 'ignored'
+    return written ? 'refunded' : 'already-settled'
+  }
+
+  const shouldCommit = await initTransaction(req)
+  try {
+    // A troca condicional na tentativa serializa os avisos simultâneos: o 2º espera o 1º e não
+    // acha mais o detalhe velho.
+    const written = await writeAttempt(
+      req,
+      newDetail,
+      { mercadopago: { statusDetail: detail } },
+      payment.status,
+    )
+    const order = (await payload.db.findOne({
+      collection: 'orders',
+      where: { id: { equals: orderID } },
+      req,
+    })) as { paymentIssue?: string | null } | null
+    // Estorno total não volta a parcial: a leitura velha do parcial que chega depois não o desfaz.
+    const marks =
+      order?.paymentIssue !== issue &&
+      !(
+        order?.paymentIssue === PAYMENT_ISSUES.refunded &&
+        issue === PAYMENT_ISSUES.partiallyRefunded
+      )
+    if (marks) {
+      await payload.db.updateOne({
+        collection: 'orders',
+        where: { id: { equals: orderID } },
+        data: { paymentIssue: issue },
+        req,
+      })
+    }
+    if (shouldCommit) await commitTransaction(req)
+    if (!written && !marks) return 'already-settled'
+  } catch (error) {
+    if (shouldCommit) await killTransaction(req)
+    throw error
+  }
+  payload.logger.error({ msg: ISSUE_ON_ORDER, transactionID: transaction.id, orderID, issue })
+  return 'issue-marked'
 }
 
 /**
