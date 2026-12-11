@@ -8,23 +8,25 @@ import {
 } from 'payload'
 import { z } from 'zod'
 
+import { checkRole } from '@/access/utilities'
 import { lockCart } from '@/collections/Carts/lockCart'
 import { unitsByItem } from '@/lib/cart/itemUnits'
 import { brand } from '@/lib/brand'
 import { cpfSchema } from '@/lib/brFields'
-import { clickSchema, contactSchema, deliverySchema, emailSchema } from '@/lib/checkout/contract'
+import { clickSchema, contactSchema, deliverySchema } from '@/lib/checkout/contract'
 import { ATTEMPT_CUTOFF_MS } from '@/lib/checkout/deadline'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { shippingDays, shippingForCharge } from '@/lib/checkout/shippingCharge'
 import { formatBRL, TIME_ZONE } from '@/lib/locale'
 import { PAYMENT } from '@/lib/payment'
+import { idOf } from '@/lib/product/stock'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { QuoteDeps } from '@/lib/shipping/quote'
 import { SHIPPING_SERVICES, type ShippingServiceKey } from '@/lib/shipping/services'
 import { clientAddress } from '@/lib/rateLimit/clientIp'
 import { verifyTurnstile } from '@/lib/turnstile'
-import type { Cart, Transaction } from '@/payload-types'
+import type { Cart, Transaction, User } from '@/payload-types'
 
 import { cartCharge, chargeFor, INSTALLMENTS_UNAVAILABLE, PaymentError, PURCHASED } from './amount'
 import type {
@@ -47,6 +49,10 @@ import {
 const INVALID_INPUT = 'Dados de pagamento inválidos.'
 const CARD_DATA = 'Não foi possível ler os dados do cartão. Confira e tente de novo.'
 const ROBOT = 'Não conseguimos confirmar que você não é um robô. Tente de novo.'
+/** Compra só com conta (D-0036): sem login. Texto provisório, para o dono aprovar (P-1151). */
+const LOGIN = 'Entre na sua conta para finalizar a compra.'
+/** Carrinho de outra pessoa ou de convidado, ou conta sem o papel de cliente. Provisório (P-1151). */
+const NOT_YOURS = 'Este carrinho não pertence à sua conta.'
 /** Teto dos textos técnicos (token, bandeira, aparelho): acima disso é corpo forjado. */
 const ID_MAX = 200
 /** Token do Turnstile: a Cloudflare garante até 2048 caracteres. */
@@ -556,6 +562,25 @@ async function settlePreviousAttempts(
 const LATE = 'Não foi possível iniciar o pagamento. Tente de novo.'
 
 /**
+ * Compra só com conta (D-0036, R1): quem paga é a cliente logada (papel `customer`), e o
+ * carrinho é o da conta dela. Sem login → 401 `login`; conta sem o papel de cliente (o admin)
+ * ou carrinho de outra pessoa ou de convidado (o plugin acha o de convidado pelo segredo) → 403
+ * `conta`. Antes do anti-robô, do frete e do Mercado Pago. Devolve a cliente.
+ */
+async function buyerOf(req: PayloadRequest, cartID: number | string): Promise<User> {
+  const user = req.user as User | null | undefined
+  if (!user) throw new PaymentError(LOGIN, 401, { code: 'login' })
+  if (!checkRole(['customer'], user)) throw new PaymentError(NOT_YOURS, 403, { code: 'conta' })
+  const own = await req.payload.db.findOne<Cart>({
+    collection: 'carts',
+    where: { and: [{ id: { equals: cartID } }, { customer: { equals: user.id } }] },
+    req,
+  })
+  if (!own) throw new PaymentError(NOT_YOURS, 403, { code: 'conta' })
+  return user
+}
+
+/**
  * Cria a transação da tentativa com o carrinho travado (`lockCart`, até o commit):
  * duas tentativas do mesmo carrinho ao mesmo tempo passam uma por vez, e a 2ª vê
  * a 1ª. Recusa se o carrinho já foi comprado (o webhook pode ter aprovado outra
@@ -581,6 +606,11 @@ async function createAttempt(
   try {
     const current = await lockCart(req, cartID)
     if (!current) throw new PaymentError(PURCHASED, 409)
+    // O dono conferido em `buyerOf` segue o mesmo com a linha travada.
+    const owner = idOf(current.customer)
+    if (owner === undefined || owner !== idOf(data.customer)) {
+      throw new PaymentError(NOT_YOURS, 403, { code: 'conta' })
+    }
     // Com a linha travada, o carrinho ainda é o que vai ser cobrado (outra aba pode tê-lo
     // mudado depois da conta)? Lido de novo: o da trava pode vir sem os itens.
     const items = (
@@ -639,15 +669,12 @@ export const initiatePayment =
     let paymentCreated = false
     let method: 'pix' | 'card' | undefined
     try {
+      const buyer = await buyerOf(req, data.cart.id)
       // Mensagem padrão só desta validação (o locale global do zod fica como está).
       const parsed = inputSchema.safeParse(req.data, { error: () => INVALID_INPUT })
       if (!parsed.success) throw new PaymentError(parsed.error.issues[0]?.message ?? INVALID_INPUT)
       const { payment, payer, contact, delivery } = parsed.data
       method = payment.method
-      // E-mail do comprador (convidado): vai ao MP como `payer.email`; inválido lá vira 400 sem campo.
-      if (!emailSchema.safeParse(data.customerEmail).success) {
-        throw new PaymentError('Informe um e-mail válido para receber o pedido.')
-      }
       // Turnstile antes de ler o carrinho e de falar com o MP: robô não gasta nada além disso.
       const deps = checkoutDeps()
       const human = await verifyTurnstile(parsed.data.turnstileToken, clientAddress(req.headers), {
@@ -687,7 +714,7 @@ export const initiatePayment =
       const settled = await settlePreviousAttempts(req, data.cart.id, client)
 
       const transaction = await createAttempt(req, data.cart.id, settled, receivedAt, {
-        ...(req.user ? { customer: req.user.id } : { customerEmail: data.customerEmail }),
+        customer: buyer.id,
         amount: amountCents,
         currency: 'BRL',
         cart: data.cart.id as number,
@@ -718,7 +745,7 @@ export const initiatePayment =
         checkoutClick: parsed.data.click,
         // Sem CPF: reabrir o Pix pendente (`/checkout/pix-aberto`) só com o mesmo checkout.
         checkoutFingerprint: checkoutFingerprint({
-          email: data.customerEmail,
+          email: buyer.email,
           contact,
           delivery,
           shipping,
@@ -774,7 +801,7 @@ export const initiatePayment =
         installments,
         // CPF de quem paga: o do titular no cartão, o do comprador no Pix.
         payer: {
-          email: data.customerEmail,
+          email: buyer.email,
           ...name,
           identification: {
             type: 'CPF',

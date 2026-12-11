@@ -15,7 +15,7 @@ import type {
 import { CONFIRMING_WAIT_MS } from '@/components/Checkout/paymentRefusal'
 import type { CheckoutDeps } from '@/payments/mercadopago/initiatePayment'
 import { PREVIOUS_ATTEMPT_GRACE_MS, settlePayment } from '@/payments/mercadopago/settle'
-import type { Cart, Shipping as ShippingDoc } from '@/payload-types'
+import type { Cart, Shipping as ShippingDoc, User } from '@/payload-types'
 
 import { checkoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
@@ -29,6 +29,9 @@ import { shippingData } from '../helpers/shippingData'
 let payload: Payload
 const startedAt = new Date()
 let productID: number
+/** A cliente logada que paga (compra só com conta, D-0036): dona dos carrinhos dos testes. */
+let buyer: User
+const BUYER_EMAIL = `comprador-${Date.now()}@exemplo.com.br`
 const CPF = '12345678909'
 /** Preço do único produto dos carrinhos daqui. */
 const PRICE_CENTS = 5000
@@ -168,13 +171,18 @@ const adapter = mercadoPagoAdapter({
   checkoutDeps,
 })
 
-async function initiate(
-  paymentData: unknown,
-  items = [{ product: productID, quantity: 2 }],
-  customerEmail = 'cliente@exemplo.com.br',
-) {
-  const cart = await payload.create({ collection: 'carts', data: { items, currency: 'BRL' } })
-  return initiateOn(cart, paymentData, customerEmail)
+async function initiate(paymentData: unknown, items = [{ product: productID, quantity: 2 }]) {
+  const cart = await payload.create({
+    collection: 'carts',
+    data: { customer: buyer.id, items, currency: 'BRL' },
+  })
+  return initiateOn(cart, paymentData)
+}
+
+/** A dona do carrinho, como o login a põe no `req` (com os papéis); sem dona, ninguém logado. */
+async function ownerOf(cart: Cart): Promise<User | null> {
+  const id = typeof cart.customer === 'object' ? cart.customer?.id : cart.customer
+  return id ? payload.findByID({ collection: 'users', id, depth: 0, overrideAccess: true }) : null
 }
 
 /** Token de teste do Turnstile (o `siteverify` falso aceita qualquer um). */
@@ -208,14 +216,19 @@ function withCheckout(paymentData: unknown, seenProductsCents: number): unknown 
 }
 
 /** Nova tentativa de pagamento no mesmo carrinho (cliente apertou "pagar" de novo). */
+/**
+ * O `initiate` do adaptador como o plugin o chama: com a dona do carrinho logada (`user`, por
+ * padrão a do carrinho; `null` = ninguém logado) e o `customerEmail` que o plugin tira dela.
+ */
 async function initiateOn(
   cart: Cart,
   paymentData: unknown,
-  customerEmail = 'cliente@exemplo.com.br',
   headers: Record<string, string> = {},
   billingAddress: unknown = {},
+  user?: User | null,
 ) {
-  const req = await createLocalReq({}, payload)
+  const who = user === undefined ? await ownerOf(cart) : user
+  const req = await createLocalReq(who ? { user: who } : {}, payload)
   req.headers = new Headers(headers)
   // Total dos produtos que a tela mostrou: o do carrinho, ao preço de quando ele foi montado.
   const units = (cart.items ?? []).reduce((sum, item) => sum + item.quantity, 0)
@@ -224,7 +237,7 @@ async function initiateOn(
     data: {
       cart: cart as never,
       currency: 'BRL',
-      customerEmail,
+      customerEmail: who?.email ?? '',
       billingAddress: billingAddress as never,
     },
     req,
@@ -242,6 +255,10 @@ let shippingBefore: ShippingDoc
 
 beforeAll(async () => {
   payload = await getPayload({ config })
+  buyer = await payload.create({
+    collection: 'users',
+    data: { email: BUYER_EMAIL, password: 'senha-de-teste', roles: ['customer'] },
+  })
   // A cotação lê o painel "Frete": CEP de origem e os dois serviços ligados.
   shippingBefore = await payload.findGlobal({ slug: 'shipping', depth: 0, overrideAccess: true })
   await payload.updateGlobal({
@@ -377,7 +394,7 @@ describe('iniciar pagamento no Mercado Pago', () => {
       },
     ])
     expect(body.payer).toMatchObject({
-      email: 'cliente@exemplo.com.br',
+      email: BUYER_EMAIL,
       identification: { type: 'CPF', number: CPF },
     })
     // A validade não vai como data no pedido: a tradução manda a duração (orderMapping.ts),
@@ -487,14 +504,17 @@ describe('iniciar pagamento no Mercado Pago', () => {
   test('endereço de cobrança vindo do navegador não é gravado: o checkout só grava a entrega conferida', async () => {
     const cart = await payload.create({
       collection: 'carts',
-      data: { items: [{ product: productID, quantity: 2 }], currency: 'BRL' },
+      data: { customer: buyer.id, items: [{ product: productID, quantity: 2 }], currency: 'BRL' },
     })
     const { result, txs } = await initiateOn(
       cart,
       PIX,
-      'cliente@exemplo.com.br',
       {},
-      { city: 'Texto qualquer do navegador', addressLine1: 'Rua X', country: 'BR' },
+      {
+        city: 'Texto qualquer do navegador',
+        addressLine1: 'Rua X',
+        country: 'BR',
+      },
     )
     expect(result).toMatchObject({ status: 'pending' })
     expect(JSON.stringify(txs[0]!.billingAddress ?? {})).not.toContain('Texto qualquer')
@@ -623,20 +643,120 @@ describe('iniciar pagamento no Mercado Pago', () => {
     expect(calls).toHaveLength(0)
   })
 
-  test.each([['joao'], ['joao@'], ['']])(
-    'e-mail do comprador inválido (%s): erro em PT-BR apontando o e-mail, nada criado, MP não chamado',
-    async (email) => {
-      const { result, txs } = await initiate(
-        { payment: { method: 'pix' }, payer: { cpf: CPF } },
-        [{ product: productID, quantity: 1 }],
-        email,
-      )
-      expect(result).toMatchObject({ error: true })
-      expect(String(result.message)).toMatch(/e-mail/i)
+  // Compra só com conta (D-0036, R1): quem paga é a cliente logada, com o carrinho da conta.
+  // A recusa vem antes do anti-robô, do frete e do Mercado Pago, e nada é gravado.
+  describe('compra só com conta', () => {
+    const LOGIN = 'Entre na sua conta para finalizar a compra.'
+    const NOT_YOURS = 'Este carrinho não pertence à sua conta.'
+    const person = (roles: User['roles']) =>
+      payload.create({
+        collection: 'users',
+        data: {
+          email: `r1-${Date.now()}-${Math.random()}@exemplo.com.br`,
+          password: 'senha-de-teste',
+          roles,
+        },
+      })
+    const cartOf = (customer?: number) =>
+      payload.create({
+        collection: 'carts',
+        data: {
+          ...(customer ? { customer } : {}),
+          items: [{ product: productID, quantity: 1 }],
+          currency: 'BRL',
+        },
+      })
+    /** Nada aconteceu: sem tentativa, sem Turnstile, sem cotação e sem Mercado Pago. */
+    const nothingDone = (txs: unknown[]) => {
+      expect(txs).toHaveLength(0)
+      expect(siteverified).toHaveLength(0)
+      expect(quoted).toHaveLength(0)
+      expect(calls).toHaveLength(0)
+      expect(gatewayBuilt).toBe(0)
+    }
+
+    test('sem login (carrinho de convidado) → 401 `login`', async () => {
+      const { result, txs } = await initiateOn(await cartOf(), PIX, {}, {}, null)
+      expect(result).toEqual({ error: true, status: 401, message: LOGIN, code: 'login' })
+      nothingDone(txs)
+    })
+
+    test('sem login, com o carrinho de uma conta → 401 `login`', async () => {
+      const { result, txs } = await initiateOn(await cartOf(buyer.id), PIX, {}, {}, null)
+      expect(result).toEqual({ error: true, status: 401, message: LOGIN, code: 'login' })
+      nothingDone(txs)
+    })
+
+    test('logada com o carrinho de convidado (achado pelo segredo) → 403 `conta`', async () => {
+      const { result, txs } = await initiateOn(await cartOf(), PIX, {}, {}, buyer)
+      expect(result).toEqual({ error: true, status: 403, message: NOT_YOURS, code: 'conta' })
+      nothingDone(txs)
+    })
+
+    test('logada com o carrinho de outra conta → 403 `conta`', async () => {
+      const other = await person(['customer'])
+      const { result, txs } = await initiateOn(await cartOf(other.id), PIX, {}, {}, buyer)
+      expect(result).toEqual({ error: true, status: 403, message: NOT_YOURS, code: 'conta' })
+      nothingDone(txs)
+    })
+
+    test('admin sem o papel de cliente, com o carrinho dele → 403 `conta`', async () => {
+      // `admin` só: o 1º usuário do banco já existe (a compradora), então o papel fica o pedido.
+      const admin = await person(['admin'])
+      expect(admin.roles).toEqual(['admin'])
+      const { result, txs } = await initiateOn(await cartOf(admin.id), PIX)
+      expect(result).toEqual({ error: true, status: 403, message: NOT_YOURS, code: 'conta' })
+      nothingDone(txs)
+    })
+
+    test('o e-mail do pedido é o da conta, nunca o que veio no corpo', async () => {
+      const cart = await cartOf(buyer.id)
+      const req = await createLocalReq({ user: buyer }, payload)
+      req.headers = new Headers()
+      req.data = withCheckout(PIX, PRICE_CENTS) as Record<string, unknown>
+      const result = await adapter.initiatePayment({
+        data: {
+          cart: cart as never,
+          currency: 'BRL',
+          customerEmail: 'digitado@exemplo.com.br',
+          billingAddress: {} as never,
+        },
+        req,
+        transactionsSlug: 'transactions',
+      })
+      expect(result).toMatchObject({ status: 'pending' })
+      expect(calls[0]!.body.payer).toMatchObject({ email: BUYER_EMAIL })
+      const [tx] = (
+        await payload.find({
+          collection: 'transactions',
+          depth: 0,
+          where: { cart: { equals: cart.id } },
+        })
+      ).docs
+      expect(tx!.customer).toBe(buyer.id)
+      expect(tx!.customerEmail ?? null).toBeNull()
+    })
+
+    test('a dona trocada entre a conferência e a trava → 403 `conta`, nada criado', async () => {
+      const cart = await cartOf(buyer.id)
+      const other = await person(['customer'])
+      const findOne = payload.db.findOne.bind(payload.db)
+      // Logo depois de `buyerOf` conferir a dona, o carrinho passa para outra conta.
+      vi.spyOn(payload.db, 'findOne').mockImplementationOnce(async (args) => {
+        const found = await findOne(args)
+        await payload.db.updateOne({
+          collection: 'carts',
+          where: { id: { equals: cart.id } },
+          data: { customer: other.id },
+        })
+        return found
+      })
+      const { result, txs } = await initiateOn(cart, PIX, {}, {}, buyer)
+      expect(result).toEqual({ error: true, status: 403, message: NOT_YOURS, code: 'conta' })
       expect(txs).toHaveLength(0)
       expect(calls).toHaveLength(0)
-    },
-  )
+    })
+  })
 
   test('sem estoque: erro em PT-BR, nada criado', async () => {
     const { result, txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } }, [
@@ -1213,7 +1333,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
   test('tentativa anterior recente sem referência (anterior à referência própria) → 409 "em andamento" sem `details`, nada criado', async () => {
     const cart = await payload.create({
       collection: 'carts',
-      data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
+      data: { customer: buyer.id, items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
     })
     const old = await payload.create({
       collection: 'transactions',
@@ -1384,7 +1504,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
   test('tentativa anterior sem referência (anterior à referência própria) → 503, nada criado', async () => {
     const cart = await payload.create({
       collection: 'carts',
-      data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
+      data: { customer: buyer.id, items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
     })
     const old = await payload.create({
       collection: 'transactions',
@@ -1432,7 +1552,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
   test('clique duplo: 2 tentativas ao mesmo tempo no mesmo carrinho, sem tentativa anterior → o MP é chamado 1 vez e a outra recebe 409', async () => {
     const cart = await payload.create({
       collection: 'carts',
-      data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
+      data: { customer: buyer.id, items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
     })
     // Pior caso: as duas leem as tentativas do carrinho antes de qualquer uma criar a sua.
     const find = payload.find.bind(payload)
@@ -2241,7 +2361,7 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
   test('outra aba mostrou um Pix depois da leitura das tentativas → 409 "em andamento" com a referência do Pix dela, nada criado (nunca dois Pix pagáveis)', async () => {
     const cart = await payload.create({
       collection: 'carts',
-      data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
+      data: { customer: buyer.id, items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
     })
     const find = payload.find.bind(payload)
     const otherReference = crypto.randomUUID()
@@ -2330,7 +2450,7 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
     const { contact, delivery } = checkoutData()
     expect(txs[0]!.checkoutFingerprint).toBe(
       checkoutFingerprint({
-        email: 'cliente@exemplo.com.br',
+        email: BUYER_EMAIL,
         contact,
         delivery,
         shipping: { service: 'sedex', cents: 2350, minDays: 3, maxDays: 4 },
@@ -2750,12 +2870,10 @@ describe('entrada do checkout: contato, entrega, frete, Turnstile e CPF do titul
   test('Turnstile: token e IP do pedido vão ao siteverify com o segredo (o IP do proxy, não o forjado)', async () => {
     const cart = await payload.create({
       collection: 'carts',
-      data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
+      data: { customer: buyer.id, items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
     })
     // O 1º item do x-forwarded-for vem do cliente (forjável); o último, do proxy (clientAddress).
-    const { result } = await initiateOn(cart, PIX, undefined, {
-      'x-forwarded-for': '6.6.6.6, 203.0.113.7',
-    })
+    const { result } = await initiateOn(cart, PIX, { 'x-forwarded-for': '6.6.6.6, 203.0.113.7' })
     expect(result).not.toHaveProperty('error')
     expect(siteverified).toEqual([
       { secret: 'segredo-do-teste', response: TURNSTILE_TOKEN, remoteip: '203.0.113.7' },
@@ -2774,7 +2892,7 @@ describe('entrada do checkout: contato, entrega, frete, Turnstile e CPF do titul
     siteverify = answer
     const cart = await payload.create({
       collection: 'carts',
-      data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
+      data: { customer: buyer.id, items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
     })
     const findByID = vi.spyOn(payload, 'findByID')
     const { result, txs } = await initiateOn(cart, PIX)
@@ -3102,7 +3220,7 @@ describe('chamada sem resposta: a marca fica no banco, na própria tentativa', (
    */
   async function initiateOnFreshStore(cart: Cart, paymentData: unknown) {
     const store = mercadoPagoAdapter({ checkoutDeps })
-    const req = await createLocalReq({}, payload)
+    const req = await createLocalReq({ user: buyer }, payload)
     req.headers = new Headers()
     const units = (cart.items ?? []).reduce((sum, item) => sum + item.quantity, 0)
     req.data = withCheckout(paymentData, units * PRICE_CENTS) as Record<string, unknown>
@@ -3110,7 +3228,7 @@ describe('chamada sem resposta: a marca fica no banco, na própria tentativa', (
       data: {
         cart: cart as never,
         currency: 'BRL',
-        customerEmail: 'cliente@exemplo.com.br',
+        customerEmail: buyer.email,
         billingAddress: {} as never,
       },
       req,
@@ -3131,7 +3249,7 @@ describe('chamada sem resposta: a marca fica no banco, na própria tentativa', (
     process.env.MERCADOPAGO_ACCESS_TOKEN = 'TEST-sentinela-nao-real'
     const cart = await payload.create({
       collection: 'carts',
-      data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
+      data: { customer: buyer.id, items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
     })
     /** Chamadas de criação (`POST /v1/orders`) que chegaram ao Mercado Pago falso. */
     const creations: string[] = []
@@ -3215,7 +3333,7 @@ describe('a tentativa pendente é a marca de "em andamento" (D-0049)', () => {
   const newCart = () =>
     payload.create({
       collection: 'carts',
-      data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
+      data: { customer: buyer.id, items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
     })
   /** O anti-robô sem resposta até `release()`: o pedido para antes de tudo no Mercado Pago. */
   function holdTurnstile() {

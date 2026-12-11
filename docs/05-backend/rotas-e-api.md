@@ -59,7 +59,7 @@ Base `/api`, servidos por `src/app/(payload)/api/[...slug]/route.ts`.
 | `POST /api/carts`, `GET /api/carts/:id` | Provider do plugin | `cart` (criar) | Segredo do convidado no cabeçalho `X-Cart-Secret` |
 | `POST /api/carts/:id/add-item`, `update-item`, `remove-item`, `clear` | Provider do plugin | `cart` | Envelopados por `lockCartEdits` |
 | `POST /api/carts/:id/merge` | Provider, no login | `cart` | Envelopado por `refuseMergeWithPayment` |
-| `POST /api/payments/mercadopago/initiate` | Tela de pagamento (`src/components/Checkout/api.ts`) | `payment`, antes de ler o corpo (`guardInitiate`) | Ver [pedido e pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md) |
+| `POST /api/payments/mercadopago/initiate` | Tela de pagamento (`src/components/Checkout/api.ts`) | `payment`, antes de ler o corpo (`guardInitiate`) | Cliente logada, com o carrinho da conta (D-0036). Ver [pedido e pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md) |
 | `POST /api/payments/mercadopago/confirm-order` | Ninguém | `api` | Nunca cria pedido: o adaptador lança `PaymentError` 409, mas o endpoint do plugin troca por 500 "Error confirming order." (antes disso, 400 ou 404 nas conferências do plugin) |
 | `POST /api/payments/mercadopago/webhooks` | Mercado Pago | Nenhum (assinatura e janela de tempo próprias) | Ver [Mercado Pago](../06-integracoes/mercado-pago.md) |
 | `/api/users/*` (login, logout, `me`, criar conta, mudar a conta, esqueci a senha) | Telas de conta | `login` e `loginEmail` (IP + e-mail) no login, `signup` no cadastro, `forgotPassword`; o admin criando conta no painel não conta | Padrão do Payload, com a regra da senha ([segurança](../03-arquitetura/seguranca.md)); telas do template, a refazer na etapa 13 |

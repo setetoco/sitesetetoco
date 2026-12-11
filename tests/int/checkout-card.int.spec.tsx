@@ -8,6 +8,7 @@ import type { CardPaymentSettings } from '@/components/Checkout/useMercadoPago'
 import type { CartLineData } from '@/lib/cart/lines'
 import { cardRejectionMessage } from '@/lib/checkout/cardMessages'
 import type { CheckoutContact, CheckoutDelivery } from '@/lib/checkout/contract'
+import { CHECK_WINDOW_MS, PAYMENT_DEADLINE_MS } from '@/lib/checkout/deadline'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { installmentPlan } from '@/lib/payment'
 import { TURNSTILE_TEST_SITE_KEY } from '@/lib/turnstile'
@@ -1673,8 +1674,11 @@ describe('CardPanel — envio', () => {
         expect(router.replace).toHaveBeenCalledWith('/checkout/confirmacao/ref-pix-pago')
       })
 
-      test('"Conferir" sem tentativa: repete por 10 s antes de concluir; depois, "Não encontramos pagamento" e o Brick de volta', async () => {
+      // A resposta perdida no prazo da tela (100 s): o servidor já passou do corte dele
+      // (`ATTEMPT_CUTOFF_MS`), e 10 s de perguntas bastam.
+      test('"Conferir" sem tentativa, com a resposta perdida no prazo da tela: repete por 10 s antes de concluir; depois, "Não encontramos pagamento" e o Brick de volta', async () => {
         await lost()
+        await advance(PAYMENT_DEADLINE_MS)
         await clickConferir()
         await advance(9_999)
         expect(cardPanel()!.textContent).not.toContain(NOT_FOUND)
@@ -1685,6 +1689,36 @@ describe('CardPanel — envio', () => {
         expect(brickPlace()).not.toBeNull()
         expect(api.attempt.mock.calls.length).toBeGreaterThanOrEqual(5)
         expect(guard.paying.at(-1)).toBe(false)
+      })
+
+      // Revisão do passo 1.2: a resposta perdida cedo (rede caída aos 3 s) com o pedido ainda no
+      // servidor, que pode criar a tentativa até `ATTEMPT_CUTOFF_MS` depois da chegada. O
+      // "Conferir" não conclui "não encontramos" antes de o servidor não poder mais criá-la.
+      test('"Conferir" logo depois da resposta perdida: segue perguntando até o prazo da tela mais 10 s do envio; só então "Não encontramos pagamento"', async () => {
+        await lost()
+        await clickConferir()
+        await advance(CHECK_WINDOW_MS)
+        expect(cardPanel()!.textContent).not.toContain(NOT_FOUND)
+        await advance(PAYMENT_DEADLINE_MS - 2 * CHECK_WINDOW_MS)
+        expect(cardPanel()!.textContent).not.toContain(NOT_FOUND)
+        expect(brickPlace()).toBeNull()
+        expect(cardPanel()!.querySelector('button[aria-busy="true"]')).not.toBeNull()
+        // A tentativa do clique aparece no fim: a tela a acompanha, nunca "não encontramos".
+        api.attempt.mockResolvedValue({ estado: 'encontrada', reference: 'ref-tardia' })
+        await advance(2_000)
+        expect(cardPanel()!.textContent).toContain(CONFIRMING)
+        expect(cardPanel()!.textContent).not.toContain(NOT_FOUND)
+      })
+
+      test('"Conferir" logo depois da resposta perdida e nada no servidor: "Não encontramos pagamento" só depois do prazo da tela mais 10 s do envio', async () => {
+        await lost()
+        await clickConferir()
+        await advance(PAYMENT_DEADLINE_MS + CHECK_WINDOW_MS - 2_500)
+        expect(cardPanel()!.textContent).not.toContain(NOT_FOUND)
+        await advance(2_500)
+        await advance(0)
+        expect(focusedText()).toBe(NOT_FOUND)
+        expect(brickPlace()).not.toBeNull()
       })
 
       test('"Conferir" que não alcança o servidor: a mesma mensagem e o "Conferir" de novo (nunca conclui nada)', async () => {

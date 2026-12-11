@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { quoteCart } from '@/lib/shipping/quote'
 import { turnstileEnv } from '@/lib/turnstile'
 import { shippingSettingsData } from '@/endpoints/seed'
-import type { Cart, Shipping } from '@/payload-types'
+import type { Cart, Shipping, User } from '@/payload-types'
 import config from '@/payload.config'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
@@ -44,6 +44,12 @@ const savedSecret = process.env.MERCADOPAGO_WEBHOOK_SECRET
 let payload: Payload
 let savedShipping: Shipping | undefined
 let productID: number
+/**
+ * A cliente logada que paga (compra só com conta, D-0036): o e-mail dela é o `payer.email`.
+ * Pagador diferente da conta vendedora; a Orders aceita qualquer e-mail válido (medido em
+ * 05/12/2026 com a conta vendedor de teste).
+ */
+let buyer: User
 /** Frete do Melhor Envio falso (`fakeShippingRoutes`) para o endereço do `checkoutData` (SEDEX, 1 unidade). */
 let shippingCents: number
 const startedAt = new Date()
@@ -104,9 +110,9 @@ async function pay(
     opts.cart ??
     (await payload.create({
       collection: 'carts',
-      data: { items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
+      data: { customer: buyer.id, items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
     }))
-  const req = await createLocalReq({}, payload)
+  const req = await createLocalReq({ user: buyer }, payload)
   const { contact, delivery } = checkoutData()
   req.data = {
     payment: payment.method === 'card' ? { ...payment, holderCpf: CPF } : payment,
@@ -122,9 +128,7 @@ async function pay(
     data: {
       cart: cart as never,
       currency: 'BRL',
-      // Pagador diferente da conta vendedora. A Orders aceita qualquer e-mail válido
-      // (medido em 05/12/2026 com a conta vendedor de teste).
-      customerEmail: `comprador-${Date.now()}@gmail.com`,
+      customerEmail: buyer.email,
       billingAddress: {} as never,
     },
     req,
@@ -158,6 +162,14 @@ beforeAll(async () => {
   }
   await assertMercadoPagoTestAccount(process.env.MERCADOPAGO_ACCESS_TOKEN.trim())
   payload = await getPayload({ config })
+  buyer = await payload.create({
+    collection: 'users',
+    data: {
+      email: `comprador-${Date.now()}@gmail.com`,
+      password: 'senha-de-teste',
+      roles: ['customer'],
+    },
+  })
   // O frete falso só cota a partir da origem do seed: o global "Frete" do banco de teste é
   // gravado com ela aqui (o seed do e2e pode não ter rodado) e volta ao que era no fim, se já
   // existia (o Payload não apaga um global: sem ele antes, ficam os valores do seed).

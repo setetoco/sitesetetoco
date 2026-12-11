@@ -55,17 +55,20 @@ sequenceDiagram
   participant DB as Banco
   participant MP as Mercado Pago
   T->>S: POST initiate (carrinho, entrega, contato, frete visto, total visto, clique, token anti-robô)
-  S->>S: valida o corpo (Zod) e o e-mail
+  S->>DB: a cliente logada e o carrinho da conta dela (buyerOf); senão 401 login ou 403 conta
+  S->>S: valida o corpo (Zod)
   S->>S: confere o Turnstile
   S->>DB: produtos e preços do banco (cartCharge)
   S->>S: total diferente do visto? 409 total_mudou
   S->>S: recota o frete (shippingForCharge)
   S->>MP: resolve as tentativas anteriores do carrinho (settlePreviousAttempts)
-  S->>DB: trava o carrinho e cria a tentativa pending, até ATTEMPT_CUTOFF_MS da chegada (createAttempt)
+  S->>DB: trava o carrinho, confere a dona de novo e cria a tentativa pending, até ATTEMPT_CUTOFF_MS da chegada (createAttempt)
   S->>MP: cria a order (chave de idempotência = referência)
   S->>DB: grava o id do pagamento, só se ainda pending (updatePending)
   S-->>T: referência, status e, no Pix, o QR
 ```
+
+Quem paga é a cliente logada, com o carrinho da conta dela (compra só com conta, D-0036): a tentativa grava a conta (`customer`), e o e-mail do pedido, da impressão digital do checkout e do `payer.email` é o da conta; o `customerEmail` do corpo não conta. As rotas `/checkout/pix-aberto` e `/checkout/tentativa` ainda aceitam o segredo do convidado (sem tentativa possível, não acham nada); saem com as telas da conta (P-1152).
 
 ### O que o `initiate` devolve
 
@@ -75,7 +78,9 @@ Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code
 | --- | --- | --- |
 | Passou do limite por IP (`payment`), antes de ler o corpo | 429 | — |
 | Corpo acima de 16 KB | 413 | — |
-| Corpo inválido, e-mail inválido, carrinho vazio, quantidade inválida, variação não escolhida ou parcelas indisponíveis | 400 | — |
+| Sem login (compra só com conta, D-0036) | 401 | `login` |
+| Conta sem o papel de cliente, ou carrinho de outra conta ou de convidado (antes do anti-robô e de novo com a linha travada) | 403 | `conta` |
+| Corpo inválido, carrinho vazio, quantidade inválida, variação não escolhida ou parcelas indisponíveis | 400 | — |
 | Carrinho não encontrado | 404 | — |
 | Anti-robô recusou | 403 | `turnstile` |
 | Outra tentativa do carrinho em andamento (a tentativa pendente é a marca, D-0049) | 409 | `em_andamento` |
@@ -159,7 +164,7 @@ As marcas ficam em `src/lib/orderIssue.ts` e aparecem no topo do pedido no paine
 | --- | --- | --- |
 | Espera da tela pelo `initiate` | 100 s | `PAYMENT_DEADLINE_MS` em `src/lib/checkout/deadline.ts` |
 | Último momento para criar a tentativa, contado da chegada do pedido | 90 s | `ATTEMPT_CUTOFF_MS` |
-| "Conferir" da tela sem achar nada, antes de concluir | 10 s | `CHECK_WINDOW_MS` |
+| "Conferir" da tela sem achar nada, antes de concluir | 10 s no mínimo, e nunca antes de 110 s do envio do clique (o servidor cria a tentativa até 90 s da chegada) | `CHECK_WINDOW_MS`, `PAYMENT_DEADLINE_MS`, `markSent` em `src/components/Checkout/attemptCheck.ts` |
 | Criar order (3 chamadas de 7 s) | até 25 s | `CREATE_BUDGET_MS` em `src/payments/mercadopago/client.ts` |
 | Ler ou buscar order | até 21 s | `READ_BUDGET_MS` |
 | Cancelar order | até 10 s | `CANCEL_BUDGET_MS` |

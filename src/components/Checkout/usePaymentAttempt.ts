@@ -8,6 +8,7 @@ import { orderTotals } from '@/lib/payment'
 import type { Cart } from '@/payload-types'
 
 import { initiateCheckoutPayment, type InitiateInput, type InitiateOutcome } from './api'
+import { markSent } from './attemptCheck'
 import { sameShipping, useCheckoutState } from './CheckoutState'
 import { BLOCKED, GENERIC, paymentRefusal, productsChangedMessage, ROBOT } from './paymentRefusal'
 import { useDeviceId } from './useDeviceId'
@@ -143,6 +144,7 @@ export function usePaymentAttempt({
     beforeSend?.()
     // Um código por clique (G10a-2): fica na tentativa, e o "Conferir" pergunta por ele.
     const click = crypto.randomUUID()
+    markSent(click)
     const outcome = await initiateCheckoutPayment({
       cartID,
       secret: cartSecret(),

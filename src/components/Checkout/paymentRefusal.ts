@@ -25,7 +25,7 @@ export const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de n
 /** Textos do G10a-2, aprovados pelo dono (03 e 07/12/2026). */
 /** O "Pagar" do cartão sem resposta: não se sabe se cobrou (com "Conferir", nunca o Brick). */
 export const LOST = 'Não conseguimos confirmar se o pagamento passou. Não pague de novo.'
-/** O "Conferir" não achou a tentativa do clique nem o pedido em andamento. */
+/** O "Conferir" não achou a tentativa do clique até o servidor não poder mais criá-la (`attemptCheck.ts`). */
 export const NOT_FOUND = 'Não encontramos pagamento nesta compra. Você pode tentar de novo.'
 /**
  * A tentativa fechada sem nada no Mercado Pago (`sem_cobranca`): não é recusa (texto do dono,

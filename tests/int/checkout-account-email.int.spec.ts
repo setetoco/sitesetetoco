@@ -12,16 +12,17 @@ import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
 
 /**
- * Logada, o pedido usa o e-mail da conta (decisão do dono, 07/12/2026: a Entrega trocar o
- * e-mail digitado pelo da conta não é defeito): o plugin cobra no `user.email` e ignora o
- * `customerEmail` do corpo. Prova pela rota de verdade (config da loja): um e-mail digitado
- * inválido, que o adaptador recusa antes do anti-robô, não pesa para a logada (o pedido chega
- * ao Turnstile); para a convidada, o mesmo corpo é recusado. O Mercado Pago nunca é chamado.
+ * Compra só com conta (D-0036): o pedido usa o e-mail da conta (decisão do dono, 07/12/2026: a
+ * Entrega trocar o e-mail digitado pelo da conta não é defeito) e ignora o `customerEmail` do
+ * corpo. Prova pela rota de verdade (config da loja): um e-mail digitado inválido não pesa para
+ * a logada (o pedido chega ao Turnstile); sem login, com o carrinho de outra pessoa ou sem o
+ * papel de cliente, a recusa vem antes do anti-robô. O Mercado Pago nunca é chamado.
  */
 const URL = 'http://localhost:3000/api/payments/mercadopago/initiate'
 const PASSWORD = 'senha-de-teste-123'
 const TYPED = 'nao-e-um-email'
-const INVALID_EMAIL = 'Informe um e-mail válido para receber o pedido.'
+const LOGIN = 'Entre na sua conta para finalizar a compra.'
+const NOT_YOURS = 'Este carrinho não pertence à sua conta.'
 
 describe('POST /api/payments/mercadopago/initiate: a logada paga com o e-mail da conta', () => {
   let payload: Payload
@@ -31,19 +32,21 @@ describe('POST /api/payments/mercadopago/initiate: a logada paga com o e-mail da
   let guestCart: Cart
   let guestSecret: string
   let token: string
+  let adminCart: Cart
+  let adminToken: string
   const savedToken = process.env.MERCADOPAGO_ACCESS_TOKEN
 
   beforeAll(async () => {
     payload = await getPayload({ config })
     // O admin nasce antes: num banco vazio o primeiro usuário vira admin.
-    await payload.create({
+    const adminEmail = `email-conta-admin-${stamp}@exemplo.com.br`
+    const admin = await payload.create({
       collection: 'users',
-      data: {
-        email: `email-conta-admin-${stamp}@exemplo.com.br`,
-        password: PASSWORD,
-        roles: ['admin'],
-      },
+      data: { email: adminEmail, password: PASSWORD, roles: ['admin'] },
     })
+    adminToken = (
+      await payload.login({ collection: 'users', data: { email: adminEmail, password: PASSWORD } })
+    ).token!
     const email = `email-conta-${stamp}@exemplo.com.br`
     const user = await payload.create({
       collection: 'users',
@@ -72,6 +75,10 @@ describe('POST /api/payments/mercadopago/initiate: a logada paga com o e-mail da
       data: { items, currency: 'BRL', customer: user.id },
     })
     guestCart = await payload.create({ collection: 'carts', data: { items, currency: 'BRL' } })
+    adminCart = await payload.create({
+      collection: 'carts',
+      data: { items, currency: 'BRL', customer: admin.id },
+    })
     // O segredo do convidado só sai na criação (afterRead do plugin) ou direto do banco.
     guestSecret =
       guestCart.secret ??
@@ -131,10 +138,46 @@ describe('POST /api/payments/mercadopago/initiate: a logada paga com o e-mail da
     expect(created).not.toHaveBeenCalled()
   })
 
-  test('convidada (o controle): o mesmo e-mail digitado é o do pedido, e é recusado antes do anti-robô', async () => {
+  // Compra só com conta (D-0036, R1): sem login, o pagamento nem começa; o anti-robô e o
+  // Mercado Pago não são chamados. O plugin responde 200 com o erro no corpo (`status`), como
+  // em toda recusa do pagamento.
+  test('convidada (sem login), mesmo com o segredo do carrinho: 401 "entre na sua conta", antes do anti-robô', async () => {
     const { fetched, created } = watch()
     const response = await send(body(guestCart, { secret: guestSecret }))
-    expect(await response.json()).toMatchObject({ error: true, message: INVALID_EMAIL })
+    expect(await response.json()).toMatchObject({
+      error: true,
+      status: 401,
+      code: 'login',
+      message: LOGIN,
+    })
+    expect(fetched).not.toHaveBeenCalled()
+    expect(created).not.toHaveBeenCalled()
+  })
+
+  test('logada pagando o carrinho de convidado (pelo segredo): 403, antes do anti-robô', async () => {
+    const { fetched, created } = watch()
+    const response = await send(body(guestCart, { secret: guestSecret }), {
+      Authorization: `JWT ${token}`,
+    })
+    expect(await response.json()).toMatchObject({
+      error: true,
+      status: 403,
+      code: 'conta',
+      message: NOT_YOURS,
+    })
+    expect(fetched).not.toHaveBeenCalled()
+    expect(created).not.toHaveBeenCalled()
+  })
+
+  test('admin sem o papel de cliente, com o próprio carrinho: 403, antes do anti-robô', async () => {
+    const { fetched, created } = watch()
+    const response = await send(body(adminCart), { Authorization: `JWT ${adminToken}` })
+    expect(await response.json()).toMatchObject({
+      error: true,
+      status: 403,
+      code: 'conta',
+      message: NOT_YOURS,
+    })
     expect(fetched).not.toHaveBeenCalled()
     expect(created).not.toHaveBeenCalled()
   })

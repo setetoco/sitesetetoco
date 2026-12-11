@@ -196,7 +196,8 @@ describe('POST /api/payments/mercadopago/initiate de verdade (config da loja)', 
   let payload: Payload
   const startedAt = new Date()
   let cart: Cart
-  let secret: string
+  /** A cliente logada (compra só com conta, D-0036): o carrinho é o da conta dela. */
+  let token: string
   const savedToken = process.env.MERCADOPAGO_ACCESS_TOKEN
 
   beforeAll(async () => {
@@ -216,15 +217,17 @@ describe('POST /api/payments/mercadopago/initiate de verdade (config da loja)', 
       },
       context: { disableRevalidate: true },
     })
+    const email = `teto-do-corpo-${startedAt.getTime()}@exemplo.com.br`
+    const password = 'senha-de-teste-123'
+    const user = await payload.create({
+      collection: 'users',
+      data: { email, password, roles: ['customer'] },
+    })
+    token = (await payload.login({ collection: 'users', data: { email, password } })).token!
     cart = await payload.create({
       collection: 'carts',
-      data: { items: [{ product: product.id, quantity: 1 }], currency: 'BRL' },
+      data: { customer: user.id, items: [{ product: product.id, quantity: 1 }], currency: 'BRL' },
     })
-    // O segredo do convidado só sai na criação (afterRead do plugin) ou direto do banco.
-    secret =
-      cart.secret ??
-      (await payload.db.findOne<Cart>({ collection: 'carts', where: { id: { equals: cart.id } } }))!
-        .secret!
     process.env.MERCADOPAGO_ACCESS_TOKEN = 'TEST-sentinela-nao-real'
   })
   afterEach(() => vi.restoreAllMocks())
@@ -238,9 +241,7 @@ describe('POST /api/payments/mercadopago/initiate de verdade (config da loja)', 
     const { contact, delivery, shipping } = checkoutData()
     return {
       cartID: cart.id,
-      secret,
       currency: 'BRL',
-      customerEmail: 'cliente@exemplo.com.br',
       payment: { method: 'pix' },
       payer: { cpf: BUYER_CPF },
       contact,
@@ -260,7 +261,7 @@ describe('POST /api/payments/mercadopago/initiate de verdade (config da loja)', 
     return { fetched, created }
   }
   const send = (body: BodyInit, headers: Record<string, string> = {}) =>
-    handleEndpoints({ config, request: post(body, headers) })
+    handleEndpoints({ config, request: post(body, { Authorization: `JWT ${token}`, ...headers }) })
 
   test.each([
     ['sem Content-Length', {}],
@@ -286,7 +287,7 @@ describe('POST /api/payments/mercadopago/initiate de verdade (config da loja)', 
     const { fetched, created } = watch()
     const response = await send(padded(valid(), MAX_JSON_BODY_BYTES))
     expect(response.status).toBe(200)
-    // Passou pelo teto, pelo plugin (carrinho achado pelo segredo do corpo) e pelo Zod.
+    // Passou pelo teto, pelo plugin (carrinho da conta logada), pela conta e pelo Zod.
     expect(await response.json()).toMatchObject({ error: true, status: 403, code: 'turnstile' })
     expect(fetched).toHaveBeenCalledTimes(1)
     expect(created).not.toHaveBeenCalled()
