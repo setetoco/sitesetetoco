@@ -1,6 +1,5 @@
 import type { PaymentAdapter } from '@payloadcms/plugin-ecommerce/types'
 
-import { brand } from '@/lib/brand'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
 import { shippingDays, shippingForCharge } from '@/lib/checkout/shippingCharge'
 import { PAYMENT } from '@/lib/payment'
@@ -10,10 +9,10 @@ import { clientAddress } from '@/lib/rateLimit/clientIp'
 import { verifyTurnstile } from '@/lib/turnstile'
 
 import { cartCharge, chargeFor, PaymentError } from './amount'
-import type { MercadoPagoGateway, GatewayCreateInput } from './client'
+import type { MercadoPagoGateway } from './client'
 import { buyerOf, createAttempt } from './initiate/attempt'
 import { INVALID_INPUT, inputSchema, ROBOT } from './initiate/input'
-import { mercadoPagoDate, MP_CATEGORY, shippingItems, splitName } from './initiate/orderBody'
+import { mercadoPagoDate, orderBody } from './initiate/orderBody'
 import { CONFIRMING, settlePreviousAttempts, totalChanged } from './initiate/previousAttempts'
 import { closedStatus, updatePending } from './settle'
 
@@ -162,62 +161,18 @@ export const initiatePayment =
         payment.method === 'pix'
           ? mercadoPagoDate(new Date(Date.now() + PAYMENT.pixExpirationMinutes * 60_000))
           : undefined
-      const name = splitName(contact.name)
-      const body: GatewayCreateInput = {
-        transaction_amount: amountCents / 100,
-        description: `Compra na ${brand.name}`,
-        external_reference: reference,
-        // Qualidade do MP: nome na fatura (menos contestação); itens, comprador e entrega
-        // (antifraude aprova mais). O frete já está no `transaction_amount` (`chargeFor`).
-        statement_descriptor: brand.statementDescriptor,
-        additional_info: {
-          items: [
-            ...items.map((i) => ({
-              id: String(i.variant ?? i.product),
-              title: i.title,
-              quantity: i.quantity,
-              unit_price: i.unitCents / 100,
-              category_id: MP_CATEGORY,
-            })),
-            ...shippingItems(shipping.service, shipping.cents),
-          ],
-          payer: {
-            ...name,
-            // Celular com DDD (11 dígitos, `mobilePhoneSchema`): DDD + número.
-            phone: { area_code: contact.phone.slice(0, 2), number: contact.phone.slice(2) },
-            address: {
-              zip_code: delivery.postalCode,
-              street_name: delivery.street,
-              street_number: delivery.number,
-            },
-          },
-          // Complemento é texto livre: não vira `floor`/`apartment`.
-          shipments: {
-            receiver_address: {
-              zip_code: delivery.postalCode,
-              street_name: delivery.street,
-              street_number: delivery.number,
-              city_name: delivery.city,
-              state_name: delivery.state,
-            },
-          },
-        },
+      const body = orderBody({
+        reference,
+        amountCents,
         installments,
-        // CPF de quem paga: o do titular no cartão, o do comprador no Pix.
-        payer: {
-          email: buyer.email,
-          ...name,
-          identification: {
-            type: 'CPF',
-            number: payment.method === 'card' ? payment.holderCpf : payer.cpf,
-          },
-        },
-        // A validade do Pix vai como duração, na tradução (orderMapping.ts); o emissor do
-        // cartão não tem campo na API de Orders.
-        ...(payment.method === 'pix'
-          ? { payment_method_id: 'pix' }
-          : { payment_method_id: payment.paymentMethodID, token: payment.token }),
-      }
+        items,
+        shipping,
+        contact,
+        delivery,
+        email: buyer.email,
+        payment,
+        payerCpf: payer.cpf,
+      })
       // Chave de idempotência = referência: o SDK repete a mesma chamada com a mesma chave.
       paymentSent = true
       const created = await client.createPayment(body, reference, {
