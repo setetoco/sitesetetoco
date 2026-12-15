@@ -18,6 +18,7 @@ function fakeActions(overrides: Partial<Actions> = {}): Actions {
     increment: vi.fn(async () => true),
     decrement: vi.fn(async () => true),
     remove: vi.fn(async () => true),
+    reread: vi.fn(async () => undefined),
     pending: false,
     stock: undefined,
     state: 'ready',

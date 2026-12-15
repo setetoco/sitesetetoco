@@ -18,6 +18,7 @@ type Guard = {
   status: 'checking' | 'ready' | 'error'
   lines: CartLineData[]
   signingIn?: boolean
+  reread?: () => Promise<void>
 }
 
 const guard = vi.hoisted(() => ({
@@ -59,16 +60,19 @@ const form = vi.hoisted(() => ({
   quoting: null as ((quoting: boolean) => void) | null,
   holdRestore: false,
   restore: null as (() => void) | null,
+  stale: undefined as (() => Promise<void>) | undefined,
 }))
 vi.mock('@/components/Checkout/DeliveryForm', async () => {
   const { useEffect, useState } = await import('react')
   function FakeDeliveryForm({
     lines,
+    onStaleItems,
     onShippingChange,
     onQuotingChange,
     onRestored,
   }: {
     lines: CartLineData[]
+    onStaleItems?: () => Promise<void>
     onShippingChange?: (shipping: Shipping) => void
     onQuotingChange?: (quoting: boolean) => void
     onRestored?: () => void
@@ -82,6 +86,7 @@ vi.mock('@/components/Checkout/DeliveryForm', async () => {
     form.emit = onShippingChange ?? null
     form.quoting = onQuotingChange ?? null
     form.restore = onRestored ?? null
+    form.stale = onStaleItems
     useEffect(() => {
       if (!form.holdRestore) onRestored?.()
     }, [onRestored])
@@ -285,6 +290,14 @@ describe('DeliveryStep — a conta', () => {
 })
 
 describe('DeliveryStep — frete no resumo', () => {
+  // P-1118: o frete que recusa os itens relê o carrinho pela guarda (o `useCartActions` da tela).
+  test('o formulário recebe a releitura do carrinho da guarda (`onStaleItems`)', () => {
+    const reread = vi.fn(async () => undefined)
+    guard.current = { status: 'ready', lines: LINES, reread }
+    renderStep()
+    expect(form.stale).toBe(reread)
+  })
+
   test('a escolha do frete chega ao resumo; null volta a "A escolher"', () => {
     guard.current = { status: 'ready', lines: LINES }
     renderStep()

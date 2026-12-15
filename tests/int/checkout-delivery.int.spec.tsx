@@ -2308,6 +2308,21 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     expect(onShippingChange).toHaveBeenCalledTimes(3)
   })
 
+  // P-1118: o frete que recusa os itens (400 `itens`) pede a releitura do carrinho a quem monta o
+  // formulário (a guarda), e não mostra "Tentar de novo" com os mesmos itens enquanto relê.
+  test('onStaleItems: a cotação recusada pelos itens pede a releitura do carrinho', async () => {
+    const onStaleItems = vi.fn(async () => undefined)
+    route.mockResolvedValue({ status: 400, body: { erro: 'itens' } })
+    render(
+      <CheckoutStateProvider>
+        <DeliveryForm lines={LINES} onStaleItems={onStaleItems} />
+      </CheckoutStateProvider>,
+    )
+    typeCep('01310100')
+    await waitFor(() => expect(onStaleItems).toHaveBeenCalledOnce())
+    expect(route).toHaveBeenCalledOnce()
+  })
+
   // Rodada 11B: o resumo não anuncia o Total enquanto a cotação de um CEP novo roda.
   test('onQuotingChange: true enquanto a cotação de um CEP novo (ou o "Tentar de novo") roda, false com a resposta', async () => {
     const onQuotingChange = vi.fn()

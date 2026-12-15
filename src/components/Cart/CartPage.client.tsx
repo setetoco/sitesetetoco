@@ -113,7 +113,8 @@ export function CartPage({ categories }: { categories: CategoryLink[] }) {
   const { shown, listRef, headingRef, onRemoved } = useCartRemoval(lines, actions)
   const { count, subtotalCents, canCheckout } = cartSummary(shown)
   // Cota só as linhas vendáveis; recota quando elas mudam (spec do frete, "Como funciona" 5).
-  const shippingQuote = useShippingQuote(shown)
+  // O frete que recusa os itens (um saiu de venda ou do estoque) relê o carrinho (P-1118).
+  const shippingQuote = useShippingQuote(shown, { onStaleItems: actions.reread })
 
   return (
     <>

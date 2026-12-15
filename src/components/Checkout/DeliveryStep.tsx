@@ -147,7 +147,7 @@ function DeliverySkeleton() {
  *   são do cliente e anunciam.
  */
 export function DeliveryStep() {
-  const { status: guard, lines, signingIn } = useCheckoutGuard('entrega')
+  const { status: guard, lines, signingIn, reread } = useCheckoutGuard('entrega')
   // Só compra quem tem conta (D-0036): sem login, o bloco da conta no lugar do formulário.
   const { user } = useAuth()
   const status = guard === 'ready' && user === undefined ? 'checking' : guard
@@ -189,6 +189,7 @@ export function DeliveryStep() {
                 ) : (
                   <DeliveryForm
                     lines={lines}
+                    onStaleItems={reread}
                     onShippingChange={setShipping}
                     onQuotingChange={setQuoting}
                     onRestored={markRestored}

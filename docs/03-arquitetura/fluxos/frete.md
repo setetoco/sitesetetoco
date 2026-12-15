@@ -34,7 +34,7 @@ flowchart TD
 | --- | --- | --- |
 | Opções | 200 | Cotou; lista vazia = "não entregamos neste CEP" |
 | `cep` | 400 | CEP fora do formato |
-| `itens` | 400 | Corpo inválido ou nenhum item cotável |
+| `itens` | 400 | Corpo inválido ou nenhum item cotável. A tela relê o carrinho e o estoque e recota sozinha (P-1118; [tela do carrinho](../../04-frontend/telas/carrinho.md)) |
 | `naoEncontrado` | 404 | ViaCEP não tem o CEP e o Melhor Envio não deu opção |
 | `indisponivel` | 503 | Melhor Envio fora, sem CEP de origem, ou item sem peso ou medidas |
 | A frase do limite | 429 | Passou do limite por IP (`shipping` em `src/lib/rateLimit/index.ts`), antes de ler o corpo |

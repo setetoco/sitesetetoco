@@ -12,7 +12,7 @@ Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = 
 | Etapa | Pendências | Bloqueiam o lançamento |
 | --- | --- | --- |
 | 11 Checkout (fechamento) | 5 (1 feita) | — |
-| 11.1 Organização do checkout e checkout novo | 74 (31 feitas, descartadas ou em parte) | 1 (P-1156) |
+| 11.1 Organização do checkout e checkout novo | 74 (32 feitas, descartadas ou em parte) | 1 (P-1156) |
 | 12 E-mails de pedido | 8 | 1 (P-1201) |
 | 13 Conta do cliente | 20 (2 feitas) | — |
 | 14 Admin | 16 (2 feitas) | — |
@@ -53,7 +53,7 @@ Detalhe, tabelas de itens e regras no [plano da etapa 11.1](../historico/superpo
 | P-1115 | Dividir os 4 arquivos de teste grandes (mesma contagem de testes antes e depois) | 4 |
 | P-1116 | G12: comentários e docs do checkout; os Minors adiados no fechamento da etapa 11 | 5 e seguintes |
 | P-1117 | Regra repetida (revisão da camada 4, 08/12/2026): a busca da "compra que vale" (1ª tentativa paga que não é `DOUBLE_PAYMENT`) em `checkout/tentativa/route.ts` e `settle.ts` (`firstPurchase`); o acesso ao carrinho pelo dono em `pix-aberto` e `tentativa`; o subtotal em `settle.ts` (`subtotalOf`) e `cartSubtotal.ts`. Uma função só em `src/lib/checkout/` para cada | — |
-| P-1118 | Frete recusado com 400 `itens` (item saiu de venda ou do estoque entre a tela e a cotação): o carrinho e a Entrega mostram "indisponível" e "Tentar de novo" repete o mesmo pedido. Ler de novo o carrinho e o estoque e recotar sozinho. O hook é dividido com a Entrega do checkout (`src/components/Shipping/useShippingQuoteFor.ts`, `src/components/Cart/useCartActions.ts`) | — |
+| P-1118 | ~~Frete recusado com 400 `itens`~~ **feito** (passo 4.3 do checkout, 15/12/2026): o `useShippingQuoteFor` pede a releitura do carrinho e do estoque (`onStaleItems`: o `reread` do `useCartActions`, pela página do carrinho e pela guarda da Entrega), uma vez por tentativa e itens, e recota sozinho com as linhas de agora; sem mudança, o erro e "Tentar de novo" relê outra vez. Antes: o carrinho e a Entrega mostravam "indisponível" e "Tentar de novo" repetia o mesmo pedido | `src/components/Shipping/useShippingQuoteFor.ts`, `src/components/Cart/useCartActions.ts` | — |
 
 ### Checkout novo: requisitos e riscos (preparação de 09 e 10/12/2026)
 

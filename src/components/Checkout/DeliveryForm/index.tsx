@@ -115,12 +115,15 @@ import { useShippingChoice } from './useShippingChoice'
  */
 export function DeliveryForm({
   lines,
+  onStaleItems,
   onShippingChange,
   onQuotingChange,
   onRestored,
   loadingAnnounced = false,
 }: {
   lines: CartLineData[]
+  /** Lê de novo o carrinho e o estoque quando o frete recusa os itens (P-1118). */
+  onStaleItems?: () => Promise<void>
   onShippingChange?: (shipping: { name: string; cents: number } | null) => void
   onQuotingChange?: (quoting: boolean) => void
   onRestored?: () => void
@@ -171,7 +174,9 @@ export function DeliveryForm({
       return parsed.success ? parsed.data : null
     },
   })
-  const { view, canQuote, servico, choose, retry } = useShippingQuoteFor(cep, lines)
+  const { view, canQuote, servico, choose, retry } = useShippingQuoteFor(cep, lines, {
+    onStaleItems,
+  })
 
   /** O CEP com que a tela abriu (o do estado ou o do carrinho; vazio sem nenhum). */
   const openingCepRef = useRef('')

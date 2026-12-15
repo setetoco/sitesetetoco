@@ -1054,3 +1054,52 @@ describe('CartPage — o carrinho de convidado já comprado sai do navegador', (
     expect(screen.queryByText(PURCHASED_CART)).toBeNull()
   })
 })
+
+// P-1118: um item saiu de venda ou do estoque depois que a página leu o carrinho. A cotação do
+// CEP guardado volta 400 `itens`: a página relê o carrinho (e o estoque) e cota de novo, sozinha,
+// com as linhas de agora; antes, "indisponível" e um "Tentar de novo" que repetia o erro.
+describe('CartPage — o frete recusa os itens', () => {
+  test('relê o carrinho e recota com as linhas de agora, sem mostrar o erro', async () => {
+    localStorage.setItem('frete', JSON.stringify({ cep: '01310100' }))
+    const quotes: unknown[] = []
+    vi.stubGlobal('fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
+      if (String(url).startsWith('/carrinho/estoque')) {
+        return Response.json({ produtos: { '3': 1 }, variacoes: {} })
+      }
+      if (String(url) === '/carrinho/frete') {
+        const { itens } = JSON.parse(String(init?.body)) as { itens: unknown[] }
+        quotes.push(itens)
+        return quotes.length === 1
+          ? Response.json({ erro: 'itens' }, { status: 400 })
+          : Response.json({
+              local: null,
+              diasParaPostar: 1,
+              opcoes: [
+                {
+                  servico: 'pac',
+                  transportadora: 'Correios',
+                  nome: 'PAC',
+                  precoCentavos: 2490,
+                  prazoMin: 5,
+                  prazoMax: 7,
+                  chegaAte: '2026-12-24',
+                },
+              ],
+            })
+      }
+      throw new Error(`pedido inesperado: ${String(url)}`)
+    })
+    // o carrinho lido de novo já não tem a guia (saiu de venda)
+    server.mockImplementation(async (action) => {
+      if (action === 'refresh') return cartWith(vela(1))
+      throw new Error(`pedido inesperado: ${action}`)
+    })
+    renderPage(cartWith(vela(1), guia(1)))
+
+    await waitFor(() => expect(quotes).toHaveLength(2), { timeout: 3000 })
+    expect(server).toHaveBeenCalledWith('refresh')
+    expect(quotes[1]).toEqual([{ produto: 3, quantidade: 1 }])
+    await waitFor(() => expect(lineNames()).toEqual(['Vela de sete dias']))
+    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
+  })
+})

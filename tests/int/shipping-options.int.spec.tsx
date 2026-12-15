@@ -264,11 +264,12 @@ describe('useShippingQuoteFor', () => {
     cep: string | null
     lines?: CartLineData[]
     initialService?: ShippingServiceKey | null
+    onStaleItems?: () => Promise<void>
   }
   function quoteFor(initialProps: Props) {
     return renderHook(
-      ({ cep, lines = LINES, initialService }: Props) =>
-        useShippingQuoteFor(cep, lines, { initialService }),
+      ({ cep, lines = LINES, initialService, onStaleItems }: Props) =>
+        useShippingQuoteFor(cep, lines, { initialService, onStaleItems }),
       { initialProps },
     )
   }
@@ -423,6 +424,111 @@ describe('useShippingQuoteFor', () => {
     expect(route).toHaveBeenCalledTimes(2)
     expect(route.mock.calls[1]![0].cep).toBe('09010000')
     expect(hook.result.current.view.status).toBe('ready')
+  })
+
+  // P-1118: a rota recusa os itens (400 `itens`: um saiu de venda ou do estoque entre a tela e a
+  // cotação). O carrinho e o estoque são lidos de novo (`onStaleItems`) e, mudadas as linhas, a
+  // cotação sai sozinha com as de agora; "Tentar de novo" com os mesmos itens repetia o erro.
+  describe('400 `itens`: relê o carrinho e recota', () => {
+    const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+    const ITENS = { status: 400, body: { erro: 'itens' } }
+    const OTHER = [{ ...line(), id: 'linha-guia', productId: 8 }]
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    test('pede a releitura uma vez, sem mostrar erro; as linhas mudam → cota as de agora', async () => {
+      const reread = deferred()
+      route.mockResolvedValueOnce(ITENS).mockResolvedValueOnce(ok(SANTO_ANDRE))
+      const onStaleItems = vi.fn(() => reread.promise.then(() => undefined))
+      const hook = quoteFor({ cep: '09010000', onStaleItems })
+      await advance(0)
+      expect(onStaleItems).toHaveBeenCalledOnce()
+      // relendo: o "calculando", nunca o erro
+      expect(hook.result.current.view).toEqual({ status: 'loading', cep: '09010000' })
+
+      // o carrinho lido chega (as linhas mudam) antes de a releitura terminar
+      hook.rerender({ cep: '09010000', lines: OTHER, onStaleItems })
+      await act(async () => reread.release({ status: 0, body: null }))
+      await advance(400)
+      expect(route).toHaveBeenCalledTimes(2)
+      expect(route.mock.calls[1]![0].itens).toEqual([{ produto: 8, quantidade: 1 }])
+      expect(hook.result.current.view).toEqual({
+        status: 'ready',
+        cep: '09010000',
+        body: SANTO_ANDRE,
+      })
+      expect(onStaleItems).toHaveBeenCalledOnce()
+    })
+
+    test('a releitura não muda as linhas: o erro ("agora não"), e só uma releitura; "Tentar de novo" relê outra vez', async () => {
+      route.mockResolvedValue(ITENS)
+      const onStaleItems = vi.fn(async () => undefined)
+      const hook = quoteFor({ cep: '09010000', onStaleItems })
+      await advance(0)
+      expect(onStaleItems).toHaveBeenCalledOnce()
+      expect(route).toHaveBeenCalledOnce()
+      expect(hook.result.current.view).toEqual({
+        status: 'error',
+        cep: '09010000',
+        erro: 'indisponivel',
+      })
+      // outro CEP com os mesmos itens: o carrinho já foi lido, não relê de novo
+      hook.rerender({ cep: '20040020', onStaleItems })
+      await advance(0)
+      expect(route).toHaveBeenCalledTimes(2)
+      expect(onStaleItems).toHaveBeenCalledOnce()
+      expect(hook.result.current.view).toMatchObject({ status: 'error', cep: '20040020' })
+
+      act(() => hook.result.current.retry())
+      await advance(0)
+      expect(route).toHaveBeenCalledTimes(3)
+      expect(onStaleItems).toHaveBeenCalledTimes(2)
+      expect(hook.result.current.view.status).toBe('error')
+    })
+
+    test('o CEP muda durante a releitura: a resposta velha não vira erro do CEP novo', async () => {
+      const reread = deferred()
+      route.mockResolvedValueOnce(ITENS).mockResolvedValueOnce(ok(SANTO_ANDRE))
+      const onStaleItems = vi.fn(() => reread.promise.then(() => undefined))
+      const hook = quoteFor({ cep: '09010000', onStaleItems })
+      await advance(0)
+      hook.rerender({ cep: '20040020', onStaleItems })
+      await advance(0)
+      await act(async () => reread.release({ status: 0, body: null }))
+      await advance(0)
+      expect(hook.result.current.view).toEqual({
+        status: 'ready',
+        cep: '20040020',
+        body: SANTO_ANDRE,
+      })
+    })
+
+    test('sem quem releia (`onStaleItems` ausente): o erro, como antes', async () => {
+      route.mockResolvedValue(ITENS)
+      const hook = quoteFor({ cep: '09010000' })
+      await advance(0)
+      expect(hook.result.current.view).toEqual({
+        status: 'error',
+        cep: '09010000',
+        erro: 'indisponivel',
+      })
+    })
+
+    test.each([
+      ['400 `cep`', { status: 400, body: { erro: 'cep' } }],
+      ['503 `itens` (só o 400 é a recusa dos itens)', { status: 503, body: { erro: 'itens' } }],
+    ])('%s não relê', async (_case, reply) => {
+      route.mockResolvedValue(reply)
+      const onStaleItems = vi.fn(async () => undefined)
+      quoteFor({ cep: '09010000', onStaleItems })
+      await advance(0)
+      expect(onStaleItems).not.toHaveBeenCalled()
+    })
   })
 
   describe('tempo limite de 15 s', () => {

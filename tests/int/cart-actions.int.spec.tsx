@@ -1176,3 +1176,59 @@ describe('useCartActions: carrinho com 50 produtos diferentes', () => {
     expect(server).toHaveBeenCalledWith('add', { product: 100, variant: undefined }, 1)
   })
 })
+
+/**
+ * P-1118: o frete recusou os itens (400 `itens`: um saiu de venda ou do estoque). Quem cota pede
+ * a releitura do carrinho e do estoque (`reread`), na fila das ações, e só segue depois de a tela
+ * desenhar o carrinho lido: a cotação nova sai com as linhas de agora.
+ */
+describe('useCartActions: reler o carrinho e o estoque (`reread`)', () => {
+  test('lê o carrinho e o estoque de novo, sem toast; termina com o carrinho lido já desenhado', async () => {
+    server.mockImplementation(async (action) => {
+      if (action === 'refresh') return cartWith(guiaBranca(1))
+      throw new Error('engolido pelo plugin')
+    })
+    const { result } = renderActions(cartWith(vela(1), guiaBranca(1)))
+
+    let drawn: Cart | undefined
+    await settle(() => result.current.reread().then(() => void (drawn = result.current.cart)))
+
+    expect(server.mock.calls).toEqual([['refresh']])
+    expect(fetchMock).toHaveBeenCalledWith('/carrinho/estoque?produtos=3&variacoes=9', {
+      cache: 'no-store',
+    })
+    expect(drawn).toEqual(cartWith(guiaBranca(1)))
+    expect(toasts.error).not.toHaveBeenCalled()
+    expect(result.current.pending).toBe(false)
+  })
+
+  test('entra na fila: espera a ação em andamento e lê depois dela', async () => {
+    let answerIncrement!: (cart: Cart) => void
+    server.mockImplementation((action) => {
+      if (action === 'increment') return new Promise<Cart>((resolve) => (answerIncrement = resolve))
+      if (action === 'refresh') return Promise.resolve(cartWith(vela(3)))
+      return Promise.reject(new Error('engolido pelo plugin'))
+    })
+    const { result } = renderActions(cartWith(vela(1)))
+
+    const increment = start(() => result.current.increment('linha-vela'))
+    const reread = start(() => result.current.reread())
+    await waitFor(() => expect(server.mock.calls).toEqual([['increment', 'linha-vela']]))
+    await flush()
+    expect(server.mock.calls).toEqual([['increment', 'linha-vela']])
+
+    act(() => answerIncrement(cartWith(vela(2))))
+    expect(await finished(increment)).toBe(true)
+    await finished(reread)
+    expect(server.mock.calls).toEqual([['increment', 'linha-vela'], ['refresh']])
+    expect(result.current.cart).toEqual(cartWith(vela(3)))
+  })
+
+  test('a leitura falha (sem rede): termina sem toast, e o carrinho fica como estava', async () => {
+    const { result } = renderActions(cartWith(vela(1)))
+    await settle(() => result.current.reread())
+    expect(server.mock.calls).toEqual([['refresh']])
+    expect(toasts.error).not.toHaveBeenCalled()
+    expect(result.current.cart).toEqual(cartWith(vela(1)))
+  })
+})

@@ -75,14 +75,20 @@ function writeSaved(saved: Saved): void {
  * cada escolha, e recota o CEP guardado na volta ao carrinho. "Calcular" sempre
  * cota de novo; outro CEP não herda a escolha do anterior.
  */
-export function useShippingQuote(lines: CartLineData[]): ShippingQuote {
+export function useShippingQuote(
+  lines: CartLineData[],
+  { onStaleItems }: { onStaleItems?: () => Promise<void> } = {},
+): ShippingQuote {
   const [saved] = useState(readSaved)
   /** O CEP em cotação; `null` = o campo. */
   const [target, setTarget] = useState<string | null>(saved?.cep ?? null)
   const [cep, setCep] = useState(saved?.cep ?? '')
   /** O cliente já pediu uma cotação ("Calcular"): a seguinte não é mais a do CEP guardado. */
   const [asked, setAsked] = useState(false)
-  const quote = useShippingQuoteFor(target, lines, { initialService: saved?.servico ?? null })
+  const quote = useShippingQuoteFor(target, lines, {
+    initialService: saved?.servico ?? null,
+    onStaleItems,
+  })
   const { view, servico } = quote
 
   // Cada resposta com opções e cada escolha: o aparelho guarda o CEP e a escolha que vale.

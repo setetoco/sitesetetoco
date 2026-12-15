@@ -83,10 +83,16 @@ export function useCheckoutGuard(
     pixReopen = 'none',
     paying = false,
   }: { pixReopen?: 'checking' | 'available' | 'none' | 'limited'; paying?: boolean } = {},
-): { status: 'checking' | 'ready' | 'error'; lines: CartLineData[]; signingIn: boolean } {
+): {
+  status: 'checking' | 'ready' | 'error'
+  lines: CartLineData[]
+  signingIn: boolean
+  /** Lê de novo o carrinho e o estoque (o frete recusou os itens, P-1118; `useCartActions`). */
+  reread: () => Promise<void>
+} {
   const cart = useCart().cart as Cart | undefined
   // Um `useCartActions` por tela: o mesmo estado e estoque da `/carrinho`.
-  const { stock, state: cartState } = useCartActions({ holdsPurchased: paying })
+  const { stock, state: cartState, reread } = useCartActions({ holdsPurchased: paying })
   const checkout = useCheckoutState()
   const { requestFocus } = checkout
   const router = useRouter()
@@ -145,5 +151,5 @@ export function useCheckoutGuard(
     router.replace(redirect)
   }, [redirect, focusCpf, requestFocus, router])
 
-  return { status, lines: frozen ? (payable ?? current) : current, signingIn }
+  return { status, lines: frozen ? (payable ?? current) : current, signingIn, reread }
 }

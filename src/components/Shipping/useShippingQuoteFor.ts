@@ -15,8 +15,13 @@ const QUOTE_TIMEOUT_MS = 15_000
 /** `cep` e `naoEncontrado` são do campo; `indisponivel` é "agora não" (rota, rede ou resposta fora do contrato). */
 export type QuoteError = 'cep' | 'naoEncontrado' | 'indisponivel'
 
-/** `limited`: a rota respondeu 429 (limite por IP); o erro segue `indisponivel` para quem decide pelo código. */
-type QuoteResult = { ok: true; body: QuoteBody } | { ok: false; erro: QuoteError; limited?: true }
+/**
+ * `limited`: a rota respondeu 429 (limite por IP); `staleItems`: 400 `itens` (um item saiu de
+ * venda ou do estoque entre a tela e a cotação). Nos dois, o erro segue `indisponivel` para quem
+ * decide pelo código.
+ */
+type QuoteResult =
+  { ok: true; body: QuoteBody } | { ok: false; erro: QuoteError; limited?: true; staleItems?: true }
 
 /**
  * O que a tela mostra: sem cotação (`idle`), o esqueleto (`loading`), a resposta
@@ -86,6 +91,9 @@ async function requestQuote(
         : { ok: false, erro: 'indisponivel' }
     }
     const erro = (body as { erro?: unknown })?.erro
+    if (response.status === 400 && erro === 'itens') {
+      return { ok: false, erro: 'indisponivel', staleItems: true }
+    }
     return { ok: false, erro: erro === 'cep' || erro === 'naoEncontrado' ? erro : 'indisponivel' }
   } catch {
     return { ok: false, erro: 'indisponivel' }
@@ -104,11 +112,20 @@ async function requestQuote(
  * nova. Enquanto a recotação pelos itens não volta, a resposta anterior fica na
  * tela (nada pisca). O serviço escolhido (ou o `initialService`) que não vem na
  * cotação deixa de ser a escolha. Não lê nem grava o `localStorage`.
+ *
+ * Itens recusados (400 `itens`, P-1118: um saiu de venda ou do estoque depois que a tela leu o
+ * carrinho): `onStaleItems` lê de novo o carrinho e o estoque, uma vez por tentativa e itens,
+ * sem mostrar o erro. As linhas mudam com o carrinho lido e a cotação sai sozinha, com as de
+ * agora; se nada mudou, o erro ("agora não"), e "Tentar de novo" relê outra vez. Termina só
+ * depois de a tela desenhar o carrinho lido (a cotação velha já foi cancelada).
  */
 export function useShippingQuoteFor(
   cep: string | null,
   lines: CartLineData[],
-  { initialService = null }: { initialService?: ShippingServiceKey | null } = {},
+  {
+    initialService = null,
+    onStaleItems,
+  }: { initialService?: ShippingServiceKey | null; onStaleItems?: () => Promise<void> } = {},
 ): ShippingQuoteFor {
   /** Muda a cada `retry`: o mesmo CEP, outra cotação. */
   const [attempt, setAttempt] = useState(0)
@@ -120,6 +137,13 @@ export function useShippingQuoteFor(
   const servicoRef = useRef(servico)
   /** O último CEP e tentativa cotados: os mesmos de novo = só os itens mudaram. */
   const lastTarget = useRef<string | null>(null)
+  /** Quem relê o carrinho, sem refazer a cotação quando muda. */
+  const staleRef = useRef(onStaleItems)
+  useEffect(() => {
+    staleRef.current = onStaleItems
+  })
+  /** A tentativa e os itens que já pediram a releitura: uma vez só (sem laço). */
+  const rereadFor = useRef<string | null>(null)
 
   const items = quoteItems(lines)
   const itemsKey = JSON.stringify(items)
@@ -140,6 +164,15 @@ export function useShippingQuoteFor(
       const result = await requestQuote(cep, JSON.parse(itemsKey), controller.signal)
       // Cancelada: já há uma cotação mais nova.
       if (controller.signal.aborted) return
+      const reread = staleRef.current
+      const rereadKey = `${attempt}#${itemsKey}`
+      if (!result.ok && result.staleItems && reread && rereadFor.current !== rereadKey) {
+        rereadFor.current = rereadKey
+        // Quem relê não lança (a falha fica com ele); se lançar, vale o erro.
+        await reread().catch(() => undefined)
+        // As linhas mudaram com o carrinho lido (ou o CEP): a cotação nova já roda.
+        if (controller.signal.aborted) return
+      }
       if (result.ok) {
         const kept = result.body.opcoes.some((option) => option.servico === servicoRef.current)
           ? servicoRef.current
