@@ -20,6 +20,19 @@ type Props = {
 }
 
 /**
+ * A coluna da conta, fixa no código (D-0052, D5; parte 5 do checkout, passo 10): o caminho até
+ * os pedidos em qualquer página. Link comum (`<a>`), não o do roteador: a conta é da zona rígida
+ * da CSP (src/lib/csp.ts), que só vale numa carga nova. Textos provisórios: lote do passo 12.
+ */
+const ACCOUNT_COLUMN = {
+  title: 'Sua conta',
+  links: [
+    { href: '/account', label: 'Minha conta' },
+    { href: '/orders', label: 'Meus pedidos' },
+  ],
+} as const
+
+/**
  * Selo "EXEMPLO" no fluxo do texto (não no canto): os blocos do rodapé são
  * estreitos no celular e o selo no canto cobriria o título. Fundo `realce`
  * para destacar da superfície do rodapé.
@@ -55,8 +68,8 @@ function Column({
 
 /**
  * Rodapé da loja (`.ft` de docs/prototypes/home.html): faixa de confiança,
- * marca com formas de pagamento, Categorias (automática) e as colunas do
- * painel, texto de SEO e linha legal. Exemplo nunca vai para produção; bloco
+ * marca com formas de pagamento, Categorias (automática), a coluna da conta (fixa) e as
+ * colunas do painel, texto de SEO e linha legal. Exemplo nunca vai para produção; bloco
  * sem item visível não aparece. Sem redes sociais por enquanto (decisão do dono).
  */
 export function FooterContent({ footer, categories, isProduction }: Props) {
@@ -107,7 +120,7 @@ export function FooterContent({ footer, categories, isProduction }: Props) {
           </div>
         ) : null}
 
-        <div className="grid grid-cols-2 gap-x-5 gap-y-7 pt-10 pb-8 lg:grid-cols-[1.4fr_1fr_1fr_1fr] lg:gap-8">
+        <div className="grid grid-cols-2 gap-x-5 gap-y-7 pt-10 pb-8 lg:grid-cols-[1.4fr_repeat(4,1fr)] lg:gap-8">
           <div>
             <Link
               href="/"
@@ -147,6 +160,16 @@ export function FooterContent({ footer, categories, isProduction }: Props) {
               ))}
             </Column>
           ) : null}
+
+          <Column title={ACCOUNT_COLUMN.title} showSeal={false}>
+            {ACCOUNT_COLUMN.links.map(({ href, label }) => (
+              <li key={href}>
+                <a href={href} className={columnLink}>
+                  {label}
+                </a>
+              </li>
+            ))}
+          </Column>
 
           {columns.map((column, index) => (
             <Column

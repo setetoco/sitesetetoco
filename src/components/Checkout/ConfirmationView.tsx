@@ -460,6 +460,10 @@ export function ConfirmationView({ reference }: { reference: string }) {
     }
   }, [purchased, purchasedCartID, hasCart, refreshCart, reference, clear, failedRereads])
 
+  /** No `pago` com o código do pedido: o link para a tela do pedido em Meus pedidos (passo 10). */
+  const myOrder =
+    shown !== null && shown !== 'lost' && shown.estado === 'pago' ? (shown.pedido ?? null) : null
+
   /** No `pago`, o carrinho do navegador que ainda não se sabe se é o comprado. */
   const unreadCart = purchased && hasCart && purchasedCartID === undefined && !cartRead
 
@@ -584,7 +588,14 @@ export function ConfirmationView({ reference }: { reference: string }) {
             </div>
           ) : null}
           {screen?.next ? (
-            <div>
+            <div className="flex flex-wrap justify-center gap-3">
+              {myOrder ? (
+                // Link comum: a conta é da zona rígida da CSP (src/lib/csp.ts), e a carga nova lê
+                // o carrinho do servidor (o comprado sai). Texto provisório: lote do passo 12.
+                <Button asChild variant="secondary" size="md">
+                  <a href={`/orders/${encodeURIComponent(myOrder)}`}>Ver meu pedido</a>
+                </Button>
+              ) : null}
               <Button asChild variant="primary" size="md">
                 {screen.next === 'shop' ? (
                   // O carrinho do navegador ainda não foi lido depois do `pago` (a leitura

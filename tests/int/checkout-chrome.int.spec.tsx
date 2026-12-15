@@ -248,6 +248,9 @@ describe('CheckoutFooter', () => {
       globals.footer = FOOTER
       render(await CheckoutFooter())
       expect(within(screen.getByRole('contentinfo')).getByText(WITHDRAWAL_NOTICE)).toBeTruthy()
+      // Pela própria loja (P-1185) ou pelo contato.
+      expect(WITHDRAWAL_NOTICE).toMatch(/“Desistir da compra” do pedido, em Meus pedidos/)
+      expect(WITHDRAWAL_NOTICE).toMatch(/e-mail ou telefone abaixo/)
     })
 
     test('sem violações de acessibilidade', async () => {

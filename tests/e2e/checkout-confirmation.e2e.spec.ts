@@ -93,7 +93,7 @@ async function expectAccessible(page: Page) {
 }
 
 test.describe('Confirmação do checkout', () => {
-  test('pago → o pedido, o resumo e "Voltar à loja"; título da página; axe, toque e largura', async ({
+  test('pago → o pedido, o resumo, "Ver meu pedido" e "Voltar à loja"; título da página; axe, toque e largura', async ({
     page,
   }) => {
     await openWith(page, PAGO, 'Pedido nº 123 confirmado')
@@ -105,6 +105,10 @@ test.describe('Confirmação do checkout', () => {
     await expect(main).toContainText('5 a 7 dias úteis após a confirmação')
     await expect(main).toContainText('chega até qui., 10 de dez.')
     await expect(main.getByRole('link', { name: 'Voltar à loja' })).toHaveAttribute('href', '/')
+    await expect(main.getByRole('link', { name: 'Ver meu pedido' })).toHaveAttribute(
+      'href',
+      '/orders/123',
+    )
     // decisão 3 do dono (07/12/2026): o topo leva à loja, não ao carrinho já comprado
     const banner = page.getByRole('banner')
     await expect(banner.getByRole('link', { name: 'Continuar comprando' })).toHaveAttribute(

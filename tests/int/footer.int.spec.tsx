@@ -198,7 +198,7 @@ const PROTOTYPE: Footer = {
       title: 'Ajuda',
       links: [
         { link: custom('Dúvidas frequentes', '/duvidas'), isExample: true },
-        { link: custom('Acompanhar pedido', '/find-order'), isExample: false },
+        { link: custom('Trocas e devoluções', '/trocas'), isExample: false },
         { link: custom('Fale no WhatsApp', 'https://wa.me/5511900000000', true), isExample: true },
       ],
     },
@@ -262,9 +262,29 @@ describe('FooterContent: rodapé do protótipo', () => {
     ).toEqual(['Pix', 'Visa', 'Master', 'Elo'])
   })
 
-  test('"Acompanhar pedido" é real: fica em produção e leva à busca de pedido', () => {
+  test('link real do painel fica em produção', () => {
     renderFooter(PROTOTYPE, true)
-    expect(linksOf('Ajuda')).toEqual([['Acompanhar pedido', '/find-order']])
+    expect(linksOf('Ajuda')).toEqual([['Trocas e devoluções', '/trocas']])
+  })
+
+  test('a coluna da conta é fixa (D-0052, D5): Minha conta e Meus pedidos, em dev e em produção, sem o painel', () => {
+    for (const isProduction of [false, true]) {
+      renderFooter({ ...PROTOTYPE, columns: [] }, isProduction, [])
+      expect(linksOf('Sua conta')).toEqual([
+        ['Minha conta', '/account'],
+        ['Meus pedidos', '/orders'],
+      ])
+      cleanup()
+    }
+  })
+
+  test('no computador, todos os blocos numa linha só: marca, Categorias, Sua conta e as colunas do painel (até o máximo)', () => {
+    const columns = array(FooterGlobal.fields, 'columns')
+    const blocks = 3 + (columns.maxRows ?? 0)
+    renderFooter(PROTOTYPE, false)
+    const grid = screen.getByRole('heading', { name: 'Sua conta' }).closest('.grid')!
+    expect(grid.children.length).toBe(blocks)
+    expect(grid.className).toContain(`lg:grid-cols-[1.4fr_repeat(${blocks - 1},1fr)]`)
   })
 
   test('coluna Categorias real: as categorias na ordem do cadastro, com o link de cada uma', () => {
@@ -293,7 +313,7 @@ describe('FooterContent: rodapé do protótipo', () => {
           title: 'Misto',
           links: [
             { link: noSlug, isExample: false },
-            { link: custom('Acompanhar pedido', '/find-order'), isExample: false },
+            { link: custom('Trocas e devoluções', '/trocas'), isExample: false },
           ],
         },
       ],
@@ -304,7 +324,7 @@ describe('FooterContent: rodapé do protótipo', () => {
       const heading = screen.getByRole('heading', { name: 'Misto' })
       const list = heading.closest('[data-slot="footer-column"]')!.querySelector('ul')!
       expect(within(list).getAllByRole('listitem')).toHaveLength(1)
-      expect(linksOf('Misto')).toEqual([['Acompanhar pedido', '/find-order']])
+      expect(linksOf('Misto')).toEqual([['Trocas e devoluções', '/trocas']])
     })
 
     test('coluna só com links sem destino some inteira (título sem lista nunca fica)', () => {
@@ -428,7 +448,7 @@ describe('FooterContent: rodapé do protótipo', () => {
     expect(new Set(levels)).toEqual(new Set(['H2']))
   })
 
-  test('global vazio: só logo, Categorias e a linha legal, sem erro', () => {
+  test('global vazio: só logo, Categorias, a coluna da conta e a linha legal, sem erro', () => {
     renderFooter({ id: 1 }, true)
     expect(within(footerEl()).getByRole('link', { name: 'Loja 7 Toco' })).toBeTruthy()
     expect(screen.queryByRole('list', { name: 'Formas de pagamento' })).toBeNull()
@@ -436,7 +456,7 @@ describe('FooterContent: rodapé do protótipo', () => {
       within(footerEl())
         .getAllByRole('heading')
         .map((h) => h.textContent),
-    ).toEqual(['Categorias'])
+    ).toEqual(['Categorias', 'Sua conta'])
     expect(screen.getByText(/^© \d{4} Loja 7 Toco$/)).toBeTruthy()
   })
 

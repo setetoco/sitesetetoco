@@ -30,7 +30,7 @@ import { categoryHref } from '@/lib/catalog/href'
 /**
  * Conteúdo de docs/prototypes/home.html para a home, o cabeçalho e o rodapé.
  * Aqui fica o que é real (hero, categorias, "Compre por finalidade", formas de
- * pagamento, "Acompanhar pedido"); o fictício vem de `homeExamples.ts`, sempre
+ * pagamento); o fictício vem de `homeExamples.ts`, sempre
  * com "Conteúdo de exemplo" marcado.
  */
 
@@ -225,8 +225,8 @@ export function headerData({
 }
 
 /**
- * Global `footer`: reais o texto da marca, Pix/Visa/Master/Elo e "Acompanhar
- * pedido"; o resto é exemplo. "Feito com axé no Brasil" fica no padrão do campo.
+ * Global `footer`: reais o texto da marca e Pix/Visa/Master/Elo; o resto é
+ * exemplo (a coluna "Sua conta" é fixa no código, `FooterContent`). "Feito com axé no Brasil" fica no padrão do campo.
  */
 export function footerData(): Omit<Footer, 'id'> {
   const example = (item: ExampleLink) => ({ link: link(item), isExample: true })

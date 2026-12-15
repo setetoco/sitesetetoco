@@ -195,6 +195,8 @@ describe('Confirmação — cada estado', () => {
     expect(page).toContain('5 a 7 dias úteis após a confirmação')
     expect(page).toContain('chega até qui., 10 de dez.')
     expect(link('Voltar à loja').getAttribute('href')).toBe('/')
+    // O pedido em Meus pedidos, pelo código (passo 10 da parte 5).
+    expect(link('Ver meu pedido').getAttribute('href')).toBe('/orders/K7P-2Q9M')
     await advance(60_000)
     expect(calls()).toBe(1)
   })
@@ -249,6 +251,22 @@ describe('Confirmação — cada estado', () => {
     expect(text()).toContain('Anote o número do pedido para falar com a loja.')
     expect(screen.queryByText('Total pago')).toBeNull()
     expect(link('Voltar à loja').getAttribute('href')).toBe('/')
+    expect(link('Ver meu pedido').getAttribute('href')).toBe('/orders/77')
+  })
+
+  test('sem o número do pedido: sem "Ver meu pedido"', async () => {
+    answer({ estado: 'pago' })
+    await renderView()
+    expect(screen.queryByRole('link', { name: 'Ver meu pedido' })).toBeNull()
+    expect(link('Voltar à loja').getAttribute('href')).toBe('/')
+  })
+
+  test('fora do pago, mesmo com um número de pedido na resposta: sem "Ver meu pedido"', async () => {
+    answer({ estado: 'recusado', pedido: 'K7P-2Q9M' } as never)
+    await renderView()
+    expect(title().textContent).toBe('Pagamento não aprovado')
+    expect(screen.getByRole('link', { name: 'Voltar ao pagamento' })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Ver meu pedido' })).toBeNull()
   })
 
   // Decisão do dono (07/12/2026): fechada sem nada no Mercado Pago não é recusa.
