@@ -6,6 +6,7 @@ import { formatBRL } from '@/lib/locale'
 import { BUYER_CPF } from '../helpers/checkoutData'
 import {
   addToCart,
+  asAccount,
   base,
   CART_READ,
   cartSummary,
@@ -562,8 +563,8 @@ test.describe('fluxos da compra', () => {
     // Um carrinho novo, do zero ao Pagamento; o comprado segue no banco.
     const fresh = await cartToPayment(page)
     expect(fresh[0]).not.toBe(bought[0])
-    // A dona lê o carrinho dela pela sessão (o `page.request` leva o cookie do login).
-    const kept = await page.request.get(`${base}/api/carts/${bought[0]}`)
+    // A dona lê o carrinho dela pela sessão.
+    const kept = await asAccount(page, `/api/carts/${bought[0]}`)
     expect(kept.status()).toBe(200)
     expect((await kept.json()).items).toHaveLength(1)
   })
@@ -597,8 +598,8 @@ test.describe('fluxos da compra', () => {
     const fresh = await cartKeys(page)
     expect(fresh).toEqual(ACCOUNT_CART)
     expect(fresh[0]).not.toBe(bought[0])
-    // A dona lê o carrinho dela pela sessão (o `page.request` leva o cookie do login).
-    const kept = await page.request.get(`${base}/api/carts/${bought[0]}`)
+    // A dona lê o carrinho dela pela sessão.
+    const kept = await asAccount(page, `/api/carts/${bought[0]}`)
     expect(kept.status()).toBe(200)
     expect((await kept.json()).items).toHaveLength(1)
 

@@ -124,7 +124,7 @@ export async function addToCart(page: Page) {
  * Sai no `afterAll` (`deleteDocsCreatedSince`). Devolve o e-mail da conta.
  */
 async function signInCustomer(page: Page): Promise<string> {
-  const me = await page.request.get(`${base}/api/users/me`)
+  const me = await asAccount(page, '/api/users/me')
   const signedIn = ((await me.json()) as { user?: { email?: string } | null }).user
   if (signedIn?.email) return signedIn.email
   const { email, password } = await newCustomer()
@@ -133,6 +133,15 @@ async function signInCustomer(page: Page): Promise<string> {
   })
   expect(response.status(), 'login da cliente do e2e').toBe(200)
   return email
+}
+
+/**
+ * Um GET da API com a sessão deste contexto. O cookie de login só vale com a origem da loja: a
+ * lista `csrf` do Payload barra o pedido sem `Origin` (o `page.request` não o manda), que então
+ * chega como visitante.
+ */
+export function asAccount(page: Page, path: string) {
+  return page.request.get(`${base}${path}`, { headers: { Origin: base } })
 }
 
 /** Uma conta de cliente nova, confirmada, pela API local (sai no `afterAll`). */

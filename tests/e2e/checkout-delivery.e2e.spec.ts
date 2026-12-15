@@ -397,6 +397,9 @@ test.describe('Entrega sem conta: o bloco da conta', () => {
     await finish.click()
     await expect(page).toHaveURL(entrega)
     await expect(gate(page).getByRole('heading', { level: 2, name: 'Entrar' })).toBeVisible()
+    await expect(gate(page)).toContainText(
+      'Para finalizar a compra, entre na sua conta ou crie uma. Seu carrinho continua o mesmo.',
+    )
     await expect(page.getByRole('button', { name: 'Continuar para o pagamento' })).toHaveCount(0)
     // o resumo, com o carrinho do aparelho
     await expect(cartSummary(page)).toContainText('R$ 32,90')
@@ -446,7 +449,7 @@ test.describe('Entrega sem conta: o bloco da conta', () => {
     page,
   }) => {
     await guestAtDelivery(page)
-    for (const link of [null, 'Criar conta', 'Entrar', 'Esqueci a senha']) {
+    for (const link of [null, 'Criar conta', 'Entrar', 'Esqueci minha senha']) {
       if (link) {
         await gate(page).getByRole('button', { name: link, exact: true }).click()
         await expect(gate(page).getByRole('heading', { level: 2 })).toBeFocused()

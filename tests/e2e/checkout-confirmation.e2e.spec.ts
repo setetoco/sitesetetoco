@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 
 import {
+  asAccount,
   base,
   deleteCheckoutCatalog,
   expectCheckoutWithoutScripts,
@@ -248,8 +249,8 @@ test.describe('Confirmação — o carrinho comprado', () => {
     // Nenhuma 2ª recarga e nenhum carrinho apagado no servidor.
     expect(loads).toEqual([`${base}${confirmacao}`, `${base}${confirmacao}`])
     expect(cartWrites).toEqual([])
-    // A dona lê o carrinho dela pela sessão (o `page.request` leva o cookie do login).
-    const kept = await page.request.get(`${base}/api/carts/${cartID}`)
+    // A dona lê o carrinho dela pela sessão.
+    const kept = await asAccount(page, `/api/carts/${cartID}`)
     expect(kept.status()).toBe(200)
     expect((await kept.json()).items).toHaveLength(1)
   })
