@@ -10,12 +10,14 @@ import { getCachedGlobal } from '@/lib/globals'
 const PAYMENT_SEALS = ['Pix', 'Visa', 'Master', 'Elo'] as const
 
 /**
- * Como desistir da compra e como o dinheiro volta (CDC, art. 49; Decreto 7.962/2013, art. 5º):
- * o Mercado Pago devolve pelo mesmo meio, no cartão e no Pix (P-1146). Rascunho para o lote de
- * textos do dono (parte 4 do checkout).
+ * O direito de arrependimento (P-1146): o prazo e o que volta (CDC, art. 49: 7 dias do
+ * recebimento; tudo o que foi pago, a qualquer título, o frete também), o meio de pedir (Decreto
+ * 7.962/2013, art. 5º: o e-mail e o telefone da linha legal, logo abaixo; pedir pela própria loja
+ * é a P-1185) e como o dinheiro volta (o Mercado Pago devolve pelo mesmo meio, no cartão e no
+ * Pix). Rascunho para o lote de textos do dono (parte 4 do checkout).
  */
 export const WITHDRAWAL_NOTICE =
-  'Você pode desistir da compra em até 7 dias depois de receber o pedido. O valor pago volta pelo mesmo meio de pagamento: no cartão, como estorno na fatura; no Pix, para a conta que pagou.'
+  'Você pode desistir da compra em até 7 dias depois de receber o pedido: fale com a gente pelo e-mail ou telefone abaixo. Todo o valor pago, com o frete, volta pelo mesmo meio de pagamento: no cartão, como estorno na fatura; no Pix, para a conta que pagou.'
 
 /**
  * Rodapé mínimo do checkout (`.ck-footer` de docs/prototypes/checkout-entrega.html): a linha
