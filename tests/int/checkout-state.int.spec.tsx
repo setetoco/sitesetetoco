@@ -387,19 +387,20 @@ describe('useCheckoutGuard — o carrinho', () => {
     expect(result.current.guard.status).toBe('checking')
   })
 
-  // O carrinho da conta (sem o segredo do convidado) volta pelo login: não há como esquecê-lo
-  // no navegador (nota da etapa 13). Segue como antes: o /carrinho pelo roteador.
-  test('comprado (`purchasedAt`), carrinho da conta → /carrinho pelo roteador, sem carga nova', () => {
+  // P-1149: o carrinho da conta (sem o segredo do convidado) comprado sai como o de convidado;
+  // na carga nova o plugin abre o carrinho aberto mais novo da conta (D-0049).
+  test('comprado (`purchasedAt`), carrinho da conta → a chave sai e o /carrinho abre numa carga nova, com o aviso; o roteador não é usado', () => {
     const replace = vi.fn<(url: string) => void>()
-    vi.stubGlobal('location', { replace })
+    vi.stubGlobal('location', { replace, pathname: '/checkout/entrega', search: '' })
     localStorage.setItem('cart', '1')
-    renderGuard('entrega', { cart: PURCHASED_CART })
-    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
-    expect(replace).not.toHaveBeenCalled()
-    expect(localStorage.getItem('cart')).toBe('1')
-    expect(takePurchasedCartNotice()).toBe(false)
+    const { result } = renderGuard('entrega', { cart: PURCHASED_CART })
+    expect(result.current.guard.status).toBe('checking')
+    expect(replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(localStorage.getItem('cart')).toBeNull()
+    expect(takePurchasedCartNotice()).toBe(true)
+    window.dispatchEvent(new Event('pagehide'))
   })
-
   test('com linha que não pode ser paga (sem estoque) → /carrinho', () => {
     renderGuard('entrega', { cart: cartWith(vela(0)) })
     expect(router.replace).toHaveBeenCalledExactlyOnceWith('/carrinho')

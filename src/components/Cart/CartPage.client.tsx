@@ -98,11 +98,11 @@ function CartSkeleton() {
  * Remover: aviso com "Desfazer", o item volta no lugar e o foco vai ao nome da
  * linha ao lado, senão ao h1 (`useCartRemoval`, o mesmo do mini-carrinho).
  *
- * O carrinho de convidado já comprado sai do navegador e a página recarrega (o vigia da
- * loja, `PurchasedCartWatch`): o `state` fica `loading` enquanto isso (o esqueleto, nunca as
- * linhas dele). Na carga nova, o carrinho vazio e o aviso "Este carrinho já foi comprado.",
- * uma vez. O carrinho da conta já comprado não sai (volta pelo login: P-1316 em
- * `docs/02-planejamento/pendencias.md`): segue à vista, com o "Finalizar compra" travado e o mesmo aviso no
+ * O carrinho já comprado (de convidado ou da conta, P-1149) sai do navegador e a página
+ * recarrega (o vigia da loja, `PurchasedCartWatch`): o `state` fica `loading` enquanto isso
+ * (o esqueleto, nunca as linhas dele). Na carga nova, o carrinho aberto mais novo da conta,
+ * ou o vazio, e o aviso "Este carrinho já foi comprado.", uma vez. O comprado que ainda
+ * aparece (sem o vigia acima) fica com o "Finalizar compra" travado e o mesmo aviso no
  * resumo (`CartSummary` `purchased`).
  */
 export function CartPage({ categories }: { categories: CategoryLink[] }) {

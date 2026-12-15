@@ -8,7 +8,6 @@ import {
   usePurchasedCartExit,
   usePurchasedCartLeaving,
 } from '@/components/Cart/PurchasedCartWatch'
-import { hasGuestCart } from '@/components/Cart/purchasedCart'
 import { useCartActions } from '@/components/Cart/useCartActions'
 import { hasSavedCart } from '@/components/Cart/useCartState'
 import type { Cart } from '@/payload-types'
@@ -352,16 +351,56 @@ describe('PurchasedCartWatch — o que nunca sai', () => {
       expect(noticeMarked()).toBe(false)
     },
   )
+})
 
-  // O carrinho da conta volta pelo login: esquecê-lo aqui recarregaria a página sem fim
-  // (P-1316 em docs/02-planejamento/pendencias.md).
-  test('carrinho da conta comprado (sem o segredo do convidado): segue à vista, sem recarga', () => {
+/**
+ * P-1149: o carrinho da conta comprado sai como o de convidado. O cart da conta lista só os
+ * carrinhos abertos (D-0049, join `cart` em `src/collections/Users`): na carga nova o plugin
+ * abre o carrinho aberto mais novo da conta (o da sobra) ou nenhum, e o comprado não volta.
+ */
+describe('PurchasedCartWatch — o carrinho da conta (sem o segredo do convidado)', () => {
+  beforeEach(() => {
     localStorage.removeItem('cart_secret')
+  })
+
+  test.each([
+    ['a home', '/', '/'],
+    ['o /carrinho', '/carrinho', '/carrinho'],
+  ])(
+    'fora do checkout (%s): no esqueleto, a chave sai e a mesma página abre numa carga nova, com o aviso marcado',
+    (_page, url, reloaded) => {
+      openAt(url)
+      render(shop(BOUGHT))
+      expect(seen()).toEqual({ exit: true, leaving: true, cart: 'loading' })
+      expect(savedKeys()).toEqual([null, null])
+      expect(replace).toHaveBeenCalledExactlyOnceWith(reloaded)
+      expect(noticeMarked()).toBe(true)
+    },
+  )
+
+  test.each([ENTREGA, PAGAMENTO])('na tela %s: a chave sai e o /carrinho abre', (url) => {
+    openAt(url)
     render(shop(BOUGHT))
+    expect(savedKeys()).toEqual([null, null])
+    expect(replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
+  })
+
+  test('aberto: fica, sem recarga', () => {
+    render(shop(CART))
     expect(seen()).toEqual({ exit: false, leaving: false, cart: 'ready' })
     expect(localStorage.getItem('cart')).toBe('1')
     expect(replace).not.toHaveBeenCalled()
-    expect(noticeMarked()).toBe(false)
+  })
+
+  test('outra aba edita o carrinho que esta comprou: a leitura de novo chega comprada → sai', async () => {
+    server.mockImplementation(async (action) => {
+      if (action === 'refresh') return BOUGHT
+      throw new Error(`pedido inesperado: ${action}`)
+    })
+    render(shop(CART))
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Ler de novo' })))
+    expect(savedKeys()).toEqual([null, null])
+    expect(replace).toHaveBeenCalledExactlyOnceWith(PRODUCT)
   })
 })
 
@@ -612,12 +651,11 @@ describe('PurchasedCartWatch — o aviso na carga nova', () => {
 })
 
 describe('no servidor (sem `window`)', () => {
-  test('`hasGuestCart` e `hasSavedCart` não tocam no `localStorage` (o Node avisaria a cada página) e dizem "não"', () => {
+  test('`hasSavedCart` não toca no `localStorage` (o Node avisaria a cada página) e diz "não"', () => {
     const getItem = vi.fn(() => 'segredo')
     vi.stubGlobal('localStorage', { getItem })
     vi.stubGlobal('window', undefined)
     try {
-      expect(hasGuestCart()).toBe(false)
       expect(hasSavedCart()).toBe(false)
       expect(getItem).not.toHaveBeenCalled()
     } finally {

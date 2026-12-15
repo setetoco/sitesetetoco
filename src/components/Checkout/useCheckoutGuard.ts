@@ -31,7 +31,7 @@ const hasCompleteDelivery = ({ email, contact, delivery, shipping }: CheckoutDat
  * Pagamento mandaria à Entrega com os dados guardados). O carrinho que não chegou
  * no prazo dá `error` (a tela mostra o `CartLoadError`).
  *
- * Antes de tudo, o carrinho de convidado já comprado (`purchasedAt`) sai do navegador e o
+ * Antes de tudo, o carrinho já comprado (`purchasedAt`; de convidado ou da conta) sai do navegador e o
  * `/carrinho` abre numa carga nova, vazio, com o aviso "Este carrinho já foi comprado.".
  * Quem o tira é o vigia único da loja (`PurchasedCartWatch`); aqui, só `checking` enquanto
  * a página sai, sem o roteador (se ela não sair no prazo da saída, 30 s, `error`). Vale também para o carrinho que chega comprado com a tela
@@ -53,8 +53,8 @@ const hasCompleteDelivery = ({ email, contact, delivery, shipping }: CheckoutDat
  * Depois, nesta ordem, com `router.replace` (o "voltar" do navegador não prende o
  * cliente; `checking` enquanto isso):
  * 1. carrinho vazio (sem linhas, `canCheckout` falso), com linha que não pode ser paga
- *    (o `/carrinho` mostra o motivo na linha) ou o da conta já comprado (volta pelo
- *    login, não há como esquecê-lo aqui: nota da etapa 13) → `/carrinho`;
+ *    (o `/carrinho` mostra o motivo na linha) ou o já comprado que o vigia não tirou (o
+ *    navegador não deixou apagar as chaves) → `/carrinho`;
  * 2. no Pagamento, sem login (a sessão ainda conferida: `checking`) ou com a Entrega
  *    incompleta → `/checkout/entrega` (que pede o login no lugar do formulário);
  * 3. no Pagamento, sem o CPF em memória (some no F5), vale o Pix reabrível

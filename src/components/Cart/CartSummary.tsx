@@ -261,8 +261,8 @@ function MobileBar({
  * esse Total (`Price` `installments`, que chama `installmentPlan`). Uma linha
  * indisponível ou acima do estoque trava "Finalizar compra" (`canCheckout`; o
  * pagamento recusaria o carrinho inteiro) e o resumo diz o motivo. O carrinho
- * já comprado que segue à vista (`purchased`: o da conta, que volta pelo login;
- * P-1316 em `docs/02-planejamento/pendencias.md`) trava do mesmo jeito, com o aviso
+ * já comprado que segue à vista (`purchased`: onde o vigia não o tira, como as páginas com
+ * formulário, ou o navegador não deixou apagar as chaves) trava do mesmo jeito, com o aviso
  * "Este carrinho já foi comprado." no lugar do motivo: sem a trava, a Entrega
  * devolvia o cliente ao `/carrinho` a cada clique, sem dizer por quê. Com uma
  * ação do carrinho em andamento (`pending`), "Finalizar compra" espera por ela.

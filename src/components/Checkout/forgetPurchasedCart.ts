@@ -1,9 +1,4 @@
-import {
-  hasGuestCart,
-  loadWithoutCart,
-  removeCartKeys,
-  samePage,
-} from '@/components/Cart/purchasedCart'
+import { loadWithoutCart, removeCartKeys, samePage } from '@/components/Cart/purchasedCart'
 import type { Cart } from '@/payload-types'
 
 /**
@@ -54,11 +49,14 @@ function markedReferences(): string[] {
   }
 }
 
-function mark(purchase: string, marked: string[]) {
+/** Grava a marca da compra; devolve se gravou (`localStorage` bloqueado ou cheio: não). */
+function mark(purchase: string, marked: string[]): boolean {
   try {
     localStorage.setItem(MARK_KEY, JSON.stringify([...marked, purchase].slice(-MARK_LIMIT)))
+    return true
   } catch {
     // bloqueado ou cheio: a limpeza segue, sem a marca
+    return false
   }
 }
 
@@ -75,27 +73,24 @@ function mark(purchase: string, marked: string[]) {
  * Uma vez por compra: a compra é marcada antes da limpeza, e a marcada não faz nada (sem a
  * marca, reabrir esta Confirmação limparia de novo o estado do checkout, já de outra compra).
  *
- * Com carrinho de convidado (`guestAtLoad`: havia o segredo ao abrir a tela; ou há agora),
- * recarrega a própria página (`loadWithoutCart`: o provider do plugin começa sem o comprado).
- * Depois da recarga o comprado não está no navegador, e nada recarrega (nenhum laço).
- *
- * Cliente logado (o carrinho da conta, sem segredo): só as chaves e o estado, sem recarga
- * (ao abrir, o plugin busca o carrinho aberto da conta, o da sobra se houver, D-0049; a revisão
- * desta tela é da parte 4, P-1149).
+ * Depois, recarrega a própria página (`loadWithoutCart`): o provider do plugin começa sem o
+ * comprado. Vale para o carrinho de convidado e para o da conta (P-1149): na carga nova, o
+ * plugin abre o carrinho aberto mais novo da conta (o da sobra, D-0049) ou nenhum, porque o
+ * cart da conta lista só os abertos. Depois da recarga a compra está marcada, e nada
+ * recarrega (nenhum laço); sem poder gravar a marca, a página não recarrega.
  */
 export function forgetPurchasedCart(
   reference: string,
   cartID: Cart['id'],
   clearCheckout: () => void,
-  guestAtLoad: boolean,
 ) {
   const marked = markedReferences()
   const purchase = purchaseMark(reference)
   if (marked.includes(purchase)) return
-  mark(purchase, marked)
-  const guest = guestAtLoad || hasGuestCart()
+  const saved = mark(purchase, marked)
   removeCartKeys(cartID)
   clearCheckout()
-  if (!guest) return
-  loadWithoutCart(samePage(), cartID)
+  // Sem a marca, a Confirmação recarregada tiraria o carrinho de novo e recarregaria sem fim:
+  // a página fica (o comprado segue na memória até a próxima carga).
+  if (saved) loadWithoutCart(samePage(), cartID)
 }

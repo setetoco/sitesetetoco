@@ -1009,20 +1009,32 @@ describe('CartPage — o carrinho de convidado já comprado sai do navegador', (
     expect(toasts.error).not.toHaveBeenCalled()
   })
 
-  /**
-   * O carrinho da conta volta pelo login: esquecê-lo aqui recarregaria a página sem fim
-   * (P-1316 em docs/02-planejamento/pendencias.md), então ele segue à vista. Ruling 97: o "Finalizar
-   * compra" dele levava à Entrega, que devolvia ao `/carrinho`, a cada clique e sem nenhuma
-   * mensagem. Agora fica travado, com o aviso no lugar do motivo da trava.
-   */
-  test('carrinho da conta comprado (sem o segredo do convidado): as linhas seguem na tela, sem recarga; "Finalizar compra" travado com o aviso, no resumo e na barra', async () => {
+  // P-1149: o carrinho da conta comprado sai como o de convidado. Na carga nova o plugin abre o
+  // carrinho aberto mais novo da conta ou nenhum: o cart da conta lista só os abertos (D-0049).
+  test('carrinho da conta comprado (sem o segredo do convidado) → sai como o de convidado: o esqueleto, a chave sai e o /carrinho recarrega', async () => {
     localStorage.removeItem('cart_secret')
     renderPage(bought(vela(2)))
+    expect(savedKeys()).toEqual([null, null])
+    expect(replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
+    expect(skeleton()).not.toBeNull()
+    expect(lines()).toBeNull()
+  })
+
+  /**
+   * Ruling 97: o "Finalizar compra" do carrinho comprado levava à Entrega, que devolvia ao
+   * `/carrinho`, a cada clique e sem nenhuma mensagem. Onde o vigia não tira o carrinho
+   * comprado (sem o vigia acima, como nas páginas com formulário), ele fica travado, com o
+   * aviso no lugar do motivo da trava.
+   */
+  test('comprado e ainda na tela (o vigia não age): "Finalizar compra" travado com o aviso, no resumo e na barra', async () => {
+    render(
+      <FakeEcommerceProvider initial={bought(vela(2))}>
+        <CartPage categories={CATEGORY_LINKS} />
+      </FakeEcommerceProvider>,
+    )
     await screen.findByText('2 itens')
     expect(lines()).not.toBeNull()
-    expect(localStorage.getItem('cart')).toBe('1')
     expect(replace).not.toHaveBeenCalled()
-    expect(toasts.error).not.toHaveBeenCalled()
 
     expect(screen.queryAllByRole('link', { name: 'Finalizar compra' })).toEqual([])
     const reason = screen.getByText(PURCHASED_CART)

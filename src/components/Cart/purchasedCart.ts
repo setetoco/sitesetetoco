@@ -9,19 +9,6 @@ import type { Cart } from '@/payload-types'
  */
 const CART_KEYS = ['cart', 'cart_secret'] as const
 
-/**
- * O navegador guarda um carrinho de convidado (o segredo dele)? `localStorage` bloqueado:
- * não. No servidor também não, sem tocar no `localStorage` (o Node avisaria a cada página).
- */
-export function hasGuestCart(): boolean {
-  if (typeof window === 'undefined') return false
-  try {
-    return localStorage.getItem('cart_secret') !== null
-  } catch {
-    return false
-  }
-}
-
 /** O id do carrinho que o navegador guarda agora. Nenhum, ou `localStorage` bloqueado: `null`. */
 function savedCartID(): string | null {
   try {

@@ -10,7 +10,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type ReactNode,
 } from 'react'
 
@@ -20,7 +19,6 @@ import type { Cart } from '@/payload-types'
 
 import {
   anotherCartSaved,
-  hasGuestCart,
   leavePurchasedCart,
   PURCHASED_CART,
   redirectExit,
@@ -55,13 +53,11 @@ const FORM_PAGES: ReadonlySet<string> = new Set([
 export const isFormPage = (pathname: string) =>
   FORM_PAGES.has(pathname) || pathname.startsWith('/account/')
 
-const subscribeNothing = () => () => {}
-
 /**
  * O vigia do carrinho já comprado, um só para a loja inteira (montado com o provider do
- * plugin, `src/providers`). O carrinho de convidado do navegador já foi comprado
- * (`purchasedAt`, que o servidor grava ao criar o pedido)? Acontece quando a Confirmação não
- * chegou a ver o `pago` (o Pix pago no app do banco, a aba fechada). Então ele sai do
+ * plugin, `src/providers`). O carrinho do navegador já foi comprado (`purchasedAt`, que o
+ * servidor grava ao criar o pedido)? Acontece quando a Confirmação não chegou a ver o `pago`
+ * (o Pix pago no app do banco, a aba fechada) ou quando outra aba pagou. Então ele sai do
  * navegador (`leavePurchasedCart`) e o cliente recomeça de um carrinho vazio, com o aviso
  * "Este carrinho já foi comprado." uma vez, na carga nova:
  * - na Entrega e no Pagamento, o `/carrinho` abre;
@@ -76,9 +72,9 @@ const subscribeNothing = () => () => {}
  * (`usePurchasedCartLeaving`, pelo `useCartState`), e o "Adicionar" espera. Carrinho sem
  * `purchasedAt` nunca sai.
  *
- * Só o carrinho de convidado (com o segredo no navegador). O da conta volta pelo login a
- * cada carga, e a página recarregaria sem fim: fica como está (P-1316 em
- * `docs/02-planejamento/pendencias.md`).
+ * Vale para o carrinho de convidado e para o da conta (P-1149): o cart da conta lista só os
+ * carrinhos abertos (D-0049), então na carga nova o plugin abre o aberto mais novo da conta
+ * (o da sobra) ou nenhum, e o comprado não volta.
  *
  * Uma tela pode segurar a saída (`usePurchasedCartExit`): o Pagamento, enquanto acompanha o
  * pagamento deste carrinho.
@@ -86,10 +82,6 @@ const subscribeNothing = () => () => {}
 export function PurchasedCartWatch({ children }: { children: ReactNode }) {
   const cart = useCart().cart as Cart | undefined
   const pathname = usePathname()
-  // Lido no 1º desenho, antes dos efeitos: no dev, o StrictMode faz o plugin apagar as
-  // chaves ao montar (e regravá-las quando a leitura do carrinho volta).
-  const [guestAtLoad] = useState(hasGuestCart)
-  const guestNow = useSyncExternalStore(subscribeNothing, hasGuestCart, () => false)
   // Quantas telas seguram a saída. O estado redesenha o vigia quando a última solta; a ref
   // vale no mesmo desenho em que a tela segura (o efeito dela roda antes do daqui).
   const holds = useRef(0)
@@ -104,11 +96,7 @@ export function PurchasedCartWatch({ children }: { children: ReactNode }) {
   }, [])
 
   const purchasedID = cart?.purchasedAt ? cart.id : undefined
-  const exits =
-    purchasedID !== undefined &&
-    (guestAtLoad || guestNow) &&
-    !isConfirmationPath(pathname) &&
-    !isFormPage(pathname)
+  const exits = purchasedID !== undefined && !isConfirmationPath(pathname) && !isFormPage(pathname)
   const leaving = exits && !held
 
   // A carga nova, depois da saída: o aviso, uma vez (a leitura apaga a marca). Antes do

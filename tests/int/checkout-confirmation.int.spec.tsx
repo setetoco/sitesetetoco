@@ -1160,7 +1160,7 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     })
     saveGuestCart()
     order.length = 0
-    forgetPurchasedCart(REF, BOUGHT.id, () => order.push('clear'), true)
+    forgetPurchasedCart(REF, BOUGHT.id, () => order.push('clear'))
     expect(order).toEqual([`set ${MARK}`, 'remove cart', 'remove cart_secret', 'clear'])
     expect(marked()).toEqual([purchaseMark(REF)])
   })
@@ -1168,7 +1168,7 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
   // A referência é a chave da Confirmação e do estado da compra: não fica guardada inteira
   // no navegador (um computador dividido), só uma marca curta que não leva de volta a ela.
   test('a marca não guarda a referência: só um resumo curto dela', () => {
-    forgetPurchasedCart(REF, BOUGHT.id, () => {}, false)
+    forgetPurchasedCart(REF, BOUGHT.id, () => {})
     const saved = localStorage.getItem(MARK)!
     expect(saved).not.toContain(REF)
     for (const part of REF.split('-')) expect(saved).not.toContain(part)
@@ -1180,7 +1180,7 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
   // Navegadores que usaram a versão anterior têm a referência inteira guardada.
   test('referência inteira deixada pela versão anterior → sai da marca na compra seguinte', () => {
     localStorage.setItem(MARK, JSON.stringify([REF, 'outra-referencia-antiga', 42, null]))
-    forgetPurchasedCart('referencia-nova', BOUGHT.id, () => {}, false)
+    forgetPurchasedCart('referencia-nova', BOUGHT.id, () => {})
     expect(marked()).toEqual([purchaseMark('referencia-nova')])
     expect(localStorage.getItem(MARK)).not.toContain(REF)
   })
@@ -1188,13 +1188,13 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
   test('a marca guarda as últimas 50 compras', () => {
     const refs = Array.from({ length: 52 }, (_, index) => `referencia-${index}`)
     const clear = vi.fn<() => void>()
-    for (const ref of refs) forgetPurchasedCart(ref, BOUGHT.id, clear, false)
+    for (const ref of refs) forgetPurchasedCart(ref, BOUGHT.id, clear)
     expect(clear).toHaveBeenCalledTimes(52)
     expect(marked()).toEqual(refs.slice(-50).map(purchaseMark))
     // As 50 últimas seguem marcadas (nada acontece); as 2 mais antigas, não.
-    for (const ref of refs.slice(-50)) forgetPurchasedCart(ref, BOUGHT.id, clear, false)
+    for (const ref of refs.slice(-50)) forgetPurchasedCart(ref, BOUGHT.id, clear)
     expect(clear).toHaveBeenCalledTimes(52)
-    forgetPurchasedCart(refs[0]!, BOUGHT.id, clear, false)
+    forgetPurchasedCart(refs[0]!, BOUGHT.id, clear)
     expect(clear).toHaveBeenCalledTimes(53)
     expect(marked()).toHaveLength(50)
   })
@@ -1211,13 +1211,16 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     },
   )
 
-  test('cliente logado (o carrinho da conta, sem segredo): a chave e o estado saem, sem recarga', async () => {
+  // P-1149: o carrinho comprado da conta sai da memória também. Na carga nova o plugin abre o
+  // carrinho aberto mais novo da conta (o da sobra) ou nenhum: o cart da conta lista só os
+  // abertos (D-0049), e o cabeçalho e o /carrinho não mostram mais o comprado.
+  test('cliente logado (o carrinho da conta, sem segredo): a chave e o estado saem, e a página recarrega 1 vez', async () => {
     localStorage.removeItem('cart_secret')
     answer(PAGO)
     await renderWithState()
     expect(savedKeys()).toEqual([null, null])
     expect(checkoutEmail()).toBe('')
-    expect(replace).not.toHaveBeenCalled()
+    expect(replace).toHaveBeenCalledExactlyOnceWith(PATH)
     expect(cartRequests()).toEqual(['refresh'])
   })
 
@@ -1301,6 +1304,25 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     saveGuestCart()
     window.dispatchEvent(new Event('pagehide'))
     expect(savedKeys()).toEqual([null, null])
+  })
+
+  // Sem a marca, a Confirmação recarregada tiraria o carrinho de novo, sem fim.
+  test('a marca não grava (localStorage cheio) → as chaves saem e o estado é limpo, sem recarga', async () => {
+    const storage = localStorage
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.getItem(key),
+      removeItem: (key: string) => storage.removeItem(key),
+      setItem: (key: string, value: string) => {
+        if (key === MARK) throw new DOMException('cheio', 'QuotaExceededError')
+        storage.setItem(key, value)
+      },
+    })
+    localStorage.removeItem('cart_secret')
+    answer(PAGO)
+    await renderWithState()
+    expect(savedKeys()).toEqual([null, null])
+    expect(checkoutEmail()).toBe('')
+    expect(replace).not.toHaveBeenCalled()
   })
 
   test('localStorage que lança erro → a tela segue, o estado é limpo e não recarrega', async () => {

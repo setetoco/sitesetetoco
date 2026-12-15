@@ -4,7 +4,7 @@ import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import Link from 'next/link'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
-import { hasGuestCart, openShopFresh } from '@/components/Cart/purchasedCart'
+import { openShopFresh } from '@/components/Cart/purchasedCart'
 import { Price } from '@/components/store/Price'
 import { LoadingAnnouncer, SkeletonText } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
@@ -365,9 +365,6 @@ export function ConfirmationView({ reference }: { reference: string }) {
   const lastReturn = useRef(0)
   /** O aviso da parada com o "Atualizar". */
   const stoppedBlock = useRef<HTMLDivElement>(null)
-  // Lido no 1º desenho, antes dos efeitos: no dev, o StrictMode faz o plugin apagar as
-  // chaves ao montar (e regravá-las quando a leitura do carrinho volta).
-  const [guestAtLoad] = useState(hasGuestCart)
   const forgotten = useRef(false)
   const [shown, setShown] = useState<Shown>(null)
   const [watch, setWatch] = useState<Watch | null>(() => waitFrom(true))
@@ -439,7 +436,7 @@ export function ConfirmationView({ reference }: { reference: string }) {
     if (!purchased || forgotten.current) return
     if (purchasedCartID !== undefined) {
       forgotten.current = true
-      forgetPurchasedCart(reference, purchasedCartID, clear, guestAtLoad)
+      forgetPurchasedCart(reference, purchasedCartID, clear)
     } else if (hasCart && rereads.current === failedRereads && failedRereads < REREAD_TRIES) {
       rereads.current += 1
       // Sem resposta, não se sabe se é o comprado: o carrinho fica, e a leitura é tentada
@@ -457,16 +454,7 @@ export function ConfirmationView({ reference }: { reference: string }) {
         },
       )
     }
-  }, [
-    purchased,
-    purchasedCartID,
-    hasCart,
-    refreshCart,
-    reference,
-    clear,
-    guestAtLoad,
-    failedRereads,
-  ])
+  }, [purchased, purchasedCartID, hasCart, refreshCart, reference, clear, failedRereads])
 
   /** No `pago`, o carrinho do navegador que ainda não se sabe se é o comprado. */
   const unreadCart = purchased && hasCart && purchasedCartID === undefined && !cartRead

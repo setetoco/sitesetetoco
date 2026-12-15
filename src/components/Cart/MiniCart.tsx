@@ -141,8 +141,8 @@ function MiniCartToggle({
     buttonRef,
   )
   const { subtotalCents, canCheckout } = cartSummary(shown)
-  // O carrinho da conta já comprado segue à vista (o vigia só tira o de convidado): trava
-  // como o resumo do `/carrinho` (`CartSummary` `purchased`).
+  // O carrinho já comprado que segue à vista (nas páginas com formulário o vigia espera a
+  // próxima página): trava como o resumo do `/carrinho` (`CartSummary` `purchased`).
   const purchased = Boolean(cart?.purchasedAt)
   const free = canCheckout && !purchased
   const [open, setOpen] = React.useState(false)

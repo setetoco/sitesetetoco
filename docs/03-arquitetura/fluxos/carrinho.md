@@ -62,7 +62,7 @@ Depois da junção, o navegador esquece o carrinho do aparelho e recarrega a pá
 
 - A liquidação compra o carrinho inteiro (`purchasedAt`); o que entrou depois da foto da tentativa vai para um carrinho novo da conta, que o carrinho da conta (o que o provider abre) mostra primeiro (D-0049, ver [pedido e pagamento](pedido-e-pagamento.md)). Carrinho comprado não aceita edição: 409 "Este carrinho já foi comprado." (`lockCartEdits`).
 - Carrinho com tentativa nunca é apagado (`refuseDeleteWithTransactions`).
-- O navegador que ainda guarda um carrinho de convidado comprado o esquece e mostra "Este carrinho já foi comprado." uma vez (`PurchasedCartWatch` em `src/components/Cart/PurchasedCartWatch.tsx`). Nas páginas com formulário da conta e do pedido, ele espera a próxima página.
+- O navegador que ainda guarda um carrinho comprado, de convidado ou da conta, o esquece numa carga nova e mostra "Este carrinho já foi comprado." uma vez (`PurchasedCartWatch` em `src/components/Cart/PurchasedCartWatch.tsx`; a Confirmação faz o mesmo ao ver o `pago`, sem o aviso). Na carga nova, o provider abre o carrinho aberto mais novo da conta ou nenhum (P-1149). Nas páginas com formulário da conta e do pedido, ele espera a próxima página.
 
 ## Rotas próprias do carrinho
 
