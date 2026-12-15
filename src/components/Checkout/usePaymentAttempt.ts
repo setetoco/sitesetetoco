@@ -41,7 +41,8 @@ function cartSecret(): string | null {
  *   novo; `productsCents` é o total dos produtos que o servidor vai cobrar); em `cart`, o
  *   carrinho já foi lido de novo; em `wait`, a tela já espera pela tentativa em curso
  *   (`watch.confirm`); em `ongoing`, também, se o servidor a indicou (`watch.follow`;
- *   `watched` diz se há essa espera); em `lost`, a resposta se perdeu. Em `lost`, `wait` e
+ *   `watched` diz se há essa espera); em `lost`, a resposta se perdeu; em `paused`, o cartão
+ *   está pausado pelo teto de recusas (D-0044). Em `lost`, `wait` e
  *   `ongoing`, `click` é o código deste clique (o "Conferir" do Cartão pergunta por ele).
  */
 export type AttemptEnd =
@@ -49,7 +50,7 @@ export type AttemptEnd =
   | { kind: 'answered'; outcome: Extract<InitiateOutcome, { ok: true }> }
   | {
       kind: 'refused'
-      step: 'retry' | 'confirm' | 'cart' | 'wait' | 'ongoing' | 'lost'
+      step: 'retry' | 'confirm' | 'cart' | 'wait' | 'ongoing' | 'lost' | 'paused'
       message: string
       productsCents?: number
       watched?: boolean
@@ -256,6 +257,9 @@ export function usePaymentAttempt({
         }
       case 'lost':
         return { kind: 'refused', step: 'lost', message, click }
+      case 'paused':
+        // O cartão pausado pelo teto de recusas (D-0044): nada foi ao MP; o Pix segue.
+        return { kind: 'refused', step: 'paused', message }
       case 'retry':
         return retry(message)
     }

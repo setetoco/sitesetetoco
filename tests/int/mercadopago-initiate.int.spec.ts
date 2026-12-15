@@ -1,8 +1,10 @@
-import type { PostgresAdapter } from '@payloadcms/db-postgres'
+import { sql, type PostgresAdapter } from '@payloadcms/db-postgres'
 import { createLocalReq, getPayload, type Payload, type PayloadRequest } from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import config from '@/payload.config'
+import { CARD_PAUSED } from '@/lib/checkout/cardMessages'
+import { resetRateLimiters } from '@/lib/rateLimit'
 import { ATTEMPT_CUTOFF_MS } from '@/lib/checkout/deadline'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
 import { chargeFor, PaymentError } from '@/payments/mercadopago/amount'
@@ -4004,5 +4006,127 @@ describe('carrinho comprado durante a criação do Pix (P-1155)', () => {
     const { result } = await initiate(CARD)
     expect(result).toMatchObject({ status: 'approved' })
     expect(events.filter((e) => e.startsWith('cancel:'))).toEqual([])
+  })
+})
+
+/**
+ * O teto de recusas do cartão (D-0044, números provisórios): 3 recusas numa hora, por conta e por
+ * IP, e o cartão fica pausado por 1 h (só Pix). A recusa conta só o que o MP recusou: a order
+ * `rejected` e o 402 que o gateway não conseguiu ler.
+ */
+describe('teto de recusas do cartão (D-0044)', () => {
+  let n = 0
+  /** Um IP de documentação novo a cada chamada no arquivo. */
+  const freshIp = () => ({ 'x-forwarded-for': `203.0.113.${++n}` })
+  const REJECTED = { ...CARD, payment: { ...CARD.payment, token: 'tok_rejected' } }
+  const PAUSED = { error: true, status: 429, code: 'cartao_pausado', message: CARD_PAUSED }
+
+  /** Um "Pagar" num carrinho novo da compradora, deste IP. */
+  async function payFrom(headers: Record<string, string>, paymentData: unknown) {
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { customer: buyer.id, items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
+    })
+    return initiateOn(cart, paymentData, headers)
+  }
+
+  beforeEach(() => {
+    // Os limites ligados (o setup dos testes os desliga).
+    vi.stubEnv('RATE_LIMITS_OFF', '0')
+    resetRateLimiters()
+  })
+  afterEach(async () => {
+    vi.unstubAllEnvs()
+    resetRateLimiters()
+    // A compradora é a mesma em todos os testes: o contador da conta dela sai.
+    await (payload.db as unknown as PostgresAdapter).drizzle.execute(
+      sql`delete from rate_limits where key like 'cardRefusals:%'`,
+    )
+  })
+
+  test('as 2 primeiras recusas seguem como antes; a 3ª avisa da pausa; a 4ª nem chega ao Turnstile nem ao MP', async () => {
+    const ip = freshIp()
+    for (let i = 0; i < 2; i++) {
+      const { result } = await payFrom(ip, REJECTED)
+      expect(result).toMatchObject({ status: 'rejected', recusa: 'banco' })
+      expect(result).not.toHaveProperty('cartaoPausado')
+    }
+    const third = await payFrom(ip, REJECTED)
+    expect(third.result).toMatchObject({
+      status: 'rejected',
+      recusa: 'banco',
+      cartaoPausado: true,
+    })
+    expect(third.txs[0]?.status).toBe('failed')
+
+    const fourth = await payFrom(ip, CARD)
+    expect(fourth.result).toEqual(PAUSED)
+    expect(fourth.txs).toHaveLength(0)
+    expect(calls).toHaveLength(3)
+    expect(siteverified).toHaveLength(3)
+    expect(gatewayBuilt).toBe(3)
+  })
+
+  test('pausado, o Pix segue liberado', async () => {
+    const ip = freshIp()
+    for (let i = 0; i < 3; i++) await payFrom(ip, REJECTED)
+    const { result, txs } = await payFrom(ip, { payment: { method: 'pix' }, payer: { cpf: CPF } })
+    expect(result).toMatchObject({ status: 'pending', pix: { qrCode: 'copia-e-cola' } })
+    expect(txs).toHaveLength(1)
+  })
+
+  test('conta pela conta: a compradora pausada continua pausada em outro IP', async () => {
+    for (let i = 0; i < 3; i++) await payFrom(freshIp(), REJECTED)
+    expect((await payFrom(freshIp(), CARD)).result).toEqual(PAUSED)
+  })
+
+  test('cartão aprovado, cancelado na resposta e Pix não contam como recusa', async () => {
+    const ip = freshIp()
+    await payFrom(ip, REJECTED)
+    await payFrom(ip, REJECTED)
+    await payFrom(ip, CARD)
+    await payFrom(ip, { ...CARD, payment: { ...CARD.payment, token: 'tok_cancelled' } })
+    await payFrom(ip, { payment: { method: 'pix' }, payer: { cpf: CPF } })
+    const { result } = await payFrom(ip, CARD)
+    expect(result).toMatchObject({ status: 'approved' })
+    expect(calls).toHaveLength(6)
+  })
+
+  test('402 que o gateway não leu é recusa: a 3ª já responde a pausa, e a 4ª não chega ao MP', async () => {
+    const ip = freshIp()
+    fail = Object.assign(new Error('recusado'), { status: 402 })
+    for (let i = 0; i < 2; i++) {
+      const { result } = await payFrom(ip, CARD)
+      expect(result).toMatchObject({
+        error: true,
+        message: 'Não foi possível iniciar o pagamento. Tente de novo.',
+      })
+    }
+    const third = await payFrom(ip, CARD)
+    expect(third.result).toEqual(PAUSED)
+    expect(third.txs[0]?.status).toBe('failed')
+    fail = null
+    expect((await payFrom(ip, CARD)).result).toEqual(PAUSED)
+    expect(calls).toHaveLength(3)
+  })
+
+  test.each([
+    ['400 (pedido inválido)', { status: 400 }],
+    ['sem resposta (status 0)', { status: 0 }],
+  ])('outra falha do MP (%s) não é recusa do cartão: não conta', async (_name, extra) => {
+    const ip = freshIp()
+    fail = Object.assign(new Error('falhou'), extra)
+    for (let i = 0; i < 3; i++) await payFrom(ip, CARD)
+    fail = null
+    expect((await payFrom(ip, CARD)).result).toMatchObject({ status: 'approved' })
+  })
+
+  test('recusa no Pix (MP rejeitou o Pix) não conta', async () => {
+    const ip = freshIp()
+    fail = Object.assign(new Error('recusado'), { status: 402 })
+    for (let i = 0; i < 3; i++)
+      await payFrom(ip, { payment: { method: 'pix' }, payer: { cpf: CPF } })
+    fail = null
+    expect((await payFrom(ip, CARD)).result).toMatchObject({ status: 'approved' })
   })
 })

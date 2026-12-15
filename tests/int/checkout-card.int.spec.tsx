@@ -6,7 +6,12 @@ import { CheckoutStateProvider, useCheckoutState } from '@/components/Checkout/C
 import { PaymentStep } from '@/components/Checkout/PaymentStep'
 import type { CardPaymentSettings } from '@/components/Checkout/useMercadoPago'
 import type { CartLineData } from '@/lib/cart/lines'
-import { refusalKindOf, refusalMessage } from '@/lib/checkout/cardMessages'
+import {
+  CARD_PAUSED,
+  CARD_PAUSED_CHECK,
+  refusalKindOf,
+  refusalMessage,
+} from '@/lib/checkout/cardMessages'
 import type { CheckoutContact, CheckoutDelivery } from '@/lib/checkout/contract'
 import { CHECK_WINDOW_MS, PAYMENT_DEADLINE_MS } from '@/lib/checkout/deadline'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
@@ -1942,6 +1947,71 @@ describe('CardPanel — envio', () => {
     await act(async () => {
       answer(charged('approved'))
       await done
+    })
+  })
+
+  // D-0044: 3 recusas numa hora (por conta e por IP) pausam o cartão; o Pix segue.
+  describe('o cartão pausado pelo teto de recusas', () => {
+    const tryAgain = () => screen.queryByRole('button', { name: 'Tentar de novo' })
+
+    test('429 `cartao_pausado` → a mensagem do servidor com o foco, sem o formulário do cartão nem "Tentar de novo"', async () => {
+      api.initiate.mockResolvedValueOnce(refused(429, CARD_PAUSED, { code: 'cartao_pausado' }))
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+      expect(focusedText()).toBe(CARD_PAUSED)
+      expect(brickPlace()).toBeNull()
+      expect(tryAgain()).toBeNull()
+      expect(router.replace).not.toHaveBeenCalled()
+      expect(guard.paying.at(-1)).toBe(false)
+      expect(await axeViolations(cardPanel()!)).toEqual([])
+    })
+
+    test('a recusa que pausou o cartão → a mensagem da pausa no lugar da recusa, sem o formulário', async () => {
+      api.initiate.mockResolvedValueOnce({
+        ...charged('rejected', 'cc_rejected_other_reason'),
+        cardPaused: true,
+      })
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+      expect(focusedText()).toBe(CARD_PAUSED)
+      expect(brickPlace()).toBeNull()
+      expect(tryAgain()).toBeNull()
+    })
+
+    // O pagamento pode ter sido aprovado (erro técnico, pagamento igual): antes do Pix, conferir.
+    test.each(['processing_error', 'cc_rejected_duplicated_payment'])(
+      'a recusa que pausou pede para conferir (%s) → conferir no app antes de pagar de novo',
+      async (statusDetail) => {
+        api.initiate.mockResolvedValueOnce({
+          ...charged('rejected', statusDetail),
+          cardPaused: true,
+        })
+        await renderStep()
+        await choose('Cartão de crédito')
+        expect(await pay()).toBe('rejeitou')
+        expect(focusedText()).toBe(CARD_PAUSED_CHECK)
+        expect(brickPlace()).toBeNull()
+      },
+    )
+
+    test('a recusa sem a pausa segue com o formulário (a 1ª e a 2ª recusa)', async () => {
+      api.initiate.mockResolvedValueOnce(charged('rejected', 'cc_rejected_other_reason'))
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+      expect(focusedText()).toBe(refusalMessage('banco'))
+      expect(brickPlace()).not.toBeNull()
+    })
+
+    test('pausado, o Pix segue: trocar para Pix mostra "Gerar código Pix"', async () => {
+      api.initiate.mockResolvedValueOnce(refused(429, CARD_PAUSED, { code: 'cartao_pausado' }))
+      await renderStep()
+      await choose('Cartão de crédito')
+      await pay()
+      await choose('Pix')
+      expect(screen.getByRole('button', { name: 'Gerar código Pix' })).toBeTruthy()
     })
   })
 

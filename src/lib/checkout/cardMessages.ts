@@ -92,3 +92,23 @@ const MESSAGES: Record<RefusalKind, string> = {
 
 /** O texto da recusa do cartão pela categoria; sem ela, o genérico. */
 export const refusalMessage = (kind: RefusalKind | undefined): string => MESSAGES[kind ?? 'geral']
+
+/**
+ * O cartão pausado pelo teto de recusas (D-0044: 3 recusas numa hora, por conta e por IP): a
+ * resposta da recusa que atingiu o teto e a do "Pagar" com cartão durante a pausa. Rascunho
+ * para o lote de textos do dono (parte 4 do checkout).
+ */
+export const CARD_PAUSED =
+  'Por segurança, o pagamento com cartão foi pausado depois de algumas recusas. Pague com Pix ou tente o cartão mais tarde.'
+
+/**
+ * O mesmo, quando a recusa que pausou pode ter cobrado (`conferir`: erro técnico; `duplicado`:
+ * um pagamento igual acabou de ser feito): antes de pagar com Pix, conferir no app do cartão.
+ * Rascunho para o lote de textos do dono.
+ */
+export const CARD_PAUSED_CHECK =
+  'Confira no app do seu cartão se a compra foi aprovada antes de pagar de novo. Por segurança, o pagamento com cartão foi pausado depois de algumas recusas: se precisar, pague com Pix.'
+
+/** O texto da recusa que pausou o cartão, pela categoria dela. */
+export const pausedMessage = (kind: RefusalKind | undefined): string =>
+  kind === 'conferir' || kind === 'duplicado' ? CARD_PAUSED_CHECK : CARD_PAUSED

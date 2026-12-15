@@ -275,6 +275,22 @@ describe('initiateCheckoutPayment', () => {
     })
   })
 
+  // D-0044: a recusa que atingiu o teto avisa da pausa do cartão; só `true` vale.
+  test('recusa que pausou o cartão: `cardPaused`; outro valor, nada', async () => {
+    json({ reference: REF, status: 'rejected', recusa: 'banco', cartaoPausado: true })
+    expect(await initiateCheckoutPayment(pixInput)).toEqual({
+      ok: true,
+      reference: REF,
+      status: 'rejected',
+      recusa: 'banco',
+      cardPaused: true,
+    })
+    for (const cartaoPausado of ['true', 1, false, null]) {
+      json({ reference: REF, status: 'rejected', recusa: 'banco', cartaoPausado })
+      expect(await initiateCheckoutPayment(pixInput)).not.toHaveProperty('cardPaused')
+    }
+  })
+
   test.each([
     ['frete_mudou', 'O valor do frete mudou para R$ 27,90. Confira e confirme de novo.', 2790],
     [

@@ -1,12 +1,13 @@
 import type { PaymentAdapter } from '@payloadcms/plugin-ecommerce/types'
 import type { PayloadRequest } from 'payload'
 
-import { refusalKindOf } from '@/lib/checkout/cardMessages'
+import { CARD_PAUSED, refusalKindOf } from '@/lib/checkout/cardMessages'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
 import { shippingDays, shippingForCharge } from '@/lib/checkout/shippingCharge'
 import { PAYMENT } from '@/lib/payment'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { QuoteDeps } from '@/lib/shipping/quote'
+import { cardPaused, countCardRefusal } from '@/lib/rateLimit'
 import { clientAddress } from '@/lib/rateLimit/clientIp'
 import { verifyTurnstile } from '@/lib/turnstile'
 import type { Cart } from '@/payload-types'
@@ -59,6 +60,9 @@ function mercadoPagoRejected(error: unknown): boolean {
   return typeof status === 'number' && status >= 400 && status < 500 && !MAYBE_CREATED.has(status)
 }
 
+/** O cartão pausado pelo teto de recusas (D-0044): só Pix até passar a pausa. */
+const cardPausedError = () => new PaymentError(CARD_PAUSED, 429, { code: 'cartao_pausado' })
+
 /**
  * Inicia o pagamento: valida o pedido do navegador, confere o Turnstile (recusa
  * → 403 `turnstile`, sem tocar no carrinho nem no MP), calcula o valor pelo banco
@@ -87,13 +91,19 @@ export const initiatePayment =
     let paymentSent = false // createPayment chamado: daqui em diante o pagamento pode existir
     let paymentCreated = false
     let method: 'pix' | 'card' | undefined
+    let buyerID: number | undefined
     try {
       const buyer = await buyerOf(req, data.cart.id)
+      buyerID = buyer.id
       // Mensagem padrão só desta validação (o locale global do zod fica como está).
       const parsed = inputSchema.safeParse(req.data, { error: () => INVALID_INPUT })
       if (!parsed.success) throw new PaymentError(parsed.error.issues[0]?.message ?? INVALID_INPUT)
       const { payment, payer, contact, delivery } = parsed.data
       method = payment.method
+      // Teto de recusas do cartão (D-0044): pausado, nem o Turnstile nem o MP. O Pix segue.
+      if (method === 'card' && !(await cardPaused(payload, req.headers, buyer.id)).ok) {
+        throw cardPausedError()
+      }
       // Turnstile antes de ler o carrinho e de falar com o MP: robô não gasta nada além disso.
       const deps = checkoutDeps()
       const human = await verifyTurnstile(parsed.data.turnstileToken, clientAddress(req.headers), {
@@ -209,6 +219,11 @@ export const initiatePayment =
       // Recusado ou cancelado já na resposta é final no MP: a transação fecha agora,
       // senão a próxima tentativa no carrinho a veria como cartão em análise.
       const closedAs = closedStatus(created)
+      // Cartão recusado pelo MP: conta no teto (D-0044). A que atinge o teto avisa da pausa.
+      const pausedNow =
+        payment.method === 'card' &&
+        closedAs === 'failed' &&
+        (await countCardRefusal(payload, req.headers, buyer.id))
 
       // Só se ainda `pending`: se o webhook já pegou a transação, ele gravou o id e o
       // status dela; regravar aqui os desfaria.
@@ -249,6 +264,8 @@ export const initiatePayment =
         // Recusado: só a categoria do motivo (P-1132); a tela escolhe o texto por ela
         // (`refusalMessage`). O `status_detail` cru fica na tentativa.
         ...(closedAs ? { recusa: refusalKindOf(created.status_detail) } : {}),
+        // Esta recusa pausou o cartão: a tela tira o formulário do cartão e oferece o Pix.
+        ...(pausedNow ? { cartaoPausado: true } : {}),
         ...(payment.method === 'pix' && pix
           ? {
               pix: {
@@ -284,8 +301,19 @@ export const initiatePayment =
           })
         }
       }
-      if (error instanceof PaymentError) {
-        const { status, message, code, details } = error
+      // O 402 que o gateway não leu é o cartão recusado (client.ts): conta no teto (D-0044), e a
+      // recusa que o atinge já responde a pausa.
+      const known =
+        method === 'card' &&
+        buyerID !== undefined &&
+        paymentSent &&
+        !paymentCreated &&
+        (error as { status?: unknown })?.status === 402 &&
+        (await countCardRefusal(payload, req.headers, buyerID))
+          ? cardPausedError()
+          : error
+      if (known instanceof PaymentError) {
+        const { status, message, code, details } = known
         return {
           error: true,
           status,

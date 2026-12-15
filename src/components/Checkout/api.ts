@@ -79,6 +79,8 @@ export type InitiateOutcome =
       status: string
       /** Recusado: a categoria do motivo (P-1132). */
       recusa?: RefusalKind
+      /** Esta recusa atingiu o teto e pausou o cartão (D-0044): só Pix por um tempo. */
+      cardPaused?: true
       pix?: Pix & { ticketUrl?: string }
       /** O prazo gravado no Pix gerado (o da recotação do servidor), quando vem inteiro. */
       days?: ShippingDays
@@ -246,6 +248,7 @@ export async function initiateCheckoutPayment(input: InitiateInput): Promise<Ini
     reference,
     status,
     ...(isRefusalKind(recusa) ? { recusa } : {}),
+    ...(data.cartaoPausado === true ? { cardPaused: true as const } : {}),
     ...(pix ? { pix: { ...pix, ...(ticketUrl ? { ticketUrl } : {}) } } : {}),
     ...(pix ? daysOf(isObject(data.days) ? data.days : undefined) : {}),
   }

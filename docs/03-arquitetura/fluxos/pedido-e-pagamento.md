@@ -87,6 +87,7 @@ Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code
 | Conta sem o papel de cliente, ou carrinho de outra conta ou de convidado (antes do anti-robô e de novo com a linha travada) | 403 | `conta` |
 | Corpo inválido, carrinho vazio, quantidade inválida, variação não escolhida ou parcelas indisponíveis | 400 | — |
 | Carrinho não encontrado | 404 | — |
+| Cartão pausado pelo teto de recusas (D-0044: a 3ª recusa numa hora, contada por conta e por IP, pausa o cartão por 1 h; o Pix segue), antes do anti-robô e do Mercado Pago | 429 | `cartao_pausado` |
 | Anti-robô recusou | 403 | `turnstile` |
 | Outra tentativa do carrinho em andamento (a tentativa pendente é a marca, D-0049) | 409 | `em_andamento` |
 | Total dos produtos mudou | 409 | `total_mudou` |
@@ -99,6 +100,8 @@ Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code
 | Pix anterior não pôde ser cancelado | 503 | `pix_cancelamento` |
 | Cartão enviado sem resposta definitiva | 502 | `confirmando` (a tela espera, nunca "tente de novo") |
 | Pix sem resposta, ou erro antes do Mercado Pago | 502 | — (pode tentar de novo) |
+
+O teto de recusas do cartão (D-0044, números provisórios em `LIMITS.cardRefusals` e `CARD_PAUSE_SECONDS`, `src/lib/rateLimit/index.ts`) conta só o que o Mercado Pago recusou no cartão: a order `rejected` e o 402 que o gateway não conseguiu ler. Aprovado, cancelado na resposta, outro 4xx, falta de resposta e o Pix não contam. A chave é a conta e o IP; sem IP, só a conta (a chave única `sem-ip` pausaria todos). A recusa que atinge o teto pausa a chave por 1 h a partir dela e responde `cartaoPausado: true` junto com o `recusa` (no 402, já o `cartao_pausado`). Falha ao contar ou ao ler o contador: segue sem pausar, com o registro sem a chave.
 
 As mensagens ficam no código, em pt-BR. O erro esperado volta como dado (`{ error: true, message }`), porque o endpoint do plugin trocaria qualquer exceção por uma mensagem genérica em inglês.
 

@@ -71,6 +71,8 @@ export const CONFIRMING_WAIT_MS = 150_000
  * - `ongoing`: a tentativa anterior ainda sem resposta (`em_andamento`);
  * - `lost`: a resposta se perdeu (`InitiateOutcome.lost`): não se sabe se o pagamento foi
  *   criado; o Cartão pede "Conferir", o Pix pode tentar de novo (o QR nunca foi visto);
+ * - `paused`: o cartão pausado pelo teto de recusas (`cartao_pausado`, D-0044): o Cartão tira o
+ *   formulário e a mensagem manda ao Pix;
  * - `login`: sem login no servidor (a sessão caiu: o e-mail trocado ou a saída noutro
  *   aparelho, D-0052): a tela tira a conta da memória e volta à Entrega, que pede o login;
  * - `retry`: o resto (Turnstile, frete fora, 503; e `conta`, o carrinho que não é o da conta
@@ -86,7 +88,7 @@ export type PaymentRefusal =
       days?: ShippingDays
       message: string
     }
-  | { action: 'delivery' | 'cart' | 'retry' | 'lost' | 'login'; message: string }
+  | { action: 'delivery' | 'cart' | 'retry' | 'lost' | 'login' | 'paused'; message: string }
   | { action: 'wait' | 'ongoing'; message: string; reference?: string }
 
 /** O prazo de uma cotação, nos nomes do estado do checkout (`CheckoutState`). */
@@ -136,6 +138,7 @@ export function paymentRefusal({
     return { action: 'delivery', message }
   if (code === 'itens' || (status === 409 && !code)) return { action: 'cart', message }
   if (code === 'login') return { action: 'login', message }
+  if (code === 'cartao_pausado') return { action: 'paused', message }
   if (code === 'confirmando') return { action: 'wait', message, ...referenceOf(details) }
   if (code === 'em_andamento') return { action: 'ongoing', message, ...referenceOf(details) }
   return { action: 'retry', message }

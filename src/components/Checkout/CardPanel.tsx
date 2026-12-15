@@ -9,7 +9,7 @@ import { keepFocusOnPress } from '@/components/store/keepFocusOnPress'
 import { LoadingAnnouncer } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
 import type { CartLineData } from '@/lib/cart/lines'
-import { refusalMessage } from '@/lib/checkout/cardMessages'
+import { pausedMessage, refusalMessage } from '@/lib/checkout/cardMessages'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { installmentPlan } from '@/lib/payment'
 import { cn } from '@/utilities/cn'
@@ -339,11 +339,12 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
  * o monta;
  * `cart`: "Voltar ao carrinho", sem o Brick; `check` (a resposta do "Pagar" se perdeu: não se
  * sabe se cobrou): sem o Brick, "Conferir" volta a acompanhar a tentativa esperada
- * (`reference`) ou pergunta pela do clique (`click`).
+ * (`reference`) ou pergunta pela do clique (`click`); `paused` (o teto de recusas, D-0044):
+ * sem o Brick e sem botão, a mensagem manda ao Pix (a escolha da forma fica logo acima).
  */
 type CardProblem = {
   message: string
-  action: 'retry' | 'wait' | 'confirm' | 'cart' | 'check'
+  action: 'retry' | 'wait' | 'confirm' | 'cart' | 'check' | 'paused'
   /** No `check`: o código do clique cuja resposta se perdeu. */
   click?: string
   /**
@@ -499,7 +500,8 @@ type CardPanelProps = {
  * CEP recusado). As respostas:
  * - recusado (os status de `NOT_CHARGING`, os que não cobram): a mensagem do
  *   categoria do motivo (`refusalMessage`) com o foco, e o Brick volta ao formulário
- *   para outro cartão;
+ *   para outro cartão; a recusa que pausou o cartão (`cardPaused`, D-0044): a mensagem da
+ *   pausa (`pausedMessage`), sem o Brick;
  * - qualquer outro status (`approved`, `in_process`, `pending`, `authorized`, um
  *   desconhecido): a Confirmação da tentativa (a Promise resolve);
  * - as recusas do servidor pela `paymentRefusal`, como no Pix: `frete_mudou`/`total_mudou`
@@ -507,7 +509,8 @@ type CardPanelProps = {
  *   carrinho relido não soma o total do servidor, o erro e o Brick para tentar de novo;
  *   `frete_indisponivel`/`endereco_cep` → a Entrega com o erro no CEP; `itens` ou 409 sem
  *   código → o carrinho lido de novo (comprado, a guarda o tira do navegador) e "Voltar ao
- *   carrinho"; o resto → a mensagem com o foco e o Brick pronto;
+ *   carrinho"; `cartao_pausado` (o teto de recusas, D-0044) → a mensagem, sem o Brick; o
+ *   resto → a mensagem com o foco e o Brick pronto;
  * - a tentativa em curso (`confirmando`, também o 502 do cartão cobrado e não registrado, ou
  *   sem resposta definitiva do Mercado Pago;
  *   `em_andamento`): o Brick sai, e fica a mensagem com o foco. A tela espera, por 2 min 30 s
@@ -593,9 +596,11 @@ export function CardPanel({
     )
     if (end.kind === 'left') return 'left'
     if (end.kind === 'answered') {
-      const { status, recusa, reference } = end.outcome
+      const { status, recusa, reference, cardPaused } = end.outcome
       if (NOT_CHARGING.has(status)) {
-        return { message: refusalMessage(recusa), action: 'retry' }
+        return cardPaused
+          ? { message: pausedMessage(recusa), action: 'paused' }
+          : { message: refusalMessage(recusa), action: 'retry' }
       }
       // Cobrado: daqui em diante nenhum erro vira "tente de novo" (o `catch` do envio). O
       // roteador falhou, a Confirmação abre numa carga nova.
@@ -646,6 +651,7 @@ export function CardPanel({
         return { message: LOST, action: 'check', ...(end.click ? { click: end.click } : {}) }
       case 'cart':
       case 'retry':
+      case 'paused':
         return { message, action: end.step }
     }
   }

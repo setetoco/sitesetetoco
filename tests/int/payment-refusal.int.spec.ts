@@ -121,6 +121,16 @@ describe('paymentRefusal', () => {
     })
   })
 
+  // D-0044: 3 recusas numa hora pausam o cartão (por conta e por IP); o Pix segue.
+  test('cartao_pausado (429): o cartão pausado, com a mensagem do servidor', () => {
+    expect(paymentRefusal(fail(429, 'cartao_pausado'))).toEqual({
+      action: 'paused',
+      message: 'mensagem do servidor (cartao_pausado)',
+    })
+    // O 429 do limite de pedidos por IP (sem código) não pausa: tentar de novo.
+    expect(paymentRefusal(fail(429)).action).toBe('retry')
+  })
+
   test('itens: voltar ao carrinho', () => {
     expect(paymentRefusal(fail(409, 'itens'))).toEqual({
       action: 'cart',
