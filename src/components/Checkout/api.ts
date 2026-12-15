@@ -394,16 +394,29 @@ export async function fetchCheckoutAttempt(
   }
 }
 
+/** A resposta do Pix aberto, conferida (`fetchOpenPix`). */
+export type OpenPixResult =
+  /** Um Pix pendente que pode ser reaberto, com o prazo dele (`days`) quando vem inteiro. */
+  | { kind: 'open'; reference: string; pix: Pix; days?: ShippingDays }
+  /** Nenhum, erro ou sem conexão: a tela segue para um pagamento novo. */
+  | { kind: 'none' }
+  /**
+   * 429, o limite por IP (P-1716): não se sabe se há Pix aberto. Nunca vira "nenhum": a tela
+   * mostra a frase do limite e não gera um Pix novo, que cancelaria o QR que a cliente pode ter
+   * aberto no banco.
+   */
+  | { kind: 'limited' }
+
+const NO_OPEN_PIX = { kind: 'none' } as const
+
 /**
- * Pix pendente que pode ser reaberto (`POST /checkout/pix-aberto`): `{ reference, pix }`,
- * com o prazo daquele Pix (`days`) quando vem inteiro, ou `null` (nenhum, erro ou sem
- * conexão: a tela segue para um pagamento novo).
+ * Pix pendente que pode ser reaberto (`POST /checkout/pix-aberto`): `OpenPixResult`.
  * Abortado: lança o `AbortError`.
  */
 export async function fetchOpenPix(
   input: OpenPixInput,
   signal?: AbortSignal,
-): Promise<{ reference: string; pix: Pix; days?: ShippingDays } | null> {
+): Promise<OpenPixResult> {
   // Só os campos do contrato, também dentro de `contact` e `delivery` (nenhum CPF nem o
   // segredo do carrinho: a rota é só da conta dona, P-1152).
   const body = {
@@ -424,18 +437,20 @@ export async function fetchOpenPix(
       cache: 'no-store',
       signal,
     })
+    if (response.status === 429) return { kind: 'limited' }
     const data = await readJson(response)
     if (signal?.aborted) throw signal.reason
-    if (!response.ok || !isObject(data) || !isText(data.reference)) return null
+    if (!response.ok || !isObject(data) || !isText(data.reference)) return NO_OPEN_PIX
     const pix = readPix(data.pix)
-    if (!pix) return null
+    if (!pix) return NO_OPEN_PIX
     return {
+      kind: 'open',
       reference: data.reference,
       pix,
       ...daysOf(isObject(data.days) ? data.days : undefined),
     }
   } catch (error) {
     if (signal?.aborted) throw error
-    return null
+    return NO_OPEN_PIX
   }
 }

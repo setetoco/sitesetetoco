@@ -944,6 +944,15 @@ describe('useCheckoutGuard — o Pagamento', () => {
     expect(result.current.guard.status).toBe('ready')
   })
 
+  // P-1716: o 429 não diz se há Pix aberto; a tela mostra a frase do limite, sem mandar à Entrega.
+  test('Pix aberto no limite (429) sem CPF: abre, sem redirecionar nem pedir o CPF', () => {
+    deliverySaved()
+    const { result } = renderGuard('pagamento', { cart: OK_CART, pixReopen: 'limited' })
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(result.current.guard.status).toBe('ready')
+    expect(result.current.checkout.takeFocusRequest()).toBeNull()
+  })
+
   // O Pix sendo conferido só segura a regra do CPF: as do carrinho e da entrega valem.
   test('Pix sendo conferido e carrinho vazio → /carrinho', () => {
     renderGuard('pagamento', { pixReopen: 'checking' })

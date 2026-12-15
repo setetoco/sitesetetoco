@@ -60,7 +60,9 @@ const hasCompleteDelivery = ({ email, contact, delivery, shipping }: CheckoutDat
  * 3. no Pagamento, sem o CPF em memória (some no F5), vale o Pix reabrível
  *    (`pixReopen`): `'none'` (o padrão) → `/checkout/entrega`, que foca o CPF
  *    (`takeFocusRequest`); `'checking'` → `checking`, sem redirecionar;
- *    `'available'` → abre (o código volta sem pedir nada).
+ *    `'available'` → abre (o código volta sem pedir nada); `'limited'` (a rota respondeu
+ *    429: não se sabe se há Pix aberto) → abre, e a tela mostra a frase do limite no lugar
+ *    das formas, sem mandar à Entrega (P-1716).
  *
  * `pixReopen: 'checking'` só segura a regra 3; as regras 1 e 2 valem com
  * qualquer valor. Por isso chame a rota do Pix sem esperar `ready` (sem o CPF, o
@@ -80,7 +82,7 @@ export function useCheckoutGuard(
   {
     pixReopen = 'none',
     paying = false,
-  }: { pixReopen?: 'checking' | 'available' | 'none'; paying?: boolean } = {},
+  }: { pixReopen?: 'checking' | 'available' | 'none' | 'limited'; paying?: boolean } = {},
 ): { status: 'checking' | 'ready' | 'error'; lines: CartLineData[]; signingIn: boolean } {
   const cart = useCart().cart as Cart | undefined
   // Um `useCartActions` por tela: o mesmo estado e estoque da `/carrinho`.

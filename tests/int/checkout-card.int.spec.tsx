@@ -215,7 +215,7 @@ beforeEach(() => {
   turnstile.getToken.mockImplementation(async () => ({ token: `token-${++tokens}` }))
   device.id = undefined
   api.openPix.mockReset()
-  api.openPix.mockResolvedValue(null)
+  api.openPix.mockResolvedValue({ kind: 'none' })
   api.status.mockReset()
   api.status.mockResolvedValue({ ok: true, status: { estado: 'aguardando' } })
   api.attempt.mockReset()

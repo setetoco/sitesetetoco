@@ -50,7 +50,7 @@ vi.mock('@/components/Checkout/useTurnstile', () => ({
 /** Nenhum Pix aberto: o Pagamento pergunta ao abrir (com a Entrega gravada). */
 vi.mock('@/components/Checkout/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/Checkout/api')>()),
-  fetchOpenPix: async () => null,
+  fetchOpenPix: async () => ({ kind: 'none' }),
 }))
 
 /** O jsdom não tem `ResizeObserver` (a caixa do Radix mede o input escondido do formulário). */

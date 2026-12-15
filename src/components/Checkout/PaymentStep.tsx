@@ -1,18 +1,21 @@
 'use client'
 
 import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 
 import { CartLoadError } from '@/components/Cart/CartLoadError'
 import { Price } from '@/components/store/Price'
 import { LoadingAnnouncer, SkeletonText } from '@/components/store/Skeleton'
 import { PixMark } from '@/components/ui/pixMark'
+import { Button } from '@/components/ui/button'
 import { cartSummary } from '@/lib/cart/lines'
 import { orderTotals, PAYMENT } from '@/lib/payment'
+import { TOO_MANY_REQUESTS } from '@/lib/rateLimit/messages'
 import type { Cart } from '@/payload-types'
 import { cn } from '@/utilities/cn'
 
 import { fetchOpenPix } from './api'
+import { CardAlert } from './CardAlert'
 import { CardPanel, useCardSend } from './CardPanel'
 import { CheckoutNoScript } from './CheckoutNoScript'
 import { useCheckoutState } from './CheckoutState'
@@ -269,7 +272,11 @@ export function PaymentStep({
   const [method, setMethod] = useState<Method | null>(null)
   const pix = usePixWatch()
   const { show: showPix } = pix
-  const [reopen, setReopen] = useState<'checking' | 'available' | 'none'>('checking')
+  const [reopen, setReopen] = useState<'checking' | 'available' | 'none' | 'limited'>('checking')
+  /** O "Tentar de novo" do limite: a resposta dele leva o foco (o botão sai da tela). */
+  const retried = useRef(false)
+  const choiceTitle = useRef<HTMLHeadingElement>(null)
+  const limitAlert = useRef<HTMLParagraphElement>(null)
   // Entrega incompleta: não há o que perguntar (a guarda manda à Entrega).
   const incomplete = hydrated && !(email && contact && delivery && shipping)
   const pixReopen = incomplete ? 'none' : reopen
@@ -314,15 +321,19 @@ export function PaymentStep({
       (open) => {
         // Depois do prazo, a resposta atrasada não troca a tela que o cliente já usa.
         if (controller.signal.aborted) return
-        if (open) {
+        if (open.kind === 'limited') {
+          setReopen('limited')
+          return
+        }
+        if (open.kind === 'open') {
           // O resumo mostra o prazo deste Pix, o que ele cobra, não o da cotação da Entrega
           // (decisão do dono, 07/12/2026); o serviço e o valor já são os mesmos (a rota confere).
           const now = readLatest().shipping
           if (open.days && now) save({ shipping: { ...now, ...open.days } })
-          showPix(open)
+          showPix({ reference: open.reference, pix: open.pix })
           setMethod('pix')
         }
-        setReopen(open ? 'available' : 'none')
+        setReopen(open.kind === 'open' ? 'available' : 'none')
       },
       () => undefined, // abortada: pelo prazo ou ao sair da tela
     )
@@ -344,6 +355,19 @@ export function PaymentStep({
     save,
     readLatest,
   ])
+
+  // A resposta do "Tentar de novo" do limite: o botão saiu da tela, e o foco vai ao que entrou no
+  // lugar dele (a frase de novo, ou o título da escolha com as formas). A 1ª resposta, ao abrir
+  // a tela, não move o foco.
+  useEffect(() => {
+    if (!retried.current || reopen === 'checking' || status !== 'ready') return
+    retried.current = false
+    ;(reopen === 'limited' ? limitAlert : choiceTitle).current?.focus()
+  }, [reopen, status])
+  const retryOpenPix = () => {
+    retried.current = true
+    setReopen('checking')
+  }
 
   // Com `ready`, a guarda já conferiu a Entrega completa.
   const recap = contact && delivery && shipping ? { contact, delivery, shipping } : null
@@ -381,53 +405,70 @@ export function PaymentStep({
                 <section aria-labelledby={titleId} className={cn(CARD, 'entrada-1')}>
                   <h2
                     id={titleId}
+                    ref={choiceTitle}
+                    tabIndex={-1}
                     className="mb-4 font-display text-xl font-semiforte leading-titulo text-balance text-texto-primario"
                   >
                     {TITLE}
                   </h2>
-                  <div role="radiogroup" aria-label="Forma de pagamento" className="grid gap-2.5">
-                    <PaymentMethod
-                      group={group}
-                      value="pix"
-                      label={PIX.name}
-                      note={PIX.note}
-                      tag={PIX.tag}
-                      mark={<PixMark />}
-                      checked={method === 'pix'}
-                      onChoose={setMethod}
-                      panel={
-                        <PixPanel
-                          lines={lines}
-                          turnstileSiteKey={turnstileSiteKey}
-                          pix={pix}
-                          card={{
-                            forget: card.forget,
-                            paying: card.paying || cardLost,
-                            lost: cardLost,
-                          }}
-                        />
-                      }
-                    />
-                    <PaymentMethod
-                      group={group}
-                      value="card"
-                      label={CARD_NAME}
-                      // A linha da vitrine; sem 2 parcelas, o `Price` não mostra nada.
-                      note={<Price variant="installments" cents={totalCents} />}
-                      checked={method === 'card'}
-                      onChoose={setMethod}
-                      panel={
-                        <CardPanel
-                          publicKey={mercadoPagoPublicKey}
-                          totalCents={totalCents}
-                          lines={lines}
-                          turnstileSiteKey={turnstileSiteKey}
-                          watch={pix}
-                          card={card}
-                        />
-                      }
-                    />
-                  </div>
+                  {reopen === 'limited' ? (
+                    // O limite por IP (429): não se sabe se há um Pix aberto, então nenhuma forma
+                    // (um Pix novo cancelaria o QR que a cliente pode ter aberto no banco; P-1716).
+                    // A frase entra no lugar do esqueleto sem ação do cliente: a região viva a diz.
+                    <div data-slot="payment-limited" className="flex flex-col items-start gap-3">
+                      <LoadingAnnouncer label={TOO_MANY_REQUESTS} />
+                      <CardAlert ref={limitAlert} focusable className="text-pretty">
+                        {TOO_MANY_REQUESTS}
+                      </CardAlert>
+                      <Button variant="secondary" size="md" onClick={retryOpenPix}>
+                        Tentar de novo
+                      </Button>
+                    </div>
+                  ) : (
+                    <div role="radiogroup" aria-label="Forma de pagamento" className="grid gap-2.5">
+                      <PaymentMethod
+                        group={group}
+                        value="pix"
+                        label={PIX.name}
+                        note={PIX.note}
+                        tag={PIX.tag}
+                        mark={<PixMark />}
+                        checked={method === 'pix'}
+                        onChoose={setMethod}
+                        panel={
+                          <PixPanel
+                            lines={lines}
+                            turnstileSiteKey={turnstileSiteKey}
+                            pix={pix}
+                            card={{
+                              forget: card.forget,
+                              paying: card.paying || cardLost,
+                              lost: cardLost,
+                            }}
+                          />
+                        }
+                      />
+                      <PaymentMethod
+                        group={group}
+                        value="card"
+                        label={CARD_NAME}
+                        // A linha da vitrine; sem 2 parcelas, o `Price` não mostra nada.
+                        note={<Price variant="installments" cents={totalCents} />}
+                        checked={method === 'card'}
+                        onChoose={setMethod}
+                        panel={
+                          <CardPanel
+                            publicKey={mercadoPagoPublicKey}
+                            totalCents={totalCents}
+                            lines={lines}
+                            turnstileSiteKey={turnstileSiteKey}
+                            watch={pix}
+                            card={card}
+                          />
+                        }
+                      />
+                    </div>
+                  )}
                 </section>
               </div>
             </div>

@@ -8,6 +8,7 @@ import type { CartLineData } from '@/lib/cart/lines'
 import type { CheckoutContact, CheckoutDelivery } from '@/lib/checkout/contract'
 import { TURNSTILE_TEST_SITE_KEY } from '@/lib/turnstile'
 
+import { axeViolations } from '../helpers/axe'
 import { memoryStorage } from '../helpers/memoryStorage'
 
 /**
@@ -19,7 +20,7 @@ import { memoryStorage } from '../helpers/memoryStorage'
  */
 
 type Guard = { status: 'checking' | 'ready' | 'error'; lines: CartLineData[] }
-type PixReopen = 'checking' | 'available' | 'none'
+type PixReopen = 'checking' | 'available' | 'none' | 'limited'
 
 /** A guarda falsa: o estado fixo do teste, ou o que `decide` disser pelo `pixReopen`. */
 const guard = vi.hoisted(() => ({
@@ -37,9 +38,10 @@ vi.mock('@/components/Checkout/useCheckoutGuard', () => ({
 
 /**
  * A rota do Pix aberto (Tarefa 14B2): a tela pergunta ao montar. Por padrão não há
- * Pix aberto (`null`); o resto do cliente do pagamento é o de verdade.
+ * Pix aberto (`NONE`); o resto do cliente do pagamento é o de verdade.
  */
 const openPix = vi.hoisted(() => vi.fn<(input: OpenPixInput) => Promise<unknown>>())
+const NONE = { kind: 'none' } as const
 vi.mock('@/components/Checkout/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/Checkout/api')>()),
   fetchOpenPix: openPix,
@@ -156,7 +158,7 @@ beforeEach(() => {
   guard.decide = null
   guard.calls = []
   openPix.mockReset()
-  openPix.mockResolvedValue(null)
+  openPix.mockResolvedValue(NONE)
   deliverySaved()
 })
 
@@ -200,7 +202,7 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
   const lastReopen = () => (guard.calls.at(-1)![1] as { pixReopen: PixReopen }).pixReopen
 
   test('a rota é chamada antes de `ready`, sem CPF, sem e-mail e sem o segredo do convidado (P-1152), com o frete visto; a guarda recebe `checking` até a resposta', async () => {
-    let answer!: (value: null) => void
+    let answer!: (value: typeof NONE) => void
     openPix.mockReturnValue(new Promise((resolve) => (answer = resolve)))
     localStorage.setItem('cart_secret', 'segredo-do-convidado')
     await renderStep()
@@ -215,7 +217,7 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
     expect(lastReopen()).toBe('checking')
     expect(skeleton()).toBeTruthy()
 
-    await act(async () => answer(null))
+    await act(async () => answer(NONE))
     expect(lastReopen()).toBe('none')
     expect(openPix).toHaveBeenCalledTimes(1)
   })
@@ -226,7 +228,7 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
       pixReopen === 'available'
         ? { status: 'ready', lines: LINES }
         : { status: 'checking', lines: [] }
-    openPix.mockResolvedValue({ reference: 'ref-aberta', pix: PIX })
+    openPix.mockResolvedValue({ kind: 'open', reference: 'ref-aberta', pix: PIX })
     await renderStep()
 
     expect(lastReopen()).toBe('available')
@@ -248,7 +250,7 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
   // conferindo, sem linhas): o total vazio não é "outro total", e nada é cancelado.
   test('Pix aberto chega antes do carrinho (guarda conferindo, sem linhas): nada é cancelado', async () => {
     guard.current = { status: 'checking', lines: [] }
-    openPix.mockResolvedValue({ reference: 'ref-aberta', pix: PIX })
+    openPix.mockResolvedValue({ kind: 'open', reference: 'ref-aberta', pix: PIX })
     await renderStep()
 
     expect(openPix).toHaveBeenCalledTimes(1)
@@ -258,7 +260,11 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
   // tela; o pedido de cancelamento vai à mesma rota, com o checkout de agora.
   test('Pix aberto com outro valor que o total do resumo: nenhum QR, a mensagem e "Confirmar"; o cancelamento pedido', async () => {
     guard.current = { status: 'ready', lines: LINES }
-    openPix.mockResolvedValue({ reference: 'ref-aberta', pix: { ...PIX, totalCents: 7777 } })
+    openPix.mockResolvedValue({
+      kind: 'open',
+      reference: 'ref-aberta',
+      pix: { ...PIX, totalCents: 7777 },
+    })
     await renderStep()
 
     expect(within(methods()!).queryByRole('img')).toBeNull()
@@ -270,7 +276,7 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
   test('Pix aberto com outro prazo: o resumo da Entrega mostra o prazo do Pix, e ele fica gravado', async () => {
     guard.current = { status: 'ready', lines: LINES }
     const days = { minDays: 8, maxDays: 11, chegaAte: '2026-12-16' }
-    openPix.mockResolvedValue({ reference: 'ref-aberta', pix: PIX, days })
+    openPix.mockResolvedValue({ kind: 'open', reference: 'ref-aberta', pix: PIX, days })
     await renderStep()
 
     expect(recapLines()[2]).toBe('Correios PAC — 8 a 11 dias úteis · chega até qua., 16 de dez.')
@@ -287,14 +293,97 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
 
   test('com o CPF em memória (guarda `ready`), a tela espera a resposta no esqueleto', async () => {
     guard.current = { status: 'ready', lines: LINES }
-    let answer!: (value: null) => void
+    let answer!: (value: typeof NONE) => void
     openPix.mockReturnValue(new Promise((resolve) => (answer = resolve)))
     await renderStep()
     expect(skeleton()).toBeTruthy()
     expect(methods()).toBeNull()
-    await act(async () => answer(null))
+    await act(async () => answer(NONE))
     expect(skeleton()).toBeNull()
     expect(methods()).toBeTruthy()
+  })
+
+  // P-1716: o 429 não diz se há Pix aberto. "Nenhum" mandaria à Entrega (sem CPF) ou deixaria
+  // gerar um Pix novo, que cancela o QR que a cliente pode ter aberto no banco.
+  describe('limite por IP (429)', () => {
+    const LIMIT = 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.'
+    const LIMITED = { kind: 'limited' } as const
+    const retry = () => screen.queryByRole('button', { name: 'Tentar de novo' })
+    const choiceTitle = () =>
+      screen.getByRole('heading', { level: 2, name: 'Como você quer pagar?' })
+
+    test('a guarda recebe `limited` (sem CPF, não volta à Entrega); a frase e "Tentar de novo" no lugar das formas', async () => {
+      guard.decide = (pixReopen) =>
+        pixReopen === 'checking'
+          ? { status: 'checking', lines: [] }
+          : { status: 'ready', lines: LINES }
+      openPix.mockResolvedValue(LIMITED)
+      await renderStep()
+
+      expect(lastReopen()).toBe('limited')
+      expect(methods()).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Gerar código Pix' })).toBeNull()
+      expect(choiceTitle()).toBeTruthy()
+      expect(choiceTitle().closest('section')!.textContent).toContain(LIMIT)
+      expect(retry()).toBeTruthy()
+      // a frase entra no lugar do esqueleto sem ação do cliente: a região viva a diz uma vez
+      await settle()
+      expect(screen.getByRole('status').textContent).toBe(LIMIT)
+      // o resto da tela segue: o resumo da Entrega e o do pedido
+      expect(recap()).toBeTruthy()
+      expect(summary()).toBeTruthy()
+      expect(openPix).toHaveBeenCalledTimes(1)
+      expect(await axeViolations(choiceTitle().closest('section')!)).toEqual([])
+    })
+
+    test('"Tentar de novo" pergunta de novo; sem Pix aberto agora, as formas, com o foco no título da escolha', async () => {
+      guard.current = { status: 'ready', lines: LINES }
+      openPix.mockResolvedValueOnce(LIMITED)
+      await renderStep()
+      fireEvent.click(retry()!)
+      await settle()
+
+      expect(openPix).toHaveBeenCalledTimes(2)
+      expect(lastReopen()).toBe('none')
+      expect(methods()).toBeTruthy()
+      expect(retry()).toBeNull()
+      expect(document.activeElement).toBe(choiceTitle())
+    })
+
+    test('"Tentar de novo" e o Pix aberto agora: abre, com o foco no título da escolha', async () => {
+      guard.current = { status: 'ready', lines: LINES }
+      openPix
+        .mockResolvedValueOnce(LIMITED)
+        .mockResolvedValueOnce({ kind: 'open', reference: 'ref-aberta', pix: PIX })
+      await renderStep()
+      fireEvent.click(retry()!)
+      await settle()
+
+      expect(lastReopen()).toBe('available')
+      expect((radio('Pix') as HTMLInputElement).checked).toBe(true)
+      expect(document.activeElement).toBe(choiceTitle())
+    })
+
+    test('"Tentar de novo" ainda no limite: a frase de novo, com o foco nela', async () => {
+      guard.current = { status: 'ready', lines: LINES }
+      openPix.mockResolvedValue(LIMITED)
+      await renderStep()
+      fireEvent.click(retry()!)
+      await settle()
+
+      expect(openPix).toHaveBeenCalledTimes(2)
+      expect(lastReopen()).toBe('limited')
+      expect(methods()).toBeNull()
+      expect(document.activeElement?.textContent).toBe(LIMIT)
+    })
+
+    test('sem o clique, o foco não vai à frase nem ao título (a 1ª resposta só é anunciada)', async () => {
+      guard.current = { status: 'ready', lines: LINES }
+      openPix.mockResolvedValue(LIMITED)
+      await renderStep()
+      expect(document.activeElement).not.toBe(choiceTitle())
+      expect(document.activeElement?.textContent).not.toBe(LIMIT)
+    })
   })
 
   describe('prazo da rota (temporizador falso)', () => {
@@ -336,7 +425,7 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
       expect(signal.aborted).toBe(true)
 
       // o Pix aberto que chega depois do prazo não marca o Pix nem troca a tela
-      await answer({ reference: 'ref-aberta', pix: PIX })
+      await answer({ kind: 'open', reference: 'ref-aberta', pix: PIX })
       expect(lastReopen()).toBe('none')
       expect(checked()).toEqual([false, false])
       expect(openPix).toHaveBeenCalledTimes(1)
@@ -349,7 +438,7 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
           : { status: 'checking', lines: [] }
       const { answer, signal } = await renderWaiting()
       await advance(9_999)
-      await answer({ reference: 'ref-aberta', pix: PIX })
+      await answer({ kind: 'open', reference: 'ref-aberta', pix: PIX })
       expect(lastReopen()).toBe('available')
       expect(checked()).toEqual([true, false])
 

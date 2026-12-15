@@ -498,7 +498,9 @@ describe('fetchCheckoutAttempt', () => {
     expect(await fetchCheckoutAttempt(input)).toBeNull()
   })
 
-  test.each([400, 404, 503])('%i → null', async (code) => {
+  // 429 (limite por IP, P-1716) também: o cartão sem notícia nunca ouve "tente de novo" (dono,
+  // 07/12/2026), e a frase do limite diz isso. A tela segue com "Não pague de novo" e "Conferir".
+  test.each([400, 404, 429, 503])('%i → null', async (code) => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: code }))
     expect(await fetchCheckoutAttempt(input)).toBeNull()
   })
@@ -679,6 +681,7 @@ describe('fetchCheckoutStatus', () => {
 })
 
 describe('fetchOpenPix', () => {
+  const NONE = { kind: 'none' }
   const pix = {
     qrCode: '000201...',
     qrCodeBase64: 'iVBORw0KGgo=',
@@ -691,13 +694,14 @@ describe('fetchOpenPix', () => {
     'valor do Pix fora do formato (%s) → nenhum Pix a reabrir',
     async (totalCents) => {
       json({ reference: REF, pix: { ...pix, totalCents } })
-      expect(await fetchOpenPix(openPixInput)).toBeNull()
+      expect(await fetchOpenPix(openPixInput)).toEqual(NONE)
     },
   )
 
-  test('Pix aberto com o prazo dele → { reference, pix, days }', async () => {
+  test('Pix aberto com o prazo dele → { kind: open, reference, pix, days }', async () => {
     json({ reference: REF, pix, days: { prazoMin: 8, prazoMax: 11, chegaAte: '2026-12-16' } })
     expect(await fetchOpenPix(openPixInput)).toEqual({
+      kind: 'open',
       reference: REF,
       pix,
       days: { minDays: 8, maxDays: 11, chegaAte: '2026-12-16' },
@@ -706,12 +710,12 @@ describe('fetchOpenPix', () => {
 
   test('prazo fora do formato → o Pix reabre sem ele (a tela segue com o prazo que tinha)', async () => {
     json({ reference: REF, pix, days: { prazoMin: 11, prazoMax: 8, chegaAte: '2026-12-16' } })
-    expect(await fetchOpenPix(openPixInput)).toEqual({ reference: REF, pix })
+    expect(await fetchOpenPix(openPixInput)).toEqual({ kind: 'open', reference: REF, pix })
   })
 
-  test('Pix aberto → { reference, pix }; POST à rota da loja sem cache', async () => {
+  test('Pix aberto → { kind: open, reference, pix }; POST à rota da loja sem cache', async () => {
     json({ reference: REF, pix })
-    expect(await fetchOpenPix(openPixInput)).toEqual({ reference: REF, pix })
+    expect(await fetchOpenPix(openPixInput)).toEqual({ kind: 'open', reference: REF, pix })
     const { url, init, body } = sent()
     expect(url).toBe('/checkout/pix-aberto')
     expect(init.method).toBe('POST')
@@ -768,29 +772,39 @@ describe('fetchOpenPix', () => {
     expect(sent().body).not.toHaveProperty('secret')
   })
 
-  test('{ reference: null } → null', async () => {
+  test('{ reference: null } → nenhum', async () => {
     json({ reference: null })
-    expect(await fetchOpenPix(openPixInput)).toBeNull()
+    expect(await fetchOpenPix(openPixInput)).toEqual(NONE)
   })
 
-  test('pix sem reference → null (sem referência não há o que reabrir)', async () => {
+  test('pix sem reference → nenhum (sem referência não há o que reabrir)', async () => {
     json({ reference: null, pix })
-    expect(await fetchOpenPix(openPixInput)).toBeNull()
+    expect(await fetchOpenPix(openPixInput)).toEqual(NONE)
   })
 
-  test.each([400, 404, 503])('%i → null', async (code) => {
+  test.each([400, 404, 503])('%i → nenhum', async (code) => {
     json({ reference: null }, code)
-    expect(await fetchOpenPix(openPixInput)).toBeNull()
+    expect(await fetchOpenPix(openPixInput)).toEqual(NONE)
   })
 
-  test('pix incompleto → null', async () => {
+  // P-1716: o 429 não diz se há Pix aberto; "nenhum" deixaria a tela gerar um Pix novo, que
+  // cancela o QR que a cliente pode ter aberto no banco.
+  test.each([
+    ['com a frase do limite', Response.json({ error: 'Muitas tentativas.' }, { status: 429 })],
+    ['sem corpo JSON (barrado antes da rota)', new Response('Too Many', { status: 429 })],
+  ])('429 %s → limite, nunca nenhum', async (_case, response) => {
+    fetchMock.mockResolvedValueOnce(response)
+    expect(await fetchOpenPix(openPixInput)).toEqual({ kind: 'limited' })
+  })
+
+  test('pix incompleto → nenhum', async () => {
     json({ reference: REF, pix: { qrCode: '000201...' } })
-    expect(await fetchOpenPix(openPixInput)).toBeNull()
+    expect(await fetchOpenPix(openPixInput)).toEqual(NONE)
   })
 
-  test('rede caiu → null', async () => {
+  test('rede caiu → nenhum', async () => {
     offline()
-    expect(await fetchOpenPix(openPixInput)).toBeNull()
+    expect(await fetchOpenPix(openPixInput)).toEqual(NONE)
   })
 
   test('abortar não vira resultado: propaga o AbortError, que a tela ignora', async () => {
