@@ -22,7 +22,7 @@ export type SituationKey =
 /** A situação que a tela mostra, já resolvida no servidor. */
 export type Situation = {
   key: SituationKey
-  /** O texto para a cliente (lote de textos do passo 12). */
+  /** O texto para a cliente (lote da parte 5, D-0056). */
   label: string
   /** O botão "Desistir da compra" aparece (decisão 1). */
   canWithdraw: boolean
@@ -30,7 +30,7 @@ export type Situation = {
   showContact: boolean
 }
 
-/** Textos provisórios: entram no lote do passo 12 para o dono aprovar. */
+/** Textos aprovados no lote da parte 5 (D-0056). */
 const SITUATION_LABELS: Record<SituationKey, string> = {
   paid: 'Pagamento aprovado',
   completed: 'Concluído',

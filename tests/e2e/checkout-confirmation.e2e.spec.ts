@@ -96,7 +96,7 @@ test.describe('Confirmação do checkout', () => {
   test('pago → o pedido, o resumo, "Ver meu pedido" e "Voltar à loja"; título da página; axe, toque e largura', async ({
     page,
   }) => {
-    await openWith(page, PAGO, 'Pedido nº 123 confirmado')
+    await openWith(page, PAGO, 'Pedido 123 confirmado')
     await expect(page).toHaveTitle(/^Pedido — Finalizar compra/)
     const main = page.getByRole('main')
     await expect(main).toContainText('Anote o número do pedido para falar com a loja.')
@@ -228,11 +228,11 @@ test.describe('Confirmação — o carrinho comprado', () => {
       }
     })
 
-    const asked = await openWith(page, PAGO, 'Pedido nº 123 confirmado')
+    const asked = await openWith(page, PAGO, 'Pedido 123 confirmado')
     // A recarga da própria Confirmação, que consulta o estado de novo.
     await expect.poll(() => loads).toEqual([`${base}${confirmacao}`, `${base}${confirmacao}`])
     await expect.poll(() => asked.length).toBeGreaterThanOrEqual(2)
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pedido nº 123 confirmado')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pedido 123 confirmado')
     expect(await savedKeys(page)).toEqual([null, null])
     // A tela segue a da Confirmação, sem o aviso do carrinho comprado.
     await expect(page).toHaveURL(`${base}${confirmacao}`)
@@ -274,10 +274,10 @@ test.describe('Confirmação — o carrinho comprado', () => {
     })
 
     // A compra paga, aberta com a âncora: a carga e a recarga, e o carrinho comprado sai.
-    await openWith(page, PAGO, 'Pedido nº 123 confirmado', '#conteudo')
+    await openWith(page, PAGO, 'Pedido 123 confirmado', '#conteudo')
     await expect.poll(() => loads).toHaveLength(2)
     await expect(page).toHaveURL(`${base}${confirmacao}`)
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pedido nº 123 confirmado')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pedido 123 confirmado')
     expect(await savedKeys(page)).toEqual([null, null])
 
     // Um carrinho novo, ainda não comprado.
@@ -287,7 +287,7 @@ test.describe('Confirmação — o carrinho comprado', () => {
     expect(fresh[0]).not.toBe(bought[0])
 
     // A mesma Confirmação de novo (o servidor segue dizendo `pago`).
-    await openWith(page, PAGO, 'Pedido nº 123 confirmado')
+    await openWith(page, PAGO, 'Pedido 123 confirmado')
     const shop = page.getByRole('main').getByRole('link', { name: 'Voltar à loja' })
     await expectHydrated(shop)
     await shop.click()
@@ -323,7 +323,7 @@ test.describe('Confirmação — o carrinho comprado', () => {
         reads.push(response.json())
       }
     })
-    await openWith(page, PAGO, 'Pedido nº 123 confirmado')
+    await openWith(page, PAGO, 'Pedido 123 confirmado')
     // A tela confere no servidor se o carrinho do navegador é o comprado: não é.
     await expect.poll(() => reads.length).toBeGreaterThanOrEqual(2)
     for (const cart of await Promise.all(reads)) expect(cart.purchasedAt ?? null).toBeNull()

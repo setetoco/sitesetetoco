@@ -1,6 +1,6 @@
 /**
  * Textos de Meus pedidos e do resumo da Minha conta (parte 5 do checkout, passo 7).
- * Provisórios: entram no lote de textos do passo 12 para o dono aprovar.
+ * Aprovados no lote da parte 5 (D-0056).
  */
 export const ORDERS_COPY = {
   title: 'Meus pedidos',
@@ -52,15 +52,15 @@ export const ORDERS_COPY = {
     open: 'Desistir da compra',
     confirmTitle: 'Quer mesmo desistir deste pedido?',
     confirmText:
-      'A desistência vale para o pedido inteiro. Depois de confirmar, a loja responde por e-mail para combinar a devolução. Dentro dos 7 dias do recebimento, devolvemos todo o valor pago, com o frete.',
+      'A desistência vale para o pedido inteiro. Depois de confirmar, respondemos por e-mail para combinar a devolução. Dentro dos 7 dias do recebimento, devolvemos todo o valor pago, com o frete.',
     reasonLegend: 'Motivo (opcional)',
     noReason: 'Prefiro não dizer',
     confirm: 'Confirmar desistência',
     back: 'Voltar',
     received: (when: string) => `Desistência recebida em ${when}.`,
     receivedEmail: 'Vamos enviar a confirmação para o seu e-mail.',
-    contact: 'Para desistir ou tirar dúvidas sobre este pedido, fale com a loja:',
+    contact: 'Para desistir ou tirar dúvidas sobre este pedido, fale com a gente:',
     contactFooter:
-      'Para desistir ou tirar dúvidas sobre este pedido, fale com a loja pelos contatos no fim da página.',
+      'Para desistir ou tirar dúvidas sobre este pedido, fale com a gente pelos contatos no fim da página.',
   },
 } as const

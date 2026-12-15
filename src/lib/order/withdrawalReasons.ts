@@ -1,7 +1,7 @@
 /**
  * Os motivos da desistência (decisão 3 da parte 5): uma lista curta e opcional (a lei não pede
  * motivo). Defeito e troca ficam no contato. Sem dependência: o campo do pedido
- * (src/plugins/index.ts), a rota e a tela usam. Textos provisórios: entram no lote do passo 12.
+ * (src/plugins/index.ts), a rota e a tela usam. Textos aprovados no lote da parte 5 (D-0056).
  */
 export const WITHDRAWAL_REASONS = {
   'mudei-de-ideia': 'Mudei de ideia',

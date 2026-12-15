@@ -172,7 +172,7 @@ describe('Confirmação — cada estado', () => {
   test('pago → o nº do pedido, os itens, os valores, a forma, a entrega e o prazo; a espera para', async () => {
     answer(PAGO)
     await renderView()
-    expect(title().textContent).toBe('Pedido nº K7P-2Q9M confirmado')
+    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
     const page = text()
     expect(page).toContain('Anote o número do pedido para falar com a loja.')
     const items = screen.getAllByRole('listitem').map((li) => li.textContent!.replace(/\s+/g, ' '))
@@ -247,7 +247,7 @@ describe('Confirmação — cada estado', () => {
   test('pago sem o resumo (pedido anterior ao checkout) → o nº do pedido e "Voltar à loja"', async () => {
     answer({ estado: 'pago', pedido: '77' })
     await renderView()
-    expect(title().textContent).toBe('Pedido nº 77 confirmado')
+    expect(title().textContent).toBe('Pedido 77 confirmado')
     expect(text()).toContain('Anote o número do pedido para falar com a loja.')
     expect(screen.queryByText('Total pago')).toBeNull()
     expect(link('Voltar à loja').getAttribute('href')).toBe('/')
@@ -473,7 +473,7 @@ describe('Confirmação — a espera', () => {
     await settle()
     expect(calls()).toBe(before + 1)
     expect(screen.queryByRole('button', { name: 'Atualizar' })).toBeNull()
-    expect(title().textContent).toBe('Pedido nº K7P-2Q9M confirmado')
+    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
   })
 
   // No celular a página congela em segundo plano: os ~5 min vencem só quando ela volta, e a
@@ -567,7 +567,7 @@ describe('Confirmação — a espera', () => {
     await advance(WAIT_MS - 1)
     answer(PAGO)
     await advance(1)
-    expect(title().textContent).toBe('Pedido nº K7P-2Q9M confirmado')
+    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
     expect(screen.queryByRole('button', { name: 'Atualizar' })).toBeNull()
   })
 
@@ -580,7 +580,7 @@ describe('Confirmação — a espera', () => {
     answer(PAGO)
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Atualizar' })))
     await settle()
-    expect(title().textContent).toBe('Pedido nº K7P-2Q9M confirmado')
+    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
   })
 })
 
@@ -620,7 +620,7 @@ describe('Confirmação — anúncio e foco', () => {
     answer(PAGO)
     await advance(5_000)
     expect(document.activeElement).toBe(title())
-    expect(title().textContent).toBe('Pedido nº K7P-2Q9M confirmado')
+    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
     // O foco já diz o estado novo: a região viva não repete.
     expect(notice()).toBe('Confirmando seu pagamento…')
   })
@@ -781,7 +781,7 @@ describe('Confirmação — o Pix pendente', () => {
     expect(qr()).not.toBeNull()
     answer(PAGO)
     await advance(5_000)
-    expect(title().textContent).toBe('Pedido nº K7P-2Q9M confirmado')
+    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
     expect(qr()).toBeNull()
   })
 
@@ -934,7 +934,7 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     )
     answer(PAGO)
     await renderWithState(REF, null)
-    expect(title().textContent).toBe('Pedido nº K7P-2Q9M confirmado')
+    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
     expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
     expect(replace).not.toHaveBeenCalled()
 
@@ -984,7 +984,7 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     sessionStorage.removeItem('checkout')
     answer(PAGO)
     await renderWithState(REF, null)
-    expect(title().textContent).toBe('Pedido nº K7P-2Q9M confirmado')
+    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
     expect(checkoutEmail()).toBe('')
     expect(replace).not.toHaveBeenCalled()
     expect(cartRequests()).toEqual([])
@@ -1000,7 +1000,7 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     expect(replace).not.toHaveBeenCalled()
     answer(PAGO)
     await advance(5_000)
-    expect(title().textContent).toBe('Pedido nº K7P-2Q9M confirmado')
+    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
     expect(savedKeys()).toEqual([null, null])
     expect(checkoutEmail()).toBe('')
     expect(replace).toHaveBeenCalledTimes(1)
@@ -1013,7 +1013,7 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     leaveAndShopAgain()
     cartOnServer(OTHER)
     await renderWithState(REF, OTHER)
-    expect(title().textContent).toBe('Pedido nº K7P-2Q9M confirmado')
+    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
     expect(savedKeys()).toEqual(['43', 'segredo-novo'])
     expect(checkoutEmail()).toBe(EMAIL)
     expect(sessionStorage.getItem('checkout')).toBe(CHECKOUT)
@@ -1030,7 +1030,7 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     cartOnServer(OTHER)
     answer(PAGO)
     await renderWithState(REF, OTHER)
-    expect(title().textContent).toBe('Pedido nº K7P-2Q9M confirmado')
+    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
     // A tela conferiu no servidor, uma vez só (nem a cada desenho, nem de tempo em tempo), e
     // o carrinho de lá não é o comprado.
     await advance(30_000)
@@ -1051,7 +1051,7 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     server.mockRejectedValue(new Error('Failed to fetch cart'))
     answer(PAGO)
     await renderWithState()
-    expect(title().textContent).toBe('Pedido nº K7P-2Q9M confirmado')
+    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
     expect(cartRequests()).toEqual(['refresh'])
     expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
     expect(checkoutEmail()).toBe(EMAIL)
@@ -1280,7 +1280,7 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
         </FakeEcommerceProvider>,
       )
       await settle()
-      expect(title().textContent).toBe('Pedido nº K7P-2Q9M confirmado')
+      expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
       expect(savedKeys()).toEqual([null, null])
       expect(replace).toHaveBeenCalledExactlyOnceWith(PATH)
       expect(sessionStorage.getItem('cart_purchased_notice')).toBeNull()
@@ -1364,7 +1364,7 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked, removeItem: blocked })
     answer(PAGO)
     await renderWithState()
-    expect(title().textContent).toBe('Pedido nº K7P-2Q9M confirmado')
+    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
     expect(checkoutEmail()).toBe('')
     expect(replace).not.toHaveBeenCalled()
   })

@@ -163,7 +163,7 @@ function screenOf(shown: CheckoutStatus | 'lost'): Screen {
     case 'pago':
       return {
         key: estado,
-        title: pedido ? `Pedido nº ${pedido} confirmado` : 'Pedido confirmado',
+        title: pedido ? `Pedido ${pedido} confirmado` : 'Pedido confirmado',
         lead: pedido ? NOTE : null,
         icon: 'check',
         tone: 'sucesso',
@@ -591,7 +591,7 @@ export function ConfirmationView({ reference }: { reference: string }) {
             <div className="flex flex-wrap justify-center gap-3">
               {myOrder ? (
                 // Link comum: a conta é da zona rígida da CSP (src/lib/csp.ts), e a carga nova lê
-                // o carrinho do servidor (o comprado sai). Texto provisório: lote do passo 12.
+                // o carrinho do servidor (o comprado sai). Texto do lote da parte 5 (D-0056).
                 <Button asChild variant="secondary" size="md">
                   <a href={`/orders/${encodeURIComponent(myOrder)}`}>Ver meu pedido</a>
                 </Button>

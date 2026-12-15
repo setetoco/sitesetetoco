@@ -1,7 +1,7 @@
 # Tela: Meus pedidos e o pedido
 
 > Objetivo: regras de Meus pedidos, do resumo na Minha conta e da tela do pedido, com a desistência. · Ler antes de: mexer em `/orders`, `/orders/<código>`, nos últimos pedidos da `/account` ou em `src/components/Orders/`. · Fonte de verdade de: as telas de pedido da cliente.
-> Conferido contra o código em: 2026-12-15, commit bff21d2 (parte 5 do checkout). Textos em `src/components/Orders/copy.ts`, provisórios até o lote do passo 12 da parte 5.
+> Conferido contra o código em: 2026-12-15, commit bff21d2 (parte 5 do checkout). Textos em `src/components/Orders/copy.ts`, aprovados no lote da parte 5 (D-0056).
 
 Os pedidos são só da conta: sem convidado, sem link com chave (D-0036; P-1178). As telas leem pelo servidor, por `listMyOrders` e `getMyOrder` (`src/lib/order/read.ts`), sempre com o filtro pela conta e só o dado pronto; nunca as marcas internas, o CPF, o telefone nem o e-mail (o fluxo e o acesso: [pedido e pagamento](../../03-arquitetura/fluxos/pedido-e-pagamento.md) e [controle de acesso](../../03-arquitetura/controle-de-acesso.md)). Todas ficam fora do Google (`noindex`, no layout da conta) e na zona rígida da CSP (`src/lib/csp.ts`): quem chega de fora dela usa link comum (`<a>`), não o do roteador.
 
@@ -49,7 +49,7 @@ Uma regra só, no servidor (`orderSituation`, `src/lib/order/situation.ts`), lid
 Na coluna da direita, depois da Entrega (seção "Desistir da compra"). O fluxo no servidor: [pedido e pagamento](../../03-arquitetura/fluxos/pedido-e-pagamento.md), "Desistência da compra pela loja".
 
 1. Com o botão (decisão 1): o texto do direito ("Você pode desistir da compra em até 7 dias depois de receber o pedido, sem custo de devolução. Devolvemos todo o valor pago, com o frete.") e "Desistir da compra" (secundário). Some na impressão.
-2. O botão abre a pergunta no lugar (`WithdrawPanel`), com o foco nela: "Quer mesmo desistir deste pedido?", o que acontece (pedido inteiro, a loja responde por e-mail, a devolução do valor dentro dos 7 dias), o motivo opcional (decisão 3: "Prefiro não dizer", o padrão, e a lista de `src/lib/order/withdrawalReasons.ts`; rádios com a linha de 44 px), "Confirmar desistência" e "Voltar" (o foco volta ao botão, nada é enviado).
+2. O botão abre a pergunta no lugar (`WithdrawPanel`), com o foco nela: "Quer mesmo desistir deste pedido?", o que acontece (pedido inteiro, respondemos por e-mail, a devolução do valor dentro dos 7 dias), o motivo opcional (decisão 3: "Prefiro não dizer", o padrão, e a lista de `src/lib/order/withdrawalReasons.ts`; rádios com a linha de 44 px), "Confirmar desistência" e "Voltar" (o foco volta ao botão, nada é enviado).
 3. Confirmar: um envio só (o botão fica ocupado). Deu certo: "Desistência recebida em <data> às <hora>." com a hora gravada pelo servidor (nunca a do aparelho) e "Vamos enviar a confirmação para o seu e-mail.", com o foco nela; a página é lida de novo e a situação muda. Recusa: a mensagem no formulário (409: a situação mudou, e a página é lida de novo; 429, 503, sem internet: as mensagens da conta).
 4. Já pedida: só a confirmação, em qualquer situação, também depois de um estorno (é a prova da cliente), e ela fica na impressão.
 5. Com estorno parcial ou contestação: o contato da loja no lugar do botão (`OrderContact`: o e-mail, link `mailto:` de 44 px, e o telefone da linha legal do rodapé, com a regra do exemplo; sem eles, aponta os contatos do fim da página).

@@ -564,7 +564,7 @@ describe('PurchasedCartWatch — a tela que segura a saída', () => {
   test('a tela que segurava dá lugar à Confirmação → o vigia segue sem agir', () => {
     const { rerender } = render(shop(BOUGHT, <Screen hold />))
     openAt(CONFIRMACAO)
-    rerender(shop(BOUGHT, <output>Pedido nº 123 confirmado</output>))
+    rerender(shop(BOUGHT, <output>Pedido 123 confirmado</output>))
     expect(replace).not.toHaveBeenCalled()
     expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
     expect(noticeMarked()).toBe(false)

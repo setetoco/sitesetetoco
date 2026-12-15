@@ -330,7 +330,7 @@ test.describe('fluxos da compra', () => {
       chegaAte: '2026-12-10',
     },
   })
-  const PAID_TITLE = 'Pedido nº 123 confirmado'
+  const PAID_TITLE = 'Pedido 123 confirmado'
 
   test.beforeAll(async ({ request }) => {
     test.setTimeout(120_000)

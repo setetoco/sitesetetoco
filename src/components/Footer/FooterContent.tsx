@@ -22,7 +22,7 @@ type Props = {
 /**
  * A coluna da conta, fixa no código (D-0052, D5; parte 5 do checkout, passo 10): o caminho até
  * os pedidos em qualquer página. Link comum (`<a>`), não o do roteador: a conta é da zona rígida
- * da CSP (src/lib/csp.ts), que só vale numa carga nova. Textos provisórios: lote do passo 12.
+ * da CSP (src/lib/csp.ts), que só vale numa carga nova. Textos do lote da parte 5 (D-0056).
  */
 const ACCOUNT_COLUMN = {
   title: 'Sua conta',
