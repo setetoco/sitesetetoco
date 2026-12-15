@@ -236,6 +236,10 @@ function PaidSummary({ resumo }: { resumo: NonNullable<CheckoutStatus['resumo']>
           >
             <div className="min-w-0">
               <p className="text-sm font-medio break-words text-texto-primario">{item.title}</p>
+              {/* A variação gravada na compra, como no resumo do checkout. */}
+              {item.variante ? (
+                <p className="text-xs break-words text-texto-secundario">{item.variante}</p>
+              ) : null}
               <p className="text-xs text-texto-secundario">Quantidade: {item.quantity}</p>
             </div>
             <Price

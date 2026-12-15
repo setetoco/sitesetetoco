@@ -619,10 +619,32 @@ describe('fetchCheckoutStatus', () => {
   }
 
   test('corpo do contrato passa inteiro; campo a mais sai', async () => {
-    json({ estado: 'pago', pedido: 12, statusDetail: 'accredited', pix, resumo, cpf: 'x' })
+    json({ estado: 'pago', pedido: 'K7P-2Q9M', statusDetail: 'accredited', pix, resumo, cpf: 'x' })
     expect(await fetchCheckoutStatus(REF)).toEqual({
       ok: true,
-      status: { estado: 'pago', pedido: 12, pix, resumo },
+      status: { estado: 'pago', pedido: 'K7P-2Q9M', pix, resumo },
+    })
+  })
+
+  test('o item com a variação gravada passa com ela; variação torta sai sozinha (o item fica)', async () => {
+    const item = { title: 'Vela de 7 dias', quantity: 2, unitCents: 3000 }
+    json({
+      estado: 'pago',
+      resumo: {
+        ...resumo,
+        itens: [
+          { ...item, variante: 'Cor: Branca' },
+          { ...item, variante: 7 },
+          { ...item, variante: '' },
+        ],
+      },
+    })
+    expect(await fetchCheckoutStatus(REF)).toEqual({
+      ok: true,
+      status: {
+        estado: 'pago',
+        resumo: { ...resumo, itens: [{ ...item, variante: 'Cor: Branca' }, item, item] },
+      },
     })
   })
 
@@ -666,10 +688,10 @@ describe('fetchCheckoutStatus', () => {
     expect(await fetchCheckoutStatus(REF)).toEqual({ ok: true, status: { estado: 'recusado' } })
   })
 
-  test('pix vazio, pedido em texto e resumo torto saem; o estado e o resto ficam', async () => {
+  test('pix vazio, pedido em número (o id do banco) e resumo torto saem; o estado e o resto ficam', async () => {
     json({
       estado: 'pago',
-      pedido: '12',
+      pedido: 12,
       statusDetail: 'accredited',
       pix: { qrCode: '', qrCodeBase64: '', expiresAt: '' },
       resumo: { ...resumo, itens: [{ title: 'Vela', quantity: '2', unitCents: 3000 }] },
@@ -681,8 +703,8 @@ describe('fetchCheckoutStatus', () => {
   })
 
   test.each([
-    ['pedido 0', { pedido: 0 }],
-    ['pedido quebrado', { pedido: 1.5 }],
+    ['pedido vazio', { pedido: '' }],
+    ['pedido que não é texto', { pedido: { code: 'K7P-2Q9M' } }],
     ['resumo sem a UF', { resumo: { ...resumo, uf: undefined } }],
     ['resumo com forma fora do contrato', { resumo: { ...resumo, forma: 'boleto' } }],
     ['resumo com itens fora de lista', { resumo: { ...resumo, itens: {} } }],

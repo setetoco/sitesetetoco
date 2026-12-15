@@ -2,11 +2,11 @@ import { createLocalReq, type Payload } from 'payload'
 
 import { refusalKindOf } from '@/lib/checkout/cardMessages'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
-import { saoPauloDayKey } from '@/lib/locale'
 import { ATTEMPT_ISSUES } from '@/lib/orderIssue'
+import { orderAmountsOf, orderDeliveryOf } from '@/lib/order/amounts'
+import { orderRefOf } from '@/lib/order/ref'
 import { idOf } from '@/lib/product/stock'
 import { safeErrorFields } from '@/lib/safeErrorFields'
-import { addBusinessDays } from '@/lib/shipping/deliveryDate'
 import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
 import { settleByReference } from '@/payments/mercadopago/byReference'
 import { sourceContext } from '@/payments/mercadopago/history'
@@ -175,7 +175,7 @@ async function statusOf(
             })
       if (!order) return status('aguardando')
       const resumo = summaryOf(payload, tx, order)
-      return { ...status('pago'), pedido: order.id, ...(resumo ? { resumo } : {}) }
+      return { ...status('pago'), pedido: orderRefOf(order), ...(resumo ? { resumo } : {}) }
     }
     case 'pending': {
       // Cartão enviado ao MP: aprovado espera o pedido, e o desafio do 3DS espera a cliente
@@ -219,46 +219,29 @@ async function statusOf(
 }
 
 /**
- * Resumo do pedido pago: itens, frete, desconto e total da compra, forma, primeiro nome,
- * cidade/UF, prazo e o "chega até" (o dia do pedido em São Paulo + o prazo máximo em dias
- * úteis, pela regra da cotação). O desconto é o que falta dos itens + frete para o valor
- * pago (o do Pix, só nos produtos: `orderTotals`); se o valor pago passa dessa soma, fica
- * 0 e o pedido vai ao log. Pedido sem entrega, frete ou contato (anterior ao checkout),
- * sem itens ou com item sem título ou preço gravado → sem resumo (o pedido vai ao log, só
- * com o id).
+ * Resumo do pedido pago: itens (com a variação gravada), frete, desconto e total da compra
+ * (`orderAmountsOf`, a mesma regra de Meus pedidos), forma, primeiro nome, cidade/UF, prazo e o
+ * "chega até" (`orderDeliveryOf`). Se o valor pago passa de itens + frete, o desconto fica 0 e o
+ * pedido vai ao log. Pedido sem entrega, frete ou contato (anterior ao checkout), sem itens ou
+ * com item sem título ou preço gravado → sem resumo (o pedido vai ao log, só com o id).
  */
 function summaryOf(payload: Payload, tx: Transaction, order: Order): CheckoutStatus['resumo'] {
-  const { contact, delivery, shipping, amount } = order
+  const { contact, delivery } = order
   const primeiroNome = contact?.name?.trim().split(/\s+/)[0]
-  if (
-    !primeiroNome ||
-    !delivery?.city ||
-    !delivery.state ||
-    shipping?.cents == null ||
-    shipping.minDays == null ||
-    shipping.maxDays == null ||
-    amount == null
-  ) {
+  const days = orderDeliveryOf(order)
+  const amounts = orderAmountsOf(order)
+  if (!primeiroNome || !delivery?.city || !delivery.state || !days) return undefined
+  if (!amounts.ok) {
+    if (amounts.reason === 'badItems') {
+      payload.logger.warn({
+        msg: 'Estado da compra: pedido sem itens ou com item sem título ou preço gravado, resumo não mostrado',
+        orderID: order.id,
+      })
+    }
     return undefined
   }
-  // Sem itens, ou com item sem o título ou o preço gravados, o resumo mostraria lista
-  // vazia, nome vazio ou R$ 0,00.
-  const lines = order.items ?? []
-  if (lines.length === 0 || lines.some((i) => !i.title?.trim() || i.unitPrice == null)) {
-    payload.logger.warn({
-      msg: 'Estado da compra: pedido sem itens ou com item sem título ou preço gravado, resumo não mostrado',
-      orderID: order.id,
-    })
-    return undefined
-  }
-  const itens = lines.map((i) => ({
-    title: i.title!,
-    quantity: i.quantity,
-    unitCents: i.unitPrice!,
-  }))
-  const itensCents = itens.reduce((sum, i) => sum + i.unitCents * i.quantity, 0)
-  const descontoCents = itensCents + shipping.cents - amount
-  if (descontoCents < 0) {
+  const { itens, freteCents, descontoCents, totalCents, overpaid } = amounts.value
+  if (overpaid) {
     payload.logger.warn({
       msg: 'Estado da compra: o valor pago passa dos itens mais o frete do pedido',
       orderID: order.id,
@@ -266,15 +249,13 @@ function summaryOf(payload: Payload, tx: Transaction, order: Order): CheckoutSta
   }
   return {
     itens,
-    freteCents: shipping.cents,
-    descontoCents: Math.max(0, descontoCents),
-    totalCents: amount,
+    freteCents,
+    descontoCents,
+    totalCents,
     forma: tx.mercadopago?.paymentMethodId === 'pix' ? 'pix' : 'card',
     primeiroNome,
     cidade: delivery.city,
     uf: delivery.state,
-    prazoMin: shipping.minDays,
-    prazoMax: shipping.maxDays,
-    chegaAte: saoPauloDayKey(addBusinessDays(new Date(order.createdAt), shipping.maxDays)),
+    ...days,
   }
 }

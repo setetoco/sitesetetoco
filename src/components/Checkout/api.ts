@@ -277,11 +277,12 @@ function readSummary(value: unknown): Summary | undefined {
   const itens: Summary['itens'] = []
   for (const item of value.itens as unknown[]) {
     if (!isObject(item)) return undefined
-    const { title, quantity, unitCents } = item
+    const { title, variante, quantity, unitCents } = item
     if (typeof title !== 'string' || !isCount(quantity, 1) || !isCount(unitCents, 0)) {
       return undefined
     }
-    itens.push({ title, quantity, unitCents })
+    // A variação é opcional: torta, sai só ela (o item fica).
+    itens.push({ title, ...(isText(variante) ? { variante } : {}), quantity, unitCents })
   }
   const { freteCents, descontoCents, totalCents, forma, primeiroNome, cidade, uf } = value
   const { prazoMin, prazoMax, chegaAte } = value
@@ -359,7 +360,7 @@ export async function fetchCheckoutStatus(
     ok: true,
     status: {
       estado: data.estado as CheckoutStatus['estado'],
-      ...(isCount(pedido, 1) ? { pedido } : {}),
+      ...(isText(pedido) ? { pedido } : {}),
       ...(isRefusalKind(recusa) ? { recusa } : {}),
       ...(forma === 'pix' || forma === 'card' ? { forma } : {}),
       ...(pix ? { pix } : {}),

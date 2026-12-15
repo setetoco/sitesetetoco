@@ -1,0 +1,395 @@
+// @vitest-environment node
+import { getPayload, type Payload } from 'payload'
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
+
+import { ORDER_CODE_PATTERN } from '@/lib/orderCode'
+import { getMyOrder, listMyOrders, ORDERS_PER_PAGE } from '@/lib/order/read'
+import { orderRefOf, parseOrderRef } from '@/lib/order/ref'
+import { saoPauloDayKey } from '@/lib/locale'
+import { addBusinessDays } from '@/lib/shipping/deliveryDate'
+import type { Order, User } from '@/payload-types'
+import config from '@/payload.config'
+
+import { storedCheckoutData } from '../helpers/checkoutData'
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
+
+/**
+ * Leitura segura dos pedidos da cliente (parte 5 do checkout, passo 6): uma função do servidor
+ * para Meus pedidos, a tela do pedido e a desistência. Filtra sempre pela conta, lê só o que a
+ * tela usa e devolve dado pronto: a situação já resolvida, nunca as marcas internas, o CPF, o
+ * telefone, o e-mail nem a chave antiga. Pedido de outra conta = o mesmo `null` (404) de um que
+ * não existe. Erro do banco sobe (a tela mostra erro, não "sem pedidos": P-1303, P-1315).
+ */
+let payload: Payload
+const startedAt = new Date()
+let ana: User
+let bia: User
+let semPedidos: User
+
+const user = (name: string) =>
+  payload.create({
+    collection: 'users',
+    data: {
+      email: `${name}-${Date.now()}-${Math.random()}@exemplo.com.br`,
+      password: 'senha-de-teste-longa',
+      roles: ['customer'],
+    },
+  })
+
+/** Uma tentativa paga, como a liquidação a deixa (a forma e as parcelas vêm dela). */
+const paidAttempt = (owner: User, mercadopago: Record<string, unknown>) =>
+  payload.create({
+    collection: 'transactions',
+    data: {
+      customer: owner.id,
+      amount: 11850,
+      currency: 'BRL',
+      paymentMethod: 'mercadopago',
+      status: 'succeeded',
+      mercadopago,
+    },
+  })
+
+/** Pedido pago no Pix: 2 velas de R$ 50,00 (uma variação), SEDEX R$ 23,50, 5% só nos itens. */
+async function pixOrder(owner: User, extra: Partial<Order> = {}) {
+  const tx = await paidAttempt(owner, {
+    paymentId: `PAY-${Math.random()}`,
+    paymentMethodId: 'pix',
+    paidAmount: 11850,
+  })
+  const order = await payload.create({
+    collection: 'orders',
+    data: {
+      customer: owner.id,
+      customerEmail: owner.email,
+      amount: 11850,
+      currency: 'BRL',
+      status: 'processing',
+      transactions: [tx.id],
+      items: [
+        {
+          quantity: 2,
+          title: 'Vela de sete dias',
+          variantTitle: 'Cor: Branca',
+          unitPrice: 5000,
+        },
+      ],
+      ...storedCheckoutData(),
+      ...extra,
+    },
+  })
+  await payload.update({ collection: 'transactions', id: tx.id, data: { order: order.id } })
+  return order
+}
+
+beforeAll(async () => {
+  payload = await getPayload({ config })
+  ana = await user('ana')
+  bia = await user('bia')
+  semPedidos = await user('sem-pedidos')
+})
+afterAll(() => deleteDocsCreatedSince(startedAt))
+
+describe('endereço do pedido (ref)', () => {
+  test('o código do pedido, em maiúsculas ou minúsculas; o id só como número inteiro válido', () => {
+    expect(parseOrderRef('K7P-2Q9M')).toEqual({ code: 'K7P-2Q9M' })
+    expect(parseOrderRef('k7p-2q9m')).toEqual({ code: 'K7P-2Q9M' })
+    expect(parseOrderRef('42')).toEqual({ id: 42 })
+    expect(parseOrderRef(' 42 ')).toEqual({ id: 42 })
+    expect(parseOrderRef(' K7P-2Q9M ')).toEqual({ code: 'K7P-2Q9M' })
+    expect(parseOrderRef('2147483647')).toEqual({ id: 2_147_483_647 })
+    for (const bad of [
+      '',
+      '0',
+      '042',
+      '-1',
+      '1.5',
+      '2147483648',
+      '99999999999',
+      'K7P2Q9M',
+      'O0I-1LLL',
+      "1' OR 1=1",
+    ]) {
+      expect(parseOrderRef(bad)).toBeNull()
+    }
+  })
+
+  test('a cliente chama o pedido pelo código; sem código (pedido antigo), pelo id', () => {
+    expect(orderRefOf({ id: 7, code: 'K7P-2Q9M' })).toBe('K7P-2Q9M')
+    expect(orderRefOf({ id: 7, code: null })).toBe('7')
+  })
+})
+
+describe('Meus pedidos: a lista da conta', () => {
+  test('só os da conta, do mais novo para o mais antigo, 10 por página', async () => {
+    const mine: Order[] = []
+    for (let i = 0; i < ORDERS_PER_PAGE + 2; i++) mine.push(await pixOrder(ana))
+    await pixOrder(bia)
+    const newestFirst = [...mine].reverse().map((o) => o.code)
+
+    const first = await listMyOrders(payload, ana.id, 1)
+    expect(first).toMatchObject({ page: 1, totalPages: 2, total: ORDERS_PER_PAGE + 2 })
+    expect(first.pedidos.map((p) => p.ref)).toEqual(newestFirst.slice(0, ORDERS_PER_PAGE))
+
+    const second = await listMyOrders(payload, ana.id, 2)
+    expect(second.pedidos.map((p) => p.ref)).toEqual(newestFirst.slice(ORDERS_PER_PAGE))
+
+    // Página que não existe: lista vazia (a tela decide); página torta vale a 1ª.
+    expect((await listMyOrders(payload, ana.id, 3)).pedidos).toEqual([])
+    for (const page of [0, -1, 1.5, Number.NaN]) {
+      expect((await listMyOrders(payload, ana.id, page)).page).toBe(1)
+    }
+  })
+
+  test('o cartão do pedido traz só o pronto: código, data, total, quantos itens e a situação', async () => {
+    const order = await pixOrder(semPedidos)
+    const { pedidos } = await listMyOrders(payload, semPedidos.id)
+    expect(pedidos).toEqual([
+      {
+        ref: order.code,
+        createdAt: order.createdAt,
+        totalCents: 11850,
+        itemCount: 2,
+        situation: { key: 'paid', label: 'Pagamento aprovado' },
+      },
+    ])
+    expect(order.code).toMatch(ORDER_CODE_PATTERN)
+  })
+
+  test('dois pedidos no mesmo instante: o mais novo (id maior) primeiro, sem repetir nem pular na página', async () => {
+    const owner = await user('empate')
+    const orders: Order[] = []
+    for (let i = 0; i < ORDERS_PER_PAGE + 1; i++) orders.push(await pixOrder(owner))
+    const same = '2026-12-01T12:00:00.000Z'
+    for (const o of orders) {
+      await payload.db.updateOne({
+        collection: 'orders',
+        where: { id: { equals: o.id } },
+        data: { createdAt: same },
+      })
+    }
+    const byIdDesc = [...orders].sort((a, b) => b.id - a.id).map((o) => o.code)
+    const first = await listMyOrders(payload, owner.id, 1)
+    const second = await listMyOrders(payload, owner.id, 2)
+    expect([...first.pedidos, ...second.pedidos].map((p) => p.ref)).toEqual(byIdDesc)
+  })
+
+  test('conta sem pedidos: lista vazia, sem erro', async () => {
+    const fresh = await user('nova')
+    expect(await listMyOrders(payload, fresh.id)).toEqual({
+      pedidos: [],
+      page: 1,
+      totalPages: 1,
+      total: 0,
+    })
+  })
+
+  test('pedido com marca: só a situação pronta (a contestação vence o problema interno), e a marca nunca sai', async () => {
+    const owner = await user('marca')
+    await pixOrder(owner)
+    const marked = await pixOrder(owner)
+    // A marca só o servidor grava (passo 1): aqui, direto no banco, como a liquidação.
+    await payload.db.updateOne({
+      collection: 'orders',
+      where: { id: { equals: marked.id } },
+      data: { stockIssue: 'pago sem estoque', paymentIssue: 'contestado' },
+    })
+    const { pedidos } = await listMyOrders(payload, owner.id)
+    expect(pedidos[0]!.situation).toEqual({ key: 'chargedBack', label: 'Pagamento contestado' })
+    const text = JSON.stringify(pedidos)
+    expect(text).not.toMatch(/estoque|stockIssue|paymentIssue|accessToken|customer/)
+  })
+
+  test('erro do banco sobe: a tela mostra erro, nunca "sem pedidos" (P-1303)', async () => {
+    const spy = vi.spyOn(payload, 'find').mockRejectedValueOnce(new Error('banco fora'))
+    try {
+      await expect(listMyOrders(payload, ana.id)).rejects.toThrow('banco fora')
+    } finally {
+      spy.mockRestore()
+    }
+  })
+})
+
+describe('o pedido da cliente', () => {
+  test('pelo código: o retrato da compra, os valores, a entrega, o prazo e o pagamento', async () => {
+    const order = await pixOrder(ana)
+    const mine = await getMyOrder(payload, ana.id, order.code!)
+    const { delivery, shipping } = storedCheckoutData()
+    expect(mine).toEqual({
+      ref: order.code,
+      createdAt: order.createdAt,
+      situation: {
+        key: 'paid',
+        label: 'Pagamento aprovado',
+        canWithdraw: true,
+        showContact: false,
+      },
+      itens: [
+        {
+          title: 'Vela de sete dias',
+          variante: 'Cor: Branca',
+          quantity: 2,
+          unitCents: 5000,
+          lineCents: 10000,
+          productId: null,
+          variantId: null,
+        },
+      ],
+      // A mesma regra da Confirmação (orderAmountsOf): 5% do Pix só nos itens.
+      valores: { itensCents: 10000, freteCents: 2350, descontoCents: 500, totalCents: 11850 },
+      totalCents: 11850,
+      entrega: delivery,
+      frete: {
+        servico: shipping.service,
+        prazo: {
+          prazoMin: 2,
+          prazoMax: 4,
+          chegaAte: saoPauloDayKey(addBusinessDays(new Date(order.createdAt), 4)),
+        },
+      },
+      pagamento: { forma: 'pix', parcelas: null, pagoCents: 11850 },
+    })
+    // Nada pessoal além da entrega que a cliente digitou: nem CPF, nem telefone, nem e-mail.
+    const text = JSON.stringify(mine)
+    expect(text).not.toContain(storedCheckoutData().contact.cpf)
+    expect(text).not.toContain(storedCheckoutData().contact.phone)
+    expect(text).not.toContain(ana.email)
+    expect(text).not.toMatch(/stockIssue|paymentIssue|accessToken|"id"|customer/)
+  })
+
+  test('o código em minúsculas abre o mesmo pedido', async () => {
+    const order = await pixOrder(ana)
+    expect((await getMyOrder(payload, ana.id, order.code!.toLowerCase()))?.ref).toBe(order.code)
+  })
+
+  test('cartão: a forma e as parcelas vêm da tentativa', async () => {
+    const tx = await paidAttempt(ana, {
+      paymentId: `PAY-${Math.random()}`,
+      paymentMethodId: 'master',
+      installments: 3,
+      paidAmount: 12350,
+    })
+    const order = await pixOrder(ana, { amount: 12350, transactions: [tx.id] })
+    await payload.update({ collection: 'transactions', id: tx.id, data: { order: order.id } })
+    const mine = await getMyOrder(payload, ana.id, order.code!)
+    expect(mine?.pagamento).toEqual({ forma: 'card', parcelas: 3, pagoCents: 12350 })
+    expect(mine?.valores?.descontoCents).toBe(0)
+  })
+
+  test('pedido de outra conta dá o mesmo null de um pedido que não existe (IDOR)', async () => {
+    const hers = await pixOrder(bia)
+    expect(await getMyOrder(payload, ana.id, hers.code!)).toBeNull()
+    expect(await getMyOrder(payload, ana.id, 'ZZZ-ZZZZ')).toBeNull()
+    // Nem pelo id dela, mesmo sem código (o caminho do id também filtra pela conta).
+    await payload.db.updateOne({
+      collection: 'orders',
+      where: { id: { equals: hers.id } },
+      data: { code: null },
+    })
+    expect(await getMyOrder(payload, ana.id, String(hers.id))).toBeNull()
+    expect((await getMyOrder(payload, bia.id, String(hers.id)))?.ref).toBe(String(hers.id))
+  })
+
+  test('endereço torto dá null sem ir ao banco', async () => {
+    const spy = vi.spyOn(payload, 'find')
+    try {
+      for (const ref of ['', 'abc', '2147483648', '../1', "1' OR 1=1"]) {
+        expect(await getMyOrder(payload, ana.id, ref)).toBeNull()
+      }
+      expect(spy).not.toHaveBeenCalled()
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  test('pelo id, só o pedido sem código (anterior ao código); com código, o id não abre', async () => {
+    const order = await pixOrder(ana)
+    expect(await getMyOrder(payload, ana.id, String(order.id))).toBeNull()
+    await payload.db.updateOne({
+      collection: 'orders',
+      where: { id: { equals: order.id } },
+      data: { code: null },
+    })
+    expect((await getMyOrder(payload, ana.id, String(order.id)))?.ref).toBe(String(order.id))
+  })
+
+  test('pedido antigo, sem o retrato completo: mostra o que tem, sem valores calculados', async () => {
+    const old = await payload.create({
+      collection: 'orders',
+      data: {
+        customer: ana.id,
+        amount: 990,
+        currency: 'BRL',
+        items: [{ quantity: 1, title: null, unitPrice: null }],
+      },
+    })
+    expect(await getMyOrder(payload, ana.id, old.code!)).toMatchObject({
+      itens: [
+        {
+          title: null,
+          variante: null,
+          quantity: 1,
+          unitCents: null,
+          lineCents: null,
+        },
+      ],
+      valores: null,
+      totalCents: 990,
+      entrega: null,
+      frete: { servico: null, prazo: null },
+      pagamento: { forma: null, parcelas: null, pagoCents: null },
+    })
+  })
+
+  test('situação pela regra única: o estorno total tira o botão (decisão 1)', async () => {
+    const order = await pixOrder(ana)
+    await payload.db.updateOne({
+      collection: 'orders',
+      where: { id: { equals: order.id } },
+      data: { paymentIssue: 'estornado' },
+    })
+    expect((await getMyOrder(payload, ana.id, order.code!))?.situation).toEqual({
+      key: 'refunded',
+      label: 'Pagamento devolvido',
+      canWithdraw: false,
+      showContact: false,
+    })
+  })
+
+  test('tentativa de outro pedido não entra: a forma vem só da tentativa deste pedido', async () => {
+    const order = await pixOrder(ana)
+    const otherOrder = await pixOrder(bia)
+    // Um pedido apontando a tentativa de outro (dado torto): a forma não vaza.
+    await payload.db.updateOne({
+      collection: 'orders',
+      where: { id: { equals: order.id } },
+      data: {
+        transactions: otherOrder.transactions!.map((t) => (typeof t === 'object' ? t.id : t)),
+      },
+    })
+    expect((await getMyOrder(payload, ana.id, order.code!))?.pagamento).toEqual({
+      forma: null,
+      parcelas: null,
+      pagoCents: null,
+    })
+  })
+
+  test('erro do banco ao ler a tentativa também sobe (não vira "sem forma de pagamento")', async () => {
+    const order = await pixOrder(ana)
+    const spy = vi.spyOn(payload, 'findByID').mockRejectedValueOnce(new Error('banco fora'))
+    try {
+      await expect(getMyOrder(payload, ana.id, order.code!)).rejects.toThrow('banco fora')
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  test('erro do banco sobe: a tela mostra erro, nunca 404 (P-1315)', async () => {
+    const spy = vi.spyOn(payload, 'find').mockRejectedValueOnce(new Error('banco fora'))
+    try {
+      await expect(getMyOrder(payload, ana.id, 'K7P-2Q9M')).rejects.toThrow('banco fora')
+    } finally {
+      spy.mockRestore()
+    }
+  })
+})

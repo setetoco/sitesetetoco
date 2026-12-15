@@ -7,6 +7,7 @@ import { refusalKindOf } from '@/lib/checkout/cardMessages'
 import { checkoutStatusReader } from '@/lib/checkout/status'
 import { saoPauloDayKey } from '@/lib/locale'
 import { orderTotals } from '@/lib/payment'
+import { ORDER_CODE_PATTERN } from '@/lib/orderCode'
 import { addBusinessDays } from '@/lib/shipping/deliveryDate'
 import type {
   MercadoPagoGateway,
@@ -211,6 +212,10 @@ async function paid(a: Awaited<ReturnType<typeof attempt>>) {
   return tx.order as number
 }
 
+/** O código do pedido (decisão 7 da parte 5): é o que o estado devolve, nunca o id do banco. */
+const codeOf = async (orderID: number) =>
+  (await payload.findByID({ collection: 'orders', id: orderID, depth: 0 })).code
+
 const get = (query: string) => route.GET(new Request(`http://localhost/checkout/estado${query}`))
 
 describe('GET /checkout/estado', () => {
@@ -384,10 +389,15 @@ describe('estado a partir da transação e do pedido', () => {
     async (_, method, totalCents, descontoCents) => {
       const a = await attempt({ method })
       const order = await paid(a)
-      const { createdAt } = await payload.findByID({ collection: 'orders', id: order, depth: 0 })
+      const { createdAt, code } = await payload.findByID({
+        collection: 'orders',
+        id: order,
+        depth: 0,
+      })
+      expect(code).toMatch(ORDER_CODE_PATTERN)
       expect(await status(a.reference)).toEqual({
         estado: 'pago',
-        pedido: order,
+        pedido: code,
         resumo: {
           itens: [{ title: 'Vela de sete dias', quantity: 2, unitCents: 5000 }],
           freteCents: 2350,
@@ -415,6 +425,21 @@ describe('estado a partir da transação e do pedido', () => {
     expect(10_000 + resumo!.freteCents - resumo!.descontoCents).toBe(resumo!.totalCents)
   })
 
+  test('o item com variação traz o nome dela gravado na compra (decisão 4 da parte 5)', async () => {
+    const a = await attempt()
+    const orderID = await paid(a)
+    const { items } = await payload.findByID({ collection: 'orders', id: orderID, depth: 0 })
+    await payload.update({
+      collection: 'orders',
+      id: orderID,
+      data: { items: items!.map((item) => ({ ...item, variantTitle: 'Cor: Branca' })) },
+    })
+    const { resumo } = (await status(a.reference))!
+    expect(resumo?.itens).toEqual([
+      { title: 'Vela de sete dias', variante: 'Cor: Branca', quantity: 2, unitCents: 5000 },
+    ])
+  })
+
   test('pedido sem o valor do frete → pago, sem resumo', async () => {
     const a = await attempt()
     const orderID = await paid(a)
@@ -426,7 +451,7 @@ describe('estado a partir da transação e do pedido', () => {
     })
     expect(await status(a.reference)).toEqual({
       estado: 'pago',
-      pedido: orderID,
+      pedido: await codeOf(orderID),
     })
   })
 
@@ -438,7 +463,7 @@ describe('estado a partir da transação e do pedido', () => {
     try {
       expect(await status(a.reference)).toEqual({
         estado: 'pago',
-        pedido: orderID,
+        pedido: await codeOf(orderID),
       })
       expect(log.mock.calls).toEqual([[{ msg: expect.any(String), orderID }]])
     } finally {
@@ -465,7 +490,7 @@ describe('estado a partir da transação e do pedido', () => {
       try {
         expect(await status(a.reference)).toEqual({
           estado: 'pago',
-          pedido: orderID,
+          pedido: await codeOf(orderID),
         })
         expect(log.mock.calls).toEqual([[{ msg: expect.any(String), orderID }]])
       } finally {
@@ -588,7 +613,8 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
     expect(reads).toEqual([a.paymentId])
     if (estado === 'pago') {
       const tx = await payload.findByID({ collection: 'transactions', id: a.tx.id, depth: 0 })
-      expect(tx).toMatchObject({ status: 'succeeded', order: result!.pedido })
+      expect(tx.status).toBe('succeeded')
+      expect(result!.pedido).toBe(await codeOf(tx.order as number))
     }
   })
 
@@ -803,12 +829,15 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
     expect(searchDates).toEqual([(await a.tx()).createdAt])
     expect(reads).toEqual([a.paymentId])
     // Aplicado como o webhook: a transação ganha o `paymentId`, o detalhe e o status do pagamento.
-    expect(await a.tx()).toMatchObject({
+    const tx = await a.tx()
+    expect(tx).toMatchObject({
       status: txStatus,
       mercadopago: { paymentId: a.paymentId, statusDetail: change.status_detail },
-      ...(txStatus === 'succeeded' ? { order: result!.pedido } : {}),
     })
-    if (txStatus === 'succeeded') expect(result!.pedido).toEqual(expect.any(Number))
+    if (txStatus === 'succeeded') {
+      expect(result!.pedido).toMatch(ORDER_CODE_PATTERN)
+      expect(result!.pedido).toBe(await codeOf(tx.order as number))
+    }
   })
 
   const APPROVED = { status: 'approved', status_detail: 'accredited' } as const
@@ -833,11 +862,9 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
     const result = await a.at(11_000)
     expect(result).toMatchObject({ estado: 'pago' })
     expect(reads).toEqual([a.paymentId, rejectedId])
-    expect(await a.tx()).toMatchObject({
-      status: 'succeeded',
-      order: result!.pedido,
-      mercadopago: { paymentId: a.paymentId },
-    })
+    const tx = await a.tx()
+    expect(tx).toMatchObject({ status: 'succeeded', mercadopago: { paymentId: a.paymentId } })
+    expect(result!.pedido).toBe(await codeOf(tx.order as number))
   })
 
   test.each([

@@ -707,7 +707,7 @@ describe('PixPanel — o QR que não bate mais com o total', () => {
     await settle()
     expect(code()).toBeNull()
 
-    estado.mockReturnValue({ status: 200, body: { estado: 'pago', pedido: 7 } })
+    estado.mockReturnValue({ status: 200, body: { estado: 'pago', pedido: '7' } })
     await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)))
     expect(router.replace).toHaveBeenCalledWith(`/checkout/confirmacao/${CREATED.reference}`)
   })

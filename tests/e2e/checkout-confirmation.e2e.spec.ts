@@ -27,7 +27,7 @@ const confirmacao = `/checkout/confirmacao/${REF}`
 
 const PAGO: CheckoutStatus = {
   estado: 'pago',
-  pedido: 123,
+  pedido: '123',
   resumo: {
     itens: [{ title: 'Vela de 7 dias', quantity: 2, unitCents: 3000 }],
     freteCents: 2790,

@@ -538,7 +538,7 @@ test.describe('Pagamento do checkout', () => {
       return route.fulfill({ json: attempt })
     })
     await page.route('**/checkout/estado?ref=ref-perdida', (route) =>
-      route.fulfill({ json: { estado: 'pago', pedido: 7 } }),
+      route.fulfill({ json: { estado: 'pago', pedido: '7' } }),
     )
     await openPayment(page)
     await chooseCard(page)

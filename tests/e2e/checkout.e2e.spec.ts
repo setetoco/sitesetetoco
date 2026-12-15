@@ -315,7 +315,7 @@ test.describe('fluxos da compra', () => {
   const EM_ANALISE: CheckoutStatus = { estado: 'em_analise' }
   const paid = (forma: 'pix' | 'card'): CheckoutStatus => ({
     estado: 'pago',
-    pedido: 123,
+    pedido: '123',
     resumo: {
       itens: [{ title: 'Guia de 13', quantity: 1, unitCents: 3290 }],
       freteCents: 2490,

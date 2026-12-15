@@ -115,7 +115,8 @@ export type CheckoutStatus = {
    */
   estado:
     'aguardando' | 'pago' | 'em_analise' | 'recusado' | 'expirado' | 'cancelado' | 'sem_cobranca'
-  pedido?: number
+  /** Como a cliente chama o pedido: o código curto (`orderRefOf`); o id em texto só no pedido sem código (dev). */
+  pedido?: string
   /**
    * Só no `recusado`: a categoria do motivo (P-1132), nunca o `status_detail` cru, e a forma da
    * tentativa, para a Confirmação escolher o texto.
@@ -136,7 +137,8 @@ export type CheckoutStatus = {
     uf?: string
   }
   resumo?: {
-    itens: { title: string; quantity: number; unitCents: number }[]
+    /** `variante`: o nome da variação gravado na compra (decisão 4 da parte 5). */
+    itens: { title: string; variante?: string; quantity: number; unitCents: number }[]
     /** O frete do pedido, cheio. */
     freteCents: number
     /** Itens + frete − o valor pago (o desconto do Pix; 0 no cartão). */
