@@ -8,6 +8,9 @@ export const TURNSTILE_TEST_SECRET_KEY = '1x0000000000000000000000000000000AA'
 /** Toda chave de teste da Cloudflare, pública ou secreta (`1x…AA`, `2x…AB`, `3x…FF`); a real começa com `0x`. */
 const TEST_KEY = /^[123]x0+[A-Z]{2}$/
 
+/** Chave de teste da Cloudflare (pública ou secreta): na loja no ar, a subida recusa (src/lib/startup/). */
+export const isTurnstileTestKey = (key: string): boolean => TEST_KEY.test(key)
+
 const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 /** Teto do `siteverify`; o prazo da tela para o pagamento conta com ele (`PAYMENT_DEADLINE_MS`, src/lib/checkout/deadline.ts). */
 export const TIMEOUT_MS = 5_000
@@ -38,7 +41,7 @@ export function turnstileEnv(env: Env = process.env): TurnstileEnv {
  */
 export function checkTurnstileAtStartup(env: Env = process.env): void {
   const keys = Object.values(turnstileEnv(env))
-  if (env.NODE_ENV === 'production' && keys.some((key) => TEST_KEY.test(key))) {
+  if (env.NODE_ENV === 'production' && keys.some(isTurnstileTestKey)) {
     console.warn(
       'Turnstile: chaves de TESTE em produção — o anti-robô não protege a loja. Troque pelas chaves reais antes de vender.',
     )

@@ -7,9 +7,8 @@ const __filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(__filename)
 import { redirects } from './redirects'
 import { distDirFor } from './distDir'
+import { imagesConfig } from './imagesConfig'
 import { securityHeaders } from './securityHeaders'
-
-const NEXT_PUBLIC_SERVER_URL = process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3000'
 
 const nextConfig: NextConfig = {
   // `.next`; o e2e usa a sua (P-2005, distDir.ts)
@@ -19,39 +18,8 @@ const nextConfig: NextConfig = {
     // Fixado no build: trocar a nuvem exige novo `pnpm build`.
     NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME,
   },
-  images: {
-    localPatterns: [
-      // Demo de falha da vitrine e foto sem publicId no components/Media do exemplo (a mídia real
-      // vem do Cloudinary); sai na etapa 13 com components/Media (P-1309 em docs/02-planejamento/pendencias.md).
-      {
-        pathname: '/api/media/file/**',
-      },
-      // foto de exemplo da vitrine /design-system (ilustração, sem dado real)
-      {
-        pathname: '/design-system/**',
-      },
-    ],
-    qualities: [90, 100],
-    remotePatterns: [
-      // Só a nuvem da loja. Hoje nada passa URL do Cloudinary ao loader padrão do next/image (o
-      // único que confere esta lista): foto com publicId vai pelo CldImage (StoreImage e
-      // components/Media), cujo loader monta a URL direto no CDN. Fica por segurança; rever na
-      // faxina da etapa 13.
-      {
-        hostname: 'res.cloudinary.com',
-        protocol: 'https',
-        pathname: `/${process.env.CLOUDINARY_CLOUD_NAME ?? ''}/**`,
-      },
-      ...[NEXT_PUBLIC_SERVER_URL /* 'https://example.com' */].map((item) => {
-        const url = new URL(item)
-
-        return {
-          hostname: url.hostname,
-          protocol: url.protocol.replace(':', '') as 'http' | 'https',
-        }
-      }),
-    ],
-  },
+  // Lista fechada e tetos do otimizador de imagem (P-1718): imagesConfig.ts.
+  images: imagesConfig(process.env),
   experimental: {
     // 404 de endereço que não casa com rota nenhuma: com duas root layouts ((app) e
     // (payload)), o caminho do Next 16 é o `app/global-not-found.tsx` (docs: not-found.md)

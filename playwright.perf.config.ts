@@ -77,6 +77,11 @@ export default defineConfig({
       PAYMENT_QUEUE_AUTORUN_OFF: '1',
       EMAIL_FROM: 'perf@example.com',
       NODE_OPTIONS: '--no-deprecation',
+      // A trava da loja no ar (src/instrumentation.ts) recusaria as chaves de teste daqui: este é o
+      // teste local de produção, e só ele a dispensa, com os 2 sinais juntos (esta variável e o
+      // endereço em http://localhost; src/lib/startup/readyToServe.ts).
+      LOCAL_PRODUCTION_TEST: '1',
+      NEXT_PUBLIC_SERVER_URL: STORE_URL,
     },
     url: STORE_URL,
   },

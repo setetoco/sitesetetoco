@@ -11,6 +11,7 @@ import { getServerSideURL } from '@/utilities/getURL'
 import { withoutPluginMerge } from '@/collections/Carts/withoutPluginMerge'
 import { refuseDeleteWithTransactions } from '@/collections/Carts/refuseDeleteWithTransactions'
 import { cartSecretFromHeader } from '@/collections/Carts/cartSecretFromHeader'
+import { normalizeCartItems } from '@/collections/Carts/normalizeCartItems'
 import { guardCartStock } from '@/collections/Carts/guardCartStock'
 import { withCartSubtotal } from '@/collections/Carts/cartSubtotal'
 import { lockCartEdits } from '@/collections/Carts/lockCartEdits'
@@ -22,7 +23,7 @@ import {
   revalidateShowcaseOnDelete,
 } from '@/collections/Products/revalidateShowcase'
 import { stockEndpoints } from '@/collections/Products/stockEndpoints'
-import { adminOrPublishedStatus } from '@/access/adminOrPublishedStatus'
+import { adminOrOutsideTrash, adminOrPublishedOutsideTrash } from '@/access/adminOrPublishedStatus'
 import { customerOnlyFieldAccess } from '@/access/customerOnlyFieldAccess'
 import { isAdmin } from '@/access/isAdmin'
 import { isDocumentOwner } from '@/access/isDocumentOwner'
@@ -174,7 +175,8 @@ export const plugins: Plugin[] = [
   ecommercePlugin({
     access: {
       adminOnlyFieldAccess: isAdmin,
-      adminOrPublishedStatus,
+      // Produtos e variações (as coleções do plugin com rascunho e lixeira).
+      adminOrPublishedStatus: adminOrPublishedOutsideTrash,
       customerOnlyFieldAccess,
       isAdmin,
       isDocumentOwner,
@@ -294,6 +296,9 @@ export const plugins: Plugin[] = [
       cartsCollectionOverride: ({ defaultCollection }) => ({
         ...defaultCollection,
         admin: { ...defaultCollection.admin, group: 'Loja' },
+        // Sem a cópia do Payload (`POST /api/carts/:id/duplicate`): copiar o carrinho de outra
+        // pessoa não é coisa da loja, e cada cópia regravava todas as linhas.
+        disableDuplicate: true,
         // Dono e data da compra só pelo servidor (src/fields/cartServerFields.ts).
         fields: withCartServerFields(defaultCollection.fields),
         // A junção do login é a rota da loja (`/conta/carrinho`): o `/:id/merge` do plugin sai
@@ -304,15 +309,18 @@ export const plugins: Plugin[] = [
         hooks: {
           ...defaultCollection.hooks,
           // O segredo do convidado pelo cabeçalho, não pela URL (src/collections/Carts/).
+          // O limite por IP das escritas fica na porta da `/api` (src/lib/http/apiGuard.ts): aqui,
+          // nas rotas de item do plugin, o convidado chega sem os cabeçalhos (P-1134).
           beforeOperation: [
             cartSecretFromHeader,
-            // Criar e editar o carrinho pela API: limite por IP (src/lib/rateLimit/).
-            limitWrites('cart', { onUpdate: true }),
             ...(defaultCollection.hooks?.beforeOperation ?? []),
             // A escrita pela API trava a linha antes da leitura e recusa o carrinho comprado
             // (src/collections/Carts/guardCartUpdate.ts, P-1133).
             lockCartUpdate,
           ],
+          // Linhas normalizadas e, vindas de fora, no máximo 50, antes de qualquer consulta a
+          // produto (src/collections/Carts/normalizeCartItems.ts).
+          beforeValidate: [...(defaultCollection.hooks?.beforeValidate ?? []), normalizeCartItems],
           // Estoque e item à venda conferidos na escrita do cliente, antes do subtotal do
           // plugin (src/collections/Carts/guardCartStock.ts).
           beforeChange: [
@@ -408,13 +416,16 @@ export const plugins: Plugin[] = [
       variants: {
         // A página de produto (cache `catalog`) mostra tipos e opções e acha a variação
         // pelo `?variacao=`: mudar ou apagar um deles a revalida (src/collections/Products/).
+        // Tipos e opções: leitura pública, menos a lixeira (só do painel, P-1719).
         variantTypesCollectionOverride: ({ defaultCollection }) => ({
           ...defaultCollection,
+          access: { ...defaultCollection.access, read: adminOrOutsideTrash },
           hooks: withCatalogRevalidation(defaultCollection.hooks),
         }),
         // O valor vira o `?variacao=` da página de produto: único por tipo (src/fields/variantOptions.ts).
         variantOptionsCollectionOverride: ({ defaultCollection }) => ({
           ...defaultCollection,
+          access: { ...defaultCollection.access, read: adminOrOutsideTrash },
           fields: defaultCollection.fields.map(withUniqueOptionValue),
           hooks: withCatalogRevalidation(defaultCollection.hooks),
         }),

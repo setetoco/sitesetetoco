@@ -121,6 +121,11 @@ async function mergeLines(
   let distinct = had.size
   for (const [key, guest] of wanted) {
     const before = had.get(key) ?? 0
+    // Produto novo além do teto: fica de fora antes de consultar o estoque dele.
+    if (before === 0 && distinct >= MAX_STOCK_IDS) {
+      adjusted = true
+      continue
+    }
     const stock = await stockOf(req, guest)
     // Só entra o que cabe no estoque além do que a conta já tinha (fora de venda: nada).
     const units = Math.min(guest.quantity, Math.max((stock ?? 0) - before, 0))
@@ -129,10 +134,6 @@ async function mergeLines(
     const own = items.find((line) => keyOf(line) === key)
     if (own) {
       own.quantity += units
-      continue
-    }
-    if (distinct >= MAX_STOCK_IDS) {
-      adjusted = true
       continue
     }
     distinct++
@@ -158,11 +159,41 @@ const toItems = (lines: Line[]) =>
  * `for key share` na conta, que o `for update` barraria (as duas transações se travariam). Vem
  * antes das travas dos carrinhos. Sem transação não há trava: erro, nunca uma junção sem ela.
  */
-async function lockAccount(req: PayloadRequest, userID: User['id']): Promise<void> {
+async function lockAccount(
+  req: PayloadRequest,
+  userID: User['id'],
+  deadline: number,
+): Promise<void> {
+  const session = await sessionOf(req)
+  await limitLockWait(req, deadline)
+  await session.db.execute(sql`select id from users where id = ${userID} for no key update`)
+}
+
+/**
+ * Quanto a junção espera, no máximo, por todas as travas juntas (a da conta, as dos carrinhos),
+ * antes de desistir com erro (503 na rota). Menor que o prazo da tela (`JOIN_TIMEOUT_MS`, 10 s):
+ * sem ele, a rota seguia esperando depois de a tela dizer "não conseguimos", com a conexão do
+ * banco presa, e podia juntar depois (P-1169).
+ */
+export const JOIN_LOCK_TIMEOUT_MS = 8_000
+
+/** A sessão da transação do `req`. Sem transação não há trava: erro, nunca junção sem ela. */
+async function sessionOf(req: PayloadRequest) {
   const adapter = req.payload.db as unknown as PostgresAdapter
   const session = req.transactionID ? adapter.sessions?.[await req.transactionID] : undefined
   if (!session) throw new Error('Junção do carrinho sem transação do banco')
-  await session.db.execute(sql`select id from users where id = ${userID} for no key update`)
+  return session
+}
+
+/**
+ * Antes de cada trava: o `lock_timeout` desta transação vira o que sobra do prazo da junção.
+ * O `lock_timeout` vale por trava; sem refazer, 3 travas esperariam até 3 vezes o prazo.
+ */
+async function limitLockWait(req: PayloadRequest, deadline: number): Promise<void> {
+  const left = Math.ceil(deadline - Date.now())
+  if (left <= 0) throw new Error('Junção do carrinho: prazo das travas acabou')
+  const session = await sessionOf(req)
+  await session.db.execute(sql.raw(`set local lock_timeout = ${left}`))
 }
 
 /** O carrinho aberto mais novo da conta (o que o provider mostra), ou nenhum. */
@@ -181,7 +212,12 @@ async function openAccountCart(req: PayloadRequest, userID: User['id']) {
 }
 
 /** Trava o carrinho (`lockCart`) e o lê inteiro, ou `null` se ele não existe ou já foi comprado. */
-async function lockAndRead(req: PayloadRequest, id: number): Promise<Cart | null> {
+async function lockAndRead(
+  req: PayloadRequest,
+  id: number,
+  deadline: number,
+): Promise<Cart | null> {
+  await limitLockWait(req, deadline)
   if (!(await lockCart(req, id))) return null
   return req.payload.db.findOne<Cart>({ collection: 'carts', where: { id: { equals: id } }, req })
 }
@@ -196,6 +232,7 @@ async function mergeLocked(
   userID: User['id'],
   guestID: number,
   secret: string,
+  deadline: number,
 ): Promise<MergeResult> {
   const { payload } = req
   const guest = await payload.db.findOne<Cart>({
@@ -210,13 +247,13 @@ async function mergeLocked(
     req,
   })
   if (!guest) return { status: 'notFound' }
-  await lockAccount(req, userID)
+  await lockAccount(req, userID, deadline)
   const account = await openAccountCart(req, userID)
   // A trava devolve só a linha do carrinho (sem os itens): depois dela, a leitura inteira, já com
   // o que outro pedido gravou antes de soltar a trava.
   const locked = new Map<number, Cart | null>()
   for (const id of [guest.id, account?.id].filter((id) => id !== undefined).sort((a, b) => a - b))
-    locked.set(id, await lockAndRead(req, id))
+    locked.set(id, await lockAndRead(req, id, deadline))
   let lockedAccount = account ? locked.get(account.id) : null
   // O carrinho da conta foi comprado (ou apagado) enquanto esperava a trava: a liquidação pode ter
   // aberto outro com a sobra (`moveLeftover`). A junção vai para o aberto de agora, nunca deixa a
@@ -226,7 +263,7 @@ async function mergeLocked(
     if (tries === 3) throw new Error('Junção do carrinho: o carrinho da conta mudou 3 vezes')
     const now = await openAccountCart(req, userID)
     if (!now) break
-    lockedAccount = await lockAndRead(req, now.id)
+    lockedAccount = await lockAndRead(req, now.id, deadline)
   }
 
   const lockedGuest = locked.get(guest.id)
@@ -315,10 +352,11 @@ export async function mergeGuestCart(
   secret: string,
 ): Promise<MergeResult> {
   const req = await createLocalReq({}, payload)
+  const deadline = Date.now() + JOIN_LOCK_TIMEOUT_MS
   const transactionID = (await payload.db.beginTransaction()) ?? undefined
   req.transactionID = transactionID
   try {
-    const result = await mergeLocked(req, user.id, guestID, secret)
+    const result = await mergeLocked(req, user.id, guestID, secret, deadline)
     if (transactionID !== undefined) {
       if (result.status === 'ok') await payload.db.commitTransaction(transactionID)
       else await payload.db.rollbackTransaction(transactionID)

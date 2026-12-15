@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { sql, type PostgresAdapter } from '@payloadcms/db-postgres'
 import { NextRequest } from 'next/server'
+import { REST_POST } from '@payloadcms/next/routes'
 import { getPayload, handleEndpoints, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
@@ -12,6 +13,7 @@ import * as pixOpen from '@/app/(app)/checkout/pix-aberto/route'
 import * as attempt from '@/app/(app)/checkout/tentativa/route'
 import * as cartJoin from '@/app/(app)/conta/carrinho/route'
 import * as withdrawal from '@/app/(app)/conta/desistencia/route'
+import { withApiGuard } from '@/lib/http/apiGuard'
 import { LIMITS, type LimitName, resetRateLimiters, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
 import config from '@/payload.config'
 
@@ -44,6 +46,7 @@ const json = (url: string, ip: string, body: unknown, method = 'POST') =>
   })
 const get = (url: string, ip: string) =>
   new NextRequest(new URL(url), { headers: { 'x-forwarded-for': ip } })
+const guardedPost = withApiGuard(REST_POST(config))
 const api = (path: string, ip: string, body: unknown) =>
   handleEndpoints({ config, request: json(`http://localhost:3000/api${path}`, ip, body) })
 
@@ -79,7 +82,15 @@ const routes: [string, LimitName, Send][] = [
     (ip) => pixOpen.POST(json('http://localhost/checkout/pix-aberto', ip, {})),
   ],
   ['POST /api/form-submissions', 'contact', (ip) => api('/form-submissions', ip, { form: 0 })],
-  ['POST /api/carts', 'cart', (ip) => api('/carts', ip, { currency: 'XXX' })],
+  // O carrinho conta na porta da `/api` (src/lib/http/apiGuard.ts), como a rota do Next.
+  [
+    'POST /api/carts',
+    'cart',
+    (ip) =>
+      guardedPost(json('http://localhost:3000/api/carts', ip, { currency: 'XXX' }), {
+        params: Promise.resolve({ slug: ['carts'] }),
+      }),
+  ],
   // A junção do login tem o limite dela: as edições de carrinho de outras pessoas no mesmo IP
   // (NAT da operadora) não a barram.
   [

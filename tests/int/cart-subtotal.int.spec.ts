@@ -14,17 +14,19 @@ const prices: Record<string, number | null | undefined> = {
   'products:4': undefined,
 }
 const fakeReq = () => {
-  const findByID = vi.fn(async ({ collection, id }: { collection: string; id: number }) => ({
-    priceInBRL: prices[`${collection}:${id}`],
-  }))
-  return { req: { payload: { findByID }, context: {} } as unknown as PayloadRequest, findByID }
+  const find = vi.fn(
+    async ({ collection, where }: { collection: string; where: { id: { in: number[] } } }) => ({
+      docs: where.id.in.map((id) => ({ id, priceInBRL: prices[`${collection}:${id}`] })),
+    }),
+  )
+  return { req: { payload: { find }, context: {} } as unknown as PayloadRequest, find }
 }
 const run = (data: Record<string, unknown>, operation: 'create' | 'update', req: PayloadRequest) =>
   cartSubtotal({ data, operation, req } as never)
 
 describe('cartSubtotal', () => {
-  test('soma produto e variação, cada leitura com o req', async () => {
-    const { req, findByID } = fakeReq()
+  test('soma produto e variação, uma leitura por coleção, com o req (P-2016)', async () => {
+    const { req, find } = fakeReq()
     const data = {
       customer: 3,
       currency: 'BRL',
@@ -35,20 +37,25 @@ describe('cartSubtotal', () => {
     }
     await run(data, 'update', req)
     expect((data as { subtotal?: number }).subtotal).toBe(2 * 1000 + 2500)
-    expect(findByID).toHaveBeenCalledTimes(2)
-    for (const [args] of findByID.mock.calls) expect(args).toMatchObject({ req, depth: 0 })
-    expect(findByID.mock.calls[1][0]).toMatchObject({ collection: 'variants', id: 7 })
+    expect(find).toHaveBeenCalledTimes(2)
+    for (const [args] of find.mock.calls) expect(args).toMatchObject({ req, depth: 0 })
+    expect(find.mock.calls.map(([args]) => [args.collection, args.where.id.in])).toEqual([
+      ['variants', [7]],
+      ['products', [1]],
+    ])
   })
 
   test('preço vazio conta 0; sem itens, subtotal 0; linha sem produto não lê nada', async () => {
-    const { req, findByID } = fakeReq()
+    const { req, find } = fakeReq()
     const empty = {
       currency: 'BRL',
       items: [{ product: 2, quantity: 3 }, { product: 4, quantity: 2 }, { quantity: 1 }],
     }
     await run(empty, 'update', req)
     expect((empty as { subtotal?: number }).subtotal).toBe(0)
-    expect(findByID).toHaveBeenCalledTimes(2)
+    // Só os produtos (sem variação nenhuma): 1 leitura.
+    expect(find).toHaveBeenCalledTimes(1)
+    expect(find.mock.calls[0][0].where.id.in).toEqual([2, 4])
     const none: Record<string, unknown> = { currency: 'BRL', customer: 3 }
     await run(none, 'update', req)
     expect(none.subtotal).toBe(0)

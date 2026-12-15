@@ -5,13 +5,14 @@ import { checkRole } from '@/access/utilities'
 import { type LimitName, limitPayloadRequest } from './index'
 
 /**
- * `beforeOperation` que gasta o limite `name` na criação (e na edição, com `onUpdate`) vinda de
- * fora. O admin no painel não conta.
+ * `beforeOperation` que gasta o limite `name` na criação vinda de fora. O admin no painel não
+ * conta. (O carrinho conta na porta da `/api`, src/lib/http/apiGuard.ts.)
  */
 export const limitWrites =
-  (name: LimitName, { onUpdate = false } = {}): CollectionBeforeOperationHook =>
+  (name: LimitName): CollectionBeforeOperationHook =>
   async ({ args, operation, req }) => {
-    const write = operation === 'create' || (onUpdate && operation === 'update')
-    if (write && !checkRole(['admin'], req.user)) await limitPayloadRequest(req, name)
+    if (operation === 'create' && !checkRole(['admin'], req.user)) {
+      await limitPayloadRequest(req, name)
+    }
     return args
   }

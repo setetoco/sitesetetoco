@@ -2,6 +2,7 @@ import { createLocalReq, getPayload, type Payload, type PayloadRequest } from 'p
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import { PURCHASED_CART } from '@/components/Cart/purchasedCart'
+import { idOf } from '@/lib/product/stock'
 import config from '@/payload.config'
 import {
   cartCharge,
@@ -304,6 +305,51 @@ describe('cartCharge: valor e estoque pelo banco', () => {
     await expect(
       cartCharge(req, await cart([{ product: ids.draft, quantity: 1 }])),
     ).rejects.toThrow(PaymentError)
+  })
+
+  test('produto e variação na lixeira não são vendidos (P-1719)', async () => {
+    const trashedAt = { deletedAt: new Date().toISOString() }
+    const product = await payload.create({
+      collection: 'products',
+      data: {
+        title: 'Vela na lixeira',
+        slug: `vela-lixeira-${startedAt.getTime()}`,
+        gallery: [{ image: await fakeMedia(payload) }],
+        priceInBRLEnabled: true,
+        priceInBRL: 1290,
+        inventory: 5,
+        _status: 'published',
+        ...shippingData(),
+      },
+    })
+    // O carrinho nasce antes: o produto foi para a lixeira depois de entrar nele.
+    const withProduct = await cart([{ product: product.id, quantity: 1 }])
+    await payload.update({ collection: 'products', id: product.id, data: trashedAt })
+    await expect(cartCharge(req, withProduct)).rejects.toMatchObject({ status: 409 })
+
+    const type = (await payload.findByID({ collection: 'products', id: ids.withVariants }))
+      .variantTypes?.[0]
+    const option = await payload.create({
+      collection: 'variantOptions',
+      data: { variantType: idOf(type)!, label: 'Roxo', value: 'roxo' },
+    })
+    const variant = await payload.create({
+      collection: 'variants',
+      data: {
+        product: ids.withVariants,
+        options: [option.id],
+        inventory: 5,
+        priceInBRLEnabled: true,
+        priceInBRL: 4500,
+        _status: 'published',
+        ...shippingData(),
+      },
+    })
+    const withVariant = await cart([
+      { product: ids.withVariants, variant: variant.id, quantity: 1 },
+    ])
+    await payload.update({ collection: 'variants', id: variant.id, data: trashedAt })
+    await expect(cartCharge(req, withVariant)).rejects.toMatchObject({ status: 409 })
   })
 
   test('carrinho já comprado reprova', async () => {

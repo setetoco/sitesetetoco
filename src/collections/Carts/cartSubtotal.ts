@@ -25,21 +25,45 @@ export const cartSubtotal: CollectionBeforeChangeHook = async ({ data, operation
     return data
   }
   const field = `priceIn${data.currency}` as 'priceInBRL'
+  const lines = data.items as Line[]
+  // Uma leitura por coleção (P-2016): a linha com variação usa o preço dela; sem, o do produto.
+  const prices = async (collection: 'products' | 'variants', ids: number[]) => {
+    const unique = [...new Set(ids)]
+    if (unique.length === 0) return new Map<number, number>()
+    const { docs } = await req.payload.find({
+      collection,
+      where: { id: { in: unique } },
+      depth: 0,
+      limit: unique.length,
+      pagination: false,
+      select: { [field]: true },
+      // Como o `findByID` lia (o documento principal, fora da lixeira); o que falta conta 0.
+      // O subtotal é só exibição: o pagamento recalcula tudo e recusa o que saiu de venda.
+      draft: false,
+      req,
+    })
+    const byId = new Map<number, number>()
+    for (const doc of docs as unknown as ({ id: number } & Record<typeof field, unknown>)[]) {
+      byId.set(doc.id, typeof doc[field] === 'number' ? doc[field] : 0)
+    }
+    return byId
+  }
+  const variantPrices = await prices(
+    'variants',
+    lines.flatMap((line) => idOf(line.variant) ?? []),
+  )
+  const productPrices = await prices(
+    'products',
+    lines.flatMap((line) => (idOf(line.variant) ? [] : (idOf(line.product) ?? []))),
+  )
   let subtotal = 0
-  for (const line of data.items as Line[]) {
+  for (const line of lines) {
     const variant = idOf(line.variant)
     const product = idOf(line.product)
     // Linha sem produto: a validação do campo recusa a gravação logo depois.
     if (!variant && !product) continue
-    const doc = await req.payload.findByID({
-      collection: variant ? 'variants' : 'products',
-      id: (variant ?? product)!,
-      depth: 0,
-      select: { [field]: true },
-      req,
-    })
-    subtotal +=
-      ((doc as Record<typeof field, number | null | undefined>)[field] ?? 0) * (line.quantity ?? 0)
+    const price = variant ? variantPrices.get(variant) : productPrices.get(product!)
+    subtotal += (price ?? 0) * (line.quantity ?? 0)
   }
   data.subtotal = subtotal
   return data
