@@ -9,7 +9,7 @@ import type { CheckoutStatus } from '@/lib/checkout/contract'
 import { LOST, NOT_CHARGED } from './paymentRefusal'
 import { useStatusWatch } from './useStatusWatch'
 
-/** O nome da página do banco para o leitor de tela (rascunho para o lote de textos, parte 4). */
+/** O nome da página do banco para o leitor de tela (texto do dono, lote da parte 4, D-0054). */
 const TITLE = 'Confirmação da compra no seu banco'
 
 /** Como o desafio acabou sem cobrar ou sem notícia: o que o painel do Cartão mostra. */

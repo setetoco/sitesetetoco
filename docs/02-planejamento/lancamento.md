@@ -26,6 +26,8 @@ A etapa 24 não fecha com nenhum item aberto. IDs seguem o [registro de pendênc
 | P-2405 | Um padrão só de nome de pasta em `src/components` e o que ficar de `src/utilities` vai para `src/lib` (decisão do dono, 01/12/2026). Entra na reorganização do código | `src/components/`, `src/utilities/` |
 | P-2406 | Desconto do Pix e parcelas: decisão final com as taxas do painel (hoje provisórios) | `PAYMENT` em `src/lib/payment.ts` |
 | P-2424 | No painel, "Rodapé" → "Dados da empresa e políticas": razão social, CNPJ, endereço, e-mail e telefone reais (sem "Conteúdo de exemplo") e os links das páginas de trocas e devoluções, arrependimento e privacidade (Decreto 7.962/2013; P-1146). Sem e-mail e telefone, o aviso de arrependimento do checkout ("fale com a gente pelo e-mail ou telefone abaixo") aponta para nada | Painel, global `footer` |
+| P-2426 | Como o produto volta na desistência (por exemplo, um código de postagem dos Correios, pago pela loja): o rodapé do checkout promete "sem custo de devolução" (lei; D-0054). Junto com a desistência pela própria loja (P-1185) | Política de trocas e devoluções, painel |
+| P-2427 | A CSP bloqueando (D-0053) foi medida só no Chromium: conferir o checkout (Cartão, Pix, desafio do 3DS) e a conta no Firefox e no Safari | `src/lib/csp.ts` |
 | P-2407 | O banco de produção tem o admin, a conta do dono (D-0035), criada pela tela de 1º acesso do painel (o 1º usuário vira admin: `ensureFirstUserIsAdmin`). O cadastro da loja nunca cria admin e, com o banco sem usuário, não cria conta nenhuma (`signUp`): ninguém tira do dono a tela de 1º acesso | `src/collections/Users/hooks/ensureFirstUserIsAdmin.ts`, `src/lib/auth/account.ts` |
 
 ## Mercado Pago (conta real)

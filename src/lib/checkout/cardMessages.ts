@@ -92,9 +92,9 @@ const MESSAGES: Record<RefusalKind, string> = {
   valor: `O valor passa do limite permitido para este cartão. ${OTHER_CARD}`,
   duplicado:
     'Um pagamento igual a este acabou de ser feito. Confira no app do seu cartão se ele foi aprovado antes de tentar de novo. Se quiser pagar de novo, use outro cartão ou pague com Pix.',
-  // Rascunho para o lote de textos do dono (parte 4): nada foi cobrado, então "tente de novo" vale.
+  // Lote da parte 4 (D-0054): o banco recusou ou o tempo acabou; nada foi cobrado, "tente de novo" vale.
   autenticacao:
-    'O banco não confirmou a compra com este cartão. Tente de novo, use outro cartão ou pague com Pix.',
+    'A confirmação no seu banco não foi concluída. Tente de novo, use outro cartão ou pague com Pix.',
   geral: GENERIC,
 }
 
@@ -103,19 +103,20 @@ export const refusalMessage = (kind: RefusalKind | undefined): string => MESSAGE
 
 /**
  * O cartão pausado pelo teto de recusas (D-0044: 3 recusas numa hora, por conta e por IP): a
- * resposta da recusa que atingiu o teto e a do "Pagar" com cartão durante a pausa. Rascunho
- * para o lote de textos do dono (parte 4 do checkout).
+ * resposta da recusa que atingiu o teto e a do "Pagar" com cartão durante a pausa. Texto do
+ * dono (lote da parte 4, D-0054). Sem o prazo: a pausa pode ter menos de 1 h restante, e o
+ * número ajudaria o robô.
  */
 export const CARD_PAUSED =
-  'Por segurança, o pagamento com cartão foi pausado depois de algumas recusas. Pague com Pix ou tente o cartão mais tarde.'
+  'Por segurança, pausamos o pagamento com cartão depois de algumas tentativas recusadas. Pague com Pix ou tente o cartão mais tarde.'
 
 /**
  * O mesmo, quando a recusa que pausou pode ter cobrado (`conferir`: erro técnico; `duplicado`:
  * um pagamento igual acabou de ser feito): antes de pagar com Pix, conferir no app do cartão.
- * Rascunho para o lote de textos do dono.
+ * Texto do dono (lote da parte 4, D-0054).
  */
 export const CARD_PAUSED_CHECK =
-  'Confira no app do seu cartão se a compra foi aprovada antes de pagar de novo. Por segurança, o pagamento com cartão foi pausado depois de algumas recusas: se precisar, pague com Pix.'
+  'Antes de pagar de novo, confira no app do seu cartão se a compra foi aprovada. Por segurança, pausamos o pagamento com cartão depois de algumas tentativas recusadas. Se precisar, pague com Pix.'
 
 /** O texto da recusa que pausou o cartão, pela categoria dela. */
 export const pausedMessage = (kind: RefusalKind | undefined): string =>

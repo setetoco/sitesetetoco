@@ -14,10 +14,11 @@ const PAYMENT_SEALS = ['Pix', 'Visa', 'Master', 'Elo'] as const
  * recebimento; tudo o que foi pago, a qualquer título, o frete também), o meio de pedir (Decreto
  * 7.962/2013, art. 5º: o e-mail e o telefone da linha legal, logo abaixo; pedir pela própria loja
  * é a P-1185) e como o dinheiro volta (o Mercado Pago devolve pelo mesmo meio, no cartão e no
- * Pix). Rascunho para o lote de textos do dono (parte 4 do checkout).
+ * Pix). A devolução sem custo para a cliente é da lei (a loja paga o envio de volta; Idec). Texto
+ * do dono (lote da parte 4, D-0054).
  */
 export const WITHDRAWAL_NOTICE =
-  'Você pode desistir da compra em até 7 dias depois de receber o pedido: fale com a gente pelo e-mail ou telefone abaixo. Todo o valor pago, com o frete, volta pelo mesmo meio de pagamento: no cartão, como estorno na fatura; no Pix, para a conta que pagou.'
+  'Você pode desistir da compra em até 7 dias depois de receber o pedido, sem custo de devolução. Para isso, fale com a gente pelo e-mail ou telefone abaixo. Devolvemos todo o valor pago, com o frete, pelo mesmo meio de pagamento: no cartão, como estorno na fatura; no Pix, na conta que pagou.'
 
 /**
  * Rodapé mínimo do checkout (`.ck-footer` de docs/prototypes/checkout-entrega.html): a linha

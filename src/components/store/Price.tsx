@@ -11,7 +11,7 @@ type Amount =
  * default: o preço · pix: com o desconto do Pix e o % · pixShort: "R$ … no Pix"
  * (card; o % fica na página do produto) · pixTotal: o Pix do pedido já calculado
  * (orderTotals: desconto só nos produtos, frete cheio), mostrado sem recalcular ·
- * installments: "ou 3x de … sem juros (total …)".
+ * installments: "ou 3x de … sem juros no cartão (total …)".
  * Pix e parcelas vêm de src/lib/payment.ts (a mesma regra do checkout).
  */
 type Variant = 'default' | 'pix' | 'pixShort' | 'pixTotal' | 'installments'
@@ -39,7 +39,7 @@ function label({ cents, minCents, maxCents, variant = 'default' }: Amount): stri
     const plan = installmentPlan(cents)
     // O total junto da parcela, sempre (Decreto 5.903/2006, P-1146): sem juros, é o próprio preço.
     return plan
-      ? `ou ${plan.count}x de ${formatBRL(plan.installmentCents)} sem juros (total ${formatBRL(cents)})`
+      ? `ou ${plan.count}x de ${formatBRL(plan.installmentCents)} sem juros no cartão (total ${formatBRL(cents)})`
       : null
   }
   return formatBRL(cents)

@@ -24,7 +24,7 @@ const NO_LIMIT =
   'O cartão não tem limite disponível para esta compra. Use outro cartão ou pague com Pix.'
 const BANK_REFUSED = 'O banco recusou o pagamento. Use outro cartão ou pague com Pix.'
 const AUTH_FAILED =
-  'O banco não confirmou a compra com este cartão. Tente de novo, use outro cartão ou pague com Pix.'
+  'A confirmação no seu banco não foi concluída. Tente de novo, use outro cartão ou pague com Pix.'
 
 describe('cardRejectionMessage: status_detail do cartão recusado → texto para o cliente', () => {
   test.each([

@@ -47,7 +47,7 @@ export const EARLIER_NOT_DONE_PIX =
   'O pagamento anterior não foi concluído. Você pode gerar um código Pix ou pagar com o cartão.'
 /**
  * O banco pediu a confirmação da compra (o desafio do 3DS, D-0039): a página dele vem logo
- * abaixo. Rascunho para o lote de textos do dono (parte 4).
+ * abaixo. Texto do dono (lote da parte 4, D-0054).
  */
 export const CHALLENGE =
   'Seu banco pediu uma confirmação desta compra. Siga os passos abaixo para concluir o pagamento.'

@@ -50,7 +50,7 @@ const CARD_NAME = 'Cartão de crédito'
 /** O prazo da rota do Pix aberto: sem resposta, a tela segue sem Pix a reabrir. */
 const OPEN_PIX_TIMEOUT_MS = 10_000
 /** Uma linha de parcelas do tamanho da real, para o esqueleto (o Total ainda não chegou). */
-const INSTALLMENTS_PLACEHOLDER = 'ou 3x de R$ 00,00 sem juros (total R$ 000,00)'
+const INSTALLMENTS_PLACEHOLDER = 'ou 3x de R$ 00,00 sem juros no cartão (total R$ 000,00)'
 
 /**
  * As caixas de uma forma, iguais na tela pronta e no esqueleto. A linha da nota

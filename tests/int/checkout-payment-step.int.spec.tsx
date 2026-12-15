@@ -625,7 +625,7 @@ describe('PaymentStep — escolha da forma', () => {
     )
     // 6000 + 2490 = 8490 → 3 × 2830
     expect(description(radio('Cartão de crédito'))).toMatch(
-      /^ou 3x de R\$\s28,30 sem juros \(total R\$\s84,90\)$/,
+      /^ou 3x de R\$\s28,30 sem juros no cartão \(total R\$\s84,90\)$/,
     )
   })
 
