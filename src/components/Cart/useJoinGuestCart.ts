@@ -11,6 +11,13 @@ export const PENDING_JOIN_KEY = 'cart_join_pending'
 /** Por quanto tempo a junção que falhou é tentada de novo, na próxima entrada da mesma conta. */
 export const PENDING_JOIN_TTL_MS = 24 * 60 * 60 * 1000
 
+/**
+ * Quanto o login espera cada junção. A rota pode esperar as travas do carrinho e da conta (um
+ * pagamento em andamento) ou a rede parar: passado o prazo, é falha (o convidado fica guardado),
+ * e a página segue.
+ */
+export const JOIN_TIMEOUT_MS = 10_000
+
 type GuestCart = { cartID: string; secret: string }
 type PendingJoin = GuestCart & { userID: string; savedAt: number }
 
@@ -56,12 +63,17 @@ function pendingJoins(): PendingJoin[] {
 }
 
 async function joinOnServer(guest: GuestCart): Promise<JoinResult> {
+  // `AbortController` com `setTimeout`, e não `AbortSignal.timeout`: o mesmo jeito do resto da
+  // loja para os aparelhos mais velhos.
+  const controller = new AbortController()
+  const deadline = setTimeout(() => controller.abort(), JOIN_TIMEOUT_MS)
   try {
     const res = await fetch('/conta/carrinho', {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(guest),
+      signal: controller.signal,
     })
     if (res.ok) {
       const body = (await res.json()) as { adjusted?: unknown }
@@ -72,6 +84,8 @@ async function joinOnServer(guest: GuestCart): Promise<JoinResult> {
     return { status: 'failed' }
   } catch {
     return { status: 'failed' }
+  } finally {
+    clearTimeout(deadline)
   }
 }
 

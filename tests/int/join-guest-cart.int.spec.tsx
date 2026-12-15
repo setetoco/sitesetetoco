@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {
+  JOIN_TIMEOUT_MS,
   PENDING_JOIN_KEY,
   PENDING_JOIN_TTL_MS,
   useJoinGuestCart,
@@ -172,6 +173,34 @@ describe('junção do carrinho depois do login (useJoinGuestCart)', () => {
     answer(200, { ok: true, cartID: 8, adjusted: false })
     expect(await run(10)).toEqual({ status: 'joined', adjusted: false })
     expect(sent().at(-1)).toEqual({ cartID: '52', secret: 'segredo-de-b' })
+    expect(JSON.parse(localStorage.getItem(PENDING_JOIN_KEY)!)).toMatchObject([
+      { cartID: '41', userID: '9' },
+    ])
+  })
+
+  // A rota pode esperar as travas do carrinho e da conta (um pagamento em andamento) ou a rede
+  // parar: o login não fica preso. Passado o prazo, é falha: o convidado fica guardado.
+  test('a rota não responde no prazo: falha, o convidado fica guardado e o login segue', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    guest()
+    fetchMock.mockImplementation(
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) =>
+          init.signal?.addEventListener('abort', () => reject(new DOMException('', 'AbortError'))),
+        ),
+    )
+    const { result } = renderHook(() => useJoinGuestCart())
+    let out: unknown
+    const running = result.current(9).then((value) => (out = value))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(JOIN_TIMEOUT_MS - 1)
+    })
+    expect(out).toBeUndefined()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1)
+      await running
+    })
+    expect(out).toEqual({ status: 'failed' })
     expect(JSON.parse(localStorage.getItem(PENDING_JOIN_KEY)!)).toMatchObject([
       { cartID: '41', userID: '9' },
     ])
