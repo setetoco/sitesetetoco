@@ -127,8 +127,11 @@ export async function writeAttempt(
   }
 }
 
-/** Campos que não são da compra: mudam a cada gravação. */
-const NOT_TRACKED = new Set(['id', 'createdAt', 'updatedAt'])
+/**
+ * Campos que não são da compra: mudam a cada gravação, ou são só leitura (`history`, a junção
+ * com os eventos desta coleção, em src/plugins/index.ts: muda a cada evento gravado).
+ */
+const NOT_TRACKED = new Set(['id', 'createdAt', 'updatedAt', 'history'])
 const isGroup = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 

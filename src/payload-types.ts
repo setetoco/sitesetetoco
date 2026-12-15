@@ -110,6 +110,9 @@ export interface Config {
     products: {
       variants: 'variants';
     };
+    transactions: {
+      history: 'paymentEvents';
+    };
   };
   collectionsSelect: {
     users: UsersSelect<false> | UsersSelect<true>;
@@ -727,6 +730,14 @@ export interface Transaction {
   checkoutFingerprint?: string | null;
   checkoutClick?: string | null;
   paymentIssue?: ('aprovado sem pedido' | 'valor diferente' | 'análise longa') | null;
+  /**
+   * Cada mudança desta tentativa, da mais nova para a mais velha.
+   */
+  history?: {
+    docs?: (number | PaymentEvent)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
   updatedAt: string;
   createdAt: string;
 }
@@ -750,6 +761,24 @@ export interface Cart {
   status?: ('active' | 'purchased' | 'abandoned') | null;
   subtotal?: number | null;
   currency?: 'BRL' | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Cada mudança de uma tentativa de pagamento, só de acréscimo. Guardado por 5 anos.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "paymentEvents".
+ */
+export interface PaymentEvent {
+  id: number;
+  transaction: number | Transaction;
+  source: 'pagamento' | 'webhook' | 'estado' | 'pix-aberto' | 'painel' | 'fila' | 'conferencia' | 'sistema';
+  status: string;
+  mpStatus?: string | null;
+  statusDetail?: string | null;
+  paymentId?: string | null;
+  changes?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1432,24 +1461,6 @@ export interface Form {
         id?: string | null;
       }[]
     | null;
-  updatedAt: string;
-  createdAt: string;
-}
-/**
- * Cada mudança de uma tentativa de pagamento, só de acréscimo. Guardado por 5 anos.
- *
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "paymentEvents".
- */
-export interface PaymentEvent {
-  id: number;
-  transaction: number | Transaction;
-  source: 'pagamento' | 'webhook' | 'estado' | 'pix-aberto' | 'painel' | 'fila' | 'conferencia' | 'sistema';
-  status: string;
-  mpStatus?: string | null;
-  statusDetail?: string | null;
-  paymentId?: string | null;
-  changes?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -2645,6 +2656,7 @@ export interface TransactionsSelect<T extends boolean = true> {
   checkoutFingerprint?: T;
   checkoutClick?: T;
   paymentIssue?: T;
+  history?: T;
   updatedAt?: T;
   createdAt?: T;
 }

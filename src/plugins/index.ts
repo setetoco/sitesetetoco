@@ -186,9 +186,11 @@ export const plugins: Plugin[] = [
         admin: {
           ...defaultCollection.admin,
           group: 'Loja',
+          // A compra é sempre com conta: o pedido grava a cliente (`customer`), e o
+          // `customerEmail` do plugin fica vazio (src/payments/mercadopago/settle.ts).
           defaultColumns: [
             'createdAt',
-            'customerEmail',
+            'customer',
             'amount',
             'status',
             'stockIssue',
@@ -325,6 +327,23 @@ export const plugins: Plugin[] = [
             admin: {
               readOnly: true,
               components: { Field: '@/components/admin/PaymentIssueAlert#PaymentIssueAlert' },
+            },
+          },
+          // O histórico do pagamento (P-1130) dentro da tentativa, mais novo primeiro. Só o
+          // admin: a regra do campo e a leitura de `paymentEvents`, que o Payload confere
+          // também na junção. Ninguém cria evento pelo painel (só o servidor grava).
+          {
+            name: 'history',
+            type: 'join',
+            label: 'Histórico do pagamento',
+            collection: 'paymentEvents',
+            on: 'transaction',
+            defaultSort: ['-createdAt', '-id'],
+            access: { read: isAdmin },
+            admin: {
+              allowCreate: false,
+              defaultColumns: ['createdAt', 'source', 'status', 'mpStatus', 'statusDetail'],
+              description: 'Cada mudança desta tentativa, da mais nova para a mais velha.',
             },
           },
         ],
