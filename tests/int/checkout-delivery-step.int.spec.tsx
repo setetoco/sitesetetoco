@@ -13,7 +13,11 @@ import type { CartLineData } from '@/lib/cart/lines'
  */
 
 type Shipping = { name: string; cents: number } | null
-type Guard = { status: 'checking' | 'ready' | 'error'; lines: CartLineData[] }
+type Guard = {
+  status: 'checking' | 'ready' | 'error'
+  lines: CartLineData[]
+  signingIn?: boolean
+}
 
 const guard = vi.hoisted(() => ({
   current: { status: 'checking', lines: [] } as Guard,
@@ -227,6 +231,16 @@ describe('DeliveryStep — a conta', () => {
     expect(gate()).toBeNull()
     expect(deliveryForm()).toBeNull()
     expect(summary()).toBeNull()
+  })
+
+  // A conta entrou pelo bloco (a guarda diz `signingIn`): até a página abrir de novo, o bloco
+  // fica, e o formulário não monta (leria o carrinho que a junção está esvaziando).
+  test('entrou pelo bloco: o bloco fica até a recarga, sem formulário', () => {
+    guard.current = { status: 'ready', lines: LINES, signingIn: true }
+    renderStep()
+    expect(gate()).toBeTruthy()
+    expect(deliveryForm()).toBeNull()
+    expect(form.mounts).toEqual([])
   })
 
   test('com login: o formulário, sem bloco da conta', () => {

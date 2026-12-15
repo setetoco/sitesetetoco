@@ -14,7 +14,12 @@ type AuthContext = {
    * errada e conta por confirmar), o limite e a rede vêm como a mensagem para a tela.
    */
   login: (args: { email: string; password: string }) => Promise<AccountOutcome<User>>
-  logout: () => Promise<void>
+  /**
+   * Sai da conta (`POST /conta/sair`, que vence o cookie de login): `signedOut`, ou `alreadyOut`
+   * quando não havia o cookie; nos dois, a loja vira visitante. Rede ou servidor fora: lança, e
+   * a conta continua.
+   */
+  logout: () => Promise<'signedOut' | 'alreadyOut'>
   setUser: (user: User | null) => void
   /** `undefined` enquanto confere; `null` para o visitante. */
   user?: User | null
@@ -64,13 +69,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   )
 
   const logout = useCallback<AuthContext['logout']>(async () => {
-    const res = await fetch('/api/users/logout', {
+    // A rota da loja, não o `/api/users/logout` do Payload: ela sempre vence o cookie de login,
+    // também quando o servidor não acha a conta nele (`src/app/(app)/conta/sair/route.ts`).
+    const res = await fetch('/conta/sair', {
       credentials: 'include',
       headers: JSON_HEADERS,
       method: 'POST',
     })
-    if (!res.ok) throw new Error('Falha ao sair')
+    const status = res.ok
+      ? ((await res.json().catch(() => null)) as { status?: unknown } | null)?.status
+      : null
+    if (status !== 'signedOut' && status !== 'alreadyOut') throw new Error('Falha ao sair')
     setUser(null)
+    return status
   }, [setUser])
 
   useEffect(() => {

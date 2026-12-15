@@ -69,6 +69,11 @@ const hasCompleteDelivery = ({ email, contact, delivery, shipping }: CheckoutDat
  * `lines` são as linhas do carrinho (as da `/carrinho`; na espera com o carrinho
  * comprado, as de antes da compra: ver `paying`): o resumo e o pagamento usam estas,
  * sem montar de novo.
+ *
+ * `signingIn`: a carga começou sem conta e a conta entrou aqui, pelo bloco da conta da
+ * Entrega. Até a página abrir de novo (`useFinishSignIn`), nada muda: `ready`, as linhas de
+ * antes e nenhum redirecionamento (a junção esvazia o carrinho do provider, e o `/carrinho`
+ * correria com a recarga); a Entrega segue com o bloco da conta, nunca o formulário.
  */
 export function useCheckoutGuard(
   step: 'entrega' | 'pagamento',
@@ -76,7 +81,7 @@ export function useCheckoutGuard(
     pixReopen = 'none',
     paying = false,
   }: { pixReopen?: 'checking' | 'available' | 'none'; paying?: boolean } = {},
-): { status: 'checking' | 'ready' | 'error'; lines: CartLineData[] } {
+): { status: 'checking' | 'ready' | 'error'; lines: CartLineData[]; signingIn: boolean } {
   const cart = useCart().cart as Cart | undefined
   // Um `useCartActions` por tela: o mesmo estado e estoque da `/carrinho`.
   const { stock, state: cartState } = useCartActions({ holdsPurchased: paying })
@@ -84,6 +89,12 @@ export function useCheckoutGuard(
   const { requestFocus } = checkout
   const router = useRouter()
   const account = useAuth().user
+  // A carga da Entrega começou sem conta: a conta que aparece depois entrou pelo bloco da conta,
+  // e a página vai abrir de novo (`useFinishSignIn`) depois da junção, que esvazia o carrinho do
+  // provider. Só na Entrega: no Pagamento não há bloco, e nada pula as conferências.
+  const [guestHere, setGuestHere] = useState(false)
+  if (account === null && !guestHere) setGuestHere(true)
+  const signingIn = step === 'entrega' && guestHere && Boolean(account)
   const leaving = usePurchasedCartExit(paying)
   const current = useMemo(() => toCartLines(cart, stock), [cart, stock])
   /** O carrinho comprado que a espera do pagamento segura (ver `paying`). */
@@ -98,7 +109,10 @@ export function useCheckoutGuard(
 
   // O `error` vem antes do `leaving`: a saída do carrinho comprado que não aconteceu no
   // prazo (`useCartState`) mostra o "recarregar", não o esqueleto para sempre.
-  if (cartState === 'error') {
+  if (signingIn) {
+    // pronta e parada até a recarga: as linhas de antes, sem redirecionar (o carrinho vazio da
+    // junção levaria ao /carrinho, no meio da recarga)
+  } else if (cartState === 'error') {
     status = 'error'
   } else if (leaving || !checkout.hydrated || cartState === 'loading') {
     status = 'checking'
@@ -120,7 +134,8 @@ export function useCheckoutGuard(
     focusCpf = true
   }
   if (redirect) status = 'checking'
-  if (status === 'ready' && !held && payable !== current) setPayable(current)
+  const frozen = held || signingIn
+  if (status === 'ready' && !frozen && payable !== current) setPayable(current)
 
   useEffect(() => {
     if (!redirect) return
@@ -128,5 +143,5 @@ export function useCheckoutGuard(
     router.replace(redirect)
   }, [redirect, focusCpf, requestFocus, router])
 
-  return { status, lines: held ? (payable ?? current) : current }
+  return { status, lines: frozen ? (payable ?? current) : current, signingIn }
 }

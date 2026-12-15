@@ -228,7 +228,7 @@ describe('seedHome: cabeçalho e rodapé', () => {
     ])
   })
 
-  test('rodapé: só o real fica sem exemplo ("Acompanhar pedido", Pix/Visa/Master/Elo, texto da marca)', async () => {
+  test('rodapé: só o real fica sem exemplo (Pix/Visa/Master/Elo, texto da marca); "Acompanhar pedido" saiu (D-0036)', async () => {
     const footer = await payload.findGlobal({ slug: 'footer', depth: 0 })
     expect(footer.trust).toHaveLength(4)
     for (const t of footer.trust ?? []) expect(t.isExample, t.text).toBe(true)
@@ -243,9 +243,7 @@ describe('seedHome: cabeçalho e rodapé', () => {
     expect(footer.columns?.map((c) => c.title)).toEqual(['Institucional', 'Ajuda'])
     const links = (footer.columns ?? []).flatMap((c) => c.links ?? [])
     const real = links.filter((l) => !l.isExample)
-    expect(real.map((l) => [l.link.label, l.link.url])).toEqual([
-      ['Acompanhar pedido', '/find-order'],
-    ])
+    expect(real.map((l) => [l.link.label, l.link.url])).toEqual([])
     expect(links.length).toBeGreaterThan(1)
     expect(footer.seo).toMatchObject({ isExample: true })
     expect(footer.seo?.title).toBeTruthy()

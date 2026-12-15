@@ -5,7 +5,7 @@
 
 ## Onde entra
 
-Todo e-mail do Payload sai pelo adaptador da loja (`email: emailAdapter()` em `src/payload.config.ts`): o "esqueci a senha" e o acesso ao pedido do convidado (`sendOrderAccessEmail`). Os e-mails do pedido (confirmação, Pix pendente) são da etapa 12. O pacote é o oficial do Payload, `@payloadcms/email-resend`, na versão do Payload ([dependências](../09-engenharia/dependencias.md)); ele fala com a API do Resend só por `fetch`.
+Todo e-mail do Payload sai pelo adaptador da loja (`email: emailAdapter()` em `src/payload.config.ts`): o "esqueci a senha" e o código da conta (cadastro e troca de e-mail). Os e-mails do pedido (confirmação, Pix pendente) são da etapa 12. O pacote é o oficial do Payload, `@payloadcms/email-resend`, na versão do Payload ([dependências](../09-engenharia/dependencias.md)); ele fala com a API do Resend só por `fetch`.
 
 ## Qual adaptador cada ambiente usa
 

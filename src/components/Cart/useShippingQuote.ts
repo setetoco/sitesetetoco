@@ -14,6 +14,15 @@ const STORAGE_KEY = 'frete'
 
 type Saved = { cep: string; servico?: ShippingServiceKey }
 
+/** O CEP e o serviço guardados saem do aparelho (a conta saiu: `useSignOut`). */
+export function forgetSavedShipping() {
+  try {
+    localStorage.removeItem(STORAGE_KEY)
+  } catch {
+    // bloqueado: não há o que apagar
+  }
+}
+
 /**
  * A linha "Entrega" do resumo: sem cotação, com opções e nenhuma escolhida, ou a
  * escolhida. `restoring`: a 1ª cotação do CEP guardado no aparelho ainda não voltou;

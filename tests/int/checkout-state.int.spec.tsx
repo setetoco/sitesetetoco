@@ -866,6 +866,53 @@ describe('useCheckoutGuard — o Pagamento', () => {
     expect(result.current.guard.status).toBe('ready')
   })
 
+  // Passo 3.6.4 (revisão do 3.6.3): a conta entrou pelo bloco da Entrega; a junção esvazia o
+  // carrinho do provider antes da recarga. Nada muda até lá: sem /carrinho no meio da recarga.
+  test('entrou pelo bloco da Entrega: pronta, as linhas de antes e nenhum redirecionamento até a recarga', () => {
+    auth.user = null
+    const { result, rerender } = renderHook(
+      () => ({
+        guard: useCheckoutGuard('entrega'),
+        cart: useFakeCart() as { clearSession: () => void },
+      }),
+      { wrapper: shopWrapper(OK_CART) },
+    )
+    expect(result.current.guard).toMatchObject({ status: 'ready', signingIn: false })
+    const before = result.current.guard.lines
+    expect(before).toHaveLength(1)
+    auth.user = { id: 9, email: 'cliente@exemplo.com.br' }
+    rerender()
+    act(() => result.current.cart.clearSession())
+    expect(result.current.guard).toMatchObject({ status: 'ready', signingIn: true })
+    expect(result.current.guard.lines).toBe(before)
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+
+  // Revisão de segurança do 3.6.4: no Pagamento não há bloco da conta; a conta que aparece
+  // depois de uma carga sem conta não pula as conferências (Entrega completa, CPF).
+  test('no Pagamento, nunca `signingIn`: a conta que aparece depois segue as conferências', () => {
+    auth.user = null
+    const { result, rerender } = renderGuard('pagamento', { cart: OK_CART })
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/entrega')
+    auth.user = { id: 9, email: 'cliente@exemplo.com.br' }
+    rerender({ step: 'pagamento', options: {} })
+    expect(result.current.guard.signingIn).toBe(false)
+    expect(result.current.guard.status).not.toBe('ready')
+  })
+
+  test('abriu com a conta: nunca `signingIn`; o carrinho que esvazia leva ao /carrinho', () => {
+    const { result } = renderHook(
+      () => ({
+        guard: useCheckoutGuard('entrega'),
+        cart: useFakeCart() as { clearSession: () => void },
+      }),
+      { wrapper: shopWrapper(OK_CART) },
+    )
+    act(() => result.current.cart.clearSession())
+    expect(result.current.guard.signingIn).toBe(false)
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
+  })
+
   test('sem login e carrinho vazio no Pagamento → /carrinho (a regra do carrinho vem antes)', () => {
     auth.user = null
     renderGuard('pagamento')

@@ -76,6 +76,11 @@ export function FakeEcommerceProvider({
     refreshCart: async () => {
       if (cartID) setCart(await server('refresh'))
     },
+    // o do plugin: esquece o carrinho no provider (e as chaves), sem ir ao servidor
+    clearSession: () => {
+      setCart(undefined)
+      setCartID(undefined)
+    },
   }
   return <PluginContext value={value}>{children}</PluginContext>
 }

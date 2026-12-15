@@ -41,7 +41,7 @@ type Watch = {
 const WatchContext = createContext<Watch>({ exits: false, leaving: false, hold: () => () => {} })
 
 /**
- * As páginas com formulário da conta e do pedido: recarregar apagaria o que o cliente
+ * As páginas com formulário da conta: recarregar apagaria o que o cliente
  * digitou (decisão do dono, 07/12/2026). Nelas o vigia espera; o carrinho sai na próxima.
  */
 const FORM_PAGES: ReadonlySet<string> = new Set([
@@ -49,7 +49,6 @@ const FORM_PAGES: ReadonlySet<string> = new Set([
   '/create-account',
   '/forgot-password',
   '/reset-password',
-  '/find-order',
   '/account',
 ])
 /** Uma página com formulário: as de `FORM_PAGES` e tudo abaixo de `/account` (os endereços). */

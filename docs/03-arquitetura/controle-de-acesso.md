@@ -10,7 +10,7 @@
 | Público | Sem login | — |
 | Cliente com conta | Login do Payload; papel `customer` | `users` em `src/collections/Users/index.ts` |
 | Convidado com carrinho | O segredo do carrinho, no cabeçalho `X-Cart-Secret` | `cartSecretFromHeader` em `src/collections/Carts/cartSecretFromHeader.ts` |
-| Convidado com pedido | E-mail e `accessToken` do pedido no link | `src/app/(app)/(account)/orders/[id]/page.tsx` |
+| Convidado com pedido | E-mail e `accessToken` do pedido no link (nenhuma tela manda mais esse link desde o passo 3.6.4: só compra quem tem conta, D-0036; sai na parte 5, P-1178) | `src/app/(app)/(account)/orders/[id]/page.tsx` |
 | Dono (o único admin, D-0035) | Login do Payload; papel `admin` | `isAdmin` em `src/access/isAdmin.ts` (usa `checkRole` de `src/access/utilities.ts`) |
 | Mercado Pago | Assinatura HMAC do webhook | `webhookEndpoint` em `src/payments/mercadopago/webhook.ts` |
 
@@ -93,7 +93,6 @@ O servidor lê com `overrideAccess` (padrão da Local API) quando a regra já fo
 | `src/app/(app)/(account)/orders/[id]/page.tsx` | Sem login: o e-mail e o `accessToken` precisam bater com o pedido |
 | `settlePayment` e o webhook | O pagamento lido na API do Mercado Pago, nunca o corpo do aviso |
 | Rotas `/carrinho/estoque` e `/carrinho/frete` | Leem como o público (`asThePublicReads` em `src/lib/cart/publicRead.ts`): só publicado e fora da lixeira |
-| "Acompanhar pedido" (`sendOrderAccessEmail` em `src/lib/orders/sendOrderAccessEmail.ts`) | Limite por IP; lê só `customerEmail` e `accessToken` do pedido e manda o link só ao e-mail gravado, quando bate com o digitado; a resposta é a mesma em todo caso (não diz se o pedido existe) |
 | Cotação do frete (`getShippingSettings` em `src/lib/shipping/getShippingSettings.ts`) | O global "Frete" é só do admin; a cotação lê no servidor só o CEP de origem, os dias para postar e os serviços (`select`), e nada disso volta na resposta |
 | Bloco Formulário (contato) | O formulário é lido só pelo admin (os e-mails de aviso moram nele); a página lê no servidor só os campos da tela (`publicForm` em `src/blocks/Form/publicForm.ts`) |
 

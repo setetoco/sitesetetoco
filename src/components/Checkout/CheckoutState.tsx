@@ -188,6 +188,12 @@ function writeStored({ email, contact, delivery, shipping, productsConfirm }: Ch
   }
 }
 
+/**
+ * Os dados do checkout guardados nesta aba saem (a conta saiu: `useSignOut`). O estado em
+ * memória é do layout do checkout, que monta de novo vazio.
+ */
+export const forgetStoredCheckout = () => removeStored()
+
 function removeStored() {
   try {
     sessionStorage.removeItem(KEY)

@@ -244,7 +244,6 @@ export function footerData(): Omit<Footer, 'id'> {
         title: 'Ajuda',
         links: [
           ...EXAMPLE_FOOTER_LINKS.helpBefore.map(example),
-          { link: link({ label: 'Acompanhar pedido', url: '/find-order' }), isExample: false },
           ...EXAMPLE_FOOTER_LINKS.helpAfter.map(example),
         ],
       },

@@ -34,7 +34,6 @@ Fora dos `route.ts`, o servidor ainda responde:
 | --- | --- | --- |
 | `robots.txt` (fecha `/admin`, `/api/` e `/next/` aos robôs; sem sitemap ainda, P-1801) | — | `src/app/robots.ts` |
 | Busca na página `/shop?q=`: passou do limite, a página mostra a frase do limite no lugar dos resultados ([busca](../03-arquitetura/fluxos/busca.md)) | `catalogSearch` | `src/app/(app)/shop/page.tsx` |
-| "Acompanhar pedido" (ação de servidor da tela `/find-order`): responde sempre `success: true`, menos quando o IP passou do limite | `orderAccess` | `sendOrderAccessEmail` em `src/lib/orders/sendOrderAccessEmail.ts` |
 
 ### Estado da compra
 
@@ -69,12 +68,13 @@ Base `/api`, servidos por `src/app/(payload)/api/[...slug]/route.ts`.
 | `POST /conta/email` | Minha conta (`AccountSettings`) | `emailChange`, e `loginEmail` com o e-mail da conta | Logada, `{ email, password }`: a senha atual errada dá 400 com a frase. Certa: 200 `{ ok: true }`, e o código vai ao endereço novo depois da resposta; endereço com dona segue o mesmo caminho sem o envio (`requestEmailChange` em `src/lib/auth/emailChange.ts`); conta por confirmar não é dona: o código sai, e a troca confirmada a apaga |
 | `POST /conta/email/codigo` | Minha conta | `accountCode` | Logada, `{ code }`: certo troca o e-mail, apaga o link do "esqueci a senha" pendente e avisa o e-mail antigo; qualquer outro caso, o mesmo 400 |
 | `POST /conta/carrinho` | Entrar, criar conta e nova senha (`useJoinGuestCart`); a loja aberta já logada, com junção pendente (`CartJoinWatch`) | `cartJoin` | Logada, `{ cartID, secret }` do carrinho de convidado do aparelho: junta-o ao da conta numa transação, com os dois travados (`mergeGuestCart` em `src/lib/cart/mergeGuestCart.ts`). 200 `{ ok, cartID, adjusted }`; 404 para id ou segredo que não casam, ou conta que não compra (o admin), o mesmo para todos; 409 com pagamento registrado. O `/api/carts/:id/merge` do plugin não existe mais |
+| `POST /conta/sair` | Tela de saída (`/logout`, `useSignOut`) | Nenhum, de propósito: um limite impediria de sair | Sempre o cookie da sessão vencido e `no-store`. Com cookie: tira só a sessão deste aparelho (`logoutOperation`) e responde 200 `{ status: 'signedOut' }`, também com o banco fora (loga só nome e código do erro); sem cookie, 200 `{ status: 'alreadyOut' }`. O `/api/users/logout` do Payload segue para o painel |
 | `/api/addresses` | Provider do plugin (`useAddresses`), telas de endereço | `api` nas escritas | Do plugin; regra de acesso em [controle de acesso](../03-arquitetura/controle-de-acesso.md) |
 | `POST /api/form-submissions` | Formulário de contato (`src/blocks/Form/Component.tsx`) | `contact` | Só o admin lê os envios |
 
 Os pedidos da conta não passam pela `/api`: as telas de `src/app/(app)/(account)/` os leem no servidor, pela API local com o acesso da cliente (`overrideAccess: false`).
 
-Os limites dentro do Payload (`login`, `contact`, `cart`…) são hooks e envelopes que chamam `limitPayloadRequest` ou `consumeLimit` (`src/lib/rateLimit/`); a API local (servidor, seed, testes) não conta, e o admin no painel não conta no `cart` nem no `contact`. As rotas da conta (`/conta/*`) chamam `limitRoute`. Os e-mails da conta têm também um teto: um por minuto e 5 em 24 horas, com cotas separadas para o código do cadastro e para a troca de e-mail (`reserveEmail` em `src/lib/auth/account.ts`).
+Os limites dentro do Payload (`login`, `contact`, `cart`…) são hooks e envelopes que chamam `limitPayloadRequest` ou `consumeLimit` (`src/lib/rateLimit/`); a API local (servidor, seed, testes) não conta, e o admin no painel não conta no `cart` nem no `contact`. As rotas da conta (`/conta/*`) chamam `limitRoute`, menos `/conta/sair`. Os e-mails da conta têm também um teto: um por minuto e 5 em 24 horas, com cotas separadas para o código do cadastro e para a troca de e-mail (`reserveEmail` em `src/lib/auth/account.ts`).
 
 A API GraphQL está desligada (`graphQL.disable` em `src/payload.config.ts`) e as rotas dela saíram: a loja usa só a REST (P-1712).
 

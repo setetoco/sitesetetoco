@@ -224,19 +224,15 @@ describe('dado pessoal fora dos logs do pagamento e do checkout', () => {
 })
 
 /**
- * "Acompanhar pedido": o link `/orders/<id>?email=…&accessToken=…` abre o
- * pedido sem senha. Nenhum log leva o e-mail, o token, o link ou o pedido
- * inteiro, e o erro só entra por `safeErrorFields` (`src/lib/safeErrorFields.ts`):
- * o erro do banco (`DrizzleQueryError`) repete na mensagem os parâmetros da
- * consulta, e a consulta filtra por e-mail e token. O número do pedido vem do
- * visitante (campo do formulário, URL) e só entra por `safeOrderID`, do mesmo
- * arquivo.
+ * A tela do pedido: o link `/orders/<id>?email=…&accessToken=…` abre o pedido sem
+ * senha ("Acompanhar pedido", que o mandava, saiu no passo 3.6.4; a tela segue até a
+ * parte 5). Nenhum log leva o e-mail, o token, o link ou o pedido inteiro, e o erro
+ * só entra por `safeErrorFields` (`src/lib/safeErrorFields.ts`): o erro do banco
+ * (`DrizzleQueryError`) repete na mensagem os parâmetros da consulta, e a consulta
+ * filtra por e-mail e token. O número do pedido vem do visitante (URL) e só entra por
+ * `safeOrderID`, do mesmo arquivo.
  */
-const ORDER_DIRS = [
-  'src/lib/orders',
-  'src/components/forms/FindOrderForm',
-  'src/app/(app)/(account)/orders',
-]
+const ORDER_DIRS = ['src/app/(app)/(account)/orders']
 const orderFiles = ORDER_DIRS.flatMap(filesUnder).filter((f) => /\.[cm]?[jt]sx?$/.test(f))
 /** `fn(x)`, com um nome só como argumento: a forma aceita de `safeErrorFields` e `safeOrderID`. */
 const isSafeCall = (node: ts.Node, fn: string) =>

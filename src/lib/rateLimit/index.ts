@@ -34,7 +34,6 @@ export const LIMITS = {
   // Troca do e-mail: cada pedido confere a senha atual e pode mandar um e-mail.
   emailChange: { points: 5, duration: 60 * MINUTE },
   contact: { points: 5, duration: 10 * MINUTE },
-  orderAccess: { points: 5, duration: 10 * MINUTE },
   shipping: { points: 30, duration: MINUTE },
   search: { points: 60, duration: MINUTE },
   // A busca da página `/shop?q=` (até 2 consultas ao índice por pedido; P-1702). Cada filtro,

@@ -169,6 +169,57 @@ describe('AuthProvider', () => {
     expect(screen.getByText('bia@exemplo.com')).toBeTruthy()
   })
 
+  // Passo 3.6.4 (P-1317): a tela de saída diz o que houve, pela rota da loja.
+  describe('logout', () => {
+    function Out({ onResult }: { onResult: (result: unknown) => void }) {
+      const { logout } = useAuth()
+      return (
+        <button type="button" onClick={() => logout().then(onResult, onResult)}>
+          Sair
+        </button>
+      )
+    }
+    const outWith = async (reply: () => Promise<Response>) => {
+      const fetchMock = vi.fn(async (url: string) =>
+        url === '/api/users/me' ? json({ user: { id: 1, email: 'ana@exemplo.com' } }) : reply(),
+      )
+      vi.stubGlobal('fetch', fetchMock)
+      let result: unknown
+      render(
+        <AuthProvider>
+          <Out onResult={(r) => (result = r)} />
+          <Who />
+        </AuthProvider>,
+      )
+      await screen.findByText('ana@exemplo.com')
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Sair' })))
+      await waitFor(() => expect(result).toBeDefined())
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/conta/sair',
+        expect.objectContaining({ method: 'POST', credentials: 'include' }),
+      )
+      return result
+    }
+
+    test.each(['signedOut', 'alreadyOut'])(
+      '%s: a resposta da rota, e visitante',
+      async (status) => {
+        expect(await outWith(async () => json({ status }))).toBe(status)
+        expect(screen.getByText('ninguém')).toBeTruthy()
+      },
+    )
+
+    test.each([
+      ['servidor fora (503)', async () => json({}, 503)],
+      ['rede fora', async () => Promise.reject(new TypeError('Failed to fetch'))],
+      ['200 sem o estado', async () => json({ ok: true })],
+      ['200 com o corpo cortado', async () => new Response('{"sta', { status: 200 })],
+    ])('%s: lança, e a conta continua', async (_, reply) => {
+      expect(await outWith(reply)).toBeInstanceOf(Error)
+      expect(screen.getByText('ana@exemplo.com')).toBeTruthy()
+    })
+  })
+
   test('o contexto só tem o que a loja usa', async () => {
     vi.stubGlobal(
       'fetch',

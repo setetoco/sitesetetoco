@@ -1,15 +1,130 @@
-import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, expect, test, vi } from 'vitest'
+import { StrictMode } from 'react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { LogoutPage } from '@/app/(app)/logout/LogoutPage'
+import { LOGOUT_COPY, LogoutPage } from '@/app/(app)/logout/LogoutPage'
+import { axeViolations } from '../helpers/axe'
 
-vi.mock('@/providers/Auth', () => ({ useAuth: () => ({ logout: async () => {} }) }))
+/**
+ * Passo 3.6.4 (P-1143, P-1317): sair da conta, em português. Saiu: o carrinho do aparelho
+ * (`clearSession` do plugin), os dados do checkout desta aba e o CEP do frete saem do navegador.
+ * Já tinha saído: com a conta ainda na tela (sessão vencida, saiu noutra aba), sai tudo também;
+ * o visitante que abriu /logout não perde o carrinho dele. Não saiu (rede, servidor): nada sai,
+ * e "Tentar de novo".
+ */
+const shell = vi.hoisted(() => ({
+  logout: vi.fn<() => Promise<'signedOut' | 'alreadyOut'>>(),
+  clearSession: vi.fn(),
+  user: null as null | { id: number },
+}))
+vi.mock('@/providers/Auth', () => ({ useAuth: () => ({ logout: shell.logout, user: shell.user }) }))
+vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
+  useEcommerce: () => ({ clearSession: shell.clearSession }),
+}))
 
+const CHECKOUT = JSON.stringify({ version: 2, email: 'ana@exemplo.com.br' })
+const FRETE = JSON.stringify({ cep: '20040020', servico: 'pac' })
+
+beforeEach(() => {
+  shell.logout.mockReset()
+  shell.clearSession.mockReset()
+  shell.user = null
+  sessionStorage.clear()
+  localStorage.clear()
+  sessionStorage.setItem('checkout', CHECKOUT)
+  localStorage.setItem('frete', FRETE)
+})
 afterEach(cleanup)
 
-// A loja não tem `/search` (404): o link de compras vai para a vitrine.
-test('depois de sair, o link de compras leva à vitrine que existe', async () => {
-  render(<LogoutPage />)
-  const links = await screen.findAllByRole('link')
-  expect(links.map((link) => link.getAttribute('href'))).toEqual(['/shop', '/login'])
+const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+const status = () => screen.getByRole('status').textContent
+const deviceDataGone = () => {
+  expect(shell.clearSession).toHaveBeenCalledTimes(1)
+  expect(sessionStorage.getItem('checkout')).toBeNull()
+  expect(localStorage.getItem('frete')).toBeNull()
+}
+const deviceDataKept = () => {
+  expect(shell.clearSession).not.toHaveBeenCalled()
+  expect(sessionStorage.getItem('checkout')).toBe(CHECKOUT)
+  expect(localStorage.getItem('frete')).toBe(FRETE)
+}
+const nextLinks = () =>
+  screen.queryAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])
+
+describe('LogoutPage', () => {
+  test('o título e a região viva desde o 1º render; enquanto sai, "Saindo…"', () => {
+    shell.logout.mockImplementation(() => new Promise(() => {}))
+    render(<LogoutPage />)
+    expect(screen.getByRole('heading', { level: 1, name: LOGOUT_COPY.title })).toBeTruthy()
+    expect(status()).toBe(LOGOUT_COPY.leaving)
+    expect(nextLinks()).toEqual([])
+  })
+
+  test('saiu: o aviso, os dados do aparelho saem e os caminhos seguintes (vitrine e entrar)', async () => {
+    shell.logout.mockResolvedValue('signedOut')
+    render(<LogoutPage />)
+    await settle()
+    expect(status()).toBe(LOGOUT_COPY.signedOut)
+    deviceDataGone()
+    expect(nextLinks()).toEqual([
+      [LOGOUT_COPY.shop, '/shop'],
+      [LOGOUT_COPY.signIn, '/login'],
+    ])
+  })
+
+  test('já tinha saído (visitante): o aviso dele, e o carrinho do visitante fica', async () => {
+    shell.logout.mockResolvedValue('alreadyOut')
+    render(<LogoutPage />)
+    await settle()
+    expect(status()).toBe(LOGOUT_COPY.alreadyOut)
+    deviceDataKept()
+  })
+
+  test('já tinha saído com a conta ainda na tela (venceu, saiu noutra aba): os dados saem', async () => {
+    shell.user = { id: 9 }
+    shell.logout.mockResolvedValue('alreadyOut')
+    render(<LogoutPage />)
+    await settle()
+    expect(status()).toBe(LOGOUT_COPY.alreadyOut)
+    deviceDataGone()
+  })
+
+  test('não saiu (rede ou servidor): nada sai do aparelho; "Tentar de novo" sai', async () => {
+    shell.logout.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    render(<LogoutPage />)
+    await settle()
+    expect(status()).toBe(LOGOUT_COPY.failed)
+    deviceDataKept()
+    expect(nextLinks()).toEqual([])
+
+    shell.logout.mockResolvedValue('signedOut')
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: LOGOUT_COPY.retry })))
+    await settle()
+    expect(status()).toBe(LOGOUT_COPY.signedOut)
+    deviceDataGone()
+    expect(screen.queryByRole('button', { name: LOGOUT_COPY.retry })).toBeNull()
+  })
+
+  // No `next dev` o efeito roda 2 vezes: a 2ª saída diria "já tinha saído".
+  test('no StrictMode sai uma vez só', async () => {
+    shell.logout.mockResolvedValue('signedOut')
+    render(
+      <StrictMode>
+        <LogoutPage />
+      </StrictMode>,
+    )
+    await settle()
+    expect(shell.logout).toHaveBeenCalledTimes(1)
+    expect(status()).toBe(LOGOUT_COPY.signedOut)
+  })
+
+  test.each([
+    ['saiu', () => shell.logout.mockResolvedValue('signedOut')],
+    ['não saiu', () => shell.logout.mockRejectedValue(new Error('503'))],
+  ])('acessibilidade (axe): %s', async (_, setup) => {
+    setup()
+    const { container } = render(<LogoutPage />)
+    await settle()
+    expect(await axeViolations(container)).toEqual([])
+  })
 })

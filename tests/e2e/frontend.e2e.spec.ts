@@ -500,8 +500,10 @@ test.describe('Frontend', () => {
 
   async function logoutAndExpectSuccess(page: Page) {
     await page.goto(`${baseURL}/logout`)
-    const heading = page.locator('h1').first()
-    await expect(heading).toContainText(/logged out/i)
+    // Saiu agora ou já estava fora (o 1º passo de um teste): os dois são sucesso.
+    await expect(page.getByRole('main').getByRole('status')).toHaveText(
+      /^Você (saiu|já tinha saído) da sua conta\.$/,
+    )
   }
 
   async function loginFromUI(page: Page, email: string, password: string) {

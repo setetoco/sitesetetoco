@@ -33,8 +33,7 @@ flowchart LR
 
 | Passo | Rota | Arquivo | Estado |
 | --- | --- | --- | --- |
-| Acompanhar pedido (convidado) | `/find-order` → link por e-mail → `/orders/<id>` | `src/app/(app)/find-order/page.tsx` | Tela do template; refeita na etapa 13; o e-mail depende da etapa 12 |
-| Conta | `/login`, `/create-account`, `/forgot-password`, `/reset-password`, `/account`, `/account/addresses`, `/orders` | `src/app/(app)/(account)/` e pastas de mesmo nome; formulários em `src/components/Account/` | Entrar, criar conta (com o código do e-mail), esqueci a senha e nova senha refeitas no passo 3.6.1 do checkout; os dados de Minha conta (nome, e-mail pelo código, senha com a atual) no 3.6.2; o resto (pedidos, endereços) é do template, refeito na etapa 13 |
+| Conta | `/login`, `/create-account`, `/forgot-password`, `/reset-password`, `/account`, `/account/addresses`, `/orders`, `/logout` | `src/app/(app)/(account)/` e pastas de mesmo nome; formulários em `src/components/Account/` | Entrar, criar conta (com o código do e-mail), esqueci a senha e nova senha refeitas no passo 3.6.1 do checkout; os dados de Minha conta (nome, e-mail pelo código, senha com a atual) no 3.6.2; sair (`/logout`) tira do aparelho o carrinho, os dados do checkout da aba e o CEP do frete no 3.6.4; o resto (pedidos, endereços) é do template, refeito na etapa 13 |
 
 ## Dono: painel
 

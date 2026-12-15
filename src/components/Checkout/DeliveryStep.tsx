@@ -146,7 +146,7 @@ function DeliverySkeleton() {
  *   são do cliente e anunciam.
  */
 export function DeliveryStep() {
-  const { status: guard, lines } = useCheckoutGuard('entrega')
+  const { status: guard, lines, signingIn } = useCheckoutGuard('entrega')
   // Só compra quem tem conta (D-0036): sem login, o bloco da conta no lugar do formulário.
   const { user } = useAuth()
   const status = guard === 'ready' && user === undefined ? 'checking' : guard
@@ -175,13 +175,15 @@ export function DeliveryStep() {
                   lines={lines}
                   shipping={shipping}
                   method={null}
-                  // Sem login não há o que restaurar: o Total já vale.
-                  ready={restored || user === null}
+                  // Sem login (ou entrando pelo bloco) não há o que restaurar: o Total já vale,
+                  // e o `ready` não volta a `false` (a regra do ValueAnnouncer).
+                  ready={restored || user === null || signingIn === true}
                   quoting={quoting}
                 />
               </div>
               <div className={FORM_CELL}>
-                {user === null ? (
+                {/* Entrou pelo bloco (`signingIn`): ele fica, ocupado, até a página abrir de novo. */}
+                {user === null || signingIn ? (
                   <AccountGate redirect="/checkout/entrega" />
                 ) : (
                   <DeliveryForm

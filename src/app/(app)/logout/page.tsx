@@ -1,15 +1,15 @@
 import type { Metadata } from 'next'
 
-import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
-import React from 'react'
-
-import { LogoutPage } from './LogoutPage'
 import { NOINDEX } from '@/lib/catalog/pageSetup'
 
-export default async function Logout() {
+import { LogoutPage } from './LogoutPage'
+
+export default function Logout() {
   return (
-    <div className="container max-w-lg my-16">
-      <LogoutPage />
+    <div className="container py-12">
+      <div className="mx-auto max-w-lg">
+        <LogoutPage />
+      </div>
     </div>
   )
 }
@@ -17,10 +17,5 @@ export default async function Logout() {
 export const metadata: Metadata = {
   // Página pessoal: fora do Google.
   robots: NOINDEX,
-  description: 'You have been logged out.',
-  openGraph: mergeOpenGraph({
-    title: 'Logout',
-    url: '/logout',
-  }),
-  title: 'Logout',
+  title: 'Sair da conta',
 }
