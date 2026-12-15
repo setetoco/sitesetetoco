@@ -7,6 +7,7 @@ import {
   parseCookies,
 } from 'payload'
 
+import { fromForeignSite } from '@/lib/http/foreignSite'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 
 /**
@@ -18,22 +19,16 @@ import { safeErrorFields } from '@/lib/safeErrorFields'
  *   da conta (`logoutOperation`). A falha do banco ao tirar a sessão vai ao log, sem o token: o
  *   aparelho já saiu, e a sessão vence sozinha no prazo do token.
  * - 200 `{ status: 'alreadyOut' }`: não havia o cookie (saiu noutra aba, sessão vencida).
- * - 403, sem `Set-Cookie`: o pedido veio de outro site (D-0052). Um formulário de outro site que
- *   posta aqui é navegação de topo, e o navegador aplicaria o cookie vencido: a cliente sairia da
- *   conta sem querer. Vale o `Sec-Fetch-Site` do navegador: só `same-origin` (a própria loja) ou
- *   `none` (nunca de outra página); um subdomínio (`same-site`) não é a loja. Sem ele (navegador
- *   antigo), a `Origin`, contra a lista `csrf` do Payload (o `serverURL` sempre está nela).
+ * - 403, sem `Set-Cookie`: o pedido veio de outro site (D-0052, `fromForeignSite`). Um formulário
+ *   de outro site que posta aqui é navegação de topo, e o navegador aplicaria o cookie vencido: a
+ *   cliente sairia da conta sem querer.
  * Sem limite por IP: o limite poderia impedir alguém de sair. Sem o cookie não há trabalho no
  * banco; com ele, só a própria sessão sai.
  */
 export async function POST(request: Request): Promise<Response> {
   const payload = await getPayload({ config: configPromise })
-  const site = request.headers.get('sec-fetch-site')
-  const origin = request.headers.get('origin')
-  const foreign = site
-    ? site !== 'same-origin' && site !== 'none'
-    : Boolean(origin) && !payload.config.csrf.includes(origin!)
-  if (foreign) return new Response(null, { status: 403, headers: { 'Cache-Control': 'no-store' } })
+  if (fromForeignSite(payload, request))
+    return new Response(null, { status: 403, headers: { 'Cache-Control': 'no-store' } })
   const users = payload.collections.users
   const expired = generateExpiredPayloadCookie({
     collectionAuthConfig: users.config.auth,

@@ -13,3 +13,6 @@ export const OWNER_ALERT_TASK = 'avisoAoDono'
 
 /** A conferência periódica dos pagamentos (`paymentCheckTask`, a cada 10 min). */
 export const PAYMENT_CHECK_TASK = 'conferirPagamentos'
+
+/** O e-mail que confirma à cliente a desistência da compra (`customerWithdrawalTask`, P-1185). */
+export const CUSTOMER_WITHDRAWAL_TASK = 'confirmarDesistencia'

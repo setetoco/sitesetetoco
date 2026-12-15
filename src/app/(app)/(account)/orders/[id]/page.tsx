@@ -5,7 +5,9 @@ import { notFound } from 'next/navigation'
 
 import { signedInOrLogin } from '@/components/Account/pageSetup'
 import { ORDERS_COPY } from '@/components/Orders/copy'
+import { OrderContact } from '@/components/Orders/OrderContact'
 import { SituationBadge } from '@/components/Orders/SituationBadge'
+import { WithdrawPanel } from '@/components/Orders/WithdrawPanel'
 import { Price } from '@/components/store/Price'
 import { StoreImage } from '@/components/store/StoreImage'
 import { Icon } from '@/components/ui/icon'
@@ -13,6 +15,7 @@ import { getMyOrder, type MyOrder } from '@/lib/order/read'
 import { parseOrderRef } from '@/lib/order/ref'
 import { arrival, deliveryRange } from '@/lib/shipping/deliveryText'
 import { shippingName } from '@/lib/shipping/services'
+import { cn } from '@/utilities/cn'
 import { formatDateTime } from '@/utilities/formatDateTime'
 
 const COPY = ORDERS_COPY.detail
@@ -70,6 +73,7 @@ export default async function OrderPage({ params }: PageProps) {
         <div className="flex flex-col gap-8">
           <Summary order={order} />
           <Delivery order={order} />
+          <Withdraw order={order} />
         </div>
       </div>
     </article>
@@ -204,6 +208,31 @@ function Row({ term, children }: { term: string; children: ReactNode }) {
       <dt className="text-texto-secundario">{term}</dt>
       <dd className="text-right">{children}</dd>
     </div>
+  )
+}
+
+/**
+ * Desistir da compra (passo 9, P-1185): a confirmação quando já foi pedida, em qualquer situação
+ * (fica na impressão: é a prova da cliente); senão, o botão quando a situação deixa (decisão 1),
+ * ou o contato da loja com estorno parcial ou contestação. Nas outras (devolvido, em análise,
+ * cancelado), nada.
+ */
+function Withdraw({ order }: { order: MyOrder }) {
+  const { situation, desistencia } = order
+  // A desistência já gravada fica à vista também depois de um estorno: é a prova da cliente.
+  const received = desistencia?.em ?? null
+  if (!situation.canWithdraw && !received && !situation.showContact) return null
+  return (
+    <section aria-labelledby="pedido-desistir" className={cn(SECTION, !received && 'print:hidden')}>
+      <h2 id="pedido-desistir" className={SECTION_TITLE}>
+        {ORDERS_COPY.withdraw.title}
+      </h2>
+      {situation.canWithdraw || received ? (
+        <WithdrawPanel orderRef={order.ref} received={received} />
+      ) : (
+        <OrderContact />
+      )}
+    </section>
   )
 }
 

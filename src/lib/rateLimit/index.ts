@@ -48,6 +48,9 @@ export const LIMITS = {
   // A junção do carrinho no login (`POST /conta/carrinho`): uma por entrada na conta. Separada
   // do `cart`: as edições de carrinho de outras pessoas no mesmo IP não a barram.
   cartJoin: { points: 30, duration: MINUTE },
+  // A desistência da compra (`POST /conta/desistencia`): cada uma grava e manda 2 e-mails; repetir
+  // a mesma não manda de novo. Folga para quem tenta de novo depois de uma falha.
+  withdrawal: { points: 10, duration: 10 * MINUTE },
   api: { points: 300, duration: MINUTE },
   // Não é limite de pedidos: conta recusas de cartão por conta e por IP (D-0044, números
   // provisórios; `countCardRefusal`). A 3ª recusa numa hora pausa o cartão (`CARD_PAUSE_SECONDS`).

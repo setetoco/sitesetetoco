@@ -5,6 +5,7 @@ import { isAdmin } from '@/access/isAdmin'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
 
 import { canRunJobs } from './access'
+import { customerWithdrawalTask } from './customerWithdrawal'
 import { PAYMENT_QUEUE } from './names'
 import { otherPixTask } from './otherPixTask'
 import { ownerAlertTask } from './ownerAlert'
@@ -20,7 +21,12 @@ import { paymentCheckTask } from './paymentCheck'
  */
 export const paymentJobs: JobsConfig = {
   access: { run: canRunJobs, queue: isAdmin, cancel: isAdmin },
-  tasks: [otherPixTask(mercadoPagoGateway), ownerAlertTask, paymentCheckTask(mercadoPagoGateway)],
+  tasks: [
+    otherPixTask(mercadoPagoGateway),
+    ownerAlertTask,
+    paymentCheckTask(mercadoPagoGateway),
+    customerWithdrawalTask,
+  ],
   // A cada minuto: agenda a conferência periódica (`paymentCheckTask`, a cada 10 min) e roda a
   // fila. Sem a fila ligada (testes, e2e, perf), nem agenda: não deixa conferência no banco.
   autoRun: () => [

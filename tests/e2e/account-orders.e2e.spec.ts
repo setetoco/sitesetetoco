@@ -9,7 +9,7 @@ import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { smallTouchTargets } from '../helpers/touch'
 
 /**
- * Meus pedidos e a tela do pedido (parte 5 do checkout, passos 7 e 8), no navegador: a lista da
+ * Meus pedidos, a tela do pedido e a desistência (parte 5 do checkout, passos 7 a 9), no navegador: a lista da
  * conta, o pedido pelo código, o 404 do pedido de outra conta, a volta do login, o menu da conta
  * no celular e a impressão sem a moldura da loja. Os pedidos nascem pela API local, como a
  * liquidação os grava (o retrato, a entrega, o frete e a tentativa paga). Dados fictícios.
@@ -167,5 +167,31 @@ test.describe('Meus pedidos', () => {
     for (const link of await back.all()) await expect(link).toBeHidden()
     await expect(page.getByRole('region', { name: 'Itens' })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Resumo' })).toBeVisible()
+  })
+
+  test('desistir da compra: pergunta, motivo, confirmação com a hora, e a situação muda; axe, toque e largura', async ({
+    page,
+  }) => {
+    const { account, codes } = await customerWithOrders(1)
+    await signIn(page, account)
+    await page.goto(`${base}/orders/${codes[0]}`)
+    const section = page.getByRole('region', { name: 'Desistir da compra' })
+    await section.getByRole('button', { name: 'Desistir da compra' }).click()
+    await expect(
+      section.getByRole('heading', { name: 'Quer mesmo desistir deste pedido?' }),
+    ).toBeFocused()
+    await section.getByRole('radio', { name: 'Mudei de ideia' }).check()
+    await expectNarrowAccessible(page)
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await section.getByRole('button', { name: 'Confirmar desistência' }).click()
+    const done = section.getByRole('status')
+    await expect(done).toContainText(/Desistência recebida em \d{2}\/\d{2}\/\d{4} às \d{2}:\d{2}\./)
+    await expect(done).toBeFocused()
+    // A página lida de novo: a situação do pedido mudou, e recarregar mostra a mesma confirmação.
+    await expect(page.getByText('Desistência recebida', { exact: true })).toBeVisible()
+    await page.reload()
+    await expect(section.getByRole('status')).toContainText('Desistência recebida em')
+    await expect(section.getByRole('button')).toHaveCount(0)
+    await expectNarrowAccessible(page)
   })
 })

@@ -230,7 +230,12 @@ describe('dado pessoal fora dos logs do pagamento e do checkout', () => {
  * link nem o número cru; o erro só por `safeErrorFields` (`src/lib/safeErrorFields.ts`), porque
  * o erro do banco (`DrizzleQueryError`) repete na mensagem os parâmetros da consulta.
  */
-const ORDER_DIRS = ['src/app/(app)/(account)/orders']
+const ORDER_DIRS = [
+  'src/app/(app)/(account)/orders',
+  'src/app/(app)/conta/desistencia',
+  'src/lib/order',
+  'src/components/Orders',
+]
 const orderFiles = ORDER_DIRS.flatMap(filesUnder).filter((f) => /\.[cm]?[jt]sx?$/.test(f))
 /** `fn(x)`, com um nome só como argumento: a forma aceita de `safeErrorFields`. */
 const isSafeCall = (node: ts.Node, fn: string) =>
@@ -245,13 +250,13 @@ const isFixedText = (node: ts.Node) =>
   ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)
 
 /**
- * O que um log das telas do pedido pode levar, e só isso: texto fixo e um objeto com
- * `msg: <texto fixo>`, `step` (ou `step: <texto fixo>`) e `...safeErrorFields(x)`. O pedido,
+ * O que um log das telas do pedido pode levar, e só isso: texto fixo, `safeErrorFields(x)` e um
+ * objeto com `msg: <texto fixo>`, `step` (ou `step: <texto fixo>`) e `...safeErrorFields(x)`. O pedido,
  * o usuário, os cabeçalhos, os cookies, o link, o e-mail, o token e o número do pedido
  * (`orderID`, `orderId`, `id`) ficam de fora.
  */
 function allowedInOrderLog(arg: ts.Expression): boolean {
-  if (isFixedText(arg)) return true
+  if (isFixedText(arg) || isSafeCall(arg, 'safeErrorFields')) return true
   if (!ts.isObjectLiteralExpression(arg)) return false
   return arg.properties.every((property) => {
     if (ts.isShorthandPropertyAssignment(property)) return property.name.text === 'step'
@@ -463,6 +468,9 @@ describe('link de acesso ao pedido fora dos logs', () => {
     "payload.logger.info({ msg: 'x', orderID: refOf(orderID) })",
     // Maiúscula e minúscula não contam: `orderId` também é o número cru.
     "payload.logger.info({ msg: 'x', orderId })",
+    // A função segura não leva o resto junto.
+    "console.error('x', safeErrorFields(error), orderID)",
+    "console.error('x', safeErrorFields({ ...error, orderID }))",
   ])('a trava reprova o número do pedido no log: %s', (source) => {
     expect(orderLogOffenders(source)).toHaveLength(1)
   })
@@ -470,6 +478,7 @@ describe('link de acesso ao pedido fora dos logs', () => {
   test.each([
     "try { run() } catch (e) { payload.logger.error({ msg: 'x', step, ...safeErrorFields(e) }) }",
     "run().catch((reason) => payload.logger.error({ msg: 'x', ...safeErrorFields(reason) }))",
+    "try { run() } catch (error) { console.error('Desistência: falha ao gravar', safeErrorFields(error)) }",
     // A palavra "error" no texto do aviso não é o erro.
     "payload.logger.warn({ msg: 'Falha: error de rede no envio', step })",
     // Comentário não é código: nem o log citado nele, nem a função de log.

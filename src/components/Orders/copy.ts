@@ -44,4 +44,23 @@ export const ORDERS_COPY = {
     range: (text: string) => `${text} após a confirmação`,
     arrival: 'chega até',
   },
+  /** A desistência pela loja (passo 9, P-1185). */
+  withdraw: {
+    title: 'Desistir da compra',
+    intro:
+      'Você pode desistir da compra em até 7 dias depois de receber o pedido, sem custo de devolução. Devolvemos todo o valor pago, com o frete.',
+    open: 'Desistir da compra',
+    confirmTitle: 'Quer mesmo desistir deste pedido?',
+    confirmText:
+      'A desistência vale para o pedido inteiro. Depois de confirmar, a loja responde por e-mail para combinar a devolução. Dentro dos 7 dias do recebimento, devolvemos todo o valor pago, com o frete.',
+    reasonLegend: 'Motivo (opcional)',
+    noReason: 'Prefiro não dizer',
+    confirm: 'Confirmar desistência',
+    back: 'Voltar',
+    received: (when: string) => `Desistência recebida em ${when}.`,
+    receivedEmail: 'Vamos enviar a confirmação para o seu e-mail.',
+    contact: 'Para desistir ou tirar dúvidas sobre este pedido, fale com a loja:',
+    contactFooter:
+      'Para desistir ou tirar dúvidas sobre este pedido, fale com a loja pelos contatos no fim da página.',
+  },
 } as const

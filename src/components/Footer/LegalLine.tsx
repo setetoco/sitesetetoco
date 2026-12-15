@@ -21,7 +21,7 @@ const yearFormat = new Intl.DateTimeFormat(LOCALE, { timeZone: TIME_ZONE, year: 
  * não fica sozinho no fim da linha); com 2 números ("… / …", "… ou …"), a quebra cai entre
  * eles, e 320 px não rola de lado.
  */
-function PhoneText({ phone }: { phone: string }) {
+export function PhoneText({ phone }: { phone: string }) {
   return phone.split(/(\s*(?:[/,;]|\bou\b)\s*)/).map((part, index) =>
     index % 2 === 1 || part === '' ? (
       part

@@ -29,6 +29,11 @@ vi.mock('next/navigation', () => ({
   notFound: () => {
     throw new Error('NEXT_NOT_FOUND')
   },
+  useRouter: () => ({ refresh: vi.fn() }),
+}))
+// O contato lê o global do rodapé (cache do Next): aqui, só a marca de que apareceu.
+vi.mock('@/components/Orders/OrderContact', () => ({
+  OrderContact: () => <p>contato da loja</p>,
 }))
 
 const { default: OrderPage, generateMetadata } =
@@ -38,6 +43,7 @@ const ORDER: MyOrder = {
   ref: 'K7P-2Q9M',
   createdAt: '2026-12-01T12:00:00.000Z',
   situation: { key: 'paid', label: 'Pagamento aprovado', canWithdraw: true, showContact: false },
+  desistencia: null,
   itens: [
     {
       title: 'Vela de sete dias',
@@ -203,6 +209,86 @@ describe('tela do pedido', () => {
     expect(itemText(item)).toBe('Item do pedidoQuantidade: 1')
     expect(rows('Resumo')).toEqual(['Total pago R$ 9,90'])
     expect(screen.queryByRole('region', { name: 'Entrega' })).toBeNull()
+  })
+
+  test('desistir: o botão quando a situação deixa; fora da impressão', async () => {
+    state.get.mockResolvedValue(ORDER)
+    render((await open('K7P-2Q9M')) as ReactElement)
+    const section = region('Desistir da compra')
+    expect(within(section).getByRole('button', { name: 'Desistir da compra' })).toBeTruthy()
+    expect(section.className).toContain('print:hidden')
+  })
+
+  test('desistência já pedida: a confirmação com a data e a hora de Brasília, sem o botão; fica na impressão', async () => {
+    state.get.mockResolvedValue({
+      ...ORDER,
+      situation: {
+        key: 'withdrawalRequested',
+        label: 'Desistência recebida',
+        canWithdraw: false,
+        showContact: false,
+      },
+      desistencia: { em: '2026-12-15T14:32:00.000Z' },
+    })
+    render((await open('K7P-2Q9M')) as ReactElement)
+    const section = region('Desistir da compra')
+    expect(within(section).getByRole('status').textContent).toBe(
+      'Desistência recebida em 15/12/2026 às 11:32.Vamos enviar a confirmação para o seu e-mail.',
+    )
+    expect(within(section).queryByRole('button')).toBeNull()
+    expect(section.className).not.toContain('print:hidden')
+  })
+
+  test('estorno parcial ou contestação: o contato da loja no lugar do botão', async () => {
+    state.get.mockResolvedValue({
+      ...ORDER,
+      situation: {
+        key: 'chargedBack',
+        label: 'Pagamento contestado',
+        canWithdraw: false,
+        showContact: true,
+      },
+    })
+    render((await open('K7P-2Q9M')) as ReactElement)
+    const section = region('Desistir da compra')
+    expect(section.textContent).toContain('contato da loja')
+    expect(within(section).queryByRole('button')).toBeNull()
+  })
+
+  test('devolvido, em análise ou cancelado: nada de desistir', async () => {
+    for (const situation of [
+      { key: 'refunded', label: 'Pagamento devolvido' },
+      { key: 'inReview', label: 'Em análise pela loja' },
+      { key: 'cancelled', label: 'Cancelado' },
+    ] as const) {
+      state.get.mockResolvedValue({
+        ...ORDER,
+        situation: { ...situation, canWithdraw: false, showContact: false },
+      })
+      render((await open('K7P-2Q9M')) as ReactElement)
+      expect(screen.queryByRole('region', { name: 'Desistir da compra' })).toBeNull()
+      cleanup()
+    }
+  })
+
+  test('desistência pedida antes do estorno (ou da análise): a confirmação continua, sem o botão', async () => {
+    for (const situation of [
+      { key: 'refunded', label: 'Pagamento devolvido' },
+      { key: 'inReview', label: 'Em análise pela loja' },
+    ] as const) {
+      state.get.mockResolvedValue({
+        ...ORDER,
+        situation: { ...situation, canWithdraw: false, showContact: false },
+        desistencia: { em: '2026-12-15T14:32:00.000Z' },
+      })
+      render((await open('K7P-2Q9M')) as ReactElement)
+      const section = region('Desistir da compra')
+      expect(within(section).getByRole('status').textContent).toContain(
+        'Desistência recebida em 15/12/2026 às 11:32.',
+      )
+      expect(within(section).queryByRole('button')).toBeNull()
+      cleanup()
+    }
   })
 
   test('pedido que não é da conta (ou não existe): 404', async () => {

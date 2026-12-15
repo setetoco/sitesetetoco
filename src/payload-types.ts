@@ -169,6 +169,7 @@ export interface Config {
       outrosPix: TaskOutrosPix;
       avisoAoDono: TaskAvisoAoDono;
       conferirPagamentos: TaskConferirPagamentos;
+      confirmarDesistencia: TaskConfirmarDesistencia;
       inline: {
         input: unknown;
         output: unknown;
@@ -286,6 +287,8 @@ export interface Order {
   id: number;
   stockIssue?: string | null;
   paymentIssue?: ('estornado' | 'estorno parcial' | 'contestado') | null;
+  withdrawalRequestedAt?: string | null;
+  withdrawalReason?: ('mudei-de-ideia' | 'comprei-errado' | 'achei-outro' | 'outro') | null;
   code?: string | null;
   items?:
     | {
@@ -1593,7 +1596,7 @@ export interface PayloadJob {
     | {
         executedAt: string;
         completedAt: string;
-        taskSlug: 'inline' | 'outrosPix' | 'avisoAoDono' | 'conferirPagamentos';
+        taskSlug: 'inline' | 'outrosPix' | 'avisoAoDono' | 'conferirPagamentos' | 'confirmarDesistencia';
         taskID: string;
         input?:
           | {
@@ -1626,7 +1629,7 @@ export interface PayloadJob {
         id?: string | null;
       }[]
     | null;
-  taskSlug?: ('inline' | 'outrosPix' | 'avisoAoDono' | 'conferirPagamentos') | null;
+  taskSlug?: ('inline' | 'outrosPix' | 'avisoAoDono' | 'conferirPagamentos' | 'confirmarDesistencia') | null;
   queue?: string | null;
   waitUntil?: string | null;
   processing?: boolean | null;
@@ -2516,6 +2519,8 @@ export interface CartsSelect<T extends boolean = true> {
 export interface OrdersSelect<T extends boolean = true> {
   stockIssue?: T;
   paymentIssue?: T;
+  withdrawalRequestedAt?: T;
+  withdrawalReason?: T;
   code?: T;
   items?:
     | T
@@ -3345,6 +3350,7 @@ export interface TaskAvisoAoDono {
       | 'aprovado-sem-pedido'
       | 'valor-diferente'
       | 'cartao-em-analise'
+      | 'desistencia'
       | 'pix-aberto';
     order?: number | null;
     transaction?: number | null;
@@ -3363,6 +3369,16 @@ export interface TaskConferirPagamentos {
     checked: number;
     failed: number;
   };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskConfirmarDesistencia".
+ */
+export interface TaskConfirmarDesistencia {
+  input: {
+    order: number;
+  };
+  output?: unknown;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

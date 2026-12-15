@@ -1,0 +1,44 @@
+import type { CollectionBeforeChangeHook } from 'payload'
+
+import type { Order } from '@/payload-types'
+
+/** Os campos do pedido que só o servidor grava (`SERVER_ONLY_FIELD` em src/plugins/index.ts). */
+const SERVER_MARKS = [
+  'stockIssue',
+  'paymentIssue',
+  'withdrawalRequestedAt',
+  'withdrawalReason',
+] as const satisfies readonly (keyof Order)[]
+
+type Marks = Pick<Order, (typeof SERVER_MARKS)[number]>
+
+/**
+ * Salvar o pedido pela API ou pelo painel (com conta) nunca apaga uma marca do servidor. O
+ * `update` do Payload lê o pedido sem trava e grava a linha inteira: o campo sem permissão de
+ * escrita volta com o valor lido no início. Uma desistência ou um estorno gravados entre a leitura
+ * e a gravação sumiriam. Aqui a linha é travada até o commit e as marcas são lidas de novo: quem
+ * chega ao mesmo tempo espera e grava depois (a desistência confere a situação de novo). Código do
+ * servidor sem conta (a liquidação, os testes) grava o que mandar, como no estoque
+ * (`keepRealStock`).
+ */
+export const keepServerMarks: CollectionBeforeChangeHook = async ({
+  data,
+  operation,
+  originalDoc,
+  req,
+}) => {
+  if (operation !== 'update' || !req.user) return data
+  const id = Number((originalDoc as { id?: unknown } | undefined)?.id)
+  if (!Number.isInteger(id)) return data
+  const row = (await req.payload.db.updateOne({
+    collection: 'orders',
+    where: { id: { equals: id } },
+    // Sem mudar nada, nem o `updatedAt`: só a trava da linha (o mesmo jeito de `lockStock`).
+    data: { amount: { $inc: 0 }, updatedAt: null },
+    options: { atomic: true },
+    req,
+  })) as Marks | null
+  if (!row) return data
+  const marks = Object.fromEntries(SERVER_MARKS.map((key) => [key, row[key] ?? null]))
+  return { ...data, ...marks }
+}

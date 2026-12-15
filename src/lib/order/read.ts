@@ -14,10 +14,10 @@ import type { Order, Product, Variant } from '@/payload-types'
 
 /**
  * Leitura dos pedidos da cliente (parte 5 do checkout, passo 6): a única porta para Meus
- * pedidos, a tela do pedido e a desistência. Só no servidor. Lê com `overrideAccess`, mas sempre
- * com o filtro pela conta, e só os campos que a tela usa; devolve o dado pronto, com a situação
- * já resolvida (`orderSituation`), nunca as marcas internas, o CPF, o telefone, o e-mail, a chave
- * antiga nem o id do banco. Pedido de outra conta = `null`, o mesmo de um que não existe (a tela
+ * pedidos e a tela do pedido (a desistência grava por `requestWithdrawal`, com o mesmo filtro).
+ * Só no servidor. Lê com `overrideAccess`, mas sempre com o filtro pela conta, e só os campos
+ * que a tela usa; devolve o dado pronto, com a situação já resolvida (`orderSituation`), nunca as
+ * marcas internas, o CPF, o telefone, o e-mail, a chave antiga nem o id do banco. Pedido de outra conta = `null`, o mesmo de um que não existe (a tela
  * dá o mesmo 404). Erro do banco sobe: a tela mostra erro, nunca "sem pedidos" nem 404 (P-1303,
  * P-1315).
  */
@@ -67,6 +67,8 @@ export type MyOrder = {
   ref: string
   createdAt: string
   situation: Situation
+  /** A desistência pedida pela loja: a data e a hora gravadas pelo servidor; `null` sem ela. */
+  desistencia: { em: string } | null
   itens: MyOrderItem[]
   /** Subtotal, frete, desconto do Pix e total, pela regra da Confirmação; `null` sem o retrato completo. */
   valores: {
@@ -89,7 +91,12 @@ export type MyOrder = {
 }
 
 /** O que a situação lê (as marcas): sai daqui só como a situação pronta. */
-const SITUATION_FIELDS = { status: true, stockIssue: true, paymentIssue: true } as const
+const SITUATION_FIELDS = {
+  status: true,
+  stockIssue: true,
+  paymentIssue: true,
+  withdrawalRequestedAt: true,
+} as const
 
 const mine = (userId: number, more: Where[] = []): Where => ({
   and: [{ customer: { equals: userId } }, ...more],
@@ -204,6 +211,7 @@ async function readOrder(payload: Payload, userId: number, ref: string): Promise
     ref: orderRefOf(order),
     createdAt: order.createdAt,
     situation: orderSituation(order),
+    desistencia: order.withdrawalRequestedAt ? { em: order.withdrawalRequestedAt } : null,
     itens: await itemsOf(payload, order.items ?? []),
     valores: amounts.ok
       ? {

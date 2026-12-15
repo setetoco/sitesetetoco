@@ -22,7 +22,7 @@ Mexer em qualquer um destes é mudança de pagamento (revisão com `/code-review
 | `src/payments/mercadopago/initiate/` | Partes do `initiate`: entrada (`input.ts`), conta e criação da tentativa (`attempt.ts`), tentativas anteriores e cancelamento de Pix (`previousAttempts.ts`), corpo da order no Mercado Pago (`orderBody.ts`) |
 | `src/payments/mercadopago/settle.ts` | Liquida: aprovado vira pedido; recusado ou vencido fecha a tentativa |
 | `src/payments/mercadopago/otherPix.ts` | Pago um pagamento do carrinho (webhook ou estado da compra), cancela no Mercado Pago os outros Pix abertos dele |
-| `src/payments/jobs/` | Fila do pagamento: as tarefas `outrosPix`, `avisoAoDono` (o e-mail de alerta de dinheiro ao dono, `ownerAlert.ts`) e `conferirPagamentos` (a conferência periódica, `paymentCheck.ts`) |
+| `src/payments/jobs/` | Fila do pagamento: as tarefas `outrosPix`, `avisoAoDono` (o e-mail de alerta de dinheiro ao dono, `ownerAlert.ts`), `confirmarDesistencia` (a confirmação da desistência à cliente, `customerWithdrawal.ts`) e `conferirPagamentos` (a conferência periódica, `paymentCheck.ts`) |
 | `src/payments/mercadopago/byReference.ts` | Tentativa sem id do pagamento: busca no Mercado Pago pela referência (estado da compra e conferência periódica) |
 | `src/payments/mercadopago/history.ts`, `src/collections/PaymentEvents.ts` | Histórico do pagamento: um evento por mudança da tentativa, e a coleção `paymentEvents` |
 | `src/payments/mercadopago/webhook.ts` | `POST /api/payments/mercadopago/webhooks` |
@@ -205,7 +205,18 @@ A marca aparece no topo do pedido no painel (`src/components/admin/PaymentIssueA
 
 A cliente nunca recebe as marcas (`stockIssue`, `paymentIssue`). A situação que as telas mostram sai de uma regra só, no servidor: `orderSituation` em `src/lib/order/situation.ts` (passo 5 da parte 5). Da mais forte para a mais fraca: dinheiro devolvido inteiro; contestação e estorno parcial (sem o botão de desistir, com o contato); problema interno ("Em análise pela loja", decisão 6); desistência já pedida; cancelado; pago ou concluído (com o botão, decisão 1). Os textos são provisórios até o lote do passo 12.
 
-A leitura do pedido para as telas da cliente é uma porta só, no servidor, ligada a Meus pedidos e à Minha conta no passo 7, à tela do pedido no passo 8 e à desistência no passo 9: `listMyOrders` e `getMyOrder` em `src/lib/order/read.ts` (passo 6 da parte 5). Elas filtram sempre pela conta, leem só os campos que a tela usa e devolvem o dado pronto: a situação, o retrato da compra, os valores pela mesma regra da Confirmação (`orderAmountsOf` em `src/lib/order/amounts.ts`, P-1117), a entrega sem CPF nem telefone, e a forma, as parcelas e o total pago da tentativa do pedido. O endereço do pedido é o código (`orderRefOf` em `src/lib/order/ref.ts`); o id do banco só abre pedido sem código (anterior ao código, só nos bancos de dev), e só nesse caso é o id que a cliente vê. Pedido de outra conta é o mesmo `null` (404) de um que não existe; erro do banco sobe, e a tela mostra erro (P-1303, P-1315). A Confirmação mostra o mesmo código (`pedido` do estado da compra) e a variação gravada de cada item.
+A leitura do pedido para as telas da cliente é uma porta só, no servidor, ligada a Meus pedidos e à Minha conta no passo 7 e à tela do pedido no passo 8 (a desistência grava pela sua função, com o mesmo filtro pela conta, abaixo): `listMyOrders` e `getMyOrder` em `src/lib/order/read.ts` (passo 6 da parte 5). Elas filtram sempre pela conta, leem só os campos que a tela usa e devolvem o dado pronto: a situação, o retrato da compra, os valores pela mesma regra da Confirmação (`orderAmountsOf` em `src/lib/order/amounts.ts`, P-1117), a entrega sem CPF nem telefone, e a forma, as parcelas e o total pago da tentativa do pedido. O endereço do pedido é o código (`orderRefOf` em `src/lib/order/ref.ts`); o id do banco só abre pedido sem código (anterior ao código, só nos bancos de dev), e só nesse caso é o id que a cliente vê. Pedido de outra conta é o mesmo `null` (404) de um que não existe; erro do banco sobe, e a tela mostra erro (P-1303, P-1315). A Confirmação mostra o mesmo código (`pedido` do estado da compra) e a variação gravada de cada item.
+
+## Desistência da compra pela loja
+
+A cliente desiste pela própria loja, na tela do pedido (P-1185; Decreto 7.962/2013, art. 5º, §§ 1º e 4º), do pedido inteiro, com o motivo opcional (decisões 1 a 3 da parte 5). O botão aparece quando a situação deixa (`canWithdraw`: pago ou concluído, sem estorno, contestação, problema interno nem desistência); o prazo da lei (7 dias do recebimento) o dono confere, porque a loja não grava a data da entrega. Com estorno parcial ou contestação, a tela mostra o contato da loja no lugar do botão.
+
+A rota `POST /conta/desistencia` ([rotas e API](../../05-backend/rotas-e-api.md)) chama `requestWithdrawal` (`src/lib/order/withdrawal.ts`), que numa transação:
+
+1. grava `withdrawalRequestedAt` (a data e a hora do servidor) e `withdrawalReason` numa instrução só, com a mesma regra do botão escrita como condição do banco: dois cliques gravam uma desistência só, e um estorno gravado antes (mesmo no mesmo instante: o Postgres confere a linha de novo depois da trava) a barra. O teste compara as duas regras em toda combinação;
+2. põe na fila o aviso ao dono (`desistencia`) e a confirmação por e-mail à cliente (`confirmarDesistencia`), que levam só o número do pedido. Se a fila falha, nada é gravado.
+
+Repetir devolve a mesma confirmação, sem e-mail novo, também depois de um estorno. O e-mail vai ao endereço da conta, lido na hora do envio, com o código, a data e a hora (horário de Brasília) e o link do pedido; nem o assunto nem o texto levam o nome dos produtos (LGPD, art. 5º, II). Um estorno que chega depois não apaga a desistência (cada gravação muda só as suas colunas), e a situação passa a mostrar o estorno, com a confirmação da desistência ainda à vista. Salvar o pedido no painel também não a apaga: o `keepServerMarks` trava a linha e lê de novo as marcas do servidor antes de gravar. A promessa de devolver o valor com o frete vale dentro dos 7 dias do recebimento (o texto da tela e do e-mail diz assim). O estoque não volta sozinho, e o reembolso é no painel do Mercado Pago até a etapa 15 (D-0038).
 
 ## Aviso ao dono por e-mail
 
@@ -214,6 +225,7 @@ Todo alerta de dinheiro vai também por e-mail a todas as contas de admin, pela 
 | Aviso (`OWNER_ALERTS`) | Quando |
 | --- | --- |
 | `sem-estoque`, `pagamento-em-dobro` | Pedido criado com a marca (na mesma transação do pedido) |
+| `desistencia` | A cliente desistiu da compra pela loja (na mesma transação da desistência) |
 | `estornado`, `estorno-parcial`, `contestado` | Marca nova no pedido pago, ou detalhe novo da contestação (na mesma transação da marca) |
 | `estorno-sem-pedido` | Estorno ou contestação de pagamento sem pedido na loja |
 | `aprovado-sem-pedido`, `valor-diferente` | Marca gravada na tentativa; ou aprovado sem tentativa livre na loja (um aviso por notificação do MP, só com o id do pagamento) |

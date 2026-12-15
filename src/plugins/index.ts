@@ -50,6 +50,8 @@ import { checkTrustedIpHeaderAtStartup } from '@/lib/rateLimit/clientIp'
 import { checkTurnstileAtStartup } from '@/lib/turnstile'
 import { limitWrites } from '@/lib/rateLimit/hooks'
 import { productHref } from '@/lib/product/href'
+import { keepServerMarks } from '@/lib/order/keepServerMarks'
+import { WITHDRAWAL_REASONS } from '@/lib/order/withdrawalReasons'
 import { adminDatesPlugin } from './adminDates'
 import { productSearchPlugin } from './search'
 
@@ -184,6 +186,12 @@ export const plugins: Plugin[] = [
     orders: {
       ordersCollectionOverride: ({ defaultCollection }) => ({
         ...defaultCollection,
+        // Salvar o pedido nunca apaga uma marca do servidor gravada no meio
+        // (src/lib/order/keepServerMarks.ts).
+        hooks: {
+          ...defaultCollection.hooks,
+          beforeChange: [...(defaultCollection.hooks?.beforeChange ?? []), keepServerMarks],
+        },
         admin: {
           ...defaultCollection.admin,
           group: 'Loja',
@@ -223,6 +231,28 @@ export const plugins: Plugin[] = [
               readOnly: true,
               components: { Field: '@/components/admin/PaymentIssueAlert#PaymentIssueAlert' },
             },
+          },
+          // A desistência da compra pela loja (P-1185): gravada só por `requestWithdrawal`
+          // (src/lib/order/withdrawal.ts), com a data e a hora do servidor e o motivo opcional.
+          {
+            name: 'withdrawalRequestedAt',
+            type: 'date',
+            label: 'Desistência pedida em',
+            index: true,
+            access: SERVER_ONLY_FIELD,
+            admin: {
+              readOnly: true,
+              position: 'sidebar',
+              date: { pickerAppearance: 'dayAndTime', displayFormat: 'dd/MM/yyyy HH:mm' },
+            },
+          },
+          {
+            name: 'withdrawalReason',
+            type: 'select',
+            label: 'Motivo da desistência',
+            options: Object.entries(WITHDRAWAL_REASONS).map(([value, label]) => ({ label, value })),
+            access: SERVER_ONLY_FIELD,
+            admin: { readOnly: true, position: 'sidebar' },
           },
           // O código que a cliente vê (decisão 7 da parte 5): sorteado quando o pedido nasce, só
           // pelo servidor; ninguém o troca pela API nem pelo painel (src/lib/orderCode.ts).

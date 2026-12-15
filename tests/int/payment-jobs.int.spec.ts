@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import { canRunJobs } from '@/payments/jobs/access'
 import { kickPaymentQueue } from '@/payments/jobs/kick'
 import {
+  CUSTOMER_WITHDRAWAL_TASK,
   OTHER_PIX_TASK,
   OWNER_ALERT_TASK,
   PAYMENT_CHECK_TASK,
@@ -220,7 +221,7 @@ describe('adiantar a fila depois da resposta (kickPaymentQueue)', () => {
     expect(run).toHaveBeenCalledWith({
       queue: PAYMENT_QUEUE,
       limit: 5,
-      where: { taskSlug: { in: [OTHER_PIX_TASK, OWNER_ALERT_TASK] } },
+      where: { taskSlug: { in: [OTHER_PIX_TASK, OWNER_ALERT_TASK, CUSTOMER_WITHDRAWAL_TASK] } },
     })
   })
 

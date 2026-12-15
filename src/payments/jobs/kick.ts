@@ -3,14 +3,14 @@ import type { Payload } from 'payload'
 
 import { safeErrorFields } from '@/lib/safeErrorFields'
 
-import { OTHER_PIX_TASK, OWNER_ALERT_TASK, PAYMENT_QUEUE } from './names'
+import { CUSTOMER_WITHDRAWAL_TASK, OTHER_PIX_TASK, OWNER_ALERT_TASK, PAYMENT_QUEUE } from './names'
 
 /**
  * Só as tarefas curtas. A conferência periódica (que lê dezenas de tentativas no MP e pode levar
  * minutos) nunca roda no `after` de um pedido da loja: lá ela estouraria o tempo da função e
  * ficaria presa. Ela espera o agendador.
  */
-const KICKED_TASKS = [OTHER_PIX_TASK, OWNER_ALERT_TASK]
+const KICKED_TASKS = [OTHER_PIX_TASK, OWNER_ALERT_TASK, CUSTOMER_WITHDRAWAL_TASK]
 
 /**
  * Adianta a fila do pagamento depois da resposta (o `after` do Next): o cancelamento dos outros

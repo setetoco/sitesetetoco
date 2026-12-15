@@ -17,9 +17,9 @@ import { deleteDocsCreatedSince } from '../helpers/cleanup'
 
 /**
  * Leitura segura dos pedidos da cliente (parte 5 do checkout, passo 6): uma função do servidor
- * para Meus pedidos, a tela do pedido e a desistência. Filtra sempre pela conta, lê só o que a
- * tela usa e devolve dado pronto: a situação já resolvida, nunca as marcas internas, o CPF, o
- * telefone, o e-mail nem a chave antiga. Pedido de outra conta = o mesmo `null` (404) de um que
+ * para Meus pedidos e a tela do pedido (a desistência: order-withdrawal.int.spec.ts). Filtra
+ * sempre pela conta, lê só o que a tela usa e devolve dado pronto: a situação já resolvida,
+ * nunca as marcas internas, o CPF, o telefone, o e-mail nem a chave antiga. Pedido de outra conta = o mesmo `null` (404) de um que
  * não existe. Erro do banco sobe (a tela mostra erro, não "sem pedidos": P-1303, P-1315).
  */
 let payload: Payload
@@ -252,6 +252,7 @@ describe('o pedido da cliente', () => {
         canWithdraw: true,
         showContact: false,
       },
+      desistencia: null,
       itens: [
         {
           title: 'Vela de sete dias',
@@ -506,6 +507,23 @@ describe('o pedido da cliente', () => {
     } finally {
       spy.mockRestore()
     }
+  })
+
+  test('a desistência pedida: a situação e a data e a hora gravadas (passo 9)', async () => {
+    const order = await pixOrder(ana)
+    await payload.db.updateOne({
+      collection: 'orders',
+      where: { id: { equals: order.id } },
+      data: { withdrawalRequestedAt: '2026-12-15T14:32:00.000Z', withdrawalReason: 'outro' },
+    })
+    const mine = await getMyOrder(payload, ana.id, order.code!)
+    expect(mine?.situation.key).toBe('withdrawalRequested')
+    expect(mine?.desistencia).toEqual({ em: '2026-12-15T14:32:00.000Z' })
+    expect(JSON.stringify(mine)).not.toMatch(/outro|withdrawalReason/)
+    const { pedidos } = await listMyOrders(payload, ana.id)
+    expect(pedidos.find((card) => card.ref === order.code)?.situation.key).toBe(
+      'withdrawalRequested',
+    )
   })
 
   test('erro do banco sobe: a tela mostra erro, nunca 404 (P-1315)', async () => {
