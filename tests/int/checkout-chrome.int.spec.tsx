@@ -8,7 +8,10 @@ import { CheckoutHeader } from '@/components/Checkout/CheckoutHeader'
 import { CheckoutSteps } from '@/components/Checkout/CheckoutSteps'
 import { FooterContent } from '@/components/Footer/FooterContent'
 import { StoreChrome } from '@/components/StoreChrome'
-import type { Footer } from '@/payload-types'
+import { WITHDRAWAL_NOTICE } from '@/components/Checkout/CheckoutFooter'
+import type { Footer, Page } from '@/payload-types'
+
+import { axeViolations } from '../helpers/axe'
 
 /**
  * Etapa 11, tarefa 9: moldura do checkout. Em `/checkout*` o cabeçalho, as
@@ -196,6 +199,62 @@ describe('CheckoutFooter', () => {
     const checkout = screen.getByRole('contentinfo')
     const checkoutLine = checkout.querySelector('[data-slot="legal-line"]')
     expect(checkoutLine?.textContent).toBe(storeLine?.textContent)
+  })
+
+  // Decreto 7.962/2013 e CDC art. 49 (P-1146): as políticas à vista em todas as telas do checkout.
+  describe('links das políticas e o arrependimento', () => {
+    const page = (slug: string | null) =>
+      ({
+        type: 'reference' as const,
+        label: `Página ${slug}`,
+        newTab: false,
+        reference: { relationTo: 'pages' as const, value: { id: 1, slug } as Page },
+      }) satisfies NonNullable<NonNullable<Footer['legal']>['policies']>[number]['link']
+    const withPolicies = (links: ReturnType<typeof page>[]): Footer => ({
+      ...FOOTER,
+      legal: { ...FOOTER.legal, policies: links.map((link) => ({ link })) },
+    })
+    const policies = () => screen.queryByRole('navigation', { name: 'Políticas da loja' })
+
+    test('os links do painel, na ordem, com o destino de cada página', async () => {
+      globals.footer = withPolicies([
+        { ...page('trocas-e-devolucoes'), label: 'Trocas e devoluções' },
+        { ...page('arrependimento'), label: 'Direito de arrependimento' },
+        { ...page('privacidade'), label: 'Privacidade' },
+      ])
+      render(await CheckoutFooter())
+      expect(
+        within(policies()!)
+          .getAllByRole('link')
+          .map((a) => [a.textContent, a.getAttribute('href')]),
+      ).toEqual([
+        ['Trocas e devoluções', '/trocas-e-devolucoes'],
+        ['Direito de arrependimento', '/arrependimento'],
+        ['Privacidade', '/privacidade'],
+      ])
+    })
+
+    test('página sem slug (despublicada) não vira link vazio; sem nenhum, a lista some', async () => {
+      globals.footer = withPolicies([page(null), { ...page('privacidade'), label: 'Privacidade' }])
+      render(await CheckoutFooter())
+      expect(within(policies()!).getAllByRole('listitem')).toHaveLength(1)
+      cleanup()
+      globals.footer = withPolicies([page(null)])
+      render(await CheckoutFooter())
+      expect(policies()).toBeNull()
+    })
+
+    test('como desistir e como volta o dinheiro, sempre à vista', async () => {
+      globals.footer = FOOTER
+      render(await CheckoutFooter())
+      expect(within(screen.getByRole('contentinfo')).getByText(WITHDRAWAL_NOTICE)).toBeTruthy()
+    })
+
+    test('sem violações de acessibilidade', async () => {
+      globals.footer = withPolicies([{ ...page('privacidade'), label: 'Privacidade' }])
+      render(await CheckoutFooter())
+      expect(await axeViolations(screen.getByRole('contentinfo'))).toEqual([])
+    })
   })
 
   test('selos Pix, Visa, Master e Elo, sem Boleto', async () => {

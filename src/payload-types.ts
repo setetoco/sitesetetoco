@@ -2896,14 +2896,39 @@ export interface Footer {
     isExample?: boolean | null;
   };
   /**
-   * O ano e o nome da loja entram sozinhos.
+   * A lei pede razão social, CNPJ, endereço e contato à vista na loja (Decreto 7.962/2013). Aparecem no rodapé da loja e no do checkout. O ano e o nome da loja entram sozinhos.
    */
   legal?: {
+    companyName?: string | null;
     cnpj?: string | null;
+    /**
+     * Completo: rua, número, bairro, cidade, UF e CEP.
+     */
+    address?: string | null;
+    email?: string | null;
+    phone?: string | null;
     /**
      * Só aparece no ambiente de desenvolvimento, com o selo EXEMPLO.
      */
     isExample?: boolean | null;
+    /**
+     * Trocas e devoluções, arrependimento e privacidade. Aparecem no rodapé do checkout.
+     */
+    policies?:
+      | {
+          link: {
+            type?: ('reference' | 'custom') | null;
+            newTab?: boolean | null;
+            reference?: {
+              relationTo: 'pages';
+              value: number | Page;
+            } | null;
+            url?: string | null;
+            label: string;
+          };
+          id?: string | null;
+        }[]
+      | null;
     madeWith?: string | null;
   };
   updatedAt?: string | null;
@@ -3150,8 +3175,26 @@ export interface FooterSelect<T extends boolean = true> {
   legal?:
     | T
     | {
+        companyName?: T;
         cnpj?: T;
+        address?: T;
+        email?: T;
+        phone?: T;
         isExample?: T;
+        policies?:
+          | T
+          | {
+              link?:
+                | T
+                | {
+                    type?: T;
+                    newTab?: T;
+                    reference?: T;
+                    url?: T;
+                    label?: T;
+                  };
+              id?: T;
+            };
         madeWith?: T;
       };
   updatedAt?: T;

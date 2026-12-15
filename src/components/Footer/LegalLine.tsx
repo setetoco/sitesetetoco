@@ -16,12 +16,23 @@ type Props = {
 /** O ano do © é o de São Paulo (na virada, o servidor em UTC já estaria no ano seguinte). */
 const yearFormat = new Intl.DateTimeFormat(LOCALE, { timeZone: TIME_ZONE, year: 'numeric' })
 
+/** Texto preenchido (sem só espaços), ou `null`. */
+const filled = (value: string | null | undefined) => value?.trim() || null
+
 /**
- * Linha legal do global `footer`, a mesma no rodapé da loja e no do checkout:
- * "© {ano} {loja}" (+ CNPJ, que de exemplo some em produção) e o "Feito com…".
+ * Linha legal do global `footer`, a mesma no rodapé da loja e no do checkout (Decreto
+ * 7.962/2013, art. 2º: nome empresarial, CNPJ, endereço e contato à vista): "© {ano} {loja}",
+ * a razão social e o CNPJ; abaixo, o endereço, o e-mail e o telefone; e o "Feito com…". Os dados
+ * da empresa de exemplo somem em produção.
  */
 export function LegalLine({ legal, isProduction, sealClassName, className }: Props) {
-  const cnpj = legal?.cnpj && isVisible(legal.isExample, envOf(isProduction)) ? legal.cnpj : null
+  const shown = isVisible(legal?.isExample, envOf(isProduction))
+  const company = shown ? filled(legal?.companyName) : null
+  const cnpj = shown ? filled(legal?.cnpj) : null
+  const address = shown ? filled(legal?.address) : null
+  const email = shown ? filled(legal?.email) : null
+  const phone = shown ? filled(legal?.phone) : null
+  const anyCompanyData = [company, cnpj, address, email, phone].some(Boolean)
   const year = yearFormat.format(new Date())
 
   return (
@@ -29,10 +40,26 @@ export function LegalLine({ legal, isProduction, sealClassName, className }: Pro
       <p className="flex flex-wrap items-center gap-2">
         <span>
           © {year} {brand.name}
+          {company ? ` · ${company}` : null}
           {cnpj ? ` · CNPJ ${cnpj}` : null}
         </span>
-        <ExampleSeal show={cnpj !== null && legal?.isExample === true} className={sealClassName} />
+        <ExampleSeal show={anyCompanyData && legal?.isExample === true} className={sealClassName} />
       </p>
+      {address || email || phone ? (
+        <p data-slot="legal-contact" className="basis-full">
+          {[
+            address ? <span key="address">{address}</span> : null,
+            email ? (
+              <a key="email" href={`mailto:${email}`} className="underline underline-offset-2">
+                {email}
+              </a>
+            ) : null,
+            phone ? <span key="phone">{phone}</span> : null,
+          ]
+            .filter(Boolean)
+            .flatMap((part, index) => (index === 0 ? [part] : [' · ', part]))}
+        </p>
+      ) : null}
       {legal?.madeWith ? <p>{legal.madeWith}</p> : null}
     </div>
   )

@@ -608,7 +608,9 @@ describe('PaymentStep — escolha da forma', () => {
       'Aprovação na hora, direto no app do seu banco 5% de desconto nos produtos',
     )
     // 6000 + 2490 = 8490 → 3 × 2830
-    expect(description(radio('Cartão de crédito'))).toMatch(/^ou 3x de R\$\s28,30 sem juros$/)
+    expect(description(radio('Cartão de crédito'))).toMatch(
+      /^ou 3x de R\$\s28,30 sem juros \(total R\$\s84,90\)$/,
+    )
   })
 
   test('Cartão sem parcelamento (Total abaixo de 2 parcelas mínimas): sem texto de parcelas', async () => {

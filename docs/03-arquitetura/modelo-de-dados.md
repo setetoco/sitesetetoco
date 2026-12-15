@@ -72,7 +72,7 @@ Os campos de entrega, frete e contato são os mesmos na tentativa e no pedido: `
 | `pages` | Páginas montadas por blocos, com versões e rascunho (versões só para o admin, como em `products` e `variants`). A home é a página de slug `home` (`src/app/(app)/page.tsx` usa a rota `src/app/(app)/[slug]/page.tsx`), com os blocos da loja em `src/blocks/home/`; o seed cria a home e a página de contato |
 | `forms`, `form-submissions` | Formulário de contato |
 | `header` | Avisos do topo, mega menus, links institucionais, extras e sugestões da busca |
-| `footer` | Selos, sobre, formas de pagamento, colunas, texto de SEO e rodapé legal |
+| `footer` | Selos, sobre, formas de pagamento, colunas, texto de SEO e dados da empresa e políticas (`legal`: razão social, CNPJ, endereço, e-mail, telefone, links das políticas e a frase final) |
 | `catalog` | Faixas de preço dos filtros e sinônimos da busca |
 | `shipping` | CEP de origem, dias para postar e serviços (PAC, SEDEX); só o admin lê |
 

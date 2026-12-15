@@ -243,7 +243,7 @@ describe('preço', () => {
     renderView(<ProductView data={product()} initialVariantId={8} />)
     expect(screen.getByText('R$ 31,90')).toBeTruthy()
     expect(screen.getByText('R$ 30,31 no Pix (5% de desconto)')).toBeTruthy()
-    expect(screen.getByText('ou 3x de R$ 10,63 sem juros')).toBeTruthy()
+    expect(screen.getByText(/^ou 3x de R\$\s10,63 sem juros \(total R\$\s31,90\)$/)).toBeTruthy()
   })
 
   test('"unidade · 700 g" só com o peso preenchido', () => {

@@ -65,9 +65,10 @@ describe('Price: variações (Pix e parcelado) da configuração única', () => 
     expect(text(container.firstElementChild)).toBe('R$ 12,26 no Pix')
   })
 
-  test('parcelado: "ou 3x de R$ … sem juros"', () => {
+  // Decreto 5.903/2006 (P-1146): o parcelado diz sempre o total.
+  test('parcelado: "ou 3x de R$ … sem juros (total R$ …)"', () => {
     const { container } = render(<Price cents={10000} variant="installments" />)
-    expect(text(container.firstElementChild)).toBe('ou 3x de R$ 33,33 sem juros')
+    expect(text(container.firstElementChild)).toBe('ou 3x de R$ 33,33 sem juros (total R$ 100,00)')
   })
 
   test('parcelado abaixo do mínimo não mostra nada (nunca "1x")', () => {

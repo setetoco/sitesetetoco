@@ -147,7 +147,9 @@ describe('CheckoutSummary — totais por forma de pagamento', () => {
     expect(
       within(summary()).getByText(priceText({ cents: 12000, variant: 'installments' })),
     ).toBeTruthy()
-    expect(priceText({ cents: 12000, variant: 'installments' })).toBe('ou 3x de R$ 40,00 sem juros')
+    expect(priceText({ cents: 12000, variant: 'installments' })).toBe(
+      'ou 3x de R$ 40,00 sem juros (total R$ 120,00)',
+    )
     expect(within(summary()).queryByText('Desconto Pix')).toBeNull()
     expect(within(summary()).queryByText(/no Pix/)).toBeNull()
   })

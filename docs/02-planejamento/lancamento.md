@@ -25,6 +25,7 @@ A etapa 24 não fecha com nenhum item aberto. IDs seguem o [registro de pendênc
 | P-2404 | Botão dourado do hero, mantido por fidelidade ao protótipo, embora o dourado seja a ação de compra: o dono pode rever | `docs/04-frontend/componentes.md` (Componentes 2) |
 | P-2405 | Um padrão só de nome de pasta em `src/components` e o que ficar de `src/utilities` vai para `src/lib` (decisão do dono, 01/12/2026). Entra na reorganização do código | `src/components/`, `src/utilities/` |
 | P-2406 | Desconto do Pix e parcelas: decisão final com as taxas do painel (hoje provisórios) | `PAYMENT` em `src/lib/payment.ts` |
+| P-2424 | No painel, "Rodapé" → "Dados da empresa e políticas": razão social, CNPJ, endereço, e-mail e telefone reais (sem "Conteúdo de exemplo") e os links das páginas de trocas e devoluções, arrependimento e privacidade (Decreto 7.962/2013; P-1146) | Painel, global `footer` |
 | P-2407 | O banco de produção tem o admin, a conta do dono (D-0035), criada pela tela de 1º acesso do painel (o 1º usuário vira admin: `ensureFirstUserIsAdmin`). O cadastro da loja nunca cria admin e, com o banco sem usuário, não cria conta nenhuma (`signUp`): ninguém tira do dono a tela de 1º acesso | `src/collections/Users/hooks/ensureFirstUserIsAdmin.ts`, `src/lib/auth/account.ts` |
 
 ## Mercado Pago (conta real)

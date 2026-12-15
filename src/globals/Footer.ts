@@ -85,11 +85,36 @@ export const Footer: GlobalConfig = {
     {
       name: 'legal',
       type: 'group',
-      label: 'Linha legal',
-      admin: { description: 'O ano e o nome da loja entram sozinhos.' },
+      label: 'Dados da empresa e políticas',
+      admin: {
+        description:
+          'A lei pede razão social, CNPJ, endereço e contato à vista na loja (Decreto 7.962/2013). Aparecem no rodapé da loja e no do checkout. O ano e o nome da loja entram sozinhos.',
+      },
       fields: [
+        { name: 'companyName', type: 'text', label: 'Razão social' },
         { name: 'cnpj', type: 'text', label: 'CNPJ' },
+        {
+          name: 'address',
+          type: 'textarea',
+          label: 'Endereço',
+          admin: { description: 'Completo: rua, número, bairro, cidade, UF e CEP.' },
+        },
+        { name: 'email', type: 'email', label: 'E-mail de atendimento' },
+        { name: 'phone', type: 'text', label: 'Telefone ou WhatsApp' },
+        // Vale para os dados da empresa acima, não para os links das políticas.
         isExampleField(),
+        {
+          name: 'policies',
+          type: 'array',
+          label: 'Links das políticas',
+          labels: { singular: 'Link', plural: 'Links' },
+          maxRows: 4,
+          admin: {
+            description:
+              'Trocas e devoluções, arrependimento e privacidade. Aparecem no rodapé do checkout.',
+          },
+          fields: [link({ appearances: false })],
+        },
         {
           name: 'madeWith',
           type: 'text',

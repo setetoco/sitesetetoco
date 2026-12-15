@@ -89,10 +89,18 @@ describe('global footer: campos do conteúdo', () => {
     expectExample(seo.fields)
   })
 
-  test('legal: CNPJ (com exemplo) e "Feito com axé no Brasil" de padrão', () => {
+  // Decreto 7.962/2013, art. 2º (P-1146): razão social, CNPJ, endereço e contato à vista.
+  test('legal: razão social, CNPJ, endereço e contato (com exemplo), links das políticas e "Feito com axé no Brasil" de padrão', () => {
     const legal = group(FooterGlobal.fields, 'legal')
+    expect(named(legal.fields, 'companyName').type).toBe('text')
     expect(named(legal.fields, 'cnpj').type).toBe('text')
+    expect(named(legal.fields, 'address').type).toBe('textarea')
+    expect(named(legal.fields, 'email').type).toBe('email')
+    expect(named(legal.fields, 'phone').type).toBe('text')
     expectExample(legal.fields)
+    const policies = array(legal.fields, 'policies')
+    expect(policies.maxRows).toBe(4)
+    expect(named(policies.fields, 'link').type).toBe('group')
     expect(named(legal.fields, 'madeWith')).toMatchObject({
       type: 'text',
       defaultValue: 'Feito com axé no Brasil',
@@ -310,6 +318,54 @@ describe('FooterContent: rodapé do protótipo', () => {
     renderFooter(PROTOTYPE, true)
     expect(screen.getByText('© 2026 Loja 7 Toco')).toBeTruthy()
     expect(screen.getByText('Feito com axé no Brasil')).toBeTruthy()
+  })
+
+  describe('dados da empresa (Decreto 7.962/2013, art. 2º)', () => {
+    const COMPANY: Footer['legal'] = {
+      companyName: 'Sete Toco Artigos Religiosos Ltda.',
+      cnpj: '12.345.678/0001-90',
+      address: 'Rua das Flores, 77, Centro, São Paulo/SP, 01000-000',
+      email: 'atendimento@exemplo.com.br',
+      phone: '(11) 3000-0000',
+      isExample: false,
+      madeWith: 'Feito com axé no Brasil',
+    }
+    const line = () => footerEl().querySelector('[data-slot="legal-line"]')!
+
+    test('reais: razão social e CNPJ na linha do ©; endereço, e-mail (link) e telefone abaixo', () => {
+      vi.useFakeTimers({ now: new Date('2026-11-04T12:00:00Z'), toFake: ['Date'] })
+      renderFooter({ ...PROTOTYPE, legal: COMPANY }, true)
+      expect(line().textContent).toContain(
+        '© 2026 Loja 7 Toco · Sete Toco Artigos Religiosos Ltda. · CNPJ 12.345.678/0001-90',
+      )
+      const contact = line().querySelector('[data-slot="legal-contact"]')!
+      expect(contact.textContent).toContain(COMPANY.address)
+      expect(contact.textContent).toContain(COMPANY.phone)
+      const email = within(contact as HTMLElement).getByRole('link', { name: COMPANY.email! })
+      expect(email.getAttribute('href')).toBe(`mailto:${COMPANY.email}`)
+    })
+
+    test('de exemplo: aparecem em dev e somem em produção', () => {
+      const example = { ...PROTOTYPE, legal: { ...COMPANY, isExample: true } }
+      renderFooter(example, false)
+      expect(line().textContent).toContain(COMPANY.companyName)
+      expect(line().textContent).toContain(COMPANY.address)
+      cleanup()
+      renderFooter(example, true)
+      expect(line().textContent).not.toContain(COMPANY.companyName)
+      expect(line().textContent).not.toContain(COMPANY.address)
+      expect(line().textContent).not.toContain(COMPANY.email)
+      expect(line().textContent).not.toContain(COMPANY.phone)
+      expect(line().querySelector('[data-slot="legal-contact"]')).toBeNull()
+    })
+
+    test('sem endereço nem contato, a linha do contato não aparece', () => {
+      renderFooter(
+        { ...PROTOTYPE, legal: { ...COMPANY, address: null, email: null, phone: '' } },
+        true,
+      )
+      expect(line().querySelector('[data-slot="legal-contact"]')).toBeNull()
+    })
   })
 
   test('em dev o CNPJ vem na mesma linha do ©', () => {
