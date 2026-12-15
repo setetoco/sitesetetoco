@@ -24,13 +24,15 @@ export const isStrictPath = (pathname: string): boolean => STRICT.test(pathname)
 /**
  * O Mercado Pago: o SDK e o formulário do cartão (iframes dos campos seguros), a identificação do
  * aparelho e o desafio do 3DS (a página do banco, servida pelo domínio do país: o Brasil e o da
- * documentação). A lista oficial de domínios não existe: o teste "só relatar" no PC confere.
+ * documentação). A lista oficial de domínios não existe: o teste "só relatar" no PC confere. Ele
+ * achou (15/12/2026) as imagens da identificação do aparelho em `www.mercadolivre.com`.
  */
 const MERCADO_PAGO = [
   'https://*.mercadopago.com',
   'https://*.mercadopago.com.br',
   'https://*.mercadopago.com.ar',
   'https://*.mercadolibre.com',
+  'https://*.mercadolivre.com',
   'https://*.mlstatic.com',
 ]
 /** O anti-robô (Turnstile). */

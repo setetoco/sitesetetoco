@@ -86,6 +86,10 @@ describe('a política rígida (com nonce)', () => {
     )
   })
 
+  test('imagens: a identificação do aparelho do formulário do cartão vem do mercadolivre.com (medido no PC)', () => {
+    expect(strict['img-src']).toContain('https://*.mercadolivre.com')
+  })
+
   test('no dev, o eval que o React usa para os erros (guia do Next)', () => {
     const dev = directives(contentSecurityPolicy({ nonce: 'abc123', dev: true }))
     expect(dev['script-src']).toContain("'unsafe-eval'")
