@@ -20,6 +20,7 @@ import config from '@/payload.config'
 import type { NavCategory } from '@/lib/catalog/getCategories'
 
 import { findLeftovers } from '../../scripts/launch/leftovers'
+import { axeViolations } from '../helpers/axe'
 
 /**
  * Etapa 6, tarefa 8: rodapé do protótipo (faixa de confiança, marca e formas
@@ -357,6 +358,14 @@ describe('FooterContent: rodapé do protótipo', () => {
       expect(line().textContent).not.toContain(COMPANY.email)
       expect(line().textContent).not.toContain(COMPANY.phone)
       expect(line().querySelector('[data-slot="legal-contact"]')).toBeNull()
+    })
+
+    test('com os dados da empresa e as colunas, sem violações de acessibilidade (passo 4.8)', async () => {
+      renderFooter({ ...PROTOTYPE, legal: COMPANY }, true)
+      expect(await axeViolations(footerEl())).toEqual([])
+      cleanup()
+      renderFooter({ ...PROTOTYPE, legal: COMPANY }, false)
+      expect(await axeViolations(footerEl())).toEqual([])
     })
 
     test('sem endereço nem contato, a linha do contato não aparece', () => {

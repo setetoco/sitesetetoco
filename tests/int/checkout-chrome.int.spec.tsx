@@ -255,6 +255,29 @@ describe('CheckoutFooter', () => {
       render(await CheckoutFooter())
       expect(await axeViolations(screen.getByRole('contentinfo'))).toEqual([])
     })
+
+    test('completo (dados da empresa, as 3 políticas e o aviso de arrependimento), sem violações (passo 4.8)', async () => {
+      const full = withPolicies([
+        { ...page('trocas-e-devolucoes'), label: 'Trocas e devoluções' },
+        { ...page('arrependimento'), label: 'Direito de arrependimento' },
+        { ...page('privacidade'), label: 'Privacidade' },
+      ])
+      globals.footer = {
+        ...full,
+        legal: {
+          ...full.legal,
+          companyName: 'Sete Toco Artigos Religiosos Ltda.',
+          address: 'Rua das Flores, 77, Centro, São Paulo/SP, 01000-000',
+          email: 'atendimento@exemplo.com.br',
+          phone: '(11) 3000-0000',
+          isExample: false,
+        },
+      }
+      render(await CheckoutFooter())
+      const footer = screen.getByRole('contentinfo')
+      expect(await axeViolations(footer)).toEqual([])
+      expect(within(footer).getByRole('link', { name: 'atendimento@exemplo.com.br' })).toBeTruthy()
+    })
   })
 
   test('selos Pix, Visa, Master e Elo, sem Boleto', async () => {
