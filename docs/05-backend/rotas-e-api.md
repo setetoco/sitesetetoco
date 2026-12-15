@@ -58,7 +58,6 @@ Base `/api`, servidos por `src/app/(payload)/api/[...slug]/route.ts`.
 | --- | --- | --- | --- |
 | `POST /api/carts`, `GET /api/carts/:id` | Provider do plugin | `cart` (criar) | Segredo do convidado no cabeçalho `X-Cart-Secret` |
 | `POST /api/carts/:id/add-item`, `update-item`, `remove-item`, `clear` | Provider do plugin | `cart` | Envelopados por `lockCartEdits` |
-| `POST /api/carts/:id/merge` | Provider, no login | `cart` | Envelopado por `refuseMergeWithPayment` |
 | `POST /api/payments/mercadopago/initiate` | Tela de pagamento (`src/components/Checkout/api.ts`) | `payment`, antes de ler o corpo (`guardInitiate`) | Cliente logada, com o carrinho da conta (D-0036). Ver [pedido e pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md) |
 | `POST /api/payments/mercadopago/confirm-order` | Ninguém | `api` | Nunca cria pedido: o adaptador lança `PaymentError` 409, mas o endpoint do plugin troca por 500 "Error confirming order." (antes disso, 400 ou 404 nas conferências do plugin) |
 | `POST /api/payments/mercadopago/webhooks` | Mercado Pago | Nenhum (assinatura e janela de tempo próprias) | Ver [Mercado Pago](../06-integracoes/mercado-pago.md) |
@@ -69,6 +68,7 @@ Base `/api`, servidos por `src/app/(payload)/api/[...slug]/route.ts`.
 | `POST /conta/reenviar` | Tela do código | `accountResend` | `{ email }`: código novo para a conta por confirmar, depois da resposta. Sempre 200 `{ ok: true }` |
 | `POST /conta/email` | Minha conta (passo 3.6) | `emailChange`, e `loginEmail` com o e-mail da conta | Logada, `{ email, password }`: a senha atual errada dá 400 com a frase. Certa: 200 `{ ok: true }`, e o código vai ao endereço novo depois da resposta; endereço com dona segue o mesmo caminho sem o envio (`requestEmailChange` em `src/lib/auth/emailChange.ts`); conta por confirmar não é dona: o código sai, e a troca confirmada a apaga |
 | `POST /conta/email/codigo` | Minha conta | `accountCode` | Logada, `{ code }`: certo troca o e-mail, apaga o link do "esqueci a senha" pendente e avisa o e-mail antigo; qualquer outro caso, o mesmo 400 |
+| `POST /conta/carrinho` | Login (`useJoinGuestCart`) | `cart` | Logada, `{ cartID, secret }` do carrinho de convidado do aparelho: junta-o ao da conta numa transação, com os dois travados (`mergeGuestCart` em `src/lib/cart/mergeGuestCart.ts`). 200 `{ ok, cartID, adjusted }`; 404 para id ou segredo que não casam (o mesmo para todos); 409 com pagamento registrado. O `/api/carts/:id/merge` do plugin não existe mais |
 | `/api/addresses` | Provider do plugin (`useAddresses`), telas de endereço | `api` nas escritas | Do plugin; regra de acesso em [controle de acesso](../03-arquitetura/controle-de-acesso.md) |
 | `POST /api/form-submissions` | Formulário de contato (`src/blocks/Form/Component.tsx`) | `contact` | Só o admin lê os envios |
 

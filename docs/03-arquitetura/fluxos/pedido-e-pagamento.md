@@ -222,7 +222,7 @@ O aviso entra na mesma transação do que o causou (o pedido, a marca, o detalhe
 | Chave de idempotência = referência da tentativa | `createPayment` em `src/payments/mercadopago/client.ts` |
 | Carrinho comprado de uma vez só, com a tentativa paga (D-0049) | `settleCart` em `src/payments/mercadopago/settle.ts` |
 | Edição do carrinho travada durante a liquidação; carrinho comprado não aceita edição | `lockCartEdits` em `src/collections/Carts/lockCartEdits.ts` |
-| Carrinho com tentativa não se apaga nem se junta à conta no login | `refuseDeleteWithTransactions`, `refuseMergeWithPayment` |
+| Carrinho com tentativa não se apaga nem se junta à conta no login | `refuseDeleteWithTransactions`, `mergeGuestCart` |
 | Pix reaberto só com a mesma impressão do checkout | `checkoutFingerprint` em `src/lib/checkout/fingerprint.ts`, rota `/checkout/pix-aberto` |
 | "Conferir" da tela depois de um "Pagar" sem resposta | Rota `/checkout/tentativa` |
 

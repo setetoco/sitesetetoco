@@ -1,0 +1,134 @@
+'use client'
+
+import { useEcommerce } from '@payloadcms/plugin-ecommerce/client/react'
+import { useCallback } from 'react'
+
+/** Onde o provider do plugin guarda o carrinho do aparelho (o padrão dele, `syncLocalStorage`). */
+const CART_KEY = 'cart'
+const SECRET_KEY = `${CART_KEY}_secret`
+/** Os carrinhos de convidado que uma junção não conseguiu juntar (falha da rota ou sem rede). */
+export const PENDING_JOIN_KEY = 'cart_join_pending'
+/** Por quanto tempo a junção que falhou é tentada de novo, na próxima entrada da mesma conta. */
+export const PENDING_JOIN_TTL_MS = 24 * 60 * 60 * 1000
+
+type GuestCart = { cartID: string; secret: string }
+type PendingJoin = GuestCart & { userID: string; savedAt: number }
+
+export type JoinResult =
+  | { status: 'none' }
+  | { status: 'joined'; adjusted: boolean }
+  | { status: 'refused' }
+  | { status: 'failed' }
+
+const read = (key: string) => {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+const write = (key: string, value: string | null) => {
+  try {
+    if (value === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, value)
+  } catch {
+    // `localStorage` bloqueado: a junção só não é tentada de novo.
+  }
+}
+
+/** As junções que falharam antes, de qualquer conta, ainda dentro do prazo. */
+function pendingJoins(): PendingJoin[] {
+  try {
+    const saved = JSON.parse(read(PENDING_JOIN_KEY) ?? 'null') as unknown
+    if (!Array.isArray(saved)) return []
+    return saved.filter(
+      (entry: Partial<PendingJoin> | null): entry is PendingJoin =>
+        typeof entry?.cartID === 'string' &&
+        typeof entry.secret === 'string' &&
+        typeof entry.userID === 'string' &&
+        typeof entry.savedAt === 'number' &&
+        Date.now() - entry.savedAt < PENDING_JOIN_TTL_MS,
+    )
+  } catch {
+    // Marca ilegível: nada a tentar.
+    return []
+  }
+}
+
+async function joinOnServer(guest: GuestCart): Promise<JoinResult> {
+  try {
+    const res = await fetch('/conta/carrinho', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(guest),
+    })
+    if (res.ok) {
+      const body = (await res.json()) as { adjusted?: unknown }
+      return { status: 'joined', adjusted: body.adjusted === true }
+    }
+    if (res.status === 409) return { status: 'refused' }
+    if (res.status === 404) return { status: 'none' }
+    return { status: 'failed' }
+  } catch {
+    return { status: 'failed' }
+  }
+}
+
+/** O resultado que a tela mostra, das junções feitas (a que falhou e a deste aparelho). */
+const worst = (results: JoinResult[]): JoinResult =>
+  results.find((r) => r.status === 'failed') ??
+  results.find((r) => r.status === 'refused') ??
+  (results.some((r) => r.status === 'joined')
+    ? {
+        status: 'joined',
+        adjusted: results.some((r) => r.status === 'joined' && r.adjusted),
+      }
+    : { status: 'none' })
+
+/**
+ * Depois do login: junta o carrinho de convidado deste aparelho ao da conta pela rota da loja
+ * (`POST /conta/carrinho`, src/lib/cart/mergeGuestCart.ts) e tira o carrinho do aparelho do
+ * provider (`clearSession`). Quem chama recarrega a página (`reloadTo`): o provider monta de
+ * novo e lê só o carrinho da conta. O `onLogin` do plugin não é usado: guardado no render, ele
+ * ainda veria o segredo do convidado e faria as junções dele (P-1307, P-1145).
+ * - `joined`: entrou (`adjusted`: algo não entrou inteiro, estoque ou fora de venda).
+ * - `refused`: o convidado tem pagamento registrado e ficou como estava (409).
+ * - `none`: não havia carrinho de convidado, ou ele não existe mais (404).
+ * - `failed`: a rota falhou ou não houve rede: cada convidado que falhou fica guardado
+ *   (`PENDING_JOIN_KEY`, uma lista, cada um com a conta e a data), e a próxima entrada da mesma
+ *   conta, em 24 horas da 1ª falha, tenta de novo. Os guardados de outra conta ficam como estão.
+ */
+export function useJoinGuestCart(): (userID: string | number) => Promise<JoinResult> {
+  const { clearSession } = useEcommerce()
+  return useCallback(
+    async (userID) => {
+      const owner = String(userID)
+      const cartID = read(CART_KEY)
+      const secret = read(SECRET_KEY)
+      const saved = pendingJoins()
+      const others = saved.filter((entry) => entry.userID !== owner)
+      const guests: PendingJoin[] = saved.filter((entry) => entry.userID === owner)
+      if (cartID && secret && !guests.some((guest) => guest.cartID === cartID))
+        guests.push({ cartID, secret, userID: owner, savedAt: Date.now() })
+      const results: JoinResult[] = []
+      const failed: PendingJoin[] = []
+      for (const guest of guests) {
+        const result = await joinOnServer({ cartID: guest.cartID, secret: guest.secret })
+        results.push(result)
+        // O prazo conta da 1ª falha: tentar de novo não o renova.
+        if (result.status === 'failed') failed.push(guest)
+      }
+      clearSession()
+      const keep = [...others, ...failed]
+      write(PENDING_JOIN_KEY, keep.length > 0 ? JSON.stringify(keep) : null)
+      return worst(results)
+    },
+    [clearSession],
+  )
+}
+
+/** Navegação inteira (não a do Next): o provider do carrinho monta de novo, já com a conta. */
+export function reloadTo(url: string) {
+  window.location.assign(url)
+}

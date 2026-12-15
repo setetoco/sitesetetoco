@@ -89,7 +89,9 @@ describe('carrinho: dono e data da compra só pelo servidor', () => {
     expect(customerId(await ownerOf(own.id))).toBe(bob.id)
   })
 
-  test('convidado não passa o carrinho para outra conta; a conta logada o pega para si', async () => {
+  // A conta logada também não o pega para si pela API: a junção é só a da loja, com as regras
+  // dela (`POST /conta/carrinho`, tests/int/account-cart.int.spec.ts).
+  test('ninguém passa o carrinho de convidado para uma conta pela API, nem a conta logada para si', async () => {
     const guest = await payload.create({
       collection: 'carts',
       data: { items: item(), currency: 'BRL' },
@@ -124,7 +126,7 @@ describe('carrinho: dono e data da compra só pelo servidor', () => {
       context: { cartSecret: secret },
       data: { customer: bob.id },
     })
-    expect(customerId(await ownerOf(guest.id))).toBe(bob.id)
+    expect(customerId(await ownerOf(guest.id))).toBeNull()
   })
 
   test('o dono não troca a conta do carrinho dele por outra', async () => {

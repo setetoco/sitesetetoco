@@ -12,13 +12,6 @@ import {
 } from '@/lib/cart/rules'
 import { idOf } from '@/lib/product/stock'
 
-declare module 'payload' {
-  interface RequestContext {
-    /** Junção de carrinhos do login (`refuseMergeWithPayment.ts`): o estoque não é conferido. */
-    cartMerge?: boolean
-  }
-}
-
 const OVER_STOCK = 'Quantidade acima do estoque disponível.'
 const UNAVAILABLE = 'Este produto não está disponível.'
 const BAD_QUANTITY = 'Quantidade inválida.'
@@ -44,17 +37,12 @@ const priced = {
  * carrinho como estava.
  *
  * Pula a Local API (seed e scripts: `createLocalReq` grava `payloadAPI 'local'`; os
- * endpoints do plugin repassam o `req` HTTP), o admin e a junção do login
- * (`context.cartMerge`). Dois pedidos ao mesmo tempo podem passar os dois: o
+ * endpoints do plugin repassam o `req` HTTP; a junção do login, src/lib/cart/mergeGuestCart.ts,
+ * confere o estoque ela mesma) e o admin. Dois pedidos ao mesmo tempo podem passar os dois: o
  * pagamento confere de novo (`cartCharge`), é a rede de segurança.
  */
-export const guardCartStock: CollectionBeforeChangeHook = async ({
-  context,
-  data,
-  originalDoc,
-  req,
-}) => {
-  if (req.payloadAPI === 'local' || checkRole(['admin'], req.user) || context.cartMerge) {
+export const guardCartStock: CollectionBeforeChangeHook = async ({ data, originalDoc, req }) => {
+  if (req.payloadAPI === 'local' || checkRole(['admin'], req.user)) {
     return data
   }
   if (!Array.isArray(data.items)) return data
@@ -64,7 +52,7 @@ export const guardCartStock: CollectionBeforeChangeHook = async ({
   }
   const wanted = totalsByStockKey(lines)
   const before = totalsByStockKey((originalDoc?.items as Line[] | undefined) ?? [])
-  // Produto novo além do limite: recusado. O carrinho que já passou (junção do login) ainda
+  // Produto novo além do limite: recusado. O carrinho que já passou (gravado antes do teto) ainda
   // tira e muda quantidade; só não ganha outro produto.
   if (wanted.size > MAX_STOCK_IDS && wanted.size > before.size) {
     throw new APIError(CART_FULL, 400)

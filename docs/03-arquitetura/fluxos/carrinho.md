@@ -43,17 +43,20 @@ sequenceDiagram
 | Preço vendável: produto à venda; com variações, a variação escolhida, à venda e deste produto | `forSaleUnitCents` em `src/lib/cart/rules.ts` |
 | Edição trava a linha do carrinho até o commit, para não desfazer um pagamento que tirou itens no meio | `lockCartEdits` em `src/collections/Carts/lockCartEdits.ts` |
 
-O `guardCartStock` não roda no seed, nos scripts, no admin nem na junção do login. Dois pedidos ao mesmo tempo podem passar os dois: o pagamento confere de novo (`cartCharge`).
+O `guardCartStock` não roda no seed, nos scripts nem no admin (a junção do login confere o estoque ela mesma, abaixo). Dois pedidos ao mesmo tempo podem passar os dois: o pagamento confere de novo (`cartCharge`).
 
 ## Login com carrinho de convidado
 
-O plugin junta o carrinho de convidado ao da conta (`POST /api/carts/:id/merge`). A loja envelopa essa rota (`refuseMergeWithPayment` em `src/collections/Carts/refuseMergeWithPayment.ts`):
+Logo depois do login, o navegador manda o carrinho de convidado do aparelho (id e segredo) à rota da loja `POST /conta/carrinho` (`useJoinGuestCart` em `src/components/Cart/useJoinGuestCart.ts`; a regra em `mergeGuestCart`, `src/lib/cart/mergeGuestCart.ts`) e só então o provider lê o carrinho da conta, sem o segredo. O `/:id/merge` do plugin saiu (`withoutPluginMerge`). Tudo numa transação, com a conta travada (`for no key update`: duas entradas ao mesmo tempo vão uma depois da outra, e o pagamento, que grava linhas que apontam para a conta, não espera por ela) e os dois carrinhos travados (`lockCart`, na ordem do id) e relidos depois da trava. Se o carrinho da conta foi comprado enquanto a junção esperava, ela vai para o carrinho aberto de agora (a sobra da compra), nunca deixa a conta com dois:
 
-| Carrinho de convidado | Resultado |
+| Situação | Resultado |
 | --- | --- |
-| Com tentativa que ainda pode cobrar (`pending`, `processing` ou `failed`) ou paga (`succeeded`), ou já comprado | Não junta: 409 em pt-BR; a tela segue com o carrinho da conta. Paga num carrinho aberto não deveria existir (a liquidação marca o comprado na mesma transação, D-0049): na dúvida, recusa |
-| Carrinho da conta já comprado | Não junta: 409 |
-| Só com tentativas encerradas (`cancelled`, `expired`) | Junta os itens e esvazia o de convidado (o plugin não apaga carrinho com histórico) |
+| Carrinho de convidado com tentativa que ainda pode cobrar (`pending`, `processing`, `failed`) ou paga (`succeeded`), ou já comprado | Não junta: 409; nada muda; a tela segue com o carrinho da conta |
+| Id ou segredo que não casam, ou carrinho que já é de uma conta | 404, a mesma resposta para todos; nada muda |
+| Conta sem carrinho aberto (o comprado não conta) | O de convidado passa para a conta, com as mesmas regras do estoque e da venda abaixo, e o segredo sai (P-1145) |
+| Conta com carrinho aberto (o mais novo) | As linhas somam (mesmo produto e variação). O que a conta já tinha nunca diminui (só sai a linha que não vale, sem produto ou com quantidade inválida); o que vem do convidado para no estoque, fica de fora se não está à venda e não abre produto além de 50 (o que não entra não ocupa lugar). A resposta diz `adjusted` quando algo não entrou inteiro ou uma linha saiu. O de convidado é apagado, ou só esvaziado se tem tentativas encerradas (histórico) |
+
+Depois da junção, o navegador esquece o carrinho do aparelho e recarrega a página: o provider monta de novo e lê só o carrinho da conta. O `onLogin` do plugin não é usado (ele faria as junções dele, que não recusam nada). Falha da rota ou sem rede: o navegador guarda cada carrinho de convidado que falhou, numa lista (`cart_join_pending`), com a conta e a data da 1ª falha; a próxima entrada da mesma conta, em 24 horas, tenta de novo, e os guardados de outra conta no mesmo aparelho ficam como estão. Hoje só a próxima entrada tenta: tentar também ao abrir a loja já logada fica para a 3.6 (P-1163).
 
 ## Depois do pagamento
 

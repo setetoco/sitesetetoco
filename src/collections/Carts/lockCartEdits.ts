@@ -18,10 +18,9 @@ import { lockCart } from './lockCart'
 import { bodyOf } from './requestBody'
 
 /**
- * As rotas do plugin que leem o carrinho e regravam a lista de itens inteira. A junção do
- * login (`/:id/merge`) fica fora: o plugin engole a falha ao apagar o carrinho de origem, e o
- * Payload desfaz com ela a transação inteira; numa transação compartilhada, a junção sairia
- * "certa" sem nada gravado (revisão de pagamento, 07/12/2026).
+ * As rotas do plugin que leem o carrinho e regravam a lista de itens inteira. A junção do login
+ * não passa por aqui: a do plugin foi tirada (`withoutPluginMerge.ts`), e a da loja
+ * (`POST /conta/carrinho`, src/lib/cart/mergeGuestCart.ts) trava os carrinhos ela mesma.
  */
 const EDITS = ['/:id/add-item', '/:id/remove-item', '/:id/update-item', '/:id/clear']
 

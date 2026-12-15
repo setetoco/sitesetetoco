@@ -240,36 +240,6 @@ describe('estoque do carrinho conferido no servidor', () => {
     expect(await quantities(cart)).toEqual([10])
   })
 
-  test('junção do login marcada em req.context.cartMerge pula a conferência', async () => {
-    const cart = await storedCart([{ product: ids.simple, quantity: 1 }])
-    await updateItems(
-      cart,
-      [{ product: ids.simple, quantity: 10 }],
-      await restReq(customer, { cartMerge: true }),
-    )
-    expect(await quantities(cart)).toEqual([10])
-  })
-
-  test('o /merge do login junta mesmo acima do estoque (o envoltório marca a junção)', async () => {
-    const account = await storedCart([{ product: ids.simple, quantity: 2 }])
-    const guest = await payload.create({
-      collection: 'carts',
-      data: { currency: 'BRL', items: [{ product: ids.simple, quantity: 2 }] },
-    })
-    const secret = (
-      await payload.db.findOne<Cart>({ collection: 'carts', where: { id: { equals: guest.id } } })
-    )?.secret
-    const merge = (payload.collections.carts.config.endpoints || []).find(
-      (e) => e.path === '/:id/merge' && e.method === 'post',
-    )!
-    const req = Object.assign(await restReq(), {
-      routeParams: { id: String(account.id) },
-      data: { sourceCartID: guest.id, sourceSecret: secret },
-    })
-    expect((await merge.handler(req)).status).toBe(200)
-    expect(await quantities(account)).toEqual([4])
-  })
-
   test('carrinho com variação de estoque 0 gravado pela Local API (como o seed) → passa', async () => {
     const cart = await payload.create({
       collection: 'carts',
@@ -323,7 +293,6 @@ describe('quantidade da linha conferida no servidor', () => {
   test.each([
     ['Local API', async () => createLocalReq({ user: customer }, payload)],
     ['admin', async () => restReq(admin)],
-    ['junção do login', async () => restReq(customer, { cartMerge: true })],
   ])('%s pula a conferência da quantidade', async (_, req) => {
     const cart = await storedCart([{ product: ids.simple, quantity: 1 }])
     await updateItems(cart, [{ product: ids.simple, quantity: 1.5 }], await req())

@@ -70,7 +70,7 @@ As regras da senha (tamanhos, lista, onde valem) e o login sem trava por conta e
 | --- | --- | --- |
 | `contact.cpf` (tentativa e pedido) | Só o admin lê e muda | `contactFields` em `src/fields/checkoutData.ts` |
 | `checkoutClick` | Só o servidor, pelo banco direto (`payload.db`); fora da API e do painel | `src/fields/checkoutClick.ts` |
-| `customer` do carrinho | Grava o admin ou a conta logada pondo a si mesma; de outro, o valor é ignorado | `ownCustomer` em `src/fields/cartServerFields.ts` |
+| `customer` do carrinho | Ao criar, grava o admin ou a conta logada pondo a si mesma; trocar o dono de um carrinho que existe, só o admin (o de convidado passa para a conta só pela junção do login, `/conta/carrinho`); de outro, o valor é ignorado | `ownCustomer` em `src/fields/cartServerFields.ts` |
 | `purchasedAt` do carrinho | Só o admin (e o servidor, pela Local API) | `withCartServerFields` em `src/fields/cartServerFields.ts` |
 | `roles` do usuário | Só o admin | `src/collections/Users/index.ts` |
 | `priority` e `searchText` do índice | Só o admin lê | `src/plugins/search.ts` |

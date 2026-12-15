@@ -8,7 +8,7 @@ import { payloadCloudinaryPlugin } from '@jhb.software/payload-cloudinary-plugin
 
 import { Page, Product } from '@/payload-types'
 import { getServerSideURL } from '@/utilities/getURL'
-import { refuseMergeWithPayment } from '@/collections/Carts/refuseMergeWithPayment'
+import { withoutPluginMerge } from '@/collections/Carts/withoutPluginMerge'
 import { refuseDeleteWithTransactions } from '@/collections/Carts/refuseDeleteWithTransactions'
 import { cartSecretFromHeader } from '@/collections/Carts/cartSecretFromHeader'
 import { guardCartStock } from '@/collections/Carts/guardCartStock'
@@ -249,11 +249,11 @@ export const plugins: Plugin[] = [
         admin: { ...defaultCollection.admin, group: 'Loja' },
         // Dono e data da compra só pelo servidor (src/fields/cartServerFields.ts).
         fields: withCartServerFields(defaultCollection.fields),
-        // No login, carrinho de convidado com pagamento (ou comprado) não é juntado ao da
-        // conta (src/collections/Carts/refuseMergeWithPayment.ts); para na subida sem o endpoint.
+        // A junção do login é a rota da loja (`/conta/carrinho`): o `/:id/merge` do plugin sai
+        // (src/collections/Carts/withoutPluginMerge.ts); para na subida sem o endpoint.
         // As edições de item travam a linha do carrinho, como o pagamento que o compra, e
         // carrinho já comprado não aceita edição (src/collections/Carts/lockCartEdits.ts).
-        endpoints: lockCartEdits(refuseMergeWithPayment(defaultCollection.endpoints)),
+        endpoints: lockCartEdits(withoutPluginMerge(defaultCollection.endpoints)),
         hooks: {
           ...defaultCollection.hooks,
           // O segredo do convidado pelo cabeçalho, não pela URL (src/collections/Carts/).

@@ -17,8 +17,8 @@ import { shippingData } from '../helpers/shippingData'
 
 /**
  * Carrinho com transação (qualquer status) não pode ser apagado: sem ele, um pagamento
- * em dobro viraria pedido normal (settle.ts). A mescla de carrinho de convidado no login
- * está em carts-merge.int.spec.ts.
+ * em dobro viraria pedido normal (settle.ts). A junção do carrinho de convidado no login
+ * está em account-cart.int.spec.ts.
  */
 let payload: Payload
 const startedAt = new Date()

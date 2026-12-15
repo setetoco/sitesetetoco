@@ -4,10 +4,12 @@ import { isAdmin } from '@/access/isAdmin'
 import { idOf } from '@/lib/product/stock'
 
 /**
- * Dono do carrinho pela API: o admin, ou a conta logada pondo a si mesma (o provider faz isso
- * ao criar o carrinho e ao passar o de convidado para a conta no login). Outra conta ou
- * convidado: o valor enviado é ignorado e fica o gravado. Sem isto, um convidado criaria um
- * carrinho "da" conta de outra pessoa, que o veria como dela (achado F5 do Claude Security).
+ * Dono do carrinho ao criar pela API: o admin, ou a conta logada pondo a si mesma (o provider
+ * faz isso ao criar o carrinho). Outra conta ou convidado: o valor enviado é ignorado. Sem
+ * isto, um convidado criaria um carrinho "da" conta de outra pessoa, que o veria como dela
+ * (achado F5 do Claude Security). Trocar o dono de um carrinho que já existe é só do admin: o
+ * de convidado passa para a conta só pela junção do login (`/conta/carrinho`), com as recusas
+ * dela; o `PATCH` com o segredo (o `onLogin` do plugin) não passa mais.
  */
 const ownCustomer: FieldAccess = ({ req, data }) =>
   isAdmin({ req }) || (!!req.user && idOf(data?.customer) === req.user.id)
@@ -19,7 +21,7 @@ const ownCustomer: FieldAccess = ({ req, data }) =>
  */
 export function withCartServerFields(fields: Field[]): Field[] {
   const access: Record<string, { create: FieldAccess; update: FieldAccess }> = {
-    customer: { create: ownCustomer, update: ownCustomer },
+    customer: { create: ownCustomer, update: isAdmin },
     purchasedAt: { create: isAdmin, update: isAdmin },
   }
   const found = new Set<string>()

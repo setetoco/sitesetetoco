@@ -1,5 +1,6 @@
 'use client'
 
+import { reloadTo, useJoinGuestCart } from '@/components/Cart/useJoinGuestCart'
 import { FormError } from '@/components/forms/FormError'
 import { FormItem } from '@/components/forms/FormItem'
 import { Message } from '@/components/Message'
@@ -8,7 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAuth } from '@/providers/Auth'
 import Link from 'next/link'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { getSafeRedirect } from 'payload/shared'
 import React, { useCallback } from 'react'
 import { useForm } from 'react-hook-form'
@@ -26,7 +27,7 @@ export const LoginForm: React.FC = () => {
     redirectTo: searchParams.get('redirect') ?? '',
   })
   const { login } = useAuth()
-  const router = useRouter()
+  const joinGuestCart = useJoinGuestCart()
   const [error, setError] = React.useState<null | string>(null)
 
   const {
@@ -37,14 +38,20 @@ export const LoginForm: React.FC = () => {
 
   const onSubmit = useCallback(
     async (data: FormData) => {
+      let user: Awaited<ReturnType<typeof login>>
       try {
-        await login(data)
-        router.push(redirect)
+        user = await login(data)
       } catch (_) {
         setError('There was an error with the credentials provided. Please try again.')
+        return
       }
+      // O carrinho de convidado deste aparelho vai para a conta (os avisos são da tela nova, 3.6).
+      // Falhou: a conta já entrou, e a página seguinte abre o carrinho dela.
+      await joinGuestCart(user.id).catch(() => undefined)
+      // Página inteira: o provider do carrinho monta de novo, com o carrinho da conta.
+      reloadTo(redirect)
     },
-    [login, router, redirect],
+    [login, joinGuestCart, redirect],
   )
 
   return (

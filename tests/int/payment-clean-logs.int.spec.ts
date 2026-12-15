@@ -2,6 +2,7 @@
 import { getPayload, handleEndpoints, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
+import { POST as joinRoute } from '@/app/(app)/conta/carrinho/route'
 import type { Cart } from '@/payload-types'
 import config from '@/payload.config'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
@@ -118,27 +119,23 @@ describe('falha do banco nas rotas do carrinho: o segredo não vai ao log (P-112
     expect(logged).not.toContain(secret)
   })
 
-  test('POST /api/carts/<id>/merge no login → 500 e nada do segredo do convidado no log', async () => {
+  test('POST /conta/carrinho no login → 503 e nada do segredo do convidado no log', async () => {
     const source = await guestCart()
     const secret = await secretOf(source)
-    const target = await payload.create({
-      collection: 'carts',
-      data: { items: [], currency: 'BRL' },
-    })
     failCartRead(secret)
     const logs = watchLogs()
-    const response = await handleEndpoints({
-      config,
-      request: new Request(`http://localhost:3000/api/carts/${target.id}/merge`, {
+    const response = await joinRoute(
+      new Request('http://localhost:3000/conta/carrinho', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `JWT ${token}` },
-        body: JSON.stringify({ sourceCartID: source.id, sourceSecret: secret }),
+        body: JSON.stringify({ cartID: source.id, secret }),
       }),
-    })
-    expect(response.status).toBe(500)
+    )
+    expect(response.status).toBe(503)
     expect(JSON.stringify(await response.json())).not.toContain(secret)
     const logged = logs()
     expect(logged).toContain('Carrinho: falha ao juntar ao da conta')
+    expect(logged).toContain('57P01')
     expect(logged).not.toContain(secret)
   })
 })

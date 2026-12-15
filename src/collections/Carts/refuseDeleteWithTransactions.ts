@@ -6,8 +6,8 @@ import { lockCart } from './lockCart'
  * Carrinho com transação não pode ser apagado, em qualquer status (uma `failed`
  * ainda pode ser aprovada pelo webhook): sem o carrinho, um pagamento em dobro
  * viraria pedido normal (src/payments/mercadopago/settle.ts). Vale para admin,
- * dono e convidado. No login, carrinho de convidado com transação nem chega a ser
- * juntado ao da conta (refuseMergeWithPayment.ts).
+ * dono e convidado. No login, carrinho de convidado com tentativa que ainda cobra nem chega a
+ * ser juntado ao da conta, e o com histórico só é esvaziado (src/lib/cart/mergeGuestCart.ts).
  */
 export const refuseDeleteWithTransactions: CollectionBeforeDeleteHook = async ({ id, req }) => {
   // Travado até o commit do delete: uma tentativa sendo criada agora termina antes da

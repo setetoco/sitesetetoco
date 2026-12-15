@@ -46,7 +46,7 @@
 | "Acompanhar pedido" com limite por IP (cada envio manda e-mail à cliente) | `sendOrderAccessEmail` em `src/lib/orders/sendOrderAccessEmail.ts` |
 | GraphQL desligada | `graphQL.disable` em `src/payload.config.ts` |
 | Versões (rascunho e histórico) e travas de edição do painel só do admin | `readVersions` em páginas, produtos e variações; `src/access/adminOnlyDocumentLocks.ts` |
-| Dono do carrinho (`customer`) só pelo servidor, pelo admin ou pela própria conta logada pondo a si mesma (o provider faz isso ao criar o carrinho e no login); outra conta ou convidado: o valor enviado é ignorado. Data da compra (`purchasedAt`) só pelo servidor e pelo admin | `ownCustomer` e `withCartServerFields` em `src/fields/cartServerFields.ts` |
+| Dono do carrinho (`customer`) só pelo servidor, pelo admin ou pela própria conta logada pondo a si mesma ao criar o carrinho (trocar o dono depois, só o admin; o de convidado passa para a conta só pela junção do login, com as recusas dela); outra conta ou convidado: o valor enviado é ignorado. Data da compra (`purchasedAt`) só pelo servidor e pelo admin | `ownCustomer` e `withCartServerFields` em `src/fields/cartServerFields.ts` |
 
 ## Acesso
 
