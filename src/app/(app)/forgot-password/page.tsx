@@ -1,15 +1,14 @@
 import type { Metadata } from 'next'
 
-import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
-import React from 'react'
-
-import { ForgotPasswordForm } from '@/components/forms/ForgotPasswordForm'
+import { ForgotPasswordForm } from '@/components/Account/ForgotPasswordForm'
 import { NOINDEX } from '@/lib/catalog/pageSetup'
 
-export default async function ForgotPasswordPage() {
+export default function ForgotPasswordPage() {
   return (
-    <div className="container py-16">
-      <ForgotPasswordForm />
+    <div className="container py-12">
+      <div className="mx-auto max-w-lg">
+        <ForgotPasswordForm titleAs="h1" links={{ signIn: { href: '/login' } }} />
+      </div>
     </div>
   )
 }
@@ -17,10 +16,5 @@ export default async function ForgotPasswordPage() {
 export const metadata: Metadata = {
   // Página pessoal: fora do Google.
   robots: NOINDEX,
-  description: 'Enter your email address to recover your password.',
-  openGraph: mergeOpenGraph({
-    title: 'Forgot Password',
-    url: '/forgot-password',
-  }),
-  title: 'Forgot Password',
+  title: 'Esqueci a senha',
 }

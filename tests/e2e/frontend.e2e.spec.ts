@@ -8,6 +8,7 @@ import { seedUser } from '../helpers/seedUser'
 import { shippingData } from '../helpers/shippingData'
 import { STORE_URL } from '../helpers/storeUrl'
 import { expectHydrated } from '../helpers/hydration'
+import { knownSignupCode } from '../helpers/emailCode'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -61,21 +62,22 @@ test.describe('Frontend', () => {
     await logoutAndExpectSuccess(page)
 
     await page.goto(`${baseURL}/create-account`)
-
-    const emailInput = page.locator('input[name="email"]')
-    const passwordInput = page.locator('input[name="password"]')
-    const confirmPasswordInput = page.locator('input[name="passwordConfirm"]')
+    const main = page.getByRole('main')
     const email = `test-${Date.now()}@test.com`
     const password = 'senha-de-teste'
 
-    await emailInput.fill(email)
-    await passwordInput.fill(password)
-    await confirmPasswordInput.fill(password)
+    await expectHydrated(main.getByRole('button', { name: 'Criar conta', exact: true }))
+    await main.getByLabel('Nome completo').fill('Cliente de Teste')
+    await main.getByLabel('E-mail', { exact: true }).fill(email)
+    await main.getByLabel('Senha', { exact: true }).fill(password)
+    await main.getByRole('button', { name: 'Criar conta', exact: true }).click()
 
-    const submitButton = page.locator('button[type="submit"]')
-    await submitButton.click()
-    const successMessage = page.locator('text=Account created successfully')
-    await expect(successMessage).toBeVisible()
+    // O código vai por e-mail; aqui, um código conhecido no lugar do que o cadastro gravou.
+    await expect(main.getByRole('heading', { name: 'Confirme o seu e-mail' })).toBeFocused()
+    const code = await knownSignupCode(email)
+    await main.getByLabel('Código', { exact: true }).fill(code)
+    await main.getByRole('button', { name: 'Confirmar e entrar' }).click()
+    await page.waitForURL(/\/account/)
 
     await logoutAndExpectSuccess(page)
     await loginFromUI(page, email, password)
@@ -503,13 +505,13 @@ test.describe('Frontend', () => {
   }
 
   async function loginFromUI(page: Page, email: string, password: string) {
-    const emailInput = page.locator('input[name="email"]')
-    const passwordInput = page.locator('input[name="password"]')
-    const submitButton = page.locator('button[type="submit"]')
+    const main = page.getByRole('main')
+    const submitButton = main.getByRole('button', { name: 'Entrar', exact: true })
 
     await page.goto(`${baseURL}/login`)
-    await emailInput.fill(email)
-    await passwordInput.fill(password)
+    await expectHydrated(submitButton)
+    await main.getByLabel('E-mail', { exact: true }).fill(email)
+    await main.getByLabel('Senha', { exact: true }).fill(password)
     await submitButton.click()
     await page.waitForURL(/\/account/)
   }

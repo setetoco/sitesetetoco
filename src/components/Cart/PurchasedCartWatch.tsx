@@ -48,6 +48,7 @@ const FORM_PAGES: ReadonlySet<string> = new Set([
   '/login',
   '/create-account',
   '/forgot-password',
+  '/reset-password',
   '/find-order',
   '/account',
 ])

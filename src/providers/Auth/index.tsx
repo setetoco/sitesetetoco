@@ -1,11 +1,19 @@
 'use client'
 
+import { type AccountOutcome, postAccount } from '@/components/Account/accountApi'
 import type { User } from '@/payload-types'
 
 import React, { createContext, use, useCallback, useEffect, useRef, useState } from 'react'
 
+/** Texto para a cliente (lote da parte 3, para o dono). */
+export const LOGIN_REFUSED = 'E-mail ou senha não conferem. Confira e tente de novo.'
+
 type AuthContext = {
-  login: (args: { email: string; password: string }) => Promise<User>
+  /**
+   * Entra na conta. Nunca lança: a recusa (`LOGIN_REFUSED`, a mesma para e-mail sem conta, senha
+   * errada e conta por confirmar), o limite e a rede vêm como a mensagem para a tela.
+   */
+  login: (args: { email: string; password: string }) => Promise<AccountOutcome<User>>
   logout: () => Promise<void>
   setUser: (user: User | null) => void
   /** `undefined` enquanto confere; `null` para o visitante. */
@@ -15,6 +23,12 @@ type AuthContext = {
 const Context = createContext({} as AuthContext)
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
+
+/** A conta da resposta do login (e da nova senha): só com o `id`. */
+export const userOf = (body: unknown): User | undefined => {
+  const user = (body as { user?: unknown } | null)?.user as User | undefined
+  return user && (typeof user.id === 'number' || typeof user.id === 'string') ? user : undefined
+}
 
 /**
  * Quem está logado, lido uma vez de `/api/users/me`. Caminhos relativos: a chamada sai da mesma
@@ -34,16 +48,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = useCallback<AuthContext['login']>(
     async ({ email, password }) => {
-      const res = await fetch('/api/users/login', {
-        body: JSON.stringify({ email, password }),
-        credentials: 'include',
-        headers: JSON_HEADERS,
-        method: 'POST',
-      })
-      if (!res.ok) throw new Error('Falha ao entrar')
-      const { user: loggedIn } = (await res.json()) as { user: User }
-      setUser(loggedIn)
-      return loggedIn
+      const outcome = await postAccount<User>(
+        '/api/users/login',
+        { email, password },
+        { refused: LOGIN_REFUSED, read: userOf },
+      )
+      if (outcome.ok) setUser(outcome.data)
+      return outcome
     },
     [setUser],
   )

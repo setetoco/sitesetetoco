@@ -186,6 +186,8 @@ describe('PurchasedCartWatch — onde o cliente fica', () => {
     '/login',
     '/create-account',
     '/forgot-password',
+    // Recarregar perderia o link: a página tira o token do endereço ao abrir.
+    '/reset-password',
     '/find-order',
     '/account',
     '/account/addresses',

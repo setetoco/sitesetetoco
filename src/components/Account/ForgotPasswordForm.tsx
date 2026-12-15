@@ -1,0 +1,113 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { useForm } from 'react-hook-form'
+
+import { ErrorSummary } from '@/components/store/ErrorSummary'
+import { Field } from '@/components/store/Field'
+import { Button } from '@/components/ui/button'
+
+import { postAccount } from './accountApi'
+import {
+  AccountLinkTo,
+  type AccountLink,
+  AccountStatus,
+  AccountTitle,
+  type TitleLevel,
+} from './parts'
+
+/** Textos para a cliente (lote da parte 3, para o dono). */
+export const FORGOT_COPY = {
+  title: 'Esqueci a senha',
+  intro: 'Informe o e-mail da sua conta. Vamos enviar um link para você criar uma nova senha.',
+  email: 'E-mail',
+  emailRequired: 'Informe o seu e-mail.',
+  submit: 'Enviar link',
+  sentTitle: 'Confira o seu e-mail',
+  sent: (email: string) =>
+    `Se ${email} tiver conta na loja, enviamos um link para criar uma nova senha. Ele vale por 1 hora. Se você pedir mais de uma vez, só o último link vale.`,
+  back: 'Voltar para entrar',
+} as const
+
+type Props = {
+  titleAs: TitleLevel
+  links: { signIn: AccountLink }
+  idPrefix?: string
+}
+
+/**
+ * "Esqueci a senha": `POST /api/users/forgot-password` (o endpoint da loja, que responde igual com
+ * ou sem conta). A tela diz o mesmo nos dois casos.
+ */
+export function ForgotPasswordForm({ titleAs, links, idPrefix = 'esqueci' }: Props) {
+  const [sentTo, setSentTo] = useState<string | null>(null)
+  const [failure, setFailure] = useState('')
+  const sentTitle = useRef<HTMLHeadingElement>(null)
+  const emailID = `${idPrefix}-email`
+
+  useEffect(() => {
+    if (sentTo) sentTitle.current?.focus()
+  }, [sentTo])
+
+  const {
+    formState: { errors, isSubmitting, submitCount },
+    handleSubmit,
+    register,
+  } = useForm<{ email: string }>({
+    defaultValues: { email: '' },
+    mode: 'onBlur',
+    reValidateMode: 'onBlur',
+  })
+
+  const onSubmit = async ({ email }: { email: string }) => {
+    setFailure('')
+    const outcome = await postAccount('/api/users/forgot-password', { email: email.trim() })
+    if (outcome.ok) setSentTo(email.trim())
+    else setFailure(outcome.message)
+  }
+
+  if (sentTo)
+    return (
+      <div className="flex flex-col gap-6">
+        <AccountTitle as={titleAs} ref={sentTitle}>
+          {FORGOT_COPY.sentTitle}
+        </AccountTitle>
+        <p className="max-w-lg text-texto-secundario">{FORGOT_COPY.sent(sentTo)}</p>
+        <AccountLinkTo to={links.signIn}>{FORGOT_COPY.back}</AccountLinkTo>
+      </div>
+    )
+
+  const summary = errors.email ? [{ fieldId: emailID, message: errors.email.message ?? '' }] : []
+
+  return (
+    <div className="flex flex-col gap-6">
+      <AccountTitle as={titleAs}>{FORGOT_COPY.title}</AccountTitle>
+      <p className="max-w-lg text-texto-secundario">{FORGOT_COPY.intro}</p>
+      <form noValidate className="flex flex-col gap-6" onSubmit={handleSubmit(onSubmit)}>
+        <ErrorSummary errors={summary} focusKey={submitCount} />
+        <Field
+          id={emailID}
+          label={FORGOT_COPY.email}
+          type="email"
+          autoComplete="email"
+          maxLength={254}
+          error={errors.email?.message}
+          {...register('email', {
+            validate: (value) => value.trim() !== '' || FORGOT_COPY.emailRequired,
+          })}
+        />
+        <AccountStatus message={failure} />
+        <Button
+          type="submit"
+          variant="primary"
+          size="md"
+          className="self-start"
+          pending={isSubmitting}
+        >
+          {FORGOT_COPY.submit}
+        </Button>
+      </form>
+      <AccountLinkTo to={links.signIn}>{FORGOT_COPY.back}</AccountLinkTo>
+    </div>
+  )
+}

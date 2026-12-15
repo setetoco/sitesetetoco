@@ -3,6 +3,7 @@ import { EcommerceProvider } from '@payloadcms/plugin-ecommerce/client/react'
 import { mercadoPagoAdapterClient } from '@/payments/mercadopago/adapterClient'
 import React from 'react'
 
+import { CartJoinWatch } from '@/components/Cart/CartJoinWatch'
 import { PurchasedCartWatch } from '@/components/Cart/PurchasedCartWatch'
 import { Toaster } from '@/components/ui/sonner'
 import { cartFetchQuery } from '@/lib/cart/lines'
@@ -21,6 +22,7 @@ export const Providers: React.FC<{
           api={{ cartsFetchQuery: cartFetchQuery }}
           paymentMethods={[mercadoPagoAdapterClient()]}
         >
+          <CartJoinWatch />
           <PurchasedCartWatch>{children}</PurchasedCartWatch>
         </EcommerceProvider>
       </AuthProvider>

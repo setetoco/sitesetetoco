@@ -1,0 +1,30 @@
+'use client'
+
+import { useCallback } from 'react'
+
+import { reloadTo, rememberJoinNotice, useJoinGuestCart } from '@/components/Cart/useJoinGuestCart'
+import type { User } from '@/payload-types'
+
+/**
+ * Depois de entrar (login, código do cadastro, nova senha): o carrinho de convidado deste aparelho
+ * vai para a conta (`useJoinGuestCart`), o aviso dela fica para a página seguinte
+ * (`CartJoinWatch`) e a página abre inteira em `redirect`, para o provider do carrinho montar de
+ * novo com a conta. A junção que lança conta como falha: a conta já entrou, e a página segue.
+ * O admin só segue para o destino.
+ */
+export function useFinishSignIn(): (
+  user: Pick<User, 'id' | 'roles'>,
+  redirect: string,
+) => Promise<void> {
+  const joinGuestCart = useJoinGuestCart()
+  return useCallback(
+    async (user, redirect) => {
+      // O admin não compra (`buyerOf`): o carrinho do aparelho fica como está.
+      if (user.roles?.includes('admin')) return reloadTo(redirect)
+      const result = await joinGuestCart(user.id).catch(() => ({ status: 'failed' as const }))
+      rememberJoinNotice(result)
+      reloadTo(redirect)
+    },
+    [joinGuestCart],
+  )
+}

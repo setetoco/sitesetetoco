@@ -27,6 +27,9 @@ export const requireCurrentPassword: CollectionBeforeOperationHook = async ({
   if (req.payloadAPI === 'local' || typeof data.password !== 'string' || data.password === '')
     return args
   if (!req.user || checkRole(['admin'], req.user)) return args
+  // A senha de outra conta: o acesso responde 403, sem a regra nem o limite da senha atual.
+  const id = (args as { id?: number | string }).id
+  if (id !== undefined && String(id) !== String(req.user.id)) return args
   const self = await req.payload.db.findOne<{
     id: number
     email: string

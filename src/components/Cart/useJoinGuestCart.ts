@@ -100,6 +100,41 @@ const worst = (results: JoinResult[]): JoinResult =>
       }
     : { status: 'none' })
 
+/** A junção em andamento: a próxima espera por ela. */
+let joining: Promise<unknown> = Promise.resolve()
+
+/**
+ * Junta ao da conta os convidados guardados dela (as junções que falharam antes) e o do aparelho
+ * (`device`), um de cada vez, e guarda os que falharam. Os guardados de outra conta ficam. Uma
+ * junção por vez na aba: a da entrada e a da loja aberta (`retryPendingJoins`) leriam a mesma
+ * lista, e a última a gravar apagaria as falhas da outra.
+ */
+function joinGuests(owner: string, device: GuestCart | null): Promise<JoinResult> {
+  const run = joining.then(() => joinGuestsNow(owner, device))
+  joining = run.catch(() => undefined)
+  return run
+}
+
+async function joinGuestsNow(owner: string, device: GuestCart | null): Promise<JoinResult> {
+  const saved = pendingJoins()
+  const others = saved.filter((entry) => entry.userID !== owner)
+  const guests: PendingJoin[] = saved.filter((entry) => entry.userID === owner)
+  if (device && !guests.some((guest) => guest.cartID === device.cartID))
+    guests.push({ ...device, userID: owner, savedAt: Date.now() })
+  if (guests.length === 0) return { status: 'none' }
+  const results: JoinResult[] = []
+  const failed: PendingJoin[] = []
+  for (const guest of guests) {
+    const result = await joinOnServer({ cartID: guest.cartID, secret: guest.secret })
+    results.push(result)
+    // O prazo conta da 1ª falha: tentar de novo não o renova.
+    if (result.status === 'failed') failed.push(guest)
+  }
+  const keep = [...others, ...failed]
+  write(PENDING_JOIN_KEY, keep.length > 0 ? JSON.stringify(keep) : null)
+  return worst(results)
+}
+
 /**
  * Depois do login: junta o carrinho de convidado deste aparelho ao da conta pela rota da loja
  * (`POST /conta/carrinho`, src/lib/cart/mergeGuestCart.ts) e tira o carrinho do aparelho do
@@ -110,36 +145,70 @@ const worst = (results: JoinResult[]): JoinResult =>
  * - `refused`: o convidado tem pagamento registrado e ficou como estava (409).
  * - `none`: não havia carrinho de convidado, ou ele não existe mais (404).
  * - `failed`: a rota falhou ou não houve rede: cada convidado que falhou fica guardado
- *   (`PENDING_JOIN_KEY`, uma lista, cada um com a conta e a data), e a próxima entrada da mesma
- *   conta, em 24 horas da 1ª falha, tenta de novo. Os guardados de outra conta ficam como estão.
+ *   (`PENDING_JOIN_KEY`, uma lista, cada um com a conta e a data), e a loja tenta de novo, em 24
+ *   horas da 1ª falha, ao abrir já com a mesma conta (`retryPendingJoins`) ou na próxima entrada
+ *   dela. Os guardados de outra conta ficam como estão.
  */
 export function useJoinGuestCart(): (userID: string | number) => Promise<JoinResult> {
   const { clearSession } = useEcommerce()
   return useCallback(
     async (userID) => {
-      const owner = String(userID)
       const cartID = read(CART_KEY)
       const secret = read(SECRET_KEY)
-      const saved = pendingJoins()
-      const others = saved.filter((entry) => entry.userID !== owner)
-      const guests: PendingJoin[] = saved.filter((entry) => entry.userID === owner)
-      if (cartID && secret && !guests.some((guest) => guest.cartID === cartID))
-        guests.push({ cartID, secret, userID: owner, savedAt: Date.now() })
-      const results: JoinResult[] = []
-      const failed: PendingJoin[] = []
-      for (const guest of guests) {
-        const result = await joinOnServer({ cartID: guest.cartID, secret: guest.secret })
-        results.push(result)
-        // O prazo conta da 1ª falha: tentar de novo não o renova.
-        if (result.status === 'failed') failed.push(guest)
-      }
+      const result = await joinGuests(String(userID), cartID && secret ? { cartID, secret } : null)
       clearSession()
-      const keep = [...others, ...failed]
-      write(PENDING_JOIN_KEY, keep.length > 0 ? JSON.stringify(keep) : null)
-      return worst(results)
+      return result
     },
     [clearSession],
   )
+}
+
+/**
+ * A loja aberta já com a conta: tenta de novo as junções guardadas dela (P-1163), sem tocar no
+ * carrinho do aparelho (que já é o da conta). `none` sem nada guardado, sem ir à rede.
+ */
+export const retryPendingJoins = (userID: string | number): Promise<JoinResult> =>
+  joinGuests(String(userID), null)
+
+/** O aviso da junção, guardado para a página que abre depois do login (uma vez). */
+const NOTICE_KEY = 'cart_join_notice'
+type Notice = 'joined' | 'adjusted' | 'refused' | 'failed'
+
+/** O aviso de um resultado; `null` quando não há o que dizer (nada a juntar). */
+export const noticeOf = (result: JoinResult): Notice | null =>
+  result.status === 'joined'
+    ? result.adjusted
+      ? 'adjusted'
+      : 'joined'
+    : result.status === 'none'
+      ? null
+      : result.status
+
+/** Guarda o aviso para a página seguinte (`sessionStorage`: só esta aba). */
+export function rememberJoinNotice(result: JoinResult) {
+  const notice = noticeOf(result)
+  try {
+    if (notice) sessionStorage.setItem(NOTICE_KEY, notice)
+    else sessionStorage.removeItem(NOTICE_KEY)
+  } catch {
+    // `sessionStorage` bloqueado: só não há aviso.
+  }
+}
+
+/** O aviso guardado, uma vez (a leitura o apaga). */
+export function takeJoinNotice(): Notice | null {
+  try {
+    const notice = sessionStorage.getItem(NOTICE_KEY)
+    sessionStorage.removeItem(NOTICE_KEY)
+    return notice === 'joined' ||
+      notice === 'adjusted' ||
+      notice === 'refused' ||
+      notice === 'failed'
+      ? notice
+      : null
+  } catch {
+    return null
+  }
 }
 
 /** Navegação inteira (não a do Next): o provider do carrinho monta de novo, já com a conta. */

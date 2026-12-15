@@ -145,6 +145,19 @@ describe('troca de senha pela conta (PATCH /api/users/:id)', () => {
     expect((await login(email, PASSWORD)).status).toBe(401)
   })
 
+  test('a senha de outra conta: o 403 do acesso, sem a regra da senha atual nem gastar o limite', async () => {
+    const other = await customer()
+    const { token } = await customer()
+    vi.stubEnv('RATE_LIMITS_OFF', '0')
+    const ip = freshIp()
+    for (let i = 0; i <= LIMITS.loginEmail.points; i++) {
+      const res = await api('PATCH', `/${other.id}`, { password: 'senha-nova-da-ana-1' }, token, ip)
+      expect(res.status).toBe(403)
+      expect(JSON.stringify(await res.json())).not.toContain(CURRENT_PASSWORD_WRONG)
+    }
+    expect((await login(other.email, PASSWORD)).status).toBe(200)
+  })
+
   test('sem trocar a senha, nada é pedido (o nome muda)', async () => {
     const { id, token } = await customer()
     expect((await api('PATCH', `/${id}`, { name: 'Ana Maria' }, token)).status).toBe(200)

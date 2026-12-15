@@ -5,6 +5,7 @@ import {
   JOIN_TIMEOUT_MS,
   PENDING_JOIN_KEY,
   PENDING_JOIN_TTL_MS,
+  retryPendingJoins,
   useJoinGuestCart,
 } from '@/components/Cart/useJoinGuestCart'
 
@@ -180,6 +181,29 @@ describe('junção do carrinho depois do login (useJoinGuestCart)', () => {
 
   // A rota pode esperar as travas do carrinho e da conta (um pagamento em andamento) ou a rede
   // parar: o login não fica preso. Passado o prazo, é falha: o convidado fica guardado.
+  test('a junção do login e a da loja aberta ao mesmo tempo: uma de cada vez, e nenhuma falha se perde', async () => {
+    // A guardada (41) da tentativa da loja aberta demora; a do login (41 e o 52 do aparelho)
+    // responde na hora. Juntas, a mais lenta gravaria a lista sem o 52, já fora do aparelho.
+    localStorage.setItem(
+      PENDING_JOIN_KEY,
+      JSON.stringify([{ cartID: '41', secret: 's41', userID: '9', savedAt: Date.now() }]),
+    )
+    guest('52', 's52')
+    let call = 0
+    fetchMock.mockImplementation(async () => {
+      const delay = ++call === 1 ? 50 : 0
+      await new Promise((resolve) => setTimeout(resolve, delay))
+      return new Response('{}', { status: 503 })
+    })
+    const { result } = renderHook(() => useJoinGuestCart())
+    await act(async () => {
+      await Promise.all([retryPendingJoins(9), result.current(9)])
+    })
+    expect(
+      JSON.parse(localStorage.getItem(PENDING_JOIN_KEY)!).map((e: { cartID: string }) => e.cartID),
+    ).toEqual(['41', '52'])
+  })
+
   test('a rota não responde no prazo: falha, o convidado fica guardado e o login segue', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     guest()

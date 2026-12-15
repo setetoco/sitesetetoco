@@ -1,0 +1,34 @@
+import configPromise from '@payload-config'
+import { headers as getHeaders } from 'next/headers'
+import { redirect as goTo } from 'next/navigation'
+import { getPayload } from 'payload'
+import { getSafeRedirect } from 'payload/shared'
+
+/** O `?redirect=` das páginas da conta. */
+export type AccountSearch = Promise<{ redirect?: string | string[] }>
+
+/**
+ * Para onde a conta vai depois de entrar: o `?redirect=` só se for caminho da própria loja
+ * (`getSafeRedirect`), e sem o `#` (um destino `/reset-password#token=…` levaria a quem entra a
+ * tela de nova senha de outra conta); senão, a página da conta.
+ */
+export async function redirectOf(searchParams: AccountSearch): Promise<string> {
+  const { redirect } = await searchParams
+  const safe = getSafeRedirect({
+    fallbackTo: '/account',
+    redirectTo: typeof redirect === 'string' ? redirect : '',
+  })
+  // Corta o texto, sem normalizar: `new URL` faria de `/.//outro.site` um `//outro.site`.
+  return safe.split('#')[0]!
+}
+
+/** O caminho de outra página da conta, levando o mesmo destino. */
+export const withRedirect = (path: string, redirect: string) =>
+  redirect === '/account' ? path : `${path}?redirect=${encodeURIComponent(redirect)}`
+
+/** Quem já entrou não vê "Entrar" nem "Criar conta": vai direto para o destino. */
+export async function leaveIfSignedIn(redirect: string): Promise<void> {
+  const payload = await getPayload({ config: configPromise })
+  const { user } = await payload.auth({ headers: await getHeaders() })
+  if (user) goTo(redirect)
+}
