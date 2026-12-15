@@ -10,7 +10,7 @@ import { SignUpForm } from './SignUpForm'
 
 /** Texto para a cliente (lote da parte 3, para o dono). */
 export const GATE_COPY = {
-  intro: 'Para comprar, entre na sua conta ou crie uma. O seu carrinho continua o mesmo.',
+  intro: 'Para finalizar a compra, entre na sua conta ou crie uma. Seu carrinho continua o mesmo.',
 } as const
 
 type View = 'entrar' | 'criar' | 'esqueci'

@@ -5,7 +5,7 @@ import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 /** Textos para a cliente das rotas da conta. */
 export const ACCOUNT_MESSAGES = {
   invalid: 'Confira os dados e tente de novo.',
-  wrongCode: 'Código incorreto ou vencido. Confira o código ou peça um novo.',
+  wrongCode: 'Código incorreto ou expirado. Confira o código ou peça um novo.',
   unavailable: 'Não foi possível concluir agora. Tente de novo em instantes.',
   login: 'Entre na sua conta para continuar.',
 } as const

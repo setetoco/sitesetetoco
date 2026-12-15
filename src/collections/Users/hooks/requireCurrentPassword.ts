@@ -3,16 +3,16 @@ import { type CollectionBeforeOperationHook, ValidationError } from 'payload'
 import { checkRole } from '@/access/utilities'
 import { normalizeEmail } from '@/lib/auth/account'
 import { passwordMatches } from '@/lib/auth/password'
-import { limitPayloadRequest } from '@/lib/rateLimit'
+import { limitPayloadRequest, refundLimit } from '@/lib/rateLimit'
 
 /** Texto para a cliente. */
-export const CURRENT_PASSWORD_WRONG = 'A senha atual não confere.'
+export const CURRENT_PASSWORD_WRONG = 'Senha atual incorreta.'
 
 /**
  * A cliente troca a própria senha só com a senha atual (`currentPassword` no corpo; P-1144, S7):
- * quem pegou a sessão aberta não toma a conta. Cada tentativa gasta o limite do login da conta
- * (IP + e-mail), para a senha atual não ser adivinhada por aqui. O admin troca sem ela (o painel
- * do Payload não a pede; as 2 etapas do admin são a P-1705). A Local API (servidor, seed,
+ * quem pegou a sessão aberta não toma a conta. A senha atual errada gasta o limite do login da
+ * conta (IP + e-mail), para não ser adivinhada por aqui; a certa devolve o que gastou (D-0052).
+ * O admin troca sem ela (o painel do Payload não a pede; as 2 etapas do admin são a P-1705). A Local API (servidor, seed,
  * testes) não recebe senha digitada. O campo não existe na coleção: o Payload não o grava.
  */
 export const requireCurrentPassword: CollectionBeforeOperationHook = async ({
@@ -37,7 +37,8 @@ export const requireCurrentPassword: CollectionBeforeOperationHook = async ({
     salt?: string
   }>({ collection: 'users', where: { id: { equals: req.user.id } }, req })
   if (!self) return args
-  await limitPayloadRequest(req, 'loginEmail', normalizeEmail(self.email))
+  const limitKey = normalizeEmail(self.email)
+  await limitPayloadRequest(req, 'loginEmail', limitKey)
   if (typeof current !== 'string' || !(await passwordMatches(self, current))) {
     throw new ValidationError(
       {
@@ -49,5 +50,6 @@ export const requireCurrentPassword: CollectionBeforeOperationHook = async ({
       req.t,
     )
   }
+  if (req.headers) await refundLimit(req.payload, 'loginEmail', req.headers, limitKey)
   return args
 }

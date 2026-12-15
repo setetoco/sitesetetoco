@@ -1,12 +1,13 @@
 import { type Payload, ValidationError } from 'payload'
 
-import { brand } from '@/lib/brand'
+import { brand, whatsappUrl } from '@/lib/brand'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 
 import {
   type Account,
   accountByEmail,
   CODE_MINUTES,
+  DO_NOT_SHARE,
   normalizeEmail,
   withReservedEmail,
 } from './account'
@@ -25,7 +26,7 @@ const emailTaken = (error: unknown) =>
   ) === true
 
 /** Textos dos e-mails da troca (texto puro, nada do que a pessoa digitou além do endereço). */
-const EMAIL_CHANGE_EMAILS = {
+export const EMAIL_CHANGE_EMAILS = {
   code: (code: string) => ({
     subject: `${brand.name}: código para trocar o e-mail da conta`,
     text: [
@@ -35,17 +36,25 @@ const EMAIL_CHANGE_EMAILS = {
       '',
       code,
       '',
-      `Ele vale por ${CODE_MINUTES} minutos. Se não foi você que pediu, ignore este e-mail.`,
+      `Ele é válido por ${CODE_MINUTES} minutos. ${DO_NOT_SHARE}`,
+      '',
+      'Se não foi você que pediu, ignore este e-mail.',
     ].join('\n'),
   }),
-  changed: (serverURL: string) => ({
+  /**
+   * Onde pedir ajuda (D-0052): o WhatsApp da loja, só quando há número real (`brand.whatsapp`;
+   * sem ele, o site não mostra WhatsApp nenhum, e o e-mail não o promete).
+   */
+  changed: (serverURL: string, whatsapp: string | null = whatsappUrl()) => ({
     subject: `${brand.name}: o e-mail da sua conta foi trocado`,
     text: [
       'Olá.',
       '',
       `O e-mail da sua conta na ${brand.name} foi trocado. Este endereço não recebe mais os e-mails da conta.`,
       '',
-      `Se não foi você, fale com a loja: ${serverURL}`,
+      whatsapp
+        ? `Se não foi você, fale agora com o atendimento da loja pelo WhatsApp: ${whatsapp}`
+        : `Se não foi você, fale agora com o atendimento da loja: ${serverURL}`,
     ].join('\n'),
   }),
 } as const
@@ -118,6 +127,8 @@ export async function confirmEmailChange(
   payload: Payload,
   userID: Account['id'],
   code: string,
+  /** A sessão de quem confirma (`_sid`): a única que segue entrada (D-0052, P-1164). */
+  keepSession: string | undefined,
   now = Date.now(),
 ): Promise<{ previousEmail: string } | false> {
   const account = await byID(payload, userID)
@@ -164,12 +175,14 @@ export async function confirmEmailChange(
       where: {
         and: [{ id: { equals: account.id } }, { 'emailChange.hash': { equals: pending.hash } }],
       },
-      // O link do "esqueci a senha" que foi ao e-mail antigo deixa de valer.
+      // O link do "esqueci a senha" que foi ao e-mail antigo deixa de valer, e os outros aparelhos
+      // saem da conta (D-0052): como na troca da senha, só quem trocou segue entrado.
       data: {
         email: pending.email,
         emailChange: NO_CHANGE,
         resetPasswordToken: null,
         resetPasswordExpiration: null,
+        sessions: (account.sessions ?? []).filter((session) => session.id === keepSession),
       },
       req,
     })

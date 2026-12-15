@@ -8,13 +8,14 @@ import { cpfSchema } from '@/lib/brFields'
 import { contactSchema, deliverySchema, emailSchema } from '@/lib/checkout/contract'
 
 import type { CheckoutData } from '../CheckoutState'
+import { DELIVERY_COPY } from '../deliveryCopy'
 
 // Os campos do formulário da Entrega: textos, esquema, rótulos, ordem e valores iniciais.
 
 /** O número de quem marca "Sem número" (o contrato aceita; a etiqueta sai com ele). */
 const NO_NUMBER = 'S/N'
 
-const ACCOUNT_HINT = 'É o e-mail da sua conta e não muda aqui.'
+const ACCOUNT_HINT = DELIVERY_COPY.accountHint
 
 const CEP_SEARCH_URL = 'https://buscacepinter.correios.com.br/app/endereco/index.php'
 

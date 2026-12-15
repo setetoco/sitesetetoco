@@ -35,7 +35,7 @@ O 1º admin nasce no banco vazio: o primeiro usuário criado vira admin (`ensure
 
 | Caso | Como é |
 | --- | --- |
-| Troca da própria senha | `PATCH /api/users/<id>`; só o admin ou a dona da conta. A cliente manda também `currentPassword` (a senha atual; o admin não). Um estranho leva 403 do acesso, sem saber nada da regra. O Payload encerra as outras sessões da conta |
+| Troca da própria senha | `PATCH /api/users/<id>`; só o admin ou a dona da conta. A cliente manda também `currentPassword` (a senha atual; o admin não). Um estranho leva 403 do acesso, sem saber nada da regra. O Payload encerra as outras sessões da conta; a troca do e-mail confirmada também (`confirmEmailChange`, D-0052) |
 | Troca em lote (`PATCH /api/users` sem id) | Vale a regra do painel (15) para quem for; a cliente só alcança a própria conta (`adminOrSelf`) |
 | "Esqueci a senha" | Tela `/forgot-password`, limite por IP (`forgotPassword`), resposta igual para e-mail com ou sem conta, trabalho depois da resposta. Cota por endereço (`QUOTA_RULES` em `src/lib/auth/account.ts`), própria (o cadastro e o "reenviar" não a gastam): sem teto no dia (um teto deixaria qualquer pessoa tirar o link da dona por 24 horas) e a espera dobra a cada e-mail (1, 2, 4... minutos, até 1 hora). Cada pedido troca o token: só o link mais novo vale. O e-mail é em português e o link (1 hora) leva à tela de nova senha da loja, `/reset-password#token=<token>`, também para o admin (`src/lib/auth/passwordReset.ts`; a tela é do passo 3.6 do checkout). O e-mail sai pelo Resend; sem domínio verificado, só chega ao e-mail da conta do Resend ([Resend](../06-integracoes/resend.md)). A senha nova pelo link confirma o e-mail da conta por confirmar (o link chegou ao e-mail; `refuseUnconfirmedEmail`) |
 

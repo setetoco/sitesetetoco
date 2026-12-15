@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { LOGOUT_COPY, LogoutPage } from '@/app/(app)/logout/LogoutPage'
+import { requestSignOut, takeSignOutRequest } from '@/components/Account/useSignOut'
 import { axeViolations } from '../helpers/axe'
 
 /**
@@ -29,6 +30,7 @@ beforeEach(() => {
   shell.logout.mockReset()
   shell.clearSession.mockReset()
   shell.user = null
+  takeSignOutRequest()
   sessionStorage.clear()
   localStorage.clear()
   sessionStorage.setItem('checkout', CHECKOUT)
@@ -48,13 +50,18 @@ const deviceDataKept = () => {
   expect(sessionStorage.getItem('checkout')).toBe(CHECKOUT)
   expect(localStorage.getItem('frete')).toBe(FRETE)
 }
+/** O "Sair" do menu da conta: pede a saída e abre a tela, que sai sozinha. */
+const leaveFromMenu = () => {
+  requestSignOut()
+  return render(<LogoutPage />)
+}
 const nextLinks = () =>
   screen.queryAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])
 
 describe('LogoutPage', () => {
   test('o título e a região viva desde o 1º render; enquanto sai, "Saindo…"', () => {
     shell.logout.mockImplementation(() => new Promise(() => {}))
-    render(<LogoutPage />)
+    leaveFromMenu()
     expect(screen.getByRole('heading', { level: 1, name: LOGOUT_COPY.title })).toBeTruthy()
     expect(status()).toBe(LOGOUT_COPY.leaving)
     expect(nextLinks()).toEqual([])
@@ -62,7 +69,7 @@ describe('LogoutPage', () => {
 
   test('saiu: o aviso, os dados do aparelho saem e os caminhos seguintes (vitrine e entrar)', async () => {
     shell.logout.mockResolvedValue('signedOut')
-    render(<LogoutPage />)
+    leaveFromMenu()
     await settle()
     expect(status()).toBe(LOGOUT_COPY.signedOut)
     deviceDataGone()
@@ -74,7 +81,7 @@ describe('LogoutPage', () => {
 
   test('já tinha saído (visitante): o aviso dele, e o carrinho do visitante fica', async () => {
     shell.logout.mockResolvedValue('alreadyOut')
-    render(<LogoutPage />)
+    leaveFromMenu()
     await settle()
     expect(status()).toBe(LOGOUT_COPY.alreadyOut)
     deviceDataKept()
@@ -83,7 +90,7 @@ describe('LogoutPage', () => {
   test('já tinha saído com a conta ainda na tela (venceu, saiu noutra aba): os dados saem', async () => {
     shell.user = { id: 9 }
     shell.logout.mockResolvedValue('alreadyOut')
-    render(<LogoutPage />)
+    leaveFromMenu()
     await settle()
     expect(status()).toBe(LOGOUT_COPY.alreadyOut)
     deviceDataGone()
@@ -91,7 +98,7 @@ describe('LogoutPage', () => {
 
   test('não saiu (rede ou servidor): nada sai do aparelho; "Tentar de novo" sai', async () => {
     shell.logout.mockRejectedValueOnce(new TypeError('Failed to fetch'))
-    render(<LogoutPage />)
+    leaveFromMenu()
     await settle()
     expect(status()).toBe(LOGOUT_COPY.failed)
     deviceDataKept()
@@ -108,6 +115,7 @@ describe('LogoutPage', () => {
   // No `next dev` o efeito roda 2 vezes: a 2ª saída diria "já tinha saído".
   test('no StrictMode sai uma vez só', async () => {
     shell.logout.mockResolvedValue('signedOut')
+    requestSignOut()
     render(
       <StrictMode>
         <LogoutPage />
@@ -123,6 +131,42 @@ describe('LogoutPage', () => {
     ['não saiu', () => shell.logout.mockRejectedValue(new Error('503'))],
   ])('acessibilidade (axe): %s', async (_, setup) => {
     setup()
+    const { container } = leaveFromMenu()
+    await settle()
+    expect(await axeViolations(container)).toEqual([])
+  })
+
+  // D-0052 (lote da parte 3, D4): aberta por um link (outro site, favorito, endereço digitado),
+  // a tela não sai sozinha: pergunta, e sai só com o clique.
+  test('aberta por link: pergunta, não sai; "Sair da conta" sai', async () => {
+    shell.logout.mockResolvedValue('signedOut')
+    render(<LogoutPage />)
+    await settle()
+    expect(shell.logout).not.toHaveBeenCalled()
+    expect(screen.getByText(LOGOUT_COPY.ask)).toBeTruthy()
+    expect(status()).toBe('')
+    deviceDataKept()
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: LOGOUT_COPY.confirm })),
+    )
+    await settle()
+    expect(shell.logout).toHaveBeenCalledTimes(1)
+    expect(status()).toBe(LOGOUT_COPY.signedOut)
+    deviceDataGone()
+  })
+
+  test('o pedido do menu vale uma vez: a tela aberta de novo pergunta', async () => {
+    shell.logout.mockResolvedValue('signedOut')
+    leaveFromMenu()
+    await settle()
+    cleanup()
+    render(<LogoutPage />)
+    await settle()
+    expect(shell.logout).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: LOGOUT_COPY.confirm })).toBeTruthy()
+  })
+
+  test('acessibilidade (axe): a pergunta', async () => {
     const { container } = render(<LogoutPage />)
     await settle()
     expect(await axeViolations(container)).toEqual([])

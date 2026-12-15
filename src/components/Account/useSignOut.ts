@@ -15,6 +15,21 @@ import { useAuth } from '@/providers/Auth'
  * aba e o CEP do frete. O visitante que abriu /logout (`alreadyOut` sem conta na tela) não perde
  * o carrinho dele. Rede ou servidor fora: lança, e nada sai (a conta continua entrada).
  */
+/**
+ * O pedido de sair feito pelo "Sair" do menu da conta (D-0052): na memória da aba, que outro site
+ * não alcança. A tela /logout aberta com o pedido sai sozinha; sem ele (um link de fora, um
+ * favorito), pergunta e sai só com o clique. Vale uma vez.
+ */
+let signOutRequested = false
+export function requestSignOut() {
+  signOutRequested = true
+}
+export function takeSignOutRequest(): boolean {
+  const requested = signOutRequested
+  signOutRequested = false
+  return requested
+}
+
 export function useSignOut(): () => Promise<'signedOut' | 'alreadyOut'> {
   const { logout, user } = useAuth()
   const { clearSession } = useEcommerce()

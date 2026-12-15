@@ -165,7 +165,7 @@ test.describe('Frontend', () => {
     await page.goto(`${baseURL}/account`)
 
     const heading = page.locator('h1').first()
-    await expect(heading).toHaveText('Account settings')
+    await expect(heading).toHaveText('Minha conta')
   })
 
   test('authenticated users can update their name', async ({ page }) => {
@@ -177,10 +177,10 @@ test.describe('Frontend', () => {
     await page.goto(`${baseURL}/account`)
 
     const heading = page.locator('h1').first()
-    await expect(heading).toHaveText('Account settings')
+    await expect(heading).toHaveText('Minha conta')
     await me
 
-    const nameInput = page.locator('input[name="name"]')
+    const nameInput = page.getByRole('main').getByLabel('Nome completo', { exact: true })
     const newName = `Test User`
     await expectHydrated(nameInput)
     await expect(async () => {
@@ -188,10 +188,9 @@ test.describe('Frontend', () => {
       await expect(nameInput).toHaveValue(newName, { timeout: 1_000 })
     }).toPass()
 
-    const updateButton = await page.getByRole('button', { name: 'Update Account' })
-    await updateButton.click()
+    await page.getByRole('main').getByRole('button', { name: 'Salvar nome' }).click()
 
-    const successMessage = page.getByText('Conta atualizada.')
+    const successMessage = page.getByText('Nome salvo.')
     await expect(successMessage).toBeVisible()
   })
 
@@ -499,7 +498,9 @@ test.describe('Frontend', () => {
   }
 
   async function logoutAndExpectSuccess(page: Page) {
+    // Aberta pelo endereço, a tela pergunta (D-0052): sai com o clique.
     await page.goto(`${baseURL}/logout`)
+    await page.getByRole('main').getByRole('button', { name: 'Sair da conta' }).click()
     // Saiu agora ou já estava fora (o 1º passo de um teste): os dois são sucesso.
     await expect(page.getByRole('main').getByRole('status')).toHaveText(
       /^Você (saiu|já tinha saído) da sua conta\.$/,
@@ -515,7 +516,8 @@ test.describe('Frontend', () => {
     await main.getByLabel('E-mail', { exact: true }).fill(email)
     await main.getByLabel('Senha', { exact: true }).fill(password)
     await submitButton.click()
-    await page.waitForURL(/\/account/)
+    // Sem destino, o admin vai ao painel e a cliente à conta (`destination.ts`, passo 3.6.2).
+    await page.waitForURL(email === adminEmail ? /\/admin/ : /\/account/)
   }
 
   async function addToCartAndConfirm(

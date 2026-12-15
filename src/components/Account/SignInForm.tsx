@@ -25,11 +25,11 @@ export const SIGN_IN_COPY = {
   emailRequired: 'Informe o seu e-mail.',
   passwordRequired: 'Informe a sua senha.',
   submit: 'Entrar',
-  forgot: 'Esqueci a senha',
+  forgot: 'Esqueci minha senha',
   noAccount: 'Ainda não tem conta?',
   signUp: 'Criar conta',
   unconfirmed:
-    'Criou a conta e não confirmou o e-mail? Cadastre-se de novo com o mesmo e-mail: enviamos um código novo.',
+    'Criou a conta e não confirmou o e-mail? Faça o cadastro de novo com o mesmo e-mail e enviaremos um novo código.',
 } as const
 
 type Values = { email: string; password: string }

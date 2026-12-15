@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { CheckoutStateProvider } from '@/components/Checkout/CheckoutState'
 import { DeliveryStep } from '@/components/Checkout/DeliveryStep'
+import { DELIVERY_COPY } from '@/components/Checkout/deliveryCopy'
 import type { CartLineData } from '@/lib/cart/lines'
 
 /**
@@ -162,6 +163,13 @@ describe('DeliveryStep — pela guarda', () => {
     expect(deliveryForm()).toBeNull()
     expect(form.mounts).toEqual([])
     expect(summary()).toBeNull()
+  })
+
+  // e2e do PC (P-1174): o formulário só monta com login, e com ele o e-mail traz a dica da conta;
+  // sem a dica no esqueleto, a página pulava uma linha ao chegar.
+  test('o esqueleto guarda a linha da dica do e-mail da conta', () => {
+    renderStep()
+    expect(skeleton()!.textContent).toContain(DELIVERY_COPY.accountHint)
   })
 
   test('error: o aviso do carrinho que não chegou, dito ao leitor de tela, sem formulário nem resumo', async () => {

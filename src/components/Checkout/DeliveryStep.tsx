@@ -94,7 +94,8 @@ function DeliverySkeleton() {
         <div className={cn(FORM_CELL, 'flex flex-col gap-4.5')}>
           <SkeletonCard intro={COPY.identification}>
             <div className="grid gap-3.5 sm:grid-cols-2">
-              <SkeletonField className="sm:col-span-2" />
+              {/* o e-mail da conta, com a dica dela (o formulário só monta com login) */}
+              <SkeletonField className="sm:col-span-2" hint={COPY.accountHint} />
               <SkeletonField className="sm:col-span-2" />
               <SkeletonField hint={COPY.phoneHint} />
               <SkeletonField hint={COPY.cpfHint} />

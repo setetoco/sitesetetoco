@@ -20,12 +20,7 @@ export const AccountTitle = forwardRef<
   { as: TitleLevel; children: React.ReactNode; className?: string; id?: string }
 >(function AccountTitle({ as: Tag, children, className, id }, ref) {
   return (
-    <Tag
-      ref={ref}
-      id={id}
-      tabIndex={-1}
-      className={cn(TITLE_CLASS[Tag], 'outline-none', className)}
-    >
+    <Tag ref={ref} id={id} tabIndex={-1} className={cn(TITLE_CLASS[Tag], className)}>
       {children}
     </Tag>
   )

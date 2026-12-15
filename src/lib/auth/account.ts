@@ -23,7 +23,7 @@ export const normalizeEmail = (email: string) => email.toLowerCase().trim()
 /** A conta com os campos internos (lidos direto no banco; a API nunca os mostra). */
 export type Account = Pick<
   User,
-  'id' | 'email' | 'emailUnconfirmed' | 'emailCode' | 'emailChange' | 'passwordReset'
+  'id' | 'email' | 'emailUnconfirmed' | 'emailCode' | 'emailChange' | 'passwordReset' | 'sessions'
 > & {
   hash?: string | null
   salt?: string | null
@@ -134,6 +134,9 @@ export const CODE_MINUTES = CODE_TTL_MS / 60_000
  * Textos dos e-mails da conta: texto puro e nada do que a pessoa digitou (nem o nome), para o
  * cadastro não servir de envio de texto de terceiros pela loja.
  */
+/** O aviso contra golpe dos e-mails com código (D-0052): quem rouba conta pede o código fingindo ser a loja. */
+export const DO_NOT_SHARE = `Não compartilhe este código com ninguém: a ${brand.name} nunca pede código por telefone, WhatsApp ou e-mail.`
+
 const ACCOUNT_EMAILS = {
   code: (code: string) => ({
     subject: `${brand.name}: código para confirmar o seu e-mail`,
@@ -144,7 +147,9 @@ const ACCOUNT_EMAILS = {
       '',
       code,
       '',
-      `Ele vale por ${CODE_MINUTES} minutos. Se não foi você que criou a conta, ignore este e-mail.`,
+      `Ele é válido por ${CODE_MINUTES} minutos. ${DO_NOT_SHARE}`,
+      '',
+      'Se não foi você que criou a conta, ignore este e-mail.',
     ].join('\n'),
   }),
   alreadyHasAccount: (serverURL: string) => ({

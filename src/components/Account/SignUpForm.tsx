@@ -33,23 +33,66 @@ export const SIGN_UP_COPY = {
   signIn: 'Entrar',
   codeTitle: 'Confirme o seu e-mail',
   codeIntro: (email: string) =>
-    `Enviamos um e-mail para ${email}. Se a conta é nova, ele traz um código de 6 números, que vale por 15 minutos. Se o e-mail já tem conta, ele explica como entrar.`,
+    `Enviamos um e-mail para ${email}. Se a conta é nova, ele traz um código de 6 números, válido por 15 minutos. Se o e-mail já tem conta, ele explica como entrar.`,
   code: 'Código',
   codeRequired: 'Informe o código de 6 números.',
   codeFormat: 'O código tem 6 números.',
   confirm: 'Confirmar e entrar',
-  resend: 'Enviar outro código',
+  resend: 'Reenviar código',
   // Neutro: dentro de 1 minuto do último envio, nada sai (a resposta é a mesma).
   resent:
-    'Se já passou 1 minuto do último envio, um código novo chega em instantes, e só ele vale.',
-  changeEmail: 'Trocar o e-mail',
-  wrongCode: 'Código incorreto ou vencido. Confira o código ou peça outro.',
+    'Se já passou 1 minuto do último envio, um novo código chega em instantes. Só o último código vale.',
+  changeEmail: 'Corrigir o e-mail',
+  wrongCode: 'Código incorreto ou expirado. Confira o código ou peça um novo.',
+  passwordWait:
+    'Para mudar a senha, espere 1 minuto e envie de novo. O código que você recebeu vale só com a senha anterior.',
 } as const
+
+/**
+ * Intervalo entre dois e-mails da conta para o mesmo endereço (`CODE_RESEND_INTERVAL_MS` do
+ * servidor, em `src/lib/auth/emailCode.ts`, que a tela não importa: ele usa `node:crypto`).
+ */
+export const RESEND_INTERVAL_MS = 60_000
 
 const CODE = /^\d{6}$/
 
 type Values = { name: string; email: string; password: string }
 type Sent = { name: string; email: string; password: string }
+/**
+ * Os e-mails do cadastro que o servidor mandou nesta aba, por endereço (o `normalizeEmail` do
+ * servidor): a senha que vale com o código e a hora do envio. Na memória do módulo, não no
+ * componente: o bloco da conta do checkout desmonta o formulário ao trocar de vista. Segue a
+ * regra do servidor: dentro de 1 minuto do último envio, ele não manda nem troca a senha.
+ */
+const sends = new Map<string, { password: string; at: number }>()
+const addressKey = (email: string) => email.trim().toLowerCase()
+
+/** Para os testes: esquece os envios. */
+export function resetSignUpSends() {
+  sends.clear()
+}
+
+/** Um pedido aceito (cadastro ou "Reenviar código"): conta como envio só fora do minuto. */
+function recordSend(email: string, password: string) {
+  const key = addressKey(email)
+  const previous = sends.get(key)
+  const now = Date.now()
+  if (previous && now - previous.at < RESEND_INTERVAL_MS) return
+  sends.set(key, { password, at: now })
+}
+
+/**
+ * O mesmo endereço com outra senha antes de 1 minuto do último envio: o servidor não manda código
+ * novo nem troca a senha (D-0052, P-1166).
+ */
+function tooSoonForNewPassword(email: string, password: string) {
+  const previous = sends.get(addressKey(email))
+  return (
+    previous !== undefined &&
+    previous.password !== password &&
+    Date.now() - previous.at < RESEND_INTERVAL_MS
+  )
+}
 
 type Props = {
   redirect: string
@@ -66,8 +109,8 @@ type Props = {
  */
 export function SignUpForm({ redirect, titleAs, links, idPrefix = 'cadastro' }: Props) {
   const [sent, setSent] = useState<Sent | null>(null)
-  // "Trocar o e-mail": o formulário volta com o que a cliente digitou. A senha volta também: o mesmo
-  // e-mail por confirmar, cadastrado de novo em 1 minuto, guarda a senha de antes (P-1166).
+  // "Corrigir o e-mail": o formulário volta com o que a cliente digitou. A senha volta também: o
+  // mesmo e-mail por confirmar, cadastrado de novo em 1 minuto, guarda a senha de antes (P-1166).
   const [previous, setPrevious] = useState<Sent | null>(null)
   if (sent)
     return (
@@ -80,6 +123,7 @@ export function SignUpForm({ redirect, titleAs, links, idPrefix = 'cadastro' }: 
           setPrevious(sent)
           setSent(null)
         }}
+        onResent={() => recordSend(sent.email, sent.password)}
       />
     )
   return (
@@ -88,7 +132,10 @@ export function SignUpForm({ redirect, titleAs, links, idPrefix = 'cadastro' }: 
       links={links}
       idPrefix={idPrefix}
       initial={previous}
-      onSent={setSent}
+      onSent={(next) => {
+        recordSend(next.email, next.password)
+        setSent(next)
+      }}
     />
   )
 }
@@ -129,6 +176,9 @@ function DetailsStep({
 
   const onSubmit = async ({ name, email, password }: Values) => {
     setFailure('')
+    // Outra senha cedo demais: avisa, sem mandar.
+    if (tooSoonForNewPassword(email, password))
+      return setError('password', { message: SIGN_UP_COPY.passwordWait })
     const outcome = await postAccount('/conta/cadastro', {
       name: name.trim(),
       email: email.trim(),
@@ -209,12 +259,15 @@ function CodeStep({
   titleAs,
   idPrefix,
   onBack,
+  onResent,
 }: {
   sent: Sent
   redirect: string
   titleAs: TitleLevel
   idPrefix: string
   onBack: () => void
+  /** O "Reenviar código" pediu um e-mail: o minuto entre envios recomeça. */
+  onResent: () => void
 }) {
   const { login } = useAuth()
   const finish = useFinishSignIn()
@@ -268,8 +321,10 @@ function CodeStep({
     setInfo('')
     const outcome = await postAccount('/conta/reenviar', { email: sent.email })
     setResending(false)
-    if (outcome.ok) setInfo(SIGN_UP_COPY.resent)
-    else setFailure(outcome.message)
+    if (outcome.ok) {
+      onResent()
+      setInfo(SIGN_UP_COPY.resent)
+    } else setFailure(outcome.message)
   }
 
   const summary = errors.code ? [{ fieldId: codeID, message: errors.code.message ?? '' }] : []

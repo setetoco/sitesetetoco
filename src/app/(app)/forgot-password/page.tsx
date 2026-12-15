@@ -16,5 +16,5 @@ export default function ForgotPasswordPage() {
 export const metadata: Metadata = {
   // Página pessoal: fora do Google.
   robots: NOINDEX,
-  title: 'Esqueci a senha',
+  title: 'Esqueci minha senha',
 }

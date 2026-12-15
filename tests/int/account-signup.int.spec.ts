@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vite
 import { POST as signupRoute } from '@/app/(app)/conta/cadastro/route'
 import { POST as codeRoute } from '@/app/(app)/conta/codigo/route'
 import { POST as resendRoute } from '@/app/(app)/conta/reenviar/route'
+import { DO_NOT_SHARE } from '@/lib/auth/account'
 import { ACCOUNT_MESSAGES } from '@/lib/auth/accountRoute'
 import {
   ACCOUNT_EMAIL_WINDOW_MS,
@@ -157,6 +158,9 @@ describe('cadastro (POST /conta/cadastro)', () => {
     // digitou no e-mail (o cadastro não manda texto de terceiros pela loja).
     expect(mails[0]!.subject).not.toContain(code)
     expect(JSON.stringify(mails[0])).not.toContain('Maria')
+    // O aviso contra golpe (D-0052).
+    expect(mails[0]!.text).toContain(DO_NOT_SHARE)
+    expect(DO_NOT_SHARE).toMatch(/^Não compartilhe este código com ninguém/)
     // Só o resumo no banco, nunca o código.
     expect(user!.emailCode?.hash).toBeTruthy()
     expect(JSON.stringify(user)).not.toContain(`"${code}"`)

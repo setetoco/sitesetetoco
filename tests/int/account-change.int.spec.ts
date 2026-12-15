@@ -7,6 +7,8 @@ import { POST as changeRoute } from '@/app/(app)/conta/email/route'
 import { POST as signupRoute } from '@/app/(app)/conta/cadastro/route'
 import { POST as changeCodeRoute } from '@/app/(app)/conta/email/codigo/route'
 import { CURRENT_PASSWORD_WRONG } from '@/collections/Users/hooks/requireCurrentPassword'
+import { DO_NOT_SHARE } from '@/lib/auth/account'
+import { EMAIL_CHANGE_EMAILS } from '@/lib/auth/emailChange'
 import { ACCOUNT_MESSAGES } from '@/lib/auth/accountRoute'
 import { CODE_MAX_ATTEMPTS, CODE_RESEND_INTERVAL_MS } from '@/lib/auth/emailCode'
 import { LIMITS, resetRateLimiters, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
@@ -170,6 +172,34 @@ describe('troca de senha pela conta (PATCH /api/users/:id)', () => {
     expect((await me(token))?.id).toBe(id)
   })
 
+  // D-0052 (lote da parte 3, D1; P-1164): trocado o e-mail, só o aparelho que trocou segue
+  // entrado, como na troca da senha (OWASP ASVS 5, V7.4.3).
+  // Revisão do lote (D-0052): o e-mail só fala de WhatsApp quando a loja tem número real.
+  test('o aviso da troca: o WhatsApp só com número real; sem ele, o site', () => {
+    const site = 'https://loja.example'
+    const none = EMAIL_CHANGE_EMAILS.changed(site, null).text
+    expect(none).toContain(`fale agora com o atendimento da loja: ${site}`)
+    expect(none).not.toContain('WhatsApp')
+    const wa = 'https://wa.me/5521999990000'
+    expect(EMAIL_CHANGE_EMAILS.changed(site, wa).text).toContain(
+      `fale agora com o atendimento da loja pelo WhatsApp: ${wa}`,
+    )
+  })
+
+  test('trocado o e-mail, a sessão de outro aparelho sai; a de quem trocou segue', async () => {
+    const { id, email, token } = await customer()
+    const { token: other } = await (await login(email, PASSWORD)).json()
+    const me = async (t: string) => (await (await api('GET', '/me', undefined, t)).json()).user
+    expect((await me(other))?.id).toBe(id)
+    const next = freshEmail()
+    catchMail()
+    expect((await askChange({ email: next, password: PASSWORD }, token)).status).toBe(200)
+    expect((await confirmChange(codeIn(mails[0])!, token)).status).toBe(200)
+    expect(await me(other)).toBeNull()
+    expect((await me(token))?.id).toBe(id)
+    expect((await me(token))?.email).toBe(next)
+  })
+
   test('sem trocar a senha, nada é pedido (o nome muda)', async () => {
     const { id, token } = await customer()
     expect((await api('PATCH', `/${id}`, { name: 'Ana Maria' }, token)).status).toBe(200)
@@ -187,6 +217,22 @@ describe('troca de senha pela conta (PATCH /api/users/:id)', () => {
       200,
     )
     expect((await login(email, 'senha-nova-da-ana-1')).status).toBe(200)
+  })
+
+  // D-0052 (lote da parte 3, D3; P-1173): só a senha atual errada gasta o limite do login da
+  // conta; a troca legítima, com a senha certa, devolve o que gastou.
+  test('a troca com a senha atual certa não gasta o limite do login da conta', async () => {
+    const { id, email, token } = await customer()
+    vi.stubEnv('RATE_LIMITS_OFF', '0')
+    const ip = freshIp()
+    let current = PASSWORD
+    for (let i = 0; i <= LIMITS.loginEmail.points; i++) {
+      const next = `senha-nova-da-ana-${i}`
+      const body = { password: next, currentPassword: current }
+      expect((await api('PATCH', `/${id}`, body, token, ip)).status).toBe(200)
+      current = next
+    }
+    expect((await login(email, current, ip)).status).toBe(200)
   })
 
   test('cada tentativa gasta o limite do login da conta: adivinhar a senha atual por aqui para', async () => {
@@ -233,6 +279,8 @@ describe('troca de e-mail (POST /conta/email e /conta/email/codigo)', () => {
     expect(await res.json()).toEqual({ ok: true })
     expect(mails).toHaveLength(1)
     expect(mails[0]!.to).toBe(next)
+    // O aviso contra golpe (D-0052).
+    expect(mails[0]!.text).toContain(DO_NOT_SHARE)
     expect((await byEmail(email))?.id).toBe(id)
     const ok = await confirmChange(codeIn(mails[0])!, token)
     expect(ok.status).toBe(200)
@@ -240,6 +288,8 @@ describe('troca de e-mail (POST /conta/email e /conta/email/codigo)', () => {
     expect(await byEmail(email)).toBeNull()
     expect(mails[1]).toMatchObject({ to: email })
     expect(codeIn(mails[1])).toBeUndefined()
+    // Diz onde pedir ajuda: o atendimento da loja (D-0052).
+    expect(mails[1]!.text).toContain('fale agora com o atendimento da loja')
     expect((await login(next, PASSWORD)).status).toBe(200)
     // O código é gasto.
     expect((await confirmChange(codeIn(mails[0])!, token)).status).toBe(400)
@@ -381,6 +431,29 @@ describe('troca de e-mail (POST /conta/email e /conta/email/codigo)', () => {
     expect((await confirmChange(codeIn(mails[0])!, token)).status).toBe(503)
     expect((await byEmail(next))?.id).toBe(squatter.id)
     expect((await byEmail(email))?.id).toBe(id)
+  })
+
+  test('o pedido com a senha atual certa não gasta o limite do login da conta (D-0052)', async () => {
+    const { email, token } = await customer()
+    vi.stubEnv('RATE_LIMITS_OFF', '0')
+    const ip = freshIp()
+    catchMail()
+    const ask = () =>
+      changeRoute(
+        new Request('http://localhost:3000/conta/email', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-forwarded-for': ip,
+            Authorization: `JWT ${token}`,
+          },
+          body: JSON.stringify({ email: freshEmail(), password: PASSWORD }),
+        }),
+      )
+    // Até o limite da própria troca (`emailChange`, por IP); o do login da conta fica inteiro.
+    for (let i = 0; i < LIMITS.emailChange.points - 1; i++) expect((await ask()).status).toBe(200)
+    for (let i = 0; i < LIMITS.loginEmail.points; i++)
+      expect((await login(email, PASSWORD, ip)).status).toBe(200)
   })
 
   test('cada senha atual errada gasta o limite do login da conta: adivinhar por aqui para', async () => {

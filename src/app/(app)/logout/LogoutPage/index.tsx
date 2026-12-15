@@ -3,12 +3,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 
 import { AccountLinkTo, AccountStatus, AccountTitle } from '@/components/Account/parts'
-import { useSignOut } from '@/components/Account/useSignOut'
+import { takeSignOutRequest, useSignOut } from '@/components/Account/useSignOut'
 import { Button } from '@/components/ui/button'
 
 /** Textos para a cliente (lote da parte 3, para o dono). */
 export const LOGOUT_COPY = {
   title: 'Sair da conta',
+  ask: 'Quer sair da sua conta neste aparelho?',
+  confirm: 'Sair da conta',
   leaving: 'Saindo da sua conta…',
   signedOut: 'Você saiu da sua conta.',
   alreadyOut: 'Você já tinha saído da sua conta.',
@@ -18,16 +20,18 @@ export const LOGOUT_COPY = {
   signIn: 'Entrar de novo',
 } as const
 
-type State = 'leaving' | 'signedOut' | 'alreadyOut' | 'failed'
+type State = 'opening' | 'ask' | 'leaving' | 'signedOut' | 'alreadyOut' | 'failed'
 
 /**
- * A tela de saída (P-1143, P-1317): sai ao abrir (`useSignOut`, uma vez, também no StrictMode do
- * `next dev`) e diz o que houve numa região viva desde o 1º render: saiu, já tinha saído, ou não
- * saiu (rede, servidor), com "Tentar de novo". Depois de sair, a vitrine ou entrar de novo.
+ * A tela de saída (P-1143, P-1317, D-0052). Aberta pelo "Sair" do menu da conta
+ * (`requestSignOut`), sai ao abrir (`useSignOut`, uma vez, também no StrictMode do `next dev`);
+ * aberta por um link (outro site, favorito), pergunta e sai só com o clique. Diz o que houve numa
+ * região viva desde o 1º render: saiu, já tinha saído, ou não saiu (rede, servidor), com "Tentar
+ * de novo". Depois de sair, a vitrine ou entrar de novo.
  */
 export const LogoutPage: React.FC = () => {
   const signOut = useSignOut()
-  const [state, setState] = useState<State>('leaving')
+  const [state, setState] = useState<State>('opening')
   const started = useRef(false)
 
   const leave = useCallback(() => {
@@ -35,17 +39,35 @@ export const LogoutPage: React.FC = () => {
     signOut().then(setState, () => setState('failed'))
   }, [signOut])
 
+  // Ao abrir, uma vez: o pedido do menu sai; sem ele, pergunta. O pedido mora na memória da aba
+  // (`takeSignOutRequest`), lida no efeito: no 1º render do servidor ela não existe.
+  const open = useCallback(() => {
+    if (takeSignOutRequest()) leave()
+    else setState('ask')
+  }, [leave])
+
   useEffect(() => {
     if (started.current) return
     started.current = true
-    leave()
-  }, [leave])
+    open()
+  }, [open])
 
   const done = state === 'signedOut' || state === 'alreadyOut'
   return (
     <div className="flex flex-col gap-4">
       <AccountTitle as="h1">{LOGOUT_COPY.title}</AccountTitle>
-      <AccountStatus message={LOGOUT_COPY[state]} tone={state === 'failed' ? 'error' : 'info'} />
+      <AccountStatus
+        message={state === 'opening' || state === 'ask' ? '' : LOGOUT_COPY[state]}
+        tone={state === 'failed' ? 'error' : 'info'}
+      />
+      {state === 'ask' ? (
+        <div className="flex flex-col items-start gap-4">
+          <p>{LOGOUT_COPY.ask}</p>
+          <Button type="button" variant="primary" size="md" onClick={leave}>
+            {LOGOUT_COPY.confirm}
+          </Button>
+        </div>
+      ) : null}
       {state === 'failed' ? (
         <div>
           <Button type="button" variant="primary" size="md" onClick={leave}>

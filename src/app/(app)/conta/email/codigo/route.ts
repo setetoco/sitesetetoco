@@ -25,7 +25,10 @@ export async function POST(request: Request): Promise<Response> {
     const payload = await getPayload({ config: configPromise })
     const { user } = await payload.auth({ headers: request.headers })
     if (!user) return accountFail(401, ACCOUNT_MESSAGES.login)
-    const changed = await confirmEmailChange(payload, user.id, body.code)
+    // A sessão deste aparelho: a estratégia do JWT do Payload a põe em `_sid` (fora dos tipos).
+    const sid = (user as { _sid?: unknown })._sid
+    const keep = typeof sid === 'string' ? sid : undefined
+    const changed = await confirmEmailChange(payload, user.id, body.code, keep)
     if (!changed) return accountFail(400, ACCOUNT_MESSAGES.wrongCode)
     await afterResponse(() => noticeEmailChanged(payload, changed.previousEmail, user.id))
     return accountOk()

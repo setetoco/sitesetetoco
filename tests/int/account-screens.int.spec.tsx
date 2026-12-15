@@ -8,7 +8,13 @@ import { ACCOUNT_API_COPY, postAccount } from '@/components/Account/accountApi'
 import { FORGOT_COPY, ForgotPasswordForm } from '@/components/Account/ForgotPasswordForm'
 import { RESET_COPY, ResetPasswordForm } from '@/components/Account/ResetPasswordForm'
 import { SIGN_IN_COPY, SignInForm } from '@/components/Account/SignInForm'
-import { SIGN_UP_COPY, SignUpForm } from '@/components/Account/SignUpForm'
+import {
+  RESEND_INTERVAL_MS,
+  resetSignUpSends,
+  SIGN_UP_COPY,
+  SignUpForm,
+} from '@/components/Account/SignUpForm'
+import { CODE_RESEND_INTERVAL_MS } from '@/lib/auth/emailCode'
 import { TOO_MANY_REQUESTS } from '@/lib/rateLimit/messages'
 import { axeViolations } from '../helpers/axe'
 import { AuthProvider, LOGIN_REFUSED, useAuth } from '@/providers/Auth'
@@ -46,6 +52,7 @@ const respond = (reply: Reply) => {
 }
 
 beforeEach(() => {
+  resetSignUpSends()
   calls.length = 0
   flow.order.length = 0
   flow.join.mockReset()
@@ -132,14 +139,14 @@ describe('postAccount: a resposta vira a mensagem da tela', () => {
             {
               message: 'x',
               data: {
-                errors: [{ path: 'currentPassword', message: 'A senha atual não confere.' }],
+                errors: [{ path: 'currentPassword', message: 'Senha atual incorreta.' }],
               },
             },
           ],
         },
       },
       400,
-      'A senha atual não confere.',
+      'Senha atual incorreta.',
       'currentPassword',
     ],
   ])('%s', async (_, reply, httpStatus, message, field) => {
@@ -380,6 +387,119 @@ describe('Criar conta', () => {
       'ana@exemplo.com.br',
     )
     expect((screen.getByLabelText(/^Senha/) as HTMLInputElement).value).toBe('senha-boa-123')
+  })
+
+  // D-0052 (lote da parte 3, D2; P-1166): o mesmo e-mail com outra senha antes de 1 minuto do
+  // último envio não troca a senha no servidor (o envio não cabe). A tela avisa, sem mandar.
+  describe('outra senha antes de 1 minuto do último envio', () => {
+    const back = () =>
+      act(async () =>
+        fireEvent.click(screen.getByRole('button', { name: SIGN_UP_COPY.changeEmail })),
+      )
+    const clock = (ms: number) => vi.spyOn(Date, 'now').mockReturnValue(ms)
+    const T0 = 1_800_000_000_000
+    afterEach(() => vi.restoreAllMocks())
+
+    test('o minuto da tela é o do servidor', () => {
+      expect(RESEND_INTERVAL_MS).toBe(CODE_RESEND_INTERVAL_MS)
+    })
+
+    test('a tela avisa no campo da senha, e nada vai ao servidor', async () => {
+      clock(T0)
+      await toCode()
+      await back()
+      clock(T0 + 59_000)
+      // o mesmo endereço, escrito de outro jeito
+      type(SIGN_UP_COPY.email, ' ANA@Exemplo.com.br')
+      type(/^Senha/, 'outra-senha-456')
+      await click(SIGN_UP_COPY.submit)
+      expect(screen.getAllByText(SIGN_UP_COPY.passwordWait).length).toBeGreaterThan(0)
+      expect(screen.getByLabelText(/^Senha/).getAttribute('aria-invalid')).toBe('true')
+      expect(sent('/conta/cadastro')).toHaveLength(1)
+    })
+
+    test('passado 1 minuto, manda', async () => {
+      clock(T0)
+      await toCode()
+      await back()
+      clock(T0 + 60_000)
+      type(/^Senha/, 'outra-senha-456')
+      await click(SIGN_UP_COPY.submit)
+      expect(sent('/conta/cadastro')).toHaveLength(2)
+    })
+
+    // Como no servidor: o "Reenviar código" fora do minuto manda (o minuto recomeça); dentro
+    // dele, não manda (o minuto não muda).
+    test('o "Reenviar código" fora do minuto recomeça o minuto; dentro dele, não', async () => {
+      clock(T0)
+      await toCode()
+      replies['/conta/reenviar'] = { body: { ok: true } }
+      clock(T0 + 30_000)
+      await click(SIGN_UP_COPY.resend)
+      clock(T0 + 61_000)
+      await click(SIGN_UP_COPY.resend)
+      await back()
+      clock(T0 + 100_000)
+      type(/^Senha/, 'outra-senha-456')
+      await click(SIGN_UP_COPY.submit)
+      expect(screen.getAllByText(SIGN_UP_COPY.passwordWait).length).toBeGreaterThan(0)
+      expect(sent('/conta/cadastro')).toHaveLength(1)
+      clock(T0 + 121_000)
+      await click(SIGN_UP_COPY.submit)
+      expect(sent('/conta/cadastro')).toHaveLength(2)
+    })
+
+    test('o "Reenviar código" dentro do minuto não empurra o minuto', async () => {
+      clock(T0)
+      await toCode()
+      replies['/conta/reenviar'] = { body: { ok: true } }
+      clock(T0 + 30_000)
+      await click(SIGN_UP_COPY.resend)
+      await back()
+      clock(T0 + 60_000)
+      type(/^Senha/, 'outra-senha-456')
+      await click(SIGN_UP_COPY.submit)
+      expect(sent('/conta/cadastro')).toHaveLength(2)
+    })
+
+    test('o formulário montado de novo (o bloco da conta troca de vista) ainda avisa', async () => {
+      clock(T0)
+      await toCode()
+      cleanup()
+      renderSignUp()
+      fill('outra-senha-456')
+      await click(SIGN_UP_COPY.submit)
+      expect(screen.getAllByText(SIGN_UP_COPY.passwordWait).length).toBeGreaterThan(0)
+      expect(sent('/conta/cadastro')).toHaveLength(1)
+    })
+
+    test('e-mail A, depois B, e A de novo com outra senha: ainda avisa', async () => {
+      clock(T0)
+      await toCode()
+      await back()
+      type(SIGN_UP_COPY.email, 'ana.souza@exemplo.com.br')
+      await click(SIGN_UP_COPY.submit)
+      await back()
+      type(SIGN_UP_COPY.email, 'ana@exemplo.com.br')
+      type(/^Senha/, 'outra-senha-456')
+      await click(SIGN_UP_COPY.submit)
+      expect(screen.getAllByText(SIGN_UP_COPY.passwordWait).length).toBeGreaterThan(0)
+      expect(sent('/conta/cadastro')).toHaveLength(2)
+    })
+
+    test('outro e-mail (ou a mesma senha) manda na hora', async () => {
+      clock(T0)
+      await toCode()
+      await back()
+      type(SIGN_UP_COPY.email, 'ana.souza@exemplo.com.br')
+      type(/^Senha/, 'outra-senha-456')
+      await click(SIGN_UP_COPY.submit)
+      expect(sent('/conta/cadastro')).toHaveLength(2)
+      await back()
+      type(SIGN_UP_COPY.email, ' ANA.souza@exemplo.com.br ')
+      await click(SIGN_UP_COPY.submit)
+      expect(sent('/conta/cadastro')).toHaveLength(3)
+    })
   })
 })
 
@@ -659,14 +779,14 @@ describe('Minha conta (passo 3.6.2)', () => {
     test('senha atual errada: a frase no campo da senha', async () => {
       replies['/conta/email'] = {
         status: 400,
-        body: { error: 'A senha atual não confere.', field: 'password' },
+        body: { error: 'Senha atual incorreta.', field: 'password' },
       }
       await ask()
       const part = region(SETTINGS_COPY.emailTitle)
       expect(part.getByLabelText(SETTINGS_COPY.currentPassword).getAttribute('aria-invalid')).toBe(
         'true',
       )
-      expect(part.getAllByText('A senha atual não confere.').length).toBeGreaterThan(0)
+      expect(part.getAllByText('Senha atual incorreta.').length).toBeGreaterThan(0)
     })
 
     test('código errado: a frase da rota; "Pedir outro código" volta com o endereço', async () => {
@@ -812,7 +932,7 @@ describe('acessibilidade (axe), com os erros à mostra', () => {
       SIGN_UP_COPY.submit,
     ],
     [
-      'Esqueci a senha',
+      'Esqueci minha senha',
       () => <ForgotPasswordForm titleAs="h1" links={{ signIn: LINKS }} />,
       FORGOT_COPY.submit,
     ],

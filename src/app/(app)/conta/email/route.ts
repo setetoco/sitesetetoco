@@ -12,13 +12,15 @@ import {
 } from '@/lib/auth/accountRoute'
 import { requestEmailChange } from '@/lib/auth/emailChange'
 import { passwordMatches } from '@/lib/auth/password'
+import { refundLimit } from '@/lib/rateLimit'
 import { limitRoute } from '@/lib/rateLimit/route'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { CURRENT_PASSWORD_WRONG } from '@/collections/Users/hooks/requireCurrentPassword'
 
 /**
- * `POST /conta/email` com `{ email, password }`, logada: pede a troca do e-mail da conta. Cada
- * pedido gasta também o limite do login da conta (`loginEmail`). A senha atual errada: 400 com a frase dela. Certa: 200 `{ ok: true }`, e o código vai ao endereço
+ * `POST /conta/email` com `{ email, password }`, logada: pede a troca do e-mail da conta. A senha
+ * atual errada gasta também o limite do login da conta (`loginEmail`; a certa devolve o que
+ * gastou, D-0052) e dá 400 com a frase dela. Certa: 200 `{ ok: true }`, e o código vai ao endereço
  * novo depois da resposta; endereço que já tem conta não recebe nada, com a mesma resposta
  * (`requestEmailChange`). O e-mail só muda com o código (`/conta/email/codigo`).
  */
@@ -33,9 +35,11 @@ export async function POST(request: Request): Promise<Response> {
     const payload = await getPayload({ config: configPromise })
     const { user } = await payload.auth({ headers: request.headers })
     if (!user) return accountFail(401, ACCOUNT_MESSAGES.login)
-    // Cada senha atual conferida aqui gasta o limite do login da conta, como na troca de senha
-    // (`requireCurrentPassword`): quem tem a sessão e não a senha não adivinha por esta rota.
-    const limitedAccount = await limitRoute('loginEmail', request, normalizeEmail(user.email))
+    // A senha atual conferida aqui gasta o limite do login da conta, como na troca de senha
+    // (`requireCurrentPassword`): quem tem a sessão e não a senha não adivinha por esta rota. A
+    // certa devolve o que gastou (D-0052).
+    const accountKey = normalizeEmail(user.email)
+    const limitedAccount = await limitRoute('loginEmail', request, accountKey)
     if (limitedAccount) return limitedAccount
     const self = await payload.db.findOne<{ id: number; hash?: string; salt?: string }>({
       collection: 'users',
@@ -43,6 +47,7 @@ export async function POST(request: Request): Promise<Response> {
     })
     if (!self || !(await passwordMatches(self, body.password)))
       return accountFail(400, CURRENT_PASSWORD_WRONG, { field: 'password' })
+    await refundLimit(payload, 'loginEmail', request.headers, accountKey)
     await afterResponse(() => requestEmailChange(payload, user.id, body.email))
     return accountOk()
   } catch (error) {

@@ -38,12 +38,15 @@ async function signedIn() {
   return { email, token: await login(email) }
 }
 
-const signOut = (cookie?: string) =>
+const signOut = (
+  cookie?: string,
+  from: Record<string, string> = { 'Sec-Fetch-Site': 'same-origin' },
+) =>
   signOutRoute(
     new Request('http://localhost:3000/conta/sair', {
       method: 'POST',
-      // a chamada da própria loja (mesma origem), como o navegador manda
-      headers: { 'Sec-Fetch-Site': 'same-origin', ...(cookie ? { Cookie: cookie } : {}) },
+      // por padrão, a chamada da própria loja (mesma origem), como o navegador manda
+      headers: { ...from, ...(cookie ? { Cookie: cookie } : {}) },
     }),
   )
 /** A conta que o cookie ainda abre (`null`: nenhuma). */
@@ -127,5 +130,30 @@ describe('POST /conta/sair', () => {
     expectExpiredCookie(res)
     expect(logged).toHaveBeenCalled()
     expect(JSON.stringify(logged.mock.calls)).not.toContain(token)
+  })
+
+  // D-0052 (lote da parte 3, D4): outro site não tira a cliente da conta. Um formulário de outro
+  // site que posta aqui é navegação de topo: o navegador aplicaria o `Set-Cookie` vencido.
+  test.each<[string, Record<string, string>]>([
+    ['outro site (Sec-Fetch-Site)', { 'Sec-Fetch-Site': 'cross-site' }],
+    // um subdomínio (blog, ferramenta de terceiros) não é a loja
+    ['outro subdomínio (same-site)', { 'Sec-Fetch-Site': 'same-site' }],
+    ['outra origem, sem Sec-Fetch-Site (navegador antigo)', { Origin: 'https://golpe.example' }],
+  ])('pedido de %s: 403, sem vencer o cookie, e a sessão continua', async (_, from) => {
+    const { email, token } = await signedIn()
+    const res = await signOut(`payload-token=${token}`, from)
+    expect(res.status).toBe(403)
+    expect(res.headers.get('set-cookie')).toBeNull()
+    expect((await whoIs(token))?.email).toBe(email)
+  })
+
+  test('a própria loja, com a Origin dela: sai', async () => {
+    const { token } = await signedIn()
+    const res = await signOut(`payload-token=${token}`, {
+      'Sec-Fetch-Site': 'same-origin',
+      Origin: payload.config.serverURL,
+    })
+    expect(res.status).toBe(200)
+    expect(await whoIs(token)).toBeNull()
   })
 })

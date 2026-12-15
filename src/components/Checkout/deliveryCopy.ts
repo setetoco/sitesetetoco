@@ -4,6 +4,8 @@
  */
 export const DELIVERY_COPY = {
   identification: 'Usamos o e-mail para confirmar a compra e acompanhar o pedido.',
+  // Só compra quem tem conta (D-0036): o e-mail é sempre o da conta, com esta dica.
+  accountHint: 'É o e-mail da sua conta e não muda aqui.',
   phoneHint: 'Para a transportadora falar com você, se precisar.',
   cpfHint: 'Obrigatório para emissão da nota fiscal.',
   address: 'Informe onde o pedido deve chegar. Nada é cobrado nesta etapa.',

@@ -20,9 +20,9 @@ export const RESET_COPY = {
   passwordHint: 'Pelo menos 8 caracteres.',
   passwordRequired: 'Crie a nova senha.',
   submit: 'Salvar e entrar',
-  expired: 'Este link venceu ou já foi usado. Peça um novo.',
+  expired: 'Este link expirou ou já foi usado. Peça um novo.',
   incomplete: 'Este link está incompleto. Peça um novo.',
-  askAgain: 'Pedir um novo link',
+  askAgain: 'Pedir novo link',
 } as const
 
 const PASSWORD_ID = 'nova-senha'

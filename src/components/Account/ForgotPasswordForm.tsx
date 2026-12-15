@@ -18,15 +18,15 @@ import {
 
 /** Textos para a cliente (lote da parte 3, para o dono). */
 export const FORGOT_COPY = {
-  title: 'Esqueci a senha',
+  title: 'Esqueci minha senha',
   intro: 'Informe o e-mail da sua conta. Vamos enviar um link para você criar uma nova senha.',
   email: 'E-mail',
   emailRequired: 'Informe o seu e-mail.',
   submit: 'Enviar link',
   sentTitle: 'Confira o seu e-mail',
   sent: (email: string) =>
-    `Se ${email} tiver conta na loja, enviamos um link para criar uma nova senha. Ele vale por 1 hora. Se você pedir mais de uma vez, só o último link vale.`,
-  back: 'Voltar para entrar',
+    `Se ${email} tiver conta na loja, enviamos um link para criar uma nova senha. Ele é válido por 1 hora. Se você pedir mais de uma vez, só o último link vale.`,
+  back: 'Voltar para o login',
 } as const
 
 type Props = {

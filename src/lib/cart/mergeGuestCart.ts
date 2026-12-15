@@ -15,8 +15,10 @@ import {
 
 /** Textos para a cliente da junção do carrinho. */
 export const CART_MESSAGES = {
-  notFound: 'Não achamos o carrinho deste aparelho. O da sua conta continua como está.',
-  refused: 'Este carrinho tem um pagamento registrado e não foi juntado ao da sua conta.',
+  notFound:
+    'Não encontramos os itens escolhidos antes de entrar. O carrinho da sua conta continua como está.',
+  refused:
+    'Já há um pagamento registrado para estes itens, e eles não foram para o carrinho da sua conta.',
 } as const
 
 /**

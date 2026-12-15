@@ -141,6 +141,12 @@ function ipKey(name: LimitName, headers: Headers): string {
 /** Resumo da chave extra (o e-mail): tamanho fixo na coluna e o e-mail fora do banco. */
 const digest = (value: string) => createHash('sha256').update(value).digest('base64url')
 
+/** A chave de um limite: o IP, mais o resumo de `extra` (o e-mail). */
+function limitKey(name: LimitName, headers: Headers, extra?: string): string {
+  const ip = ipKey(name, headers)
+  return extra ? `${ip}|${digest(extra)}` : ip
+}
+
 /**
  * Gasta 1 pedido do limite `name` para esta chave (o IP, mais o resumo de `extra`). Passou
  * do limite: `{ ok: false, retryAfter }` em segundos, para o `Retry-After`.
@@ -152,8 +158,7 @@ export async function consumeLimit(
   extra?: string,
 ): Promise<LimitResult> {
   if (rateLimitsOff()) return { ok: true }
-  const ip = ipKey(name, headers)
-  const key = extra ? `${ip}|${digest(extra)}` : ip
+  const key = limitKey(name, headers, extra)
   try {
     await limiterFor(payload, name).consume(key)
     return { ok: true }
@@ -167,6 +172,29 @@ export async function consumeLimit(
       ...safeErrorFields(rejection),
     })
     return { ok: true }
+  }
+}
+
+/**
+ * Devolve o pedido que `consumeLimit` gastou nesta mesma chamada, quando ele se mostrou legítimo:
+ * a senha atual certa na troca de senha ou de e-mail não gasta o limite do login da conta
+ * (D-0052). Gasta antes e devolve depois, e não confere antes para gastar só no erro: pedidos ao
+ * mesmo tempo não passam do limite. Falha ao devolver: só o registro (o pedido fica gasto).
+ */
+export async function refundLimit(
+  payload: Payload,
+  name: LimitName,
+  headers: Headers,
+  extra?: string,
+): Promise<void> {
+  if (rateLimitsOff()) return
+  try {
+    await limiterFor(payload, name).reward(limitKey(name, headers, extra))
+  } catch (error) {
+    console.error('Limite de pedidos: falha ao devolver', {
+      limit: name,
+      ...safeErrorFields(error),
+    })
   }
 }
 

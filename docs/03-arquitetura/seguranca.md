@@ -55,6 +55,8 @@ Ver [controle de acesso](controle-de-acesso.md). Um só admin, a conta do dono; 
 | --- | --- |
 | `POST /next/seed` | 403 em produção; fora dela, só admin logado |
 | `GET /next/preview` | `PREVIEW_SECRET` e admin logado |
+| `POST /conta/sair` | Só da própria loja (`Sec-Fetch-Site` `same-origin` ou `none`; sem ele, a `Origin` na lista `csrf`); senão 403 sem `Set-Cookie` (D-0052) |
+| `/admin/logout` e `/admin/logout-inactivity` (do Payload, saem ao abrir) | Vindo de outra página (`Sec-Fetch-Site` diferente de `same-origin` e `none`): redireciona à `/logout` da loja, que pergunta antes de sair (`src/proxy.ts`, D-0052) |
 
 ## Cabeçalhos
 

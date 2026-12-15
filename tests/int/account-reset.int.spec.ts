@@ -128,6 +128,9 @@ describe('"esqueci a senha" (POST /api/users/forgot-password)', () => {
     // Nada do que está na conta (nem o nome) vai no e-mail.
     expect(mail.html).not.toContain('Maria')
     expect(mail.html).toContain('1 hora')
+    // "Link", não "botão" (o e-mail mostra um link), e o aviso contra golpe (D-0052).
+    expect(mail.html).toContain('Se o link não abrir')
+    expect(mail.html).toContain('Não compartilhe este link com ninguém.')
     const ttl = Date.parse(resetPasswordExpiration!) - Date.now()
     expect(ttl).toBeGreaterThan(RESET_TTL_MS - 60_000)
     expect(ttl).toBeLessThanOrEqual(RESET_TTL_MS)

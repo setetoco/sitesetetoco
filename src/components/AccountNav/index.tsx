@@ -1,16 +1,30 @@
 'use client'
 
+import { requestSignOut } from '@/components/Account/useSignOut'
 import { Button } from '@/components/ui/button'
 import clsx from 'clsx'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
+
+/** Textos do menu da conta (lote da parte 3, T66, aprovado pelo dono). */
+export const ACCOUNT_NAV_COPY = {
+  settings: 'Minha conta',
+  addresses: 'Endereços',
+  orders: 'Meus pedidos',
+  signOut: 'Sair',
+} as const
 
 type Props = {
   className?: string
 }
 
+/**
+ * O menu da conta. "Sair" é um botão (D-0052): pede a saída na memória da aba e abre /logout, que
+ * sai sozinha; a /logout aberta por um link de fora só pergunta.
+ */
 export const AccountNav: React.FC<Props> = ({ className }) => {
   const pathname = usePathname()
+  const router = useRouter()
 
   return (
     <div className={clsx(className)}>
@@ -23,7 +37,7 @@ export const AccountNav: React.FC<Props> = ({ className }) => {
                 'text-primary': pathname === '/account',
               })}
             >
-              Account settings
+              {ACCOUNT_NAV_COPY.settings}
             </Link>
           </Button>
         </li>
@@ -36,7 +50,7 @@ export const AccountNav: React.FC<Props> = ({ className }) => {
                 'text-primary': pathname === '/account/addresses',
               })}
             >
-              Addresses
+              {ACCOUNT_NAV_COPY.addresses}
             </Link>
           </Button>
         </li>
@@ -49,7 +63,7 @@ export const AccountNav: React.FC<Props> = ({ className }) => {
               'text-primary': pathname === '/orders' || pathname.includes('/orders'),
             })}
           >
-            <Link href="/orders">Orders</Link>
+            <Link href="/orders">{ACCOUNT_NAV_COPY.orders}</Link>
           </Button>
         </li>
       </ul>
@@ -57,13 +71,15 @@ export const AccountNav: React.FC<Props> = ({ className }) => {
       <hr className="w-full border-borda-padrao" />
 
       <Button
-        asChild
+        type="button"
         variant="link"
-        className={clsx('text-texto-secundario hover:text-primary hover:no-underline', {
-          'text-primary': pathname === '/logout',
-        })}
+        className="text-texto-secundario hover:text-primary hover:no-underline"
+        onClick={() => {
+          requestSignOut()
+          router.push('/logout')
+        }}
       >
-        <Link href="/logout">Log out</Link>
+        {ACCOUNT_NAV_COPY.signOut}
       </Button>
     </div>
   )

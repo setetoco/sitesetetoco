@@ -51,8 +51,9 @@ export const RESET_EMAIL = {
       '<p>Olá.</p>',
       `<p>Recebemos um pedido para criar uma nova senha na sua conta da ${name}.</p>`,
       `<p><a href="${link}">Criar nova senha</a></p>`,
-      `<p>Se o botão não abrir, copie este endereço no navegador:<br>${link}</p>`,
-      `<p>O link vale por ${RESET_TTL_MS / 3_600_000} hora. Se não foi você que pediu, ignore este e-mail: a sua senha continua a mesma.</p>`,
+      `<p>Se o link não abrir, copie este endereço no navegador:<br>${link}</p>`,
+      `<p>O link é válido por ${RESET_TTL_MS / 3_600_000} hora. Não compartilhe este link com ninguém.</p>`,
+      '<p>Se não foi você que pediu, ignore este e-mail: a sua senha continua a mesma.</p>',
     ].join('\n')
   },
 } as const

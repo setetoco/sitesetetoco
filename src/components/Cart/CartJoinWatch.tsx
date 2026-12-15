@@ -17,13 +17,13 @@ import {
 
 /** Textos para a cliente (lote da parte 3, para o dono). */
 export const JOIN_NOTICES = {
-  joined: 'Juntamos o carrinho deste aparelho ao da sua conta.',
+  joined: 'Os itens que você escolheu antes de entrar foram para o carrinho da sua conta.',
   adjusted:
-    'Juntamos o carrinho deste aparelho ao da sua conta. Alguns itens entraram com menos unidades ou ficaram de fora, por falta de estoque.',
+    'Os itens que você escolheu antes de entrar foram para o carrinho da sua conta. Alguns ficaram com menos unidades ou de fora, por falta de estoque.',
   refused:
-    'O carrinho deste aparelho tem um pagamento registrado e não foi juntado ao da sua conta.',
+    'Os itens que você escolheu antes de entrar não foram para o carrinho da sua conta, porque já há um pagamento registrado para eles.',
   failed:
-    'Não conseguimos juntar o carrinho deste aparelho ao da sua conta agora. Vamos tentar de novo.',
+    'Não conseguimos levar agora para o carrinho da sua conta os itens que você escolheu antes de entrar. Vamos tentar de novo.',
 } as const
 
 function show(notice: keyof typeof JOIN_NOTICES) {
