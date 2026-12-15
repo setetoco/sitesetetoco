@@ -19,7 +19,7 @@ import type { Cart } from '@/payload-types'
 
 /**
  * Reabrir o Pix pendente (spec do checkout, Servidor 8): `POST /checkout/pix-aberto`
- * com `{ cartID, secret?, email, contact, delivery, shipping: { service, seenCents, seenMaxDays? } }`,
+ * com `{ cartID, contact, delivery, shipping: { service, seenCents, seenMaxDays? } }`,
  * sem CPF. O servidor refaz a impressão do checkout (`checkoutFingerprint`) com os
  * itens e preços do banco e o frete gravado na tentativa; Pix pendente no MP,
  * dentro da validade, com a mesma impressão e o frete que a tela mostra
@@ -29,18 +29,14 @@ import type { Cart } from '@/payload-types'
  * `{ reference, pix, days }` (`pix.totalCents`: o valor desta tentativa, para o QR dizer o
  * que ele cobra; `days`: o prazo gravado nela, para o resumo mostrar o deste Pix); senão `{ reference: null }` (a tela segue para um
  * pagamento novo, que confere o frete e cancela este).
- * Carrinho de convidado só com o segredo certo; de conta, só o dono logado; senão
- * 404. Só POST, sempre sem cache.
+ * Só a conta dona do carrinho, logada (P-1152): carrinho de convidado (mesmo com o segredo), de
+ * outra conta, ou sem login → 404. O e-mail da impressão é o da conta (o que o plugin cobra); o
+ * corpo não o traz. Só POST, sempre sem cache.
  */
 
 const SHIPPING_KEYS = SHIPPING_SERVICES.map((s) => s.key)
-/** O segredo do plugin tem 40 caracteres; acima disso é corpo forjado. */
-const SECRET_MAX = 200
-
 const requestSchema = z.object({
   cartID: z.number().int().min(1).max(MAX_DB_ID),
-  secret: z.string().min(1).max(SECRET_MAX).optional(),
-  email: z.email(),
   contact: contactSchema,
   delivery: deliverySchema,
   shipping: z.object({
@@ -68,20 +64,18 @@ export async function POST(request: Request): Promise<Response> {
   }
   const parsed = requestSchema.safeParse(body)
   if (!parsed.success) return none(400)
-  const { cartID, secret, contact, delivery } = parsed.data
+  const { cartID, contact, delivery } = parsed.data
 
   try {
     const payload = await getPayload({ config: configPromise })
     const { user } = await payload.auth({ headers: request.headers })
-    // Mesma regra do plugin: convidado pelo segredo, conta pelo dono logado.
-    if (!secret && !user) return none(404)
+    // Só a conta dona do carrinho (P-1152): sem login, carrinho de convidado ou de outra conta,
+    // o mesmo 404. Um `secret` no corpo fica de fora (o esquema não o lê).
+    if (!user) return none(404)
     const cart = await payload.db.findOne<Cart>({
       collection: 'carts',
       where: {
-        and: [
-          { id: { equals: cartID } },
-          secret ? { secret: { equals: secret } } : { customer: { equals: user!.id } },
-        ],
+        and: [{ id: { equals: cartID } }, { customer: { equals: user.id } }],
       },
     })
     if (!cart) return none(404)
@@ -164,8 +158,8 @@ export async function POST(request: Request): Promise<Response> {
       throw error
     }
     const fingerprint = checkoutFingerprint({
-      // Logado, o plugin cobra no e-mail da conta (o do corpo não vale).
-      email: user?.email ?? parsed.data.email,
+      // O plugin cobra no e-mail da conta.
+      email: user.email,
       contact,
       delivery,
       shipping: {

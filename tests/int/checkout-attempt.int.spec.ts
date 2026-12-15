@@ -17,7 +17,8 @@ import { shippingData } from '../helpers/shippingData'
  * pago → a tentativa que o comprou; senão, "nenhuma" (D-0049: sem marca no carrinho, a tela
  * segue perguntando até o prazo do clique). Uma tentativa de
  * outro clique (uma recusa de antes) nunca responde pelo clique de agora. Mesmo acesso da
- * rota do Pix aberto: convidado pelo segredo, conta pelo dono logado; senão 404.
+ * rota do Pix aberto: só a conta dona, logada; carrinho de convidado (mesmo com o segredo), de
+ * outra conta, ou sem login: 404 (P-1152, passo 3.5).
  */
 
 let payload: Payload
@@ -77,7 +78,11 @@ afterAll(async () => {
   await deleteDocsCreatedSince(startedAt)
 })
 
-const post = (body: unknown, headers: Record<string, string> = {}) =>
+/** Por padrão, como a dona do carrinho logada. */
+const post = (
+  body: unknown,
+  headers: Record<string, string> = { Authorization: `JWT ${ownerToken}` },
+) =>
   route.POST(
     new Request('http://localhost/checkout/tentativa', {
       method: 'POST',
@@ -86,8 +91,8 @@ const post = (body: unknown, headers: Record<string, string> = {}) =>
     }),
   )
 
-/** Um carrinho de convidado (com o segredo) ou de conta. */
-async function newCart(customer?: User) {
+/** Um carrinho de conta (por padrão, da dona) ou, com `null`, de convidado (com o segredo). */
+async function newCart(customer: User | null = owner) {
   const cart = await payload.create({
     collection: 'carts',
     data: {
@@ -270,18 +275,17 @@ describe('POST /checkout/tentativa', () => {
     ).toEqual({ estado: 'comprado', reference: first })
   })
 
-  test('convidado com o segredo errado, ou o segredo de outro carrinho → 404', async () => {
-    const { cart } = await newCart()
-    const other = await newCart()
+  test('carrinho de convidado, mesmo com o segredo certo, com ou sem login → 404', async () => {
+    const { cart, secret } = await newCart(null)
+    expect(secret).toBeTruthy()
     const click = crypto.randomUUID()
     await attempt(cart, click)
-    for (const secret of ['segredo-errado', other.secret]) {
-      expect((await answer(await post({ cartID: cart.id, secret, click }))).status).toBe(404)
-    }
+    expect((await answer(await post({ cartID: cart.id, secret, click }, {}))).status).toBe(404)
+    expect((await answer(await post({ cartID: cart.id, secret, click }))).status).toBe(404)
   })
 
   test('carrinho de conta: o dono logado → a tentativa; outra conta ou sem login → 404', async () => {
-    const { cart } = await newCart(owner)
+    const { cart } = await newCart()
     const click = crypto.randomUUID()
     const reference = await attempt(cart, click)
     const as = (token?: string) =>

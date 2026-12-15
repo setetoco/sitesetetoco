@@ -37,7 +37,7 @@ import {
   type CardFormData,
   type CardPaymentSettings,
 } from './useMercadoPago'
-import { cartSecret, usePaymentAttempt } from './usePaymentAttempt'
+import { usePaymentAttempt } from './usePaymentAttempt'
 
 /** O SDK ou o Brick não carregou (spec "Telas" 15, Falhas de carga): o Pix segue. */
 const FAILED = 'Não foi possível carregar o pagamento com cartão. Use o Pix ou tente de novo.'
@@ -683,7 +683,7 @@ export function CardPanel({
       if (reference) return follow(reference, earlier)
       const unknown: CardProblem = { message: LOST, action: 'check', ...(click ? { click } : {}) }
       if (cartID === undefined || !click) return unknown
-      const found = await checkAttempt({ cartID, secret: cartSecret(), click, signal })
+      const found = await checkAttempt({ cartID, click, signal })
       if (found === 'left') return null
       if (found === 'unknown') return unknown
       if (found === 'none') return { message: NOT_FOUND, action: 'retry' }

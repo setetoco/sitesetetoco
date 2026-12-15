@@ -10,6 +10,7 @@ import * as shipping from '@/app/(app)/carrinho/frete/route'
 import * as status from '@/app/(app)/checkout/estado/route'
 import * as pixOpen from '@/app/(app)/checkout/pix-aberto/route'
 import * as attempt from '@/app/(app)/checkout/tentativa/route'
+import * as cartJoin from '@/app/(app)/conta/carrinho/route'
 import { LIMITS, type LimitName, resetRateLimiters, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
 import config from '@/payload.config'
 
@@ -78,6 +79,13 @@ const routes: [string, LimitName, Send][] = [
   ],
   ['POST /api/form-submissions', 'contact', (ip) => api('/form-submissions', ip, { form: 0 })],
   ['POST /api/carts', 'cart', (ip) => api('/carts', ip, { currency: 'XXX' })],
+  // A junção do login tem o limite dela: as edições de carrinho de outras pessoas no mesmo IP
+  // (NAT da operadora) não a barram.
+  [
+    'POST /conta/carrinho',
+    'cartJoin',
+    (ip) => cartJoin.POST(json('http://localhost/conta/carrinho', ip, {})),
+  ],
 ]
 
 describe('limite por IP em cada rota de fora', () => {

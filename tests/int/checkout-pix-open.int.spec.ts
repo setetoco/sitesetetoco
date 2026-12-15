@@ -225,7 +225,11 @@ afterAll(async () => {
   await deleteDocsCreatedSince(startedAt)
 })
 
-const post = (body: unknown, headers: Record<string, string> = {}) =>
+/** Por padrão, como a dona do carrinho logada (só ela reabre o Pix: P-1152, passo 3.5). */
+const post = (
+  body: unknown,
+  headers: Record<string, string> = { Authorization: `JWT ${ownerToken}` },
+) =>
   route.POST(
     new Request('http://localhost/checkout/pix-aberto', {
       method: 'POST',
@@ -245,31 +249,33 @@ const nextPaymentId = () => `${Date.now()}${String(++paymentSeq % 1000).padStart
 
 /**
  * Carrinho com um Pix pendente gravado como o `initiatePayment` grava (impressão do
- * checkout, frete, QR mostrado: `paymentId`); convidado com segredo, ou de conta.
- * O MP falso responde por esse Pix: pendente, válido por 1 h, com o QR.
+ * checkout, frete, QR mostrado: `paymentId`); de conta (por padrão, da dona) ou, com
+ * `customer: null`, de convidado (com o segredo). O MP falso responde por esse Pix: pendente,
+ * válido por 1 h, com o QR.
  */
-async function pendingPix(opts: { customer?: User } = {}) {
+async function pendingPix(opts: { customer?: User | null } = {}) {
+  const customer = opts.customer === undefined ? owner : opts.customer
   const { contact, delivery, shipping } = checkoutData()
   const cart = await payload.create({
     collection: 'carts',
     data: {
       items: [{ product: productID, quantity: 2 }],
       currency: 'BRL',
-      ...(opts.customer ? { customer: opts.customer.id } : {}),
+      ...(customer ? { customer: customer.id } : {}),
     },
   })
-  const secret = opts.customer
+  const secret = customer
     ? undefined
     : (cart.secret ??
       (await payload.db.findOne<Cart>({ collection: 'carts', where: { id: { equals: cart.id } } }))
         ?.secret)
-  const email = opts.customer?.email ?? EMAIL
+  const email = customer?.email ?? EMAIL
   const reference = crypto.randomUUID()
   const paymentId = nextPaymentId()
   const tx = await payload.create({
     collection: 'transactions',
     data: {
-      ...(opts.customer ? { customer: opts.customer.id } : { customerEmail: email }),
+      ...(customer ? { customer: customer.id } : { customerEmail: email }),
       amount: 11850,
       currency: 'BRL',
       cart: cart.id,
@@ -299,11 +305,12 @@ async function pendingPix(opts: { customer?: User } = {}) {
     date_of_expiration: expiresAt,
     qr: { qr_code: 'copia-e-cola', qr_code_base64: 'aW1n', ticket_url: 'x' },
   })
-  // O que a tela manda: sem CPF, com o frete que o cliente vê (aqui, o da tentativa).
+  // O que a tela manda: sem CPF nem e-mail, com o frete que o cliente vê (aqui, o da
+  // tentativa). O segredo só no carrinho de convidado (a tela não o manda; aqui, para provar
+  // que a rota o ignora).
   const body = {
     cartID: cart.id,
     ...(secret ? { secret } : {}),
-    email,
     contact,
     delivery,
     shipping: {
@@ -351,7 +358,6 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     ['frete visto (recotado, mais barato)', { shipping: { service: 'sedex', seenCents: 2349 } }],
     ['endereço', { delivery: { ...checkoutData().delivery, number: '1001' } }],
     ['contato', { contact: { ...checkoutData().contact, phone: '11912345678' } }],
-    ['e-mail', { email: 'outra@exemplo.com.br' }],
   ])(
     '%s diferente → { reference: null }, e o Pix que não bate mais é cancelado no MP',
     async (_, change) => {
@@ -366,6 +372,28 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
       expect(stored.status).toBe('cancelled')
     },
   )
+
+  // O e-mail é o da conta (o do corpo não conta): a conta que trocou de e-mail depois do Pix
+  // tem outro checkout.
+  test('e-mail da conta diferente do do Pix → { reference: null }, e o Pix é cancelado no MP', async () => {
+    const { body, tx, paymentId } = await pendingPix()
+    const { contact, delivery, shipping } = checkoutData()
+    await payload.db.updateOne({
+      collection: 'transactions',
+      where: { id: { equals: tx.id } },
+      data: {
+        checkoutFingerprint: checkoutFingerprint({
+          email: 'antiga@exemplo.com.br',
+          contact,
+          delivery,
+          shipping,
+          items: [{ product: productID, quantity: 2, unitCents: 5000 }],
+        }),
+      },
+    })
+    expect(await (await post(body)).json()).toEqual({ reference: null })
+    expect(mpCancels).toEqual([paymentId])
+  })
 
   // Decisão do dono (07/12/2026): o prazo que a tela mostra cresceu (o frete recotado chega
   // depois) → o Pix antigo, que promete o prazo de antes, é cancelado como o que não bate mais.
@@ -472,7 +500,9 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     const { body, tx, paymentId } = await pendingPix()
     const read = mpPayment
     mpPayment = (id) => ({ ...read(id), external_reference: 'outra-referencia' })
-    expect(await (await post({ ...body, email: 'outra@exemplo.com.br' })).json()).toEqual({
+    expect(
+      await (await post({ ...body, contact: { ...body.contact, phone: '11912345678' } })).json(),
+    ).toEqual({
       reference: null,
     })
     expect(mpReads).toEqual([paymentId])
@@ -502,7 +532,9 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     const { body, tx } = await pendingPix()
     vi.mocked(Order.prototype.cancel).mockRejectedValueOnce(new Error('fetch failed'))
     const error = vi.spyOn(payload.logger, 'error')
-    expect(await (await post({ ...body, email: 'outra@exemplo.com.br' })).json()).toEqual({
+    expect(
+      await (await post({ ...body, contact: { ...body.contact, phone: '11912345678' } })).json(),
+    ).toEqual({
       reference: null,
     })
     const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
@@ -519,7 +551,9 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     mpCancel = (id) => ({ ...mpPayment(id), status: 'in_review', status_detail: 'in_review' })
     const error = vi.spyOn(payload.logger, 'error')
     const warn = vi.spyOn(payload.logger, 'warn')
-    expect(await (await post({ ...body, email: 'outra@exemplo.com.br' })).json()).toEqual({
+    expect(
+      await (await post({ ...body, contact: { ...body.contact, phone: '11912345678' } })).json(),
+    ).toEqual({
       reference: null,
     })
     const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
@@ -541,7 +575,9 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
       status_detail: 'accredited',
       total_amount: '118.50',
     })
-    expect(await (await post({ ...body, email: 'outra@exemplo.com.br' })).json()).toEqual({
+    expect(
+      await (await post({ ...body, contact: { ...body.contact, phone: '11912345678' } })).json(),
+    ).toEqual({
       reference: null,
     })
     const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
@@ -556,30 +592,30 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     expect(mpReads).toEqual([])
   })
 
-  test.each([
-    ['errado', { secret: 'a'.repeat(40) }],
-    ['ausente', { secret: undefined }],
-  ])('carrinho de convidado com segredo %s → 404, nada revelado', async (_, change) => {
-    const { body } = await pendingPix()
-    const res = await post({ ...body, ...change })
-    expect(res.status).toBe(404)
-    expect(await res.json()).toEqual({ reference: null })
+  test('carrinho de convidado, mesmo com o segredo certo, com ou sem login → 404, nada revelado', async () => {
+    const { body } = await pendingPix({ customer: null })
+    expect(body).toHaveProperty('secret')
+    for (const headers of [{}, undefined]) {
+      const res = await post(body, headers)
+      expect(res.status).toBe(404)
+      expect(await res.json()).toEqual({ reference: null })
+    }
     expect(mpReads).toEqual([])
   })
 
   test('carrinho de conta: o dono logado → o mesmo código; outra conta ou sem login → 404', async () => {
-    const { body, reference } = await pendingPix({ customer: owner })
+    const { body, reference } = await pendingPix()
     const asOwner = await post(body, { Authorization: `JWT ${ownerToken}` })
     expect(asOwner.status).toBe(200)
     expect(await asOwner.json()).toMatchObject({ reference, pix: { qrCode: 'copia-e-cola' } })
     const asOther = await post(body, { Authorization: `JWT ${otherToken}` })
     expect(asOther.status).toBe(404)
     expect(await asOther.json()).toEqual({ reference: null })
-    expect((await post(body)).status).toBe(404)
+    expect((await post(body, {})).status).toBe(404)
   })
 
-  test('logado: vale o e-mail da conta (o que o plugin cobra), não o do corpo', async () => {
-    const { body, reference } = await pendingPix({ customer: owner })
+  test('vale o e-mail da conta (o que o plugin cobra): um e-mail no corpo não conta', async () => {
+    const { body, reference } = await pendingPix()
     const res = await post(
       { ...body, email: 'outro@exemplo.com.br' },
       {
@@ -626,7 +662,6 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
       'sem o frete visto',
       {
         cartID: 1,
-        secret: 'a'.repeat(40),
         email: EMAIL,
         contact: checkoutData().contact,
         delivery: checkoutData().delivery,
@@ -637,7 +672,6 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
       'frete visto que não é um valor em centavos',
       {
         cartID: 1,
-        secret: 'a'.repeat(40),
         email: EMAIL,
         contact: checkoutData().contact,
         delivery: checkoutData().delivery,

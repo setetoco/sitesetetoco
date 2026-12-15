@@ -26,7 +26,7 @@ import {
 } from './paymentRefusal'
 import { PixResult } from './PixResult'
 import { useCheckoutState } from './CheckoutState'
-import { cartSecret, usePaymentAttempt } from './usePaymentAttempt'
+import { usePaymentAttempt } from './usePaymentAttempt'
 import { useStatusWatch } from './useStatusWatch'
 
 type PixCode = NonNullable<Extract<InitiateOutcome, { ok: true }>['pix']>
@@ -391,8 +391,6 @@ export function useOutdatedPix(
     })
     void fetchOpenPix({
       cartID,
-      secret: cartSecret(),
-      email,
       contact,
       delivery,
       shipping: {

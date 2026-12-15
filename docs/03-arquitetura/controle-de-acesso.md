@@ -88,7 +88,7 @@ O servidor lê com `overrideAccess` (padrão da Local API) quando a regra já fo
 
 | Onde | O que confere antes |
 | --- | --- |
-| Rotas `/checkout/pix-aberto` e `/checkout/tentativa` | O carrinho é do cliente logado, ou o segredo do convidado bate; senão 404 |
+| Rotas `/checkout/pix-aberto` e `/checkout/tentativa` | Só o carrinho da conta logada; carrinho de convidado (mesmo com o segredo), de outra conta, ou sem login: 404 (P-1152) |
 | Rota `/checkout/estado` e a Confirmação | A referência da tentativa (UUID que não se adivinha); a resposta não traz CPF, e-mail nem endereço completo |
 | `src/app/(app)/(account)/orders/[id]/page.tsx` | Sem login: o e-mail e o `accessToken` precisam bater com o pedido |
 | `settlePayment` e o webhook | O pagamento lido na API do Mercado Pago, nunca o corpo do aviso |

@@ -29,7 +29,6 @@ import { CheckoutSteps } from './CheckoutSteps'
 import { CheckoutSummary } from './CheckoutSummary'
 import { DeliveryRecap, DeliveryRecapSkeleton, shippingName } from './DeliveryRecap'
 import { PixPanel, useOutdatedPix, usePixWatch } from './PixPanel'
-import { cartSecret } from './usePaymentAttempt'
 import { useCheckoutGuard } from './useCheckoutGuard'
 import { useStepHeadingFocus } from './useStepHeadingFocus'
 
@@ -306,8 +305,6 @@ export function PaymentStep({
     fetchOpenPix(
       {
         cartID,
-        secret: cartSecret(),
-        email,
         contact,
         delivery,
         shipping: { service, seenCents, seenMaxDays },

@@ -46,6 +46,9 @@ export const LIMITS = {
   checkoutStatus: { points: 120, duration: MINUTE },
   checkoutAttempt: { points: 120, duration: MINUTE },
   cart: { points: 120, duration: MINUTE },
+  // A junção do carrinho no login (`POST /conta/carrinho`): uma por entrada na conta. Separada
+  // do `cart`: as edições de carrinho de outras pessoas no mesmo IP não a barram.
+  cartJoin: { points: 30, duration: MINUTE },
   api: { points: 300, duration: MINUTE },
 } as const satisfies Record<string, { points: number; duration: number }>
 

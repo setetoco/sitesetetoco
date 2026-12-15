@@ -12,7 +12,7 @@ import type { Cart } from '@/payload-types'
 
 /**
  * O "Conferir" do cartão depois de um "Pagar" sem resposta (G10a-2, decisões do dono de 06 e
- * 07/12/2026): `POST /checkout/tentativa` com `{ cartID, secret?, click }`. O clique da tela
+ * 07/12/2026): `POST /checkout/tentativa` com `{ cartID, click }`. O clique da tela
  * vem antes de tudo (uma tentativa de outro clique, como uma recusa de antes, nunca responde
  * por ele; um cartão deste clique ainda em cobrança nunca fica escondido):
  * - a tentativa daquele clique no carrinho → `{ estado: 'encontrada', reference }` (a tela a
@@ -24,17 +24,13 @@ import type { Cart } from '@/payload-types'
  * - senão → `{ estado: 'nenhuma' }`. O pedido do clique pode ainda estar no servidor, antes
  *   de criar a tentativa: a tela segue perguntando até o prazo do clique (`attemptCheck.ts`),
  *   e o servidor não a cria depois dele (`ATTEMPT_CUTOFF_MS`, D-0049).
- * Nada do pagador nem do cartão. Mesmo acesso da rota do Pix aberto: carrinho de convidado
- * só com o segredo certo; de conta, só o dono logado; senão 404. Corpo inválido → 400. Só
- * POST, sempre sem cache.
+ * Nada do pagador nem do cartão. Mesmo acesso da rota do Pix aberto: só a conta dona do
+ * carrinho, logada (P-1152); carrinho de convidado (mesmo com o segredo), de outra conta, ou sem
+ * login → 404. Corpo inválido → 400. Só POST, sempre sem cache.
  */
-
-/** O segredo do plugin tem 40 caracteres; acima disso é corpo forjado. */
-const SECRET_MAX = 200
 
 const requestSchema = z.object({
   cartID: z.number().int().min(1).max(MAX_DB_ID),
-  secret: z.string().min(1).max(SECRET_MAX).optional(),
   click: clickSchema,
 })
 
@@ -58,20 +54,18 @@ export async function POST(request: Request): Promise<Response> {
   }
   const parsed = requestSchema.safeParse(body)
   if (!parsed.success) return fail(400)
-  const { cartID, secret, click } = parsed.data
+  const { cartID, click } = parsed.data
 
   try {
     const payload = await getPayload({ config: configPromise })
     const { user } = await payload.auth({ headers: request.headers })
-    // Mesma regra do plugin e da rota do Pix aberto: convidado pelo segredo, conta pelo dono.
-    if (!secret && !user) return fail(404)
+    // Só a conta dona do carrinho (P-1152): sem login, carrinho de convidado ou de outra conta,
+    // o mesmo 404. Um `secret` no corpo fica de fora (o esquema não o lê).
+    if (!user) return fail(404)
     const cart = await payload.db.findOne<Cart>({
       collection: 'carts',
       where: {
-        and: [
-          { id: { equals: cartID } },
-          secret ? { secret: { equals: secret } } : { customer: { equals: user!.id } },
-        ],
+        and: [{ id: { equals: cartID } }, { customer: { equals: user.id } }],
       },
     })
     if (!cart) return fail(404)

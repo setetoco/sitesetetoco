@@ -199,7 +199,7 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
   }
   const lastReopen = () => (guard.calls.at(-1)![1] as { pixReopen: PixReopen }).pixReopen
 
-  test('a rota é chamada antes de `ready`, sem CPF e com o frete visto; a guarda recebe `checking` até a resposta', async () => {
+  test('a rota é chamada antes de `ready`, sem CPF, sem e-mail e sem o segredo do convidado (P-1152), com o frete visto; a guarda recebe `checking` até a resposta', async () => {
     let answer!: (value: null) => void
     openPix.mockReturnValue(new Promise((resolve) => (answer = resolve)))
     localStorage.setItem('cart_secret', 'segredo-do-convidado')
@@ -208,8 +208,6 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
     expect(openPix).toHaveBeenCalledTimes(1)
     expect(openPix.mock.calls[0]![0]).toEqual({
       cartID: 42,
-      secret: 'segredo-do-convidado',
-      email: 'maria@exemplo.com',
       contact: CONTACT,
       delivery: DELIVERY,
       shipping: { service: 'pac', seenCents: 2490, seenMaxDays: PAC.maxDays },

@@ -28,7 +28,7 @@ const schema = z.object({
 const noStore = { 'Cache-Control': 'no-store' }
 
 export async function POST(request: Request): Promise<Response> {
-  const limited = await limitRoute('cart', request)
+  const limited = await limitRoute('cartJoin', request)
   if (limited) return limited
   const body = await accountBody(request, schema)
   if (!body) return accountFail(400, ACCOUNT_MESSAGES.invalid)

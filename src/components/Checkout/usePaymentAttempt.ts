@@ -16,9 +16,10 @@ import { useTurnstile } from './useTurnstile'
 
 /**
  * O segredo do carrinho de convidado, que o provider do plugin grava no navegador (o
- * `useCart` não o expõe); o carrinho de conta não tem (`null`).
+ * `useCart` não o expõe); o carrinho de conta não tem (`null`). Vai só ao `initiate`
+ * (`InitiateInput.secret`).
  */
-export function cartSecret(): string | null {
+function cartSecret(): string | null {
   try {
     return localStorage.getItem('cart_secret')
   } catch {

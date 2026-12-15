@@ -60,8 +60,6 @@ const pixInput: InitiateInput = {
 
 const openPixInput: OpenPixInput = {
   cartID: 12,
-  secret: 'segredo-do-carrinho',
-  email: 'maria@example.com',
   contact,
   delivery,
   shipping: { service: 'pac', seenCents: 2590, seenMaxDays: 7 },
@@ -452,7 +450,7 @@ describe('initiateCheckoutPayment — prazo da resposta', () => {
 
 // O "Conferir" do cartão (G10a-2): a tentativa do clique, pelo carrinho da tela.
 describe('fetchCheckoutAttempt', () => {
-  const input = { cartID: 12, secret: 'segredo-do-carrinho', click: pixInput.click }
+  const input = { cartID: 12, click: pixInput.click }
 
   test('POST à rota da loja com o carrinho e o código do clique, sem cache e com o cookie só da loja', async () => {
     json({ estado: 'nenhuma' })
@@ -465,9 +463,10 @@ describe('fetchCheckoutAttempt', () => {
     expect(body).toEqual(input)
   })
 
-  test('carrinho de conta (secret null) → o corpo vai sem secret', async () => {
+  // P-1152 (passo 3.5): a rota é só da conta; o segredo do convidado nunca vai.
+  test('só o carrinho e o clique vão no corpo, nunca o segredo', async () => {
     json({ estado: 'nenhuma' })
-    await fetchCheckoutAttempt({ ...input, secret: null })
+    await fetchCheckoutAttempt({ ...input, secret: 'segredo' } as typeof input)
     expect(sent().body).toEqual({ cartID: 12, click: input.click })
   })
 
@@ -762,9 +761,10 @@ describe('fetchOpenPix', () => {
     expect(sent().body.shipping).toEqual({ service: 'pac', seenCents: 2590, seenMaxDays: 7 })
   })
 
-  test('carrinho de conta (secret null) → o corpo vai sem secret (a rota recusaria null)', async () => {
+  // P-1152 (passo 3.5): a rota é só da conta; o segredo do convidado nunca vai.
+  test('o segredo do carrinho de convidado nunca vai no corpo', async () => {
     json({ reference: null })
-    await fetchOpenPix({ ...openPixInput, secret: null })
+    await fetchOpenPix({ ...openPixInput, secret: 'segredo' } as OpenPixInput)
     expect(sent().body).not.toHaveProperty('secret')
   })
 

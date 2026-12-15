@@ -1636,7 +1636,7 @@ describe('CardPanel — envio', () => {
         const click = sent().click as string
         expect(click).toMatch(UUID)
         await clickConferir()
-        expect(api.attempt).toHaveBeenCalledWith({ cartID: 42, secret: null, click })
+        expect(api.attempt).toHaveBeenCalledWith({ cartID: 42, click })
       })
 
       test('"Conferir" acha a tentativa do clique → a tela a acompanha ("sendo confirmado"); paga → a Confirmação', async () => {

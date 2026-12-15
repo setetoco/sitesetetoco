@@ -35,11 +35,10 @@ export function markSent(click: string): void {
  */
 export async function checkAttempt(input: {
   cartID: number
-  secret: string | null
   click: string
   signal: AbortSignal
 }): Promise<{ reference: string } | 'none' | 'unknown' | 'left'> {
-  const { cartID, secret, click, signal } = input
+  const { cartID, click, signal } = input
   const started = Date.now()
   const sent = sentAt.get(click)
   const until = Math.max(
@@ -47,7 +46,7 @@ export async function checkAttempt(input: {
     sent === undefined ? 0 : sent + PAYMENT_DEADLINE_MS + CHECK_WINDOW_MS,
   )
   for (;;) {
-    const found = await fetchCheckoutAttempt({ cartID, secret, click })
+    const found = await fetchCheckoutAttempt({ cartID, click })
     if (signal.aborted) return 'left'
     if (found === null) return 'unknown'
     // A tentativa do clique, ou a que pagou o carrinho: a tela a acompanha (paga → Confirmação).

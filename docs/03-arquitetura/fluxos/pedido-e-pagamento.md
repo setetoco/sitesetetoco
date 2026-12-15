@@ -73,7 +73,7 @@ sequenceDiagram
   S-->>T: referência, status e, no Pix, o QR
 ```
 
-Quem paga é a cliente logada, com o carrinho da conta dela (compra só com conta, D-0036): a tentativa grava a conta (`customer`), e o e-mail do pedido, da impressão digital do checkout e do `payer.email` é o da conta; o `customerEmail` do corpo não conta. As rotas `/checkout/pix-aberto` e `/checkout/tentativa` ainda aceitam o segredo do convidado (sem tentativa possível, não acham nada); saem com as telas da conta (P-1152).
+Quem paga é a cliente logada, com o carrinho da conta dela (compra só com conta, D-0036): a tentativa grava a conta (`customer`), e o e-mail do pedido, da impressão digital do checkout e do `payer.email` é o da conta; o `customerEmail` do corpo não conta. As rotas `/checkout/pix-aberto` e `/checkout/tentativa` também são só da conta dona do carrinho e não recebem o segredo do convidado (P-1152). A tela o manda só ao `initiate`: com ele o plugin acha o carrinho de convidado, e a recusa do adaptador chega com o texto certo ("Entre ou cadastre-se…", "Este carrinho não é o da sua conta…"), não com o erro genérico do plugin.
 
 ### O que o `initiate` devolve
 

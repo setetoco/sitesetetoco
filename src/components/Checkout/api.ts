@@ -45,6 +45,12 @@ type PaymentChoice =
 /** Corpo do `POST /api/payments/mercadopago/initiate` (o servidor confere tudo de novo). */
 export type InitiateInput = {
   cartID: number
+  /**
+   * Carrinho de convidado; o de conta vai sem (`null`). O pagamento é só da conta (o adaptador
+   * recusa): o segredo só deixa o plugin achar o carrinho, para a recusa chegar com o texto
+   * certo ("Entre ou cadastre-se…", "Este carrinho não é o da sua conta…", D-0051), e não com
+   * o erro genérico do plugin. As rotas da loja não o recebem (P-1152).
+   */
   secret: string | null
   currency: 'BRL'
   customerEmail: string
@@ -101,17 +107,12 @@ export type CheckoutStatusResult =
 /** Corpo do `POST /checkout/tentativa` (o "Conferir"). */
 export type CheckoutAttemptInput = {
   cartID: number
-  /** Carrinho de convidado; o de conta vai sem (`null`). */
-  secret: string | null
   click: string
 }
 
-/** Corpo do `POST /checkout/pix-aberto`: sem CPF. */
+/** Corpo do `POST /checkout/pix-aberto`: sem CPF nem e-mail (vale o da conta). */
 export type OpenPixInput = {
   cartID: number
-  /** Carrinho de convidado; o de conta vai sem (`null`). */
-  secret: string | null
-  email: string
   contact: CheckoutContact
   delivery: CheckoutDelivery
   /**
@@ -368,7 +369,6 @@ export async function fetchCheckoutAttempt(
 ): Promise<CheckoutAttempt | null> {
   const body = {
     cartID: input.cartID,
-    ...(input.secret ? { secret: input.secret } : {}),
     click: input.click,
   }
   try {
@@ -404,12 +404,10 @@ export async function fetchOpenPix(
   input: OpenPixInput,
   signal?: AbortSignal,
 ): Promise<{ reference: string; pix: Pix; days?: ShippingDays } | null> {
-  // Só os campos do contrato, também dentro de `contact` e `delivery` (nenhum CPF);
-  // a rota recusa `secret: null`, então vai sem ele.
+  // Só os campos do contrato, também dentro de `contact` e `delivery` (nenhum CPF nem o
+  // segredo do carrinho: a rota é só da conta dona, P-1152).
   const body = {
     cartID: input.cartID,
-    ...(input.secret ? { secret: input.secret } : {}),
-    email: input.email,
     contact: knownFields(contactSchema, input.contact),
     delivery: knownFields(deliverySchema, input.delivery),
     shipping: {
