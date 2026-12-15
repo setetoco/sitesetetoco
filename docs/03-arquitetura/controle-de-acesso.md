@@ -28,7 +28,7 @@ O 1º admin nasce no banco vazio: o primeiro usuário criado vira admin (`ensure
 | --- | --- |
 | Criar conta pela loja (`POST /conta/cadastro`), confirmada pelo código que vai ao e-mail, digitado com a senha (D-0047). Antes do código ela não entra nem paga | Criar conta pela API (`POST /api/users` só o admin); entrar no painel (`access.admin: isAdmin` em `users`) |
 | Ler e mudar a própria conta: nome e senha, esta só com a senha atual (`adminOrSelf`, `requireCurrentPassword`); trocar o e-mail pela loja, com a senha atual e o código mandado ao endereço novo (`/conta/email`) | Ler ou mudar outra conta; mudar o próprio papel (`roles` só o admin); trocar o e-mail pela API do Payload (`keepEmail`) |
-| Ler os próprios pedidos e carrinhos; criar, ler, mudar e apagar os próprios endereços | Ler as tentativas (`transactions`), o CPF (`contact.cpf`), as versões e as travas de edição do painel |
+| Ler os próprios pedidos e carrinhos; criar, ler, mudar e apagar os próprios endereços | Ler as tentativas (`transactions`), o CPF (`contact.cpf`), as marcas internas do pedido (`stockIssue`, `paymentIssue`), a chave antiga do pedido (`accessToken`), as versões e as travas de edição do painel |
 | — | Apagar a própria conta ou destravar uma conta (`delete` e `unlock` só o admin) |
 
 ## Senha
@@ -72,6 +72,8 @@ As regras da senha (tamanhos, lista, onde valem) e o login sem trava por conta e
 | `checkoutClick` | Só o servidor, pelo banco direto (`payload.db`); fora da API e do painel | `src/fields/checkoutClick.ts` |
 | `customer` do carrinho | Ao criar, grava o admin ou a conta logada pondo a si mesma; trocar o dono de um carrinho que existe, só o admin (o de convidado passa para a conta só pela junção do login, `/conta/carrinho`); de outro, o valor é ignorado | `ownCustomer` em `src/fields/cartServerFields.ts` |
 | `purchasedAt` do carrinho | Só o admin (e o servidor, pela Local API) | `withCartServerFields` em `src/fields/cartServerFields.ts` |
+| `stockIssue` e `paymentIssue` do pedido ("pago sem estoque", "em dobro", estorno, contestação) | Só o admin lê; ninguém grava pela API nem pelo painel (salvar o pedido mantém a marca): só o servidor, pela Local API ou pelo `payload.db` | `SERVER_ONLY_FIELD` em `src/plugins/index.ts` |
+| `accessToken` do pedido | Só o admin lê (sai na parte 5, P-1178) | `src/plugins/index.ts` |
 | `roles` do usuário | Só o admin | `src/collections/Users/index.ts` |
 | `priority` e `searchText` do índice | Só o admin lê | `src/plugins/search.ts` |
 

@@ -77,22 +77,42 @@ describe('marcas internas do pedido: só o admin lê; só o servidor grava', () 
     expect(order.accessToken).toBeTruthy()
   })
 
+  type Body = Record<string, unknown>
+  const docsOf = (body: Body) => (body.docs as Body[]) ?? []
+  const joined = (user: Body) => docsOf(user.orders as Body)
   test.each([
-    ['o pedido por id', () => `/orders/${order.id}?depth=0`],
-    ['a lista', () => '/orders?depth=0'],
-    ['a lista com depth alto', () => '/orders?depth=5'],
-    ['a conta, com os pedidos dela (join)', () => `/users/${customer.id}?depth=2`],
-    ['a conta logada (/me)', () => '/users/me?depth=2'],
-  ])('API REST, cliente dona: %s vem sem as marcas', async (_, path) => {
+    ['o pedido por id', () => `/orders/${order.id}?depth=0`, (b: Body) => [b]],
+    ['a lista', () => '/orders?depth=0', docsOf],
+    ['a lista com depth alto', () => '/orders?depth=5', docsOf],
+    [
+      'a conta, com os pedidos dela (join)',
+      () => `/users/${customer.id}?depth=2`,
+      (b: Body) => joined(b),
+    ],
+    ['a conta logada (/me)', () => '/users/me?depth=2', (b: Body) => joined(b.user as Body)],
+  ])('API REST, cliente dona: %s vem sem as marcas', async (_, path, ordersIn) => {
     const mine = await rest(path(), customer.email)
     expect(mine.status).toBe(200)
-    // O pedido veio (o valor dele está lá); as marcas e a chave, não.
-    expect(mine.text).toContain('5000')
+    // O pedido veio, inteiro (com o valor); as marcas e a chave, não.
+    const found = ordersIn(JSON.parse(mine.text) as Body).find((o) => o.id === order.id)
+    expect(found?.amount).toBe(5000)
     for (const value of [STOCK_ISSUE, PAYMENT_ISSUES.chargedBack, order.accessToken!]) {
       expect(mine.text).not.toContain(value)
     }
     for (const field of INTERNAL) expect(mine.text).not.toContain(`"${field}"`)
   })
+
+  test.each(['stockIssue', 'paymentIssue', 'accessToken'])(
+    'API REST, cliente dona: filtrar ou ordenar por %s é recusado (a marca não vaza pelo filtro)',
+    async (field) => {
+      for (const query of [`where[${field}][exists]=true`, `sort=${field}`]) {
+        const mine = await rest(`/orders?depth=0&${query}`, customer.email)
+        expect(mine.status, query).toBeGreaterThanOrEqual(400)
+        expect(mine.status, query).toBeLessThan(500)
+        expect(mine.text, query).not.toContain('"docs"')
+      }
+    },
+  )
 
   test('Local API com overrideAccess: false → a cliente dona não recebe as marcas; o admin recebe', async () => {
     const read = (as: User) =>
