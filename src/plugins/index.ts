@@ -87,6 +87,13 @@ const withCatalogRevalidation = (hooks: CollectionConfig['hooks']): CollectionCo
   afterDelete: [...(hooks?.afterDelete ?? []), revalidateCatalog],
 })
 
+/**
+ * Campo do pedido que só o servidor grava (a liquidação, pela Local API, que não confere acesso)
+ * e só o admin lê: a cliente dona do pedido não o recebe por nenhum caminho da API, e salvar o
+ * pedido no painel ou pela API mantém o valor gravado (o Payload ignora o campo sem acesso).
+ */
+const SERVER_ONLY_FIELD = { read: isAdmin, create: () => false, update: () => false }
+
 export const plugins: Plugin[] = [
   payloadCloudinaryPlugin({
     cloudName: cloudinary.cloudName,
@@ -191,6 +198,7 @@ export const plugins: Plugin[] = [
             name: 'stockIssue',
             type: 'text',
             label: 'Problema no pedido',
+            access: SERVER_ONLY_FIELD,
             admin: {
               readOnly: true,
               components: { Field: '@/components/admin/StockIssueAlert#StockIssueAlert' },
@@ -203,6 +211,7 @@ export const plugins: Plugin[] = [
             type: 'select',
             label: 'Problema no pagamento',
             options: Object.values(PAYMENT_ISSUES).map((value) => ({ label: value, value })),
+            access: SERVER_ONLY_FIELD,
             admin: {
               readOnly: true,
               components: { Field: '@/components/admin/PaymentIssueAlert#PaymentIssueAlert' },
@@ -221,6 +230,8 @@ export const plugins: Plugin[] = [
             label: 'Chave de acesso',
             unique: true,
             index: true,
+            // A chave do link antigo do pedido: nunca à cliente (sai na parte 5, P-1178).
+            access: { read: isAdmin },
             admin: {
               position: 'sidebar',
               readOnly: true,
