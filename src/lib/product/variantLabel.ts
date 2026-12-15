@@ -23,6 +23,8 @@ export async function variantLabelOf(
     limit: optionIds.length,
     pagination: false,
     select: { label: true, variantType: true },
+    // Opção na lixeira ainda é a que a variação tem: o nome entra inteiro na compra.
+    trash: true,
     req,
   })
   const options = docs as Pick<VariantOption, 'label' | 'variantType'>[]

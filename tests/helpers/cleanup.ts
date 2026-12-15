@@ -56,6 +56,8 @@ export async function deleteDocsCreatedSince(since: Date): Promise<void> {
     await payload.delete({
       collection,
       where: { createdAt: { greater_than_equal: since.toISOString() } },
+      // Também o que o teste mandou para a lixeira (sem isto, fica e prende o que ele aponta).
+      trash: true,
       // roda fora do Next (Playwright, Vitest): revalidar a home lançaria erro
       context,
     })

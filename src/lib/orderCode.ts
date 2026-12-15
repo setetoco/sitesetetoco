@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto'
 
 /**
  * Letras e números sem os que se confundem ao ler ou ditar (0 e O, 1, I e L): 31 símbolos.
- * Sem 'use client' nem dependência do servidor além do `crypto`: a tela e o pedido leem o mesmo.
+ * Só do servidor (importa `node:crypto`): um componente do navegador não importa este arquivo.
  */
 const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
 

@@ -160,19 +160,61 @@ describe('nome da variação na compra (decisão 4)', () => {
     ])
   })
 
-  test('o pedido guarda o nome da variação; mudar a opção depois não muda o pedido', async () => {
+  test('opção na lixeira continua no nome: a compra grava a variação inteira', async () => {
+    const { product, variant } = await variantProduct()
+    const [, branca] = variant.options.map((o) => (typeof o === 'object' ? o.id : o))
+    await payload.update({
+      collection: 'variantOptions',
+      id: branca!,
+      data: { deletedAt: new Date().toISOString() },
+      context: { disableRevalidate: true },
+    })
+    const req = await createLocalReq({}, payload)
+    expect(await variantLabelOf(req, product, variant)).toBe('Cor: Branca · Tamanho: Grande')
+  })
+
+  test('o pedido guarda o nome da variação; renomear ou apagar a opção depois não muda o pedido', async () => {
+    const { product, variant } = await variantProduct()
+    const cart = await payload.create({
+      collection: 'carts',
+      data: {
+        customer: customer.id,
+        currency: 'BRL',
+        items: [{ product: product.id, variant: variant.id, quantity: 1 }],
+      },
+    })
+    const { items } = await cartCharge(await createLocalReq({}, payload), cart)
+    // Como a liquidação copia o retrato da tentativa para o pedido (`approve` em settle.ts).
     const order = await payload.create({
       collection: 'orders',
       data: {
         customer: customer.id,
         amount: 990,
         currency: 'BRL',
-        items: [
-          { quantity: 1, title: 'Vela de sete dias', variantTitle: 'Cor: Branca', unitPrice: 990 },
-        ],
+        items: items.map((i) => ({
+          product: i.product,
+          variant: i.variant,
+          quantity: i.quantity,
+          title: i.title,
+          variantTitle: i.variantTitle,
+          unitPrice: i.unitCents,
+        })),
       },
     })
-    expect(order.items?.[0]?.variantTitle).toBe('Cor: Branca')
+    const [grande, branca] = variant.options.map((o) => (typeof o === 'object' ? o.id : o))
+    await payload.update({
+      collection: 'variantOptions',
+      id: branca!,
+      data: { label: 'Branca pérola' },
+      context: { disableRevalidate: true },
+    })
+    await payload.delete({
+      collection: 'variantOptions',
+      id: grande!,
+      context: { disableRevalidate: true },
+    })
+    const saved = await payload.findByID({ collection: 'orders', id: order.id, depth: 0 })
+    expect(saved.items?.[0]?.variantTitle).toBe('Cor: Branca · Tamanho: Grande')
   })
 })
 

@@ -201,7 +201,12 @@ const adapter = mercadoPagoAdapter({
   checkoutDeps,
 })
 
-async function initiate(paymentData: unknown, items = [{ product: productID, quantity: 2 }]) {
+async function initiate(
+  paymentData: unknown,
+  items: { product: number; variant?: number; quantity: number }[] = [
+    { product: productID, quantity: 2 },
+  ],
+) {
   const cart = await payload.create({
     collection: 'carts',
     data: { customer: buyer.id, items, currency: 'BRL' },
@@ -489,6 +494,54 @@ describe('iniciar pagamento no Mercado Pago', () => {
     const expires = Date.parse((result as unknown as { pix: { expiresAt: string } }).pix.expiresAt)
     expect(expires - before).toBeGreaterThanOrEqual(60 * 60_000 - 5_000)
     expect(expires - before).toBeLessThanOrEqual(60 * 60_000 + 60_000)
+  })
+
+  test('retrato do item com variação: a tentativa grava o nome da variação (decisão 4 da parte 5)', async () => {
+    const s = `${RUN}-${Math.random()}`.replace('.', '')
+    const cor = await payload.create({
+      collection: 'variantTypes',
+      data: { name: `cor-${s}`, label: 'Cor' },
+      context: { disableRevalidate: true },
+    })
+    const branca = await payload.create({
+      collection: 'variantOptions',
+      data: { variantType: cor.id, label: 'Branca', value: `branca-${s}` },
+      context: { disableRevalidate: true },
+    })
+    const photo = await fakeMedia(payload)
+    const product = await payload.create({
+      collection: 'products',
+      data: {
+        gallery: [{ image: photo }],
+        title: 'Vela de sete dias',
+        slug: `vela-cor-${s}`,
+        _status: 'published',
+        ...shippingData(),
+        enableVariants: true,
+        variantTypes: [cor.id],
+        priceInBRLEnabled: true,
+        priceInBRL: PRICE_CENTS,
+      },
+      context: { disableRevalidate: true },
+    })
+    const variant = await payload.create({
+      collection: 'variants',
+      data: {
+        product: product.id,
+        options: [branca.id],
+        inventory: 3,
+        priceInBRLEnabled: true,
+        priceInBRL: PRICE_CENTS,
+        _status: 'published',
+        ...shippingData(),
+      },
+      context: { disableRevalidate: true },
+    })
+    const { txs } = await initiate(PIX, [{ product: product.id, variant: variant.id, quantity: 1 }])
+    expect(txs).toHaveLength(1)
+    expect(txs[0]!.items?.map((i) => ({ title: i.title, variantTitle: i.variantTitle }))).toEqual([
+      { title: 'Vela de sete dias', variantTitle: 'Cor: Branca' },
+    ])
   })
 
   test('Pix: a validade mostrada é a data que o Mercado Pago devolveu, como veio', async () => {
