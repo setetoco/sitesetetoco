@@ -1,5 +1,6 @@
 import { expect, test, type APIResponse } from '@playwright/test'
 
+import { CSP_HEADER, contentSecurityPolicy } from '../../src/lib/csp'
 import { securityHeaders } from '../../securityHeaders'
 import { STORE_URL } from '../helpers/storeUrl'
 
@@ -49,4 +50,42 @@ test('toda resposta leva os cabeçalhos de segurança e não diz o que roda por 
   const js = await request.get(`${STORE_URL}${script}`)
   expect(js.status()).toBe(200)
   expectSecurityHeaders(js, script!)
+})
+
+/**
+ * Passo 4.7: a CSP no build de produção. No checkout e na conta, um nonce novo a cada pedido, e
+ * todo `<script>` da página com ele (o Next o põe sozinho na página feita na hora); na vitrine, a
+ * básica, sem nonce. Enquanto só relata (Report-Only), nada é bloqueado: o que a política
+ * bloquearia aparece no console do navegador.
+ */
+test('CSP: rígida com nonce em todo script no checkout e na conta; básica na vitrine', async ({
+  request,
+}) => {
+  const header = CSP_HEADER.toLowerCase()
+  for (const path of [
+    '/checkout/entrega',
+    '/login',
+    '/forgot-password',
+    '/reset-password',
+    '/logout',
+  ]) {
+    const response = await request.get(`${STORE_URL}${path}`, { maxRedirects: 0 })
+    expect(response.status(), path).toBe(200)
+    const policy = response.headers()[header]
+    const nonce = /'nonce-([^']+)'/.exec(policy ?? '')?.[1]
+    expect(nonce, path).toBeDefined()
+    expect(policy, path).toBe(contentSecurityPolicy({ nonce, dev: false }))
+    const scripts = (await response.text()).match(/<script\b[^>]*>/g) ?? []
+    expect(scripts.length, path).toBeGreaterThan(0)
+    for (const tag of scripts) expect(tag, path).toContain(`nonce="${nonce}"`)
+    const again = await request.get(`${STORE_URL}${path}`, { maxRedirects: 0 })
+    expect(again.headers()[header], path).not.toBe(policy)
+  }
+  // O caminho codificado também é da zona rígida (o Next o decodifica).
+  const encoded = await request.get(`${STORE_URL}/%63heckout/entrega`, { maxRedirects: 0 })
+  expect(encoded.headers()[header]).toMatch(/'nonce-[^']+'/)
+  for (const path of ['/', '/carrinho']) {
+    const response = await request.get(`${STORE_URL}${path}`)
+    expect(response.headers()[header], path).toBe(contentSecurityPolicy({ dev: false }))
+  }
 })

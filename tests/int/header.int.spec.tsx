@@ -15,6 +15,16 @@ import type { Header } from '@/payload-types'
  */
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), params: new URLSearchParams() }))
+/**
+ * O `Link` do Next marcado (`data-next-link`): o passo 4.7 confere que as entradas no checkout e
+ * na conta são links comuns (carga nova, com a CSP rígida), não do roteador.
+ */
+vi.mock('next/link', async (importOriginal) => {
+  const { default: Link } = await importOriginal<typeof import('next/link')>()
+  return {
+    default: (props: Parameters<typeof Link>[0]) => <Link {...props} data-next-link="" />,
+  }
+})
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: nav.push }),
   usePathname: () => '/',
@@ -143,6 +153,20 @@ describe('cabeçalho: logo e conta', () => {
     renderHeader()
     expect(screen.getByRole('link', { name: 'Olá, Maria' }).getAttribute('href')).toBe('/account')
     expect(screen.queryByRole('link', { name: 'Entrar ou cadastrar' })).toBeNull()
+  })
+
+  // Passo 4.7: a conta abre numa carga nova, com a CSP rígida dela (src/lib/csp.ts).
+  test('"Entrar" e "Olá" são links comuns, não do roteador: a conta abre numa carga nova', () => {
+    const viaRouter = (name: string) =>
+      screen.getByRole('link', { name }).hasAttribute('data-next-link')
+    renderHeader()
+    expect(viaRouter('Entrar ou cadastrar')).toBe(false)
+    // o resto do cabeçalho segue com o roteador
+    expect(viaRouter('Loja 7 Toco')).toBe(true)
+    cleanup()
+    auth.user = { id: 1, name: 'Maria Silva' }
+    renderHeader()
+    expect(viaRouter('Olá, Maria')).toBe(false)
   })
 })
 

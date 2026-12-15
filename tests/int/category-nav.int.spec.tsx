@@ -15,6 +15,16 @@ import type { NavCategory } from '@/lib/catalog/getCategories'
  * "Institucional" e a gaveta do celular.
  */
 
+/**
+ * O `Link` do Next marcado (`data-next-link`): o passo 4.7 confere que a entrada na conta é um
+ * link comum (carga nova, com a CSP rígida), não do roteador.
+ */
+vi.mock('next/link', async (importOriginal) => {
+  const { default: Link } = await importOriginal<typeof import('next/link')>()
+  return {
+    default: (props: Parameters<typeof Link>[0]) => <Link {...props} data-next-link="" />,
+  }
+})
 const nav = vi.hoisted(() => ({
   params: new URLSearchParams(),
   pathname: '/',
@@ -632,6 +642,19 @@ describe('gaveta do celular', () => {
         .getByRole('link', { name: /Olá, Maria/ })
         .getAttribute('href'),
     ).toBe('/account')
+  })
+
+  // Passo 4.7: a conta abre numa carga nova, com a CSP rígida dela (src/lib/csp.ts).
+  test('"Entrar" e "Olá" da gaveta são links comuns, não do roteador: a conta abre numa carga nova', () => {
+    const { drawer } = renderDrawer()
+    const viaRouter = (scope: HTMLElement, name: RegExp) =>
+      within(scope).getByRole('link', { name }).hasAttribute('data-next-link')
+    expect(viaRouter(drawer, /Entrar ou cadastrar/)).toBe(false)
+    expect(viaRouter(drawer, /Nossos contatos|Velas/)).toBe(true)
+    cleanup()
+    auth.user = { id: 1, name: 'Maria Silva' }
+    const { drawer: logged } = renderDrawer()
+    expect(viaRouter(logged, /Olá, Maria/)).toBe(false)
   })
 
   // D-0052 (D4) no celular: o "Sair" do menu da conta só aparece a partir de `md`; na gaveta,

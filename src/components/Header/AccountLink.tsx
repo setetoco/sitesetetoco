@@ -1,7 +1,5 @@
 'use client'
 
-import Link from 'next/link'
-
 import { Icon } from '@/components/ui/icon'
 import { useAuth } from '@/providers/Auth'
 
@@ -18,7 +16,9 @@ export function AccountLink() {
   const firstName = user?.name?.trim().split(/\s+/)[0]
 
   return (
-    <Link href={user ? '/account' : '/login'} className={actionButton}>
+    // `<a>`, não `Link`: a conta abre numa carga nova, com a CSP rígida dela (`src/lib/csp.ts`;
+    // a navegação do Next mantém a política da página de antes).
+    <a href={user ? '/account' : '/login'} className={actionButton}>
       <Icon name="user" size="md" />
       {user ? (
         <span className="sr-only lg:not-sr-only">
@@ -29,6 +29,6 @@ export function AccountLink() {
           Entrar <small className="block text-xs font-regular">ou cadastrar</small>
         </span>
       )}
-    </Link>
+    </a>
   )
 }

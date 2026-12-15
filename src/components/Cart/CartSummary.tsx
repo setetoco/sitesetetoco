@@ -124,7 +124,10 @@ export function CheckoutButton({
   )
   return canCheckout ? (
     <Button asChild pending={pending} variant={variant} size={size} className={className}>
-      <Link href="/checkout/entrega">{label}</Link>
+      {/* `<a>`, não `Link`: o checkout abre numa carga nova, com a CSP rígida dele
+          (`src/lib/csp.ts`; a navegação do Next mantém a política da página de antes). */}
+      {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a carga nova é de propósito (CSP) */}
+      <a href="/checkout/entrega">{label}</a>
     </Button>
   ) : (
     <Button

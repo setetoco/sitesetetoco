@@ -1,5 +1,5 @@
 // Cabeçalhos de segurança de toda resposta (loja, painel e API), ligados no next.config.ts.
-// Sem CSP: fica para a camada do checkout (com nonce, o Next 16 renderiza toda página na hora).
+// A CSP sai pelo `src/proxy.ts` (`src/lib/csp.ts`, D-0053): rígida no checkout e na conta.
 // Prova: tests/int/security-headers.int.spec.ts e tests/perf/security-headers.prod.spec.ts.
 
 type Header = { key: string; value: string }

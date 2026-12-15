@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { NextRequest } from 'next/server'
+import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server'
 import { describe, expect, test } from 'vitest'
 
+import { CSP_HEADER, contentSecurityPolicy } from '@/lib/csp'
 import { config, proxy } from '@/proxy'
 
 /**
@@ -43,7 +45,76 @@ describe('proxy', () => {
     expect(res.headers.get('location')).toBeNull()
   })
 
-  test('só roda no painel', () => {
-    expect(config.matcher).toEqual(['/admin/:path*'])
+  test('o painel não ganha a CSP da loja (o Payload tem a dele)', () => {
+    expect(visit('/admin/collections/products').headers.get(CSP_HEADER)).toBeNull()
+  })
+
+  test.each([
+    ['/admin/collections/products', true],
+    ['/', true],
+    ['/checkout/pagamento', true],
+    ['/apito', true],
+    ['/administracao', true],
+    ['/api/users/me', false],
+    ['/api', false],
+    ['/_next/static/chunks/a.js', false],
+    ['/_next/image', false],
+    ['/favicon.ico', false],
+  ])('%s: passa pelo proxy? %s', (path, expected) => {
+    expect(unstable_doesMiddlewareMatch({ config, url: path })).toBe(expected)
+  })
+
+  test('o prefetch do `Link` não passa (não precisa da CSP)', () => {
+    expect(
+      unstable_doesMiddlewareMatch({
+        config,
+        url: '/produto/vela',
+        headers: { 'next-router-prefetch': '1' },
+      }),
+    ).toBe(false)
+  })
+})
+
+/** Passo 4.7: a CSP de cada página (rígida no checkout e na conta; básica na vitrine). */
+describe('proxy: CSP', () => {
+  const nonceOf = (policy: string | null) => /'nonce-([^']+)'/.exec(policy ?? '')?.[1]
+
+  test.each(['/checkout/pagamento', '/account', '/login'])(
+    '%s: a política rígida com um nonce novo, que vai também ao Next pelo pedido',
+    (path) => {
+      const first = visit(path)
+      const policy = first.headers.get(CSP_HEADER)
+      const nonce = nonceOf(policy)
+      expect(nonce).toMatch(/^[A-Za-z0-9+/]{32,}={0,2}$/)
+      expect(policy).toBe(contentSecurityPolicy({ nonce, dev: false }))
+      // O Next lê o nonce do cabeçalho do pedido (NextResponse.next com `request.headers`).
+      expect(first.headers.get(`x-middleware-request-${CSP_HEADER.toLowerCase()}`)).toBe(policy)
+      expect(first.headers.get('x-middleware-request-x-nonce')).toBe(nonce)
+      expect(nonceOf(visit(path).headers.get(CSP_HEADER))).not.toBe(nonce)
+    },
+  )
+
+  // O endereço com letras codificadas (`%63` é "c") abre a mesma página: nunca com a básica.
+  test.each(['/%63heckout/entrega', '/%61ccount', '/checkout%2Fpagamento', '/%E0%A4%A'])(
+    '%s: codificado (ou que não decodifica) → a política rígida',
+    (path) => {
+      expect(visit(path).headers.get(CSP_HEADER)).toContain("'nonce-")
+    },
+  )
+
+  test('o cabeçalho de CSP que vem no pedido não chega ao Next (o nonce é só o da loja)', () => {
+    const res = proxy(
+      new NextRequest('http://localhost:3000/checkout/pagamento', {
+        headers: { 'Content-Security-Policy': "script-src 'nonce-do-cliente'" },
+      }),
+    )
+    expect(res.headers.get('x-middleware-request-content-security-policy')).toBeNull()
+    expect(res.headers.get('x-middleware-override-headers')).toContain('content-security-policy')
+  })
+
+  test.each(['/', '/produto/vela', '/carrinho'])('%s: a política básica, sem nonce', (path) => {
+    const res = visit(path)
+    expect(res.headers.get(CSP_HEADER)).toBe(contentSecurityPolicy({ dev: false }))
+    expect(res.headers.get('x-middleware-request-x-nonce')).toBeNull()
   })
 })

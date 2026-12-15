@@ -4,7 +4,7 @@ import nextConfig from '../../next.config'
 import { securityHeaders } from '../../securityHeaders'
 
 // Cabeçalhos de segurança em toda resposta da loja e do painel (camada testes e segurança, B1).
-// A CSP fica para a camada do checkout: com nonce, o Next 16 renderiza toda página na hora.
+// A CSP sai pelo proxy (tests/int/csp.int.spec.ts e tests/int/proxy.int.spec.ts).
 const asRecord = (headers: { key: string; value: string }[]) =>
   Object.fromEntries(headers.map(({ key, value }) => [key, value]))
 

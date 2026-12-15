@@ -4,6 +4,12 @@ import type { ReactNode } from 'react'
 import { CheckoutStateProvider } from '@/components/Checkout/CheckoutState'
 import { Illustration } from '@/components/ui/illustration'
 
+/**
+ * Todas as telas do checkout na hora, a cada pedido: o nonce da CSP rígida (`src/lib/csp.ts`) só
+ * entra nos scripts de uma página renderizada agora (guia de CSP do Next).
+ */
+export const dynamic = 'force-dynamic'
+
 /** Nenhuma tela do checkout vai para a busca (dados de compra; sem valor para o Google). */
 export const metadata: Metadata = {
   robots: { index: false, follow: false },

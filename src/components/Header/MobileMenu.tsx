@@ -182,7 +182,9 @@ export function MobileMenu({
           </SheetClose>
         </div>
 
-        <Link href={user ? '/account' : '/login'} className={accountRow}>
+        {/* `<a>`, não `Link`: a conta abre numa carga nova, com a CSP rígida dela (`src/lib/csp.ts`).
+            O "Sair" abaixo segue com o roteador: o pedido de saída fica na memória da aba. */}
+        <a href={user ? '/account' : '/login'} className={accountRow}>
           <span className={avatar}>
             <Icon name="user" size="md" />
           </span>
@@ -198,7 +200,7 @@ export function MobileMenu({
               </small>
             </span>
           )}
-        </Link>
+        </a>
 
         {user ? (
           // O "Sair" do menu da conta (D-0052, D4), que só aparece a partir de `md`: pede a

@@ -8,6 +8,17 @@ import { Price } from '@/components/store/Price'
 import { formatBRL } from '@/lib/locale'
 
 /**
+ * O `Link` do Next marcado (`data-next-link`): o passo 4.7 confere que as entradas no checkout e
+ * na conta são links comuns (carga nova, com a CSP rígida), não do roteador.
+ */
+vi.mock('next/link', async (importOriginal) => {
+  const { default: Link } = await importOriginal<typeof import('next/link')>()
+  return {
+    default: (props: Parameters<typeof Link>[0]) => <Link {...props} data-next-link="" />,
+  }
+})
+
+/**
  * Etapa 9, tarefa 9: o resumo do pedido e a barra presa do celular (spec "A
  * página `/carrinho`" 5–6). Total = subtotal até o frete (etapa 10).
  */
@@ -110,6 +121,20 @@ describe('CartSummary — resumo do pedido', () => {
       '/shop',
     )
     expect(box.queryByText(REASON)).toBeNull()
+  })
+
+  // Passo 4.7: o checkout abre numa carga nova, com a CSP rígida dele (a navegação do Next
+  // mantém a política da página de antes). O clique não é tomado pelo roteador.
+  test('"Finalizar compra" é um link comum, não do roteador: o checkout abre numa carga nova', () => {
+    render(<CartSummary subtotalCents={7470} canCheckout />)
+    const box = within(summary())
+    expect(box.getByRole('link', { name: 'Finalizar compra' }).hasAttribute('data-next-link')).toBe(
+      false,
+    )
+    // o resto segue com o roteador
+    expect(
+      box.getByRole('link', { name: 'Continuar comprando' }).hasAttribute('data-next-link'),
+    ).toBe(true)
   })
 
   test('"Finalizar compra" do resumo com a seta de carrinho.html, decorativa (livre e travado); a barra sem seta', () => {
