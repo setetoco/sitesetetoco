@@ -42,6 +42,7 @@ sequenceDiagram
 | Estoque somado por item de estoque (variação, senão produto); só confere o item cujo total subiu | `guardCartStock` em `src/collections/Carts/guardCartStock.ts`, `totalsByStockKey` |
 | Preço vendável: produto à venda; com variações, a variação escolhida, à venda e deste produto | `forSaleUnitCents` em `src/lib/cart/rules.ts` |
 | Edição trava a linha do carrinho até o commit, para não desfazer um pagamento que tirou itens no meio | `lockCartEdits` em `src/collections/Carts/lockCartEdits.ts` |
+| Itens só pelas 4 rotas acima (marca `cartItemsLocked` no `req.context`): o `PATCH /api/carts/:id` que muda `items` recebe 403, também o admin (o painel salva com os mesmos itens); várias de uma vez pela API, 403. O `PATCH` trava a linha antes de o Payload ler o carrinho, só para quem pode editá-lo. A Local API do servidor (junção do login, seed) não passa por isso | `lockCartUpdate` e `guardCartItems` em `src/collections/Carts/guardCartUpdate.ts` |
 
 O `guardCartStock` não roda no seed, nos scripts nem no admin (a junção do login confere o estoque ela mesma, abaixo). Dois pedidos ao mesmo tempo podem passar os dois: o pagamento confere de novo (`cartCharge`).
 
@@ -60,7 +61,7 @@ Depois da junção, o navegador esquece o carrinho do aparelho e recarrega a pá
 
 ## Depois do pagamento
 
-- A liquidação compra o carrinho inteiro (`purchasedAt`); o que entrou depois da foto da tentativa vai para um carrinho novo da conta, que o carrinho da conta (o que o provider abre) mostra primeiro (D-0049, ver [pedido e pagamento](pedido-e-pagamento.md)). Carrinho comprado não aceita edição: 409 "Este carrinho já foi comprado." (`lockCartEdits`).
+- A liquidação compra o carrinho inteiro (`purchasedAt`); o que entrou depois da foto da tentativa vai para um carrinho novo da conta, que o carrinho da conta (o que o provider abre) mostra primeiro (D-0049, ver [pedido e pagamento](pedido-e-pagamento.md)). Carrinho comprado não aceita edição nem outra escrita pela API, mesmo sem `items` e do admin: 409 "Este carrinho já foi comprado." (`lockCartEdits` nas rotas de item, `guardCartUpdate.ts` no `PATCH`).
 - Carrinho com tentativa nunca é apagado (`refuseDeleteWithTransactions`).
 - O navegador que ainda guarda um carrinho comprado, de convidado ou da conta, o esquece numa carga nova e mostra "Este carrinho já foi comprado." uma vez (`PurchasedCartWatch` em `src/components/Cart/PurchasedCartWatch.tsx`; a Confirmação faz o mesmo ao ver o `pago`, sem o aviso). Na carga nova, o provider abre o carrinho aberto mais novo da conta ou nenhum (P-1149). Nas páginas com formulário da conta e do pedido, ele espera a próxima página.
 

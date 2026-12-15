@@ -14,6 +14,7 @@ import { cartSecretFromHeader } from '@/collections/Carts/cartSecretFromHeader'
 import { guardCartStock } from '@/collections/Carts/guardCartStock'
 import { withCartSubtotal } from '@/collections/Carts/cartSubtotal'
 import { lockCartEdits } from '@/collections/Carts/lockCartEdits'
+import { guardCartItems, lockCartUpdate } from '@/collections/Carts/guardCartUpdate'
 import { ProductsCollection } from '@/collections/Products'
 import { keepRealStock } from '@/collections/Products/keepRealStock'
 import {
@@ -276,10 +277,16 @@ export const plugins: Plugin[] = [
             // Criar e editar o carrinho pela API: limite por IP (src/lib/rateLimit/).
             limitWrites('cart', { onUpdate: true }),
             ...(defaultCollection.hooks?.beforeOperation ?? []),
+            // A escrita pela API trava a linha antes da leitura e recusa o carrinho comprado
+            // (src/collections/Carts/guardCartUpdate.ts, P-1133).
+            lockCartUpdate,
           ],
           // Estoque e item à venda conferidos na escrita do cliente, antes do subtotal do
           // plugin (src/collections/Carts/guardCartStock.ts).
           beforeChange: [
+            // Pela API, os itens só mudam pelas 4 rotas travadas, e o comprado não muda
+            // (src/collections/Carts/guardCartUpdate.ts).
+            guardCartItems,
             guardCartStock,
             // O subtotal do plugin, lido na mesma transação (src/collections/Carts/cartSubtotal.ts).
             ...withCartSubtotal(defaultCollection.hooks?.beforeChange),

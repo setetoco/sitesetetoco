@@ -1,6 +1,7 @@
 import { createLocalReq, getPayload, type Payload, type PayloadRequest } from 'payload'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
+import { CART_ITEMS_LOCKED } from '@/collections/Carts/lockCartEdits'
 import config from '@/payload.config'
 import type { Cart, User } from '@/payload-types'
 
@@ -145,12 +146,18 @@ async function addItem(cart: Cart, item: Omit<Item, 'quantity'>, quantity: numbe
   return addItemEndpoint().handler(req)
 }
 
+/**
+ * A regravação da lista de itens que uma das 4 rotas de item faz, com a linha travada e a marca
+ * no contexto (`lockCartEdits`): fora delas, a API não muda `items` (`guardCartUpdate.ts`).
+ */
+const itemsRoute = { [CART_ITEMS_LOCKED]: true }
+
 const updateItems = async (cart: Cart, items: Item[], req?: PayloadRequest) =>
   payload.update({
     collection: 'carts',
     id: cart.id,
     data: { items },
-    req: req ?? (await restReq()),
+    req: req ?? (await restReq(customer, itemsRoute)),
   })
 
 const refusedWith = (message: string) => ({ status: 400, message })
@@ -236,7 +243,11 @@ describe('estoque do carrinho conferido no servidor', () => {
 
   test('admin pula a conferência', async () => {
     const cart = await storedCart([{ product: ids.simple, quantity: 1 }])
-    await updateItems(cart, [{ product: ids.simple, quantity: 10 }], await restReq(admin))
+    await updateItems(
+      cart,
+      [{ product: ids.simple, quantity: 10 }],
+      await restReq(admin, itemsRoute),
+    )
     expect(await quantities(cart)).toEqual([10])
   })
 
@@ -292,7 +303,7 @@ describe('quantidade da linha conferida no servidor', () => {
 
   test.each([
     ['Local API', async () => createLocalReq({ user: customer }, payload)],
-    ['admin', async () => restReq(admin)],
+    ['admin', async () => restReq(admin, itemsRoute)],
   ])('%s pula a conferência da quantidade', async (_, req) => {
     const cart = await storedCart([{ product: ids.simple, quantity: 1 }])
     await updateItems(cart, [{ product: ids.simple, quantity: 1.5 }], await req())

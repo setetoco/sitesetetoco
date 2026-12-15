@@ -46,30 +46,47 @@ const withCartLock = (endpoint: Endpoint): Endpoint => ({
   },
 })
 
-/** A edição com a trava (`withCartLock`). */
-async function locked(endpoint: Endpoint, req: PayloadRequest): Promise<Response> {
-  const id = req.routeParams?.id
-  if (typeof id !== 'string' || !/^\d+$/.test(id)) return endpoint.handler(req)
-  // Só quem pode editar o carrinho chega à trava, pela mesma regra do plugin: o admin, o
-  // dono logado OU o segredo do convidado (no corpo, como o provider o manda; senão no
-  // cabeçalho ou na URL; vazio não conta). Os outros recebem a resposta do plugin sem
-  // segurar a linha de ninguém.
-  const body = await bodyOf(req)
-  const fromBody = typeof body?.secret === 'string' ? body.secret : ''
-  const query = req.query?.secret
-  const secret =
-    fromBody || req.headers?.get('x-cart-secret') || (typeof query === 'string' ? query : '')
+/**
+ * Marca, no `req.context`, que a lista de itens está sendo regravada por uma destas rotas, com
+ * a linha travada. Sem ela, a escrita da API não muda `items` (`guardCartUpdate.ts`).
+ */
+export const CART_ITEMS_LOCKED = 'cartItemsLocked'
+
+/**
+ * Se quem pede pode editar o carrinho `id`, pela mesma regra de acesso do plugin: o admin, o
+ * dono logado OU o segredo do convidado (vazio não conta). Lido fora da transação, sem travar:
+ * quem não pode recebe a resposta do Payload sem segurar a linha de ninguém.
+ */
+export async function canEditCart(
+  req: PayloadRequest,
+  id: number | string,
+  secret: string,
+): Promise<boolean> {
   const admin = checkRole(['admin'], req.user)
   const who: Where[] = [
     ...(secret ? [{ secret: { equals: secret } }] : []),
     ...(req.user ? [{ customer: { equals: req.user.id } }] : []),
   ]
-  if (!admin && who.length === 0) return endpoint.handler(req)
+  if (!admin && who.length === 0) return false
   const mine = await req.payload.db.findOne<Cart>({
     collection: 'carts',
     where: { and: [{ id: { equals: id } }, ...(admin ? [] : [{ or: who }])] },
   })
-  if (!mine) return endpoint.handler(req)
+  return !!mine
+}
+
+/** A edição com a trava (`withCartLock`). */
+async function locked(endpoint: Endpoint, req: PayloadRequest): Promise<Response> {
+  const id = req.routeParams?.id
+  if (typeof id !== 'string' || !/^\d+$/.test(id)) return endpoint.handler(req)
+  // Só quem pode editar o carrinho chega à trava (`canEditCart`); o segredo do convidado vem
+  // no corpo, como o provider o manda; senão no cabeçalho ou na URL.
+  const body = await bodyOf(req)
+  const fromBody = typeof body?.secret === 'string' ? body.secret : ''
+  const query = req.query?.secret
+  const secret =
+    fromBody || req.headers?.get('x-cart-secret') || (typeof query === 'string' ? query : '')
+  if (!(await canEditCart(req, id, secret))) return endpoint.handler(req)
   const shouldCommit = await initTransaction(req)
   try {
     if (!(await lockCart(req, id))) {
@@ -84,6 +101,8 @@ async function locked(endpoint: Endpoint, req: PayloadRequest): Promise<Response
       if (!still) return endpoint.handler(req)
       return Response.json({ success: false, message: PURCHASED }, { status: 409 })
     }
+    // Só daqui em diante, com a linha travada, a regravação dos itens passa (`guardCartUpdate`).
+    req.context[CART_ITEMS_LOCKED] = true
     const response = await endpoint.handler(req)
     if (shouldCommit) {
       if (response.ok) await commitTransaction(req)
