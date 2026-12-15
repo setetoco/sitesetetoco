@@ -31,7 +31,7 @@ export type Situation = {
 }
 
 /** Textos provisórios: entram no lote do passo 12 para o dono aprovar. */
-export const SITUATION_LABELS: Record<SituationKey, string> = {
+const SITUATION_LABELS: Record<SituationKey, string> = {
   paid: 'Pagamento aprovado',
   completed: 'Concluído',
   cancelled: 'Cancelado',

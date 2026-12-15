@@ -224,17 +224,15 @@ describe('dado pessoal fora dos logs do pagamento e do checkout', () => {
 })
 
 /**
- * A tela do pedido: o link `/orders/<id>?email=…&accessToken=…` abre o pedido sem
- * senha ("Acompanhar pedido", que o mandava, saiu no passo 3.6.4; a tela segue até a
- * parte 5). Nenhum log leva o e-mail, o token, o link ou o pedido inteiro, e o erro
- * só entra por `safeErrorFields` (`src/lib/safeErrorFields.ts`): o erro do banco
- * (`DrizzleQueryError`) repete na mensagem os parâmetros da consulta, e a consulta
- * filtra por e-mail e token. O número do pedido vem do visitante (URL) e só entra por
- * `safeOrderID`, do mesmo arquivo.
+ * As telas do pedido (Meus pedidos e o pedido; o acesso por link com e-mail e chave saiu na
+ * parte 5, passo 8). Hoje elas não logam: o erro do banco sobe limpo (`cleanError` em
+ * `src/lib/order/read.ts`). A trava fica para o log que entrar: nada do pedido, do usuário, do
+ * link nem o número cru; o erro só por `safeErrorFields` (`src/lib/safeErrorFields.ts`), porque
+ * o erro do banco (`DrizzleQueryError`) repete na mensagem os parâmetros da consulta.
  */
 const ORDER_DIRS = ['src/app/(app)/(account)/orders']
 const orderFiles = ORDER_DIRS.flatMap(filesUnder).filter((f) => /\.[cm]?[jt]sx?$/.test(f))
-/** `fn(x)`, com um nome só como argumento: a forma aceita de `safeErrorFields` e `safeOrderID`. */
+/** `fn(x)`, com um nome só como argumento: a forma aceita de `safeErrorFields`. */
 const isSafeCall = (node: ts.Node, fn: string) =>
   ts.isCallExpression(node) &&
   ts.isIdentifier(node.expression) &&
@@ -248,9 +246,9 @@ const isFixedText = (node: ts.Node) =>
 
 /**
  * O que um log das telas do pedido pode levar, e só isso: texto fixo e um objeto com
- * `msg: <texto fixo>`, `step` (ou `step: <texto fixo>`), `...safeErrorFields(x)` e
- * `orderID: safeOrderID(x)`. O pedido, o usuário, os cabeçalhos, os cookies, o link,
- * o e-mail, o token e o número cru do pedido (`orderID`, `orderId`, `id`) ficam de fora.
+ * `msg: <texto fixo>`, `step` (ou `step: <texto fixo>`) e `...safeErrorFields(x)`. O pedido,
+ * o usuário, os cabeçalhos, os cookies, o link, o e-mail, o token e o número do pedido
+ * (`orderID`, `orderId`, `id`) ficam de fora.
  */
 function allowedInOrderLog(arg: ts.Expression): boolean {
   if (isFixedText(arg)) return true
@@ -264,8 +262,6 @@ function allowedInOrderLog(arg: ts.Expression): boolean {
       case 'msg':
       case 'step':
         return isFixedText(value)
-      case 'orderID':
-        return isSafeCall(value, 'safeOrderID')
       default:
         return false
     }
@@ -457,28 +453,29 @@ describe('link de acesso ao pedido fora dos logs', () => {
     "payload.logger.error({ msg: 'x', id })",
     "console.error('Falha ao buscar o pedido', orderID)",
     'console.error(`Falha ao buscar o pedido ${id}`)',
-    // Só a função segura lê o número: o cru ao lado dela e o embrulhado não passam.
-    "payload.logger.error({ msg: 'x', orderID: safeOrderID(orderID), id })",
-    "payload.logger.error({ msg: 'x', orderID: safeOrderID(orderID), raw: orderID })",
-    "payload.logger.error({ msg: 'x', orderID: safeOrderID(String(orderID)) })",
-    "payload.logger.error({ msg: 'x', orderID: safeOrderID(id) || id })",
+    // Nenhum número do pedido entra no log das telas da cliente, nem por uma função (parte 5,
+    // passo 8: a tela não loga; o endereço é o código, que a cliente digita ou recebe).
+    "payload.logger.error({ msg: 'x', orderID: refOf(orderID), id })",
+    "payload.logger.error({ msg: 'x', orderID: refOf(orderID), raw: orderID })",
+    "payload.logger.error({ msg: 'x', orderID: refOf(String(orderID)) })",
+    "payload.logger.error({ msg: 'x', orderID: refOf(id) || id })",
+    "payload.logger.error({ msg: 'Falha ao buscar o pedido', orderID: refOf(id), ...safeErrorFields(error) })",
+    "payload.logger.info({ msg: 'x', orderID: refOf(orderID) })",
     // Maiúscula e minúscula não contam: `orderId` também é o número cru.
     "payload.logger.info({ msg: 'x', orderId })",
-  ])('a trava reprova o número do pedido fora da função segura: %s', (source) => {
+  ])('a trava reprova o número do pedido no log: %s', (source) => {
     expect(orderLogOffenders(source)).toHaveLength(1)
   })
 
   test.each([
-    "payload.logger.error({ msg: 'Falha ao buscar o pedido', orderID: safeOrderID(id), ...safeErrorFields(error) })",
-    "try { run() } catch (e) { payload.logger.error({ msg: 'x', orderID: safeOrderID(orderID), step, ...safeErrorFields(e) }) }",
+    "try { run() } catch (e) { payload.logger.error({ msg: 'x', step, ...safeErrorFields(e) }) }",
     "run().catch((reason) => payload.logger.error({ msg: 'x', ...safeErrorFields(reason) }))",
-    "payload.logger.info({ msg: 'x', orderID: safeOrderID(orderID) })",
     // A palavra "error" no texto do aviso não é o erro.
     "payload.logger.warn({ msg: 'Falha: error de rede no envio', step })",
     // Comentário não é código: nem o log citado nele, nem a função de log.
     "// nunca console.log(order) nem .catch(console.error)\npayload.logger.info({ msg: 'x', step })",
     "/* console.error */ payload.logger.info({ msg: 'x' })",
-  ])('a trava deixa passar o número do pedido e o erro pelas funções seguras: %s', (source) => {
+  ])('a trava deixa passar o texto fixo, o passo e o erro pela função segura: %s', (source) => {
     expect(orderLogOffenders(source)).toEqual([])
   })
 })

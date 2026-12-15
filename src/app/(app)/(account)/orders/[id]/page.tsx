@@ -1,223 +1,265 @@
-import type { Order } from '@/payload-types'
 import type { Metadata } from 'next'
-
-import { Price } from '@/components/store/Price'
-import { Button } from '@/components/ui/button'
-import { safeErrorFields, safeOrderID } from '@/lib/safeErrorFields'
-import { formatDateTime } from '@/utilities/formatDateTime'
-import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
 import Link from 'next/link'
+import type { ReactNode } from 'react'
 import { notFound } from 'next/navigation'
-import { ChevronLeftIcon } from 'lucide-react'
-import { ProductItem } from '@/components/ProductItem'
-import { headers as getHeaders } from 'next/headers.js'
-import configPromise from '@payload-config'
-import { getPayload } from 'payload'
-import { OrderStatus } from '@/components/OrderStatus'
-import { AddressItem } from '@/components/addresses/AddressItem'
 
-export const dynamic = 'force-dynamic'
+import { signedInOrLogin } from '@/components/Account/pageSetup'
+import { ORDERS_COPY } from '@/components/Orders/copy'
+import { SituationBadge } from '@/components/Orders/SituationBadge'
+import { Price } from '@/components/store/Price'
+import { StoreImage } from '@/components/store/StoreImage'
+import { Icon } from '@/components/ui/icon'
+import { getMyOrder, type MyOrder } from '@/lib/order/read'
+import { parseOrderRef } from '@/lib/order/ref'
+import { arrival, deliveryRange } from '@/lib/shipping/deliveryText'
+import { shippingName } from '@/lib/shipping/services'
+import { formatDateTime } from '@/utilities/formatDateTime'
 
-type PageProps = {
-  params: Promise<{ id: string }>
-  searchParams: Promise<{ email?: string; accessToken?: string }>
+const COPY = ORDERS_COPY.detail
+
+type PageProps = { params: Promise<{ id: string }> }
+
+/** "01310100" → "01310-100"; outro formato fica como veio. */
+const cep = (value: string) =>
+  /^\d{8}$/.test(value) ? `${value.slice(0, 5)}-${value.slice(5)}` : value
+
+/**
+ * A tela do pedido (parte 5 do checkout, passo 8): só o que a compra gravou (o retrato dos itens,
+ * os valores, a entrega, o frete e o pagamento), lido por `getMyOrder` (filtro pela conta, dado
+ * pronto). O endereço é o código do pedido. Endereço torto, pedido que não existe ou de outra
+ * conta: o mesmo 404. Falha do banco: a tela de erro (P-1315). Sem o acesso por link com chave
+ * (P-1178, P-1313, P-1314): só a dona, com login. Limpa ao imprimir ou salvar em PDF, para a
+ * cliente guardar a compra (Decreto 7.962, art. 4º, IV): a moldura da loja e o menu da conta saem
+ * (`data-imprimir-pedido`, regra em globals.css).
+ */
+export default async function OrderPage({ params }: PageProps) {
+  const { id: ref } = await params
+  const { payload, user } = await signedInOrLogin(`/orders/${encodeURIComponent(ref)}`)
+  const order = await getMyOrder(payload, user.id, ref)
+  if (!order) notFound()
+
+  const name = ORDERS_COPY.orderName(order.ref)
+  return (
+    <article data-imprimir-pedido aria-labelledby="pedido-titulo" className="flex flex-col gap-8">
+      <div className="flex flex-col gap-3">
+        <Link
+          href="/orders"
+          className="inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-semiforte text-acao-primaria hover:text-acao-primaria-hover print:hidden"
+        >
+          <Icon name="arrowLeft" />
+          {COPY.back}
+        </Link>
+        <h1
+          id="pedido-titulo"
+          className="font-display text-2xl font-semiforte leading-titulo break-words text-texto-primario sm:text-3xl"
+        >
+          {name}
+        </h1>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-texto-secundario">
+          <p>
+            {COPY.placedOn(
+              formatDateTime({ date: order.createdAt, options: { dateStyle: 'long' } }),
+            )}
+          </p>
+          <SituationBadge situation={order.situation} />
+        </div>
+      </div>
+
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+        <Items itens={order.itens} />
+        <div className="flex flex-col gap-8">
+          <Summary order={order} />
+          <Delivery order={order} />
+        </div>
+      </div>
+    </article>
+  )
 }
 
-export default async function Order({ params, searchParams }: PageProps) {
-  const headers = await getHeaders()
-  const payload = await getPayload({ config: configPromise })
-  const { user } = await payload.auth({ headers })
+const SECTION =
+  'flex flex-col gap-4 rounded-cartao border border-borda-padrao bg-superficie-cartao p-4 sm:p-6 print:border-0 print:p-0'
+const SECTION_TITLE = 'font-display text-lg font-semiforte leading-titulo text-texto-primario'
 
-  const { id } = await params
-  const { email = '', accessToken = '' } = await searchParams
-
-  let order: Order | null = null
-
-  try {
-    const {
-      docs: [orderResult],
-    } = await payload.find({
-      collection: 'orders',
-      user,
-      overrideAccess: !Boolean(user),
-      depth: 2,
-      where: {
-        and: [
-          {
-            id: {
-              equals: id,
-            },
-          },
-          ...(user
-            ? [
-                {
-                  customer: {
-                    equals: user.id,
-                  },
-                },
-              ]
-            : [
-                {
-                  accessToken: {
-                    equals: accessToken,
-                  },
-                },
-                ...(email
-                  ? [
-                      {
-                        customerEmail: {
-                          equals: email,
-                        },
-                      },
-                    ]
-                  : []),
-              ]),
-        ],
-      },
-      select: {
-        amount: true,
-        currency: true,
-        items: true,
-        customerEmail: true,
-        customer: true,
-        status: true,
-        createdAt: true,
-        updatedAt: true,
-        shippingAddress: true,
-      },
-    })
-
-    const canAccessAsGuest =
-      !user &&
-      email &&
-      accessToken &&
-      orderResult &&
-      orderResult.customerEmail &&
-      orderResult.customerEmail === email
-    const canAccessAsUser =
-      user &&
-      orderResult &&
-      orderResult.customer &&
-      (typeof orderResult.customer === 'object'
-        ? orderResult.customer.id
-        : orderResult.customer) === user.id
-
-    if (orderResult && (canAccessAsGuest || canAccessAsUser)) {
-      order = orderResult
-    }
-  } catch (error) {
-    payload.logger.error({
-      msg: 'Falha ao buscar o pedido',
-      orderID: safeOrderID(id),
-      ...safeErrorFields(error),
-    })
-  }
-
-  if (!order) {
-    notFound()
-  }
-
+function Items({ itens }: Pick<MyOrder, 'itens'>) {
   return (
-    <div className="">
-      <div className="flex gap-8 justify-between items-center mb-6">
-        {user ? (
-          <div className="flex gap-4">
-            <Button asChild variant="ghost">
-              <Link href="/orders">
-                <ChevronLeftIcon />
-                All orders
-              </Link>
-            </Button>
+    <section aria-labelledby="pedido-itens" className={SECTION}>
+      <h2 id="pedido-itens" className={SECTION_TITLE}>
+        {COPY.itemsTitle}
+      </h2>
+      <ul>
+        {itens.map((item, index) => {
+          const title = item.title ?? ORDERS_COPY.unnamedItem
+          return (
+            <li
+              key={index}
+              className="grid grid-cols-[4.25rem_1fr] gap-4 border-b border-borda-padrao py-3.5 first:pt-0 last:border-b-0 last:pb-0 sm:grid-cols-[4.25rem_1fr_auto]"
+            >
+              {/* Decorativa para o leitor: o nome do produto já está ao lado. */}
+              <div aria-hidden className="overflow-hidden rounded-controle">
+                <StoreImage
+                  usage="cartThumb"
+                  image={item.photo ?? undefined}
+                  fallbackLabel={title}
+                  fallbackIcon={item.categoryIcon ?? undefined}
+                />
+              </div>
+              <div className="min-w-0">
+                {item.href ? (
+                  <Link
+                    href={item.href}
+                    className="font-medio break-words text-texto-primario underline-offset-4 hover:underline"
+                  >
+                    {title}
+                  </Link>
+                ) : (
+                  <p className="font-medio break-words text-texto-primario">{title}</p>
+                )}
+                {item.variante ? (
+                  <p className="text-sm break-words text-texto-secundario">{item.variante}</p>
+                ) : null}
+                <p className="text-sm text-texto-secundario">{COPY.quantity(item.quantity)}</p>
+              </div>
+              {item.lineCents !== null ? (
+                <Price
+                  as="p"
+                  cents={item.lineCents}
+                  className="col-start-2 font-semiforte whitespace-nowrap text-texto-primario sm:col-start-3 sm:text-right"
+                />
+              ) : null}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+function Summary({ order }: { order: MyOrder }) {
+  const { valores, pagamento } = order
+  const orderTotal = valores?.totalCents ?? order.totalCents
+  // O cartão parcelado com juros do Mercado Pago: a cliente pagou mais que o pedido. A diferença
+  // vira uma linha, e o total é o que ela pagou (da tentativa).
+  const paid = pagamento.pagoCents
+  const interest = paid !== null && orderTotal !== null && paid > orderTotal ? paid - orderTotal : 0
+  const total = interest > 0 ? paid : orderTotal
+  const forma =
+    pagamento.forma === 'pix'
+      ? COPY.pix
+      : pagamento.forma === 'card'
+        ? pagamento.parcelas && pagamento.parcelas > 1
+          ? COPY.cardInstallments(pagamento.parcelas)
+          : COPY.card
+        : null
+  return (
+    <section aria-labelledby="pedido-resumo" className={SECTION}>
+      <h2 id="pedido-resumo" className={SECTION_TITLE}>
+        {COPY.summaryTitle}
+      </h2>
+      <dl className="grid gap-2 text-sm">
+        {valores ? (
+          <>
+            <Row term={COPY.subtotal}>
+              <Price cents={valores.itensCents} />
+            </Row>
+            <Row term={COPY.shipping}>
+              <Price cents={valores.freteCents} />
+            </Row>
+            {valores.descontoCents > 0 ? (
+              // Como na Confirmação: o sinal some para o leitor e vira a palavra "menos".
+              <div className="flex justify-between gap-3 font-semiforte text-feedback-sucesso-texto">
+                <dt>{pagamento.forma === 'card' ? COPY.discount : COPY.pixDiscount}</dt>
+                <dd className="whitespace-nowrap">
+                  <span aria-hidden>−</span>
+                  <span className="sr-only">menos</span> <Price cents={valores.descontoCents} />
+                </dd>
+              </div>
+            ) : null}
+          </>
+        ) : null}
+        {interest > 0 ? (
+          <Row term={COPY.interest}>
+            <Price cents={interest} />
+          </Row>
+        ) : null}
+        {total !== null ? (
+          <div className="mt-0.5 flex items-baseline justify-between gap-3 border-t border-borda-padrao pt-3">
+            <dt className="text-base font-semiforte">{COPY.total}</dt>
+            <dd>
+              <Price
+                cents={total}
+                className="font-display text-2xl font-semiforte leading-titulo"
+              />
+            </dd>
           </div>
-        ) : (
-          <div></div>
-        )}
+        ) : null}
+        {forma ? <Row term={COPY.paymentMethod}>{forma}</Row> : null}
+      </dl>
+    </section>
+  )
+}
 
-        <h1 className="text-sm uppercase font-mono px-2 bg-primary/10 rounded tracking-[0.07em]">
-          <span className="">{`Order #${order.id}`}</span>
-        </h1>
-      </div>
-
-      <div className="bg-card border rounded-lg px-6 py-4 flex flex-col gap-12">
-        <div className="flex flex-col gap-6 lg:flex-row lg:justify-between">
-          <div className="">
-            <p className="font-mono uppercase text-texto-secundario mb-1 text-sm">Order Date</p>
-            <p className="text-lg">
-              <time dateTime={order.createdAt}>
-                {formatDateTime({ date: order.createdAt, options: { dateStyle: 'long' } })}
-              </time>
-            </p>
-          </div>
-
-          <div className="">
-            <p className="font-mono uppercase text-texto-secundario mb-1 text-sm">Total</p>
-            {typeof order.amount === 'number' && (
-              <Price as="p" className="text-lg" cents={order.amount} />
-            )}
-          </div>
-
-          {order.status && (
-            <div className="grow max-w-1/3">
-              <p className="font-mono uppercase text-texto-secundario mb-1 text-sm">Status</p>
-              <OrderStatus className="text-sm" status={order.status} />
-            </div>
-          )}
-        </div>
-
-        {order.items && (
-          <div>
-            <h2 className="font-mono text-texto-secundario mb-4 uppercase text-sm">Items</h2>
-            <ul className="flex flex-col gap-6">
-              {order.items?.map((item, index) => {
-                if (typeof item.product === 'string') {
-                  return null
-                }
-
-                if (!item.product || typeof item.product !== 'object') {
-                  return <li key={index}>This item is no longer available.</li>
-                }
-
-                const variant =
-                  item.variant && typeof item.variant === 'object' ? item.variant : undefined
-
-                return (
-                  <li key={item.id}>
-                    <ProductItem
-                      product={item.product}
-                      quantity={item.quantity}
-                      variant={variant}
-                    />
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-        )}
-
-        {order.shippingAddress && (
-          <div>
-            <h2 className="font-mono text-texto-secundario mb-4 uppercase text-sm">
-              Shipping Address
-            </h2>
-
-            {/* @ts-expect-error - some kind of type hell */}
-            <AddressItem address={order.shippingAddress} hideActions />
-          </div>
-        )}
-      </div>
+function Row({ term, children }: { term: string; children: ReactNode }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <dt className="text-texto-secundario">{term}</dt>
+      <dd className="text-right">{children}</dd>
     </div>
+  )
+}
+
+function Delivery({ order }: { order: MyOrder }) {
+  const { entrega, frete } = order
+  if (!entrega && !frete.servico && !frete.prazo) return null
+  return (
+    <section aria-labelledby="pedido-entrega" className={SECTION}>
+      <h2 id="pedido-entrega" className={SECTION_TITLE}>
+        {COPY.deliveryTitle}
+      </h2>
+      {entrega ? (
+        <address className="grid gap-0.5 text-sm not-italic text-texto-secundario">
+          {entrega.recipient ? (
+            <p className="font-medio text-texto-primario">{COPY.recipient(entrega.recipient)}</p>
+          ) : null}
+          <p>
+            {entrega.street}
+            {entrega.number ? `, ${entrega.number}` : ''}
+            {entrega.complement ? `, ${entrega.complement}` : ''}
+          </p>
+          <p>
+            {entrega.district ? `${entrega.district}, ` : ''}
+            {entrega.city}
+            {entrega.state ? `/${entrega.state}` : ''}
+          </p>
+          {entrega.postalCode ? <p>{COPY.cep(cep(entrega.postalCode))}</p> : null}
+          {entrega.reference ? <p>{COPY.reference(entrega.reference)}</p> : null}
+        </address>
+      ) : null}
+      {frete.servico || frete.prazo ? (
+        <div className="flex gap-3 border-t border-borda-padrao pt-4 text-sm">
+          <Icon name="truck" className="mt-0.5 shrink-0 text-texto-secundario" />
+          <div className="grid gap-0.5 text-texto-secundario">
+            {frete.servico ? (
+              <p className="font-medio text-texto-primario">{shippingName(frete.servico)}</p>
+            ) : null}
+            {frete.prazo ? (
+              <>
+                <p>{COPY.range(deliveryRange(frete.prazo.prazoMin, frete.prazo.prazoMax))}</p>
+                <p className="font-medio text-destaque-texto">
+                  {COPY.arrival}{' '}
+                  <span className="whitespace-nowrap">{arrival(frete.prazo.chegaAte)}</span>
+                </p>
+              </>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+    </section>
   )
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { id } = await params
-
-  return {
-    description: `Order details for order ${id}.`,
-    openGraph: mergeOpenGraph({
-      title: `Order ${id}`,
-      url: `/orders/${id}`,
-    }),
-    title: `Order ${id}`,
-  }
+  // Só o código, que a dona já tem; nada do pedido no título (o layout tira a conta do Google).
+  const parsed = parseOrderRef(id)
+  return { title: parsed && 'code' in parsed ? ORDERS_COPY.orderName(parsed.code) : COPY.back }
 }

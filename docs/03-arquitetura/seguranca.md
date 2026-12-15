@@ -18,7 +18,7 @@
 
 | Regra | Como é garantida |
 | --- | --- |
-| CPF, e-mail, telefone, endereço e a referência da tentativa nunca vão para log | `tests/int/checkout-secrets.int.spec.ts`; `tests/int/order-access-logs.int.spec.ts` |
+| CPF, e-mail, telefone, endereço e a referência da tentativa nunca vão para log | `tests/int/checkout-secrets.int.spec.ts`; `tests/int/order-read.int.spec.ts` (o erro da leitura dos pedidos sai limpo) |
 | CPF só o admin lê | `contactFields` em `src/fields/checkoutData.ts` |
 | CEP do cliente fora dos logs do frete | `src/lib/shipping/melhorEnvio.ts`, `src/lib/shipping/viaCep.ts` |
 | Estado da compra e Confirmação mostram só primeiro nome e cidade/UF | `src/lib/checkout/status.ts` |

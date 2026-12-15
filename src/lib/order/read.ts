@@ -4,7 +4,13 @@ import { orderAmountsOf, orderDeliveryOf, type OrderDelivery } from '@/lib/order
 import { orderRefOf, parseOrderRef } from '@/lib/order/ref'
 import { orderSituation, type Situation, type SituationKey } from '@/lib/order/situation'
 import { idOf } from '@/lib/product/stock'
-import type { Order } from '@/payload-types'
+import type { IconName } from '@/components/ui/icon'
+import { photoOf, variantDetails } from '@/lib/cart/lines'
+import { categoryIcon } from '@/lib/categoryIcons'
+import type { StoreImageData } from '@/lib/imageUsages'
+import { productHref } from '@/lib/product/href'
+import { cleanError } from '@/lib/safeErrorFields'
+import type { Order, Product, Variant } from '@/payload-types'
 
 /**
  * Leitura dos pedidos da cliente (parte 5 do checkout, passo 6): a única porta para Meus
@@ -37,16 +43,22 @@ export type MyOrderPage = {
 }
 
 /** Uma linha do pedido como foi gravada na compra. Pedido antigo pode não ter tudo. */
-export type MyOrderItem = {
+type MyOrderItem = {
   title: string | null
   variante: string | null
   quantity: number
   /** Preço de tabela na compra (o desconto do Pix fica na sua linha, em `valores`). */
   unitCents: number | null
   lineCents: number | null
-  /** Para o link e a foto do produto de agora (passo 8); `null` com o produto apagado. */
-  productId: number | null
-  variantId: number | null
+  /**
+   * A página do produto de agora, com a `?variacao` da variação comprada (P-1310); `null` com o
+   * produto apagado, na lixeira ou fora do ar (a linha mostra o nome gravado).
+   */
+  href: string | null
+  /** A foto da variação no produto de agora (`photoOf`, a mesma do carrinho); `null` sem produto ou sem foto. */
+  photo: StoreImageData | null
+  /** O desenho da 1ª categoria do produto, para o substituto da foto. */
+  categoryIcon: IconName | null
 }
 
 type Delivery = NonNullable<Order['delivery']>
@@ -83,6 +95,21 @@ const mine = (userId: number, more: Where[] = []): Where => ({
   and: [{ customer: { equals: userId } }, ...more],
 })
 
+const LIST_FAILED = 'Meus pedidos: falha ao ler os pedidos da conta'
+const ORDER_FAILED = 'Meus pedidos: falha ao ler o pedido'
+
+/**
+ * Erro do banco sobe limpo (`cleanError`): a mensagem dele repete os parâmetros da consulta e não
+ * vai ao log do Next nem à tela de erro; ficam o nome e o código (P-1315).
+ */
+async function readOrFail<T>(msg: string, read: () => Promise<T>): Promise<T> {
+  try {
+    return await read()
+  } catch (error) {
+    throw cleanError(msg, error)
+  }
+}
+
 const validPage = (page: number) => (Number.isSafeInteger(page) && page >= 1 ? page : 1)
 
 /** Os pedidos da conta, do mais novo para o mais antigo, `ORDERS_PER_PAGE` por página. */
@@ -91,6 +118,10 @@ export async function listMyOrders(
   userId: number,
   page = 1,
 ): Promise<MyOrderPage> {
+  return readOrFail(LIST_FAILED, () => listOrders(payload, userId, page))
+}
+
+async function listOrders(payload: Payload, userId: number, page: number): Promise<MyOrderPage> {
   const result = await payload.find({
     collection: 'orders',
     overrideAccess: true,
@@ -134,6 +165,10 @@ export async function getMyOrder(
   userId: number,
   ref: string,
 ): Promise<MyOrder | null> {
+  return readOrFail(ORDER_FAILED, () => readOrder(payload, userId, ref))
+}
+
+async function readOrder(payload: Payload, userId: number, ref: string): Promise<MyOrder | null> {
   const parsed = parseOrderRef(ref)
   if (!parsed) return null
   const {
@@ -169,15 +204,7 @@ export async function getMyOrder(
     ref: orderRefOf(order),
     createdAt: order.createdAt,
     situation: orderSituation(order),
-    itens: (order.items ?? []).map((item) => ({
-      title: item.title?.trim() || null,
-      variante: item.variantTitle?.trim() || null,
-      quantity: item.quantity,
-      unitCents: item.unitPrice ?? null,
-      lineCents: item.unitPrice == null ? null : item.unitPrice * item.quantity,
-      productId: idOf(item.product) ?? null,
-      variantId: idOf(item.variant) ?? null,
-    })),
+    itens: await itemsOf(payload, order.items ?? []),
     valores: amounts.ok
       ? {
           itensCents: amounts.value.itensCents,
@@ -191,6 +218,61 @@ export async function getMyOrder(
     frete: { servico: order.shipping?.service ?? null, prazo: orderDeliveryOf(order) },
     pagamento: await paymentOf(payload, order),
   }
+}
+
+type OrderItemRow = NonNullable<Order['items']>[number]
+
+/**
+ * As linhas do pedido pelo retrato gravado (nome, variação, preço), com o link e a foto do produto
+ * de agora: só o que a vitrine mostra (publicado, fora da lixeira), lido como visitante.
+ */
+async function itemsOf(payload: Payload, rows: OrderItemRow[]): Promise<MyOrderItem[]> {
+  const productIds = [...new Set(rows.flatMap((row) => idOf(row.product) ?? []))]
+  const variantIds = [...new Set(rows.flatMap((row) => idOf(row.variant) ?? []))]
+  const [products, variants] = await Promise.all([
+    productIds.length
+      ? payload.find({
+          collection: 'products',
+          where: { id: { in: productIds } },
+          overrideAccess: false,
+          depth: 1,
+          limit: productIds.length,
+          pagination: false,
+          select: { slug: true, gallery: true, variantTypes: true, categories: true },
+        })
+      : null,
+    variantIds.length
+      ? payload.find({
+          collection: 'variants',
+          where: { id: { in: variantIds } },
+          overrideAccess: false,
+          depth: 1,
+          limit: variantIds.length,
+          pagination: false,
+          select: { options: true },
+        })
+      : null,
+  ])
+  const productById = new Map((products?.docs ?? []).map((p) => [p.id, p as Product]))
+  const variantById = new Map((variants?.docs ?? []).map((v) => [v.id, v as Variant]))
+
+  return rows.map((row) => {
+    const product = productById.get(idOf(row.product) ?? -1)
+    const variantId = idOf(row.variant)
+    const variant = variantId === undefined ? null : (variantById.get(variantId) ?? null)
+    const details = product && variant ? variantDetails(product, variant) : null
+    const category = product?.categories?.[0]
+    return {
+      title: row.title?.trim() || null,
+      variante: row.variantTitle?.trim() || null,
+      quantity: row.quantity,
+      unitCents: row.unitPrice ?? null,
+      lineCents: row.unitPrice == null ? null : row.unitPrice * row.quantity,
+      href: product?.slug ? productHref(product.slug, details?.value) : null,
+      photo: product ? photoOf(product, variant) : null,
+      categoryIcon: category && typeof category === 'object' ? categoryIcon(category.icon) : null,
+    }
+  })
 }
 
 /** O endereço gravado; sem rua nem cidade (pedido anterior ao checkout), `null`. */

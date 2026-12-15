@@ -8,6 +8,8 @@ export const ORDERS_COPY = {
   orderName: (ref: string) => `Pedido ${ref}`,
   items: (count: number) => (count === 1 ? '1 item' : `${count} itens`),
   view: 'Ver pedido',
+  /** Item de pedido antigo sem o nome gravado. */
+  unnamedItem: 'Item do pedido',
   empty: {
     title: 'Você ainda não fez nenhum pedido',
     text: 'Quando você comprar, seus pedidos aparecem aqui.',
@@ -17,5 +19,29 @@ export const ORDERS_COPY = {
   recent: {
     title: 'Últimos pedidos',
     all: 'Ver todos os pedidos',
+  },
+  /** A tela do pedido (passo 8). */
+  detail: {
+    back: 'Meus pedidos',
+    placedOn: (date: string) => `Feito em ${date}`,
+    itemsTitle: 'Itens',
+    quantity: (n: number) => `Quantidade: ${n}`,
+    summaryTitle: 'Resumo',
+    subtotal: 'Subtotal',
+    shipping: 'Entrega',
+    pixDiscount: 'Desconto Pix',
+    discount: 'Desconto',
+    interest: 'Juros do parcelamento',
+    total: 'Total pago',
+    paymentMethod: 'Forma de pagamento',
+    pix: 'Pix',
+    card: 'Cartão de crédito',
+    cardInstallments: (n: number) => `Cartão de crédito em ${n}x`,
+    deliveryTitle: 'Entrega',
+    recipient: (name: string) => `Para ${name}`,
+    cep: (cep: string) => `CEP ${cep}`,
+    reference: (text: string) => `Referência: ${text}`,
+    range: (text: string) => `${text} após a confirmação`,
+    arrival: 'chega até',
   },
 } as const

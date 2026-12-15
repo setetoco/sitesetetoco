@@ -4,7 +4,7 @@ import { formatBrValue } from '@/components/store/BrField'
 import { Icon } from '@/components/ui/icon'
 import type { CheckoutContact, CheckoutDelivery } from '@/lib/checkout/contract'
 import { arrival, deliveryRange } from '@/lib/shipping/deliveryText'
-import { SHIPPING_SERVICES, type ShippingServiceKey } from '@/lib/shipping/services'
+import { shippingName } from '@/lib/shipping/services'
 import { cn } from '@/utilities/cn'
 
 import { SkeletonCopy } from './CheckoutStepLayout'
@@ -14,13 +14,6 @@ type Recap = {
   contact: CheckoutContact
   delivery: CheckoutDelivery
   shipping: NonNullable<CheckoutData['shipping']>
-}
-
-/** "Correios PAC": o nome do serviço como as opções de frete e o resumo do pedido o mostram. */
-export function shippingName(service: ShippingServiceKey): string {
-  // A chave veio do estado, que só aceita as desta lista: a linha sempre existe.
-  const known = SHIPPING_SERVICES.find(({ key }) => key === service)!
-  return `${known.carrier} ${known.name}`
 }
 
 /** As 3 linhas do resumo: para quem, onde, e o serviço com o prazo e a chegada. */

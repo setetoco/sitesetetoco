@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { cartSummary } from '@/lib/cart/lines'
 import { orderTotals, PAYMENT } from '@/lib/payment'
 import { TOO_MANY_REQUESTS } from '@/lib/rateLimit/messages'
+import { shippingName } from '@/lib/shipping/services'
 import type { Cart } from '@/payload-types'
 import { cn } from '@/utilities/cn'
 
@@ -31,7 +32,8 @@ import {
 } from './CheckoutStepLayout'
 import { CheckoutSteps } from './CheckoutSteps'
 import { CheckoutSummary } from './CheckoutSummary'
-import { DeliveryRecap, DeliveryRecapSkeleton, shippingName } from './DeliveryRecap'
+
+import { DeliveryRecap, DeliveryRecapSkeleton } from './DeliveryRecap'
 import { PixPanel, useOutdatedPix, usePixWatch } from './PixPanel'
 import { useCheckoutGuard } from './useCheckoutGuard'
 import { useStepHeadingFocus } from './useStepHeadingFocus'

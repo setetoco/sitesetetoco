@@ -11,6 +11,8 @@ import type { Order, User } from '@/payload-types'
 import config from '@/payload.config'
 
 import { storedCheckoutData } from '../helpers/checkoutData'
+import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 
 /**
@@ -80,6 +82,29 @@ async function pixOrder(owner: User, extra: Partial<Order> = {}) {
   })
   await payload.update({ collection: 'transactions', id: tx.id, data: { order: order.id } })
   return order
+}
+
+/** Um erro como o do drizzle: a mensagem repete a consulta e os parâmetros; o código do Postgres na `cause`. */
+const dbError = () =>
+  Object.assign(
+    new Error(
+      'Failed query: select … where "customer_id" = $1\nparams: ana@exemplo.com.br,K7P-2Q9M',
+    ),
+    { name: 'DrizzleQueryError', cause: Object.assign(new Error('falhou'), { code: '57P01' }) },
+  )
+
+/** O erro sobe limpo: a mensagem fixa, o nome e o código do original, sem `cause` nem parâmetro. */
+function expectClean(error: unknown, message: string) {
+  expect(error).toBeInstanceOf(Error)
+  const clean = error as Error & Record<string, unknown>
+  expect(clean.message).toBe(message)
+  expect(clean.name).toBe('CleanError')
+  expect(clean.originalName).toBe('DrizzleQueryError')
+  expect(clean.code).toBe('57P01')
+  expect(clean.cause).toBeUndefined()
+  expect(JSON.stringify({ ...clean, message: clean.message, stack: clean.stack })).not.toMatch(
+    /exemplo|K7P|params|customer_id/,
+  )
 }
 
 beforeAll(async () => {
@@ -201,9 +226,12 @@ describe('Meus pedidos: a lista da conta', () => {
   })
 
   test('erro do banco sobe: a tela mostra erro, nunca "sem pedidos" (P-1303)', async () => {
-    const spy = vi.spyOn(payload, 'find').mockRejectedValueOnce(new Error('banco fora'))
+    const spy = vi.spyOn(payload, 'find').mockRejectedValueOnce(dbError())
     try {
-      await expect(listMyOrders(payload, ana.id)).rejects.toThrow('banco fora')
+      expectClean(
+        await listMyOrders(payload, ana.id).catch((error: unknown) => error),
+        'Meus pedidos: falha ao ler os pedidos da conta',
+      )
     } finally {
       spy.mockRestore()
     }
@@ -231,8 +259,10 @@ describe('o pedido da cliente', () => {
           quantity: 2,
           unitCents: 5000,
           lineCents: 10000,
-          productId: null,
-          variantId: null,
+          // Sem produto ligado: sem link nem foto (a linha mostra o nome gravado).
+          href: null,
+          photo: null,
+          categoryIcon: null,
         },
       ],
       // A mesma regra da Confirmação (orderAmountsOf): 5% do Pix só nos itens.
@@ -255,6 +285,97 @@ describe('o pedido da cliente', () => {
     expect(text).not.toContain(storedCheckoutData().contact.phone)
     expect(text).not.toContain(ana.email)
     expect(text).not.toMatch(/stockIssue|paymentIssue|accessToken|"id"|customer/)
+  })
+
+  test('o item leva à página do produto de agora, na variação comprada, com a foto dela (P-1309, P-1310)', async () => {
+    const s = `${Date.now()}${Math.random()}`.replace('.', '')
+    const photo = await fakeMedia(payload)
+    const cor = await payload.create({
+      collection: 'variantTypes',
+      data: { name: `cor-${s}`, label: 'Cor' },
+      context: { disableRevalidate: true },
+    })
+    const branca = await payload.create({
+      collection: 'variantOptions',
+      data: { variantType: cor.id, label: 'Branca', value: 'Branca' },
+      context: { disableRevalidate: true },
+    })
+    const product = await payload.create({
+      collection: 'products',
+      data: {
+        title: 'Vela de sete dias',
+        slug: `vela-pedido-${s}`,
+        gallery: [{ image: photo }],
+        enableVariants: true,
+        variantTypes: [cor.id],
+        priceInBRLEnabled: true,
+        priceInBRL: 5000,
+        _status: 'published',
+        ...shippingData(),
+      },
+      context: { disableRevalidate: true },
+    })
+    const variant = await payload.create({
+      collection: 'variants',
+      data: {
+        product: product.id,
+        options: [branca.id],
+        inventory: 3,
+        priceInBRLEnabled: true,
+        priceInBRL: 5000,
+        _status: 'published',
+        ...shippingData(),
+      },
+      context: { disableRevalidate: true },
+    })
+    const draft = await payload.create({
+      collection: 'products',
+      data: {
+        title: 'Rascunho',
+        slug: `rascunho-pedido-${s}`,
+        priceInBRLEnabled: true,
+        priceInBRL: 5000,
+        inventory: 1,
+        _status: 'draft',
+        ...shippingData(),
+      },
+      context: { disableRevalidate: true },
+      draft: true,
+    })
+    const order = await pixOrder(ana, {
+      items: [
+        {
+          product: product.id,
+          variant: variant.id,
+          quantity: 2,
+          title: 'Vela de sete dias',
+          variantTitle: 'Cor: Branca',
+          unitPrice: 5000,
+        },
+        { product: draft.id, quantity: 1, title: 'Rascunho', unitPrice: 1000 },
+      ],
+    })
+    // A foto no Cloudinary (só o id, direto no banco: sem rede); a limpeza a tira antes de apagar.
+    const setPublicId = (cloudinaryPublicId: string | null) =>
+      payload.db.updateOne({
+        collection: 'media',
+        where: { id: { equals: photo } },
+        data: { cloudinaryPublicId },
+      })
+    await setPublicId(`loja/teste-${s}`)
+    try {
+      const mine = await getMyOrder(payload, ana.id, order.code!)
+      expect(mine?.itens.map(({ href, photo }) => ({ href, photo }))).toEqual([
+        {
+          href: `/produto/${product.slug}?variacao=branca`,
+          photo: { publicId: `loja/teste-${s}`, alt: 'Foto de teste' },
+        },
+        // Fora do ar: a vitrine não o mostra, e o pedido também não leva até ele.
+        { href: null, photo: null },
+      ])
+    } finally {
+      await setPublicId(null)
+    }
   })
 
   test('o código em minúsculas abre o mesmo pedido', async () => {
@@ -376,18 +497,24 @@ describe('o pedido da cliente', () => {
 
   test('erro do banco ao ler a tentativa também sobe (não vira "sem forma de pagamento")', async () => {
     const order = await pixOrder(ana)
-    const spy = vi.spyOn(payload, 'findByID').mockRejectedValueOnce(new Error('banco fora'))
+    const spy = vi.spyOn(payload, 'findByID').mockRejectedValueOnce(dbError())
     try {
-      await expect(getMyOrder(payload, ana.id, order.code!)).rejects.toThrow('banco fora')
+      expectClean(
+        await getMyOrder(payload, ana.id, order.code!).catch((error: unknown) => error),
+        'Meus pedidos: falha ao ler o pedido',
+      )
     } finally {
       spy.mockRestore()
     }
   })
 
   test('erro do banco sobe: a tela mostra erro, nunca 404 (P-1315)', async () => {
-    const spy = vi.spyOn(payload, 'find').mockRejectedValueOnce(new Error('banco fora'))
+    const spy = vi.spyOn(payload, 'find').mockRejectedValueOnce(dbError())
     try {
-      await expect(getMyOrder(payload, ana.id, 'K7P-2Q9M')).rejects.toThrow('banco fora')
+      expectClean(
+        await getMyOrder(payload, ana.id, 'K7P-2Q9M').catch((error: unknown) => error),
+        'Meus pedidos: falha ao ler o pedido',
+      )
     } finally {
       spy.mockRestore()
     }

@@ -18,15 +18,6 @@ export function safeErrorFields(error: unknown): { errorName?: string; code?: st
 }
 
 /**
- * O número do pedido que um log pode levar. Ele vem do visitante (campo do
- * "Acompanhar pedido", URL da tela do pedido): só de 1 a 20 dígitos passam;
- * qualquer outro texto (um e-mail digitado no campo errado) vira `'invalid'`.
- */
-export function safeOrderID(orderID: unknown): string {
-  return typeof orderID === 'string' && /^\d{1,20}$/.test(orderID) ? orderID : 'invalid'
-}
-
-/**
  * O erro que pode subir para o `routeError` do Payload, que o loga inteiro (mensagem e pilha):
  * a mensagem é `msg`, e do original ficam só o nome e o código (`safeErrorFields`). A mensagem
  * do banco repete os parâmetros da consulta (o segredo do carrinho, CPF, e-mail, endereço) e

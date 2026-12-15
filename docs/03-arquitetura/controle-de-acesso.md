@@ -10,7 +10,6 @@
 | Público | Sem login | — |
 | Cliente com conta | Login do Payload; papel `customer` | `users` em `src/collections/Users/index.ts` |
 | Convidado com carrinho | O segredo do carrinho, no cabeçalho `X-Cart-Secret` | `cartSecretFromHeader` em `src/collections/Carts/cartSecretFromHeader.ts` |
-| Convidado com pedido | E-mail e `accessToken` do pedido no link (nenhuma tela manda mais esse link desde o passo 3.6.4: só compra quem tem conta, D-0036; sai na parte 5, P-1178) | `src/app/(app)/(account)/orders/[id]/page.tsx` |
 | Dono (o único admin, D-0035) | Login do Payload; papel `admin` | `isAdmin` em `src/access/isAdmin.ts` (usa `checkRole` de `src/access/utilities.ts`) |
 | Mercado Pago | Assinatura HMAC do webhook | `webhookEndpoint` em `src/payments/mercadopago/webhook.ts` |
 
@@ -96,7 +95,7 @@ O servidor lê com `overrideAccess` (padrão da Local API) quando a regra já fo
 | --- | --- |
 | Rotas `/checkout/pix-aberto` e `/checkout/tentativa` | Só o carrinho da conta logada; carrinho de convidado (mesmo com o segredo), de outra conta, ou sem login: 404 (P-1152) |
 | Rota `/checkout/estado` e a Confirmação | A referência da tentativa (UUID que não se adivinha); a resposta não traz CPF, e-mail nem endereço completo |
-| `src/app/(app)/(account)/orders/[id]/page.tsx` | Sem login: o e-mail e o `accessToken` precisam bater com o pedido |
+| Meus pedidos (`/orders` e `/orders/<código>`) | Login de cliente (sem login: entrar e voltar). Lê só pedidos com `customer` = a conta (`listMyOrders` e `getMyOrder` em `src/lib/order/read.ts`); pedido de outra conta ou que não existe: 404. Sem acesso por chave nem por e-mail (o convidado com pedido saiu na parte 5, P-1178) |
 | `settlePayment` e o webhook | O pagamento lido na API do Mercado Pago, nunca o corpo do aviso |
 | Rotas `/carrinho/estoque` e `/carrinho/frete` | Leem como o público (`asThePublicReads` em `src/lib/cart/publicRead.ts`): só publicado e fora da lixeira |
 | Cotação do frete (`getShippingSettings` em `src/lib/shipping/getShippingSettings.ts`) | O global "Frete" é só do admin; a cotação lê no servidor só o CEP de origem, os dias para postar e os serviços (`select`), e nada disso volta na resposta |

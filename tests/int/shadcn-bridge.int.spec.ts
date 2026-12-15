@@ -9,7 +9,7 @@ import { TEXT_THRESHOLD, contrastRatio } from '../../scripts/contrast/wcag.ts'
 /**
  * A ponte shadcn → tokens (globals.css) cria pares que o gate não vê: o
  * template pinta `bg-error`/`bg-success`/`bg-warning` como FUNDO com o texto
- * padrão (`--foreground`) por cima (Message, OrderStatus).
+ * padrão (`--foreground`) por cima (Message; o OrderStatus saiu na parte 5 do checkout).
  */
 const css = readFileSync('src/app/(app)/globals.css', 'utf8')
 const tokens = readRepoColorTokens()

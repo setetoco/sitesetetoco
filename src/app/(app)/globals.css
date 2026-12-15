@@ -181,3 +181,14 @@
     @apply flex min-h-dvh flex-col;
   }
 }
+
+/* A tela do pedido imprime só o pedido (Decreto 7.962, art. 4º, IV: a cliente guarda a compra):
+   sai a moldura da loja (os irmãos antes e depois do <main>: avisos, cabeçalho, rodapé). Depende
+   de a moldura ser irmã do <main> (o StoreChrome; o e2e da impressão confere). O menu da conta e
+   os botões saem pela classe `print:hidden`. */
+@media print {
+  body:has([data-imprimir-pedido]) :has(~ main#conteudo),
+  body:has([data-imprimir-pedido]) main#conteudo ~ * {
+    display: none !important;
+  }
+}

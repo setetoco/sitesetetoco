@@ -113,8 +113,11 @@ type CartItem = NonNullable<Cart['items']>[number]
 const objectOf = <T extends object>(value: number | T | null | undefined): T | null =>
   typeof value === 'object' ? value : null
 
-/** Foto da variação (item da galeria ligado a uma opção dela); senão, a primeira. */
-function photoOf(product: Product, variant: Variant | null): StoreImageData | null {
+/**
+ * Foto da variação (item da galeria ligado a uma opção dela); senão, a primeira. Também a do item
+ * na tela do pedido (`src/lib/order/read.ts`).
+ */
+export function photoOf(product: Product, variant: Variant | null): StoreImageData | null {
   const optionIds = new Set((variant?.options ?? []).flatMap((option) => idOf(option) ?? []))
   const gallery = product.gallery ?? []
   const entry =
@@ -133,7 +136,7 @@ function photoOf(product: Product, variant: Variant | null): StoreImageData | nu
  * tipo do produto e nenhuma fora deles). Senão, o rótulo mostra o que dá para
  * ler e o link vai sem `?variacao=` (a página abre na escolha padrão).
  */
-function variantDetails(
+export function variantDetails(
   product: Product,
   variant: Variant,
 ): { label: string | null; value: string | undefined } {

@@ -13,7 +13,7 @@ import { STOCK_REASONS } from '@/lib/stock/reasons'
 import { incStock, revalidateStock, type StockCollection } from '@/lib/stock/stockWrite'
 
 /** Maior ajuste de uma vez: um número digitado errado (100000 a mais) não passa. */
-export const MAX_STOCK_ADJUST = 100_000
+const MAX_STOCK_ADJUST = 100_000
 
 const adjustBody = z.object({
   delta: z

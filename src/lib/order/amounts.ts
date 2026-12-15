@@ -3,7 +3,7 @@ import { addBusinessDays } from '@/lib/shipping/deliveryDate'
 import type { Order } from '@/payload-types'
 
 /** Uma linha do pedido como foi gravada na compra (o retrato: nome, variação, preço de tabela). */
-export type OrderLine = {
+type OrderLine = {
   title: string
   /** "Cor: Branca · Tamanho: Grande"; sem variação, ausente. */
   variante?: string

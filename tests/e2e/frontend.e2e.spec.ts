@@ -200,7 +200,7 @@ test.describe('Frontend', () => {
     await page.goto(`${baseURL}/orders`)
 
     const heading = page.locator('h1').first()
-    await expect(heading).toHaveText('Orders')
+    await expect(heading).toHaveText('Meus pedidos')
   })
 
   test('authenticated customers cannot access /admin', async ({ page }) => {
