@@ -9,7 +9,7 @@ import { keepFocusOnPress } from '@/components/store/keepFocusOnPress'
 import { SECURITY_URL } from '@/components/Checkout/useDeviceId'
 
 import { TOKENS_PATH } from '../../scripts/contrast/tokens'
-import { axeViolationsOf } from '../helpers/checkoutE2e'
+import { axeViolationsOf, waitForFiniteAnimations } from '../helpers/checkoutE2e'
 import { overflowingRight, smallTouchTargets } from '../helpers/touch'
 
 /**
@@ -184,9 +184,17 @@ async function openBrick({
     },
     { publicKey, customization, amount: TOTAL_CENTS / 100, cpf: cpf ? TEST_CPF : '' },
   )
-  // os campos seguros (iframes do Mercado Pago) carregados
-  await page.locator('#cartao iframe[name="securityCode"]').waitFor()
-  await page.waitForLoadState('networkidle')
+  // Os campos seguros prontos para digitar: o `input` de cada iframe do Mercado Pago. Pelo nome,
+  // porque cada iframe traz os 5 campos e só mostra o dele. Não é `networkidle`: ele depende de
+  // todo o tráfego do Mercado Pago (já estourou os 30 s) e o Playwright o desaconselha.
+  for (const name of ['cardNumber', 'expirationDate', 'securityCode']) {
+    await page
+      .frameLocator(`#cartao iframe[name="${name}"]`)
+      .locator(`input[name="${name}"]`)
+      .waitFor()
+  }
+  // O formulário entra esmaecendo: sem esperar, o axe mede o contraste das letras ainda claras.
+  await waitForFiniteAnimations(page)
   if (keepFocus) {
     // Como o `CardPanel`: na captura, na caixa onde o Brick monta.
     await page.evaluate(
