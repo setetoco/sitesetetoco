@@ -27,8 +27,8 @@ import { overflowingRight, smallTouchTargets } from '../helpers/touch'
  * (tests/helpers/fakeShipping.ts): 20040-020 (Rio de Janeiro/RJ) tem PAC R$ 24,90
  * (5 a 7 dias úteis) e SEDEX R$ 39,90.
  *
- * Cada teste põe o 13 na Pequena no carrinho de convidado de um contexto novo, grava
- * a Entrega no `sessionStorage` (como um F5 depois de preenchê-la; o formulário em si
+ * Cada teste põe o 13 na Pequena no carrinho da conta de uma cliente nova (só compra quem
+ * tem conta, D-0036), num contexto novo, grava a Entrega no `sessionStorage` (como um F5 depois de preenchê-la; o formulário em si
  * é provado em checkout-delivery.e2e.spec.ts), abre a Entrega pelo "Finalizar compra",
  * digita o CPF (nunca guardado) e segue pelo "Continuar". Dados fictícios. O Turnstile
  * da Cloudflare é o falso (tests/helpers/fakeTurnstile.ts): nada vai à rede dela. O SDK do
@@ -37,8 +37,8 @@ import { overflowingRight, smallTouchTargets } from '../helpers/touch'
  */
 const pagamento = `${base}/checkout/pagamento`
 
+/** A Entrega gravada; o e-mail é o da conta (só leitura na Entrega), posto no `openPayment`. */
 const BUYER = {
-  email: 'maria@exemplo.com',
   contact: { name: 'Maria da Silva', phone: '11987654321' },
   delivery: {
     postalCode: '20040020',
@@ -106,17 +106,20 @@ const heights = (page: Page) =>
 async function openPayment(page: Page) {
   const turnstile = await fakeTurnstile(page)
   const mercadoPago = await fakeMercadoPagoSdk(page)
-  await guideInCartPage(page)
-  await page.evaluate((buyer) => {
-    const shipping = {
-      service: 'pac',
-      seenCents: 2490,
-      minDays: 5,
-      maxDays: 7,
-      chegaAte: '2026-01-01',
-    }
-    sessionStorage.setItem('checkout', JSON.stringify({ version: 2, ...buyer, shipping }))
-  }, BUYER)
+  const email = await guideInCartPage(page)
+  await page.evaluate(
+    (buyer) => {
+      const shipping = {
+        service: 'pac',
+        seenCents: 2490,
+        minDays: 5,
+        maxDays: 7,
+        chegaAte: '2026-01-01',
+      }
+      sessionStorage.setItem('checkout', JSON.stringify({ version: 2, ...buyer, shipping }))
+    },
+    { ...BUYER, email },
+  )
   await cartToDelivery(page)
   await expect(pacOption(page)).toBeChecked()
   await cpfField(page).click()
@@ -142,7 +145,9 @@ async function chooseCard(page: Page) {
 test.describe('Pagamento do checkout', () => {
   // Decisão do dono (07/12/2026): o segredo do carrinho de convidado nunca vai na URL (ficaria
   // no log da hospedagem); o provider do plugin, com o patch da loja, o manda no cabeçalho.
-  test('do carrinho ao Pagamento e numa carga nova do carrinho, nenhuma requisição leva o segredo do carrinho na URL; a leitura do carrinho o leva no cabeçalho', async ({
+  // O convidado não paga mais (D-0036), mas ainda monta o carrinho e chega à Entrega (o bloco
+  // da conta, com o resumo do carrinho): o caminho dele é esse, sem conta.
+  test('carrinho de convidado, do produto à Entrega e numa carga nova do carrinho: nenhuma requisição leva o segredo do carrinho na URL; a leitura do carrinho o leva no cabeçalho', async ({
     page,
   }) => {
     const urls: string[] = []
@@ -152,7 +157,10 @@ test.describe('Pagamento do checkout', () => {
       const secret = request.headers()['x-cart-secret']
       if (secret) headerSecrets.push(secret)
     })
-    await openPayment(page)
+    await guideInCartPage(page, { guest: true })
+    await page.goto(entrega)
+    await expect(page.locator('[data-slot="account-gate"]')).toBeVisible()
+    await expect(cartSummary(page)).toContainText('R$ 32,90')
     // Uma carga nova da página: o provider lê o carrinho salvo com o segredo do convidado
     const before = headerSecrets.length
     await page.goto(`${base}/carrinho`)

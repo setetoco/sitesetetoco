@@ -34,7 +34,8 @@ import { smallTouchTargets } from '../helpers/touch'
  *
  * O Pagamento (`/checkout/pagamento`) é da tarefa 14: depois de "Continuar" só a
  * URL e o `sessionStorage` são conferidos. Cada teste põe o 13 na Pequena no
- * carrinho de convidado de um contexto novo. Dados fictícios.
+ * carrinho da conta de uma cliente nova (só compra quem tem conta, D-0036), num contexto
+ * novo; o caminho sem conta tem o describe dele. Dados fictícios.
  */
 const pagamento = `${base}/checkout/pagamento`
 
@@ -43,9 +44,11 @@ const SAO_PAULO = { cep: '01310100', masked: '01310-100' }
 const PAC = 'Correios PAC, 5 a 7 dias úteis, R$ 24,90'
 const SEDEX = 'Correios SEDEX, 2 a 3 dias úteis, R$ 39,90'
 
-/** O que o cliente digita na Entrega (o Rio: cidade e UF vêm do CEP). */
+/**
+ * O que o cliente digita na Entrega (o Rio: cidade e UF vêm do CEP). O e-mail não: é o da
+ * conta, só leitura (D-0036), e vem do `guideInCartPage`.
+ */
 const BUYER = {
-  email: 'maria@exemplo.com',
   name: 'Maria da Silva',
   phone: '11987654321',
   street: 'Avenida Rio Branco',
@@ -57,11 +60,11 @@ const BUYER = {
 }
 
 /**
- * Cada campo que o envio preenche e o F5 devolve (o CPF fica à parte: nunca volta).
- * `masked`: digitado tecla a tecla (a máscara do `BrField`) e mostrado assim.
+ * Cada campo que o envio preenche e o F5 devolve (o CPF fica à parte: nunca volta; o e-mail é
+ * o da conta, já preenchido). `masked`: digitado tecla a tecla (a máscara do `BrField`) e
+ * mostrado assim.
  */
 const FIELDS: { label: string; value: string; masked?: string }[] = [
-  { label: 'E-mail', value: BUYER.email },
   { label: 'Nome completo', value: BUYER.name },
   { label: 'Celular / WhatsApp', value: BUYER.phone, masked: '(11) 98765-4321' },
   { label: 'Rua / Avenida', value: BUYER.street },
@@ -101,14 +104,18 @@ async function choose(options: Locator, name: string) {
   await expect(options.getByRole('radio', { name })).toBeChecked()
 }
 
-/** No `/carrinho`: o Rio calculado e a opção escolhida (vão ao `localStorage['frete']`). */
-async function rioInCart(page: Page, option: string) {
-  await guideInCartPage(page)
+/**
+ * No `/carrinho`: o Rio calculado e a opção escolhida (vão ao `localStorage['frete']`).
+ * Devolve o e-mail da conta.
+ */
+async function rioInCart(page: Page, option: string): Promise<string> {
+  const email = await guideInCartPage(page)
   const calculate = cartSummary(page).getByRole('button', { name: 'Calcular' })
   await expectHydrated(calculate)
   await cartSummary(page).getByRole('textbox', { name: 'Calcular entrega' }).fill(RIO.cep)
   await calculate.click()
   await choose(cartSummary(page).getByRole('radiogroup', { name: 'Opções de entrega' }), option)
+  return email!
 }
 
 const rioWithPacInCart = (page: Page) => rioInCart(page, PAC)
@@ -306,10 +313,12 @@ async function switchRioToSaoPaulo(page: Page) {
   await expect(deliveryOption(page, SEDEX)).toBeAttached()
 }
 
-/** O que o preenchimento do navegador escreve (dados fictícios). */
+/**
+ * O que o preenchimento do navegador escreve (dados fictícios). O e-mail não: o da conta é só
+ * leitura, e o navegador não preenche campo só leitura.
+ */
 const AUTOFILL = {
   name: 'Joana Souza',
-  email: 'joana@exemplo.com',
   // o campo com máscara (`BrField`) recebe os números e mostra mascarado
   'tel-national': '21912345678',
 }
@@ -489,8 +498,9 @@ test.describe('Entrega do checkout', () => {
     await continueButton(page).click()
 
     await expect(errorSummary(page)).toBeFocused()
-    // Na ordem da tela; o endereço segue escondido (sem CEP), fora do resumo.
-    const fields = ['E-mail', 'Nome completo', 'Celular / WhatsApp', 'CPF', 'Comece pelo CEP']
+    // Na ordem da tela; o endereço segue escondido (sem CEP), fora do resumo. O e-mail é o da
+    // conta, já preenchido: não entra.
+    const fields = ['Nome completo', 'Celular / WhatsApp', 'CPF', 'Comece pelo CEP']
     const links = errorSummary(page).getByRole('link')
     await expect(links).toHaveCount(fields.length)
     for (const [index, name] of fields.entries()) {
@@ -500,7 +510,7 @@ test.describe('Entrega do checkout', () => {
   })
 
   test('envio válido vai ao Pagamento e grava tudo menos o CPF', async ({ page }) => {
-    await rioWithPacInCart(page)
+    const email = await rioWithPacInCart(page)
     await cartToDelivery(page)
     await expectRioAddress(page)
     await submitValidDelivery(page)
@@ -508,7 +518,7 @@ test.describe('Entrega do checkout', () => {
     const stored = await page.evaluate(() => sessionStorage.getItem('checkout'))
     expect(JSON.parse(stored ?? 'null')).toEqual({
       version: 2,
-      email: BUYER.email,
+      email,
       contact: { name: BUYER.name, phone: BUYER.phone },
       delivery: {
         postalCode: RIO.cep,
@@ -574,7 +584,7 @@ test.describe('Entrega do checkout', () => {
   })
 
   test('F5 depois do envio: tudo volta preenchido, menos o CPF', async ({ page }) => {
-    await rioWithPacInCart(page)
+    const email = await rioWithPacInCart(page)
     await cartToDelivery(page)
     await expectRioAddress(page)
     // O SEDEX, não o PAC do carrinho: o que volta marcado é o frete salvo na Entrega.
@@ -586,6 +596,7 @@ test.describe('Entrega do checkout', () => {
     for (const { label, value, masked } of FIELDS) {
       await expect(field(page, label), label).toHaveValue(masked ?? value)
     }
+    await expect(field(page, 'E-mail')).toHaveValue(email)
     await expect(field(page, 'CPF')).toHaveValue('')
     await expect(deliveryOption(page, SEDEX)).toBeChecked()
     await expect(summaryShipping(page)).toHaveText('EntregaCorreios SEDEX R$ 39,90')
@@ -595,23 +606,22 @@ test.describe('Entrega do checkout', () => {
     page,
   }) => {
     await autofillOnAppear(page, AUTOFILL)
-    await rioWithPacInCart(page)
+    const email = await rioWithPacInCart(page)
     await cartToDelivery(page)
     await expectRioAddress(page)
     await waitForFiniteAnimations(page)
     await expect(field(page, 'Nome completo')).toHaveValue(AUTOFILL.name)
-    await expect(field(page, 'E-mail')).toHaveValue(AUTOFILL.email)
+    await expect(field(page, 'E-mail')).toHaveValue(email)
     await expect(field(page, 'Celular / WhatsApp')).toHaveValue(AUTOFILL_PHONE)
     const storage = await allStorage(page)
     expect(storage).not.toContain('Joana')
-    expect(storage).not.toContain(AUTOFILL.email)
     expect(storage).not.toContain(AUTOFILL['tel-national'])
   })
 
   test('preenchimento do navegador logo que o campo aparece, no F5 com dados salvos: fica o do navegador', async ({
     page,
   }) => {
-    await rioWithPacInCart(page)
+    const email = await rioWithPacInCart(page)
     await cartToDelivery(page)
     await expectRioAddress(page)
     await submitValidDelivery(page)
@@ -621,7 +631,7 @@ test.describe('Entrega do checkout', () => {
     await expectRioAddress(page)
     await waitForFiniteAnimations(page)
     await expect(field(page, 'Nome completo')).toHaveValue(AUTOFILL.name)
-    await expect(field(page, 'E-mail')).toHaveValue(AUTOFILL.email)
+    await expect(field(page, 'E-mail')).toHaveValue(email)
     await expect(field(page, 'Celular / WhatsApp')).toHaveValue(AUTOFILL_PHONE)
   })
 
@@ -1197,7 +1207,7 @@ test.describe('Entrega do checkout', () => {
    */
   const STATES: {
     name: string
-    open: (page: Page) => Promise<void>
+    open: (page: Page) => Promise<unknown>
     show: (page: Page) => Promise<void>
   }[] = [
     {

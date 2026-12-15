@@ -199,6 +199,8 @@ test.describe('Confirmação — o carrinho comprado', () => {
 
   const savedKeys = (page: Page) =>
     page.evaluate(() => [localStorage.getItem('cart'), localStorage.getItem('cart_secret')])
+  /** O carrinho da conta no navegador: o id, sem segredo (só o convidado o tem; D-0036). */
+  const ACCOUNT_CART = [expect.any(String), null]
 
   // O vigia do carrinho comprado vale para a loja inteira (`PurchasedCartWatch`), menos aqui:
   // o cliente que pagou vê o pedido, não o `/carrinho` com "Este carrinho já foi comprado.".
@@ -206,9 +208,9 @@ test.describe('Confirmação — o carrinho comprado', () => {
     page,
   }) => {
     await guideInCartPage(page)
-    const [cartID, secret] = await savedKeys(page)
-    expect(cartID).toBeTruthy()
-    expect(secret).toBeTruthy()
+    const keys = await savedKeys(page)
+    expect(keys).toEqual(ACCOUNT_CART)
+    const [cartID] = keys
     await markCartPurchased(cartID)
 
     const loads: string[] = []
@@ -246,7 +248,8 @@ test.describe('Confirmação — o carrinho comprado', () => {
     // Nenhuma 2ª recarga e nenhum carrinho apagado no servidor.
     expect(loads).toEqual([`${base}${confirmacao}`, `${base}${confirmacao}`])
     expect(cartWrites).toEqual([])
-    const kept = await page.request.get(`${base}/api/carts/${cartID}?secret=${secret}`)
+    // A dona lê o carrinho dela pela sessão (o `page.request` leva o cookie do login).
+    const kept = await page.request.get(`${base}/api/carts/${cartID}`)
     expect(kept.status()).toBe(200)
     expect((await kept.json()).items).toHaveLength(1)
   })
@@ -275,7 +278,7 @@ test.describe('Confirmação — o carrinho comprado', () => {
     // Um carrinho novo, ainda não comprado.
     await guideInCartPage(page)
     const fresh = await savedKeys(page)
-    expect(fresh.every(Boolean)).toBe(true)
+    expect(fresh).toEqual(ACCOUNT_CART)
     expect(fresh[0]).not.toBe(bought[0])
 
     // A mesma Confirmação de novo (o servidor segue dizendo `pago`).
@@ -300,7 +303,7 @@ test.describe('Confirmação — o carrinho comprado', () => {
   }) => {
     await guideInCartPage(page)
     const kept = await savedKeys(page)
-    expect(kept.every(Boolean)).toBe(true)
+    expect(kept).toEqual(ACCOUNT_CART)
 
     const loads: string[] = []
     page.on('request', (request) => {

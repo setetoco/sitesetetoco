@@ -150,10 +150,11 @@ export async function newCustomer(): Promise<{ email: string; password: string }
 
 /**
  * O 13 na Pequena no carrinho e a página `/carrinho` aberta (pelo mini-carrinho), em 1440 px,
- * com a cliente já logada (`signInCustomer`); `{ guest: true }`: sem conta.
+ * com a cliente já logada (`signInCustomer`); `{ guest: true }`: sem conta. Devolve o e-mail
+ * da conta (o que a Entrega mostra, só leitura); sem conta, `null`.
  */
-export async function guideInCartPage(page: Page, { guest = false } = {}) {
-  if (!guest) await signInCustomer(page)
+export async function guideInCartPage(page: Page, { guest = false } = {}): Promise<string | null> {
+  const email = guest ? null : await signInCustomer(page)
   await page.setViewportSize(DESKTOP)
   await page.goto(guideProduct)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(GUIDE.title)
@@ -165,6 +166,7 @@ export async function guideInCartPage(page: Page, { guest = false } = {}) {
     .getByRole('link', { name: 'Ver carrinho completo' })
     .click()
   await expect(page).toHaveURL(`${base}${CART_PATH}`)
+  return email
 }
 
 /**
@@ -185,10 +187,11 @@ export async function expectDeliveryReady(page: Page) {
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 })
 }
 
-/** A Entrega aberta com o 13 na Pequena no carrinho. */
-export async function openDelivery(page: Page) {
-  await guideInCartPage(page)
+/** A Entrega aberta com o 13 na Pequena no carrinho da conta. Devolve o e-mail da conta. */
+export async function openDelivery(page: Page): Promise<string> {
+  const email = await guideInCartPage(page)
   await cartToDelivery(page)
+  return email!
 }
 
 /**

@@ -282,8 +282,8 @@ test.describe('fluxos da compra', () => {
   const confirmacao = `${base}/checkout/confirmacao/${REF}`
   const INITIATE = '**/api/payments/mercadopago/initiate'
 
+  // O e-mail é o da conta (só leitura na Entrega, D-0036): vem do `guideInCartPage`.
   const BUYER = {
-    email: 'maria@exemplo.com',
     name: 'Maria da Silva',
     phone: '11987654321',
     cep: '20040020',
@@ -354,6 +354,8 @@ test.describe('fluxos da compra', () => {
   const heading = (page: Page) => page.getByRole('heading', { level: 1 })
   const cartKeys = (page: Page) =>
     page.evaluate(() => [localStorage.getItem('cart'), localStorage.getItem('cart_secret')])
+  /** O carrinho da conta no navegador: o id, sem segredo (só o convidado o tem; D-0036). */
+  const ACCOUNT_CART = [expect.any(String), null]
   /**
    * As chaves para o `expect.poll`, que não tenta de novo quando a leitura lança: a leitura
    * que cai na recarga da página (a saída do carrinho comprado recarrega de propósito) é
@@ -402,16 +404,17 @@ test.describe('fluxos da compra', () => {
 
   /**
    * Os falsos no lugar do Turnstile e do Mercado Pago, o 13 na Pequena no carrinho e a
-   * Entrega preenchida do zero até o Pagamento. Devolve as chaves do carrinho de convidado.
+   * Entrega preenchida do zero até o Pagamento (o e-mail é o da conta, já na tela). Devolve as
+   * chaves do carrinho da conta.
    */
   async function cartToPayment(page: Page) {
     await fakeTurnstile(page)
     await fakeMercadoPagoSdk(page)
-    await guideInCartPage(page)
+    const email = await guideInCartPage(page)
     const keys = await cartKeys(page)
-    expect(keys.every(Boolean)).toBe(true)
+    expect(keys).toEqual(ACCOUNT_CART)
     await cartToDelivery(page)
-    await field(page, 'E-mail').fill(BUYER.email)
+    await expect(field(page, 'E-mail')).toHaveValue(email!)
     await field(page, 'Nome completo').fill(BUYER.name)
     await typeInto(page, 'Celular / WhatsApp', BUYER.phone)
     await typeInto(page, 'CPF', BUYER_CPF)
@@ -534,7 +537,7 @@ test.describe('fluxos da compra', () => {
     test.setTimeout(90_000)
     await guideInCartPage(page)
     const bought = await cartKeys(page)
-    expect(bought.every(Boolean)).toBe(true)
+    expect(bought).toEqual(ACCOUNT_CART)
     await markCartPurchased(bought[0])
 
     // A volta à loja, direto na Entrega (carga nova: o carrinho salvo é lido do servidor).
@@ -559,7 +562,8 @@ test.describe('fluxos da compra', () => {
     // Um carrinho novo, do zero ao Pagamento; o comprado segue no banco.
     const fresh = await cartToPayment(page)
     expect(fresh[0]).not.toBe(bought[0])
-    const kept = await page.request.get(`${base}/api/carts/${bought[0]}?secret=${bought[1]}`)
+    // A dona lê o carrinho dela pela sessão (o `page.request` leva o cookie do login).
+    const kept = await page.request.get(`${base}/api/carts/${bought[0]}`)
     expect(kept.status()).toBe(200)
     expect((await kept.json()).items).toHaveLength(1)
   })
@@ -573,7 +577,7 @@ test.describe('fluxos da compra', () => {
     test.setTimeout(90_000)
     await guideInCartPage(page)
     const bought = await cartKeys(page)
-    expect(bought.every(Boolean)).toBe(true)
+    expect(bought).toEqual(ACCOUNT_CART)
     await markCartPurchased(bought[0])
 
     // A volta à loja, direto num produto (carga nova: o carrinho salvo é lido do servidor).
@@ -591,9 +595,10 @@ test.describe('fluxos da compra', () => {
     await addToCart(page)
     await expect(headerCart(page)).toHaveAccessibleName('Carrinho, 1 item')
     const fresh = await cartKeys(page)
-    expect(fresh.every(Boolean)).toBe(true)
+    expect(fresh).toEqual(ACCOUNT_CART)
     expect(fresh[0]).not.toBe(bought[0])
-    const kept = await page.request.get(`${base}/api/carts/${bought[0]}?secret=${bought[1]}`)
+    // A dona lê o carrinho dela pela sessão (o `page.request` leva o cookie do login).
+    const kept = await page.request.get(`${base}/api/carts/${bought[0]}`)
     expect(kept.status()).toBe(200)
     expect((await kept.json()).items).toHaveLength(1)
 
@@ -756,7 +761,7 @@ test.describe('fluxos da compra', () => {
     const status = await answerStatus(page, AGUARDANDO)
     await fakeTurnstile(page)
     await fakeMercadoPagoSdk(page)
-    await guideInCartPage(page)
+    const email = await guideInCartPage(page)
     // A `/carrinho` carregada de novo: o teclado começa do topo dela.
     await page.goto(`${base}/carrinho`)
 
@@ -805,7 +810,9 @@ test.describe('fluxos da compra', () => {
     await expectDeliveryReady(page)
     await expect(page.getByRole('heading', { level: 1, name: 'Entrega' })).toBeFocused()
 
-    await typeIn(field(page, 'E-mail'), 'E-mail', BUYER.email)
+    // O e-mail é o da conta, só leitura: o Tab passa por ele (segue focável), sem digitar.
+    await tabTo(field(page, 'E-mail'), 'E-mail')
+    await expect(field(page, 'E-mail')).toHaveValue(email!)
     await typeIn(field(page, 'Nome completo'), 'Nome', BUYER.name)
     await typeIn(field(page, 'Celular / WhatsApp'), 'Celular', BUYER.phone)
     await typeIn(field(page, 'CPF'), 'CPF', BUYER_CPF)
