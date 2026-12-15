@@ -86,6 +86,7 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 | [04-frontend/telas/carrinho.md](04-frontend/telas/carrinho.md) | Carrinho e mini-carrinho |
 | [04-frontend/telas/checkout.md](04-frontend/telas/checkout.md) | Entrega, Pagamento e Confirmação |
 | [04-frontend/telas/cabecalho-e-rodape.md](04-frontend/telas/cabecalho-e-rodape.md) | Cabeçalho, menu e rodapé |
+| [04-frontend/telas/pedidos.md](04-frontend/telas/pedidos.md) | Meus pedidos, o pedido e a desistência |
 | [04-frontend/acessibilidade.md](04-frontend/acessibilidade.md) | WCAG 2.2 AA |
 | [04-frontend/formularios.md](04-frontend/formularios.md) | Campos, erros, envio, sem JavaScript |
 | [04-frontend/imagens.md](04-frontend/imagens.md) | Estados e fotos |

@@ -19,6 +19,7 @@ As regras vieram do antigo doc de design (fase 4 da reorganização). Uma refer�
 | Carrinho | [telas/carrinho.md](telas/carrinho.md) |
 | Checkout | [telas/checkout.md](telas/checkout.md) |
 | Cabeçalho e rodapé | [telas/cabecalho-e-rodape.md](telas/cabecalho-e-rodape.md) |
+| Meus pedidos e o pedido | [telas/pedidos.md](telas/pedidos.md) |
 | Acessibilidade (WCAG 2.2 AA) | [acessibilidade.md](acessibilidade.md) |
 | Formulários | [formularios.md](formularios.md) |
 | Estados e imagens, Fotos | [imagens.md](imagens.md) |
