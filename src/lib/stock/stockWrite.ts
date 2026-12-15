@@ -103,11 +103,16 @@ export function revalidateStock(req: PayloadRequest): void {
   } catch (error) {
     const outsideNext =
       error instanceof Error && /static generation store missing/i.test(error.message)
-    req.payload.logger[outsideNext ? 'info' : 'warn']({
-      msg: outsideNext
-        ? 'Estoque mudou fora de um pedido do Next: a vitrine se atualiza quando expirar'
-        : 'Estoque mudou, mas a vitrine não foi atualizada',
-      ...safeErrorFields(error),
-    })
+    if (outsideNext) {
+      req.payload.logger.info({
+        msg: 'Estoque mudou fora de um pedido do Next: a vitrine se atualiza quando expirar',
+        ...safeErrorFields(error),
+      })
+    } else {
+      req.payload.logger.warn({
+        msg: 'Estoque mudou, mas a vitrine não foi atualizada',
+        ...safeErrorFields(error),
+      })
+    }
   }
 }

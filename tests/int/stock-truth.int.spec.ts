@@ -10,7 +10,7 @@ import {
 } from 'payload'
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 
-import { incStock, lockStock } from '@/lib/stock/stockWrite'
+import { incStock, lockStock, revalidateStock } from '@/lib/stock/stockWrite'
 import type { User } from '@/payload-types'
 import config from '@/payload.config'
 
@@ -410,6 +410,27 @@ describe('"Ajustar estoque": só o admin, de uma vez, sem negativo, com históri
   test('cliente não lê o histórico do estoque', async () => {
     const mine = await rest('/stockMovements?depth=0', customer)
     expect(mine.status).toBe(403)
+  })
+})
+
+describe('revalidar a vitrine depois do estoque mudar', () => {
+  test('fora de um pedido do Next (conferência periódica): só um aviso de nível info; outra falha: warn', async () => {
+    const req = await createLocalReq({}, payload)
+    const info = vi.spyOn(payload.logger, 'info').mockImplementation(() => undefined)
+    const warn = vi.spyOn(payload.logger, 'warn').mockImplementation(() => undefined)
+    vi.mocked(revalidateTag).mockImplementationOnce(() => {
+      throw new Error('Invariant: static generation store missing in revalidateTag home-showcase')
+    })
+    expect(() => revalidateStock(req)).not.toThrow()
+    expect(info).toHaveBeenCalledTimes(1)
+    expect(warn).not.toHaveBeenCalled()
+    vi.mocked(revalidateTag).mockImplementationOnce(() => {
+      throw new Error('outra falha')
+    })
+    revalidateStock(req)
+    expect(warn).toHaveBeenCalledTimes(1)
+    info.mockRestore()
+    warn.mockRestore()
   })
 })
 
