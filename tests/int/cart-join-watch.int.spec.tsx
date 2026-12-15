@@ -8,6 +8,7 @@ import {
   retryPendingJoins,
   takeJoinNotice,
 } from '@/components/Cart/useJoinGuestCart'
+import { memoryStorage } from '../helpers/memoryStorage'
 
 /**
  * Passo 3.6.1: o aviso da junção do carrinho na página que abre depois do login, e a junção que
@@ -45,8 +46,8 @@ const saved = (cartID: string, userID = '9') => ({
 })
 
 beforeEach(() => {
-  localStorage.clear()
-  sessionStorage.clear()
+  vi.stubGlobal('localStorage', memoryStorage())
+  vi.stubGlobal('sessionStorage', memoryStorage())
   shell.user = undefined
   shell.reload.mockReset()
   window.history.replaceState(null, '', '/busca?q=vela')

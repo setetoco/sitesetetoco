@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { LOGOUT_COPY, LogoutPage } from '@/app/(app)/logout/LogoutPage'
 import { requestSignOut, takeSignOutRequest } from '@/components/Account/useSignOut'
 import { axeViolations } from '../helpers/axe'
+import { memoryStorage } from '../helpers/memoryStorage'
 
 /**
  * Passo 3.6.4 (P-1143, P-1317): sair da conta, em português. Saiu: o carrinho do aparelho
@@ -31,12 +32,15 @@ beforeEach(() => {
   shell.clearSession.mockReset()
   shell.user = null
   takeSignOutRequest()
-  sessionStorage.clear()
-  localStorage.clear()
+  vi.stubGlobal('sessionStorage', memoryStorage())
+  vi.stubGlobal('localStorage', memoryStorage())
   sessionStorage.setItem('checkout', CHECKOUT)
   localStorage.setItem('frete', FRETE)
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
 const status = () => screen.getByRole('status').textContent

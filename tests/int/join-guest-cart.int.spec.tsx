@@ -8,6 +8,7 @@ import {
   retryPendingJoins,
   useJoinGuestCart,
 } from '@/components/Cart/useJoinGuestCart'
+import { memoryStorage } from '../helpers/memoryStorage'
 
 /**
  * Parte 3.4 do checkout: depois do login, o navegador junta o carrinho de convidado deste
@@ -30,7 +31,7 @@ const answer = (status: number, body: unknown) =>
 
 beforeEach(() => {
   calls.length = 0
-  localStorage.clear()
+  vi.stubGlobal('localStorage', memoryStorage())
   plugin.clearSession = () => {
     calls.push('clearSession')
     localStorage.removeItem('cart')
