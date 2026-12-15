@@ -7,7 +7,7 @@ import { revalidateStoreTag } from '@/lib/cacheTags'
  * Revalida a vitrine da home (cache `home-showcase`), a própria home e o catálogo (tag
  * `catalog`), na hora (`revalidateStoreTag`).
  */
-function revalidateShowcase() {
+export function revalidateShowcase(): void {
   revalidateStoreTag('home-showcase')
   revalidateStoreTag('catalog')
   revalidatePath('/')

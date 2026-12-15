@@ -15,10 +15,12 @@ import { guardCartStock } from '@/collections/Carts/guardCartStock'
 import { withCartSubtotal } from '@/collections/Carts/cartSubtotal'
 import { lockCartEdits } from '@/collections/Carts/lockCartEdits'
 import { ProductsCollection } from '@/collections/Products'
+import { keepRealStock } from '@/collections/Products/keepRealStock'
 import {
   revalidateShowcaseOnChange,
   revalidateShowcaseOnDelete,
 } from '@/collections/Products/revalidateShowcase'
+import { stockEndpoints } from '@/collections/Products/stockEndpoints'
 import { adminOrPublishedStatus } from '@/access/adminOrPublishedStatus'
 import { customerOnlyFieldAccess } from '@/access/customerOnlyFieldAccess'
 import { isAdmin } from '@/access/isAdmin'
@@ -33,6 +35,7 @@ import { hidePluginField } from '@/fields/hidePluginField'
 import { withItemSnapshot } from '@/fields/itemSnapshot'
 import { withPriceValidation } from '@/fields/price'
 import { shippingFields, withShippingValidation } from '@/fields/shippingData'
+import { withStockField } from '@/fields/stockField'
 import { withUniqueOptionValue, withVariantOptionsValidation } from '@/fields/variantOptions'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import { recordTransactionChange, refuseDeleteWithHistory } from '@/payments/mercadopago/history'
@@ -366,7 +369,7 @@ export const plugins: Plugin[] = [
           // Preço, SKU, peso e medidas ao publicar e opções coerentes com os tipos do
           // produto (src/fields/). Peso e medidas são da variação: o frete cota por ela.
           fields: withPriceValidation([
-            ...defaultCollection.fields.map(withVariantOptionsValidation),
+            ...defaultCollection.fields.map(withVariantOptionsValidation).map(withStockField),
             ...withShippingValidation(
               [
                 { name: 'sku', type: 'text', label: 'SKU', unique: true, index: true },
@@ -375,9 +378,16 @@ export const plugins: Plugin[] = [
               'variant',
             ),
           ]),
-          // A vitrine da home lê estoque e preço da variação publicada: salvar ou apagar a revalida.
+          // "Ajustar estoque" do painel, como em produtos (src/collections/Products/stockEndpoints.ts).
+          endpoints: [...(defaultCollection.endpoints || []), ...stockEndpoints('variants')],
+          // Salvar nunca muda o estoque (keepRealStock). A vitrine da home lê estoque e preço da
+          // variação publicada: salvar ou apagar a revalida.
           hooks: {
             ...defaultCollection.hooks,
+            beforeChange: [
+              ...(defaultCollection.hooks?.beforeChange ?? []),
+              keepRealStock('variants'),
+            ],
             afterChange: [
               ...(defaultCollection.hooks?.afterChange ?? []),
               revalidateShowcaseOnChange,

@@ -1,4 +1,5 @@
 import { sql, type PostgresAdapter } from '@payloadcms/db-postgres'
+import { revalidateTag } from 'next/cache'
 import { createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -783,6 +784,45 @@ describe('webhook do Mercado Pago: liquidação', () => {
 })
 
 describe('webhook do Mercado Pago: último item no estoque', () => {
+  test('venda aprovada: a última versão do produto (a que o painel abre) recebe o estoque novo, e a vitrine e o catálogo se atualizam depois do commit (P-1401, P-1406)', async () => {
+    const own = await product(6)
+    const latest = async () =>
+      (
+        await payload.findVersions({
+          collection: 'products',
+          where: { and: [{ parent: { equals: own } }, { latest: { equals: true } }] },
+          limit: 1,
+          depth: 0,
+        })
+      ).docs[0]!.version as { inventory?: number; title?: string; gallery?: unknown[] }
+    const id = nextId()
+    await pending(id, { product: own, quantity: 2 })
+    vi.mocked(revalidateTag).mockClear()
+    const commits = vi.spyOn(payload.db, 'commitTransaction')
+    expect((await notify(id)).status).toBe(200)
+    const lastCommit = Math.max(...commits.mock.invocationCallOrder)
+    commits.mockRestore()
+    expect(await stock(own)).toBe(4)
+    // Só a coluna do estoque muda na versão: o resto dela fica.
+    expect(await latest()).toMatchObject({ inventory: 4, title: 'Guia de miçangas' })
+    expect((await latest()).gallery).toHaveLength(1)
+    expect(vi.mocked(revalidateTag).mock.calls).toContainEqual(['home-showcase', { expire: 0 }])
+    expect(vi.mocked(revalidateTag).mock.calls).toContainEqual(['catalog', { expire: 0 }])
+    expect(Math.min(...vi.mocked(revalidateTag).mock.invocationCallOrder)).toBeGreaterThan(
+      lastCommit,
+    )
+  })
+
+  test('venda sem estoque: nada baixa e a vitrine não é revalidada', async () => {
+    const own = await product(0)
+    const id = nextId()
+    await pending(id, { product: own })
+    vi.mocked(revalidateTag).mockClear()
+    expect((await notify(id)).status).toBe(200)
+    expect(await stock(own)).toBe(0)
+    expect(vi.mocked(revalidateTag)).not.toHaveBeenCalled()
+  })
+
   test('estoque acabou antes da aprovação → pedido "sem estoque — reembolsar", estoque nunca negativo', async () => {
     const lone = await product(1)
     const id = nextId()

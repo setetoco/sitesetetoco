@@ -47,7 +47,7 @@ As regras da senha (tamanhos, lista, onde valem) e o login sem trava por conta e
 
 | Coleção | Ler | Criar | Mudar | Apagar | Regra |
 | --- | --- | --- | --- | --- | --- |
-| `products`, `variants` | Admin; o resto só publicado | Admin | Admin | Admin | Plugin, com `adminOrPublishedStatus` |
+| `products`, `variants` | Admin; o resto só publicado | Admin | Admin (salvar não muda o estoque: `keepRealStock`) | Admin | Plugin, com `adminOrPublishedStatus` |
 | `variantTypes`, `variantOptions` | Todos | Admin | Admin | Admin | Plugin |
 | `categories`, `orixas`, `purposes`, `materials`, `media` | Todos | Admin | Admin | Admin | `src/collections/` |
 | `search` | Todos (`priority` e `searchText` só o admin) | Ninguém pela API | Ninguém pela API | Ninguém pela API | `productSearchPlugin`; só o plugin grava |
@@ -58,6 +58,7 @@ As regras da senha (tamanhos, lista, onde valem) e o login sem trava por conta e
 | `carts` | Admin, dono ou convidado com o segredo | Admin, cliente ou convidado | Admin, dono ou convidado com o segredo | Idem; nunca com tentativa (`refuseDeleteWithTransactions`) | Plugin, com os ajustes de [carrinho](fluxos/carrinho.md) |
 | `transactions` | Admin | Admin (a loja cria pelo servidor) | Admin | Admin, se não tiver histórico | Plugin; `refuseDeleteWithHistory` em `src/payments/mercadopago/history.ts` |
 | `paymentEvents` | Admin | Ninguém (o servidor grava) | Ninguém | Ninguém | `src/collections/PaymentEvents.ts` |
+| `stockMovements` | Admin | Ninguém (o servidor grava, no "Ajustar estoque") | Ninguém | Ninguém | `src/collections/StockMovements.ts` |
 | `orders` | Admin ou dono | Admin (a loja cria pelo servidor) | Admin | Admin | Plugin |
 | `payload-locked-documents` (travas de edição do painel) | Admin | Admin | Admin | Admin | `src/access/adminOnlyDocumentLocks.ts` |
 | `payload-jobs-stats` (a agenda da fila, global) | Só o admin | — | Só o admin | — | O padrão do Payload deixaria qualquer conta logada: uma cliente adiaria a conferência periódica (`adminOnlyJobStats`) |
@@ -74,6 +75,7 @@ As regras da senha (tamanhos, lista, onde valem) e o login sem trava por conta e
 | `purchasedAt` do carrinho | Só o admin (e o servidor, pela Local API) | `withCartServerFields` em `src/fields/cartServerFields.ts` |
 | `stockIssue` e `paymentIssue` do pedido ("pago sem estoque", "em dobro", estorno, contestação) | Só o admin lê; ninguém grava pela API nem pelo painel (salvar o pedido mantém a marca): só o servidor, pela Local API ou pelo `payload.db` | `SERVER_ONLY_FIELD` em `src/plugins/index.ts` |
 | `accessToken` do pedido | Só o admin lê (sai na parte 5, P-1178) | `src/plugins/index.ts` |
+| `inventory` de produto e variação | Pela API e pelo painel (com conta), criar grava o número que vier (no painel, a tela "Criar" já grava o rascunho com 0, e o estoque inicial entra pelo ajuste); duplicar começa com 0; salvar, publicar ou restaurar versão grava o da tabela principal. Muda só pela venda e pelo "Ajustar estoque" (`GET` e `POST /api/{products,variants}/:id/estoque`, só o admin) | `keepRealStock` e `stockEndpoints` em `src/collections/Products/` |
 | `roles` do usuário | Só o admin | `src/collections/Users/index.ts` |
 | `priority` e `searchText` do índice | Só o admin lê | `src/plugins/search.ts` |
 

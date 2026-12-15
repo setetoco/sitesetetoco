@@ -9,7 +9,7 @@ Mudou coleção ou global: rodar `pnpm generate:types` e atualizar esta página 
 
 | Origem | Coleções | Onde está a configuração |
 | --- | --- | --- |
-| Da loja | `users`, `pages`, `categories`, `orixas`, `purposes`, `materials`, `media`, `paymentEvents` | `src/collections/` e a lista em `src/payload.config.ts` |
+| Da loja | `users`, `pages`, `categories`, `orixas`, `purposes`, `materials`, `media`, `paymentEvents`, `stockMovements` | `src/collections/` e a lista em `src/payload.config.ts` |
 | Plugin de e-commerce, com mudanças da loja | `products`, `variants`, `variantTypes`, `variantOptions`, `carts`, `orders`, `transactions`, `addresses` | O plugin cria; as mudanças estão em `ecommercePlugin` em `src/plugins/index.ts` e em `src/collections/Products/index.ts` |
 | Plugin de busca | `search` (o índice) | `productSearchPlugin` em `src/plugins/search.ts` |
 | Plugin de formulários | `forms`, `form-submissions` | `formBuilderPlugin` em `src/plugins/index.ts` |
@@ -34,6 +34,8 @@ erDiagram
   carts ||--o{ transactions : "tentativas"
   transactions }o--o| orders : "vira pedido"
   transactions ||--o{ paymentEvents : "histórico"
+  products ||--o{ stockMovements : "ajustes do estoque"
+  variants ||--o{ stockMovements : "ajustes do estoque"
   users ||--o{ orders : "dono (conta)"
   products ||--o| search : "linha do índice"
 ```
@@ -44,8 +46,8 @@ Carrinho, tentativa e pedido guardam itens (produto, variação e quantidade). N
 
 | Coleção | O que guarda | Pontos que importam |
 | --- | --- | --- |
-| `products` | Produto: nome, descrição, galeria, preço, estoque, peso e medidas, SKU, origem, cuidados de uso e segurança, listas, SEO | Tem rascunho e lixeira (`_status`, `deletedAt`). Preço em centavos (`priceInBRL`). Peso e medidas são exigidos ao publicar (`src/fields/shippingData.ts`). SKU único só dentro da coleção: produtos e variações têm índices separados (aceito: produto com variações não é vendido direto) |
-| `variants` | Variação: opções, preço, estoque, SKU, peso e medidas | Rascunho e lixeira. Exatamente uma opção para cada tipo de variação do produto, e nenhuma de outro tipo (`withVariantOptionsValidation` em `src/fields/variantOptions.ts`) |
+| `products` | Produto: nome, descrição, galeria, preço, estoque, peso e medidas, SKU, origem, cuidados de uso e segurança, listas, SEO | Tem rascunho e lixeira (`_status`, `deletedAt`). O estoque vale o da tabela principal: salvar não o muda (`keepRealStock`); muda só pela venda e pelo "Ajustar estoque" (`src/lib/stock/stockWrite.ts`), que levam o número também à última versão. Preço em centavos (`priceInBRL`). Peso e medidas são exigidos ao publicar (`src/fields/shippingData.ts`). SKU único só dentro da coleção: produtos e variações têm índices separados (aceito: produto com variações não é vendido direto) |
+| `variants` | Variação: opções, preço, estoque, SKU, peso e medidas | Rascunho e lixeira. Estoque como o do produto. Exatamente uma opção para cada tipo de variação do produto, e nenhuma de outro tipo (`withVariantOptionsValidation` em `src/fields/variantOptions.ts`) |
 | `variantTypes`, `variantOptions` | Tipo (ex.: cor) e opção (ex.: branca) | O valor da opção vira o `?variacao=` da página de produto: único por tipo (`withUniqueOptionValue`) |
 | `categories` | Categoria: nome, slug, descrição, ícone | Leitura pública. Nome e slug únicos |
 | `orixas`, `purposes`, `materials` | Listas do catálogo | Montadas por `catalogList` em `src/collections/catalogList.ts`; nome e slug únicos; `orixas` tem ainda `sense` e `throne`. A coluna `slug` aceita nulo de propósito: o `required` do Payload tornaria o slug obrigatório nos tipos de toda chamada da API local, e o hook do `slugPt` já o gera do nome; o `validate` o exige ao salvar |
@@ -60,6 +62,7 @@ Carrinho, tentativa e pedido guardam itens (produto, variação e quantidade). N
 | `transactions` | Tentativa de pagamento: valor, itens com retrato, entrega, frete, contato com CPF, grupo `mercadopago` (`paymentId` único, `reference`, `paymentMethodId`, `statusDetail`, `installments`, `paidAmount`, `approvedAt`) | Status: `pending`, `processing`, `succeeded`, `failed`, `cancelled`, `expired`, `refunded`. `paymentIssue`: aprovado no MP sem pedido (`aprovado sem pedido`, `valor diferente`; P-1129) ou cartão em análise há mais de 48 h que o MP não deixou cancelar (`análise longa`, D-0043). Campos internos: `checkoutFingerprint`, `checkoutClick` |
 | `orders` | Pedido: itens com retrato, entrega, frete, contato, valor, `accessToken`, `stockIssue`, `paymentIssue` (estorno ou contestação no MP, D-0038) | Status: `processing`, `completed`, `cancelled`, `refunded`. Só o servidor cria (ver [pedido e pagamento](fluxos/pedido-e-pagamento.md)) |
 | `paymentEvents` | Histórico do pagamento: um evento por mudança da tentativa (origem, status, status e detalhe do MP, id do pagamento, nome dos campos gravados) | Só de acréscimo, nada pessoal; guardado por 5 anos (D-0046). Ver [pedido e pagamento](fluxos/pedido-e-pagamento.md), "Histórico" |
+| `stockMovements` | Histórico do estoque: um registro por "Ajustar estoque" (produto ou variação, quanto, antes, depois, motivo, quem; a data é o `createdAt`) | Só de acréscimo. A venda não entra: está no pedido. A conta com histórico não pode ser apagada |
 | `addresses` | Endereços salvos da conta | Do plugin; o checkout não usa (grava a entrega na tentativa) |
 | `users` | Conta: nome, e-mail, papéis (`admin`, `customer`); `emailUnconfirmed` (a conta do cadastro da loja antes do código; vazio vale como confirmada) o grupo oculto `emailCode` (resumo do código, validade, tentativas e a contagem dos e-mails da conta) o grupo oculto `emailChange` (o e-mail novo pedido, o resumo do código mandado a ele e a contagem dos e-mails da troca) e o grupo oculto `passwordReset` (a contagem dos e-mails do "esqueci a senha"); pedidos, carrinho e endereços da conta aparecem por `join` | O primeiro usuário vira admin (`ensureFirstUserIsAdmin`); um só admin, a conta do dono (D-0035, ver [controle de acesso](controle-de-acesso.md)) |
 

@@ -2,6 +2,7 @@ import { isAdmin } from '@/access/isAdmin'
 import { withPriceValidation } from '@/fields/price'
 import { shippingFields, withShippingValidation } from '@/fields/shippingData'
 import { slugPt } from '@/fields/slug'
+import { withStockField } from '@/fields/stockField'
 import { generatePreviewPath } from '@/lib/preview/previewPath'
 import { CollectionOverride } from '@payloadcms/plugin-ecommerce/types'
 import {
@@ -24,7 +25,9 @@ import {
 } from '@payloadcms/richtext-lexical'
 import { DefaultDocumentIDType, Field, Where } from 'payload'
 
+import { keepRealStock } from './keepRealStock'
 import { revalidateShowcaseOnChange, revalidateShowcaseOnDelete } from './revalidateShowcase'
+import { stockEndpoints } from './stockEndpoints'
 
 export const ProductsCollection: CollectionOverride = ({ defaultCollection }) => ({
   ...defaultCollection,
@@ -50,9 +53,13 @@ export const ProductsCollection: CollectionOverride = ({ defaultCollection }) =>
     useAsTitle: 'title',
     group: 'Loja',
   },
-  // A vitrine da home lê o produto: salvar ou apagar o publicado a revalida.
+  // "Ajustar estoque" do painel (src/collections/Products/stockEndpoints.ts).
+  endpoints: [...(defaultCollection?.endpoints || []), ...stockEndpoints('products')],
+  // Salvar nunca muda o estoque (keepRealStock). A vitrine da home lê o produto: salvar ou
+  // apagar o publicado a revalida.
   hooks: {
     ...defaultCollection?.hooks,
+    beforeChange: [...(defaultCollection?.hooks?.beforeChange ?? []), keepRealStock('products')],
     afterChange: [...(defaultCollection?.hooks?.afterChange ?? []), revalidateShowcaseOnChange],
     afterDelete: [...(defaultCollection?.hooks?.afterDelete ?? []), revalidateShowcaseOnDelete],
   },
@@ -174,7 +181,7 @@ export const ProductsCollection: CollectionOverride = ({ defaultCollection }) =>
               defaultCollection.fields.map((field) =>
                 'name' in field && field.name === 'enableVariants' && field.type === 'checkbox'
                   ? { ...field, defaultValue: false }
-                  : field,
+                  : withStockField(field),
               ),
             ),
             {

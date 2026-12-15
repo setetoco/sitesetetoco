@@ -22,6 +22,7 @@ import {
 } from '@/lib/orderIssue'
 import { idOf } from '@/lib/product/stock'
 import { safeErrorFields } from '@/lib/safeErrorFields'
+import { incStock, revalidateStock, type StockCollection } from '@/lib/stock/stockWrite'
 import type { Cart, Transaction } from '@/payload-types'
 import { OTHER_PIX_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
 import { markPaymentWork } from '@/payments/jobs/queued'
@@ -778,6 +779,9 @@ async function approve(
     }
     if (shouldCommit) await commitTransaction(req)
     alertPaid()
+    // A vitrine e o catálogo mostram o estoque novo na hora (P-1406). Depois do commit: antes,
+    // a 1ª visita leria o número velho e o guardaria. Sem baixa (dobro, sem estoque), nada muda.
+    if (!doublePayment && !outOfStock) revalidateStock(req)
   } catch (error) {
     if (shouldCommit) await killTransaction(req)
     throw error
@@ -985,7 +989,8 @@ type StockItem = { product?: number; variant?: number; quantity: number }
 /**
  * Baixa o estoque de todos os itens ou de nenhum. Cada baixa é um único
  * `UPDATE … SET inventory = inventory - q WHERE id = ? AND inventory >= q`
- * (`atomic`): dois webhooks pelo último item não passam os dois. Sempre na
+ * (`incStock`, a mesma do "Ajustar estoque"): dois webhooks pelo último item não passam os
+ * dois, e a última versão do item (a que o painel abre) recebe o número novo. Sempre na
  * ordem (coleção, id): dois pedidos com os mesmos itens travam as linhas na
  * mesma sequência e não entram em deadlock no Postgres.
  */
@@ -995,27 +1000,16 @@ async function takeStock(req: PayloadRequest, unordered: StockItem[]): Promise<b
     const cb = b.variant ? 'variants' : 'products'
     return ca.localeCompare(cb) || (a.variant ?? a.product ?? 0) - (b.variant ?? b.product ?? 0)
   })
-  const taken: { collection: 'products' | 'variants'; id: number; quantity: number }[] = []
-  const change = (collection: 'products' | 'variants', id: number, delta: number, guard: boolean) =>
-    req.payload.db.updateOne({
-      collection,
-      where: {
-        and: [
-          { id: { equals: id } },
-          ...(guard ? [{ inventory: { greater_than_equal: -delta } }] : []),
-        ],
-      },
-      data: { inventory: { $inc: delta } },
-      options: { atomic: true },
-      req,
-    })
+  const taken: { collection: StockCollection; id: number; quantity: number }[] = []
 
   for (const item of items) {
     const collection = item.variant ? 'variants' : 'products'
     const id = item.variant ?? item.product
-    const ok = id !== undefined && (await change(collection, id, -item.quantity, true))
+    const ok =
+      id !== undefined && (await incStock(req, { collection, id }, -item.quantity)) !== null
     if (!ok) {
-      for (const t of taken) await change(t.collection, t.id, t.quantity, false)
+      // Devolve o que já baixou (soma: sem piso).
+      for (const t of taken) await incStock(req, { collection: t.collection, id: t.id }, t.quantity)
       return false
     }
     taken.push({ collection, id, quantity: item.quantity })

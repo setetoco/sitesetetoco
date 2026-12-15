@@ -1,0 +1,138 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import React from 'react'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
+import { StockField } from '@/components/admin/StockField'
+import config from '@/payload.config'
+
+/**
+ * O estoque no painel (passo 3 da parte 5): criando, o campo comum; depois, o número de verdade
+ * (da rota, não da versão aberta) e o "Ajustar estoque", que manda quanto e o motivo.
+ */
+const ui = vi.hoisted(() => ({
+  id: undefined as number | undefined,
+  setValue: vi.fn(),
+  toast: { success: vi.fn(), error: vi.fn() },
+}))
+vi.mock('@payloadcms/ui', () => ({
+  useDocumentInfo: () => ({ id: ui.id, collectionSlug: 'products' }),
+  useField: () => ({ setValue: ui.setValue }),
+  useConfig: () => ({ config: { serverURL: '', routes: { api: '/api' } } }),
+  NumberField: () => <input aria-label="campo comum" />,
+  FieldLabel: ({ label }: { label: string }) => <span>{label}</span>,
+  Button: ({ children, ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
+    <button {...rest}>{children}</button>
+  ),
+  toast: ui.toast,
+}))
+
+const props = { path: 'inventory' } as React.ComponentProps<typeof StockField>
+let calls: { url: string; init?: RequestInit }[]
+
+beforeEach(() => {
+  calls = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, init })
+      if (init?.method === 'POST') {
+        const { delta } = JSON.parse(String(init.body)) as { delta: number }
+        return delta < -3
+          ? Response.json({ error: 'O estoque não pode ficar negativo.' }, { status: 409 })
+          : Response.json({ inventory: 3 + delta })
+      }
+      return Response.json({ inventory: 3 })
+    }),
+  )
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.clearAllMocks()
+})
+
+describe('estoque no painel', () => {
+  test('criando o produto: o campo comum (o estoque inicial), sem ler a rota', () => {
+    ui.id = undefined
+    render(<StockField {...props} />)
+    expect(screen.getByLabelText('campo comum')).toBeTruthy()
+    expect(calls).toEqual([])
+  })
+
+  test('produto salvo: mostra o estoque de verdade e o põe no formulário sem marcá-lo como mudado', async () => {
+    ui.id = 7
+    render(<StockField {...props} />)
+    await screen.findByText('3 unidades')
+    expect(calls[0]!.url).toBe('/api/products/7/estoque')
+    expect(ui.setValue).toHaveBeenCalledWith(3, true)
+  })
+
+  test('a leitura do estoque recusada (403, 404): mostra o erro, não fica lendo calada', async () => {
+    ui.id = 7
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ error: 'Sem permissão.' }, { status: 403 })),
+    )
+    render(<StockField {...props} />)
+    await waitFor(() =>
+      expect(ui.toast.error).toHaveBeenCalledWith(
+        'Não foi possível ler o estoque. Recarregue a página.',
+      ),
+    )
+  })
+
+  test('ajustar: manda quanto e o motivo; mostra o número novo', async () => {
+    ui.id = 7
+    render(<StockField {...props} />)
+    await screen.findByText('3 unidades')
+    fireEvent.change(screen.getByLabelText('Somar ou tirar (ex.: 5 ou -2)'), {
+      target: { value: '-2' },
+    })
+    fireEvent.change(screen.getByLabelText('Motivo'), { target: { value: 'perda' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Ajustar estoque' }))
+    await screen.findByText('1 unidade')
+    const post = calls.find((c) => c.init?.method === 'POST')!
+    expect(post.url).toBe('/api/products/7/estoque')
+    expect(JSON.parse(String(post.init!.body))).toEqual({ delta: -2, reason: 'perda' })
+    expect(ui.toast.success).toHaveBeenCalledWith('Estoque ajustado: agora 1.')
+  })
+
+  test('recusado (ficaria negativo): mostra o erro da loja e o número não muda', async () => {
+    ui.id = 7
+    render(<StockField {...props} />)
+    await screen.findByText('3 unidades')
+    fireEvent.change(screen.getByLabelText('Somar ou tirar (ex.: 5 ou -2)'), {
+      target: { value: '-5' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Ajustar estoque' }))
+    await waitFor(() =>
+      expect(ui.toast.error).toHaveBeenCalledWith('O estoque não pode ficar negativo.'),
+    )
+    expect(screen.getByText('3 unidades')).toBeTruthy()
+  })
+
+  test.each(['', '0', '1.5'])('"%s" não é ajuste: o botão fica desligado', async (value) => {
+    ui.id = 7
+    render(<StockField {...props} />)
+    await screen.findByText('3 unidades')
+    fireEvent.change(screen.getByLabelText('Somar ou tirar (ex.: 5 ou -2)'), {
+      target: { value },
+    })
+    expect(
+      (screen.getByRole('button', { name: 'Ajustar estoque' }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+  })
+})
+
+describe('o campo do estoque usa o componente, em produto e em variação', () => {
+  test.each(['products', 'variants'])('%s', async (slug) => {
+    const resolved = await config
+    const fields = resolved.collections.find((c) => c.slug === slug)!.flattenedFields
+    const inventory = fields.find((f) => f.name === 'inventory') as {
+      admin?: { components?: { Field?: unknown }; disableBulkEdit?: boolean }
+    }
+    expect(inventory.admin?.components?.Field).toBe('@/components/admin/StockField#StockField')
+    // Na edição em massa o número seria descartado ao salvar: o campo não aparece lá.
+    expect(inventory.admin?.disableBulkEdit).toBe(true)
+  })
+})

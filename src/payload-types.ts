@@ -80,6 +80,7 @@ export interface Config {
     materials: Material;
     media: Media;
     paymentEvents: PaymentEvent;
+    stockMovements: StockMovement;
     forms: Form;
     'form-submissions': FormSubmission;
     addresses: Address;
@@ -119,6 +120,7 @@ export interface Config {
     materials: MaterialsSelect<false> | MaterialsSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
     paymentEvents: PaymentEventsSelect<false> | PaymentEventsSelect<true>;
+    stockMovements: StockMovementsSelect<false> | StockMovementsSelect<true>;
     forms: FormsSelect<false> | FormsSelect<true>;
     'form-submissions': FormSubmissionsSelect<false> | FormSubmissionsSelect<true>;
     addresses: AddressesSelect<false> | AddressesSelect<true>;
@@ -1452,6 +1454,25 @@ export interface PaymentEvent {
   createdAt: string;
 }
 /**
+ * Cada ajuste do estoque feito no painel, só de acréscimo.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "stockMovements".
+ */
+export interface StockMovement {
+  id: number;
+  product?: (number | null) | Product;
+  variant?: (number | null) | Variant;
+  itemTitle?: string | null;
+  delta: number;
+  before: number;
+  after: number;
+  reason: 'entrada' | 'perda' | 'devolucao' | 'correcao';
+  user: number | User;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "form-submissions".
  */
@@ -1649,6 +1670,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'paymentEvents';
         value: number | PaymentEvent;
+      } | null)
+    | ({
+        relationTo: 'stockMovements';
+        value: number | StockMovement;
       } | null)
     | ({
         relationTo: 'forms';
@@ -2188,6 +2213,22 @@ export interface PaymentEventsSelect<T extends boolean = true> {
   statusDetail?: T;
   paymentId?: T;
   changes?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "stockMovements_select".
+ */
+export interface StockMovementsSelect<T extends boolean = true> {
+  product?: T;
+  variant?: T;
+  itemTitle?: T;
+  delta?: T;
+  before?: T;
+  after?: T;
+  reason?: T;
+  user?: T;
   updatedAt?: T;
   createdAt?: T;
 }

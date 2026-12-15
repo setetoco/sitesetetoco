@@ -13,6 +13,8 @@ const collections: CollectionSlug[] = [
   'orders',
   'carts',
   'addresses',
+  // O histórico do estoque antes dos itens e de quem ajustou (a conta com histórico não sai).
+  'stockMovements',
   'variants',
   'products',
   'variantOptions',
