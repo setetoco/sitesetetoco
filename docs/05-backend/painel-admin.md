@@ -43,7 +43,7 @@ Variações, tipos e opções ficam fora do menu lateral (o plugin põe `group: 
 | Alerta de desistência | Topo do pedido de que a cliente desistiu pela loja (`withdrawalRequestedAt`, P-1185): quando, o motivo e o que fazer (prazo, devolução, reembolso no MP, estoque); a data também é coluna da lista e filtro | `src/components/admin/WithdrawalAlert.tsx` |
 | Estoque com "Ajustar estoque" | Produto e variação: o estoque real (salvar nunca o muda) e o ajuste +/− com motivo, que grava o histórico; fora da edição em massa (D-0055) | `src/components/admin/StockField.tsx`, `src/fields/stockField.ts` |
 | Histórico do pagamento | Dentro da tentativa: cada mudança, da mais nova para a mais velha (junção `history`, só o admin; P-1130) | `src/plugins/index.ts` |
-| Coluna da cliente | Lista dos pedidos: a conta (`customer`), no lugar do e-mail de convidado, sempre vazio | `src/plugins/index.ts` |
+| Colunas do código e da cliente | Lista dos pedidos: o código que a cliente vê (`code`), que também é o campo da busca, e a conta (`customer`), no lugar do e-mail de convidado, sempre vazio | `src/plugins/index.ts` |
 | Datas de criação e mudança | Listas e topo de todo documento | `src/components/admin/AdminDates.tsx`, ligado por `adminDatesPlugin` |
 
 ## O que o dono configura

@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { getPayload, handleEndpoints, type Field, type Payload, type PayloadRequest } from 'payload'
+import { mergeListSearchAndWhere } from 'payload/shared'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import type { Order, Transaction, User } from '@/payload-types'
@@ -12,7 +13,8 @@ import { deleteDocsCreatedSince } from '../helpers/cleanup'
  * aparece dentro da tentativa, mais novo primeiro, só para o admin. A cliente não o recebe por
  * nenhum caminho da API: nem pela tentativa (`/api/transactions`), nem direto
  * (`/api/paymentEvents`), nem pelo pedido dela. Nos pedidos, a coluna é a cliente (`customer`):
- * a compra é sempre com conta, e o `customerEmail` fica vazio (`settle.ts`).
+ * a compra é sempre com conta, e o `customerEmail` fica vazio (`settle.ts`). O código que a
+ * cliente vê (`code`) é coluna e é por ele que a busca da lista acha o pedido.
  */
 let payload: Payload
 const startedAt = new Date()
@@ -193,11 +195,12 @@ describe('histórico do pagamento dentro da tentativa (P-1130)', () => {
   })
 })
 
-describe('pedidos no painel: a coluna da cliente', () => {
-  test('as colunas da lista mostram a cliente (`customer`), não o e-mail de convidado', async () => {
+describe('pedidos no painel: a lista', () => {
+  test('as colunas mostram o código do pedido e a cliente (`customer`), não o e-mail de convidado', async () => {
     const orders = (await config).collections.find((c) => c.slug === 'orders')!
     expect(orders.admin.defaultColumns).toEqual([
       'createdAt',
+      'code',
       'customer',
       'amount',
       'status',
@@ -205,6 +208,27 @@ describe('pedidos no painel: a coluna da cliente', () => {
       'paymentIssue',
       'withdrawalRequestedAt',
     ])
+  })
+
+  test('a busca da lista acha o pedido pelo código, inteiro ou em parte, sem ligar para maiúsculas', async () => {
+    const orders = (await config).collections.find((c) => c.slug === 'orders')!
+    const code = order.code!
+    for (const search of [code, code.toLowerCase(), code.slice(4)]) {
+      // A mesma montagem de filtro que a lista do painel usa.
+      const where = mergeListSearchAndWhere({ collectionConfig: orders, search })
+      const { docs } = await payload.find({
+        collection: 'orders',
+        depth: 0,
+        overrideAccess: false,
+        user: admin,
+        where,
+      })
+      expect(
+        docs.map((d) => d.id),
+        search,
+      ).toContain(order.id)
+      expect(docs.every((d) => d.code?.includes(search.toUpperCase()))).toBe(true)
+    }
   })
 
   test('a desistência: coluna da lista e alerta no topo do pedido (passo 11 da parte 5)', async () => {

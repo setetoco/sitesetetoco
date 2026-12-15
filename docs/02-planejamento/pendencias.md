@@ -21,7 +21,7 @@ Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = 
 | 17 Segurança | 20 (9 feitas, 3 em parte) | 1 (P-1701) |
 | 18 SEO técnico | 4 | — |
 | 19 Sentry e PostHog | 11 (1 em parte) | — |
-| 20 Testes, CI e performance | 42 (17 feitas) | — |
+| 20 Testes, CI e performance | 43 (17 feitas) | — |
 | 21 Políticas e LGPD | 6 | — |
 | 22 Produtos reais | 6 | — |
 | 23 Domínio e hospedagem | 4 | — |
@@ -323,6 +323,7 @@ Objetivo da etapa: trocar o ajuste automático do schema do Payload por migraç�
 | P-2040 | Restos no banco de teste a cada rodada (o `pnpm check` deixa mais que a bateria completa: a limpeza não apaga produto na lixeira nem pedido com data antiga, visto em 11/12/2026): o carrinho do seed nasce com data de 2023 e a limpeza do `test:net` (`product-data.net.spec.ts`) só apaga o criado no dia; as preferências do painel dos usuários do e2e ficam sem dono; a home ganha 2 versões por rodada. Limpar pelo dono do registro, não pela data | `tests/helpers/cleanup.ts`, `tests/net/product-data.net.spec.ts`, seed | `/pronto` do fim da parte 1 do checkout (11/12/2026) |
 | P-2041 | 1ª visita pelo Chromium pede a página 2 vezes: o `withPayload` põe `Critical-CH: Sec-CH-Prefers-Color-Scheme` (com `Accept-CH` e `Vary`) em todas as rotas, e o navegador repete o 1º pedido com o tema do aparelho (307 interno, sem passar pela loja). A loja não usa esse tema (só o painel). Medir o custo e, se valer, tirar os 3 cabeçalhos fora do `/admin` | `next.config.ts`, `withPayload` (`@payloadcms/next`) | 2ª medição da CSP no PC (15/12/2026) |
 | P-2042 | No carrinho e no mini-carrinho, o nome de produto curto ("Figa") fica com menos de 44 px de largura de toque: o `::after` aumenta só a altura. Na tela do pedido foi corrigido com `min-w-11` (15/12/2026) | `src/components/Cart/CartLine.tsx` | passo 14 da parte 5, revisor |
+| P-2043 | Painel no celular (320 px), tela do produto: as datas de criação e mudança cobrem o status e o campo "Nome"; e a tela rola 27 px para o lado por causa do cabeçalho do Payload (caminho da página + foto da conta; sem o "Ajustar estoque" continua igual, medido em 15/12/2026) | `src/components/admin/AdminDates.tsx`, `src/app/(payload)/custom.scss` | passo 14 da parte 5, fotos |
 
 ## 21 — Políticas, LGPD, trocas
 

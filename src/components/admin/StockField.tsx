@@ -4,6 +4,7 @@ import {
   Button,
   FieldLabel,
   NumberField,
+  ReactSelect,
   toast,
   useConfig,
   useDocumentInfo,
@@ -13,6 +14,9 @@ import type { NumberFieldClientComponent } from 'payload'
 import { useCallback, useEffect, useId, useState } from 'react'
 
 import { STOCK_REASONS, type StockReason } from '@/lib/stock/reasons'
+
+/** A lista do painel pede um array comum (o da loja é só leitura). */
+const REASON_OPTIONS = [...STOCK_REASONS]
 
 /**
  * O estoque no painel (passo 3 da parte 5). Sem documento salvo, é o campo comum (o painel quase
@@ -110,10 +114,9 @@ export const StockField: NumberFieldClientComponent = (props) => {
           alignItems: 'end',
         }}
       >
-        <div>
-          <label htmlFor={deltaId} className="field-label">
-            Somar ou tirar (ex.: 5 ou -2)
-          </label>
+        {/* As classes `field-type` e `number` são do painel: dão ao campo o estilo dos outros. */}
+        <div className="field-type number" style={{ flex: '0 1 16rem' }}>
+          <FieldLabel htmlFor={deltaId} label="Somar ou tirar (ex.: 5 ou -2)" />
           <input
             id={deltaId}
             type="number"
@@ -121,28 +124,24 @@ export const StockField: NumberFieldClientComponent = (props) => {
             inputMode="numeric"
             value={delta}
             onChange={(e) => setDelta(e.target.value)}
-            style={{ width: '10rem' }}
           />
         </div>
-        <div>
-          <label htmlFor={reasonId} className="field-label">
-            Motivo
-          </label>
-          <select
-            id={reasonId}
-            value={reason}
-            onChange={(e) => setReason(e.target.value as StockReason)}
-          >
-            {STOCK_REASONS.map((r) => (
-              <option key={r.value} value={r.value}>
-                {r.label}
-              </option>
-            ))}
-          </select>
+        <div className="field-type select" style={{ flex: '0 1 18rem' }}>
+          <FieldLabel htmlFor={reasonId} label="Motivo" />
+          <ReactSelect
+            inputId={reasonId}
+            isClearable={false}
+            isSearchable={false}
+            options={REASON_OPTIONS}
+            value={REASON_OPTIONS.find((o) => o.value === reason)}
+            onChange={(option) => {
+              if (!Array.isArray(option)) setReason(option.value as StockReason)
+            }}
+          />
         </div>
         <Button
           buttonStyle="secondary"
-          size="medium"
+          size="large"
           disabled={!valid || sending || real === null}
           onClick={() => void adjust()}
           margin={false}

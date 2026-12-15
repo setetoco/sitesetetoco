@@ -5,6 +5,14 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { StockField } from '@/components/admin/StockField'
 import config from '@/payload.config'
 
+type Option = { label: string; value: string }
+type SelectProps = {
+  inputId: string
+  options: Option[]
+  value: Option
+  onChange: (option: Option) => void
+}
+
 /**
  * O estoque no painel (passo 3 da parte 5): criando, o campo comum; depois, o número de verdade
  * (da rota, não da versão aberta) e o "Ajustar estoque", que manda quanto e o motivo.
@@ -19,7 +27,23 @@ vi.mock('@payloadcms/ui', () => ({
   useField: () => ({ setValue: ui.setValue }),
   useConfig: () => ({ config: { serverURL: '', routes: { api: '/api' } } }),
   NumberField: () => <input aria-label="campo comum" />,
-  FieldLabel: ({ label }: { label: string }) => <span>{label}</span>,
+  FieldLabel: ({ label, htmlFor }: { label: string; htmlFor?: string }) =>
+    htmlFor ? <label htmlFor={htmlFor}>{label}</label> : <span>{label}</span>,
+  // A lista do painel, com a mesma API: o `inputId` liga o rótulo e o `onChange` recebe a opção.
+  ReactSelect: ({ inputId, options, value, onChange }: SelectProps) => (
+    <select
+      id={inputId}
+      data-painel="ReactSelect"
+      value={value.value}
+      onChange={(e) => onChange(options.find((o) => o.value === e.target.value)!)}
+    >
+      {options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </select>
+  ),
   Button: ({ children, ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
     <button {...rest}>{children}</button>
   ),
@@ -79,6 +103,16 @@ describe('estoque no painel', () => {
         'Não foi possível ler o estoque. Recarregue a página.',
       ),
     )
+  })
+
+  test('o ajuste usa os campos do painel (número e lista), com o rótulo ligado', async () => {
+    ui.id = 7
+    render(<StockField {...props} />)
+    await screen.findByText('3 unidades')
+    const delta = screen.getByLabelText('Somar ou tirar (ex.: 5 ou -2)')
+    // O estilo do campo vem da classe do Payload: `.field-type.number input`.
+    expect(delta.matches('.field-type.number input[type="number"]')).toBe(true)
+    expect(screen.getByLabelText('Motivo').dataset.painel).toBe('ReactSelect')
   })
 
   test('ajustar: manda quanto e o motivo; mostra o número novo', async () => {

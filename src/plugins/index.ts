@@ -199,6 +199,7 @@ export const plugins: Plugin[] = [
           // `customerEmail` do plugin fica vazio (src/payments/mercadopago/settle.ts).
           defaultColumns: [
             'createdAt',
+            'code',
             'customer',
             'amount',
             'status',
@@ -206,6 +207,9 @@ export const plugins: Plugin[] = [
             'paymentIssue',
             'withdrawalRequestedAt',
           ],
+          // Sem isto a busca usa o título do plugin (`createdAt`) e o banco recusa: data não
+          // aceita busca por texto.
+          listSearchableFields: [...(defaultCollection.admin?.listSearchableFields ?? []), 'code'],
         },
         fields: [
           // Marcado por `settlePayment` quando o pagamento foi aprovado sem estoque ou em dobro
