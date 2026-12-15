@@ -1,0 +1,358 @@
+// @vitest-environment node
+import { sql, type PostgresAdapter } from '@payloadcms/db-postgres'
+import { getPayload, handleEndpoints, type Payload } from 'payload'
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+
+import { POST as changeRoute } from '@/app/(app)/conta/email/route'
+import { POST as signupRoute } from '@/app/(app)/conta/cadastro/route'
+import { POST as changeCodeRoute } from '@/app/(app)/conta/email/codigo/route'
+import { CURRENT_PASSWORD_WRONG } from '@/collections/Users/hooks/requireCurrentPassword'
+import { ACCOUNT_MESSAGES } from '@/lib/auth/accountRoute'
+import { CODE_MAX_ATTEMPTS, CODE_RESEND_INTERVAL_MS } from '@/lib/auth/emailCode'
+import { LIMITS, resetRateLimiters, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
+import config from '@/payload.config'
+
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
+
+// O `after` do Next: fora de um pedido ele lança (o trabalho roda na hora); um teste o troca para
+// guardar o trabalho e rodar depois da resposta.
+const outsideRequest = (_work: () => Promise<void>): void => {
+  throw new Error('fora de um pedido')
+}
+const afterSpy = vi.hoisted(() => ({ run: null as null | ((work: () => Promise<void>) => void) }))
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: (work: () => Promise<void>) => (afterSpy.run ?? outsideRequest)(work),
+}))
+
+/**
+ * Parte 3.2 do checkout: a cliente troca a senha só com a senha atual, e o e-mail só com o
+ * código mandado ao endereço novo (P-1144, S4, S7, S10; D-0047).
+ */
+let payload: Payload
+const startedAt = new Date()
+const PASSWORD = 'senha-da-cliente-123'
+let n = 0
+const freshEmail = () => `troca-${Date.now()}-${++n}@exemplo.com.br`
+const freshIp = () => `198.51.100.${++n % 250}`
+
+const api = (method: string, path: string, body: unknown, token?: string, ip = freshIp()) =>
+  handleEndpoints({
+    config,
+    request: new Request(`http://localhost:3000/api/users${path}`, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-forwarded-for': ip,
+        ...(token ? { Authorization: `JWT ${token}` } : {}),
+      },
+      body: JSON.stringify(body),
+    }),
+  })
+const login = (email: string, password: string) => api('POST', '/login', { email, password })
+
+const call = (
+  route: (r: Request) => Promise<Response>,
+  path: string,
+  body: unknown,
+  token?: string,
+) =>
+  route(
+    new Request(`http://localhost:3000/conta/${path}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `JWT ${token}` } : {}),
+      },
+      body: JSON.stringify(body),
+    }),
+  )
+const askChange = (body: unknown, token?: string) => call(changeRoute, 'email', body, token)
+const confirmChange = (code: string, token?: string) =>
+  call(changeCodeRoute, 'email/codigo', { code }, token)
+
+type Mail = { to: string; subject: string; text: string }
+let mails: Mail[]
+const codeIn = (mail: Mail | undefined) => mail?.text.match(/^\d{6}$/m)?.[0]
+function catchMail() {
+  mails = []
+  vi.spyOn(payload, 'sendEmail').mockImplementation(async (message) => {
+    mails.push(message as Mail)
+  })
+}
+const byEmail = (email: string) =>
+  payload.db.findOne<{ id: number; email: string }>({
+    collection: 'users',
+    where: { email: { equals: email } },
+  })
+
+async function customer(password = PASSWORD) {
+  const email = freshEmail()
+  const { id } = await payload.create({
+    collection: 'users',
+    data: { name: 'Ana', email, password, roles: ['customer'] },
+  })
+  const { token } = await (await login(email, password)).json()
+  return { id, email, token: token as string }
+}
+
+beforeAll(async () => {
+  payload = await getPayload({ config })
+  // Banco nunca vazio: o 1º usuário de um banco vazio vira admin.
+  await payload.create({
+    collection: 'users',
+    data: {
+      email: `troca-admin-${Date.now()}@exemplo.com.br`,
+      password: 'senha-do-admin-123456',
+      roles: ['admin'],
+    },
+  })
+})
+afterEach(async () => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+  resetRateLimiters()
+  await (payload.db as unknown as PostgresAdapter).drizzle.execute(sql`delete from rate_limits`)
+})
+afterAll(() => deleteDocsCreatedSince(startedAt))
+
+describe('troca de senha pela conta (PATCH /api/users/:id)', () => {
+  test('sem a senha atual ou com a errada: 400 com a frase, e a senha antiga segue valendo', async () => {
+    const { id, email, token } = await customer()
+    for (const body of [
+      { password: 'senha-nova-da-ana-1' },
+      { password: 'senha-nova-da-ana-1', currentPassword: 'nao-e-a-senha' },
+    ]) {
+      const res = await api('PATCH', `/${id}`, body, token)
+      expect(res.status).toBe(400)
+      expect(JSON.stringify(await res.json())).toContain(CURRENT_PASSWORD_WRONG)
+    }
+    expect((await login(email, PASSWORD)).status).toBe(200)
+    expect((await login(email, 'senha-nova-da-ana-1')).status).toBe(401)
+  })
+
+  test('com a senha atual: troca, e a nova entra', async () => {
+    const { id, email, token } = await customer()
+    const res = await api(
+      'PATCH',
+      `/${id}`,
+      { password: 'senha-nova-da-ana-1', currentPassword: PASSWORD },
+      token,
+    )
+    expect(res.status).toBe(200)
+    expect((await login(email, 'senha-nova-da-ana-1')).status).toBe(200)
+    expect((await login(email, PASSWORD)).status).toBe(401)
+  })
+
+  test('sem trocar a senha, nada é pedido (o nome muda)', async () => {
+    const { id, token } = await customer()
+    expect((await api('PATCH', `/${id}`, { name: 'Ana Maria' }, token)).status).toBe(200)
+  })
+
+  test('o admin troca a senha da cliente sem a atual dela', async () => {
+    const { id, email } = await customer()
+    const adminEmail = freshEmail()
+    await payload.create({
+      collection: 'users',
+      data: { email: adminEmail, password: 'senha-do-admin-123456', roles: ['admin'] },
+    })
+    const { token } = await (await login(adminEmail, 'senha-do-admin-123456')).json()
+    expect((await api('PATCH', `/${id}`, { password: 'senha-nova-da-ana-1' }, token)).status).toBe(
+      200,
+    )
+    expect((await login(email, 'senha-nova-da-ana-1')).status).toBe(200)
+  })
+
+  test('cada tentativa gasta o limite do login da conta: adivinhar a senha atual por aqui para', async () => {
+    const { id, token } = await customer()
+    vi.stubEnv('RATE_LIMITS_OFF', '0')
+    const ip = freshIp()
+    for (let i = 0; i < LIMITS.loginEmail.points; i++) {
+      const body = { password: 'senha-nova-da-ana-1', currentPassword: `palpite-${i}` }
+      expect((await api('PATCH', `/${id}`, body, token, ip)).status).toBe(400)
+    }
+    const last = await api(
+      'PATCH',
+      `/${id}`,
+      { password: 'senha-nova-da-ana-1', currentPassword: PASSWORD },
+      token,
+      ip,
+    )
+    expect(last.status).toBe(429)
+    expect(JSON.stringify(await last.json())).toContain(TOO_MANY_REQUESTS)
+  })
+})
+
+describe('troca de e-mail (POST /conta/email e /conta/email/codigo)', () => {
+  test('sem login: 401', async () => {
+    expect((await askChange({ email: freshEmail(), password: PASSWORD })).status).toBe(401)
+    expect((await confirmChange('123456')).status).toBe(401)
+  })
+
+  test('senha atual errada: 400 com a frase, nada sai', async () => {
+    const { token } = await customer()
+    catchMail()
+    const res = await askChange({ email: freshEmail(), password: 'nao-e-a-senha' }, token)
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: CURRENT_PASSWORD_WRONG, field: 'password' })
+    expect(mails).toHaveLength(0)
+  })
+
+  test('com a senha: o código vai ao endereço novo; o e-mail só muda com ele, e o antigo é avisado', async () => {
+    const { id, email, token } = await customer()
+    const next = freshEmail()
+    catchMail()
+    const res = await askChange({ email: next.toUpperCase(), password: PASSWORD }, token)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true })
+    expect(mails).toHaveLength(1)
+    expect(mails[0]!.to).toBe(next)
+    expect((await byEmail(email))?.id).toBe(id)
+    const ok = await confirmChange(codeIn(mails[0])!, token)
+    expect(ok.status).toBe(200)
+    expect((await byEmail(next))?.id).toBe(id)
+    expect(await byEmail(email)).toBeNull()
+    expect(mails[1]).toMatchObject({ to: email })
+    expect(codeIn(mails[1])).toBeUndefined()
+    expect((await login(next, PASSWORD)).status).toBe(200)
+    // O código é gasto.
+    expect((await confirmChange(codeIn(mails[0])!, token)).status).toBe(400)
+  })
+
+  test('endereço que já tem conta: a mesma resposta, nada sai e nada muda', async () => {
+    const { id, email, token } = await customer()
+    const other = await customer()
+    catchMail()
+    const res = await askChange({ email: other.email, password: PASSWORD }, token)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true })
+    expect(mails).toHaveLength(0)
+    expect((await confirmChange('123456', token)).status).toBe(400)
+    expect((await byEmail(email))?.id).toBe(id)
+  })
+
+  test('endereço com dona e sem dona deixam o mesmo rastro na conta de quem pede (cota e troca pendente)', async () => {
+    const { token } = await customer()
+    const taken = await customer()
+    catchMail()
+    const later = (k: number) =>
+      vi.spyOn(Date, 'now').mockReturnValue(Date.now() + k * (CODE_RESEND_INTERVAL_MS + 1_000))
+    // Um pedido livre, com código.
+    await askChange({ email: freshEmail(), password: PASSWORD }, token)
+    const freeCode = codeIn(mails[0])!
+    // Depois do minuto, um endereço com dona: gasta o minuto e troca a pendente, como o livre.
+    later(1)
+    await askChange({ email: taken.email, password: PASSWORD }, token)
+    vi.mocked(Date.now).mockRestore()
+    later(1)
+    await askChange({ email: freshEmail(), password: PASSWORD }, token)
+    vi.mocked(Date.now).mockRestore()
+    expect(mails).toHaveLength(1)
+    expect((await confirmChange(freeCode, token)).status).toBe(400)
+  })
+
+  test('o cadastro alheio com o e-mail da dona ("já tem conta") não gasta a cota da troca', async () => {
+    const { email, token } = await customer()
+    catchMail()
+    const start = Date.now()
+    for (let i = 0; i < 6; i++) {
+      vi.spyOn(Date, 'now').mockReturnValue(start + i * (CODE_RESEND_INTERVAL_MS + 1_000))
+      await signupRoute(
+        new Request('http://localhost:3000/conta/cadastro', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: 'Outra', email, password: 'outra-senha-456' }),
+        }),
+      )
+    }
+    vi.mocked(Date.now).mockRestore()
+    const before = mails.length
+    await askChange({ email: freshEmail(), password: PASSWORD }, token)
+    expect(mails).toHaveLength(before + 1)
+  })
+
+  test('trocado o e-mail, o link do "esqueci a senha" que foi ao antigo não vale mais', async () => {
+    const { email, token } = await customer()
+    const resetToken = await payload.forgotPassword({
+      collection: 'users',
+      data: { email },
+      disableEmail: true,
+    })
+    catchMail()
+    await askChange({ email: freshEmail(), password: PASSWORD }, token)
+    expect((await confirmChange(codeIn(mails[0])!, token)).status).toBe(200)
+    const reset = await api('POST', '/reset-password', {
+      token: resetToken,
+      password: 'senha-do-link-antigo-1',
+    })
+    expect(reset.status).toBeGreaterThanOrEqual(400)
+  })
+
+  test('banco fora na troca: 503, nunca "código errado"', async () => {
+    const { token } = await customer()
+    catchMail()
+    await askChange({ email: freshEmail(), password: PASSWORD }, token)
+    const real = payload.db.updateOne.bind(payload.db)
+    vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) => {
+      if ((args.data as { email?: unknown }).email) throw new Error('banco fora')
+      return real(args)
+    })
+    const res = await confirmChange(codeIn(mails[0])!, token)
+    expect(res.status).toBe(503)
+  })
+
+  test('o endereço ganha dona entre o pedido e o código: não troca', async () => {
+    const { id, email, token } = await customer()
+    const next = freshEmail()
+    catchMail()
+    await askChange({ email: next, password: PASSWORD }, token)
+    await payload.create({ collection: 'users', data: { email: next, password: PASSWORD } })
+    const res = await confirmChange(codeIn(mails[0])!, token)
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: ACCOUNT_MESSAGES.wrongCode })
+    expect((await byEmail(email))?.id).toBe(id)
+  })
+
+  test(`código errado: o mesmo 400; depois de ${CODE_MAX_ATTEMPTS} erros nem o certo vale`, async () => {
+    const { token } = await customer()
+    catchMail()
+    await askChange({ email: freshEmail(), password: PASSWORD }, token)
+    const code = codeIn(mails[0])!
+    const wrong = code === '000000' ? '111111' : '000000'
+    for (let i = 0; i < CODE_MAX_ATTEMPTS; i++) {
+      expect((await confirmChange(wrong, token)).status).toBe(400)
+    }
+    expect((await confirmChange(code, token)).status).toBe(400)
+  })
+
+  test('o código de uma conta não troca o e-mail de outra', async () => {
+    const a = await customer()
+    const b = await customer()
+    catchMail()
+    await askChange({ email: freshEmail(), password: PASSWORD }, a.token)
+    const codeA = codeIn(mails[0])!
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + CODE_RESEND_INTERVAL_MS + 1_000)
+    await askChange({ email: freshEmail(), password: PASSWORD }, b.token)
+    vi.mocked(Date.now).mockRestore()
+    const codeB = codeIn(mails[1])!
+    if (codeA !== codeB) expect((await confirmChange(codeA, b.token)).status).toBe(400)
+    expect((await byEmail(b.email))?.id).toBe(b.id)
+  })
+
+  test('a resposta sai antes do trabalho: nada é procurado nem enviado até o `after` rodar', async () => {
+    const { token } = await customer()
+    const works: (() => Promise<void>)[] = []
+    afterSpy.run = (work) => void works.push(work)
+    try {
+      catchMail()
+      const res = await askChange({ email: freshEmail(), password: PASSWORD }, token)
+      expect(res.status).toBe(200)
+      expect(works).toHaveLength(1)
+      expect(mails).toHaveLength(0)
+      await works[0]!()
+      expect(mails).toHaveLength(1)
+    } finally {
+      afterSpy.run = null
+    }
+  })
+})

@@ -1,0 +1,184 @@
+import { type Payload, ValidationError } from 'payload'
+
+import { brand } from '@/lib/brand'
+import { safeErrorFields } from '@/lib/safeErrorFields'
+
+import {
+  type Account,
+  accountByEmail,
+  CODE_MINUTES,
+  normalizeEmail,
+  withReservedEmail,
+} from './account'
+import { CODE_MAX_ATTEMPTS, CODE_TTL_MS, codeHash, codeMatches, newCode } from './emailCode'
+
+/** O código da troca vale só para esta conta e este endereço novo (e nunca como o do cadastro). */
+const changeKey = (id: Account['id'], email: string) => `${id}:troca:${email}`
+
+const NO_CHANGE = { email: null, hash: null, expiresAt: null, attempts: null }
+
+/** A troca de e-mail na unique do e-mail: o endereço ganhou dona no meio. */
+const emailTaken = (error: unknown) =>
+  error instanceof ValidationError &&
+  (error.data as { errors?: { path?: string }[] } | undefined)?.errors?.some(
+    (e) => e.path === 'email',
+  ) === true
+
+/** Textos dos e-mails da troca (texto puro, nada do que a pessoa digitou além do endereço). */
+const EMAIL_CHANGE_EMAILS = {
+  code: (code: string) => ({
+    subject: `${brand.name}: código para trocar o e-mail da conta`,
+    text: [
+      'Olá.',
+      '',
+      `Seu código para usar este e-mail na sua conta da ${brand.name} é:`,
+      '',
+      code,
+      '',
+      `Ele vale por ${CODE_MINUTES} minutos. Se não foi você que pediu, ignore este e-mail.`,
+    ].join('\n'),
+  }),
+  changed: (serverURL: string) => ({
+    subject: `${brand.name}: o e-mail da sua conta foi trocado`,
+    text: [
+      'Olá.',
+      '',
+      `O e-mail da sua conta na ${brand.name} foi trocado. Este endereço não recebe mais os e-mails da conta.`,
+      '',
+      `Se não foi você, fale com a loja: ${serverURL}`,
+    ].join('\n'),
+  }),
+} as const
+
+const byID = (payload: Payload, id: Account['id']) =>
+  payload.db.findOne<Account>({ collection: 'users', where: { id: { equals: id } } })
+
+/**
+ * Pede a troca do e-mail da conta (P-1144, D-0047), depois da resposta e com a senha atual já
+ * conferida por quem chama: manda um código ao endereço novo. Endereço que já tem conta: o mesmo
+ * caminho (gasta a cota, grava a troca pendente com um código que ninguém recebe), só o e-mail não
+ * sai; quem pediu não fica sabendo que o endereço tem dona. Cota própria da troca (1 por minuto,
+ * 5 por dia), separada da do cadastro.
+ */
+export async function requestEmailChange(
+  payload: Payload,
+  userID: Account['id'],
+  rawEmail: string,
+  now = Date.now(),
+): Promise<void> {
+  const email = normalizeEmail(rawEmail)
+  try {
+    const account = await byID(payload, userID)
+    if (!account || normalizeEmail(account.email) === email) return
+    // Endereço com dona: tudo igual (a reserva, a troca pendente), menos o envio. Quem pediu vê na
+    // própria conta a cota e a troca pendente; nada nelas conta se o endereço tem dona.
+    const taken = !!(await accountByEmail(payload, email))
+    await withReservedEmail(
+      payload,
+      account,
+      now,
+      async () => {
+        const code = newCode()
+        await payload.db.updateOne({
+          collection: 'users',
+          where: { id: { equals: account.id } },
+          data: {
+            emailChange: {
+              email,
+              hash: codeHash(payload.secret, changeKey(account.id, email), code),
+              expiresAt: new Date(now + CODE_TTL_MS).toISOString(),
+              attempts: 0,
+            },
+          },
+        })
+        if (!taken) await payload.sendEmail({ to: email, ...EMAIL_CHANGE_EMAILS.code(code) })
+      },
+      'emailChange',
+    )
+  } catch (error) {
+    payload.logger.error({
+      msg: 'Conta: falha ao pedir a troca do e-mail',
+      userID,
+      ...safeErrorFields(error),
+    })
+  }
+}
+
+/**
+ * Confere o código da troca e troca o e-mail. `false` para código errado, vencido, já gasto, sem
+ * tentativas, sem troca pedida ou endereço que ganhou dona no meio: o mesmo para todos. Cada
+ * pedido gasta uma tentativa antes de comparar, numa troca atômica. Devolve o e-mail antigo, que
+ * recebe o aviso da troca.
+ */
+export async function confirmEmailChange(
+  payload: Payload,
+  userID: Account['id'],
+  code: string,
+  now = Date.now(),
+): Promise<{ previousEmail: string } | false> {
+  const account = await byID(payload, userID)
+  const pending = account?.emailChange
+  const attempts = pending?.attempts ?? 0
+  if (
+    !account ||
+    !pending?.email ||
+    !pending.hash ||
+    !pending.expiresAt ||
+    attempts >= CODE_MAX_ATTEMPTS ||
+    Date.parse(pending.expiresAt) <= now
+  )
+    return false
+  const spent = await payload.db.updateOne({
+    collection: 'users',
+    where: {
+      and: [
+        { id: { equals: account.id } },
+        { 'emailChange.hash': { equals: pending.hash } },
+        { 'emailChange.attempts': { equals: attempts } },
+      ],
+    },
+    data: { emailChange: { attempts: attempts + 1 } },
+  })
+  const key = changeKey(account.id, pending.email)
+  if (!spent || !codeMatches(payload.secret, key, code, pending.hash)) return false
+  try {
+    const changed = await payload.db.updateOne({
+      collection: 'users',
+      where: {
+        and: [{ id: { equals: account.id } }, { 'emailChange.hash': { equals: pending.hash } }],
+      },
+      // O link do "esqueci a senha" que foi ao e-mail antigo deixa de valer.
+      data: {
+        email: pending.email,
+        emailChange: NO_CHANGE,
+        resetPasswordToken: null,
+        resetPasswordExpiration: null,
+      },
+    })
+    return changed ? { previousEmail: account.email } : false
+  } catch (error) {
+    // O endereço ganhou dona depois do pedido (o e-mail é único): não troca. Outro erro sobe.
+    if (emailTaken(error)) return false
+    throw error
+  }
+}
+
+/** Avisa o e-mail antigo da troca (quem perdeu a conta fica sabendo). */
+export async function noticeEmailChanged(
+  payload: Payload,
+  previousEmail: string,
+  userID: Account['id'],
+) {
+  try {
+    await payload.sendEmail({
+      to: previousEmail,
+      ...EMAIL_CHANGE_EMAILS.changed(payload.config.serverURL),
+    })
+  } catch (error) {
+    payload.logger.error({
+      msg: 'Conta: falha no aviso da troca do e-mail',
+      userID,
+      ...safeErrorFields(error),
+    })
+  }
+}

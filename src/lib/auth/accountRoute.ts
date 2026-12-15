@@ -7,6 +7,7 @@ export const ACCOUNT_MESSAGES = {
   invalid: 'Confira os dados e tente de novo.',
   wrongCode: 'Código incorreto ou vencido. Confira o código ou peça um novo.',
   unavailable: 'Não foi possível concluir agora. Tente de novo em instantes.',
+  login: 'Entre na sua conta para continuar.',
 } as const
 
 const noStore = { 'Cache-Control': 'no-store' }

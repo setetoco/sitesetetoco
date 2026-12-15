@@ -31,6 +31,8 @@ export const LIMITS = {
   // por código (src/lib/auth/emailCode.ts).
   accountResend: { points: 10, duration: 60 * MINUTE },
   accountCode: { points: 20, duration: 15 * MINUTE },
+  // Troca do e-mail: cada pedido confere a senha atual e pode mandar um e-mail.
+  emailChange: { points: 5, duration: 60 * MINUTE },
   contact: { points: 5, duration: 10 * MINUTE },
   orderAccess: { points: 5, duration: 10 * MINUTE },
   shipping: { points: 30, duration: MINUTE },

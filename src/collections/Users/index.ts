@@ -9,6 +9,7 @@ import { guardLogin } from './hooks/guardLogin'
 import { keepEmail } from './hooks/keepEmail'
 import { limitAuth } from './hooks/limitAuth'
 import { refuseUnconfirmedEmail } from './hooks/refuseUnconfirmedEmail'
+import { requireCurrentPassword } from './hooks/requireCurrentPassword'
 
 export const Users: CollectionConfig = {
   slug: 'users',
@@ -38,9 +39,10 @@ export const Users: CollectionConfig = {
   },
   hooks: {
     // A regra da senha (não cria nada nem conta se um e-mail existe), o limite do login e do
-    // "esqueci a senha" e, depois do limite, o login sem conta ou por confirmar igual à senha
-    // errada (`guardLogin`). O limite de toda escrita na `/api` vale antes de todos.
-    beforeOperation: [enforcePasswordPolicy, limitAuth, guardLogin],
+    // "esqueci a senha", depois do limite o login sem conta ou por confirmar igual à senha errada
+    // (`guardLogin`), e a senha atual na troca de senha da cliente. O limite de toda escrita na
+    // `/api` vale antes de todos.
+    beforeOperation: [enforcePasswordPolicy, limitAuth, guardLogin, requireCurrentPassword],
     beforeChange: [keepEmail],
     beforeLogin: [refuseUnconfirmedEmail],
   },
@@ -103,6 +105,25 @@ export const Users: CollectionConfig = {
         { name: 'expiresAt', type: 'date', label: 'Vale até' },
         { name: 'attempts', type: 'number', label: 'Tentativas' },
         { name: 'sentAt', type: 'date', label: 'Último e-mail da conta' },
+        { name: 'windowStartedAt', type: 'date', label: 'Início das 24 horas dos e-mails' },
+        { name: 'sentInWindow', type: 'number', label: 'E-mails nas 24 horas' },
+      ],
+    },
+    {
+      // A troca de e-mail pedida pela cliente (src/lib/auth/emailChange.ts): o endereço novo, o
+      // resumo do código mandado a ele e a contagem dos e-mails da troca (cota própria). O e-mail
+      // da conta só muda com o código. Fora da API.
+      name: 'emailChange',
+      type: 'group',
+      label: 'Troca de e-mail',
+      hidden: true,
+      access: { create: () => false, update: () => false },
+      fields: [
+        { name: 'email', type: 'text', label: 'E-mail novo' },
+        { name: 'hash', type: 'text', label: 'Resumo do código' },
+        { name: 'expiresAt', type: 'date', label: 'Vale até' },
+        { name: 'attempts', type: 'number', label: 'Tentativas' },
+        { name: 'sentAt', type: 'date', label: 'Último e-mail da troca' },
         { name: 'windowStartedAt', type: 'date', label: 'Início das 24 horas dos e-mails' },
         { name: 'sentInWindow', type: 'number', label: 'E-mails nas 24 horas' },
       ],

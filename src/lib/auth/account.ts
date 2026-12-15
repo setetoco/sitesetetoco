@@ -23,12 +23,15 @@ export const normalizeEmail = (email: string) => email.toLowerCase().trim()
 type EmailCode = NonNullable<User['emailCode']>
 
 /** A conta com os campos internos (lidos direto no banco; a API nunca os mostra). */
-type Account = Pick<User, 'id' | 'email' | 'emailUnconfirmed' | 'emailCode'> & {
+export type Account = Pick<
+  User,
+  'id' | 'email' | 'emailUnconfirmed' | 'emailCode' | 'emailChange'
+> & {
   hash?: string | null
   salt?: string | null
 }
 
-async function accountByEmail(payload: Payload, email: string): Promise<Account | null> {
+export async function accountByEmail(payload: Payload, email: string): Promise<Account | null> {
   return payload.db.findOne<Account>({
     collection: 'users',
     where: { email: { equals: normalizeEmail(email) } },
@@ -52,25 +55,39 @@ export async function afterResponse(work: () => Promise<void>): Promise<void> {
   }
 }
 
+/** A contagem dos e-mails da conta, guardada no grupo de cada fluxo. */
+type EmailQuota = {
+  sentAt?: string | null
+  windowStartedAt?: string | null
+  sentInWindow?: number | null
+}
+
 /**
- * Reserva o envio de um e-mail da conta para este endereço: no máximo um por minuto e
- * `ACCOUNT_EMAILS_PER_DAY` em 24 horas (código ou "já tem conta"). A reserva é uma troca atômica
- * do `sentAt`: dois pedidos ao mesmo tempo (o clique duplo no "reenviar") mandam um e-mail só, e
- * o código que chega é o que vale. Devolve o grupo gravado, ou `null` (não manda).
+ * O grupo que guarda a contagem: o do código da conta (cadastro, reenviar, "já tem conta") ou o
+ * da troca de e-mail. Cotas separadas: o cadastro com o e-mail de uma conta confirmada (que
+ * qualquer pessoa faz) não gasta os códigos da troca de e-mail da dona.
+ */
+export type EmailQuotaGroup = 'emailCode' | 'emailChange'
+
+/**
+ * Reserva o envio de um e-mail do fluxo: no máximo um por minuto e `ACCOUNT_EMAILS_PER_DAY` em 24
+ * horas. A reserva é uma troca atômica do `sentAt`: dois pedidos ao mesmo tempo (o clique duplo
+ * no "reenviar") mandam um e-mail só, e o código que chega é o que vale. Grava só a contagem (o
+ * resto do grupo fica). Devolve a contagem gravada, ou `null` (não manda).
  */
 async function reserveEmail(
   payload: Payload,
   account: Account,
+  group: EmailQuotaGroup,
   now: number,
-): Promise<EmailCode | null> {
-  const current = account.emailCode ?? {}
+): Promise<EmailQuota | null> {
+  const current: EmailQuota = account[group] ?? {}
   if (current.sentAt && now - Date.parse(current.sentAt) < CODE_RESEND_INTERVAL_MS) return null
   const newWindow =
     !current.windowStartedAt || now - Date.parse(current.windowStartedAt) >= ACCOUNT_EMAIL_WINDOW_MS
   const sentInWindow = newWindow ? 0 : (current.sentInWindow ?? 0)
   if (sentInWindow >= ACCOUNT_EMAILS_PER_DAY) return null
-  const next: EmailCode = {
-    ...current,
+  const next: EmailQuota = {
     sentAt: new Date(now).toISOString(),
     windowStartedAt: newWindow ? new Date(now).toISOString() : current.windowStartedAt,
     sentInWindow: sentInWindow + 1,
@@ -81,16 +98,16 @@ async function reserveEmail(
       and: [
         { id: { equals: account.id } },
         current.sentAt
-          ? { 'emailCode.sentAt': { equals: current.sentAt } }
-          : { 'emailCode.sentAt': { exists: false } },
+          ? { [`${group}.sentAt`]: { equals: current.sentAt } }
+          : { [`${group}.sentAt`]: { exists: false } },
       ],
     },
-    data: { emailCode: next },
+    data: { [group]: next },
   })
   return reserved ? next : null
 }
 
-const CODE_MINUTES = CODE_TTL_MS / 60_000
+export const CODE_MINUTES = CODE_TTL_MS / 60_000
 
 /**
  * Textos dos e-mails da conta: texto puro e nada do que a pessoa digitou (nem o nome), para o
@@ -130,13 +147,14 @@ const ACCOUNT_EMAILS = {
  * gasta, para quem faz o envio falhar de propósito não ganhar códigos sem fim. O erro sobe.
  * `false`: sem reserva, nada foi feito.
  */
-async function withReservedEmail(
+export async function withReservedEmail(
   payload: Payload,
   account: Account,
   now: number,
-  send: (reserved: EmailCode) => Promise<void>,
+  send: (reserved: EmailQuota) => Promise<void>,
+  group: EmailQuotaGroup = 'emailCode',
 ): Promise<boolean> {
-  const reserved = await reserveEmail(payload, account, now)
+  const reserved = await reserveEmail(payload, account, group, now)
   if (!reserved) return false
   try {
     await send(reserved)
@@ -144,9 +162,9 @@ async function withReservedEmail(
     await payload.db.updateOne({
       collection: 'users',
       where: {
-        and: [{ id: { equals: account.id } }, { 'emailCode.sentAt': { equals: reserved.sentAt } }],
+        and: [{ id: { equals: account.id } }, { [`${group}.sentAt`]: { equals: reserved.sentAt } }],
       },
-      data: { emailCode: { sentAt: account.emailCode?.sentAt ?? null } },
+      data: { [group]: { sentAt: account[group]?.sentAt ?? null } },
     })
     throw error
   }
@@ -165,7 +183,7 @@ const stillUnconfirmed = (id: Account['id']): { and: Where[] } => ({
 async function issueCode(
   payload: Payload,
   account: Account,
-  reserved: EmailCode,
+  reserved: EmailQuota,
   now: number,
 ): Promise<string | null> {
   const code = newCode()

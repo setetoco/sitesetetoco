@@ -226,6 +226,15 @@ export interface User {
     windowStartedAt?: string | null;
     sentInWindow?: number | null;
   };
+  emailChange?: {
+    email?: string | null;
+    hash?: string | null;
+    expiresAt?: string | null;
+    attempts?: number | null;
+    sentAt?: string | null;
+    windowStartedAt?: string | null;
+    sentInWindow?: number | null;
+  };
   orders?: {
     docs?: (number | Order)[];
     hasNextPage?: boolean;
@@ -1733,6 +1742,17 @@ export interface UsersSelect<T extends boolean = true> {
   emailCode?:
     | T
     | {
+        hash?: T;
+        expiresAt?: T;
+        attempts?: T;
+        sentAt?: T;
+        windowStartedAt?: T;
+        sentInWindow?: T;
+      };
+  emailChange?:
+    | T
+    | {
+        email?: T;
         hash?: T;
         expiresAt?: T;
         attempts?: T;

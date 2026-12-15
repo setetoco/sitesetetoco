@@ -1,0 +1,48 @@
+import configPromise from '@payload-config'
+import { getPayload } from 'payload'
+import { z } from 'zod'
+
+import { afterResponse } from '@/lib/auth/account'
+import {
+  ACCOUNT_MESSAGES,
+  accountBody,
+  accountFail,
+  accountOk,
+  emailSchema,
+} from '@/lib/auth/accountRoute'
+import { requestEmailChange } from '@/lib/auth/emailChange'
+import { passwordMatches } from '@/lib/auth/password'
+import { limitRoute } from '@/lib/rateLimit/route'
+import { safeErrorFields } from '@/lib/safeErrorFields'
+import { CURRENT_PASSWORD_WRONG } from '@/collections/Users/hooks/requireCurrentPassword'
+
+/**
+ * `POST /conta/email` com `{ email, password }`, logada: pede a troca do e-mail da conta. A
+ * senha atual errada: 400 com a frase dela. Certa: 200 `{ ok: true }`, e o código vai ao endereço
+ * novo depois da resposta; endereço que já tem conta não recebe nada, com a mesma resposta
+ * (`requestEmailChange`). O e-mail só muda com o código (`/conta/email/codigo`).
+ */
+const schema = z.object({ email: emailSchema, password: z.string().min(1).max(1024) })
+
+export async function POST(request: Request): Promise<Response> {
+  const limited = await limitRoute('emailChange', request)
+  if (limited) return limited
+  const body = await accountBody(request, schema)
+  if (!body) return accountFail(400, ACCOUNT_MESSAGES.invalid)
+  try {
+    const payload = await getPayload({ config: configPromise })
+    const { user } = await payload.auth({ headers: request.headers })
+    if (!user) return accountFail(401, ACCOUNT_MESSAGES.login)
+    const self = await payload.db.findOne<{ id: number; hash?: string; salt?: string }>({
+      collection: 'users',
+      where: { id: { equals: user.id } },
+    })
+    if (!self || !(await passwordMatches(self, body.password)))
+      return accountFail(400, CURRENT_PASSWORD_WRONG, { field: 'password' })
+    await afterResponse(() => requestEmailChange(payload, user.id, body.email))
+    return accountOk()
+  } catch (error) {
+    console.error('Conta: troca do e-mail indisponível', safeErrorFields(error))
+    return accountFail(503, ACCOUNT_MESSAGES.unavailable)
+  }
+}
