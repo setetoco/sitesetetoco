@@ -82,12 +82,14 @@ Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code
 | Situação | Status | `code` |
 | --- | --- | --- |
 | Passou do limite por IP (`payment`), antes de ler o corpo | 429 | — |
+| Passou do limite do pagamento por conta (`paymentAccount`, 10 a cada 10 min) | 429 | — |
 | Corpo acima de 16 KB | 413 | — |
 | Sem login (compra só com conta, D-0036) | 401 | `login` |
 | Conta sem o papel de cliente, ou carrinho de outra conta ou de convidado (antes do anti-robô e de novo com a linha travada) | 403 | `conta` |
 | Corpo inválido, carrinho vazio, quantidade inválida, variação não escolhida ou parcelas indisponíveis | 400 | — |
 | Carrinho não encontrado | 404 | — |
-| Cartão pausado pelo teto de recusas (D-0044: a 3ª recusa numa hora, contada por conta e por IP, pausa o cartão por 1 h; o Pix segue), antes do anti-robô e do Mercado Pago | 429 | `cartao_pausado` |
+| Cartão pausado pelo teto de recusas (a 3ª recusa numa hora na conta, ou a 10ª no IP, pausa o cartão por 1 h; o Pix segue), antes do anti-robô (ou, se a pausa nasceu no meio, na entrada nos pagamentos em curso), e sempre antes do Mercado Pago | 429 | `cartao_pausado` |
+| Cartão que passaria do teto só por pagamentos ainda em curso (`cardInFlight`) | 409 | `em_andamento` (sem referência) |
 | Anti-robô recusou | 403 | `turnstile` |
 | Outra tentativa do carrinho em andamento (a tentativa pendente é a marca, D-0049) | 409 | `em_andamento` |
 | Total dos produtos mudou | 409 | `total_mudou` |
@@ -96,13 +98,14 @@ Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code
 | Carrinho já comprado | 409 | — |
 | Cartão anterior ainda em cobrança, ou tentativa anterior (Pix ou cartão) em análise no Mercado Pago (`in_review`, também o Pix depois do cancelamento: pode ser aprovado) | 409 | `confirmando` |
 | Tentativa anterior sem resposta do Mercado Pago, ou aprovada lá sem pedido aqui | 503 | — |
-| Sem o token de acesso do Mercado Pago, ou passou de `ATTEMPT_CUTOFF_MS` antes de criar a tentativa | 503 | — |
+| Sem o token de acesso do Mercado Pago, ou, na loja no ar, a conta do Mercado Pago não conferida (`account.ts`) | 503 | `pagamento_indisponivel` (nada foi ao MP: "tente de novo") |
+| Passou de `ATTEMPT_CUTOFF_MS` antes de criar a tentativa | 503 | — |
 | Pix anterior não pôde ser cancelado | 503 | `pix_cancelamento` |
 | Cartão anterior com o desafio do 3DS aberto não pôde ser cancelado | 503 | `desafio_cancelamento` |
 | Cartão enviado sem resposta definitiva | 502 | `confirmando` (a tela espera, nunca "tente de novo") |
 | Pix sem resposta, ou erro antes do Mercado Pago | 502 | — (pode tentar de novo) |
 
-O teto de recusas do cartão (D-0044, números provisórios em `LIMITS.cardRefusals` e `CARD_PAUSE_SECONDS`, `src/lib/rateLimit/index.ts`) conta só o que o Mercado Pago recusou no cartão: a order `rejected` e o 402 que o gateway não conseguiu ler. Aprovado, cancelado na resposta, outro 4xx, falta de resposta e o Pix não contam. A chave é a conta e o IP; sem IP, só a conta (a chave única `sem-ip` pausaria todos). A recusa que atinge o teto pausa a chave por 1 h a partir dela e responde `cartaoPausado: true` junto com o `recusa` (no 402, já o `cartao_pausado`). Falha ao contar ou ao ler o contador: segue sem pausar, com o registro sem a chave.
+O teto de recusas do cartão (decisão 4 da parte 6, que substitui os números da D-0044; números em `LIMITS`, `src/lib/rateLimit/index.ts`, e a lógica em `src/lib/rateLimit/cardRefusals.ts`) conta só o que o Mercado Pago recusou no cartão: a order `rejected`, o 402 que o gateway não conseguiu ler e a recusa no desafio do 3DS (`cc_rejected_3ds_challenge`). Aprovado, cancelado na resposta, outro 4xx, falta de resposta, o desafio que vence e o Pix não contam. Contadores separados: a conta (3 numa hora), o IP (10 numa hora: muitas clientes dividem o IP da operadora no celular) e a loja inteira (passada a 15ª numa hora, o aviso `recusas-loja` ao dono, sem pausar ninguém). Sem IP, só a conta (a chave única `sem-ip` pausaria todos). Cada cartão entra num contador de pagamentos em curso (`cardInFlight`, na conta e no IP, janela de 10 min) antes de ir ao Mercado Pago e sai dele no fim (só se a janela ainda vale e se há o que tirar: P-1184); as recusas mais os em curso acima do teto barram o cartão novo antes do MP: 2 pagamentos ao mesmo tempo depois de 2 recusas não passam os dois. Sem pausa, a resposta é 409 `em_andamento`, nunca "cartão pausado" (no IP, que muitas dividem, raro: 10 cartões ao mesmo tempo). Só recusas pausam: a recusa que atinge o teto pausa a chave por 1 h a partir dela (a pausa é outra chave, `cardPause`) e responde `cartaoPausado: true` junto com o `recusa` (no 402, já o `cartao_pausado`). A recusa no desafio chega depois (aviso, estado ou conferência), sem o IP do pedido: conta só na conta da tentativa, uma vez (quem fecha a tentativa em `settlePayment`, e só se ela esperava o desafio: a recusa que veio na resposta da criação o pagamento já contou). Falha ao contar ou ao ler o contador: segue sem pausar, com o registro sem a chave.
 
 O desafio do 3DS (D-0039; corpo e status em [Mercado Pago](../../06-integracoes/mercado-pago.md)): o cartão que o banco quer confirmar volta `pending`, sem cobrar, com `desafio: { url }` (a página do banco, só https do Mercado Pago) e a tentativa guarda o `pending_challenge`; sem a URL, o alerta no log (a cliente não vê o desafio, e a order vence sozinha). A tela mostra a página num iframe e confere o estado da compra (`aguardando` enquanto o desafio está aberto) até a order fechar ou os 40 min passarem. Um pagamento novo do mesmo carrinho (outro cartão ou o Pix) cancela antes o desafio aberto (`settlePreviousAttempts`): cancelado ou fechado sem cobrar, segue; concluído no meio (pago), 409 de carrinho comprado; aprovado sem pedido, 503; ainda aberto, 503 `desafio_cancelamento`, e nada é cobrado de novo.
 
@@ -227,6 +230,8 @@ Todo alerta de dinheiro vai também por e-mail a todas as contas de admin, pela 
 | `sem-estoque`, `pagamento-em-dobro` | Pedido criado com a marca (na mesma transação do pedido) |
 | `desistencia` | A cliente desistiu da compra pela loja (na mesma transação da desistência) |
 | `desistencia-sem-email` | A fila desistiu de mandar à cliente a confirmação da desistência (5 tentativas): o dono confirma por fora |
+| `mp-conta` | A loja no ar não conferiu a conta do Mercado Pago (conta de teste, resposta estranha ou o MP sem responder): o pagamento fica indisponível; no máximo 1 por hora para todos os servidores (`src/payments/mercadopago/account.ts`) |
+| `recusas-loja` | A loja inteira passou de 15 cartões recusados numa hora (possível teste de cartões roubados); no máximo 1 por hora (`src/lib/rateLimit/cardRefusals.ts`) |
 | `sem-ip` | A loja no ar recusou pedidos sem o IP do cliente (configuração da hospedagem, P-1136); no máximo 1 por hora para todos os servidores (`src/lib/rateLimit/index.ts`) |
 | `estornado`, `estorno-parcial`, `contestado` | Marca nova no pedido pago, ou detalhe novo da contestação (na mesma transação da marca) |
 | `estorno-sem-pedido` | Estorno ou contestação de pagamento sem pedido na loja |

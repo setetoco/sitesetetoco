@@ -70,6 +70,10 @@ const gateway = (): MercadoPagoGateway => ({
     reads.push(id)
     return mp(id) as PaymentResponse
   },
+  // Só o pagamento da loja no ar confere a conta (account.ts): aqui, nunca.
+  getAccount: async () => {
+    throw new Error('não usado aqui')
+  },
   cancelPayment: async (id) => {
     cancels.push(id)
     return cancelPaid(id) as PaymentResponse

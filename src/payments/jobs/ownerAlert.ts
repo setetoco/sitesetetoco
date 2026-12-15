@@ -57,9 +57,19 @@ export const OWNER_ALERTS = {
     subject: 'confirmação da desistência não chegou à cliente',
     body: 'A loja não conseguiu enviar à cliente, depois de várias tentativas, o e-mail que confirma a desistência dela (a lei pede a confirmação na hora). Abra o pedido, veja a cliente e confirme a ela, por e-mail, que a desistência foi recebida, com a data e a hora do alerta no topo do pedido.',
   },
+  // Provisórios até o lote de textos da parte 6 (passo 13): `sem-ip`, `mp-conta` e
+  // `recusas-loja`.
   'sem-ip': {
     subject: 'a loja está recusando pedidos sem o IP do cliente',
     body: 'A loja recebeu pedidos sem o cabeçalho com o IP do cliente e os recusou: sem ele, os limites contra robôs não funcionam. É configuração da hospedagem: confira se o proxy põe o cabeçalho e se o TRUSTED_IP_HEADER tem o nome dele; se for isso, as clientes não conseguem comprar até a correção. Se o proxy está certo, alguém está chegando direto ao servidor, sem passar por ele: a hospedagem deve fechar esse caminho. Este aviso volta no máximo 1 vez por hora.',
+  },
+  'mp-conta': {
+    subject: 'pagamento indisponível: conta do Mercado Pago não conferida',
+    body: 'A loja não conseguiu confirmar que a conta do Mercado Pago é a conta real da loja, e o pagamento ficou indisponível (a vitrine segue no ar). O motivo está no log: conta de teste (confira o MERCADOPAGO_ACCESS_TOKEN na hospedagem: tem de ser o da conta real), resposta estranha ou o Mercado Pago sem responder (aí volta sozinho). A loja confere de novo no primeiro pagamento depois de 1 minuto. Este aviso volta no máximo 1 vez por hora.',
+  },
+  'recusas-loja': {
+    subject: 'muitos cartões recusados na loja',
+    body: 'A loja inteira passou de 15 cartões recusados numa hora. Pode ser um robô testando cartões roubados com contas descartáveis. Confira as tentativas recusadas no painel da loja e no do Mercado Pago. Cada conta e cada IP já têm o seu teto; se continuar, avise para fecharmos mais. Este aviso volta no máximo 1 vez por hora.',
   },
   'pix-aberto': {
     subject: 'Pix de carrinho já pago ficou aberto',

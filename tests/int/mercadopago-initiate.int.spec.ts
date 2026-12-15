@@ -8,6 +8,7 @@ import { resetRateLimiters } from '@/lib/rateLimit'
 import { ATTEMPT_CUTOFF_MS } from '@/lib/checkout/deadline'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
 import { chargeFor, PaymentError } from '@/payments/mercadopago/amount'
+import { ACCOUNT_RETRY_MS, resetMercadoPagoAccountCheck } from '@/payments/mercadopago/account'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import type {
   MercadoPagoGateway,
@@ -22,7 +23,12 @@ import type { Cart, Shipping as ShippingDoc, User } from '@/payload-types'
 
 import { checkoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
-import { clearPaymentJobs, queuedOtherPix, runOtherPixJobs } from '../helpers/paymentQueue'
+import {
+  clearPaymentJobs,
+  queuedOtherPix,
+  queuedOwnerAlerts,
+  runOtherPixJobs,
+} from '../helpers/paymentQueue'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
 
@@ -69,8 +75,10 @@ let gotten: string[]
 let getPaid: (id: string) => Promise<Partial<PaymentResponse>>
 /** Cancelamento de um pagamento no MP (Pix antigo trocado por um pagamento novo). */
 let cancelPaid: (id: string) => Promise<Partial<PaymentResponse>>
-/** Chamadas ao MP na ordem em que chegaram: `get:<id>`, `cancel:<id>`, `create:<referência>`. */
+/** Chamadas ao MP na ordem em que chegaram: `get:<id>`, `cancel:<id>`, `create:<referência>`, `conta`. */
 let events: string[]
+/** A conta do MP (`GET /users/me`) que o MP falso devolve: a real da loja por padrão. */
+let account: () => Promise<unknown>
 
 const CARD_OUTCOME: Record<string, { status: string; detail: string }> = {
   tok_rejected: { status: 'rejected', detail: 'cc_rejected_other_reason' },
@@ -141,6 +149,10 @@ const fakeGateway = (): MercadoPagoGateway => ({
   async cancelPayment(id) {
     events.push(`cancel:${id}`)
     return cancelPaid(id) as never
+  },
+  async getAccount() {
+    events.push('conta')
+    return account()
   },
   async searchPayments(reference, attemptCreatedAt) {
     searched.push(reference)
@@ -374,6 +386,7 @@ beforeEach(() => {
     throw new Error('não usado aqui')
   }
   events = []
+  account = async () => ({ id: 123456, site_id: 'MLB', tags: ['normal'] })
   // O MP cancela o Pix pendente da transação com esse id (`by_collector`: quem cancelou foi a loja).
   cancelPaid = async (id) => {
     const { docs } = await payload.find({
@@ -3505,6 +3518,24 @@ describe('dados ao Mercado Pago: pagador, entrega, frete e aparelho (aprovação
     ['deviceId com 500 caracteres → descartado', { ...PIX, deviceId: 'a'.repeat(500) }, undefined],
     ['deviceId com 201 caracteres → descartado', { ...PIX, deviceId: 'a'.repeat(201) }, undefined],
     ['deviceId em número → descartado', { ...PIX, deviceId: 123 }, undefined],
+    // P-1709: o valor vira cabeçalho HTTP; quebra de linha faria a chamada ao MP falhar.
+    [
+      'deviceId com quebra de linha → descartado',
+      { ...PIX, deviceId: 'a\r\nX-Outro: 1' },
+      undefined,
+    ],
+    ['deviceId com espaço → descartado', { ...PIX, deviceId: 'a b' }, undefined],
+    ['deviceId com acento → descartado', { ...PIX, deviceId: 'aparelho-ç' }, undefined],
+    [
+      'deviceId com caractere de controle → descartado',
+      { ...PIX, deviceId: 'a\u0000b' },
+      undefined,
+    ],
+    [
+      'deviceId com pontuação visível → cabeçalho',
+      { ...PIX, deviceId: 'armor.0a1B:2c/3d+4e=_~' },
+      'armor.0a1B:2c/3d+4e=_~',
+    ],
   ])(
     'deviceId vira o cabeçalho de sessão; ausente → sem cabeçalho: %s',
     async (_, data, header) => {
@@ -4070,11 +4101,12 @@ describe('carrinho comprado durante a criação do Pix (P-1155)', () => {
 })
 
 /**
- * O teto de recusas do cartão (D-0044, números provisórios): 3 recusas numa hora, por conta e por
- * IP, e o cartão fica pausado por 1 h (só Pix). A recusa conta só o que o MP recusou: a order
- * `rejected` e o 402 que o gateway não conseguiu ler.
+ * O teto de recusas do cartão (decisão 4 da parte 6): a 3ª recusa numa hora na conta (a 10ª no
+ * IP) pausa o cartão por 1 h (só Pix). A recusa conta só o que o MP recusou: a order `rejected`,
+ * o 402 que o gateway não conseguiu ler e a recusa no desafio do 3DS. Cada cartão reserva a
+ * recusa antes de ir ao MP.
  */
-describe('teto de recusas do cartão (D-0044)', () => {
+describe('teto de recusas do cartão', () => {
   let n = 0
   /** Um IP de documentação novo a cada chamada no arquivo. */
   const freshIp = () => ({ 'x-forwarded-for': `203.0.113.${++n}` })
@@ -4098,9 +4130,9 @@ describe('teto de recusas do cartão (D-0044)', () => {
   afterEach(async () => {
     vi.unstubAllEnvs()
     resetRateLimiters()
-    // A compradora é a mesma em todos os testes: o contador da conta dela sai.
+    // A compradora é a mesma em todos os testes: os contadores da conta dela saem.
     await (payload.db as unknown as PostgresAdapter).drizzle.execute(
-      sql`delete from rate_limits where key like 'cardRefusals:%'`,
+      sql`delete from rate_limits where key like 'card%' or key like 'paymentAccount:%' or key like 'ownerAlarm:%'`,
     )
   })
 
@@ -4179,6 +4211,142 @@ describe('teto de recusas do cartão (D-0044)', () => {
     for (let i = 0; i < 3; i++) await payFrom(ip, CARD)
     fail = null
     expect((await payFrom(ip, CARD)).result).toMatchObject({ status: 'approved' })
+  })
+
+  test('2 cartões ao mesmo tempo depois de 2 recusas: só 1 chega ao MP; o outro espera ("em andamento"), sem pausar', async () => {
+    const ip = freshIp()
+    for (let i = 0; i < 2; i++) await payFrom(ip, REJECTED)
+    calls = []
+    // O 1º fica no MP falso até o 2º terminar: os 2 estão em curso ao mesmo tempo.
+    let releaseFirst = () => {}
+    duringCreate = () => new Promise<void>((resolve) => (releaseFirst = resolve))
+    const first = payFrom(ip, REJECTED)
+    await vi.waitFor(() => expect(calls).toHaveLength(1))
+    const b = await payFrom(ip, REJECTED)
+    releaseFirst()
+    const a = await first
+    expect(calls).toHaveLength(1)
+    const results = [a.result, b.result]
+    expect(results).toContainEqual({
+      error: true,
+      status: 409,
+      code: 'em_andamento',
+      message:
+        'Seu pagamento anterior ainda está em andamento. Aguarde um instante antes de tentar de novo.',
+    })
+    // O que chegou ao MP foi a 3ª recusa: pausa.
+    expect(results).toContainEqual(expect.objectContaining({ cartaoPausado: true }))
+  })
+
+  test('cartão aprovado devolve a reserva: depois de 2 recusas, aprovados seguidos nunca pausam', async () => {
+    const ip = freshIp()
+    for (let i = 0; i < 2; i++) await payFrom(ip, REJECTED)
+    for (let i = 0; i < 3; i++) {
+      expect((await payFrom(ip, CARD)).result).toMatchObject({ status: 'approved' })
+    }
+    expect((await payFrom(ip, REJECTED)).result).toMatchObject({ cartaoPausado: true })
+  })
+
+  test('erro depois da reserva e antes do MP (prazo da tentativa vencido) também devolve a reserva', async () => {
+    const ip = freshIp()
+    for (let i = 0; i < 2; i++) await payFrom(ip, REJECTED)
+    calls = []
+    beforeInitiate = (req) => markArrival(req, Date.now() - ATTEMPT_CUTOFF_MS - 1_000)
+    try {
+      for (let i = 0; i < 3; i++) {
+        expect((await payFrom(ip, CARD)).result).toMatchObject({ error: true, status: 503 })
+      }
+    } finally {
+      beforeInitiate = undefined
+    }
+    expect(calls).toHaveLength(0)
+    expect((await payFrom(ip, CARD)).result).toMatchObject({ status: 'approved' })
+  })
+
+  test('recusa no desafio do 3DS, lida depois: conta 1 vez na conta da tentativa, e a 3ª pausa', async () => {
+    const ip = freshIp()
+    await payFrom(ip, REJECTED)
+    const challenge = { ...CARD, payment: { ...CARD.payment, token: 'tok_challenge' } }
+    const { txs } = await payFrom(ip, challenge)
+    const tx = txs[0]!
+    const refused = {
+      id: tx.mercadopago!.paymentId!,
+      status: 'rejected',
+      status_detail: 'cc_rejected_3ds_challenge',
+      transaction_amount: tx.amount! / 100,
+      currency_id: 'BRL',
+      external_reference: tx.mercadopago!.reference!,
+      payment_method_id: 'master',
+    }
+    const req = await createLocalReq({}, payload)
+    expect(await settlePayment(req, refused as PaymentResponse)).toBe('failed')
+    // O aviso repetido (o MP reenvia) não conta de novo: a tentativa já está fechada.
+    expect(await settlePayment(req, refused as PaymentResponse)).toBe('already-settled')
+    // 2 recusas (contada 2 vezes, seriam 3 e pausaria): o cartão segue.
+    expect((await payFrom(freshIp(), CARD)).result).toMatchObject({ status: 'approved' })
+    // A 3ª recusa pausa: a do desafio contou.
+    expect((await payFrom(freshIp(), REJECTED)).result).toMatchObject({ cartaoPausado: true })
+  })
+
+  test('recusa do desafio lida antes de o pagamento gravar a resposta da criação: o pagamento não esperava o desafio, e ela não conta de novo', async () => {
+    const ip = freshIp()
+    for (let i = 0; i < 2; i++) await payFrom(ip, REJECTED)
+    const req = await createLocalReq({}, payload)
+    // O aviso do MP chega durante a criação, com a tentativa ainda sem a resposta gravada.
+    duringCreate = async (reference) => {
+      const { docs } = await payload.find({
+        collection: 'transactions',
+        depth: 0,
+        where: { 'mercadopago.reference': { equals: reference } },
+      })
+      const tx = docs[0]!
+      const refused = {
+        id: `${RUN}corrida`,
+        status: 'rejected',
+        status_detail: 'cc_rejected_3ds_challenge',
+        transaction_amount: tx.amount! / 100,
+        currency_id: 'BRL',
+        external_reference: reference,
+        payment_method_id: 'master',
+      }
+      expect(await settlePayment(req, refused as PaymentResponse)).toBe('failed')
+    }
+    await payFrom(ip, { ...CARD, payment: { ...CARD.payment, token: 'tok_challenge' } })
+    duringCreate = null
+    // A tentativa foi fechada pelo aviso, sem contar: 2 recusas, o cartão segue.
+    expect((await payFrom(freshIp(), CARD)).result).toMatchObject({ status: 'approved' })
+  })
+
+  test('o desafio do 3DS que vence sem resposta não é recusa do banco: não conta', async () => {
+    const ip = freshIp()
+    for (let i = 0; i < 2; i++) await payFrom(ip, REJECTED)
+    const challenge = { ...CARD, payment: { ...CARD.payment, token: 'tok_challenge' } }
+    const { txs } = await payFrom(ip, challenge)
+    const tx = txs[0]!
+    const expired = {
+      id: tx.mercadopago!.paymentId!,
+      status: 'rejected',
+      status_detail: '3ds_challenge_expired',
+      transaction_amount: tx.amount! / 100,
+      currency_id: 'BRL',
+      external_reference: tx.mercadopago!.reference!,
+      payment_method_id: 'master',
+    }
+    expect(await settlePayment(await createLocalReq({}, payload), expired as PaymentResponse)).toBe(
+      'failed',
+    )
+    expect((await payFrom(ip, CARD)).result).toMatchObject({ status: 'approved' })
+  })
+
+  test('o pagamento também tem limite por conta: o 11º em 10 min, de qualquer IP, recebe 429', async () => {
+    for (let i = 0; i < 10; i++) await payFrom(freshIp(), PIX)
+    const { result, txs } = await payFrom(freshIp(), PIX)
+    expect(result).toEqual({
+      error: true,
+      status: 429,
+      message: 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.',
+    })
+    expect(txs).toHaveLength(0)
   })
 
   test('recusa no Pix (MP rejeitou o Pix) não conta', async () => {
@@ -4396,5 +4564,138 @@ describe('desafio do 3DS (D-0039)', () => {
     expect(result).toEqual(refusedConfirming(first.txs[0]!.mercadopago!.reference!))
     expect(gotten).toEqual([])
     expect(events.filter((e) => e.startsWith('cancel:'))).toEqual([])
+  })
+})
+
+/**
+ * A conta do Mercado Pago na loja no ar (decisão 2 da parte 6): conferida em `GET /users/me`
+ * antes do 1º pagamento de cada servidor. Conta de teste, resposta estranha ou o MP sem
+ * responder: só o pagamento fica indisponível (503 com código próprio), sem tentativa nem order,
+ * com o aviso ao dono no máximo 1 vez por hora; nunca derruba o servidor.
+ */
+describe('conta do Mercado Pago na loja no ar', () => {
+  const UNAVAILABLE = {
+    error: true,
+    status: 503,
+    code: 'pagamento_indisponivel',
+    message: 'Pagamento indisponível no momento.',
+  }
+  const IP = { 'x-forwarded-for': '203.0.113.200' }
+  const readAccount = () => events.filter((e) => e === 'conta').length
+
+  async function payNow(paymentData: unknown = CARD) {
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { customer: buyer.id, items: [{ product: productID, quantity: 1 }], currency: 'BRL' },
+    })
+    return initiateOn(cart, paymentData, IP)
+  }
+
+  const cleanup = async () => {
+    resetMercadoPagoAccountCheck()
+    resetRateLimiters()
+    await (payload.db as unknown as PostgresAdapter).drizzle.execute(
+      sql`delete from rate_limits where key like 'ownerAlarm:%' or key like 'card%' or key like 'payment%'`,
+    )
+    await clearPaymentJobs(payload)
+  }
+  beforeEach(async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('NEXT_PUBLIC_SERVER_URL', 'https://www.setetoco.com.br')
+    await cleanup()
+  })
+  afterEach(async () => {
+    vi.unstubAllEnvs()
+    await cleanup()
+  })
+
+  test('conta real: o pagamento segue, e a conta é lida 1 vez só neste servidor', async () => {
+    const first = await payNow()
+    expect(first.result).toMatchObject({ status: 'approved' })
+    const second = await payNow(PIX)
+    expect(second.result).toMatchObject({ status: 'pending', pix: { qrCode: 'copia-e-cola' } })
+    expect(readAccount()).toBe(1)
+    expect(events.indexOf('conta')).toBeLessThan(events.findIndex((e) => e.startsWith('create:')))
+  })
+
+  test.each([
+    ['conta de teste (marca test_user)', { id: 1, site_id: 'MLB', tags: ['test_user', 'normal'] }],
+    ['sem id', { site_id: 'MLB', tags: ['normal'] }],
+    ['id em texto', { id: '1', site_id: 'MLB', tags: ['normal'] }],
+    ['de fora do Brasil', { id: 1, site_id: 'MLA', tags: ['normal'] }],
+    ['sem a lista de marcas', { id: 1, site_id: 'MLB' }],
+    ['marca que não é texto', { id: 1, site_id: 'MLB', tags: [1] }],
+    ['corpo vazio (o SDK troca o ilegível por {})', {}],
+    ['nada', null],
+  ])('%s: pagamento indisponível, nada criado nem cobrado', async (_name, body) => {
+    account = async () => body
+    const logError = vi.spyOn(payload.logger, 'error')
+    for (const paymentData of [CARD, PIX]) {
+      const { result, txs } = await payNow(paymentData)
+      expect(result).toEqual(UNAVAILABLE)
+      expect(txs).toHaveLength(0)
+    }
+    expect(calls).toHaveLength(0)
+    // A falha vale por um tempo: o 2º pagamento não leu a conta de novo.
+    expect(readAccount()).toBe(1)
+    expect(logError).toHaveBeenCalledWith(
+      expect.objectContaining({ msg: expect.stringContaining('conta do Mercado Pago') }),
+    )
+    // Nada da conta no log (o /users/me traz dados pessoais).
+    expect(JSON.stringify(logError.mock.calls)).not.toContain('MLA')
+    expect(await queuedOwnerAlerts(payload)).toEqual([{ kind: 'mp-conta' }])
+  })
+
+  test('MP sem responder na conta: pagamento indisponível, e a resposta volta (nada derruba o servidor)', async () => {
+    account = async () => {
+      throw Object.assign(new Error('fetch failed'), { status: 0 })
+    }
+    vi.spyOn(payload.logger, 'error').mockImplementation(() => undefined)
+    const { result, txs } = await payNow()
+    expect(result).toEqual(UNAVAILABLE)
+    expect(txs).toHaveLength(0)
+    expect(calls).toHaveLength(0)
+  })
+
+  test('passado o tempo da falha, lê de novo; o aviso ao dono sai 1 vez só na hora', async () => {
+    account = async () => ({ id: 1, site_id: 'MLB', tags: ['test_user'] })
+    vi.spyOn(payload.logger, 'error').mockImplementation(() => undefined)
+    expect((await payNow()).result).toEqual(UNAVAILABLE)
+    const realNow = Date.now.bind(Date)
+    vi.spyOn(Date, 'now').mockImplementation(() => realNow() + ACCOUNT_RETRY_MS + 1_000)
+    expect((await payNow()).result).toEqual(UNAVAILABLE)
+    expect(readAccount()).toBe(2)
+    expect(await queuedOwnerAlerts(payload)).toEqual([{ kind: 'mp-conta' }])
+    // A conta corrigida (o token trocado na hospedagem reinicia o servidor; aqui, a mesma leitura).
+    account = async () => ({ id: 1, site_id: 'MLB', tags: ['normal'] })
+    vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 2 * (ACCOUNT_RETRY_MS + 1_000))
+    expect((await payNow()).result).toMatchObject({ status: 'approved' })
+  })
+
+  test('pagamentos ao mesmo tempo esperam a mesma leitura da conta', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    account = async () => {
+      await gate
+      return { id: 1, site_id: 'MLB', tags: ['normal'] }
+    }
+    const both = Promise.all([payNow(), payNow(PIX)])
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    release()
+    const [card, pix] = await both
+    expect(card.result).toMatchObject({ status: 'approved' })
+    expect(pix.result).toMatchObject({ status: 'pending' })
+    expect(readAccount()).toBe(1)
+  })
+
+  test('fora da loja no ar (dev, testes, perf local): a conta nunca é lida', async () => {
+    vi.unstubAllEnvs()
+    account = async () => ({ id: 1, site_id: 'MLB', tags: ['test_user'] })
+    expect((await payNow()).result).toMatchObject({ status: 'approved' })
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('LOCAL_PRODUCTION_TEST', '1')
+    vi.stubEnv('NEXT_PUBLIC_SERVER_URL', 'http://localhost:3999')
+    expect((await payNow()).result).toMatchObject({ status: 'approved' })
+    expect(readAccount()).toBe(0)
   })
 })

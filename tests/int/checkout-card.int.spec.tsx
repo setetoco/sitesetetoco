@@ -1951,7 +1951,7 @@ describe('CardPanel — envio', () => {
     })
   })
 
-  // D-0044: 3 recusas numa hora (por conta e por IP) pausam o cartão; o Pix segue.
+  // Teto de recusas (decisão 4 da parte 6): 3 na conta ou 10 no IP numa hora pausam o cartão; o Pix segue.
   describe('o cartão pausado pelo teto de recusas', () => {
     const tryAgain = () => screen.queryByRole('button', { name: 'Tentar de novo' })
 

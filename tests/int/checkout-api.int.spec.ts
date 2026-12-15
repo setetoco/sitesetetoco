@@ -20,7 +20,12 @@ import { NO_CLIENT_IP, TOO_MANY_REQUESTS } from '@/lib/rateLimit/messages'
 import { TIMEOUT_MS as MELHOR_ENVIO_TIMEOUT_MS } from '@/lib/shipping/melhorEnvio'
 import { TIMEOUT_MS as VIACEP_TIMEOUT_MS } from '@/lib/shipping/viaCep'
 import { TIMEOUT_MS as TURNSTILE_TIMEOUT_MS } from '@/lib/turnstile'
-import { CANCEL_BUDGET_MS, CREATE_BUDGET_MS, READ_BUDGET_MS } from '@/payments/mercadopago/client'
+import {
+  ACCOUNT_BUDGET_MS,
+  CANCEL_BUDGET_MS,
+  CREATE_BUDGET_MS,
+  READ_BUDGET_MS,
+} from '@/payments/mercadopago/client'
 import type { InitiatePaymentInput } from '@/payments/mercadopago/initiate/input'
 
 /**
@@ -465,13 +470,15 @@ describe('initiateCheckoutPayment — prazo da resposta', () => {
   })
 
   // O caminho mais longo do servidor com uma tentativa anterior a conferir, em fila: o
-  // anti-robô, o frete (ViaCEP e Melhor Envio juntos), o Pix na tela lido, cancelado e,
+  // anti-robô, o frete (ViaCEP e Melhor Envio juntos), a conta do MP (1º pagamento do
+  // servidor na loja no ar), o Pix na tela lido, cancelado e,
   // se o cancelamento falhar, lido de novo, e a criação (até 3 chamadas do SDK). A tela
   // não pode desistir antes dele.
   test('o prazo da tela é maior que o pior caso do servidor', () => {
     const server =
       TURNSTILE_TIMEOUT_MS +
       Math.max(VIACEP_TIMEOUT_MS, MELHOR_ENVIO_TIMEOUT_MS) +
+      ACCOUNT_BUDGET_MS +
       READ_BUDGET_MS +
       CANCEL_BUDGET_MS +
       READ_BUDGET_MS +

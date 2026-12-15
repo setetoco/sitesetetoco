@@ -104,7 +104,8 @@ const MESSAGES: Record<RefusalKind, string> = {
 export const refusalMessage = (kind: RefusalKind | undefined): string => MESSAGES[kind ?? 'geral']
 
 /**
- * O cartão pausado pelo teto de recusas (D-0044: 3 recusas numa hora, por conta e por IP): a
+ * O cartão pausado pelo teto de recusas (decisão 4 da parte 6, no lugar dos números da D-0044: 3 recusas numa hora na conta, 10 no IP;
+ * src/lib/rateLimit/cardRefusals.ts): a
  * resposta da recusa que atingiu o teto e a do "Pagar" com cartão durante a pausa. Texto do
  * dono (lote da parte 4, D-0054). Sem o prazo: a pausa pode ter menos de 1 h restante, e o
  * número ajudaria o robô.

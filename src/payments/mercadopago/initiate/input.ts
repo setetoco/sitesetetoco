@@ -11,6 +11,12 @@ const CARD_DATA = 'Não foi possível ler os dados do cartão. Confira e tente d
 export const ROBOT = 'Não conseguimos confirmar que você não é um robô. Tente de novo.'
 /** Teto dos textos técnicos (token, bandeira, aparelho): acima disso é corpo forjado. */
 const ID_MAX = 200
+/**
+ * A identificação do aparelho, que vira cabeçalho HTTP: de 1 a `ID_MAX` caracteres visíveis de
+ * ASCII (sem espaço, quebra de linha, controle nem acento). O formato exato do MP não é
+ * documentado: a regra é a do cabeçalho, não a do id.
+ */
+const DEVICE_ID = new RegExp(`^[\\x21-\\x7E]{1,${ID_MAX}}$`)
 /** Token do Turnstile: a Cloudflare garante até 2048 caracteres. */
 const TURNSTILE_TOKEN_MAX = 2048
 const cardField = z
@@ -64,9 +70,10 @@ export const inputSchema = z.object({
     .string({ error: ROBOT })
     .min(1, { error: ROBOT })
     .max(TURNSTILE_TOKEN_MAX, { error: INVALID_INPUT }),
-  // Identificação do aparelho (script de segurança do MP): nunca bloqueia. Inválida ou
-  // acima do teto é descartada e o pagamento segue sem ela.
-  deviceId: z.string().max(ID_MAX).optional().catch(undefined),
+  // Identificação do aparelho (script de segurança do MP): nunca bloqueia. Vai ao cabeçalho
+  // `X-Meli-Session-Id` (client.ts): só caracteres visíveis de ASCII, sem espaço nem quebra de
+  // linha (P-1709). Inválida ou acima do teto é descartada e o pagamento segue sem ela.
+  deviceId: z.string().regex(DEVICE_ID).optional().catch(undefined),
   // O código do clique (UUID da tela): gravado na tentativa, o "Conferir" a acha por ele (G10a-2).
   click: clickSchema,
 })

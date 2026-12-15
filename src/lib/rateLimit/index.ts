@@ -57,9 +57,20 @@ export const LIMITS = {
   // As leituras da `/api` (GET, HEAD, OPTIONS e o `POST` que vira `GET`): a loja lê a conta e o
   // carrinho a cada tela, e o painel faz várias leituras por tela (P-1137).
   apiRead: { points: 600, duration: MINUTE },
-  // Não é limite de pedidos: conta recusas de cartão por conta e por IP (D-0044, números
-  // provisórios; `countCardRefusal`). A 3ª recusa numa hora pausa o cartão (`CARD_PAUSE_SECONDS`).
-  cardRefusals: { points: 3, duration: 60 * MINUTE },
+  // O pagamento também por conta (decisão 4 da parte 6): muitas contas atrás do mesmo IP da
+  // operadora dividem o `payment`; um robô com muitos IPs e uma conta só, não.
+  paymentAccount: { points: 10, duration: 10 * MINUTE },
+  // Não são limites de pedidos: o teto de recusas do cartão (decisão 4 da parte 6, substitui os
+  // números da D-0044; cardRefusals.ts). Contadores separados: a conta pausa na 3ª recusa numa
+  // hora; o IP, que muitas clientes dividem no celular, na 10ª; a loja inteira, passada a 15ª, só
+  // avisa o dono. A pausa (`cardPause`) é outra chave. Os pagamentos com cartão em curso
+  // (`cardInFlight`, só contados, sem teto próprio) têm janela curta: quem morre no meio não
+  // prende a conta por 1 h.
+  cardRefusalsAccount: { points: 3, duration: 60 * MINUTE },
+  cardRefusalsIp: { points: 10, duration: 60 * MINUTE },
+  cardRefusalsStore: { points: 15, duration: 60 * MINUTE },
+  cardPause: { points: 1, duration: 60 * MINUTE },
+  cardInFlight: { points: 1_000, duration: 10 * MINUTE },
   // Não é limite de pedidos: cada alarme ao dono (`alarmOwner`) sai no máximo 1 vez por hora para
   // todos os servidores juntos (uma chave por tipo de aviso; P-1136).
   ownerAlarm: { points: 1, duration: 60 * MINUTE },
@@ -107,7 +118,7 @@ function limiterPool(payload: Payload): PgPool {
  * servidores). Banco fora do ar: o contador em memória do servidor assume (`insuranceLimiter`),
  * e o pedido não fica sem limite nem é recusado por isso.
  */
-function limiterFor(payload: Payload, name: LimitName): Limiter {
+export function limiterFor(payload: Payload, name: LimitName): Limiter {
   let limiter = limiters.get(name)
   if (!limiter) {
     const { points, duration } = LIMITS[name]
@@ -178,7 +189,7 @@ function ipKey(name: LimitName, ip: string | null): string {
  * pedido próprio, fora da transação de quem chamou. Falha ao contar ou ao avisar: só o log (o
  * alarme nunca derruba quem chamou).
  */
-async function alarmOwner(
+export async function alarmOwner(
   payload: Payload,
   kind: OwnerAlertKind,
   msg: string,
@@ -253,7 +264,9 @@ export async function consumeLimit(
  * Devolve o pedido que `consumeLimit` gastou nesta mesma chamada, quando ele se mostrou legítimo:
  * a senha atual certa na troca de senha ou de e-mail não gasta o limite do login da conta
  * (D-0052). Gasta antes e devolve depois, e não confere antes para gastar só no erro: pedidos ao
- * mesmo tempo não passam do limite. Falha ao devolver: só o registro (o pedido fica gasto).
+ * mesmo tempo não passam do limite. A janela já venceu (a chave sumiu ou não tem gasto): nada a
+ * devolver, senão a chave nasceria com -1 e a janela seguinte ganharia 1 pedido a mais (P-1184).
+ * Falha ao devolver: só o registro (o pedido fica gasto).
  */
 export async function refundLimit(
   payload: Payload,
@@ -263,7 +276,11 @@ export async function refundLimit(
 ): Promise<void> {
   if (rateLimitsOff()) return
   try {
-    await limiterFor(payload, name).reward(limitKey(name, headers, extra))
+    const limiter = limiterFor(payload, name)
+    const key = limitKey(name, headers, extra)
+    const spent = await limiter.get(key)
+    if (!spent || spent.consumedPoints <= 0) return
+    await limiter.reward(key)
   } catch (error) {
     console.error('Limite de pedidos: falha ao devolver', {
       limit: name,
@@ -272,70 +289,30 @@ export async function refundLimit(
   }
 }
 
-/** Quanto o cartão fica pausado, contado da recusa que atingiu o teto (D-0044). */
-export const CARD_PAUSE_SECONDS = 60 * MINUTE
-
 /**
- * As chaves do teto de recusas: a conta e o IP do pedido. Sem IP (hospedagem mal configurada),
- * só a conta: a chave única `sem-ip` pausaria o cartão de todos os clientes.
+ * Gasta 1 pedido do limite `name` pela conta (não pelo IP): o limite do pagamento por conta
+ * (`paymentAccount`). Passou: `{ ok: false, retryAfter }`. Falha ao contar: deixa passar e
+ * registra (nunca a conta).
  */
-function cardKeys(headers: Headers, accountId: number): string[] {
-  const ip = clientIp(headers)
-  return [`conta:${accountId}`, ...(ip ? [`ip:${ip}`] : [])]
-}
-
-/**
- * O cartão está pausado para esta conta ou este IP (D-0044)? Pausado: `{ ok: false, retryAfter }`,
- * em segundos. Falha ao ler o contador: deixa pagar e registra (nunca a chave, que tem o IP).
- */
-export async function cardPaused(
+export async function consumeAccountLimit(
   payload: Payload,
-  headers: Headers,
+  name: LimitName,
   accountId: number,
 ): Promise<LimitResult> {
   if (rateLimitsOff()) return { ok: true }
   try {
-    const limiter = limiterFor(payload, 'cardRefusals')
-    const found = await Promise.all(cardKeys(headers, accountId).map((key) => limiter.get(key)))
-    const waitMs = Math.max(
-      0,
-      ...found.map((res) =>
-        res && res.consumedPoints >= LIMITS.cardRefusals.points ? res.msBeforeNext : 0,
-      ),
-    )
-    return waitMs > 0 ? { ok: false, retryAfter: Math.ceil(waitMs / 1000) } : { ok: true }
-  } catch (error) {
-    console.error('Teto de recusas do cartão: falha ao ler', safeErrorFields(error))
+    await limiterFor(payload, name).consume(`conta:${accountId}`)
+    return { ok: true }
+  } catch (rejection) {
+    if (rejection instanceof RateLimiterRes) {
+      return { ok: false, retryAfter: Math.max(1, Math.ceil(rejection.msBeforeNext / 1000)) }
+    }
+    console.error('Limite de pedidos: falha ao contar', {
+      limit: name,
+      ...safeErrorFields(rejection),
+    })
     return { ok: true }
   }
-}
-
-/**
- * Conta uma recusa de cartão na conta e no IP. A que atinge o teto pausa a chave por
- * `CARD_PAUSE_SECONDS` a partir de agora (não do começo da janela) e devolve `true`: a resposta
- * dessa recusa já avisa da pausa. Falha ao contar: só o registro (a recusa não muda).
- */
-export async function countCardRefusal(
-  payload: Payload,
-  headers: Headers,
-  accountId: number,
-): Promise<boolean> {
-  if (rateLimitsOff()) return false
-  const counted = await Promise.allSettled(
-    cardKeys(headers, accountId).map(async (key) => {
-      const limiter = limiterFor(payload, 'cardRefusals')
-      const res = await limiter.penalty(key)
-      if (res.consumedPoints < LIMITS.cardRefusals.points) return false
-      await limiter.block(key, CARD_PAUSE_SECONDS)
-      return true
-    }),
-  )
-  let paused = false
-  for (const result of counted) {
-    if (result.status === 'fulfilled') paused ||= result.value
-    else console.error('Teto de recusas do cartão: falha ao contar', safeErrorFields(result.reason))
-  }
-  return paused
 }
 
 /** Resposta 429 das rotas da loja, no formato `{ error }` delas, com `Retry-After`. */

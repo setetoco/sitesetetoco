@@ -21,6 +21,7 @@ import {
   STOCK_ISSUE,
 } from '@/lib/orderIssue'
 import { idOf } from '@/lib/product/stock'
+import { countLateCardRefusal } from '@/lib/rateLimit/cardRefusals'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { incStock, revalidateStock, type StockCollection } from '@/lib/stock/stockWrite'
 import type { Cart, Transaction } from '@/payload-types'
@@ -114,8 +115,26 @@ export async function settlePayment(
     { status: closedAs, mercadopago: { statusDetail: payment.status_detail } },
     payment.status,
   )
+  // O banco recusou no desafio do 3DS: a recusa chega por aqui, depois do pedido, sem o IP dele.
+  // Conta no teto da conta da tentativa, uma vez só (só quem fechou a tentativa conta; P-1187),
+  // e só se o pagamento já esperava o desafio: a recusa que veio na própria resposta da criação
+  // o pagamento já contou. O desafio que vence ou que a loja cancela não é recusa do banco.
+  const customer = idOf(transaction.customer)
+  if (
+    closed &&
+    payment.status_detail === CHALLENGE_REFUSED &&
+    transaction.mercadopago?.statusDetail === CHALLENGE_PENDING &&
+    typeof customer === 'number'
+  ) {
+    await countLateCardRefusal(payload, customer)
+  }
   return closed ? closedAs : 'already-settled'
 }
+
+/** O `status_detail` da recusa do banco no desafio do 3DS (D-0039). */
+const CHALLENGE_REFUSED = 'cc_rejected_3ds_challenge'
+/** O pagamento à espera do desafio do 3DS (a resposta da criação, D-0039). */
+const CHALLENGE_PENDING = 'pending_challenge'
 
 /** A marca que o pagamento lido pede no pedido: estornado, estornado em parte ou contestado. */
 function paymentIssueOf(payment: PaymentResponse): PaymentIssue | undefined {

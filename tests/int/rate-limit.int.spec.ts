@@ -4,18 +4,26 @@ import { APIError, getPayload, type Payload, type PayloadRequest } from 'payload
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
 import {
-  CARD_PAUSE_SECONDS,
-  cardPaused,
+  consumeAccountLimit,
   consumeLimit,
-  countCardRefusal,
   LIMITS,
   limitPayloadRequest,
   rateLimitsOff,
+  refundLimit,
   resetRateLimiters,
   TOO_MANY_REQUESTS,
 } from '@/lib/rateLimit'
+import {
+  CARD_PAUSE_SECONDS,
+  cardPaused,
+  countLateCardRefusal,
+  finishCardAttempt,
+  reserveCardAttempt,
+} from '@/lib/rateLimit/cardRefusals'
 import { limitRoute } from '@/lib/rateLimit/route'
 import config from '@/payload.config'
+
+import { clearPaymentJobs, queuedOwnerAlerts } from '../helpers/paymentQueue'
 
 /**
  * O limite de pedidos por IP, com os contadores no Postgres da loja (`rate_limits`): vale para
@@ -165,57 +173,155 @@ describe('respostas do limite', () => {
 })
 
 /**
- * O teto de recusas do cartão (D-0044, números provisórios): 3 recusas numa hora, contadas por
- * conta e por IP, e o cartão fica pausado por 1 h a partir da 3ª (só Pix).
+ * O teto de recusas do cartão (decisão 4 da parte 6): a conta pausa na 3ª recusa numa hora; o IP,
+ * na 10ª; a pausa dura 1 h da recusa que atingiu o teto. Cada cartão reserva a recusa antes de ir
+ * ao MP e só a recusa a mantém. A loja inteira, passada a 15ª, avisa o dono.
  */
 describe('teto de recusas do cartão', () => {
-  const { points } = LIMITS.cardRefusals
+  const ACCOUNT = LIMITS.cardRefusalsAccount.points
+  const IP = LIMITS.cardRefusalsIp.points
   let account = 0
   /** Uma conta nova a cada chamada no arquivo: os contadores não se misturam. */
   const freshAccount = () => 900_000 + ++account
 
-  test('as 2 primeiras recusas não pausam; a 3ª pausa o cartão por 1 h', async () => {
+  /** Um pagamento com cartão inteiro: reserva e fecha (recusado ou não). Devolve se pausou. */
+  async function attempt(headers: Headers, id: number, refused: boolean): Promise<boolean> {
+    const reserved = await reserveCardAttempt(payload, headers, id)
+    if (!reserved.ok) throw new Error(`reserva recusada (pausado: ${reserved.paused})`)
+    return finishCardAttempt(payload, reserved.reservation, refused)
+  }
+  const keys = async () =>
+    (
+      await (payload.db as unknown as PostgresAdapter).drizzle.execute<{
+        key: string
+        points: number
+      }>(sql`select key, points from rate_limits where key like 'card%' order by key`)
+    ).rows
+
+  test('a conta: as 2 primeiras recusas não pausam; a 3ª pausa o cartão por 1 h', async () => {
     const headers = fromIp(freshIp())
     const id = freshAccount()
-    for (let i = 1; i < points; i++) {
-      expect(await countCardRefusal(payload, headers, id)).toBe(false)
+    for (let i = 1; i < ACCOUNT; i++) {
+      expect(await attempt(headers, id, true)).toBe(false)
       expect(await cardPaused(payload, headers, id)).toEqual({ ok: true })
     }
-    expect(await countCardRefusal(payload, headers, id)).toBe(true)
+    expect(await attempt(headers, id, true)).toBe(true)
     const paused = await cardPaused(payload, headers, id)
     expect(paused.ok).toBe(false)
     if (!paused.ok) {
       expect(paused.retryAfter).toBeGreaterThan(CARD_PAUSE_SECONDS - 60)
       expect(paused.retryAfter).toBeLessThanOrEqual(CARD_PAUSE_SECONDS)
     }
+    // Pausado, a reserva seguinte diz que é pausa (não "em andamento").
+    expect(await reserveCardAttempt(payload, headers, id)).toEqual({ ok: false, paused: true })
   })
 
-  test('conta por conta e por IP: a mesma conta em outro IP e outra conta no mesmo IP ficam pausadas', async () => {
-    const ip = freshIp()
+  test('a mesma conta em outro IP continua pausada', async () => {
     const id = freshAccount()
-    for (let i = 0; i < points; i++) await countCardRefusal(payload, fromIp(ip), id)
+    for (let i = 0; i < ACCOUNT; i++) await attempt(fromIp(freshIp()), id, true)
     expect((await cardPaused(payload, fromIp(freshIp()), id)).ok).toBe(false)
+  })
+
+  test('o IP: contas diferentes no mesmo IP (operadora do celular) só pausam na 10ª recusa', async () => {
+    const ip = freshIp()
+    for (let i = 1; i < IP; i++) {
+      expect(await attempt(fromIp(ip), freshAccount(), true)).toBe(false)
+    }
+    expect(await cardPaused(payload, fromIp(ip), freshAccount())).toEqual({ ok: true })
+    expect(await attempt(fromIp(ip), freshAccount(), true)).toBe(true)
     expect((await cardPaused(payload, fromIp(ip), freshAccount())).ok).toBe(false)
     expect(await cardPaused(payload, fromIp(freshIp()), freshAccount())).toEqual({ ok: true })
   })
 
-  test('recusas em contas diferentes do mesmo IP somam no IP', async () => {
-    const ip = freshIp()
-    for (let i = 0; i < points; i++) await countCardRefusal(payload, fromIp(ip), freshAccount())
-    expect((await cardPaused(payload, fromIp(ip), freshAccount())).ok).toBe(false)
+  test('aprovado, cancelado ou sem resposta (não recusado): a reserva volta, nada conta', async () => {
+    const headers = fromIp(freshIp())
+    const id = freshAccount()
+    for (let i = 0; i < ACCOUNT + 2; i++) expect(await attempt(headers, id, false)).toBe(false)
+    expect(await cardPaused(payload, headers, id)).toEqual({ ok: true })
+    expect((await keys()).every(({ points }) => points === 0)).toBe(true)
   })
 
-  test('a pausa conta da 3ª recusa, não da 1ª: recusas espalhadas na hora pausam a hora inteira', async () => {
+  test('2 pagamentos ao mesmo tempo depois de 2 recusas: só 1 reserva passa; o outro é "em andamento", não pausa', async () => {
+    const headers = fromIp(freshIp())
+    const id = freshAccount()
+    for (let i = 1; i < ACCOUNT; i++) await attempt(headers, id, true)
+    const [a, b] = await Promise.all([
+      reserveCardAttempt(payload, headers, id),
+      reserveCardAttempt(payload, headers, id),
+    ])
+    const passed = [a, b].filter((r) => r.ok)
+    expect(passed).toHaveLength(1)
+    expect([a, b].find((r) => !r.ok)).toEqual({ ok: false, paused: false })
+    // O que passou é aprovado: volta a 2 recusas, e o próximo cartão passa.
+    const ok = passed[0] as Extract<typeof a, { ok: true }>
+    expect(await finishCardAttempt(payload, ok.reservation, false)).toBe(false)
+    expect((await reserveCardAttempt(payload, headers, id)).ok).toBe(true)
+  })
+
+  test('só recusas pausam: com 1 recusa e 2 pagamentos em curso, a recusa de um deles (a 2ª) não pausa', async () => {
+    const headers = fromIp(freshIp())
+    const id = freshAccount()
+    await attempt(headers, id, true)
+    const a = await reserveCardAttempt(payload, headers, id)
+    const b = await reserveCardAttempt(payload, headers, id)
+    if (!a.ok || !b.ok) throw new Error('reserva recusada')
+    expect(await finishCardAttempt(payload, a.reservation, true)).toBe(false)
+    expect(await finishCardAttempt(payload, b.reservation, false)).toBe(false)
+    expect(await cardPaused(payload, headers, id)).toEqual({ ok: true })
+    // A 3ª recusa de verdade pausa.
+    expect(await attempt(headers, id, true)).toBe(true)
+  })
+
+  test('pagamento em curso que nunca fecha (servidor caiu no meio) prende a conta só pela janela curta dele', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     try {
       const headers = fromIp(freshIp())
       const id = freshAccount()
-      await countCardRefusal(payload, headers, id)
-      vi.setSystemTime(Date.now() + 50 * 60_000)
-      for (let i = 1; i < points; i++) await countCardRefusal(payload, headers, id)
-      const paused = await cardPaused(payload, headers, id)
-      expect(paused.ok).toBe(false)
-      if (!paused.ok) expect(paused.retryAfter).toBeGreaterThan(CARD_PAUSE_SECONDS - 60)
+      for (let i = 1; i < ACCOUNT; i++) await attempt(headers, id, true)
+      const lost = await reserveCardAttempt(payload, headers, id)
+      expect(lost.ok).toBe(true)
+      expect(await reserveCardAttempt(payload, headers, id)).toEqual({ ok: false, paused: false })
+      // 11 min depois (o pagamento mais longo leva uns 2 min): a conta já não está presa.
+      vi.setSystemTime(Date.now() + 11 * 60_000)
+      expect((await reserveCardAttempt(payload, headers, id)).ok).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('a devolução nunca deixa o contador negativo (a chave sumiu do banco no meio)', async () => {
+    const headers = fromIp(freshIp())
+    const id = freshAccount()
+    const reserved = await reserveCardAttempt(payload, headers, id)
+    if (!reserved.ok) throw new Error('reserva recusada')
+    await (payload.db as unknown as PostgresAdapter).drizzle.execute(
+      sql`delete from rate_limits where key like 'cardInFlight:%'`,
+    )
+    await finishCardAttempt(payload, reserved.reservation, false)
+    expect((await keys()).filter(({ points }) => points < 0)).toEqual([])
+  })
+
+  test('a recusa que chega depois (desafio do 3DS) conta só na conta, e a 3ª pausa', async () => {
+    const ip = freshIp()
+    const id = freshAccount()
+    for (let i = 1; i < ACCOUNT; i++) await attempt(fromIp(ip), id, true)
+    await countLateCardRefusal(payload, id)
+    expect((await cardPaused(payload, fromIp(freshIp()), id)).ok).toBe(false)
+    const rows = await keys()
+    expect(rows.find(({ key }) => key === `cardRefusalsIp:ip:${ip}`)?.points).toBe(ACCOUNT - 1)
+  })
+
+  test('a reserva devolvida depois de a janela vencer não dá recusa a mais na janela seguinte (P-1184)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const headers = fromIp(freshIp())
+      const id = freshAccount()
+      const reserved = await reserveCardAttempt(payload, headers, id)
+      if (!reserved.ok) throw new Error('reserva recusada')
+      vi.setSystemTime(Date.now() + 61 * 60_000)
+      await finishCardAttempt(payload, reserved.reservation, false)
+      for (let i = 1; i < ACCOUNT; i++) expect(await attempt(headers, id, true)).toBe(false)
+      expect(await attempt(headers, id, true)).toBe(true)
     } finally {
       vi.useRealTimers()
     }
@@ -226,38 +332,55 @@ describe('teto de recusas do cartão', () => {
     try {
       const headers = fromIp(freshIp())
       const id = freshAccount()
-      for (let i = 1; i < points; i++) await countCardRefusal(payload, headers, id)
+      for (let i = 1; i < ACCOUNT; i++) await attempt(headers, id, true)
       vi.setSystemTime(Date.now() + 61 * 60_000)
-      expect(await countCardRefusal(payload, headers, id)).toBe(false)
+      expect(await attempt(headers, id, true)).toBe(false)
       expect(await cardPaused(payload, headers, id)).toEqual({ ok: true })
     } finally {
       vi.useRealTimers()
     }
   })
 
+  test('a loja inteira: a 16ª recusa na hora (a do 3DS também conta) avisa o dono 1 vez, sem pausar ninguém', async () => {
+    await clearPaymentJobs(payload)
+    const limit = LIMITS.cardRefusalsStore.points
+    for (let i = 0; i < limit; i++) await attempt(fromIp(freshIp()), freshAccount(), true)
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+    const lateId = freshAccount()
+    await countLateCardRefusal(payload, lateId)
+    expect(await queuedOwnerAlerts(payload)).toEqual([{ kind: 'recusas-loja' }])
+    const extraIp = freshIp()
+    const extraId = freshAccount()
+    expect(await attempt(fromIp(extraIp), extraId, true)).toBe(false)
+    expect(await queuedOwnerAlerts(payload)).toEqual([{ kind: 'recusas-loja' }])
+    expect(await cardPaused(payload, fromIp(extraIp), extraId)).toEqual({ ok: true })
+    expect(await cardPaused(payload, new Headers(), lateId)).toEqual({ ok: true })
+    await clearPaymentJobs(payload)
+  })
+
   test('pedido sem IP: conta só pela conta (nunca uma chave única que pausaria todo mundo)', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const id = freshAccount()
-    for (let i = 0; i < points; i++) await countCardRefusal(payload, new Headers(), id)
+    for (let i = 0; i < ACCOUNT; i++) await attempt(new Headers(), id, true)
     expect((await cardPaused(payload, new Headers(), id)).ok).toBe(false)
     expect(await cardPaused(payload, new Headers(), freshAccount())).toEqual({ ok: true })
-    const { rows } = await (payload.db as unknown as PostgresAdapter).drizzle.execute<{
-      key: string
-    }>(sql`select key from rate_limits`)
-    expect(rows.map(({ key }) => key)).toEqual([`cardRefusals:conta:${id}`])
+    expect((await keys()).map(({ key }) => key)).toEqual([
+      `cardInFlight:conta:${id}`,
+      `cardPause:conta:${id}`,
+      `cardRefusalsAccount:conta:${id}`,
+      'cardRefusalsStore:loja',
+    ])
   })
 
   test('o contador fica no banco só com a conta e o IP', async () => {
     const ip = freshIp()
     const id = freshAccount()
-    await countCardRefusal(payload, fromIp(ip), id)
-    const { rows } = await (payload.db as unknown as PostgresAdapter).drizzle.execute<{
-      key: string
-      points: number
-    }>(sql`select key, points from rate_limits order by key`)
-    expect(rows).toEqual([
-      { key: `cardRefusals:conta:${id}`, points: 1 },
-      { key: `cardRefusals:ip:${ip}`, points: 1 },
+    await attempt(fromIp(ip), id, true)
+    expect(await keys()).toEqual([
+      { key: `cardInFlight:conta:${id}`, points: 0 },
+      { key: `cardInFlight:ip:${ip}`, points: 0 },
+      { key: `cardRefusalsAccount:conta:${id}`, points: 1 },
+      { key: `cardRefusalsIp:ip:${ip}`, points: 1 },
+      { key: 'cardRefusalsStore:loja', points: 1 },
     ])
   })
 
@@ -266,17 +389,13 @@ describe('teto de recusas do cartão', () => {
     try {
       const headers = fromIp(freshIp())
       const id = freshAccount()
-      for (let i = 0; i < points + 1; i++) {
-        expect(await countCardRefusal(payload, headers, id)).toBe(false)
-      }
+      for (let i = 0; i < ACCOUNT + 1; i++) expect(await attempt(headers, id, true)).toBe(false)
+      await countLateCardRefusal(payload, id)
       expect(await cardPaused(payload, headers, id)).toEqual({ ok: true })
     } finally {
       vi.stubEnv('RATE_LIMITS_OFF', '0')
     }
-    const { rows } = await (payload.db as unknown as PostgresAdapter).drizzle.execute(
-      sql`select key from rate_limits`,
-    )
-    expect(rows).toEqual([])
+    expect(await keys()).toEqual([])
   })
 
   test('banco fora do ar: o contador em memória assume e ainda pausa', async () => {
@@ -289,27 +408,72 @@ describe('teto de recusas do cartão', () => {
     const down = { db: { pool: new DownPool() } } as unknown as Payload
     const headers = fromIp(freshIp())
     const id = freshAccount()
-    for (let i = 0; i < points; i++) await countCardRefusal(down, headers, id)
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    for (let i = 0; i < ACCOUNT; i++) {
+      const reserved = await reserveCardAttempt(down, headers, id)
+      if (!reserved.ok) throw new Error('reserva recusada')
+      await finishCardAttempt(down, reserved.reservation, true)
+    }
     expect((await cardPaused(down, headers, id)).ok).toBe(false)
   })
 
   test('falha ao contar ou ao ler: segue sem pausar, e o log não leva a chave', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     // Banco e memória falham juntos: o contador lança em tudo.
-    const broken = {
-      get: () => Promise.reject(new Error('falhou')),
-      penalty: () => Promise.reject(new Error('falhou')),
-    }
+    const fail = () => Promise.reject(new Error('falhou'))
     const { RateLimiterPostgres } = await import('rate-limiter-flexible')
-    vi.spyOn(RateLimiterPostgres.prototype, 'get').mockImplementation(broken.get)
-    vi.spyOn(RateLimiterPostgres.prototype, 'penalty').mockImplementation(broken.penalty)
+    for (const method of ['get', 'penalty', 'reward', 'block'] as const) {
+      vi.spyOn(RateLimiterPostgres.prototype, method).mockImplementation(fail)
+    }
     const ip = freshIp()
     const id = freshAccount()
-    expect(await countCardRefusal(payload, fromIp(ip), id)).toBe(false)
+    for (let i = 0; i < ACCOUNT + 1; i++) expect(await attempt(fromIp(ip), id, true)).toBe(false)
+    await countLateCardRefusal(payload, id)
     expect(await cardPaused(payload, fromIp(ip), id)).toEqual({ ok: true })
     expect(error).toHaveBeenCalled()
     const logged = JSON.stringify(error.mock.calls)
     expect(logged).not.toContain(ip)
     expect(logged).not.toContain(`conta:${id}`)
+  })
+})
+
+/** O limite do pagamento pela conta (decisão 4 da parte 6), à parte do limite por IP. */
+describe('limite do pagamento por conta', () => {
+  test('10 a cada 10 min por conta, de qualquer IP; outra conta segue', async () => {
+    const id = 800_000 + Math.floor(Math.random() * 1000)
+    for (let i = 0; i < LIMITS.paymentAccount.points; i++) {
+      expect(await consumeAccountLimit(payload, 'paymentAccount', id)).toEqual({ ok: true })
+    }
+    const blocked = await consumeAccountLimit(payload, 'paymentAccount', id)
+    expect(blocked.ok).toBe(false)
+    if (!blocked.ok) expect(blocked.retryAfter).toBeLessThanOrEqual(LIMITS.paymentAccount.duration)
+    expect(await consumeAccountLimit(payload, 'paymentAccount', id + 1)).toEqual({ ok: true })
+  })
+})
+
+/** P-1184: devolver o pedido gasto só enquanto a janela dele vale. */
+describe('refundLimit', () => {
+  test('devolve o pedido gasto na mesma janela', async () => {
+    const headers = fromIp(freshIp())
+    for (let i = 0; i < LIMITS.contact.points; i++) await consumeLimit(payload, 'contact', headers)
+    await refundLimit(payload, 'contact', headers)
+    expect(await consumeLimit(payload, 'contact', headers)).toEqual({ ok: true })
+    expect((await consumeLimit(payload, 'contact', headers)).ok).toBe(false)
+  })
+
+  test('a janela venceu: nada a devolver, e a janela seguinte não ganha pedido a mais', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const headers = fromIp(freshIp())
+      await consumeLimit(payload, 'contact', headers)
+      vi.setSystemTime(Date.now() + (LIMITS.contact.duration + 60) * 1000)
+      await refundLimit(payload, 'contact', headers)
+      for (let i = 0; i < LIMITS.contact.points; i++) {
+        expect(await consumeLimit(payload, 'contact', headers)).toEqual({ ok: true })
+      }
+      expect((await consumeLimit(payload, 'contact', headers)).ok).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

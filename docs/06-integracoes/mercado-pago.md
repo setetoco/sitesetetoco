@@ -8,9 +8,9 @@
 | Peça | Detalhe | Onde |
 | --- | --- | --- |
 | API | Orders (`https://api.mercadopago.com/v1/orders`), desde 05/12/2026; antes, Payments | `src/payments/mercadopago/client.ts` |
-| SDK do servidor | `mercadopago` (cliente `Order`): criar, ler, cancelar, buscar pela referência | `mercadoPagoGateway` |
+| SDK do servidor | `mercadopago` (cliente `Order`): criar, ler, cancelar, buscar pela referência; cliente `User`: a conta dona do token (`GET /users/me`) | `mercadoPagoGateway` |
 | Formulário do cartão | SDK do navegador (`https://sdk.mercadopago.com/js/v2`), que gera o token do cartão | `src/components/Checkout/useMercadoPago.ts` |
-| Identificação do aparelho | Script `https://www.mercadopago.com/v2/security.js`; vai como `X-Meli-Session-Id` | `src/components/Checkout/useDeviceId.ts` |
+| Identificação do aparelho | Script `https://www.mercadopago.com/v2/security.js`; vai como `X-Meli-Session-Id`. O servidor só aceita de 1 a 200 caracteres visíveis de ASCII (sem espaço nem quebra de linha, P-1709); fora disso, segue sem ela | `src/components/Checkout/useDeviceId.ts`, `src/payments/mercadopago/initiate/input.ts` |
 | Meios | Pix e cartão de crédito (até 3x sem juros) | `src/lib/payment.ts` |
 
 O resto da loja fala os status da API de Payments (`approved`, `pending`, `rejected`…). Só `src/payments/mercadopago/orderMapping.ts` conhece os da Orders e traduz nos dois sentidos (`fromOrder`, `toOrderBody`, `fromRefusalBody`).
@@ -19,7 +19,7 @@ O resto da loja fala os status da API de Payments (`approved`, `pending`, `rejec
 
 | Variável | Onde vive | Para quê |
 | --- | --- | --- |
-| `MERCADOPAGO_ACCESS_TOKEN` | Só no servidor | Todas as chamadas à API. Ausente: o pagamento responde 503 "Pagamento indisponível no momento." |
+| `MERCADOPAGO_ACCESS_TOKEN` | Só no servidor | Todas as chamadas à API. Ausente: o pagamento responde 503 "Pagamento indisponível no momento." (`pagamento_indisponivel`). Na loja no ar, a conta dona dele é conferida antes do 1º pagamento de cada servidor (`GET /users/me`, `src/payments/mercadopago/account.ts`): a conta de teste traz a marca `test_user` (medida em 05/12/2026); com ela, sem o id, de fora do Brasil (`site_id` diferente de `MLB`) ou sem resposta, o pagamento fica indisponível, com o aviso `mp-conta` ao dono; a falha vale 1 min, e o pagamento seguinte lê de novo. A resposta traz dados pessoais da conta: nunca vai ao log |
 | `MERCADOPAGO_WEBHOOK_SECRET` | Só no servidor | Conferir a assinatura do webhook. Ausente: o webhook responde 503 |
 | `NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY` | Navegador | SDK do cartão. Em produção é obrigatória na subida; fora dela, ausente deixa o cartão sem carregar e o Pix segue |
 

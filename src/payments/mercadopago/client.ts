@@ -1,7 +1,6 @@
-import { MercadoPagoConfig, Order } from 'mercadopago'
+import { MercadoPagoConfig, Order, User } from 'mercadopago'
 import type { Options } from 'mercadopago/dist/types'
 
-import { PaymentError } from './amount'
 import {
   fromOrder,
   fromRefusalBody,
@@ -9,6 +8,7 @@ import {
   type GatewayCreateInput,
   type GatewayPayment,
 } from './orderMapping'
+import { paymentUnavailable } from './unavailable'
 
 export type { GatewayCreateInput }
 /** O pagamento que a loja lê do Mercado Pago (hoje, uma order traduzida: orderMapping.ts). */
@@ -49,6 +49,11 @@ export type MercadoPagoGateway = {
     externalReference: string,
     attemptCreatedAt: string | Date,
   ): Promise<PaymentSearchResult[]>
+  /**
+   * A conta dona do Access Token (`GET /users/me`), como veio: quem chama confere a forma
+   * (`accountProblem`, account.ts). Traz dados pessoais da conta: nunca vai ao log.
+   */
+  getAccount(): Promise<unknown>
 }
 
 const ORDERS_URL = 'https://api.mercadopago.com/v1/orders'
@@ -83,12 +88,19 @@ const READ_OPTIONS: Options = {
   maxDelay: 1_000,
 }
 const CANCEL_OPTIONS: Options = { timeout: 10_000, maxRetries: 0 }
+/** A leitura da conta (`GET /users/me`): uma chamada só, sem repetir, com teto próprio. */
+const ACCOUNT_OPTIONS: Options = { timeout: 8_000, maxRetries: 0 }
 /**
  * Tetos de ler/buscar e de cancelar: o tempo limite do SDK só vale até os cabeçalhos. O prazo
  * da tela para o pagamento (`PAYMENT_DEADLINE_MS`, src/lib/checkout/deadline.ts) conta com eles.
  */
 export const READ_BUDGET_MS = 21_000
 export const CANCEL_BUDGET_MS = 10_000
+/**
+ * Teto da leitura da conta (src/payments/mercadopago/account.ts): roda antes de tudo no 1º
+ * pagamento de cada servidor, e o prazo da tela também conta com ele.
+ */
+export const ACCOUNT_BUDGET_MS = 8_000
 
 const DAY_MS = 86_400_000
 /**
@@ -118,7 +130,7 @@ class UnconfirmedOrderError extends Error {
  */
 export function mercadoPagoGateway(): MercadoPagoGateway {
   const accessToken = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim()
-  if (!accessToken) throw new PaymentError('Pagamento indisponível no momento.', 503)
+  if (!accessToken) throw paymentUnavailable()
   // Um cliente novo por operação: o SDK guarda no cliente as opções da chamada anterior
   // (chave de idempotência, identificação do aparelho), e elas iriam na chamada seguinte.
   const orders = (options: Options) => new Order(new MercadoPagoConfig({ accessToken, options }))
@@ -219,6 +231,12 @@ export function mercadoPagoGateway(): MercadoPagoGateway {
             requestOptions: { idempotencyKey: crypto.randomUUID() },
           }),
         ),
+      ),
+    getAccount: () =>
+      within(
+        ACCOUNT_BUDGET_MS,
+        'Leitura da conta sem resposta no tempo.',
+        new User(new MercadoPagoConfig({ accessToken, options: ACCOUNT_OPTIONS })).get(),
       ),
     searchPayments: async (external_reference, attemptCreatedAt) => {
       // Data ilegível: o `toISOString` abaixo lança (RangeError) antes de qualquer chamada.

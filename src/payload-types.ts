@@ -3351,6 +3351,8 @@ export interface TaskAvisoAoDono {
       | 'desistencia'
       | 'desistencia-sem-email'
       | 'sem-ip'
+      | 'mp-conta'
+      | 'recusas-loja'
       | 'pix-aberto';
     order?: number | null;
     transaction?: number | null;

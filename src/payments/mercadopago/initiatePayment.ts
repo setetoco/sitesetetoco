@@ -7,7 +7,13 @@ import { shippingDays, shippingForCharge } from '@/lib/checkout/shippingCharge'
 import { PAYMENT } from '@/lib/payment'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { QuoteDeps } from '@/lib/shipping/quote'
-import { cardPaused, countCardRefusal } from '@/lib/rateLimit'
+import { consumeAccountLimit, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
+import {
+  cardPaused,
+  type CardReservation,
+  finishCardAttempt,
+  reserveCardAttempt,
+} from '@/lib/rateLimit/cardRefusals'
 import { clientAddress } from '@/lib/rateLimit/clientIp'
 import { verifyTurnstile } from '@/lib/turnstile'
 import type { Cart } from '@/payload-types'
@@ -16,6 +22,7 @@ import { OTHER_PIX_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
 import { markPaymentWork, queuedPaymentWork } from '@/payments/jobs/queued'
 
 import { cartCharge, chargeFor, PaymentError, PURCHASED } from './amount'
+import { assertMercadoPagoAccount } from './account'
 import type { MercadoPagoGateway } from './client'
 import { setPaymentSource } from './history'
 import { arrivalOf } from './initiateGuard'
@@ -25,6 +32,7 @@ import { mercadoPagoDate, orderBody } from './initiate/orderBody'
 import {
   cancelPix,
   CONFIRMING,
+  inProgress,
   settlePreviousAttempts,
   totalChanged,
 } from './initiate/previousAttempts'
@@ -60,7 +68,7 @@ function mercadoPagoRejected(error: unknown): boolean {
   return typeof status === 'number' && status >= 400 && status < 500 && !MAYBE_CREATED.has(status)
 }
 
-/** O cartão pausado pelo teto de recusas (D-0044): só Pix até passar a pausa. */
+/** O cartão pausado pelo teto de recusas (cardRefusals.ts): só Pix até passar a pausa. */
 const cardPausedError = () => new PaymentError(CARD_PAUSED, 429, { code: 'cartao_pausado' })
 
 /**
@@ -91,16 +99,25 @@ export const initiatePayment =
     let paymentSent = false // createPayment chamado: daqui em diante o pagamento pode existir
     let paymentCreated = false
     let method: 'pix' | 'card' | undefined
-    let buyerID: number | undefined
+    // A recusa reservada no teto do cartão: fecha uma vez só, como recusa ou devolvida.
+    let reservation: CardReservation | undefined
+    const finishCard = async (refused: boolean): Promise<boolean> => {
+      const open = reservation
+      reservation = undefined
+      return open === undefined ? false : finishCardAttempt(payload, open, refused)
+    }
     try {
       const buyer = await buyerOf(req, data.cart.id)
-      buyerID = buyer.id
+      // O limite do pagamento também pela conta (o do IP fica no envelope, initiateGuard.ts).
+      if (!(await consumeAccountLimit(payload, 'paymentAccount', buyer.id)).ok) {
+        throw new PaymentError(TOO_MANY_REQUESTS, 429)
+      }
       // Mensagem padrão só desta validação (o locale global do zod fica como está).
       const parsed = inputSchema.safeParse(req.data, { error: () => INVALID_INPUT })
       if (!parsed.success) throw new PaymentError(parsed.error.issues[0]?.message ?? INVALID_INPUT)
       const { payment, payer, contact, delivery } = parsed.data
       method = payment.method
-      // Teto de recusas do cartão (D-0044): pausado, nem o Turnstile nem o MP. O Pix segue.
+      // Teto de recusas do cartão: pausado, nem o Turnstile nem o MP. O Pix segue.
       if (method === 'card' && !(await cardPaused(payload, req.headers, buyer.id)).ok) {
         throw cardPausedError()
       }
@@ -139,6 +156,15 @@ export const initiatePayment =
         payment.method === 'card' ? payment.installments : 1,
       )
       const client = gateway() // sem Access Token: para aqui, antes de criar a transação
+      // Na loja no ar, a conta do MP conferida (não a de teste) antes de qualquer cobrança.
+      await assertMercadoPagoAccount(payload, client)
+      // A recusa reservada antes de qualquer cartão ir ao MP: pagamentos ao mesmo tempo não
+      // passam do teto. O excesso só de pagamentos em curso pede para esperar (409).
+      if (method === 'card') {
+        const reserved = await reserveCardAttempt(payload, req.headers, buyer.id)
+        if (!reserved.ok) throw reserved.paused ? cardPausedError() : inProgress(null)
+        reservation = reserved.reservation
+      }
       // Depois do frete (recusado não cancela o Pix que o cliente ainda pode pagar).
       const settled = await settlePreviousAttempts(req, data.cart.id, client)
 
@@ -220,11 +246,9 @@ export const initiatePayment =
       // Recusado ou cancelado já na resposta é final no MP: a transação fecha agora,
       // senão a próxima tentativa no carrinho a veria como cartão em análise.
       const closedAs = closedStatus(created)
-      // Cartão recusado pelo MP: conta no teto (D-0044). A que atinge o teto avisa da pausa.
-      const pausedNow =
-        payment.method === 'card' &&
-        closedAs === 'failed' &&
-        (await countCardRefusal(payload, req.headers, buyer.id))
+      // Cartão recusado pelo MP: a reserva fica como a recusa; a que atinge o teto avisa da
+      // pausa. O resto devolve a reserva.
+      const pausedNow = await finishCard(closedAs === 'failed')
 
       // Só se ainda `pending`: se o webhook já pegou a transação, ele gravou o id e o
       // status dela; regravar aqui os desfaria.
@@ -315,15 +339,13 @@ export const initiatePayment =
           })
         }
       }
-      // O 402 que o gateway não leu é o cartão recusado (client.ts): conta no teto (D-0044), e a
-      // recusa que o atinge já responde a pausa.
+      // O 402 que o gateway não leu é o cartão recusado (client.ts): a reserva fica como a
+      // recusa, e a que atinge o teto já responde a pausa.
       const known =
-        method === 'card' &&
-        buyerID !== undefined &&
         paymentSent &&
         !paymentCreated &&
         (error as { status?: unknown })?.status === 402 &&
-        (await countCardRefusal(payload, req.headers, buyerID))
+        (await finishCard(true))
           ? cardPausedError()
           : error
       if (known instanceof PaymentError) {
@@ -382,6 +404,8 @@ export const initiatePayment =
             : 'Não foi possível iniciar o pagamento. Tente de novo.',
       }
     } finally {
+      // A reserva que não virou recusa (erro antes do MP, sem resposta definitiva, aprovado) volta.
+      await finishCard(false)
       // Cancelamento de Pix ou aviso ao dono que este pedido pôs na fila: sai logo depois da
       // resposta, como no webhook e no estado da compra (o agendador é a garantia).
       if (queuedPaymentWork(req)) kickPaymentQueue(payload)

@@ -3,8 +3,9 @@
  * resposta do `initiate` (`api.ts`). O servidor tem o corte dele (`ATTEMPT_CUTOFF_MS`), e o
  * "Conferir" conta a partir deste prazo (`attemptCheck.ts`). Passa do caminho mais
  * longo do servidor com uma tentativa anterior a conferir, o Pix na tela trocado pelo cartão
- * (anti-robô 5 s + frete 8 s + leitura do Pix 21 s + cancelamento 10 s + nova leitura 21 s +
- * criação 25 s = 90 s; o teste soma os tetos do código). Fica de fora o carrinho com mais de
+ * (anti-robô 5 s + frete 8 s + conta do MP 8 s, só no 1º pagamento de cada servidor + leitura
+ * do Pix 21 s + cancelamento 10 s + nova leitura 21 s + criação 25 s = 98 s; o teste soma os
+ * tetos do código). Fica de fora o carrinho com mais de
  * uma tentativa anterior a conferir (raro). Só número: roda também no navegador.
  */
 export const PAYMENT_DEADLINE_MS = 100_000

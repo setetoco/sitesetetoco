@@ -121,7 +121,7 @@ describe('paymentRefusal', () => {
     })
   })
 
-  // D-0044: 3 recusas numa hora pausam o cartão (por conta e por IP); o Pix segue.
+  // Teto de recusas (decisão 4 da parte 6): 3 na conta ou 10 no IP numa hora pausam o cartão; o Pix segue.
   test('cartao_pausado (429): o cartão pausado, com a mensagem do servidor', () => {
     expect(paymentRefusal(fail(429, 'cartao_pausado'))).toEqual({
       action: 'paused',
@@ -192,6 +192,8 @@ describe('paymentRefusal', () => {
     [403, 'turnstile'],
     [503, 'frete_fora'],
     [503, 'pix_cancelamento'],
+    // Sem Access Token ou conta do MP não conferida: nada foi ao MP, nunca "não pague de novo".
+    [503, 'pagamento_indisponivel'],
     [400, undefined],
     [502, undefined],
     [503, undefined],

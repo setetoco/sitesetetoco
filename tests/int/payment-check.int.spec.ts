@@ -41,6 +41,10 @@ const gateway = (): MercadoPagoGateway => ({
     if (p instanceof Error) throw p
     return p as PaymentResponse
   },
+  // Só o pagamento da loja no ar confere a conta (account.ts): aqui, nunca.
+  async getAccount() {
+    throw new Error('não usado aqui')
+  },
   async cancelPayment(id) {
     cancels.push(id)
     const result = cancelResult(id)

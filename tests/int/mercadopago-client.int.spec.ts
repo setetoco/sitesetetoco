@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { PaymentError } from '@/payments/mercadopago/amount'
-import { mercadoPagoGateway } from '@/payments/mercadopago/client'
+import {
+  ACCOUNT_BUDGET_MS,
+  mercadoPagoGateway,
+  READ_BUDGET_MS,
+} from '@/payments/mercadopago/client'
 import { toOrderBody } from '@/payments/mercadopago/orderMapping'
 
 /**
@@ -146,6 +150,8 @@ describe('cliente do Mercado Pago: credencial', () => {
       call()
     } catch (error) {
       expect((error as PaymentError).status).toBe(503)
+      // Código próprio: a tela trata como "tente de novo", nunca como pagamento em curso.
+      expect((error as PaymentError).code).toBe('pagamento_indisponivel')
     }
   })
 
@@ -560,6 +566,52 @@ describe('criar o pagamento: POST /v1/orders', () => {
     expect(text).not.toContain('12345678909')
     expect(text).not.toContain('maria@example.com')
     expect(text).not.toContain('token-do-cartao')
+  })
+})
+
+describe('a conta do Mercado Pago: GET /users/me', () => {
+  test('lê a conta dona do Access Token e devolve a resposta como veio', async () => {
+    const account = { id: 123, site_id: 'MLB', tags: ['normal'] }
+    const net = network(json(account, 200))
+    const { value } = await settled(mercadoPagoGateway().getAccount())
+    expect(sent(net).map(({ url, method, authorization }) => [url, method, authorization])).toEqual(
+      [['https://api.mercadopago.com/users/me', 'GET', `Bearer ${TOKEN}`]],
+    )
+    expect(value).toMatchObject(account)
+  })
+
+  test('sem resposta: lança no teto da leitura da conta, sem esperar para sempre', async () => {
+    network('trava')
+    let error: unknown
+    const call = mercadoPagoGateway()
+      .getAccount()
+      .catch((e: unknown) => (error = e))
+    await vi.advanceTimersByTimeAsync(ACCOUNT_BUDGET_MS - 10)
+    expect(error).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(20)
+    await call
+    expect(error).toBeInstanceOf(Error)
+    expect(String(error)).not.toContain('sentinela')
+  })
+
+  test('resposta que começa e trava no meio do corpo: erro no teto da leitura da conta (o tempo limite do SDK só vale até os cabeçalhos)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async () => new Response(new ReadableStream({ start() {} }), { status: 200 }),
+    )
+    const started = Date.now()
+    let finished = 0
+    const outcome = mercadoPagoGateway()
+      .getAccount()
+      .then(
+        () => undefined,
+        (error: unknown) => {
+          finished = Date.now()
+          return error
+        },
+      )
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(await outcome).toBeInstanceOf(Error)
+    expect(finished - started).toBe(ACCOUNT_BUDGET_MS)
   })
 })
 

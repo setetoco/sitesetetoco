@@ -34,6 +34,10 @@ const gateway = (): MercadoPagoGateway => ({
     if (!p) throw Object.assign(new Error('not found'), { status: 404 })
     return p as PaymentResponse
   },
+  // Só o pagamento da loja no ar confere a conta (account.ts): aqui, nunca.
+  async getAccount() {
+    throw new Error('não usado aqui')
+  },
   async cancelPayment() {
     throw new Error('não usado aqui')
   },
